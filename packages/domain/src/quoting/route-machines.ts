@@ -2,12 +2,11 @@ import { isRecord } from "./common.ts";
 import { BOX_CENTRE, SETUP_CENTRE } from "./types/custom-centres.ts";
 
 /**
- * Where a quoted step's RL One machine is kept (docs/quoting.md, "Machines for quoted steps"):
- * each rate names the machine its work runs on, so the machine picked for a step while a quote
- * is converted can be put on the rate and the next quote need not ask.
+ * Each rate names the machine its work runs on, so the machine picked for a step while a quote is
+ * converted can be put on the rate (docs/quoting.md, "Machines for quoted steps").
  */
 
-/** A rate's place in a saved rate table: a `{key}` row of a list, a row by name, or one field. */
+/** A `{key}` row of a list, a row by name, or one field. */
 export type MachineSlot =
   | {
       readonly ratesKey: string;
@@ -26,11 +25,7 @@ const boxesSlot = (key: string): MachineSlot | null =>
 
 const field = (ratesKey: string, at: string): MachineSlot => ({ ratesKey, in: "field", at });
 
-/**
- * The rate whose machine a step (`SpecRouteDraft.machineKey`) goes on, by its quote type's rate
- * table; null when it has none, or when the right machine differs from job to job, so one picked
- * for a job is not kept for the next.
- */
+/** null when the step has no rate, or when the right machine differs from job to job. */
 export const machineSlotOf = (ratesKey: string, machineKey: string): MachineSlot | null => {
   if (machineKey === "") return null;
   switch (ratesKey) {
@@ -66,9 +61,9 @@ const tableOf = (v: unknown): Readonly<Record<string, unknown>> => (isRecord(v) 
 const listOf = (v: unknown): ReadonlyArray<unknown> => (Array.isArray(v) ? v : []);
 
 /**
- * The saved table with `code` on the rate at `slot`, when `replaces` says the code there now may
- * be replaced; the table itself when nothing changes. `inUse` is the table quotes are priced
- * from (saved values over the defaults): a rate it does not have is never added.
+ * The table itself when nothing changes. `replaces` says whether the code there now may be
+ * replaced. `inUse` is the table quotes are priced from (saved values over the defaults): a rate it
+ * does not have is never added.
  */
 export const withRateMachine = (
   saved: unknown,

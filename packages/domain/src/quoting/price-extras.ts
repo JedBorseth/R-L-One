@@ -32,20 +32,17 @@ import type {
 } from "./types.ts";
 
 /**
- * Outside work and bought-in parts in the unit price (docs/quoting.md, "Outside work and
- * bought-in parts"): a coating a supplier puts on, a handle or foam bought in and resold. Each is
- * a cost per piece or per order, in CAD or US$, with its shipping in, and either marked up (at its
- * own gross profit or the break's) or passed on at cost. The extras with a rate, such as handholes
- * (`rate-extras.ts`), are priced with them on the types whose own calculation has none.
+ * Outside work and bought-in parts in the unit price (docs/quoting.md, "Outside work and bought-in
+ * parts"), each marked up or passed on at cost. The extras with a rate (`rate-extras.ts`) are
+ * priced with them on the types whose own calculation has none.
  */
 
 export const MAX_PRICE_EXTRAS = 16;
-/** Prices by quantity on one extra. */
 const MAX_EXTRA_COSTS = 12;
 export const PRICE_EXTRA_LABEL_MAX = 60;
 export const PRICE_EXTRA_SUPPLIER_MAX = 60;
 
-/** What "Add an extra" offers, the same on every quote type: what each starts as. The cost is typed. */
+/** The same on every quote type. The cost is typed. */
 export const PRICE_EXTRA_CHOICES: ReadonlyArray<
   { readonly text: string } & Pick<PriceExtra, "kind" | "label" | "per">
 > = [
@@ -57,11 +54,9 @@ export const PRICE_EXTRA_CHOICES: ReadonlyArray<
   { text: "Printed label", kind: "bought_in", label: "Printed label", per: "piece" },
 ];
 
-/** What an extra is called when nobody has named it. */
 export const priceExtraLabel = (extra: Pick<PriceExtra, "kind" | "label">): string =>
   extra.label.trim() || (extra.kind === "outside" ? "Outside work" : "Bought-in part");
 
-/** The words that say which of the outside processes RL One starts with a label is. */
 const PROCESS_WORDS: ReadonlyArray<readonly [RegExp, string]> = [
   // Carriage and duty are money, not a step.
   [/freight|deliver|shipping|courier|broker|dut(y|ies)\b|customs/i, ""],
@@ -72,13 +67,12 @@ const PROCESS_WORDS: ReadonlyArray<readonly [RegExp, string]> = [
   [/assembl|hand work/i, "ASSY"],
 ];
 
-/** The outside process an extra is a step of: as picked, else as its name reads; "" for none. */
+/** As picked, else as its name reads; "" for none. */
 export const outsideProcessOf = (x: Pick<PriceExtra, "kind" | "label" | "process">): string =>
   x.kind !== "outside"
     ? ""
     : (x.process ?? PROCESS_WORDS.find(([words]) => words.test(x.label))?.[1] ?? "OTHER");
 
-/** The step an outside extra is, with what it was quoted at. */
 const stepOf = (x: PriceExtra): QuotedOutsideWork | undefined => {
   const process = outsideProcessOf(x);
   return process === ""
@@ -95,11 +89,11 @@ const stepOf = (x: PriceExtra): QuotedOutsideWork | undefined => {
       };
 };
 
-/** With who it comes from: "Foam insert, from ZZ Foam". */
+/** "Foam insert, from ZZ Foam". */
 const labelFrom = (x: PriceExtra): string =>
   `${priceExtraLabel(x)}${x.supplier?.trim() ? `, from ${x.supplier.trim()}` : ""}`;
 
-/** The prices by quantity of a stored extra, smallest first; nothing to spread when none. */
+/** Smallest first; nothing to spread when none. */
 const readCosts = (raw: unknown): Pick<PriceExtra, "costs"> => {
   const costs = (Array.isArray(raw) ? raw.filter(isRecord) : [])
     .map((c) => ({ quantity: num(c.quantity), cost: Math.max(0, numOr(c.cost, 0)) }))
@@ -109,7 +103,7 @@ const readCosts = (raw: unknown): Pick<PriceExtra, "costs"> => {
   return costs.length > 0 ? { costs } : {};
 };
 
-/** Tolerant read of a stored list; what is not said is left out, as it was saved. */
+/** What is not said is left out, as it was saved. */
 const readExtras = (raw: unknown): ReadonlyArray<PriceExtra> =>
   Array.isArray(raw)
     ? raw
@@ -133,7 +127,7 @@ const readExtras = (raw: unknown): ReadonlyArray<PriceExtra> =>
         }))
     : [];
 
-/** An extra in CAD, US$ converted at the quote's buying rate. */
+/** US$ converted at the quote's buying rate. */
 const inCad = (x: PriceExtra, ctx: QuotingContext): PriceExtra => {
   const fx = x.currency === "USD" ? num(ctx.settings.fxUSDCAD) || 1 : 1;
   return {
@@ -144,11 +138,10 @@ const inCad = (x: PriceExtra, ctx: QuotingContext): PriceExtra => {
   };
 };
 
-/** An extra's cost for a run of `qty`: the supplier's price at the largest quantity it reaches. */
+/** The price at the largest quantity the run reaches. */
 export const costAt = (x: Pick<PriceExtra, "cost" | "costs">, qty: number): number =>
   (x.costs?.findLast((c) => c.quantity <= qty) ?? x.costs?.[0] ?? x).cost;
 
-/** The breaks a supplier's prices by quantity don't cover, and the price each is given. */
 const costWarnings = (
   extras: ReadonlyArray<PriceExtra>,
   columns: ReadonlyArray<CalcColumn>,
@@ -168,7 +161,7 @@ const costWarnings = (
         ];
   });
 
-/** An extra's CAD cost for one piece of a run of `qty`, its shipping spread over the run. */
+/** CAD, its shipping spread over the run. */
 const costPerPiece = (x: PriceExtra, qty: number): number =>
   qty > 0
     ? (x.per === "piece" ? costAt(x, qty) : costAt(x, qty) / qty) + num(x.shipping) / qty
@@ -176,7 +169,6 @@ const costPerPiece = (x: PriceExtra, qty: number): number =>
       ? x.cost
       : 0;
 
-/** What the extras add to a piece's cost and price at a quantity and gross profit. */
 const addedAt = (extras: ReadonlyArray<PriceExtra>, qty: number, gpPct: number) => {
   let cost = 0;
   let price = 0;
@@ -210,8 +202,8 @@ const withExtras = (col: CalcColumn, extras: ReadonlyArray<PriceExtra>): CalcCol
 };
 
 /**
- * A near-break note says the price at the next break, then the price now: "... reach it at
- * $0.912/box vs $0.955." Both move by what the extras add.
+ * A near-break note says the price at the next break, then the price now: both move by what the
+ * extras add.
  */
 export const reprice = (note: string, prices: ReadonlyArray<number>): string => {
   let i = 0;
@@ -222,8 +214,8 @@ export const reprice = (note: string, prices: ReadonlyArray<number>): string => 
 };
 
 /**
- * The extras and other costs somebody described on a Custom or Kitted quote, for the job notes:
- * those types do not ask whether each is outside work or a bought-in part.
+ * For the job notes: Custom and Kitted quotes do not ask whether each is outside work or a
+ * bought-in part.
  */
 export const outsideWorkPart = (
   extras: ReadonlyArray<{ readonly desc: string }>,
@@ -253,10 +245,7 @@ const noteOf = (x: PriceExtra): string => {
   return `${labelFrom(x)}: ${cost} per ${x.per}${shipping}`;
 };
 
-/**
- * A Custom quote for a part we only buy in and sell on has no style, size or board to describe:
- * what is sold is the part, not "Custom".
- */
+/** A Custom quote for a part we only buy in and sell on is named for the part, not "Custom". */
 const namedForPart = (d: QuoteDescription, extras: ReadonlyArray<PriceExtra>): QuoteDescription => {
   const part = extras.find((x) => x.kind === "bought_in" && x.label.trim() !== "");
   return part === undefined || d.title !== "Custom" || d.boardLabel !== null
@@ -265,9 +254,8 @@ const namedForPart = (d: QuoteDescription, extras: ReadonlyArray<PriceExtra>): Q
 };
 
 /**
- * The pieces of a kit its hand holes are cut in, which each job sheet says: every layer of a
- * laminated sheet, as they are priced (`rate-extras.ts`), and the box of a custom quote, its first
- * line.
+ * Every layer of a laminated sheet, as they are priced (`rate-extras.ts`), and the box of a custom
+ * quote, its first line.
  */
 const withHandHoles = (
   type: QuoteTypeId,
@@ -277,7 +265,6 @@ const withHandHoles = (
     type === "custom_lamination" || i === 0 ? { ...p, handHoles: "full_cut" as const } : p,
   );
 
-/** `engine` with the list of extras every quote type takes. */
 export const withPriceExtras = <I extends BaseInputs>(engine: QuoteEngine<I>): QuoteEngine<I> => ({
   ...engine,
   normalize: (raw, ctx) => {
@@ -293,7 +280,7 @@ export const withPriceExtras = <I extends BaseInputs>(engine: QuoteEngine<I>): Q
   calc: (inputs, ctx): CalcResult => {
     const priced = (x: PriceExtra) =>
       x.cost > 0 || x.costs?.some((c) => c.cost > 0) || num(x.shipping) > 0;
-    // A row nobody has priced yet adds nothing, which is said until it has a cost.
+    // It adds nothing, which is said until it has a cost.
     const free = (inputs.priceExtras ?? []).filter((x) => x.label.trim() !== "" && !priced(x));
     const worked = engine.calc(inputs, ctx);
     const unpriced = `${free.map(priceExtraLabel).join(", ")}: no cost is entered, so the price leaves it out. Type what it costs, or take it off.`;

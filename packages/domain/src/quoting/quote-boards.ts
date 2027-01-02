@@ -19,24 +19,21 @@ import type {
 } from "./types.ts";
 
 /**
- * The corrugated boards a quote buys from the price books: one on a box quote or a corrugated
- * partition, one a piece, layer or board line on the laminated and custom types. The supplier
- * price panel shows each, and `withBoardNearBreaks` offers the quantity that reaches the next
- * price of any of them (docs/quoting.md, "Near a price break").
+ * The corrugated boards a quote buys from the price books. The supplier price panel shows each, and
+ * `withBoardNearBreaks` offers the quantity that reaches the next price of any of them
+ * (docs/quoting.md, "Near a price break").
  */
 export interface QuoteBoard {
   /** Stable within the quote: "board", "outer", "layer0", "line1". */
   readonly key: string;
-  /** "Outer piece", "Layer 2"; null when the quote has the one board. */
+  /** null when the quote has the one board. */
   readonly label: string | null;
   readonly board: BoardSpec;
-  /** Priced at a figure typed on the quote, not from the books. */
   readonly ownPrice: boolean;
   /** The books take the sheet's short side as its width. */
   readonly shortSideFirst: boolean;
-  /** A price column with this board's sheets only. */
+  /** With this board's sheets only. */
   readonly columnOf: (col: CalcColumn) => CalcColumn;
-  /** The quote's inputs with this board changed. */
   readonly withBoard: (board: BoardSpec) => BaseInputs;
 }
 
@@ -48,7 +45,6 @@ const sheetsOf =
     msf: msfOf(col),
   });
 
-/** A piece or layer of a laminated product. */
 const pieceBoard = (
   key: string,
   label: string,
@@ -145,24 +141,21 @@ const boardsOf = (type: QuoteTypeId, inputs: BaseInputs): ReadonlyArray<QuoteBoa
   }
 };
 
-/** Quotes whose stock is cut from a roll: a won one lists the rolls to buy (`rollNeeds`). */
+/** A won one lists the rolls to buy (`rollNeeds`). */
 export const cutsFromRoll = (type: QuoteTypeId, inputs: BaseInputs): boolean =>
   type === "partition" ||
   type === "sheeter" ||
   (type === "pad" && (inputs as { readonly rollStock?: object }).rollStock !== undefined);
 
-/** The boards a quote prices from the books; none for chipboard, roll stock, hex and labour. */
+/** None for chipboard, roll stock, hex and labour. */
 export const quoteBoards = (type: QuoteTypeId, inputs: BaseInputs): ReadonlyArray<QuoteBoard> =>
   boardsOf(type, inputs).filter((b) => !isHexBoard(b.board));
 
-/** The laminated types price a piece's board as a small run under this, at no tier's price. */
+/** The laminated types price a smaller run at no tier's price. */
 const smallRunMsf = (type: QuoteTypeId, ctx: QuotingContext) =>
   type === "custom" ? 0 : num(boxesRatesOf(ctx).smallSqft) / 1000;
 
-/**
- * The quantity a little above a break's that takes one of the boards to its supplier's next
- * price, for each break within `settings.nearBreakPct` of it, as box quotes offer.
- */
+/** For each break within `settings.nearBreakPct` of a board's next price. */
 const nearBreaksOf = <I extends BaseInputs>(
   engine: QuoteEngine<I>,
   inputs: I,
@@ -207,7 +200,7 @@ const nearBreaksOf = <I extends BaseInputs>(
   return out;
 };
 
-/** A type of several boards with the near-break tips box quotes and partitions work out themselves. */
+/** Box quotes and partitions work theirs out themselves. */
 export const withBoardNearBreaks = <I extends BaseInputs>(
   engine: QuoteEngine<I>,
 ): QuoteEngine<I> => ({

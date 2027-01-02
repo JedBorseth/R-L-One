@@ -2,9 +2,8 @@ import { isRecord, num, r2, unpricedColumns } from "./common.ts";
 import type { QuoteDescription } from "./types.ts";
 
 /**
- * What the item a quote becomes is called (docs/quoting.md, "Convert"): the title somebody typed on
- * the quote, which is what the office and the customer know it by, with its size when the title
- * leaves it out. `worked` (the engine's words) when nobody typed one.
+ * What the item a quote becomes is called (docs/quoting.md, "Convert"): the title typed on the
+ * quote, with its size when the title leaves it out, else `worked` (the engine's words).
  */
 export const convertedDescription = (
   title: string,
@@ -26,9 +25,8 @@ export const convertedDescription = (
 };
 
 /**
- * The truck freight the quote works out beside a break's price, per piece (a box quote's truck, or
- * the freight zone's); null when it works out none. Freight typed to be billed separately is a
- * one-time charge instead, and freight in the price is not here either.
+ * The truck freight worked out beside a break's price, per piece; null when there is none. Freight
+ * billed separately is a one-time charge, and freight in the price is not here either.
  */
 export const freightEach = (result: unknown, breakSeq: number): number | null => {
   const columns = isRecord(result) ? result.columns : undefined;
@@ -38,17 +36,14 @@ export const freightEach = (result: unknown, breakSeq: number): number | null =>
   return each > 0 ? each : null;
 };
 
-/** A quantity's freight beside its price, in C$. */
 export interface QuoteFreight {
   readonly quantity: number;
   readonly each: number;
-  /** What an order for that quantity is billed. */
   readonly total: number;
 }
 
 /**
- * The freight of each quantity, from a quote's results or from what is left of them for staff
- * who don't see costs (`freight`). Empty when the quote has none beside its prices.
+ * From a quote's results, or from what is left of them for staff who don't see costs (`freight`).
  */
 export const quoteFreight = (result: unknown): ReadonlyArray<QuoteFreight> => {
   if (!isRecord(result)) return [];
@@ -63,8 +58,8 @@ export const quoteFreight = (result: unknown): ReadonlyArray<QuoteFreight> => {
 };
 
 /**
- * Whether a break with no board price behind it (`unpricedBoardMessage`) can still be sold: only
- * at a price somebody typed. The price RL One worked out leaves the board out.
+ * A break with no board price (`unpricedBoardMessage`) can be sold only at a typed price: the one
+ * RL One worked out leaves the board out.
  */
 export const unpricedBreaks = (
   result: unknown,

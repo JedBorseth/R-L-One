@@ -2,12 +2,10 @@ import { num, priceBreaks, r2, roundUnitPrice } from "./common.ts";
 import type { CalcColumn, CalcResult } from "./types.ts";
 
 /**
- * A quote's saved prices beside what it works out at today's costs (docs/quoting.md, "Saved
- * prices"). A quote is worth what it was saved, listed and sent at: opened later it shows those,
- * and says what today's costs would make of it. Pure functions.
+ * A quote is worth what it was saved, listed and sent at: opened later it shows those, and says
+ * what today's costs would make of it (docs/quoting.md, "Saved prices").
  */
 
-/** A break as it was saved. */
 interface SavedBreak {
   readonly quantity: number;
   readonly unitCost: number | null;
@@ -19,7 +17,6 @@ interface SavedBreak {
   readonly atMinimum?: boolean | undefined;
 }
 
-/** A break whose price today's costs would change. */
 interface MovedPrice {
   readonly quantity: number;
   readonly saved: number;
@@ -33,8 +30,8 @@ const at = (breaks: ReadonlyArray<SavedBreak>, quantity: number) =>
   breaks.find((b) => Math.abs(b.quantity - quantity) < 0.005);
 
 /**
- * The saved prices `result` (the quote as saved, worked out today) no longer gives. A typed price
- * stands whatever the costs do, so it is never one of them.
+ * `result` is the quote as saved, worked out today. A typed price stands whatever the costs do, so
+ * it is never one of them.
  */
 export const movedPrices = (
   saved: ReadonlyArray<SavedBreak>,
@@ -52,7 +49,6 @@ export const movedPrices = (
       : [{ quantity: now.quantity, saved: was.unitPrice, now: now.unitPrice }];
   });
 
-/** `result` with each column at the cost and price it was saved with. */
 export const resultAsSaved = (
   result: CalcResult,
   saved: ReadonlyArray<SavedBreak>,

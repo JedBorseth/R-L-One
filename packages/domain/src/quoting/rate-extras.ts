@@ -6,10 +6,9 @@ import { boxesRatesOf } from "./types/boxes.ts";
 import type { BaseInputs, PriceExtra, QuotingContext } from "./types.ts";
 
 /**
- * The extras every quote type offers at the Boxes rates' prices (docs/quoting.md, "Extras"):
- * handholes, and count & band. Some types price one in their own calculation and keep it in a
- * field of their own (`ownField`), so an older quote reads and prices as it was saved; every
- * other type keeps its ticks in `BaseInputs.rateExtras`, priced by `withPriceExtras`.
+ * The extras every quote type offers at the Boxes rates' prices (docs/quoting.md, "Extras"). Some
+ * types price one in their own calculation and keep it in a field of their own (`ownField`), so an
+ * older quote prices as it was saved; the rest keep their ticks in `BaseInputs.rateExtras`.
  */
 
 const BAND_EXTRA = "band";
@@ -19,7 +18,7 @@ type Fields = Readonly<Record<string, unknown>>;
 
 const flagsOf = (inputs: Fields): Fields => (isRecord(inputs.extras) ? inputs.extras : {});
 
-/** The field a type's own calculation prices an extra from; null when it has none. */
+/** null when its own calculation prices none. */
 const ownField = (
   type: QuoteTypeId,
   key: string,
@@ -33,7 +32,7 @@ const ownField = (
   return priced && key !== BAND_EXTRA ? "extras" : null;
 };
 
-/** Pieces of one product a hand hole goes through: both of a laminated box, each layer. */
+/** Both pieces of a laminated box, each layer of a sheet. */
 const piecesCut = (type: QuoteTypeId, inputs: Fields): number =>
   type === "lamination"
     ? 2
@@ -41,7 +40,7 @@ const piecesCut = (type: QuoteTypeId, inputs: Fields): number =>
       ? Math.max(1, inputs.layers.length)
       : 1;
 
-/** Tolerant read of the ticks, less any the type's own calculation prices. */
+/** Less any the type's own calculation prices. */
 export const readRateExtras = (
   raw: unknown,
   type: QuoteTypeId,
@@ -53,16 +52,13 @@ export const readRateExtras = (
       )
     : [];
 
-/** $ of set-up for an extra, at the Jumbo's wage as a box quote charges it. */
+/** At the Jumbo's wage, as a box quote charges it. */
 const setupOf = (setupMin: number, ctx: QuotingContext): number => {
   const jumbo = boxesRatesOf(ctx).machines.find((m) => m.key === "jumbo");
   return jumbo ? (num(setupMin) / 60) * machineCalc(jumbo, ctx.settings).totalWages : 0;
 };
 
-/**
- * The ticked extras as lines of the unit price: the rate a piece and its set-up once an order, at
- * the break's gross profit. Count & band goes in the price as it is, as it does on a pad.
- */
+/** At the break's gross profit. Count & band goes in as it is, as it does on a pad. */
 export const rateExtraLines = (
   type: QuoteTypeId,
   inputs: BaseInputs,
@@ -99,7 +95,6 @@ export const rateExtraLines = (
   });
 };
 
-/** How the ticked extras read on the customer's copy. */
 export const rateExtraWords = (inputs: BaseInputs, ctx: QuotingContext): ReadonlyArray<string> => {
   const ticked = inputs.rateExtras ?? [];
   const R = boxesRatesOf(ctx);
@@ -110,10 +105,7 @@ export const rateExtraWords = (inputs: BaseInputs, ctx: QuotingContext): Readonl
   ];
 };
 
-/**
- * What the ticks (`BaseInputs.rateExtras`) tell the floor. Hand holes are left out: the item has a
- * field for them. Any other extra on the rates has none, so a note is all that says it.
- */
+/** Hand holes are left out: the item has a field for them. Only a note says any other. */
 export const tickedFloorNotes = (
   ticked: ReadonlyArray<string>,
   ctx: QuotingContext,
@@ -122,7 +114,6 @@ export const tickedFloorNotes = (
   ...listIf(ticked.includes(BAND_EXTRA), COUNT_AND_BAND),
 ];
 
-/** One of the extras as the quote's form shows it. */
 interface ExtraTick {
   readonly key: string;
   readonly label: string;
@@ -131,11 +122,10 @@ interface ExtraTick {
   readonly rate: string;
   /** What has to be ticked before it can be. */
   readonly needs?: string;
-  /** On the quote, but not in its price: a Custom quote saved when hand holes were only noted. */
+  /** A Custom quote saved when hand holes were only noted. */
   readonly unpriced?: true;
 }
 
-/** Every extra with a rate, the same list on every quote type. */
 export const extraTicks = (
   type: QuoteTypeId,
   inputs: BaseInputs,
@@ -175,7 +165,7 @@ export const extraTicks = (
   ];
 };
 
-/** The inputs with an extra ticked or not, wherever their type keeps it. */
+/** Wherever their type keeps it. */
 export const withExtraTick = <I extends BaseInputs>(
   type: QuoteTypeId,
   inputs: I,

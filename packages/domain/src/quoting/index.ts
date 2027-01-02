@@ -122,24 +122,18 @@ export type * from "./types.ts";
 export * from "./won-note.ts";
 export * from "./zone-freight.ts";
 
-/**
- * What every quote type takes beside its own fields: plates, dies and tooling billed once, the
- * extras in the unit price (handholes, count & band, outside work, bought-in parts), and delivery
- * freight from the rate card.
- */
+/** What every quote type takes beside its own fields. */
 const priced = <I extends BaseInputs>(engine: QuoteEngine<I>) => pricedFrom(() => 0, engine);
 
-/** The same with a minimum order charge, on the price with the extras in it. */
+/** The minimum order charge goes on the price with the extras in it. */
 const pricedFrom = <I extends BaseInputs>(
   minimumOf: (ctx: QuotingContext) => number,
   engine: QuoteEngine<I>,
 ) => withZoneFreight(withOneTimeCharges(withOrderMinimum(withPriceExtras(engine), minimumOf)));
 
-/** What is bought for one piece, from these rows of the costing table. */
 const sumOf = (col: CalcColumn, ...keys: ReadonlyArray<string>) =>
   keys.reduce((a, k) => a + num(col.values[k]), 0);
 
-/** A box type whose number a sheet can be typed. */
 const boxTyped = (engine: QuoteEngine<BoxesInputs>) => withOverLayout(engine, boxOverLayout);
 
 const boxHourly = (engine: QuoteEngine<BoxesInputs>) =>
@@ -148,7 +142,6 @@ const boxHourly = (engine: QuoteEngine<BoxesInputs>) =>
 const boxBlank = (inputs: BoxesInputs, ctx: QuotingContext) =>
   boxGeometry(inputs, boxesRatesOf(ctx), ctx.settings, "").blank;
 
-/** A box made on the machines ticked, with whether its blank goes through them. */
 const boxQuote = (engine: QuoteEngine<BoxesInputs>) =>
   priced(
     boxHourly(
@@ -164,9 +157,8 @@ const boxQuote = (engine: QuoteEngine<BoxesInputs>) =>
   );
 
 /**
- * A process's own number out and sheet on a quote with a finished size and trim: the die laid out
- * for that many, its trim what the sheet leaves. null when it says neither, or the die does not
- * fit the sheet typed.
+ * A process's own number out and sheet, on a quote with a finished size and trim: the trim is what
+ * the sheet leaves. null when it says neither, or the die does not fit the sheet.
  */
 const dieSheetOnProcess = (
   sheet: DieSheet,
@@ -182,7 +174,6 @@ const dieSheetOnProcess = (
     : next;
 };
 
-/** Die cut boxes on a process: its cutter, stripping and die, on its own sheet when it has one. */
 const boxCutterCode = (cutter: DieCutter, ctx: QuotingContext) =>
   boxesRatesOf(ctx).machines.find((m) => m.key === cutter)?.machineCode;
 const fittedDieCut = withCutterRate(
@@ -224,7 +215,6 @@ const fittedPartitions = withCutterRate(
   (inputs) => [partitionCutter(inputs)].filter((cutter) => cutter !== null),
 );
 
-/** The die cutters a Custom quote's operations run on, of those its own rate table prices. */
 const customCutters = (inputs: Pick<CustomInputs, "ops">) =>
   RATED_CUTTERS.filter((cutter) => inputs.ops.some((op) => op.workcenterId === `wc_${cutter}`));
 const withoutDie2 = ({
@@ -254,7 +244,6 @@ const partitions = withDieProcesses<PartitionInputs>(fittedPartitions, {
   },
 });
 
-/** The quote's die sheet with a process's own number out and sheet; none when it has none. */
 const laminatedSheetOnProcess = (
   sheet: DieSheet | undefined,
   piece: { readonly w: number; readonly l: number } | null,
@@ -272,13 +261,12 @@ const laminatedSheetOnProcess = (
   };
 };
 
-/** A laminated type: die cut and glued after laminating, with breaks by MSF. */
 const laminated = <I extends LaminationDieCutInputs & LaminationGluingInputs>(
   engine: QuoteEngine<I>,
   opts: {
-    /** Joints glued on one product: two when it is joined from two sheets. */
+    /** Two when it is joined from two sheets. */
     readonly joints: (inputs: I) => number;
-    /** The product is a box with a glue tab; left out on a type that has none. */
+    /** Left out on a type that has no glue tab. */
     readonly hasTab?: (inputs: I) => boolean;
     readonly material: (col: CalcColumn, inputs: I) => number;
     readonly sheet: LaminationSheetType<I>;
@@ -343,8 +331,8 @@ const laminated = <I extends LaminationDieCutInputs & LaminationGluingInputs>(
   );
 
 /**
- * The quoting engine (docs/quoting.md): one `QuoteEngine` per quote type, pure TypeScript,
- * run by the web app for the live price table and by the server on save.
+ * The quoting engine (docs/quoting.md): run by the web app for the live price table and by the
+ * server on save.
  */
 // biome-ignore lint/suspicious/noExplicitAny: each engine has its own inputs type.
 export const QUOTE_ENGINES: Readonly<Record<QuoteTypeId, QuoteEngine<any>>> = {
@@ -428,11 +416,10 @@ export const QUOTE_ENGINES: Readonly<Record<QuoteTypeId, QuoteEngine<any>>> = {
 
 export const quoteEngine = (id: QuoteTypeId): QuoteEngine<BaseInputs> => QUOTE_ENGINES[id];
 
-/** Every quote type, in picker order. */
+/** In picker order. */
 export const quoteEngines = (): ReadonlyArray<QuoteEngine<BaseInputs>> =>
   Object.values(QUOTE_ENGINES).sort((a, b) => a.order - b.order);
 
-/** Rate tables by key, each with the types that share it. */
 export const ratesKeys = (): ReadonlyArray<{
   key: string;
   types: ReadonlyArray<QuoteEngine<BaseInputs>>;
@@ -459,9 +446,8 @@ export interface QuoteRun {
 }
 
 /**
- * Normalizes and prices a quote on `engine`. Never throws: an engine bug comes back as a warning
- * on an empty result, so a bad quote can still be opened and fixed. The screen and the server
- * both price with this, so what is saved and printed is what was on the screen.
+ * Never throws: an engine bug comes back as a warning on an empty result, so a bad quote can still
+ * be opened and fixed. The screen and the server both price with this.
  */
 export const runEngine = (
   engine: QuoteEngine<BaseInputs>,
@@ -495,11 +481,9 @@ export const runEngine = (
   };
 };
 
-/** `runEngine` on the engine of the quote's type. */
 export const runQuote = (id: QuoteTypeId, rawInputs: unknown, ctx: QuotingContext): QuoteRun =>
   runEngine(quoteEngine(id), rawInputs, ctx);
 
-/** The breaks of a quote that a larger quantity beats on total cost (`cheaper-more.ts`). */
 export const cheaperForQuote = (
   id: QuoteTypeId,
   { inputs, result }: Pick<QuoteRun, "inputs" | "result">,
@@ -513,9 +497,8 @@ export const cheaperForQuote = (
   );
 
 /**
- * The job at the quote's second price (`CalcResult.otherPrice`), as sold and as made: its inputs,
- * its run, and what it adds to a piece's cost at each quantity. Null on a type with no second
- * price.
+ * The job at the quote's second price (`CalcResult.otherPrice`), and what it adds to a piece's cost
+ * at each quantity. Null on a type with no second price.
  */
 export const otherWayRun = (
   id: QuoteTypeId,

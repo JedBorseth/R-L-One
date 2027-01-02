@@ -3,8 +3,7 @@ import type { BaseInputs, CalcColumn, CalcRow, QuoteEngine } from "./types.ts";
 
 /**
  * What a break earns an hour, and a price from a target (docs/quoting.md, "Price an hour"): the
- * price less what is bought for the job, over the hours it takes. A target sets the price instead
- * of the margin: what is bought, at cost, plus the target for the hours.
+ * price less what is bought for the job, over the hours it takes.
  */
 export const MAX_TARGET_HOURLY = 10_000;
 
@@ -15,7 +14,7 @@ const RATE_ROW: CalcRow = {
   hint: "The price less board and what is bought in, over the labour hours",
 };
 
-/** `engine` with a $ an hour on each break; `boughtOf` is what is bought for one piece. */
+/** `boughtOf` is what is bought for one piece. */
 export const withHourlyRate = <I extends BaseInputs>(
   engine: QuoteEngine<I>,
   boughtOf: (col: CalcColumn, inputs: I) => number,

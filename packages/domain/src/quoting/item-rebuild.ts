@@ -33,23 +33,19 @@ import {
 import type { BaseInputs, QuoteEngine, QuotingContext } from "./types.ts";
 
 /**
- * "Rebuild from quote" (docs/quoting.md): a quote filled in from an item made before RL One
- * could quote it, so that applying the quote gives the item what a converted quote's has. What
- * the item does not say is left for whoever checks the quote, and named in `notes`; nothing it
- * is missing is made up as if the item said it.
+ * "Rebuild from quote" (docs/quoting.md): a quote filled in from an item made before RL One could
+ * quote it. What the item does not say is named in `notes`, never made up.
  */
 
-/** What an item says, for the quote it is rebuilt from. */
 export interface ItemRebuildFacts extends SpecCostingFacts {
-  /** The words an old item says its cell count in: description and references. */
+  /** Description and references: old items say their cell count there. */
   readonly words: ReadonlyArray<string>;
   readonly description: string;
-  /** The style's number, "0933". */
+  /** "0933". */
   readonly styleNo: string | null;
   readonly styleText: string;
   readonly dieCut: boolean;
   readonly innerSleeve: boolean;
-  /** The sleeve's board grade. */
   readonly innerGrade: string | null;
   readonly innerFlute: string | null;
   readonly partition: SpecPartition | null;
@@ -62,9 +58,8 @@ export interface ItemRebuildFacts extends SpecCostingFacts {
 type Engines = Readonly<Record<QuoteTypeId, QuoteEngine<BaseInputs>>>;
 
 /**
- * The layout an RL style number stands for, FEFCO's with or without its leading zero. Setup keeps
- * some of these styles as "Keyed by hand", which says how an item's sizes are entered and not what
- * the item is: a 201 is a slotted box and a 901 a pad all the same.
+ * By RL style number, FEFCO's with or without its leading zero. Setup keeps some of these as "Keyed
+ * by hand", which says how sizes are entered and not what the item is.
  */
 const LAYOUT_OF_NUMBER: Readonly<Record<string, StyleBlankLayout>> = {
   "200": "hsc",
@@ -81,7 +76,7 @@ const LAYOUT_OF_NUMBER: Readonly<Record<string, StyleBlankLayout>> = {
   PAD: "pad",
 };
 
-/** What a style's blank is, by its layout in Setup, else by its number; null when neither says. */
+/** By its layout in Setup, else by its number; null when neither says. */
 export const layoutOfStyle = (style: {
   readonly styleNo: string | null;
   readonly blankLayout: StyleBlankLayout | null;
@@ -90,7 +85,6 @@ export const layoutOfStyle = (style: {
   return style.blankLayout ?? LAYOUT_OF_NUMBER[no.replace(/^0+(?=\d)/, "")] ?? null;
 };
 
-/** The item with its style read by number where Setup keeps the style as keyed by hand. */
 const withLayout = (facts: ItemRebuildFacts): ItemRebuildFacts => {
   const blankLayout = layoutOfStyle(facts);
   return blankLayout === null
@@ -104,7 +98,7 @@ const withLayout = (facts: ItemRebuildFacts): ItemRebuildFacts => {
 
 const PARTITION_WORDS = /\b(partitions?|dividers?|cells?)\b/i;
 
-/** The quote type an item is rebuilt as, offered first; `costedAs` is what it was quoted as. */
+/** `costedAs` is what it was quoted as. */
 export const rebuildTypeOf = (
   facts: Pick<
     ItemRebuildFacts,
@@ -136,10 +130,7 @@ export const rebuildTypeOf = (
   return quoteTypeOfLayout(layout, "calculated").type;
 };
 
-/**
- * A partition's cells as somebody wrote them, how many and each way when they said: "12 cell",
- * "6pk", "3 x 4 cells", "24 Cell - 4 x 6". null when the words name no count.
- */
+/** Cells each way too when the words say: "12 cell", "6pk", "3 x 4 cells", "24 Cell - 4 x 6". */
 export const cellsNamed = (
   words: ReadonlyArray<string>,
 ): { readonly cells: number; readonly by: readonly [number, number] | null } | null => {
@@ -159,7 +150,6 @@ export const cellsNamed = (
   return null;
 };
 
-/** The two whole numbers nearest each other that multiply to `n`, smaller first. */
 const squarest = (n: number): readonly [number, number] => {
   let a = Math.floor(Math.sqrt(n));
   while (n % a !== 0) a--;
@@ -168,9 +158,9 @@ const squarest = (n: number): readonly [number, number] => {
 
 const isChip = (grade: string) => /chip|\d\s*pt\b|\bpoint\b/i.test(grade);
 
-/** A cell this narrow, inches, is no cell: the size on the item is one cell, not the whole. */
+/** Inches. Anything narrower is no cell. */
 const LEAST_CELL_IN = 1.5;
-/** Nothing this small is a whole partition. */
+/** Inches. Nothing this small is a whole partition. */
 const LEAST_PARTITION_IN = 5;
 
 const seedPartition = (facts: ItemRebuildFacts, engines: Engines, ctx: QuotingContext) => {
@@ -178,7 +168,7 @@ const seedPartition = (facts: ItemRebuildFacts, engines: Engines, ctx: QuotingCo
   const R = partitionRates(ctx);
   const d = engines.partition.defaults(ctx) as unknown as PartitionInputs;
 
-  // The cells: the rate table's of that count, else a count of its own.
+  // The rate table's of that count, else a count of its own.
   const named = facts.partition ? cellsNamed([facts.partition.cells]) : cellsNamed(facts.words);
   const across = (c: PartitionCell) => [c.long + 1, c.short + 1] as const;
   const listed = R.cells.filter((c) => !c.pad && across(c)[0] * across(c)[1] === named?.cells);
@@ -201,7 +191,6 @@ const seedPartition = (facts: ItemRebuildFacts, engines: Engines, ctx: QuotingCo
     );
   }
 
-  // What it is made of.
   const stock = facts.sheetFromStock === true && facts.sheetWidthIn > 0 && facts.sheetLengthIn > 0;
   const chip = facts.grade !== null && isChip(facts.grade);
   const { board, notes: boardNotes } = boardOfItem(facts);
@@ -323,9 +312,8 @@ const seedLamination = (facts: ItemRebuildFacts, engines: Engines, ctx: QuotingC
 };
 
 /**
- * A Custom quote's steps with the machines of the item's route: one that names no machine takes
- * the next of the route's that no step runs on, with its own times, and those left are added at
- * the machine's usual ones.
+ * A step that names no machine takes the next of the route's that no step runs on, with its own
+ * times; those left are added at the machine's usual ones.
  */
 const customStepsOfItem = (
   ops: ReadonlyArray<CustomOp>,
@@ -431,7 +419,6 @@ const seedBox = (
     inputs: engines[type].normalize(
       {
         ...inputs,
-        // An item with no glue flap recorded takes the quote's usual one.
         ...(facts.glueFlapIn > 0 ? {} : { glueTab: d.glueTab }),
         freight: {
           ...inputs.freight,
@@ -445,10 +432,7 @@ const seedBox = (
   };
 };
 
-/**
- * The inputs of a quote of `type` filled in from the item, at the quantities it is priced at,
- * and what whoever checks it has to look at.
- */
+/** `notes` say what whoever checks it has to look at. */
 export const seedItemRebuild = (
   type: QuoteTypeId,
   item: ItemRebuildFacts,
@@ -493,10 +477,9 @@ export const seedItemRebuild = (
 };
 
 /**
- * An item's saved costing as the item is now. People correct an item after it was costed (a trim,
- * a bigger sheet, a step the quote had not got), and a quote of the old figures would take that
- * back: what differs is taken from the item, and said old → new. A number out the item contradicts
- * with its own die size stays the costing's.
+ * An item's saved costing as the item is now: people correct an item after it was costed, and a
+ * quote of the old figures would take that back. What differs is said old → new. A number out the
+ * item contradicts with its own die size stays the costing's.
  */
 export const costingAsItemIs = (
   type: QuoteTypeId,
@@ -507,7 +490,6 @@ export const costingAsItemIs = (
 ): { readonly inputs: BaseInputs; readonly notes: ReadonlyArray<string> } => {
   const asCosted = { inputs: costed, notes: [] };
   if (type === "custom") {
-    // The style and the machines are the item's, whatever words the old costing had for them.
     const was = costed as unknown as CustomInputs;
     const { ops, added } = customStepsOfItem(was.ops, item, ctx);
     const style = item.styleText.trim() || was.style;
@@ -531,7 +513,7 @@ export const costingAsItemIs = (
   const quoted = engine.toSpec(costed, GEOMETRY_COLUMN, ctx);
   const changes: Array<string> = [];
   const size = (...v: ReadonlyArray<number>) => v.map(inchesText).join(" × ");
-  /** Both sizes are known and are not the same, whichever way round. */
+  /** Both known and not the same, whichever way round. */
   const differs = (a: readonly [number, number], b: readonly [number, number]) => {
     const [aw, al, bw, bl] = [...a, ...b].map(sixteenths) as [number, number, number, number];
     const same = (aw === bw && al === bl) || (aw === bl && al === bw);

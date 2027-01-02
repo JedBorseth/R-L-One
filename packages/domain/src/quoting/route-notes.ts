@@ -2,36 +2,34 @@ import { CUSTOMER_BOARD_TEXT } from "./board.ts";
 import { listIf } from "./common.ts";
 
 /**
- * The note an item, and each job made from it, carries for a quoted step that names no RL One
- * machine: the route cannot show it, so the job sheet says it in words until it is added.
+ * On the item and each job made from it: the route cannot show such a step, so the job sheet says
+ * it in words.
  */
 export const UNROUTED = "Not on the route (no RL One machine):";
-/** The same steps with their times, in the item's internal notes. */
+/** With their times, in the item's internal notes. */
 const UNROUTED_TIMES = "Steps with no RL One machine:";
 
-/** The job note for a job counted into bands before it is packed. */
 export const COUNT_AND_BAND = "Count and band";
 
-/** The key of the rates' hand holes, which the item has a field for. */
+/** The item has a field for these. */
 const HAND_HOLES = "handholes";
 
-/** The extras on the rates that the item has no field for, as job notes. */
 export const extraFloorNotes = (
   on: (key: string) => boolean,
   extras: Readonly<Record<string, { readonly label: string }>>,
 ): ReadonlyArray<string> =>
   Object.entries(extras).flatMap(([key, x]) => (key !== HAND_HOLES && on(key) ? [x.label] : []));
 
-/** The job note for board the customer sends: the item has none, so nothing else says what it is. */
+/** The item has no board of its own, so nothing else says what it is. */
 export const suppliedBoardNote = (label: string | null): string =>
   `Board: ${label || "none named"}, ${CUSTOMER_BOARD_TEXT}`;
 
-/** The job note for a partition that ships flat: assembling it is then nobody's step. */
+/** Assembling it is then nobody's step. */
 export const SHIP_FLAT = "Ship knocked down (not assembled)";
 
 /**
- * What somebody typed a step is ("Pack 12 to a carton"), for a machine the job goes to once: its
- * route line names only the machine. `repeatedMachines` says it for the others.
+ * For a machine the job goes to once: its route line names only the machine. `repeatedMachines`
+ * says it for the others.
  */
 export const typedSteps = (
   steps: ReadonlyArray<{ readonly machineCode: string; readonly words?: string | undefined }>,
@@ -44,15 +42,14 @@ export const typedSteps = (
   });
 
 /**
- * The job note for a piece that arrives cut to size and goes straight to the next job, so it has
- * no machine step on purpose: it is not a job still waiting for its route.
+ * A piece that arrives cut to size has no machine step on purpose: it is not a job still waiting
+ * for its route.
  */
 export const BOUGHT_TO_SIZE = "Bought cut to size: no machine step";
 
 /**
- * What each of a machine's runs is, for a job that goes over the same one more than once: a route
- * line names only its machine, so two of them read the same on the job sheet ("Slotter: long
- * pieces, then short pieces").
+ * A route line names only its machine, so two runs over one read the same on the job sheet:
+ * "Slotter: long pieces, then short pieces".
  */
 export const repeatedMachines = (
   steps: ReadonlyArray<{ readonly machineCode: string; readonly label: string }>,
@@ -66,12 +63,11 @@ export const repeatedMachines = (
 
 const lines = (notes: string) => notes.split("\n");
 
-/** What starts a job note about work the route can't show, in somebody's own words. */
 const WORK_NOTES = ["Outside work:", "Bought-in parts:", "Extras:"] as const;
 
 /**
- * Somebody's own words for a cost without the money in them: "64 trays at 500/h, $156/h" is
- * "64 trays at 500/h" on the floor. Our rates and costs never print on shop paper.
+ * "64 trays at 500/h, $156/h" is "64 trays at 500/h": our rates and costs never print on shop
+ * paper.
  */
 export const withoutMoney = (text: string): string =>
   text
@@ -82,10 +78,7 @@ export const withoutMoney = (text: string): string =>
     .replace(/\s{2,}/g, " ")
     .trim();
 
-/**
- * Job notes as the floor reads them, on the job sheet and the tablet: an outside work, bought-in
- * or extras line loses any money typed in it. Other lines are left as somebody wrote them.
- */
+/** For the job sheet and the tablet. Lines somebody wrote are left as they are. */
 export const shopFloorNotes = (notes: string): string =>
   lines(notes)
     .map((line) => (WORK_NOTES.some((start) => line.startsWith(start)) ? withoutMoney(line) : line))
@@ -99,7 +92,7 @@ export const unroutedNote = (labels: ReadonlyArray<string>): string =>
 export const unroutedTimes = (steps: ReadonlyArray<string>): ReadonlyArray<string> =>
   listIf(steps.length > 0, UNROUTED_TIMES, ...steps.map((s) => `- ${s}`));
 
-/** What the note says is off the route; null when there is no such note. */
+/** null when there is no such note. */
 export const unroutedText = (notes: string): string | null => {
   const found = lines(notes).filter(isNote);
   return found.length === 0
@@ -108,9 +101,8 @@ export const unroutedText = (notes: string): string | null => {
 };
 
 /**
- * Which of `labels` the note names, and the words in it that are none of them. Labels hold
- * commas themselves ("Jumbo printing: 2 colours: Black, Red"), so each is looked for whole,
- * longest first.
+ * Also the words in the note that are none of `labels`. Labels hold commas themselves ("Jumbo
+ * printing: 2 colours: Black, Red"), so each is looked for whole, longest first.
  */
 export const unroutedSteps = (
   text: string,
@@ -130,23 +122,22 @@ export const unroutedSteps = (
   return { named, other };
 };
 
-/** The notes with the unrouted note naming only `left`; without it when nothing is left. */
+/** Without the note when nothing is left. */
 export const withUnrouted = (notes: string, left: ReadonlyArray<string>): string => {
   if (unroutedText(notes) === null) return notes;
   const kept = lines(notes).filter((l) => !isNote(l));
   return [...kept, ...listIf(left.length > 0, unroutedNote(left))].join("\n");
 };
 
-/** Work a quoted step's label names that a machine on the route can be seen to do. */
 const WORK = [
   { label: /^[\w .-]*\bdie[ -]?cut(ter)?$/i, capability: "die_cutter", machine: /die[ -]?cut/i },
   { label: /^hand strip waste( \(.*\))?$/i, capability: "stripper", machine: /strip/i },
 ];
 
 /**
- * The notes for the floor: without the unrouted steps whose work the route has after all, on
- * a machine put there by hand ("Flatbed die cut" beside a hand die cutter step), as the sheet
- * would tell the crew both that it is and that it isn't. The item keeps its note for the office.
+ * Without the unrouted steps whose work a machine put on the route by hand does ("Flatbed die cut"
+ * beside a hand die cutter step): the sheet would say both that it is and that it isn't. The item
+ * keeps its note for the office.
  */
 export const floorNotes = (
   notes: string,
@@ -157,8 +148,8 @@ export const floorNotes = (
 ): string => {
   const text = unroutedText(notes);
   if (text === null) return notes;
-  // A label can hold commas itself ("Slotter, 2/partition"): what follows one is then not a
-  // label, and it is left whole.
+  // A label can hold commas ("Slotter, 2/partition"): what follows one is then not a label, and it
+  // is left whole.
   const parts = text.split(", ");
   const left = parts.filter((part, i) => {
     if (/^[\da-z]/.test(parts[i + 1] ?? "")) return true;
@@ -174,7 +165,6 @@ export const floorNotes = (
   return left.length === parts.length ? notes : withUnrouted(notes, left);
 };
 
-/** The internal notes without the times of the steps now on the route. */
 export const withoutUnroutedTimes = (notes: string, left: ReadonlyArray<string>): string => {
   const all = lines(notes);
   const at = all.lastIndexOf(UNROUTED_TIMES);

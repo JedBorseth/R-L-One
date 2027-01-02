@@ -7,17 +7,14 @@ import {
 import type { BoardSpec, LinerSide, PriceAdder, PriceGrade, Wall } from "../Quote.ts";
 
 /**
- * Upgrades a supplier prices per liner (docs/quoting.md, "Liner upgrades"): "Kraft liner
- * 35K → 42K (per liner)" is $/MSF for each liner it is put on, so a board can have it on one
- * liner or on both. `BoardSpec.linerUpgrades` says which; an upgrade it doesn't name is one
- * liner with the side not said, which is all a quote could have before it was asked.
- *
- * What an upgrade fits is read from the book: the liners of the grade's combination that are
- * the one it replaces (35K-23M-35K has two), less the outside one when the board's outside
- * liner is white, and less those another upgrade is already on. Pure: no prices here.
+ * Upgrades a supplier prices per liner (docs/quoting.md, "Liner upgrades").
+ * `BoardSpec.linerUpgrades` says which liners; an upgrade it doesn't name is one liner, side not
+ * said, which is all a quote could have before it was asked. What an upgrade fits is read from the
+ * book: the grade's liners that are the one it replaces, less the outside one when that is white,
+ * and less those another upgrade is on.
  */
 
-/** A wall's liners, outside first: the plies at 0, 2 (and 4) of its combination. */
+/** Outside first: the plies at 0, 2 (and 4). */
 export const wallLiners = (wall: Wall): ReadonlyArray<LinerSide> =>
   wall === "DW" ? ["outside", "centre", "inside"] : ["outside", "inside"];
 
@@ -31,16 +28,12 @@ export const linersText = (sides: ReadonlyArray<LinerSide>, wall: Wall): string 
         : "both liners"
       : `${sides.join(" and ")} liners`;
 
-/**
- * Does the book price this adder for each liner it goes on? It says so in `per`, or only in the
- * label ("... (per liner)"), as the lists loaded before `per` could say it do.
- */
+/** A book says so in `per`, or in the label ("... (per liner)") on lists loaded before `per`. */
 export const isPerLiner = (a: PriceAdder): boolean =>
   a.on === "extra" &&
   a.unit !== "1000lf" &&
   (a.per === "liner" || (a.per !== "medium" && /\bper liner\b/i.test(a.label)));
 
-/** The label without its "(per liner)", to say which liners instead. */
 export const linerUpgradeName = (label: string): string =>
   label.replace(/\s*[,(]?\s*\bper liner\b\s*\)?/i, "").trim() || label;
 
@@ -48,7 +41,7 @@ export const linerUpgradeName = (label: string): string =>
 export const linerUpgradeText = (a: PriceAdder, sides: ReadonlyArray<LinerSide>, wall: Wall) =>
   `${linerUpgradeName(a.label)}, ${linersText(sides, wall)}`;
 
-/** The stored choice of liners, for the extras the board has; nothing to spread when none. */
+/** Nothing to spread when no extra has a choice. */
 export const linerUpgradesPart = (
   raw: unknown,
   extras: unknown,
@@ -63,7 +56,7 @@ export const linerUpgradesPart = (
   return Object.keys(out).length > 0 ? { linerUpgrades: out } : {};
 };
 
-/** A ply as a book writes it: "35K", "*42W", "23". */
+/** "35K", "*42W", "23". */
 interface Token {
   readonly weight: number | null;
   readonly letter: string;
@@ -74,11 +67,11 @@ const tokenOf = (text: string | undefined): Token | null => {
   return { weight: m[1] === undefined ? null : Number(m[1]), letter: m[2]!.toUpperCase() };
 };
 
-/** The same liner; a list that leaves the paper out of one of them means the weight. */
+/** A list that leaves the paper out of one of them means the weight. */
 const sameLiner = (a: Token, b: Token) =>
   a.weight === b.weight && (a.letter === b.letter || a.letter === "" || b.letter === "");
 
-/** What the upgrade turns into what: the book's `from` and `to`, else its label's "35K → 42K". */
+/** The book's `from` and `to`, else its label's "35K → 42K". */
 const linerMove = (a: PriceAdder): { readonly from: string | null; readonly to: string | null } => {
   const m = /(\d+\s*#?\s*[KW]?)\s*(?:→|[-–=]+>|\bto\b)\s*(\d+\s*#?\s*[KW]?)(?![A-Za-z0-9])/i.exec(
     a.label,
@@ -87,7 +80,7 @@ const linerMove = (a: PriceAdder): { readonly from: string | null; readonly to: 
   return { from: a.from ?? said(m?.[1]), to: a.to ?? said(m?.[2]) };
 };
 
-/** A grade's plies from its combination, outside first; null when it doesn't list them all. */
+/** Outside first; null when the combination doesn't list them all. */
 const gradePlies = (g: PriceGrade): ReadonlyArray<string> | null => {
   const plies = String(g.combo ?? "")
     .replace(/^\*/, "")
@@ -96,7 +89,7 @@ const gradePlies = (g: PriceGrade): ReadonlyArray<string> | null => {
   return plies.length === wallLiners(g.wall).length * 2 - 1 && plies.every(Boolean) ? plies : null;
 };
 
-/** The liners of a grade row this upgrade can go on, whatever else the board has. */
+/** Whatever else the board has. */
 const linersFor = (
   a: PriceAdder,
   g: PriceGrade,
@@ -113,22 +106,19 @@ const linersFor = (
   });
 };
 
-/** Where one per-liner upgrade goes on one grade row. */
 export interface LinerUse {
-  /** The liners it goes on; null when it is one of several and nothing says which. */
+  /** null when it is one of several and nothing says which. */
   readonly sides: ReadonlyArray<LinerSide> | null;
-  /** How many liners it is priced on. */
   readonly count: number;
-  /** The liners asked for; null when the side isn't said. */
+  /** null when the side isn't said. */
   readonly asked: ReadonlyArray<LinerSide> | null;
-  /** Asked for more liners than there are to upgrade (or, with no side said, none is left). */
+  /** Asked for more liners than are left to upgrade. */
   readonly short: boolean;
 }
 
 /**
- * The liners each upgrade goes on, for one grade row. A liner takes one upgrade: those that name
- * their liners get them first, in the order picked, then the rest take one of what is left. One
- * with no side said is priced once even when no liner is left, as it always was; it is `short`.
+ * A liner takes one upgrade: those that name their liners get them first, in the order picked, then
+ * the rest. One with no side said is priced once even when no liner is left; it is `short`.
  */
 export const assignLiners = (
   s: BoardSpec,
@@ -163,11 +153,10 @@ interface MakePly {
   readonly text: string;
   readonly weight: number | null;
   readonly paper: BoardPaper | null;
-  /** Not the grade's own ply. */
   readonly changed: boolean;
 }
 
-/** A board's plies once its liner upgrades are on it, outside liner first; null = not known. */
+/** Outside liner first; null = not known. */
 export interface BoardMake {
   readonly wall: Wall;
   readonly plies: ReadonlyArray<MakePly | null>;
@@ -182,14 +171,12 @@ const plyOf = (text: string, changed: boolean): MakePly => {
   return { text, weight: t?.weight ?? null, paper: PAPERS[t?.letter ?? ""] ?? null, changed };
 };
 
-/** The make-up of grade row `g` with `uses` on it, a white outside liner and a heavier medium. */
 export const makeBoard = (
   g: PriceGrade,
   uses: ReadonlyMap<PriceAdder, LinerUse>,
   other: {
-    /** The outside liner the board changes to, and its weight when the book says it. */
+    /** Its weight when the book says it. */
     readonly outside?: { readonly paper: "white" | "coated"; readonly weight: number | null };
-    /** The medium an upgrade changes to. */
     readonly medium?: string;
   },
 ): BoardMake => {
@@ -237,9 +224,8 @@ export const boardMakeText = (make: BoardMake): string => {
 };
 
 /**
- * The make-up as an item keeps it (`BoardCombination`), for the board order, the job sheet and
- * the item. The grade's own combination fills in what the book's list doesn't say, and keeps
- * its note.
+ * As an item keeps it. The grade's own combination fills in what the book's list doesn't say, and
+ * keeps its note.
  */
 export const combinationOfMake = (
   make: BoardMake,
@@ -254,7 +240,7 @@ export const combinationOfMake = (
     const own = base?.plies[i] ?? blank;
     const ply = make.plies[i] ?? null;
     return {
-      // A ply that changed is not the grade's: its own weight is no answer for the new one.
+      // A changed ply is not the grade's: the grade's weight is no answer for it.
       weightLbs: ply?.weight ?? (ply?.changed ? null : own.weightLbs),
       paper: ply?.paper ?? own.paper,
       flute: isMedium(i) ? (flutes?.[(i - 1) / 2] ?? own.flute) : null,

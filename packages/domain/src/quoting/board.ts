@@ -29,39 +29,36 @@ import {
 /**
  * Board pricing from the supplier price books (docs/quoting.md, "Board").
  *
- *   per MSF = (base + liner adder + upgrade/extra adders) × (1 + surcharge %) + size adders
- *   CAD     = per MSF × settings.fxUSDCAD for USD books
+ * per MSF = (base + liner adder + upgrade/extra adders) × (1 + surcharge %) + size adders
+ * CAD     = per MSF × settings.fxUSDCAD for USD books
  *
- * `supplier: "auto"` prices every active book and takes the cheapest in CAD (set-up spread
- * over the order's MSF), preferring books whose lowest tier the order reaches. A preferred
- * supplier for the board (Setup > Board grades, `PreferSupplier`) goes before the cheapest while
- * its book can make it, as purchasing proposes it. Pure: no I/O, no clock.
+ * `supplier: "auto"` takes the cheapest active book in CAD (set-up spread over the order's MSF),
+ * preferring books whose lowest tier the order reaches. The board's preferred supplier
+ * (`PreferSupplier`) goes before the cheapest while its book can make it.
  *
  * A board typed on the quote (`BoardSpec.custom`) has its typed price: `resolve` reads no book,
- * while `compare` and `priceTiers` still say what the books would charge for that grade. Hex is
- * in no price book, so it carries the cost of the stock sheet it is cut from the same way
- * (`CustomBoard.stockPartNo`; docs/quoting.md, "Hex board").
+ * while `compare` and `priceTiers` still say what the books would charge. Hex is in no book and
+ * carries the cost of its stock sheet the same way (docs/quoting.md, "Hex board").
  */
 
 export interface BoardTier {
   readonly key: string;
   readonly label: string;
-  /** Inclusive MSF where the tier starts. */
+  /** Inclusive. */
   readonly minMsf: number;
-  /** Position in the book's tiers. */
   readonly index?: number;
 }
 
-/** A supplier's insert charge: `pct` % of the order's board, at least a minimum an order. */
+/** `pct` % of the order's board, at least a minimum an order. */
 interface BoardInsertCharge {
   readonly pct: number;
-  /** The minimum, CAD. */
+  /** CAD. */
   readonly min: number;
-  /** The minimum in the book's currency. */
+  /** In the book's currency. */
   readonly minSupplier: number;
 }
 
-/** What an order buying `boardCost` (CAD) of the board pays for inserts, CAD; 0 when not asked for. */
+/** CAD; 0 when not asked for. */
 export const insertChargeOf = (
   res: Pick<BoardResolution, "insertCharge"> | null | undefined,
   boardCost: number,
@@ -70,10 +67,8 @@ export const insertChargeOf = (
   return c && boardCost > 0 ? Math.max(c.min, (boardCost * c.pct) / 100) : 0;
 };
 
-/** The costing row the insert charge is shown in, on every quote type. */
 export const INSERT_CHARGE_TEXT = "Supplier's insert charge";
 
-/** The grade row a resolution priced from. */
 interface BoardGradeInfo {
   readonly id: string;
   readonly label: string;
@@ -93,55 +88,52 @@ export interface BoardResolution {
   readonly adders: ReadonlyArray<{
     readonly label: string;
     readonly perMSF: number;
-    /** The book's adder id (none for size adders). */
+    /** None for size adders. */
     readonly id?: string;
-    /** Short wording for the price line ("white", "33# medium"). */
+    /** "white", "33# medium". */
     readonly short?: string;
-    /** A small-sheet adder (added after the surcharge). */
+    /** Added after the surcharge. */
     readonly size?: boolean;
   }>;
   readonly surchargePct: number;
-  /** Everything included, supplier currency per MSF. */
+  /** Everything included, supplier currency. */
   readonly perMSF: number;
   readonly perMSFCAD: number;
-  /** Per-order set-up charges, CAD. */
+  /** Per order, CAD. */
   readonly setupCharge: number;
-  /** When the board asks for it (`BoardSpec.insertCharge`) and the book has one. */
+  /** When `BoardSpec.insertCharge` asks for it and the book has one. */
   readonly insertCharge?: BoardInsertCharge;
-  /** "ZZBOARD 20–50 MSF: $100.00 + 10.00 white = $110.00/MSF" (when ok; else the spec label). */
+  /** "ZZBOARD 20–50 MSF: $100.00 + 10.00 white = $110.00/MSF"; the spec label when not ok. */
   readonly label: string;
   readonly warnings: ReadonlyArray<string>;
-  /** Why it could not be priced (when !ok). */
+  /** When not ok. */
   readonly reason?: string;
-  /**
-   * The book's next tier above the order's MSF, priced for the same board. It is the next tier
-   * whatever its price: compare `perMSFCAD` to see whether it is cheaper.
-   */
+  /** Whatever its price: compare `perMSFCAD` to see whether it is cheaper. */
   readonly nextTier: (BoardTier & { readonly perMSFCAD: number }) | null;
 
   // Optional so hand-built resolutions in tests stay valid.
-  /** The spec in words: "C flute 32 ECT · white top". */
+  /** "C flute 32 ECT · white top". */
   readonly specLabel?: string;
   readonly effectiveDate?: string;
-  /** The rate used to convert to CAD (1 for CAD books). */
+  /** To CAD (1 for CAD books). */
   readonly fx?: number;
-  /** Set-up charges in the book's currency. */
+  /** In the book's currency. */
   readonly setupChargeSupplier?: number;
   readonly surcharges?: ReadonlyArray<{ readonly label: string; readonly pct: number }>;
   readonly grade?: BoardGradeInfo | null;
-  /** What the board is made of with its per-liner upgrades on it; none without one. */
+  /** Only with a per-liner upgrade on it. */
   readonly make?: BoardMake;
   /** Picked by Auto, or the chosen book was missing. */
   readonly auto?: boolean;
-  /** Books that could make it, when Auto picked. */
+  /** When Auto picked. */
   readonly candidates?: number;
-  /** Auto took the preferred supplier (Setup > Board grades), not the cheapest. */
+  /** From Setup > Board grades, not the cheapest. */
   readonly preferred?: boolean;
-  /** The book that would charge less than the preferred supplier's. */
+  /** Than the preferred supplier's. */
   readonly cheaper?: { readonly supplier: string; readonly perMSFCAD: number };
-  /** The order is below the book's lowest tier (priced at that tier). */
+  /** Priced at the book's lowest tier. */
   readonly belowMin?: boolean;
-  /** Priced from the quote's own typed board (`BoardSpec.custom`), not from a book. */
+  /** Priced from `BoardSpec.custom`, not from a book. */
   readonly custom?: boolean;
   /** Hex priced at what this stock sheet cost (`CustomBoard.stockPartNo`). */
   readonly stockPartNo?: string;
@@ -158,33 +150,29 @@ interface BoardUpgradeOption {
   readonly key: string;
   readonly label: string;
   readonly kind: "upgrade" | "extra";
-  /** Book codes that offer it. */
   readonly books: ReadonlyArray<string>;
-  /** Non-skid: the coverages offered. */
+  /** Non-skid coverages. */
   readonly variants?: ReadonlyArray<NonskidVariant>;
 }
 
 export interface BoardPricer {
   readonly books: ReadonlyArray<PriceBook>;
-  /** Price `spec` for an order of `msf` (total board MSF of the order decides the tier). */
+  /** `msf` is the whole order's board, which decides the tier. */
   resolve(spec: BoardSpec, msf: number): BoardResolution;
-  /** resolve() in every active book, cheapest CAD first; books that cannot make it last. */
+  /** Every active book, cheapest CAD first; books that cannot make it last. */
   compare(spec: BoardSpec, msf: number): ReadonlyArray<BoardResolution>;
   /**
-   * One book's every tier, each resolved for `spec` at the MSF where the tier starts. Empty for
-   * an unknown book. Optional so hand-built pricers in tests stay valid.
+   * Each tier at the MSF where it starts. Empty for an unknown book. Optional so hand-built pricers
+   * in tests stay valid.
    */
   priceTiers?(
     spec: BoardSpec,
     bookCode: string,
   ): ReadonlyArray<{ readonly tier: BoardTier; readonly res: BoardResolution }>;
-  /** "C flute 32 ECT · white top · 33# medium". */
   label(spec: BoardSpec): string;
-  /** Grades any active book sells for a wall. */
   grades(wall: Wall): ReadonlyArray<BoardGradeOption>;
-  /** Flutes any active book names for a wall (the wall's default flute when none does). */
+  /** The wall's default flute when no book names one. */
   flutes(wall: Wall): ReadonlyArray<string>;
-  /** Every upgrade and extra the active books offer. */
   upgrades(): ReadonlyArray<BoardUpgradeOption>;
 }
 
@@ -197,7 +185,7 @@ type UpgradeKey =
   | "nonskid"
   | "oilResist";
 
-/** The upgrades a spec can tick (`BoardSpec.upgrades`), in menu order. */
+/** In menu order. */
 const BOARD_UPGRADES: ReadonlyArray<{
   readonly key: UpgradeKey;
   readonly label: string;
@@ -218,8 +206,8 @@ const BOARD_UPGRADES: ReadonlyArray<{
 const UPGRADE_BY_KEY = new Map(BOARD_UPGRADES.map((u) => [u.key as string, u]));
 
 /**
- * The upgrades the office picks most: the picker lists them first, in bold. A white top of a
- * weight (lb/MSF) sets the liner to white and `BoardSpec.whiteTo` to that weight ("35W").
+ * What the office picks most, listed first. A white top of a weight (lb/MSF) sets the liner to
+ * white and `BoardSpec.whiteTo` to that weight ("35W").
  */
 export const COMMON_BOARD_UPGRADES: ReadonlyArray<
   { readonly upgrade: UpgradeKey } | { readonly whiteTop: number }
@@ -247,7 +235,7 @@ export const BOARD_LINERS: ReadonlyArray<{ readonly value: BoardLiner; readonly 
   { value: "coated", label: "Coated white" },
 ];
 
-/** What an adder's `on` can be (the Board prices screen's "Applies when"). */
+/** The Board prices screen's "Applies when". */
 export const ADDER_ON_OPTIONS: ReadonlyArray<{ readonly value: string; readonly label: string }> = [
   { value: "white", label: "White top" },
   { value: "coated", label: "Coated white top" },
@@ -265,7 +253,6 @@ export const ADDER_ON_OPTIONS: ReadonlyArray<{ readonly value: string; readonly 
 
 const FLUTE_ORDER: ReadonlyArray<string> = ["A", "B", "C", "E", "F", "BC", "EB", "BE", "CC"];
 export const DEFAULT_BOARD_GRADE: Readonly<Record<Wall, string>> = { SW: "ECT32", DW: "ECT48" };
-/** The flute a new board, or a board changed to this wall, starts in. */
 export const DEFAULT_BOARD_FLUTE: Readonly<Record<Wall, string>> = { SW: "C", DW: "BC" };
 
 interface NamesFlutes {
@@ -276,9 +263,8 @@ const flutesOf = (book: BookFlutes) =>
   [...book.grades, ...book.adders, ...book.surcharges].flatMap((row) => row.flutes ?? []);
 
 /**
- * The flutes in `book` nobody knows: not a standard one, not in Setup > Flutes, and not in the
- * book as it was saved. Each flute a book names is a button on everyone's quotes, so a slip of
- * the keyboard must not become one.
+ * Not a standard one, not in Setup > Flutes, and not in the book as it was saved. Each flute a book
+ * names is a button on everyone's quotes, so a slip of the keyboard must not become one.
  */
 export const unknownFlutes = (
   book: BookFlutes,
@@ -293,21 +279,19 @@ export const unknownFlutes = (
   return [...new Set(flutesOf(book))].filter((f) => !known.has(f));
 };
 
-/** What to say about `unknownFlutes`; null when there are none. */
+/** null when there are none. */
 export const unknownFlutesText = (flutes: ReadonlyArray<string>): string | null =>
   flutes.length === 0
     ? null
     : `${flutes.join(", ")} ${flutes.length === 1 ? "is not a flute" : "are not flutes"} in Setup > Flutes. Correct the price book, or add ${flutes.length === 1 ? "it" : "them"} there first.`;
 
-/** The flute to pick for `wall` from the flutes offered: the default when offered, else the first. */
+/** The default when offered, else the first. */
 export const defaultBoardFlute = (wall: Wall, offered: ReadonlyArray<string>): string =>
   !offered.length || offered.includes(DEFAULT_BOARD_FLUTE[wall])
     ? DEFAULT_BOARD_FLUTE[wall]
     : offered[0]!;
-/** A list older than this many days gets a warning. */
 export const BOARD_STALE_DAYS = 90;
 
-/** The default spec for new quotes. */
 export const defaultBoardSpec = (wall: Wall = "SW"): BoardSpec => ({
   wall,
   flute: DEFAULT_BOARD_FLUTE[wall],
@@ -317,20 +301,20 @@ export const defaultBoardSpec = (wall: Wall = "SW"): BoardSpec => ({
   supplier: "auto",
 });
 
-/** The flute code hex (honeycomb) grades carry on the board list. */
+/** As hex (honeycomb) grades carry it on the board list. */
 export const HEX_FLUTE = "HC";
 
-/** A hex board's thickness in inches from its grade key ("HEX0.625" → 0.625); null for other board. */
+/** Inches: "HEX0.625" → 0.625; null for other board. */
 export const hexThickness = (grade: string | null | undefined): number | null =>
   Number(/^HEX(\d+(?:\.\d+)?)$/.exec(grade ?? "")?.[1] ?? 0) || null;
 
-/** The grade key of hex this many inches thick: 1 → "HEX1". */
+/** 1 → "HEX1". */
 export const hexGradeKey = (thickness: number): string => `HEX${thickness}`;
 
 export const isHexBoard = (board: Pick<BoardSpec, "grade">): boolean =>
   hexThickness(board.grade) !== null;
 
-/** Hex board as a quote picks it, before it has a price. */
+/** Before it has a price. */
 export const hexBoardSpec = (grade: string, liner: BoardLiner = "kraft"): BoardSpec => ({
   ...defaultBoardSpec(),
   flute: HEX_FLUTE,
@@ -341,11 +325,10 @@ export const hexBoardSpec = (grade: string, liner: BoardLiner = "kraft"): BoardS
 const HEX_UNPRICED = "hex has no price list: choose the stock sheet it is cut from";
 
 const isNum = (v: unknown): v is number => typeof v === "number" && Number.isFinite(v);
-/** A grade's listed $/MSF: $0 is no price (a blank cell imported as 0), never free board. */
+/** $0 is no price (a blank cell imported as 0), never free board. */
 const isPrice = (v: unknown): v is number => isNum(v) && v > 0;
 const isText = (v: unknown): v is string => typeof v === "string" && v !== "";
 
-/** The first item with the least `of`. */
 const least = <T>(list: ReadonlyArray<T>, of: (x: T) => number): T =>
   list.reduce((x, y) => (of(y) < of(x) ? y : x));
 
@@ -360,7 +343,7 @@ export const boardMoney = (n: number, currency: string = "CAD") => {
   const v = Number(n) || 0;
   return `${v < 0 ? "-" : ""}${currency === "USD" ? "US$" : "$"}${n2(Math.abs(v))}`;
 };
-/** `boardMoney`, with what US dollars come to at `fx` beside them: "US$61.50 ($84.87 CAD)". */
+/** With what US dollars come to at `fx`: "US$61.50 ($84.87 CAD)". */
 export const boardMoneyIn = (n: number, currency: string | undefined, fx: number | null) =>
   currency === "USD" && fx
     ? `${boardMoney(n, "USD")} (${boardMoney(n * fx, "CAD")} CAD)`
@@ -393,7 +376,7 @@ const fluteRank = (f: string) => {
   return i < 0 ? 99 : i;
 };
 
-/** Days from `iso` to `today` (both "YYYY-MM-DD"); null when either is missing. */
+/** Both "YYYY-MM-DD"; null when either is missing. */
 export const boardAgeDays = (iso: string | null | undefined, today: string | null | undefined) => {
   const at = (day: string | null | undefined) =>
     Date.parse(`${String(day).slice(0, 10)}T00:00:00Z`);
@@ -401,20 +384,17 @@ export const boardAgeDays = (iso: string | null | undefined, today: string | nul
   return Number.isFinite(days) ? days : null;
 };
 
-/** True/'full'/'flaps'/'body' → the coverage; anything else → null. */
+/** true is 'full'; null for anything that is no coverage. */
 export const nonskidVariant = (v: unknown): NonskidVariant | null =>
   v === true ? "full" : v === "flaps" || v === "body" || v === "full" ? v : null;
 
-/** How every screen names the price of a board typed on the quote. */
 export const CUSTOM_BOARD_TEXT = "custom board, price typed";
-/** What a quote says of a board the customer supplies. */
 export const CUSTOMER_BOARD_TEXT = "supplied by the customer";
-/** How every screen names the price of hex cut from a stock sheet. */
 export const STOCK_COST_TEXT = "stock sheet cost";
 
 const ISO_DAY = /^\d{4}-\d{2}-\d{2}$/;
 
-/** A stored custom board, or null when there is none (or it has no price to use). */
+/** null when there is none, or it has no price to use. */
 export const normalizeCustomBoard = (raw: unknown): CustomBoard | null => {
   if (typeof raw !== "object" || raw === null) return null;
   const r = raw as Record<string, unknown>;
@@ -432,9 +412,8 @@ export const normalizeCustomBoard = (raw: unknown): CustomBoard | null => {
 const isBoardCombination = Schema.is(BoardCombination);
 
 /**
- * What each quote type's `normalize` keeps of a stored board beside its grade: the typed board,
- * its linerboard combination, the insert charge tick and the liners its upgrades go on. Nothing
- * to spread for a board without them.
+ * What each quote type's `normalize` keeps of a stored board beside its grade. Nothing to spread
+ * for a board without them.
  */
 export const customBoardPart = (
   raw: unknown,
@@ -450,19 +429,18 @@ export const customBoardPart = (
   };
 };
 
-/** The board without its typed price: as the price books read it. */
+/** As the price books read it. */
 export const withoutCustomBoard = (spec: BoardSpec): BoardSpec => {
   const { custom: _custom, ...rest } = spec;
   return rest;
 };
 
-/** Is `goodUntil` (the last good day) before `today`? */
+/** `goodUntil` is the last good day. */
 const expired = (goodUntil: string | undefined, today: string | undefined) =>
   goodUntil !== undefined && (boardAgeDays(goodUntil, today) ?? 0) > 0;
 
 type FullSpec = BoardSpec & { readonly extras: string[] };
 
-/** A tolerant read of a stored spec. */
 export const normalizeBoardSpec = (raw: unknown): FullSpec => {
   const r = (typeof raw === "object" && raw !== null ? raw : {}) as Record<string, unknown>;
   return {
@@ -481,7 +459,6 @@ export const normalizeBoardSpec = (raw: unknown): FullSpec => {
   };
 };
 
-/** A book flattened for pricing. */
 interface Book
   extends Pick<
     PriceBook["body"],
@@ -500,7 +477,7 @@ interface Book
 const arr = <T>(v: ReadonlyArray<T> | undefined | null): ReadonlyArray<T> =>
   Array.isArray(v) ? v : [];
 
-/** The insert charge a book lists, in its currency; null when it has none. */
+/** In the book's currency; null when it has none. */
 export const bookInsertCharge = (b: Pick<PriceBook, "body">): Book["insertCharge"] => {
   const c = b.body?.insertCharge;
   const pct = Math.max(0, Number(c?.pct) || 0);
@@ -532,13 +509,13 @@ const toBook = (b: PriceBook): Book => {
 const gradeKeys = (g: PriceGrade): ReadonlyArray<string> => [g.key, ...arr(g.also)].filter(Boolean);
 const gradeLiner = (g: PriceGrade) => g.liner || "kraft";
 
-/** The number in an outside-liner listing: '35' → 35, '26K' → 26, 'K171' → 171. */
+/** '35' → 35, '26K' → 26, 'K171' → 171. */
 const tnum = (t: unknown) => {
   const m = String(t ?? "").match(/[A-Za-z]*(\d+(?:\.\d+)?)/);
   return m ? Number(m[1]) : null;
 };
 
-/** Does adder `a` apply to grade row `g` (wall, outside-liner weight, replaced liner)? */
+/** By wall, outside-liner weight and replaced liner. */
 const adderMatches = (a: PriceAdder, g: PriceGrade) => {
   if (a.wall && a.wall !== g.wall) return false;
   if (a.topMin != null || a.topMax != null) {
@@ -550,11 +527,11 @@ const adderMatches = (a: PriceAdder, g: PriceGrade) => {
   return a.pos === "any" ? liners.includes(a.from) : liners[0] === a.from;
 };
 
-/** Does `a` apply to row `g` in `flute`? An adder with flutes applies only to those. */
+/** An adder with flutes applies only to those. */
 const adderFits = (a: PriceAdder, g: PriceGrade, flute: string | null) =>
   adderMatches(a, g) && (!a.flutes?.length || (!!flute && a.flutes.includes(flute)));
 
-/** An order's MSF, 0 when it is no number. */
+/** 0 when it is no number. */
 const orderMsf = (msf: number) => (Number.isFinite(Number(msf)) ? Number(msf) : 0);
 
 const pickTier = (tiers: ReadonlyArray<PriceTier>, order: number) => {
@@ -569,7 +546,6 @@ const pickTier = (tiers: ReadonlyArray<PriceTier>, order: number) => {
   };
 };
 
-/** Does `book` offer liner/upgrade `k` at all? */
 const offers = (book: Book, k: string) => {
   if (k === "white" || k === "coated") {
     if (book.grades.some((g) => g.quoted && g.liner === k)) return true;
@@ -579,8 +555,8 @@ const offers = (book: Book, k: string) => {
 };
 
 /**
- * The weight of the white liner a white adder makes: its `to` ('35W' → 35), else a weight in
- * its label ('White top #35', '56# white'); null when it says none.
+ * Its `to` ('35W' → 35), else a weight in its label ('White top #35', '56# white'); null when it
+ * says none.
  */
 const whiteWeight = (a: PriceAdder): number | null => {
   if (a.to) return tnum(a.to);
@@ -588,22 +564,20 @@ const whiteWeight = (a: PriceAdder): number | null => {
   return m ? Number(m[1] ?? m[2]) : null;
 };
 
-/** The white top weight a spec asks for (`whiteTo` '35W' → 35), or null. */
+/** `whiteTo`: '35W' → 35. */
 const whiteToWeight = (s: BoardSpec): number | null => (s.whiteTo ? tnum(s.whiteTo) : null);
 
-/** A book's white adders for one white top weight (none where white is in the grades). */
+/** None where white is in the grades. */
 const whiteAdders = (book: Book, weight: number) =>
   book.linerInGrades
     ? []
     : book.adders.filter((a) => a.on === "white" && whiteWeight(a) === weight);
 
-/** Optional extras a book lists (the "More options" in the dropdown). */
 const extrasOf = (book: Book) => book.adders.filter((a) => a.on === "extra" || a.on === "vinamyl");
 
 /**
- * The rows that price `flute`. A book prices a grade by wall, so a flute no row lists is never
- * refused. Only a book that lists the flute on a row of its own prices it from that row;
- * otherwise rows that name no flutes come before rows named for other flutes.
+ * A book prices a grade by wall, so a flute no row lists is never refused. A row that lists the
+ * flute prices it; otherwise rows that name no flutes come before rows named for other flutes.
  */
 const rowsForFlute = (rows: ReadonlyArray<PriceGrade>, flute: string | null) => {
   if (!flute) return rows;
@@ -615,10 +589,10 @@ const rowsForFlute = (rows: ReadonlyArray<PriceGrade>, flute: string | null) => 
 const rowsOfGrade = (book: Book, s: BoardSpec) =>
   book.grades.filter((g) => g.wall === s.wall && gradeKeys(g).includes(s.grade));
 
-/** Grade rows a book would price this spec from, before tiers and adders. */
+/** Before tiers and adders. */
 const rowsFor = (book: Book, s: BoardSpec) => {
   const rows = rowsForFlute(rowsOfGrade(book, s), s.flute);
-  // A quoted row is sold in its own liner only, whatever way the book lists liners.
+  // A quoted row is sold in its own liner only, however the book lists liners.
   const quoted = rows.filter((g) => g.quoted && gradeLiner(g) === s.liner);
   if (book.linerInGrades && s.liner === "coated") return quoted;
   const want = book.linerInGrades ? s.liner : "kraft";
@@ -639,7 +613,6 @@ interface ResolvedAdder {
 interface GradePrice {
   readonly ok: true;
   readonly g: PriceGrade;
-  /** The tier priced at. */
   readonly used: number;
   readonly base: number;
   readonly adders: ReadonlyArray<ResolvedAdder>;
@@ -656,13 +629,13 @@ type GradeEval =
   | GradePrice
   | { readonly ok: false; readonly reason: string; readonly g: PriceGrade };
 
-/** A $/MSF adder with a price: $0 (or none) is a price the book does not give. */
+/** $0 (or none) is a price the book does not give. */
 const pricedPerMSF = (a: PriceAdder) => a.unit !== "1000lf" && isPrice(a.perMSF);
 
 /**
- * The option an upgrade takes: the cheapest priced $/MSF option, which the board's cost
- * includes. Only when the book has none, the cheapest per-1000-lineal-ft one (quoted
- * separately). A $0 $/MSF option is never chosen: it would leave the upgrade out of cost.
+ * The cheapest priced $/MSF option, which the board's cost includes; only when the book has none,
+ * the cheapest per-1000-lineal-ft one (quoted separately). A $0 option is never chosen: it would
+ * leave the upgrade out of cost.
  */
 const upgradeChoice = (opts: ReadonlyArray<PriceAdder>): PriceAdder | null => {
   const perMSF = opts.filter(pricedPerMSF);
@@ -762,7 +735,7 @@ const evalGrade = (book: Book, g: PriceGrade, s: FullSpec, tier: number): GradeE
     warnings.push(`${a.label} replaces ${chosen[i]!.label}.`);
     chosen.splice(i, 1);
   }
-  // Flute upcharges go on the book's own price for the flutes they name; nobody picks them.
+  // Nobody picks these.
   if (!g.quoted)
     chosen.push(...book.adders.filter((a) => a.on === "flute" && a.flutes?.length && fits(a)));
   let unmet = 0;
@@ -874,14 +847,12 @@ const evalGrade = (book: Book, g: PriceGrade, s: FullSpec, tier: number): GradeE
   };
 };
 
-/** Score lines on a sheet: one between each two parts. */
 const scoreLines = (parts: ReadonlyArray<number>) =>
   Math.max(0, parts.filter((p) => p > 0).length - 1);
 
 /**
- * Warnings for a sheet outside the grade's smallest or largest deckle (sheet width) or chop
- * (sheet length), or with more or closer scores than it takes, in this book
- * (`PriceGrade.limits`). Only for what is known of the sheet; never a refusal.
+ * Never a refusal, and only for what is known of the sheet. Deckle is the sheet's width, chop its
+ * length.
  */
 const gradeLimitWarnings = (
   bookName: string,
@@ -926,7 +897,7 @@ const gradeInfo = (g: PriceGrade): BoardGradeInfo => ({
   note: g.note ?? "",
 });
 
-/** The short wording, keeping a "×2" for per-medium adders. */
+/** A per-medium adder keeps its "×2". */
 const shortAdder = ({ label, short }: ResolvedAdder) => {
   const times = /×\d+/.exec(label)?.[0];
   return times && !short.includes("×") ? `${short || label} ${times}` : short || label;
@@ -936,7 +907,6 @@ const shortAdder = ({ label, short }: ResolvedAdder) => {
 const perMSFText = (perMSF: number, currency: "CAD" | "USD", perMSFCAD: number) =>
   `${boardMoney(perMSF, currency)}/MSF${currency === "USD" ? ` ≈ ${boardMoney(perMSFCAD)} CAD` : ""}`;
 
-/** "ZZBOARD 20–50 MSF: $100.00 + 10.00 white = $110.00/MSF". */
 const priceLineText = (
   { name, currency }: Book,
   tierLabel: string,
@@ -949,7 +919,7 @@ const priceLineText = (
     ...listIf(p.pct, `${p.pct}%`),
   ].join(" + ")} = ${perMSFText(p.perMSF, currency, perMSFCAD)}`;
 
-/** `f`, worked out once for each key: the screens ask on every keystroke. */
+/** The screens ask on every keystroke. */
 const memoized = <K, V>(f: (key: K) => V) => {
   const seen = new Map<K, V>();
   return (key: K): V => {
@@ -959,8 +929,8 @@ const memoized = <K, V>(f: (key: K) => V) => {
 };
 
 /**
- * The supplier board of `spec` is bought from first for an order of `msf`, of those `sells` says
- * can make it; null when there is no rule for it.
+ * The supplier to buy `spec` from first, of those `sells` says can make it; null when there is no
+ * rule for it.
  */
 export type PreferSupplier = (
   spec: BoardSpec,
@@ -1160,7 +1130,7 @@ export const makeBoardPricer = (
     return at.ok ? { ...r, nextTier: { key, label, minMsf, index, perMSFCAD: at.perMSFCAD } } : r;
   };
 
-  /** The price typed on the quote for a board the books don't list: everything included. */
+  /** The typed price is everything included. */
   const resolveCustom = (s: BoardSpec, c: CustomBoard): BoardResolution => {
     const currency = c.currency ?? "CAD";
     const fx = rateOf(currency);
@@ -1195,8 +1165,8 @@ export const makeBoardPricer = (
   };
 
   /**
-   * Why each book can't price it, in a sentence a reason. Books that lack the same thing are
-   * counted, not named, so the message doesn't grow with every supplier on file.
+   * Books that lack the same thing are counted, not named, so the message doesn't grow with every
+   * supplier on file.
    */
   const missingReasons = (list: ReadonlyArray<BoardResolution>): string => {
     const given = list.flatMap(({ supplier, reason }) =>
@@ -1279,7 +1249,6 @@ export const makeBoardPricer = (
 
   const flutes = memoized((wall: Wall): ReadonlyArray<string> => {
     const named = new Set(gradesOn(wall).flatMap((g) => g.flutes ?? []));
-    // A board always has a flute: with no book naming one, the wall's default.
     if (wall && !named.size) return [DEFAULT_BOARD_FLUTE[wall]];
     return [...named].sort((a, b) => fluteRank(a) - fluteRank(b) || a.localeCompare(b));
   });
@@ -1329,8 +1298,6 @@ export const makeBoardPricer = (
   };
 };
 
-// The picker's upgrade dropdown and chips, shared so the screen stays thin.
-
 const nonskidVariants = (books: ReadonlyArray<Book>): ReadonlyArray<NonskidVariant> => {
   const sold = books.flatMap((b) => upAdders(b, "nonskid").map((a) => nonskidVariant(a.variant)));
   return NONSKID_VARIANTS.map((n) => n.value).filter(
@@ -1338,7 +1305,7 @@ const nonskidVariants = (books: ReadonlyArray<Book>): ReadonlyArray<NonskidVaria
   );
 };
 
-/** Cheapest adder of `list` for the grade rows; "na" = not for this grade; null = none listed. */
+/** "na" = not for this grade; null = none listed. */
 const priceOf = (
   book: Book,
   list: ReadonlyArray<PriceAdder>,
@@ -1368,19 +1335,17 @@ const priceOf = (
   return { a, text: `+${boardMoney(perMSF, book.currency)}${each}${perLiner}` };
 };
 
-/** An entry of the "Add an upgrade" dropdown. */
 export interface UpgradeMenuOption {
-  /** An upgrade, a book's extra, or a white top of one weight (`whiteTo`). */
+  /** 'ex' is a book's own extra; 'white' a white top of one weight (`whiteTo`). */
   readonly kind: "up" | "ex" | "white";
-  /** Upgrade key (kind 'up'). */
+  /** Kind 'up'. */
   readonly k?: UpgradeKey;
-  /** Non-skid coverage. */
   readonly v?: NonskidVariant;
-  /** Book code that lists it (supplier-only extras). */
+  /** For supplier-only extras. */
   readonly book?: string;
-  /** Adder id (kind 'ex'). */
+  /** Kind 'ex'. */
   readonly id?: string;
-  /** The `whiteTo` it sets, e.g. '35W' (kind 'white'). */
+  /** Kind 'white', e.g. '35W'. */
   readonly to?: string;
   readonly text: string;
 }
@@ -1389,31 +1354,29 @@ export interface UpgradeMenuGroup {
   readonly options: ReadonlyArray<UpgradeMenuOption>;
   /** Picking one sets the supplier to that book. */
   readonly supplierOnly?: boolean;
-  /** The common upgrades (`COMMON_BOARD_UPGRADES`), shown first and in bold. */
+  /** `COMMON_BOARD_UPGRADES`. */
   readonly common?: boolean;
 }
 
-/** A chosen upgrade or extra, as a chip. */
 interface UpgradeChip {
-  /** 'up:<key>', 'ex:<adder id>', or 'white' (a white top of one weight, `whiteTo`). */
+  /** 'up:<key>', 'ex:<adder id>' or 'white'. */
   readonly key: string;
   readonly label: string;
   /** "+$5.00/MSF", or "" when unknown. */
   readonly price: string;
-  /** "not at ZZBOARD", ... */
+  /** "not at ZZBOARD". */
   readonly warn: string;
-  /** Non-skid coverage, for its select. */
   readonly nonskid: NonskidVariant | null;
-  /** Which liners an upgrade priced per liner goes on; only those chips have it. */
+  /** Only for an upgrade priced per liner. */
   readonly liners?: {
-    /** The choice the board has (`LinerChoice.value`). */
+    /** A `LinerChoice.value`. */
     readonly value: string;
-    /** What it can be put on; one entry when there is nothing to choose. */
+    /** One entry when there is nothing to choose. */
     readonly choices: ReadonlyArray<LinerChoice>;
   };
 }
 
-/** Liners an upgrade can go on: `value` is the sides joined by "+", "" for one, side not said. */
+/** `value` is the sides joined by "+", "" for one, side not said. */
 interface LinerChoice {
   readonly value: string;
   readonly label: string;
@@ -1424,12 +1387,11 @@ const pickerBooks = (pricer: BoardPricer, supplier: string) => {
   return {
     all,
     active: all.filter((b) => b.active),
-    /** The supplier chosen; none on Auto, or when its book is gone. */
+    /** None on Auto, or when its book is gone. */
     sel: supplier === "auto" ? undefined : all.find((b) => b.code === supplier),
   };
 };
 
-/** Every upgrade the books offer that the spec doesn't have yet, grouped for the dropdown. */
 export const boardUpgradeMenu = (
   pricer: BoardPricer,
   spec: BoardSpec,
@@ -1437,13 +1399,12 @@ export const boardUpgradeMenu = (
   const s = normalizeBoardSpec(spec);
   const { active, sel } = pickerBooks(pricer, s.supplier);
   const books = (sel ? [sel] : active).map((b) => ({ b, rows: rowsFor(b, s) }));
-  /** What each book charges for the adders `of` it, where it sells them for this grade. */
+  /** Only where a book sells them for this grade. */
   const pricesAt = (of: (b: Book) => ReadonlyArray<PriceAdder>) =>
     books.flatMap(({ b, rows }) => {
       const p = priceOf(b, of(b), rows);
       return p && p !== "na" ? [{ ...p, name: b.name }] : [];
     });
-  /** One book's price, or every book's with its name. */
   const pricesText = (prices: ReturnType<typeof pricesAt>) =>
     prices.map((p) => (sel ? p.text : `${p.name} ${p.text}`)).join(" · ");
 
@@ -1486,7 +1447,6 @@ export const boardUpgradeMenu = (
   return groups.filter((g) => g.options.length > 0);
 };
 
-/** Where every per-liner upgrade of `s` goes on grade row `g`. */
 const linerUsesOn = (book: Book, g: PriceGrade, s: FullSpec) =>
   assignLiners(
     s,
@@ -1496,7 +1456,7 @@ const linerUsesOn = (book: Book, g: PriceGrade, s: FullSpec) =>
     ),
   );
 
-/** Where upgrade `a` goes on the row that gives it the most of what it asks; null = on no row. */
+/** The row that gives it the most of what it asks; null = on no row. */
 const linerUseOf = (book: Book, a: PriceAdder, s: FullSpec): LinerUse | null =>
   rowsFor(book, s)
     .flatMap((g) => linerUsesOn(book, g, s).get(a) ?? [])
@@ -1505,7 +1465,7 @@ const linerUseOf = (book: Book, a: PriceAdder, s: FullSpec): LinerUse | null =>
       null,
     );
 
-/** `s` with extra `id` on these liners; none = one liner, the side not said. */
+/** No `sides` = one liner, the side not said. */
 const onLiners = <S extends BoardSpec>(s: S, id: string, sides: ReadonlyArray<LinerSide>): S => {
   const { linerUpgrades, ...rest } = s;
   const { [id]: _was, ...others } = linerUpgrades ?? {};
@@ -1516,7 +1476,7 @@ const onLiners = <S extends BoardSpec>(s: S, id: string, sides: ReadonlyArray<Li
   } as unknown as S;
 };
 
-/** The board with one of the chip's choices (`LinerChoice.value`) taken for extra `id`. */
+/** `value` is a `LinerChoice.value`. */
 export const withLinerChoice = <S extends BoardSpec>(spec: S, id: string, value: string): S =>
   onLiners(
     spec,
@@ -1524,10 +1484,10 @@ export const withLinerChoice = <S extends BoardSpec>(spec: S, id: string, value:
     wallLiners("DW").filter((x) => value.split("+").includes(x)),
   );
 
-/** Every set of a wall's liners (by place, outside first), in menu order. */
+/** By place, outside first, in menu order. */
 const LINER_SETS = [[0], [1], [2], [0, 1], [0, 2], [1, 2], [0, 1, 2]];
 
-/** What `a` can be put on, given the grade, the outside liner and the other upgrades. */
+/** Given the grade, the outside liner and the other upgrades. */
 const linerChoices = (book: Book, a: PriceAdder, s: FullSpec): UpgradeChip["liners"] => {
   const rows = rowsFor(book, s);
   const short = (uses: ReadonlyMap<PriceAdder, LinerUse>) =>
@@ -1563,10 +1523,9 @@ const linerChoices = (book: Book, a: PriceAdder, s: FullSpec): UpgradeChip["line
 };
 
 /**
- * A board just changed from `before` to `next`, with its per-liner upgrades brought down to the
- * liners it still has (a white outside liner leaves one kraft liner of two), and what that
- * changed, for the screen to say. An upgrade that didn't fit `before` either is left as it is:
- * its price line warns about it.
+ * A change can leave a per-liner upgrade fewer liners (a white outside liner leaves one kraft liner
+ * of two): it is brought down to those, and what changed is said. One that didn't fit `before`
+ * either is left as it is: its price line warns about it.
  */
 export const fitLinerUpgrades = <S extends BoardSpec>(
   pricer: BoardPricer,
@@ -1600,7 +1559,6 @@ export const fitLinerUpgrades = <S extends BoardSpec>(
   return { spec, changes };
 };
 
-/** "ZZBOARD lists no more upgrades" etc., for an empty dropdown. */
 export const boardUpgradeMenuEmpty = (pricer: BoardPricer, spec: BoardSpec) => {
   const { sel } = pickerBooks(pricer, normalizeBoardSpec(spec).supplier);
   if (!sel) return "No upgrades listed";
@@ -1608,7 +1566,7 @@ export const boardUpgradeMenuEmpty = (pricer: BoardPricer, spec: BoardSpec) => {
   return `${sel.name} lists no ${any ? "more " : ""}upgrades`;
 };
 
-/** One chip per chosen upgrade / extra, priced at the shown supplier. */
+/** At the shown supplier. */
 export const boardUpgradeChips = (
   pricer: BoardPricer,
   spec: BoardSpec,
@@ -1618,7 +1576,6 @@ export const boardUpgradeChips = (
   const { all, active, sel } = pickerBooks(pricer, s.supplier);
   const eff = sel ?? (r?.ok ? all.find((b) => b.code === r.bookCode) : undefined);
   const rows = eff ? rowsFor(eff, s) : [];
-  /** What the board's own price has for these adders, when it has them. */
   const exact = (list: ReadonlyArray<PriceAdder>) => {
     const hit =
       r?.ok && r.bookCode === eff?.code
@@ -1692,14 +1649,13 @@ export const boardUpgradeChips = (
   return out;
 };
 
-/** Liners and upgrades a book offers, for the picker's disabled states. */
+/** For the picker's disabled states. */
 export const boardBookOffers = (book: PriceBook, k: string) => offers(toBook(book), k);
 
-/** Extra adder ids a book lists. */
 export const boardBookExtras = (book: PriceBook): ReadonlyArray<string> =>
   extrasOf(toBook(book)).map((a) => a.id);
 
-/** Grade keys (with `also`) a book lists for a wall. */
+/** With `also`. */
 export const boardBookGradeKeys = (book: PriceBook, wall: Wall): ReadonlySet<string> =>
   new Set(
     arr(book.body?.grades)

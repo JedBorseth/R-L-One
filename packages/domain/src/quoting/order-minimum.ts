@@ -2,7 +2,6 @@ import { atMinimum, intText, num, r2, r4 } from "./common.ts";
 import { reprice } from "./price-extras.ts";
 import type { BaseInputs, CalcColumn, QuoteEngine, QuotingContext } from "./types.ts";
 
-/** A raised break's own price rows on the costing table: with the extras' when it has any. */
 const withPriceRows = (col: CalcColumn): CalcColumn => ({
   ...col,
   values: {
@@ -14,9 +13,8 @@ const withPriceRows = (col: CalcColumn): CalcColumn => ({
 });
 
 /**
- * `engine` with a minimum order charge: the least a break is billed, whatever is in its price.
- * It goes on after the extras (`withPriceExtras`), so a bought-in part counts towards the minimum
- * and is not added on top of it. A price from a target $ an hour is left as asked.
+ * The least a break is billed. It goes on after the extras, so a bought-in part counts towards the
+ * minimum. A price from a target $ an hour is left as asked.
  */
 export const withOrderMinimum = <I extends BaseInputs>(
   engine: QuoteEngine<I>,

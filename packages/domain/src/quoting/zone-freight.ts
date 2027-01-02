@@ -11,11 +11,9 @@ import { perPalletOfResult } from "./pallet-quantity.ts";
 import type { BaseInputs, CalcColumn, CalcResult, QuoteEngine } from "./types.ts";
 
 /**
- * Delivery freight on any quote type from the zone rate card (docs/quoting.md, "Freight from the
- * rate card"): someone picks the zone, and each quantity's pallets give its freight and so its
- * delivered price. It never changes the unit price, and freight typed on the quote (a box quote's
- * truck, a custom quote's freight) is used in its place. The zone's rates are kept on the quote,
- * so a change to the card does not move a quote already priced.
+ * Delivery freight from the zone rate card (docs/quoting.md, "Freight from the rate card"). It
+ * never changes the unit price, and freight typed on the quote is used in its place. The zone's
+ * rates are kept on the quote, so a change to the card does not move a quote already priced.
  */
 export interface QuoteZoneFreight extends FreightZoneRates {
   readonly service: FreightServiceLevel;
@@ -25,7 +23,6 @@ export interface QuoteZoneFreight extends FreightZoneRates {
 
 const rateOf = (v: unknown) => (typeof v === "number" && Number.isFinite(v) && v >= 0 ? v : null);
 
-/** Tolerant read of a stored zone; null when there is none. */
 const readZoneFreight = (raw: unknown): QuoteZoneFreight | null => {
   if (!isRecord(raw) || typeof raw.zoneCode !== "string" || raw.zoneCode === "") return null;
   const rates = (Array.isArray(raw.rates) ? raw.rates : []).filter(isRecord).map(
@@ -47,7 +44,7 @@ const readZoneFreight = (raw: unknown): QuoteZoneFreight | null => {
   };
 };
 
-/** Freight somebody typed on the quote: a box quote's truck, or a custom quote's freight. */
+/** A box quote's truck, or a custom quote's freight. */
 export const typedFreight = (result: CalcResult): boolean =>
   result.oneTime.some((c) => c.kind === "freight") ||
   result.columns.some(
@@ -56,7 +53,6 @@ export const typedFreight = (result: CalcResult): boolean =>
       (num(c.values.freightPc) > 0 && c.values.zoneFreight === undefined),
   );
 
-/** `engine` with the freight of the zone picked on the quote. */
 export const withZoneFreight = <I extends BaseInputs>(engine: QuoteEngine<I>): QuoteEngine<I> => ({
   ...engine,
   normalize: (raw, ctx) => {
