@@ -73,15 +73,22 @@ export const newPalletCostPlaceholder = (part: Pick<StockPart, "specVersionId" |
  */
 export const NO_PALLET_TYPE = "(none)";
 
+type Code = Pick<ReferenceCode, "code" | "description">;
+
+/** Places are known by name, every other code by itself. */
+export const placeOptions = (places: ReadonlyArray<Code>) =>
+  places.map((p) => ({ value: p.code, label: p.description || p.code }));
+
+export const codeOptions = (codes: ReadonlyArray<Code>) =>
+  codes.map((c) => ({
+    value: c.code,
+    label: c.description ? `${c.code} · ${c.description}` : c.code,
+  }));
+
 /** A new pallet's Pallet type choices: none, then each pallet type in use (Setup > Codes). */
-export const palletTypeOptions = (
-  types: ReadonlyArray<Pick<ReferenceCode, "code" | "description">>,
-): ReadonlyArray<{ readonly value: string; readonly label: string }> => [
+export const palletTypeOptions = (types: ReadonlyArray<Code>) => [
   { value: NO_PALLET_TYPE, label: "No pallet type" },
-  ...types.map((t) => ({
-    value: t.code,
-    label: t.description ? `${t.code} · ${t.description}` : t.code,
-  })),
+  ...codeOptions(types),
 ];
 
 /** The categories in the stock team's order, for tabs and filters. */

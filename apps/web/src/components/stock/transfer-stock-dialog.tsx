@@ -1,18 +1,16 @@
-import { useAtomSet, useAtomValue } from "@effect/atom-react";
 import type { StockPartKind } from "@rl-one/domain";
-import * as Exit from "effect/Exit";
-import * as AsyncResult from "effect/reactivity/AsyncResult";
 import * as Schema from "effect/Schema";
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo } from "react";
 import { toast } from "sonner";
-import { DialogButtons, DialogHead, submits } from "@/components/dialog-parts";
+import { useListed } from "@/components/customers/code-choices";
+import { boxesFor } from "@/components/customers/record-form";
+import { DialogFor } from "@/components/dialog-parts";
 import { FieldBox } from "@/components/field-box";
 import { useAppForm } from "@/components/form";
-import { Refusal } from "@/components/refusal";
-import { Dialog, DialogContent } from "@/components/ui/dialog";
 import { FieldDescription } from "@/components/ui/field";
 import { formatNumber } from "@/lib/format";
 import { useTakesScans } from "@/lib/scans";
+import { useSave } from "@/lib/use-save";
 import {
   locationCodesAtom,
   partPalletsAtom,
@@ -21,10 +19,11 @@ import {
   transferStockAtom,
   warehouseCodesAtom,
 } from "@/rpc/stock";
-import { categoryLabels } from "./model";
+import { categoryLabels, placeOptions } from "./model";
 import { palletNumber } from "./pallet-columns";
 import { PartPicker } from "./part-picker";
-import { mutationErrorMessage } from "./rpc-errors";
+import { stockErrors } from "./rpc-errors";
+import { StockForm } from "./stock-form";
 
 /** The part stock is moved off. */
 export interface TransferSource {
@@ -54,14 +53,11 @@ const TransferForm = Schema.Struct({
   warehouseCode: Schema.String,
 });
 
-interface TransferValues {
-  palletId: string;
-  quantity: number | undefined;
-  toPartId: number;
-  reference: string;
-  locationCode: string;
-  warehouseCode: string;
+interface TransferValues extends Omit<typeof TransferForm.Type, "quantity"> {
+  readonly quantity: number | undefined;
 }
+
+const { Amount, Select, Text } = boxesFor<TransferValues>();
 
 /**
  * Moves free stock off one of a part's pallets onto a new pallet of another part of the same
@@ -75,12 +71,11 @@ export function TransferStockDialog({
   readonly part: TransferSource | null;
   readonly onOpenChange: (open: boolean) => void;
 }) {
+  const close = () => onOpenChange(false);
   return (
-    <Dialog open={part !== null} onOpenChange={onOpenChange}>
-      <DialogContent className="gap-0 p-0 sm:max-w-[480px]">
-        {part && <TransferFormBody part={part} onDone={() => onOpenChange(false)} />}
-      </DialogContent>
-    </Dialog>
+    <DialogFor on={part} onClose={close} className="gap-0 p-0 sm:max-w-[480px]">
+      {(chosen) => <TransferFormBody part={chosen} onDone={close} />}
+    </DialogFor>
   );
 }
 
@@ -91,11 +86,10 @@ function TransferFormBody({
   readonly part: TransferSource;
   readonly onDone: () => void;
 }) {
-  const transfer = useAtomSet(transferStockAtom, { mode: "promiseExit" });
-  const [serverError, setServerError] = useState<string | null>(null);
-  const pallets = AsyncResult.getOrElse(useAtomValue(partPalletsAtom(part.id)), () => []);
+  const transfer = useSave(transferStockAtom, [stockKey], stockErrors);
+  const pallets = useListed(partPalletsAtom(part.id));
   const freePallets = pallets.filter((p) => p.worksOrderNo === null && p.quantity > 0);
-  const allParts = AsyncResult.getOrElse(useAtomValue(partsOfKindAtom(part.kind)), () => []);
+  const allParts = useListed(partsOfKindAtom(part.kind));
   // Board may go to stock sheets, custom sheets or trim: each target says which it is.
   const targets = useMemo(
     () =>
@@ -111,8 +105,8 @@ function TransferFormBody({
         })),
     [allParts, part.id, part.kind],
   );
-  const locations = AsyncResult.getOrElse(useAtomValue(locationCodesAtom), () => []);
-  const warehouses = AsyncResult.getOrElse(useAtomValue(warehouseCodesAtom), () => []);
+  const locations = useListed(locationCodesAtom);
+  const warehouses = useListed(warehouseCodesAtom);
 
   const defaultValues: TransferValues = {
     palletId: "",
@@ -127,30 +121,23 @@ function TransferFormBody({
     defaultValues,
     validators: { onChange: Schema.toStandardSchemaV1(TransferForm) },
     onSubmit: async ({ value }) => {
-      setServerError(null);
       const quantity = value.quantity ?? 0;
       const target = targets.find((t) => t.id === value.toPartId);
       const reference = value.reference.trim();
-      const exit = await transfer({
-        payload: {
-          palletId: Number(value.palletId),
-          quantity,
-          toPartId: value.toPartId,
-          ...(reference ? { reference } : {}),
-          ...(value.locationCode ? { locationCode: value.locationCode } : {}),
-          ...(value.warehouseCode ? { warehouseCode: value.warehouseCode } : {}),
-        },
-        reactivityKeys: [stockKey],
+      const saved = await transfer.run({
+        palletId: Number(value.palletId),
+        quantity,
+        toPartId: value.toPartId,
+        ...(reference && { reference }),
+        ...(value.locationCode && { locationCode: value.locationCode }),
+        ...(value.warehouseCode && { warehouseCode: value.warehouseCode }),
       });
-      if (Exit.isSuccess(exit)) {
-        toast.success(
-          `Transferred ${formatNumber(quantity)} from ${part.partNo} to ${target?.partNo ?? "the new part"}`,
-          { description: `New pallet #${exit.value.to.id} holds ${formatNumber(quantity)}.` },
-        );
-        onDone();
-      } else {
-        setServerError(mutationErrorMessage(exit.cause));
-      }
+      if (!saved) return;
+      toast.success(
+        `Transferred ${formatNumber(quantity)} from ${part.partNo} to ${target?.partNo ?? "the new part"}`,
+        { description: `New pallet #${saved.value.to.id} holds ${formatNumber(quantity)}.` },
+      );
+      onDone();
     },
   });
 
@@ -180,50 +167,52 @@ function TransferFormBody({
   }, [onlyPallet, form]);
 
   return (
-    <form onSubmit={submits(() => form.handleSubmit())}>
-      <DialogHead framed title="Transfer stock">
-        Moves free stock of <span className="font-mono">{part.partNo}</span> onto a new pallet of
-        another part of its kind: {kindScopes[part.kind]}. Stock allocated to a job stays put.
-      </DialogHead>
-
-      <div className="grid gap-5 px-6 py-5">
-        <form.AppField name="palletId">
-          {(f) => (
-            <f.SelectField
-              label="From pallet"
-              placeholder={freePallets.length === 0 ? "No free pallets" : "Choose a pallet"}
-              options={freePallets.map((p) => ({
-                value: String(p.id),
-                label: `#${p.id} · ${formatNumber(p.quantity)} · ${p.locationCode}`,
-              }))}
-              description={
-                freePallets.length === 0 && pallets.length > 0
-                  ? "Every pallet of this part is allocated to a job."
-                  : freePallets.length === 0
-                    ? "This part has no stock to transfer."
-                    : undefined
-              }
-            />
-          )}
-        </form.AppField>
+    <form.AppForm>
+      <StockForm
+        title="Transfer stock"
+        hint={
+          <>
+            Moves free stock of <span className="font-mono">{part.partNo}</span> onto a new pallet
+            of another part of its kind: {kindScopes[part.kind]}. Stock allocated to a job stays
+            put.
+          </>
+        }
+        error={transfer.error}
+        onSave={() => form.handleSubmit()}
+        onCancel={onDone}
+        buttons={<form.SubmitButton>Transfer</form.SubmitButton>}
+      >
+        <Select
+          name="palletId"
+          label="From pallet"
+          placeholder={freePallets.length === 0 ? "No free pallets" : "Choose a pallet"}
+          options={freePallets.map((p) => ({
+            value: String(p.id),
+            label: `#${p.id} · ${formatNumber(p.quantity)} · ${p.locationCode}`,
+          }))}
+          description={
+            freePallets.length > 0
+              ? undefined
+              : pallets.length > 0
+                ? "Every pallet of this part is allocated to a job."
+                : "This part has no stock to transfer."
+          }
+        />
 
         <form.Subscribe selector={(s) => s.values.palletId}>
           {(palletId) => {
             const pallet = freePallets.find((p) => String(p.id) === palletId);
             return (
-              <form.AppField name="quantity">
-                {(f) => (
-                  <f.NumberField
-                    label="Quantity"
-                    min={0}
-                    step="any"
-                    placeholder="0"
-                    description={
-                      pallet ? `Up to ${formatNumber(pallet.quantity)} on this pallet.` : undefined
-                    }
-                  />
-                )}
-              </form.AppField>
+              <Amount
+                name="quantity"
+                label="Quantity"
+                min={0}
+                step="any"
+                placeholder="0"
+                description={
+                  pallet ? `Up to ${formatNumber(pallet.quantity)} on this pallet.` : undefined
+                }
+              />
             );
           }}
         </form.Subscribe>
@@ -246,59 +235,36 @@ function TransferFormBody({
           )}
         </form.Field>
 
-        <form.AppField name="reference">
-          {(f) => (
-            <f.TextField
-              label="Pallet reference"
-              placeholder={`FROM ${part.partNo}`}
-              description="Printed on the new pallet. Leave blank to show where it came from."
-            />
-          )}
-        </form.AppField>
+        <Text
+          name="reference"
+          label="Pallet reference"
+          placeholder={`FROM ${part.partNo}`}
+          description="Printed on the new pallet. Leave blank to show where it came from."
+        />
 
         {(locations.length > 1 || warehouses.length > 0) && (
           <div className="grid gap-5 sm:grid-cols-2">
             {locations.length > 1 ? (
-              <form.AppField name="locationCode">
-                {(f) => (
-                  <f.SelectField
-                    label="To location"
-                    none="Same as the pallet"
-                    options={locations.map((l) => ({
-                      value: l.code,
-                      label: l.description || l.code,
-                    }))}
-                  />
-                )}
-              </form.AppField>
+              <Select
+                name="locationCode"
+                label="To location"
+                none="Same as the pallet"
+                options={placeOptions(locations)}
+              />
             ) : (
               <div />
             )}
             {warehouses.length > 0 && (
-              <form.AppField name="warehouseCode">
-                {(f) => (
-                  <f.SelectField
-                    label="To warehouse"
-                    none="Same as the pallet"
-                    options={warehouses.map((w) => ({
-                      value: w.code,
-                      label: w.description || w.code,
-                    }))}
-                  />
-                )}
-              </form.AppField>
+              <Select
+                name="warehouseCode"
+                label="To warehouse"
+                none="Same as the pallet"
+                options={placeOptions(warehouses)}
+              />
             )}
           </div>
         )}
-
-        <Refusal message={serverError} />
-      </div>
-
-      <DialogButtons framed onCancel={onDone}>
-        <form.AppForm>
-          <form.SubmitButton>Transfer</form.SubmitButton>
-        </form.AppForm>
-      </DialogButtons>
-    </form>
+      </StockForm>
+    </form.AppForm>
   );
 }

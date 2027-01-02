@@ -3,9 +3,8 @@ import { Link } from "@tanstack/react-router";
 import { PrinterIcon } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
-import { DialogButtons, DialogFor, DialogHead, submits } from "@/components/dialog-parts";
+import { DialogButtons, DialogFor, DialogHead } from "@/components/dialog-parts";
 import { InputField } from "@/components/field-box";
-import { Refusal } from "@/components/refusal";
 import { Button } from "@/components/ui/button";
 import { formatNumber } from "@/lib/format";
 import { useSave } from "@/lib/use-save";
@@ -13,6 +12,7 @@ import { productionKey } from "@/rpc/production";
 import { splitPalletAtom, stockKey } from "@/rpc/stock";
 import { LoadTagLink } from "./load-tag-link";
 import { stockErrors } from "./rpc-errors";
+import { StockForm } from "./stock-form";
 
 /** The finished pallet being split. */
 export interface SplitPalletTarget {
@@ -103,24 +103,29 @@ function SplitPalletBody({
   }
 
   return (
-    <form onSubmit={submits(split)}>
-      <DialogHead framed title={`Split pallet #${pallet.id}`}>
-        <span className="font-mono">{pallet.partNo}</span>: {formatNumber(pallet.quantity)} on the
-        pallet. Enter how many come off onto a new pallet; the rest stays on this one.
-      </DialogHead>
-      <div className="grid gap-5 px-6 py-5">
-        <InputField
-          label="Boxes coming off"
-          hint="Both pallets keep the same job, customer hold and location. To ship part of a pallet you don't need to split it first: the BOL takes what ships and the rest stays on it."
-          inputMode="decimal"
-          autoFocus
-          placeholder="0"
-          value={quantity}
-          onValue={setQuantity}
-        />
-        <Refusal message={save.error} />
-      </div>
-      <DialogButtons framed onCancel={onDone} save="Split pallet" busy={save.busy} />
-    </form>
+    <StockForm
+      title={`Split pallet #${pallet.id}`}
+      hint={
+        <>
+          <span className="font-mono">{pallet.partNo}</span>: {formatNumber(pallet.quantity)} on the
+          pallet. Enter how many come off onto a new pallet; the rest stays on this one.
+        </>
+      }
+      error={save.error}
+      onSave={split}
+      onCancel={onDone}
+      save="Split pallet"
+      busy={save.busy}
+    >
+      <InputField
+        label="Boxes coming off"
+        hint="Both pallets keep the same job, customer hold and location. To ship part of a pallet you don't need to split it first: the BOL takes what ships and the rest stays on it."
+        inputMode="decimal"
+        autoFocus
+        placeholder="0"
+        value={quantity}
+        onValue={setQuantity}
+      />
+    </StockForm>
   );
 }
