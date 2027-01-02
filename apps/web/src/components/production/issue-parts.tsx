@@ -10,6 +10,7 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
+import { fillsBox } from "@/lib/fills-box";
 import { formatInteger, formatNumber } from "@/lib/format";
 import { cn } from "@/lib/utils";
 
@@ -73,6 +74,7 @@ export function OverageField({
               variant={on ? "secondary" : "outline"}
               size="sm"
               aria-pressed={on}
+              {...fillsBox}
               onClick={() => onChange(String(pct))}
             >
               {on && <CheckIcon className="size-3.5" />}

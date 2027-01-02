@@ -12,6 +12,7 @@ import {
 import { type ReactNode, useEffect, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { fillsBox } from "@/lib/fills-box";
 import { cn } from "@/lib/utils";
 import { CheckChip } from "../fields.tsx";
 import { useOverLayout } from "../over-layout.tsx";
@@ -321,6 +322,7 @@ export function DieSheetFields({
                       <button
                         type="button"
                         className="underline"
+                        {...fillsBox}
                         onClick={() => onChange({ ...value, finishedW: null, finishedL: null })}
                       >
                         Use {inchesText(worked.finishedW)} × {inchesText(worked.finishedL)}

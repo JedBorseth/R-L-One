@@ -476,6 +476,14 @@ dialog takes it back from where it has gone by then. A note and a box that searc
 what comes next with `data-go-on`); a form that is a page of its own
 asks before it is left with `LeaveGuard`.
 
+**Tab in a form.** Tab goes from a box to the next box. A button that only fills in the box before it
+("1,000 @ 2.50" under Quantity, "Use $1.20" under a price) is for the mouse or a finger: spread
+`fillsBox` on it (`lib/fills-box.ts`), so it isn't a stop but a screen reader still finds it. As a stop
+it takes what is typed next, and the first space in that presses it: "PO 88" typed after the quantity
+changed the quantity and was lost. Typing what the button says must do all that pressing it does. A
+button that does what can't be typed (takes the price of the break below, goes back to the worked-out
+figure, fills in every line) stays a stop.
+
 **A pick that can be left out.** Enter opens a list and Enter picks the highlighted row, so somebody
 going through a form with Enter picks whatever is first. An optional picker therefore starts with a row
 for nothing ("No order", "None"), highlighted while nothing is picked: `none` on `Select` and

@@ -27,6 +27,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { useAccess } from "@/lib/access";
 import { describeExit } from "@/lib/errors";
+import { fillsBox } from "@/lib/fills-box";
 import { formatInteger } from "@/lib/format";
 import { inchText } from "@/lib/units";
 import { queryIf } from "@/rpc/allowed";
@@ -299,6 +300,7 @@ function PartitionEntryForm({
               <button
                 type="button"
                 className="text-brand font-medium underline-offset-4 hover:underline"
+                {...fillsBox}
                 onClick={() => {
                   setLength(sixteenthsText(fromCell.length));
                   setWidth(sixteenthsText(fromCell.width));

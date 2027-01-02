@@ -25,6 +25,7 @@ import { RotateCcwIcon } from "lucide-react";
 import { type ReactNode, useState } from "react";
 import { freightText } from "@/components/quotes/editor/facts";
 import { Button } from "@/components/ui/button";
+import { fillsBox } from "@/lib/fills-box";
 import { formatMoney } from "@/lib/format";
 import { cn } from "@/lib/utils";
 import { BoardPicker } from "../../board-picker.tsx";
@@ -868,6 +869,7 @@ export function BoxShipping({ inputs, onChange, ctx, result, readOnly }: BoxForm
                   variant="link"
                   size="xs"
                   className="h-auto p-0 text-[11px]"
+                  {...fillsBox}
                   onClick={() => setFreight({ perPallet: 0 })}
                 >
                   Use the worked-out {worked > 0 ? intText(worked) : "quantity"}
@@ -899,6 +901,7 @@ export function BoxShipping({ inputs, onChange, ctx, result, readOnly }: BoxForm
                     size="xs"
                     className="h-auto p-0 text-[11px]"
                     aria-pressed={bundleQty === q}
+                    {...fillsBox}
                     onClick={() => setFreight({ bundleQty: q })}
                   >
                     {q}
@@ -910,6 +913,7 @@ export function BoxShipping({ inputs, onChange, ctx, result, readOnly }: BoxForm
                   size="xs"
                   className="h-auto p-0 text-[11px]"
                   aria-pressed={bundleQty === 0}
+                  {...fillsBox}
                   onClick={() => setFreight({ bundleQty: 0 })}
                 >
                   None

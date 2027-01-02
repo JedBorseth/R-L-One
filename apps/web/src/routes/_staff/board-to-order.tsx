@@ -111,6 +111,7 @@ import { Textarea } from "@/components/ui/textarea";
 import { useWideScreen } from "@/hooks/use-wide-screen";
 import { useAccess } from "@/lib/access";
 import { describeCause, describeExit } from "@/lib/errors";
+import { fillsBox } from "@/lib/fills-box";
 import { date, formatMoneyIn, formatNumber, moneyUnit, qty } from "@/lib/format";
 import { orderText } from "@/lib/order-ref";
 import { cadTwin } from "@/lib/price-twin";
@@ -1391,6 +1392,7 @@ function ProposalDetail({
                   variant="outline"
                   size="sm"
                   className="h-7 shrink-0"
+                  {...fillsBox}
                   onClick={() => onChange({ sheets: h.quantity ?? undefined })}
                 >
                   Order {qty(h.quantity)}

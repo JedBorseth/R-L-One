@@ -75,6 +75,7 @@ import {
 import { useSettled } from "@/hooks/use-settled";
 import { useAccess } from "@/lib/access";
 import { useCadRates } from "@/lib/cad-rates";
+import { fillsBox } from "@/lib/fills-box";
 import { formatCadIn, formatDate, formatInteger, formatMoney, todayIso } from "@/lib/format";
 import { useSendForBoardDecision } from "@/lib/order-entry-settings";
 import { itemPalletPriceText } from "@/lib/pallet-charge";
@@ -282,7 +283,7 @@ function ConvertForm({
       : (({ exact, below }) => exact ?? below)(quotedPriceFor(breaks, said.quantity));
   // Whoever may enter orders raises it with the spec unless they untick it (1.3).
   const [withOrderPicked, setWithOrder] = useState(canOrder);
-  const [orderSeq, setOrderSeq] = useState<number | null>((saidBreak ?? breaks[0])?.seq ?? null);
+  const [pickedSeq, setPickedSeq] = useState<number | null>((saidBreak ?? breaks[0])?.seq ?? null);
   const [orderQty, setOrderQty] = useState(String(said.quantity ?? breaks[0]?.quantity ?? ""));
   // The quantity between two breaks that takes the price of the break below it, when chosen.
   const [belowFor, setBelowFor] = useState<number | null>(null);
@@ -434,6 +435,11 @@ function ConvertForm({
   const componentError = "error" in parsedComponents ? parsedComponents.error : null;
   const findBoard = (key: string | null) =>
     preview?.boards.find((b) => boardKey(b) === key) ?? null;
+  // A quoted quantity typed is that break, as it is when its button is pressed.
+  const typedBreak = quotedPriceFor(breaks, parseWholeQuantity(orderQty) ?? 0).exact;
+  const pickedBreak = breaks.find((b) => b.seq === pickedSeq);
+  const orderSeq =
+    typedBreak && typedBreak.quantity !== pickedBreak?.quantity ? typedBreak.seq : pickedSeq;
   // The quantity ordered, else the item's first, says which supplier's price the quote used.
   const mainSeq =
     withOrder && breaks.some((b) => b.seq === orderSeq)
@@ -1237,8 +1243,9 @@ function ConvertForm({
                   size="xs"
                   variant={qty === b.quantity ? "secondary" : "outline"}
                   aria-pressed={qty === b.quantity}
+                  {...fillsBox}
                   onClick={() => {
-                    setOrderSeq(b.seq);
+                    setPickedSeq(b.seq);
                     setOrderQty(String(b.quantity));
                   }}
                 >
