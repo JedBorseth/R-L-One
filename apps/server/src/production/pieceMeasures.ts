@@ -3,20 +3,15 @@ import { boardNameSql } from "../shared/boardName.ts";
 import { BOX_BLANK_AREA } from "./pieces.ts";
 
 /**
- * What one piece of a part comes to, as SQL for a LATERAL join, one row for the part whose id is
- * the SQL expression `partId`:
+ * What one piece of a part comes to: SQL for a LATERAL join, one row for the part whose id is the
+ * SQL expression `partId`.
  *
- * - `sq_ft`: a finished item's blanks, a stock sheet's size;
- * - `weight_lb`: that area at its board grade's pounds per 1,000 ft² (Setup > Board grades). Null
- *   when the grade has none, and for a laminated item, whose inner board is another material;
- * - `no_weight`: why `weight_lb` is null (`DespatchableLine.noWeight`), and `board`, the grade and
- *   flute it would take its weight from;
- * - `pallet_qty`: the item's quantity per pallet;
- * - `pallet_type_code` and `pallet_lb`: its pallet type, and what one weighs empty (0 when not
- *   on file).
- *
- * Prices per area, weight or pallet (`sales/priceUnits.ts`) and the weights of shipments
- * (docs/transport.md, "Estimated weights") both read it.
+ * - `sq_ft`: a finished item's blanks, a stock sheet's size.
+ * - `weight_lb`: that at its board grade's pounds per 1,000 ft² (Setup > Board grades). Null when
+ *   the grade has none, and for a laminated item, whose inner board is another material.
+ * - `no_weight`: why it is null (`DespatchableLine.noWeight`); `board`: the grade and flute it
+ *   would take it from.
+ * - `pallet_lb`: what an empty one weighs; 0 when not on file.
  */
 export const pieceMeasures = (partId: string) => `
   SELECT a.sq_ft,

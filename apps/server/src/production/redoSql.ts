@@ -1,9 +1,7 @@
 /**
- * The jobs that make again what went wrong, one row each: `wo_no`, `source`, `source_no`,
- * `reason` (a return's own code, or a complaint's in words), `customer_code`, and the order and
- * job it makes again, when known. A job is a redo when it was raised from a return for goods
- * scrapped, or a complaint links it, or the order it is for, as the redo. A job split off one is
- * one too. A return says the most, so it comes first for a job that is both.
+ * The jobs that make again what went wrong: raised from a return for goods scrapped, or a complaint
+ * links it, its order or the job it was split from as the redo. `reason` is a return's own code, or
+ * a complaint's in words. A return says the most, so it comes first for a job that is both.
  */
 export const REDO_JOBS = `(
   SELECT DISTINCT ON (f.wo_no) f.*

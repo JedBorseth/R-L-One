@@ -723,7 +723,10 @@ layer(
       ]);
       expect(new Set(repeated.lines.map((l) => l.worksOrderNo)).size).toBe(3);
       yield* sql`UPDATE sales_orders SET status = 'complete' WHERE order_no = ${order.orderNo}`;
-      expect((yield* entry.addSalesOrderLines(add).pipe(Effect.flip))._tag).toBe("InvalidState");
+      expect(yield* entry.addSalesOrderLines(add).pipe(Effect.flip)).toMatchObject({
+        _tag: "InvalidState",
+        message: `Order ${order.orderNo} is complete, so nothing can be added to it`,
+      });
       const missing = yield* entry
         .addSalesOrderLines({ ...add, orderNo: 2_000_000_000 })
         .pipe(Effect.flip);

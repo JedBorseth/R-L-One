@@ -1,6 +1,7 @@
 import { type APIRequestContext, expect, test } from "@playwright/test";
 import { STAFF_STATE } from "./auth.ts";
 import { businessDaysFromToday } from "./dates.ts";
+import { loseFirstAnswer } from "./lost-answer.ts";
 import { boardOnFile, newCustomer, rpc, testCode } from "./quotes-helpers.ts";
 
 test.use({ storageState: STAFF_STATE });
@@ -217,8 +218,18 @@ test("an old slotted box whose style is keyed by hand stays that style", async (
     await expect(submit).toBeDisabled();
     await below.getByRole("checkbox", { name: "Apply it at these prices anyway" }).check();
     await expect(submit).toBeEnabled({ timeout: 15_000 });
+    // The first press saves, but its answer is lost: that is said, and pressing again gives it.
+    const calls = await loseFirstAnswer(page, "applyItemRebuild");
+    await submit.click();
+    await expect(apply.getByText(/may have gone through/)).toBeVisible({ timeout: 15_000 });
+    await expect(submit).toBeEnabled();
     await submit.click();
     await expect(page.getByText(`Item ${specNo}.1 is rebuilt`)).toBeVisible({ timeout: 15_000 });
+    expect(calls()).toBe(2);
+    const { versionNo } = await rpc<{ versionNo: number }>(request, "getSpec", {
+      specNo,
+    });
+    expect(versionNo).toBe(2);
     const rebuilt = await rpc<{ styleId: number }>(request, "getSpec", { specNo, versionNo: 2 });
     const styles = await rpc<ReadonlyArray<{ id: number; styleNo: string }>>(
       request,

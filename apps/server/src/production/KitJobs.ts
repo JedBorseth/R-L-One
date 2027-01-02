@@ -12,74 +12,63 @@ import { JobFactory } from "./JobFactory.ts";
 import { releaseJobBoard } from "./jobBoard.ts";
 import { type CostedBreak, componentsFor, costEachAt } from "./kitCosting.ts";
 import { freeHeldComponents } from "./kitLeftovers.ts";
-import { HELD_PALLETS, ON_ORDER_QTY, PURCHASE_LINES, USED_QTY } from "./kitRows.ts";
-import { isMaterialLine, OUTWORK_PO_NOS, outworkPoNos } from "./outworkSql.ts";
+import { HELD_QTY, ON_ORDER_QTY, PURCHASE_LINES, USED_QTY } from "./kitRows.ts";
+import { readStockPallets, reassign, STOCK_PALLET } from "./madeStock.ts";
+import { isMaterialLine, outworkPoNos } from "./outworkSql.ts";
+import { hasWork, readIds } from "./rows.ts";
 import { timerRunsOn } from "./runningTimers.ts";
 
 const CostedBreaks = Schema.Array(
   Schema.Struct({ quantity: Schema.Number, costPer1000: Schema.Number }),
 );
 
-const ComponentRow = Schema.Struct({
+const readComponents = rowsOf({
   seq: Schema.Int,
   qtyPerKit: Schema.Number,
-  /** Made, or bought from a supplier: a bought-in part or a bought-in spec. */
+  /** A bought-in part or a bought-in spec. */
   boughtIn: Schema.Boolean,
   supplierCode: Schema.NullOr(Schema.String),
-  /** A bought-in part's cost, as entered on the kit's spec. */
+  /** As entered on the kit's spec. */
   unitCost: Schema.NullOr(Schema.Number),
   partId: Schema.NullOr(Schema.Int),
   /** The bought-in part's number, or the spec's (spec.version). */
   partNo: Schema.String,
-  /** Why the component cannot be ordered: "archived", "inactive", or its spec's status. */
+  /** "archived", "inactive", or its spec's status. */
   unusable: Schema.NullOr(Schema.String),
-  /** The spec is approved and goes live with this order. */
+  /** With this order: the spec is approved. */
   goesLive: Schema.Boolean,
-  /** The component spec's latest version; null for a bought-in part. */
+  /** The latest; null for a bought-in part. */
   specVersionId: Schema.NullOr(Schema.Int),
   description: Schema.String,
   customerCode: Schema.NullOr(Schema.String),
-  /** The version's costed breaks. */
   breaks: CostedBreaks,
 });
-const readComponents = rowsAs(ComponentRow);
 
-/** The costed breaks of spec version `cv`, as a JSON array of { quantity, costPer1000 }. */
+/** As a JSON array of { quantity, costPer1000 }, for spec version `cv`. */
 export const COSTED_BREAKS = `
   coalesce((SELECT json_agg(json_build_object('quantity', b.quantity,
                                               'costPer1000', b.total_cost_per_1000::float8))
             FROM spec_qty_breaks b
             WHERE b.spec_version_id = cv.id AND b.total_cost_per_1000 IS NOT NULL), '[]'::json)`;
-const decodeIds = Schema.decodeUnknownEffect(Schema.Array(Schema.Struct({ id: Schema.Int })));
-const StockPallet = Schema.Struct({
-  id: Schema.Int,
-  quantity: Schema.Number,
-  unitCost: Schema.Number,
-  locationCode: Schema.String,
-  palletTypeCode: Schema.NullOr(Schema.String),
-});
-type StockPallet = typeof StockPallet.Type;
-const readPallets = rowsAs(StockPallet);
-const readJobs = rowsOf({ woNo: Schema.Int, activity: Schema.Number });
 
-const KitJobRow = Schema.Struct({ quantity: Schema.Number, dueOn: Schema.String });
-const readKitJobs = rowsAs(KitJobRow);
+/** Booked, timed, received or issued to, or with a supplier: job `<job>` is left alone. */
+const underway = (job: string) => `(${hasWork(job)} OR ${timerRunsOn(job)}
+  OR cardinality(${outworkPoNos(job)}) > 0)`;
+const readJobs = rowsOf({ woNo: Schema.Int, started: Schema.Boolean });
 
-/** An open job making a component for the kit. */
+const readKitJobs = rowsOf({ quantity: Schema.Number, dueOn: Schema.String });
+
 const ComponentJobRow = Schema.Struct({
   woNo: Schema.Int,
   quantity: Schema.Number,
   dueOn: Schema.String,
   received: Schema.Number,
-  /** Booked, received to stock or issued material. */
-  /** Booked, timed, received or issued to, or with a supplier: its quantity is left alone. */
   started: Schema.Boolean,
   outworkPoNos: Schema.Array(Schema.Int),
-  /** Open POs raised for the job (its board). */
+  /** For its board. */
   boardPoNos: Schema.Array(Schema.Int),
 });
 
-/** What a kit job holds of a component: what it needs, has, and has coming. */
 const NeedRow = Schema.Struct({
   partId: Schema.Int,
   partNo: Schema.String,
@@ -99,50 +88,28 @@ const readNeeds = rowsAs(NeedRow);
 
 const round2 = (value: number) => Math.round(value * 100) / 100;
 
-export interface RaiseKitJobs {
-  /** The order line's job, already created for the kit part. */
+interface RaiseKitJobs {
+  /** Already created for the kit part. */
   readonly kitWoNo: number;
-  /** The kit's spec version. */
   readonly specVersionId: number;
-  /** Kits ordered. */
   readonly quantity: number;
   readonly dueOn: IsoDate;
-  /** Allocate free component stock to the kit job first (default true). */
+  /** Hold free component stock for the kit first (default true). */
   readonly useComponentStock?: boolean | undefined;
 }
 
-/** A new quantity or due date for a kit job. */
-export interface AmendKit {
+interface AmendKit {
   readonly kitWoNo: number;
   readonly quantity?: number | undefined;
   readonly dueOn?: IsoDate | undefined;
 }
 
-/** What amending a kit job would do to its components. */
-export interface KitPlan {
-  readonly changes: ReadonlyArray<KitComponentChange>;
-  /** Why the quantity cannot change; null when it can. The changes are then the date's alone. */
-  readonly blocked: string | null;
-  /** What to check if it goes ahead: started component jobs, and POs already raised. */
-  readonly notes: ReadonlyArray<string>;
-}
-
-/** A planned change with what carrying it out needs. */
 interface Step {
-  readonly kind: KitComponentChangeKind;
-  readonly partId: number;
-  readonly partNo: string;
-  readonly description: string;
-  readonly breaks: ReadonlyArray<CostedBreak>;
-  readonly boughtIn: boolean;
-  readonly woNo: number | null;
-  readonly from: number;
-  readonly to: number;
-  readonly dueFrom: IsoDate | null;
-  readonly dueTo: IsoDate | null;
+  readonly need: typeof NeedRow.Type;
+  readonly change: KitChangeRecord;
 }
 
-/** A step as it is recorded on the line's history. */
+/** As recorded on the line's history. */
 export interface KitChangeRecord {
   readonly kind: KitComponentChangeKind;
   readonly partId: number;
@@ -154,12 +121,11 @@ export interface KitChangeRecord {
 }
 
 /**
- * The component jobs and stock for a new kit quantity. More kits: free stock first (unless the
- * order makes everything new), then a component job nobody has started is enlarged, else another
- * is raised. Fewer: unstarted component jobs are cut first, newest first, then stock held for
- * the kit goes back to free stock. A started job, or one with a supplier, is never resized, so the change is `blocked`
- * when one would still make more than the kits need. Only the difference between the two
- * quantities moves: a component already short, or over, stays so.
+ * More kits: free stock first (unless the order makes everything new), then an unstarted component
+ * job is enlarged, else another raised. Fewer: unstarted jobs are cut, newest first, then held
+ * stock is freed. A started job is never resized, so the change is `blocked` when one would still
+ * make more than the kits need. Only the difference moves: a component already short, or over,
+ * stays so.
  */
 const resize = (need: typeof NeedRow.Type, before: number, after: number) => {
   const jobs = new Map<number, number>();
@@ -203,8 +169,8 @@ const resize = (need: typeof NeedRow.Type, before: number, after: number) => {
       jobs.set(job.woNo, round2(job.quantity - cut));
       surplus = round2(surplus - cut);
     }
-    // Bought-in parts still on order may never arrive as ordered, so stock on hand is only
-    // freed beyond what the kits need; the buyer is told to check the PO.
+    // Bought-in parts on order may never arrive as ordered, so stock on hand is only freed beyond
+    // what the kits need.
     const spare = need.boughtIn ? Math.max(need.used + held - after, 0) : held;
     const freed = round2(Math.min(surplus, spare));
     held = round2(held - freed);
@@ -231,11 +197,9 @@ const resize = (need: typeof NeedRow.Type, before: number, after: number) => {
 };
 
 /**
- * The production side of ordering a kit (docs/departures.md, "Kits"). `raise`
- * records what the kit job needs and, per component, holds free stock for it and raises a
- * component job for the rest (a bought-in component is left for a buyer to order); `plan` and
- * `follow` carry an amendment of the kit line to its components; `release` undoes it all for a
- * cancelled kit line. All join the caller's transaction. Used by sales order entry.
+ * The production side of ordering a kit (docs/departures.md, "Kits"). `plan` and `follow` carry an
+ * amendment of the kit line to its components; `release` undoes it all for a cancelled one. All
+ * join the caller's transaction.
  */
 export class KitJobs extends Context.Service<KitJobs>()("rl-one/production/KitJobs", {
   make: Effect.gen(function* () {
@@ -244,40 +208,7 @@ export class KitJobs extends Context.Service<KitJobs>()("rl-one/production/KitJo
     const ledger = yield* StockLedger;
     const jobs = yield* JobFactory;
 
-    /** Moves `quantity` of a pallet to `worksOrderNo` (null: free), splitting it when part. */
-    const reassign = Effect.fn("KitJobs.reassign")(function* (input: {
-      readonly partId: number;
-      readonly pallet: StockPallet;
-      readonly quantity: number;
-      readonly worksOrderNo: number | null;
-      readonly reference: string;
-    }) {
-      const { pallet, reference, worksOrderNo } = input;
-      if (pallet.quantity <= input.quantity) {
-        yield* ledger.allocate(pallet.id, worksOrderNo, reference).pipe(Effect.orDie);
-        return;
-      }
-      yield* ledger
-        .take({
-          type: "transfer_out",
-          palletId: pallet.id,
-          quantity: input.quantity,
-          reference,
-        })
-        .pipe(Effect.orDie);
-      yield* ledger.receive({
-        type: "transfer_in",
-        partId: input.partId,
-        quantity: input.quantity,
-        unitCost: pallet.unitCost,
-        locationCode: pallet.locationCode,
-        palletTypeCode: pallet.palletTypeCode,
-        worksOrderNo,
-        reference,
-      });
-    });
-
-    /** Holds up to `want` of a part's free stock for the kit, oldest first; returns how much. */
+    /** Oldest first; returns how much. */
     const hold = Effect.fn("KitJobs.hold")(function* (
       kitWoNo: number,
       partId: number,
@@ -285,38 +216,30 @@ export class KitJobs extends Context.Service<KitJobs>()("rl-one/production/KitJo
     ) {
       if (want <= 0) return 0;
       const free = yield* sql`
-          SELECT id, quantity::float8 AS quantity, unit_cost::float8 AS "unitCost",
-                 location_code AS "locationCode", pallet_type_code AS "palletTypeCode"
-          FROM pallets
-          WHERE part_id = ${partId} AND works_order_no IS NULL AND quantity > 0
-          ORDER BY created_at, id
+          SELECT ${sql.literal(STOCK_PALLET)}
+          FROM pallets pl
+          WHERE pl.part_id = ${partId} AND pl.works_order_no IS NULL AND pl.quantity > 0
+          ORDER BY pl.created_at, pl.id
           FOR UPDATE
-        `.pipe(readPallets);
+        `.pipe(readStockPallets);
       let held = 0;
       for (const pallet of free) {
         const quantity = round2(Math.min(want - held, pallet.quantity));
         if (quantity <= 0) break;
-        yield* reassign({
-          partId,
-          pallet,
-          quantity,
-          worksOrderNo: kitWoNo,
-          reference: `Kit job ${kitWoNo}`,
-        });
+        yield* reassign(ledger, pallet, quantity, kitWoNo, `Kit job ${kitWoNo}`);
         held = round2(held + quantity);
       }
       return held;
     });
 
-    /** Puts `quantity` of the stock held for the kit back to free stock, newest first. */
+    /** Newest first. */
     const free = Effect.fn("KitJobs.free")(function* (
       kitWoNo: number,
       partId: number,
       quantity: number,
     ) {
       const pallets = yield* sql`
-          SELECT pl.id, pl.quantity::float8 AS quantity, pl.unit_cost::float8 AS "unitCost",
-                 pl.location_code AS "locationCode", pl.pallet_type_code AS "palletTypeCode"
+          SELECT ${sql.literal(STOCK_PALLET)}
           FROM pallets pl
           WHERE pl.part_id = ${partId} AND pl.quantity > 0
             AND (pl.works_order_no = ${kitWoNo}
@@ -324,21 +247,21 @@ export class KitJobs extends Context.Service<KitJobs>()("rl-one/production/KitJo
                                           WHERE cw.kit_wo_no = ${kitWoNo} AND cw.part_id = ${partId}))
           ORDER BY (pl.works_order_no = ${kitWoNo}) DESC, pl.created_at DESC, pl.id DESC
           FOR UPDATE OF pl
-        `.pipe(readPallets);
+        `.pipe(readStockPallets);
       let remaining = quantity;
       for (const pallet of pallets) {
         if (remaining <= 0) break;
         const take = round2(Math.min(remaining, pallet.quantity));
-        yield* reassign({
-          partId,
-          pallet,
-          quantity: take,
-          worksOrderNo: null,
-          reference: `Kit job ${kitWoNo} amended`,
-        });
+        yield* reassign(ledger, pallet, take, null, `Kit job ${kitWoNo} amended`);
         remaining = round2(remaining - take);
       }
     });
+
+    /** Board on order comes in as free stock. */
+    const cancelJob = Effect.fnUntraced(function* (woNo: number) {
+      yield* sql`UPDATE works_orders SET status = 'cancelled' WHERE wo_no = ${woNo}`;
+      yield* releaseJobBoard(sql, ledger, woNo, `WO ${woNo} cancelled with its kit`);
+    }, Effect.orDie);
 
     const setUnitCost = (woNo: number, breaks: ReadonlyArray<CostedBreak>, quantity: number) =>
       sql`
@@ -346,7 +269,6 @@ export class KitJobs extends Context.Service<KitJobs>()("rl-one/production/KitJo
           WHERE wo_no = ${woNo}
         `.pipe(Effect.orDie);
 
-    /** A job making `quantity` of a component for the kit; returns its number. */
     const makeComponent = Effect.fn("KitJobs.makeComponent")(function* (input: {
       readonly kitWoNo: number;
       readonly partId: number;
@@ -396,7 +318,7 @@ export class KitJobs extends Context.Service<KitJobs>()("rl-one/production/KitJo
       if (components.length === 0) return;
 
       for (const component of components) {
-        // Only approved and live specs are ordered (go-live questionnaire Q5), components too.
+        // Only approved and live items are ordered, components too (go-live questionnaire Q5).
         if (component.unusable !== null) {
           return yield* invalidState(
             component.specVersionId === null ? "Part" : "SpecVersion",
@@ -412,7 +334,7 @@ export class KitJobs extends Context.Service<KitJobs>()("rl-one/production/KitJo
               WHERE id = ${component.specVersionId}
             `.pipe(Effect.orDie);
         }
-        // A component spec's part is created with its first order, as any spec's is.
+        // Created with its first order, as any spec's is.
         const partId =
           component.partId ??
           (yield* sql`
@@ -425,9 +347,8 @@ export class KitJobs extends Context.Service<KitJobs>()("rl-one/production/KitJo
               })}
               RETURNING id
             `.pipe(
-            Effect.flatMap(decodeIds),
+            readIds,
             Effect.map((rows) => rows[0]!.id),
-            Effect.orDie,
           ));
         const needed = componentsFor(input.quantity, component.qtyPerKit);
         const useStock = input.useComponentStock ?? true;
@@ -459,7 +380,6 @@ export class KitJobs extends Context.Service<KitJobs>()("rl-one/production/KitJo
           });
         }
       }
-      // Its own steps wait for the parts just planned.
       yield* jobs.planAfterParts(input.kitWoNo);
     });
 
@@ -468,7 +388,7 @@ export class KitJobs extends Context.Service<KitJobs>()("rl-one/production/KitJo
           SELECT quantity::float8 AS quantity, due_on::text AS "dueOn"
           FROM works_orders WHERE wo_no = ${input.kitWoNo}
         `.pipe(readKitJobs);
-      // Lock the component jobs: nobody starts one between the plan and the change.
+      // Locked, so nobody starts one between the plan and the change.
       yield* sql`
           SELECT wo_no FROM works_orders WHERE kit_wo_no = ${input.kitWoNo} ORDER BY wo_no FOR UPDATE
         `.pipe(Effect.orDie);
@@ -478,8 +398,7 @@ export class KitJobs extends Context.Service<KitJobs>()("rl-one/production/KitJo
                  k.qty_per_kit::float8 AS "qtyPerKit", k.bought_in AS "boughtIn",
                  k.use_stock AS "useStock", ${sql.literal(COSTED_BREAKS)} AS breaks,
                  ${sql.literal(USED_QTY)} AS used,
-                 coalesce((SELECT sum(pl.quantity) FROM ${sql.literal(HELD_PALLETS)}), 0)::float8
-                   AS held,
+                 ${sql.literal(HELD_QTY)} AS held,
                  ${sql.literal(ON_ORDER_QTY)} AS "onOrder",
                  ARRAY(SELECT DISTINCT pol.po_no FROM ${sql.literal(PURCHASE_LINES)}
                          AND pol.status IN ('open', 'part_received') ORDER BY pol.po_no)
@@ -492,13 +411,7 @@ export class KitJobs extends Context.Service<KitJobs>()("rl-one/production/KitJo
                      'woNo', cw.wo_no, 'quantity', cw.quantity::float8, 'dueOn', cw.due_on::text,
                      'received', coalesce((SELECT sum(r.quantity) FROM job_receipts r
                                            WHERE r.wo_no = cw.wo_no), 0)::float8,
-                     'started', EXISTS (SELECT 1 FROM production_bookings b
-                                        JOIN job_operations o ON o.id = b.job_operation_id
-                                        WHERE o.wo_no = cw.wo_no)
-                             OR EXISTS (SELECT 1 FROM job_receipts r WHERE r.wo_no = cw.wo_no)
-                             OR EXISTS (SELECT 1 FROM material_issues i WHERE i.wo_no = cw.wo_no)
-                             OR ${sql.literal(timerRunsOn("cw"))}
-                             OR cardinality(${sql.literal(outworkPoNos("cw"))}) > 0,
+                     'started', ${sql.literal(underway("cw"))},
                      'outworkPoNos', ${sql.literal(outworkPoNos("cw"))},
                      'boardPoNos', ARRAY(SELECT DISTINCT bl.po_no FROM purchase_order_lines bl
                                          WHERE bl.works_order_no = cw.wo_no
@@ -533,37 +446,39 @@ export class KitJobs extends Context.Service<KitJobs>()("rl-one/production/KitJo
       const planned: Array<Step> = [];
       const notes: Array<string> = [];
       for (const { need, sizes } of sized) {
-        const { partId, partNo, description, breaks, boughtIn } = need;
-        const component = { partId, partNo, description, breaks, boughtIn };
-        const undated = { dueFrom: null, dueTo: null };
-        if (follows) notes.push(...sizes.notes);
-        if (follows && sizes.held !== need.held) {
+        const add = (
+          kind: KitComponentChangeKind,
+          quantityFrom: number,
+          quantityTo: number,
+          of: Partial<KitChangeRecord> = {},
+        ) =>
           planned.push({
-            ...component,
-            ...undated,
-            kind: "stock",
-            woNo: null,
-            from: need.held,
-            to: sizes.held,
+            need,
+            change: {
+              kind,
+              partId: need.partId,
+              woNo: null,
+              quantityFrom,
+              quantityTo,
+              dueFrom: null,
+              dueTo: null,
+              ...of,
+            },
           });
-        }
+        if (follows) notes.push(...sizes.notes);
+        if (follows && sizes.held !== need.held) add("stock", need.held, sizes.held);
         for (const job of need.jobs) {
           const to = follows ? (sizes.jobs.get(job.woNo) ?? job.quantity) : job.quantity;
-          // A component job moves with the kit; one given a date of its own only moves when
-          // the kit is now wanted before it.
+          // One given a date of its own only moves when the kit is now wanted before it.
           const moves =
-            dueOn !== kitDue && to > 0 && job.dueOn !== dueOn
-              ? job.dueOn === kitDue || job.dueOn > dueOn
-              : false;
+            dueOn !== kitDue &&
+            to > 0 &&
+            job.dueOn !== dueOn &&
+            (job.dueOn === kitDue || job.dueOn > dueOn);
           if (to === job.quantity && !moves) continue;
-          planned.push({
-            ...component,
-            kind: "job",
+          add("job", job.quantity, to, {
             woNo: job.woNo,
-            from: job.quantity,
-            to,
-            dueFrom: moves ? (job.dueOn as IsoDate) : null,
-            dueTo: moves ? dueOn : null,
+            ...(moves ? { dueFrom: job.dueOn as IsoDate, dueTo: dueOn } : {}),
           });
           if (job.boardPoNos.length > 0) {
             notes.push(
@@ -576,125 +491,89 @@ export class KitJobs extends Context.Service<KitJobs>()("rl-one/production/KitJo
             );
           }
         }
-        if (follows && sizes.newJob > 0) {
-          planned.push({
-            ...component,
-            ...undated,
-            kind: "new_job",
-            woNo: null,
-            from: 0,
-            to: sizes.newJob,
-          });
-        }
+        if (follows && sizes.newJob > 0) add("new_job", 0, sizes.newJob);
         if (follows && sizes.toOrderFrom !== sizes.toOrderTo) {
-          planned.push({
-            ...component,
-            ...undated,
-            kind: "to_order",
-            woNo: null,
-            from: sizes.toOrderFrom,
-            to: sizes.toOrderTo,
-          });
+          add("to_order", sizes.toOrderFrom, sizes.toOrderTo);
         }
         if (need.openPoNos.length > 0 && (quantity !== kit.quantity || dueOn !== kitDue)) {
           notes.push(
-            `Bought-in ${partNo} is on PO ${need.openPoNos.join(", ")} for the kit: check the PO's quantity and date.`,
+            `Bought-in ${need.partNo} is on PO ${need.openPoNos.join(", ")} for the kit: check the PO's quantity and date.`,
           );
         }
       }
       return { planned, blocked: blocked.length > 0 ? blocked.join(" ") : null, notes, dueOn };
     });
 
-    /** What `follow` would do; undefined when the job is not a kit job. */
+    /**
+     * What `follow` would do; undefined when the job is not a kit's. `blocked`: why the quantity
+     * cannot change (the changes are then the date's alone). `notes`: what to check if it goes
+     * ahead.
+     */
     const plan = Effect.fn("KitJobs.plan")(function* (input: AmendKit) {
       const found = yield* steps(input);
       if (!found) return undefined;
       return {
         changes: found.planned.map(
-          (step) =>
+          ({ need, change }) =>
             new KitComponentChange({
-              kind: step.kind,
-              partNo: step.partNo,
-              description: step.description,
-              worksOrderNo: step.woNo,
-              quantityFrom: step.from,
-              quantityTo: step.to,
-              dueFrom: step.dueFrom,
-              dueTo: step.dueTo,
+              ...change,
+              partNo: need.partNo,
+              description: need.description,
+              worksOrderNo: change.woNo,
             }),
         ),
         blocked: found.blocked,
         notes: found.notes,
-      } satisfies KitPlan;
+      };
     });
 
-    /**
-     * Carries a kit job's new quantity and due date to its components. Call it before the kit
-     * job itself changes, once `plan` says the quantity is not blocked.
-     */
+    /** Call it before the kit job itself changes, once `plan` says the quantity is not blocked. */
     const follow = Effect.fn("KitJobs.follow")(function* (input: AmendKit) {
       const found = yield* steps(input);
       const records: Array<KitChangeRecord> = [];
-      for (const step of found?.planned ?? []) {
-        let woNo = step.woNo;
-        let quantityTo = step.to;
+      for (const { need, change } of found?.planned ?? []) {
+        const { kind, partId, quantityFrom: from, quantityTo: to } = change;
+        let { woNo, quantityTo } = change;
         let shortfall = 0;
-        if (step.kind === "stock") {
-          if (step.to > step.from) {
+        const make = (quantity: number) =>
+          makeComponent({
+            kitWoNo: input.kitWoNo,
+            partId,
+            quantity,
+            dueOn: found!.dueOn,
+            breaks: need.breaks,
+          });
+        if (kind === "stock") {
+          if (to > from) {
             // Free stock taken since the plan leaves the kit short: make the rest, as `raise` does.
-            const want = round2(step.to - step.from);
-            const held = yield* hold(input.kitWoNo, step.partId, want);
-            quantityTo = round2(step.from + held);
+            const want = round2(to - from);
+            const held = yield* hold(input.kitWoNo, partId, want);
+            quantityTo = round2(from + held);
             shortfall = round2(want - held);
           } else {
-            yield* free(input.kitWoNo, step.partId, round2(step.from - step.to));
+            yield* free(input.kitWoNo, partId, round2(from - to));
           }
-        } else if (step.kind === "new_job") {
-          woNo = yield* makeComponent({
-            kitWoNo: input.kitWoNo,
-            partId: step.partId,
-            quantity: step.to,
-            dueOn: found!.dueOn,
-            breaks: step.breaks,
-          });
-        } else if (step.kind === "job" && woNo !== null) {
-          if (step.to === 0) {
-            yield* sql`UPDATE works_orders SET status = 'cancelled' WHERE wo_no = ${woNo}`.pipe(
-              Effect.orDie,
-            );
-            yield* releaseJobBoard(sql, ledger, woNo, `WO ${woNo} cancelled with its kit`);
+        } else if (kind === "new_job") {
+          woNo = yield* make(to);
+        } else if (kind === "job" && woNo !== null) {
+          if (to === 0) {
+            yield* cancelJob(woNo);
           } else {
-            const resized = step.to !== step.from;
+            const resized = to !== from;
             yield* jobs.follow({
               woNo,
-              quantity: resized ? step.to : undefined,
-              dueOn: step.dueTo ?? undefined,
+              quantity: resized ? to : undefined,
+              dueOn: change.dueTo ?? undefined,
             });
-            if (resized) yield* setUnitCost(woNo, step.breaks, step.to);
+            if (resized) yield* setUnitCost(woNo, need.breaks, to);
           }
         }
-        records.push({
-          kind: step.kind,
-          partId: step.partId,
-          woNo,
-          quantityFrom: step.from,
-          quantityTo,
-          dueFrom: step.dueFrom,
-          dueTo: step.dueTo,
-        });
-        // What a bought-in component is short of is proposed to the buyer (KitPartPurchasing).
-        if (shortfall > 0 && !step.boughtIn) {
-          const madeBy = yield* makeComponent({
-            kitWoNo: input.kitWoNo,
-            partId: step.partId,
-            quantity: shortfall,
-            dueOn: found!.dueOn,
-            breaks: step.breaks,
-          });
+        records.push({ ...change, woNo, quantityTo });
+        if (shortfall > 0 && !need.boughtIn) {
           records.push({
             kind: "new_job",
-            partId: step.partId,
-            woNo: madeBy,
+            partId,
+            woNo: yield* make(shortfall),
             quantityFrom: 0,
             quantityTo: shortfall,
             dueFrom: null,
@@ -706,9 +585,8 @@ export class KitJobs extends Context.Service<KitJobs>()("rl-one/production/KitJo
     });
 
     const release = Effect.fn("KitJobs.release")(function* (kitWoNo: number) {
-      // Component jobs nobody has started are cancelled; started ones, and ones with a supplier,
-      // carry on as stock jobs. Lock them first and count what was done on them afterwards:
-      // counted in the locking statement, an issue committed while it waited would be missed.
+      // Started jobs carry on as stock jobs. Lock, then look: in the locking statement, an issue
+      // committed while it waited would be missed.
       yield* sql`
           SELECT wo_no FROM works_orders
           WHERE kit_wo_no = ${kitWoNo} AND status IN ('open', 'in_progress')
@@ -716,30 +594,15 @@ export class KitJobs extends Context.Service<KitJobs>()("rl-one/production/KitJo
           FOR UPDATE
         `.pipe(Effect.orDie);
       const componentJobs = yield* sql`
-          SELECT w.wo_no AS "woNo",
-                 ((SELECT count(*) FROM production_bookings b
-                   JOIN job_operations o ON o.id = b.job_operation_id WHERE o.wo_no = w.wo_no)
-                  + (SELECT count(*) FROM material_issues i WHERE i.wo_no = w.wo_no)
-                  + (SELECT count(*) FROM job_receipts r WHERE r.wo_no = w.wo_no)
-                  + cardinality(${sql.literal(OUTWORK_PO_NOS)})
-                  + ${sql.literal(timerRunsOn("w"))}::int)::float8
-                   AS activity
+          SELECT w.wo_no AS "woNo", ${sql.literal(underway("w"))} AS started
           FROM works_orders w
           WHERE w.kit_wo_no = ${kitWoNo} AND w.status IN ('open', 'in_progress')
         `.pipe(readJobs);
       for (const job of componentJobs) {
-        if (job.activity === 0) {
-          yield* sql`UPDATE works_orders SET status = 'cancelled' WHERE wo_no = ${job.woNo}`.pipe(
-            Effect.orDie,
-          );
-          // Its board is freed, and board on order for it comes in as free stock.
-          yield* releaseJobBoard(sql, ledger, job.woNo, `WO ${job.woNo} cancelled with its kit`);
-        }
+        if (!job.started) yield* cancelJob(job.woNo);
       }
-      // Stock held for the kit, or already made by its component jobs, is free stock again.
       yield* freeHeldComponents(sql, ledger, kitWoNo, `Kit job ${kitWoNo} cancelled`);
-      // Parts still on order for the kit come in as free stock; whether to cancel the PO is
-      // the buyer's call.
+      // They come in as free stock; whether to cancel the PO is the buyer's call.
       yield* sql`
           UPDATE purchase_order_lines pol SET works_order_no = NULL
           FROM kit_job_components k

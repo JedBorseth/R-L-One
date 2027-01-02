@@ -35,7 +35,6 @@ import { setRecordWatchMutation, watchedRecordsQuery, watchesKey } from "@/rpc/w
 import {
   type NotificationSettingsTab,
   showNotificationSettings,
-  useNotificationSettingsTab,
 } from "./notification-settings-store";
 
 const KINDS: { readonly [Kind in NotificationKind]: { label: string; hint: string } } = {
@@ -101,8 +100,11 @@ const OUTSIDE_KINDS: Partial<typeof KINDS> = {
  * (docs/notifications.md). Opened with `showNotificationSettings`, from the bell, the user menu
  * or ⌘K. Each switch saves as it is clicked.
  */
-export function NotificationSettingsDialog() {
-  const tab = useNotificationSettingsTab();
+export function NotificationSettingsDialog({
+  mode: tab,
+}: {
+  readonly mode: NotificationSettingsTab | null;
+}) {
   return (
     <Dialog open={tab !== null} onOpenChange={(open) => !open && showNotificationSettings(null)}>
       <DialogContent className="sm:max-w-xl">

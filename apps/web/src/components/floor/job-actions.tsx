@@ -31,6 +31,17 @@ const ReturnIssueDialog = openedLater(() =>
 );
 
 /**
+ * Issue board when the machine's controls may open it too. The window stays here: it is still up when
+ * the first of its boards is issued, and the controls no longer say that there is none.
+ */
+export interface IssueFromControls {
+  readonly open: boolean;
+  readonly onOpenChange: (open: boolean) => void;
+  /** The controls have the button, so it is not shown twice. */
+  readonly buttonThere: boolean;
+}
+
+/**
  * Board in and stock out at the machine: issue the job's board, return what is left, book what came off to stock
  * and print its pallet labels, with the office's own dialogs at the tablet's sizes, so the floor
  * can finish a job.
@@ -38,22 +49,34 @@ const ReturnIssueDialog = openedLater(() =>
 export function FloorJobActions({
   woNo,
   kitJob = false,
+  issue,
 }: {
   readonly woNo: number;
   /** A kit's assembly goes to stock by assembling it, in the office. */
   readonly kitJob?: boolean;
+  readonly issue?: IssueFromControls | undefined;
 }) {
   const result = useAtomValue(worksOrderQuery(woNo));
   return AsyncResult.builder(result)
     .onInitial(() => <Skeleton className="h-32 rounded-2xl" />)
     .onFailure(() => null)
-    .onSuccess((job) => <Actions job={job} kitJob={kitJob} />)
+    .onSuccess((job) => <Actions job={job} kitJob={kitJob} issue={issue} />)
     .render();
 }
 
-function Actions({ job, kitJob }: { readonly job: WorksOrder; readonly kitJob: boolean }) {
+function Actions({
+  job,
+  kitJob,
+  issue,
+}: {
+  readonly job: WorksOrder;
+  readonly kitJob: boolean;
+  readonly issue: IssueFromControls | undefined;
+}) {
   const { canCall } = useAccess();
-  const [issueOpen, setIssueOpen] = useState(false);
+  const [openHere, setOpenHere] = useState(false);
+  const issueOpen = issue?.open ?? openHere;
+  const setIssueOpen = issue?.onOpenChange ?? setOpenHere;
   const [stockOpen, setStockOpen] = useState(false);
   const [returnOpen, setReturnOpen] = useState(false);
   // Board out to the job that can still go back; undone issues are not listed.
@@ -102,7 +125,7 @@ function Actions({ job, kitJob }: { readonly job: WorksOrder; readonly kitJob: b
         )}
       </p>
       <div className="flex flex-wrap gap-3 *:flex-1">
-        {canIssue && (
+        {canIssue && !issue?.buttonThere && (
           <Button
             variant={boardMissing ? "default" : "outline"}
             className={bigButton}

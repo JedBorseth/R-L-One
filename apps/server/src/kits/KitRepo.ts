@@ -67,13 +67,21 @@ const LabourStepRow = Schema.Struct({
   labourRate: Schema.Number,
 });
 
+/** A step our own people do, and the machine it is on. */
+const OwnStepRow = Schema.Struct({ ...LabourStepRow.fields, machine: Schema.String });
+
+/** The machines whose labour counts as nothing, as Setup has no rate for them. */
+const unratedMachines = (steps: ReadonlyArray<typeof OwnStepRow.Type>) => [
+  ...new Set(steps.filter((s) => s.labourRate === 0).map((s) => s.machine)),
+];
+
 const VersionRow = Schema.Struct({
   specId: Schema.Int,
   specNo: ItemNo,
   versionId: Schema.Int,
   versionNo: Schema.Int,
   breakQuantities: Schema.Array(Schema.Number),
-  route: Schema.Array(Schema.Struct({ ...LabourStepRow.fields, machine: Schema.String })),
+  route: Schema.Array(OwnStepRow),
 });
 const readVersions = rowsAs(VersionRow);
 
@@ -112,7 +120,7 @@ const readJobRefs = rowsAs(JobRef);
 const KitRow = Schema.Struct({
   ...KitProgress.fields,
   components: Schema.Unknown,
-  steps: Schema.Array(LabourStepRow),
+  steps: Schema.Array(OwnStepRow),
 });
 const readKitRows = rowsAs(KitRow);
 const ComponentProgressRow = Schema.Struct({
@@ -152,7 +160,8 @@ const readWoNos = rowsOf({ woNo: Schema.Int });
 const JOB_STEPS = `
   coalesce((SELECT json_agg(json_build_object(
               'setupMinutes', o.setup_minutes, 'runSpeed', o.run_speed::float8,
-              'operators', o.operators, 'labourRate', m.labour_rate::float8) ORDER BY o.seq)
+              'operators', o.operators, 'labourRate', m.labour_rate::float8,
+              'machine', coalesce(nullif(m.description, ''), m.code)) ORDER BY o.seq)
             FROM job_operations o JOIN machines m ON m.code = o.machine_code
             WHERE o.wo_no = w.wo_no AND o.outside_process_code IS NULL), '[]'::json)`;
 
@@ -213,7 +222,8 @@ export class KitRepo extends Context.Service<KitRepo>()("rl-one/kits/KitRepo", {
                              'machine', coalesce(nullif(m.description, ''), m.code))
                              ORDER BY r.seq)
                            FROM spec_route_ops r JOIN machines m ON m.code = r.machine_code
-                           WHERE r.spec_version_id = v.id), '[]'::json) AS route
+                           WHERE r.spec_version_id = v.id AND r.outside_process_code IS NULL),
+                          '[]'::json) AS route
           FROM specs s
           JOIN spec_versions v
             ON v.spec_id = s.id AND v.version_no = coalesce(${ref.versionNo ?? null}::int, s.latest_version)
@@ -309,10 +319,7 @@ export class KitRepo extends Context.Service<KitRepo>()("rl-one/kits/KitRepo", {
         versionNo: version.versionNo,
         components: rows.map(({ breaks: _, ...row }) => new SpecComponent(row)),
         costs,
-        unratedMachines:
-          rows.length === 0
-            ? []
-            : [...new Set(version.route.filter((s) => s.labourRate === 0).map((s) => s.machine))],
+        unratedMachines: rows.length === 0 ? [] : unratedMachines(version.route),
         usedIn,
       });
     });
@@ -474,7 +481,7 @@ export class KitRepo extends Context.Service<KitRepo>()("rl-one/kits/KitRepo", {
                  (SELECT count(*) FROM job_operations o
                   WHERE o.wo_no = w.wo_no AND o.outside_process_code IS NULL)::int
                    AS "assemblySteps",
-                 0::float8 AS "labourEach",
+                 0::float8 AS "labourEach", '{}'::text[] AS "unratedMachines",
                  coalesce((SELECT bool_and(k.use_stock) FROM kit_job_components k
                            WHERE k.kit_wo_no = w.wo_no), true) AS "useComponentStock",
                  ${sql.literal(JOB_STEPS)} AS steps,
@@ -517,6 +524,7 @@ export class KitRepo extends Context.Service<KitRepo>()("rl-one/kits/KitRepo", {
         ...fields,
         readyQty: ready,
         labourEach: round4(labourEach(steps, kit.quantity)),
+        unratedMachines: unratedMachines(steps),
         components,
       });
     });

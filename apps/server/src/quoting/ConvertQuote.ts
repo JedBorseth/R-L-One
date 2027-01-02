@@ -42,6 +42,7 @@ import {
   inchesText,
   inkName,
   intText,
+  isOldBlank,
   itemColours,
   jobPrintText,
   MAX_PRINT_COLOURS,
@@ -1326,11 +1327,12 @@ export class ConvertQuote extends Context.Service<ConvertQuote>()("rl-one/quotin
         // Asked of every quote, whoever saved it: from here the floor is told that number.
         if (boughtIn === undefined) {
           // The quantity being made alone: a die only a bigger run is made with cuts none of it.
-          yield* askFirst(
-            (run.result.overLayout ?? [])
+          yield* askFirst([
+            ...run.result.warnings.filter(isOldBlank),
+            ...(run.result.overLayout ?? [])
               .filter((o) => o.quantities === undefined || o.quantities.includes(main.quantity))
               .map(overLayoutDoubt),
-          );
+          ]);
         }
         const routeDrafts = draft?.route ?? [];
         // A die only another break is made with is not this order's.

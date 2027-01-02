@@ -1,7 +1,8 @@
-import { type APIRequestContext, expect, type Page, test } from "@playwright/test";
+import { type APIRequestContext, expect, test } from "@playwright/test";
 import { STAFF_STATE } from "./auth.ts";
 import { businessDaysFromToday } from "./dates.ts";
 import { chooseInvoiceCustomer, openManualInvoice } from "./invoice-helpers.ts";
+import { loseFirstAnswer } from "./lost-answer.ts";
 import { newTaxCode, rpc, testCode } from "./quotes-helpers.ts";
 
 /**
@@ -13,19 +14,6 @@ test.use({ storageState: STAFF_STATE });
 test.describe.configure({ timeout: 90_000 });
 
 const LOST = /Couldn't reach the server/;
-
-/** Lets the first call of `tag` reach the server and save, then drops its answer. */
-async function loseFirstAnswer(page: Page, tag: string) {
-  let calls = 0;
-  await page.route(/\/rpc\/?(\?.*)?$/, async (route) => {
-    if (!route.request().postData()?.includes(`"${tag}"`)) return route.continue();
-    calls += 1;
-    if (calls > 1) return route.continue();
-    await route.fetch();
-    return route.abort("connectionreset");
-  });
-  return () => calls;
-}
 
 async function newCustomer(request: APIRequestContext) {
   const code = testCode();
