@@ -22,6 +22,7 @@ import {
 import { Field, FieldDescription, FieldLabel } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
 import { dateTime, formatInteger, formatNumber } from "@/lib/format";
+import { markSoon } from "@/lib/mark-soon";
 import { useScanQueue, useTakesScans } from "@/lib/scans";
 import { scanTarget } from "@/lib/touch-screen";
 import {
@@ -265,7 +266,7 @@ function MoveByNumber({ startWith }: { readonly startWith: number | null }) {
     setText(String(palletId));
     box.current?.focus();
     // Once it is drawn: the next one is typed over it.
-    requestAnimationFrame(() => box.current?.select());
+    if (box.current) markSoon(box.current, requestAnimationFrame);
   };
   // The tag scanned to open the window, as if it was scanned in it.
   const askFirst = useEffectEvent(() => startWith !== null && ask(startWith));

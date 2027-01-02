@@ -3,6 +3,7 @@ import { DateBox } from "@/components/ui/date-box";
 import { DateTimeBox } from "@/components/ui/date-time-box";
 import { NumberProblem } from "@/components/ui/number-problem";
 import { answering, PlainInput, type Problems, useProblem } from "@/components/ui/plain-input";
+import { markSoon } from "@/lib/mark-soon";
 import { isTouchScreen } from "@/lib/touch-mark";
 import {
   asTyped,
@@ -180,7 +181,7 @@ function TypedNumberInput({
           if (!tapped.current && isTouchScreen()) {
             node.select();
             // Some browsers put the cursor where the finger was once the click is over.
-            setTimeout(() => document.activeElement === node && node.select());
+            markSoon(node);
           }
           tapped.current = true;
           onClick?.(event);

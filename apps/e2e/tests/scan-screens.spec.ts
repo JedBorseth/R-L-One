@@ -164,6 +164,15 @@ test("a number tapped is typed over, and far too many sheets are asked about onc
   await sheets.tap();
   await page.keyboard.type("5");
   await expect(sheets).toHaveValue("125");
+  // Typed before the tap is done with, the 1 is not marked for the 2 to replace.
+  await issue.getByLabel("Notes").tap();
+  await sheets.evaluate((box: HTMLInputElement) => {
+    box.focus();
+    box.click();
+    document.execCommand("insertText", false, "1");
+  });
+  await page.keyboard.type("2");
+  await expect(sheets).toHaveValue("12");
   await issue.getByLabel("Notes").tap();
   await sheets.tap();
   await page.keyboard.type("912");
@@ -440,7 +449,8 @@ test("a transfer takes the load tag and the location's label with the cursor in 
   await scan(page, `P${ids[1]}`);
   await expect(page.getByText(`From pallet #${ids[1]}`)).toBeVisible();
   await expect(form.getByRole("combobox", { name: "From pallet" })).toContainText(`#${ids[1]}`);
-  await scan(page, ids[0]!, to);
+  // A tag from before the P. Three digits of it, or a new database's #29 would be a count.
+  await scan(page, String(ids[0]).padStart(3, "0"), to);
   await expect(page.getByText(`Going to ${to}`)).toBeVisible();
   await expect(form.getByRole("combobox", { name: "From pallet" })).toContainText(`#${ids[0]}`);
   await expect(form.getByRole("combobox", { name: "To location" })).toContainText(to);

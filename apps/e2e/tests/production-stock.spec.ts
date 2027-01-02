@@ -348,7 +348,7 @@ test.describe("at the tablet", () => {
     await expect(controls).toContainText("Issue it here first");
 
     // The board is issued at the machine, with the office's dialog.
-    await job.getByRole("button", { name: "Issue board" }).click();
+    await controls.getByRole("button", { name: "Issue board" }).click();
     const issue = page.getByRole("dialog");
     // The job's board is the first line, by its size in inches; no pallet to choose.
     await expect(issue.getByRole("combobox", { name: "Board 1" })).toContainText("30 × 60 in");
