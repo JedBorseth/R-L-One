@@ -91,7 +91,17 @@ import {
   partitionSetsOnSheet,
   partitionStripsText,
 } from "./partition/sets.ts";
-import { boolOr, div, flagIf, gpFraction, isRecord, r3, recordOf } from "./shared.ts";
+import {
+  boolOr,
+  div,
+  flagIf,
+  gpFraction,
+  isRecord,
+  numOrNull,
+  r3,
+  readUpgrades,
+  recordOf,
+} from "./shared.ts";
 
 export * from "./partition/dies.ts";
 export * from "./partition/layout.ts";
@@ -1399,17 +1409,10 @@ const sheetAlternative = (
 };
 
 const str = (v: unknown, d: string) => (typeof v === "string" ? v : d);
-const nullableNum = (v: unknown): number | null => {
-  const n = numOr(v, Number.NaN);
-  return Number.isFinite(n) ? n : null;
-};
 const positiveOrNull = (v: unknown) => aboveZero(v, 0) || null;
 
 const normalizeBoard = (raw: unknown, d: BoardSpec): BoardSpec => {
   if (!isRecord(raw)) return clone(d);
-  const upgrades = Object.entries(recordOf(raw.upgrades)).filter(
-    (e): e is [string, boolean | string] => typeof e[1] === "boolean" || typeof e[1] === "string",
-  );
   return {
     wall: raw.wall === "DW" || raw.wall === "SW" ? raw.wall : d.wall,
     flute: raw.flute === null ? null : typeof raw.flute === "string" ? raw.flute : d.flute,
@@ -1418,7 +1421,7 @@ const normalizeBoard = (raw: unknown, d: BoardSpec): BoardSpec => {
       raw.liner === "white" || raw.liner === "coated" || raw.liner === "kraft"
         ? raw.liner
         : d.liner,
-    upgrades: Object.fromEntries(upgrades),
+    upgrades: readUpgrades(raw.upgrades),
     supplier: str(raw.supplier, d.supplier),
     ...(Array.isArray(raw.extras)
       ? { extras: raw.extras.filter((x): x is string => typeof x === "string") }
@@ -1570,7 +1573,7 @@ const partitionNormalize = (raw: unknown, ctx: QuotingContext): PartitionInputs 
   const ends = air.ends === true;
   const sides = air.sides === true;
   const chipPrices: ReadonlyArray<unknown> = Array.isArray(raw.chipPrices) ? raw.chipPrices : [];
-  const bundleQty = nullableNum(pallet.bundleQty);
+  const bundleQty = numOrNull(pallet.bundleQty);
   return {
     columns: normalizeColumns(raw.columns, d.columns),
     cellType: str(raw.cellType, d.cellType),
@@ -1590,7 +1593,7 @@ const partitionNormalize = (raw: unknown, ctx: QuotingContext): PartitionInputs 
     chipLabel: str(raw.chipLabel, d.chipLabel),
     chipPrices: d.chipPrices.map((v, i) => numOr(chipPrices[i], v)),
     board: normalizeBoard(raw.board, d.board),
-    msfOverride: nullableNum(raw.msfOverride),
+    msfOverride: numOrNull(raw.msfOverride),
     ...flagIf(raw, "boardSupplied"),
     ...(ends || sides
       ? { airCells: { ends, sides, width: Math.max(0, numOr(air.width, R.airCell)) } }
@@ -1642,7 +1645,7 @@ const partitionNormalize = (raw: unknown, ctx: QuotingContext): PartitionInputs 
           sheetW: num(o.sheetW),
           sheetL: num(o.sheetL),
           up: Math.max(1, Math.round(numOr(o.up, 1))),
-          oversPct: nullableNum(o.oversPct),
+          oversPct: numOrNull(o.oversPct),
         }))
       : [],
     ...normalizeCutting(raw.cutting, R),

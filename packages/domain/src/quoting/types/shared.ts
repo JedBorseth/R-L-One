@@ -1,3 +1,5 @@
+import { numOr } from "../common.ts";
+
 /** Small helpers the quote types in this folder share. */
 
 export const isRecord = (v: unknown): v is Record<string, unknown> =>
@@ -7,6 +9,20 @@ export const isRecord = (v: unknown): v is Record<string, unknown> =>
 export const recordOf = (v: unknown): Record<string, unknown> => (isRecord(v) ? v : {});
 
 export const boolOr = (v: unknown, fallback: boolean) => (typeof v === "boolean" ? v : fallback);
+
+/** A number, or null when it is missing, blank or not one. */
+export const numOrNull = (v: unknown): number | null => {
+  const n = numOr(v, Number.NaN);
+  return Number.isFinite(n) ? n : null;
+};
+
+/** A stored board's upgrades. */
+export const readUpgrades = (v: unknown): Record<string, boolean | string> =>
+  Object.fromEntries(
+    Object.entries(recordOf(v)).filter(
+      (e): e is [string, boolean | string] => typeof e[1] === "boolean" || typeof e[1] === "string",
+    ),
+  );
 
 /** `{ key: true }` when the stored inputs say so, else nothing: these are left out when off. */
 export const flagIf = <K extends string>(
