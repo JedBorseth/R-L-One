@@ -8,7 +8,6 @@ import {
   type DeliveryOutcome,
   type DespatchSummary,
   HOME_PRICE_CURRENCY,
-  type InvoiceStatus,
   type InvoiceSummary,
   isCrossBorder,
   notOnTimeText,
@@ -23,6 +22,7 @@ import {
 import { lineInstructions } from "@rl-one/domain/literals";
 import { ClientOnly, createFileRoute, Link } from "@tanstack/react-router";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
+import type * as Atom from "effect/reactivity/Atom";
 import {
   ArrowLeftIcon,
   ClipboardListIcon,
@@ -30,6 +30,7 @@ import {
   FileCheckIcon,
   FileTextIcon,
   HistoryIcon,
+  type LucideIcon,
   MoreHorizontalIcon,
   PackageCheckIcon,
   PencilIcon,
@@ -43,32 +44,38 @@ import {
   Undo2Icon,
   XCircleIcon,
 } from "lucide-react";
-import { createContext, type ReactNode, useContext, useEffect, useMemo, useState } from "react";
-import { LinePrice } from "@/components/app/line-price";
 import {
-  Code,
-  EmptyMessage,
-  Page,
-  PageHeader,
-  Panel,
-  StatusBadge,
-  type Tone,
-} from "@/components/app/page";
+  type ComponentProps,
+  createContext,
+  Fragment,
+  type ReactNode,
+  useContext,
+  useEffect,
+  useMemo,
+  useState,
+} from "react";
+import { LinePrice } from "@/components/app/line-price";
+import { Code, EmptyMessage, Page, PageHeader, Panel, StatusBadge } from "@/components/app/page";
 import { RecordNav } from "@/components/app/record-nav";
 import { RecordTabs } from "@/components/app/record-tabs";
 import { ComplaintsSection } from "@/components/complaints/complaints";
 import { CashAccountBadge } from "@/components/customers/customer-meta";
+import { useDialogs } from "@/components/customers/record-dialogs";
 import {
   CustomerStandingInstructions,
   useStandingInstructions,
 } from "@/components/customers/standing-instructions";
 import { TaxProblemNote } from "@/components/customers/tax-warning";
 import { type Column, DataTable as PlainTable } from "@/components/data-table";
+import { columnIf } from "@/components/data-table/column-if";
 import { cellWithNote } from "@/components/data-table/condensed";
-import { DataTable, DataTableColumnHeader, useDataTable } from "@/components/data-table/data-table";
+import { DataTable, useDataTable } from "@/components/data-table/data-table";
 import { createDataTableColumns } from "@/components/data-table/features";
+import { counted } from "@/components/data-table/growing";
+import { titled } from "@/components/data-table/titled";
 import { ReturnCredit } from "@/components/despatch/customer-returns";
 import { BilledNotShippedPanel } from "@/components/invoices/billed-not-shipped";
+import { InvoiceStatusBadge, signedValue, statusMeta } from "@/components/invoices/invoice-meta";
 import { ItemFlags } from "@/components/item-flags";
 import { KeepOpen } from "@/components/keep-open";
 import { KitProgressPanel } from "@/components/kits/kit-progress";
@@ -221,6 +228,11 @@ export const Route = createFileRoute("/_staff/orders/$orderNo")({
 function OrderPage() {
   const { orderNo } = Route.useParams();
   const parsed = recordNo(orderNo);
+  // The form is then open at first: its file comes with the order, not after the page has drawn.
+  const { add } = Route.useSearch();
+  useEffect(() => {
+    if (add) AddLines.preload().catch(() => {});
+  }, [add]);
   if (!Number.isInteger(parsed) || parsed <= 0) return <OrderNotFound orderNo={orderNo} />;
   return (
     <ClientOnly fallback={<OrderSkeleton />}>
@@ -276,8 +288,6 @@ function OrderNotFound({ orderNo }: { readonly orderNo: string }) {
     </Page>
   );
 }
-
-/* ------------------------------------------------------------------------------------------ */
 
 const isLineLate = (line: SalesOrderLine) =>
   line.status === "open" && line.outstandingQty > 0 && daysBetween(todayIso(), line.nextDueOn) < 0;
@@ -360,12 +370,14 @@ function OrderDetail({ order }: { readonly order: SalesOrder }) {
     .sort()[0];
   // The customer's standing instructions show on Notes with the order's own.
   const standing = useStandingInstructions(order.customerCode);
-  const [editingPo, setEditingPo] = useState(false);
+  const { show, opens } = useDialogs<"po" | "order">();
   const canEdit = canCall("updateSalesOrder") && order.status !== "cancelled";
-  const [editingDelivery, setEditingDelivery] = useState(false);
   const address = useDeliveryAddresses(order.customerCode)?.find(
     (a) => a.id === order.deliveryAddressId,
   );
+
+  const rate = formatExchangeRate(order.currencyCode, order.exchangeRate);
+  const cancelled = order.status === "cancelled";
 
   const header = (
     <>
@@ -459,24 +471,16 @@ function OrderDetail({ order }: { readonly order: SalesOrder }) {
       <BoardAfterDueNotice lines={live} />
       <BoardOrderedNotice orderNo={order.orderNo} onlyUnpriced />
       <div className="bg-card shadow-card grid grid-cols-2 divide-y rounded-xl sm:divide-y-0 lg:grid-cols-4 lg:divide-x [&>*]:border-border/70">
-        {prices ? (
-          <Figure label="Order value" value={formatMoneyIn(total, order)}>
-            {order.status === "cancelled" ? (
-              cancelledText(order)
-            ) : (
-              <>
-                {live.length} line{live.length === 1 ? "" : "s"}
-                {chargesValue !== 0 && <> + {formatMoneyIn(chargesValue, order)} charges</>}
-              </>
-            )}
-          </Figure>
-        ) : (
-          <Figure label="Ordered" value={formatInteger(total)}>
-            {order.status === "cancelled"
-              ? cancelledText(order)
-              : `pieces on ${live.length} line${live.length === 1 ? "" : "s"}`}
-          </Figure>
-        )}
+        <Figure
+          label={prices ? "Order value" : "Ordered"}
+          value={prices ? formatMoneyIn(total, order) : formatInteger(total)}
+        >
+          {cancelled
+            ? cancelledText(order)
+            : prices
+              ? `${counted(live.length, "lines")}${chargesValue === 0 ? "" : ` + ${formatMoneyIn(chargesValue, order)} charges`}`
+              : `pieces on ${counted(live.length, "lines")}`}
+        </Figure>
         <Figure
           label="Outstanding"
           value={prices ? formatMoneyIn(outstanding, order) : `${formatInteger(outstanding)} pcs`}
@@ -529,9 +533,7 @@ function OrderDetail({ order }: { readonly order: SalesOrder }) {
         jobs={hasJobs}
         progress={hasJobs && canCall("listOrderLineJobs")}
       />
-      {order.amendments.length > 0 && (
-        <AmendmentsPanel order={order} amendments={order.amendments} />
-      )}
+      {order.amendments.length > 0 && <AmendmentsPanel order={order} />}
       <OrderKits orderNo={order.orderNo} />
       <OutworkPanel
         filter={{ orderNo: order.orderNo }}
@@ -543,7 +545,7 @@ function OrderDetail({ order }: { readonly order: SalesOrder }) {
 
       <div className="grid grid-cols-1 gap-6 lg:grid-cols-3">
         <div className="space-y-6 lg:col-span-2">
-          <RelatedPanel order={order} />
+          {canCall("listDespatches") && <RelatedPanels order={order} />}
           <OrderPurchasesPanel orderNo={order.orderNo} />
         </div>
         <div className="space-y-6">
@@ -566,12 +568,7 @@ function OrderDetail({ order }: { readonly order: SalesOrder }) {
                 <Term label="Currency">
                   <span data-testid="order-rate">
                     {order.currencyCode}
-                    {formatExchangeRate(order.currencyCode, order.exchangeRate) !== null && (
-                      <span className="text-muted-foreground">
-                        {" "}
-                        at {formatExchangeRate(order.currencyCode, order.exchangeRate)}
-                      </span>
-                    )}
+                    {rate !== null && <span className="text-muted-foreground"> at {rate}</span>}
                   </span>
                 </Term>
               )}
@@ -583,17 +580,7 @@ function OrderDetail({ order }: { readonly order: SalesOrder }) {
                     ) : (
                       <Muted>None</Muted>
                     ))}
-                  {canEdit && (
-                    <Button
-                      variant="ghost"
-                      size="icon-sm"
-                      className="text-muted-foreground -my-1 size-6"
-                      aria-label="Edit customer PO"
-                      onClick={() => setEditingPo(true)}
-                    >
-                      <PencilIcon className="size-3.5" />
-                    </Button>
-                  )}
+                  {canEdit && <PencilButton label="Edit customer PO" onClick={() => show("po")} />}
                 </span>
               </Term>
               {canCall("listContacts") && (
@@ -638,15 +625,10 @@ function OrderDetail({ order }: { readonly order: SalesOrder }) {
                     "Address on file"
                   )}
                   {canEdit && (
-                    <Button
-                      variant="ghost"
-                      size="icon-sm"
-                      className="text-muted-foreground -my-1 size-6"
-                      aria-label="Edit order date, delivery and instructions"
-                      onClick={() => setEditingDelivery(true)}
-                    >
-                      <PencilIcon className="size-3.5" />
-                    </Button>
+                    <PencilButton
+                      label="Edit order date, delivery and instructions"
+                      onClick={() => show("order")}
+                    />
                   )}
                 </span>
               </Term>
@@ -657,15 +639,11 @@ function OrderDetail({ order }: { readonly order: SalesOrder }) {
           {order.status !== "cancelled" && <StatusLinksPanel scope={{ orderNo: order.orderNo }} />}
           <ChargesPanel order={order} />
           <DepositsPanel order={order} />
-          <KeepOpen when={canEdit} open={editingPo}>
-            <EditPoDialog order={order} open={editingPo} onOpenChange={setEditingPo} />
+          <KeepOpen when={canEdit} {...opens("po")}>
+            <EditPoDialog order={order} {...opens("po")} />
           </KeepOpen>
-          <KeepOpen when={canEdit} open={editingDelivery}>
-            <EditOrderDialog
-              order={order}
-              open={editingDelivery}
-              onOpenChange={setEditingDelivery}
-            />
+          <KeepOpen when={canEdit} {...opens("order")}>
+            <EditOrderDialog order={order} {...opens("order")} />
           </KeepOpen>
         </div>
       </div>
@@ -703,6 +681,26 @@ function OrderDetail({ order }: { readonly order: SalesOrder }) {
   );
 }
 
+function PencilButton({
+  label,
+  onClick,
+}: {
+  readonly label: string;
+  readonly onClick: () => void;
+}) {
+  return (
+    <Button
+      variant="ghost"
+      size="icon-sm"
+      className="text-muted-foreground -my-1 size-6"
+      aria-label={label}
+      onClick={onClick}
+    >
+      <PencilIcon className="size-3.5" />
+    </Button>
+  );
+}
+
 function Figure({
   label,
   value,
@@ -737,10 +735,6 @@ function Term({ label, children }: { readonly label: string; readonly children: 
 function Muted({ children }: { readonly children: ReactNode }) {
   return <span className="text-muted-foreground">{children}</span>;
 }
-
-/* ------------------------------------------------------------------------------------------ */
-/* Lines                                                                                      */
-/* ------------------------------------------------------------------------------------------ */
 
 /** The order line flags that are set, as staff read them. */
 const lineFlags = (line: SalesOrderLine) => [
@@ -832,14 +826,26 @@ function LineStatus({ line }: { readonly line: SalesOrderLine }) {
   );
 }
 
+/** A column with one fact of each line's own job. */
+const jobColumn = (
+  id: ComponentProps<typeof LineJobCell>["fact"],
+  label: string,
+  meta: { priority: 1 | 2 | 3; manyLines?: boolean; align?: "right" },
+) =>
+  lineHelper.display({
+    id,
+    header: label,
+    cell: (info) => <LineJobCell lineId={info.row.original.id} fact={id} />,
+    meta: { label, ...meta },
+  });
+
 const lineColumns = lineHelper.columns([
   lineHelper.accessor("lineNo", {
-    header: ({ column }) => <DataTableColumnHeader column={column} title="#" />,
+    ...titled("#", { label: "Line" }),
     cell: (info) => <span className="text-muted-foreground tabular">{info.getValue()}</span>,
-    meta: { label: "Line" },
   }),
   lineHelper.accessor("partNo", {
-    header: ({ column }) => <DataTableColumnHeader column={column} title="Part" />,
+    ...titled("Part"),
     cell: (info) => {
       const line = info.row.original;
       return (
@@ -855,81 +861,49 @@ const lineColumns = lineHelper.columns([
         </span>
       );
     },
-    meta: { label: "Part" },
   }),
   lineHelper.accessor("description", {
-    header: ({ column }) => <DataTableColumnHeader column={column} title="Description" />,
+    ...titled("Description", { cellClassName: fillColumn }),
     cell: (info) => (
       <OneLine fill className={info.getValue() ? undefined : "text-muted-foreground"}>
         {info.getValue() || "No description"}
       </OneLine>
     ),
-    meta: { label: "Description", cellClassName: fillColumn },
   }),
   lineHelper.accessor("customerRef", {
     id: "customerRef",
-    header: ({ column }) => <DataTableColumnHeader column={column} title="Customer ref" />,
+    ...titled("Customer ref", { priority: 2 }),
     cell: (info) => <OneLine className="max-w-40">{info.getValue()}</OneLine>,
-    meta: { label: "Customer ref", priority: 2 },
   }),
   lineHelper.accessor((line) => orderTypeLabel[line.orderType], {
     id: "orderType",
-    header: ({ column }) => <DataTableColumnHeader column={column} title="Type" />,
+    ...titled("Type", { priority: 3 }),
     cell: (info) => <span className="text-muted-foreground">{info.getValue()}</span>,
-    meta: { label: "Type", priority: 3 },
   }),
   lineHelper.accessor((line) => lineFlags(line).join(" · "), {
     id: "lineFlags",
-    header: ({ column }) => <DataTableColumnHeader column={column} title="Line flags" />,
+    ...titled("Line flags", { priority: 1 }),
     cell: (info) => (info.getValue() ? <span data-whole="">{info.getValue()}</span> : dash),
-    meta: { label: "Line flags", priority: 1 },
   }),
   lineHelper.accessor("worksOrderNo", {
     id: "worksOrderNo",
-    header: ({ column }) => <DataTableColumnHeader column={column} title="Job" />,
+    ...titled("Job"),
     cell: (info) => {
       const woNo = info.getValue();
       return woNo === null ? dash : <JobLink woNo={woNo} />;
     },
-    meta: { label: "Job" },
   }),
-  lineHelper.display({
-    id: "production",
-    header: "Production",
-    cell: (info) => <LineJobCell lineId={info.row.original.id} fact="production" />,
-    meta: { label: "Production", priority: 1, manyLines: true },
-  }),
-  lineHelper.display({
-    id: "made",
-    header: "Made",
-    cell: (info) => <LineJobCell lineId={info.row.original.id} fact="made" />,
-    meta: { label: "Made", align: "right", priority: 2 },
-  }),
-  lineHelper.display({
-    id: "toStock",
-    header: "To stock",
-    cell: (info) => <LineJobCell lineId={info.row.original.id} fact="toStock" />,
-    meta: { label: "To stock", align: "right", priority: 3 },
-  }),
-  lineHelper.display({
-    id: "jobSheet",
-    header: "Job sheet",
-    cell: (info) => <LineJobCell lineId={info.row.original.id} fact="jobSheet" />,
-    meta: { label: "Job sheet", priority: 2 },
-  }),
-  lineHelper.display({
-    id: "board",
-    header: "Board",
-    cell: (info) => <LineJobCell lineId={info.row.original.id} fact="board" />,
-    meta: { label: "Board", priority: 2 },
-  }),
+  jobColumn("production", "Production", { priority: 1, manyLines: true }),
+  jobColumn("made", "Made", { align: "right", priority: 2 }),
+  jobColumn("toStock", "To stock", { align: "right", priority: 3 }),
+  jobColumn("jobSheet", "Job sheet", { priority: 2 }),
+  jobColumn("board", "Board", { priority: 2 }),
   lineHelper.accessor("quantity", {
-    header: ({ column }) => <DataTableColumnHeader column={column} title="Ordered" />,
+    ...titled("Ordered", { priority: 2, align: "right" }),
     cell: (info) => formatInteger(info.getValue()),
-    meta: { priority: 2, label: "Ordered", align: "right" },
   }),
   lineHelper.accessor("despatchedQty", {
-    header: ({ column }) => <DataTableColumnHeader column={column} title="Shipped" />,
+    ...titled("Shipped", { align: "right" }),
     cell: (info) => {
       const line = info.row.original;
       return (
@@ -941,11 +915,10 @@ const lineColumns = lineHelper.columns([
         </div>
       );
     },
-    meta: { label: "Shipped", align: "right" },
   }),
   lineHelper.accessor("billedAheadQty", {
     id: "billedAheadQty",
-    header: ({ column }) => <DataTableColumnHeader column={column} title="Invoiced ahead" />,
+    ...titled("Invoiced ahead", { align: "right" }),
     cell: (info) =>
       info.getValue() > 0 ? (
         <span title="Billed on a manual invoice ahead of shipping: the shipment won't bill it again">
@@ -954,20 +927,18 @@ const lineColumns = lineHelper.columns([
       ) : (
         dash
       ),
-    meta: { label: "Invoiced ahead", align: "right" },
   }),
   lineHelper.accessor("outstandingQty", {
-    header: ({ column }) => <DataTableColumnHeader column={column} title="To ship" />,
+    ...titled("To ship", { align: "right" }),
     cell: (info) =>
       info.getValue() > 0 && info.row.original.status === "open" ? (
         <span className="font-medium">{formatInteger(info.getValue())}</span>
       ) : (
         dash
       ),
-    meta: { label: "To ship", align: "right" },
   }),
   lineHelper.accessor("price", {
-    header: ({ column }) => <DataTableColumnHeader column={column} title="Price" />,
+    ...titled("Price", { align: "right" }),
     cell: (info) => (
       <span className={cn(cellWithNote, "justify-end")}>
         <span>
@@ -984,10 +955,9 @@ const lineColumns = lineHelper.columns([
         <LinePriceNotes line={info.row.original} />
       </span>
     ),
-    meta: { label: "Price", align: "right" },
   }),
   lineHelper.accessor("lineValue", {
-    header: ({ column }) => <DataTableColumnHeader column={column} title="Value" />,
+    ...titled("Value", { priority: 1, align: "right" }),
     cell: (info) => (
       <span
         className={cn(
@@ -998,10 +968,9 @@ const lineColumns = lineHelper.columns([
         {moneyIn(info.getValue(), info.row.original)}
       </span>
     ),
-    meta: { priority: 1, label: "Value", align: "right" },
   }),
   lineHelper.accessor("dueOn", {
-    header: ({ column }) => <DataTableColumnHeader column={column} title="Due" />,
+    ...titled("Due"),
     cell: (info) => {
       const line = info.row.original;
       return line.status === "open" && line.outstandingQty > 0 && !calledOff(line) ? (
@@ -1010,62 +979,55 @@ const lineColumns = lineHelper.columns([
         <span className="tabular">{formatDate(info.getValue())}</span>
       );
     },
-    meta: { label: "Due" },
   }),
   // What a line due later than promised was promised for, why, and whether the customer knows.
   lineHelper.accessor((line) => line.dateMove?.promisedOn ?? "", {
     id: "promised",
-    header: ({ column }) => <DataTableColumnHeader column={column} title="Promised" />,
+    ...titled("Promised", { priority: 1 }),
     cell: (info) => {
       const move = info.row.original.dateMove;
       return move ? <PromisedDate move={move} /> : dash;
     },
-    meta: { label: "Promised", priority: 1 },
   }),
   lineHelper.accessor((line) => line.dateMove?.customerToldOn ?? "", {
     id: "customerTold",
-    header: ({ column }) => <DataTableColumnHeader column={column} title="Customer told" />,
+    ...titled("Customer told"),
     cell: (info) => {
       const move = info.row.original.dateMove;
       return move ? <CustomerTold move={move} short /> : dash;
     },
-    meta: { label: "Customer told" },
   }),
   lineHelper.accessor((line) => (calledOff(line) ? line.nextDueOn : ""), {
     id: "nextDueOn",
-    header: ({ column }) => <DataTableColumnHeader column={column} title="Next delivery" />,
+    ...titled("Next delivery"),
     cell: (info) =>
       info.getValue() ? (
         <DateDue on={info.getValue()} late={isLineLate(info.row.original)} />
       ) : (
         dash
       ),
-    meta: { label: "Next delivery" },
   }),
   lineHelper.accessor((line) => (line.shipTo === null ? "" : shipToLabel(line.shipTo)), {
     id: "shipTo",
-    header: ({ column }) => <DataTableColumnHeader column={column} title="Ships to" />,
+    ...titled("Ships to"),
     cell: (info) =>
       info.getValue() ? (
         <OneLine className="max-w-48">{info.getValue()}</OneLine>
       ) : (
         <span className="text-muted-foreground">With the order</span>
       ),
-    meta: { label: "Ships to" },
   }),
   lineHelper.accessor((line) => line.plannedTrip?.tripDate ?? "", {
     id: "plannedTrip",
-    header: ({ column }) => <DataTableColumnHeader column={column} title="Trip" />,
+    ...titled("Trip", { priority: 1 }),
     cell: (info) => {
       const trip = info.row.original.plannedTrip;
       return trip === null ? dash : <LineTrip trip={trip} />;
     },
-    meta: { label: "Trip", priority: 1 },
   }),
   lineHelper.accessor("status", {
-    header: ({ column }) => <DataTableColumnHeader column={column} title="Status" />,
+    ...titled("Status"),
     cell: (info) => <LineStatus line={info.row.original} />,
-    meta: { label: "Status" },
   }),
   lineHelper.display({
     id: "actions",
@@ -1127,10 +1089,7 @@ function OrderLines({
   return (
     <div className="grid min-w-0 gap-2">
       <LinesPanel
-        lines={order.lines}
-        orderAddressId={order.deliveryAddressId}
-        priceChanges={order.priceChanges}
-        undelivered={order.undelivered}
+        order={order}
         onAddLine={canAdd && !adding ? () => setAdding(true) : undefined}
         {...shown}
       />
@@ -1140,28 +1099,20 @@ function OrderLines({
 }
 
 function LinesPanel({
-  lines,
-  orderAddressId,
-  priceChanges,
-  undelivered,
+  order: { lines, deliveryAddressId: orderAddressId, priceChanges, undelivered },
   prices,
   jobs,
   progress,
   onAddLine,
 }: {
-  readonly lines: ReadonlyArray<SalesOrderLine>;
-  /** Where the order goes; null for the account's own address. */
-  readonly orderAddressId: number | null;
-  readonly priceChanges: SalesOrder["priceChanges"];
-  /** What of the order's loads was not delivered. */
-  readonly undelivered: SalesOrder["undelivered"];
+  readonly order: SalesOrder;
   /** The user sees selling prices; without, the price and value columns are hidden. */
   readonly prices: boolean;
   /** A line has a job: shows the Job column. */
   readonly jobs: boolean;
   /** The user may follow the lines' jobs: shows the Production column. */
   readonly progress: boolean;
-  /** Opens a line to add; none for an order that can't take one, or while it is open. */
+  /** None for an order that can't take one, or while the form is open. */
   readonly onAddLine: (() => void) | undefined;
 }) {
   const byLine = useOrderLineJobs();
@@ -1203,10 +1154,7 @@ function LinesPanel({
   const [openId, setOpenId] = useState<number | null>(null);
   const priceAwaited = useMemo(() => new Set(priceChanges.map((c) => c.lineId)), [priceChanges]);
   return (
-    <Panel
-      title="Lines"
-      description={`${lines.length} line${lines.length === 1 ? "" : "s"} on this order`}
-    >
+    <Panel title="Lines" description={`${counted(lines.length, "lines")} on this order`}>
       <UndeliveredContext.Provider value={undelivered}>
         <LineMenuContext.Provider value={{ openId, setOpenId, priceAwaited, orderAddressId }}>
           <DataTable
@@ -1231,50 +1179,46 @@ function LinesPanel({
   );
 }
 
+type LineDialog = "amend" | "describe" | "item" | "buy" | "rollBack" | "short" | "cancel";
+
 function LineActions({ line }: { readonly line: SalesOrderLine }) {
-  const [confirming, setConfirming] = useState(false);
-  const [rollingBack, setRollingBack] = useState(false);
-  const canCancel = line.status === "open" && line.despatchedQty === 0;
   const { canCall } = useAccess();
-  const mayRollBack = canCall("rollBackOrderLinePrices");
-  const mayCancel = canCall("cancelOrderLine");
-  const [closingShort, setClosingShort] = useState(false);
-  const canCloseShort =
-    canCall("closeOrderLineShort") && line.status === "open" && line.despatchedQty > 0;
+  const { show, opens } = useDialogs<LineDialog>();
+  const [viewingSheet, setViewingSheet] = useState<number | null>(null);
+  const jobs = useLineJobs(line.id);
+  const menu = useContext(LineMenuContext);
+  const open = line.status === "open";
+  const unshipped = open && line.despatchedQty === 0;
+  const mayAmend = canCall("amendOrderLine");
+  const mayDescribe = canCall("updateOrderLine");
+  const mayChangeItem = canCall("changeOrderLineItem") && line.specNo !== null;
+  const canChangeItem = mayChangeItem && unshipped;
+  const canBuy = canCall("raiseLineOrder") && open && line.outstandingQty > 0;
   const canRollBack =
-    mayRollBack &&
-    line.status === "open" &&
+    canCall("rollBackOrderLinePrices") &&
+    open &&
     line.priceIncreaseId !== null &&
     line.preIncreasePrice !== null;
-  const [amending, setAmending] = useState(false);
-  const canAmend = line.status === "open" && canCall("amendOrderLine");
-  const [describing, setDescribing] = useState(false);
-  const mayDescribe = canCall("updateOrderLine");
-  const [changingItem, setChangingItem] = useState(false);
-  const mayChangeItem = canCall("changeOrderLineItem") && line.specNo !== null;
-  const canChangeItem = mayChangeItem && line.status === "open" && line.despatchedQty === 0;
-  const [buying, setBuying] = useState(false);
-  const canBuy = canCall("raiseLineOrder") && line.status === "open" && line.outstandingQty > 0;
-  const jobs = useLineJobs(line.id);
-  const [viewingSheet, setViewingSheet] = useState<number | null>(null);
-  const mayOpenJob = canCall("getWorksOrder");
-  const mayPrintSheet = canCall("markJobSheetPrinted");
-  const menu = useContext(LineMenuContext);
-  const empty =
-    line.specNo === null &&
-    jobs.length === 0 &&
-    !canCall("amendOrderLine") &&
-    !mayDescribe &&
-    !mayChangeItem &&
-    !canBuy &&
-    !canRollBack &&
-    !mayCancel;
-  if (empty) return null;
+  const canCloseShort = canCall("closeOrderLineShort") && open && line.despatchedQty > 0;
+  const mayCancel = canCall("cancelOrderLine");
+  const mayChange = mayAmend || mayDescribe || mayChangeItem || canBuy || canRollBack || mayCancel;
+  if (line.specNo === null && jobs.length === 0 && !mayChange) return null;
+  const item = (
+    dialog: LineDialog,
+    icon: ReactNode,
+    says: string,
+    props?: ComponentProps<typeof DropdownMenuItem>,
+  ) => (
+    <DropdownMenuItem onSelect={() => show(dialog)} {...props}>
+      {icon}
+      {says}
+    </DropdownMenuItem>
+  );
   return (
     <>
       <DropdownMenu
         open={menu.openId === line.id}
-        onOpenChange={(open) => menu.setOpenId(open ? line.id : null)}
+        onOpenChange={(next) => menu.setOpenId(next ? line.id : null)}
       >
         <DropdownMenuTrigger asChild>
           <Button
@@ -1296,8 +1240,13 @@ function LineActions({ line }: { readonly line: SalesOrderLine }) {
             </DropdownMenuItem>
           )}
           {jobs.map((job) => (
-            <DropdownMenuGroupForJob key={job.woNo} label={jobs.length > 1 ? jobLabel(job) : null}>
-              {mayOpenJob && (
+            <Fragment key={job.woNo}>
+              {jobs.length > 1 && (
+                <DropdownMenuLabel className="text-muted-foreground text-xs">
+                  {jobLabel(job)}
+                </DropdownMenuLabel>
+              )}
+              {canCall("getWorksOrder") && (
                 <DropdownMenuItem asChild>
                   <Link to="/production/$woNo" params={{ woNo: String(job.woNo) }}>
                     <FactoryIcon />
@@ -1309,7 +1258,7 @@ function LineActions({ line }: { readonly line: SalesOrderLine }) {
                 <ClipboardListIcon />
                 View job sheet
               </DropdownMenuItem>
-              {mayPrintSheet && job.status !== "cancelled" && (
+              {canCall("markJobSheetPrinted") && job.status !== "cancelled" && (
                 <DropdownMenuItem asChild>
                   <Link to="/production/$woNo/print" params={{ woNo: String(job.woNo) }}>
                     <PrinterIcon />
@@ -1317,82 +1266,51 @@ function LineActions({ line }: { readonly line: SalesOrderLine }) {
                   </Link>
                 </DropdownMenuItem>
               )}
-            </DropdownMenuGroupForJob>
+            </Fragment>
           ))}
-          {jobs.length > 0 &&
-            (canCall("amendOrderLine") ||
-              mayDescribe ||
-              mayChangeItem ||
-              canBuy ||
-              canRollBack ||
-              mayCancel) && <DropdownMenuSeparator />}
-          {canCall("amendOrderLine") && (
-            <DropdownMenuItem disabled={!canAmend} onSelect={() => setAmending(true)}>
-              <PencilIcon />
-              Amend quantity, date or price…
-            </DropdownMenuItem>
-          )}
-          {mayDescribe && (
-            <DropdownMenuItem
-              disabled={line.status !== "open"}
-              onSelect={() => setDescribing(true)}
-            >
-              <FileTextIcon />
-              Edit PO, ship-to or description…
-            </DropdownMenuItem>
-          )}
-          {mayChangeItem && (
-            <DropdownMenuItem disabled={!canChangeItem} onSelect={() => setChangingItem(true)}>
-              <ReplaceIcon />
-              {canChangeItem || line.status !== "open"
+          {jobs.length > 0 && mayChange && <DropdownMenuSeparator />}
+          {mayAmend &&
+            item("amend", <PencilIcon />, "Amend quantity, date or price…", { disabled: !open })}
+          {mayDescribe &&
+            item("describe", <FileTextIcon />, "Edit PO, ship-to or description…", {
+              disabled: !open,
+            })}
+          {mayChangeItem &&
+            item(
+              "item",
+              <ReplaceIcon />,
+              canChangeItem || !open
                 ? "Change item or version…"
-                : "Part shipped: can't change item"}
-            </DropdownMenuItem>
-          )}
-          {canBuy && (
-            <DropdownMenuItem onSelect={() => setBuying(true)}>
-              <TruckIcon />
-              Buy from a supplier…
-            </DropdownMenuItem>
-          )}
-          {canRollBack && (
-            <DropdownMenuItem onSelect={() => setRollingBack(true)}>
-              <Undo2Icon />
-              Roll back price increase…
-            </DropdownMenuItem>
-          )}
-          {canCloseShort && (
-            <DropdownMenuItem onSelect={() => setClosingShort(true)}>
-              <PackageCheckIcon />
-              Close the rest short…
-            </DropdownMenuItem>
-          )}
-          {mayCancel && !canCloseShort && (
-            <DropdownMenuItem
-              variant="destructive"
-              disabled={!canCancel}
-              onSelect={() => setConfirming(true)}
-            >
-              <XCircleIcon />
-              {canCancel
+                : "Part shipped: can't change item",
+              { disabled: !canChangeItem },
+            )}
+          {canBuy && item("buy", <TruckIcon />, "Buy from a supplier…")}
+          {canRollBack && item("rollBack", <Undo2Icon />, "Roll back price increase…")}
+          {canCloseShort && item("short", <PackageCheckIcon />, "Close the rest short…")}
+          {mayCancel &&
+            !canCloseShort &&
+            item(
+              "cancel",
+              <XCircleIcon />,
+              unshipped
                 ? "Cancel line…"
-                : line.status !== "open"
-                  ? `Line is ${line.status}`
-                  : "Part shipped: can't cancel"}
-            </DropdownMenuItem>
-          )}
+                : open
+                  ? "Part shipped: can't cancel"
+                  : `Line is ${line.status}`,
+              { variant: "destructive", disabled: !unshipped },
+            )}
         </DropdownMenuContent>
       </DropdownMenu>
-      <KeepOpen when={mayCancel && canCancel} open={confirming}>
-        <CancelLineDialog line={line} open={confirming} onOpenChange={setConfirming} />
+      <KeepOpen when={mayCancel && unshipped} {...opens("cancel")}>
+        <CancelLineDialog line={line} {...opens("cancel")} />
       </KeepOpen>
-      <KeepOpen when={canCloseShort} open={closingShort}>
-        <CloseLineShortDialog line={line} open={closingShort} onOpenChange={setClosingShort} />
+      <KeepOpen when={canCloseShort} {...opens("short")}>
+        <CloseLineShortDialog line={line} {...opens("short")} />
       </KeepOpen>
       {canBuy && (
         <RaiseOutworkDialog
           target={
-            buying
+            opens("buy").open
               ? {
                   kind: "line",
                   salesOrderLineId: line.id,
@@ -1404,78 +1322,48 @@ function LineActions({ line }: { readonly line: SalesOrderLine }) {
                 }
               : null
           }
-          onClose={() => setBuying(false)}
+          onClose={() => show(null)}
         />
       )}
-      <KeepOpen when={canAmend} open={amending}>
+      <KeepOpen when={mayAmend && open} {...opens("amend")}>
         <AmendLineDialog
           line={line}
           priceAwaited={menu.priceAwaited.has(line.id)}
-          open={amending}
-          onOpenChange={setAmending}
+          {...opens("amend")}
         />
       </KeepOpen>
-      <KeepOpen when={canChangeItem} open={changingItem}>
-        <ChangeItemDialog line={line} open={changingItem} onOpenChange={setChangingItem} />
+      <KeepOpen when={canChangeItem} {...opens("item")}>
+        <ChangeItemDialog line={line} {...opens("item")} />
       </KeepOpen>
-      <KeepOpen when={mayDescribe && line.status === "open"} open={describing}>
+      <KeepOpen when={mayDescribe && open} {...opens("describe")}>
         <LineDetailsDialog
           line={line}
           orderAddressId={menu.orderAddressId}
-          open={describing}
-          onOpenChange={setDescribing}
+          {...opens("describe")}
         />
       </KeepOpen>
-      <KeepOpen when={canRollBack} open={rollingBack}>
-        <RollBackDialog lines={[line]} open={rollingBack} onOpenChange={setRollingBack} />
+      <KeepOpen when={canRollBack} {...opens("rollBack")}>
+        <RollBackDialog lines={[line]} {...opens("rollBack")} />
       </KeepOpen>
       {jobs.length > 0 && (
         <OrderJobSheetPanel
           orderNo={line.orderNo}
           woNo={viewingSheet}
-          onOpenChange={(open) => !open && setViewingSheet(null)}
+          onOpenChange={(next) => !next && setViewingSheet(null)}
         />
       )}
     </>
   );
 }
 
-/** A job's items in a line's menu, under the job's number when the line has several. */
-function DropdownMenuGroupForJob({
-  label,
-  children,
-}: {
-  readonly label: string | null;
-  readonly children: ReactNode;
-}) {
-  return (
-    <>
-      {label !== null && (
-        <DropdownMenuLabel className="text-muted-foreground text-xs">{label}</DropdownMenuLabel>
-      )}
-      {children}
-    </>
-  );
-}
-
-/* ------------------------------------------------------------------------------------------ */
-/* Line history                                                                               */
-/* ------------------------------------------------------------------------------------------ */
-
 const priceOptionLabel = { keep: "price kept", reprice: "re-priced", set: "new price" } as const;
 
 /** Every quantity, due date and price change to the lines, newest first. */
-function AmendmentsPanel({
-  amendments,
-  order,
-}: {
-  readonly order: SalesOrder;
-  readonly amendments: ReadonlyArray<SalesOrderLineAmendment>;
-}) {
+function AmendmentsPanel({ order }: { readonly order: SalesOrder }) {
   return (
     <Panel title="Line changes" description="Quantity, due date and price amendments, newest first">
       <ul className="divide-border/70 -my-2 divide-y" aria-label="Line changes">
-        {amendments.map((a) => (
+        {order.amendments.map((a) => (
           <AmendmentRow key={a.id} amendment={a} order={order} />
         ))}
       </ul>
@@ -1568,10 +1456,6 @@ function AmendmentRow({
   );
 }
 
-/* ------------------------------------------------------------------------------------------ */
-/* Charges                                                                                    */
-/* ------------------------------------------------------------------------------------------ */
-
 function ChargesPanel({ order }: { readonly order: SalesOrder }) {
   const { can, canCall } = useAccess();
   // Charge values are selling prices: editing them needs `prices.view` as well.
@@ -1588,8 +1472,7 @@ function ChargesPanel({ order }: { readonly order: SalesOrder }) {
     can("prices.edit") &&
     order.status === "open" &&
     billableLines(order).length > 0;
-  const [editing, setEditing] = useState(false);
-  const [editingPallets, setEditingPallets] = useState(false);
+  const { show, opens } = useDialogs<"charges" | "pallets">();
   return (
     <Panel
       title="Charges"
@@ -1598,13 +1481,13 @@ function ChargesPanel({ order }: { readonly order: SalesOrder }) {
         (mayEdit || mayEditPallets) && (
           <div className="flex flex-wrap justify-end gap-1">
             {mayEditPallets && (
-              <Button size="sm" variant="ghost" onClick={() => setEditingPallets(true)}>
+              <Button size="sm" variant="ghost" onClick={() => show("pallets")}>
                 <PencilIcon />
                 Edit pallet price
               </Button>
             )}
             {mayEdit && (
-              <Button size="sm" variant="ghost" onClick={() => setEditing(true)}>
+              <Button size="sm" variant="ghost" onClick={() => show("charges")}>
                 <PencilIcon />
                 Edit charges
               </Button>
@@ -1613,15 +1496,11 @@ function ChargesPanel({ order }: { readonly order: SalesOrder }) {
         )
       }
     >
-      <KeepOpen when={mayEditPallets} open={editingPallets}>
-        <OrderPalletPricesDialog
-          order={order}
-          open={editingPallets}
-          onOpenChange={setEditingPallets}
-        />
+      <KeepOpen when={mayEditPallets} {...opens("pallets")}>
+        <OrderPalletPricesDialog order={order} {...opens("pallets")} />
       </KeepOpen>
-      <KeepOpen when={mayEdit} open={editing}>
-        <EditChargesDialog order={order} open={editing} onOpenChange={setEditing} />
+      <KeepOpen when={mayEdit} {...opens("charges")}>
+        <EditChargesDialog order={order} {...opens("charges")} />
       </KeepOpen>
       {order.charges.length === 0 && pallets.length === 0 ? (
         <p className="text-muted-foreground text-sm">No extra charges.</p>
@@ -1682,76 +1561,103 @@ function ChargesPanel({ order }: { readonly order: SalesOrder }) {
   );
 }
 
-/* ------------------------------------------------------------------------------------------ */
-/* Despatches and invoices                                                                    */
-/* ------------------------------------------------------------------------------------------ */
+const allLink = "h-7 text-xs";
 
-const invoiceTone: Record<InvoiceStatus, Tone> = {
-  pending: "warning",
-  issued: "info",
-  posted: "success",
-  void: "neutral",
-};
-const invoiceLabel: Record<InvoiceStatus, string> = {
-  pending: "To issue",
-  issued: "Issued",
-  posted: "Posted",
-  void: "Void",
-};
-
-/** Despatches and invoices of the order, for staff who may see them. */
-function RelatedPanel({ order }: { readonly order: SalesOrder }) {
-  const { canCall } = useAccess();
-  if (!canCall("listDespatches")) return null;
-  return <Related order={order} invoices={canCall("listInvoices")} />;
-}
-
-function Related({ order, invoices }: { readonly order: SalesOrder; readonly invoices: boolean }) {
-  const despatches = useAtomValue(orderDespatchesQuery(order.orderNo));
-
+/** The order's shipments, returns, complaints and invoices. */
+function RelatedPanels({ order }: { readonly order: SalesOrder }) {
+  const invoices = useAccess().canCall("listInvoices");
+  const { orderNo, customerCode, customerName } = order;
   return (
     <>
-      <Panel
+      <PapersPanel
         title="Shipments"
         description="BOLs that shipped a line of this order"
         action={
-          <Button variant="ghost" size="sm" className="h-7 text-xs" asChild>
-            <Link to="/despatches" search={{ order: order.orderNo }}>
+          <Button variant="ghost" size="sm" className={allLink} asChild>
+            <Link to="/despatches" search={{ order: orderNo }}>
               All shipments
             </Link>
           </Button>
         }
-      >
-        {AsyncResult.builder(despatches)
-          .onInitial(() => <ListSkeleton />)
-          .onFailure(() => (
-            <p className="text-muted-foreground text-sm">Couldn't load shipments.</p>
-          ))
-          .onSuccess((rows) =>
-            rows.length === 0 ? (
-              <EmptyRow icon={TruckIcon}>Nothing has shipped on this order yet.</EmptyRow>
-            ) : (
-              <PlainTable
-                rows={rows}
-                columns={shipmentColumns(rows, invoices, order)}
-                rowKey={(d) => d.despatchNo}
-              />
-            ),
-          )
-          .render()}
-      </Panel>
-      <OrderReturnsPanel orderNo={order.orderNo} />
+        query={orderDespatchesQuery(orderNo)}
+        icon={TruckIcon}
+        none="Nothing has shipped on this order yet."
+        columns={(rows) => shipmentColumns(rows, invoices, order)}
+        rowKey={(d) => d.despatchNo}
+      />
+      <OrderReturnsPanel orderNo={orderNo} />
       <ComplaintsSection
-        filter={{ orderNo: order.orderNo }}
-        about={{
-          customerCode: order.customerCode,
-          customerName: order.customerName,
-          orderNo: order.orderNo,
-        }}
+        filter={{ orderNo }}
+        about={{ customerCode, customerName, orderNo }}
         always
       />
-      {invoices && <InvoicesPanel order={order} />}
+      {invoices && (
+        <PapersPanel
+          title="Invoices"
+          description="Invoices and credit notes raised for this order"
+          action={
+            <Button variant="ghost" size="sm" className={allLink} asChild>
+              <Link to="/invoices" search={{ order: orderNo }}>
+                All invoices
+              </Link>
+            </Button>
+          }
+          query={orderInvoicesQuery(orderNo)}
+          icon={ReceiptTextIcon}
+          none="No invoices yet. One is raised with each shipment."
+          columns={() => invoiceColumns}
+          rowKey={(i) => i.invoiceNo}
+        />
+      )}
     </>
+  );
+}
+
+/** A list of the order's papers, from its own query. */
+function PapersPanel<A>({
+  title,
+  description,
+  action,
+  query,
+  icon: Icon,
+  none,
+  columns,
+  rowKey,
+}: {
+  readonly title: string;
+  readonly description: string;
+  readonly action: ReactNode;
+  readonly query: Atom.Atom<AsyncResult.AsyncResult<ReadonlyArray<A>, unknown>>;
+  readonly icon: LucideIcon;
+  /** What to say while there are none. */
+  readonly none: string;
+  readonly columns: (rows: ReadonlyArray<A>) => ReadonlyArray<Column<A>>;
+  readonly rowKey: (row: A) => number;
+}) {
+  return (
+    <Panel title={title} description={description} action={action}>
+      {AsyncResult.builder(useAtomValue(query))
+        .onInitial(() => (
+          <div className="space-y-3" role="status" aria-busy="true" aria-label="Loading">
+            <Skeleton className="h-9 w-full" />
+            <Skeleton className="h-9 w-4/5" />
+          </div>
+        ))
+        .onFailure(() => (
+          <p className="text-muted-foreground text-sm">Couldn't load {title.toLowerCase()}.</p>
+        ))
+        .onSuccess((rows) =>
+          rows.length === 0 ? (
+            <div className="text-muted-foreground flex items-center gap-3 rounded-lg border border-dashed px-4 py-3 text-sm compact:py-1.5">
+              <Icon className="size-4 shrink-0" />
+              {none}
+            </div>
+          ) : (
+            <PlainTable rows={rows} columns={columns(rows)} rowKey={rowKey} />
+          ),
+        )
+        .render()}
+    </Panel>
   );
 }
 
@@ -1761,10 +1667,8 @@ function Related({ order, invoices }: { readonly order: SalesOrder; readonly inv
  * can't see purchasing.
  */
 function OrderPurchasesPanel({ orderNo }: { readonly orderNo: number }) {
-  const { canCall } = useAccess();
-  const result = useAtomValue(
-    queryIf(canCall("listPurchaseOrderLines"), () => orderPurchaseLinesAtom(orderNo)),
-  );
+  const mayList = useAccess().canCall("listPurchaseOrderLines");
+  const result = useAtomValue(queryIf(mayList, () => orderPurchaseLinesAtom(orderNo)));
   const lines = AsyncResult.isSuccess(result) ? (result.value ?? []) : [];
   if (lines.length === 0) return null;
   return (
@@ -1806,57 +1710,51 @@ const purchaseColumns = (
     sort: (l) => l.quantity,
     numeric: true,
   },
-  ...(lines.some((l) => l.linkedOrderLineNo !== null)
-    ? [
-        {
-          header: "For line",
-          cell: (l: PurchaseOrderBookLine) => l.linkedOrderLineNo ?? dash,
-          sort: (l: PurchaseOrderBookLine) => l.linkedOrderLineNo,
-          numeric: true,
-          priority: 3 as const,
-        },
-      ]
-    : []),
-  ...(lines.some((l) => l.worksOrderNo !== null)
-    ? [
-        {
-          header: "Job",
-          cell: (l: PurchaseOrderBookLine) =>
-            l.worksOrderNo === null ? dash : <JobLink woNo={l.worksOrderNo} />,
-          sort: (l: PurchaseOrderBookLine) => l.worksOrderNo,
-          priority: 1 as const,
-        },
-      ]
-    : []),
+  ...columnIf<PurchaseOrderBookLine>(
+    lines.some((l) => l.linkedOrderLineNo !== null),
+    {
+      header: "For line",
+      cell: (l) => l.linkedOrderLineNo ?? dash,
+      sort: (l) => l.linkedOrderLineNo,
+      numeric: true,
+      priority: 3,
+    },
+  ),
+  ...columnIf<PurchaseOrderBookLine>(
+    lines.some((l) => l.worksOrderNo !== null),
+    {
+      header: "Job",
+      cell: (l) => (l.worksOrderNo === null ? dash : <JobLink woNo={l.worksOrderNo} />),
+      sort: (l) => l.worksOrderNo,
+      priority: 1,
+    },
+  ),
   { header: "Due", cell: (l) => (l.dueOn ? formatDate(l.dueOn) : dash), sort: (l) => l.dueOn },
   // The date the supplier last gave, when it is not the one ordered for.
-  ...(lines.some((l) => l.outstandingQty > 0 && l.etaOn !== l.dueOn)
-    ? [
-        {
-          header: "Expected",
-          cell: (l: PurchaseOrderBookLine) =>
-            l.outstandingQty <= 0 || l.etaOn === null ? (
-              dash
-            ) : (
-              <span
-                className={cn(
-                  l.dueOn !== null && l.etaOn > l.dueOn && "text-warning-ink font-medium",
-                )}
-                title={
-                  l.etaSet
-                    ? l.etaConfirmed
-                      ? "The supplier confirmed this date"
-                      : "Not confirmed by the supplier"
-                    : undefined
-                }
-              >
-                {formatDate(l.etaOn)}
-              </span>
-            ),
-          sort: (l: PurchaseOrderBookLine) => l.etaOn,
-        },
-      ]
-    : []),
+  ...columnIf<PurchaseOrderBookLine>(
+    lines.some((l) => l.outstandingQty > 0 && l.etaOn !== l.dueOn),
+    {
+      header: "Expected",
+      cell: (l) =>
+        l.outstandingQty <= 0 || l.etaOn === null ? (
+          dash
+        ) : (
+          <span
+            className={cn(l.dueOn !== null && l.etaOn > l.dueOn && "text-warning-ink font-medium")}
+            title={
+              l.etaSet
+                ? l.etaConfirmed
+                  ? "The supplier confirmed this date"
+                  : "Not confirmed by the supplier"
+                : undefined
+            }
+          >
+            {formatDate(l.etaOn)}
+          </span>
+        ),
+      sort: (l) => l.etaOn,
+    },
+  ),
   {
     header: "Status",
     cell: (l) => <PoLineStatusBadge status={l.status} />,
@@ -1911,24 +1809,17 @@ const returnColumns = (rows: ReadonlyArray<ReturnedLine>): ReadonlyArray<Column<
     sort: ({ line }) => CUSTOMER_RETURN_DISPOSITION_LABELS[line.disposition],
     priority: 2,
   },
-  ...(rows.some(({ ret }) => ret.reopenLines)
-    ? [
-        {
-          header: "Ship again",
-          cell: ({ ret }: ReturnedLine) => (ret.reopenLines ? "Yes" : dash),
-          priority: 2 as const,
-        },
-      ]
-    : []),
+  ...columnIf<ReturnedLine>(
+    rows.some(({ ret }) => ret.reopenLines),
+    { header: "Ship again", cell: ({ ret }) => (ret.reopenLines ? "Yes" : dash), priority: 2 },
+  ),
   { header: "Credit note", cell: ({ ret }) => <ReturnCredit ret={ret} /> },
 ];
 
 /** Goods the customer sent back on this order's despatches; nothing when there are none. */
 function OrderReturnsPanel({ orderNo }: { readonly orderNo: number }) {
-  const { canCall } = useAccess();
-  const result = useAtomValue(
-    queryIf(canCall("listCustomerReturns"), () => customerReturnsAtom({ orderNo })),
-  );
+  const mayList = useAccess().canCall("listCustomerReturns");
+  const result = useAtomValue(queryIf(mayList, () => customerReturnsAtom({ orderNo })));
   const returns = AsyncResult.isSuccess(result) ? (result.value ?? []) : [];
   if (returns.length === 0) return null;
   const rows = returns.flatMap((ret) =>
@@ -1939,7 +1830,7 @@ function OrderReturnsPanel({ orderNo }: { readonly orderNo: number }) {
       title="Returns"
       description="Goods the customer sent back on this order"
       action={
-        <Button variant="ghost" size="sm" className="h-7 text-xs" asChild>
+        <Button variant="ghost" size="sm" className={allLink} asChild>
           <Link to="/returns">All returns</Link>
         </Button>
       }
@@ -1949,38 +1840,6 @@ function OrderReturnsPanel({ orderNo }: { readonly orderNo: number }) {
         columns={returnColumns(rows)}
         rowKey={({ ret, line }) => `${ret.returnNo}/${line.id}`}
       />
-    </Panel>
-  );
-}
-
-function InvoicesPanel({ order }: { readonly order: SalesOrder }) {
-  const invoices = useAtomValue(orderInvoicesQuery(order.orderNo));
-  const orderInvoices = AsyncResult.isSuccess(invoices) ? invoices.value : [];
-  return (
-    <Panel
-      title="Invoices"
-      description="Invoices and credit notes raised for this order"
-      action={
-        <Button variant="ghost" size="sm" className="h-7 text-xs" asChild>
-          <Link to="/invoices" search={{ order: order.orderNo }}>
-            All invoices
-          </Link>
-        </Button>
-      }
-    >
-      {AsyncResult.builder(invoices)
-        .onInitial(() => <ListSkeleton />)
-        .onFailure(() => <p className="text-muted-foreground text-sm">Couldn't load invoices.</p>)
-        .onSuccess(() =>
-          orderInvoices.length === 0 ? (
-            <EmptyRow icon={ReceiptTextIcon}>
-              No invoices yet. One is raised with each shipment.
-            </EmptyRow>
-          ) : (
-            <PlainTable rows={orderInvoices} columns={invoiceColumns} rowKey={(i) => i.invoiceNo} />
-          ),
-        )
-        .render()}
     </Panel>
   );
 }
@@ -2015,83 +1874,73 @@ const shipmentColumns = (
     priority: 3,
   },
   // Short, damaged, refused or came back: nothing, when every load went well.
-  ...(rows.some((d) => outcomeOf(d, undelivered) !== undefined)
-    ? [
-        {
-          header: "Delivery",
-          cell: (d: DespatchSummary) => {
-            const outcome = outcomeOf(d, undelivered);
-            return outcome === undefined ? (
-              dash
-            ) : (
-              <StatusBadge tone={outcome === "refused" ? "critical" : "warning"}>
-                {DELIVERY_OUTCOME_LABELS[outcome]}
-              </StatusBadge>
-            );
-          },
-          sort: (d: DespatchSummary) => outcomeOf(d, undelivered),
-        },
-      ]
-    : []),
-  ...(rows.some((d) => d.haulier !== "")
-    ? [
-        {
-          header: "Carrier",
-          cell: (d: DespatchSummary) => <OneLine>{d.haulier}</OneLine>,
-          sort: (d: DespatchSummary) => d.haulier,
-          priority: 3 as const,
-        },
-      ]
-    : []),
-  ...(rows.some((d) => d.tripNo !== null)
-    ? [
-        {
-          header: "Trip",
-          cell: (d: DespatchSummary) =>
-            d.tripNo === null ? dash : <TripLink tripNo={d.tripNo} tripDate={d.tripDate} />,
-          sort: (d: DespatchSummary) => d.tripNo,
-          priority: 1 as const,
-        },
-      ]
-    : []),
-  ...(invoices
-    ? [
-        {
-          header: "Invoice",
-          cell: (d: DespatchSummary) =>
-            d.invoiceNo === null ? dash : <InvoiceLink invoiceNo={d.invoiceNo} />,
-          sort: (d: DespatchSummary) => d.invoiceNo,
-        },
-      ]
-    : []),
-  ...(rows.some((d) => d.invoiceTotal !== null)
-    ? [
-        {
-          header: "Total with tax",
-          cell: (d: DespatchSummary) =>
-            d.invoiceTotal === null
-              ? dash
-              : // The rate is null on a Canadian dollar invoice.
-                moneyIn(
-                  d.invoiceTotal,
-                  d.invoiceExchangeRate === null
-                    ? HOME_PRICE_CURRENCY
-                    : { currencyCode, exchangeRate: d.invoiceExchangeRate },
-                ),
-          sort: (d: DespatchSummary) => d.invoiceTotal,
-          numeric: true,
-        },
-      ]
-    : []),
-  ...(rows.some((d) => d.status === "cancelled")
-    ? [
-        {
-          header: "Status",
-          cell: (d: DespatchSummary) =>
-            d.status === "cancelled" ? <StatusBadge tone="neutral">Cancelled</StatusBadge> : dash,
-        },
-      ]
-    : []),
+  ...columnIf<DespatchSummary>(
+    rows.some((d) => outcomeOf(d, undelivered) !== undefined),
+    {
+      header: "Delivery",
+      cell: (d) => {
+        const outcome = outcomeOf(d, undelivered);
+        return outcome === undefined ? (
+          dash
+        ) : (
+          <StatusBadge tone={outcome === "refused" ? "critical" : "warning"}>
+            {DELIVERY_OUTCOME_LABELS[outcome]}
+          </StatusBadge>
+        );
+      },
+      sort: (d) => outcomeOf(d, undelivered),
+    },
+  ),
+  ...columnIf<DespatchSummary>(
+    rows.some((d) => d.haulier !== ""),
+    {
+      header: "Carrier",
+      cell: (d) => <OneLine>{d.haulier}</OneLine>,
+      sort: (d) => d.haulier,
+      priority: 3,
+    },
+  ),
+  ...columnIf<DespatchSummary>(
+    rows.some((d) => d.tripNo !== null),
+    {
+      header: "Trip",
+      cell: (d) =>
+        d.tripNo === null ? dash : <TripLink tripNo={d.tripNo} tripDate={d.tripDate} />,
+      sort: (d) => d.tripNo,
+      priority: 1,
+    },
+  ),
+  ...columnIf<DespatchSummary>(invoices, {
+    header: "Invoice",
+    cell: (d) => (d.invoiceNo === null ? dash : <InvoiceLink invoiceNo={d.invoiceNo} />),
+    sort: (d) => d.invoiceNo,
+  }),
+  ...columnIf<DespatchSummary>(
+    rows.some((d) => d.invoiceTotal !== null),
+    {
+      header: "Total with tax",
+      cell: (d) =>
+        d.invoiceTotal === null
+          ? dash
+          : // The rate is null on a Canadian dollar invoice.
+            moneyIn(
+              d.invoiceTotal,
+              d.invoiceExchangeRate === null
+                ? HOME_PRICE_CURRENCY
+                : { currencyCode, exchangeRate: d.invoiceExchangeRate },
+            ),
+      sort: (d) => d.invoiceTotal,
+      numeric: true,
+    },
+  ),
+  ...columnIf<DespatchSummary>(
+    rows.some((d) => d.status === "cancelled"),
+    {
+      header: "Status",
+      cell: (d) =>
+        d.status === "cancelled" ? <StatusBadge tone="neutral">Cancelled</StatusBadge> : dash,
+    },
+  ),
 ];
 
 const invoiceColumns: ReadonlyArray<Column<InvoiceSummary>> = [
@@ -2109,44 +1958,16 @@ const invoiceColumns: ReadonlyArray<Column<InvoiceSummary>> = [
   { header: "Date", cell: (i) => formatDate(i.invoiceDate), sort: (i) => i.invoiceDate },
   {
     header: "Total",
-    cell: (i) => <span className="font-medium">{moneyIn(signedTotal(i), i)}</span>,
-    sort: (i) => signedTotal(i),
+    cell: (i) => <span className="font-medium">{moneyIn(signedValue(i, i.total), i)}</span>,
+    sort: (i) => signedValue(i, i.total),
     numeric: true,
   },
   {
     header: "Status",
-    cell: (i) => <StatusBadge tone={invoiceTone[i.status]}>{invoiceLabel[i.status]}</StatusBadge>,
-    sort: (i) => invoiceLabel[i.status],
+    cell: (i) => <InvoiceStatusBadge status={i.status} />,
+    sort: (i) => statusMeta[i.status].label,
   },
 ];
-
-/** What the invoice comes to: a credit note's total takes money off. */
-const signedTotal = (i: InvoiceSummary) =>
-  i.type === "credit_note" && i.total !== null ? -i.total : i.total;
-
-function EmptyRow({
-  icon: Icon,
-  children,
-}: {
-  readonly icon: typeof TruckIcon;
-  readonly children: ReactNode;
-}) {
-  return (
-    <div className="text-muted-foreground flex items-center gap-3 rounded-lg border border-dashed px-4 py-3 text-sm compact:py-1.5">
-      <Icon className="size-4 shrink-0" />
-      {children}
-    </div>
-  );
-}
-
-function ListSkeleton() {
-  return (
-    <div className="space-y-3" role="status" aria-busy="true" aria-label="Loading">
-      <Skeleton className="h-9 w-full" />
-      <Skeleton className="h-9 w-4/5" />
-    </div>
-  );
-}
 
 function OrderSkeleton() {
   return (
