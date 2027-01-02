@@ -1,4 +1,4 @@
-import type { BoardSpec } from "../../Quote.ts";
+import { type BoardSpec, QUOTE_TYPE_TITLES } from "../../Quote.ts";
 import {
   type BoardResolution,
   CUSTOM_BOARD_TEXT,
@@ -1240,7 +1240,7 @@ const normalize = (raw: unknown, ctx: QuotingContext): CustomInputs => {
 
 export const customEngine: QuoteEngine<CustomInputs> = {
   id: "custom",
-  title: "Custom (free-form)",
+  title: QUOTE_TYPE_TITLES.custom,
   sub: "Any board, operations and extras",
   group: "Other",
   order: 200,

@@ -38,5 +38,5 @@ export const datedLater = (
   SELECT coalesce(round(sum(pa.quantity_delta * pa.unit_cost), 2), 0)::float8
   FROM stock_movements pa JOIN parts p ON p.id = pa.part_id
   WHERE pa.moved_on > ${asAt}::date AND ${asAt}::date >= current_date
-    ${where.length > 0 ? sql`AND ${sql.and(where)}` : sql``}
+    AND ${sql.and(where)}
 )`;

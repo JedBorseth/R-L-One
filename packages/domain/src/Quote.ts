@@ -474,7 +474,7 @@ export class AddedBoard extends Schema.Class<AddedBoard>("AddedBoard")({
   supplierMaterialId: RowId,
 }) {}
 
-/** Engines in `./quoting/types/` implement each one. */
+/** In picker order. Engines in `./quoting/types/` implement each one. */
 export const QuoteTypeId = Schema.Literals([
   "slotted",
   "pad",
@@ -490,6 +490,22 @@ export const QuoteTypeId = Schema.Literals([
   "custom",
 ]);
 export type QuoteTypeId = typeof QuoteTypeId.Type;
+
+/** What each quote type is called. */
+export const QUOTE_TYPE_TITLES: Readonly<Record<QuoteTypeId, string>> = {
+  slotted: "Slotted boxes",
+  pad: "Pads",
+  tray: "Trays",
+  wrap: "5-panel wraps",
+  specialty: "Specialty boxes",
+  diecut: "Die cut",
+  partition: "Partitions",
+  sheeter: "Sheeter & laminating",
+  lamination: "Laminated",
+  custom_lamination: "Custom laminated",
+  kitting: "Kitted",
+  custom: "Custom (free-form)",
+};
 
 export const Benefits = Schema.Struct({
   cpp: NonNegative,

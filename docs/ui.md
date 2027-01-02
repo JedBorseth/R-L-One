@@ -525,6 +525,23 @@ A figure or a price that can be in US dollars always shows Canadian dollars too
   React's text-mismatch error. `todayIso()` is for what isn't drawn: a dialog's starting date, a
   file's name.
 
+## What a page loads, and when
+
+- **Its own files, and no more.** A dialog a click opens has a file of its own, fetched once the
+  page has drawn: `openedLater(() => import("./split-dialog").then((m) => m.SplitDialog))`
+  (`lib/preloadable.tsx`) gives a component used like any other. A small helper that the page and
+  the dialog both need goes in a light file, or the page fetches the dialog for it. What the page
+  shows at first never loads late, and driver mode loads nothing late: it works without a signal
+  (`lib/driver-page.ts`).
+- **Its queries, on the way there.** `pageQueries` in `lib/prefetch-routes.ts` lists what each page
+  reads first. Hovering a link starts them (`prefetchOn`, as in `components/links.tsx`), and so
+  does going to the page, however that is done. Build the query there exactly as the page does, or
+  it is asked for twice.
+- **The contract without the quoting engine.** Every page loads all of `RlOneRpcs`. A rule that
+  needs `packages/domain/src/quoting` goes in a file the contract does not import
+  (`apps/web/test/entry-chunk.test.ts` checks).
+- **A list's CSV columns** (`components/exports`) come when somebody presses Export.
+
 ## Record pages
 
 A record's page (order, item, job, PO, BOL, invoice, customer, supplier, goods receipt, supplier

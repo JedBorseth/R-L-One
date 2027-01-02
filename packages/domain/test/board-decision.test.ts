@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { blanksOnSheet, boardDifferences } from "../src/BoardDecision.ts";
+import { blanksOnSheet, boardDifferences } from "../src/BoardUse.ts";
 
 describe("blanksOnSheet", () => {
   it("gives the number up and the % of the sheet the blanks use, from one layout", () => {

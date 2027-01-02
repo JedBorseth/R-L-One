@@ -1,4 +1,4 @@
-import type { BoardSpec } from "../../Quote.ts";
+import { type BoardSpec, QUOTE_TYPE_TITLES } from "../../Quote.ts";
 import { clone, dimsText, gpByColIfAny, intText, normalizeColumns, num, numOr } from "../common.ts";
 import { setupFiguresPart } from "../copied-rates.ts";
 import { BOUGHT_TO_SIZE, suppliedBoardNote } from "../route-notes.ts";
@@ -406,7 +406,7 @@ const toSpec = (I: CustomLaminationInputs, column: CalcColumn, ctx: QuotingConte
 
 export const customLaminationEngine: QuoteEngine<CustomLaminationInputs> = {
   id: "custom_lamination",
-  title: "Custom laminated",
+  title: QUOTE_TYPE_TITLES.custom_lamination,
   sub: "Flat sheets cut to one blank, as many layers as you need",
   group: "Laminated & kitted",
   order: 95,
