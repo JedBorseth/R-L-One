@@ -33,7 +33,7 @@ Insufficient), **Sort by** (Due date, Customer, Zone, Trip), **Rep** (one rep's 
 **Starred only**. The star beside an order number follows it
 ([Follow orders to delivery](../sales/follow-orders.md)).
 
-**Ship** on a row makes its BOL in a dialog over the table, with the customer's other lines on
+**Ship** on a row (the truck alone on a laptop) makes its BOL in a dialog over the table, with the customer's other lines on
 the same trip ticked to go with it; the BOL then opens in a panel to print, and printing comes
 back to the table ([ship from the planning views](ship-from-planning.md)). It needs
 `despatch.edit`, and isn't printed or in the CSV.

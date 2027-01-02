@@ -56,7 +56,13 @@ const valueColumn = (outstanding: boolean): Column<SalesOrderLine> => {
   return {
     header: outstanding ? "Outstanding value" : "Line value",
     priority: 0,
-    cell: (l) => moneyIn(value(l), l),
+    // The Canadian figure of a US$ line is under it: beside it, a few of them take the room of
+    // every line's description.
+    cell: (l) => (
+      <span data-many-lines="" className="flex flex-col items-end">
+        {moneyIn(value(l), l)}
+      </span>
+    ),
     numeric: true,
     // In Canadian dollars, so that US$ lines fall where they belong.
     sort: (l) => {
@@ -108,7 +114,12 @@ const columnsOf = (
   },
   {
     header: "Description",
-    cell: (l) => <OneLine fill>{l.description}</OneLine>,
+    // A wide screen's cells give up some of the room around their words before a size is cut.
+    cell: (l) => (
+      <OneLine fill className="min-[1800px]:min-w-62">
+        {l.description}
+      </OneLine>
+    ),
     className: fillColumn,
     sort: (l) => l.description,
   },

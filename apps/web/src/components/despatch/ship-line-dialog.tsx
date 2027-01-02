@@ -153,7 +153,8 @@ export function ShipButton({
       onClick={() => open(target)}
     >
       <TruckIcon className={compact ? "size-3.5" : undefined} />
-      Ship
+      {/* A table with no room to spare has the truck alone, under its heading. */}
+      <span className="in-data-fit-tight:max-[1600px]:hidden">Ship</span>
     </Button>
   );
 }

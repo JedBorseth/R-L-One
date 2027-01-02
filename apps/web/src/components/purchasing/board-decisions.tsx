@@ -41,7 +41,7 @@ import { useDirtyDialog } from "@/components/confirm";
 import { type Column, DataTable } from "@/components/data-table";
 import { ByAt } from "@/components/data-table/by-at";
 import { CustomerLink, JobLink, OrderRef, PurchaseOrderLink, SpecLink } from "@/components/links";
-import { fillColumn, OneLine } from "@/components/one-line";
+import { breakable, fillColumn, OneLine } from "@/components/one-line";
 import { OrderJobSheetPanel } from "@/components/orders/line-jobs";
 import { PriceInput } from "@/components/price-input";
 import { describeFailure } from "@/components/production/status";
@@ -491,16 +491,18 @@ function ActionButton({
   decision: d,
   acting,
   main,
+  className,
 }: {
   readonly action: DecisionAction;
   readonly decision: BoardDecision;
   readonly acting: DecisionActing;
   /** The main thing to do next. */
   readonly main: boolean;
+  readonly className?: string | undefined;
 }) {
   if (action === "print") {
     return (
-      <Button size="sm" variant="outline" asChild>
+      <Button size="sm" variant="outline" className={className} asChild>
         <Link to="/production/$woNo/print" params={{ woNo: String(d.woNo) }}>
           <PrinterIcon />
           {actionLabel(action, d)}
@@ -514,6 +516,7 @@ function ActionButton({
       size="sm"
       variant={main ? "default" : action === "cancel" ? "ghost" : "outline"}
       disabled={busy}
+      className={className}
       onClick={() => acting.act(action, d)}
     >
       {busy ? (
@@ -694,6 +697,7 @@ export function BoardDecisionTable({
     asProduction || (d.salesOrderNo !== null && canCall("getOrderJobSheet"));
   const some = (has: (d: BoardDecision) => boolean) => decisions.some(has);
   const decided = some((d) => d.choice !== null);
+  const noted = some((d) => notesOf(d).length > 0 || questionsAndAnswers(d).length > 0);
   const columns: ReadonlyArray<Column<BoardDecision>> = [
     {
       header: "Job",
@@ -708,7 +712,9 @@ export function BoardDecisionTable({
       ? [
           {
             header: "Status",
-            cell: (d: BoardDecision) => <BoardDecisionStatusBadge status={d.status} />,
+            manyLines: true,
+            className: "min-w-26",
+            cell: (d: BoardDecision) => <BoardDecisionStatusBadge status={d.status} wrap />,
             sort: (d: BoardDecision) => statusText[d.status],
           },
         ]
@@ -716,9 +722,20 @@ export function BoardDecisionTable({
     {
       header: "Order",
       priority: 2,
+      manyLines: noted,
       cell: (d) =>
         d.salesOrderNo === null ? (
           <OneLine />
+        ) : noted ? (
+          // The number under the PO, in rows that are taller anyway: it leaves the notes room.
+          <>
+            {d.customerPo && (
+              <OneLine className="max-w-32" text={`PO ${d.customerPo}`}>
+                PO {d.customerPo}
+              </OneLine>
+            )}
+            <OrderRef customerPo="" orderNo={d.salesOrderNo} lineNo={d.lineNo} />
+          </>
         ) : (
           <OneLine
             text={orderText({
@@ -734,12 +751,14 @@ export function BoardDecisionTable({
       sort: (d) => d.salesOrderNo,
     },
     {
+      // Always there: a job's number alone says nothing of whose it is.
       header: "Customer",
-      priority: 1,
       cell: (d) => (
         <NameCell text={d.customerName ?? d.customerCode ?? ""}>
           {d.customerCode && (
-            <CustomerLink code={d.customerCode}>{d.customerName ?? d.customerCode}</CustomerLink>
+            <CustomerLink code={d.customerCode}>
+              {breakable(d.customerName ?? d.customerCode)}
+            </CustomerLink>
           )}
         </NameCell>
       ),
@@ -784,6 +803,8 @@ export function BoardDecisionTable({
       : []),
     {
       header: "Board needed by",
+      // "est." goes under the date in the list of every state, which has the least room.
+      manyLines: withStatus,
       cell: (d) => <NeededBy on={d.boardRequiredOn} estimated={d.boardRequiredEstimated} />,
       sort: (d) => d.boardRequiredOn,
     },
@@ -842,10 +863,13 @@ export function BoardDecisionTable({
       ),
       sort: jobSheetOrder,
     },
-    ...(some((d) => notesOf(d).length > 0 || questionsAndAnswers(d).length > 0)
+    ...(noted
       ? [
           {
             header: "Notes and questions",
+            // Why a job came back is what it is read for: in full, on as many lines as it takes.
+            manyLines: true,
+            className: "min-w-40 min-[1360px]:min-w-44",
             cell: (d: BoardDecision) =>
               notesOf(d).length === 0 && questionsAndAnswers(d).length === 0 ? (
                 <OneLine />
@@ -874,6 +898,7 @@ export function BoardDecisionTable({
       : []),
     {
       header: "",
+      manyLines: true,
       cell: (d) => (
         <RowActions
           decision={d}
@@ -914,6 +939,10 @@ export function BoardDecisionTable({
   );
 }
 
+/** A long button's words on two lines, where the table has no room to spare for them on one. */
+const twoLineButton =
+  "in-data-fit-tight:max-[1600px]:h-auto in-data-fit-tight:max-[1600px]:min-h-(--control-h-sm) in-data-fit-tight:max-[1600px]:min-w-28 in-data-fit-tight:max-[1600px]:shrink in-data-fit-tight:max-[1600px]:py-1 in-data-fit-tight:max-[1600px]:leading-tight in-data-fit-tight:max-[1600px]:whitespace-normal";
+
 /** The job sheet to look at, the main thing to do next as a button, and the rest in a menu. */
 function RowActions({
   decision: d,
@@ -942,7 +971,13 @@ function RowActions({
         </Button>
       )}
       {main !== undefined && (
-        <ActionButton action={main} decision={d} acting={acting} main={main !== "cancel"} />
+        <ActionButton
+          action={main}
+          decision={d}
+          acting={acting}
+          main={main !== "cancel"}
+          className={actionLabel(main, d).length > 12 ? twoLineButton : undefined}
+        />
       )}
       {rest.length > 0 && (
         <DropdownMenu>

@@ -33,6 +33,7 @@
     "Details",
     "Job",
     "Status",
+    "Customer",
     "Board needed by",
     "Decision",
     "Notes and questions"
@@ -48,6 +49,7 @@
   "/board-decisions [Sent back]": [
     "Details",
     "Job",
+    "Customer",
     "Board needed by",
     "Customer due",
     "Job sheet",
