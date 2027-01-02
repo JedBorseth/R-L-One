@@ -21,7 +21,7 @@ type Confirmation = Parameters<typeof rpc.confirmDraftDespatch>[0];
 /** An open order at 2.00 with a line of each quantity, and ways to draft and to ship its first line. */
 const orderLine = (...quantities: ReadonlyArray<number>) =>
   Effect.gen(function* () {
-    const item = yield* newItem();
+    const item = yield* newItem({ taxPct: 5 });
     const lines = quantities.map((quantity) => ({ partId: item.partId, quantity, price: 2 }));
     const order = yield* salesOrder(item.customerCode, lines, { customerPo: "PO-ZZ9" });
     const { customerCode } = item;
