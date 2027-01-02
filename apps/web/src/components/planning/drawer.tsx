@@ -238,6 +238,7 @@ function DraggableDrawerCard({
 }: {
   readonly item: PlanItem;
   readonly suggestion: PlanSuggestion | undefined;
+  /** Plans the job on its suggested days. */
   readonly onAccept: (() => void) | null;
   readonly accepting: boolean;
 }) {
@@ -266,63 +267,45 @@ function DraggableDrawerCard({
         </Link>
       </div>
       {suggestion && (
-        <SuggestionBar suggestion={suggestion} onAccept={onAccept} accepting={accepting} />
-      )}
-    </div>
-  );
-}
-
-/**
- * The suggested day under a drawer card, with a button to plan the job on its suggestions
- * (left out when `onAccept` is null: the user can't plan).
- */
-function SuggestionBar({
-  suggestion,
-  onAccept,
-  accepting,
-}: {
-  readonly suggestion: PlanSuggestion;
-  readonly onAccept: (() => void) | null;
-  readonly accepting: boolean;
-}) {
-  return (
-    <div
-      className={cn(
-        "-mt-1.5 flex items-center justify-between gap-2 rounded-b-lg border border-t-0 px-3 pt-2.5 pb-1.5 text-[11px]",
-        suggestion.late ? "bg-critical-soft/50" : "bg-muted/40",
-      )}
-      data-suggestion={suggestion.operationId}
-    >
-      <span className="min-w-0 truncate">
-        <span className="text-muted-foreground">Suggested </span>
-        <span className="font-medium">{formatDate(suggestion.suggestedOn)}</span>
-        {suggestion.days > 1 && (
-          <span className="text-muted-foreground"> · {suggestion.days} days</span>
-        )}
-        {suggestion.late && (
-          <span
-            className="text-critical-ink font-semibold"
-            title={`It should have started by ${formatDate(suggestion.latestStart)}`}
-          >
-            {" "}
-            · Behind
-          </span>
-        )}
-        {suggestion.finishesAfterDue && !suggestion.late && (
-          <span className="text-critical-ink font-semibold"> · After due</span>
-        )}
-      </span>
-      {onAccept && (
-        <Button
-          size="sm"
-          variant="ghost"
-          className="h-6 px-2 text-[11px]"
-          disabled={accepting}
-          onClick={onAccept}
-          aria-label={`Plan job ${suggestion.woNo} on its suggested days`}
+        <div
+          className={cn(
+            "-mt-1.5 flex items-center justify-between gap-2 rounded-b-lg border border-t-0 px-3 pt-2.5 pb-1.5 text-[11px]",
+            suggestion.late ? "bg-critical-soft/50" : "bg-muted/40",
+          )}
+          data-suggestion={suggestion.operationId}
         >
-          Plan
-        </Button>
+          <span className="min-w-0 truncate">
+            <span className="text-muted-foreground">Suggested </span>
+            <span className="font-medium">{formatDate(suggestion.suggestedOn)}</span>
+            {suggestion.days > 1 && (
+              <span className="text-muted-foreground"> · {suggestion.days} days</span>
+            )}
+            {suggestion.late && (
+              <span
+                className="text-critical-ink font-semibold"
+                title={`It should have started by ${formatDate(suggestion.latestStart)}`}
+              >
+                {" "}
+                · Behind
+              </span>
+            )}
+            {suggestion.finishesAfterDue && !suggestion.late && (
+              <span className="text-critical-ink font-semibold"> · After due</span>
+            )}
+          </span>
+          {onAccept && (
+            <Button
+              size="sm"
+              variant="ghost"
+              className="h-6 px-2 text-[11px]"
+              disabled={accepting}
+              onClick={onAccept}
+              aria-label={`Plan job ${suggestion.woNo} on its suggested days`}
+            >
+              Plan
+            </Button>
+          )}
+        </div>
       )}
     </div>
   );
@@ -331,8 +314,10 @@ function SuggestionBar({
 function CrewList({ weekOf, onCopyCrew }: DrawerCrew) {
   const { crew, operators, crewBusy, onCrewChange } = useBoard();
   const machinesOf = machinesByOperator(crew);
-  const free = operators.filter((o) => !machinesOf.has(o.code));
-  const placed = operators.filter((o) => machinesOf.has(o.code));
+  const groups = [
+    ["Not on a machine", operators.filter((o) => !machinesOf.has(o.code))],
+    ["On a machine", operators.filter((o) => machinesOf.has(o.code))],
+  ] as const;
 
   return (
     <div className="flex min-h-0 flex-1 flex-col">
@@ -367,37 +352,28 @@ function CrewList({ weekOf, onCopyCrew }: DrawerCrew) {
             (operator).
           </p>
         ) : (
-          <>
-            <OperatorGroup title="Not on a machine" operators={free} machinesOf={machinesOf} />
-            <OperatorGroup title="On a machine" operators={placed} machinesOf={machinesOf} />
-          </>
+          groups.map(
+            ([title, people]) =>
+              people.length > 0 && (
+                <section key={title}>
+                  <h3 className="text-muted-foreground mb-1.5 text-[11px] font-medium tracking-wide uppercase">
+                    {title} ({people.length})
+                  </h3>
+                  <div className="flex flex-col gap-1">
+                    {people.map((op) => (
+                      <DraggableOperator
+                        key={op.code}
+                        operator={op}
+                        machines={machinesOf.get(op.code) ?? []}
+                      />
+                    ))}
+                  </div>
+                </section>
+              ),
+          )
         )}
       </div>
     </div>
-  );
-}
-
-function OperatorGroup({
-  title,
-  operators,
-  machinesOf,
-}: {
-  readonly title: string;
-  readonly operators: ReadonlyArray<ReferenceCode>;
-  readonly machinesOf: ReadonlyMap<string, ReadonlyArray<string>>;
-}) {
-  if (operators.length === 0) return null;
-  return (
-    <section>
-      <h3 className="text-muted-foreground mb-1.5 text-[11px] font-medium tracking-wide uppercase">
-        {title} ({operators.length})
-      </h3>
-      <div className="flex flex-col gap-1">
-        {operators.map((op) => (
-          <DraggableOperator key={op.code} operator={op} machines={machinesOf.get(op.code) ?? []} />
-        ))}
-      </div>
-    </section>
   );
 }
 

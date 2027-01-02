@@ -520,14 +520,14 @@ const machineWords = (code: string, byCode: ReadonlyMap<string, Machine>) => {
 /**
  * Where an operation would run if dropped on a row: its own machine when the row carries it,
  * else the row's machine for the same operation (a die cut moves from ROT to PFB). Mirrors
- * the server's rule for `moveOperation`.
+ * the server's rule for `moveOperation`. With no row it stays on its machine.
  */
 export function checkDrop(
   item: PlanItem,
-  row: Pick<BoardRow, "code" | "machines">,
+  row: Pick<BoardRow, "code" | "machines"> | null,
   byCode: ReadonlyMap<string, Machine>,
 ): DropCheck {
-  if (resourceOf(item.machineCode, byCode) === row.code) {
+  if (row === null || resourceOf(item.machineCode, byCode) === row.code) {
     return { ok: true, machineCode: item.machineCode };
   }
   // A machine kept as its alternate (WIPm002a) first, then one for the same operation.
@@ -744,10 +744,7 @@ export function bulkMoves(input: {
   const byCode = new Map(input.machines.map((m) => [m.code, m]));
   return input.items.flatMap((item): ReadonlyArray<PlanMove> => {
     if (item.plannedOn === null) return [];
-    const check =
-      input.line === null
-        ? ({ ok: true, machineCode: item.machineCode } as const)
-        : checkDrop(item, input.line, byCode);
+    const check = checkDrop(item, input.line, byCode);
     if (!check.ok) return [];
     const plannedOn =
       input.day.kind === "keep"

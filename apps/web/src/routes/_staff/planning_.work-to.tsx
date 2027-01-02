@@ -81,7 +81,7 @@ function WorkToLists({
   const empty = print?.lists.length === 0;
   const pdf = useMadePdf(empty ? null : print, makeWorkToPdf);
   const page = { title, back: <BackToPlanning /> };
-  if ([schedule, arrears, machinesResult].some(AsyncResult.isFailure)) {
+  if ([schedule, arrears, machinesResult].some((load) => AsyncResult.isFailure(load))) {
     return (
       <NoDocument {...page} heading="Couldn't load the plan" why="Reload the page to try again." />
     );

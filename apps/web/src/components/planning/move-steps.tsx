@@ -151,10 +151,7 @@ function MoveStepsForm({
     schedule?.operations.filter((o) => o.completedAt === null),
   );
   const target = to === STAY ? null : (lines.find((l) => l.code === to) ?? null);
-  const checkOf = (item: PlanItem) =>
-    target === null
-      ? ({ ok: true, machineCode: item.machineCode } as const)
-      : checkDrop(item, target, byCode);
+  const checkOf = (item: PlanItem) => checkDrop(item, target, byCode);
   // A step nobody touched is ticked unless its date is locked, or it came in since.
   const ticked = (item: PlanItem) => checkOf(item).ok && seen.ticked(item, !item.dateLocked);
   const picked = items.filter(ticked);

@@ -1,16 +1,8 @@
 import { useAtomSet, useAtomValue } from "@effect/atom-react";
-import type {
-  CrewAssignment,
-  IsoDate,
-  PlanMove,
-  PlanSuggestion,
-  PlanWhatIf,
-  ReferenceCode,
-} from "@rl-one/domain";
+import type { IsoDate, PlanMove, PlanWhatIf } from "@rl-one/domain";
 import { ClientOnly, createFileRoute, Link } from "@tanstack/react-router";
 import * as Cause from "effect/Cause";
 import * as Exit from "effect/Exit";
-import * as Option from "effect/Option";
 import { isTagged } from "effect/Predicate";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
 import * as Atom from "effect/reactivity/Atom";
@@ -26,7 +18,7 @@ import {
   SunriseIcon,
   TriangleAlertIcon,
 } from "lucide-react";
-import { type ReactNode, useMemo, useRef, useState } from "react";
+import { type ComponentProps, type ReactNode, useMemo, useRef, useState } from "react";
 import { toast } from "sonner";
 import { EmptyMessage, Page, PageHeader, Panel } from "@/components/app/page";
 import { ConfirmDialog } from "@/components/confirm";
@@ -131,9 +123,8 @@ const LOOKBACK_DAYS = 28;
 /** How far the lanes look: back as far as the calendar, ahead to the most one fetch covers (92 days). */
 const LANES_AHEAD_DAYS = 92 - LOOKBACK_DAYS;
 
-const noCrew: ReadonlyArray<CrewAssignment> = [];
-const noOperators: ReadonlyArray<ReferenceCode> = [];
-const noSuggestions: ReadonlyArray<PlanSuggestion> = [];
+/** The same empty list each time, so nothing is worked out again for it. */
+const none: ReadonlyArray<never> = [];
 const allSuggestions = planSuggestionsQuery();
 const noWhatIf: Atom.Atom<AsyncResult.AsyncResult<PlanWhatIf, unknown>> = Atom.make(
   AsyncResult.initial<PlanWhatIf, unknown>(),
@@ -326,33 +317,23 @@ function PlanningView() {
     setWhatIf(null);
   };
 
-  const why = [
-    AsyncResult.cause(scheduleResult),
-    AsyncResult.cause(machinesResult),
-    AsyncResult.cause(unplannedResult),
-  ].find(Option.isSome);
-  if (why) {
+  const loads = [scheduleResult, machinesResult, unplannedResult] as const;
+  const failed = loads.find((load) => AsyncResult.isFailure(load));
+  if (failed) {
     return (
       <Panel>
         <EmptyMessage
           icon={TriangleAlertIcon}
           title="Couldn't load the plan"
-          description={describeCause(why.value)}
+          description={describeCause(failed.cause)}
         />
       </Panel>
     );
   }
-  if (
-    !AsyncResult.isSuccess(scheduleResult) ||
-    !AsyncResult.isSuccess(machinesResult) ||
-    !AsyncResult.isSuccess(unplannedResult)
-  ) {
-    return <PlanningSkeleton />;
-  }
+  const all = AsyncResult.all(loads);
+  if (!AsyncResult.isSuccess(all)) return <PlanningSkeleton />;
 
-  const schedule = scheduleResult.value;
-  const machines = machinesResult.value;
-  const unplanned = unplannedResult.value;
+  const [schedule, machines, unplanned] = all.value;
   const focus =
     search.job === undefined
       ? null
@@ -376,6 +357,33 @@ function PlanningView() {
     return { was: { plannedOn, machineCode: step.machineCode } };
   };
 
+  /** A filter kept in the address while it is on. */
+  const tick = (
+    filter: "all" | "ten" | "hideWaiting" | "ready",
+    name: string,
+    checked: boolean,
+    label: string,
+    more?: Partial<ComponentProps<typeof ToolbarTick>>,
+  ) => (
+    <ToolbarTick
+      id={`planning-${name}`}
+      checked={checked}
+      onTick={(on) => setSearch({ [filter]: on || undefined })}
+      {...more}
+    >
+      {label}
+    </ToolbarTick>
+  );
+  const arrow = (label: string, days: number, icon: ReactNode) => (
+    <ToolbarButton
+      size="icon"
+      className="size-8"
+      aria-label={label}
+      onClick={() => goTo(addDays(weekOf, days))}
+    >
+      {icon}
+    </ToolbarButton>
+  );
   const toolbar = (
     <div className="contents">
       <ToggleGroup
@@ -395,40 +403,17 @@ function PlanningView() {
           </ToggleGroupItem>
         ))}
       </ToggleGroup>
-      <ToolbarTick
-        id="planning-all-machines"
-        checked={showAll}
-        onTick={(all) => setSearch({ all: all || undefined })}
-      >
-        All machines
-      </ToolbarTick>
-      <ToolbarTick
-        id="planning-ten-days"
-        className={lanes ? "sm:hidden" : undefined}
-        checked={weeks === 2}
-        onTick={(ten) => setSearch({ ten: ten || undefined })}
-      >
-        Ten days
-      </ToolbarTick>
-      {canCall("stockOnOrder") && (
-        <ToolbarTick
-          id="planning-hide-waiting"
-          checked={hideWaiting}
-          onTick={(hide) => setSearch({ hideWaiting: hide || undefined })}
-        >
-          Hide jobs waiting for stock
-        </ToolbarTick>
-      )}
-      {boardStatuses.state !== "off" && (
-        <ToolbarTick
-          id="planning-ready"
-          title="The job's next step, not on hold, board in stock or issued, and no die, plates or ink still to come. CAD ready is shown on the cards and hides nothing"
-          checked={readyOnly}
-          onTick={(ready) => setSearch({ ready: ready || undefined })}
-        >
-          Ready to run only
-        </ToolbarTick>
-      )}
+      {tick("all", "all-machines", showAll, "All machines")}
+      {tick("ten", "ten-days", weeks === 2, "Ten days", {
+        className: lanes ? "sm:hidden" : undefined,
+      })}
+      {canCall("stockOnOrder") &&
+        tick("hideWaiting", "hide-waiting", hideWaiting, "Hide jobs waiting for stock")}
+      {boardStatuses.state !== "off" &&
+        tick("ready", "ready", readyOnly, "Ready to run only", {
+          title:
+            "The job's next step, not on hold, board in stock or issued, and no die, plates or ink still to come. CAD ready is shown on the cards and hides nothing",
+        })}
       <ArrearsButton
         today={today}
         days={loaded(planLoaded, null)?.days ?? []}
@@ -443,10 +428,8 @@ function PlanningView() {
         start={moveStart}
         onStart={setMoveStart}
       />
-      <Button
+      <ToolbarButton
         variant={whatIf === null ? "outline" : "secondary"}
-        size="sm"
-        className="h-8"
         aria-pressed={whatIf !== null}
         disabled={whatIf === null && !canCall("planWhatIf")}
         onClick={() => {
@@ -456,23 +439,20 @@ function PlanningView() {
       >
         <FlaskConicalIcon />
         What if
-      </Button>
-      <Button variant="outline" size="sm" className="h-8" asChild>
+      </ToolbarButton>
+      <ToolbarButton asChild>
         <Link to="/planning/work-to" search={{ day: today }}>
           <PrinterIcon />
           Work-to
         </Link>
-      </Button>
-      <Button variant="outline" size="sm" className="h-8" asChild>
+      </ToolbarButton>
+      <ToolbarButton asChild>
         <Link to="/planning/morning">
           <SunriseIcon />
           Daily tasks
         </Link>
-      </Button>
-      <Button
-        variant="outline"
-        size="sm"
-        className="h-8"
+      </ToolbarButton>
+      <ToolbarButton
         onClick={() => {
           const first = lanes ? from : weekOf;
           downloadCsv(`planning-${first}-to-${to}.csv`, boardCsv(schedule, machines, first, to));
@@ -480,35 +460,13 @@ function PlanningView() {
       >
         <DownloadIcon />
         CSV
-      </Button>
+      </ToolbarButton>
       <div className={cn("flex items-center gap-1", lanes && "hidden")}>
-        <Button
-          variant="outline"
-          size="icon"
-          className="size-8"
-          aria-label="Previous week"
-          onClick={() => goTo(addDays(weekOf, -7))}
-        >
-          <ChevronLeftIcon />
-        </Button>
-        <Button
-          variant="outline"
-          size="sm"
-          className="h-8"
-          disabled={weekOf === thisWeek}
-          onClick={() => goTo(thisWeek)}
-        >
+        {arrow("Previous week", -7, <ChevronLeftIcon />)}
+        <ToolbarButton disabled={weekOf === thisWeek} onClick={() => goTo(thisWeek)}>
           This week
-        </Button>
-        <Button
-          variant="outline"
-          size="icon"
-          className="size-8"
-          aria-label="Next week"
-          onClick={() => goTo(addDays(weekOf, 7))}
-        >
-          <ChevronRightIcon />
-        </Button>
+        </ToolbarButton>
+        {arrow("Next week", 7, <ChevronRightIcon />)}
       </div>
     </div>
   );
@@ -601,9 +559,9 @@ function PlanningView() {
         schedule={whatIfPlan?.schedule ?? schedule}
         unplanned={whatIfPlan?.unplanned ?? unplanned}
         whatIf={whatIf && { onMove: tryMove }}
-        suggestions={loaded(suggestionsResult, noSuggestions)}
-        crew={loaded(crewResult, null)?.assignments ?? noCrew}
-        operators={loaded(operatorsResult, noOperators)}
+        suggestions={loaded(suggestionsResult, none)}
+        crew={loaded(crewResult, null)?.assignments ?? none}
+        operators={loaded(operatorsResult, none)}
         showAllMachines={showAll}
         weeks={weeks}
         layout={layout}
@@ -693,6 +651,10 @@ const LAYOUTS = [
   ["calendar", CalendarDaysIcon, "Calendar"],
   ["hours", ClockIcon, "Hours"],
 ] as const;
+
+const ToolbarButton = (props: ComponentProps<typeof Button>) => (
+  <Button variant="outline" size="sm" className="h-8" {...props} />
+);
 
 function ToolbarTick({
   id,

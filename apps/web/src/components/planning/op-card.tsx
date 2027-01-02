@@ -1,5 +1,6 @@
 import { Link } from "@tanstack/react-router";
 import { BanIcon, CalendarIcon, CheckIcon, LockIcon, PackageIcon } from "lucide-react";
+import type { ReactNode } from "react";
 import { Code } from "@/components/app/page";
 import { ItemFlags } from "@/components/item-flags";
 import {
@@ -50,6 +51,9 @@ interface CardProps {
 /** The customer's PO and the part, as much of them as the card shows. */
 const cardPart = (item: PlanItem) =>
   [item.customerPo && `PO ${item.customerPo}`, item.partNo].filter(Boolean).join(" · ");
+
+const partLine = (item: PlanItem) =>
+  item.description ? `${item.partNo} · ${item.description}` : item.partNo;
 
 const toMake = (item: PlanItem) => (item.remainingQty > 0 ? item.remainingQty : item.plannedQty);
 
@@ -266,10 +270,7 @@ export function LaneCard({ item, showMachine, className }: CardProps) {
         <PlannedTags item={item} showMachine={showMachine} />
       </span>
       {(item.partNo || item.description) && (
-        <span className="text-muted-foreground block truncate text-[11.5px]">
-          {item.partNo}
-          {item.description ? ` · ${item.description}` : ""}
-        </span>
+        <span className="text-muted-foreground block truncate text-[11.5px]">{partLine(item)}</span>
       )}
       <span className="mt-1.5 flex flex-wrap items-center gap-1.5 text-[11px] tabular">
         {item.plannedOn && (
@@ -361,8 +362,7 @@ export function DrawerCard({ item, className }: Omit<CardProps, "showMachine">) 
       </span>
       <span className="block text-muted-foreground truncate text-xs">
         <ItemFlags ids={item.flagIds} className="mr-1" />
-        {item.partNo}
-        {item.description ? ` · ${item.description}` : ""}
+        {partLine(item)}
       </span>
       <span className="block text-muted-foreground mt-1 flex items-center justify-between gap-2 text-[11px] tabular">
         <span>
@@ -398,7 +398,40 @@ export function CardDetails({ item }: { readonly item: PlanItem }) {
   const flags = flagsOf(item, today);
   const status = useBoardStatus(item.woNo);
   const step = stepSentence(item.step);
-  const fit = fitWarning(item);
+  const waits =
+    item.step?.waitsFor &&
+    (item.previousPlannedOn
+      ? ` (planned ${formatDate(item.previousPlannedOn)})`
+      : " (not planned)");
+  const lines: ReadonlyArray<readonly [text: ReactNode, look: string]> = [
+    [item.hold && holdText(item.hold), "font-semibold"],
+    [item.customerOnStop && "Customer on stop: nothing ships to them", "font-semibold"],
+    [
+      item.cadReady ? `CAD ready: ${cadReadyBy(item.cadReady)}` : "CAD not marked ready",
+      "opacity-90",
+    ],
+    [
+      hasNoSpeed(item) && "No run speed set for this step, so its hours are setup only",
+      "opacity-90",
+    ],
+    [step && `${step}${waits ?? ""}`, "font-medium"],
+    [
+      status &&
+        status.state !== "not_needed" &&
+        (boardShortText(item.board) ?? boardPlanText(status)),
+      "opacity-90",
+    ],
+    ...(status?.tooling ?? []).map((t) => [toolingStatusText(t), "opacity-90"] as const),
+    ...(status?.ink ?? []).map((t) => [inkStatusText(t), "opacity-90"] as const),
+    [
+      item.board &&
+        `${item.board.inStock ? "Board in stock" : "Board short"}: ${boardSummaryText(item.board)}`,
+      "opacity-90",
+    ],
+    [item.route && `Route ${item.route}`, "opacity-80"],
+    [fitWarning(item), "opacity-90"],
+    [flags.map((f) => flagLabel[f]).join(" · "), "font-semibold"],
+  ];
   return (
     <div className="space-y-1 py-0.5">
       <div className="flex items-center gap-2">
@@ -428,47 +461,13 @@ export function CardDetails({ item }: { readonly item: PlanItem }) {
         {formatDate(item.jobDueOn)}
         {item.dateLocked ? " · locked" : ""}
       </div>
-      {item.hold && <div className="font-semibold">{holdText(item.hold)}</div>}
-      {item.customerOnStop && (
-        <div className="font-semibold">Customer on stop: nothing ships to them</div>
-      )}
-      <div className="opacity-90">
-        {item.cadReady ? `CAD ready: ${cadReadyBy(item.cadReady)}` : "CAD not marked ready"}
-      </div>
-      {hasNoSpeed(item) && (
-        <div className="opacity-90">
-          No run speed set for this step, so its hours are setup only
-        </div>
-      )}
-      {step && (
-        <div className="font-medium">
-          {step}
-          {item.step?.waitsFor &&
-            (item.previousPlannedOn
-              ? ` (planned ${formatDate(item.previousPlannedOn)})`
-              : " (not planned)")}
-        </div>
-      )}
-      {status && status.state !== "not_needed" && (
-        <div className="opacity-90">{boardShortText(item.board) ?? boardPlanText(status)}</div>
-      )}
-      {[
-        ...(status?.tooling ?? []).map(toolingStatusText),
-        ...(status?.ink ?? []).map(inkStatusText),
-      ].map((text, i) => (
-        <div key={`${i}-${text}`} className="opacity-90">
-          {text}
-        </div>
-      ))}
-      {item.board && (
-        <div className="opacity-90">
-          {item.board.inStock ? "Board in stock" : "Board short"}: {boardSummaryText(item.board)}
-        </div>
-      )}
-      {item.route && <div className="opacity-80">Route {item.route}</div>}
-      {fit && <div className="opacity-90">{fit}</div>}
-      {flags.length > 0 && (
-        <div className="font-semibold">{flags.map((f) => flagLabel[f]).join(" · ")}</div>
+      {lines.map(
+        ([text, look], i) =>
+          text && (
+            <div key={i} className={look}>
+              {text}
+            </div>
+          ),
       )}
     </div>
   );

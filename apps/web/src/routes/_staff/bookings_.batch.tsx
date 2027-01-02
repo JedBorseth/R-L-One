@@ -85,15 +85,10 @@ export const Route = createFileRoute("/_staff/bookings_/batch")({
 interface Step
   extends Pick<
     MachineJob,
-    | "operationId"
-    | "woNo"
-    | "seq"
-    | "machineCode"
-    | "remainingQty"
-    | "plannedQty"
-    | "bookedQty"
-    | "raisedOn"
+    "operationId" | "woNo" | "seq" | "machineCode" | "remainingQty" | "plannedQty" | "bookedQty"
   > {
+  /** The day its job was raised: work made before it is asked about. */
+  readonly raisedOn: string | undefined;
   readonly item: string;
   /** The job's last step: completing it completes the job. */
   readonly last: boolean;

@@ -98,6 +98,12 @@ const LEGEND_STEP = new JobStep({ no: 1, of: 2, state: "current", waitsFor: null
 /** The calendar (machines by days), the lanes (a column per machine, jobs by day) or the hours. */
 export type PlanningLayout = "calendar" | "lanes" | "hours";
 
+const HOW_TO_DRAG = {
+  lanes: "Drag a job to another machine or place in the list, and pick the day it runs. ",
+  calendar:
+    "Drag jobs between days and machines, onto a job to run before it, or back to the drawer. ",
+};
+
 /** Where a card was when the planner picked it up, for the save to notice it has moved since. */
 const placeOf = (item: PlanItem) => ({
   plannedOn: item.plannedOn as IsoDate | null,
@@ -192,7 +198,7 @@ export function PlanningWorkspace({
 } & Pick<BoardContextValue, "isHidden" | "hiddenWhy" | "focus" | "onMoveDay">) {
   const move = useAtomSet(moveOperationAtom, { mode: "promiseExit" });
   const unplan = useAtomSet(unplanOperationAtom, { mode: "promiseExit" });
-  const plan = useAtomSet(planOperationAtom, { mode: "promiseExit" });
+  const planStep = useAtomSet(planOperationAtom, { mode: "promiseExit" });
   const setCrew = useAtomSet(setMachineCrewAtom, { mode: "promiseExit" });
   const copyCrew = useAtomSet(copyWeekCrewAtom, { mode: "promiseExit" });
   const accept = useSave(acceptPlanSuggestionsAtom, [productionKey], (exit) => {
@@ -244,22 +250,13 @@ export function PlanningWorkspace({
   });
 
   const byCode = useMemo(() => new Map(machines.map((m) => [m.code, m])), [machines]);
+  const plan = { today, machines, schedule, unplanned, pending, showAllMachines };
   const board = useMemo(
-    () =>
-      buildBoard({
-        weekOf,
-        weeks,
-        today,
-        machines,
-        schedule,
-        unplanned,
-        pending,
-        showAllMachines,
-      }),
+    () => buildBoard({ ...plan, weekOf, weeks }),
     [weekOf, today, machines, schedule, unplanned, pending, showAllMachines, weeks],
   );
   const lanes = useMemo(
-    () => buildLanes({ today, machines, schedule, unplanned, pending, showAllMachines }),
+    () => buildLanes(plan),
     [today, machines, schedule, unplanned, pending, showAllMachines],
   );
 
@@ -342,7 +339,7 @@ export function PlanningWorkspace({
       });
       return;
     }
-    const exit = await plan({
+    const exit = await planStep({
       payload: {
         operationId: item.operationId,
         plannedOn: item.plannedOn as IsoDate,
@@ -663,14 +660,9 @@ export function PlanningWorkspace({
                           : `Week of ${formatDate(weekOf)}`}
                   </h2>
                   <p className="text-muted-foreground mt-0.5 text-xs">
-                    {canMove && layout !== "hours"
-                      ? layout === "lanes"
-                        ? "Drag a job to another machine or place in the list, and pick the day it runs. "
-                        : "Drag jobs between days and machines, onto a job to run before it, or back to the drawer. "
-                      : ""}
                     {layout === "hours"
                       ? "Crew-hours: what each day's steps should take, done or not, against setup and running booked that day."
-                      : "Hours are crew-hours against each machine's day."}
+                      : `${canMove ? HOW_TO_DRAG[layout] : ""}Hours are crew-hours against each machine's day.`}
                   </p>
                 </div>
                 <div className="flex items-center gap-3">
@@ -933,37 +925,36 @@ function Figure({
   );
 }
 
+/** What a mark on the board means: `looks` is the mark itself. */
+const Mark = ({ looks, children }: { readonly looks: string; readonly children: ReactNode }) => (
+  <span className="flex items-center gap-1.5">
+    <span className={looks} /> {children}
+  </span>
+);
+
 function Legend() {
   return (
     <div className="text-muted-foreground mt-4 flex flex-wrap items-center gap-x-5 gap-y-2 text-xs">
-      <span className="flex items-center gap-1.5">
-        <span className="bg-brand/70 h-3 w-[3px] rounded-full" /> Planned
-      </span>
-      <span className="flex items-center gap-1.5">
-        <span className="bg-info h-3 w-[3px] rounded-full" /> Started
-      </span>
-      <span className="flex items-center gap-1.5">
-        <span className="bg-critical h-3 w-[3px] rounded-full" /> Late, behind, or planned before
-        its board, its outside work or its previous operation
-      </span>
+      <Mark looks="bg-brand/70 h-3 w-[3px] rounded-full">Planned</Mark>
+      <Mark looks="bg-info h-3 w-[3px] rounded-full">Started</Mark>
+      <Mark looks="bg-critical h-3 w-[3px] rounded-full">
+        Late, behind, or planned before its board, its outside work or its previous operation
+      </Mark>
       <StepLine step={LEGEND_STEP} className="text-xs" />
-      <span className="flex items-center gap-1.5">
-        <span className="bg-muted/50 border-muted-foreground/60 h-3 w-5 rounded-sm border border-dashed" />
+      <Mark looks="bg-muted/50 border-muted-foreground/60 h-3 w-5 rounded-sm border border-dashed">
         Later step: waits for the one it names
-      </span>
-      <span className="flex items-center gap-1.5">
-        <span className="bg-foreground/45 h-1 w-5 rounded-full" /> Load
+      </Mark>
+      <Mark looks="bg-foreground/45 h-1 w-5 rounded-full">
+        Load
         <span className="bg-warning ml-1 h-1 w-5 rounded-full" /> over 90%
         <span className="bg-critical ml-1 h-1 w-5 rounded-full" /> over capacity
-      </span>
-      <span className="flex items-center gap-1.5">
-        <span className="h-3 w-5 rounded-sm border bg-[repeating-linear-gradient(135deg,var(--color-muted-foreground)_0_1px,transparent_1px_4px)] opacity-40" />
+      </Mark>
+      <Mark looks="h-3 w-5 rounded-sm border bg-[repeating-linear-gradient(135deg,var(--color-muted-foreground)_0_1px,transparent_1px_4px)] opacity-40">
         Closed
-      </span>
-      <span className="flex items-center gap-1.5">
-        <span className="bg-muted h-3 w-5 rounded-sm border" />
+      </Mark>
+      <Mark looks="bg-muted h-3 w-5 rounded-sm border">
         Catch-up day: plan by hand; suggestions skip it
-      </span>
+      </Mark>
     </div>
   );
 }
