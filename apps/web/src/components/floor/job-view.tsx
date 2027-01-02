@@ -3,7 +3,6 @@ import type { FloorJob, FloorLineMachine, JobSheet, JobSheetOperation } from "@r
 import { itemNumber } from "@rl-one/domain/literals";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
 import {
-  ArrowLeftIcon,
   ArrowRightIcon,
   CheckIcon,
   ChevronRightIcon,
@@ -37,35 +36,28 @@ import { shortArrival } from "./arrived";
 import { FloorJobActions } from "./job-actions";
 import { JobFiles } from "./job-files";
 import { JobFlags } from "./job-flags";
-import { PrintJobSheetButton, PrintTagButton } from "./job-print";
-import { JobFacts } from "./job-queue";
+import { JobButton, PrintJobSheetButton, PrintTagButton } from "./job-print";
+import { dueInk, JobFacts } from "./job-queue";
 import { lastKnown } from "./live";
 import { minutesText } from "./pace";
 import { ProblemButton } from "./problem-button";
 import { RequestSheetsButton } from "./request-sheets";
 import { RunNotes } from "./run-notes";
 import { startProblems } from "./start-checks";
-import { bigButton, card, FloorDialog, pressCard } from "./touch";
+import { AllJobsButton, bigButton, card, FloorDialog, pressCard } from "./touch";
 import { ZoomPane } from "./zoom";
 
 /**
  * Everything on the job sheet that the machine is set up from, most needed first (Trello card
- * 102): the job, item, PO, customer and due date; where the job came from and goes next; the
- * CAD; the die and plates and where they are kept; how many; the notes, this item's notes for
- * next time; the drawing and its sizes, the board, packing, the route, and what has been booked
- * here; then the next jobs, so their tooling and board can be got ready. What `floorMachine`
- * already knows shows at once; the rest follows.
- *
- * Buttons for the job go in its toolbar (`JobToolbar`): pass more as `actions`.
+ * 102). What `floorMachine` already knows shows at once; the rest follows.
  */
 export function JobView({
   job,
   today,
   size,
   runningWoNo,
-  upNext = [],
-  operatorCode = null,
-  actions,
+  upNext,
+  operatorCode,
   onBack,
   onShowRunning,
   onOpen,
@@ -80,18 +72,16 @@ export function JobView({
   /** Another job's timer is running, so this one is only being looked at. */
   readonly runningWoNo: number | null;
   /** The next jobs on the machine after this one, to get ready. */
-  readonly upNext?: ReadonlyArray<FloorJob>;
+  readonly upNext: ReadonlyArray<FloorJob>;
   /** The operator picked on the tablet, for notes. */
-  readonly operatorCode?: string | null;
-  /** More buttons for the job's toolbar. */
-  readonly actions?: ReactNode;
+  readonly operatorCode: string | null;
   readonly onBack: () => void;
   readonly onShowRunning: () => void;
-  readonly onOpen?: (job: FloorJob) => void;
+  readonly onOpen: (job: FloorJob) => void;
   /** Moves the job to the end of today's list; absent when it is not on it. */
   readonly onSkip?: (() => void) | undefined;
   /** A problem was reported with the machine stopped. */
-  readonly onStopped?: (() => void) | undefined;
+  readonly onStopped: () => void;
   /** Issue board, which the controls open too. */
   readonly issue: {
     readonly open: boolean;
@@ -104,8 +94,8 @@ export function JobView({
   const sheet = lastKnown(result)?.value ?? null;
   const board = useBoardStatus(job.woNo);
   const canIssue = useAccess().canCall("issueMaterial");
-  const tone = dueTone(job.jobDueOn, job.jobStatus, today);
   const came = shortArrival(job, sheet);
+  const specNo = sheet?.specNo ?? job.specNo;
   const notes = [
     job.specialRequirements,
     job.jobNotes,
@@ -130,14 +120,7 @@ export function JobView({
 
       <header className={cn(card, "space-y-5 p-5")}>
         <div className="flex items-start gap-4">
-          <Button
-            variant="outline"
-            className="size-16 shrink-0 rounded-xl"
-            aria-label="All jobs"
-            onClick={onBack}
-          >
-            <ArrowLeftIcon className="size-7" />
-          </Button>
+          <AllJobsButton onClick={onBack} />
           <div className="min-w-0 flex-1 space-y-1">
             <h2 className="flex flex-wrap items-center gap-x-3 text-3xl font-semibold tracking-[-0.02em]">
               <span>
@@ -174,12 +157,7 @@ export function JobView({
             {job.customerName ?? "Stock job"}
           </Detail>
           <Detail label="Due">
-            <span
-              className={cn(
-                tone === "critical" && "text-critical-ink",
-                tone === "warning" && "text-warning-ink",
-              )}
-            >
+            <span className={dueInk(dueTone(job.jobDueOn, job.jobStatus, today))}>
               {formatDate(job.jobDueOn)}
             </span>
             <span className="text-muted-foreground block text-base font-normal">
@@ -218,26 +196,22 @@ export function JobView({
 
       <RouteStrip job={job} sheet={sheet} />
 
-      <JobToolbar>
+      <div
+        role="toolbar"
+        aria-label="Job"
+        className="grid grid-cols-1 gap-3 empty:hidden sm:grid-cols-2 xl:grid-cols-4 [&>*]:w-full"
+      >
         <PrintJobSheetButton job={job} />
         <PrintTagButton job={job} />
         {onSkip && (
-          <Button
-            variant="outline"
-            className={cn(bigButton, "bg-card h-auto min-h-16 flex-col items-start gap-0 py-2")}
+          <JobButton
+            icon={SkipForwardIcon}
+            label="Skip for now"
+            detail="To the end of today's list"
             onClick={onSkip}
-          >
-            <span className="flex items-center gap-2">
-              <SkipForwardIcon />
-              Skip for now
-            </span>
-            <span className="text-muted-foreground text-sm font-normal">
-              To the end of today's list
-            </span>
-          </Button>
+          />
         )}
-        {actions}
-      </JobToolbar>
+      </div>
 
       {/* The CAD comes before everything else the machine is set up from. */}
       {(sheet !== null || AsyncResult.isFailure(result)) && (
@@ -285,9 +259,9 @@ export function JobView({
         </section>
       )}
 
-      {(sheet?.specNo ?? job.specNo) && (
+      {specNo && (
         <RunNotes
-          specNo={(sheet?.specNo ?? job.specNo)!}
+          specNo={specNo}
           machineCode={job.machineCode}
           woNo={job.woNo}
           operatorCode={operatorCode}
@@ -295,7 +269,18 @@ export function JobView({
       )}
 
       {sheet ? (
-        <JobSheetCards job={job} sheet={sheet} />
+        <>
+          <MakeCard sheet={sheet} />
+          <div className="grid gap-4 sm:grid-cols-2">
+            <BoardCard sheet={sheet} />
+            <PackingCard sheet={sheet} />
+          </div>
+          <RouteCard
+            operations={sheet.operations}
+            here={job.seq}
+            waitsFor={job.step?.waitsFor?.no}
+          />
+        </>
       ) : AsyncResult.isFailure(result) ? (
         <p className={cn(card, "text-muted-foreground p-5 text-lg")}>
           The drawing, board and route could not be loaded. Use the printed job sheet; they come
@@ -310,22 +295,6 @@ export function JobView({
       <Booked operationId={job.operationId} />
       {upNext.length > 0 && <UpNext jobs={upNext} onOpen={onOpen} />}
     </article>
-  );
-}
-
-/**
- * The job's buttons, side by side, wrapping on a narrow screen: print, skip, and whatever else
- * a job needs (pass it to `JobView` as `actions`).
- */
-export function JobToolbar({ children }: { readonly children: ReactNode }) {
-  return (
-    <div
-      role="toolbar"
-      aria-label="Job"
-      className="grid grid-cols-1 gap-3 empty:hidden sm:grid-cols-2 xl:grid-cols-4 [&>*]:w-full"
-    >
-      {children}
-    </div>
   );
 }
 
@@ -346,8 +315,13 @@ function Detail({
   );
 }
 
+interface RoutePlace {
+  readonly code: string;
+  readonly description?: string;
+}
+
 /** A step of the route as the strip names it. */
-const stepPlace = (op: JobSheetOperation | undefined) =>
+const stepPlace = (op: JobSheetOperation | undefined): RoutePlace | null =>
   op === undefined
     ? null
     : op.outsideProcess !== null
@@ -363,21 +337,15 @@ function RouteStrip({ job, sheet }: { readonly job: FloorJob; readonly sheet: Jo
   const at = ops.findIndex((o) => o.seq === job.seq);
   const before = at > 0 ? ops[at - 1] : undefined;
   const after = at >= 0 ? ops[at + 1] : undefined;
-  const from =
-    sheet === null
-      ? job.previousMachineCode && { code: job.previousMachineCode, description: "" }
-      : stepPlace(before);
-  const next =
-    sheet === null
-      ? job.nextMachineCode !== undefined
-        ? job.nextMachineCode === null
-          ? null
-          : {
-              code: job.nextMachineCode === "outwork" ? "Outwork" : job.nextMachineCode,
-              description: "",
-            }
-        : undefined
-      : stepPlace(after);
+  // Until the route has loaded, what the list of jobs says.
+  const { previousMachineCode: previous, nextMachineCode: following } = job;
+  const from = sheet ? stepPlace(before) : previous ? { code: previous } : null;
+  const unknown = sheet === null && following === undefined;
+  const next = sheet
+    ? stepPlace(after)
+    : following
+      ? { code: following === "outwork" ? "Outwork" : following }
+      : null;
   return (
     <nav
       aria-label="Where the job goes"
@@ -385,8 +353,8 @@ function RouteStrip({ job, sheet }: { readonly job: FloorJob; readonly sheet: Jo
     >
       <Place
         label="Came from"
-        place={from || null}
-        // Until the route has loaded only a first step is known to be one.
+        place={from}
+        // Until then only a first step is known to be one.
         empty={sheet === null && job.step?.no !== 1 ? "…" : "First step: the board"}
         detail={
           before
@@ -399,15 +367,15 @@ function RouteStrip({ job, sheet }: { readonly job: FloorJob; readonly sheet: Jo
       <ArrowRightIcon className="text-muted-foreground size-7 self-center" aria-hidden />
       <Place
         label="You are here"
-        place={{ code: job.machineCode, description: "" }}
+        place={{ code: job.machineCode }}
         here
         detail={`${formatInteger(job.bookedQty)} of ${formatInteger(job.plannedQty)} booked`}
       />
       <ArrowRightIcon className="text-muted-foreground size-7 self-center" aria-hidden />
       <Place
         label="Goes to"
-        place={next === undefined ? null : next}
-        empty={next === undefined ? "…" : "Last step: book to stock"}
+        place={next}
+        empty={unknown ? "…" : "Last step: book to stock"}
         detail={after?.plannedOn ? `Planned ${formatDate(after.plannedOn)}` : undefined}
       />
     </nav>
@@ -422,17 +390,18 @@ function Place({
   here = false,
 }: {
   readonly label: string;
-  readonly place: { readonly code: string; readonly description: string } | null;
+  readonly place: RoutePlace | null;
   readonly empty?: string;
   readonly detail?: string | undefined;
   readonly here?: boolean;
 }) {
+  const quiet = here ? "opacity-85" : "text-muted-foreground";
   return (
     <div
       data-testid={`route-${label.toLowerCase().replaceAll(" ", "-")}`}
       className={cn("min-w-0 rounded-xl px-3 py-2", here && "bg-primary text-primary-foreground")}
     >
-      <p className={cn("text-base", here ? "opacity-85" : "text-muted-foreground")}>{label}</p>
+      <p className={cn("text-base", quiet)}>{label}</p>
       {place ? (
         <p className="truncate text-2xl font-semibold">
           <span className="font-mono">{place.code}</span>
@@ -441,11 +410,7 @@ function Place({
       ) : (
         <p className="truncate text-lg font-medium">{empty}</p>
       )}
-      {detail && (
-        <p className={cn("truncate text-base", here ? "opacity-85" : "text-muted-foreground")}>
-          {detail}
-        </p>
-      )}
+      {detail && <p className={cn("truncate text-base", quiet)}>{detail}</p>}
     </div>
   );
 }
@@ -453,13 +418,9 @@ function Place({
 /** The die and plates the job runs with, and where each is kept (Trello card 102). */
 function ToolingCard({ sheet }: { readonly sheet: JobSheet }) {
   const tools = [
-    ...(sheet.dieCut && sheet.dieRef
-      ? [{ kind: "Die", number: sheet.dieRef, location: sheet.dieLocation }]
-      : []),
-    ...(sheet.printRef
-      ? [{ kind: "Print plate", number: sheet.printRef, location: sheet.plateLocation }]
-      : []),
-  ];
+    { kind: "Die", number: sheet.dieCut && sheet.dieRef, location: sheet.dieLocation },
+    { kind: "Print plate", number: sheet.printRef, location: sheet.plateLocation },
+  ].filter((t) => t.number);
   if (tools.length === 0) return null;
   return (
     <section aria-label="Die and plates" className={cn(card, "grid gap-4 p-5 sm:grid-cols-2")}>
@@ -488,7 +449,7 @@ function UpNext({
   onOpen,
 }: {
   readonly jobs: ReadonlyArray<FloorJob>;
-  readonly onOpen: ((job: FloorJob) => void) | undefined;
+  readonly onOpen: (job: FloorJob) => void;
 }) {
   return (
     <section aria-label="Up next" className={cn(card, "space-y-2 p-5")}>
@@ -498,8 +459,7 @@ function UpNext({
           <li key={j.operationId}>
             <button
               type="button"
-              disabled={onOpen === undefined}
-              onClick={() => onOpen?.(j)}
+              onClick={() => onOpen(j)}
               className={cn(pressCard, "bg-muted/40 flex w-full items-center gap-3 p-3")}
             >
               <span className="min-w-0 flex-1 space-y-0.5">
@@ -518,19 +478,6 @@ function UpNext({
         ))}
       </ol>
     </section>
-  );
-}
-
-function JobSheetCards({ job, sheet }: { readonly job: FloorJob; readonly sheet: JobSheet }) {
-  return (
-    <>
-      <MakeCard sheet={sheet} />
-      <div className="grid gap-4 sm:grid-cols-2">
-        <BoardCard sheet={sheet} />
-        <PackingCard sheet={sheet} />
-      </div>
-      <RouteCard operations={sheet.operations} here={job.seq} waitsFor={job.step?.waitsFor?.no} />
-    </>
   );
 }
 
@@ -660,10 +607,10 @@ function BoardCard({ sheet }: { readonly sheet: JobSheet }) {
             label="Sheets needed"
             detail={
               [
-                board.numberUp > 1 ? `${board.numberUp} out of each` : "",
-                board.rest ? `and ${restBoardText(board.rest)}` : "",
+                board.numberUp > 1 && `${board.numberUp} out of each`,
+                board.rest && `and ${restBoardText(board.rest)}`,
               ]
-                .filter((text) => text !== "")
+                .filter(Boolean)
                 .join(", ") || undefined
             }
           >
@@ -833,17 +780,18 @@ function Booked({ operationId }: { readonly operationId: number }) {
             b,
             (code) => operators.find((o) => o.code === code)?.description || code,
           );
+          const counted = b.goodQty !== 0 || b.scrapQty !== 0;
           return (
             <li key={b.id} className="flex items-baseline justify-between gap-4 py-3 text-lg">
               <span>
                 <span className="font-semibold tabular">
-                  {b.goodQty !== 0 || b.scrapQty !== 0
+                  {counted
                     ? `${formatInteger(b.goodQty)} good${
                         b.scrapQty !== 0 ? `, ${formatInteger(b.scrapQty)} scrap` : ""
                       }`
                     : hours.join(", ") || "Finished"}
                 </span>
-                {(b.goodQty !== 0 || b.scrapQty !== 0) && hours.length > 0 && (
+                {counted && hours.length > 0 && (
                   <span className="text-muted-foreground"> in {hours.join(", ")}</span>
                 )}
               </span>

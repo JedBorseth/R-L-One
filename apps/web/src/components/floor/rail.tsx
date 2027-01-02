@@ -38,6 +38,9 @@ export function RailButtons({
   );
 }
 
+/** The one most likely to be pressed next. */
+export const wideButton = "col-span-2 min-h-24 short:min-h-18";
+
 /**
  * Time on the step so far, by kind: booked, kept by timers stopped for now, and the running
  * timer's.
@@ -45,11 +48,9 @@ export function RailButtons({
 export function BookedHours({
   job,
   running,
-  className,
 }: {
   readonly job: FloorJob;
   readonly running?: { readonly kind: TimerKind; readonly seconds: number };
-  readonly className?: string;
 }) {
   const booked: Record<TimerKind, number> = {
     setup: job.setupHours + job.heldSetupSeconds / 3600,
@@ -59,10 +60,7 @@ export function BookedHours({
   return (
     <dl
       aria-label="Time on this job"
-      className={cn(
-        "max-sm:hidden short:wide:hidden grid grid-cols-3 gap-2 border-t border-current/15 pt-3",
-        className,
-      )}
+      className="max-sm:hidden short:wide:hidden grid grid-cols-3 gap-2 border-t border-current/15 pt-3"
     >
       {(["setup", "run", "down"] as const).map((kind) => (
         <div key={kind}>

@@ -48,8 +48,8 @@ export function JobQueue({
 }: {
   readonly machine: FloorMachine;
   readonly onOpen: (job: FloorJob) => void;
-  /** Saves today's run order; true once saved. Absent, the order can't be changed here. */
-  readonly onSaveOrder?: (operationIds: ReadonlyArray<number>) => Promise<boolean>;
+  /** Saves today's run order; true once saved. */
+  readonly onSaveOrder: (operationIds: ReadonlyArray<number>) => Promise<boolean>;
 }) {
   const { timer, timedJob, today } = machine;
   const timed = new Set(machine.timers.map((t) => t.operationId));
@@ -60,14 +60,13 @@ export function JobQueue({
   const later = machine.upcoming.filter((j) => !timed.has(j.operationId));
   const sizeOf = lineSize(machine);
   const left = workLeft(now);
-  const canArrange = useAccess().canCall("reorderFloorJobs") && onSaveOrder !== undefined;
+  const canArrange = useAccess().canCall("reorderFloorJobs");
   // The order being put together, by operation; null while not arranging.
   const [arranging, setArranging] = useState<ReadonlyArray<number> | null>(null);
   const [saving, setSaving] = useState(false);
-  const save = async () => {
-    if (arranging === null || !onSaveOrder) return;
+  const save = async (order: ReadonlyArray<number>) => {
     setSaving(true);
-    const saved = await onSaveOrder(arranging);
+    const saved = await onSaveOrder(order);
     setSaving(false);
     if (saved) setArranging(null);
   };
@@ -84,19 +83,18 @@ export function JobQueue({
         today={today}
         saving={saving}
         onChange={(jobs) => setArranging(jobs.map((j) => j.operationId))}
-        onSave={() => void save()}
+        onSave={() => void save(arranging)}
         onCancel={() => setArranging(null)}
       />
     );
   }
+  const listed = { today, sizeOf, onOpen };
   return (
     <div className="space-y-4">
       <div className="flex items-center justify-between gap-4">
         <div className="min-w-0">
           <h2 className="text-2xl font-semibold tracking-[-0.02em]">
-            {now.length === 0
-              ? "Nothing left for today"
-              : `${now.length} ${now.length === 1 ? "job" : "jobs"} for today`}
+            {now.length === 0 ? "Nothing left for today" : `${jobsText(now.length)} for today`}
           </h2>
           <p className="text-muted-foreground flex flex-wrap items-center gap-x-2 text-base">
             {now.length > 0 && (
@@ -155,13 +153,7 @@ export function JobQueue({
 
       <section aria-label="To run now" className="space-y-2">
         {now.length > 0 ? (
-          <ol className="grid grid-cols-1 gap-2">
-            {now.map((job, i) => (
-              <li key={job.operationId}>
-                <JobCard job={job} today={today} place={i + 1} size={sizeOf(job)} onOpen={onOpen} />
-              </li>
-            ))}
-          </ol>
+          <JobList jobs={now} numbered {...listed} />
         ) : (
           <p className={cn(card, "text-muted-foreground p-5 text-lg")}>
             {timer ? "Nothing else is planned" : "Nothing is planned"} on this machine for today.
@@ -171,45 +163,72 @@ export function JobQueue({
       </section>
 
       {shipped.length > 0 && (
-        <section aria-label="Order already shipped" className="space-y-2">
-          <h3 className="text-muted-foreground flex items-baseline justify-between gap-3 pt-2 text-lg font-semibold">
-            Order already shipped
-            <span className="text-base font-normal tabular">
-              {shipped.length} {shipped.length === 1 ? "job" : "jobs"}: ask the office before
-              running
-            </span>
-          </h3>
-          <ol className="grid grid-cols-1 gap-2">
-            {shipped.map((job) => (
-              <li key={job.operationId}>
-                <JobCard job={job} today={today} size={sizeOf(job)} onOpen={onOpen} />
-              </li>
-            ))}
-          </ol>
-        </section>
+        <LaterSection
+          title="Order already shipped"
+          aside={`${jobsText(shipped.length)}: ask the office before running`}
+        >
+          <JobList jobs={shipped} {...listed} />
+        </LaterSection>
       )}
 
       {byDay(later).map(([day, jobs]) => (
-        <section key={day} aria-label={dayHeading(day, today)} className="space-y-2">
-          <h3 className="text-muted-foreground flex items-baseline justify-between gap-3 pt-2 text-lg font-semibold">
-            {dayHeading(day, today)}
-            <span className="text-base font-normal tabular">
-              {jobs.length} {jobs.length === 1 ? "job" : "jobs"}
-              {workTimeText(workLeft(jobs)) && <> · {workTimeText(workLeft(jobs))}</>}
-            </span>
-          </h3>
-          <ol className="grid grid-cols-1 gap-2">
-            {jobs.map((job) => (
-              <li key={job.operationId}>
-                <JobCard job={job} today={today} size={sizeOf(job)} onOpen={onOpen} />
-              </li>
-            ))}
-          </ol>
-        </section>
+        <LaterSection
+          key={day}
+          title={dayHeading(day, today)}
+          aside={[jobsText(jobs.length), workTimeText(workLeft(jobs))].filter(Boolean).join(" · ")}
+        >
+          <JobList jobs={jobs} {...listed} />
+        </LaterSection>
       ))}
     </div>
   );
 }
+
+function LaterSection({
+  title,
+  aside,
+  children,
+}: {
+  readonly title: string;
+  readonly aside: string;
+  readonly children: ReactNode;
+}) {
+  return (
+    <section aria-label={title} className="space-y-2">
+      <h3 className="text-muted-foreground flex items-baseline justify-between gap-3 pt-2 text-lg font-semibold">
+        {title}
+        <span className="text-base font-normal tabular">{aside}</span>
+      </h3>
+      {children}
+    </section>
+  );
+}
+
+function JobList({
+  jobs,
+  numbered = false,
+  sizeOf,
+  ...card
+}: {
+  readonly jobs: ReadonlyArray<FloorJob>;
+  /** Today's, each with its turn. */
+  readonly numbered?: boolean;
+  readonly sizeOf: ReturnType<typeof lineSize>;
+  readonly today: string;
+  readonly onOpen: (job: FloorJob) => void;
+}) {
+  return (
+    <ol className="grid grid-cols-1 gap-2">
+      {jobs.map((job, i) => (
+        <li key={job.operationId}>
+          <JobCard job={job} place={numbered ? i + 1 : undefined} size={sizeOf(job)} {...card} />
+        </li>
+      ))}
+    </ol>
+  );
+}
+
+export const jobsText = (count: number) => `${count} ${count === 1 ? "job" : "jobs"}`;
 
 /**
  * Which of the line's machines a job runs on (the Jumbo's small, medium or large); null on a
@@ -224,7 +243,7 @@ export const lineSize = (machine: FloorMachine) => (job: FloorJob) =>
     : null;
 
 /** Minutes a step still needs: its setup unless one was booked, and its run at speed. */
-export const minutesLeft = (job: FloorJob) =>
+const minutesLeft = (job: FloorJob) =>
   job.runSpeed > 0
     ? (job.setupHours > 0 ? 0 : job.setupMinutes) + (job.remainingQty / job.runSpeed) * 60
     : null;
@@ -241,7 +260,7 @@ export const workLeft = (jobs: ReadonlyArray<FloorJob>) => ({
  * time set". Empty when there is no work.
  */
 export const workTimeText = ({ minutes, untimed }: ReturnType<typeof workLeft>): string => {
-  const jobs = `${untimed} ${untimed === 1 ? "job" : "jobs"} with no time set`;
+  const jobs = `${jobsText(untimed)} with no time set`;
   if (minutes <= 0) return untimed > 0 ? jobs : "";
   return `about ${minutesText(minutes)}${untimed > 0 ? ` + ${jobs}` : ""}`;
 };
@@ -280,19 +299,14 @@ const sheetSize = (width16ths: number | null, length16ths: number | null) =>
   width16ths && length16ths ? { width16ths, length16ths } : null;
 
 /** What a machine is set up with for a job: its sheet, board, die and print. */
-export function JobFacts({ job, className }: { readonly job: FloorJob; className?: string }) {
+export function JobFacts({ job }: { readonly job: FloorJob }) {
   const board = job.board && job.board.state !== "not_needed" ? job.board : null;
   const press = sheetSize(job.sheetWidth16ths, job.sheetLength16ths);
   // The sheet to fetch, as the forklift and the job's Board card say it: a stock sheet or an
   // order sheet can be larger than the one the machine runs.
   const sheet = (board && sheetSize(board.sheetWidth16ths, board.sheetLength16ths)) ?? press;
   return (
-    <span
-      className={cn(
-        "flex flex-wrap items-center gap-x-4 gap-y-0.5 text-base empty:hidden",
-        className,
-      )}
-    >
+    <span className="flex flex-wrap items-center gap-x-4 gap-y-0.5 text-base empty:hidden">
       {sheet && <Fact label="Sheet">{sheetText(sheet)}</Fact>}
       {sheet && press && sheetText(press) !== sheetText(sheet) && (
         <Fact label="Cut to">{sheetText(press)}</Fact>
@@ -313,6 +327,10 @@ export function JobFacts({ job, className }: { readonly job: FloorJob; className
   );
 }
 
+/** The ink of a due date that wants watching. */
+export const dueInk = (tone: ReturnType<typeof dueTone>) =>
+  tone === "critical" ? "text-critical-ink" : tone === "warning" ? "text-warning-ink" : undefined;
+
 function JobCard({
   job,
   today,
@@ -323,7 +341,7 @@ function JobCard({
   readonly job: FloorJob;
   readonly today: string;
   /** Its turn today; a later day's job has none. */
-  readonly place?: number;
+  readonly place: number | undefined;
   /** Which of the line's machines it runs on, on a line of several. */
   readonly size: FloorLineMachine | null;
   readonly onOpen: (job: FloorJob) => void;
@@ -402,11 +420,7 @@ function JobCard({
         <span
           className={cn(
             "block text-base font-medium first-letter:uppercase",
-            tone === "critical"
-              ? "text-critical-ink"
-              : tone === "warning"
-                ? "text-warning-ink"
-                : "text-muted-foreground",
+            dueInk(tone) ?? "text-muted-foreground",
           )}
         >
           {dueIn(job.jobDueOn, today)}
@@ -451,8 +465,7 @@ function ArrangeList({
     onChange(next);
   };
   const onDragEnd = ({ active, over }: DragEndEvent) => {
-    if (!over) return;
-    move(Number(active.id), Number(over.id));
+    if (over) move(Number(active.id), Number(over.id));
   };
   return (
     <section aria-label="Change today's order" className="space-y-4">
@@ -554,24 +567,23 @@ function ArrangeRow({
           {job.dieRef && <> · die {job.dieRef}</>}
         </span>
       </span>
-      <Button
-        variant="outline"
-        className={arrow}
-        aria-label={`Move job ${job.woNo} up`}
-        disabled={index === 0}
-        onClick={() => onMove(index - 1)}
-      >
-        <ArrowUpIcon className="size-7" />
-      </Button>
-      <Button
-        variant="outline"
-        className={arrow}
-        aria-label={`Move job ${job.woNo} down`}
-        disabled={last}
-        onClick={() => onMove(index + 1)}
-      >
-        <ArrowDownIcon className="size-7" />
-      </Button>
+      {(
+        [
+          ["up", ArrowUpIcon, index - 1, index === 0],
+          ["down", ArrowDownIcon, index + 1, last],
+        ] as const
+      ).map(([way, Icon, to, disabled]) => (
+        <Button
+          key={way}
+          variant="outline"
+          className={arrow}
+          aria-label={`Move job ${job.woNo} ${way}`}
+          disabled={disabled}
+          onClick={() => onMove(to)}
+        >
+          <Icon className="size-7" />
+        </Button>
+      ))}
       <Button
         variant="outline"
         className={cn(arrow, "w-auto px-3 text-base")}

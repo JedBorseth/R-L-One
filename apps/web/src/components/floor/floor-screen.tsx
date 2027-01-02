@@ -45,7 +45,7 @@ import { lastKnown, useCatchUp, useScreenAwake } from "./live";
 import { MachinePicker } from "./machine-picker";
 import { NoticeAlert } from "./notice-alert";
 import { OperatorDialog } from "./operator-dialog";
-import { type RailRequest, RunningRail } from "./running-rail";
+import { type RailRequest, RunningRail, refusalTag } from "./running-rail";
 import { SaidNotice, useSaid } from "./said";
 import { DowntimeDialog } from "./timer-dialogs";
 import { ComingUpCard, TodayCard } from "./today-card";
@@ -93,6 +93,8 @@ export function FloorScreen({
     />
   );
 }
+
+const headerButton = cn(bigButton, "bg-card h-14 px-5");
 
 function MachineScreen({
   machineCode,
@@ -173,7 +175,7 @@ function MachineScreen({
           <WallClock onOpen={line ? () => setCalendar(true) : undefined} />
           <Button
             variant="outline"
-            className={cn(bigButton, "bg-card h-14 px-4")}
+            className={cn(headerButton, "px-4")}
             aria-label="Search"
             title="Search (Ctrl+K)"
             disabled={line === null}
@@ -187,7 +189,7 @@ function MachineScreen({
           {canHandOver && (
             <Button
               variant="outline"
-              className={cn(bigButton, "bg-card h-14 px-5")}
+              className={headerButton}
               onClick={() => setRailRequest("handover")}
             >
               <UserPenIcon />
@@ -199,10 +201,10 @@ function MachineScreen({
               <UserIcon className="size-6" />
               {operator.name}
             </span>
-          ) : known?.value.timer || !canCall("startTimer") ? null : (
+          ) : line?.timer || !canCall("startTimer") ? null : (
             <Button
               variant="outline"
-              className={cn(bigButton, "bg-card h-14 px-5")}
+              className={headerButton}
               disabled={!operator.ready}
               onClick={() => operator.ask(null)}
             >
@@ -278,15 +280,8 @@ function MachineScreen({
   );
 }
 
-const clockFormat = businessFormat("en-CA", {
-  hour: "numeric",
-  minute: "2-digit",
-});
-const dateFormat = businessFormat("en-CA", {
-  weekday: "short",
-  month: "short",
-  day: "numeric",
-});
+const clockFormat = businessFormat("en-CA", { hour: "numeric", minute: "2-digit" });
+const dateFormat = businessFormat("en-CA", { weekday: "short", month: "short", day: "numeric" });
 
 /** Jobs the tablet lists on each day, for the calendar. */
 const jobsByDay = (machine: FloorMachine) => {
@@ -377,9 +372,6 @@ interface NothingToRun {
   readonly booked?: number;
 }
 
-const isTagged = (failure: unknown, tag: string) =>
-  typeof failure === "object" && failure !== null && "_tag" in failure && failure._tag === tag;
-
 function MachineBody({
   machine,
   fetchedAt,
@@ -445,16 +437,15 @@ function MachineBody({
   const railJob = asking
     ? (timedJobs.find((j) => j.operationId === asking.timer.operationId) ?? asking.job)
     : timedJob;
-  // The list is fresher than the job as it was opened; a job nobody planned is not in it.
   const done = typeof pane === "object" && "nothingToRun" in pane ? pane : null;
-  const job =
-    pane === "queue" || (typeof pane === "object" && "nothingToRun" in pane)
-      ? null
-      : pane === "running"
-        ? timedJob
-        : ([...timedJobs, ...machine.jobs, ...machine.upcoming].find(
-            (j) => j.operationId === pane.operationId,
-          ) ?? pane);
+  const openedJob = typeof pane === "object" && "operationId" in pane ? pane : null;
+  // The list is fresher than the job as it was opened; a job nobody planned is not in it.
+  const listedJob =
+    openedJob &&
+    [...timedJobs, ...machine.jobs, ...machine.upcoming].find(
+      (j) => j.operationId === openedJob.operationId,
+    );
+  const job = pane === "running" ? timedJob : (listedJob ?? openedJob);
   // A multi-op step can be timed beside the multi-op steps already running (WIPm003).
   const startsBeside =
     job !== null &&
@@ -467,13 +458,16 @@ function MachineBody({
   // Issue board, opened from the job or from the controls, which say that it has none.
   const [issuing, setIssuing] = useState<number | null>(null);
   if (issuing !== null && issuing !== job?.woNo) setIssuing(null);
+  const showTimer = (id: number) => {
+    setFocusId(id);
+    setPane("running");
+  };
+  const timerOf = (step: FloorJob) => timers.find((t) => t.operationId === step.operationId);
   const openJob = (next: FloorJob) => {
     setError(null);
-    const running = timers.find((t) => t.operationId === next.operationId);
-    if (running) {
-      setFocusId(running.id);
-      setPane("running");
-    } else setPane(next);
+    const running = timerOf(next);
+    if (running) showTimer(running.id);
+    else setPane(next);
   };
   // Another job starts from its top.
   const scroller = useRef<HTMLDivElement>(null);
@@ -482,52 +476,40 @@ function MachineBody({
     if (shown !== null || scroller.current) scroller.current?.scrollTo({ top: 0 });
   }, [shown]);
 
+  const lookUp = (woNo: number) => find({ payload: { machineCode: machine.machineCode, woNo } });
   /** Opens a job by its number, running or not. The reason when it can't. */
   const openNumber = async (woNo: number): Promise<string | null> => {
     const running = timers.find((t) => t.woNo === woNo);
     if (running) {
-      setFocusId(running.id);
-      setPane("running");
+      showTimer(running.id);
       return null;
     }
-    const exit = await find({ payload: { machineCode: machine.machineCode, woNo } });
-    if (Exit.isSuccess(exit)) {
-      openJob(exit.value);
-      return null;
-    }
-    const failure = Cause.squash(exit.cause);
-    if (isTagged(failure, "InvalidState")) {
+    const exit = await lookUp(woNo);
+    if (Exit.isSuccess(exit)) openJob(exit.value);
+    else if (refusalTag(exit) === "InvalidState") {
       setPane({ nothingToRun: woNo, reason: describeFailure(exit) });
-      return null;
+    } else {
+      return refusalTag(exit) === "NotFound" ? `Job ${woNo} was not found.` : describeFailure(exit);
     }
-    return isTagged(failure, "NotFound") ? `Job ${woNo} was not found.` : describeFailure(exit);
+    return null;
   };
 
   // A job opened from the lists that is no longer in them was cancelled, held or finished on
   // another screen: look it up again, and say so when there is nothing to run.
-  const recheck = async (opened: FloorJob) => {
-    const exit = await find({
-      payload: { machineCode: machine.machineCode, woNo: opened.woNo },
-    });
-    if (Exit.isSuccess(exit)) return;
-    if (!isTagged(Cause.squash(exit.cause), "InvalidState")) return;
+  const recheck = async ({ woNo, operationId }: FloorJob) => {
+    const exit = await lookUp(woNo);
+    if (Exit.isSuccess(exit) || refusalTag(exit) !== "InvalidState") return;
     const reason = describeFailure(exit);
     setPane((now) =>
-      typeof now === "object" && "operationId" in now && now.operationId === opened.operationId
-        ? { nothingToRun: opened.woNo, reason }
+      typeof now === "object" && "operationId" in now && now.operationId === operationId
+        ? { nothingToRun: woNo, reason }
         : now,
     );
   };
   const wasListed = useRef<number | null>(null);
-  const openedJob = typeof pane === "object" && "operationId" in pane ? pane : null;
-  const listed =
-    openedJob !== null &&
-    [...timedJobs, ...machine.jobs, ...machine.upcoming].some(
-      (j) => j.operationId === openedJob.operationId,
-    );
   useEffect(() => {
     if (openedJob === null) wasListed.current = null;
-    else if (listed) wasListed.current = openedJob.operationId;
+    else if (listedJob) wasListed.current = openedJob.operationId;
     else if (wasListed.current === openedJob.operationId) {
       wasListed.current = null;
       void recheck(openedJob);
@@ -537,9 +519,9 @@ function MachineBody({
   /** After the last of a job was booked here: its next step on this machine, or its stock. */
   const afterFinishing = async (woNo: number, booked: number) => {
     setPane("queue");
-    const exit = await find({ payload: { machineCode: machine.machineCode, woNo } });
+    const exit = await lookUp(woNo);
     if (Exit.isSuccess(exit)) setPane(exit.value);
-    else if (isTagged(Cause.squash(exit.cause), "InvalidState")) {
+    else if (refusalTag(exit) === "InvalidState") {
       setPane({ nothingToRun: woNo, reason: null, booked });
     }
   };
@@ -576,8 +558,7 @@ function MachineBody({
       return;
     }
     setDowntime(null);
-    setFocusId(exit.value.id);
-    setPane("running");
+    showTimer(exit.value.id);
     const at = Date.now();
     setBegun({ timer: exit.value, job: target, at });
     setChangedAt(at);
@@ -594,11 +575,8 @@ function MachineBody({
       payload: { machineCode: machine.machineCode, operationIds: [...operationIds] },
       reactivityKeys: [floorKey, productionKey],
     });
-    if (Exit.isFailure(exit)) {
-      setError(describeFailure(exit));
-      return false;
-    }
-    return true;
+    if (Exit.isFailure(exit)) setError(describeFailure(exit));
+    return Exit.isSuccess(exit);
   };
   // Today's list without the job on the clock: what the operator puts in order.
   const timedIds = new Set(timers.map((t) => t.operationId));
@@ -628,7 +606,7 @@ function MachineBody({
    * clock, asks why it is down, so the breakdown is not booked as run time.
    */
   const onStopped = (target: FloorJob) => {
-    const running = timers.find((t) => t.operationId === target.operationId);
+    const running = timerOf(target);
     if (!running || running.kind === "down" || running.pausedAt !== null) return;
     setFocusId(running.id);
     onRailRequest("stopped");
@@ -655,14 +633,7 @@ function MachineBody({
               </Alert>
             )}
             {(timers.length > 1 || startsBeside) && (
-              <TimedTogether
-                timers={timers}
-                focusedId={timer?.id ?? null}
-                onShow={(id) => {
-                  setFocusId(id);
-                  setPane("running");
-                }}
-              />
+              <TimedTogether timers={timers} focusedId={timer?.id ?? null} onShow={showTimer} />
             )}
             {job ? (
               <JobView
@@ -756,7 +727,7 @@ function MachineBody({
             disabled={busy || locked || !operator.ready}
             starting={busy || locked ? starting : null}
             onOpen={openJob}
-            onStart={(target, kind) => onStart(target, kind)}
+            onStart={onStart}
             onIssue={() => setIssuing(job?.woNo ?? null)}
           />
         )}
@@ -794,7 +765,7 @@ function TimedTogether({
   focusedId,
   onShow,
 }: {
-  readonly timers: ReadonlyArray<FloorMachine["timers"][number]>;
+  readonly timers: ReadonlyArray<ProductionTimer>;
   readonly focusedId: number | null;
   readonly onShow: (id: number) => void;
 }) {

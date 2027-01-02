@@ -1,7 +1,7 @@
 import type { FloorMachine } from "@rl-one/domain";
 import { formatInteger } from "@/lib/format";
 import { cn } from "@/lib/utils";
-import { byDay, dayHeading, workLeft, workTimeText } from "./job-queue";
+import { byDay, dayHeading, jobsText, workLeft, workTimeText } from "./job-queue";
 import { minutesText } from "./pace";
 import { card } from "./touch";
 
@@ -9,13 +9,7 @@ import { card } from "./touch";
  * What the machine has booked today, by every operator and the office: how much was made and
  * where the time went.
  */
-export function TodayCard({
-  machine,
-  className,
-}: {
-  readonly machine: FloorMachine;
-  readonly className?: string;
-}) {
+export function TodayCard({ machine }: { readonly machine: FloorMachine }) {
   const { output } = machine;
   const hours = output.setupHours + output.runHours + output.downHours;
   const parts = [
@@ -24,7 +18,7 @@ export function TodayCard({
     { label: "Downtime", hours: output.downHours, bar: "bg-floor-down" },
   ];
   return (
-    <section aria-label="Booked today" className={cn(card, "space-y-4 p-5", className)}>
+    <section aria-label="Booked today" className={cn(card, "space-y-4 p-5")}>
       <h2 className="text-xl font-semibold tracking-[-0.01em]">Booked today</h2>
       <dl className="grid grid-cols-3 gap-3">
         <Stat label="Made" value={formatInteger(output.goodQty)} />
@@ -90,7 +84,7 @@ export function ComingUpCard({ machine }: { readonly machine: FloorMachine }) {
             <li key={day} className="flex items-baseline justify-between gap-3 py-2 text-lg">
               <span className="font-medium">{dayHeading(day, machine.today)}</span>
               <span className="text-muted-foreground tabular">
-                {jobs.length} {jobs.length === 1 ? "job" : "jobs"} ·{" "}
+                {jobsText(jobs.length)} ·{" "}
                 {left.minutes > 0 ? workTimeText(left) : `${formatInteger(left.qty)} to run`}
               </span>
             </li>

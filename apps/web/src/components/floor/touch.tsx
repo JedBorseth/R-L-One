@@ -1,4 +1,4 @@
-import { AlertCircleIcon, DeleteIcon, LoaderCircleIcon, XIcon } from "lucide-react";
+import { AlertCircleIcon, ArrowLeftIcon, DeleteIcon, LoaderCircleIcon, XIcon } from "lucide-react";
 import type {
   ComponentProps,
   ComponentType,
@@ -82,6 +82,18 @@ export function ControlButton({
   );
 }
 
+/** Back from a job to the list. */
+export const AllJobsButton = (props: ComponentProps<typeof Button>) => (
+  <Button
+    variant="outline"
+    className="size-16 shrink-0 rounded-xl"
+    aria-label="All jobs"
+    {...props}
+  >
+    <ArrowLeftIcon className="size-7" />
+  </Button>
+);
+
 /** A status pill big enough to read standing up. */
 export const Flag = ({ className, ...props }: ComponentProps<typeof StatusBadge>) => (
   <StatusBadge
@@ -116,6 +128,7 @@ export function FloorDialog({
   onClose,
   dirty = false,
   busy = false,
+  error,
   className,
   children,
 }: {
@@ -126,6 +139,8 @@ export function FloorDialog({
   readonly dirty?: boolean;
   /** Something is being saved: it stays open until the answer is in, since it can't be undone. */
   readonly busy?: boolean;
+  /** Why the last press was refused. */
+  readonly error?: string | null;
   readonly className?: string | undefined;
   readonly children: ReactNode;
 }) {
@@ -160,6 +175,7 @@ export function FloorDialog({
             </Button>
           </DialogClose>
         </div>
+        {error && <Alert>{error}</Alert>}
         {children}
       </DialogContent>
     </Dialog>

@@ -346,7 +346,7 @@ export function ChangeDeliveryDialog({
   open,
   onOpenChange,
   ...change
-}: DialogProps & ComponentProps<typeof ChangeDeliveryForm>) {
+}: DialogProps & Omit<ComponentProps<typeof ChangeDeliveryForm>, "onDone">) {
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       {open && <ChangeDeliveryForm {...change} onDone={() => onOpenChange(false)} />}
