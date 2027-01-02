@@ -1,31 +1,26 @@
-import { expect, test } from "@playwright/test";
-import { STAFF_STATE } from "./auth.ts";
 import { businessDaysFromToday } from "./dates.ts";
+import { expect, type Rpc, test } from "./fixtures.ts";
 import {
   chooseInvoiceCustomer,
   openManualInvoice,
   pickInvoiceLineItem,
 } from "./invoice-helpers.ts";
 import { downloadPdf } from "./pdf-text.ts";
-import { rpc, testCode } from "./print-helpers.ts";
+import { testCode } from "./print-helpers.ts";
 import { newTaxCode } from "./quotes-helpers.ts";
 
-test.use({ storageState: STAFF_STATE });
 test.describe.configure({ timeout: 120_000 });
 
 /**
  * A ZZ customer with an approved spec quoting 500 at 2.25 each and one order, which makes
  * the customer's finished part. The spec has no costs, so the part has no cost price.
  */
-async function customerWithPart(
-  request: Parameters<typeof rpc>[0],
-  blank = { blankWidth16ths: 293, blankLength16ths: 736 },
-) {
+async function customerWithPart(rpc: Rpc, blank = { blankWidth16ths: 293, blankLength16ths: 736 }) {
   const code = testCode();
   // Zero-rated: an invoice cannot be issued without a tax code.
-  const tax = await newTaxCode(request, 0);
-  await rpc(request, "createCustomer", { code, name: `ZZ Parity ${code}`, taxCode: tax.code });
-  const spec = await rpc<{ specNo: string }>(request, "createSpec", {
+  const tax = await newTaxCode(rpc, 0);
+  await rpc.createCustomer({ code, name: `ZZ Parity ${code}`, taxCode: tax.code });
+  const spec = await rpc.createSpec({
     customerCode: code,
     description: "ZZ parity carton",
     length16ths: 192,
@@ -33,12 +28,12 @@ async function customerWithPart(
     depth16ths: 128,
     ...blank,
   });
-  await rpc(request, "setSpecQtyBreaks", {
+  await rpc.setSpecQtyBreaks({
     specNo: spec.specNo,
     breaks: [{ quantity: 500, priceEach: 2.25 }],
   });
-  await rpc(request, "setSpecStatus", { specNo: spec.specNo, status: "approved" });
-  const created = await rpc<{ line: { partId: number } }>(request, "createOrderFromSpec", {
+  await rpc.setSpecStatus({ specNo: spec.specNo, status: "approved" });
+  const created = await rpc.createOrderFromSpec({
     specNo: spec.specNo,
     quantity: 1000,
     price: 2.5,
@@ -49,11 +44,12 @@ async function customerWithPart(
 
 test("raises a manual invoice from a part at its item price, then reprints it as a copy", async ({
   page,
+  rpc,
 }) => {
-  const { code, partNo } = await customerWithPart(page.request);
+  const { code, partNo } = await customerWithPart(rpc);
 
   await page.goto("/invoices");
-  await expect(page.getByRole("table")).toBeVisible({ timeout: 20_000 });
+  await expect(page.getByRole("table")).toBeVisible();
   await openManualInvoice(page);
   const dialog = page.getByRole("dialog", { name: "New manual invoice" });
   await chooseInvoiceCustomer(page, dialog, code);
@@ -74,15 +70,15 @@ test("raises a manual invoice from a part at its item price, then reprints it as
   await dialog.getByLabel("Cost, line 1").fill("1.1");
   await dialog.getByRole("textbox", { name: "Carrier", exact: true }).fill("ZZ Freight");
   await dialog.getByRole("button", { name: "Create invoice" }).click();
-  await expect(dialog).toBeHidden({ timeout: 15_000 });
+  await expect(dialog).toBeHidden();
 
   const sheet = page.getByRole("dialog");
   const heading = sheet.getByRole("heading", { name: /^Manual invoice \d+/ });
-  await expect(heading).toBeVisible({ timeout: 15_000 });
+  await expect(heading).toBeVisible();
   await expect(sheet.getByText(partNo).first()).toBeVisible();
   await expect(sheet.getByText("ZZ Freight")).toBeVisible();
   const invoiceNo = Number(/(\d+)/.exec((await heading.textContent()) ?? "")?.[1]);
-  await rpc(page.request, "issueInvoices", { invoiceNos: [invoiceNo] });
+  await rpc.issueInvoices({ invoiceNos: [invoiceNo] });
 
   // Reprint by invoice number range, marked "Copy".
   await page.goto("/invoices/print");
@@ -91,9 +87,7 @@ test("raises a manual invoice from a part at its item price, then reprints it as
   await page.getByLabel('Reprint: mark every page "Copy"').check();
   await page.getByRole("button", { name: "Show invoices" }).click();
   await expect(page).toHaveURL(new RegExp(`fromNo=${invoiceNo}.*copy=true`));
-  await expect(page.getByRole("heading", { name: "1 document to print" })).toBeVisible({
-    timeout: 20_000,
-  });
+  await expect(page.getByRole("heading", { name: "1 document to print" })).toBeVisible();
   const copy = (await downloadPdf(page)).text;
   expect(copy).toContain("INVOICE (COPY)");
   expect(copy).toContain("1,125.00");
@@ -107,14 +101,14 @@ test("raises a manual invoice from a part at its item price, then reprints it as
   expect(original).toContain("ZZ Freight");
 });
 
-test("a price per 1,000 ft² is billed by the item's size, not as pieces", async ({ page }) => {
+test("a price per 1,000 ft² is billed by the item's size, not as pieces", async ({ page, rpc }) => {
   // A 48" x 96" blank: 32 ft² each.
-  const { code, partNo } = await customerWithPart(page.request, {
+  const { code, partNo } = await customerWithPart(rpc, {
     blankWidth16ths: 768,
     blankLength16ths: 1536,
   });
   await page.goto("/invoices");
-  await expect(page.getByRole("table")).toBeVisible({ timeout: 20_000 });
+  await expect(page.getByRole("table")).toBeVisible();
   await openManualInvoice(page);
   const dialog = page.getByRole("dialog", { name: "New manual invoice" });
   await chooseInvoiceCustomer(page, dialog, code);
@@ -138,8 +132,8 @@ test("a price per 1,000 ft² is billed by the item's size, not as pieces", async
   await expect(dialog.getByTestId("saved-price-0")).toHaveText("$1,600.00 per 1,000");
   await expect(dialog.getByTestId("manual-invoice-total")).toContainText("$1,600.00");
   await dialog.getByRole("button", { name: "Create invoice" }).click();
-  await expect(dialog).toBeHidden({ timeout: 15_000 });
-  const [invoice] = await rpc<ReadonlyArray<{ total: number }>>(page.request, "listInvoices", {
+  await expect(dialog).toBeHidden();
+  const [invoice] = await rpc.listInvoices({
     customerCode: code,
   });
   expect(invoice?.total).toBe(1600);
@@ -147,16 +141,17 @@ test("a price per 1,000 ft² is billed by the item's size, not as pieces", async
 
 test("a manual invoice that is not invoice-only issues the part's stock from its pallets", async ({
   page,
+  rpc,
 }) => {
-  const { code, partNo, partId } = await customerWithPart(page.request);
-  const pallet = await rpc<{ id: number }>(page.request, "adjustStock", {
+  const { code, partNo, partId } = await customerWithPart(rpc);
+  const pallet = await rpc.adjustStock({
     partId,
     quantityDelta: 500,
     reasonText: "ZZ e2e stock",
   });
 
   await page.goto("/invoices");
-  await expect(page.getByRole("table")).toBeVisible({ timeout: 20_000 });
+  await expect(page.getByRole("table")).toBeVisible();
   await openManualInvoice(page);
   const dialog = page.getByRole("dialog", { name: "New manual invoice" });
   await chooseInvoiceCustomer(page, dialog, code);
@@ -170,15 +165,15 @@ test("a manual invoice that is not invoice-only issues the part's stock from its
   await expect(dialog.getByLabel("Invoice only")).toBeChecked();
   await dialog.getByLabel("Invoice only").uncheck();
   await dialog.getByRole("button", { name: "Create invoice" }).click();
-  await expect(dialog).toBeHidden({ timeout: 15_000 });
+  await expect(dialog).toBeHidden();
 
   const sheet = page.getByRole("dialog");
   const heading = sheet.getByRole("heading", { name: /^Manual invoice \d+/ });
-  await expect(heading).toBeVisible({ timeout: 15_000 });
+  await expect(heading).toBeVisible();
   await expect(sheet.getByText(`Pallet ${pallet.id} (500)`)).toBeVisible();
   const invoiceNo = Number(/(\d+)/.exec((await heading.textContent()) ?? "")?.[1]);
 
   await page.goto(`/invoices/${invoiceNo}`);
-  await expect(page.getByText("No: stock issued from pallets")).toBeVisible({ timeout: 20_000 });
+  await expect(page.getByText("No: stock issued from pallets")).toBeVisible();
   await expect(page.getByText(`(Pallet ${pallet.id} (500))`)).toBeVisible();
 });

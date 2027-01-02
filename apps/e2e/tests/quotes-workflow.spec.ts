@@ -1,5 +1,5 @@
-import { expect, test } from "@playwright/test";
-import { STAFF_STATE, signIn, TEST_EMAIL } from "./auth.ts";
+import { signIn, TEST_EMAIL } from "./auth.ts";
+import { expect, rpcOf, test } from "./fixtures.ts";
 import {
   acquireQuotingSettingsLock,
   marginOf,
@@ -10,12 +10,9 @@ import {
   openQuote,
   openQuoteTab,
   pickStatus,
-  rpc,
   sendButton,
   testCode,
 } from "./quotes-helpers.ts";
-
-test.use({ storageState: STAFF_STATE });
 
 interface Approval {
   readonly required: string;
@@ -28,15 +25,15 @@ interface Setup {
 
 test("sends a quote with a log, keeps it as sent, loses it and requotes it", async ({
   page,
-  request,
+  rpc,
 }) => {
-  await rpc(request, "upsertReferenceCode", {
+  await rpc.upsertReferenceCode({
     kind: "lost_reason",
     code: "ZZPRICE",
     description: "ZZ Price",
   });
-  const customer = await newCustomer(request);
-  const quote = await newQuote(request, { quoteType: "partition", customerCode: customer.code });
+  const customer = await newCustomer(rpc);
+  const quote = await newQuote(rpc, { quoteType: "partition", customerCode: customer.code });
   await openQuote(page, quote);
   const header = page
     .getByRole("heading", { level: 1, name: `Quote ${quote.reference}` })
@@ -100,12 +97,9 @@ test("sends a quote with a log, keeps it as sent, loses it and requotes it", asy
   await expect(page.getByRole("button", { name: "Requote" })).toHaveCount(0);
 });
 
-test("converting a quote wins it and makes an item and a sales order", async ({
-  page,
-  request,
-}) => {
-  const customer = await newCustomer(request);
-  const quote = await newQuote(request, {
+test("converting a quote wins it and makes an item and a sales order", async ({ page, rpc }) => {
+  const customer = await newCustomer(rpc);
+  const quote = await newQuote(rpc, {
     quoteType: "partition",
     customerCode: customer.code,
     title: "ZZ convert",
@@ -141,13 +135,10 @@ test("converting a quote wins it and makes an item and a sales order", async ({
   await expect(page.getByText(customer.name).first()).toBeVisible();
 });
 
-test("a second quote won on the same PO goes on the first one's order", async ({
-  page,
-  request,
-}) => {
-  const customer = await newCustomer(request);
+test("a second quote won on the same PO goes on the first one's order", async ({ page, rpc }) => {
+  const customer = await newCustomer(rpc);
   const make = (title: string) =>
-    newQuote(request, { quoteType: "partition", customerCode: customer.code, title });
+    newQuote(rpc, { quoteType: "partition", customerCode: customer.code, title });
   const first = await make("ZZ first of the PO");
   const second = await make("ZZ second of the PO");
   const converted = page.getByText(/^Converted to item [A-Z]{2,5}\d+ with order \d+\.$/);
@@ -176,19 +167,19 @@ test("a second quote won on the same PO goes on the first one's order", async ({
 
 test("converting a prospect's quote converts the prospect before its first order", async ({
   page,
-  request,
+  rpc,
 }) => {
   const code = testCode();
   const name = `ZZ Prospect ${code}`;
   // Its tax code fills in the convert box, which asks for one.
-  const taxCode = await newTaxCode(request);
-  await rpc(request, "createCustomer", {
+  const taxCode = await newTaxCode(rpc);
+  await rpc.createCustomer({
     code,
     name,
     accountType: "prospect",
     taxCode: taxCode.code,
   });
-  const quote = await newQuote(request, {
+  const quote = await newQuote(rpc, {
     quoteType: "partition",
     customerCode: code,
     title: "ZZ first order",
@@ -214,16 +205,16 @@ test.describe("approval", () => {
   let releaseLock: (() => void) | undefined;
 
   // Restored here rather than in the test so a timeout cannot leave the test user approving.
-  test.afterEach(async ({ request }) => {
+  test.afterEach(async ({ rpc }) => {
     try {
       if (!previous) return;
       const before = previous;
       previous = undefined;
-      const current = (await rpc<Setup>(request, "getQuotingSetup", null)).settings.approval;
+      const current = (await rpc.getQuotingSetup(null)).settings.approval;
       const approvers = before.approvers.includes(TEST_EMAIL)
         ? current.approvers
         : current.approvers.filter((e) => e !== TEST_EMAIL);
-      await rpc(request, "updateQuotingSettings", {
+      await rpc.updateQuotingSettings({
         settings: { approval: { ...current, ...before, approvers } },
       });
     } finally {
@@ -234,17 +225,17 @@ test.describe("approval", () => {
 
   test("a quote waits for approval: saved and submitted, withdrawn, then approved", async ({
     page,
-    request,
     browser,
+    rpc,
   }) => {
     test.setTimeout(120_000);
     // Hold the shared settings lock so parallel quoting-rates tests cannot race on quoting_settings.
     releaseLock = await acquireQuotingSettingsLock(test.info().project.use.baseURL);
     // The test user approves; another staff member writes the quote, so it needs approval.
     // Approvers' own quotes need none, so the other tests are not affected meanwhile.
-    const setup = await rpc<Setup>(request, "getQuotingSetup", null);
+    const setup = await rpc.getQuotingSetup(null);
     previous = setup.settings.approval;
-    await rpc(request, "updateQuotingSettings", {
+    await rpc.updateQuotingSettings({
       settings: {
         approval: {
           ...previous,
@@ -258,8 +249,8 @@ test.describe("approval", () => {
     const author = await browser.newContext(baseURL ? { baseURL } : {});
     try {
       await signIn(author.request, "zz-e2e-author@rlpackaging.ca");
-      const customer = await newCustomer(author.request);
-      const quote = await newQuote(author.request, {
+      const customer = await newCustomer(rpcOf(author.request));
+      const quote = await newQuote(rpcOf(author.request), {
         quoteType: "partition",
         customerCode: customer.code,
       });
@@ -326,16 +317,16 @@ test.describe("approval", () => {
       await expect(approverBar).not.toContainText("sends it back for approval");
 
       // The next one waiting is approved beside the list, without opening its page.
-      const second = await newQuote(author.request, {
+      const second = await newQuote(rpcOf(author.request), {
         quoteType: "partition",
         customerCode: customer.code,
       });
-      await rpc(author.request, "submitQuote", { quoteNo: second.quoteNo, note: "ZZ second" });
-      const third = await newQuote(author.request, {
+      await rpcOf(author.request).submitQuote({ quoteNo: second.quoteNo, note: "ZZ second" });
+      const third = await newQuote(rpcOf(author.request), {
         quoteType: "partition",
         customerCode: customer.code,
       });
-      await rpc(author.request, "submitQuote", { quoteNo: third.quoteNo, note: "ZZ third" });
+      await rpcOf(author.request).submitQuote({ quoteNo: third.quoteNo, note: "ZZ third" });
       // Only this customer's two, whatever else waits.
       await page.goto(`/quotes?tab=approval&q=${customer.code}`);
       const waiting = page.getByRole("row").filter({ hasText: second.reference });
@@ -358,7 +349,7 @@ test.describe("approval", () => {
       await expect(waiting).toHaveCount(0);
 
       // One with no cost yet: the words in its margin box stop neither a save nor a submit.
-      const uncosted = await newQuote(author.request, {
+      const uncosted = await newQuote(rpcOf(author.request), {
         quoteType: "custom",
         customerCode: customer.code,
       });
@@ -382,7 +373,7 @@ test.describe("approval", () => {
       await uncostedPage.close();
 
       // An approver's own quote needs no approval, but can be submitted for it.
-      const own = await newQuote(request, {
+      const own = await newQuote(rpc, {
         quoteType: "partition",
         customerCode: customer.code,
       });

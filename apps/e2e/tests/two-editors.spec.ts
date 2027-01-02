@@ -1,6 +1,6 @@
-import { type APIRequestContext, expect, type Page, test } from "@playwright/test";
-import { STAFF_STATE } from "./auth.ts";
+import type { Page } from "@playwright/test";
 import { businessDaysFromToday, shownDate } from "./dates.ts";
+import { expect, type Rpc, test } from "./fixtures.ts";
 import {
   boardOnFile,
   newCustomer,
@@ -8,36 +8,29 @@ import {
   openQuote,
   priceOf,
   retirePriceBook,
-  rpc,
   testCode,
 } from "./quotes-helpers.ts";
 
-/**
- * Nothing typed is lost without a word: two people on one order or quote, Back out of a form, and
- * a quote whose costs moved after it was saved. The colleague is the same user over the API.
- * Made-up ZZ data only.
- */
-test.use({ storageState: STAFF_STATE });
 test.setTimeout(120_000);
 
 const booksToRetire: Array<string> = [];
-test.afterEach(async ({ request }) => {
-  while (booksToRetire.length > 0) await retirePriceBook(request, booksToRetire.pop()!);
+test.afterEach(async ({ rpc }) => {
+  while (booksToRetire.length > 0) await retirePriceBook(rpc, booksToRetire.pop()!);
 });
 
 /** An order for 1,000 of an approved item. */
-async function newOrder(request: APIRequestContext) {
-  const { code, name } = await newCustomer(request);
-  const { specNo } = await rpc<{ specNo: string }>(request, "createSpec", {
+async function newOrder(rpc: Rpc) {
+  const { code, name } = await newCustomer(rpc);
+  const { specNo } = await rpc.createSpec({
     customerCode: code,
     description: "ZZ shared carton",
   });
-  await rpc(request, "setSpecQtyBreaks", {
+  await rpc.setSpecQtyBreaks({
     specNo,
     breaks: [{ quantity: 1000, priceEach: 1.5 }],
   });
-  await rpc(request, "setSpecStatus", { specNo, status: "approved" });
-  const { order } = await rpc<{ order: { orderNo: number } }>(request, "createOrderFromSpec", {
+  await rpc.setSpecStatus({ specNo, status: "approved" });
+  const { order } = await rpc.createOrderFromSpec({
     specNo,
     quantity: 1000,
     dueOn: businessDaysFromToday(15),
@@ -64,28 +57,24 @@ async function editOpenOrder(page: Page) {
 
 test("two people on one order keep each other's changes, and choose where both changed one", async ({
   page,
-  request,
+  rpc,
 }) => {
-  const { orderNo } = await newOrder(request);
-  const saved = () => rpc<SavedOrder>(request, "getSalesOrder", { orderNo });
+  const { orderNo } = await newOrder(rpc);
+  const saved = () => rpc.getSalesOrder({ orderNo });
   const dialog = await openOrderEdit(page, orderNo);
   const instructions = dialog.getByLabel("Special instructions");
   await instructions.fill("ZZ mine");
 
   // They change the date: it comes into the open form, and what was typed stays.
   const theirDate = businessDaysFromToday(-3);
-  await rpc(request, "updateSalesOrder", { orderNo, orderDate: theirDate });
-  await expect(dialog.getByLabel("Order date")).toHaveValue(shownDate(theirDate), {
-    timeout: 30_000,
-  });
+  await rpc.updateSalesOrder({ orderNo, orderDate: theirDate });
+  await expect(dialog.getByLabel("Order date")).toHaveValue(shownDate(theirDate));
   await expect(instructions).toHaveValue("ZZ mine");
 
   // They write instructions too: neither is thrown away until somebody says which.
-  await rpc(request, "updateSalesOrder", { orderNo, specialInstructions: "ZZ theirs" });
+  await rpc.updateSalesOrder({ orderNo, specialInstructions: "ZZ theirs" });
   const notice = dialog.getByRole("alert").filter({ hasText: "Someone else saved this" });
-  await expect(notice).toContainText("Special instructions: theirs is ZZ theirs", {
-    timeout: 30_000,
-  });
+  await expect(notice).toContainText("Special instructions: theirs is ZZ theirs");
   await expect(instructions).toHaveValue("ZZ mine");
   await dialog.getByRole("button", { name: "Save", exact: true }).click();
   await expect(page.getByText(/Someone else changed the special instructions/)).toBeVisible();
@@ -101,20 +90,17 @@ test("two people on one order keep each other's changes, and choose where both c
   });
 });
 
-test("two people on one quote: their size and mine both go in", async ({ page, request }) => {
-  const customer = await newCustomer(request);
-  const quote = await newQuote(request, { quoteType: "slotted", customerCode: customer.code });
-  const saved = () =>
-    rpc<{ inputs: { L: number; W: number } }>(request, "getQuote", { quoteNo: quote.quoteNo });
+test("two people on one quote: their size and mine both go in", async ({ page, rpc }) => {
+  const customer = await newCustomer(rpc);
+  const quote = await newQuote(rpc, { quoteType: "slotted", customerCode: customer.code });
+  const saved = () => rpc.getQuote({ quoteNo: quote.quoteNo });
   await openQuote(page, quote);
   await page.getByRole("textbox", { name: "Width", exact: true }).fill("11");
   await expect(page.getByText("Unsaved changes")).toBeVisible();
 
   const { inputs } = await saved();
-  await rpc(request, "saveQuote", { quoteNo: quote.quoteNo, inputs: { ...inputs, L: 21 } });
-  await expect(page.getByText(/Someone else saved this quote .* changed the length/)).toBeVisible({
-    timeout: 30_000,
-  });
+  await rpc.saveQuote({ quoteNo: quote.quoteNo, inputs: { ...inputs, L: 21 } });
+  await expect(page.getByText(/Someone else saved this quote .* changed the length/)).toBeVisible();
   await page.getByRole("button", { name: "Add their changes to mine" }).click();
   await expect(page.getByRole("textbox", { name: "Length", exact: true })).toHaveValue("21");
   await expect(page.getByRole("textbox", { name: "Width", exact: true })).toHaveValue("11");
@@ -125,16 +111,16 @@ test("two people on one quote: their size and mine both go in", async ({ page, r
 
 test("a quote opens at the prices it was saved at, and says what today's costs would make them", async ({
   page,
-  request,
+  rpc,
 }) => {
-  const { grade, book: code } = await boardOnFile(request);
+  const { grade, book: code } = await boardOnFile(rpc);
   booksToRetire.push(code);
-  const customer = await newCustomer(request);
-  const quote = await newQuote(request, { quoteType: "slotted", customerCode: customer.code });
-  const { inputs } = await rpc<{ inputs: { board: object } }>(request, "getQuote", {
+  const customer = await newCustomer(rpc);
+  const quote = await newQuote(rpc, { quoteType: "slotted", customerCode: customer.code });
+  const { inputs } = await rpc.getQuote({
     quoteNo: quote.quoteNo,
   });
-  await rpc(request, "saveQuote", {
+  await rpc.saveQuote({
     quoteNo: quote.quoteNo,
     inputs: { ...inputs, board: { ...inputs.board, grade, flute: "C", wall: "SW" } },
   });
@@ -146,17 +132,9 @@ test("a quote opens at the prices it was saved at, and says what today's costs w
   await expect(moved).toHaveCount(0);
 
   // Board goes to four times the price.
-  const books = await rpc<
-    ReadonlyArray<{
-      code: string;
-      name: string;
-      currency: string;
-      effectiveDate: string;
-      body: { grades: ReadonlyArray<{ prices: ReadonlyArray<number> }> };
-    }>
-  >(request, "listPriceBooks", {});
+  const books = await rpc.listPriceBooks({});
   const book = books.find((b) => b.code === code)!;
-  await rpc(request, "upsertPriceBook", {
+  await rpc.upsertPriceBook({
     code,
     name: book.name,
     currency: book.currency,
@@ -167,7 +145,7 @@ test("a quote opens at the prices it was saved at, and says what today's costs w
     },
   });
   await page.reload();
-  await expect(moved).toBeVisible({ timeout: 30_000 });
+  await expect(moved).toBeVisible();
   await expect(price).toHaveValue(saved);
   await page.getByRole("button", { name: "Price at today's costs" }).click();
   await expect(moved).toHaveCount(0);
@@ -176,9 +154,9 @@ test("a quote opens at the prices it was saved at, and says what today's costs w
 
 test("Back asks before a form or a supplier invoice loses what was typed", async ({
   page,
-  request,
+  rpc,
 }) => {
-  const { orderNo } = await newOrder(request);
+  const { orderNo } = await newOrder(rpc);
   // Opened from the list, so Back stays in the app: out of a page loaded on its own, the browser
   // asks instead. Retried: typing before the page hydrates searches nothing.
   await page.goto("/orders");
@@ -206,12 +184,10 @@ test("Back asks before a form or a supplier invoice loses what was typed", async
   await expect(page).toHaveURL(/\/orders(\?.*)?$/);
 
   const supplier = testCode();
-  await rpc(request, "createSupplier", { code: supplier, name: `ZZ Mill ${supplier}` });
+  await rpc.createSupplier({ code: supplier, name: `ZZ Mill ${supplier}` });
   await page.goto(`/supplier-invoices/new?supplier=${supplier}`);
   const number = page.getByLabel("Supplier invoice no.");
-  await expect(page.getByRole("combobox", { name: "Supplier" })).toContainText("ZZ Mill", {
-    timeout: 30_000,
-  });
+  await expect(page.getByRole("combobox", { name: "Supplier" })).toContainText("ZZ Mill");
   await number.fill("ZZINV-LEAVE");
   await page
     .getByRole("navigation", { name: "Main" })
@@ -224,9 +200,9 @@ test("Back asks before a form or a supplier invoice loses what was typed", async
 
 test("a new order goes on to the PO after the customer, warns of a past date, and asks before it is left", async ({
   page,
-  request,
+  rpc,
 }) => {
-  const { code, name } = await newCustomer(request);
+  const { code, name } = await newCustomer(rpc);
   await page.goto("/orders/new");
   await page.getByRole("combobox", { name: "Customer" }).click();
   await page.getByPlaceholder("Search customer name or code…").fill(code);

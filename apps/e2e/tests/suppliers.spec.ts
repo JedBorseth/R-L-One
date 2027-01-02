@@ -1,27 +1,12 @@
-import { type APIRequestContext, expect, type Page, test } from "@playwright/test";
-import { STAFF_STATE } from "./auth.ts";
+import type { Page } from "@playwright/test";
+import { expect, test } from "./fixtures.ts";
 import { testCode } from "./test-codes.ts";
-
-test.use({ storageState: STAFF_STATE });
-
-/** Calls one RPC the way the web app does (JSON over POST /rpc) and returns its value. */
-async function rpc<A>(request: APIRequestContext, tag: string, payload: unknown): Promise<A> {
-  const response = await request.post("/rpc", {
-    data: { _tag: "Request", id: "1", tag, payload, headers: [] },
-  });
-  expect(response.status(), await response.text()).toBe(200);
-  const [message] = (await response.json()) as Array<{
-    exit: { _tag: string; value: A; cause?: unknown };
-  }>;
-  expect(message?.exit._tag, JSON.stringify(message)).toBe("Success");
-  return message?.exit.value as A;
-}
 
 /** Open the supplier list and wait for it to load (it renders only in the browser). */
 async function openSuppliers(page: Page) {
   await page.goto("/suppliers");
   await expect(page.getByRole("heading", { name: "Suppliers", level: 1 })).toBeVisible();
-  await expect(page.getByPlaceholder("Search suppliers…")).toBeVisible({ timeout: 30_000 });
+  await expect(page.getByPlaceholder("Search suppliers…")).toBeVisible();
 }
 
 async function fillNewSupplier(page: Page, code: string, name: string) {
@@ -84,9 +69,9 @@ test("creates a supplier, opens it and edits it", async ({ page }) => {
   );
 });
 
-test("rejects a supplier code that is taken", async ({ page, request }) => {
+test("rejects a supplier code that is taken", async ({ page, rpc }) => {
   const code = testCode();
-  await rpc(request, "createSupplier", { code, name: "ZZ First Supplier" });
+  await rpc.createSupplier({ code, name: "ZZ First Supplier" });
   await openSuppliers(page);
 
   const dialog = await fillNewSupplier(page, code, "ZZ Second Supplier");
@@ -99,20 +84,20 @@ test("rejects a supplier code that is taken", async ({ page, request }) => {
 
 test("maintains a supplier's contacts, addresses, buyer and terms on screen", async ({
   page,
-  request,
+  rpc,
 }) => {
   const code = testCode();
   const buyer = testCode("", 6);
-  await rpc(request, "upsertReferenceCode", {
+  await rpc.upsertReferenceCode({
     kind: "buyer",
     code: buyer,
     description: "ZZ Test buyer",
   });
-  await rpc(request, "createSupplier", { code, name: "ZZ Details Test Co" });
+  await rpc.createSupplier({ code, name: "ZZ Details Test Co" });
   const other = testCode();
-  await rpc(request, "createSupplier", { code: other, name: "ZZ Other Buyer Co" });
+  await rpc.createSupplier({ code: other, name: "ZZ Other Buyer Co" });
   for (const supplierCode of [code, other]) {
-    await rpc(request, "createPurchaseOrder", {
+    await rpc.createPurchaseOrder({
       type: "sundry",
       supplierCode,
       lines: [{ description: `ZZ tape for ${supplierCode}`, quantity: 2, price: 3 }],
@@ -122,9 +107,7 @@ test("maintains a supplier's contacts, addresses, buyer and terms on screen", as
   // Room for every column: a narrower screen leaves out the contact's code or fax.
   await page.setViewportSize({ width: 1920, height: 1080 });
   await page.goto(`/suppliers/${code}`);
-  await expect(page.getByRole("heading", { name: "ZZ Details Test Co" })).toBeVisible({
-    timeout: 30_000,
-  });
+  await expect(page.getByRole("heading", { name: "ZZ Details Test Co" })).toBeVisible();
 
   // Contacts: the first one added starts as the main contact.
   await page.getByRole("tab", { name: /Contacts/ }).click();
@@ -233,17 +216,14 @@ test("maintains a supplier's contacts, addresses, buyer and terms on screen", as
   // Wide enough for the description, which a narrower screen may leave out to fit.
   await page.setViewportSize({ width: 1920, height: 1000 });
   await page.goto(`/po-lines?buyer=${buyer}`);
-  await expect(page.getByText(`ZZ tape for ${code}`)).toBeVisible({ timeout: 30_000 });
+  await expect(page.getByText(`ZZ tape for ${code}`)).toBeVisible();
   await expect(page.getByText(`ZZ tape for ${other}`)).toBeHidden();
 });
 
-test("says a phone number is incomplete instead of offering to call it", async ({
-  page,
-  request,
-}) => {
+test("says a phone number is incomplete instead of offering to call it", async ({ page, rpc }) => {
   const code = testCode();
   // As the old system kept it: 12 characters of "(604) 555-0142".
-  await rpc(request, "createSupplier", { code, name: `ZZ Mill ${code}`, phone: "(604) 555-01" });
+  await rpc.createSupplier({ code, name: `ZZ Mill ${code}`, phone: "(604) 555-01" });
   await page.goto(`/suppliers/${code}`);
   await expect(page.getByText("(604) 555-01… incomplete")).toBeVisible();
   await expect(page.getByRole("link", { name: "(604) 555-01" })).toHaveCount(0);
@@ -251,5 +231,5 @@ test("says a phone number is incomplete instead of offering to call it", async (
 
 test("explains an unknown supplier code", async ({ page }) => {
   await page.goto("/suppliers/ZZNOSUCH1");
-  await expect(page.getByText("Supplier ZZNOSUCH1 doesn't exist")).toBeVisible({ timeout: 30_000 });
+  await expect(page.getByText("Supplier ZZNOSUCH1 doesn't exist")).toBeVisible();
 });

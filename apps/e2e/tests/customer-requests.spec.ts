@@ -1,24 +1,22 @@
-import { expect, type Page, test } from "@playwright/test";
-import { STAFF_STATE } from "./auth.ts";
+import type { Page } from "@playwright/test";
 import { businessDaysFromToday } from "./dates.ts";
-import { rpc, testCode } from "./print-helpers.ts";
-
-test.use({ storageState: STAFF_STATE });
+import { expect, type Rpc, test } from "./fixtures.ts";
+import { testCode } from "./print-helpers.ts";
 
 /** A ZZ customer with an approved item ordered once before. */
-async function customerWithItem(request: Parameters<typeof rpc>[0]) {
+async function customerWithItem(rpc: Rpc) {
   const code = testCode();
-  await rpc(request, "createCustomer", { code, name: `ZZ Requests ${code}` });
-  const spec = await rpc<{ specNo: string }>(request, "createSpec", {
+  await rpc.createCustomer({ code, name: `ZZ Requests ${code}` });
+  const spec = await rpc.createSpec({
     customerCode: code,
     description: "ZZ repeat carton",
   });
-  await rpc(request, "setSpecQtyBreaks", {
+  await rpc.setSpecQtyBreaks({
     specNo: spec.specNo,
     breaks: [{ quantity: 1000, priceEach: 1.25 }],
   });
-  await rpc(request, "setSpecStatus", { specNo: spec.specNo, status: "approved" });
-  await rpc(request, "createOrderFromSpec", {
+  await rpc.setSpecStatus({ specNo: spec.specNo, status: "approved" });
+  await rpc.createOrderFromSpec({
     specNo: spec.specNo,
     quantity: 1000,
     price: 1.25,
@@ -39,8 +37,8 @@ async function asCustomer(page: Page, url: string) {
   return { view, close: () => context.close() };
 }
 
-test("a customer sends quote and order requests that staff decide", async ({ page, request }) => {
-  const { code, specNo } = await customerWithItem(request);
+test("a customer sends quote and order requests that staff decide", async ({ page, rpc }) => {
+  const { code, specNo } = await customerWithItem(rpc);
 
   // Staff open a customer link to requests.
   await page.goto(`/customers/${code}?tab=details`);

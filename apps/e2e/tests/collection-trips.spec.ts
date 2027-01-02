@@ -1,10 +1,8 @@
-import { type APIRequestContext, expect, test } from "@playwright/test";
-import { STAFF_STATE } from "./auth.ts";
 import { businessDaysFromToday } from "./dates.ts";
+import { expect, type Rpc, test } from "./fixtures.ts";
 import { downloadPdf } from "./pdf-text.ts";
-import { rpc, testCode } from "./quotes-helpers.ts";
+import { testCode } from "./quotes-helpers.ts";
 
-test.use({ storageState: STAFF_STATE });
 test.describe.configure({ timeout: 180_000 });
 
 /**
@@ -17,11 +15,11 @@ interface Po {
   readonly lines: ReadonlyArray<{ readonly id: number; readonly lineNo: number }>;
 }
 
-async function setUp(request: APIRequestContext) {
+async function setUp(rpc: Rpc) {
   const supplierCode = testCode(10);
   const supplierName = `ZZ Supplier ${supplierCode}`;
-  await rpc(request, "createSupplier", { code: supplierCode, name: supplierName });
-  const po = await rpc<Po>(request, "createPurchaseOrder", {
+  await rpc.createSupplier({ code: supplierCode, name: supplierName });
+  const po = await rpc.createPurchaseOrder({
     type: "sundry",
     supplierCode,
     lines: [1, 2].map((n) => ({
@@ -34,8 +32,8 @@ async function setUp(request: APIRequestContext) {
   });
   const driverCode = testCode(8);
   const truckCode = testCode(8);
-  await rpc(request, "saveDriver", { code: driverCode, name: `ZZ Driver ${driverCode}` });
-  await rpc(request, "saveTruck", {
+  await rpc.saveDriver({ code: driverCode, name: `ZZ Driver ${driverCode}` });
+  await rpc.saveTruck({
     code: truckCode,
     name: `ZZ Truck ${truckCode}`,
     floorSpots: 4,
@@ -47,18 +45,16 @@ async function setUp(request: APIRequestContext) {
 
 test("sets collection statuses, plans a line onto a collection trip and collects it", async ({
   page,
-  request,
+  rpc,
 }) => {
-  const { supplierCode, supplierName, po, truckCode, driverCode } = await setUp(request);
+  const { supplierCode, supplierName, po, truckCode, driverCode } = await setUp(rpc);
   page.on("dialog", (d) => void d.accept());
 
   // The schedule records an amended status (UpdateStatus) and filters on it.
   await page.goto(`/collection-schedule?supplier=${supplierCode}`);
-  await expect(page.getByRole("heading", { name: "Collection schedule" })).toBeVisible({
-    timeout: 30_000,
-  });
+  await expect(page.getByRole("heading", { name: "Collection schedule" })).toBeVisible();
   const first = page.getByRole("combobox", { name: `Collection status for PO ${po.poNo}/1` });
-  await expect(first).toBeVisible({ timeout: 30_000 });
+  await expect(first).toBeVisible();
   await first.click();
   await page.getByRole("option", { name: "Ready" }).click();
   await page.getByRole("button", { name: "Update statuses (1)" }).click();
@@ -81,7 +77,7 @@ test("sets collection statuses, plans a line onto a collection trip and collects
   await page.getByRole("option", { name: new RegExp(`ZZ Truck ${truckCode}`) }).click();
   await dialog.getByRole("button", { name: "Save" }).click();
   const heading = page.getByRole("heading", { name: /^Collection trip RT-\d+$/ });
-  await expect(heading).toBeVisible({ timeout: 30_000 });
+  await expect(heading).toBeVisible();
   const label = ((await heading.textContent()) ?? "").replace("Collection trip ", "");
   await expect(page.getByText(`ZZ Driver ${driverCode}`)).toBeVisible();
   await expect(page.getByText("Nothing to collect yet.")).toBeVisible();
@@ -89,7 +85,7 @@ test("sets collection statuses, plans a line onto a collection trip and collects
   // Plan the ready line onto it from the schedule.
   await page.goto(`/collection-schedule?supplier=${supplierCode}`);
   const tripSelect = page.getByRole("combobox", { name: `Collection trip for PO ${po.poNo}/1` });
-  await expect(tripSelect).toBeVisible({ timeout: 30_000 });
+  await expect(tripSelect).toBeVisible();
   await tripSelect.click();
   await page.getByRole("option", { name: new RegExp(`^${label} ·`) }).click();
   await expect(tripSelect).toContainText(label);
@@ -97,7 +93,7 @@ test("sets collection statuses, plans a line onto a collection trip and collects
   // The trip collects it, then goes out and comes back with it.
   await page.goto(`/trips/collections/${label.replace("RT-", "")}`);
   const collections = page.getByRole("list", { name: `Collections on ${label}` });
-  await expect(collections).toContainText(supplierName, { timeout: 30_000 });
+  await expect(collections).toContainText(supplierName);
   await expect(collections).toContainText(`PO ${po.poNo}/1`);
   await expect(page.getByTestId("collection-pallets")).toHaveText("1 of 4");
   await page.getByRole("button", { name: "Truck has left" }).click();
@@ -107,9 +103,7 @@ test("sets collection statuses, plans a line onto a collection trip and collects
 
   // Its collection sheet prints the supplier and the line.
   await page.getByRole("link", { name: "Collection sheet" }).click();
-  await expect(page.getByRole("heading", { name: `Collection sheet ${label}` })).toBeVisible({
-    timeout: 30_000,
-  });
+  await expect(page.getByRole("heading", { name: `Collection sheet ${label}` })).toBeVisible();
   const sheet = await downloadPdf(page);
   expect(sheet.text).toContain(supplierName);
   expect(sheet.text).toContain(`${po.poNo}/1`);
@@ -117,29 +111,29 @@ test("sets collection statuses, plans a line onto a collection trip and collects
   // Done marked the line collected; the schedule shows it with its trip.
   await page.goto(`/collection-schedule?supplier=${supplierCode}&show=collected`);
   const row = page.getByRole("row").filter({ hasText: "ZZ collect 1" });
-  await expect(row).toBeVisible({ timeout: 30_000 });
+  await expect(row).toBeVisible();
   await expect(row.getByRole("link", { name: label })).toBeVisible();
   await expect(page.getByRole("row").filter({ hasText: "ZZ collect 2" })).toBeHidden();
 });
 
 test("zones and colours the schedule, and a driver collects on the phone", async ({
   page,
-  request,
+  rpc,
 }) => {
-  const { supplierCode, supplierName, po, truckCode, driverCode } = await setUp(request);
+  const { supplierCode, supplierName, po, truckCode, driverCode } = await setUp(rpc);
   const date = businessDaysFromToday(3);
   // The supplier's post code maps to a zone in green (Setup > Freight, PCKm020).
   const zone = testCode(8);
   const postcode = testCode(6);
-  await rpc(request, "upsertReferenceCode", { kind: "zone", code: zone, description: "ZZ zone" });
-  await rpc(request, "updateSupplier", { code: supplierCode, postcode: `${postcode} 1` });
-  await rpc(request, "saveDeliveryPostCode", {
+  await rpc.upsertReferenceCode({ kind: "zone", code: zone, description: "ZZ zone" });
+  await rpc.updateSupplier({ code: supplierCode, postcode: `${postcode} 1` });
+  await rpc.saveDeliveryPostCode({
     postcode,
     allCodes: true,
     zoneCode: zone,
     colour: "green",
   });
-  const trip = await rpc<{ tripNo: number }>(request, "createCollectionTrip", {
+  const trip = await rpc.createCollectionTrip({
     tripDate: date,
     truckCode,
     poLineIds: po.lines.map((l) => l.id),
@@ -150,15 +144,15 @@ test("zones and colours the schedule, and a driver collects on the phone", async
     // The schedule sorts and groups by zone, each row in its post code's colour.
     await page.goto(`/collection-schedule?supplier=${supplierCode}&sort=zone`);
     const row = page.getByRole("row").filter({ hasText: "ZZ collect 1" });
-    await expect(row).toBeVisible({ timeout: 30_000 });
+    await expect(row).toBeVisible();
     await expect(row).toHaveAttribute("data-postcode-colour", "green");
     await expect(page.getByText(`Zone ${zone}`)).toBeVisible();
     await expect(page.getByText(`Zone ${zone}`)).toContainText("2 lines");
 
     // Plan the day leaves the truck out: it is out collecting.
-    const settings = await rpc<{ plantLocation: unknown }>(request, "getTransportSettings", null);
+    const settings = await rpc.getTransportSettings(null);
     if (!settings.plantLocation) {
-      await rpc(request, "updateTransportSettings", {
+      await rpc.updateTransportSettings({
         ...settings,
         plantLocation: { lat: 49.05, lng: -122.38 },
       });
@@ -170,14 +164,14 @@ test("zones and colours the schedule, and a driver collects on the phone", async
       await expect(plan).toBeVisible({ timeout: 2_000 });
     }).toPass({ timeout: 30_000 });
     const ours = plan.locator("label").filter({ hasText: `ZZ Truck ${truckCode}` });
-    await expect(ours).toContainText(`out collecting, ${label}`, { timeout: 30_000 });
+    await expect(ours).toContainText(`out collecting, ${label}`);
     await expect(ours.getByRole("checkbox")).not.toBeChecked();
     await page.keyboard.press("Escape");
 
     // The driver sees the collections on the phone and collects them one by one.
     await page.goto(`/driver?driver=${driverCode}&date=${date}`);
     const run = page.getByRole("region", { name: `Collections ${label}` });
-    await expect(run).toContainText(supplierName, { timeout: 30_000 });
+    await expect(run).toContainText(supplierName);
     await expect(run).toContainText("2 of 2 to collect");
     await run
       .getByRole("button", { name: `Collected from ${supplierName}, PO ${po.poNo}/1` })
@@ -190,45 +184,43 @@ test("zones and colours the schedule, and a driver collects on the phone", async
 
     // The office sees both lines collected, and the trip done.
     await page.goto(`/collection-schedule?supplier=${supplierCode}&show=collected`);
-    await expect(page.getByRole("row").filter({ hasText: "ZZ collect 2" })).toBeVisible({
-      timeout: 30_000,
-    });
-    const done = await rpc<{ status: string }>(request, "getCollectionTrip", {
+    await expect(page.getByRole("row").filter({ hasText: "ZZ collect 2" })).toBeVisible();
+    const done = await rpc.getCollectionTrip({
       tripNo: trip.tripNo,
     });
     expect(done.status).toBe("done");
   } finally {
-    await rpc(request, "deleteDeliveryPostCode", { postcode });
+    await rpc.deleteDeliveryPostCode({ postcode });
   }
 });
 
 test("collects part of a line with its pallets by type, and plans the rest on a second trip", async ({
   page,
-  request,
+  rpc,
 }) => {
-  const { supplierCode, po, truckCode } = await setUp(request);
+  const { supplierCode, po, truckCode } = await setUp(rpc);
   const date = businessDaysFromToday(4);
   const line = po.lines[1]!; // 20 EAC
   const name = `PO ${po.poNo}/${line.lineNo}`;
   const palletType = testCode(8);
-  await rpc(request, "upsertReferenceCode", {
+  await rpc.upsertReferenceCode({
     kind: "pallet_type",
     code: palletType,
     description: "ZZ e2e pallet",
     attributes: { weightKg: 20 },
   });
-  const first = await rpc<{ tripNo: number }>(request, "createCollectionTrip", {
+  const first = await rpc.createCollectionTrip({
     tripDate: date,
     truckCode,
     poLineIds: [line.id],
   });
-  const second = await rpc<{ tripNo: number }>(request, "createCollectionTrip", {
+  const second = await rpc.createCollectionTrip({
     tripDate: date,
     truckCode,
   });
   const tripQty = async (tripNo: number) =>
     (
-      await rpc<{ collections: ReadonlyArray<{ tripQty: number }> }>(request, "getCollectionTrip", {
+      await rpc.getCollectionTrip({
         tripNo,
       })
     ).collections[0]?.tripQty;
@@ -236,7 +228,7 @@ test("collects part of a line with its pallets by type, and plans the rest on a 
   // The first trip is to fetch 5 of the 20, on two pallets of the new type.
   await page.goto(`/trips/collections/${first.tripNo}`);
   const quantity = page.getByRole("spinbutton", { name: `Quantity to collect for ${name}` });
-  await expect(quantity).toBeVisible({ timeout: 30_000 });
+  await expect(quantity).toBeVisible();
   await quantity.fill("5");
   await quantity.press("Tab");
   await expect.poll(() => tripQty(first.tripNo), { timeout: 15_000 }).toBe(5);
@@ -259,7 +251,7 @@ test("collects part of a line with its pallets by type, and plans the rest on a 
   // The schedule offers the rest for another trip.
   await page.goto(`/collection-schedule?supplier=${supplierCode}`);
   const row = page.getByRole("row").filter({ hasText: "ZZ collect 2" });
-  await expect(row).toContainText("collected part; 15 left", { timeout: 30_000 });
+  await expect(row).toContainText("collected part; 15 left");
   await row.getByRole("combobox", { name: `Collection trip for ${name}` }).click();
   await page.getByRole("option", { name: new RegExp(`^RT-${second.tripNo} ·`) }).click();
   await expect(row.getByRole("combobox", { name: `Collection trip for ${name}` })).toContainText(

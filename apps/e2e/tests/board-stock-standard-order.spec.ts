@@ -1,8 +1,5 @@
-import { type APIRequestContext, expect, test } from "@playwright/test";
-import { STAFF_STATE } from "./auth.ts";
-import { rpc, testCode } from "./quotes-helpers.ts";
-
-test.use({ storageState: STAFF_STATE });
+import { expect, type Rpc, test } from "./fixtures.ts";
+import { testCode } from "./quotes-helpers.ts";
 
 /**
  * Board stock's stock sheet re-order (Trello card 66): the quantity typed as sheets or MSF, the
@@ -16,24 +13,24 @@ test.use({ storageState: STAFF_STATE });
  * on hand, sold by a ZZ mill at `bands` (none: the mill has no price for it).
  */
 async function sheetSoldBy(
-  request: APIRequestContext,
+  rpc: Rpc,
   bands: ReadonlyArray<{ fromFt2: number; toFt2: number; pricePerMsf: number }> | null,
 ) {
   const code = testCode(8);
   const mill = { code: testCode(10), name: `ZZ Mill ${code}` };
-  await rpc(request, "createSupplier", { code: mill.code, name: mill.name });
+  await rpc.createSupplier({ code: mill.code, name: mill.name });
   const grade = `ZZ ${code} C`;
-  const material = await rpc<{ id: number }>(request, "createMaterial", {
+  const material = await rpc.createMaterial({
     grade,
     description: "ZZ e2e stock board",
     ect: 32,
   });
-  await rpc(request, "upsertSupplierMaterial", {
+  await rpc.upsertSupplierMaterial({
     materialId: material.id,
     supplierCode: mill.code,
     ...(bands ? { bands } : {}),
   });
-  const sheet = await rpc<{ id: number }>(request, "createPart", {
+  const sheet = await rpc.createPart({
     kind: "board",
     materialId: material.id,
     deckle16ths: 768,
@@ -47,18 +44,18 @@ async function sheetSoldBy(
 
 test("orders a stock sheet by MSF or sheets, with its price and a standard order", async ({
   page,
-  request,
+  rpc,
 }) => {
   test.setTimeout(120_000);
   // $100/MSF under 5,000 ft², $90/MSF from there.
-  const { grade, mill, partId, label } = await sheetSoldBy(request, [
+  const { grade, mill, partId, label } = await sheetSoldBy(rpc, [
     { fromFt2: 0, toFt2: 4999, pricePerMsf: 100 },
     { fromFt2: 5000, toFt2: 999999, pricePerMsf: 90 },
   ]);
 
   await page.goto(`/stock/board?q=${encodeURIComponent(grade)}`);
   const row = page.getByTestId(`board-${partId}`);
-  await expect(row).toBeVisible({ timeout: 30_000 });
+  await expect(row).toBeVisible();
   const standard = page.getByTestId(`standard-${partId}`);
   await expect(standard).toHaveText("—");
 
@@ -107,13 +104,13 @@ test("orders a stock sheet by MSF or sheets, with its price and a standard order
   await expect(price).toContainText("$268.33");
 });
 
-test("says when a supplier has no price on file for a stock sheet", async ({ page, request }) => {
+test("says when a supplier has no price on file for a stock sheet", async ({ page, rpc }) => {
   test.setTimeout(120_000);
-  const { grade, partId, label } = await sheetSoldBy(request, null);
+  const { grade, partId, label } = await sheetSoldBy(rpc, null);
 
   await page.goto(`/stock/board?q=${encodeURIComponent(grade)}`);
   const row = page.getByTestId(`board-${partId}`);
-  await expect(row).toBeVisible({ timeout: 30_000 });
+  await expect(row).toBeVisible();
   await row.getByRole("checkbox", { name: `Order ${label}` }).check();
   const size = page.getByTestId(`reorder-${partId}`);
   const details = page.getByTestId(`reorder-${partId}-detail`);

@@ -1,8 +1,6 @@
-import { expect, type Page, test } from "@playwright/test";
-import { STAFF_STATE } from "./auth.ts";
-import { acquireQuotingSettingsLock, rpc, testCode } from "./quotes-helpers.ts";
-
-test.use({ storageState: STAFF_STATE });
+import type { Page } from "@playwright/test";
+import { expect, test } from "./fixtures.ts";
+import { acquireQuotingSettingsLock, testCode } from "./quotes-helpers.ts";
 
 // The buying exchange rate is a shared quoting setting: hold the settings lock against
 // parallel specs and put it back in afterEach. The tests never reach the Bank of Canada: they
@@ -23,20 +21,18 @@ interface Setup {
 async function openRates(page: Page) {
   await page.goto("/setup/quoting-rates");
   await expect(page.getByRole("heading", { name: "Quoting rates", level: 1 })).toBeVisible();
-  await expect(page.getByRole("button", { name: "Save settings" })).toBeVisible({
-    timeout: 30_000,
-  });
+  await expect(page.getByRole("button", { name: "Save settings" })).toBeVisible();
 }
 
 let releaseLock: (() => void) | undefined;
 let restore: Setup["settings"] | undefined;
 
-test.afterEach(async ({ request }) => {
+test.afterEach(async ({ rpc }) => {
   try {
     if (restore !== undefined) {
       const before = restore;
       restore = undefined;
-      await rpc(request, "updateQuotingSettings", {
+      await rpc.updateQuotingSettings({
         settings: { fxAuto: before.fxAuto ?? true, fxUSDCAD: before.fxUSDCAD ?? 1.38 },
       });
     }
@@ -48,12 +44,12 @@ test.afterEach(async ({ request }) => {
 
 test("the buying exchange rate follows the Bank of Canada until it is turned off", async ({
   page,
-  request,
+  rpc,
 }) => {
   releaseLock = await acquireQuotingSettingsLock(test.info().project.use.baseURL);
-  restore = (await rpc<Setup>(request, "getQuotingSetup", null)).settings;
-  await rpc(request, "updateQuotingSettings", { settings: { fxAuto: true } });
-  const fx = await rpc<FxRate | null>(request, "latestFxRate", null);
+  restore = (await rpc.getQuotingSetup(null)).settings;
+  await rpc.updateQuotingSettings({ settings: { fxAuto: true } });
+  const fx = await rpc.latestFxRate(null);
 
   await openRates(page);
   const follow = page.getByRole("switch", { name: "Follow the Bank of Canada daily rate" });
@@ -81,7 +77,7 @@ test("the buying exchange rate follows the Bank of Canada until it is turned off
   await expect(page.getByText("Quoting settings saved")).toBeVisible();
 
   await page.reload();
-  await expect(follow).not.toBeChecked({ timeout: 30_000 });
+  await expect(follow).not.toBeChecked();
   await expect(rate).toBeEnabled();
   await expect(rate).toHaveValue("1.2345");
   await expect(page.getByText("CA$ per US$ when buying from a US$ price book")).toBeVisible();
@@ -93,21 +89,19 @@ test("the buying exchange rate follows the Bank of Canada until it is turned off
   await page.getByRole("button", { name: "Save settings" }).click();
   await expect(page.getByText("Quoting settings saved")).toBeVisible();
   await page.reload();
-  await expect(follow).toBeChecked({ timeout: 30_000 });
+  await expect(follow).toBeChecked();
   await expect(rate).toBeDisabled();
   if (fx !== null) await expect(rate).toHaveValue(String(fx.rate));
 });
 
-test("a new US$ purchase order starts with the Bank of Canada rate", async ({ page, request }) => {
+test("a new US$ purchase order starts with the Bank of Canada rate", async ({ page, rpc }) => {
   const code = testCode();
   const name = `ZZ US Supplies ${code}`;
-  await rpc(request, "createSupplier", { code, name, currencyCode: "USD" });
-  const fx = await rpc<FxRate | null>(request, "latestFxRate", null);
+  await rpc.createSupplier({ code, name, currencyCode: "USD" });
+  const fx = await rpc.latestFxRate(null);
 
   await page.goto("/purchasing");
-  await expect(page.getByPlaceholder("Search PO, supplier, job, grade, size…")).toBeVisible({
-    timeout: 30_000,
-  });
+  await expect(page.getByPlaceholder("Search PO, supplier, job, grade, size…")).toBeVisible();
   await page.getByRole("button", { name: "New PO", exact: true }).click();
   const dialog = page.getByRole("dialog", { name: "New purchase order" });
   await dialog.getByLabel("Supplier").click();

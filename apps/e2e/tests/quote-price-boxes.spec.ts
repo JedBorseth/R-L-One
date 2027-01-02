@@ -1,5 +1,4 @@
-import { expect, test } from "@playwright/test";
-import { STAFF_STATE } from "./auth.ts";
+import { expect, test } from "./fixtures.ts";
 import {
   newCustomer,
   newQuote,
@@ -7,24 +6,15 @@ import {
   priceOf,
   pricePanel,
   priceRow,
-  rpc,
 } from "./quotes-helpers.ts";
-
-/**
- * Typing into the boxes of a quote as its staff do, a key at a time (docs/quoting.md, "Web"): a
- * US$ price on a US$ customer's quote, large quantities, a kit's lines, and what the quote says
- * of a die nobody priced and a customer with no delivery address. Made-up ZZ data only.
- */
-
-test.use({ storageState: STAFF_STATE });
 
 test("a US$ price is typed in its own box, and Tab and Enter go on from it", async ({
   page,
-  request,
+  rpc,
 }) => {
-  const customer = await newCustomer(request);
-  await rpc(request, "updateCustomer", { code: customer.code, currencyCode: "USD" });
-  const quote = await newQuote(request, { quoteType: "partition", customerCode: customer.code });
+  const customer = await newCustomer(rpc);
+  await rpc.updateCustomer({ code: customer.code, currencyCode: "USD" });
+  const quote = await newQuote(rpc, { quoteType: "partition", customerCode: customer.code });
   await openQuote(page, quote);
   const usdOf = (quantity: string) =>
     pricePanel(page).getByRole("textbox", { name: `Price each, ${quantity}, in US$`, exact: true });
@@ -71,10 +61,10 @@ test("a US$ price is typed in its own box, and Tab and Enter go on from it", asy
   await expect(cad).toHaveValue(kept.toFixed(3));
 });
 
-test("a price typed before the customer has loaded keeps its box", async ({ page, request }) => {
-  const customer = await newCustomer(request);
-  await rpc(request, "updateCustomer", { code: customer.code, currencyCode: "USD" });
-  const quote = await newQuote(request, { quoteType: "partition", customerCode: customer.code });
+test("a price typed before the customer has loaded keeps its box", async ({ page, rpc }) => {
+  const customer = await newCustomer(rpc);
+  await rpc.updateCustomer({ code: customer.code, currencyCode: "USD" });
+  const quote = await newQuote(rpc, { quoteType: "partition", customerCode: customer.code });
   let arrive = () => {};
   const typed = new Promise<void>((resolve) => {
     arrive = resolve;
@@ -105,8 +95,8 @@ test("a price typed before the customer has loaded keeps its box", async ({ page
   await expect(usd).toHaveValue("2.750");
 });
 
-test("Escape leaves a price that was calculated calculated", async ({ page, request }) => {
-  const quote = await newQuote(request, { quoteType: "partition", title: "ZZ escape" });
+test("Escape leaves a price that was calculated calculated", async ({ page, rpc }) => {
+  const quote = await newQuote(rpc, { quoteType: "partition", title: "ZZ escape" });
   await openQuote(page, quote);
   const price = priceOf(page, "1,000");
   const was = await price.inputValue();
@@ -121,11 +111,11 @@ test("Escape leaves a price that was calculated calculated", async ({ page, requ
 
 test("a quantity in the millions and a typed US$ price fit without scrolling sideways", async ({
   page,
-  request,
+  rpc,
 }) => {
-  const customer = await newCustomer(request);
-  await rpc(request, "updateCustomer", { code: customer.code, currencyCode: "USD" });
-  const quote = await newQuote(request, { quoteType: "partition", customerCode: customer.code });
+  const customer = await newCustomer(rpc);
+  await rpc.updateCustomer({ code: customer.code, currencyCode: "USD" });
+  const quote = await newQuote(rpc, { quoteType: "partition", customerCode: customer.code });
   await openQuote(page, quote);
   await priceOf(page, "2,500").fill("1.5");
   const quantity = pricePanel(page).getByRole("textbox", { name: "Quantity 4", exact: true });
@@ -149,11 +139,11 @@ test("a quantity in the millions and a typed US$ price fit without scrolling sid
 
 test("says when nothing says what the die costs, and when there is no delivery address", async ({
   page,
-  request,
+  rpc,
 }) => {
   const unsaid = /^Die cut, and nothing says what the die costs/;
-  const customer = await newCustomer(request);
-  const box = await newQuote(request, { quoteType: "diecut", customerCode: customer.code });
+  const customer = await newCustomer(rpc);
+  const box = await newQuote(rpc, { quoteType: "diecut", customerCode: customer.code });
   await openQuote(page, box);
   await expect(pricePanel(page).getByText(unsaid)).toBeVisible();
   const shipTo = page.getByRole("combobox", { name: "Ship to" });
@@ -167,7 +157,7 @@ test("says when nothing says what the die costs, and when there is no delivery a
   await page.getByRole("combobox", { name: "Die number", exact: true }).fill("ZZ-D1");
   await expect(pricePanel(page).getByText(unsaid)).toHaveCount(0);
 
-  const partition = await newQuote(request, {
+  const partition = await newQuote(rpc, {
     quoteType: "partition",
     customerCode: customer.code,
   });
@@ -178,9 +168,9 @@ test("says when nothing says what the die costs, and when there is no delivery a
   );
 });
 
-test("a bought-in part added to a kit is typed straight away", async ({ page, request }) => {
-  const customer = await newCustomer(request);
-  const quote = await newQuote(request, { quoteType: "kitting", customerCode: customer.code });
+test("a bought-in part added to a kit is typed straight away", async ({ page, rpc }) => {
+  const customer = await newCustomer(rpc);
+  const quote = await newQuote(rpc, { quoteType: "kitting", customerCode: customer.code });
   await openQuote(page, quote);
   await page.getByRole("button", { name: "+ Add bought-in part" }).click();
   const search = page.getByPlaceholder("Search part no. or description…");

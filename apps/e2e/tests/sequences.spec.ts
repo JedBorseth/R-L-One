@@ -1,7 +1,4 @@
-import { expect, test } from "@playwright/test";
-import { STAFF_STATE } from "./auth.ts";
-
-test.use({ storageState: STAFF_STATE });
+import { expect, test } from "./fixtures.ts";
 
 test("raises a document series after confirming, and never lowers one", async ({ page }) => {
   await page.goto("/setup/sequences");

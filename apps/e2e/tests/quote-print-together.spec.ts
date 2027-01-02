@@ -1,30 +1,15 @@
-import { type APIRequestContext, expect, type Page, test } from "@playwright/test";
-import { STAFF_STATE } from "./auth.ts";
+import type { Page } from "@playwright/test";
+import { expect, type Rpc, test } from "./fixtures.ts";
 import { between, downloadPdf } from "./pdf-text.ts";
-import {
-  acquireQuotingSettingsLock,
-  newCustomer,
-  newQuote,
-  rpc,
-  testCode,
-} from "./quotes-helpers.ts";
-
-/**
- * The ways into one customer's copy carrying several quotes (OrderlineBOX PCKp031): ticking
- * quotes on the quotes list, the customer record's Quotes tab, and the button on a quote's
- * copy; then the closing and terms, edited under Setup › Quoting rates and printed line for
- * line. Made-up ZZ customers, quotes and wording only.
- */
-
-test.use({ storageState: STAFF_STATE });
+import { acquireQuotingSettingsLock, newCustomer, newQuote, testCode } from "./quotes-helpers.ts";
 
 /** Two quotes for one made-up customer and one for another, their titles sharing `tag`. */
-async function quotesForTwoCustomers(request: APIRequestContext) {
+async function quotesForTwoCustomers(rpc: Rpc) {
   const tag = testCode(10);
-  const a = await newCustomer(request);
-  const b = await newCustomer(request);
+  const a = await newCustomer(rpc);
+  const b = await newCustomer(rpc);
   const make = (customerCode: string, title: string) =>
-    newQuote(request, { quoteType: "partition", customerCode, title: `${tag} ${title}` });
+    newQuote(rpc, { quoteType: "partition", customerCode, title: `${tag} ${title}` });
   return {
     tag,
     a,
@@ -40,13 +25,13 @@ const copyPages = async (page: Page) => (await downloadPdf(page)).pages;
 
 test("ticks quotes on the quotes list and prints one customer's together", async ({
   page,
-  request,
+  rpc,
 }) => {
-  const { tag, a, a1, a2, b1 } = await quotesForTwoCustomers(request);
+  const { tag, a, a1, a2, b1 } = await quotesForTwoCustomers(rpc);
   await page.goto(`/quotes?q=${tag}`);
   const pick = (reference: string) =>
     page.getByRole("checkbox", { name: `Pick quote ${reference} to print together` });
-  await expect(pick(a1.reference)).toBeVisible({ timeout: 30_000 });
+  await expect(pick(a1.reference)).toBeVisible();
   await expect(page.getByText(/Tick quotes for one customer to print them together/)).toBeVisible();
 
   // Quotes for two customers can't share a copy: the bar says so and won't print.
@@ -75,11 +60,8 @@ test("ticks quotes on the quotes list and prints one customer's together", async
   await expect(page).toHaveTitle(name);
 });
 
-test("prints a customer's open quotes together from the customer record", async ({
-  page,
-  request,
-}) => {
-  const { a, a1, a2 } = await quotesForTwoCustomers(request);
+test("prints a customer's open quotes together from the customer record", async ({ page, rpc }) => {
+  const { a, a1, a2 } = await quotesForTwoCustomers(rpc);
   await page.goto(`/customers/${a.code}`);
   await page.getByRole("tab", { name: /Quotes/ }).click();
   // Both open quotes start ticked.
@@ -95,8 +77,8 @@ test("prints a customer's open quotes together from the customer record", async 
   expect(pages.join(" ")).toContain(a2.reference);
 });
 
-test("a quote's copy offers the customer's other quotes", async ({ page, request }) => {
-  const { a1 } = await quotesForTwoCustomers(request);
+test("a quote's copy offers the customer's other quotes", async ({ page, rpc }) => {
+  const { a1 } = await quotesForTwoCustomers(rpc);
   await page.goto(`/quotes/${a1.quoteNo}/print`);
   const offer = page.getByRole("region", { name: "Add more quotes" });
   await expect(offer).toContainText("They have 1 other quote that can go on this document");
@@ -110,12 +92,12 @@ test.describe("quote terms", () => {
   let release: (() => void) | undefined;
   let restore: { readonly terms: string; readonly closing: string } | undefined;
 
-  test.afterEach(async ({ request }) => {
+  test.afterEach(async ({ rpc }) => {
     try {
       if (restore) {
         const before = restore;
         restore = undefined;
-        await rpc(request, "updateQuotingSettings", { settings: before });
+        await rpc.updateQuotingSettings({ settings: before });
       }
     } finally {
       release?.();
@@ -123,16 +105,12 @@ test.describe("quote terms", () => {
     }
   });
 
-  test("edits the closing and terms and prints them line for line", async ({ page, request }) => {
+  test("edits the closing and terms and prints them line for line", async ({ page, rpc }) => {
     release = await acquireQuotingSettingsLock(test.info().project.use.baseURL);
-    const setup = await rpc<{ settings: { terms: string; closing: string } }>(
-      request,
-      "getQuotingSetup",
-      null,
-    );
+    const setup = await rpc.getQuotingSetup(null);
     restore = { terms: setup.settings.terms, closing: setup.settings.closing };
-    const customer = await newCustomer(request);
-    const quote = await newQuote(request, {
+    const customer = await newCustomer(rpc);
+    const quote = await newQuote(rpc, {
       quoteType: "partition",
       customerCode: customer.code,
       title: "ZZ terms",
@@ -143,7 +121,7 @@ test.describe("quote terms", () => {
     await page.getByRole("link", { name: "Edit terms and closing" }).click();
     await expect(page).toHaveURL(/\/setup\/quoting-rates#quote-terms$/);
     const terms = page.getByRole("textbox", { name: "Terms", exact: true });
-    await expect(terms).toBeFocused({ timeout: 30_000 });
+    await expect(terms).toBeFocused();
 
     const lines = [
       "ZZ first made-up term, long enough to wrap onto a second line on the printed page when it is set in small type.",

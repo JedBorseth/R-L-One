@@ -1,31 +1,24 @@
-import { expect, test } from "@playwright/test";
-import { STAFF_STATE } from "./auth.ts";
 import { addDays, businessDaysFromToday, nextMonday, shownDate } from "./dates.ts";
-import { newJob, rpc } from "./print-helpers.ts";
-
-test.use({ storageState: STAFF_STATE });
+import { expect, test } from "./fixtures.ts";
+import { newJob } from "./print-helpers.ts";
 
 /** What the page reads again without a live connection, every 10 seconds. */
 const CATCH_UP = { timeout: 30_000 };
 
 test("promises no day for a rest nothing will make, and closes it short from the order", async ({
   page,
-  request,
   browser,
+  rpc,
 }) => {
-  const { code, orderNo, woNo } = await newJob(request);
-  await rpc(request, "bookToStock", { woNo, quantity: 400 });
-  const [line] = await rpc<ReadonlyArray<{ salesOrderLineId: number }>>(
-    request,
-    "listDespatchableLines",
-    { customerCode: code },
-  );
+  const { code, orderNo, woNo } = await newJob(rpc);
+  await rpc.bookToStock({ woNo, quantity: 400 });
+  const [line] = await rpc.listDespatchableLines({ customerCode: code });
   if (!line) throw new Error("the job's order line is not ready to ship");
-  await rpc(request, "createDespatch", {
+  await rpc.createDespatch({
     customerCode: code,
     lines: [{ salesOrderLineId: line.salesOrderLineId, quantity: 400 }],
   });
-  const { token } = await rpc<{ token: string }>(request, "createStatusLink", { orderNo });
+  const { token } = await rpc.createStatusLink({ orderNo });
 
   const baseURL = test.info().project.use.baseURL;
   const customer = await browser.newContext(baseURL ? { baseURL } : {});
@@ -38,7 +31,7 @@ test("promises no day for a rest nothing will make, and closes it short from the
     await expect(order).not.toContainText("To be confirmed");
 
     // The job ends short, with nothing in stock: no day is promised.
-    await rpc(request, "completeWorksOrder", { woNo });
+    await rpc.completeWorksOrder({ woNo });
     await view.goto(`/s/${token}`);
     await expect(order).toContainText("400 of 1,000 shipped");
     await expect(order).toContainText("To be confirmed");
@@ -52,10 +45,7 @@ test("promises no day for a rest nothing will make, and closes it short from the
   const dialog = page.getByRole("dialog", { name: "Close line 1 600 short?" });
   await dialog.getByRole("button", { name: "Close 600 short" }).click();
   await expect(dialog).toBeHidden(CATCH_UP);
-  const closed = await rpc<{
-    status: string;
-    lines: ReadonlyArray<{ status: string; quantity: number }>;
-  }>(request, "getSalesOrder", { orderNo });
+  const closed = await rpc.getSalesOrder({ orderNo });
   // What was ordered stays on the line, and its history says how it ended.
   expect(closed.status).toBe("complete");
   expect(closed.lines[0]).toMatchObject({ status: "complete", quantity: 1000 });
@@ -77,12 +67,12 @@ test("promises no day for a rest nothing will make, and closes it short from the
 
 test("says an order is due on a weekend, or a holiday on its machine, when nothing can finish", async ({
   page,
-  request,
+  rpc,
 }) => {
-  const { orderNo, woNo, machineCode } = await newJob(request);
+  const { orderNo, woNo, machineCode } = await newJob(rpc);
   const said = page.getByTestId("planned-after-due");
   const saturday = addDays(nextMonday(), 12);
-  await rpc(request, "updateWorksOrder", { woNo, dueOn: saturday });
+  await rpc.updateWorksOrder({ woNo, dueOn: saturday });
   await page.goto(`/orders/${orderNo}`);
   await expect(said).toContainText(
     `Line 1 is due ${shownDate(saturday)}, a day the plant is closed.`,
@@ -90,13 +80,13 @@ test("says an order is due on a weekend, or a holiday on its machine, when nothi
   );
   // A Tuesday the plant works, kept as a holiday on the job's own machine.
   const tuesday = addDays(nextMonday(), 8);
-  await rpc(request, "setCalendarDay", {
+  await rpc.setCalendarDay({
     machineCode,
     day: tuesday,
     hours: 0,
     dayClass: "holiday",
   });
-  await rpc(request, "updateWorksOrder", { woNo, dueOn: tuesday });
+  await rpc.updateWorksOrder({ woNo, dueOn: tuesday });
   await page.goto(`/orders/${orderNo}`);
   await expect(said).toContainText(
     `Line 1 is due ${shownDate(tuesday)}, a holiday on ZZ test press.`,
@@ -106,26 +96,22 @@ test("says an order is due on a weekend, or a holiday on its machine, when nothi
 
 test("says a job is planned past its due date, on the order, the job and At risk", async ({
   page,
-  request,
+  rpc,
 }) => {
-  const { orderNo, woNo } = await newJob(request);
+  const { orderNo, woNo } = await newJob(rpc);
   // A Tuesday: due on a weekend, the order says that too.
-  await rpc(request, "updateWorksOrder", { woNo, dueOn: addDays(nextMonday(), 8) });
-  const job = await rpc<{ dueOn: string; operations: ReadonlyArray<{ id: number }> }>(
-    request,
-    "getWorksOrder",
-    { woNo },
-  );
+  await rpc.updateWorksOrder({ woNo, dueOn: addDays(nextMonday(), 8) });
+  const job = await rpc.getWorksOrder({ woNo });
   await page.goto(`/orders/${orderNo}`);
   await expect(page.getByTestId(`line-job-${woNo}`)).toBeVisible(CATCH_UP);
   await expect(page.getByTestId("planned-after-due")).toHaveCount(0);
 
   // So late it tops At risk, whatever else the tests have planned.
-  await rpc(request, "planOperation", {
+  await rpc.planOperation({
     operationId: job.operations[0]!.id,
     plannedOn: businessDaysFromToday(300),
   });
-  const { lateFinish } = await rpc<{ lateFinish: { on: string } }>(request, "getWorksOrder", {
+  const { lateFinish } = await rpc.getWorksOrder({
     woNo,
   });
   const said = `planned to finish on ZZ test press ${shownDate(lateFinish.on)}`;

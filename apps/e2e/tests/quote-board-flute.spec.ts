@@ -1,17 +1,8 @@
-import { expect, type Page, test } from "@playwright/test";
-import { STAFF_STATE } from "./auth.ts";
+import type { Page } from "@playwright/test";
 import { businessToday } from "./dates.ts";
-import { newQuote, openQuote, retirePriceBook, rpc, testCode } from "./quotes-helpers.ts";
+import { expect, test } from "./fixtures.ts";
+import { newQuote, openQuote, retirePriceBook, testCode } from "./quotes-helpers.ts";
 
-/**
- * The board picker's flutes (docs/quoting.md, "Board"): every flute is one button in one row,
- * single wall's then double wall's, and picking one picks its wall (no SW/DW toggle, Trello
- * card 55); a board always has a flute (no "Any"), a book's single-wall or double-wall price
- * holds for every flute of that wall, and a flute upcharge in the book goes on boards in that
- * flute only. Made-up grades and a made-up book.
- */
-
-test.use({ storageState: STAFF_STATE });
 test.describe.configure({ timeout: 90_000 });
 
 const randomGrade = () => `ECT${100000 + Math.floor(Math.random() * 899999)}`;
@@ -23,11 +14,11 @@ const priceLine = (page: Page, perMsf: string) =>
 
 test("a board always has a flute, and every flute of a wall takes the wall's price", async ({
   page,
-  request,
+  rpc,
 }) => {
   const grade = randomGrade();
   const code = testCode(10);
-  await rpc(request, "upsertPriceBook", {
+  await rpc.upsertPriceBook({
     code,
     name: `ZZ Flutes ${code}`,
     currency: "CAD",
@@ -77,14 +68,14 @@ test("a board always has a flute, and every flute of a wall takes the wall's pri
 
   try {
     // A quote saved before "Any" went: its board has no flute.
-    const quote = await newQuote(request, {
+    const quote = await newQuote(rpc, {
       quoteType: "slotted",
       title: `ZZ flutes ${testCode()}`,
     });
-    const { inputs } = await rpc<{ inputs: Record<string, unknown> }>(request, "getQuote", {
+    const { inputs } = await rpc.getQuote({
       quoteNo: quote.quoteNo,
     });
-    await rpc(request, "saveQuote", {
+    await rpc.saveQuote({
       quoteNo: quote.quoteNo,
       inputs: {
         ...inputs,
@@ -129,11 +120,7 @@ test("a board always has a flute, and every flute of a wall takes the wall's pri
     // It saves as double wall in BC, and opens again with BC picked.
     await page.keyboard.press("ControlOrMeta+s");
     await expect(page.getByText(`Quote ${quote.reference} saved`)).toBeVisible();
-    const saved = await rpc<{ inputs: { board?: { wall?: string; flute?: string } } }>(
-      request,
-      "getQuote",
-      { quoteNo: quote.quoteNo },
-    );
+    const saved = await rpc.getQuote({ quoteNo: quote.quoteNo });
     expect([saved.inputs.board?.wall, saved.inputs.board?.flute]).toEqual(["DW", "BC"]);
     await page.reload();
     await expect(chip(page, "BC")).toHaveAttribute("aria-pressed", "true");
@@ -144,6 +131,6 @@ test("a board always has a flute, and every flute of a wall takes the wall's pri
     await expect(chip(page, "C")).toHaveAttribute("aria-pressed", "true");
     await expect(priceLine(page, "$150.00")).toBeVisible();
   } finally {
-    await retirePriceBook(request, code);
+    await retirePriceBook(rpc, code);
   }
 });

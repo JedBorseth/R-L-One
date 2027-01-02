@@ -1,17 +1,15 @@
-import { expect, test } from "@playwright/test";
-import { STAFF_STATE } from "./auth.ts";
 import { businessDaysFromToday } from "./dates.ts";
+import { expect, test } from "./fixtures.ts";
 import { downloadPdf } from "./pdf-text.ts";
-import { newJob, rpc, testCode } from "./print-helpers.ts";
+import { newJob, testCode } from "./print-helpers.ts";
 
-test.use({ storageState: STAFF_STATE });
 test.describe.configure({ timeout: 180_000 });
 
-test("keeps a truck's registration, tail lift and stacking", async ({ page, request }) => {
+test("keeps a truck's registration, tail lift and stacking", async ({ page, rpc }) => {
   // Wide enough for every column: a narrower screen leaves out the registration.
   await page.setViewportSize({ width: 1920, height: 1080 });
   const truckCode = testCode().slice(0, 8);
-  await rpc(request, "saveTruck", {
+  await rpc.saveTruck({
     code: truckCode,
     name: `ZZ Truck ${truckCode}`,
     floorSpots: 12,
@@ -38,29 +36,29 @@ test("keeps a truck's registration, tail lift and stacking", async ({ page, requ
     await expect(row).toContainText("12 × 2");
     await expect(row).toContainText("Tail lift");
   } finally {
-    await rpc(request, "setTruckActive", { code: truckCode, active: false });
+    await rpc.setTruckActive({ code: truckCode, active: false });
   }
 });
 
 test("plans an order line onto a trip from the schedule, and prints its pick and drop lists", async ({
   page,
-  request,
+  rpc,
 }) => {
-  const job = await newJob(request);
+  const job = await newJob(rpc);
   const due = businessDaysFromToday(10);
   // The customer's site needs a tail lift, which the truck doesn't have.
-  await rpc(request, "updateCustomer", { code: job.code, deliveryRestrictions: ["tail_lift"] });
+  await rpc.updateCustomer({ code: job.code, deliveryRestrictions: ["tail_lift"] });
   const driverCode = testCode().slice(0, 8);
   const truckCode = testCode().slice(0, 8);
-  await rpc(request, "saveDriver", { code: driverCode, name: `ZZ Driver ${driverCode}` });
-  await rpc(request, "saveTruck", {
+  await rpc.saveDriver({ code: driverCode, name: `ZZ Driver ${driverCode}` });
+  await rpc.saveTruck({
     code: truckCode,
     name: `ZZ Truck ${truckCode}`,
     floorSpots: 10,
     maxWeightLb: 10_000,
     usualDriverCode: driverCode,
   });
-  const trip = await rpc<{ tripNo: number }>(request, "createTrip", {
+  const trip = await rpc.createTrip({
     tripDate: due,
     truckCode,
   });
@@ -98,9 +96,7 @@ test("plans an order line onto a trip from the schedule, and prints its pick and
 
     // Its pick list and drop list, each a one-page PDF.
     await card.getByRole("link", { name: "Pick list" }).click();
-    await expect(page.getByRole("heading", { name: `Pick list ${label}` })).toBeVisible({
-      timeout: 30_000,
-    });
+    await expect(page.getByRole("heading", { name: `Pick list ${label}` })).toBeVisible();
     const pick = await downloadPdf(page);
     expect(pick.fileName).toBe(`Pick list ${label}.pdf`);
     expect(pick.pages).toHaveLength(1);
@@ -132,7 +128,7 @@ test("plans an order line onto a trip from the schedule, and prints its pick and
     await expect(line).toBeVisible();
     await expect(line).not.toHaveAttribute("data-covered", "true");
   } finally {
-    await rpc(request, "deleteTrip", { tripNo: trip.tripNo });
-    await rpc(request, "setTruckActive", { code: truckCode, active: false });
+    await rpc.deleteTrip({ tripNo: trip.tripNo });
+    await rpc.setTruckActive({ code: truckCode, active: false });
   }
 });

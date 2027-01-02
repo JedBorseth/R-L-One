@@ -1,11 +1,10 @@
-import { expect, type Page, test } from "@playwright/test";
-import { STAFF_STATE } from "./auth.ts";
+import type { Page } from "@playwright/test";
 import { businessDaysFromToday } from "./dates.ts";
+import { expect, rpcOf, test } from "./fixtures.ts";
 import { between, downloadPdf } from "./pdf-text.ts";
-import { newJob, rpc } from "./print-helpers.ts";
+import { newJob } from "./print-helpers.ts";
 import { restChoice, restFollows } from "./shipping-helpers.ts";
 
-test.use({ storageState: STAFF_STATE });
 test.describe.configure({ timeout: 180_000 });
 
 /**
@@ -17,12 +16,12 @@ test.describe.configure({ timeout: 180_000 });
 type Ready = { salesOrderLineId: number; orderNo: number; lineNo: number };
 
 const readyLines = (page: Page, customerCode: string) =>
-  rpc<ReadonlyArray<Ready>>(page.request, "listDespatchableLines", { customerCode });
+  rpcOf(page.request).listDespatchableLines({ customerCode });
 
 /** A made-up customer's order line for 1,000 with `stock` booked to stock. */
 async function readyJob(page: Page, stock: number) {
-  const job = await newJob(page.request);
-  await rpc(page.request, "bookToStock", { woNo: job.woNo, quantity: stock });
+  const job = await newJob(rpcOf(page.request));
+  await rpcOf(page.request).bookToStock({ woNo: job.woNo, quantity: stock });
   const [line] = await readyLines(page, job.code);
   if (!line) throw new Error("the job's order line is not ready to ship");
   return { ...job, line, ref: `${line.orderNo}/${line.lineNo}` };
@@ -30,18 +29,14 @@ async function readyJob(page: Page, stock: number) {
 
 /** Another order of the same item for the same customer, all of it in stock. */
 async function secondLine(page: Page, job: { code: string; specNo: string }, quantity: number) {
-  const made = await rpc<{ order: { orderNo: number }; line: { worksOrderNo: number } }>(
-    page.request,
-    "createOrderFromSpec",
-    {
-      specNo: job.specNo,
-      quantity,
-      price: 1.5,
-      dueOn: businessDaysFromToday(12),
-      customerPo: `PO2-${job.code}`,
-    },
-  );
-  await rpc(page.request, "bookToStock", { woNo: made.line.worksOrderNo, quantity });
+  const made = await rpcOf(page.request).createOrderFromSpec({
+    specNo: job.specNo,
+    quantity,
+    price: 1.5,
+    dueOn: businessDaysFromToday(12),
+    customerPo: `PO2-${job.code}`,
+  });
+  await rpcOf(page.request).bookToStock({ woNo: made.line.worksOrderNo, quantity });
   const line = (await readyLines(page, job.code)).find((l) => l.orderNo === made.order.orderNo);
   if (!line) throw new Error("the second order line is not ready to ship");
   return { line, ref: `${line.orderNo}/${line.lineNo}` };
@@ -58,7 +53,7 @@ async function openDialog(page: Page, code: string, refs: ReadonlyArray<string>)
 }
 
 const ship = (page: Page, customerCode: string, line: Ready, quantity: number) =>
-  rpc<{ despatchNo: number }>(page.request, "createDespatch", {
+  rpcOf(page.request).createDespatch({
     customerCode,
     lines: [{ salesOrderLineId: line.salesOrderLineId, quantity }],
   });
@@ -130,7 +125,7 @@ test("says what is wrong in view, and stays open until the shipment is saved", a
   await expect(dialog.getByRole("button", { name: "Cancel" })).toBeDisabled();
   await expect(discard).toBeHidden();
   release();
-  await expect(dialog).toBeHidden({ timeout: 30_000 });
+  await expect(dialog).toBeHidden();
   const bol = page.getByRole("dialog", { name: /^BOL \d+$/ });
   await expect(bol).toBeVisible();
 });
@@ -151,7 +146,7 @@ test("fits a phone, and so do the filters of the lists around it", async ({ page
   // The frozen filters have room under them, so they don't cover the column headings.
   await page.goto("/trips/list");
   const head = page.locator("[data-list-head]").first();
-  await expect(head).toBeVisible({ timeout: 30_000 });
+  await expect(head).toBeVisible();
   const gap = () =>
     head.evaluate((el) => {
       const next = el.nextElementSibling;
@@ -162,7 +157,7 @@ test("fits a phone, and so do the filters of the lists around it", async ({ page
   // Orders due: the buttons of one filter stay off the next.
   await page.goto("/reports/orders-due");
   const choice = page.locator('[data-slot="toggle-group"]').first();
-  await expect(choice).toBeVisible({ timeout: 30_000 });
+  await expect(choice).toBeVisible();
   const spill = await choice.evaluate((el) => {
     const slot = el.closest("[data-filter-row] > *")!;
     return el.getBoundingClientRect().right - slot.getBoundingClientRect().right;
@@ -204,9 +199,10 @@ test("a balance list quantity can be typed over", async ({ page }) => {
 
 test("a BOL shows the whole address and its quantity, and refuses an impossible return", async ({
   page,
+  rpc,
 }) => {
   const { code, line } = await readyJob(page, 400);
-  const site = await rpc<{ id: number }>(page.request, "createDeliveryAddress", {
+  const site = await rpc.createDeliveryAddress({
     customerCode: code,
     name: "ZZ Site",
     addressLines: ["9 ZZ Yard"],
@@ -215,7 +211,7 @@ test("a BOL shows the whole address and its quantity, and refuses an impossible 
     postcode: "98230",
     country: "US",
   });
-  const { despatchNo } = await rpc<{ despatchNo: number }>(page.request, "createDespatch", {
+  const { despatchNo } = await rpc.createDespatch({
     customerCode: code,
     deliveryAddressId: site.id,
     moveOrdersToAddress: true,
@@ -226,7 +222,7 @@ test("a BOL shows the whole address and its quantity, and refuses an impossible 
   expect(between((await downloadPdf(page)).text, `PO-${code}`, "Total")).toContain("10");
 
   await page.goto(`/despatches/${despatchNo}`);
-  await expect(page.getByText("Othertown WA 98230")).toBeVisible({ timeout: 30_000 });
+  await expect(page.getByText("Othertown WA 98230")).toBeVisible();
 
   await page.getByRole("button", { name: "Record return" }).click();
   const dialog = page.getByRole("dialog", { name: `Record a return on BOL ${despatchNo}` });
@@ -244,21 +240,18 @@ test("a BOL shows the whole address and its quantity, and refuses an impossible 
 
 test("gives stock two orders want to the one due first, and never ships more than there is", async ({
   page,
+  rpc,
 }) => {
-  const job = await newJob(page.request);
-  const second = await rpc<{ order: { orderNo: number }; line: { partId: number } }>(
-    page.request,
-    "createOrderFromSpec",
-    {
-      specNo: job.specNo,
-      quantity: 1000,
-      price: 1.5,
-      dueOn: businessDaysFromToday(12),
-      customerPo: `PO2-${job.code}`,
-    },
-  );
+  const job = await newJob(rpc);
+  const second = await rpc.createOrderFromSpec({
+    specNo: job.specNo,
+    quantity: 1000,
+    price: 1.5,
+    dueOn: businessDaysFromToday(12),
+    customerPo: `PO2-${job.code}`,
+  });
   // Free stock, for neither order's job: enough for part of one.
-  await rpc(page.request, "adjustStock", {
+  await rpc.adjustStock({
     partId: second.line.partId,
     quantityDelta: 700,
     reasonText: "ZZ e2e opening stock",
@@ -268,9 +261,7 @@ test("gives stock two orders want to the one due first, and never ships more tha
   const b = `${second.order.orderNo}/1`;
 
   await page.goto(`/orders/${job.orderNo}`);
-  await expect(page.getByRole("status", { name: "Next step" })).toContainText("700 ready to ship", {
-    timeout: 30_000,
-  });
+  await expect(page.getByRole("status", { name: "Next step" })).toContainText("700 ready to ship");
 
   // The order due later can still go first, when whoever ships says so.
   await page.goto("/despatch");
@@ -278,7 +269,7 @@ test("gives stock two orders want to the one due first, and never ships more tha
   const waiting = page
     .getByRole("row")
     .filter({ has: page.getByRole("checkbox", { name: `Select line ${b}` }) });
-  await expect(waiting).toContainText("of 700 in stock", { timeout: 30_000 });
+  await expect(waiting).toContainText("of 700 in stock");
 
   const dialog = await openDialog(page, job.code, [a, b]);
   const ofA = dialog.getByRole("spinbutton", { name: `Quantity to ship for line ${a}` });
@@ -297,12 +288,12 @@ test("gives stock two orders want to the one due first, and never ships more tha
   await restFollows(dialog, a);
   await restFollows(dialog, b);
   await shipIt.click();
-  await expect(page.getByRole("dialog", { name: /^BOL \d+$/ })).toBeVisible({ timeout: 30_000 });
+  await expect(page.getByRole("dialog", { name: /^BOL \d+$/ })).toBeVisible();
 });
 
 test("Drafts in a draft note's breadcrumb goes to the draft notes", async ({ page }) => {
   await page.goto("/despatches/drafts");
-  await expect(page).toHaveURL(/\/despatch\?tab=/, { timeout: 30_000 });
+  await expect(page).toHaveURL(/\/despatch\?tab=/);
   await expect(page.getByRole("tab", { name: /Draft notes/ })).toHaveAttribute(
     "aria-selected",
     "true",

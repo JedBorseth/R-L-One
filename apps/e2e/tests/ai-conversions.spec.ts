@@ -1,23 +1,15 @@
-import { expect, test } from "@playwright/test";
-import { pageAs, STAFF_STATE } from "./auth.ts";
-import { newCustomer, rpc, sendButton } from "./quotes-helpers.ts";
-
-/**
- * Items and quotes an AI read from an old file wait for someone to check them: nothing
- * approves, sends or converts them before then (docs/departures.md, "AI-converted
- * items and quotes"). Made-up ZZ data only.
- */
-
-test.use({ storageState: STAFF_STATE });
+import { pageAs } from "./auth.ts";
+import { expect, test } from "./fixtures.ts";
+import { newCustomer, sendButton } from "./quotes-helpers.ts";
 
 const SOURCE = "ZZ Quotes/ZZ1 RSC 12x10x8.xlsx";
 
 test("an item converted by AI is approved only once someone has checked it", async ({
   page,
-  request,
+  rpc,
 }) => {
-  const { code } = await newCustomer(request);
-  const spec = await rpc<{ specNo: string }>(request, "createSpec", {
+  const { code } = await newCustomer(rpc);
+  const spec = await rpc.createSpec({
     customerCode: code,
     description: `ZZ AI item ${code}`,
     aiConversion: {
@@ -26,7 +18,7 @@ test("an item converted by AI is approved only once someone has checked it", asy
       notes: "Board grade guessed from the 32C column.",
     },
   });
-  await rpc(request, "setSpecQtyBreaks", {
+  await rpc.setSpecQtyBreaks({
     specNo: spec.specNo,
     breaks: [{ quantity: 500, priceEach: 1.25 }],
   });
@@ -69,12 +61,9 @@ test("an item converted by AI is approved only once someone has checked it", asy
   await expect(page.getByRole("heading", { level: 1 })).toContainText("Approved");
 });
 
-test("a quote converted by AI goes nowhere until someone has checked it", async ({
-  page,
-  request,
-}) => {
-  const { code } = await newCustomer(request);
-  const quote = await rpc<{ quoteNo: number; reference: string }>(request, "createQuote", {
+test("a quote converted by AI goes nowhere until someone has checked it", async ({ page, rpc }) => {
+  const { code } = await newCustomer(rpc);
+  const quote = await rpc.createQuote({
     quoteType: "custom",
     customerCode: code,
     title: `ZZ AI quote ${code}`,
@@ -109,10 +98,10 @@ test("a quote converted by AI goes nowhere until someone has checked it", async 
 
 test("an old quote keeps its original file beside it while it is checked", async ({
   page,
-  request,
+  rpc,
 }) => {
-  const { code } = await newCustomer(request);
-  const quote = await rpc<{ quoteNo: number }>(request, "createQuote", {
+  const { code } = await newCustomer(rpc);
+  const quote = await rpc.createQuote({
     quoteType: "custom",
     customerCode: code,
     title: `ZZ old quote ${code}`,
@@ -141,10 +130,11 @@ test("an imported item opens its original quote, which the shop floor never sees
   page,
   request,
   browser,
+  rpc,
 }) => {
-  const { code } = await newCustomer(request);
+  const { code } = await newCustomer(rpc);
   const source = `04 Quotes/Z/ZZ Quotes ${code} - 2026/Actualized/ZZ1 Box/ZZ1 NEW Docket.pdf`;
-  const spec = await rpc<{ specNo: string }>(request, "createSpec", {
+  const spec = await rpc.createSpec({
     customerCode: code,
     description: `ZZ imported item ${code}`,
     aiConversion: { sourceFile: source, confidence: "medium" },
@@ -153,9 +143,7 @@ test("an imported item opens its original quote, which the shop floor never sees
   // None attached yet: the item is on the list to attach by hand.
   await page.goto("/specs?noquote=true");
   await page.getByRole("textbox", { name: "Search" }).fill(code);
-  await expect(page.getByRole("row").filter({ hasText: spec.specNo })).toBeVisible({
-    timeout: 30_000,
-  });
+  await expect(page.getByRole("row").filter({ hasText: spec.specNo })).toBeVisible();
   await page.goto(`/specs/${spec.specNo}`);
   const notice = page.getByRole("region", { name: "AI conversion" });
   await expect(notice).toContainText("Its original quote isn't attached yet");
@@ -186,15 +174,13 @@ test("an imported item opens its original quote, which the shop floor never sees
 
   await page.goto("/specs?noquote=true");
   await page.getByRole("textbox", { name: "Search" }).fill(code);
-  await expect(page.getByText("No items match")).toBeVisible({ timeout: 30_000 });
+  await expect(page.getByText("No items match")).toBeVisible();
 
   // The shop floor sees the item's other files, but not this one, and can't open it.
   const floor = await pageAs(browser, ["shopfloor"]);
   try {
     await floor.goto(`/specs/${spec.specNo}`);
-    await expect(floor.getByRole("region", { name: "AI conversion" })).toBeVisible({
-      timeout: 30_000,
-    });
+    await expect(floor.getByRole("region", { name: "AI conversion" })).toBeVisible();
     await expect(floor.getByRole("link", { name: "Open original quote" })).toHaveCount(0);
     await floor.getByRole("tab", { name: "Documents", exact: true }).click();
     await expect(floor.getByRole("heading", { name: "Original quote", exact: true })).toHaveCount(

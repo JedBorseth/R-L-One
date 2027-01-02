@@ -1,14 +1,5 @@
-import { expect, test } from "@playwright/test";
-import { STAFF_STATE } from "./auth.ts";
-import { newCustomer, newQuote, openQuote, rpc } from "./quotes-helpers.ts";
-
-/**
- * Item numbers are the customer's letters + that customer's own count from 1000, with a
- * decimal for each later version: CPP1000, CPP1000.1. A quote takes the number its item will
- * have. The letters are set in the customer editor.
- */
-
-test.use({ storageState: STAFF_STATE });
+import { expect, rpcOf, test } from "./fixtures.ts";
+import { newCustomer, newQuote, openQuote } from "./quotes-helpers.ts";
 
 /**
  * Letters no other customer uses, for `customer`. Other tests' customers take codes
@@ -22,19 +13,19 @@ const freeLetters = async (request: Parameters<typeof newCustomer>[0], customer:
       () => "ABCDEFGHIJKLMNOPQRSTUVWY"[Math.floor(Math.random() * 24)],
     ).join("");
     try {
-      await rpc(request, "updateCustomer", { code: customer, itemPrefix: code });
+      await rpcOf(request).updateCustomer({ code: customer, itemPrefix: code });
     } catch {
       continue;
     }
-    await rpc(request, "updateCustomer", { code: customer, itemPrefix: null });
+    await rpcOf(request).updateCustomer({ code: customer, itemPrefix: null });
     return code;
   }
   throw new Error("No free item letters found");
 };
 
-test("a customer's letters start its quote and item numbers", async ({ page, request }) => {
-  const customer = await newCustomer(request);
-  const spare = await newCustomer(request);
+test("a customer's letters start its quote and item numbers", async ({ page, request, rpc }) => {
+  const customer = await newCustomer(rpc);
+  const spare = await newCustomer(rpc);
   const code = await freeLetters(request, customer.code);
 
   await page.goto(`/customers/${customer.code}`);
@@ -54,7 +45,7 @@ test("a customer's letters start its quote and item numbers", async ({ page, req
   await expect(page.getByText("Customer saved")).toBeVisible();
 
   // Its first quote is the letters + 1000, whatever other customers are up to.
-  const quote = await newQuote(request, {
+  const quote = await newQuote(rpc, {
     quoteType: "partition",
     customerCode: customer.code,
     title: "ZZ numbered",
@@ -81,17 +72,17 @@ test("a customer's letters start its quote and item numbers", async ({ page, req
 
 test("an item keeps its quote's number and gains a decimal for each version", async ({
   page,
-  request,
+  rpc,
 }) => {
-  const customer = await newCustomer(request);
-  const quote = await newQuote(request, {
+  const customer = await newCustomer(rpc);
+  const quote = await newQuote(rpc, {
     quoteType: "partition",
     customerCode: customer.code,
     title: "ZZ numbered item",
   });
   // A divider pad is one piece, so it converts to one item (a partition of long and short
   // pieces becomes a kit with an item per piece).
-  await rpc(request, "saveQuote", { quoteNo: quote.quoteNo, inputs: { cellType: "PAD" } });
+  await rpc.saveQuote({ quoteNo: quote.quoteNo, inputs: { cellType: "PAD" } });
   await openQuote(page, quote);
   await page.getByRole("button", { name: "Convert to order" }).click();
   const dialog = page.getByRole("dialog", { name: `Convert quote ${quote.reference} to an order` });
@@ -107,7 +98,7 @@ test("an item keeps its quote's number and gains a decimal for each version", as
   const heading = page.getByRole("heading", { level: 1 });
   await expect(heading).toContainText(quote.reference);
 
-  await rpc(request, "raiseSpecVersion", {
+  await rpc.raiseSpecVersion({
     specNo: quote.reference,
     versionReason: "ZZ customer wants it deeper",
   });
@@ -117,9 +108,9 @@ test("an item keeps its quote's number and gains a decimal for each version", as
   await expect(heading).toContainText(`${quote.reference}.1`);
 });
 
-test("a quote with no customer is XXX until one is picked", async ({ page, request }) => {
-  const customer = await newCustomer(request);
-  const quote = await newQuote(request, { quoteType: "partition" });
+test("a quote with no customer is XXX until one is picked", async ({ page, rpc }) => {
+  const customer = await newCustomer(rpc);
+  const quote = await newQuote(rpc, { quoteType: "partition" });
   expect(quote.reference).toMatch(/^XXX\d{4,}$/);
   await openQuote(page, quote);
 
@@ -129,6 +120,6 @@ test("a quote with no customer is XXX until one is picked", async ({ page, reque
   await page.getByRole("button", { name: /^Save/ }).click();
   await expect(page.getByRole("button", { name: "Saved" })).toBeDisabled();
 
-  const code = await rpc<string>(request, "suggestItemPrefix", { code: customer.code });
+  const code = await rpc.suggestItemPrefix({ code: customer.code });
   await expect(page.getByRole("heading", { level: 1, name: `Quote ${code}1000` })).toBeVisible();
 });

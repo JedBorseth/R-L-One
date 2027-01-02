@@ -1,6 +1,6 @@
-import { expect, type Page, test } from "@playwright/test";
-import { STAFF_STATE } from "./auth.ts";
-import { rpc, testCode } from "./quotes-helpers.ts";
+import type { Page } from "@playwright/test";
+import { expect, test } from "./fixtures.ts";
+import { testCode } from "./quotes-helpers.ts";
 
 /**
  * Die types on Setup (Trello card 88), and the files and items of a die (Trello card
@@ -9,7 +9,7 @@ import { rpc, testCode } from "./quotes-helpers.ts";
  */
 
 // Wide enough for every column: a narrower list leaves out its reference columns.
-test.use({ storageState: STAFF_STATE, viewport: { width: 1920, height: 900 } });
+test.use({ viewport: { width: 1920, height: 900 } });
 
 const pdf = Buffer.from("%PDF-1.4\n% ZZ die drawing\n");
 const dxf = Buffer.from("0\nSECTION\n0\nEOF\n");
@@ -17,7 +17,7 @@ const dxf = Buffer.from("0\nSECTION\n0\nEOF\n");
 async function openRegister(page: Page, path: string, heading: string) {
   await page.goto(path);
   await expect(page.getByRole("heading", { name: heading, level: 1 })).toBeVisible();
-  await expect(page.locator('[aria-busy="true"]')).toHaveCount(0, { timeout: 30_000 });
+  await expect(page.locator('[aria-busy="true"]')).toHaveCount(0);
 }
 
 test('die types: the die form offers 66" Rotary and Pioneer, and a type added, renamed, moved and retired on Setup', async ({
@@ -27,9 +27,7 @@ test('die types: the die form offers 66" Rotary and Pioneer, and a type added, r
   const renamed = `${name} B`;
 
   await page.goto("/setup/die-types");
-  await expect(page.getByRole("heading", { name: "Die types", level: 1 })).toBeVisible({
-    timeout: 30_000,
-  });
+  await expect(page.getByRole("heading", { name: "Die types", level: 1 })).toBeVisible();
   await expect(page.getByRole("row").filter({ hasText: '66" Rotary' })).toContainText("Active");
 
   await page.getByRole("button", { name: "New die type" }).click();
@@ -92,18 +90,18 @@ test('die types: the die form offers 66" Rotary and Pioneer, and a type added, r
 
 test("a die keeps its CAD and PDF files, links to an item, and the item shows its files", async ({
   page,
-  request,
+  rpc,
 }) => {
   const number = `${testCode(8)}-0`;
-  const die = await rpc<{ id: number }>(request, "createTooling", {
+  const die = await rpc.createTooling({
     kind: "die",
     number,
     dieType: "pioneer",
     location: "ZZ Shelf 2 C",
   });
   const code = testCode();
-  await rpc(request, "createCustomer", { code, name: `ZZ Die Files ${code}` });
-  const spec = await rpc<{ specNo: string }>(request, "createSpec", {
+  await rpc.createCustomer({ code, name: `ZZ Die Files ${code}` });
+  const spec = await rpc.createSpec({
     customerCode: code,
     description: "ZZ die files carton",
     length16ths: 293,
@@ -158,6 +156,6 @@ test("a die keeps its CAD and PDF files, links to an item, and the item shows it
     await dialog.getByRole("button", { name: `Take ${number} off ${spec.specNo}` }).click();
     await expect(dialog.getByText("No items name it yet.")).toBeVisible();
   } finally {
-    await rpc(request, "retireTooling", { id: die.id });
+    await rpc.retireTooling({ id: die.id });
   }
 });

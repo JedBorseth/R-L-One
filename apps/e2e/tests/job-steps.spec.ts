@@ -1,29 +1,29 @@
-import { type APIRequestContext, expect, type Page, test } from "@playwright/test";
-import { STAFF_STATE } from "./auth.ts";
+import type { Page } from "@playwright/test";
 import { businessToday } from "./dates.ts";
+import { expect, type Rpc, test } from "./fixtures.ts";
 import { downloadPdf } from "./pdf-text.ts";
-import { createTestMachine, newJob, rpc } from "./print-helpers.ts";
+import { createTestMachine, newJob } from "./print-helpers.ts";
 
 /**
  * A job of several steps shows on every machine it runs on: each place says which step it is and
  * whether it is the one to run now, and moves on by itself when the step before it is finished.
  */
-test.use({ storageState: STAFF_STATE, viewport: { width: 1600, height: 1000 } });
+test.use({ viewport: { width: 1600, height: 1000 } });
 
 /** Without Neon Realtime a screen asks every ten seconds whether anything changed. */
 const CATCH_UP = { timeout: 30_000 };
 
 /** Plans a step for today, or the last day before it that its machine worked. */
-async function planToday(request: APIRequestContext, operationId: number) {
+async function planToday(rpc: Rpc, operationId: number) {
   const today = businessToday();
   for (let back = 0; back < 10; back++) {
     const day = new Date(`${today}T00:00:00Z`);
     day.setUTCDate(day.getUTCDate() - back);
-    const operations = await rpc<ReadonlyArray<{ id: number; plannedOn: string | null }>>(
-      request,
-      "planOperation",
-      { operationId, plannedOn: day.toISOString().slice(0, 10), pushLater: false },
-    );
+    const operations = await rpc.planOperation({
+      operationId,
+      plannedOn: day.toISOString().slice(0, 10),
+      pushLater: false,
+    });
     const plannedOn = operations.find((o) => o.id === operationId)?.plannedOn;
     if (plannedOn && plannedOn <= today) return plannedOn;
   }
@@ -31,20 +31,20 @@ async function planToday(request: APIRequestContext, operationId: number) {
 }
 
 /** A job over three made-up machines, every step planned for today. */
-async function threeStepJob(request: APIRequestContext) {
-  const { woNo, machineCode } = await newJob(request);
+async function threeStepJob(rpc: Rpc) {
+  const { woNo, machineCode } = await newJob(rpc);
   const machines = [machineCode];
   for (const seq of [20, 30]) {
-    const next = await createTestMachine(request, { description: "ZZ step machine" });
-    await rpc(request, "addJobOperation", { woNo, seq, machineCode: next });
+    const next = await createTestMachine(rpc, { description: "ZZ step machine" });
+    await rpc.addJobOperation({ woNo, seq, machineCode: next });
     machines.push(next);
   }
-  const job = await rpc<{ operations: ReadonlyArray<{ id: number }> }>(request, "getWorksOrder", {
+  const job = await rpc.getWorksOrder({
     woNo,
   });
   const ops = job.operations.map((o) => o.id);
   let day = "";
-  for (const id of ops) day = await planToday(request, id);
+  for (const id of ops) day = await planToday(rpc, id);
   return { woNo, machines, ops, day };
 }
 
@@ -56,10 +56,10 @@ const card = (page: Page, machineCode: string, woNo: number) =>
 
 test("the planning board marks the current step and moves on when it is finished", async ({
   page,
-  request,
+  rpc,
 }) => {
   test.slow();
-  const { woNo, machines, ops, day } = await threeStepJob(request);
+  const { woNo, machines, ops, day } = await threeStepJob(rpc);
   const [a, b, c] = machines as [string, string, string];
 
   await page.goto("/planning?layout=calendar");
@@ -72,7 +72,7 @@ test("the planning board marks the current step and moves on when it is finished
   await expect(card(page, c, woNo)).toContainText(`3/3After step 2, ${b}`);
 
   // Finished somewhere else: the board follows without a reload.
-  await rpc(request, "completeOperation", { operationId: ops[0] });
+  await rpc.completeOperation({ operationId: ops[0] });
   await expect(card(page, b, woNo)).toContainText("2/3Current step", CATCH_UP);
   await expect(card(page, a, woNo)).toHaveCount(0);
   await expect(card(page, c, woNo)).toContainText(`3/3After step 2, ${b}`);
@@ -86,11 +86,11 @@ test("the planning board marks the current step and moves on when it is finished
 
 test("the tablet says which step the machine has, and when it is its turn", async ({
   page,
-  request,
+  rpc,
 }) => {
   test.slow();
   await page.setViewportSize({ width: 1280, height: 800 });
-  const { woNo, machines, ops } = await threeStepJob(request);
+  const { woNo, machines, ops } = await threeStepJob(rpc);
   const [a, b] = machines as [string, string, string];
 
   await page.goto(`/floor?machine=${b}`);
@@ -108,6 +108,6 @@ test("the tablet says which step the machine has, and when it is its turn", asyn
   await expect(page.getByRole("heading", { name: "Not its turn yet" })).toBeVisible();
   await open.getByRole("button", { name: "All jobs" }).click();
 
-  await rpc(request, "completeOperation", { operationId: ops[0] });
+  await rpc.completeOperation({ operationId: ops[0] });
   await expect(job).toContainText("Step 2 of 3, the current step", CATCH_UP);
 });

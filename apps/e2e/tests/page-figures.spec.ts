@@ -1,5 +1,8 @@
-import { expect, type Page, test } from "@playwright/test";
+import type { Page } from "@playwright/test";
 import { pageAs } from "./auth.ts";
+import { expect, SIGNED_OUT, test } from "./fixtures.ts";
+
+test.use({ storageState: SIGNED_OUT });
 
 /** Presses Hide figures. The page is server-rendered: retry until the click lands after hydration. */
 async function hideFigures(page: Page) {
@@ -19,7 +22,7 @@ test("figures hidden on one list page stay hidden there, and only there", async 
   const figures = page.getByText("Overdue lines", { exact: true });
 
   await page.goto("/orders");
-  await expect(figures).toBeVisible({ timeout: 30_000 });
+  await expect(figures).toBeVisible();
   const search = page.getByPlaceholder("Search orders, customers, POs…");
   await expect(search).toBeVisible();
   const before = (await search.boundingBox())?.y ?? 0;
@@ -38,7 +41,7 @@ test("figures hidden on one list page stay hidden there, and only there", async 
   const html = (await reloaded?.text()) ?? "";
   expect(html).toContain("Show figures");
   expect(html).not.toContain("Hide figures");
-  await expect(search).toBeVisible({ timeout: 30_000 });
+  await expect(search).toBeVisible();
   await expect(page.getByRole("button", { name: "Show figures" })).toBeVisible();
   await expect(figures).toBeHidden();
   // Nothing on the page needs the figures' query, so it was not asked for.
@@ -46,7 +49,7 @@ test("figures hidden on one list page stay hidden there, and only there", async 
 
   // Another page still shows its own.
   await page.goto("/purchasing");
-  await expect(page.getByText("Due this week", { exact: true })).toBeVisible({ timeout: 30_000 });
+  await expect(page.getByText("Due this week", { exact: true })).toBeVisible();
   await expect(page.getByRole("button", { name: "Hide figures" })).toHaveAttribute(
     "aria-expanded",
     "true",
@@ -60,6 +63,6 @@ test("figures hidden on one list page stay hidden there, and only there", async 
     await expect(figures).toBeVisible({ timeout: 1000 });
   }).toPass();
   await page.reload();
-  await expect(figures).toBeVisible({ timeout: 30_000 });
+  await expect(figures).toBeVisible();
   await page.context().close();
 });

@@ -1,11 +1,9 @@
 import * as NodeFs from "node:fs/promises";
-import { type APIRequestContext, expect, test } from "@playwright/test";
-import { STAFF_STATE } from "./auth.ts";
 import { addDays, businessDaysFromToday } from "./dates.ts";
-import { rpc, testCode } from "./print-helpers.ts";
+import { expect, type Rpc, test } from "./fixtures.ts";
+import { testCode } from "./print-helpers.ts";
 import { newTaxCode } from "./quotes-helpers.ts";
 
-test.use({ storageState: STAFF_STATE });
 test.describe.configure({ timeout: 120_000 });
 
 /**
@@ -20,24 +18,21 @@ interface Invoice {
 }
 
 /** An issued manual invoice for a new ZZ customer: 100 at 2.00, zero-rated. */
-async function issuedInvoice(request: APIRequestContext) {
+async function issuedInvoice(rpc: Rpc) {
   const code = testCode();
-  const tax = await newTaxCode(request, 0);
-  await rpc(request, "createCustomer", { code, name: `ZZ Finance ${code}`, taxCode: tax.code });
-  const invoice = await rpc<Invoice>(request, "createManualInvoice", {
+  const tax = await newTaxCode(rpc, 0);
+  await rpc.createCustomer({ code, name: `ZZ Finance ${code}`, taxCode: tax.code });
+  const invoice = await rpc.createManualInvoice({
     customerCode: code,
     customerPo: "ZZ-PO-OLD",
     lines: [{ description: "ZZ finance boxes", quantity: 100, price: 2, costPrice: 1 }],
   });
-  await rpc(request, "issueInvoices", { invoiceNos: [invoice.invoiceNo] });
+  await rpc.issueInvoices({ invoiceNos: [invoice.invoiceNo] });
   return { code, invoiceNo: invoice.invoiceNo };
 }
 
-test("amends an issued invoice with a reason and shows who changed what", async ({
-  page,
-  request,
-}) => {
-  const { invoiceNo } = await issuedInvoice(request);
+test("amends an issued invoice with a reason and shows who changed what", async ({ page, rpc }) => {
+  const { invoiceNo } = await issuedInvoice(rpc);
 
   await page.goto(`/invoices/${invoiceNo}`);
   await page.getByRole("button", { name: "Amend", exact: true }).click();
@@ -50,7 +45,7 @@ test("amends an issued invoice with a reason and shows who changed what", async 
   await expect(dialog.getByRole("alert")).toContainText("Say why");
   await dialog.getByLabel("Reason for the amendment").fill("ZZ price agreed after issue");
   await dialog.getByRole("button", { name: "Save amendment" }).click();
-  await expect(dialog).toBeHidden({ timeout: 15_000 });
+  await expect(dialog).toBeHidden();
 
   await expect(page.getByText("Amendments", { exact: true })).toBeVisible();
   const priceRow = page.getByRole("row").filter({ hasText: "Price, line 1" });
@@ -62,14 +57,14 @@ test("amends an issued invoice with a reason and shows who changed what", async 
   await expect(page.getByRole("row").filter({ hasText: "ZZ-PO-NEW" }).first()).toBeVisible();
 
   // Posted, it is corrected by a credit note: Amend goes.
-  await rpc(request, "markInvoicesPosted", { invoiceNos: [invoiceNo], postingRef: "ZZ-E2E" });
+  await rpc.markInvoicesPosted({ invoiceNos: [invoiceNo], postingRef: "ZZ-E2E" });
   await page.reload();
   await expect(page.getByRole("button", { name: "Raise credit note" })).toBeVisible();
   await expect(page.getByRole("button", { name: "Amend", exact: true })).toHaveCount(0);
 });
 
-test("downloads the invoice lines as a CSV file", async ({ page, request }) => {
-  const { code, invoiceNo } = await issuedInvoice(request);
+test("downloads the invoice lines as a CSV file", async ({ page, rpc }) => {
+  const { code, invoiceNo } = await issuedInvoice(rpc);
 
   await page.goto("/finance/export");
   await expect(page.getByRole("heading", { name: "Invoice export" })).toBeVisible();
@@ -89,10 +84,10 @@ test("downloads the invoice lines as a CSV file", async ({ page, request }) => {
 
 test("an invoice posted by mistake is put back, with a reason that is kept", async ({
   page,
-  request,
+  rpc,
 }) => {
-  const { invoiceNo } = await issuedInvoice(request);
-  await rpc(request, "markInvoicesPosted", { invoiceNos: [invoiceNo], postingRef: "ZZ-OOPS" });
+  const { invoiceNo } = await issuedInvoice(rpc);
+  await rpc.markInvoicesPosted({ invoiceNos: [invoiceNo], postingRef: "ZZ-OOPS" });
 
   await page.goto(`/invoices/${invoiceNo}`);
   await page.getByRole("button", { name: "Undo posting" }).click();
@@ -101,7 +96,7 @@ test("an invoice posted by mistake is put back, with a reason that is kept", asy
   await expect(dialog.getByRole("alert")).toContainText("Say why");
   await dialog.getByLabel("Reason").fill("ZZ wrong batch");
   await dialog.getByRole("button", { name: "Undo posting" }).click();
-  await expect(dialog).toBeHidden({ timeout: 15_000 });
+  await expect(dialog).toBeHidden();
 
   // Issued again: it can be amended, and says what happened.
   await expect(page.getByRole("button", { name: "Amend", exact: true })).toBeVisible();
@@ -110,11 +105,11 @@ test("an invoice posted by mistake is put back, with a reason that is kept", asy
 
 test("an invoice amended after its export is listed until QuickBooks is corrected", async ({
   page,
-  request,
+  rpc,
 }) => {
-  const { code, invoiceNo } = await issuedInvoice(request);
+  const { code, invoiceNo } = await issuedInvoice(rpc);
   const amend = (customerPo: string) =>
-    rpc(request, "amendIssuedInvoice", { invoiceNo, reason: "ZZ PO came late", customerPo });
+    rpc.amendIssuedInvoice({ invoiceNo, reason: "ZZ PO came late", customerPo });
 
   await page.goto("/finance/export");
   const download = page.getByRole("button", { name: "Download CSV" });
@@ -126,7 +121,7 @@ test("an invoice amended after its export is listed until QuickBooks is correcte
   await amend("ZZ-PO-LATE");
 
   await page.goto("/invoices?view=corrected");
-  await expect(page.getByRole("table")).toBeVisible({ timeout: 20_000 });
+  await expect(page.getByRole("table")).toBeVisible();
   await page.getByLabel("Search").fill(code);
   await expect(page.getByRole("row").filter({ hasText: code })).toContainText(String(invoiceNo));
 
@@ -134,34 +129,31 @@ test("an invoice amended after its export is listed until QuickBooks is correcte
   const corrected = page.getByRole("button", { name: "Corrected in QuickBooks" });
   await expect(
     page.getByRole("note").filter({ hasText: "after accounting was given" }),
-  ).toBeVisible({ timeout: 20_000 });
+  ).toBeVisible();
   await corrected.click();
   await expect(corrected).toHaveCount(0);
 });
 
-test("lists void numbers with why, for the auditor", async ({ page, request }) => {
-  const { code } = await issuedInvoice(request);
-  const { invoiceNo } = await rpc<Invoice>(request, "createManualInvoice", {
+test("lists void numbers with why, for the auditor", async ({ page, rpc }) => {
+  const { code } = await issuedInvoice(rpc);
+  const { invoiceNo } = await rpc.createManualInvoice({
     customerCode: code,
     lines: [{ description: "ZZ typed twice", quantity: 1, price: 5, costPrice: 1 }],
   });
-  await rpc(request, "voidInvoice", { invoiceNo, reason: "ZZ typed twice by mistake" });
+  await rpc.voidInvoice({ invoiceNo, reason: "ZZ typed twice by mistake" });
 
   await page.goto("/finance/export");
   const row = page
     .getByRole("table", { name: "Void numbers" })
     .getByRole("row")
     .filter({ hasText: String(invoiceNo) });
-  await expect(row).toContainText("ZZ typed twice by mistake", { timeout: 20_000 });
+  await expect(row).toContainText("ZZ typed twice by mistake");
 });
 
-test("a credit override lets one order through for an account on stop", async ({
-  page,
-  request,
-}) => {
+test("a credit override lets one order through for an account on stop", async ({ page, rpc }) => {
   const code = testCode();
-  await rpc(request, "createCustomer", { code, name: `ZZ On stop ${code}` });
-  const spec = await rpc<{ specNo: string }>(request, "createSpec", {
+  await rpc.createCustomer({ code, name: `ZZ On stop ${code}` });
+  const spec = await rpc.createSpec({
     customerCode: code,
     description: "ZZ override carton",
     length16ths: 192,
@@ -170,17 +162,17 @@ test("a credit override lets one order through for an account on stop", async ({
     blankWidth16ths: 293,
     blankLength16ths: 736,
   });
-  await rpc(request, "setSpecQtyBreaks", {
+  await rpc.setSpecQtyBreaks({
     specNo: spec.specNo,
     breaks: [{ quantity: 500, priceEach: 2 }],
   });
-  await rpc(request, "setSpecStatus", { specNo: spec.specNo, status: "approved" });
-  await rpc(request, "updateCustomer", { code, creditStatus: "on_stop" });
+  await rpc.setSpecStatus({ specNo: spec.specNo, status: "approved" });
+  await rpc.updateCustomer({ code, creditStatus: "on_stop" });
   const order = { specNo: spec.specNo, quantity: 500, price: 2, dueOn: businessDaysFromToday(10) };
 
   await page.goto(`/finance/credit-overrides?customer=${code}`);
   await expect(page.getByRole("heading", { name: "Credit overrides" })).toBeVisible();
-  await expect(page.getByText("No credit overrides.")).toBeVisible({ timeout: 20_000 });
+  await expect(page.getByText("No credit overrides.")).toBeVisible();
   await page.getByRole("button", { name: "Add override" }).click();
   const dialog = page.getByRole("dialog", { name: "Add credit override" });
   await dialog.getByLabel("Reason").fill("ZZ cheque received");
@@ -191,7 +183,7 @@ test("a credit override lets one order through for an account on stop", async ({
   await expect(row).toContainText("One order");
 
   // The order goes through once and uses the override up.
-  const created = await rpc<{ order: { orderNo: number } }>(request, "createOrderFromSpec", order);
+  const created = await rpc.createOrderFromSpec(order);
   await page.reload();
   await expect(row).toContainText("Used");
   await expect(row.getByRole("link", { name: String(created.order.orderNo) })).toBeVisible();
@@ -217,13 +209,8 @@ const monthName = (iso: string) =>
  * years made here are long past, and nothing is made or closed on a stack (staging) whose open
  * period has caught up with today. A run leaves the open period in the past.
  */
-test("makes the calendar, closes a period and opens it again", async ({ page, request }) => {
-  const readCalendar = () =>
-    rpc<{
-      years: ReadonlyArray<{ yearNo: number; periods: ReadonlyArray<Period> }>;
-      current: Period | null;
-      nextYearNo: number | null;
-    }>(request, "getAccountingCalendar", null);
+test("makes the calendar, closes a period and opens it again", async ({ page, rpc }) => {
+  const readCalendar = () => rpc.getAccountingCalendar(null);
   /** The open period and those after it. */
   const openPeriods = ({ years, current }: Awaited<ReturnType<typeof readCalendar>>) =>
     years
@@ -287,13 +274,13 @@ test("makes the calendar, closes a period and opens it again", async ({ page, re
   // Period end, with an invoice still to issue: the list of what to finish says so.
   const customerCode = testCode();
   // An invoice needs a tax code to be issued.
-  const tax = await newTaxCode(request, 0);
-  await rpc(request, "createCustomer", {
+  const tax = await newTaxCode(rpc, 0);
+  await rpc.createCustomer({
     code: customerCode,
     name: `ZZ Period ${customerCode}`,
     taxCode: tax.code,
   });
-  const pending = await rpc<Invoice>(request, "createManualInvoice", {
+  const pending = await rpc.createManualInvoice({
     customerCode,
     invoiceDate: open!.endsOn,
     lines: [{ description: "ZZ late boxes", quantity: 1, price: 5 }],
@@ -348,22 +335,22 @@ test("makes the calendar, closes a period and opens it again", async ({ page, re
   );
   await issue.getByLabel("Invoice date").fill("");
   await issue.getByRole("button", { name: "Issue", exact: true }).click();
-  await expect(issue).toBeHidden({ timeout: 15_000 });
-  const issued = await rpc<{ status: string; invoiceDate: string }>(request, "getInvoice", {
+  await expect(issue).toBeHidden();
+  const issued = await rpc.getInvoice({
     invoiceNo: pending.invoiceNo,
   });
   expect(issued.status).toBe("issued");
   expect(issued.invoiceDate > open!.endsOn).toBe(true);
 
   await page.goto("/finance/calendar");
-  await expect(current).toBeVisible({ timeout: 30_000 });
+  await expect(current).toBeVisible();
   // A colleague closes the period while this confirmation is open: it closes nothing more.
   const label = (await current.locator(".font-mono").first().textContent()) ?? "";
   const second = (await readCalendar()).current!;
   const { yearNo, periodNo } = second;
   await page.getByRole("button", { name: `Close ${monthName(second.startsOn)}` }).click();
   await expect(confirm).toContainText(`Close ${monthName(second.startsOn)}?`);
-  await rpc(request, "closeAccountingPeriod", { yearNo, periodNo });
+  await rpc.closeAccountingPeriod({ yearNo, periodNo });
   await expect(page.locator('[data-testid="current-period"] .font-mono').first()).not.toHaveText(
     label,
     { timeout: 25_000 },
@@ -386,59 +373,56 @@ test("makes the calendar, closes a period and opens it again", async ({ page, re
   const why = `ZZ late freight bill ${customerCode}`;
   await reopen.getByLabel("Why it is opened again").fill(why);
   await reopen.getByRole("button", { name: "Reopen period" }).click();
-  await expect(reopen).toBeHidden({ timeout: 15_000 });
+  await expect(reopen).toBeHidden();
   await expect(current.locator(".font-mono").first()).toHaveText(label);
   await expect(page.getByRole("row").filter({ hasText: why })).toContainText("Reopened");
 });
 
-test("adds up a period's sales tax, an invoice of two lines once", async ({ page, request }) => {
+test("adds up a period's sales tax, an invoice of two lines once", async ({ page, rpc }) => {
   const code = testCode();
-  const tax = await newTaxCode(request, 5);
-  await rpc(request, "createCustomer", { code, name: `ZZ Tax ${code}`, taxCode: tax.code });
-  const invoice = await rpc<Invoice>(request, "createManualInvoice", {
+  const tax = await newTaxCode(rpc, 5);
+  await rpc.createCustomer({ code, name: `ZZ Tax ${code}`, taxCode: tax.code });
+  const invoice = await rpc.createManualInvoice({
     customerCode: code,
     lines: [
       { description: "ZZ boxes", quantity: 100, price: 2, costPrice: 1 },
       { description: "ZZ plates", quantity: 1, price: 100 },
     ],
   });
-  await rpc(request, "issueInvoices", { invoiceNos: [invoice.invoiceNo] });
+  await rpc.issueInvoices({ invoiceNos: [invoice.invoiceNo] });
 
   const today = businessDaysFromToday(0);
   await page.goto(`/finance/sales-tax?from=${today}&to=${today}`);
   await expect(page.getByRole("heading", { name: "Sales tax", level: 1 })).toBeVisible();
   // The tax code is this test's own, so its row is this invoice alone: 5% of $300, not of $600.
   const row = page.getByRole("row").filter({ hasText: tax.code });
-  await expect(row).toContainText("$300.00", { timeout: 20_000 });
+  await expect(row).toContainText("$300.00");
   await expect(row).toContainText("$15.00");
 });
 
-test("shows what each rep sold and their commission, plates left out", async ({
-  page,
-  request,
-}) => {
+test("shows what each rep sold and their commission, plates left out", async ({ page, rpc }) => {
   const code = testCode();
   const rep = `R${code.slice(-7)}`;
-  const tax = await newTaxCode(request, 0);
-  await rpc(request, "upsertReferenceCode", {
+  const tax = await newTaxCode(rpc, 0);
+  await rpc.upsertReferenceCode({
     kind: "rep",
     code: rep,
     description: `ZZ Rep ${rep}`,
   });
-  await rpc(request, "createCustomer", {
+  await rpc.createCustomer({
     code,
     name: `ZZ Rep sales ${code}`,
     taxCode: tax.code,
     repCode: rep,
   });
-  const { invoiceNo } = await rpc<Invoice>(request, "createManualInvoice", {
+  const { invoiceNo } = await rpc.createManualInvoice({
     customerCode: code,
     lines: [
       { description: "ZZ rep boxes", quantity: 100, price: 12 },
       { description: "ZZ print plates", quantity: 1, price: 300 },
     ],
   });
-  await rpc(request, "issueInvoices", { invoiceNos: [invoiceNo] });
+  await rpc.issueInvoices({ invoiceNos: [invoiceNo] });
   await page.goto(`/invoices/${invoiceNo}`);
   await expect(page.locator("main")).toContainText(`ZZ Rep ${rep}`);
 
@@ -460,7 +444,7 @@ test("shows what each rep sold and their commission, plates left out", async ({
     .getByRole("table", { name: "Sales by rep", exact: true })
     .getByRole("row")
     .filter({ hasText: `ZZ Rep ${rep}` });
-  await expect(totals).toContainText("$1,500.00", { timeout: 20_000 });
+  await expect(totals).toContainText("$1,500.00");
   await expect(totals).toContainText("$1,200.00");
   await expect(totals).toContainText("5%");
   await expect(totals).toContainText("$60.00");

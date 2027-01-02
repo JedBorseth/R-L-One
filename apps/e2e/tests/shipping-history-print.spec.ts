@@ -1,11 +1,9 @@
 import { readFile } from "node:fs/promises";
-import { expect, test } from "@playwright/test";
-import { STAFF_STATE } from "./auth.ts";
 import { businessDaysFromToday } from "./dates.ts";
+import { expect, test } from "./fixtures.ts";
 import { downloadPdf } from "./pdf-text.ts";
-import { newJob, rpc, stubPrint } from "./print-helpers.ts";
+import { newJob, stubPrint } from "./print-helpers.ts";
 
-test.use({ storageState: STAFF_STATE });
 test.describe.configure({ timeout: 120_000 });
 
 /**
@@ -14,35 +12,32 @@ test.describe.configure({ timeout: 120_000 });
  */
 test("shipping history exports and prints its lines, and prints their BOLs in one run", async ({
   page,
+  rpc,
 }) => {
   // An order line for 1,000 at $1.50, due in 10 working days, shipped in two parts: 400 after
   // it was due and 100 today.
-  const { code, woNo } = await newJob(page.request);
-  await rpc(page.request, "bookToStock", { woNo, quantity: 1000 });
-  const [line] = await rpc<ReadonlyArray<{ salesOrderLineId: number }>>(
-    page.request,
-    "listDespatchableLines",
-    { customerCode: code },
-  );
+  const { code, woNo } = await newJob(rpc);
+  await rpc.bookToStock({ woNo, quantity: 1000 });
+  const [line] = await rpc.listDespatchableLines({ customerCode: code });
   if (!line) throw new Error("the job's order line is not ready to ship");
-  const late = await rpc<{ despatchNo: number }>(page.request, "createDespatch", {
+  const late = await rpc.createDespatch({
     customerCode: code,
     despatchDate: businessDaysFromToday(12),
     netWeight: 400,
     lines: [{ salesOrderLineId: line.salesOrderLineId, quantity: 400 }],
   });
-  const early = await rpc<{ despatchNo: number }>(page.request, "createDespatch", {
+  const early = await rpc.createDespatch({
     customerCode: code,
     lines: [{ salesOrderLineId: line.salesOrderLineId, quantity: 100 }],
   });
   // It goes on our own truck, so it counts as early only once it is known to have arrived.
-  await rpc(page.request, "setProofOnFile", { despatchNos: [early.despatchNo], onFile: true });
+  await rpc.setProofOnFile({ despatchNos: [early.despatchNo], onFile: true });
   const [first, second] = [late.despatchNo, early.despatchNo].sort((a, b) => a - b);
 
   await stubPrint(page);
   await page.goto(`/despatches?view=lines&customer=${code}`);
   const rows = page.getByRole("row").filter({ hasText: `PO-${code}` });
-  await expect(rows).toHaveCount(2, { timeout: 30_000 });
+  await expect(rows).toHaveCount(2);
 
   // Export: every field of both lines, as a file Excel opens.
   const saved = page.waitForEvent("download");
@@ -85,12 +80,10 @@ test("shipping history exports and prints its lines, and prints their BOLs in on
   expect(run.pages[0]).toContain(`BOL no. ${first}`);
   expect(run.pages[1]).toContain(`BOL no. ${second}`);
   expect(run.pages[0]).toContain(`PO-${code}`);
-  await expect(page.getByRole("button", { name: "Print 2 BOLs" })).toBeEnabled({
-    timeout: 30_000,
-  });
+  await expect(page.getByRole("button", { name: "Print 2 BOLs" })).toBeEnabled();
 
   // A cancelled BOL shipped nothing, so the run leaves it out and says so.
-  await rpc(page.request, "cancelDespatch", { despatchNo: early.despatchNo, reason: "ZZ test" });
+  await rpc.cancelDespatch({ despatchNo: early.despatchNo, reason: "ZZ test" });
   await page.goto(`/despatches/print?nos=${late.despatchNo},${early.despatchNo}`);
   await expect(page.getByRole("heading", { name: "1 BOL to print", level: 1 })).toBeVisible();
   await expect(page.getByTestId("cancelled-left-out")).toContainText(`BOL ${early.despatchNo}`);

@@ -1,30 +1,23 @@
-import { type APIRequestContext, expect, test } from "@playwright/test";
-import { STAFF_STATE } from "./auth.ts";
 import { businessDaysFromToday } from "./dates.ts";
+import { expect, type Rpc, test } from "./fixtures.ts";
 import { chooseInvoiceCustomer, openManualInvoice } from "./invoice-helpers.ts";
 import { loseFirstAnswer } from "./lost-answer.ts";
-import { newTaxCode, rpc, testCode } from "./quotes-helpers.ts";
+import { newTaxCode, testCode } from "./quotes-helpers.ts";
 
-/**
- * A connection that drops after the server has saved but before the answer is back
- * (docs/saves-once.md). The form says it couldn't reach the server, so staff press again; that
- * must not enter a second order or a second invoice.
- */
-test.use({ storageState: STAFF_STATE });
 test.describe.configure({ timeout: 90_000 });
 
 const LOST = /Couldn't reach the server/;
 
-async function newCustomer(request: APIRequestContext) {
+async function newCustomer(rpc: Rpc) {
   const code = testCode();
-  const { code: taxCode } = await newTaxCode(request);
-  await rpc(request, "createCustomer", { code, name: `ZZ Save Once ${code}`, taxCode });
+  const { code: taxCode } = await newTaxCode(rpc);
+  await rpc.createCustomer({ code, name: `ZZ Save Once ${code}`, taxCode });
   return code;
 }
 
-test("an order entered again after a lost connection is one order", async ({ page, request }) => {
-  const code = await newCustomer(request);
-  const { specNo } = await rpc<{ specNo: string }>(request, "createSpec", {
+test("an order entered again after a lost connection is one order", async ({ page, rpc }) => {
+  const code = await newCustomer(rpc);
+  const { specNo } = await rpc.createSpec({
     customerCode: code,
     description: "ZZ once carton",
     priceUnitCode: "EAC",
@@ -32,11 +25,11 @@ test("an order entered again after a lost connection is one order", async ({ pag
     width16ths: 200,
     depth16ths: 168,
   });
-  await rpc(request, "setSpecQtyBreaks", {
+  await rpc.setSpecQtyBreaks({
     specNo,
     breaks: [{ quantity: 500, totalCostPer1000: 1300, priceEach: 2 }],
   });
-  await rpc(request, "setSpecStatus", { specNo, status: "approved" });
+  await rpc.setSpecStatus({ specNo, status: "approved" });
   const calls = await loseFirstAnswer(page, "enterSalesOrder");
 
   await page.goto(`/specs/${specNo}`);
@@ -57,7 +50,7 @@ test("an order entered again after a lost connection is one order", async ({ pag
 
   // The page names the order the first press made, and it is the only one.
   const orderNo = Number(/\d+/.exec((await heading.textContent()) ?? "")?.[0]);
-  const orders = await rpc<ReadonlyArray<{ orderNo: number }>>(request, "listSalesOrders", {
+  const orders = await rpc.listSalesOrders({
     customerCode: code,
   });
   expect(orders.map((order) => order.orderNo)).toEqual([orderNo]);
@@ -65,14 +58,14 @@ test("an order entered again after a lost connection is one order", async ({ pag
 
 test("a manual invoice created again after a lost connection is one invoice", async ({
   page,
-  request,
+  rpc,
 }) => {
-  const code = await newCustomer(request);
+  const code = await newCustomer(rpc);
   const calls = await loseFirstAnswer(page, "createManualInvoice");
   await page.goto("/invoices");
   const dialog = page.getByRole("dialog", { name: "New manual invoice" });
   const fillAndCreate = async () => {
-    await expect(page.getByRole("table")).toBeVisible({ timeout: 20_000 });
+    await expect(page.getByRole("table")).toBeVisible();
     await openManualInvoice(page);
     await chooseInvoiceCustomer(page, dialog, code);
     await dialog.getByLabel("Description, line 1").fill("ZZ pallets");
@@ -80,19 +73,18 @@ test("a manual invoice created again after a lost connection is one invoice", as
     await dialog.getByLabel("Price, line 1").fill("50");
     await dialog.getByRole("button", { name: "Create invoice" }).click();
   };
-  const invoices = () =>
-    rpc<ReadonlyArray<unknown>>(request, "listInvoices", { customerCode: code });
+  const invoices = () => rpc.listInvoices({ customerCode: code });
 
   await fillAndCreate();
   await expect(page.getByText(LOST).first()).toBeVisible();
   await dialog.getByRole("button", { name: "Create invoice" }).click();
-  await expect(dialog).toBeHidden({ timeout: 15_000 });
+  await expect(dialog).toBeHidden();
   expect(calls()).toBe(2);
   expect(await invoices()).toHaveLength(1);
 
   // The same invoice raised again on purpose is a second one.
   await page.goto("/invoices");
   await fillAndCreate();
-  await expect(dialog).toBeHidden({ timeout: 15_000 });
+  await expect(dialog).toBeHidden();
   await expect.poll(async () => (await invoices()).length).toBe(2);
 });

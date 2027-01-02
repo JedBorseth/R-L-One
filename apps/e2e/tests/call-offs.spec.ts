@@ -1,16 +1,14 @@
-import { expect, test } from "@playwright/test";
-import { STAFF_STATE } from "./auth.ts";
 import { businessDaysFromToday } from "./dates.ts";
-import { newJob, rpc } from "./print-helpers.ts";
+import { expect, test } from "./fixtures.ts";
+import { newJob } from "./print-helpers.ts";
 
-test.use({ storageState: STAFF_STATE });
 // The order and despatch screens load several RPCs; a cold dev server can take a while.
 test.describe.configure({ timeout: 120_000 });
 
-test("schedules call-offs on an order line and ships one instalment", async ({ page, request }) => {
+test("schedules call-offs on an order line and ships one instalment", async ({ page, rpc }) => {
   // A made-up ZZ customer's order line of 1,000 with its job, all made up front.
-  const { code, orderNo, woNo } = await newJob(request);
-  await rpc(request, "bookToStock", { woNo, quantity: 1000 });
+  const { code, orderNo, woNo } = await newJob(rpc);
+  await rpc.bookToStock({ woNo, quantity: 1000 });
 
   await page.goto(`/orders/${orderNo}`);
   const panel = page.getByRole("region", { name: "Call-offs for line 1" });
@@ -56,7 +54,7 @@ test("schedules call-offs on an order line and ships one instalment", async ({ p
 
   // The order shows the instalment delivered and what the line has left.
   await page.goto(`/orders/${orderNo}`);
-  await expect(rows.nth(2)).toContainText("Shipped", { timeout: 30_000 });
+  await expect(rows.nth(2)).toContainText("Shipped");
   await expect(rows.nth(1)).toContainText("To deliver");
   await expect(panel).toContainText("Remaining600");
 
@@ -81,15 +79,15 @@ test("schedules call-offs on an order line and ships one instalment", async ({ p
 
 test("completing a short job keeps its stock for the call-offs still to ship", async ({
   page,
-  request,
+  rpc,
 }) => {
-  const { code, orderNo, woNo } = await newJob(request);
-  await rpc(request, "bookToStock", { woNo, quantity: 990 });
-  const order = await rpc<{ lines: ReadonlyArray<{ id: number }> }>(request, "getSalesOrder", {
+  const { code, orderNo, woNo } = await newJob(rpc);
+  await rpc.bookToStock({ woNo, quantity: 990 });
+  const order = await rpc.getSalesOrder({
     orderNo,
   });
   const lineId = order.lines[0]?.id;
-  await rpc(request, "setCallOffs", {
+  await rpc.setCallOffs({
     lineId,
     callOffs: [
       { dueOn: businessDaysFromToday(-3), quantity: 500, reference: "ZZREL-A" },
@@ -111,33 +109,29 @@ test("completing a short job keeps its stock for the call-offs still to ship", a
 
   // The line is late by its first call-off, though its own due date is still to come.
   await page.goto(`/orders/${orderNo}`);
-  await expect(page.locator('td[data-col="nextDueOn"]')).toContainText("3 days", {
-    timeout: 30_000,
-  });
+  await expect(page.locator('td[data-col="nextDueOn"]')).toContainText("3 days");
   await page.goto(`/order-lines?customer=${code}&dueTo=${businessDaysFromToday(-1)}`);
-  await expect(page.getByRole("row").filter({ hasText: `${orderNo}/1` })).toBeVisible({
-    timeout: 30_000,
-  });
+  await expect(page.getByRole("row").filter({ hasText: `${orderNo}/1` })).toBeVisible();
 });
 
 test("changes the releases still to come after one shipped over, and fills in the rest", async ({
   page,
-  request,
+  rpc,
 }) => {
-  const { code, orderNo, woNo } = await newJob(request);
-  await rpc(request, "bookToStock", { woNo, quantity: 320 });
-  const order = await rpc<{ lines: ReadonlyArray<{ id: number }> }>(request, "getSalesOrder", {
+  const { code, orderNo, woNo } = await newJob(rpc);
+  await rpc.bookToStock({ woNo, quantity: 320 });
+  const order = await rpc.getSalesOrder({
     orderNo,
   });
   const lineId = order.lines[0]!.id;
-  const schedule = await rpc<{ callOffs: ReadonlyArray<{ id: number }> }>(request, "setCallOffs", {
+  const schedule = await rpc.setCallOffs({
     lineId,
     callOffs: [
       { dueOn: businessDaysFromToday(5), quantity: 300, reference: "ZZREL-A" },
       { dueOn: businessDaysFromToday(20), quantity: 300, reference: "ZZREL-B" },
     ],
   });
-  await rpc(request, "createDespatch", {
+  await rpc.createDespatch({
     customerCode: code,
     lines: [{ salesOrderLineId: lineId, quantity: 320, callOffId: schedule.callOffs[0]!.id }],
   });
@@ -145,7 +139,7 @@ test("changes the releases still to come after one shipped over, and fills in th
   await page.goto(`/orders/${orderNo}`);
   const panel = page.getByRole("region", { name: "Call-offs for line 1" });
   // 680 are left, 300 of them on the second release.
-  await expect(panel).toContainText("Unscheduled380", { timeout: 30_000 });
+  await expect(panel).toContainText("Unscheduled380");
   await panel.getByRole("button", { name: "Edit schedule" }).click();
   const dialog = page.getByRole("dialog", { name: "Call-offs for line 1" });
   await expect(dialog).toContainText("320 shipped");
@@ -159,9 +153,7 @@ test("changes the releases still to come after one shipped over, and fills in th
   await dialog.getByRole("button", { name: "Save schedule" }).click();
   await expect(dialog).toBeHidden();
   await expect(panel).toContainText("Unscheduled0");
-  const [saved] = await rpc<
-    ReadonlyArray<{ callOffs: ReadonlyArray<{ quantity: number; dueOn: string }> }>
-  >(request, "listCallOffs", { orderNo });
+  const [saved] = await rpc.listCallOffs({ orderNo });
   expect(saved!.callOffs.map((c) => c.quantity)).toEqual([300, 300, 200, 180]);
   expect(saved!.callOffs[1]!.dueOn).toBe(later);
 });

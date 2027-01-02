@@ -1,22 +1,6 @@
 import { readFile } from "node:fs/promises";
-import { type APIRequestContext, expect, test } from "@playwright/test";
-import { STAFF_STATE } from "./auth.ts";
+import { expect, test } from "./fixtures.ts";
 import { testCode } from "./test-codes.ts";
-
-test.use({ storageState: STAFF_STATE });
-
-/** Calls one RPC the way the web app does (JSON over POST /rpc) and returns its value. */
-async function rpc<A>(request: APIRequestContext, tag: string, payload: unknown): Promise<A> {
-  const response = await request.post("/rpc", {
-    data: { _tag: "Request", id: "1", tag, payload, headers: [] },
-  });
-  expect(response.status(), await response.text()).toBe(200);
-  const [message] = (await response.json()) as Array<{
-    exit: { _tag: string; value: A; cause?: unknown };
-  }>;
-  expect(message?.exit._tag, JSON.stringify(message)).toBe("Success");
-  return message?.exit.value as A;
-}
 
 const pdf = Buffer.from("%PDF-1.4\n% ZZ test drawing\n");
 // A 1×1 PNG, so the viewer has a real picture to show.
@@ -25,16 +9,11 @@ const png = Buffer.from(
   "base64",
 );
 
-test("uploads, opens, downloads, renames and deletes files on a record", async ({
-  page,
-  request,
-}) => {
+test("uploads, opens, downloads, renames and deletes files on a record", async ({ page, rpc }) => {
   const code = testCode("F");
-  await rpc(request, "createSupplier", { code, name: "ZZ Files Supplier" });
+  await rpc.createSupplier({ code, name: "ZZ Files Supplier" });
   await page.goto(`/suppliers/${code}`);
-  await expect(page.getByRole("heading", { name: "ZZ Files Supplier" })).toBeVisible({
-    timeout: 30_000,
-  });
+  await expect(page.getByRole("heading", { name: "ZZ Files Supplier" })).toBeVisible();
 
   const panel = page.locator("section").filter({
     has: page.getByRole("heading", { name: "Files", exact: true }),
@@ -109,17 +88,17 @@ test("uploads, opens, downloads, renames and deletes files on a record", async (
   await page.reload();
   await expect(
     page.getByRole("list", { name: "Files" }).getByRole("listitem").filter({ hasText: "die.dxf" }),
-  ).toBeVisible({ timeout: 30_000 });
+  ).toBeVisible();
 });
 
-test("keeps a file bigger than a database row could hold", async ({ page, request }) => {
+test("keeps a file bigger than a database row could hold", async ({ page, rpc }) => {
   const code = testCode("F");
-  await rpc(request, "createSupplier", { code, name: "ZZ Big Files Supplier" });
+  await rpc.createSupplier({ code, name: "ZZ Big Files Supplier" });
   await page.goto(`/suppliers/${code}?tab=documents`);
   const panel = page.locator("section").filter({
     has: page.getByRole("heading", { name: "Files", exact: true }),
   });
-  await expect(panel.getByText("No files yet")).toBeVisible({ timeout: 30_000 });
+  await expect(panel.getByText("No files yet")).toBeVisible();
 
   // 12 MB: over the 10 MB a file could be when it was kept in Postgres.
   const big = Buffer.alloc(12 * 1024 * 1024, 0x20);

@@ -8,6 +8,7 @@
   },
   "devDependencies": {
     "@playwright/test": "1.66.0",
+    "@rl-one/domain": "workspace:*",
     "@types/node": "catalog:",
     "@types/pg": "^8.23.1",
     "pg": "^8.23.1",

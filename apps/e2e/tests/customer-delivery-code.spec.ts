@@ -1,29 +1,25 @@
-import { expect, test } from "@playwright/test";
-import { STAFF_STATE } from "./auth.ts";
-import { rpc, testCode } from "./print-helpers.ts";
+import { expect, test } from "./fixtures.ts";
+import { testCode } from "./print-helpers.ts";
 
-test.use({ storageState: STAFF_STATE });
 test.describe.configure({ timeout: 120_000 });
 
 /**
  * OrderlineBOX's customer screen has a Delivery Code, one of the Delivery Codes (PCKm017):
  * the area or carrier the account's goods go by. Every record is a made-up ZZ one.
  */
-test("gives a customer a delivery code, and takes it off again", async ({ page, request }) => {
+test("gives a customer a delivery code, and takes it off again", async ({ page, rpc }) => {
   const deliveryCode = testCode("D", 8);
-  await rpc(request, "upsertReferenceCode", {
+  await rpc.upsertReferenceCode({
     kind: "delivery_code",
     code: deliveryCode,
     description: "ZZ north run",
     attributes: { price: 25 },
   });
   const code = testCode();
-  await rpc(request, "createCustomer", { code, name: `ZZ Coded Co ${code}` });
+  await rpc.createCustomer({ code, name: `ZZ Coded Co ${code}` });
 
   await page.goto(`/customers/${code}?tab=details`);
-  await expect(page.getByRole("heading", { level: 1, name: `ZZ Coded Co ${code}` })).toBeVisible({
-    timeout: 30_000,
-  });
+  await expect(page.getByRole("heading", { level: 1, name: `ZZ Coded Co ${code}` })).toBeVisible();
   await expect(page.getByText("Delivery charge", { exact: true })).toBeVisible();
   await expect(page.getByText("Delivery code", { exact: true })).toHaveCount(0);
 
@@ -39,7 +35,7 @@ test("gives a customer a delivery code, and takes it off again", async ({ page, 
   await expect(page.getByText(`${deliveryCode} · ZZ north run`)).toBeVisible();
 
   // A code retired on Setup > Codes stays on the account through an unrelated edit.
-  await rpc(request, "setReferenceCodeActive", {
+  await rpc.setReferenceCodeActive({
     kind: "delivery_code",
     code: deliveryCode,
     active: false,

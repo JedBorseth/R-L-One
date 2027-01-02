@@ -1,16 +1,10 @@
-import { expect, type Locator, type Page, test } from "@playwright/test";
-import { STAFF_STATE } from "./auth.ts";
+import type { Locator, Page } from "@playwright/test";
 import { businessDaysFromToday, businessToday, shownDate } from "./dates.ts";
-import { newJob, rpc } from "./print-helpers.ts";
+import { expect, test } from "./fixtures.ts";
+import { newJob } from "./print-helpers.ts";
 import { newCustomer } from "./quotes-helpers.ts";
 import { testCode } from "./test-codes.ts";
 
-/**
- * Dates typed the short way, a key at a time as staff do: `fill` puts the whole text in at once,
- * and the browser's own date box went wrong only on keys ("1/15/27" became November 5). Every
- * record is a made-up ZZ one.
- */
-test.use({ storageState: STAFF_STATE });
 test.describe.configure({ timeout: 120_000 });
 
 /** "1/5" and, with `year`, "1/5/27": as staff write a date. */
@@ -24,10 +18,10 @@ async function typeKeys(page: Page, box: Locator, text: string) {
   for (const key of text) await page.keyboard.press(key);
 }
 
-test("an order's date typed short is the date meant, and the year shows", async ({ page }) => {
-  const { code } = await newCustomer(page.request);
+test("an order's date typed short is the date meant, and the year shows", async ({ page, rpc }) => {
+  const { code } = await newCustomer(rpc);
   await page.goto(`/orders/new?customer=${code}`);
-  await expect(page.getByTestId("account-facts")).toBeVisible({ timeout: 30_000 });
+  await expect(page.getByTestId("account-facts")).toBeVisible();
   const required = page.getByLabel("Required by");
   // 15 January is where the browser's box went wrong; its year is the one nearest to today.
   await typeKeys(page, required, "1/15/27");
@@ -47,10 +41,11 @@ test("an order's date typed short is the date meant, and the year shows", async 
 
 test("a PO line's due date left half typed stops the save, and a past one is asked about", async ({
   page,
+  rpc,
 }) => {
   const code = testCode("S");
-  await rpc(page.request, "createSupplier", { code, name: `ZZ Dates ${code}` });
-  const po = await rpc<{ poNo: number }>(page.request, "createPurchaseOrder", {
+  await rpc.createSupplier({ code, name: `ZZ Dates ${code}` });
+  const po = await rpc.createPurchaseOrder({
     type: "sundry",
     supplierCode: code,
   });
@@ -81,14 +76,14 @@ test("a PO line's due date left half typed stops the save, and a past one is ask
 
 test("a BOL's ship date typed short is right, and one in the wrong year is asked about", async ({
   page,
+  rpc,
 }) => {
-  const job = await newJob(page.request);
-  await rpc(page.request, "bookToStock", { woNo: job.woNo, quantity: 1000 });
-  const [line] = await rpc<ReadonlyArray<{ orderNo: number; lineNo: number }>>(
-    page.request,
-    "listDespatchableLines",
-    { customerCode: job.code, includeWithoutStock: true },
-  );
+  const job = await newJob(rpc);
+  await rpc.bookToStock({ woNo: job.woNo, quantity: 1000 });
+  const [line] = await rpc.listDespatchableLines({
+    customerCode: job.code,
+    includeWithoutStock: true,
+  });
   const ref = `${line!.orderNo}/${line!.lineNo}`;
   await page.goto("/despatch");
   await page.getByPlaceholder("Search lines…").fill(job.code);
@@ -115,14 +110,13 @@ test("a BOL's ship date typed short is right, and one in the wrong year is asked
   await expect(dialog.getByText("Not saved.")).toHaveCount(0);
 });
 
-test("Save as draft waits for a ship date left half typed", async ({ page }) => {
-  const job = await newJob(page.request);
-  await rpc(page.request, "bookToStock", { woNo: job.woNo, quantity: 1000 });
-  const [line] = await rpc<ReadonlyArray<{ orderNo: number; lineNo: number }>>(
-    page.request,
-    "listDespatchableLines",
-    { customerCode: job.code, includeWithoutStock: true },
-  );
+test("Save as draft waits for a ship date left half typed", async ({ page, rpc }) => {
+  const job = await newJob(rpc);
+  await rpc.bookToStock({ woNo: job.woNo, quantity: 1000 });
+  const [line] = await rpc.listDespatchableLines({
+    customerCode: job.code,
+    includeWithoutStock: true,
+  });
   await page.goto("/despatch");
   await page.getByPlaceholder("Search lines…").fill(job.code);
   await page
@@ -156,13 +150,13 @@ test("Save as draft waits for a ship date left half typed", async ({ page }) => 
   for (const key of rest!) await page.keyboard.press(key);
   await expect(message).toBeHidden({ timeout: 2_000 });
   await saveDraft.click();
-  await expect(page).toHaveURL(/\/despatches\/drafts\/\d+$/, { timeout: 30_000 });
+  await expect(page).toHaveURL(/\/despatches\/drafts\/\d+$/);
 });
 
 test("a report's dates typed short are the nearest ones", async ({ page }) => {
   await page.goto("/reports/oee");
   const from = page.getByLabel("From", { exact: true });
-  await expect(from).toBeVisible({ timeout: 30_000 });
+  await expect(from).toBeVisible();
   await page.waitForLoadState("networkidle");
   const day = businessDaysFromToday(-40);
   await typeKeys(page, from, short(day));

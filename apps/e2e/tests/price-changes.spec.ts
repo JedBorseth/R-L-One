@@ -1,38 +1,12 @@
-import { type APIRequestContext, expect, test } from "@playwright/test";
-import { STAFF_STATE } from "./auth.ts";
+import { expect, test } from "./fixtures.ts";
 import { testCode } from "./test-codes.ts";
 
-test.use({ storageState: STAFF_STATE });
-
-/** Calls a staff RPC with the signed-in cookies and returns its success value. */
-async function rpc<A = unknown>(
-  request: APIRequestContext,
-  tag: string,
-  payload: unknown,
-): Promise<A> {
-  const response = await request.post("/rpc", {
-    headers: { "content-type": "application/json" },
-    data: { _tag: "Request", id: "1", tag, payload, headers: [] },
-  });
-  const body = await response.text();
-  const messages = JSON.parse(body) as Array<{
-    _tag: string;
-    exit?: { _tag: string; value?: unknown };
-  }>;
-  const exit = messages.find((m) => m._tag === "Exit")?.exit;
-  if (exit?._tag !== "Success") throw new Error(`${tag} failed: ${body}`);
-  return exit.value as A;
-}
-
-test("changes a supplier's purchase prices by a % and keeps the history", async ({
-  page,
-  request,
-}) => {
+test("changes a supplier's purchase prices by a % and keeps the history", async ({ page, rpc }) => {
   const code = testCode();
-  await rpc(request, "createSupplier", { code, name: `ZZ Board Mill ${code}` });
+  await rpc.createSupplier({ code, name: `ZZ Board Mill ${code}` });
   const grade = `ZZ ${code} B`;
-  const material = await rpc<{ id: number }>(request, "createMaterial", { grade });
-  await rpc(request, "upsertSupplierMaterial", {
+  const material = await rpc.createMaterial({ grade });
+  await rpc.upsertSupplierMaterial({
     materialId: material.id,
     supplierCode: code,
     bands: [
@@ -64,13 +38,13 @@ test("changes a supplier's purchase prices by a % and keeps the history", async 
   await expect(history).toContainText("ZZ first list");
 });
 
-test("recosts the items on a machine and lists the recost", async ({ page, request }) => {
+test("recosts the items on a machine and lists the recost", async ({ page, rpc }) => {
   const code = testCode();
   const customer = `ZZ${code.slice(-6)}`;
-  await rpc(request, "createCustomer", { code: customer, name: `ZZ Recost ${customer}` });
+  await rpc.createCustomer({ code: customer, name: `ZZ Recost ${customer}` });
   const machine = `ZZ${code.slice(-4)}`;
-  await rpc(request, "createMachine", { code: machine, description: "ZZ recost press" });
-  const spec = await rpc<{ specNo: string }>(request, "createSpec", {
+  await rpc.createMachine({ code: machine, description: "ZZ recost press" });
+  const spec = await rpc.createSpec({
     customerCode: customer,
     description: `ZZ recost ${customer}`,
     length16ths: 192,
@@ -79,16 +53,12 @@ test("recosts the items on a machine and lists the recost", async ({ page, reque
     blankWidth16ths: 293,
     blankLength16ths: 736,
   });
-  await rpc(request, "setSpecRoute", {
+  await rpc.setSpecRoute({
     specNo: spec.specNo,
     route: [{ seq: 10, machineCode: machine }],
   });
-  const seeded = await rpc<{ quoteType: string; inputs: Record<string, unknown> }>(
-    request,
-    "getSpecCosting",
-    { specNo: spec.specNo },
-  );
-  await rpc(request, "costSpec", {
+  const seeded = await rpc.getSpecCosting({ specNo: spec.specNo });
+  await rpc.costSpec({
     specNo: spec.specNo,
     quoteType: seeded.quoteType,
     inputs: { ...seeded.inputs, msfOverride: 100, columns: { mode: "qty", values: [1000] } },
@@ -111,14 +81,11 @@ test("recosts the items on a machine and lists the recost", async ({ page, reque
   ).toBeVisible();
 });
 
-test("deletes an unused item for good and refuses one that is unknown", async ({
-  page,
-  request,
-}) => {
+test("deletes an unused item for good and refuses one that is unknown", async ({ page, rpc }) => {
   const code = testCode();
   const customer = `ZZ${code.slice(-6)}`;
-  await rpc(request, "createCustomer", { code: customer, name: `ZZ Delete ${customer}` });
-  const spec = await rpc<{ specNo: string }>(request, "createSpec", {
+  await rpc.createCustomer({ code: customer, name: `ZZ Delete ${customer}` });
+  const spec = await rpc.createSpec({
     customerCode: customer,
     description: `ZZ delete ${customer}`,
     length16ths: 192,

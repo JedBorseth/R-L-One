@@ -1,15 +1,13 @@
-import { expect, type Page, test } from "@playwright/test";
-import { STAFF_STATE } from "./auth.ts";
-import { newPriceBook, retirePriceBook, rpc, testCode } from "./quotes-helpers.ts";
-
-test.use({ storageState: STAFF_STATE });
+import type { Page } from "@playwright/test";
+import { expect, test } from "./fixtures.ts";
+import { newPriceBook, retirePriceBook, testCode } from "./quotes-helpers.ts";
 
 const booksToRetire: Array<string> = [];
 
-test.afterEach(async ({ request }) => {
+test.afterEach(async ({ rpc }) => {
   while (booksToRetire.length > 0) {
     const code = booksToRetire.pop();
-    if (code) await retirePriceBook(request, code);
+    if (code) await retirePriceBook(rpc, code);
   }
 });
 
@@ -22,9 +20,7 @@ async function openBoardPrices(page: Page, code?: string) {
   // The books render in the browser only: wait for them (or the empty state) before using the page.
   await expect(
     page.getByRole("heading", { name: "Price check" }).or(page.getByText("No price books yet")),
-  ).toBeVisible({
-    timeout: 30_000,
-  });
+  ).toBeVisible();
 }
 
 /** The Price check panel's board picker. */
@@ -151,8 +147,8 @@ test("creates a book, edits and pastes prices, restores a version and deactivate
   await expect(activate).toBeHidden();
 });
 
-test("refuses a book code that is taken", async ({ page, request }) => {
-  const existing = await newPriceBook(request);
+test("refuses a book code that is taken", async ({ page, rpc }) => {
+  const existing = await newPriceBook(rpc);
   booksToRetire.push(existing.code);
   await openBoardPrices(page, existing.code);
   await page.getByRole("button", { name: "New book" }).click();
@@ -163,11 +159,8 @@ test("refuses a book code that is taken", async ({ page, request }) => {
   await expect(create.getByRole("button", { name: "Create book" })).toBeDisabled();
 });
 
-test("keeps a grade's sheet limits on the book (Adjust Material Prices)", async ({
-  page,
-  request,
-}) => {
-  const book = await newPriceBook(request);
+test("keeps a grade's sheet limits on the book (Adjust Material Prices)", async ({ page, rpc }) => {
+  const book = await newPriceBook(rpc);
   booksToRetire.push(book.code);
   await openBoardPrices(page, book.code);
 
@@ -186,11 +179,7 @@ test("keeps a grade's sheet limits on the book (Adjust Material Prices)", async 
   await expect(save).toBeHidden();
   await expect(unsaved).toBeHidden();
 
-  const books = await rpc<Array<{ code: string; body: { grades: Array<{ limits?: object }> } }>>(
-    request,
-    "listPriceBooks",
-    {},
-  );
+  const books = await rpc.listPriceBooks({});
   expect(books.find((b) => b.code === book.code)?.body.grades[0]?.limits).toEqual({
     minDeckle: 20,
     minChop: 30.5,
@@ -200,7 +189,7 @@ test("keeps a grade's sheet limits on the book (Adjust Material Prices)", async 
 
   // The limits come back with the book after a reload.
   await page.reload();
-  await expect(page.getByRole("heading", { name: "Price check" })).toBeVisible({ timeout: 30_000 });
+  await expect(page.getByRole("heading", { name: "Price check" })).toBeVisible();
   await page.getByRole("tab", { name: "Sheet limits" }).click();
   const deckle = page
     .getByRole("tabpanel", { name: "Sheet limits" })

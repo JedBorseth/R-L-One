@@ -1,40 +1,20 @@
-import { type APIRequestContext, expect, type Page, test } from "@playwright/test";
-import { STAFF_STATE } from "./auth.ts";
+import type { Page } from "@playwright/test";
 import { businessDaysFromToday } from "./dates.ts";
+import { expect, type Rpc, test } from "./fixtures.ts";
 import { chooseInvoiceCustomer, openManualInvoice } from "./invoice-helpers.ts";
-import { postRpc } from "./post-rpc.ts";
 import { testCode } from "./test-codes.ts";
 
-test.use({ storageState: STAFF_STATE });
-
-/** Calls a staff RPC with the signed-in cookies and returns its success value. */
-async function rpc<A = unknown>(
-  request: APIRequestContext,
-  tag: string,
-  payload: unknown,
-): Promise<A> {
-  const response = await postRpc(request, tag, payload);
-  const body = await response.text();
-  const messages = JSON.parse(body) as Array<{
-    _tag: string;
-    exit?: { _tag: string; value?: unknown };
-  }>;
-  const exit = messages.find((m) => m._tag === "Exit")?.exit;
-  if (exit?._tag !== "Success") throw new Error(`${tag} failed: ${body}`);
-  return exit.value as A;
-}
-
-async function newItem(request: APIRequestContext) {
+async function newItem(rpc: Rpc) {
   const code = testCode();
-  await rpc(request, "createCustomer", { code, name: `ZZ Keys ${code}` });
-  const { specNo } = await rpc<{ specNo: string }>(request, "createSpec", {
+  await rpc.createCustomer({ code, name: `ZZ Keys ${code}` });
+  const { specNo } = await rpc.createSpec({
     customerCode: code,
     description: "ZZ keyed carton",
     length16ths: 192,
     width16ths: 160,
     depth16ths: 128,
   });
-  await rpc(request, "setSpecQtyBreaks", {
+  await rpc.setSpecQtyBreaks({
     specNo,
     breaks: [{ quantity: 1000, priceEach: 1.5 }],
   });
@@ -42,14 +22,14 @@ async function newItem(request: APIRequestContext) {
 }
 
 /** An open order of one line for a new item. */
-async function newOrder(request: APIRequestContext) {
-  const specNo = await newItem(request);
-  await rpc(request, "setSpecStatus", { specNo, status: "approved" });
-  const { order } = await rpc<{ order: { orderNo: number; customerCode: string } }>(
-    request,
-    "createOrderFromSpec",
-    { specNo, quantity: 1000, dueOn: businessDaysFromToday(15) },
-  );
+async function newOrder(rpc: Rpc) {
+  const specNo = await newItem(rpc);
+  await rpc.setSpecStatus({ specNo, status: "approved" });
+  const { order } = await rpc.createOrderFromSpec({
+    specNo,
+    quantity: 1000,
+    dueOn: businessDaysFromToday(15),
+  });
   return order;
 }
 
@@ -66,10 +46,10 @@ async function holdBack(page: Page, tag: string) {
   return () => release();
 }
 
-test("nothing typed in a line's windows while they save is lost", async ({ page, request }) => {
-  const specNo = await newItem(request);
-  await rpc(request, "setSpecStatus", { specNo, status: "approved" });
-  const { order } = await rpc<{ order: { orderNo: number } }>(request, "createOrderFromSpec", {
+test("nothing typed in a line's windows while they save is lost", async ({ page, rpc }) => {
+  const specNo = await newItem(rpc);
+  await rpc.setSpecStatus({ specNo, status: "approved" });
+  const { order } = await rpc.createOrderFromSpec({
     specNo,
     quantity: 1000,
     dueOn: businessDaysFromToday(15),
@@ -103,14 +83,12 @@ test("nothing typed in a line's windows while they save is lost", async ({ page,
 
 test("Enter is never a dead key: a short window with no form, a picked list, one row of prices", async ({
   page,
-  request,
+  rpc,
 }) => {
-  const specNo = await newItem(request);
+  const specNo = await newItem(rpc);
   await page.goto("/purchasing");
   // The list renders in the browser only: once it shows, the page is interactive.
-  await expect(page.getByPlaceholder("Search PO, supplier, job, grade, size…")).toBeVisible({
-    timeout: 30_000,
-  });
+  await expect(page.getByPlaceholder("Search PO, supplier, job, grade, size…")).toBeVisible();
   await page.getByRole("button", { name: "New PO", exact: true }).click();
   const po = page.getByRole("dialog", { name: "New purchase order" });
   const type = po.getByRole("combobox", { name: "Type" });
@@ -164,7 +142,7 @@ test("Enter is never a dead key: a short window with no form, a picked list, one
 
 test("a page that is a form starts in its first box, and a quote has no dead Enter", async ({
   page,
-  request,
+  rpc,
 }) => {
   for (const [path, box] of [
     ["/orders/new", "Customer"],
@@ -175,7 +153,7 @@ test("a page that is a form starts in its first box, and a quote has no dead Ent
     await expect(page.getByRole("combobox", { name: box, exact: true })).toBeFocused();
   }
 
-  const { quoteNo } = await rpc<{ quoteNo: number }>(request, "createQuote", {
+  const { quoteNo } = await rpc.createQuote({
     quoteType: "slotted",
     title: "ZZ keyed quote",
   });
@@ -191,8 +169,8 @@ test("a page that is a form starts in its first box, and a quote has no dead Ent
   await expect(page.getByRole("button", { name: "Saved" })).toBeDisabled();
 });
 
-test("a short form goes to what is missing instead of being refused", async ({ page, request }) => {
-  const specNo = await newItem(request);
+test("a short form goes to what is missing instead of being refused", async ({ page, rpc }) => {
+  const specNo = await newItem(rpc);
   await page.goto(`/specs/${specNo}`);
   await page.getByRole("button", { name: "Edit ordering" }).click();
   const minimum = page.getByLabel("Minimum order");
@@ -215,9 +193,9 @@ test("a short form goes to what is missing instead of being refused", async ({ p
 
 test("a save refused after its page was left says so, and stays until it is closed", async ({
   page,
-  request,
+  rpc,
 }) => {
-  const { orderNo } = await newOrder(request);
+  const { orderNo } = await newOrder(rpc);
   await page.goto(`/orders/${orderNo}`);
   await page.getByRole("button", { name: "Actions for line 1" }).click();
   await page.getByRole("menuitem", { name: /^Edit PO, ship-to/ }).click();
@@ -228,7 +206,7 @@ test("a save refused after its page was left says so, and stays until it is clos
   await expect(dialog.locator("form")).toHaveAttribute("data-saving", "");
 
   // Somebody else cancels the order, and whoever pressed Save has gone on by then.
-  await rpc(request, "cancelSalesOrder", { orderNo });
+  await rpc.cancelSalesOrder({ orderNo });
   await page
     .locator('a[href="/orders"]')
     .first()
@@ -242,14 +220,14 @@ test("a save refused after its page was left says so, and stays until it is clos
   await expect(message).toBeHidden();
 });
 
-test("cancelling an order that is cancelled already is no error", async ({ page, request }) => {
-  const { orderNo } = await newOrder(request);
+test("cancelling an order that is cancelled already is no error", async ({ page, rpc }) => {
+  const { orderNo } = await newOrder(rpc);
   await page.goto(`/orders/${orderNo}`);
   await page.getByRole("button", { name: "More order actions" }).click();
   await page.getByRole("menuitem", { name: "Cancel order…" }).click();
   const release = await holdBack(page, "cancelSalesOrder");
   await page.getByRole("button", { name: "Cancel order", exact: true }).click();
-  await rpc(request, "cancelSalesOrder", { orderNo });
+  await rpc.cancelSalesOrder({ orderNo });
   release();
   const message = page.locator("[data-sonner-toast]").filter({ hasText: `Order ${orderNo}` });
   await expect(message).toContainText(`Order ${orderNo} is already cancelled`);
@@ -257,8 +235,8 @@ test("cancelling an order that is cancelled already is no error", async ({ page,
   await expect(page.getByRole("dialog")).toHaveCount(0);
 });
 
-test("Enter twice on a pick that can be left out picks nothing", async ({ page, request }) => {
-  const { customerCode } = await newOrder(request);
+test("Enter twice on a pick that can be left out picks nothing", async ({ page, rpc }) => {
+  const { customerCode } = await newOrder(rpc);
   await page.goto("/invoices");
   await openManualInvoice(page);
   const dialog = page.getByRole("dialog", { name: "New manual invoice" });
@@ -279,13 +257,11 @@ test("Enter twice on a pick that can be left out picks nothing", async ({ page, 
 
 test("Cancel asks when it was pressed with a key, and the focus goes back to what opened a window", async ({
   page,
-  request,
+  rpc,
 }) => {
   await page.goto("/purchasing");
   const open = page.getByRole("button", { name: "New PO", exact: true });
-  await expect(page.getByPlaceholder("Search PO, supplier, job, grade, size…")).toBeVisible({
-    timeout: 30_000,
-  });
+  await expect(page.getByPlaceholder("Search PO, supplier, job, grade, size…")).toBeVisible();
   const po = page.getByRole("dialog", { name: "New purchase order" });
   const asks = page.getByRole("alertdialog", { name: "Discard changes?" });
   const cancel = po.getByRole("button", { name: "Cancel" });
@@ -314,7 +290,7 @@ test("Cancel asks when it was pressed with a key, and the focus goes back to wha
   await expect(asks).toHaveCount(0);
 
   // From a row of a menu, which is gone by then: to the menu's own button.
-  const { orderNo } = await newOrder(request);
+  const { orderNo } = await newOrder(rpc);
   await page.goto(`/orders/${orderNo}`);
   const actions = page.getByRole("button", { name: "Actions for line 1" });
   await actions.click();
@@ -327,7 +303,7 @@ test("Cancel asks when it was pressed with a key, and the focus goes back to wha
   // A row that is deleted takes its button with it: to the same button on the one beside it.
   const flag = testCode();
   for (const n of [1, 2]) {
-    await rpc(request, "saveItemFlag", { name: `${flag} ${n}`, colour: "grey" });
+    await rpc.saveItemFlag({ name: `${flag} ${n}`, colour: "grey" });
   }
   await page.goto("/setup/item-flags");
   await page.getByRole("button", { name: `Delete ${flag} 1` }).click();

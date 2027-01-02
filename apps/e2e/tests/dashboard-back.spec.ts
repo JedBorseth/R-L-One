@@ -1,33 +1,33 @@
-import { type APIRequestContext, expect, type Page, test } from "@playwright/test";
-import { STAFF_STATE } from "./auth.ts";
+import type { Page } from "@playwright/test";
 import { businessDaysFromToday } from "./dates.ts";
-import { rpc, testCode } from "./print-helpers.ts";
+import { expect, type Rpc, test } from "./fixtures.ts";
+import { testCode } from "./print-helpers.ts";
 
 /**
  * A screen opened from the dashboard leads back to it (Trello card 61): "← Dashboard" by the
  * title and "Dashboard" as the first breadcrumb, through the screen's own tabs, and gone on
  * a record opened from there. ZZ data only.
  */
-test.use({ storageState: STAFF_STATE, viewport: { width: 1600, height: 1000 } });
+test.use({ viewport: { width: 1600, height: 1000 } });
 test.describe.configure({ timeout: 90_000 });
 
 /** A ZZ customer's order, never acknowledged, so "Orders to acknowledge" has one. */
-async function newOrder(request: APIRequestContext) {
+async function newOrder(rpc: Rpc) {
   const code = testCode();
-  await rpc(request, "createCustomer", { code, name: `ZZ Back ${code}` });
-  const spec = await rpc<{ specNo: string }>(request, "createSpec", {
+  await rpc.createCustomer({ code, name: `ZZ Back ${code}` });
+  const spec = await rpc.createSpec({
     customerCode: code,
     description: "ZZ back-link carton",
     length16ths: 293,
     width16ths: 200,
     depth16ths: 168,
   });
-  await rpc(request, "setSpecQtyBreaks", {
+  await rpc.setSpecQtyBreaks({
     specNo: spec.specNo,
     breaks: [{ quantity: 100, priceEach: 1.5 }],
   });
-  await rpc(request, "setSpecStatus", { specNo: spec.specNo, status: "approved" });
-  const created = await rpc<{ order: { orderNo: number } }>(request, "createOrderFromSpec", {
+  await rpc.setSpecStatus({ specNo: spec.specNo, status: "approved" });
+  const created = await rpc.createOrderFromSpec({
     specNo: spec.specNo,
     quantity: 1000,
     price: 1.5,
@@ -41,8 +41,8 @@ const pageBack = (page: Page) =>
   page.locator("main [data-slot=page]").getByTestId("back-to-dashboard");
 const crumbs = (page: Page) => page.getByRole("navigation", { name: "breadcrumb" });
 
-test("a screen opened from the dashboard leads back to it", async ({ page, request }) => {
-  const { code, orderNo } = await newOrder(request);
+test("a screen opened from the dashboard leads back to it", async ({ page, rpc }) => {
+  const { code, orderNo } = await newOrder(rpc);
 
   // Opened straight from its address: no way back to a dashboard the user never saw.
   await page.goto("/orders");
@@ -51,7 +51,7 @@ test("a screen opened from the dashboard leads back to it", async ({ page, reque
 
   await page.goto("/");
   const queues = page.getByRole("list", { name: "Waiting on you" });
-  await expect(queues).toBeVisible({ timeout: 30_000 });
+  await expect(queues).toBeVisible();
   await queues.getByRole("link", { name: /^Orders to acknowledge: [1-9]/ }).click();
   // Everyone's orders, as the count has: not only the user's own accounts.
   await expect(page).toHaveURL(/\/orders\?view=acknowledge&rep=all$/);
@@ -93,9 +93,6 @@ test("the breadcrumb leads back to the dashboard tab the user was on", async ({ 
   await expect(page.getByRole("tab", { name: "Sales", exact: true })).toHaveAttribute(
     "aria-selected",
     "true",
-    {
-      timeout: 30_000,
-    },
   );
   await page
     .locator("main [data-slot=page] header")

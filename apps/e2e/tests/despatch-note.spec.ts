@@ -1,14 +1,11 @@
-import { expect, test } from "@playwright/test";
-import { STAFF_STATE } from "./auth.ts";
+import { expect, test } from "./fixtures.ts";
 import { between, downloadPdf } from "./pdf-text.ts";
-import { newJob, rpc } from "./print-helpers.ts";
+import { newJob } from "./print-helpers.ts";
 
-test.use({ storageState: STAFF_STATE });
-
-test("prints a BOL with both addresses, the pallets and signatures", async ({ page, request }) => {
+test("prints a BOL with both addresses, the pallets and signatures", async ({ page, rpc }) => {
   // A made-up ZZ customer's job, booked to stock on two pallets and shipped to a site.
-  const { code, woNo } = await newJob(request);
-  await rpc(request, "updateCustomer", {
+  const { code, woNo } = await newJob(rpc);
+  await rpc.updateCustomer({
     code,
     addressLines: ["1 ZZ Mill Road"],
     city: "Testville",
@@ -16,7 +13,7 @@ test("prints a BOL with both addresses, the pallets and signatures", async ({ pa
     postcode: "V0V 0V0",
     deliveryInstructions: "ZZ dock 4, mornings only",
   });
-  const site = await rpc<{ id: number }>(request, "createDeliveryAddress", {
+  const site = await rpc.createDeliveryAddress({
     customerCode: code,
     name: "ZZ Site",
     addressLines: ["9 ZZ Yard"],
@@ -27,18 +24,14 @@ test("prints a BOL with both addresses, the pallets and signatures", async ({ pa
     contactName: "ZZ Dana Dock",
     contactEmail: "dana@zz-test.example",
   });
-  await rpc(request, "bookToStock", {
+  await rpc.bookToStock({
     woNo,
     quantity: 400,
     pallets: [{ quantity: 250 }, { quantity: 150 }],
   });
-  const [line] = await rpc<ReadonlyArray<{ salesOrderLineId: number }>>(
-    request,
-    "listDespatchableLines",
-    { customerCode: code },
-  );
+  const [line] = await rpc.listDespatchableLines({ customerCode: code });
   if (!line) throw new Error("the job's order line is not ready to ship");
-  const despatch = await rpc<{ despatchNo: number }>(request, "createDespatch", {
+  const despatch = await rpc.createDespatch({
     customerCode: code,
     deliveryAddressId: site.id,
     haulier: "ZZ Haulage",
@@ -82,42 +75,36 @@ test("prints a BOL with both addresses, the pallets and signatures", async ({ pa
   // A despatch note carries no prices.
   expect(text).not.toContain("$");
 
-  await expect(page.getByRole("button", { name: "Print", exact: true })).toBeEnabled({
-    timeout: 30_000,
-  });
+  await expect(page.getByRole("button", { name: "Print", exact: true })).toBeEnabled();
 });
 
-test("a cancelled despatch has no note to print", async ({ page, request }) => {
-  const { code, woNo } = await newJob(request);
-  await rpc(request, "bookToStock", { woNo, quantity: 100 });
-  const [line] = await rpc<ReadonlyArray<{ salesOrderLineId: number }>>(
-    request,
-    "listDespatchableLines",
-    { customerCode: code },
-  );
+test("a cancelled despatch has no note to print", async ({ page, rpc }) => {
+  const { code, woNo } = await newJob(rpc);
+  await rpc.bookToStock({ woNo, quantity: 100 });
+  const [line] = await rpc.listDespatchableLines({ customerCode: code });
   if (!line) throw new Error("the job's order line is not ready to ship");
-  const { despatchNo } = await rpc<{ despatchNo: number }>(request, "createDespatch", {
+  const { despatchNo } = await rpc.createDespatch({
     customerCode: code,
     lines: [{ salesOrderLineId: line.salesOrderLineId, quantity: 100 }],
   });
-  await rpc(request, "cancelDespatch", { despatchNo, reason: "ZZ test" });
+  await rpc.cancelDespatch({ despatchNo, reason: "ZZ test" });
   await page.goto(`/despatches/${despatchNo}/print`);
   await expect(page.getByText(/is cancelled: nothing was shipped on it/)).toBeVisible();
 });
 
 test("prints a blind BOL without RL Packaging's details, and keeps it blind", async ({
   page,
-  request,
+  rpc,
 }) => {
-  const { code, woNo } = await newJob(request);
-  await rpc(request, "updateCustomer", {
+  const { code, woNo } = await newJob(rpc);
+  await rpc.updateCustomer({
     code,
     addressLines: ["1 ZZ Mill Road"],
     city: "Testville",
     region: "BC",
     postcode: "V0V 0V0",
   });
-  const site = await rpc<{ id: number }>(request, "createDeliveryAddress", {
+  const site = await rpc.createDeliveryAddress({
     customerCode: code,
     name: "ZZ End Customer",
     addressLines: ["9 ZZ Yard"],
@@ -128,20 +115,16 @@ test("prints a blind BOL without RL Packaging's details, and keeps it blind", as
     contactEmail: "dana@zz-test.example",
   });
   // The customer's own people stay off it.
-  await rpc(request, "createContact", {
+  await rpc.createContact({
     customerCode: code,
     forename: "ZZ Bea",
     surname: "Buyerson",
     jobTitle: "Buyer",
   });
-  await rpc(request, "bookToStock", { woNo, quantity: 300 });
-  const [line] = await rpc<ReadonlyArray<{ salesOrderLineId: number; orderNo: number }>>(
-    request,
-    "listDespatchableLines",
-    { customerCode: code },
-  );
+  await rpc.bookToStock({ woNo, quantity: 300 });
+  const [line] = await rpc.listDespatchableLines({ customerCode: code });
   if (!line) throw new Error("the job's order line is not ready to ship");
-  const { despatchNo: no } = await rpc<{ despatchNo: number }>(request, "createDespatch", {
+  const { despatchNo: no } = await rpc.createDespatch({
     customerCode: code,
     deliveryAddressId: site.id,
     lines: [{ salesOrderLineId: line.salesOrderLineId, quantity: 300 }],
@@ -181,16 +164,12 @@ test("prints a blind BOL without RL Packaging's details, and keeps it blind", as
   await expect(page.getByText("Blind (no RL Packaging details)")).toBeVisible();
 });
 
-test("never prints blind to the customer's own address", async ({ page, request }) => {
-  const { code, woNo } = await newJob(request);
-  await rpc(request, "bookToStock", { woNo, quantity: 100 });
-  const [line] = await rpc<ReadonlyArray<{ salesOrderLineId: number }>>(
-    request,
-    "listDespatchableLines",
-    { customerCode: code },
-  );
+test("never prints blind to the customer's own address", async ({ page, rpc }) => {
+  const { code, woNo } = await newJob(rpc);
+  await rpc.bookToStock({ woNo, quantity: 100 });
+  const [line] = await rpc.listDespatchableLines({ customerCode: code });
   if (!line) throw new Error("the job's order line is not ready to ship");
-  const { despatchNo: no } = await rpc<{ despatchNo: number }>(request, "createDespatch", {
+  const { despatchNo: no } = await rpc.createDespatch({
     customerCode: code,
     lines: [{ salesOrderLineId: line.salesOrderLineId, quantity: 100 }],
   });

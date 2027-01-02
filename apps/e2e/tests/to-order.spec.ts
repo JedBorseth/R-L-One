@@ -1,8 +1,7 @@
-import { type APIRequestContext, expect, type Page, test } from "@playwright/test";
-import { pageAs, STAFF_STATE } from "./auth.ts";
-import { rpc, testCode } from "./print-helpers.ts";
-
-test.use({ storageState: STAFF_STATE });
+import type { Page } from "@playwright/test";
+import { pageAs } from "./auth.ts";
+import { expect, type Rpc, test } from "./fixtures.ts";
+import { testCode } from "./print-helpers.ts";
 
 /**
  * The "To order" page (Trello card 117): one sidebar entry whose tabs are the screens that
@@ -11,25 +10,25 @@ test.use({ storageState: STAFF_STATE });
  * addresses still open their tab. ZZ data only.
  */
 
-async function newSupplier(request: APIRequestContext) {
+async function newSupplier(rpc: Rpc) {
   const code = testCode("", 10);
   const name = `ZZ Mill ${code}`;
-  await rpc(request, "createSupplier", { code, name });
+  await rpc.createSupplier({ code, name });
   return { code, name };
 }
 
 /** A 48" x 96" stock sheet of a ZZ grade the supplier sells. */
-async function sheetFor(request: APIRequestContext, supplierCode: string) {
-  const grade = await rpc<{ id: number }>(request, "createMaterial", {
+async function sheetFor(rpc: Rpc, supplierCode: string) {
+  const grade = await rpc.createMaterial({
     grade: `ZZ ${testCode("", 8)} B`,
     description: "ZZ e2e board",
   });
-  await rpc(request, "upsertSupplierMaterial", {
+  await rpc.upsertSupplierMaterial({
     materialId: grade.id,
     supplierCode,
     bands: [{ fromFt2: 0, toFt2: 99999, pricePerMsf: 100 }],
   });
-  return rpc<{ id: number }>(request, "createPart", {
+  return rpc.createPart({
     kind: "board",
     materialId: grade.id,
     deckle16ths: 768,
@@ -119,16 +118,16 @@ test("one To order page: a tab with a count for each screen, and old addresses o
 
 test("POs not sent lists every kind of PO until it is printed or marked as sent", async ({
   page,
-  request,
+  rpc,
 }) => {
-  const supplier = await newSupplier(request);
-  const sheet = await sheetFor(request, supplier.code);
-  const board = await rpc<{ poNo: number }>(request, "createPurchaseOrder", {
+  const supplier = await newSupplier(rpc);
+  const sheet = await sheetFor(rpc, supplier.code);
+  const board = await rpc.createPurchaseOrder({
     type: "board",
     supplierCode: supplier.code,
     lines: [{ partId: sheet.id, quantity: 120, price: 100 }],
   });
-  const sundry = await rpc<{ poNo: number }>(request, "createPurchaseOrder", {
+  const sundry = await rpc.createPurchaseOrder({
     type: "sundry",
     supplierCode: supplier.code,
     lines: [{ description: "ZZ tape", quantity: 2 }],
@@ -137,7 +136,7 @@ test("POs not sent lists every kind of PO until it is printed or marked as sent"
   await page.goto(`/to-order/not-sent?q=${supplier.code}`);
   await expect(page.getByRole("heading", { level: 1 })).toHaveText("POs not sent");
   const row = (poNo: number) => page.getByRole("row").filter({ hasText: String(poNo) });
-  await expect(row(board.poNo)).toContainText("Stock sheets", { timeout: 30_000 });
+  await expect(row(board.poNo)).toContainText("Stock sheets");
   await expect(row(board.poNo)).toContainText(supplier.name);
   await expect(row(sundry.poNo)).toContainText("Sundry");
 
@@ -154,7 +153,7 @@ test("POs not sent lists every kind of PO until it is printed or marked as sent"
   await page.getByRole("button", { name: `Mark PO ${sundry.poNo} as sent` }).click();
   const dialog = page.getByRole("dialog", { name: `Mark PO ${sundry.poNo} as sent` });
   // The tape has no price, and would go to the supplier at $0.00: it says so, as the PO's page does.
-  await expect(dialog).toContainText("line 1 has no price", { timeout: 20_000 });
+  await expect(dialog).toContainText("line 1 has no price");
   await dialog.getByRole("button", { name: "Mark as sent" }).click();
   await expect(page.getByText(`PO ${sundry.poNo} marked as sent`)).toBeVisible();
   await expect(row(sundry.poNo)).toHaveCount(0);
@@ -164,14 +163,11 @@ test("POs not sent lists every kind of PO until it is printed or marked as sent"
   await expect(page).toHaveURL(new RegExp(`/purchasing/print\\?nos=(%22)?${board.poNo}`));
 });
 
-test("marks the POs ticked as sent together, and prints them together", async ({
-  page,
-  request,
-}) => {
-  const supplier = await newSupplier(request);
+test("marks the POs ticked as sent together, and prints them together", async ({ page, rpc }) => {
+  const supplier = await newSupplier(rpc);
   const [first, second, third] = await Promise.all(
     ["ZZ tape", "ZZ glue", "ZZ wrap"].map((description) =>
-      rpc<{ poNo: number }>(request, "createPurchaseOrder", {
+      rpc.createPurchaseOrder({
         type: "sundry",
         supplierCode: supplier.code,
         lines: [{ description, quantity: 2, price: 5 }],
@@ -181,7 +177,7 @@ test("marks the POs ticked as sent together, and prints them together", async ({
   if (!first || !second || !third) throw new Error("no POs");
   await page.goto(`/to-order/not-sent?q=${supplier.code}`);
   const tick = (poNo: number) => page.getByRole("checkbox", { name: `Tick PO ${poNo}` });
-  await expect(tick(first.poNo)).toBeVisible({ timeout: 30_000 });
+  await expect(tick(first.poNo)).toBeVisible();
   await tick(first.poNo).check();
   await tick(second.poNo).check();
   await expect(page.getByRole("link", { name: "Print ticked (2)" })).toBeVisible();

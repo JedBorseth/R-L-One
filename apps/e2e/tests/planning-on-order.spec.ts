@@ -1,8 +1,8 @@
-import { type APIRequestContext, expect, type Page, test } from "@playwright/test";
-import { STAFF_STATE } from "./auth.ts";
+import type { Page } from "@playwright/test";
 import { businessDaysFromToday, businessToday } from "./dates.ts";
+import { expect, type Rpc, test } from "./fixtures.ts";
 import { createTestMachine } from "./print-helpers.ts";
-import { rpc, testCode } from "./quotes-helpers.ts";
+import { testCode } from "./quotes-helpers.ts";
 
 /**
  * Stock on order on the planning page: the "On order" view lists what hasn't come in with the
@@ -10,7 +10,7 @@ import { rpc, testCode } from "./quotes-helpers.ts";
  */
 
 // Wide enough for the whole week and the drawer side by side.
-test.use({ storageState: STAFF_STATE, viewport: { width: 1800, height: 1000 } });
+test.use({ viewport: { width: 1800, height: 1000 } });
 
 /** The browser asks for changes every ten seconds here (docs/live-updates.md). */
 const CATCH_UP = { timeout: 30_000 };
@@ -25,21 +25,21 @@ const nextMonday = () => {
  * A ZZ job for 700 boxes on a ZZ mill's board (350 sheets of 37 5/8" x 46"), its one step
  * planned next week on its own machine, and a PO for the sheets due the week after that.
  */
-async function jobAheadOfItsBoard(request: APIRequestContext) {
+async function jobAheadOfItsBoard(rpc: Rpc) {
   const mill = testCode(10);
-  await rpc(request, "createSupplier", { code: mill, name: `ZZ Mill ${mill}` });
-  const grade = await rpc<{ id: number }>(request, "createMaterial", {
+  await rpc.createSupplier({ code: mill, name: `ZZ Mill ${mill}` });
+  const grade = await rpc.createMaterial({
     grade: `ZZ ${testCode(8)} C`,
     description: "ZZ e2e board",
   });
-  const price = await rpc<{ id: number }>(request, "upsertSupplierMaterial", {
+  const price = await rpc.upsertSupplierMaterial({
     materialId: grade.id,
     supplierCode: mill,
     bands: [{ fromFt2: 0, toFt2: 99999, pricePerMsf: 100 }],
   });
   const customer = testCode();
-  await rpc(request, "createCustomer", { code: customer, name: `ZZ On order ${customer}` });
-  const spec = await rpc<{ specNo: string }>(request, "createSpec", {
+  await rpc.createCustomer({ code: customer, name: `ZZ On order ${customer}` });
+  const spec = await rpc.createSpec({
     customerCode: customer,
     description: "ZZ on order carton",
     length16ths: 293,
@@ -51,20 +51,21 @@ async function jobAheadOfItsBoard(request: APIRequestContext) {
     trimDeckle16ths: 16,
     supplierMaterialId: price.id,
   });
-  await rpc(request, "setSpecQtyBreaks", {
+  await rpc.setSpecQtyBreaks({
     specNo: spec.specNo,
     breaks: [{ quantity: 100, priceEach: 1.5 }],
   });
-  await rpc(request, "setSpecStatus", { specNo: spec.specNo, status: "approved" });
-  const created = await rpc<{ line: { worksOrderNo: number | null } }>(
-    request,
-    "createOrderFromSpec",
-    { specNo: spec.specNo, quantity: 700, price: 1.5, dueOn: businessDaysFromToday(30) },
-  );
+  await rpc.setSpecStatus({ specNo: spec.specNo, status: "approved" });
+  const created = await rpc.createOrderFromSpec({
+    specNo: spec.specNo,
+    quantity: 700,
+    price: 1.5,
+    dueOn: businessDaysFromToday(30),
+  });
   const woNo = created.line.worksOrderNo;
   if (woNo === null) throw new Error("the order line raised no works order");
-  const machineCode = await createTestMachine(request, { description: "ZZ on order press" });
-  const operation = await rpc<{ id: number }>(request, "addJobOperation", {
+  const machineCode = await createTestMachine(rpc, { description: "ZZ on order press" });
+  const operation = await rpc.addJobOperation({
     woNo,
     seq: 10,
     machineCode,
@@ -72,10 +73,8 @@ async function jobAheadOfItsBoard(request: APIRequestContext) {
     runSpeed: 350,
   });
   const week = nextMonday();
-  await rpc(request, "planOperation", { operationId: operation.id, plannedOn: week });
-  const [po] = await rpc<
-    ReadonlyArray<{ poNo: number; lines: ReadonlyArray<{ id: number; quantity: number }> }>
-  >(request, "raiseJobBoardPurchaseOrders", {
+  await rpc.planOperation({ operationId: operation.id, plannedOn: week });
+  const [po] = await rpc.raiseJobBoardPurchaseOrders({
     lines: [
       {
         worksOrderNo: woNo,
@@ -87,7 +86,7 @@ async function jobAheadOfItsBoard(request: APIRequestContext) {
   });
   if (!po) throw new Error("no PO was raised");
   const receive = (quantity: number) =>
-    rpc(request, "receiveGoods", {
+    rpc.receiveGoods({
       poNo: po.poNo,
       lines: [{ poLineId: po.lines[0]!.id, quantity }],
     });
@@ -102,9 +101,9 @@ async function findLine(page: Page, woNo: number) {
   return page.getByRole("row").filter({ hasText: String(woNo) });
 }
 
-test("lists stock on order until it has all come in", async ({ page, request }) => {
+test("lists stock on order until it has all come in", async ({ page, rpc }) => {
   test.setTimeout(120_000);
-  const job = await jobAheadOfItsBoard(request);
+  const job = await jobAheadOfItsBoard(rpc);
 
   await page.goto("/planning?layout=calendar");
   await onOrderTab(page).click();
@@ -142,10 +141,10 @@ test("lists stock on order until it has all come in", async ({ page, request }) 
 
 test("hides jobs waiting for stock from the board, and brings them back once it is in", async ({
   page,
-  request,
+  rpc,
 }) => {
   test.setTimeout(120_000);
-  const job = await jobAheadOfItsBoard(request);
+  const job = await jobAheadOfItsBoard(rpc);
 
   await page.goto(`/planning?layout=calendar&week=${job.week}`);
   const row = page.locator(`tr[data-machine="${job.machineCode}"]`);

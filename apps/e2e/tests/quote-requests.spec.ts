@@ -1,13 +1,11 @@
-import { expect, test } from "@playwright/test";
-import { STAFF_STATE } from "./auth.ts";
-import { newQuote, openQuote, rpc, testCode } from "./quotes-helpers.ts";
+import { expect, test } from "./fixtures.ts";
+import { newQuote, openQuote, testCode } from "./quotes-helpers.ts";
 
-test.use({ storageState: STAFF_STATE });
 test.describe.configure({ timeout: 90_000 });
 
 /** Quote requests and supplier prices for a quote (docs/departures.md). Made-up ZZ data only. */
 
-test("records a quote request and starts the quote from it", async ({ page }) => {
+test("records a quote request and starts the quote from it", async ({ page, rpc }) => {
   const company = `ZZ Foods ${testCode()}`;
   await page.goto("/quote-requests");
   await expect(page.getByRole("heading", { level: 1 })).toHaveText("Quote requests");
@@ -35,31 +33,23 @@ test("records a quote request and starts the quote from it", async ({ page }) =>
 
   const row = page.getByRole("row").filter({ hasText: company });
   await page.goto(`/quote-requests?late=true&search=${encodeURIComponent(company)}`);
-  await expect(row).toContainText("(late)", { timeout: 30_000 });
+  await expect(row).toContainText("(late)");
   await row.getByRole("link", { name: requestNo, exact: true }).click();
-  await expect(page.getByText("01/06/20 (late)")).toBeVisible({ timeout: 30_000 });
+  await expect(page.getByText("01/06/20 (late)")).toBeVisible();
 
   await page.getByRole("link", { name: "Start quote" }).click();
-  await expect(page.getByLabel("Title: what is it?")).toHaveValue("ZZ gift mailer", {
-    timeout: 30_000,
-  });
+  await expect(page.getByLabel("Title: what is it?")).toHaveValue("ZZ gift mailer");
   await page.getByRole("button", { name: /^Slotted boxes/ }).click();
   await expect(page).toHaveURL(/\/quotes\/\d+$/);
   const quoteNo = Number(page.url().split("/").pop());
-  const started = await rpc<{ inputs: Record<string, unknown>; internalNotes: string }>(
-    page.request,
-    "getQuote",
-    { quoteNo },
-  );
+  const started = await rpc.getQuote({ quoteNo });
   expect(started.inputs).toMatchObject({ L: 12.5, W: 10, D: 8 });
   expect(started.inputs.columns).toMatchObject({ values: [250] });
   expect(started.internalNotes).toContain("ZZ under a dollar");
 
   // The request moves along by itself, and closes by hand.
   await page.goto(`/quote-requests/${requestNo}`);
-  await expect(page.getByRole("heading", { level: 1 })).toContainText("Quoting", {
-    timeout: 30_000,
-  });
+  await expect(page.getByRole("heading", { level: 1 })).toContainText("Quoting");
   await page.getByRole("button", { name: "Close request" }).click();
   const close = page.getByRole("dialog", { name: `Close quote request ${requestNo}?` });
   await close.getByLabel("Why").fill("ZZ went elsewhere");
@@ -70,14 +60,14 @@ test("records a quote request and starts the quote from it", async ({ page }) =>
 
 test("asks a supplier from a quote, filled in and with a search for the supplier", async ({
   page,
-  request,
+  rpc,
 }) => {
   const mill = testCode(10);
-  await rpc(request, "createSupplier", { code: mill, name: `ZZ Mill ${mill}` });
-  const quote = await newQuote(request, { quoteType: "slotted" });
+  await rpc.createSupplier({ code: mill, name: `ZZ Mill ${mill}` });
+  const quote = await newQuote(rpc, { quoteType: "slotted" });
   await page.goto(`/purchasing/supplier-requests?quote=${quote.quoteNo}&ask=true`);
   const ask = page.getByRole("dialog", { name: "New quote request" });
-  await expect(ask).toBeVisible({ timeout: 30_000 });
+  await expect(ask).toBeVisible();
   await ask.getByRole("combobox", { name: "Supplier" }).click();
   await page.getByPlaceholder("Search supplier name or code…").fill(mill.toLowerCase());
   await expect(page.getByRole("option")).toHaveCount(1);
@@ -85,17 +75,17 @@ test("asks a supplier from a quote, filled in and with a search for the supplier
   await expect(ask.getByRole("combobox", { name: "Supplier" })).toContainText(mill);
 });
 
-test("puts a supplier's reply on the quote it was asked for", async ({ page, request }) => {
+test("puts a supplier's reply on the quote it was asked for", async ({ page, rpc }) => {
   const mill = testCode(10);
-  await rpc(request, "createSupplier", { code: mill, name: `ZZ Mill ${mill}` });
-  const quote = await newQuote(request, { quoteType: "slotted" });
-  const { requestNo } = await rpc<{ requestNo: number }>(request, "createSupplierRequest", {
+  await rpc.createSupplier({ code: mill, name: `ZZ Mill ${mill}` });
+  const quote = await newQuote(rpc, { quoteType: "slotted" });
+  const { requestNo } = await rpc.createSupplierRequest({
     supplierCode: mill,
     description: "ZZ odd board",
     quoteNo: quote.quoteNo,
     breaks: [{ quantity: 20, unitCode: "MSF" }],
   });
-  await rpc(request, "recordSupplierRequestReply", {
+  await rpc.recordSupplierRequestReply({
     requestNo,
     prices: [{ seq: 1, price: 91.25 }],
   });
@@ -110,17 +100,17 @@ test("puts a supplier's reply on the quote it was asked for", async ({ page, req
   await page.getByRole("button", { name: "Use this board" }).click();
   await expect(page).toHaveURL(new RegExp(`/quotes/${quote.quoteNo}$`));
   await openQuote(page, quote);
-  await expect(page.getByText("$91.25/MSF").first()).toBeVisible({ timeout: 30_000 });
+  await expect(page.getByText("$91.25/MSF").first()).toBeVisible();
 });
 
 test("puts a whole reply on the quote: outside work and a die, with the drawing sent", async ({
   page,
-  request,
+  rpc,
 }) => {
   const shop = testCode(10);
-  await rpc(request, "createSupplier", { code: shop, name: `ZZ Shop ${shop}` });
-  const quote = await newQuote(request, { quoteType: "partition" });
-  const { requestNo } = await rpc<{ requestNo: number }>(request, "createSupplierRequest", {
+  await rpc.createSupplier({ code: shop, name: `ZZ Shop ${shop}` });
+  const quote = await newQuote(rpc, { quoteType: "partition" });
+  const { requestNo } = await rpc.createSupplierRequest({
     supplierCode: shop,
     quoteNo: quote.quoteNo,
     items: [
@@ -128,7 +118,7 @@ test("puts a whole reply on the quote: outside work and a die, with the drawing 
       { description: "ZZ cutting die", breaks: [{ quantity: 1, unitCode: "EAC" }] },
     ],
   });
-  await rpc(request, "recordSupplierRequestReply", {
+  await rpc.recordSupplierRequestReply({
     requestNo,
     prices: [
       { seq: 1, price: 120 },
@@ -142,7 +132,7 @@ test("puts a whole reply on the quote: outside work and a die, with the drawing 
     mimeType: "application/pdf",
     buffer: Buffer.from("%PDF-1.4\n%ZZ made-up drawing\n%%EOF\n"),
   });
-  await expect(page.getByRole("article")).toContainText("zz-drawing.pdf", { timeout: 30_000 });
+  await expect(page.getByRole("article")).toContainText("zz-drawing.pdf");
 
   await page.getByRole("button", { name: "Use these prices" }).click();
   const use = page.getByRole("dialog", { name: "Use these prices" });
@@ -154,7 +144,7 @@ test("puts a whole reply on the quote: outside work and a die, with the drawing 
   );
   await use.getByRole("button", { name: "Use on the quote" }).click();
   await expect(page).toHaveURL(new RegExp(`/quotes/${quote.quoteNo}$`));
-  const { inputs } = await rpc<{ inputs: Record<string, unknown> }>(request, "getQuote", {
+  const { inputs } = await rpc.getQuote({
     quoteNo: quote.quoteNo,
   });
   expect(inputs.priceExtras).toEqual([
@@ -165,19 +155,19 @@ test("puts a whole reply on the quote: outside work and a die, with the drawing 
 
 test("puts a roll price per ton on a sheeter quote, by the stock's weight", async ({
   page,
-  request,
+  rpc,
 }) => {
   const mill = testCode(10);
-  await rpc(request, "createSupplier", { code: mill, name: `ZZ Mill ${mill}` });
-  const quote = await newQuote(request, { quoteType: "sheeter" });
-  const { requestNo } = await rpc<{ requestNo: number }>(request, "createSupplierRequest", {
+  await rpc.createSupplier({ code: mill, name: `ZZ Mill ${mill}` });
+  const quote = await newQuote(rpc, { quoteType: "sheeter" });
+  const { requestNo } = await rpc.createSupplierRequest({
     supplierCode: mill,
     description: "ZZ chipboard",
     quoteNo: quote.quoteNo,
     breaks: [{ quantity: 20, unitCode: "TON" }],
   });
-  await rpc(request, "recordSupplierRequestReply", { requestNo, prices: [{ seq: 1, price: 900 }] });
-  const { inputs: before } = await rpc<{ inputs: { weightPerMSF: number } }>(request, "getQuote", {
+  await rpc.recordSupplierRequestReply({ requestNo, prices: [{ seq: 1, price: 900 }] });
+  const { inputs: before } = await rpc.getQuote({
     quoteNo: quote.quoteNo,
   });
 
@@ -188,7 +178,7 @@ test("puts a roll price per ton on a sheeter quote, by the stock's weight", asyn
   });
   await page.goto(`/purchasing/supplier-requests/${requestNo}`);
   const open = page.getByRole("button", { name: "Use these prices" });
-  await expect(open).toBeVisible({ timeout: 30_000 });
+  await expect(open).toBeVisible();
   // What the Weight box holds at the moment it can first be typed in.
   await page.evaluate(() => {
     new MutationObserver((changes) => {
@@ -211,17 +201,17 @@ test("puts a roll price per ton on a sheeter quote, by the stock's weight", asyn
   await expect(use).toContainText("$49.50");
   await use.getByRole("button", { name: "Use on the quote" }).click();
   await expect(page).toHaveURL(new RegExp(`/quotes/${quote.quoteNo}$`));
-  const { inputs } = await rpc<{ inputs: Record<string, unknown> }>(request, "getQuote", {
+  const { inputs } = await rpc.getQuote({
     quoteNo: quote.quoteNo,
   });
   expect(inputs).toMatchObject({ costPerTon: 900, weightPerMSF: 110 });
 });
 
-test("puts each of a supplier's prices on its own quantity", async ({ page, request }) => {
+test("puts each of a supplier's prices on its own quantity", async ({ page, rpc }) => {
   const shop = testCode(10);
-  await rpc(request, "createSupplier", { code: shop, name: `ZZ Shop ${shop}` });
-  const quote = await newQuote(request, { quoteType: "partition" });
-  const { requestNo } = await rpc<{ requestNo: number }>(request, "createSupplierRequest", {
+  await rpc.createSupplier({ code: shop, name: `ZZ Shop ${shop}` });
+  const quote = await newQuote(rpc, { quoteType: "partition" });
+  const { requestNo } = await rpc.createSupplierRequest({
     supplierCode: shop,
     description: "ZZ plastic handle",
     quoteNo: quote.quoteNo,
@@ -230,7 +220,7 @@ test("puts each of a supplier's prices on its own quantity", async ({ page, requ
       { quantity: 5000, unitCode: "EAC" },
     ],
   });
-  await rpc(request, "recordSupplierRequestReply", {
+  await rpc.recordSupplierRequestReply({
     requestNo,
     prices: [
       { seq: 1, price: 0.75 },
@@ -246,9 +236,9 @@ test("puts each of a supplier's prices on its own quantity", async ({ page, requ
   await expect(page).toHaveURL(new RegExp(`/quotes/${quote.quoteNo}$`));
   const cost = (quantity: string) =>
     page.getByRole("textbox", { name: `ZZ plastic handle cost at ${quantity}`, exact: true });
-  await expect(cost("1,000")).toBeVisible({ timeout: 30_000 });
+  await expect(cost("1,000")).toBeVisible();
   await expect(cost("5,000")).toBeVisible();
-  const { inputs } = await rpc<{ inputs: Record<string, unknown> }>(request, "getQuote", {
+  const { inputs } = await rpc.getQuote({
     quoteNo: quote.quoteNo,
   });
   expect(inputs.priceExtras).toMatchObject([

@@ -1,8 +1,6 @@
-import { expect, test } from "@playwright/test";
-import { STAFF_STATE } from "./auth.ts";
-import { rpc, testCode } from "./print-helpers.ts";
+import { expect, test } from "./fixtures.ts";
+import { testCode } from "./print-helpers.ts";
 
-test.use({ storageState: STAFF_STATE });
 test.describe.configure({ timeout: 120_000 });
 
 /**
@@ -11,19 +9,19 @@ test.describe.configure({ timeout: 120_000 });
  */
 test("a credit override's customer is found by name, not typed as a code", async ({
   page,
-  request,
+  rpc,
 }) => {
   const code = testCode();
   const name = `ZZ Stopped ${code}`;
-  await rpc(request, "createCustomer", { code, name });
-  await rpc(request, "updateCustomer", { code, creditStatus: "on_stop" });
+  await rpc.createCustomer({ code, name });
+  await rpc.updateCustomer({ code, creditStatus: "on_stop" });
 
   await page.goto("/finance/credit-overrides");
   await expect(page.getByRole("heading", { name: "Credit overrides" })).toBeVisible();
   // The list has loaded, so the page is live.
   await expect(
     page.getByRole("table").or(page.getByText("No credit overrides.")).first(),
-  ).toBeVisible({ timeout: 20_000 });
+  ).toBeVisible();
   await page.getByRole("button", { name: "Add override" }).click();
   const dialog = page.getByRole("dialog", { name: "Add credit override" });
 

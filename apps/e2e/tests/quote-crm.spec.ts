@@ -1,29 +1,20 @@
-import { expect, test } from "@playwright/test";
-import { STAFF_STATE, signIn, TEST_EMAIL } from "./auth.ts";
+import { signIn, TEST_EMAIL } from "./auth.ts";
+import { expect, test } from "./fixtures.ts";
 import {
   newCustomer,
   newQuote,
   openQuote,
   pickStatus,
-  rpc,
   sendButton,
   testCode,
 } from "./quotes-helpers.ts";
 
-/**
- * CRM around quotes and specs (go-live questionnaire S4): a follow-up task when a quote is
- * sent, the win chance and weighted pipeline, lost reasons, and a spec's potential value.
- * Made-up ZZ data only.
- */
-
-test.use({ storageState: STAFF_STATE });
-
 test("a sent quote raises a follow-up, carries a win chance and is reported by lost reason", async ({
   page,
-  request,
+  rpc,
 }) => {
-  const customer = await newCustomer(request);
-  const quote = await newQuote(request, {
+  const customer = await newCustomer(rpc);
+  const quote = await newQuote(rpc, {
     quoteType: "partition",
     customerCode: customer.code,
     title: "ZZ CRM",
@@ -78,15 +69,15 @@ test("a sent quote raises a follow-up, carries a win chance and is reported by l
   );
 });
 
-test("completing a quote's follow-up says what came of the quote", async ({ page, request }) => {
-  const customer = await newCustomer(request);
+test("completing a quote's follow-up says what came of the quote", async ({ page, rpc }) => {
+  const customer = await newCustomer(rpc);
   const sentQuote = async (title: string) => {
-    const quote = await newQuote(request, {
+    const quote = await newQuote(rpc, {
       quoteType: "partition",
       customerCode: customer.code,
       title,
     });
-    await rpc(request, "sendQuote", { quoteNo: quote.quoteNo, recipients: [] });
+    await rpc.sendQuote({ quoteNo: quote.quoteNo, recipients: [] });
     return quote;
   };
   const lost = await sentQuote("ZZ outcome lost");
@@ -115,14 +106,14 @@ test("completing a quote's follow-up says what came of the quote", async ({ page
   const winning = await complete(won.reference, /^Won: convert/);
   await winning.getByRole("button", { name: "Complete task" }).click();
   await expect(page).toHaveURL(new RegExp(`/quotes/${won.quoteNo}`));
-  await expect(page.getByRole("dialog", { name: /Convert/ })).toBeVisible({ timeout: 30_000 });
+  await expect(page.getByRole("dialog", { name: /Convert/ })).toBeVisible();
 });
 
-test("a new rep is offered the account's open follow-ups", async ({ page, request, browser }) => {
+test("a new rep is offered the account's open follow-ups", async ({ page, browser, rpc }) => {
   // A sales user of this test's own, who is the rep.
   const rep = testCode();
   const email = `zz-e2e-rep-${rep.toLowerCase()}@rlpackaging.ca`;
-  await rpc(request, "upsertReferenceCode", {
+  await rpc.upsertReferenceCode({
     kind: "rep",
     code: rep,
     description: `ZZ Rep ${rep}`,
@@ -130,12 +121,8 @@ test("a new rep is offered the account's open follow-ups", async ({ page, reques
   const context = await browser.newContext({ storageState: { cookies: [], origins: [] } });
   await signIn(context.request, email, ["sales"]);
   await context.close();
-  const staff = await rpc<ReadonlyArray<{ id: string; email: string }>>(
-    request,
-    "listStaffMembers",
-    null,
-  );
-  await rpc(request, "setStaffPreferences", {
+  const staff = await rpc.listStaffMembers(null);
+  await rpc.setStaffPreferences({
     userId: staff.find((s) => s.email === email)?.id,
     defaultLocationCode: null,
     repCode: rep,
@@ -143,9 +130,9 @@ test("a new rep is offered the account's open follow-ups", async ({ page, reques
     accessHours: null,
   });
 
-  const customer = await newCustomer(request);
-  const quote = await newQuote(request, { quoteType: "partition", customerCode: customer.code });
-  await rpc(request, "sendQuote", { quoteNo: quote.quoteNo, recipients: [] });
+  const customer = await newCustomer(rpc);
+  const quote = await newQuote(rpc, { quoteType: "partition", customerCode: customer.code });
+  await rpc.sendQuote({ quoteNo: quote.quoteNo, recipients: [] });
 
   await page.goto(`/customers/${customer.code}`);
   await page.getByRole("button", { name: "Edit", exact: true }).click();
@@ -161,15 +148,15 @@ test("a new rep is offered the account's open follow-ups", async ({ page, reques
   await page.goto(`/crm?assignedTo=${encodeURIComponent(email)}`);
   await expect(
     page.getByRole("row").filter({ hasText: `Follow up quote ${quote.reference}` }),
-  ).toBeVisible({ timeout: 30_000 });
+  ).toBeVisible();
 });
 
 test("an item's potential value shows on the item, the item list and the customer", async ({
   page,
-  request,
+  rpc,
 }) => {
-  const customer = await newCustomer(request);
-  const spec = await rpc<{ specNo: string }>(request, "createSpec", {
+  const customer = await newCustomer(rpc);
+  const spec = await rpc.createSpec({
     customerCode: customer.code,
     description: "ZZ potential",
   });

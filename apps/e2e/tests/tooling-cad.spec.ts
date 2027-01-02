@@ -1,16 +1,7 @@
-import { type APIRequestContext, expect, test } from "@playwright/test";
-import { STAFF_STATE } from "./auth.ts";
+import type { APIRequestContext } from "@playwright/test";
 import { canSeedSql, sql } from "./db.ts";
-import { rpc, testCode } from "./quotes-helpers.ts";
-
-/**
- * Tooling POs carry the approved CAD from ordering to the die record (Trello card 114): the
- * item's current, approved CAD is ticked when the PO is raised and an old revision is not; the PO
- * shows it, says which revision went when it is sent, and receiving asks for the die number,
- * its shelf and the CAD check, then puts the CAD on the die. Made-up ZZ data only.
- */
-
-test.use({ storageState: STAFF_STATE });
+import { expect, test } from "./fixtures.ts";
+import { testCode } from "./quotes-helpers.ts";
 
 const dxf = (revision: string) =>
   Buffer.from(`0\nSECTION\n999\nZZ die revision ${revision}\n0\nEOF\n`);
@@ -53,6 +44,7 @@ async function dieToOrder() {
 test("the item's approved CAD goes on the die PO, is sent with it and follows the die in", async ({
   page,
   request,
+  rpc,
 }) => {
   test.skip(!canSeedSql, "seeds with SQL: local stack only");
   const specNo = await dieToOrder();
@@ -61,13 +53,13 @@ test("the item's approved CAD goes on the die PO, is sent with it and follows th
   await uploadCad(request, specNo, "B");
   const supplierCode = testCode(8);
   const supplierName = `ZZ Die Maker ${supplierCode}`;
-  await rpc(request, "createSupplier", { code: supplierCode, name: supplierName });
+  await rpc.createSupplier({ code: supplierCode, name: supplierName });
   const dieNumber = testCode(9);
 
   await page.goto("/tooling/to-order");
   await expect(page.getByRole("heading", { name: "Tooling to order", level: 1 })).toBeVisible();
   const row = page.getByRole("row").filter({ hasText: specNo });
-  await expect(row).toContainText("New cutting die", { timeout: 30_000 });
+  await expect(row).toContainText("New cutting die");
 
   // The row's Files shows the item's CADs, the current one plain and the old one marked.
   await row.getByRole("button", { name: `Files for New cutting die for ${specNo}` }).click();
@@ -91,7 +83,7 @@ test("the item's approved CAD goes on the die PO, is sent with it and follows th
   await expect(raise.getByRole("checkbox", { name: "Send ZZ die rev A.dxf" })).not.toBeChecked();
   await raise.getByRole("button", { name: "Raise PO" }).click();
 
-  await expect(page).toHaveURL(/\/purchasing\/\d+$/, { timeout: 30_000 });
+  await expect(page).toHaveURL(/\/purchasing\/\d+$/);
   const poNo = Number(new URL(page.url()).pathname.split("/").pop());
   await expect(page.getByRole("heading", { name: new RegExp(`^PO ${poNo}`) })).toBeVisible();
   // The line shows what the maker needs, filled in from the item, and its approved CAD.
@@ -101,7 +93,7 @@ test("the item's approved CAD goes on the die PO, is sent with it and follows th
     .getByRole("row")
     .filter({ has: page.getByRole("button", { name: "Actions for line 1" }) });
   await expect(line).toContainText("4 up");
-  await expect(line).toContainText("CAD rev B approved", { timeout: 30_000 });
+  await expect(line).toContainText("CAD rev B approved");
   const forMaker = page.locator("section").filter({
     has: page.getByRole("heading", { name: "Files for the maker" }),
   });
@@ -134,7 +126,7 @@ test("the item's approved CAD goes on the die PO, is sent with it and follows th
   await expect(page.getByRole("heading", { name: "Dies", level: 1 })).toBeVisible();
   await page.getByLabel("Search").fill(dieNumber);
   const die = page.getByRole("row").filter({ hasText: dieNumber });
-  await expect(die).toContainText("ZZ Shelf 9", { timeout: 30_000 });
+  await expect(die).toContainText("ZZ Shelf 9");
   await die.getByRole("button", { name: `Files for ${dieNumber}` }).click();
   const dieFiles = page.getByRole("dialog", { name: `Die ${dieNumber}` });
   await expect(
@@ -142,17 +134,17 @@ test("the item's approved CAD goes on the die PO, is sent with it and follows th
   ).toContainText("Current, approved");
   await page.keyboard.press("Escape");
 
-  const tools = await rpc<Array<{ id: number }>>(request, "listTooling", { search: dieNumber });
-  for (const tool of tools) await rpc(request, "retireTooling", { id: tool.id });
+  const tools = await rpc.listTooling({ search: dieNumber });
+  for (const tool of tools) await rpc.retireTooling({ id: tool.id });
 });
 
-test("sending a die PO with no approved CAD warns", async ({ page, request }) => {
+test("sending a die PO with no approved CAD warns", async ({ page, rpc }) => {
   const supplierCode = testCode(8);
-  await rpc(request, "createSupplier", {
+  await rpc.createSupplier({
     code: supplierCode,
     name: `ZZ Die Maker ${supplierCode}`,
   });
-  const po = await rpc<{ poNo: number }>(request, "createPurchaseOrder", {
+  const po = await rpc.createPurchaseOrder({
     type: "tooling",
     supplierCode,
     lines: [{ quantity: 1, tooling: { kind: "die", number: testCode(9) } }],
@@ -161,7 +153,7 @@ test("sending a die PO with no approved CAD warns", async ({ page, request }) =>
   const line = page
     .getByRole("row")
     .filter({ has: page.getByRole("button", { name: "Actions for line 1" }) });
-  await expect(line).toContainText("No approved CAD", { timeout: 30_000 });
+  await expect(line).toContainText("No approved CAD");
   await page.getByRole("button", { name: "Mark as sent" }).first().click();
   const send = page.getByRole("dialog", { name: `Mark PO ${po.poNo} as sent` });
   await expect(

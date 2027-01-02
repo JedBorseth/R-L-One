@@ -1,10 +1,8 @@
-import { expect, test } from "@playwright/test";
-import { STAFF_STATE } from "./auth.ts";
+import { expect, test } from "./fixtures.ts";
 import { downloadPdf } from "./pdf-text.ts";
-import { rpc, testCode } from "./print-helpers.ts";
+import { testCode } from "./print-helpers.ts";
 import { delivery, testDate } from "./transport-helpers.ts";
 
-test.use({ storageState: STAFF_STATE });
 test.describe.configure({ timeout: 180_000 });
 
 /**
@@ -12,12 +10,12 @@ test.describe.configure({ timeout: 180_000 });
  * BOLs ticked or filtered on the BOL list, and every trip of a day. ZZ data only.
  */
 
-test("prints the POs ticked on the purchase order list, in one run", async ({ page, request }) => {
+test("prints the POs ticked on the purchase order list, in one run", async ({ page, rpc }) => {
   const supplierCode = testCode("", 10);
-  await rpc(request, "createSupplier", { code: supplierCode, name: `ZZ Supplier ${supplierCode}` });
+  await rpc.createSupplier({ code: supplierCode, name: `ZZ Supplier ${supplierCode}` });
   const poNos: Array<number> = [];
   for (const quantity of [5, 6, 7]) {
-    const { poNo } = await rpc<{ poNo: number }>(request, "createPurchaseOrder", {
+    const { poNo } = await rpc.createPurchaseOrder({
       type: "sundry",
       supplierCode,
       lines: [
@@ -38,9 +36,7 @@ test("prints the POs ticked on the purchase order list, in one run", async ({ pa
     .getByRole("toolbar", { name: "Selected purchase orders" })
     .getByRole("link", { name: "Print", exact: true })
     .click();
-  await expect(page.getByRole("heading", { level: 1 })).toHaveText("2 orders to print", {
-    timeout: 30_000,
-  });
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText("2 orders to print");
   // A line with no price is named before it goes, and never prints as $0.00.
   await expect(
     page.getByRole("alert").filter({ hasText: `PO ${third}: line 2 has no price` }),
@@ -57,12 +53,12 @@ test("prints the POs ticked on the purchase order list, in one run", async ({ pa
 
 test("prints a day's trip lists and BOLs together, and BOLs ticked on the BOL list", async ({
   page,
-  request,
+  rpc,
 }) => {
   const date = testDate();
   const code = testCode().slice(0, 8);
-  await rpc(request, "saveDriver", { code, name: `ZZ Driver ${code}` });
-  await rpc(request, "saveTruck", {
+  await rpc.saveDriver({ code, name: `ZZ Driver ${code}` });
+  await rpc.saveTruck({
     code,
     name: `ZZ Truck ${code}`,
     floorSpots: 10,
@@ -70,19 +66,19 @@ test("prints a day's trip lists and BOLs together, and BOLs ticked on the BOL li
     usualDriverCode: code,
   });
   const drops = [
-    await delivery(request, date, { lat: 49.1, lng: -122.3 }),
-    await delivery(request, date, { lat: 49.2, lng: -122.6 }),
+    await delivery(rpc, date, { lat: 49.1, lng: -122.3 }),
+    await delivery(rpc, date, { lat: 49.2, lng: -122.6 }),
   ];
   const trips: Array<number> = [];
   for (const drop of drops) {
-    const { tripNo } = await rpc<{ tripNo: number }>(request, "createTrip", {
+    const { tripNo } = await rpc.createTrip({
       tripDate: date,
       truckCode: code,
       despatchNos: [drop.despatchNo],
     });
     trips.push(tripNo);
   }
-  const empty = await rpc<{ tripNo: number }>(request, "createTrip", {
+  const empty = await rpc.createTrip({
     tripDate: date,
     truckCode: code,
   });
@@ -92,9 +88,7 @@ test("prints a day's trip lists and BOLs together, and BOLs ticked on the BOL li
     await page.goto(`/trips?date=${date}`);
     await page.getByRole("link", { name: "Print drop lists" }).click({ timeout: 30_000 });
     await expect(page.getByRole("heading", { level: 1 })).toHaveText(/^Drop lists for /);
-    await expect(page.getByText(`Left out, no stops yet: RT-${empty.tripNo}.`)).toBeVisible({
-      timeout: 30_000,
-    });
+    await expect(page.getByText(`Left out, no stops yet: RT-${empty.tripNo}.`)).toBeVisible();
     const dropLists = await downloadPdf(page);
     expect(dropLists.fileName).toBe(`Drop lists ${date}.pdf`);
     expect(dropLists.pages).toHaveLength(2);
@@ -115,7 +109,7 @@ test("prints a day's trip lists and BOLs together, and BOLs ticked on the BOL li
 
     // The BOL list prints what is ticked, or the whole of a list narrowed down.
     await page.goto(`/despatches?from=${date}&to=${date}`);
-    await expect(page.getByRole("link", { name: "Print 2 BOLs" })).toBeVisible({ timeout: 30_000 });
+    await expect(page.getByRole("link", { name: "Print 2 BOLs" })).toBeVisible();
     const [one, other] = drops as [(typeof drops)[0], (typeof drops)[0]];
     await page.getByRole("checkbox", { name: `Tick BOL ${one.despatchNo}` }).check();
     await page.getByRole("link", { name: "Print 1 BOL" }).click();
@@ -124,6 +118,6 @@ test("prints a day's trip lists and BOLs together, and BOLs ticked on the BOL li
     expect(bols.text).toContain(`BOL no. ${one.despatchNo}`);
     expect(bols.text).not.toContain(`BOL no. ${other.despatchNo}`);
   } finally {
-    await rpc(request, "setTruckActive", { code, active: false });
+    await rpc.setTruckActive({ code, active: false });
   }
 });

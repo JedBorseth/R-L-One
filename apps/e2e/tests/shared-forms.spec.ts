@@ -1,10 +1,7 @@
-import { expect, test } from "@playwright/test";
-import { STAFF_STATE } from "./auth.ts";
+import { expect, test } from "./fixtures.ts";
 import { openManualInvoice } from "./invoice-helpers.ts";
-import { rpc, testCode } from "./print-helpers.ts";
+import { testCode } from "./print-helpers.ts";
 import { newTaxCode } from "./quotes-helpers.ts";
-
-test.use({ storageState: STAFF_STATE });
 
 /** What every form and list shares, tried on one screen of each kind. */
 
@@ -31,12 +28,12 @@ test("a dialog asks before it throws away typing, and closes at once with none",
 
 test("a date box takes a two-digit year, and list search ignores spaces around a paste", async ({
   page,
-  request,
+  rpc,
 }) => {
   const code = testCode();
-  const tax = await newTaxCode(request, 0);
-  await rpc(request, "createCustomer", { code, name: `ZZ Forms ${code}`, taxCode: tax.code });
-  const invoice = await rpc<{ invoiceNo: number }>(request, "createManualInvoice", {
+  const tax = await newTaxCode(rpc, 0);
+  await rpc.createCustomer({ code, name: `ZZ Forms ${code}`, taxCode: tax.code });
+  const invoice = await rpc.createManualInvoice({
     customerCode: code,
     lines: [{ description: "ZZ boxes", quantity: 1, price: 1, costPrice: 1 }],
   });

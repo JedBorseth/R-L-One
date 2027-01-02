@@ -1,9 +1,9 @@
-import { expect, type Page, test } from "@playwright/test";
-import { STAFF_STATE } from "./auth.ts";
-import { rpc, testCode } from "./quotes-helpers.ts";
+import type { Page } from "@playwright/test";
+import { expect, test } from "./fixtures.ts";
+import { testCode } from "./quotes-helpers.ts";
 
 // Wide enough for every column: a narrower list leaves out its reference columns.
-test.use({ storageState: STAFF_STATE, viewport: { width: 1920, height: 900 } });
+test.use({ viewport: { width: 1920, height: 900 } });
 
 /**
  * Roll stock (Trello card 72): roll grades and truck rules in setup, a full truck proposed on
@@ -24,18 +24,18 @@ const section = (page: Page, heading: string) =>
 
 test("sets up a roll grade, orders a full truck and shows the rolls in stock", async ({
   page,
-  request,
+  rpc,
 }) => {
   test.setTimeout(120_000);
   const supplierCode = testCode(8);
   const supplierName = `ZZ Roll mill ${supplierCode}`;
-  await rpc(request, "createSupplier", { code: supplierCode, name: supplierName });
+  await rpc.createSupplier({ code: supplierCode, name: supplierName });
   const grade = testCode(8);
 
   // Setup: the grade, its basis weight and the widths stocked.
   await page.goto("/setup/roll-grades");
   await expect(page.getByRole("heading", { level: 1 })).toHaveText("Roll grades");
-  await expect(page.locator('[aria-busy="true"]')).toHaveCount(0, { timeout: 30_000 });
+  await expect(page.locator('[aria-busy="true"]')).toHaveCount(0);
   // The button is server-rendered: a click before React hydrates does nothing, so retry.
   const dialog = page.getByRole("dialog", { name: "New roll grade" });
   await expect(async () => {
@@ -75,18 +75,16 @@ test("sets up a roll grade, orders a full truck and shows the rolls in stock", a
   // out evenly to four rolls.
   await page.goto("/stock/rolls-to-order");
   const truck = section(page, supplierName);
-  await expect(truck).toContainText("1 width short", { timeout: 30_000 });
+  await expect(truck).toContainText("1 width short");
   await expect(page.getByTestId(`truck-rolls-${supplierCode}`)).toHaveText("4 rolls");
   await truck.getByLabel(`Rolls of ${grade} 42"`).fill("3");
   await expect(page.getByTestId(`truck-rolls-${supplierCode}`)).toHaveText("5 rolls");
   await truck.getByLabel("Price per ton").fill("900");
   await truck.getByRole("button", { name: "Raise roll PO" }).click();
 
-  await expect(page).toHaveURL(/\/purchasing\/\d+$/, { timeout: 30_000 });
+  await expect(page).toHaveURL(/\/purchasing\/\d+$/);
   const poNo = Number(page.url().split("/").pop());
-  const po = await rpc<{
-    lines: ReadonlyArray<{ id: number; quantity: number; partNo: string | null }>;
-  }>(request, "getPurchaseOrder", { poNo });
+  const po = await rpc.getPurchaseOrder({ poNo });
   // Two 36" rolls of 2,000 lb and three 42" rolls of 2,400 lb.
   expect(po.lines.map((l) => [l.partNo, l.quantity])).toEqual([
     [`ROLL ${grade} 36"`, 4000],
@@ -94,7 +92,7 @@ test("sets up a roll grade, orders a full truck and shows the rolls in stock", a
   ]);
 
   // One 42" roll comes in at its actual weight.
-  await rpc(request, "receiveGoods", {
+  await rpc.receiveGoods({
     poNo,
     lines: [{ poLineId: po.lines[1]!.id, quantity: 2350, pallets: [{ quantity: 2350 }] }],
   });
@@ -104,7 +102,7 @@ test("sets up a roll grade, orders a full truck and shows the rolls in stock", a
   const byWidth = section(page, "By grade and width");
   const width42 = byWidth.getByRole("row").filter({ hasText: grade }).filter({ hasText: '42"' });
   // 2,350 lb at 125 lb/MSF: 18,800 sq ft, ÷ 3.5 ft = 5,371 lin ft.
-  await expect(width42).toContainText("1.175 t", { timeout: 30_000 });
+  await expect(width42).toContainText("1.175 t");
   await expect(width42).toContainText("5,371 lin ft");
   const roll = section(page, "Rolls on hand").getByRole("row").filter({ hasText: grade });
   await expect(roll).toContainText("1.175 t");

@@ -1,8 +1,5 @@
 import { createHash, randomBytes } from "node:crypto";
-import { expect, request as playwrightRequest, test } from "@playwright/test";
-import { STAFF_STATE } from "./auth.ts";
-
-test.use({ storageState: STAFF_STATE });
+import { expect, test } from "./fixtures.ts";
 
 /** Staging leaves the Connect Claude page out (apps/web/src/server/connect-claude.ts). */
 const onStaging = /staging/.test(process.env.BASE_URL ?? "");

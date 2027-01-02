@@ -1,34 +1,27 @@
-import { type APIRequestContext, expect, test } from "@playwright/test";
-import { STAFF_STATE } from "./auth.ts";
-import { newJob, rpc } from "./print-helpers.ts";
+import { expect, type Rpc, test } from "./fixtures.ts";
+import { newJob } from "./print-helpers.ts";
 import { newTaxCode } from "./quotes-helpers.ts";
 
-test.use({ storageState: STAFF_STATE });
 test.describe.configure({ timeout: 120_000 });
 
 /** Complaints, with the return and redo that answered them. Every record is a made-up ZZ one. */
 
 /** A job's stock booked and shipped, and part of it sent back. */
-async function returned(request: APIRequestContext) {
-  const job = await newJob(request);
-  const tax = await newTaxCode(request, 0);
-  await rpc(request, "updateCustomer", { code: job.code, taxCode: tax.code });
-  await rpc(request, "bookToStock", { woNo: job.woNo, quantity: 1000 });
-  const [line] = await rpc<ReadonlyArray<{ salesOrderLineId: number }>>(
-    request,
-    "listDespatchableLines",
-    { customerCode: job.code, includeWithoutStock: true },
-  );
+async function returned(rpc: Rpc) {
+  const job = await newJob(rpc);
+  const tax = await newTaxCode(rpc, 0);
+  await rpc.updateCustomer({ code: job.code, taxCode: tax.code });
+  await rpc.bookToStock({ woNo: job.woNo, quantity: 1000 });
+  const [line] = await rpc.listDespatchableLines({
+    customerCode: job.code,
+    includeWithoutStock: true,
+  });
   if (!line) throw new Error("the job's order line is not ready to ship");
-  const despatch = await rpc<{ despatchNo: number; lines: ReadonlyArray<{ id: number }> }>(
-    request,
-    "createDespatch",
-    {
-      customerCode: job.code,
-      lines: [{ salesOrderLineId: line.salesOrderLineId, quantity: 600 }],
-    },
-  );
-  const { returnNo } = await rpc<{ returnNo: number }>(request, "recordCustomerReturn", {
+  const despatch = await rpc.createDespatch({
+    customerCode: job.code,
+    lines: [{ salesOrderLineId: line.salesOrderLineId, quantity: 600 }],
+  });
+  const { returnNo } = await rpc.recordCustomerReturn({
     despatchNo: despatch.despatchNo,
     reason: "damaged",
     lines: [{ despatchLineId: despatch.lines[0]!.id, quantity: 50, disposition: "scrap" }],
@@ -38,9 +31,9 @@ async function returned(request: APIRequestContext) {
 
 test("raises a complaint from a BOL, links the return and redo job, and closes it", async ({
   page,
-  request,
+  rpc,
 }) => {
-  const r = await returned(request);
+  const r = await returned(rpc);
   await page.goto(`/despatches/${r.despatchNo}`);
   await page.getByRole("button", { name: "Raise complaint" }).click({ timeout: 30_000 });
   const raise = page.getByRole("dialog", { name: "Raise a complaint" });
@@ -80,7 +73,7 @@ test("raises a complaint from a BOL, links the return and redo job, and closes i
   );
 
   // Order entry says so when the item is ordered again, linked to the complaint.
-  const order = await rpc<{ lines: ReadonlyArray<{ specNo: string }> }>(request, "getSalesOrder", {
+  const order = await rpc.getSalesOrder({
     orderNo: r.orderNo,
   });
   const entry = await page.context().newPage();
@@ -104,9 +97,7 @@ test("raises a complaint from a BOL, links the return and redo job, and closes i
 
   // On the order that shipped it, and on the open list.
   await page.goto(`/orders/${r.orderNo}`);
-  await expect(page.getByRole("link", { name: complaintNo, exact: true })).toBeVisible({
-    timeout: 30_000,
-  });
+  await expect(page.getByRole("link", { name: complaintNo, exact: true })).toBeVisible();
   await page.goto(`/complaints?customer=${r.code}`);
   await page.getByRole("link", { name: complaintNo, exact: true }).click({ timeout: 30_000 });
 
@@ -118,14 +109,14 @@ test("raises a complaint from a BOL, links the return and redo job, and closes i
   await expect(page.getByText("ZZ remade and shipped")).toBeVisible();
   await expect(page.getByRole("button", { name: "Open again" })).toBeVisible();
   await page.goto(`/complaints?customer=${r.code}`);
-  await expect(page.getByText("No complaints match")).toBeVisible({ timeout: 30_000 });
+  await expect(page.getByText("No complaints match")).toBeVisible();
 });
 
 test("finds the order by the customer's PO, then starts its return and its redo from the complaint", async ({
   page,
-  request,
+  rpc,
 }) => {
-  const r = await returned(request);
+  const r = await returned(rpc);
   const customerPo = `PO-${r.code}`;
 
   await page.goto("/complaints");
@@ -177,21 +168,17 @@ test("finds the order by the customer's PO, then starts its return and its redo 
   await page.getByRole("option", { name: "Quality fault" }).click();
   await record.getByRole("button", { name: "Record return" }).click();
   await expect(page).toHaveURL(/\/returns\/\d+$/);
-  await expect(page.getByRole("link", { name: complaintNo, exact: true })).toBeVisible({
-    timeout: 30_000,
-  });
+  await expect(page.getByRole("link", { name: complaintNo, exact: true })).toBeVisible();
 
   // The redo starts from the order's lines and is linked once entered.
   await page.goto(`/complaints/${complaintNo}`);
   await page.getByRole("link", { name: "Enter redo order" }).click({ timeout: 30_000 });
   await expect(page.getByText(`The redo for complaint ${complaintNo}`)).toBeVisible();
   const line = page.getByRole("region", { name: "Line 1", exact: true });
-  await expect(line.getByLabel("Quantity", { exact: true })).not.toHaveValue("", {
-    timeout: 30_000,
-  });
+  await expect(line.getByLabel("Quantity", { exact: true })).not.toHaveValue("");
   await page.getByLabel("Customer PO").fill(`${customerPo}-REDO`);
   await page.getByRole("button", { name: "Enter order" }).click();
-  await expect(page.getByText("Linked as the redo for")).toBeVisible({ timeout: 30_000 });
+  await expect(page.getByText("Linked as the redo for")).toBeVisible();
   await page.getByRole("link", { name: `complaint ${complaintNo}` }).click();
   await expect(page.getByRole("row").filter({ hasText: "Redo order" })).toBeVisible();
 });

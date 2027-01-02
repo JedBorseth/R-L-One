@@ -1,7 +1,7 @@
-import { type APIRequestContext, expect, test } from "@playwright/test";
-import { pageAs, STAFF_STATE } from "./auth.ts";
+import { pageAs } from "./auth.ts";
 import { businessDaysFromToday, shownDate } from "./dates.ts";
-import { createTestMachine, newJob, rpc } from "./print-helpers.ts";
+import { expect, type Rpc, test } from "./fixtures.ts";
+import { createTestMachine, newJob } from "./print-helpers.ts";
 
 /**
  * A step's Planned cell on the job page opens a small calendar: pick or type a day, and the
@@ -9,7 +9,7 @@ import { createTestMachine, newJob, rpc } from "./print-helpers.ts";
  * day is moved only when the planner says so; Open in Planning goes to the step's machine and
  * day with the job picked out.
  */
-test.use({ storageState: STAFF_STATE, viewport: { width: 1600, height: 1000 } });
+test.use({ viewport: { width: 1600, height: 1000 } });
 
 /** Without Neon Realtime a screen asks every ten seconds whether anything changed. */
 const CATCH_UP = { timeout: 30_000 };
@@ -20,16 +20,15 @@ interface Op {
   readonly plannedOn: string | null;
 }
 
-const stepsOf = async (request: APIRequestContext, woNo: number) =>
-  (await rpc<{ operations: ReadonlyArray<Op> }>(request, "getWorksOrder", { woNo })).operations;
+const stepsOf = async (rpc: Rpc, woNo: number) => (await rpc.getWorksOrder({ woNo })).operations;
 
 /** A job of two steps on made-up machines: step 1 not planned, step 2 two weeks out. */
-async function twoStepJob(request: APIRequestContext) {
-  const { woNo, machineCode } = await newJob(request);
-  const second = await createTestMachine(request, { description: "ZZ second machine" });
-  await rpc(request, "addJobOperation", { woNo, seq: 20, machineCode: second });
-  const [first, last] = (await stepsOf(request, woNo)) as [Op, Op];
-  const planned = await rpc<ReadonlyArray<Op>>(request, "planOperation", {
+async function twoStepJob(rpc: Rpc) {
+  const { woNo, machineCode } = await newJob(rpc);
+  const second = await createTestMachine(rpc, { description: "ZZ second machine" });
+  await rpc.addJobOperation({ woNo, seq: 20, machineCode: second });
+  const [first, last] = (await stepsOf(rpc, woNo)) as [Op, Op];
+  const planned = await rpc.planOperation({
     operationId: last.id,
     plannedOn: businessDaysFromToday(14),
     pushLater: false,
@@ -47,10 +46,10 @@ const addDays = (iso: string, days: number) => {
 
 test("plan a step from the job page, move the later step when asked, and open it in Planning", async ({
   page,
-  request,
+  rpc,
 }) => {
   test.slow();
-  const job = await twoStepJob(request);
+  const job = await twoStepJob(rpc);
   await page.goto(`/production/${job.woNo}`);
 
   const steps = page.getByRole("table", { name: "Job status" });
@@ -72,7 +71,7 @@ test("plan a step from the job page, move the later step when asked, and open it
   await ask.getByRole("button", { name: "Move later steps" }).click();
   await expect(page.getByText(`Step 10 planned on ${job.machineCode}`)).toBeVisible();
 
-  const [first, last] = (await stepsOf(request, job.woNo)) as [Op, Op];
+  const [first, last] = (await stepsOf(rpc, job.woNo)) as [Op, Op];
   expect(first.plannedOn).not.toBeNull();
   expect(first.plannedOn! >= wanted).toBe(true);
   expect(last.plannedOn! > first.plannedOn!).toBe(true);
@@ -95,7 +94,7 @@ test("plan a step from the job page, move the later step when asked, and open it
 
   // Planned somewhere else (the board), the job page follows; then clear it from the job.
   await page.goto(`/production/${job.woNo}`);
-  const moved = await rpc<ReadonlyArray<Op>>(request, "planOperation", {
+  const moved = await rpc.planOperation({
     operationId: job.first,
     plannedOn: businessDaysFromToday(3),
     pushLater: false,
@@ -114,8 +113,8 @@ test("plan a step from the job page, move the later step when asked, and open it
   ).toBeVisible();
 });
 
-test("only this step: the later step keeps its day", async ({ page, request }) => {
-  const job = await twoStepJob(request);
+test("only this step: the later step keeps its day", async ({ page, rpc }) => {
+  const job = await twoStepJob(rpc);
   await page.goto(`/production/${job.woNo}`);
   await page
     .getByRole("table", { name: "Job status" })
@@ -129,7 +128,7 @@ test("only this step: the later step keeps its day", async ({ page, request }) =
     .getByRole("button", { name: "Only this step" })
     .click();
   await expect(page.getByText(`Step 10 planned on ${job.machineCode}`)).toBeVisible();
-  const [, last] = (await stepsOf(request, job.woNo)) as [Op, Op];
+  const [, last] = (await stepsOf(rpc, job.woNo)) as [Op, Op];
   expect(last.plannedOn).toBe(job.secondOn);
 });
 
@@ -138,8 +137,8 @@ test.describe("on a laptop screen", () => {
 
   // The calendar is taller than the room above or below the step. It used to run off the
   // screen, Save with it, and a button off the screen can't be pressed.
-  test("the calendar scrolls to its buttons where it doesn't fit", async ({ page, request }) => {
-    const job = await twoStepJob(request);
+  test("the calendar scrolls to its buttons where it doesn't fit", async ({ page, rpc }) => {
+    const job = await twoStepJob(rpc);
     await page.goto(`/production/${job.woNo}`);
     await page
       .getByRole("table", { name: "Job status" })
@@ -158,11 +157,8 @@ test.describe("on a laptop screen", () => {
   });
 });
 
-test("staff who can't plan see the date as a link, not a calendar", async ({
-  browser,
-  request,
-}) => {
-  const job = await twoStepJob(request);
+test("staff who can't plan see the date as a link, not a calendar", async ({ browser, rpc }) => {
+  const job = await twoStepJob(rpc);
   const page = await pageAs(browser, ["readonly"]);
   await page.goto(`/production/${job.woNo}`);
   const steps = page.getByRole("table", { name: "Job status" });

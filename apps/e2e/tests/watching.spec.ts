@@ -1,22 +1,8 @@
-import { type APIRequestContext, type Browser, expect, test } from "@playwright/test";
-import { STAFF_STATE, signIn } from "./auth.ts";
+import type { Browser } from "@playwright/test";
+import { signIn } from "./auth.ts";
+import { expect, rpcOf, test } from "./fixtures.ts";
 import { newQuote } from "./quotes-helpers.ts";
 import { testCode } from "./test-codes.ts";
-
-test.use({ storageState: STAFF_STATE });
-
-/** Calls one RPC the way the web app does (JSON over POST /rpc) and returns its value. */
-async function rpc<A>(request: APIRequestContext, tag: string, payload: unknown): Promise<A> {
-  const response = await request.post("/rpc", {
-    data: { _tag: "Request", id: "1", tag, payload, headers: [] },
-  });
-  expect(response.status(), await response.text()).toBe(200);
-  const [message] = (await response.json()) as Array<{
-    exit: { _tag: string; value: A; cause?: unknown };
-  }>;
-  expect(message?.exit._tag, JSON.stringify(message)).toBe("Success");
-  return message?.exit.value as A;
-}
 
 /** A second person, with settings and watches of their own, in a browser of their own. */
 async function secondPerson(browser: Browser) {
@@ -27,14 +13,11 @@ async function secondPerson(browser: Browser) {
   return { page, context };
 }
 
-test("watching a record tells you of its comments and key changes", async ({
-  request,
-  browser,
-}) => {
+test("watching a record tells you of its comments and key changes", async ({ browser, rpc }) => {
   test.setTimeout(90_000);
   const code = testCode("W");
-  await rpc(request, "createCustomer", { code, name: "ZZ Watched Customer" });
-  const { quoteNo: quote } = await newQuote(request, { quoteType: "partition" });
+  await rpc.createCustomer({ code, name: "ZZ Watched Customer" });
+  const { quoteNo: quote } = await newQuote(rpc, { quoteType: "partition" });
   const { page, context } = await secondPerson(browser);
 
   // On a record with tabs, the button sits beside them, whichever tab is open.
@@ -51,19 +34,19 @@ test("watching a record tells you of its comments and key changes", async ({
   await expect(page.getByRole("button", { name: "Watching", exact: true })).toBeVisible();
 
   // Somebody else comments on one and loses the other. They took part in neither.
-  await rpc(request, "addComment", {
+  await rpc.addComment({
     kind: "customer",
     key: code,
     body: "They asked for samples",
     mentions: [],
   });
   const reason = testCode();
-  await rpc(request, "upsertReferenceCode", {
+  await rpc.upsertReferenceCode({
     kind: "lost_reason",
     code: reason,
     description: `ZZ Price ${reason}`,
   });
-  await rpc(request, "setQuoteStatus", {
+  await rpc.setQuoteStatus({
     quoteNo: quote,
     status: "lost",
     lostReasonCode: reason,
@@ -83,14 +66,14 @@ test("watching a record tells you of its comments and key changes", async ({
 });
 
 test("what you're notified about is yours to turn off, and watching stops from the list", async ({
-  request,
   browser,
+  rpc,
 }) => {
   test.setTimeout(90_000);
   const code = testCode("W");
-  await rpc(request, "createCustomer", { code, name: "ZZ Settings Customer" });
+  await rpc.createCustomer({ code, name: "ZZ Settings Customer" });
   const { page, context } = await secondPerson(browser);
-  await rpc(page.request, "setRecordWatch", { kind: "customer", key: code, watching: true });
+  await rpcOf(page.request).setRecordWatch({ kind: "customer", key: code, watching: true });
 
   await page.goto("/");
   // The bell's count says nothing while there is none, so click until the page answers.

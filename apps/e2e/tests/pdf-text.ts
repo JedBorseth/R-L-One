@@ -28,9 +28,9 @@ const oneLine = (text: string) => text.replace(/\s+/g, " ").trim();
 export async function downloadPdf(page: Page): Promise<PdfText> {
   // The button is a link only once the PDF is made; while it is made again (a setting
   // changed), the page says so.
-  await expect(page.getByLabel("Making the PDF")).toHaveCount(0, { timeout: 30_000 });
+  await expect(page.getByLabel("Making the PDF")).toHaveCount(0);
   const link = page.getByRole("link", { name: "Download PDF" });
-  await expect(link).toBeVisible({ timeout: 30_000 });
+  await expect(link).toBeVisible();
   const [download] = await Promise.all([page.waitForEvent("download"), link.click()]);
   // The customer's copy of a draft quote then asks whether it went to them.
   const asked = page.getByRole("dialog", { name: /^Did .* go to the customer\?$/ });

@@ -1,7 +1,4 @@
-import { expect, test } from "@playwright/test";
-import { STAFF_STATE } from "./auth.ts";
-
-test.use({ storageState: STAFF_STATE });
+import { expect, test } from "./fixtures.ts";
 
 /** The RPC endpoint, which the browser calls as `/rpc` or `/rpc/` depending on the server. */
 const RPC = /\/rpc\/?(\?.*)?$/;

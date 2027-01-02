@@ -1,13 +1,7 @@
-import { expect, type Page, test } from "@playwright/test";
-import { STAFF_STATE } from "./auth.ts";
-import { newPriceBook, rpc, testCode } from "./quotes-helpers.ts";
+import type { Page } from "@playwright/test";
+import { expect, test } from "./fixtures.ts";
+import { newPriceBook, testCode } from "./quotes-helpers.ts";
 
-/**
- * Flute board flutes and take-up, style components, route conditions and copying (OrderlineBOX
- * PCKm014, PCKm003), and costing an item made without a quote on the quote engine (PCKt001).
- * Made-up ZZ data only.
- */
-test.use({ storageState: STAFF_STATE });
 test.describe.configure({ timeout: 120_000 });
 
 const cleanup: Array<() => Promise<unknown>> = [];
@@ -23,12 +17,9 @@ async function choose(page: Page, label: string, option: string | RegExp) {
   await page.getByRole("option", { name: option }).click();
 }
 
-test("records a flute's board flutes, take-up and end cell difference", async ({
-  page,
-  request,
-}) => {
+test("records a flute's board flutes, take-up and end cell difference", async ({ page, rpc }) => {
   const code = testCode(6);
-  cleanup.push(() => rpc(request, "upsertFlute", { code, active: false }));
+  cleanup.push(() => rpc.upsertFlute({ code, active: false }));
   await page.goto("/setup/flutes");
   await expect(page.locator('[aria-busy="true"]')).toHaveCount(0);
   await page.getByRole("button", { name: "New flute" }).click();
@@ -46,24 +37,24 @@ test("records a flute's board flutes, take-up and end cell difference", async ({
   await expect(row).toContainText('0.125" – 0.25"');
 });
 
-test("gives a style components and route conditions, and copies it", async ({ page, request }) => {
+test("gives a style components and route conditions, and copies it", async ({ page, rpc }) => {
   const suffix = testCode(6).slice(2);
   const flute = `ZZ${suffix}`;
   const other = `ZY${suffix}`;
   const machine = `Z${suffix}M`;
   for (const code of [flute, other]) {
-    await rpc(request, "upsertFlute", { code, description: "ZZ e2e flute" });
-    cleanup.push(() => rpc(request, "upsertFlute", { code, active: false }));
+    await rpc.upsertFlute({ code, description: "ZZ e2e flute" });
+    cleanup.push(() => rpc.upsertFlute({ code, active: false }));
   }
-  await rpc(request, "createMachine", { code: machine, description: "ZZ e2e gluer" });
-  cleanup.push(() => rpc(request, "updateMachine", { code: machine, active: false }));
-  const style = await rpc<{ id: number }>(request, "createStyle", {
+  await rpc.createMachine({ code: machine, description: "ZZ e2e gluer" });
+  cleanup.push(() => rpc.updateMachine({ code: machine, active: false }));
+  const style = await rpc.createStyle({
     styleNo: `ZZ${suffix}`,
     fluteCode: flute,
     description: "ZZ two-piece",
     route: [{ seq: 10, machineCode: machine }],
   });
-  cleanup.push(() => rpc(request, "updateStyle", { id: style.id, live: false }));
+  cleanup.push(() => rpc.updateStyle({ id: style.id, live: false }));
 
   await page.goto(`/setup/styles/${style.id}`);
   await expect(page.getByRole("heading", { level: 1 })).toContainText(`Style ZZ${suffix}`);
@@ -104,27 +95,25 @@ test("gives a style components and route conditions, and copies it", async ({ pa
   await expect(copy).toBeHidden();
   await expect(page.getByRole("heading", { level: 1 })).toContainText(other);
   const copyId = Number(page.url().split("/").pop());
-  cleanup.push(() => rpc(request, "updateStyle", { id: copyId, live: false }));
+  cleanup.push(() => rpc.updateStyle({ id: copyId, live: false }));
   await expect(page.getByRole("row").filter({ hasText: "Half box" })).toBeVisible();
   await expect(page.getByRole("row").filter({ hasText: machine })).toContainText("Glued job");
 });
 
-test("costs an item made without a quote on the quote engine", async ({ page, request }) => {
-  await rpc(request, "upsertFlute", { code: "B" });
-  await newPriceBook(request);
+test("costs an item made without a quote on the quote engine", async ({ page, rpc }) => {
+  await rpc.upsertFlute({ code: "B" });
+  await newPriceBook(rpc);
   const customer = testCode();
-  await rpc(request, "createCustomer", { code: customer, name: `ZZ Costing ${customer}` });
-  const style = await rpc<{ id: number }>(request, "createStyle", {
+  await rpc.createCustomer({ code: customer, name: `ZZ Costing ${customer}` });
+  const style = await rpc.createStyle({
     styleNo: `ZZ${testCode(6).slice(2)}`,
     fluteCode: "B",
     description: "ZZ RSC",
     blankLayout: "rsc",
   });
-  cleanup.push(() => rpc(request, "updateStyle", { id: style.id, live: false }));
+  cleanup.push(() => rpc.updateStyle({ id: style.id, live: false }));
   // An inside 12 x 10 x 8 RSC in B flute.
-  const spec = await rpc<{
-    specNo: string;
-  }>(request, "createSpec", {
+  const spec = await rpc.createSpec({
     customerCode: customer,
     styleId: style.id,
     description: "ZZ costed RSC",
@@ -133,13 +122,13 @@ test("costs an item made without a quote on the quote engine", async ({ page, re
     depth16ths: 128,
     glueFlap16ths: 26,
   });
-  await rpc(request, "setSpecQtyBreaks", {
+  await rpc.setSpecQtyBreaks({
     specNo: spec.specNo,
     breaks: [{ quantity: 500 }, { quantity: 1000 }],
   });
 
   await page.goto(`/specs/${spec.specNo}`);
-  await expect(page.getByText("Not costed on the quote engine")).toBeVisible({ timeout: 30_000 });
+  await expect(page.getByText("Not costed on the quote engine")).toBeVisible();
   await page.getByRole("button", { name: "Cost it" }).click();
   const dialog = page.getByRole("dialog", { name: `Cost ${spec.specNo}` });
   await expect(dialog.getByText("The item has no board yet: pick the board.")).toBeVisible();
@@ -147,9 +136,7 @@ test("costs an item made without a quote on the quote engine", async ({ page, re
   await expect(dialog).toBeHidden();
   await expect(page.getByRole("button", { name: "Recost" })).toBeVisible();
 
-  const costed = await rpc<{
-    qtyBreaks: ReadonlyArray<{ quantity: number; priceEach: number; totalCostPer1000: number }>;
-  }>(request, "getSpec", { specNo: spec.specNo });
+  const costed = await rpc.getSpec({ specNo: spec.specNo });
   expect(costed.qtyBreaks.map((b) => b.quantity)).toEqual([500, 1000]);
   for (const b of costed.qtyBreaks) {
     expect(b.totalCostPer1000).toBeGreaterThan(0);

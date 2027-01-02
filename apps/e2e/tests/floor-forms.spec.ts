@@ -1,13 +1,13 @@
-import { type APIRequestContext, expect, type Page, test } from "@playwright/test";
-import { STAFF_STATE } from "./auth.ts";
-import { newJob, rpc } from "./print-helpers.ts";
+import type { Page } from "@playwright/test";
+import { expect, type Rpc, test } from "./fixtures.ts";
+import { newJob } from "./print-helpers.ts";
 
 /**
  * Counts typed on the shop floor and in the office are booked once and never lost: a dropped
  * connection, two people on one booking, and another screen changing the run meanwhile. Every
  * record is a made-up ZZ one.
  */
-test.use({ storageState: STAFF_STATE, viewport: { width: 1440, height: 900 } });
+test.use({ viewport: { width: 1440, height: 900 } });
 test.describe.configure({ timeout: 120_000 });
 
 const RPC = /\/rpc\/?(\?.*)?$/;
@@ -16,20 +16,19 @@ interface Job {
   readonly operations: ReadonlyArray<{ readonly id: number; readonly bookedQty: number }>;
   readonly bookings: ReadonlyArray<{ readonly id: number; readonly goodQty: number }>;
 }
-const jobOf = (request: APIRequestContext, woNo: number) =>
-  rpc<Job>(request, "getWorksOrder", { woNo });
+const jobOf = (rpc: Rpc, woNo: number) => rpc.getWorksOrder({ woNo });
 
 /** A job for 1,000 with an operator to book it with. */
-async function jobToBook(request: APIRequestContext) {
-  const job = await newJob(request);
+async function jobToBook(rpc: Rpc) {
+  const job = await newJob(rpc);
   const operatorCode = `ZZOP${job.code.slice(-4)}`;
   const operator = `ZZ Operator ${job.code}`;
-  await rpc(request, "upsertReferenceCode", {
+  await rpc.upsertReferenceCode({
     kind: "operator",
     code: operatorCode,
     description: operator,
   });
-  const operationId = (await jobOf(request, job.woNo)).operations[0]!.id;
+  const operationId = (await jobOf(rpc, job.woNo)).operations[0]!.id;
   return { ...job, operationId, operatorCode, operator };
 }
 
@@ -57,8 +56,8 @@ async function batchLine(page: Page, woNo: number) {
   return page.getByRole("textbox", { name: `Good, job ${woNo} step 10` });
 }
 
-test("a batch pressed again after a lost answer is booked once", async ({ page, request }) => {
-  const { woNo, operator } = await jobToBook(request);
+test("a batch pressed again after a lost answer is booked once", async ({ page, rpc }) => {
+  const { woNo, operator } = await jobToBook(rpc);
   const good = await batchLine(page, woNo);
   await page.getByRole("combobox", { name: "Operator", exact: true }).click();
   await page.getByRole("option", { name: operator }).click();
@@ -75,16 +74,16 @@ test("a batch pressed again after a lost answer is booked once", async ({ page, 
   await loseAnswer(page, "bookProductionBatch");
   const book = page.getByRole("button", { name: "Book 1 line" });
   await book.click();
-  await expect.poll(async () => (await jobOf(request, woNo)).bookings.length).toBe(1);
+  await expect.poll(async () => (await jobOf(rpc, woNo)).bookings.length).toBe(1);
   await expect(good).toHaveValue("400");
   await expect(book).toBeEnabled();
   await book.click();
   await expect(good).toHaveCount(0);
-  expect((await jobOf(request, woNo)).operations[0]!.bookedQty).toBe(400);
+  expect((await jobOf(rpc, woNo)).operations[0]!.bookedQty).toBe(400);
 });
 
-test("leaving a batch with a line filled in asks first", async ({ page, request }) => {
-  const { woNo } = await jobToBook(request);
+test("leaving a batch with a line filled in asks first", async ({ page, rpc }) => {
+  const { woNo } = await jobToBook(rpc);
   const good = await batchLine(page, woNo);
   await good.fill("400");
   await page.getByRole("link", { name: `${woNo}`, exact: true }).click();
@@ -92,9 +91,9 @@ test("leaving a batch with a line filled in asks first", async ({ page, request 
   await expect(page).toHaveURL(/\/bookings\/batch/);
 });
 
-test("a correction made meanwhile is not taken off twice", async ({ page, request }) => {
-  const { woNo, operationId, operatorCode } = await jobToBook(request);
-  const booking = await rpc<{ id: number }>(request, "bookProduction", {
+test("a correction made meanwhile is not taken off twice", async ({ page, rpc }) => {
+  const { woNo, operationId, operatorCode } = await jobToBook(rpc);
+  const booking = await rpc.bookProduction({
     operationId,
     goodQty: 500,
     operatorCode,
@@ -112,19 +111,16 @@ test("a correction made meanwhile is not taken off twice", async ({ page, reques
   await expect(dialog.getByText("Enter the good quantity, or 0 to cancel")).toBeVisible();
 
   // Somebody else takes the same 100 off first.
-  await rpc(request, "correctBooking", { bookingId: booking.id, goodQty: -100 });
+  await rpc.correctBooking({ bookingId: booking.id, goodQty: -100 });
   await good.fill("400");
   await dialog.getByRole("button", { name: "Save correction" }).click();
   await expect(dialog.getByRole("alert")).toContainText("it now stands at 400 good");
-  expect((await jobOf(request, woNo)).operations[0]!.bookedQty).toBe(400);
+  expect((await jobOf(rpc, woNo)).operations[0]!.bookedQty).toBe(400);
 });
 
-test("a count being typed outlives another screen's change to the run", async ({
-  page,
-  request,
-}) => {
-  const { woNo, machineCode, operationId, operatorCode } = await jobToBook(request);
-  const timer = await rpc<{ id: number }>(request, "startTimer", {
+test("a count being typed outlives another screen's change to the run", async ({ page, rpc }) => {
+  const { woNo, machineCode, operationId, operatorCode } = await jobToBook(rpc);
+  const timer = await rpc.startTimer({
     machineCode,
     operationId,
     kind: "run",
@@ -137,19 +133,19 @@ test("a count being typed outlives another screen's change to the run", async ({
   await good.fill("250");
 
   // The office books 100 on the run meanwhile, and leaves it running.
-  await rpc(request, "stopTimer", { timerId: timer.id, goodQty: 100, next: { kind: "run" } });
+  await rpc.stopTimer({ timerId: timer.id, goodQty: 100, next: { kind: "run" } });
   await expect(dialog.getByText("changed from another screen: 100 are booked now")).toBeVisible({
     timeout: 45_000,
   });
   await expect(good).toHaveValue("250");
   await dialog.getByRole("button", { name: "Book and keep running" }).click();
   await expect(dialog).toBeHidden();
-  expect((await jobOf(request, woNo)).operations[0]!.bookedQty).toBe(350);
+  expect((await jobOf(rpc, woNo)).operations[0]!.bookedQty).toBe(350);
 });
 
 test("bookings say when a job number can't be one, instead of listing every booking", async ({
   page,
 }) => {
   await page.goto("/bookings?job=abc");
-  await expect(page.getByText("“abc” is not a job number.")).toBeVisible({ timeout: 30_000 });
+  await expect(page.getByText("“abc” is not a job number.")).toBeVisible();
 });

@@ -1,11 +1,10 @@
 import { readFile } from "node:fs/promises";
-import { expect, type Page, test } from "@playwright/test";
-import { STAFF_STATE } from "./auth.ts";
+import type { Page } from "@playwright/test";
 import { addDays, businessDaysFromToday, businessToday, shownDate } from "./dates.ts";
+import { expect, test } from "./fixtures.ts";
 import { downloadPdf } from "./pdf-text.ts";
-import { newJob, rpc, testCode } from "./print-helpers.ts";
+import { newJob, testCode } from "./print-helpers.ts";
 
-test.use({ storageState: STAFF_STATE });
 // Several RPCs and five screens; a cold dev server compiles each on its first visit.
 test.describe.configure({ timeout: 180_000 });
 
@@ -22,16 +21,16 @@ async function downloadCsv(page: Page) {
 
 test("outstanding order reports print and export, with routing and customer totals", async ({
   page,
-  request,
+  rpc,
 }) => {
-  const job = await newJob(request);
+  const job = await newJob(rpc);
 
   await page.goto(
     `/reports/outstanding-orders?customerFrom=${job.code}&customerTo=${job.code}&routing=true`,
   );
   await expect(page.getByRole("heading", { name: "Outstanding orders", level: 1 })).toBeVisible();
   const row = page.getByRole("row").filter({ hasText: `PO-${job.code}` });
-  await expect(row).toBeVisible({ timeout: 30_000 });
+  await expect(row).toBeVisible();
   await expect(row).toContainText(`ZZ Print ${job.code}`);
   await expect(row).toContainText("1,000");
   await expect(row).toContainText(`10 ${job.machineCode}`);
@@ -56,20 +55,18 @@ test("outstanding order reports print and export, with routing and customer tota
   await expect(
     page.getByRole("heading", { name: "Outstanding orders by customer", level: 1 }),
   ).toBeVisible();
-  await expect(page.getByRole("cell", { name: `${job.code} ZZ Print ${job.code}` })).toBeVisible({
-    timeout: 30_000,
-  });
+  await expect(page.getByRole("cell", { name: `${job.code} ZZ Print ${job.code}` })).toBeVisible();
   // 1,000 at 1.50 outstanding.
   await expect(page.getByRole("row").filter({ hasText: /^Total/ })).toContainText("1,500.00");
 });
 
 test("the PO order book takes acknowledgements and expected values; PO reports export", async ({
   page,
-  request,
+  rpc,
 }) => {
   const supplier = testCode();
-  await rpc(request, "createSupplier", { code: supplier, name: `ZZ Order Book ${supplier}` });
-  const po = await rpc<{ poNo: number }>(request, "createPurchaseOrder", {
+  await rpc.createSupplier({ code: supplier, name: `ZZ Order Book ${supplier}` });
+  const po = await rpc.createPurchaseOrder({
     type: "sundry",
     supplierCode: supplier,
     lines: [
@@ -89,7 +86,7 @@ test("the PO order book takes acknowledgements and expected values; PO reports e
   await page.goto(`/po-lines?supplier=${supplier}&unacked=true`);
   await expect(page.getByRole("heading", { name: "PO order book", level: 1 })).toBeVisible();
   const row = page.getByRole("row").filter({ hasText: line });
-  await expect(row).toBeVisible({ timeout: 30_000 });
+  await expect(row).toBeVisible();
   // The line's price, and what it is for.
   await expect(row).toContainText("20.00 / each");
 
@@ -102,18 +99,14 @@ test("the PO order book takes acknowledgements and expected values; PO reports e
   await page.getByRole("checkbox", { name: `Acknowledged ${line}` }).click();
   await expect(row).toHaveCount(0);
   await page.goto(`/po-lines?supplier=${supplier}`);
-  await expect(page.getByRole("checkbox", { name: `Acknowledged ${line}` })).toBeChecked({
-    timeout: 30_000,
-  });
+  await expect(page.getByRole("checkbox", { name: `Acknowledged ${line}` })).toBeChecked();
   await expect(page.getByRole("textbox", { name: `Expected value ${line}` })).toHaveValue("180");
 
   await page.goto(`/reports/outstanding-purchase-orders?supplier=${supplier}`);
   await expect(
     page.getByRole("heading", { name: "Outstanding purchase orders", level: 1 }),
   ).toBeVisible();
-  await expect(page.getByRole("row").filter({ hasText: line })).toContainText("ZZ corner boards", {
-    timeout: 30_000,
-  });
+  await expect(page.getByRole("row").filter({ hasText: line })).toContainText("ZZ corner boards");
   const csv = await downloadCsv(page);
   expect(csv.name).toMatch(/^outstanding-purchase-orders-\d{4}-\d{2}-\d{2}\.csv$/);
   expect(csv.text).toContain(`${line},${supplier},ZZ Order Book ${supplier}`);
@@ -121,7 +114,7 @@ test("the PO order book takes acknowledgements and expected values; PO reports e
   await page.goto(`/reports/purchase-orders-by-supplier?supplier=${supplier}`);
   await expect(
     page.getByRole("cell", { name: `${supplier} ZZ Order Book ${supplier}` }),
-  ).toBeVisible({ timeout: 30_000 });
+  ).toBeVisible();
   // Each line gives its price and what it is for, beside its value.
   const bySupplier = page.getByRole("row").filter({ hasText: line });
   await expect(bySupplier).toContainText("200.00");
@@ -130,15 +123,15 @@ test("the PO order book takes acknowledgements and expected values; PO reports e
 
 test("orders due analysis sums what is due by machine and lists the deliveries behind it", async ({
   page,
-  request,
+  rpc,
 }) => {
-  const job = await newJob(request);
+  const job = await newJob(rpc);
 
   await page.goto(`/reports/orders-due?customer=${job.code}&by=machine`);
   await expect(page.getByRole("heading", { name: "Orders due", level: 1 })).toBeVisible();
   const summary = page.getByRole("table", { name: "Orders due summary" });
   const machineRow = summary.getByRole("row").filter({ hasText: job.machineCode });
-  await expect(machineRow).toBeVisible({ timeout: 30_000 });
+  await expect(machineRow).toBeVisible();
   await expect(machineRow).toContainText("1,000");
   const deliveries = page.getByRole("table", { name: "Deliveries due" });
   await expect(deliveries.getByRole("row").filter({ hasText: `PO-${job.code}` })).toContainText(
@@ -177,15 +170,15 @@ test("a report's and a list's dates are set to last month in one choice, and say
 
   // A report opens on this month so far. Typed dates that are no period are only "Other dates".
   await page.goto("/reports/sales-by-rep");
-  await expect(period).toHaveText("This month", { timeout: 30_000 });
+  await expect(period).toHaveText("This month");
   await lastMonth("Invoiced from", "Invoiced to");
   await expect(period).toHaveText("Last month");
   await page.goto(`/reports/sales-by-rep?from=2026-02-03&to=2026-02-05`);
-  await expect(period).toHaveText("Other dates", { timeout: 30_000 });
+  await expect(period).toHaveText("Other dates");
 
   // A list can go back to every date.
   await page.goto("/goods-in");
-  await expect(period).toHaveText("All dates", { timeout: 30_000 });
+  await expect(period).toHaveText("All dates");
   await lastMonth("Received from", "Received to");
   await period.click();
   await page.getByRole("option", { name: "All dates" }).click();
@@ -194,6 +187,6 @@ test("a report's and a list's dates are set to last month in one choice, and say
 
   // The invoice register's dates are in its toolbar.
   await page.goto("/invoices");
-  await expect(page.getByLabel("Dated from")).toBeVisible({ timeout: 30_000 });
+  await expect(page.getByLabel("Dated from")).toBeVisible();
   await lastMonth("Dated from", "Dated to", "Dated in");
 });

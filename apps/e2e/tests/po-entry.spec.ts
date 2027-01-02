@@ -1,23 +1,8 @@
-import { type APIRequestContext, expect, type Page, test } from "@playwright/test";
-import { STAFF_STATE } from "./auth.ts";
+import type { Page } from "@playwright/test";
 import { businessDaysFromToday } from "./dates.ts";
+import { expect, test } from "./fixtures.ts";
 import { downloadPdf } from "./pdf-text.ts";
 import { testCode } from "./test-codes.ts";
-
-test.use({ storageState: STAFF_STATE });
-
-/** Calls one RPC the way the web app does (JSON over POST /rpc) and returns its value. */
-async function rpc<A>(request: APIRequestContext, tag: string, payload: unknown): Promise<A> {
-  const response = await request.post("/rpc", {
-    data: { _tag: "Request", id: "1", tag, payload, headers: [] },
-  });
-  expect(response.status(), await response.text()).toBe(200);
-  const [message] = (await response.json()) as Array<{
-    exit: { _tag: string; value: A; cause?: unknown };
-  }>;
-  expect(message?.exit._tag, JSON.stringify(message)).toBe("Success");
-  return message?.exit.value as A;
-}
 
 /** Opens "New PO" on the purchase orders page and raises the header. */
 async function raisePo(
@@ -32,9 +17,7 @@ async function raisePo(
 ) {
   await page.goto("/purchasing");
   // The list renders in the browser only: once it shows, the page is interactive.
-  await expect(page.getByPlaceholder("Search PO, supplier, job, grade, size…")).toBeVisible({
-    timeout: 30_000,
-  });
+  await expect(page.getByPlaceholder("Search PO, supplier, job, grade, size…")).toBeVisible();
   await page.getByRole("button", { name: "New PO", exact: true }).click();
   const dialog = page.getByRole("dialog", { name: "New purchase order" });
   await expect(dialog).toBeVisible();
@@ -54,12 +37,12 @@ async function raisePo(
 
 test("raises a sundry PO on screen, codes its lines and prices them locally", async ({
   page,
-  request,
+  rpc,
 }) => {
   const code = testCode("S");
   const name = `ZZ Import Sundries ${code}`;
-  await rpc(request, "createSupplier", { code, name, currencyCode: "USD" });
-  await rpc(request, "updateSupplier", { code, defaultNominal: "5100-ZZ" });
+  await rpc.createSupplier({ code, name, currencyCode: "USD" });
+  await rpc.updateSupplier({ code, defaultNominal: "5100-ZZ" });
 
   // Keyed after the event: the PO carries the day the order was placed.
   await raisePo(page, { supplierName: name, rate: "1.25", orderDate: "2026-11-02" });
@@ -107,11 +90,11 @@ test("raises a sundry PO on screen, codes its lines and prices them locally", as
   await expect(row).toContainText("Complete");
 });
 
-test("ties a sundry PO to the sales order it is bought for", async ({ page, request }) => {
+test("ties a sundry PO to the sales order it is bought for", async ({ page, rpc }) => {
   test.setTimeout(90_000);
   const customer = testCode("C");
-  await rpc(request, "createCustomer", { code: customer, name: `ZZ Sundry Buyer ${customer}` });
-  const spec = await rpc<{ specNo: string }>(request, "createSpec", {
+  await rpc.createCustomer({ code: customer, name: `ZZ Sundry Buyer ${customer}` });
+  const spec = await rpc.createSpec({
     customerCode: customer,
     description: "ZZ bought-in tray",
     length16ths: 192,
@@ -120,12 +103,12 @@ test("ties a sundry PO to the sales order it is bought for", async ({ page, requ
     boughtIn: true,
     boughtInType: "receive_to_stock",
   });
-  await rpc(request, "setSpecQtyBreaks", {
+  await rpc.setSpecQtyBreaks({
     specNo: spec.specNo,
     breaks: [{ quantity: 100, priceEach: 2 }],
   });
-  await rpc(request, "setSpecStatus", { specNo: spec.specNo, status: "approved" });
-  const { order } = await rpc<{ order: { orderNo: number } }>(request, "createOrderFromSpec", {
+  await rpc.setSpecStatus({ specNo: spec.specNo, status: "approved" });
+  const { order } = await rpc.createOrderFromSpec({
     specNo: spec.specNo,
     quantity: 100,
     price: 2,
@@ -133,7 +116,7 @@ test("ties a sundry PO to the sales order it is bought for", async ({ page, requ
   });
   const supplier = testCode("S");
   const name = `ZZ Packing Supplies ${supplier}`;
-  await rpc(request, "createSupplier", { code: supplier, name });
+  await rpc.createSupplier({ code: supplier, name });
 
   // The old system's Manual Order box: the order is named as the PO is raised.
   await raisePo(page, { supplierName: name, salesOrder: String(order.orderNo) });
@@ -153,7 +136,7 @@ test("ties a sundry PO to the sales order it is bought for", async ({ page, requ
   // The order lists what was bought for it.
   await page.goto(`/orders/${order.orderNo}`);
   const bought = page.getByTestId("order-purchase-lines");
-  await expect(bought).toContainText(`PO ${poNo}`, { timeout: 30_000 });
+  await expect(bought).toContainText(`PO ${poNo}`);
   await expect(bought).toContainText("ZZ corner protectors");
 
   // Edit checks the order exists, and blank takes the PO off it.
@@ -173,29 +156,27 @@ test("ties a sundry PO to the sales order it is bought for", async ({ page, requ
 
 test("puts standard notes on a new PO and an existing one, and prints them", async ({
   page,
-  request,
+  rpc,
 }) => {
   test.setTimeout(90_000);
   const supplier = testCode("N");
   const name = `ZZ Notes Supplier ${supplier}`;
-  await rpc(request, "createSupplier", { code: supplier, name });
+  await rpc.createSupplier({ code: supplier, name });
   const pallets = testCode("A");
   const partials = testCode("B");
-  await rpc(request, "upsertReferenceCode", {
+  await rpc.upsertReferenceCode({
     kind: "standard_po_note",
     code: pallets,
     description: "ZZ deliver on 48 x 40 pallets\nZZ call before delivery",
   });
-  await rpc(request, "upsertReferenceCode", {
+  await rpc.upsertReferenceCode({
     kind: "standard_po_note",
     code: partials,
     description: "ZZ no partial shipments",
   });
   try {
     await page.goto("/purchasing");
-    await expect(page.getByPlaceholder("Search PO, supplier, job, grade, size…")).toBeVisible({
-      timeout: 30_000,
-    });
+    await expect(page.getByPlaceholder("Search PO, supplier, job, grade, size…")).toBeVisible();
     await page.getByRole("button", { name: "New PO", exact: true }).click();
     const dialog = page.getByRole("dialog", { name: "New purchase order" });
     await dialog.getByLabel("Supplier").click();
@@ -231,7 +212,7 @@ test("puts standard notes on a new PO and an existing one, and prints them", asy
   } finally {
     // Codes are never deleted: retire these, so other tests' menus do not fill with them.
     for (const code of [pallets, partials]) {
-      await rpc(request, "setReferenceCodeActive", {
+      await rpc.setReferenceCodeActive({
         kind: "standard_po_note",
         code,
         active: false,
@@ -242,11 +223,11 @@ test("puts standard notes on a new PO and an existing one, and prints them", asy
 
 test("prices a bought-in product for a supplier and orders it on a stocked-product PO", async ({
   page,
-  request,
+  rpc,
 }) => {
   const customer = testCode("C");
-  await rpc(request, "createCustomer", { code: customer, name: `ZZ Bought In ${customer}` });
-  const spec = await rpc<{ specNo: string }>(request, "createSpec", {
+  await rpc.createCustomer({ code: customer, name: `ZZ Bought In ${customer}` });
+  const spec = await rpc.createSpec({
     customerCode: customer,
     description: "ZZ bought-in tray",
     length16ths: 192,
@@ -255,13 +236,13 @@ test("prices a bought-in product for a supplier and orders it on a stocked-produ
     boughtIn: true,
     boughtInType: "receive_to_stock",
   });
-  await rpc(request, "setSpecQtyBreaks", {
+  await rpc.setSpecQtyBreaks({
     specNo: spec.specNo,
     breaks: [{ quantity: 100, priceEach: 2 }],
   });
-  await rpc(request, "setSpecStatus", { specNo: spec.specNo, status: "approved" });
+  await rpc.setSpecStatus({ specNo: spec.specNo, status: "approved" });
   // The finished part is made with the spec's first order.
-  await rpc(request, "createOrderFromSpec", {
+  await rpc.createOrderFromSpec({
     specNo: spec.specNo,
     quantity: 100,
     price: 2,
@@ -271,7 +252,7 @@ test("prices a bought-in product for a supplier and orders it on a stocked-produ
 
   const supplier = testCode("S");
   const name = `ZZ Tray Maker ${supplier}`;
-  await rpc(request, "createSupplier", { code: supplier, name });
+  await rpc.createSupplier({ code: supplier, name });
 
   // A price on file for the product, entered on the supplier's page.
   await page.goto(`/suppliers/${supplier}`);

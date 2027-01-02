@@ -1,11 +1,8 @@
-import { expect, type Page, test } from "@playwright/test";
-import { pageAs, STAFF_STATE, signIn } from "./auth.ts";
+import type { Page } from "@playwright/test";
+import { pageAs, signIn } from "./auth.ts";
 import { openCommandMenu } from "./command-menu.ts";
-import { rpc, testCode } from "./print-helpers.ts";
-
-/** Actions run from the ⌘K menu. The records it finds are in global-search.spec.ts. */
-
-test.use({ storageState: STAFF_STATE });
+import { expect, test } from "./fixtures.ts";
+import { testCode } from "./print-helpers.ts";
 
 /** Types `text` into a freshly opened menu and presses Enter on the highlighted `option`. */
 async function runFromMenu(page: Page, text: string, option: string) {
@@ -21,9 +18,9 @@ async function runFromMenu(page: Page, text: string, option: string) {
   await expect(input).toBeHidden();
 }
 
-test("starts an item for the customer whose page is open", async ({ page, request }) => {
+test("starts an item for the customer whose page is open", async ({ page, rpc }) => {
   const code = testCode();
-  await rpc(request, "createCustomer", { code, name: `ZZ Actions ${code}` });
+  await rpc.createCustomer({ code, name: `ZZ Actions ${code}` });
   await page.goto(`/customers/${code}`);
 
   await runFromMenu(page, "new item", `New item for ${code}`);
@@ -121,7 +118,7 @@ for (const [typed, title] of [
     await runFromMenu(page, typed, title);
     const canvas = page.locator("body > canvas");
     await expect(canvas).toBeVisible();
-    await expect(canvas).toHaveCount(0, { timeout: 15_000 });
+    await expect(canvas).toHaveCount(0);
   });
 }
 

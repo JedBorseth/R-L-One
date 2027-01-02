@@ -1,25 +1,15 @@
-import { type APIRequestContext, expect, test } from "@playwright/test";
-import { STAFF_STATE } from "./auth.ts";
-import { newStyle, rpc, testCode } from "./print-helpers.ts";
+import { expect, type Rpc, test } from "./fixtures.ts";
+import { newStyle, testCode } from "./print-helpers.ts";
 import { newQuote, openQuote } from "./quotes-helpers.ts";
 
-/**
- * Search Items By Size (OrderlineBOX PCKe027): items of any customer within a tolerance of a
- * length, width and depth, closest first, and the quotes not yet made into items (in
- * OrderlineBOX a quote is a spec, so its search finds both). Made-up ZZ customers, items and
- * quotes only.
- */
-
-test.use({ storageState: STAFF_STATE });
-
 async function newItem(
-  request: APIRequestContext,
+  rpc: Rpc,
   customerCode: string,
   description: string,
   [length, width, depth]: readonly [number, number, number],
   design: Record<string, unknown> = {},
 ) {
-  return rpc<{ specNo: string }>(request, "createSpec", {
+  return rpc.createSpec({
     customerCode,
     description,
     length16ths: length * 16,
@@ -31,14 +21,14 @@ async function newItem(
 
 test("finds items within an inch of a size unless told otherwise, closest first", async ({
   page,
-  request,
+  rpc,
 }) => {
   const code = testCode();
-  await rpc(request, "createCustomer", { code, name: `ZZ Sizes ${code}` });
+  await rpc.createCustomer({ code, name: `ZZ Sizes ${code}` });
   // The farthest first, so the newest item isn't what puts the closest on top.
-  const far = await newItem(request, code, `ZZ far ${code}`, [8, 8, 3]);
-  const near = await newItem(request, code, `ZZ near ${code}`, [8, 6.75, 3]);
-  const exact = await newItem(request, code, `ZZ exact ${code}`, [8, 6, 3]);
+  const far = await newItem(rpc, code, `ZZ far ${code}`, [8, 8, 3]);
+  const near = await newItem(rpc, code, `ZZ near ${code}`, [8, 6.75, 3]);
+  const exact = await newItem(rpc, code, `ZZ exact ${code}`, [8, 6, 3]);
 
   await page.goto("/specs/by-size");
   await expect(page.getByRole("heading", { name: "Search items by size", level: 1 })).toBeVisible();
@@ -54,7 +44,7 @@ test("finds items within an inch of a size unless told otherwise, closest first"
 
   const table = page.getByRole("table");
   const row = (item: { specNo: string }) => table.getByRole("row").filter({ hasText: item.specNo });
-  await expect(row(exact)).toContainText(`ZZ exact ${code}`, { timeout: 30_000 });
+  await expect(row(exact)).toContainText(`ZZ exact ${code}`);
   await expect(row(near)).toContainText(`ZZ near ${code}`);
   await expect(row(near)).toContainText("8 × 6.75 × 3");
   await expect(row(near)).toContainText('0.75"');
@@ -76,24 +66,24 @@ test("finds items within an inch of a size unless told otherwise, closest first"
 
 test("takes decimals or fractions, and shows the style and the board in their own columns", async ({
   page,
-  request,
+  rpc,
 }) => {
   const code = testCode();
-  await rpc(request, "createCustomer", { code, name: `ZZ Sizes ${code}` });
+  await rpc.createCustomer({ code, name: `ZZ Sizes ${code}` });
   // newStyle names the style and its flute alike.
-  const style = await newStyle(request, []);
+  const style = await newStyle(rpc, []);
   const flute = style.styleNo;
-  const material = await rpc<{ id: number }>(request, "createMaterial", {
+  const material = await rpc.createMaterial({
     grade: `ZZ ECT32 ${flute}`,
     description: "ZZ e2e board",
   });
-  await rpc(request, "createSupplier", { code, name: `ZZ Mill ${code}` });
-  const board = await rpc<{ id: number }>(request, "upsertSupplierMaterial", {
+  await rpc.createSupplier({ code, name: `ZZ Mill ${code}` });
+  const board = await rpc.upsertSupplierMaterial({
     materialId: material.id,
     supplierCode: code,
     bands: [{ fromFt2: 0, toFt2: 99999, pricePerMsf: 100 }],
   });
-  const item = await newItem(request, code, `ZZ board ${code}`, [18.3125, 12.5, 10.5], {
+  const item = await newItem(rpc, code, `ZZ board ${code}`, [18.3125, 12.5, 10.5], {
     styleId: style.id,
     supplierMaterialId: board.id,
   });
@@ -104,7 +94,7 @@ test("takes decimals or fractions, and shows the style and the board in their ow
   await page.goto(`/specs/by-size?${query.toString()}&tol=0`);
   const table = page.getByRole("table");
   const row = table.getByRole("row").filter({ hasText: item.specNo });
-  await expect(row).toBeVisible({ timeout: 30_000 });
+  await expect(row).toBeVisible();
   await expect(row.getByRole("cell").nth(5)).toHaveText(style.styleNo);
   // The flute, then the grade without repeating it.
   await expect(row.getByRole("cell").nth(6)).toHaveText(`${flute}ZZ ECT32`);
@@ -119,16 +109,16 @@ test("takes decimals or fractions, and shows the style and the board in their ow
 
 test("lists an item's alternate reference, stock and date, and finds quotes not yet items", async ({
   page,
-  request,
+  rpc,
 }) => {
   const code = testCode();
-  await rpc(request, "createCustomer", { code, name: `ZZ Sizes ${code}` });
-  const item = await newItem(request, code, `ZZ on file ${code}`, [14, 9, 5], {
+  await rpc.createCustomer({ code, name: `ZZ Sizes ${code}` });
+  const item = await newItem(rpc, code, `ZZ on file ${code}`, [14, 9, 5], {
     altRef: `ZZ-ALT-${code}`,
   });
   // Two box quotes: one the size searched for, one half an inch longer. A third is far off.
   const quote = (title: string, L: number) =>
-    rpc<{ quoteNo: number; reference: string }>(request, "createQuote", {
+    rpc.createQuote({
       quoteType: "slotted",
       customerCode: code,
       title,
@@ -145,7 +135,7 @@ test("lists an item's alternate reference, stock and date, and finds quotes not 
 
   const items = page.getByRole("region", { name: "Items", exact: true });
   const itemRow = items.getByRole("row").filter({ hasText: item.specNo });
-  await expect(itemRow).toBeVisible({ timeout: 30_000 });
+  await expect(itemRow).toBeVisible();
   await expect(items.getByRole("columnheader", { name: "Alt ref" })).toBeVisible();
   await expect(items.getByRole("columnheader", { name: "Stock" })).toBeVisible();
   await expect(items.getByRole("columnheader", { name: "Created" })).toBeVisible();
@@ -172,32 +162,32 @@ test("lists an item's alternate reference, stock and date, and finds quotes not 
 
   // A size no quote has.
   await page.goto(`/specs/by-size?l=90&w=9&d=5&customer=${code}`);
-  await expect(page.getByText("No quotes within the tolerance.")).toBeVisible({ timeout: 30_000 });
+  await expect(page.getByText("No quotes within the tolerance.")).toBeVisible();
 });
 
 test("narrows to one style, and the quote editor names items of the size being quoted", async ({
   page,
-  request,
+  rpc,
 }) => {
   const code = testCode();
-  await rpc(request, "createCustomer", { code, name: `ZZ Sizes ${code}` });
-  const style = await newStyle(request, []);
+  await rpc.createCustomer({ code, name: `ZZ Sizes ${code}` });
+  const style = await newStyle(rpc, []);
   // A size of its own, so what earlier runs left behind doesn't match it.
   const side = () => 20 + Math.floor(Math.random() * 480) / 16;
   const dims = [side(), side(), 7.5] as const;
-  const styled = await newItem(request, code, `ZZ styled ${code}`, dims, { styleId: style.id });
-  const plain = await newItem(request, code, `ZZ plain ${code}`, dims);
+  const styled = await newItem(rpc, code, `ZZ styled ${code}`, dims, { styleId: style.id });
+  const plain = await newItem(rpc, code, `ZZ plain ${code}`, dims);
 
   const [l, w, d] = dims.map(String) as [string, string, string];
   await page.goto(`/specs/by-size?${new URLSearchParams({ l, w, d, customer: code }).toString()}`);
   const row = (item: { specNo: string }) => page.getByRole("row").filter({ hasText: item.specNo });
-  await expect(row(plain)).toBeVisible({ timeout: 30_000 });
+  await expect(row(plain)).toBeVisible();
   await page.getByRole("combobox", { name: "Style" }).click();
   await page.getByRole("option", { name: new RegExp(style.styleNo) }).click();
   await expect(row(plain)).toHaveCount(0);
   await expect(row(styled)).toBeVisible();
 
-  const quote = await newQuote(request, {
+  const quote = await newQuote(rpc, {
     quoteType: "slotted",
     customerCode: code,
     title: "ZZ same size",
@@ -217,11 +207,11 @@ test("narrows to one style, and the quote editor names items of the size being q
 
 test("a size no item has leads from the items search to sizes close to it", async ({
   page,
-  request,
+  rpc,
 }) => {
   const code = testCode();
-  await rpc(request, "createCustomer", { code, name: `ZZ Sizes ${code}` });
-  const near = await newItem(request, code, `ZZ near ${code}`, [71, 53, 37]);
+  await rpc.createCustomer({ code, name: `ZZ Sizes ${code}` });
+  const near = await newItem(rpc, code, `ZZ near ${code}`, [71, 53, 37]);
   await page.goto(`/specs?q=${encodeURIComponent("71 x 53 x 37.0625")}`);
   await page.getByRole("link", { name: "Look for sizes close to it" }).click({ timeout: 30_000 });
   await expect(page.getByLabel("Depth")).toHaveValue("37.0625");

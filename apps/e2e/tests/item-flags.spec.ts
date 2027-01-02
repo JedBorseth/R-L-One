@@ -1,9 +1,7 @@
-import { expect, test } from "@playwright/test";
-import { STAFF_STATE } from "./auth.ts";
-import { newJob, rpc } from "./print-helpers.ts";
+import { expect, test } from "./fixtures.ts";
+import { newJob } from "./print-helpers.ts";
 import { testCode } from "./test-codes.ts";
 
-test.use({ storageState: STAFF_STATE });
 test.describe.configure({ timeout: 120_000 });
 
 type Setup = { flags: ReadonlyArray<{ id: number; name: string }> };
@@ -15,9 +13,10 @@ type Setup = { flags: ReadonlyArray<{ id: number; name: string }> };
  */
 test("adds a flag, gives it to an item and a type, and shows it wherever the item is listed", async ({
   page,
+  rpc,
 }) => {
   const name = testCode("F", 10);
-  const { specNo, orderNo, woNo } = await newJob(page.request);
+  const { specNo, orderNo, woNo } = await newJob(rpc);
 
   try {
     // Setup > Item flags: a new flag in a colour another flag may already have.
@@ -58,8 +57,8 @@ test("adds a flag, gives it to an item and a type, and shows it wherever the ite
     await page.goto(`/specs?q=${specNo}`);
     await expect(page.getByRole("img", { name }).first()).toBeVisible();
   } finally {
-    const setup = await rpc<Setup>(page.request, "listItemFlags", null);
+    const setup = await rpc.listItemFlags(null);
     const mine = setup.flags.find((f) => f.name === name);
-    if (mine) await rpc(page.request, "deleteItemFlag", { id: mine.id });
+    if (mine) await rpc.deleteItemFlag({ id: mine.id });
   }
 });

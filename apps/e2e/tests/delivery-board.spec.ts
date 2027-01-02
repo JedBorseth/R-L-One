@@ -1,10 +1,10 @@
-import { type APIRequestContext, expect, type Locator, type Page, test } from "@playwright/test";
-import { STAFF_STATE } from "./auth.ts";
+import type { Locator, Page } from "@playwright/test";
 import { businessDaysFromToday, nextMonday, shownDate } from "./dates.ts";
 import { drop } from "./drag.ts";
-import { rpc, stubPrint, testCode } from "./print-helpers.ts";
+import { expect, type Rpc, test } from "./fixtures.ts";
+import { stubPrint, testCode } from "./print-helpers.ts";
 
-test.use({ storageState: STAFF_STATE, viewport: { width: 1800, height: 1100 } });
+test.use({ viewport: { width: 1800, height: 1100 } });
 
 /** The next weekday after today: always on the board, which shows this week and next. */
 const nextWeekday = () => {
@@ -20,38 +20,40 @@ const dayText = (iso: string) =>
   `${new Date(`${iso}T00:00:00Z`).toLocaleDateString("en-US", { weekday: "short", timeZone: "UTC" })} ${shownDate(iso)}`;
 
 /** A ZZ customer's order line due on `dueOn`, starred by the signed-in user. */
-async function newOrder(request: APIRequestContext, dueOn: string) {
-  return (await newOrderLine(request, dueOn)).order;
+async function newOrder(rpc: Rpc, dueOn: string) {
+  return (await newOrderLine(rpc, dueOn)).order;
 }
 
 /** The same, with its line's id; `stocked`: free stock of its part covers it. */
-async function newOrderLine(request: APIRequestContext, dueOn: string, stocked = false) {
+async function newOrderLine(rpc: Rpc, dueOn: string, stocked = false) {
   const code = testCode();
-  await rpc(request, "createCustomer", { code, name: `ZZ Delivery ${code}` });
-  const spec = await rpc<{ specNo: string }>(request, "createSpec", {
+  await rpc.createCustomer({ code, name: `ZZ Delivery ${code}` });
+  const spec = await rpc.createSpec({
     customerCode: code,
     description: "ZZ delivery carton",
     length16ths: 293,
     width16ths: 200,
     depth16ths: 168,
   });
-  await rpc(request, "setSpecQtyBreaks", {
+  await rpc.setSpecQtyBreaks({
     specNo: spec.specNo,
     breaks: [{ quantity: 100, priceEach: 1.5 }],
   });
-  await rpc(request, "setSpecStatus", { specNo: spec.specNo, status: "approved" });
-  const created = await rpc<{
-    order: { orderNo: number };
-    line: { id: number; lineNo: number; partId: number };
-  }>(request, "createOrderFromSpec", { specNo: spec.specNo, quantity: 1000, price: 1.5, dueOn });
+  await rpc.setSpecStatus({ specNo: spec.specNo, status: "approved" });
+  const created = await rpc.createOrderFromSpec({
+    specNo: spec.specNo,
+    quantity: 1000,
+    price: 1.5,
+    dueOn,
+  });
   if (stocked)
-    await rpc(request, "adjustStock", {
+    await rpc.adjustStock({
       confirmSharedStock: true,
       partId: created.line.partId,
       quantityDelta: 1000,
       reasonText: "ZZ e2e stock",
     });
-  await rpc(request, "setRecordWatch", {
+  await rpc.setRecordWatch({
     kind: "salesOrder",
     key: String(created.order.orderNo),
     watching: true,
@@ -85,20 +87,20 @@ async function drag(page: Page, source: Locator, target: Locator, over: string) 
   await drop(page);
 }
 
-test("plans a delivery by dragging it onto a day's trip", async ({ page, request }) => {
+test("plans a delivery by dragging it onto a day's trip", async ({ page, rpc }) => {
   test.setTimeout(120_000);
   // On the board of its own week, a Monday is the first day after the holding lanes, on screen
   // with them whatever today is. A day past the edge makes the board scroll under the pointer.
   const day = nextMonday();
-  const order = await newOrder(request, day);
+  const order = await newOrder(rpc, day);
   const truckCode = testCode();
-  await rpc(request, "saveTruck", {
+  await rpc.saveTruck({
     code: truckCode,
     name: `ZZ Board truck ${truckCode}`,
     floorSpots: 10,
     maxWeightLb: 10_000,
   });
-  const trip = await rpc<{ tripNo: number }>(request, "createTrip", { tripDate: day, truckCode });
+  const trip = await rpc.createTrip({ tripDate: day, truckCode });
 
   // The board, starred orders only, so the lanes hold this test's order.
   await page.goto(`/trips/schedule?view=board&starred=true&week=${day}`);
@@ -156,7 +158,7 @@ test("plans a delivery by dragging it onto a day's trip", async ({ page, request
 
 test("opens from the menu, and puts a waiting delivery on a far-off trip from its card", async ({
   page,
-  request,
+  rpc,
 }) => {
   test.setTimeout(120_000);
   // The last day the board shows: its lane is well past the edge of a laptop's screen.
@@ -164,15 +166,15 @@ test("opens from the menu, and puts a waiting delivery on a far-off trip from it
   const day = new Date(`${nextMonday()}T00:00:00Z`);
   day.setUTCDate(day.getUTCDate() + 11);
   const friday = day.toISOString().slice(0, 10);
-  const order = await newOrder(request, friday);
+  const order = await newOrder(rpc, friday);
   const truckCode = testCode();
-  await rpc(request, "saveTruck", {
+  await rpc.saveTruck({
     code: truckCode,
     name: `ZZ Far truck ${truckCode}`,
     floorSpots: 10,
     maxWeightLb: 10_000,
   });
-  const trip = await rpc<{ tripNo: number }>(request, "createTrip", {
+  const trip = await rpc.createTrip({
     tripDate: friday,
     truckCode,
   });
@@ -240,17 +242,17 @@ test("opens from the menu, and puts a waiting delivery on a far-off trip from it
 
 test("puts a lane's cards in order and shows only what is ready to deliver", async ({
   page,
-  request,
+  rpc,
 }) => {
   test.setTimeout(120_000);
   const day = nextWeekday();
-  const ready = await newOrderLine(request, day, true);
-  const shortA = await newOrderLine(request, day);
-  const shortB = await newOrderLine(request, day);
+  const ready = await newOrderLine(rpc, day, true);
+  const shortA = await newOrderLine(rpc, day);
+  const shortB = await newOrderLine(rpc, day);
   const mine = [ready, shortA, shortB];
   // On Hold one after another: each goes last.
   for (const line of mine)
-    await rpc(request, "moveDeliveryCard", {
+    await rpc.moveDeliveryCard({
       salesOrderLineId: line.lineId,
       callOffSeq: null,
       lane: "hold",
@@ -309,12 +311,12 @@ test("puts a lane's cards in order and shows only what is ready to deliver", asy
 
 test("tags a delivery, sets its delivery window, and prints its BOL back on the board", async ({
   page,
-  request,
+  rpc,
 }) => {
   test.setTimeout(120_000);
   await stubPrint(page);
   const day = nextWeekday();
-  const order = await newOrder(request, day);
+  const order = await newOrder(rpc, day);
   const nextWeek = businessDaysFromToday(7);
 
   // Next week's board, starred orders only: the card waits in Unscheduled.
@@ -421,14 +423,14 @@ test("tags a delivery, sets its delivery window, and prints its BOL back on the 
 
 test("adds a trip and a courier trip to a day, picks a card's trip, and moves it on the Trips tab", async ({
   page,
-  request,
+  rpc,
 }) => {
   test.setTimeout(150_000);
   const day = nextWeekday();
-  const order = await newOrder(request, day);
+  const order = await newOrder(rpc, day);
   const truckCode = testCode();
   const truckName = `ZZ Add-trip truck ${truckCode}`;
-  await rpc(request, "saveTruck", {
+  await rpc.saveTruck({
     code: truckCode,
     name: truckName,
     floorSpots: 12,
@@ -502,7 +504,7 @@ test("adds a trip and a courier trip to a day, picks a card's trip, and moves it
   await drag(page, card(courierColumn), ourColumn, `${dayText(day)}, ${tripName} (RT-${tripNo})`);
   await expect(card(ourColumn)).toBeVisible();
   await expect(async () => {
-    const saved = await rpc<{ lines: ReadonlyArray<{ orderNo: number }> }>(request, "getTrip", {
+    const saved = await rpc.getTrip({
       tripNo,
     });
     expect(saved.lines.map((l) => String(l.orderNo))).toEqual([order.split("/")[0]]);
@@ -514,43 +516,43 @@ test("adds a trip and a courier trip to a day, picks a card's trip, and moves it
   await expect(notOnTrip).toContainText(`Planned ${dayText(day)}`);
   await expect(card(ourColumn)).toHaveCount(0);
   await expect(async () => {
-    const saved = await rpc<{ lines: ReadonlyArray<unknown> }>(request, "getTrip", { tripNo });
+    const saved = await rpc.getTrip({ tripNo });
     expect(saved.lines).toEqual([]);
   }).toPass({ timeout: 10_000 });
 });
 
 test("drags notes among a trip's cards, colours them, and sends the trip to Google Maps", async ({
   page,
-  request,
+  rpc,
 }) => {
   test.setTimeout(150_000);
   const day = nextWeekday();
-  const first = await newOrderLine(request, day);
-  const second = await newOrderLine(request, day);
+  const first = await newOrderLine(rpc, day);
+  const second = await newOrderLine(rpc, day);
   // The first customer is on the map; the second has no address, so Google Maps skips it.
-  await rpc(request, "updateCustomer", {
+  await rpc.updateCustomer({
     code: first.code,
     location: { lat: 49.1, lng: -122.3 },
     addressLines: ["1 ZZ Road"],
     city: "Testville",
     region: "BC",
   });
-  const settings = await rpc<{ plantLocation: unknown }>(request, "getTransportSettings", null);
+  const settings = await rpc.getTransportSettings(null);
   if (!settings.plantLocation)
-    await rpc(request, "updateTransportSettings", {
+    await rpc.updateTransportSettings({
       ...settings,
       plantLocation: { lat: 49.05, lng: -122.38 },
     });
   const truckCode = testCode();
-  await rpc(request, "saveTruck", {
+  await rpc.saveTruck({
     code: truckCode,
     name: `ZZ Notes truck ${truckCode}`,
     floorSpots: 10,
     maxWeightLb: 10_000,
   });
-  const trip = await rpc<{ tripNo: number }>(request, "createTrip", { tripDate: day, truckCode });
+  const trip = await rpc.createTrip({ tripDate: day, truckCode });
   for (const line of [first, second])
-    await rpc(request, "moveDeliveryCard", {
+    await rpc.moveDeliveryCard({
       salesOrderLineId: line.lineId,
       callOffSeq: null,
       lane: "day",

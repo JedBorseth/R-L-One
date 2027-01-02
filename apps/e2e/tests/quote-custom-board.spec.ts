@@ -1,24 +1,10 @@
-import { type APIRequestContext, expect, type Page, test } from "@playwright/test";
-import { pageAs, STAFF_STATE } from "./auth.ts";
+import type { Page } from "@playwright/test";
+import { pageAs } from "./auth.ts";
 import { businessToday } from "./dates.ts";
+import { expect, type Rpc, test } from "./fixtures.ts";
 import { downloadPdf } from "./pdf-text.ts";
-import {
-  newCustomer,
-  newQuote,
-  openQuote,
-  retirePriceBook,
-  rpc,
-  testCode,
-} from "./quotes-helpers.ts";
+import { newCustomer, newQuote, openQuote, retirePriceBook, testCode } from "./quotes-helpers.ts";
 
-/**
- * A board that isn't in the price books, added while quoting (docs/quoting.md, "A board that
- * isn't listed"): typed with its price without leaving the quote, kept with it, put on the
- * board list for everyone by staff who may, and turned into a grade the job can buy when the
- * quote is converted. Made-up ZZ data only; each test takes its added board off again.
- */
-
-test.use({ storageState: STAFF_STATE });
 test.describe.configure({ timeout: 90_000 });
 
 interface Added {
@@ -27,17 +13,13 @@ interface Added {
 }
 const cleanUp: Array<Added> = [];
 
-test.afterEach(async ({ request }) => {
+test.afterEach(async ({ rpc }) => {
   while (cleanUp.length > 0) {
     const { mill, books } = cleanUp.pop()!;
-    for (const code of books) await retirePriceBook(request, code);
-    const prices = await rpc<ReadonlyArray<{ materialId: number }>>(
-      request,
-      "listSupplierMaterials",
-      { supplierCode: mill },
-    );
+    for (const code of books) await retirePriceBook(rpc, code);
+    const prices = await rpc.listSupplierMaterials({ supplierCode: mill });
     for (const p of prices)
-      await rpc(request, "upsertSupplierMaterial", {
+      await rpc.upsertSupplierMaterial({
         materialId: p.materialId,
         supplierCode: mill,
         active: false,
@@ -46,10 +28,10 @@ test.afterEach(async ({ request }) => {
 });
 
 /** A made-up mill; what is added for it is taken off after the test. */
-async function newMill(request: APIRequestContext) {
+async function newMill(rpc: Rpc) {
   const code = testCode(10);
   const name = `ZZ Mill ${code}`;
-  await rpc(request, "createSupplier", { code, name });
+  await rpc.createSupplier({ code, name });
   // The price book "for everyone" makes takes the supplier's code.
   cleanUp.push({ mill: code, books: [code] });
   return { code, name };
@@ -89,11 +71,11 @@ const daysFromToday = (days: number) =>
 
 test("a board that isn't listed is typed in the quote and keeps its price", async ({
   page,
-  request,
+  rpc,
 }) => {
-  const mill = await newMill(request);
-  const customer = await newCustomer(request);
-  const quote = await newQuote(request, {
+  const mill = await newMill(rpc);
+  const customer = await newCustomer(rpc);
+  const quote = await newQuote(rpc, {
     quoteType: "slotted",
     customerCode: customer.code,
     title: "ZZ heavy box",
@@ -155,10 +137,10 @@ test("a board that isn't listed is typed in the quote and keeps its price", asyn
 
 test("only staff who may change the board list are offered to add it for everyone", async ({
   browser,
-  request,
+  rpc,
 }) => {
   // The order desk quotes, but the board list is Quoting's to keep.
-  const quote = await newQuote(request, { quoteType: "slotted", title: "ZZ order desk's board" });
+  const quote = await newQuote(rpc, { quoteType: "slotted", title: "ZZ order desk's board" });
   const page = await pageAs(browser, ["orderdesk"]);
   await openQuote(page, quote);
   await addLink(page).click();
@@ -175,9 +157,9 @@ test("only staff who may change the board list are offered to add it for everyon
   await quoting.context().close();
 });
 
-test("a board added for everyone is listed on the next quote", async ({ page, request }) => {
-  const mill = await newMill(request);
-  const first = await newQuote(request, { quoteType: "slotted", title: "ZZ for everyone" });
+test("a board added for everyone is listed on the next quote", async ({ page, rpc }) => {
+  const mill = await newMill(rpc);
+  const first = await newQuote(rpc, { quoteType: "slotted", title: "ZZ for everyone" });
   await openQuote(page, first);
   await addLink(page).click();
   const ect = oddEct();
@@ -194,7 +176,7 @@ test("a board added for everyone is listed on the next quote", async ({ page, re
   await expect(page.getByRole("status").filter({ hasText: "$240.00/MSF" })).toBeVisible();
 
   // Typing it again says so, and picks the listed one.
-  const second = await newQuote(request, { quoteType: "partition", title: "ZZ second quote" });
+  const second = await newQuote(rpc, { quoteType: "partition", title: "ZZ second quote" });
   await openQuote(page, second);
   await page
     .getByRole("button", { name: /^Corrugated/ })
@@ -216,17 +198,17 @@ test("a board added for everyone is listed on the next quote", async ({ page, re
 
 test("converting a quote on a typed board puts it on the board list to buy", async ({
   page,
-  request,
+  rpc,
 }) => {
-  const mill = await newMill(request);
-  const customer = await newCustomer(request);
-  const quote = await newQuote(request, {
+  const mill = await newMill(rpc);
+  const customer = await newCustomer(rpc);
+  const quote = await newQuote(rpc, {
     quoteType: "slotted",
     customerCode: customer.code,
     title: "ZZ convert a typed board",
   });
   const ect = oddEct();
-  await rpc(request, "saveQuote", {
+  await rpc.saveQuote({
     quoteNo: quote.quoteNo,
     inputs: {
       L: 16,
@@ -276,16 +258,12 @@ test("converting a quote on a typed board puts it on the board list to buy", asy
   await expect(dialog).toHaveCount(0);
   await expect(page.getByText(/^Converted to item [A-Z]{2,5}\d+\.?/)).toBeVisible();
 
-  const [made] = await rpc<ReadonlyArray<{ specNo: string }>>(request, "listSpecs", {
+  const [made] = await rpc.listSpecs({
     customerCode: customer.code,
   });
-  const spec = await rpc<{ supplierMaterialId: number | null }>(request, "getSpec", {
+  const spec = await rpc.getSpec({
     specNo: made?.specNo,
   });
-  const prices = await rpc<ReadonlyArray<{ id: number; grade: string }>>(
-    request,
-    "listSupplierMaterials",
-    { supplierCode: mill.code },
-  );
+  const prices = await rpc.listSupplierMaterials({ supplierCode: mill.code });
   expect(prices).toMatchObject([{ id: spec.supplierMaterialId, grade: `ECT ${ect} BC White` }]);
 });

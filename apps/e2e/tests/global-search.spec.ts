@@ -1,33 +1,29 @@
-import { type APIRequestContext, expect, test } from "@playwright/test";
-import { pageAs, STAFF_STATE } from "./auth.ts";
+import { pageAs } from "./auth.ts";
 import { openCommandMenu } from "./command-menu.ts";
 import { businessDaysFromToday, businessToday, shownDate } from "./dates.ts";
-import { rpc, testCode } from "./print-helpers.ts";
+import { expect, type Rpc, test } from "./fixtures.ts";
+import { testCode } from "./print-helpers.ts";
 
-/** The ⌘K menu: screens first, then the records `globalSearch` finds. Made-up ZZ records. */
-
-test.use({ storageState: STAFF_STATE });
-
-async function newCustomer(request: APIRequestContext, name: string) {
+async function newCustomer(rpc: Rpc, name: string) {
   const code = testCode();
-  await rpc(request, "createCustomer", { code, name: `${name} ${code}` });
+  await rpc.createCustomer({ code, name: `${name} ${code}` });
   return { code, name: `${name} ${code}` };
 }
 
 /** A ZZ customer with an order placed under its own PO number. */
-async function newOrder(request: APIRequestContext) {
-  const { code, name } = await newCustomer(request, "ZZ Search");
-  const spec = await rpc<{ specNo: string }>(request, "createSpec", {
+async function newOrder(rpc: Rpc) {
+  const { code, name } = await newCustomer(rpc, "ZZ Search");
+  const spec = await rpc.createSpec({
     customerCode: code,
     description: "ZZ search shipper",
   });
-  await rpc(request, "setSpecQtyBreaks", {
+  await rpc.setSpecQtyBreaks({
     specNo: spec.specNo,
     breaks: [{ quantity: 1000, priceEach: 0.5 }],
   });
-  await rpc(request, "setSpecStatus", { specNo: spec.specNo, status: "approved" });
+  await rpc.setSpecStatus({ specNo: spec.specNo, status: "approved" });
   const customerPo = `ZZPO${code}`;
-  const created = await rpc<{ order: { orderNo: number } }>(request, "createOrderFromSpec", {
+  const created = await rpc.createOrderFromSpec({
     specNo: spec.specNo,
     quantity: 1000,
     price: 0.5,
@@ -37,8 +33,8 @@ async function newOrder(request: APIRequestContext) {
   return { code, name, customerPo, orderNo: created.order.orderNo };
 }
 
-test("screens come before records: “produ” opens Production", async ({ page, request }) => {
-  const customer = await newCustomer(request, "ZZ Produce");
+test("screens come before records: “produ” opens Production", async ({ page, rpc }) => {
+  const customer = await newCustomer(rpc, "ZZ Produce");
   await page.goto("/");
   const { menu, input } = await openCommandMenu(page);
   // The shortcut closes it and opens it again, now that the page is listening.
@@ -68,9 +64,9 @@ test("screens come before records: “produ” opens Production", async ({ page,
 
 test("finds an order by the customer's PO number, and offers it again as a recent", async ({
   page,
-  request,
+  rpc,
 }) => {
-  const { customerPo, orderNo } = await newOrder(request);
+  const { customerPo, orderNo } = await newOrder(rpc);
   await page.goto("/");
   const { menu, input } = await openCommandMenu(page);
   await input.fill(customerPo.toLowerCase());
@@ -95,8 +91,8 @@ test("finds an order by the customer's PO number, and offers it again as a recen
   await expect(page).toHaveURL(new RegExp(`/orders/${orderNo}$`));
 });
 
-test("a prefix looks for one kind of record", async ({ page, request }) => {
-  const { code, name } = await newOrder(request);
+test("a prefix looks for one kind of record", async ({ page, rpc }) => {
+  const { code, name } = await newOrder(rpc);
   await page.goto("/");
   const { menu, input } = await openCommandMenu(page);
 
@@ -109,16 +105,16 @@ test("a prefix looks for one kind of record", async ({ page, request }) => {
 // The database offers names at 0.6 likeness or more until the search lowers that to 0.4 for
 // itself. "merdian" is 0.545 like "Meridian", so it is found only if the settings the server
 // sends reach the search. Server tests can't tell: their database client isn't the worker's.
-test("offers a customer whose name is misspelled", async ({ page, request }) => {
-  const { name } = await newCustomer(request, "ZZ Meridian Coffee");
+test("offers a customer whose name is misspelled", async ({ page, rpc }) => {
+  const { name } = await newCustomer(rpc, "ZZ Meridian Coffee");
   await page.goto("/");
   const { menu, input } = await openCommandMenu(page);
   await input.fill("customer merdian");
   await expect(menu.getByRole("group", { name: "Similar names" })).toContainText(name);
 });
 
-test("leaves out records the user can't open", async ({ browser, request }) => {
-  const { code, customerPo, orderNo } = await newOrder(request);
+test("leaves out records the user can't open", async ({ browser, rpc }) => {
+  const { code, customerPo, orderNo } = await newOrder(rpc);
   // The shop floor sees orders but not customers.
   const page = await pageAs(browser, ["shopfloor"]);
   try {
@@ -135,8 +131,8 @@ test("leaves out records the user can't open", async ({ browser, request }) => {
   }
 });
 
-test("Enter never opens results for text that has changed", async ({ page, request }) => {
-  const { code, name } = await newCustomer(request, "ZZ Late");
+test("Enter never opens results for text that has changed", async ({ page, rpc }) => {
+  const { code, name } = await newCustomer(rpc, "ZZ Late");
   await page.goto("/");
 
   // Holds every search for a longer text back until the test lets it go.
@@ -169,9 +165,9 @@ test("Enter never opens results for text that has changed", async ({ page, reque
 
 test("Enter pressed before the results are in opens the record with that number, not a name", async ({
   page,
-  request,
+  rpc,
 }) => {
-  const { name, orderNo } = await newOrder(request);
+  const { name, orderNo } = await newOrder(rpc);
   let release = () => {};
   let held = Promise.resolve();
   const hold = () => {

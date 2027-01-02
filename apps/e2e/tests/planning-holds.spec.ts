@@ -1,31 +1,31 @@
-import { type APIRequestContext, expect, type Page, test } from "@playwright/test";
-import { STAFF_STATE } from "./auth.ts";
+import type { Page } from "@playwright/test";
 import { businessDaysFromToday } from "./dates.ts";
-import { createTestMachine, newJob, rpc, testCode } from "./print-helpers.ts";
+import { expect, type Rpc, test } from "./fixtures.ts";
+import { createTestMachine, newJob, testCode } from "./print-helpers.ts";
 
 /**
  * What stops a job running, on the planning board: a hold with its reason, machines with no run
  * speed, and moving a broken-down machine's steps in one go. Also a finger on the board: a swipe
  * over a card scrolls, a card held for a moment is picked up. Made-up ZZ data only.
  */
-test.use({ storageState: STAFF_STATE, viewport: { width: 1600, height: 1000 } });
+test.use({ viewport: { width: 1600, height: 1000 } });
 
 /** Without Neon Realtime a screen asks every ten seconds whether anything changed. */
 const CATCH_UP = { timeout: 30_000 };
 
 /** A job whose one step is on `machineCode`, planned a few days out. */
-async function plannedJob(request: APIRequestContext, machineCode: string, operationCode?: string) {
-  const { woNo } = await newJob(request);
-  const job = await rpc<{ operations: ReadonlyArray<{ id: number }> }>(request, "getWorksOrder", {
+async function plannedJob(rpc: Rpc, machineCode: string, operationCode?: string) {
+  const { woNo } = await newJob(rpc);
+  const job = await rpc.getWorksOrder({
     woNo,
   });
   const operationId = job.operations[0]!.id;
-  await rpc(request, "updateJobOperation", {
+  await rpc.updateJobOperation({
     operationId,
     machineCode,
     ...(operationCode === undefined ? {} : { operationCode }),
   });
-  await rpc(request, "planOperation", { operationId, plannedOn: businessDaysFromToday(3) });
+  await rpc.planOperation({ operationId, plannedOn: businessDaysFromToday(3) });
   return { woNo, operationId };
 }
 
@@ -40,22 +40,22 @@ const card = (page: Page, machineCode: string, woNo: number) =>
 
 test("a job put on hold says why on the board, drops out of the ready ones, and is released", async ({
   page,
-  request,
+  rpc,
 }) => {
   test.slow();
-  const machineCode = await createTestMachine(request, {
+  const machineCode = await createTestMachine(rpc, {
     description: "ZZ hold press",
     runSpeed: 1000,
   });
-  const held = await plannedJob(request, machineCode);
-  const ready = await plannedJob(request, machineCode);
+  const held = await plannedJob(rpc, machineCode);
+  const ready = await plannedJob(rpc, machineCode);
   // Its second step waits for the first, so it can't run yet.
-  const next = await createTestMachine(request, { description: "ZZ hold gluer", runSpeed: 1000 });
-  await rpc(request, "addJobOperation", { woNo: ready.woNo, seq: 20, machineCode: next });
-  const job = await rpc<{ operations: ReadonlyArray<{ id: number }> }>(request, "getWorksOrder", {
+  const next = await createTestMachine(rpc, { description: "ZZ hold gluer", runSpeed: 1000 });
+  await rpc.addJobOperation({ woNo: ready.woNo, seq: 20, machineCode: next });
+  const job = await rpc.getWorksOrder({
     woNo: ready.woNo,
   });
-  await rpc(request, "planOperation", {
+  await rpc.planOperation({
     operationId: job.operations[1]!.id,
     plannedOn: businessDaysFromToday(4),
   });
@@ -112,10 +112,10 @@ test("a job put on hold says why on the board, drops out of the ready ones, and 
 
 test("a machine with no run speed is flagged on the plan, with the way to set it", async ({
   page,
-  request,
+  rpc,
 }) => {
-  const machineCode = await createTestMachine(request, { description: "ZZ speedless press" });
-  const { woNo } = await plannedJob(request, machineCode);
+  const machineCode = await createTestMachine(rpc, { description: "ZZ speedless press" });
+  const { woNo } = await plannedJob(rpc, machineCode);
 
   await page.goto("/planning");
   await expect(card(page, machineCode, woNo)).toContainText("No speed set");
@@ -136,23 +136,23 @@ test("a machine with no run speed is flagged on the plan, with the way to set it
   await expect(card(page, machineCode, woNo)).not.toContainText("No speed set");
 });
 
-test("moves every step of one machine to another in one go", async ({ page, request }) => {
+test("moves every step of one machine to another in one go", async ({ page, rpc }) => {
   test.slow();
   // Work moves between machines that do the same operation.
   const operationCode = testCode();
-  await rpc(request, "upsertReferenceCode", {
+  await rpc.upsertReferenceCode({
     kind: "operation_code",
     code: operationCode,
     description: `ZZ Printing ${operationCode}`,
   });
-  const broken = await createTestMachine(request, {
+  const broken = await createTestMachine(rpc, {
     description: "ZZ broken press",
     operationCode,
   });
-  const spare = await createTestMachine(request, { description: "ZZ spare press", operationCode });
-  const first = await plannedJob(request, broken, operationCode);
-  const second = await plannedJob(request, broken, operationCode);
-  const stays = await plannedJob(request, broken, operationCode);
+  const spare = await createTestMachine(rpc, { description: "ZZ spare press", operationCode });
+  const first = await plannedJob(rpc, broken, operationCode);
+  const second = await plannedJob(rpc, broken, operationCode);
+  const stays = await plannedJob(rpc, broken, operationCode);
 
   await page.goto("/planning");
   await expect(card(page, broken, first.woNo)).toBeVisible();
@@ -181,10 +181,10 @@ test.describe("on a tablet", () => {
 
   test("a swipe over a card scrolls the page; a card held for a moment is picked up", async ({
     page,
-    request,
+    rpc,
   }) => {
-    const machineCode = await createTestMachine(request, { description: "ZZ touch press" });
-    const { woNo } = await plannedJob(request, machineCode);
+    const machineCode = await createTestMachine(rpc, { description: "ZZ touch press" });
+    const { woNo } = await plannedJob(rpc, machineCode);
     await page.goto("/planning");
     const target = card(page, machineCode, woNo);
     await expect(target).toBeVisible();

@@ -1,7 +1,8 @@
-import { expect, type Page, test } from "@playwright/test";
+import type { Page } from "@playwright/test";
 import { signIn } from "./auth.ts";
 import { openCommandMenu } from "./command-menu.ts";
-import { newCustomer, rpc } from "./quotes-helpers.ts";
+import { expect, rpcOf, test } from "./fixtures.ts";
+import { newCustomer } from "./quotes-helpers.ts";
 
 /**
  * Compact view: each person turns it off or on for themselves,
@@ -14,14 +15,14 @@ test.use({ storageState: { cookies: [], origins: [] }, viewport: { width: 1440, 
 const signInFresh = async (page: Page, who: string) => {
   await signIn(page.request, `zz-e2e-compact-${who}@rlpackaging.ca`, ["admin"]);
   // Off, so the test sees it go on; a retry starts from the same place.
-  await rpc(page.request, "setCompactView", { compact: false });
+  await rpcOf(page.request).setCompactView({ compact: false });
 };
 
 /** Whether the page is drawn compact, once it has settled. */
 const expectCompact = async (page: Page, compact: boolean) => {
   const html = page.locator("html");
-  if (compact) await expect(html).toHaveAttribute("data-density", "compact", { timeout: 20_000 });
-  else await expect(html).not.toHaveAttribute("data-density", "compact", { timeout: 20_000 });
+  if (compact) await expect(html).toHaveAttribute("data-density", "compact");
+  else await expect(html).not.toHaveAttribute("data-density", "compact");
 };
 
 /** Clicks Compact view in the user menu, which shows it ticked (or not) first. */
@@ -37,13 +38,13 @@ const clickCompactView = async (page: Page, ticked: boolean) => {
 
 const rowHeight = async (page: Page) => {
   const row = page.getByRole("row").filter({ has: page.locator("td a[data-row-link]") });
-  await expect(row.first()).toBeVisible({ timeout: 20_000 });
+  await expect(row.first()).toBeVisible();
   return (await row.first().boundingBox())?.height ?? 0;
 };
 
-test("compact view makes rows shorter", async ({ page }) => {
+test("compact view makes rows shorter", async ({ page, rpc }) => {
   await signInFresh(page, "rows");
-  const { code } = await newCustomer(page.request);
+  const { code } = await newCustomer(rpc);
   const list = `/customers?q=${code}`;
 
   await page.goto(list);
@@ -77,7 +78,7 @@ test("the Ctrl-K menu and the user menu turn it on and off; the shop floor ignor
   await expectCompact(page, true);
 
   await page.goto("/floor");
-  await expect(page.locator("[data-floor]")).toBeVisible({ timeout: 20_000 });
+  await expect(page.locator("[data-floor]")).toBeVisible();
   await expect(page.locator("html")).not.toHaveAttribute("data-density", "compact");
 
   await page.goto("/customers");

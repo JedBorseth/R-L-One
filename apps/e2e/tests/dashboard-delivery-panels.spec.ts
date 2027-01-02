@@ -1,13 +1,14 @@
-import { type APIRequestContext, type Browser, expect, type Page, test } from "@playwright/test";
-import { type Role, STAFF_STATE, signIn } from "./auth.ts";
+import type { Browser, Page } from "@playwright/test";
+import { type Role, signIn } from "./auth.ts";
 import { businessDaysFromToday } from "./dates.ts";
-import { rpc, testCode } from "./quotes-helpers.ts";
+import { expect, type Rpc, rpcOf, test } from "./fixtures.ts";
+import { testCode } from "./quotes-helpers.ts";
 
 /**
  * The dashboard's Orders by stage and Supplier on-time panels, and a supplier's own on-time
  * figures. Made-up ZZ data only.
  */
-test.use({ storageState: STAFF_STATE, viewport: { width: 1600, height: 1000 } });
+test.use({ viewport: { width: 1600, height: 1000 } });
 
 // A cold dev server compiles the dashboard on its first visit.
 const FIRST_LOAD = 30_000;
@@ -19,30 +20,26 @@ async function someone(browser: Browser, name: string, role: Role, dashboard: st
   const page = await context.newPage();
   await signIn(page.request, `zz-e2e-panels-${name}@rlpackaging.ca`, [role]);
   // A retry starts from the default.
-  await rpc(page.request, "setMyDashboard", { dashboard, panels: null });
+  await rpcOf(page.request).setMyDashboard({ dashboard, panels: null });
   return page;
 }
 
 const heading = (page: Page, name: string) => page.getByRole("heading", { level: 2, name });
 
 /** A supplier with a line received on time, one received 3 days late and one overdue. */
-async function supplierWithDeliveries(request: APIRequestContext) {
+async function supplierWithDeliveries(rpc: Rpc) {
   const code = testCode(10);
   const name = `ZZ Late Mill ${code}`;
-  await rpc(request, "createSupplier", { code, name });
+  await rpc.createSupplier({ code, name });
   const line = async (dueOn: string, receive: boolean) => {
-    const po = await rpc<{ poNo: number; lines: ReadonlyArray<{ id: number }> }>(
-      request,
-      "createPurchaseOrder",
-      {
-        type: "sundry",
-        category: "sundries",
-        supplierCode: code,
-        lines: [{ description: "ZZ tape", quantity: 10, price: 1, dueOn }],
-      },
-    );
+    const po = await rpc.createPurchaseOrder({
+      type: "sundry",
+      category: "sundries",
+      supplierCode: code,
+      lines: [{ description: "ZZ tape", quantity: 10, price: 1, dueOn }],
+    });
     if (!receive) return;
-    await rpc(request, "receiveGoods", {
+    await rpc.receiveGoods({
       poNo: po.poNo,
       lines: [{ poLineId: po.lines[0]?.id, quantity: 10 }],
     });
@@ -55,24 +52,24 @@ async function supplierWithDeliveries(request: APIRequestContext) {
 
 test("Orders by stage writes out every stage and opens the list behind it", async ({
   browser,
-  request,
+  rpc,
 }) => {
   // An open order with nothing in stock or started.
   const customer = testCode();
-  await rpc(request, "createCustomer", { code: customer, name: `ZZ Stages ${customer}` });
-  const spec = await rpc<{ specNo: string }>(request, "createSpec", {
+  await rpc.createCustomer({ code: customer, name: `ZZ Stages ${customer}` });
+  const spec = await rpc.createSpec({
     customerCode: customer,
     description: "ZZ stages carton",
     length16ths: 293,
     width16ths: 200,
     depth16ths: 168,
   });
-  await rpc(request, "setSpecQtyBreaks", {
+  await rpc.setSpecQtyBreaks({
     specNo: spec.specNo,
     breaks: [{ quantity: 100, priceEach: 1.5 }],
   });
-  await rpc(request, "setSpecStatus", { specNo: spec.specNo, status: "approved" });
-  await rpc(request, "createOrderFromSpec", {
+  await rpc.setSpecStatus({ specNo: spec.specNo, status: "approved" });
+  await rpc.createOrderFromSpec({
     specNo: spec.specNo,
     quantity: 100,
     price: 1.5,
@@ -109,9 +106,9 @@ test("Orders by stage writes out every stage and opens the list behind it", asyn
 
 test("Supplier on-time ranks suppliers and leads to the supplier's own figures", async ({
   browser,
-  request,
+  rpc,
 }) => {
-  const supplier = await supplierWithDeliveries(request);
+  const supplier = await supplierWithDeliveries(rpc);
   const page = await someone(browser, "purchasing", "purchasing", "purchasing");
   try {
     await page.goto("/");

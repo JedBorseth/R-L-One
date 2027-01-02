@@ -1,15 +1,8 @@
-import { type APIRequestContext, expect, test } from "@playwright/test";
-import { STAFF_STATE } from "./auth.ts";
+import type { APIRequestContext } from "@playwright/test";
 import { businessToday } from "./dates.ts";
-import { createTestMachine, newJob, rpc } from "./print-helpers.ts";
+import { expect, type Rpc, rpcOf, test } from "./fixtures.ts";
+import { createTestMachine, newJob } from "./print-helpers.ts";
 
-/**
- * A booking on a step whose job sheet is not printed, or that nothing has reached yet, is warned
- * and booked anyway (PCKt003): the old system refuses it, RL One does not, by the owner's
- * decision of 2026-12-18 (docs/departures.md, "Booking rules"). The office's booking dialog,
- * batch bookings and the shop-floor tablet. Every record is a made-up ZZ one.
- */
-test.use({ storageState: STAFF_STATE });
 test.describe.configure({ timeout: 120_000 });
 
 interface Job {
@@ -17,14 +10,13 @@ interface Job {
   readonly operations: ReadonlyArray<{ readonly id: number; readonly bookedQty: number }>;
   readonly bookings: ReadonlyArray<{ readonly goodQty: number; readonly runHours: number }>;
 }
-const jobOf = (request: APIRequestContext, woNo: number) =>
-  rpc<Job>(request, "getWorksOrder", { woNo });
+const jobOf = (rpc: Rpc, woNo: number) => rpc.getWorksOrder({ woNo });
 
 /** An operator to book with, named after the job's customer. */
-async function operatorFor(request: APIRequestContext, code: string) {
+async function operatorFor(rpc: Rpc, code: string) {
   const operatorCode = `ZZOP${code.slice(-4)}`;
   const operator = `ZZ Operator ${code}`;
-  await rpc(request, "upsertReferenceCode", {
+  await rpc.upsertReferenceCode({
     kind: "operator",
     code: operatorCode,
     description: operator,
@@ -34,16 +26,14 @@ async function operatorFor(request: APIRequestContext, code: string) {
 
 test("the booking dialog warns that the job sheet is not printed, and books it", async ({
   page,
-  request,
+  rpc,
 }) => {
-  const { code, woNo } = await newJob(request);
-  const { operator } = await operatorFor(request, code);
+  const { code, woNo } = await newJob(rpc);
+  const { operator } = await operatorFor(rpc, code);
 
   await page.goto(`/production/${woNo}`);
-  await expect(page.getByRole("heading", { name: `Job ${woNo}` })).toBeVisible({
-    timeout: 30_000,
-  });
-  await expect(page.getByText("Loading…", { exact: true })).toBeHidden({ timeout: 30_000 });
+  await expect(page.getByRole("heading", { name: `Job ${woNo}` })).toBeVisible();
+  await expect(page.getByText("Loading…", { exact: true })).toBeHidden();
   await page.getByRole("button", { name: "Book production" }).first().click();
   const book = page.getByRole("dialog", { name: "Book production" });
   await expect(book.getByRole("heading", { name: "Book production" })).toBeVisible();
@@ -59,23 +49,21 @@ test("the booking dialog warns that the job sheet is not printed, and books it",
   // One press books it: no second question.
   await book.getByRole("button", { name: "Book", exact: true }).click();
   await expect(book).toBeHidden();
-  await expect.poll(async () => (await jobOf(request, woNo)).operations[0]!.bookedQty).toBe(100);
+  await expect.poll(async () => (await jobOf(rpc, woNo)).operations[0]!.bookedQty).toBe(100);
 });
 
 test("batch bookings warn on a line nothing has reached yet, and book it", async ({
   page,
-  request,
+  rpc,
 }) => {
-  const { code, woNo } = await newJob(request);
-  const { operator } = await operatorFor(request, code);
-  const second = await createTestMachine(request, { description: "ZZ test folder" });
-  await rpc(request, "addJobOperation", { woNo, seq: 20, machineCode: second });
-  await rpc(request, "markJobSheetPrinted", { woNo });
+  const { code, woNo } = await newJob(rpc);
+  const { operator } = await operatorFor(rpc, code);
+  const second = await createTestMachine(rpc, { description: "ZZ test folder" });
+  await rpc.addJobOperation({ woNo, seq: 20, machineCode: second });
+  await rpc.markJobSheetPrinted({ woNo });
 
   await page.goto("/bookings/batch");
-  await expect(page.getByRole("heading", { name: "Batch bookings", level: 1 })).toBeVisible({
-    timeout: 30_000,
-  });
+  await expect(page.getByRole("heading", { name: "Batch bookings", level: 1 })).toBeVisible();
   // The page renders on the server first: until React hydrates, typing is lost.
   await expect(async () => {
     await page.getByLabel("Job no.").fill(String(woNo));
@@ -85,7 +73,7 @@ test("batch bookings warn on a line nothing has reached yet, and book it", async
     });
   }).toPass({ timeout: 30_000 });
 
-  const [step10, step20] = (await jobOf(request, woNo)).operations;
+  const [step10, step20] = (await jobOf(rpc, woNo)).operations;
   const lines = page.getByRole("table", { name: "Batch lines" });
   // Step 10 is loaded by the printed sheet; step 20 waits for good from step 10.
   await expect(lines.locator(`[data-line="${step10!.id}"]`)).not.toContainText("book anyway?");
@@ -100,7 +88,7 @@ test("batch bookings warn on a line nothing has reached yet, and book it", async
   await expect(page.getByText("They are booked with the rest when you press Book.")).toBeVisible();
   await page.getByRole("button", { name: "Book 1 line" }).click();
   await expect(page.getByText("Booked 1 line")).toBeVisible();
-  const job = await jobOf(request, woNo);
+  const job = await jobOf(rpc, woNo);
   expect(job.operations[1]!.bookedQty).toBe(300);
   expect(job.operations[0]!.bookedQty).toBe(0);
 });
@@ -114,11 +102,10 @@ test.describe("the tablet", () => {
     for (let back = 0; back < 10; back++) {
       const day = new Date(`${today}T00:00:00Z`);
       day.setUTCDate(day.getUTCDate() - back);
-      const operations = await rpc<ReadonlyArray<{ id: number; plannedOn: string | null }>>(
-        request,
-        "planOperation",
-        { operationId, plannedOn: day.toISOString().slice(0, 10) },
-      );
+      const operations = await rpcOf(request).planOperation({
+        operationId,
+        plannedOn: day.toISOString().slice(0, 10),
+      });
       const plannedOn = operations.find((o) => o.id === operationId)?.plannedOn;
       if (plannedOn && plannedOn <= today) return;
     }
@@ -128,15 +115,16 @@ test.describe("the tablet", () => {
   test("warns that the job sheet is not printed when starting and stopping, and books it", async ({
     page,
     request,
+    rpc,
   }) => {
-    const { code, woNo, machineCode } = await newJob(request);
-    const { operator } = await operatorFor(request, code);
-    const operationId = (await jobOf(request, woNo)).operations[0]!.id;
+    const { code, woNo, machineCode } = await newJob(rpc);
+    const { operator } = await operatorFor(rpc, code);
+    const operationId = (await jobOf(rpc, woNo)).operations[0]!.id;
     await planToday(request, operationId);
 
     await page.goto(`/floor?machine=${machineCode}`);
     const list = page.getByRole("region", { name: "To run now" });
-    await expect(list).toContainText(String(woNo), { timeout: 30_000 });
+    await expect(list).toContainText(String(woNo));
     await expect(list).toContainText("Job sheet not printed");
     await list
       .getByRole("button")
@@ -162,7 +150,7 @@ test.describe("the tablet", () => {
     await stop.getByRole("textbox", { name: "Good" }).fill("250");
     await stop.getByRole("button", { name: "Stop and book" }).click();
     await expect(stop).toBeHidden();
-    const job = await jobOf(request, woNo);
+    const job = await jobOf(rpc, woNo);
     expect(job.operations[0]!.bookedQty).toBe(250);
   });
 });

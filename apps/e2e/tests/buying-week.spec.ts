@@ -1,9 +1,7 @@
-import { type APIRequestContext, expect, test } from "@playwright/test";
-import { STAFF_STATE } from "./auth.ts";
 import { businessDaysFromToday } from "./dates.ts";
-import { rpc, testCode } from "./quotes-helpers.ts";
+import { expect, type Rpc, test } from "./fixtures.ts";
+import { testCode } from "./quotes-helpers.ts";
 
-test.use({ storageState: STAFF_STATE });
 test.describe.configure({ timeout: 90_000 });
 
 /**
@@ -13,51 +11,46 @@ test.describe.configure({ timeout: 90_000 });
  */
 
 /** A sundry PO of 10 at $2.50 from a new supplier. */
-async function openPo(request: APIRequestContext) {
+async function openPo(rpc: Rpc) {
   const supplierCode = testCode(10);
-  await rpc(request, "createSupplier", { code: supplierCode, name: `ZZ Supplier ${supplierCode}` });
-  const po = await rpc<{ poNo: number; lines: ReadonlyArray<{ id: number }> }>(
-    request,
-    "createPurchaseOrder",
-    {
-      type: "sundry",
-      supplierCode,
-      lines: [
-        {
-          description: "ZZ stretch wrap",
-          quantity: 10,
-          unitCode: "EAC",
-          price: 2.5,
-          dueOn: businessDaysFromToday(3),
-        },
-      ],
-    },
-  );
+  await rpc.createSupplier({ code: supplierCode, name: `ZZ Supplier ${supplierCode}` });
+  const po = await rpc.createPurchaseOrder({
+    type: "sundry",
+    supplierCode,
+    lines: [
+      {
+        description: "ZZ stretch wrap",
+        quantity: 10,
+        unitCode: "EAC",
+        price: 2.5,
+        dueOn: businessDaysFromToday(3),
+      },
+    ],
+  });
   return { supplierCode, poNo: po.poNo, poLineId: po.lines[0]!.id };
 }
 
 test("sends back goods already credited without asking for the credit twice", async ({
   page,
-  request,
+  rpc,
 }) => {
   const today = businessDaysFromToday(0);
-  const { supplierCode, poNo, poLineId } = await openPo(request);
-  const grn = await rpc<{ grnNo: number; lines: ReadonlyArray<{ id: number }> }>(
-    request,
-    "receiveGoods",
-    { poNo, lines: [{ poLineId, quantity: 10, damagedQty: 4, damageNote: "ZZ wet" }] },
-  );
-  await rpc(request, "allocatePurchaseInvoice", {
+  const { supplierCode, poNo, poLineId } = await openPo(rpc);
+  const grn = await rpc.receiveGoods({
+    poNo,
+    lines: [{ poLineId, quantity: 10, damagedQty: 4, damageNote: "ZZ wet" }],
+  });
+  await rpc.allocatePurchaseInvoice({
     supplierCode,
     invoiceNo: `ZZINV-${testCode(8)}`,
     invoiceDate: today,
     receipts: [{ grnLineId: grn.lines[0]!.id }],
   });
-  const [damaged] = await rpc<ReadonlyArray<{ id: number }>>(request, "listPurchaseFollowUps", {
+  const [damaged] = await rpc.listPurchaseFollowUps({
     poNo,
     openOnly: true,
   });
-  await rpc(request, "recordSupplierCredit", {
+  await rpc.recordSupplierCredit({
     supplierCode,
     creditNo: `ZZCN-${testCode(8)}`,
     creditDate: today,
@@ -67,32 +60,32 @@ test("sends back goods already credited without asking for the credit twice", as
   await page.goto(`/goods-in/${grn.grnNo}`);
   await expect(
     page.getByText("Nothing from this receipt has gone back to the supplier."),
-  ).toBeVisible({ timeout: 30_000 });
+  ).toBeVisible();
   await page.getByRole("button", { name: "Return PO line 1 to supplier" }).click();
   const dialog = page.getByRole("dialog", { name: "Return to supplier" });
   await dialog.getByLabel("Quantity returned").fill("4");
   await dialog.getByLabel("Reason").fill("ZZ wet, credited");
   await dialog.getByRole("button", { name: "Return goods" }).click();
-  await expect(dialog).toBeHidden({ timeout: 30_000 });
+  await expect(dialog).toBeHidden();
   const returned = page.getByRole("row").filter({ hasText: "ZZ wet, credited" });
-  await expect(returned).toBeVisible({ timeout: 30_000 });
+  await expect(returned).toBeVisible();
   await expect(returned.getByRole("button", { name: /^Record the credit note/ })).toHaveCount(0);
 
   // Nothing is left to chase, and the order book says what was billed and given back.
-  expect(await rpc(request, "listPurchaseFollowUps", { poNo, openOnly: true })).toEqual([]);
+  expect(await rpc.listPurchaseFollowUps({ poNo, openOnly: true })).toEqual([]);
   await page.setViewportSize({ width: 1920, height: 1080 });
   await page.goto(`/po-lines?supplier=${supplierCode}&all=true`);
   const line = page.getByRole("row").filter({ hasText: `${poNo}/1` });
-  await expect(line).toContainText("$25.00", { timeout: 30_000 });
+  await expect(line).toContainText("$25.00");
   await expect(line).toContainText("$10.00");
 });
 
 test("keeps a bill for more than came, and lists it until the rest comes", async ({
   page,
-  request,
+  rpc,
 }) => {
-  const { supplierCode, poNo, poLineId } = await openPo(request);
-  const grn = await rpc<{ grnNo: number }>(request, "receiveGoods", {
+  const { supplierCode, poNo, poLineId } = await openPo(rpc);
+  const grn = await rpc.receiveGoods({
     poNo,
     lines: [{ poLineId, quantity: 6 }],
   });
@@ -100,7 +93,7 @@ test("keeps a bill for more than came, and lists it until the rest comes", async
 
   await page.goto(`/supplier-invoices/new?supplier=${supplierCode}`);
   const tick = page.getByRole("checkbox", { name: `Allocate GRN ${grn.grnNo} line 1` });
-  await expect(tick).toBeVisible({ timeout: 30_000 });
+  await expect(tick).toBeVisible();
   await page.getByLabel("Supplier invoice no.").fill(invoiceNo);
   await tick.click();
   await page.getByLabel(`Quantity to allocate, GRN ${grn.grnNo} line 1`).fill("10");
@@ -115,21 +108,15 @@ test("keeps a bill for more than came, and lists it until the rest comes", async
     .getByRole("checkbox", { name: "Yes, the supplier billed goods that have not come" })
     .click();
   await page.getByRole("button", { name: "Allocate invoice" }).click();
-  await expect(page.getByRole("heading", { name: `Supplier invoice ${invoiceNo}` })).toBeVisible({
-    timeout: 30_000,
-  });
+  await expect(page.getByRole("heading", { name: `Supplier invoice ${invoiceNo}` })).toBeVisible();
 
   // One list has what is billed and not here, and what is here and not billed.
-  const other = await rpc<{ poNo: number; lines: ReadonlyArray<{ id: number }> }>(
-    request,
-    "createPurchaseOrder",
-    {
-      type: "sundry",
-      supplierCode,
-      lines: [{ description: "ZZ tape", quantity: 2, unitCode: "EAC", price: 7 }],
-    },
-  );
-  await rpc(request, "receiveGoods", {
+  const other = await rpc.createPurchaseOrder({
+    type: "sundry",
+    supplierCode,
+    lines: [{ description: "ZZ tape", quantity: 2, unitCode: "EAC", price: 7 }],
+  });
+  await rpc.receiveGoods({
     poNo: other.poNo,
     lines: [{ poLineId: other.lines[0]!.id, quantity: 2 }],
   });
@@ -139,31 +126,29 @@ test("keeps a bill for more than came, and lists it until the rest comes", async
     page.getByRole("heading", { name: "Unmatched receipts and supplier invoices", level: 1 }),
   ).toBeVisible();
   const ahead = page.getByRole("row").filter({ hasText: `${poNo}/1` });
-  await expect(ahead).toContainText(invoiceNo, { timeout: 30_000 });
+  await expect(ahead).toContainText(invoiceNo);
   await expect(ahead).toContainText("$10.00");
   await expect(page.getByRole("row").filter({ hasText: `${other.poNo}/1` })).toContainText(
     "$14.00",
   );
 
   // The rest comes: it is on the invoice already, so nothing waits on either side.
-  await rpc(request, "receiveGoods", { poNo, lines: [{ poLineId, quantity: 4 }] });
+  await rpc.receiveGoods({ poNo, lines: [{ poLineId, quantity: 4 }] });
   await page.goto(report);
-  await expect(page.getByRole("row").filter({ hasText: `${other.poNo}/1` })).toBeVisible({
-    timeout: 30_000,
-  });
+  await expect(page.getByRole("row").filter({ hasText: `${other.poNo}/1` })).toBeVisible();
   await expect(ahead).toHaveCount(0);
-  expect(await rpc(request, "listPurchaseFollowUps", { poNo, openOnly: true })).toEqual([]);
+  expect(await rpc.listPurchaseFollowUps({ poNo, openOnly: true })).toEqual([]);
 });
 
 test("asks two mills for a board price, compares them, and buys from the one picked", async ({
   page,
-  request,
+  rpc,
 }) => {
   const tag = testCode(8);
   const mills = ["A", "B"].map((x) => ({ code: `${tag}${x}`, name: `ZZ Mill ${tag} ${x}` }));
-  for (const mill of mills) await rpc(request, "createSupplier", mill);
+  for (const mill of mills) await rpc.createSupplier(mill);
   const grade = `ZZ ${tag} C`;
-  const material = await rpc<{ id: number }>(request, "createMaterial", {
+  const material = await rpc.createMaterial({
     grade,
     description: "ZZ e2e priced board",
     ect: 32,
@@ -190,20 +175,16 @@ test("asks two mills for a board price, compares them, and buys from the one pic
   await ask.getByLabel("Length (in)").fill("96");
   await ask.getByLabel("Quantities (sheets)").fill("500");
   await ask.getByRole("button", { name: "Make 2 requests" }).click();
-  await expect(page).toHaveURL(/\/supplier-requests\/\d+$/, { timeout: 30_000 });
+  await expect(page).toHaveURL(/\/supplier-requests\/\d+$/);
 
   // The other mill's answer, then this one's typed on its page.
   const requestTo = async (mill: { code: string }) => {
-    const [made] = await rpc<ReadonlyArray<{ requestNo: number }>>(
-      request,
-      "listSupplierRequests",
-      { supplierCode: mill.code },
-    );
+    const [made] = await rpc.listSupplierRequests({ supplierCode: mill.code });
     return made!.requestNo;
   };
   const first = await requestTo(mills[0]!);
   const second = await requestTo(mills[1]!);
-  await rpc(request, "recordSupplierRequestReply", {
+  await rpc.recordSupplierRequestReply({
     requestNo: second,
     prices: [{ seq: 1, price: 88.5 }],
   });
@@ -211,17 +192,17 @@ test("asks two mills for a board price, compares them, and buys from the one pic
   await page.getByLabel(/^Price at 500/).fill("95");
   await page.getByRole("button", { name: "Save reply" }).click();
   const compared = page.getByRole("table", { name: "Suppliers side by side" });
-  await expect(compared).toContainText("$95.00", { timeout: 30_000 });
+  await expect(compared).toContainText("$95.00");
   await expect(compared.getByRole("cell").filter({ hasText: "Lowest" })).toContainText("$88.50");
 
   await compared.getByRole("button", { name: `Raise PO to ${mills[1]!.name}` }).click();
   const order = page.getByRole("dialog", { name: `Raise a PO to ${mills[1]!.name}` });
   // 500 sheets of 32 ft² are 16 MSF.
-  await expect(order).toContainText("$1,416.00", { timeout: 30_000 });
+  await expect(order).toContainText("$1,416.00");
   await order.getByRole("button", { name: "Raise PO" }).click();
-  await expect(page).toHaveURL(/\/purchasing\/\d+$/, { timeout: 30_000 });
+  await expect(page).toHaveURL(/\/purchasing\/\d+$/);
   const poNo = Number(page.url().split("/").pop());
-  expect(await rpc<Record<string, unknown>>(request, "getPurchaseOrder", { poNo })).toMatchObject({
+  expect(await rpc.getPurchaseOrder({ poNo })).toMatchObject({
     supplierCode: mills[1]!.code,
     supplierRequestNo: second,
     lines: [{ quantity: 500, price: 88.5 }],
@@ -233,14 +214,10 @@ test("asks two mills for a board price, compares them, and buys from the one pic
   await expect(page.getByRole("button", { name: "Save", exact: true })).toHaveCount(0);
   await page.goto("/purchasing");
   await page.getByPlaceholder(/^Search PO/).fill(`ZZACK-${tag}`);
-  await expect(page.getByRole("row").filter({ hasText: String(poNo) })).toBeVisible({
-    timeout: 30_000,
-  });
+  await expect(page.getByRole("row").filter({ hasText: String(poNo) })).toBeVisible();
 
   // The price is the mill's from now on.
-  const prices = await rpc<
-    ReadonlyArray<{ supplierCode: string; bands: ReadonlyArray<{ pricePerMsf: number }> }>
-  >(request, "listSupplierMaterials", { materialId: material.id });
+  const prices = await rpc.listSupplierMaterials({ materialId: material.id });
   expect(prices.find((p) => p.supplierCode === mills[1]!.code)?.bands).toContainEqual(
     expect.objectContaining({ pricePerMsf: 88.5 }),
   );

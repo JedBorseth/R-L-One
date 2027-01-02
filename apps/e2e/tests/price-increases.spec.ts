@@ -1,31 +1,29 @@
-import { type APIRequestContext, expect, type Page, test } from "@playwright/test";
-import { STAFF_STATE } from "./auth.ts";
+import type { Page } from "@playwright/test";
+import { expect, type Rpc, test } from "./fixtures.ts";
 import { downloadPdf } from "./pdf-text.ts";
-import { retirePriceBook, rpc, testCode } from "./quotes-helpers.ts";
-
-test.use({ storageState: STAFF_STATE });
+import { retirePriceBook, testCode } from "./quotes-helpers.ts";
 
 const booksToRetire: Array<string> = [];
 const increasesToUndo: Array<number> = [];
 
-test.afterEach(async ({ request }) => {
+test.afterEach(async ({ rpc }) => {
   while (increasesToUndo.length > 0) {
     const id = increasesToUndo.pop();
     if (id !== undefined) {
-      await rpc(request, "undoPriceIncrease", { id }).catch(() => {});
+      await rpc.undoPriceIncrease({ id }).catch(() => {});
     }
   }
   while (booksToRetire.length > 0) {
     const code = booksToRetire.pop();
-    if (code) await retirePriceBook(request, code);
+    if (code) await retirePriceBook(rpc, code);
   }
 });
 
 /** A made-up price book: one tier, one grade at $100/MSF, a $10/MSF adder, a $50 set-up. */
-async function newBook(request: APIRequestContext) {
+async function newBook(rpc: Rpc) {
   const code = testCode();
   const name = `ZZ Board ${code}`;
-  await rpc(request, "upsertPriceBook", {
+  await rpc.upsertPriceBook({
     code,
     name,
     currency: "CAD",
@@ -54,51 +52,46 @@ async function newBook(request: APIRequestContext) {
 }
 
 /** A customer (or prospect) with one approved spec: 500+ at $2.00, 2,000+ at $1.50. */
-async function newCustomerWithSpec(
-  request: APIRequestContext,
-  accountType: "customer" | "prospect" = "customer",
-) {
+async function newCustomerWithSpec(rpc: Rpc, accountType: "customer" | "prospect" = "customer") {
   const code = testCode();
   const name = `ZZ Increase ${code}`;
-  await rpc(request, "createCustomer", { code, name, accountType });
-  const spec = await rpc<{ specNo: string }>(request, "createSpec", {
+  await rpc.createCustomer({ code, name, accountType });
+  const spec = await rpc.createSpec({
     customerCode: code,
     description: `ZZ item ${code}`,
     length16ths: 160,
     width16ths: 160,
     depth16ths: 160,
   });
-  await rpc(request, "setSpecQtyBreaks", {
+  await rpc.setSpecQtyBreaks({
     specNo: spec.specNo,
     breaks: [
       { quantity: 500, priceEach: 2 },
       { quantity: 2000, priceEach: 1.5 },
     ],
   });
-  await rpc(request, "setSpecStatus", { specNo: spec.specNo, status: "approved" });
+  await rpc.setSpecStatus({ specNo: spec.specNo, status: "approved" });
   return { code, name, specNo: spec.specNo };
 }
 
 async function openIncreases(page: Page) {
   await page.goto("/price-increases");
   await expect(page.getByRole("heading", { name: "Price increases", level: 1 })).toBeVisible();
-  await expect(page.getByPlaceholder("Search increases…")).toBeVisible({ timeout: 30_000 });
+  await expect(page.getByPlaceholder("Search increases…")).toBeVisible();
 }
 
 /** Opens the book on Setup › Board prices and checks the grid and adder prices. */
 async function expectBookPrices(page: Page, code: string, grade: string, adder: string) {
   await page.goto(`/setup/board-prices?book=${code}`);
-  await expect(page.getByRole("textbox", { name: "ZZ 32 ECT All orders" })).toHaveValue(grade, {
-    timeout: 30_000,
-  });
+  await expect(page.getByRole("textbox", { name: "ZZ 32 ECT All orders" })).toHaveValue(grade);
   await page.getByRole("tab", { name: /Adders/ }).click();
   await expect(page.getByRole("textbox", { name: "ZZ coating per MSF" })).toHaveValue(adder);
 }
 
-test("a supplier increase raises a price book and undo puts it back", async ({ page, request }) => {
+test("a supplier increase raises a price book and undo puts it back", async ({ page, rpc }) => {
   // A long flow over several screens: give a cold dev server time.
   test.slow();
-  const book = await newBook(request);
+  const book = await newBook(rpc);
   await openIncreases(page);
 
   await page.getByRole("button", { name: "Supplier increase" }).click();
@@ -143,12 +136,12 @@ test("a supplier increase raises a price book and undo puts it back", async ({ p
 
 test("board prices shows a supplier increase applied after navigating in the app", async ({
   page,
-  request,
+  rpc,
 }) => {
   // A long flow over several screens: give a cold dev server time.
   test.slow();
-  const book = await newBook(request);
-  const increase = await rpc<{ id: number }>(request, "savePriceIncrease", {
+  const book = await newBook(rpc);
+  const increase = await rpc.savePriceIncrease({
     kind: "supplier",
     name: `ZZ ${book.code} 5%`,
     effectiveDate: "2026-12-01",
@@ -184,11 +177,11 @@ test("board prices shows a supplier increase applied after navigating in the app
 
 test("a customer increase raises a customer's item prices, prints letters, and undoes", async ({
   page,
-  request,
+  rpc,
 }) => {
   // A long flow over several screens: give a cold dev server time.
   test.slow();
-  const customer = await newCustomerWithSpec(request);
+  const customer = await newCustomerWithSpec(rpc);
   const name = `ZZ increase ${customer.code}`;
   await openIncreases(page);
 
@@ -258,7 +251,7 @@ test("a customer increase raises a customer's item prices, prints letters, and u
     /^Price adjustment effective /,
   );
   await email.getByRole("textbox", { name: "To", exact: true }).fill("zz.letters@example.com");
-  await expect(email.locator("iframe")).toBeVisible({ timeout: 30_000 });
+  await expect(email.locator("iframe")).toBeVisible();
   await email.getByRole("button", { name: "Send email" }).click();
   await expect(email.getByRole("alert")).toContainText("Not sent: email isn't set up here");
   await email.getByRole("button", { name: "Cancel" }).click();
@@ -294,13 +287,13 @@ test("a customer increase raises a customer's item prices, prints letters, and u
 
 test("an approved increase prices new orders, and a line can be rolled back to the old price", async ({
   page,
-  request,
+  rpc,
 }) => {
   test.slow();
-  const customer = await newCustomerWithSpec(request);
+  const customer = await newCustomerWithSpec(rpc);
   // In effect from today, so an order entered now takes the new prices.
   const today = new Date().toLocaleDateString("en-CA", { timeZone: "America/Vancouver" });
-  const increase = await rpc<{ id: number; name: string }>(request, "savePriceIncrease", {
+  const increase = await rpc.savePriceIncrease({
     kind: "customer",
     name: `ZZ in effect ${customer.code}`,
     effectiveDate: today,
@@ -308,11 +301,8 @@ test("an approved increase prices new orders, and a line can be rolled back to t
     customers: [{ customerCode: customer.code, pct: 10, reason: "" }],
   });
   increasesToUndo.push(increase.id);
-  await rpc(request, "applyPriceIncrease", { id: increase.id });
-  const { order, line } = await rpc<{
-    order: { orderNo: number };
-    line: { price: number; lineNo: number };
-  }>(request, "createOrderFromSpec", {
+  await rpc.applyPriceIncrease({ id: increase.id });
+  const { order, line } = await rpc.createOrderFromSpec({
     specNo: customer.specNo,
     quantity: 500,
     dueOn: "2034-01-15",
@@ -321,7 +311,7 @@ test("an approved increase prices new orders, and a line can be rolled back to t
 
   // The increase lists the order at its new price; roll it back as an exception.
   await page.goto(`/price-increases/${increase.id}`);
-  await expect(page.getByText("In effect", { exact: true })).toBeVisible({ timeout: 30_000 });
+  await expect(page.getByText("In effect", { exact: true })).toBeVisible();
   const panel = page
     .locator("section")
     .filter({ has: page.getByRole("heading", { name: "Orders at the new prices" }) });
@@ -351,17 +341,17 @@ test("an approved increase prices new orders, and a line can be rolled back to t
 
 test("Customer prices keeps today's price until an approved increase starts", async ({
   page,
-  request,
+  rpc,
 }) => {
   test.slow();
-  const customer = await newCustomerWithSpec(request);
+  const customer = await newCustomerWithSpec(rpc);
   // The first order starts the customer's price list, at what it paid.
-  await rpc(request, "createOrderFromSpec", {
+  await rpc.createOrderFromSpec({
     specNo: customer.specNo,
     quantity: 500,
     dueOn: "2034-01-15",
   });
-  const increase = await rpc<{ id: number }>(request, "savePriceIncrease", {
+  const increase = await rpc.savePriceIncrease({
     kind: "customer",
     name: `ZZ to come ${customer.code}`,
     effectiveDate: "2098-06-01",
@@ -369,34 +359,34 @@ test("Customer prices keeps today's price until an approved increase starts", as
     customers: [{ customerCode: customer.code, pct: 10, reason: "" }],
   });
   increasesToUndo.push(increase.id);
-  await rpc(request, "applyPriceIncrease", { id: increase.id });
+  await rpc.applyPriceIncrease({ id: increase.id });
 
   await page.goto(`/prices?customer=${customer.code}`);
   const row = page
     .getByRole("row")
     .filter({ has: page.getByRole("button", { name: `Edit prices for ${customer.specNo}` }) });
-  await expect(row).toContainText("$2.000 ($2.200 from 06/01/98) on the first order", {
-    timeout: 30_000,
-  });
+  await expect(row).toContainText("$2.000 ($2.200 from 06/01/98) on the first order");
 });
 
 test("open orders entered before an increase are raised from its list, or kept as an exception", async ({
   page,
-  request,
+  rpc,
 }) => {
   test.slow();
-  const customer = await newCustomerWithSpec(request);
+  const customer = await newCustomerWithSpec(rpc);
   const enter = (price?: number) =>
-    rpc<{ order: { orderNo: number } }>(request, "createOrderFromSpec", {
-      specNo: customer.specNo,
-      quantity: 500,
-      dueOn: "2034-01-15",
-      orderDate: "2026-01-05",
-      ...(price === undefined ? {} : { price }),
-    }).then((r) => r.order.orderNo);
+    rpc
+      .createOrderFromSpec({
+        specNo: customer.specNo,
+        quantity: 500,
+        dueOn: "2034-01-15",
+        orderDate: "2026-01-05",
+        ...(price === undefined ? {} : { price }),
+      })
+      .then((r) => r.order.orderNo);
   const [raised, kept, typed] = [await enter(), await enter(), await enter(2.1)];
   const today = new Date().toLocaleDateString("en-CA", { timeZone: "America/Vancouver" });
-  const increase = await rpc<{ id: number; name: string }>(request, "savePriceIncrease", {
+  const increase = await rpc.savePriceIncrease({
     kind: "customer",
     name: `ZZ open orders ${customer.code}`,
     effectiveDate: today,
@@ -404,7 +394,7 @@ test("open orders entered before an increase are raised from its list, or kept a
     customers: [{ customerCode: customer.code, pct: 10, reason: "" }],
   });
   increasesToUndo.push(increase.id);
-  await rpc(request, "applyPriceIncrease", { id: increase.id });
+  await rpc.applyPriceIncrease({ id: increase.id });
 
   // The list of increases says which one has orders to go through.
   await openIncreases(page);
@@ -417,7 +407,7 @@ test("open orders entered before an increase are raised from its list, or kept a
     .filter({ has: page.getByRole("heading", { name: "Open orders to raise" }) });
   const tick = (orderNo: number) =>
     panel.getByRole("checkbox", { name: `Select order ${orderNo} line 1` });
-  await expect(tick(raised)).toBeChecked({ timeout: 30_000 });
+  await expect(tick(raised)).toBeChecked();
   // A price typed on the order is nobody's to raise but whoever goes through the list.
   await expect(tick(typed)).not.toBeChecked();
 
@@ -441,19 +431,19 @@ test("open orders entered before an increase are raised from its list, or kept a
 
   await page.goto(`/orders/${raised}`);
   const line = page.getByRole("row").filter({ hasText: customer.specNo });
-  await expect(line).toContainText("$2.20", { timeout: 30_000 });
+  await expect(line).toContainText("$2.20");
   await page.goto(`/orders/${kept}`);
-  await expect(line).toContainText("$2.00", { timeout: 30_000 });
+  await expect(line).toContainText("$2.00");
 });
 
 test("a past increase recorded only shows on a reorder with the last order's price", async ({
   page,
-  request,
+  rpc,
 }) => {
   test.slow();
-  const customer = await newCustomerWithSpec(request);
+  const customer = await newCustomerWithSpec(rpc);
   // Last ordered years ago, at the 500 break's $2.00.
-  const { order } = await rpc<{ order: { orderNo: number } }>(request, "createOrderFromSpec", {
+  const { order } = await rpc.createOrderFromSpec({
     specNo: customer.specNo,
     quantity: 500,
     dueOn: "2022-03-15",
@@ -492,9 +482,7 @@ test("a past increase recorded only shows on a reorder with the last order's pri
   // The item keeps its prices and shows the last order with the increase since.
   await page.goto(`/specs/${customer.specNo}`);
   const breaks = page.getByRole("table").filter({ hasText: "Price each" });
-  await expect(breaks.getByRole("row").filter({ hasText: "500+" })).toContainText("$2.00", {
-    timeout: 30_000,
-  });
+  await expect(breaks.getByRole("row").filter({ hasText: "500+" })).toContainText("$2.00");
   const last = page.getByRole("note", { name: "Last order" });
   await expect(last).toContainText("Last ordered");
   await expect(last.getByRole("link", { name: String(order.orderNo) })).toBeVisible();
@@ -513,11 +501,11 @@ test("a past increase recorded only shows on a reorder with the last order's pri
   await expect(line.getByLabel("Price each")).toHaveValue("2.1");
 });
 
-test("an item's breaks carry a minimum order value", async ({ page, request }) => {
-  const customer = await newCustomerWithSpec(request);
+test("an item's breaks carry a minimum order value", async ({ page, rpc }) => {
+  const customer = await newCustomerWithSpec(rpc);
   await page.goto(`/specs/${customer.specNo}`);
   const breaks = page.getByRole("table").filter({ hasText: "Min. order" });
-  await expect(breaks).toBeVisible({ timeout: 30_000 });
+  await expect(breaks).toBeVisible();
   await page.getByRole("button", { name: "Minimums" }).click();
   const dialog = page.getByRole("dialog", { name: "Minimum order values" });
   await dialog.getByRole("textbox", { name: "Minimum order value at 500" }).fill("1200");
@@ -528,12 +516,12 @@ test("an item's breaks carry a minimum order value", async ({ page, request }) =
 
 test("a supplier increase raises only the grades picked, rounded up to the dollar", async ({
   page,
-  request,
+  rpc,
 }) => {
   test.slow();
   const code = testCode();
   const name = `ZZ Board ${code}`;
-  await rpc(request, "upsertPriceBook", {
+  await rpc.upsertPriceBook({
     code,
     name,
     currency: "CAD",
@@ -607,12 +595,12 @@ test("a supplier increase raises only the grades picked, rounded up to the dolla
 
 test("a customer increase can include prospects and be limited to live items", async ({
   page,
-  request,
+  rpc,
 }) => {
   test.slow();
-  const prospect = await newCustomerWithSpec(request, "prospect");
+  const prospect = await newCustomerWithSpec(rpc, "prospect");
   const name = `ZZ limits ${prospect.code}`;
-  const increase = await rpc<{ id: number }>(request, "savePriceIncrease", {
+  const increase = await rpc.savePriceIncrease({
     kind: "customer",
     name,
     effectiveDate: "2099-01-01",
@@ -621,7 +609,7 @@ test("a customer increase can include prospects and be limited to live items", a
   });
   increasesToUndo.push(increase.id);
   await page.goto(`/price-increases/${increase.id}`);
-  await expect(page.getByRole("heading", { name, level: 1 })).toBeVisible({ timeout: 30_000 });
+  await expect(page.getByRole("heading", { name, level: 1 })).toBeVisible();
 
   // Prospects are left out of the picker until the increase includes them.
   await page.getByRole("button", { name: "Add customer" }).click();

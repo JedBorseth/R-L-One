@@ -1,50 +1,24 @@
-import { type APIRequestContext, expect, test } from "@playwright/test";
-import { STAFF_STATE } from "./auth.ts";
 import { businessDaysFromToday } from "./dates.ts";
+import { expect, type Rpc, test } from "./fixtures.ts";
 import { testCode } from "./test-codes.ts";
 
-test.use({ storageState: STAFF_STATE });
-
-/** Calls a staff RPC with the signed-in cookies and returns its success value. */
-async function rpc<A = unknown>(
-  request: APIRequestContext,
-  tag: string,
-  payload: unknown,
-): Promise<A> {
-  const response = await request.post("/rpc", {
-    headers: { "content-type": "application/json" },
-    data: { _tag: "Request", id: "1", tag, payload, headers: [] },
-  });
-  const body = await response.text();
-  const messages = JSON.parse(body) as Array<{
-    _tag: string;
-    exit?: { _tag: string; value?: unknown; cause?: unknown };
-  }>;
-  const exit = messages.find((m) => m._tag === "Exit")?.exit;
-  if (exit?._tag !== "Success") throw new Error(`${tag} failed: ${body}`);
-  return exit.value as A;
-}
-
 /** A customer's approved box, ordered with a job: the box was drawn 18 5/16" long. */
-async function orderedBox(request: APIRequestContext) {
+async function orderedBox(rpc: Rpc) {
   const code = testCode();
-  await rpc(request, "createCustomer", { code, name: `ZZ Item change ${code}` });
-  const spec = await rpc<{ specNo: string }>(request, "createSpec", {
+  await rpc.createCustomer({ code, name: `ZZ Item change ${code}` });
+  const spec = await rpc.createSpec({
     customerCode: code,
     description: "ZZ test RSC",
     length16ths: 293,
     width16ths: 200,
     depth16ths: 168,
   });
-  await rpc(request, "setSpecQtyBreaks", {
+  await rpc.setSpecQtyBreaks({
     specNo: spec.specNo,
     breaks: [{ quantity: 100, priceEach: 1.5 }],
   });
-  await rpc(request, "setSpecStatus", { specNo: spec.specNo, status: "approved" });
-  const created = await rpc<{
-    order: { orderNo: number };
-    line: { worksOrderNo: number | null };
-  }>(request, "createOrderFromSpec", {
+  await rpc.setSpecStatus({ specNo: spec.specNo, status: "approved" });
+  const created = await rpc.createOrderFromSpec({
     specNo: spec.specNo,
     quantity: 1000,
     price: 1.5,
@@ -58,15 +32,12 @@ async function orderedBox(request: APIRequestContext) {
   };
 }
 
-test("puts a line on the corrected version, and offers its job sheet", async ({
-  page,
-  request,
-}) => {
-  const { specNo, orderNo, woNo } = await orderedBox(request);
+test("puts a line on the corrected version, and offers its job sheet", async ({ page, rpc }) => {
+  const { specNo, orderNo, woNo } = await orderedBox(rpc);
   // The fix is made as a new version, approved.
-  await rpc(request, "raiseSpecVersion", { specNo, versionReason: "ZZ wrong length" });
-  await rpc(request, "updateSpecVersion", { specNo, versionNo: 2, length16ths: 300 });
-  await rpc(request, "setSpecStatus", { specNo, versionNo: 2, status: "approved" });
+  await rpc.raiseSpecVersion({ specNo, versionReason: "ZZ wrong length" });
+  await rpc.updateSpecVersion({ specNo, versionNo: 2, length16ths: 300 });
+  await rpc.setSpecStatus({ specNo, versionNo: 2, status: "approved" });
 
   await page.goto(`/orders/${orderNo}`);
   await expect(page.getByRole("heading", { level: 1 })).toContainText(String(orderNo));
@@ -88,9 +59,9 @@ test("puts a line on the corrected version, and offers its job sheet", async ({
   await expect(page.getByRole("row").filter({ hasText: `${specNo}.1` })).toBeVisible();
 });
 
-test("cancelling a line whose job made boxes asks where they go", async ({ page, request }) => {
-  const { orderNo, woNo } = await orderedBox(request);
-  await rpc(request, "bookToStock", { woNo, quantity: 250, reason: "ZZ e2e made wrong" });
+test("cancelling a line whose job made boxes asks where they go", async ({ page, rpc }) => {
+  const { orderNo, woNo } = await orderedBox(rpc);
+  await rpc.bookToStock({ woNo, quantity: 250, reason: "ZZ e2e made wrong" });
 
   await page.goto(`/orders/${orderNo}`);
   await expect(page.getByRole("heading", { level: 1 })).toContainText(String(orderNo));

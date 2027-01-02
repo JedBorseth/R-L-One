@@ -1,66 +1,47 @@
-import { type APIRequestContext, expect, type Locator, type Page, test } from "@playwright/test";
-import { STAFF_STATE } from "./auth.ts";
+import type { Locator, Page } from "@playwright/test";
 import { businessDaysFromToday, businessToday } from "./dates.ts";
 import { drop } from "./drag.ts";
+import { expect, type Rpc, test } from "./fixtures.ts";
 import { createTestMachine } from "./print-helpers.ts";
 import { testCode } from "./test-codes.ts";
 
 // Wide enough for the whole week and the drawer side by side.
-test.use({ storageState: STAFF_STATE, viewport: { width: 1800, height: 1000 } });
-
-/** Calls a staff RPC with the signed-in cookies and returns its success value. */
-async function rpc<A = unknown>(
-  request: APIRequestContext,
-  tag: string,
-  payload: unknown,
-): Promise<A> {
-  const response = await request.post("/rpc", {
-    headers: { "content-type": "application/json" },
-    data: { _tag: "Request", id: "1", tag, payload, headers: [] },
-  });
-  const body = await response.text();
-  const messages = JSON.parse(body) as Array<{
-    _tag: string;
-    exit?: { _tag: string; value?: unknown };
-  }>;
-  const exit = messages.find((m) => m._tag === "Exit")?.exit;
-  if (exit?._tag !== "Success") throw new Error(`${tag} failed: ${body}`);
-  return exit.value as A;
-}
+test.use({ viewport: { width: 1800, height: 1000 } });
 
 /**
  * A ZZ customer's order line (which raises a works order) with one operation on `machineCode`.
  * New jobs start unplanned, in the board's drawer.
  */
-async function newJob(request: APIRequestContext, machineCode: string) {
+async function newJob(rpc: Rpc, machineCode: string) {
   const code = testCode();
-  await rpc(request, "createCustomer", { code, name: `ZZ Planning ${code}` });
-  const spec = await rpc<{ specNo: string }>(request, "createSpec", {
+  await rpc.createCustomer({ code, name: `ZZ Planning ${code}` });
+  const spec = await rpc.createSpec({
     customerCode: code,
     description: "ZZ planning carton",
     length16ths: 293,
     width16ths: 200,
     depth16ths: 168,
   });
-  await rpc(request, "setSpecQtyBreaks", {
+  await rpc.setSpecQtyBreaks({
     specNo: spec.specNo,
     breaks: [{ quantity: 100, priceEach: 1.5 }],
   });
-  await rpc(request, "setSpecStatus", { specNo: spec.specNo, status: "approved" });
-  const created = await rpc<{ line: { worksOrderNo: number | null } }>(
-    request,
-    "createOrderFromSpec",
-    { specNo: spec.specNo, quantity: 1000, price: 1.5, dueOn: businessDaysFromToday(14) },
-  );
+  await rpc.setSpecStatus({ specNo: spec.specNo, status: "approved" });
+  const created = await rpc.createOrderFromSpec({
+    specNo: spec.specNo,
+    quantity: 1000,
+    price: 1.5,
+    dueOn: businessDaysFromToday(14),
+  });
   const woNo = created.line.worksOrderNo;
   if (woNo === null) throw new Error("the order line raised no works order");
-  await rpc(request, "addJobOperation", { woNo, seq: 10, machineCode });
+  await rpc.addJobOperation({ woNo, seq: 10, machineCode });
   return woNo;
 }
 
 /** A made-up machine. */
-const newMachine = (request: APIRequestContext) =>
-  createTestMachine(request, { description: "ZZ planning press", operators: 2 });
+const newMachine = (rpc: Rpc) =>
+  createTestMachine(rpc, { description: "ZZ planning press", operators: 2 });
 
 /** Monday of next week, so every day on the board is in the future. */
 const nextMonday = () => {
@@ -107,13 +88,13 @@ const jobsIn = async (cell: Locator) =>
 
 test("plans jobs from the drawer by drag and drop, orders the day and unschedules", async ({
   page,
-  request,
+  rpc,
 }) => {
   // Two jobs, five drags and a reload on a dev server.
   test.setTimeout(90_000);
-  const machineCode = await newMachine(request);
-  const first = await newJob(request, machineCode);
-  const second = await newJob(request, machineCode);
+  const machineCode = await newMachine(rpc);
+  const first = await newJob(rpc, machineCode);
+  const second = await newJob(rpc, machineCode);
 
   await page.goto(`/planning?layout=calendar&week=${nextMonday()}`);
   await expect(page.getByRole("heading", { name: "Planning", level: 1 })).toBeVisible();
@@ -164,11 +145,11 @@ test("plans jobs from the drawer by drag and drop, orders the day and unschedule
   ).toBeVisible();
 });
 
-test("crews a machine for the week and copies it to the next", async ({ page, request }) => {
-  const machineCode = await newMachine(request);
-  await newJob(request, machineCode);
+test("crews a machine for the week and copies it to the next", async ({ page, rpc }) => {
+  const machineCode = await newMachine(rpc);
+  await newJob(rpc, machineCode);
   const operator = testCode();
-  await rpc(request, "upsertReferenceCode", {
+  await rpc.upsertReferenceCode({
     kind: "operator",
     code: operator,
     description: `${operator} Tester`,

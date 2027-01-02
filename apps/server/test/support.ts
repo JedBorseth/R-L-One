@@ -524,7 +524,7 @@ export const rpc = new Proxy({} as Record<string, unknown>, {
  */
 export const refusedAs =
   <const Tag extends string>(tag: Tag, saying: string | object = {}) =>
-  <A, E extends { readonly _tag: string }, R>(effect: Effect.Effect<A, E, R>) =>
+  <A, E, R>(effect: Effect.Effect<A, E, R>) =>
     Effect.map(Effect.flip(effect), (refusal) => {
       expect(refusal).toMatchObject({
         _tag: tag,
@@ -533,14 +533,17 @@ export const refusedAs =
       return refusal as Extract<E, { readonly _tag: Tag }>;
     });
 
-type Body<A, E, R> = () => Generator<Effect.Effect<unknown, E, R>, A, never>;
-
 /** Declares a test by its generator: `it("does this", function* () { … })`. */
-type Declare<R> = <A, E>(name: string, body: Body<A, E, R | Scope.Scope>, timeout?: number) => void;
+type Declare<R> = <Needs extends Effect.Effect<any, any, R | Scope.Scope>, A>(
+  name: string,
+  body: () => Generator<Needs, A, never>,
+  timeout?: number,
+) => void;
 
 /**
  * `layer` of @effect/vitest, with an `it` whose tests are the generator itself. `it.rolledBack` runs
  * one in a transaction that is undone, `it.within(f)` inside anything else, such as other settings.
+ * One that needs no effect is a plain function, as in any test.
  */
 export const layer =
   <R, E>(live: Layer.Layer<R, E>, options?: { readonly timeout?: number }) =>
@@ -548,7 +551,8 @@ export const layer =
     name: string,
     define: (
       it: Declare<R> &
-        Vitest.MethodsNonLive<R> & {
+        ((name: string, body: () => void) => void) &
+        Pick<Vitest.MethodsNonLive<R>, "each" | "effect" | "prop"> & {
           readonly rolledBack: Declare<R>;
           readonly within: (
             around: <A, E>(
@@ -560,14 +564,24 @@ export const layer =
   ) =>
     withLayer(live, options)(name, (it) => {
       const within =
-        (
-          around: (test: Effect.Effect<unknown, unknown, never>) => Effect.Effect<unknown, unknown>,
-        ) =>
-        (test: string, body: Body<unknown, unknown, never>, timeout?: number) =>
-          it.effect(test, () => around(Effect.gen(body)), timeout);
-      define(Object.assign(
-        within((test) => test),
-        it,
-        { rolledBack: within(rolledBack), within },
-      ) as never);
+        (around: (test: Effect.Effect<unknown>) => Effect.Effect<unknown>): Declare<never> =>
+        (test, body, timeout) =>
+          it.effect(test, () => around(Effect.gen(body) as Effect.Effect<unknown>), timeout);
+      const inEffect = within((test) => test);
+      const declare = (
+        test: string,
+        body: () => Generator<never, void, never>,
+        timeout?: number,
+      ) =>
+        body.constructor.name === "GeneratorFunction"
+          ? inEffect(test, body, timeout)
+          : it(test, body as () => void, timeout);
+      const more = {
+        effect: it.effect,
+        each: it.each,
+        prop: it.prop,
+        rolledBack: within(rolledBack),
+        within,
+      };
+      define(Object.assign(declare, more) as never);
     });

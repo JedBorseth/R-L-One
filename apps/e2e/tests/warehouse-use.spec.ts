@@ -1,9 +1,7 @@
-import { type APIRequestContext, expect, test } from "@playwright/test";
-import { STAFF_STATE } from "./auth.ts";
 import { businessDaysFromToday } from "./dates.ts";
-import { rpc, testCode } from "./quotes-helpers.ts";
+import { expect, type Rpc, test } from "./fixtures.ts";
+import { testCode } from "./quotes-helpers.ts";
 
-test.use({ storageState: STAFF_STATE });
 // The stock list loads several RPCs; a cold dev server can take a while.
 test.describe.configure({ timeout: 120_000 });
 
@@ -14,32 +12,28 @@ test.describe.configure({ timeout: 120_000 });
  */
 
 /** A ZZ customer's finished part with 100 free in stock. */
-async function boxInStock(request: APIRequestContext) {
+async function boxInStock(rpc: Rpc) {
   const code = testCode();
-  await rpc(request, "createCustomer", { code, name: `ZZ Warehouse ${code}` });
-  const spec = await rpc<{ specNo: string }>(request, "createSpec", {
+  await rpc.createCustomer({ code, name: `ZZ Warehouse ${code}` });
+  const spec = await rpc.createSpec({
     customerCode: code,
     description: "ZZ warehouse packing carton",
     length16ths: 293,
     width16ths: 200,
     depth16ths: 168,
   });
-  await rpc(request, "setSpecQtyBreaks", {
+  await rpc.setSpecQtyBreaks({
     specNo: spec.specNo,
     breaks: [{ quantity: 100, priceEach: 1.5 }],
   });
-  await rpc(request, "setSpecStatus", { specNo: spec.specNo, status: "approved" });
-  const created = await rpc<{ line: { partId: number; partNo: string } }>(
-    request,
-    "createOrderFromSpec",
-    {
-      specNo: spec.specNo,
-      quantity: 100,
-      orderType: "sales_only",
-      dueOn: businessDaysFromToday(10),
-    },
-  );
-  await rpc(request, "adjustStock", {
+  await rpc.setSpecStatus({ specNo: spec.specNo, status: "approved" });
+  const created = await rpc.createOrderFromSpec({
+    specNo: spec.specNo,
+    quantity: 100,
+    orderType: "sales_only",
+    dueOn: businessDaysFromToday(10),
+  });
+  await rpc.adjustStock({
     partId: created.line.partId,
     quantityDelta: 100,
     reasonText: "ZZ e2e warehouse stock",
@@ -49,12 +43,12 @@ async function boxInStock(request: APIRequestContext) {
 
 test("takes stock the warehouse used out as warehouse use, and lists the parts it uses", async ({
   page,
-  request,
+  rpc,
 }) => {
-  const { partId, partNo } = await boxInStock(request);
+  const { partId, partNo } = await boxInStock(rpc);
 
   await page.goto(`/stock/${partId}`);
-  await expect(page.getByRole("button", { name: "Edit part" })).toBeVisible({ timeout: 30_000 });
+  await expect(page.getByRole("button", { name: "Edit part" })).toBeVisible();
   // A customer's own product gets the button only once it is marked as used in our warehouse.
   await expect(page.getByRole("button", { name: "Used in warehouse" })).toHaveCount(0);
 
@@ -80,7 +74,7 @@ test("takes stock the warehouse used out as warehouse use, and lists the parts i
 
   // The movement is warehouse use, not an adjustment, with the note and who made it.
   const movement = page.getByRole("row").filter({ hasText: "ZZ packing bench" });
-  await expect(movement).toHaveCount(1, { timeout: 30_000 });
+  await expect(movement).toHaveCount(1);
   await expect(movement).toContainText("Warehouse use");
   await expect(movement).toContainText("-12");
   await expect(movement).toContainText("88");
@@ -89,7 +83,7 @@ test("takes stock the warehouse used out as warehouse use, and lists the parts i
   await page.goto(`/stock/movements?part=${partId}&type=warehouse_use`);
   await expect(page.getByRole("heading", { name: "Inventory audit", level: 1 })).toBeVisible();
   const audit = page.getByRole("row").filter({ hasText: partNo });
-  await expect(audit).toHaveCount(1, { timeout: 30_000 });
+  await expect(audit).toHaveCount(1);
   await expect(audit).toContainText("ZZ packing bench");
 
   // The parts used in our warehouse list together.
@@ -100,11 +94,11 @@ test("takes stock the warehouse used out as warehouse use, and lists the parts i
   );
   await page.getByPlaceholder("Search parts…").fill(partNo);
   const row = page.getByRole("row").filter({ hasText: partNo });
-  await expect(row).toHaveCount(1, { timeout: 30_000 });
+  await expect(row).toHaveCount(1);
 
   // Its sheet has the badge and the button too.
   await row.click();
   const sheet = page.getByRole("dialog", { name: partNo });
-  await expect(sheet.getByText("Used in our warehouse")).toBeVisible({ timeout: 30_000 });
+  await expect(sheet.getByText("Used in our warehouse")).toBeVisible();
   await expect(sheet.getByRole("button", { name: "Used in warehouse" })).toBeEnabled();
 });

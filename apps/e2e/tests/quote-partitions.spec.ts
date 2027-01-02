@@ -1,5 +1,4 @@
-import { type APIRequestContext, expect, test } from "@playwright/test";
-import { STAFF_STATE } from "./auth.ts";
+import { expect, type Rpc, test } from "./fixtures.ts";
 import { downloadPdf } from "./pdf-text.ts";
 import {
   acquireQuotingSettingsLock,
@@ -10,10 +9,7 @@ import {
   openQuote,
   openQuoteTab,
   priceOf,
-  rpc,
 } from "./quotes-helpers.ts";
-
-test.use({ storageState: STAFF_STATE });
 
 /**
  * Partition quotes (Trello cards 54, 56 and 58): the Partition line, whole partitions on one
@@ -23,18 +19,16 @@ test.use({ storageState: STAFF_STATE });
  */
 test.describe.configure({ mode: "serial" });
 
-const ratesOf = async (request: APIRequestContext, key: string) =>
-  (await rpc<{ readonly rates: Record<string, unknown> }>(request, "getQuotingSetup", null)).rates[
-    key
-  ] as Record<string, unknown> | undefined;
+const ratesOf = async (rpc: Rpc, key: string) =>
+  (await rpc.getQuotingSetup(null)).rates[key] as Record<string, unknown> | undefined;
 
 let releaseLock: (() => void) | undefined;
 const restore: Array<{ readonly key: string; readonly value: unknown }> = [];
 
-test.afterEach(async ({ request }) => {
+test.afterEach(async ({ rpc }) => {
   try {
     for (const r of restore.splice(0)) {
-      await rpc(request, "setQuotingRates", { ratesKey: r.key, value: r.value ?? {} });
+      await rpc.setQuotingRates({ ratesKey: r.key, value: r.value ?? {} });
     }
   } finally {
     releaseLock?.();
@@ -42,17 +36,14 @@ test.afterEach(async ({ request }) => {
   }
 });
 
-test("lays whole partitions on one sheet and bundles them on a pallet", async ({
-  page,
-  request,
-}) => {
+test("lays whole partitions on one sheet and bundles them on a pallet", async ({ page, rpc }) => {
   test.setTimeout(90_000);
   releaseLock = await acquireQuotingSettingsLock(test.info().project.use.baseURL);
-  const boxes = await ratesOf(request, "boxes");
-  const partition = await ratesOf(request, "partition");
+  const boxes = await ratesOf(rpc, "boxes");
+  const partition = await ratesOf(rpc, "partition");
   restore.push({ key: "boxes", value: boxes }, { key: "partition", value: partition });
   const allow = (boxes?.allow ?? {}) as Record<string, unknown>;
-  await rpc(request, "setQuotingRates", {
+  await rpc.setQuotingRates({
     ratesKey: "boxes",
     value: {
       ...boxes,
@@ -63,23 +54,23 @@ test("lays whole partitions on one sheet and bundles them on a pallet", async ({
       palletLoadHeightIn: 48,
     },
   });
-  await rpc(request, "setQuotingRates", {
+  await rpc.setQuotingRates({
     ratesKey: "partition",
     value: { ...partition, bundleQty: 15, collapsedBoardsPerPiece: 1 },
   });
 
   // The cards' example: 12 × 10 × 10, 12 cell (2 long and 3 short pieces, 10 high), on a custom
   // corrugated sheet no bigger than 48 × 80.
-  const customer = await newCustomer(request);
-  const quote = await newQuote(request, {
+  const customer = await newCustomer(rpc);
+  const quote = await newQuote(rpc, {
     quoteType: "partition",
     customerCode: customer.code,
     title: "ZZ partition sheet and pallet",
   });
-  const stored = (await rpc<{ inputs: Record<string, unknown> }>(request, "getQuote", {
+  const stored = (await rpc.getQuote({
     quoteNo: quote.quoteNo,
   })) as { inputs: { sheet: Record<string, unknown> } };
-  await rpc(request, "saveQuote", {
+  await rpc.saveQuote({
     quoteNo: quote.quoteNo,
     inputs: {
       ...stored.inputs,
@@ -196,22 +187,18 @@ test("lays whole partitions on one sheet and bundles them on a pallet", async ({
 
 test("asks before it keeps more partitions a sheet than the layout fits, and again at convert", async ({
   page,
-  request,
+  rpc,
 }) => {
   test.setTimeout(90_000);
-  const customer = await newCustomer(request);
-  const quote = await newQuote(request, {
+  const customer = await newCustomer(rpc);
+  const quote = await newQuote(rpc, {
     quoteType: "partition",
     customerCode: customer.code,
     title: "ZZ too many a sheet",
   });
-  const { inputs } = await rpc<{ inputs: { sheet: Record<string, unknown> } }>(
-    request,
-    "getQuote",
-    { quoteNo: quote.quoteNo },
-  );
+  const { inputs } = await rpc.getQuote({ quoteNo: quote.quoteNo });
   // 12 × 10 × 10 chipboard, 12 cells: three whole ones off 41 in of a 48 in roll.
-  await rpc(request, "saveQuote", {
+  await rpc.saveQuote({
     quoteNo: quote.quoteNo,
     inputs: {
       ...inputs,
@@ -255,9 +242,9 @@ test("asks before it keeps more partitions a sheet than the layout fits, and aga
   await expect(page.getByText(/^Converted to item [A-Z]{2,5}\d+ with order \d+\.$/)).toBeVisible();
 });
 
-test("records what a partition is printed in", async ({ page, request }) => {
-  const customer = await newCustomer(request);
-  const quote = await newQuote(request, {
+test("records what a partition is printed in", async ({ page, rpc }) => {
+  const customer = await newCustomer(rpc);
+  const quote = await newQuote(rpc, {
     quoteType: "partition",
     customerCode: customer.code,
     title: "ZZ printed partition",
@@ -273,12 +260,9 @@ test("records what a partition is printed in", async ({ page, request }) => {
   await expect(print.getByRole("textbox", { name: "Colour 2" })).toHaveValue("ZZ red");
 });
 
-test("prices a partition both ways, with air cells and a die on file", async ({
-  page,
-  request,
-}) => {
-  const customer = await newCustomer(request);
-  const quote = await newQuote(request, {
+test("prices a partition both ways, with air cells and a die on file", async ({ page, rpc }) => {
+  const customer = await newCustomer(rpc);
+  const quote = await newQuote(rpc, {
     quoteType: "partition",
     customerCode: customer.code,
     title: "ZZ air cells",
@@ -305,19 +289,19 @@ test("prices a partition both ways, with air cells and a die on file", async ({
 
 test("sells a partition at its second price, on the copy and when converted", async ({
   page,
-  request,
+  rpc,
 }) => {
-  const { grade, book } = await boardOnFile(request);
-  const customer = await newCustomer(request);
-  const quote = await newQuote(request, {
+  const { grade, book } = await boardOnFile(rpc);
+  const customer = await newCustomer(rpc);
+  const quote = await newQuote(rpc, {
     quoteType: "partition",
     customerCode: customer.code,
     title: "ZZ either way",
   });
-  const { inputs } = await rpc<{ inputs: Record<string, unknown> }>(request, "getQuote", {
+  const { inputs } = await rpc.getQuote({
     quoteNo: quote.quoteNo,
   });
-  await rpc(request, "saveQuote", {
+  await rpc.saveQuote({
     quoteNo: quote.quoteNo,
     inputs: {
       ...inputs,
@@ -358,19 +342,19 @@ test("sells a partition at its second price, on the copy and when converted", as
 
 test("a metric partition's millimetres, hand holes and outside work reach the copy and the job sheet", async ({
   page,
-  request,
+  rpc,
 }) => {
   test.setTimeout(90_000);
-  const customer = await newCustomer(request);
-  const quote = await newQuote(request, {
+  const customer = await newCustomer(rpc);
+  const quote = await newQuote(rpc, {
     quoteType: "partition",
     customerCode: customer.code,
     title: "ZZ metric partition",
   });
-  const { inputs } = await rpc<{ inputs: Record<string, unknown> }>(request, "getQuote", {
+  const { inputs } = await rpc.getQuote({
     quoteNo: quote.quoteNo,
   });
-  await rpc(request, "saveQuote", {
+  await rpc.saveQuote({
     quoteNo: quote.quoteNo,
     inputs: {
       ...inputs,
@@ -395,15 +379,11 @@ test("a metric partition's millimetres, hand holes and outside work reach the co
   expect(copy.text).toContain("400 × 300.5 × 250 mm");
   expect(copy.text).toContain("15.75 × 11.83 × 9.84 in");
 
-  const converted = await rpc<{ salesOrderNo: number }>(request, "convertQuote", {
+  const converted = await rpc.convertQuote({
     quoteNo: quote.quoteNo,
     order: { breakSeq: 1 },
   });
-  const order = await rpc<{ lines: ReadonlyArray<{ worksOrderNo: number | null }> }>(
-    request,
-    "getSalesOrder",
-    { orderNo: converted.salesOrderNo },
-  );
+  const order = await rpc.getSalesOrder({ orderNo: converted.salesOrderNo });
   await page.goto(`/production/${order.lines[0]?.worksOrderNo}/print`);
   const sheet = await downloadPdf(page);
   expect(sheet.text).toContain("Hand holes");

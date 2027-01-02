@@ -1,11 +1,10 @@
-import { expect, type Page, test } from "@playwright/test";
-import { STAFF_STATE } from "./auth.ts";
+import type { Page } from "@playwright/test";
 import { businessDaysFromToday, businessToday } from "./dates.ts";
+import { expect, rpcOf, test } from "./fixtures.ts";
 import { downloadPdf } from "./pdf-text.ts";
-import { newJob, rpc, testCode } from "./print-helpers.ts";
+import { newJob, testCode } from "./print-helpers.ts";
 import { restChoice, restFollows } from "./shipping-helpers.ts";
 
-test.use({ storageState: STAFF_STATE });
 test.describe.configure({ timeout: 180_000 });
 
 /**
@@ -23,9 +22,9 @@ type Ready = {
 
 /** A made-up customer's order line for 1,000, due in 10 days, with `stock` booked to stock. */
 async function readyLine(page: Page, stock: number) {
-  const job = await newJob(page.request);
-  await rpc(page.request, "bookToStock", { woNo: job.woNo, quantity: stock });
-  const [line] = await rpc<ReadonlyArray<Ready>>(page.request, "listDespatchableLines", {
+  const job = await newJob(rpcOf(page.request));
+  await rpcOf(page.request).bookToStock({ woNo: job.woNo, quantity: stock });
+  const [line] = await rpcOf(page.request).listDespatchableLines({
     customerCode: job.code,
     includeWithoutStock: true,
   });
@@ -43,6 +42,7 @@ async function openDialog(page: Page, code: string, ref: string) {
 
 test("saves a draft note, lists it as not confirmed, prints it and confirms it", async ({
   page,
+  rpc,
 }) => {
   const { code, orderNo, ref, woNo } = await readyLine(page, 1000);
   const dialog = await openDialog(page, code, ref);
@@ -51,7 +51,7 @@ test("saves a draft note, lists it as not confirmed, prints it and confirms it",
   await restFollows(dialog, ref);
   await dialog.getByRole("button", { name: "Save as draft" }).click();
 
-  await expect(page).toHaveURL(/\/despatches\/drafts\/\d+$/, { timeout: 30_000 });
+  await expect(page).toHaveURL(/\/despatches\/drafts\/\d+$/);
   const draftNo = Number(page.url().split("/").pop());
   await expect(page.getByRole("heading", { level: 1 })).toContainText(`D${draftNo}`);
   await expect(page.getByText("To confirm").first()).toBeVisible();
@@ -64,11 +64,9 @@ test("saves a draft note, lists it as not confirmed, prints it and confirms it",
   // The delivery requirements: on a draft not yet confirmed, not among "note not printed".
   await page.goto(`/despatch/requirements?customer=${code}&report=not_confirmed`);
   const requirement = page.getByRole("row").filter({ hasText: ref });
-  await expect(requirement).toContainText(`D${draftNo}`, { timeout: 30_000 });
+  await expect(requirement).toContainText(`D${draftNo}`);
   await page.goto(`/despatch/requirements?customer=${code}&report=not_printed`);
-  await expect(page.getByText("No open order lines are due in these dates.")).toBeVisible({
-    timeout: 30_000,
-  });
+  await expect(page.getByText("No open order lines are due in these dates.")).toBeVisible();
 
   // The draft note prints for picking.
   await page.goto(`/despatches/drafts/${draftNo}/print`);
@@ -96,29 +94,25 @@ test("saves a draft note, lists it as not confirmed, prints it and confirms it",
     .getByRole("radio", { name: "Close the line 620 short: the rest never ships" })
     .click();
   await confirm.getByRole("button", { name: "Ship and invoice" }).click();
-  await expect(page).toHaveURL(/\/despatches\/\d+$/, { timeout: 30_000 });
+  await expect(page).toHaveURL(/\/despatches\/\d+$/);
   await expect(page.getByRole("heading", { level: 1 })).toContainText("BOL");
   await expect(page.getByRole("row").filter({ hasText: ref })).toContainText("380");
 
-  const draft = await rpc<{ status: string; despatchNo: number | null }>(
-    page.request,
-    "getDraftDespatch",
-    { draftNo },
-  );
+  const draft = await rpc.getDraftDespatch({ draftNo });
   expect(draft.status).toBe("confirmed");
   expect(page.url()).toContain(`/despatches/${draft.despatchNo}`);
-  const order = await rpc<{ status: string }>(page.request, "getSalesOrder", { orderNo });
+  const order = await rpc.getSalesOrder({ orderNo });
   expect(order.status).toBe("complete");
 });
 
-test("ships the pallet that was loaded, not the one on the pick list", async ({ page }) => {
+test("ships the pallet that was loaded, not the one on the pick list", async ({ page, rpc }) => {
   const { line, ref } = await readyLine(page, 1000);
   type Pallets = ReadonlyArray<{
     pallets: ReadonlyArray<{ palletId: number; quantity: number }>;
   }>;
   const linePallets = async () =>
     (
-      await rpc<Pallets>(page.request, "listLinePallets", {
+      await rpc.listLinePallets({
         salesOrderLineIds: [line.salesOrderLineId],
       })
     )[0]!.pallets;
@@ -126,30 +120,26 @@ test("ships the pallet that was loaded, not the one on the pick list", async ({ 
   if (!picked) throw new Error("the job's stock is on no pallet");
   // A second pallet of the box, in a rack of its own.
   const rack = testCode("R", 10);
-  await rpc(page.request, "upsertReferenceCode", {
+  await rpc.upsertReferenceCode({
     kind: "location",
     code: rack,
     description: "ZZ e2e rack",
   });
-  const [stocked] = await rpc<ReadonlyArray<{ partId: number }>>(page.request, "listPallets", {
+  const [stocked] = await rpc.listPallets({
     palletId: picked.palletId,
   });
-  const other = await rpc<{ id: number }>(page.request, "adjustStock", {
+  const other = await rpc.adjustStock({
     partId: stocked?.partId,
     quantityDelta: 500,
     locationCode: rack,
     reasonText: "ZZ e2e second pallet",
   });
-  const draft = await rpc<{ draftNo: number; customerCode: string }>(
-    page.request,
-    "createDraftDespatch",
-    {
-      customerCode: line.customerCode,
-      lines: [{ salesOrderLineId: line.salesOrderLineId, quantity: 200 }],
-    },
-  );
+  const draft = await rpc.createDraftDespatch({
+    customerCode: line.customerCode,
+    lines: [{ salesOrderLineId: line.salesOrderLineId, quantity: 200 }],
+  });
 
-  await rpc(page.request, "markDraftDespatchPrinted", { draftNo: draft.draftNo });
+  await rpc.markDraftDespatchPrinted({ draftNo: draft.draftNo });
 
   await page.goto(`/despatches/drafts/${draft.draftNo}`);
   await page.getByRole("button", { name: "Confirm shipment…" }).click({ timeout: 30_000 });
@@ -169,15 +159,15 @@ test("ships the pallet that was loaded, not the one on the pick list", async ({ 
   ).toHaveValue("190");
   await restFollows(confirm, ref);
   await confirm.getByRole("button", { name: "Ship and invoice" }).click();
-  await expect(page).toHaveURL(/\/despatches\/\d+$/, { timeout: 30_000 });
+  await expect(page).toHaveURL(/\/despatches\/\d+$/);
 
   const left = new Map((await linePallets()).map((p) => [p.palletId, p.quantity]));
   expect([left.get(picked.palletId), left.get(other.id)]).toEqual([picked.quantity, 310]);
 });
 
-test("cancels a draft note", async ({ page }) => {
+test("cancels a draft note", async ({ page, rpc }) => {
   const { code, line } = await readyLine(page, 200);
-  const draft = await rpc<{ draftNo: number }>(page.request, "createDraftDespatch", {
+  const draft = await rpc.createDraftDespatch({
     customerCode: code,
     lines: [{ salesOrderLineId: line.salesOrderLineId, quantity: 200 }],
   });
@@ -208,12 +198,12 @@ test("prints a balance list of what goes and what is still owed", async ({ page 
   expect(pdf.text).toContain("1,000 600 400");
 });
 
-test("ships a trip's planned lines for one customer onto the trip", async ({ page }) => {
+test("ships a trip's planned lines for one customer onto the trip", async ({ page, rpc }) => {
   const { code, line, ref } = await readyLine(page, 1000);
   const driverCode = testCode().slice(0, 8);
   const truckCode = testCode().slice(0, 8);
-  await rpc(page.request, "saveDriver", { code: driverCode, name: `ZZ Driver ${driverCode}` });
-  await rpc(page.request, "saveTruck", {
+  await rpc.saveDriver({ code: driverCode, name: `ZZ Driver ${driverCode}` });
+  await rpc.saveTruck({
     code: truckCode,
     name: `ZZ Truck ${truckCode}`,
     floorSpots: 20,
@@ -221,42 +211,36 @@ test("ships a trip's planned lines for one customer onto the trip", async ({ pag
     usualDriverCode: driverCode,
   });
   try {
-    const trip = await rpc<{ tripNo: number }>(page.request, "createTrip", {
+    const trip = await rpc.createTrip({
       tripDate: businessToday(),
       truckCode,
     });
-    await rpc(page.request, "planOrderLines", {
+    await rpc.planOrderLines({
       tripNo: trip.tripNo,
       salesOrderLineIds: [line.salesOrderLineId],
     });
 
     await page.goto(`/despatch?trip=${trip.tripNo}&customer=${code}`);
-    await expect(page.getByText(`Shipping RT-${trip.tripNo} for ${code}`)).toBeVisible({
-      timeout: 30_000,
-    });
+    await expect(page.getByText(`Shipping RT-${trip.tripNo} for ${code}`)).toBeVisible();
     // The trip's lines for the customer start selected.
     await expect(page.getByRole("checkbox", { name: `Select line ${ref}` })).toBeChecked();
     await page.getByRole("button", { name: "Create shipment…" }).click();
     const dialog = page.getByRole("dialog", { name: "Create BOL" });
     await dialog.getByRole("button", { name: "Ship and invoice" }).click();
-    await expect(dialog).toBeHidden({ timeout: 30_000 });
+    await expect(dialog).toBeHidden();
 
-    const after = await rpc<{ stops: ReadonlyArray<{ despatchNo: number }> }>(
-      page.request,
-      "getTrip",
-      { tripNo: trip.tripNo },
-    );
+    const after = await rpc.getTrip({ tripNo: trip.tripNo });
     expect(after.stops).toHaveLength(1);
   } finally {
-    await rpc(page.request, "setTruckActive", { code: truckCode, active: false });
+    await rpc.setTruckActive({ code: truckCode, active: false });
   }
 });
 
 test("ships a back-to-back line straight from the supplier with no stock", async ({ page }) => {
   const request = page.request;
   const customer = testCode("", 10);
-  await rpc(request, "createCustomer", { code: customer, name: `ZZ Drop Ship ${customer}` });
-  const spec = await rpc<{ specNo: string }>(request, "createSpec", {
+  await rpcOf(request).createCustomer({ code: customer, name: `ZZ Drop Ship ${customer}` });
+  const spec = await rpcOf(request).createSpec({
     customerCode: customer,
     description: "ZZ bought-in tray",
     length16ths: 192,
@@ -268,48 +252,42 @@ test("ships a back-to-back line straight from the supplier with no stock", async
     boughtIn: true,
     boughtInType: "receive_to_stock",
   });
-  await rpc(request, "setSpecQtyBreaks", {
+  await rpcOf(request).setSpecQtyBreaks({
     specNo: spec.specNo,
     breaks: [{ quantity: 100, priceEach: 2 }],
   });
-  await rpc(request, "setSpecStatus", { specNo: spec.specNo, status: "approved" });
+  await rpcOf(request).setSpecStatus({ specNo: spec.specNo, status: "approved" });
   // The finished part is made with the spec's first order.
-  await rpc(request, "createOrderFromSpec", {
+  await rpcOf(request).createOrderFromSpec({
     specNo: spec.specNo,
     quantity: 100,
     price: 2,
     dueOn: businessDaysFromToday(15),
   });
   const supplier = testCode("", 10);
-  await rpc(request, "createSupplier", { code: supplier, name: `ZZ Supplier ${supplier}` });
-  const site = await rpc<{ id: number }>(request, "createDeliveryAddress", {
+  await rpcOf(request).createSupplier({ code: supplier, name: `ZZ Supplier ${supplier}` });
+  const site = await rpcOf(request).createDeliveryAddress({
     customerCode: customer,
     name: "ZZ Site",
     addressLines: ["9 ZZ Yard"],
     city: "Othertown",
   });
-  const order = await rpc<{ salesOrderNo: number; purchaseOrder: { poNo: number } }>(
-    request,
-    "enterBackToBackOrder",
-    {
-      customerCode: customer,
-      supplierCode: supplier,
-      deliveryAddressId: site.id,
-      deliverTo: "customer",
-      lines: [
-        { specNo: spec.specNo, quantity: 250, sellPrice: 2, dueOn: businessDaysFromToday(20) },
-      ],
-    },
-  );
+  const order = await rpcOf(request).enterBackToBackOrder({
+    customerCode: customer,
+    supplierCode: supplier,
+    deliveryAddressId: site.id,
+    deliverTo: "customer",
+    lines: [{ specNo: spec.specNo, quantity: 250, sellPrice: 2, dueOn: businessDaysFromToday(20) }],
+  });
   const ref = `${order.salesOrderNo}/1`;
   const poNo = order.purchaseOrder.poNo;
 
   // Some of the item on our own shelf changes nothing: the supplier still ships this line.
-  const [part] = await rpc<Array<{ id: number }>>(request, "listParts", {
+  const [part] = await rpcOf(request).listParts({
     search: spec.specNo,
     kind: "finished",
   });
-  await rpc(request, "adjustStock", {
+  await rpcOf(request).adjustStock({
     confirmSharedStock: true,
     partId: part!.id,
     quantityDelta: 40,
@@ -321,9 +299,7 @@ test("ships a back-to-back line straight from the supplier with no stock", async
   await page.setViewportSize({ width: 1920, height: 1080 });
   await page.goto("/despatch");
   await page.getByPlaceholder("Search lines…").fill(customer);
-  await expect(page.getByRole("columnheader", { name: "Back-to-back PO" })).toBeVisible({
-    timeout: 30_000,
-  });
+  await expect(page.getByRole("columnheader", { name: "Back-to-back PO" })).toBeVisible();
   await expect(
     page
       .getByRole("row")
@@ -341,5 +317,5 @@ test("ships a back-to-back line straight from the supplier with no stock", async
   ).toHaveValue("250");
   await dialog.getByRole("checkbox", { name: "The supplier already has this order" }).check();
   await dialog.getByRole("button", { name: "Ship and invoice" }).click();
-  await expect(dialog).toBeHidden({ timeout: 30_000 });
+  await expect(dialog).toBeHidden();
 });

@@ -1,14 +1,6 @@
-import { expect, test } from "@playwright/test";
-import { STAFF_STATE } from "./auth.ts";
 import { addDays, nextMonday, shownDate } from "./dates.ts";
+import { expect, test } from "./fixtures.ts";
 import { createTestMachine } from "./print-helpers.ts";
-
-/**
- * A screen left open over midnight goes to the new day by itself. The browser's clock is set to
- * late on a Tuesday evening at the plant and run into Wednesday: both are working days, in one
- * week. All that is saved is a made-up ZZ machine.
- */
-test.use({ storageState: STAFF_STATE });
 
 const tuesday = addDays(nextMonday(), 1);
 const wednesday = addDays(tuesday, 1);
@@ -28,15 +20,15 @@ test.beforeEach(async ({ page }) => {
   await page.clock.install({ time: new Date(`${wednesday}T06:30:00Z`) });
 });
 
-test("the planning board's today moves on at midnight", async ({ page, request }) => {
+test("the planning board's today moves on at midnight", async ({ page, rpc }) => {
   // With no machine to plan on, the board has no days to show.
-  const machine = await createTestMachine(request, {
+  const machine = await createTestMachine(rpc, {
     description: "ZZ press open over midnight",
     isPlanningResource: true,
   });
   await page.goto("/planning?layout=calendar");
   const board = page.locator('[data-scroll-x="planning-board"]');
-  await expect(board.locator(`tr[data-machine="${machine}"]`)).toBeVisible({ timeout: 30_000 });
+  await expect(board.locator(`tr[data-machine="${machine}"]`)).toBeVisible();
   const today = board.getByRole("columnheader").filter({ hasText: "Today" });
   await expect(today).toContainText(shownDate(tuesday));
   await page.clock.fastForward("02:00:00");
@@ -47,7 +39,7 @@ test("the planning board's today moves on at midnight", async ({ page, request }
 test("the trips board's day moves on at midnight, and not under a plan", async ({ page }) => {
   await page.goto("/trips");
   const day = page.getByLabel("Day", { exact: true });
-  await expect(day).toHaveValue(shownDate(tuesday), { timeout: 30_000 });
+  await expect(day).toHaveValue(shownDate(tuesday));
   await page.getByRole("button", { name: "Plan the day" }).click();
   const plan = page.getByRole("dialog", { name: "Plan the day" });
   await expect(plan).toBeVisible();
@@ -67,7 +59,7 @@ test("the trips board's day moves on at midnight, and not under a plan", async (
 
 test("the dashboard's day moves on at midnight", async ({ page }) => {
   await page.goto("/");
-  await expect(page.getByText(spelledOut(tuesday))).toBeVisible({ timeout: 30_000 });
+  await expect(page.getByText(spelledOut(tuesday))).toBeVisible();
   await page.clock.fastForward("02:00:00");
   await expect(page.getByText(spelledOut(wednesday))).toBeVisible();
   await expect(page.getByText(spelledOut(tuesday))).toHaveCount(0);
@@ -82,18 +74,12 @@ test("a page opens cleanly on a device whose date isn't the server's", async ({ 
   page.on("pageerror", (error) => note(error.message));
   page.on("console", (message) => message.type() === "error" && note(message.text()));
   await page.goto("/trips");
-  await expect(page.getByLabel("Day", { exact: true })).toHaveValue(shownDate(tuesday), {
-    timeout: 30_000,
-  });
+  await expect(page.getByLabel("Day", { exact: true })).toHaveValue(shownDate(tuesday));
   await page.goto("/planning/morning");
-  await expect(page.getByLabel("Day", { exact: true })).toHaveValue(shownDate(tuesday), {
-    timeout: 30_000,
-  });
+  await expect(page.getByLabel("Day", { exact: true })).toHaveValue(shownDate(tuesday));
   await page.goto("/planning/work-to");
-  await expect(page.getByText(shownDate(tuesday)).first()).toBeVisible({ timeout: 30_000 });
+  await expect(page.getByText(shownDate(tuesday)).first()).toBeVisible();
   await page.goto("/stock/valuation");
-  await expect(page.getByLabel("As at", { exact: true })).toHaveValue(shownDate(tuesday), {
-    timeout: 30_000,
-  });
+  await expect(page.getByLabel("As at", { exact: true })).toHaveValue(shownDate(tuesday));
   expect(errors).toEqual([]);
 });

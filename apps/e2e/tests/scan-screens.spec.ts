@@ -1,7 +1,7 @@
-import { type APIRequestContext, expect, type Page, test } from "@playwright/test";
-import { STAFF_STATE } from "./auth.ts";
+import type { Page } from "@playwright/test";
 import { businessToday } from "./dates.ts";
-import { newJob, rpc, testCode } from "./print-helpers.ts";
+import { expect, type Rpc, test } from "./fixtures.ts";
+import { newJob, testCode } from "./print-helpers.ts";
 import { handOver, scan, typeByHand } from "./scanner.ts";
 import { delivery, testDate } from "./transport-helpers.ts";
 
@@ -10,7 +10,7 @@ import { delivery, testDate } from "./transport-helpers.ts";
  * scanner types a code and Enter in a few hundredths of a second and doesn't wait for a save: nothing
  * it sends may be dropped, run into the next code, or land in a box it was not meant for.
  */
-test.use({ storageState: STAFF_STATE, viewport: { width: 1180, height: 820 }, hasTouch: true });
+test.use({ viewport: { width: 1180, height: 820 }, hasTouch: true });
 test.describe.configure({ timeout: 120_000 });
 
 /** Keeps every `tag` sent from the page (`about` this) waiting until what this gives back is called. */
@@ -32,10 +32,10 @@ async function holdBack(page: Page, tag: string, about = "") {
 }
 
 /** A ZZ location, and a pallet of each of these quantities of one part there. */
-async function palletsAt(request: APIRequestContext, quantities: ReadonlyArray<number>) {
+async function palletsAt(rpc: Rpc, quantities: ReadonlyArray<number>) {
   const bay = async () => {
     const code = testCode("SC", 10);
-    await rpc(request, "upsertReferenceCode", {
+    await rpc.upsertReferenceCode({
       kind: "location",
       code,
       description: `ZZ e2e bay ${code}`,
@@ -43,14 +43,14 @@ async function palletsAt(request: APIRequestContext, quantities: ReadonlyArray<n
     return code;
   };
   const from = await bay();
-  const part = await rpc<{ id: number }>(request, "createPart", {
+  const part = await rpc.createPart({
     kind: "other",
     partNo: testCode("SCP-", 14),
     description: "ZZ e2e scanned widget",
   });
   const ids: Array<number> = [];
   for (const quantityDelta of quantities) {
-    const pallet = await rpc<{ id: number }>(request, "adjustStock", {
+    const pallet = await rpc.adjustStock({
       confirmSharedStock: true,
       partId: part.id,
       quantityDelta,
@@ -62,7 +62,7 @@ async function palletsAt(request: APIRequestContext, quantities: ReadonlyArray<n
   const whereabouts = async () =>
     new Map(
       (
-        await rpc<ReadonlyArray<{ id: number; locationCode: string }>>(request, "listPallets", {
+        await rpc.listPallets({
           partId: part.id,
         })
       ).map((p) => [p.id, p.locationCode]),
@@ -71,20 +71,20 @@ async function palletsAt(request: APIRequestContext, quantities: ReadonlyArray<n
 }
 
 /** A ZZ board of 30 x 60 in sheets, `quantity` of them in stock. */
-async function boardInStock(request: APIRequestContext, quantity: number) {
+async function boardInStock(rpc: Rpc, quantity: number) {
   const grade = testCode();
-  const material = await rpc<{ id: number }>(request, "createMaterial", {
+  const material = await rpc.createMaterial({
     grade,
     description: "ZZ e2e scanned board",
   });
-  const board = await rpc<{ id: number }>(request, "createPart", {
+  const board = await rpc.createPart({
     kind: "board",
     materialId: material.id,
     deckle16ths: 480,
     chop16ths: 960,
     sheetCost: 1.25,
   });
-  await rpc(request, "adjustStock", {
+  await rpc.adjustStock({
     confirmSharedStock: true,
     partId: board.id,
     quantityDelta: quantity,
@@ -120,28 +120,26 @@ const coveredButtons = (page: Page) =>
 
 test("a number tapped is typed over, and far too many sheets are asked about once", async ({
   page,
-  request,
+  rpc,
 }) => {
-  const own = await boardInStock(request, 2000);
-  const other = await boardInStock(request, 2000);
+  const own = await boardInStock(rpc, 2000);
+  const other = await boardInStock(rpc, 2000);
   // Sixteen boxes two up: 8 sheets, 9 with the extra 5%.
   const { woNo, machineCode } = await newJob(
-    request,
+    rpc,
     { stockBoardPartId: own.id, numberOutDeckle: 2 },
     { quantity: 16 },
   );
   const issued = async () =>
     (
-      await rpc<{ materialIssues: ReadonlyArray<{ quantity: number }> }>(request, "getWorksOrder", {
+      await rpc.getWorksOrder({
         woNo,
       })
     ).materialIssues
       .map((i) => i.quantity)
       .toSorted((a, b) => a - b);
   await page.goto(`/floor?machine=${machineCode}`);
-  await expect(page.getByRole("button", { name: "Search", exact: true })).toBeEnabled({
-    timeout: 30_000,
-  });
+  await expect(page.getByRole("button", { name: "Search", exact: true })).toBeEnabled();
   await scan(page, woNo);
 
   // What says that there is no board has the button to issue it, and it is there once.
@@ -216,17 +214,15 @@ test("a number tapped is typed over, and far too many sheets are asked about onc
 
 test("a job sheet scanned over Issue board changes nothing, before or while it saves", async ({
   page,
-  request,
+  rpc,
 }) => {
-  const board = await boardInStock(request, 2000);
-  const { woNo, machineCode } = await newJob(request, { stockBoardPartId: board.id });
+  const board = await boardInStock(rpc, 2000);
+  const { woNo, machineCode } = await newJob(rpc, { stockBoardPartId: board.id });
 
   // Scanned before the machine has loaded, the job opens once it has.
   const loading = await holdBack(page, "floorMachine");
   await page.goto(`/floor?machine=${machineCode}`);
-  await expect(page.getByRole("button", { name: "Search", exact: true })).toBeVisible({
-    timeout: 30_000,
-  });
+  await expect(page.getByRole("button", { name: "Search", exact: true })).toBeVisible();
   await scan(page, woNo);
   loading.release();
   await expect(page.getByRole("article", { name: `Job ${woNo}` })).toBeVisible();
@@ -255,29 +251,23 @@ test("a job sheet scanned over Issue board changes nothing, before or while it s
   await scan(page, woNo);
   held.release();
   await expect(issue).toBeHidden();
-  const { materialIssues } = await rpc<{
-    materialIssues: ReadonlyArray<{ quantity: number }>;
-  }>(request, "getWorksOrder", { woNo });
+  const { materialIssues } = await rpc.getWorksOrder({ woNo });
   expect(materialIssues.map((i) => i.quantity)).toEqual([1050]);
 });
 
 test("no key starts or books anything on the tablet, and a scan is never a count", async ({
   page,
-  request,
+  rpc,
 }) => {
-  const { woNo, machineCode, code } = await newJob(request);
+  const { woNo, machineCode, code } = await newJob(rpc);
   const operatorCode = `ZZOP${code.slice(-4)}`;
-  await rpc(request, "upsertReferenceCode", {
+  await rpc.upsertReferenceCode({
     kind: "operator",
     code: operatorCode,
     description: `ZZ Operator ${code}`,
   });
-  const job = () =>
-    rpc<{
-      operations: ReadonlyArray<{ id: number }>;
-      bookings: ReadonlyArray<{ goodQty: number; scrapQty: number }>;
-    }>(request, "getWorksOrder", { woNo });
-  await rpc(request, "startTimer", {
+  const job = () => rpc.getWorksOrder({ woNo });
+  await rpc.startTimer({
     machineCode,
     operationId: (await job()).operations[0]!.id,
     kind: "run",
@@ -285,7 +275,7 @@ test("no key starts or books anything on the tablet, and a scan is never a count
   });
   await page.goto(`/floor?machine=${machineCode}`);
   const clock = page.getByRole("region", { name: "Running timer" });
-  await expect(clock.getByRole("heading")).toHaveText("Run", { timeout: 30_000 });
+  await expect(clock.getByRole("heading")).toHaveText("Run");
   const dialog = page.getByRole("dialog");
   const said = page.getByText("That was a scan, not a count");
 
@@ -321,10 +311,10 @@ test("no key starts or books anything on the tablet, and a scan is never a count
 
 test("five pallets are moved by ten scans, whatever still loads or saves", async ({
   page,
-  request,
+  rpc,
 }) => {
-  const { from, to, ids, whereabouts } = await palletsAt(request, [11, 12, 13, 14, 15]);
-  const other = await palletsAt(request, []);
+  const { from, to, ids, whereabouts } = await palletsAt(rpc, [11, 12, 13, 14, 15]);
+  const other = await palletsAt(rpc, []);
   // Tag, label, tag, label, with nothing touched in between.
   const places = ids.map((_, i) => (i % 2 === 0 ? to : other.to));
   const codes = ids.flatMap((id, i) => [id, places[i]!]);
@@ -352,14 +342,12 @@ test("five pallets are moved by ten scans, whatever still loads or saves", async
 
 test("a load tag scanned on the Forklift screen opens Move a pallet on it", async ({
   page,
-  request,
+  rpc,
 }) => {
-  const { from, to, ids, whereabouts } = await palletsAt(request, [11, 12]);
+  const { from, to, ids, whereabouts } = await palletsAt(rpc, [11, 12]);
   const [first, second] = ids as [number, number];
   await page.goto("/forklift");
-  await expect(page.getByRole("button", { name: "Move a pallet" })).toBeVisible({
-    timeout: 30_000,
-  });
+  await expect(page.getByRole("button", { name: "Move a pallet" })).toBeVisible();
   const dialog = page.getByRole("dialog");
   // The tag and its label one right after the other, with no window open yet.
   await scan(page, `P${first}`, to);
@@ -386,8 +374,8 @@ test("a load tag scanned on the Forklift screen opens Move a pallet on it", asyn
   await expect(dialog).toBeHidden();
 });
 
-test("a tag and a location's label are told apart in either box", async ({ page, request }) => {
-  const { from, to, ids, whereabouts } = await palletsAt(request, [11, 12, 13]);
+test("a tag and a location's label are told apart in either box", async ({ page, rpc }) => {
+  const { from, to, ids, whereabouts } = await palletsAt(rpc, [11, 12, 13]);
   const [first, second, third] = ids as [number, number, number];
   const locations = await holdBack(page, "listReferenceCodes", '"kind":"location"');
   await page.goto("/forklift");
@@ -436,9 +424,9 @@ test("a tag and a location's label are told apart in either box", async ({ page,
 
 test("a transfer takes the load tag and the location's label with the cursor in Quantity", async ({
   page,
-  request,
+  rpc,
 }) => {
-  const { to, ids, partId } = await palletsAt(request, [11, 12]);
+  const { to, ids, partId } = await palletsAt(rpc, [11, 12]);
   await page.goto(`/stock/${partId}`);
   await page.getByRole("button", { name: "Transfer" }).click({ timeout: 30_000 });
   const form = page.getByRole("dialog", { name: "Transfer stock" });
@@ -459,12 +447,12 @@ test("a transfer takes the load tag and the location's label with the cursor in 
 
 test("a location's label scanned while receiving is where the goods go, and no quantity", async ({
   page,
-  request,
+  rpc,
 }) => {
-  const { to, partId } = await palletsAt(request, []);
+  const { to, partId } = await palletsAt(rpc, []);
   const supplierCode = testCode("", 10);
-  await rpc(request, "createSupplier", { code: supplierCode, name: `ZZ Mill ${supplierCode}` });
-  const { poNo } = await rpc<{ poNo: number }>(request, "createPurchaseOrder", {
+  await rpc.createSupplier({ code: supplierCode, name: `ZZ Mill ${supplierCode}` });
+  const { poNo } = await rpc.createPurchaseOrder({
     type: "sundry",
     supplierCode,
     lines: [{ partId, quantity: 40, price: 1 }],
@@ -484,15 +472,11 @@ test("a location's label scanned while receiving is where the goods go, and no q
 
 test("the batch takes jobs scanned at once, Enter and Ctrl+Enter, and no typing while it saves", async ({
   page,
-  request,
+  rpc,
 }) => {
-  const [one, two, three] = [
-    await newJob(request),
-    await newJob(request),
-    await newJob(request),
-  ] as const;
+  const [one, two, three] = [await newJob(rpc), await newJob(rpc), await newJob(rpc)] as const;
   const operator = `ZZ Operator ${one.code}`;
-  await rpc(request, "upsertReferenceCode", {
+  await rpc.upsertReferenceCode({
     kind: "operator",
     code: `ZZOP${one.code.slice(-4)}`,
     description: operator,
@@ -534,22 +518,18 @@ test("the batch takes jobs scanned at once, Enter and Ctrl+Enter, and no typing 
   held.release();
   await expect(good(one.woNo)).toBeHidden();
   await expect(good(three.woNo)).toBeVisible();
-  const { bookings } = await rpc<{ bookings: ReadonlyArray<{ goodQty: number }> }>(
-    request,
-    "getWorksOrder",
-    { woNo: one.woNo },
-  );
+  const { bookings } = await rpc.getWorksOrder({ woNo: one.woNo });
   expect(bookings.map((b) => b.goodQty)).toEqual([1]);
 });
 
-test("a stocktake takes two scans made while the first count saves", async ({ page, request }) => {
-  const { from, ids } = await palletsAt(request, [20, 30]);
-  const { id } = await rpc<{ id: number }>(request, "createStocktake", {
+test("a stocktake takes two scans made while the first count saves", async ({ page, rpc }) => {
+  const { from, ids } = await palletsAt(rpc, [20, 30]);
+  const { id } = await rpc.createStocktake({
     scope: "material",
     locationCode: from,
   });
   await page.goto(`/stock/stocktakes/${id}/count`);
-  await expect(page.getByLabel("Part or pallet number")).toBeFocused({ timeout: 30_000 });
+  await expect(page.getByLabel("Part or pallet number")).toBeFocused();
   const held = await holdBack(page, "recordStocktakeCount");
   const [code, quantity] = [
     page.getByLabel("Part or pallet number"),
@@ -575,33 +555,29 @@ test("a stocktake takes two scans made while the first count saves", async ({ pa
   await expect(page.getByRole("alert")).toContainText("Add the count of 5");
   await expect(code).toHaveValue(`P${ids[1]}`);
   await expect(quantity).toHaveValue("5");
-  const counts = await rpc<ReadonlyArray<{ scannedCode: string; quantity: number }>>(
-    request,
-    "listStocktakeCounts",
-    { stocktakeId: id },
-  );
+  const counts = await rpc.listStocktakeCounts({ stocktakeId: id });
   expect(new Map(counts.map((c) => [c.scannedCode, c.quantity]))).toEqual(
     new Map(ids.map((palletId, i) => [`P${palletId}`, 21 + i * 10])),
   );
-  await rpc(request, "cancelStocktake", { id });
+  await rpc.cancelStocktake({ id });
 });
 
 test("on the driver's phone no keyboard covers the reasons, and a delivery being sent takes no typing", async ({
   page,
-  request,
+  rpc,
 }) => {
   await page.setViewportSize({ width: 390, height: 844 });
   const [driverCode, truckCode] = [testCode().slice(0, 8), testCode().slice(0, 8)];
-  await rpc(request, "saveDriver", { code: driverCode, name: `ZZ Driver ${driverCode}` });
-  await rpc(request, "saveTruck", {
+  await rpc.saveDriver({ code: driverCode, name: `ZZ Driver ${driverCode}` });
+  await rpc.saveTruck({
     code: truckCode,
     name: `ZZ Truck ${truckCode}`,
     floorSpots: 10,
     maxWeightLb: 5000,
     usualDriverCode: driverCode,
   });
-  const drop = await delivery(request, testDate(), { lat: 49.1, lng: -122.3 });
-  await rpc(request, "createTrip", {
+  const drop = await delivery(rpc, testDate(), { lat: 49.1, lng: -122.3 });
+  await rpc.createTrip({
     tripDate: businessToday(),
     truckCode,
     despatchNos: [drop.despatchNo],

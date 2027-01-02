@@ -1,6 +1,6 @@
-import { expect, test } from "@playwright/test";
-import { pageAs, STAFF_STATE } from "./auth.ts";
+import { pageAs } from "./auth.ts";
 import { businessToday } from "./dates.ts";
+import { expect, rpcOf, test } from "./fixtures.ts";
 import {
   breakQuantities,
   marginOf,
@@ -13,29 +13,17 @@ import {
   pricePanel,
   priceRow,
   retirePriceBook,
-  rpc,
   sendButton,
   sendTick,
   testCode,
 } from "./quotes-helpers.ts";
 
-/**
- * The quote page's layout (docs/quoting.md, "Web"): quantities and prices beside the inputs,
- * margin and price as two ways to set the same thing, which quantities are sent, and the tabs.
- * Made-up ZZ data only.
- */
-
-test.use({ storageState: STAFF_STATE });
-
 /** "$1.379" → 1.379, "40.0%" → 40. */
 const numberIn = (text: string) => Number(text.replace(/[$,%\s]/g, ""));
 
-test("a typed margin sets the price, and a typed price sets the margin", async ({
-  page,
-  request,
-}) => {
+test("a typed margin sets the price, and a typed price sets the margin", async ({ page, rpc }) => {
   // Partitions price without a board price book.
-  const quote = await newQuote(request, { quoteType: "partition", title: "ZZ margins" });
+  const quote = await newQuote(rpc, { quoteType: "partition", title: "ZZ margins" });
   await openQuote(page, quote);
   const price = priceOf(page, "1,000");
   const margin = marginOf(page, "1,000");
@@ -88,11 +76,11 @@ test("a typed margin sets the price, and a typed price sets the margin", async (
 
 test("a US$ customer's prices fit beside the quote, and total as the order will", async ({
   page,
-  request,
+  rpc,
 }) => {
-  const customer = await newCustomer(request);
-  await rpc(request, "updateCustomer", { code: customer.code, currencyCode: "USD" });
-  const quote = await newQuote(request, { quoteType: "partition", customerCode: customer.code });
+  const customer = await newCustomer(rpc);
+  await rpc.updateCustomer({ code: customer.code, currencyCode: "USD" });
+  const quote = await newQuote(rpc, { quoteType: "partition", customerCode: customer.code });
   await page.setViewportSize({ width: 1440, height: 900 });
   await openQuote(page, quote);
 
@@ -112,10 +100,10 @@ test("a US$ customer's prices fit beside the quote, and total as the order will"
 
 test("only the quantities ticked are sent; converting still offers them all", async ({
   page,
-  request,
+  rpc,
 }) => {
-  const customer = await newCustomer(request);
-  const quote = await newQuote(request, {
+  const customer = await newCustomer(rpc);
+  const quote = await newQuote(rpc, {
     quoteType: "partition",
     customerCode: customer.code,
     title: "ZZ send some",
@@ -159,11 +147,8 @@ test("only the quantities ticked are sent; converting still offers them all", as
   await expect(convert.getByRole("checkbox", { name: /^10,000 @/ })).toBeVisible();
 });
 
-test("moving between tabs keeps unsaved changes, and leaving still asks", async ({
-  page,
-  request,
-}) => {
-  const quote = await newQuote(request, { quoteType: "partition", title: "ZZ tabs" });
+test("moving between tabs keeps unsaved changes, and leaving still asks", async ({ page, rpc }) => {
+  const quote = await newQuote(rpc, { quoteType: "partition", title: "ZZ tabs" });
   await openQuote(page, quote);
   await page.getByRole("textbox", { name: "Partition height" }).fill("20");
   await priceOf(page, "1,000").fill("9.5");
@@ -195,10 +180,10 @@ test("moving between tabs keeps unsaved changes, and leaving still asks", async 
   await expect(page.getByRole("button", { name: "Saved" })).toBeDisabled();
 });
 
-test("every quote type has the same extras", async ({ page, request }) => {
+test("every quote type has the same extras", async ({ page, rpc }) => {
   // One priced as a box is, one with a form of its own, and the one that is all typed costs.
   for (const quoteType of ["pad", "partition", "kitting"]) {
-    const quote = await newQuote(request, { quoteType, title: `ZZ extras ${quoteType}` });
+    const quote = await newQuote(rpc, { quoteType, title: `ZZ extras ${quoteType}` });
     await openQuote(page, quote);
     const extras = page.getByRole("region", { name: "Extras" });
     await expect(extras.getByRole("checkbox")).toHaveCount(2);
@@ -224,12 +209,9 @@ test("every quote type has the same extras", async ({ page, request }) => {
   }
 });
 
-test("a slotted box quote fits a 1440 × 900 screen in compact view", async ({
-  browser,
-  request,
-}) => {
-  const customer = await newCustomer(request);
-  const quote = await newQuote(request, {
+test("a slotted box quote fits a 1440 × 900 screen in compact view", async ({ browser, rpc }) => {
+  const customer = await newCustomer(rpc);
+  const quote = await newQuote(rpc, {
     quoteType: "slotted",
     customerCode: customer.code,
     title: "ZZ fits",
@@ -237,7 +219,7 @@ test("a slotted box quote fits a 1440 × 900 screen in compact view", async ({
   // A user of this test's own: compact view is kept with them.
   const page = await pageAs(browser, ["admin", "estimating"]);
   try {
-    await rpc(page.request, "setCompactView", { compact: true });
+    await rpcOf(page.request).setCompactView({ compact: true });
     await page.setViewportSize({ width: 1440, height: 900 });
     await openQuote(page, quote);
     await expect(page.locator("html")).toHaveAttribute("data-density", "compact");
@@ -279,7 +261,7 @@ test("a slotted box quote fits a 1440 × 900 screen in compact view", async ({
  */
 test("a slotted box quote like the real ones fits a 1440 × 900 screen in compact view", async ({
   browser,
-  request,
+  rpc,
 }) => {
   const grade = `ECT${100000 + Math.floor(Math.random() * 899999)}`;
   const mark = testCode(6).slice(-4);
@@ -298,7 +280,7 @@ test("a slotted box quote like the real ones fits a 1440 × 900 screen in compac
     tiers: ReadonlyArray<ReturnType<typeof tier>>,
     prices: ReadonlyArray<number>,
   ) =>
-    rpc(request, "upsertPriceBook", {
+    rpc.upsertPriceBook({
       ...of,
       currency: "CAD",
       effectiveDate: businessToday(),
@@ -333,20 +315,20 @@ test("a slotted box quote like the real ones fits a 1440 × 900 screen in compac
   );
   await book(large, [tier("b1", "10+ MSF", 10), tier("b2", "25+ MSF", 25)], [112, 107]);
 
-  const customer = await newCustomer(request);
-  await rpc(request, "createSpec", {
+  const customer = await newCustomer(rpc);
+  await rpc.createSpec({
     customerCode: customer.code,
     description: "ZZ same size",
     length16ths: 192,
     width16ths: 144,
     depth16ths: 208,
   });
-  const quote = await newQuote(request, {
+  const quote = await newQuote(rpc, {
     quoteType: "slotted",
     customerCode: customer.code,
     title: "ZZ fits like a real one",
   });
-  await rpc(request, "saveQuote", {
+  await rpc.saveQuote({
     quoteNo: quote.quoteNo,
     inputs: {
       L: 12,
@@ -362,7 +344,7 @@ test("a slotted box quote like the real ones fits a 1440 × 900 screen in compac
 
   const page = await pageAs(browser, ["admin", "estimating"]);
   try {
-    await rpc(page.request, "setCompactView", { compact: true });
+    await rpcOf(page.request).setCompactView({ compact: true });
     await page.setViewportSize({ width: 1425, height: 900 });
     await openQuote(page, quote);
     await expect(page.locator("html")).toHaveAttribute("data-density", "compact");
@@ -422,16 +404,16 @@ test("a slotted box quote like the real ones fits a 1440 × 900 screen in compac
     expect(Math.abs(apart)).toBeLessThanOrEqual(3);
   } finally {
     await page.context().close();
-    await retirePriceBook(request, small.code);
-    await retirePriceBook(request, large.code);
+    await retirePriceBook(rpc, small.code);
+    await retirePriceBook(rpc, large.code);
   }
 });
 
 test("on a phone the prices stay pinned under the header and nothing scrolls sideways", async ({
   page,
-  request,
+  rpc,
 }) => {
-  const quote = await newQuote(request, { quoteType: "partition", title: "ZZ phone" });
+  const quote = await newQuote(rpc, { quoteType: "partition", title: "ZZ phone" });
   await page.setViewportSize({ width: 390, height: 844 });
   await openQuote(page, quote);
   const strip = page.getByRole("region", { name: "Price summary" });

@@ -1,6 +1,4 @@
-import { expect, test } from "@playwright/test";
-import { STAFF_STATE } from "./auth.ts";
-import { rpc } from "./print-helpers.ts";
+import { expect, test } from "./fixtures.ts";
 import { sheetJob } from "./sheet-jobs.ts";
 
 /**
@@ -9,25 +7,23 @@ import { sheetJob } from "./sheet-jobs.ts";
  * with one tap, the Forklift screen shows the machine, job, sheet size and quantity without a
  * refresh, and the operator sees the driver deliver them.
  */
-test.use({ storageState: STAFF_STATE, viewport: { width: 1280, height: 800 }, hasTouch: true });
+test.use({ viewport: { width: 1280, height: 800 }, hasTouch: true });
 test.describe.configure({ timeout: 180_000 });
 
 test("an operator asks for sheets and the forklift delivers them", async ({
   page,
   context,
-  request,
+  rpc,
 }) => {
   test.slow();
-  const { woNo, machineCode, grade } = await sheetJob(request);
+  const { woNo, machineCode, grade } = await sheetJob(rpc);
 
   // Off: the job on the machine's tablet has no Request button.
   await page.goto(`/floor?machine=${machineCode}`);
   await expect(page.getByRole("heading", { level: 1 })).toHaveText(machineCode);
   await page.getByRole("region", { name: "To run now" }).getByText(String(woNo)).first().click();
   const job = page.getByRole("article", { name: `Job ${woNo}` });
-  await expect(job.getByRole("region", { name: "What to make" })).toBeVisible({
-    timeout: 30_000,
-  });
+  await expect(job.getByRole("region", { name: "What to make" })).toBeVisible();
   await expect(job.getByRole("region", { name: "Forklift" })).toHaveCount(0);
 
   // A manager turns it on for this machine.
@@ -47,7 +43,7 @@ test("an operator asks for sheets and the forklift delivers them", async ({
   await expect(forklift.getByRole("heading", { name: "Forklift", level: 1 })).toBeVisible();
   await expect(
     forklift.getByRole("article", { name: `Machine ${machineCode}` }).getByText(String(woNo)),
-  ).toBeVisible({ timeout: 30_000 });
+  ).toBeVisible();
 
   // One tap, and when it is needed: the job gives the rest.
   const request_ = job.getByRole("region", { name: "Forklift" });
@@ -61,7 +57,7 @@ test("an operator asks for sheets and the forklift delivers them", async ({
 
   // The forklift sees it without a refresh: the machine, job, sheet size and quantity.
   const card = forklift.getByRole("listitem", { name: `Request from ${machineCode}` });
-  await expect(card).toContainText("525 sheets", { timeout: 30_000 });
+  await expect(card).toContainText("525 sheets");
   await expect(card).toContainText("30″ × 60″");
   await expect(card).toContainText(grade);
   await expect(card).toContainText(String(woNo));
@@ -69,15 +65,11 @@ test("an operator asks for sheets and the forklift delivers them", async ({
   await expect(card).toContainText("On the way");
 
   // The operator sees who has it, then that it is delivered.
-  await expect(request_.getByRole("list", { name: "Requests" })).toContainText("On the way", {
-    timeout: 30_000,
-  });
+  await expect(request_.getByRole("list", { name: "Requests" })).toContainText("On the way");
   await card.getByRole("button", { name: "Delivered" }).click();
   await expect(card).toContainText("Delivered");
-  await expect(request_.getByRole("list", { name: "Requests" })).toContainText("Delivered", {
-    timeout: 30_000,
-  });
+  await expect(request_.getByRole("list", { name: "Requests" })).toContainText("Delivered");
 
   // Turn it off again, so other tests see the machine as they left it.
-  await rpc(request, "setSheetRequestsOn", { machineCode, on: false });
+  await rpc.setSheetRequestsOn({ machineCode, on: false });
 });

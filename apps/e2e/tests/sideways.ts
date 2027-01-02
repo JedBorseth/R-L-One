@@ -1,11 +1,12 @@
 import { readFileSync, writeFileSync } from "node:fs";
 import { resolve } from "node:path";
-import { type APIRequestContext, test as base, expect, type Page } from "@playwright/test";
+import { test as base, expect, type Page } from "@playwright/test";
 import { STAFF_STATE } from "./auth.ts";
 import { businessDaysFromToday, businessToday } from "./dates.ts";
+import { type Rpc, rpcOf } from "./fixtures.ts";
 import { chooseInvoiceCustomer, openManualInvoice } from "./invoice-helpers.ts";
 import { tableFaults } from "./one-line.ts";
-import { createTestMachine, rpc, testCode } from "./print-helpers.ts";
+import { createTestMachine, testCode } from "./print-helpers.ts";
 
 /**
  * The sideways-scroll guard's shared parts. Nothing on a staff screen scrolls sideways at the
@@ -91,16 +92,16 @@ const LONG = {
  * order, job, board PO, BOL, trip and invoice, plus a CRM task, a contact, a contact-log entry,
  * a sample request, a die and a plate.
  */
-async function seed(request: APIRequestContext): Promise<Seed> {
+async function seed(rpc: Rpc): Promise<Seed> {
   const code = testCode();
-  await rpc(request, "createCustomer", { code, name: `ZZ ${code} ${LONG.customer}` });
+  await rpc.createCustomer({ code, name: `ZZ ${code} ${LONG.customer}` });
   const usCustomer = testCode();
-  await rpc(request, "createCustomer", {
+  await rpc.createCustomer({
     code: usCustomer,
     name: `ZZ ${usCustomer} ${LONG.customer}`,
     currencyCode: "USD",
   });
-  const spec = await rpc<{ specNo: string }>(request, "createSpec", {
+  const spec = await rpc.createSpec({
     customerCode: code,
     description: `ZZ ${LONG.item}`,
     length16ths: 293,
@@ -108,102 +109,94 @@ async function seed(request: APIRequestContext): Promise<Seed> {
     depth16ths: 168,
     palletQty: 250,
   });
-  await rpc(request, "setSpecQtyBreaks", {
+  await rpc.setSpecQtyBreaks({
     specNo: spec.specNo,
     breaks: [{ quantity: 100, priceEach: 1.5 }],
   });
-  await rpc(request, "setSpecStatus", { specNo: spec.specNo, status: "approved" });
-  const created = await rpc<{ order: { orderNo: number }; line: { worksOrderNo: number | null } }>(
-    request,
-    "createOrderFromSpec",
-    {
-      specNo: spec.specNo,
-      quantity: 1000,
-      price: 1.5,
-      dueOn: businessDaysFromToday(10),
-      customerPo: `ZZ-PO-${code}-SPRING-DISPLAYS`,
-    },
-  );
+  await rpc.setSpecStatus({ specNo: spec.specNo, status: "approved" });
+  const created = await rpc.createOrderFromSpec({
+    specNo: spec.specNo,
+    quantity: 1000,
+    price: 1.5,
+    dueOn: businessDaysFromToday(10),
+    customerPo: `ZZ-PO-${code}-SPRING-DISPLAYS`,
+  });
   const woNo = created.line.worksOrderNo;
   if (woNo === null) throw new Error("the order line raised no works order");
-  const machineCode = await createTestMachine(request, {
+  const machineCode = await createTestMachine(rpc, {
     description: "ZZ sweep flexo folder gluer, four colour",
   });
-  await rpc(request, "addJobOperation", { woNo, seq: 10, machineCode });
+  await rpc.addJobOperation({ woNo, seq: 10, machineCode });
   const job = { code, specNo: spec.specNo, orderNo: created.order.orderNo, woNo, machineCode };
-  const quote = await rpc<{ quoteNo: number }>(request, "createQuote", {
+  const quote = await rpc.createQuote({
     quoteType: "partition",
     customerCode: job.code,
     title: `ZZ sweep ${job.code} ${LONG.item}`,
   });
   const taskType = testCode();
-  await rpc(request, "upsertReferenceCode", {
+  await rpc.upsertReferenceCode({
     kind: "crm_task_type",
     code: taskType,
     description: `ZZ follow up ${taskType}`,
   });
-  await rpc(request, "createCrmTask", {
+  await rpc.createCrmTask({
     customerCode: job.code,
     taskTypeCode: taskType,
     dueOn: businessDaysFromToday(3),
     specNo: job.specNo,
     notes: `ZZ ${LONG.note}`,
   });
-  await rpc(request, "createContact", {
+  await rpc.createContact({
     customerCode: job.code,
     forename: "ZZ Alexandrina",
     surname: `Featherstonehaugh-Montgomery ${code}`,
   });
-  await rpc(request, "logCustomerActivity", {
+  await rpc.logCustomerActivity({
     customerCode: job.code,
     occurredOn: businessToday(),
     notes: `ZZ ${LONG.note}`,
   });
-  await rpc(request, "createSpecSample", {
+  await rpc.createSpecSample({
     specNo: job.specNo,
     quantity: 2,
     requestedBy: "ZZ Alexandrina Featherstonehaugh-Montgomery",
   });
   for (const kind of ["die", "plate"] as const) {
-    await rpc(request, "createTooling", {
+    await rpc.createTooling({
       kind,
       number: `ZZ${testCode().slice(-6)}`,
       description: `ZZ ${LONG.item}`,
       location: "ZZ Tooling store, back wall, rack 14, shelf B",
     });
   }
-  const { operations } = await rpc<{ operations: ReadonlyArray<{ id: number }> }>(
-    request,
-    "getWorksOrder",
-    { woNo: job.woNo },
-  );
+  const { operations } = await rpc.getWorksOrder({ woNo: job.woNo });
   const [first] = operations;
   if (first) {
-    await rpc(request, "planOperation", {
+    await rpc.planOperation({
       operationId: first.id,
       plannedOn: businessToday(),
       pushLater: false,
     });
   }
   const mill = testCode();
-  await rpc(request, "createSupplier", { code: mill, name: `ZZ Mill ${mill} ${LONG.supplier}` });
-  const grade = await rpc<{ id: number }>(request, "createMaterial", {
+  await rpc.createSupplier({ code: mill, name: `ZZ Mill ${mill} ${LONG.supplier}` });
+  const grade = await rpc.createMaterial({
     grade: `ZZ ${testCode()} C`,
     description: `ZZ ${LONG.board}`,
   });
-  await rpc(request, "upsertSupplierMaterial", {
+  await rpc.upsertSupplierMaterial({
     materialId: grade.id,
     supplierCode: mill,
     bands: [{ fromFt2: 0, toFt2: 99999, pricePerMsf: 100 }],
   });
-  const sheet = await rpc<{ id: number }>(request, "createPart", {
+  const sheet = await rpc.createPart({
     kind: "board",
     materialId: grade.id,
     deckle16ths: 480,
     chop16ths: 960,
     sheetCost: 1.25,
   });
-  const po = await rpc<{ poNo: number }>(request, "createPurchaseOrder", {
+  const po = await rpc.createPurchaseOrder({
     type: "board",
     supplierCode: mill,
     lines: [
@@ -217,32 +210,28 @@ async function seed(request: APIRequestContext): Promise<Seed> {
       },
     ],
   });
-  await rpc(request, "bookToStock", {
+  await rpc.bookToStock({
     woNo: job.woNo,
     quantity: 400,
     pallets: [{ quantity: 400 }],
   });
-  const [line] = await rpc<ReadonlyArray<{ salesOrderLineId: number }>>(
-    request,
-    "listDespatchableLines",
-    { customerCode: job.code },
-  );
+  const [line] = await rpc.listDespatchableLines({ customerCode: job.code });
   if (!line) throw new Error("the job's order line is not ready to ship");
   const today = businessToday();
-  const despatch = await rpc<{ despatchNo: number; invoiceNo: number }>(request, "createDespatch", {
+  const despatch = await rpc.createDespatch({
     customerCode: job.code,
     despatchDate: today,
     deliveryMethod: "own_truck",
     lines: [{ salesOrderLineId: line.salesOrderLineId, quantity: 400 }],
   });
   const truckCode = testCode().slice(0, 8);
-  await rpc(request, "saveTruck", {
+  await rpc.saveTruck({
     code: truckCode,
     name: `ZZ Truck ${truckCode} tractor and 53 ft dry van trailer`,
     floorSpots: 10,
     maxWeightLb: 5000,
   });
-  const trip = await rpc<{ tripNo: number }>(request, "createTrip", {
+  const trip = await rpc.createTrip({
     tripDate: today,
     truckCode,
     despatchNos: [despatch.despatchNo],
@@ -278,7 +267,7 @@ export const test = base.extend<{ records: Seed }>({
       seeded ??= (async () => {
         const context = await browser.newContext({ storageState: STAFF_STATE });
         try {
-          return await seed(context.request);
+          return await seed(rpcOf(context.request));
         } finally {
           await context.close();
         }
@@ -494,7 +483,7 @@ async function steadyFaults(page: Page) {
 }
 
 export async function loaded(page: Page) {
-  await expect(page.locator('[aria-busy="true"]')).toHaveCount(0, { timeout: 30_000 });
+  await expect(page.locator('[aria-busy="true"]')).toHaveCount(0);
 }
 
 async function setSidebar(page: Page, open: boolean) {

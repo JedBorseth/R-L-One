@@ -1,5 +1,4 @@
-import { expect, test } from "@playwright/test";
-import { STAFF_STATE } from "./auth.ts";
+import { expect, test } from "./fixtures.ts";
 import {
   breakQuantities,
   marginOf,
@@ -17,21 +16,19 @@ import {
   testCode,
 } from "./quotes-helpers.ts";
 
-test.use({ storageState: STAFF_STATE });
-
 const booksToRetire: Array<string> = [];
 
-test.afterEach(async ({ request }) => {
+test.afterEach(async ({ rpc }) => {
   while (booksToRetire.length > 0) {
     const code = booksToRetire.pop();
-    if (code) await retirePriceBook(request, code);
+    if (code) await retirePriceBook(rpc, code);
   }
 });
 
-test("lists quotes by tab and search", async ({ page, request }) => {
-  const customer = await newCustomer(request);
+test("lists quotes by tab and search", async ({ page, rpc }) => {
+  const customer = await newCustomer(rpc);
   const title = `ZZ list ${testCode()}`;
-  const quote = await newQuote(request, {
+  const quote = await newQuote(rpc, {
     quoteType: "partition",
     customerCode: customer.code,
     title,
@@ -56,10 +53,10 @@ test("lists quotes by tab and search", async ({ page, request }) => {
   await expect(row).toBeVisible();
 });
 
-test("prices a slotted box live as it is edited, and saves it", async ({ page, request }) => {
+test("prices a slotted box live as it is edited, and saves it", async ({ page, rpc }) => {
   test.setTimeout(60_000);
-  const customer = await newCustomer(request);
-  const book = await newPriceBook(request);
+  const customer = await newCustomer(rpc);
+  const book = await newPriceBook(rpc);
   booksToRetire.push(book.code);
 
   await page.goto("/quotes/new");
@@ -169,9 +166,9 @@ test("prices a slotted box live as it is edited, and saves it", async ({ page, r
 
 test("a pad quote starts on a custom sheet, and switches to its custom sheet alternative", async ({
   page,
-  request,
+  rpc,
 }) => {
-  const book = await newPriceBook(request);
+  const book = await newPriceBook(rpc);
   booksToRetire.push(book.code);
   await page.goto("/quotes/new");
   await page.getByRole("button", { name: /^Pads/ }).click();
@@ -210,8 +207,9 @@ test("a pad quote starts on a custom sheet, and switches to its custom sheet alt
 
 test("a die cut quote says its finished size, trim and sheet size, several out", async ({
   page,
+  rpc,
 }) => {
-  const book = await newPriceBook(page.request);
+  const book = await newPriceBook(rpc);
   booksToRetire.push(book.code);
   await page.goto("/quotes/new");
   await page.getByRole("button", { name: /^Die cut/ }).click();
@@ -281,10 +279,10 @@ test("prices a partition and a custom quote", async ({ page }) => {
   await expect(page.getByText("enter the sheet size, or type a $/sheet")).toHaveCount(0);
 });
 
-test("duplicates a quote", async ({ page, request }) => {
-  const customer = await newCustomer(request);
+test("duplicates a quote", async ({ page, rpc }) => {
+  const customer = await newCustomer(rpc);
   const title = `ZZ copy ${testCode()}`;
-  const quote = await newQuote(request, {
+  const quote = await newQuote(rpc, {
     quoteType: "partition",
     customerCode: customer.code,
     title,
@@ -308,12 +306,12 @@ test("duplicates a quote", async ({ page, request }) => {
 
 test("a duplicate for another customer keeps the box and leaves the first one's reference and notes", async ({
   page,
-  request,
+  rpc,
 }) => {
-  const customer = await newCustomer(request);
-  const other = await newCustomer(request);
+  const customer = await newCustomer(rpc);
+  const other = await newCustomer(rpc);
   const title = `ZZ copy ${testCode()}`;
-  const quote = await newQuote(request, {
+  const quote = await newQuote(rpc, {
     quoteType: "partition",
     customerCode: customer.code,
     title,
@@ -358,9 +356,9 @@ test("a new quote asks before what was typed is left behind", async ({ page }) =
 
 test("the requirements page starts from the template and keeps what is typed", async ({
   page,
-  request,
+  rpc,
 }) => {
-  const quote = await newQuote(request, { quoteType: "partition" });
+  const quote = await newQuote(rpc, { quoteType: "partition" });
   await openQuote(page, quote);
   const requirements = await openQuoteTab(page, "Customer requirements");
   await requirements.getByRole("button", { name: "Customer requirements template" }).click();
@@ -389,11 +387,8 @@ test("the requirements page starts from the template and keeps what is typed", a
   );
 });
 
-test("asks before leaving unsaved changes, and can save on the way out", async ({
-  page,
-  request,
-}) => {
-  const quote = await newQuote(request, { quoteType: "partition" });
+test("asks before leaving unsaved changes, and can save on the way out", async ({ page, rpc }) => {
+  const quote = await newQuote(rpc, { quoteType: "partition" });
   await openQuote(page, quote);
   await page.getByRole("textbox", { name: "Title: what is it?" }).fill("ZZ leaving");
   await page.getByRole("link", { name: "All quotes" }).click();
@@ -404,8 +399,8 @@ test("asks before leaving unsaved changes, and can save on the way out", async (
   await expect(page.getByRole("textbox", { name: "Title: what is it?" })).toHaveValue("ZZ leaving");
 });
 
-test("deletes a draft that was never sent", async ({ page, request }) => {
-  const quote = await newQuote(request, { quoteType: "partition" });
+test("deletes a draft that was never sent", async ({ page, rpc }) => {
+  const quote = await newQuote(rpc, { quoteType: "partition" });
   await openQuote(page, quote);
   await page.getByRole("button", { name: "More actions" }).click();
   await page.getByRole("menuitem", { name: "Delete draft" }).click();

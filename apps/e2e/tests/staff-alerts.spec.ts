@@ -1,6 +1,6 @@
-import { expect, test } from "@playwright/test";
-import { STAFF_STATE, signIn } from "./auth.ts";
+import { signIn } from "./auth.ts";
 import { canSeedSql, sql } from "./db.ts";
+import { expect, test } from "./fixtures.ts";
 import { testCode } from "./test-codes.ts";
 
 /**
@@ -14,7 +14,6 @@ const PIXEL = Buffer.from(
   "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==",
   "base64",
 );
-test.use({ storageState: STAFF_STATE });
 
 test("an admin sends everyone an alert from SYSTEM, after confirming it", async ({ page }) => {
   const message = `ZZ alert ${testCode("A")}`;
@@ -77,7 +76,7 @@ test("an alert shows in full on the bell, and clicking it marks it read", async 
 
   await page.goto("/connect-claude");
   const bell = page.getByRole("button", { name: "Notifications (1 unread)" });
-  await expect(bell).toBeVisible({ timeout: 30_000 });
+  await expect(bell).toBeVisible();
   const list = page.getByRole("list", { name: "Notifications" });
   await expect(async () => {
     await bell.click({ timeout: 2_000 });
@@ -142,7 +141,7 @@ test("an admin sends one person an alert with a picture, and sees who got it", a
   // It is on their bell with its picture, and on nobody else's: the admin's has none of it.
   await theirs.goto("/connect-claude");
   const bell = theirs.getByRole("button", { name: "Notifications (1 unread)" });
-  await expect(bell).toBeVisible({ timeout: 30_000 });
+  await expect(bell).toBeVisible();
   const list = theirs.getByRole("list", { name: "Notifications" });
   await expect(async () => {
     await bell.click({ timeout: 2_000 });

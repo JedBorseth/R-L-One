@@ -1,6 +1,6 @@
-import { type APIRequestContext, expect, type Locator, type Page, test } from "@playwright/test";
-import { STAFF_STATE } from "./auth.ts";
+import type { Locator, Page } from "@playwright/test";
 import { businessToday } from "./dates.ts";
+import { expect, type Rpc, test } from "./fixtures.ts";
 import { downloadPdf } from "./pdf-text.ts";
 import { stubPrint } from "./print-helpers.ts";
 import {
@@ -8,45 +8,36 @@ import {
   newTaxCode,
   priceOf,
   priceRow,
-  rpc,
   sendButton,
   testCode,
 } from "./quotes-helpers.ts";
 
-/**
- * One brand-new job from quote to issued invoice, on screen only (docs/quote-to-invoice-gaps.md,
- * "No test of the whole chain"). What a company sets up once comes in through the RPCs: the
- * machines, the quoting rates' machines, a board grade a mill sells with its price book, a tax
- * code and an operator. Everything staff do for the job itself is clicks and typing. ZZ data only.
- */
-test.use({ storageState: STAFF_STATE });
-
 /** The once-only setup: machines, board on file, a tax code and an operator. */
-async function companySetup(request: APIRequestContext) {
+async function companySetup(rpc: Rpc) {
   const tag = testCode(6).slice(-4);
   // A printer and a gluer for the slotted box's two steps.
   const printer = `ZP${tag}`;
   const gluer = `ZG${tag}`;
-  await rpc(request, "createMachine", { code: printer, description: `ZZ jumbo printer ${tag}` });
-  await rpc(request, "createMachine", { code: gluer, description: `ZZ gluer ${tag}` });
+  await rpc.createMachine({ code: printer, description: `ZZ jumbo printer ${tag}` });
+  await rpc.createMachine({ code: gluer, description: `ZZ gluer ${tag}` });
 
   // A board grade only this test quotes, a mill that sells it and the mill's price book.
   const grade = `ECT${100000 + Math.floor(Math.random() * 899999)}`;
   const millCode = testCode(10);
   const millName = `ZZ Mill ${millCode}`;
-  await rpc(request, "createSupplier", { code: millCode, name: millName });
-  const material = await rpc<{ id: number }>(request, "createMaterial", {
+  await rpc.createSupplier({ code: millCode, name: millName });
+  const material = await rpc.createMaterial({
     grade: `${grade} C`,
     description: "ZZ chain board",
   });
-  await rpc(request, "upsertSupplierMaterial", {
+  await rpc.upsertSupplierMaterial({
     materialId: material.id,
     supplierCode: millCode,
     bands: [{ fromFt2: 0, toFt2: 999999, pricePerMsf: 120 }],
   });
   const bookCode = testCode(10);
   const bookName = `ZZ Chain ${bookCode}`;
-  await rpc(request, "upsertPriceBook", {
+  await rpc.upsertPriceBook({
     code: bookCode,
     name: bookName,
     supplierCode: millCode,
@@ -75,10 +66,10 @@ async function companySetup(request: APIRequestContext) {
   });
 
   // GST-like 5%, so the invoice's tax is easy to check.
-  const tax = await newTaxCode(request, 5);
+  const tax = await newTaxCode(rpc, 5);
   const operatorCode = `ZZOP${tag}`;
   const operatorName = `ZZ Operator ${tag}`;
-  await rpc(request, "upsertReferenceCode", {
+  await rpc.upsertReferenceCode({
     kind: "operator",
     code: operatorCode,
     description: operatorName,
@@ -103,12 +94,12 @@ interface BoxesRates {
  * Quoting rates) and returns how to put the rows back. The rates are shared by every test, so
  * the caller holds the quoting settings lock for as long as they are changed.
  */
-async function routeRates(request: APIRequestContext, printer: string, gluer: string) {
-  const setup = await rpc<{ rates: Record<string, unknown> }>(request, "getQuotingSetup", null);
+async function routeRates(rpc: Rpc, printer: string, gluer: string) {
+  const setup = await rpc.getQuotingSetup(null);
   const before = (setup.rates.boxes ?? {}) as BoxesRates;
   const rows = (before.machines ?? []).filter((m) => m.key !== "gluing" && m.key !== "jumboprint");
   const saved = (key: string) => before.machines?.find((m) => m.key === key) ?? { key };
-  await rpc(request, "setQuotingRates", {
+  await rpc.setQuotingRates({
     ratesKey: "boxes",
     value: {
       ...before,
@@ -119,7 +110,7 @@ async function routeRates(request: APIRequestContext, printer: string, gluer: st
       ],
     },
   });
-  return () => rpc(request, "setQuotingRates", { ratesKey: "boxes", value: before });
+  return () => rpc.setQuotingRates({ ratesKey: "boxes", value: before });
 }
 
 /** Picks `option` in the shadcn select labelled `label` within `scope`. */
@@ -137,10 +128,10 @@ async function choose(page: Page, scope: Locator, label: string, option: string 
 const fact = (page: Page, label: string) =>
   page.locator("dt", { hasText: new RegExp(`^${label}$`) }).locator("xpath=..");
 
-test("takes a new job from quote to issued invoice on screen", async ({ page, request }) => {
+test("takes a new job from quote to issued invoice on screen", async ({ page, rpc }) => {
   test.setTimeout(600_000);
   await stubPrint(page);
-  const setup = await companySetup(request);
+  const setup = await companySetup(rpc);
   const code = testCode();
   const customerName = `ZZ Chain Co ${code}`;
   const po = `ZZ-PO-${code}`;
@@ -148,9 +139,7 @@ test("takes a new job from quote to issued invoice on screen", async ({ page, re
   // 1. A new customer, with its tax code and a delivery address.
   await test.step("new customer", async () => {
     await page.goto("/customers");
-    await expect(page.getByRole("table").or(page.getByText("No customers yet"))).toBeVisible({
-      timeout: 30_000,
-    });
+    await expect(page.getByRole("table").or(page.getByText("No customers yet"))).toBeVisible();
     await page.getByRole("button", { name: "New customer" }).click();
     const dialog = page.getByRole("dialog", { name: "New customer" });
     await dialog.getByLabel("Code", { exact: true }).fill(code);
@@ -239,7 +228,7 @@ test("takes a new job from quote to issued invoice on screen", async ({ page, re
     const release = await acquireQuotingSettingsLock(test.info().project.use.baseURL);
     let restore: (() => Promise<unknown>) | undefined;
     try {
-      restore = await routeRates(request, setup.printer, setup.gluer);
+      restore = await routeRates(rpc, setup.printer, setup.gluer);
       await page.reload();
       await page.getByRole("button", { name: "Convert to order" }).click();
       const dialog = page.getByRole("dialog", { name: `Convert quote ${reference} to an order` });
@@ -306,13 +295,13 @@ test("takes a new job from quote to issued invoice on screen", async ({ page, re
     await page.setViewportSize({ width: 2200, height: 1000 });
     await page.goto("/board-to-order");
     const card = page.getByTestId(`proposal-${woNo}`);
-    await expect(card).toBeVisible({ timeout: 30_000 });
+    await expect(card).toBeVisible();
     await expect(card).toContainText(setup.grade);
     if (laptop) await page.setViewportSize(laptop);
     await card.getByRole("checkbox", { name: `Order board for job ${woNo}` }).check();
     await page.getByRole("button", { name: "Raise board PO" }).click();
     const raised = page.getByRole("status").filter({ hasText: "Raised:" });
-    await expect(raised).toBeVisible({ timeout: 30_000 });
+    await expect(raised).toBeVisible();
     await raised.getByRole("link", { name: /^PO \d+$/ }).click();
     await expect(page).toHaveURL(/\/purchasing\/\d+$/);
     const poNo = Number(new URL(page.url()).pathname.split("/").pop());
@@ -347,10 +336,8 @@ test("takes a new job from quote to issued invoice on screen", async ({ page, re
   // to stock.
   await test.step("production", async () => {
     await page.goto(`/production/${woNo}`);
-    await expect(page.getByRole("heading", { name: `Job ${woNo}` })).toBeVisible({
-      timeout: 30_000,
-    });
-    await expect(page.getByText("Loading…", { exact: true })).toBeHidden({ timeout: 30_000 });
+    await expect(page.getByRole("heading", { name: `Job ${woNo}` })).toBeVisible();
+    await expect(page.getByText("Loading…", { exact: true })).toBeHidden();
     // Each step of the route went on its suggested day when the job was made.
     await expect(
       page.getByRole("button", { name: /^Planned date for step \d+ \(\w+\): \d\d\/\d\d\/\d\d$/ }),
@@ -407,10 +394,10 @@ test("takes a new job from quote to issued invoice on screen", async ({ page, re
   let despatchNo = 0;
   await test.step("despatch", async () => {
     await page.goto("/despatch");
-    await expect(page.getByPlaceholder("Search lines…")).toBeVisible({ timeout: 30_000 });
+    await expect(page.getByPlaceholder("Search lines…")).toBeVisible();
     await page.getByPlaceholder("Search lines…").fill(code);
     const box = page.getByRole("checkbox", { name: new RegExp(`Select line ${orderNo}`) });
-    await expect(box).toBeVisible({ timeout: 30_000 });
+    await expect(box).toBeVisible();
     await box.check();
     await page.getByRole("button", { name: "Create shipment…" }).click();
     const dialog = page.getByRole("dialog", { name: "Create BOL" });
@@ -436,14 +423,13 @@ test("takes a new job from quote to issued invoice on screen", async ({ page, re
     await page.goto(`/production/${woNo}`);
     await expect(page.getByRole("heading", { level: 1, name: `Job ${woNo}` })).toContainText(
       "Complete",
-      { timeout: 30_000 },
     );
   });
 
   // 7. Invoices: the despatch's invoice waits to be issued; its customer, PO, tax and totals.
   await test.step("invoice", async () => {
     await page.goto("/invoices");
-    await expect(page.getByRole("table")).toBeVisible({ timeout: 30_000 });
+    await expect(page.getByRole("table")).toBeVisible();
     await page.getByLabel("Search").fill(code);
     const row = page.getByRole("row").filter({ hasText: code });
     await expect(row).toHaveCount(1);
@@ -467,7 +453,7 @@ test("takes a new job from quote to issued invoice on screen", async ({ page, re
     await bar.getByRole("button", { name: /Issue/ }).click();
     const confirm = page.getByRole("dialog");
     await confirm.getByRole("button", { name: "Issue" }).click();
-    await expect(confirm).toBeHidden({ timeout: 15_000 });
+    await expect(confirm).toBeHidden();
     await expect(row).toContainText("Issued");
   });
 });

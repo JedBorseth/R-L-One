@@ -1,22 +1,16 @@
 import { readFile } from "node:fs/promises";
-import { type APIRequestContext, expect, type Page, test } from "@playwright/test";
-import { pageAs, STAFF_STATE } from "./auth.ts";
+import type { APIRequestContext, Page } from "@playwright/test";
+import { pageAs } from "./auth.ts";
+import { expect, type Rpc, rpcOf, test } from "./fixtures.ts";
 import {
   acquireQuotingSettingsLock,
   newCustomer,
   newQuote,
   openQuote,
   pickStatus,
-  rpc,
   testCode,
 } from "./quotes-helpers.ts";
 
-/**
- * The quotes list: each quote shows the price at its smallest quantity, + opens the others under
- * it, a low margin at any quantity is flagged, and search, sort and Export CSV run on the server
- * over every quote. Made-up ZZ data only.
- */
-test.use({ storageState: STAFF_STATE });
 // Each makes its own quotes first, and priced ones take three calls each.
 test.describe.configure({ timeout: 60_000 });
 
@@ -29,20 +23,20 @@ interface SavedQuote {
 
 /** A quote priced at each quantity for the margin given (by hand, so the figures are known). */
 async function pricedQuote(
-  request: APIRequestContext,
+  rpc: Rpc,
   input: { readonly customerCode: string; readonly title: string },
   margins: Readonly<Record<string, number>>,
 ) {
-  const { quoteNo } = await newQuote(request, { quoteType: "partition", ...input });
-  const draft = await rpc<SavedQuote>(request, "getQuote", { quoteNo });
-  const costed = await rpc<SavedQuote>(request, "saveQuote", {
+  const { quoteNo } = await newQuote(rpc, { quoteType: "partition", ...input });
+  const draft = await rpc.getQuote({ quoteNo });
+  const costed = await rpc.saveQuote({
     quoteNo,
     inputs: {
       ...draft.inputs,
       columns: { mode: "qty", values: Object.keys(margins).map(Number) },
     },
   });
-  return rpc<SavedQuote>(request, "saveQuote", {
+  return rpc.saveQuote({
     quoteNo,
     priceOverrides: Object.fromEntries(
       costed.breaks.map((b) => [
@@ -60,24 +54,24 @@ const count = (page: Page) => page.getByTestId("list-count");
 
 test("+ opens a quote's other prices under the same columns, without opening the quote", async ({
   page,
-  request,
+  rpc,
 }) => {
-  const customer = await newCustomer(request);
+  const customer = await newCustomer(rpc);
   const tag = `ZZ open ${testCode()}`;
   const many = await pricedQuote(
-    request,
+    rpc,
     { customerCode: customer.code, title: `${tag} many` },
     { 500: 40, 1500: 35, 4000: 30 },
   );
   const one = await pricedQuote(
-    request,
+    rpc,
     { customerCode: customer.code, title: `${tag} one` },
     { 750: 40 },
   );
 
   await page.goto(`/quotes?q=${encodeURIComponent(tag)}`);
   const row = rowOf(page, many.reference);
-  await expect(row).toContainText("3 prices", { timeout: 30_000 });
+  await expect(row).toContainText("3 prices");
   const cellUnder = async (heading: string, of: ReturnType<Page["locator"]>) => {
     const headings = await page.getByRole("columnheader").allTextContents();
     return of.getByRole("cell").nth(headings.indexOf(heading));
@@ -119,19 +113,16 @@ test("+ opens a quote's other prices under the same columns, without opening the
   await expect(page).toHaveURL(new RegExp(`/quotes/${many.quoteNo}$`));
 });
 
-test("Show all prices opens every quote, and Back returns to them open", async ({
-  page,
-  request,
-}) => {
-  const customer = await newCustomer(request);
+test("Show all prices opens every quote, and Back returns to them open", async ({ page, rpc }) => {
+  const customer = await newCustomer(rpc);
   const tag = `ZZ all ${testCode()}`;
   const make = (name: string, margins: Record<string, number>) =>
-    pricedQuote(request, { customerCode: customer.code, title: `${tag} ${name}` }, margins);
+    pricedQuote(rpc, { customerCode: customer.code, title: `${tag} ${name}` }, margins);
   const a = await make("a", { 500: 40, 1000: 35 });
   await make("b", { 500: 40, 1000: 35, 2000: 30 });
 
   await page.goto(`/quotes?q=${encodeURIComponent(tag)}`);
-  await expect(count(page)).toHaveText("2 quotes", { timeout: 30_000 });
+  await expect(count(page)).toHaveText("2 quotes");
   await page.getByRole("button", { name: "Show all prices" }).click();
   await expect(subRows(page)).toHaveCount(3);
   // One can be closed on its own while the rest stay open.
@@ -139,7 +130,7 @@ test("Show all prices opens every quote, and Back returns to them open", async (
   await expect(subRows(page)).toHaveCount(2);
 
   await page.reload();
-  await expect(subRows(page)).toHaveCount(3, { timeout: 30_000 });
+  await expect(subRows(page)).toHaveCount(3);
   await rowOf(page, a.reference).getByText(customer.name).click();
   await expect(page).toHaveURL(new RegExp(`/quotes/${a.quoteNo}$`));
   await page.goBack();
@@ -153,9 +144,9 @@ test.describe("low margins", () => {
   let release: (() => void) | undefined;
   let before: Record<string, unknown> | undefined;
 
-  test.afterEach(async ({ request }) => {
+  test.afterEach(async ({ rpc }) => {
     try {
-      if (before) await rpc(request, "updateQuotingSettings", { settings: { approval: before } });
+      if (before) await rpc.updateQuotingSettings({ settings: { approval: before } });
     } finally {
       before = undefined;
       release?.();
@@ -166,35 +157,31 @@ test.describe("low margins", () => {
   test("a margin under the minimum at any quantity is flagged on the closed row", async ({
     page,
     browser,
-    request,
+    rpc,
   }) => {
     test.setTimeout(120_000);
     release = await acquireQuotingSettingsLock(test.info().project.use.baseURL);
-    const setup = await rpc<{ settings: { approval: Record<string, unknown> } }>(
-      request,
-      "getQuotingSetup",
-      null,
-    );
+    const setup = await rpc.getQuotingSetup(null);
     before = setup.settings.approval;
-    await rpc(request, "updateQuotingSettings", {
+    await rpc.updateQuotingSettings({
       settings: { approval: { ...before, minMarginPct: 25 } },
     });
-    const customer = await newCustomer(request);
+    const customer = await newCustomer(rpc);
     const tag = `ZZ weak ${testCode()}`;
     const weak = await pricedQuote(
-      request,
+      rpc,
       { customerCode: customer.code, title: `${tag} weak` },
       { 500: 40, 2000: 30, 10000: 20 },
     );
     const sound = await pricedQuote(
-      request,
+      rpc,
       { customerCode: customer.code, title: `${tag} sound` },
       { 500: 40, 2000: 30 },
     );
 
     await page.goto(`/quotes?q=${encodeURIComponent(tag)}`);
     const row = rowOf(page, weak.reference);
-    await expect(row).toContainText("Low margin at 10,000", { timeout: 30_000 });
+    await expect(row).toContainText("Low margin at 10,000");
     await expect(rowOf(page, sound.reference)).not.toContainText("Low margin");
     // Opened, the price itself is there to see.
     await row.getByRole("button", { name: `All prices for ${weak.reference}` }).click();
@@ -205,7 +192,7 @@ test.describe("low margins", () => {
     const blind = await pageAs(browser, ["readonly"]);
     try {
       await blind.goto(`/quotes?q=${encodeURIComponent(tag)}&prices=all&sort=-margin`);
-      await expect(subRows(blind)).toHaveCount(3, { timeout: 30_000 });
+      await expect(subRows(blind)).toHaveCount(3);
       await expect(blind.getByRole("columnheader", { name: "Min qty" })).toBeVisible();
       await expect(blind.getByRole("columnheader", { name: "Margin" })).toHaveCount(0);
       await expect(blind.getByText(/Low margin/)).toHaveCount(0);
@@ -222,16 +209,17 @@ test("Mine narrows a tab, and quotes for different customers are marked lost tog
   page,
   browser,
   request,
+  rpc,
 }) => {
   const tag = `ZZ mine ${testCode()}`;
   const make = async (by: APIRequestContext, title: string) => {
-    const customer = await newCustomer(request);
-    const quote = await newQuote(by, {
+    const customer = await newCustomer(rpc);
+    const quote = await newQuote(rpcOf(by), {
       quoteType: "partition",
       customerCode: customer.code,
       title: `${tag} ${title}`,
     });
-    await rpc(request, "sendQuote", { quoteNo: quote.quoteNo, recipients: [] });
+    await rpc.sendQuote({ quoteNo: quote.quoteNo, recipients: [] });
     return quote;
   };
   const a = await make(request, "a");
@@ -241,7 +229,7 @@ test("Mine narrows a tab, and quotes for different customers are marked lost tog
   await estimator.context().close();
 
   await page.goto(`/quotes?tab=sent&q=${encodeURIComponent(tag)}`);
-  await expect(count(page)).toHaveText("3 quotes", { timeout: 30_000 });
+  await expect(count(page)).toHaveText("3 quotes");
   await page.getByRole("button", { name: "Mine", exact: true }).click();
   await expect(count(page)).toHaveText("2 quotes");
   await expect(rowOf(page, theirs.reference)).toHaveCount(0);
@@ -269,22 +257,22 @@ test("Mine narrows a tab, and quotes for different customers are marked lost tog
 
 test("the list has no cap: it loads as you scroll, and search, sort and export cover every quote", async ({
   page,
-  request,
+  rpc,
 }) => {
   test.setTimeout(180_000);
   const COUNT = 104;
-  const customer = await newCustomer(request);
+  const customer = await newCustomer(rpc);
   const tag = `ZZ long ${testCode()}`;
   // The first alone, so it is the oldest and off the first (newest-first) page.
   const oldest = await pricedQuote(
-    request,
+    rpc,
     { customerCode: customer.code, title: `${tag} oldest needle` },
     { 123: 40, 9000: 30 },
   );
   for (let from = 1; from < COUNT; from += 15) {
     await Promise.all(
       Array.from({ length: Math.min(15, COUNT - from) }, () =>
-        newQuote(request, {
+        newQuote(rpc, {
           quoteType: "partition",
           customerCode: customer.code,
           title: `${tag} other`,
@@ -294,7 +282,7 @@ test("the list has no cap: it loads as you scroll, and search, sort and export c
   }
 
   await page.goto(`/quotes?q=${encodeURIComponent(tag)}`);
-  await expect(count(page)).toHaveText("First 100 quotes", { timeout: 30_000 });
+  await expect(count(page)).toHaveText("First 100 quotes");
   await expect(page.getByText(/Only the newest/)).toHaveCount(0);
   await expect(rowOf(page, oldest.reference)).toHaveCount(0);
 
@@ -340,10 +328,10 @@ test("the list has no cap: it loads as you scroll, and search, sort and export c
 
 test("a customer typed into the filter before the customers have loaded is still found", async ({
   page,
-  request,
+  rpc,
 }) => {
-  const customer = await newCustomer(request);
-  await newQuote(request, {
+  const customer = await newCustomer(rpc);
+  await newQuote(rpc, {
     quoteType: "partition",
     customerCode: customer.code,
     title: "ZZ late filter",
@@ -368,10 +356,10 @@ test("a customer typed into the filter before the customers have loaded is still
   await expect(count(page)).toHaveText("1 quote");
 });
 
-test("goes back and forth between the quotes opened last", async ({ page, request }) => {
-  const customer = await newCustomer(request);
+test("goes back and forth between the quotes opened last", async ({ page, rpc }) => {
+  const customer = await newCustomer(rpc);
   const quote = (title: string) =>
-    newQuote(request, { quoteType: "partition", customerCode: customer.code, title });
+    newQuote(rpc, { quoteType: "partition", customerCode: customer.code, title });
   const first = await quote("ZZ first");
   const second = await quote("ZZ second");
 
@@ -391,15 +379,15 @@ test("goes back and forth between the quotes opened last", async ({ page, reques
   await expect(page.getByRole("menuitem").filter({ hasText: "ZZ second" })).toBeVisible();
 });
 
-test("a quote's status is changed from its row, without opening it", async ({ page, request }) => {
-  const customer = await newCustomer(request);
+test("a quote's status is changed from its row, without opening it", async ({ page, rpc }) => {
+  const customer = await newCustomer(rpc);
   const title = `ZZ status ${testCode()}`;
-  const quote = await newQuote(request, {
+  const quote = await newQuote(rpc, {
     quoteType: "partition",
     customerCode: customer.code,
     title,
   });
-  await rpc(request, "sendQuote", { quoteNo: quote.quoteNo, method: "phone", recipients: [] });
+  await rpc.sendQuote({ quoteNo: quote.quoteNo, method: "phone", recipients: [] });
   const list = `/quotes?q=${encodeURIComponent(title)}`;
   await page.goto(list);
   const row = page.getByRole("row").filter({ hasText: quote.reference });
@@ -437,18 +425,18 @@ test("a quote's status is changed from its row, without opening it", async ({ pa
 
 test("shows when each quote was dated, between two days, and finds a size however it is typed", async ({
   page,
-  request,
+  rpc,
 }) => {
-  const customer = await newCustomer(request);
+  const customer = await newCustomer(rpc);
   const tag = testCode();
-  const quote = await newQuote(request, {
+  const quote = await newQuote(rpc, {
     quoteType: "partition",
     customerCode: customer.code,
     title: `ZZ ${tag} 14.75 × 11.375 × 50`,
   });
   await page.setViewportSize({ width: 1440, height: 900 });
   await page.goto(`/quotes?q=${encodeURIComponent(`${tag} 14 3/4X11.375x50`)}`);
-  await expect(rowOf(page, quote.reference)).toBeVisible({ timeout: 30_000 });
+  await expect(rowOf(page, quote.reference)).toBeVisible();
   await expect(page.getByRole("columnheader", { name: "Date" })).toBeVisible();
   // Where there is no room for the column, the date is beside the title instead.
   const inRow = rowOf(page, quote.reference).getByTitle("Quote date").filter({ visible: true });

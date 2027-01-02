@@ -1,17 +1,7 @@
-import { type APIRequestContext, expect, type Page, test } from "@playwright/test";
-import { STAFF_STATE } from "./auth.ts";
-import { rpc, testCode } from "./quotes-helpers.ts";
+import type { Page } from "@playwright/test";
+import { expect, type Rpc, test } from "./fixtures.ts";
+import { testCode } from "./quotes-helpers.ts";
 import { fillScores, scoreField } from "./score-helpers.ts";
-
-/**
- * The spec editor's OrderlineBOX fields (PCKt001): delivery address, contact, classification,
- * price unit, trims, the ordered sheet, scores, hand holes and packing on the edit sheet, and
- * on the page once saved; an additional
- * charge's amount per quantity break; and a kit's bought-in part costed per break from its
- * minimum order and set-up. Made-up ZZ data only. The sizes and scores are the quoting
- * engine's score layout for an 18 5/16 x 12 1/2 x 10 1/2 RSC.
- */
-test.use({ storageState: STAFF_STATE });
 
 interface SpecDetail {
   readonly specNo: string;
@@ -19,27 +9,27 @@ interface SpecDetail {
   readonly palletQty: number;
 }
 
-async function newItem(request: APIRequestContext) {
+async function newItem(rpc: Rpc) {
   const code = testCode();
-  await rpc(request, "createCustomer", { code, name: `ZZ Item fields ${code}` });
-  await rpc(request, "createDeliveryAddress", {
+  await rpc.createCustomer({ code, name: `ZZ Item fields ${code}` });
+  await rpc.createDeliveryAddress({
     customerCode: code,
     name: `ZZ Dock ${code}`,
   });
-  await rpc(request, "createContact", {
+  await rpc.createContact({
     customerCode: code,
     forename: "Zed",
     surname: `ZZBuyer${code}`,
   });
   // Nine characters, so it can never read as the eight-character customer code.
   const classification = `ZZC${code.slice(-6)}`;
-  await rpc(request, "upsertReferenceCode", {
+  await rpc.upsertReferenceCode({
     kind: "classification",
     code: classification,
     description: "ZZ cartons",
     attributes: { marginFromPct: 20, marginToPct: 30 },
   });
-  const spec = await rpc<{ specNo: string }>(request, "createSpec", {
+  const spec = await rpc.createSpec({
     customerCode: code,
     description: `ZZ RSC ${code}`,
     length16ths: 293,
@@ -48,7 +38,7 @@ async function newItem(request: APIRequestContext) {
     blankWidth16ths: 377,
     blankLength16ths: 1022,
   });
-  await rpc(request, "setSpecQtyBreaks", {
+  await rpc.setSpecQtyBreaks({
     specNo: spec.specNo,
     breaks: [
       { quantity: 500, priceEach: 2 },
@@ -65,10 +55,10 @@ async function choose(page: Page, label: string, option: string | RegExp) {
 
 test("sets an item's delivery, codes, trims, scores, hand holes and packing on screen", async ({
   page,
-  request,
+  rpc,
 }) => {
   test.setTimeout(90_000);
-  const { code, specNo, classification } = await newItem(request);
+  const { code, specNo, classification } = await newItem(rpc);
 
   await page.goto(`/specs/${specNo}`);
   await page.getByRole("button", { name: "Edit", exact: true }).click();
@@ -116,7 +106,7 @@ test("sets an item's delivery, codes, trims, scores, hand holes and packing on s
   await expect(page.getByText("Per 1,000", { exact: true })).toBeVisible();
   await expect(page.getByText("Width trim 1″ · length trim 1″")).toBeVisible();
   await expect(page.getByText("Sheet size 48″ × 66″ (W × L) · custom size")).toBeVisible();
-  const saved = await rpc<SpecDetail>(request, "getSpec", { specNo });
+  const saved = await rpc.getSpec({ specNo });
   expect(saved).toMatchObject({
     crossScores16ths: [26, 203, 296, 203, 294],
     palletQty: 300,
@@ -125,15 +115,15 @@ test("sets an item's delivery, codes, trims, scores, hand holes and packing on s
 
 test("keeps a second component's blank and number out, and each component's scores", async ({
   page,
-  request,
+  rpc,
 }) => {
   test.setTimeout(60_000);
   const code = testCode();
-  await rpc(request, "createCustomer", { code, name: `ZZ Components ${code}` });
+  await rpc.createCustomer({ code, name: `ZZ Components ${code}` });
   // A style of three pieces: a body, a lid and two pads.
   const suffix = testCode(6).slice(2);
-  await rpc(request, "upsertFlute", { code: `ZZ${suffix}`, description: "ZZ e2e flute" });
-  const style = await rpc<{ id: number }>(request, "createStyle", {
+  await rpc.upsertFlute({ code: `ZZ${suffix}`, description: "ZZ e2e flute" });
+  const style = await rpc.createStyle({
     styleNo: `ZZ${suffix}`,
     fluteCode: `ZZ${suffix}`,
     description: "ZZ box and lid",
@@ -143,7 +133,7 @@ test("keeps a second component's blank and number out, and each component's scor
       { description: "Pad", quantity: 2 },
     ],
   });
-  const { specNo } = await rpc<{ specNo: string }>(request, "createSpec", {
+  const { specNo } = await rpc.createSpec({
     customerCode: code,
     description: `ZZ box and lid ${code}`,
     styleId: style.id,
@@ -176,7 +166,7 @@ test("keeps a second component's blank and number out, and each component's scor
   await expect(page.getByText("Component 2 blank 20″ × 14″ · 2 out")).toBeVisible();
   await expect(page.getByText(/^Component 2 cross scores 2 – 16 – 2″/)).toBeVisible();
   await expect(page.getByText(/^Component 3 mill scores 0\.5 – 11 – 0\.5″/)).toBeVisible();
-  const saved = await rpc<Record<string, unknown>>(request, "getSpec", { specNo });
+  const saved = await rpc.getSpec({ specNo });
   expect(saved).toMatchObject({
     numberOutDeckle2: 2,
     numberOutChop2: 1,
@@ -185,9 +175,9 @@ test("keeps a second component's blank and number out, and each component's scor
   });
 });
 
-test("charges an additional charge by quantity break", async ({ page, request }) => {
+test("charges an additional charge by quantity break", async ({ page, rpc }) => {
   test.setTimeout(60_000);
-  const { specNo } = await newItem(request);
+  const { specNo } = await newItem(rpc);
 
   await page.goto(`/specs/${specNo}`);
   await page.getByRole("button", { name: "Edit charges" }).click();
@@ -207,16 +197,16 @@ test("charges an additional charge by quantity break", async ({ page, request })
 
 test("costs a kit's bought-in part per break from its minimum order and set-up", async ({
   page,
-  request,
+  rpc,
 }) => {
   test.setTimeout(60_000);
   const code = testCode();
-  await rpc(request, "createCustomer", { code, name: `ZZ Kit costs ${code}` });
-  const kit = await rpc<{ specNo: string }>(request, "createSpec", {
+  await rpc.createCustomer({ code, name: `ZZ Kit costs ${code}` });
+  const kit = await rpc.createSpec({
     customerCode: code,
     description: "ZZ insert kit",
   });
-  await rpc(request, "setSpecQtyBreaks", {
+  await rpc.setSpecQtyBreaks({
     specNo: kit.specNo,
     breaks: [
       { quantity: 100, priceEach: 9 },
@@ -224,7 +214,7 @@ test("costs a kit's bought-in part per break from its minimum order and set-up",
     ],
   });
   const partNo = `ZZ-INSERT-${code}`;
-  await rpc(request, "createPart", { kind: "other", partNo, description: "ZZ insert" });
+  await rpc.createPart({ kind: "other", partNo, description: "ZZ insert" });
 
   // Wide enough for the buying terms: a narrower screen leaves them out.
   await page.setViewportSize({ width: 1920, height: 900 });

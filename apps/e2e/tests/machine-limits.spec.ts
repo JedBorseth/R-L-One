@@ -1,47 +1,42 @@
-import { type APIRequestContext, expect, test } from "@playwright/test";
-import { STAFF_STATE } from "./auth.ts";
 import { businessDaysFromToday } from "./dates.ts";
+import { expect, type Rpc, test } from "./fixtures.ts";
 import { drawnRow } from "./long-table.ts";
 import { createTestMachine } from "./print-helpers.ts";
-import { rpc, testCode } from "./quotes-helpers.ts";
-
-test.use({ storageState: STAFF_STATE });
+import { testCode } from "./quotes-helpers.ts";
 
 /**
  * A ZZ customer's order line whose works order runs one step on `machineCode`. The spec is an
  * 18 5/16 x 12 1/2 x 10 1/2 inch box, so its panels are 18 5/16" and 12 1/2".
  */
-async function newJob(request: APIRequestContext, machineCode: string) {
+async function newJob(rpc: Rpc, machineCode: string) {
   const code = testCode(8);
-  await rpc(request, "createCustomer", { code, name: `ZZ Limits ${code}` });
-  const spec = await rpc<{ specNo: string }>(request, "createSpec", {
+  await rpc.createCustomer({ code, name: `ZZ Limits ${code}` });
+  const spec = await rpc.createSpec({
     customerCode: code,
     description: "ZZ limits carton",
     length16ths: 293,
     width16ths: 200,
     depth16ths: 168,
   });
-  await rpc(request, "setSpecQtyBreaks", {
+  await rpc.setSpecQtyBreaks({
     specNo: spec.specNo,
     breaks: [{ quantity: 100, priceEach: 1.5 }],
   });
-  await rpc(request, "setSpecStatus", { specNo: spec.specNo, status: "approved" });
-  const created = await rpc<{ line: { worksOrderNo: number | null } }>(
-    request,
-    "createOrderFromSpec",
-    { specNo: spec.specNo, quantity: 1000, price: 1.5, dueOn: businessDaysFromToday(15) },
-  );
+  await rpc.setSpecStatus({ specNo: spec.specNo, status: "approved" });
+  const created = await rpc.createOrderFromSpec({
+    specNo: spec.specNo,
+    quantity: 1000,
+    price: 1.5,
+    dueOn: businessDaysFromToday(15),
+  });
   const woNo = created.line.worksOrderNo;
   if (woNo === null) throw new Error("the order line raised no works order");
-  await rpc(request, "addJobOperation", { woNo, seq: 10, machineCode });
+  await rpc.addJobOperation({ woNo, seq: 10, machineCode });
   return woNo;
 }
 
-test("keeps a machine's panel limits, extra crew, day start and tooling", async ({
-  page,
-  request,
-}) => {
-  const code = await createTestMachine(request, { description: "ZZ limits slotter" });
+test("keeps a machine's panel limits, extra crew, day start and tooling", async ({ page, rpc }) => {
+  const code = await createTestMachine(rpc, { description: "ZZ limits slotter" });
   await page.goto("/setup/machines");
   await expect(page.locator('[aria-busy="true"]')).toHaveCount(0);
   const row = await drawnRow(page, code);
@@ -74,23 +69,23 @@ test("keeps a machine's panel limits, extra crew, day start and tooling", async 
 
 test("checks a machine's limits when a step moves and offers one the job fits", async ({
   page,
-  request,
+  rpc,
 }) => {
-  const press = await createTestMachine(request, {
+  const press = await createTestMachine(rpc, {
     description: "ZZ limits press",
     isPlanningResource: true,
   });
   // Takes panels up to 10": the job's 18 5/16" panels are too big.
-  const small = await createTestMachine(request, {
+  const small = await createTestMachine(rpc, {
     description: "ZZ small slotter",
     planningResourceCode: press,
     maxPanel16ths: 10 * 16,
   });
-  const roomy = await createTestMachine(request, {
+  const roomy = await createTestMachine(rpc, {
     description: "ZZ roomy slotter",
     planningResourceCode: press,
   });
-  const woNo = await newJob(request, press);
+  const woNo = await newJob(rpc, press);
 
   await page.goto(`/production/${woNo}`);
   const route = page.getByRole("table", { name: "Job status" });
@@ -109,9 +104,9 @@ test("checks a machine's limits when a step moves and offers one the job fits", 
   await expect(route.getByText("ZZ roomy slotter")).toBeVisible();
 });
 
-test("re-plans a job's dates and cancels it from the job screen", async ({ page, request }) => {
-  const press = await createTestMachine(request, { description: "ZZ replan press" });
-  const woNo = await newJob(request, press);
+test("re-plans a job's dates and cancels it from the job screen", async ({ page, rpc }) => {
+  const press = await createTestMachine(rpc, { description: "ZZ replan press" });
+  const woNo = await newJob(rpc, press);
 
   await page.goto(`/production/${woNo}`);
   await expect(page.getByText("No date yet")).toBeVisible();

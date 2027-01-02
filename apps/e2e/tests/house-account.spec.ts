@@ -1,9 +1,7 @@
-import { type APIRequestContext, expect, test } from "@playwright/test";
-import { STAFF_STATE } from "./auth.ts";
 import { businessDaysFromToday } from "./dates.ts";
-import { newTaxCode, rpc, testCode } from "./quotes-helpers.ts";
+import { expect, type Rpc, test } from "./fixtures.ts";
+import { newTaxCode, testCode } from "./quotes-helpers.ts";
 
-test.use({ storageState: STAFF_STATE });
 // The stock list loads several RPCs; a cold dev server can take a while.
 test.describe.configure({ timeout: 120_000 });
 
@@ -13,44 +11,44 @@ test.describe.configure({ timeout: 120_000 });
  * stock items. Only one account is the house account, so this file holds a single test.
  */
 
-async function newCustomer(request: APIRequestContext, label: string) {
+async function newCustomer(rpc: Rpc, label: string) {
   const code = testCode();
   const name = `ZZ ${label} ${code}`;
-  const taxCode = await newTaxCode(request);
-  await rpc(request, "createCustomer", { code, name, taxCode: taxCode.code });
+  const taxCode = await newTaxCode(rpc);
+  await rpc.createCustomer({ code, name, taxCode: taxCode.code });
   return { code, name };
 }
 
 test("sells the house account's stock items to any customer, with their stock as Finish stock", async ({
   page,
-  request,
+  rpc,
 }) => {
   // Whatever account was the house account (a retry's) stops being one.
-  const current = await rpc<ReadonlyArray<{ code: string }>>(request, "listCustomers", {
+  const current = await rpc.listCustomers({
     houseAccount: true,
   });
   for (const { code } of current) {
-    await rpc(request, "updateCustomer", { code, houseAccount: false });
+    await rpc.updateCustomer({ code, houseAccount: false });
   }
-  const house = await newCustomer(request, "House");
-  const buyer = await newCustomer(request, "Buyer");
-  const other = await newCustomer(request, "Other buyer");
+  const house = await newCustomer(rpc, "House");
+  const buyer = await newCustomer(rpc, "Buyer");
+  const other = await newCustomer(rpc, "Other buyer");
   const description = `ZZ plain shipper ${house.code}`;
-  const { specNo } = await rpc<{ specNo: string }>(request, "createSpec", {
+  const { specNo } = await rpc.createSpec({
     customerCode: house.code,
     description,
     length16ths: 192,
     width16ths: 160,
     depth16ths: 128,
   });
-  await rpc(request, "setSpecQtyBreaks", {
+  await rpc.setSpecQtyBreaks({
     specNo,
     breaks: [
       { quantity: 500, totalCostPer1000: 1300, priceEach: 2 },
       { quantity: 1000, totalCostPer1000: 1000, priceEach: 1.5 },
     ],
   });
-  await rpc(request, "setSpecStatus", { specNo, status: "approved" });
+  await rpc.setSpecStatus({ specNo, status: "approved" });
 
   // Setup makes the account the house account on its edit sheet.
   await page.goto(`/customers/${house.code}`);
@@ -65,18 +63,14 @@ test("sells the house account's stock items to any customer, with their stock as
   await expect(page.getByRole("link", { name: "New order" })).toHaveCount(0);
 
   // Another customer's order makes the item's part; stock counted in is free stock.
-  const first = await rpc<{ line: { partId: number; partNo: string } }>(
-    request,
-    "createOrderFromSpec",
-    {
-      specNo,
-      customerCode: other.code,
-      quantity: 500,
-      orderType: "sales_only",
-      dueOn: businessDaysFromToday(10),
-    },
-  );
-  await rpc(request, "adjustStock", {
+  const first = await rpc.createOrderFromSpec({
+    specNo,
+    customerCode: other.code,
+    quantity: 500,
+    orderType: "sales_only",
+    dueOn: businessDaysFromToday(10),
+  });
+  await rpc.adjustStock({
     confirmSharedStock: true,
     partId: first.line.partId,
     quantityDelta: 750,
@@ -91,7 +85,7 @@ test("sells the house account's stock items to any customer, with their stock as
   );
   await page.getByPlaceholder("Search parts…").fill(first.line.partNo);
   const row = page.getByRole("row").filter({ hasText: first.line.partNo });
-  await expect(row).toHaveCount(1, { timeout: 30_000 });
+  await expect(row).toHaveCount(1);
   await expect(row).toContainText("Finish stock");
   await page.getByRole("tab", { name: /^Finish customer's product/ }).click();
   await expect(page).toHaveURL(/type=finished(&|$)/);
@@ -138,9 +132,7 @@ test("sells the house account's stock items to any customer, with their stock as
   const history = page
     .locator("section", { has: page.getByRole("heading", { name: "Order history" }) })
     .last();
-  await expect(history.getByRole("columnheader", { name: "Customer", exact: true })).toBeVisible({
-    timeout: 20_000,
-  });
+  await expect(history.getByRole("columnheader", { name: "Customer", exact: true })).toBeVisible();
   await expect(history.getByRole("row").filter({ hasText: buyer.code })).toContainText("$1.500 ea");
   await expect(history.getByRole("row").filter({ hasText: other.code })).toContainText("$2.000 ea");
 

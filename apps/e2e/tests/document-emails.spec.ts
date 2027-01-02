@@ -1,8 +1,5 @@
-import { expect, test } from "@playwright/test";
-import { STAFF_STATE } from "./auth.ts";
-import { rpc, testCode } from "./print-helpers.ts";
-
-test.use({ storageState: STAFF_STATE });
+import { expect, test } from "./fixtures.ts";
+import { testCode } from "./print-helpers.ts";
 
 /**
  * Emailing invoices and purchase orders from their pages and, several at once, from their lists,
@@ -14,23 +11,23 @@ test.use({ storageState: STAFF_STATE });
 
 test("emails an invoice to the contact marked for it, after a look at the PDF", async ({
   page,
-  request,
+  rpc,
 }) => {
   const code = testCode();
   const taxCode = `ZZE${code.slice(-5)}`;
-  await rpc(request, "upsertReferenceCode", {
+  await rpc.upsertReferenceCode({
     kind: "tax_code",
     code: taxCode,
     description: "ZZ no tax",
     attributes: { ratePct: 0 },
   });
-  await rpc(request, "createCustomer", {
+  await rpc.createCustomer({
     code,
     name: `ZZ Email ${code}`,
     email: "zz.office@example.com",
     taxCode,
   });
-  const { invoiceNo } = await rpc<{ invoiceNo: number }>(request, "createManualInvoice", {
+  const { invoiceNo } = await rpc.createManualInvoice({
     customerCode: code,
     customerPo: `PO-${code}`,
     lines: [{ description: "ZZ cartons", quantity: 10, price: 4 }],
@@ -50,11 +47,9 @@ test("emails an invoice to the contact marked for it, after a look at the PDF", 
 
   // A draft is not for the customer yet.
   await page.goto(`/invoices/${invoiceNo}`);
-  await expect(page.getByRole("link", { name: "Print manual invoice" })).toBeVisible({
-    timeout: 30_000,
-  });
+  await expect(page.getByRole("link", { name: "Print manual invoice" })).toBeVisible();
   await expect(page.getByRole("button", { name: "Email invoice" })).toHaveCount(0);
-  await rpc(request, "issueInvoices", { invoiceNos: [invoiceNo] });
+  await rpc.issueInvoices({ invoiceNos: [invoiceNo] });
   await page.reload();
   await page.getByRole("button", { name: "Email invoice" }).click();
   const email = page.getByRole("dialog", { name: `Email invoice ${invoiceNo}` });
@@ -69,9 +64,7 @@ test("emails an invoice to the contact marked for it, after a look at the PDF", 
   await expect(email.getByRole("textbox", { name: "Message" })).toHaveValue(
     new RegExp(`Attached is invoice ${invoiceNo}, dated`),
   );
-  await expect(email.getByTitle(`Preview of invoice ${invoiceNo}`)).toBeVisible({
-    timeout: 30_000,
-  });
+  await expect(email.getByTitle(`Preview of invoice ${invoiceNo}`)).toBeVisible();
 
   // Named as it downloads: their PO, the number and the date.
   await expect(email.getByText(/^PO-.+\.pdf$/)).toHaveText(
@@ -89,14 +82,14 @@ test("emails an invoice to the contact marked for it, after a look at the PDF", 
   );
 });
 
-test("emails a PO to its supplier with the files ticked", async ({ page, request }) => {
+test("emails a PO to its supplier with the files ticked", async ({ page, request, rpc }) => {
   const supplierCode = testCode("", 10);
-  await rpc(request, "createSupplier", {
+  await rpc.createSupplier({
     code: supplierCode,
     name: `ZZ Supplier ${supplierCode}`,
     poEmail: "zz.pos@example.com",
   });
-  const { poNo } = await rpc<{ poNo: number }>(request, "createPurchaseOrder", {
+  const { poNo } = await rpc.createPurchaseOrder({
     type: "sundry",
     supplierCode,
     lines: [{ description: "ZZ tape", quantity: 2, price: 3 }],
@@ -123,7 +116,7 @@ test("emails a PO to its supplier with the files ticked", async ({ page, request
   await expect(email.getByRole("textbox", { name: "Message" })).toHaveValue(
     /With it: zz-label\.pdf\./,
   );
-  await expect(email.getByTitle(`Preview of PO ${poNo}`)).toBeVisible({ timeout: 30_000 });
+  await expect(email.getByTitle(`Preview of PO ${poNo}`)).toBeVisible();
   await email.getByRole("button", { name: "Send email" }).click();
   await expect(email.getByRole("alert")).toContainText("Not sent: email isn't set up here");
   await email.getByRole("button", { name: "Cancel" }).click();
@@ -138,11 +131,11 @@ test("emails a PO to its supplier with the files ticked", async ({ page, request
 
 test("emails the invoices picked in the register, one email for each customer", async ({
   page,
-  request,
+  rpc,
 }) => {
   const code = testCode();
   const taxCode = `ZZE${code.slice(-5)}`;
-  await rpc(request, "upsertReferenceCode", {
+  await rpc.upsertReferenceCode({
     kind: "tax_code",
     code: taxCode,
     description: "ZZ no tax",
@@ -151,14 +144,14 @@ test("emails the invoices picked in the register, one email for each customer", 
   const customers = [`${code}A`, `${code}B`] as const;
   const invoiceNos: Array<number> = [];
   for (const customerCode of customers) {
-    await rpc(request, "createCustomer", {
+    await rpc.createCustomer({
       code: customerCode,
       name: `ZZ Batch ${customerCode}`,
       email: `${customerCode.toLowerCase()}@example.com`,
       taxCode,
     });
     for (const price of customerCode === customers[0] ? [1, 2] : [3]) {
-      const { invoiceNo } = await rpc<{ invoiceNo: number }>(request, "createManualInvoice", {
+      const { invoiceNo } = await rpc.createManualInvoice({
         customerCode,
         customerPo: `PO-${code}`,
         lines: [{ description: "ZZ cartons", quantity: 10, price }],
@@ -166,7 +159,7 @@ test("emails the invoices picked in the register, one email for each customer", 
       invoiceNos.push(invoiceNo);
     }
   }
-  await rpc(request, "issueInvoices", { invoiceNos });
+  await rpc.issueInvoices({ invoiceNos });
   const [first, second] = invoiceNos as [number, number, number];
 
   await page.goto("/invoices?view=post");
@@ -193,7 +186,7 @@ test("emails the invoices picked in the register, one email for each customer", 
     `Invoice ${first}, PO PO-${code}`,
   );
   await two.getByRole("checkbox", { name: `Invoice ${second}` }).check();
-  await expect(two.locator("iframe")).toBeVisible({ timeout: 30_000 });
+  await expect(two.locator("iframe")).toBeVisible();
   await two.getByRole("button", { name: "Send email" }).click();
   await expect(two.getByRole("alert")).toContainText("Not sent: email isn't set up here");
   await two.getByRole("button", { name: "Stop here" }).click();
@@ -202,24 +195,19 @@ test("emails the invoices picked in the register, one email for each customer", 
 
   // The attempt is on each of the customer's invoices.
   await page.goto(`/invoices/${second}`);
-  await expect(page.getByRole("list", { name: "Emails" })).toContainText("Email not sent", {
-    timeout: 30_000,
-  });
+  await expect(page.getByRole("list", { name: "Emails" })).toContainText("Email not sent");
 });
 
-test("emails the POs picked in the list to their supplier in one email", async ({
-  page,
-  request,
-}) => {
+test("emails the POs picked in the list to their supplier in one email", async ({ page, rpc }) => {
   const supplierCode = testCode("", 10);
-  await rpc(request, "createSupplier", {
+  await rpc.createSupplier({
     code: supplierCode,
     name: `ZZ Supplier ${supplierCode}`,
     poEmail: "zz.pos@example.com",
   });
   const poNos: Array<number> = [];
   for (const quantity of [1, 2]) {
-    const { poNo } = await rpc<{ poNo: number }>(request, "createPurchaseOrder", {
+    const { poNo } = await rpc.createPurchaseOrder({
       type: "sundry",
       supplierCode,
       lines: [{ description: "ZZ tape", quantity, price: 3 }],
@@ -245,26 +233,24 @@ test("emails the POs picked in the list to their supplier in one email", async (
   await expect(email.getByRole("textbox", { name: "Message" })).toHaveValue(
     /Attached are our 2 purchase orders, in one PDF/,
   );
-  await expect(email.locator("iframe")).toBeVisible({ timeout: 30_000 });
+  await expect(email.locator("iframe")).toBeVisible();
   await email.getByRole("button", { name: "Send email" }).click();
   await expect(email.getByRole("alert")).toContainText("Not sent: email isn't set up here");
   await email.getByRole("button", { name: "Cancel" }).click();
 
   await page.goto(`/purchasing/${poNos[0]}`);
-  await expect(page.getByRole("list", { name: "Emails" })).toContainText("Email not sent", {
-    timeout: 30_000,
-  });
+  await expect(page.getByRole("list", { name: "Emails" })).toContainText("Email not sent");
   await expect(page.getByText("Not sent yet.")).toBeVisible();
 });
 
-test("emails a supplier a quote request, its text in the email", async ({ page, request }) => {
+test("emails a supplier a quote request, its text in the email", async ({ page, rpc }) => {
   const supplierCode = testCode("", 10);
-  await rpc(request, "createSupplier", {
+  await rpc.createSupplier({
     code: supplierCode,
     name: `ZZ Mill ${supplierCode}`,
     email: "zz.mill@example.com",
   });
-  const { requestNo } = await rpc<{ requestNo: number }>(request, "createSupplierRequest", {
+  const { requestNo } = await rpc.createSupplierRequest({
     supplierCode,
     description: "ZZ odd board",
     breaks: [{ quantity: 20, unitCode: "MSF" }],

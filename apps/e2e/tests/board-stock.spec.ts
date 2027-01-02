@@ -1,11 +1,8 @@
 import { readFile } from "node:fs/promises";
-import { type APIRequestContext, expect, test } from "@playwright/test";
-import { STAFF_STATE } from "./auth.ts";
 import { businessDaysFromToday } from "./dates.ts";
+import { expect, type Rpc, test } from "./fixtures.ts";
 import { cellUnder } from "./long-table.ts";
-import { rpc, testCode } from "./quotes-helpers.ts";
-
-test.use({ storageState: STAFF_STATE });
+import { testCode } from "./quotes-helpers.ts";
 
 /**
  * Board stock (OrderlineBOX `PCKm007` with the minimum stock rule): stock sheet sizes on their
@@ -16,22 +13,22 @@ test.use({ storageState: STAFF_STATE });
  * A ZZ 32 ECT grade a ZZ mill sells at $90/MSF, and a 48 × 80.5 in stock sheet of it with a
  * minimum of 100 sheets and 30 in stock: 70 short.
  */
-async function sheetBelowMinimum(request: APIRequestContext) {
+async function sheetBelowMinimum(rpc: Rpc) {
   const code = testCode(8);
   const mill = { code: testCode(10), name: `ZZ Mill ${code}` };
-  await rpc(request, "createSupplier", { code: mill.code, name: mill.name });
+  await rpc.createSupplier({ code: mill.code, name: mill.name });
   const grade = `ZZ ${code} C`;
-  const material = await rpc<{ id: number }>(request, "createMaterial", {
+  const material = await rpc.createMaterial({
     grade,
     description: "ZZ e2e stock board",
     ect: 32,
   });
-  await rpc(request, "upsertSupplierMaterial", {
+  await rpc.upsertSupplierMaterial({
     materialId: material.id,
     supplierCode: mill.code,
     bands: [{ fromFt2: 0, toFt2: 999999, pricePerMsf: 90 }],
   });
-  const sheet = await rpc<{ id: number }>(request, "createPart", {
+  const sheet = await rpc.createPart({
     kind: "board",
     materialId: material.id,
     deckle16ths: 768,
@@ -40,7 +37,7 @@ async function sheetBelowMinimum(request: APIRequestContext) {
     sheetCost: 2.5,
     minStock: 100,
   });
-  await rpc(request, "adjustStock", {
+  await rpc.adjustStock({
     confirmSharedStock: true,
     partId: sheet.id,
     quantityDelta: 30,
@@ -51,16 +48,16 @@ async function sheetBelowMinimum(request: APIRequestContext) {
 
 test("shows a stock sheet below its minimum and raises the board PO for it", async ({
   page,
-  request,
+  rpc,
 }) => {
   test.setTimeout(90_000);
-  const { grade, mill, partId } = await sheetBelowMinimum(request);
+  const { grade, mill, partId } = await sheetBelowMinimum(rpc);
   const size = "48 × 80.5 in";
 
   await page.goto(`/stock/board?q=${encodeURIComponent(grade)}`);
   await expect(page.getByRole("heading", { name: "Board inventory", level: 1 })).toBeVisible();
   const row = page.getByTestId(`board-${partId}`);
-  await expect(row).toBeVisible({ timeout: 30_000 });
+  await expect(row).toBeVisible();
 
   // The size in inches with its grade's test, its figures and the minimum it is short of.
   await expect(row).toContainText(grade);
@@ -92,15 +89,15 @@ test("shows a stock sheet below its minimum and raises the board PO for it", asy
 
 test("a job that needs more stock sheets than there are is on the list to buy, as on Board to order", async ({
   page,
-  request,
+  rpc,
 }) => {
   test.setTimeout(90_000);
-  const { grade, mill, partId } = await sheetBelowMinimum(request);
+  const { grade, mill, partId } = await sheetBelowMinimum(rpc);
   // No minimum: only the job's need can put it on the list.
-  await rpc(request, "updatePart", { id: partId, minStock: 0 });
+  await rpc.updatePart({ id: partId, minStock: 0 });
   const customer = testCode();
-  await rpc(request, "createCustomer", { code: customer, name: `ZZ Sheets ${customer}` });
-  const spec = await rpc<{ specNo: string }>(request, "createSpec", {
+  await rpc.createCustomer({ code: customer, name: `ZZ Sheets ${customer}` });
+  const spec = await rpc.createSpec({
     customerCode: customer,
     description: "ZZ stock sheet carton",
     length16ths: 293,
@@ -108,12 +105,12 @@ test("a job that needs more stock sheets than there are is on the list to buy, a
     depth16ths: 168,
     stockBoardPartId: partId,
   });
-  await rpc(request, "setSpecQtyBreaks", {
+  await rpc.setSpecQtyBreaks({
     specNo: spec.specNo,
     breaks: [{ quantity: 200, priceEach: 1.5 }],
   });
-  await rpc(request, "setSpecStatus", { specNo: spec.specNo, status: "approved" });
-  const { line } = await rpc<{ line: { worksOrderNo: number } }>(request, "createOrderFromSpec", {
+  await rpc.setSpecStatus({ specNo: spec.specNo, status: "approved" });
+  const { line } = await rpc.createOrderFromSpec({
     specNo: spec.specNo,
     quantity: 200,
     price: 1.5,
@@ -121,18 +118,14 @@ test("a job that needs more stock sheets than there are is on the list to buy, a
   });
 
   // 30 on hand, 200 needed: what Board to order's own list of board says too.
-  const [reported] = await rpc<ReadonlyArray<{ required: number; available: number }>>(
-    request,
-    "materialStockList",
-    { kind: "board", search: grade },
-  );
+  const [reported] = await rpc.materialStockList({ kind: "board", search: grade });
   expect(reported).toMatchObject({ required: 200, available: -170 });
   await page.goto("/board-to-order");
   await page.getByRole("link", { name: "Re-order stock sheets" }).click({ timeout: 30_000 });
   await expect(page).toHaveURL(/\/stock\/board\?reorder=true$/);
   const row = page.getByTestId(`board-${partId}`);
   await page.getByLabel("Search", { exact: true }).fill(grade);
-  await expect(row).toContainText("Short for jobs", { timeout: 30_000 });
+  await expect(row).toContainText("Short for jobs");
   await expect(row.getByRole("link", { name: String(line.worksOrderNo) })).toBeVisible();
   await expect(await cellUnder(page, "Board inventory", row, "Required")).toHaveText("200");
   await expect(await cellUnder(page, "Board inventory", row, "Available")).toHaveText("-170");
@@ -146,10 +139,10 @@ test("a job that needs more stock sheets than there are is on the list to buy, a
   await expect(row).toHaveCount(0);
 });
 
-test("shows only the sizes with sheets on hand", async ({ page, request }) => {
-  const { grade, materialId, partId } = await sheetBelowMinimum(request);
+test("shows only the sizes with sheets on hand", async ({ page, rpc }) => {
+  const { grade, materialId, partId } = await sheetBelowMinimum(rpc);
   // A second size of the grade with none on hand.
-  const empty = await rpc<{ id: number }>(request, "createPart", {
+  const empty = await rpc.createPart({
     kind: "board",
     materialId,
     deckle16ths: 640,
@@ -162,7 +155,7 @@ test("shows only the sizes with sheets on hand", async ({ page, request }) => {
   await page.goto(`/stock/board?q=${encodeURIComponent(grade)}`);
   const stocked = page.getByTestId(`board-${partId}`);
   const none = page.getByTestId(`board-${empty.id}`);
-  await expect(stocked).toBeVisible({ timeout: 30_000 });
+  await expect(stocked).toBeVisible();
   await expect(none).toBeVisible();
 
   // Sorted by a heading: sheets on hand, lowest first and then highest.

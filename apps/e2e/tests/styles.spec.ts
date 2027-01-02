@@ -1,13 +1,7 @@
-import { expect, type Page, test } from "@playwright/test";
-import { STAFF_STATE } from "./auth.ts";
-import { rpc, testCode } from "./quotes-helpers.ts";
+import type { Page } from "@playwright/test";
+import { expect, test } from "./fixtures.ts";
+import { testCode } from "./quotes-helpers.ts";
 
-/**
- * The styles screens: adding a style, changing it and setting its standard route. Each test
- * makes its own ZZ flute and machines and retires them, and its style, afterwards.
- */
-
-test.use({ storageState: STAFF_STATE });
 test.describe.configure({ timeout: 90_000 });
 
 const cleanup: Array<() => Promise<unknown>> = [];
@@ -26,25 +20,25 @@ async function choose(page: Page, label: string, option: string | RegExp) {
   await page.getByRole("option", { name: option }).click();
 }
 
-test("adds a style, edits it and sets its standard route", async ({ page, request }) => {
+test("adds a style, edits it and sets its standard route", async ({ page, rpc }) => {
   const suffix = testCode(6).slice(2);
   const flute = `ZZ${suffix}`;
   const styleNo = `ZZ${suffix}`;
   const press = `Z${suffix}P`;
   const gluer = `Z${suffix}G`;
-  await rpc(request, "upsertFlute", { code: flute, description: "ZZ e2e flute" });
-  cleanup.push(() => rpc(request, "upsertFlute", { code: flute, active: false }));
+  await rpc.upsertFlute({ code: flute, description: "ZZ e2e flute" });
+  cleanup.push(() => rpc.upsertFlute({ code: flute, active: false }));
   for (const [code, description] of [
     [press, "ZZ e2e press"],
     [gluer, "ZZ e2e gluer"],
   ] as const) {
-    await rpc(request, "createMachine", { code, description, setupMinutes: 30 });
-    cleanup.push(() => rpc(request, "updateMachine", { code, active: false }));
+    await rpc.createMachine({ code, description, setupMinutes: 30 });
+    cleanup.push(() => rpc.updateMachine({ code, active: false }));
   }
 
   await page.goto("/setup/styles");
   await expect(page.getByRole("heading", { name: "Styles", level: 1 })).toBeVisible();
-  await expect(page.locator('[aria-busy="true"]')).toHaveCount(0, { timeout: 30_000 });
+  await expect(page.locator('[aria-busy="true"]')).toHaveCount(0);
 
   // A new style opens on its own page.
   await page.getByRole("button", { name: "New style" }).click();
@@ -59,7 +53,7 @@ test("adds a style, edits it and sets its standard route", async ({ page, reques
   await expect(create).toBeHidden();
   await expect(page).toHaveURL(/\/setup\/styles\/\d+$/);
   const styleId = Number(page.url().split("/").pop());
-  cleanup.push(() => rpc(request, "updateStyle", { id: styleId, live: false }));
+  cleanup.push(() => rpc.updateStyle({ id: styleId, live: false }));
   await expect(page.getByRole("heading", { level: 1 })).toContainText(`Style ${styleNo}`);
   await expect(detail(page, "Flap required")).toContainText("Yes");
   await expect(detail(page, "Minimum job value")).toContainText("75.00");
@@ -107,17 +101,17 @@ test("adds a style, edits it and sets its standard route", async ({ page, reques
   await expect(gluerRow).toBeVisible();
 });
 
-test("refuses a style number already used in the flute", async ({ page, request }) => {
+test("refuses a style number already used in the flute", async ({ page, rpc }) => {
   const suffix = testCode(6).slice(2);
   const flute = `ZZ${suffix}`;
   const styleNo = `ZZ${suffix}`;
-  await rpc(request, "upsertFlute", { code: flute, description: "ZZ e2e flute" });
-  cleanup.push(() => rpc(request, "upsertFlute", { code: flute, active: false }));
-  const style = await rpc<{ id: number }>(request, "createStyle", { styleNo, fluteCode: flute });
-  cleanup.push(() => rpc(request, "updateStyle", { id: style.id, live: false }));
+  await rpc.upsertFlute({ code: flute, description: "ZZ e2e flute" });
+  cleanup.push(() => rpc.upsertFlute({ code: flute, active: false }));
+  const style = await rpc.createStyle({ styleNo, fluteCode: flute });
+  cleanup.push(() => rpc.updateStyle({ id: style.id, live: false }));
 
   await page.goto("/setup/styles");
-  await expect(page.locator('[aria-busy="true"]')).toHaveCount(0, { timeout: 30_000 });
+  await expect(page.locator('[aria-busy="true"]')).toHaveCount(0);
   await page.getByRole("button", { name: "New style" }).click();
   const create = page.getByRole("dialog", { name: "New style" });
   await create.getByLabel("Style number").fill(styleNo);

@@ -1,4 +1,5 @@
 import { defineConfig, devices } from "@playwright/test";
+import { STAFF_STATE } from "./tests/auth.ts";
 
 /**
  * Browser tests against a running stack. BASE_URL is required:
@@ -35,7 +36,7 @@ export default defineConfig({
     : {}),
   // A cold dev server compiles each page on its first visit, and many workers hit it at once:
   // the first loads can take several seconds before React hydrates.
-  expect: { timeout: 15_000 },
+  expect: { timeout: 30_000 },
   reporter: deployed
     ? [["list"], ["github"]]
     : process.env.CI
@@ -57,7 +58,7 @@ export default defineConfig({
     { name: "setup", testMatch: /auth\.setup\.ts/ },
     {
       name: "chromium",
-      use: { ...devices["Desktop Chrome"] },
+      use: { ...devices["Desktop Chrome"], storageState: STAFF_STATE },
       dependencies: ["setup"],
     },
   ],

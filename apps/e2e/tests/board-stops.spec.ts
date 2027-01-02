@@ -1,10 +1,10 @@
-import { expect, type Locator, type Page, test } from "@playwright/test";
-import { STAFF_STATE } from "./auth.ts";
+import type { Locator, Page } from "@playwright/test";
 import { nextMonday, shownDate } from "./dates.ts";
 import { drop } from "./drag.ts";
-import { rpc, testCode } from "./print-helpers.ts";
+import { expect, test } from "./fixtures.ts";
+import { testCode } from "./print-helpers.ts";
 
-test.use({ storageState: STAFF_STATE, viewport: { width: 1800, height: 1100 } });
+test.use({ viewport: { width: 1800, height: 1100 } });
 
 /**
  * Stops on the delivery board that are not deliveries (Trello card 77; docs/transport.md,
@@ -40,38 +40,34 @@ async function drag(page: Page, source: Locator, target: Locator, over: string) 
 
 test("adds a quick pick-up, drags it onto a trip, and puts a PO on the trip for pickup", async ({
   page,
-  request,
+  rpc,
 }) => {
   test.setTimeout(180_000);
   // On the board of its own week, a Monday is the first day after the holding lanes, on screen
   // with them whatever today is. A day past the edge makes the board scroll under the pointer.
   const day = nextMonday();
   const truckCode = testCode().slice(0, 8);
-  await rpc(request, "saveTruck", {
+  await rpc.saveTruck({
     code: truckCode,
     name: `ZZ Stops truck ${truckCode}`,
     floorSpots: 10,
     maxWeightLb: 10_000,
   });
-  const trip = await rpc<{ tripNo: number }>(request, "createTrip", { tripDate: day, truckCode });
+  const trip = await rpc.createTrip({ tripDate: day, truckCode });
   const supplierCode = testCode("", 10);
-  await rpc(request, "createSupplier", {
+  await rpc.createSupplier({
     code: supplierCode,
     name: `ZZ Pallet Mill ${supplierCode}`,
     addressLines: ["7 ZZ Mill Lane"],
     city: "Milltown",
   });
-  const po = await rpc<{ poNo: number; lines: ReadonlyArray<{ id: number }> }>(
-    request,
-    "createPurchaseOrder",
-    {
-      type: "sundry",
-      supplierCode,
-      lines: [
-        { description: "ZZ stretch wrap", quantity: 12, unitCode: "EAC", price: 1, dueOn: day },
-      ],
-    },
-  );
+  const po = await rpc.createPurchaseOrder({
+    type: "sundry",
+    supplierCode,
+    lines: [
+      { description: "ZZ stretch wrap", quantity: 12, unitCode: "EAC", price: 1, dueOn: day },
+    ],
+  });
   const what = `ZZ 6 empty pallets ${testCode()}`;
 
   await page.goto(`/trips/schedule?view=board&starred=true&week=${day}`);
@@ -109,9 +105,7 @@ test("adds a quick pick-up, drags it onto a trip, and puts a PO on the trip for 
   await expect(page.getByText(`Stop to ${dayText(day)}, ${label}`)).toBeVisible();
   await expect(stopCard(onTrip)).toBeVisible();
   await expect(stopCard(hold)).toHaveCount(0);
-  const withStop = await rpc<{
-    pickups: ReadonlyArray<{ kind: string; description: string; pallets: number }>;
-  }>(request, "getTrip", { tripNo: trip.tripNo });
+  const withStop = await rpc.getTrip({ tripNo: trip.tripNo });
   expect(withStop.pickups.map((p) => [p.kind, p.description, p.pallets])).toEqual([
     ["pickup", what, 6],
   ]);

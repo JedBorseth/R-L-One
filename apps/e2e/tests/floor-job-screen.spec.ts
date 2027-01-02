@@ -1,8 +1,8 @@
-import { type APIRequestContext, expect, type Page, test } from "@playwright/test";
-import { STAFF_STATE } from "./auth.ts";
+import type { Page } from "@playwright/test";
 import { businessToday } from "./dates.ts";
+import { expect, type Rpc, test } from "./fixtures.ts";
 import { downloadPdf, squashed } from "./pdf-text.ts";
-import { createTestMachine, newJob, printCount, rpc, stubPrint } from "./print-helpers.ts";
+import { createTestMachine, newJob, printCount, stubPrint } from "./print-helpers.ts";
 import { testCode } from "./test-codes.ts";
 
 /**
@@ -11,32 +11,27 @@ import { testCode } from "./test-codes.ts";
  * the CAD first, the die and where it is kept, notes for next time, the day's run order,
  * the job sheet and production tags, and the item's flags.
  */
-test.use({ storageState: STAFF_STATE, viewport: { width: 1280, height: 800 }, hasTouch: true });
+test.use({ viewport: { width: 1280, height: 800 }, hasTouch: true });
 test.describe.configure({ timeout: 120_000 });
 
 /** Plans an operation for today, or the last day the machine worked (see floor.spec.ts). */
-async function planToday(request: APIRequestContext, operationId: number) {
+async function planToday(rpc: Rpc, operationId: number) {
   const today = businessToday();
   for (let back = 0; back < 10; back++) {
     const day = new Date(`${today}T00:00:00Z`);
     day.setUTCDate(day.getUTCDate() - back);
-    const operations = await rpc<ReadonlyArray<{ id: number; plannedOn: string | null }>>(
-      request,
-      "planOperation",
-      { operationId, plannedOn: day.toISOString().slice(0, 10) },
-    );
+    const operations = await rpc.planOperation({
+      operationId,
+      plannedOn: day.toISOString().slice(0, 10),
+    });
     const plannedOn = operations.find((o) => o.id === operationId)?.plannedOn;
     if (plannedOn && plannedOn <= today) return;
   }
   throw new Error("the machine has no working day to plan on");
 }
 
-const firstOperation = async (request: APIRequestContext, woNo: number) => {
-  const details = await rpc<{ operations: ReadonlyArray<{ id: number; machineCode: string }> }>(
-    request,
-    "getWorksOrder",
-    { woNo },
-  );
+const firstOperation = async (rpc: Rpc, woNo: number) => {
+  const details = await rpc.getWorksOrder({ woNo });
   return details.operations[0]!.id;
 };
 
@@ -54,11 +49,12 @@ const openJob = async (page: Page, woNo: number) => {
 test("shows the job's details, its route, the CAD, the die, its flags and notes for next time", async ({
   page,
   request,
+  rpc,
 }) => {
   const suffix = testCode("", 8).slice(-5);
   const dieRef = `ZZD${suffix}`;
   const flag = testCode("F", 10);
-  const { code, specNo, woNo, machineCode } = await newJob(request, {
+  const { code, specNo, woNo, machineCode } = await newJob(rpc, {
     dieCut: true,
     dieRef,
     printed: true,
@@ -66,12 +62,12 @@ test("shows the job's details, its route, the CAD, the die, its flags and notes 
     printRef: `ZZP${suffix}`,
     colours: ["Black"],
   });
-  const next = await createTestMachine(request, { description: "ZZ test folder" });
-  await rpc(request, "addJobOperation", { woNo, seq: 20, machineCode: next });
-  await planToday(request, await firstOperation(request, woNo));
-  await rpc(request, "createTooling", { kind: "die", number: dieRef, location: "ZZ rack 7" });
+  const next = await createTestMachine(rpc, { description: "ZZ test folder" });
+  await rpc.addJobOperation({ woNo, seq: 20, machineCode: next });
+  await planToday(rpc, await firstOperation(rpc, woNo));
+  await rpc.createTooling({ kind: "die", number: dieRef, location: "ZZ rack 7" });
   // The plate is on the register (so its ink shows), with nowhere recorded to keep it.
-  await rpc(request, "createTooling", {
+  await rpc.createTooling({
     kind: "plate",
     number: `ZZP${suffix}`,
     colours: ["Black"],
@@ -84,8 +80,8 @@ test("shows the job's details, its route, the CAD, the die, its flags and notes 
     },
   );
   expect(upload.status(), await upload.text()).toBeLessThan(300);
-  const saved = await rpc<{ id: number }>(request, "saveItemFlag", { name: flag, colour: "teal" });
-  await rpc(request, "setSpecFlags", { specNo, flagIds: [saved.id] });
+  const saved = await rpc.saveItemFlag({ name: flag, colour: "teal" });
+  await rpc.setSpecFlags({ specNo, flagIds: [saved.id] });
 
   try {
     await page.goto(`/floor?machine=${machineCode}`);
@@ -149,18 +145,18 @@ test("shows the job's details, its route, the CAD, the die, its flags and notes 
     expect(squashed((await downloadPdf(page)).text)).toContain(squashed(flag));
     await page.goto(`/despatch/requirements?customer=${code}`);
     const row = page.getByRole("row").filter({ hasText: `PO-${code}` });
-    await expect(row.getByRole("img", { name: flag })).toBeVisible({ timeout: 30_000 });
+    await expect(row.getByRole("img", { name: flag })).toBeVisible();
   } finally {
-    await rpc(request, "deleteItemFlag", { id: saved.id });
+    await rpc.deleteItemFlag({ id: saved.id });
   }
 });
 
 test("a job with no die, plate or ink shows none, and says why it can't start", async ({
   page,
-  request,
+  rpc,
 }) => {
-  const { woNo, machineCode } = await newJob(request);
-  await planToday(request, await firstOperation(request, woNo));
+  const { woNo, machineCode } = await newJob(rpc);
+  await planToday(rpc, await firstOperation(rpc, woNo));
   await page.goto(`/floor?machine=${machineCode}`);
   await openJob(page, woNo);
   await expect(page.getByRole("region", { name: "Die and plates" })).toHaveCount(0);
@@ -174,18 +170,18 @@ test("a job with no die, plate or ink shows none, and says why it can't start", 
 
 test("the operator changes today's order, skips a job, and prints the job sheet and tags", async ({
   page,
-  request,
+  rpc,
 }) => {
   await stubPrint(page);
-  const first = await newJob(request);
+  const first = await newJob(rpc);
   const machineCode = first.machineCode;
-  const second = await newJob(request);
-  await rpc(request, "updateJobOperation", {
-    operationId: await firstOperation(request, second.woNo),
+  const second = await newJob(rpc);
+  await rpc.updateJobOperation({
+    operationId: await firstOperation(rpc, second.woNo),
     machineCode,
   });
   for (const job of [first, second]) {
-    await planToday(request, await firstOperation(request, job.woNo));
+    await planToday(rpc, await firstOperation(rpc, job.woNo));
   }
 
   await page.goto(`/floor?machine=${machineCode}`);
@@ -205,7 +201,7 @@ test("the operator changes today's order, skips a job, and prints the job sheet 
   await expect(arrange).toBeHidden();
 
   // The office sees the new order: it is saved, not only on this tablet.
-  const machine = await rpc<{ jobs: ReadonlyArray<{ woNo: number }> }>(request, "floorMachine", {
+  const machine = await rpc.floorMachine({
     machineCode,
   });
   expect(machine.jobs.map((j) => j.woNo)).toEqual([bottom, top]);
@@ -217,7 +213,7 @@ test("the operator changes today's order, skips a job, and prints the job sheet 
   await page.getByRole("button", { name: /Skip for now/ }).click();
   await expect
     .poll(async () => {
-      const after = await rpc<{ jobs: ReadonlyArray<{ woNo: number }> }>(request, "floorMachine", {
+      const after = await rpc.floorMachine({
         machineCode,
       });
       return after.jobs.map((j) => j.woNo);
@@ -256,28 +252,28 @@ test("the operator changes today's order, skips a job, and prints the job sheet 
   await expect(page.getByRole("link", { name: "Back to the machine" })).toBeVisible();
 });
 
-test("returns board left over at the machine to stock", async ({ page, request }) => {
+test("returns board left over at the machine to stock", async ({ page, rpc }) => {
   const code = testCode();
-  const material = await rpc<{ id: number }>(request, "createMaterial", {
+  const material = await rpc.createMaterial({
     grade: `${code}B`,
     description: "ZZ return board",
   });
-  const sheet = await rpc<{ id: number }>(request, "createPart", {
+  const sheet = await rpc.createPart({
     kind: "board",
     materialId: material.id,
     deckle16ths: 480,
     chop16ths: 960,
     sheetCost: 1.25,
   });
-  await rpc(request, "adjustStock", {
+  await rpc.adjustStock({
     partId: sheet.id,
     quantityDelta: 600,
     reasonText: "ZZ e2e board",
     confirmSharedStock: true,
   });
-  const { woNo, machineCode } = await newJob(request, { stockBoardPartId: sheet.id });
-  await planToday(request, await firstOperation(request, woNo));
-  await rpc(request, "issueMaterial", { woNo, partId: sheet.id, quantity: 200 });
+  const { woNo, machineCode } = await newJob(rpc, { stockBoardPartId: sheet.id });
+  await planToday(rpc, await firstOperation(rpc, woNo));
+  await rpc.issueMaterial({ woNo, partId: sheet.id, quantity: 200 });
 
   await page.goto(`/floor?machine=${machineCode}`);
   await openJob(page, woNo);
@@ -287,8 +283,6 @@ test("returns board left over at the machine to stock", async ({ page, request }
   await dialog.getByRole("button", { name: "Return to stock" }).click();
   await expect(dialog).toHaveCount(0);
 
-  const { materialIssues } = await rpc<{
-    materialIssues: ReadonlyArray<{ returnableQty: number }>;
-  }>(request, "getWorksOrder", { woNo });
+  const { materialIssues } = await rpc.getWorksOrder({ woNo });
   expect(materialIssues).toContainEqual(expect.objectContaining({ returnableQty: 150 }));
 });

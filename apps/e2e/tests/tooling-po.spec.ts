@@ -1,15 +1,6 @@
-import { expect, test } from "@playwright/test";
-import { STAFF_STATE } from "./auth.ts";
 import { canSeedSql, sql } from "./db.ts";
-import { rpc, testCode } from "./quotes-helpers.ts";
-
-/**
- * Tooling POs (Trello card 69): a new die a won quote needs waits on Tooling to order, is
- * raised on a tooling PO, and arrives into the Dies register on its item, with what it cost
- * next to what the customer is charged. Made-up ZZ data only.
- */
-
-test.use({ storageState: STAFF_STATE });
+import { expect, test } from "./fixtures.ts";
+import { testCode } from "./quotes-helpers.ts";
 
 /** A made-up customer's item, naming its die or not, and a proposal to buy one charged at 300. */
 async function dieToOrder(dieRef = "") {
@@ -37,19 +28,19 @@ async function dieToOrder(dieRef = "") {
 
 test("raises a tooling PO for a die to order and receives it into the register", async ({
   page,
-  request,
+  rpc,
 }) => {
   test.skip(!canSeedSql, "seeds with SQL: local stack only");
   const specNo = await dieToOrder();
   const supplierCode = testCode(8);
   const supplierName = `ZZ Die Maker ${supplierCode}`;
-  await rpc(request, "createSupplier", { code: supplierCode, name: supplierName });
+  await rpc.createSupplier({ code: supplierCode, name: supplierName });
   const dieNumber = testCode(9);
 
   await page.goto("/tooling/to-order");
   await expect(page.getByRole("heading", { name: "Tooling to order", level: 1 })).toBeVisible();
   const row = page.getByRole("row").filter({ hasText: specNo });
-  await expect(row).toContainText("New cutting die", { timeout: 30_000 });
+  await expect(row).toContainText("New cutting die");
   await row.getByRole("checkbox", { name: `Pick New cutting die for ${specNo}` }).click();
   await page.getByRole("button", { name: "Raise tooling PO (1)" }).click();
   const raise = page.getByRole("dialog", { name: "Raise tooling PO" });
@@ -57,7 +48,7 @@ test("raises a tooling PO for a die to order and receives it into the register",
   await page.getByRole("option", { name: `${supplierName} (${supplierCode})` }).click();
   await raise.getByRole("button", { name: "Raise PO" }).click();
 
-  await expect(page).toHaveURL(/\/purchasing\/\d+$/, { timeout: 30_000 });
+  await expect(page).toHaveURL(/\/purchasing\/\d+$/);
   const poNo = Number(new URL(page.url()).pathname.split("/").pop());
   await expect(page.getByRole("heading", { name: new RegExp(`^PO ${poNo}`) })).toBeVisible();
   // Wide enough for every column of the PO's lines: a narrower screen leaves some out.
@@ -97,7 +88,7 @@ test("raises a tooling PO for a die to order and receives it into the register",
   await expect(page.getByRole("heading", { name: "Dies", level: 1 })).toBeVisible();
   await page.getByLabel("Search").fill(dieNumber);
   const die = page.getByRole("row").filter({ hasText: dieNumber });
-  await expect(die).toContainText(specNo, { timeout: 30_000 });
+  await expect(die).toContainText(specNo);
   await expect(die.getByRole("link", { name: String(poNo), exact: true })).toBeVisible();
   await expect(die.getByRole("cell", { name: "$250.00", exact: true })).toBeVisible();
   await expect(die.getByRole("cell", { name: "$300.00", exact: true })).toBeVisible();
@@ -105,30 +96,28 @@ test("raises a tooling PO for a die to order and receives it into the register",
 
   // It has left Tooling to order and shows under On order with its PO.
   await page.goto("/tooling/to-order?state=ordered");
-  await expect(page.getByRole("row").filter({ hasText: specNo })).toContainText(String(poNo), {
-    timeout: 30_000,
-  });
+  await expect(page.getByRole("row").filter({ hasText: specNo })).toContainText(String(poNo));
   await page.goto("/tooling/to-order");
   await expect(page.getByRole("row").filter({ hasText: specNo })).toHaveCount(0);
 
-  const tools = await rpc<Array<{ id: number; number: string }>>(request, "listTooling", {
+  const tools = await rpc.listTooling({
     search: dieNumber,
   });
-  for (const tool of tools) await rpc(request, "retireTooling", { id: tool.id });
+  for (const tool of tools) await rpc.retireTooling({ id: tool.id });
 });
 
 test("creates a PO from one row with its supplier on file, and opens a blank tooling PO", async ({
   page,
-  request,
+  rpc,
 }) => {
   test.skip(!canSeedSql, "seeds with SQL: local stack only");
   const dieNumber = testCode(9);
   const specNo = await dieToOrder(dieNumber);
   const supplierCode = testCode(8);
   const supplierName = `ZZ Die Maker ${supplierCode}`;
-  await rpc(request, "createSupplier", { code: supplierCode, name: supplierName });
+  await rpc.createSupplier({ code: supplierCode, name: supplierName });
   // An earlier die for the same item came from this maker: that is the supplier on file.
-  await rpc(request, "createPurchaseOrder", {
+  await rpc.createPurchaseOrder({
     type: "tooling",
     supplierCode,
     lines: [{ quantity: 1, tooling: { kind: "die", specNos: [specNo] } }],
@@ -138,7 +127,7 @@ test("creates a PO from one row with its supplier on file, and opens a blank too
   await expect(page.getByRole("heading", { name: "Tooling to order", level: 1 })).toBeVisible();
   // The list renders in the browser only: once its row shows, the page is interactive.
   const row = page.getByRole("row").filter({ hasText: specNo });
-  await expect(row).toContainText("New cutting die", { timeout: 30_000 });
+  await expect(row).toContainText("New cutting die");
 
   // New tooling PO opens the new PO dialog with Tooling picked.
   await page.getByRole("button", { name: "New tooling PO" }).click();
@@ -159,7 +148,7 @@ test("creates a PO from one row with its supplier on file, and opens a blank too
   await raise.getByLabel(`Price for New cutting die for ${specNo}`).fill("275");
   await raise.getByRole("button", { name: "Raise PO" }).click();
 
-  await expect(page).toHaveURL(/\/purchasing\/\d+$/, { timeout: 30_000 });
+  await expect(page).toHaveURL(/\/purchasing\/\d+$/);
   const poNo = Number(new URL(page.url()).pathname.split("/").pop());
   await expect(page.getByRole("heading", { name: new RegExp(`^PO ${poNo}`) })).toBeVisible();
   // Wide enough for every column of the PO's lines: a narrower screen leaves some out.

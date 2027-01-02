@@ -1,57 +1,38 @@
-import { type APIRequestContext, expect, type Locator, type Page, test } from "@playwright/test";
-import { STAFF_STATE } from "./auth.ts";
+import type { Locator, Page } from "@playwright/test";
 import { addDays, businessDaysFromToday, shownDate } from "./dates.ts";
 import { drop } from "./drag.ts";
+import { expect, type Rpc, test } from "./fixtures.ts";
 import { downloadPdf } from "./pdf-text.ts";
 import { createTestMachine } from "./print-helpers.ts";
 import { testCode } from "./test-codes.ts";
 
-test.use({ storageState: STAFF_STATE, viewport: { width: 1800, height: 1100 } });
-
-/** Calls a staff RPC with the signed-in cookies and returns its success value. */
-async function rpc<A = unknown>(
-  request: APIRequestContext,
-  tag: string,
-  payload: unknown,
-): Promise<A> {
-  const response = await request.post("/rpc", {
-    headers: { "content-type": "application/json" },
-    data: { _tag: "Request", id: "1", tag, payload, headers: [] },
-  });
-  const body = await response.text();
-  const messages = JSON.parse(body) as Array<{
-    _tag: string;
-    exit?: { _tag: string; value?: unknown };
-  }>;
-  const exit = messages.find((m) => m._tag === "Exit")?.exit;
-  if (exit?._tag !== "Success") throw new Error(`${tag} failed: ${body}`);
-  return exit.value as A;
-}
+test.use({ viewport: { width: 1800, height: 1100 } });
 
 /** A ZZ customer's job with one step on `machineCode`, unplanned (in the drawer). */
-async function newJob(request: APIRequestContext, machineCode: string) {
+async function newJob(rpc: Rpc, machineCode: string) {
   const code = testCode();
-  await rpc(request, "createCustomer", { code, name: `ZZ Lanes ${code}` });
-  const spec = await rpc<{ specNo: string }>(request, "createSpec", {
+  await rpc.createCustomer({ code, name: `ZZ Lanes ${code}` });
+  const spec = await rpc.createSpec({
     customerCode: code,
     description: "ZZ lanes carton",
     length16ths: 293,
     width16ths: 200,
     depth16ths: 168,
   });
-  await rpc(request, "setSpecQtyBreaks", {
+  await rpc.setSpecQtyBreaks({
     specNo: spec.specNo,
     breaks: [{ quantity: 100, priceEach: 1.5 }],
   });
-  await rpc(request, "setSpecStatus", { specNo: spec.specNo, status: "approved" });
-  const created = await rpc<{ line: { worksOrderNo: number | null } }>(
-    request,
-    "createOrderFromSpec",
-    { specNo: spec.specNo, quantity: 1000, price: 1.5, dueOn: businessDaysFromToday(20) },
-  );
+  await rpc.setSpecStatus({ specNo: spec.specNo, status: "approved" });
+  const created = await rpc.createOrderFromSpec({
+    specNo: spec.specNo,
+    quantity: 1000,
+    price: 1.5,
+    dueOn: businessDaysFromToday(20),
+  });
   const woNo = created.line.worksOrderNo;
   if (woNo === null) throw new Error("the order line raised no works order");
-  await rpc(request, "addJobOperation", { woNo, seq: 10, machineCode });
+  await rpc.addJobOperation({ woNo, seq: 10, machineCode });
   return woNo;
 }
 
@@ -94,11 +75,11 @@ const jobsIn = async (lane: Locator) =>
       els.map((el) => /Job (\d+)/.exec(el.getAttribute("aria-label") ?? "")?.[1] ?? ""),
     )) as ReadonlyArray<string>;
 
-test("plans jobs in a machine's lane, asking for the day", async ({ page, request }) => {
+test("plans jobs in a machine's lane, asking for the day", async ({ page, rpc }) => {
   test.setTimeout(120_000);
-  const machineCode = await createTestMachine(request, { description: "ZZ lanes press" });
-  const first = await newJob(request, machineCode);
-  const second = await newJob(request, machineCode);
+  const machineCode = await createTestMachine(rpc, { description: "ZZ lanes press" });
+  const first = await newJob(rpc, machineCode);
+  const second = await newJob(rpc, machineCode);
   // The day asked for may be one the line is closed (a weekend, a holiday): the job then goes
   // on the line's next working day, so the day it landed on is read back from the lane.
   const asked = businessDaysFromToday(3);
@@ -182,26 +163,17 @@ test("plans jobs in a machine's lane, asking for the day", async ({ page, reques
   await expect(page.getByRole("heading", { name: /^Week of / })).toBeVisible();
 });
 
-test("says which later steps a move takes with it, and undoes it", async ({ page, request }) => {
+test("says which later steps a move takes with it, and undoes it", async ({ page, rpc }) => {
   test.setTimeout(120_000);
-  const first = await createTestMachine(request, { description: "ZZ first press" });
-  const second = await createTestMachine(request, { description: "ZZ second press" });
-  const woNo = await newJob(request, first);
-  await rpc(request, "addJobOperation", { woNo, seq: 20, machineCode: second });
-  const { operations, dueOn } = await rpc<{
-    operations: ReadonlyArray<{ id: number }>;
-    dueOn: string;
-  }>(request, "getWorksOrder", { woNo });
+  const first = await createTestMachine(rpc, { description: "ZZ first press" });
+  const second = await createTestMachine(rpc, { description: "ZZ second press" });
+  const woNo = await newJob(rpc, first);
+  await rpc.addJobOperation({ woNo, seq: 20, machineCode: second });
+  const { operations, dueOn } = await rpc.getWorksOrder({ woNo });
   const planned = async () =>
-    (
-      await rpc<{ operations: ReadonlyArray<{ plannedOn: string | null }> }>(
-        request,
-        "getWorksOrder",
-        { woNo },
-      )
-    ).operations.map((o) => o.plannedOn);
+    (await rpc.getWorksOrder({ woNo })).operations.map((o) => o.plannedOn);
   for (const [i, op] of operations.entries()) {
-    await rpc(request, "planOperation", {
+    await rpc.planOperation({
       operationId: op.id,
       plannedOn: businessDaysFromToday(3 + i),
       pushLater: false,
@@ -230,16 +202,12 @@ test("says which later steps a move takes with it, and undoes it", async ({ page
   expect(await planned()).toEqual(before);
 });
 
-test("prints overdue jobs first on today's work-to list", async ({ page, request }) => {
+test("prints overdue jobs first on today's work-to list", async ({ page, rpc }) => {
   test.setTimeout(120_000);
-  const machineCode = await createTestMachine(request, { description: "ZZ overdue press" });
-  const late = await newJob(request, machineCode);
-  const { operations } = await rpc<{ operations: ReadonlyArray<{ id: number }> }>(
-    request,
-    "getWorksOrder",
-    { woNo: late },
-  );
-  await rpc(request, "planOperation", {
+  const machineCode = await createTestMachine(rpc, { description: "ZZ overdue press" });
+  const late = await newJob(rpc, machineCode);
+  const { operations } = await rpc.getWorksOrder({ woNo: late });
+  await rpc.planOperation({
     operationId: operations[0]?.id,
     plannedOn: addDays(businessDaysFromToday(0), -10),
   });

@@ -1,24 +1,24 @@
-import { type APIRequestContext, expect, type Locator, type Page, test } from "@playwright/test";
-import { STAFF_STATE } from "./auth.ts";
+import type { Locator, Page } from "@playwright/test";
 import { businessDaysFromToday, businessToday } from "./dates.ts";
 import { drop } from "./drag.ts";
+import { expect, type Rpc, test } from "./fixtures.ts";
 import { drawnRow } from "./long-table.ts";
 import { downloadPdf, squashed } from "./pdf-text.ts";
-import { createTestMachine, newJob, rpc, stubPrint } from "./print-helpers.ts";
+import { createTestMachine, newJob, stubPrint } from "./print-helpers.ts";
 
 /**
  * Batch production bookings (PCKt033), amending a stock receipt (PCKt003), what-if and arrears
  * on the planning board (PCKt020, PCKt020c), a machine's kept alternates (WIPm002a) and a
  * spec's documents on the job sheet (PCKt001g, PCKt024). Every record is a made-up ZZ one.
  */
-test.use({ storageState: STAFF_STATE, viewport: { width: 1800, height: 1000 } });
+test.use({ viewport: { width: 1800, height: 1000 } });
 test.describe.configure({ timeout: 120_000 });
 
 /** An operator to book with, named after the job's customer. */
-async function operatorFor(request: APIRequestContext, code: string) {
+async function operatorFor(rpc: Rpc, code: string) {
   const operatorCode = `ZZOP${code.slice(-4)}`;
   const operator = `ZZ Operator ${code}`;
-  await rpc(request, "upsertReferenceCode", {
+  await rpc.upsertReferenceCode({
     kind: "operator",
     code: operatorCode,
     description: operator,
@@ -26,29 +26,22 @@ async function operatorFor(request: APIRequestContext, code: string) {
   return { operatorCode, operator };
 }
 
-const firstOperation = async (request: APIRequestContext, woNo: number) => {
-  const job = await rpc<{ operations: ReadonlyArray<{ id: number }> }>(request, "getWorksOrder", {
+const firstOperation = async (rpc: Rpc, woNo: number) => {
+  const job = await rpc.getWorksOrder({
     woNo,
   });
   return job.operations[0]!.id;
 };
 
-const jobOf = (request: APIRequestContext, woNo: number) =>
-  rpc<{ status: string; operations: ReadonlyArray<{ bookedQty: number }> }>(
-    request,
-    "getWorksOrder",
-    { woNo },
-  );
+const jobOf = (rpc: Rpc, woNo: number) => rpc.getWorksOrder({ woNo });
 
-test("books several jobs in one batch and keeps the line it refused", async ({ page, request }) => {
-  const first = await newJob(request);
-  const second = await newJob(request);
-  const { operator } = await operatorFor(request, first.code);
+test("books several jobs in one batch and keeps the line it refused", async ({ page, rpc }) => {
+  const first = await newJob(rpc);
+  const second = await newJob(rpc);
+  const { operator } = await operatorFor(rpc, first.code);
 
   await page.goto("/bookings/batch");
-  await expect(page.getByRole("heading", { name: "Batch bookings", level: 1 })).toBeVisible({
-    timeout: 30_000,
-  });
+  await expect(page.getByRole("heading", { name: "Batch bookings", level: 1 })).toBeVisible();
   // The page renders on the server first: until React hydrates, typing is lost. Adding a job
   // twice adds its lines once, so the first add is simply tried again.
   for (const woNo of [first.woNo, second.woNo]) {
@@ -85,12 +78,12 @@ test("books several jobs in one batch and keeps the line it refused", async ({ p
   await page.getByLabel("Made on").fill(yesterday);
 
   // The second job is cancelled before the batch goes in: that line alone is refused.
-  await rpc(request, "cancelWorksOrder", { woNo: second.woNo });
+  await rpc.cancelWorksOrder({ woNo: second.woNo });
   await book.click();
   await expect(page.getByText("Booked 1, 1 refused")).toBeVisible();
   // It counts on the day it was made.
   const made = (on: string) =>
-    rpc<ReadonlyArray<{ goodQty: number }>>(request, "listBookings", {
+    rpc.listBookings({
       woNo: first.woNo,
       from: on,
       to: on,
@@ -105,7 +98,7 @@ test("books several jobs in one batch and keeps the line it refused", async ({ p
   await expect(refused.getByRole("alert")).toBeVisible();
   await expect(refused.getByRole("textbox", { name: /^Good/ })).toHaveValue("200");
 
-  const booked = await jobOf(request, first.woNo);
+  const booked = await jobOf(rpc, first.woNo);
   expect(booked.operations[0]!.bookedQty).toBe(400);
   expect(booked.status).toBe("in_progress");
 
@@ -118,21 +111,19 @@ test("books several jobs in one batch and keeps the line it refused", async ({ p
   await expect(page.getByText("50 short of the 1,000 planned.")).toBeVisible();
   await page.getByRole("button", { name: "Book 1 line" }).click();
   await expect(page.getByText("Booked 1 line")).toBeVisible();
-  expect((await jobOf(request, first.woNo)).status).toBe("complete");
+  expect((await jobOf(rpc, first.woNo)).status).toBe("complete");
 });
 
-test("amends a stock receipt, and its pallet with it", async ({ page, request }) => {
-  const { code, woNo } = await newJob(request);
-  const { operatorCode } = await operatorFor(request, code);
-  const operationId = await firstOperation(request, woNo);
-  await rpc(request, "bookProduction", { operationId, goodQty: 1000, operatorCode });
-  await rpc(request, "bookToStock", { woNo, quantity: 1000 });
+test("amends a stock receipt, and its pallet with it", async ({ page, rpc }) => {
+  const { code, woNo } = await newJob(rpc);
+  const { operatorCode } = await operatorFor(rpc, code);
+  const operationId = await firstOperation(rpc, woNo);
+  await rpc.bookProduction({ operationId, goodQty: 1000, operatorCode });
+  await rpc.bookToStock({ woNo, quantity: 1000 });
 
   await page.goto(`/production/${woNo}`);
-  await expect(page.getByRole("heading", { name: `Job ${woNo}` })).toBeVisible({
-    timeout: 30_000,
-  });
-  await expect(page.getByText("Loading…", { exact: true })).toBeHidden({ timeout: 30_000 });
+  await expect(page.getByRole("heading", { name: `Job ${woNo}` })).toBeVisible();
+  await expect(page.getByText("Loading…", { exact: true })).toBeHidden();
   await page.getByRole("button", { name: "Amend receipt of 1,000" }).click();
   const dialog = page.getByRole("dialog");
   await dialog.getByLabel("Quantity it should be").fill("940");
@@ -145,8 +136,8 @@ test("amends a stock receipt, and its pallet with it", async ({ page, request })
   await expect(page.getByRole("button", { name: "Reverse receipt of 1,000" })).toHaveCount(0);
 });
 
-test("lists a spec's documents and reminds the job sheet of them", async ({ page, request }) => {
-  const { specNo, woNo } = await newJob(request);
+test("lists a spec's documents and reminds the job sheet of them", async ({ page, rpc }) => {
+  const { specNo, woNo } = await newJob(rpc);
   await page.goto(`/specs/${specNo}`);
   const panel = page.locator("section, div").filter({
     has: page.getByRole("heading", { name: "Documents", exact: true }),
@@ -177,9 +168,9 @@ test("lists a spec's documents and reminds the job sheet of them", async ({ page
   );
 });
 
-test("keeps a machine's alternates in order with their sheet widths", async ({ page, request }) => {
-  const machine = await createTestMachine(request, { description: "ZZ main slotter" });
-  const alternate = await createTestMachine(request, { description: "ZZ alternate slotter" });
+test("keeps a machine's alternates in order with their sheet widths", async ({ page, rpc }) => {
+  const machine = await createTestMachine(rpc, { description: "ZZ main slotter" });
+  const alternate = await createTestMachine(rpc, { description: "ZZ alternate slotter" });
   await page.goto("/setup/machines");
   await expect(page.locator('[aria-busy="true"]')).toHaveCount(0);
   const row = await drawnRow(page, machine);
@@ -226,12 +217,10 @@ async function drag(page: Page, source: Locator, target: Locator) {
   await drop(page);
 }
 
-test("tries a move as a what-if, discards it, then saves it", async ({ page, request }) => {
-  const { woNo, machineCode } = await newJob(request);
+test("tries a move as a what-if, discards it, then saves it", async ({ page, rpc }) => {
+  const { woNo, machineCode } = await newJob(rpc);
   await page.goto(`/planning?layout=calendar&week=${nextMonday()}`);
-  await expect(page.getByRole("heading", { name: "Planning", level: 1 })).toBeVisible({
-    timeout: 30_000,
-  });
+  await expect(page.getByRole("heading", { name: "Planning", level: 1 })).toBeVisible();
   const drawer = page.getByRole("complementary", { name: "Planning drawer" });
   const row = page.locator(`tr[data-machine="${machineCode}"]`);
   await expect(row).toBeVisible();
@@ -268,17 +257,17 @@ test("tries a move as a what-if, discards it, then saves it", async ({ page, req
   await expect(card).toBeVisible();
 });
 
-test("moves a job's late step out of arrears", async ({ page, request }) => {
-  const { woNo } = await newJob(request);
-  const operationId = await firstOperation(request, woNo);
+test("moves a job's late step out of arrears", async ({ page, rpc }) => {
+  const { woNo } = await newJob(rpc);
+  const operationId = await firstOperation(rpc, woNo);
   const today = businessToday();
   // Planned on a working day before today: it is in arrears.
   for (let back = 3; back < 14; back++) {
-    const operations = await rpc<ReadonlyArray<{ id: number; plannedOn: string | null }>>(
-      request,
-      "planOperation",
-      { operationId, plannedOn: businessDaysFromToday(-back), pushLater: false },
-    );
+    const operations = await rpc.planOperation({
+      operationId,
+      plannedOn: businessDaysFromToday(-back),
+      pushLater: false,
+    });
     const plannedOn = operations.find((o) => o.id === operationId)?.plannedOn;
     if (plannedOn && plannedOn < today) break;
   }
@@ -299,7 +288,7 @@ test("moves a job's late step out of arrears", async ({ page, request }) => {
   await expect(dialog).toBeHidden();
   await expect(page.getByText(/^Moved 1 operation to/)).toBeVisible();
 
-  const arrears = await rpc<ReadonlyArray<{ woNo: number }>>(request, "planArrears", {
+  const arrears = await rpc.planArrears({
     before: today,
   });
   expect(arrears.some((o) => o.woNo === woNo)).toBe(false);

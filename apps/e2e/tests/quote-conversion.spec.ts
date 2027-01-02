@@ -1,6 +1,7 @@
-import { type APIRequestContext, expect, type Locator, test } from "@playwright/test";
-import { pageAs, STAFF_STATE } from "./auth.ts";
+import type { Locator } from "@playwright/test";
+import { pageAs } from "./auth.ts";
 import { businessDaysFromToday, businessToday, shownDate } from "./dates.ts";
+import { expect, type Rpc, test } from "./fixtures.ts";
 import { loseFirstAnswer } from "./lost-answer.ts";
 import { downloadPdf } from "./pdf-text.ts";
 import { createTestMachine } from "./print-helpers.ts";
@@ -10,11 +11,8 @@ import {
   newQuote,
   openQuote,
   pricePanel,
-  rpc,
   testCode,
 } from "./quotes-helpers.ts";
-
-test.use({ storageState: STAFF_STATE });
 
 /**
  * Converting a quote into a job that can be bought for and made (docs/quote-to-invoice-gaps.md
@@ -25,18 +23,13 @@ test.use({ storageState: STAFF_STATE });
  */
 
 /** A slotted box quote on that board, 250 to a pallet, with a step on no machine ("to be decided"). */
-async function slottedQuote(
-  request: APIRequestContext,
-  customerCode: string,
-  book: string,
-  grade: string,
-) {
-  const quote = await newQuote(request, {
+async function slottedQuote(rpc: Rpc, customerCode: string, book: string, grade: string) {
+  const quote = await newQuote(rpc, {
     quoteType: "slotted",
     customerCode,
     title: "ZZ convert to a job",
   });
-  await rpc(request, "saveQuote", {
+  await rpc.saveQuote({
     quoteNo: quote.quoteNo,
     inputs: {
       L: 16,
@@ -52,11 +45,11 @@ async function slottedQuote(
   return quote;
 }
 
-test("a quote converted again after a lost connection is one order", async ({ page, request }) => {
+test("a quote converted again after a lost connection is one order", async ({ page, rpc }) => {
   test.setTimeout(90_000);
-  const { grade, book } = await boardOnFile(request);
-  const customer = await newCustomer(request);
-  const quote = await slottedQuote(request, customer.code, book, grade);
+  const { grade, book } = await boardOnFile(rpc);
+  const customer = await newCustomer(rpc);
+  const quote = await slottedQuote(rpc, customer.code, book, grade);
   const calls = await loseFirstAnswer(page, "convertQuote");
 
   await openQuote(page, quote);
@@ -65,15 +58,13 @@ test("a quote converted again after a lost connection is one order", async ({ pa
   const create = dialog.getByRole("button", { name: "Create order" });
   await create.click({ timeout: 15_000 });
   // It may have gone through (here it did), so nobody is told that it wasn't converted.
-  await expect(dialog.getByRole("alert")).toContainText(/may have gone through/, {
-    timeout: 15_000,
-  });
+  await expect(dialog.getByRole("alert")).toContainText(/may have gone through/);
   await expect(dialog.getByText(/was not converted/)).toHaveCount(0);
   await create.click();
-  await expect(dialog).toHaveCount(0, { timeout: 15_000 });
+  await expect(dialog).toHaveCount(0);
   await expect(page.getByText(/^Converted to item [A-Z]{2,5}\d+ with order \d+\.$/)).toBeVisible();
   expect(calls()).toBe(2);
-  const orders = await rpc<ReadonlyArray<unknown>>(request, "listSalesOrders", {
+  const orders = await rpc.listSalesOrders({
     customerCode: customer.code,
   });
   expect(orders).toHaveLength(1);
@@ -81,18 +72,18 @@ test("a quote converted again after a lost connection is one order", async ({ pa
 
 test("a converted slotted quote's job shows on Board to order, with its board, style and pallet on the item", async ({
   page,
-  request,
+  rpc,
 }) => {
   test.setTimeout(120_000);
-  const { grade, book } = await boardOnFile(request);
-  const customer = await newCustomer(request);
-  const machine = await createTestMachine(request, { description: "ZZ hand bench" });
-  await rpc(request, "createDeliveryAddress", {
+  const { grade, book } = await boardOnFile(rpc);
+  const customer = await newCustomer(rpc);
+  const machine = await createTestMachine(rpc, { description: "ZZ hand bench" });
+  await rpc.createDeliveryAddress({
     customerCode: customer.code,
     name: "ZZ Dock",
     isDefault: true,
   });
-  const quote = await slottedQuote(request, customer.code, book, grade);
+  const quote = await slottedQuote(rpc, customer.code, book, grade);
 
   await openQuote(page, quote);
   await page.getByRole("button", { name: "Convert to order" }).click();
@@ -140,10 +131,7 @@ test("a converted slotted quote's job shows on Board to order, with its board, s
   const orderNo = Number(match?.[2]);
   expect(specNo).not.toBe("");
 
-  const order = await rpc<{
-    deliveryAddressId: number | null;
-    lines: ReadonlyArray<{ worksOrderNo: number | null }>;
-  }>(request, "getSalesOrder", { orderNo });
+  const order = await rpc.getSalesOrder({ orderNo });
   expect(order.deliveryAddressId).not.toBeNull();
   const woNo = order.lines[0]?.worksOrderNo;
   expect(woNo).toBeTruthy();
@@ -175,34 +163,34 @@ test("a converted slotted quote's job shows on Board to order, with its board, s
   await page.goto("/board-to-order");
   await expect(page.getByRole("heading", { name: "Board to order", level: 1 })).toBeVisible();
   const card = page.getByTestId(`proposal-${woNo}`);
-  await expect(card).toBeVisible({ timeout: 30_000 });
+  await expect(card).toBeVisible();
   await expect(card).toContainText(grade);
 
   // Orders by date can be limited to lines placed by converted quotes (PCKe005).
   await page.goto(`/order-lines?customer=${customer.code}&outstanding=false`);
   // The box follows the URL, so it shows ticked once the search has changed, not at the click.
   const converted = page.getByLabel("Converted quotes only");
-  await expect(page.getByRole("link", { name: /ZZ-PO-JOB/ })).toBeVisible({ timeout: 20_000 });
+  await expect(page.getByRole("link", { name: /ZZ-PO-JOB/ })).toBeVisible();
   await converted.click();
   await expect(page).toHaveURL(/converted=true/);
   await expect(converted).toBeChecked();
-  await expect(page.getByRole("link", { name: /ZZ-PO-JOB/ })).toBeVisible({ timeout: 20_000 });
+  await expect(page.getByRole("link", { name: /ZZ-PO-JOB/ })).toBeVisible();
 });
 
 test("outside work on a quote is the job's first step, ordered at the quote's price with its board there in time", async ({
   page,
-  request,
+  rpc,
 }) => {
   test.setTimeout(120_000);
-  const { grade, book } = await boardOnFile(request);
-  const customer = await newCustomer(request);
+  const { grade, book } = await boardOnFile(rpc);
+  const customer = await newCustomer(rpc);
   const printer = { code: testCode(10), name: `ZZ Printer ${testCode(6)}` };
-  await rpc(request, "createSupplier", printer);
-  const quote = await slottedQuote(request, customer.code, book, grade);
-  const { inputs } = await rpc<{ inputs: Record<string, unknown> }>(request, "getQuote", {
+  await rpc.createSupplier(printer);
+  const quote = await slottedQuote(rpc, customer.code, book, grade);
+  const { inputs } = await rpc.getQuote({
     quoteNo: quote.quoteNo,
   });
-  await rpc(request, "saveQuote", {
+  await rpc.saveQuote({
     quoteNo: quote.quoteNo,
     inputs: {
       ...inputs,
@@ -224,21 +212,17 @@ test("outside work on a quote is the job's first step, ordered at the quote's pr
   // The quote says which step it becomes.
   await openQuote(page, quote);
   await expect(page.getByRole("combobox", { name: "ZZ litho print step" })).toHaveValue("PRINT");
-  const converted = await rpc<{ salesOrderNo: number }>(request, "convertQuote", {
+  const converted = await rpc.convertQuote({
     quoteNo: quote.quoteNo,
     order: { breakSeq: 1, requiredDate: businessDaysFromToday(40) },
   });
-  const order = await rpc<{ lines: ReadonlyArray<{ worksOrderNo: number | null }> }>(
-    request,
-    "getSalesOrder",
-    { orderNo: converted.salesOrderNo },
-  );
+  const order = await rpc.getSalesOrder({ orderNo: converted.salesOrderNo });
   const woNo = order.lines[0]?.worksOrderNo;
 
   await page.goto(`/production/${woNo}`);
   const outwork = page.locator("section").filter({ hasText: "Work suppliers do for this job" });
   const step = outwork.getByRole("row").filter({ hasText: "Step 10 · Printing" });
-  await expect(step).toContainText(`Quoted: ${printer.name}`, { timeout: 30_000 });
+  await expect(step).toContainText(`Quoted: ${printer.name}`);
 
   // Its purchase order starts with everything the quote said.
   await step.getByRole("button", { name: "Raise PO" }).click();
@@ -253,40 +237,31 @@ test("outside work on a quote is the job's first step, ordered at the quote's pr
   await raise.getByRole("button", { name: "Raise purchase order" }).click();
   await expect(raise).toBeHidden();
   await expect(step).toContainText("On order");
-  const listed = await rpc<ReadonlyArray<{ poNo: number | null }>>(request, "listOutwork", {
+  const listed = await rpc.listOutwork({
     woNo,
   });
-  const po = await rpc<{
-    lines: ReadonlyArray<{ quantity: number; price: number }>;
-    charges: ReadonlyArray<{ value: number }>;
-  }>(request, "getPurchaseOrder", { poNo: listed.find((o) => o.poNo !== null)?.poNo });
+  const po = await rpc.getPurchaseOrder({ poNo: listed.find((o) => o.poNo !== null)?.poNo });
   expect(po.lines[0]).toMatchObject({ quantity: 1000, price: 0.36 });
   expect(po.charges).toMatchObject([{ value: 150 }]);
 
   // Its board is asked for before the printer is due to have it back, not before our own steps.
-  const proposals = await rpc<ReadonlyArray<{ worksOrderNo: number; requiredBy: string }>>(
-    request,
-    "listJobBoardProposals",
-    {},
-  );
+  const proposals = await rpc.listJobBoardProposals({});
   const requiredBy = proposals.find((p) => p.worksOrderNo === woNo)?.requiredBy ?? "";
   expect(requiredBy).not.toBe("");
   expect(requiredBy < backOn).toBe(true);
   await page.setViewportSize({ width: 2200, height: 1000 });
   await page.goto("/board-to-order");
-  await expect(page.getByTestId(`proposal-${woNo}`)).toContainText(shownDate(requiredBy), {
-    timeout: 30_000,
-  });
+  await expect(page.getByTestId(`proposal-${woNo}`)).toContainText(shownDate(requiredBy));
 });
 
 test("estimating converts without an order: the item is marked as waiting for approval", async ({
   browser,
-  request,
+  rpc,
 }) => {
   test.setTimeout(90_000);
-  const { grade, book } = await boardOnFile(request);
-  const customer = await newCustomer(request);
-  const quote = await slottedQuote(request, customer.code, book, grade);
+  const { grade, book } = await boardOnFile(rpc);
+  const customer = await newCustomer(rpc);
+  const quote = await slottedQuote(rpc, customer.code, book, grade);
 
   const page = await pageAs(browser, ["estimating"]);
   try {
@@ -312,26 +287,26 @@ test("estimating converts without an order: the item is marked as waiting for ap
 
 test("a kitted quote converts to a kit of the components the dialog names (1.4)", async ({
   page,
-  request,
+  rpc,
 }) => {
   test.setTimeout(120_000);
-  const customer = await newCustomer(request);
+  const customer = await newCustomer(rpc);
   // An approved item that goes into the kit, two to a kit.
-  const { specNo: componentNo } = await rpc<{ specNo: string }>(request, "createSpec", {
+  const { specNo: componentNo } = await rpc.createSpec({
     customerCode: customer.code,
     description: "ZZ kit insert",
   });
-  await rpc(request, "setSpecQtyBreaks", {
+  await rpc.setSpecQtyBreaks({
     specNo: componentNo,
     breaks: [{ quantity: 1000, totalCostPer1000: 400, priceEach: 0.6 }],
   });
-  await rpc(request, "setSpecStatus", { specNo: componentNo, status: "approved" });
-  const quote = await newQuote(request, {
+  await rpc.setSpecStatus({ specNo: componentNo, status: "approved" });
+  const quote = await newQuote(rpc, {
     quoteType: "kitting",
     customerCode: customer.code,
     title: "ZZ kit to convert",
   });
-  await rpc(request, "saveQuote", {
+  await rpc.saveQuote({
     quoteNo: quote.quoteNo,
     inputs: { desc: "ZZ box with two inserts", columns: { mode: "qty", values: [500, 1000] } },
   });
@@ -362,12 +337,7 @@ test("a kitted quote converts to a kit of the components the dialog names (1.4)"
   const orderNo = Number(match?.[2]);
 
   // The order's line is the kit's job, with a job to make the insert for 2 a kit.
-  const kits = await rpc<
-    ReadonlyArray<{
-      quantity: number;
-      components: ReadonlyArray<{ specNo: string | null; requiredQty: number }>;
-    }>
-  >(request, "listOrderKits", { orderNo });
+  const kits = await rpc.listOrderKits({ orderNo });
   expect(kits).toHaveLength(1);
   expect(kits[0]?.components.map((c) => [c.specNo, c.requiredQty])).toEqual([
     [componentNo, (kits[0]?.quantity ?? 0) * 2],
@@ -383,22 +353,22 @@ test("a kitted quote converts to a kit of the components the dialog names (1.4)"
 
 test("a partition cut separately converts to one item, its pieces underneath (card 121)", async ({
   page,
-  request,
+  rpc,
 }) => {
   test.setTimeout(120_000);
-  const { grade, book } = await boardOnFile(request);
-  const customer = await newCustomer(request);
-  const quote = await newQuote(request, {
+  const { grade, book } = await boardOnFile(rpc);
+  const customer = await newCustomer(rpc);
+  const quote = await newQuote(rpc, {
     quoteType: "partition",
     customerCode: customer.code,
     title: "ZZ partition to convert",
   });
-  const stored = (await rpc<{ inputs: Record<string, unknown> }>(request, "getQuote", {
+  const stored = (await rpc.getQuote({
     quoteNo: quote.quoteNo,
   })) as { inputs: { sheet: Record<string, unknown>; cutting: Record<string, unknown> } };
   // Trello card 121's example: 12 × 10 × 10, 12 cell, die cut separately on custom sheets, the
   // long pieces 6 out and the short pieces 8 out.
-  await rpc(request, "saveQuote", {
+  await rpc.saveQuote({
     quoteNo: quote.quoteNo,
     inputs: {
       ...stored.inputs,
@@ -455,20 +425,20 @@ test("a partition cut separately converts to one item, its pieces underneath (ca
 
 test("a new die that has its number is billed, on the item, and on Tooling to order", async ({
   page,
-  request,
+  rpc,
 }) => {
   test.setTimeout(120_000);
-  const { grade, book } = await boardOnFile(request);
-  const customer = await newCustomer(request);
-  const quote = await newQuote(request, {
+  const { grade, book } = await boardOnFile(rpc);
+  const customer = await newCustomer(rpc);
+  const quote = await newQuote(rpc, {
     quoteType: "diecut",
     customerCode: customer.code,
     title: "ZZ new die with a number",
   });
-  const { inputs } = await rpc<{ inputs: object }>(request, "getQuote", {
+  const { inputs } = await rpc.getQuote({
     quoteNo: quote.quoteNo,
   });
-  await rpc(request, "saveQuote", {
+  await rpc.saveQuote({
     quoteNo: quote.quoteNo,
     inputs: {
       ...inputs,
@@ -486,7 +456,7 @@ test("a new die that has its number is billed, on the item, and on Tooling to or
   await page.getByRole("textbox", { name: "New die (one-time)" }).fill("350");
   await page.getByRole("button", { name: /^Save/ }).click();
   await expect(page.getByRole("button", { name: "Saved" })).toBeDisabled();
-  const saved = await rpc<{ results: { oneTime: unknown } }>(request, "getQuote", {
+  const saved = await rpc.getQuote({
     quoteNo: quote.quoteNo,
   });
   expect(saved.results.oneTime).toEqual(
@@ -507,14 +477,13 @@ test("a new die that has its number is billed, on the item, and on Tooling to or
   await page.goto("/tooling/to-order");
   await expect(page.getByRole("row").filter({ hasText: specNo })).toContainText(
     `New cutting die ${number}`,
-    { timeout: 30_000 },
   );
 });
 
 const increasesToUndo: Array<number> = [];
-test.afterAll(async ({ request }) => {
+test.afterAll(async ({ rpc }) => {
   for (const id of increasesToUndo) {
-    await rpc(request, "undoPriceIncrease", { id }).catch(() => undefined);
+    await rpc.undoPriceIncrease({ id }).catch(() => undefined);
   }
 });
 
@@ -525,39 +494,39 @@ interface Priced {
 
 test("an old quote converts with the increase since, to its own Ship to, at the break chosen", async ({
   page,
-  request,
+  rpc,
 }) => {
   test.setTimeout(120_000);
-  const customer = await newCustomer(request);
-  await rpc(request, "createDeliveryAddress", {
+  const customer = await newCustomer(rpc);
+  await rpc.createDeliveryAddress({
     customerCode: customer.code,
     name: "ZZ Main dock",
     isDefault: true,
   });
-  const other = await rpc<{ id: number }>(request, "createDeliveryAddress", {
+  const other = await rpc.createDeliveryAddress({
     customerCode: customer.code,
     name: "ZZ Second dock",
   });
-  const quote = await newQuote(request, {
+  const quote = await newQuote(rpc, {
     quoteType: "partition",
     customerCode: customer.code,
     title: "ZZ old quote",
   });
-  const { inputs } = await rpc<{ inputs: object }>(request, "getQuote", {
+  const { inputs } = await rpc.getQuote({
     quoteNo: quote.quoteNo,
   });
-  await rpc(request, "saveQuote", {
+  await rpc.saveQuote({
     quoteNo: quote.quoteNo,
     quoteDate: businessDaysFromToday(-60),
     validDays: 30,
     inputs: { ...inputs, columns: { mode: "qty", values: [1000, 5000] } },
     copy: { shipToAddressId: other.id },
   });
-  const sent = await rpc<Priced>(request, "sendQuote", {
+  const sent = await rpc.sendQuote({
     quoteNo: quote.quoteNo,
     recipients: ["zz.buyer@example.com"],
   });
-  const increase = await rpc<{ id: number }>(request, "savePriceIncrease", {
+  const increase = await rpc.savePriceIncrease({
     kind: "customer",
     name: `ZZ convert increase ${customer.code}`,
     effectiveDate: businessToday(),
@@ -565,7 +534,7 @@ test("an old quote converts with the increase since, to its own Ship to, at the 
     customers: [{ customerCode: customer.code, pct: 10, reason: "" }],
   });
   increasesToUndo.push(increase.id);
-  await rpc(request, "applyPriceIncrease", { id: increase.id });
+  await rpc.applyPriceIncrease({ id: increase.id });
 
   await openQuote(page, quote);
   await page.getByRole("button", { name: "Convert to order" }).click();
@@ -590,11 +559,8 @@ test("an old quote converts with the increase since, to its own Ship to, at the 
   await dialog.getByRole("button", { name: "Create order" }).click();
   await expect(dialog).toHaveCount(0);
 
-  const won = await rpc<{ salesOrderNo: number }>(request, "getQuote", { quoteNo: quote.quoteNo });
-  const order = await rpc<{
-    deliveryAddressId: number | null;
-    lines: ReadonlyArray<{ quantity: number; price: number }>;
-  }>(request, "getSalesOrder", { orderNo: won.salesOrderNo });
+  const won = await rpc.getQuote({ quoteNo: quote.quoteNo });
+  const order = await rpc.getSalesOrder({ orderNo: won.salesOrderNo });
   const quoted = sent.breaks.find((b) => b.quantity === 1000)!.unitPrice;
   expect(order.lines.map((l) => [l.quantity, l.price])).toEqual([
     [2000, Math.round((quoted * 1.1 + Number.EPSILON) * 1000) / 1000],
@@ -604,20 +570,20 @@ test("an old quote converts with the increase since, to its own Ship to, at the 
 
 test("says when it opens what a quote is missing, asks where it ships, and bills its truck freight", async ({
   page,
-  request,
+  rpc,
 }) => {
   test.setTimeout(90_000);
-  const { grade, book } = await boardOnFile(request);
-  const customer = await newCustomer(request);
+  const { grade, book } = await boardOnFile(rpc);
+  const customer = await newCustomer(rpc);
   for (const name of ["ZZ North dock", "ZZ South dock"]) {
-    await rpc(request, "createDeliveryAddress", {
+    await rpc.createDeliveryAddress({
       customerCode: customer.code,
       name,
       isDefault: false,
     });
   }
-  const quote = await slottedQuote(request, customer.code, book, grade);
-  const { inputs } = await rpc<{ inputs: { board: object } }>(request, "getQuote", {
+  const quote = await slottedQuote(rpc, customer.code, book, grade);
+  const { inputs } = await rpc.getQuote({
     quoteNo: quote.quoteNo,
   });
   // A grade no book sells, so its material has no price.
@@ -627,7 +593,7 @@ test("says when it opens what a quote is missing, asks where it ships, and bills
     freight: { truck: 400, perPallet: 250, orderQty: null },
     machines: { gluing: true },
   };
-  await rpc(request, "saveQuote", { quoteNo: quote.quoteNo, inputs: unlisted });
+  await rpc.saveQuote({ quoteNo: quote.quoteNo, inputs: unlisted });
 
   await openQuote(page, quote);
   await page.getByRole("button", { name: "Convert to order" }).click();
@@ -639,7 +605,7 @@ test("says when it opens what a quote is missing, asks where it ships, and bills
   await expect(dialog).toHaveCount(0);
 
   // Prices somebody typed can go ahead, once it is ticked.
-  await rpc(request, "saveQuote", {
+  await rpc.saveQuote({
     quoteNo: quote.quoteNo,
     priceOverrides: { "1000": 1.25, "2500": 1.1 },
   });
@@ -661,11 +627,11 @@ test("says when it opens what a quote is missing, asks where it ships, and bills
   await dialog.getByRole("button", { name: "Create order" }).click();
   await expect(dialog).toHaveCount(0);
 
-  const { salesOrderNo } = await rpc<{ salesOrderNo: number }>(request, "getQuote", {
+  const { salesOrderNo } = await rpc.getQuote({
     quoteNo: quote.quoteNo,
   });
   await page.goto(`/orders/${salesOrderNo}`);
-  await expect(page.getByText(/ZZ South dock/).first()).toBeVisible({ timeout: 30_000 });
+  await expect(page.getByText(/ZZ South dock/).first()).toBeVisible();
   await expect(page.getByText(/^Freight for /).first()).toBeVisible();
 
   // And the customer's copy says it.
@@ -676,15 +642,15 @@ test("says when it opens what a quote is missing, asks where it ships, and bills
 
 test("converting says when the board is another supplier's than the one priced, and lets one be picked", async ({
   page,
-  request,
+  rpc,
 }) => {
   test.setTimeout(90_000);
   const priced = testCode(10);
-  await rpc(request, "createSupplier", { code: priced, name: `ZZ Mill ${priced}` });
+  await rpc.createSupplier({ code: priced, name: `ZZ Mill ${priced}` });
   // The only board on the list comes from a mill that is not the one whose prices were used.
-  const { grade, book, mill, materialId, supplierMaterialId } = await boardOnFile(request, priced);
-  const customer = await newCustomer(request);
-  const quote = await slottedQuote(request, customer.code, book, grade);
+  const { grade, book, mill, materialId, supplierMaterialId } = await boardOnFile(rpc, priced);
+  const customer = await newCustomer(rpc);
+  const quote = await slottedQuote(rpc, customer.code, book, grade);
 
   const dialog = page.getByRole("dialog", { name: `Convert quote ${quote.reference} to an order` });
   const warning = dialog.getByRole("note", { name: "Not the board priced" });
@@ -698,7 +664,7 @@ test("converting says when the board is another supplier's than the one priced, 
   await expect(picker).toContainText(`ZZ Mill ${mill}`);
 
   // Once the mill that was priced sells it too, the item takes that one, and the line says so.
-  await rpc(request, "upsertSupplierMaterial", {
+  await rpc.upsertSupplierMaterial({
     materialId,
     supplierCode: priced,
     bands: [{ fromFt2: 0, toFt2: 99999, pricePerMsf: 120 }],
@@ -719,21 +685,21 @@ test("converting says when the board is another supplier's than the one priced, 
   await dialog.getByRole("checkbox", { name: "Also raise a sales order" }).uncheck();
   await dialog.getByRole("button", { name: "Create item" }).click();
   await expect(dialog).toHaveCount(0);
-  const { specNo } = await rpc<{ specNo: string }>(request, "getQuote", { quoteNo: quote.quoteNo });
-  const spec = await rpc<{ supplierMaterialId: number }>(request, "getSpec", { specNo });
+  const { specNo } = await rpc.getQuote({ quoteNo: quote.quoteNo });
+  const spec = await rpc.getSpec({ specNo });
   expect(spec.supplierMaterialId).toBe(supplierMaterialId);
 });
 
 test("the convert dialog keeps its width when it asks for the board, however long the mill's name", async ({
   page,
-  request,
+  rpc,
 }) => {
   const priced = testCode(10);
   const long = " Corrugated Board and Packaging Products of the Western Division";
-  await rpc(request, "createSupplier", { code: priced, name: `ZZ Mill ${priced}${long}` });
-  const { grade, book, mill } = await boardOnFile(request, priced, long);
-  const customer = await newCustomer(request);
-  const quote = await slottedQuote(request, customer.code, book, grade);
+  await rpc.createSupplier({ code: priced, name: `ZZ Mill ${priced}${long}` });
+  const { grade, book, mill } = await boardOnFile(rpc, priced, long);
+  const customer = await newCustomer(rpc);
+  const quote = await slottedQuote(rpc, customer.code, book, grade);
 
   await openQuote(page, quote);
   await page.getByRole("button", { name: "Convert to order" }).click();
@@ -757,15 +723,15 @@ test("the convert dialog keeps its width when it asks for the board, however lon
   }
 });
 
-test("a sheet quote converts to an item of the sheet's own size", async ({ page, request }) => {
-  const customer = await newCustomer(request);
-  const quote = await newQuote(request, {
+test("a sheet quote converts to an item of the sheet's own size", async ({ page, rpc }) => {
+  const customer = await newCustomer(rpc);
+  const quote = await newQuote(rpc, {
     quoteType: "sheeter",
     customerCode: customer.code,
     title: "ZZ chipboard sheet",
   });
-  const { inputs } = await rpc<{ inputs: object }>(request, "getQuote", { quoteNo: quote.quoteNo });
-  await rpc(request, "saveQuote", {
+  const { inputs } = await rpc.getQuote({ quoteNo: quote.quoteNo });
+  await rpc.saveQuote({
     quoteNo: quote.quoteNo,
     inputs: { ...inputs, sheetW: 38, sheetL: 46.5, costPerTon: 1000, weightPerMSF: 110 },
   });
@@ -780,17 +746,17 @@ test("a sheet quote converts to an item of the sheet's own size", async ({ page,
   const banner = page.getByText(/^Converted to item [A-Z]{2,5}\d+\./);
   await banner.getByRole("link").first().click();
   await expect(page).toHaveURL(/\/specs\/[A-Z]{2,5}\d+$/);
-  await expect(page.getByText(/^Blank 46\.5″ × 38″/)).toBeVisible({ timeout: 15_000 });
+  await expect(page.getByText(/^Blank 46\.5″ × 38″/)).toBeVisible();
 });
 
-test("an expired draft is dated today before it is sent", async ({ page, request }) => {
-  const customer = await newCustomer(request);
-  const quote = await newQuote(request, {
+test("an expired draft is dated today before it is sent", async ({ page, rpc }) => {
+  const customer = await newCustomer(rpc);
+  const quote = await newQuote(rpc, {
     quoteType: "partition",
     customerCode: customer.code,
     title: "ZZ expired draft",
   });
-  await rpc(request, "saveQuote", {
+  await rpc.saveQuote({
     quoteNo: quote.quoteNo,
     quoteDate: businessDaysFromToday(-60),
     validDays: 30,
@@ -799,7 +765,7 @@ test("an expired draft is dated today before it is sent", async ({ page, request
   // The customer's copy warns that it prints the old date.
   const notice = page.getByRole("note", { name: `Quote ${quote.reference} has expired` });
   await page.goto(`/quotes/${quote.quoteNo}/print`);
-  await expect(notice).toBeVisible({ timeout: 30_000 });
+  await expect(notice).toBeVisible();
 
   await openQuote(page, quote);
   await page.getByRole("button", { name: /^Send \d+ prices?$/ }).click();
@@ -807,30 +773,30 @@ test("an expired draft is dated today before it is sent", async ({ page, request
   await dialog.getByRole("button", { name: "Re-date to today" }).click();
   await expect(notice).toHaveCount(0);
   await expect(dialog).toBeVisible();
-  const dated = await rpc<Priced>(request, "getQuote", { quoteNo: quote.quoteNo });
+  const dated = await rpc.getQuote({ quoteNo: quote.quoteNo });
   expect(dated.quoteDate).toBe(businessToday());
 });
 
 test("a custom quote's print, pallet and tooling go on its item, and its job to Board decisions", async ({
   page,
-  request,
+  rpc,
 }) => {
   test.setTimeout(120_000);
-  const { grade, book } = await boardOnFile(request);
-  const customer = await newCustomer(request);
+  const { grade, book } = await boardOnFile(rpc);
+  const customer = await newCustomer(rpc);
   const palletType = testCode(8);
-  await rpc(request, "upsertReferenceCode", {
+  await rpc.upsertReferenceCode({
     kind: "pallet_type",
     code: palletType,
     description: `ZZ pallet ${palletType}`,
     attributes: {},
   });
-  const quote = await newQuote(request, {
+  const quote = await newQuote(rpc, {
     quoteType: "custom",
     customerCode: customer.code,
     title: "ZZ printed insert",
   });
-  await rpc(request, "saveQuote", {
+  await rpc.saveQuote({
     quoteNo: quote.quoteNo,
     inputs: {
       style: "Pad",
@@ -875,11 +841,7 @@ test("a custom quote's print, pallet and tooling go on its item, and its job to 
   const banner = page.getByText(/^Converted to item [A-Z]{2,5}\d+ with order \d+\.$/);
   await expect(banner).toBeVisible();
   const match = /item ([A-Z]{2,5}\d+) with order (\d+)/.exec((await banner.textContent()) ?? "");
-  const order = await rpc<{ lines: ReadonlyArray<{ worksOrderNo: number | null }> }>(
-    request,
-    "getSalesOrder",
-    { orderNo: Number(match?.[2]) },
-  );
+  const order = await rpc.getSalesOrder({ orderNo: Number(match?.[2]) });
 
   // The item keeps the quote's costing, to recost.
   await page.goto(`/specs/${match?.[1]}`);
@@ -887,5 +849,5 @@ test("a custom quote's print, pallet and tooling go on its item, and its job to 
   await expect(page.getByText(/ZZ Blue/).first()).toBeVisible();
 
   await page.goto(`/production/${order.lines[0]?.worksOrderNo}`);
-  await expect(page.getByText("Waiting for a decision").first()).toBeVisible({ timeout: 30_000 });
+  await expect(page.getByText("Waiting for a decision").first()).toBeVisible();
 });

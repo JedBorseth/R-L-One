@@ -1,8 +1,5 @@
-import { expect, test } from "@playwright/test";
-import { STAFF_STATE } from "./auth.ts";
-import { newCustomer, newQuote, openQuote, openQuoteTab, rpc, testCode } from "./quotes-helpers.ts";
-
-test.use({ storageState: STAFF_STATE });
+import { expect, test } from "./fixtures.ts";
+import { newCustomer, newQuote, openQuote, openQuoteTab, testCode } from "./quotes-helpers.ts";
 
 /**
  * Pads cut from a roll (docs/quoting.md, "Pads from a roll"): the roll width and trim worked out,
@@ -10,20 +7,20 @@ test.use({ storageState: STAFF_STATE });
  */
 test("quotes a pad off a roll, sheeted then die cut, and converts it onto its roll grade", async ({
   page,
-  request,
+  rpc,
 }) => {
   test.setTimeout(90_000);
-  const customer = await newCustomer(request);
+  const customer = await newCustomer(rpc);
   const supplier = testCode(10);
-  await rpc(request, "createSupplier", { code: supplier, name: `ZZ Rolls ${supplier}` });
+  await rpc.createSupplier({ code: supplier, name: `ZZ Rolls ${supplier}` });
   const grade = `${testCode(10)} 40PT CHIP`;
-  await rpc(request, "upsertRollGrade", {
+  await rpc.upsertRollGrade({
     code: grade,
     lbPerMsf: 110,
     supplierCode: supplier,
     widths: [{ widthIn: 48, minRolls: 1, rollLbs: 2000 }],
   });
-  const quote = await newQuote(request, {
+  const quote = await newQuote(rpc, {
     quoteType: "pad",
     customerCode: customer.code,
     title: "ZZ chipboard pads",

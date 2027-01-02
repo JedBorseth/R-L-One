@@ -1,15 +1,9 @@
-import { type APIRequestContext, expect, type Page, test } from "@playwright/test";
-import { STAFF_STATE, signIn } from "./auth.ts";
+import type { Page } from "@playwright/test";
+import { signIn } from "./auth.ts";
+import { expect, type Rpc, test } from "./fixtures.ts";
 import { drawnRow } from "./long-table.ts";
-import { createTestMachine, rpc, testCode } from "./print-helpers.ts";
+import { createTestMachine, testCode } from "./print-helpers.ts";
 import { newPriceBook, retirePriceBook } from "./quotes-helpers.ts";
-
-/**
- * What the setup screens must not lose: a colleague's save, what is typed when a dialog or a
- * screen closes, a record that has the code already. The colleague is the same user over the
- * API. Made-up ZZ data only; nothing here changes a setting the plant shares.
- */
-test.use({ storageState: STAFF_STATE });
 
 /** The app's calls to the server, with or without the trailing slash. */
 const RPC = /\/rpc\/?(\?.*)?$/;
@@ -17,7 +11,7 @@ const RPC = /\/rpc\/?(\?.*)?$/;
 /** Opens a setup screen and waits for its records, which load once the page runs. */
 async function open(page: Page, path: string) {
   await page.goto(path);
-  await expect(page.locator('[aria-busy="true"]')).toHaveCount(0, { timeout: 30_000 });
+  await expect(page.locator('[aria-busy="true"]')).toHaveCount(0);
 }
 
 async function choose(page: Page, label: string, option: string | RegExp) {
@@ -27,8 +21,8 @@ async function choose(page: Page, label: string, option: string | RegExp) {
 }
 
 /** The row of a list `is` matches; the staff lists take no payload, not an empty one. */
-const find = async <A>(request: APIRequestContext, tag: string, is: (row: A) => boolean) => {
-  const rows = await rpc<ReadonlyArray<A>>(request, tag, /Staff/.test(tag) ? null : {});
+const find = async <A>(rpc: Rpc, tag: string, is: (row: A) => boolean) => {
+  const rows = await rpc[tag](/Staff/.test(tag) ? null : {});
   const row = rows.find(is);
   if (!row) throw new Error(`${tag} does not list it`);
   return row;
@@ -36,14 +30,14 @@ const find = async <A>(request: APIRequestContext, tag: string, is: (row: A) => 
 
 test("two people changing different fields of a setup record both keep their change", async ({
   page,
-  request,
+  rpc,
 }) => {
   test.slow();
   const dialog = page.getByRole("dialog");
 
   // A truck: they change its weight while its spots are being typed here.
   const truck = testCode("T", 8);
-  await rpc(request, "saveTruck", {
+  await rpc.saveTruck({
     code: truck,
     name: `ZZ Truck ${truck}`,
     floorSpots: 12,
@@ -52,8 +46,8 @@ test("two people changing different fields of a setup record both keep their cha
   await open(page, "/setup/transport");
   await page.getByRole("button", { name: `Edit ${truck}` }).click();
   await dialog.getByLabel("Floor spots").fill("10");
-  const saved = await find<Record<string, unknown>>(request, "listTrucks", (t) => t.code === truck);
-  await rpc(request, "saveTruck", {
+  const saved = await find<Record<string, unknown>>(rpc, "listTrucks", (t) => t.code === truck);
+  await rpc.saveTruck({
     code: truck,
     name: saved.name,
     floorSpots: saved.floorSpots,
@@ -61,27 +55,28 @@ test("two people changing different fields of a setup record both keep their cha
   });
   await dialog.getByRole("button", { name: "Save" }).click();
   await expect(dialog).toBeHidden();
-  expect(
-    await find(request, "listTrucks", (t: { code: string }) => t.code === truck),
-  ).toMatchObject({ floorSpots: 10, maxWeightLb: 8000 });
-  await rpc(request, "setTruckActive", { code: truck, active: false });
+  expect(await find(rpc, "listTrucks", (t: { code: string }) => t.code === truck)).toMatchObject({
+    floorSpots: 10,
+    maxWeightLb: 8000,
+  });
+  await rpc.setTruckActive({ code: truck, active: false });
 
   // A machine's labour rate, and its description here.
-  const machine = await createTestMachine(request, { description: "ZZ press", labourRate: 10 });
+  const machine = await createTestMachine(rpc, { description: "ZZ press", labourRate: 10 });
   await open(page, "/setup/machines");
   const pressRow = await drawnRow(page, machine);
   await pressRow.getByRole("button", { name: `Edit ${machine}` }).click();
   await dialog.getByLabel("Description").fill("ZZ press, renamed");
-  await rpc(request, "updateMachine", { code: machine, labourRate: 47 });
+  await rpc.updateMachine({ code: machine, labourRate: 47 });
   await dialog.getByRole("button", { name: "Save machine" }).click();
   await expect(dialog).toBeHidden();
   expect(
-    await find(request, "listMachines", (m: { code: string }) => m.code === machine),
+    await find(rpc, "listMachines", (m: { code: string }) => m.code === machine),
   ).toMatchObject({ description: "ZZ press, renamed", labourRate: 47 });
 
   // A code's own fields.
   const unit = testCode();
-  await rpc(request, "upsertReferenceCode", {
+  await rpc.upsertReferenceCode({
     kind: "unit",
     code: unit,
     description: "ZZ per thousand",
@@ -92,7 +87,7 @@ test("two people changing different fields of a setup record both keep their cha
   await row.getByRole("button", { name: "Edit" }).click();
   await expect(page.getByLabel("Code", { exact: true })).toHaveValue(unit);
   await page.getByLabel("Description").fill("ZZ renamed unit");
-  await rpc(request, "upsertReferenceCode", {
+  await rpc.upsertReferenceCode({
     kind: "unit",
     code: unit,
     description: "ZZ per thousand",
@@ -107,25 +102,18 @@ test("two people changing different fields of a setup record both keep their cha
 
 test("a style's route saved by a colleague is not put back, and odd figures are refused", async ({
   page,
-  request,
+  rpc,
 }) => {
   const flute = testCode("", 6);
-  await rpc(request, "upsertFlute", { code: flute });
-  const press = await createTestMachine(request, { description: "ZZ press", setupMinutes: 40 });
+  await rpc.upsertFlute({ code: flute });
+  const press = await createTestMachine(rpc, { description: "ZZ press", setupMinutes: 40 });
   const step = { seq: 10, machineCode: press, setupMinutes: 40, runSpeed: 1000, operators: 2 };
-  const style = await rpc<{ id: number }>(request, "createStyle", {
+  const style = await rpc.createStyle({
     styleNo: testCode("", 6),
     fluteCode: flute,
     route: [step],
   });
-  const operators = async () =>
-    (
-      await rpc<{ route: ReadonlyArray<{ operators: number; setupMinutes: number }> }>(
-        request,
-        "getStyle",
-        { id: style.id },
-      )
-    ).route[0];
+  const operators = async () => (await rpc.getStyle({ id: style.id })).route[0];
   try {
     await open(page, `/setup/styles/${style.id}`);
     await page.getByRole("button", { name: "Edit route" }).click();
@@ -136,35 +124,32 @@ test("a style's route saved by a colleague is not put back, and odd figures are 
     expect(await operators()).toMatchObject({ operators: 2 });
 
     await crew.fill("3");
-    await rpc(request, "setStyleRoute", { id: style.id, route: [{ ...step, setupMinutes: 61 }] });
+    await rpc.setStyleRoute({ id: style.id, route: [{ ...step, setupMinutes: 61 }] });
     await page.getByRole("button", { name: "Save route" }).click();
     await expect(page.getByText(/Someone else changed this route/)).toBeVisible();
     expect(await operators()).toMatchObject({ operators: 2, setupMinutes: 61 });
   } finally {
-    await rpc(request, "updateStyle", { id: style.id, live: false });
+    await rpc.updateStyle({ id: style.id, live: false });
   }
 });
 
-test("adding a record that is already there says so and changes nothing", async ({
-  page,
-  request,
-}) => {
+test("adding a record that is already there says so and changes nothing", async ({ page, rpc }) => {
   test.slow();
   const dialog = page.getByRole("dialog");
   const driver = testCode("D", 8);
-  await rpc(request, "saveDriver", { code: driver, name: `ZZ First ${driver}` });
+  await rpc.saveDriver({ code: driver, name: `ZZ First ${driver}` });
   await open(page, "/setup/transport");
   await page.getByRole("button", { name: "New driver" }).click();
   await dialog.getByLabel("Code").fill(driver);
   await dialog.getByLabel("Name").fill("ZZ Second");
   await dialog.getByRole("button", { name: "Save" }).click();
   await expect(dialog.getByRole("alert")).toContainText(driver);
-  await rpc(request, "setDriverActive", { code: driver, active: false });
+  await rpc.setDriverActive({ code: driver, active: false });
 
   // A code that was retired says it is, and stays as it was.
   const area = testCode();
-  await rpc(request, "upsertReferenceCode", { kind: "area", code: area, description: "ZZ First" });
-  await rpc(request, "setReferenceCodeActive", { kind: "area", code: area, active: false });
+  await rpc.upsertReferenceCode({ kind: "area", code: area, description: "ZZ First" });
+  await rpc.setReferenceCodeActive({ kind: "area", code: area, active: false });
   await open(page, "/setup/codes?kind=area");
   await page.getByLabel("Code", { exact: true }).fill(area);
   await page.getByLabel("Description").fill("ZZ Third");
@@ -182,13 +167,13 @@ test("adding a record that is already there says so and changes nothing", async 
 
 test("unsaved setup is not thrown away without asking, and deletes ask first", async ({
   page,
-  request,
+  rpc,
 }) => {
   test.slow();
   const zone = testCode("Z", 8);
   const postcode = testCode("", 6);
-  await rpc(request, "upsertReferenceCode", { kind: "zone", code: zone, description: "ZZ zone" });
-  await rpc(request, "saveDeliveryPostCode", { postcode, allCodes: true, zoneCode: zone });
+  await rpc.upsertReferenceCode({ kind: "zone", code: zone, description: "ZZ zone" });
+  await rpc.saveDeliveryPostCode({ postcode, allCodes: true, zoneCode: zone });
   try {
     await open(page, "/setup/freight");
     const dialog = page.getByRole("dialog");
@@ -209,8 +194,8 @@ test("unsaved setup is not thrown away without asking, and deletes ask first", a
     await confirm.getByRole("button", { name: "Delete post code" }).click();
     await expect(page.getByRole("button", { name: `Edit ${postcode}` })).toHaveCount(0);
   } finally {
-    await rpc(request, "deleteDeliveryPostCode", { postcode }).catch(() => undefined);
-    await rpc(request, "setReferenceCodeActive", { kind: "zone", code: zone, active: false });
+    await rpc.deleteDeliveryPostCode({ postcode }).catch(() => undefined);
+    await rpc.setReferenceCodeActive({ kind: "zone", code: zone, active: false });
   }
 
   // A settings page asks before another screen replaces it, and keeps what was typed.
@@ -235,10 +220,10 @@ test("unsaved setup is not thrown away without asking, and deletes ask first", a
 
 test("a price book saved by a colleague is not put back, and wrong prices are refused", async ({
   page,
-  request,
+  rpc,
 }) => {
   test.slow();
-  const book = await newPriceBook(request);
+  const book = await newPriceBook(rpc);
   const name = book.option.replace(" (CAD)", "");
   try {
     await open(page, `/setup/board-prices?book=${book.code}`);
@@ -256,12 +241,12 @@ test("a price book saved by a colleague is not put back, and wrong prices are re
     const second = page.getByRole("textbox", { name: "ZZ 32 10+ MSF" });
     await second.fill("111");
     const theirs = await find<Record<string, unknown> & { body: { grades: Array<object> } }>(
-      request,
+      rpc,
       "listPriceBooks",
       (b) => b.code === book.code,
     );
     const [grade] = theirs.body.grades;
-    await rpc(request, "upsertPriceBook", {
+    await rpc.upsertPriceBook({
       code: book.code,
       name,
       currency: "CAD",
@@ -276,15 +261,15 @@ test("a price book saved by a colleague is not put back, and wrong prices are re
     await save.getByRole("button", { name: "Save prices" }).click();
     await expect(page.getByText(/Your prices are still here/)).toBeVisible();
   } finally {
-    await retirePriceBook(request, book.code);
+    await retirePriceBook(rpc, book.code);
   }
 });
 
-test("a supplier's price rise goes on once when its answer is lost", async ({ page, request }) => {
+test("a supplier's price rise goes on once when its answer is lost", async ({ page, rpc }) => {
   const code = testCode();
-  await rpc(request, "createSupplier", { code, name: `ZZ Mill ${code}` });
-  const material = await rpc<{ id: number }>(request, "createMaterial", { grade: `ZZ ${code} B` });
-  const { id } = await rpc<{ id: number }>(request, "upsertSupplierMaterial", {
+  await rpc.createSupplier({ code, name: `ZZ Mill ${code}` });
+  const material = await rpc.createMaterial({ grade: `ZZ ${code} B` });
+  const { id } = await rpc.upsertSupplierMaterial({
     materialId: material.id,
     supplierCode: code,
     bands: [{ fromFt2: 0, toFt2: 4999, pricePerMsf: 100 }],
@@ -313,9 +298,7 @@ test("a supplier's price rise goes on once when its answer is lost", async ({ pa
   await apply.click();
   // The second press gets the first one's answer (docs/saves-once.md).
   await expect(page.getByText(/Changed 1 grade for ZZ Mill/)).toBeVisible();
-  const prices = await rpc<
-    ReadonlyArray<{ id: number; bands: ReadonlyArray<{ pricePerMsf: number }> }>
-  >(request, "listSupplierMaterials", { supplierCode: code });
+  const prices = await rpc.listSupplierMaterials({ supplierCode: code });
   expect(prices.find((p) => p.id === id)?.bands[0]?.pricePerMsf).toBeCloseTo(110);
 });
 
@@ -323,7 +306,7 @@ test("a setup number that can't be right is refused by its box", async ({ page }
   test.slow();
   await open(page, "/setup/quoting-rates");
   const divisor = page.getByRole("textbox", { name: "US$ selling divisor" });
-  await expect(divisor).toBeVisible({ timeout: 30_000 });
+  await expect(divisor).toBeVisible();
   const before = await divisor.inputValue();
   await expect(async () => {
     await divisor.fill("1,35");
@@ -355,8 +338,8 @@ test("a setup number that can't be right is refused by its box", async ({ page }
 
 test("two admins giving one person a role both have it kept, and a removed role shows at once", async ({
   page,
-  request,
   browser,
+  rpc,
 }) => {
   test.slow();
   const email = `zz-e2e-roles-${Date.now()}@rlpackaging.ca`;
@@ -364,7 +347,7 @@ test("two admins giving one person a role both have it kept, and a removed role 
   const theirs = await worker.newPage();
   await signIn(theirs.request, email, ["sales"]);
   const member = await find<{ id: string; email: string; roles: ReadonlyArray<string> }>(
-    request,
+    rpc,
     "listStaffMembers",
     (m) => m.email === email,
   );
@@ -372,13 +355,13 @@ test("two admins giving one person a role both have it kept, and a removed role 
   await open(page, "/setup/users");
   await page.getByRole("button", { name: `Edit roles for ${email}` }).click();
   await dialog.getByLabel("Accounts").check();
-  await rpc(request, "setStaffRoles", { userId: member.id, roles: ["sales", "purchasing"] });
+  await rpc.setStaffRoles({ userId: member.id, roles: ["sales", "purchasing"] });
   await dialog.getByRole("button", { name: "Save roles" }).click();
   await expect(dialog).toBeHidden();
   const roles = async () =>
     (
       await find<{ email: string; roles: ReadonlyArray<string> }>(
-        request,
+        rpc,
         "listStaffMembers",
         (m) => m.email === email,
       )
@@ -388,36 +371,32 @@ test("two admins giving one person a role both have it kept, and a removed role 
   // Their open screen says they have no access, not that the server didn't answer.
   await theirs.goto("/orders");
   await expect(theirs.getByRole("heading", { level: 1 })).toBeVisible();
-  await rpc(request, "setStaffRoles", { userId: member.id, roles: ["shopfloor"] });
+  await rpc.setStaffRoles({ userId: member.id, roles: ["shopfloor"] });
   await theirs.getByRole("link", { name: "Customers", exact: true }).click();
-  await expect(theirs.getByText("You don't have access to this screen")).toBeVisible({
-    timeout: 20_000,
-  });
+  await expect(theirs.getByText("You don't have access to this screen")).toBeVisible();
   await expect(theirs.getByText(/server didn't answer/)).toHaveCount(0);
-  await rpc(request, "setStaffDisabled", { userId: member.id, disabled: true });
+  await rpc.setStaffDisabled({ userId: member.id, disabled: true });
   await worker.close();
 
   // Someone already waiting for their first sign-in keeps the roles they were given.
   const waiting = `zz-e2e-waiting-${Date.now()}@rlpackaging.ca`;
-  await rpc(request, "setExpectedStaffRoles", { email: waiting, roles: ["sales"] });
+  await rpc.setExpectedStaffRoles({ email: waiting, roles: ["sales"] });
   await page.getByRole("button", { name: "Add someone" }).click();
   await dialog.getByLabel("Email", { exact: true }).fill(waiting);
   await dialog.getByLabel("Read-only").check();
   await dialog.getByRole("button", { name: "Save roles" }).click();
   await expect(dialog.getByRole("alert")).toContainText(waiting);
-  await rpc(request, "setExpectedStaffRoles", { email: waiting, roles: [] });
+  await rpc.setExpectedStaffRoles({ email: waiting, roles: [] });
 });
 
 test("a comment being typed survives another tab, a slow send and a lost answer", async ({
   page,
-  request,
+  rpc,
 }) => {
   const code = testCode("N");
-  await rpc(request, "createCustomer", { code, name: "ZZ Comment Customer" });
+  await rpc.createCustomer({ code, name: "ZZ Comment Customer" });
   await page.goto(`/customers/${code}`);
-  await expect(page.getByRole("heading", { name: "ZZ Comment Customer" })).toBeVisible({
-    timeout: 30_000,
-  });
+  await expect(page.getByRole("heading", { name: "ZZ Comment Customer" })).toBeVisible();
   const comments = page.getByRole("tab", { name: /^Comments/ });
   await comments.click();
   const thread = page.getByRole("tabpanel", { name: /^Comments/ });
@@ -458,7 +437,7 @@ test("a comment being typed survives another tab, a slow send and a lost answer"
   await expect(box).toHaveValue("");
   await expect
     .poll(async () => {
-      const all = await rpc<ReadonlyArray<{ body: string }>>(request, "listComments", {
+      const all = await rpc.listComments({
         kind: "customer",
         key: code,
       });
@@ -467,13 +446,10 @@ test("a comment being typed survives another tab, a slow send and a lost answer"
     .toEqual(["ZZ half a thought", "and call Bob"]);
 });
 
-test("supplier sheet limits fit a phone, and removing one asks first", async ({
-  page,
-  request,
-}) => {
+test("supplier sheet limits fit a phone, and removing one asks first", async ({ page, rpc }) => {
   const code = testCode();
-  await rpc(request, "createSupplier", { code, name: `ZZ Board Mill Limited ${code}` });
-  await rpc(request, "saveSupplierSheetLimit", {
+  await rpc.createSupplier({ code, name: `ZZ Board Mill Limited ${code}` });
+  await rpc.saveSupplierSheetLimit({
     supplierCode: code,
     minWidth16ths: 160,
     maxWidth16ths: 1040,
@@ -499,7 +475,7 @@ test("supplier sheet limits fit a phone, and removing one asks first", async ({
     await confirm.getByRole("button", { name: "Remove limits" }).click();
     await expect(remove).toHaveCount(0);
   } finally {
-    await rpc(request, "removeSupplierSheetLimit", { supplierCode: code }).catch(() => undefined);
+    await rpc.removeSupplierSheetLimit({ supplierCode: code }).catch(() => undefined);
   }
 });
 
@@ -517,9 +493,7 @@ test("screens pinned in two browser tabs are all kept", async ({ page }) => {
   // The greeting shows once a tab's page runs, so both have read their pins by then.
   for (const tab of [page, other]) {
     await tab.goto("/");
-    await expect(tab.getByRole("heading", { level: 1 }).first()).toHaveText(/^Good /, {
-      timeout: 30_000,
-    });
+    await expect(tab.getByRole("heading", { level: 1 }).first()).toHaveText(/^Good /);
   }
   await pin(page, "Suppliers");
   await pin(other, "Customers");

@@ -1,7 +1,7 @@
-import { expect, type Page, test } from "@playwright/test";
-import { STAFF_STATE } from "./auth.ts";
+import type { Page } from "@playwright/test";
 import { businessDaysFromToday, businessToday, shownDate } from "./dates.ts";
-import { rpc, testCode } from "./quotes-helpers.ts";
+import { expect, test } from "./fixtures.ts";
+import { testCode } from "./quotes-helpers.ts";
 
 /**
  * The tooling register (OrderlineBOX Forme List and Stereo List): adding, editing and retiring
@@ -9,18 +9,18 @@ import { rpc, testCode } from "./quotes-helpers.ts";
  */
 
 // Wide enough for every column: a narrower list leaves out its reference columns.
-test.use({ storageState: STAFF_STATE, viewport: { width: 2400, height: 900 } });
+test.use({ viewport: { width: 2400, height: 900 } });
 
 const added: Array<string> = [];
 
-test.afterEach(async ({ request }) => {
+test.afterEach(async ({ rpc }) => {
   while (added.length > 0) {
     const number = added.pop();
-    const tools = await rpc<Array<{ id: number; number: string }>>(request, "listTooling", {
+    const tools = await rpc.listTooling({
       search: number,
     });
     for (const tool of tools.filter((t) => t.number === number)) {
-      await rpc(request, "retireTooling", { id: tool.id });
+      await rpc.retireTooling({ id: tool.id });
     }
   }
 });
@@ -28,7 +28,7 @@ test.afterEach(async ({ request }) => {
 async function openRegister(page: Page, path: string, heading: string) {
   await page.goto(path);
   await expect(page.getByRole("heading", { name: heading, level: 1 })).toBeVisible();
-  await expect(page.locator('[aria-busy="true"]')).toHaveCount(0, { timeout: 30_000 });
+  await expect(page.locator('[aria-busy="true"]')).toHaveCount(0);
 }
 
 test("adds a die, edits its location and condition, and retires it", async ({ page }) => {
@@ -113,11 +113,11 @@ test("adds a printing plate with its colours and refuses a number in use", async
 
 test("a click anywhere on a plate's row, or Enter on it, opens it for editing", async ({
   page,
-  request,
+  rpc,
 }) => {
   const number = testCode(10);
   added.push(number);
-  await rpc(request, "createTooling", { kind: "plate", number, location: "ZZ Plate rack 4" });
+  await rpc.createTooling({ kind: "plate", number, location: "ZZ Plate rack 4" });
   await openRegister(page, "/tooling/plates", "Printing plates");
   await page.getByLabel("Search").fill(number);
   // The search lands a moment after the typing, and the list it loads takes the focus away.
@@ -147,14 +147,14 @@ test("a click anywhere on a plate's row, or Enter on it, opens it for editing", 
 
 test("shows the items using a die with their customer, and when a job last ran with it", async ({
   page,
-  request,
+  rpc,
 }) => {
   const number = `${testCode(8)}-0`;
   added.push(number);
-  await rpc(request, "createTooling", { kind: "die", number, location: "ZZ Shelf 1 A" });
+  await rpc.createTooling({ kind: "die", number, location: "ZZ Shelf 1 A" });
   const code = testCode();
-  await rpc(request, "createCustomer", { code, name: `ZZ Tooling ${code}` });
-  const spec = await rpc<{ specNo: string }>(request, "createSpec", {
+  await rpc.createCustomer({ code, name: `ZZ Tooling ${code}` });
+  const spec = await rpc.createSpec({
     customerCode: code,
     description: "ZZ tooling carton",
     dieRef: number,
@@ -174,20 +174,21 @@ test("shows the items using a die with their customer, and when a job last ran w
   await expect(row.getByRole("cell").nth(headings.indexOf("Last used"))).toHaveText("—");
 
   // A job of the item books production: the die was used today.
-  await rpc(request, "setSpecQtyBreaks", {
+  await rpc.setSpecQtyBreaks({
     specNo: spec.specNo,
     breaks: [{ quantity: 100, priceEach: 1.5 }],
   });
-  await rpc(request, "setSpecStatus", { specNo: spec.specNo, status: "approved" });
-  const created = await rpc<{ line: { worksOrderNo: number | null } }>(
-    request,
-    "createOrderFromSpec",
-    { specNo: spec.specNo, quantity: 1000, price: 1.5, dueOn: businessDaysFromToday(10) },
-  );
+  await rpc.setSpecStatus({ specNo: spec.specNo, status: "approved" });
+  const created = await rpc.createOrderFromSpec({
+    specNo: spec.specNo,
+    quantity: 1000,
+    price: 1.5,
+    dueOn: businessDaysFromToday(10),
+  });
   const woNo = created.line.worksOrderNo;
   if (woNo === null) throw new Error("the order line raised no works order");
   const machineCode = `ZZ${code.slice(-4)}`;
-  await rpc(request, "createMachine", {
+  await rpc.createMachine({
     code: machineCode,
     description: "ZZ tooling press",
     operators: 2,
@@ -195,18 +196,18 @@ test("shows the items using a die with their customer, and when a job last ran w
     setupMinutes: 30,
     labourRate: 80,
   });
-  const operation = await rpc<{ id: number }>(request, "addJobOperation", {
+  const operation = await rpc.addJobOperation({
     woNo,
     seq: 10,
     machineCode,
   });
   const operatorCode = `ZZOP${code.slice(-4)}`;
-  await rpc(request, "upsertReferenceCode", {
+  await rpc.upsertReferenceCode({
     kind: "operator",
     code: operatorCode,
     description: `ZZ Operator ${code}`,
   });
-  await rpc(request, "bookProduction", {
+  await rpc.bookProduction({
     operationId: operation.id,
     operatorCode,
     goodQty: 100,
@@ -222,11 +223,11 @@ test("shows the items using a die with their customer, and when a job last ran w
   await expect(row.getByRole("cell").nth(after.indexOf("Jobs run"))).toHaveText("1");
 });
 
-test("says which dies items name that the list doesn't have", async ({ page, request }) => {
+test("says which dies items name that the list doesn't have", async ({ page, rpc }) => {
   const number = `${testCode(8)}-9`;
   const code = testCode();
-  await rpc(request, "createCustomer", { code, name: `ZZ Tooling ${code}` });
-  const spec = await rpc<{ specNo: string }>(request, "createSpec", {
+  await rpc.createCustomer({ code, name: `ZZ Tooling ${code}` });
+  const spec = await rpc.createSpec({
     customerCode: code,
     description: "ZZ carton with no die",
     dieRef: number,
@@ -241,13 +242,10 @@ test("says which dies items name that the list doesn't have", async ({ page, req
   await expect(missing.getByRole("link", { name: String(spec.specNo) })).toBeVisible();
 });
 
-test("finds a die by size, and leaves a new one off the not-used list", async ({
-  page,
-  request,
-}) => {
+test("finds a die by size, and leaves a new one off the not-used list", async ({ page, rpc }) => {
   const number = `${testCode(8)}-0`;
   added.push(number);
-  await rpc(request, "createTooling", {
+  await rpc.createTooling({
     kind: "die",
     number,
     width16ths: 60.5 * 16,
@@ -270,7 +268,7 @@ test("finds a die by size, and leaves a new one off the not-used list", async ({
   await expect(row).toBeVisible();
 
   // Added today, so not on the disposal list: what no job has run with for as long as we keep them.
-  const { keepMonths } = await rpc<{ keepMonths: number }>(request, "getToolingSettings", null);
+  const { keepMonths } = await rpc.getToolingSettings(null);
   await page.getByRole("button", { name: "Disposal list" }).click();
   await expect(page).toHaveURL(new RegExp(`unused=${keepMonths}\\b`));
   await expect(page.getByText(/^No job has run with these in /)).toBeVisible();
@@ -279,9 +277,9 @@ test("finds a die by size, and leaves a new one off the not-used list", async ({
 
 test("shows how long dies and plates are kept on Setup, and refuses a time out of range", async ({
   page,
-  request,
+  rpc,
 }) => {
-  const { keepMonths } = await rpc<{ keepMonths: number }>(request, "getToolingSettings", null);
+  const { keepMonths } = await rpc.getToolingSettings(null);
   await page.goto("/setup/die-types");
   const form = page.getByRole("form", { name: "Keeping dies and plates" });
   const months = form.getByLabel("Keep after last run (months)");

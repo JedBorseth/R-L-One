@@ -1,33 +1,19 @@
-import { type APIRequestContext, expect, type Page, test } from "@playwright/test";
-import { STAFF_STATE } from "./auth.ts";
+import type { Page } from "@playwright/test";
+import { expect, test } from "./fixtures.ts";
 import { testCode } from "./test-codes.ts";
 
-test.use({ storageState: STAFF_STATE });
 // The lists load several RPCs; a busy dev server can take a while.
 test.describe.configure({ timeout: 120_000 });
 
 /** A made-up part number (tests only use codes starting with ZZ). */
 const testPartNo = () => testCode("E2E-", 14);
 
-/** Calls one RPC the way the web app does (JSON over POST /rpc) and returns its value. */
-async function rpc<A>(request: APIRequestContext, tag: string, payload: unknown): Promise<A> {
-  const response = await request.post("/rpc", {
-    data: { _tag: "Request", id: "1", tag, payload, headers: [] },
-  });
-  expect(response.status(), await response.text()).toBe(200);
-  const [message] = (await response.json()) as Array<{
-    exit: { _tag: string; value: A; cause?: unknown };
-  }>;
-  expect(message?.exit._tag, JSON.stringify(message)).toBe("Success");
-  return message?.exit.value as A;
-}
-
 /** Open the stock page and wait for the parts list (it renders only in the browser). */
 async function openStock(page: Page) {
   await page.goto("/stock");
   await expect(page.getByRole("heading", { name: "Inventory", level: 1 })).toBeVisible();
   // The first load in a cold dev server compiles the page, so allow it some time.
-  await expect(page.getByPlaceholder("Search parts…")).toBeVisible({ timeout: 30_000 });
+  await expect(page.getByPlaceholder("Search parts…")).toBeVisible();
 }
 
 test("shows the stock overview", async ({ page }) => {
@@ -40,16 +26,16 @@ test("shows the stock overview", async ({ page }) => {
   await expect(page.getByRole("button", { name: "Filter by Type" })).toBeVisible();
 });
 
-test("adjusts stock and explains a shortfall", async ({ page, request }) => {
+test("adjusts stock and explains a shortfall", async ({ page, rpc }) => {
   const partNo = testPartNo();
-  await rpc(request, "createPart", { kind: "other", partNo, description: "ZZ e2e widget" });
+  await rpc.createPart({ kind: "other", partNo, description: "ZZ e2e widget" });
 
   await openStock(page);
   await page.getByPlaceholder("Search parts…").fill(partNo);
   await page.getByRole("row").filter({ hasText: partNo }).click();
 
   const sheet = page.getByRole("dialog", { name: partNo });
-  await expect(sheet.getByText("No pallets on hand")).toBeVisible({ timeout: 30_000 });
+  await expect(sheet.getByText("No pallets on hand")).toBeVisible();
 
   // Add 12 onto a new pallet.
   await sheet.getByRole("button", { name: "Adjust stock" }).click();

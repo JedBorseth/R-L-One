@@ -1,16 +1,8 @@
-import { type APIRequestContext, expect, type Locator, test } from "@playwright/test";
-import { STAFF_STATE } from "./auth.ts";
+import type { Locator } from "@playwright/test";
 import { drop } from "./drag.ts";
-import { rpc, testCode } from "./quotes-helpers.ts";
+import { expect, type Rpc, test } from "./fixtures.ts";
+import { testCode } from "./quotes-helpers.ts";
 import { fillScores, scoreField } from "./score-helpers.ts";
-
-/**
- * Edit item works the blank, scores and ordered sheet out again when the box changes (the
- * quote's calculation), keeps a value typed over as manual with Recalculate (the blank: Reset
- * to calculated, its size locked until Change sheet size), and edits scores
- * a row each against the blank. Made-up ZZ data only.
- */
-test.use({ storageState: STAFF_STATE });
 
 interface SavedSpec {
   readonly blankWidth16ths: number;
@@ -26,21 +18,21 @@ interface SavedSpec {
 
 /** An RSC style the quote lays out, and an item of it 18 x 12 x 12 with a 1 5/8" glue flap. */
 async function rscItem(
-  request: APIRequestContext,
+  rpc: Rpc,
   stored: { readonly blankWidth16ths: number; readonly blankLength16ths: number },
 ) {
   const code = testCode();
-  await rpc(request, "createCustomer", { code, name: `ZZ Recalc ${code}` });
+  await rpc.createCustomer({ code, name: `ZZ Recalc ${code}` });
   const suffix = testCode(6).slice(2);
-  await rpc(request, "upsertFlute", { code: `Z${suffix.slice(0, 1)}`, description: "ZZ flute" });
-  const style = await rpc<{ id: number }>(request, "createStyle", {
+  await rpc.upsertFlute({ code: `Z${suffix.slice(0, 1)}`, description: "ZZ flute" });
+  const style = await rpc.createStyle({
     styleNo: `ZZ${suffix}`,
     fluteCode: `Z${suffix.slice(0, 1)}`,
     description: "ZZ regular slotted",
     dimsMode: "calculated",
     blankLayout: "rsc",
   });
-  const { specNo } = await rpc<{ specNo: string }>(request, "createSpec", {
+  const { specNo } = await rpc.createSpec({
     customerCode: code,
     description: `ZZ RSC ${code}`,
     styleId: style.id,
@@ -58,10 +50,10 @@ const inches16 = async (field: Locator) => {
   return Math.round(Number(v) * 16);
 };
 
-test("recalculates the blank, scores and sheet when the box changes", async ({ page, request }) => {
+test("recalculates the blank, scores and sheet when the box changes", async ({ page, rpc }) => {
   test.setTimeout(90_000);
   // No blank yet: the calculation fills it in.
-  const specNo = await rscItem(request, { blankWidth16ths: 0, blankLength16ths: 0 });
+  const specNo = await rscItem(rpc, { blankWidth16ths: 0, blankLength16ths: 0 });
   await page.goto(`/specs/${specNo}`);
   await page.getByRole("button", { name: "Edit", exact: true }).click();
   const sheet = page.getByRole("dialog");
@@ -96,7 +88,7 @@ test("recalculates the blank, scores and sheet when the box changes", async ({ p
 
   await sheet.getByRole("button", { name: "Save" }).click();
   await expect(sheet).toBeHidden();
-  const saved = await rpc<SavedSpec>(request, "getSpec", { specNo });
+  const saved = await rpc.getSpec({ specNo });
   expect(saved).toMatchObject({
     blankWidth16ths: w0 + 16,
     blankLength16ths: l0 + 62,
@@ -110,10 +102,10 @@ test("recalculates the blank, scores and sheet when the box changes", async ({ p
   expect(sum(saved.crossScores16ths)).toBe(saved.blankLength16ths);
 });
 
-test("keeps a blank typed over as manual until Recalculate", async ({ page, request }) => {
+test("keeps a blank typed over as manual until Recalculate", async ({ page, rpc }) => {
   test.setTimeout(90_000);
   // A blank stored before RL One kept the flag, that differs from the calculation.
-  const specNo = await rscItem(request, { blankWidth16ths: 388, blankLength16ths: 980 });
+  const specNo = await rscItem(rpc, { blankWidth16ths: 388, blankLength16ths: 980 });
   await page.goto(`/specs/${specNo}`);
   await page.getByRole("button", { name: "Edit", exact: true }).click();
   const sheet = page.getByRole("dialog");
@@ -131,7 +123,7 @@ test("keeps a blank typed over as manual until Recalculate", async ({ page, requ
   // Saved as manual, and still manual when opened again.
   await sheet.getByRole("button", { name: "Save" }).click();
   await expect(sheet).toBeHidden();
-  expect(await rpc<SavedSpec>(request, "getSpec", { specNo })).toMatchObject({
+  expect(await rpc.getSpec({ specNo })).toMatchObject({
     blankWidth16ths: 388,
     blankLength16ths: 980,
     blankManual: true,
@@ -158,11 +150,11 @@ test("keeps a blank typed over as manual until Recalculate", async ({ page, requ
   await expect(sheet.getByTestId("scores-off-blank")).toContainText("blank width is now 25″");
 });
 
-test("edits scores a row each, against the blank", async ({ page, request }) => {
+test("edits scores a row each, against the blank", async ({ page, rpc }) => {
   test.setTimeout(90_000);
   const code = testCode();
-  await rpc(request, "createCustomer", { code, name: `ZZ Scores ${code}` });
-  const { specNo } = await rpc<{ specNo: string }>(request, "createSpec", {
+  await rpc.createCustomer({ code, name: `ZZ Scores ${code}` });
+  const { specNo } = await rpc.createSpec({
     customerCode: code,
     description: `ZZ keyed blank ${code}`,
     blankWidth16ths: 24 * 16,
@@ -204,7 +196,7 @@ test("edits scores a row each, against the blank", async ({ page, request }) => 
   await scoreField(sheet, "Mill scores", 4).fill("6");
   await sheet.getByRole("button", { name: "Save" }).click();
   await expect(sheet).toBeHidden();
-  const saved = await rpc<SavedSpec>(request, "getSpec", { specNo });
+  const saved = await rpc.getSpec({ specNo });
   expect(saved.millScores16ths).toEqual([32, 192, 64, 96]);
   // A keyed blank has no calculation, so nothing was decided about it.
   expect(saved.blankManual).toBeNull();

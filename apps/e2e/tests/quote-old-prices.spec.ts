@@ -1,5 +1,4 @@
-import { expect, test } from "@playwright/test";
-import { STAFF_STATE } from "./auth.ts";
+import { expect, test } from "./fixtures.ts";
 import {
   marginOf,
   newCustomer,
@@ -12,15 +11,13 @@ import {
   sendButton,
 } from "./quotes-helpers.ts";
 
-test.use({ storageState: STAFF_STATE });
-
 /** A typed price never changes by itself, so the quote says when it is older than the job. */
 test("says a typed price is old once the size changes, and recalculates it when asked", async ({
   page,
-  request,
+  rpc,
 }) => {
-  const customer = await newCustomer(request);
-  const quote = await newQuote(request, { quoteType: "partition", customerCode: customer.code });
+  const customer = await newCustomer(rpc);
+  const quote = await newQuote(rpc, { quoteType: "partition", customerCode: customer.code });
   await openQuote(page, quote);
   const price = priceOf(page, "1,000");
   const row = priceRow(page, "1,000");
@@ -83,8 +80,8 @@ test("says no cost, and a bigger quantity that costs more each", async ({ page }
   );
 });
 
-test("saves a quote with no cost, and says which box stops a save", async ({ page, request }) => {
-  const quote = await newQuote(request, { quoteType: "custom", title: "ZZ no cost" });
+test("saves a quote with no cost, and says which box stops a save", async ({ page, rpc }) => {
+  const quote = await newQuote(rpc, { quoteType: "custom", title: "ZZ no cost" });
   await openQuote(page, quote);
   const margin = marginOf(page, "1,000");
   const save = page.getByRole("button", { name: /^Save\b/ });
@@ -119,10 +116,10 @@ test("saves a quote with no cost, and says which box stops a save", async ({ pag
 
 test("counts a box that can't be read as unsaved, and keeps it until it is put right", async ({
   page,
-  request,
+  rpc,
 }) => {
-  const customer = await newCustomer(request);
-  const quote = await newQuote(request, { quoteType: "partition", customerCode: customer.code });
+  const customer = await newCustomer(rpc);
+  const quote = await newQuote(rpc, { quoteType: "partition", customerCode: customer.code });
   await openQuote(page, quote);
   const panel = pricePanel(page);
   const margin = marginOf(page, "1,000");
@@ -205,10 +202,10 @@ test("counts a box that can't be read as unsaved, and keeps it until it is put r
 
 test("refuses a number a box can't have, and leaves the prices as they were", async ({
   page,
-  request,
+  rpc,
 }) => {
-  const customer = await newCustomer(request);
-  const quote = await newQuote(request, { quoteType: "partition", customerCode: customer.code });
+  const customer = await newCustomer(rpc);
+  const quote = await newQuote(rpc, { quoteType: "partition", customerCode: customer.code });
   await openQuote(page, quote);
   const save = page.getByRole("button", { name: /^Save\b/ });
   const quantity = pricePanel(page).getByRole("textbox", { name: "Quantity 1", exact: true });

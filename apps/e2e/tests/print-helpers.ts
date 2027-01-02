@@ -1,6 +1,6 @@
-import type { APIRequestContext, Page } from "@playwright/test";
+import type { Page } from "@playwright/test";
 import { businessDaysFromToday } from "./dates.ts";
-import { postRpc } from "./post-rpc.ts";
+import type { Rpc } from "./fixtures.ts";
 import { testCode } from "./test-codes.ts";
 
 /**
@@ -13,35 +13,18 @@ export { testCode };
 /** How lists name a board part numbered from its grade and size: "ZZ32C-30x60" → "ZZ32C · 30 × 60 in". */
 export const boardName = (partNo: string) => partNo.replace(/-([\d.]+)x([\d.]+)$/, " · $1 × $2 in");
 
-/** Calls a staff RPC with the signed-in cookies and returns its success value. */
-export async function rpc<A = unknown>(
-  request: APIRequestContext,
-  tag: string,
-  payload: unknown,
-): Promise<A> {
-  const response = await postRpc(request, tag, payload);
-  const body = await response.text();
-  const messages = JSON.parse(body) as Array<{
-    _tag: string;
-    exit?: { _tag: string; value?: unknown };
-  }>;
-  const exit = messages.find((m) => m._tag === "Exit")?.exit;
-  if (exit?._tag !== "Success") throw new Error(`${tag} failed: ${body}`);
-  return exit.value as A;
-}
-
 /**
  * A made-up ZZ board grade from a ZZ mill: its supplier material id, for a spec's board.
  * Kraft, unless `white` puts White in the grade.
  */
-export async function millBoard(request: APIRequestContext, { white = false } = {}) {
+export async function millBoard(rpc: Rpc, { white = false } = {}) {
   const mill = testCode();
-  await rpc(request, "createSupplier", { code: mill, name: `ZZ Mill ${mill}` });
-  const grade = await rpc<{ id: number }>(request, "createMaterial", {
+  await rpc.createSupplier({ code: mill, name: `ZZ Mill ${mill}` });
+  const grade = await rpc.createMaterial({
     grade: `ZZ ${testCode()} C${white ? " White" : ""}`,
     description: "ZZ e2e board",
   });
-  const price = await rpc<{ id: number }>(request, "upsertSupplierMaterial", {
+  const price = await rpc.upsertSupplierMaterial({
     materialId: grade.id,
     supplierCode: mill,
     bands: [{ fromFt2: 0, toFt2: 99999, pricePerMsf: 100 }],
@@ -55,13 +38,13 @@ export async function millBoard(request: APIRequestContext, { white = false } = 
  * on `AlreadyExists` it draws another code and tries again.
  */
 export async function createTestMachine(
-  request: APIRequestContext,
+  rpc: Rpc,
   machine: { readonly description: string; readonly [field: string]: unknown },
 ): Promise<string> {
   for (let attempt = 1; ; attempt++) {
     const code = testCode("", 6);
     try {
-      await rpc(request, "createMachine", { ...machine, code });
+      await rpc.createMachine({ ...machine, code });
       return code;
     } catch (error) {
       const clash = error instanceof Error && error.message.includes('"AlreadyExists"');
@@ -76,7 +59,7 @@ export async function createTestMachine(
  * `design` adds spec fields, e.g. a die or a print plate.
  */
 export async function newJob(
-  request: APIRequestContext,
+  rpc: Rpc,
   design: Record<string, unknown> = {},
   {
     palletPrice,
@@ -84,8 +67,8 @@ export async function newJob(
   }: { readonly palletPrice?: number; readonly quantity?: number } = {},
 ) {
   const code = testCode();
-  await rpc(request, "createCustomer", { code, name: `ZZ Print ${code}` });
-  const spec = await rpc<{ specNo: string }>(request, "createSpec", {
+  await rpc.createCustomer({ code, name: `ZZ Print ${code}` });
+  const spec = await rpc.createSpec({
     customerCode: code,
     description: "ZZ printed carton",
     length16ths: 293,
@@ -99,18 +82,15 @@ export async function newJob(
     palletQty: 250,
     ...design,
   });
-  await rpc(request, "setSpecQtyBreaks", {
+  await rpc.setSpecQtyBreaks({
     specNo: spec.specNo,
     breaks: [{ quantity: 100, priceEach: 1.5 }],
   });
   // Not part of the design: the order line takes it from the item as it is entered.
   if (palletPrice !== undefined)
-    await rpc(request, "setSpecPalletPrice", { specNo: spec.specNo, versionNo: 1, palletPrice });
-  await rpc(request, "setSpecStatus", { specNo: spec.specNo, status: "approved" });
-  const created = await rpc<{
-    order: { orderNo: number };
-    line: { worksOrderNo: number | null };
-  }>(request, "createOrderFromSpec", {
+    await rpc.setSpecPalletPrice({ specNo: spec.specNo, versionNo: 1, palletPrice });
+  await rpc.setSpecStatus({ specNo: spec.specNo, status: "approved" });
+  const created = await rpc.createOrderFromSpec({
     specNo: spec.specNo,
     quantity,
     price: 1.5,
@@ -119,8 +99,8 @@ export async function newJob(
   });
   const woNo = created.line.worksOrderNo;
   if (woNo === null) throw new Error("the order line raised no works order");
-  const machineCode = await createTestMachine(request, { description: "ZZ test press" });
-  await rpc(request, "addJobOperation", { woNo, seq: 10, machineCode });
+  const machineCode = await createTestMachine(rpc, { description: "ZZ test press" });
+  await rpc.addJobOperation({ woNo, seq: 10, machineCode });
   return { code, specNo: spec.specNo, orderNo: created.order.orderNo, woNo, machineCode };
 }
 
@@ -129,13 +109,13 @@ export async function newJob(
  * box is one component of quantity 2. Its name says nothing about pieces.
  */
 export async function newStyle(
-  request: APIRequestContext,
+  rpc: Rpc,
   components: ReadonlyArray<{ readonly description: string; readonly quantity: number }>,
 ) {
   const suffix = testCode("", 6).slice(2);
   const flute = `ZZ${suffix}`;
-  await rpc(request, "upsertFlute", { code: flute, description: "ZZ e2e flute" });
-  return rpc<{ id: number; styleNo: string }>(request, "createStyle", {
+  await rpc.upsertFlute({ code: flute, description: "ZZ e2e flute" });
+  return rpc.createStyle({
     styleNo: `ZZ${suffix}`,
     fluteCode: flute,
     description: "ZZ shipper",

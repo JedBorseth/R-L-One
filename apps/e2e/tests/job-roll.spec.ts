@@ -1,9 +1,6 @@
-import { expect, test } from "@playwright/test";
-import { STAFF_STATE } from "./auth.ts";
 import { businessDaysFromToday } from "./dates.ts";
-import { createTestMachine, rpc, testCode } from "./print-helpers.ts";
-
-test.use({ storageState: STAFF_STATE });
+import { expect, type Rpc, test } from "./fixtures.ts";
+import { createTestMachine, testCode } from "./print-helpers.ts";
 
 /**
  * Picking the roll when planning a job (Trello card 99): 1,000 sheets 24" x 30" off a 48" roll
@@ -18,20 +15,18 @@ interface RollOnHand {
   readonly linFt: number;
 }
 
-const rollsOf = async (request: Parameters<typeof rpc>[0], grade: string) =>
-  (await rpc<{ rolls: ReadonlyArray<RollOnHand> }>(request, "rollStock", null)).rolls.filter(
-    (r) => r.grade === grade,
-  );
+const rollsOf = async (rpc: Rpc, grade: string) =>
+  (await rpc.rollStock(null)).rolls.filter((r) => r.grade === grade);
 
 test("picks the roll on a job with the linear feet filled in, and uses it when the run is booked", async ({
   page,
-  request,
+  rpc,
 }) => {
   test.setTimeout(150_000);
   const code = testCode();
   const grade = `ZZR${code.slice(-6)}`;
-  await rpc(request, "createSupplier", { code, name: `ZZ Roll mill ${code}` });
-  await rpc(request, "upsertRollGrade", {
+  await rpc.createSupplier({ code, name: `ZZ Roll mill ${code}` });
+  await rpc.upsertRollGrade({
     code: grade,
     lbPerMsf: 125,
     supplierCode: code,
@@ -41,10 +36,7 @@ test("picks the roll on a job with the linear feet filled in, and uses it when t
     ],
   });
   // A 48" and a 42" roll of 2,000 lb each: 4,000 and 4,571 lin ft.
-  const po = await rpc<{
-    poNo: number;
-    lines: ReadonlyArray<{ id: number; partNo: string | null }>;
-  }>(request, "raiseRollStockOrder", {
+  const po = await rpc.raiseRollStockOrder({
     supplierCode: code,
     lines: [
       { grade, widthIn: 48, rolls: 1 },
@@ -52,7 +44,7 @@ test("picks the roll on a job with the linear feet filled in, and uses it when t
     ],
     pricePerTon: 800,
   });
-  await rpc(request, "receiveGoods", {
+  await rpc.receiveGoods({
     poNo: po.poNo,
     lines: po.lines.map((l) => ({
       poLineId: l.id,
@@ -61,21 +53,21 @@ test("picks the roll on a job with the linear feet filled in, and uses it when t
       pallets: [{ quantity: 2000 }],
     })),
   });
-  const roll48 = (await rollsOf(request, grade)).find((r) => r.widthIn === 48)!;
+  const roll48 = (await rollsOf(rpc, grade)).find((r) => r.widthIn === 48)!;
   expect(roll48.linFt).toBe(4000);
 
   // An item of the grade cut one up from a 24" x 30" sheet, and an order for 1,000.
-  const material = await rpc<{ id: number }>(request, "createMaterial", {
+  const material = await rpc.createMaterial({
     grade,
     description: "ZZ e2e chipboard",
   });
-  const price = await rpc<{ id: number }>(request, "upsertSupplierMaterial", {
+  const price = await rpc.upsertSupplierMaterial({
     materialId: material.id,
     supplierCode: code,
     bands: [{ fromFt2: 0, toFt2: 99999, pricePerMsf: 50 }],
   });
-  await rpc(request, "createCustomer", { code, name: `ZZ Roll customer ${code}` });
-  const spec = await rpc<{ specNo: string }>(request, "createSpec", {
+  await rpc.createCustomer({ code, name: `ZZ Roll customer ${code}` });
+  const spec = await rpc.createSpec({
     customerCode: code,
     description: "ZZ chipboard pad",
     length16ths: 480,
@@ -89,21 +81,22 @@ test("picks the roll on a job with the linear feet filled in, and uses it when t
     numberOutChop: 1,
     supplierMaterialId: price.id,
   });
-  await rpc(request, "setSpecQtyBreaks", {
+  await rpc.setSpecQtyBreaks({
     specNo: spec.specNo,
     breaks: [{ quantity: 1000, priceEach: 0.5 }],
   });
-  await rpc(request, "setSpecStatus", { specNo: spec.specNo, status: "approved" });
-  const created = await rpc<{ line: { worksOrderNo: number | null } }>(
-    request,
-    "createOrderFromSpec",
-    { specNo: spec.specNo, quantity: 1000, price: 0.5, dueOn: businessDaysFromToday(10) },
-  );
+  await rpc.setSpecStatus({ specNo: spec.specNo, status: "approved" });
+  const created = await rpc.createOrderFromSpec({
+    specNo: spec.specNo,
+    quantity: 1000,
+    price: 0.5,
+    dueOn: businessDaysFromToday(10),
+  });
   const woNo = created.line.worksOrderNo!;
-  const machineCode = await createTestMachine(request, { description: "ZZ test sheeter" });
-  await rpc(request, "addJobOperation", { woNo, seq: 10, machineCode });
+  const machineCode = await createTestMachine(rpc, { description: "ZZ test sheeter" });
+  await rpc.addJobOperation({ woNo, seq: 10, machineCode });
   const operatorCode = `ZZOP${code.slice(-4)}`;
-  await rpc(request, "upsertReferenceCode", {
+  await rpc.upsertReferenceCode({
     kind: "operator",
     code: operatorCode,
     description: `ZZ Operator ${code}`,
@@ -111,11 +104,9 @@ test("picks the roll on a job with the linear feet filled in, and uses it when t
 
   // Planning the job: the 48" roll wastes least and the feet fill in at 1,250.
   await page.goto(`/production/${woNo}`);
-  await expect(page.getByRole("heading", { name: `Job ${woNo}` })).toBeVisible({
-    timeout: 30_000,
-  });
+  await expect(page.getByRole("heading", { name: `Job ${woNo}` })).toBeVisible();
   const panel = page.getByTestId("job-roll");
-  await expect(panel).toContainText("No roll picked yet", { timeout: 30_000 });
+  await expect(panel).toContainText("No roll picked yet");
   await expect(async () => {
     await page.getByRole("button", { name: "Pick roll" }).click();
     await expect(page.getByRole("dialog")).toBeVisible({ timeout: 2_000 });

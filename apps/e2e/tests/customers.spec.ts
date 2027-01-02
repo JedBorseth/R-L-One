@@ -1,10 +1,8 @@
-import { type APIRequestContext, expect, type Page, test } from "@playwright/test";
-import { STAFF_STATE } from "./auth.ts";
+import type { Page } from "@playwright/test";
 import { businessToday } from "./dates.ts";
+import { expect, rpcOf, test } from "./fixtures.ts";
 import { newTaxCode } from "./quotes-helpers.ts";
 import { testCode } from "./test-codes.ts";
-
-test.use({ storageState: STAFF_STATE });
 
 /**
  * Open the list and wait until it has loaded. The list renders only in the
@@ -12,24 +10,14 @@ test.use({ storageState: STAFF_STATE });
  */
 async function openCustomers(page: Page) {
   await page.goto("/customers");
-  await expect(page.getByRole("table").or(page.getByText("No customers yet")).first()).toBeVisible({
-    timeout: 15_000,
-  });
-}
-
-/** Calls a staff RPC with the signed-in cookies and fails the test if it fails. */
-async function rpc(request: APIRequestContext, tag: string, payload: unknown) {
-  const response = await request.post("/rpc", {
-    headers: { "content-type": "application/json" },
-    data: { _tag: "Request", id: "1", tag, payload, headers: [] },
-  });
-  const body = await response.text();
-  if (!body.includes('"Success"')) throw new Error(`${tag} failed: ${body}`);
+  await expect(
+    page.getByRole("table").or(page.getByText("No customers yet")).first(),
+  ).toBeVisible();
 }
 
 /** Adds a customer through the dialog, on a made-up tax code (an account needs one). */
 async function addCustomer(page: Page, code: string, name: string) {
-  const tax = await newTaxCode(page.request);
+  const tax = await newTaxCode(rpcOf(page.request));
   await page.getByRole("button", { name: "New customer" }).click();
   const dialog = page.getByRole("dialog", { name: "New customer" });
   // Typed lower-case: the field upper-cases account codes as you type.
@@ -58,9 +46,10 @@ test("creates a customer and opens its record", async ({ page }) => {
 
 test("Enter goes through a new customer's boxes to the save button, and nothing typed while it saves is lost", async ({
   page,
+  rpc,
 }) => {
   const code = testCode();
-  const tax = await newTaxCode(page.request);
+  const tax = await newTaxCode(rpc);
   let saves = 0;
   let release = () => {};
   const held = new Promise<void>((resolve) => {
@@ -111,12 +100,13 @@ test("Enter goes through a new customer's boxes to the save button, and nothing 
 
 test("lists where a customer is, finds it by street or city, and says it is on stop", async ({
   page,
+  rpc,
 }) => {
   // Three different codes: made in the same millisecond, two differ only by one random character.
   const codes = new Set<string>();
   while (codes.size < 3) codes.add(testCode());
   const [tag, near, far] = [...codes] as [string, string, string];
-  await rpc(page.request, "createCustomer", {
+  await rpc.createCustomer({
     code: near,
     name: `ZZ Near ${tag}`,
     addressLines: [`7 ${tag} Road`, "Unit 3"],
@@ -125,7 +115,7 @@ test("lists where a customer is, finds it by street or city, and says it is on s
     postcode: "T0Z 1A1",
     creditStatus: "on_stop",
   });
-  await rpc(page.request, "createCustomer", {
+  await rpc.createCustomer({
     code: far,
     name: `ZZ Far ${tag}`,
     addressLines: ["9 ZZ Street"],
@@ -137,7 +127,7 @@ test("lists where a customer is, finds it by street or city, and says it is on s
 
   await page.goto(`/customers?q=${tag}`);
   const rows = page.getByRole("row").filter({ hasText: tag });
-  await expect(rows).toHaveCount(2, { timeout: 30_000 });
+  await expect(rows).toHaveCount(2);
   await expect(page.getByRole("columnheader", { name: "Credit" })).toHaveCount(0);
   const address = `7 ${tag} Road, Unit 3, ZZ Alphaville, AB T0Z 1A1`;
   const nearRow = rows.filter({ hasText: near });
@@ -170,26 +160,26 @@ test("lists where a customer is, finds it by street or city, and says it is on s
   // Links saved when the list had those columns still open it, and still filter by credit.
   for (const sort of ["postcode", "-creditStatus", "-createdAt"]) {
     await page.goto(`/customers?q=${tag}&sort=${sort}`);
-    await expect(rows).toHaveCount(2, { timeout: 30_000 });
+    await expect(rows).toHaveCount(2);
   }
   await page.goto(`/customers?q=${tag}&f=creditStatus:on_stop`);
-  await expect(rows).toHaveCount(1, { timeout: 30_000 });
+  await expect(rows).toHaveCount(1);
   await expect(rows).toContainText(near);
 });
 
-test("lists customers before prospects, and either on its own", async ({ page }) => {
+test("lists customers before prospects, and either on its own", async ({ page, rpc }) => {
   const [customer, prospect] = [testCode(), testCode()];
   const tag = `ZZTABS${customer.slice(2)}`;
-  await rpc(page.request, "createCustomer", { code: customer, name: `${tag} buys` });
+  await rpc.createCustomer({ code: customer, name: `${tag} buys` });
   // Added last, so newest first would put it on top.
-  await rpc(page.request, "createCustomer", {
+  await rpc.createCustomer({
     code: prospect,
     name: `${tag} might`,
     accountType: "prospect",
   });
   await page.goto(`/customers?q=${tag}`);
   const rows = page.getByRole("row").filter({ hasText: tag });
-  await expect(rows).toHaveCount(2, { timeout: 30_000 });
+  await expect(rows).toHaveCount(2);
   await expect(rows.first()).toContainText(customer);
   await page.getByRole("tab", { name: "Prospects", exact: true }).click();
   await expect(rows).toHaveCount(1);
@@ -249,11 +239,11 @@ test("edits a customer and adds a contact", async ({ page }) => {
   await expect(page.getByRole("row").filter({ hasText: "Zed Zztester" })).toContainText("Buyer");
 });
 
-test("edits and deletes a contact with a position and fax", async ({ page }) => {
+test("edits and deletes a contact with a position and fax", async ({ page, rpc }) => {
   const code = testCode();
-  await rpc(page.request, "createCustomer", { code, name: "ZZ Contacts Ltd" });
-  await rpc(page.request, "createContact", { customerCode: code, surname: "Zzkeep" });
-  await rpc(page.request, "createContact", { customerCode: code, surname: "Zzgone" });
+  await rpc.createCustomer({ code, name: "ZZ Contacts Ltd" });
+  await rpc.createContact({ customerCode: code, surname: "Zzkeep" });
+  await rpc.createContact({ customerCode: code, surname: "Zzgone" });
   await page.goto(`/customers/${code}`);
   await page.getByRole("tab", { name: /Contacts/ }).click();
 
@@ -281,13 +271,11 @@ test("edits and deletes a contact with a position and fax", async ({ page }) => 
   await expect(keep).toHaveCount(1);
 });
 
-test("flags an account as a cash account for export", async ({ page }) => {
+test("flags an account as a cash account for export", async ({ page, rpc }) => {
   const code = testCode();
-  await rpc(page.request, "createCustomer", { code, name: "ZZ Flags Ltd" });
+  await rpc.createCustomer({ code, name: "ZZ Flags Ltd" });
   await page.goto(`/customers/${code}?tab=details`);
-  await expect(page.getByRole("heading", { level: 1, name: "ZZ Flags Ltd" })).toBeVisible({
-    timeout: 15_000,
-  });
+  await expect(page.getByRole("heading", { level: 1, name: "ZZ Flags Ltd" })).toBeVisible();
   await expect(page.getByText("Cash account", { exact: true })).toHaveCount(1);
 
   await page.getByRole("button", { name: "Edit" }).click();
@@ -305,27 +293,25 @@ test("flags an account as a cash account for export", async ({ page }) => {
   await expect(page.getByRole("tabpanel", { name: "Details" }).getByText("Applies")).toBeVisible();
 });
 
-test("sets an account's codes, email invoices and delivery restrictions", async ({ page }) => {
+test("sets an account's codes, email invoices and delivery restrictions", async ({ page, rpc }) => {
   // Made in the same millisecond, two codes differ only by one random character.
   const codes = new Set<string>();
   while (codes.size < 3) codes.add(testCode());
   const [code, classification, lapsed] = [...codes] as [string, string, string];
-  await rpc(page.request, "upsertReferenceCode", {
+  await rpc.upsertReferenceCode({
     kind: "lapsed_reason",
     code: lapsed,
     description: "ZZ Closed down",
   });
-  await rpc(page.request, "upsertReferenceCode", {
+  await rpc.upsertReferenceCode({
     kind: "classification",
     code: classification,
     description: "ZZ Cartons",
     attributes: { marginFromPct: 20, marginToPct: 30 },
   });
-  await rpc(page.request, "createCustomer", { code, name: "ZZ Coded Ltd" });
+  await rpc.createCustomer({ code, name: "ZZ Coded Ltd" });
   await page.goto(`/customers/${code}?tab=details`);
-  await expect(page.getByRole("heading", { level: 1, name: "ZZ Coded Ltd" })).toBeVisible({
-    timeout: 15_000,
-  });
+  await expect(page.getByRole("heading", { level: 1, name: "ZZ Coded Ltd" })).toBeVisible();
 
   await page.getByRole("button", { name: "Edit" }).click();
   const sheet = page.getByRole("dialog", { name: /Edit ZZ Coded Ltd/ });
@@ -364,7 +350,7 @@ test("sets an account's codes, email invoices and delivery restrictions", async 
   await expect(details).toContainText(lapsed);
 });
 
-test("sets a prospect's area, sector and enquiry source", async ({ page }) => {
+test("sets a prospect's area, sector and enquiry source", async ({ page, rpc }) => {
   // Made in the same millisecond, two codes differ only by one random character.
   const codes = new Set<string>();
   while (codes.size < 4) codes.add(testCode());
@@ -375,17 +361,15 @@ test("sets a prospect's area, sector and enquiry source", async ({ page }) => {
     { kind: "enquiry_source", code: source, description: "ZZ Trade show", label: "Enquiry source" },
   ];
   for (const { kind, code: refCode, description } of tables) {
-    await rpc(page.request, "upsertReferenceCode", { kind, code: refCode, description });
+    await rpc.upsertReferenceCode({ kind, code: refCode, description });
   }
-  await rpc(page.request, "createCustomer", {
+  await rpc.createCustomer({
     code,
     name: "ZZ Sourced Ltd",
     accountType: "prospect",
   });
   await page.goto(`/customers/${code}?tab=details`);
-  await expect(page.getByRole("heading", { level: 1, name: "ZZ Sourced Ltd" })).toBeVisible({
-    timeout: 15_000,
-  });
+  await expect(page.getByRole("heading", { level: 1, name: "ZZ Sourced Ltd" })).toBeVisible();
 
   // A prospect has the same Edit window as a customer.
   await page.getByRole("button", { name: "Edit", exact: true }).click();
@@ -406,17 +390,15 @@ test("sets a prospect's area, sector and enquiry source", async ({ page }) => {
   );
 });
 
-test("changes an account's code and refuses one another account has", async ({ page }) => {
+test("changes an account's code and refuses one another account has", async ({ page, rpc }) => {
   // Made in the same millisecond, two codes differ only by one random character.
   const codes = new Set<string>();
   while (codes.size < 3) codes.add(testCode());
   const [code, newCode, taken] = [...codes] as [string, string, string];
-  await rpc(page.request, "createCustomer", { code, name: "ZZ Miskeyed Ltd" });
-  await rpc(page.request, "createCustomer", { code: taken, name: "ZZ Taken Ltd" });
+  await rpc.createCustomer({ code, name: "ZZ Miskeyed Ltd" });
+  await rpc.createCustomer({ code: taken, name: "ZZ Taken Ltd" });
   await page.goto(`/customers/${code}`);
-  await expect(page.getByRole("heading", { level: 1, name: "ZZ Miskeyed Ltd" })).toBeVisible({
-    timeout: 15_000,
-  });
+  await expect(page.getByRole("heading", { level: 1, name: "ZZ Miskeyed Ltd" })).toBeVisible();
 
   await page.getByRole("button", { name: "Change code" }).click();
   const dialog = page.getByRole("dialog", { name: "Change account code" });
@@ -433,11 +415,11 @@ test("changes an account's code and refuses one another account has", async ({ p
   await expect(page.getByRole("heading", { level: 1, name: "ZZ Miskeyed Ltd" })).toBeVisible();
 });
 
-test("records the checks and converts a prospect under a new code", async ({ page }) => {
+test("records the checks and converts a prospect under a new code", async ({ page, rpc }) => {
   const code = testCode();
   const newCode = testCode();
-  const tax = await newTaxCode(page.request);
-  await rpc(page.request, "createCustomer", {
+  const tax = await newTaxCode(rpc);
+  await rpc.createCustomer({
     code,
     name: "ZZ Prospect Ltd",
     accountType: "prospect",
@@ -445,7 +427,7 @@ test("records the checks and converts a prospect under a new code", async ({ pag
   });
   await page.goto(`/customers/${code}?tab=details`);
   const opening = page.getByRole("tabpanel", { name: "Details" });
-  await expect(opening.getByText("Account opening")).toBeVisible({ timeout: 15_000 });
+  await expect(opening.getByText("Account opening")).toBeVisible();
 
   // Record the new customer form; the credit application is still missing.
   await opening
@@ -487,17 +469,18 @@ test("records the checks and converts a prospect under a new code", async ({ pag
   await expect(opening).toContainText("USD");
 });
 
-test("puts a prospect at a pipeline stage and finds it by stage on the list", async ({ page }) => {
+test("puts a prospect at a pipeline stage and finds it by stage on the list", async ({
+  page,
+  rpc,
+}) => {
   const code = testCode();
-  await rpc(page.request, "createCustomer", {
+  await rpc.createCustomer({
     code,
     name: `ZZ Pipeline ${code}`,
     accountType: "prospect",
   });
   await page.goto(`/customers/${code}`);
-  await expect(page.getByRole("heading", { level: 1, name: `ZZ Pipeline ${code}` })).toBeVisible({
-    timeout: 15_000,
-  });
+  await expect(page.getByRole("heading", { level: 1, name: `ZZ Pipeline ${code}` })).toBeVisible();
 
   await page.getByRole("button", { name: "Edit" }).click();
   const sheet = page.getByRole("dialog", { name: /Edit ZZ Pipeline/ });
@@ -511,18 +494,18 @@ test("puts a prospect at a pipeline stage and finds it by stage on the list", as
   // The list shows it, and its Stage filter keeps it while leaving out accounts with none.
   await page.goto(`/customers?q=${code}&f=stage:quoted`);
   const row = page.getByRole("row").filter({ hasText: code });
-  await expect(row).toContainText("Quoted", { timeout: 15_000 });
+  await expect(row).toContainText("Quoted");
   await page.goto(`/customers?q=${code}&f=stage:lead`);
-  await expect(page.getByText("No matching customers")).toBeVisible({ timeout: 15_000 });
+  await expect(page.getByText("No matching customers")).toBeVisible();
 });
 
-test("lists the account's contact log", async ({ page }) => {
+test("lists the account's contact log", async ({ page, rpc }) => {
   const code = testCode();
   await openCustomers(page);
   await addCustomer(page, code, "ZZ Contact Log Ltd");
   await expect(page.getByRole("heading", { level: 1, name: "ZZ Contact Log Ltd" })).toBeVisible();
 
-  await rpc(page.request, "logCustomerActivity", {
+  await rpc.logCustomerActivity({
     customerCode: code,
     occurredOn: businessToday(),
     notes: "ZZ called about spring volumes",
@@ -535,29 +518,28 @@ test("lists the account's contact log", async ({ page }) => {
 
 test("shows a friendly message for an unknown account", async ({ page }) => {
   await page.goto("/customers/ZZNOSUCH99");
-  await expect(page.getByText("No customer “ZZNOSUCH99”")).toBeVisible({ timeout: 15_000 });
+  await expect(page.getByText("No customer “ZZNOSUCH99”")).toBeVisible();
   await page.getByRole("link", { name: "All customers" }).click();
   await expect(page).toHaveURL(/\/customers$/);
 });
 
 test("merges a customer entered twice, and the duplicate points at the one that stays", async ({
   page,
+  rpc,
 }) => {
   const codes = new Set<string>();
   while (codes.size < 3) codes.add(testCode());
   const [twice, kept, usd] = [...codes] as [string, string, string];
-  await rpc(page.request, "createCustomer", { code: twice, name: `ZZ Twice ${twice}` });
-  await rpc(page.request, "createCustomer", { code: kept, name: `ZZ Kept ${kept}` });
-  await rpc(page.request, "createCustomer", {
+  await rpc.createCustomer({ code: twice, name: `ZZ Twice ${twice}` });
+  await rpc.createCustomer({ code: kept, name: `ZZ Kept ${kept}` });
+  await rpc.createCustomer({
     code: usd,
     name: `ZZ Dollars ${usd}`,
     currencyCode: "USD",
   });
-  await rpc(page.request, "createContact", { customerCode: twice, surname: "Zztwice" });
+  await rpc.createContact({ customerCode: twice, surname: "Zztwice" });
   await page.goto(`/customers/${twice}`);
-  await expect(page.getByRole("heading", { level: 1, name: `ZZ Twice ${twice}` })).toBeVisible({
-    timeout: 15_000,
-  });
+  await expect(page.getByRole("heading", { level: 1, name: `ZZ Twice ${twice}` })).toBeVisible();
 
   await page.getByRole("button", { name: "Merge into…" }).click();
   const dialog = page.getByRole("dialog", { name: /^Merge ZZ Twice/ });
@@ -583,27 +565,25 @@ test("merges a customer entered twice, and the duplicate points at the one that 
 
   // The duplicate is closed, and leads here.
   await page.goto(`/customers/${twice}`);
-  await expect(page.getByText("This customer was entered twice")).toContainText(kept, {
-    timeout: 15_000,
-  });
+  await expect(page.getByText("This customer was entered twice")).toContainText(kept);
   await expect(page.getByRole("button", { name: "Merge into…" })).toHaveCount(0);
 });
 
-test("filters customers by their analysis codes", async ({ page }) => {
+test("filters customers by their analysis codes", async ({ page, rpc }) => {
   const codes = new Set<string>();
   while (codes.size < 3) codes.add(testCode());
   const [inArea, elsewhere, area] = [...codes] as [string, string, string];
-  await rpc(page.request, "upsertReferenceCode", {
+  await rpc.upsertReferenceCode({
     kind: "area",
     code: area,
     description: `ZZ Area ${area}`,
   });
-  await rpc(page.request, "createCustomer", {
+  await rpc.createCustomer({
     code: inArea,
     name: `ZZ Filed ${area}`,
     areaCode: area,
   });
-  await rpc(page.request, "createCustomer", { code: elsewhere, name: `ZZ Filed ${area}` });
+  await rpc.createCustomer({ code: elsewhere, name: `ZZ Filed ${area}` });
 
   await openCustomers(page);
   await page.getByLabel("Search").fill(`ZZ Filed ${area}`);

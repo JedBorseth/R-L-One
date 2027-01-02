@@ -1,10 +1,9 @@
-import { expect, type Page, test } from "@playwright/test";
-import { STAFF_STATE } from "./auth.ts";
+import type { Page } from "@playwright/test";
 import { businessDaysFromToday } from "./dates.ts";
+import { expect, test } from "./fixtures.ts";
 import { downloadPdf, pdfSaying, squashed } from "./pdf-text.ts";
-import { newJob, printCount, rpc, stubPrint, testCode } from "./print-helpers.ts";
+import { newJob, printCount, stubPrint, testCode } from "./print-helpers.ts";
 
-test.use({ storageState: STAFF_STATE });
 // The job screen loads several RPCs; a cold dev server can take a while.
 test.describe.configure({ timeout: 120_000 });
 
@@ -17,22 +16,20 @@ test.describe.configure({ timeout: 120_000 });
 
 async function openJob(page: Page, woNo: number) {
   await page.goto(`/production/${woNo}`);
-  await expect(page.getByRole("heading", { name: `Job ${woNo}` })).toBeVisible({
-    timeout: 30_000,
-  });
-  await expect(page.getByText("Loading…", { exact: true })).toBeHidden({ timeout: 30_000 });
+  await expect(page.getByRole("heading", { name: `Job ${woNo}` })).toBeVisible();
+  await expect(page.getByText("Loading…", { exact: true })).toBeHidden();
 }
 
 test("lists a machine's outstanding jobs, late ones included, loaded once the sheet is printed", async ({
   page,
-  request,
+  rpc,
 }) => {
-  const { code, woNo, machineCode } = await newJob(request, { customerRef: "ZZ-REF-36" });
-  const job = await rpc<{ operations: ReadonlyArray<{ id: number }> }>(request, "getWorksOrder", {
+  const { code, woNo, machineCode } = await newJob(rpc, { customerRef: "ZZ-REF-36" });
+  const job = await rpc.getWorksOrder({
     woNo,
   });
   // Planned weeks ago and never run: still on the machine's list.
-  await rpc(request, "planOperation", {
+  await rpc.planOperation({
     operationId: job.operations[0]!.id,
     plannedOn: businessDaysFromToday(-30),
   });
@@ -44,7 +41,7 @@ test("lists a machine's outstanding jobs, late ones included, loaded once the sh
   await expect(row).toContainText("ZZ-REF-36");
   await expect(row).toContainText("Sheet not printed");
 
-  await rpc(request, "markJobSheetPrinted", { woNo });
+  await rpc.markJobSheetPrinted({ woNo });
   await page.reload();
   await expect(row).toContainText("Bookable");
   await expect(row).toContainText("1,000");
@@ -64,14 +61,14 @@ test("lists a machine's outstanding jobs, late ones included, loaded once the sh
 
 test("prints and exports a machine's outstanding jobs, overdue ones included", async ({
   page,
-  request,
+  rpc,
 }) => {
-  const { code, woNo, machineCode } = await newJob(request, { customerRef: "ZZ-REF-37" });
-  const job = await rpc<{ operations: ReadonlyArray<{ id: number }> }>(request, "getWorksOrder", {
+  const { code, woNo, machineCode } = await newJob(rpc, { customerRef: "ZZ-REF-37" });
+  const job = await rpc.getWorksOrder({
     woNo,
   });
   // Planned weeks ago and never run: the one-day work-to list would leave it out.
-  await rpc(request, "planOperation", {
+  await rpc.planOperation({
     operationId: job.operations[0]!.id,
     plannedOn: businessDaysFromToday(-30),
   });
@@ -107,38 +104,38 @@ test("prints and exports a machine's outstanding jobs, overdue ones included", a
 
 test("issues board against what the job needs, on a chosen date, and books pallets to a location", async ({
   page,
-  request,
+  rpc,
 }) => {
   const code = testCode();
-  const material = await rpc<{ id: number }>(request, "createMaterial", {
+  const material = await rpc.createMaterial({
     grade: `${code}B`,
     description: "ZZ e2e loading board",
   });
-  const sheet = await rpc<{ id: number; partNo: string }>(request, "createPart", {
+  const sheet = await rpc.createPart({
     kind: "board",
     materialId: material.id,
     deckle16ths: 480,
     chop16ths: 960,
     sheetCost: 1.25,
   });
-  await rpc(request, "adjustStock", {
+  await rpc.adjustStock({
     partId: sheet.id,
     quantityDelta: 300,
     reasonText: "ZZ e2e board",
     confirmSharedStock: true,
   });
-  const { woNo } = await newJob(request, {
+  const { woNo } = await newJob(rpc, {
     stockBoardPartId: sheet.id,
     numberOutDeckle: 2,
   });
   const location = `ZZL${code.slice(-3)}`;
-  await rpc(request, "upsertReferenceCode", {
+  await rpc.upsertReferenceCode({
     kind: "location",
     code: location,
     description: `ZZ Bay ${code}`,
   });
   const operator = `ZZOP${code.slice(-4)}`;
-  await rpc(request, "upsertReferenceCode", {
+  await rpc.upsertReferenceCode({
     kind: "operator",
     code: operator,
     description: `ZZ Operator ${code}`,
@@ -161,18 +158,14 @@ test("issues board against what the job needs, on a chosen date, and books palle
   await expect(
     page.getByText(/525\s*sheets\s*·\s*200\s*issued\s*·\s*325\s*to issue/),
   ).toBeVisible();
-  const issued = await rpc<{ materialIssues: ReadonlyArray<{ issuedAt: string }> }>(
-    request,
-    "getWorksOrder",
-    { woNo },
-  );
+  const issued = await rpc.getWorksOrder({ woNo });
   expect(new Date(issued.materialIssues[0]!.issuedAt).toISOString().slice(0, 10)).toBe(issuedOn);
 
   // Book the machine, then put the stock to the bay and go straight to its labels.
-  const job = await rpc<{ operations: ReadonlyArray<{ id: number }> }>(request, "getWorksOrder", {
+  const job = await rpc.getWorksOrder({
     woNo,
   });
-  await rpc(request, "bookProduction", {
+  await rpc.bookProduction({
     operationId: job.operations[0]!.id,
     goodQty: 400,
     operatorCode: operator,
@@ -194,11 +187,7 @@ test("issues board against what the job needs, on a chosen date, and books palle
   expect(labels.text).toMatch(/Pallet no\.\s+\d+/i);
   // Opened in the office, there is no machine to go back to.
   await expect(page.getByRole("link", { name: "Back to the machine" })).toHaveCount(0);
-  const pallets = await rpc<ReadonlyArray<{ locationCode: string; partNo: string }>>(
-    request,
-    "listPallets",
-    { worksOrderNo: woNo, limit: 10 },
-  );
+  const pallets = await rpc.listPallets({ worksOrderNo: woNo, limit: 10 });
   expect(pallets.filter((p) => p.partNo !== sheet.partNo).map((p) => p.locationCode)).toEqual([
     location,
     location,
@@ -207,17 +196,17 @@ test("issues board against what the job needs, on a chosen date, and books palle
 
 test("prints pallet labels ahead of production, with the customer's or the company's address", async ({
   page,
-  request,
+  rpc,
 }) => {
-  const { code, woNo } = await newJob(request);
-  await rpc(request, "updateCustomer", {
+  const { code, woNo } = await newJob(rpc);
+  await rpc.updateCustomer({
     code,
     addressLines: ["ZZ 12 Test Road"],
     city: "Abbotsford",
     region: "BC",
     postcode: "V2T 1A1",
   });
-  const company = await rpc<{ name: string }>(request, "getCompanySettings", null);
+  const company = await rpc.getCompanySettings(null);
   await stubPrint(page);
   await openJob(page, woNo);
   await page.getByRole("link", { name: "Print labels ahead" }).click();

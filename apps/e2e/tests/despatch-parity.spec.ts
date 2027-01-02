@@ -1,10 +1,9 @@
-import { expect, type Page, test } from "@playwright/test";
-import { STAFF_STATE } from "./auth.ts";
+import type { Page } from "@playwright/test";
 import { businessDaysFromToday, shownDate } from "./dates.ts";
-import { newJob, rpc } from "./print-helpers.ts";
+import { expect, rpcOf, test } from "./fixtures.ts";
+import { newJob } from "./print-helpers.ts";
 import { restChoice, restFollows } from "./shipping-helpers.ts";
 
-test.use({ storageState: STAFF_STATE });
 test.describe.configure({ timeout: 120_000 });
 
 /**
@@ -31,9 +30,9 @@ type Ready = {
  * `stock` booked to stock.
  */
 async function readyLine(page: Page, stock: number) {
-  const job = await newJob(page.request);
-  if (stock > 0) await rpc(page.request, "bookToStock", { woNo: job.woNo, quantity: stock });
-  const [line] = await rpc<ReadonlyArray<Ready>>(page.request, "listDespatchableLines", {
+  const job = await newJob(rpcOf(page.request));
+  if (stock > 0) await rpcOf(page.request).bookToStock({ woNo: job.woNo, quantity: stock });
+  const [line] = await rpcOf(page.request).listDespatchableLines({
     customerCode: job.code,
     includeWithoutStock: true,
   });
@@ -52,6 +51,7 @@ async function openDialog(page: Page, code: string, ref: string) {
 
 test("records pallets, a pallet breakdown, a keyed BOL number and a confirmed back date", async ({
   page,
+  rpc,
 }) => {
   const { code, line } = await readyLine(page, 1000);
   const ref = `${line.orderNo}/${line.lineNo}`;
@@ -84,12 +84,7 @@ test("records pallets, a pallet breakdown, a keyed BOL number and a confirmed ba
   await submit.click();
   await expect(dialog).toBeHidden();
 
-  const despatch = await rpc<{
-    despatchNo: number;
-    despatchDate: string;
-    palletCount: number;
-    lines: ReadonlyArray<{ palletCount: number }>;
-  }>(page.request, "getDespatch", { despatchNo });
+  const despatch = await rpc.getDespatch({ despatchNo });
   expect(despatch).toMatchObject({ despatchNo, despatchDate: yesterday, palletCount: 3 });
   expect(despatch.lines[0]?.palletCount).toBe(3);
 
@@ -110,9 +105,12 @@ test("records pallets, a pallet breakdown, a keyed BOL number and a confirmed ba
   await expect(sheet.getByText("No proof of delivery", { exact: true })).toHaveCount(0);
 });
 
-test("closes a line short and adds the customer's PO the order came without", async ({ page }) => {
+test("closes a line short and adds the customer's PO the order came without", async ({
+  page,
+  rpc,
+}) => {
   const { code, orderNo, woNo, line } = await readyLine(page, 950);
-  await rpc(page.request, "updateSalesOrder", { orderNo, customerPo: "" });
+  await rpc.updateSalesOrder({ orderNo, customerPo: "" });
   const ref = `${line.orderNo}/${line.lineNo}`;
   const dialog = await openDialog(page, code, ref);
   const po = `PO-LATE-${code}`;
@@ -132,20 +130,17 @@ test("closes a line short and adds the customer's PO the order came without", as
     .getByRole("radio", { name: "Close the line 50 short: the rest never ships" })
     .click();
   await ship.click();
-  await expect(dialog).toBeHidden({ timeout: 30_000 });
+  await expect(dialog).toBeHidden();
 
-  const order = await rpc<{
-    status: string;
-    lines: ReadonlyArray<{ status: string; customerPo: string; quantity: number }>;
-  }>(page.request, "getSalesOrder", { orderNo });
+  const order = await rpc.getSalesOrder({ orderNo });
   // Closed at what shipped, with the quantity ordered kept.
   expect(order.lines[0]).toMatchObject({ status: "complete", customerPo: po, quantity: 1000 });
   expect(order.status).toBe("complete");
 });
 
-test("ships to another delivery address and moves the order there", async ({ page }) => {
+test("ships to another delivery address and moves the order there", async ({ page, rpc }) => {
   const { code, orderNo, line } = await readyLine(page, 300);
-  const site = await rpc<{ id: number }>(page.request, "createDeliveryAddress", {
+  const site = await rpc.createDeliveryAddress({
     customerCode: code,
     name: "ZZ New Site",
     addressLines: ["5 ZZ Lane"],
@@ -163,13 +158,16 @@ test("ships to another delivery address and moves the order there", async ({ pag
   await submit.click();
   await expect(dialog).toBeHidden();
 
-  const order = await rpc<{ deliveryAddressId: number | null }>(page.request, "getSalesOrder", {
+  const order = await rpc.getSalesOrder({
     orderNo,
   });
   expect(order.deliveryAddressId).toBe(site.id);
 });
 
-test("reschedules delivery requirements and notes an order from the list", async ({ page }) => {
+test("reschedules delivery requirements and notes an order from the list", async ({
+  page,
+  rpc,
+}) => {
   const { code, orderNo, line } = await readyLine(page, 0);
   expect(line.palletsRequired).toBe(4);
   const later = businessDaysFromToday(20);
@@ -181,7 +179,7 @@ test("reschedules delivery requirements and notes an order from the list", async
     page.getByRole("heading", { name: "Delivery requirements", level: 1 }),
   ).toBeVisible();
   const row = page.getByRole("row").filter({ hasText: `PO-${code}` });
-  await expect(row).toBeVisible({ timeout: 30_000 });
+  await expect(row).toBeVisible();
   // 1,000 at 250 a pallet, worth $1,500.00.
   await expect(row).toContainText("1,000");
   const pallets = (await page.getByRole("columnheader").allTextContents()).indexOf("Pallets");
@@ -210,26 +208,26 @@ test("reschedules delivery requirements and notes an order from the list", async
   await page.getByRole("option", { name: "Board late" }).click();
   await page.getByRole("button", { name: "Reschedule" }).click();
   await expect(page.getByText("1 line rescheduled")).toBeVisible();
-  const [moved] = await rpc<ReadonlyArray<{ dueOn: string }>>(
-    page.request,
-    "listDespatchableLines",
-    { customerCode: code, includeWithoutStock: true },
-  );
+  const [moved] = await rpc.listDespatchableLines({
+    customerCode: code,
+    includeWithoutStock: true,
+  });
   expect(moved?.dueOn).toBe(later);
 });
 
 test("lists shipping history line by line, late ones flagged, by value or weight", async ({
   page,
+  rpc,
 }) => {
   const { code, line } = await readyLine(page, 1000);
   // Due in 10 days: one part shipped after the line's due date, one before it.
-  await rpc(page.request, "createDespatch", {
+  await rpc.createDespatch({
     customerCode: code,
     despatchDate: businessDaysFromToday(12),
     netWeight: 400,
     lines: [{ salesOrderLineId: line.salesOrderLineId, quantity: 400 }],
   });
-  const { despatchNo } = await rpc<{ despatchNo: number }>(page.request, "createDespatch", {
+  const { despatchNo } = await rpc.createDespatch({
     customerCode: code,
     lines: [{ salesOrderLineId: line.salesOrderLineId, quantity: 100 }],
   });
@@ -239,16 +237,16 @@ test("lists shipping history line by line, late ones flagged, by value or weight
   await expect(page).toHaveURL(/\/despatches\?.*view=lines/);
   await expect(page.getByRole("heading", { name: "BOLs", level: 1 })).toBeVisible();
   const rows = page.getByRole("row").filter({ hasText: `PO-${code}` });
-  await expect(rows).toHaveCount(2, { timeout: 30_000 });
+  await expect(rows).toHaveCount(2);
   // Shipped is not arrived: early only once somebody says the customer has it.
   const summary = page.getByTestId("timing-summary");
   await expect(summary).toContainText("0 early, 0 on time, 1 late, 1 not delivered");
   // Nothing is due yet, so there is no share to give.
   const share = page.getByTestId("on-time-share");
   await expect(share).toBeHidden();
-  await rpc(page.request, "setProofOnFile", { despatchNos: [despatchNo], onFile: true });
+  await rpc.setProofOnFile({ despatchNos: [despatchNo], onFile: true });
   await page.reload();
-  await expect(summary).toContainText("1 early, 0 on time, 1 late", { timeout: 30_000 });
+  await expect(summary).toContainText("1 early, 0 on time, 1 late");
   await expect(share).toContainText("100% · 1 of 1 on or before due");
   const late = rows.filter({ hasText: "Late" });
   await expect(late).toContainText("400");

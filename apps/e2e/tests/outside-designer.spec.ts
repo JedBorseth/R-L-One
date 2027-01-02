@@ -1,8 +1,7 @@
-import { expect, type Page, test } from "@playwright/test";
-import { pageAs, STAFF_STATE, signIn } from "./auth.ts";
+import type { Page } from "@playwright/test";
+import { pageAs, signIn } from "./auth.ts";
+import { expect, test } from "./fixtures.ts";
 import { testCode } from "./print-helpers.ts";
-
-test.use({ storageState: STAFF_STATE });
 
 /** Whatever on the page is wider than its box and scrolls sideways, by its classes. */
 const sidewaysScrollers = (page: Page) =>
@@ -57,9 +56,7 @@ test("an admin adds an outside address with the outside role, and it signs in to
     await signIn(theirs.request, email, []);
     await theirs.goto("/");
     await expect(theirs).toHaveURL(/\/design-requests(\?|$)/);
-    await expect(theirs.getByRole("heading", { name: "Design requests", level: 1 })).toBeVisible({
-      timeout: 30_000,
-    });
+    await expect(theirs.getByRole("heading", { name: "Design requests", level: 1 })).toBeVisible();
   } finally {
     await outsider.close();
   }
@@ -99,7 +96,7 @@ test("a design request goes to the outside designer and back, and they open noth
   await expect(ours).toHaveURL(/\/design-requests\/\d+$/);
   const requestNo = ours.url().split("/").pop()!;
   const pictures = (of: Page) => of.getByRole("list", { name: "Pictures", exact: true });
-  await expect(pictures(ours).getByRole("img")).toHaveCount(2, { timeout: 30_000 });
+  await expect(pictures(ours).getByRole("img")).toHaveCount(2);
   const desktop = ours.viewportSize()!;
   await ours.setViewportSize({ width: 390, height: 844 });
   await expect(ours.getByRole("tab", { name: /History/ })).toBeInViewport({ ratio: 1 });
@@ -126,7 +123,7 @@ test("a design request goes to the outside designer and back, and they open noth
       .filter({ hasText: title })
       .getByRole("link", { name: requestNo, exact: true })
       .click({ timeout: 30_000 });
-    await expect(page.getByText("12 x 9 x 4")).toBeVisible({ timeout: 30_000 });
+    await expect(page.getByText("12 x 9 x 4")).toBeVisible();
     for (const name of ["ZZ jars.png", "Picture 2.png"]) {
       const picture = pictures(page).getByRole("img", { name });
       // Drawn, not a broken image: the designer may read the file itself.
@@ -142,7 +139,7 @@ test("a design request goes to the outside designer and back, and they open noth
     await page.goto("/design-requests");
     await expect(
       page.getByRole("list", { name: "Design requests" }).getByRole("link", { name: title }),
-    ).toBeVisible({ timeout: 30_000 });
+    ).toBeVisible();
     expect(await sidewaysScrollers(page)).toEqual([]);
     await page.goto(`/design-requests/${requestNo}`);
     await page.setViewportSize({ width: 1440, height: 900 });
@@ -157,7 +154,7 @@ test("a design request goes to the outside designer and back, and they open noth
     await page
       .getByLabel("Files to upload")
       .setInputFiles({ name: "ZZ tray.ard", mimeType: "", buffer: Buffer.from("ZZ drawing") });
-    await expect(page.getByText("ZZ tray.ard").first()).toBeVisible({ timeout: 30_000 });
+    await expect(page.getByText("ZZ tray.ard").first()).toBeVisible();
     await page.getByRole("button", { name: "Send for checking" }).click();
     const send = page.getByRole("dialog", { name: "Send for checking" });
     await send.getByLabel("CAD number").fill("ZZ-CAD-7");
@@ -174,7 +171,7 @@ test("a design request goes to the outside designer and back, and they open noth
   }
 
   await ours.goto(`/design-requests/${requestNo}`);
-  await expect(ours.getByText("ZZ-CAD-7")).toBeVisible({ timeout: 30_000 });
+  await expect(ours.getByText("ZZ-CAD-7")).toBeVisible();
   await ours.getByRole("button", { name: "Mark done" }).click();
   await ours
     .getByRole("dialog", { name: "Mark done" })
@@ -188,18 +185,14 @@ test("the warehouse receives and ships without quotes or prices", async ({ brows
   try {
     await page.goto("/");
     const nav = page.getByRole("navigation", { name: "Main" });
-    await expect(nav.getByRole("link", { name: "Items", exact: true })).toBeVisible({
-      timeout: 30_000,
-    });
+    await expect(nav.getByRole("link", { name: "Items", exact: true })).toBeVisible();
     for (const hidden of ["Quotes", "Customers", "Invoices", "Customer prices"]) {
       await expect(nav.getByRole("link", { name: hidden, exact: true })).toHaveCount(0);
     }
     await page.goto("/quotes");
     await expect(page.getByTestId("no-access")).toBeVisible();
     await page.goto("/stock");
-    await expect(page.getByRole("button", { name: "Adjust stock" })).toBeVisible({
-      timeout: 30_000,
-    });
+    await expect(page.getByRole("button", { name: "Adjust stock" })).toBeVisible();
   } finally {
     await page.context().close();
   }

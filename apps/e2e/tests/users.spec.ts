@@ -1,5 +1,7 @@
-import { expect, test } from "@playwright/test";
 import { pageAs, STAFF_STATE, signIn } from "./auth.ts";
+import { expect, SIGNED_OUT, test } from "./fixtures.ts";
+
+test.use({ storageState: SIGNED_OUT });
 
 test.describe("an admin", () => {
   test.use({ storageState: STAFF_STATE });
@@ -141,9 +143,7 @@ test.describe("an admin", () => {
   }) => {
     const page = await pageAs(browser, ["accounts"]);
     await page.goto("/setup/company");
-    await expect(page.getByRole("button", { name: "Add registration" })).toBeEnabled({
-      timeout: 30_000,
-    });
+    await expect(page.getByRole("button", { name: "Add registration" })).toBeEnabled();
     await expect(page.getByRole("button", { name: "Save company details" })).toBeVisible();
     // The note says what they may change, and that the rest needs an admin.
     await expect(page.getByText(/You can change the tax registrations below/)).toBeVisible();

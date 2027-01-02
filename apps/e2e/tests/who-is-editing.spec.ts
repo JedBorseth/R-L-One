@@ -1,12 +1,8 @@
-import { expect, type Page, test } from "@playwright/test";
-import { pageAs, STAFF_STATE } from "./auth.ts";
+import type { Page } from "@playwright/test";
+import { pageAs } from "./auth.ts";
+import { expect, test } from "./fixtures.ts";
 import { newCustomer } from "./quotes-helpers.ts";
 
-/*
- * "… is editing…" (docs/live-updates.md, "Who else is editing"). Without Neon Realtime a
- * browser asks every ten seconds whether anyone started or stopped.
- */
-test.use({ storageState: STAFF_STATE });
 test.describe.configure({ timeout: 120_000 });
 
 const HEARD = { timeout: 30_000 };
@@ -21,8 +17,8 @@ const openEdit = async (page: Page, name: string) => {
   return sheet;
 };
 
-test("shows who else is editing a record until they stop", async ({ page, browser, request }) => {
-  const customer = await newCustomer(request);
+test("shows who else is editing a record until they stop", async ({ page, browser, rpc }) => {
+  const customer = await newCustomer(rpc);
   const path = `/customers/${customer.code}`;
   const sales = await pageAs(browser, ["sales"]);
   for (const each of [page, sales]) {

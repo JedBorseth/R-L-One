@@ -1,24 +1,20 @@
 import { readFile } from "node:fs/promises";
-import { expect, test } from "@playwright/test";
-import { STAFF_STATE } from "./auth.ts";
+import { expect, test } from "./fixtures.ts";
 import { downloadPdf } from "./pdf-text.ts";
 import { newJob } from "./print-helpers.ts";
 
-test.use({ storageState: STAFF_STATE });
 test.describe.configure({ timeout: 120_000 });
 
 /**
  * OrderlineBOX's Delivery Requirements (SOPe017) prints its list (the Delivery Requirements By
  * Date Report) and exports it. Every record is a made-up ZZ one.
  */
-test("delivery requirements export as CSV and print as a PDF list", async ({ page }) => {
+test("delivery requirements export as CSV and print as a PDF list", async ({ page, rpc }) => {
   // An open order line for 1,000 at $1.50, 250 a pallet, due in 10 days.
-  const { code, orderNo } = await newJob(page.request);
+  const { code, orderNo } = await newJob(rpc);
 
   await page.goto(`/despatch/requirements?customer=${code}&value=true`);
-  await expect(page.getByRole("row").filter({ hasText: `PO-${code}` })).toHaveCount(1, {
-    timeout: 30_000,
-  });
+  await expect(page.getByRole("row").filter({ hasText: `PO-${code}` })).toHaveCount(1);
 
   // Export: every field of the row, as a file Excel opens.
   const saved = page.waitForEvent("download");

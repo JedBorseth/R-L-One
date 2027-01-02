@@ -1,31 +1,25 @@
-import { expect, test } from "@playwright/test";
-import { STAFF_STATE } from "./auth.ts";
-import { newJob, rpc, testCode } from "./print-helpers.ts";
+import { expect, test } from "./fixtures.ts";
+import { newJob, testCode } from "./print-helpers.ts";
 
-test.use({ storageState: STAFF_STATE });
 test.describe.configure({ timeout: 120_000 });
 
 /** Empty pallets a driver collected wait for accounts (docs/empty-pallets.md). */
-test("accounts deals with the empty pallets collected on a BOL", async ({ page, request }) => {
-  const { code, woNo } = await newJob(request);
-  await rpc(request, "bookToStock", { woNo, quantity: 250 });
-  const [line] = await rpc<ReadonlyArray<{ salesOrderLineId: number }>>(
-    request,
-    "listDespatchableLines",
-    { customerCode: code },
-  );
-  const { despatchNo } = await rpc<{ despatchNo: number }>(request, "createDespatch", {
+test("accounts deals with the empty pallets collected on a BOL", async ({ page, rpc }) => {
+  const { code, woNo } = await newJob(rpc);
+  await rpc.bookToStock({ woNo, quantity: 250 });
+  const [line] = await rpc.listDespatchableLines({ customerCode: code });
+  const { despatchNo } = await rpc.createDespatch({
     customerCode: code,
     deliveryMethod: "carrier",
     lines: [{ salesOrderLineId: line!.salesOrderLineId, quantity: 250 }],
   });
   const size = `${testCode()} x 48`;
-  await rpc(request, "upsertReferenceCode", {
+  await rpc.upsertReferenceCode({
     kind: "pallet_type",
     code: size,
     description: size,
   });
-  await rpc(request, "recordDeliveryWithoutTrip", {
+  await rpc.recordDeliveryWithoutTrip({
     despatchNo,
     outcome: "delivered",
     receiverName: "ZZ Receiver",
@@ -37,15 +31,15 @@ test("accounts deals with the empty pallets collected on a BOL", async ({ page, 
 
   await page.goto(`/finance/pallets?customer=${code}`);
   const row = page.getByRole("row").filter({ hasText: String(despatchNo) });
-  await expect(row).toContainText(`4 × ${size}`, { timeout: 30_000 });
+  await expect(row).toContainText(`4 × ${size}`);
   // Billed for three, by hand: three of the four earn a credit.
-  const { invoiceNo } = await rpc<{ invoiceNo: number }>(request, "createManualInvoice", {
+  const { invoiceNo } = await rpc.createManualInvoice({
     customerCode: code,
     narrative: "ZZ pallets",
     lines: [{ description: "Pallets", quantity: 3, price: 12.5 }],
   });
   await page.reload();
-  await expect(row).toContainText(`3 at $12.50 from invoice ${invoiceNo}`, { timeout: 30_000 });
+  await expect(row).toContainText(`3 at $12.50 from invoice ${invoiceNo}`);
   await row.getByRole("button", { name: `Deal with pallets on BOL ${despatchNo}` }).click();
   const deal = page.getByRole("dialog", { name: `4 pallets back on BOL ${despatchNo}` });
   const due = deal.getByRole("region", { name: "Credit due" });
@@ -58,7 +52,7 @@ test("accounts deals with the empty pallets collected on a BOL", async ({ page, 
   await expect(page.getByText("No collected pallets are waiting.")).toBeVisible();
 
   await page.goto(`/finance/pallets?customer=${code}&show=done`);
-  await expect(row).toContainText("Not needed: ZZ never charged for", { timeout: 30_000 });
+  await expect(row).toContainText("Not needed: ZZ never charged for");
   await row.getByRole("button", { name: `Put back the pallets on BOL ${despatchNo}` }).click();
   await expect(page.getByText("No pallets collected.")).toBeVisible();
 });

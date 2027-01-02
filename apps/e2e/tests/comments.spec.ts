@@ -1,31 +1,16 @@
-import { type APIRequestContext, expect, test } from "@playwright/test";
-import { STAFF_STATE, signIn } from "./auth.ts";
+import { signIn } from "./auth.ts";
+import { expect, test } from "./fixtures.ts";
 import { newQuote, openQuote, openQuoteTab } from "./quotes-helpers.ts";
 import { testCode } from "./test-codes.ts";
 
-test.use({ storageState: STAFF_STATE });
-
-/** Calls one RPC the way the web app does (JSON over POST /rpc) and returns its value. */
-async function rpc<A>(request: APIRequestContext, tag: string, payload: unknown): Promise<A> {
-  const response = await request.post("/rpc", {
-    data: { _tag: "Request", id: "1", tag, payload, headers: [] },
-  });
-  expect(response.status(), await response.text()).toBe(200);
-  const [message] = (await response.json()) as Array<{
-    exit: { _tag: string; value: A; cause?: unknown };
-  }>;
-  expect(message?.exit._tag, JSON.stringify(message)).toBe("Success");
-  return message?.exit.value as A;
-}
-
 test("comments on a record, mentions someone, and they are notified and reply", async ({
   page,
-  request,
   browser,
+  rpc,
 }) => {
   test.setTimeout(60_000);
   const code = testCode("N");
-  await rpc(request, "createCustomer", { code, name: "ZZ Notify Customer" });
+  await rpc.createCustomer({ code, name: "ZZ Notify Customer" });
 
   // Someone in sales to mention: their name is their email's local part.
   const name = `zz-e2e-mention-${testCode("", 8).toLowerCase()}`;
@@ -34,9 +19,7 @@ test("comments on a record, mentions someone, and they are notified and reply", 
   await signIn(theirs.request, `${name}@rlpackaging.ca`, ["sales"]);
 
   await page.goto(`/customers/${code}`);
-  await expect(page.getByRole("heading", { name: "ZZ Notify Customer" })).toBeVisible({
-    timeout: 30_000,
-  });
+  await expect(page.getByRole("heading", { name: "ZZ Notify Customer" })).toBeVisible();
   await page.getByRole("tab", { name: "Comments", exact: true }).click();
   const thread = page.getByRole("tabpanel", { name: "Comments" });
   await expect(thread.getByText("No comments yet")).toBeVisible();
@@ -58,7 +41,7 @@ test("comments on a record, mentions someone, and they are notified and reply", 
   // They see it on the bell, and opening it takes them to the comment.
   await theirs.goto("/");
   const bell = theirs.getByRole("button", { name: "Notifications (1 unread)" });
-  await expect(bell).toBeVisible({ timeout: 30_000 });
+  await expect(bell).toBeVisible();
   await bell.click();
   const list = theirs.getByRole("list", { name: "Notifications" });
   await expect(list.getByRole("button")).toContainText(
@@ -84,11 +67,8 @@ test("comments on a record, mentions someone, and they are notified and reply", 
   await austin.close();
 });
 
-test("a quote's comments are a tab of it, and a link to one opens it", async ({
-  page,
-  request,
-}) => {
-  const quote = await newQuote(request, { quoteType: "partition" });
+test("a quote's comments are a tab of it, and a link to one opens it", async ({ page, rpc }) => {
+  const quote = await newQuote(rpc, { quoteType: "partition" });
   await openQuote(page, quote);
   const thread = await openQuoteTab(page, "Comments");
   await thread
@@ -130,11 +110,11 @@ test("RL One can be installed as an app", async ({ request }) => {
   expect(await worker.text()).toContain('addEventListener("push"');
 });
 
-test("giving someone a follow-up tells them on the bell", async ({ request, browser }) => {
+test("giving someone a follow-up tells them on the bell", async ({ browser, rpc }) => {
   const code = testCode("F");
-  await rpc(request, "createCustomer", { code, name: "ZZ Follow-up Customer" });
+  await rpc.createCustomer({ code, name: "ZZ Follow-up Customer" });
   const taskType = testCode();
-  await rpc(request, "upsertReferenceCode", {
+  await rpc.upsertReferenceCode({
     kind: "crm_task_type",
     code: taskType,
     description: `ZZ Call ${taskType}`,
@@ -146,7 +126,7 @@ test("giving someone a follow-up tells them on the bell", async ({ request, brow
   const theirs = await context.newPage();
   await signIn(theirs.request, email, ["sales"]);
 
-  await rpc(request, "createCrmTask", {
+  await rpc.createCrmTask({
     customerCode: code,
     taskTypeCode: taskType,
     assignedTo: email,
@@ -156,7 +136,7 @@ test("giving someone a follow-up tells them on the bell", async ({ request, brow
 
   await theirs.goto("/");
   const bell = theirs.getByRole("button", { name: "Notifications (1 unread)" });
-  await expect(bell).toBeVisible({ timeout: 30_000 });
+  await expect(bell).toBeVisible();
   await bell.click();
   const notice = theirs.getByRole("list", { name: "Notifications" }).getByRole("button").first();
   await expect(notice).toContainText(`gave you a follow-up on Customer ${code}`);

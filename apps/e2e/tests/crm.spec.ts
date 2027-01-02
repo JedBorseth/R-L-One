@@ -1,15 +1,14 @@
-import { type APIRequestContext, expect, type Locator, type Page, test } from "@playwright/test";
-import { STAFF_STATE, TEST_EMAIL } from "./auth.ts";
+import type { Locator, Page } from "@playwright/test";
+import { TEST_EMAIL } from "./auth.ts";
 import { businessDaysFromToday } from "./dates.ts";
-import { newCustomer, rpc, testCode } from "./quotes-helpers.ts";
-
-test.use({ storageState: STAFF_STATE });
+import { expect, type Rpc, test } from "./fixtures.ts";
+import { newCustomer, testCode } from "./quotes-helpers.ts";
 
 /** A made-up CRM task type; returns its code and the label the type pickers show. */
-async function newTaskType(request: APIRequestContext) {
+async function newTaskType(rpc: Rpc) {
   const code = testCode();
   const description = `ZZ Call ${code}`;
-  await rpc(request, "upsertReferenceCode", { kind: "crm_task_type", code, description });
+  await rpc.upsertReferenceCode({ kind: "crm_task_type", code, description });
   return { code, option: `${description} (${code})` };
 }
 
@@ -25,11 +24,11 @@ async function choose(page: Page, scope: Locator, label: string, option: string)
   await page.getByRole("option", { name: option, exact: true }).click();
 }
 
-test("opens on your own tasks, with everyone's one click away", async ({ page, request }) => {
-  const type = await newTaskType(request);
-  const customer = await newCustomer(request);
+test("opens on your own tasks, with everyone's one click away", async ({ page, rpc }) => {
+  const type = await newTaskType(rpc);
+  const customer = await newCustomer(rpc);
   const task = (assignedTo: string | null, notes: string) =>
-    rpc(request, "createCrmTask", {
+    rpc.createCrmTask({
       customerCode: customer.code,
       taskTypeCode: type.code,
       // Long overdue: the most urgent are listed first, whatever else is open.
@@ -44,28 +43,26 @@ test("opens on your own tasks, with everyone's one click away", async ({ page, r
 
   await page.goto("/crm");
   const whose = page.getByRole("radiogroup", { name: "Whose tasks" });
-  await expect(page.getByRole("row").filter({ hasText: mine })).toBeVisible({ timeout: 20_000 });
+  await expect(page.getByRole("row").filter({ hasText: mine })).toBeVisible();
   await expect(whose.getByRole("radio", { name: "Mine" })).toBeChecked();
   await expect(page.getByRole("combobox", { name: "Assigned to" })).toHaveValue(TEST_EMAIL);
   await expect(page.getByRole("row").filter({ hasText: nobodys })).toHaveCount(0);
 
   await whose.getByRole("radio", { name: "Everyone" }).click();
-  await expect(page.getByRole("row").filter({ hasText: nobodys })).toBeVisible({ timeout: 20_000 });
+  await expect(page.getByRole("row").filter({ hasText: nobodys })).toBeVisible();
   await expect(page.getByRole("combobox", { name: "Assigned to" })).toHaveValue("");
 });
 
-test("adds, edits and completes a task on the CRM screen", async ({ page, request }) => {
-  const type = await newTaskType(request);
-  const customer = await newCustomer(request);
+test("adds, edits and completes a task on the CRM screen", async ({ page, rpc }) => {
+  const type = await newTaskType(rpc);
+  const customer = await newCustomer(rpc);
   const notes = `ZZ ask about spring volumes ${customer.code}`;
 
   // Only this user's tasks, so the new one is on screen whatever else is open.
   await page.goto(`/crm?assignedTo=${encodeURIComponent(TEST_EMAIL)}`);
   await expect(
     page.getByRole("table").or(page.getByText("No CRM tasks match.")).first(),
-  ).toBeVisible({
-    timeout: 15_000,
-  });
+  ).toBeVisible();
 
   await page.getByRole("button", { name: "New task" }).click();
   const dialog = page.getByRole("dialog", { name: "New task" });
@@ -109,7 +106,7 @@ test("adds, edits and completes a task on the CRM screen", async ({ page, reques
   await expect(followUp).toContainText(type.code);
 
   // A task raised by mistake is deleted outright.
-  await rpc(request, "createCrmTask", {
+  await rpc.createCrmTask({
     customerCode: customer.code,
     taskTypeCode: type.code,
     dueOn: businessDaysFromToday(3),
@@ -131,25 +128,23 @@ test("adds, edits and completes a task on the CRM screen", async ({ page, reques
   await expect(done.getByRole("button", { name: "Task actions" })).toHaveCount(0);
 });
 
-test("manages tasks and logs activity on the customer record", async ({ page, request }) => {
-  const type = await newTaskType(request);
-  const customer = await newCustomer(request);
+test("manages tasks and logs activity on the customer record", async ({ page, rpc }) => {
+  const type = await newTaskType(rpc);
+  const customer = await newCustomer(rpc);
   const outcome = testCode();
-  await rpc(request, "upsertReferenceCode", {
+  await rpc.upsertReferenceCode({
     kind: "outcome",
     code: outcome,
     description: `ZZ Interested ${outcome}`,
   });
-  await rpc(request, "createContact", {
+  await rpc.createContact({
     customerCode: customer.code,
     forename: "Zed",
     surname: "Zzbuyer",
   });
 
   await page.goto(`/customers/${customer.code}`);
-  await expect(page.getByRole("heading", { level: 1, name: customer.name })).toBeVisible({
-    timeout: 15_000,
-  });
+  await expect(page.getByRole("heading", { level: 1, name: customer.name })).toBeVisible();
 
   // CRM tasks: add one with the account filled in, complete it.
   await page.getByRole("tab", { name: /CRM tasks/ }).click();
@@ -205,26 +200,26 @@ test("manages tasks and logs activity on the customer record", async ({ page, re
 
 test("My CRM lists my unapproved items, and completing a task can set its item dead", async ({
   page,
-  request,
+  rpc,
 }) => {
-  const type = await newTaskType(request);
-  const customer = await newCustomer(request);
+  const type = await newTaskType(rpc);
+  const customer = await newCustomer(rpc);
   const lostCode = testCode();
-  await rpc(request, "upsertReferenceCode", {
+  await rpc.upsertReferenceCode({
     kind: "lost_reason",
     code: lostCode,
     description: `ZZ Lost ${lostCode}`,
   });
-  const spec = await rpc<{ specNo: string }>(request, "createSpec", {
+  const spec = await rpc.createSpec({
     customerCode: customer.code,
     description: `ZZ CRM carton ${customer.code}`,
     length16ths: 192,
     width16ths: 160,
     depth16ths: 128,
   });
-  await rpc(request, "setSpecStatus", { specNo: spec.specNo, status: "unapproved" });
+  await rpc.setSpecStatus({ specNo: spec.specNo, status: "unapproved" });
   const notes = `ZZ chase the item ${customer.code}`;
-  await rpc(request, "createCrmTask", {
+  await rpc.createCrmTask({
     customerCode: customer.code,
     taskTypeCode: type.code,
     dueOn: businessDaysFromToday(3),
@@ -235,11 +230,9 @@ test("My CRM lists my unapproved items, and completing a task can set its item d
 
   // The item this user created waits for approval, so My CRM lists it.
   await page.goto(`/crm?assignedTo=${encodeURIComponent(TEST_EMAIL)}`);
-  await expect(page.getByRole("heading", { name: "Unapproved items" })).toBeVisible({
-    timeout: 20_000,
-  });
+  await expect(page.getByRole("heading", { name: "Unapproved items" })).toBeVisible();
   const item = page.getByRole("row").filter({ hasText: `ZZ CRM carton ${customer.code}` });
-  await expect(item).toBeVisible({ timeout: 20_000 });
+  await expect(item).toBeVisible();
 
   // Completing the task sets the item dead with a reason; it leaves the unapproved list.
   const row = page.getByRole("row").filter({ hasText: notes });

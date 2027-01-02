@@ -1,8 +1,5 @@
-import { expect, test } from "@playwright/test";
-import { STAFF_STATE } from "./auth.ts";
+import { expect, test } from "./fixtures.ts";
 import { testCode } from "./quotes-helpers.ts";
-
-test.use({ storageState: STAFF_STATE });
 
 test("adds a flute and changes it", async ({ page }) => {
   const code = testCode(6);

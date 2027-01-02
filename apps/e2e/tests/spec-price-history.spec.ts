@@ -1,9 +1,7 @@
-import { expect, test } from "@playwright/test";
-import { pageAs, STAFF_STATE } from "./auth.ts";
+import { pageAs } from "./auth.ts";
 import { canSeedSql, sql } from "./db.ts";
-import { rpc, testCode } from "./print-helpers.ts";
-
-test.use({ storageState: STAFF_STATE });
+import { expect, test } from "./fixtures.ts";
+import { testCode } from "./print-helpers.ts";
 
 /**
  * The item's quoted price history: rows the quote-letter importer writes straight into
@@ -13,16 +11,16 @@ test.use({ storageState: STAFF_STATE });
 test("the item shows its quoted price history and the increases since", async ({
   page,
   browser,
-  request,
+  rpc,
 }) => {
   test.skip(!canSeedSql, "seeds with SQL: local stack only");
   const code = testCode();
-  await rpc(request, "createCustomer", { code, name: `ZZ Price History ${code}` });
-  const spec = await rpc<{ specNo: string }>(request, "createSpec", {
+  await rpc.createCustomer({ code, name: `ZZ Price History ${code}` });
+  const spec = await rpc.createSpec({
     customerCode: code,
     description: "ZZ quoted carton",
   });
-  const bare = await rpc<{ specNo: string }>(request, "createSpec", {
+  const bare = await rpc.createSpec({
     customerCode: code,
     description: "ZZ never quoted",
   });
@@ -54,9 +52,7 @@ test("the item shows its quoted price history and the increases since", async ({
   const history = page.locator("section", {
     has: page.getByRole("heading", { name: "Price history" }),
   });
-  await expect(history.getByRole("table", { name: "Price history" })).toBeVisible({
-    timeout: 20_000,
-  });
+  await expect(history.getByRole("table", { name: "Price history" })).toBeVisible();
   // Newest first; a USD price shows its Canadian figure too.
   const rows = history.getByRole("row");
   await expect(rows).toHaveCount(4);
@@ -71,9 +67,7 @@ test("the item shows its quoted price history and the increases since", async ({
 
   // An item never quoted has no section.
   await page.goto(`/specs/${bare.specNo}`);
-  await expect(page.getByRole("heading", { name: "Price breaks" })).toBeVisible({
-    timeout: 20_000,
-  });
+  await expect(page.getByRole("heading", { name: "Price breaks" })).toBeVisible();
   await expect(page.getByRole("heading", { name: "Price history" })).toHaveCount(0);
 
   // Staff who don't see prices get the dates and quantities only.
@@ -83,9 +77,7 @@ test("the item shows its quoted price history and the increases since", async ({
     const theirs = shopfloor.locator("section", {
       has: shopfloor.getByRole("heading", { name: "Price history" }),
     });
-    await expect(theirs.getByRole("table", { name: "Price history" })).toBeVisible({
-      timeout: 20_000,
-    });
+    await expect(theirs.getByRole("table", { name: "Price history" })).toBeVisible();
     await expect(theirs.getByRole("columnheader", { name: "Price" })).toHaveCount(0);
     await expect(theirs.getByText("$14.689")).toHaveCount(0);
     await expect(theirs.getByRole("note", { name: "Last priced" })).not.toContainText("increase");

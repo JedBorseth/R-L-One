@@ -1,50 +1,31 @@
-import { type APIRequestContext, expect, type Page, test } from "@playwright/test";
-import { STAFF_STATE } from "./auth.ts";
+import type { Page } from "@playwright/test";
 import { businessDaysFromToday, businessToday, shownDate } from "./dates.ts";
-import { postRpc } from "./post-rpc.ts";
+import { expect, type Rpc, test } from "./fixtures.ts";
 import { createTestMachine } from "./print-helpers.ts";
 import { newTaxCode } from "./quotes-helpers.ts";
 import { restFollows } from "./shipping-helpers.ts";
 import { testCode } from "./test-codes.ts";
 
-test.use({ storageState: STAFF_STATE });
 // Several RPCs and two despatches; a busy dev server can take a while.
 test.describe.configure({ timeout: 180_000 });
 
-/** Calls a staff RPC with the signed-in cookies and returns its success value. */
-async function rpc<A = unknown>(
-  request: APIRequestContext,
-  tag: string,
-  payload: unknown,
-): Promise<A> {
-  const response = await postRpc(request, tag, payload);
-  const body = await response.text();
-  const messages = JSON.parse(body) as Array<{
-    _tag: string;
-    exit?: { _tag: string; value?: unknown };
-  }>;
-  const exit = messages.find((m) => m._tag === "Exit")?.exit;
-  if (exit?._tag !== "Success") throw new Error(`${tag} failed: ${body}`);
-  return exit.value as A;
-}
-
 /** An approved spec of the customer quoted at 2.00 for 500 and 1.50 for 1,000. */
-async function approvedSpec(request: APIRequestContext, customerCode: string, name: string) {
-  const spec = await rpc<{ specNo: string }>(request, "createSpec", {
+async function approvedSpec(rpc: Rpc, customerCode: string, name: string) {
+  const spec = await rpc.createSpec({
     customerCode,
     description: name,
     length16ths: 293,
     width16ths: 200,
     depth16ths: 168,
   });
-  await rpc(request, "setSpecQtyBreaks", {
+  await rpc.setSpecQtyBreaks({
     specNo: spec.specNo,
     breaks: [
       { quantity: 500, priceEach: 2 },
       { quantity: 1000, priceEach: 1.5 },
     ],
   });
-  await rpc(request, "setSpecStatus", { specNo: spec.specNo, status: "approved" });
+  await rpc.setSpecStatus({ specNo: spec.specNo, status: "approved" });
   return spec.specNo;
 }
 
@@ -58,7 +39,7 @@ async function openDespatch(page: Page, orderNo: number) {
   await page.goto("/despatch");
   await expect(page.getByRole("heading", { name: "Shipping", level: 1 })).toBeVisible();
   const search = page.getByPlaceholder("Search lines…");
-  await expect(search).toBeVisible({ timeout: 30_000 });
+  await expect(search).toBeVisible();
   await search.fill(String(orderNo));
 }
 
@@ -92,29 +73,30 @@ async function despatch(
 
 test("one order's lines are made, shipped and invoiced separately, on different days", async ({
   page,
-  request,
+  rpc,
 }) => {
   const code = testCode();
-  await rpc(request, "createCustomer", { code, name: `ZZ Lines ${code}` });
-  const firstSpec = await approvedSpec(request, code, "ZZ outer carton");
-  const secondSpec = await approvedSpec(request, code, "ZZ inner tray");
+  await rpc.createCustomer({ code, name: `ZZ Lines ${code}` });
+  const firstSpec = await approvedSpec(rpc, code, "ZZ outer carton");
+  const secondSpec = await approvedSpec(rpc, code, "ZZ inner tray");
   const firstDue = businessDaysFromToday(-3);
   const secondDue = businessDaysFromToday(4);
-  const created = await rpc<{ order: { orderNo: number } }>(request, "createOrderFromSpec", {
+  const created = await rpc.createOrderFromSpec({
     specNo: firstSpec,
     quantity: 1000,
     dueOn: firstDue,
   });
   const orderNo = created.order.orderNo;
-  const added = await rpc<{ order: { lines: ReadonlyArray<OrderLine> } }>(
-    request,
-    "createOrderFromSpec",
-    { specNo: secondSpec, orderNo, quantity: 500, dueOn: secondDue },
-  );
+  const added = await rpc.createOrderFromSpec({
+    specNo: secondSpec,
+    orderNo,
+    quantity: 500,
+    dueOn: secondDue,
+  });
   // Each line has its own job: book both to stock so they can ship.
   const [line1, line2] = added.order.lines;
-  await rpc(request, "bookToStock", { woNo: line1!.worksOrderNo, quantity: 1000 });
-  await rpc(request, "bookToStock", { woNo: line2!.worksOrderNo, quantity: 500 });
+  await rpc.bookToStock({ woNo: line1!.worksOrderNo, quantity: 1000 });
+  await rpc.bookToStock({ woNo: line2!.worksOrderNo, quantity: 500 });
 
   const dayOne = businessDaysFromToday(-2);
   const dayTwo = businessDaysFromToday(0);
@@ -154,28 +136,24 @@ test("one order's lines are made, shipped and invoiced separately, on different 
 
 test("amends a line's quantity and date, moving its job and re-pricing it", async ({
   page,
-  request,
+  rpc,
 }) => {
   const code = testCode();
-  await rpc(request, "createCustomer", { code, name: `ZZ Amend ${code}` });
-  const specNo = await approvedSpec(request, code, "ZZ amended carton");
+  await rpc.createCustomer({ code, name: `ZZ Amend ${code}` });
+  const specNo = await approvedSpec(rpc, code, "ZZ amended carton");
   const due = businessDaysFromToday(10);
   const newDue = businessDaysFromToday(17);
-  const created = await rpc<{ order: { orderNo: number }; line: OrderLine }>(
-    request,
-    "createOrderFromSpec",
-    { specNo, quantity: 1000, dueOn: due },
-  );
+  const created = await rpc.createOrderFromSpec({ specNo, quantity: 1000, dueOn: due });
   const orderNo = created.order.orderNo;
   const woNo = created.line.worksOrderNo;
-  await rpc(request, "markJobSheetPrinted", { woNo });
-  const machineCode = await createTestMachine(request, { description: "ZZ late press" });
-  const step = await rpc<{ id: number }>(request, "addJobOperation", {
+  await rpc.markJobSheetPrinted({ woNo });
+  const machineCode = await createTestMachine(rpc, { description: "ZZ late press" });
+  const step = await rpc.addJobOperation({
     woNo,
     seq: 10,
     machineCode,
   });
-  await rpc(request, "planOperation", {
+  await rpc.planOperation({
     operationId: step.id,
     plannedOn: businessDaysFromToday(8),
   });
@@ -221,7 +199,7 @@ test("amends a line's quantity and date, moving its job and re-pricing it", asyn
   await expect(history).toContainText(`Job ${woNo} qty 1,000 → 500`);
   await expect(history).toContainText("ZZ customer cut the run");
 
-  const job = await rpc<{ quantity: number; dueOn: string }>(request, "getWorksOrder", { woNo });
+  const job = await rpc.getWorksOrder({ woNo });
   expect(job.quantity).toBe(500);
   expect(job.dueOn).toBe(newDue);
 
@@ -230,19 +208,19 @@ test("amends a line's quantity and date, moving its job and re-pricing it", asyn
   await expect(page.getByText(/is void: quantity changed from 1,000/).first()).toBeVisible();
 });
 
-test("closes the job of a line cut to what has shipped", async ({ page, request }) => {
+test("closes the job of a line cut to what has shipped", async ({ page, rpc }) => {
   const code = testCode();
-  const tax = await newTaxCode(request, 0);
-  await rpc(request, "createCustomer", { code, name: `ZZ Cut ${code}`, taxCode: tax.code });
-  const specNo = await approvedSpec(request, code, "ZZ cut carton");
-  const { order, line } = await rpc<{ order: { orderNo: number }; line: OrderLine }>(
-    request,
-    "createOrderFromSpec",
-    { specNo, quantity: 1000, dueOn: businessDaysFromToday(10) },
-  );
+  const tax = await newTaxCode(rpc, 0);
+  await rpc.createCustomer({ code, name: `ZZ Cut ${code}`, taxCode: tax.code });
+  const specNo = await approvedSpec(rpc, code, "ZZ cut carton");
+  const { order, line } = await rpc.createOrderFromSpec({
+    specNo,
+    quantity: 1000,
+    dueOn: businessDaysFromToday(10),
+  });
   const woNo = line.worksOrderNo;
-  await rpc(request, "bookToStock", { woNo, quantity: 450 });
-  await rpc(request, "createDespatch", {
+  await rpc.bookToStock({ woNo, quantity: 450 });
+  await rpc.createDespatch({
     customerCode: code,
     lines: [{ salesOrderLineId: line.id, quantity: 400 }],
   });
@@ -258,30 +236,23 @@ test("closes the job of a line cut to what has shipped", async ({ page, request 
   await dialog.getByRole("radio", { name: "Keep them as free stock" }).check();
   await dialog.getByRole("button", { name: "Save amendment" }).click();
   await expect(page.getByText(`Job ${woNo} was closed with it.`)).toBeVisible();
-  const job = await rpc<{ status: string }>(request, "getWorksOrder", { woNo });
+  const job = await rpc.getWorksOrder({ woNo });
   expect(job.status).toBe("complete");
 });
 
-test("lines for one item share its price break, and re-price together", async ({
-  page,
-  request,
-}) => {
+test("lines for one item share its price break, and re-price together", async ({ page, rpc }) => {
   const code = testCode();
-  await rpc(request, "createCustomer", { code, name: `ZZ Depots ${code}` });
-  const specNo = await approvedSpec(request, code, "ZZ depot carton");
+  await rpc.createCustomer({ code, name: `ZZ Depots ${code}` });
+  const specNo = await approvedSpec(rpc, code, "ZZ depot carton");
   const due = businessDaysFromToday(10);
-  const { order } = await rpc<{ order: { orderNo: number } }>(request, "createOrderFromSpec", {
+  const { order } = await rpc.createOrderFromSpec({
     specNo,
     quantity: 500,
     dueOn: due,
   });
   const { orderNo } = order;
   const pricesOf = async () => {
-    const saved = await rpc<{ lines: ReadonlyArray<{ status: string; price: number }> }>(
-      request,
-      "getSalesOrder",
-      { orderNo },
-    );
+    const saved = await rpc.getSalesOrder({ orderNo });
     return saved.lines.filter((l) => l.status === "open").map((l) => l.price);
   };
 
@@ -311,11 +282,11 @@ test("lines for one item share its price break, and re-price together", async ({
   expect(await pricesOf()).toEqual([2]);
 });
 
-test("opening a line's menu leaves the columns as they were", async ({ page, request }) => {
+test("opening a line's menu leaves the columns as they were", async ({ page, rpc }) => {
   const code = testCode();
-  await rpc(request, "createCustomer", { code, name: `ZZ Columns ${code}` });
-  const specNo = await approvedSpec(request, code, "ZZ columns carton");
-  const { order } = await rpc<{ order: { orderNo: number } }>(request, "createOrderFromSpec", {
+  await rpc.createCustomer({ code, name: `ZZ Columns ${code}` });
+  const specNo = await approvedSpec(rpc, code, "ZZ columns carton");
+  const { order } = await rpc.createOrderFromSpec({
     specNo,
     quantity: 1000,
     dueOn: businessDaysFromToday(10),

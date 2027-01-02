@@ -1,13 +1,7 @@
-import { type APIRequestContext, expect, type Page, test } from "@playwright/test";
-import { STAFF_STATE } from "./auth.ts";
-import { boardName, newJob, rpc, testCode } from "./print-helpers.ts";
+import type { Page } from "@playwright/test";
+import { expect, type Rpc, test } from "./fixtures.ts";
+import { boardName, newJob, testCode } from "./print-helpers.ts";
 
-/**
- * Close-out checks: the booking that finishes a job is checked against its board, the order,
- * the item's packing and a last-off check (with a photo for a new item), and Reconcile job puts
- * planned against actual and makes the moves in one step.
- */
-test.use({ storageState: STAFF_STATE });
 // The job screen loads several RPCs; a cold dev server can take a while.
 test.describe.configure({ timeout: 120_000 });
 
@@ -22,12 +16,11 @@ interface Job {
   readonly receipts: ReadonlyArray<{ readonly quantity: number; readonly reason: string }>;
 }
 
-const getJob = (request: APIRequestContext, woNo: number) =>
-  rpc<Job>(request, "getWorksOrder", { woNo });
+const getJob = (rpc: Rpc, woNo: number) => rpc.getWorksOrder({ woNo });
 
-async function operator(request: APIRequestContext, code: string) {
+async function operator(rpc: Rpc, code: string) {
   const operatorCode = `ZZOP${code.slice(-4)}`;
-  await rpc(request, "upsertReferenceCode", {
+  await rpc.upsertReferenceCode({
     kind: "operator",
     code: operatorCode,
     description: `ZZ Operator ${code}`,
@@ -37,20 +30,18 @@ async function operator(request: APIRequestContext, code: string) {
 
 async function openJob(page: Page, woNo: number) {
   await page.goto(`/production/${woNo}`);
-  await expect(page.getByRole("heading", { name: `Job ${woNo}` })).toBeVisible({
-    timeout: 30_000,
-  });
-  await expect(page.getByText("Loading…", { exact: true })).toBeHidden({ timeout: 30_000 });
+  await expect(page.getByRole("heading", { name: `Job ${woNo}` })).toBeVisible();
+  await expect(page.getByText("Loading…", { exact: true })).toBeHidden();
 }
 
 test("checks the booking that finishes a job: last-off, photo, and a reason", async ({
   page,
-  request,
+  rpc,
 }) => {
-  const { code, woNo } = await newJob(request);
-  const operatorCode = await operator(request, code);
-  const job = await getJob(request, woNo);
-  await rpc(request, "bookProduction", {
+  const { code, woNo } = await newJob(rpc);
+  const operatorCode = await operator(rpc, code);
+  const job = await getJob(rpc, woNo);
+  await rpc.bookProduction({
     operationId: job.operations[0]!.id,
     goodQty: 1000,
     operatorCode,
@@ -79,15 +70,15 @@ test("checks the booking that finishes a job: last-off, photo, and a reason", as
   await expect(checks).toBeHidden();
   await stock.getByRole("button", { name: "Book to stock" }).click();
   await expect(stock).toBeHidden();
-  const [receipt] = (await getJob(request, woNo)).receipts;
+  const [receipt] = (await getJob(rpc, woNo)).receipts;
   expect(receipt).toMatchObject({ quantity: 1000 });
 });
 
-test("asks why before a short last booking goes to stock", async ({ page, request }) => {
-  const { code, woNo } = await newJob(request);
-  const operatorCode = await operator(request, code);
-  const job = await getJob(request, woNo);
-  await rpc(request, "bookProduction", {
+test("asks why before a short last booking goes to stock", async ({ page, rpc }) => {
+  const { code, woNo } = await newJob(rpc);
+  const operatorCode = await operator(rpc, code);
+  const job = await getJob(rpc, woNo);
+  await rpc.bookProduction({
     operationId: job.operations[0]!.id,
     goodQty: 800,
     operatorCode,
@@ -105,45 +96,45 @@ test("asks why before a short last booking goes to stock", async ({ page, reques
   await stock.getByRole("textbox", { name: "Reason" }).fill("ZZ rest to follow on a rerun");
   await stock.getByRole("button", { name: "Book to stock" }).click();
   await expect(stock).toBeHidden();
-  const [receipt] = (await getJob(request, woNo)).receipts;
+  const [receipt] = (await getJob(rpc, woNo)).receipts;
   expect(receipt).toMatchObject({ quantity: 800, reason: "ZZ rest to follow on a rerun" });
 });
 
 test("reconciles a job: returns unused sheets and corrects the stock count", async ({
   page,
-  request,
+  rpc,
 }) => {
   const code = testCode();
-  const material = await rpc<{ id: number }>(request, "createMaterial", {
+  const material = await rpc.createMaterial({
     grade: `${code}R`,
     description: "ZZ e2e reconcile board",
   });
-  const sheet = await rpc<{ id: number; partNo: string }>(request, "createPart", {
+  const sheet = await rpc.createPart({
     kind: "board",
     materialId: material.id,
     deckle16ths: 480,
     chop16ths: 960,
     sheetCost: 1.25,
   });
-  await rpc(request, "adjustStock", {
+  await rpc.adjustStock({
     partId: sheet.id,
     quantityDelta: 600,
     reasonText: "ZZ e2e board",
     confirmSharedStock: true,
   });
   // 1,000 boxes two up: 500 sheets.
-  const { woNo } = await newJob(request, { stockBoardPartId: sheet.id, numberOutDeckle: 2 });
-  const operatorCode = await operator(request, code);
-  const job = await getJob(request, woNo);
-  await rpc(request, "issueMaterial", { woNo, partId: sheet.id, quantity: 520 });
-  await rpc(request, "bookProduction", {
+  const { woNo } = await newJob(rpc, { stockBoardPartId: sheet.id, numberOutDeckle: 2 });
+  const operatorCode = await operator(rpc, code);
+  const job = await getJob(rpc, woNo);
+  await rpc.issueMaterial({ woNo, partId: sheet.id, quantity: 520 });
+  await rpc.bookProduction({
     operationId: job.operations[0]!.id,
     goodQty: 960,
     scrapQty: 10,
     operatorCode,
     completeOperation: true,
   });
-  await rpc(request, "bookToStock", { woNo, quantity: 960 });
+  await rpc.bookToStock({ woNo, quantity: 960 });
 
   await openJob(page, woNo);
   await page.getByRole("button", { name: "More actions" }).click();
@@ -174,7 +165,7 @@ test("reconciles a job: returns unused sheets and corrects the stock count", asy
     .filter({ has: page.getByRole("heading", { name: "Reconciliations" }) });
   await expect(panel).toContainText("960 → 950");
   await expect(panel).toContainText("ZZ recount at the end of the shift");
-  const after = await getJob(request, woNo);
+  const after = await getJob(rpc, woNo);
   expect(after.boardIssuedQty).toBe(500);
   expect(after.receipts.reduce((sum, r) => sum + r.quantity, 0)).toBe(950);
 });

@@ -1,46 +1,37 @@
-import { expect, test } from "@playwright/test";
-import { STAFF_STATE } from "./auth.ts";
 import { businessDaysFromToday, shownDate } from "./dates.ts";
-import {
-  boardOnFile,
-  newCustomer,
-  newQuote,
-  retirePriceBook,
-  rpc,
-  testCode,
-} from "./quotes-helpers.ts";
+import { expect, test } from "./fixtures.ts";
+import { boardOnFile, newCustomer, newQuote, retirePriceBook, testCode } from "./quotes-helpers.ts";
 
-test.use({ storageState: STAFF_STATE });
 test.describe.configure({ timeout: 90_000 });
 
 /** Prices with a date to come (docs/quoting.md) and what they do to margins. Made-up ZZ data. */
 
 const booksToRetire: Array<string> = [];
 
-test.afterEach(async ({ request }) => {
-  while (booksToRetire.length > 0) await retirePriceBook(request, booksToRetire.pop()!);
+test.afterEach(async ({ rpc }) => {
+  while (booksToRetire.length > 0) await retirePriceBook(rpc, booksToRetire.pop()!);
 });
 
 test("new board prices wait for their date, and show whose margin they take down", async ({
   page,
-  request,
+  rpc,
 }) => {
-  const { grade, book } = await boardOnFile(request);
+  const { grade, book } = await boardOnFile(rpc);
   booksToRetire.push(book);
   const starts = businessDaysFromToday(30);
-  const customer = await newCustomer(request);
-  const quote = await newQuote(request, { quoteType: "slotted", customerCode: customer.code });
-  const { inputs } = await rpc<{ inputs: { board: object } }>(request, "getQuote", {
+  const customer = await newCustomer(rpc);
+  const quote = await newQuote(rpc, { quoteType: "slotted", customerCode: customer.code });
+  const { inputs } = await rpc.getQuote({
     quoteNo: quote.quoteNo,
   });
-  await rpc(request, "saveQuote", {
+  await rpc.saveQuote({
     quoteNo: quote.quoteNo,
     inputs: { ...inputs, board: { ...inputs.board, grade, flute: "C", wall: "SW" } },
   });
 
   await page.goto(`/setup/board-prices?book=${book}`);
   const price = page.getByRole("textbox", { name: `ZZ ${grade} Any` });
-  await expect(price).toHaveValue("150", { timeout: 30_000 });
+  await expect(price).toHaveValue("150");
   await price.fill("300");
   await page.getByLabel("Effective date").fill(starts);
   await page
@@ -68,7 +59,6 @@ test("new board prices wait for their date, and show whose margin they take down
   await page.getByRole("textbox", { name: "Margin under" }).fill("99");
   await expect(affected.getByRole("row").filter({ hasText: customer.name })).toContainText(
     `Quote ${quote.reference}`,
-    { timeout: 30_000 },
   );
 
   await page.getByRole("button", { name: "Show current prices" }).click();
@@ -80,14 +70,11 @@ test("new board prices wait for their date, and show whose margin they take down
   await expect(waiting).toBeHidden();
 });
 
-test("a supplier price change dated ahead waits, and can be cancelled", async ({
-  page,
-  request,
-}) => {
+test("a supplier price change dated ahead waits, and can be cancelled", async ({ page, rpc }) => {
   const code = testCode();
-  await rpc(request, "createSupplier", { code, name: `ZZ Board Mill ${code}` });
-  const material = await rpc<{ id: number }>(request, "createMaterial", { grade: `ZZ ${code} B` });
-  await rpc(request, "upsertSupplierMaterial", {
+  await rpc.createSupplier({ code, name: `ZZ Board Mill ${code}` });
+  const material = await rpc.createMaterial({ grade: `ZZ ${code} B` });
+  await rpc.upsertSupplierMaterial({
     materialId: material.id,
     supplierCode: code,
     bands: [{ fromFt2: 0, toFt2: 99999, pricePerMsf: 100 }],
@@ -101,11 +88,7 @@ test("a supplier price change dated ahead waits, and can be cancelled", async ({
   await page.getByRole("button", { name: "Set change" }).click();
   await expect(page.getByText(`The change for ZZ Board Mill ${code} waits for`)).toBeVisible();
 
-  const [now] = await rpc<ReadonlyArray<{ bands: ReadonlyArray<{ pricePerMsf: number }> }>>(
-    request,
-    "listSupplierMaterials",
-    { supplierCode: code },
-  );
+  const [now] = await rpc.listSupplierMaterials({ supplierCode: code });
   expect(now?.bands.map((b) => b.pricePerMsf)).toEqual([100]);
   const change = page
     .getByRole("table", { name: "Changes", exact: true })
@@ -116,24 +99,24 @@ test("a supplier price change dated ahead waits, and can be cancelled", async ({
   await expect(change).toHaveCount(0);
 });
 
-test("a customer increase leaves out the items picked", async ({ page, request }) => {
-  const customer = await newCustomer(request);
+test("a customer increase leaves out the items picked", async ({ page, rpc }) => {
+  const customer = await newCustomer(rpc);
   const item = async () => {
-    const { specNo } = await rpc<{ specNo: string }>(request, "createSpec", {
+    const { specNo } = await rpc.createSpec({
       customerCode: customer.code,
       description: "ZZ increase item",
       length16ths: 160,
       width16ths: 160,
       depth16ths: 160,
     });
-    await rpc(request, "setSpecQtyBreaks", { specNo, breaks: [{ quantity: 500, priceEach: 2 }] });
-    await rpc(request, "setSpecStatus", { specNo, status: "approved" });
+    await rpc.setSpecQtyBreaks({ specNo, breaks: [{ quantity: 500, priceEach: 2 }] });
+    await rpc.setSpecStatus({ specNo, status: "approved" });
     return specNo;
   };
   const left = await item();
   await item();
   const name = `ZZ left out ${customer.code}`;
-  const { id } = await rpc<{ id: number }>(request, "savePriceIncrease", {
+  const { id } = await rpc.savePriceIncrease({
     kind: "customer",
     name,
     effectiveDate: "2099-01-01",
@@ -141,7 +124,7 @@ test("a customer increase leaves out the items picked", async ({ page, request }
     customers: [{ customerCode: customer.code, pct: 10, reason: "" }],
   });
   await page.goto(`/price-increases/${id}`);
-  await expect(page.getByRole("heading", { name, level: 1 })).toBeVisible({ timeout: 30_000 });
+  await expect(page.getByRole("heading", { name, level: 1 })).toBeVisible();
   const raised = page
     .locator("section")
     .filter({ has: page.getByRole("heading", { name: "Impact by customer" }) })
@@ -158,5 +141,5 @@ test("a customer increase leaves out the items picked", async ({ page, request }
   await expect(page.getByRole("group", { name: "Items left out" })).toContainText(left);
   await page.getByRole("button", { name: "Save draft" }).click();
   await expect(raised).toHaveText("1");
-  await rpc(request, "deletePriceIncrease", { id });
+  await rpc.deletePriceIncrease({ id });
 });

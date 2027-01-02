@@ -1,9 +1,6 @@
-import { expect, test } from "@playwright/test";
-import { STAFF_STATE } from "./auth.ts";
 import { businessDaysFromToday, businessToday } from "./dates.ts";
-import { newCustomer, newQuote, openQuote, openQuoteTab, rpc } from "./quotes-helpers.ts";
-
-test.use({ storageState: STAFF_STATE });
+import { expect, test } from "./fixtures.ts";
+import { newCustomer, newQuote, openQuote, openQuoteTab } from "./quotes-helpers.ts";
 
 interface Break {
   readonly quantity: number;
@@ -19,33 +16,33 @@ interface QuoteRead {
 const roundUnit = (v: number) => Math.round((v + Number.EPSILON) * 1000) / 1000;
 
 const increasesToUndo: Array<number> = [];
-test.afterAll(async ({ request }) => {
+test.afterAll(async ({ rpc }) => {
   for (const id of increasesToUndo) {
-    await rpc(request, "undoPriceIncrease", { id }).catch(() => undefined);
+    await rpc.undoPriceIncrease({ id }).catch(() => undefined);
   }
 });
 
 test("requotes a sent quote with the customer's price increase, and tags the version approved", async ({
   page,
-  request,
+  rpc,
 }) => {
   test.slow();
-  const customer = await newCustomer(request);
-  const quote = await newQuote(request, {
+  const customer = await newCustomer(rpc);
+  const quote = await newQuote(rpc, {
     quoteType: "partition",
     customerCode: customer.code,
     title: "ZZ history",
   });
   // Quoted a month ago and sent; an increase for this customer took effect today.
-  await rpc(request, "saveQuote", {
+  await rpc.saveQuote({
     quoteNo: quote.quoteNo,
     quoteDate: businessDaysFromToday(-30),
   });
-  const sent = await rpc<QuoteRead>(request, "sendQuote", {
+  const sent = await rpc.sendQuote({
     quoteNo: quote.quoteNo,
     recipients: ["zz.buyer@example.com"],
   });
-  const increase = await rpc<{ id: number }>(request, "savePriceIncrease", {
+  const increase = await rpc.savePriceIncrease({
     kind: "customer",
     name: `ZZ requote increase ${customer.code}`,
     effectiveDate: businessToday(),
@@ -53,7 +50,7 @@ test("requotes a sent quote with the customer's price increase, and tags the ver
     customers: [{ customerCode: customer.code, pct: 10, reason: "" }],
   });
   increasesToUndo.push(increase.id);
-  await rpc(request, "applyPriceIncrease", { id: increase.id });
+  await rpc.applyPriceIncrease({ id: increase.id });
 
   await openQuote(page, quote);
   const banner = page.getByRole("note", { name: "Price increase since this quote" });
@@ -75,7 +72,7 @@ test("requotes a sent quote with the customer's price increase, and tags the ver
 
   // The new version starts at the prices sent plus 10%, each rounded as a unit price.
   const v2No = Number(new URL(page.url()).pathname.split("/").pop());
-  const v2 = await rpc<QuoteRead>(request, "getQuote", { quoteNo: v2No });
+  const v2 = await rpc.getQuote({ quoteNo: v2No });
   const sentPrices = sent.breaks.filter((b) => b.quantity > 0);
   expect(sentPrices.length).toBeGreaterThan(0);
   expect(v2.breaks.filter((b) => b.quantity > 0).map((b) => b.unitPrice)).toEqual(
@@ -83,8 +80,8 @@ test("requotes a sent quote with the customer's price increase, and tags the ver
   );
 
   // Once the customer approves v2, the history tints and tags it on every version.
-  await rpc(request, "sendQuote", { quoteNo: v2No, recipients: [] });
-  await rpc(request, "setQuoteStatus", { quoteNo: v2No, status: "won" });
+  await rpc.sendQuote({ quoteNo: v2No, recipients: [] });
+  await rpc.setQuoteStatus({ quoteNo: v2No, status: "won" });
   await openQuote(page, quote);
   await openQuoteTab(page, "History");
   const versions = page.getByRole("list", { name: "Versions" }).getByRole("listitem");

@@ -1,18 +1,18 @@
-import { expect, test } from "@playwright/test";
-import { STAFF_STATE } from "./auth.ts";
+import { expect, test } from "./fixtures.ts";
 import {
   chooseInvoiceCustomer,
   openManualInvoice,
   pickInvoiceLineItem,
 } from "./invoice-helpers.ts";
-import { rpc } from "./print-helpers.ts";
 import { testCode } from "./test-codes.ts";
 
-test.use({ storageState: STAFF_STATE });
 // Loads the invoice register (a year of invoices) on a shared dev stack.
 test.setTimeout(60_000);
 
-test("bills a charge item on a manual invoice, charged to its income account", async ({ page }) => {
+test("bills a charge item on a manual invoice, charged to its income account", async ({
+  page,
+  rpc,
+}) => {
   const accountCode = testCode("IA");
   const chargeCode = testCode("CH");
 
@@ -38,7 +38,7 @@ test("bills a charge item on a manual invoice, charged to its income account", a
   await page.getByRole("option", { name: picked }).click();
   await expect(pallets).toContainText(picked);
   await page.reload();
-  await expect(pallets).toContainText(picked, { timeout: 20_000 });
+  await expect(pallets).toContainText(picked);
   await pallets.click();
   await page.getByRole("option", { name: /^The default/ }).click();
   await expect(pallets).toContainText("The default");
@@ -50,11 +50,7 @@ test("bills a charge item on a manual invoice, charged to its income account", a
   // Saved, the box starts again from what the server has.
   await expect
     .poll(async () => {
-      const rules = await rpc<ReadonlyArray<{ appliesTo: string; assetAccount: string }>>(
-        page.request,
-        "listIncomeAccountRules",
-        null,
-      );
+      const rules = await rpc.listIncomeAccountRules(null);
       return rules.find((r) => r.appliesTo === "supplies")?.assetAccount;
     })
     .toBe(accountCode);
@@ -75,14 +71,14 @@ test("bills a charge item on a manual invoice, charged to its income account", a
 
   // Picking it on a manual invoice line fills the line and its account.
   const customer = testCode();
-  await rpc(page.request, "createCustomer", {
+  await rpc.createCustomer({
     code: customer,
     name: `ZZ Charge Item ${customer}`,
     addressLines: ["1 Test Lane"],
     postcode: "Z0Z 0Z0",
   });
   await page.goto("/invoices");
-  await expect(page.getByRole("table")).toBeVisible({ timeout: 20_000 });
+  await expect(page.getByRole("table")).toBeVisible();
   await openManualInvoice(page);
   const dialog = page.getByRole("dialog", { name: "New manual invoice" });
   await chooseInvoiceCustomer(page, dialog, customer);
@@ -98,11 +94,9 @@ test("bills a charge item on a manual invoice, charged to its income account", a
   await expect(dialog.getByTestId("manual-invoice-total")).toContainText("25.00");
 
   await dialog.getByRole("button", { name: /^(Raise|Create) invoice$/ }).click();
-  await expect(dialog).toBeHidden({ timeout: 15_000 });
+  await expect(dialog).toBeHidden();
   const sheet = page.getByRole("dialog");
-  await expect(sheet.getByRole("heading", { name: /^Manual invoice \d+/ })).toBeVisible({
-    timeout: 15_000,
-  });
+  await expect(sheet.getByRole("heading", { name: /^Manual invoice \d+/ })).toBeVisible();
   await expect(sheet.getByText("ZZ tariff charge")).toBeVisible();
   // Staff see the account the line is charged to; the printed invoice never shows it.
   await expect(sheet.getByRole("columnheader", { name: "Account" })).toBeVisible();

@@ -1,15 +1,7 @@
-import { expect, type Page, test } from "@playwright/test";
-import { STAFF_STATE } from "./auth.ts";
+import type { Page } from "@playwright/test";
+import { expect, test } from "./fixtures.ts";
 import { newQuote, openQuote } from "./quotes-helpers.ts";
 import { scoreField } from "./score-helpers.ts";
-
-/**
- * The quote editor's score editor (Trello card 50): Edit item's score editor in a dialog from
- * the Box section, its scores kept on the quote in place of the worked-out ones and shown in
- * the mill scores line, with a way back. Made-up ZZ data only.
- */
-
-test.use({ storageState: STAFF_STATE });
 
 /** The mill score parts the Box section shows ("4.625 – 13.375 – 4.5625 in"). */
 async function millScores(page: Page) {
@@ -22,9 +14,9 @@ async function millScores(page: Page) {
 
 test("scores set in the quote's score editor show in the mill scores line and are kept", async ({
   page,
-  request,
+  rpc,
 }) => {
-  const quote = await newQuote(request, { quoteType: "slotted", title: "ZZ score editor" });
+  const quote = await newQuote(rpc, { quoteType: "slotted", title: "ZZ score editor" });
   await openQuote(page, quote);
   const worked = await millScores(page);
   expect(worked).toHaveLength(3);

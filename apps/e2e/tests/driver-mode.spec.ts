@@ -1,10 +1,10 @@
-import { expect, type Locator, type Page, test } from "@playwright/test";
-import { emailForRoles, pageAs, STAFF_STATE } from "./auth.ts";
+import type { Locator, Page } from "@playwright/test";
+import { emailForRoles, pageAs } from "./auth.ts";
 import { businessDaysFromToday, shownDate } from "./dates.ts";
-import { rpc, testCode } from "./print-helpers.ts";
+import { expect, test } from "./fixtures.ts";
+import { testCode } from "./print-helpers.ts";
 import { delivery, testDate } from "./transport-helpers.ts";
 
-test.use({ storageState: STAFF_STATE });
 test.describe.configure({ timeout: 180_000 });
 
 /** A 1×1 PNG, standing in for the camera. */
@@ -32,20 +32,16 @@ async function sign(page: Page, pad: Locator) {
 test("a driver sees their stops on a phone and signs for deliveries, even offline", async ({
   browser,
   page: office,
-  request,
+  rpc,
 }) => {
   // The driver signs in with their own work account; the office links it to their driver.
   const email = emailForRoles(["driver"]);
-  const drivers = await rpc<ReadonlyArray<{ code: string; email: string | null }>>(
-    request,
-    "listDrivers",
-    { includeInactive: true },
-  );
+  const drivers = await rpc.listDrivers({ includeInactive: true });
   const driverCode = drivers.find((d) => d.email === email)?.code ?? testCode().slice(0, 8);
-  await rpc(request, "saveDriver", { code: driverCode, name: "ZZ Phone Driver", email });
-  await rpc(request, "setDriverActive", { code: driverCode, active: true });
+  await rpc.saveDriver({ code: driverCode, name: "ZZ Phone Driver", email });
+  await rpc.setDriverActive({ code: driverCode, active: true });
   const truckCode = testCode().slice(0, 8);
-  await rpc(request, "saveTruck", {
+  await rpc.saveTruck({
     code: truckCode,
     name: `ZZ Truck ${truckCode}`,
     floorSpots: 10,
@@ -53,25 +49,25 @@ test("a driver sees their stops on a phone and signs for deliveries, even offlin
     usualDriverCode: driverCode,
   });
   const palletSize = `${testCode()} x 48`;
-  await rpc(request, "upsertPalletSize", {
+  await rpc.upsertPalletSize({
     code: palletSize,
     description: palletSize,
     stocked: true,
   });
   const date = testDate();
   const first = await delivery(
-    request,
+    rpc,
     date,
     { lat: 49.1, lng: -122.3 },
     { callAheadNote: "Ring the ZZ dock 30 min out", phone: "604-555-0142" },
   );
   const second = await delivery(
-    request,
+    rpc,
     date,
     { lat: 49.2, lng: -122.4 },
     { site: { name: "ZZ Dock", phone: "604-555-0143 313", contactName: "ZZ Dana Dock" } },
   );
-  const trip = await rpc<{ tripNo: number }>(request, "createTrip", {
+  const trip = await rpc.createTrip({
     tripDate: today(),
     truckCode,
     despatchNos: [first.despatchNo, second.despatchNo],
@@ -112,7 +108,7 @@ test("a driver sees their stops on a phone and signs for deliveries, even offlin
     const called = stop1.getByRole("checkbox", { name: `Called ${first.name}` });
     await page.context().setOffline(true);
     await called.click();
-    await expect(page.getByText(/The call was not recorded/)).toBeVisible({ timeout: 30_000 });
+    await expect(page.getByText(/The call was not recorded/)).toBeVisible();
     await expect(called).not.toBeChecked();
     await page.context().setOffline(false);
     await called.check();
@@ -161,10 +157,7 @@ test("a driver sees their stops on a phone and signs for deliveries, even offlin
     await expect(page.getByText("Signed and sent to the office.")).toBeVisible();
 
     // It is on the despatch, and the receipt is its proof of delivery.
-    const despatch = await rpc<{
-      delivery: { outcome: string; receiverName: string } | null;
-      proofOfDelivery: { fileName: string; contentType: string } | null;
-    }>(request, "getDespatch", { despatchNo: first.despatchNo });
+    const despatch = await rpc.getDespatch({ despatchNo: first.despatchNo });
     expect(despatch.delivery).toMatchObject({ outcome: "short", receiverName: "ZZ Receiver" });
     expect(despatch.proofOfDelivery).toMatchObject({
       fileName: `delivery-${first.despatchNo}.jpg`,
@@ -220,7 +213,7 @@ test("a driver sees their stops on a phone and signs for deliveries, even offlin
     for (const address of ["/driver", "/"]) {
       await page.goto(address);
       await expect(page).toHaveURL(/\/driver$/);
-      await expect(page.getByText("No connection.")).toBeVisible({ timeout: 30_000 });
+      await expect(page.getByText("No connection.")).toBeVisible();
       await expect(
         page.getByText(/are kept on this phone and sent when there is signal/),
       ).toBeVisible();
@@ -238,7 +231,7 @@ test("a driver sees their stops on a phone and signs for deliveries, even offlin
     await expect(page.getByRole("listitem", { name: `Stop 2: ${second.name}` })).toContainText(
       "signed by ZZ Second Receiver",
     );
-    const done = await rpc<{ status: string }>(request, "getTrip", { tripNo: trip.tripNo });
+    const done = await rpc.getTrip({ tripNo: trip.tripNo });
     expect(done.status).toBe("done");
 
     // The office sees what the driver recorded on the BOL.
@@ -249,27 +242,23 @@ test("a driver sees their stops on a phone and signs for deliveries, even offlin
     await expect(record).toContainText("ZZ one pallet short");
     await expect(record).toContainText("200 of 250 arrived");
     await expect(record).toContainText(`Empty pallets collected: 4 × ${palletSize}`);
-    const sizes = await rpc<ReadonlyArray<{ code: string; onHand: number }>>(
-      request,
-      "listPalletSizes",
-      {},
-    );
+    const sizes = await rpc.listPalletSizes({});
     expect(sizes.find((s) => s.code === palletSize)?.onHand).toBe(4);
     await expect(office.getByText(`delivery-${first.despatchNo}.jpg`)).toBeVisible();
   } finally {
     await page.context().close();
-    await rpc(request, "setTruckActive", { code: truckCode, active: false });
+    await rpc.setTruckActive({ code: truckCode, active: false });
   }
 });
 
 test("a driver is told a load was refused, or that the office cancelled it", async ({
   page,
-  request,
+  rpc,
 }) => {
   const driverCode = testCode().slice(0, 8);
   const truckCode = testCode().slice(0, 8);
-  await rpc(request, "saveDriver", { code: driverCode, name: `ZZ Driver ${driverCode}` });
-  await rpc(request, "saveTruck", {
+  await rpc.saveDriver({ code: driverCode, name: `ZZ Driver ${driverCode}` });
+  await rpc.saveTruck({
     code: truckCode,
     name: `ZZ Truck ${truckCode}`,
     floorSpots: 10,
@@ -277,9 +266,9 @@ test("a driver is told a load was refused, or that the office cancelled it", asy
     usualDriverCode: driverCode,
   });
   const date = testDate();
-  const refused = await delivery(request, date, { lat: 49.1, lng: -122.3 });
-  const cancelled = await delivery(request, date, { lat: 49.2, lng: -122.4 });
-  await rpc(request, "createTrip", {
+  const refused = await delivery(rpc, date, { lat: 49.1, lng: -122.3 });
+  const cancelled = await delivery(rpc, date, { lat: 49.2, lng: -122.4 });
+  await rpc.createTrip({
     tripDate: date,
     truckCode,
     despatchNos: [refused.despatchNo, cancelled.despatchNo],
@@ -302,24 +291,24 @@ test("a driver is told a load was refused, or that the office cancelled it", asy
     form = page.getByRole("region", { name: `Deliver to ${cancelled.name}` });
     await form.getByLabel("Received by").fill("ZZ Receiver");
     await sign(page, form.getByLabel(/^Signature: sign/));
-    await rpc(request, "cancelDespatch", { despatchNo: cancelled.despatchNo, reason: "ZZ test" });
+    await rpc.cancelDespatch({ despatchNo: cancelled.despatchNo, reason: "ZZ test" });
     await form.getByRole("button", { name: "Confirm delivery" }).click();
     await expect(page.getByRole("heading", { name: "Not taken" })).toBeVisible();
     await expect(page.getByText("Call the office before you leave the goods.")).toBeVisible();
     await expect(page.getByText("It goes to the office by itself")).toBeHidden();
   } finally {
-    await rpc(request, "setTruckActive", { code: truckCode, active: false });
+    await rpc.setTruckActive({ code: truckCode, active: false });
   }
 });
 
 test("a load that comes back goes on another trip, and what was recorded can be changed", async ({
   page,
-  request,
+  rpc,
 }) => {
   const driverCode = testCode().slice(0, 8);
   const truckCode = testCode().slice(0, 8);
-  await rpc(request, "saveDriver", { code: driverCode, name: `ZZ Driver ${driverCode}` });
-  await rpc(request, "saveTruck", {
+  await rpc.saveDriver({ code: driverCode, name: `ZZ Driver ${driverCode}` });
+  await rpc.saveTruck({
     code: truckCode,
     name: `ZZ Truck ${truckCode}`,
     floorSpots: 10,
@@ -336,9 +325,9 @@ test("a load that comes back goes on another trip, and what was recorded can be 
     if (!body?.includes('"sentAt"')) return route.fallback();
     await route.continue({ postData: body.replace(/,"sentAt":"[^"]*"/g, "") });
   });
-  const drop = await delivery(request, date, { lat: 49.1, lng: -122.3 });
+  const drop = await delivery(rpc, date, { lat: 49.1, lng: -122.3 });
   const newTrip = () =>
-    rpc<{ tripNo: number }>(request, "createTrip", {
+    rpc.createTrip({
       tripDate: date,
       truckCode,
       despatchNos: [drop.despatchNo],
@@ -361,7 +350,6 @@ test("a load that comes back goes on another trip, and what was recorded can be 
     await page.goto("/trips/schedule?view=board");
     await expect(page.getByRole("region", { name: "Came back undelivered" })).toContainText(
       `BOL ${drop.despatchNo} · ${drop.name} · Customer closed`,
-      { timeout: 30_000 },
     );
     await page.goto(`/trips?date=${date}`);
     await expect(
@@ -380,7 +368,6 @@ test("a load that comes back goes on another trip, and what was recorded can be 
     const moved = page.getByRole("region", { name: `Deliver to ${drop.name}` });
     await expect(moved.getByRole("alert")).toContainText(
       `It is on RT-${second.tripNo} now: deliver it there.`,
-      { timeout: 30_000 },
     );
     await expect(moved.getByRole("button", { name: "Confirm delivery" })).toBeDisabled();
     await moved.getByRole("button", { name: "All stops" }).click();
@@ -403,7 +390,7 @@ test("a load that comes back goes on another trip, and what was recorded can be 
     await expect(attempt).toContainText("Customer closed");
 
     // Signed for on the second trip, by the wrong name: put right in driver mode.
-    await rpc(request, "recordDelivery", {
+    await rpc.recordDelivery({
       tripNo: second.tripNo,
       despatchNo: drop.despatchNo,
       outcome: "delivered",
@@ -445,18 +432,15 @@ test("a load that comes back goes on another trip, and what was recorded can be 
       earlier.getByRole("listitem").filter({ hasText: "ZZ customer phoned" }),
     ).toContainText("Received by ZZ Right Name");
   } finally {
-    await rpc(request, "setTruckActive", { code: truckCode, active: false });
+    await rpc.setTruckActive({ code: truckCode, active: false });
   }
 });
 
-test("a trip still out at midnight stays on the phone until it is done", async ({
-  page,
-  request,
-}) => {
+test("a trip still out at midnight stays on the phone until it is done", async ({ page, rpc }) => {
   const driverCode = testCode().slice(0, 8);
   const truckCode = testCode().slice(0, 8);
-  await rpc(request, "saveDriver", { code: driverCode, name: `ZZ Driver ${driverCode}` });
-  await rpc(request, "saveTruck", {
+  await rpc.saveDriver({ code: driverCode, name: `ZZ Driver ${driverCode}` });
+  await rpc.saveTruck({
     code: truckCode,
     name: `ZZ Truck ${truckCode}`,
     floorSpots: 10,
@@ -464,20 +448,20 @@ test("a trip still out at midnight stays on the phone until it is done", async (
     usualDriverCode: driverCode,
   });
   const yesterday = businessDaysFromToday(-1);
-  const drop = await delivery(request, yesterday, { lat: 49.1, lng: -122.3 });
-  const trip = await rpc<{ tripNo: number }>(request, "createTrip", {
+  const drop = await delivery(rpc, yesterday, { lat: 49.1, lng: -122.3 });
+  const trip = await rpc.createTrip({
     tripDate: yesterday,
     truckCode,
     despatchNos: [drop.despatchNo],
   });
   // One of yesterday's that never left is still the driver's to do.
-  const waiting = await delivery(request, yesterday, { lat: 49.1, lng: -122.3 });
-  const notStarted = await rpc<{ tripNo: number }>(request, "createTrip", {
+  const waiting = await delivery(rpc, yesterday, { lat: 49.1, lng: -122.3 });
+  const notStarted = await rpc.createTrip({
     tripDate: yesterday,
     truckCode,
     despatchNos: [waiting.despatchNo],
   });
-  await rpc(request, "setTripStatus", { tripNo: trip.tripNo, status: "dispatched" });
+  await rpc.setTripStatus({ tripNo: trip.tripNo, status: "dispatched" });
   try {
     // The office's new day doesn't lose sight of it.
     const office = await page.context().newPage();
@@ -485,14 +469,12 @@ test("a trip still out at midnight stays on the phone until it is done", async (
     const left = office.getByRole("region", { name: "Left from earlier days" });
     await expect(left.getByRole("listitem").first()).toContainText(
       new RegExp(`From ${shownDate(yesterday)}: .*trips? still out, .*trips? not started`),
-      { timeout: 30_000 },
     );
     await left.getByRole("link", { name: `From ${shownDate(yesterday)}` }).click();
     await expect(office.getByRole("article", { name: `RT-${trip.tripNo}` })).toBeVisible();
     await office.goto("/trips/schedule?view=board");
     await expect(office.getByRole("region", { name: "Left from earlier days" })).toContainText(
       `From ${shownDate(yesterday)}`,
-      { timeout: 30_000 },
     );
     await office.close();
 
@@ -500,7 +482,7 @@ test("a trip still out at midnight stays on the phone until it is done", async (
     await page.clock.install({ time: new Date(`${businessDaysFromToday(0)}T06:55:00Z`) });
     await page.goto(`/driver?driver=${driverCode}`);
     const section = page.getByRole("region", { name: `RT-${trip.tripNo}` });
-    await expect(section).toContainText(`from ${shownDate(yesterday)}`, { timeout: 30_000 });
+    await expect(section).toContainText(`from ${shownDate(yesterday)}`);
     await expect(page.getByRole("region", { name: `RT-${notStarted.tripNo}` })).toContainText(
       `from ${shownDate(yesterday)}: not started`,
     );
@@ -523,16 +505,12 @@ test("a trip still out at midnight stays on the phone until it is done", async (
     await expect(section).toContainText("All delivered");
 
     // Stamped by the office's clock, not the phone's.
-    const { delivery: record } = await rpc<{ delivery: { capturedAt: string } | null }>(
-      request,
-      "getDespatch",
-      { despatchNo: drop.despatchNo },
-    );
+    const { delivery: record } = await rpc.getDespatch({ despatchNo: drop.despatchNo });
     expect(Math.abs(Date.parse(record!.capturedAt) - pressed)).toBeLessThan(120_000);
   } finally {
-    await rpc(request, "deleteTrip", { tripNo: notStarted.tripNo });
-    await rpc(request, "cancelDespatch", { despatchNo: waiting.despatchNo, reason: "ZZ test" });
-    await rpc(request, "setTruckActive", { code: truckCode, active: false });
+    await rpc.deleteTrip({ tripNo: notStarted.tripNo });
+    await rpc.cancelDespatch({ despatchNo: waiting.despatchNo, reason: "ZZ test" });
+    await rpc.setTruckActive({ code: truckCode, active: false });
   }
 });
 

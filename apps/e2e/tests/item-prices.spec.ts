@@ -1,19 +1,12 @@
-import { type APIRequestContext, expect, test } from "@playwright/test";
-import { STAFF_STATE } from "./auth.ts";
-import { rpc, testCode } from "./quotes-helpers.ts";
-
-/**
- * Prices per 1,000 keep their cents, a price increase moves them by the % it says, and two
- * people on one draft don't undo each other.
- */
-test.use({ storageState: STAFF_STATE });
+import { expect, type Rpc, test } from "./fixtures.ts";
+import { testCode } from "./quotes-helpers.ts";
 
 /** A customer with one item sold per 1,000, pending, with `price` per 1,000 from 5,000 up. */
-async function newItemPerThousand(request: APIRequestContext, price?: number) {
+async function newItemPerThousand(rpc: Rpc, price?: number) {
   const code = testCode();
   const name = `ZZ Prices ${code}`;
-  await rpc(request, "createCustomer", { code, name, accountType: "customer" });
-  const { specNo } = await rpc<{ specNo: string }>(request, "createSpec", {
+  await rpc.createCustomer({ code, name, accountType: "customer" });
+  const { specNo } = await rpc.createSpec({
     customerCode: code,
     description: `ZZ item ${code}`,
     length16ths: 160,
@@ -22,21 +15,17 @@ async function newItemPerThousand(request: APIRequestContext, price?: number) {
     priceUnitCode: "THO",
   });
   if (price !== undefined) {
-    await rpc(request, "setSpecQtyBreaks", {
+    await rpc.setSpecQtyBreaks({
       specNo,
       breaks: [{ quantity: 5000, priceEach: price / 1000 }],
     });
-    await rpc(request, "setSpecStatus", { specNo, status: "approved" });
+    await rpc.setSpecStatus({ specNo, status: "approved" });
   }
   return { code, name, specNo };
 }
 
-const newDraft = (
-  request: APIRequestContext,
-  customers: ReadonlyArray<{ readonly code: string }>,
-  pct: number,
-) =>
-  rpc<{ id: number; name: string }>(request, "savePriceIncrease", {
+const newDraft = (rpc: Rpc, customers: ReadonlyArray<{ readonly code: string }>, pct: number) =>
+  rpc.savePriceIncrease({
     kind: "customer",
     name: `ZZ increase ${testCode()}`,
     effectiveDate: "2034-02-01",
@@ -44,8 +33,8 @@ const newDraft = (
     customers: customers.map((c) => ({ customerCode: c.code, pct, reason: "" })),
   });
 
-test("a price per 1,000 is kept to the cent", async ({ page, request }) => {
-  const { specNo } = await newItemPerThousand(request);
+test("a price per 1,000 is kept to the cent", async ({ page, rpc }) => {
+  const { specNo } = await newItemPerThousand(rpc);
   await page.goto(`/specs/${specNo}`);
   const panel = page
     .locator("section")
@@ -67,9 +56,9 @@ test("a price per 1,000 is kept to the cent", async ({ page, request }) => {
 
 test("a price below cost is asked about before it is saved and before approval", async ({
   page,
-  request,
+  rpc,
 }) => {
-  const { specNo } = await newItemPerThousand(request);
+  const { specNo } = await newItemPerThousand(rpc);
   await page.goto(`/specs/${specNo}`);
   const panel = page
     .locator("section")
@@ -100,10 +89,10 @@ test("a price below cost is asked about before it is saved and before approval",
 
 test("a draft increase someone else changed is not saved over, and leaving one asks", async ({
   page,
-  request,
+  rpc,
 }) => {
-  const customer = await newItemPerThousand(request, 10.4);
-  const { id, name } = await newDraft(request, [customer], 5);
+  const customer = await newItemPerThousand(rpc, 10.4);
+  const { id, name } = await newDraft(rpc, [customer], 5);
   const defaultPct = page.getByRole("textbox", { name: "Default increase" });
   const save = page.getByRole("button", { name: "Save draft" });
 
@@ -113,7 +102,7 @@ test("a draft increase someone else changed is not saved over, and leaving one a
   await expect(save).toBeEnabled();
 
   // A colleague saves 8% while this one is being typed in.
-  await rpc(request, "savePriceIncrease", {
+  await rpc.savePriceIncrease({
     id,
     kind: "customer",
     name,

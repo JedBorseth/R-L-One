@@ -1,5 +1,5 @@
-import { expect, test } from "@playwright/test";
-import { pageAs, STAFF_STATE } from "./auth.ts";
+import { pageAs } from "./auth.ts";
+import { expect, test } from "./fixtures.ts";
 import { drawnRow } from "./long-table.ts";
 import {
   newCustomer,
@@ -7,23 +7,15 @@ import {
   openQuote,
   openQuoteTab,
   pricePanel,
-  rpc,
   testCode,
 } from "./quotes-helpers.ts";
 
-/**
- * What quoting and setup look like to roles that can't change them or see costs: made-up ZZ
- * records set up as the admin test user, then viewed with `pageAs`.
- */
-
-test.use({ storageState: STAFF_STATE });
-
 test("read-only staff see a quote's overview, without prices or edit buttons", async ({
   browser,
-  request,
+  rpc,
 }) => {
-  const customer = await newCustomer(request);
-  const quote = await newQuote(request, {
+  const customer = await newCustomer(rpc);
+  const quote = await newQuote(rpc, {
     quoteType: "partition",
     customerCode: customer.code,
     title: `ZZ access ${testCode()}`,
@@ -55,9 +47,9 @@ test("read-only staff see a quote's overview, without prices or edit buttons", a
   }
 });
 
-test("sales price quotes by their margins, without seeing costs", async ({ browser, request }) => {
-  const customer = await newCustomer(request);
-  const quote = await newQuote(request, {
+test("sales price quotes by their margins, without seeing costs", async ({ browser, rpc }) => {
+  const customer = await newCustomer(rpc);
+  const quote = await newQuote(rpc, {
     quoteType: "partition",
     customerCode: customer.code,
     title: `ZZ sales ${testCode()}`,
@@ -82,10 +74,10 @@ test("sales price quotes by their margins, without seeing costs", async ({ brows
 
 test("read-only staff see setup screens without edit buttons, rates or costs", async ({
   browser,
-  request,
+  rpc,
 }) => {
   const code = testCode(6);
-  await rpc(request, "createMachine", { code, description: "ZZ access gluer", labourRate: 70 });
+  await rpc.createMachine({ code, description: "ZZ access gluer", labourRate: 70 });
 
   const page = await pageAs(browser, ["readonly"]);
   try {
@@ -126,9 +118,7 @@ test("buyers see board prices but can't change them; quoting keeps them", async 
   const quoting = await pageAs(browser, ["estimating"]);
   try {
     await quoting.goto("/setup/board-prices");
-    await expect(quoting.getByRole("button", { name: "New book" })).toBeVisible({
-      timeout: 30_000,
-    });
+    await expect(quoting.getByRole("button", { name: "New book" })).toBeVisible();
   } finally {
     await quoting.context().close();
   }

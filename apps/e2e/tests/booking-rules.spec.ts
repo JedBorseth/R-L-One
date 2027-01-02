@@ -1,63 +1,36 @@
-import { type APIRequestContext, expect, type Page, test } from "@playwright/test";
-import { STAFF_STATE } from "./auth.ts";
+import type { Page } from "@playwright/test";
 import { businessDaysFromToday } from "./dates.ts";
+import { expect, type Rpc, test } from "./fixtures.ts";
 import { testCode } from "./test-codes.ts";
 
-test.use({ storageState: STAFF_STATE });
 // The job screen loads several RPCs; a cold dev server can take a while.
 test.describe.configure({ timeout: 120_000 });
-
-/**
- * The booking rules from the owner's go-live questionnaire (2026-12-14): issue board before
- * booking, name the operator, optional waste and downtime reasons, the last operation
- * completing the job, and closing out an order's job with stock left on it.
- */
-
-/** Calls a staff RPC with the signed-in cookies and returns its success value. */
-async function rpc<A = unknown>(
-  request: APIRequestContext,
-  tag: string,
-  payload: unknown,
-): Promise<A> {
-  const response = await request.post("/rpc", {
-    headers: { "content-type": "application/json" },
-    data: { _tag: "Request", id: "1", tag, payload, headers: [] },
-  });
-  const body = await response.text();
-  const messages = JSON.parse(body) as Array<{
-    _tag: string;
-    exit?: { _tag: string; value?: unknown };
-  }>;
-  const exit = messages.find((m) => m._tag === "Exit")?.exit;
-  if (exit?._tag !== "Success") throw new Error(`${tag} failed: ${body}`);
-  return exit.value as A;
-}
 
 /**
  * An order for 100 of a ZZ spec cut from a stock sheet, its job routed over one made-up
  * machine, a pallet of that sheet in stock, and an operator to book with.
  */
-async function boardJob(request: APIRequestContext) {
+async function boardJob(rpc: Rpc) {
   const code = testCode();
-  const material = await rpc<{ id: number }>(request, "createMaterial", {
+  const material = await rpc.createMaterial({
     grade: `${code}B`,
     description: "ZZ e2e booking board",
   });
-  const sheet = await rpc<{ id: number; partNo: string }>(request, "createPart", {
+  const sheet = await rpc.createPart({
     kind: "board",
     materialId: material.id,
     deckle16ths: 480,
     chop16ths: 960,
     sheetCost: 1.25,
   });
-  const pallet = await rpc<{ id: number }>(request, "adjustStock", {
+  const pallet = await rpc.adjustStock({
     confirmSharedStock: true,
     partId: sheet.id,
     quantityDelta: 300,
     reasonText: "ZZ e2e board",
   });
-  await rpc(request, "createCustomer", { code, name: `ZZ Bookings ${code}` });
-  const spec = await rpc<{ specNo: string }>(request, "createSpec", {
+  await rpc.createCustomer({ code, name: `ZZ Bookings ${code}` });
+  const spec = await rpc.createSpec({
     customerCode: code,
     description: "ZZ booking carton",
     length16ths: 293,
@@ -65,23 +38,24 @@ async function boardJob(request: APIRequestContext) {
     depth16ths: 168,
     stockBoardPartId: sheet.id,
   });
-  await rpc(request, "setSpecQtyBreaks", {
+  await rpc.setSpecQtyBreaks({
     specNo: spec.specNo,
     breaks: [{ quantity: 100, priceEach: 1.5 }],
   });
-  await rpc(request, "setSpecStatus", { specNo: spec.specNo, status: "approved" });
-  const created = await rpc<{ line: { id: number; worksOrderNo: number | null } }>(
-    request,
-    "createOrderFromSpec",
-    { specNo: spec.specNo, quantity: 100, price: 1.5, dueOn: businessDaysFromToday(10) },
-  );
+  await rpc.setSpecStatus({ specNo: spec.specNo, status: "approved" });
+  const created = await rpc.createOrderFromSpec({
+    specNo: spec.specNo,
+    quantity: 100,
+    price: 1.5,
+    dueOn: businessDaysFromToday(10),
+  });
   const woNo = created.line.worksOrderNo;
   if (woNo === null) throw new Error("the order line raised no works order");
   const machineCode = `ZZ${code.slice(-4)}`;
-  await rpc(request, "createMachine", { code: machineCode, description: "ZZ test press" });
-  await rpc(request, "addJobOperation", { woNo, seq: 10, machineCode });
+  await rpc.createMachine({ code: machineCode, description: "ZZ test press" });
+  await rpc.addJobOperation({ woNo, seq: 10, machineCode });
   const operator = `ZZOP${code.slice(-4)}`;
-  await rpc(request, "upsertReferenceCode", {
+  await rpc.upsertReferenceCode({
     kind: "operator",
     code: operator,
     description: `ZZ Operator ${code}`,
@@ -99,18 +73,16 @@ async function boardJob(request: APIRequestContext) {
 
 async function openJob(page: Page, woNo: number) {
   await page.goto(`/production/${woNo}`);
-  await expect(page.getByRole("heading", { name: `Job ${woNo}` })).toBeVisible({
-    timeout: 30_000,
-  });
+  await expect(page.getByRole("heading", { name: `Job ${woNo}` })).toBeVisible();
   // The skeleton has the heading too; a cold dev server can take a while to load the job.
-  await expect(page.getByText("Loading…", { exact: true })).toBeHidden({ timeout: 30_000 });
+  await expect(page.getByText("Loading…", { exact: true })).toBeHidden();
 }
 
 test("issues board before booking, books with an operator and reason, and frees the overs", async ({
   page,
-  request,
+  rpc,
 }) => {
-  const { code, woNo, lineId, machineCode, sheetNo, operator } = await boardJob(request);
+  const { code, woNo, lineId, machineCode, sheetNo, operator } = await boardJob(rpc);
   await openJob(page, woNo);
 
   // No booking until the board is issued.
@@ -170,7 +142,7 @@ test("issues board before booking, books with an operator and reason, and frees 
   await expect(page.getByRole("button", { name: "Close out" })).toHaveCount(0);
 
   // Once they have shipped, the 6 over are anybody's: there is nothing to close out.
-  await rpc(request, "createDespatch", {
+  await rpc.createDespatch({
     customerCode: code,
     lines: [{ salesOrderLineId: lineId, quantity: 100 }],
   });
@@ -184,16 +156,16 @@ test("issues board before booking, books with an operator and reason, and frees 
 
 test("completing a job still open after its order shipped writes its overs off by default", async ({
   page,
-  request,
+  rpc,
 }) => {
-  const { code, woNo, lineId, palletId } = await boardJob(request);
-  await rpc(request, "issueMaterial", { woNo, palletId, quantity: 120 });
-  await rpc(request, "bookToStock", {
+  const { code, woNo, lineId, palletId } = await boardJob(rpc);
+  await rpc.issueMaterial({ woNo, palletId, quantity: 120 });
+  await rpc.bookToStock({
     woNo,
     quantity: 106,
     reason: "ZZ overs counted on the pallet",
   });
-  await rpc(request, "createDespatch", {
+  await rpc.createDespatch({
     customerCode: code,
     lines: [{ salesOrderLineId: lineId, quantity: 100 }],
   });

@@ -1,8 +1,5 @@
-import { expect, test } from "@playwright/test";
-import { STAFF_STATE } from "./auth.ts";
-import { newJob, rpc } from "./print-helpers.ts";
-
-test.use({ storageState: STAFF_STATE });
+import { expect, test } from "./fixtures.ts";
+import { newJob } from "./print-helpers.ts";
 
 /**
  * A document the browser prints (the HTML ones not yet made as PDFs, apps/web/src/components/
@@ -12,34 +9,28 @@ test.use({ storageState: STAFF_STATE });
  */
 test("prints without the browser's own date, title, address and page count", async ({
   page,
-  request,
+  rpc,
 }) => {
-  const { code, woNo } = await newJob(request);
-  await rpc(request, "bookToStock", { woNo, quantity: 100 });
-  const [line] = await rpc<ReadonlyArray<{ salesOrderLineId: number }>>(
-    request,
-    "listDespatchableLines",
-    { customerCode: code },
-  );
+  const { code, woNo } = await newJob(rpc);
+  await rpc.bookToStock({ woNo, quantity: 100 });
+  const [line] = await rpc.listDespatchableLines({ customerCode: code });
   if (!line) throw new Error("the job's order line is not ready to ship");
-  const { despatchNo } = await rpc<{ despatchNo: number }>(request, "createDespatch", {
+  const { despatchNo } = await rpc.createDespatch({
     customerCode: code,
     lines: [{ salesOrderLineId: line.salesOrderLineId, quantity: 100 }],
   });
-  const despatch = await rpc<{ lines: ReadonlyArray<{ id: number }> }>(request, "getDespatch", {
+  const despatch = await rpc.getDespatch({
     despatchNo,
   });
   const despatchLineId = despatch.lines[0]?.id;
   if (despatchLineId === undefined) throw new Error("the BOL has no line");
-  const { returnNo } = await rpc<{ returnNo: number }>(request, "recordCustomerReturn", {
+  const { returnNo } = await rpc.recordCustomerReturn({
     despatchNo,
     reason: "damaged",
     lines: [{ despatchLineId, quantity: 10, disposition: "restock" }],
   });
   await page.goto(`/returns/${returnNo}/print`);
-  await expect(page.getByRole("article", { name: "Returns note" })).toBeVisible({
-    timeout: 30_000,
-  });
+  await expect(page.getByRole("article", { name: "Returns note" })).toBeVisible();
   // Chrome adds them where the page's margins are empty, so asking for them must add nothing.
   const pdf = (displayHeaderFooter: boolean) =>
     page.pdf({ preferCSSPageSize: true, displayHeaderFooter });

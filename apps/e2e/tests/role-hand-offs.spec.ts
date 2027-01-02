@@ -1,23 +1,18 @@
-import { type APIRequestContext, expect, type Page, test } from "@playwright/test";
-import { pageAs, STAFF_STATE } from "./auth.ts";
+import type { Page } from "@playwright/test";
+import { pageAs } from "./auth.ts";
 import { businessDaysFromToday, shownDate } from "./dates.ts";
-import { newJob, rpc, testCode } from "./print-helpers.ts";
+import { expect, type Rpc, test } from "./fixtures.ts";
+import { newJob, testCode } from "./print-helpers.ts";
 
-/**
- * Work that needs a second role (docs/notifications.md, "Asking for something only another role
- * can do"): nobody is led to a button they can't use, a refusal names who can, and one click asks
- * them for it. Every record is a made-up ZZ one.
- */
-test.use({ storageState: STAFF_STATE });
 test.describe.configure({ timeout: 120_000 });
 
 /** A priced item nobody approved, for a customer of its own. */
-async function pendingItem(request: APIRequestContext) {
+async function pendingItem(rpc: Rpc) {
   const code = testCode();
   const name = `ZZ Hand off ${code}`;
-  await rpc(request, "createCustomer", { code, name });
+  await rpc.createCustomer({ code, name });
   const description = `ZZ waiting carton ${code}`;
-  const { specNo } = await rpc<{ specNo: string }>(request, "createSpec", {
+  const { specNo } = await rpc.createSpec({
     customerCode: code,
     description,
     priceUnitCode: "EAC",
@@ -25,7 +20,7 @@ async function pendingItem(request: APIRequestContext) {
     width16ths: 200,
     depth16ths: 168,
   });
-  await rpc(request, "setSpecQtyBreaks", {
+  await rpc.setSpecQtyBreaks({
     specNo,
     breaks: [{ quantity: 100, priceEach: 1.5 }],
   });
@@ -36,9 +31,9 @@ const line = (page: Page, name: string) => page.getByRole("region", { name, exac
 
 test("the order desk asks for an item's approval on the order, and its line fills in", async ({
   browser,
-  request,
+  rpc,
 }) => {
-  const item = await pendingItem(request);
+  const item = await pendingItem(rpc);
   const page = await pageAs(browser, ["orderdesk"]);
   try {
     await page.goto(`/orders/new?customer=${item.code}`);
@@ -66,7 +61,7 @@ test("the order desk asks for an item's approval on the order, and its line fill
     await expect(waiting.getByRole("button", { name: "Ask for approval" })).toHaveCount(0);
 
     // Approved by someone who may: the line becomes an ordinary one, as typed.
-    await rpc(request, "setSpecStatus", { specNo: item.specNo, status: "approved" });
+    await rpc.setSpecStatus({ specNo: item.specNo, status: "approved" });
     const ready = line(page, "Line 1");
     await expect(ready).toBeVisible({ timeout: 45_000 });
     await expect(ready.getByLabel("Quantity", { exact: true })).toHaveValue("500");
@@ -80,8 +75,8 @@ test("the order desk asks for an item's approval on the order, and its line fill
   }
 });
 
-test("a request waits on the home page of whoever can do it", async ({ browser, request }) => {
-  const item = await pendingItem(request);
+test("a request waits on the home page of whoever can do it", async ({ browser, rpc }) => {
+  const item = await pendingItem(rpc);
   const desk = await pageAs(browser, ["orderdesk"]);
   try {
     await desk.goto(`/specs/${item.specNo}`);
@@ -98,7 +93,7 @@ test("a request waits on the home page of whoever can do it", async ({ browser, 
       .getByRole("table", { name: "Asked of you" })
       .getByRole("row")
       .filter({ hasText: item.name });
-    await expect(row).toContainText("Approve it, so it can be ordered", { timeout: 30_000 });
+    await expect(row).toContainText("Approve it, so it can be ordered");
     await row.getByRole("link", { name: new RegExp(item.specNo) }).click();
     await expect(quoting).toHaveURL(new RegExp(`/specs/${item.specNo}$`));
     // They approve it themselves: no button to ask.
@@ -111,23 +106,19 @@ test("a request waits on the home page of whoever can do it", async ({ browser, 
 
 test("a shipper sees the customer's hours and sets terms before shipping; accounts issue the invoice on its page", async ({
   browser,
-  request,
+  rpc,
 }) => {
-  const job = await newJob(request, {}, { palletPrice: 12 });
-  await rpc(request, "updateCustomer", {
+  const job = await newJob(rpc, {}, { palletPrice: 12 });
+  await rpc.updateCustomer({
     code: job.code,
     deliveryInstructions: "ZZ receiving 8 to 2, dock 4",
   });
-  await rpc(request, "bookToStock", {
+  await rpc.bookToStock({
     woNo: job.woNo,
     quantity: 1000,
     pallets: [250, 250, 250, 250].map((quantity) => ({ quantity })),
   });
-  const lines = await rpc<ReadonlyArray<{ salesOrderLineId: number; lineNo: number }>>(
-    request,
-    "listDespatchableLines",
-    { customerCode: job.code },
-  );
+  const lines = await rpc.listDespatchableLines({ customerCode: job.code });
   const [ready] = lines;
   if (!ready) throw new Error("the job's order line is not ready to ship");
   const ref = `${job.orderNo}/${ready.lineNo}`;
@@ -161,14 +152,13 @@ test("a shipper sees the customer's hours and sets terms before shipping; accoun
     const dialog = await openDialog(desk);
     await expect(dialog.getByTestId("invoice-preview")).toContainText(
       /1,548\.00 before tax, with .*48\.00 for pallets/,
-      { timeout: 20_000 },
     );
   } finally {
     await desk.context().close();
   }
 
-  const { invoiceNo } = await rpc<{ invoiceNo: number }>(request, "createDespatch", shipment);
-  const invoice = await rpc<{ goodsTotal: number }>(request, "getInvoice", { invoiceNo });
+  const { invoiceNo } = await rpc.createDespatch(shipment);
+  const invoice = await rpc.getInvoice({ invoiceNo });
   expect(invoice.goodsTotal).toBe(1548);
 
   const accounts = await pageAs(browser, ["accounts"]);
@@ -181,10 +171,10 @@ test("a shipper sees the customer's hours and sets terms before shipping; accoun
   }
 });
 
-test("production is told who receives goods, and asks them to", async ({ browser, request }) => {
+test("production is told who receives goods, and asks them to", async ({ browser, rpc }) => {
   const supplierCode = testCode();
-  await rpc(request, "createSupplier", { code: supplierCode, name: `ZZ Mill ${supplierCode}` });
-  const { poNo } = await rpc<{ poNo: number }>(request, "createPurchaseOrder", {
+  await rpc.createSupplier({ code: supplierCode, name: `ZZ Mill ${supplierCode}` });
+  const { poNo } = await rpc.createPurchaseOrder({
     type: "sundry",
     supplierCode,
     lines: [
@@ -202,7 +192,7 @@ test("production is told who receives goods, and asks them to", async ({ browser
     await page.goto("/goods-in");
     await expect(
       page.getByText("Receiving goods needs Purchasing, Warehouse / Shipping, Manager or Admin."),
-    ).toBeVisible({ timeout: 30_000 });
+    ).toBeVisible();
     await expect(page.getByRole("link", { name: "Receive by supplier" })).toHaveCount(0);
 
     await page.goto(`/purchasing/${poNo}`);
@@ -218,7 +208,7 @@ test("purchasing's home has the decisions to make, not its own questions", async
   try {
     await page.goto("/");
     const queues = page.getByRole("list", { name: "Waiting on you" });
-    await expect(queues.getByRole("link").first()).toBeVisible({ timeout: 30_000 });
+    await expect(queues.getByRole("link").first()).toBeVisible();
     await expect(queues.getByRole("link", { name: /sent back/i })).toHaveCount(0);
     await expect(page.getByRole("heading", { name: "Board decisions sent back" })).toHaveCount(0);
   } finally {
@@ -228,10 +218,10 @@ test("purchasing's home has the decisions to make, not its own questions", async
 
 test("quoting converts a quote to an item, as only the order desk makes the order", async ({
   browser,
-  request,
+  rpc,
 }) => {
-  const { code } = await pendingItem(request);
-  const quote = await rpc<{ quoteNo: number }>(request, "createQuote", {
+  const { code } = await pendingItem(rpc);
+  const quote = await rpc.createQuote({
     quoteType: "partition",
     customerCode: code,
     title: `ZZ hand off ${code}`,
@@ -239,9 +229,7 @@ test("quoting converts a quote to an item, as only the order desk makes the orde
   const page = await pageAs(browser, ["estimating"]);
   try {
     await page.goto(`/quotes/${quote.quoteNo}`);
-    await expect(page.getByRole("button", { name: "Convert to item" })).toBeVisible({
-      timeout: 30_000,
-    });
+    await expect(page.getByRole("button", { name: "Convert to item" })).toBeVisible();
     await expect(page.getByRole("button", { name: "Convert to order" })).toHaveCount(0);
   } finally {
     await page.context().close();

@@ -1,10 +1,8 @@
-import { type APIRequestContext, expect, type Page, test } from "@playwright/test";
-import { STAFF_STATE } from "./auth.ts";
+import type { Page } from "@playwright/test";
 import { businessDaysFromToday, shownDate } from "./dates.ts";
+import { expect, type Rpc, test } from "./fixtures.ts";
 import { createTestMachine } from "./print-helpers.ts";
-import { acquireQuotingSettingsLock, rpc } from "./quotes-helpers.ts";
-
-test.use({ storageState: STAFF_STATE });
+import { acquireQuotingSettingsLock } from "./quotes-helpers.ts";
 
 // The quoting settings and rate tables are shared by every test and quote: the tests here
 // run one after another, hold the shared settings lock against parallel specs (like approval),
@@ -19,14 +17,12 @@ interface Setup {
   readonly rates: Record<string, unknown>;
 }
 
-const getSetup = (request: APIRequestContext) => rpc<Setup>(request, "getQuotingSetup", null);
+const getSetup = (rpc: Rpc) => rpc.getQuotingSetup(null);
 
 async function openRates(page: Page) {
   await page.goto("/setup/quoting-rates");
   await expect(page.getByRole("heading", { name: "Quoting rates", level: 1 })).toBeVisible();
-  await expect(page.getByRole("button", { name: "Save settings" })).toBeVisible({
-    timeout: 30_000,
-  });
+  await expect(page.getByRole("button", { name: "Save settings" })).toBeVisible();
 }
 
 /** The panel of one rate table, by its title. */
@@ -38,22 +34,22 @@ let restoreNearBreak: number | undefined;
 let restoreMinimum: number | undefined;
 let restoreBoxesRates: { readonly value: unknown } | undefined;
 
-test.afterEach(async ({ request }) => {
+test.afterEach(async ({ rpc }) => {
   try {
     if (restoreNearBreak !== undefined) {
       const before = restoreNearBreak;
       restoreNearBreak = undefined;
-      await rpc(request, "updateQuotingSettings", { settings: { nearBreakPct: before } });
+      await rpc.updateQuotingSettings({ settings: { nearBreakPct: before } });
     }
     if (restoreMinimum !== undefined) {
       const before = restoreMinimum;
       restoreMinimum = undefined;
-      await rpc(request, "updateQuotingSettings", { settings: { minBreakValue: before } });
+      await rpc.updateQuotingSettings({ settings: { minBreakValue: before } });
     }
     if (restoreBoxesRates !== undefined) {
       const before = restoreBoxesRates.value;
       restoreBoxesRates = undefined;
-      await rpc(request, "setQuotingRates", { ratesKey: "boxes", value: before ?? {} });
+      await rpc.setQuotingRates({ ratesKey: "boxes", value: before ?? {} });
     }
   } finally {
     releaseLock?.();
@@ -61,9 +57,9 @@ test.afterEach(async ({ request }) => {
   }
 });
 
-test("saves a quoting setting, keeps it after a reload", async ({ page, request }) => {
+test("saves a quoting setting, keeps it after a reload", async ({ page, rpc }) => {
   releaseLock = await acquireQuotingSettingsLock(test.info().project.use.baseURL);
-  const before = (await getSetup(request)).settings.nearBreakPct;
+  const before = (await getSetup(rpc)).settings.nearBreakPct;
   restoreNearBreak = before;
   const next = before === 12.5 ? 13.5 : 12.5;
 
@@ -102,9 +98,9 @@ test("warns that a named approver can't approve", async ({ page }) => {
   ).toContainText("they haven't signed in to RL One");
 });
 
-test("sets a minimum order value per quantity break", async ({ page, request }) => {
+test("sets a minimum order value per quantity break", async ({ page, rpc }) => {
   releaseLock = await acquireQuotingSettingsLock(test.info().project.use.baseURL);
-  const before = (await getSetup(request)).settings.minBreakValue;
+  const before = (await getSetup(rpc)).settings.minBreakValue;
   restoreMinimum = before;
   // A dollar: low enough that quotes other specs open in parallel never reach it.
   const next = before === 1 ? 2 : 1;
@@ -119,16 +115,16 @@ test("sets a minimum order value per quantity break", async ({ page, request }) 
   await expect(page.getByRole("textbox", { name: "Minimum order value" })).toHaveValue(
     String(next),
   );
-  expect((await getSetup(request)).settings.minBreakValue).toBe(next);
+  expect((await getSetup(rpc)).settings.minBreakValue).toBe(next);
 });
 
-test("edits a rate table, saves it, then resets it to the defaults", async ({ page, request }) => {
+test("edits a rate table, saves it, then resets it to the defaults", async ({ page, rpc }) => {
   releaseLock = await acquireQuotingSettingsLock(test.info().project.use.baseURL);
-  const before = (await getSetup(request)).rates.boxes;
+  const before = (await getSetup(rpc)).rates.boxes;
   restoreBoxesRates = { value: before };
 
   // Start from the defaults so the test knows what it sees.
-  await rpc(request, "setQuotingRates", { ratesKey: "boxes", value: {} });
+  await rpc.setQuotingRates({ ratesKey: "boxes", value: {} });
   await openRates(page);
   const boxes = ratesPanel(page, /Slotted boxes/);
   await expect(boxes.getByText("Starting figures", { exact: true })).toBeVisible();
@@ -155,17 +151,17 @@ test("edits a rate table, saves it, then resets it to the defaults", async ({ pa
   await reloaded.getByRole("button", { name: "Save", exact: true }).click();
   await expect(reloaded.getByText("Starting figures", { exact: true })).toBeVisible();
   await expect(reloaded.getByRole("button", { name: "Reset to defaults" })).toBeDisabled();
-  expect((await getSetup(request)).rates.boxes).toEqual({});
+  expect((await getSetup(rpc)).rates.boxes).toEqual({});
 });
 
 test("adds a flute to the allowances and picks a machine from Setup's list", async ({
   page,
-  request,
+  rpc,
 }) => {
   releaseLock = await acquireQuotingSettingsLock(test.info().project.use.baseURL);
-  restoreBoxesRates = { value: (await getSetup(request)).rates.boxes };
-  await rpc(request, "setQuotingRates", { ratesKey: "boxes", value: {} });
-  const code = await createTestMachine(request, {
+  restoreBoxesRates = { value: (await getSetup(rpc)).rates.boxes };
+  await rpc.setQuotingRates({ ratesKey: "boxes", value: {} });
+  const code = await createTestMachine(rpc, {
     description: "ZZ stripper",
     operators: 1,
     labourRate: 77,
@@ -202,10 +198,10 @@ test("adds a flute to the allowances and picks a machine from Setup's list", asy
 
 test("a rate change waits for its date, and says whose margin it takes down", async ({
   page,
-  request,
+  rpc,
 }) => {
   releaseLock = await acquireQuotingSettingsLock(test.info().project.use.baseURL);
-  restoreBoxesRates = { value: (await getSetup(request)).rates.boxes };
+  restoreBoxesRates = { value: (await getSetup(rpc)).rates.boxes };
   const starts = businessDaysFromToday(30);
 
   await openRates(page);
@@ -253,9 +249,9 @@ test("the rate cards fit a phone screen", async ({ page }) => {
 
 test("the partition rates show the chipboard roll weight and price per ton", async ({
   page,
-  request,
+  rpc,
 }) => {
-  const saved = (await getSetup(request)).rates.partition as
+  const saved = (await getSetup(rpc)).rates.partition as
     | { readonly chipRoll?: { readonly lbPerMSF?: number; readonly perTon?: number } }
     | undefined;
   await openRates(page);

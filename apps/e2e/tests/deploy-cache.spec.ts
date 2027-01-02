@@ -1,4 +1,6 @@
-import { expect, test } from "@playwright/test";
+import { expect, SIGNED_OUT, test } from "./fixtures.ts";
+
+test.use({ storageState: SIGNED_OUT });
 
 // The dev server serves source files, so it has none of this.
 test.skip(Boolean(process.env.E2E_DEV_SERVER), "needs the built website");

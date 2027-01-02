@@ -1,30 +1,25 @@
-import { type APIRequestContext, expect, type Page, test } from "@playwright/test";
-import { STAFF_STATE } from "./auth.ts";
-import { rpc, testCode } from "./quotes-helpers.ts";
+import type { Page } from "@playwright/test";
+import { expect, type Rpc, test } from "./fixtures.ts";
+import { testCode } from "./quotes-helpers.ts";
 
-/**
- * Die-cut sheet sizes (Trello card 101): the die size, press sheet and order sheet on Edit item,
- * Setup > Supplier sheet limits, and the check between them. Made-up ZZ suppliers only.
- */
-test.use({ storageState: STAFF_STATE });
 test.describe.configure({ timeout: 150_000 });
 
 const s = (inches: number) => Math.round(inches * 16);
 
 /** Two made-up board suppliers: one that makes short sheets, one whose minimum length is 30". */
-async function suppliersWithLimits(request: APIRequestContext) {
+async function suppliersWithLimits(rpc: Rpc) {
   const code = testCode(6);
   const shortOk = { code: `ZZA${code}`.slice(0, 10), name: `ZZ Mill A ${code}` };
   const longOnly = { code: `ZZB${code}`.slice(0, 10), name: `ZZ Mill B ${code}` };
-  for (const supplier of [shortOk, longOnly]) await rpc(request, "createSupplier", supplier);
-  await rpc(request, "saveSupplierSheetLimit", {
+  for (const supplier of [shortOk, longOnly]) await rpc.createSupplier(supplier);
+  await rpc.saveSupplierSheetLimit({
     supplierCode: shortOk.code,
     minWidth16ths: s(7),
     minLength16ths: s(22.5),
     maxWidth16ths: s(109),
     maxLength16ths: s(200),
   });
-  await rpc(request, "saveSupplierSheetLimit", {
+  await rpc.saveSupplierSheetLimit({
     supplierCode: longOnly.code,
     minWidth16ths: s(13),
     minLength16ths: s(30),
@@ -35,26 +30,26 @@ async function suppliersWithLimits(request: APIRequestContext) {
 }
 
 /** A pending item on a grade bought from `supplierCode`, with one break of 10,000. */
-async function itemFrom(request: APIRequestContext, supplierCode: string) {
+async function itemFrom(rpc: Rpc, supplierCode: string) {
   const code = testCode(8);
-  const grade = await rpc<{ id: number }>(request, "createMaterial", {
+  const grade = await rpc.createMaterial({
     grade: `ZZ ${code} C`,
     description: "ZZ e2e die-cut board",
   });
-  const price = await rpc<{ id: number }>(request, "upsertSupplierMaterial", {
+  const price = await rpc.upsertSupplierMaterial({
     materialId: grade.id,
     supplierCode,
     bands: [{ fromFt2: 0, toFt2: 99999, pricePerMsf: 100 }],
   });
-  await rpc(request, "createCustomer", { code, name: `ZZ Die cut ${code}` });
-  const spec = await rpc<{ specNo: string }>(request, "createSpec", {
+  await rpc.createCustomer({ code, name: `ZZ Die cut ${code}` });
+  const spec = await rpc.createSpec({
     customerCode: code,
     description: `ZZ nested die ${code}`,
     blankWidth16ths: s(8),
     blankLength16ths: s(10),
     supplierMaterialId: price.id,
   });
-  await rpc(request, "setSpecQtyBreaks", {
+  await rpc.setSpecQtyBreaks({
     specNo: spec.specNo,
     breaks: [{ quantity: 10000, priceEach: 0.5 }],
   });
@@ -68,11 +63,11 @@ async function choose(page: Page, label: string, option: string | RegExp) {
 
 test("works out the press sheet from the die, suggests an order sheet and checks it", async ({
   page,
-  request,
+  rpc,
 }) => {
-  const { shortOk, longOnly } = await suppliersWithLimits(request);
+  const { shortOk, longOnly } = await suppliersWithLimits(rpc);
   try {
-    const specNo = await itemFrom(request, longOnly.code);
+    const specNo = await itemFrom(rpc, longOnly.code);
     await page.goto(`/specs/${specNo}`);
     await page.getByRole("button", { name: "Edit", exact: true }).click();
     const sheet = page.getByRole("dialog");
@@ -121,7 +116,7 @@ test("works out the press sheet from the die, suggests an order sheet and checks
     await sheet.getByRole("button", { name: "Save" }).click();
     await expect(sheet).toBeHidden();
 
-    expect(await rpc<Record<string, unknown>>(request, "getSpec", { specNo })).toMatchObject({
+    expect(await rpc.getSpec({ specNo })).toMatchObject({
       dieCut: true,
       dieCutType: "full",
       dieWidth16ths: s(18),
@@ -158,15 +153,15 @@ test("works out the press sheet from the die, suggests an order sheet and checks
     );
   } finally {
     for (const supplier of [shortOk, longOnly]) {
-      await rpc(request, "removeSupplierSheetLimit", { supplierCode: supplier.code });
+      await rpc.removeSupplierSheetLimit({ supplierCode: supplier.code });
     }
   }
 });
 
-test("a box with die-cut hand holes runs on its blank, with no trim", async ({ page, request }) => {
+test("a box with die-cut hand holes runs on its blank, with no trim", async ({ page, rpc }) => {
   const code = testCode(8);
-  await rpc(request, "createCustomer", { code, name: `ZZ Hand holes ${code}` });
-  const spec = await rpc<{ specNo: string }>(request, "createSpec", {
+  await rpc.createCustomer({ code, name: `ZZ Hand holes ${code}` });
+  const spec = await rpc.createSpec({
     customerCode: code,
     description: `ZZ hand-hole box ${code}`,
     blankWidth16ths: s(20),
@@ -183,9 +178,7 @@ test("a box with die-cut hand holes runs on its blank, with no trim", async ({ p
   await expect(sheet.getByLabel("Finished size width (in)")).toBeHidden();
   await sheet.getByRole("button", { name: "Save" }).click();
   await expect(sheet).toBeHidden();
-  expect(
-    await rpc<Record<string, unknown>>(request, "getSpec", { specNo: spec.specNo }),
-  ).toMatchObject({
+  expect(await rpc.getSpec({ specNo: spec.specNo })).toMatchObject({
     dieCutType: "features",
     trimDeckle16ths: 0,
     trimChop16ths: 0,

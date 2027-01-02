@@ -1,38 +1,29 @@
-import { type APIRequestContext, expect, test } from "@playwright/test";
-import { STAFF_STATE } from "./auth.ts";
 import { businessDaysFromToday, businessToday, shownDate } from "./dates.ts";
+import { expect, type Rpc, test } from "./fixtures.ts";
 import { downloadPdf, squashed } from "./pdf-text.ts";
-import { millBoard, newJob, rpc, testCode } from "./print-helpers.ts";
+import { millBoard, newJob, testCode } from "./print-helpers.ts";
 
 /**
  * Each job's board on the planning screens (OrderlineBOX PCKe026, PCKe012, PCKt020,
  * PCKt020x, PCKt037, PCKe002): the Production Plan, the planning board's board flag, ten
  * days, work-to print and CSV, the tablet's work-to list, and picking job sheets to print.
  */
-test.use({ storageState: STAFF_STATE, viewport: { width: 1800, height: 1000 } });
+test.use({ viewport: { width: 1800, height: 1000 } });
 
 /** A job on mill board still to order, for a spec with the customer's reference `ref`. */
-async function boardJob(request: APIRequestContext) {
+async function boardJob(rpc: Rpc) {
   const ref = `ZZ-REF-${testCode()}`;
-  const job = await newJob(request, {
+  const job = await newJob(rpc, {
     customerRef: ref,
-    supplierMaterialId: await millBoard(request),
+    supplierMaterialId: await millBoard(rpc),
   });
-  const details = await rpc<{ operations: ReadonlyArray<{ id: number }> }>(
-    request,
-    "getWorksOrder",
-    { woNo: job.woNo },
-  );
+  const details = await rpc.getWorksOrder({ woNo: job.woNo });
   return { ...job, ref, operationId: details.operations[0]!.id };
 }
 
 /** Plans an operation on or after `day`; the server moves it on to a working day. */
-async function plan(request: APIRequestContext, operationId: number, day: string) {
-  const operations = await rpc<ReadonlyArray<{ id: number; plannedOn: string | null }>>(
-    request,
-    "planOperation",
-    { operationId, plannedOn: day },
-  );
+async function plan(rpc: Rpc, operationId: number, day: string) {
+  const operations = await rpc.planOperation({ operationId, plannedOn: day });
   const plannedOn = operations.find((o) => o.id === operationId)?.plannedOn;
   if (!plannedOn) throw new Error("the operation was not planned");
   return plannedOn;
@@ -44,11 +35,8 @@ const nextMonday = () => {
   return businessDaysFromToday(dow === 0 ? 1 : 8 - dow);
 };
 
-test("the production plan shows each job's board, route and order line", async ({
-  page,
-  request,
-}) => {
-  const job = await boardJob(request);
+test("the production plan shows each job's board, route and order line", async ({ page, rpc }) => {
+  const job = await boardJob(rpc);
   await page.goto(`/production/plan?to=${businessDaysFromToday(30)}`);
   await expect(page.getByRole("heading", { name: "Production plan", level: 1 })).toBeVisible();
 
@@ -79,10 +67,10 @@ test("the production plan shows each job's board, route and order line", async (
 
 test("the production plan narrows to one customer and to one sales order", async ({
   page,
-  request,
+  rpc,
 }) => {
-  const a = await boardJob(request);
-  const b = await boardJob(request);
+  const a = await boardJob(rpc);
+  const b = await boardJob(rpc);
   await page.goto(`/production/plan?to=${businessDaysFromToday(30)}&customer=${a.code}`);
   const table = page.getByRole("table", { name: "Production plan" });
   const rowOf = (woNo: number) => table.getByRole("row").filter({ hasText: String(woNo) });
@@ -116,14 +104,14 @@ test("the production plan narrows to one customer and to one sales order", async
 
 test("the planning board flags short board, shows ten days, prints the work-to list and exports", async ({
   page,
-  request,
+  rpc,
 }) => {
   test.setTimeout(60_000);
-  const job = await boardJob(request);
+  const job = await boardJob(rpc);
   // A day in the week after next: only the ten-day board shows it.
   const monday = nextMonday();
   const later = await plan(
-    request,
+    rpc,
     job.operationId,
     new Date(new Date(`${monday}T00:00:00Z`).getTime() + 8 * 86_400_000).toISOString().slice(0, 10),
   );
@@ -157,12 +145,9 @@ test("the planning board flags short board, shows ten days, prints the work-to l
   await expect(page.getByRole("button", { name: "Print", exact: true })).toBeEnabled();
 });
 
-test("the tablet's work-to list shows each job's board and where it is", async ({
-  page,
-  request,
-}) => {
-  const job = await boardJob(request);
-  await plan(request, job.operationId, businessToday());
+test("the tablet's work-to list shows each job's board and where it is", async ({ page, rpc }) => {
+  const job = await boardJob(rpc);
+  await plan(rpc, job.operationId, businessToday());
   await page.goto(`/floor?machine=${job.machineCode}`);
   const card = page.getByRole("button").filter({ hasText: String(job.woNo) });
   await expect(card.first()).toContainText(/Board ZZ .* C · To order/);
@@ -171,9 +156,9 @@ test("the tablet's work-to list shows each job's board and where it is", async (
 
 test("outstanding job sheets show the customer's reference and print the jobs picked", async ({
   page,
-  request,
+  rpc,
 }) => {
-  const job = await boardJob(request);
+  const job = await boardJob(rpc);
   // Wide enough for the reference columns, left out of a narrower window.
   await page.setViewportSize({ width: 1920, height: 900 });
   await page.goto(`/production?list=to-print&q=${job.code}`);

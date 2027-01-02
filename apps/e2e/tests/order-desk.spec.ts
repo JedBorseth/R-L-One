@@ -1,10 +1,8 @@
-import { type APIRequestContext, expect, test } from "@playwright/test";
-import { pageAs, STAFF_STATE } from "./auth.ts";
+import { pageAs } from "./auth.ts";
 import { businessDaysFromToday } from "./dates.ts";
-import { rpc, testCode } from "./print-helpers.ts";
+import { expect, type Rpc, test } from "./fixtures.ts";
+import { testCode } from "./print-helpers.ts";
 import { newTaxCode } from "./quotes-helpers.ts";
-
-test.use({ storageState: STAFF_STATE });
 
 /**
  * The order desk's checks: a PO entered twice, a required PO that never came, prices typed by
@@ -13,32 +11,25 @@ test.use({ storageState: STAFF_STATE });
  */
 
 /** A ZZ customer with a tax code, and an approved item quoted at 1,000 for 1.50 each. */
-async function newItem(request: APIRequestContext, customer: Record<string, unknown> = {}) {
+async function newItem(rpc: Rpc, customer: Record<string, unknown> = {}) {
   const code = testCode();
   const name = `ZZ Desk ${code}`;
-  const tax = await newTaxCode(request);
-  await rpc(request, "createCustomer", { code, name, taxCode: tax.code, ...customer });
-  const { specNo } = await rpc<{ specNo: string }>(request, "createSpec", {
+  const tax = await newTaxCode(rpc);
+  await rpc.createCustomer({ code, name, taxCode: tax.code, ...customer });
+  const { specNo } = await rpc.createSpec({
     customerCode: code,
     description: "ZZ desk carton",
   });
-  await rpc(request, "setSpecQtyBreaks", {
+  await rpc.setSpecQtyBreaks({
     specNo,
     breaks: [{ quantity: 1000, priceEach: 1.5 }],
   });
-  await rpc(request, "setSpecStatus", { specNo, status: "approved" });
+  await rpc.setSpecStatus({ specNo, status: "approved" });
   return { code, name, specNo };
 }
 
-async function newOrder(
-  request: APIRequestContext,
-  specNo: string,
-  order: Record<string, unknown> = {},
-) {
-  const created = await rpc<{
-    order: { orderNo: number };
-    line: { id: number; worksOrderNo: number };
-  }>(request, "createOrderFromSpec", {
+async function newOrder(rpc: Rpc, specNo: string, order: Record<string, unknown> = {}) {
+  const created = await rpc.createOrderFromSpec({
     specNo,
     quantity: 1000,
     dueOn: businessDaysFromToday(10),
@@ -51,12 +42,9 @@ async function newOrder(
   };
 }
 
-test("order entry links to the order that already has the customer's PO", async ({
-  page,
-  request,
-}) => {
-  const { code, specNo } = await newItem(request);
-  const { orderNo } = await newOrder(request, specNo, { customerPo: `PO-${code}` });
+test("order entry links to the order that already has the customer's PO", async ({ page, rpc }) => {
+  const { code, specNo } = await newItem(rpc);
+  const { orderNo } = await newOrder(rpc, specNo, { customerPo: `PO-${code}` });
 
   await page.goto(`/orders/new?customer=${code}`);
   const po = page.getByLabel("Customer PO");
@@ -72,10 +60,10 @@ test("order entry links to the order that already has the customer's PO", async 
 
 test("sales find a typed price in the order book and re-price the line from file", async ({
   browser,
-  request,
+  rpc,
 }) => {
-  const { code, specNo } = await newItem(request);
-  const { orderNo } = await newOrder(request, specNo, { price: 1.75 });
+  const { code, specNo } = await newItem(rpc);
+  const { orderNo } = await newOrder(rpc, specNo, { price: 1.75 });
   const page = await pageAs(browser, ["sales"]);
   try {
     // Wide enough for the Price check column, which a narrower order book leaves out.
@@ -114,21 +102,17 @@ test("sales find a typed price in the order book and re-price the line from file
 
 test("an invoice waits for its order's price hold and the PO its customer requires", async ({
   page,
-  request,
+  rpc,
 }) => {
   test.setTimeout(90_000);
-  const { code, name, specNo } = await newItem(request, { poRequired: true });
-  const { orderNo, lineId, woNo } = await newOrder(request, specNo);
-  await rpc(request, "bookToStock", { woNo, quantity: 1000 });
-  await rpc(request, "createDespatch", {
+  const { code, name, specNo } = await newItem(rpc, { poRequired: true });
+  const { orderNo, lineId, woNo } = await newOrder(rpc, specNo);
+  await rpc.bookToStock({ woNo, quantity: 1000 });
+  await rpc.createDespatch({
     customerCode: code,
     lines: [{ salesOrderLineId: lineId, quantity: 1000 }],
   });
-  const { pendingInvoiceNos } = await rpc<{ pendingInvoiceNos: ReadonlyArray<number> }>(
-    request,
-    "getSalesOrder",
-    { orderNo },
-  );
+  const { pendingInvoiceNos } = await rpc.getSalesOrder({ orderNo });
   expect(pendingInvoiceNos).toHaveLength(1);
   const invoiceNo = pendingInvoiceNos[0]!;
   const hold = page.getByRole("note", { name: "Price hold" });
@@ -180,10 +164,10 @@ test("an invoice waits for its order's price hold and the PO its customer requir
   await expect(confirm).toBeHidden();
 });
 
-test("cancels an order whole, with its jobs", async ({ page, request }) => {
-  const { code, specNo } = await newItem(request);
-  const { orderNo, woNo } = await newOrder(request, specNo, { customerPo: `PO-${code}` });
-  await rpc(request, "setOrderCharges", {
+test("cancels an order whole, with its jobs", async ({ page, rpc }) => {
+  const { code, specNo } = await newItem(rpc);
+  const { orderNo, woNo } = await newOrder(rpc, specNo, { customerPo: `PO-${code}` });
+  await rpc.setOrderCharges({
     orderNo,
     charges: [{ description: "ZZ cutting die", value: 850 }],
   });
@@ -198,6 +182,6 @@ test("cancels an order whole, with its jobs", async ({ page, request }) => {
   await expect(dialog).toBeHidden();
   await expect(page.getByRole("heading", { level: 1 })).toContainText("Cancelled");
   await expect(page.getByText("1 line cancelled, $850.00 charges not billed")).toBeVisible();
-  const job = await rpc<{ status: string }>(request, "getWorksOrder", { woNo });
+  const job = await rpc.getWorksOrder({ woNo });
   expect(job.status).toBe("cancelled");
 });

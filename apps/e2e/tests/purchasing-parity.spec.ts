@@ -1,11 +1,10 @@
 import { readFile } from "node:fs/promises";
-import { type APIRequestContext, expect, type Locator, type Page, test } from "@playwright/test";
-import { pageAs, STAFF_STATE } from "./auth.ts";
+import type { Locator, Page } from "@playwright/test";
+import { pageAs } from "./auth.ts";
 import { businessDaysFromToday, shownDate } from "./dates.ts";
+import { expect, type Rpc, test } from "./fixtures.ts";
 import { between, downloadPdf } from "./pdf-text.ts";
-import { rpc, testCode } from "./quotes-helpers.ts";
-
-test.use({ storageState: STAFF_STATE });
+import { testCode } from "./quotes-helpers.ts";
 
 /**
  * Purchasing parity with OrderlineBOX: back-to-back orders and POs delivered to the customer's
@@ -20,16 +19,16 @@ interface Po {
   readonly lines: ReadonlyArray<{ readonly id: number; readonly lineNo: number }>;
 }
 
-async function newSupplier(request: APIRequestContext) {
+async function newSupplier(rpc: Rpc) {
   const code = testCode(10);
   const name = `ZZ Supplier ${code}`;
-  await rpc(request, "createSupplier", { code, name });
+  await rpc.createSupplier({ code, name });
   return { code, name };
 }
 
 /** A sundry PO from the supplier with one line per quantity. */
-const sundryPo = (request: APIRequestContext, supplierCode: string, quantities: number[]) =>
-  rpc<Po>(request, "createPurchaseOrder", {
+const sundryPo = (rpc: Rpc, supplierCode: string, quantities: number[]) =>
+  rpc.createPurchaseOrder({
     type: "sundry",
     supplierCode,
     lines: quantities.map((quantity, i) => ({
@@ -42,10 +41,10 @@ const sundryPo = (request: APIRequestContext, supplierCode: string, quantities: 
   });
 
 /** A customer with an approved bought-in item, packed 100 to a pallet, and its finished part. */
-async function boughtInItem(request: APIRequestContext) {
+async function boughtInItem(rpc: Rpc) {
   const customer = testCode(10);
-  await rpc(request, "createCustomer", { code: customer, name: `ZZ Back To Back ${customer}` });
-  const spec = await rpc<{ specNo: string }>(request, "createSpec", {
+  await rpc.createCustomer({ code: customer, name: `ZZ Back To Back ${customer}` });
+  const spec = await rpc.createSpec({
     customerCode: customer,
     description: "ZZ bought-in mailer",
     length16ths: 192,
@@ -57,13 +56,13 @@ async function boughtInItem(request: APIRequestContext) {
     boughtIn: true,
     boughtInType: "receive_to_stock",
   });
-  await rpc(request, "setSpecQtyBreaks", {
+  await rpc.setSpecQtyBreaks({
     specNo: spec.specNo,
     breaks: [{ quantity: 100, priceEach: 2 }],
   });
-  await rpc(request, "setSpecStatus", { specNo: spec.specNo, status: "approved" });
+  await rpc.setSpecStatus({ specNo: spec.specNo, status: "approved" });
   // The finished part is made with the spec's first order.
-  await rpc(request, "createOrderFromSpec", {
+  await rpc.createOrderFromSpec({
     specNo: spec.specNo,
     quantity: 100,
     price: 2,
@@ -89,24 +88,20 @@ async function pickCustomerAndItem(
 
 async function openPo(page: Page, poNo: number) {
   await page.goto(`/purchasing/${poNo}`);
-  await expect(page.getByRole("heading", { name: new RegExp(`^PO ${poNo}`) })).toBeVisible({
-    timeout: 30_000,
-  });
+  await expect(page.getByRole("heading", { name: new RegExp(`^PO ${poNo}`) })).toBeVisible();
 }
 
 test("enters a back-to-back order and its PO together, then sees it on the collection schedule", async ({
   page,
-  request,
+  rpc,
 }) => {
-  const { customer, spec } = await boughtInItem(request);
-  const supplier = await newSupplier(request);
+  const { customer, spec } = await boughtInItem(rpc);
+  const supplier = await newSupplier(rpc);
   const customerPo = `ZZPO-${testCode(6)}`;
 
   await page.goto("/purchasing");
   // The list renders in the browser only: once it shows, the page is interactive.
-  await expect(page.getByPlaceholder("Search PO, supplier, job, grade, size…")).toBeVisible({
-    timeout: 30_000,
-  });
+  await expect(page.getByPlaceholder("Search PO, supplier, job, grade, size…")).toBeVisible();
   await page.getByRole("button", { name: "Back-to-back order" }).click();
   const dialog = page.getByRole("dialog", { name: "New back-to-back order" });
   await expect(dialog).toBeVisible();
@@ -114,9 +109,7 @@ test("enters a back-to-back order and its PO together, then sees it on the colle
   await expect(line).toContainText("ZZ bought-in mailer");
   await dialog.getByLabel("Customer's PO").fill(customerPo);
   // The order goes to the address shown, so it is entered once the customer's are in.
-  await expect(dialog.getByRole("combobox", { name: "Delivery address" })).toBeEnabled({
-    timeout: 30_000,
-  });
+  await expect(dialog.getByRole("combobox", { name: "Delivery address" })).toBeEnabled();
   await dialog.getByRole("combobox", { name: "Supplier", exact: true }).click();
   await page.getByRole("option", { name: new RegExp(supplier.code) }).click();
   await dialog.getByLabel("Quantity, line 1").fill("250");
@@ -131,10 +124,10 @@ test("enters a back-to-back order and its PO together, then sees it on the colle
   // Keyed after the event: the day the order was placed.
   await dialog.getByLabel("Order date").fill("2026-11-02");
   await dialog.getByRole("button", { name: "Enter order and PO" }).click();
-  await expect(dialog).toBeHidden({ timeout: 30_000 });
+  await expect(dialog).toBeHidden();
 
   // The PO opens: back-to-back, for the sales order, with the supplier's reference.
-  await expect(page.getByRole("heading", { name: /^PO \d+/ })).toBeVisible({ timeout: 30_000 });
+  await expect(page.getByRole("heading", { name: /^PO \d+/ })).toBeVisible();
   // Wide enough for every column of the PO's lines: a narrower screen leaves some out.
   await page.setViewportSize({ width: 2200, height: 900 });
   await expect(page.getByRole("cell", { name: "ZZ-MAILER-9", exact: true })).toBeVisible();
@@ -142,9 +135,7 @@ test("enters a back-to-back order and its PO together, then sees it on the colle
 
   // The collection schedule shows the line with its order, customer PO, pallets and area.
   await page.goto(`/collection-schedule?supplier=${supplier.code}`);
-  await expect(page.getByRole("heading", { name: "Collection schedule" })).toBeVisible({
-    timeout: 30_000,
-  });
+  await expect(page.getByRole("heading", { name: "Collection schedule" })).toBeVisible();
   const row = page.getByRole("row").filter({ hasText: customerPo });
   await expect(row).toBeVisible();
   await expect(row).toContainText(customer);
@@ -157,12 +148,12 @@ test("enters a back-to-back order and its PO together, then sees it on the colle
 
 test("enters a back-to-back order the supplier delivers to the customer, and the PO gives the address", async ({
   page,
-  request,
+  rpc,
 }) => {
-  const { customer, spec } = await boughtInItem(request);
-  const supplier = await newSupplier(request);
+  const { customer, spec } = await boughtInItem(rpc);
+  const supplier = await newSupplier(rpc);
   const address = (name: string, street: string, city: string) =>
-    rpc<{ id: number }>(request, "createDeliveryAddress", {
+    rpc.createDeliveryAddress({
       customerCode: customer,
       name,
       addressLines: [street],
@@ -172,9 +163,7 @@ test("enters a back-to-back order the supplier delivers to the customer, and the
   await address("ZZ Site", "9 ZZ Yard", "Othertown");
 
   await page.goto("/purchasing");
-  await expect(page.getByPlaceholder("Search PO, supplier, job, grade, size…")).toBeVisible({
-    timeout: 30_000,
-  });
+  await expect(page.getByPlaceholder("Search PO, supplier, job, grade, size…")).toBeVisible();
   await page.getByRole("button", { name: "Back-to-back order" }).click();
   const dialog = page.getByRole("dialog", { name: "New back-to-back order" });
   await expect(dialog).toBeVisible();
@@ -183,7 +172,7 @@ test("enters a back-to-back order the supplier delivers to the customer, and the
   await expect(deliveryAddress).toBeDisabled();
   await pickCustomerAndItem(page, dialog, { customer, specNo: spec.specNo });
   await dialog.getByLabel("Customer's PO").fill(`ZZPO-${testCode(6)}`);
-  await expect(deliveryAddress).toBeEnabled({ timeout: 30_000 });
+  await expect(deliveryAddress).toBeEnabled();
   await deliveryAddress.click();
   await page.getByRole("option", { name: /ZZ Site/ }).click();
   await dialog.getByRole("combobox", { name: "Supplier", exact: true }).click();
@@ -195,10 +184,10 @@ test("enters a back-to-back order the supplier delivers to the customer, and the
   await dialog.getByLabel("Customer due date, line 1").fill(businessDaysFromToday(20));
   await dialog.getByLabel("Supplier price, line 1").fill("0.8");
   await dialog.getByRole("button", { name: "Enter order and PO" }).click();
-  await expect(dialog).toBeHidden({ timeout: 30_000 });
+  await expect(dialog).toBeHidden();
 
   // The PO opens with the address it delivers to.
-  await expect(page.getByRole("heading", { name: /^PO \d+/ })).toBeVisible({ timeout: 30_000 });
+  await expect(page.getByRole("heading", { name: /^PO \d+/ })).toBeVisible();
   const poNo = Number(/\/purchasing\/(\d+)/.exec(page.url())?.[1]);
   const onPage = page.getByTestId("po-delivery-address");
   await expect(onPage).toContainText("ZZ Site");
@@ -206,14 +195,14 @@ test("enters a back-to-back order the supplier delivers to the customer, and the
   await expect(onPage).toContainText("Othertown");
 
   // Edit switches it to our works and back: the address goes and returns.
-  const po = await rpc<{ salesOrderNo: number }>(request, "getPurchaseOrder", { poNo });
+  const po = await rpc.getPurchaseOrder({ poNo });
   const edit = page.getByRole("dialog", { name: `Edit PO ${poNo}` });
   const deliverTo = async (choice: string) => {
     await page.getByRole("button", { name: "Edit", exact: true }).click();
     await edit.getByRole("combobox", { name: "Deliver to" }).click();
     await page.getByRole("option", { name: choice }).click();
     await edit.getByRole("button", { name: "Save" }).click();
-    await expect(edit).toBeHidden({ timeout: 30_000 });
+    await expect(edit).toBeHidden();
   };
   await deliverTo("Our works");
   await expect(page.getByTestId("po-delivery-address")).toHaveCount(0);
@@ -222,7 +211,7 @@ test("enters a back-to-back order the supplier delivers to the customer, and the
   await page.getByRole("option", { name: "Customer's delivery address" }).click();
   await expect(edit).toContainText(`wherever order ${po.salesOrderNo} goes`);
   await edit.getByRole("button", { name: "Save" }).click();
-  await expect(edit).toBeHidden({ timeout: 30_000 });
+  await expect(edit).toBeHidden();
   await expect(page.getByTestId("po-delivery-address")).toContainText("ZZ Site");
 
   // The printed PO gives the supplier the address in full.
@@ -234,10 +223,10 @@ test("enters a back-to-back order the supplier delivers to the customer, and the
   expect(printed).toContain("Othertown");
 });
 
-test("books one delivery note over two POs from Receive by supplier", async ({ page, request }) => {
-  const supplier = await newSupplier(request);
-  const first = await sundryPo(request, supplier.code, [10]);
-  const second = await sundryPo(request, supplier.code, [6]);
+test("books one delivery note over two POs from Receive by supplier", async ({ page, rpc }) => {
+  const supplier = await newSupplier(rpc);
+  const first = await sundryPo(rpc, supplier.code, [10]);
+  const second = await sundryPo(rpc, supplier.code, [6]);
 
   await page.goto("/goods-in");
   await expect(page.getByRole("link", { name: "Receive by supplier" })).toHaveAttribute(
@@ -253,9 +242,7 @@ test("books one delivery note over two POs from Receive by supplier", async ({ p
   await page.getByLabel(`Quantity received for PO ${second.poNo} line 1`).fill("4");
   await page.getByLabel("Delivery note no.").fill("ZZDN-77");
   await page.getByRole("button", { name: "Book delivery" }).click();
-  await expect(page.getByText(/^Goods received · GRN \d+, \d+$/)).toBeVisible({
-    timeout: 30_000,
-  });
+  await expect(page.getByText(/^Goods received · GRN \d+, \d+$/)).toBeVisible();
   // The first PO is in full and drops off; the second still has 2 to come.
   await expect(page.getByLabel(`Quantity received for PO ${first.poNo} line 1`)).toBeHidden();
   await expect(page.getByLabel(`Quantity received for PO ${second.poNo} line 1`)).toBeVisible();
@@ -264,24 +251,18 @@ test("books one delivery note over two POs from Receive by supplier", async ({ p
 test("Receive by supplier says who receives before a supplier is chosen", async ({ browser }) => {
   const page = await pageAs(browser, ["readonly"]);
   await page.goto("/goods-in/by-supplier");
-  await expect(page.getByText(/^Receiving goods needs/)).toBeVisible({ timeout: 30_000 });
+  await expect(page.getByText(/^Receiving goods needs/)).toBeVisible();
   await page.context().close();
 });
 
-test("changes a line's pallets on Receive by supplier", async ({ page, request }) => {
-  const { customer, spec } = await boughtInItem(request);
-  const supplier = await newSupplier(request);
-  const { purchaseOrder } = await rpc<{ purchaseOrder: { poNo: number } }>(
-    request,
-    "enterBackToBackOrder",
-    {
-      customerCode: customer,
-      supplierCode: supplier.code,
-      lines: [
-        { specNo: spec.specNo, quantity: 250, sellPrice: 2, dueOn: businessDaysFromToday(20) },
-      ],
-    },
-  );
+test("changes a line's pallets on Receive by supplier", async ({ page, rpc }) => {
+  const { customer, spec } = await boughtInItem(rpc);
+  const supplier = await newSupplier(rpc);
+  const { purchaseOrder } = await rpc.enterBackToBackOrder({
+    customerCode: customer,
+    supplierCode: supplier.code,
+    lines: [{ specNo: spec.specNo, quantity: 250, sellPrice: 2, dueOn: businessDaysFromToday(20) }],
+  });
   const { poNo } = purchaseOrder;
   // Wide enough for every column of the lines due.
   await page.setViewportSize({ width: 2200, height: 900 });
@@ -304,25 +285,19 @@ test("changes a line's pallets on Receive by supplier", async ({ page, request }
   await expect(pallets).toHaveText("2 pallets of 90 and 1 of 70");
 
   await page.getByRole("button", { name: "Book delivery" }).click();
-  await expect(page.getByText(/^Goods received · GRN \d+$/)).toBeVisible({ timeout: 30_000 });
-  const po = await rpc<{ receipts: ReadonlyArray<{ grnNo: number }> }>(
-    request,
-    "getPurchaseOrder",
-    { poNo },
-  );
-  const tags = await rpc<{
-    lines: ReadonlyArray<{ pallets: ReadonlyArray<{ quantity: number }> }>;
-  }>(request, "goodsReceiptTags", { grnNo: po.receipts[0]!.grnNo });
+  await expect(page.getByText(/^Goods received · GRN \d+$/)).toBeVisible();
+  const po = await rpc.getPurchaseOrder({ poNo });
+  const tags = await rpc.goodsReceiptTags({ grnNo: po.receipts[0]!.grnNo });
   expect(tags.lines.map((l) => l.pallets.map((p) => p.quantity))).toEqual([[90, 90, 70]]);
 });
 
 test("receives against a complete line once confirmed, and delivers a PO with no address", async ({
   page,
-  request,
+  rpc,
 }) => {
-  const supplier = await newSupplier(request);
-  const po = await sundryPo(request, supplier.code, [10, 5]);
-  await rpc(request, "receiveGoods", {
+  const supplier = await newSupplier(rpc);
+  const po = await sundryPo(rpc, supplier.code, [10, 5]);
+  await rpc.receiveGoods({
     poNo: po.poNo,
     lines: [{ poLineId: po.lines[0]!.id, quantity: 10 }],
   });
@@ -338,7 +313,7 @@ test("receives against a complete line once confirmed, and delivers a PO with no
   const warning = dialog.getByRole("alert").filter({ hasText: "Line 1 is already complete" });
   await expect(warning).toBeVisible();
   await warning.getByRole("button", { name: "Receive anyway" }).click();
-  await expect(dialog).toBeHidden({ timeout: 30_000 });
+  await expect(dialog).toBeHidden();
   await expect(page.getByText(/^Goods received · GRN \d+$/)).toBeVisible();
 
   // Deliver-to blank: the PO carries no address.
@@ -353,11 +328,11 @@ test("receives against a complete line once confirmed, and delivers a PO with no
 
 test("receives on a PO whose lines are all complete, and the list marks a cancelled receipt", async ({
   page,
-  request,
+  rpc,
 }) => {
-  const supplier = await newSupplier(request);
-  const po = await sundryPo(request, supplier.code, [10]);
-  const first = await rpc<{ grnNo: number }>(request, "receiveGoods", {
+  const supplier = await newSupplier(rpc);
+  const po = await sundryPo(rpc, supplier.code, [10]);
+  const first = await rpc.receiveGoods({
     poNo: po.poNo,
     lines: [{ poLineId: po.lines[0]!.id, quantity: 10 }],
   });
@@ -374,11 +349,11 @@ test("receives on a PO whose lines are all complete, and the list marks a cancel
   await dialog.getByRole("button", { name: "Book receipt" }).click();
   const warning = dialog.getByRole("alert").filter({ hasText: "Line 1 is already complete" });
   await warning.getByRole("button", { name: "Receive anyway" }).click();
-  await expect(dialog).toBeHidden({ timeout: 30_000 });
+  await expect(dialog).toBeHidden();
   await expect(page.getByText(/^Goods received · GRN \d+$/)).toBeVisible();
 
   // A cancelled receipt stays on the Goods received list, marked.
-  await rpc(request, "cancelGoodsReceipt", { grnNo: first.grnNo, reason: "ZZ booked twice" });
+  await rpc.cancelGoodsReceipt({ grnNo: first.grnNo, reason: "ZZ booked twice" });
   await page.goto(`/goods-in?supplier=${supplier.code}`);
   // The one received over the order is also in the table of what to ask the supplier for.
   const rows = page
@@ -391,13 +366,11 @@ test("receives on a PO whose lines are all complete, and the list marks a cancel
   await expect(rows.filter({ hasNot: grnLink })).not.toContainText("Cancelled");
 });
 
-test("downloads the PO order book as CSV", async ({ page, request }) => {
-  const supplier = await newSupplier(request);
-  const po = await sundryPo(request, supplier.code, [12]);
+test("downloads the PO order book as CSV", async ({ page, rpc }) => {
+  const supplier = await newSupplier(rpc);
+  const po = await sundryPo(rpc, supplier.code, [12]);
   await page.goto(`/po-lines?supplier=${supplier.code}`);
-  await expect(page.getByRole("row").filter({ hasText: `${po.poNo}/1` })).toBeVisible({
-    timeout: 30_000,
-  });
+  await expect(page.getByRole("row").filter({ hasText: `${po.poNo}/1` })).toBeVisible();
   const downloading = page.waitForEvent("download");
   await page.getByRole("button", { name: "Download CSV" }).click();
   const download = await downloading;
@@ -411,12 +384,8 @@ test("narrows Board to order to jobs due in a range and shows board stock", asyn
   await page.goto(
     `/board-to-order?from=${businessDaysFromToday(0)}&to=${businessDaysFromToday(7)}`,
   );
-  await expect(page.getByRole("heading", { name: "Board to order" })).toBeVisible({
-    timeout: 30_000,
-  });
+  await expect(page.getByRole("heading", { name: "Board to order" })).toBeVisible();
   await expect(page.getByLabel("Jobs due from")).toHaveValue(shownDate(businessDaysFromToday(0)));
   await expect(page.getByLabel("Jobs due to")).toHaveValue(shownDate(businessDaysFromToday(7)));
-  await expect(page.getByRole("heading", { name: "Board inventory" })).toBeVisible({
-    timeout: 30_000,
-  });
+  await expect(page.getByRole("heading", { name: "Board inventory" })).toBeVisible();
 });

@@ -1,9 +1,8 @@
-import { expect, type Page, type Request, test } from "@playwright/test";
-import { STAFF_STATE, signIn, TEST_EMAIL } from "./auth.ts";
+import type { Page, Request } from "@playwright/test";
+import { signIn, TEST_EMAIL } from "./auth.ts";
 import { businessDaysFromToday } from "./dates.ts";
-import { newCustomer, rpc, testCode } from "./quotes-helpers.ts";
-
-test.use({ storageState: STAFF_STATE });
+import { expect, test } from "./fixtures.ts";
+import { newCustomer, testCode } from "./quotes-helpers.ts";
 
 /** Counts the browser's RPC requests that call `tag`. */
 function countCalls(page: Page, tag: string) {
@@ -24,7 +23,7 @@ test("hovering a sidebar link loads the page's data before the click", async ({ 
   await page.goto("/suppliers");
   await expect(page.getByRole("heading", { name: "Suppliers", exact: true })).toBeVisible();
   // The supplier list renders in the browser only: once it shows, React has hydrated.
-  await expect(page.getByRole("table").first()).toBeVisible({ timeout: 15_000 });
+  await expect(page.getByRole("table").first()).toBeVisible();
 
   const pageCustomers = countCalls(page, "pageCustomers");
   const link = page.getByRole("navigation", { name: "Main" }).getByRole("link", {
@@ -41,15 +40,15 @@ test("hovering a sidebar link loads the page's data before the click", async ({ 
   expect(pageCustomers.count()).toBe(1);
 });
 
-test("hovering a record link loads the record before the click", async ({ page, request }) => {
-  const customer = await newCustomer(request);
+test("hovering a record link loads the record before the click", async ({ page, rpc }) => {
+  const customer = await newCustomer(rpc);
   const type = testCode();
-  await rpc(request, "upsertReferenceCode", {
+  await rpc.upsertReferenceCode({
     kind: "crm_task_type",
     code: type,
     description: `ZZ Prefetch ${type}`,
   });
-  await rpc(request, "createCrmTask", {
+  await rpc.createCrmTask({
     customerCode: customer.code,
     taskTypeCode: type,
     dueOn: businessDaysFromToday(5),
@@ -59,7 +58,7 @@ test("hovering a record link loads the record before the click", async ({ page, 
   await page.goto(`/crm?assignedTo=${encodeURIComponent(TEST_EMAIL)}`);
   const row = page.getByRole("row").filter({ hasText: `ZZ prefetch ${customer.code}` });
   const link = row.locator(`a[href="/customers/${customer.code}"]`);
-  await expect(link).toBeVisible({ timeout: 15_000 });
+  await expect(link).toBeVisible();
 
   const getCustomer = countCalls(page, "getCustomer");
   const answered = getCustomer.answered();
@@ -75,7 +74,7 @@ test("hovering with an expired session stays put; following the link signs in", 
   page,
 }) => {
   await page.goto("/suppliers");
-  await expect(page.getByRole("table").first()).toBeVisible({ timeout: 15_000 });
+  await expect(page.getByRole("table").first()).toBeVisible();
 
   // The session goes (cookies dropped in this browser only), then a link is hovered.
   await page.context().clearCookies();
@@ -100,7 +99,7 @@ test("signing out drops what was prefetched", async ({ page }) => {
   // Its own session: signing out revokes it, and the shared one is in use by other tests.
   await signIn(page.request);
   await page.goto("/suppliers");
-  await expect(page.getByRole("table").first()).toBeVisible({ timeout: 15_000 });
+  await expect(page.getByRole("table").first()).toBeVisible();
 
   const pageCustomers = countCalls(page, "pageCustomers");
   const answered = pageCustomers.answered();
@@ -123,8 +122,6 @@ test("signing out drops what was prefetched", async ({ page }) => {
     .getByRole("navigation", { name: "Main" })
     .getByRole("link", { name: "Customers" })
     .click();
-  await expect(page.getByRole("table").or(page.getByText("No customers yet"))).toBeVisible({
-    timeout: 15_000,
-  });
+  await expect(page.getByRole("table").or(page.getByText("No customers yet"))).toBeVisible();
   expect(pageCustomers.count()).toBeGreaterThan(1);
 });

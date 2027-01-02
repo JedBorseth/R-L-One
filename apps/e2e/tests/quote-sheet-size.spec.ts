@@ -1,15 +1,6 @@
-import { expect, type Page, test } from "@playwright/test";
-import { STAFF_STATE } from "./auth.ts";
+import type { Page } from "@playwright/test";
+import { expect, test } from "./fixtures.ts";
 import { newQuote, openQuote } from "./quotes-helpers.ts";
-
-/**
- * The quote's score editor keeps the blank's width and length locked until Change sheet size
- * (Trello card 52). A size typed there redraws the blank, warns when the scores no longer add
- * up, saves as a manual sheet size with the calculated one beside it, and Reset to calculated
- * goes back. Made-up ZZ data only.
- */
-
-test.use({ storageState: STAFF_STATE });
 
 /** The sheet size the Box section shows ("Sheet 22.5625 × 44.25 in"), as [width, length]. */
 async function sheetSize(page: Page) {
@@ -22,9 +13,9 @@ async function sheetSize(page: Page) {
 
 test("the sheet size is locked until unlocked, saves as manual, and resets", async ({
   page,
-  request,
+  rpc,
 }) => {
-  const quote = await newQuote(request, { quoteType: "slotted", title: "ZZ sheet size" });
+  const quote = await newQuote(rpc, { quoteType: "slotted", title: "ZZ sheet size" });
   await openQuote(page, quote);
   const [width, length] = await sheetSize(page);
   const wider = String(Number(width) + 0.5);

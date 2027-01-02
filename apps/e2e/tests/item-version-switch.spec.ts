@@ -1,44 +1,16 @@
-import { type APIRequestContext, expect, test } from "@playwright/test";
-import { pageAs, STAFF_STATE } from "./auth.ts";
+import { pageAs } from "./auth.ts";
 import { businessDaysFromToday } from "./dates.ts";
+import { expect, type Rpc, test } from "./fixtures.ts";
 import { testCode } from "./test-codes.ts";
-
-test.use({ storageState: STAFF_STATE });
-
-/**
- * Trello card 60: an order line and its job on an older version of their item are switched to
- * the corrected one from a notice; the printed job sheet is void until reprinted, and a new
- * price waits for someone who may change prices.
- */
-
-/** Calls a staff RPC with the signed-in cookies and returns its success value. */
-async function rpc<A = unknown>(
-  request: APIRequestContext,
-  tag: string,
-  payload: unknown,
-): Promise<A> {
-  const response = await request.post("/rpc", {
-    headers: { "content-type": "application/json" },
-    data: { _tag: "Request", id: "1", tag, payload, headers: [] },
-  });
-  const body = await response.text();
-  const messages = JSON.parse(body) as Array<{
-    _tag: string;
-    exit?: { _tag: string; value?: unknown; cause?: unknown };
-  }>;
-  const exit = messages.find((m) => m._tag === "Exit")?.exit;
-  if (exit?._tag !== "Success") throw new Error(`${tag} failed: ${body}`);
-  return exit.value as A;
-}
 
 /**
  * A customer's approved box ordered with a job whose sheet has been printed, then corrected
  * as version 2 (approved): longer, and dearer at the ordered quantity.
  */
-async function orderedThenCorrected(request: APIRequestContext) {
+async function orderedThenCorrected(rpc: Rpc) {
   const code = testCode();
-  await rpc(request, "createCustomer", { code, name: `ZZ Version switch ${code}` });
-  const spec = await rpc<{ specNo: string }>(request, "createSpec", {
+  await rpc.createCustomer({ code, name: `ZZ Version switch ${code}` });
+  const spec = await rpc.createSpec({
     customerCode: code,
     description: "ZZ switch RSC",
     length16ths: 293,
@@ -46,40 +18,37 @@ async function orderedThenCorrected(request: APIRequestContext) {
     depth16ths: 168,
   });
   const specNo = spec.specNo;
-  await rpc(request, "setSpecQtyBreaks", { specNo, breaks: [{ quantity: 1000, priceEach: 1.5 }] });
-  await rpc(request, "setSpecStatus", { specNo, status: "approved" });
-  const created = await rpc<{
-    order: { orderNo: number };
-    line: { worksOrderNo: number | null };
-  }>(request, "createOrderFromSpec", {
+  await rpc.setSpecQtyBreaks({ specNo, breaks: [{ quantity: 1000, priceEach: 1.5 }] });
+  await rpc.setSpecStatus({ specNo, status: "approved" });
+  const created = await rpc.createOrderFromSpec({
     specNo,
     quantity: 1000,
     price: 1.5,
     dueOn: businessDaysFromToday(10),
   });
   const woNo = created.line.worksOrderNo!;
-  await rpc(request, "markJobSheetPrinted", { woNo });
+  await rpc.markJobSheetPrinted({ woNo });
 
-  await rpc(request, "raiseSpecVersion", { specNo, versionReason: "ZZ wrong length" });
-  await rpc(request, "updateSpecVersion", { specNo, versionNo: 2, length16ths: 300 });
-  await rpc(request, "setSpecQtyBreaks", {
+  await rpc.raiseSpecVersion({ specNo, versionReason: "ZZ wrong length" });
+  await rpc.updateSpecVersion({ specNo, versionNo: 2, length16ths: 300 });
+  await rpc.setSpecQtyBreaks({
     specNo,
     versionNo: 2,
     breaks: [{ quantity: 1000, priceEach: 1.75 }],
   });
-  await rpc(request, "setSpecStatus", { specNo, versionNo: 2, status: "approved" });
+  await rpc.setSpecStatus({ specNo, versionNo: 2, status: "approved" });
   return { specNo, latest: `${specNo}.1`, orderNo: created.order.orderNo, woNo };
 }
 
 test("switches a job to the latest version from its notice and voids the printed sheet", async ({
   page,
-  request,
+  rpc,
 }) => {
-  const { specNo, latest, woNo } = await orderedThenCorrected(request);
+  const { specNo, latest, woNo } = await orderedThenCorrected(rpc);
 
   await page.goto(`/production/${woNo}`);
   const notice = page.getByTestId("outdated-version-notice");
-  await expect(notice).toContainText(`This job is for ${specNo}`, { timeout: 15_000 });
+  await expect(notice).toContainText(`This job is for ${specNo}`);
   await expect(notice).toContainText(`${latest} is the latest approved version`);
   await notice.getByRole("button", { name: "Switch to latest version" }).click();
 
@@ -110,15 +79,15 @@ test("switches a job to the latest version from its notice and voids the printed
 
 test("a new price asked for without prices.edit waits for approval", async ({
   page,
-  request,
   browser,
+  rpc,
 }) => {
-  const { specNo, latest, orderNo } = await orderedThenCorrected(request);
+  const { specNo, latest, orderNo } = await orderedThenCorrected(rpc);
   const sales = await pageAs(browser, ["sales"]);
   try {
     await sales.goto(`/orders/${orderNo}`);
     const notice = sales.getByTestId("outdated-version-notice");
-    await expect(notice).toContainText(`Line 1 is for ${specNo}`, { timeout: 15_000 });
+    await expect(notice).toContainText(`Line 1 is for ${specNo}`);
     await notice.getByRole("button", { name: "Switch to latest version" }).click();
     const dialog = sales.getByRole("dialog", { name: "Change line 1's item" });
     await expect(dialog).toContainText("You can't change prices");
@@ -138,7 +107,7 @@ test("a new price asked for without prices.edit waits for approval", async ({
   // Someone who may change prices approves it: the line takes the new price.
   await page.goto(`/orders/${orderNo}`);
   const asked = page.getByTestId("price-change-notice");
-  await expect(asked).toContainText(`Switched from ${specNo}`, { timeout: 15_000 });
+  await expect(asked).toContainText(`Switched from ${specNo}`);
   await asked.getByRole("button", { name: "Approve new price" }).click();
   await expect(page.getByText(`Line 1 is on ${latest}'s price`)).toBeVisible();
   await expect(page.getByTestId("price-change-notice")).toHaveCount(0);

@@ -1,6 +1,6 @@
-import { expect, type Page, test } from "@playwright/test";
-import { STAFF_STATE } from "./auth.ts";
+import type { Page } from "@playwright/test";
 import { businessDaysFromToday } from "./dates.ts";
+import { expect, test } from "./fixtures.ts";
 import {
   newCustomer,
   newQuote,
@@ -8,31 +8,20 @@ import {
   openQuote,
   priceOf,
   pricePanel,
-  rpc,
   testCode,
 } from "./quotes-helpers.ts";
 
-/**
- * Careless use: a slip in a quantity is asked about, one record open in two tabs is
- * never saved over without a word, and a box stays open when its record moves on. The other tab is
- * the same user over the API. Made-up ZZ data only.
- */
-test.use({ storageState: STAFF_STATE });
 test.setTimeout(90_000);
 
-test("adjusting stock asks about a quantity the stock doesn't explain", async ({
-  page,
-  request,
-}) => {
+test("adjusting stock asks about a quantity the stock doesn't explain", async ({ page, rpc }) => {
   const partNo = `ZZ-R${testCode()}`;
-  const part = await rpc<{ id: number }>(request, "createPart", {
+  const part = await rpc.createPart({
     kind: "other",
     partNo,
     description: "ZZ tape",
   });
-  const onHand = async () =>
-    (await rpc<{ physical: number }>(request, "getPart", { id: part.id })).physical;
-  const pallet = await rpc<{ id: number }>(request, "adjustStock", {
+  const onHand = async () => (await rpc.getPart({ id: part.id })).physical;
+  const pallet = await rpc.adjustStock({
     confirmSharedStock: true,
     partId: part.id,
     quantityDelta: 10,
@@ -57,7 +46,7 @@ test("adjusting stock asks about a quantity the stock doesn't explain", async ({
   await question.getByRole("button", { name: "Yes, save it" }).click();
   await expect(form).toBeHidden();
   expect(await onHand()).toBe(3000);
-  await rpc(request, "adjustStock", {
+  await rpc.adjustStock({
     confirmSharedStock: true,
     partId: part.id,
     palletId: pallet.id,
@@ -66,17 +55,17 @@ test("adjusting stock asks about a quantity the stock doesn't explain", async ({
   });
 });
 
-test("an order asks once about a quantity its item never had", async ({ page, request }) => {
-  const { code } = await newCustomer(request);
-  const { specNo } = await rpc<{ specNo: string }>(request, "createSpec", {
+test("an order asks once about a quantity its item never had", async ({ page, rpc }) => {
+  const { code } = await newCustomer(rpc);
+  const { specNo } = await rpc.createSpec({
     customerCode: code,
     description: "ZZ slipped carton",
   });
-  await rpc(request, "setSpecQtyBreaks", {
+  await rpc.setSpecQtyBreaks({
     specNo,
     breaks: [{ quantity: 1000, totalCostPer1000: 1000, priceEach: 1.5 }],
   });
-  await rpc(request, "setSpecStatus", { specNo, status: "approved" });
+  await rpc.setSpecStatus({ specNo, status: "approved" });
 
   await page.goto(`/orders/new?customer=${code}&spec=${specNo}`);
   const line = page.getByRole("region", { name: "Line 1", exact: true });
@@ -92,16 +81,13 @@ test("an order asks once about a quantity its item never had", async ({ page, re
   const enter = page.getByRole("button", { name: "Enter order" });
   await enter.click();
   const question = page.getByRole("alertdialog", { name: "Is that right?" });
-  await expect(question).toContainText("40,000 is 40 times the most ever ordered", {
-    timeout: 15_000,
-  });
+  await expect(question).toContainText("40,000 is 40 times the most ever ordered");
 
   // Going back saves nothing and keeps the form.
   await question.getByRole("button", { name: "Go back and change it" }).click();
   await expect(question).toBeHidden();
   await expect(quantity).toHaveValue("40000");
-  const orders = () =>
-    rpc<{ rows: ReadonlyArray<unknown> }>(request, "pageSalesOrders", { customerCode: code });
+  const orders = () => rpc.pageSalesOrders({ customerCode: code });
   expect((await orders()).rows).toHaveLength(0);
   // They know why it wasn't saved: nothing says that it failed.
   await expect(page.getByText("Not saved.")).toHaveCount(0);
@@ -114,10 +100,10 @@ test("an order asks once about a quantity its item never had", async ({ page, re
 
 test("a quote says what its boxes take, and asks about a price nobody works out", async ({
   page,
-  request,
+  rpc,
 }) => {
-  const { code } = await newCustomer(request);
-  await openQuote(page, await newQuote(request, { quoteType: "partition", customerCode: code }));
+  const { code } = await newCustomer(rpc);
+  await openQuote(page, await newQuote(rpc, { quoteType: "partition", customerCode: code }));
   const quantity = pricePanel(page).getByRole("textbox", { name: "Quantity 1", exact: true });
   const was = await quantity.inputValue();
   await quantity.fill("99999999999");
@@ -148,7 +134,7 @@ async function choosesACity(
   await dialog.getByLabel("City", { exact: true }).first().fill("ZZ Mine");
   await theirs();
   const notice = dialog.getByRole("alert").filter({ hasText: "Someone else saved this" });
-  await expect(notice).toContainText("City: theirs is ZZ Theirs", { timeout: 30_000 });
+  await expect(notice).toContainText("City: theirs is ZZ Theirs");
   await dialog.getByRole("button", { name: save, exact: true }).click();
   await expect(page.getByText(/Someone else changed the city/)).toBeVisible();
   expect(await cityNow()).toBe("ZZ Theirs");
@@ -158,35 +144,32 @@ async function choosesACity(
   expect(await cityNow()).toBe("ZZ Mine");
 }
 
-test("a customer or supplier changed in another tab is not saved over", async ({
-  page,
-  request,
-}) => {
-  const { code } = await newCustomer(request);
+test("a customer or supplier changed in another tab is not saved over", async ({ page, rpc }) => {
+  const { code } = await newCustomer(rpc);
   await page.goto(`/customers/${code}`);
   await page.getByRole("button", { name: "Edit", exact: true }).click({ timeout: 30_000 });
   await choosesACity(
     page,
     "Save",
-    () => rpc(request, "updateCustomer", { code, city: "ZZ Theirs" }),
-    async () => (await rpc<{ city: string }>(request, "getCustomer", { code })).city,
+    () => rpc.updateCustomer({ code, city: "ZZ Theirs" }),
+    async () => (await rpc.getCustomer({ code })).city,
   );
 
   const supplier = testCode();
-  await rpc(request, "createSupplier", { code: supplier, name: `ZZ Mill ${supplier}` });
+  await rpc.createSupplier({ code: supplier, name: `ZZ Mill ${supplier}` });
   await page.goto(`/suppliers/${supplier}`);
   await page.getByRole("button", { name: "Edit", exact: true }).click({ timeout: 30_000 });
   await choosesACity(
     page,
     "Save changes",
-    () => rpc(request, "updateSupplier", { code: supplier, city: "ZZ Theirs" }),
-    async () => (await rpc<{ city: string }>(request, "getSupplier", { code: supplier })).city,
+    () => rpc.updateSupplier({ code: supplier, city: "ZZ Theirs" }),
+    async () => (await rpc.getSupplier({ code: supplier })).city,
   );
 });
 
-test("a board grade changed in another tab shows both values", async ({ page, request }) => {
+test("a board grade changed in another tab shows both values", async ({ page, rpc }) => {
   const grade = `ZZ ${testCode()}`;
-  const { id } = await rpc<{ id: number }>(request, "createMaterial", {
+  const { id } = await rpc.createMaterial({
     grade,
     description: "ZZ board",
     lbsPerMsf: 100,
@@ -200,26 +183,22 @@ test("a board grade changed in another tab shows both values", async ({ page, re
   const dialog = page.getByRole("dialog", { name: `Edit ${grade}` });
   const weight = dialog.getByLabel("Weight (lbs per 1000 ft²)");
   await weight.fill("120");
-  await rpc(request, "updateMaterial", { id, lbsPerMsf: 140 });
+  await rpc.updateMaterial({ id, lbsPerMsf: 140 });
   const notice = dialog.getByRole("alert").filter({ hasText: "Someone else saved this" });
-  await expect(notice).toContainText("Weight: theirs is 140", { timeout: 30_000 });
+  await expect(notice).toContainText("Weight: theirs is 140");
   await notice.getByRole("button", { name: "Keep what I typed" }).click();
   await dialog.getByRole("button", { name: "Save grade" }).click();
   await expect(dialog).toBeHidden();
-  const now = await rpc<ReadonlyArray<{ id: number; lbsPerMsf: number }>>(
-    request,
-    "listMaterials",
-    { search: grade },
-  );
+  const now = await rpc.listMaterials({ search: grade });
   expect(now.find((m) => m.id === id)?.lbsPerMsf).toBe(120);
 });
 
 test("a box says what isn't a number, and a refusal goes once the form is edited", async ({
   page,
-  request,
+  rpc,
 }) => {
   const taken = `ZZ ${testCode()}`;
-  await rpc(request, "createMaterial", { grade: taken, description: "ZZ board", lbsPerMsf: 100 });
+  await rpc.createMaterial({ grade: taken, description: "ZZ board", lbsPerMsf: 100 });
   await page.goto("/setup/materials");
   await page.getByRole("button", { name: "New board grade" }).click({ timeout: 30_000 });
   const dialog = page.getByRole("dialog", { name: "New board grade" });
@@ -251,12 +230,12 @@ test("a box says what isn't a number, and a refusal goes once the form is edited
 
 test("an invoice issued in another tab leaves what was typed where it can be copied", async ({
   page,
-  request,
+  rpc,
 }) => {
   const code = testCode();
-  const tax = await newTaxCode(request, 0);
-  await rpc(request, "createCustomer", { code, name: `ZZ Two tabs ${code}`, taxCode: tax.code });
-  const { invoiceNo } = await rpc<{ invoiceNo: number }>(request, "createManualInvoice", {
+  const tax = await newTaxCode(rpc, 0);
+  await rpc.createCustomer({ code, name: `ZZ Two tabs ${code}`, taxCode: tax.code });
+  const { invoiceNo } = await rpc.createManualInvoice({
     customerCode: code,
     lines: [{ description: "ZZ boxes", quantity: 100, price: 2, costPrice: 1 }],
   });
@@ -265,10 +244,9 @@ test("an invoice issued in another tab leaves what was typed where it can be cop
   const edit = page.getByRole("dialog", { name: `Edit invoice ${invoiceNo}` });
   await edit.getByLabel("Customer PO").fill("ZZ-PO-TYPED");
 
-  await rpc(request, "issueInvoices", { invoiceNos: [invoiceNo] });
+  await rpc.issueInvoices({ invoiceNos: [invoiceNo] });
   await expect(edit.getByTestId("moved-on")).toContainText(
     `Invoice ${invoiceNo} was issued while you had it open`,
-    { timeout: 30_000 },
   );
   await expect(edit.getByLabel("Customer PO")).toHaveValue("ZZ-PO-TYPED");
 });

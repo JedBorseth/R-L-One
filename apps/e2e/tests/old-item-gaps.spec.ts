@@ -1,25 +1,17 @@
-import { expect, test } from "@playwright/test";
-import { STAFF_STATE } from "./auth.ts";
 import { businessDaysFromToday } from "./dates.ts";
+import { expect, test } from "./fixtures.ts";
 import { downloadPdf, pdfSaying, squashed } from "./pdf-text.ts";
-import { millBoard, rpc, testCode } from "./print-helpers.ts";
-
-/**
- * An item brought over from the old system without its pieces (docs/departures.md, "An item with
- * no blank or no pieces says so"): the order line says so, the job sheet draws nothing from the
- * stand-in size, and the pieces are typed on the item.
- */
-test.use({ storageState: STAFF_STATE });
+import { millBoard, testCode } from "./print-helpers.ts";
 
 test("an old partition says it has no pieces, and is completed on its item page", async ({
   page,
-  request,
+  rpc,
 }) => {
   const code = testCode();
   const name = `ZZ Gaps ${code}`;
-  await rpc(request, "createCustomer", { code, name });
+  await rpc.createCustomer({ code, name });
   // One cell's size, and cells counted as the number out.
-  const { specNo } = await rpc<{ specNo: string }>(request, "createSpec", {
+  const { specNo } = await rpc.createSpec({
     customerCode: code,
     description: `ZZ partition ${code} 12 cells`,
     length16ths: 48,
@@ -29,13 +21,13 @@ test("an old partition says it has no pieces, and is completed on its item page"
     blankLength16ths: 48,
     numberOutDeckle: 5,
     numberOutChop: 7,
-    supplierMaterialId: await millBoard(request),
+    supplierMaterialId: await millBoard(rpc),
   });
-  await rpc(request, "setSpecQtyBreaks", {
+  await rpc.setSpecQtyBreaks({
     specNo,
     breaks: [{ quantity: 100, priceEach: 1.5 }],
   });
-  await rpc(request, "setSpecStatus", { specNo, status: "approved" });
+  await rpc.setSpecStatus({ specNo, status: "approved" });
 
   await page.goto(`/orders/new?customer=${code}`);
   await page.getByRole("button", { name: "Add line" }).click();
@@ -50,7 +42,7 @@ test("an old partition says it has no pieces, and is completed on its item page"
     new RegExp(`/specs/${specNo}`),
   );
 
-  const { line } = await rpc<{ line: { worksOrderNo: number } }>(request, "createOrderFromSpec", {
+  const { line } = await rpc.createOrderFromSpec({
     specNo,
     quantity: 1500,
     price: 1.5,

@@ -1,60 +1,39 @@
 import { readFile } from "node:fs/promises";
-import { type APIRequestContext, expect, type Page, test } from "@playwright/test";
-import { STAFF_STATE } from "./auth.ts";
+import type { Page } from "@playwright/test";
 import { businessDaysFromToday } from "./dates.ts";
+import { expect, type Rpc, test } from "./fixtures.ts";
 import { testCode } from "./test-codes.ts";
-
-test.use({ storageState: STAFF_STATE });
-
-/** Calls a staff RPC with the signed-in cookies and returns its success value. */
-async function rpc<A = unknown>(
-  request: APIRequestContext,
-  tag: string,
-  payload: unknown,
-): Promise<A> {
-  const response = await request.post("/rpc", {
-    headers: { "content-type": "application/json" },
-    data: { _tag: "Request", id: "1", tag, payload, headers: [] },
-  });
-  const body = await response.text();
-  const messages = JSON.parse(body) as Array<{
-    _tag: string;
-    exit?: { _tag: string; value?: unknown };
-  }>;
-  const exit = messages.find((m) => m._tag === "Exit")?.exit;
-  if (exit?._tag !== "Success") throw new Error(`${tag} failed: ${body}`);
-  return exit.value as A;
-}
 
 /**
  * A job for a ZZ customer on a made-up machine (crew 2, 1000 an hour, 30 minutes setup,
  * labour 80 an hour), with one booking today: 500 good in half an hour of setup and 0.6
  * hours of running. Standard time is 0.5 h setup and 0.5 h run.
  */
-async function bookedJob(request: APIRequestContext) {
+async function bookedJob(rpc: Rpc) {
   const code = testCode();
-  await rpc(request, "createCustomer", { code, name: `ZZ Reports ${code}` });
-  const spec = await rpc<{ specNo: string }>(request, "createSpec", {
+  await rpc.createCustomer({ code, name: `ZZ Reports ${code}` });
+  const spec = await rpc.createSpec({
     customerCode: code,
     description: "ZZ report carton",
     length16ths: 293,
     width16ths: 200,
     depth16ths: 168,
   });
-  await rpc(request, "setSpecQtyBreaks", {
+  await rpc.setSpecQtyBreaks({
     specNo: spec.specNo,
     breaks: [{ quantity: 100, priceEach: 1.5 }],
   });
-  await rpc(request, "setSpecStatus", { specNo: spec.specNo, status: "approved" });
-  const created = await rpc<{ line: { worksOrderNo: number | null } }>(
-    request,
-    "createOrderFromSpec",
-    { specNo: spec.specNo, quantity: 1000, price: 1.5, dueOn: businessDaysFromToday(10) },
-  );
+  await rpc.setSpecStatus({ specNo: spec.specNo, status: "approved" });
+  const created = await rpc.createOrderFromSpec({
+    specNo: spec.specNo,
+    quantity: 1000,
+    price: 1.5,
+    dueOn: businessDaysFromToday(10),
+  });
   const woNo = created.line.worksOrderNo;
   if (woNo === null) throw new Error("the order line raised no works order");
   const machineCode = `ZZ${code.slice(-4)}`;
-  await rpc(request, "createMachine", {
+  await rpc.createMachine({
     code: machineCode,
     description: "ZZ report press",
     operators: 2,
@@ -62,19 +41,19 @@ async function bookedJob(request: APIRequestContext) {
     setupMinutes: 30,
     labourRate: 80,
   });
-  const operation = await rpc<{ id: number }>(request, "addJobOperation", {
+  const operation = await rpc.addJobOperation({
     woNo,
     seq: 10,
     machineCode,
   });
   // Every booking names its operator (go-live questionnaire P5).
   const operatorCode = `ZZOP${code.slice(-4)}`;
-  await rpc(request, "upsertReferenceCode", {
+  await rpc.upsertReferenceCode({
     kind: "operator",
     code: operatorCode,
     description: `ZZ Operator ${code}`,
   });
-  await rpc(request, "bookProduction", {
+  await rpc.bookProduction({
     operationId: operation.id,
     operatorCode,
     goodQty: 500,
@@ -92,9 +71,9 @@ const jobRow = (page: Page, woNo: number) =>
 
 test("the production report lists today's booking and downloads it as CSV", async ({
   page,
-  request,
+  rpc,
 }) => {
-  const { code, woNo, machineCode } = await bookedJob(request);
+  const { code, woNo, machineCode } = await bookedJob(rpc);
   await page.goto(`/reports/production?machine=${machineCode}`);
   await expect(page.getByRole("heading", { level: 1, name: "Production report" })).toBeVisible();
 
@@ -120,8 +99,8 @@ test("the production report lists today's booking and downloads it as CSV", asyn
   expect(lines.some((line) => line.includes(`,${machineCode},${woNo},`))).toBe(true);
 });
 
-test("production efficiency sets standard time against time booked", async ({ page, request }) => {
-  const { woNo, machineCode } = await bookedJob(request);
+test("production efficiency sets standard time against time booked", async ({ page, rpc }) => {
+  const { woNo, machineCode } = await bookedJob(rpc);
   await page.goto(`/reports/production-efficiency?machine=${machineCode}`);
   await expect(
     page.getByRole("heading", { level: 1, name: "Production efficiency" }),
@@ -136,15 +115,15 @@ test("production efficiency sets standard time against time booked", async ({ pa
 
 test("the dashboard's efficiency is the report's total for the same days", async ({
   page,
-  request,
+  rpc,
 }) => {
   test.slow();
-  await bookedJob(request);
+  await bookedJob(rpc);
   // Other tests book time too: try again when one did between the two readings.
   await expect(async () => {
     await page.goto("/");
     const tile = page.getByTestId("morning-Efficiency");
-    await expect(tile).toContainText("%", { timeout: 20_000 });
+    await expect(tile).toContainText("%");
     const shown = (await tile.textContent()) ?? "";
     await tile.click();
     await expect(page).toHaveURL(/\/reports\/production-efficiency\?/);
@@ -160,9 +139,9 @@ test("the dashboard's efficiency is the report's total for the same days", async
 
 test("production valuation values crew hours at the machine's labour rate", async ({
   page,
-  request,
+  rpc,
 }) => {
-  const { woNo, machineCode } = await bookedJob(request);
+  const { woNo, machineCode } = await bookedJob(rpc);
   await page.goto(`/reports/production-valuation?machine=${machineCode}`);
   await expect(page.getByRole("heading", { level: 1, name: "Production valuation" })).toBeVisible();
 
@@ -178,9 +157,9 @@ test("production valuation values crew hours at the machine's labour rate", asyn
 
 test("a completed job's margin is on its page and in gross profit by job, with a CSV", async ({
   page,
-  request,
+  rpc,
 }) => {
-  const { code, woNo } = await bookedJob(request);
+  const { code, woNo } = await bookedJob(rpc);
   // Setup 0.5 h for one person, 0.6 h running for the crew of 2, at 80: 136.00 of labour.
   await page.goto(`/production/${woNo}`);
   const margin = page.getByTestId("job-margin");
@@ -188,7 +167,7 @@ test("a completed job's margin is on its page and in gross profit by job, with a
   await expect(margin).toContainText("$136.00");
   await expect(margin).toContainText("$1,364.00 · 90.9%");
 
-  await rpc(request, "completeWorksOrder", { woNo, reason: "ZZ e2e margin" });
+  await rpc.completeWorksOrder({ woNo, reason: "ZZ e2e margin" });
   await page.goto(`/reports/job-profit?customer=${code}`);
   await expect(page.getByRole("heading", { level: 1, name: "Gross profit by job" })).toBeVisible();
   const row = jobRow(page, woNo);

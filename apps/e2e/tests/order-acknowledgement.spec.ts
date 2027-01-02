@@ -1,19 +1,16 @@
-import { expect, test } from "@playwright/test";
-import { STAFF_STATE } from "./auth.ts";
 import { businessDaysFromToday } from "./dates.ts";
+import { expect, type Rpc, test } from "./fixtures.ts";
 import { downloadPdf, squashed } from "./pdf-text.ts";
-import { rpc, testCode } from "./print-helpers.ts";
-
-test.use({ storageState: STAFF_STATE });
+import { testCode } from "./print-helpers.ts";
 
 interface Created {
   readonly order: { readonly orderNo: number };
 }
 
 /** A ZZ customer with an address and terms, and an order for 2,000 at 0.75 with no PO. */
-async function newOrder(request: Parameters<typeof rpc>[0]) {
+async function newOrder(rpc: Rpc) {
   const code = testCode();
-  await rpc(request, "createCustomer", {
+  await rpc.createCustomer({
     code,
     name: `ZZ Ack ${code}`,
     email: "zz.office@example.com",
@@ -23,24 +20,24 @@ async function newOrder(request: Parameters<typeof rpc>[0]) {
     postcode: "V0V 0V0",
     paymentTerms: "Net 30",
   });
-  const spec = await rpc<{ specNo: string }>(request, "createSpec", {
+  const spec = await rpc.createSpec({
     customerCode: code,
     description: "ZZ shipper",
   });
-  await rpc(request, "setSpecQtyBreaks", {
+  await rpc.setSpecQtyBreaks({
     specNo: spec.specNo,
     breaks: [{ quantity: 2000, priceEach: 0.75 }],
   });
-  await rpc(request, "setSpecStatus", { specNo: spec.specNo, status: "approved" });
+  await rpc.setSpecStatus({ specNo: spec.specNo, status: "approved" });
   const dueOn = businessDaysFromToday(15);
-  const created = await rpc<Created>(request, "createOrderFromSpec", {
+  const created = await rpc.createOrderFromSpec({
     specNo: spec.specNo,
     quantity: 2000,
     price: 0.75,
     dueOn,
   });
   const orderNo = created.order.orderNo;
-  await rpc(request, "setOrderCharges", {
+  await rpc.setOrderCharges({
     orderNo,
     charges: [{ description: "ZZ print plates", value: 180 }],
   });
@@ -53,9 +50,9 @@ const names = (orderNo: number) =>
 
 test("acknowledges an order: asks for the PO, then prints it and marks it sent", async ({
   page,
-  request,
+  rpc,
 }) => {
-  const { code, orderNo } = await newOrder(request);
+  const { code, orderNo } = await newOrder(rpc);
   await page.goto(`/orders/${orderNo}`);
   await expect(
     page.getByRole("heading", { level: 1, name: new RegExp(String(orderNo)) }),
@@ -130,10 +127,10 @@ test("acknowledges an order: asks for the PO, then prints it and marks it sent",
   await expect(page.getByRole("link", { name: "Acknowledgement" })).toBeVisible();
 
   // A price changed since is plain on the order, and the next one says it is revised.
-  const { lines } = await rpc<{ lines: ReadonlyArray<{ id: number }> }>(request, "getSalesOrder", {
+  const { lines } = await rpc.getSalesOrder({
     orderNo,
   });
-  await rpc(request, "updateOrderLine", { lineId: lines[0]?.id, price: 0.8 });
+  await rpc.updateOrderLine({ lineId: lines[0]?.id, price: 0.8 });
   await page.reload();
   const changed = page.getByRole("region", { name: "Changed since the acknowledgement" });
   await expect(changed).toContainText("Line 1 price: 0.800, was 0.750");
@@ -143,15 +140,15 @@ test("acknowledges an order: asks for the PO, then prints it and marks it sent",
   expect(revised).toContain(squashed("Line 1 price: 0.800, was 0.750"));
 });
 
-test("an order from a quote names our quote on the acknowledgement", async ({ page, request }) => {
+test("an order from a quote names our quote on the acknowledgement", async ({ page, rpc }) => {
   const code = testCode();
-  await rpc(request, "createCustomer", { code, name: `ZZ Ack Quote ${code}` });
-  const quote = await rpc<{ quoteNo: number; reference: string }>(request, "createQuote", {
+  await rpc.createCustomer({ code, name: `ZZ Ack Quote ${code}` });
+  const quote = await rpc.createQuote({
     quoteType: "partition",
     customerCode: code,
     title: "ZZ ack quote",
   });
-  const converted = await rpc<{ salesOrderNo: number | null }>(request, "convertQuote", {
+  const converted = await rpc.convertQuote({
     quoteNo: quote.quoteNo,
     order: { breakSeq: 1, customerOrderRef: `PO-${code}` },
   });
@@ -166,10 +163,10 @@ test("an order from a quote names our quote on the acknowledgement", async ({ pa
 
 test("prints acknowledgements for a range of orders and marks them all sent", async ({
   page,
-  request,
+  rpc,
 }) => {
-  const first = await newOrder(request);
-  const second = await newOrder(request);
+  const first = await newOrder(rpc);
+  const second = await newOrder(rpc);
   const [low, high] = [first.orderNo, second.orderNo].sort((a, b) => a - b) as [number, number];
 
   await page.goto("/orders");
@@ -195,7 +192,7 @@ test("prints acknowledgements for a range of orders and marks them all sent", as
   // Others' orders may still be waiting, and print; ours don't.
   const nothing = page.getByText("No orders are in this range.");
   const download = page.getByRole("link", { name: "Download PDF" });
-  await expect(nothing.or(download)).toBeVisible({ timeout: 30_000 });
+  await expect(nothing.or(download)).toBeVisible();
   if (await download.isVisible()) {
     const awaiting = (await downloadPdf(page)).text;
     expect(awaiting).not.toMatch(names(low));
@@ -205,17 +202,17 @@ test("prints acknowledgements for a range of orders and marks them all sent", as
 
 test("emails the orders ticked in the order book, a cancelled one among them", async ({
   page,
-  request,
+  rpc,
 }) => {
-  const { code, orderNo, specNo } = await newOrder(request);
-  const created = await rpc<Created>(request, "createOrderFromSpec", {
+  const { code, orderNo, specNo } = await newOrder(rpc);
+  const created = await rpc.createOrderFromSpec({
     specNo,
     quantity: 2000,
     price: 0.75,
     dueOn: businessDaysFromToday(15),
   });
   const cancelledNo = created.order.orderNo;
-  await rpc(request, "cancelSalesOrder", { orderNo: cancelledNo });
+  await rpc.cancelSalesOrder({ orderNo: cancelledNo });
 
   await page.goto("/orders?view=all&rep=all");
   await page.getByRole("textbox", { name: "Search" }).fill(code);
@@ -238,7 +235,7 @@ test("emails the orders ticked in the order book, a cancelled one among them", a
   await expect(email.getByRole("textbox", { name: "Message" })).toHaveValue(
     new RegExp(`- Order ${cancelledNo}, please send your PO number, cancelled`),
   );
-  await expect(email.locator("iframe")).toBeVisible({ timeout: 30_000 });
+  await expect(email.locator("iframe")).toBeVisible();
   await email.getByRole("button", { name: "Send email" }).click();
   await expect(email.getByRole("alert")).toContainText("Not sent: email isn't set up here");
   await email.getByRole("button", { name: "Cancel" }).click();
@@ -247,7 +244,6 @@ test("emails the orders ticked in the order book, a cancelled one among them", a
   await page.goto(`/orders/${cancelledNo}/acknowledgement`);
   await expect(page.getByRole("list", { name: "Emails" })).toContainText(
     "Email not sent: zz.office@example.com",
-    { timeout: 30_000 },
   );
   await expect(page.getByRole("button", { name: "Email it" })).toBeVisible();
   await page.getByRole("button", { name: "Mark sent", exact: true }).click();
@@ -256,10 +252,10 @@ test("emails the orders ticked in the order book, a cancelled one among them", a
 
 test("lists the spec documents to send with the acknowledgement, and prints them enclosed", async ({
   page,
-  request,
+  rpc,
 }) => {
-  const { specNo, orderNo } = await newOrder(request);
-  await rpc(request, "addSpecDocument", {
+  const { specNo, orderNo } = await newOrder(rpc);
+  await rpc.addSpecDocument({
     specNo,
     reference: "ZZ artwork proof",
     url: "https://example.com/zz-proof.pdf",
@@ -269,7 +265,7 @@ test("lists the spec documents to send with the acknowledgement, and prints them
 
   await page.goto(`/orders/${orderNo}/acknowledgement`);
   const reminder = page.getByRole("region", { name: "Send with this acknowledgement" });
-  await expect(reminder).toBeVisible({ timeout: 30_000 });
+  await expect(reminder).toBeVisible();
   await expect(reminder.getByRole("link", { name: "ZZ artwork proof" })).toHaveAttribute(
     "href",
     "https://example.com/zz-proof.pdf",

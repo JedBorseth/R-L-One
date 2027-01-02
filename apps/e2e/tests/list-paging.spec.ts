@@ -1,15 +1,8 @@
 import { readFile } from "node:fs/promises";
-import { expect, type Page, test } from "@playwright/test";
-import { STAFF_STATE } from "./auth.ts";
-import { rpc, testCode } from "./quotes-helpers.ts";
+import type { Page } from "@playwright/test";
+import { expect, test } from "./fixtures.ts";
+import { testCode } from "./quotes-helpers.ts";
 
-/**
- * The big staff lists have no row cap: they load a page from the server at a time as you
- * scroll, and search, filters, sort and Export CSV run over every matching row, not just the
- * loaded ones. Uses 105 made-up ZZ customers that share a tag, so a search for the tag lists
- * only them and the first page (100) leaves five to load.
- */
-test.use({ storageState: STAFF_STATE });
 test.describe.configure({ timeout: 120_000 });
 
 const COUNT = 105;
@@ -21,13 +14,13 @@ const bodyRows = (page: Page) => page.getByRole("row").filter({ has: page.getByR
 
 test("a list loads more rows as you scroll, and searches, sorts and exports on the server", async ({
   page,
-  request,
+  rpc,
 }) => {
   const tag = testCode(7).slice(2);
   // The first one alone, so it is the oldest and off the first (newest-first) page; the rest a
   // few at a time.
   const make = (i: number) =>
-    rpc(request, "createCustomer", {
+    rpc.createCustomer({
       code: codeOf(tag, i),
       name: `ZZ Paging ${tag} ${String(i).padStart(3, "0")}`,
     });
@@ -39,7 +32,7 @@ test("a list loads more rows as you scroll, and searches, sorts and exports on t
   await page.goto(`/customers?q=${tag}`);
   const count = page.getByTestId("list-count");
   // The first page: 100 of them, and the list says there is more.
-  await expect(count).toHaveText("First 100 accounts", { timeout: 30_000 });
+  await expect(count).toHaveText("First 100 accounts");
   await expect(bodyRows(page)).toHaveCount(100);
   await expect(page.getByRole("button", { name: "Load more" })).toBeVisible();
 
@@ -77,7 +70,7 @@ test("a list loads more rows as you scroll, and searches, sorts and exports on t
 
   // Sorted by name on the server: the oldest one, which was not on the first page, comes top.
   await page.goto(`/customers?q=${tag}`);
-  await expect(count).toHaveText("First 100 accounts", { timeout: 30_000 });
+  await expect(count).toHaveText("First 100 accounts");
   await expect(page.getByRole("row").filter({ hasText: codeOf(tag, 0) })).toHaveCount(0);
   const nameHeader = page.getByRole("columnheader", { name: "Name" });
   await nameHeader.getByRole("button", { name: "Name" }).click();
@@ -94,11 +87,11 @@ test("a list loads more rows as you scroll, and searches, sorts and exports on t
 
 test("a screen that used to stop at 200 rows loads every one as it is scrolled", async ({
   page,
-  request,
+  rpc,
 }) => {
   const code = testCode();
-  await rpc(request, "createCustomer", { code, name: `ZZ Paging ${code}` });
-  const { specNo } = await rpc<{ specNo: string }>(request, "createSpec", {
+  await rpc.createCustomer({ code, name: `ZZ Paging ${code}` });
+  const { specNo } = await rpc.createSpec({
     customerCode: code,
     description: `ZZ paged item ${code}`,
     length16ths: 293,
@@ -106,11 +99,11 @@ test("a screen that used to stop at 200 rows loads every one as it is scrolled",
     depth16ths: 168,
   });
   // One at a time: each takes the item's next sample number.
-  for (let i = 1; i <= 205; i++) await rpc(request, "createSpecSample", { specNo, quantity: i });
+  for (let i = 1; i <= 205; i++) await rpc.createSpecSample({ specNo, quantity: i });
 
   await page.goto(`/samples?customer=${code}`);
   const count = page.getByTestId("list-count");
-  await expect(count).toHaveText("First 100 samples", { timeout: 30_000 });
+  await expect(count).toHaveText("First 100 samples");
   await expect(bodyRows(page)).toHaveCount(100);
   await expect(async () => {
     await count.scrollIntoViewIfNeeded();

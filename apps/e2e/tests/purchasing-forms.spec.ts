@@ -1,14 +1,7 @@
-import { type APIRequestContext, expect, test } from "@playwright/test";
-import { STAFF_STATE } from "./auth.ts";
 import { businessDaysFromToday } from "./dates.ts";
-import { rpc } from "./quotes-helpers.ts";
+import { expect, type Rpc, test } from "./fixtures.ts";
 import { testCode } from "./test-codes.ts";
 
-/**
- * Purchasing and stock forms keep what is typed when somebody else changes the same record, and
- * refuse what they can't read instead of leaving it out. Made-up ZZ data only.
- */
-test.use({ storageState: STAFF_STATE });
 test.setTimeout(120_000);
 
 interface Po {
@@ -20,10 +13,10 @@ interface Po {
 const SEEN = { timeout: 30_000 };
 
 /** A sundry PO of three lines, 100 of each, the last one already complete. */
-async function newOrder(request: APIRequestContext) {
+async function newOrder(rpc: Rpc) {
   const supplierCode = testCode("P");
-  await rpc(request, "createSupplier", { code: supplierCode, name: `ZZ Forms ${supplierCode}` });
-  const po = await rpc<Po>(request, "createPurchaseOrder", {
+  await rpc.createSupplier({ code: supplierCode, name: `ZZ Forms ${supplierCode}` });
+  const po = await rpc.createPurchaseOrder({
     type: "sundry",
     supplierCode,
     lines: ["ZZ wrap", "ZZ labels", "ZZ tape"].map((description, index) => ({
@@ -33,7 +26,7 @@ async function newOrder(request: APIRequestContext) {
       dueOn: businessDaysFromToday(index + 2),
     })),
   });
-  await rpc(request, "receiveGoods", {
+  await rpc.receiveGoods({
     poNo: po.poNo,
     lines: [{ poLineId: po.lines[2]!.id, quantity: 100 }],
   });
@@ -42,9 +35,9 @@ async function newOrder(request: APIRequestContext) {
 
 test("a receipt keeps what is typed when lines are shown, cancelled or left empty", async ({
   page,
-  request,
+  rpc,
 }) => {
-  const { po } = await newOrder(request);
+  const { po } = await newOrder(rpc);
   await page.goto(`/purchasing/${po.poNo}`);
   await page.getByRole("button", { name: "Receive goods" }).click(SEEN);
   const dialog = page.getByRole("dialog", { name: "Receive goods" });
@@ -64,7 +57,7 @@ test("a receipt keeps what is typed when lines are shown, cancelled or left empt
   await second.fill("5");
 
   // Somebody else cancels line 2 meanwhile: it stays, marked, until its quantity is cleared.
-  await rpc(request, "cancelPurchaseOrderLine", { id: po.lines[1]!.id });
+  await rpc.cancelPurchaseOrderLine({ id: po.lines[1]!.id });
   await expect(dialog.getByText("Cancelled by somebody else")).toBeVisible(SEEN);
   await expect(first).toHaveValue("40");
   await dialog.getByRole("button", { name: "Book receipt" }).click();
@@ -82,11 +75,7 @@ test("a receipt keeps what is typed when lines are shown, cancelled or left empt
   await expect(dialog).toBeHidden(SEEN);
   await expect
     .poll(async () => {
-      const order = await rpc<{ lines: ReadonlyArray<{ receivedQty: number }> }>(
-        request,
-        "getPurchaseOrder",
-        { poNo: po.poNo },
-      );
+      const order = await rpc.getPurchaseOrder({ poNo: po.poNo });
       return order.lines.map((l) => l.receivedQty);
     })
     .toEqual([40, 0, 100]);
@@ -94,9 +83,9 @@ test("a receipt keeps what is typed when lines are shown, cancelled or left empt
 
 test("receive by supplier keeps a delivery through a date filter and another person's receipt", async ({
   page,
-  request,
+  rpc,
 }) => {
-  const { supplierCode, po } = await newOrder(request);
+  const { supplierCode, po } = await newOrder(rpc);
   await page.goto(`/goods-in/by-supplier?supplier=${supplierCode}`);
   const first = page.getByLabel(`Quantity received for PO ${po.poNo} line 1`);
   const second = page.getByLabel(`Quantity received for PO ${po.poNo} line 2`);
@@ -111,7 +100,7 @@ test("receive by supplier keeps a delivery through a date filter and another per
   await expect(page.getByLabel("Delivery note no.")).toHaveValue("ZZ-DN-1");
 
   await second.fill("70");
-  await rpc(request, "completePurchaseOrderLine", { id: po.lines[1]!.id });
+  await rpc.completePurchaseOrderLine({ id: po.lines[1]!.id });
   await expect(page.getByText("Closed by somebody else")).toBeVisible(SEEN);
   const book = page.getByRole("button", { name: "Book delivery" });
   await book.click();
@@ -128,19 +117,15 @@ test("receive by supplier keeps a delivery through a date filter and another per
   await book.click();
   // Booked, line 1 is an ordinary line again: not due by the date asked for.
   await expect(first).toHaveCount(0, SEEN);
-  const order = await rpc<{ lines: ReadonlyArray<{ receivedQty: number }> }>(
-    request,
-    "getPurchaseOrder",
-    { poNo: po.poNo },
-  );
+  const order = await rpc.getPurchaseOrder({ poNo: po.poNo });
   expect(order.lines.map((l) => l.receivedQty)).toEqual([30, 0, 100]);
 });
 
 test("a supplier invoice reads thousands commas and asks for a missing date", async ({
   page,
-  request,
+  rpc,
 }) => {
-  const { supplierCode } = await newOrder(request);
+  const { supplierCode } = await newOrder(rpc);
   await page.goto(`/supplier-invoices/new?supplier=${supplierCode}`);
   const tick = page.getByRole("checkbox", { name: /Allocate GRN \d+ line 3/ });
   await expect(tick).toBeVisible(SEEN);
@@ -166,17 +151,14 @@ test("a supplier invoice reads thousands commas and asks for a missing date", as
   await expect(page.getByRole("heading", { name: /^Supplier invoice ZZINV/ })).toBeVisible(SEEN);
 });
 
-test("adjusting one pallet leaves the others as somebody else left them", async ({
-  page,
-  request,
-}) => {
-  const part = await rpc<{ id: number }>(request, "createPart", {
+test("adjusting one pallet leaves the others as somebody else left them", async ({ page, rpc }) => {
+  const part = await rpc.createPart({
     kind: "other",
     partNo: testCode("ADJ", 14),
     description: "ZZ e2e pallets",
   });
   const pallet = (quantityDelta: number, palletId?: number) =>
-    rpc<{ id: number }>(request, "adjustStock", {
+    rpc.adjustStock({
       partId: part.id,
       quantityDelta,
       reasonText: "ZZ e2e stock",
@@ -200,17 +182,17 @@ test("adjusting one pallet leaves the others as somebody else left them", async 
   await dialog.getByLabel(/Confirm shared stock/).click();
   await dialog.getByRole("button", { name: "Save adjustment" }).click();
   await expect(dialog).toBeHidden(SEEN);
-  const after = await rpc<{ physical: number }>(request, "getPart", { id: part.id });
+  const after = await rpc.getPart({ id: part.id });
   expect(after.physical).toBe(120);
-  await rpc(request, "updatePart", { id: part.id, active: false });
+  await rpc.updatePart({ id: part.id, active: false });
 });
 
 test("outstanding purchase orders values a line at what is still to come", async ({
   page,
-  request,
+  rpc,
 }) => {
-  const { supplierCode, po } = await newOrder(request);
-  await rpc(request, "receiveGoods", {
+  const { supplierCode, po } = await newOrder(rpc);
+  await rpc.receiveGoods({
     poNo: po.poNo,
     lines: [{ poLineId: po.lines[0]!.id, quantity: 40 }],
   });

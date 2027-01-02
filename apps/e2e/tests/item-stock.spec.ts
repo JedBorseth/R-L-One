@@ -1,9 +1,6 @@
-import { type APIRequestContext, expect, test } from "@playwright/test";
-import { STAFF_STATE } from "./auth.ts";
 import { businessDaysFromToday } from "./dates.ts";
-import { rpc, testCode } from "./print-helpers.ts";
-
-test.use({ storageState: STAFF_STATE });
+import { expect, type Rpc, test } from "./fixtures.ts";
+import { testCode } from "./print-helpers.ts";
 
 /**
  * The item page's Stock panel (the old system's stock and previous versions' stock on
@@ -12,25 +9,25 @@ test.use({ storageState: STAFF_STATE });
  */
 
 /** An approved, ordered item with 500 free in stock on its first version. */
-async function stockedItem(request: APIRequestContext) {
+async function stockedItem(rpc: Rpc) {
   const code = testCode();
-  await rpc(request, "createCustomer", { code, name: `ZZ Item stock ${code}` });
-  const { specNo } = await rpc<{ specNo: string }>(request, "createSpec", {
+  await rpc.createCustomer({ code, name: `ZZ Item stock ${code}` });
+  const { specNo } = await rpc.createSpec({
     customerCode: code,
     description: "ZZ stocked RSC",
     length16ths: 293,
     width16ths: 200,
     depth16ths: 168,
   });
-  await rpc(request, "setSpecQtyBreaks", { specNo, breaks: [{ quantity: 1000, priceEach: 1.5 }] });
-  await rpc(request, "setSpecStatus", { specNo, status: "approved" });
-  const created = await rpc<{ line: { partId: number } }>(request, "createOrderFromSpec", {
+  await rpc.setSpecQtyBreaks({ specNo, breaks: [{ quantity: 1000, priceEach: 1.5 }] });
+  await rpc.setSpecStatus({ specNo, status: "approved" });
+  const created = await rpc.createOrderFromSpec({
     specNo,
     quantity: 1000,
     price: 1.5,
     dueOn: businessDaysFromToday(10),
   });
-  await rpc(request, "adjustStock", {
+  await rpc.adjustStock({
     partId: created.line.partId,
     quantityDelta: 500,
     reasonText: "ZZ overrun",
@@ -40,15 +37,15 @@ async function stockedItem(request: APIRequestContext) {
 
 test("shows an item's stock and brings it to a new version when that is approved", async ({
   page,
-  request,
+  rpc,
 }) => {
-  const { specNo, next } = await stockedItem(request);
+  const { specNo, next } = await stockedItem(rpc);
 
   await page.goto(`/specs/${specNo}`);
   const stock = page.locator('[data-slot="panel"]', {
     has: page.getByRole("heading", { name: "Stock", exact: true }),
   });
-  await expect(stock.getByTestId("item-stock")).toHaveText("500", { timeout: 15_000 });
+  await expect(stock.getByTestId("item-stock")).toHaveText("500");
   await expect(stock.getByRole("link", { name: "Pallets and history" })).toBeVisible();
   const versions = page.locator('[data-slot="panel"]', {
     has: page.getByRole("heading", { name: "Versions", exact: true }),
@@ -61,7 +58,7 @@ test("shows an item's stock and brings it to a new version when that is approved
   await expect(raise).toContainText(`The 500 in stock stays on ${specNo}`);
   await raise.getByLabel("Reason").fill("ZZ new print");
   await raise.getByRole("button", { name: "Raise version" }).click();
-  await expect(page.getByRole("heading", { name: next })).toBeVisible({ timeout: 15_000 });
+  await expect(page.getByRole("heading", { name: next })).toBeVisible();
   await expect(stock.getByTestId("item-stock")).toHaveText("0");
   await expect(stock).toContainText(`Stock can move to ${next} once it is approved.`);
   await expect(stock.getByRole("button", { name: /Move the stock/ })).toHaveCount(0);
@@ -79,17 +76,17 @@ test("shows an item's stock and brings it to a new version when that is approved
 
 test("moves an older version's stock to the approved version from the Stock panel", async ({
   page,
-  request,
+  rpc,
 }) => {
-  const { specNo, next } = await stockedItem(request);
-  await rpc(request, "raiseSpecVersion", { specNo, versionReason: "ZZ new print" });
-  await rpc(request, "setSpecStatus", { specNo, versionNo: 2, status: "approved" });
+  const { specNo, next } = await stockedItem(rpc);
+  await rpc.raiseSpecVersion({ specNo, versionReason: "ZZ new print" });
+  await rpc.setSpecStatus({ specNo, versionNo: 2, status: "approved" });
 
   await page.goto(`/specs/${specNo}`);
   const stock = page.locator('[data-slot="panel"]', {
     has: page.getByRole("heading", { name: "Stock", exact: true }),
   });
-  await expect(stock.getByTestId("item-stock")).toHaveText("0", { timeout: 15_000 });
+  await expect(stock.getByTestId("item-stock")).toHaveText("0");
   await stock.getByRole("button", { name: `Move the stock of ${specNo} to ${next}` }).click();
   const confirm = page.getByRole("alertdialog", { name: `Move 500 from ${specNo} to ${next}?` });
   await confirm.getByRole("button", { name: "Move stock" }).click();

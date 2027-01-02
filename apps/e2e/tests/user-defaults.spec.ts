@@ -1,36 +1,27 @@
-import { expect, test } from "@playwright/test";
-import { STAFF_STATE, signIn } from "./auth.ts";
-import { newJob, rpc, testCode } from "./print-helpers.ts";
+import { signIn } from "./auth.ts";
+import { expect, test } from "./fixtures.ts";
+import { newJob, testCode } from "./print-helpers.ts";
 
-/**
- * Screens that start from what is set up elsewhere: a user's default stock location (Setup ›
- * Users and roles › Preferences, OrderlineBOX UTLm001), and what a pallet type weighs empty beside a BOL's gross weight. Every record is a made-up ZZ one.
- */
-test.use({ storageState: STAFF_STATE });
 test.describe.configure({ timeout: 120_000 });
 
-test("starts the stock location from the user's preferences", async ({ page, browser }) => {
+test("starts the stock location from the user's preferences", async ({ page, browser, rpc }) => {
   const location = testCode("L");
-  await rpc(page.request, "upsertReferenceCode", {
+  await rpc.upsertReferenceCode({
     kind: "location",
     code: location,
     description: `ZZ Bay ${location}`,
   });
-  const { woNo } = await newJob(page.request);
+  const { woNo } = await newJob(rpc);
 
   // A user of their own, so no other test sees these preferences.
   const email = `zz-e2e-defaults-${Date.now()}@rlpackaging.ca`;
   const context = await browser.newContext({ storageState: { cookies: [], origins: [] } });
   const user = await context.newPage();
   await signIn(user.request, email, ["admin"]);
-  const staff = await rpc<ReadonlyArray<{ id: string; email: string }>>(
-    page.request,
-    "listStaffMembers",
-    null,
-  );
+  const staff = await rpc.listStaffMembers(null);
   const userId = staff.find((s) => s.email === email)?.id;
   if (!userId) throw new Error(`${email} is not listed`);
-  await rpc(page.request, "setStaffPreferences", {
+  await rpc.setStaffPreferences({
     userId,
     defaultLocationCode: location,
     printImmediately: false,
@@ -44,7 +35,7 @@ test("starts the stock location from the user's preferences", async ({ page, bro
   for (let from = 0; from < 45; from += 15) {
     await Promise.all(
       Array.from({ length: 15 }, (_, k) =>
-        rpc(page.request, "createSupplier", {
+        rpc.createSupplier({
           code: testCode(),
           name: `ZZ Rows ${tag} ${from + k}`,
         }),
@@ -52,15 +43,11 @@ test("starts the stock location from the user's preferences", async ({ page, bro
     );
   }
   await user.goto(`/suppliers?q=${tag}`);
-  await expect(user.getByTestId("list-count")).toHaveText(/^First [1-4]0 of 45 suppliers$/, {
-    timeout: 30_000,
-  });
+  await expect(user.getByTestId("list-count")).toHaveText(/^First [1-4]0 of 45 suppliers$/);
 
   // Booking to stock starts at their location.
   await user.goto(`/production/${woNo}`);
-  await expect(user.getByRole("heading", { name: `Job ${woNo}` })).toBeVisible({
-    timeout: 30_000,
-  });
+  await expect(user.getByRole("heading", { name: `Job ${woNo}` })).toBeVisible();
   await user.getByRole("button", { name: "Book to stock" }).first().click();
   const stock = user.getByRole("dialog");
   await expect(stock.getByRole("heading", { name: "Book to stock" })).toBeVisible();
@@ -72,21 +59,17 @@ test("starts the stock location from the user's preferences", async ({ page, bro
   await context.close();
 });
 
-test("says what a BOL's empty pallets weigh beside its gross weight", async ({ page }) => {
+test("says what a BOL's empty pallets weigh beside its gross weight", async ({ page, rpc }) => {
   const palletType = testCode("P");
-  await rpc(page.request, "upsertReferenceCode", {
+  await rpc.upsertReferenceCode({
     kind: "pallet_type",
     code: palletType,
     description: "ZZ e2e pallet",
     attributes: { weightKg: 20 },
   });
-  const job = await newJob(page.request, { palletTypeCode: palletType });
-  await rpc(page.request, "bookToStock", { woNo: job.woNo, quantity: 1000 });
-  const [line] = await rpc<ReadonlyArray<{ orderNo: number; lineNo: number }>>(
-    page.request,
-    "listDespatchableLines",
-    { customerCode: job.code },
-  );
+  const job = await newJob(rpc, { palletTypeCode: palletType });
+  await rpc.bookToStock({ woNo: job.woNo, quantity: 1000 });
+  const [line] = await rpc.listDespatchableLines({ customerCode: job.code });
   if (!line) throw new Error("the job's order line is not ready to ship");
   const ref = `${line.orderNo}/${line.lineNo}`;
 
@@ -103,35 +86,34 @@ test("says what a BOL's empty pallets weigh beside its gross weight", async ({ p
   await expect(dialog.getByLabel("Gross weight (lb)", { exact: true })).toHaveValue("");
 });
 
-test("starts a BOL's gross weight from the board's weight until one is typed", async ({ page }) => {
+test("starts a BOL's gross weight from the board's weight until one is typed", async ({
+  page,
+  rpc,
+}) => {
   // 376 x 1022 sixteenths of board at 125 lb per 1,000 ft2: 1.303 lb a box.
-  const board = await rpc<{ id: number }>(page.request, "createMaterial", {
+  const board = await rpc.createMaterial({
     grade: `${testCode()}W`,
     description: "ZZ e2e weighed board",
     lbsPerMsf: 125,
   });
-  const sheet = await rpc<{ id: number }>(page.request, "createPart", {
+  const sheet = await rpc.createPart({
     kind: "board",
     materialId: board.id,
     deckle16ths: 480,
     chop16ths: 1040,
     sheetCost: 1.25,
   });
-  await rpc(page.request, "adjustStock", {
+  await rpc.adjustStock({
     partId: sheet.id,
     quantityDelta: 1000,
     reasonText: "ZZ e2e board",
     confirmSharedStock: true,
   });
-  const job = await newJob(page.request, { stockBoardPartId: sheet.id });
+  const job = await newJob(rpc, { stockBoardPartId: sheet.id });
   // A job with board takes it before anything is booked to stock.
-  await rpc(page.request, "issueMaterial", { woNo: job.woNo, partId: sheet.id, quantity: 1000 });
-  await rpc(page.request, "bookToStock", { woNo: job.woNo, quantity: 1000 });
-  const [line] = await rpc<ReadonlyArray<{ orderNo: number; lineNo: number }>>(
-    page.request,
-    "listDespatchableLines",
-    { customerCode: job.code },
-  );
+  await rpc.issueMaterial({ woNo: job.woNo, partId: sheet.id, quantity: 1000 });
+  await rpc.bookToStock({ woNo: job.woNo, quantity: 1000 });
+  const [line] = await rpc.listDespatchableLines({ customerCode: job.code });
   if (!line) throw new Error("the job's order line is not ready to ship");
   const ref = `${line.orderNo}/${line.lineNo}`;
 

@@ -1,5 +1,5 @@
-import { expect, type Page, test } from "@playwright/test";
-import { STAFF_STATE } from "./auth.ts";
+import type { Page } from "@playwright/test";
+import { expect, test } from "./fixtures.ts";
 import { downloadPdf } from "./pdf-text.ts";
 import {
   acquireQuotingSettingsLock,
@@ -10,11 +10,8 @@ import {
   openQuoteTab,
   type QuoteRef,
   retirePriceBook,
-  rpc,
   testCode,
 } from "./quotes-helpers.ts";
-
-test.use({ storageState: STAFF_STATE });
 
 /**
  * Which ink colours a quote prints (docs/quoting.md, "Ink colours"): named one by one on the
@@ -31,22 +28,22 @@ async function save(page: Page, quote: QuoteRef) {
 
 test("colours are named on the quote, and print on the customer's copy and the item", async ({
   page,
-  request,
+  rpc,
 }) => {
   test.setTimeout(120_000);
-  const { grade, book } = await boardOnFile(request);
+  const { grade, book } = await boardOnFile(rpc);
   // A stock ink of our own, suggested while typing.
   const ink = `ZZ Ink ${testCode()}`;
   const inkCode = testCode(12);
-  await rpc(request, "upsertReferenceCode", { kind: "ink", code: inkCode, description: ink });
+  await rpc.upsertReferenceCode({ kind: "ink", code: inkCode, description: ink });
   try {
-    const customer = await newCustomer(request);
-    const quote = await newQuote(request, {
+    const customer = await newCustomer(rpc);
+    const quote = await newQuote(rpc, {
       quoteType: "slotted",
       customerCode: customer.code,
       title: "ZZ named colours",
     });
-    await rpc(request, "saveQuote", {
+    await rpc.saveQuote({
       quoteNo: quote.quoteNo,
       inputs: {
         board: {
@@ -126,30 +123,30 @@ test("colours are named on the quote, and print on the customer's copy and the i
     await dialog.getByRole("textbox", { name: "Customer PO / reference" }).fill("ZZ-PO-INK");
     await dialog.getByRole("button", { name: "Create order" }).click();
     const banner = page.getByText(/^Converted to item [A-Z]{2,5}\d+ with order \d+\.$/);
-    await expect(banner).toBeVisible({ timeout: 30_000 });
+    await expect(banner).toBeVisible();
     const [, specNo] = /item (\S+) with order (\d+)/.exec((await banner.textContent()) ?? "") ?? [];
 
     // The item lists them by name.
     await page.goto(`/specs/${specNo}`);
     await expect(page.locator("dd").filter({ hasText: named })).toBeVisible();
   } finally {
-    await rpc(request, "setReferenceCodeActive", { kind: "ink", code: inkCode, active: false });
-    await retirePriceBook(request, book);
+    await rpc.setReferenceCodeActive({ kind: "ink", code: inkCode, active: false });
+    await retirePriceBook(rpc, book);
   }
 });
 
 test("a custom ink adds the set-up from Quoting rates, as a line of the costs", async ({
   page,
-  request,
+  rpc,
 }) => {
   test.setTimeout(120_000);
   const release = await acquireQuotingSettingsLock(test.info().project.use.baseURL);
-  const { grade, book } = await boardOnFile(request);
-  const setup = await rpc<{ rates: Record<string, unknown> }>(request, "getQuotingSetup", null);
+  const { grade, book } = await boardOnFile(rpc);
+  const setup = await rpc.getQuotingSetup(null);
   try {
-    const customer = await newCustomer(request);
-    const quote = await newQuote(request, { quoteType: "slotted", customerCode: customer.code });
-    await rpc(request, "saveQuote", {
+    const customer = await newCustomer(rpc);
+    const quote = await newQuote(rpc, { quoteType: "slotted", customerCode: customer.code });
+    await rpc.saveQuote({
       quoteNo: quote.quoteNo,
       inputs: {
         board: {
@@ -181,7 +178,7 @@ test("a custom ink adds the set-up from Quoting rates, as a line of the costs", 
       .locator("section")
       .filter({ has: page.getByRole("heading", { name: /Slotted boxes/ }) });
     const rate = panel.getByRole("textbox", { name: "Custom ink set-up, each" });
-    await expect(rate).toHaveValue("0", { timeout: 30_000 });
+    await expect(rate).toHaveValue("0");
     await rate.fill("60");
     await panel.getByRole("button", { name: "Save", exact: true }).click();
     await expect(page.getByText("rates saved").first()).toBeVisible();
@@ -198,11 +195,11 @@ test("a custom ink adds the set-up from Quoting rates, as a line of the costs", 
     await expect(page.getByRole("row").filter({ hasText: "Set-up charge" })).toBeVisible();
     await expect(row).toHaveCount(0);
   } finally {
-    await rpc(request, "setQuotingRates", {
+    await rpc.setQuotingRates({
       ratesKey: "boxes",
       value: setup.rates.boxes ?? {},
     });
     release();
-    await retirePriceBook(request, book);
+    await retirePriceBook(rpc, book);
   }
 });

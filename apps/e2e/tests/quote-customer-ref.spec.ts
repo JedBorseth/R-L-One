@@ -1,22 +1,13 @@
-import { expect, test } from "@playwright/test";
-import { STAFF_STATE } from "./auth.ts";
 import { openCommandMenu } from "./command-menu.ts";
+import { expect, test } from "./fixtures.ts";
 import { downloadPdf } from "./pdf-text.ts";
 import { newCustomer, quoteNoOf, referenceOf, testCode } from "./quotes-helpers.ts";
 
-/**
- * What the customer calls an item (their part number or name, e.g. BOX32): typed beside the
- * title when the quote starts, shown in the quotes list, found by search, and
- * printed as "Your ref" under the quote number before any item exists. Made-up ZZ data only.
- */
-
-test.use({ storageState: STAFF_STATE });
-
 test("a rep gives the customer's name for the item on a new quote, then finds and prints it", async ({
   page,
-  request,
+  rpc,
 }) => {
-  const customer = await newCustomer(request);
+  const customer = await newCustomer(rpc);
   const ref = `ZZBOX-${testCode(6).slice(2)}`;
 
   await page.goto(`/quotes/new?customer=${customer.code}`);

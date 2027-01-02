@@ -2,9 +2,9 @@ import { createHash } from "node:crypto";
 import * as fs from "node:fs";
 import * as os from "node:os";
 import * as path from "node:path";
-import { type APIRequestContext, expect, type Page } from "@playwright/test";
+import { expect, type Page } from "@playwright/test";
 import { businessToday } from "./dates.ts";
-import { postRpc } from "./post-rpc.ts";
+import type { Rpc } from "./fixtures.ts";
 import { testCode as newCode } from "./test-codes.ts";
 
 /** Helpers for the quoting browser tests (quotes*.spec.ts). Made-up ZZ data only. */
@@ -12,32 +12,15 @@ import { testCode as newCode } from "./test-codes.ts";
 /** A made-up code (tests only use codes starting with ZZ), `ZZ` + `length - 2` characters. */
 export const testCode = (length = 8) => newCode("", length);
 
-/** Calls a staff RPC with the context's cookies and returns its success value. */
-export async function rpc<A = unknown>(
-  request: APIRequestContext,
-  tag: string,
-  payload: unknown,
-): Promise<A> {
-  const response = await postRpc(request, tag, payload);
-  const body = await response.text();
-  const messages = JSON.parse(body) as Array<{
-    _tag: string;
-    exit?: { _tag: string; value?: unknown };
-  }>;
-  const exit = messages.find((m) => m._tag === "Exit")?.exit;
-  if (exit?._tag !== "Success") throw new Error(`${tag} failed: ${body}`);
-  return exit.value as A;
-}
-
 /** A made-up customer; returns its code and name. */
 /**
  * A made-up tax code at `ratePct` (Setup > Codes), for accounts that must have one: new
  * customers and converted prospects. Returns its code and the label the selects show.
  */
-export async function newTaxCode(request: APIRequestContext, ratePct = 5) {
+export async function newTaxCode(rpc: Rpc, ratePct = 5) {
   const code = `ZZTX${testCode(8).slice(-6)}`;
   const description = `ZZ tax ${ratePct}%`;
-  await rpc(request, "upsertReferenceCode", {
+  await rpc.upsertReferenceCode({
     kind: "tax_code",
     code,
     description,
@@ -46,10 +29,10 @@ export async function newTaxCode(request: APIRequestContext, ratePct = 5) {
   return { code, label: `${code} · ${description}` };
 }
 
-export async function newCustomer(request: APIRequestContext) {
+export async function newCustomer(rpc: Rpc) {
   const code = testCode();
   const name = `ZZ Quotes ${code}`;
-  await rpc(request, "createCustomer", { code, name });
+  await rpc.createCustomer({ code, name });
   return { code, name };
 }
 
@@ -57,10 +40,10 @@ export async function newCustomer(request: APIRequestContext) {
  * A made-up supplier price book for single-wall C and B flute 32 ECT kraft: $200/MSF under
  * 10 MSF, $150/MSF from 10 MSF. Returns the option label the board picker shows for it.
  */
-export async function newPriceBook(request: APIRequestContext) {
+export async function newPriceBook(rpc: Rpc) {
   const code = testCode(10);
   const name = `ZZ Quotes ${code}`;
-  await rpc(request, "upsertPriceBook", {
+  await rpc.upsertPriceBook({
     code,
     name,
     currency: "CAD",
@@ -97,21 +80,21 @@ export async function newPriceBook(request: APIRequestContext) {
  * it, and a price book for it from that mill, or from the supplier `pricedBy`. The mill's name ends
  * in `nameEnd`. Returns the grade key and the book's code.
  */
-export async function boardOnFile(request: APIRequestContext, pricedBy?: string, nameEnd = "") {
+export async function boardOnFile(rpc: Rpc, pricedBy?: string, nameEnd = "") {
   const grade = `ECT${100000 + Math.floor(Math.random() * 899999)}`;
   const mill = testCode(10);
-  await rpc(request, "createSupplier", { code: mill, name: `ZZ Mill ${mill}${nameEnd}` });
-  const material = await rpc<{ id: number }>(request, "createMaterial", {
+  await rpc.createSupplier({ code: mill, name: `ZZ Mill ${mill}${nameEnd}` });
+  const material = await rpc.createMaterial({
     grade: `${grade} C`,
     description: "ZZ e2e board",
   });
-  const price = await rpc<{ id: number }>(request, "upsertSupplierMaterial", {
+  const price = await rpc.upsertSupplierMaterial({
     materialId: material.id,
     supplierCode: mill,
     bands: [{ fromFt2: 0, toFt2: 99999, pricePerMsf: 120 }],
   });
   const book = testCode(10);
-  await rpc(request, "upsertPriceBook", {
+  await rpc.upsertPriceBook({
     code: book,
     name: `ZZ Convert ${book}`,
     supplierCode: pricedBy ?? mill,
@@ -149,10 +132,10 @@ export interface QuoteRef {
 
 /** A quote made through the RPC (a partition prices without a board price book). */
 export async function newQuote(
-  request: APIRequestContext,
+  rpc: Rpc,
   input: { quoteType: string; customerCode?: string; title?: string; yourRef?: string },
 ) {
-  return rpc<QuoteRef & { title: string }>(request, "createQuote", input);
+  return rpc.createQuote(input);
 }
 
 /** Opens a quote's editor and waits for it to load. */
@@ -174,13 +157,13 @@ export async function referenceOf(page: Page) {
 }
 
 /** Deactivates a test price book so it leaves the quote editor's board picker. */
-export async function retirePriceBook(request: APIRequestContext, code: string) {
-  const books = await rpc<Array<Record<string, unknown>>>(request, "listPriceBooks", {
+export async function retirePriceBook(rpc: Rpc, code: string) {
+  const books = await rpc.listPriceBooks({
     includeInactive: true,
   });
   const book = books.find((b) => b.code === code);
   if (!book || book.active === false) return;
-  await rpc(request, "upsertPriceBook", {
+  await rpc.upsertPriceBook({
     code,
     name: book.name,
     currency: book.currency,

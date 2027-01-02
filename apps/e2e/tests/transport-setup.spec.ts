@@ -1,8 +1,7 @@
-import { expect, type Locator, type Page, test } from "@playwright/test";
-import { STAFF_STATE } from "./auth.ts";
-import { rpc, testCode } from "./print-helpers.ts";
+import type { Locator, Page } from "@playwright/test";
+import { expect, test } from "./fixtures.ts";
+import { testCode } from "./print-helpers.ts";
 
-test.use({ storageState: STAFF_STATE });
 test.describe.configure({ timeout: 120_000 });
 
 async function choose(page: Page, scope: Locator, label: string, option: string | RegExp) {
@@ -57,8 +56,8 @@ test("adds a driver and a truck that starts its trips with that driver", async (
   await expect(page.getByRole("row").filter({ hasText: truckCode })).toContainText("Inactive");
 });
 
-test("keeps the plant's location from a pasted Google Maps link", async ({ page }) => {
-  const before = await rpc<Record<string, unknown>>(page.request, "getTransportSettings", null);
+test("keeps the plant's location from a pasted Google Maps link", async ({ page, rpc }) => {
+  const before = await rpc.getTransportSettings(null);
   try {
     await page.goto("/setup/transport");
     const plant = page.getByLabel("The plant on the map");
@@ -74,27 +73,23 @@ test("keeps the plant's location from a pasted Google Maps link", async ({ page 
     await page.getByLabel("Minutes at each stop").fill("15");
     await page.getByRole("button", { name: "Save trip settings" }).click();
     await expect(page.getByText("Trip settings saved")).toBeVisible();
-    const saved = await rpc<{ plantLocation: unknown; stopMinutes: number }>(
-      page.request,
-      "getTransportSettings",
-      null,
-    );
+    const saved = await rpc.getTransportSettings(null);
     expect(saved).toMatchObject({
       plantLocation: { lat: 49.0523, lng: -122.3787 },
       stopMinutes: 15,
     });
   } finally {
     // trips.spec.ts may be planning from the plant: never leave it off the map.
-    await rpc(page.request, "updateTransportSettings", {
+    await rpc.updateTransportSettings({
       ...before,
       plantLocation: before.plantLocation ?? { lat: 49.0523, lng: -122.3787 },
     });
   }
 });
 
-test("lets a delivery address be put on the map", async ({ page }) => {
+test("lets a delivery address be put on the map", async ({ page, rpc }) => {
   const code = testCode();
-  await rpc(page.request, "createCustomer", { code, name: "ZZ Mapped" });
+  await rpc.createCustomer({ code, name: "ZZ Mapped" });
   await page.goto(`/customers/${code}`);
   await page.getByRole("tab", { name: /Delivery addresses/ }).click();
   await page.getByRole("tabpanel").getByRole("button", { name: "Add address" }).click();
@@ -103,10 +98,6 @@ test("lets a delivery address be put on the map", async ({ page }) => {
   await dialog.getByLabel("Location on the map").fill("49.2, -122.9");
   await dialog.getByRole("button", { name: "Add address" }).click();
   await expect(dialog).toBeHidden();
-  const [address] = await rpc<ReadonlyArray<{ location: unknown }>>(
-    page.request,
-    "listDeliveryAddresses",
-    { customerCode: code },
-  );
+  const [address] = await rpc.listDeliveryAddresses({ customerCode: code });
   expect(address?.location).toEqual({ lat: 49.2, lng: -122.9 });
 });

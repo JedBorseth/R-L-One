@@ -1,15 +1,8 @@
-import { type APIRequestContext, expect, type Page, test } from "@playwright/test";
-import { pageAs, STAFF_STATE } from "./auth.ts";
+import type { Page } from "@playwright/test";
+import { pageAs } from "./auth.ts";
 import { businessDaysFromToday } from "./dates.ts";
-import { rpc, testCode } from "./quotes-helpers.ts";
-
-/**
- * The spec editor (quote-to-invoice gap 2.1): a spec is created, completed and approved on
- * screen, then ordered; an approved spec gets a new version to change it. Setup data (the
- * customer, a mill grade, a machine) comes from the API; everything on the spec is entered
- * on screen. Made-up ZZ data only.
- */
-test.use({ storageState: STAFF_STATE });
+import { expect, type Rpc, test } from "./fixtures.ts";
+import { testCode } from "./quotes-helpers.ts";
 
 interface SpecDetail {
   readonly specNo: string;
@@ -23,29 +16,29 @@ interface SpecDetail {
   readonly charges: ReadonlyArray<{ readonly description: string; readonly price: number }>;
 }
 
-async function newCustomer(request: APIRequestContext) {
+async function newCustomer(rpc: Rpc) {
   const code = testCode();
   const name = `ZZ Item editor ${code}`;
-  await rpc(request, "createCustomer", { code, name });
+  await rpc.createCustomer({ code, name });
   return { code, name };
 }
 
 /** A mill grade on Setup › Board grades, and a machine on Setup › Machines. */
-async function setupData(request: APIRequestContext) {
+async function setupData(rpc: Rpc) {
   const mill = testCode(10);
-  await rpc(request, "createSupplier", { code: mill, name: `ZZ Mill ${mill}` });
+  await rpc.createSupplier({ code: mill, name: `ZZ Mill ${mill}` });
   const grade = `ZZ ${testCode(8)} C`;
-  const material = await rpc<{ id: number }>(request, "createMaterial", {
+  const material = await rpc.createMaterial({
     grade,
     description: "ZZ item editor board",
   });
-  const price = await rpc<{ id: number }>(request, "upsertSupplierMaterial", {
+  const price = await rpc.upsertSupplierMaterial({
     materialId: material.id,
     supplierCode: mill,
     bands: [{ fromFt2: 0, toFt2: 99999, pricePerMsf: 100 }],
   });
   const machine = `ZZ${testCode(6).slice(-4)}`;
-  await rpc(request, "createMachine", { code: machine, description: "ZZ item editor press" });
+  await rpc.createMachine({ code: machine, description: "ZZ item editor press" });
   return { grade, supplierMaterialId: price.id, machine };
 }
 
@@ -87,11 +80,11 @@ async function setBreaks(page: Page, breaks: ReadonlyArray<readonly [string, str
 test("creates an item on screen, completes and approves it, and orders it", async ({
   page,
   browser,
-  request,
+  rpc,
 }) => {
   test.setTimeout(120_000);
-  const { code, name } = await newCustomer(request);
-  const { grade, supplierMaterialId, machine } = await setupData(request);
+  const { code, name } = await newCustomer(rpc);
+  const { grade, supplierMaterialId, machine } = await setupData(rpc);
   const description = `ZZ editor carton ${code}`;
 
   await page.goto("/specs");
@@ -163,7 +156,7 @@ test("creates an item on screen, completes and approves it, and orders it", asyn
     await quoting.context().close();
   }
 
-  const saved = await rpc<SpecDetail>(request, "getSpec", { specNo });
+  const saved = await rpc.getSpec({ specNo });
   expect(saved).toMatchObject({ status: "approved", supplierMaterialId, palletQty: 250 });
   expect(saved.route.map((op) => op.machineCode)).toEqual([machine]);
   expect(saved.qtyBreaks.map((b) => [b.quantity, b.priceEach])).toEqual([
@@ -190,18 +183,18 @@ test("creates an item on screen, completes and approves it, and orders it", asyn
   await expect(page.getByRole("heading", { level: 1, name: /Order \d+ entered/ })).toBeVisible();
 });
 
-test("raises a new version of an approved item and changes it", async ({ page, request }) => {
+test("raises a new version of an approved item and changes it", async ({ page, rpc }) => {
   test.setTimeout(60_000);
-  const { code } = await newCustomer(request);
-  const { specNo } = await rpc<SpecDetail>(request, "createSpec", {
+  const { code } = await newCustomer(rpc);
+  const { specNo } = await rpc.createSpec({
     customerCode: code,
     description: `ZZ versioned carton ${code}`,
     length16ths: 293,
     width16ths: 200,
     depth16ths: 168,
   });
-  await rpc(request, "setSpecQtyBreaks", { specNo, breaks: [{ quantity: 1000, priceEach: 1.5 }] });
-  await rpc(request, "setSpecStatus", { specNo, status: "approved" });
+  await rpc.setSpecQtyBreaks({ specNo, breaks: [{ quantity: 1000, priceEach: 1.5 }] });
+  await rpc.setSpecStatus({ specNo, status: "approved" });
 
   await page.goto(`/specs/${specNo}`);
   await expect(page.getByRole("heading", { level: 1 })).toContainText("Approved");
@@ -232,19 +225,19 @@ test("raises a new version of an approved item and changes it", async ({ page, r
   await expect(heading).toContainText("Approved");
 
   // Version 1 kept what was approved.
-  const v1 = await rpc<SpecDetail>(request, "getSpec", { specNo, versionNo: 1 });
-  const v2 = await rpc<SpecDetail>(request, "getSpec", { specNo, versionNo: 2 });
+  const v1 = await rpc.getSpec({ specNo, versionNo: 1 });
+  const v2 = await rpc.getSpec({ specNo, versionNo: 2 });
   expect([v1.status, v1.depth16ths, v1.qtyBreaks[0]?.priceEach]).toEqual(["approved", 168, 1.5]);
   expect([v2.status, v2.depth16ths, v2.qtyBreaks[0]?.priceEach]).toEqual(["approved", 176, 1.65]);
 });
 
 test("edits an ordered item in place: packing at once, a new size with a reason", async ({
   page,
-  request,
+  rpc,
 }) => {
   test.setTimeout(90_000);
-  const { code } = await newCustomer(request);
-  const { specNo } = await rpc<SpecDetail>(request, "createSpec", {
+  const { code } = await newCustomer(rpc);
+  const { specNo } = await rpc.createSpec({
     customerCode: code,
     description: `ZZ carton in place ${code}`,
     length16ths: 293,
@@ -252,12 +245,12 @@ test("edits an ordered item in place: packing at once, a new size with a reason"
     depth16ths: 168,
     palletQty: 250,
   });
-  await rpc(request, "setSpecQtyBreaks", {
+  await rpc.setSpecQtyBreaks({
     specNo,
     breaks: [{ quantity: 1000, totalCostPer1000: 1000, priceEach: 1.5 }],
   });
-  await rpc(request, "setSpecStatus", { specNo, status: "approved" });
-  const { line } = await rpc<{ line: { worksOrderNo: number } }>(request, "createOrderFromSpec", {
+  await rpc.setSpecStatus({ specNo, status: "approved" });
+  const { line } = await rpc.createOrderFromSpec({
     specNo,
     quantity: 1000,
     dueOn: businessDaysFromToday(15),
@@ -267,7 +260,7 @@ test("edits an ordered item in place: packing at once, a new size with a reason"
   // The pallet quantity changes from the Design panel with nothing more asked.
   await page.goto(`/specs/${specNo}`);
   const heading = page.getByRole("heading", { level: 1 });
-  await expect(heading).toContainText("Live", { timeout: 20_000 });
+  await expect(heading).toContainText("Live");
   await page.getByRole("button", { name: "Edit design" }).click();
   const sheet = page.getByRole("dialog", { name: `Edit item ${specNo}` });
   await sheet.getByLabel("Quantity per pallet").fill("300");
@@ -300,15 +293,15 @@ test("edits an ordered item in place: packing at once, a new size with a reason"
   await expect(page.getByRole("list", { name: "Item history" })).toContainText(
     "size: ZZ deeper contents",
   );
-  const saved = await rpc<SpecDetail>(request, "getSpec", { specNo });
+  const saved = await rpc.getSpec({ specNo });
   expect(saved).toMatchObject({ versionNo: 1, status: "live", palletQty: 300, depth16ths: 176 });
 });
 
 test("an item made on the customer's page cannot be approved without prices", async ({
   page,
-  request,
+  rpc,
 }) => {
-  const { code } = await newCustomer(request);
+  const { code } = await newCustomer(rpc);
   await page.goto(`/customers/${code}`);
   await page.getByRole("tab", { name: "Items" }).click();
   await page.getByRole("button", { name: "New item" }).click();

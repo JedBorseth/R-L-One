@@ -1,11 +1,10 @@
 import { readFile } from "node:fs/promises";
-import { type APIRequestContext, expect, type Page, test } from "@playwright/test";
-import { STAFF_STATE } from "./auth.ts";
+import type { Page } from "@playwright/test";
 import { businessDaysFromToday } from "./dates.ts";
+import { expect, type Rpc, test } from "./fixtures.ts";
 import { downloadPdf } from "./pdf-text.ts";
-import { rpc, testCode } from "./print-helpers.ts";
+import { testCode } from "./print-helpers.ts";
 
-test.use({ storageState: STAFF_STATE });
 test.describe.configure({ timeout: 120_000 });
 
 /** Presses Download CSV and returns the file's name and text. */
@@ -20,21 +19,21 @@ async function downloadCsv(page: Page) {
 }
 
 /** A ZZ "other" part with 8 on two pallets at a location of its own. */
-async function partInBay(request: APIRequestContext) {
+async function partInBay(rpc: Rpc) {
   const location = testCode("LR", 10);
-  await rpc(request, "upsertReferenceCode", {
+  await rpc.upsertReferenceCode({
     kind: "location",
     code: location,
     description: `ZZ e2e bay ${location}`,
   });
   const partNo = testCode("LSR-", 14);
-  const part = await rpc<{ id: number }>(request, "createPart", {
+  const part = await rpc.createPart({
     kind: "other",
     partNo,
     description: "ZZ e2e located widget",
   });
   for (const quantity of [5, 3]) {
-    await rpc(request, "adjustStock", {
+    await rpc.adjustStock({
       partId: part.id,
       quantityDelta: quantity,
       reasonText: "ZZ e2e opening stock",
@@ -46,29 +45,30 @@ async function partInBay(request: APIRequestContext) {
 }
 
 /** A ZZ customer with one finished part (from an order of an approved spec), 30 in stock. */
-async function customerWithStock(request: APIRequestContext) {
+async function customerWithStock(rpc: Rpc) {
   const code = testCode("LR");
-  await rpc(request, "createCustomer", { code, name: `ZZ Site ${code}` });
-  const spec = await rpc<{ specNo: string }>(request, "createSpec", {
+  await rpc.createCustomer({ code, name: `ZZ Site ${code}` });
+  const spec = await rpc.createSpec({
     customerCode: code,
     description: "ZZ customer site carton",
     length16ths: 293,
     width16ths: 200,
     depth16ths: 168,
   });
-  await rpc(request, "setSpecQtyBreaks", {
+  await rpc.setSpecQtyBreaks({
     specNo: spec.specNo,
     breaks: [{ quantity: 100, priceEach: 1.5 }],
   });
-  await rpc(request, "setSpecStatus", { specNo: spec.specNo, status: "approved" });
-  const created = await rpc<{ line: { partId: number; partNo: string } }>(
-    request,
-    "createOrderFromSpec",
-    { specNo: spec.specNo, quantity: 500, price: 1.5, dueOn: businessDaysFromToday(10) },
-  );
+  await rpc.setSpecStatus({ specNo: spec.specNo, status: "approved" });
+  const created = await rpc.createOrderFromSpec({
+    specNo: spec.specNo,
+    quantity: 500,
+    price: 1.5,
+    dueOn: businessDaysFromToday(10),
+  });
   const { partId, partNo } = created.line;
   for (const quantity of [10, 20]) {
-    await rpc(request, "adjustStock", {
+    await rpc.adjustStock({
       partId,
       quantityDelta: quantity,
       reasonText: "ZZ e2e opening stock",
@@ -77,18 +77,15 @@ async function customerWithStock(request: APIRequestContext) {
   return { code, partNo };
 }
 
-test("inventory by location downloads as CSV and prints, in both views", async ({
-  page,
-  request,
-}) => {
-  const { location, partNo } = await partInBay(request);
+test("inventory by location downloads as CSV and prints, in both views", async ({ page, rpc }) => {
+  const { location, partNo } = await partInBay(rpc);
 
   await page.goto(`/stock/locations?q=${partNo}`);
   await expect(
     page.getByRole("heading", { name: "Inventory by location", level: 1 }),
   ).toBeVisible();
   const bay = page.getByRole("row").filter({ hasText: location });
-  await expect(bay).toBeVisible({ timeout: 30_000 });
+  await expect(bay).toBeVisible();
 
   // The line over the table says what the report was run for and how many rows it has.
   const summary = page.getByTestId("report-summary");
@@ -113,7 +110,7 @@ test("inventory by location downloads as CSV and prints, in both views", async (
 
   // The warehouse bin view has its own file, with the warehouse and the oldest pallet.
   await page.getByRole("radio", { name: "By warehouse bin" }).click();
-  await expect(bay).toBeVisible({ timeout: 30_000 });
+  await expect(bay).toBeVisible();
   await expect(summary).toContainText(`By warehouse bin · Part "${partNo}" · 1 row`);
   const byBin = await downloadCsv(page);
   expect(byBin.name).toMatch(/^inventory-by-warehouse-bin-\d{4}-\d{2}-\d{2}\.csv$/);
@@ -126,16 +123,16 @@ test("inventory by location downloads as CSV and prints, in both views", async (
 
 test("customer location inventory downloads as CSV and prints without the transfer boxes", async ({
   page,
-  request,
+  rpc,
 }) => {
-  const { code, partNo } = await customerWithStock(request);
+  const { code, partNo } = await customerWithStock(rpc);
 
   await page.goto(`/stock/customer-locations?customer=${code}`);
   await expect(
     page.getByRole("heading", { name: "Customer location inventory", level: 1 }),
   ).toBeVisible();
   const warehouseRow = page.getByRole("row").filter({ hasText: partNo });
-  await expect(warehouseRow).toContainText("WHSE", { timeout: 30_000 });
+  await expect(warehouseRow).toContainText("WHSE");
   const summary = page.getByTestId("report-summary");
   await expect(summary).toContainText(`Customer ${code} · 1 row`);
 
@@ -162,7 +159,5 @@ test("customer location inventory downloads as CSV and prints without the transf
 
   // The area and location ranges are named on the line that prints.
   await page.getByLabel("From location").fill("WHSE");
-  await expect(summary).toContainText(`Customer ${code} · Locations from WHSE · 1 row`, {
-    timeout: 30_000,
-  });
+  await expect(summary).toContainText(`Customer ${code} · Locations from WHSE · 1 row`);
 });

@@ -1,61 +1,39 @@
-import { type APIRequestContext, expect, test } from "@playwright/test";
-import { STAFF_STATE } from "./auth.ts";
 import { businessDaysFromToday } from "./dates.ts";
 import { drop } from "./drag.ts";
+import { expect, type Rpc, test } from "./fixtures.ts";
 import { createTestMachine } from "./print-helpers.ts";
 import { showEveryColumn } from "./table-helpers.ts";
 import { testCode } from "./test-codes.ts";
 
-test.use({ storageState: STAFF_STATE });
-
-/** Calls a staff RPC with the signed-in cookies and returns its success value. */
-async function rpc<A = unknown>(
-  request: APIRequestContext,
-  tag: string,
-  payload: unknown,
-): Promise<A> {
-  const response = await request.post("/rpc", {
-    headers: { "content-type": "application/json" },
-    data: { _tag: "Request", id: "1", tag, payload, headers: [] },
-  });
-  const body = await response.text();
-  const messages = JSON.parse(body) as Array<{
-    _tag: string;
-    exit?: { _tag: string; value?: unknown };
-  }>;
-  const exit = messages.find((m) => m._tag === "Exit")?.exit;
-  if (exit?._tag !== "Success") throw new Error(`${tag} failed: ${body}`);
-  return exit.value as A;
-}
-
 /** A ZZ customer with an approved spec and an order line, which raises a works order. */
-async function newJob(request: APIRequestContext) {
+async function newJob(rpc: Rpc) {
   const code = testCode();
-  await rpc(request, "createCustomer", { code, name: `ZZ Production ${code}` });
-  const spec = await rpc<{ specNo: string }>(request, "createSpec", {
+  await rpc.createCustomer({ code, name: `ZZ Production ${code}` });
+  const spec = await rpc.createSpec({
     customerCode: code,
     description: "ZZ production carton",
     length16ths: 293,
     width16ths: 200,
     depth16ths: 168,
   });
-  await rpc(request, "setSpecQtyBreaks", {
+  await rpc.setSpecQtyBreaks({
     specNo: spec.specNo,
     breaks: [{ quantity: 100, priceEach: 1.5 }],
   });
-  await rpc(request, "setSpecStatus", { specNo: spec.specNo, status: "approved" });
-  const created = await rpc<{ line: { worksOrderNo: number | null } }>(
-    request,
-    "createOrderFromSpec",
-    { specNo: spec.specNo, quantity: 1000, price: 1.5, dueOn: businessDaysFromToday(10) },
-  );
+  await rpc.setSpecStatus({ specNo: spec.specNo, status: "approved" });
+  const created = await rpc.createOrderFromSpec({
+    specNo: spec.specNo,
+    quantity: 1000,
+    price: 1.5,
+    dueOn: businessDaysFromToday(10),
+  });
   const woNo = created.line.worksOrderNo;
   if (woNo === null) throw new Error("the order line raised no works order");
   // A made-up machine for the job's one operation.
-  const machineCode = await createTestMachine(request, { description: "ZZ test press" });
-  await rpc(request, "addJobOperation", { woNo, seq: 10, machineCode });
+  const machineCode = await createTestMachine(rpc, { description: "ZZ test press" });
+  await rpc.addJobOperation({ woNo, seq: 10, machineCode });
   // Every booking names an operator.
-  await rpc(request, "upsertReferenceCode", {
+  await rpc.upsertReferenceCode({
     kind: "operator",
     code: `ZZOP${code.slice(-4)}`,
     description: `ZZ Operator ${code}`,
@@ -63,8 +41,8 @@ async function newJob(request: APIRequestContext) {
   return { code, woNo, machineCode };
 }
 
-test("lists outstanding jobs and opens one", async ({ page, request }) => {
-  const { code, woNo } = await newJob(request);
+test("lists outstanding jobs and opens one", async ({ page, rpc }) => {
+  const { code, woNo } = await newJob(rpc);
   await page.goto("/production");
   await expect(page.getByRole("heading", { name: "Production" })).toBeVisible();
   await expect(page.getByText("Job sheets to print")).toBeVisible();
@@ -91,11 +69,8 @@ test("lists outstanding jobs and opens one", async ({ page, request }) => {
   await expect(status.locator('tr[data-row="stock"]')).toContainText("Not yet");
 });
 
-test("books production, then to stock, and marks the job sheet printed", async ({
-  page,
-  request,
-}) => {
-  const { code, woNo, machineCode } = await newJob(request);
+test("books production, then to stock, and marks the job sheet printed", async ({ page, rpc }) => {
+  const { code, woNo, machineCode } = await newJob(rpc);
   await page.goto(`/production/${woNo}`);
   await expect(page.getByRole("heading", { name: `Job ${woNo}` })).toBeVisible();
   await expect(page.getByText("Nothing booked yet")).toBeVisible();
@@ -157,13 +132,13 @@ test("books production, then to stock, and marks the job sheet printed", async (
 
 test("a booking completes the operation by default, but not one for time only", async ({
   page,
-  request,
+  rpc,
 }) => {
   test.slow();
-  const { code, woNo } = await newJob(request);
+  const { code, woNo } = await newJob(rpc);
   await page.goto(`/production/${woNo}`);
   // A cold dev server can take a while to load the job.
-  await expect(page.getByText("Nothing booked yet")).toBeVisible({ timeout: 30_000 });
+  await expect(page.getByText("Nothing booked yet")).toBeVisible();
   const heading = page.getByRole("heading", { name: `Job ${woNo}` });
   const dialog = page.getByRole("dialog", { name: "Book production" });
   const complete = dialog.getByRole("checkbox", { name: "Operation complete" });
@@ -200,12 +175,9 @@ test("a booking completes the operation by default, but not one for time only", 
   await expect(heading).toContainText("Complete");
 });
 
-test("routes a job to another machine: add, change and remove a step", async ({
-  page,
-  request,
-}) => {
-  const { woNo, machineCode } = await newJob(request);
-  const rotary = await createTestMachine(request, { description: "ZZ test rotary" });
+test("routes a job to another machine: add, change and remove a step", async ({ page, rpc }) => {
+  const { woNo, machineCode } = await newJob(rpc);
+  const rotary = await createTestMachine(rpc, { description: "ZZ test rotary" });
   await page.goto(`/production/${woNo}`);
   const route = page.getByRole("table", { name: "Job status" });
   await expect(route).toContainText(machineCode);
@@ -243,12 +215,12 @@ test("routes a job to another machine: add, change and remove a step", async ({
   await expect(page.getByText("Material in, 1 operation, stock out")).toBeVisible();
 });
 
-test("changes a step's operation, setup, speed and crew on the job", async ({ page, request }) => {
+test("changes a step's operation, setup, speed and crew on the job", async ({ page, rpc }) => {
   // Wide enough for the reference columns (speed, setup, crew), left out of a narrower window.
   await page.setViewportSize({ width: 1680, height: 900 });
-  const { code, woNo, machineCode } = await newJob(request);
+  const { code, woNo, machineCode } = await newJob(rpc);
   const operationCode = `ZZST${code.slice(-4)}`;
-  await rpc(request, "upsertReferenceCode", {
+  await rpc.upsertReferenceCode({
     kind: "operation_code",
     code: operationCode,
     description: "ZZ test operation",
@@ -284,14 +256,14 @@ test("changes a step's operation, setup, speed and crew on the job", async ({ pa
   await expect(edit.getByRole("combobox", { name: "Operation" })).toContainText(operationCode);
 });
 
-test("puts a step added in the wrong place where it belongs", async ({ page, request }) => {
+test("puts a step added in the wrong place where it belongs", async ({ page, rpc }) => {
   test.slow();
   // Wide enough for every column.
   await page.setViewportSize({ width: 1680, height: 900 });
-  const { woNo, machineCode } = await newJob(request);
-  const gluer = await createTestMachine(request, { description: "ZZ test gluer" });
-  const cutter = await createTestMachine(request, { description: "ZZ test cutter" });
-  await rpc(request, "addJobOperation", { woNo, seq: 20, machineCode: gluer });
+  const { woNo, machineCode } = await newJob(rpc);
+  const gluer = await createTestMachine(rpc, { description: "ZZ test gluer" });
+  const cutter = await createTestMachine(rpc, { description: "ZZ test cutter" });
+  await rpc.addJobOperation({ woNo, seq: 20, machineCode: gluer });
   await page.goto(`/production/${woNo}`);
   const route = page.getByRole("table", { name: "Job status" });
   const step = (code: string) =>
@@ -355,13 +327,9 @@ test("puts a step added in the wrong place where it belongs", async ({ page, req
   await expect.poll(order).toEqual([cutter, machineCode, gluer]);
 
   // A finished step stays where it is, and nothing can go ahead of it.
-  const job = await rpc<{ operations: ReadonlyArray<{ id: number; machineCode: string }> }>(
-    request,
-    "getWorksOrder",
-    { woNo },
-  );
+  const job = await rpc.getWorksOrder({ woNo });
   const first = job.operations.find((o) => o.machineCode === cutter)!;
-  await rpc(request, "completeOperation", { operationId: first.id });
+  await rpc.completeOperation({ operationId: first.id });
   await page.reload();
   await expect(step(cutter)).toContainText("Complete");
   await expect(step(cutter).locator('[data-slot="step-grip"]')).toHaveCount(0);
@@ -372,11 +340,11 @@ test("puts a step added in the wrong place where it belongs", async ({ page, req
   await expect(page.getByRole("menuitem", { name: "Move down" })).toBeEnabled();
 });
 
-test("explains a move when someone else changed the route", async ({ page, request }) => {
+test("explains a move when someone else changed the route", async ({ page, rpc }) => {
   test.slow();
-  const { woNo, machineCode } = await newJob(request);
-  const second = await createTestMachine(request, { description: "ZZ test gluer" });
-  await rpc(request, "addJobOperation", { woNo, seq: 20, machineCode: second });
+  const { woNo, machineCode } = await newJob(rpc);
+  const second = await createTestMachine(rpc, { description: "ZZ test gluer" });
+  await rpc.addJobOperation({ woNo, seq: 20, machineCode: second });
   await page.goto(`/production/${woNo}`);
   const route = page.getByRole("table", { name: "Job status" });
   await route.getByRole("button", { name: `Change step 20 (${second})` }).click();
@@ -387,7 +355,7 @@ test("explains a move when someone else changed the route", async ({ page, reque
   await page.route(/\/rpc\/?(\?.*)?$/, async (call) => {
     if (!added && call.request().postData()?.includes('"reorderJobOperations"')) {
       added = true;
-      await rpc(request, "addJobOperation", { woNo, seq: 30, machineCode });
+      await rpc.addJobOperation({ woNo, seq: 30, machineCode });
     }
     await call.continue();
   });
@@ -398,8 +366,8 @@ test("explains a move when someone else changed the route", async ({ page, reque
   await expect(route.getByRole("button", { name: `Change step 20 (${second})` })).toBeVisible();
 });
 
-test("explains a booking the server refuses", async ({ page, request }) => {
-  const { code, woNo } = await newJob(request);
+test("explains a booking the server refuses", async ({ page, rpc }) => {
+  const { code, woNo } = await newJob(rpc);
   await page.goto(`/production/${woNo}`);
   await page.getByRole("button", { name: "Book production" }).first().click();
   const dialog = page.getByRole("dialog");

@@ -1,8 +1,7 @@
-import { type APIRequestContext, expect, type Page, test } from "@playwright/test";
-import { STAFF_STATE } from "./auth.ts";
-import { newJob, rpc, testCode } from "./print-helpers.ts";
+import type { Page } from "@playwright/test";
+import { expect, type Rpc, test } from "./fixtures.ts";
+import { newJob, testCode } from "./print-helpers.ts";
 
-test.use({ storageState: STAFF_STATE });
 // The job and stock screens load several RPCs; a cold dev server can take a while.
 test.describe.configure({ timeout: 150_000 });
 
@@ -23,35 +22,35 @@ interface Po {
  * A ZZ 30" × 60" stock sheet with 300 sheets received on a board PO and 100 more of PO
  * unknown (an adjustment).
  */
-async function boardOnTwoPos(request: APIRequestContext) {
+async function boardOnTwoPos(rpc: Rpc) {
   const supplierCode = testCode("M", 10);
-  await rpc(request, "createSupplier", { code: supplierCode, name: `ZZ Mill ${supplierCode}` });
-  const grade = await rpc<{ id: number; grade: string }>(request, "createMaterial", {
+  await rpc.createSupplier({ code: supplierCode, name: `ZZ Mill ${supplierCode}` });
+  const grade = await rpc.createMaterial({
     grade: `ZZ ${testCode()} B`,
     description: "ZZ e2e trim board",
   });
-  await rpc(request, "upsertSupplierMaterial", {
+  await rpc.upsertSupplierMaterial({
     materialId: grade.id,
     supplierCode,
     bands: [{ fromFt2: 0, toFt2: 99999, pricePerMsf: 100 }],
   });
-  const part = await rpc<{ id: number; partNo: string }>(request, "createPart", {
+  const part = await rpc.createPart({
     kind: "board",
     materialId: grade.id,
     deckle16ths: 480,
     chop16ths: 960,
     isStockBoard: true,
   });
-  const po = await rpc<Po>(request, "createPurchaseOrder", {
+  const po = await rpc.createPurchaseOrder({
     type: "board",
     supplierCode,
     lines: [{ partId: part.id, quantity: 300 }],
   });
-  await rpc(request, "receiveGoods", {
+  await rpc.receiveGoods({
     poNo: po.poNo,
     lines: [{ poLineId: po.lines[0]!.id, quantity: 300 }],
   });
-  await rpc(request, "adjustStock", {
+  await rpc.adjustStock({
     confirmSharedStock: true,
     partId: part.id,
     quantityDelta: 100,
@@ -62,19 +61,17 @@ async function boardOnTwoPos(request: APIRequestContext) {
 
 async function openJob(page: Page, woNo: number) {
   await page.goto(`/production/${woNo}`);
-  await expect(page.getByRole("heading", { name: `Job ${woNo}` })).toBeVisible({
-    timeout: 30_000,
-  });
-  await expect(page.getByText("Loading…", { exact: true })).toBeHidden({ timeout: 30_000 });
+  await expect(page.getByRole("heading", { name: `Job ${woNo}` })).toBeVisible();
+  await expect(page.getByText("Loading…", { exact: true })).toBeHidden();
 }
 
 test("issues board by PO, traces the PO to the job, and moves leftovers to trim at $0", async ({
   page,
-  request,
+  rpc,
 }) => {
-  const { part, grade, poNo } = await boardOnTwoPos(request);
+  const { part, grade, poNo } = await boardOnTwoPos(rpc);
   // 1,000 boxes two up: 500 sheets.
-  const { woNo, orderNo } = await newJob(request, {
+  const { woNo, orderNo } = await newJob(rpc, {
     stockBoardPartId: part.id,
     numberOutDeckle: 2,
   });
@@ -86,7 +83,7 @@ test("issues board by PO, traces the PO to the job, and moves leftovers to trim 
     .getByRole("table")
     .filter({ hasText: `PO ${poNo}` })
     .filter({ hasText: "Cost / sheet" });
-  await expect(lots).toContainText("PO unknown", { timeout: 30_000 });
+  await expect(lots).toContainText("PO unknown");
 
   // Issue 100 from PO unknown, then the rest oldest PO first.
   await openJob(page, woNo);
@@ -143,7 +140,7 @@ test("issues board by PO, traces the PO to the job, and moves leftovers to trim 
     .getByRole("row")
     .filter({ hasText: `PO ${poNo}` })
     .first();
-  await expect(trimRow).toContainText("60", { timeout: 30_000 });
+  await expect(trimRow).toContainText("60");
   await expect(
     page
       .getByRole("row")
@@ -154,7 +151,7 @@ test("issues board by PO, traces the PO to the job, and moves leftovers to trim 
   // Trace the PO from the load tag: the job, its order, as sheets and rack trim, and the trim.
   await page.goto(`/stock/board-trace?po=${poNo}`);
   const jobs = page.getByRole("row").filter({ hasText: String(woNo) });
-  await expect(jobs.first()).toBeVisible({ timeout: 30_000 });
+  await expect(jobs.first()).toBeVisible();
   await expect(jobs.filter({ hasText: String(orderNo) }).first()).toBeVisible();
   await expect(jobs.filter({ hasText: "Rack trim" })).toHaveCount(1);
   await expect(page.getByText("Moved or added to trim")).toBeVisible();
@@ -162,14 +159,12 @@ test("issues board by PO, traces the PO to the job, and moves leftovers to trim 
 
 test("adds trim by hand with its PO, and names board by grade and inches to move to trim", async ({
   page,
-  request,
+  rpc,
 }) => {
-  const { part, grade } = await boardOnTwoPos(request);
+  const { part, grade } = await boardOnTwoPos(rpc);
   await page.setViewportSize({ width: 1920, height: 1000 });
   await page.goto("/stock/trim");
-  await expect(page.getByRole("heading", { name: "Trim", level: 1 })).toBeVisible({
-    timeout: 30_000,
-  });
+  await expect(page.getByRole("heading", { name: "Trim", level: 1 })).toBeVisible();
 
   // Move to trim: the board is found by its size in inches, and its part number is not shown.
   const move = page.getByRole("dialog", { name: "Move to trim" });
@@ -214,16 +209,16 @@ test("adds trim by hand with its PO, and names board by grade and inches to move
 
   // In stock with its PO, and in the history with where it came from and who added it.
   const rows = page.getByRole("row").filter({ hasText: `PO ${po}` });
-  await expect(rows).toHaveCount(2, { timeout: 30_000 });
+  await expect(rows).toHaveCount(2);
   const added = rows.filter({ hasText: "Added by hand" });
   await expect(added).toContainText(`TRIM ${grade.grade} · 20 × 30 in`);
   await expect(added).toContainText("Opening count");
 });
 
-test("splits a finished pallet in two, keeping both in stock", async ({ page, request }) => {
-  const { woNo } = await newJob(request);
-  const job = await rpc<{ partId: number; partNo: string }>(request, "getWorksOrder", { woNo });
-  await rpc(request, "adjustStock", {
+test("splits a finished pallet in two, keeping both in stock", async ({ page, rpc }) => {
+  const { woNo } = await newJob(rpc);
+  const job = await rpc.getWorksOrder({ woNo });
+  await rpc.adjustStock({
     partId: job.partId,
     quantityDelta: 100,
     reasonText: "ZZ e2e pallet to split",
@@ -231,7 +226,7 @@ test("splits a finished pallet in two, keeping both in stock", async ({ page, re
 
   await page.goto(`/stock/${job.partId}`);
   const split = page.getByRole("button", { name: /^Split pallet \d+$/ }).first();
-  await expect(split).toBeVisible({ timeout: 30_000 });
+  await expect(split).toBeVisible();
   await split.click();
   const dialog = page.getByRole("dialog", { name: /^Split pallet #\d+$/ });
   await dialog.getByLabel("Boxes coming off").fill("100");
@@ -251,7 +246,5 @@ test("splits a finished pallet in two, keeping both in stock", async ({ page, re
       .getByRole("row")
       .filter({ hasText: /Split pallet \d+/ })
       .first(),
-  ).toBeVisible({
-    timeout: 30_000,
-  });
+  ).toBeVisible();
 });

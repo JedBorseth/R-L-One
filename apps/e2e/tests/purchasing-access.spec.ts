@@ -1,30 +1,16 @@
-import { type APIRequestContext, expect, test } from "@playwright/test";
-import { pageAs, STAFF_STATE } from "./auth.ts";
+import { pageAs } from "./auth.ts";
 import { businessDaysFromToday } from "./dates.ts";
+import { expect, type Rpc, test } from "./fixtures.ts";
 import { testCode } from "./test-codes.ts";
 
-test.use({ storageState: STAFF_STATE });
 // The lists load several RPCs; a busy dev server can take a while.
 test.describe.configure({ timeout: 120_000 });
 
-/** Calls one RPC the way the web app does (JSON over POST /rpc) and returns its value. */
-async function rpc<A>(request: APIRequestContext, tag: string, payload: unknown): Promise<A> {
-  const response = await request.post("/rpc", {
-    data: { _tag: "Request", id: "1", tag, payload, headers: [] },
-  });
-  expect(response.status(), await response.text()).toBe(200);
-  const [message] = (await response.json()) as Array<{
-    exit: { _tag: string; value: A; cause?: unknown };
-  }>;
-  expect(message?.exit._tag, JSON.stringify(message)).toBe("Success");
-  return message?.exit.value as A;
-}
-
 /** An admin sets up a priced purchase order and a costed part with stock on a pallet. */
-async function setUp(request: APIRequestContext) {
+async function setUp(rpc: Rpc) {
   const code = testCode();
-  await rpc(request, "createSupplier", { code, name: `ZZ Access ${code}` });
-  const order = await rpc<{ poNo: number }>(request, "createPurchaseOrder", {
+  await rpc.createSupplier({ code, name: `ZZ Access ${code}` });
+  const order = await rpc.createPurchaseOrder({
     type: "sundry",
     supplierCode: code,
     lines: [
@@ -38,13 +24,13 @@ async function setUp(request: APIRequestContext) {
     ],
   });
   const partNo = `ZZACC-${Date.now().toString(36).toUpperCase()}`;
-  const part = await rpc<{ id: number }>(request, "createPart", {
+  const part = await rpc.createPart({
     kind: "other",
     partNo,
     description: "ZZ access widget",
     sheetCost: 7.89,
   });
-  await rpc(request, "adjustStock", {
+  await rpc.adjustStock({
     confirmSharedStock: true,
     partId: part.id,
     quantityDelta: 5,
@@ -55,15 +41,15 @@ async function setUp(request: APIRequestContext) {
 
 test("read-only staff see purchase orders and stock without edit buttons or costs", async ({
   browser,
-  request,
+  rpc,
 }) => {
-  const { code, poNo, partNo, partId } = await setUp(request);
+  const { code, poNo, partNo, partId } = await setUp(rpc);
   const page = await pageAs(browser, ["readonly"]);
   try {
     await page.goto("/purchasing");
     await expect(page.getByRole("heading", { name: "Purchase orders", level: 1 })).toBeVisible();
     const search = page.getByPlaceholder("Search PO, supplier, job, grade, size…");
-    await expect(search).toBeVisible({ timeout: 30_000 });
+    await expect(search).toBeVisible();
     await expect(page.getByText("Value on order", { exact: true })).toHaveCount(0);
     await search.fill(code);
     const row = page.getByRole("row").filter({ hasText: String(poNo) });
@@ -83,7 +69,7 @@ test("read-only staff see purchase orders and stock without edit buttons or cost
 
     await page.goto("/stock");
     await expect(page.getByRole("heading", { name: "Inventory", level: 1 })).toBeVisible();
-    await expect(page.getByPlaceholder("Search parts…")).toBeVisible({ timeout: 30_000 });
+    await expect(page.getByPlaceholder("Search parts…")).toBeVisible();
     await expect(page.getByText("Pallets on hand", { exact: true })).toBeVisible();
     await expect(page.getByText("Stock value", { exact: true })).toHaveCount(0);
     await expect(page.getByRole("heading", { name: "Top parts by value" })).toHaveCount(0);
@@ -97,14 +83,14 @@ test("read-only staff see purchase orders and stock without edit buttons or cost
     await page.getByPlaceholder("Search parts…").fill(partNo);
     await page.getByRole("row").filter({ hasText: partNo }).click();
     const sheet = page.getByRole("dialog", { name: partNo });
-    await expect(sheet.getByRole("heading", { name: "Pallets" })).toBeVisible({ timeout: 30_000 });
+    await expect(sheet.getByRole("heading", { name: "Pallets" })).toBeVisible();
     for (const name of ["Adjust stock", "Transfer", "Allocate", "Edit part"]) {
       await expect(sheet.getByRole("button", { name })).toHaveCount(0);
     }
     await expect(sheet.getByText("Unit cost")).toHaveCount(0);
 
     await page.goto(`/stock/${partId}`);
-    await expect(page.getByText("ZZ access widget").first()).toBeVisible({ timeout: 30_000 });
+    await expect(page.getByText("ZZ access widget").first()).toBeVisible();
     await expect(page.getByText("Sheet cost")).toHaveCount(0);
     await expect(page.getByText("7.89")).toHaveCount(0);
     for (const name of ["Adjust stock", "Transfer", "Allocate", "Edit part"]) {

@@ -1,10 +1,8 @@
-import { type APIRequestContext, expect, test } from "@playwright/test";
-import { STAFF_STATE } from "./auth.ts";
+import { expect, type Rpc, test } from "./fixtures.ts";
 import { between, downloadPdf } from "./pdf-text.ts";
-import { newJob, rpc, stubPrint } from "./print-helpers.ts";
+import { newJob, stubPrint } from "./print-helpers.ts";
 import { newTaxCode, testCode } from "./quotes-helpers.ts";
 
-test.use({ storageState: STAFF_STATE });
 test.describe.configure({ timeout: 120_000 });
 
 /**
@@ -20,29 +18,27 @@ interface Despatchable {
 }
 
 /** The lines of an invoice that print with a gap above them (none above the first). */
-const gapsAbove = async (request: APIRequestContext, invoiceNo: number) => {
-  const invoice = await rpc<{
-    lines: ReadonlyArray<{ description: string; spaceBefore: boolean }>;
-  }>(request, "getInvoice", { invoiceNo });
+const gapsAbove = async (rpc: Rpc, invoiceNo: number) => {
+  const invoice = await rpc.getInvoice({ invoiceNo });
   return invoice.lines.filter((l, i) => i > 0 && l.spaceBefore).map((l) => l.description);
 };
 
-const despatchable = (request: APIRequestContext, customerCode: string) =>
-  rpc<ReadonlyArray<Despatchable>>(request, "listDespatchableLines", {
+const despatchable = (rpc: Rpc, customerCode: string) =>
+  rpc.listDespatchableLines({
     customerCode,
     includeWithoutStock: true,
   });
 
 /** A job's stock booked and part of it shipped; returns the despatch and the order line. */
-async function shipped(request: APIRequestContext, quantity: number) {
-  const job = await newJob(request);
+async function shipped(rpc: Rpc, quantity: number) {
+  const job = await newJob(rpc);
   // Zero-rated: an invoice is not issued without a tax code, and these totals carry no tax.
-  const tax = await newTaxCode(request, 0);
-  await rpc(request, "updateCustomer", { code: job.code, taxCode: tax.code });
-  await rpc(request, "bookToStock", { woNo: job.woNo, quantity: 1000 });
-  const [line] = await despatchable(request, job.code);
+  const tax = await newTaxCode(rpc, 0);
+  await rpc.updateCustomer({ code: job.code, taxCode: tax.code });
+  await rpc.bookToStock({ woNo: job.woNo, quantity: 1000 });
+  const [line] = await despatchable(rpc, job.code);
   if (!line) throw new Error("the job's order line is not ready to ship");
-  const despatch = await rpc<{ despatchNo: number; invoiceNo: number }>(request, "createDespatch", {
+  const despatch = await rpc.createDespatch({
     customerCode: job.code,
     lines: [{ salesOrderLineId: line.salesOrderLineId, quantity }],
   });
@@ -51,9 +47,9 @@ async function shipped(request: APIRequestContext, quantity: number) {
 
 test("cancels a shipment: stock back, line reopened, its pending invoice void", async ({
   page,
-  request,
+  rpc,
 }) => {
-  const { despatchNo, invoiceNo } = await shipped(request, 600);
+  const { despatchNo, invoiceNo } = await shipped(rpc, 600);
 
   await page.goto(`/despatches/${despatchNo}`);
   await page.getByRole("button", { name: "Cancel BOL" }).click();
@@ -75,10 +71,10 @@ test("cancels a shipment: stock back, line reopened, its pending invoice void", 
 
 test("explains that a shipment whose invoice is issued stands, and points to a credit note", async ({
   page,
-  request,
+  rpc,
 }) => {
-  const { despatchNo, invoiceNo } = await shipped(request, 200);
-  await rpc(request, "issueInvoices", { invoiceNos: [invoiceNo] });
+  const { despatchNo, invoiceNo } = await shipped(rpc, 200);
+  await rpc.issueInvoices({ invoiceNos: [invoiceNo] });
 
   await page.goto(`/despatches/${despatchNo}`);
   await page.getByRole("button", { name: "Cancel BOL" }).click();
@@ -91,10 +87,10 @@ test("explains that a shipment whose invoice is issued stands, and points to a c
   await expect(dialog).toBeHidden();
 });
 
-test("adds and corrects an order's charges without adding a line", async ({ page, request }) => {
-  const { orderNo } = await newJob(request);
+test("adds and corrects an order's charges without adding a line", async ({ page, rpc }) => {
+  const { orderNo } = await newJob(rpc);
   const item = testCode(12);
-  await rpc(request, "upsertReferenceCode", {
+  await rpc.upsertReferenceCode({
     kind: "charge_type",
     code: item,
     description: `ZZ die ${item}`,
@@ -102,9 +98,7 @@ test("adds and corrects an order's charges without adding a line", async ({ page
   });
   await page.goto(`/orders/${orderNo}`);
   // A cold dev server compiles the order page on first load.
-  await expect(page.getByRole("heading", { name: "Charges", exact: true })).toBeVisible({
-    timeout: 30_000,
-  });
+  await expect(page.getByRole("heading", { name: "Charges", exact: true })).toBeVisible();
   const panel = page.locator("section").filter({
     has: page.getByRole("heading", { name: "Charges", exact: true }),
   });
@@ -149,9 +143,9 @@ test("adds and corrects an order's charges without adding a line", async ({ page
 
 test("corrects a pending invoice's price, tax code, PO and notes, until it is issued", async ({
   page,
-  request,
+  rpc,
 }) => {
-  const { invoiceNo } = await shipped(request, 200);
+  const { invoiceNo } = await shipped(rpc, 200);
 
   await page.goto(`/invoices/${invoiceNo}`);
   await page.getByRole("button", { name: "Edit", exact: true }).click();
@@ -170,7 +164,7 @@ test("corrects a pending invoice's price, tax code, PO and notes, until it is is
   await expect(page.getByText("ZZ-PO-HEAD")).toBeVisible();
 
   // Issued, it is corrected with a credit note instead.
-  await rpc(request, "issueInvoices", { invoiceNos: [invoiceNo] });
+  await rpc.issueInvoices({ invoiceNos: [invoiceNo] });
   await page.reload();
   await expect(page.getByRole("button", { name: "Raise credit note" })).toBeVisible();
   await expect(page.getByRole("button", { name: "Edit", exact: true })).toHaveCount(0);
@@ -178,26 +172,26 @@ test("corrects a pending invoice's price, tax code, PO and notes, until it is is
 
 test("sets the charges apart from the goods with a gap staff can take out or add", async ({
   page,
-  request,
+  rpc,
 }) => {
-  const job = await newJob(request);
-  const tax = await newTaxCode(request, 0);
-  await rpc(request, "updateCustomer", { code: job.code, taxCode: tax.code });
-  await rpc(request, "setOrderCharges", {
+  const job = await newJob(rpc);
+  const tax = await newTaxCode(rpc, 0);
+  await rpc.updateCustomer({ code: job.code, taxCode: tax.code });
+  await rpc.setOrderCharges({
     orderNo: job.orderNo,
     charges: [
       { description: "ZZ die charge", value: 80 },
       { description: "ZZ delivery", value: 20 },
     ],
   });
-  await rpc(request, "bookToStock", { woNo: job.woNo, quantity: 1000 });
-  const [line] = await despatchable(request, job.code);
+  await rpc.bookToStock({ woNo: job.woNo, quantity: 1000 });
+  const [line] = await despatchable(rpc, job.code);
   if (!line) throw new Error("the job's order line is not ready to ship");
-  const { invoiceNo } = await rpc<{ invoiceNo: number }>(request, "createDespatch", {
+  const { invoiceNo } = await rpc.createDespatch({
     customerCode: job.code,
     lines: [{ salesOrderLineId: line.salesOrderLineId, quantity: 200 }],
   });
-  const before = await rpc<{ total: number }>(request, "getInvoice", { invoiceNo });
+  const before = await rpc.getInvoice({ invoiceNo });
 
   // Staff move it: none above the die charge, one above the delivery.
   await page.goto(`/invoices/${invoiceNo}`);
@@ -213,34 +207,33 @@ test("sets the charges apart from the goods with a gap staff can take out or add
   await expect(dialog).toBeHidden();
 
   // Goods, die charge, the gap, then the delivery.
-  await expect(gapsAbove(request, invoiceNo)).resolves.toEqual(["ZZ delivery"]);
+  await expect(gapsAbove(rpc, invoiceNo)).resolves.toEqual(["ZZ delivery"]);
   await page.goto(`/invoices/${invoiceNo}/print`);
   const lines = (await downloadPdf(page)).text;
   expect(lines.indexOf("ZZ die charge")).toBeLessThan(lines.indexOf("ZZ delivery"));
   // Layout only: the total is what it was.
-  const after = await rpc<{ total: number }>(request, "getInvoice", { invoiceNo });
+  const after = await rpc.getInvoice({ invoiceNo });
   expect(after.total).toBe(before.total);
 });
 
 test("prints each line's order and PO on a shipment of two orders, the due date and where to pay", async ({
   page,
-  request,
+  rpc,
 }) => {
-  const job = await newJob(request);
-  await rpc(request, "updateCustomer", { code: job.code, paymentTerms: "Net 30" });
-  const second = await rpc<{ order: { orderNo: number }; line: { worksOrderNo: number } }>(
-    request,
-    "createOrderFromSpec",
-    { specNo: job.specNo, quantity: 500, price: 1.5, dueOn: "2027-01-08", customerPo: "ZZ-PO-TWO" },
-  );
-  await rpc(request, "bookToStock", { woNo: job.woNo, quantity: 300 });
-  await rpc(request, "bookToStock", { woNo: second.line.worksOrderNo, quantity: 200 });
-  const lines = await despatchable(request, job.code);
+  const job = await newJob(rpc);
+  await rpc.updateCustomer({ code: job.code, paymentTerms: "Net 30" });
+  const second = await rpc.createOrderFromSpec({
+    specNo: job.specNo,
+    quantity: 500,
+    price: 1.5,
+    dueOn: "2027-01-08",
+    customerPo: "ZZ-PO-TWO",
+  });
+  await rpc.bookToStock({ woNo: job.woNo, quantity: 300 });
+  await rpc.bookToStock({ woNo: second.line.worksOrderNo, quantity: 200 });
+  const lines = await despatchable(rpc, job.code);
   expect(lines).toHaveLength(2);
-  const { despatchNo, invoiceNo } = await rpc<{
-    despatchNo: number;
-    invoiceNo: number;
-  }>(request, "createDespatch", {
+  const { despatchNo, invoiceNo } = await rpc.createDespatch({
     customerCode: job.code,
     lines: lines.map((l) => ({
       salesOrderLineId: l.salesOrderLineId,
@@ -287,20 +280,20 @@ test("prints each line's order and PO on a shipment of two orders, the due date 
 
 test("warns before shipping to an account put on stop after the list loaded", async ({
   page,
-  request,
+  rpc,
 }) => {
-  const job = await newJob(request);
-  await rpc(request, "bookToStock", { woNo: job.woNo, quantity: 100 });
+  const job = await newJob(rpc);
+  await rpc.bookToStock({ woNo: job.woNo, quantity: 100 });
 
   await page.goto("/despatch");
   const search = page.getByPlaceholder("Search lines…");
-  await expect(search).toBeVisible({ timeout: 30_000 });
+  await expect(search).toBeVisible();
   await search.fill(job.code);
   const box = page.getByRole("checkbox", { name: /Select line/ }).first();
   await box.check();
   // The list does not let an on-stop line be ticked (queues.spec.ts); the dialog reads the
   // account again when it opens, for one put on stop since the list loaded.
-  await rpc(request, "updateCustomer", { code: job.code, creditStatus: "on_stop" });
+  await rpc.updateCustomer({ code: job.code, creditStatus: "on_stop" });
   await page.getByRole("button", { name: "Create shipment…" }).click();
   const dialog = page.getByRole("dialog", { name: "Create BOL" });
   await expect(dialog.getByRole("alert").first()).toContainText("is on stop");

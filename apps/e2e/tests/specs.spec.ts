@@ -1,35 +1,13 @@
-import { type APIRequestContext, expect, test } from "@playwright/test";
-import { pageAs, STAFF_STATE } from "./auth.ts";
+import { pageAs } from "./auth.ts";
 import { businessDaysFromToday } from "./dates.ts";
+import { expect, type Rpc, test } from "./fixtures.ts";
 import { testCode } from "./test-codes.ts";
 
-test.use({ storageState: STAFF_STATE });
-
-/** Calls a staff RPC with the signed-in cookies and returns its success value. */
-async function rpc<A = unknown>(
-  request: APIRequestContext,
-  tag: string,
-  payload: unknown,
-): Promise<A> {
-  const response = await request.post("/rpc", {
-    headers: { "content-type": "application/json" },
-    data: { _tag: "Request", id: "1", tag, payload, headers: [] },
-  });
-  const body = await response.text();
-  const messages = JSON.parse(body) as Array<{
-    _tag: string;
-    exit?: { _tag: string; value?: unknown };
-  }>;
-  const exit = messages.find((m) => m._tag === "Exit")?.exit;
-  if (exit?._tag !== "Success") throw new Error(`${tag} failed: ${body}`);
-  return exit.value as A;
-}
-
 /** A customer with one spec: 18.3125" × 12.5" × 10.5", two price breaks. */
-async function newSpec(request: APIRequestContext) {
+async function newSpec(rpc: Rpc) {
   const code = testCode();
-  await rpc(request, "createCustomer", { code, name: `ZZ Items ${code}` });
-  const spec = await rpc<{ specNo: string }>(request, "createSpec", {
+  await rpc.createCustomer({ code, name: `ZZ Items ${code}` });
+  const spec = await rpc.createSpec({
     customerCode: code,
     description: `ZZ item ${code}`,
     customerRef: `REF-${code}`,
@@ -37,7 +15,7 @@ async function newSpec(request: APIRequestContext) {
     width16ths: 200,
     depth16ths: 168,
   });
-  await rpc(request, "setSpecQtyBreaks", {
+  await rpc.setSpecQtyBreaks({
     specNo: spec.specNo,
     breaks: [
       { quantity: 500, priceEach: 1.25 },
@@ -47,11 +25,8 @@ async function newSpec(request: APIRequestContext) {
   return { code, specNo: spec.specNo };
 }
 
-test("lists an item with its size in inches and opens the quick look", async ({
-  page,
-  request,
-}) => {
-  const { code, specNo } = await newSpec(request);
+test("lists an item with its size in inches and opens the quick look", async ({ page, rpc }) => {
+  const { code, specNo } = await newSpec(rpc);
   // Wide enough for every column: a narrower list leaves out its reference columns.
   await page.setViewportSize({ width: 1920, height: 900 });
   await page.goto("/specs");
@@ -79,8 +54,8 @@ test("lists an item with its size in inches and opens the quick look", async ({
   await expect(page.getByText("Never ordered")).toBeVisible();
 });
 
-test("filters items by status", async ({ page, request }) => {
-  const { code, specNo } = await newSpec(request);
+test("filters items by status", async ({ page, rpc }) => {
+  const { code, specNo } = await newSpec(rpc);
   await page.goto("/specs");
   await expect(page.getByRole("table")).toBeVisible();
   await page.getByRole("textbox", { name: "Search" }).fill(code);
@@ -94,26 +69,23 @@ test("filters items by status", async ({ page, request }) => {
   await expect(page.getByText("No items match")).toBeVisible();
 });
 
-test("shows stock on hand and lists only items with stock when asked", async ({
-  page,
-  request,
-}) => {
-  const { code, specNo } = await newSpec(request);
-  const bare = await rpc<{ specNo: string }>(request, "createSpec", {
+test("shows stock on hand and lists only items with stock when asked", async ({ page, rpc }) => {
+  const { code, specNo } = await newSpec(rpc);
+  const bare = await rpc.createSpec({
     customerCode: code,
     description: `ZZ bare item ${code}`,
     length16ths: 160,
     width16ths: 160,
     depth16ths: 160,
   });
-  await rpc(request, "setSpecStatus", { specNo, status: "approved" });
-  const created = await rpc<{ line: { partId: number } }>(request, "createOrderFromSpec", {
+  await rpc.setSpecStatus({ specNo, status: "approved" });
+  const created = await rpc.createOrderFromSpec({
     specNo,
     quantity: 500,
     price: 1.25,
     dueOn: businessDaysFromToday(10),
   });
-  await rpc(request, "adjustStock", {
+  await rpc.adjustStock({
     partId: created.line.partId,
     quantityDelta: 1200,
     reasonText: "ZZ e2e stock",
@@ -133,9 +105,9 @@ test("shows stock on hand and lists only items with stock when asked", async ({
   await expect(empty).toHaveCount(0);
 });
 
-test("the approval queue shows each item's blank size", async ({ page, request }) => {
-  const { code, specNo } = await newSpec(request);
-  await rpc(request, "updateSpecVersion", {
+test("the approval queue shows each item's blank size", async ({ page, rpc }) => {
+  const { code, specNo } = await newSpec(rpc);
+  await rpc.updateSpecVersion({
     specNo,
     blankLength16ths: 1088,
     blankWidth16ths: 400,
@@ -148,16 +120,16 @@ test("the approval queue shows each item's blank size", async ({ page, request }
   await expect(row).toContainText("68″ × 25″");
 });
 
-test("approves items one after another from the quick look", async ({ page, request }) => {
-  const { code, specNo } = await newSpec(request);
-  const other = await rpc<{ specNo: string }>(request, "createSpec", {
+test("approves items one after another from the quick look", async ({ page, rpc }) => {
+  const { code, specNo } = await newSpec(rpc);
+  const other = await rpc.createSpec({
     customerCode: code,
     description: `ZZ second item ${code}`,
     length16ths: 160,
     width16ths: 160,
     depth16ths: 160,
   });
-  await rpc(request, "setSpecQtyBreaks", {
+  await rpc.setSpecQtyBreaks({
     specNo: other.specNo,
     breaks: [{ quantity: 500, priceEach: 1.1 }],
   });
@@ -199,17 +171,15 @@ test("approves items one after another from the quick look", async ({ page, requ
   await expect(otherRow).toHaveCount(0);
 });
 
-test("only users who may approve prices see Approve", async ({ browser, page, request }) => {
-  const { specNo } = await newSpec(request);
+test("only users who may approve prices see Approve", async ({ browser, page, rpc }) => {
+  const { specNo } = await newSpec(rpc);
   await page.goto(`/specs/${specNo}`);
   await expect(page.getByRole("button", { name: "Approve", exact: true })).toBeVisible();
 
   const sales = await pageAs(browser, ["sales"]);
   try {
     await sales.goto(`/specs/${specNo}`);
-    await expect(sales.getByRole("button", { name: "Change status" })).toBeVisible({
-      timeout: 30_000,
-    });
+    await expect(sales.getByRole("button", { name: "Change status" })).toBeVisible();
     await expect(sales.getByRole("button", { name: "Approve", exact: true })).toHaveCount(0);
   } finally {
     await sales.context().close();
@@ -221,13 +191,10 @@ test("an unknown item number says so", async ({ page }) => {
   await expect(page.getByText("Item 999999999 doesn't exist")).toBeVisible();
 });
 
-test("adds an inner sleeve to an item, cut to its own blank and scores", async ({
-  page,
-  request,
-}) => {
-  const { code, specNo } = await newSpec(request);
+test("adds an inner sleeve to an item, cut to its own blank and scores", async ({ page, rpc }) => {
+  const { code, specNo } = await newSpec(rpc);
   // A 62.875" blank: glue tab and four panels around, flap, depth and flap across.
-  await rpc(request, "updateSpecVersion", {
+  await rpc.updateSpecVersion({
     specNo,
     blankWidth16ths: 376,
     blankLength16ths: 1006,
@@ -236,9 +203,9 @@ test("adds an inner sleeve to an item, cut to its own blank and scores", async (
   });
   const cutter = `ZY${code.slice(-4)}`;
   const press = `ZZ${code.slice(-4)}`;
-  await rpc(request, "createMachine", { code: cutter, description: "ZZ sleeve cutter" });
-  await rpc(request, "createMachine", { code: press, description: "ZZ press" });
-  await rpc(request, "setSpecRoute", {
+  await rpc.createMachine({ code: cutter, description: "ZZ sleeve cutter" });
+  await rpc.createMachine({ code: press, description: "ZZ press" });
+  await rpc.setSpecRoute({
     specNo,
     route: [
       { seq: 10, machineCode: cutter },

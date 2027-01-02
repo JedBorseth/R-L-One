@@ -1,15 +1,5 @@
-import { expect, test } from "@playwright/test";
-import { STAFF_STATE } from "./auth.ts";
-import {
-  newCustomer,
-  newQuote,
-  openQuote,
-  openQuoteTab,
-  rpc,
-  sendButton,
-} from "./quotes-helpers.ts";
-
-test.use({ storageState: STAFF_STATE });
+import { expect, test } from "./fixtures.ts";
+import { newCustomer, newQuote, openQuote, openQuoteTab, sendButton } from "./quotes-helpers.ts";
 
 interface QuoteRead {
   readonly status: string;
@@ -25,15 +15,15 @@ interface QuoteRead {
 // path is all there, but nothing goes out and nothing is recorded on the quote.
 test("emails a quote from orders@, and says so when email isn't set up here", async ({
   page,
-  request,
+  rpc,
 }) => {
-  const customer = await newCustomer(request);
-  await rpc(request, "updateCustomer", { code: customer.code, email: "zz.office@example.com" });
-  const quote = await newQuote(request, { quoteType: "partition", customerCode: customer.code });
-  const { inputs } = await rpc<{ inputs: object }>(request, "getQuote", {
+  const customer = await newCustomer(rpc);
+  await rpc.updateCustomer({ code: customer.code, email: "zz.office@example.com" });
+  const quote = await newQuote(rpc, { quoteType: "partition", customerCode: customer.code });
+  const { inputs } = await rpc.getQuote({
     quoteNo: quote.quoteNo,
   });
-  await rpc(request, "saveQuote", {
+  await rpc.saveQuote({
     quoteNo: quote.quoteNo,
     inputs: { ...inputs, oneTimeCharges: [{ label: "ZZ cutting die", amount: 450 }] },
   });
@@ -72,7 +62,7 @@ test("emails a quote from orders@, and says so when email isn't set up here", as
 
   // The browser makes the PDF first; the server takes it (a PDF, under the cap) and then sends.
   const notSent = send.getByRole("alert");
-  await expect(notSent).toContainText("Not sent: email isn't set up here", { timeout: 30_000 });
+  await expect(notSent).toContainText("Not sent: email isn't set up here");
   await expect(notSent).toContainText("Nothing was recorded on the quote");
   await send.getByRole("button", { name: "Cancel" }).click();
   await expect(send).toHaveCount(0);
@@ -84,7 +74,7 @@ test("emails a quote from orders@, and says so when email isn't set up here", as
   await expect(log).toContainText("Email not sent: zz.buyer@example.com");
   await expect(log).toContainText("Not sent: email isn't set up here");
 
-  const read = await rpc<QuoteRead>(request, "getQuote", { quoteNo: quote.quoteNo });
+  const read = await rpc.getQuote({ quoteNo: quote.quoteNo });
   expect(read.status).toBe("draft");
   expect(read.sends).toEqual([]);
   expect(read.emails).toEqual([

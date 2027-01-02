@@ -1,14 +1,15 @@
-import { type Browser, expect, type Page, test } from "@playwright/test";
-import { pageAs, STAFF_STATE, signIn } from "./auth.ts";
+import type { Browser, Page } from "@playwright/test";
+import { pageAs, signIn } from "./auth.ts";
 import { canSeedSql, sql } from "./db.ts";
-import { acquireQuotingSettingsLock, newCustomer, newQuote, rpc } from "./quotes-helpers.ts";
+import { expect, rpcOf, test } from "./fixtures.ts";
+import { acquireQuotingSettingsLock, newCustomer, newQuote } from "./quotes-helpers.ts";
 
 /**
  * Each person arranges their own dashboard (Customize: show, hide, reorder, reset to the
  * role's default), and the sales panels: quotes ready to send, lead times and the quote
  * follow-ups due. Made-up ZZ data only.
  */
-test.use({ storageState: STAFF_STATE, viewport: { width: 1600, height: 1000 } });
+test.use({ viewport: { width: 1600, height: 1000 } });
 
 /** A sales rep of this test's own, so arranging their dashboard affects no other test. */
 async function salesRep(browser: Browser): Promise<Page> {
@@ -16,7 +17,7 @@ async function salesRep(browser: Browser): Promise<Page> {
   const page = await context.newPage();
   await signIn(page.request, "zz-e2e-custom-dashboard@rlpackaging.ca", ["sales"]);
   // A retry starts from the default.
-  await rpc(page.request, "setMyDashboard", { dashboard: "sales", panels: null });
+  await rpcOf(page.request).setMyDashboard({ dashboard: "sales", panels: null });
   return page;
 }
 
@@ -39,9 +40,7 @@ test("a sales rep hides, adds and moves panels, and goes back to the default", a
       "Lead times",
       "Orders taken",
     ]) {
-      await expect(page.getByRole("heading", { level: 2, name: panel })).toBeVisible({
-        timeout: 15_000,
-      });
+      await expect(page.getByRole("heading", { level: 2, name: panel })).toBeVisible();
     }
     await expect(page.getByRole("heading", { level: 2, name: "Production load" })).toHaveCount(0);
 
@@ -68,9 +67,7 @@ test("a sales rep hides, adds and moves panels, and goes back to the default", a
 
     // Kept in their preferences: still so after a reload.
     await page.reload();
-    await expect(page.getByRole("heading", { level: 2, name: "Production load" })).toBeVisible({
-      timeout: 15_000,
-    });
+    await expect(page.getByRole("heading", { level: 2, name: "Production load" })).toBeVisible();
     await expect(page.getByRole("heading", { level: 2, name: "Orders taken" })).toHaveCount(0);
     await expect(panelHeadings(page).nth(1)).toHaveText("Lead times");
 
@@ -115,23 +112,23 @@ test("Customize offers only the panels someone may see", async ({ browser }) => 
 
 test("Ready to send lists your own quotes, or everyone's, and remembers which", async ({
   browser,
-  request,
+  rpc,
 }) => {
-  const customer = await newCustomer(request);
+  const customer = await newCustomer(rpc);
   const context = await browser.newContext({ storageState: { cookies: [], origins: [] } });
   const page = await context.newPage();
   await signIn(page.request, "zz-e2e-ready-to-send@rlpackaging.ca", ["sales"]);
-  await rpc(page.request, "setMyDashboard", { dashboard: "sales", panels: null });
+  await rpcOf(page.request).setMyDashboard({ dashboard: "sales", panels: null });
   // Under the settings lock, so no other test turns approval on meanwhile.
   const release = await acquireQuotingSettingsLock();
   try {
-    const mine = await newQuote(page.request, {
+    const mine = await newQuote(rpcOf(page.request), {
       quoteType: "partition",
       customerCode: customer.code,
       title: "ZZ mine to send",
     });
     // Started by someone else (the staff user).
-    const theirs = await newQuote(request, {
+    const theirs = await newQuote(rpc, {
       quoteType: "partition",
       customerCode: customer.code,
       title: "ZZ theirs to send",
@@ -139,26 +136,20 @@ test("Ready to send lists your own quotes, or everyone's, and remembers which", 
     await page.goto("/?dashboard=sales");
     const ready = page.getByRole("list", { name: "Quotes ready to send" });
     const whose = page.getByRole("radiogroup", { name: "Whose quotes" });
-    await expect(ready.getByRole("link", { name: new RegExp(mine.reference) })).toBeVisible({
-      timeout: 15_000,
-    });
+    await expect(ready.getByRole("link", { name: new RegExp(mine.reference) })).toBeVisible();
     // Your own by default, like Quote follow-ups.
     await expect(whose.getByRole("radio", { name: "Mine" })).toBeChecked();
     await expect(ready.getByRole("link", { name: new RegExp(theirs.reference) })).toHaveCount(0);
     await expect(page.getByText(/^\d+ quotes? of yours approved/)).toBeVisible();
 
     await whose.getByRole("radio", { name: "Everyone" }).click();
-    await expect(ready.getByRole("link", { name: new RegExp(theirs.reference) })).toBeVisible({
-      timeout: 15_000,
-    });
+    await expect(ready.getByRole("link", { name: new RegExp(theirs.reference) })).toBeVisible();
     await expect(ready.getByRole("link", { name: new RegExp(mine.reference) })).toBeVisible();
 
     // Remembered for this person.
     await page.reload();
-    await expect(whose.getByRole("radio", { name: "Everyone" })).toBeChecked({ timeout: 15_000 });
-    await expect(ready.getByRole("link", { name: new RegExp(theirs.reference) })).toBeVisible({
-      timeout: 15_000,
-    });
+    await expect(whose.getByRole("radio", { name: "Everyone" })).toBeChecked();
+    await expect(ready.getByRole("link", { name: new RegExp(theirs.reference) })).toBeVisible();
 
     await whose.getByRole("radio", { name: "Mine" }).click();
     await expect(ready.getByRole("link", { name: new RegExp(theirs.reference) })).toHaveCount(0);
@@ -169,29 +160,24 @@ test("Ready to send lists your own quotes, or everyone's, and remembers which", 
   }
 });
 
-test("a quote ready to send, then due its first and second follow-ups", async ({
-  page,
-  request,
-}) => {
+test("a quote ready to send, then due its first and second follow-ups", async ({ page, rpc }) => {
   test.skip(!canSeedSql, "seeds with SQL: local stack only");
-  const customer = await newCustomer(request);
+  const customer = await newCustomer(rpc);
   // Under the settings lock, so no other test turns approval on meanwhile.
   const release = await acquireQuotingSettingsLock();
   let quote: Awaited<ReturnType<typeof newQuote>>;
   try {
-    quote = await newQuote(request, {
+    quote = await newQuote(rpc, {
       quoteType: "partition",
       customerCode: customer.code,
       title: "ZZ ready",
     });
     await page.goto("/?dashboard=sales");
     const ready = page.getByRole("list", { name: "Quotes ready to send" });
-    await expect(ready.getByRole("link", { name: new RegExp(quote.reference) })).toBeVisible({
-      timeout: 15_000,
-    });
+    await expect(ready.getByRole("link", { name: new RegExp(quote.reference) })).toBeVisible();
     await ready.getByRole("link", { name: new RegExp(quote.reference) }).click();
     await expect(page).toHaveURL(new RegExp(`/quotes/${quote.quoteNo}$`));
-    await rpc(request, "sendQuote", { quoteNo: quote.quoteNo, recipients: [] });
+    await rpc.sendQuote({ quoteNo: quote.quoteNo, recipients: [] });
   } finally {
     release();
   }
@@ -207,7 +193,7 @@ test("a quote ready to send, then due its first and second follow-ups", async ({
     page
       .getByRole("list", { name: "Quotes ready to send" })
       .or(page.getByText("No quote is waiting to go out.")),
-  ).toBeVisible({ timeout: 15_000 });
+  ).toBeVisible();
   await expect(
     page.getByRole("list", { name: "Quotes ready to send" }).getByText(quote.reference),
   ).toHaveCount(0);

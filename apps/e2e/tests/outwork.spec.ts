@@ -1,60 +1,32 @@
-import { type APIRequestContext, expect, test } from "@playwright/test";
-import { STAFF_STATE } from "./auth.ts";
 import { businessDaysFromToday } from "./dates.ts";
+import { expect, type Rpc, test } from "./fixtures.ts";
 import { testCode } from "./test-codes.ts";
-
-test.use({ storageState: STAFF_STATE });
-
-/**
- * Work suppliers do, and hand work booked by crew, from the owner's go-live questionnaire
- * (2026-12-14, P9 and P10).
- */
-
-/** Calls a staff RPC with the signed-in cookies and returns its success value. */
-async function rpc<A = unknown>(
-  request: APIRequestContext,
-  tag: string,
-  payload: unknown,
-): Promise<A> {
-  const response = await request.post("/rpc", {
-    headers: { "content-type": "application/json" },
-    data: { _tag: "Request", id: "1", tag, payload, headers: [] },
-  });
-  const body = await response.text();
-  const messages = JSON.parse(body) as Array<{
-    _tag: string;
-    exit?: { _tag: string; value?: unknown };
-  }>;
-  const exit = messages.find((m) => m._tag === "Exit")?.exit;
-  if (exit?._tag !== "Success") throw new Error(`${tag} failed: ${body}`);
-  return exit.value as A;
-}
 
 /**
  * An order for 1,000 of a ZZ carton routed over two made-up work centres: a press (10) and a
  * hand-assembly bench (20, 250 an hour at 40 an hour), with a supplier and an operator.
  */
-async function newOrder(request: APIRequestContext) {
+async function newOrder(rpc: Rpc) {
   const code = testCode();
   const press = `ZP${code.slice(-4)}`;
   const bench = `ZB${code.slice(-4)}`;
   const operator = `ZZOP${code.slice(-4)}`;
-  await rpc(request, "createCustomer", { code, name: `ZZ Outwork ${code}` });
-  await rpc(request, "createSupplier", { code: `${code}S`, name: `ZZ Printers ${code}` });
-  await rpc(request, "createMachine", { code: press, description: "ZZ press" });
-  await rpc(request, "createMachine", {
+  await rpc.createCustomer({ code, name: `ZZ Outwork ${code}` });
+  await rpc.createSupplier({ code: `${code}S`, name: `ZZ Printers ${code}` });
+  await rpc.createMachine({ code: press, description: "ZZ press" });
+  await rpc.createMachine({
     code: bench,
     description: "ZZ hand assembly",
     runSpeed: 250,
     labourRate: 40,
     capabilities: ["assembler"],
   });
-  await rpc(request, "upsertReferenceCode", {
+  await rpc.upsertReferenceCode({
     kind: "operator",
     code: operator,
     description: `ZZ Lead ${code}`,
   });
-  const spec = await rpc<{ specNo: string }>(request, "createSpec", {
+  const spec = await rpc.createSpec({
     customerCode: code,
     description: "ZZ printed carton",
     length16ths: 293,
@@ -65,15 +37,12 @@ async function newOrder(request: APIRequestContext) {
       { seq: 20, machineCode: bench },
     ],
   });
-  await rpc(request, "setSpecQtyBreaks", {
+  await rpc.setSpecQtyBreaks({
     specNo: spec.specNo,
     breaks: [{ quantity: 1000, priceEach: 2 }],
   });
-  await rpc(request, "setSpecStatus", { specNo: spec.specNo, status: "approved" });
-  const created = await rpc<{
-    order: { orderNo: number };
-    line: { worksOrderNo: number | null };
-  }>(request, "createOrderFromSpec", {
+  await rpc.setSpecStatus({ specNo: spec.specNo, status: "approved" });
+  const created = await rpc.createOrderFromSpec({
     specNo: spec.specNo,
     quantity: 1000,
     price: 2,
@@ -91,10 +60,10 @@ async function newOrder(request: APIRequestContext) {
 
 test("sends one step of a job to a supplier, and books its hand work by crew", async ({
   page,
-  request,
+  rpc,
 }) => {
   test.slow();
-  const { press, bench, lead, supplier, woNo } = await newOrder(request);
+  const { press, bench, lead, supplier, woNo } = await newOrder(rpc);
   await page.goto(`/production/${woNo}`);
 
   // The printing step goes to a supplier: the job raises its purchase order.
@@ -168,9 +137,9 @@ test("sends one step of a job to a supplier, and books its hand work by crew", a
 
 test("adds a supplier's step to a job without asking for a machine of ours", async ({
   page,
-  request,
+  rpc,
 }) => {
-  const { woNo } = await newOrder(request);
+  const { woNo } = await newOrder(rpc);
   await page.goto(`/production/${woNo}`);
   await page.getByRole("button", { name: "Add step" }).click();
   const add = page.getByRole("dialog", { name: "Add a step" });
@@ -186,9 +155,9 @@ test("adds a supplier's step to a job without asking for a machine of ours", asy
 
 test("buys an order line whole from a supplier and completes its job on receipt", async ({
   page,
-  request,
+  rpc,
 }) => {
-  const { supplier, orderNo, woNo } = await newOrder(request);
+  const { supplier, orderNo, woNo } = await newOrder(rpc);
   await page.goto(`/orders/${orderNo}`);
   await page.getByRole("button", { name: "Actions for line 1" }).click();
   await page.getByRole("menuitem", { name: "Buy from a supplier" }).click();
@@ -208,10 +177,10 @@ test("buys an order line whole from a supplier and completes its job on receipt"
   await expect(page.getByText("There is nothing to plan or book")).toBeVisible();
   await expect(page.getByRole("button", { name: "Book production" })).toHaveCount(0);
 
-  const [item] = await rpc<Array<{ poNo: number; poLineId: number }>>(request, "listOutwork", {
+  const [item] = await rpc.listOutwork({
     orderNo,
   });
-  await rpc(request, "receiveGoods", {
+  await rpc.receiveGoods({
     poNo: item!.poNo,
     lines: [{ poLineId: item!.poLineId, quantity: 1000 }],
   });
@@ -221,12 +190,12 @@ test("buys an order line whole from a supplier and completes its job on receipt"
   await expect(page.getByTestId("job-costs")).toContainText("$1,100.00");
 });
 
-test("adds a sundry bought for a job to the job's cost", async ({ page, request }) => {
+test("adds a sundry bought for a job to the job's cost", async ({ page, rpc }) => {
   test.slow();
-  const { woNo } = await newOrder(request);
+  const { woNo } = await newOrder(rpc);
   const supplierCode = testCode();
-  await rpc(request, "createSupplier", { code: supplierCode, name: `ZZ Couriers ${supplierCode}` });
-  const { poNo } = await rpc<{ poNo: number }>(request, "createPurchaseOrder", {
+  await rpc.createSupplier({ code: supplierCode, name: `ZZ Couriers ${supplierCode}` });
+  const { poNo } = await rpc.createPurchaseOrder({
     type: "sundry",
     supplierCode,
   });
@@ -241,13 +210,9 @@ test("adds a sundry bought for a job to the job's cost", async ({ page, request 
   await line.getByLabel("Job", { exact: true }).fill(String(woNo));
   await line.getByRole("button", { name: "Add line" }).click();
   await expect(line).toBeHidden();
-  const po = await rpc<{ lines: ReadonlyArray<{ id: number; worksOrderNo: number | null }> }>(
-    request,
-    "getPurchaseOrder",
-    { poNo },
-  );
+  const po = await rpc.getPurchaseOrder({ poNo });
   expect(po.lines[0]).toMatchObject({ worksOrderNo: woNo });
-  await rpc(request, "receiveGoods", {
+  await rpc.receiveGoods({
     poNo,
     lines: [{ poLineId: po.lines[0]!.id, quantity: 1 }],
   });
@@ -258,7 +223,7 @@ test("adds a sundry bought for a job to the job's cost", async ({ page, request 
   await expect(costs).toContainText("$35.00");
 
   // The supplier never sees the job, so it changes on a sent PO, which stays locked.
-  await rpc(request, "recordPurchaseOrderSent", { poNo, method: "email" });
+  await rpc.recordPurchaseOrderSent({ poNo, method: "email" });
   await page.goto(`/purchasing/${poNo}`);
   await expect(page.getByRole("status", { name: "Locked" })).toBeVisible();
   await page.getByRole("button", { name: "Actions for line 1" }).click();

@@ -1,28 +1,26 @@
-import { expect, test } from "@playwright/test";
-import { STAFF_STATE } from "./auth.ts";
+import { expect, type Rpc, test } from "./fixtures.ts";
 import { downloadPdf } from "./pdf-text.ts";
-import { rpc, testCode } from "./print-helpers.ts";
+import { testCode } from "./print-helpers.ts";
 import { newTaxCode } from "./quotes-helpers.ts";
 
-test.use({ storageState: STAFF_STATE });
 test.describe.configure({ timeout: 120_000 });
 
 /**
  * A made-up ZZ customer with one manual invoice, issued and posted; returns its code and
  * invoice number.
  */
-async function customerWithInvoice(request: Parameters<typeof rpc>[0], description: string) {
+async function customerWithInvoice(rpc: Rpc, description: string) {
   const code = testCode();
   // Zero-rated: an invoice cannot be issued without a tax code.
-  const tax = await newTaxCode(request, 0);
-  await rpc(request, "createCustomer", { code, name: `ZZ Reprint ${code}`, taxCode: tax.code });
-  const invoice = await rpc<{ invoiceNo: number }>(request, "createManualInvoice", {
+  const tax = await newTaxCode(rpc, 0);
+  await rpc.createCustomer({ code, name: `ZZ Reprint ${code}`, taxCode: tax.code });
+  const invoice = await rpc.createManualInvoice({
     customerCode: code,
     customerPo: `ZZPO-${code}`,
     lines: [{ description, quantity: 100, price: 2 }],
   });
-  await rpc(request, "issueInvoices", { invoiceNos: [invoice.invoiceNo] });
-  await rpc(request, "markInvoicesPosted", {
+  await rpc.issueInvoices({ invoiceNos: [invoice.invoiceNo] });
+  await rpc.markInvoicesPosted({
     invoiceNos: [invoice.invoiceNo],
     postingRef: "ZZ-E2E",
   });
@@ -35,10 +33,10 @@ async function customerWithInvoice(request: Parameters<typeof rpc>[0], descripti
  */
 test("reprints one customer's invoices, on their own or inside a number range", async ({
   page,
-  request,
+  rpc,
 }) => {
-  const first = await customerWithInvoice(request, "ZZ first cartons");
-  const second = await customerWithInvoice(request, "ZZ second cartons");
+  const first = await customerWithInvoice(rpc, "ZZ first cartons");
+  const second = await customerWithInvoice(rpc, "ZZ second cartons");
   const low = Math.min(first.invoiceNo, second.invoiceNo);
   const high = Math.max(first.invoiceNo, second.invoiceNo);
 
@@ -50,9 +48,7 @@ test("reprints one customer's invoices, on their own or inside a number range", 
   await page.getByLabel('Reprint: mark every page "Copy"').check();
   await page.getByRole("button", { name: "Show invoices" }).click();
   await expect(page).toHaveURL(new RegExp(`customer=${first.code}`));
-  await expect(page.getByRole("heading", { name: "1 document to print" })).toBeVisible({
-    timeout: 30_000,
-  });
+  await expect(page.getByRole("heading", { name: "1 document to print" })).toBeVisible();
   const doc = (await downloadPdf(page)).text;
   expect(doc).toContain("ZZ first cartons");
   expect(doc).toContain(`INVOICE (COPY)`);
@@ -62,9 +58,7 @@ test("reprints one customer's invoices, on their own or inside a number range", 
   // The number range holds both customers' invoices (and anyone else's in between); the
   // customer narrows it to their own.
   await page.goto(`/invoices/print?fromNo=${low}&toNo=${high}&customer=${second.code}`);
-  await expect(page.getByRole("heading", { name: "1 document to print" })).toBeVisible({
-    timeout: 30_000,
-  });
+  await expect(page.getByRole("heading", { name: "1 document to print" })).toBeVisible();
   const narrowed = (await downloadPdf(page)).text;
   expect(narrowed).toContain("ZZ second cartons");
   expect(narrowed).not.toContain("ZZ first cartons");
@@ -76,7 +70,5 @@ test("reprints one customer's invoices, on their own or inside a number range", 
   await page.goto(
     `/invoices/print?fromNo=${first.invoiceNo}&toNo=${first.invoiceNo}&customer=${second.code}`,
   );
-  await expect(page.getByText(`No invoices for ${second.code} are in this range.`)).toBeVisible({
-    timeout: 30_000,
-  });
+  await expect(page.getByText(`No invoices for ${second.code} are in this range.`)).toBeVisible();
 });

@@ -1,27 +1,24 @@
-import { expect, test } from "@playwright/test";
-import { STAFF_STATE } from "./auth.ts";
 import { businessDaysFromToday } from "./dates.ts";
-import { rpc, testCode } from "./print-helpers.ts";
-
-test.use({ storageState: STAFF_STATE });
+import { expect, type Rpc, test } from "./fixtures.ts";
+import { testCode } from "./print-helpers.ts";
 
 /** A tab title for `trail`: it ends "RL One", or "RL One (Staging)" when run against staging. */
 const tabTitle = (trail: string) => new RegExp(`^${trail} · RL One( \\(Staging\\))?$`);
 
 /** A ZZ customer with an approved spec and an order on it. */
-async function newOrder(request: Parameters<typeof rpc>[0]) {
+async function newOrder(rpc: Rpc) {
   const code = testCode();
-  await rpc(request, "createCustomer", { code, name: `ZZ Shell ${code}` });
-  const spec = await rpc<{ specNo: string }>(request, "createSpec", {
+  await rpc.createCustomer({ code, name: `ZZ Shell ${code}` });
+  const spec = await rpc.createSpec({
     customerCode: code,
     description: "ZZ shell shipper",
   });
-  await rpc(request, "setSpecQtyBreaks", {
+  await rpc.setSpecQtyBreaks({
     specNo: spec.specNo,
     breaks: [{ quantity: 1000, priceEach: 0.5 }],
   });
-  await rpc(request, "setSpecStatus", { specNo: spec.specNo, status: "approved" });
-  const created = await rpc<{ order: { orderNo: number } }>(request, "createOrderFromSpec", {
+  await rpc.setSpecStatus({ specNo: spec.specNo, status: "approved" });
+  const created = await rpc.createOrderFromSpec({
     specNo: spec.specNo,
     quantity: 1000,
     price: 0.5,
@@ -59,9 +56,9 @@ test("a malformed supplier code says the supplier doesn't exist", async ({ page 
 
 test("breadcrumbs and tab titles name the list, the record and the sub-page", async ({
   page,
-  request,
+  rpc,
 }) => {
-  const orderNo = await newOrder(request);
+  const orderNo = await newOrder(rpc);
   const crumbs = page.getByRole("navigation", { name: "breadcrumb" });
 
   await page.goto("/orders");

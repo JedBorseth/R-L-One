@@ -1,9 +1,7 @@
-import { expect, type Page, test } from "@playwright/test";
-import { STAFF_STATE } from "./auth.ts";
-import { newJob, rpc } from "./print-helpers.ts";
+import type { Page } from "@playwright/test";
+import { expect, test } from "./fixtures.ts";
+import { newJob } from "./print-helpers.ts";
 import { newCustomer } from "./quotes-helpers.ts";
-
-test.use({ storageState: STAFF_STATE });
 
 /** The tabs on record pages (docs/ui.md): Documents, Comments, History and Notes. */
 
@@ -13,14 +11,11 @@ const tab = (page: Page, name: string) => page.getByRole("tab", { name, exact: t
 const background = (page: Page, name: string) =>
   tab(page, name).evaluate((el) => getComputedStyle(el).backgroundColor);
 
-test("attaching a file to a job tints its Documents tab and counts it", async ({
-  page,
-  request,
-}) => {
+test("attaching a file to a job tints its Documents tab and counts it", async ({ page, rpc }) => {
   test.setTimeout(60_000);
-  const { woNo } = await newJob(request);
+  const { woNo } = await newJob(rpc);
   await page.goto(`/production/${woNo}`);
-  await expect(tab(page, "Details")).toHaveAttribute("aria-selected", "true", { timeout: 30_000 });
+  await expect(tab(page, "Details")).toHaveAttribute("aria-selected", "true");
   await expect(page.getByRole("heading", { name: "Job status" })).toBeVisible();
   const plain = await background(page, "History");
   expect(await background(page, "Documents")).toBe(plain);
@@ -38,7 +33,7 @@ test("attaching a file to a job tints its Documents tab and counts it", async ({
   expect(await background(page, "Documents, 1")).not.toBe(plain);
   // The count is read with the page, not only after an upload.
   await page.goto(`/production/${woNo}`);
-  await expect(tab(page, "Documents, 1")).toBeVisible({ timeout: 30_000 });
+  await expect(tab(page, "Documents, 1")).toBeVisible();
 
   // Deleting the file takes the tint and the count away.
   await tab(page, "Documents, 1").click();
@@ -47,40 +42,38 @@ test("attaching a file to a job tints its Documents tab and counts it", async ({
   await expect(tab(page, "Documents")).toBeVisible();
 });
 
-test("the tab is in the address, for a link, a reload and Back", async ({ page, request }) => {
+test("the tab is in the address, for a link, a reload and Back", async ({ page, rpc }) => {
   test.setTimeout(90_000);
-  const { woNo, specNo, orderNo } = await newJob(request);
+  const { woNo, specNo, orderNo } = await newJob(rpc);
   for (const path of [`/production/${woNo}`, `/specs/${specNo}`, `/orders/${orderNo}`]) {
     await page.goto(`${path}?tab=history`);
-    await expect(tab(page, "History")).toHaveAttribute("aria-selected", "true", {
-      timeout: 30_000,
-    });
+    await expect(tab(page, "History")).toHaveAttribute("aria-selected", "true");
     await expect(page.getByTestId("history-entry").last()).toBeVisible();
   }
 
   // Back from another page returns to the tab; the first tab leaves the address clean.
   await page.goto(`/production/${woNo}?tab=history`);
-  await expect(page.getByTestId("history-entry").first()).toBeVisible({ timeout: 30_000 });
+  await expect(page.getByTestId("history-entry").first()).toBeVisible();
   await page.getByRole("link", { name: "Print job sheet" }).click();
   await expect(page).toHaveURL(new RegExp(`/production/${woNo}/print`));
   await page.goBack();
-  await expect(tab(page, "History")).toHaveAttribute("aria-selected", "true", { timeout: 30_000 });
+  await expect(tab(page, "History")).toHaveAttribute("aria-selected", "true");
   await tab(page, "Details").click();
   await expect(page).toHaveURL(new RegExp(`/production/${woNo}$`));
 
   // A tab the record hasn't got opens the first.
   await page.goto(`/production/${woNo}?tab=zz`);
-  await expect(tab(page, "Details")).toHaveAttribute("aria-selected", "true", { timeout: 30_000 });
+  await expect(tab(page, "Details")).toHaveAttribute("aria-selected", "true");
 });
 
-test("an item's orders, jobs and samples are tabs with their counts", async ({ page, request }) => {
+test("an item's orders, jobs and samples are tabs with their counts", async ({ page, rpc }) => {
   test.setTimeout(90_000);
-  const { specNo } = await newJob(request);
-  await rpc(request, "createSpecSample", { specNo, quantity: 2 });
+  const { specNo } = await newJob(rpc);
+  await rpc.createSpecSample({ specNo, quantity: 2 });
   const heading = (name: string) => page.getByRole("heading", { name, exact: true });
 
   await page.goto(`/specs/${specNo}`);
-  await expect(tab(page, "Order history, 1")).toBeVisible({ timeout: 30_000 });
+  await expect(tab(page, "Order history, 1")).toBeVisible();
   await expect(tab(page, "Jobs, 1")).toBeVisible();
   await expect(tab(page, "Samples, 1")).toBeVisible();
   // They are no longer panels on Details.
@@ -94,17 +87,17 @@ test("an item's orders, jobs and samples are tabs with their counts", async ({ p
   await expect(page.getByTestId("spec-jobs")).toBeVisible();
   await expect(heading("Design")).toHaveCount(0);
   await page.goto(`/specs/${specNo}?tab=orders`);
-  await expect(heading("Order history")).toBeVisible({ timeout: 30_000 });
+  await expect(heading("Order history")).toBeVisible();
   await page.goto(`/specs/${specNo}?tab=samples`);
-  await expect(heading("Samples")).toBeVisible({ timeout: 30_000 });
+  await expect(heading("Samples")).toBeVisible();
 });
 
-test("on a phone the row of tabs scrolls sideways", async ({ page, request }) => {
+test("on a phone the row of tabs scrolls sideways", async ({ page, rpc }) => {
   await page.setViewportSize({ width: 390, height: 800 });
-  const { code } = await newCustomer(request);
+  const { code } = await newCustomer(rpc);
   await page.goto(`/customers/${code}?tab=notes`);
   // The open tab is the last of many: it is brought into view, and the page itself doesn't widen.
-  await expect(tab(page, "Notes")).toBeInViewport({ ratio: 1, timeout: 30_000 });
+  await expect(tab(page, "Notes")).toBeInViewport({ ratio: 1 });
   await expect(page.getByText("No notes on this account.")).toBeVisible();
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
 });

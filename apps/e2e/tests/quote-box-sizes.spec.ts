@@ -1,14 +1,6 @@
-import { expect, type Page, test } from "@playwright/test";
-import { STAFF_STATE } from "./auth.ts";
+import type { Page } from "@playwright/test";
+import { expect, test } from "./fixtures.ts";
 import { newQuote, openQuote } from "./quotes-helpers.ts";
-
-/**
- * The quote editor's Box section for a slotted box: each size shows the other way round (ID or
- * OD) under its input, and the sheet to order with its mill scores sits beside Score notes.
- * Made-up ZZ data only.
- */
-
-test.use({ storageState: STAFF_STATE });
 
 /** The converted size under an input, read without its screen-reader words ("12.3125"). */
 async function under(page: Page, words: string) {
@@ -19,9 +11,9 @@ async function under(page: Page, words: string) {
 
 test("a box shows its sizes the other way round, and the sheet with its mill scores", async ({
   page,
-  request,
+  rpc,
 }) => {
-  const quote = await newQuote(request, { quoteType: "slotted", title: "ZZ box sizes" });
+  const quote = await newQuote(rpc, { quoteType: "slotted", title: "ZZ box sizes" });
   await openQuote(page, quote);
   const length = page.getByRole("textbox", { name: "Length" });
   const sizesAre = page.getByRole("combobox", { name: "Sizes are" });

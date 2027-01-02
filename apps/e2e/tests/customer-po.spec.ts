@@ -1,12 +1,9 @@
-import { expect, test } from "@playwright/test";
-import { STAFF_STATE } from "./auth.ts";
+import { expect, test } from "./fixtures.ts";
 import { downloadPdf, squashed } from "./pdf-text.ts";
 import { newJob } from "./print-helpers.ts";
 
-test.use({ storageState: STAFF_STATE });
-
-test("the customer's PO comes first wherever an order shows", async ({ page, request }) => {
-  const { code, orderNo, woNo } = await newJob(request);
+test("the customer's PO comes first wherever an order shows", async ({ page, rpc }) => {
+  const { code, orderNo, woNo } = await newJob(rpc);
   const po = `PO PO-${code}`;
   const ref = `${po} ${orderNo}/1`;
 

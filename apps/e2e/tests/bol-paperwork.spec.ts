@@ -1,8 +1,7 @@
-import { expect, test } from "@playwright/test";
-import { STAFF_STATE } from "./auth.ts";
 import { businessDaysFromToday } from "./dates.ts";
+import { expect, test } from "./fixtures.ts";
 import { downloadPdf } from "./pdf-text.ts";
-import { newJob, rpc } from "./print-helpers.ts";
+import { newJob } from "./print-helpers.ts";
 import { restFollows } from "./shipping-helpers.ts";
 
 /**
@@ -11,22 +10,23 @@ import { restFollows } from "./shipping-helpers.ts";
  * the printed BOL.
  */
 
-test.use({ storageState: STAFF_STATE, viewport: { width: 1800, height: 1100 } });
+test.use({ viewport: { width: 1800, height: 1100 } });
 test.describe.configure({ timeout: 120_000 });
 
 type Ready = { salesOrderLineId: number; orderNo: number; lineNo: number };
 
 test("ships by carrier with the order's instructions and the carrier's details on the BOL", async ({
   page,
+  rpc,
 }) => {
-  const { code, woNo } = await newJob(page.request);
-  await rpc(page.request, "updateCustomer", { code, deliveryMethod: "carrier" });
-  await rpc(page.request, "bookToStock", { woNo, quantity: 400 });
-  const [line] = await rpc<ReadonlyArray<Ready>>(page.request, "listDespatchableLines", {
+  const { code, woNo } = await newJob(rpc);
+  await rpc.updateCustomer({ code, deliveryMethod: "carrier" });
+  await rpc.bookToStock({ woNo, quantity: 400 });
+  const [line] = await rpc.listDespatchableLines({
     customerCode: code,
   });
   if (!line) throw new Error("the job's order line is not ready to ship");
-  await rpc(page.request, "updateSalesOrder", {
+  await rpc.updateSalesOrder({
     orderNo: line.orderNo,
     specialInstructions: "ZZ before 10 am, tail lift",
   });
@@ -75,20 +75,20 @@ test("ships by carrier with the order's instructions and the carrier's details o
   }
 });
 
-test("starts a BOL blind for an address that always ships blind", async ({ page }) => {
-  const { code, woNo } = await newJob(page.request);
-  await rpc(page.request, "bookToStock", { woNo, quantity: 100 });
-  const site = await rpc<{ id: number }>(page.request, "createDeliveryAddress", {
+test("starts a BOL blind for an address that always ships blind", async ({ page, rpc }) => {
+  const { code, woNo } = await newJob(rpc);
+  await rpc.bookToStock({ woNo, quantity: 100 });
+  const site = await rpc.createDeliveryAddress({
     customerCode: code,
     name: "ZZ End Customer",
     addressLines: ["9 ZZ Yard"],
     city: "Othertown",
   });
-  const [line] = await rpc<ReadonlyArray<Ready>>(page.request, "listDespatchableLines", {
+  const [line] = await rpc.listDespatchableLines({
     customerCode: code,
   });
   if (!line) throw new Error("the job's order line is not ready to ship");
-  await rpc(page.request, "updateSalesOrder", {
+  await rpc.updateSalesOrder({
     orderNo: line.orderNo,
     deliveryAddressId: site.id,
   });
@@ -115,40 +115,41 @@ test("starts a BOL blind for an address that always ships blind", async ({ page 
 
 test("groups an order's lines on the delivery board and shows its instructions", async ({
   page,
+  rpc,
 }) => {
-  const { code, specNo } = await newJob(page.request);
+  const { code, specNo } = await newJob(rpc);
   const dueOn = businessDaysFromToday(2);
   // An item goes on an order once, so its second line is another item.
-  const second = await rpc<{ specNo: string }>(page.request, "createSpec", {
+  const second = await rpc.createSpec({
     customerCode: code,
     description: "ZZ second carton",
     length16ths: 160,
     width16ths: 160,
     depth16ths: 160,
   });
-  await rpc(page.request, "setSpecQtyBreaks", {
+  await rpc.setSpecQtyBreaks({
     specNo: second.specNo,
     breaks: [{ quantity: 100, priceEach: 1.5 }],
   });
-  await rpc(page.request, "setSpecStatus", { specNo: second.specNo, status: "approved" });
-  const { order } = await rpc<{ order: { orderNo: number } }>(page.request, "createOrderFromSpec", {
+  await rpc.setSpecStatus({ specNo: second.specNo, status: "approved" });
+  const { order } = await rpc.createOrderFromSpec({
     specNo,
     quantity: 100,
     price: 1.5,
     dueOn,
   });
-  await rpc(page.request, "createOrderFromSpec", {
+  await rpc.createOrderFromSpec({
     specNo: second.specNo,
     orderNo: order.orderNo,
     quantity: 200,
     price: 1.5,
     dueOn,
   });
-  await rpc(page.request, "updateSalesOrder", {
+  await rpc.updateSalesOrder({
     orderNo: order.orderNo,
     specialInstructions: "ZZ rear gate only",
   });
-  await rpc(page.request, "setRecordWatch", {
+  await rpc.setRecordWatch({
     kind: "salesOrder",
     key: String(order.orderNo),
     watching: true,
@@ -164,14 +165,14 @@ test("groups an order's lines on the delivery board and shows its instructions",
   }
 });
 
-test("says who ordered, on the order and its acknowledgement", async ({ page }) => {
-  const { code, specNo } = await newJob(page.request);
-  await rpc(page.request, "createContact", {
+test("says who ordered, on the order and its acknowledgement", async ({ page, rpc }) => {
+  const { code, specNo } = await newJob(rpc);
+  await rpc.createContact({
     customerCode: code,
     forename: "ZZ Bea",
     surname: "Buyerson",
   });
-  const { order } = await rpc<{ order: { orderNo: number } }>(page.request, "createOrderFromSpec", {
+  const { order } = await rpc.createOrderFromSpec({
     specNo,
     quantity: 100,
     price: 1.5,

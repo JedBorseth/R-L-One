@@ -1,10 +1,10 @@
-import { expect, type Page, test } from "@playwright/test";
-import { STAFF_STATE } from "./auth.ts";
+import type { Page } from "@playwright/test";
 import { businessToday } from "./dates.ts";
-import { newJob, rpc, testCode } from "./print-helpers.ts";
+import { expect, rpcOf, test } from "./fixtures.ts";
+import { newJob, testCode } from "./print-helpers.ts";
 import { restFollows } from "./shipping-helpers.ts";
 
-test.use({ storageState: STAFF_STATE, viewport: { width: 1600, height: 1000 } });
+test.use({ viewport: { width: 1600, height: 1000 } });
 test.describe.configure({ timeout: 180_000 });
 
 /**
@@ -18,9 +18,9 @@ type Ready = { salesOrderLineId: number; orderNo: number; lineNo: number; dueOn:
 
 /** A made-up customer's order line for 1,000, due in 10 days, with `stock` booked to stock. */
 async function readyLine(page: Page, stock: number) {
-  const job = await newJob(page.request);
-  await rpc(page.request, "bookToStock", { woNo: job.woNo, quantity: stock });
-  const [line] = await rpc<ReadonlyArray<Ready>>(page.request, "listDespatchableLines", {
+  const job = await newJob(rpcOf(page.request));
+  await rpcOf(page.request).bookToStock({ woNo: job.woNo, quantity: stock });
+  const [line] = await rpcOf(page.request).listDespatchableLines({
     customerCode: job.code,
   });
   if (!line) throw new Error("the job's order line is not ready to ship");
@@ -29,10 +29,11 @@ async function readyLine(page: Page, stock: number) {
 
 test("ships part of a trip's planned line from the trips day page, onto the trip", async ({
   page,
+  rpc,
 }) => {
   const { line, ref } = await readyLine(page, 600);
   const truckCode = testCode().slice(0, 8);
-  await rpc(page.request, "saveTruck", {
+  await rpc.saveTruck({
     code: truckCode,
     name: `ZZ Truck ${truckCode}`,
     floorSpots: 20,
@@ -40,11 +41,11 @@ test("ships part of a trip's planned line from the trips day page, onto the trip
   });
   try {
     const today = businessToday();
-    const { tripNo } = await rpc<{ tripNo: number }>(page.request, "createTrip", {
+    const { tripNo } = await rpc.createTrip({
       tripDate: today,
       truckCode,
     });
-    await rpc(page.request, "planOrderLines", {
+    await rpc.planOrderLines({
       tripNo,
       salesOrderLineIds: [line.salesOrderLineId],
     });
@@ -60,7 +61,7 @@ test("ships part of a trip's planned line from the trips day page, onto the trip
     await dialog.getByRole("spinbutton", { name: `Quantity to ship for line ${ref}` }).fill("400");
     await restFollows(dialog, ref);
     await dialog.getByRole("button", { name: "Ship and invoice" }).click();
-    await expect(dialog).toBeHidden({ timeout: 30_000 });
+    await expect(dialog).toBeHidden();
 
     // Its BOL opens over the day, which stays where it was.
     const sheet = page.getByRole("dialog", { name: /^BOL \d+$/ });
@@ -75,16 +76,17 @@ test("ships part of a trip's planned line from the trips day page, onto the trip
     await expect(trip.getByText("Shipped", { exact: true })).toBeVisible();
     await expect(planned.getByRole("button", { name: `Ship order ${ref}` })).toBeVisible();
   } finally {
-    await rpc(page.request, "setTruckActive", { code: truckCode, active: false });
+    await rpc.setTruckActive({ code: truckCode, active: false });
   }
 });
 
 test("warns before Truck has left while a trip has no stops or lines not shipped", async ({
   page,
+  rpc,
 }) => {
   const { code, line, ref } = await readyLine(page, 600);
   const truckCode = testCode().slice(0, 8);
-  await rpc(page.request, "saveTruck", {
+  await rpc.saveTruck({
     code: truckCode,
     name: `ZZ Truck ${truckCode}`,
     floorSpots: 20,
@@ -92,11 +94,11 @@ test("warns before Truck has left while a trip has no stops or lines not shipped
   });
   try {
     const today = businessToday();
-    const { tripNo } = await rpc<{ tripNo: number }>(page.request, "createTrip", {
+    const { tripNo } = await rpc.createTrip({
       tripDate: today,
       truckCode,
     });
-    await rpc(page.request, "planOrderLines", {
+    await rpc.planOrderLines({
       tripNo,
       salesOrderLineIds: [line.salesOrderLineId],
     });
@@ -124,7 +126,7 @@ test("warns before Truck has left while a trip has no stops or lines not shipped
     await dialog.getByRole("spinbutton", { name: `Quantity to ship for line ${ref}` }).fill("400");
     await restFollows(dialog, ref);
     await dialog.getByRole("button", { name: "Ship and invoice" }).click();
-    await expect(dialog).toBeHidden({ timeout: 30_000 });
+    await expect(dialog).toBeHidden();
     await expect(page.getByRole("dialog", { name: /^BOL \d+$/ })).toBeVisible();
     await page.keyboard.press("Escape");
     await expect(trip.getByText("Shipped", { exact: true })).toBeVisible();
@@ -138,7 +140,7 @@ test("warns before Truck has left while a trip has no stops or lines not shipped
     await expect(trip).toContainText("Out");
     await expect(trip.getByRole("button", { name: "Truck is back" })).toBeVisible();
   } finally {
-    await rpc(page.request, "setTruckActive", { code: truckCode, active: false });
+    await rpc.setTruckActive({ code: truckCode, active: false });
   }
 });
 
@@ -153,7 +155,7 @@ test("ships from the delivery schedule table, prints the BOL and comes back", as
     dialog.getByRole("spinbutton", { name: `Quantity to ship for line ${ref}` }),
   ).toHaveValue("1000");
   await dialog.getByRole("button", { name: "Ship and invoice" }).click();
-  await expect(dialog).toBeHidden({ timeout: 30_000 });
+  await expect(dialog).toBeHidden();
 
   // Shipped in full, the line leaves the schedule; its BOL stays open over it.
   const sheet = page.getByRole("dialog", { name: /^BOL \d+$/ });
@@ -168,13 +170,13 @@ test("ships from the delivery schedule table, prints the BOL and comes back", as
   await expect(page).toHaveURL(new RegExp(`/trips/schedule\\?from=${line.dueOn}`));
 });
 
-test("confirms a delivery board card's printed BOL from its Ship button", async ({ page }) => {
+test("confirms a delivery board card's printed BOL from its Ship button", async ({ page, rpc }) => {
   const { code, line, ref, orderNo } = await readyLine(page, 1000);
-  const draft = await rpc<{ draftNo: number }>(page.request, "createDraftDespatch", {
+  const draft = await rpc.createDraftDespatch({
     customerCode: code,
     lines: [{ salesOrderLineId: line.salesOrderLineId, quantity: 1000 }],
   });
-  await rpc(page.request, "setRecordWatch", {
+  await rpc.setRecordWatch({
     kind: "salesOrder",
     key: String(orderNo),
     watching: true,
@@ -190,7 +192,7 @@ test("confirms a delivery board card's printed BOL from its Ship button", async 
   // On a printed BOL, Ship confirms that draft with what was loaded.
   const confirm = page.getByRole("dialog", { name: `Confirm D${draft.draftNo}` });
   await confirm.getByRole("button", { name: "Ship and invoice" }).click();
-  await expect(confirm).toBeHidden({ timeout: 30_000 });
+  await expect(confirm).toBeHidden();
   await expect(page.getByRole("dialog", { name: /^BOL \d+$/ })).toBeVisible();
   await expect(page).toHaveURL(/\/trips\/schedule\?view=board/);
   await expect(card).toHaveCount(0);

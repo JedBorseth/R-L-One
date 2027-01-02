@@ -1,7 +1,6 @@
-import { expect, type Page, test } from "@playwright/test";
-import { STAFF_STATE } from "./auth.ts";
+import type { Page } from "@playwright/test";
+import { expect, test } from "./fixtures.ts";
 
-test.use({ storageState: STAFF_STATE });
 // The lists load several RPCs; a busy dev server can take a while.
 test.describe.configure({ timeout: 120_000 });
 
@@ -13,7 +12,7 @@ async function openDespatch(page: Page) {
   await page.goto("/despatch");
   await expect(page.getByRole("heading", { name: "Shipping", level: 1 })).toBeVisible();
   // The first load in a cold dev server compiles the page, so allow it some time.
-  await expect(page.getByPlaceholder("Search lines…")).toBeVisible({ timeout: 30_000 });
+  await expect(page.getByPlaceholder("Search lines…")).toBeVisible();
 }
 
 test("shows lines ready to ship, and goes to past BOLs", async ({ page }) => {

@@ -1,7 +1,8 @@
-import { type APIRequestContext, expect, type Page, test } from "@playwright/test";
-import { pageAs, STAFF_STATE, signIn } from "./auth.ts";
+import type { Page } from "@playwright/test";
+import { pageAs, signIn } from "./auth.ts";
 import { businessToday } from "./dates.ts";
-import { newJob, rpc } from "./print-helpers.ts";
+import { expect, type Rpc, rpcOf, test } from "./fixtures.ts";
+import { newJob } from "./print-helpers.ts";
 import { scan } from "./scanner.ts";
 
 /**
@@ -9,22 +10,21 @@ import { scan } from "./scanner.ts";
  * tablet on its side: pick the machine and a job, run the setup, run and downtime timers,
  * and the office's view of the same timers.
  */
-test.use({ storageState: STAFF_STATE, viewport: { width: 1280, height: 800 }, hasTouch: true });
+test.use({ viewport: { width: 1280, height: 800 }, hasTouch: true });
 
 /**
  * Plans an operation for today, or for the last day the machine worked: on a weekend or a
  * holiday the server moves it on to the next working day, which the tablet lists under its day.
  */
-async function planToday(request: APIRequestContext, operationId: number) {
+async function planToday(rpc: Rpc, operationId: number) {
   const today = businessToday();
   for (let back = 0; back < 10; back++) {
     const day = new Date(`${today}T00:00:00Z`);
     day.setUTCDate(day.getUTCDate() - back);
-    const operations = await rpc<ReadonlyArray<{ id: number; plannedOn: string | null }>>(
-      request,
-      "planOperation",
-      { operationId, plannedOn: day.toISOString().slice(0, 10) },
-    );
+    const operations = await rpc.planOperation({
+      operationId,
+      plannedOn: day.toISOString().slice(0, 10),
+    });
     const plannedOn = operations.find((o) => o.id === operationId)?.plannedOn;
     if (plannedOn && plannedOn <= today) return;
   }
@@ -32,18 +32,14 @@ async function planToday(request: APIRequestContext, operationId: number) {
 }
 
 /** A job for 1,000 on a made-up machine, planned for today, and an operator. */
-async function floorJob(request: APIRequestContext) {
-  const job = await newJob(request);
-  const details = await rpc<{ operations: ReadonlyArray<{ id: number }> }>(
-    request,
-    "getWorksOrder",
-    { woNo: job.woNo },
-  );
+async function floorJob(rpc: Rpc) {
+  const job = await newJob(rpc);
+  const details = await rpc.getWorksOrder({ woNo: job.woNo });
   const operationId = details.operations[0]!.id;
-  await planToday(request, operationId);
+  await planToday(rpc, operationId);
   const operatorCode = `ZZOP${job.code.slice(-4)}`;
   const operator = `ZZ Operator ${job.code}`;
-  await rpc(request, "upsertReferenceCode", {
+  await rpc.upsertReferenceCode({
     kind: "operator",
     code: operatorCode,
     description: operator,
@@ -58,11 +54,11 @@ interface Timer {
 }
 
 /** Pretends the timer on a machine started `minutes` ago. */
-async function backdate(request: APIRequestContext, machineCode: string, minutes: number) {
-  const timers = await rpc<ReadonlyArray<Timer>>(request, "runningTimers", null);
+async function backdate(rpc: Rpc, machineCode: string, minutes: number) {
+  const timers = await rpc.runningTimers(null);
   const timer = timers.find((t) => t.machineCode === machineCode);
   if (!timer) throw new Error(`no timer is running on ${machineCode}`);
-  await rpc(request, "updateTimer", {
+  await rpc.updateTimer({
     timerId: timer.id,
     startedAt: new Date(Date.now() - minutes * 60_000).toISOString(),
     // Over what the test timed there a moment ago, which the office would be asked about.
@@ -79,24 +75,11 @@ const totalHours = (
 /** The machine's jobs for today, and any left from earlier days. */
 const toRun = (page: Page) => page.getByRole("region", { name: "To run now" });
 
-const bookingsOf = (request: APIRequestContext, woNo: number) =>
-  rpc<{
-    status: string;
-    bookings: ReadonlyArray<{
-      goodQty: number;
-      scrapQty: number;
-      setupHours: number;
-      runHours: number;
-      downHours: number;
-      operatorCode: string;
-      downtimeReasonCode: string | null;
-      wasteReasonCode: string | null;
-    }>;
-  }>(request, "getWorksOrder", { woNo });
+const bookingsOf = (rpc: Rpc, woNo: number) => rpc.getWorksOrder({ woNo });
 
-test("times setup, run and downtime on a tablet and books them", async ({ page, request }) => {
+test("times setup, run and downtime on a tablet and books them", async ({ page, rpc }) => {
   test.slow();
-  const { woNo, machineCode, operator, operatorCode } = await floorJob(request);
+  const { woNo, machineCode, operator, operatorCode } = await floorJob(rpc);
 
   // First use: pick the machine. It is remembered on the device.
   await page.goto("/floor");
@@ -132,14 +115,14 @@ test("times setup, run and downtime on a tablet and books them", async ({ page, 
   await expect(page.getByRole("timer")).toHaveText(/^00:\d\d$/);
 
   // A reloaded tablet picks the running clock up again.
-  await backdate(request, machineCode, 30);
+  await backdate(rpc, machineCode, 30);
   await page.reload();
   await expect(page.getByRole("timer")).toHaveText(/^30:\d\d$/);
 
   // Setup straight into the run; the run into downtime, with a count so far; and back.
   await page.getByRole("button", { name: "Start run" }).click();
   await expect(panel.getByRole("heading")).toHaveText("Run");
-  await backdate(request, machineCode, 60);
+  await backdate(rpc, machineCode, 60);
   await page.reload();
   await expect(page.getByRole("timer")).toHaveText(/^1:00:\d\d$/);
   await page.getByRole("button", { name: "Downtime" }).click();
@@ -153,7 +136,7 @@ test("times setup, run and downtime on a tablet and books them", async ({ page, 
   await down.getByRole("button", { name: "Waiting for forklift" }).click();
   await expect(panel.getByRole("heading")).toHaveText("Downtime: Waiting for forklift");
   await expect(panel).toContainText("400 of 1,000 booked");
-  await backdate(request, machineCode, 15);
+  await backdate(rpc, machineCode, 15);
   await page.reload();
   await page.getByRole("button", { name: "Back to run" }).click();
   await expect(panel.getByRole("heading")).toHaveText("Run");
@@ -196,7 +179,7 @@ test("times setup, run and downtime on a tablet and books them", async ({ page, 
   await expect(page.getByText("Nothing is planned on this machine for today")).toBeVisible();
 
   // Each timer became an ordinary booking by the operator, and the last one finished the job.
-  const done = await bookingsOf(request, woNo);
+  const done = await bookingsOf(rpc, woNo);
   expect(done.status).toBe("complete");
   const total = (key: "goodQty" | "scrapQty" | "setupHours" | "runHours" | "downHours") =>
     done.bookings.reduce((sum, b) => sum + b[key], 0);
@@ -211,19 +194,19 @@ test("times setup, run and downtime on a tablet and books them", async ({ page, 
 
 test("hands the clock over at a shift change, and stops with nothing more to count", async ({
   page,
-  request,
+  rpc,
 }) => {
-  const job = await floorJob(request);
+  const job = await floorJob(rpc);
   const { woNo, machineCode, operationId, operatorCode } = job;
   const night = `ZZ Night ${job.code}`;
   const nightCode = `ZZNI${job.code.slice(-4)}`;
-  await rpc(request, "upsertReferenceCode", {
+  await rpc.upsertReferenceCode({
     kind: "operator",
     code: nightCode,
     description: night,
   });
-  await rpc(request, "startTimer", { machineCode, operationId, kind: "run", operatorCode });
-  await backdate(request, machineCode, 60);
+  await rpc.startTimer({ machineCode, operationId, kind: "run", operatorCode });
+  await backdate(rpc, machineCode, 60);
   await page.goto(`/floor?machine=${machineCode}`);
   const panel = page.getByRole("region", { name: "Running timer" });
   await expect(panel).toContainText(job.operator);
@@ -247,25 +230,25 @@ test("hands the clock over at a shift change, and stops with nothing more to cou
   await expect(panel.getByRole("heading")).toHaveText("Run");
 
   // Nothing typed: it says so once, then stops with none.
-  await backdate(request, machineCode, 30);
+  await backdate(rpc, machineCode, 30);
   await page.getByRole("button", { name: "Stop" }).click();
   const stop = page.getByRole("dialog");
   await stop.getByRole("button", { name: "Stop and book" }).click();
   await expect(stop.getByRole("alert")).toContainText("press again to stop with 0 good");
   await stop.getByRole("button", { name: "Stop and book" }).click();
   await expect(stop).toBeHidden();
-  const { bookings } = await bookingsOf(request, woNo);
+  const { bookings } = await bookingsOf(rpc, woNo);
   const hours = (code: string) =>
     bookings.filter((b) => b.operatorCode === code).reduce((sum, b) => sum + b.runHours, 0);
   expect(hours(operatorCode)).toBeCloseTo(1, 1);
   expect(hours(nightCode)).toBeCloseTo(0.5, 1);
 });
 
-test("a machine with sizes is one tablet, and search opens on it", async ({ page, request }) => {
+test("a machine with sizes is one tablet, and search opens on it", async ({ page, rpc }) => {
   // The Jumbo: the line's own machine carries another size.
-  const head = await floorJob(request);
-  const size = await floorJob(request);
-  await rpc(request, "updateMachine", {
+  const head = await floorJob(rpc);
+  const size = await floorJob(rpc);
+  await rpc.updateMachine({
     code: size.machineCode,
     planningResourceCode: head.machineCode,
   });
@@ -311,12 +294,12 @@ test("a machine with sizes is one tablet, and search opens on it", async ({ page
 
 test("books counts while the run keeps going, and looks ahead at another job", async ({
   page,
-  request,
+  rpc,
 }) => {
   test.slow();
-  const { woNo, machineCode, operationId, operatorCode } = await floorJob(request);
-  await rpc(request, "startTimer", { machineCode, operationId, kind: "run", operatorCode });
-  await backdate(request, machineCode, 30);
+  const { woNo, machineCode, operationId, operatorCode } = await floorJob(rpc);
+  await rpc.startTimer({ machineCode, operationId, kind: "run", operatorCode });
+  await backdate(rpc, machineCode, 30);
   await page.goto(`/floor?machine=${machineCode}`);
   const panel = page.getByRole("region", { name: "Running timer" });
   await expect(page.getByRole("timer")).toHaveText(/^30:\d\d$/);
@@ -351,11 +334,9 @@ test("books counts while the run keeps going, and looks ahead at another job", a
   await expect(page.getByRole("timer")).toBeVisible();
 
   // The office takes 50 back: the correction has no operator, so the tablet says who made it.
-  const { bookings } = await rpc<{
-    bookings: ReadonlyArray<{ id: number; goodQty: number }>;
-  }>(request, "getWorksOrder", { woNo });
+  const { bookings } = await rpc.getWorksOrder({ woNo });
   const counted = bookings.find((b) => b.goodQty > 0)!;
-  await rpc(request, "correctBooking", { bookingId: counted.id, goodQty: -50 });
+  await rpc.correctBooking({ bookingId: counted.id, goodQty: -50 });
   await page.reload();
   const correction = page
     .getByRole("region", { name: "Booked here" })
@@ -371,9 +352,9 @@ for (const [name, viewport] of [
 ] as const) {
   test(`keeps the clock and every button on the screen of a tablet that is ${name}`, async ({
     page,
-    request,
+    rpc,
   }) => {
-    const { machineCode, operationId, operatorCode } = await floorJob(request);
+    const { machineCode, operationId, operatorCode } = await floorJob(rpc);
     await page.setViewportSize(viewport);
     await page.goto(`/floor?machine=${machineCode}`);
     await toRun(page).getByRole("button").click();
@@ -381,7 +362,7 @@ for (const [name, viewport] of [
       await expect(page.getByRole("button", { name: button })).toBeInViewport({ ratio: 1 });
     }
     // Just started, so "Started by mistake?" takes its room too.
-    await rpc(request, "startTimer", { machineCode, operationId, kind: "run", operatorCode });
+    await rpc.startTimer({ machineCode, operationId, kind: "run", operatorCode });
     await page.reload();
     await expect(page.getByRole("timer")).toBeInViewport({ ratio: 1 });
     for (const button of ["Started by mistake?", "Add person", "Add count", "Downtime", "Stop"]) {
@@ -398,13 +379,13 @@ for (const [name, viewport] of [
 
 test("says when the tablet loses the server, keeps the clock going, and catches up by itself", async ({
   page,
-  request,
+  rpc,
 }) => {
-  const { woNo, machineCode, operationId, operatorCode } = await floorJob(request);
-  await rpc(request, "startTimer", { machineCode, operationId, kind: "setup", operatorCode });
+  const { woNo, machineCode, operationId, operatorCode } = await floorJob(rpc);
+  await rpc.startTimer({ machineCode, operationId, kind: "setup", operatorCode });
   await page.goto(`/floor?machine=${machineCode}`);
   const clock = page.getByRole("timer").first();
-  await expect(clock).toBeVisible({ timeout: 30_000 });
+  await expect(clock).toBeVisible();
   const lost = page.getByRole("status").filter({ hasText: "Can't reach the server" });
   await expect(lost).toBeHidden();
 
@@ -417,16 +398,16 @@ test("says when the tablet loses the server, keeps the clock going, and catches 
 
   // Back again, without a touch.
   await page.context().setOffline(false);
-  await expect(lost).toBeHidden({ timeout: 20_000 });
+  await expect(lost).toBeHidden();
   await expect(clock).toBeVisible();
 });
 
 test("a tablet nobody touches says when the server is down, and goes to sign-in when signed out", async ({
   browser,
-  request,
+  rpc,
 }) => {
   test.slow();
-  const { machineCode } = await floorJob(request);
+  const { machineCode } = await floorJob(rpc);
   const page = await pageAs(browser, ["shopfloor"]);
   await page.goto(`/floor?machine=${machineCode}`);
   await expect(page.getByRole("heading", { level: 1 })).toHaveText(machineCode);
@@ -448,21 +429,21 @@ test("a tablet nobody touches says when the server is down, and goes to sign-in 
   await page.context().close();
 });
 
-test("the office sees a running timer, corrects it and stops it", async ({ page, request }) => {
+test("the office sees a running timer, corrects it and stops it", async ({ page, rpc }) => {
   test.slow();
-  const { code, woNo, machineCode, operationId, operator, operatorCode } = await floorJob(request);
+  const { code, woNo, machineCode, operationId, operator, operatorCode } = await floorJob(rpc);
   const colleague = `ZZ Colleague ${code}`;
-  await rpc(request, "upsertReferenceCode", {
+  await rpc.upsertReferenceCode({
     kind: "operator",
     code: `ZZCO${code.slice(-4)}`,
     description: colleague,
   });
-  await rpc(request, "startTimer", { machineCode, operationId, kind: "run", operatorCode });
-  await backdate(request, machineCode, 90);
+  await rpc.startTimer({ machineCode, operationId, kind: "run", operatorCode });
+  await backdate(rpc, machineCode, 90);
 
   await page.goto("/planning?layout=calendar");
   const planned = page.getByRole("listitem", { name: `${machineCode}, job ${woNo}` });
-  await expect(planned).toContainText(operator, { timeout: 30_000 });
+  await expect(planned).toContainText(operator);
   await expect(planned.getByRole("timer")).toHaveText(/^1:30:\d\d$/);
   await planned.getByRole("link", { name: String(woNo) }).click();
 
@@ -488,7 +469,7 @@ test("the office sees a running timer, corrects it and stops it", async ({ page,
   await stop.getByRole("button", { name: "Stop and book" }).click();
   await expect(stop).toBeHidden();
   await expect(row).toHaveCount(0);
-  const { bookings, status } = await bookingsOf(request, woNo);
+  const { bookings, status } = await bookingsOf(rpc, woNo);
   expect(status).toBe("in_progress");
   expect(bookings.filter((b) => b.goodQty !== 0)).toMatchObject([
     { goodQty: 250, operatorCode: `ZZCO${code.slice(-4)}` },
@@ -496,22 +477,22 @@ test("the office sees a running timer, corrects it and stops it", async ({ page,
   expect(totalHours(bookings, "runHours")).toBeCloseTo(1.5, 1);
 
   // A timer started by mistake is thrown away without booking.
-  await rpc(request, "startTimer", { machineCode, operationId, kind: "setup", operatorCode });
+  await rpc.startTimer({ machineCode, operationId, kind: "setup", operatorCode });
   await page.reload();
   await row.getByRole("button", { name: "Discard" }).click();
   await page.getByRole("dialog").getByRole("button", { name: "Discard" }).click();
   await expect(row).toHaveCount(0);
-  expect((await bookingsOf(request, woNo)).bookings).toHaveLength(bookings.length);
+  expect((await bookingsOf(rpc, woNo)).bookings).toHaveLength(bookings.length);
 });
 
 test("stopping a run in the office completes the step, stopping a setup does not", async ({
   page,
-  request,
+  rpc,
 }) => {
   test.slow();
-  const { woNo, machineCode, operationId, operatorCode } = await floorJob(request);
-  await rpc(request, "startTimer", { machineCode, operationId, kind: "setup", operatorCode });
-  await backdate(request, machineCode, 60);
+  const { woNo, machineCode, operationId, operatorCode } = await floorJob(rpc);
+  await rpc.startTimer({ machineCode, operationId, kind: "setup", operatorCode });
+  await backdate(rpc, machineCode, 60);
   await page.goto(`/production/${woNo}`);
   const row = page.getByRole("listitem", { name: `${machineCode}, job ${woNo}` });
   const stop = page.getByRole("dialog");
@@ -521,10 +502,10 @@ test("stopping a run in the office completes the step, stopping a setup does not
   await stop.getByRole("button", { name: "Stop and book" }).click();
   await expect(stop).toBeHidden();
   await expect(row).toHaveCount(0);
-  expect((await bookingsOf(request, woNo)).status).toBe("in_progress");
+  expect((await bookingsOf(rpc, woNo)).status).toBe("in_progress");
 
-  await rpc(request, "startTimer", { machineCode, operationId, kind: "run", operatorCode });
-  await backdate(request, machineCode, 30);
+  await rpc.startTimer({ machineCode, operationId, kind: "run", operatorCode });
+  await backdate(rpc, machineCode, 30);
   await page.reload();
   await row.getByRole("button", { name: "Stop" }).click({ timeout: 30_000 });
   await stop.getByRole("spinbutton", { name: "Good" }).fill("980");
@@ -533,16 +514,16 @@ test("stopping a run in the office completes the step, stopping a setup does not
   await stop.getByRole("button", { name: "Stop and book" }).click();
   await expect(stop).toBeHidden();
   await expect(row).toHaveCount(0);
-  expect((await bookingsOf(request, woNo)).status).toBe("complete");
+  expect((await bookingsOf(rpc, woNo)).status).toBe("complete");
 });
 
-test("the shop floor role runs timers but does not correct them", async ({ browser, request }) => {
-  const { woNo, machineCode, operationId, operatorCode } = await floorJob(request);
-  await rpc(request, "startTimer", { machineCode, operationId, kind: "setup", operatorCode });
+test("the shop floor role runs timers but does not correct them", async ({ browser, rpc }) => {
+  const { woNo, machineCode, operationId, operatorCode } = await floorJob(rpc);
+  await rpc.startTimer({ machineCode, operationId, kind: "setup", operatorCode });
   const page = await pageAs(browser, ["shopfloor"]);
   await page.goto(`/production/${woNo}`);
   const row = page.getByRole("listitem", { name: `${machineCode}, job ${woNo}` });
-  await expect(row.getByRole("button", { name: "Stop" })).toBeVisible({ timeout: 30_000 });
+  await expect(row.getByRole("button", { name: "Stop" })).toBeVisible();
   await expect(row.getByRole("button", { name: "Correct" })).toHaveCount(0);
   await page.goto(`/floor?machine=${machineCode}`);
   await expect(page.getByRole("button", { name: "Start run" })).toBeEnabled();
@@ -569,7 +550,7 @@ test.describe("an operator's own account", () => {
   test("links once, and the office can unlink it", async ({ page }) => {
     const email = `zz-floor-${Date.now().toString(36)}@rlpackaging.ca`;
     await signIn(page.request, email);
-    const { woNo, machineCode, operator } = await floorJob(page.request);
+    const { woNo, machineCode, operator } = await floorJob(rpcOf(page.request));
 
     await page.goto(`/floor?machine=${machineCode}`);
     await expect(page.getByRole("heading", { level: 1 })).toHaveText(machineCode);
@@ -591,7 +572,7 @@ test.describe("an operator's own account", () => {
 
     await page.goto("/setup/codes?kind=operator");
     const account = page.getByRole("combobox", { name: `Account of ${operator}` });
-    await expect(account).toHaveValue(email, { timeout: 30_000 });
+    await expect(account).toHaveValue(email);
     await page
       .getByRole("row")
       .filter({ has: account })
@@ -601,17 +582,17 @@ test.describe("an operator's own account", () => {
   });
 });
 
-test("leaves a step whose time is entered by hand to the office", async ({ page, request }) => {
-  const { code, woNo, machineCode, operationId } = await floorJob(request);
+test("leaves a step whose time is entered by hand to the office", async ({ page, rpc }) => {
+  const { code, woNo, machineCode, operationId } = await floorJob(rpc);
   // An operation code whose time is entered by hand (WIPm003), on the job's only step.
   const operationCode = `ZZMT${code.slice(-4)}`;
-  await rpc(request, "upsertReferenceCode", {
+  await rpc.upsertReferenceCode({
     kind: "operation_code",
     code: operationCode,
     description: `ZZ Manual ${code}`,
     attributes: { manualTime: true },
   });
-  await rpc(request, "updateJobOperation", { operationId, operationCode });
+  await rpc.updateJobOperation({ operationId, operationCode });
 
   await page.goto(`/floor?machine=${machineCode}`);
   const list = toRun(page);
@@ -628,9 +609,9 @@ test("leaves a step whose time is entered by hand to the office", async ({ page,
   await expect(page.getByRole("button", { name: /Start run/ })).toHaveCount(0);
 });
 
-test("won't start a job the office put on hold, and says why", async ({ page, request }) => {
-  const { woNo, machineCode } = await floorJob(request);
-  await rpc(request, "holdWorksOrder", { woNo, reason: "ZZ wrong board came in" });
+test("won't start a job the office put on hold, and says why", async ({ page, rpc }) => {
+  const { woNo, machineCode } = await floorJob(rpc);
+  await rpc.holdWorksOrder({ woNo, reason: "ZZ wrong board came in" });
   await page.goto(`/floor?machine=${machineCode}`);
   const list = toRun(page);
   await expect(list).toContainText("ZZ wrong board came in");
@@ -645,29 +626,29 @@ test("won't start a job the office put on hold, and says why", async ({ page, re
   await expect(page.getByRole("button", { name: /Start (setup|run)/ })).toHaveCount(0);
 });
 
-test("times multi-op steps beside each other on one machine", async ({ page, request }) => {
-  const first = await floorJob(request);
-  const second = await floorJob(request);
+test("times multi-op steps beside each other on one machine", async ({ page, rpc }) => {
+  const first = await floorJob(rpc);
+  const second = await floorJob(rpc);
   // Both jobs' steps carry a multi-op operation code (WIPm003) on the first job's machine.
   const operationCode = `ZZMO${first.code.slice(-4)}`;
-  await rpc(request, "upsertReferenceCode", {
+  await rpc.upsertReferenceCode({
     kind: "operation_code",
     code: operationCode,
     description: `ZZ Multi ${first.code}`,
     attributes: { multiOp: true },
   });
-  await rpc(request, "updateJobOperation", {
+  await rpc.updateJobOperation({
     operationId: first.operationId,
     operationCode,
   });
-  await rpc(request, "updateJobOperation", {
+  await rpc.updateJobOperation({
     operationId: second.operationId,
     machineCode: first.machineCode,
     operationCode,
   });
   const machineCode = first.machineCode;
   for (const job of [first, second]) {
-    await rpc(request, "startTimer", {
+    await rpc.startTimer({
       machineCode,
       operationId: job.operationId,
       kind: "run",
@@ -689,12 +670,12 @@ test("times multi-op steps beside each other on one machine", async ({ page, req
 
 test("pauses the clock, resumes it, and books the time without the pauses", async ({
   page,
-  request,
+  rpc,
 }) => {
   test.slow();
-  const { woNo, machineCode, operationId, operatorCode } = await floorJob(request);
-  await rpc(request, "startTimer", { machineCode, operationId, kind: "setup", operatorCode });
-  await backdate(request, machineCode, 30);
+  const { woNo, machineCode, operationId, operatorCode } = await floorJob(rpc);
+  await rpc.startTimer({ machineCode, operationId, kind: "setup", operatorCode });
+  await backdate(rpc, machineCode, 30);
   await page.goto(`/floor?machine=${machineCode}`);
   const running = page.getByRole("region", { name: "Running timer" });
   await expect(running.getByRole("timer", { name: "Setup time" })).toHaveText(/^30:\d\d$/);
@@ -719,25 +700,22 @@ test("pauses the clock, resumes it, and books the time without the pauses", asyn
   await expect(paused.getByRole("heading")).toHaveText("Paused");
   await page.getByRole("button", { name: "Stop & book" }).click();
   await expect(page.getByRole("timer")).toHaveCount(0);
-  const booked = await bookingsOf(request, woNo);
+  const booked = await bookingsOf(rpc, woNo);
   expect(totalHours(booked.bookings, "setupHours")).toBeCloseTo(0.5, 1);
 
   // Stop for now: the machine is free, nothing is booked, and the time is kept for the job.
-  await rpc(request, "startTimer", { machineCode, operationId, kind: "run", operatorCode });
-  await backdate(request, machineCode, 20);
+  await rpc.startTimer({ machineCode, operationId, kind: "run", operatorCode });
+  await backdate(rpc, machineCode, 20);
   await page.reload();
   await running.getByRole("button", { name: "Pause" }).click();
   await page.getByRole("dialog").getByRole("button", { name: "Stop for now" }).click();
   await expect(page.getByRole("timer")).toHaveCount(0);
   await expect(page.getByText("20 min stopped for now earlier")).toBeVisible();
-  expect((await bookingsOf(request, woNo)).bookings).toHaveLength(booked.bookings.length);
+  expect((await bookingsOf(rpc, woNo)).bookings).toHaveLength(booked.bookings.length);
 });
 
-test("planning's notice pops up on the tablet until it is closed there", async ({
-  page,
-  request,
-}) => {
-  const { machineCode } = await floorJob(request);
+test("planning's notice pops up on the tablet until it is closed there", async ({ page, rpc }) => {
+  const { machineCode } = await floorJob(rpc);
   const message = `ZZ forklift down ${machineCode}`;
 
   // Planning sends it, to this machine only, so other tablets under test carry on.
@@ -768,20 +746,17 @@ test("planning's notice pops up on the tablet until it is closed there", async (
   await expect(page.getByRole("heading", { level: 1 })).toHaveText(machineCode);
   await expect(page.getByRole("alertdialog")).toHaveCount(0);
 
-  const notices = await rpc<ReadonlyArray<{ id: number; message: string }>>(
-    request,
-    "floorNotices",
-    null,
-  );
+  const notices = await rpc.floorNotices(null);
   const sent = notices.find((n) => n.message === message)!;
-  await rpc(request, "withdrawFloorNotice", { noticeId: sent.id });
+  await rpc.withdrawFloorNotice({ noticeId: sent.id });
 });
 
 test("the tablet opens the CAD, finds dies, and shows the closed days", async ({
   page,
   request,
+  rpc,
 }) => {
-  const { woNo, specNo, machineCode, code } = await floorJob(request);
+  const { woNo, specNo, machineCode, code } = await floorJob(rpc);
   // The item's CAD, and a die to look up.
   const upload = await request.post(
     `/files/attachments?kind=spec&key=${specNo}&fileName=${code}-cad.pdf`,
@@ -792,7 +767,7 @@ test("the tablet opens the CAD, finds dies, and shows the closed days", async ({
   );
   expect(upload.status(), await upload.text()).toBeLessThan(300);
   const die = `ZZD${code.slice(-5)}`;
-  await rpc(request, "createTooling", { kind: "die", number: die, location: "ZZ shelf 4" });
+  await rpc.createTooling({ kind: "die", number: die, location: "ZZ shelf 4" });
 
   await page.goto(`/floor?machine=${machineCode}`);
   await toRun(page)

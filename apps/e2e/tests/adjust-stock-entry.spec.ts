@@ -1,8 +1,6 @@
-import { expect, test } from "@playwright/test";
-import { STAFF_STATE } from "./auth.ts";
-import { newJob, rpc } from "./print-helpers.ts";
+import { expect, test } from "./fixtures.ts";
+import { newJob } from "./print-helpers.ts";
 
-test.use({ storageState: STAFF_STATE });
 test.describe.configure({ timeout: 120_000 });
 
 /**
@@ -36,11 +34,11 @@ test("every stock screen opens Adjust stock", async ({ page }) => {
   }
 });
 
-test("a part with a long description doesn't widen Adjust stock", async ({ page, request }) => {
+test("a part with a long description doesn't widen Adjust stock", async ({ page, rpc }) => {
   const description =
     "ZZ regular slotted carton, double wall, printed two colours both sides with handholes";
-  const { specNo, woNo } = await newJob(request, { description });
-  await rpc(request, "bookToStock", { woNo, quantity: 100 });
+  const { specNo, woNo } = await newJob(rpc, { description });
+  await rpc.bookToStock({ woNo, quantity: 100 });
   await page.setViewportSize({ width: 1440, height: 900 });
   await page.goto("/stock/pallets");
   const form = page.getByRole("dialog", { name: "Adjust stock", exact: true });

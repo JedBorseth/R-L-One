@@ -1,10 +1,10 @@
-import { expect, type Locator, type Page, test } from "@playwright/test";
-import { STAFF_STATE, signIn } from "./auth.ts";
+import type { Locator, Page } from "@playwright/test";
+import { signIn } from "./auth.ts";
 import { businessDaysFromToday } from "./dates.ts";
-import { newJob, rpc } from "./print-helpers.ts";
+import { expect, test } from "./fixtures.ts";
+import { newJob } from "./print-helpers.ts";
 import { newQuote, openQuote, openQuoteTab } from "./quotes-helpers.ts";
 
-test.use({ storageState: STAFF_STATE });
 test.describe.configure({ timeout: 90_000 });
 
 /**
@@ -36,11 +36,8 @@ async function pressSignedOut(page: Page, button: Locator) {
   await Promise.all([button.click(), signInOver(page)]);
 }
 
-test("an order being entered is saved once its person signs in again", async ({
-  page,
-  request,
-}) => {
-  const { code } = await newJob(request);
+test("an order being entered is saved once its person signs in again", async ({ page, rpc }) => {
+  const { code } = await newJob(rpc);
   await page.goto("/orders/new");
   await page.getByRole("combobox", { name: "Customer" }).click();
   await page.getByPlaceholder("Search customer name or code…").fill(code);
@@ -60,9 +57,9 @@ test("an order being entered is saved once its person signs in again", async ({
   await pressSignedOut(page, page.getByRole("button", { name: "Enter order" }));
 
   const heading = page.getByRole("heading", { level: 1, name: /Order \d+ entered/ });
-  await expect(heading).toBeVisible({ timeout: 30_000 });
+  await expect(heading).toBeVisible();
   const orderNo = Number(/\d+/.exec((await heading.textContent()) ?? "")?.[0]);
-  expect(await rpc(page.request, "getSalesOrder", { orderNo })).toMatchObject({
+  expect(await rpc.getSalesOrder({ orderNo })).toMatchObject({
     customerPo: "ZZPO-SIGNED-OUT",
     lines: [{ quantity: 500 }],
   });
@@ -70,9 +67,9 @@ test("an order being entered is saved once its person signs in again", async ({
 
 test("a quote being written and a comment are saved once their person signs in again", async ({
   page,
-  request,
+  rpc,
 }) => {
-  const quote = await newQuote(request, { quoteType: "partition" });
+  const quote = await newQuote(rpc, { quoteType: "partition" });
   await openQuote(page, quote);
   const title = page.getByRole("textbox", { name: "Title: what is it?" });
   await title.fill("ZZ typed before the session ended");

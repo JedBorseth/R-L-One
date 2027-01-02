@@ -1,49 +1,29 @@
-import { type APIRequestContext, expect, type Page, test } from "@playwright/test";
-import { STAFF_STATE } from "./auth.ts";
+import type { Page } from "@playwright/test";
 import { businessDaysFromToday } from "./dates.ts";
+import { expect, type Rpc, test } from "./fixtures.ts";
 import { testCode } from "./test-codes.ts";
 
 // Wide enough for every column of the tables: a narrower screen leaves some out to fit.
-test.use({ storageState: STAFF_STATE, viewport: { width: 1920, height: 1000 } });
+test.use({ viewport: { width: 1920, height: 1000 } });
 // The stock screens load several RPCs; a busy dev server can take a while.
 test.describe.configure({ timeout: 120_000 });
 
 const testPartNo = () => `ZZE2E-${testCode("", 10).slice(2)}`;
 
-/** Calls a staff RPC with the signed-in cookies and returns its success value. */
-async function rpc<A = unknown>(
-  request: APIRequestContext,
-  tag: string,
-  payload: unknown,
-): Promise<A> {
-  const response = await request.post("/rpc", {
-    headers: { "content-type": "application/json" },
-    data: { _tag: "Request", id: "1", tag, payload, headers: [] },
-  });
-  const body = await response.text();
-  const messages = JSON.parse(body) as Array<{
-    _tag: string;
-    exit?: { _tag: string; value?: unknown };
-  }>;
-  const exit = messages.find((m) => m._tag === "Exit")?.exit;
-  if (exit?._tag !== "Success") throw new Error(`${tag} failed: ${body}`);
-  return exit.value as A;
-}
-
 /** Parts made by a test, retired afterwards so they drop out of the stock list. */
 const partsToRetire: Array<number> = [];
 
-test.afterEach(async ({ request }) => {
+test.afterEach(async ({ rpc }) => {
   while (partsToRetire.length > 0) {
     const id = partsToRetire.pop();
-    if (id !== undefined) await rpc(request, "updatePart", { id, active: false });
+    if (id !== undefined) await rpc.updatePart({ id, active: false });
   }
 });
 
 /** A ZZ "other" part, with `onHand` on one new pallet when given. */
-async function newPart(request: APIRequestContext, onHand = 0) {
+async function newPart(rpc: Rpc, onHand = 0) {
   const partNo = testPartNo();
-  const part = await rpc<{ id: number }>(request, "createPart", {
+  const part = await rpc.createPart({
     kind: "other",
     partNo,
     description: "ZZ e2e stocked item",
@@ -51,7 +31,7 @@ async function newPart(request: APIRequestContext, onHand = 0) {
   partsToRetire.push(part.id);
   let palletId: number | null = null;
   if (onHand > 0) {
-    const pallet = await rpc<{ id: number }>(request, "adjustStock", {
+    const pallet = await rpc.adjustStock({
       confirmSharedStock: true,
       partId: part.id,
       quantityDelta: onHand,
@@ -63,39 +43,40 @@ async function newPart(request: APIRequestContext, onHand = 0) {
 }
 
 /** A ZZ customer's approved spec ordered once, which raises an open job. */
-async function newJob(request: APIRequestContext) {
+async function newJob(rpc: Rpc) {
   const code = testCode();
-  await rpc(request, "createCustomer", { code, name: `ZZ Stock ${code}` });
-  const spec = await rpc<{ specNo: string }>(request, "createSpec", {
+  await rpc.createCustomer({ code, name: `ZZ Stock ${code}` });
+  const spec = await rpc.createSpec({
     customerCode: code,
     description: "ZZ stock allocation carton",
     length16ths: 293,
     width16ths: 200,
     depth16ths: 168,
   });
-  await rpc(request, "setSpecQtyBreaks", {
+  await rpc.setSpecQtyBreaks({
     specNo: spec.specNo,
     breaks: [{ quantity: 100, priceEach: 1.5 }],
   });
-  await rpc(request, "setSpecStatus", { specNo: spec.specNo, status: "approved" });
-  const created = await rpc<{ line: { worksOrderNo: number | null } }>(
-    request,
-    "createOrderFromSpec",
-    { specNo: spec.specNo, quantity: 500, price: 1.5, dueOn: businessDaysFromToday(10) },
-  );
+  await rpc.setSpecStatus({ specNo: spec.specNo, status: "approved" });
+  const created = await rpc.createOrderFromSpec({
+    specNo: spec.specNo,
+    quantity: 500,
+    price: 1.5,
+    dueOn: businessDaysFromToday(10),
+  });
   const woNo = created.line.worksOrderNo;
   if (woNo === null) throw new Error("the order line raised no works order");
   return { woNo, code };
 }
 
 /** The board material of a made-up grade, created on first use. */
-async function material(request: APIRequestContext, grade: string) {
-  const list = await rpc<Array<{ id: number; grade: string }>>(request, "listMaterials", {
+async function material(rpc: Rpc, grade: string) {
+  const list = await rpc.listMaterials({
     includeInactive: true,
   });
   const found = list.find((m) => m.grade === grade);
   if (found) return found.id;
-  const created = await rpc<{ id: number }>(request, "createMaterial", {
+  const created = await rpc.createMaterial({
     grade,
     description: "ZZ e2e part form board",
   });
@@ -112,17 +93,15 @@ const detail = (page: Page, term: string) =>
 async function openStock(page: Page) {
   await page.goto("/stock");
   await expect(page.getByRole("heading", { name: "Inventory", level: 1 })).toBeVisible();
-  await expect(page.getByPlaceholder("Search parts…")).toBeVisible({ timeout: 30_000 });
+  await expect(page.getByPlaceholder("Search parts…")).toBeVisible();
 }
 
 async function openPart(page: Page, id: number, partNo: string) {
   await page.goto(`/stock/${id}`);
-  await expect(page.getByRole("heading", { name: partNo, level: 1 })).toBeVisible({
-    timeout: 30_000,
-  });
+  await expect(page.getByRole("heading", { name: partNo, level: 1 })).toBeVisible();
 }
 
-test("adds a stocked item and a board size", async ({ page, request }) => {
+test("adds a stocked item and a board size", async ({ page, rpc }) => {
   const partNo = testPartNo();
   await openStock(page);
 
@@ -138,9 +117,9 @@ test("adds a stocked item and a board size", async ({ page, request }) => {
 
   // The new part opens in its sheet.
   const sheet = page.getByRole("dialog", { name: partNo });
-  await expect(sheet.getByText("ZZ e2e strapping")).toBeVisible({ timeout: 30_000 });
+  await expect(sheet.getByText("ZZ e2e strapping")).toBeVisible();
   await expect(sheet.getByText("No pallets on hand")).toBeVisible();
-  const created = await rpc<Array<{ id: number; minStock: number }>>(request, "listParts", {
+  const created = await rpc.listParts({
     search: partNo,
   });
   expect(created.map((p) => p.minStock)).toEqual([25]);
@@ -149,7 +128,7 @@ test("adds a stocked item and a board size", async ({ page, request }) => {
 
   // A board size is numbered from its grade and its width x length in inches.
   const grade = "ZZ E2E BRD";
-  await material(request, grade);
+  await material(rpc, grade);
   const deckle = 320 + Math.floor(Math.random() * 1200);
   const chop = 320 + Math.floor(Math.random() * 1200);
   const inchText = (s: number) => `${Math.floor(s / 16)} ${s % 16}/16`;
@@ -166,17 +145,13 @@ test("adds a stocked item and a board size", async ({ page, request }) => {
   await form.getByRole("button", { name: "Add part" }).click();
   await expect(form).toBeHidden();
   await expect(page.getByText(`Added ${boardPartNo}`)).toBeVisible();
-  const board = await rpc<Array<{ id: number; deckle16ths: number; isStockBoard: boolean }>>(
-    request,
-    "listParts",
-    { search: boardPartNo, kind: "board" },
-  );
+  const board = await rpc.listParts({ search: boardPartNo, kind: "board" });
   expect(board.map((p) => [p.deckle16ths, p.isStockBoard])).toEqual([[deckle, true]]);
   for (const p of board) partsToRetire.push(p.id);
 });
 
-test("edits a part's description and stock levels", async ({ page, request }) => {
-  const { id, partNo } = await newPart(request);
+test("edits a part's description and stock levels", async ({ page, rpc }) => {
+  const { id, partNo } = await newPart(rpc);
   await openPart(page, id, partNo);
 
   await page.getByRole("button", { name: "Edit part" }).click();
@@ -196,9 +171,9 @@ test("edits a part's description and stock levels", async ({ page, request }) =>
   await expect(detail(page, "Sheet cost")).toContainText("2.50");
 });
 
-test("transfers free stock to another part", async ({ page, request }) => {
-  const from = await newPart(request, 20);
-  const to = await newPart(request);
+test("transfers free stock to another part", async ({ page, rpc }) => {
+  const from = await newPart(rpc, 20);
+  const to = await newPart(rpc);
   await openPart(page, from.id, from.partNo);
 
   await page.getByRole("button", { name: "Transfer" }).click();
@@ -231,10 +206,10 @@ test("transfers free stock to another part", async ({ page, request }) => {
   await expect(form.getByRole("alert")).toContainText("50 asked for, 12 available");
 });
 
-test("moves a whole pallet to another location from the part's page", async ({ page, request }) => {
-  const part = await newPart(request, 30);
+test("moves a whole pallet to another location from the part's page", async ({ page, rpc }) => {
+  const part = await newPart(rpc, 30);
   const bay = testCode();
-  await rpc(request, "upsertReferenceCode", {
+  await rpc.upsertReferenceCode({
     kind: "location",
     code: bay,
     description: "ZZ e2e bay",
@@ -254,17 +229,15 @@ test("moves a whole pallet to another location from the part's page", async ({ p
   await expect(row).toContainText("30");
 });
 
-test("allocates a pallet to a job and frees it", async ({ page, request }) => {
-  const { woNo, code } = await newJob(request);
-  const part = await newPart(request, 30);
+test("allocates a pallet to a job and frees it", async ({ page, rpc }) => {
+  const { woNo, code } = await newJob(rpc);
+  const part = await newPart(rpc, 30);
 
   await openStock(page);
   await page.getByPlaceholder("Search parts…").fill(part.partNo);
   await page.getByRole("row").filter({ hasText: part.partNo }).click();
   const sheet = page.getByRole("dialog", { name: part.partNo });
-  await expect(sheet.getByRole("cell", { name: "30", exact: true })).toBeVisible({
-    timeout: 30_000,
-  });
+  await expect(sheet.getByRole("cell", { name: "30", exact: true })).toBeVisible();
 
   await sheet.getByRole("button", { name: "Allocate" }).click();
   const form = page.getByRole("dialog", { name: "Allocate pallet" });
@@ -287,8 +260,8 @@ test("allocates a pallet to a job and frees it", async ({ page, request }) => {
   await expect(sheet.getByText(`Job ${woNo}`, { exact: true })).toHaveCount(0);
 });
 
-test("adjusts stock on the part's own page, reached from its sheet", async ({ page, request }) => {
-  const part = await newPart(request, 5);
+test("adjusts stock on the part's own page, reached from its sheet", async ({ page, rpc }) => {
+  const part = await newPart(rpc, 5);
 
   await openStock(page);
   await page.getByPlaceholder("Search parts…").fill(part.partNo);
@@ -296,9 +269,7 @@ test("adjusts stock on the part's own page, reached from its sheet", async ({ pa
   const sheet = page.getByRole("dialog", { name: part.partNo });
   await sheet.getByRole("link", { name: "Open full page" }).click({ timeout: 30_000 });
   await expect(page).toHaveURL(new RegExp(`/stock/${part.id}$`));
-  await expect(page.getByRole("heading", { name: part.partNo, level: 1 })).toBeVisible({
-    timeout: 30_000,
-  });
+  await expect(page.getByRole("heading", { name: part.partNo, level: 1 })).toBeVisible();
 
   // Adjust Pallet Stock: a new quantity for the pallet and two new pallets, with one reason.
   await page.getByRole("button", { name: "Adjust stock" }).click();
@@ -317,35 +288,33 @@ test("adjusts stock on the part's own page, reached from its sheet", async ({ pa
   await expect(form).toBeHidden();
   await expect(page.getByText(`Adjusted ${part.partNo}`)).toBeVisible();
   await expect(page.getByRole("cell", { name: "ZZ E2E BAY" })).toHaveCount(2);
-  const after = await rpc<{ physical: number }>(request, "getPart", { id: part.id });
+  const after = await rpc.getPart({ id: part.id });
   expect(after.physical).toBe(11);
   // The new pallets count from yesterday; the old one, first stocked today, can't change before.
   await page.goto(`/stock/movements?part=${part.id}&to=${businessDaysFromToday(-1)}`);
-  await expect(page.getByRole("row").filter({ hasText: "ZZ e2e found more" })).toHaveCount(2, {
-    timeout: 30_000,
-  });
+  await expect(page.getByRole("row").filter({ hasText: "ZZ e2e found more" })).toHaveCount(2);
 });
 
 /**
  * A ZZ customer's approved item, costed 1.20 each at its one break (500) and ordered once so
  * its finished part exists.
  */
-async function costedItemPart(request: APIRequestContext) {
+async function costedItemPart(rpc: Rpc) {
   const code = testCode();
-  await rpc(request, "createCustomer", { code, name: `ZZ Stock ${code}` });
-  const spec = await rpc<{ specNo: string }>(request, "createSpec", {
+  await rpc.createCustomer({ code, name: `ZZ Stock ${code}` });
+  const spec = await rpc.createSpec({
     customerCode: code,
     description: "ZZ costed stock carton",
     length16ths: 293,
     width16ths: 200,
     depth16ths: 168,
   });
-  await rpc(request, "setSpecQtyBreaks", {
+  await rpc.setSpecQtyBreaks({
     specNo: spec.specNo,
     breaks: [{ quantity: 500, totalCostPer1000: 1200, priceEach: 2 }],
   });
-  await rpc(request, "setSpecStatus", { specNo: spec.specNo, status: "approved" });
-  const created = await rpc<{ line: { partId: number } }>(request, "createOrderFromSpec", {
+  await rpc.setSpecStatus({ specNo: spec.specNo, status: "approved" });
+  const created = await rpc.createOrderFromSpec({
     specNo: spec.specNo,
     quantity: 500,
     price: 2,
@@ -356,9 +325,9 @@ async function costedItemPart(request: APIRequestContext) {
 
 test("a new pallet of a finished part takes the item's cost unless one is typed", async ({
   page,
-  request,
+  rpc,
 }) => {
-  const part = await costedItemPart(request);
+  const part = await costedItemPart(rpc);
 
   // Adjust Pallet Stock on the part's page, with no cost typed.
   await openPart(page, part.id, part.partNo);
@@ -392,9 +361,7 @@ test("a new pallet of a finished part takes the item's cost unless one is typed"
   await expect(one).toBeHidden();
   await expect(page.getByText(`Added 10 × ${part.partNo}`)).toBeVisible();
 
-  const after = await rpc<{
-    pallets: ReadonlyArray<{ quantity: number; unitCost: number | null }>;
-  }>(request, "getPart", { id: part.id });
+  const after = await rpc.getPart({ id: part.id });
   expect(
     after.pallets.map((p) => [p.quantity, p.unitCost]).sort((a, b) => Number(a[0]) - Number(b[0])),
   ).toEqual([
@@ -405,17 +372,17 @@ test("a new pallet of a finished part takes the item's cost unless one is typed"
 
 test("a new pallet takes the pallet type chosen on either Adjust stock form", async ({
   page,
-  request,
+  rpc,
 }) => {
   // Sorted first, so it is in the list however many pallet types earlier runs left behind.
   const palletType = testCode("", 10);
-  await rpc(request, "upsertReferenceCode", {
+  await rpc.upsertReferenceCode({
     kind: "pallet_type",
     code: palletType,
     description: "ZZ e2e stock pallet",
     sortOrder: -1,
   });
-  const part = await newPart(request, 5);
+  const part = await newPart(rpc, 5);
   const typeOption = page.getByRole("option", { name: new RegExp(`^${palletType}`) });
 
   // Adjust Pallet Stock on the part's page: the pallets it adds are of the type chosen.
@@ -462,13 +429,13 @@ test("a new pallet takes the pallet type chosen on either Adjust stock form", as
   await expect(sheet.getByRole("cell", { name: palletType, exact: true })).toHaveCount(2);
 
   // A new pallet cannot be given a pallet type that has been retired.
-  await rpc(request, "setReferenceCodeActive", {
+  await rpc.setReferenceCodeActive({
     kind: "pallet_type",
     code: palletType,
     active: false,
   });
   await expect(
-    rpc(request, "adjustStock", {
+    rpc.adjustStock({
       confirmSharedStock: true,
       partId: part.id,
       quantityDelta: 1,

@@ -1,33 +1,26 @@
-import { type APIRequestContext, expect, type Locator, type Page, test } from "@playwright/test";
-import { STAFF_STATE } from "./auth.ts";
-import { newQuote, openQuote, openQuoteTab, rpc, testCode } from "./quotes-helpers.ts";
+import type { Locator, Page } from "@playwright/test";
+import { expect, type Rpc, test } from "./fixtures.ts";
+import { newQuote, openQuote, openQuoteTab, testCode } from "./quotes-helpers.ts";
 
-/**
- * The Stock sheets card on quotes (docs/quoting.md, "Stock sheets"; rl-erp round 21). Each test
- * stocks made-up sheets of its own made-up grade (an edge-crush number no real board has), so
- * the card lists only them, and deactivates them afterwards.
- */
-
-test.use({ storageState: STAFF_STATE });
 test.describe.configure({ timeout: 90_000 });
 
 const partsToRetire: Array<number> = [];
 
-test.afterEach(async ({ request }) => {
+test.afterEach(async ({ rpc }) => {
   while (partsToRetire.length > 0) {
     const id = partsToRetire.pop();
-    if (id !== undefined) await rpc(request, "updatePart", { id, active: false });
+    if (id !== undefined) await rpc.updatePart({ id, active: false });
   }
 });
 
 /** The board material for a made-up grade, created on first use. */
-async function material(request: APIRequestContext, grade: string) {
-  const list = await rpc<Array<{ id: number; grade: string }>>(request, "listMaterials", {
+async function material(rpc: Rpc, grade: string) {
+  const list = await rpc.listMaterials({
     includeInactive: true,
   });
   const found = list.find((m) => m.grade === grade);
   if (found) return found.id;
-  const created = await rpc<{ id: number }>(request, "createMaterial", {
+  const created = await rpc.createMaterial({
     grade,
     description: "ZZ e2e stock sheets board",
   });
@@ -36,16 +29,16 @@ async function material(request: APIRequestContext, grade: string) {
 
 /** A stock sheet W × L (inches) of `grade` with `onHand` free on a pallet; returns its part number. */
 async function stockSheet(
-  request: APIRequestContext,
+  rpc: Rpc,
   grade: string,
   w: number,
   l: number,
   onHand: number,
   sheetCost?: number,
 ) {
-  const materialId = await material(request, grade);
+  const materialId = await material(rpc, grade);
   const partNo = `ZZE2E-${testCode(8)}`;
-  const part = await rpc<{ id: number }>(request, "createPart", {
+  const part = await rpc.createPart({
     kind: "board",
     partNo,
     description: "ZZ e2e stock sheet",
@@ -56,7 +49,7 @@ async function stockSheet(
     ...(sheetCost === undefined ? {} : { sheetCost }),
   });
   partsToRetire.push(part.id);
-  await rpc(request, "adjustStock", {
+  await rpc.adjustStock({
     confirmSharedStock: true,
     partId: part.id,
     quantityDelta: onHand,
@@ -81,19 +74,19 @@ const row = (page: Page, partNo: string) => sheetIn(card(page), partNo);
 
 test("pads: lists matching stock sheets least trim first, and Use cuts from one", async ({
   page,
-  request,
+  rpc,
 }) => {
   const grade = "ECT 87 C";
-  const big = await stockSheet(request, grade, 48, 96, 300);
-  const exact = await stockSheet(request, grade, 40, 60, 120);
-  const quote = await newQuote(request, {
+  const big = await stockSheet(rpc, grade, 48, 96, 300);
+  const exact = await stockSheet(rpc, grade, 40, 60, 120);
+  const quote = await newQuote(rpc, {
     quoteType: "pad",
     title: `ZZ stock pads ${testCode()}`,
   });
   // 10 × 30 pads: 8 up with no trim on 40 × 60; 12 up (21.9% trim) on 48 × 96.
-  await rpc(request, "saveQuote", {
+  await rpc.saveQuote({
     quoteNo: quote.quoteNo,
-    inputs: { ...(await quoteInputs(request, quote.quoteNo)), board: board(87), W: 10, L: 30 },
+    inputs: { ...(await quoteInputs(rpc, quote.quoteNo)), board: board(87), W: 10, L: 30 },
   });
   await openQuote(page, quote);
   await openQuoteTab(page, "Board and costing");
@@ -118,18 +111,18 @@ test("pads: lists matching stock sheets least trim first, and Use cuts from one"
 
 test("pads: picking Stock sheet opens the stock sheets with the board used, to choose one there", async ({
   page,
-  request,
+  rpc,
 }) => {
   const grade = "ECT 86 C";
-  const big = await stockSheet(request, grade, 48, 96, 300);
-  const exact = await stockSheet(request, grade, 40, 60, 120);
-  const quote = await newQuote(request, {
+  const big = await stockSheet(rpc, grade, 48, 96, 300);
+  const exact = await stockSheet(rpc, grade, 40, 60, 120);
+  const quote = await newQuote(rpc, {
     quoteType: "pad",
     title: `ZZ stock pick pads ${testCode()}`,
   });
-  await rpc(request, "saveQuote", {
+  await rpc.saveQuote({
     quoteNo: quote.quoteNo,
-    inputs: { ...(await quoteInputs(request, quote.quoteNo)), board: board(86), W: 10, L: 30 },
+    inputs: { ...(await quoteInputs(rpc, quote.quoteNo)), board: board(86), W: 10, L: 30 },
   });
   await openQuote(page, quote);
 
@@ -173,17 +166,17 @@ test("pads: picking Stock sheet opens the stock sheets with the board used, to c
 
 test("slotted boxes: Use orders the stock sheet at its number up; upgrades get a note", async ({
   page,
-  request,
+  rpc,
 }) => {
-  const sheet = await stockSheet(request, "ECT 88 C", 48, 96, 200);
-  const quote = await newQuote(request, {
+  const sheet = await stockSheet(rpc, "ECT 88 C", 48, 96, 200);
+  const quote = await newQuote(rpc, {
     quoteType: "slotted",
     title: `ZZ stock slotted ${testCode()}`,
   });
-  await rpc(request, "saveQuote", {
+  await rpc.saveQuote({
     quoteNo: quote.quoteNo,
     inputs: {
-      ...(await quoteInputs(request, quote.quoteNo)),
+      ...(await quoteInputs(rpc, quote.quoteNo)),
       board: { ...board(88), upgrades: { medium33: true } },
     },
   });
@@ -201,16 +194,16 @@ test("slotted boxes: Use orders the stock sheet at its number up; upgrades get a
 
 test("slotted boxes: Order as a stock sheet opens the stock sheets to choose one there", async ({
   page,
-  request,
+  rpc,
 }) => {
-  const sheet = await stockSheet(request, "ECT 85 C", 48, 96, 200);
-  const quote = await newQuote(request, {
+  const sheet = await stockSheet(rpc, "ECT 85 C", 48, 96, 200);
+  const quote = await newQuote(rpc, {
     quoteType: "slotted",
     title: `ZZ stock pick slotted ${testCode()}`,
   });
-  await rpc(request, "saveQuote", {
+  await rpc.saveQuote({
     quoteNo: quote.quoteNo,
-    inputs: { ...(await quoteInputs(request, quote.quoteNo)), board: board(85) },
+    inputs: { ...(await quoteInputs(rpc, quote.quoteNo)), board: board(85) },
   });
   await openQuote(page, quote);
 
@@ -230,16 +223,16 @@ test("slotted boxes: Order as a stock sheet opens the stock sheets to choose one
   await expect(page.getByLabel("Sheet width")).toHaveCount(0);
 });
 
-test("custom quotes: a board line is cut from a stock sheet", async ({ page, request }) => {
-  const sheet = await stockSheet(request, "ECT 84 C", 48, 96, 60);
-  const quote = await newQuote(request, {
+test("custom quotes: a board line is cut from a stock sheet", async ({ page, rpc }) => {
+  const sheet = await stockSheet(rpc, "ECT 84 C", 48, 96, 60);
+  const quote = await newQuote(rpc, {
     quoteType: "custom",
     title: `ZZ stock custom ${testCode()}`,
   });
-  await rpc(request, "saveQuote", {
+  await rpc.saveQuote({
     quoteNo: quote.quoteNo,
     inputs: {
-      ...(await quoteInputs(request, quote.quoteNo)),
+      ...(await quoteInputs(rpc, quote.quoteNo)),
       board: [
         {
           desc: "Box",
@@ -267,17 +260,17 @@ test("custom quotes: a board line is cut from a stock sheet", async ({ page, req
 
 test("corrugated partitions: long and short pieces, and Use sets the stock sheet", async ({
   page,
-  request,
+  rpc,
 }) => {
-  const sheet = await stockSheet(request, "ECT 89 C", 40, 60, 75);
-  const quote = await newQuote(request, {
+  const sheet = await stockSheet(rpc, "ECT 89 C", 40, 60, 75);
+  const quote = await newQuote(rpc, {
     quoteType: "partition",
     title: `ZZ stock partitions ${testCode()}`,
   });
-  await rpc(request, "saveQuote", {
+  await rpc.saveQuote({
     quoteNo: quote.quoteNo,
     inputs: {
-      ...(await quoteInputs(request, quote.quoteNo)),
+      ...(await quoteInputs(rpc, quote.quoteNo)),
       material: "board",
       board: board(89),
     },
@@ -315,15 +308,15 @@ test("corrugated partitions: long and short pieces, and Use sets the stock sheet
 
 test("laminated: a piece can be cut from a stock sheet, its blank ordered until then", async ({
   page,
-  request,
+  rpc,
 }) => {
-  const sheet = await stockSheet(request, "ECT 83 B", 48, 96, 80);
-  const quote = await newQuote(request, {
+  const sheet = await stockSheet(rpc, "ECT 83 B", 48, 96, 80);
+  const quote = await newQuote(rpc, {
     quoteType: "lamination",
     title: `ZZ stock laminated ${testCode()}`,
   });
-  const inputs = await quoteInputs(request, quote.quoteNo);
-  await rpc(request, "saveQuote", {
+  const inputs = await quoteInputs(rpc, quote.quoteNo);
+  await rpc.saveQuote({
     quoteNo: quote.quoteNo,
     inputs: {
       ...inputs,
@@ -349,17 +342,17 @@ test("laminated: a piece can be cut from a stock sheet, its blank ordered until 
 
 test("hex: a pad is cut from a hex stock sheet and priced at what the sheet cost", async ({
   page,
-  request,
+  rpc,
 }) => {
   // 48 × 96 is 32 sq ft: $16 a sheet is $500/MSF. A thickness no real hex has.
-  const sheet = await stockSheet(request, "HEX 7.5 Kraft", 48, 96, 90, 16);
-  const quote = await newQuote(request, {
+  const sheet = await stockSheet(rpc, "HEX 7.5 Kraft", 48, 96, 90, 16);
+  const quote = await newQuote(rpc, {
     quoteType: "pad",
     title: `ZZ hex pads ${testCode()}`,
   });
-  await rpc(request, "saveQuote", {
+  await rpc.saveQuote({
     quoteNo: quote.quoteNo,
-    inputs: { ...(await quoteInputs(request, quote.quoteNo)), W: 16, L: 24 },
+    inputs: { ...(await quoteInputs(rpc, quote.quoteNo)), W: 16, L: 24 },
   });
   await openQuote(page, quote);
 
@@ -391,7 +384,7 @@ test("hex: a pad is cut from a hex stock sheet and priced at what the sheet cost
 });
 
 /** A quote's stored inputs (the engine's defaults for a new quote). */
-async function quoteInputs(request: APIRequestContext, quoteNo: number) {
-  const q = await rpc<{ inputs: Record<string, unknown> }>(request, "getQuote", { quoteNo });
+async function quoteInputs(rpc: Rpc, quoteNo: number) {
+  const q = await rpc.getQuote({ quoteNo });
   return q.inputs;
 }

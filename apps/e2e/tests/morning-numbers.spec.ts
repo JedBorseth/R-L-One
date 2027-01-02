@@ -1,7 +1,6 @@
-import { expect, type Page, test } from "@playwright/test";
-import { pageAs, STAFF_STATE } from "./auth.ts";
-
-test.use({ storageState: STAFF_STATE });
+import type { Page } from "@playwright/test";
+import { pageAs } from "./auth.ts";
+import { expect, test } from "./fixtures.ts";
 
 /** The dashboard, once the morning numbers have loaded. */
 async function openMorningNumbers(page: Page) {

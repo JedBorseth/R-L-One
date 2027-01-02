@@ -1,10 +1,8 @@
-import { type APIRequestContext, expect, type Page, test } from "@playwright/test";
-import { STAFF_STATE } from "./auth.ts";
+import type { Page } from "@playwright/test";
 import { businessDaysFromToday } from "./dates.ts";
+import { expect, type Rpc, test } from "./fixtures.ts";
 import { downloadPdf, squashed } from "./pdf-text.ts";
-import { rpc, testCode } from "./quotes-helpers.ts";
-
-test.use({ storageState: STAFF_STATE });
+import { testCode } from "./quotes-helpers.ts";
 
 /**
  * The buyer's part of a job (docs/quote-to-invoice-gaps.md, section 3): change and cancel any
@@ -19,25 +17,25 @@ interface Po {
   readonly lines: ReadonlyArray<{ readonly id: number; readonly lineNo: number }>;
 }
 
-async function newSupplier(request: APIRequestContext) {
+async function newSupplier(rpc: Rpc) {
   const code = testCode(10);
   const name = `ZZ Mill ${code}`;
-  await rpc(request, "createSupplier", { code, name });
+  await rpc.createSupplier({ code, name });
   return { code, name };
 }
 
 /** A ZZ grade the supplier sells at $100/MSF, and a 48" x 96" stock sheet of it. */
-async function boardFor(request: APIRequestContext, supplierCode: string) {
-  const grade = await rpc<{ id: number }>(request, "createMaterial", {
+async function boardFor(rpc: Rpc, supplierCode: string) {
+  const grade = await rpc.createMaterial({
     grade: `ZZ ${testCode(8)} B`,
     description: "ZZ e2e board",
   });
-  const smId = await rpc<{ id: number }>(request, "upsertSupplierMaterial", {
+  const smId = await rpc.upsertSupplierMaterial({
     materialId: grade.id,
     supplierCode,
     bands: [{ fromFt2: 0, toFt2: 99999, pricePerMsf: 100 }],
   });
-  const sheet = await rpc<{ id: number; partNo: string }>(request, "createPart", {
+  const sheet = await rpc.createPart({
     kind: "board",
     materialId: grade.id,
     deckle16ths: 768,
@@ -51,10 +49,10 @@ async function boardFor(request: APIRequestContext, supplierCode: string) {
  * A job for 700 off on the grade bought from `supplierMaterialId` (two out, so 350 sheets of
  * 37 5/8" x 46"), or on a spec with no board when that is null. Returns its order and job.
  */
-async function newJob(request: APIRequestContext, supplierMaterialId: number | null) {
+async function newJob(rpc: Rpc, supplierMaterialId: number | null) {
   const customer = testCode();
-  await rpc(request, "createCustomer", { code: customer, name: `ZZ Buyer ${customer}` });
-  const spec = await rpc<{ specNo: string }>(request, "createSpec", {
+  await rpc.createCustomer({ code: customer, name: `ZZ Buyer ${customer}` });
+  const spec = await rpc.createSpec({
     customerCode: customer,
     description: "ZZ buyer carton",
     length16ths: 293,
@@ -66,16 +64,17 @@ async function newJob(request: APIRequestContext, supplierMaterialId: number | n
     trimDeckle16ths: 16,
     ...(supplierMaterialId === null ? {} : { supplierMaterialId }),
   });
-  await rpc(request, "setSpecQtyBreaks", {
+  await rpc.setSpecQtyBreaks({
     specNo: spec.specNo,
     breaks: [{ quantity: 100, priceEach: 1.5 }],
   });
-  await rpc(request, "setSpecStatus", { specNo: spec.specNo, status: "approved" });
-  const created = await rpc<{ line: { orderNo: number; worksOrderNo: number | null } }>(
-    request,
-    "createOrderFromSpec",
-    { specNo: spec.specNo, quantity: 700, price: 1.5, dueOn: businessDaysFromToday(10) },
-  );
+  await rpc.setSpecStatus({ specNo: spec.specNo, status: "approved" });
+  const created = await rpc.createOrderFromSpec({
+    specNo: spec.specNo,
+    quantity: 700,
+    price: 1.5,
+    dueOn: businessDaysFromToday(10),
+  });
   const woNo = created.line.worksOrderNo;
   if (woNo === null) throw new Error("the order line raised no works order");
   return { orderNo: created.line.orderNo, woNo, specNo: spec.specNo };
@@ -83,9 +82,7 @@ async function newJob(request: APIRequestContext, supplierMaterialId: number | n
 
 async function openPo(page: Page, poNo: number) {
   await page.goto(`/purchasing/${poNo}`);
-  await expect(page.getByRole("heading", { name: new RegExp(`^PO ${poNo}`) })).toBeVisible({
-    timeout: 30_000,
-  });
+  await expect(page.getByRole("heading", { name: new RegExp(`^PO ${poNo}`) })).toBeVisible();
 }
 
 const lineRow = (page: Page, lineNo: number) =>
@@ -93,10 +90,10 @@ const lineRow = (page: Page, lineNo: number) =>
     .getByRole("row")
     .filter({ has: page.getByRole("button", { name: `Actions for line ${lineNo}` }) });
 
-test("edits and cancels board PO lines, then cancels the whole PO", async ({ page, request }) => {
-  const supplier = await newSupplier(request);
-  const { sheet } = await boardFor(request, supplier.code);
-  const po = await rpc<Po>(request, "createPurchaseOrder", {
+test("edits and cancels board PO lines, then cancels the whole PO", async ({ page, rpc }) => {
+  const supplier = await newSupplier(rpc);
+  const { sheet } = await boardFor(rpc, supplier.code);
+  const po = await rpc.createPurchaseOrder({
     type: "board",
     supplierCode: supplier.code,
     lines: [
@@ -134,14 +131,14 @@ test("edits and cancels board PO lines, then cancels the whole PO", async ({ pag
 
 test("tops up a job that is short of board, and lists a job whose item has none", async ({
   page,
-  request,
+  rpc,
 }) => {
   test.setTimeout(90_000);
-  const supplier = await newSupplier(request);
-  const { supplierMaterialId } = await boardFor(request, supplier.code);
-  const job = await newJob(request, supplierMaterialId);
-  const noBoard = await newJob(request, null);
-  await rpc(request, "raiseJobBoardPurchaseOrders", {
+  const supplier = await newSupplier(rpc);
+  const { supplierMaterialId } = await boardFor(rpc, supplier.code);
+  const job = await newJob(rpc, supplierMaterialId);
+  const noBoard = await newJob(rpc, null);
+  await rpc.raiseJobBoardPurchaseOrders({
     lines: [{ worksOrderNo: job.woNo, supplierCode: supplier.code, quantity: 100 }],
   });
 
@@ -152,7 +149,7 @@ test("tops up a job that is short of board, and lists a job whose item has none"
   const row = missing
     .getByRole("row")
     .filter({ has: page.getByRole("link", { name: String(noBoard.woNo), exact: true }) });
-  await expect(row).toContainText(noBoard.specNo, { timeout: 30_000 });
+  await expect(row).toContainText(noBoard.specNo);
 
   const card = page.getByTestId(`proposal-${job.woNo}`);
   await expect(card).toContainText("Top-up");
@@ -160,14 +157,12 @@ test("tops up a job that is short of board, and lists a job whose item has none"
   await expect(card.getByLabel(`Sheets for job ${job.woNo}`)).toHaveValue("250");
 });
 
-test("orders stock sheets on a board PO raised by hand", async ({ page, request }) => {
-  const supplier = await newSupplier(request);
-  const { sheet } = await boardFor(request, supplier.code);
+test("orders stock sheets on a board PO raised by hand", async ({ page, rpc }) => {
+  const supplier = await newSupplier(rpc);
+  const { sheet } = await boardFor(rpc, supplier.code);
 
   await page.goto("/purchasing");
-  await expect(page.getByPlaceholder("Search PO, supplier, job, grade, size…")).toBeVisible({
-    timeout: 30_000,
-  });
+  await expect(page.getByPlaceholder("Search PO, supplier, job, grade, size…")).toBeVisible();
   await page.getByRole("button", { name: "New PO", exact: true }).click();
   let dialog = page.getByRole("dialog", { name: "New purchase order" });
   await dialog.getByLabel("Type").click();
@@ -192,10 +187,10 @@ test("orders stock sheets on a board PO raised by hand", async ({ page, request 
   await expect(lineRow(page, 1)).toContainText("$640.00");
 });
 
-test("prints a PO, marks it sent and shows who raised it", async ({ page, request }) => {
-  const supplier = await newSupplier(request);
-  const { sheet } = await boardFor(request, supplier.code);
-  const po = await rpc<Po>(request, "createPurchaseOrder", {
+test("prints a PO, marks it sent and shows who raised it", async ({ page, rpc }) => {
+  const supplier = await newSupplier(rpc);
+  const { sheet } = await boardFor(rpc, supplier.code);
+  const po = await rpc.createPurchaseOrder({
     type: "board",
     supplierCode: supplier.code,
     notes: "ZZ deliver to dock 2",
@@ -231,15 +226,15 @@ test("prints a PO, marks it sent and shows who raised it", async ({ page, reques
   );
 });
 
-test("cancels a goods receipt booked by mistake", async ({ page, request }) => {
-  const supplier = await newSupplier(request);
-  const { sheet } = await boardFor(request, supplier.code);
-  const po = await rpc<Po>(request, "createPurchaseOrder", {
+test("cancels a goods receipt booked by mistake", async ({ page, rpc }) => {
+  const supplier = await newSupplier(rpc);
+  const { sheet } = await boardFor(rpc, supplier.code);
+  const po = await rpc.createPurchaseOrder({
     type: "board",
     supplierCode: supplier.code,
     lines: [{ partId: sheet.id, quantity: 100 }],
   });
-  const grn = await rpc<{ grnNo: number }>(request, "receiveGoods", {
+  const grn = await rpc.receiveGoods({
     poNo: po.poNo,
     lines: [{ poLineId: po.lines[0]!.id, quantity: 100 }],
   });
@@ -261,15 +256,15 @@ test("cancels a goods receipt booked by mistake", async ({ page, request }) => {
 
 test("cancelling or amending an order line offers to change its board PO", async ({
   page,
-  request,
+  rpc,
 }) => {
   test.setTimeout(90_000);
-  const supplier = await newSupplier(request);
-  const { supplierMaterialId } = await boardFor(request, supplier.code);
+  const supplier = await newSupplier(rpc);
+  const { supplierMaterialId } = await boardFor(rpc, supplier.code);
 
   // Amend 700 to 1,400: the board line doubles.
-  const amended = await newJob(request, supplierMaterialId);
-  const [amendPo] = await rpc<ReadonlyArray<Po>>(request, "raiseJobBoardPurchaseOrders", {
+  const amended = await newJob(rpc, supplierMaterialId);
+  const [amendPo] = await rpc.raiseJobBoardPurchaseOrders({
     lines: [{ worksOrderNo: amended.woNo, supplierCode: supplier.code, quantity: 350 }],
   });
   await page.goto(`/orders/${amended.orderNo}`);
@@ -285,16 +280,12 @@ test("cancelling or amending an order line offers to change its board PO", async
   await dialog.getByRole("button", { name: "Save amendment" }).click();
   await expect(dialog).toBeHidden();
   await expect(page.getByText("A PO line was changed with it.")).toBeVisible();
-  const afterAmend = await rpc<{ lines: ReadonlyArray<{ quantity: number }> }>(
-    request,
-    "getPurchaseOrder",
-    { poNo: amendPo!.poNo },
-  );
+  const afterAmend = await rpc.getPurchaseOrder({ poNo: amendPo!.poNo });
   expect(afterAmend.lines[0]!.quantity).toBe(700);
 
   // Cancel the line: its board line goes with it.
-  const cancelled = await newJob(request, supplierMaterialId);
-  const [cancelPo] = await rpc<ReadonlyArray<Po>>(request, "raiseJobBoardPurchaseOrders", {
+  const cancelled = await newJob(rpc, supplierMaterialId);
+  const [cancelPo] = await rpc.raiseJobBoardPurchaseOrders({
     lines: [{ worksOrderNo: cancelled.woNo, supplierCode: supplier.code, quantity: 350 }],
   });
   await page.goto(`/orders/${cancelled.orderNo}`);
@@ -308,14 +299,14 @@ test("cancelling or amending an order line offers to change its board PO", async
   await dialog.getByRole("button", { name: "Cancel line and PO lines" }).click();
   await expect(page.getByText("Line 1 cancelled", { exact: true })).toBeVisible();
   await expect(page.getByText(`Cancelled with it: PO ${cancelPo!.poNo} line 1.`)).toBeVisible();
-  const afterCancel = await rpc<{ status: string }>(request, "getPurchaseOrder", {
+  const afterCancel = await rpc.getPurchaseOrder({
     poNo: cancelPo!.poNo,
   });
   expect(afterCancel.status).toBe("cancelled");
 
   // Untick it: the line is cancelled and its board stays on order, to come in as free stock.
-  const kept = await newJob(request, supplierMaterialId);
-  const [keptPo] = await rpc<ReadonlyArray<Po>>(request, "raiseJobBoardPurchaseOrders", {
+  const kept = await newJob(rpc, supplierMaterialId);
+  const [keptPo] = await rpc.raiseJobBoardPurchaseOrders({
     lines: [{ worksOrderNo: kept.woNo, supplierCode: supplier.code, quantity: 350 }],
   });
   await page.goto(`/orders/${kept.orderNo}`);
@@ -327,20 +318,17 @@ test("cancelling or amending an order line offers to change its board PO", async
     .uncheck();
   await dialog.getByRole("button", { name: "Cancel line", exact: true }).click();
   await expect(page.getByText("Line 1 cancelled", { exact: true })).toBeVisible();
-  const afterKeep = await rpc<{ status: string }>(request, "getPurchaseOrder", {
+  const afterKeep = await rpc.getPurchaseOrder({
     poNo: keptPo!.poNo,
   });
   expect(afterKeep.status).not.toBe("cancelled");
 });
 
-test("cancelling a job asks what to do with the board on order for it", async ({
-  page,
-  request,
-}) => {
-  const supplier = await newSupplier(request);
-  const { supplierMaterialId } = await boardFor(request, supplier.code);
-  const job = await newJob(request, supplierMaterialId);
-  const [po] = await rpc<ReadonlyArray<Po>>(request, "raiseJobBoardPurchaseOrders", {
+test("cancelling a job asks what to do with the board on order for it", async ({ page, rpc }) => {
+  const supplier = await newSupplier(rpc);
+  const { supplierMaterialId } = await boardFor(rpc, supplier.code);
+  const job = await newJob(rpc, supplierMaterialId);
+  const [po] = await rpc.raiseJobBoardPurchaseOrders({
     lines: [{ worksOrderNo: job.woNo, supplierCode: supplier.code, quantity: 350 }],
   });
 
@@ -356,15 +344,15 @@ test("cancelling a job asks what to do with the board on order for it", async ({
   await dialog.getByRole("button", { name: "Cancel job and board" }).click();
   await expect(dialog).toBeHidden();
   await expect(page.getByText(`Job ${job.woNo} cancelled`)).toBeVisible();
-  const after = await rpc<{ status: string }>(request, "getPurchaseOrder", { poNo: po!.poNo });
+  const after = await rpc.getPurchaseOrder({ poNo: po!.poNo });
   expect(after.status).toBe("cancelled");
 });
 
 /** A bought-in item ordered back-to-back, 250 off: its order and its PO. */
-async function backToBack(request: APIRequestContext) {
+async function backToBack(rpc: Rpc) {
   const customer = testCode(10);
-  await rpc(request, "createCustomer", { code: customer, name: `ZZ Bought In ${customer}` });
-  const spec = await rpc<{ specNo: string }>(request, "createSpec", {
+  await rpc.createCustomer({ code: customer, name: `ZZ Bought In ${customer}` });
+  const spec = await rpc.createSpec({
     customerCode: customer,
     description: "ZZ bought-in tray",
     length16ths: 192,
@@ -376,36 +364,30 @@ async function backToBack(request: APIRequestContext) {
     boughtIn: true,
     boughtInType: "receive_to_stock",
   });
-  await rpc(request, "setSpecQtyBreaks", {
+  await rpc.setSpecQtyBreaks({
     specNo: spec.specNo,
     breaks: [{ quantity: 100, priceEach: 2 }],
   });
-  await rpc(request, "setSpecStatus", { specNo: spec.specNo, status: "approved" });
+  await rpc.setSpecStatus({ specNo: spec.specNo, status: "approved" });
   // The finished part is made with the spec's first order.
-  await rpc(request, "createOrderFromSpec", {
+  await rpc.createOrderFromSpec({
     specNo: spec.specNo,
     quantity: 100,
     price: 2,
     dueOn: businessDaysFromToday(15),
   });
-  const supplier = await newSupplier(request);
-  const order = await rpc<{ salesOrderNo: number; purchaseOrder: { poNo: number } }>(
-    request,
-    "enterBackToBackOrder",
-    {
-      customerCode: customer,
-      supplierCode: supplier.code,
-      lines: [
-        { specNo: spec.specNo, quantity: 250, sellPrice: 2, dueOn: businessDaysFromToday(20) },
-      ],
-    },
-  );
+  const supplier = await newSupplier(rpc);
+  const order = await rpc.enterBackToBackOrder({
+    customerCode: customer,
+    supplierCode: supplier.code,
+    lines: [{ specNo: spec.specNo, quantity: 250, sellPrice: 2, dueOn: businessDaysFromToday(20) }],
+  });
   return { orderNo: order.salesOrderNo, poNo: order.purchaseOrder.poNo };
 }
 
-test("splits bought-in goods over pallets as they are received", async ({ page, request }) => {
+test("splits bought-in goods over pallets as they are received", async ({ page, rpc }) => {
   test.setTimeout(90_000);
-  const { poNo, orderNo } = await backToBack(request);
+  const { poNo, orderNo } = await backToBack(rpc);
   await openPo(page, poNo);
   await page.getByRole("button", { name: "Receive goods" }).click();
   const dialog = page.getByRole("dialog", { name: "Receive goods" });
@@ -437,26 +419,16 @@ test("splits bought-in goods over pallets as they are received", async ({ page, 
   await expect(pallets.getByTestId("pallet-total")).toContainText("3 pallets");
   await expect(pallets.getByTestId("pallet-total")).toContainText("250 of 250");
   await dialog.getByRole("button", { name: "Book receipt" }).click();
-  await expect(dialog).toBeHidden({ timeout: 30_000 });
+  await expect(dialog).toBeHidden();
   await expect(page.getByText(/^Goods received · GRN \d+$/)).toBeVisible();
 
   // The receipt made three pallets: 90, 90 and 70.
-  const po = await rpc<{ receipts: ReadonlyArray<{ grnNo: number }> }>(
-    request,
-    "getPurchaseOrder",
-    { poNo },
-  );
+  const po = await rpc.getPurchaseOrder({ poNo });
   const grnNo = po.receipts[0]!.grnNo;
-  const grn = await rpc<{ lines: ReadonlyArray<{ palletIds: ReadonlyArray<number> }> }>(
-    request,
-    "getGoodsReceipt",
-    { grnNo },
-  );
+  const grn = await rpc.getGoodsReceipt({ grnNo });
   expect(grn.lines[0]!.palletIds).toHaveLength(3);
   await page.goto(`/goods-in/${grnNo}`);
-  await expect(page.getByRole("cell", { name: /^#\d+, #\d+, #\d+$/ })).toBeVisible({
-    timeout: 30_000,
-  });
+  await expect(page.getByRole("cell", { name: /^#\d+, #\d+, #\d+$/ })).toBeVisible();
 
   // A load tag for each, one a page; a pallet unticked is left out.
   await page.getByRole("link", { name: "Load tags" }).click();
@@ -477,10 +449,10 @@ test("splits bought-in goods over pallets as they are received", async ({ page, 
   await expect(page.getByRole("button", { name: "Print 2 tags" })).toBeEnabled();
 });
 
-test("receives board as one total, with no pallet breakdown", async ({ page, request }) => {
-  const supplier = await newSupplier(request);
-  const { sheet } = await boardFor(request, supplier.code);
-  const po = await rpc<Po>(request, "createPurchaseOrder", {
+test("receives board as one total, with no pallet breakdown", async ({ page, rpc }) => {
+  const supplier = await newSupplier(rpc);
+  const { sheet } = await boardFor(rpc, supplier.code);
+  const po = await rpc.createPurchaseOrder({
     type: "board",
     supplierCode: supplier.code,
     lines: [{ partId: sheet.id, quantity: 40, dueOn: businessDaysFromToday(5) }],
@@ -493,12 +465,9 @@ test("receives board as one total, with no pallet breakdown", async ({ page, req
   await expect(dialog.getByRole("button", { name: /Split line \d+ into pallets/ })).toHaveCount(0);
 });
 
-test("amending or cancelling a back-to-back line carries to its PO line", async ({
-  page,
-  request,
-}) => {
+test("amending or cancelling a back-to-back line carries to its PO line", async ({ page, rpc }) => {
   test.setTimeout(90_000);
-  const { orderNo, poNo } = await backToBack(request);
+  const { orderNo, poNo } = await backToBack(rpc);
   const label = `PO ${poNo} line 1`;
 
   // Amend 250 to 400: the PO line is offered at 400, and changes in the same save.
@@ -512,11 +481,7 @@ test("amending or cancelling a back-to-back line carries to its PO line", async 
   await dialog.getByRole("button", { name: "Save amendment" }).click();
   await expect(dialog).toBeHidden();
   await expect(page.getByText("A PO line was changed with it.")).toBeVisible();
-  const amended = await rpc<{ lines: ReadonlyArray<{ quantity: number }> }>(
-    request,
-    "getPurchaseOrder",
-    { poNo },
-  );
+  const amended = await rpc.getPurchaseOrder({ poNo });
   expect(amended.lines[0]!.quantity).toBe(400);
 
   // Cancel the line: the PO line goes with it, as the dialog says.
@@ -527,6 +492,6 @@ test("amending or cancelling a back-to-back line carries to its PO line", async 
   await expect(dialog).toContainText("cancelled with the line");
   await dialog.getByRole("button", { name: "Cancel line and PO lines" }).click();
   await expect(page.getByText("Line 1 cancelled", { exact: true })).toBeVisible();
-  const cancelled = await rpc<{ status: string }>(request, "getPurchaseOrder", { poNo });
+  const cancelled = await rpc.getPurchaseOrder({ poNo });
   expect(cancelled.status).toBe("cancelled");
 });

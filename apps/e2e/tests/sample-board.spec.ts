@@ -1,9 +1,7 @@
-import { expect, test } from "@playwright/test";
-import { STAFF_STATE } from "./auth.ts";
 import { businessDaysFromToday } from "./dates.ts";
-import { createTestMachine, millBoard, rpc, testCode } from "./print-helpers.ts";
+import { expect, test } from "./fixtures.ts";
+import { createTestMachine, millBoard, testCode } from "./print-helpers.ts";
 
-test.use({ storageState: STAFF_STATE });
 // The job screen loads several RPCs; a cold dev server can take a while.
 test.describe.configure({ timeout: 120_000 });
 
@@ -15,12 +13,12 @@ test.describe.configure({ timeout: 120_000 });
  */
 test("issues a sample's board from a stock sheet chosen as Board decisions chooses one", async ({
   page,
-  request,
+  rpc,
 }) => {
   const code = testCode();
-  await rpc(request, "createCustomer", { code, name: `ZZ Sample board ${code}` });
+  await rpc.createCustomer({ code, name: `ZZ Sample board ${code}` });
   // The item's board is a mill grade, ordered for its jobs; its blank is 23.5 x 63.875 in.
-  const spec = await rpc<{ specNo: string }>(request, "createSpec", {
+  const spec = await rpc.createSpec({
     customerCode: code,
     description: "ZZ sample carton",
     length16ths: 293,
@@ -28,45 +26,43 @@ test("issues a sample's board from a stock sheet chosen as Board decisions choos
     depth16ths: 168,
     blankWidth16ths: 376,
     blankLength16ths: 1022,
-    supplierMaterialId: await millBoard(request),
+    supplierMaterialId: await millBoard(rpc),
   });
-  const machineCode = await createTestMachine(request, { description: "ZZ sample table" });
-  await rpc(request, "setSpecRoute", { specNo: spec.specNo, route: [{ seq: 10, machineCode }] });
+  const machineCode = await createTestMachine(rpc, { description: "ZZ sample table" });
+  await rpc.setSpecRoute({ specNo: spec.specNo, route: [{ seq: 10, machineCode }] });
 
   // A stock sheet in the building, 48 x 64 in: two of the blank out of each.
-  const material = await rpc<{ id: number }>(request, "createMaterial", {
+  const material = await rpc.createMaterial({
     grade: `${code}S`,
     description: "ZZ e2e stock sheet",
   });
-  const sheet = await rpc<{ id: number; partNo: string }>(request, "createPart", {
+  const sheet = await rpc.createPart({
     kind: "board",
     materialId: material.id,
     deckle16ths: 768,
     chop16ths: 1024,
     sheetCost: 1.25,
   });
-  await rpc(request, "adjustStock", {
+  await rpc.adjustStock({
     confirmSharedStock: true,
     partId: sheet.id,
     quantityDelta: 40,
     reasonText: "ZZ e2e board",
   });
 
-  const sample = await rpc<{ id: number }>(request, "createSpecSample", {
+  const sample = await rpc.createSpecSample({
     specNo: spec.specNo,
     quantity: 4,
     dueOn: businessDaysFromToday(7),
   });
-  const made = await rpc<{ job: { woNo: number } | null }>(request, "makeSpecSample", {
+  const made = await rpc.makeSpecSample({
     id: sample.id,
   });
   const woNo = made.job!.woNo;
 
   await page.goto(`/production/${woNo}`);
-  await expect(page.getByRole("heading", { name: `Job ${woNo}` })).toBeVisible({
-    timeout: 30_000,
-  });
-  await expect(page.getByText("Loading…", { exact: true })).toBeHidden({ timeout: 30_000 });
+  await expect(page.getByRole("heading", { name: `Job ${woNo}` })).toBeVisible();
+  await expect(page.getByText("Loading…", { exact: true })).toBeHidden();
   await page.getByRole("button", { name: "Issue material" }).first().click();
   const issue = page.getByRole("dialog", { name: "Issue material" });
 
@@ -102,9 +98,7 @@ test("issues a sample's board from a stock sheet chosen as Board decisions choos
   await expect(issue).toBeHidden();
 
   // Issued to the job as any board is: from the stock sheet, as a substitute.
-  const job = await rpc<{
-    materialIssues: ReadonlyArray<{ partId: number; quantity: number; substitute: boolean }>;
-  }>(request, "getWorksOrder", { woNo });
+  const job = await rpc.getWorksOrder({ woNo });
   expect(job.materialIssues.filter((i) => i.partId === sheet.id)).toEqual([
     expect.objectContaining({ quantity, substitute: true }),
   ]);

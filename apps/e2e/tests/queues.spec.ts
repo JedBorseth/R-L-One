@@ -1,7 +1,8 @@
-import { type APIRequestContext, expect, type Page, test } from "@playwright/test";
-import { pageAs, STAFF_STATE } from "./auth.ts";
+import type { Page } from "@playwright/test";
+import { pageAs } from "./auth.ts";
 import { businessDaysFromToday, businessToday } from "./dates.ts";
-import { createTestMachine, rpc, testCode } from "./print-helpers.ts";
+import { expect, type Rpc, test } from "./fixtures.ts";
+import { createTestMachine, testCode } from "./print-helpers.ts";
 
 /**
  * Whose turn it is (docs/quote-to-invoice-gaps.md, "Across every step", 2.6, 3.8, 4.1, 4.8,
@@ -9,7 +10,7 @@ import { createTestMachine, rpc, testCode } from "./print-helpers.ts";
  * board and the tablet, jobs with no route, bought-in lines to order and credit status on the
  * despatch list. ZZ data only.
  */
-test.use({ storageState: STAFF_STATE, viewport: { width: 1600, height: 1000 } });
+test.use({ viewport: { width: 1600, height: 1000 } });
 test.describe.configure({ timeout: 120_000 });
 
 interface Created {
@@ -22,14 +23,10 @@ interface Created {
 }
 
 /** A ZZ customer with an approved spec (`fields` added to it) and an order line for 1,000. */
-async function newOrder(
-  request: APIRequestContext,
-  fields: Record<string, unknown> = {},
-  label = "Queue",
-) {
+async function newOrder(rpc: Rpc, fields: Record<string, unknown> = {}, label = "Queue") {
   const code = testCode();
-  await rpc(request, "createCustomer", { code, name: `ZZ ${label} ${code}` });
-  const spec = await rpc<{ specNo: string }>(request, "createSpec", {
+  await rpc.createCustomer({ code, name: `ZZ ${label} ${code}` });
+  const spec = await rpc.createSpec({
     customerCode: code,
     description: `ZZ ${label.toLowerCase()} carton`,
     length16ths: 293,
@@ -37,12 +34,12 @@ async function newOrder(
     depth16ths: 168,
     ...fields,
   });
-  await rpc(request, "setSpecQtyBreaks", {
+  await rpc.setSpecQtyBreaks({
     specNo: spec.specNo,
     breaks: [{ quantity: 100, priceEach: 1.5 }],
   });
-  await rpc(request, "setSpecStatus", { specNo: spec.specNo, status: "approved" });
-  const created = await rpc<Created>(request, "createOrderFromSpec", {
+  await rpc.setSpecStatus({ specNo: spec.specNo, status: "approved" });
+  const created = await rpc.createOrderFromSpec({
     specNo: spec.specNo,
     quantity: 1000,
     price: 1.5,
@@ -55,20 +52,20 @@ async function newOrder(
  * A job on mill board from a ZZ mill (none ordered yet), with one operation on a made-up
  * machine.
  */
-async function boardJob(request: APIRequestContext) {
+async function boardJob(rpc: Rpc) {
   const mill = testCode();
-  await rpc(request, "createSupplier", { code: mill, name: `ZZ Mill ${mill}` });
-  const grade = await rpc<{ id: number }>(request, "createMaterial", {
+  await rpc.createSupplier({ code: mill, name: `ZZ Mill ${mill}` });
+  const grade = await rpc.createMaterial({
     grade: `ZZ ${testCode()} C`,
     description: "ZZ e2e board",
   });
-  const price = await rpc<{ id: number }>(request, "upsertSupplierMaterial", {
+  const price = await rpc.upsertSupplierMaterial({
     materialId: grade.id,
     supplierCode: mill,
     bands: [{ fromFt2: 0, toFt2: 99999, pricePerMsf: 100 }],
   });
   const created = await newOrder(
-    request,
+    rpc,
     {
       blankWidth16ths: 293,
       blankLength16ths: 736,
@@ -81,8 +78,8 @@ async function boardJob(request: APIRequestContext) {
   const woNo = created.line.worksOrderNo;
   if (woNo === null) throw new Error("the order line raised no works order");
   const machineCode = `ZZ${created.code.slice(-4)}`;
-  await rpc(request, "createMachine", { code: machineCode, description: "ZZ test press" });
-  const operation = await rpc<{ id: number }>(request, "addJobOperation", {
+  await rpc.createMachine({ code: machineCode, description: "ZZ test press" });
+  const operation = await rpc.addJobOperation({
     woNo,
     seq: 10,
     machineCode,
@@ -91,16 +88,15 @@ async function boardJob(request: APIRequestContext) {
 }
 
 /** Plans an operation for today, or the machine's last working day before it. */
-async function planToday(request: APIRequestContext, operationId: number) {
+async function planToday(rpc: Rpc, operationId: number) {
   const today = businessToday();
   for (let back = 0; back < 10; back++) {
     const day = new Date(`${today}T00:00:00Z`);
     day.setUTCDate(day.getUTCDate() - back);
-    const operations = await rpc<ReadonlyArray<{ id: number; plannedOn: string | null }>>(
-      request,
-      "planOperation",
-      { operationId, plannedOn: day.toISOString().slice(0, 10) },
-    );
+    const operations = await rpc.planOperation({
+      operationId,
+      plannedOn: day.toISOString().slice(0, 10),
+    });
     const plannedOn = operations.find((o) => o.id === operationId)?.plannedOn;
     if (plannedOn && plannedOn <= today) return;
   }
@@ -109,16 +105,11 @@ async function planToday(request: APIRequestContext, operationId: number) {
 
 async function openDashboard(page: Page) {
   await page.goto("/");
-  await expect(page.getByRole("list", { name: "Waiting on you" })).toBeVisible({
-    timeout: 30_000,
-  });
+  await expect(page.getByRole("list", { name: "Waiting on you" })).toBeVisible();
 }
 
-test("the dashboard leads to the orders waiting for an acknowledgement", async ({
-  page,
-  request,
-}) => {
-  const { code, order } = await newOrder(request);
+test("the dashboard leads to the orders waiting for an acknowledgement", async ({ page, rpc }) => {
+  const { code, order } = await newOrder(rpc);
   await openDashboard(page);
 
   await page.getByRole("link", { name: /^Orders to acknowledge: [1-9]/ }).click();
@@ -133,12 +124,12 @@ test("the dashboard leads to the orders waiting for an acknowledgement", async (
   await expect(row).toContainText("Not sent");
 
   // Sent, then the PO changes: the acknowledgement no longer says what the order does.
-  await rpc(request, "markOrderAcknowledgementSent", { orderNo: order.orderNo });
+  await rpc.markOrderAcknowledgementSent({ orderNo: order.orderNo });
   await page.reload();
   await page.getByRole("textbox", { name: "Search" }).fill(code);
   await expect(page.getByText("No orders match")).toBeVisible();
 
-  await rpc(request, "updateSalesOrder", { orderNo: order.orderNo, customerPo: `ZZ-${code}` });
+  await rpc.updateSalesOrder({ orderNo: order.orderNo, customerPo: `ZZ-${code}` });
   await page.reload();
   await page.getByRole("textbox", { name: "Search" }).fill(code);
   await expect(row).toContainText("Changed since sent");
@@ -176,28 +167,28 @@ test("each person sees only the queues they act on", async ({ browser }) => {
   await estimator.context().close();
 });
 
-test("items waiting for approval open filtered", async ({ page, request }) => {
+test("items waiting for approval open filtered", async ({ page, rpc }) => {
   const code = testCode();
-  await rpc(request, "createCustomer", { code, name: `ZZ Item Queue ${code}` });
-  await rpc(request, "createSpec", {
+  await rpc.createCustomer({ code, name: `ZZ Item Queue ${code}` });
+  await rpc.createSpec({
     customerCode: code,
     description: "ZZ pending carton",
     length16ths: 293,
     width16ths: 200,
     depth16ths: 168,
   });
-  const approved = await rpc<{ specNo: string }>(request, "createSpec", {
+  const approved = await rpc.createSpec({
     customerCode: code,
     description: "ZZ approved carton",
     length16ths: 293,
     width16ths: 200,
     depth16ths: 168,
   });
-  await rpc(request, "setSpecQtyBreaks", {
+  await rpc.setSpecQtyBreaks({
     specNo: approved.specNo,
     breaks: [{ quantity: 100, priceEach: 1.5 }],
   });
-  await rpc(request, "setSpecStatus", { specNo: approved.specNo, status: "approved" });
+  await rpc.setSpecStatus({ specNo: approved.specNo, status: "approved" });
 
   await openDashboard(page);
   await page.getByRole("link", { name: /^Items to approve: [1-9]/ }).click();
@@ -207,15 +198,10 @@ test("items waiting for approval open filtered", async ({ page, request }) => {
   await expect(page.getByRole("row").filter({ hasText: "ZZ approved carton" })).toHaveCount(0);
 });
 
-test("a job's board shows on the job, the planning board and the tablet", async ({
-  page,
-  request,
-}) => {
-  const job = await boardJob(request);
+test("a job's board shows on the job, the planning board and the tablet", async ({ page, rpc }) => {
+  const job = await boardJob(rpc);
   await page.goto(`/production/${job.woNo}`);
-  await expect(page.getByRole("heading", { level: 1 })).toContainText("Board to order", {
-    timeout: 30_000,
-  });
+  await expect(page.getByRole("heading", { level: 1 })).toContainText("Board to order");
 
   // On the planning board's drawer while unplanned.
   await page.goto("/planning?layout=calendar");
@@ -227,35 +213,29 @@ test("a job's board shows on the job, the planning board and the tablet", async 
 
   // Ordered, due yesterday: late.
   const yesterday = businessDaysFromToday(-1);
-  const [po] = await rpc<
-    ReadonlyArray<{ poNo: number; lines: ReadonlyArray<{ id: number; quantity: number }> }>
-  >(request, "raiseJobBoardPurchaseOrders", {
+  const [po] = await rpc.raiseJobBoardPurchaseOrders({
     lines: [{ worksOrderNo: job.woNo, supplierCode: job.mill, quantity: 500, dueOn: yesterday }],
   });
   if (!po) throw new Error("no PO was raised");
   await page.goto(`/production/${job.woNo}`);
-  await expect(page.getByRole("heading", { level: 1 })).toContainText("Board late", {
-    timeout: 30_000,
-  });
+  await expect(page.getByRole("heading", { level: 1 })).toContainText("Board late");
 
   // On the tablet once planned for today.
-  await planToday(request, job.operationId);
+  await planToday(rpc, job.operationId);
   await page.goto(`/floor?machine=${job.machineCode}`);
   await expect(
     page
       .getByRole("region", { name: "To run now" })
       .getByRole("button", { name: String(job.woNo) }),
-  ).toContainText("Board late", { timeout: 30_000 });
+  ).toContainText("Board late");
 
   // In and held for the job: the dashboard's "board in, not issued" lists its pallet.
-  await rpc(request, "receiveGoods", {
+  await rpc.receiveGoods({
     poNo: po.poNo,
     lines: [{ poLineId: po.lines[0]!.id, quantity: po.lines[0]!.quantity }],
   });
   await page.goto(`/production/${job.woNo}`);
-  await expect(page.getByRole("heading", { level: 1 })).toContainText("Board in, not issued", {
-    timeout: 30_000,
-  });
+  await expect(page.getByRole("heading", { level: 1 })).toContainText("Board in, not issued");
   await openDashboard(page);
   await page.getByRole("link", { name: /^Board in, not issued: [1-9]/ }).click();
   await expect(page).toHaveURL(/\/stock\/pallets\?boardToIssue=true$/);
@@ -264,12 +244,12 @@ test("a job's board shows on the job, the planning board and the tablet", async 
   await expect(page.getByRole("row").filter({ hasText: String(job.woNo) })).toHaveCount(1);
 });
 
-test("jobs with no route are listed on the planning page", async ({ page, request }) => {
-  const { code, specNo, line } = await newOrder(request, {}, "Route");
+test("jobs with no route are listed on the planning page", async ({ page, rpc }) => {
+  const { code, specNo, line } = await newOrder(rpc, {}, "Route");
   await page.goto("/planning?layout=calendar");
   const list = page.getByRole("table", { name: "Jobs with no route" });
   const row = list.getByRole("row").filter({ hasText: code });
-  await expect(row).toBeVisible({ timeout: 30_000 });
+  await expect(row).toBeVisible();
   await expect(row.getByRole("link", { name: `Item ${specNo}` })).toBeVisible();
   await row.getByRole("link", { name: String(line.worksOrderNo) }).click();
   await expect(page).toHaveURL(new RegExp(`/production/${line.worksOrderNo}$`));
@@ -277,10 +257,10 @@ test("jobs with no route are listed on the planning page", async ({ page, reques
 
 test("a job whose quoted step has no machine waits on the planning page for one", async ({
   page,
-  request,
+  rpc,
 }) => {
   const { code, line } = await newOrder(
-    request,
+    rpc,
     { jobNotes: "Not on the route (no RL One machine): ZZ hand glue" },
     "Choose",
   );
@@ -289,23 +269,20 @@ test("a job whose quoted step has no machine waits on the planning page for one"
     .getByRole("table", { name: "Machine to choose" })
     .getByRole("row")
     .filter({ hasText: code });
-  await expect(row).toContainText("ZZ hand glue", { timeout: 30_000 });
+  await expect(row).toContainText("ZZ hand glue");
   await expect(row.getByRole("link", { name: String(line.worksOrderNo) })).toBeVisible();
 });
 
-test("Planning gives a job with no route its steps, and its item too", async ({
-  browser,
-  request,
-}) => {
-  const { code, specNo, line } = await newOrder(request, {}, "Steps");
-  const other = await rpc<{ line: { worksOrderNo: number } }>(request, "createOrderFromSpec", {
+test("Planning gives a job with no route its steps, and its item too", async ({ browser, rpc }) => {
+  const { code, specNo, line } = await newOrder(rpc, {}, "Steps");
+  const other = await rpc.createOrderFromSpec({
     specNo,
     quantity: 500,
     price: 1.5,
     dueOn: businessDaysFromToday(20),
   });
-  const first = await createTestMachine(request, { description: "ZZ steps press", runSpeed: 1000 });
-  const second = await createTestMachine(request, { description: "ZZ steps gluer" });
+  const first = await createTestMachine(rpc, { description: "ZZ steps press", runSpeed: 1000 });
+  const second = await createTestMachine(rpc, { description: "ZZ steps gluer" });
   // As Production / Planning, who may not edit items: the route is theirs to set.
   const page = await pageAs(browser, ["production"]);
   try {
@@ -327,49 +304,39 @@ test("Planning gives a job with no route its steps, and its item too", async ({
     ).not.toBeChecked();
     await dialog.getByRole("button", { name: "Save steps" }).click();
     await expect(dialog).toHaveCount(0);
-    await expect(row.filter({ hasText: String(line.worksOrderNo) })).toHaveCount(0, {
-      timeout: 30_000,
-    });
+    await expect(row.filter({ hasText: String(line.worksOrderNo) })).toHaveCount(0);
   } finally {
     await page.context().close();
   }
-  const steps = await rpc<{ operations: ReadonlyArray<{ machineCode: string }> }>(
-    request,
-    "getWorksOrder",
-    { woNo: line.worksOrderNo },
-  );
+  const steps = await rpc.getWorksOrder({ woNo: line.worksOrderNo });
   expect(steps.operations.map((o) => o.machineCode)).toEqual([first, second]);
-  const left = await rpc<{ operations: ReadonlyArray<unknown> }>(request, "getWorksOrder", {
+  const left = await rpc.getWorksOrder({
     woNo: other.line.worksOrderNo,
   });
   expect(left.operations).toEqual([]);
-  const item = await rpc<{ route: ReadonlyArray<{ machineCode: string }> }>(request, "getSpec", {
+  const item = await rpc.getSpec({
     specNo,
   });
   expect(item.route.map((o) => o.machineCode)).toEqual([first, second]);
 });
 
-test("bought-in order lines are ordered from the buyer's list", async ({ page, request }) => {
+test("bought-in order lines are ordered from the buyer's list", async ({ page, rpc }) => {
   const { code, order, line, specNo } = await newOrder(
-    request,
+    rpc,
     { boughtIn: true, boughtInType: "receive_to_stock" },
     "Bought",
   );
   const supplier = testCode();
   const supplierName = `ZZ Tray Maker ${supplier}`;
-  await rpc(request, "createSupplier", { code: supplier, name: supplierName });
-  await rpc(request, "upsertSupplierPartPrice", {
+  await rpc.createSupplier({ code: supplier, name: supplierName });
+  await rpc.upsertSupplierPartPrice({
     supplierCode: supplier,
     partId: line.partId,
     price: 0.85,
     supplierRef: "ZZ-TRAY",
   });
 
-  const toOrder = await rpc<ReadonlyArray<{ salesOrderLineId: number; partNo: string }>>(
-    request,
-    "listBoughtInLinesToOrder",
-    {},
-  );
+  const toOrder = await rpc.listBoughtInLinesToOrder({});
   const partNo = toOrder.find((l) => l.salesOrderLineId === line.id)?.partNo;
   if (!partNo) throw new Error(`item ${specNo}'s line is not on the bought-in list`);
 
@@ -378,7 +345,7 @@ test("bought-in order lines are ordered from the buyer's list", async ({ page, r
   await page.goto("/board-to-order#bought-in");
   const lines = page.getByRole("region", { name: "Bought-in order lines" });
   const row = lines.getByRole("row").filter({ hasText: `${order.orderNo}/1` });
-  await expect(row).toBeVisible({ timeout: 30_000 });
+  await expect(row).toBeVisible();
   await expect(row).toContainText(partNo);
   await expect(row).toContainText(`ZZ Bought ${code}`);
   const what = `${partNo} on order ${order.orderNo}/1`;
@@ -395,39 +362,36 @@ test("bought-in order lines are ordered from the buyer's list", async ({ page, r
   await expect(row).toHaveCount(0);
 });
 
-test("the shipping list shows a customer on stop before anyone ships", async ({
-  page,
-  request,
-}) => {
-  const { code, line } = await newOrder(request, {}, "Stop");
-  await rpc(request, "adjustStock", {
+test("the shipping list shows a customer on stop before anyone ships", async ({ page, rpc }) => {
+  const { code, line } = await newOrder(rpc, {}, "Stop");
+  await rpc.adjustStock({
     confirmSharedStock: true,
     partId: line.partId,
     quantityDelta: 1000,
     reasonText: "ZZ e2e stock",
   });
-  await rpc(request, "updateCustomer", { code, creditStatus: "on_stop" });
+  await rpc.updateCustomer({ code, creditStatus: "on_stop" });
 
   await page.goto("/despatch");
   await page.getByPlaceholder("Search lines…").fill(code);
   const row = page.getByRole("row").filter({ hasText: code });
-  await expect(row).toContainText("On stop", { timeout: 30_000 });
+  await expect(row).toContainText("On stop");
   await expect(row.getByRole("checkbox", { name: /Select line/ })).toBeDisabled();
 });
 
 test("sundry POs not sent open from the dashboard and drop off once marked sent", async ({
   page,
-  request,
+  rpc,
 }) => {
   const supplierCode = testCode();
-  await rpc(request, "createSupplier", { code: supplierCode, name: `ZZ Sundries ${supplierCode}` });
-  const po = await rpc<{ poNo: number }>(request, "createPurchaseOrder", {
+  await rpc.createSupplier({ code: supplierCode, name: `ZZ Sundries ${supplierCode}` });
+  const po = await rpc.createPurchaseOrder({
     type: "sundry",
     supplierCode,
     lines: [{ description: "ZZ packing tape", quantity: 12, unitCode: "EAC", price: 1 }],
   });
 
-  await rpc(request, "setMyDashboard", { dashboard: "purchasing", panels: null });
+  await rpc.setMyDashboard({ dashboard: "purchasing", panels: null });
   await page.goto("/?dashboard=purchasing");
   const queues = page.getByRole("list", { name: "Waiting on you" });
   await queues
@@ -437,14 +401,13 @@ test("sundry POs not sent open from the dashboard and drop off once marked sent"
   const listUrl = page.url();
   await page.getByRole("textbox", { name: "Search" }).fill(String(po.poNo));
   const row = page.getByRole("row").filter({ hasText: String(po.poNo) });
-  await expect(row).toContainText("Sundry", { timeout: 30_000 });
+  await expect(row).toContainText("Sundry");
   await expect(row).toContainText("Not sent");
 
   // Marked as sent from its page, it leaves the list.
   await row.click();
   await expect(page.getByRole("heading", { name: new RegExp(`^PO ${po.poNo}`) })).toContainText(
     "Not sent",
-    { timeout: 30_000 },
   );
   await page.getByRole("button", { name: "Mark as sent" }).click();
   const dialog = page.getByRole("dialog", { name: `Mark PO ${po.poNo} as sent` });
@@ -456,5 +419,5 @@ test("sundry POs not sent open from the dashboard and drop off once marked sent"
 
   await page.goto(listUrl);
   await page.getByRole("textbox", { name: "Search" }).fill(String(po.poNo));
-  await expect(page.getByText("No matching purchase orders")).toBeVisible({ timeout: 30_000 });
+  await expect(page.getByText("No matching purchase orders")).toBeVisible();
 });

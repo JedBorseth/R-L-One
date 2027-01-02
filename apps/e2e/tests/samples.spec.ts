@@ -1,37 +1,16 @@
-import { type APIRequestContext, expect, test } from "@playwright/test";
-import { STAFF_STATE } from "./auth.ts";
 import { businessDaysFromToday } from "./dates.ts";
+import { expect, type Rpc, test } from "./fixtures.ts";
 import { downloadPdf, squashed } from "./pdf-text.ts";
 import { testCode } from "./test-codes.ts";
 
 // Wide enough that neither samples table leaves out who asked, the job's progress or the reply.
-test.use({ storageState: STAFF_STATE, viewport: { width: 2200, height: 1000 } });
-
-/** Calls a staff RPC with the signed-in cookies and returns its success value. */
-async function rpc<A = unknown>(
-  request: APIRequestContext,
-  tag: string,
-  payload: unknown,
-): Promise<A> {
-  const response = await request.post("/rpc", {
-    headers: { "content-type": "application/json" },
-    data: { _tag: "Request", id: "1", tag, payload, headers: [] },
-  });
-  const body = await response.text();
-  const messages = JSON.parse(body) as Array<{
-    _tag: string;
-    exit?: { _tag: string; value?: unknown };
-  }>;
-  const exit = messages.find((m) => m._tag === "Exit")?.exit;
-  if (exit?._tag !== "Success") throw new Error(`${tag} failed: ${body}`);
-  return exit.value as A;
-}
+test.use({ viewport: { width: 2200, height: 1000 } });
 
 /** A made-up customer with one spec. */
-async function newSpec(request: APIRequestContext) {
+async function newSpec(rpc: Rpc) {
   const code = testCode();
-  await rpc(request, "createCustomer", { code, name: `ZZ Samples ${code}` });
-  const spec = await rpc<{ specNo: string }>(request, "createSpec", {
+  await rpc.createCustomer({ code, name: `ZZ Samples ${code}` });
+  const spec = await rpc.createSpec({
     customerCode: code,
     description: `ZZ sample item ${code}`,
     customerRef: `REF-${code}`,
@@ -44,16 +23,16 @@ async function newSpec(request: APIRequestContext) {
 
 test("a new sample on a customer's page offers only their items, and on a phone its buttons fit", async ({
   page,
-  request,
+  rpc,
 }) => {
-  const { code, specNo } = await newSpec(request);
-  const other = await newSpec(request);
-  await rpc(request, "createSpecSample", { specNo, requestedOn: businessDaysFromToday(0) });
+  const { code, specNo } = await newSpec(rpc);
+  const other = await newSpec(rpc);
+  await rpc.createSpecSample({ specNo, requestedOn: businessDaysFromToday(0) });
   await page.setViewportSize({ width: 390, height: 844 });
   await page.goto(`/customers/${code}?tab=samples`);
   const reply = page.getByRole("button", { name: /Record reply/ });
   for (const button of [page.getByRole("button", { name: /^Make sample/ }), reply]) {
-    await expect(button).toBeInViewport({ ratio: 1, timeout: 30_000 });
+    await expect(button).toBeInViewport({ ratio: 1 });
   }
 
   await page.getByRole("button", { name: "New sample", exact: true }).click();
@@ -67,9 +46,9 @@ test("a new sample on a customer's page offers only their items, and on a phone 
 
 test("requests a sample from the samples list and records the customer's approval", async ({
   page,
-  request,
+  rpc,
 }) => {
-  const { code, specNo } = await newSpec(request);
+  const { code, specNo } = await newSpec(rpc);
   const due = businessDaysFromToday(7);
 
   await page.goto(`/samples?customer=${code}`);
@@ -115,15 +94,15 @@ test("requests a sample from the samples list and records the customer's approva
 
 test("picks an approved item for a sample only once approved items are included", async ({
   page,
-  request,
+  rpc,
 }) => {
-  const { code, specNo } = await newSpec(request);
+  const { code, specNo } = await newSpec(rpc);
   // An item needs a price on every quantity break before it is approved.
-  await rpc(request, "setSpecQtyBreaks", {
+  await rpc.setSpecQtyBreaks({
     specNo,
     breaks: [{ quantity: 100, priceEach: 1.5 }],
   });
-  await rpc(request, "setSpecStatus", { specNo, status: "approved" });
+  await rpc.setSpecStatus({ specNo, status: "approved" });
 
   await page.goto(`/samples?customer=${code}`);
   await expect(page.getByText("No samples match.")).toBeVisible();
@@ -185,8 +164,8 @@ test("picks an approved item for a sample only once approved items are included"
   await expect(includeApproved).toHaveCount(0);
 });
 
-test("requests a sample on the item page and records a rejection", async ({ page, request }) => {
-  const { specNo } = await newSpec(request);
+test("requests a sample on the item page and records a rejection", async ({ page, rpc }) => {
+  const { specNo } = await newSpec(rpc);
 
   await page.goto(`/specs/${specNo}?tab=samples`);
   const panel = page.locator("section").filter({
@@ -221,10 +200,10 @@ test("requests a sample on the item page and records a rejection", async ({ page
 
 test("changes a pending sample request and shows the item's reference and size", async ({
   page,
-  request,
+  rpc,
 }) => {
-  const { code, specNo } = await newSpec(request);
-  await rpc(request, "createSpecSample", { specNo, quantity: 2, requestedBy: "ZZ Rep" });
+  const { code, specNo } = await newSpec(rpc);
+  await rpc.createSpecSample({ specNo, quantity: 2, requestedBy: "ZZ Rep" });
   const due = businessDaysFromToday(9);
 
   await page.goto(`/samples?customer=${code}`);
@@ -264,37 +243,37 @@ test("changes a pending sample request and shows the item's reference and size",
 
 test("makes a requested sample on a job of its own, and nothing goes into stock", async ({
   page,
-  request,
+  rpc,
 }) => {
   test.slow();
   const code = testCode();
   const machineCode = `ZZ${code.slice(-4)}`;
   const operator = `ZZOP${code.slice(-4)}`;
-  const material = await rpc<{ id: number }>(request, "createMaterial", {
+  const material = await rpc.createMaterial({
     grade: `${code}B`,
     description: "ZZ e2e sample board",
   });
-  const sheet = await rpc<{ id: number }>(request, "createPart", {
+  const sheet = await rpc.createPart({
     kind: "board",
     materialId: material.id,
     deckle16ths: 480,
     chop16ths: 960,
     sheetCost: 1.25,
   });
-  const pallet = await rpc<{ id: number }>(request, "adjustStock", {
+  const pallet = await rpc.adjustStock({
     confirmSharedStock: true,
     partId: sheet.id,
     quantityDelta: 50,
     reasonText: "ZZ e2e board",
   });
-  await rpc(request, "createMachine", { code: machineCode, description: "ZZ sample table" });
-  await rpc(request, "upsertReferenceCode", {
+  await rpc.createMachine({ code: machineCode, description: "ZZ sample table" });
+  await rpc.upsertReferenceCode({
     kind: "operator",
     code: operator,
     description: `ZZ Operator ${code}`,
   });
-  const { specNo, code: customer } = await newSpec(request);
-  await rpc(request, "createSpecSample", {
+  const { specNo, code: customer } = await newSpec(rpc);
+  await rpc.createSpecSample({
     specNo,
     quantity: 4,
     dueOn: businessDaysFromToday(7),
@@ -302,7 +281,7 @@ test("makes a requested sample on a job of its own, and nothing goes into stock"
   });
 
   // A second address, not the account's default: the sample still goes to the account's own.
-  await rpc(request, "createDeliveryAddress", {
+  await rpc.createDeliveryAddress({
     customerCode: customer,
     name: "ZZ Other Warehouse",
     addressLines: ["7 ZZ Way"],
@@ -317,8 +296,8 @@ test("makes a requested sample on a job of its own, and nothing goes into stock"
   await make.click();
   await expect(page.getByText(/It still needs a route, a board and a sheet size/)).toBeVisible();
 
-  await rpc(request, "updateSpecVersion", { specNo, stockBoardPartId: sheet.id });
-  await rpc(request, "setSpecRoute", { specNo, route: [{ seq: 10, machineCode }] });
+  await rpc.updateSpecVersion({ specNo, stockBoardPartId: sheet.id });
+  await rpc.setSpecRoute({ specNo, route: [{ seq: 10, machineCode }] });
   await page.goto(`/specs/${specNo}?tab=samples`);
   const panel = page.locator("section").filter({
     has: page.getByRole("heading", { name: "Samples", exact: true }),
@@ -330,7 +309,7 @@ test("makes a requested sample on a job of its own, and nothing goes into stock"
 
   // The job says what it is, on its page and on its sheet.
   await panelRow.getByRole("link", { name: /^\d+$/ }).click();
-  await expect(page.getByText("Loading…", { exact: true })).toBeHidden({ timeout: 30_000 });
+  await expect(page.getByText("Loading…", { exact: true })).toBeHidden();
   await expect(page.getByText("Sample 1", { exact: true }).first()).toBeVisible();
   await expect(page.getByText("ZZ two plain, two printed")).toBeVisible();
   const woNo = Number(new URL(page.url()).pathname.split("/").at(-1));
@@ -340,10 +319,10 @@ test("makes a requested sample on a job of its own, and nothing goes into stock"
   expect(docket).toContain(squashed("not for stock. ZZ two plain, two printed"));
 
   // Made like any job: board issued, then its last step booked complete.
-  await rpc(request, "issueMaterial", { woNo, palletId: pallet.id, quantity: 4 });
-  const job = await rpc<{ operations: Array<{ id: number }> }>(request, "getWorksOrder", { woNo });
+  await rpc.issueMaterial({ woNo, palletId: pallet.id, quantity: 4 });
+  const job = await rpc.getWorksOrder({ woNo });
   await page.goto(`/production/${woNo}`);
-  await rpc(request, "bookProduction", {
+  await rpc.bookProduction({
     operationId: job.operations[0]!.id,
     goodQty: 4,
     runHours: 0.5,

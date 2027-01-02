@@ -1,24 +1,17 @@
-import { expect, test } from "@playwright/test";
-import { STAFF_STATE } from "./auth.ts";
 import { businessDaysFromToday, businessToday, shownDate } from "./dates.ts";
+import { expect, test } from "./fixtures.ts";
 import { downloadPdf, squashed } from "./pdf-text.ts";
-import { newJob, rpc } from "./print-helpers.ts";
-
-/**
- * A job marked rush says so wherever it is worked on, and a date we move keeps the day first
- * promised with why and whether the customer knows. Made-up ZZ data only.
- */
-test.use({ storageState: STAFF_STATE });
+import { newJob } from "./print-helpers.ts";
 
 /** Another screen's change can take a moment to arrive. */
 const CATCH_UP = { timeout: 30_000 };
 
 test("a job marked rush shows it on its order, the plan and its job sheet", async ({
   page,
-  request,
+  rpc,
 }) => {
   test.slow();
-  const { woNo, orderNo, machineCode } = await newJob(request);
+  const { woNo, orderNo, machineCode } = await newJob(rpc);
 
   await page.goto(`/production/${woNo}`);
   await page.getByRole("button", { name: "More actions" }).click();
@@ -37,11 +30,11 @@ test("a job marked rush shows it on its order, the plan and its job sheet", asyn
   ).toContainText("Rush", CATCH_UP);
 
   // And on the lanes, the layout Planning opens in.
-  const job = await rpc<{ operations: ReadonlyArray<{ id: number }> }>(request, "getWorksOrder", {
+  const job = await rpc.getWorksOrder({
     woNo,
   });
   const operationId = job.operations[0]!.id;
-  await rpc(request, "planOperation", { operationId, plannedOn: businessDaysFromToday(3) });
+  await rpc.planOperation({ operationId, plannedOn: businessDaysFromToday(3) });
   await page.goto("/planning");
   await expect(
     page
@@ -56,9 +49,9 @@ test("a job marked rush shows it on its order, the plan and its job sheet", asyn
 
 test("a date we move keeps the promise, says why, and records telling the customer", async ({
   page,
-  request,
+  rpc,
 }) => {
-  const { woNo, orderNo } = await newJob(request);
+  const { woNo, orderNo } = await newJob(rpc);
   const promised = businessDaysFromToday(10);
   const later = businessDaysFromToday(15);
 
@@ -102,9 +95,9 @@ test("a date we move keeps the promise, says why, and records telling the custom
   await expect(notice).toContainText("Customer told");
 });
 
-test("a job's CAD is marked ready on its page and shows on the plan", async ({ page, request }) => {
+test("a job's CAD is marked ready on its page and shows on the plan", async ({ page, rpc }) => {
   test.slow();
-  const { woNo } = await newJob(request);
+  const { woNo } = await newJob(rpc);
 
   await page.goto(`/production/${woNo}`);
   await expect(page.getByText("Not marked ready")).toBeVisible();

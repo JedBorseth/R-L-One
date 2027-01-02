@@ -1,12 +1,13 @@
-import { expect, type Page, test } from "@playwright/test";
-import { pageAs, STAFF_STATE } from "./auth.ts";
+import type { Page } from "@playwright/test";
+import { pageAs } from "./auth.ts";
 import { businessDaysFromToday } from "./dates.ts";
+import { expect, test } from "./fixtures.ts";
 import { downloadPdf, squashed } from "./pdf-text.ts";
-import { millBoard, newJob, printCount, rpc, stubPrint, testCode } from "./print-helpers.ts";
+import { millBoard, newJob, printCount, stubPrint, testCode } from "./print-helpers.ts";
 
 // Wide enough for every column of the lines: a narrower screen leaves some out.
 const WIDE = { width: 1920, height: 900 };
-test.use({ storageState: STAFF_STATE, viewport: WIDE });
+test.use({ viewport: WIDE });
 
 /** The order's line 1 row on its Lines panel. */
 const lineRow = (page: Page) =>
@@ -14,10 +15,10 @@ const lineRow = (page: Page) =>
 
 test("an order line shows its job's progress and job sheet, and prints it like the job page", async ({
   page,
-  request,
+  rpc,
 }) => {
-  const { orderNo, woNo } = await newJob(request, {
-    supplierMaterialId: await millBoard(request),
+  const { orderNo, woNo } = await newJob(rpc, {
+    supplierMaterialId: await millBoard(rpc),
   });
   await stubPrint(page);
   await page.goto(`/orders/${orderNo}`);
@@ -72,9 +73,9 @@ test("an order line shows its job's progress and job sheet, and prints it like t
 
 test("sales can view an order's job sheet but not print it to the floor", async ({
   browser,
-  request,
+  rpc,
 }) => {
-  const { orderNo, woNo } = await newJob(request);
+  const { orderNo, woNo } = await newJob(rpc);
   const page = await pageAs(browser, ["sales"]);
   try {
     await page.setViewportSize(WIDE);
@@ -100,29 +101,26 @@ test("sales can view an order's job sheet but not print it to the floor", async 
 
 test("an order's job sheets print together in line order, and its pallets print under each item", async ({
   page,
-  request,
+  rpc,
 }) => {
   const code = testCode();
-  await rpc(request, "createCustomer", { code, name: `ZZ Sheets ${code}` });
+  await rpc.createCustomer({ code, name: `ZZ Sheets ${code}` });
   const item = async (description: string, design: Record<string, unknown> = {}) => {
-    const { specNo } = await rpc<{ specNo: string }>(request, "createSpec", {
+    const { specNo } = await rpc.createSpec({
       customerCode: code,
       description,
       palletQty: 250,
       ...design,
     });
-    await rpc(request, "setSpecQtyBreaks", {
+    await rpc.setSpecQtyBreaks({
       specNo,
       breaks: [{ quantity: 500, priceEach: 1.5 }],
     });
-    await rpc(request, "setSpecStatus", { specNo, status: "approved" });
+    await rpc.setSpecStatus({ specNo, status: "approved" });
     return { specNo, quantity: 500, palletPrice: 12, dueOn: businessDaysFromToday(10) };
   };
   // The pad first: sheets picked elsewhere print grouped by docket type, boxes before pads.
-  const { orderNo, lines } = await rpc<{
-    orderNo: number;
-    lines: ReadonlyArray<{ worksOrderNo: number }>;
-  }>(request, "enterSalesOrder", {
+  const { orderNo, lines } = await rpc.enterSalesOrder({
     customerCode: code,
     lines: [await item("ZZ divider pad", { dieCut: true }), await item("ZZ shipper box")],
   });
@@ -135,7 +133,7 @@ test("an order's job sheets print together in line order, and its pallets print 
     page.getByRole("heading", { name: `Job sheets for order ${orderNo}` }),
   ).toBeVisible();
   // It prints by itself, and marks each job as printing it singly does.
-  await expect(page.getByText("2 job sheets marked printed")).toBeVisible({ timeout: 30_000 });
+  await expect(page.getByText("2 job sheets marked printed")).toBeVisible();
   await expect.poll(() => printCount(page)).toBe(1);
   const { pages } = await downloadPdf(page);
   expect(pages).toHaveLength(2);

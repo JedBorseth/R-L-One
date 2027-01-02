@@ -1,16 +1,12 @@
-import { expect, test } from "@playwright/test";
-import { STAFF_STATE } from "./auth.ts";
-import { rpc } from "./print-helpers.ts";
+import { expect, test } from "./fixtures.ts";
 import { newCustomer } from "./quotes-helpers.ts";
 import { testCode } from "./test-codes.ts";
 
-test.use({ storageState: STAFF_STATE });
-
 /** The record of changes (docs/change-history.md): an edit shows in the record's History. */
-test("shows who changed a customer, and the field before and after", async ({ page }) => {
-  const { code, name } = await newCustomer(page.request);
+test("shows who changed a customer, and the field before and after", async ({ page, rpc }) => {
+  const { code, name } = await newCustomer(rpc);
   await page.goto(`/customers/${code}`);
-  await expect(page.getByRole("heading", { level: 1, name })).toBeVisible({ timeout: 15_000 });
+  await expect(page.getByRole("heading", { level: 1, name })).toBeVisible();
 
   await page.getByRole("button", { name: "Edit" }).click();
   const edit = page.getByRole("dialog", { name: new RegExp(`Edit ${name}`) });
@@ -34,13 +30,11 @@ test("shows who changed a customer, and the field before and after", async ({ pa
   await expect(entries.last()).toContainText("Created customer");
 });
 
-test("shows what was changed and removed on a Setup screen", async ({ page }) => {
+test("shows what was changed and removed on a Setup screen", async ({ page, rpc }) => {
   const name = testCode("H", 10);
   await page.goto("/setup/item-flags");
   // The flags list in the browser only: once they show, React has hydrated and New flag works.
-  await expect(page.getByRole("button", { name: /^Edit / }).first()).toBeVisible({
-    timeout: 15_000,
-  });
+  await expect(page.getByRole("button", { name: /^Edit / }).first()).toBeVisible();
   await page.getByRole("button", { name: "New flag" }).click();
   const add = page.getByRole("dialog", { name: "New flag" });
   await add.getByLabel("Name").fill(name);
@@ -48,12 +42,8 @@ test("shows what was changed and removed on a Setup screen", async ({ page }) =>
   await add.getByRole("button", { name: "Add flag" }).click();
   await expect(add).toBeHidden();
   // Taken away again, so other tests never see it: History still says it was there.
-  const { flags } = await rpc<{ flags: ReadonlyArray<{ id: number; name: string }> }>(
-    page.request,
-    "listItemFlags",
-    null,
-  );
-  await rpc(page.request, "deleteItemFlag", { id: flags.find((f) => f.name === name)!.id });
+  const { flags } = await rpc.listItemFlags(null);
+  await rpc.deleteItemFlag({ id: flags.find((f) => f.name === name)!.id });
 
   await page.getByRole("button", { name: "History", exact: true }).click();
   const history = page.getByRole("dialog", { name: "History" });

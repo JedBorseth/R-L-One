@@ -1,8 +1,8 @@
-import { type APIRequestContext, expect, type Page, test } from "@playwright/test";
-import { STAFF_STATE } from "./auth.ts";
+import type { Page } from "@playwright/test";
 import { businessDaysFromToday } from "./dates.ts";
+import { expect, type Rpc, test } from "./fixtures.ts";
 import { downloadPdf } from "./pdf-text.ts";
-import { newJob, rpc } from "./print-helpers.ts";
+import { newJob } from "./print-helpers.ts";
 import { newTaxCode, testCode } from "./quotes-helpers.ts";
 
 /**
@@ -10,7 +10,7 @@ import { newTaxCode, testCode } from "./quotes-helpers.ts";
  * and the commercial invoice a BOL to the US prints with (docs/sales.md, docs/transport.md).
  */
 
-test.use({ storageState: STAFF_STATE, viewport: { width: 1800, height: 1100 } });
+test.use({ viewport: { width: 1800, height: 1100 } });
 test.describe.configure({ timeout: 120_000 });
 
 interface SavedOrder {
@@ -25,8 +25,8 @@ interface SavedOrder {
 const line = (page: Page, n: number) =>
   page.getByRole("region", { name: `Line ${n}`, exact: true });
 
-const orderableItem = async (request: APIRequestContext, customerCode: string, what: string) => {
-  const { specNo } = await rpc<{ specNo: string }>(request, "createSpec", {
+const orderableItem = async (rpc: Rpc, customerCode: string, what: string) => {
+  const { specNo } = await rpc.createSpec({
     customerCode,
     description: what,
     priceUnitCode: "EAC",
@@ -34,19 +34,19 @@ const orderableItem = async (request: APIRequestContext, customerCode: string, w
     width16ths: 200,
     depth16ths: 168,
   });
-  await rpc(request, "setSpecQtyBreaks", {
+  await rpc.setSpecQtyBreaks({
     specNo,
     breaks: [{ quantity: 500, totalCostPer1000: 1300, priceEach: 2 }],
   });
-  await rpc(request, "setSpecStatus", { specNo, status: "approved" });
+  await rpc.setSpecStatus({ specNo, status: "approved" });
   return specNo;
 };
 
-test("repeats two of an order's lines, one to a ship-to of its own", async ({ page, request }) => {
+test("repeats two of an order's lines, one to a ship-to of its own", async ({ page, rpc }) => {
   const code = testCode();
-  const { code: taxCode } = await newTaxCode(request);
-  await rpc(request, "createCustomer", { code, name: `ZZ Repeat ${code}`, taxCode });
-  const depot = await rpc<{ id: number }>(request, "createDeliveryAddress", {
+  const { code: taxCode } = await newTaxCode(rpc);
+  await rpc.createCustomer({ code, name: `ZZ Repeat ${code}`, taxCode });
+  const depot = await rpc.createDeliveryAddress({
     customerCode: code,
     name: "ZZ North Depot",
     addressLines: ["9 ZZ Yard"],
@@ -56,16 +56,16 @@ test("repeats two of an order's lines, one to a ship-to of its own", async ({ pa
   const lines: Array<{ specNo: string; quantity: number; price: number; dueOn: string }> = [];
   for (const name of names) {
     lines.push({
-      specNo: await orderableItem(request, code, name),
+      specNo: await orderableItem(rpc, code, name),
       quantity: 500,
       price: 2,
       dueOn: businessDaysFromToday(10),
     });
   }
-  const first = await rpc<SavedOrder>(request, "enterSalesOrder", { customerCode: code, lines });
+  const first = await rpc.enterSalesOrder({ customerCode: code, lines });
 
   // The first item has gone up since, so its repeat does too.
-  await rpc(request, "setSpecQtyBreaks", {
+  await rpc.setSpecQtyBreaks({
     specNo: lines[0]!.specNo,
     breaks: [{ quantity: 500, totalCostPer1000: 1300, priceEach: 2.2 }],
   });
@@ -94,7 +94,7 @@ test("repeats two of an order's lines, one to a ship-to of its own", async ({ pa
   const heading = page.getByRole("heading", { level: 1, name: /Order \d+ entered/ });
   await expect(heading).toBeVisible();
   const orderNo = Number(/\d+/.exec((await heading.textContent()) ?? "")?.[0]);
-  const order = await rpc<SavedOrder>(request, "getSalesOrder", { orderNo });
+  const order = await rpc.getSalesOrder({ orderNo });
   expect(
     order.lines.map((l) => [l.quantity, l.price, l.shipTo?.deliveryAddressId ?? null]),
   ).toEqual([
@@ -108,10 +108,10 @@ test("repeats two of an order's lines, one to a ship-to of its own", async ({ pa
   );
 });
 
-test("prints a commercial invoice with a BOL to the US", async ({ page }) => {
-  const { code, woNo, specNo } = await newJob(page.request);
-  await rpc(page.request, "bookToStock", { woNo, quantity: 400 });
-  const site = await rpc<{ id: number }>(page.request, "createDeliveryAddress", {
+test("prints a commercial invoice with a BOL to the US", async ({ page, rpc }) => {
+  const { code, woNo, specNo } = await newJob(rpc);
+  await rpc.bookToStock({ woNo, quantity: 400 });
+  const site = await rpc.createDeliveryAddress({
     customerCode: code,
     name: "ZZ Border Warehouse",
     addressLines: ["9 ZZ Yard"],
@@ -128,11 +128,7 @@ test("prints a commercial invoice with a BOL to the US", async ({ page }) => {
   await expect(page.getByTestId("spec-hs-code")).toHaveText("4819.10");
   await expect(page.getByTestId("spec-origin")).toHaveText("Canada");
 
-  const [ready] = await rpc<ReadonlyArray<{ salesOrderLineId: number; orderNo: number }>>(
-    page.request,
-    "listDespatchableLines",
-    { customerCode: code },
-  );
+  const [ready] = await rpc.listDespatchableLines({ customerCode: code });
   if (!ready) throw new Error("the job's order line is not ready to ship");
 
   // The line goes to the US from the order's own page.
@@ -146,14 +142,10 @@ test("prints a commercial invoice with a BOL to the US", async ({ page }) => {
   await expect(details).toBeHidden();
   await expect(page.getByText("Cross-border").first()).toBeVisible();
 
-  const bol = await rpc<{ despatchNo: number; invoiceNo: number; deliveryAddressId: number }>(
-    page.request,
-    "createDespatch",
-    {
-      customerCode: code,
-      lines: [{ salesOrderLineId: ready.salesOrderLineId, quantity: 400 }],
-    },
-  );
+  const bol = await rpc.createDespatch({
+    customerCode: code,
+    lines: [{ salesOrderLineId: ready.salesOrderLineId, quantity: 400 }],
+  });
   expect(bol.deliveryAddressId).toBe(site.id);
 
   await page.goto(`/despatches/${bol.despatchNo}/print`);

@@ -1,28 +1,28 @@
-import { expect, type Page, test } from "@playwright/test";
-import { STAFF_STATE } from "./auth.ts";
-import { rpc, testCode } from "./quotes-helpers.ts";
+import type { Page } from "@playwright/test";
+import { expect, type Rpc, test } from "./fixtures.ts";
+import { testCode } from "./quotes-helpers.ts";
 
 // Wide enough for every column: a narrower list leaves out its reference columns.
-test.use({ storageState: STAFF_STATE, viewport: { width: 1920, height: 900 } });
+test.use({ viewport: { width: 1920, height: 900 } });
 // The pages load several lists; a cold dev server can take a while.
 test.describe.configure({ timeout: 120_000 });
 
 /** A made-up customer with a delivery address and one part with a default price. */
-async function customerWithDepot(request: Parameters<typeof rpc>[0]) {
+async function customerWithDepot(rpc: Rpc) {
   const code = testCode();
-  await rpc(request, "createCustomer", { code, name: `ZZ Deliver-to ${code}` });
-  const depot = await rpc<{ id: number; number: number }>(request, "createDeliveryAddress", {
+  await rpc.createCustomer({ code, name: `ZZ Deliver-to ${code}` });
+  const depot = await rpc.createDeliveryAddress({
     customerCode: code,
     name: "ZZ Depot",
     addressLines: ["5 ZZ Dock Road"],
   });
   const partNo = `ZZE2E-${testCode(8)}`;
-  const part = await rpc<{ id: number }>(request, "createPart", {
+  const part = await rpc.createPart({
     kind: "other",
     partNo,
     description: "ZZ e2e tray",
   });
-  await rpc(request, "setCustomerPriceBands", {
+  await rpc.setCustomerPriceBands({
     customerCode: code,
     partId: part.id,
     description: "ZZ e2e tray",
@@ -40,14 +40,14 @@ const listRow = (page: Page, partNo: string, deliverTo: string) =>
 
 test("sets a deliver-to price from the price list and edits it from the address", async ({
   page,
-  request,
+  rpc,
 }) => {
-  const { code, partNo, depot } = await customerWithDepot(request);
+  const { code, partNo, depot } = await customerWithDepot(rpc);
   const depotLabel = `#${depot.number} ZZ Depot`;
 
   await page.goto(`/prices?customer=${code}`);
   const defaultRow = listRow(page, partNo, "Default");
-  await expect(defaultRow).toContainText("$2.000 at any quantity", { timeout: 30_000 });
+  await expect(defaultRow).toContainText("$2.000 at any quantity");
   await defaultRow.getByRole("button", { name: `Deliver-to price for ${partNo}` }).click();
 
   const dialog = page.getByRole("dialog", { name: `Deliver-to price for ${partNo}` });
@@ -85,12 +85,9 @@ test("sets a deliver-to price from the price list and edits it from the address"
   await expect(row).toContainText("$2.350 at any quantity");
 });
 
-test("sets and approves a deliver-to price from its margins (PCKt015a)", async ({
-  page,
-  request,
-}) => {
-  const { code, partNo, partId, depot } = await customerWithDepot(request);
-  await rpc(request, "setCustomerPriceBands", {
+test("sets and approves a deliver-to price from its margins (PCKt015a)", async ({ page, rpc }) => {
+  const { code, partNo, partId, depot } = await customerWithDepot(rpc);
+  await rpc.setCustomerPriceBands({
     customerCode: code,
     partId,
     deliveryAddressId: depot.id,
@@ -102,7 +99,7 @@ test("sets and approves a deliver-to price from its margins (PCKt015a)", async (
 
   await page.goto(`/prices?customer=${code}`);
   const depotRow = listRow(page, partNo, depotLabel);
-  await expect(depotRow).toContainText("$2.500 at any quantity", { timeout: 30_000 });
+  await expect(depotRow).toContainText("$2.500 at any quantity");
   await depotRow.getByRole("button", { name: `Margins for ${partNo} ${depotLabel}` }).click();
 
   const dialog = page.getByRole("dialog", { name: new RegExp(`^Margins for ${partNo}`) });

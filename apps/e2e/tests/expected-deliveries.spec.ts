@@ -1,9 +1,8 @@
-import { expect, test } from "@playwright/test";
-import { pageAs, STAFF_STATE } from "./auth.ts";
+import { pageAs } from "./auth.ts";
 import { businessDaysFromToday, shownDate } from "./dates.ts";
-import { rpc, testCode } from "./quotes-helpers.ts";
+import { expect, test } from "./fixtures.ts";
+import { testCode } from "./quotes-helpers.ts";
 
-test.use({ storageState: STAFF_STATE });
 test.describe.configure({ timeout: 180_000 });
 
 /**
@@ -19,13 +18,13 @@ interface Po {
 
 test("changes ETAs one at a time and together, and keeps who changed them", async ({
   page,
-  request,
   browser,
+  rpc,
 }) => {
   const supplierCode = testCode(10);
-  await rpc(request, "createSupplier", { code: supplierCode, name: `ZZ Supplier ${supplierCode}` });
+  await rpc.createSupplier({ code: supplierCode, name: `ZZ Supplier ${supplierCode}` });
   const due = businessDaysFromToday(3);
-  const po = await rpc<Po>(request, "createPurchaseOrder", {
+  const po = await rpc.createPurchaseOrder({
     type: "sundry",
     supplierCode,
     lines: [1, 2].map((n) => ({
@@ -39,11 +38,9 @@ test("changes ETAs one at a time and together, and keeps who changed them", asyn
   const url = `/expected-deliveries?kinds=other&supplier=${supplierCode}`;
 
   await page.goto(url);
-  await expect(page.getByRole("heading", { name: "Expected deliveries" })).toBeVisible({
-    timeout: 30_000,
-  });
+  await expect(page.getByRole("heading", { name: "Expected deliveries" })).toBeVisible();
   const first = page.getByRole("row").filter({ hasText: "ZZ ink 1" });
-  await expect(first).toBeVisible({ timeout: 30_000 });
+  await expect(first).toBeVisible();
   await expect(first).toContainText("Not confirmed");
 
   // One line: click its ETA, pick a day and the afternoon, with a note.
@@ -59,7 +56,7 @@ test("changes ETAs one at a time and together, and keeps who changed them", asyn
   await dialog.getByLabel("Note").fill("ZZ supplier called");
   await dialog.getByRole("button", { name: "Save ETA" }).click();
   await expect(dialog).toBeHidden();
-  await expect(first).toContainText(`${shownDate(later)} PM`, { timeout: 30_000 });
+  await expect(first).toContainText(`${shownDate(later)} PM`);
   await expect(first).toContainText("Confirmed");
 
   // Both lines together.
@@ -74,7 +71,6 @@ test("changes ETAs one at a time and together, and keeps who changed them", asyn
   await expect(move).toBeHidden();
   await expect(page.getByRole("row").filter({ hasText: "ZZ ink 2" })).toContainText(
     shownDate(together),
-    { timeout: 30_000 },
   );
 
   // The history keeps each change, with its note.
@@ -89,24 +85,20 @@ test("changes ETAs one at a time and together, and keeps who changed them", asyn
 
   // The calendar shows the supplier's delivery on its day.
   await page.goto(`${url}&view=month`);
-  await expect(page.locator(`[data-day="${together}"]`)).toContainText(supplierCode, {
-    timeout: 30_000,
-  });
+  await expect(page.locator(`[data-day="${together}"]`)).toContainText(supplierCode);
 
   // The shop floor sees it but can't change it.
   const floor = await pageAs(browser, ["shopfloor"]);
   try {
     await floor.goto(url);
     const row = floor.getByRole("row").filter({ hasText: "ZZ ink 1" });
-    await expect(row).toBeVisible({ timeout: 30_000 });
+    await expect(row).toBeVisible();
     await expect(row.getByRole("button", { name: /^Change ETA/ })).toHaveCount(0);
     await expect(floor.getByRole("button", { name: /Move selected/ })).toHaveCount(0);
 
     // The forklift view: today and tomorrow, full screen.
     await floor.goto("/expected-deliveries/forklift");
-    await expect(floor.getByRole("heading", { name: "Deliveries coming in" })).toBeVisible({
-      timeout: 30_000,
-    });
+    await expect(floor.getByRole("heading", { name: "Deliveries coming in" })).toBeVisible();
     await expect(floor.getByRole("region", { name: /^Today/ })).toBeVisible();
   } finally {
     await floor.context().close();

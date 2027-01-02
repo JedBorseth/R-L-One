@@ -1,11 +1,9 @@
 import { readFile } from "node:fs/promises";
-import { type APIRequestContext, expect, type Page, test } from "@playwright/test";
-import { STAFF_STATE } from "./auth.ts";
+import type { Page } from "@playwright/test";
 import { businessDaysFromToday } from "./dates.ts";
+import { expect, type Rpc, test } from "./fixtures.ts";
 import { brokenWords } from "./one-line.ts";
-import { newJob, rpc, testCode } from "./print-helpers.ts";
-
-test.use({ storageState: STAFF_STATE });
+import { newJob, testCode } from "./print-helpers.ts";
 
 /**
  * What a table too wide for the screen does with its columns (`data-table/fit.ts`): Board to order
@@ -17,14 +15,14 @@ test.use({ storageState: STAFF_STATE });
 const LONG_NAME = "Corrugated Packaging and Point of Sale Display Solutions Incorporated";
 
 /** A customer with a long name and a job whose board nobody has ordered. */
-async function jobToBuyFor(request: APIRequestContext) {
+async function jobToBuyFor(rpc: Rpc) {
   const mill = testCode();
-  await rpc(request, "createSupplier", { code: mill, name: `ZZ Mill ${mill} Containerboard` });
-  const grade = await rpc<{ id: number }>(request, "createMaterial", {
+  await rpc.createSupplier({ code: mill, name: `ZZ Mill ${mill} Containerboard` });
+  const grade = await rpc.createMaterial({
     grade: `ZZ ${testCode()} C`,
     description: "ZZ e2e board",
   });
-  const price = await rpc<{ id: number }>(request, "upsertSupplierMaterial", {
+  const price = await rpc.upsertSupplierMaterial({
     materialId: grade.id,
     supplierCode: mill,
     // The job's 4,207 ft² is under the mill's 5 MSF minimum.
@@ -35,8 +33,8 @@ async function jobToBuyFor(request: APIRequestContext) {
   });
   const code = testCode();
   const name = `ZZ ${code} ${LONG_NAME}`;
-  await rpc(request, "createCustomer", { code, name });
-  const spec = await rpc<{ specNo: string }>(request, "createSpec", {
+  await rpc.createCustomer({ code, name });
+  const spec = await rpc.createSpec({
     customerCode: code,
     description: "ZZ regular slotted carton, one colour both sides",
     length16ths: 293,
@@ -48,16 +46,13 @@ async function jobToBuyFor(request: APIRequestContext) {
     trimDeckle16ths: 16,
     supplierMaterialId: price.id,
   });
-  await rpc(request, "setSpecQtyBreaks", {
+  await rpc.setSpecQtyBreaks({
     specNo: spec.specNo,
     breaks: [{ quantity: 100, priceEach: 1.5 }],
   });
-  await rpc(request, "setSpecStatus", { specNo: spec.specNo, status: "approved" });
+  await rpc.setSpecStatus({ specNo: spec.specNo, status: "approved" });
   const customerPo = `PO-${code}`;
-  const { order, line } = await rpc<{
-    order: { orderNo: number };
-    line: { worksOrderNo: number };
-  }>(request, "createOrderFromSpec", {
+  const { order, line } = await rpc.createOrderFromSpec({
     specNo: spec.specNo,
     quantity: 700,
     price: 1.5,
@@ -73,18 +68,16 @@ const headings = (page: Page) =>
 
 test("Board to order says which order and customer each line is for, and what to check, on a laptop", async ({
   page,
-  request,
+  rpc,
 }) => {
   test.setTimeout(90_000);
-  const job = await jobToBuyFor(request);
+  const job = await jobToBuyFor(rpc);
   await page.goto("/board-to-order");
   const line = page.getByTestId(`proposal-${job.woNo}`);
   for (const width of [1280, 1366, 1440, 1920]) {
     await test.step(`${width} wide`, async () => {
       await page.setViewportSize({ width, height: 800 });
-      await expect(line.getByRole("link", { name: String(job.orderNo) })).toBeVisible({
-        timeout: 30_000,
-      });
+      await expect(line.getByRole("link", { name: String(job.orderNo) })).toBeVisible();
       await expect(line.getByRole("link", { name: job.name })).toBeVisible();
       await expect(line.getByText(`PO ${job.customerPo}`)).toBeVisible();
       await expect(line.getByText("37.625 × 46 in")).toBeVisible();
@@ -109,9 +102,9 @@ test("Board to order says which order and customer each line is for, and what to
   }
 });
 
-test("a phone's lists never break a word in two", async ({ page, request }) => {
+test("a phone's lists never break a word in two", async ({ page, rpc }) => {
   test.setTimeout(90_000);
-  const job = await jobToBuyFor(request);
+  const job = await jobToBuyFor(rpc);
   await page.setViewportSize({ width: 390, height: 844 });
   for (const [path, text] of [
     [`/orders?q=${job.code}&rep=all`, job.code],
@@ -122,9 +115,7 @@ test("a phone's lists never break a word in two", async ({ page, request }) => {
   ] as const) {
     await test.step(path, async () => {
       await page.goto(path);
-      await expect(page.getByRole("row").filter({ hasText: text }).first()).toBeVisible({
-        timeout: 30_000,
-      });
+      await expect(page.getByRole("row").filter({ hasText: text }).first()).toBeVisible();
       await expect.poll(() => brokenWords(page)).toEqual([]);
     });
   }
@@ -132,15 +123,13 @@ test("a phone's lists never break a word in two", async ({ page, request }) => {
 
 test("sorting never draws the columns a list leaves out, and paper has them all", async ({
   page,
-  request,
+  rpc,
 }) => {
   test.setTimeout(90_000);
-  const job = await jobToBuyFor(request);
+  const job = await jobToBuyFor(rpc);
   await page.setViewportSize({ width: 1280, height: 720 });
   await page.goto(`/orders?q=${job.code}&rep=all`);
-  await expect(page.getByRole("row").filter({ hasText: String(job.orderNo) })).toBeVisible({
-    timeout: 30_000,
-  });
+  await expect(page.getByRole("row").filter({ hasText: String(job.orderNo) })).toBeVisible();
   const box = page.locator("main [data-fit]").first();
   // Narrow enough that the list has to leave columns out, whatever it holds.
   await page.setViewportSize({ width: 800, height: 720 });
@@ -179,14 +168,14 @@ test("sorting never draws the columns a list leaves out, and paper has them all"
 
 test("the stock list's file has each board's size, and the bookings' has their notes", async ({
   page,
-  request,
+  rpc,
 }) => {
   test.setTimeout(90_000);
-  const grade = await rpc<{ id: number }>(request, "createMaterial", {
+  const grade = await rpc.createMaterial({
     grade: `ZZ ${testCode()} C`,
     description: "ZZ e2e board",
   });
-  const part = await rpc<{ partNo: string }>(request, "createPart", {
+  const part = await rpc.createPart({
     kind: "board",
     materialId: grade.id,
     deckle16ths: 480,
@@ -199,26 +188,20 @@ test("the stock list's file has each board's size, and the bookings' has their n
     return readFile((await (await saved).path()) ?? "", "utf8");
   };
   await page.goto(`/stock?q=${encodeURIComponent(part.partNo)}`);
-  await expect(page.getByRole("main").getByText("30 × 60.5").first()).toBeVisible({
-    timeout: 30_000,
-  });
+  await expect(page.getByRole("main").getByText("30 × 60.5").first()).toBeVisible();
   const stock = (await csvFrom()).split("\r\n");
   expect(stock[0]).toContain("Part,Size,");
   expect(stock.find((row) => row.includes(part.partNo))).toContain("30 × 60.5");
 
-  const { woNo } = await newJob(request);
-  const { operations } = await rpc<{ operations: ReadonlyArray<{ id: number }> }>(
-    request,
-    "getWorksOrder",
-    { woNo },
-  );
+  const { woNo } = await newJob(rpc);
+  const { operations } = await rpc.getWorksOrder({ woNo });
   const operatorCode = `ZZOP${testCode().slice(-4)}`;
-  await rpc(request, "upsertReferenceCode", {
+  await rpc.upsertReferenceCode({
     kind: "operator",
     code: operatorCode,
     description: "ZZ Operator",
   });
-  await rpc(request, "bookProduction", {
+  await rpc.bookProduction({
     operationId: operations[0]?.id,
     goodQty: 500,
     operatorCode,
@@ -226,9 +209,7 @@ test("the stock list's file has each board's size, and the bookings' has their n
     completeOperation: false,
   });
   await page.goto(`/bookings?job=${woNo}`);
-  await expect(page.getByRole("row").filter({ hasText: operatorCode })).toBeVisible({
-    timeout: 30_000,
-  });
+  await expect(page.getByRole("row").filter({ hasText: operatorCode })).toBeVisible();
   const bookings = (await csvFrom()).split("\r\n");
   expect(bookings[0]).toContain("Notes");
   expect(bookings[1]).toContain("ZZ glue ran low");

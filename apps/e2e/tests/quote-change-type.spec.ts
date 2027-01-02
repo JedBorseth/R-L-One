@@ -1,27 +1,19 @@
-import { type APIRequestContext, expect, test } from "@playwright/test";
-import { STAFF_STATE } from "./auth.ts";
+import { expect, type Rpc, test } from "./fixtures.ts";
 import {
   newCustomer,
   newQuote,
   openQuote,
   openQuoteTab,
   priceOf,
-  rpc,
   testCode,
 } from "./quotes-helpers.ts";
 
-/**
- * Trays quoted as Custom (docs/quoting.md, "Every machine on a Custom quote" and "Changing a
- * quote's type"): its steps offer every machine, and it moves to the type it is, one from its
- * page or several from the list. Made-up ZZ data only.
- */
-test.use({ storageState: STAFF_STATE });
 test.describe.configure({ timeout: 90_000 });
 
 /** A tray as an old quote was read in: the board only in words, two empty steps, typed prices. */
-async function customTray(request: APIRequestContext, customerCode: string, title: string) {
-  const quote = await newQuote(request, { quoteType: "custom", customerCode, title });
-  await rpc(request, "saveQuote", {
+async function customTray(rpc: Rpc, customerCode: string, title: string) {
+  const quote = await newQuote(rpc, { quoteType: "custom", customerCode, title });
+  await rpc.saveQuote({
     quoteNo: quote.quoteNo,
     inputs: {
       style: "Tray",
@@ -32,7 +24,7 @@ async function customTray(request: APIRequestContext, customerCode: string, titl
       tooling: [{ desc: "ZZ jig", cost: 60, billing: "absorb" }],
     },
   });
-  await rpc(request, "saveQuote", {
+  await rpc.saveQuote({
     quoteNo: quote.quoteNo,
     priceOverrides: { "500": 3.217, "1000": 2.85 },
   });
@@ -41,14 +33,14 @@ async function customTray(request: APIRequestContext, customerCode: string, titl
 
 test("a Custom quote's steps offer every machine, and one with no rate says so", async ({
   page,
-  request,
+  rpc,
 }) => {
-  const customer = await newCustomer(request);
+  const customer = await newCustomer(rpc);
   // Set up with no rate and no speed, as most of the real ones are.
   const code = testCode(6);
   const name = `ZZ saw ${code}`;
-  await rpc(request, "createMachine", { code, description: name });
-  const quote = await customTray(request, customer.code, `ZZ steps ${testCode()}`);
+  await rpc.createMachine({ code, description: name });
+  const quote = await customTray(rpc, customer.code, `ZZ steps ${testCode()}`);
   await openQuote(page, quote);
 
   const centre = page.getByRole("combobox", { name: "Work centre" }).first();
@@ -63,10 +55,10 @@ test("a Custom quote's steps offer every machine, and one with no rate says so",
 
 test("a tray moves to Trays from its page, and says what it leaves behind", async ({
   page,
-  request,
+  rpc,
 }) => {
-  const customer = await newCustomer(request);
-  const quote = await customTray(request, customer.code, `ZZ tray ${testCode()}`);
+  const customer = await newCustomer(rpc);
+  const quote = await customTray(rpc, customer.code, `ZZ tray ${testCode()}`);
   await openQuote(page, quote);
   await page.getByRole("button", { name: "More actions" }).click();
   await page.getByRole("menuitem", { name: "Change quote type" }).click();
@@ -94,12 +86,12 @@ test("a tray moves to Trays from its page, and says what it leaves behind", asyn
 
 test("several Custom trays are found under Trays and moved together from the list", async ({
   page,
-  request,
+  rpc,
 }) => {
-  const customer = await newCustomer(request);
+  const customer = await newCustomer(rpc);
   const tag = `ZZ trays ${testCode()}`;
-  const a = await customTray(request, customer.code, `${tag} one`);
-  const b = await customTray(request, customer.code, `${tag} two`);
+  const a = await customTray(rpc, customer.code, `${tag} one`);
+  const b = await customTray(rpc, customer.code, `${tag} two`);
   await page.goto(`/quotes?q=${encodeURIComponent(tag)}`);
   for (const q of [a, b]) {
     await page
@@ -114,11 +106,7 @@ test("several Custom trays are found under Trays and moved together from the lis
   await expect(page.getByText("2 quotes moved to their type")).toBeVisible();
 
   for (const q of [a, b]) {
-    const now = await rpc<{ quoteType: string; breaks: Array<{ unitPrice: number }> }>(
-      request,
-      "getQuote",
-      { quoteNo: q.quoteNo },
-    );
+    const now = await rpc.getQuote({ quoteNo: q.quoteNo });
     expect(now.quoteType).toBe("tray");
     expect(now.breaks.map((x) => x.unitPrice)).toEqual([3.217, 2.85]);
   }

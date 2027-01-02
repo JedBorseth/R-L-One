@@ -1,45 +1,25 @@
-import { type APIRequestContext, expect, type Page, test } from "@playwright/test";
-import { STAFF_STATE } from "./auth.ts";
+import type { Page } from "@playwright/test";
 import { businessDaysFromToday } from "./dates.ts";
-import { postRpc } from "./post-rpc.ts";
+import { expect, type Rpc, test } from "./fixtures.ts";
 import { testCode } from "./test-codes.ts";
 
-test.use({ storageState: STAFF_STATE });
-
-/** Calls a staff RPC with the signed-in cookies and returns its success value. */
-async function rpc<A = unknown>(
-  request: APIRequestContext,
-  tag: string,
-  payload: unknown,
-): Promise<A> {
-  const response = await postRpc(request, tag, payload);
-  const body = await response.text();
-  const messages = JSON.parse(body) as Array<{
-    _tag: string;
-    exit?: { _tag: string; value?: unknown; cause?: unknown };
-  }>;
-  const exit = messages.find((m) => m._tag === "Exit")?.exit;
-  if (exit?._tag !== "Success") throw new Error(`${tag} failed: ${body}`);
-  return exit.value as A;
-}
-
 /** A customer with one approved spec and one open order line due a week ago. */
-async function lateOrder(request: APIRequestContext, customerPo?: string) {
+async function lateOrder(rpc: Rpc, customerPo?: string) {
   const code = testCode();
-  await rpc(request, "createCustomer", { code, name: `ZZ Orders ${code}` });
-  const spec = await rpc<{ specNo: string }>(request, "createSpec", {
+  await rpc.createCustomer({ code, name: `ZZ Orders ${code}` });
+  const spec = await rpc.createSpec({
     customerCode: code,
     description: "ZZ test carton",
     length16ths: 293,
     width16ths: 200,
     depth16ths: 168,
   });
-  await rpc(request, "setSpecQtyBreaks", {
+  await rpc.setSpecQtyBreaks({
     specNo: spec.specNo,
     breaks: [{ quantity: 100, priceEach: 1.5 }],
   });
-  await rpc(request, "setSpecStatus", { specNo: spec.specNo, status: "approved" });
-  const created = await rpc<{ order: { orderNo: number } }>(request, "createOrderFromSpec", {
+  await rpc.setSpecStatus({ specNo: spec.specNo, status: "approved" });
+  const created = await rpc.createOrderFromSpec({
     specNo: spec.specNo,
     quantity: 1000,
     price: 1.5,
@@ -55,8 +35,8 @@ async function openOrderBook(page: Page) {
   await expect(page.getByRole("table")).toBeVisible();
 }
 
-test("the order book lists an open order and opens it", async ({ page, request }) => {
-  const { code, orderNo } = await lateOrder(request);
+test("the order book lists an open order and opens it", async ({ page, rpc }) => {
+  const { code, orderNo } = await lateOrder(rpc);
   await openOrderBook(page);
 
   await page.getByRole("textbox", { name: "Search" }).fill(code);
@@ -79,9 +59,9 @@ test("the order book lists an open order and opens it", async ({ page, request }
 
 test("the tiles sum up the open book, this month's orders and overdue lines", async ({
   page,
-  request,
+  rpc,
 }) => {
-  await lateOrder(request);
+  await lateOrder(rpc);
   await openOrderBook(page);
 
   const tile = (label: string) =>
@@ -95,11 +75,8 @@ test("the tiles sum up the open book, this month's orders and overdue lines", as
   await expect(tile("Overdue lines")).toContainText(/past due/);
 });
 
-test("the status filter and the All orders tab change what is listed", async ({
-  page,
-  request,
-}) => {
-  const { code, orderNo } = await lateOrder(request);
+test("the status filter and the All orders tab change what is listed", async ({ page, rpc }) => {
+  const { code, orderNo } = await lateOrder(rpc);
   await openOrderBook(page);
   await page.getByRole("textbox", { name: "Search" }).fill(code);
   const row = page.getByRole("row").filter({ hasText: String(orderNo) });
@@ -127,16 +104,16 @@ test("the status filter and the All orders tab change what is listed", async ({
 
 test("Orders this month opens the orders it counts, cancelled ones left out", async ({
   page,
-  request,
+  rpc,
 }) => {
-  const { code, specNo, orderNo } = await lateOrder(request);
-  const cancelled = await rpc<{ order: { orderNo: number } }>(request, "createOrderFromSpec", {
+  const { code, specNo, orderNo } = await lateOrder(rpc);
+  const cancelled = await rpc.createOrderFromSpec({
     specNo,
     quantity: 100,
     price: 1.5,
     dueOn: businessDaysFromToday(5),
   });
-  await rpc(request, "cancelSalesOrder", { orderNo: cancelled.order.orderNo });
+  await rpc.cancelSalesOrder({ orderNo: cancelled.order.orderNo });
   const row = (no: number) => page.getByRole("row").filter({ hasText: String(no) });
 
   await openOrderBook(page);
@@ -159,13 +136,13 @@ test("Orders this month opens the orders it counts, cancelled ones left out", as
   await expect(row(orderNo)).toBeVisible();
 });
 
-test("a long customer PO in the heading takes more lines on a phone", async ({ page, request }) => {
+test("a long customer PO in the heading takes more lines on a phone", async ({ page, rpc }) => {
   const customerPo = `ZZ-PAPERWORK-${"0123456789-".repeat(6)}END`;
-  const { orderNo } = await lateOrder(request, customerPo);
+  const { orderNo } = await lateOrder(rpc, customerPo);
   await page.setViewportSize({ width: 390, height: 844 });
   await page.goto(`/orders/${orderNo}`);
   const heading = page.getByRole("heading", { level: 1 });
-  await expect(heading).toContainText(customerPo, { timeout: 30_000 });
+  await expect(heading).toContainText(customerPo);
   await expect(heading).toContainText("Late");
   // All of it is on the screen, from edge to edge.
   const box = (await heading.boundingBox())!;
@@ -184,12 +161,12 @@ test("an unknown order number says so", async ({ page }) => {
 
 test("an order steps to the next and previous one in the list as it was searched", async ({
   page,
-  request,
+  rpc,
 }) => {
-  const { code, specNo, orderNo } = await lateOrder(request);
+  const { code, specNo, orderNo } = await lateOrder(rpc);
   const again = async () =>
     (
-      await rpc<{ order: { orderNo: number } }>(request, "createOrderFromSpec", {
+      await rpc.createOrderFromSpec({
         specNo,
         quantity: 1000,
         price: 1.5,

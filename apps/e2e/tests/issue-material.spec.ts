@@ -1,8 +1,6 @@
-import { type APIRequestContext, expect, test } from "@playwright/test";
-import { STAFF_STATE } from "./auth.ts";
-import { boardName, newJob, rpc, testCode } from "./print-helpers.ts";
+import { expect, type Rpc, test } from "./fixtures.ts";
+import { boardName, newJob, testCode } from "./print-helpers.ts";
 
-test.use({ storageState: STAFF_STATE });
 // The job screen loads several RPCs; a cold dev server can take a while.
 test.describe.configure({ timeout: 120_000 });
 
@@ -17,16 +15,16 @@ test.describe.configure({ timeout: 120_000 });
 
 /** A ZZ board part, 30 x 60 inches unless said, with pallets of the given quantities in stock. */
 async function board(
-  request: APIRequestContext,
+  rpc: Rpc,
   grade: string,
   pallets: ReadonlyArray<number>,
   [deckle16ths, chop16ths]: readonly [number, number] = [480, 960],
 ) {
-  const material = await rpc<{ id: number }>(request, "createMaterial", {
+  const material = await rpc.createMaterial({
     grade,
     description: "ZZ e2e issue board",
   });
-  const part = await rpc<{ id: number; partNo: string }>(request, "createPart", {
+  const part = await rpc.createPart({
     kind: "board",
     materialId: material.id,
     deckle16ths,
@@ -34,7 +32,7 @@ async function board(
     sheetCost: 1.25,
   });
   for (const quantity of pallets) {
-    await rpc(request, "adjustStock", {
+    await rpc.adjustStock({
       confirmSharedStock: true,
       partId: part.id,
       quantityDelta: quantity,
@@ -44,22 +42,17 @@ async function board(
   return part;
 }
 
-test("issues two boards at once from their stock, one as a substitute", async ({
-  page,
-  request,
-}) => {
+test("issues two boards at once from their stock, one as a substitute", async ({ page, rpc }) => {
   const code = testCode();
   // The job's board on two pallets, and another board to stand in for it.
-  const own = await board(request, `${code}A`, [300, 100]);
-  const other = await board(request, `${code}S`, [200]);
+  const own = await board(rpc, `${code}A`, [300, 100]);
+  const other = await board(rpc, `${code}S`, [200]);
   // 1,000 boxes two up: 500 sheets.
-  const { woNo } = await newJob(request, { stockBoardPartId: own.id, numberOutDeckle: 2 });
+  const { woNo } = await newJob(rpc, { stockBoardPartId: own.id, numberOutDeckle: 2 });
 
   await page.goto(`/production/${woNo}`);
-  await expect(page.getByRole("heading", { name: `Job ${woNo}` })).toBeVisible({
-    timeout: 30_000,
-  });
-  await expect(page.getByText("Loading…", { exact: true })).toBeHidden({ timeout: 30_000 });
+  await expect(page.getByRole("heading", { name: `Job ${woNo}` })).toBeVisible();
+  await expect(page.getByText("Loading…", { exact: true })).toBeHidden();
   await page.getByRole("button", { name: "Issue material" }).first().click();
   const issue = page.getByRole("dialog", { name: "Issue material" });
 
@@ -98,22 +91,20 @@ test("issues two boards at once from their stock, one as a substitute", async ({
 
 test("issues stock board with 5% more by default, added once over part issues", async ({
   page,
-  request,
+  rpc,
 }) => {
   const code = testCode();
-  const own = await board(request, `${code}O`, [1000]);
+  const own = await board(rpc, `${code}O`, [1000]);
   // 1,000 boxes two up: 500 sheets; stock board goes out with 5% more, 525.
-  const { woNo } = await newJob(request, { stockBoardPartId: own.id, numberOutDeckle: 2 });
+  const { woNo } = await newJob(rpc, { stockBoardPartId: own.id, numberOutDeckle: 2 });
 
   const openIssue = async () => {
     await page.getByRole("button", { name: "Issue material" }).first().click();
     return page.getByRole("dialog", { name: "Issue material" });
   };
   await page.goto(`/production/${woNo}`);
-  await expect(page.getByRole("heading", { name: `Job ${woNo}` })).toBeVisible({
-    timeout: 30_000,
-  });
-  await expect(page.getByText("Loading…", { exact: true })).toBeHidden({ timeout: 30_000 });
+  await expect(page.getByRole("heading", { name: `Job ${woNo}` })).toBeVisible();
+  await expect(page.getByText("Loading…", { exact: true })).toBeHidden();
 
   let issue = await openIssue();
   await expect(issue.getByText(/500\s*needed \+ 5% =\s*525\s*sheets/)).toBeVisible();
@@ -140,17 +131,15 @@ test("issues stock board with 5% more by default, added once over part issues", 
 
 test("issues what stock there is when it is short of the overage, and says so", async ({
   page,
-  request,
+  rpc,
 }) => {
   const code = testCode();
-  const own = await board(request, `${code}T`, [510]);
-  const { woNo } = await newJob(request, { stockBoardPartId: own.id, numberOutDeckle: 2 });
+  const own = await board(rpc, `${code}T`, [510]);
+  const { woNo } = await newJob(rpc, { stockBoardPartId: own.id, numberOutDeckle: 2 });
 
   await page.goto(`/production/${woNo}`);
-  await expect(page.getByRole("heading", { name: `Job ${woNo}` })).toBeVisible({
-    timeout: 30_000,
-  });
-  await expect(page.getByText("Loading…", { exact: true })).toBeHidden({ timeout: 30_000 });
+  await expect(page.getByRole("heading", { name: `Job ${woNo}` })).toBeVisible();
+  await expect(page.getByText("Loading…", { exact: true })).toBeHidden();
   await page.getByRole("button", { name: "Issue material" }).first().click();
   const issue = page.getByRole("dialog", { name: "Issue material" });
   // 525 wanted, 510 there: the line takes all of it and says how many short.
@@ -171,11 +160,11 @@ test("issues what stock there is when it is short of the overage, and says so", 
 
 test("replaces the sheets when typed as the stock arrives, and does not add to them", async ({
   page,
-  request,
+  rpc,
 }) => {
   const code = testCode();
-  const own = await board(request, `${code}A`, [300]);
-  const { woNo } = await newJob(request, { stockBoardPartId: own.id, numberOutDeckle: 2 });
+  const own = await board(rpc, `${code}A`, [300]);
+  const { woNo } = await newJob(rpc, { stockBoardPartId: own.id, numberOutDeckle: 2 });
   let arrive = () => {};
   const stock = new Promise<void>((resolve) => {
     arrive = resolve;
@@ -198,19 +187,14 @@ test("replaces the sheets when typed as the stock arrives, and does not add to t
   await expect(sheets).toHaveValue("200");
 });
 
-test("issues up to 10% more, and the job remembers the percent chosen", async ({
-  page,
-  request,
-}) => {
+test("issues up to 10% more, and the job remembers the percent chosen", async ({ page, rpc }) => {
   const code = testCode();
-  const own = await board(request, `${code}P`, [1000]);
-  const { woNo } = await newJob(request, { stockBoardPartId: own.id, numberOutDeckle: 2 });
+  const own = await board(rpc, `${code}P`, [1000]);
+  const { woNo } = await newJob(rpc, { stockBoardPartId: own.id, numberOutDeckle: 2 });
 
   await page.goto(`/production/${woNo}`);
-  await expect(page.getByRole("heading", { name: `Job ${woNo}` })).toBeVisible({
-    timeout: 30_000,
-  });
-  await expect(page.getByText("Loading…", { exact: true })).toBeHidden({ timeout: 30_000 });
+  await expect(page.getByRole("heading", { name: `Job ${woNo}` })).toBeVisible();
+  await expect(page.getByText("Loading…", { exact: true })).toBeHidden();
   await page.getByRole("button", { name: "Issue material" }).first().click();
   const issue = page.getByRole("dialog", { name: "Issue material" });
   const sheets = issue.getByRole("spinbutton", { name: "Sheets 1" });
@@ -242,19 +226,17 @@ test("issues up to 10% more, and the job remembers the percent chosen", async ({
   await expect(sheets).toHaveValue("240");
 });
 
-test("shows how many out of each board and the % of the sheet used", async ({ page, request }) => {
+test("shows how many out of each board and the % of the sheet used", async ({ page, rpc }) => {
   const code = testCode();
   // A 23.5 x 63.875 inch blank: one out of a 24 x 64 inch sheet, two out of a 48 x 64 inch one.
-  const own = await board(request, `${code}U`, [2000], [384, 1024]);
-  const two = await board(request, `${code}V`, [2000], [768, 1024]);
-  const small = await board(request, `${code}W`, [2000], [320, 640]);
-  const { woNo } = await newJob(request, { stockBoardPartId: own.id });
+  const own = await board(rpc, `${code}U`, [2000], [384, 1024]);
+  const two = await board(rpc, `${code}V`, [2000], [768, 1024]);
+  const small = await board(rpc, `${code}W`, [2000], [320, 640]);
+  const { woNo } = await newJob(rpc, { stockBoardPartId: own.id });
 
   await page.goto(`/production/${woNo}`);
-  await expect(page.getByRole("heading", { name: `Job ${woNo}` })).toBeVisible({
-    timeout: 30_000,
-  });
-  await expect(page.getByText("Loading…", { exact: true })).toBeHidden({ timeout: 30_000 });
+  await expect(page.getByRole("heading", { name: `Job ${woNo}` })).toBeVisible();
+  await expect(page.getByText("Loading…", { exact: true })).toBeHidden();
   await page.getByRole("button", { name: "Issue material" }).first().click();
   const issue = page.getByRole("dialog", { name: "Issue material" });
   const sheets = issue.getByRole("spinbutton", { name: "Sheets 1" });

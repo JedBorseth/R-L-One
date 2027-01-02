@@ -1,13 +1,6 @@
-import { expect, type Page, test } from "@playwright/test";
-import { STAFF_STATE } from "./auth.ts";
+import type { Page } from "@playwright/test";
 import { openCommandMenu } from "./command-menu.ts";
-
-/**
- * The ⌘K menu's "Most used" group. Uses are kept in the browser, so every test starts with
- * none. How they are scored is in apps/web/test/menu-usage.test.ts.
- */
-
-test.use({ storageState: STAFF_STATE });
+import { expect, test } from "./fixtures.ts";
 
 /** Opens the menu, and finds its "Most used" group. */
 async function openMenu(page: Page) {

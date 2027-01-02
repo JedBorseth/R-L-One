@@ -1,62 +1,35 @@
-import { type APIRequestContext, expect, test } from "@playwright/test";
-import { pageAs, STAFF_STATE } from "./auth.ts";
+import { pageAs } from "./auth.ts";
+import { expect, type Rpc, test } from "./fixtures.ts";
 import { testCode } from "./test-codes.ts";
 
-test.use({ storageState: STAFF_STATE });
-
-/** Calls a staff RPC with the signed-in cookies and returns its success value. */
-async function rpc<A = unknown>(
-  request: APIRequestContext,
-  tag: string,
-  payload: unknown,
-): Promise<A> {
-  const response = await request.post("/rpc", {
-    headers: { "content-type": "application/json" },
-    data: { _tag: "Request", id: "1", tag, payload, headers: [] },
-  });
-  const body = await response.text();
-  const messages = JSON.parse(body) as Array<{
-    _tag: string;
-    exit?: { _tag: string; value?: unknown };
-  }>;
-  const exit = messages.find((m) => m._tag === "Exit")?.exit;
-  if (exit?._tag !== "Success") throw new Error(`${tag} failed: ${body}`);
-  return exit.value as A;
-}
-
 /** An admin sets up a ZZ customer with a priced spec and a charge. */
-async function pricedSpec(request: APIRequestContext) {
+async function pricedSpec(rpc: Rpc) {
   const code = testCode();
-  await rpc(request, "createCustomer", { code, name: `ZZ Access ${code}` });
-  const spec = await rpc<{ specNo: string }>(request, "createSpec", {
+  await rpc.createCustomer({ code, name: `ZZ Access ${code}` });
+  const spec = await rpc.createSpec({
     customerCode: code,
     description: `ZZ access item ${code}`,
     length16ths: 293,
     width16ths: 200,
     depth16ths: 168,
   });
-  await rpc(request, "setSpecQtyBreaks", {
+  await rpc.setSpecQtyBreaks({
     specNo: spec.specNo,
     breaks: [{ quantity: 500, totalCostPer1000: 900, priceEach: 1.25 }],
   });
-  await rpc(request, "setSpecCharges", {
+  await rpc.setSpecCharges({
     specNo: spec.specNo,
     charges: [{ description: "ZZ cutting die", price: 345 }],
   });
   return { code, specNo: spec.specNo };
 }
 
-test("read-only staff see a customer without edit buttons or prices", async ({
-  browser,
-  request,
-}) => {
-  const { code } = await pricedSpec(request);
+test("read-only staff see a customer without edit buttons or prices", async ({ browser, rpc }) => {
+  const { code } = await pricedSpec(rpc);
   const page = await pageAs(browser, ["readonly"]);
   try {
     await page.goto(`/customers/${code}`);
-    await expect(page.getByRole("heading", { level: 1, name: `ZZ Access ${code}` })).toBeVisible({
-      timeout: 15_000,
-    });
+    await expect(page.getByRole("heading", { level: 1, name: `ZZ Access ${code}` })).toBeVisible();
     await expect(page.getByRole("tab", { name: /Contacts/ })).toBeVisible();
     for (const name of ["Edit", "Add contact"]) {
       await expect(page.getByRole("button", { name, exact: true })).toHaveCount(0);
@@ -77,15 +50,13 @@ test("read-only staff see a customer without edit buttons or prices", async ({
 
 test("read-only staff see an item's quantities but not its prices or costs", async ({
   browser,
-  request,
+  rpc,
 }) => {
-  const { specNo } = await pricedSpec(request);
+  const { specNo } = await pricedSpec(rpc);
   const page = await pageAs(browser, ["readonly"]);
   try {
     await page.goto(`/specs/${specNo}`);
-    await expect(page.getByRole("heading", { level: 1 })).toContainText(String(specNo), {
-      timeout: 15_000,
-    });
+    await expect(page.getByRole("heading", { level: 1 })).toContainText(String(specNo));
     await expect(page.getByRole("heading", { name: "Quantity breaks" })).toBeVisible();
     await expect(page.getByText("500+")).toBeVisible();
     await expect(page.getByText("Cost / 1,000")).toHaveCount(0);
@@ -104,9 +75,7 @@ test("the shop floor's dashboard shows production without money or errors", asyn
   const page = await pageAs(browser, ["shopfloor"]);
   try {
     await page.goto("/");
-    await expect(page.getByRole("link", { name: /^Late jobs: / })).toBeVisible({
-      timeout: 15_000,
-    });
+    await expect(page.getByRole("link", { name: /^Late jobs: / })).toBeVisible();
     await expect(
       page.getByRole("list", { name: "Shortcuts" }).getByRole("link", { name: /Machine tablet/ }),
     ).toBeVisible();

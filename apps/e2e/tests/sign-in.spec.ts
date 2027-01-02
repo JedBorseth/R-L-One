@@ -1,5 +1,7 @@
-import { expect, test } from "@playwright/test";
 import { STAFF_STATE, signIn, TEST_EMAIL } from "./auth.ts";
+import { expect, SIGNED_OUT, test } from "./fixtures.ts";
+
+test.use({ storageState: SIGNED_OUT });
 
 test.describe("signed out", () => {
   test("sends staff pages to the sign-in page and back", async ({ page }) => {
@@ -37,9 +39,9 @@ test("shows who is signed in", async ({ page }) => {
   await signIn(page.request);
   await page.goto("/customers");
   // The customer list renders in the browser only: once it shows, React has hydrated.
-  await expect(page.getByRole("table").or(page.getByText("No customers yet")).first()).toBeVisible({
-    timeout: 15_000,
-  });
+  await expect(
+    page.getByRole("table").or(page.getByText("No customers yet")).first(),
+  ).toBeVisible();
 
   // Who is signed in lives in the sidebar's user menu.
   await expect(page.getByTestId("signed-in-as")).toHaveText(TEST_EMAIL);
@@ -48,9 +50,9 @@ test("shows who is signed in", async ({ page }) => {
 test("redirects to sign-in when a cached session expires on an RPC", async ({ page }) => {
   await signIn(page.request);
   await page.goto("/customers");
-  await expect(page.getByRole("table").or(page.getByText("No customers yet")).first()).toBeVisible({
-    timeout: 15_000,
-  });
+  await expect(
+    page.getByRole("table").or(page.getByText("No customers yet")).first(),
+  ).toBeVisible();
 
   // Drop session cookies in the background without clicking Sign out, then navigate client-side.
   await page.context().clearCookies();

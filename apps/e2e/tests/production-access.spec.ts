@@ -1,57 +1,38 @@
-import { type APIRequestContext, expect, test } from "@playwright/test";
-import { pageAs, STAFF_STATE } from "./auth.ts";
+import { pageAs } from "./auth.ts";
 import { businessDaysFromToday, businessToday } from "./dates.ts";
+import { expect, type Rpc, test } from "./fixtures.ts";
 import { testCode } from "./test-codes.ts";
 
 // Wide enough for the planning week and its drawer side by side.
-test.use({ storageState: STAFF_STATE, viewport: { width: 1800, height: 1000 } });
-
-/** Calls a staff RPC with the signed-in cookies and returns its success value. */
-async function rpc<A = unknown>(
-  request: APIRequestContext,
-  tag: string,
-  payload: unknown,
-): Promise<A> {
-  const response = await request.post("/rpc", {
-    headers: { "content-type": "application/json" },
-    data: { _tag: "Request", id: "1", tag, payload, headers: [] },
-  });
-  const body = await response.text();
-  const messages = JSON.parse(body) as Array<{
-    _tag: string;
-    exit?: { _tag: string; value?: unknown };
-  }>;
-  const exit = messages.find((m) => m._tag === "Exit")?.exit;
-  if (exit?._tag !== "Success") throw new Error(`${tag} failed: ${body}`);
-  return exit.value as A;
-}
+test.use({ viewport: { width: 1800, height: 1000 } });
 
 /** An admin raises a ZZ order line's works order with one unplanned operation on a new machine. */
-async function newJob(request: APIRequestContext) {
+async function newJob(rpc: Rpc) {
   const code = testCode();
-  await rpc(request, "createCustomer", { code, name: `ZZ Access ${code}` });
-  const spec = await rpc<{ specNo: string }>(request, "createSpec", {
+  await rpc.createCustomer({ code, name: `ZZ Access ${code}` });
+  const spec = await rpc.createSpec({
     customerCode: code,
     description: "ZZ access carton",
     length16ths: 293,
     width16ths: 200,
     depth16ths: 168,
   });
-  await rpc(request, "setSpecQtyBreaks", {
+  await rpc.setSpecQtyBreaks({
     specNo: spec.specNo,
     breaks: [{ quantity: 100, priceEach: 1.5 }],
   });
-  await rpc(request, "setSpecStatus", { specNo: spec.specNo, status: "approved" });
-  const created = await rpc<{ line: { worksOrderNo: number | null } }>(
-    request,
-    "createOrderFromSpec",
-    { specNo: spec.specNo, quantity: 1000, price: 1.5, dueOn: businessDaysFromToday(10) },
-  );
+  await rpc.setSpecStatus({ specNo: spec.specNo, status: "approved" });
+  const created = await rpc.createOrderFromSpec({
+    specNo: spec.specNo,
+    quantity: 1000,
+    price: 1.5,
+    dueOn: businessDaysFromToday(10),
+  });
   const woNo = created.line.worksOrderNo;
   if (woNo === null) throw new Error("the order line raised no works order");
   const machineCode = `ZZ${code.slice(-4)}`;
-  await rpc(request, "createMachine", { code: machineCode, description: "ZZ access press" });
-  await rpc(request, "addJobOperation", { woNo, seq: 10, machineCode });
+  await rpc.createMachine({ code: machineCode, description: "ZZ access press" });
+  await rpc.addJobOperation({ woNo, seq: 10, machineCode });
   return { woNo, machineCode };
 }
 
@@ -64,9 +45,9 @@ const nextMonday = () => {
 
 test("the shop floor books jobs but can't change the route or the plan", async ({
   browser,
-  request,
+  rpc,
 }) => {
-  const { woNo, machineCode } = await newJob(request);
+  const { woNo, machineCode } = await newJob(rpc);
   const page = await pageAs(browser, ["shopfloor"]);
   try {
     await page.goto(`/production/${woNo}`);
@@ -99,8 +80,8 @@ test("the shop floor books jobs but can't change the route or the plan", async (
   }
 });
 
-test("read-only staff see a job with no booking or edit controls", async ({ browser, request }) => {
-  const { woNo, machineCode } = await newJob(request);
+test("read-only staff see a job with no booking or edit controls", async ({ browser, rpc }) => {
+  const { woNo, machineCode } = await newJob(rpc);
   const page = await pageAs(browser, ["readonly"]);
   try {
     await page.goto(`/production/${woNo}`);
@@ -125,9 +106,7 @@ test("the shop floor reads the die register but can't add or change dies", async
   const page = await pageAs(browser, ["shopfloor"]);
   try {
     await page.goto("/tooling/dies");
-    await expect(page.getByRole("heading", { name: "Dies", level: 1 })).toBeVisible({
-      timeout: 15_000,
-    });
+    await expect(page.getByRole("heading", { name: "Dies", level: 1 })).toBeVisible();
     await expect(page.getByRole("searchbox").or(page.getByLabel("Search")).first()).toBeVisible();
     await expect(page.getByRole("button", { name: "New die" })).toHaveCount(0);
     await expect(page.getByRole("button", { name: "Retire" })).toHaveCount(0);

@@ -1,7 +1,7 @@
-import { expect, type Page, test } from "@playwright/test";
-import { STAFF_STATE } from "./auth.ts";
+import type { Page } from "@playwright/test";
 import { openCommandMenu } from "./command-menu.ts";
-import { rpc, testCode } from "./print-helpers.ts";
+import { expect, test } from "./fixtures.ts";
+import { testCode } from "./print-helpers.ts";
 
 /**
  * A tab left open across a deploy (docs/ci.md, "What browsers download after a deploy"): the
@@ -11,7 +11,7 @@ import { rpc, testCode } from "./print-helpers.ts";
 // The dev server serves source files, so it has none of this.
 test.skip(Boolean(process.env.E2E_DEV_SERVER), "needs the built website");
 // The service worker fetches files itself, where `page.route` can't see them.
-test.use({ storageState: STAFF_STATE, serviceWorkers: "block" });
+test.use({ serviceWorkers: "block" });
 
 /**
  * From now on no script loads that the page doesn't have already, until it reloads; the ones
@@ -74,9 +74,9 @@ test("a form the old build no longer has reloads the page once, then says so", a
   expect(reloads()).toBe(1);
 });
 
-test("typed work stays when a form over it is missing", async ({ page, request }) => {
+test("typed work stays when a form over it is missing", async ({ page, rpc }) => {
   const code = testCode();
-  await rpc(request, "createCustomer", { code, name: `ZZ Stale ${code}` });
+  await rpc.createCustomer({ code, name: `ZZ Stale ${code}` });
   await page.goto(`/orders/new?customer=${code}`);
   const instructions = page.getByLabel("Special instructions");
   await expect(instructions).toBeVisible();

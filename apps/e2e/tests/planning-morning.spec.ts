@@ -1,9 +1,9 @@
-import { type APIRequestContext, expect, type Locator, type Page, test } from "@playwright/test";
-import { STAFF_STATE } from "./auth.ts";
+import type { Locator, Page } from "@playwright/test";
 import { businessDaysFromToday, shownDate } from "./dates.ts";
 import { drop } from "./drag.ts";
+import { expect, type Rpc, test } from "./fixtures.ts";
 import { downloadPdf } from "./pdf-text.ts";
-import { newJob, rpc } from "./print-helpers.ts";
+import { newJob } from "./print-helpers.ts";
 import { testCode } from "./test-codes.ts";
 
 /**
@@ -12,7 +12,7 @@ import { testCode } from "./test-codes.ts";
  * (temps added, jobs due soon dragged onto a line), kept for the day, and the next day's
  * started from it.
  */
-test.use({ storageState: STAFF_STATE, viewport: { width: 1400, height: 1000 } });
+test.use({ viewport: { width: 1400, height: 1000 } });
 
 const mondayOf = (iso: string) => {
   const day = new Date(`${iso}T00:00:00Z`);
@@ -22,29 +22,21 @@ const mondayOf = (iso: string) => {
 };
 
 /** A job planned a few days out on a made-up machine, and an operator crewed on it. */
-async function crewedJob(request: APIRequestContext) {
-  const job = await newJob(request);
-  const details = await rpc<{ operations: ReadonlyArray<{ id: number }> }>(
-    request,
-    "getWorksOrder",
-    { woNo: job.woNo },
-  );
+async function crewedJob(rpc: Rpc) {
+  const job = await newJob(rpc);
+  const details = await rpc.getWorksOrder({ woNo: job.woNo });
   const operationId = details.operations[0]!.id;
-  const operations = await rpc<ReadonlyArray<{ id: number; plannedOn: string | null }>>(
-    request,
-    "planOperation",
-    { operationId, plannedOn: businessDaysFromToday(3) },
-  );
+  const operations = await rpc.planOperation({ operationId, plannedOn: businessDaysFromToday(3) });
   const day = operations.find((o) => o.id === operationId)?.plannedOn;
   if (!day) throw new Error("the operation was not planned");
   const operatorCode = `ZZOP${job.code.slice(-4)}`;
   const operator = `ZZ Morning ${job.code}`;
-  await rpc(request, "upsertReferenceCode", {
+  await rpc.upsertReferenceCode({
     kind: "operator",
     code: operatorCode,
     description: operator,
   });
-  await rpc(request, "setMachineCrew", {
+  await rpc.setMachineCrew({
     weekOf: mondayOf(day),
     machineCode: job.machineCode,
     operatorCodes: [operatorCode],
@@ -53,15 +45,13 @@ async function crewedJob(request: APIRequestContext) {
 }
 
 /** A job due tomorrow and planned on no day: one of the jobs due soon. */
-async function dueSoonJob(request: APIRequestContext) {
-  const job = await newJob(request);
+async function dueSoonJob(rpc: Rpc) {
+  const job = await newJob(rpc);
   const dueOn = businessDaysFromToday(1);
-  await rpc(request, "updateWorksOrder", { woNo: job.woNo, dueOn });
-  const details = await rpc<{
-    operations: ReadonlyArray<{ id: number; plannedOn: string | null }>;
-  }>(request, "getWorksOrder", { woNo: job.woNo });
+  await rpc.updateWorksOrder({ woNo: job.woNo, dueOn });
+  const details = await rpc.getWorksOrder({ woNo: job.woNo });
   for (const op of details.operations) {
-    if (op.plannedOn !== null) await rpc(request, "unplanOperation", { operationId: op.id });
+    if (op.plannedOn !== null) await rpc.unplanOperation({ operationId: op.id });
   }
   return { ...job, dueOn };
 }
@@ -96,14 +86,14 @@ const nextDay = (iso: string) => {
 
 test("plans the day from the crew and run order, keeps it, and starts the next from it", async ({
   page,
-  request,
+  rpc,
 }) => {
-  const job = await crewedJob(request);
-  const due = await dueSoonJob(request);
+  const job = await crewedJob(rpc);
+  const due = await dueSoonJob(rpc);
   const after = nextDay(job.day);
   // A retry may find sheets kept by the try before.
-  await rpc(request, "clearDailyTasks", { day: job.day });
-  await rpc(request, "clearDailyTasks", { day: after });
+  await rpc.clearDailyTasks({ day: job.day });
+  await rpc.clearDailyTasks({ day: after });
 
   await page.goto("/planning");
   await page.getByRole("main").getByRole("link", { name: "Daily tasks" }).click();
@@ -214,9 +204,9 @@ test("plans the day from the crew and run order, keeps it, and starts the next f
   await expect(person.getByRole("combobox", { name: "Machine" })).toHaveValue(job.machineCode);
 });
 
-test("keeps a change made while the Day box is half typed", async ({ page, request }) => {
+test("keeps a change made while the Day box is half typed", async ({ page, rpc }) => {
   const day = businessDaysFromToday(62);
-  await rpc(request, "clearDailyTasks", { day });
+  await rpc.clearDailyTasks({ day });
   const code = testCode();
   await page.goto(`/planning/morning?day=${day}`);
   const sheet = page.getByRole("table", { name: "Who does what" });
@@ -249,5 +239,5 @@ test("keeps a change made while the Day box is half typed", async ({ page, reque
   await page.goto(`/planning/morning?day=${day}`);
   await expect(stays!).toHaveCount(1);
   await expect(goes!).toHaveCount(0);
-  await rpc(request, "clearDailyTasks", { day });
+  await rpc.clearDailyTasks({ day });
 });

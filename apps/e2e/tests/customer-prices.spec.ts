@@ -1,25 +1,25 @@
 import { readFile } from "node:fs/promises";
-import { expect, type Page, test } from "@playwright/test";
-import { STAFF_STATE } from "./auth.ts";
-import { rpc, testCode } from "./quotes-helpers.ts";
+import type { Page } from "@playwright/test";
+import { expect, type Rpc, test } from "./fixtures.ts";
+import { testCode } from "./quotes-helpers.ts";
 
 // Wide enough for every column: a narrower list leaves out its reference columns.
-test.use({ storageState: STAFF_STATE, viewport: { width: 1920, height: 900 } });
+test.use({ viewport: { width: 1920, height: 900 } });
 // The page loads two lists; a cold dev server can take a while.
 test.describe.configure({ timeout: 120_000 });
 
 /** A made-up customer with one part priced in two bands. */
-async function newPriceList(request: Parameters<typeof rpc>[0], unitCode = "EAC") {
+async function newPriceList(rpc: Rpc, unitCode = "EAC") {
   const code = testCode();
-  await rpc(request, "createCustomer", { code, name: `ZZ Prices ${code}` });
+  await rpc.createCustomer({ code, name: `ZZ Prices ${code}` });
   const partNo = `ZZE2E-${testCode(8)}`;
-  const part = await rpc<{ id: number }>(request, "createPart", {
+  const part = await rpc.createPart({
     kind: "other",
     partNo,
     description: "ZZ e2e shipper",
     unitCode,
   });
-  await rpc(request, "setCustomerPriceBands", {
+  await rpc.setCustomerPriceBands({
     customerCode: code,
     partId: part.id,
     customerPartNo: `CP-${code}`,
@@ -48,12 +48,12 @@ async function openPrices(page: Page, code: string) {
   await expect(page.getByRole("heading", { name: "Customer prices", level: 1 })).toBeVisible();
 }
 
-test("edits a customer's price bands and records why in the history", async ({ page, request }) => {
-  const { code, partNo } = await newPriceList(request);
+test("edits a customer's price bands and records why in the history", async ({ page, rpc }) => {
+  const { code, partNo } = await newPriceList(rpc);
   await openPrices(page, code);
 
   const row = priceListRow(page, code);
-  await expect(row).toContainText("from 1,000: $1.50", { timeout: 30_000 });
+  await expect(row).toContainText("from 1,000: $1.50");
   await row.getByRole("button", { name: `Edit prices for ${partNo}` }).click();
 
   const dialog = page.getByRole("dialog", { name: `Edit prices for ${partNo}` });
@@ -91,21 +91,21 @@ test("edits a customer's price bands and records why in the history", async ({ p
 
 test("finds a price list by what the customer calls the part, with the customer's name", async ({
   page,
-  request,
+  rpc,
 }) => {
-  const { code } = await newPriceList(request);
+  const { code } = await newPriceList(rpc);
   await page.goto("/prices");
   await page.getByLabel("Search", { exact: true }).fill(`cp-${code.toLowerCase()}`);
   const row = priceListRow(page, code);
-  await expect(row).toContainText("from 1,000: $1.50", { timeout: 30_000 });
+  await expect(row).toContainText("from 1,000: $1.50");
   await expect(row.getByRole("link", { name: new RegExp(`^${code} ZZ `) })).toHaveAttribute(
     "href",
     `/customers/${code}`,
   );
 });
 
-test("edits prices from the customer's record", async ({ page, request }) => {
-  const { code, partNo } = await newPriceList(request);
+test("edits prices from the customer's record", async ({ page, rpc }) => {
+  const { code, partNo } = await newPriceList(rpc);
   await page.goto(`/customers/${code}`);
   await page.getByRole("tab", { name: "Prices" }).click({ timeout: 30_000 });
 
@@ -126,8 +126,8 @@ test("edits prices from the customer's record", async ({ page, request }) => {
   await expect(changes(page, "ZZ single price")).toHaveCount(1);
 });
 
-test("on a phone a price list's buttons fit on the screen", async ({ page, request }) => {
-  const { code, partNo } = await newPriceList(request);
+test("on a phone a price list's buttons fit on the screen", async ({ page, rpc }) => {
+  const { code, partNo } = await newPriceList(rpc);
   await page.setViewportSize({ width: 390, height: 844 });
   await page.goto(`/customers/${code}?tab=prices`);
   const edit = page.getByRole("button", { name: `Edit prices for ${partNo}` });
@@ -137,25 +137,23 @@ test("on a phone a price list's buttons fit on the screen", async ({ page, reque
 
 test("on a phone the prices fit the screen, and the exported file keeps every column", async ({
   page,
-  request,
+  rpc,
 }) => {
-  const { code, partNo } = await newPriceList(request);
+  const { code, partNo } = await newPriceList(rpc);
   // A price that waits, with its date, is the longest a band gets.
-  const { id } = await rpc<{ id: number }>(request, "savePriceIncrease", {
+  const { id } = await rpc.savePriceIncrease({
     kind: "customer",
     name: `ZZ phone ${code}`,
     effectiveDate: "2098-06-01",
     defaultPct: 10,
     customers: [{ customerCode: code, pct: 10, reason: "" }],
   });
-  await rpc(request, "applyPriceIncrease", { id });
+  await rpc.applyPriceIncrease({ id });
   try {
     await page.setViewportSize({ width: 390, height: 844 });
     await openPrices(page, code);
     const row = priceListRow(page, code);
-    await expect(row).toContainText(/from 1,000: \$1\.50+ \(\$1\.650* from 06\/01\/98\)/, {
-      timeout: 30_000,
-    });
+    await expect(row).toContainText(/from 1,000: \$1\.50+ \(\$1\.650* from 06\/01\/98\)/);
     await expect(row).toContainText(`ZZ Prices ${code}`);
     await expect(changes(page, "ZZ first prices").first()).toBeVisible();
     // Neither list has anything off to the side.
@@ -171,17 +169,17 @@ test("on a phone the prices fit the screen, and the exported file keeps every co
     expect(file).toContain("Customer code,Customer,Part,Customer part,Deliver to");
     expect(file).toContain(partNo);
   } finally {
-    await rpc(request, "undoPriceIncrease", { id });
+    await rpc.undoPriceIncrease({ id });
   }
 });
 
 test("shows a lot's price per piece to 5 decimals and keeps it exact when another band changes", async ({
   page,
-  request,
+  rpc,
 }) => {
-  const { code, partNo, partId } = await newPriceList(request, "LOT");
+  const { code, partNo, partId } = await newPriceList(rpc, "LOT");
   // $1,000.00 for a lot of 7,500, as a first order at that price leaves it.
-  await rpc(request, "setCustomerPriceBands", {
+  await rpc.setCustomerPriceBands({
     customerCode: code,
     partId,
     customerPartNo: `CP-${code}`,
@@ -193,7 +191,7 @@ test("shows a lot's price per piece to 5 decimals and keeps it exact when anothe
   });
   await openPrices(page, code);
   const row = priceListRow(page, code);
-  await expect(row).toContainText("from 0: $0.13333 ·", { timeout: 30_000 });
+  await expect(row).toContainText("from 0: $0.13333 ·");
   await row.getByRole("button", { name: `Edit prices for ${partNo}` }).click();
 
   const dialog = page.getByRole("dialog", { name: `Edit prices for ${partNo}` });
@@ -205,9 +203,7 @@ test("shows a lot's price per piece to 5 decimals and keeps it exact when anothe
 
   // Only the band typed over changed.
   await expect(changes(page, "ZZ larger lots")).toHaveCount(1);
-  const [list] = await rpc<
-    ReadonlyArray<{ bands: ReadonlyArray<{ fromQty: number; priceEach: number }> }>
-  >(request, "listCustomerPrices", { customerCode: code });
+  const [list] = await rpc.listCustomerPrices({ customerCode: code });
   expect(list?.bands).toMatchObject([
     { fromQty: 0, priceEach: 0.13333333 },
     { fromQty: 10_000, priceEach: 0.11 },

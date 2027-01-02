@@ -1,11 +1,5 @@
-import { STAFF_STATE } from "./auth.ts";
 import { recordPages, sweepAll, test } from "./sideways.ts";
 
-/**
- * The main record pages, each with every one of its tabs, fit the screen (`sideways.ts`). The
- * file's name puts it in CI's second shard.
- */
-test.use({ storageState: STAFF_STATE });
 for (const [i, half] of [
   [0, 6],
   [6, 12],

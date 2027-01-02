@@ -1,18 +1,13 @@
-import { expect, test } from "@playwright/test";
-import { STAFF_STATE } from "./auth.ts";
 import { fillMoment } from "./dates.ts";
-import { newJob, rpc } from "./print-helpers.ts";
+import { expect, test } from "./fixtures.ts";
+import { newJob } from "./print-helpers.ts";
 
 /**
  * A tablet or office computer set to US Pacific time, an hour behind the plant in winter since
  * British Columbia stopped changing its clocks: it shows the plant's times, and a time typed on
  * it is the plant's.
  */
-test.use({
-  storageState: STAFF_STATE,
-  timezoneId: "America/Los_Angeles",
-  viewport: { width: 1680, height: 900 },
-});
+test.use({ timezoneId: "America/Los_Angeles", viewport: { width: 1680, height: 900 } });
 
 const HOUR = 3_600_000;
 /** The plant's clock, worked out here and not by the app: 7 hours behind UTC. */
@@ -33,20 +28,17 @@ interface Job {
   }>;
 }
 
-test("a device in another time zone shows and takes the plant's times", async ({
-  page,
-  request,
-}) => {
-  const { code, woNo, machineCode } = await newJob(request);
+test("a device in another time zone shows and takes the plant's times", async ({ page, rpc }) => {
+  const { code, woNo, machineCode } = await newJob(rpc);
   const operatorCode = `ZZOP${code.slice(-4)}`;
-  await rpc(request, "upsertReferenceCode", {
+  await rpc.upsertReferenceCode({
     kind: "operator",
     code: operatorCode,
     description: `ZZ Operator ${code}`,
   });
-  const job = () => rpc<Job>(request, "getWorksOrder", { woNo });
+  const job = () => rpc.getWorksOrder({ woNo });
   const step = (await job()).operations[0]!;
-  await rpc(request, "startTimer", {
+  await rpc.startTimer({
     machineCode,
     operationId: step.id,
     kind: "run",

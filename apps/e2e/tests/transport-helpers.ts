@@ -1,6 +1,6 @@
-import type { APIRequestContext } from "@playwright/test";
 import { businessDaysFromToday } from "./dates.ts";
-import { newJob, rpc, testCode } from "./print-helpers.ts";
+import type { Rpc } from "./fixtures.ts";
+import { newJob, testCode } from "./print-helpers.ts";
 
 /** A day of its own, far from any real one, so no other test's despatches land on it. */
 export const testDate = () => {
@@ -12,7 +12,7 @@ export const testDate = () => {
 
 /** A made-up ZZ customer on the map, with one pallet shipped on our truck that day. */
 export async function delivery(
-  request: APIRequestContext,
+  rpc: Rpc,
   date: string,
   /** Null for an address nobody has put on the map. */
   location: { lat: number; lng: number } | null,
@@ -24,8 +24,8 @@ export async function delivery(
     readonly site?: { readonly name: string; readonly [field: string]: unknown };
   } = {},
 ) {
-  const { code, woNo } = await newJob(request);
-  await rpc(request, "updateCustomer", {
+  const { code, woNo } = await newJob(rpc);
+  await rpc.updateCustomer({
     code,
     location,
     addressLines: ["1 ZZ Road"],
@@ -33,21 +33,17 @@ export async function delivery(
     region: "BC",
     ...(options.phone ? { phone: options.phone } : {}),
   });
-  await rpc(request, "bookToStock", { woNo, quantity: 250, pallets: [{ quantity: 250 }] });
-  const [line] = await rpc<ReadonlyArray<{ salesOrderLineId: number }>>(
-    request,
-    "listDespatchableLines",
-    { customerCode: code },
-  );
+  await rpc.bookToStock({ woNo, quantity: 250, pallets: [{ quantity: 250 }] });
+  const [line] = await rpc.listDespatchableLines({ customerCode: code });
   if (!line) throw new Error("the job's order line is not ready to ship");
   const site = options.site
-    ? await rpc<{ id: number }>(request, "createDeliveryAddress", {
+    ? await rpc.createDeliveryAddress({
         customerCode: code,
         location,
         ...options.site,
       })
     : null;
-  const despatch = await rpc<{ despatchNo: number }>(request, "createDespatch", {
+  const despatch = await rpc.createDespatch({
     customerCode: code,
     ...(site ? { deliveryAddressId: site.id } : {}),
     despatchDate: date,
@@ -62,7 +58,7 @@ export async function delivery(
 
 /** An order for 250 and the back-to-back PO for it, delivered straight to the customer unless said. */
 export async function boughtForOrder(
-  request: APIRequestContext,
+  rpc: Rpc,
   {
     dueOn = businessDaysFromToday(20),
     requiredBy = businessDaysFromToday(15),
@@ -71,46 +67,42 @@ export async function boughtForOrder(
 ) {
   const code = testCode();
   const supplierCode = testCode();
-  await rpc(request, "createCustomer", { code, name: `ZZ Direct ${code}` });
-  await rpc(request, "createSupplier", { code: supplierCode, name: `ZZ Supplier ${supplierCode}` });
-  const spec = await rpc<{ specNo: string }>(request, "createSpec", {
+  await rpc.createCustomer({ code, name: `ZZ Direct ${code}` });
+  await rpc.createSupplier({ code: supplierCode, name: `ZZ Supplier ${supplierCode}` });
+  const spec = await rpc.createSpec({
     customerCode: code,
     description: "ZZ mailer",
     // Bought, so nobody makes it: its order lines raise no job.
     boughtIn: true,
     boughtInType: "receive_to_stock",
   });
-  await rpc(request, "setSpecQtyBreaks", {
+  await rpc.setSpecQtyBreaks({
     specNo: spec.specNo,
     breaks: [{ quantity: 100, priceEach: 2 }],
   });
-  await rpc(request, "setSpecStatus", { specNo: spec.specNo, status: "approved" });
+  await rpc.setSpecStatus({ specNo: spec.specNo, status: "approved" });
   // The finished part is made with the spec's first order.
-  await rpc(request, "createOrderFromSpec", {
+  await rpc.createOrderFromSpec({
     specNo: spec.specNo,
     quantity: 100,
     price: 2,
     dueOn: businessDaysFromToday(20),
   });
-  const order = await rpc<{ salesOrderNo: number; purchaseOrder: { poNo: number } }>(
-    request,
-    "enterBackToBackOrder",
-    {
-      customerCode: code,
-      supplierCode,
-      deliverTo,
-      lines: [
-        {
-          specNo: spec.specNo,
-          quantity: 250,
-          sellPrice: 2,
-          supplierPrice: 0.8,
-          dueOn,
-          requiredBy,
-        },
-      ],
-    },
-  );
+  const order = await rpc.enterBackToBackOrder({
+    customerCode: code,
+    supplierCode,
+    deliverTo,
+    lines: [
+      {
+        specNo: spec.specNo,
+        quantity: 250,
+        sellPrice: 2,
+        supplierPrice: 0.8,
+        dueOn,
+        requiredBy,
+      },
+    ],
+  });
   return {
     code,
     supplierCode,
@@ -120,15 +112,11 @@ export async function boughtForOrder(
 }
 
 /** A BOL set to our truck that day for goods a supplier takes straight to the customer. */
-export async function dropShip(request: APIRequestContext, date: string) {
-  const { code } = await boughtForOrder(request);
-  const [line] = await rpc<ReadonlyArray<{ salesOrderLineId: number }>>(
-    request,
-    "listDespatchableLines",
-    { customerCode: code },
-  );
+export async function dropShip(rpc: Rpc, date: string) {
+  const { code } = await boughtForOrder(rpc);
+  const [line] = await rpc.listDespatchableLines({ customerCode: code });
   if (!line) throw new Error("the drop-shipped line is not ready to ship");
-  const { despatchNo } = await rpc<{ despatchNo: number }>(request, "createDespatch", {
+  const { despatchNo } = await rpc.createDespatch({
     customerCode: code,
     despatchDate: date,
     deliveryMethod: "own_truck",

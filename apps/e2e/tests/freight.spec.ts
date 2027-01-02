@@ -1,11 +1,10 @@
-import { expect, type Page, test } from "@playwright/test";
-import { STAFF_STATE } from "./auth.ts";
+import type { Page } from "@playwright/test";
 import { businessDaysFromToday } from "./dates.ts";
-import { newJob, rpc } from "./print-helpers.ts";
+import { expect, test } from "./fixtures.ts";
+import { newJob } from "./print-helpers.ts";
 import { restFollows } from "./shipping-helpers.ts";
 import { testCode } from "./test-codes.ts";
 
-test.use({ storageState: STAFF_STATE });
 test.describe.configure({ timeout: 120_000 });
 
 type Ready = { salesOrderLineId: number; orderNo: number; lineNo: number };
@@ -18,30 +17,31 @@ type Ready = { salesOrderLineId: number; orderNo: number; lineNo: number };
  */
 test("proposes freight from the delivery code, and the shipper changes or removes it", async ({
   page,
+  rpc,
 }) => {
   const deliveryCode = testCode("D", 8);
   const zone = testCode("Z", 8);
   const postcode = testCode("", 6);
-  await rpc(page.request, "upsertReferenceCode", {
+  await rpc.upsertReferenceCode({
     kind: "delivery_code",
     code: deliveryCode,
     description: "ZZ freight run",
     attributes: { price: 25 },
   });
-  await rpc(page.request, "upsertReferenceCode", {
+  await rpc.upsertReferenceCode({
     kind: "zone",
     code: zone,
     description: "ZZ zone",
     attributes: { price: 10 },
   });
-  const { code, woNo } = await newJob(page.request);
-  await rpc(page.request, "updateCustomer", {
+  const { code, woNo } = await newJob(rpc);
+  await rpc.updateCustomer({
     code,
     deliveryCode,
     applyDeliveryCharge: true,
   });
-  await rpc(page.request, "bookToStock", { woNo, quantity: 250 });
-  const [line] = await rpc<ReadonlyArray<Ready>>(page.request, "listDespatchableLines", {
+  await rpc.bookToStock({ woNo, quantity: 250 });
+  const [line] = await rpc.listDespatchableLines({
     customerCode: code,
   });
   if (!line) throw new Error("the job's order line is not ready to ship");
@@ -83,11 +83,7 @@ test("proposes freight from the delivery code, and the shipper changes or remove
     await create.getByRole("button", { name: "Ship and invoice" }).click();
     await expect(create).toBeHidden();
 
-    const [despatch] = await rpc<ReadonlyArray<{ despatchNo: number }>>(
-      page.request,
-      "listDespatches",
-      { customerCode: code },
-    );
+    const [despatch] = await rpc.listDespatches({ customerCode: code });
     if (!despatch) throw new Error("the shipment was not made");
 
     // On the BOL: the typed freight, removed, then worked out again from the settings.
@@ -105,8 +101,8 @@ test("proposes freight from the delivery code, and the shipper changes or remove
     await expect(edit).toBeHidden();
     await expect(page.getByText("Freight: ZZ freight run · $25.00", { exact: true })).toBeVisible();
   } finally {
-    const settings = await rpc<Record<string, unknown>>(page.request, "getFreightSettings", null);
-    await rpc(page.request, "updateFreightSettings", {
+    const settings = await rpc.getFreightSettings(null);
+    await rpc.updateFreightSettings({
       method: "none",
       singleWallQty: settings.singleWallQty,
       doubleWallQty: settings.doubleWallQty,
@@ -120,15 +116,15 @@ test("proposes freight from the delivery code, and the shipper changes or remove
  * A post code's colour highlights its rows on the delivery schedules (PCKm020), and an
  * account in no zone takes its post code's zone.
  */
-test("highlights a post code's rows on the delivery schedules", async ({ page }) => {
+test("highlights a post code's rows on the delivery schedules", async ({ page, rpc }) => {
   // Wide enough for the Zone column.
   await page.setViewportSize({ width: 1920, height: 1080 });
   const zone = testCode("Z", 8);
   const postcode = testCode("", 6);
-  await rpc(page.request, "upsertReferenceCode", { kind: "zone", code: zone, description: "ZZ" });
-  const { code, orderNo } = await newJob(page.request);
-  await rpc(page.request, "updateCustomer", { code, postcode: `${postcode}7` });
-  await rpc(page.request, "saveDeliveryPostCode", {
+  await rpc.upsertReferenceCode({ kind: "zone", code: zone, description: "ZZ" });
+  const { code, orderNo } = await newJob(rpc);
+  await rpc.updateCustomer({ code, postcode: `${postcode}7` });
+  await rpc.saveDeliveryPostCode({
     postcode,
     allCodes: true,
     zoneCode: zone,
@@ -138,16 +134,16 @@ test("highlights a post code's rows on the delivery schedules", async ({ page })
   try {
     await page.goto(`/trips/schedule?from=${due}&to=${due}`);
     const row = page.getByRole("row").filter({ hasText: `${orderNo}/1` });
-    await expect(row).toBeVisible({ timeout: 30_000 });
+    await expect(row).toBeVisible();
     await expect(row).toHaveAttribute("data-postcode-colour", "pink");
     await expect(row).toContainText(zone);
 
     await page.goto(`/trips/by-day?from=${due}`);
     const dayRow = page.getByRole("row").filter({ hasText: `${orderNo}/1` });
-    await expect(dayRow).toBeVisible({ timeout: 30_000 });
+    await expect(dayRow).toBeVisible();
     await expect(dayRow).toHaveAttribute("data-postcode-colour", "pink");
   } finally {
-    await rpc(page.request, "deleteDeliveryPostCode", { postcode });
+    await rpc.deleteDeliveryPostCode({ postcode });
   }
 });
 
@@ -172,16 +168,16 @@ const zoneOnCard = async (page: Page, zone: string, city: string) => {
  * The zone rate card (docs/transport.md): a zone set up once gives a quote its delivered price
  * and an order its freight charge, each only when somebody picks it.
  */
-test("proposes freight on a quote and an order from the zone rate card", async ({ page }) => {
+test("proposes freight on a quote and an order from the zone rate card", async ({ page, rpc }) => {
   const zone = testCode("Z", 8);
   const city = `Zz${testCode("", 6).replace(/[^A-Z]/g, "")}ville`;
-  await rpc(page.request, "upsertReferenceCode", {
+  await rpc.upsertReferenceCode({
     kind: "zone",
     code: zone,
     description: "ZZ north",
   });
-  const { code, orderNo } = await newJob(page.request);
-  await rpc(page.request, "createDeliveryAddress", {
+  const { code, orderNo } = await newJob(rpc);
+  await rpc.createDeliveryAddress({
     customerCode: code,
     name: "ZZ Dock",
     city,
@@ -194,15 +190,15 @@ test("proposes freight on a quote and an order from the zone rate card", async (
     );
 
     // The quote offers the ship-to's zone: 1,000 at 500 a pallet is 2 pallets, the minimum.
-    const quote = await rpc<{ quoteNo: number }>(page.request, "createQuote", {
+    const quote = await rpc.createQuote({
       quoteType: "kitting",
       customerCode: code,
       title: "ZZ freight",
     });
-    const { inputs } = await rpc<{ inputs: Record<string, unknown> }>(page.request, "getQuote", {
+    const { inputs } = await rpc.getQuote({
       quoteNo: quote.quoteNo,
     });
-    await rpc(page.request, "saveQuote", {
+    await rpc.saveQuote({
       quoteNo: quote.quoteNo,
       inputs: { ...inputs, piecesPerPallet: 500, columns: { mode: "qty", values: [1000, 2500] } },
     });
@@ -225,7 +221,7 @@ test("proposes freight on a quote and an order from the zone rate card", async (
     await charges.getByLabel("Pallets").fill("3");
     // The order ships to the account's own address, which is in no zone.
     await expect(charges).toContainText(/no freight zone|no city or post code/);
-    await rpc(page.request, "updateCustomer", { code, city });
+    await rpc.updateCustomer({ code, city });
     await page.reload();
     await panel.getByRole("button", { name: "Edit charges" }).click({ timeout: 30_000 });
     await charges.getByRole("button", { name: "Work out freight" }).click();
@@ -237,6 +233,6 @@ test("proposes freight on a quote and an order from the zone rate card", async (
     await expect(charges).toBeHidden();
     await expect(panel).toContainText("Freight: ZZ north");
   } finally {
-    await rpc(page.request, "deleteFreightZone", { zoneCode: zone }).catch(() => undefined);
+    await rpc.deleteFreightZone({ zoneCode: zone }).catch(() => undefined);
   }
 });

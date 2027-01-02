@@ -1,9 +1,6 @@
-import { type APIRequestContext, expect, test } from "@playwright/test";
-import { STAFF_STATE } from "./auth.ts";
-import { rpc, testCode } from "./print-helpers.ts";
+import { expect, type Rpc, test } from "./fixtures.ts";
+import { testCode } from "./print-helpers.ts";
 import { newTaxCode } from "./quotes-helpers.ts";
-
-test.use({ storageState: STAFF_STATE });
 
 /** What goes wrong when invoices are corrected in a hurry, or by two people at once. */
 
@@ -14,15 +11,14 @@ interface Invoice {
   readonly lines: ReadonlyArray<{ readonly id: number; readonly price: number }>;
 }
 
-const getInvoice = (request: APIRequestContext, invoiceNo: number) =>
-  rpc<Invoice>(request, "getInvoice", { invoiceNo });
+const getInvoice = (rpc: Rpc, invoiceNo: number) => rpc.getInvoice({ invoiceNo });
 
 /** A pending manual invoice for a new ZZ customer: 100 boxes at `price`, taxed at `ratePct`. */
-async function pendingInvoice(request: APIRequestContext, { price = 2, ratePct = 0 } = {}) {
+async function pendingInvoice(rpc: Rpc, { price = 2, ratePct = 0 } = {}) {
   const code = testCode();
-  const tax = await newTaxCode(request, ratePct);
-  await rpc(request, "createCustomer", { code, name: `ZZ Correct ${code}`, taxCode: tax.code });
-  const invoice = await rpc<Invoice>(request, "createManualInvoice", {
+  const tax = await newTaxCode(rpc, ratePct);
+  await rpc.createCustomer({ code, name: `ZZ Correct ${code}`, taxCode: tax.code });
+  const invoice = await rpc.createManualInvoice({
     customerCode: code,
     customerPo: "ZZ-PO-OLD",
     lines: [{ description: "ZZ correction boxes", quantity: 100, price, costPrice: 1 }],
@@ -32,12 +28,12 @@ async function pendingInvoice(request: APIRequestContext, { price = 2, ratePct =
 
 test("editing an invoice keeps a colleague's change made meanwhile, and asks before dropping work", async ({
   page,
-  request,
+  rpc,
 }) => {
   // Waits twice for a colleague's change to arrive: up to ten seconds each without the live
   // connection (docs/live-updates.md).
   test.setTimeout(90_000);
-  const { invoiceNo, lineId } = await pendingInvoice(request);
+  const { invoiceNo, lineId } = await pendingInvoice(rpc);
 
   // Pending: Edit.
   await page.goto(`/invoices/${invoiceNo}`);
@@ -48,7 +44,7 @@ test("editing an invoice keeps a colleague's change made meanwhile, and asks bef
   const discard = page.getByRole("alertdialog");
   await expect(discard).toContainText("Discard changes?");
   await discard.getByRole("button", { name: "Keep editing" }).click();
-  await rpc(request, "updatePendingInvoice", {
+  await rpc.updatePendingInvoice({
     invoiceNo,
     lines: [{ invoiceLineId: lineId, price: 2.75 }],
   });
@@ -56,12 +52,12 @@ test("editing an invoice keeps a colleague's change made meanwhile, and asks bef
   await expect(page.locator("main")).toContainText("2.75", { timeout: 25_000 });
   await edit.getByRole("button", { name: "Save invoice" }).click();
   await expect(edit).toBeHidden();
-  const edited = await getInvoice(request, invoiceNo);
+  const edited = await getInvoice(rpc, invoiceNo);
   expect(edited.customerPo).toBe("ZZ-PO-NEW");
   expect(edited.lines[0]!.price).toBe(2.75);
 
   // Issued: Amend, whose notes keep their lines.
-  await rpc(request, "issueInvoices", { invoiceNos: [invoiceNo] });
+  await rpc.issueInvoices({ invoiceNos: [invoiceNo] });
   await page.getByRole("button", { name: "Amend", exact: true }).click();
   const amend = page.getByRole("dialog", { name: `Amend invoice ${invoiceNo}` });
   await amend.getByLabel("Notes").fill("ZZ first line\nZZ second line");
@@ -69,7 +65,7 @@ test("editing an invoice keeps a colleague's change made meanwhile, and asks bef
   await page.keyboard.press("Escape");
   await expect(discard).toContainText("Discard changes?");
   await discard.getByRole("button", { name: "Keep editing" }).click();
-  await rpc(request, "amendIssuedInvoice", {
+  await rpc.amendIssuedInvoice({
     invoiceNo,
     reason: "ZZ price agreed",
     lines: [{ invoiceLineId: lineId, price: 3.25 }],
@@ -77,17 +73,14 @@ test("editing an invoice keeps a colleague's change made meanwhile, and asks bef
   await expect(page.locator("main")).toContainText("3.25", { timeout: 25_000 });
   await amend.getByRole("button", { name: "Save amendment" }).click();
   await expect(amend).toBeHidden();
-  const amended = await getInvoice(request, invoiceNo);
+  const amended = await getInvoice(rpc, invoiceNo);
   expect(amended.narrative).toBe("ZZ first line\nZZ second line");
   expect(amended.lines[0]!.price).toBe(3.25);
 });
 
-test("a forgotten charge goes on a pending invoice, and comes off again", async ({
-  page,
-  request,
-}) => {
+test("a forgotten charge goes on a pending invoice, and comes off again", async ({ page, rpc }) => {
   // 100 at 2.00, no tax.
-  const { invoiceNo } = await pendingInvoice(request);
+  const { invoiceNo } = await pendingInvoice(rpc);
   await page.goto(`/invoices/${invoiceNo}`);
   const editButton = page.getByRole("button", { name: "Edit", exact: true });
   await editButton.click();
@@ -114,12 +107,12 @@ test("a forgotten charge goes on a pending invoice, and comes off again", async 
 
 test("an issued invoice keeps its terms when the customer's change, until it is amended", async ({
   page,
-  request,
+  rpc,
 }) => {
-  const { code, invoiceNo } = await pendingInvoice(request);
-  await rpc(request, "updateCustomer", { code, paymentTerms: "Net 30" });
-  await rpc(request, "issueInvoices", { invoiceNos: [invoiceNo] });
-  await rpc(request, "updateCustomer", { code, paymentTerms: "Net 60" });
+  const { code, invoiceNo } = await pendingInvoice(rpc);
+  await rpc.updateCustomer({ code, paymentTerms: "Net 30" });
+  await rpc.issueInvoices({ invoiceNos: [invoiceNo] });
+  await rpc.updateCustomer({ code, paymentTerms: "Net 60" });
 
   await page.goto(`/invoices/${invoiceNo}`);
   await expect(page.locator("main")).toContainText("Net 30");
@@ -129,17 +122,17 @@ test("an issued invoice keeps its terms when the customer's change, until it is 
   await amend.getByLabel("Use the customer's address, terms and tax number").check();
   await amend.getByLabel("Reason for the amendment").fill("ZZ issued on the wrong terms");
   await amend.getByRole("button", { name: "Save amendment" }).click();
-  await expect(amend).toBeHidden({ timeout: 15_000 });
+  await expect(amend).toBeHidden();
   await expect(page.getByRole("row").filter({ hasText: "Payment terms" })).toContainText("Net 60");
 });
 
 test("amending shows what the invoice will come to, and an error goes once it is put right", async ({
   page,
-  request,
+  rpc,
 }) => {
   // 100 at 2.00, and 10% tax.
-  const { invoiceNo } = await pendingInvoice(request, { ratePct: 10 });
-  await rpc(request, "issueInvoices", { invoiceNos: [invoiceNo] });
+  const { invoiceNo } = await pendingInvoice(rpc, { ratePct: 10 });
+  await rpc.issueInvoices({ invoiceNos: [invoiceNo] });
   await page.goto(`/invoices/${invoiceNo}`);
   await page.getByRole("button", { name: "Amend", exact: true }).click();
   const amend = page.getByRole("dialog", { name: `Amend invoice ${invoiceNo}` });
@@ -155,17 +148,14 @@ test("amending shows what the invoice will come to, and an error goes once it is
   await amend.getByLabel("Reason for the amendment").fill("ZZ price agreed");
   await expect(amend.getByRole("alert")).toHaveCount(0);
   await amend.getByRole("button", { name: "Save amendment" }).click();
-  await expect(amend).toBeHidden({ timeout: 15_000 });
+  await expect(amend).toBeHidden();
   await expect(page.locator("main")).toContainText("275.00");
 });
 
-test("a credit for the wrong customer is billed again to the right one", async ({
-  page,
-  request,
-}) => {
-  const { invoiceNo, lineId } = await pendingInvoice(request, { ratePct: 10 });
-  await rpc(request, "issueInvoices", { invoiceNos: [invoiceNo] });
-  const credit = await rpc<Invoice>(request, "createCreditNote", {
+test("a credit for the wrong customer is billed again to the right one", async ({ page, rpc }) => {
+  const { invoiceNo, lineId } = await pendingInvoice(rpc, { ratePct: 10 });
+  await rpc.issueInvoices({ invoiceNos: [invoiceNo] });
+  const credit = await rpc.createCreditNote({
     invoiceNo,
     narrative: "ZZ wrong account",
     goodsBack: "not_returned",
@@ -173,8 +163,8 @@ test("a credit for the wrong customer is billed again to the right one", async (
   });
   // The right customer is taxed at its own rate.
   const right = testCode();
-  const tax = await newTaxCode(request, 5);
-  await rpc(request, "createCustomer", {
+  const tax = await newTaxCode(rpc, 5);
+  await rpc.createCustomer({
     code: right,
     name: `ZZ Right ${right}`,
     taxCode: tax.code,
@@ -193,25 +183,21 @@ test("a credit for the wrong customer is billed again to the right one", async (
   await dialog.getByRole("button", { name: "Create invoice" }).click();
 
   // It opens the new invoice, which names the credit note and is named by it.
-  await expect(page.getByRole("dialog")).toHaveCount(0, { timeout: 15_000 });
-  await expect(page.locator("main")).toContainText("Raised after credit", { timeout: 15_000 });
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+  await expect(page.locator("main")).toContainText("Raised after credit");
   await expect(page.locator("main")).toContainText(`ZZ Right ${right}`);
-  const { replacementInvoiceNo } = await rpc<{ readonly replacementInvoiceNo: number | null }>(
-    request,
-    "getInvoice",
-    { invoiceNo: credit.invoiceNo },
-  );
+  const { replacementInvoiceNo } = await rpc.getInvoice({ invoiceNo: credit.invoiceNo });
   await expect(page).toHaveURL(new RegExp(`/invoices/${replacementInvoiceNo}$`));
 });
 
 test("a credit shows the full unit price, and only the value earlier credits left", async ({
   page,
-  request,
+  rpc,
 }) => {
   // 100 at 0.413 = 41.30, less a price credit of 100 at 0.10 = 10.00.
-  const { code, invoiceNo, lineId } = await pendingInvoice(request, { price: 0.413 });
-  await rpc(request, "issueInvoices", { invoiceNos: [invoiceNo] });
-  const credit = await rpc<Invoice>(request, "createCreditNote", {
+  const { code, invoiceNo, lineId } = await pendingInvoice(rpc, { price: 0.413 });
+  await rpc.issueInvoices({ invoiceNos: [invoiceNo] });
+  const credit = await rpc.createCreditNote({
     invoiceNo,
     narrative: "ZZ overcharged",
     goodsBack: "not_returned",
@@ -242,16 +228,16 @@ test("a credit shows the full unit price, and only the value earlier credits lef
   await expect(rows.first()).toContainText(String(credit.invoiceNo));
 });
 
-test("an issued credit note is amended, then voided, with a reason", async ({ page, request }) => {
-  const { invoiceNo, lineId } = await pendingInvoice(request);
-  await rpc(request, "issueInvoices", { invoiceNos: [invoiceNo] });
-  const { invoiceNo: creditNo } = await rpc<Invoice>(request, "createCreditNote", {
+test("an issued credit note is amended, then voided, with a reason", async ({ page, rpc }) => {
+  const { invoiceNo, lineId } = await pendingInvoice(rpc);
+  await rpc.issueInvoices({ invoiceNos: [invoiceNo] });
+  const { invoiceNo: creditNo } = await rpc.createCreditNote({
     invoiceNo,
     narrative: "ZZ damaged",
     goodsBack: "not_returned",
     lines: [{ invoiceLineId: lineId, quantity: 50 }],
   });
-  await rpc(request, "issueInvoices", { invoiceNos: [creditNo] });
+  await rpc.issueInvoices({ invoiceNos: [creditNo] });
 
   await page.goto(`/invoices/${creditNo}`);
   await page.getByRole("button", { name: "Amend", exact: true }).click({ timeout: 30_000 });
@@ -278,19 +264,19 @@ test("an issued credit note is amended, then voided, with a reason", async ({ pa
   );
 });
 
-test("a tax rate of three decimals prints in full", async ({ page, request }) => {
-  const { invoiceNo } = await pendingInvoice(request, { ratePct: 9.975 });
+test("a tax rate of three decimals prints in full", async ({ page, rpc }) => {
+  const { invoiceNo } = await pendingInvoice(rpc, { ratePct: 9.975 });
   await page.goto(`/invoices/${invoiceNo}`);
   await expect(page.locator("main")).toContainText("(9.975%)");
 });
 
 test("a credit on account needs no invoice, says so, and is issued like any other", async ({
   page,
-  request,
+  rpc,
 }) => {
-  const { code } = await pendingInvoice(request, { ratePct: 10 });
+  const { code } = await pendingInvoice(rpc, { ratePct: 10 });
   await page.goto("/invoices");
-  await expect(page.getByRole("table")).toBeVisible({ timeout: 20_000 });
+  await expect(page.getByRole("table")).toBeVisible();
   await page.getByRole("button", { name: "New credit on account" }).click();
   const dialog = page.getByRole("dialog", { name: "New credit on account" });
   await expect(dialog).toContainText("Not checked against an invoice");
@@ -309,15 +295,11 @@ test("a credit on account needs no invoice, says so, and is issued like any othe
   await expect(dialog.getByRole("alert")).toContainText("Say why");
   await dialog.getByLabel("Reason").fill("ZZ short on the old invoice");
   await dialog.getByRole("button", { name: "Raise credit note" }).click();
-  await expect(dialog).toBeHidden({ timeout: 15_000 });
+  await expect(dialog).toBeHidden();
 
-  const [note] = await rpc<ReadonlyArray<{ readonly invoiceNo: number; readonly total: number }>>(
-    request,
-    "listInvoices",
-    { customerCode: code, type: "credit_note" },
-  );
+  const [note] = await rpc.listInvoices({ customerCode: code, type: "credit_note" });
   expect(note!.total).toBe(33);
-  await rpc(request, "issueInvoices", { invoiceNos: [note!.invoiceNo] });
+  await rpc.issueInvoices({ invoiceNos: [note!.invoiceNo] });
   await page.goto(`/invoices/${note!.invoiceNo}`);
   await expect(page.locator("main")).toContainText(
     "On account, not checked against an invoice: old invoice ZZ-OLD-77",
@@ -326,11 +308,11 @@ test("a credit on account needs no invoice, says so, and is issued like any othe
 
 test("a percentage is credited on every line, and the credit names its replacement", async ({
   page,
-  request,
+  rpc,
 }) => {
   // 100 at 2.00, and 10% tax.
-  const { code, invoiceNo } = await pendingInvoice(request, { ratePct: 10 });
-  await rpc(request, "issueInvoices", { invoiceNos: [invoiceNo] });
+  const { code, invoiceNo } = await pendingInvoice(rpc, { ratePct: 10 });
+  await rpc.issueInvoices({ invoiceNos: [invoiceNo] });
   await page.goto(`/invoices/${invoiceNo}`);
   await page.getByRole("button", { name: "Raise credit note" }).click();
   const dialog = page.getByRole("dialog", { name: "Raise credit note" });
@@ -344,10 +326,10 @@ test("a percentage is credited on every line, and the credit names its replaceme
   await expect(dialog.getByTestId("credit-total")).toContainText("33.00");
   await dialog.getByLabel("Reason").fill("ZZ late delivery");
   await dialog.getByRole("button", { name: "Raise credit note" }).click();
-  await expect(page).toHaveURL(/\/invoices\/9\d{5}$/, { timeout: 15_000 });
+  await expect(page).toHaveURL(/\/invoices\/9\d{5}$/);
   await expect(page.locator("main")).toContainText("(15% credited)");
 
-  const replacement = await rpc<Invoice>(request, "createManualInvoice", {
+  const replacement = await rpc.createManualInvoice({
     customerCode: code,
     lines: [{ description: "ZZ billed again", quantity: 1, price: 30 }],
   });
@@ -355,7 +337,7 @@ test("a percentage is credited on every line, and the credit names its replaceme
   const link = page.getByRole("dialog", { name: "Which invoice replaces it?" });
   await link.getByLabel("Invoice number").fill(String(replacement.invoiceNo));
   await link.getByRole("button", { name: "Save" }).click();
-  await expect(link).toBeHidden({ timeout: 15_000 });
+  await expect(link).toBeHidden();
   await page
     .getByRole("link", { name: String(replacement.invoiceNo), exact: true })
     .first()
@@ -366,12 +348,12 @@ test("a percentage is credited on every line, and the credit names its replaceme
 
 test("tax charged by mistake is credited alone, on a posted invoice, and only once", async ({
   page,
-  request,
+  rpc,
 }) => {
   // 100 at 2.00, and 10% tax: 20.00.
-  const { code, invoiceNo } = await pendingInvoice(request, { ratePct: 10 });
-  await rpc(request, "issueInvoices", { invoiceNos: [invoiceNo] });
-  await rpc(request, "markInvoicesPosted", { invoiceNos: [invoiceNo], postingRef: "ZZ-TAX" });
+  const { code, invoiceNo } = await pendingInvoice(rpc, { ratePct: 10 });
+  await rpc.issueInvoices({ invoiceNos: [invoiceNo] });
+  await rpc.markInvoicesPosted({ invoiceNos: [invoiceNo], postingRef: "ZZ-TAX" });
 
   await page.goto(`/invoices/${invoiceNo}`);
   const dialog = page.getByRole("dialog", { name: "Raise credit note" });
@@ -386,11 +368,9 @@ test("tax charged by mistake is credited alone, on a posted invoice, and only on
   await expect(tax).toHaveValue("20");
   await expect(dialog.getByTestId("credit-total")).toContainText("20.00");
   await dialog.getByRole("button", { name: "Raise credit note" }).click();
-  await expect(dialog).toBeHidden({ timeout: 15_000 });
+  await expect(dialog).toBeHidden();
 
-  const notes = await rpc<
-    ReadonlyArray<{ readonly goodsTotal: number; readonly taxTotal: number }>
-  >(request, "listInvoices", { customerCode: code, type: "credit_note" });
+  const notes = await rpc.listInvoices({ customerCode: code, type: "credit_note" });
   expect(notes).toMatchObject([{ goodsTotal: 0, taxTotal: 20 }]);
 
   // The goods can still be credited, with no tax left to go with them.

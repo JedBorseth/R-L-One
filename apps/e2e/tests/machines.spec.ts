@@ -1,11 +1,10 @@
-import { expect, test } from "@playwright/test";
-import { STAFF_STATE } from "./auth.ts";
+import { expect, test } from "./fixtures.ts";
 import { drawnRow } from "./long-table.ts";
 import { createTestMachine } from "./print-helpers.ts";
 import { testCode } from "./quotes-helpers.ts";
 
 // Wide enough for every column: a narrower list leaves out its reference columns.
-test.use({ storageState: STAFF_STATE, viewport: { width: 1920, height: 900 } });
+test.use({ viewport: { width: 1920, height: 900 } });
 
 test("adds a machine, changes it and retires it", async ({ page }) => {
   const code = testCode(6);
@@ -115,8 +114,8 @@ test("asks before a click outside throws away a half-filled machine", async ({ p
   await expect(discard).toHaveCount(0);
 });
 
-test("says which machines have no run speed", async ({ page }) => {
-  const code = await createTestMachine(page.request, { description: "ZZ speedless gluer" });
+test("says which machines have no run speed", async ({ page, rpc }) => {
+  const code = await createTestMachine(rpc, { description: "ZZ speedless gluer" });
   await page.goto("/setup/machines");
   await expect(await drawnRow(page, code)).toContainText("No speed set");
   await expect(page.getByRole("note", { name: "No speed set" })).toContainText(code);

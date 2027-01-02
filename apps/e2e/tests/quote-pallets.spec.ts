@@ -1,5 +1,4 @@
-import { type APIRequestContext, expect, test } from "@playwright/test";
-import { STAFF_STATE } from "./auth.ts";
+import { expect, type Rpc, test } from "./fixtures.ts";
 import {
   acquireQuotingSettingsLock,
   newCustomer,
@@ -7,28 +6,24 @@ import {
   openMore,
   openQuote,
   openQuoteTab,
-  rpc,
 } from "./quotes-helpers.ts";
-
-test.use({ storageState: STAFF_STATE });
 
 // The test pins the boxes rate table's pallet and C-flute rows so it knows the numbers: it
 // holds the shared quoting settings lock (like quoting-rates.spec.ts) and puts the table back.
 test.describe.configure({ mode: "serial" });
 
-const getBoxesRates = async (request: APIRequestContext) =>
-  (await rpc<{ readonly rates: Record<string, unknown> }>(request, "getQuotingSetup", null)).rates
-    .boxes as Record<string, unknown> | undefined;
+const getBoxesRates = async (rpc: Rpc) =>
+  (await rpc.getQuotingSetup(null)).rates.boxes as Record<string, unknown> | undefined;
 
 let releaseLock: (() => void) | undefined;
 let restoreBoxesRates: { readonly value: unknown } | undefined;
 
-test.afterEach(async ({ request }) => {
+test.afterEach(async ({ rpc }) => {
   try {
     if (restoreBoxesRates !== undefined) {
       const before = restoreBoxesRates.value;
       restoreBoxesRates = undefined;
-      await rpc(request, "setQuotingRates", { ratesKey: "boxes", value: before ?? {} });
+      await rpc.setQuotingRates({ ratesKey: "boxes", value: before ?? {} });
     }
   } finally {
     releaseLock?.();
@@ -38,14 +33,14 @@ test.afterEach(async ({ request }) => {
 
 test("works out the boxes per pallet and per truck, in whole bundles, and a typed quantity wins", async ({
   page,
-  request,
+  rpc,
 }) => {
   test.setTimeout(60_000);
   releaseLock = await acquireQuotingSettingsLock(test.info().project.use.baseURL);
-  const before = await getBoxesRates(request);
+  const before = await getBoxesRates(rpc);
   restoreBoxesRates = { value: before };
   const allow = (before?.allow ?? {}) as Record<string, unknown>;
-  await rpc(request, "setQuotingRates", {
+  await rpc.setQuotingRates({
     ratesKey: "boxes",
     value: {
       ...before,
@@ -65,13 +60,13 @@ test("works out the boxes per pallet and per truck, in whole bundles, and a type
   // A glued RSC on C flute with a 22 × 43 15/32 blank: knocked down it is 22 × 21, two
   // calipers (5/16 in) thick. 2 × 2 a layer (turned: 42 × 44, 1 in over each side), ⌊48 ÷ 5/16⌋
   // = 153 layers: 612 a pallet. Loaded pallets 42 × 48: 2 across × 15 = 30 a truck, 18,360 boxes.
-  const customer = await newCustomer(request);
-  const quote = await newQuote(request, {
+  const customer = await newCustomer(rpc);
+  const quote = await newQuote(rpc, {
     quoteType: "slotted",
     customerCode: customer.code,
     title: "ZZ pallet box",
   });
-  await rpc(request, "saveQuote", {
+  await rpc.saveQuote({
     quoteNo: quote.quoteNo,
     inputs: {
       L: 12,

@@ -1,31 +1,24 @@
-import { type APIRequestContext, expect, test } from "@playwright/test";
-import { STAFF_STATE } from "./auth.ts";
 import { businessDaysFromToday } from "./dates.ts";
-import { rpc, testCode } from "./quotes-helpers.ts";
+import { expect, type Rpc, test } from "./fixtures.ts";
+import { testCode } from "./quotes-helpers.ts";
 
-/**
- * Edit item plans the sheet the item's jobs run on: a stock sheet size with the blanks laid out
- * on it (number up, trim, waste, sheets needed), which the job and Board to order then use.
- * Made-up ZZ data only.
- */
-test.use({ storageState: STAFF_STATE });
 test.describe.configure({ timeout: 120_000 });
 
 /** A mill grade with a 50" x 82" stock sheet of it in stock, and a pending 24" x 40" blank on it. */
-async function itemOnMillBoard(request: APIRequestContext) {
+async function itemOnMillBoard(rpc: Rpc) {
   const code = testCode(8);
   const mill = { code: testCode(10), name: `ZZ Mill ${code}` };
-  await rpc(request, "createSupplier", mill);
-  const grade = await rpc<{ id: number }>(request, "createMaterial", {
+  await rpc.createSupplier(mill);
+  const grade = await rpc.createMaterial({
     grade: `ZZ ${code} C`,
     description: "ZZ e2e production sheet board",
   });
-  const price = await rpc<{ id: number }>(request, "upsertSupplierMaterial", {
+  const price = await rpc.upsertSupplierMaterial({
     materialId: grade.id,
     supplierCode: mill.code,
     bands: [{ fromFt2: 0, toFt2: 99999, pricePerMsf: 100 }],
   });
-  const stock = await rpc<{ id: number }>(request, "createPart", {
+  const stock = await rpc.createPart({
     kind: "board",
     partNo: `ZZE2E-${testCode(8)}`,
     description: "ZZ e2e stock sheet",
@@ -34,21 +27,21 @@ async function itemOnMillBoard(request: APIRequestContext) {
     chop16ths: 82 * 16,
     isStockBoard: true,
   });
-  await rpc(request, "adjustStock", {
+  await rpc.adjustStock({
     confirmSharedStock: true,
     partId: stock.id,
     quantityDelta: 400,
     reasonText: "ZZ e2e production sheet",
   });
-  await rpc(request, "createCustomer", { code, name: `ZZ Sheet ${code}` });
-  const spec = await rpc<{ specNo: string }>(request, "createSpec", {
+  await rpc.createCustomer({ code, name: `ZZ Sheet ${code}` });
+  const spec = await rpc.createSpec({
     customerCode: code,
     description: `ZZ sheet plan ${code}`,
     blankWidth16ths: 24 * 16,
     blankLength16ths: 40 * 16,
     supplierMaterialId: price.id,
   });
-  await rpc(request, "setSpecQtyBreaks", {
+  await rpc.setSpecQtyBreaks({
     specNo: spec.specNo,
     breaks: [{ quantity: 1000, priceEach: 1.5 }],
   });
@@ -57,9 +50,9 @@ async function itemOnMillBoard(request: APIRequestContext) {
 
 test("runs an item on a stock sheet size, and its jobs and Board to order use it", async ({
   page,
-  request,
+  rpc,
 }) => {
-  const { specNo, grade } = await itemOnMillBoard(request);
+  const { specNo, grade } = await itemOnMillBoard(rpc);
   await page.goto(`/specs/${specNo}`);
   await page.getByRole("button", { name: "Edit", exact: true }).click();
   const sheet = page.getByRole("dialog");
@@ -90,7 +83,7 @@ test("runs an item on a stock sheet size, and its jobs and Board to order use it
 
   await sheet.getByRole("button", { name: "Save" }).click();
   await expect(sheet).toBeHidden();
-  expect(await rpc<Record<string, unknown>>(request, "getSpec", { specNo })).toMatchObject({
+  expect(await rpc.getSpec({ specNo })).toMatchObject({
     sheetDeckle16ths: 800,
     sheetChop16ths: 1312,
     numberOutDeckle: 2,
@@ -102,32 +95,31 @@ test("runs an item on a stock sheet size, and its jobs and Board to order use it
   });
 
   // A job of 1,000 needs 250 of those sheets, on its screen and on Board to order.
-  await rpc(request, "setSpecStatus", { specNo, status: "approved" });
-  const created = await rpc<{ line: { worksOrderNo: number | null } }>(
-    request,
-    "createOrderFromSpec",
-    { specNo, quantity: 1000, price: 1.5, dueOn: businessDaysFromToday(10) },
-  );
+  await rpc.setSpecStatus({ specNo, status: "approved" });
+  const created = await rpc.createOrderFromSpec({
+    specNo,
+    quantity: 1000,
+    price: 1.5,
+    dueOn: businessDaysFromToday(10),
+  });
   const woNo = created.line.worksOrderNo;
   if (woNo === null) throw new Error("the order line raised no works order");
   await page.goto(`/production/${woNo}`);
-  await expect(page.getByTestId("job-board-needed")).toContainText("250 sheets", {
-    timeout: 30_000,
-  });
+  await expect(page.getByTestId("job-board-needed")).toContainText("250 sheets");
   await page.goto("/board-to-order");
   const line = page.getByTestId(`proposal-${woNo}`);
-  await expect(line).toBeVisible({ timeout: 30_000 });
+  await expect(line).toBeVisible();
   await expect(page.getByTestId(`needs-${woNo}`)).toHaveText("250");
   await expect(line).toContainText("50 × 82 in");
 });
 
 test("counts whole partitions on the sheet of a partition, not its long pieces", async ({
   page,
-  request,
+  rpc,
 }) => {
   const code = testCode(8);
-  await rpc(request, "createCustomer", { code, name: `ZZ Partition ${code}` });
-  const { specNo } = await rpc<{ specNo: string }>(request, "createSpec", {
+  await rpc.createCustomer({ code, name: `ZZ Partition ${code}` });
+  const { specNo } = await rpc.createSpec({
     customerCode: code,
     description: `ZZ partition plan ${code}`,
     blankWidth16ths: 8 * 16,

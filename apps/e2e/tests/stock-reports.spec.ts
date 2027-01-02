@@ -1,46 +1,31 @@
 import { readFile } from "node:fs/promises";
-import { type APIRequestContext, expect, test } from "@playwright/test";
-import { STAFF_STATE } from "./auth.ts";
+import { expect, test } from "./fixtures.ts";
 import { testCode } from "./test-codes.ts";
 
-test.use({ storageState: STAFF_STATE });
 test.describe.configure({ timeout: 120_000 });
 
-/** Calls one RPC the way the web app does (JSON over POST /rpc) and returns its value. */
-async function rpc<A>(request: APIRequestContext, tag: string, payload: unknown): Promise<A> {
-  const response = await request.post("/rpc", {
-    data: { _tag: "Request", id: "1", tag, payload, headers: [] },
-  });
-  expect(response.status(), await response.text()).toBe(200);
-  const [message] = (await response.json()) as Array<{
-    exit: { _tag: string; value: A; cause?: unknown };
-  }>;
-  expect(message?.exit._tag, JSON.stringify(message)).toBe("Success");
-  return message?.exit.value as A;
-}
-
-test("runs the stock reports, prints and exports CSV", async ({ page, request }) => {
+test("runs the stock reports, prints and exports CSV", async ({ page, rpc }) => {
   const partNo = testCode("E2E-", 14);
-  const part = await rpc<{ id: number }>(request, "createPart", {
+  const part = await rpc.createPart({
     kind: "other",
     partNo,
     description: "ZZ e2e report widget",
     minStock: 50,
     sheetCost: 2,
   });
-  await rpc(request, "adjustStock", {
+  await rpc.adjustStock({
     confirmSharedStock: true,
     partId: part.id,
     quantityDelta: 10,
     reasonText: "ZZ e2e opening stock",
   });
   const freeNo = testCode("E2E-", 14);
-  const free = await rpc<{ id: number }>(request, "createPart", {
+  const free = await rpc.createPart({
     kind: "other",
     partNo: freeNo,
     description: "ZZ e2e uncosted widget",
   });
-  await rpc(request, "adjustStock", {
+  await rpc.adjustStock({
     confirmSharedStock: true,
     partId: free.id,
     quantityDelta: 7,
@@ -53,12 +38,12 @@ test("runs the stock reports, prints and exports CSV", async ({ page, request })
     .getByTestId("stock-adjustments")
     .getByRole("row")
     .filter({ hasText: "Adjustment" });
-  await expect(adjusted.first()).toContainText("$", { timeout: 30_000 });
+  await expect(adjusted.first()).toContainText("$");
 
   await page.goto("/reports/minimum-stock");
   await expect(page.getByRole("heading", { name: "Minimum stock list", level: 1 })).toBeVisible();
   const minimumRow = page.getByRole("row").filter({ hasText: partNo });
-  await expect(minimumRow).toBeVisible({ timeout: 30_000 });
+  await expect(minimumRow).toBeVisible();
   await expect(minimumRow).toContainText("40");
   await expect(page.getByRole("button", { name: "Print" })).toBeVisible();
 
@@ -71,12 +56,10 @@ test("runs the stock reports, prints and exports CSV", async ({ page, request })
   expect(csv).toContain(`${partNo},Other,ZZ e2e report widget`);
 
   await page.goto(`/reports/material-stock?q=${partNo}`);
-  await expect(page.getByRole("row").filter({ hasText: partNo })).toContainText("10", {
-    timeout: 30_000,
-  });
+  await expect(page.getByRole("row").filter({ hasText: partNo })).toContainText("10");
 
   await page.goto("/reports/material-stock-valuation?detailed=true&kind=other");
-  await expect(page.getByRole("columnheader", { name: "Pallet" })).toBeVisible({ timeout: 30_000 });
+  await expect(page.getByRole("columnheader", { name: "Pallet" })).toBeVisible();
   await expect(page.getByRole("row").filter({ hasText: partNo })).toContainText("20.00");
   await expect(page.getByText("pallet's own unit cost")).toBeVisible();
 

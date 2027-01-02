@@ -1,6 +1,6 @@
-import { type APIRequestContext, expect, type Page, test } from "@playwright/test";
-import { STAFF_STATE } from "./auth.ts";
-import { rpc, testCode } from "./quotes-helpers.ts";
+import type { Page } from "@playwright/test";
+import { expect, type Rpc, test } from "./fixtures.ts";
+import { testCode } from "./quotes-helpers.ts";
 
 /**
  * The board grades screen and the supplier record's board prices: adding and changing grades
@@ -9,20 +9,20 @@ import { rpc, testCode } from "./quotes-helpers.ts";
  */
 
 // Wide enough for every column: a narrower list leaves out its reference columns.
-test.use({ storageState: STAFF_STATE, viewport: { width: 1920, height: 900 } });
+test.use({ viewport: { width: 1920, height: 900 } });
 
 const gradesToRetire: Array<number> = [];
 
-test.afterEach(async ({ request }) => {
+test.afterEach(async ({ rpc }) => {
   while (gradesToRetire.length > 0) {
     const id = gradesToRetire.pop();
-    if (id !== undefined) await rpc(request, "updateMaterial", { id, active: false });
+    if (id !== undefined) await rpc.updateMaterial({ id, active: false });
   }
 });
 
-async function newGrade(request: APIRequestContext) {
+async function newGrade(rpc: Rpc) {
   const grade = `ZZ ${testCode(8)}`;
-  const { id } = await rpc<{ id: number }>(request, "createMaterial", {
+  const { id } = await rpc.createMaterial({
     grade,
     description: "ZZ e2e board",
   });
@@ -30,19 +30,19 @@ async function newGrade(request: APIRequestContext) {
   return { id, grade };
 }
 
-async function newSupplier(request: APIRequestContext) {
+async function newSupplier(rpc: Rpc) {
   const code = testCode(10);
-  await rpc(request, "createSupplier", { code, name: `ZZ Board Mill ${code}` });
+  await rpc.createSupplier({ code, name: `ZZ Board Mill ${code}` });
   return code;
 }
 
 async function openMaterials(page: Page, query = "") {
   await page.goto(`/setup/materials${query}`);
   await expect(page.getByRole("heading", { name: "Board grades", level: 1 })).toBeVisible();
-  await expect(page.locator('[aria-busy="true"]')).toHaveCount(0, { timeout: 30_000 });
+  await expect(page.locator('[aria-busy="true"]')).toHaveCount(0);
 }
 
-test("adds a board grade and edits it", async ({ page, request }) => {
+test("adds a board grade and edits it", async ({ page, rpc }) => {
   const grade = `ZZ ${testCode(8)}`;
   await openMaterials(page);
 
@@ -58,7 +58,7 @@ test("adds a board grade and edits it", async ({ page, request }) => {
   const row = page.getByRole("row").filter({ hasText: grade });
   await expect(row).toContainText("ZZ e2e kraft");
   await expect(row).toContainText("95");
-  const created = await rpc<Array<{ id: number }>>(request, "listMaterials", { search: grade });
+  const created = await rpc.listMaterials({ search: grade });
   for (const m of created) gradesToRetire.push(m.id);
 
   await row.getByRole("button", { name: "Edit" }).click();
@@ -70,8 +70,8 @@ test("adds a board grade and edits it", async ({ page, request }) => {
   await expect(row).toContainText("ZZ e2e white top");
 });
 
-test("refuses a grade that already exists", async ({ page, request }) => {
-  const { grade } = await newGrade(request);
+test("refuses a grade that already exists", async ({ page, rpc }) => {
+  const { grade } = await newGrade(rpc);
   await openMaterials(page);
   await page.getByRole("button", { name: "New board grade" }).click();
   const create = page.getByRole("dialog", { name: "New board grade" });
@@ -80,9 +80,9 @@ test("refuses a grade that already exists", async ({ page, request }) => {
   await expect(create.getByRole("alert")).toContainText(`Board grade ${grade} already exists`);
 });
 
-test("adds a supplier's price bands for a grade and changes them", async ({ page, request }) => {
-  const { id, grade } = await newGrade(request);
-  const supplier = await newSupplier(request);
+test("adds a supplier's price bands for a grade and changes them", async ({ page, rpc }) => {
+  const { id, grade } = await newGrade(rpc);
+  const supplier = await newSupplier(rpc);
   await openMaterials(page, `?material=${id}`);
 
   await page.getByRole("button", { name: "Add supplier price" }).click();
@@ -118,12 +118,12 @@ test("adds a supplier's price bands for a grade and changes them", async ({ page
 
 test("sets who a grade is bought from first, changes it and takes it off", async ({
   page,
-  request,
+  rpc,
 }) => {
-  const { id, grade } = await newGrade(request);
-  const [first, second] = [await newSupplier(request), await newSupplier(request)];
+  const { id, grade } = await newGrade(rpc);
+  const [first, second] = [await newSupplier(rpc), await newSupplier(rpc)];
   for (const supplierCode of [first, second]) {
-    await rpc(request, "upsertSupplierMaterial", {
+    await rpc.upsertSupplierMaterial({
       materialId: id,
       supplierCode,
       bands: [{ fromFt2: 0, toFt2: 99999, pricePerMsf: 100 }],
@@ -166,13 +166,11 @@ test("sets who a grade is bought from first, changes it and takes it off", async
   await expect(row).toHaveCount(0);
 });
 
-test("adds and edits a grade price from the supplier record", async ({ page, request }) => {
-  const { grade } = await newGrade(request);
-  const supplier = await newSupplier(request);
+test("adds and edits a grade price from the supplier record", async ({ page, rpc }) => {
+  const { grade } = await newGrade(rpc);
+  const supplier = await newSupplier(rpc);
   await page.goto(`/suppliers/${supplier}`);
-  await expect(page.getByRole("heading", { name: `ZZ Board Mill ${supplier}` })).toBeVisible({
-    timeout: 30_000,
-  });
+  await expect(page.getByRole("heading", { name: `ZZ Board Mill ${supplier}` })).toBeVisible();
   await page.getByRole("tab", { name: "Board prices" }).click();
   await expect(page.getByText("No board grades from this supplier.")).toBeVisible();
 
@@ -203,11 +201,11 @@ test("adds and edits a grade price from the supplier record", async ({ page, req
 
 test("sets a grade's board type and a supplier's contract prices, then deletes the price", async ({
   page,
-  request,
+  rpc,
 }) => {
-  const { id, grade } = await newGrade(request);
-  const supplier = await newSupplier(request);
-  await rpc(request, "upsertSupplierMaterial", {
+  const { id, grade } = await newGrade(rpc);
+  const supplier = await newSupplier(rpc);
+  await rpc.upsertSupplierMaterial({
     materialId: id,
     supplierCode: supplier,
     bands: [{ fromFt2: 0, toFt2: 9999999, pricePerMsf: 640 }],
@@ -242,13 +240,10 @@ test("sets a grade's board type and a supplier's contract prices, then deletes t
   await expect(priceRow).toHaveCount(0);
 });
 
-test("adds standard grades with their ECT and burst tests in a flute", async ({
-  page,
-  request,
-}) => {
+test("adds standard grades with their ECT and burst tests in a flute", async ({ page, rpc }) => {
   // A made-up two-letter flute: double wall, so its grades are 42 to 82 ECT and 200# to 400#.
   const flute = testCode(6);
-  await rpc(request, "upsertFlute", { code: flute, description: "ZZ e2e flute" });
+  await rpc.upsertFlute({ code: flute, description: "ZZ e2e flute" });
   try {
     await openMaterials(page);
     await page.getByRole("button", { name: "Add standard grades" }).click();
@@ -261,7 +256,7 @@ test("adds standard grades with their ECT and burst tests in a flute", async ({
     await dialog.getByRole("button", { name: "Add grades" }).click();
     await expect(dialog).toBeHidden();
 
-    const added = await rpc<Array<{ id: number }>>(request, "listMaterials", { fluteCode: flute });
+    const added = await rpc.listMaterials({ fluteCode: flute });
     for (const m of added) gradesToRetire.push(m.id);
     expect(added).toHaveLength(2);
 
@@ -282,6 +277,6 @@ test("adds standard grades with their ECT and burst tests in a flute", async ({
     await expect(edit).toBeHidden();
     await expect(ect).toContainText("48 ECT");
   } finally {
-    await rpc(request, "upsertFlute", { code: flute, active: false });
+    await rpc.upsertFlute({ code: flute, active: false });
   }
 });

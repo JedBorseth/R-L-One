@@ -1,11 +1,8 @@
-import { type APIRequestContext, expect, test } from "@playwright/test";
-import { STAFF_STATE } from "./auth.ts";
 import { openCommandMenu } from "./command-menu.ts";
 import { businessDaysFromToday } from "./dates.ts";
+import { expect, type Rpc, test } from "./fixtures.ts";
 import { downloadPdf } from "./pdf-text.ts";
-import { rpc, testCode } from "./print-helpers.ts";
-
-test.use({ storageState: STAFF_STATE });
+import { testCode } from "./print-helpers.ts";
 
 /**
  * Item codes on board POs (Trello card 120): board bought for a customer's order goes to the
@@ -24,19 +21,19 @@ const codeOf = (itemNo: string) => {
 };
 
 /** A ZZ mill, a stock sheet it sells, and a job for a ZZ customer's carton of that grade. */
-async function boardAndJob(request: APIRequestContext) {
+async function boardAndJob(rpc: Rpc) {
   const supplierCode = testCode("", 10);
-  await rpc(request, "createSupplier", { code: supplierCode, name: `ZZ Mill ${supplierCode}` });
-  const grade = await rpc<{ id: number }>(request, "createMaterial", {
+  await rpc.createSupplier({ code: supplierCode, name: `ZZ Mill ${supplierCode}` });
+  const grade = await rpc.createMaterial({
     grade: `ZZ ${testCode("", 8)} B`,
     description: "ZZ e2e board",
   });
-  const price = await rpc<{ id: number }>(request, "upsertSupplierMaterial", {
+  const price = await rpc.upsertSupplierMaterial({
     materialId: grade.id,
     supplierCode,
     bands: [{ fromFt2: 0, toFt2: 99999, pricePerMsf: 100 }],
   });
-  const sheet = await rpc<{ id: number }>(request, "createPart", {
+  const sheet = await rpc.createPart({
     kind: "board",
     materialId: grade.id,
     deckle16ths: 768,
@@ -45,8 +42,8 @@ async function boardAndJob(request: APIRequestContext) {
   });
   const customer = testCode();
   const customerName = `ZZ Coded ${customer}`;
-  await rpc(request, "createCustomer", { code: customer, name: customerName });
-  const spec = await rpc<{ specNo: string }>(request, "createSpec", {
+  await rpc.createCustomer({ code: customer, name: customerName });
+  const spec = await rpc.createSpec({
     customerCode: customer,
     description: "ZZ coded carton",
     length16ths: 293,
@@ -58,16 +55,17 @@ async function boardAndJob(request: APIRequestContext) {
     trimDeckle16ths: 16,
     supplierMaterialId: price.id,
   });
-  await rpc(request, "setSpecQtyBreaks", {
+  await rpc.setSpecQtyBreaks({
     specNo: spec.specNo,
     breaks: [{ quantity: 100, priceEach: 1.5 }],
   });
-  await rpc(request, "setSpecStatus", { specNo: spec.specNo, status: "approved" });
-  const created = await rpc<{ line: { worksOrderNo: number | null } }>(
-    request,
-    "createOrderFromSpec",
-    { specNo: spec.specNo, quantity: 700, price: 1.5, dueOn: businessDaysFromToday(10) },
-  );
+  await rpc.setSpecStatus({ specNo: spec.specNo, status: "approved" });
+  const created = await rpc.createOrderFromSpec({
+    specNo: spec.specNo,
+    quantity: 700,
+    price: 1.5,
+    dueOn: businessDaysFromToday(10),
+  });
   const woNo = created.line.worksOrderNo;
   if (woNo === null) throw new Error("the order line raised no works order");
   return { supplierCode, sheet, woNo, specNo: spec.specNo, customerName };
@@ -75,16 +73,16 @@ async function boardAndJob(request: APIRequestContext) {
 
 test("prints a customer order's board PO with the item code, and stock sheets without", async ({
   page,
-  request,
+  rpc,
 }) => {
   test.setTimeout(90_000);
-  const { supplierCode, sheet, woNo, specNo, customerName } = await boardAndJob(request);
-  const job = await rpc<Po>(request, "createPurchaseOrder", {
+  const { supplierCode, sheet, woNo, specNo, customerName } = await boardAndJob(rpc);
+  const job = await rpc.createPurchaseOrder({
     type: "board",
     supplierCode,
     lines: [{ partId: sheet.id, quantity: 240, price: 100, worksOrderNo: woNo }],
   });
-  const stock = await rpc<Po>(request, "createPurchaseOrder", {
+  const stock = await rpc.createPurchaseOrder({
     type: "board",
     supplierCode,
     lines: [{ partId: sheet.id, quantity: 120, price: 100 }],
@@ -116,7 +114,7 @@ test("prints a customer order's board PO with the item code, and stock sheets wi
       .getByRole("option")
       .filter({ hasText: String(job.poNo) })
       .first();
-    await expect(hit).toBeVisible({ timeout: 30_000 });
+    await expect(hit).toBeVisible();
     await hit.click();
     await expect(page).toHaveURL(new RegExp(`/purchasing/${job.poNo}$`));
   }
@@ -124,12 +122,12 @@ test("prints a customer order's board PO with the item code, and stock sheets wi
 
 test("asks for the item when a customer order's board line has none, and takes its job", async ({
   page,
-  request,
+  rpc,
 }) => {
   test.setTimeout(90_000);
-  const { supplierCode, sheet, woNo, specNo } = await boardAndJob(request);
+  const { supplierCode, sheet, woNo, specNo } = await boardAndJob(rpc);
   // A customer order's PO (it has a job line) with a second line that names no job.
-  const po = await rpc<Po>(request, "createPurchaseOrder", {
+  const po = await rpc.createPurchaseOrder({
     type: "board",
     supplierCode,
     lines: [
@@ -142,7 +140,7 @@ test("asks for the item when a customer order's board line has none, and takes i
   await page.setViewportSize({ width: 2200, height: 900 });
   await page.goto(`/purchasing/${po.poNo}`);
   const prompt = page.getByRole("status", { name: "Item to link" });
-  await expect(prompt).toContainText("Line 2 has no item", { timeout: 30_000 });
+  await expect(prompt).toContainText("Line 2 has no item");
 
   await page.getByRole("button", { name: "Actions for line 2" }).click();
   await page.getByRole("menuitem", { name: "Edit" }).click();

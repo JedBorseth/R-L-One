@@ -1,7 +1,7 @@
-import { type APIRequestContext, expect, test } from "@playwright/test";
-import { STAFF_STATE, signIn } from "./auth.ts";
+import { signIn } from "./auth.ts";
 import { businessToday } from "./dates.ts";
-import { newJob, rpc, testCode } from "./print-helpers.ts";
+import { expect, type Rpc, test } from "./fixtures.ts";
+import { newJob, testCode } from "./print-helpers.ts";
 
 /**
  * Problems from the shop floor (Trello card 118): with a machine's problems off its tablet is
@@ -10,7 +10,7 @@ import { newJob, rpc, testCode } from "./print-helpers.ts";
  * the bell, answers "OK to run" from the alert, the operator sees it on the tablet, and the photo
  * opens from the job's page.
  */
-test.use({ storageState: STAFF_STATE, viewport: { width: 1280, height: 800 }, hasTouch: true });
+test.use({ viewport: { width: 1280, height: 800 }, hasTouch: true });
 test.describe.configure({ timeout: 180_000 });
 
 /** A 1 x 1 PNG: a photo the server accepts as a picture. */
@@ -20,16 +20,15 @@ const PHOTO = Buffer.from(
 );
 
 /** Plans an operation for today, or the last day the machine worked (see floor.spec.ts). */
-async function planToday(request: APIRequestContext, operationId: number) {
+async function planToday(rpc: Rpc, operationId: number) {
   const today = businessToday();
   for (let back = 0; back < 10; back++) {
     const day = new Date(`${today}T00:00:00Z`);
     day.setUTCDate(day.getUTCDate() - back);
-    const operations = await rpc<ReadonlyArray<{ id: number; plannedOn: string | null }>>(
-      request,
-      "planOperation",
-      { operationId, plannedOn: day.toISOString().slice(0, 10) },
-    );
+    const operations = await rpc.planOperation({
+      operationId,
+      plannedOn: day.toISOString().slice(0, 10),
+    });
     const plannedOn = operations.find((o) => o.id === operationId)?.plannedOn;
     if (plannedOn && plannedOn <= today) return;
   }
@@ -39,21 +38,17 @@ async function planToday(request: APIRequestContext, operationId: number) {
 test("an operator reports a board problem with a photo and the buyer answers it", async ({
   page,
   context,
-  request,
   browser,
+  rpc,
 }) => {
   test.slow();
-  const job = await newJob(request);
+  const job = await newJob(rpc);
   const { woNo, machineCode } = job;
-  const details = await rpc<{ operations: ReadonlyArray<{ id: number; machineCode: string }> }>(
-    request,
-    "getWorksOrder",
-    { woNo },
-  );
+  const details = await rpc.getWorksOrder({ woNo });
   const operationId = details.operations.find((o) => o.machineCode === machineCode)!.id;
-  await planToday(request, operationId);
+  await planToday(rpc, operationId);
   const operatorCode = `ZZOP${job.code.slice(-4)}`;
-  await rpc(request, "upsertReferenceCode", {
+  await rpc.upsertReferenceCode({
     kind: "operator",
     code: operatorCode,
     description: `ZZ Operator ${job.code}`,
@@ -71,9 +66,7 @@ test("an operator reports a board problem with a photo and the buyer answers it"
     await expect(page.getByRole("heading", { level: 1 })).toHaveText(machineCode);
     await page.getByRole("region", { name: "To run now" }).getByText(String(woNo)).first().click();
     const tablet = page.getByRole("article", { name: `Job ${woNo}` });
-    await expect(tablet.getByRole("region", { name: "What to make" })).toBeVisible({
-      timeout: 30_000,
-    });
+    await expect(tablet.getByRole("region", { name: "What to make" })).toBeVisible();
     await expect(tablet.getByRole("region", { name: "Problems", exact: true })).toHaveCount(0);
 
     // A manager turns it on for this machine and sets the buyer for board problems.
@@ -100,9 +93,9 @@ test("an operator reports a board problem with a photo and the buyer answers it"
     await setup.close();
 
     // The operator taps Problem while the run is on the clock: the job is filled in already.
-    await rpc(request, "startTimer", { machineCode, operationId, kind: "run", operatorCode });
+    await rpc.startTimer({ machineCode, operationId, kind: "run", operatorCode });
     const clock = page.getByRole("region", { name: "Running timer" });
-    await expect(clock.getByRole("heading")).toHaveText("Run", { timeout: 30_000 });
+    await expect(clock.getByRole("heading")).toHaveText("Run");
     const problems = tablet.getByRole("region", { name: "Problems", exact: true });
     await problems.getByRole("button", { name: "Problem", exact: true }).click({ timeout: 30_000 });
     const dialog = page.getByRole("dialog");
@@ -116,7 +109,7 @@ test("an operator reports a board problem with a photo and the buyer answers it"
     await dialog.getByRole("button", { name: "Send to the office" }).click();
     // The machine stopped: the run's clock is not left counting the breakdown.
     const down = page.getByRole("dialog", { name: "Why is the machine down?" });
-    await expect(down).toContainText("The problem is sent.", { timeout: 30_000 });
+    await expect(down).toContainText("The problem is sent.");
     await down.getByRole("button", { name: "No reason" }).click();
     await expect(dialog).toHaveCount(0);
     await expect(clock.getByRole("heading")).toContainText("Downtime");
@@ -129,7 +122,7 @@ test("an operator reports a board problem with a photo and the buyer answers it"
     // The buyer is alerted on the bell, and the alert opens the problem to answer.
     await buyer.goto("/");
     const bell = buyer.getByRole("button", { name: "Notifications (1 unread)" });
-    await expect(bell).toBeVisible({ timeout: 30_000 });
+    await expect(bell).toBeVisible();
     await bell.click();
     const alerts = buyer.getByRole("list", { name: "Notifications" });
     await expect(alerts.getByRole("button").first()).toContainText(
@@ -139,15 +132,13 @@ test("an operator reports a board problem with a photo and the buyer answers it"
     await alerts.getByRole("button").first().click();
     await expect(buyer).toHaveURL(/\/floor-problems/);
     const answer = buyer.getByRole("dialog", { name: "Board · Machine stopped" });
-    await expect(answer.getByRole("img", { name: "What the operator saw" })).toBeVisible({
-      timeout: 30_000,
-    });
+    await expect(answer.getByRole("img", { name: "What the operator saw" })).toBeVisible();
     await answer.getByRole("button", { name: "OK to run" }).click();
     await answer.getByRole("button", { name: "Seen", exact: true }).click();
     await expect(answer).toHaveCount(0);
 
     // The operator sees it was seen, by whom, and the reply.
-    await expect(reported).toContainText("Seen", { timeout: 30_000 });
+    await expect(reported).toContainText("Seen");
     await expect(reported).toContainText("OK to run");
 
     // The problem and its photo are on the job's page.
@@ -155,9 +146,7 @@ test("an operator reports a board problem with a photo and the buyer answers it"
     const onJob = page.locator("section[data-slot=panel]").filter({
       has: page.getByRole("heading", { name: "Problems from the shop floor" }),
     });
-    await expect(onJob.getByRole("cell", { name: "Board", exact: true })).toBeVisible({
-      timeout: 30_000,
-    });
+    await expect(onJob.getByRole("cell", { name: "Board", exact: true })).toBeVisible();
     await expect(onJob.getByRole("cell", { name: "Machine stopped", exact: true })).toBeVisible();
     const photo = onJob.getByRole("link", { name: "Photo" });
     const href = await photo.getAttribute("href");
@@ -167,8 +156,8 @@ test("an operator reports a board problem with a photo and the buyer answers it"
     expect(opened.headers()["content-type"]).toContain("image/png");
   } finally {
     // Leave the setup as other tests expect it.
-    await rpc(request, "setFloorProblemsOn", { machineCode, on: false });
-    await rpc(request, "setFloorProblemRecipients", { type: "board", emails: [], roles: [] });
+    await rpc.setFloorProblemsOn({ machineCode, on: false });
+    await rpc.setFloorProblemRecipients({ type: "board", emails: [], roles: [] });
     await buyerContext.close();
   }
 });

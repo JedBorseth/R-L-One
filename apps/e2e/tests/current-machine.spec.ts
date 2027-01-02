@@ -1,25 +1,20 @@
-import { type APIRequestContext, expect, test } from "@playwright/test";
-import { STAFF_STATE } from "./auth.ts";
 import { businessDaysFromToday } from "./dates.ts";
-import { createTestMachine, newJob, rpc } from "./print-helpers.ts";
+import { expect, type Rpc, test } from "./fixtures.ts";
+import { createTestMachine, newJob } from "./print-helpers.ts";
 
 /**
  * Each job's current machine (the machine of its first step not done) on the Production list and
  * the Production plan, and the filter on it: the first machine before the job starts, the next
  * one once that step is finished.
  */
-test.use({ storageState: STAFF_STATE, viewport: { width: 1800, height: 1000 } });
+test.use({ viewport: { width: 1800, height: 1000 } });
 
 /** A job over two made-up machines. */
-async function twoStepJob(request: APIRequestContext) {
-  const { woNo, machineCode: first } = await newJob(request);
-  const second = await createTestMachine(request, { description: "ZZ second step" });
-  await rpc(request, "addJobOperation", { woNo, seq: 20, machineCode: second });
-  const job = await rpc<{ operations: ReadonlyArray<{ id: number; machineCode: string }> }>(
-    request,
-    "getWorksOrder",
-    { woNo },
-  );
+async function twoStepJob(rpc: Rpc) {
+  const { woNo, machineCode: first } = await newJob(rpc);
+  const second = await createTestMachine(rpc, { description: "ZZ second step" });
+  await rpc.addJobOperation({ woNo, seq: 20, machineCode: second });
+  const job = await rpc.getWorksOrder({ woNo });
   const firstOp = job.operations.find((o) => o.machineCode === first);
   if (!firstOp) throw new Error("the job has no first step");
   return { woNo, first, second, firstOperationId: firstOp.id };
@@ -27,9 +22,9 @@ async function twoStepJob(request: APIRequestContext) {
 
 test("the production list and plan show and filter on each job's current machine", async ({
   page,
-  request,
+  rpc,
 }) => {
-  const job = await twoStepJob(request);
+  const job = await twoStepJob(rpc);
   const rowOf = (woNo: number) => page.getByRole("row").filter({ hasText: String(woNo) });
 
   // Not started yet: its first step's machine is the current one.
@@ -48,7 +43,7 @@ test("the production list and plan show and filter on each job's current machine
   await expect(page).not.toHaveURL(/machine=/);
 
   // The first step finished: the job is on its second machine.
-  await rpc(request, "completeOperation", { operationId: job.firstOperationId });
+  await rpc.completeOperation({ operationId: job.firstOperationId });
 
   // The Production plan shows it too, and filters on it.
   const to = businessDaysFromToday(30);

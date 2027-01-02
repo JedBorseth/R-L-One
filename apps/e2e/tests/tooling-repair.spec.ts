@@ -1,7 +1,6 @@
-import { expect, test } from "@playwright/test";
-import { STAFF_STATE } from "./auth.ts";
 import { businessDaysFromToday } from "./dates.ts";
-import { rpc, testCode } from "./print-helpers.ts";
+import { expect, test } from "./fixtures.ts";
+import { testCode } from "./print-helpers.ts";
 
 /**
  * Dies needing repair (Trello card 105): a die flagged Needs repair on Tooling › Dies warns on
@@ -9,7 +8,7 @@ import { rpc, testCode } from "./print-helpers.ts";
  * dashboard, and Repaired clears all of them. Made-up ZZ data only.
  */
 
-test.use({ storageState: STAFF_STATE, viewport: { width: 1600, height: 1000 } });
+test.use({ viewport: { width: 1600, height: 1000 } });
 test.describe.configure({ timeout: 120_000 });
 
 interface Created {
@@ -19,17 +18,17 @@ interface Created {
 
 test("a die flagged Needs repair warns on its order and job until it is repaired", async ({
   page,
-  request,
+  rpc,
 }) => {
   const code = testCode();
   const dieNumber = `ZZ-${testCode("", 6)}`;
-  await rpc(request, "createCustomer", { code, name: `ZZ Repair ${code}` });
-  await rpc(request, "createTooling", {
+  await rpc.createCustomer({ code, name: `ZZ Repair ${code}` });
+  await rpc.createTooling({
     kind: "die",
     number: dieNumber,
     description: "ZZ tray die",
   });
-  const spec = await rpc<{ specNo: string }>(request, "createSpec", {
+  const spec = await rpc.createSpec({
     customerCode: code,
     description: "ZZ die-cut tray",
     length16ths: 293,
@@ -38,12 +37,12 @@ test("a die flagged Needs repair warns on its order and job until it is repaired
     dieCut: true,
     dieRef: dieNumber,
   });
-  await rpc(request, "setSpecQtyBreaks", {
+  await rpc.setSpecQtyBreaks({
     specNo: spec.specNo,
     breaks: [{ quantity: 100, priceEach: 1.5 }],
   });
-  await rpc(request, "setSpecStatus", { specNo: spec.specNo, status: "approved" });
-  const { order, line } = await rpc<Created>(request, "createOrderFromSpec", {
+  await rpc.setSpecStatus({ specNo: spec.specNo, status: "approved" });
+  const { order, line } = await rpc.createOrderFromSpec({
     specNo: spec.specNo,
     quantity: 1000,
     price: 1.5,
@@ -73,20 +72,16 @@ test("a die flagged Needs repair warns on its order and job until it is repaired
   // The order warns about it.
   const warning = `Die ${dieNumber} needs repair: Rule broken on the back panel`;
   await page.goto(`/orders/${order.orderNo}`);
-  await expect(page.getByTestId("tooling-repair-notice")).toContainText(warning, {
-    timeout: 30_000,
-  });
+  await expect(page.getByTestId("tooling-repair-notice")).toContainText(warning);
 
   // So does its job, on its page and its badges.
   if (line.worksOrderNo !== null) {
     await page.goto(`/production/${line.worksOrderNo}`);
-    await expect(page.getByTestId("tooling-repair-notice")).toContainText(warning, {
-      timeout: 30_000,
-    });
+    await expect(page.getByTestId("tooling-repair-notice")).toContainText(warning);
   }
 
   // The dashboard counts it, and opens Tooling to order › Repairs.
-  await rpc(request, "setMyDashboard", { dashboard: "purchasing", panels: null });
+  await rpc.setMyDashboard({ dashboard: "purchasing", panels: null });
   await page.goto("/?dashboard=purchasing");
   await page
     .getByRole("list", { name: "Waiting on you" })
@@ -94,7 +89,7 @@ test("a die flagged Needs repair warns on its order and job until it is repaired
     .click({ timeout: 30_000 });
   await expect(page).toHaveURL(/\/tooling\/to-order\?state=repairs/);
   const repair = page.getByRole("row").filter({ hasText: dieNumber });
-  await expect(repair).toContainText("Rule broken on the back panel", { timeout: 30_000 });
+  await expect(repair).toContainText("Rule broken on the back panel");
   await expect(repair).toContainText(String(order.orderNo));
   await expect(
     repair.getByRole("button", { name: `Create repair PO for Die ${dieNumber}` }),
@@ -111,7 +106,7 @@ test("a die flagged Needs repair warns on its order and job until it is repaired
   await page.goto("/tooling/dies");
   await page.getByLabel("Search").fill(dieNumber);
   const after = page.getByRole("row").filter({ hasText: dieNumber });
-  await expect(after).toContainText("Good", { timeout: 30_000 });
+  await expect(after).toContainText("Good");
   await expect(after.getByTestId("tooling-needs-repair")).toHaveCount(0);
   await expect(after.getByRole("button", { name: `${dieNumber} repaired` })).toHaveCount(0);
 });

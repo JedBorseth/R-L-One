@@ -1,45 +1,22 @@
-import { type APIRequestContext, expect, test } from "@playwright/test";
-import { STAFF_STATE } from "./auth.ts";
 import { businessDaysFromToday } from "./dates.ts";
+import { expect, type Rpc, test } from "./fixtures.ts";
 import { downloadPdf, squashed } from "./pdf-text.ts";
 import { testCode } from "./test-codes.ts";
 
-test.use({ storageState: STAFF_STATE });
-
-/** Calls a staff RPC with the signed-in cookies and returns its success value. */
-async function rpc<A = unknown>(
-  request: APIRequestContext,
-  tag: string,
-  payload: unknown,
-): Promise<A> {
-  const response = await request.post("/rpc", {
-    headers: { "content-type": "application/json" },
-    data: { _tag: "Request", id: "1", tag, payload, headers: [] },
-  });
-  const body = await response.text();
-  const messages = JSON.parse(body) as Array<{
-    _tag: string;
-    exit?: { _tag: string; value?: unknown };
-  }>;
-  const exit = messages.find((m) => m._tag === "Exit")?.exit;
-  if (exit?._tag !== "Success") throw new Error(`${tag} failed: ${body}`);
-  return exit.value as A;
-}
-
 /** A made-up stock sheet with 500 on a pallet. */
-async function stockSheet(request: APIRequestContext, code: string) {
-  const grade = await rpc<{ id: number }>(request, "createMaterial", {
+async function stockSheet(rpc: Rpc, code: string) {
+  const grade = await rpc.createMaterial({
     grade: `ZZ${code} 32ECT`,
     description: "ZZ kit board",
   });
-  const sheet = await rpc<{ id: number }>(request, "createPart", {
+  const sheet = await rpc.createPart({
     kind: "board",
     materialId: grade.id,
     deckle16ths: 480,
     chop16ths: 960,
     sheetCost: 1.25,
   });
-  const pallet = await rpc<{ id: number }>(request, "adjustStock", {
+  const pallet = await rpc.adjustStock({
     confirmSharedStock: true,
     partId: sheet.id,
     quantityDelta: 500,
@@ -50,12 +27,12 @@ async function stockSheet(request: APIRequestContext, code: string) {
 
 /** An approved, costed spec (500 at 1.20 each) for the customer, made from a stock sheet. */
 async function componentSpec(
-  request: APIRequestContext,
+  rpc: Rpc,
   code: string,
   description: string,
   stockBoardPartId?: number,
 ) {
-  const spec = await rpc<{ specNo: string }>(request, "createSpec", {
+  const spec = await rpc.createSpec({
     customerCode: code,
     description,
     length16ths: 293,
@@ -63,11 +40,11 @@ async function componentSpec(
     depth16ths: 168,
     ...(stockBoardPartId === undefined ? {} : { stockBoardPartId }),
   });
-  await rpc(request, "setSpecQtyBreaks", {
+  await rpc.setSpecQtyBreaks({
     specNo: spec.specNo,
     breaks: [{ quantity: 500, totalCostPer1000: 1200, priceEach: 2 }],
   });
-  await rpc(request, "setSpecStatus", { specNo: spec.specNo, status: "approved" });
+  await rpc.setSpecStatus({ specNo: spec.specNo, status: "approved" });
   return spec.specNo;
 }
 
@@ -76,14 +53,14 @@ async function componentSpec(
  * hand-assembly step on a made-up work centre (a crew of 4, 200 kits an hour). The box is
  * made from a stock sheet; the pad needs no board.
  */
-async function newKit(request: APIRequestContext) {
+async function newKit(rpc: Rpc) {
   const code = testCode();
-  await rpc(request, "createCustomer", { code, name: `ZZ Kits ${code}` });
-  const board = await stockSheet(request, code);
-  const box = await componentSpec(request, code, "ZZ kit box", board.partId);
-  const pad = await componentSpec(request, code, "ZZ kit pad");
+  await rpc.createCustomer({ code, name: `ZZ Kits ${code}` });
+  const board = await stockSheet(rpc, code);
+  const box = await componentSpec(rpc, code, "ZZ kit box", board.partId);
+  const pad = await componentSpec(rpc, code, "ZZ kit pad");
   const machineCode = `ZZ${code.slice(-4)}`;
-  await rpc(request, "createMachine", {
+  await rpc.createMachine({
     code: machineCode,
     description: "ZZ hand assembly",
     operators: 4,
@@ -91,18 +68,18 @@ async function newKit(request: APIRequestContext) {
     setupMinutes: 0,
     labourRate: 40,
   });
-  const kit = await rpc<{ specNo: string }>(request, "createSpec", {
+  const kit = await rpc.createSpec({
     customerCode: code,
     description: "ZZ shipper kit",
     route: [{ seq: 10, machineCode }],
     palletQty: 30,
   });
-  await rpc(request, "setSpecQtyBreaks", {
+  await rpc.setSpecQtyBreaks({
     specNo: kit.specNo,
     breaks: [{ quantity: 100, priceEach: 9 }],
   });
   const crewLead = `ZZ Crew lead ${code}`;
-  await rpc(request, "upsertReferenceCode", {
+  await rpc.upsertReferenceCode({
     kind: "operator",
     code: `ZZCL${code.slice(-4)}`,
     description: crewLead,
@@ -112,10 +89,10 @@ async function newKit(request: APIRequestContext) {
 
 test("enters a kit's components on its item, orders it, and assembles it", async ({
   page,
-  request,
+  rpc,
 }) => {
   test.setTimeout(90_000);
-  const { box, pad, kit, boardPalletId, crewLead } = await newKit(request);
+  const { box, pad, kit, boardPalletId, crewLead } = await newKit(rpc);
 
   // Components are entered on the spec screen.
   await page.goto(`/specs/${kit}`);
@@ -141,29 +118,24 @@ test("enters a kit's components on its item, orders it, and assembles it", async
   await expect(panel.getByText("No labour rate in Setup")).toHaveCount(0);
 
   // Ordering the kit raises the kit job and a job for each component.
-  await rpc(request, "setSpecStatus", { specNo: kit, status: "approved" });
-  const created = await rpc<{
-    order: { orderNo: number };
-    line: { worksOrderNo: number | null };
-  }>(request, "createOrderFromSpec", {
+  await rpc.setSpecStatus({ specNo: kit, status: "approved" });
+  const created = await rpc.createOrderFromSpec({
     specNo: kit,
     quantity: 100,
     price: 9,
     dueOn: businessDaysFromToday(10),
   });
   const kitWoNo = created.line.worksOrderNo!;
-  const progress = await rpc<{
-    components: Array<{ jobs: Array<{ woNo: number }> }>;
-  }>(request, "getKitProgress", { woNo: kitWoNo });
+  const progress = await rpc.getKitProgress({ woNo: kitWoNo });
   const [boxJob, padJob] = progress.components.map((c) => c.jobs[0]!.woNo);
 
   // The component jobs are made on their own and booked to stock, once board is issued.
   await page.goto(`/production/${boxJob}`);
   await expect(page.getByText("Board has not been issued")).toBeVisible();
   await expect(page.getByRole("button", { name: "Book to stock" })).toHaveCount(0);
-  await rpc(request, "issueMaterial", { woNo: boxJob, palletId: boardPalletId, quantity: 110 });
-  await rpc(request, "bookToStock", { woNo: boxJob, quantity: 100 });
-  await rpc(request, "bookToStock", { woNo: padJob, quantity: 200 });
+  await rpc.issueMaterial({ woNo: boxJob, palletId: boardPalletId, quantity: 110 });
+  await rpc.bookToStock({ woNo: boxJob, quantity: 100 });
+  await rpc.bookToStock({ woNo: padJob, quantity: 200 });
 
   await page.goto(`/production/${kitWoNo}`);
   const kitPanel = page.locator("section").filter({ hasText: "Kit components" });
@@ -211,9 +183,9 @@ test("enters a kit's components on its item, orders it, and assembles it", async
 });
 
 /** A made-up part that is bought rather than made. */
-async function foamPart(request: APIRequestContext, code: string) {
+async function foamPart(rpc: Rpc, code: string) {
   const partNo = `ZZ-FOAM-${code}`;
-  const part = await rpc<{ id: number }>(request, "createPart", {
+  const part = await rpc.createPart({
     kind: "other",
     partNo,
     description: "ZZ foam insert",
@@ -223,13 +195,13 @@ async function foamPart(request: APIRequestContext, code: string) {
 
 test("buys a kit's bought-in part on a purchase order the buyer confirms", async ({
   page,
-  request,
+  rpc,
 }) => {
   test.setTimeout(90_000);
-  const { code, box, kit } = await newKit(request);
-  const { partNo } = await foamPart(request, code);
+  const { code, box, kit } = await newKit(rpc);
+  const { partNo } = await foamPart(rpc, code);
   const supplierName = `ZZ Foam ${code}`;
-  await rpc(request, "createSupplier", { code, name: supplierName });
+  await rpc.createSupplier({ code, name: supplierName });
 
   // The foam is bought rather than made: it goes on the kit as a part, with who sells it.
   // Wide enough for every column of the components.
@@ -255,18 +227,14 @@ test("buys a kit's bought-in part on a purchase order the buyer confirms", async
   await expect(foam.filter({ hasText: partNo })).toContainText("Bought in");
   await expect(foam.filter({ hasText: partNo })).toContainText("$0.25");
 
-  await rpc(request, "setSpecStatus", { specNo: kit, status: "approved" });
-  const created = await rpc<{ line: { worksOrderNo: number | null } }>(
-    request,
-    "createOrderFromSpec",
-    {
-      specNo: kit,
-      quantity: 100,
-      price: 9,
-      dueOn: businessDaysFromToday(10),
-      useComponentStock: false,
-    },
-  );
+  await rpc.setSpecStatus({ specNo: kit, status: "approved" });
+  const created = await rpc.createOrderFromSpec({
+    specNo: kit,
+    quantity: 100,
+    price: 9,
+    dueOn: businessDaysFromToday(10),
+    useComponentStock: false,
+  });
   const kitWoNo = created.line.worksOrderNo!;
 
   // Its shortfall is proposed to the buyer, who confirms the PO.
@@ -298,12 +266,12 @@ test("buys a kit's bought-in part on a purchase order the buyer confirms", async
 
 test("proposes a kit's bought-in part on its minimum order, overs and set-up", async ({
   page,
-  request,
+  rpc,
 }) => {
-  const { code, box, kit } = await newKit(request);
-  const { partId, partNo } = await foamPart(request, code);
-  await rpc(request, "createSupplier", { code, name: `ZZ Foam ${code}` });
-  await rpc(request, "setSpecComponents", {
+  const { code, box, kit } = await newKit(rpc);
+  const { partId, partNo } = await foamPart(rpc, code);
+  await rpc.createSupplier({ code, name: `ZZ Foam ${code}` });
+  await rpc.setSpecComponents({
     specNo: kit,
     components: [
       { componentSpecNo: box, qtyPerKit: 1 },
@@ -318,18 +286,14 @@ test("proposes a kit's bought-in part on its minimum order, overs and set-up", a
       },
     ],
   });
-  await rpc(request, "setSpecStatus", { specNo: kit, status: "approved" });
-  const created = await rpc<{ line: { worksOrderNo: number | null } }>(
-    request,
-    "createOrderFromSpec",
-    {
-      specNo: kit,
-      quantity: 100,
-      price: 9,
-      dueOn: businessDaysFromToday(10),
-      useComponentStock: false,
-    },
-  );
+  await rpc.setSpecStatus({ specNo: kit, status: "approved" });
+  const created = await rpc.createOrderFromSpec({
+    specNo: kit,
+    quantity: 100,
+    price: 9,
+    dueOn: businessDaysFromToday(10),
+    useComponentStock: false,
+  });
   const what = `${partNo} on job ${created.line.worksOrderNo}`;
 
   // Wide enough for the buying terms, which a narrower screen leaves out to fit.
@@ -351,19 +315,19 @@ test("proposes a kit's bought-in part on its minimum order, overs and set-up", a
 
 test("amending a kit line changes its components and keeps it on the history", async ({
   page,
-  request,
+  rpc,
 }) => {
-  const { code, box, kit } = await newKit(request);
-  const { partId, partNo } = await foamPart(request, code);
-  await rpc(request, "setSpecComponents", {
+  const { code, box, kit } = await newKit(rpc);
+  const { partId, partNo } = await foamPart(rpc, code);
+  await rpc.setSpecComponents({
     specNo: kit,
     components: [
       { componentSpecNo: box, qtyPerKit: 1 },
       { componentPartId: partId, qtyPerKit: 2 },
     ],
   });
-  await rpc(request, "setSpecStatus", { specNo: kit, status: "approved" });
-  const created = await rpc<{ order: { orderNo: number } }>(request, "createOrderFromSpec", {
+  await rpc.setSpecStatus({ specNo: kit, status: "approved" });
+  const created = await rpc.createOrderFromSpec({
     specNo: kit,
     quantity: 100,
     price: 9,

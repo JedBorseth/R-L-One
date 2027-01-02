@@ -1,9 +1,6 @@
-import { expect, test } from "@playwright/test";
-import { STAFF_STATE } from "./auth.ts";
+import { expect, test } from "./fixtures.ts";
 import { between, downloadPdf as customerCopy } from "./pdf-text.ts";
-import { newCustomer, newQuote, openMore, openQuote, rpc, sendTick } from "./quotes-helpers.ts";
-
-test.use({ storageState: STAFF_STATE });
+import { newCustomer, newQuote, openMore, openQuote, sendTick } from "./quotes-helpers.ts";
 
 interface QuoteRead {
   readonly breaks: ReadonlyArray<{ readonly quantity: number; readonly unitPrice: number }>;
@@ -17,28 +14,28 @@ const per = (v: number) =>
 
 test("the customer's copy carries bill to, ship to, refs, and the chosen breaks per M", async ({
   page,
-  request,
+  rpc,
 }) => {
-  const customer = await newCustomer(request);
-  await rpc(request, "updateCustomer", {
+  const customer = await newCustomer(rpc);
+  await rpc.updateCustomer({
     code: customer.code,
     addressLines: ["1 ZZ Billing Road"],
     city: "Zedton",
     phone: "555-0100",
     email: "zz.accounts@example.com",
   });
-  await rpc(request, "createDeliveryAddress", {
+  await rpc.createDeliveryAddress({
     customerCode: customer.code,
     name: "ZZ Warehouse",
     addressLines: ["9 ZZ Dock Lane"],
     city: "Zedport",
   });
-  const quote = await newQuote(request, {
+  const quote = await newQuote(rpc, {
     quoteType: "partition",
     customerCode: customer.code,
     title: "ZZ copy",
   });
-  const priced = await rpc<QuoteRead>(request, "getQuote", { quoteNo: quote.quoteNo });
+  const priced = await rpc.getQuote({ quoteNo: quote.quoteNo });
   const breaks = priced.breaks.filter((b) => b.quantity > 0);
   expect(breaks.length).toBeGreaterThan(1);
   const [hidden, ...shown] = breaks;
@@ -105,13 +102,13 @@ test("the customer's copy carries bill to, ship to, refs, and the chosen breaks 
 
 test("downloading a draft asks if it went to the customer, and marks it sent", async ({
   page,
-  request,
+  rpc,
 }) => {
-  const customer = await newCustomer(request);
-  const quote = await newQuote(request, { quoteType: "partition", customerCode: customer.code });
+  const customer = await newCustomer(rpc);
+  const quote = await newQuote(rpc, { quoteType: "partition", customerCode: customer.code });
   await page.goto(`/quotes/${quote.quoteNo}/print`);
   const link = page.getByRole("link", { name: "Download PDF" });
-  await expect(link).toBeVisible({ timeout: 30_000 });
+  await expect(link).toBeVisible();
   await link.click();
   const ask = page.getByRole("dialog", {
     name: `Did quote ${quote.reference} go to the customer?`,
@@ -132,11 +129,11 @@ test("downloading a draft asks if it went to the customer, and marks it sent", a
 
 test("the copy's Printed column agrees with the description, and the size prints once", async ({
   page,
-  request,
+  rpc,
 }) => {
-  const customer = await newCustomer(request);
+  const customer = await newCustomer(rpc);
   // A slotted box as it starts: 12 × 9 × 13 inside, printed one colour at 25% coverage.
-  const quote = await newQuote(request, { quoteType: "slotted", customerCode: customer.code });
+  const quote = await newQuote(rpc, { quoteType: "slotted", customerCode: customer.code });
   await page.goto(`/quotes/${quote.quoteNo}/print`);
   const { text } = await customerCopy(page);
   expect(text).toContain("Printed 1 colour, 25% coverage");
@@ -148,10 +145,10 @@ test("the copy's Printed column agrees with the description, and the size prints
   expect(text).not.toContain("12 × 9 × 13 ID");
 });
 
-test("the copy prints our company details under the logo", async ({ page, request }) => {
-  const customer = await newCustomer(request);
-  const quote = await newQuote(request, { quoteType: "slotted", customerCode: customer.code });
-  const company = await rpc<{ name: string; phone: string }>(request, "getCompanySettings", null);
+test("the copy prints our company details under the logo", async ({ page, rpc }) => {
+  const customer = await newCustomer(rpc);
+  const quote = await newQuote(rpc, { quoteType: "slotted", customerCode: customer.code });
+  const company = await rpc.getCompanySettings(null);
   await page.goto(`/quotes/${quote.quoteNo}/print`);
   const { text } = await customerCopy(page);
   // Under the logo, before the title.

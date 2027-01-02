@@ -1,46 +1,24 @@
-import { type APIRequestContext, expect, type Locator, type Page, test } from "@playwright/test";
-import { STAFF_STATE } from "./auth.ts";
+import type { Locator, Page } from "@playwright/test";
 import { businessDaysFromToday } from "./dates.ts";
+import { expect, type Rpc, test } from "./fixtures.ts";
 import { testCode } from "./test-codes.ts";
 
-test.use({ storageState: STAFF_STATE });
-
-/** Calls a staff RPC with the signed-in cookies and returns its success value. */
-async function rpc<A = unknown>(
-  request: APIRequestContext,
-  tag: string,
-  payload: unknown,
-): Promise<A> {
-  const response = await request.post("/rpc", {
-    headers: { "content-type": "application/json" },
-    data: { _tag: "Request", id: "1", tag, payload, headers: [] },
-  });
-  const body = await response.text();
-  const messages = JSON.parse(body) as Array<{
-    _tag: string;
-    exit?: { _tag: string; value?: unknown };
-  }>;
-  const exit = messages.find((m) => m._tag === "Exit")?.exit;
-  if (exit?._tag !== "Success") throw new Error(`${tag} failed: ${body}`);
-  return exit.value as A;
-}
-
-async function newCustomer(request: APIRequestContext) {
+async function newCustomer(rpc: Rpc) {
   const code = testCode();
   const name = `ZZ Clean-up ${code}`;
-  await rpc(request, "createCustomer", { code, name });
+  await rpc.createCustomer({ code, name });
   return { code, name };
 }
 
-async function newSpec(request: APIRequestContext, customerCode: string) {
-  const spec = await rpc<{ specNo: string }>(request, "createSpec", {
+async function newSpec(rpc: Rpc, customerCode: string) {
+  const spec = await rpc.createSpec({
     customerCode,
     description: `ZZ clean-up ${customerCode}`,
     length16ths: 192,
     width16ths: 160,
     depth16ths: 128,
   });
-  await rpc(request, "setSpecQtyBreaks", {
+  await rpc.setSpecQtyBreaks({
     specNo: spec.specNo,
     breaks: [{ quantity: 1000, priceEach: 1.1 }],
   });
@@ -53,10 +31,10 @@ async function pickCustomer(page: Page, dialog: Locator, label: string, code: st
   await page.getByRole("option", { name: new RegExp(code) }).click();
 }
 
-test("copies an item to another customer and opens the copy", async ({ page, request }) => {
-  const owner = await newCustomer(request);
-  const other = await newCustomer(request);
-  const specNo = await newSpec(request, owner.code);
+test("copies an item to another customer and opens the copy", async ({ page, rpc }) => {
+  const owner = await newCustomer(rpc);
+  const other = await newCustomer(rpc);
+  const specNo = await newSpec(rpc, owner.code);
 
   await page.goto(`/specs/${specNo}`);
   await page.getByRole("button", { name: "Copy" }).click();
@@ -82,13 +60,10 @@ test("copies an item to another customer and opens the copy", async ({ page, req
   await expect(page.getByRole("list", { name: "Item history" })).toContainText("Copied to item");
 });
 
-test("moves an item to another customer, then archives and restores it", async ({
-  page,
-  request,
-}) => {
-  const owner = await newCustomer(request);
-  const other = await newCustomer(request);
-  const specNo = await newSpec(request, owner.code);
+test("moves an item to another customer, then archives and restores it", async ({ page, rpc }) => {
+  const owner = await newCustomer(rpc);
+  const other = await newCustomer(rpc);
+  const specNo = await newSpec(rpc, owner.code);
 
   await page.goto(`/specs/${specNo}`);
   await page.getByRole("button", { name: "Move" }).click();
@@ -123,11 +98,11 @@ test("moves an item to another customer, then archives and restores it", async (
 
 test("archives old items after a preview and restores one from the archive", async ({
   page,
-  request,
+  rpc,
 }) => {
-  const customer = await newCustomer(request);
-  const first = await newSpec(request, customer.code);
-  const second = await newSpec(request, customer.code);
+  const customer = await newCustomer(rpc);
+  const first = await newSpec(rpc, customer.code);
+  const second = await newSpec(rpc, customer.code);
 
   await page.goto("/specs");
   await page.getByRole("button", { name: "Archive old items" }).click();

@@ -1,27 +1,13 @@
-import { type APIRequestContext, expect, type Page, test } from "@playwright/test";
-import { STAFF_STATE } from "./auth.ts";
+import type { Page } from "@playwright/test";
+import { expect, type Rpc, test } from "./fixtures.ts";
 import { testCode } from "./test-codes.ts";
 
-test.use({ storageState: STAFF_STATE });
 test.describe.configure({ timeout: 120_000 });
 
-/** Calls one RPC the way the web app does (JSON over POST /rpc) and returns its value. */
-async function rpc<A>(request: APIRequestContext, tag: string, payload: unknown): Promise<A> {
-  const response = await request.post("/rpc", {
-    data: { _tag: "Request", id: "1", tag, payload, headers: [] },
-  });
-  expect(response.status(), await response.text()).toBe(200);
-  const [message] = (await response.json()) as Array<{
-    exit: { _tag: string; value: A; cause?: unknown };
-  }>;
-  expect(message?.exit._tag, JSON.stringify(message)).toBe("Success");
-  return message?.exit.value as A;
-}
-
 /** A location of its own, so no other run's stock or stocktake shares it. */
-async function newLocation(request: APIRequestContext, prefix: string) {
+async function newLocation(rpc: Rpc, prefix: string) {
   const code = testCode(prefix, 10);
-  await rpc(request, "upsertReferenceCode", {
+  await rpc.upsertReferenceCode({
     kind: "location",
     code,
     description: `ZZ e2e bay ${code}`,
@@ -30,12 +16,8 @@ async function newLocation(request: APIRequestContext, prefix: string) {
 }
 
 /** A ZZ "other" part; returns its id and part number. */
-async function newPart(
-  request: APIRequestContext,
-  partNo: string,
-  fields: Record<string, unknown> = {},
-) {
-  const part = await rpc<{ id: number }>(request, "createPart", {
+async function newPart(rpc: Rpc, partNo: string, fields: Record<string, unknown> = {}) {
+  const part = await rpc.createPart({
     kind: "other",
     partNo,
     description: "ZZ e2e parity widget",
@@ -45,13 +27,8 @@ async function newPart(
 }
 
 /** Puts `quantity` of a part on a new pallet, at `locationCode` when given. */
-async function addStock(
-  request: APIRequestContext,
-  partId: number,
-  quantity: number,
-  locationCode?: string,
-) {
-  return rpc<{ id: number }>(request, "adjustStock", {
+async function addStock(rpc: Rpc, partId: number, quantity: number, locationCode?: string) {
+  return rpc.adjustStock({
     partId,
     quantityDelta: quantity,
     reasonText: "ZZ e2e opening stock",
@@ -62,25 +39,25 @@ async function addStock(
 
 /** Wait for a client-rendered list: nothing is busy any more. */
 async function settled(page: Page) {
-  await expect(page.locator('[aria-busy="true"]')).toHaveCount(0, { timeout: 30_000 });
+  await expect(page.locator('[aria-busy="true"]')).toHaveCount(0);
 }
 
 test("sums stock per part per location, and tells finished stock from material", async ({
   page,
-  request,
+  rpc,
 }) => {
-  const location = await newLocation(request, "LS");
-  const part = await newPart(request, testCode("LOC-", 14));
-  await addStock(request, part.id, 10);
-  await addStock(request, part.id, 5, location);
-  await addStock(request, part.id, 3, location);
+  const location = await newLocation(rpc, "LS");
+  const part = await newPart(rpc, testCode("LOC-", 14));
+  await addStock(rpc, part.id, 10);
+  await addStock(rpc, part.id, 5, location);
+  await addStock(rpc, part.id, 3, location);
 
   await page.goto(`/stock/locations?q=${part.partNo}`);
   await expect(
     page.getByRole("heading", { name: "Inventory by location", level: 1 }),
   ).toBeVisible();
   const bay = page.getByRole("row").filter({ hasText: location });
-  await expect(bay).toBeVisible({ timeout: 30_000 });
+  await expect(bay).toBeVisible();
   await expect(bay).toContainText("ZZ e2e parity widget");
   await expect(bay.getByRole("cell", { name: "8", exact: true }).first()).toBeVisible();
   await expect(page.getByRole("row").filter({ hasText: "WHSE" })).toContainText("10");
@@ -94,7 +71,7 @@ test("sums stock per part per location, and tells finished stock from material",
 
   await page.getByRole("combobox", { name: "Stock" }).click();
   await page.getByRole("option", { name: "Finished" }).click();
-  await expect(page.getByText("No stock matches.")).toBeVisible({ timeout: 30_000 });
+  await expect(page.getByText("No stock matches.")).toBeVisible();
 
   // The pallets themselves carry the part's description and kind.
   await page.goto(`/stock/pallets?part=${part.id}&stock=material`);
@@ -105,14 +82,11 @@ test("sums stock per part per location, and tells finished stock from material",
   );
 });
 
-test("flags parts to re-order and limits the reports to a part range", async ({
-  page,
-  request,
-}) => {
-  const due = await newPart(request, testCode("RO-", 14), { reorderLevel: 20 });
-  const other = await newPart(request, testCode("RO-", 14), { minStock: 50 });
-  await addStock(request, due.id, 10);
-  await addStock(request, other.id, 10);
+test("flags parts to re-order and limits the reports to a part range", async ({ page, rpc }) => {
+  const due = await newPart(rpc, testCode("RO-", 14), { reorderLevel: 20 });
+  const other = await newPart(rpc, testCode("RO-", 14), { minStock: 50 });
+  await addStock(rpc, due.id, 10);
+  await addStock(rpc, other.id, 10);
 
   await page.goto("/reports/minimum-stock");
   await expect(page.getByRole("heading", { name: "Minimum stock list", level: 1 })).toBeVisible();
@@ -120,7 +94,7 @@ test("flags parts to re-order and limits the reports to a part range", async ({
   await page.getByLabel("From part").fill(due.partNo.toLowerCase());
   await page.getByLabel("To part").fill(due.partNo);
   const row = page.getByRole("row").filter({ hasText: due.partNo });
-  await expect(row).toBeVisible({ timeout: 30_000 });
+  await expect(row).toBeVisible();
   await expect(row).toContainText("Re-order");
   await expect(page.getByRole("row").filter({ hasText: other.partNo })).toHaveCount(0);
   await expect(page).toHaveURL(new RegExp(`from=${due.partNo}`));
@@ -128,19 +102,17 @@ test("flags parts to re-order and limits the reports to a part range", async ({
 
   // The material list takes the same range.
   await page.goto(`/reports/material-stock?from=${other.partNo}&to=${other.partNo}`);
-  await expect(page.getByRole("row").filter({ hasText: other.partNo })).toBeVisible({
-    timeout: 30_000,
-  });
+  await expect(page.getByRole("row").filter({ hasText: other.partNo })).toBeVisible();
   await expect(page.getByRole("row").filter({ hasText: due.partNo })).toHaveCount(0);
   await expect(page.getByText(`Parts ${other.partNo} to ${other.partNo}`)).toBeVisible();
 });
 
-test("splits a count list into numbered count sheets", async ({ page, request }) => {
-  const location = await newLocation(request, "SH");
+test("splits a count list into numbered count sheets", async ({ page, rpc }) => {
+  const location = await newLocation(rpc, "SH");
   // Part numbers that sort A, B, C, so the sheets are known.
   for (const prefix of ["SA-", "SB-", "SC-"]) {
-    const part = await newPart(request, testCode(prefix, 14));
-    await addStock(request, part.id, 4, location);
+    const part = await newPart(rpc, testCode(prefix, 14));
+    await addStock(rpc, part.id, 4, location);
   }
 
   await page.goto("/stock/stocktakes");
@@ -153,9 +125,7 @@ test("splits a count list into numbered count sheets", async ({ page, request })
   await dialog.getByLabel("Lines per count sheet").fill("2");
   await dialog.getByRole("button", { name: "Freeze count list" }).click();
 
-  await expect(page.getByRole("heading", { name: /^Stocktake \d+/, level: 1 })).toBeVisible({
-    timeout: 30_000,
-  });
+  await expect(page.getByRole("heading", { name: /^Stocktake \d+/, level: 1 })).toBeVisible();
   const first = page.getByRole("region", { name: "Count sheet 1" });
   const second = page.getByRole("region", { name: "Count sheet 2" });
   await expect(first.getByRole("heading", { name: /Count sheet 1 of 2/ })).toBeVisible();
@@ -170,25 +140,20 @@ test("splits a count list into numbered count sheets", async ({ page, request })
   await expect(second.getByRole("row").filter({ hasText: "ZZSC-" })).toHaveCount(1);
 
   const id = Number(/\/stock\/stocktakes\/(\d+)/.exec(page.url())?.[1]);
-  await rpc(request, "cancelStocktake", { id });
+  await rpc.cancelStocktake({ id });
 });
 
-test("imports counts from a scanner file and says why a row was refused", async ({
-  page,
-  request,
-}) => {
-  const location = await newLocation(request, "IM");
-  const part = await newPart(request, testCode("IM-", 14));
-  await addStock(request, part.id, 20, location);
-  const take = await rpc<{ id: number }>(request, "createStocktake", {
+test("imports counts from a scanner file and says why a row was refused", async ({ page, rpc }) => {
+  const location = await newLocation(rpc, "IM");
+  const part = await newPart(rpc, testCode("IM-", 14));
+  await addStock(rpc, part.id, 20, location);
+  const take = await rpc.createStocktake({
     scope: "material",
     locationCode: location,
   });
 
   await page.goto(`/stock/stocktakes/${take.id}`);
-  await expect(page.getByRole("heading", { name: `Stocktake ${take.id}`, level: 1 })).toBeVisible({
-    timeout: 30_000,
-  });
+  await expect(page.getByRole("heading", { name: `Stocktake ${take.id}`, level: 1 })).toBeVisible();
   await page.getByRole("button", { name: "Import counts" }).click();
   const dialog = page.getByRole("dialog", { name: "Import counts" });
   await dialog
@@ -224,25 +189,19 @@ test("imports counts from a scanner file and says why a row was refused", async 
   await expect(counted).toContainText("this file was most likely imported before");
   await counted.getByRole("button", { name: "Leave it out" }).click();
   await expect(dialog).toBeHidden();
-  const { lines } = await rpc<{ lines: ReadonlyArray<{ countedQty: number | null }> }>(
-    request,
-    "getStocktake",
-    { id: take.id },
-  );
+  const { lines } = await rpc.getStocktake({ id: take.id });
   expect(lines.map((l) => l.countedQty)).toEqual([15]);
-  await rpc(request, "cancelStocktake", { id: take.id });
+  await rpc.cancelStocktake({ id: take.id });
 });
 
-test("transfers stock onto a pallet at another location", async ({ page, request }) => {
-  const location = await newLocation(request, "TR");
-  const from = await newPart(request, testCode("TF-", 14));
-  const to = await newPart(request, testCode("TT-", 14));
-  await addStock(request, from.id, 20);
+test("transfers stock onto a pallet at another location", async ({ page, rpc }) => {
+  const location = await newLocation(rpc, "TR");
+  const from = await newPart(rpc, testCode("TF-", 14));
+  const to = await newPart(rpc, testCode("TT-", 14));
+  await addStock(rpc, from.id, 20);
 
   await page.goto(`/stock/${from.id}`);
-  await expect(page.getByRole("heading", { name: from.partNo, level: 1 })).toBeVisible({
-    timeout: 30_000,
-  });
+  await expect(page.getByRole("heading", { name: from.partNo, level: 1 })).toBeVisible();
   await page.getByRole("button", { name: "Transfer" }).click();
   const form = page.getByRole("dialog", { name: "Transfer stock" });
   await form.getByLabel("Quantity").fill("8");
@@ -254,10 +213,6 @@ test("transfers stock onto a pallet at another location", async ({ page, request
   await form.getByRole("button", { name: "Transfer" }).click();
   await expect(form).toBeHidden();
 
-  const pallets = await rpc<ReadonlyArray<{ locationCode: string; quantity: number }>>(
-    request,
-    "listPallets",
-    { partId: to.id },
-  );
+  const pallets = await rpc.listPallets({ partId: to.id });
   expect(pallets.map((p) => [p.locationCode, p.quantity])).toEqual([[location, 8]]);
 });

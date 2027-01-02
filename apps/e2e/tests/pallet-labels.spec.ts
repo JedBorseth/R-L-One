@@ -1,21 +1,11 @@
-import { expect, test } from "@playwright/test";
-import { STAFF_STATE } from "./auth.ts";
 import { businessDaysFromToday } from "./dates.ts";
+import { expect, test } from "./fixtures.ts";
 import { downloadPdf, pdfSaying, squashed } from "./pdf-text.ts";
-import {
-  createTestMachine,
-  newJob,
-  printCount,
-  rpc,
-  stubPrint,
-  testCode,
-} from "./print-helpers.ts";
+import { createTestMachine, newJob, printCount, stubPrint, testCode } from "./print-helpers.ts";
 
-test.use({ storageState: STAFF_STATE });
-
-test("prints a label for each pallet a job made", async ({ page, request }) => {
-  const { code, woNo } = await newJob(request);
-  const receipt = await rpc<{ palletIds: ReadonlyArray<number> }>(request, "bookToStock", {
+test("prints a label for each pallet a job made", async ({ page, rpc }) => {
+  const { code, woNo } = await newJob(rpc);
+  const receipt = await rpc.bookToStock({
     woNo,
     quantity: 400,
     pallets: [{ quantity: 250 }, { quantity: 150 }],
@@ -57,10 +47,10 @@ test("prints a label for each pallet a job made", async ({ page, request }) => {
 
 test("prints blind labels without RL Packaging's logo or its own references", async ({
   page,
-  request,
+  rpc,
 }) => {
-  const { code, woNo } = await newJob(request);
-  await rpc(request, "bookToStock", { woNo, quantity: 250 });
+  const { code, woNo } = await newJob(rpc);
+  await rpc.bookToStock({ woNo, quantity: 250 });
   await stubPrint(page);
   await page.goto(`/production/${woNo}/labels`);
   const before = await downloadPdf(page);
@@ -94,20 +84,20 @@ test("prints blind labels without RL Packaging's logo or its own references", as
 
 test("prints supplier labels, and labels with a blank address to write in", async ({
   page,
-  request,
+  rpc,
 }) => {
-  const { code, woNo } = await newJob(request);
-  await rpc(request, "bookToStock", { woNo, quantity: 250 });
+  const { code, woNo } = await newJob(rpc);
+  await rpc.bookToStock({ woNo, quantity: 250 });
   // A supplier prints the job's sheets on an outwork PO.
   const supplier = testCode();
-  await rpc(request, "createSupplier", { code: supplier, name: `ZZ Supplier ${supplier}` });
-  const machineCode = await createTestMachine(request, { description: "ZZ test printer" });
-  const step = await rpc<{ id: number }>(request, "addJobOperation", {
+  await rpc.createSupplier({ code: supplier, name: `ZZ Supplier ${supplier}` });
+  const machineCode = await createTestMachine(rpc, { description: "ZZ test printer" });
+  const step = await rpc.addJobOperation({
     woNo,
     seq: 20,
     machineCode,
   });
-  const po = await rpc<{ poNo: number }>(request, "raiseOutworkOrder", {
+  const po = await rpc.raiseOutworkOrder({
     operationId: step.id,
     outsideProcessCode: "PRINT",
     supplierCode: supplier,
@@ -145,8 +135,8 @@ test("prints supplier labels, and labels with a blank address to write in", asyn
   expect(await printCount(page)).toBe(1);
 });
 
-test("says when a job has no pallets to label", async ({ page, request }) => {
-  const { woNo } = await newJob(request);
+test("says when a job has no pallets to label", async ({ page, rpc }) => {
+  const { woNo } = await newJob(rpc);
   await page.goto(`/production/${woNo}`);
   await expect(page.getByRole("heading", { name: `Job ${woNo}` })).toBeVisible();
   await expect(page.getByRole("link", { name: "Print labels" })).toHaveCount(0);

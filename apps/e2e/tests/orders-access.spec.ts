@@ -1,49 +1,28 @@
-import { type APIRequestContext, expect, test } from "@playwright/test";
-import { pageAs, STAFF_STATE } from "./auth.ts";
+import { pageAs } from "./auth.ts";
 import { businessDaysFromToday } from "./dates.ts";
+import { expect, type Rpc, test } from "./fixtures.ts";
 import { testCode } from "./test-codes.ts";
 
-test.use({ storageState: STAFF_STATE });
 // The invoice register loads a year of invoices on a shared dev stack.
 test.setTimeout(60_000);
 
-/** Calls a staff RPC with the signed-in (admin) cookies and returns its success value. */
-async function rpc<A = unknown>(
-  request: APIRequestContext,
-  tag: string,
-  payload: unknown,
-): Promise<A> {
-  const response = await request.post("/rpc", {
-    headers: { "content-type": "application/json" },
-    data: { _tag: "Request", id: "1", tag, payload, headers: [] },
-  });
-  const body = await response.text();
-  const messages = JSON.parse(body) as Array<{
-    _tag: string;
-    exit?: { _tag: string; value?: unknown };
-  }>;
-  const exit = messages.find((m) => m._tag === "Exit")?.exit;
-  if (exit?._tag !== "Success") throw new Error(`${tag} failed: ${body}`);
-  return exit.value as A;
-}
-
 /** An admin's ZZ order: 1,000 cartons at 1.50 ($1,500.00) with a $75.00 tooling charge. */
-async function newOrder(request: APIRequestContext) {
+async function newOrder(rpc: Rpc) {
   const code = testCode();
-  await rpc(request, "createCustomer", { code, name: `ZZ Access ${code}` });
-  const spec = await rpc<{ specNo: string }>(request, "createSpec", {
+  await rpc.createCustomer({ code, name: `ZZ Access ${code}` });
+  const spec = await rpc.createSpec({
     customerCode: code,
     description: "ZZ access carton",
     length16ths: 293,
     width16ths: 200,
     depth16ths: 168,
   });
-  await rpc(request, "setSpecQtyBreaks", {
+  await rpc.setSpecQtyBreaks({
     specNo: spec.specNo,
     breaks: [{ quantity: 100, priceEach: 1.5 }],
   });
-  await rpc(request, "setSpecStatus", { specNo: spec.specNo, status: "approved" });
-  const created = await rpc<{ order: { orderNo: number } }>(request, "createOrderFromSpec", {
+  await rpc.setSpecStatus({ specNo: spec.specNo, status: "approved" });
+  const created = await rpc.createOrderFromSpec({
     specNo: spec.specNo,
     quantity: 1000,
     price: 1.5,
@@ -51,18 +30,15 @@ async function newOrder(request: APIRequestContext) {
     customerPo: `ZZPO-${code}`,
   });
   const { orderNo } = created.order;
-  await rpc(request, "setOrderCharges", {
+  await rpc.setOrderCharges({
     orderNo,
     charges: [{ description: "ZZ tooling", value: 75 }],
   });
   return { code, orderNo };
 }
 
-test("read-only staff see an order without prices or edit controls", async ({
-  browser,
-  request,
-}) => {
-  const { code, orderNo } = await newOrder(request);
+test("read-only staff see an order without prices or edit controls", async ({ browser, rpc }) => {
+  const { code, orderNo } = await newOrder(rpc);
   const page = await pageAs(browser, ["readonly"]);
   try {
     await page.goto("/orders");
@@ -106,9 +82,9 @@ test("read-only staff see an order without prices or edit controls", async ({
 
 test("the shop floor sees shipments but no invoices, prices or shipping controls", async ({
   browser,
-  request,
+  rpc,
 }) => {
-  const { orderNo } = await newOrder(request);
+  const { orderNo } = await newOrder(rpc);
   const page = await pageAs(browser, ["shopfloor"]);
   try {
     await page.goto(`/orders/${orderNo}`);
@@ -129,11 +105,11 @@ test("the shop floor sees shipments but no invoices, prices or shipping controls
 
 test("read-only staff see invoices without amounts or accounting actions", async ({
   browser,
-  request,
+  rpc,
 }) => {
   const code = testCode();
-  await rpc(request, "createCustomer", { code, name: `ZZ Access ${code}` });
-  const invoice = await rpc<{ invoiceNo: number }>(request, "createManualInvoice", {
+  await rpc.createCustomer({ code, name: `ZZ Access ${code}` });
+  const invoice = await rpc.createManualInvoice({
     customerCode: code,
     lines: [{ description: "ZZ access sundry", quantity: 1000, price: 0.55 }],
   });
@@ -141,7 +117,7 @@ test("read-only staff see invoices without amounts or accounting actions", async
   try {
     await page.goto("/invoices");
     await expect(page.getByRole("heading", { name: "Invoices", level: 1 })).toBeVisible();
-    await expect(page.getByRole("table")).toBeVisible({ timeout: 20_000 });
+    await expect(page.getByRole("table")).toBeVisible();
     await expect(page.getByRole("button", { name: "New manual invoice" })).toHaveCount(0);
     await expect(page.getByRole("heading", { name: "Invoiced by month" })).toHaveCount(0);
     await page.getByLabel("Search").fill(code);
@@ -154,7 +130,7 @@ test("read-only staff see invoices without amounts or accounting actions", async
     const sheet = page.getByRole("dialog");
     await expect(
       sheet.getByRole("heading", { name: `Manual invoice ${invoice.invoiceNo}` }),
-    ).toBeVisible({ timeout: 15_000 });
+    ).toBeVisible();
     await expect(sheet.getByText("ZZ access sundry")).toBeVisible();
     await expect(sheet.getByText("$550.00")).toHaveCount(0);
     for (const name of ["Issue", "Mark posted", "Void", "Raise credit note"]) {

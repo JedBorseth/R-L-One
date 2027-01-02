@@ -1,11 +1,8 @@
-import { expect, test } from "@playwright/test";
-import { STAFF_STATE } from "./auth.ts";
+import { expect, test } from "./fixtures.ts";
 import { newJob } from "./print-helpers.ts";
 
-test.use({ storageState: STAFF_STATE });
-
-test("a job is split in two on its page and merged back", async ({ page, request }) => {
-  const { woNo } = await newJob(request);
+test("a job is split in two on its page and merged back", async ({ page, rpc }) => {
+  const { woNo } = await newJob(rpc);
   await page.goto(`/production/${woNo}`);
 
   await page.getByRole("button", { name: "More" }).click();

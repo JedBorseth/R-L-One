@@ -1,9 +1,5 @@
-import { expect, test } from "@playwright/test";
-import { STAFF_STATE } from "./auth.ts";
-import { rpc } from "./print-helpers.ts";
+import { expect, test } from "./fixtures.ts";
 import { testCode } from "./test-codes.ts";
-
-test.use({ storageState: STAFF_STATE });
 
 test("adds, renames, retires and restores a code", async ({ page }) => {
   const code = testCode();
@@ -37,16 +33,16 @@ test("adds, renames, retires and restores a code", async ({ page }) => {
 
 test("says what uses a tax code before retiring it, and won't add one over it", async ({
   page,
-  request,
+  rpc,
 }) => {
   const code = testCode();
-  await rpc(request, "upsertReferenceCode", {
+  await rpc.upsertReferenceCode({
     kind: "tax_code",
     code,
     description: "ZZ tax in use",
     attributes: { ratePct: 5 },
   });
-  await rpc(request, "createCustomer", {
+  await rpc.createCustomer({
     code: testCode(),
     name: "ZZ Taxed",
     taxCode: code,
@@ -240,7 +236,7 @@ test("sets a pallet's weight, an operation's flags and a classification's nomina
   await unitRow.getByRole("button", { name: "Retire" }).click();
 });
 
-test("keeps one default warehouse and a cost centre's details", async ({ page, request }) => {
+test("keeps one default warehouse and a cost centre's details", async ({ page, rpc }) => {
   const [first, second] = [testCode("W"), testCode("W")];
   await page.goto("/setup/codes?kind=warehouse");
   await expect(page.locator('[aria-busy="true"]')).toHaveCount(0);
@@ -268,7 +264,7 @@ test("keeps one default warehouse and a cost centre's details", async ({ page, r
   await secondRow.getByRole("button", { name: "Retire" }).click();
 
   const location = testCode("L");
-  await rpc(request, "upsertReferenceCode", {
+  await rpc.upsertReferenceCode({
     kind: "location",
     code: location,
     description: "ZZ test bay",
@@ -292,16 +288,16 @@ test("keeps one default warehouse and a cost centre's details", async ({ page, r
 
 test("keeps an outside process's expense codes and the suppliers who do it", async ({
   page,
-  request,
+  rpc,
 }) => {
   const process = testCode("X");
-  await rpc(request, "upsertReferenceCode", {
+  await rpc.upsertReferenceCode({
     kind: "outside_process",
     code: process,
     description: `ZZ varnish ${process}`,
   });
   const supplier = testCode("S");
-  await rpc(request, "createSupplier", { code: supplier, name: `ZZ Varnishers ${supplier}` });
+  await rpc.createSupplier({ code: supplier, name: `ZZ Varnishers ${supplier}` });
 
   await page.goto("/setup/codes?kind=outside_process");
   await expect(page.locator('[aria-busy="true"]')).toHaveCount(0);
@@ -332,13 +328,9 @@ test("keeps an outside process's expense codes and the suppliers who do it", asy
   await expect(contract).toHaveCount(0);
 });
 
-test("marks a CRM task type as the initial default task", async ({ page, request }) => {
+test("marks a CRM task type as the initial default task", async ({ page, rpc }) => {
   // The flag moves between task types; put back whichever had it when the test ends.
-  const before = await rpc<ReadonlyArray<{ code: string; attributes: Record<string, unknown> }>>(
-    request,
-    "listReferenceCodes",
-    { kind: "crm_task_type", limit: 500 },
-  );
+  const before = await rpc.listReferenceCodes({ kind: "crm_task_type", limit: 500 });
   const original = before.find((c) => c.attributes.defaultTask === true)?.code;
   const code = testCode();
   try {
@@ -353,7 +345,7 @@ test("marks a CRM task type as the initial default task", async ({ page, request
     await row.getByRole("button", { name: "Retire" }).click();
   } finally {
     if (original) {
-      await rpc(request, "upsertReferenceCode", {
+      await rpc.upsertReferenceCode({
         kind: "crm_task_type",
         code: original,
         attributes: { defaultTask: true },

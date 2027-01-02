@@ -1,17 +1,15 @@
-import { expect, test } from "@playwright/test";
-import { STAFF_STATE } from "./auth.ts";
-import { newJob, rpc } from "./print-helpers.ts";
+import { expect, test } from "./fixtures.ts";
+import { newJob } from "./print-helpers.ts";
 
-test.use({ storageState: STAFF_STATE });
 test.describe.configure({ timeout: 120_000 });
 
 /** A pro forma customer's order can't ship until its payment is recorded (docs/sales.md). */
 test("holds a pro forma customer's first order until the payment is recorded", async ({
   page,
-  request,
+  rpc,
 }) => {
-  const { code, orderNo, woNo } = await newJob(request);
-  await rpc(request, "bookToStock", { woNo, quantity: 1000 });
+  const { code, orderNo, woNo } = await newJob(rpc);
+  await rpc.bookToStock({ woNo, quantity: 1000 });
 
   // Set on the customer: its first order only.
   await page.goto(`/customers/${code}`);
@@ -27,16 +25,12 @@ test("holds a pro forma customer's first order until the payment is recorded", a
 
   // The next order is on account; this one waits.
   await page.goto(`/orders/new?customer=${code}`);
-  await expect(page.getByTestId("account-facts")).toContainText("new orders ship on account", {
-    timeout: 30_000,
-  });
+  await expect(page.getByTestId("account-facts")).toContainText("new orders ship on account");
   await page.goto(`/orders/${orderNo}`);
   const notice = page.getByRole("region", { name: "Payment before shipping" });
-  await expect(notice).toContainText("Waiting for payment", { timeout: 30_000 });
+  await expect(notice).toContainText("Waiting for payment");
   await page.goto(`/despatch?order=${orderNo}`);
-  await expect(page.getByRole("row").filter({ hasText: code })).toContainText("To be paid", {
-    timeout: 30_000,
-  });
+  await expect(page.getByRole("row").filter({ hasText: code })).toContainText("To be paid");
 
   await page.goto(`/orders/${orderNo}`);
   await notice.getByRole("button", { name: "Record payment" }).click({ timeout: 30_000 });
@@ -50,9 +44,7 @@ test("holds a pro forma customer's first order until the payment is recorded", a
   await expect(pay).toBeHidden();
   await expect(notice).toContainText("Part paid: $10.00 of $1,500.00, so $1,490.00 is short");
   await page.goto(`/despatch?order=${orderNo}`);
-  await expect(page.getByRole("row").filter({ hasText: code })).toContainText("Part paid", {
-    timeout: 30_000,
-  });
+  await expect(page.getByRole("row").filter({ hasText: code })).toContainText("Part paid");
 
   // The rest: it can ship.
   await page.goto(`/orders/${orderNo}`);
@@ -68,11 +60,11 @@ test("holds a pro forma customer's first order until the payment is recorded", a
 
 test("lets a part paid order ship with a reason, kept with who let it go", async ({
   page,
-  request,
+  rpc,
 }) => {
-  const { code, orderNo, woNo } = await newJob(request);
-  await rpc(request, "bookToStock", { woNo, quantity: 1000 });
-  await rpc(request, "updateCustomer", { code, creditStatus: "pro_forma", prepayOrders: null });
+  const { code, orderNo, woNo } = await newJob(rpc);
+  await rpc.bookToStock({ woNo, quantity: 1000 });
+  await rpc.updateCustomer({ code, creditStatus: "pro_forma", prepayOrders: null });
 
   await page.goto(`/orders/${orderNo}`);
   const notice = page.getByRole("region", { name: "Payment before shipping" });

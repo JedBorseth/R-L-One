@@ -1,10 +1,9 @@
-import { expect, type Locator, type Page, test } from "@playwright/test";
-import { STAFF_STATE } from "./auth.ts";
+import type { Locator, Page } from "@playwright/test";
+import { expect, test } from "./fixtures.ts";
 import { downloadPdf } from "./pdf-text.ts";
-import { newJob, rpc } from "./print-helpers.ts";
+import { newJob } from "./print-helpers.ts";
 import { restFollows } from "./shipping-helpers.ts";
 
-test.use({ storageState: STAFF_STATE });
 test.describe.configure({ timeout: 120_000 });
 
 async function choose(page: Page, scope: Locator, label: string, option: string) {
@@ -16,9 +15,10 @@ type Ready = { salesOrderLineId: number; orderNo: number; lineNo: number };
 
 test("a customer's delivery terms go onto its shipment, which can go another way", async ({
   page,
+  rpc,
 }) => {
-  const { code, woNo } = await newJob(page.request);
-  await rpc(page.request, "bookToStock", { woNo, quantity: 400 });
+  const { code, woNo } = await newJob(rpc);
+  await rpc.bookToStock({ woNo, quantity: 400 });
 
   // The customer takes deliveries between set times and wants a call first.
   await page.goto(`/customers/${code}?tab=details`);
@@ -41,7 +41,7 @@ test("a customer's delivery terms go onto its shipment, which can go another way
   await expect(details).toContainText("Ring the ZZ dock 30 min out");
 
   // The despatch dialog shows them, and this one goes by carrier instead.
-  const [line] = await rpc<ReadonlyArray<Ready>>(page.request, "listDespatchableLines", {
+  const [line] = await rpc.listDespatchableLines({
     customerCode: code,
   });
   if (!line) throw new Error("the job's order line is not ready to ship");
@@ -61,9 +61,7 @@ test("a customer's delivery terms go onto its shipment, which can go another way
   await dialog.getByRole("button", { name: "Ship and invoice" }).click();
   await expect(dialog).toBeHidden();
 
-  const [despatch] = await rpc<
-    ReadonlyArray<{ despatchNo: number; deliveryMethod: string; deliveryWindow: string }>
-  >(page.request, "listDespatches", { customerCode: code });
+  const [despatch] = await rpc.listDespatches({ customerCode: code });
   expect(despatch).toMatchObject({ deliveryMethod: "carrier", deliveryWindow: "07:00-11:30" });
 
   // On the despatch the shipper changes it again: the customer collects it.

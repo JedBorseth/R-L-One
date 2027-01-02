@@ -1,8 +1,6 @@
-import { expect, test } from "@playwright/test";
-import { STAFF_STATE, signIn } from "./auth.ts";
+import { signIn } from "./auth.ts";
+import { expect, test } from "./fixtures.ts";
 import { testCode } from "./test-codes.ts";
-
-test.use({ storageState: STAFF_STATE });
 
 test("suggests signed-in staff where a field asks for one", async ({ page, browser }) => {
   // A colleague who has signed in. The test sign-in names them after their email.

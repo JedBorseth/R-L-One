@@ -1,52 +1,25 @@
-import { type APIRequestContext, expect, type Page, test } from "@playwright/test";
-import { STAFF_STATE } from "./auth.ts";
+import type { Page } from "@playwright/test";
 import { businessDaysFromToday } from "./dates.ts";
+import { expect, type Rpc, test } from "./fixtures.ts";
 import { testCode } from "./test-codes.ts";
 
-test.use({ storageState: STAFF_STATE });
 // The stock list loads several RPCs; a cold dev server can take a while.
 test.describe.configure({ timeout: 120_000 });
 
-/**
- * The Stock tabs the stock team asked for: stock sheets, finish stock, rolls, trim, overrun,
- * custom sheets, finish customer's product and other, each a link of its own. Finish stock
- * (the house account's items) is in house-account.spec.ts.
- */
-
-/** Calls a staff RPC with the signed-in cookies and returns its success value. */
-async function rpc<A = unknown>(
-  request: APIRequestContext,
-  tag: string,
-  payload: unknown,
-): Promise<A> {
-  const response = await request.post("/rpc", {
-    headers: { "content-type": "application/json" },
-    data: { _tag: "Request", id: "1", tag, payload, headers: [] },
-  });
-  const body = await response.text();
-  const messages = JSON.parse(body) as Array<{
-    _tag: string;
-    exit?: { _tag: string; value?: unknown };
-  }>;
-  const exit = messages.find((m) => m._tag === "Exit")?.exit;
-  if (exit?._tag !== "Success") throw new Error(`${tag} failed: ${body}`);
-  return exit.value as A;
-}
-
 /** A ZZ board grade with a stock sheet and a custom sheet of it, both in stock. */
-async function board(request: APIRequestContext) {
+async function board(rpc: Rpc) {
   const grade = testCode("G");
-  const { id: materialId } = await rpc<{ id: number }>(request, "createMaterial", {
+  const { id: materialId } = await rpc.createMaterial({
     grade,
     description: "ZZ e2e stock tabs board",
   });
-  const sheet = await rpc<{ id: number; partNo: string }>(request, "createPart", {
+  const sheet = await rpc.createPart({
     kind: "board",
     materialId,
     deckle16ths: 768,
     chop16ths: 1536,
   });
-  const custom = await rpc<{ id: number; partNo: string }>(request, "createPart", {
+  const custom = await rpc.createPart({
     kind: "board",
     materialId,
     deckle16ths: 800,
@@ -54,7 +27,7 @@ async function board(request: APIRequestContext) {
     isStockBoard: false,
   });
   for (const part of [sheet, custom]) {
-    await rpc(request, "adjustStock", {
+    await rpc.adjustStock({
       confirmSharedStock: true,
       partId: part.id,
       quantityDelta: 50,
@@ -68,39 +41,40 @@ async function board(request: APIRequestContext) {
  * A finished part with 130 made on its order's job for an order of 100: the job is completed
  * with the 30 over sent to stock, so 100 stay with the order and 30 are overrun.
  */
-async function overrun(request: APIRequestContext) {
+async function overrun(rpc: Rpc) {
   const code = testCode("C");
-  await rpc(request, "createCustomer", { code, name: `ZZ Overrun ${code}` });
-  const spec = await rpc<{ specNo: string }>(request, "createSpec", {
+  await rpc.createCustomer({ code, name: `ZZ Overrun ${code}` });
+  const spec = await rpc.createSpec({
     customerCode: code,
     description: "ZZ overrun carton",
     length16ths: 293,
     width16ths: 200,
     depth16ths: 168,
   });
-  await rpc(request, "setSpecQtyBreaks", {
+  await rpc.setSpecQtyBreaks({
     specNo: spec.specNo,
     breaks: [{ quantity: 100, priceEach: 1.5 }],
   });
-  await rpc(request, "setSpecStatus", { specNo: spec.specNo, status: "approved" });
-  const created = await rpc<{ line: { worksOrderNo: number | null } }>(
-    request,
-    "createOrderFromSpec",
-    { specNo: spec.specNo, quantity: 100, price: 1.5, dueOn: businessDaysFromToday(10) },
-  );
+  await rpc.setSpecStatus({ specNo: spec.specNo, status: "approved" });
+  const created = await rpc.createOrderFromSpec({
+    specNo: spec.specNo,
+    quantity: 100,
+    price: 1.5,
+    dueOn: businessDaysFromToday(10),
+  });
   const woNo = created.line.worksOrderNo;
   if (woNo === null) throw new Error("the order line raised no works order");
-  const [part] = await rpc<Array<{ id: number; partNo: string }>>(request, "listParts", {
+  const [part] = await rpc.listParts({
     customerCode: code,
     kind: "finished",
   });
-  await rpc(request, "adjustStock", {
+  await rpc.adjustStock({
     partId: part!.id,
     quantityDelta: 130,
     worksOrderNo: woNo,
     reasonText: "ZZ e2e made",
   });
-  await rpc(request, "completeWorksOrder", {
+  await rpc.completeWorksOrder({
     woNo,
     leftover: "stock",
     reason: "ZZ e2e made without bookings",
@@ -111,7 +85,7 @@ async function overrun(request: APIRequestContext) {
 async function openStock(page: Page, query = "") {
   await page.goto(`/stock${query}`);
   await expect(page.getByRole("heading", { name: "Inventory", level: 1 })).toBeVisible();
-  await expect(page.getByPlaceholder("Search parts…")).toBeVisible({ timeout: 30_000 });
+  await expect(page.getByPlaceholder("Search parts…")).toBeVisible();
 }
 
 const tab = (page: Page, name: string) => page.getByRole("tab", { name: new RegExp(`^${name}`) });
@@ -131,9 +105,9 @@ async function onHand(page: Page, partNo: string) {
   return table.getByRole("row").filter({ hasText: partNo }).getByRole("cell").nth(column);
 }
 
-test("splits stock into the stock team's tabs, each a link", async ({ page, request }) => {
-  const { grade, sheet, custom } = await board(request);
-  const finished = await overrun(request);
+test("splits stock into the stock team's tabs, each a link", async ({ page, rpc }) => {
+  const { grade, sheet, custom } = await board(rpc);
+  const finished = await overrun(rpc);
 
   await openStock(page);
   await expect(page.getByRole("tablist", { name: "Type of stock" })).toBeVisible();
@@ -162,7 +136,7 @@ test("splits stock into the stock team's tabs, each a link", async ({ page, requ
   await expect(await onHand(page, finished)).toHaveText("30");
   await over.click();
   const partSheet = page.getByRole("dialog", { name: finished });
-  await expect(partSheet.getByText("30 overrun")).toBeVisible({ timeout: 30_000 });
+  await expect(partSheet.getByText("30 overrun")).toBeVisible();
   await page.keyboard.press("Escape");
 
   // Trim is board offcuts, added like a sheet size and listed under Trim.
@@ -180,7 +154,7 @@ test("splits stock into the stock team's tabs, each a link", async ({ page, requ
   await expect(page.getByText(`Added ${trimNo}`)).toBeVisible();
   // The new part opens in its sheet.
   const trimSheet = page.getByRole("dialog", { name: trimNo });
-  await expect(trimSheet.getByText("No pallets on hand")).toBeVisible({ timeout: 30_000 });
+  await expect(trimSheet.getByText("No pallets on hand")).toBeVisible();
   await trimSheet.getByRole("button", { name: "Close" }).click();
   await expect(trimSheet).toBeHidden();
   await tab(page, "Trim").click();

@@ -1,32 +1,19 @@
-import { type APIRequestContext, expect, type Page, test } from "@playwright/test";
-import { STAFF_STATE } from "./auth.ts";
+import type { Page } from "@playwright/test";
 import { canSeedSql, sql } from "./db.ts";
+import { expect, type Rpc, rpcOf, test } from "./fixtures.ts";
 import { chooseInvoiceCustomer, openManualInvoice } from "./invoice-helpers.ts";
-import { postRpc } from "./post-rpc.ts";
 import { newTaxCode } from "./quotes-helpers.ts";
 import { testCode } from "./test-codes.ts";
 
-test.use({ storageState: STAFF_STATE });
 // Each test loads a year of invoices on a shared dev stack; allow for a busy server.
 test.setTimeout(60_000);
 
-/** Calls one staff RPC with the signed-in cookies and returns its success value. */
-async function rpc<A>(request: APIRequestContext, tag: string, payload: unknown): Promise<A> {
-  const response = await postRpc(request, tag, payload);
-  const body = await response.text();
-  const [message] = JSON.parse(body) as Array<{
-    exit?: { _tag: string; value?: unknown };
-  }>;
-  expect(message?.exit?._tag, `${tag}: ${body}`).toBe("Success");
-  return message?.exit?.value as A;
-}
-
 /** A fresh ZZ customer with two manual invoices to issue. */
-async function makeInvoices(request: APIRequestContext) {
+async function makeInvoices(rpc: Rpc) {
   const code = testCode();
   // Zero-rated: an invoice cannot be issued without a tax code, and these totals carry no tax.
-  const tax = await newTaxCode(request, 0);
-  await rpc(request, "createCustomer", {
+  const tax = await newTaxCode(rpc, 0);
+  await rpc.createCustomer({
     code,
     name: `ZZ Invoice Test ${code}`,
     taxCode: tax.code,
@@ -35,7 +22,7 @@ async function makeInvoices(request: APIRequestContext) {
   });
   const invoiceNos: Array<number> = [];
   for (const [i, price] of [0.55, 0.62].entries()) {
-    const invoice = await rpc<{ invoiceNo: number }>(request, "createManualInvoice", {
+    const invoice = await rpc.createManualInvoice({
       customerCode: code,
       customerPo: `ZZPO-${code}-${i}`,
       lines: [
@@ -53,7 +40,7 @@ async function openRegister(page: Page, search: string, path = "/invoices") {
   await page.goto(path);
   await expect(page.getByRole("heading", { name: "Invoices", level: 1 })).toBeVisible();
   // The list renders in the browser only: once the table shows, React has hydrated.
-  await expect(page.getByRole("table")).toBeVisible({ timeout: 20_000 });
+  await expect(page.getByRole("table")).toBeVisible();
   await page.getByLabel("Search").fill(search);
 }
 
@@ -65,26 +52,25 @@ const rowOf = (page: Page, invoiceNo: number) =>
 
 test("shows headline figures, the monthly chart and the register", async ({ page }) => {
   await page.goto("/invoices");
-  await expect(page.getByText("To issue").first()).toBeVisible({ timeout: 20_000 });
+  await expect(page.getByText("To issue").first()).toBeVisible();
   await expect(page.getByText("Awaiting QuickBooks posting")).toBeVisible();
   await expect(page.getByRole("heading", { name: "Invoiced by month" })).toBeVisible();
   await expect(page.getByRole("tab", { name: /All/ })).toHaveAttribute("data-state", "active");
-  await expect(page.getByRole("table")).toBeVisible({ timeout: 20_000 });
+  await expect(page.getByRole("table")).toBeVisible();
 });
 
 test("opens an invoice in a side sheet, with no way to send it to the customer", async ({
   page,
+  rpc,
 }) => {
-  const { code, invoiceNos } = await makeInvoices(page.request);
+  const { code, invoiceNos } = await makeInvoices(rpc);
   const [first] = invoiceNos as [number, number];
   await openRegister(page, code);
   await expect(page.getByRole("row").filter({ hasText: code })).toHaveCount(2);
 
   await rowOf(page, first).click();
   const sheet = page.getByRole("dialog");
-  await expect(sheet.getByRole("heading", { name: `Manual invoice ${first}` })).toBeVisible({
-    timeout: 15_000,
-  });
+  await expect(sheet.getByRole("heading", { name: `Manual invoice ${first}` })).toBeVisible();
   await expect(sheet.getByText("Bill to")).toBeVisible();
   await expect(sheet.getByText("1 Test Lane")).toBeVisible();
   await expect(sheet.getByText("ZZ test carton")).toBeVisible();
@@ -97,8 +83,8 @@ test("opens an invoice in a side sheet, with no way to send it to the customer",
   await expect(page).not.toHaveURL(/invoice=/);
 });
 
-test("links from the invoice sheet to the invoice's own page", async ({ page }) => {
-  const { code, invoiceNos } = await makeInvoices(page.request);
+test("links from the invoice sheet to the invoice's own page", async ({ page, rpc }) => {
+  const { code, invoiceNos } = await makeInvoices(rpc);
   const [first] = invoiceNos as [number, number];
   await openRegister(page, code);
   await rowOf(page, first).click();
@@ -106,8 +92,8 @@ test("links from the invoice sheet to the invoice's own page", async ({ page }) 
   await expect(page).toHaveURL(new RegExp(`/invoices/${first}$`));
 });
 
-test("issues a batch, then marks it posted to QuickBooks", async ({ page }) => {
-  const { code, invoiceNos } = await makeInvoices(page.request);
+test("issues a batch, then marks it posted to QuickBooks", async ({ page, rpc }) => {
+  const { code, invoiceNos } = await makeInvoices(rpc);
   await openRegister(page, code);
 
   for (const no of invoiceNos) await page.getByLabel(`Select invoice ${no}`).check();
@@ -118,7 +104,7 @@ test("issues a batch, then marks it posted to QuickBooks", async ({ page }) => {
   const confirm = page.getByRole("dialog");
   await expect(confirm.getByRole("heading", { name: "Issue 2 documents?" })).toBeVisible();
   await confirm.getByRole("button", { name: "Issue" }).click();
-  await expect(confirm).toBeHidden({ timeout: 15_000 });
+  await expect(confirm).toBeHidden();
   for (const no of invoiceNos) await expect(rowOf(page, no)).toContainText("Issued");
   await expect(bar).toBeHidden();
 
@@ -126,14 +112,14 @@ test("issues a batch, then marks it posted to QuickBooks", async ({ page }) => {
   await bar.getByRole("button", { name: /Mark posted/ }).click();
   await confirm.getByLabel("QuickBooks reference").fill(`ZZ-${code}`);
   await confirm.getByRole("button", { name: "Mark posted" }).click();
-  await expect(confirm).toBeHidden({ timeout: 15_000 });
+  await expect(confirm).toBeHidden();
   for (const no of invoiceNos) await expect(rowOf(page, no)).toContainText("Posted");
 
   // Posted, but not yet sent to the customers: they can be picked once more, to mark them sent.
   for (const no of invoiceNos) await page.getByLabel(`Select invoice ${no}`).check();
   await bar.getByRole("button", { name: /Mark sent/ }).click();
   await confirm.getByRole("button", { name: "Mark sent" }).click();
-  await expect(confirm).toBeHidden({ timeout: 15_000 });
+  await expect(confirm).toBeHidden();
 
   // Posted documents have no next step: they can only be printed or emailed again.
   await page.getByLabel(`Select invoice ${invoiceNos[0]}`).check();
@@ -142,8 +128,8 @@ test("issues a batch, then marks it posted to QuickBooks", async ({ page }) => {
   await expect(bar.getByRole("button", { name: "Email" })).toBeEnabled();
 });
 
-test("the status tabs filter the register", async ({ page }) => {
-  const { code, invoiceNos } = await makeInvoices(page.request);
+test("the status tabs filter the register", async ({ page, rpc }) => {
+  const { code, invoiceNos } = await makeInvoices(rpc);
   await openRegister(page, code, "/invoices?view=post");
   await expect(page.getByRole("tab", { name: /Awaiting posting/ })).toHaveAttribute(
     "data-state",
@@ -156,16 +142,16 @@ test("the status tabs filter the register", async ({ page }) => {
   for (const no of invoiceNos) await expect(rowOf(page, no)).toBeVisible();
 });
 
-test("creates a manual invoice from the register", async ({ page }) => {
+test("creates a manual invoice from the register", async ({ page, rpc }) => {
   const code = testCode();
-  await rpc(page.request, "createCustomer", {
+  await rpc.createCustomer({
     code,
     name: `ZZ Manual Invoice ${code}`,
     addressLines: ["1 Test Lane"],
     postcode: "Z0Z 0Z0",
   });
   await page.goto("/invoices");
-  await expect(page.getByRole("table")).toBeVisible({ timeout: 20_000 });
+  await expect(page.getByRole("table")).toBeVisible();
 
   await openManualInvoice(page);
   const dialog = page.getByRole("dialog", { name: "New manual invoice" });
@@ -185,22 +171,23 @@ test("creates a manual invoice from the register", async ({ page }) => {
   await expect(dialog.getByTestId("manual-invoice-total")).toContainText("205.00");
 
   await dialog.getByRole("button", { name: "Create invoice" }).click();
-  await expect(dialog).toBeHidden({ timeout: 15_000 });
+  await expect(dialog).toBeHidden();
   const sheet = page.getByRole("dialog");
-  await expect(sheet.getByRole("heading", { name: /^Manual invoice \d+/ })).toBeVisible({
-    timeout: 15_000,
-  });
+  await expect(sheet.getByRole("heading", { name: /^Manual invoice \d+/ })).toBeVisible();
   await expect(sheet.getByText("ZZ cutting die")).toBeVisible();
   await expect(sheet.getByText("ZZ printing plates")).toBeVisible();
   await expect(sheet.getByText(`ZZPO-${code}`)).toBeVisible();
   await expect(page).toHaveURL(/invoice=7\d{5}/);
 });
 
-test("reaches an invoice older than the register's 12 months by its date", async ({ page }) => {
-  const { code, invoiceNos } = await makeInvoices(page.request);
+test("reaches an invoice older than the register's 12 months by its date", async ({
+  page,
+  rpc,
+}) => {
+  const { code, invoiceNos } = await makeInvoices(rpc);
   const old = invoiceNos[0]!;
-  await rpc(page.request, "issueInvoices", { invoiceNos: [old], invoiceDate: "2020-03-02" });
-  await rpc(page.request, "markInvoicesPosted", { invoiceNos: [old], postingRef: "ZZ-OLD" });
+  await rpc.issueInvoices({ invoiceNos: [old], invoiceDate: "2020-03-02" });
+  await rpc.markInvoicesPosted({ invoiceNos: [old], postingRef: "ZZ-OLD" });
 
   // The other one is dated today: the register has it and not the old one.
   await openRegister(page, code);
@@ -210,11 +197,11 @@ test("reaches an invoice older than the register's 12 months by its date", async
   await page.getByLabel("Dated from").fill("2020-03-01");
   await page.getByLabel("Dated to").fill("2020-03-31");
   await expect(page).toHaveURL(/from=2020-03-01.*to=2020-03-31/);
-  await expect(rowOf(page, old)).toBeVisible({ timeout: 20_000 });
+  await expect(rowOf(page, old)).toBeVisible();
   await expect(rowOf(page, invoiceNos[1]!)).toHaveCount(0);
 
   await page.getByRole("link", { name: "Show the last 12 months" }).click();
-  await expect(rowOf(page, invoiceNos[1]!)).toBeVisible({ timeout: 20_000 });
+  await expect(rowOf(page, invoiceNos[1]!)).toBeVisible();
 });
 
 test("names each tax code on a manual invoice and warns about one with no rate", async ({
@@ -222,7 +209,7 @@ test("names each tax code on a manual invoice and warns about one with no rate",
 }) => {
   test.skip(!canSeedSql, "seeds with SQL: local stack only");
   const { request } = page;
-  const rated = await newTaxCode(request, 5);
+  const rated = await newTaxCode(rpcOf(request), 5);
   // Like a code imported from OrderlineBOX: no description and no rate. Setup refuses a tax
   // code without a rate, so only the importer (here, SQL) makes one.
   const unrated = testCode("TX", 10);
@@ -232,7 +219,7 @@ test("names each tax code on a manual invoice and warns about one with no rate",
     [unrated],
   );
   const code = testCode();
-  await rpc(request, "createCustomer", {
+  await rpcOf(request).createCustomer({
     code,
     name: `ZZ Tax Label ${code}`,
     taxCode: unrated,
@@ -241,7 +228,7 @@ test("names each tax code on a manual invoice and warns about one with no rate",
   });
 
   await page.goto("/invoices");
-  await expect(page.getByRole("table")).toBeVisible({ timeout: 20_000 });
+  await expect(page.getByRole("table")).toBeVisible();
   await openManualInvoice(page);
   const dialog = page.getByRole("dialog", { name: "New manual invoice" });
   await chooseInvoiceCustomer(page, dialog, code);
@@ -264,15 +251,13 @@ test("names each tax code on a manual invoice and warns about one with no rate",
   await expect(page.getByRole("tooltip")).toContainText("Not printed on the invoice");
 });
 
-test("voids a pending manual invoice after asking for a reason", async ({ page }) => {
-  const { code, invoiceNos } = await makeInvoices(page.request);
+test("voids a pending manual invoice after asking for a reason", async ({ page, rpc }) => {
+  const { code, invoiceNos } = await makeInvoices(rpc);
   const [first] = invoiceNos as [number, number];
   await openRegister(page, code);
   await rowOf(page, first).click();
   const sheet = page.getByRole("dialog", { name: `Manual invoice ${first}` });
-  await expect(sheet.getByRole("heading", { name: `Manual invoice ${first}` })).toBeVisible({
-    timeout: 15_000,
-  });
+  await expect(sheet.getByRole("heading", { name: `Manual invoice ${first}` })).toBeVisible();
   // A pending invoice is voided, not credited.
   await expect(sheet.getByRole("button", { name: "Raise credit note" })).toHaveCount(0);
   await sheet.getByRole("button", { name: "Void" }).click();
@@ -285,7 +270,7 @@ test("voids a pending manual invoice after asking for a reason", async ({ page }
   await expect(confirm.getByRole("alert")).toContainText("Say why");
   await confirm.getByLabel("Reason").fill("ZZ raised against the wrong account");
   await confirm.getByRole("button", { name: "Void manual invoice" }).click();
-  await expect(confirm).toBeHidden({ timeout: 15_000 });
+  await expect(confirm).toBeHidden();
 
   await expect(sheet.getByText("Void: ZZ raised against the wrong account")).toBeVisible();
   await expect(sheet.getByRole("button", { name: "Void" })).toHaveCount(0);
@@ -296,10 +281,11 @@ test("voids a pending manual invoice after asking for a reason", async ({ page }
 
 test("raises credit notes against an issued invoice, never more than was invoiced", async ({
   page,
+  rpc,
 }) => {
-  const { code, invoiceNos } = await makeInvoices(page.request);
+  const { code, invoiceNos } = await makeInvoices(rpc);
   const [first] = invoiceNos as [number, number];
-  await rpc(page.request, "issueInvoices", { invoiceNos: [first] });
+  await rpc.issueInvoices({ invoiceNos: [first] });
 
   // From the invoice page: credit part of the first line.
   await page.goto(`/invoices/${first}`);
@@ -314,7 +300,7 @@ test("raises credit notes against an issued invoice, never more than was invoice
   await dialog.getByLabel("Reason").fill("ZZ 400 cartons damaged");
   await dialog.getByRole("button", { name: "Raise credit note" }).click();
 
-  await expect(page).toHaveURL(/\/invoices\/9\d{5}$/, { timeout: 15_000 });
+  await expect(page).toHaveURL(/\/invoices\/9\d{5}$/);
   await expect(page.getByRole("heading", { name: /Credit note 9\d{5}/ })).toBeVisible();
   await expect(page.getByText("ZZ 400 cartons damaged")).toBeVisible();
   await expect(page.getByRole("link", { name: String(first), exact: true }).first()).toBeVisible();
@@ -326,9 +312,7 @@ test("raises credit notes against an issued invoice, never more than was invoice
   await openRegister(page, code);
   await rowOf(page, first).click();
   const sheet = page.getByRole("dialog", { name: `Manual invoice ${first}` });
-  await expect(sheet.getByText("Credit notes against this invoice")).toBeVisible({
-    timeout: 15_000,
-  });
+  await expect(sheet.getByText("Credit notes against this invoice")).toBeVisible();
   await sheet.getByRole("button", { name: "Raise credit note" }).click();
   const second = page.getByRole("dialog", { name: "Raise credit note" });
   await second.getByLabel("Quantity to credit on line 1").fill("601");
@@ -342,8 +326,6 @@ test("raises credit notes against an issued invoice, never more than was invoice
   // 600 x 0.55 + 50 tooling.
   await expect(second.getByTestId("credit-total")).toContainText("380.00");
   await second.getByRole("button", { name: "Raise credit note" }).click();
-  await expect(second).toBeHidden({ timeout: 15_000 });
-  await expect(page.getByRole("heading", { name: /^Credit note 9\d{5}/ })).toBeVisible({
-    timeout: 15_000,
-  });
+  await expect(second).toBeHidden();
+  await expect(page.getByRole("heading", { name: /^Credit note 9\d{5}/ })).toBeVisible();
 });

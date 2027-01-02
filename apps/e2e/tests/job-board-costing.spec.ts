@@ -1,9 +1,7 @@
-import { type APIRequestContext, expect, test } from "@playwright/test";
-import { STAFF_STATE } from "./auth.ts";
 import { businessDaysFromToday } from "./dates.ts";
-import { boardName, rpc, testCode } from "./print-helpers.ts";
+import { expect, type Rpc, test } from "./fixtures.ts";
+import { boardName, testCode } from "./print-helpers.ts";
 
-test.use({ storageState: STAFF_STATE });
 // The job screen loads several RPCs; a cold dev server can take a while.
 test.describe.configure({ timeout: 120_000 });
 
@@ -14,19 +12,19 @@ test.describe.configure({ timeout: 120_000 });
  */
 
 /** A ZZ stock sheet at `sheetCost` with a pallet of `quantity` in stock at that cost. */
-async function stockSheet(request: APIRequestContext, code: string, sheetCost: number) {
-  const material = await rpc<{ id: number }>(request, "createMaterial", {
+async function stockSheet(rpc: Rpc, code: string, sheetCost: number) {
+  const material = await rpc.createMaterial({
     grade: code,
     description: "ZZ e2e costing board",
   });
-  const sheet = await rpc<{ id: number; partNo: string }>(request, "createPart", {
+  const sheet = await rpc.createPart({
     kind: "board",
     materialId: material.id,
     deckle16ths: 480,
     chop16ths: 960,
     sheetCost,
   });
-  const pallet = await rpc<{ id: number }>(request, "adjustStock", {
+  const pallet = await rpc.adjustStock({
     confirmSharedStock: true,
     partId: sheet.id,
     quantityDelta: 200,
@@ -35,13 +33,13 @@ async function stockSheet(request: APIRequestContext, code: string, sheetCost: n
   return { partId: sheet.id, partNo: sheet.partNo, palletId: pallet.id };
 }
 
-test("costs a job's stock with the substitute board issued to it", async ({ page, request }) => {
+test("costs a job's stock with the substitute board issued to it", async ({ page, rpc }) => {
   const code = testCode();
   // The item's own sheet at 1.25 a sheet, and a dearer sheet to stand in for it.
-  const own = await stockSheet(request, `${code}A`, 1.25);
-  const other = await stockSheet(request, `${code}S`, 2.05);
-  await rpc(request, "createCustomer", { code, name: `ZZ Costing ${code}` });
-  const spec = await rpc<{ specNo: string }>(request, "createSpec", {
+  const own = await stockSheet(rpc, `${code}A`, 1.25);
+  const other = await stockSheet(rpc, `${code}S`, 2.05);
+  await rpc.createCustomer({ code, name: `ZZ Costing ${code}` });
+  const spec = await rpc.createSpec({
     customerCode: code,
     description: "ZZ costing carton",
     length16ths: 293,
@@ -50,24 +48,23 @@ test("costs a job's stock with the substitute board issued to it", async ({ page
     stockBoardPartId: own.partId,
   });
   // One up, so a box takes a sheet; costed at 0.90 each.
-  await rpc(request, "setSpecQtyBreaks", {
+  await rpc.setSpecQtyBreaks({
     specNo: spec.specNo,
     breaks: [{ quantity: 100, totalCostPer1000: 900, priceEach: 1.5 }],
   });
-  await rpc(request, "setSpecStatus", { specNo: spec.specNo, status: "approved" });
-  const created = await rpc<{ line: { worksOrderNo: number | null } }>(
-    request,
-    "createOrderFromSpec",
-    { specNo: spec.specNo, quantity: 100, price: 1.5, dueOn: businessDaysFromToday(10) },
-  );
+  await rpc.setSpecStatus({ specNo: spec.specNo, status: "approved" });
+  const created = await rpc.createOrderFromSpec({
+    specNo: spec.specNo,
+    quantity: 100,
+    price: 1.5,
+    dueOn: businessDaysFromToday(10),
+  });
   const woNo = created.line.worksOrderNo;
   if (woNo === null) throw new Error("the order line raised no works order");
-  await rpc(request, "issueMaterial", { woNo, palletId: own.palletId, quantity: 50 });
+  await rpc.issueMaterial({ woNo, palletId: own.palletId, quantity: 50 });
 
   await page.goto(`/production/${woNo}`);
-  await expect(page.getByRole("heading", { name: `Job ${woNo}` })).toBeVisible({
-    timeout: 30_000,
-  });
+  await expect(page.getByRole("heading", { name: `Job ${woNo}` })).toBeVisible();
   const costing = page.getByTestId("job-board-costing");
   await expect(costing.getByTestId("board-planned")).toContainText("100 sheets at $1.25 = $125.00");
   await expect(costing.getByTestId("board-planned")).toContainText("the sheet's register cost");

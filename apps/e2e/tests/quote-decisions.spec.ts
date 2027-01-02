@@ -1,5 +1,4 @@
-import { type APIRequestContext, expect, test } from "@playwright/test";
-import { STAFF_STATE } from "./auth.ts";
+import { expect, type Rpc, test } from "./fixtures.ts";
 import { downloadPdf } from "./pdf-text.ts";
 import {
   newCustomer,
@@ -9,10 +8,8 @@ import {
   openQuoteTab,
   pickStatus,
   type QuoteRef,
-  rpc,
 } from "./quotes-helpers.ts";
 
-test.use({ storageState: STAFF_STATE });
 test.describe.configure({ timeout: 90_000 });
 
 /**
@@ -22,16 +19,16 @@ test.describe.configure({ timeout: 90_000 });
 
 /** A partition quote at one quantity, 500, for `price` each. */
 async function pricedQuote(
-  request: APIRequestContext,
+  rpc: Rpc,
   customerCode: string,
   title: string,
   price: number,
 ): Promise<QuoteRef> {
-  const quote = await newQuote(request, { quoteType: "partition", customerCode, title });
-  const { inputs } = await rpc<{ inputs: Record<string, unknown> }>(request, "getQuote", {
+  const quote = await newQuote(rpc, { quoteType: "partition", customerCode, title });
+  const { inputs } = await rpc.getQuote({
     quoteNo: quote.quoteNo,
   });
-  await rpc(request, "saveQuote", {
+  await rpc.saveQuote({
     quoteNo: quote.quoteNo,
     inputs: { ...inputs, columns: { mode: "qty", values: [500] } },
     priceOverrides: { "500": price },
@@ -41,11 +38,11 @@ async function pricedQuote(
 
 test("a quote marked won waits to be converted, with the sample asked for before there is an item", async ({
   page,
-  request,
+  rpc,
 }) => {
-  const customer = await newCustomer(request);
-  const quote = await pricedQuote(request, customer.code, "ZZ won early", 2);
-  await rpc(request, "sendQuote", { quoteNo: quote.quoteNo, method: "phone", recipients: [] });
+  const customer = await newCustomer(rpc);
+  const quote = await pricedQuote(rpc, customer.code, "ZZ won early", 2);
+  await rpc.sendQuote({ quoteNo: quote.quoteNo, method: "phone", recipients: [] });
 
   await openQuote(page, quote);
   await pickStatus(page, quote.reference, "Won");
@@ -81,22 +78,22 @@ test("a quote marked won waits to be converted, with the sample asked for before
 
   const row = page.getByRole("row").filter({ hasText: quote.reference });
   await page.goto(`/quotes?tab=convert&q=${customer.code}`);
-  await expect(row).toBeVisible({ timeout: 30_000 });
+  await expect(row).toBeVisible();
 
-  const { specNo } = await rpc<{ specNo: string }>(request, "convertQuote", {
+  const { specNo } = await rpc.convertQuote({
     quoteNo: quote.quoteNo,
   });
   await page.reload();
-  await expect(page.getByRole("tab", { name: /^To convert/ })).toBeVisible({ timeout: 30_000 });
+  await expect(page.getByRole("tab", { name: /^To convert/ })).toBeVisible();
   await expect(row).toHaveCount(0);
   await openQuote(page, quote);
   await expect(await openQuoteTab(page, "Samples")).toContainText(specNo);
 });
 
-test("quotes two items as one multi-part quote, priced as a set", async ({ page, request }) => {
-  const customer = await newCustomer(request);
-  const lid = await pricedQuote(request, customer.code, "ZZ lid", 0.5);
-  const box = await pricedQuote(request, customer.code, "ZZ box", 2);
+test("quotes two items as one multi-part quote, priced as a set", async ({ page, rpc }) => {
+  const customer = await newCustomer(rpc);
+  const lid = await pricedQuote(rpc, customer.code, "ZZ lid", 0.5);
+  const box = await pricedQuote(rpc, customer.code, "ZZ box", 2);
 
   await openQuote(page, box);
   const parts = await openQuoteTab(page, "Parts");
@@ -115,7 +112,7 @@ test("quotes two items as one multi-part quote, priced as a set", async ({ page,
   expect(text).toContain("ZZ box");
   expect(text).toContain("ZZ lid");
   expect(text).toContain("500 sets");
-  await rpc(request, "sendQuote", { quoteNo: box.quoteNo, method: "phone", recipients: [] });
+  await rpc.sendQuote({ quoteNo: box.quoteNo, method: "phone", recipients: [] });
   await openQuote(page, lid);
   await expect(await openQuoteTab(page, "Parts")).toContainText(
     "A part has gone to the customer, so the parts stay as they have them",
@@ -124,12 +121,12 @@ test("quotes two items as one multi-part quote, priced as a set", async ({ page,
 
 test("keeps every change to the parts, made while the one before is still saving", async ({
   page,
-  request,
+  rpc,
 }) => {
-  const customer = await newCustomer(request);
-  const lid = await pricedQuote(request, customer.code, "ZZ slow lid", 0.5);
-  const box = await pricedQuote(request, customer.code, "ZZ slow box", 2);
-  await rpc(request, "saveQuoteSet", {
+  const customer = await newCustomer(rpc);
+  const lid = await pricedQuote(rpc, customer.code, "ZZ slow lid", 0.5);
+  const box = await pricedQuote(rpc, customer.code, "ZZ slow box", 2);
+  await rpc.saveQuoteSet({
     name: "",
     priceBy: "part",
     parts: [{ quoteNo: box.quoteNo, perSet: 1, includedIn: null }],
@@ -151,15 +148,13 @@ test("keeps every change to the parts, made while the one before is still saving
   await parts.getByLabel("In one set, part A").fill("3");
   await parts.getByRole("button", { name: "One price for the set" }).click();
   await expect(parts.getByRole("list", { name: "Parts" }).getByRole("listitem")).toHaveCount(2);
-  await expect(parts.getByText(/^Adding/)).toHaveCount(0, { timeout: 15_000 });
+  await expect(parts.getByText(/^Adding/)).toHaveCount(0);
   await expect(parts.getByLabel("In one set, part A")).toHaveValue("3");
   expect(saves).toBeGreaterThan(1);
 
   await expect
     .poll(async () => {
-      const { set } = await rpc<{
-        set: { name: string; priceBy: string; parts: ReadonlyArray<{ perSet: number }> };
-      }>(request, "getQuote", { quoteNo: box.quoteNo });
+      const { set } = await rpc.getQuote({ quoteNo: box.quoteNo });
       return [set.name, set.priceBy, ...set.parts.map((p) => p.perSet)];
     })
     .toEqual(["ZZ slow kit", "set", 3, 1]);
@@ -167,10 +162,10 @@ test("keeps every change to the parts, made while the one before is still saving
 
 test("a quote keeps terms of its own, and says the item's minimum and lead time", async ({
   page,
-  request,
+  rpc,
 }) => {
-  const customer = await newCustomer(request);
-  const quote = await pricedQuote(request, customer.code, "ZZ own terms", 2);
+  const customer = await newCustomer(rpc);
+  const quote = await pricedQuote(rpc, customer.code, "ZZ own terms", 2);
   await openQuote(page, quote);
   const copy = await openMore(page, "Customer's copy");
   await copy.getByRole("textbox", { name: "Minimum order" }).fill("250");
@@ -181,7 +176,7 @@ test("a quote keeps terms of its own, and says the item's minimum and lead time"
     .fill("ZZ made-up terms for one quote.");
   await page.getByRole("button", { name: "Save" }).click();
   await expect(page.getByText(`Quote ${quote.reference} saved`)).toBeVisible();
-  await rpc(request, "sendQuote", { quoteNo: quote.quoteNo, method: "phone", recipients: [] });
+  await rpc.sendQuote({ quoteNo: quote.quoteNo, method: "phone", recipients: [] });
 
   await page.goto(`/quotes/${quote.quoteNo}/print`);
   const { text } = await downloadPdf(page);

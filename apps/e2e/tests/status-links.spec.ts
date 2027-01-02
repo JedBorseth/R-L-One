@@ -1,26 +1,23 @@
-import { expect, test } from "@playwright/test";
-import { STAFF_STATE } from "./auth.ts";
 import { businessDaysFromToday, shownDate } from "./dates.ts";
-import { rpc, testCode } from "./print-helpers.ts";
-
-test.use({ storageState: STAFF_STATE });
+import { expect, type Rpc, test } from "./fixtures.ts";
+import { testCode } from "./print-helpers.ts";
 
 /** A ZZ customer and an order for 1,000 at 1.25 with a PO, due in three weeks. */
-async function newOrder(request: Parameters<typeof rpc>[0]) {
+async function newOrder(rpc: Rpc) {
   const code = testCode();
-  await rpc(request, "createCustomer", { code, name: `ZZ Status ${code}` });
-  const spec = await rpc<{ specNo: string }>(request, "createSpec", {
+  await rpc.createCustomer({ code, name: `ZZ Status ${code}` });
+  const spec = await rpc.createSpec({
     customerCode: code,
     description: "ZZ status carton",
     customerRef: "ZZ-PART-77",
   });
-  await rpc(request, "setSpecQtyBreaks", {
+  await rpc.setSpecQtyBreaks({
     specNo: spec.specNo,
     breaks: [{ quantity: 1000, priceEach: 1.25 }],
   });
-  await rpc(request, "setSpecStatus", { specNo: spec.specNo, status: "approved" });
+  await rpc.setSpecStatus({ specNo: spec.specNo, status: "approved" });
   const dueOn = businessDaysFromToday(21);
-  const created = await rpc<{ order: { orderNo: number } }>(request, "createOrderFromSpec", {
+  const created = await rpc.createOrderFromSpec({
     specNo: spec.specNo,
     quantity: 1000,
     price: 1.25,
@@ -32,10 +29,10 @@ async function newOrder(request: Parameters<typeof rpc>[0]) {
 
 test("staff send a customer a status link, and revoking it closes the page", async ({
   page,
-  request,
   browser,
+  rpc,
 }) => {
-  const { orderNo } = await newOrder(request);
+  const { orderNo } = await newOrder(rpc);
   await page.goto(`/orders/${orderNo}`);
   const panel = page
     .locator("section")
@@ -95,14 +92,12 @@ test("staff send a customer a status link, and revoking it closes the page", asy
 });
 
 test("the order is in the page's HTML: it shows without JavaScript, which counts no view", async ({
-  request,
   browser,
+  rpc,
 }) => {
-  const { orderNo, dueOn } = await newOrder(request);
-  const { token } = await rpc<{ token: string }>(request, "createStatusLink", { orderNo });
-  const viewCount = async () =>
-    (await rpc<ReadonlyArray<{ viewCount: number }>>(request, "listStatusLinks", { orderNo }))[0]
-      ?.viewCount;
+  const { orderNo, dueOn } = await newOrder(rpc);
+  const { token } = await rpc.createStatusLink({ orderNo });
+  const viewCount = async () => (await rpc.listStatusLinks({ orderNo }))[0]?.viewCount;
   const baseURL = test.info().project.use.baseURL;
   const customer = (javaScriptEnabled: boolean) =>
     browser.newContext({ javaScriptEnabled, ...(baseURL ? { baseURL } : {}) });
@@ -147,15 +142,12 @@ test("the order is in the page's HTML: it shows without JavaScript, which counts
   }
 });
 
-test("the status page lists a line's call-offs with their dates", async ({ page, request }) => {
-  const { orderNo } = await newOrder(request);
-  const order = await rpc<{
-    customerCode: string;
-    lines: ReadonlyArray<{ id: number; worksOrderNo: number }>;
-  }>(request, "getSalesOrder", { orderNo });
+test("the status page lists a line's call-offs with their dates", async ({ page, rpc }) => {
+  const { orderNo } = await newOrder(rpc);
+  const order = await rpc.getSalesOrder({ orderNo });
   const line = order.lines[0];
   if (line === undefined) throw new Error("the order has no line");
-  await rpc(request, "setCallOffs", {
+  await rpc.setCallOffs({
     lineId: line.id,
     callOffs: [
       { dueOn: businessDaysFromToday(5), quantity: 300, reference: "ZZREL-1" },
@@ -163,12 +155,12 @@ test("the status page lists a line's call-offs with their dates", async ({ page,
       { dueOn: businessDaysFromToday(65), quantity: 300, reference: "ZZREL-3" },
     ],
   });
-  await rpc(request, "bookToStock", { woNo: line.worksOrderNo, quantity: 600 });
-  await rpc(request, "createDespatch", {
+  await rpc.bookToStock({ woNo: line.worksOrderNo, quantity: 600 });
+  await rpc.createDespatch({
     customerCode: order.customerCode,
     lines: [{ salesOrderLineId: line.id, quantity: 300 }],
   });
-  const { token } = await rpc<{ token: string }>(request, "createStatusLink", { orderNo });
+  const { token } = await rpc.createStatusLink({ orderNo });
 
   await page.goto(`/s/${token}`);
   const deliveries = page.getByRole("list", { name: "Deliveries of item 1" });
@@ -183,8 +175,8 @@ test("the status page lists a line's call-offs with their dates", async ({ page,
   await expect(card).not.toContainText("To be confirmed");
 });
 
-test("a customer link can be made to never expire", async ({ page, request }) => {
-  const first = await newOrder(request);
+test("a customer link can be made to never expire", async ({ page, rpc }) => {
+  const first = await newOrder(rpc);
   await page.goto(`/customers/${first.code}?tab=details`);
   const panel = page
     .locator("section")
@@ -201,12 +193,12 @@ test("a customer link can be made to never expire", async ({ page, request }) =>
 
 test("a lost link is replaced: the old one stops working and the new one can be copied", async ({
   page,
-  request,
   context,
+  rpc,
 }) => {
   await context.grantPermissions(["clipboard-read", "clipboard-write"]);
-  const { code, orderNo } = await newOrder(request);
-  const { token: oldToken } = await rpc<{ token: string }>(request, "createStatusLink", {
+  const { code, orderNo } = await newOrder(rpc);
+  const { token: oldToken } = await rpc.createStatusLink({
     orderNo,
   });
 

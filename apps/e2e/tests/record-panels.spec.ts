@@ -1,9 +1,7 @@
-import { type APIRequestContext, expect, test } from "@playwright/test";
 import { STAFF_STATE } from "./auth.ts";
 import { businessDaysFromToday } from "./dates.ts";
-import { newCustomer, rpc, testCode } from "./quotes-helpers.ts";
-
-test.use({ storageState: STAFF_STATE });
+import { expect, type Rpc, test } from "./fixtures.ts";
+import { newCustomer, testCode } from "./quotes-helpers.ts";
 
 /**
  * Files, comments and history on the records that came after orders and jobs: goods receipts,
@@ -21,44 +19,36 @@ const photo = {
 };
 
 /** A receipt of 10 with 2 of them damaged. */
-async function damagedReceipt(request: APIRequestContext) {
+async function damagedReceipt(rpc: Rpc) {
   const supplierCode = testCode(10);
-  await rpc(request, "createSupplier", { code: supplierCode, name: `ZZ Supplier ${supplierCode}` });
-  const po = await rpc<{ poNo: number; lines: ReadonlyArray<{ id: number }> }>(
-    request,
-    "createPurchaseOrder",
-    {
-      type: "sundry",
-      supplierCode,
-      lines: [
-        {
-          description: "ZZ stretch wrap",
-          quantity: 10,
-          unitCode: "EAC",
-          price: 2.5,
-          dueOn: businessDaysFromToday(3),
-        },
-      ],
-    },
-  );
-  const grn = await rpc<{ grnNo: number; lines: ReadonlyArray<{ id: number }> }>(
-    request,
-    "receiveGoods",
-    {
-      poNo: po.poNo,
-      lines: [
-        { poLineId: po.lines[0]!.id, quantity: 10, damagedQty: 2, damageNote: "ZZ crushed corner" },
-      ],
-    },
-  );
+  await rpc.createSupplier({ code: supplierCode, name: `ZZ Supplier ${supplierCode}` });
+  const po = await rpc.createPurchaseOrder({
+    type: "sundry",
+    supplierCode,
+    lines: [
+      {
+        description: "ZZ stretch wrap",
+        quantity: 10,
+        unitCode: "EAC",
+        price: 2.5,
+        dueOn: businessDaysFromToday(3),
+      },
+    ],
+  });
+  const grn = await rpc.receiveGoods({
+    poNo: po.poNo,
+    lines: [
+      { poLineId: po.lines[0]!.id, quantity: 10, damagedQty: 2, damageNote: "ZZ crushed corner" },
+    ],
+  });
   return { grnNo: grn.grnNo, grnLineId: grn.lines[0]!.id };
 }
 
 test("keeps a photo of damaged goods, a comment and history on the receipt", async ({
   browser,
-  request,
+  rpc,
 }) => {
-  const { grnNo } = await damagedReceipt(request);
+  const { grnNo } = await damagedReceipt(rpc);
   // A tablet: Take photo shows on a touch screen.
   const context = await browser.newContext({ storageState: STAFF_STATE, hasTouch: true });
   const page = await context.newPage();
@@ -88,9 +78,9 @@ test("keeps a photo of damaged goods, a comment and history on the receipt", asy
   await context.close();
 });
 
-test("opens a return's files and history from its row", async ({ page, request }) => {
-  const { grnNo, grnLineId } = await damagedReceipt(request);
-  const { id } = await rpc<{ id: number }>(request, "returnToSupplier", {
+test("opens a return's files and history from its row", async ({ page, rpc }) => {
+  const { grnNo, grnLineId } = await damagedReceipt(rpc);
+  const { id } = await rpc.returnToSupplier({
     grnLineId,
     quantity: 2,
     reason: "ZZ crushed",
@@ -106,19 +96,16 @@ test("opens a return's files and history from its row", async ({ page, request }
   await expect(sheet).toContainText("ZZ crushed");
 });
 
-test("opens one CRM task from its link, with its comments and history", async ({
-  page,
-  request,
-}) => {
-  const customer = await newCustomer(request);
+test("opens one CRM task from its link, with its comments and history", async ({ page, rpc }) => {
+  const customer = await newCustomer(rpc);
   const taskTypeCode = testCode();
-  await rpc(request, "upsertReferenceCode", {
+  await rpc.upsertReferenceCode({
     kind: "crm_task_type",
     code: taskTypeCode,
     description: `ZZ Call ${taskTypeCode}`,
   });
   const task = (notes: string) =>
-    rpc<{ id: number }>(request, "createCrmTask", {
+    rpc.createCrmTask({
       customerCode: customer.code,
       taskTypeCode,
       dueOn: "2020-01-02",
@@ -130,7 +117,7 @@ test("opens one CRM task from its link, with its comments and history", async ({
   const row = (notes: string) => page.getByRole("row").filter({ hasText: notes });
 
   await page.goto(`/crm?task=${id}`);
-  await expect(row(`ZZ one ${customer.code}`)).toBeVisible({ timeout: 30_000 });
+  await expect(row(`ZZ one ${customer.code}`)).toBeVisible();
   await expect(row(`ZZ other ${customer.code}`)).toHaveCount(0);
   await row(`ZZ one ${customer.code}`)
     .getByRole("button", { name: /^Files and history of CRM task/ })

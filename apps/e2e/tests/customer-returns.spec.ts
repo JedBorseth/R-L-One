@@ -1,10 +1,8 @@
-import { type APIRequestContext, expect, test } from "@playwright/test";
-import { STAFF_STATE } from "./auth.ts";
 import { businessDaysFromToday } from "./dates.ts";
-import { newJob, rpc, stubPrint } from "./print-helpers.ts";
+import { expect, type Rpc, test } from "./fixtures.ts";
+import { newJob, stubPrint } from "./print-helpers.ts";
 import { newTaxCode } from "./quotes-helpers.ts";
 
-test.use({ storageState: STAFF_STATE });
 test.describe.configure({ timeout: 120_000 });
 
 /**
@@ -18,34 +16,34 @@ interface Despatchable {
   readonly outstanding: number;
 }
 
-const despatchable = (request: APIRequestContext, customerCode: string) =>
-  rpc<ReadonlyArray<Despatchable>>(request, "listDespatchableLines", {
+const despatchable = (rpc: Rpc, customerCode: string) =>
+  rpc.listDespatchableLines({
     customerCode,
     includeWithoutStock: true,
   });
 
 /** A job's stock booked and 600 of its 1000 shipped, the invoice issued. */
-async function shipped(request: APIRequestContext) {
-  const job = await newJob(request);
-  const tax = await newTaxCode(request, 0);
-  await rpc(request, "updateCustomer", { code: job.code, taxCode: tax.code });
-  await rpc(request, "bookToStock", { woNo: job.woNo, quantity: 1000 });
-  const [line] = await despatchable(request, job.code);
+async function shipped(rpc: Rpc) {
+  const job = await newJob(rpc);
+  const tax = await newTaxCode(rpc, 0);
+  await rpc.updateCustomer({ code: job.code, taxCode: tax.code });
+  await rpc.bookToStock({ woNo: job.woNo, quantity: 1000 });
+  const [line] = await despatchable(rpc, job.code);
   if (!line) throw new Error("the job's order line is not ready to ship");
-  const despatch = await rpc<{ despatchNo: number; invoiceNo: number }>(request, "createDespatch", {
+  const despatch = await rpc.createDespatch({
     customerCode: job.code,
     lines: [{ salesOrderLineId: line.salesOrderLineId, quantity: 600 }],
   });
-  await rpc(request, "issueInvoices", { invoiceNos: [despatch.invoiceNo] });
+  await rpc.issueInvoices({ invoiceNos: [despatch.invoiceNo] });
   return { ...job, despatchNo: despatch.despatchNo, invoiceNo: despatch.invoiceNo };
 }
 
 test("records a return on a BOL, restocks it, reopens the line and credits it", async ({
   page,
-  request,
+  rpc,
 }) => {
-  const { code, orderNo, despatchNo, invoiceNo } = await shipped(request);
-  expect((await despatchable(request, code))[0]?.outstanding).toBe(400);
+  const { code, orderNo, despatchNo, invoiceNo } = await shipped(rpc);
+  expect((await despatchable(rpc, code))[0]?.outstanding).toBe(400);
 
   await page.goto(`/despatches/${despatchNo}`);
   await page.getByRole("button", { name: "Record return" }).click({ timeout: 30_000 });
@@ -73,22 +71,21 @@ test("records a return on a BOL, restocks it, reopens the line and credits it", 
   const lines = page.getByRole("table");
   await expect(lines).toContainText("Back to stock");
   await expect(lines).toContainText(/#\d+/);
-  expect((await despatchable(request, code))[0]?.outstanding).toBe(500);
+  expect((await despatchable(rpc, code))[0]?.outstanding).toBe(500);
 
   // Nothing is credited yet: accounts' list has it, and the goods ship and are billed again.
   await page.goto(`/returns?customer=${code}&credited=no`);
   await expect(page.getByRole("row").filter({ hasText: String(returnNo) })).toContainText(
     "To credit",
-    { timeout: 30_000 },
   );
-  const [again] = await despatchable(request, code);
-  const second = await rpc<{ invoiceNo: number }>(request, "createDespatch", {
+  const [again] = await despatchable(rpc, code);
+  const second = await rpc.createDespatch({
     customerCode: code,
     lines: [{ salesOrderLineId: again!.salesOrderLineId, quantity: 100 }],
   });
   await page.goto(`/invoices/${second.invoiceNo}`);
   const billedAgain = page.getByRole("note", { name: "Delivery warning" });
-  await expect(billedAgain).toContainText("It bills goods a second time", { timeout: 30_000 });
+  await expect(billedAgain).toContainText("It bills goods a second time");
   await billedAgain.getByRole("link", { name: String(returnNo) }).click();
 
   // Marked as needing no credit, then put back.
@@ -107,7 +104,7 @@ test("records a return on a BOL, restocks it, reopens the line and credits it", 
   await credit.getByRole("button", { name: "Raise credit note" }).click();
   await expect(credit).toBeHidden();
   await expect(page.getByRole("button", { name: "Credit the return" })).toHaveCount(0);
-  const found = await rpc<{ creditNoteNo: number | null }>(request, "getCustomerReturn", {
+  const found = await rpc.getCustomerReturn({
     returnNo,
   });
   expect(found.creditNoteNo).not.toBeNull();
@@ -115,24 +112,16 @@ test("records a return on a BOL, restocks it, reopens the line and credits it", 
 
   // Shown on the BOL, the order and the credit note.
   await page.goto(`/despatches/${despatchNo}`);
-  await expect(page.getByRole("heading", { name: "Returns", exact: true })).toBeVisible({
-    timeout: 30_000,
-  });
+  await expect(page.getByRole("heading", { name: "Returns", exact: true })).toBeVisible();
   await expect(page.getByRole("link", { name: String(returnNo), exact: true })).toBeVisible();
   await page.goto(`/orders/${orderNo}`);
-  await expect(page.getByRole("link", { name: `Return ${returnNo}` })).toBeVisible({
-    timeout: 30_000,
-  });
+  await expect(page.getByRole("link", { name: `Return ${returnNo}` })).toBeVisible();
   await page.goto(`/invoices/${found.creditNoteNo}`);
-  await expect(page.getByRole("heading", { name: "Returns it credits" })).toBeVisible({
-    timeout: 30_000,
-  });
+  await expect(page.getByRole("heading", { name: "Returns it credits" })).toBeVisible();
 
   // The returns list, and the returns note with a label for the pallet.
   await page.goto(`/returns?customer=${code}`);
-  await expect(page.getByRole("link", { name: String(returnNo), exact: true })).toBeVisible({
-    timeout: 30_000,
-  });
+  await expect(page.getByRole("link", { name: String(returnNo), exact: true })).toBeVisible();
   await stubPrint(page);
   await page.goto(`/returns/${returnNo}/print`);
   await expect(page.getByRole("article", { name: "Returns note" })).toContainText("Damaged");
@@ -143,32 +132,24 @@ test("records a return on a BOL, restocks it, reopens the line and credits it", 
 
 test("takes what came back off an invoice not issued yet, and puts it back", async ({
   page,
-  request,
+  rpc,
 }) => {
   // Shipped off a pallet added by hand, with no delivery problem recorded.
-  const job = await newJob(request);
-  const tax = await newTaxCode(request, 0);
-  await rpc(request, "updateCustomer", { code: job.code, taxCode: tax.code });
-  const order = await rpc<{ lines: ReadonlyArray<{ id: number; partId: number }> }>(
-    request,
-    "getSalesOrder",
-    { orderNo: job.orderNo },
-  );
+  const job = await newJob(rpc);
+  const tax = await newTaxCode(rpc, 0);
+  await rpc.updateCustomer({ code: job.code, taxCode: tax.code });
+  const order = await rpc.getSalesOrder({ orderNo: job.orderNo });
   const [line] = order.lines;
-  await rpc(request, "adjustStock", {
+  await rpc.adjustStock({
     partId: line!.partId,
     quantityDelta: 1000,
     reasonText: "ZZ e2e stock",
   });
-  const { despatchNo, invoiceNo, lines } = await rpc<{
-    despatchNo: number;
-    invoiceNo: number;
-    lines: ReadonlyArray<{ id: number; pallets: ReadonlyArray<{ palletId: number }> }>;
-  }>(request, "createDespatch", {
+  const { despatchNo, invoiceNo, lines } = await rpc.createDespatch({
     customerCode: job.code,
     lines: [{ salesOrderLineId: line!.id, quantity: 600 }],
   });
-  const { returnNo } = await rpc<{ returnNo: number }>(request, "recordCustomerReturn", {
+  const { returnNo } = await rpc.recordCustomerReturn({
     despatchNo,
     reason: "damaged",
     lines: [{ despatchLineId: lines[0]!.id, quantity: 100, disposition: "restock" }],
@@ -179,7 +160,6 @@ test("takes what came back off an invoice not issued yet, and puts it back", asy
   await expect(page.getByRole("link", { name: "Print its new load tag" })).toHaveAttribute(
     "href",
     new RegExp(`^/stock/load-tags\\?pallets=(%22)?${lines[0]!.pallets[0]!.palletId}(%22)?$`),
-    { timeout: 30_000 },
   );
 
   // Down to what the customer kept, no further.
@@ -201,7 +181,7 @@ test("takes what came back off an invoice not issued yet, and puts it back", asy
   await expect(edit).toBeHidden();
   const billed = async () =>
     (
-      await rpc<{ lines: ReadonlyArray<{ quantity: number }> }>(request, "getInvoice", {
+      await rpc.getInvoice({
         invoiceNo,
       })
     ).lines[0]!.quantity;
@@ -212,12 +192,11 @@ test("takes what came back off an invoice not issued yet, and puts it back", asy
   await page.goto(`/returns/${returnNo}`);
   await expect(
     page.getByText(`Not needed: Taken off invoice ${invoiceNo} before issue`),
-  ).toBeVisible({ timeout: 30_000 });
+  ).toBeVisible();
   await expect(creditIt).toHaveCount(0);
   await page.goto(`/returns?customer=${job.code}`);
   await expect(page.getByRole("row").filter({ hasText: String(returnNo) })).toContainText(
     "Not needed",
-    { timeout: 30_000 },
   );
 
   // Lowered by mistake: put back up to what shipped, with why.
@@ -237,17 +216,12 @@ test("takes what came back off an invoice not issued yet, and puts it back", asy
 
   // Billed again, so the return waits for a credit again.
   await page.goto(`/returns/${returnNo}`);
-  await expect(page.getByText("The customer has not been credited")).toBeVisible({
-    timeout: 30_000,
-  });
+  await expect(page.getByText("The customer has not been credited")).toBeVisible();
   await expect(creditIt).toBeVisible();
 });
 
-test("scraps returned goods, and cancels the return recorded by mistake", async ({
-  page,
-  request,
-}) => {
-  const { code, despatchNo } = await shipped(request);
+test("scraps returned goods, and cancels the return recorded by mistake", async ({ page, rpc }) => {
+  const { code, despatchNo } = await shipped(rpc);
   await page.goto(`/despatches/${despatchNo}`);
   await page.getByRole("button", { name: "Record return" }).click({ timeout: 30_000 });
   const dialog = page.getByRole("dialog", { name: `Record a return on BOL ${despatchNo}` });
@@ -266,7 +240,7 @@ test("scraps returned goods, and cancels the return recorded by mistake", async 
   await expect(page.getByText("Nothing restocked")).toBeVisible();
   await expect(page.getByRole("table")).toContainText("Scrapped");
   // The line was not reopened: 400 still to ship.
-  expect((await despatchable(request, code))[0]?.outstanding).toBe(400);
+  expect((await despatchable(rpc, code))[0]?.outstanding).toBe(400);
 
   // Cancelled with a reason: it stays, saying so, and all 600 can come back again.
   await page.getByRole("button", { name: "Cancel return" }).click();
@@ -281,16 +255,16 @@ test("scraps returned goods, and cancels the return recorded by mistake", async 
   ).toBeVisible();
   await expect(page.getByRole("button", { name: "Credit the return" })).toHaveCount(0);
   await page.goto(`/despatches/${despatchNo}`);
-  await expect(page.getByText("Return cancelled")).toBeVisible({ timeout: 30_000 });
+  await expect(page.getByText("Return cancelled")).toBeVisible();
   await page.getByRole("button", { name: "Record return" }).click();
   await expect(dialog.getByRole("spinbutton").first()).toHaveAttribute("aria-valuemax", "600");
 });
 
 test("raises a job to make scrapped goods again, with the return or after", async ({
   page,
-  request,
+  rpc,
 }) => {
-  const { despatchNo } = await shipped(request);
+  const { despatchNo } = await shipped(rpc);
   const dialog = page.getByRole("dialog", { name: `Record a return on BOL ${despatchNo}` });
   const scrap = async (quantity: string) => {
     await page.goto(`/despatches/${despatchNo}`);
@@ -319,16 +293,10 @@ test("raises a job to make scrapped goods again, with the return or after", asyn
     page.getByText(/^Job \d+ makes 25 again, as many as the order still needs\.$/),
   ).toBeVisible();
   await expect(again).toHaveCount(0);
-  const { lines } = await rpc<{ lines: ReadonlyArray<{ replacementWoNo: number }> }>(
-    request,
-    "getCustomerReturn",
-    { returnNo: Number(page.url().split("/").pop()) },
-  );
+  const { lines } = await rpc.getCustomerReturn({ returnNo: Number(page.url().split("/").pop()) });
   const woNo = lines[0]!.replacementWoNo;
   await expect(page.getByRole("link", { name: String(woNo), exact: true })).toBeVisible();
-  expect(
-    await rpc<{ quantity: number; dueOn: string }>(request, "getWorksOrder", { woNo }),
-  ).toMatchObject({ quantity: 25, dueOn });
+  expect(await rpc.getWorksOrder({ woNo })).toMatchObject({ quantity: 25, dueOn });
 
   await scrap("10");
   await dialog.getByLabel(/Raise a job to make the scrapped goods again/).uncheck();
@@ -342,28 +310,24 @@ test("raises a job to make scrapped goods again, with the return or after", asyn
   await expect(page.getByText("No job yet")).toHaveCount(0);
 });
 
-test("a load that came back whole is credited with its charges", async ({ page, request }) => {
-  const job = await newJob(request);
-  const tax = await newTaxCode(request, 0);
-  await rpc(request, "updateCustomer", { code: job.code, taxCode: tax.code });
-  await rpc(request, "bookToStock", { woNo: job.woNo, quantity: 200 });
-  const [line] = await despatchable(request, job.code);
-  const bol = await rpc<{
-    despatchNo: number;
-    invoiceNo: number;
-    lines: ReadonlyArray<{ id: number }>;
-  }>(request, "createDespatch", {
+test("a load that came back whole is credited with its charges", async ({ page, rpc }) => {
+  const job = await newJob(rpc);
+  const tax = await newTaxCode(rpc, 0);
+  await rpc.updateCustomer({ code: job.code, taxCode: tax.code });
+  await rpc.bookToStock({ woNo: job.woNo, quantity: 200 });
+  const [line] = await despatchable(rpc, job.code);
+  const bol = await rpc.createDespatch({
     customerCode: job.code,
     deliveryMethod: "carrier",
     lines: [{ salesOrderLineId: line!.salesOrderLineId, quantity: 200 }],
   });
   const { despatchNo, invoiceNo } = bol;
   // 200 at 1.50, and two pallets at 10.00.
-  await rpc(request, "updatePendingInvoice", {
+  await rpc.updatePendingInvoice({
     invoiceNo,
     addLines: [{ description: "ZZ pallets", quantity: 2, price: 10 }],
   });
-  await rpc(request, "issueInvoices", { invoiceNos: [invoiceNo] });
+  await rpc.issueInvoices({ invoiceNos: [invoiceNo] });
 
   // Refused at the door: nobody received it, so nobody has to be named.
   await page.goto(`/despatches/${despatchNo}`);
@@ -378,7 +342,7 @@ test("a load that came back whole is credited with its charges", async ({ page, 
   await expect(record).toContainText("recorded by");
   await expect(record).not.toContainText("Signed");
 
-  const { returnNo } = await rpc<{ returnNo: number }>(request, "recordCustomerReturn", {
+  const { returnNo } = await rpc.recordCustomerReturn({
     despatchNo,
     reason: "wrong_item",
     lines: [{ despatchLineId: bol.lines[0]!.id, quantity: 200, disposition: "restock" }],
@@ -389,19 +353,19 @@ test("a load that came back whole is credited with its charges", async ({ page, 
   await expect(credit.getByLabel(/^ZZ pallets/)).toHaveValue("2");
   await credit.getByRole("button", { name: "Raise credit note" }).click();
   await expect(credit).toBeHidden();
-  const { creditNoteNo } = await rpc<{ creditNoteNo: number }>(request, "getCustomerReturn", {
+  const { creditNoteNo } = await rpc.getCustomerReturn({
     returnNo,
   });
-  expect(await rpc(request, "getInvoice", { invoiceNo: creditNoteNo })).toMatchObject({
+  expect(await rpc.getInvoice({ invoiceNo: creditNoteNo })).toMatchObject({
     goodsTotal: 320,
   });
 });
 
 test("a credit for goods asks whether they came back, and records them scrapped", async ({
   page,
-  request,
+  rpc,
 }) => {
-  const { despatchNo, invoiceNo } = await shipped(request);
+  const { despatchNo, invoiceNo } = await shipped(rpc);
   await page.goto(`/invoices/${invoiceNo}`);
   await page.getByRole("button", { name: "Raise credit note" }).click({ timeout: 30_000 });
   const dialog = page.getByRole("dialog", { name: "Raise credit note" });
@@ -411,10 +375,8 @@ test("a credit for goods asks whether they came back, and records them scrapped"
   await expect(dialog.getByRole("alert")).toContainText("Say whether the goods came back");
   await dialog.getByRole("radio", { name: "Returned and scrapped" }).click();
   await dialog.getByRole("button", { name: "Raise credit note" }).click();
-  await expect(dialog).toBeHidden({ timeout: 15_000 });
-  await expect(page.getByRole("heading", { name: /^Credit note 9\d{5}/ })).toBeVisible({
-    timeout: 15_000,
-  });
+  await expect(dialog).toBeHidden();
+  await expect(page.getByRole("heading", { name: /^Credit note 9\d{5}/ })).toBeVisible();
   await expect(page.getByText("Returned and scrapped", { exact: true })).toBeVisible();
 
   // A return on its BOL can take only the rest.

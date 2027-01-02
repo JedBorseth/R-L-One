@@ -1,12 +1,11 @@
-import { type APIRequestContext, expect, test } from "@playwright/test";
-import { pageAs, STAFF_STATE } from "./auth.ts";
+import { pageAs } from "./auth.ts";
 import { businessDaysFromToday, shownDate } from "./dates.ts";
+import { expect, type Rpc, test } from "./fixtures.ts";
 import { downloadPdf } from "./pdf-text.ts";
-import { newJob, rpc } from "./print-helpers.ts";
+import { newJob } from "./print-helpers.ts";
 import { restFollows } from "./shipping-helpers.ts";
 import { boughtForOrder } from "./transport-helpers.ts";
 
-test.use({ storageState: STAFF_STATE });
 test.describe.configure({ timeout: 120_000 });
 
 /**
@@ -26,25 +25,21 @@ const PIXEL_PNG = Buffer.from(
 );
 
 /** A job's stock booked and ready to ship: the order line. */
-async function readyLine(request: APIRequestContext, quantity: number) {
-  const job = await newJob(request);
-  await rpc(request, "bookToStock", { woNo: job.woNo, quantity });
-  const [line] = await rpc<ReadonlyArray<{ salesOrderLineId: number }>>(
-    request,
-    "listDespatchableLines",
-    { customerCode: job.code },
-  );
+async function readyLine(rpc: Rpc, quantity: number) {
+  const job = await newJob(rpc);
+  await rpc.bookToStock({ woNo: job.woNo, quantity });
+  const [line] = await rpc.listDespatchableLines({ customerCode: job.code });
   if (!line) throw new Error("the job's order line is not ready to ship");
   return { ...job, salesOrderLineId: line.salesOrderLineId };
 }
 
 const ship = (
-  request: APIRequestContext,
+  rpc: Rpc,
   ready: { readonly code: string; readonly salesOrderLineId: number },
   quantity: number,
   more: Record<string, unknown> = {},
 ) =>
-  rpc<{ despatchNo: number; invoiceNo: number }>(request, "createDespatch", {
+  rpc.createDespatch({
     customerCode: ready.code,
     lines: [{ salesOrderLineId: ready.salesOrderLineId, quantity }],
     ...more,
@@ -52,10 +47,10 @@ const ship = (
 
 test("a BOL's pallets, weight and notes are corrected without cancelling it", async ({
   page,
-  request,
+  rpc,
 }) => {
-  const ready = await readyLine(request, 250);
-  const { despatchNo } = await ship(request, ready, 250, { palletCount: 1, grossWeight: 400 });
+  const ready = await readyLine(rpc, 250);
+  const { despatchNo } = await ship(rpc, ready, 250, { palletCount: 1, grossWeight: 400 });
 
   await page.goto(`/despatches/${despatchNo}`);
   await page.getByRole("button", { name: "Correct BOL" }).click(SEEN);
@@ -68,21 +63,17 @@ test("a BOL's pallets, weight and notes are corrected without cancelling it", as
   await expect(page.getByText("642 lb")).toBeVisible(SEEN);
   await expect(page.getByText("ZZ use dock 4")).toBeVisible();
   // What was not touched stands, and the BOL is still the same one.
-  const after = await rpc<{ status: string; palletCount: number; totalQuantity: number }>(
-    request,
-    "getDespatch",
-    { despatchNo },
-  );
+  const after = await rpc.getDespatch({ despatchNo });
   expect(after).toMatchObject({ status: "confirmed", palletCount: 3, totalQuantity: 250 });
 });
 
 test("an account on stop ships from the Shipping screen once a credit override lets it", async ({
   page,
-  request,
+  rpc,
 }) => {
-  const { code } = await readyLine(request, 250);
-  await rpc(request, "updateCustomer", { code, creditStatus: "on_stop" });
-  await rpc(request, "createCreditOverride", {
+  const { code } = await readyLine(rpc, 250);
+  await rpc.updateCustomer({ code, creditStatus: "on_stop" });
+  await rpc.createCreditOverride({
     customerCode: code,
     kind: "despatch",
     reason: `ZZ paid ${code}`,
@@ -99,10 +90,10 @@ test("an account on stop ships from the Shipping screen once a credit override l
 
 test("a customer's usual carrier and third-party billing fill in on a new BOL", async ({
   page,
-  request,
+  rpc,
 }) => {
-  const { code, orderNo } = await readyLine(request, 250);
-  await rpc(request, "updateCustomer", {
+  const { code, orderNo } = await readyLine(rpc, 250);
+  await rpc.updateCustomer({
     code,
     deliveryMethod: "carrier",
     carrierName: "ZZ Freightways",
@@ -130,11 +121,11 @@ test("a customer's usual carrier and third-party billing fill in on a new BOL", 
   await restFollows(dialog, `${orderNo}/1`);
   await dialog.getByRole("button", { name: "Ship and invoice" }).click();
   await expect(dialog).toBeHidden(SEEN);
-  const [despatch] = await rpc<ReadonlyArray<{ despatchNo: number }>>(request, "listDespatches", {
+  const [despatch] = await rpc.listDespatches({
     customerCode: code,
   });
   if (!despatch) throw new Error("no shipment was made");
-  expect(await rpc(request, "getDespatch", { despatchNo: despatch.despatchNo })).toMatchObject({
+  expect(await rpc.getDespatch({ despatchNo: despatch.despatchNo })).toMatchObject({
     haulier: "ZZ Freightways",
     freightBillTo: "ZZ Freight Payers, acct 9",
     freightClass: "85",
@@ -143,33 +134,33 @@ test("a customer's usual carrier and third-party billing fill in on a new BOL", 
 
 test("a pickup that is ready is listed with its wait until the customer collects", async ({
   page,
-  request,
+  rpc,
 }) => {
-  const ready = await readyLine(request, 250);
-  const { despatchNo } = await ship(request, ready, 250, { deliveryMethod: "pickup" });
-  await rpc(request, "setReadyForPickup", { despatchNo, ready: true });
+  const ready = await readyLine(rpc, 250);
+  const { despatchNo } = await ship(rpc, ready, 250, { deliveryMethod: "pickup" });
+  await rpc.setReadyForPickup({ despatchNo, ready: true });
 
   await page.goto(`/despatches?customer=${ready.code}&pickup=waiting`);
   await expect(page.getByRole("columnheader", { name: "Waiting" })).toBeVisible(SEEN);
   await expect(page.getByRole("row").filter({ hasText: String(despatchNo) })).toContainText(
     "Today",
   );
-  await rpc(request, "setReadyForPickup", { despatchNo, ready: false });
+  await rpc.setReadyForPickup({ despatchNo, ready: false });
   await expect(page.getByText("No BOLs match.")).toBeVisible(SEEN);
 });
 
 test("the customer's status page shows the carrier, its PRO number and the signed proof", async ({
   page,
-  request,
   browser,
+  rpc,
 }) => {
-  const ready = await readyLine(request, 250);
-  const { despatchNo } = await ship(request, ready, 250, {
+  const ready = await readyLine(rpc, 250);
+  const { despatchNo } = await ship(rpc, ready, 250, {
     deliveryMethod: "carrier",
     haulier: "ZZ Freightways",
     proNumber: "ZZ-PRO-88",
   });
-  const { token } = await rpc<{ token: string }>(request, "createStatusLink", {
+  const { token } = await rpc.createStatusLink({
     orderNo: ready.orderNo,
   });
 
@@ -211,16 +202,12 @@ test("the customer's status page shows the carrier, its PRO number and the signe
 
 test("goods a supplier took to the customer are received from their BOL, with no stock", async ({
   page,
-  request,
+  rpc,
 }) => {
-  const { code, poNo } = await boughtForOrder(request);
-  const [line] = await rpc<ReadonlyArray<{ salesOrderLineId: number }>>(
-    request,
-    "listDespatchableLines",
-    { customerCode: code },
-  );
+  const { code, poNo } = await boughtForOrder(rpc);
+  const [line] = await rpc.listDespatchableLines({ customerCode: code });
   if (!line) throw new Error("the drop-shipped line is not ready to ship");
-  const { despatchNo } = await rpc<{ despatchNo: number }>(request, "createDespatch", {
+  const { despatchNo } = await rpc.createDespatch({
     customerCode: code,
     supplierHasOrder: true,
     lines: [{ salesOrderLineId: line.salesOrderLineId, quantity: 250, dropShip: true }],
@@ -237,20 +224,20 @@ test("goods a supplier took to the customer are received from their BOL, with no
   await expect(dialog).toBeHidden(SEEN);
   // The PO is closed, so the BOL asks for nothing more.
   await expect(page.getByRole("region", { name: "Shipped by the supplier" })).toHaveCount(0, SEEN);
-  const po = await rpc<{ status: string }>(request, "getPurchaseOrder", { poNo });
+  const po = await rpc.getPurchaseOrder({ poNo });
   expect(po.status).toBe("complete");
 });
 
 test("the order desk cancels a receipt of goods the customer never got, saying why", async ({
   browser,
-  request,
+  rpc,
 }) => {
   const receive = async (deliverTo: "customer" | "company") => {
-    const { poNo } = await boughtForOrder(request, { deliverTo });
-    const po = await rpc<{ lines: ReadonlyArray<{ id: number }> }>(request, "getPurchaseOrder", {
+    const { poNo } = await boughtForOrder(rpc, { deliverTo });
+    const po = await rpc.getPurchaseOrder({
       poNo,
     });
-    const { grnNo } = await rpc<{ grnNo: number }>(request, "receiveGoods", {
+    const { grnNo } = await rpc.receiveGoods({
       poNo,
       ...(deliverTo === "customer" ? { directToCustomer: true } : {}),
       lines: [{ poLineId: po.lines[0]!.id, quantity: 250 }],
@@ -282,8 +269,8 @@ test("the order desk cancels a receipt of goods the customer never got, saying w
   await page.context().close();
 });
 
-test("a supplier's new date takes a line off the overdue chase list", async ({ page, request }) => {
-  const { poNo, supplierCode } = await boughtForOrder(request, {
+test("a supplier's new date takes a line off the overdue chase list", async ({ page, rpc }) => {
+  const { poNo, supplierCode } = await boughtForOrder(rpc, {
     requiredBy: "2026-01-05",
     deliverTo: "company",
   });
@@ -301,14 +288,14 @@ test("a supplier's new date takes a line off the overdue chase list", async ({ p
 
 test("a late line with no job gets a next step and an owner on the At risk panel", async ({
   page,
-  request,
+  rpc,
 }) => {
   // Promised long ago and still not here, so it heads the list whatever else is late.
-  const { orderNo, poNo } = await boughtForOrder(request, { dueOn: "2001-02-05" });
-  const order = await rpc<{ lines: ReadonlyArray<{ id: number }> }>(request, "getSalesOrder", {
+  const { orderNo, poNo } = await boughtForOrder(rpc, { dueOn: "2001-02-05" });
+  const order = await rpc.getSalesOrder({
     orderNo,
   });
-  await rpc(request, "amendOrderLine", {
+  await rpc.amendOrderLine({
     lineId: order.lines[0]?.id,
     dueOn: "2001-02-09",
     dueReason: "board",
@@ -336,9 +323,9 @@ test("a late line with no job gets a next step and an owner on the At risk panel
 
 test("a customer who must be told first stops the BOL, and the driver's note never prints", async ({
   page,
-  request,
+  rpc,
 }) => {
-  const { code, orderNo } = await readyLine(request, 250);
+  const { code, orderNo } = await readyLine(rpc, 250);
   await page.goto(`/customers/${code}`);
   await page.getByRole("button", { name: "Edit", exact: true }).click(SEEN);
   const account = page.getByRole("dialog", { name: /^Edit ZZ Print/ });
@@ -373,7 +360,7 @@ test("a customer who must be told first stops the BOL, and the driver's note nev
   await dialog.getByRole("button", { name: "Ship and invoice" }).click();
   await expect(dialog).toBeHidden(SEEN);
 
-  const [despatch] = await rpc<ReadonlyArray<{ despatchNo: number }>>(request, "listDespatches", {
+  const [despatch] = await rpc.listDespatches({
     customerCode: code,
   });
   if (!despatch) throw new Error("no shipment was made");
@@ -387,16 +374,15 @@ test("a customer who must be told first stops the BOL, and the driver's note nev
   expect(text).not.toContain("4417");
 });
 
-test("a pallet no job made gets a load tag, and one typed by hand", async ({ page, request }) => {
-  const { poNo, code } = await boughtForOrder(request, { deliverTo: "company" });
-  const po = await rpc<{ lines: ReadonlyArray<{ id: number }> }>(request, "getPurchaseOrder", {
+test("a pallet no job made gets a load tag, and one typed by hand", async ({ page, rpc }) => {
+  const { poNo, code } = await boughtForOrder(rpc, { deliverTo: "company" });
+  const po = await rpc.getPurchaseOrder({
     poNo,
   });
-  const receipt = await rpc<{ lines: ReadonlyArray<{ palletIds: ReadonlyArray<number> }> }>(
-    request,
-    "receiveGoods",
-    { poNo, lines: [{ poLineId: po.lines[0]?.id, quantity: 250 }] },
-  );
+  const receipt = await rpc.receiveGoods({
+    poNo,
+    lines: [{ poLineId: po.lines[0]?.id, quantity: 250 }],
+  });
 
   await page.goto(`/stock/load-tags?pallets=${receipt.lines[0]?.palletIds[0]}`);
   await page.getByRole("checkbox", { name: "Barcode" }).check(SEEN);

@@ -1,10 +1,8 @@
-import { expect, test } from "@playwright/test";
-import { STAFF_STATE } from "./auth.ts";
 import { businessDaysFromToday } from "./dates.ts";
+import { expect, type Rpc, test } from "./fixtures.ts";
 import { chooseInvoiceCustomer, openManualInvoice } from "./invoice-helpers.ts";
-import { rpc, testCode } from "./print-helpers.ts";
+import { testCode } from "./print-helpers.ts";
 
-test.use({ storageState: STAFF_STATE });
 test.setTimeout(90_000);
 
 interface Created {
@@ -12,24 +10,24 @@ interface Created {
 }
 
 /** A ZZ customer with an open order for 2,000 at 0.75 (PO ZZPO-…) and a 180.00 plate charge. */
-async function newOrder(request: Parameters<typeof rpc>[0]) {
+async function newOrder(rpc: Rpc) {
   const code = testCode();
-  await rpc(request, "createCustomer", {
+  await rpc.createCustomer({
     code,
     name: `ZZ Bill Ahead ${code}`,
     addressLines: ["9 ZZ Box Lane"],
     postcode: "V0V 0V0",
   });
-  const spec = await rpc<{ specNo: string }>(request, "createSpec", {
+  const spec = await rpc.createSpec({
     customerCode: code,
     description: "ZZ shipper",
   });
-  await rpc(request, "setSpecQtyBreaks", {
+  await rpc.setSpecQtyBreaks({
     specNo: spec.specNo,
     breaks: [{ quantity: 2000, priceEach: 0.75 }],
   });
-  await rpc(request, "setSpecStatus", { specNo: spec.specNo, status: "approved" });
-  const created = await rpc<Created>(request, "createOrderFromSpec", {
+  await rpc.setSpecStatus({ specNo: spec.specNo, status: "approved" });
+  const created = await rpc.createOrderFromSpec({
     specNo: spec.specNo,
     quantity: 2000,
     price: 0.75,
@@ -37,7 +35,7 @@ async function newOrder(request: Parameters<typeof rpc>[0]) {
     customerPo: `ZZPO-${code}`,
   });
   const orderNo = created.order.orderNo;
-  await rpc(request, "setOrderCharges", {
+  await rpc.setOrderCharges({
     orderNo,
     charges: [{ description: "ZZ print plates", value: 180 }],
   });
@@ -46,11 +44,11 @@ async function newOrder(request: Parameters<typeof rpc>[0]) {
 
 test("fills a manual invoice from an open order and bills its lines ahead of shipping", async ({
   page,
-  request,
+  rpc,
 }) => {
-  const { code, orderNo } = await newOrder(request);
+  const { code, orderNo } = await newOrder(rpc);
   await page.goto("/invoices");
-  await expect(page.getByRole("table")).toBeVisible({ timeout: 20_000 });
+  await expect(page.getByRole("table")).toBeVisible();
 
   await openManualInvoice(page);
   const dialog = page.getByRole("dialog", { name: "New manual invoice" });
@@ -81,29 +79,25 @@ test("fills a manual invoice from an open order and bills its lines ahead of shi
   await dialog.getByLabel("Slip no., line 1").fill(`ZZ-SLIP-${code}`);
   await expect(dialog.getByTestId("manual-invoice-total")).toContainText("780.00");
   await dialog.getByRole("button", { name: /invoice$/ }).click();
-  await expect(dialog).toBeHidden({ timeout: 15_000 });
+  await expect(dialog).toBeHidden();
   const sheet = page.getByRole("dialog");
-  await expect(sheet.getByRole("heading", { name: /^Manual invoice \d+/ })).toBeVisible({
-    timeout: 15_000,
-  });
+  await expect(sheet.getByRole("heading", { name: /^Manual invoice \d+/ })).toBeVisible();
   await expect(sheet.getByText("ZZ print plates")).toBeVisible();
   await expect(sheet.getByText(`ZZ-SLIP-${code}`)).toBeVisible();
 
   // The order now counts them invoiced: the line shows what was billed ahead.
   await page.goto(`/orders/${orderNo}`);
-  await expect(page.locator('td[data-col="billedAheadQty"]')).toHaveText("800", {
-    timeout: 20_000,
-  });
+  await expect(page.locator('td[data-col="billedAheadQty"]')).toHaveText("800");
 });
 
 test("a refused manual invoice shows why on a laptop, and again after scrolling away", async ({
   page,
-  request,
+  rpc,
 }) => {
   await page.setViewportSize({ width: 1366, height: 768 });
-  const { code, orderNo } = await newOrder(request);
+  const { code, orderNo } = await newOrder(rpc);
   await page.goto("/invoices");
-  await expect(page.getByRole("table")).toBeVisible({ timeout: 20_000 });
+  await expect(page.getByRole("table")).toBeVisible();
   await openManualInvoice(page);
   const dialog = page.getByRole("dialog", { name: "New manual invoice" });
   await chooseInvoiceCustomer(page, dialog, code);

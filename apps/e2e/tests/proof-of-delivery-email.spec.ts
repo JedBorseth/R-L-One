@@ -1,9 +1,7 @@
-import { expect, test } from "@playwright/test";
-import { STAFF_STATE } from "./auth.ts";
-import { rpc, testCode } from "./print-helpers.ts";
+import { expect, type Rpc, test } from "./fixtures.ts";
+import { testCode } from "./print-helpers.ts";
 import { delivery, testDate } from "./transport-helpers.ts";
 
-test.use({ storageState: STAFF_STATE });
 test.describe.configure({ timeout: 180_000 });
 
 /** The first bytes of a JPEG: the server checks no more of a receipt. */
@@ -15,20 +13,20 @@ interface ProofEmailing {
   readonly emails: ReadonlyArray<{ readonly automatic: boolean; readonly outcome: string }>;
 }
 
-const emailingOf = async (request: Parameters<typeof rpc>[0], despatchNo: number) =>
-  (await rpc<{ proofEmailing: ProofEmailing }>(request, "getDespatch", { despatchNo }))
-    .proofEmailing;
+const emailingOf = async (rpc: Rpc, despatchNo: number) =>
+  (await rpc.getDespatch({ despatchNo })).proofEmailing;
 
 // The browser tests run without the mail keys (docs/email.md): the email path is all there, but
 // nothing goes out, and each attempt says "Not sent: email isn't set up here".
 test("a customer switched on is emailed our driver's proof of delivery, by itself or from the BOL", async ({
   page,
   request,
+  rpc,
 }) => {
   const driverCode = testCode().slice(0, 8);
   const truckCode = testCode().slice(0, 8);
-  await rpc(request, "saveDriver", { code: driverCode, name: `ZZ Driver ${driverCode}` });
-  await rpc(request, "saveTruck", {
+  await rpc.saveDriver({ code: driverCode, name: `ZZ Driver ${driverCode}` });
+  await rpc.saveTruck({
     code: truckCode,
     name: `ZZ Truck ${truckCode}`,
     floorSpots: 10,
@@ -37,15 +35,15 @@ test("a customer switched on is emailed our driver's proof of delivery, by itsel
   });
   const date = testDate();
   const site = { name: "ZZ Dock", contactName: "ZZ Dana", contactEmail: "zz.dock@example.com" };
-  const short = await delivery(request, date, { lat: 49.1, lng: -122.3 }, { site });
-  const allGood = await delivery(request, date, { lat: 49.2, lng: -122.4 }, { site });
-  const trip = await rpc<{ tripNo: number }>(request, "createTrip", {
+  const short = await delivery(rpc, date, { lat: 49.1, lng: -122.3 }, { site });
+  const allGood = await delivery(rpc, date, { lat: 49.2, lng: -122.4 }, { site });
+  const trip = await rpc.createTrip({
     tripDate: date,
     truckCode,
     despatchNos: [short.despatchNo, allGood.despatchNo],
   });
   const record = (despatchNo: number, outcome: string) =>
-    rpc(request, "recordDelivery", {
+    rpc.recordDelivery({
       tripNo: trip.tripNo,
       despatchNo,
       outcome,
@@ -72,7 +70,7 @@ test("a customer switched on is emailed our driver's proof of delivery, by itsel
 
     // Short at the door: not emailed by itself.
     await record(short.despatchNo, "short");
-    expect((await emailingOf(request, short.despatchNo)).emails).toEqual([]);
+    expect((await emailingOf(rpc, short.despatchNo)).emails).toEqual([]);
 
     // The office sends it once it has spoken to the customer.
     await page.goto(`/despatches/${short.despatchNo}`);
@@ -85,10 +83,10 @@ test("a customer switched on is emailed our driver's proof of delivery, by itsel
     await expect(log).toContainText("Sent by hand");
 
     // All good, to a customer switched on: it goes by itself once the delivery is saved.
-    await rpc(request, "updateCustomer", { code: allGood.code, emailProofOfDelivery: true });
+    await rpc.updateCustomer({ code: allGood.code, emailProofOfDelivery: true });
     await record(allGood.despatchNo, "delivered");
     await expect
-      .poll(async () => (await emailingOf(request, allGood.despatchNo)).emails.length, {
+      .poll(async () => (await emailingOf(rpc, allGood.despatchNo)).emails.length, {
         timeout: 30_000,
       })
       .toBe(1);
@@ -98,10 +96,10 @@ test("a customer switched on is emailed our driver's proof of delivery, by itsel
     await expect(automatic).toContainText("Not sent: email isn't set up here");
 
     // The order's status link names the BOL and opens the customer's copy, and no other's.
-    const [order] = await rpc<ReadonlyArray<{ orderNo: number }>>(request, "listSalesOrders", {
+    const [order] = await rpc.listSalesOrders({
       customerCode: allGood.code,
     });
-    const { token } = await rpc<{ token: string }>(request, "createStatusLink", {
+    const { token } = await rpc.createStatusLink({
       orderNo: order!.orderNo,
     });
     await page.goto(`/s/${token}`);
@@ -112,6 +110,6 @@ test("a customer switched on is emailed our driver's proof of delivery, by itsel
     expect((await proof.body()).toString("base64")).toBe(JPEG);
     expect((await request.get(`/s/${token}/proof/${short.despatchNo}`)).status()).toBe(404);
   } finally {
-    await rpc(request, "setTruckActive", { code: truckCode, active: false });
+    await rpc.setTruckActive({ code: truckCode, active: false });
   }
 });

@@ -1,10 +1,8 @@
-import { expect, test } from "@playwright/test";
-import { STAFF_STATE } from "./auth.ts";
 import { businessToday } from "./dates.ts";
-import { newJob, rpc, testCode } from "./print-helpers.ts";
+import { expect, test } from "./fixtures.ts";
+import { newJob, testCode } from "./print-helpers.ts";
 import { testDate } from "./transport-helpers.ts";
 
-test.use({ storageState: STAFF_STATE });
 test.describe.configure({ timeout: 120_000 });
 
 /**
@@ -14,24 +12,16 @@ test.describe.configure({ timeout: 120_000 });
  */
 test("a pickup is marked ready, signed for short, and warned about until it is dealt with", async ({
   page,
-  request,
+  rpc,
 }) => {
-  const { code, woNo } = await newJob(request);
-  await rpc(request, "bookToStock", { woNo, quantity: 250 });
-  const [line] = await rpc<ReadonlyArray<{ salesOrderLineId: number }>>(
-    request,
-    "listDespatchableLines",
-    { customerCode: code },
-  );
-  const { despatchNo, invoiceNo } = await rpc<{ despatchNo: number; invoiceNo: number }>(
-    request,
-    "createDespatch",
-    {
-      customerCode: code,
-      deliveryMethod: "pickup",
-      lines: [{ salesOrderLineId: line!.salesOrderLineId, quantity: 250 }],
-    },
-  );
+  const { code, woNo } = await newJob(rpc);
+  await rpc.bookToStock({ woNo, quantity: 250 });
+  const [line] = await rpc.listDespatchableLines({ customerCode: code });
+  const { despatchNo, invoiceNo } = await rpc.createDespatch({
+    customerCode: code,
+    deliveryMethod: "pickup",
+    lines: [{ salesOrderLineId: line!.salesOrderLineId, quantity: 250 }],
+  });
 
   // Ready: marking it emails nobody. Someone sends the message, or copies it.
   await page.goto(`/despatches/${despatchNo}`);
@@ -83,13 +73,11 @@ test("a pickup is marked ready, signed for short, and warned about until it is d
   await page.goto(`/despatches?customer=${code}&problem=open`);
   await expect(page.getByRole("row").filter({ hasText: String(despatchNo) })).toContainText(
     "ZZ one bundle missing",
-    { timeout: 30_000 },
   );
   await page.goto(`/invoices/${invoiceNo}`);
   const warning = page.getByRole("note", { name: "Delivery warning" });
   await expect(warning).toContainText(
     `BOL ${despatchNo} was delivered short: ZZ one bundle missing`,
-    { timeout: 30_000 },
   );
   await warning.getByRole("link", { name: `BOL ${despatchNo}` }).click();
 
@@ -114,13 +102,13 @@ test("a pickup is marked ready, signed for short, and warned about until it is d
   await expect(edit).toBeHidden();
   await expect(warning).toBeHidden();
   await page.goto(`/despatches/${despatchNo}`);
-  await expect(problem).toContainText("lowered", { timeout: 30_000 });
+  await expect(problem).toContainText("lowered");
 
   // Billed in full after all, it waits again, until someone says nothing more is needed.
-  const invoice = await rpc<{ lines: ReadonlyArray<{ id: number }> }>(request, "getInvoice", {
+  const invoice = await rpc.getInvoice({
     invoiceNo,
   });
-  await rpc(request, "updatePendingInvoice", {
+  await rpc.updatePendingInvoice({
     invoiceNo,
     lines: [{ invoiceLineId: invoice.lines[0]!.id, quantity: 250 }],
     quantityReason: "ZZ the bundle turned up",
@@ -132,40 +120,30 @@ test("a pickup is marked ready, signed for short, and warned about until it is d
   await close.getByRole("button", { name: "Close the problem" }).click();
   await expect(problem).toContainText("nothing more needed (ZZ bundle sent since)");
   await page.goto(`/invoices/${invoiceNo}`);
-  await expect(page.getByRole("heading", { level: 1 })).toContainText(String(invoiceNo), {
-    timeout: 30_000,
-  });
+  await expect(page.getByRole("heading", { level: 1 })).toContainText(String(invoiceNo));
   await expect(warning).toBeHidden();
 });
 
 test("a load that came back is warned about on its invoice, and its order says it is owed", async ({
   page,
-  request,
+  rpc,
 }) => {
-  const { code, orderNo, woNo } = await newJob(request);
-  await rpc(request, "bookToStock", { woNo, quantity: 1000 });
-  const [line] = await rpc<ReadonlyArray<{ salesOrderLineId: number }>>(
-    request,
-    "listDespatchableLines",
-    { customerCode: code },
-  );
+  const { code, orderNo, woNo } = await newJob(rpc);
+  await rpc.bookToStock({ woNo, quantity: 1000 });
+  const [line] = await rpc.listDespatchableLines({ customerCode: code });
   // It ships today, as on-time shipping counts nothing later. A load that came back waits for a trip
   // on every day after it did, so it comes back later than any day another test plans (`testDate`).
   const today = businessToday();
   const date = testDate().replace(/^\d{4}/, "2096");
-  const { despatchNo, invoiceNo } = await rpc<{ despatchNo: number; invoiceNo: number }>(
-    request,
-    "createDespatch",
-    {
-      customerCode: code,
-      despatchDate: today,
-      deliveryMethod: "own_truck",
-      lines: [{ salesOrderLineId: line!.salesOrderLineId, quantity: 1000 }],
-    },
-  );
+  const { despatchNo, invoiceNo } = await rpc.createDespatch({
+    customerCode: code,
+    despatchDate: today,
+    deliveryMethod: "own_truck",
+    lines: [{ salesOrderLineId: line!.salesOrderLineId, quantity: 1000 }],
+  });
   const truckCode = testCode().slice(0, 8);
-  await rpc(request, "saveDriver", { code: truckCode, name: `ZZ Driver ${truckCode}` });
-  await rpc(request, "saveTruck", {
+  await rpc.saveDriver({ code: truckCode, name: `ZZ Driver ${truckCode}` });
+  await rpc.saveTruck({
     code: truckCode,
     name: `ZZ Truck ${truckCode}`,
     floorSpots: 10,
@@ -173,7 +151,7 @@ test("a load that came back is warned about on its invoice, and its order says i
     usualDriverCode: truckCode,
   });
   const newTrip = () =>
-    rpc<{ tripNo: number }>(request, "createTrip", {
+    rpc.createTrip({
       tripDate: date,
       truckCode,
       despatchNos: [despatchNo],
@@ -181,7 +159,7 @@ test("a load that came back is warned about on its invoice, and its order says i
   const attempt = { despatchNo, location: null, capturedAt: `${date}T20:00:00.000Z` };
   try {
     const first = await newTrip();
-    await rpc(request, "recordNotDelivered", {
+    await rpc.recordNotDelivered({
       ...attempt,
       tripNo: first.tripNo,
       reason: "ZZ customer closed",
@@ -193,7 +171,6 @@ test("a load that came back is warned about on its invoice, and its order says i
     const warning = page.getByRole("note", { name: "Delivery warning" });
     await expect(warning).toContainText(
       `BOL ${despatchNo} was not delivered and waits for another trip: ZZ customer closed`,
-      { timeout: 30_000 },
     );
     await page.getByRole("button", { name: "Issue", exact: true }).click();
     const issue = page.getByRole("dialog");
@@ -205,7 +182,6 @@ test("a load that came back is warned about on its invoice, and its order says i
     const owed = page.getByRole("note", { name: "Not all delivered" });
     await expect(owed).toContainText(
       `BOL ${despatchNo} was not delivered: 0 of 1,000 delivered, 1,000 outstanding.`,
-      { timeout: 30_000 },
     );
     await expect(page.getByRole("heading", { level: 1 })).toContainText(
       "Shipped, not all delivered",
@@ -214,9 +190,9 @@ test("a load that came back is warned about on its invoice, and its order says i
     // So does the order book.
     const listed = page.getByRole("row").filter({ hasText: String(orderNo) });
     await page.goto(`/orders?view=all&rep=all&q=${orderNo}`);
-    await expect(listed).toContainText("Shipped, not all delivered", { timeout: 30_000 });
+    await expect(listed).toContainText("Shipped, not all delivered");
     await page.goto(`/orders/${orderNo}`);
-    await expect(owed).toBeVisible({ timeout: 30_000 });
+    await expect(owed).toBeVisible();
 
     // Delivered on its next trip, it is complete and there is nothing to warn of.
     const second = await newTrip();
@@ -227,15 +203,12 @@ test("a load that came back is warned about on its invoice, and its order says i
     await page.reload();
     await expect(page.getByRole("row").filter({ hasText: "1,000 not delivered" })).toContainText(
       why,
-      { timeout: 30_000 },
     );
     await page.goto(`/despatches/${despatchNo}`);
-    await expect(page.getByRole("region", { name: "Not delivered" })).toContainText(goesAgain, {
-      timeout: 30_000,
-    });
+    await expect(page.getByRole("region", { name: "Not delivered" })).toContainText(goesAgain);
     const late = page.getByRole("row").filter({ hasText: `${orderNo}/1` });
     await page.goto(`/despatches?view=lines&customer=${code}`);
-    await expect(late).toContainText("Late", { timeout: 30_000 });
+    await expect(late).toContainText("Late");
     /** At a laptop's widths, sidebar open: the row says when it was due, how late it is and why. */
     const reads = async (...headings: ReadonlyArray<string>) => {
       for (const width of [1280, 1440]) {
@@ -270,9 +243,9 @@ test("a load that came back is warned about on its invoice, and its order says i
       [date, "0% · 0 of 1 on or before due, up to today"],
     ] as const) {
       await page.goto(`/despatches?view=lines&customer=${code}&from=${today}&to=${to}`);
-      await expect(share).toContainText(`${says}, counted as`, { timeout: 30_000 });
+      await expect(share).toContainText(`${says}, counted as`);
       await page.goto(`/reports/on-time-shipping?customer=${code}&from=${today}&to=${to}`);
-      await expect(share).toHaveText(says, { timeout: 30_000 });
+      await expect(share).toHaveText(says);
     }
     await reads("Due", "Delivered", "Off by", "Result");
     // Dates that haven't started have no percentage, with nothing shipped on them to count either.
@@ -280,11 +253,11 @@ test("a load that came back is warned about on its invoice, and its order says i
     const notStarted = "These dates haven't started yet, so there is no on-time figure.";
     for (const path of ["/despatches?view=lines&", "/reports/on-time-shipping?"]) {
       await page.goto(`${path}${ahead}`);
-      await expect(share).toHaveText(notStarted, { timeout: 30_000 });
+      await expect(share).toHaveText(notStarted);
     }
     await page.goto(`/orders/${orderNo}`);
 
-    await rpc(request, "recordDelivery", {
+    await rpc.recordDelivery({
       ...attempt,
       tripNo: second.tripNo,
       outcome: "delivered",
@@ -294,16 +267,12 @@ test("a load that came back is warned about on its invoice, and its order says i
       idempotencyKey: `zz-again-${despatchNo}`,
     });
     await page.reload();
-    await expect(page.getByRole("heading", { level: 1 })).toContainText("Complete", {
-      timeout: 30_000,
-    });
+    await expect(page.getByRole("heading", { level: 1 })).toContainText("Complete");
     await expect(owed).toBeHidden();
     await page.goto(`/invoices/${invoiceNo}`);
-    await expect(page.getByRole("heading", { level: 1 })).toContainText(String(invoiceNo), {
-      timeout: 30_000,
-    });
+    await expect(page.getByRole("heading", { level: 1 })).toContainText(String(invoiceNo));
     await expect(warning).toBeHidden();
   } finally {
-    await rpc(request, "setTruckActive", { code: truckCode, active: false });
+    await rpc.setTruckActive({ code: truckCode, active: false });
   }
 });

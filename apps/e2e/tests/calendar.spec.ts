@@ -1,13 +1,10 @@
-import { expect, test } from "@playwright/test";
-import { STAFF_STATE } from "./auth.ts";
-import { rpc, testCode } from "./quotes-helpers.ts";
+import { expect, test } from "./fixtures.ts";
+import { testCode } from "./quotes-helpers.ts";
 
-test.use({ storageState: STAFF_STATE });
-
-test("sets, changes and removes a machine's day", async ({ page, request }) => {
+test("sets, changes and removes a machine's day", async ({ page, rpc }) => {
   // A ZZ machine and a day far ahead, so the plant's real calendar is never touched.
   const code = testCode(6);
-  await rpc(request, "createMachine", { code, description: "ZZ calendar machine" });
+  await rpc.createMachine({ code, description: "ZZ calendar machine" });
   const year = 2090 + Math.floor(Math.random() * 9);
   const day = `${year}-03-${String(10 + Math.floor(Math.random() * 18)).padStart(2, "0")}`;
 
@@ -50,9 +47,9 @@ test("sets, changes and removes a machine's day", async ({ page, request }) => {
   await expect(changed).toHaveCount(0);
 });
 
-test("gives a machine its own Monday and marks a day as catch-up", async ({ page, request }) => {
+test("gives a machine its own Monday and marks a day as catch-up", async ({ page, rpc }) => {
   const code = testCode(6);
-  await rpc(request, "createMachine", { code, description: "ZZ ten-hour Mondays" });
+  await rpc.createMachine({ code, description: "ZZ ten-hour Mondays" });
   const year = 2090 + Math.floor(Math.random() * 9);
   await page.goto(`/setup/calendar?machine=${code}&from=${year}-01-01&to=${year}-12-31`);
   await expect(page.locator('[aria-busy="true"]')).toHaveCount(0);
@@ -94,10 +91,10 @@ test("gives a machine its own Monday and marks a day as catch-up", async ({ page
 
 test("sets a range of days, clears it, and copies a machine's calendar to every machine", async ({
   page,
-  request,
+  rpc,
 }) => {
   const code = testCode(6);
-  await rpc(request, "createMachine", { code, description: "ZZ range machine" });
+  await rpc.createMachine({ code, description: "ZZ range machine" });
   const year = 2090 + Math.floor(Math.random() * 9);
   await page.goto(`/setup/calendar?machine=${code}&from=${year}-01-01&to=${year}-12-31`);
   await expect(page.locator('[aria-busy="true"]')).toHaveCount(0);

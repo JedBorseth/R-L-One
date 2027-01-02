@@ -1,27 +1,18 @@
-import { expect, test } from "@playwright/test";
-import { STAFF_STATE } from "./auth.ts";
+import { expect, test } from "./fixtures.ts";
 import { downloadPdf } from "./pdf-text.ts";
-import { newCustomer, newQuote, rpc } from "./quotes-helpers.ts";
-
-/**
- * Approved Quotations (Batch), OrderlineBOX PCKp031: one customer copy carrying several of a
- * customer's quotes, built from a quote's copy with "Add more quotes", reordered, trimmed and
- * marked sent together. Made-up ZZ customers and quotes only.
- */
-
-test.use({ storageState: STAFF_STATE });
+import { newCustomer, newQuote } from "./quotes-helpers.ts";
 
 test("prints several of a customer's quotes on one copy and marks them sent together", async ({
   page,
-  request,
+  rpc,
 }) => {
-  const customer = await newCustomer(request);
-  const first = await newQuote(request, {
+  const customer = await newCustomer(rpc);
+  const first = await newQuote(rpc, {
     quoteType: "partition",
     customerCode: customer.code,
     title: "ZZ batch one",
   });
-  const second = await newQuote(request, {
+  const second = await newQuote(rpc, {
     quoteType: "partition",
     customerCode: customer.code,
     title: "ZZ batch two",
@@ -67,7 +58,7 @@ test("prints several of a customer's quotes on one copy and marks them sent toge
   await mark.getByRole("button", { name: "Mark sent" }).click();
   await expect(page.getByText("2 quotes marked sent")).toBeVisible();
   for (const q of [first, second]) {
-    const read = await rpc<{ status: string }>(request, "getQuote", { quoteNo: q.quoteNo });
+    const read = await rpc.getQuote({ quoteNo: q.quoteNo });
     expect(read.status).toBe("sent");
   }
 

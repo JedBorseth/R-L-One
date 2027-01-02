@@ -1,20 +1,16 @@
-import { expect, type Page, test } from "@playwright/test";
-import { STAFF_STATE } from "./auth.ts";
+import type { Page } from "@playwright/test";
+import { expect, rpcOf, test } from "./fixtures.ts";
 import { newTaxCode } from "./quotes-helpers.ts";
 import { testCode } from "./test-codes.ts";
 
-test.use({ storageState: STAFF_STATE });
-
 async function openCustomers(page: Page) {
   await page.goto("/customers");
-  await expect(page.getByRole("table").or(page.getByText("No customers yet"))).toBeVisible({
-    timeout: 15_000,
-  });
+  await expect(page.getByRole("table").or(page.getByText("No customers yet"))).toBeVisible();
 }
 
 /** Adds a customer through the dialog, on a made-up tax code (an account needs one). */
 async function addCustomer(page: Page, code: string, name: string) {
-  const tax = await newTaxCode(page.request);
+  const tax = await newTaxCode(rpcOf(page.request));
   await page.getByRole("button", { name: "New customer" }).click();
   const dialog = page.getByRole("dialog", { name: "New customer" });
   await dialog.getByLabel("Code", { exact: true }).fill(code.toLowerCase());

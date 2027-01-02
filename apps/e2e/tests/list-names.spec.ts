@@ -1,10 +1,8 @@
-import { expect, type Page, test } from "@playwright/test";
-import { STAFF_STATE } from "./auth.ts";
+import type { Page } from "@playwright/test";
 import { businessDaysFromToday } from "./dates.ts";
+import { expect, test } from "./fixtures.ts";
 import { tableFaults } from "./one-line.ts";
-import { createTestMachine, newJob, rpc, testCode } from "./print-helpers.ts";
-
-test.use({ storageState: STAFF_STATE });
+import { createTestMachine, newJob, testCode } from "./print-helpers.ts";
 
 /**
  * The name in the row holding `text`: whether it can be read whole, in its column or, cut short, in
@@ -34,15 +32,15 @@ const READS = { whole: true, enough: true, scroll: 0 };
 /** A list too wide for a laptop cuts a customer's name last, and never wraps a row for it. */
 test("the delivery schedule shows who an order is for and where it goes, a line each", async ({
   page,
-  request,
+  rpc,
 }) => {
   test.setTimeout(90_000);
   // A day of its own: every test's jobs are due in 10 days, and their rows would set the widths.
   const due = businessDaysFromToday(167);
-  const { code, specNo } = await newJob(request);
+  const { code, specNo } = await newJob(rpc);
   const name = `ZZ Northfield Organic Produce ${code}`;
-  await rpc(request, "updateCustomer", { code, name });
-  const { line } = await rpc<{ line: { worksOrderNo: number } }>(request, "createOrderFromSpec", {
+  await rpc.updateCustomer({ code, name });
+  const { line } = await rpc.createOrderFromSpec({
     specNo,
     quantity: 12_500,
     price: 1.5,
@@ -50,19 +48,19 @@ test("the delivery schedule shows who an order is for and where it goes, a line 
     customerPo: `PO-${code}-R2`,
   });
   // As wide as a row gets: the job has been on a machine, whose code is never cut.
-  const machineCode = await createTestMachine(request, { description: "ZZ test press" });
+  const machineCode = await createTestMachine(rpc, { description: "ZZ test press" });
   const operatorCode = `ZZOP${code.slice(-4)}`;
-  await rpc(request, "upsertReferenceCode", {
+  await rpc.upsertReferenceCode({
     kind: "operator",
     code: operatorCode,
     description: `ZZ Operator ${code}`,
   });
-  const step = await rpc<{ id: number }>(request, "addJobOperation", {
+  const step = await rpc.addJobOperation({
     woNo: line.worksOrderNo,
     seq: 10,
     machineCode,
   });
-  await rpc(request, "bookProduction", {
+  await rpc.bookProduction({
     operationId: step.id,
     goodQty: 500,
     operatorCode,
@@ -72,7 +70,7 @@ test("the delivery schedule shows who an order is for and where it goes, a line 
     await page.setViewportSize({ width, height: 720 });
     await page.goto(`/trips/schedule?from=${due}&to=${due}`);
     const names = page.getByRole("row").filter({ hasText: name }).locator("[data-name]");
-    await expect(names).toHaveCount(2, { timeout: 30_000 });
+    await expect(names).toHaveCount(2);
     await expect(names.first().locator("xpath=ancestor::tr")).toContainText(machineCode);
     await expect.poll(() => nameIn(page, name, name)).toEqual(READS);
     expect(await tableFaults(page)).toEqual([]);
@@ -81,25 +79,25 @@ test("the delivery schedule shows who an order is for and where it goes, a line 
 
 test("a customer's name reads in every list that shows it, on one line, and none scrolls sideways", async ({
   page,
-  request,
+  rpc,
 }) => {
   test.setTimeout(120_000);
   const code = testCode();
   const name = `ZZ Northfield Organic Produce ${code}`;
-  await rpc(request, "createCustomer", { code, name });
-  const spec = await rpc<{ specNo: string }>(request, "createSpec", {
+  await rpc.createCustomer({ code, name });
+  const spec = await rpc.createSpec({
     customerCode: code,
     description: "ZZ regular slotted carton, one colour, with a divider",
     length16ths: 293,
     width16ths: 200,
     depth16ths: 168,
   });
-  await rpc(request, "setSpecQtyBreaks", {
+  await rpc.setSpecQtyBreaks({
     specNo: spec.specNo,
     breaks: [{ quantity: 100, priceEach: 1.5 }],
   });
-  await rpc(request, "setSpecStatus", { specNo: spec.specNo, status: "approved" });
-  await rpc(request, "createOrderFromSpec", {
+  await rpc.setSpecStatus({ specNo: spec.specNo, status: "approved" });
+  await rpc.createOrderFromSpec({
     specNo: spec.specNo,
     quantity: 1000,
     price: 1.5,
@@ -107,7 +105,7 @@ test("a customer's name reads in every list that shows it, on one line, and none
     // Longer than its column: it is cut short, and doesn't take the room the name needs.
     customerPo: `${code} BLANKET ORDER SPRING RELEASE NUMBER 4 REV 2`,
   });
-  await rpc(request, "createSpecSample", {
+  await rpc.createSpecSample({
     specNo: spec.specNo,
     quantity: 3,
     dueOn: businessDaysFromToday(7),
@@ -123,9 +121,7 @@ test("a customer's name reads in every list that shows it, on one line, and none
     ]) {
       await test.step(`${path.split("?")[0]} at ${width}`, async () => {
         await page.goto(path);
-        await expect(page.getByRole("row").filter({ hasText: code }).first()).toBeVisible({
-          timeout: 30_000,
-        });
+        await expect(page.getByRole("row").filter({ hasText: code }).first()).toBeVisible();
         await expect.poll(() => nameIn(page, code, name)).toEqual(READS);
         expect(await tableFaults(page)).toEqual([]);
       });

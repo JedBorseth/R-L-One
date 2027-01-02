@@ -1,15 +1,14 @@
-import { type APIRequestContext, expect, test } from "@playwright/test";
-import { STAFF_STATE } from "./auth.ts";
 import { businessDaysFromToday } from "./dates.ts";
-import { rpc, testCode } from "./quotes-helpers.ts";
+import { expect, type Rpc, test } from "./fixtures.ts";
+import { testCode } from "./quotes-helpers.ts";
 
 // Wide enough for the week and the drawer side by side.
-test.use({ storageState: STAFF_STATE, viewport: { width: 1800, height: 1000 } });
+test.use({ viewport: { width: 1800, height: 1000 } });
 
 /** A made-up machine (codes are at most 6 characters). */
-async function newMachine(request: APIRequestContext, fields: Record<string, unknown> = {}) {
+async function newMachine(rpc: Rpc, fields: Record<string, unknown> = {}) {
   const code = testCode(6);
-  await rpc(request, "createMachine", {
+  await rpc.createMachine({
     code,
     description: "ZZ suggestion press",
     operators: 2,
@@ -24,10 +23,10 @@ async function newMachine(request: APIRequestContext, fields: Record<string, unk
  * A ZZ customer's order line, due three weeks out, whose works order runs one operation on
  * `machineCode`. The spec's blank is 25" x 50", one out, so the sheet is 25" x 50".
  */
-async function newJob(request: APIRequestContext, machineCode: string) {
+async function newJob(rpc: Rpc, machineCode: string) {
   const code = testCode(8);
-  await rpc(request, "createCustomer", { code, name: `ZZ Suggest ${code}` });
-  const spec = await rpc<{ specNo: string }>(request, "createSpec", {
+  await rpc.createCustomer({ code, name: `ZZ Suggest ${code}` });
+  const spec = await rpc.createSpec({
     customerCode: code,
     description: "ZZ suggested carton",
     length16ths: 293,
@@ -36,28 +35,26 @@ async function newJob(request: APIRequestContext, machineCode: string) {
     blankWidth16ths: 25 * 16,
     blankLength16ths: 50 * 16,
   });
-  await rpc(request, "setSpecQtyBreaks", {
+  await rpc.setSpecQtyBreaks({
     specNo: spec.specNo,
     breaks: [{ quantity: 100, priceEach: 1.5 }],
   });
-  await rpc(request, "setSpecStatus", { specNo: spec.specNo, status: "approved" });
-  const created = await rpc<{ line: { worksOrderNo: number | null } }>(
-    request,
-    "createOrderFromSpec",
-    { specNo: spec.specNo, quantity: 1000, price: 1.5, dueOn: businessDaysFromToday(21) },
-  );
+  await rpc.setSpecStatus({ specNo: spec.specNo, status: "approved" });
+  const created = await rpc.createOrderFromSpec({
+    specNo: spec.specNo,
+    quantity: 1000,
+    price: 1.5,
+    dueOn: businessDaysFromToday(21),
+  });
   const woNo = created.line.worksOrderNo;
   if (woNo === null) throw new Error("the order line raised no works order");
-  await rpc(request, "addJobOperation", { woNo, seq: 10, machineCode });
+  await rpc.addJobOperation({ woNo, seq: 10, machineCode });
   return woNo;
 }
 
-test("suggests a day for an unplanned job and plans it from the drawer", async ({
-  page,
-  request,
-}) => {
-  const machineCode = await newMachine(request);
-  const woNo = await newJob(request, machineCode);
+test("suggests a day for an unplanned job and plans it from the drawer", async ({ page, rpc }) => {
+  const machineCode = await newMachine(rpc);
+  const woNo = await newJob(rpc, machineCode);
 
   await page.goto("/planning?layout=calendar");
   await expect(page.getByRole("heading", { name: "Planning", level: 1 })).toBeVisible();
@@ -76,15 +73,15 @@ test("suggests a day for an unplanned job and plans it from the drawer", async (
 
 test("warns when a job's sheet does not fit its machine and names one it fits", async ({
   page,
-  request,
+  rpc,
 }) => {
   // Takes sheets up to 20" wide; the machine it carries takes any size.
-  const small = await newMachine(request, {
+  const small = await newMachine(rpc, {
     isPlanningResource: true,
     maxSheetWidth16ths: 20 * 16,
   });
-  const big = await newMachine(request, { planningResourceCode: small });
-  const woNo = await newJob(request, small);
+  const big = await newMachine(rpc, { planningResourceCode: small });
+  const woNo = await newJob(rpc, small);
 
   await page.goto("/planning?layout=calendar");
   const drawer = page.getByRole("complementary", { name: "Planning drawer" });

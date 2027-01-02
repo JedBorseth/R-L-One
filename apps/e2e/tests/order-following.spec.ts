@@ -1,7 +1,8 @@
-import { type APIRequestContext, type Browser, expect, type Page, test } from "@playwright/test";
-import { type Role, STAFF_STATE, signIn } from "./auth.ts";
+import type { Browser, Page } from "@playwright/test";
+import { type Role, signIn } from "./auth.ts";
 import { businessDaysFromToday } from "./dates.ts";
-import { newJob, rpc } from "./print-helpers.ts";
+import { expect, type Rpc, rpcOf, test } from "./fixtures.ts";
+import { newJob } from "./print-helpers.ts";
 import { testCode } from "./test-codes.ts";
 
 /**
@@ -9,7 +10,7 @@ import { testCode } from "./test-codes.ts";
  * from a list and seeing it on the dashboard, and narrowing production and despatch to one
  * rep's customers. Made-up ZZ data only.
  */
-test.use({ storageState: STAFF_STATE, viewport: { width: 1440, height: 900 } });
+test.use({ viewport: { width: 1440, height: 900 } });
 test.describe.configure({ timeout: 120_000 });
 
 // A cold dev server compiles each page on its first visit.
@@ -30,15 +31,15 @@ async function someone(browser: Browser, role: Role = "sales", phone = false) {
 }
 
 /** A made-up rep, with a customer of theirs who has an order and its job. */
-async function repWithOrder(request: APIRequestContext) {
+async function repWithOrder(rpc: Rpc) {
   const rep = testCode("R");
-  await rpc(request, "upsertReferenceCode", {
+  await rpc.upsertReferenceCode({
     kind: "rep",
     code: rep,
     description: `ZZ Rep ${rep}`,
   });
-  const job = await newJob(request);
-  await rpc(request, "updateCustomer", { code: job.code, repCode: rep });
+  const job = await newJob(rpc);
+  await rpc.updateCustomer({ code: job.code, repCode: rep });
   return { rep, repName: `ZZ Rep ${rep}`, ...job };
 }
 
@@ -57,9 +58,9 @@ async function linkRep(page: Page, email: string, repName: string) {
 
 test("a star on a list follows the order everywhere, and on the dashboard to delivery", async ({
   browser,
-  request,
+  rpc,
 }) => {
-  const { code, orderNo, woNo } = await newJob(request);
+  const { code, orderNo, woNo } = await newJob(rpc);
   const { page, context } = await someone(browser);
   const star = page.getByRole("button", { name: `Star order ${orderNo}`, exact: true });
 
@@ -106,15 +107,11 @@ test("a star on a list follows the order everywhere, and on the dashboard to del
   await expect(line).toContainText("Waiting for");
 
   // Made and partly shipped, it moves on.
-  await rpc(request, "bookToStock", { woNo, quantity: 1000 });
-  const [ready] = await rpc<ReadonlyArray<{ salesOrderLineId: number }>>(
-    request,
-    "listDespatchableLines",
-    { customerCode: code },
-  );
+  await rpc.bookToStock({ woNo, quantity: 1000 });
+  const [ready] = await rpc.listDespatchableLines({ customerCode: code });
   await page.reload();
   await expect(line).toContainText("Ready to ship", { timeout: FIRST_LOAD });
-  await rpc(request, "createDespatch", {
+  await rpc.createDespatch({
     customerCode: code,
     lines: [{ salesOrderLineId: ready?.salesOrderLineId, quantity: 400 }],
   });
@@ -134,8 +131,8 @@ test("a star on a list follows the order everywhere, and on the dashboard to del
   await context.close();
 });
 
-test("starring works on a phone and doesn't open the row", async ({ browser, request }) => {
-  const { orderNo } = await newJob(request);
+test("starring works on a phone and doesn't open the row", async ({ browser, rpc }) => {
+  const { orderNo } = await newJob(rpc);
   const { page, context } = await someone(browser, "sales", true);
   await page.goto(`/orders?q=${orderNo}`);
   const star = page.getByRole("button", { name: `Star order ${orderNo}`, exact: true });
@@ -148,12 +145,12 @@ test("starring works on a phone and doesn't open the row", async ({ browser, req
 test("a rep narrows production and shipping to their own customers", async ({
   page: admin,
   browser,
-  request,
+  rpc,
 }) => {
-  const mine = await repWithOrder(request);
-  const other = await repWithOrder(request);
+  const mine = await repWithOrder(rpc);
+  const other = await repWithOrder(rpc);
   for (const { woNo } of [mine, other]) {
-    await rpc(request, "bookToStock", { woNo, quantity: 1000 });
+    await rpc.bookToStock({ woNo, quantity: 1000 });
   }
   const { email, page, context } = await someone(browser);
 
@@ -226,13 +223,13 @@ test("a rep narrows production and shipping to their own customers", async ({
   );
   await auto.click();
   await saved;
-  const { order } = await rpc<{ order: { orderNo: number } }>(request, "createOrderFromSpec", {
+  const { order } = await rpc.createOrderFromSpec({
     specNo: mine.specNo,
     quantity: 1000,
     price: 1.5,
     dueOn: businessDaysFromToday(20),
   });
-  const stars = await rpc<{ orderNos: ReadonlyArray<number> }>(page.request, "listStars", null);
+  const stars = await rpcOf(page.request).listStars(null);
   expect(stars.orderNos).toContain(order.orderNo);
   await context.close();
 });

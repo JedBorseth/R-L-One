@@ -1,10 +1,9 @@
-import { type APIRequestContext, expect, type Page, test } from "@playwright/test";
-import { STAFF_STATE } from "./auth.ts";
+import type { Page } from "@playwright/test";
 import { businessDaysFromToday } from "./dates.ts";
-import { newJob, rpc, testCode } from "./print-helpers.ts";
+import { expect, type Rpc, test } from "./fixtures.ts";
+import { newJob, testCode } from "./print-helpers.ts";
 import { newTaxCode } from "./quotes-helpers.ts";
 
-test.use({ storageState: STAFF_STATE });
 test.describe.configure({ timeout: 120_000 });
 
 /**
@@ -16,40 +15,36 @@ test.describe.configure({ timeout: 120_000 });
 const SEEN = { timeout: 30_000 };
 
 /** An order for 1,000 at 2.00 on a PO, not sent, whose supplier delivers to the customer. */
-async function dropShipOrder(request: APIRequestContext) {
+async function dropShipOrder(rpc: Rpc) {
   const code = testCode();
   const supplierCode = testCode();
-  await rpc(request, "createCustomer", { code, name: `ZZ Direct ${code}` });
-  await rpc(request, "createSupplier", { code: supplierCode, name: `ZZ Supplier ${supplierCode}` });
-  const { specNo } = await rpc<{ specNo: string }>(request, "createSpec", {
+  await rpc.createCustomer({ code, name: `ZZ Direct ${code}` });
+  await rpc.createSupplier({ code: supplierCode, name: `ZZ Supplier ${supplierCode}` });
+  const { specNo } = await rpc.createSpec({
     customerCode: code,
     description: "ZZ mailer",
     boughtIn: true,
     boughtInType: "receive_to_stock",
   });
-  await rpc(request, "setSpecQtyBreaks", { specNo, breaks: [{ quantity: 100, priceEach: 2 }] });
-  await rpc(request, "setSpecStatus", { specNo, status: "approved" });
-  const order = await rpc<{ salesOrderNo: number; purchaseOrder: { poNo: number } }>(
-    request,
-    "enterBackToBackOrder",
-    {
-      customerCode: code,
-      supplierCode,
-      deliverTo: "customer",
-      lines: [
-        {
-          specNo,
-          quantity: 1000,
-          sellPrice: 2,
-          supplierPrice: 0.8,
-          dueOn: businessDaysFromToday(20),
-          requiredBy: businessDaysFromToday(15),
-        },
-      ],
-    },
-  );
+  await rpc.setSpecQtyBreaks({ specNo, breaks: [{ quantity: 100, priceEach: 2 }] });
+  await rpc.setSpecStatus({ specNo, status: "approved" });
+  const order = await rpc.enterBackToBackOrder({
+    customerCode: code,
+    supplierCode,
+    deliverTo: "customer",
+    lines: [
+      {
+        specNo,
+        quantity: 1000,
+        sellPrice: 2,
+        supplierPrice: 0.8,
+        dueOn: businessDaysFromToday(20),
+        requiredBy: businessDaysFromToday(15),
+      },
+    ],
+  });
   const { poNo } = order.purchaseOrder;
-  const po = await rpc<{ lines: ReadonlyArray<{ id: number }> }>(request, "getPurchaseOrder", {
+  const po = await rpc.getPurchaseOrder({
     poNo,
   });
   return {
@@ -70,21 +65,17 @@ async function createBol(page: Page, code: string, ref: string) {
   return page.getByRole("dialog", { name: "Create BOL" });
 }
 
-const shipmentOf = async (request: APIRequestContext, customerCode: string) => {
-  const [bol] = await rpc<ReadonlyArray<{ despatchNo: number; invoiceNo: number }>>(
-    request,
-    "listDespatches",
-    { customerCode },
-  );
+const shipmentOf = async (rpc: Rpc, customerCode: string) => {
+  const [bol] = await rpc.listDespatches({ customerCode });
   if (!bol) throw new Error("the shipment was not made");
   return bol;
 };
 
 test("a drop-ship warns while its PO is not sent, and bills what the supplier delivered", async ({
   page,
-  request,
+  rpc,
 }) => {
-  const { code, supplierName, poNo, poLineId, ref } = await dropShipOrder(request);
+  const { code, supplierName, poNo, poLineId, ref } = await dropShipOrder(rpc);
   const dialog = await createBol(page, code, ref);
 
   // No truck of ours goes, whatever the customer's usual terms say.
@@ -98,19 +89,19 @@ test("a drop-ship warns while its PO is not sent, and bills what the supplier de
   await unsent.getByRole("checkbox", { name: "The supplier already has this order" }).check();
   await dialog.getByRole("button", { name: "Ship and invoice" }).click();
   await expect(dialog).toBeHidden(SEEN);
-  const { despatchNo, invoiceNo } = await shipmentOf(request, code);
+  const { despatchNo, invoiceNo } = await shipmentOf(rpc, code);
   const fromSupplier = page.getByRole("region", { name: "Shipped by the supplier" });
   await page.goto(`/despatches/${despatchNo}`);
   await expect(fromSupplier).toContainText("The supplier delivers these goods", SEEN);
 
   // The supplier delivers 800 in two loads. After the first, the Issue window says part came.
   const receive = (quantity: number, markComplete: boolean) =>
-    rpc(request, "receiveGoods", {
+    rpc.receiveGoods({
       poNo,
       directToCustomer: true,
       lines: [{ poLineId, quantity, markComplete, acceptCompleteLine: true }],
     });
-  await rpc(request, "recordPurchaseOrderSent", { poNo, method: "phone" });
+  await rpc.recordPurchaseOrderSent({ poNo, method: "phone" });
   await receive(500, false);
   await page.reload();
   await expect(fromSupplier).toContainText("The supplier delivered some of these goods", SEEN);
@@ -131,23 +122,19 @@ test("a drop-ship warns while its PO is not sent, and bills what the supplier de
 
 test("the Issue window says a pickup was not collected, and freight on a Collect load asks why", async ({
   page,
-  request,
+  rpc,
 }) => {
-  const { code, woNo } = await newJob(request);
-  const tax = await newTaxCode(request, 0);
-  await rpc(request, "updateCustomer", {
+  const { code, woNo } = await newJob(rpc);
+  const tax = await newTaxCode(rpc, 0);
+  await rpc.updateCustomer({
     code,
     // An invoice can't be issued without one.
     taxCode: tax.code,
     deliveryMethod: "pickup",
     freightTerms: "collect",
   });
-  await rpc(request, "bookToStock", { woNo, quantity: 1000 });
-  const [line] = await rpc<ReadonlyArray<{ orderNo: number; lineNo: number }>>(
-    request,
-    "listDespatchableLines",
-    { customerCode: code },
-  );
+  await rpc.bookToStock({ woNo, quantity: 1000 });
+  const [line] = await rpc.listDespatchableLines({ customerCode: code });
   if (!line) throw new Error("the job's order line is not ready to ship");
   const dialog = await createBol(page, code, `${line.orderNo}/${line.lineNo}`);
 
@@ -165,7 +152,7 @@ test("the Issue window says a pickup was not collected, and freight on a Collect
   await dialog.getByRole("button", { name: "Ship and invoice" }).click();
   await expect(dialog).toBeHidden(SEEN);
 
-  const { despatchNo, invoiceNo } = await shipmentOf(request, code);
+  const { despatchNo, invoiceNo } = await shipmentOf(rpc, code);
   await page.goto(`/despatches/${despatchNo}`);
   await expect(page.getByText("ZZ they asked us to arrange it")).toBeVisible(SEEN);
 

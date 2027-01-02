@@ -1,8 +1,6 @@
-import { expect, type Page, test } from "@playwright/test";
-import { STAFF_STATE } from "./auth.ts";
+import type { Page } from "@playwright/test";
+import { expect, test } from "./fixtures.ts";
 import { openMore, priceOf, pricePanel } from "./quotes-helpers.ts";
-
-test.use({ storageState: STAFF_STATE });
 
 /**
  * Laminated quotes (docs/quoting.md, "Laminated"): the outer's own inside size, the inner's own

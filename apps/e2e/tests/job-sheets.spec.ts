@@ -1,6 +1,5 @@
-import { expect, test } from "@playwright/test";
-import { STAFF_STATE } from "./auth.ts";
 import { businessDaysFromToday } from "./dates.ts";
+import { expect, test } from "./fixtures.ts";
 import { downloadPdf, pdfSaying, squashed } from "./pdf-text.ts";
 import {
   createTestMachine,
@@ -8,17 +7,14 @@ import {
   newJob,
   newStyle,
   printCount,
-  rpc,
   stubPrint,
 } from "./print-helpers.ts";
 
-test.use({ storageState: STAFF_STATE });
-
 test("prints a job sheet in inches and millimetres and records the print", async ({
   page,
-  request,
+  rpc,
 }) => {
-  const { code, woNo, machineCode } = await newJob(request);
+  const { code, woNo, machineCode } = await newJob(rpc);
   await stubPrint(page);
   await page.goto(`/production/${woNo}`);
   await expect(page.getByRole("heading", { name: `Job ${woNo}` })).toBeVisible();
@@ -84,11 +80,11 @@ test("prints a job sheet in inches and millimetres and records the print", async
 
 test("prints a laminated box on two pages, the sleeve cut to the outer's scores", async ({
   page,
-  request,
+  rpc,
 }) => {
-  const { woNo, machineCode } = await newJob(request, { innerSleeve: true });
-  const sleeveMachine = await createTestMachine(request, { description: "ZZ sleeve cutter" });
-  await rpc(request, "addJobOperation", {
+  const { woNo, machineCode } = await newJob(rpc, { innerSleeve: true });
+  const sleeveMachine = await createTestMachine(rpc, { description: "ZZ sleeve cutter" });
+  await rpc.addJobOperation({
     woNo,
     seq: 5,
     machineCode: sleeveMachine,
@@ -121,17 +117,17 @@ test("prints a laminated box on two pages, the sleeve cut to the outer's scores"
   expect(outer).not.toContain(sleeveMachine);
 });
 
-test("a two-piece box draws one piece and makes two for each box", async ({ page, request }) => {
+test("a two-piece box draws one piece and makes two for each box", async ({ page, rpc }) => {
   // Two-piece from its style's components (one half box, two a box), not from its words.
-  const style = await newStyle(request, [{ description: "Half box", quantity: 2 }]);
-  const { woNo } = await newJob(request, {
+  const style = await newStyle(rpc, [{ description: "Half box", quantity: 2 }]);
+  const { woNo } = await newJob(rpc, {
     description: "ZZ shipper",
     styleId: style.id,
     blankWidth16ths: 360,
     blankLength16ths: 475,
     millScores16ths: [98, 164, 98],
     crossScores16ths: [23, 194, 258],
-    supplierMaterialId: await millBoard(request),
+    supplierMaterialId: await millBoard(rpc),
   });
   await page.goto(`/production/${woNo}/print`);
   const pdf = await downloadPdf(page);
@@ -152,16 +148,13 @@ test("a two-piece box draws one piece and makes two for each box", async ({ page
   expect(pdf.pages).toHaveLength(1);
 });
 
-test("a second component's blank and its sheets print on the job sheet", async ({
-  page,
-  request,
-}) => {
+test("a second component's blank and its sheets print on the job sheet", async ({ page, rpc }) => {
   // A tube and two ends: component 2 has a blank of its own (OrderlineBOX dimwidth2).
-  const style = await newStyle(request, [
+  const style = await newStyle(rpc, [
     { description: "Tube", quantity: 1 },
     { description: "End", quantity: 2 },
   ]);
-  const { woNo } = await newJob(request, {
+  const { woNo } = await newJob(rpc, {
     styleId: style.id,
     blank2Width16ths: 192,
     blank2Length16ths: 320,
@@ -182,9 +175,9 @@ test("a second component's blank and its sheets print on the job sheet", async (
 
 test("an item with its glue tab on a length panel is flagged on the docket", async ({
   page,
-  request,
+  rpc,
 }) => {
-  const { woNo } = await newJob(request, {
+  const { woNo } = await newJob(rpc, {
     blankLength16ths: 1006,
     crossScores16ths: [30, 295, 202, 295, 184],
   });
@@ -194,9 +187,9 @@ test("an item with its glue tab on a length panel is flagged on the docket", asy
   );
 });
 
-test("prints several job sheets in one run", async ({ page, request }) => {
-  const first = await newJob(request);
-  const second = await newJob(request);
+test("prints several job sheets in one run", async ({ page, rpc }) => {
+  const first = await newJob(rpc);
+  const second = await newJob(rpc);
   await stubPrint(page);
   await page.goto(`/production/print?wos=${first.woNo},${second.woNo}`);
   await expect(page.getByRole("heading", { name: "2 job sheets" })).toBeVisible();
@@ -211,10 +204,10 @@ test("prints several job sheets in one run", async ({ page, request }) => {
 
 test("several job sheets print grouped by docket type, or one type on its own", async ({
   page,
-  request,
+  rpc,
 }) => {
-  const pad = await newJob(request, { dieCut: true });
-  const box = await newJob(request);
+  const pad = await newJob(rpc, { dieCut: true });
+  const box = await newJob(rpc);
   await page.goto(`/production/print?wos=${pad.woNo},${box.woNo}`);
   // Boxes first, whatever order they were picked in.
   const all = await downloadPdf(page);
@@ -230,18 +223,18 @@ test("several job sheets print grouped by docket type, or one type on its own", 
 
 test("a die-cut, printed job says so in its title and names its die, plate and where they are kept", async ({
   page,
-  request,
+  rpc,
 }) => {
-  const { code, specNo, woNo } = await newJob(request, {
+  const { code, specNo, woNo } = await newJob(rpc, {
     dieCut: true,
     dieRef: `D-${code6()}`,
     printed: true,
     printMethod: "flexo",
     printRef: `P-${code6()}`,
     colours: ["Black", "PMS 286"],
-    supplierMaterialId: await millBoard(request, { white: true }),
+    supplierMaterialId: await millBoard(rpc, { white: true }),
   });
-  const spec = await rpc<{ dieRef: string; printRef: string }>(request, "getSpec", { specNo });
+  const spec = await rpc.getSpec({ specNo });
 
   // Record where the die is kept from the spec's Tooling panel; the plate is left unrecorded.
   await page.goto(`/specs/${specNo}`);
@@ -291,10 +284,10 @@ test("a die-cut, printed job says so in its title and names its die, plate and w
 
 test("a die cut several out prints its die and sheet size, not a perimeter in each piece", async ({
   page,
-  request,
+  rpc,
 }) => {
   const dieRef = `D-${code6()}`;
-  const { woNo } = await newJob(request, {
+  const { woNo } = await newJob(rpc, {
     dieCut: true,
     dieRef,
     blankWidth16ths: 192,
@@ -307,7 +300,7 @@ test("a die cut several out prints its die and sheet size, not a perimeter in ea
     trimChop16ths: 16,
     sheetDeckle16ths: 400,
     sheetChop16ths: 656,
-    supplierMaterialId: await millBoard(request),
+    supplierMaterialId: await millBoard(rpc),
   });
   await page.goto(`/production/${woNo}/print`);
   const pdf = await downloadPdf(page);
@@ -323,8 +316,8 @@ test("a die cut several out prints its die and sheet size, not a perimeter in ea
   expect(sheet).not.toContain("perimeter");
 });
 
-test("a long job sheet still prints on one page", async ({ page, request }) => {
-  const { woNo, machineCode } = await newJob(request, {
+test("a long job sheet still prints on one page", async ({ page, rpc }) => {
+  const { woNo, machineCode } = await newJob(rpc, {
     dieCut: true,
     dieRef: `D-${code6()}`,
     printed: true,
@@ -335,13 +328,13 @@ test("a long job sheet still prints on one page", async ({ page, request }) => {
   // Far more than fits: long notes and a long route.
   const paragraph =
     "Check every pallet against the sample before strapping, keep the print face up and away from the forks, and call the office before running if the board is warped. ";
-  await rpc(request, "updateWorksOrder", {
+  await rpc.updateWorksOrder({
     woNo,
     jobNotes: paragraph.repeat(6),
     specialRequirements: paragraph.repeat(6),
   });
   for (let seq = 20; seq <= 120; seq += 10) {
-    await rpc(request, "addJobOperation", { woNo, seq, machineCode });
+    await rpc.addJobOperation({ woNo, seq, machineCode });
   }
 
   await page.goto(`/production/${woNo}/print`);
@@ -359,26 +352,25 @@ const code6 = () => Math.random().toString(36).slice(2, 8).toUpperCase();
 
 test("a die-cut job on a machine nobody has set up is checked before it is made", async ({
   page,
-  request,
+  rpc,
 }) => {
-  const { woNo, machineCode } = await newJob(request, { dieCut: true });
+  const { woNo, machineCode } = await newJob(rpc, { dieCut: true });
   const check = page.getByRole("note", { name: `Check job ${woNo}` });
   for (const path of [`/production/${woNo}`, `/production/${woNo}/print`]) {
     await page.goto(path);
     await expect(check).toContainText(
       `nothing is filled in for what ${machineCode} can do (Setup, Machines)`,
-      { timeout: 30_000 },
     );
   }
   const pdf = await downloadPdf(page);
   expect(squashed(pdf.text)).toContain(squashed("nothing is filled in for what"));
   expect(pdf.pages).toHaveLength(1);
   // A die cutter on the route settles it.
-  const dieCutter = await createTestMachine(request, {
+  const dieCutter = await createTestMachine(rpc, {
     description: "ZZ die cutter",
     capabilities: ["die_cutter"],
   });
-  await rpc(request, "addJobOperation", { woNo, seq: 20, machineCode: dieCutter });
+  await rpc.addJobOperation({ woNo, seq: 20, machineCode: dieCutter });
   await page.goto(`/production/${woNo}/print`);
   await pdfSaying(page, dieCutter);
   await expect(check).toHaveCount(0);
@@ -386,11 +378,11 @@ test("a die-cut job on a machine nobody has set up is checked before it is made"
 
 test("a piece bought cut to size has nothing to run, on its sheet and its job", async ({
   page,
-  request,
+  rpc,
 }) => {
-  const { specNo } = await newJob(request, { jobNotes: "Bought cut to size: no machine step" });
+  const { specNo } = await newJob(rpc, { jobNotes: "Bought cut to size: no machine step" });
   // Its next job copies the item, which has no steps.
-  const { line } = await rpc<{ line: { worksOrderNo: number } }>(request, "createOrderFromSpec", {
+  const { line } = await rpc.createOrderFromSpec({
     specNo,
     quantity: 500,
     price: 1.5,
@@ -398,11 +390,11 @@ test("a piece bought cut to size has nothing to run, on its sheet and its job", 
   });
   const cut = "Nothing to run: it arrives cut to size.";
   await page.goto(`/production/${line.worksOrderNo}`);
-  await expect(page.getByText(cut)).toBeVisible({ timeout: 30_000 });
+  await expect(page.getByText(cut)).toBeVisible();
   await expect(page.getByRole("button", { name: "Set the steps" })).toHaveCount(0);
   await expect(page.getByText(/no route|no steps/)).toHaveCount(0);
   await page.goto(`/production/${line.worksOrderNo}/print`);
-  await expect(page.getByRole("note").filter({ hasText: cut })).toBeVisible({ timeout: 30_000 });
+  await expect(page.getByRole("note").filter({ hasText: cut })).toBeVisible();
   await expect(page.getByRole("link", { name: "Set its steps" })).toHaveCount(0);
   await pdfSaying(page, cut);
 });

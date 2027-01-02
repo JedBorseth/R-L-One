@@ -1,13 +1,13 @@
-import { type APIRequestContext, expect, type Page, test } from "@playwright/test";
-import { STAFF_STATE } from "./auth.ts";
+import type { Page } from "@playwright/test";
 import { addDays, businessDaysFromToday, shownDate } from "./dates.ts";
+import { expect, type Rpc, test } from "./fixtures.ts";
 import { downloadPdf } from "./pdf-text.ts";
 import { newStyle } from "./print-helpers.ts";
-import { rpc, testCode } from "./quotes-helpers.ts";
+import { testCode } from "./quotes-helpers.ts";
 import { showEveryColumn } from "./table-helpers.ts";
 
 // Wide enough for a line's price and due date to be on its row: a laptop puts them in its details.
-test.use({ storageState: STAFF_STATE, viewport: { width: 2200, height: 1000 } });
+test.use({ viewport: { width: 2200, height: 1000 } });
 
 /**
  * Job board proposals (go-live questionnaire U1, U2): RL One proposes the board for each job
@@ -15,10 +15,10 @@ test.use({ storageState: STAFF_STATE, viewport: { width: 2200, height: 1000 } })
  * ZZ data only.
  */
 
-async function newSupplier(request: APIRequestContext, label: string) {
+async function newSupplier(rpc: Rpc, label: string) {
   const code = testCode(10);
   const name = `ZZ Mill ${label} ${code}`;
-  await rpc(request, "createSupplier", { code, name });
+  await rpc.createSupplier({ code, name });
   return { code, name };
 }
 
@@ -28,17 +28,17 @@ async function newSupplier(request: APIRequestContext, label: string) {
  * with 1" trim, so 350 sheets of 37 5/8" x 46" (4,206.7 ft²).
  */
 async function jobNeedingBoard(
-  request: APIRequestContext,
+  rpc: Rpc,
   /** More of the spec's design, e.g. a second component's blank. */
   design: Record<string, unknown> = {},
 ) {
-  const millA = await newSupplier(request, "A");
-  const millB = await newSupplier(request, "B");
-  const grade = await rpc<{ id: number }>(request, "createMaterial", {
+  const millA = await newSupplier(rpc, "A");
+  const millB = await newSupplier(rpc, "B");
+  const grade = await rpc.createMaterial({
     grade: `ZZ ${testCode(8)} C`,
     description: "ZZ e2e board",
   });
-  const priceA = await rpc<{ id: number }>(request, "upsertSupplierMaterial", {
+  const priceA = await rpc.upsertSupplierMaterial({
     materialId: grade.id,
     supplierCode: millA.code,
     bands: [
@@ -46,14 +46,14 @@ async function jobNeedingBoard(
       { fromFt2: 5000, toFt2: 99999, pricePerMsf: 80 },
     ],
   });
-  await rpc(request, "upsertSupplierMaterial", {
+  await rpc.upsertSupplierMaterial({
     materialId: grade.id,
     supplierCode: millB.code,
     bands: [{ fromFt2: 0, toFt2: 99999, pricePerMsf: 95 }],
   });
   const customer = testCode();
-  await rpc(request, "createCustomer", { code: customer, name: `ZZ Board ${customer}` });
-  const spec = await rpc<{ specNo: string }>(request, "createSpec", {
+  await rpc.createCustomer({ code: customer, name: `ZZ Board ${customer}` });
+  const spec = await rpc.createSpec({
     customerCode: customer,
     description: "ZZ board carton",
     length16ths: 293,
@@ -66,16 +66,17 @@ async function jobNeedingBoard(
     supplierMaterialId: priceA.id,
     ...design,
   });
-  await rpc(request, "setSpecQtyBreaks", {
+  await rpc.setSpecQtyBreaks({
     specNo: spec.specNo,
     breaks: [{ quantity: 100, priceEach: 1.5 }],
   });
-  await rpc(request, "setSpecStatus", { specNo: spec.specNo, status: "approved" });
-  const created = await rpc<{ line: { worksOrderNo: number | null } }>(
-    request,
-    "createOrderFromSpec",
-    { specNo: spec.specNo, quantity: 700, price: 1.5, dueOn: businessDaysFromToday(10) },
-  );
+  await rpc.setSpecStatus({ specNo: spec.specNo, status: "approved" });
+  const created = await rpc.createOrderFromSpec({
+    specNo: spec.specNo,
+    quantity: 700,
+    price: 1.5,
+    dueOn: businessDaysFromToday(10),
+  });
   const woNo = created.line.worksOrderNo;
   if (woNo === null) throw new Error("the order line raised no works order");
   return { woNo, millA, millB, gradeId: grade.id };
@@ -103,15 +104,15 @@ const openDetails = async (page: Page, woNo: number) => {
 
 test("proposes a job's board with hints and raises the PO the buyer confirms", async ({
   page,
-  request,
+  rpc,
 }) => {
   test.setTimeout(90_000);
-  const { woNo, millA, millB } = await jobNeedingBoard(request);
+  const { woNo, millA, millB } = await jobNeedingBoard(rpc);
 
   await page.goto("/board-to-order");
   await expect(page.getByRole("heading", { name: "Board to order", level: 1 })).toBeVisible();
   const line = proposal(page, woNo);
-  await expect(line).toBeVisible({ timeout: 30_000 });
+  await expect(line).toBeVisible();
   await showEveryColumn(page);
 
   // Exactly the sheets the job needs, from the spec's mill, at its price for that area.
@@ -149,7 +150,7 @@ test("proposes a job's board with hints and raises the PO the buyer confirms", a
   await raise.click();
 
   const raised = page.getByRole("status").filter({ hasText: "Raised:" });
-  await expect(raised).toBeVisible({ timeout: 30_000 });
+  await expect(raised).toBeVisible();
   await expect(proposal(page, woNo)).toHaveCount(0);
   await raised.getByRole("link", { name: /^PO \d+$/ }).click();
   await expect(page).toHaveURL(/\/purchasing\/\d+$/);
@@ -160,22 +161,21 @@ test("proposes a job's board with hints and raises the PO the buyer confirms", a
 
 test("warns that a job's board is due after the job runs, before and after it is ordered", async ({
   page,
-  request,
+  rpc,
 }) => {
   test.setTimeout(120_000);
-  const { woNo, millA } = await jobNeedingBoard(request);
+  const { woNo, millA } = await jobNeedingBoard(rpc);
   const machineCode = testCode(6);
-  await rpc(request, "createMachine", { code: machineCode, description: "ZZ late board press" });
-  const operation = await rpc<{ id: number }>(request, "addJobOperation", {
+  await rpc.createMachine({ code: machineCode, description: "ZZ late board press" });
+  const operation = await rpc.addJobOperation({
     woNo,
     seq: 10,
     machineCode,
   });
-  const operations = await rpc<ReadonlyArray<{ id: number; plannedOn: string | null }>>(
-    request,
-    "planOperation",
-    { operationId: operation.id, plannedOn: businessDaysFromToday(3) },
-  );
+  const operations = await rpc.planOperation({
+    operationId: operation.id,
+    plannedOn: businessDaysFromToday(3),
+  });
   // The day the machine works, which a weekend can move.
   const runsOn = operations.find((o) => o.id === operation.id)?.plannedOn;
   if (!runsOn) throw new Error("the step was not planned");
@@ -184,7 +184,7 @@ test("warns that a job's board is due after the job runs, before and after it is
   await page.goto("/board-to-order");
   const line = proposal(page, woNo);
   const due = line.getByLabel(`Due date for job ${woNo}`);
-  await expect(due).toHaveValue(shownDate(runsOn), { timeout: 30_000 });
+  await expect(due).toHaveValue(shownDate(runsOn));
   const checks = page.getByTestId(`check-${woNo}`);
   await expect(checks).not.toContainText("Due after the job runs");
   const late = addDays(runsOn, 1);
@@ -196,9 +196,7 @@ test("warns that a job's board is due after the job runs, before and after it is
   await page.getByRole("button", { name: "Raise board PO" }).click();
   const raised = page.getByRole("status").filter({ hasText: "Raised:" });
   await raised.getByRole("link", { name: /^PO \d+$/ }).click({ timeout: 30_000 });
-  await expect(page.getByRole("columnheader", { name: "Job runs" })).toBeVisible({
-    timeout: 30_000,
-  });
+  await expect(page.getByRole("columnheader", { name: "Job runs" })).toBeVisible();
   await expect(
     page
       .getByRole("row")
@@ -240,10 +238,10 @@ test("warns that a job's board is due after the job runs, before and after it is
 
 test("starts with the grade's preferred supplier instead of the item's own", async ({
   page,
-  request,
+  rpc,
 }) => {
-  const { woNo, millA, millB, gradeId } = await jobNeedingBoard(request);
-  await rpc(request, "saveBoardSupplierRule", {
+  const { woNo, millA, millB, gradeId } = await jobNeedingBoard(rpc);
+  await rpc.saveBoardSupplierRule({
     materialId: gradeId,
     supplierCode: millB.code,
     minWidth16ths: null,
@@ -257,7 +255,7 @@ test("starts with the grade's preferred supplier instead of the item's own", asy
   });
   await page.goto("/board-to-order");
   const supplier = proposal(page, woNo).getByRole("combobox", { name: `Supplier for job ${woNo}` });
-  await expect(supplier).toHaveText(millB.name, { timeout: 30_000 });
+  await expect(supplier).toHaveText(millB.name);
   await supplier.click();
   await expect(
     page.getByRole("option", { name: `${millB.name} (preferred supplier)` }),
@@ -267,11 +265,11 @@ test("starts with the grade's preferred supplier instead of the item's own", asy
 
 test("holds free sheets of a job's own size for it instead of buying them again", async ({
   page,
-  request,
+  rpc,
 }) => {
   test.setTimeout(90_000);
-  const { woNo, gradeId } = await jobNeedingBoard(request);
-  const leftover = await rpc<{ id: number }>(request, "createPart", {
+  const { woNo, gradeId } = await jobNeedingBoard(rpc);
+  const leftover = await rpc.createPart({
     kind: "board",
     partNo: `ZZE2E-${testCode(8)}`,
     description: "ZZ e2e leftover sheets",
@@ -281,7 +279,7 @@ test("holds free sheets of a job's own size for it instead of buying them again"
     // As board bought for a job is: left out, the part would be a stock sheet.
     isStockBoard: false,
   });
-  await rpc(request, "adjustStock", {
+  await rpc.adjustStock({
     confirmSharedStock: true,
     partId: leftover.id,
     quantityDelta: 400,
@@ -290,30 +288,28 @@ test("holds free sheets of a job's own size for it instead of buying them again"
 
   await page.goto("/board-to-order");
   const line = proposal(page, woNo);
-  await expect(line.getByRole("checkbox", { name: `Order board for job ${woNo}` })).toBeDisabled({
-    timeout: 30_000,
-  });
+  await expect(line.getByRole("checkbox", { name: `Order board for job ${woNo}` })).toBeDisabled();
   await expect(await openDetails(page, woNo)).toContainText(
     "350 free sheets of this size are in stock",
   );
   await line.getByRole("button", { name: `Hold free sheets for job ${woNo}` }).click();
-  await expect(page.getByText(`350 sheets held for job ${woNo}`)).toBeVisible({ timeout: 30_000 });
+  await expect(page.getByText(`350 sheets held for job ${woNo}`)).toBeVisible();
   await expect(proposal(page, woNo)).toHaveCount(0);
 });
 
 test("orders a job's sheets with the item's mill scores or plain, and the PO prints which", async ({
   page,
-  request,
+  rpc,
 }) => {
   test.setTimeout(120_000);
   // Trello card 86: the item's mill scores are 5 7/8", 4 3/8", 5 7/8"; ordering with them is
   // the default.
-  const { woNo, millA } = await jobNeedingBoard(request, { millScores16ths: [94, 70, 94] });
+  const { woNo, millA } = await jobNeedingBoard(rpc, { millScores16ths: [94, 70, 94] });
   const scores = "5.875 – 4.375 – 5.875″";
 
   await page.goto("/board-to-order");
   const line = proposal(page, woNo);
-  await expect(line).toBeVisible({ timeout: 30_000 });
+  await expect(line).toBeVisible();
   const details = await openDetails(page, woNo);
   const withScores = details.getByRole("checkbox", { name: `With mill scores for job ${woNo}` });
   await expect(withScores).toBeChecked();
@@ -327,15 +323,13 @@ test("orders a job's sheets with the item's mill scores or plain, and the PO pri
   await expect(page.getByText(`${millA.name}: 1 line`)).toBeVisible();
   await page.getByRole("button", { name: "Raise board PO" }).click();
   const raised = page.getByRole("status").filter({ hasText: "Raised:" });
-  await expect(raised).toBeVisible({ timeout: 30_000 });
+  await expect(raised).toBeVisible();
   await raised.getByRole("link", { name: /^PO \d+$/ }).click();
   await expect(page).toHaveURL(/\/purchasing\/\d+$/);
   const poNo = Number(new URL(page.url()).pathname.split("/").pop());
   // Wide enough for every column of the PO's lines: a narrower screen leaves some out.
   await page.setViewportSize({ width: 2200, height: 900 });
-  await expect(page.getByTestId("line-mill-scores-1")).toHaveText("No mill scores", {
-    timeout: 30_000,
-  });
+  await expect(page.getByTestId("line-mill-scores-1")).toHaveText("No mill scores");
 
   // Still unprinted, so the line can go back to ordering with the scores.
   await page.getByRole("button", { name: "Actions for line 1" }).click();
@@ -353,18 +347,15 @@ test("orders a job's sheets with the item's mill scores or plain, and the PO pri
   expect((await downloadPdf(page)).text).toContain(`Mill scores ${scores}`);
 });
 
-test("proposes a second component's sheet as its own line and orders it", async ({
-  page,
-  request,
-}) => {
+test("proposes a second component's sheet as its own line and orders it", async ({ page, rpc }) => {
   test.setTimeout(90_000);
   // A box and two inserts: the insert's 12 1/2" x 18 3/4" blank, 3 x 2 out, so 700 boxes take
   // 234 sheets of 37 1/2" square besides the box's 350.
-  const style = await newStyle(request, [
+  const style = await newStyle(rpc, [
     { description: "Box", quantity: 1 },
     { description: "Insert", quantity: 2 },
   ]);
-  const { woNo, millA } = await jobNeedingBoard(request, {
+  const { woNo, millA } = await jobNeedingBoard(rpc, {
     styleId: style.id,
     blank2Width16ths: 200,
     blank2Length16ths: 300,
@@ -376,7 +367,7 @@ test("proposes a second component's sheet as its own line and orders it", async 
   await page.goto("/board-to-order");
   const box = proposal(page, woNo);
   const insert = proposal(page, woNo, 2);
-  await expect(insert).toBeVisible({ timeout: 30_000 });
+  await expect(insert).toBeVisible();
   await showEveryColumn(page);
   await expect(box.getByTestId(`needs-${woNo}`)).toHaveText("350");
   await expect(insert).toContainText("Component 2");
@@ -392,28 +383,26 @@ test("proposes a second component's sheet as its own line and orders it", async 
   await insert.getByRole("checkbox", { name: `Order board for ${name}`, exact: true }).click();
   await expect(page.getByText(`${millA.name}: 1 line`)).toBeVisible();
   await page.getByRole("button", { name: "Raise board PO" }).click();
-  await expect(page.getByRole("status").filter({ hasText: "Raised:" })).toBeVisible({
-    timeout: 30_000,
-  });
+  await expect(page.getByRole("status").filter({ hasText: "Raised:" })).toBeVisible();
   await expect(proposal(page, woNo, 2)).toHaveCount(0);
   await expect(page.getByTestId(`needs-${woNo}`)).toHaveText("350");
 });
 
-test("proposes a laminated job's inner sleeve on its own grade", async ({ page, request }) => {
+test("proposes a laminated job's inner sleeve on its own grade", async ({ page, rpc }) => {
   test.setTimeout(90_000);
   // The sleeve is bought from its own mill on its own grade, cut to the outer's scores: flap,
   // depth 14 1/16", flap across the 18 5/16" blank, glue tab and four panels along its 46".
-  const sleeveMill = await newSupplier(request, "S");
-  const sleeveGrade = await rpc<{ id: number }>(request, "createMaterial", {
+  const sleeveMill = await newSupplier(rpc, "S");
+  const sleeveGrade = await rpc.createMaterial({
     grade: `ZZ ${testCode(8)} B`,
     description: "ZZ e2e sleeve board",
   });
-  const sleevePrice = await rpc<{ id: number }>(request, "upsertSupplierMaterial", {
+  const sleevePrice = await rpc.upsertSupplierMaterial({
     materialId: sleeveGrade.id,
     supplierCode: sleeveMill.code,
     bands: [{ fromFt2: 0, toFt2: 99999, pricePerMsf: 90 }],
   });
-  const { woNo, millA } = await jobNeedingBoard(request, {
+  const { woNo, millA } = await jobNeedingBoard(rpc, {
     innerSleeve: true,
     innerSupplierMaterialId: sleevePrice.id,
     millScores16ths: [34, 225, 34],
@@ -424,7 +413,7 @@ test("proposes a laminated job's inner sleeve on its own grade", async ({ page, 
   await page.goto("/board-to-order");
   const outer = proposal(page, woNo);
   const sleeve = proposal(page, woNo, "sleeve");
-  await expect(sleeve).toBeVisible({ timeout: 30_000 });
+  await expect(sleeve).toBeVisible();
   await showEveryColumn(page);
   await expect(outer.getByTestId(`needs-${woNo}`)).toHaveText("350");
   await expect(outer.getByRole("combobox", { name: `Supplier for job ${woNo}` })).toContainText(
@@ -441,40 +430,35 @@ test("proposes a laminated job's inner sleeve on its own grade", async ({ page, 
   );
 });
 
-test("keeps a supplier's board minimum and shipping tolerance", async ({ page, request }) => {
-  const mill = await newSupplier(request, "C");
+test("keeps a supplier's board minimum and shipping tolerance", async ({ page, rpc }) => {
+  const mill = await newSupplier(rpc, "C");
   await page.goto(`/suppliers/${mill.code}`);
-  await expect(page.getByText("5 MSF minimum, ships ±10%")).toBeVisible({ timeout: 30_000 });
-  await rpc(request, "updateSupplier", {
+  await expect(page.getByText("5 MSF minimum, ships ±10%")).toBeVisible();
+  await rpc.updateSupplier({
     code: mill.code,
     boardMinMsf: 3,
     boardSmallOrderPremium: 45,
     boardTolerancePct: 8,
   });
   await page.reload();
-  await expect(page.getByText("3 MSF minimum ($45.00 under it), ships ±8%")).toBeVisible({
-    timeout: 30_000,
-  });
+  await expect(page.getByText("3 MSF minimum ($45.00 under it), ships ±8%")).toBeVisible();
 });
 
-test("puts a job on stock board of another grade instead of ordering it", async ({
-  page,
-  request,
-}) => {
+test("puts a job on stock board of another grade instead of ordering it", async ({ page, rpc }) => {
   test.setTimeout(90_000);
-  const { woNo } = await jobNeedingBoard(request);
+  const { woNo } = await jobNeedingBoard(rpc);
   // A stock sheet of another ZZ grade and flute, 50" x 100" with 300 free: the 18 5/16" x 46"
   // blank goes 4 up, using 67.4% of the sheet, so the 700 blanks take 175 sheets.
   const flute = testCode(6);
-  await rpc(request, "upsertFlute", { code: flute, description: "ZZ e2e flute" });
+  await rpc.upsertFlute({ code: flute, description: "ZZ e2e flute" });
   const otherGrade = `ZZ ${testCode(8)}`;
-  const other = await rpc<{ id: number }>(request, "createMaterial", {
+  const other = await rpc.createMaterial({
     grade: otherGrade,
     fluteCode: flute,
     description: "ZZ e2e other stock board",
   });
   const stockPartNo = `ZZE2E-${testCode(8)}`;
-  const stock = await rpc<{ id: number }>(request, "createPart", {
+  const stock = await rpc.createPart({
     kind: "board",
     partNo: stockPartNo,
     description: "ZZ e2e other stock sheet",
@@ -483,7 +467,7 @@ test("puts a job on stock board of another grade instead of ordering it", async 
     chop16ths: 100 * 16,
     isStockBoard: true,
   });
-  await rpc(request, "adjustStock", {
+  await rpc.adjustStock({
     confirmSharedStock: true,
     partId: stock.id,
     quantityDelta: 300,
@@ -492,7 +476,7 @@ test("puts a job on stock board of another grade instead of ordering it", async 
 
   await page.goto("/board-to-order");
   const line = proposal(page, woNo);
-  await expect(line).toBeVisible({ timeout: 30_000 });
+  await expect(line).toBeVisible();
   await line.getByRole("button", { name: `Use stock board for job ${woNo}` }).click();
   const dialog = page.getByRole("dialog", { name: `Use stock board for job ${woNo}` });
 
@@ -512,53 +496,48 @@ test("puts a job on stock board of another grade instead of ordering it", async 
   await expect(dialog.getByLabel("Sheets to use")).toHaveValue("175");
   await dialog.getByLabel("Note for the office (optional)").fill("Use up the other flute");
   await dialog.getByRole("button", { name: "Use stock sheets" }).click();
-  await expect(dialog).toBeHidden({ timeout: 30_000 });
+  await expect(dialog).toBeHidden();
 
   // The job leaves Board to order at once, decided on the stock sheet for the office.
-  await expect(proposal(page, woNo)).toHaveCount(0, { timeout: 30_000 });
+  await expect(proposal(page, woNo)).toHaveCount(0);
   await page.goto("/board-decisions?view=process");
   const decided = page.getByRole("row", { name: `Board decision for job ${woNo}` });
   await expect(decided.getByTestId(`decision-${woNo}`)).toContainText(
     `Stock sheets: 175 of 50 × 100 in, 4 up (${stockPartNo})`,
-    { timeout: 30_000 },
   );
   await expect(decided).toContainText("Use up the other flute");
 });
 
 /** A ZZ grade at $80/MSF from its mill, with 1,500 stock sheets of 48" x 40" free. */
-async function gradeWithStockSheets(request: APIRequestContext) {
+async function gradeWithStockSheets(rpc: Rpc) {
   const mill = async (pricePerMsf: number, materialId: number) => {
     const code = testCode(10);
-    await rpc(request, "createSupplier", { code, name: `ZZ Mill ${code}` });
-    const price = await rpc<{ id: number }>(request, "upsertSupplierMaterial", {
+    await rpc.createSupplier({ code, name: `ZZ Mill ${code}` });
+    const price = await rpc.upsertSupplierMaterial({
       materialId,
       supplierCode: code,
       bands: [{ fromFt2: 0, toFt2: 99999, pricePerMsf }],
     });
     return { code, priceId: price.id };
   };
-  const grade = await rpc<{ id: number }>(request, "createMaterial", {
+  const grade = await rpc.createMaterial({
     grade: `ZZ ${testCode(8)} C`,
     description: "ZZ e2e board",
   });
   const { code, priceId } = await mill(80, grade.id);
-  const sheet = await rpc<{ id: number }>(request, "createPart", {
+  const sheet = await rpc.createPart({
     kind: "board",
     materialId: grade.id,
     deckle16ths: 768,
     chop16ths: 640,
     isStockBoard: true,
   });
-  const po = await rpc<{ poNo: number; lines: ReadonlyArray<{ id: number }> }>(
-    request,
-    "createPurchaseOrder",
-    {
-      type: "board",
-      supplierCode: code,
-      lines: [{ partId: sheet.id, quantity: 1500, price: 36 }],
-    },
-  );
-  await rpc(request, "receiveGoods", {
+  const po = await rpc.createPurchaseOrder({
+    type: "board",
+    supplierCode: code,
+    lines: [{ partId: sheet.id, quantity: 1500, price: 36 }],
+  });
+  await rpc.receiveGoods({
     poNo: po.poNo,
     lines: [{ poLineId: po.lines[0]!.id, quantity: 1500 }],
   });
@@ -566,11 +545,11 @@ async function gradeWithStockSheets(request: APIRequestContext) {
 }
 
 /** A job for 1,000 boxes of `pieces` 40" x 40" blanks, one to a sheet. */
-async function jobOfPieces(request: APIRequestContext, supplierMaterialId: number, pieces: number) {
+async function jobOfPieces(rpc: Rpc, supplierMaterialId: number, pieces: number) {
   const customerCode = testCode();
-  await rpc(request, "createCustomer", { code: customerCode, name: `ZZ Board ${customerCode}` });
-  const style = await newStyle(request, [{ description: "Half box", quantity: pieces }]);
-  const spec = await rpc<{ specNo: string }>(request, "createSpec", {
+  await rpc.createCustomer({ code: customerCode, name: `ZZ Board ${customerCode}` });
+  const style = await newStyle(rpc, [{ description: "Half box", quantity: pieces }]);
+  const spec = await rpc.createSpec({
     customerCode,
     styleId: style.id,
     description: `ZZ ${pieces}-piece carton`,
@@ -582,12 +561,12 @@ async function jobOfPieces(request: APIRequestContext, supplierMaterialId: numbe
     numberOutDeckle: 1,
     supplierMaterialId,
   });
-  await rpc(request, "setSpecQtyBreaks", {
+  await rpc.setSpecQtyBreaks({
     specNo: spec.specNo,
     breaks: [{ quantity: 100, priceEach: 1.5 }],
   });
-  await rpc(request, "setSpecStatus", { specNo: spec.specNo, status: "approved" });
-  const { line } = await rpc<{ line: { worksOrderNo: number } }>(request, "createOrderFromSpec", {
+  await rpc.setSpecStatus({ specNo: spec.specNo, status: "approved" });
+  const { line } = await rpc.createOrderFromSpec({
     specNo: spec.specNo,
     quantity: 1000,
     price: 1.5,
@@ -598,12 +577,12 @@ async function jobOfPieces(request: APIRequestContext, supplierMaterialId: numbe
 
 test("offers stock sheets for a job only when there are enough for all its pieces", async ({
   page,
-  request,
+  rpc,
 }) => {
   test.setTimeout(120_000);
-  const board = await gradeWithStockSheets(request);
-  const onePiece = await jobOfPieces(request, board, 1);
-  const twoPiece = await jobOfPieces(request, board, 2);
+  const board = await gradeWithStockSheets(rpc);
+  const onePiece = await jobOfPieces(rpc, board, 1);
+  const twoPiece = await jobOfPieces(rpc, board, 2);
 
   await page.goto("/board-to-order");
   const hints = (woNo: number) => page.getByRole("list", { name: `Hints for job ${woNo}` });

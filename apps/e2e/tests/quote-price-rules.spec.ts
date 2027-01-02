@@ -1,6 +1,6 @@
-import { type APIRequestContext, expect, test } from "@playwright/test";
-import { pageAs, STAFF_STATE, TEST_EMAIL } from "./auth.ts";
+import { pageAs, TEST_EMAIL } from "./auth.ts";
 import { businessDaysFromToday } from "./dates.ts";
+import { expect, type Rpc, rpcOf, test } from "./fixtures.ts";
 import {
   acquireQuotingSettingsLock,
   newCustomer,
@@ -8,11 +8,9 @@ import {
   newTaxCode,
   openQuote,
   priceRow,
-  rpc,
   testCode,
 } from "./quotes-helpers.ts";
 
-test.use({ storageState: STAFF_STATE });
 test.describe.configure({ timeout: 120_000 });
 
 /**
@@ -30,19 +28,19 @@ let release: (() => void) | undefined;
 let before: Record<string, unknown> | undefined;
 
 /** The test user alone approves, everything needs approval, and margins under `minMarginPct`. */
-async function approvalBy(request: APIRequestContext, minMarginPct: number) {
+async function approvalBy(rpc: Rpc, minMarginPct: number) {
   if (!release) release = await acquireQuotingSettingsLock(test.info().project.use.baseURL);
-  before ??= (await rpc<Setup>(request, "getQuotingSetup", null)).settings.approval;
-  await rpc(request, "updateQuotingSettings", {
+  before ??= (await rpc.getQuotingSetup(null)).settings.approval;
+  await rpc.updateQuotingSettings({
     settings: {
       approval: { required: "all", approvers: [TEST_EMAIL], autoApproveUnder: 0, minMarginPct },
     },
   });
 }
 
-test.afterEach(async ({ request }) => {
+test.afterEach(async ({ rpc }) => {
   try {
-    if (before) await rpc(request, "updateQuotingSettings", { settings: { approval: before } });
+    if (before) await rpc.updateQuotingSettings({ settings: { approval: before } });
   } finally {
     before = undefined;
     release?.();
@@ -51,17 +49,17 @@ test.afterEach(async ({ request }) => {
 });
 
 /** A quote with a $400 die billed once, at a typed $90 each for 500, sent to the customer. */
-async function sentWithDie(request: APIRequestContext, title: string) {
-  const customer = await newCustomer(request);
-  const quote = await newQuote(request, {
+async function sentWithDie(rpc: Rpc, title: string) {
+  const customer = await newCustomer(rpc);
+  const quote = await newQuote(rpc, {
     quoteType: "custom",
     customerCode: customer.code,
     title,
   });
-  const { inputs } = await rpc<{ inputs: { board: ReadonlyArray<object> } }>(request, "getQuote", {
+  const { inputs } = await rpc.getQuote({
     quoteNo: quote.quoteNo,
   });
-  await rpc(request, "saveQuote", {
+  await rpc.saveQuote({
     quoteNo: quote.quoteNo,
     inputs: {
       ...inputs,
@@ -71,16 +69,16 @@ async function sentWithDie(request: APIRequestContext, title: string) {
     },
     priceOverrides: { "500": 90 },
   });
-  await rpc(request, "sendQuote", { quoteNo: quote.quoteNo, method: "phone", recipients: [] });
+  await rpc.sendQuote({ quoteNo: quote.quoteNo, method: "phone", recipients: [] });
   return quote;
 }
 
 /** The number of the order a quote is converted to, at its only quantity. */
-async function orderFrom(request: APIRequestContext, quoteNo: number) {
-  const { breaks } = await rpc<{ breaks: ReadonlyArray<{ seq: number }> }>(request, "getQuote", {
+async function orderFrom(rpc: Rpc, quoteNo: number) {
+  const { breaks } = await rpc.getQuote({
     quoteNo,
   });
-  const { salesOrderNo } = await rpc<{ salesOrderNo: number }>(request, "convertQuote", {
+  const { salesOrderNo } = await rpc.convertQuote({
     quoteNo,
     order: { breakSeq: breaks[0]?.seq },
   });
@@ -89,10 +87,10 @@ async function orderFrom(request: APIRequestContext, quoteNo: number) {
 
 test("a requote at today's costs shows the old price, and doesn't bill a paid die again", async ({
   page,
-  request,
+  rpc,
 }) => {
-  const quote = await sentWithDie(request, "ZZ sleeve");
-  const salesOrderNo = await orderFrom(request, quote.quoteNo);
+  const quote = await sentWithDie(rpc, "ZZ sleeve");
+  const salesOrderNo = await orderFrom(rpc, quote.quoteNo);
 
   await openQuote(page, quote);
   await page.getByRole("button", { name: "Requote" }).click();
@@ -110,11 +108,11 @@ test("a requote at today's costs shows the old price, and doesn't bill a paid di
 
 test("a requote started before the original was ordered doesn't bill the die again", async ({
   page,
-  request,
+  rpc,
 }) => {
-  await approvalBy(request, 0);
-  const quote = await sentWithDie(request, "ZZ early requote");
-  const requote = await rpc<{ quoteNo: number; reference: string }>(request, "requoteQuote", {
+  await approvalBy(rpc, 0);
+  const quote = await sentWithDie(rpc, "ZZ early requote");
+  const requote = await rpc.requoteQuote({
     quoteNo: quote.quoteNo,
     reason: "pricing",
     prices: "as_sent",
@@ -123,42 +121,40 @@ test("a requote started before the original was ordered doesn't bill the die aga
   await openQuote(page, quote);
   const inHand = page.getByText(/is being made from this one/);
   await expect(inHand).toContainText("it can still be won, lost or converted");
-  const first = await orderFrom(request, quote.quoteNo);
+  const first = await orderFrom(rpc, quote.quoteNo);
   await page.reload();
   await expect(inHand).toBeVisible();
   await expect(inHand).not.toContainText("can still be");
   await page.goto(`/orders/${first}`);
-  await expect(page.getByText("Cutting die").first()).toBeVisible({ timeout: 30_000 });
+  await expect(page.getByText("Cutting die").first()).toBeVisible();
 
   // The new version, started before that, no longer charges for the die, and nor does its order.
   await openQuote(page, requote);
   await expect(page.getByText(/Tooling already paid on order/)).toContainText(
     `order ${first}: cutting die`,
   );
-  const second = await orderFrom(request, requote.quoteNo);
+  const second = await orderFrom(rpc, requote.quoteNo);
   await page.goto(`/orders/${second}`);
-  await expect(page.getByRole("row").filter({ hasText: "ZZ early requote" }).first()).toBeVisible({
-    timeout: 30_000,
-  });
+  await expect(page.getByRole("row").filter({ hasText: "ZZ early requote" }).first()).toBeVisible();
   await expect(page.getByText("Cutting die")).toHaveCount(0);
 });
 
 test("an approver is told a margin can't be worked out, and approves that knowingly", async ({
   browser,
   page,
-  request,
+  rpc,
 }) => {
-  await approvalBy(request, 20);
+  await approvalBy(rpc, 20);
   const rep = await pageAs(browser, ["sales"]);
   try {
-    const customer = await newCustomer(request);
+    const customer = await newCustomer(rpc);
     // A box quoted before anybody has priced its board.
-    const quote = await newQuote(rep.request, {
+    const quote = await newQuote(rpcOf(rep.request), {
       quoteType: "slotted",
       customerCode: customer.code,
       title: "ZZ no board price",
     });
-    await rpc(rep.request, "submitQuote", { quoteNo: quote.quoteNo });
+    await rpcOf(rep.request).submitQuote({ quoteNo: quote.quoteNo });
 
     await openQuote(page, quote);
     const bar = page.getByRole("region", { name: "Approval" });
@@ -181,22 +177,22 @@ test("an approver is told a margin can't be worked out, and approves that knowin
 test("a price cut on an order gives its reason, and waits for approval under the minimum margin", async ({
   browser,
   page,
-  request,
+  rpc,
 }) => {
-  await approvalBy(request, 0);
+  await approvalBy(rpc, 0);
   const code = testCode();
-  const tax = await newTaxCode(request);
-  await rpc(request, "createCustomer", { code, name: `ZZ Cuts ${code}`, taxCode: tax.code });
-  const { specNo } = await rpc<{ specNo: string }>(request, "createSpec", {
+  const tax = await newTaxCode(rpc);
+  await rpc.createCustomer({ code, name: `ZZ Cuts ${code}`, taxCode: tax.code });
+  const { specNo } = await rpc.createSpec({
     customerCode: code,
     description: "ZZ cut carton",
   });
   // Costs $1.00 and sells at $2.00.
-  await rpc(request, "setSpecQtyBreaks", {
+  await rpc.setSpecQtyBreaks({
     specNo,
     breaks: [{ quantity: 500, totalCostPer1000: 1000, priceEach: 2 }],
   });
-  await rpc(request, "setSpecStatus", { specNo, status: "approved" });
+  await rpc.setSpecStatus({ specNo, status: "approved" });
 
   const rep = await pageAs(browser, ["sales"]);
   try {
@@ -229,7 +225,7 @@ test("a price cut on an order gives its reason, and waits for approval under the
     await page.keyboard.press("Escape");
 
     // Under the minimum margin, the line keeps its price until an approver agrees.
-    await approvalBy(request, 25);
+    await approvalBy(rpc, 25);
     await rep.goto(`/orders/${orderNo}`);
     await rep.getByRole("button", { name: "Actions for line 1" }).click();
     await rep.getByRole("menuitem", { name: "Amend quantity, date or price…" }).click();
@@ -244,7 +240,7 @@ test("a price cut on an order gives its reason, and waits for approval under the
     await expect(waiting.getByRole("button")).toHaveCount(0);
     const priceNow = async () =>
       (
-        await rpc<{ lines: ReadonlyArray<{ price: number }> }>(request, "getSalesOrder", {
+        await rpc.getSalesOrder({
           orderNo,
         })
       ).lines.map((l) => l.price);

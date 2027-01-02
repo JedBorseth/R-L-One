@@ -1,10 +1,7 @@
-import { expect, test } from "@playwright/test";
-import { STAFF_STATE } from "./auth.ts";
 import { businessDaysFromToday } from "./dates.ts";
+import { expect, test } from "./fixtures.ts";
 import { createTestMachine } from "./print-helpers.ts";
-import { rpc, testCode } from "./quotes-helpers.ts";
-
-test.use({ storageState: STAFF_STATE });
+import { testCode } from "./quotes-helpers.ts";
 
 /**
  * Reverse scores on an item, and a machine's most reverse tools (OrderlineBOX `maxrevtools`,
@@ -12,16 +9,16 @@ test.use({ storageState: STAFF_STATE });
  */
 test("marks an item's reverse scores and warns when a machine takes fewer reverse tools", async ({
   page,
-  request,
+  rpc,
 }) => {
-  const machine = await createTestMachine(request, {
+  const machine = await createTestMachine(rpc, {
     description: "ZZ reverse slotter",
     maxReverseTools: 1,
   });
   const code = testCode(8);
-  await rpc(request, "createCustomer", { code, name: `ZZ Reverse ${code}` });
+  await rpc.createCustomer({ code, name: `ZZ Reverse ${code}` });
   // Four cross score lines along a 63 7/8" blank.
-  const spec = await rpc<{ specNo: string }>(request, "createSpec", {
+  const spec = await rpc.createSpec({
     customerCode: code,
     description: "ZZ reverse carton",
     length16ths: 293,
@@ -31,7 +28,7 @@ test("marks an item's reverse scores and warns when a machine takes fewer revers
     blankLength16ths: 1022,
     crossScores16ths: [26, 203, 296, 203, 294],
   });
-  await rpc(request, "setSpecQtyBreaks", {
+  await rpc.setSpecQtyBreaks({
     specNo: spec.specNo,
     breaks: [{ quantity: 100, priceEach: 1.5 }],
   });
@@ -47,15 +44,16 @@ test("marks an item's reverse scores and warns when a machine takes fewer revers
   await expect(sheet).toBeHidden();
   await expect(page.getByTestId("reverse-scores")).toHaveText("Reverse scores: lines 1, 3");
 
-  await rpc(request, "setSpecStatus", { specNo: spec.specNo, status: "approved" });
-  const created = await rpc<{ line: { worksOrderNo: number | null } }>(
-    request,
-    "createOrderFromSpec",
-    { specNo: spec.specNo, quantity: 1000, price: 1.5, dueOn: businessDaysFromToday(15) },
-  );
+  await rpc.setSpecStatus({ specNo: spec.specNo, status: "approved" });
+  const created = await rpc.createOrderFromSpec({
+    specNo: spec.specNo,
+    quantity: 1000,
+    price: 1.5,
+    dueOn: businessDaysFromToday(15),
+  });
   const woNo = created.line.worksOrderNo;
   if (woNo === null) throw new Error("the order line raised no works order");
-  await rpc(request, "addJobOperation", { woNo, seq: 10, machineCode: machine });
+  await rpc.addJobOperation({ woNo, seq: 10, machineCode: machine });
 
   await page.goto(`/production/${woNo}`);
   await expect(

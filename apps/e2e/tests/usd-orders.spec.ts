@@ -1,16 +1,8 @@
-import { expect, test } from "@playwright/test";
-import { STAFF_STATE } from "./auth.ts";
 import { businessDaysFromToday } from "./dates.ts";
+import { expect, test } from "./fixtures.ts";
 import { chooseInvoiceCustomer, openManualInvoice } from "./invoice-helpers.ts";
-import { newTaxCode, rpc, testCode } from "./quotes-helpers.ts";
+import { newTaxCode, testCode } from "./quotes-helpers.ts";
 
-/**
- * Customers on US dollars (docs/sales.md, "Orders in US dollars"): their orders are priced in
- * US dollars at the US$ selling divisor of the day, show their currency and rate, and what is
- * invoiced from them stays in US dollars. A US state on the customer form makes the country
- * US. Made-up ZZ data only.
- */
-test.use({ storageState: STAFF_STATE });
 test.setTimeout(90_000);
 
 interface SavedOrder {
@@ -21,11 +13,11 @@ interface SavedOrder {
 
 test("a US$ customer's order is priced, shown and invoiced in US dollars", async ({
   page,
-  request,
+  rpc,
 }) => {
   const code = testCode();
-  const taxCode = await newTaxCode(request);
-  await rpc(request, "createCustomer", {
+  const taxCode = await newTaxCode(rpc);
+  await rpc.createCustomer({
     code,
     name: `ZZ Dollars ${code}`,
     addressLines: ["9 ZZ Harbor Way"],
@@ -36,15 +28,15 @@ test("a US$ customer's order is priced, shown and invoiced in US dollars", async
     taxCode: taxCode.code,
     currencyCode: "USD",
   });
-  const { specNo } = await rpc<{ specNo: string }>(request, "createSpec", {
+  const { specNo } = await rpc.createSpec({
     customerCode: code,
     description: "ZZ export shipper",
   });
-  await rpc(request, "setSpecQtyBreaks", {
+  await rpc.setSpecQtyBreaks({
     specNo,
     breaks: [{ quantity: 1000, totalCostPer1000: 1000, priceEach: 1.5 }],
   });
-  await rpc(request, "setSpecStatus", { specNo, status: "approved" });
+  await rpc.setSpecStatus({ specNo, status: "approved" });
 
   // The item page shows the break in both currencies.
   await page.goto(`/specs/${specNo}`);
@@ -53,13 +45,13 @@ test("a US$ customer's order is priced, shown and invoiced in US dollars", async
     .filter({ has: page.getByRole("heading", { name: "Price breaks" }) });
   const priceIn = (currency: string) =>
     breaks.locator(`td[data-col="Price each (${currency})"]`).first();
-  await expect(priceIn("CAD")).toHaveText("$1.500", { timeout: 30_000 });
+  await expect(priceIn("CAD")).toHaveText("$1.500");
   await expect(breaks.getByTestId("usd-price-note")).toContainText(/C\$[\d.]+ = US\$1/);
   await expect(priceIn("USD")).toHaveText(/^\$\d+\.\d{3}$/);
   const usd = Number(((await priceIn("USD").textContent()) ?? "").replace("$", ""));
   expect(usd).toBeLessThan(1.5);
 
-  const created = await rpc<{ order: SavedOrder }>(request, "createOrderFromSpec", {
+  const created = await rpc.createOrderFromSpec({
     specNo,
     quantity: 1000,
     dueOn: businessDaysFromToday(15),
@@ -70,13 +62,13 @@ test("a US$ customer's order is priced, shown and invoiced in US dollars", async
   expect(order.lines.map((line) => line.price)).toEqual([usd]);
 
   await page.goto(`/orders/${order.orderNo}`);
-  await expect(page.getByTestId("order-currency")).toHaveText("In USD", { timeout: 20_000 });
+  await expect(page.getByTestId("order-currency")).toHaveText("In USD");
   await expect(page.getByTestId("order-rate")).toContainText("USD at C$");
   await expect(page.getByTestId("order-rate")).toContainText("= US$1");
 
   // Invoiced ahead from the manual invoice dialog: the order is listed in US dollars.
   await page.goto("/invoices");
-  await expect(page.getByRole("table")).toBeVisible({ timeout: 20_000 });
+  await expect(page.getByRole("table")).toBeVisible();
   await openManualInvoice(page);
   const dialog = page.getByRole("dialog", { name: "New manual invoice" });
   await chooseInvoiceCustomer(page, dialog, code);
@@ -86,21 +78,15 @@ test("a US$ customer's order is priced, shown and invoiced in US dollars", async
   await option.click();
   await expect(dialog.getByLabel("Quantity, line 1")).toHaveValue("1000");
   await dialog.getByRole("button", { name: /invoice$/ }).click();
-  await expect(dialog).toBeHidden({ timeout: 15_000 });
+  await expect(dialog).toBeHidden();
 
-  const invoices = await rpc<
-    ReadonlyArray<{
-      readonly invoiceNo: number;
-      readonly currencyCode: string;
-      readonly exchangeRate: number | null;
-    }>
-  >(request, "listInvoices", { customerCode: code, salesOrderNo: order.orderNo });
+  const invoices = await rpc.listInvoices({ customerCode: code, salesOrderNo: order.orderNo });
   expect(invoices).toHaveLength(1);
   expect(invoices[0]).toMatchObject({ currencyCode: "USD", exchangeRate: order.exchangeRate });
 
   // Crediting it, every amount says it is US dollars.
   const { invoiceNo } = invoices[0]!;
-  await rpc(request, "issueInvoices", { invoiceNos: [invoiceNo] });
+  await rpc.issueInvoices({ invoiceNos: [invoiceNo] });
   await page.goto(`/invoices/${invoiceNo}`);
   await page.getByRole("button", { name: "Raise credit note" }).click();
   const credit = page.getByRole("dialog", { name: "Raise credit note" });
@@ -110,11 +96,11 @@ test("a US$ customer's order is priced, shown and invoiced in US dollars", async
 
 test("a US$ order's pallet price is seen and set in US dollars, at entry and once saved", async ({
   page,
-  request,
+  rpc,
 }) => {
   const code = testCode();
-  const taxCode = await newTaxCode(request);
-  await rpc(request, "createCustomer", {
+  const taxCode = await newTaxCode(rpc);
+  await rpc.createCustomer({
     code,
     name: `ZZ Pallets ${code}`,
     addressLines: ["9 ZZ Harbor Way"],
@@ -125,17 +111,17 @@ test("a US$ order's pallet price is seen and set in US dollars, at entry and onc
     taxCode: taxCode.code,
     currencyCode: "USD",
   });
-  const { specNo } = await rpc<{ specNo: string }>(request, "createSpec", {
+  const { specNo } = await rpc.createSpec({
     customerCode: code,
     description: "ZZ palletised shipper",
     palletQty: 300,
   });
-  await rpc(request, "setSpecQtyBreaks", {
+  await rpc.setSpecQtyBreaks({
     specNo,
     breaks: [{ quantity: 1000, totalCostPer1000: 1000, priceEach: 1.5 }],
   });
-  await rpc(request, "setSpecPalletPrice", { specNo, versionNo: 1, palletPrice: 18 });
-  await rpc(request, "setSpecStatus", { specNo, status: "approved" });
+  await rpc.setSpecPalletPrice({ specNo, versionNo: 1, palletPrice: 18 });
+  await rpc.setSpecStatus({ specNo, status: "approved" });
 
   await page.goto(`/orders/new?customer=${code}`);
   await page.getByLabel("Customer PO").fill(`ZZPO-${code}`);
@@ -168,7 +154,7 @@ test("a US$ order's pallet price is seen and set in US dollars, at entry and onc
 
   // The item's Canadian price, converted, is on the line before anything is saved.
   const pallets = line.getByRole("group", { name: "Pallet charge" });
-  await expect(pallets).toContainText("The item's $18.00 CAD is", { timeout: 20_000 });
+  await expect(pallets).toContainText("The item's $18.00 CAD is");
   const price = pallets.getByLabel("Price per pallet ($ USD)");
   await expect(price).not.toHaveValue("18");
   // The C$ box beside it is the same price: typing in one changes the other.
@@ -181,13 +167,13 @@ test("a US$ order's pallet price is seen and set in US dollars, at entry and onc
   await expect(pallets).toContainText("About 4 pallets, $48.00 USD");
   await page.getByRole("button", { name: "Enter order" }).click();
   const heading = page.getByRole("heading", { name: /^Order \d+ entered$/ });
-  await expect(heading).toBeVisible({ timeout: 20_000 });
+  await expect(heading).toBeVisible();
   const orderNo = Number(/\d+/.exec((await heading.textContent()) ?? "")?.[0]);
 
   // On the saved order it is changed beside the charge, for that order only.
   await page.goto(`/orders/${orderNo}`);
   const row = page.getByRole("listitem").filter({ hasText: "Pallets, line 1 (estimate)" });
-  await expect(row).toContainText("4 pallets × $12.00 USD", { timeout: 20_000 });
+  await expect(row).toContainText("4 pallets × $12.00 USD");
   await page.getByRole("button", { name: "Edit pallet price" }).click();
   const dialog = page.getByRole("dialog", { name: `Pallet price on order ${orderNo}` });
   await dialog.getByLabel("Line 1, price per pallet ($ USD)").fill("12.50");

@@ -1,12 +1,6 @@
-import { type APIRequestContext, expect, type Page, test } from "@playwright/test";
-import { STAFF_STATE } from "./auth.ts";
-import { createTestMachine, rpc, testCode } from "./print-helpers.ts";
-
-/**
- * What the item and tooling forms must not lose: a colleague's save, a sleeve's steps, what is
- * typed when a dialog closes. The colleague is the same user over the API. Made-up ZZ data only.
- */
-test.use({ storageState: STAFF_STATE });
+import type { Page } from "@playwright/test";
+import { expect, type Rpc, test } from "./fixtures.ts";
+import { createTestMachine, testCode } from "./print-helpers.ts";
 
 interface SavedSpec {
   readonly specNo: string;
@@ -25,14 +19,13 @@ interface SavedSpec {
   }>;
 }
 
-const getSpec = (request: APIRequestContext, specNo: string) =>
-  rpc<SavedSpec>(request, "getSpec", { specNo });
+const getSpec = (rpc: Rpc, specNo: string) => rpc.getSpec({ specNo });
 
 /** A pending 12 x 10 x 8 item. */
-async function newItem(request: APIRequestContext, design: Record<string, unknown> = {}) {
+async function newItem(rpc: Rpc, design: Record<string, unknown> = {}) {
   const code = testCode();
-  await rpc(request, "createCustomer", { code, name: `ZZ Item forms ${code}` });
-  const { specNo } = await rpc<SavedSpec>(request, "createSpec", {
+  await rpc.createCustomer({ code, name: `ZZ Item forms ${code}` });
+  const { specNo } = await rpc.createSpec({
     customerCode: code,
     description: `ZZ carton ${code}`,
     length16ths: 192,
@@ -43,9 +36,9 @@ async function newItem(request: APIRequestContext, design: Record<string, unknow
   return { code, specNo };
 }
 
-async function newDie(request: APIRequestContext, fields: Record<string, unknown> = {}) {
+async function newDie(rpc: Rpc, fields: Record<string, unknown> = {}) {
   const number = `ZZ-${testCode("", 6)}`;
-  const { id } = await rpc<{ id: number }>(request, "createTooling", {
+  const { id } = await rpc.createTooling({
     kind: "die",
     number,
     description: "ZZ tray die",
@@ -64,22 +57,20 @@ async function openEdit(page: Page, specNo: string) {
 
 test("an item saved by a colleague while it is open keeps their change and mine", async ({
   page,
-  request,
+  rpc,
 }) => {
-  const { specNo } = await newItem(request);
-  await rpc(request, "setSpecQtyBreaks", { specNo, breaks: [{ quantity: 500, priceEach: 1 }] });
+  const { specNo } = await newItem(rpc);
+  await rpc.setSpecQtyBreaks({ specNo, breaks: [{ quantity: 500, priceEach: 1 }] });
 
   const sheet = await openEdit(page, specNo);
   await sheet.getByLabel("Description").fill("ZZ carton, my words");
-  await rpc(request, "updateSpecVersion", { specNo, length16ths: 224 });
+  await rpc.updateSpecVersion({ specNo, length16ths: 224 });
   // Their length comes into the form beside what was typed.
-  await expect(sheet.getByLabel("Length (in)", { exact: true })).toHaveValue("14", {
-    timeout: 30_000,
-  });
+  await expect(sheet.getByLabel("Length (in)", { exact: true })).toHaveValue("14");
   await expect(sheet.getByLabel("Description")).toHaveValue("ZZ carton, my words");
   await sheet.getByRole("button", { name: "Save" }).click();
   await expect(sheet).toBeHidden();
-  expect(await getSpec(request, specNo)).toMatchObject({
+  expect(await getSpec(rpc, specNo)).toMatchObject({
     length16ths: 224,
     description: "ZZ carton, my words",
   });
@@ -88,7 +79,7 @@ test("an item saved by a colleague while it is open keeps their change and mine"
   await page.getByRole("button", { name: "Edit price breaks" }).click();
   const breaks = page.getByRole("dialog");
   await breaks.getByLabel("Break 1 price").fill("2");
-  await rpc(request, "setSpecQtyBreaks", {
+  await rpc.setSpecQtyBreaks({
     specNo,
     breaks: [
       { quantity: 500, priceEach: 1 },
@@ -96,12 +87,10 @@ test("an item saved by a colleague while it is open keeps their change and mine"
     ],
   });
   const notice = breaks.getByRole("alert").filter({ hasText: "Someone else saved this" });
-  await expect(notice).toContainText("Price breaks: theirs is 500 at 1, 1000 at 0.5", {
-    timeout: 30_000,
-  });
+  await expect(notice).toContainText("Price breaks: theirs is 500 at 1, 1000 at 0.5");
   await breaks.getByRole("button", { name: "Save breaks" }).click();
   await expect(breaks).toContainText("yours was not saved");
-  expect((await getSpec(request, specNo)).qtyBreaks).toHaveLength(2);
+  expect((await getSpec(rpc, specNo)).qtyBreaks).toHaveLength(2);
   await expect(breaks.getByLabel("Break 1 price")).toHaveValue("2");
   await notice.getByRole("button", { name: "Use theirs" }).click();
   await expect(breaks.getByLabel("Break 2 price")).toHaveValue("0.5");
@@ -109,12 +98,12 @@ test("an item saved by a colleague while it is open keeps their change and mine"
 
 test("a laminated item's step still makes the sleeve after it moves, and its figures are checked", async ({
   page,
-  request,
+  rpc,
 }) => {
-  const outer = await createTestMachine(request, { description: "ZZ outer", runSpeed: 1000 });
-  const sleeve = await createTestMachine(request, { description: "ZZ sleeve", runSpeed: 1000 });
-  const { specNo } = await newItem(request, { innerSleeve: true });
-  await rpc(request, "setSpecRoute", {
+  const outer = await createTestMachine(rpc, { description: "ZZ outer", runSpeed: 1000 });
+  const sleeve = await createTestMachine(rpc, { description: "ZZ sleeve", runSpeed: 1000 });
+  const { specNo } = await newItem(rpc, { innerSleeve: true });
+  await rpc.setSpecRoute({
     specNo,
     route: [
       { seq: 10, machineCode: outer, piece: "outer" },
@@ -140,7 +129,7 @@ test("a laminated item's step still makes the sleeve after it moves, and its fig
   await save.click();
   await expect(dialog).toBeHidden();
 
-  const { route } = await getSpec(request, specNo);
+  const { route } = await getSpec(rpc, specNo);
   expect(route.map((op) => [op.machineCode, op.piece])).toEqual([
     [sleeve, "inner"],
     [outer, "outer"],
@@ -148,19 +137,16 @@ test("a laminated item's step still makes the sleeve after it moves, and its fig
   expect(route[0]?.operators).toBe(2);
 });
 
-test("an item's description can't be emptied", async ({ page, request }) => {
-  const { specNo } = await newItem(request);
+test("an item's description can't be emptied", async ({ page, rpc }) => {
+  const { specNo } = await newItem(rpc);
   const sheet = await openEdit(page, specNo);
   await sheet.getByLabel("Description").fill(" ");
   await sheet.getByRole("button", { name: "Save" }).click();
   await expect(sheet).toContainText("Describe the product");
 });
 
-test("an item's form stays open while it saves, so a refusal is seen", async ({
-  page,
-  request,
-}) => {
-  const { specNo } = await newItem(request);
+test("an item's form stays open while it saves, so a refusal is seen", async ({ page, rpc }) => {
+  const { specNo } = await newItem(rpc);
   const sheet = await openEdit(page, specNo);
 
   // The answer is held back: Escape does nothing until it comes, so a refusal is seen.
@@ -180,7 +166,7 @@ test("an item's form stays open while it saves, so a refusal is seen", async ({
   await sheet.getByRole("button", { name: "Save" }).click();
   await expect.poll(() => asked).toBe(true);
   // Someone else changes the design before the save arrives, so the save is refused.
-  await rpc(request, "updateSpecVersion", { specNo, altRef: "ZZ-THEIRS" });
+  await rpc.updateSpecVersion({ specNo, altRef: "ZZ-THEIRS" });
   await page.keyboard.press("Escape");
   await expect(page.getByRole("alertdialog")).toHaveCount(0);
   await expect(sheet).toBeVisible();
@@ -191,13 +177,13 @@ test("an item's form stays open while it saves, so a refusal is seen", async ({
 
 test("a die number typed past another die's leaves that die's size behind", async ({
   page,
-  request,
+  rpc,
 }) => {
   // The second number starts with the whole of the first.
-  const sized = await newDie(request, { width16ths: 288, length16ths: 360, numberUp: 4 });
+  const sized = await newDie(rpc, { width16ths: 288, length16ths: 360, numberUp: 4 });
   const longer = `${sized.number}2`;
-  await rpc(request, "createTooling", { kind: "die", number: longer, description: "ZZ no size" });
-  const { specNo } = await newItem(request, { dieCut: true });
+  await rpc.createTooling({ kind: "die", number: longer, description: "ZZ no size" });
+  const { specNo } = await newItem(rpc, { dieCut: true });
 
   const sheet = await openEdit(page, specNo);
   const number = sheet.getByLabel("Die number");
@@ -212,10 +198,10 @@ test("a die number typed past another die's leaves that die's size behind", asyn
 
 test("a die number typed before the die register has loaded still takes the die's size", async ({
   page,
-  request,
+  rpc,
 }) => {
-  const die = await newDie(request, { width16ths: 288, length16ths: 360, numberUp: 4 });
-  const { specNo } = await newItem(request, { dieCut: true });
+  const die = await newDie(rpc, { width16ths: 288, length16ths: 360, numberUp: 4 });
+  const { specNo } = await newItem(rpc, { dieCut: true });
   let arrive = () => {};
   const typed = new Promise<void>((resolve) => {
     arrive = resolve;
@@ -234,13 +220,13 @@ test("a die number typed before the die register has loaded still takes the die'
 
 test("an item changed from a box to a pad loses the box's blank and scores", async ({
   page,
-  request,
+  rpc,
 }) => {
   const suffix = testCode("", 6).slice(2);
   const flute = `Z${suffix.slice(0, 1)}`;
-  await rpc(request, "upsertFlute", { code: flute, description: "ZZ flute" });
+  await rpc.upsertFlute({ code: flute, description: "ZZ flute" });
   const style = (name: string, blankLayout: string) =>
-    rpc<{ id: number }>(request, "createStyle", {
+    rpc.createStyle({
       styleNo: `ZZ${name}${suffix}`,
       fluteCode: flute,
       description: `ZZ ${blankLayout}`,
@@ -249,7 +235,7 @@ test("an item changed from a box to a pad loses the box's blank and scores", asy
     });
   const box = await style("B", "rsc");
   await style("P", "pad");
-  const { specNo } = await newItem(request, { styleId: box.id });
+  const { specNo } = await newItem(rpc, { styleId: box.id });
 
   const sheet = await openEdit(page, specNo);
   await expect(sheet.getByTestId("mill-scores-total")).toContainText("adds up");
@@ -259,16 +245,16 @@ test("an item changed from a box to a pad loses the box's blank and scores", asy
   await sheet.getByRole("button", { name: "Save" }).click();
   await expect(sheet).toBeHidden();
 
-  const saved = await getSpec(request, specNo);
+  const saved = await getSpec(rpc, specNo);
   expect([saved.blankWidth16ths, saved.blankLength16ths].sort()).toEqual([160, 192]);
   expect([...saved.millScores16ths, ...saved.crossScores16ths]).toEqual([]);
 });
 
 test("a die retired while its form was open stays retired, and Needs repair asks before it drops typing", async ({
   page,
-  request,
+  rpc,
 }) => {
-  const die = await newDie(request);
+  const die = await newDie(rpc);
   await page.goto("/tooling/dies");
   await page.getByLabel("Search").fill(die.number);
   const row = page.getByRole("row").filter({ hasText: die.number });
@@ -282,21 +268,21 @@ test("a die retired while its form was open stays retired, and Needs repair asks
   await discard.getByRole("button", { name: "Keep editing" }).click();
   await expect(dialog.getByLabel("Made by")).toHaveValue("ZZ die maker");
 
-  await rpc(request, "retireTooling", { id: die.id, note: "ZZ rule broken" });
+  await rpc.retireTooling({ id: die.id, note: "ZZ rule broken" });
   await dialog.getByRole("button", { name: "Save" }).click();
   await expect(dialog.getByRole("alert")).toBeVisible();
-  const { condition } = await rpc<{ condition: string }>(request, "getTooling", { id: die.id });
+  const { condition } = await rpc.getTooling({ id: die.id });
   expect(condition).toBe("retired");
 });
 
-test("an archived item offers no sample", async ({ page, request }) => {
-  const { specNo } = await newItem(request);
+test("an archived item offers no sample", async ({ page, rpc }) => {
+  const { specNo } = await newItem(rpc);
   await page.goto(`/specs/${specNo}?tab=samples`);
   const panel = page.locator("section").filter({
     has: page.getByRole("heading", { name: "Samples", exact: true }),
   });
   await expect(panel.getByRole("button", { name: "New sample" })).toBeVisible();
-  await rpc(request, "archiveSpec", { specNo, archived: true });
+  await rpc.archiveSpec({ specNo, archived: true });
   await page.reload();
   await expect(panel).toContainText("No samples.");
   await expect(panel.getByRole("button", { name: "New sample" })).toHaveCount(0);
