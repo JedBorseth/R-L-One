@@ -9,7 +9,6 @@ import { PriceBookImpactRepo } from "./PriceBookImpactRepo.ts";
 import { PriceBookRepo } from "./PriceBookRepo.ts";
 import { RatesSchedule } from "./RatesSchedule.ts";
 
-/** Board price books, and rate tables with a start date (docs/quoting.md). */
 export const PriceBooksLive = BoardList.layer.pipe(
   Layer.provide(EstimatingLive),
   Layer.provideMerge(PriceBookRepo.layer),

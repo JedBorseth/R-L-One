@@ -18,15 +18,11 @@ import { atomic, rowsAs, rowsOf } from "../shared/rows.ts";
 import { given, oneOr, requireAccount } from "../shared/sqlParts.ts";
 
 /**
- * Board price books (docs/quoting.md, "Board"): one row per supplier list, its body kept as
- * the supplier prints it. Every update and restore first copies the book's current version
- * into `board_price_book_history`, so any change can be undone.
- *
- * Prices saved with a date to come wait in `board_price_book_scheduled`, so nothing prices from
- * them before their day; `applyDue` then makes them the book (`DuePrices`).
+ * Every update and restore first copies the book's current version into `board_price_book_history`,
+ * so any change can be undone. Prices saved with a date to come wait in
+ * `board_price_book_scheduled` until `applyDue` makes them the book (`DuePrices`).
  */
 
-/** Business rules a schema cannot express; the first one broken, or null. */
 export const priceBookProblem = (body: PriceBookBody): string | null => {
   const tierKeys = new Set<string>();
   for (const t of body.tiers) {
@@ -104,7 +100,6 @@ export class PriceBookRepo extends Context.Service<PriceBookRepo>()(
         find(code, lock).pipe(oneOr(notFound("PriceBook", code)));
       const get = Effect.fn("PriceBookRepo.get")((code: string) => found(code));
 
-      /** Copies the book's current version into the history. */
       const keepVersion = (book: PriceBook, reason: string, actor: string | null) =>
         sql`
           INSERT INTO board_price_book_history (book_code, effective_date, body, reason, created_by)
@@ -119,7 +114,6 @@ export class PriceBookRepo extends Context.Service<PriceBookRepo>()(
           "Someone else saved this price book while you were editing it, so yours was not saved",
         );
 
-      /** Keeps `input`'s prices for their day, in place of the waiting ones they were edited from. */
       const schedule = Effect.fn("PriceBookRepo.schedule")(function* (
         input: UpsertPriceBookInput,
         effectiveDate: string,
@@ -155,7 +149,7 @@ export class PriceBookRepo extends Context.Service<PriceBookRepo>()(
         }
       });
 
-      /** Creates or replaces a book; `actor` is the auth_user id stamped on it (null for imports). */
+      /** `actor` is null for imports. */
       const upsert = Effect.fn("PriceBookRepo.upsert")(function* (
         input: UpsertPriceBookInput,
         actor: string | null,
@@ -204,8 +198,7 @@ export class PriceBookRepo extends Context.Service<PriceBookRepo>()(
           const currency = input.currency ?? existing.currency;
           const active = input.active ?? existing.active;
           const toStart = existing.startsOn != null;
-          // A date the book already has is not ahead of anything: its own prices change, as do
-          // those of a book that has not started yet.
+          // A date the book already has is not ahead of anything.
           if (
             !toStart &&
             ahead !== null &&
@@ -230,7 +223,6 @@ export class PriceBookRepo extends Context.Service<PriceBookRepo>()(
           const startsOn = toStart && !active ? ahead : null;
           const isActive = active || (toStart && startsOn === null);
           const effectiveDate = input.effectiveDate ?? existing.effectiveDate;
-          // Waiting prices moved to today or before: they go in now.
           if (scheduledId !== undefined) {
             yield* sql`DELETE FROM board_price_book_scheduled WHERE id = ${scheduledId}`;
           }
@@ -241,7 +233,6 @@ export class PriceBookRepo extends Context.Service<PriceBookRepo>()(
             effectiveDate === existing.effectiveDate &&
             isActive === existing.active &&
             canonical(input.body) === canonical(existing.body);
-          // Saving the same book again changes nothing and keeps no history.
           if (unchanged) return existing;
           if (scheduledId === undefined && savedSince(existing)) return yield* stale(code);
           yield* keepVersion(existing, input.reason?.trim() || "Updated", actor);
@@ -285,7 +276,6 @@ export class PriceBookRepo extends Context.Service<PriceBookRepo>()(
         return yield* get(code);
       }, atomic(sql));
 
-      /** Prices waiting for their day, soonest first. */
       const scheduled = Effect.fn("PriceBookRepo.scheduled")(function* (code?: string) {
         return yield* sql`
           ${waiting} WHERE ${sql.and(given(code && sql`book_code = ${code}`))}
@@ -300,7 +290,6 @@ export class PriceBookRepo extends Context.Service<PriceBookRepo>()(
         );
       });
 
-      /** Puts in the prices whose day is `day` or earlier; how many books changed. */
       const applyDue = Effect.fn("PriceBookRepo.applyDue")(function* (day: string) {
         // Taken off the waiting list first, so two runs at once never put one in twice.
         const due = yield* sql`

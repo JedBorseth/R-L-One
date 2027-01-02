@@ -30,10 +30,8 @@ export const rateChanges = (current: unknown, table: RateTable): RateTable => {
 };
 
 /**
- * Rate tables with a start date (docs/quoting.md, "Prices with a date to come"). A change saved
- * ahead waits in `quoting_rates_scheduled` as only the figures it changes, so nothing prices
- * from it before its day and a table saved meanwhile keeps its other figures; `applyDue` then
- * puts it in (`DuePrices`).
+ * docs/quoting.md, "Prices with a date to come". A change waits as only the figures it changes, so
+ * a table saved meanwhile keeps its other figures.
  */
 export class RatesSchedule extends Context.Service<RatesSchedule>()(
   "rl-one/quoting/RatesSchedule",
@@ -47,7 +45,6 @@ export class RatesSchedule extends Context.Service<RatesSchedule>()(
         FROM quoting_rates_scheduled s`;
       const missing = (id: number) => notFound("ScheduledQuotingRates", id);
 
-      /** Changes waiting for their day, soonest first. */
       const list = Effect.fn("RatesSchedule.list")(() =>
         sql`${waiting} ORDER BY s.effective_date, s.rates_key`.pipe(readScheduled),
       );
@@ -63,7 +60,6 @@ export class RatesSchedule extends Context.Service<RatesSchedule>()(
         );
       });
 
-      /** Keeps `changes` for `effectiveDate`, in place of the waiting ones they were edited from. */
       const keep = Effect.fn("RatesSchedule.keep")(function* (input: {
         readonly ratesKey: string;
         readonly effectiveDate: string;
@@ -106,7 +102,6 @@ export class RatesSchedule extends Context.Service<RatesSchedule>()(
         `.pipe(Effect.orDie);
       });
 
-      /** Puts in the changes whose day is `day` or earlier; how many went in. */
       const applyDue = Effect.fn("RatesSchedule.applyDue")(function* (day: string) {
         // Taken off the waiting list first, so two runs at once never put one in twice.
         const due = yield* sql`

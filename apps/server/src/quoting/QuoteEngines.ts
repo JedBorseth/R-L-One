@@ -20,9 +20,7 @@ const enginesOf = (registry: EngineRegistry) => {
   const keys: ReadonlySet<string> = new Set(engines.map((e) => e.ratesKey));
   return {
     engine,
-    /** Every rates key some engine reads. */
     ratesKeys: () => keys,
-    /** The rate table `ratesKey` in use: saved values merged over its engine's defaults. */
     ratesOf: (ratesKey: string, ctx: QuotingContext): unknown =>
       engines.find((e) => e.ratesKey === ratesKey)?.rates(ctx),
     /** Normalizes, prices and describes; never throws (as `runQuote`). */
@@ -41,10 +39,7 @@ const enginesOf = (registry: EngineRegistry) => {
   };
 };
 
-/**
- * The quote engines the server prices with. The live layer is the real registry
- * (`QUOTE_ENGINES`); tests provide their own with engines of known prices.
- */
+/** Tests provide their own, with engines of known prices. */
 export class QuoteEngines extends Context.Service<QuoteEngines, ReturnType<typeof enginesOf>>()(
   "rl-one/quoting/QuoteEngines",
 ) {

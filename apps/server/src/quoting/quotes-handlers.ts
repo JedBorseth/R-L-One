@@ -10,7 +10,7 @@ import { PurchasingRepo } from "../purchasing/PurchasingRepo.ts";
 import { SalesOrderLive } from "../sales/handlers.ts";
 import { actorId } from "../shared/Actor.ts";
 import { askAboutOrder, askAboutQuote } from "../shared/AskFirst.ts";
-import { shownBy } from "../shared/Contacts.ts";
+import { eachShownBy, shownBy } from "../shared/Contacts.ts";
 import { offsetPage } from "../shared/Paging.ts";
 import { needs } from "../shared/refusals.ts";
 import { SpecRepo } from "../specs/SpecRepo.ts";
@@ -27,7 +27,6 @@ import { QuoteRepo } from "./QuoteRepo.ts";
 import { QuoteSets } from "./QuoteSets.ts";
 import { QuotingSetupRepo } from "./QuotingSetupRepo.ts";
 import {
-  eachShownBy,
   redactConvertResult,
   redactQuote,
   redactQuoteEmailed,
@@ -39,11 +38,7 @@ import {
   visibleSort,
 } from "./redact.ts";
 
-/**
- * The quote services over an engine registry (`QuoteEngines`) and the Bank of Canada
- * (`BankOfCanada`), which the caller provides: the live ones below, or a test's. Requires
- * `SqlClient` and the shared services.
- */
+/** The caller provides the engines and the Bank of Canada: the live ones below, or a test's. */
 const SpecServices = SpecRepo.layer.pipe(Layer.provide(RouteOps.layer));
 
 export const QuotesServices = ConvertQuote.layer.pipe(
@@ -56,9 +51,8 @@ export const QuotesServices = ConvertQuote.layer.pipe(
   Layer.provide(KitRepo.layer.pipe(Layer.provide(SpecServices))),
   Layer.provide(SpecServices),
   Layer.provide(SalesOrderLive),
-  // Jobs the converted order sends for a board decision. Built apart (`fresh`): purchasing
-  // brings quoting settings on the live engines, which would otherwise be shared with the ones
-  // above in place of the caller's engines.
+  // Built apart (`fresh`): purchasing brings quoting settings on the live engines, which would
+  // otherwise be shared in place of the caller's.
   Layer.provide(
     Layer.fresh(
       BoardDecisions.layer.pipe(
@@ -70,7 +64,6 @@ export const QuotesServices = ConvertQuote.layer.pipe(
   ),
 );
 
-/** Quotes, quoting settings and rate tables, priced by the real engines. */
 export const QuotesLive = QuotesServices.pipe(
   Layer.provide(QuoteEngines.layer),
   Layer.provide(BankOfCanada.layerLive),
@@ -92,8 +85,7 @@ export const quotesHandlers = Effect.gen(function* () {
     updateQuotingSettings: ({ settings }) =>
       Effect.gen(function* () {
         const user = yield* CurrentUser;
-        // Staff who can't see prices were sent the pallet prices and starting margins blank:
-        // theirs say nothing.
+        // They were sent these blank: theirs say nothing.
         const { palletPrices: _, usdPalletPrice: __, startingMargins: ___, ...rest } = settings;
         const s = yield* setup.updateSettings(user.can("prices.view") ? settings : rest);
         if (settings.approval !== undefined) yield* quotes.releaseUnneeded();
@@ -125,7 +117,6 @@ export const quotesHandlers = Effect.gen(function* () {
         return { rows: rows.map((q) => redactQuoteSummary(user, q)), next };
       }),
     listQuoteFilterOptions: () => quotes.filterOptions(),
-    // No price, cost or contact on a size match: nothing to hide.
     searchQuotesBySize: (query) => quotes.searchBySize(query),
     pageQuotesBySize: (query) => offsetPage(quotes.searchBySize, query),
     summarizeQuotes: (filter) => shownBy(redactQuoteListSummary)(quotes.summarize(filter)),
@@ -134,9 +125,8 @@ export const quotesHandlers = Effect.gen(function* () {
     rateQuote: (input) => visible(quotes.rate(input)),
     createQuote: (input) => visible(quotes.create(input)),
     /**
-     * A caller without `prices.view` never saw the manual prices or the quote's selling
-     * divisor, so any they send are dropped and the saved ones kept; everything else saves as
-     * usual.
+     * They never saw the manual prices or the quote's selling divisor, so any they send are dropped
+     * and the saved ones kept.
      */
     saveQuote: (input) =>
       Effect.gen(function* () {
@@ -153,7 +143,6 @@ export const quotesHandlers = Effect.gen(function* () {
     duplicateQuote: (input) => visible(quotes.duplicate(input)),
     deleteQuote: ({ quoteNo }) => quotes.remove(quoteNo),
     sendQuote: (input) => visible(quotes.send(input)),
-    /** The quote with the record of the email just sent or tried (docs/email.md). */
     emailQuote: (input) =>
       Effect.gen(function* () {
         const { quote, emailId } = yield* quotes.email(input);
@@ -180,7 +169,6 @@ export const quotesHandlers = Effect.gen(function* () {
       ),
     getMissingRouteSteps: missingSteps.get,
     addMissingRouteSteps: missingSteps.add,
-    /** Raising the sales order as well is an order entry, so it also needs `orders.edit`. */
     convertQuote: (input) =>
       askAboutOrder(sql)(
         input.order?.addToOrderNo ?? null,

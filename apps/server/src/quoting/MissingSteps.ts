@@ -1,9 +1,9 @@
 import {
-  type AddMissingRouteStepsInput,
   itemNumber,
   MissingRouteSteps,
   type MissingStepsJob,
-  type QuoteTypeId,
+  type QuoteRpcs,
+  QuoteTypeId,
 } from "@rl-one/domain";
 import {
   type QuotingContext,
@@ -19,13 +19,16 @@ import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as Schema from "effect/Schema";
 import * as SqlClient from "effect/sql/SqlClient";
+import type * as Statement from "effect/sql/Statement";
 import { RouteOps } from "../estimating/RouteOps.ts";
-import { decodeRows } from "../estimating/sqlSupport.ts";
 import { ProductionCalendar } from "../production/Calendar.ts";
 import { noteJobChange, REPRINT, voidJobSheet } from "../production/jobChanges.ts";
 import { PlanSuggestions } from "../production/PlanSuggestions.ts";
-import { timerRunsOn } from "../production/runningTimers.ts";
+import type { Payloads } from "../shared/payload.ts";
 import { invalidState, notFound } from "../shared/refusals.ts";
+import { atomic, rowAs, rowsAs, rowsOf } from "../shared/rows.ts";
+import { oneOr } from "../shared/sqlParts.ts";
+import { JOB_STARTED } from "../specs/itemChanges.ts";
 import {
   activeMachines,
   conversionSteps,
@@ -40,19 +43,20 @@ import { placeSteps } from "./placeSteps.ts";
 import { QuoteEngines } from "./QuoteEngines.ts";
 import { QuotingSetupRepo } from "./QuotingSetupRepo.ts";
 
+type Sent = Payloads<typeof QuoteRpcs>;
+
 const VersionRow = Schema.Struct({
   versionId: Schema.Int,
-  specId: Schema.Int,
   specNo: Schema.String,
   versionNo: Schema.Int,
   archived: Schema.Boolean,
   jobNotes: Schema.String,
   internalNotes: Schema.String,
-  quoteType: Schema.NullOr(Schema.String),
+  quoteType: Schema.NullOr(QuoteTypeId),
   inputs: Schema.Unknown,
 });
 type VersionRow = typeof VersionRow.Type;
-const decodeVersions = decodeRows(VersionRow);
+const readVersions = rowsAs(VersionRow);
 
 const JobRow = Schema.Struct({
   woNo: Schema.Int,
@@ -61,12 +65,20 @@ const JobRow = Schema.Struct({
   jobNotes: Schema.String,
   started: Schema.Boolean,
 });
-const decodeJobs = decodeRows(JobRow);
+const readJobs = rowsAs(JobRow);
+const readRoute = rowsOf({ seq: Schema.Int, machineCode: Schema.String });
+const readComponents = rowsOf({ notes: Schema.String, versionId: Schema.Int });
+const readCodes = rowsOf({ code: Schema.String });
+const readId = rowAs(Schema.Struct({ id: Schema.Int }));
 
-const RouteRow = Schema.Struct({ seq: Schema.Int, machineCode: Schema.String });
-const decodeRoute = decodeRows(RouteRow);
+/** An item's route or a job's: the table of its steps, and the column and number it goes by. */
+type RouteOf = readonly [
+  ...(["spec_route_ops", "spec_version_id"] | ["job_operations", "wo_no"]),
+  id: number,
+];
 
-/** The steps of one item (the quoted item, or a piece it is a kit of), as the quote has them. */
+const LEFT_OFF = "Not on the route (no RL One machine)";
+
 interface Made {
   readonly versionId: number;
   readonly numberUp: number;
@@ -76,10 +88,8 @@ interface Made {
 const wholeUp = (n: number) => Math.max(1, Number.isFinite(n) ? Math.round(n) : 1);
 
 /**
- * The steps a quote's conversion left off the route because their rates named no RL One machine
- * (docs/quoting.md, "Steps left off the route"). They are worked out again from what the item
- * was costed on, so they go on in their quoted order with their quoted times, on the item's
- * route and on its jobs nobody has started.
+ * The steps a quote's conversion left off the route (docs/quoting.md, "Steps left off the route"),
+ * worked out again from what the item was costed on.
  */
 export class MissingSteps extends Context.Service<MissingSteps>()("rl-one/quoting/MissingSteps", {
   make: Effect.gen(function* () {
@@ -90,7 +100,7 @@ export class MissingSteps extends Context.Service<MissingSteps>()("rl-one/quotin
     const suggestions = yield* PlanSuggestions;
 
     const versionOf = Effect.fn("MissingSteps.versionOf")(function* (
-      ref: { readonly specNo: string; readonly versionNo: number },
+      ref: Sent["getMissingRouteSteps"],
       lock = false,
     ) {
       if (lock) {
@@ -99,8 +109,8 @@ export class MissingSteps extends Context.Service<MissingSteps>()("rl-one/quotin
             WHERE s.item_no = ${ref.specNo} AND v.version_no = ${ref.versionNo} FOR UPDATE OF v
           `.pipe(Effect.orDie);
       }
-      const [row] = yield* decodeVersions(sql`
-          SELECT v.id AS "versionId", s.id AS "specId", s.item_no AS "specNo",
+      return yield* sql`
+          SELECT v.id AS "versionId", s.item_no AS "specNo",
                  v.version_no AS "versionNo", s.archived, v.job_notes AS "jobNotes",
                  v.internal_notes AS "internalNotes",
                  -- What it was costed on; an item from before costings were kept, its quote.
@@ -113,53 +123,35 @@ export class MissingSteps extends Context.Service<MissingSteps>()("rl-one/quotin
             SELECT quote_type, inputs FROM quotes WHERE spec_id = s.id ORDER BY id DESC LIMIT 1
           ) q ON true
           WHERE s.item_no = ${ref.specNo} AND v.version_no = ${ref.versionNo}
-        `);
-      if (!row) {
-        return yield* notFound("Spec", itemNumber(ref.specNo, ref.versionNo));
-      }
-      return row;
+        `.pipe(readVersions, oneOr(notFound("Spec", itemNumber(ref.specNo, ref.versionNo))));
     });
 
-    /** What the engine says the item's job is; null when it cannot be worked out. */
     const draftOf = (row: VersionRow, ctx: QuotingContext): SpecDraft | null => {
       if (row.quoteType === null) return null;
-      const quoteType = row.quoteType as QuoteTypeId;
-      const run = engines.run(quoteType, row.inputs, ctx);
+      const run = engines.run(row.quoteType, row.inputs, ctx);
       const column = run.result.columns[0];
-      return column === undefined ? null : engines.toSpec(quoteType, run.inputs, column, ctx);
+      return column === undefined ? null : engines.toSpec(row.quoteType, run.inputs, column, ctx);
     };
 
     const ratesKeyOf = (row: VersionRow) =>
-      row.quoteType === null ? "" : engines.engine(row.quoteType as QuoteTypeId).ratesKey;
+      row.quoteType === null ? "" : engines.engine(row.quoteType).ratesKey;
 
-    const jobsOf = (versionIds: ReadonlyArray<number>, lock = false) =>
-      Effect.gen(function* () {
-        const where = sql`
-            p.spec_version_id = ANY (${[...versionIds]}::int[])
-            AND w.job_notes LIKE '%Not on the route (no RL One machine)%'
-          `;
-        // Locked first, then what has been done on them counted, as `JobFactory` does.
-        if (lock) {
-          yield* sql`
-              SELECT w.wo_no FROM works_orders w JOIN parts p ON p.id = w.part_id
-              WHERE ${where} ORDER BY w.wo_no FOR UPDATE OF w
-            `.pipe(Effect.orDie);
-        }
-        return yield* decodeJobs(sql`
+    /** The jobs `where`, and whether each has been started; with the notes it is read as having. */
+    const jobsWhere = (where: Statement.Fragment, jobNotes = sql`w.job_notes`) =>
+      sql`
             SELECT w.wo_no AS "woNo", w.status, w.quantity::float8 AS quantity,
-                   w.job_notes AS "jobNotes",
-                   (w.status <> 'open'
-                    OR EXISTS (SELECT 1 FROM job_operations o WHERE o.wo_no = w.wo_no
-                               AND (o.completed_at IS NOT NULL OR EXISTS (
-                                 SELECT 1 FROM production_bookings b
-                                 WHERE b.job_operation_id = o.id)))
-                    OR EXISTS (SELECT 1 FROM job_receipts r WHERE r.wo_no = w.wo_no)
-                    OR EXISTS (SELECT 1 FROM material_issues i WHERE i.wo_no = w.wo_no)
-                    OR ${sql.literal(timerRunsOn("w"))}) AS started
+                   ${jobNotes} AS "jobNotes",
+                   (${sql.literal(JOB_STARTED("w"))}
+                    OR EXISTS (SELECT 1 FROM job_operations o
+                               WHERE o.wo_no = w.wo_no AND o.completed_at IS NOT NULL)) AS started
             FROM works_orders w JOIN parts p ON p.id = w.part_id
             WHERE ${where} ORDER BY w.wo_no
-          `);
-      });
+          `.pipe(readJobs);
+
+    const jobsOf = (versionId: number) => jobsWhere(notedOn(versionId));
+    const notedOn = (versionId: number) => sql`
+            p.spec_version_id = ${versionId} AND w.job_notes LIKE ${`%${LEFT_OFF}%`}
+          `;
 
     const leftAlone = (job: typeof JobRow.Type): MissingStepsJob => ({
       woNo: job.woNo,
@@ -170,47 +162,33 @@ export class MissingSteps extends Context.Service<MissingSteps>()("rl-one/quotin
           : `It is ${job.status.replace("_", " ")}.`,
     });
 
-    /** The item's own steps and, for a kit of pieces, those of each piece's item. */
     const madeOf = Effect.fn("MissingSteps.madeOf")(function* (row: VersionRow, draft: SpecDraft) {
       const pieces = draft.kit?.pieces ?? [];
-      if (pieces.length === 0) {
-        return [
-          { versionId: row.versionId, numberUp: wholeUp(draft.numberUp), drafts: draft.route },
-        ];
-      }
-      const components = yield* sql<{ notes: string; versionId: number }>`
+      const own: Made = {
+        versionId: row.versionId,
+        numberUp: wholeUp(draft.numberUp),
+        drafts: draft.kit && pieces.length > 0 ? draft.kit.route : draft.route,
+      };
+      if (pieces.length === 0) return [own];
+      const components = yield* sql`
           SELECT c.notes, v.id AS "versionId"
           FROM spec_components c
           JOIN specs s ON s.id = c.component_spec_id
           JOIN spec_versions v ON v.spec_id = s.id AND v.version_no = s.latest_version
           WHERE c.spec_version_id = ${row.versionId} ORDER BY c.seq
-        `.pipe(Effect.orDie);
-      const made: Array<Made> = [
-        {
-          versionId: row.versionId,
-          numberUp: wholeUp(draft.numberUp),
-          drafts: draft.kit?.route ?? [],
-        },
-      ];
-      for (const p of pieces) {
+        `.pipe(readComponents);
+      const ofPieces = pieces.flatMap((p): ReadonlyArray<Made> => {
         const item = components.find((c) => c.notes === p.label);
-        if (item) {
-          made.push({
-            versionId: item.versionId,
-            numberUp: wholeUp(p.numberUp),
-            drafts: p.route,
-          });
-        }
-      }
-      return made;
+        return item
+          ? [{ versionId: item.versionId, numberUp: wholeUp(p.numberUp), drafts: p.route }]
+          : [];
+      });
+      return [own, ...ofPieces];
     });
 
-    const get = Effect.fn("MissingSteps.get")(function* (ref: {
-      readonly specNo: string;
-      readonly versionNo: number;
-    }) {
+    const get = Effect.fn("MissingSteps.get")(function* (ref: Sent["getMissingRouteSteps"]) {
       const row = yield* versionOf(ref);
-      const jobs = yield* jobsOf([row.versionId]);
+      const jobs = yield* jobsOf(row.versionId);
       const text = [row.jobNotes, ...jobs.map((j) => j.jobNotes)]
         .map(unroutedText)
         .find((t) => t !== null);
@@ -238,8 +216,8 @@ export class MissingSteps extends Context.Service<MissingSteps>()("rl-one/quotin
       });
     });
 
-    const add = Effect.fn("MissingSteps.add")(function* (input: AddMissingRouteStepsInput) {
-      yield* Effect.gen(function* () {
+    const add = Effect.fn("MissingSteps.add")(
+      function* (input: Sent["addMissingRouteSteps"]) {
         const row = yield* versionOf(input, true);
         if (row.archived) {
           return yield* invalidState(
@@ -254,7 +232,7 @@ export class MissingSteps extends Context.Service<MissingSteps>()("rl-one/quotin
         const drafted = input.noteOnly === true ? null : draftOf(row, ctx);
         const quotedLabels = (drafted?.route ?? []).map((r) => r.label);
         const off = new Set(
-          [row, ...(yield* jobsOf([row.versionId]))].flatMap((r) => [
+          [row, ...(yield* jobsOf(row.versionId))].flatMap((r) => [
             ...unroutedSteps(unroutedText(r.jobNotes) ?? "", quotedLabels).named,
           ]),
         );
@@ -266,26 +244,27 @@ export class MissingSteps extends Context.Service<MissingSteps>()("rl-one/quotin
             : yield* madeOf(row, draft);
         const stripping = yield* strippingOperation(sql);
         const processes = new Set(
-          (yield* sql<{ code: string }>`
+          (yield* sql`
               SELECT code FROM reference_codes WHERE kind = 'outside_process' AND active
-            `.pipe(Effect.orDie)).map((p) => p.code),
+            `.pipe(readCodes)).map((p) => p.code),
         );
-        const labels = (draft?.route ?? []).map((r) => r.label);
-        /** What a note is left saying once its steps are on. */
         const leftOf = (text: string): ReadonlyArray<string> => {
           if (input.noteOnly === true) return [];
-          const { named, other } = unroutedSteps(text, labels);
+          const { named, other } = unroutedSteps(text, quotedLabels);
           const off = (draft?.route ?? []).filter((r) => named.has(r.label) && !isRouted(r, known));
           return [...new Set([...off.map((r) => r.label), ...other])];
         };
 
-        /** The steps `text` names that go on a route, resolved, with their numbers. */
-        const placed = Effect.fnUntraced(function* (
+        const place = Effect.fnUntraced(function* (
+          [table, of, id]: RouteOf,
           text: string,
           item: Made,
-          route: ReadonlyArray<typeof RouteRow.Type>,
         ) {
-          const { named } = unroutedSteps(text, labels);
+          const route = yield* sql`
+              SELECT seq, machine_code AS "machineCode" FROM ${sql(table)}
+              WHERE ${sql(of)} = ${id} ORDER BY seq
+            `.pipe(readRoute);
+          const { named } = unroutedSteps(text, quotedLabels);
           const { added, renumber } = placeSteps(
             route,
             item.drafts.map((r) => ({
@@ -305,8 +284,20 @@ export class MissingSteps extends Context.Service<MissingSteps>()("rl-one/quotin
               seq,
             })),
           );
+          if (renumber.size > 0) {
+            // By way of numbers no route has: they are unique as each is saved.
+            yield* sql`
+                UPDATE ${sql(table)} o SET seq = 1000000 + x.next
+                FROM unnest(${[...renumber.keys()]}::int[], ${[...renumber.values()]}::int[])
+                  AS x(now, next)
+                WHERE o.${sql(of)} = ${id} AND o.seq = x.now
+              `;
+            yield* sql`
+                UPDATE ${sql(table)} SET seq = seq - 1000000
+                WHERE ${sql(of)} = ${id} AND seq > 1000000
+              `;
+          }
           return {
-            renumber,
             labels: steps.map((s) => s.draft.label),
             ops: ops.map((op) => ({
               ...op,
@@ -314,99 +305,65 @@ export class MissingSteps extends Context.Service<MissingSteps>()("rl-one/quotin
             })),
           };
         });
-        /** New step numbers, by way of numbers no route has: they are unique as each is saved. */
-        const renumberSteps = (
-          table: "spec_route_ops" | "job_operations",
-          of: "spec_version_id" | "wo_no",
-          id: number,
-          seqs: ReadonlyMap<number, number>,
-        ) =>
-          seqs.size === 0
-            ? Effect.void
-            : Effect.gen(function* () {
-                yield* sql`
-                    UPDATE ${sql(table)} o SET seq = 1000000 + x.next
-                    FROM unnest(${[...seqs.keys()]}::int[], ${[...seqs.values()]}::int[])
-                      AS x(now, next)
-                    WHERE o.${sql(of)} = ${id} AND o.seq = x.now
-                  `;
-                yield* sql`
-                    UPDATE ${sql(table)} SET seq = seq - 1000000
-                    WHERE ${sql(of)} = ${id} AND seq > 1000000
-                  `;
-              });
 
         const quoted = unroutedText(row.jobNotes);
         for (const item of made) {
+          const own = item.versionId === row.versionId;
           // A kit's note names its pieces' steps too.
-          const text = quoted;
-          if (text !== null) {
-            const route = yield* decodeRoute(sql`
-                SELECT seq, machine_code AS "machineCode" FROM spec_route_ops
-                WHERE spec_version_id = ${item.versionId} ORDER BY seq
-              `);
-            const { ops, renumber } = yield* placed(text, item, route);
-            yield* renumberSteps("spec_route_ops", "spec_version_id", item.versionId, renumber);
+          if (quoted !== null) {
+            const { ops } = yield* place(
+              ["spec_route_ops", "spec_version_id", item.versionId],
+              quoted,
+              item,
+            );
             for (const op of ops) {
               yield* sql`
                   INSERT INTO spec_route_ops ${sql.insert({ spec_version_id: item.versionId, ...op })}
                 `;
             }
           }
-          const own = item.versionId === row.versionId;
+          if (own) {
+            // Locked first, then what has been done on them counted, as `JobFactory` does.
+            yield* sql`
+                SELECT w.wo_no FROM works_orders w JOIN parts p ON p.id = w.part_id
+                WHERE ${notedOn(item.versionId)} ORDER BY w.wo_no FOR UPDATE OF w
+              `;
+          }
           const jobs = own
-            ? yield* jobsOf([item.versionId], true)
+            ? yield* jobsOf(item.versionId)
             : // A piece's job has no note of its own: the kit's says what it lacks.
-              text === null
+              quoted === null
               ? []
-              : yield* decodeJobs(sql`
-                    SELECT w.wo_no AS "woNo", w.status, w.quantity::float8 AS quantity,
-                           ${`Not on the route (no RL One machine): ${text}`}::text AS "jobNotes",
-                           (w.status <> 'open' OR ${sql.literal(timerRunsOn("w"))}
-                            OR EXISTS (SELECT 1 FROM job_operations o
-                                       LEFT JOIN production_bookings b ON b.job_operation_id = o.id
-                                       WHERE o.wo_no = w.wo_no
-                                         AND (o.completed_at IS NOT NULL OR b.id IS NOT NULL))
-                            OR EXISTS (SELECT 1 FROM job_receipts r WHERE r.wo_no = w.wo_no)
-                            OR EXISTS (SELECT 1 FROM material_issues i WHERE i.wo_no = w.wo_no))
-                             AS started
-                    FROM works_orders w JOIN parts p ON p.id = w.part_id
-                    WHERE p.spec_version_id = ${item.versionId}
-                    ORDER BY w.wo_no
-                  `);
+              : yield* jobsWhere(
+                  sql`p.spec_version_id = ${item.versionId}`,
+                  sql`${`${LEFT_OFF}: ${quoted}`}::text`,
+                );
           for (const job of jobs) {
             if (job.started) continue;
             const said = unroutedText(job.jobNotes) ?? "";
-            const route = yield* decodeRoute(sql`
-                SELECT seq, machine_code AS "machineCode" FROM job_operations
-                WHERE wo_no = ${job.woNo} ORDER BY seq
-              `);
-            const { ops, renumber, labels: names } = yield* placed(said, item, route);
             if (own) {
               yield* sql`
                   UPDATE works_orders SET job_notes = ${withUnrouted(job.jobNotes, leftOf(said))}
                   WHERE wo_no = ${job.woNo}
                 `;
             }
-            if (ops.length === 0) {
-              // The note it printed is gone, but nothing the floor does has changed.
-              continue;
-            }
-            yield* renumberSteps("job_operations", "wo_no", job.woNo, renumber);
+            const { ops, labels } = yield* place(["job_operations", "wo_no", job.woNo], said, item);
+            // The note it printed is gone, but nothing the floor does has changed.
+            if (ops.length === 0) continue;
             const ids: Array<number> = [];
             for (const op of ops) {
-              const [step] = yield* sql<{ id: number }>`
+              const { id } = yield* sql`
                   INSERT INTO job_operations ${sql.insert({
                     wo_no: job.woNo,
                     planned_qty: job.quantity,
                     ...op,
                   })}
                   RETURNING id
-                `;
-              ids.push(step!.id);
+                `.pipe(readId);
+              ids.push(id);
             }
             yield* suggestions.plan(job.woNo, ids);
-            const what = `${names.length === 1 ? "step" : "steps"} added: ${names.join(", ")}`;
+            const what = `${labels.length === 1 ? "step" : "steps"} added: ${labels.join(", ")}`;
             const voided = yield* voidJobSheet(sql, job.woNo, what);
             yield* noteJobChange(
               sql,
@@ -426,9 +383,10 @@ export class MissingSteps extends Context.Service<MissingSteps>()("rl-one/quotin
             `;
         }
         yield* rememberMachines(sql, engines, ctx, ratesKeyOf(row), picked, known);
-      }).pipe(sql.withTransaction, Effect.catchTag("SqlError", Effect.die));
-      return yield* get(input);
-    });
+      },
+      atomic(sql),
+      (added, input) => Effect.andThen(added, get(input)),
+    );
 
     return { get, add };
   }),

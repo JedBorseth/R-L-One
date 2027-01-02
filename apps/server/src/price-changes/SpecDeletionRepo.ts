@@ -1,16 +1,17 @@
-import { SpecDeletion, SpecDeletionCheck, SpecStatus } from "@rl-one/domain";
+import { SpecDeletion, SpecDeletionCheck, type SpecDeletionRpcs, SpecStatus } from "@rl-one/domain";
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as Schema from "effect/Schema";
 import * as SqlClient from "effect/sql/SqlClient";
-import { decodeRows } from "../estimating/sqlSupport.ts";
 import { actorId } from "../shared/Actor.ts";
+import type { Payloads } from "../shared/payload.ts";
+import { atomic, rowsAs } from "../shared/rows.ts";
 
 const CheckRow = Schema.Struct({
   specId: Schema.Int,
   specNo: Schema.String,
-  customerCode: Schema.String,
+  customerCode: SpecDeletion.fields.customerCode,
   customerName: Schema.String,
   description: Schema.String,
   status: SpecStatus,
@@ -26,18 +27,9 @@ const CheckRow = Schema.Struct({
 });
 type CheckRow = typeof CheckRow.Type;
 
-const DeletionRow = Schema.Struct({
-  id: Schema.Int,
-  specNo: Schema.String,
-  customerCode: Schema.String,
-  description: Schema.String,
-  versions: Schema.Int,
-  reason: Schema.String,
-  deletedAt: Schema.Date,
-  deletedBy: Schema.NullOr(Schema.String),
-});
+const readChecks = rowsAs(CheckRow);
+const readDeletions = rowsAs(SpecDeletion);
 
-/** Why a spec cannot be deleted; null when it can. */
 const refusalOf = (row: CheckRow): string | null => {
   if (row.orders) return "It has been ordered";
   if (row.jobs) return "It has jobs";
@@ -51,24 +43,21 @@ const refusalOf = (row: CheckRow): string | null => {
 };
 
 /**
- * Deleting specs for good (OrderlineBOX PCKs004 Delete Specifications), many at once. A spec
- * is refused while anything still uses it; a deleted one is kept in the deletion log with
- * every version's rows, who deleted it, when and why.
+ * OrderlineBOX PCKs004 Delete Specifications. A deleted spec is kept in the deletion log with every
+ * version's rows, who deleted it, when and why.
  */
 export class SpecDeletionRepo extends Context.Service<SpecDeletionRepo>()(
   "rl-one/price-changes/SpecDeletionRepo",
   {
     make: Effect.gen(function* () {
       const sql = yield* SqlClient.SqlClient;
-      const decodeChecks = decodeRows(CheckRow);
-      const decodeDeletions = decodeRows(DeletionRow);
 
       const normalise = (specNos: ReadonlyArray<string>) => [
         ...new Set(specNos.map((n) => n.trim().toUpperCase()).filter((n) => n !== "")),
       ];
 
-      const rowsOf = (specNos: ReadonlyArray<string>, lock: boolean) =>
-        decodeChecks(sql`
+      const checked = (specNos: ReadonlyArray<string>, lock: boolean) =>
+        sql`
           SELECT s.id AS "specId", s.item_no AS "specNo", s.customer_code AS "customerCode",
                  c.name AS "customerName", v.description, v.status,
                  (SELECT count(*)::int FROM spec_versions x WHERE x.spec_id = s.id) AS versions,
@@ -102,12 +91,12 @@ export class SpecDeletionRepo extends Context.Service<SpecDeletionRepo>()(
           WHERE s.item_no IN ${sql.in(specNos)}
           ORDER BY s.item_no
           ${lock ? sql`FOR UPDATE OF s` : sql``}
-        `);
+        `.pipe(readChecks);
 
       const check = Effect.fn("SpecDeletionRepo.check")(function* (specNos: ReadonlyArray<string>) {
         const wanted = normalise(specNos);
         if (wanted.length === 0) return [];
-        const rows = yield* rowsOf(wanted, false);
+        const rows = yield* checked(wanted, false);
         const found = new Map(rows.map((r) => [r.specNo, r]));
         return wanted.map((specNo) => {
           const row = found.get(specNo);
@@ -124,35 +113,21 @@ export class SpecDeletionRepo extends Context.Service<SpecDeletionRepo>()(
             });
           }
           const refusal = refusalOf(row);
-          return new SpecDeletionCheck({
-            specNo: row.specNo,
-            customerCode: row.customerCode,
-            customerName: row.customerName,
-            description: row.description,
-            status: row.status,
-            versions: row.versions,
-            deletable: refusal === null,
-            refusal,
-          });
+          return new SpecDeletionCheck({ ...row, deletable: refusal === null, refusal });
         });
       });
 
-      const remove = Effect.fn("SpecDeletionRepo.remove")(function* (input: {
-        readonly specNos: ReadonlyArray<string>;
-        readonly reason: string;
-      }) {
+      const remove = Effect.fn("SpecDeletionRepo.remove")(function* (
+        input: Payloads<typeof SpecDeletionRpcs>["deleteSpecs"],
+      ) {
         const wanted = normalise(input.specNos);
         const reason = input.reason.trim();
         if (wanted.length === 0 || reason === "") return [];
         const by = yield* actorId;
-        return yield* sql
-          .withTransaction(
-            Effect.gen(function* () {
-              const rows = (yield* rowsOf(wanted, true)).filter((r) => refusalOf(r) === null);
-              const deleted: Array<string> = [];
-              for (const row of rows) {
-                // Every version with its breaks, route, charges and costing, as it was.
-                yield* sql`
+        return yield* Effect.gen(function* () {
+          const rows = (yield* checked(wanted, true)).filter((r) => refusalOf(r) === null);
+          for (const row of rows) {
+            yield* sql`
                   INSERT INTO spec_deletions
                     (item_no, customer_code, description, versions, snapshot, reason, deleted_by)
                   SELECT ${row.specNo}, ${row.customerCode}, ${row.description}, ${row.versions},
@@ -184,33 +159,29 @@ export class SpecDeletionRepo extends Context.Service<SpecDeletionRepo>()(
                          ${reason}, ${by}
                   FROM specs s WHERE s.id = ${row.specId}
                 `;
-                yield* sql`UPDATE crm_tasks SET spec_id = NULL WHERE spec_id = ${row.specId}`;
-                yield* sql`
+            yield* sql`UPDATE crm_tasks SET spec_id = NULL WHERE spec_id = ${row.specId}`;
+            yield* sql`
                   UPDATE spec_events SET other_spec_id = NULL WHERE other_spec_id = ${row.specId}
                 `;
-                yield* sql`DELETE FROM spec_events WHERE spec_id = ${row.specId}`;
-                yield* sql`DELETE FROM spec_samples WHERE spec_id = ${row.specId}`;
-                yield* sql`DELETE FROM spec_versions WHERE spec_id = ${row.specId}`;
-                yield* sql`DELETE FROM specs WHERE id = ${row.specId}`;
-                deleted.push(row.specNo);
-              }
-              return deleted;
-            }),
-          )
-          .pipe(Effect.orDie);
+            yield* sql`DELETE FROM spec_events WHERE spec_id = ${row.specId}`;
+            yield* sql`DELETE FROM spec_samples WHERE spec_id = ${row.specId}`;
+            yield* sql`DELETE FROM spec_versions WHERE spec_id = ${row.specId}`;
+            yield* sql`DELETE FROM specs WHERE id = ${row.specId}`;
+          }
+          return rows.map((row) => row.specNo);
+        }).pipe(atomic(sql));
       });
 
-      const list = Effect.fn("SpecDeletionRepo.list")(function* () {
-        const rows = yield* decodeDeletions(sql`
+      const list = Effect.fn("SpecDeletionRepo.list")(() =>
+        sql`
           SELECT d.id, d.item_no AS "specNo", d.customer_code AS "customerCode", d.description,
                  d.versions, d.reason, d.deleted_at AS "deletedAt",
                  said_by(u.name, d.via_ai) AS "deletedBy"
           FROM spec_deletions d LEFT JOIN auth_user u ON u.id = d.deleted_by
           ORDER BY d.deleted_at DESC, d.id DESC
           LIMIT 200
-        `);
-        return rows.map((r) => new SpecDeletion(r));
-      });
+        `.pipe(readDeletions),
+      );
 
       return { check, remove, list };
     }),

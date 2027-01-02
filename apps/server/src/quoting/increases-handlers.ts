@@ -12,7 +12,6 @@ const redactImpact = (user: StaffUser, impact: PriceIncreaseImpact) =>
     ? impact
     : new PriceIncreaseImpact({ ...impact, boardCostIncrease: null, tierLabels: [], grades: [] });
 
-/** Price increases (docs/quoting.md). Requires `SqlClient`. */
 export const IncreasesLive = Layer.merge(PriceIncreaseRepo.layer, OpenOrderIncreases.layer);
 
 export const increasesHandlers = Effect.gen(function* () {

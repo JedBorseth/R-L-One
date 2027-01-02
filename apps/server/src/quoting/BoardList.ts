@@ -39,7 +39,6 @@ const readSuppliers = rowsOf({ name: Schema.String, inactive: Schema.Boolean });
 const readSupplierMoney = rowsOf({ name: Schema.String, currencyCode: Schema.String });
 const readCodes = rowsOf({ code: Schema.String });
 
-/** A supplier's answer for board sheets of a grade, to be kept as its price. */
 export interface AnsweredBoardPrice {
   readonly supplierCode: string;
   readonly materialId: number;
@@ -47,15 +46,12 @@ export interface AnsweredBoardPrice {
   readonly fluteCode: string | null;
   readonly width16ths: number;
   readonly length16ths: number;
-  /** The order it was given for, ft². */
   readonly ft2: number;
   /** In the supplier's currency. */
   readonly perMsf: number;
-  /** Why the price changed, in the history. */
   readonly reason: string;
 }
 
-/** What keeping an answer changes: the prices orders of its size start from, now and then. */
 export interface KeptBoardPrice {
   readonly orders: string;
   readonly buyingNow: number | null;
@@ -68,10 +64,9 @@ export interface KeptBoardPrice {
 const ft2Text = (n: number) => Math.round(n).toLocaleString("en-CA");
 
 /**
- * "Also add it to the board list for everyone" (docs/quoting.md, "A board that isn't listed").
- * One board is three records: the grade (`materials`, what items are made of), the supplier's
- * price for it (`supplier_materials`, what purchasing buys at) and a row in the supplier's
- * price book (what quotes price from). Each goes through its own repo, in one transaction.
+ * docs/quoting.md, "A board that isn't listed". One board is three records: the grade
+ * (`materials`), the supplier's price purchasing buys at (`supplier_materials`) and a row in the
+ * price book quotes price from.
  */
 export class BoardList extends Context.Service<BoardList>()("rl-one/quoting/BoardList", {
   make: Effect.gen(function* () {
@@ -84,7 +79,7 @@ export class BoardList extends Context.Service<BoardList>()("rl-one/quoting/Boar
       Effect.orDie,
     );
 
-    /** Holds the supplier's books, so an edit on Setup › Board prices isn't overwritten. */
+    /** So an edit on Setup › Board prices isn't overwritten. */
     const holdBooks = (supplierCode: string) =>
       sql`
         SELECT code FROM board_price_books
@@ -94,14 +89,12 @@ export class BoardList extends Context.Service<BoardList>()("rl-one/quoting/Boar
     const booksOf = (supplierCode: string) =>
       Effect.map(books.list(false), (all) => all.filter((b) => b.supplierCode === supplierCode));
 
-    /** What purchasing keeps of the supplier's price for a grade, inactive or not. */
     const ownPrice = (materialId: number, supplierCode: string) =>
       Effect.map(
         estimating.listSupplierMaterials({ materialId, supplierCode, includeInactive: true }),
         ([own]) => own,
       );
 
-    /** The grade for this board, made when the board list has none. */
     const ensureMaterial = Effect.fn("BoardList.ensureMaterial")(function* (
       input: AddBoardInput,
       flute: string,
@@ -110,8 +103,8 @@ export class BoardList extends Context.Service<BoardList>()("rl-one/quoting/Boar
         isBoardMaterial(input, m.grade, m.fluteCode),
       );
       const found = same.find((m) => m.active);
-      // A grade without a make-up takes the quote's; one with its own keeps it, and the
-      // quote's board carries the quote's to the item instead.
+      // A grade with its own make-up keeps it, and the quote's board carries the quote's to the
+      // item instead.
       if (found && input.combination !== undefined && found.boardCombination === null) {
         return yield* estimating
           .updateMaterial({ id: found.id, boardCombination: input.combination })
@@ -127,7 +120,6 @@ export class BoardList extends Context.Service<BoardList>()("rl-one/quoting/Boar
       return yield* estimating
         .createMaterial({
           grade: boardMaterialName(input),
-          // A flute RL One has no record of is still read from the grade's name.
           fluteCode: known.length > 0 ? flute : null,
           boardType: input.wall === "DW" ? "double" : "single",
           ect: input.ect,
@@ -159,7 +151,6 @@ export class BoardList extends Context.Service<BoardList>()("rl-one/quoting/Boar
         .pipe(Effect.catchTag("NotFound", Effect.die));
     });
 
-    /** A free price book code for a supplier: its own code, else that with a number. */
     const freeBookCode = Effect.fn("BoardList.freeBookCode")(function* (supplierCode: string) {
       const taken = new Set((yield* books.list(true)).map((b) => b.code));
       if (!taken.has(supplierCode)) return supplierCode;
@@ -174,7 +165,6 @@ export class BoardList extends Context.Service<BoardList>()("rl-one/quoting/Boar
     const saveBook = (...args: Parameters<typeof books.upsert>) =>
       books.upsert(...args).pipe(Effect.catchTag("InvalidState", Effect.die));
 
-    /** The supplier's first price list, with this board on it. */
     const startBook = Effect.fnUntraced(function* (
       board: AddBoardInput,
       name: string,
@@ -227,7 +217,6 @@ export class BoardList extends Context.Service<BoardList>()("rl-one/quoting/Boar
       return yield* startBook(input, supplierName, actor);
     });
 
-    /** `actor` is the auth_user id stamped on the price book. */
     const add = Effect.fn("BoardList.add")(function* (raw: AddBoardInput, actor: string | null) {
       const flute = raw.flute.trim().toUpperCase();
       const input: AddBoardInput = { ...raw, flute };
@@ -264,10 +253,8 @@ export class BoardList extends Context.Service<BoardList>()("rl-one/quoting/Boar
     });
 
     /**
-     * Keeps a supplier's answer to a quote request as its price for orders of that size: in the
-     * prices purchasing keeps for the grade, and on the supplier's price book, which quotes are
-     * priced from (and purchasing too, for a grade it keeps no prices of its own for). With
-     * `save` false it only says what would change.
+     * In the prices purchasing keeps for the grade, and on the supplier's price book. With `save`
+     * false it only says what would change.
      */
     const keepAnswer = Effect.fn("BoardList.keepAnswer")(function* (
       input: AnsweredBoardPrice,
@@ -322,7 +309,6 @@ export class BoardList extends Context.Service<BoardList>()("rl-one/quoting/Boar
         return now.ok ? now.perMSF : null;
       };
 
-      // The price list quotes are priced from.
       const lists = yield* booksOf(input.supplierCode);
       const book = lists.find((b) => b.currency === currency && b.body.tiers.length > 0);
       let quotingNow: number | null = null;
@@ -361,7 +347,6 @@ export class BoardList extends Context.Service<BoardList>()("rl-one/quoting/Boar
         }
       }
 
-      // What purchasing orders at: its own prices for the grade, else the price list.
       const ownBands = (own?.bands ?? []).flatMap((b) =>
         b.pricePerMsf === null ? [] : [{ ...b, pricePerMsf: b.pricePerMsf }],
       );

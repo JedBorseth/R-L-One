@@ -16,13 +16,12 @@ import { atomic, rowAs, rowsAs, rowsOf } from "../shared/rows.ts";
 import { SECOND_PRICE } from "./secondPrice.ts";
 
 /**
- * What part `pq` sells at break `b`: its second price when the customer's copy gives only that
- * one (a partition shipped the other way), else its own.
+ * Its second price when the customer's copy gives only that one (a partition shipped the other
+ * way).
  */
 const SOLD_PRICE = `CASE WHEN pq.copy_prices = 'other' THEN ${SECOND_PRICE("pq", "b")}
   ELSE b.unit_price END`;
 
-/** The parts of set `s`, as a JSON column: `QuoteSetPart`s in order. */
 const PARTS_JSON = jsonRows(
   `SELECT sp.seq, pq.quote_no AS "quoteNo", pq.reference, pq.quote_type AS "quoteType", pq.title,
           pq.description, pq.status, sp.per_set AS "perSet",
@@ -43,7 +42,6 @@ const PARTS_JSON = jsonRows(
   "x.seq",
 );
 
-/** The multi-part quote that quote `q` is in, as a JSON column; null on its own. */
 export const QUOTE_SET_JSON = `(
   SELECT json_build_object('id', s.id, 'name', s.name, 'priceBy', s.price_by, 'parts', ${PARTS_JSON})
   FROM quote_set_parts mine JOIN quote_sets s ON s.id = mine.set_id
@@ -70,10 +68,7 @@ const readParts = rowsAs(PartRow);
 const readSets = rowsOf({ id: Schema.Int, name: Schema.String, priceBy: Schema.String });
 const readSet = rowAs(QuoteSet);
 
-/**
- * Multi-part quotes (domain QuoteSet.ts): one customer's quotes sold together as parts A, B, C.
- * Each part stays a quote of its own, with its own number, approval and item.
- */
+/** Each part stays a quote of its own, with its own number, approval and item. */
 export class QuoteSets extends Context.Service<QuoteSets>()("rl-one/quoting/QuoteSets", {
   make: Effect.gen(function* () {
     const sql = yield* SqlClient.SqlClient;
@@ -192,7 +187,6 @@ export class QuoteSets extends Context.Service<QuoteSets>()("rl-one/quoting/Quot
       return yield* get(id);
     }, atomic(sql));
 
-    /** Takes the set apart; its quotes stay. */
     const remove = Effect.fn("QuoteSets.remove")(function* (id: number) {
       const { parts } = yield* lockSet(id);
       yield* refuseSent(parts);

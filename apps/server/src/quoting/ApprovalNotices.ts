@@ -20,7 +20,6 @@ import {
   readApprovalRules,
 } from "./approval.ts";
 
-/** What the notices say of a quote. */
 interface NoticeQuote {
   readonly quoteNo: number;
   readonly reference: string;
@@ -35,10 +34,8 @@ const readWaiting = rowsOf({
 });
 const readUsers = rowsOf({ userId: Schema.String });
 
-/** The most quotes a reminder names. */
 const NAMED = 4;
 
-/** Quotes → Needs my approval. */
 const QUEUE_PATH = "/quotes?tab=approval";
 
 const recordOf = (quote: NoticeQuote) => ({
@@ -49,7 +46,6 @@ const recordOf = (quote: NoticeQuote) => ({
   commentId: null,
 });
 
-/** The notice to each of `people` of what `user` did to `quote`. */
 const noticesFrom = (
   user: StaffUser,
   quote: NoticeQuote,
@@ -67,10 +63,8 @@ const noticesFrom = (
   }));
 
 /**
- * Quote approvals on the bell (docs/notifications.md, "Quote approvals"): the approvers hear of
- * a quote submitted to them, and each working morning of those still waiting; whoever wrote,
- * priced or submitted it hears the answer. A quote that leaves approval, or gets an answer,
- * takes its unread notices back (`quote_approval_notices_follow`, in the database).
+ * docs/notifications.md, "Quote approvals". A quote that leaves approval, or gets an answer, takes
+ * its unread notices back (`quote_approval_notices_follow`, in the database).
  */
 export class ApprovalNotices extends Context.Service<ApprovalNotices>()(
   "rl-one/quoting/ApprovalNotices",
@@ -83,7 +77,6 @@ export class ApprovalNotices extends Context.Service<ApprovalNotices>()(
       const waitedFor = (rules: ApprovalRules) =>
         rules.approvers.length === 0 ? Effect.succeed([]) : approversUnder(sql, rules);
 
-      /** Tells everyone who can approve `quote` that the signed-in user submitted it. */
       const submitted = Effect.fn("ApprovalNotices.submitted")(function* (
         quote: NoticeQuote,
         rules: ApprovalRules,
@@ -109,16 +102,10 @@ export class ApprovalNotices extends Context.Service<ApprovalNotices>()(
         yield* notifications.notify(noticesFrom(user, quote, kind, openers, what));
       });
 
-      /**
-       * Tells `people` (user ids; repeats and nulls are fine) what became of their quote's
-       * approval: "Approved by ZZ Mike". Not the signed-in user, nor anyone who can't open quotes.
-       */
+      /** Not the signed-in user, nor anyone who can't open quotes. */
       const answered = (quote: NoticeQuote, people: ReadonlyArray<string | null>, what: string) =>
         tell("approval", quote, people, what);
-      /**
-       * Tells whoever logged the request `quote` answers that a colleague has priced it. News of
-       * its own, not of the approval: submitting or approving the quote doesn't take it back.
-       */
+      /** News of its own: submitting or approving the quote doesn't take it back. */
       const priced = (quote: NoticeQuote, asker: string | null, what: string) =>
         tell("request", quote, [asker], what);
 
@@ -128,10 +115,7 @@ export class ApprovalNotices extends Context.Service<ApprovalNotices>()(
       /** The reminders: nobody's doing, unlike a submission or an answer. */
       const reminders = sql`n.kind = 'approval' AND n.actor_id IS NULL`;
 
-      /**
-       * Reminds each approver, once a day, of the quotes submitted before today that still wait:
-       * one notification for them all, in place of the last one they did not read.
-       */
+      /** One notification for them all, in place of the last one they did not read. */
       const remindWaiting = Effect.gen(function* () {
         // One run at a time, so two at once can't both remind.
         yield* sql`SELECT pg_advisory_xact_lock(hashtext('quote_approval.reminders'))`;

@@ -9,16 +9,10 @@ import * as SqlClient from "effect/sql/SqlClient";
 import { rowsOf } from "../shared/rows.ts";
 
 /**
- * Stock sheets on quotes (docs/quoting.md, "Stock sheets"; rl-erp round 21): the full stock
- * sheets with free stock whose board grade matches a quote's board.
- *
- * Full sheets are active board parts flagged as stock board (`is_stock_board`); board bought
- * for one job, and anything else not flagged, is left out. Grades are free text in RL One, so
- * the rows are read here and matched with the domain's `parseStockGrade` / `stockBoardMatches`
- * (a few dozen stock sizes; no need to match in SQL).
- *
- * A sheet's cost is what the free pallets cost on average, else the part's sheet cost, as the
- * board decision's stock sheets have it; the handler keeps it from staff who may not see it.
+ * docs/quoting.md, "Stock sheets". Board bought for one job, and anything else not flagged
+ * `is_stock_board`, is left out. Grades are free text, so rows are matched with the domain's
+ * `stockBoardMatches` here: a few dozen stock sizes. A sheet costs what the free pallets cost on
+ * average, else the part's sheet cost.
  */
 
 const readSheets = rowsOf({

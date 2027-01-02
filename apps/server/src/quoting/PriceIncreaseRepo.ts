@@ -20,6 +20,7 @@ import * as Layer from "effect/Layer";
 import * as Schema from "effect/Schema";
 import * as Struct from "effect/Struct";
 import * as SqlClient from "effect/sql/SqlClient";
+import { insertRows } from "../estimating/sqlSupport.ts";
 import { accountCurrency, HOME_CURRENCY, piecePriceIn } from "../sales/currency.ts";
 import { actorId } from "../shared/Actor.ts";
 import { invalid, invalidState, notFound } from "../shared/refusals.ts";
@@ -27,37 +28,19 @@ import { atomic, rowAs, rowsAs, rowsOf } from "../shared/rows.ts";
 import { given, oneOr } from "../shared/sqlParts.ts";
 
 /**
- * Price increases (docs/quoting.md, rl-erp `legacy/js/modules/increases.js`, CONTRACT-8;
- * programs PCKm004 and PCKs005), done rl-erp's way.
- *
- * - A **supplier increase** raises one board price book by a %: grade prices (and their KSM
- *   reference prices), adders and small-sheet size adders; per-order set-up charges only with
- *   `includeSetup`; % surcharges never. `recordOnly` records an increase the list already has:
- *   it counts in the impact check without touching the book. One applied before its effective
- *   date is approved but leaves its book alone (`book_pending`); `applyDue` raises the book on
- *   the day, from the prices it has by then.
- * - A **customer increase** raises each covered customer's current selling prices: the quantity
- *   breaks of the newest live or approved version of every unarchived spec, and the bands of
- *   their live customer prices. A newer version still being worked on has each break raised that
- *   is at the price on sale; one priced again since is left as it is. `recordOnly` records one
- *   the prices already include, such as one from before RL One: it changes no price, sends no
- *   letter, takes no part in the date order below, and counts in the increases since a quote or
- *   a last order (`customerIncreasesSince`).
- *
- * Every changed price is kept in `price_increase_changes`, so undo restores exactly what was
- * there. Undo refuses when any of those prices has changed since, which also covers a later
- * increase on the same prices. A version or copy made after the increase carries its changes
- * (`SpecRepo.copyIncreases`), so undo puts that back too.
- *
- * Approving a customer increase (`apply`) writes the new prices at once, whenever it takes
- * effect (go-live questionnaire Q7): order entry reads prices through the `price_on` SQL
- * function, which gives the old price to an order dated before the effective date. What such an
- * order has not shipped by then bills the new price (`OpenOrderIncreases`). `price_on` reads
- * increases in date order, so none is approved with an effective date before another approved one
- * for the same customer.
+ * Price increases (docs/quoting.md; OrderlineBOX PCKm004 and PCKs005). A **supplier increase**
+ * raises a board price book by a %; one applied before its day leaves the book alone
+ * (`book_pending`) until `applyDue` raises it, from the prices it has by then. A **customer
+ * increase** raises the breaks of the version on sale (with those of a newer one still at that
+ * price) and the live customer prices. `recordOnly` records one the prices already include: it
+ * changes no price, sends no letter and takes no part in the date order below. Every changed price
+ * is kept in `price_increase_changes`, so undo restores exactly what was there, and refuses when
+ * any has changed since. A version or copy made after the increase carries its changes
+ * (`SpecRepo.copyIncreases`). A customer increase writes the new prices at once, whenever it takes
+ * effect: `price_on` gives the old price to an order dated before then, and reads increases in date
+ * order, so none is approved with a date before another approved one for the same customer.
  */
 
-/** Percentages outside this are a typo (rl-erp refuses them too). */
 const pctProblem = (pct: number, what: string): string | null =>
   !Number.isFinite(pct) || pct <= -50 || pct > 100
     ? `${what}: ${pct}% looks wrong; enter a number like 8.95`
@@ -65,16 +48,12 @@ const pctProblem = (pct: number, what: string): string | null =>
 
 const differs = (a: number, b: number) => Math.abs(a - b) > 1e-9;
 
-/**
- * A raised grade price, to 4 dp or to a whole unit of the book's currency. It is the 4 dp value
- * that is rounded, so 105.00000001 from float maths does not go up to 106.
- */
+/** It is the 4 dp value that is rounded, so 105.00000001 from float maths does not go up to 106. */
 const ROUND = { none: (v: number) => v, nearest: Math.round, up: Math.ceil, down: Math.floor };
 
 /**
- * A price book body with its prices raised by `defaultPct` %; of `gradeIds` alone when there are
- * any, and then adders, size adders and set-ups stay. Works on the raw JSON so every key the
- * book carries survives.
+ * Of `gradeIds` alone when there are any, and then adders, size adders and set-ups stay. Works on
+ * the raw JSON so every key the book carries survives.
  */
 export const raiseBookBody = (
   body: unknown,
@@ -114,10 +93,9 @@ const perManySql = (price: string) =>
   `CASE WHEN ${price} < 10 THEN round(${price}, 3) ELSE round(${price}, 2) END`;
 
 /**
- * A price per piece, raised by `c.pct` and rounded as the price staff and the customer read, per
- * the item's price unit: a price each like `roundUnitPrice` (common.ts), to 3 dp. Rounding the piece instead
- * moved a price per 1,000 a dollar at a time ($10.40 + 4% was $11.00). A lot price is a sum of
- * money for `quantity`, so to the cent.
+ * Rounded as the price staff and the customer read, per the item's price unit: rounding the piece
+ * instead moved a price per 1,000 a dollar at a time. A lot price is a sum of money for `quantity`,
+ * so to the cent.
  */
 const raisedSql = (price: string, unitCode: string, quantity: string) => {
   const raised = `(${price} * (1 + c.pct / 100))`;
@@ -128,11 +106,9 @@ const raisedSql = (price: string, unitCode: string, quantity: string) => {
            FROM (SELECT unit_per(${unitCode}) AS per) u)`;
 };
 
-/** What a break of version `version` goes up to. */
 const raisedBreak = (version: string) =>
   raisedSql("b.price_each", `${version}.price_unit_code`, "b.quantity");
 
-/** What a band goes up to, at the price unit of its part's item, else the part's own. */
 const RAISED_BAND = raisedSql(
   "bd.price_each",
   `(SELECT coalesce(bv.price_unit_code, bp.unit_code) FROM parts bp
@@ -141,7 +117,6 @@ const RAISED_BAND = raisedSql(
   "bd.from_qty",
 );
 
-/** What an increase is when its draft does not say. */
 const UNLIMITED = {
   bookCode: null,
   includeSetup: false,
@@ -159,7 +134,7 @@ const UNLIMITED = {
 } satisfies Partial<PriceIncreaseDraft>;
 const SUPPLIER_LIMITS = ["bookCode", "includeSetup", "gradeIds", "rounding"] as const;
 
-/** What a draft says, however it was sent, to tell whether two are the same. */
+/** To tell whether two drafts are the same. */
 const draftKey = (draft: PriceIncreaseDraft) => {
   const d = { ...UNLIMITED, recordOnly: false, notes: "", ...draft };
   return JSON.stringify([
@@ -187,7 +162,6 @@ const draftKey = (draft: PriceIncreaseDraft) => {
   ]);
 };
 
-/** An increase without its customers, and what was said and done about it. */
 const Header = Schema.Struct(
   Struct.omit(PriceIncrease.fields, [
     "notes",
@@ -257,7 +231,6 @@ const readLetterHeads = rowsOf(
 );
 const readLetterItems = rowsAs(LetterItemRow);
 
-/** The grade rows of a raw book body, as far as an increase needs them. */
 const gradeRows = (body: unknown) =>
   (isRecord(body) && Array.isArray(body.grades) ? body.grades : []).filter(isRecord).map((g) => ({
     id: typeof g.id === "string" ? g.id : "",
@@ -267,19 +240,16 @@ const gradeRows = (body: unknown) =>
       : [],
   }));
 
-/** The tier labels of a raw book body. */
 const tierLabelsOf = (body: unknown) =>
   (isRecord(body) && Array.isArray(body.tiers) ? body.tiers : [])
     .filter(isRecord)
     .map((t) => (typeof t.label === "string" ? t.label : String(t.key ?? "")));
 
 /**
- * Which of a customer's raised prices their letter lists: the ones their orders are priced at
- * (docs/sales.md, "How a line is priced"). Every quantity break of an item, since an order for
- * that quantity takes it whatever the price list says, and the price list where it says something
- * more. The list a first order starts holds that one break's price for every quantity, so on its
- * own it would tell the customer the wrong price for the others. An account's own list in US
- * dollars comes before the breaks, so it replaces those it covers.
+ * The ones their orders are priced at (docs/sales.md, "How a line is priced"): every quantity
+ * break, and the price list where it says something more. The list a first order starts holds that
+ * one break's price for every quantity, so on its own it would tell the customer the wrong price
+ * for the others. An account's own list in US dollars comes before the breaks.
  */
 const lettered = (items: ReadonlyArray<LetterItem>, accountCurrency: string) => {
   const ownBands = items.filter(
@@ -337,7 +307,6 @@ export class PriceIncreaseRepo extends Context.Service<PriceIncreaseRepo>()(
           oneOr(notFound("PriceIncrease", id)),
         );
 
-      /** The increase's own columns; locked until the transaction ends with `FOR UPDATE`. */
       const headerOf = (id: number, lock = sql``) =>
         sql`${headers} WHERE pi.id = ${id} ${lock}`.pipe(
           readHeaders,
@@ -355,9 +324,8 @@ export class PriceIncreaseRepo extends Context.Service<PriceIncreaseRepo>()(
         );
 
       /**
-       * Joins the version `v` of spec `s` an increase goes by: the newest that can be ordered,
-       * which order entry sells while a newer one is worked on, else the latest. An increase
-       * of pending specs goes by the latest.
+       * The newest version that can be ordered, which order entry sells while a newer one is worked
+       * on, else the latest. An increase of pending specs goes by the latest.
        */
       const joinVersion = (h: Header) =>
         h.specStatus === "pending"
@@ -367,10 +335,7 @@ export class PriceIncreaseRepo extends Context.Service<PriceIncreaseRepo>()(
               ORDER BY o.status IN ('approved', 'live') DESC, o.version_no DESC LIMIT 1
             ) v ON true`;
 
-      /**
-       * The limits on the specs a customer increase raises, for a spec `s` and its version
-       * `v` (`joinVersion`), without the status limit (OrderlineBOX PCKm004).
-       */
+      /** Without the status limit. */
       const specLimits = (h: Header) =>
         sql.and(
           given(
@@ -388,10 +353,7 @@ export class PriceIncreaseRepo extends Context.Service<PriceIncreaseRepo>()(
           ),
         );
 
-      /**
-       * Whether the increase leaves spec `s` alone at its version `v`: the item is on the list,
-       * or its board (a supplier's grade or a stock board) is of a grade on it.
-       */
+      /** The item is on the list, or its board is of a grade on it. */
       const excluded = (h: Header) =>
         sql.or([
           h.excludeItems.length === 0 ? sql`false` : sql`s.item_no IN ${sql.in(h.excludeItems)}`,
@@ -405,7 +367,6 @@ export class PriceIncreaseRepo extends Context.Service<PriceIncreaseRepo>()(
                                             WHERE bd.id = v.stock_board_part_id)))`,
         ]);
 
-      /** The spec statuses a customer increase raises the quoted breaks of. */
       const statusScope = (h: Header) =>
         h.specStatus === "live"
           ? sql`v.status = 'live'`
@@ -413,7 +374,6 @@ export class PriceIncreaseRepo extends Context.Service<PriceIncreaseRepo>()(
             ? sql`v.status IN ('pending', 'unapproved')`
             : sql`v.status IN ('live', 'approved')`;
 
-      /** Every limit on the specs whose quantity breaks a customer increase raises. */
       const specScope = (h: Header) =>
         sql`(${statusScope(h)} AND ${specLimits(h)} AND NOT ${excluded(h)})`;
 
@@ -425,11 +385,8 @@ export class PriceIncreaseRepo extends Context.Service<PriceIncreaseRepo>()(
         h.specStatus !== "current";
 
       /**
-       * Which live customer price lists `cp` a customer increase raises. With no limits, every
-       * one (as before). With any, only those whose part's spec passes them: a pending-only
-       * increase raises no list (pending specs have never been ordered), a live-only one those
-       * of specs whose version on sale is live, and a list for a part with no spec is left
-       * alone. A list for an item or material left out is never raised.
+       * With no limits, every live list; with any, only those whose part's spec passes them, so a
+       * pending-only increase raises none (pending specs have never been ordered).
        */
       const bandScope = (h: Header) => sql`(${bandLimits(h)} AND NOT ${bandExcluded(h)})`;
 
@@ -473,7 +430,6 @@ export class PriceIncreaseRepo extends Context.Service<PriceIncreaseRepo>()(
         `.pipe(readIncreases);
       });
 
-      /** Refuses the first of `wanted` that `column` of `table` does not hold. */
       const requireAll = Effect.fnUntraced(function* (
         field: string,
         [table, column]: readonly [table: string, column: string],
@@ -494,7 +450,6 @@ export class PriceIncreaseRepo extends Context.Service<PriceIncreaseRepo>()(
         const defaultProblem = pctProblem(input.defaultPct, "Increase");
         if (defaultProblem) return yield* invalid(defaultProblem);
         const supplier = input.kind === "supplier";
-        // A supplier's has no limits of a customer's, nor the other way round.
         const draft = {
           ...UNLIMITED,
           ...(supplier ? Struct.pick(input, SUPPLIER_LIMITS) : Struct.omit(input, SUPPLIER_LIMITS)),
@@ -592,8 +547,7 @@ export class PriceIncreaseRepo extends Context.Service<PriceIncreaseRepo>()(
                 "An applied increase cannot be changed; undo it first",
               );
             }
-            // Somebody else saved the draft since this one was opened: refuse to undo that,
-            // unless it is this same save sent again after a lost answer.
+            // Unless it is this same save sent again after a lost answer.
             if (input.seen !== undefined) {
               const now = draftKey(yield* byId(id));
               if (now !== draftKey(input.seen) && now !== draftKey(input)) {
@@ -612,15 +566,13 @@ export class PriceIncreaseRepo extends Context.Service<PriceIncreaseRepo>()(
             `.pipe(readIds);
             id = row!.id;
           }
-          const rows: ReadonlyArray<Record<string, unknown>> = customers.map((c) => ({
+          const rows = customers.map((c) => ({
             increase_id: id,
             customer_code: c.customerCode,
             pct: c.pct,
             reason: differs(c.pct, input.defaultPct) ? c.reason.trim() : "",
           }));
-          if (Arr.isReadonlyArrayNonEmpty(rows)) {
-            yield* sql`INSERT INTO price_increase_customers ${sql.insert(rows)}`;
-          }
+          yield* insertRows(sql, "price_increase_customers", rows);
           return id;
         });
         return yield* saving.pipe(atomic(sql), Effect.flatMap(byId));
@@ -640,8 +592,7 @@ export class PriceIncreaseRepo extends Context.Service<PriceIncreaseRepo>()(
       );
 
       /**
-       * Board bought per supplier in the last 12 months, CAD: goods received on board purchase
-       * orders, valued at the order line's price (per MSF, per ton or per unit, less discount), US$
+       * Goods received in the last 12 months, CAD, at the order line's price less discount, US$
        * orders at the quoting FX rate.
        */
       const boardSpend = (fx: number, supplierCode?: string) =>
@@ -669,11 +620,9 @@ export class PriceIncreaseRepo extends Context.Service<PriceIncreaseRepo>()(
         );
 
       /**
-       * The board cost a customer increase answers. Method (rl-erp's impact check, on RL One's
-       * data): the supplier increases applied or recorded (`recordOnly`) with an effective date
-       * after the last customer increase applied before this one (or, with none, in the last
-       * 12 months) up to this one's effective date (or today, if later), compounded per
-       * supplier, times what that supplier's board cost us in the last 12 months.
+       * The supplier increases dated after the last customer increase applied before this one (or,
+       * with none, in the last 12 months) up to this one's date (or today, if later), compounded
+       * per supplier, times what that supplier's board cost us in the last 12 months.
        */
       const boardCostIncrease = Effect.fnUntraced(function* (h: Header, fx: number) {
         if (h.kind === "supplier") {
@@ -709,9 +658,8 @@ export class PriceIncreaseRepo extends Context.Service<PriceIncreaseRepo>()(
       });
 
       /**
-       * A supplier increase's grade prices before and after: for a draft, what applying it now
-       * would set; once applied, the book before it and what it set. Only the grades it
-       * changes; nothing for a record-only increase.
+       * For a draft, what applying it now would set; once applied, the book before it and what it
+       * set.
        */
       const bookPreview = Effect.fnUntraced(function* (h: Header) {
         const none: Pick<PriceIncreaseImpact, "tierLabels" | "grades"> = {
@@ -745,7 +693,6 @@ export class PriceIncreaseRepo extends Context.Service<PriceIncreaseRepo>()(
       const impact = Effect.fn("PriceIncreaseRepo.impact")(function* (id: number) {
         const header = yield* headerOf(id);
         const fx = yield* fxUSDCAD;
-        // With limits, only the goods of the items they let through bring anything in.
         const goods =
           hasSpecLimits(header) || header.excludeItems.length + header.excludeGrades.length > 0
             ? sql`
@@ -819,7 +766,6 @@ export class PriceIncreaseRepo extends Context.Service<PriceIncreaseRepo>()(
         });
       });
 
-      /** Raises the increase's book, keeping what it replaces. */
       const applySupplier = Effect.fnUntraced(function* (h: Header, by: string | null) {
         if (h.recordOnly) return;
         if (!differs(h.defaultPct, 0)) return yield* invalid("Enter the increase %");
@@ -845,8 +791,8 @@ export class PriceIncreaseRepo extends Context.Service<PriceIncreaseRepo>()(
       });
 
       /**
-       * A changed deliver-to price is no longer the one approved against cost, as after an edit
-       * (`CustomerPriceRepo.setBands`): a recost would pass the same cost rise on again.
+       * As after an edit (`CustomerPriceRepo.setBands`): a recost would pass the same cost rise on
+       * again.
        */
       const clearApprovals = (h: Header) =>
         sql`
@@ -880,7 +826,6 @@ export class PriceIncreaseRepo extends Context.Service<PriceIncreaseRepo>()(
             return yield* invalid(prospectProblem(prospects.map((r) => r.code)));
           }
         }
-        // It changes no price, so it has no place in `price_on`'s date order.
         if (h.recordOnly) return;
         const [clash] = yield* sql`
             SELECT pi.name, pi.effective_date::text AS "effectiveDate", c.customer_code AS "customerCode"
@@ -900,8 +845,8 @@ export class PriceIncreaseRepo extends Context.Service<PriceIncreaseRepo>()(
             `"${clash.name}" is approved for ${clash.customerCode} from ${dateText(clash.effectiveDate)}, after this increase's date; undo it first or give this one a date on or after it`,
           );
         }
-        // Spec quantity breaks: the version on sale, and with it any newer one being worked
-        // on, whose breaks started as its copy. One priced again since is not raised twice.
+        // A newer version's breaks started as a copy of these; one priced again since is not raised
+        // twice.
         yield* sql`
             WITH raised AS (
               SELECT b.spec_version_id, b.seq, s.customer_code, b.price_each AS old_price,
@@ -976,7 +921,6 @@ export class PriceIncreaseRepo extends Context.Service<PriceIncreaseRepo>()(
           const by = yield* actorId;
           const h = yield* lockHeader(id);
           if (h.status !== "draft") return yield* stateError(h, "The increase is already applied");
-          // A supplier's prices start on their date: until then only the approval is kept.
           const waits = h.kind === "supplier" && !h.recordOnly && h.effectiveDate > businessDate();
           if (waits && !differs(h.defaultPct, 0)) return yield* invalid("Enter the increase %");
           if (h.kind === "customer") yield* applyCustomer(h, by);
@@ -992,7 +936,6 @@ export class PriceIncreaseRepo extends Context.Service<PriceIncreaseRepo>()(
         Effect.flatMap(byId),
       );
 
-      /** Raises the books of approved supplier increases whose day is `day` or earlier. */
       const applyDue = Effect.fn("PriceIncreaseRepo.applyDue")(function* (day: string) {
         const due = yield* sql`
           ${headers} WHERE pi.book_pending AND pi.effective_date <= ${day}::date
@@ -1046,7 +989,6 @@ export class PriceIncreaseRepo extends Context.Service<PriceIncreaseRepo>()(
       });
 
       const undoCustomer = Effect.fnUntraced(function* (h: Header, by: string) {
-        // Lock everything the increase changed, then refuse if any of it moved since.
         yield* sql`
             SELECT 1 FROM spec_qty_breaks b
             JOIN price_increase_changes ch
@@ -1118,8 +1060,7 @@ export class PriceIncreaseRepo extends Context.Service<PriceIncreaseRepo>()(
             FROM restored
           `;
         yield* clearApprovals(h);
-        // Open orders entered before it and raised to it since (`OpenOrderIncreases`) go back
-        // too, unless priced again: what has shipped stays billed as it was.
+        // What has shipped stays billed as it was.
         yield* sql`
             WITH put_back AS (
               UPDATE sales_order_lines l
@@ -1155,14 +1096,11 @@ export class PriceIncreaseRepo extends Context.Service<PriceIncreaseRepo>()(
       );
 
       /**
-       * Each price the increase changed (approved) or would change now (draft), per
-       * customer: the quoted breaks of their live and approved specs, then their price bands.
-       * Per piece, bands in their list's currency and breaks in Canadian dollars. A spec shows
-       * the version that was on sale when the increase was approved, not a newer one or a copy
-       * that carries the increase as well.
+       * Per piece, bands in their list's currency and breaks in Canadian dollars. A spec shows the
+       * version that was on sale when the increase was approved, not a newer one or a copy that
+       * carries the increase as well.
        */
       const letterItems = (h: Header, customerCode: string | undefined) => {
-        // A band's item, from its price list `cp`, and a break's, from its version `v`.
         const bandItem = sql`
           s.id AS "specId", p.part_no AS "partNo", s.item_no AS "specNo",
           coalesce(nullif(cp.description, ''), nullif(p.description, ''), v.description, '')
@@ -1236,7 +1174,6 @@ export class PriceIncreaseRepo extends Context.Service<PriceIncreaseRepo>()(
       ) {
         const h = yield* headerOf(id);
         if (h.kind !== "customer") return yield* notFound("PriceIncrease", id);
-        // A record-only increase changes no price, so there is nothing to tell anyone.
         if (h.recordOnly) return [];
         const heads = yield* sql`
           SELECT c.customer_code AS "customerCode", cu.name AS "customerName",
@@ -1254,8 +1191,8 @@ export class PriceIncreaseRepo extends Context.Service<PriceIncreaseRepo>()(
         const letters = yield* Effect.forEach(
           heads,
           Effect.fnUntraced(function* (head) {
-            // What an order is priced at: a Canadian dollar price is converted for a customer on
-            // US dollars (`OrderPricing`), a list already in theirs is not.
+            // A Canadian dollar price is converted for a customer on US dollars (`OrderPricing`), a
+            // list already in theirs is not.
             const currency = yield* accountCurrency(sql, head.currencyCode);
             const inCurrency = (price: number, from: string) =>
               from === HOME_CURRENCY ? piecePriceIn(price, currency) : price;
@@ -1277,7 +1214,6 @@ export class PriceIncreaseRepo extends Context.Service<PriceIncreaseRepo>()(
             });
           }),
         );
-        // A customer whose prices all stay as they are is not told of an increase.
         return letters.filter((letter) => letter.items.length > 0);
       });
 

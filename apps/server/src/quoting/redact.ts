@@ -23,19 +23,13 @@ import {
 } from "@rl-one/domain";
 import { DEFAULT_SETTINGS, isRecord, quoteFreight, storedOtherPrice } from "@rl-one/domain/quoting";
 import { redactAiConversion } from "../shared/AiConversions.ts";
-import { seesContacts, shownBy, withoutContacts } from "../shared/Contacts.ts";
+import { seesContacts, withoutContacts } from "../shared/Contacts.ts";
 import { onlyGiven } from "../shared/sqlParts.ts";
 import { redactPriceHistory } from "../specs/priceHistory.ts";
-
-/**
- * What a member of staff may see of quotes and the quoting setup. Repos return everything;
- * the handlers pass their results through these.
- */
 
 interface Sight {
   readonly prices: boolean;
   readonly costs: boolean;
-  /** A quote's profit margins: `margins.view`, on prices the user sees. */
   readonly margins: boolean;
 }
 
@@ -46,10 +40,6 @@ const sightOf = (user: StaffUser): Sight => {
 };
 
 const seesWorkings = (user: StaffUser) => seesQuoteWorkings((p) => user.can(p));
-
-/** `shownBy` for a list. */
-export const eachShownBy = <A>(blank: (user: StaffUser, answer: A) => A) =>
-  shownBy((user, answers: ReadonlyArray<A>) => answers.map((answer) => blank(user, answer)));
 
 const redactBreak = (b: QuoteBreak, sight: Sight): QuoteBreak =>
   new QuoteBreak({
@@ -65,8 +55,8 @@ const redactBreak = (b: QuoteBreak, sight: Sight): QuoteBreak =>
 export const TYPE_CHANGE_LOST = ". Not carried across: ";
 
 /**
- * The stored CalcResult as `sight` allows: whole with costs; with prices, its one-time charges,
- * how it packs on pallets, its freight and its second price, which the customer's copy prints.
+ * With prices: its one-time charges, how it packs on pallets, its freight and its second price,
+ * which the customer's copy prints.
  */
 const redactResults = (results: unknown, sight: Sight): unknown => {
   if (sight.costs && sight.prices) return results;
@@ -82,17 +72,12 @@ const redactResults = (results: unknown, sight: Sight): unknown => {
   });
 };
 
-/** What a quote shows of its prices, in a list and on its own. */
 const redactTotals = (q: Quote | QuoteSummary, sight: Sight) => ({
   breaks: q.breaks.map((b) => redactBreak(b, sight)),
   topTotal: sight.prices ? q.topTotal : null,
   minMarginPct: sight.margins ? q.minMarginPct : null,
 });
 
-/**
- * A quote list row: break prices and the top total need `prices.view`, costs `costs.view` and
- * margins `margins.view`.
- */
 export const redactQuoteSummary = (user: StaffUser, q: QuoteSummary): QuoteSummary => {
   const sight = sightOf(user);
   if (sight.margins && sight.costs) return q;
@@ -100,8 +85,8 @@ export const redactQuoteSummary = (user: StaffUser, q: QuoteSummary): QuoteSumma
 };
 
 /**
- * A page of quotes as `user` may ask for it: a sort by a price or the margin they can't see is
- * dropped (newest first), since the order alone would tell, and so would the cursor.
+ * A sort by a price or margin they can't see is dropped, since the order alone would tell, and so
+ * would the cursor.
  */
 export const visibleSort = (user: StaffUser, input: PageQuotesInput): PageQuotesInput => {
   const sight = sightOf(user);
@@ -113,10 +98,6 @@ export const visibleSort = (user: StaffUser, input: PageQuotesInput): PageQuotes
   return rest;
 };
 
-/**
- * Pipeline totals: the values are selling values, so they are zero (not shown) without
- * `prices.view`; the counts stay.
- */
 export const redactQuoteListSummary = (user: StaffUser, s: QuoteListSummary): QuoteListSummary =>
   user.can("prices.view")
     ? s
@@ -128,7 +109,6 @@ export const redactQuoteListSummary = (user: StaffUser, s: QuoteListSummary): Qu
         lostByReason: s.lostByReason.map((r) => new LostReasonCount({ ...r, value: 0 })),
       });
 
-/** An email of a quote as `user` may see it: who it was addressed to needs `contacts.view`. */
 const redactEmail = (contacts: boolean, e: QuoteEmail): QuoteEmail =>
   contacts
     ? e
@@ -140,7 +120,6 @@ const redactEmail = (contacts: boolean, e: QuoteEmail): QuoteEmail =>
         detail: withoutContacts(e.detail),
       });
 
-/** A multi-part quote: its parts' prices need `prices.view`. */
 export const redactQuoteSet = (user: StaffUser, set: QuoteSet): QuoteSet =>
   user.can("prices.view")
     ? set
@@ -152,11 +131,7 @@ export const redactQuoteSet = (user: StaffUser, set: QuoteSet): QuoteSet =>
         })),
       });
 
-/**
- * A quote as `user` may see it: the inputs, buying rate and results only to staff who see the
- * workings (`seesQuoteWorkings`), every price only with `prices.view`, and who it went to, its
- * ship-to address and the phone numbers and emails in its notes only with `contacts.view`.
- */
+/** The inputs, buying rate and results go only to staff who see the workings. */
 export const redactQuote = (user: StaffUser, q: Quote): Quote => {
   const sight = sightOf(user);
   const contacts = seesContacts(user);
@@ -229,7 +204,6 @@ export const redactQuote = (user: StaffUser, q: Quote): Quote => {
   });
 };
 
-/** What changing a quote's type does, as `user` may see it: its prices need `prices.view`. */
 export const redactQuoteTypeChange = (user: StaffUser, c: QuoteTypeChange): QuoteTypeChange =>
   sightOf(user).prices
     ? c
@@ -240,7 +214,6 @@ export const redactQuoteTypeChange = (user: StaffUser, c: QuoteTypeChange): Quot
         ),
       });
 
-/** What emailing a quote did, as `user` may see it. */
 export const redactQuoteEmailed = (user: StaffUser, r: QuoteEmailed): QuoteEmailed =>
   new QuoteEmailed({
     quote: redactQuote(user, r.quote),
@@ -250,18 +223,14 @@ export const redactQuoteEmailed = (user: StaffUser, r: QuoteEmailed): QuoteEmail
 export const redactConvertResult = (user: StaffUser, r: ConvertQuoteResult): ConvertQuoteResult =>
   new ConvertQuoteResult({ ...r, quote: redactQuote(user, r.quote) });
 
-/**
- * A quote's stock sheet as `user` may see it: its cost prices hex, so it goes, like the rate
- * tables, to staff who see costs or the workings.
- */
+/** Its cost prices hex. */
 export const redactStockSheet = (user: StaffUser, s: StockSheet): StockSheet =>
   user.can("costs.view") || seesWorkings(user) ? s : new StockSheet({ ...s, unitCost: null });
 
 /**
- * The quoting setup as `user` may see it. The rate tables, price books and costing settings
- * are costs, which the engine also needs: staff who neither see costs nor see the workings
- * get no rate tables or books, the engine's defaults for the costing settings, and no Bank of
- * Canada rate (it is the buying FX). Pallet prices are selling prices (`prices.view`).
+ * The rate tables, price books and costing settings are costs, which the engine also needs: staff
+ * who see neither costs nor the workings get the engine's defaults, and no Bank of Canada rate (it
+ * is the buying FX).
  */
 export const redactQuotingSetup = (user: StaffUser, setup: QuotingSetup): QuotingSetup => {
   const settings = user.can("prices.view")
@@ -270,7 +239,6 @@ export const redactQuotingSetup = (user: StaffUser, setup: QuotingSetup): Quotin
         ...setup.settings,
         palletPrices: setup.settings.palletPrices.map((o) => ({ ...o, price: null })),
         usdPalletPrice: null,
-        // A margin is one too, on prices they don't see.
         startingMargins: [],
       };
   if (user.can("costs.view") || seesWorkings(user)) {

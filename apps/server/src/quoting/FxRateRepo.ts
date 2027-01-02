@@ -12,12 +12,8 @@ import { invalid } from "../shared/refusals.ts";
 import { atomic, rowsAs, rowsOf } from "../shared/rows.ts";
 import { BankOfCanada } from "./BankOfCanada.ts";
 
-/** How far a new rate may move from the last saved one before it is refused as a bad read. */
 const MAX_FX_MOVE = 0.1;
-/**
- * The check only holds against a rate saved this recently: after a long gap (the job down for
- * weeks) the dollar may really have moved that far, and refusing would stop it for good.
- */
+/** After a longer gap the dollar may really have moved that far. */
 const MAX_FX_MOVE_DAYS = 14;
 
 const daysBetween = (from: string, to: string) =>
@@ -26,7 +22,6 @@ const daysBetween = (from: string, to: string) =>
 const readRates = rowsAs(FxRate);
 const readSettings = rowsOf({ value: Schema.Unknown });
 
-/** The latest saved Bank of Canada rate, or null before the first fetch. */
 export const latestFxRate = (sql: SqlClient.SqlClient): Effect.Effect<FxRate | null> =>
   sql`
     SELECT rate_date::text AS "rateDate", rate::float8 AS rate, fetched_at AS "fetchedAt"
@@ -37,9 +32,8 @@ export const latestFxRate = (sql: SqlClient.SqlClient): Effect.Effect<FxRate | n
   );
 
 /**
- * The Bank of Canada's daily USD/CAD rates (`fx_rates`), and the buying exchange rate that
- * follows them: while the `fxAuto` quoting setting is on, saving a rate sets `fxUSDCAD` to the
- * latest one plus the buffer (`fxBufferPct`). The selling divisor (`usdSell`) is never touched.
+ * While the `fxAuto` quoting setting is on, saving a rate sets `fxUSDCAD` to the latest one plus
+ * the buffer (`fxBufferPct`). The selling divisor (`usdSell`) is never touched.
  */
 export class FxRateRepo extends Context.Service<FxRateRepo>()("rl-one/quoting/FxRateRepo", {
   make: Effect.gen(function* () {
@@ -48,7 +42,6 @@ export class FxRateRepo extends Context.Service<FxRateRepo>()("rl-one/quoting/Fx
 
     const latest = Effect.fn("FxRateRepo.latest")(() => latestFxRate(sql));
 
-    /** The rates a US$ PO and a US$ order raised now would take, and its pallets' price. */
     const today = Effect.fn("FxRateRepo.today")(function* () {
       const [bought, { usdSell, usdPalletPrice }] = yield* atOnce([
         buyingRates(sql),
@@ -58,20 +51,14 @@ export class FxRateRepo extends Context.Service<FxRateRepo>()("rl-one/quoting/Fx
       return { buying, selling: usdSell > 0 ? usdSell : null, usdPalletPrice };
     });
 
-    /**
-     * Fetches the bank's latest rate, saves it (a day fetched again keeps the new read), and
-     * sets `fxUSDCAD` to the latest saved rate plus the buffer (`fxBufferPct`) while `fxAuto`
-     * is on. `by` is the member of staff who asked (null for the daily job). Refuses a rate
-     * more than 10% from the last saved one (if saved within two weeks), far more than the
-     * dollar moves in that time: a bad read, not a rate.
-     */
+    /** A day fetched again keeps the new read. `by` is null for the daily job. */
     const refresh = Effect.fn("FxRateRepo.refresh")(function* (by: string | null) {
       const fetched = yield* bank.latestUsdCad.pipe(
         Effect.mapError((error) => invalid(error.message)),
       );
       const saving = Effect.gen(function* () {
-        // Lock the settings first: two refreshes (or a refresh and a settings save)
-        // take turns rather than overwrite each other's fxUSDCAD.
+        // Two refreshes (or a refresh and a settings save) take turns rather than overwrite each
+        // other's `fxUSDCAD`.
         const [row] = yield* sql`
                 SELECT value FROM quoting_settings WHERE id = 1 FOR UPDATE
               `.pipe(readSettings);
@@ -123,6 +110,5 @@ export class FxRateRepo extends Context.Service<FxRateRepo>()("rl-one/quoting/Fx
 }) {
   static readonly layer = Layer.effect(FxRateRepo, FxRateRepo.make);
 
-  /** Over the live Bank of Canada. */
   static readonly layerLive = FxRateRepo.layer.pipe(Layer.provide(BankOfCanada.layerLive));
 }

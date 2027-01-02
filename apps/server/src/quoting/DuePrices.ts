@@ -13,10 +13,8 @@ import { RatesSchedule } from "./RatesSchedule.ts";
 const readDays = rowsOf({ day: Schema.String });
 
 /**
- * Puts in the prices whose day has come (docs/quoting.md, "Prices with a date to come"): price
- * books and rate tables saved ahead, supplier increases approved ahead and supplier price
- * changes dated ahead.
- * The backend runs it just after midnight, business time. Running it again does nothing.
+ * docs/quoting.md, "Prices with a date to come". Runs just after midnight, business time; running
+ * it again does nothing.
  */
 export class DuePrices extends Context.Service<DuePrices>()("rl-one/quoting/DuePrices", {
   make: Effect.gen(function* () {
@@ -54,7 +52,6 @@ export class DuePrices extends Context.Service<DuePrices>()("rl-one/quoting/DueP
 }) {
   static readonly layer = Layer.effect(DuePrices, DuePrices.make);
 
-  /** With the repos it calls; needs `SqlClient`. */
   static readonly live = DuePrices.layer.pipe(
     Layer.provide(
       Layer.mergeAll(

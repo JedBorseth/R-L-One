@@ -33,7 +33,6 @@ import { QuotingSetupRepo } from "./QuotingSetupRepo.ts";
 import { RatesSchedule } from "./RatesSchedule.ts";
 import { replacedSql } from "./replaced.ts";
 
-/** An item or a quote as it is costed: its type, its saved inputs and what it sells at. */
 const Costed = Schema.Struct({
   ...Struct.pick(PriceImpactRow.fields, [
     "kind",
@@ -67,14 +66,12 @@ const readIncreases = rowsOf({
   before: Schema.Unknown,
   after: Schema.Unknown,
 });
-/** A saved rate table, and the one before its last change. */
 const readSavedRates = rowsOf({
   value: Schema.Unknown,
   previous: Schema.Unknown,
   effectiveDate: Schema.NullOr(IsoDate),
 });
 
-/** A costing to compare: the contexts before and after, and the inputs each is run with. */
 interface Comparison {
   readonly before: QuotingContext;
   readonly after: QuotingContext;
@@ -86,11 +83,8 @@ interface Comparison {
 const decodeBook = Schema.decodeUnknownEffect(PriceBook);
 
 /**
- * Which items and open quotes a change of board prices or of a rate table leaves short on
- * margin (docs/quoting.md, "What a price change does to margins"). Everything with a saved
- * costing is costed with the book or table as it was and as it will be, all else the same, and
- * its margin worked out at the price it sells at now: the item's quantity breaks, or the
- * quote's saved prices. Nothing is changed.
+ * docs/quoting.md, "What a price change does to margins": everything with a saved costing is costed
+ * with the book or table as it was and as it will be, at the price it sells at now.
  */
 export class PriceBookImpactRepo extends Context.Service<PriceBookImpactRepo>()(
   "rl-one/quoting/PriceBookImpactRepo",
@@ -101,7 +95,7 @@ export class PriceBookImpactRepo extends Context.Service<PriceBookImpactRepo>()(
       const setup = yield* QuotingSetupRepo;
       const engines = yield* QuoteEngines;
       const schedule = yield* RatesSchedule;
-      /** The book before and after the change asked about; null when it never had another list. */
+      /** Null when it never had another list. */
       const versions = Effect.fn("PriceBookImpactRepo.versions")(function* (
         input: PriceBookImpactInput,
         book: PriceBook,
@@ -145,7 +139,6 @@ export class PriceBookImpactRepo extends Context.Service<PriceBookImpactRepo>()(
         return last ? { before: new PriceBook({ ...book, body: last.body }), after: book } : null;
       });
 
-      /** Current items with a saved costing, at the version on sale (else the latest). */
       const items = sql`
         SELECT 'item' AS kind, s.item_no AS key, item_number(s.item_no, v.version_no) AS label,
                v.status, s.customer_code AS "customerCode", c.name AS "customerName",
@@ -182,7 +175,6 @@ export class PriceBookImpactRepo extends Context.Service<PriceBookImpactRepo>()(
         Effect.map(({ n }) => n),
       );
 
-      /** Quotes a customer could still take up: drafts, and those sent that have not expired. */
       const quotes = (today: string) =>
         sql`
           SELECT 'quote' AS kind, q.quote_no::text AS key, q.reference AS label, q.status,
@@ -202,7 +194,6 @@ export class PriceBookImpactRepo extends Context.Service<PriceBookImpactRepo>()(
           ORDER BY q.quote_no
         `.pipe(readCosted);
 
-      /** Each quantity's cost per piece; null when the board has no price. */
       const costs = (row: Costed, inputs: unknown, ctx: QuotingContext) => {
         const rates =
           row.fxUSDCAD === null || row.usdSell === null
@@ -219,7 +210,6 @@ export class PriceBookImpactRepo extends Context.Service<PriceBookImpactRepo>()(
         );
       };
 
-      /** The rows whose margin falls under the target, each at its worst quantity. */
       const falling = (costed: ReadonlyArray<Costed>, comparison: Comparison) => {
         const { target } = comparison;
         const rows: Array<PriceImpactRow> = [];
@@ -256,7 +246,6 @@ export class PriceBookImpactRepo extends Context.Service<PriceBookImpactRepo>()(
       };
       const nothing = { effectiveDate: null, rows: [], itemsChecked: 0, quotesChecked: 0 };
 
-      /** The margin asked about, else the one quotes must reach. */
       const targetOf = (asked: number | null | undefined) =>
         asked === undefined
           ? Effect.map(setup.settings(), (s) => s.approval.minMarginPct || null)
@@ -283,7 +272,6 @@ export class PriceBookImpactRepo extends Context.Service<PriceBookImpactRepo>()(
         });
       });
 
-      /** The rate table before and after the change asked about; null when it never had one. */
       const tables = Effect.fn("PriceBookImpactRepo.tables")(function* (
         input: QuotingRatesImpactInput,
       ) {
@@ -351,7 +339,6 @@ export class PriceBookImpactRepo extends Context.Service<PriceBookImpactRepo>()(
 ) {
   static readonly layer = Layer.effect(PriceBookImpactRepo, PriceBookImpactRepo.make);
 
-  /** With what it reads through; needs `SqlClient`. */
   static readonly live = PriceBookImpactRepo.layer.pipe(
     Layer.provide(
       Layer.mergeAll(
