@@ -13,7 +13,7 @@ import { RollStockRepo } from "../src/stock/RollStockRepo.ts";
 import { jobDemandOf } from "../src/stock/rollDemand.ts";
 import { RollStockLive } from "../src/stock/rollStockHandlers.ts";
 import { newSpec } from "./records.ts";
-import { firstId, fixtures, refusedAs, rpc, sql, suite, zz } from "./support.ts";
+import { firstId, fixtures, insert, refusedAs, rpc, sql, suite, zz } from "./support.ts";
 
 /**
  * An open job for `quantity` boxes cut one up from a `widthIn` x `lengthIn` sheet of board grade
@@ -488,10 +488,7 @@ suite("roll stock", (it) => {
     // Mike's job: 1,000 sheets 24" x 30". The 48" wastes least; the big roll has the feet.
     const woNo = yield* rollJob(code, supplierCode, 24, 30, 1000);
     const machine = yield* fixtures.machine();
-    yield* sql`
-      INSERT INTO job_operations (wo_no, seq, machine_code, planned_qty)
-      VALUES (${woNo}, 10, ${machine}, 1000)
-    `;
+    yield* insert("job_operations", { woNo, seq: 10, machineCode: machine, plannedQty: 1000 });
     const before = yield* rpc.jobRolls({ woNo });
     expect([before.onRoll, before.grade, before.sheets, before.problem]).toEqual([
       true,

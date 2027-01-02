@@ -3,7 +3,7 @@ import { checkSheet } from "@rl-one/domain";
 import * as Effect from "effect/Effect";
 import { updateSpec } from "./quoting-records.ts";
 import { newSpec } from "./records.ts";
-import { firstId, fixtures, refusedAs, rpc, sql, suite, zz } from "./support.ts";
+import { firstId, fixtures, insert, refusedAs, rpc, sql, suite, zz } from "./support.ts";
 
 /**
  * Die-cut sheet sizes (Trello card 101): Setup > Supplier sheet limits, the item's die size and
@@ -153,10 +153,7 @@ suite("die-cut sheet sizes", (it) => {
       INSERT INTO materials (grade, flute_code, description)
       VALUES (${`${zz("G")} ECT 32 C`}, NULL, 'ZZ test board') RETURNING id
     `);
-    const supplierMaterialId = yield* firstId(sql`
-      INSERT INTO supplier_materials (material_id, supplier_code)
-      VALUES (${materialId}, ${supplierCode}) RETURNING id
-    `);
+    const supplierMaterialId = yield* insert("supplier_materials", { materialId, supplierCode });
     yield* sql`
       INSERT INTO supplier_material_price_bands
         (supplier_material_id, band_no, from_ft2, to_ft2, price_per_msf)

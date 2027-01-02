@@ -54,6 +54,7 @@ import {
   rpc,
   sql,
   testLayer,
+  update,
   WorkerSqlLive,
   watchTrips,
   zz,
@@ -1069,9 +1070,7 @@ export const quoteConversionSuite = () => {
           [1_000_001, true],
           [1_000_001, true],
         ]);
-        yield* sql`
-          UPDATE customers SET currency_code = ${currencyCode} WHERE code = ${customerCode}
-        `;
+        yield* update("customers", { code: customerCode }, { currencyCode });
         const { salesOrderNo } = yield* convertQuote(quote, {
           boughtIn: "receive_to_stock",
           order: { breakSeq },

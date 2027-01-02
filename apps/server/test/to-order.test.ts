@@ -2,7 +2,7 @@ import { expect } from "@effect/vitest";
 import type { IsoDate } from "@rl-one/domain";
 import * as Effect from "effect/Effect";
 import { IMPORT_USER } from "../src/orderline-import/Run.ts";
-import { asRoles, fixtures, refusedAs, rpc, sql, suite, testUser, zz } from "./support.ts";
+import { asRoles, fixtures, refusedAs, rpc, sql, suite, testUser, update, zz } from "./support.ts";
 
 /**
  * The "To order" page (Trello card 117): a count on each tab, and one list of every PO raised
@@ -48,9 +48,7 @@ suite("to order", (it) => {
       VALUES (${IMPORT_USER.id}, ${IMPORT_USER.name}, ${IMPORT_USER.email}, false)
       ON CONFLICT (id) DO NOTHING
     `;
-    yield* sql`
-      UPDATE purchase_orders SET created_by = ${IMPORT_USER.id} WHERE po_no = ${imported.poNo}
-    `;
+    yield* update("purchase_orders", { poNo: imported.poNo }, { createdBy: IMPORT_USER.id });
 
     const mine = () =>
       rpc

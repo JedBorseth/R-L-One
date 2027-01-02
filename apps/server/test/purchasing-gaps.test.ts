@@ -4,7 +4,7 @@ import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 import { StockLedger } from "../src/shared/index.ts";
 import { newSpec } from "./records.ts";
-import { firstId, fixtures, refusedAs, rpc, sql, suite, testUser, zz } from "./support.ts";
+import { firstId, fixtures, insert, refusedAs, rpc, sql, suite, testUser, zz } from "./support.ts";
 
 /**
  * The buyer's part of a job (docs/quote-to-invoice-gaps.md, section 3): board top-ups, jobs
@@ -23,10 +23,7 @@ const boardGrade = Effect.gen(function* () {
     INSERT INTO materials (grade, flute_code, description)
     VALUES (${`${zz("G")} ECT 32 C`}, NULL, 'Test board') RETURNING id
   `);
-  const supplierMaterialId = yield* firstId(sql`
-    INSERT INTO supplier_materials (material_id, supplier_code)
-    VALUES (${materialId}, ${supplierCode}) RETURNING id
-  `);
+  const supplierMaterialId = yield* insert("supplier_materials", { materialId, supplierCode });
   yield* sql`
     INSERT INTO supplier_material_price_bands
       (supplier_material_id, band_no, from_ft2, to_ft2, price_per_msf)

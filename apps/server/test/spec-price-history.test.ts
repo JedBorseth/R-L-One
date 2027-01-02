@@ -3,7 +3,7 @@ import { businessDate } from "@rl-one/domain";
 import * as Effect from "effect/Effect";
 import { getSpec } from "./quoting-records.ts";
 import { newSpec } from "./records.ts";
-import { asRoles, fixtures, sql, suite } from "./support.ts";
+import { asRoles, fixtures, insert, sql, suite } from "./support.ts";
 
 /** Today plus `offset` days, as an ISO date. */
 const day = (offset: number) =>
@@ -28,10 +28,7 @@ const increase = (
       VALUES ('customer', ${name}, ${status}, ${yield* day(offset)}::date, 0)
       RETURNING id
     `;
-    yield* sql`
-      INSERT INTO price_increase_customers (increase_id, customer_code, pct)
-      VALUES (${row!.id}, ${customerCode}, ${pct})
-    `;
+    yield* insert("price_increase_customers", { increaseId: row!.id, customerCode, pct });
   }).pipe(Effect.orDie);
 
 /** A quoted price for an item, `offset` days from today. */

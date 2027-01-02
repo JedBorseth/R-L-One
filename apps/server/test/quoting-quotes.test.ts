@@ -83,6 +83,7 @@ import {
   SqlLive,
   sql,
   testUser,
+  update,
   zz,
 } from "./support.ts";
 
@@ -2730,9 +2731,7 @@ layer(TestLayer)("quotes among other records", (it) => {
       UPDATE quotes SET copy_hidden_quantities = '{500}', sent_at = '2031-02-03 04:05:06.789012+00'
       WHERE id = ${firstId}
     `;
-    yield* sql`
-      UPDATE quotes SET copy_hidden_quantities = '{262.5}', sent_at = NULL WHERE id = ${secondId}
-    `;
+    yield* update("quotes", { id: secondId }, { copyHiddenQuantities: "{262.5}", sentAt: null });
     yield* sql`DELETE FROM quote_sends WHERE quote_id = ${firstId}`;
     yield* sql`
         INSERT INTO quote_sends (quote_id, recipients, note, prices, sent_at, sent_by)

@@ -16,7 +16,7 @@ import {
   saveQuote,
   updateSpec,
 } from "./quoting-records.ts";
-import { asRoles, fixtures, rolledBack, rpc, sql, suite, zz } from "./support.ts";
+import { asRoles, fixtures, rolledBack, rpc, sql, suite, update, zz } from "./support.ts";
 
 /**
  * The pallet charge from quote to invoice (docs/quoting.md, "The pallet charge"), and the
@@ -56,10 +56,7 @@ const customer = Effect.gen(function* () {
 const item = (customerCode: string, palletPrice: number | null, palletQty = 100) =>
   Effect.gen(function* () {
     const spec = yield* fixtures.spec(customerCode);
-    yield* sql`
-      UPDATE spec_versions SET pallet_qty = ${palletQty}, pallet_price = ${palletPrice}::numeric
-      WHERE id = ${spec.specVersionId}
-    `;
+    yield* update("spec_versions", { id: spec.specVersionId }, { palletQty, palletPrice });
     return { ...spec, specNo: spec.specNo };
   });
 

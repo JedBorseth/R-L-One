@@ -3,7 +3,7 @@ import * as Effect from "effect/Effect";
 import * as SqlClient from "effect/sql/SqlClient";
 import { VERSION_NAMES_TOOL } from "../src/tooling/toolingSql.ts";
 import { newSpec } from "./records.ts";
-import { asRoles, fixtures, refusedAs, rpc, sql, suite, zz } from "./support.ts";
+import { asRoles, fixtures, insert, refusedAs, rpc, sql, suite, update, zz } from "./support.ts";
 
 suite("tooling RPCs", (it) => {
   it("adds a die, edits it and finds it by search and condition", function* () {
@@ -196,9 +196,7 @@ suite("tooling RPCs", (it) => {
     const cancelled = yield* job("cancelled", null);
     const machine = yield* fixtures.machine();
     const operator = yield* fixtures.referenceCode("operator", "ZZOPT");
-    yield* sql`
-      INSERT INTO job_operations (wo_no, seq, machine_code) VALUES (${cancelled}, 10, ${machine})
-    `;
+    yield* insert("job_operations", { woNo: cancelled, seq: 10, machineCode: machine });
     yield* sql`
       INSERT INTO production_bookings (job_operation_id, good_qty, booked_at, operator_code)
       SELECT id, 10, '2033-09-01T12:00:00Z', ${operator} FROM job_operations WHERE wo_no = ${cancelled}
@@ -207,9 +205,7 @@ suite("tooling RPCs", (it) => {
 
     // A booking on a running job of the tool's spec is a later use.
     const running = yield* job("in_progress", null);
-    yield* sql`
-      INSERT INTO job_operations (wo_no, seq, machine_code) VALUES (${running}, 10, ${machine})
-    `;
+    yield* insert("job_operations", { woNo: running, seq: 10, machineCode: machine });
     yield* sql`
       INSERT INTO production_bookings (job_operation_id, good_qty, booked_at, operator_code)
       SELECT id, 10, '2033-03-05T12:00:00Z', ${operator} FROM job_operations WHERE wo_no = ${running}
@@ -301,10 +297,7 @@ suite("tooling RPCs", (it) => {
     const item = (dieRef: string, printRef: string, day: string) =>
       Effect.gen(function* () {
         const spec = yield* fixtures.spec(customer);
-        yield* sql`
-          UPDATE spec_versions SET die_ref = ${dieRef}, print_ref = ${printRef}
-          WHERE id = ${spec.specVersionId}
-        `;
+        yield* update("spec_versions", { id: spec.specVersionId }, { dieRef, printRef });
         const partId = yield* fixtures.finishedPart(spec.specVersionId, customer);
         yield* sql`
           INSERT INTO works_orders (wo_no, part_id, quantity, due_on, status, completed_at)

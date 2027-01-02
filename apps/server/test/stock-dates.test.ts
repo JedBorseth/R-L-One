@@ -4,7 +4,7 @@ import * as Effect from "effect/Effect";
 import { StockLedger } from "../src/shared/index.ts";
 import { Sequences } from "../src/shared/Sequences.ts";
 import { newItem } from "./records.ts";
-import { fixtures, refusedAs, rpc, sql, suite, zz } from "./support.ts";
+import { fixtures, insert, refusedAs, rpc, sql, suite, update, zz } from "./support.ts";
 
 const daysAgo = (n: number) => businessDate(new Date(Date.now() - n * 86_400_000));
 
@@ -52,9 +52,7 @@ suite("stock value by the date on the paperwork (B-2)", (it) => {
     const ledger = yield* StockLedger;
     const { customerCode, partId } = yield* newItem();
     const orderNo = yield* (yield* Sequences).next("sales_order");
-    yield* sql`
-      INSERT INTO sales_orders (order_no, customer_code) VALUES (${orderNo}, ${customerCode})
-    `;
+    yield* insert("sales_orders", { orderNo, customerCode });
     const [line] = yield* sql<{ id: number }>`
       INSERT INTO sales_order_lines (order_no, line_no, part_id, order_type, quantity, price,
                                      due_on)
@@ -237,9 +235,7 @@ suite("valuations say what they leave out (B-20, B-21, B-24)", (it) => {
       });
     yield* received(50);
     const us = yield* received(1000);
-    yield* sql`
-      UPDATE purchase_orders SET currency_code = 'USD', exchange_rate = NULL WHERE po_no = ${us}
-    `;
+    yield* update("purchase_orders", { poNo: us }, { currencyCode: "USD", exchangeRate: null });
     const accrual = yield* rpc.receivedNotInvoiced({ supplierCode });
     expect(accrual).toMatchObject({ lineCount: 2, homeTotal: 50, noRateLines: 1, noPriceLines: 0 });
     expect(accrual.lines.map((l) => l.homeValue)).toEqual([50, null]);

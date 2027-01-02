@@ -15,7 +15,18 @@ import {
   updateSpec,
 } from "./quoting-records.ts";
 import { newItem, newSpec } from "./records.ts";
-import { asRoles, fixtures, refusedAs, rpc, sql, suite, testUser, zz } from "./support.ts";
+import {
+  asRoles,
+  fixtures,
+  insert,
+  refusedAs,
+  rpc,
+  sql,
+  suite,
+  testUser,
+  update,
+  zz,
+} from "./support.ts";
 
 const one = <A>(rows: ReadonlyArray<A>) => rows[0]!;
 
@@ -994,14 +1005,10 @@ suite("item RPCs", (it) => {
     const otherCustomer = yield* fixtures.customer();
     const addressId = yield* deliveryAddress(customerCode);
     const spec = yield* fixtures.spec(customerCode);
-    yield* sql`UPDATE spec_versions SET delivery_address_id = ${addressId}
-                 WHERE id = ${spec.specVersionId}`;
+    yield* update("spec_versions", { id: spec.specVersionId }, { deliveryAddressId: addressId });
     const partId = yield* fixtures.finishedPart(spec.specVersionId, customerCode);
     yield* orderFor(customerCode, partId, "2026-01-10");
-    const [price] = yield* sql<{ id: number }>`
-      INSERT INTO customer_prices (customer_code, part_id) VALUES (${customerCode}, ${partId})
-      RETURNING id
-    `;
+    const priceId = yield* insert("customer_prices", { customerCode, partId });
 
     yield* rpc.moveSpec({ specNo: spec.specNo, customerCode }).pipe(refusedAs("ValidationFailed"));
     yield* rpc.moveSpec({ specNo: spec.specNo, customerCode: zz("X") }).pipe(refusedAs("NotFound"));
@@ -1017,7 +1024,7 @@ suite("item RPCs", (it) => {
     `;
     expect(part!.customerCode).toBe(otherCustomer);
     const [list] = yield* sql<{ live: boolean }>`
-      SELECT live FROM customer_prices WHERE id = ${price!.id}
+      SELECT live FROM customer_prices WHERE id = ${priceId}
     `;
     expect(list!.live).toBe(false);
     const [event] = yield* specEvents(spec);
@@ -1110,20 +1117,14 @@ suite("item RPCs", (it) => {
       .renumberSpec({ specNo: other.specNo, newSpecNo: spec.specNo })
       .pipe(refusedAs("ValidationFailed", "had"));
     const otherLetters = zzLetters();
-    yield* sql`
-      INSERT INTO customers (code, name, item_prefix)
-      VALUES (${zz("C")}, 'ZZ Other', ${otherLetters})
-    `;
+    yield* insert("customers", { code: zz("C"), name: "ZZ Other", itemPrefix: otherLetters });
     yield* rpc
       .renumberSpec({ specNo: other.specNo, newSpecNo: `${otherLetters}1000` })
       .pipe(refusedAs("ItemPrefixTaken", { itemPrefix: otherLetters }));
 
     // With the customer's letters changed, its next new item carries on from its count and
     // steps past a number already taken.
-    yield* sql`
-      UPDATE customers SET item_prefix = ${letters}, next_item_no = 1000
-      WHERE code = ${customerCode}
-    `;
+    yield* update("customers", { code: customerCode }, { itemPrefix: letters, nextItemNo: 1000 });
     const numbers = yield* ItemNumbers;
     expect(yield* numbers.next(customerCode)).toBe(`${letters}1001`);
   });
@@ -1276,10 +1277,7 @@ suite("item RPCs", (it) => {
       UPDATE spec_versions SET die_cut = true, die_ref = ${die}
       WHERE id IN (${first.specVersionId}, ${second.specVersionId})
     `;
-    yield* sql`
-      UPDATE spec_versions SET printed = true, print_ref = ${plate}
-      WHERE id = ${first.specVersionId}
-    `;
+    yield* update("spec_versions", { id: first.specVersionId }, { printed: true, printRef: plate });
     const before = yield* getSpec(first);
     expect([before.dieLocation, before.plateLocation]).toEqual([null, null]);
 

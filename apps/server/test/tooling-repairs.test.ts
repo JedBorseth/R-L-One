@@ -4,7 +4,7 @@ import * as Effect from "effect/Effect";
 import * as SqlClient from "effect/sql/SqlClient";
 import { Sequences } from "../src/shared/index.ts";
 import { newSpec } from "./records.ts";
-import { decodeIds, fixtures, refusedAs, rpc, suite, zz } from "./support.ts";
+import { decodeIds, fixtures, insert, refusedAs, rpc, suite, zz } from "./support.ts";
 
 /**
  * Dies and plates that need repair (Trello card 105): a flag on the tool, raised on every open
@@ -28,10 +28,7 @@ const orderFor = (kind: "die" | "plate", number: string) =>
     `;
     const partId = yield* fixtures.finishedPart(spec.specVersionId, customerCode);
     const orderNo = yield* (yield* Sequences).next("sales_order");
-    yield* sql`
-      INSERT INTO sales_orders (order_no, customer_code, customer_po)
-      VALUES (${orderNo}, ${customerCode}, 'PO-ZZ105')
-    `;
+    yield* insert("sales_orders", { orderNo, customerCode, customerPo: "PO-ZZ105" });
     const [line] = yield* sql`
       INSERT INTO sales_order_lines (order_no, line_no, part_id, order_type, quantity, price,
                                      price_unit_code, cost_price, due_on)

@@ -1,6 +1,6 @@
 import { expect } from "@effect/vitest";
 import * as Effect from "effect/Effect";
-import { asRoles, fixtures, refusedAs, rpc, sql, suite, zz } from "./support.ts";
+import { asRoles, fixtures, insert, refusedAs, rpc, sql, suite, zz } from "./support.ts";
 
 /**
  * Item flags (Setup > Item flags; Trello card 70). Flags and what each type gets are
@@ -139,21 +139,15 @@ suite("item flags", (it) => {
 
     // Nothing says what these are: an item with no versions, a deleted one, one that
     // never was, and none at all. They get their own flags at most, never a null.
-    const [versionless] = yield* sql<{ id: number }>`
-      INSERT INTO specs (item_no, customer_code) VALUES (${zz("V")}, ${customerCode})
-      RETURNING id
-    `;
-    expect(yield* flagIds(versionless!.id)).toEqual([]);
-    yield* giveOwn(versionless!.id, own);
-    expect(yield* flagIds(versionless!.id)).toEqual([own]);
-    const [deleted] = yield* sql<{ id: number }>`
-      INSERT INTO specs (item_no, customer_code) VALUES (${zz("D")}, ${customerCode})
-      RETURNING id
-    `;
-    yield* giveOwn(deleted!.id, own);
-    yield* sql`DELETE FROM specs WHERE id = ${deleted!.id}`;
+    const versionlessId = yield* insert("specs", { itemNo: zz("V"), customerCode });
+    expect(yield* flagIds(versionlessId)).toEqual([]);
+    yield* giveOwn(versionlessId, own);
+    expect(yield* flagIds(versionlessId)).toEqual([own]);
+    const deletedId = yield* insert("specs", { itemNo: zz("D"), customerCode });
+    yield* giveOwn(deletedId, own);
+    yield* sql`DELETE FROM specs WHERE id = ${deletedId}`;
     const missing = 2_000_000_000;
-    for (const specId of [deleted!.id, missing, null]) {
+    for (const specId of [deletedId, missing, null]) {
       expect(yield* flagIds(specId)).toEqual([]);
       expect(yield* flagIds(specId, "slotted")).toEqual(slotted);
     }
@@ -161,7 +155,7 @@ suite("item flags", (it) => {
     // A type passed in (the quotes list) beats the item's; one with no flags gives none.
     expect(yield* flagIds(costed.specId, "pad")).toEqual([pad, own]);
     expect(yield* flagIds(quoted.specId, "tray")).toEqual([pad, tray]);
-    expect(yield* flagIds(versionless!.id, "tray")).toEqual([tray, own]);
+    expect(yield* flagIds(versionlessId, "tray")).toEqual([tray, own]);
     expect(yield* flagIds(costed.specId, "zz_no_such_type")).toEqual([own]);
   });
 

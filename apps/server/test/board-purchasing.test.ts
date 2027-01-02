@@ -8,7 +8,7 @@ import {
 } from "@rl-one/domain";
 import * as Effect from "effect/Effect";
 import { newSpec } from "./records.ts";
-import { firstId, fixtures, freeEct, refusedAs, rpc, sql, suite, zz } from "./support.ts";
+import { firstId, fixtures, freeEct, refusedAs, rpc, sql, suite, update, zz } from "./support.ts";
 
 /** A board grade with suppliers' area price bands; returns the grade's id. */
 const grade = (
@@ -363,9 +363,7 @@ suite("job board proposals", (it) => {
     ).toContain("smallest width");
 
     // A supplier that stops selling the grade is passed over, and the list says so.
-    yield* sql`
-      UPDATE supplier_materials SET active = false WHERE id = ${supplierMaterialIds[usual]!}
-    `;
+    yield* update("supplier_materials", { id: supplierMaterialIds[usual]! }, { active: false });
     expect((yield* proposed).supplier).toBe(own);
     const listed = (yield* rpc.listBoardSupplierRules()).filter((r) => r.materialId === materialId);
     expect(

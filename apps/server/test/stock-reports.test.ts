@@ -5,7 +5,7 @@ import { IMPORT_USER } from "../src/orderline-import/Run.ts";
 import { StockLedger } from "../src/shared/index.ts";
 import { Sequences } from "../src/shared/Sequences.ts";
 import { newItem, newSpec } from "./records.ts";
-import { fixtures, refusedAs, rpc, sql, suite, zz } from "./support.ts";
+import { fixtures, insert, refusedAs, rpc, sql, suite, zz } from "./support.ts";
 
 /** An open works order for a finished part; returns its number. */
 const worksOrder = (partId: number, quantity: number) =>
@@ -296,10 +296,7 @@ suite("stock reports", (it) => {
       reasonText: "opening",
     });
     const orderNo = yield* (yield* Sequences).next("sales_order");
-    yield* sql`
-      INSERT INTO sales_orders (order_no, customer_code, customer_po)
-      VALUES (${orderNo}, ${customer}, 'ZZPO-1')
-    `;
+    yield* insert("sales_orders", { orderNo, customerCode: customer, customerPo: "ZZPO-1" });
     yield* sql`
       INSERT INTO sales_order_lines (order_no, line_no, part_id, order_type, quantity, price,
                                      due_on, despatched_qty)
@@ -352,16 +349,13 @@ suite("stock reports", (it) => {
     `;
     const pallet = (woNo: number | null) =>
       Effect.gen(function* () {
-        const [row] = yield* sql<{ id: number }>`
-          INSERT INTO pallets (part_id, quantity, works_order_no) VALUES (${partId}, 50, ${woNo})
-          RETURNING id
-        `;
+        const rowId = yield* insert("pallets", { partId, quantity: 50, worksOrderNo: woNo });
         yield* sql`
           INSERT INTO stock_movements (part_id, pallet_id, type, quantity_delta, stock_after,
                                        created_by)
-          VALUES (${partId}, ${row!.id}, 'adjustment', 50, 50, ${IMPORT_USER.id})
+          VALUES (${partId}, ${rowId}, 'adjustment', 50, 50, ${IMPORT_USER.id})
         `;
-        return row!.id;
+        return rowId;
       });
     const dated = yield* pallet(made);
     const undated = yield* pallet(null);

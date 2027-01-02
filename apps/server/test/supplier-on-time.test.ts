@@ -1,7 +1,7 @@
 import { expect } from "@effect/vitest";
 import type { IsoDate } from "@rl-one/domain";
 import * as Effect from "effect/Effect";
-import { asRoles, fixtures, refusedAs, rpc, sql, suite, zz } from "./support.ts";
+import { asRoles, fixtures, insert, refusedAs, rpc, sql, suite, zz } from "./support.ts";
 
 /**
  * Supplier on-time. Each test asks about suppliers of its own, as at 15 March of a year far
@@ -42,10 +42,7 @@ const purchase = (supplierCode: string, year: string, line: Line) =>
         VALUES (next_number('grn'), ${po!.poNo}, ${on}::date, ${cancelled ? new Date() : null})
         RETURNING grn_no AS "grnNo"
       `;
-      yield* sql`
-        INSERT INTO goods_receipt_lines (grn_no, po_line_id, quantity)
-        VALUES (${grn!.grnNo}, ${row!.id}, 10)
-      `;
+      yield* insert("goods_receipt_lines", { grnNo: grn!.grnNo, poLineId: row!.id, quantity: 10 });
     }
   }).pipe(Effect.orDie);
 

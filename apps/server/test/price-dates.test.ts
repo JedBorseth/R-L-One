@@ -16,6 +16,7 @@ import {
   fixtures,
   freeEct,
   inSnapshot,
+  insert,
   layer,
   refusedAs,
   rpc,
@@ -354,15 +355,12 @@ suite("customer increases with exclusions", (it) => {
     /** Price lists: the left-out item's, and one for sheets of the left-out grade. */
     const priceList = (partId: number) =>
       Effect.gen(function* () {
-        const [row] = yield* sql<{ id: number }>`
-          INSERT INTO customer_prices (customer_code, part_id) VALUES (${customerCode}, ${partId})
-          RETURNING id
-        `;
+        const rowId = yield* insert("customer_prices", { customerCode, partId });
         yield* sql`
           INSERT INTO customer_price_bands (customer_price_id, from_qty, price_each)
-          VALUES (${row!.id}, 0, 10)
+          VALUES (${rowId}, 0, 10)
         `;
-        return row!.id;
+        return rowId;
       });
     const itemList = yield* priceList(
       yield* fixtures.finishedPart(item.specVersionId, customerCode),

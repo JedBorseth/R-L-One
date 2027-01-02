@@ -4,7 +4,7 @@ import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import { type QuoteHandlerFns, todo } from "../src/quoting/handler-types.ts";
 import { StockSheetsLive, stockSheetsHandlers } from "../src/quoting/stock-sheets-handlers.ts";
-import { asRoles, decodeIds, fixtures, layer, rpc, sql, testLayer, zz } from "./support.ts";
+import { asRoles, decodeIds, fixtures, insert, layer, rpc, sql, testLayer, zz } from "./support.ts";
 
 /** The stock sheets RPC on its own; the other quoting RPCs are placeholders here. */
 const StockSheetHandlers = QuoteRpcs.toLayer(
@@ -48,10 +48,7 @@ const sheet = (
 /** A pallet of a part at a location, optionally allocated to a job. */
 const pallet = (partId: number, quantity: number, location: string, woNo: number | null = null) =>
   Effect.gen(function* () {
-    yield* sql`
-      INSERT INTO pallets (part_id, location_code, quantity, works_order_no)
-      VALUES (${partId}, ${location}, ${quantity}, ${woNo})
-    `;
+    yield* insert("pallets", { partId, locationCode: location, quantity, worksOrderNo: woNo });
   });
 
 /** A stock job for a part, to allocate pallets to; returns its number. */

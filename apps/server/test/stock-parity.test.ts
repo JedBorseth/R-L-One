@@ -1,6 +1,6 @@
 import { expect } from "@effect/vitest";
 import * as Effect from "effect/Effect";
-import { fixtures, refusedAs, rpc, sql, suite, zz } from "./support.ts";
+import { fixtures, insert, refusedAs, rpc, sql, suite, zz } from "./support.ts";
 
 /** A box style (with its own flute); returns its style number. */
 const style = () =>
@@ -8,9 +8,7 @@ const style = () =>
     const flute = zz("").slice(0, 6);
     const styleNo = zz("").slice(0, 8);
     yield* sql`INSERT INTO flutes (code, description) VALUES (${flute}, 'Test flute')`;
-    yield* sql`
-      INSERT INTO styles (style_no, flute_code, description) VALUES (${styleNo}, ${flute}, 'RSC')
-    `;
+    yield* insert("styles", { styleNo, fluteCode: flute, description: "RSC" });
     return styleNo;
   });
 

@@ -3,7 +3,7 @@ import type { IsoDate } from "@rl-one/domain";
 import * as Effect from "effect/Effect";
 import { StockLedger } from "../src/shared/index.ts";
 import { newItem, newSpec } from "./records.ts";
-import { fixtures, rpc, sql, suite, zz } from "./support.ts";
+import { fixtures, rpc, sql, suite, update, zz } from "./support.ts";
 
 /**
  * The sheets open jobs still need of a stock sheet, and so what is left to promise, on the
@@ -141,9 +141,7 @@ suite("sheets open jobs still need", (it) => {
 const jobOnSheet = (boardPartId: number, quantity: number) =>
   Effect.gen(function* () {
     const { customerCode, specVersionId } = yield* newSpec();
-    yield* sql`
-      UPDATE spec_versions SET stock_board_part_id = ${boardPartId} WHERE id = ${specVersionId}
-    `;
+    yield* update("spec_versions", { id: specVersionId }, { stockBoardPartId: boardPartId });
     const partId = yield* fixtures.finishedPart(specVersionId, customerCode);
     const [job] = yield* sql<{ woNo: number }>`
       INSERT INTO works_orders (wo_no, part_id, quantity, due_on)

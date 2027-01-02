@@ -9,12 +9,14 @@ import {
   asRoles,
   day,
   fixtures,
+  insert,
   layer,
   refusedAs,
   rpc,
   sql,
   testLayer,
   testUser,
+  update,
   ZZ_GRADE,
   zz,
 } from "./support.ts";
@@ -85,15 +87,12 @@ const breaks = (specVersionId: number) =>
 const customerPrice = (specVersionId: number, customerCode: string) =>
   Effect.gen(function* () {
     const partId = yield* fixtures.finishedPart(specVersionId, customerCode);
-    const [row] = yield* sql<{ id: number }>`
-      INSERT INTO customer_prices (customer_code, part_id) VALUES (${customerCode}, ${partId})
-      RETURNING id
-    `;
+    const rowId = yield* insert("customer_prices", { customerCode, partId });
     yield* sql`
       INSERT INTO customer_price_bands (customer_price_id, from_qty, price_each)
-      VALUES (${row!.id}, 0, 12.34), (${row!.id}, 5000, 0.987)
+      VALUES (${rowId}, 0, 12.34), (${rowId}, 5000, 0.987)
     `;
-    return row!.id;
+    return rowId;
   }).pipe(Effect.orDie);
 
 const bands = (customerPriceId: number) =>
@@ -449,10 +448,7 @@ layer(testLayer(IncreaseHandlers))("price increase RPCs", (it) => {
       Effect.gen(function* () {
         yield* sql`UPDATE spec_versions SET price_unit_code = ${unit} WHERE id = ${id}`;
         for (const [i, each] of prices.entries()) {
-          yield* sql`
-            UPDATE spec_qty_breaks SET price_each = ${each}
-            WHERE spec_version_id = ${id} AND seq = ${i + 1}
-          `;
+          yield* update("spec_qty_breaks", { specVersionId: id, seq: i + 1 }, { priceEach: each });
         }
       });
     // $45.70 and $10.40 per 1,000; $1,000.00 and $1,100.00 for lots of 500 and 1,000.
@@ -630,13 +626,10 @@ layer(testLayer(IncreaseHandlers))("price increase RPCs", (it) => {
     const flute = zz().slice(0, 6);
     const styleNo = zz("S");
     yield* sql`INSERT INTO flutes (code) VALUES (${flute})`;
-    const [style] = yield* sql<{ id: number }>`
-      INSERT INTO styles (style_no, flute_code, description)
-      VALUES (${styleNo}, ${flute}, 'ZZ tray') RETURNING id
-    `;
+    const styleId = yield* insert("styles", { styleNo, fluteCode: flute, description: "ZZ tray" });
     const { customerCode: a, ...tray } = yield* newSpec({ status: "live" });
     const box = yield* fixtures.spec(a, { status: "live" });
-    yield* sql`UPDATE spec_versions SET style_id = ${style!.id} WHERE id = ${tray.specVersionId}`;
+    yield* sql`UPDATE spec_versions SET style_id = ${styleId} WHERE id = ${tray.specVersionId}`;
     const trayPart = yield* fixtures.finishedPart(tray.specVersionId, a);
     const first = yield* invoice(a, 6000, 30, { partId: trayPart });
     yield* invoice(a, 1000, 20, { partId: trayPart, type: "credit_note", credits: first });
@@ -800,10 +793,7 @@ layer(testLayer(IncreaseHandlers))("price increase RPCs", (it) => {
     const flute = zz().slice(0, 6);
     yield* sql`INSERT INTO flutes (code) VALUES (${flute})`;
     const styleNo = zz("S");
-    const [rsc] = yield* sql<{ id: number }>`
-      INSERT INTO styles (style_no, flute_code, description) VALUES (${styleNo}, ${flute}, 'ZZ shipper')
-      RETURNING id
-    `;
+    const rscId = yield* insert("styles", { styleNo, fluteCode: flute, description: "ZZ shipper" });
     const [chip] = yield* sql<{ id: number }>`
       INSERT INTO styles (style_no, flute_code, description, non_corrugated)
       VALUES (${zz("N")}, ${flute}, 'ZZ chipboard', true)
@@ -813,7 +803,7 @@ layer(testLayer(IncreaseHandlers))("price increase RPCs", (it) => {
     const chipboard = yield* fixtures.spec(a);
     const plain = yield* fixtures.spec(a, { status: "live" });
     const pending = yield* fixtures.spec(a, { status: "unapproved" });
-    yield* sql`UPDATE spec_versions SET style_id = ${rsc!.id} WHERE id = ${styled.specVersionId}`;
+    yield* sql`UPDATE spec_versions SET style_id = ${rscId} WHERE id = ${styled.specVersionId}`;
     yield* sql`UPDATE spec_versions SET style_id = ${chip!.id} WHERE id = ${chipboard.specVersionId}`;
     yield* sql`UPDATE specs SET created_at = '2020-06-01' WHERE id = ${plain.specId}`;
     const stockPart = yield* fixtures.finishedPart(chipboard.specVersionId, a);

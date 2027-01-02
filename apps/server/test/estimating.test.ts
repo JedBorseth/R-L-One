@@ -1,6 +1,6 @@
 import { expect } from "@effect/vitest";
 import { newSpec } from "./records.ts";
-import { asRoles, day, fixtures, refusedAs, rpc, sql, suite, zz } from "./support.ts";
+import { asRoles, day, fixtures, refusedAs, rpc, suite, update, zz } from "./support.ts";
 
 /** A fresh 6-character code for flutes and machines. */
 const code6 = () => zz().slice(0, 6);
@@ -133,9 +133,7 @@ suite("estimating RPCs", (it) => {
       supplierCode: otherSupplier,
     });
     const { specVersionId } = yield* newSpec();
-    yield* sql`
-      UPDATE spec_versions SET supplier_material_id = ${used.id} WHERE id = ${specVersionId}
-    `;
+    yield* update("spec_versions", { id: specVersionId }, { supplierMaterialId: used.id });
 
     yield* rpc
       .deleteSupplierMaterial({ id: used.id })

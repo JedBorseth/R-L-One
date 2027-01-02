@@ -6,6 +6,7 @@ import {
   asRoles,
   day,
   fixtures,
+  insert,
   refusedAs,
   rpc,
   sql,
@@ -18,10 +19,8 @@ import {
 
 const contactOf = (customerCode: string) =>
   Effect.gen(function* () {
-    const [row] = yield* sql<{ id: number }>`
-      INSERT INTO contacts (customer_code, surname) VALUES (${customerCode}, 'Buyer') RETURNING id
-    `;
-    return row!.id;
+    const rowId = yield* insert("contacts", { customerCode, surname: "Buyer" });
+    return rowId;
   }).pipe(Effect.orDie);
 
 suite("quote requests", (it) => {

@@ -2,7 +2,7 @@ import { expect } from "@effect/vitest";
 import { itemNumber } from "@rl-one/domain";
 import * as Effect from "effect/Effect";
 import { newSpec } from "./records.ts";
-import { asRoles, day, fixtures, refusedAs, rpc, sql, suite, zz } from "./support.ts";
+import { asRoles, day, fixtures, refusedAs, rpc, sql, suite, update, zz } from "./support.ts";
 
 /**
  * Trello card 60: an open line and its unstarted job switched to the latest version of their
@@ -164,9 +164,7 @@ suite("switching to the latest version", (it) => {
   it("takes the new item's price per pallet with its price", function* () {
     const { spec, line, to } = yield* ordered;
     // The corrected item goes on a dearer pallet, at the price each the line already has.
-    yield* sql`
-      UPDATE spec_versions SET pallet_price = 40 WHERE spec_id = ${spec.specId} AND version_no = 2
-    `;
+    yield* update("spec_versions", { specId: spec.specId, versionNo: 2 }, { palletPrice: 40 });
     yield* sql`
       UPDATE spec_qty_breaks SET price_each = ${line.price}
       WHERE quantity = 1000 AND spec_version_id =

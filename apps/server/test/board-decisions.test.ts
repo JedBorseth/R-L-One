@@ -10,6 +10,7 @@ import {
   decodeIds,
   firstId,
   fixtures,
+  insert,
   refusedAs,
   rpc,
   sql,
@@ -321,8 +322,7 @@ suite("board sourcing decisions", (it) => {
     // The 500 came in first, on one PO; 100 more on a later one.
     yield* sql`UPDATE pallets SET po_ref = 'ZZ1', created_at = now() - interval '2 days'
                  WHERE part_id = ${s.stockPartId}`;
-    yield* sql`INSERT INTO pallets (part_id, quantity, unit_cost, po_ref)
-                 VALUES (${s.stockPartId}, 100, 0.5, 'ZZ2')`;
+    yield* insert("pallets", { partId: s.stockPartId, quantity: 100, unitCost: 0.5, poRef: "ZZ2" });
     const decide = (woNo: number, sheets: number) =>
       rpc.useStockBoardForJob({ woNo, stockPartId: s.stockPartId, sheets });
     const onHand = rpc
@@ -883,9 +883,7 @@ suite("board sourcing decisions", (it) => {
       VALUES (${otherPartNo}, 'board', ${otherMaterialId}, 800, 1600, true, 0)
       RETURNING id
     `);
-    yield* sql`
-      INSERT INTO pallets (part_id, quantity, unit_cost) VALUES (${otherPartId}, 300, 0.75)
-    `;
+    yield* insert("pallets", { partId: otherPartId, quantity: 300, unitCost: 0.75 });
 
     // Every stock board with free stock, whatever its grade.
     const sheets = yield* rpc.listStockBoardSheets({});

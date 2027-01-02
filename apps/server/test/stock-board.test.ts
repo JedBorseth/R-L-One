@@ -18,6 +18,7 @@ import {
   rpc,
   sql,
   suite,
+  update,
   zz,
 } from "./support.ts";
 
@@ -125,9 +126,7 @@ suite("board stock", (it) => {
     expect(yield* toReorder).toBe(before);
 
     const { customerCode: customer, specVersionId } = yield* newSpec();
-    yield* sql`
-      UPDATE spec_versions SET stock_board_part_id = ${partId} WHERE id = ${specVersionId}
-    `;
+    yield* update("spec_versions", { id: specVersionId }, { stockBoardPartId: partId });
     const finished = yield* fixtures.finishedPart(specVersionId, customer);
     const jobs: Array<number> = [];
     for (const quantity of [221, 525]) {
@@ -181,10 +180,7 @@ suite("board stock", (it) => {
     const supplierCode = yield* fixtures.supplier();
     const supplierMaterialId = yield* fixtures.supplies(supplierCode, materialId);
     const { customerCode: customer, specVersionId } = yield* newSpec();
-    yield* sql`
-      UPDATE spec_versions SET supplier_material_id = ${supplierMaterialId}
-      WHERE id = ${specVersionId}
-    `;
+    yield* update("spec_versions", { id: specVersionId }, { supplierMaterialId });
     const finished = yield* fixtures.finishedPart(specVersionId, customer);
     const woNo = yield* firstId(sql`
       INSERT INTO works_orders (wo_no, part_id, quantity, due_on)

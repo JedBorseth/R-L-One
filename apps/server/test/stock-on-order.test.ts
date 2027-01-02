@@ -5,7 +5,7 @@ import * as SqlClient from "effect/sql/SqlClient";
 import { addDays } from "../src/production/Calendar.ts";
 import { Sequences } from "../src/shared/index.ts";
 import { newSpec } from "./records.ts";
-import { as, asRoles, firstId, fixtures, refusedAs, rpc, sql, suite } from "./support.ts";
+import { as, asRoles, firstId, fixtures, insert, refusedAs, rpc, sql, suite } from "./support.ts";
 
 /** The planning page's "On order" view (`stockOnOrder`). */
 
@@ -91,9 +91,7 @@ const boardPo = (
 
 const pallet = (partId: number, quantity: number, woNo: number | null) =>
   Effect.gen(function* () {
-    yield* sql`
-      INSERT INTO pallets (part_id, quantity, works_order_no) VALUES (${partId}, ${quantity}, ${woNo})
-    `;
+    yield* insert("pallets", { partId, quantity, worksOrderNo: woNo });
   });
 
 const onOrder = Effect.gen(function* () {
@@ -203,9 +201,7 @@ suite("stock on order", (it) => {
       sql`SELECT part_id AS id FROM works_orders WHERE wo_no = ${job.woNo}`,
     );
     const orderNo = yield* (yield* Sequences).next("sales_order");
-    yield* sql`
-      INSERT INTO sales_orders (order_no, customer_code) VALUES (${orderNo}, ${job.customerCode})
-    `;
+    yield* insert("sales_orders", { orderNo, customerCode: job.customerCode });
     const soLine = yield* firstId(sql`
       INSERT INTO sales_order_lines (order_no, line_no, part_id, order_type, quantity, price, due_on)
       VALUES (${orderNo}, 1, ${partId}, 'bought_in', 500, 2, ${inDays(10)}) RETURNING id

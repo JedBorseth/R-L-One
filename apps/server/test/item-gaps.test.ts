@@ -9,7 +9,7 @@ import { BOUGHT_TO_SIZE } from "@rl-one/domain/quoting";
 import * as Effect from "effect/Effect";
 import { setRoute, updateSpec } from "./quoting-records.ts";
 import { newSpec } from "./records.ts";
-import { asRoles, fixtures, refusedAs, rpc, sql, suite, zz } from "./support.ts";
+import { asRoles, fixtures, refusedAs, rpc, sql, suite, update, zz } from "./support.ts";
 
 /**
  * An item brought over from the old system without its pieces, blank, board or route
@@ -138,8 +138,7 @@ suite("what an item has no record of", (it) => {
       out: [1, 1],
     });
     expect(yield* gaps).toEqual(["route"]);
-    yield* sql`UPDATE spec_versions SET job_notes = ${`ZZ\n${BOUGHT_TO_SIZE}`}
-                 WHERE id = ${specVersionId}`;
+    yield* update("spec_versions", { id: specVersionId }, { jobNotes: `ZZ\n${BOUGHT_TO_SIZE}` });
     expect(yield* gaps).toEqual([]);
     const { line } = yield* rpc.createOrderFromSpec({ specNo, quantity: 10, dueOn: DUE });
     expect(yield* rpc.getJobSheet({ woNo: line.worksOrderNo! })).toMatchObject({
