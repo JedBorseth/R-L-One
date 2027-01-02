@@ -58,7 +58,7 @@ const BookedLine = Schema.Struct({
 type BookedLine = typeof BookedLine.Type;
 const readBookedLines = rowsAs(BookedLine);
 
-const round = (value: number, places: number) => {
+export const round = (value: number, places: number) => {
   const factor = 10 ** places;
   return Math.round(value * factor) / factor;
 };

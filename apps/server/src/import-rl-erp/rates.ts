@@ -19,11 +19,10 @@
  * Everything else rl-erp has that the engine's `defaultRates()` lacks is dropped and reported.
  */
 
-import { mergeRates } from "@rl-one/domain/quoting";
+import { isRecord, mergeRates } from "@rl-one/domain/quoting";
 import type { RlErpLegacy } from "./legacy.ts";
 
 type Raw = Record<string, unknown>;
-const isRecord = (v: unknown): v is Raw => typeof v === "object" && v !== null && !Array.isArray(v);
 const isKeyedRows = (v: unknown): v is ReadonlyArray<Raw> =>
   Array.isArray(v) && v.length > 0 && isRecord(v[0]) && "key" in v[0];
 

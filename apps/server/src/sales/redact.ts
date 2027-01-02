@@ -10,6 +10,7 @@ import {
   OrderLinePriceChange,
   OrderLinePriceCut,
   OtherLinePrice,
+  type Permission,
   type PriceHold,
   SalesOrder,
   SalesOrderCharge,
@@ -22,165 +23,109 @@ import {
 import { nameOnly, seesContacts, withoutContacts } from "../shared/Contacts.ts";
 import { redactLastOrder } from "./lastOrder.ts";
 
-/** A price hold without what is in dispute for staff without `prices.view`. */
+/** Each permission `user` lacks puts its fields in place of the row's, in the order given. */
+const without =
+  <A extends object>(
+    Row: new (fields: A) => A,
+    hidden: Partial<Record<Permission, Partial<A> | ((row: A) => Partial<A>)>>,
+  ) =>
+  (user: StaffUser, row: A): A => {
+    let seen = row;
+    for (const [permission, blank] of Object.entries(hidden)) {
+      if (user.can(permission as Permission)) continue;
+      seen = { ...seen, ...(typeof blank === "function" ? blank(seen) : blank) };
+    }
+    return seen === row ? row : new Row(seen);
+  };
+
 export const redactHold = (user: StaffUser, hold: PriceHold | null): PriceHold | null =>
   hold === null || user.can("prices.view") ? hold : { ...hold, reason: "" };
 
-/** An order line as `user` may see it: price and value need `prices.view`, cost `costs.view`. */
-export const redactOrderLine = (user: StaffUser, line: SalesOrderLine): SalesOrderLine => {
-  const prices = user.can("prices.view");
-  const costs = user.can("costs.view");
-  if (prices && costs) return line;
-  return new SalesOrderLine({
-    ...line,
-    price: prices ? line.price : null,
-    lineValue: prices ? line.lineValue : null,
-    outstandingValue: prices ? line.outstandingValue : null,
-    preIncreasePrice: prices ? line.preIncreasePrice : null,
-    rolledBackFrom: prices ? line.rolledBackFrom : null,
-    belowMinOrderValue: prices ? line.belowMinOrderValue : null,
-    palletPrice: prices ? line.palletPrice : null,
-    costPrice: costs ? line.costPrice : null,
-  });
-};
+export const redactOrderLine = without(SalesOrderLine, {
+  "prices.view": {
+    price: null,
+    lineValue: null,
+    outstandingValue: null,
+    preIncreasePrice: null,
+    rolledBackFrom: null,
+    belowMinOrderValue: null,
+    palletPrice: null,
+  },
+  "costs.view": { costPrice: null },
+});
 
-export const redactCharge = (user: StaffUser, charge: SalesOrderCharge): SalesOrderCharge =>
-  user.can("prices.view") ? charge : new SalesOrderCharge({ ...charge, value: null });
+export const redactCharge = without(SalesOrderCharge, { "prices.view": { value: null } });
 
-export const redactOrderSummary = (
-  user: StaffUser,
-  summary: SalesOrderSummary,
-): SalesOrderSummary =>
-  user.can("prices.view")
-    ? summary
-    : new SalesOrderSummary({ ...summary, orderValue: null, outstandingValue: null });
+export const redactOrderSummary = without(SalesOrderSummary, {
+  "prices.view": { orderValue: null, outstandingValue: null },
+});
 
-/** A line amendment's prices need `prices.view` and its cost prices `costs.view`. */
-export const redactAmendment = (
-  user: StaffUser,
-  amendment: SalesOrderLineAmendment,
-): SalesOrderLineAmendment => {
-  const prices = user.can("prices.view");
-  const costs = user.can("costs.view");
-  if (prices && costs) return amendment;
-  return new SalesOrderLineAmendment({
-    ...amendment,
-    oldPrice: prices ? amendment.oldPrice : null,
-    newPrice: prices ? amendment.newPrice : null,
-    oldCostPrice: costs ? amendment.oldCostPrice : null,
-    newCostPrice: costs ? amendment.newCostPrice : null,
-  });
-};
+const redactAmendment = without(SalesOrderLineAmendment, {
+  "prices.view": { oldPrice: null, newPrice: null },
+  "costs.view": { oldCostPrice: null, newCostPrice: null },
+});
 
-/** A new item price awaiting approval: its prices need `prices.view`. */
-export const redactPriceChange = (
-  user: StaffUser,
-  change: OrderLinePriceChange,
-): OrderLinePriceChange =>
-  user.can("prices.view")
-    ? user.can("margins.view") || change.approvalWhy === ""
-      ? change
-      : new OrderLinePriceChange({ ...change, approvalWhy: "" })
-    : new OrderLinePriceChange({
-        ...change,
-        oldPrice: null,
-        newPrice: null,
-        oldPalletPrice: null,
-        newPalletPrice: null,
-        reason: "",
-        approvalWhy: "",
-      });
+/** Its reasons may name a price, and why it needs approval a margin. */
+const redactPriceChange = without(OrderLinePriceChange, {
+  "prices.view": {
+    oldPrice: null,
+    newPrice: null,
+    oldPalletPrice: null,
+    newPalletPrice: null,
+    reason: "",
+    approvalWhy: "",
+  },
+  "margins.view": { approvalWhy: "" },
+});
 
-/** A price cut: its prices and reason (which may name one) need `prices.view`. */
-const redactPriceCut = (user: StaffUser, cut: OrderLinePriceCut): OrderLinePriceCut =>
-  user.can("prices.view")
-    ? cut
-    : new OrderLinePriceCut({ ...cut, fromPrice: null, price: null, reason: "" });
+const redactPriceCut = without(OrderLinePriceCut, {
+  "prices.view": { fromPrice: null, price: null, reason: "" },
+});
 
-const withoutMargin = (priceCut: OrderLinePreview["priceCut"], user: StaffUser) =>
-  priceCut === null || priceCut.needsApproval === null || user.can("margins.view")
-    ? priceCut
-    : { ...priceCut, needsApproval: "it is below the minimum margin" };
-
-/** An item change preview without the prices (`prices.view`) or costs (`costs.view`). */
-export const redactItemChangePreview = (
-  user: StaffUser,
-  preview: OrderLineItemChangePreview,
-): OrderLineItemChangePreview => {
-  const prices = user.can("prices.view");
-  const costs = user.can("costs.view");
-  if (prices && costs) return preview;
-  return new OrderLineItemChangePreview({
-    ...preview,
-    ...(prices ? {} : { price: null, newPrice: null, palletPrice: null, newPalletPrice: null }),
-    ...(costs ? {} : { costPrice: null, newCostPrice: null }),
-  });
-};
+export const redactItemChangePreview = without(OrderLineItemChangePreview, {
+  "prices.view": { price: null, newPrice: null, palletPrice: null, newPalletPrice: null },
+  "costs.view": { costPrice: null, newCostPrice: null },
+});
 
 const withoutPrices = (lines: ReadonlyArray<OtherLinePrice>) =>
   lines.map((l) => new OtherLinePrice({ ...l, price: null, newPrice: null }));
 
-/** An amendment preview without the prices (`prices.view`) or costs (`costs.view`). */
-export const redactAmendmentPreview = (
-  user: StaffUser,
-  preview: OrderLineAmendmentPreview,
-): OrderLineAmendmentPreview => {
-  const prices = user.can("prices.view");
-  const costs = user.can("costs.view");
-  if (prices && costs) return preview;
-  return new OrderLineAmendmentPreview({
-    ...preview,
-    ...(prices
+export const redactAmendmentPreview = without(OrderLineAmendmentPreview, {
+  "prices.view": ({ otherLines }) => ({
+    price: null,
+    repricedPrice: null,
+    repriceSource: null,
+    repriceNote: "",
+    minimum: null,
+    otherLines: withoutPrices(otherLines),
+  }),
+  "costs.view": { costPrice: null, newCostPrice: null },
+});
+
+export const redactOrderItem = without(OrderItem, {
+  "prices.view": ({ breaks }) => ({
+    breaks: breaks.map((b) => new OrderItemBreak({ ...b, price: null, minOrderValue: null })),
+    quoteCharges: [],
+  }),
+});
+
+export const redactLinePreview = without(OrderLinePreview, {
+  // No phone number or email typed in a job's notes.
+  "contacts.view": ({ itemHistory }) => {
+    const { lastJobNote } = itemHistory;
+    return {
+      itemHistory: {
+        ...itemHistory,
+        lastJobNote: lastJobNote && { ...lastJobNote, note: withoutContacts(lastJobNote.note) },
+      },
+    };
+  },
+  "costs.view": { belowCost: null },
+  "margins.view": ({ priceCut }) =>
+    priceCut === null || priceCut.needsApproval === null
       ? {}
-      : {
-          price: null,
-          repricedPrice: null,
-          repriceSource: null,
-          repriceNote: "",
-          minimum: null,
-          otherLines: withoutPrices(preview.otherLines),
-        }),
-    ...(costs ? {} : { costPrice: null, newCostPrice: null }),
-  });
-};
-
-/** What a customer can order, without break prices and quoted charges (`prices.view`). */
-export const redactOrderItem = (user: StaffUser, item: OrderItem): OrderItem =>
-  user.can("prices.view")
-    ? item
-    : new OrderItem({
-        ...item,
-        breaks: item.breaks.map(
-          (b) => new OrderItemBreak({ ...b, price: null, minOrderValue: null }),
-        ),
-        quoteCharges: [],
-      });
-
-/** A line's price preview says nothing without `prices.view`. */
-export const redactLinePreview = (user: StaffUser, seen: OrderLinePreview): OrderLinePreview => {
-  const { lastJobNote } = seen.itemHistory;
-  // No phone number or email typed in a job's notes without `contacts.view`.
-  const preview =
-    lastJobNote === null || seesContacts(user)
-      ? seen
-      : new OrderLinePreview({
-          ...seen,
-          itemHistory: {
-            ...seen.itemHistory,
-            lastJobNote: { ...lastJobNote, note: withoutContacts(lastJobNote.note) },
-          },
-        });
-  if (user.can("prices.view")) {
-    return user.can("costs.view") && user.can("margins.view")
-      ? preview
-      : new OrderLinePreview({
-          ...preview,
-          priceCut: withoutMargin(preview.priceCut, user),
-          belowCost: user.can("costs.view") ? preview.belowCost : null,
-        });
-  }
-  return new OrderLinePreview({
-    ...preview,
+      : { priceCut: { ...priceCut, needsApproval: "it is below the minimum margin" } },
+  "prices.view": ({ otherLines, lastOrder }) => ({
     belowCost: null,
     priceCut: null,
     proposed: null,
@@ -188,18 +133,15 @@ export const redactLinePreview = (user: StaffUser, seen: OrderLinePreview): Orde
     price: null,
     lineValue: null,
     orderQuantityValue: null,
-    otherLines: withoutPrices(preview.otherLines),
+    otherLines: withoutPrices(otherLines),
     minimum: null,
     palletPrice: null,
     palletPriceCad: null,
-    lastOrder: redactLastOrder(preview.lastOrder),
-  });
-};
+    lastOrder: redactLastOrder(lastOrder),
+  }),
+});
 
-/**
- * An order as `user` may see it: line and charge money as above, and without `contacts.view`
- * no phone numbers or emails in its instructions and no cash-account flag (a payment term).
- */
+/** Without `contacts.view`, no phone numbers or emails in its instructions and no payment terms. */
 export const redactOrder = (user: StaffUser, order: SalesOrder): SalesOrder =>
   new SalesOrder({
     ...order,
@@ -230,54 +172,33 @@ export const redactOrder = (user: StaffUser, order: SalesOrder): SalesOrder =>
 
 export const redactLineCreated = (
   user: StaffUser,
-  created: SalesOrderLineCreated,
+  { order, line }: SalesOrderLineCreated,
 ): SalesOrderLineCreated =>
-  new SalesOrderLineCreated({
-    order: redactOrder(user, created.order),
-    line: redactOrderLine(user, created.line),
-  });
+  new SalesOrderLineCreated({ order: redactOrder(user, order), line: redactOrderLine(user, line) });
 
-/**
- * The acknowledgement without its prices, values and total for staff without `prices.view`,
- * and without its addresses (names stay), payment terms and any phone number or email in
- * its instructions for staff without `contacts.view`.
- */
-export const redactAcknowledgement = (
-  user: StaffUser,
-  ack: OrderAcknowledgement,
-): OrderAcknowledgement => {
-  const prices = user.can("prices.view");
-  const contacts = seesContacts(user);
-  if (prices && contacts) return ack;
-  return new OrderAcknowledgement({
-    ...ack,
-    changes: ack.changes.map((c) =>
-      (isPriceChange(c) && !prices) || (c.field === "ship_to" && !contacts)
-        ? { ...c, from: null, to: null }
-        : c,
-    ),
+type AckChanges = OrderAcknowledgement["changes"];
+const unsaid = (changes: AckChanges, hide: (change: AckChanges[number]) => boolean) =>
+  changes.map((c) => (hide(c) ? { ...c, from: null, to: null } : c));
+
+/** Without `contacts.view` the names on its addresses stay. */
+export const redactAcknowledgement = without(OrderAcknowledgement, {
+  "prices.view": (ack) => ({
+    changes: unsaid(ack.changes, isPriceChange),
     lines: ack.lines.map(
-      (l) =>
-        new AcknowledgementLine({
-          ...l,
-          ...(prices ? {} : { price: null, lineValue: null, palletPrice: null }),
-          ...(contacts ? {} : { shipTo: l.shipTo && nameOnly(l.shipTo) }),
-        }),
+      (l) => new AcknowledgementLine({ ...l, price: null, lineValue: null, palletPrice: null }),
     ),
-    ...(prices
-      ? {}
-      : {
-          charges: ack.charges.map((c) => redactCharge(user, c)),
-          total: null,
-        }),
-    ...(contacts
-      ? {}
-      : {
-          invoiceAddress: nameOnly(ack.invoiceAddress),
-          deliveryAddress: ack.deliveryAddress && nameOnly(ack.deliveryAddress),
-          paymentTerms: "",
-          orderedBy: "",
-          specialInstructions: withoutContacts(ack.specialInstructions),
-        }),
-  });
-};
+    charges: ack.charges.map((c) => new SalesOrderCharge({ ...c, value: null })),
+    total: null,
+  }),
+  "contacts.view": (ack) => ({
+    changes: unsaid(ack.changes, (c) => c.field === "ship_to"),
+    lines: ack.lines.map(
+      (l) => new AcknowledgementLine({ ...l, shipTo: l.shipTo && nameOnly(l.shipTo) }),
+    ),
+    invoiceAddress: nameOnly(ack.invoiceAddress),
+    deliveryAddress: ack.deliveryAddress && nameOnly(ack.deliveryAddress),
+    paymentTerms: "",
+    orderedBy: "",
+    specialInstructions: withoutContacts(ack.specialInstructions),
+  }),
+});

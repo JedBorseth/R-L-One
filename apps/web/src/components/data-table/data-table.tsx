@@ -24,6 +24,7 @@ import { preloadable } from "@/lib/preloadable";
 import { myPreferencesAtom } from "@/rpc/access";
 
 export { DataTableSkeleton } from "@/components/data-table/data-table-skeleton";
+export { LeftOut } from "./parts";
 
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -446,9 +447,9 @@ export function DataTable<TData extends RowData>({
       footer={
         <>
           {inParts && growing.foot}
-          {leftOut.length > 0 && !fit.hasMenu && (
+          {!fit.hasMenu && (
             <LeftOut
-              names={leftOut.map((c) => c.columnDef.meta?.label ?? c.id)}
+              columns={leftOut.map((c) => c.columnDef.meta?.label ?? c.id)}
               onShow={fit.keepAll}
             />
           )}

@@ -1,23 +1,21 @@
-import { useAtomSet, useAtomValue } from "@effect/atom-react";
+import { useAtomValue } from "@effect/atom-react";
 import type { IsoDate, StockPart } from "@rl-one/domain";
 import { useNavigate } from "@tanstack/react-router";
-import * as Exit from "effect/Exit";
-import * as AsyncResult from "effect/reactivity/AsyncResult";
-import { type FormEvent, useEffect, useId, useState } from "react";
+import { useEffect, useState } from "react";
 import { toast } from "sonner";
 import { useDirtyDialog, useSavingDialog } from "@/components/confirm";
-import { DialogButtons, DialogHead } from "@/components/dialog-parts";
+import { DialogButtons, DialogHead, type DialogProps, submits } from "@/components/dialog-parts";
 import { FieldBox, InputField } from "@/components/field-box";
 import { MAX_JOB_QUANTITY } from "@/components/production/job-lifecycle-dialogs";
+import { SearchPicker } from "@/components/purchasing/search-picker";
 import { Refusal } from "@/components/refusal";
-import { Dialog, DialogContent } from "@/components/ui/dialog";
 import { FieldDescription } from "@/components/ui/field";
-import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { formatInteger, todayIso } from "@/lib/format";
 import { useProposedDueDate } from "@/lib/proposed-due-date";
-import { cn } from "@/lib/utils";
+import { useSave } from "@/lib/use-save";
 import { createStockWorksOrderAtom, finishedPartsQuery, productionKey } from "@/rpc/production";
+import { FormDialog } from "./job-dialog";
 import { describeFailure } from "./status";
 
 type JobPart = Pick<StockPart, "id" | "partNo" | "description">;
@@ -28,27 +26,20 @@ export interface StockJobStart {
 }
 
 /**
- * "New stock job" on Production: a job to make a finished part for stock, with no order. It
- * takes the part's spec route, and its stock goes in at the spec's cost.
+ * A job to make a finished part for stock, with no order. It takes the part's spec route, and its
+ * stock goes in at the spec's cost.
  */
-export function NewStockJobDialog({
-  open,
-  onOpenChange,
+export const NewStockJobDialog = ({
   start,
-}: {
-  readonly open: boolean;
+  ...dialog
+}: DialogProps & {
   /** The part and quantity to start from; else both are chosen here. */
   readonly start?: StockJobStart | undefined;
-  readonly onOpenChange: (open: boolean) => void;
-}) {
-  return (
-    <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="sm:max-w-[520px]">
-        {open && <NewStockJobFields start={start} onDone={() => onOpenChange(false)} />}
-      </DialogContent>
-    </Dialog>
-  );
-}
+}) => (
+  <FormDialog {...dialog} className="sm:max-w-[520px]">
+    {(close) => <NewStockJobFields start={start} onDone={close} />}
+  </FormDialog>
+);
 
 function NewStockJobFields({
   start,
@@ -57,7 +48,7 @@ function NewStockJobFields({
   readonly start: StockJobStart | undefined;
   readonly onDone: () => void;
 }) {
-  const create = useAtomSet(createStockWorksOrderAtom, { mode: "promiseExit" });
+  const create = useSave(createStockWorksOrderAtom, [productionKey], describeFailure);
   const navigate = useNavigate();
   const [part, setPart] = useState<JobPart | null>(start?.part ?? null);
   const [quantity, setQuantity] = useState(start ? String(start.quantity) : "");
@@ -66,9 +57,7 @@ function NewStockJobFields({
   const proposedDue = useProposedDueDate(todayIso(), 14);
   const dueOn = duePicked ?? proposedDue ?? "";
   const [notes, setNotes] = useState("");
-  const [busy, setBusy] = useState(false);
-  useSavingDialog(busy);
-  const [error, setError] = useState<string | null>(null);
+  useSavingDialog(create.busy);
   const qty = Number(quantity);
   const tooMany = qty > MAX_JOB_QUANTITY;
   const ready =
@@ -84,41 +73,30 @@ function NewStockJobFields({
       notes !== "",
   );
 
-  const submit = async (event: FormEvent) => {
-    event.preventDefault();
-    if (!ready || part === null) {
-      setError(
+  const submit = async () => {
+    if (!ready || part === null)
+      return create.refuse(
         tooMany
           ? `At most ${formatInteger(MAX_JOB_QUANTITY)} on one job.`
           : "Choose a part, a whole quantity above 0 and a due date.",
       );
-      return;
-    }
-    setBusy(true);
-    setError(null);
-    const exit = await create({
-      payload: {
-        partId: part.id,
-        quantity: qty,
-        dueOn: dueOn as IsoDate,
-        ...(notes.trim() ? { jobNotes: notes.trim() } : {}),
-      },
-      reactivityKeys: [productionKey],
+    const raised = await create.run({
+      partId: part.id,
+      quantity: qty,
+      dueOn: dueOn as IsoDate,
+      ...(notes.trim() ? { jobNotes: notes.trim() } : {}),
     });
-    setBusy(false);
-    if (Exit.isFailure(exit)) {
-      setError(describeFailure(exit));
-      return;
-    }
-    toast.success(`Job ${exit.value.woNo} raised for stock`, {
+    if (!raised) return;
+    const { woNo } = raised.value;
+    toast.success(`Job ${woNo} raised for stock`, {
       description: `${formatInteger(qty)} of ${part.partNo}`,
     });
     onDone();
-    void navigate({ to: "/production/$woNo", params: { woNo: String(exit.value.woNo) } });
+    void navigate({ to: "/production/$woNo", params: { woNo: String(woNo) } });
   };
 
   return (
-    <form onSubmit={submit} className="grid gap-5">
+    <form onSubmit={submits(submit)} className="grid gap-5">
       <DialogHead title="New stock job">
         Make a part for stock, with no order. The job takes the item's route, and its stock goes in
         at the item's cost.
@@ -147,8 +125,12 @@ function NewStockJobFields({
           onChange={(e) => setNotes(e.target.value)}
         />
       </FieldBox>
-      <Refusal message={error} />
-      <DialogButtons onCancel={onDone} save="Raise job" disabled={busy || (!ready && !tooMany)} />
+      <Refusal message={create.error} />
+      <DialogButtons
+        onCancel={onDone}
+        save="Raise job"
+        disabled={create.busy || (!ready && !tooMany)}
+      />
     </form>
   );
 }
@@ -161,69 +143,45 @@ function FinishedPartSearch({
   readonly selected: JobPart | null;
   readonly onPick: (part: StockPart) => void;
 }) {
-  const id = useId();
   const [search, setSearch] = useState("");
   const [query, setQuery] = useState("");
   useEffect(() => {
     const timer = setTimeout(() => setQuery(search), 250);
     return () => clearTimeout(timer);
   }, [search]);
-  const result = useAtomValue(finishedPartsQuery(query));
   return (
-    <FieldBox id={id} label="Part">
-      <Input
-        id={id}
-        autoComplete="off"
-        autoFocus
-        placeholder="Search part number or description"
-        value={search}
-        onChange={(e) => setSearch(e.target.value)}
-      />
-      <div className="max-h-48 overflow-y-auto rounded-md border">
-        {AsyncResult.builder(result)
-          .onInitial(() => <p className="text-muted-foreground px-3 py-2 text-sm">Searching…</p>)
-          .onFailure(() => (
-            <p className="text-destructive px-3 py-2 text-sm">Couldn't search the parts.</p>
-          ))
-          .onSuccess((parts) =>
-            parts.length === 0 ? (
-              <p className="text-muted-foreground px-3 py-2 text-sm">No finished part matches.</p>
-            ) : (
-              <ul aria-label="Parts">
-                {parts.map((p) => (
-                  <li key={p.id}>
-                    <button
-                      type="button"
-                      onClick={() => onPick(p)}
-                      aria-pressed={selected?.id === p.id}
-                      className={cn(
-                        "hover:bg-muted flex w-full items-center gap-3 px-3 py-1.5 text-left text-sm",
-                        selected?.id === p.id && "bg-muted",
-                      )}
-                    >
-                      <span className="font-mono">{p.partNo}</span>
-                      <span className="text-muted-foreground min-w-0 flex-1 truncate">
-                        {p.description}
-                      </span>
-                      {p.customerCode && (
-                        <span className="text-muted-foreground font-mono text-xs">
-                          {p.customerCode}
-                        </span>
-                      )}
-                    </button>
-                  </li>
-                ))}
-              </ul>
-            ),
-          )
-          .render()}
-      </div>
-      {selected && (
-        <FieldDescription>
-          Making <span className="font-mono">{selected.partNo}</span>
-          {selected.description ? ` · ${selected.description}` : ""}
-        </FieldDescription>
+    <SearchPicker
+      label="Part"
+      placeholder="Search part number or description"
+      search={search}
+      onSearch={setSearch}
+      // Enter sends the form here; it never takes the only match.
+      settled={false}
+      result={useAtomValue(finishedPartsQuery(query))}
+      failed="Couldn't search the parts."
+      none="No finished part matches."
+      keyOf={(p) => p.id}
+      selected={selected?.id}
+      onPick={onPick}
+      listName="Parts"
+      below={
+        selected && (
+          <FieldDescription>
+            Making <span className="font-mono">{selected.partNo}</span>
+            {selected.description ? ` · ${selected.description}` : ""}
+          </FieldDescription>
+        )
+      }
+    >
+      {(p) => (
+        <>
+          <span className="font-mono">{p.partNo}</span>
+          <span className="text-muted-foreground min-w-0 flex-1 truncate">{p.description}</span>
+          {p.customerCode && (
+            <span className="text-muted-foreground font-mono text-xs">{p.customerCode}</span>
+          )}
+        </>
       )}
-    </FieldBox>
+    </SearchPicker>
   );
 }

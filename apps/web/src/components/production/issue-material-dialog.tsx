@@ -16,18 +16,19 @@ import * as Schema from "effect/Schema";
 import { CheckIcon, PlusIcon, XIcon } from "lucide-react";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { toast } from "sonner";
-import { DialogButtons, DialogHead, submits } from "@/components/dialog-parts";
+import { DialogHead } from "@/components/dialog-parts";
 import { useAppForm } from "@/components/form";
 import { Refusal } from "@/components/refusal";
+import { FormFrame, NumberBox, TextareaBox, TextBox } from "@/components/setup/form-parts";
 import { PartNo } from "@/components/stock/part-no";
 import { PartPicker, type PickablePart } from "@/components/stock/part-picker";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { Dialog, DialogContent } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { Skeleton } from "@/components/ui/skeleton";
 import { useAccess } from "@/lib/access";
 import { formatInteger, formatNumber, todayIso } from "@/lib/format";
+import { given } from "@/lib/given";
 import { boardSizeOf, describePartNo, sheetSizeText } from "@/lib/units";
 import { cn } from "@/lib/utils";
 import { queryIf } from "@/rpc/allowed";
@@ -35,6 +36,7 @@ import { issueMaterialAtom, jobPalletsQuery, productionKey } from "@/rpc/product
 import { boardLotsAtom, partsOfKindAtom, stockKey } from "@/rpc/stock";
 import { BoardRequirement, boardRequirement } from "./board-requirement";
 import { OverageField, PoLotSelect, parseOverage, poValue, sheetsByPo } from "./issue-parts";
+import { FormDialog, type JobDialogProps, JobLine } from "./job-dialog";
 import { SampleBoardChooser, SampleBoardNotInStock } from "./sample-board-chooser";
 import { describeFailure } from "./status";
 
@@ -51,50 +53,33 @@ const IssueFormSchema = Schema.Struct({
   issuedOn: Schema.String.check(Schema.isMinLength(1, { message: "Enter the issue date" })),
 });
 
-interface IssueValues {
-  damagedQty: number | undefined;
-  shortQty: number | undefined;
-  notes: string;
-  /** ISO date; today issues it now. */
-  issuedOn: string;
-}
+type IssueValues = typeof IssueFormSchema.Type;
 
 /**
- * "Issue material" on a job: one or more boards, each from its stock as a whole. The server
- * takes the job's held sheets first, then the oldest PO first; staff never choose a pallet. A
- * board with sheets from more than one PO can be issued from the PO on the load tag, or split
- * across two (docs/departures.md, "Board is tracked by the sheet, by PO").
+ * "Issue material" on a job: one or more boards, each from its stock as a whole. The server takes
+ * the job's held sheets first, then the oldest PO; a board with sheets from more than one can be
+ * issued from the PO on the load tag, or split across two (docs/departures.md, "Board is tracked
+ * by the sheet, by PO").
  */
-export function IssueMaterialDialog({
+export const IssueMaterialDialog = ({
   job,
-  open,
-  onOpenChange,
   className,
-}: {
-  readonly job: WorksOrder;
-  readonly open: boolean;
-  readonly onOpenChange: (open: boolean) => void;
-  readonly className?: string;
-}) {
-  return (
-    <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent
-        className={cn(
-          "max-h-[90vh] overflow-y-auto",
-          job.sample === null ? "sm:max-w-[640px]" : "sm:max-w-3xl",
-          className,
-        )}
-      >
-        {open && <IssueMaterialForm job={job} onDone={() => onOpenChange(false)} />}
-      </DialogContent>
-    </Dialog>
-  );
-}
+  ...dialog
+}: JobDialogProps & { readonly className?: string }) => (
+  <FormDialog
+    {...dialog}
+    className={cn(
+      "max-h-[90vh] overflow-y-auto",
+      job.sample === null ? "sm:max-w-[640px]" : "sm:max-w-3xl",
+      className,
+    )}
+  >
+    {(close) => <IssueMaterialForm job={job} onDone={close} />}
+  </FormDialog>
+);
 
-/** The name of every line's box for its sheets. */
 const SHEETS_BOX = "sheets";
 
-/** A board (or roll) the job can be issued, with what it can have of it. */
 interface BoardChoice {
   readonly id: number;
   readonly partNo: string;
@@ -105,17 +90,15 @@ interface BoardChoice {
   readonly kind: StockPartKind;
   readonly width16ths: number | null;
   readonly length16ths: number | null;
-  /** Free stock plus what is held for this job. */
   readonly available: number;
-  /** Held for this job (bought or received for it). */
   readonly held: number;
   readonly isJobBoard: boolean;
 }
 
 /**
- * What the job can be issued: board parts with stock (and the job's own board), and anything
- * held for the job. `choices` is null when the user can't read stock (the dialog then offers
- * only the job's own board); `loaded` once both lists have come back.
+ * Board parts with stock, the job's own board and anything held for it. `choices` is null when the
+ * user can't read stock (only the job's own board is offered); `loaded` once both lists have come
+ * back.
  */
 function useBoardChoices(job: WorksOrder): {
   readonly choices: ReadonlyArray<BoardChoice> | null;
@@ -131,59 +114,46 @@ function useBoardChoices(job: WorksOrder): {
   const pallets = AsyncResult.getOrElse(palletsResult, () => null);
   if (parts === null) return { choices: null, loaded };
 
-  const held = new Map<
-    number,
-    { qty: number; partNo: string; description: string; kind: StockPartKind }
-  >();
+  const held = new Map<number, BoardChoice>();
   for (const p of pallets ?? []) {
     if (p.partId === job.partId || p.partKind === "finished" || p.quantity <= 0) continue;
     // Set aside at goods in as not what was ordered: nobody can issue it until it is accepted.
     if (p.notAsOrdered !== null) continue;
-    const prev = held.get(p.partId);
+    const quantity = (held.get(p.partId)?.held ?? 0) + p.quantity;
     held.set(p.partId, {
-      qty: (prev?.qty ?? 0) + p.quantity,
+      id: p.partId,
       partNo: p.partNo,
-      description: p.partDescription,
-      kind: p.partKind,
-    });
-  }
-
-  const choices: Array<BoardChoice> = [];
-  for (const p of parts) {
-    const heldQty = held.get(p.id)?.qty ?? 0;
-    const available = p.free + heldQty;
-    const isJobBoard = p.id === job.boardPartId;
-    if (available <= 0 && !isJobBoard) continue;
-    choices.push({
-      id: p.id,
-      partNo: p.partNo,
-      grade: p.grade,
-      isTrim: p.isTrim,
-      description: p.description,
-      kind: p.kind,
-      width16ths: p.deckle16ths,
-      length16ths: p.chop16ths,
-      available,
-      held: heldQty,
-      isJobBoard,
-    });
-  }
-  for (const [id, h] of held) {
-    if (choices.some((c) => c.id === id)) continue;
-    choices.push({
-      id,
-      partNo: h.partNo,
       grade: null,
       isTrim: false,
-      description: h.description,
-      kind: h.kind,
+      description: p.partDescription,
+      kind: p.partKind,
       width16ths: null,
       length16ths: null,
-      available: h.qty,
-      held: h.qty,
+      available: quantity,
+      held: quantity,
       isJobBoard: false,
     });
   }
+
+  const choices = parts
+    .map((p): BoardChoice => {
+      const heldQty = held.get(p.id)?.held ?? 0;
+      return {
+        id: p.id,
+        partNo: p.partNo,
+        grade: p.grade,
+        isTrim: p.isTrim,
+        description: p.description,
+        kind: p.kind,
+        width16ths: p.deckle16ths,
+        length16ths: p.chop16ths,
+        available: p.free + heldQty,
+        held: heldQty,
+        isJobBoard: p.id === job.boardPartId,
+      };
+    })
+    .filter((c) => c.available > 0 || c.isJobBoard);
+  choices.push(...[...held.values()].filter((h) => !choices.some((c) => c.id === h.id)));
   // The job's board, then what is held for it, then the rest by part number.
   const rank = (c: BoardChoice) => (c.isJobBoard ? 0 : c.held > 0 ? 1 : 2);
   choices.sort((a, b) => rank(a) - rank(b) || a.partNo.localeCompare(b.partNo));
@@ -191,8 +161,8 @@ function useBoardChoices(job: WorksOrder): {
 }
 
 /**
- * Board that stands in for the board the job's spec names: the job is then costed with it.
- * On a job whose spec names a mill grade, the board bought for it (held for the job) is its own.
+ * The job is then costed with it. On a job whose spec names a mill grade, the board bought for it
+ * (held for the job) is its own.
  */
 const isSubstitute = (job: WorksOrder, choice: BoardChoice) =>
   job.needsBoard &&
@@ -216,8 +186,8 @@ interface Line {
   /** Someone typed the quantity: it is no longer worked out for them. */
   readonly typed: boolean;
   /**
-   * The PO lot to issue from, as on the load tag (null = PO unknown); undefined takes the job's
-   * held sheets, then the oldest PO first.
+   * As on the load tag (null = PO unknown); undefined takes the job's held sheets, then the oldest
+   * PO first.
    */
   readonly fromPoRef?: string | null | undefined;
 }
@@ -226,13 +196,7 @@ const newLine = (
   partId: number | null,
   quantity: number | undefined,
   fromPoRef?: string | null,
-): Line => ({
-  key: crypto.randomUUID(),
-  partId,
-  quantity,
-  typed: false,
-  ...(fromPoRef !== undefined ? { fromPoRef } : {}),
-});
+): Line => ({ key: crypto.randomUUID(), partId, quantity, typed: false, fromPoRef });
 
 /** What the job gets out of a sheet of the board; null when the job needs no board. */
 const useOfBoard = (job: WorksOrder, choice: BoardChoice | undefined, partId: number | null) => {
@@ -268,7 +232,6 @@ const boardUseText = (use: BoardUse): string => {
   }
 };
 
-/** The same in a few words, for a quick pick. */
 const boardUseShort = (use: BoardUse): string => {
   if (use.problem === "does_not_fit") return "doesn't fit";
   if (use.up === null) return "number out not known";
@@ -295,7 +258,6 @@ function IssueMaterialForm({
   const need = boardRequirement(job, overagePct);
   const toIssue = need?.toIssue ?? 0;
   const { choices, loaded } = useBoardChoices(job);
-  // The sheets left per PO of each board: free, and held for this job.
   const lots =
     AsyncResult.getOrElse(
       useAtomValue(queryIf(canCall("listBoardLots"), () => boardLotsAtom({ woNo: job.woNo }))),
@@ -307,8 +269,8 @@ function IssueMaterialForm({
   const useOf = (partId: number | null) => useOfBoard(job, choiceOf(partId), partId);
 
   /**
-   * Sheets of a board for `left` of the job's own sheets, up to what there is of it: fewer of a
-   * board with more out. None when the blank does not fit it.
+   * Sheets of a board for `left` of the job's own sheets, up to what there is of it. None when the
+   * blank does not fit it.
    */
   const suggest = (partId: number | null, left: number, pct = overagePct) => {
     const use = useOf(partId);
@@ -324,19 +286,18 @@ function IssueMaterialForm({
   };
 
   const [lines, setLines] = useState<ReadonlyArray<Line>>(() => [
-    newLine(job.boardPartId, toIssue > 0 ? toIssue : undefined),
+    newLine(job.boardPartId, toIssue || undefined),
   ]);
   // Lines issued by an earlier submit that then failed on a later line: kept, not resent.
   const [issued, setIssued] = useState<ReadonlyMap<string, string>>(new Map());
 
-  // Once stock has loaded, the first line starts as the job's board (or the board held for
-  // it), with what is still to issue up to what there is.
+  // Once stock has loaded, the first line starts as the job's board, with what is still to issue.
   const touched = useRef(false);
   // A sample's stock sheet picker waits for this line, so its own first pick doesn't race it.
   const [started, setStarted] = useState(false);
-  // Filling in the sheets under someone already in the box unmarks the number there, and 200
-  // typed then would be added to it. Marked again, what they type replaces it. Not once they have
-  // typed: a key is drawn before the sheets are, and the 1 of 12 would be marked for the 2 to replace.
+  // Filling in the sheets under someone already in the box unmarks the number there, and 200 typed
+  // then would be added to it, so it is marked again. Not once they have typed: a key is drawn
+  // before the sheets are, and the 1 of 12 would be marked for the 2 to replace.
   const filledIn = useRef(false);
   useLayoutEffect(() => {
     if (!filledIn.current) return;
@@ -390,18 +351,20 @@ function IssueMaterialForm({
     });
   };
 
-  const edit = (key: string, patch: Partial<Omit<Line, "key">>) => {
+  /** A change of someone's own: the first line is no longer filled in for them. */
+  const change = (next: (current: ReadonlyArray<Line>) => ReadonlyArray<Line>) => {
     touched.current = true;
-    setLines((current) => current.map((l) => (l.key === key ? { ...l, ...patch } : l)));
+    setLines(next);
   };
-  const remove = (key: string) => {
-    touched.current = true;
-    setLines((current) =>
+  const add = (line: Line) => change((current) => [...current, line]);
+  const edit = (key: string, patch: Partial<Omit<Line, "key">>) =>
+    change((current) => current.map((l) => (l.key === key ? { ...l, ...patch } : l)));
+  const remove = (key: string) =>
+    change((current) =>
       current.length > 1
         ? current.filter((l) => l.key !== key)
         : current.map((l) => ({ ...l, partId: null })),
     );
-  };
   /** In the job's own sheets: a line of a board with more out counts for more of them. */
   const stillToIssue = (exceptKey?: string) => {
     const covered = lines
@@ -415,7 +378,6 @@ function IssueMaterialForm({
     return Math.max(0, Math.ceil(toIssue - covered - 1e-6));
   };
 
-  /** A quick pick: adds the board as a line, or takes it off again. */
   const toggle = (choice: BoardChoice) => {
     touched.current = true;
     const existing = lines.find((l) => l.partId === choice.id);
@@ -426,42 +388,32 @@ function IssueMaterialForm({
     const blank = lines.find((l) => l.partId === null && !issued.has(l.key));
     const quantity = blank?.typed ? blank.quantity : suggest(choice.id, stillToIssue(blank?.key));
     if (blank) edit(blank.key, { partId: choice.id, quantity });
-    else setLines((current) => [...current, newLine(choice.id, quantity)]);
+    else add(newLine(choice.id, quantity));
   };
 
   const [lineError, setLineError] = useState<string | null>(null);
 
-  const defaultValues: IssueValues = {
-    damagedQty: undefined,
-    shortQty: undefined,
-    notes: "",
-    issuedOn: todayIso(),
-  };
-
   const form = useAppForm({
-    defaultValues,
+    defaultValues: {
+      damagedQty: undefined,
+      shortQty: undefined,
+      notes: "",
+      issuedOn: todayIso(),
+    } as IssueValues,
     validators: { onChange: Schema.toStandardSchemaV1(IssueFormSchema) },
     onSubmit: async ({ value }) => {
       setServerError(null);
       setLineError(null);
       if (overageInvalid) return;
-      if (lines.some((l) => l.partId === null && !issued.has(l.key))) {
-        setLineError("Choose a board for every line, or take the empty line off.");
-        return;
-      }
-      if (lines.some((l) => !((l.quantity ?? 0) > 0))) {
-        setLineError("Enter the sheets issued for every board.");
-        return;
-      }
-      if (lines.some((l) => !issued.has(l.key) && !Number.isInteger(l.quantity))) {
-        setLineError("Sheets are whole numbers.");
-        return;
-      }
       const total = lines.reduce((sum, l) => sum + (l.quantity ?? 0), 0);
-      if ((value.damagedQty ?? 0) > total) {
-        setLineError("Damaged can't be more than the sheets issued.");
-        return;
-      }
+      if (lines.some((l) => l.partId === null && !issued.has(l.key)))
+        return setLineError("Choose a board for every line, or take the empty line off.");
+      if (lines.some((l) => !((l.quantity ?? 0) > 0)))
+        return setLineError("Enter the sheets issued for every board.");
+      if (lines.some((l) => !issued.has(l.key) && !Number.isInteger(l.quantity)))
+        return setLineError("Sheets are whole numbers.");
+      if ((value.damagedQty ?? 0) > total)
+        return setLineError("Damaged can't be more than the sheets issued.");
       // A day before today is issued at midday that day; today is issued now.
       const backdated = value.issuedOn !== todayIso();
       // Damaged sheets go against the lines in order, short and notes on the first.
@@ -479,16 +431,18 @@ function IssueMaterialForm({
             partId: line.partId,
             quantity,
             idempotencyKey: line.key,
-            ...(line.fromPoRef !== undefined ? { fromPoRef: line.fromPoRef } : {}),
-            ...(damaged > 0 ? { damagedQty: damaged } : {}),
-            ...(n === 0 && value.shortQty ? { shortQty: value.shortQty } : {}),
-            ...(n === 0 && value.notes.trim() ? { notes: value.notes.trim() } : {}),
-            // Any board but the spec's own goes as a substitute (the server decides which are).
-            ...(line.partId !== job.boardPartId && (choice?.kind ?? "board") === "board"
-              ? { substitute: true }
-              : {}),
-            ...(backdated ? { issuedAt: plantNoon(value.issuedOn) } : {}),
-            ...(standardPct !== null ? { overagePct } : {}),
+            ...given({
+              fromPoRef: line.fromPoRef,
+              damagedQty: damaged > 0 ? damaged : undefined,
+              shortQty: (n === 0 && value.shortQty) || undefined,
+              notes: (n === 0 && value.notes.trim()) || undefined,
+              // Any board but the spec's own goes as a substitute (the server decides which are).
+              substitute:
+                (line.partId !== job.boardPartId && (choice?.kind ?? "board") === "board") ||
+                undefined,
+              issuedAt: backdated ? plantNoon(value.issuedOn) : undefined,
+              overagePct: standardPct === null ? undefined : overagePct,
+            }),
           },
           reactivityKeys: [productionKey, stockKey],
         });
@@ -512,9 +466,8 @@ function IssueMaterialForm({
   });
 
   const canChoose = choices !== null;
-  // A sample is cut from a stock sheet, chosen as Board decisions chooses one: the sheet it
-  // needs on top, the stock sheets that fit underneath. The picker sets the last line not yet
-  // issued; "Add board" adds another.
+  // A sample is cut from a stock sheet, chosen as Board decisions chooses one. The picker sets the
+  // last line not yet issued.
   const sampleChooser =
     job.sample !== null &&
     canChoose &&
@@ -523,16 +476,9 @@ function IssueMaterialForm({
     canCall("listStockBoardSheets");
   const pickerLine = [...lines].reverse().find((l) => !issued.has(l.key));
   const chooseSheet = (partId: number) => {
-    if (pickerLine === undefined) {
-      touched.current = true;
-      setLines((current) => [...current, newLine(partId, suggest(partId, stillToIssue()))]);
-    } else {
-      edit(pickerLine.key, {
-        partId,
-        quantity: suggest(partId, stillToIssue(pickerLine.key)),
-        typed: false,
-      });
-    }
+    const quantity = suggest(partId, stillToIssue(pickerLine?.key));
+    if (pickerLine === undefined) add(newLine(partId, quantity));
+    else edit(pickerLine.key, { partId, quantity, typed: false });
   };
   // Every board line takes all there is of it and the job still wants more.
   const shortOfStock =
@@ -548,30 +494,34 @@ function IssueMaterialForm({
     .filter((c) => (sampleChooser ? c.held > 0 : c.isJobBoard || c.held > 0 || sameSize(job, c)))
     .filter((c) => c.available > 0 || lines.some((l) => l.partId === c.id))
     .slice(0, 8);
-  const pickable = (choices ?? []).map((c) => {
+  const pickable = (choices ?? []).map(({ width16ths, length16ths, ...c }): PickablePart => {
     const use = useOf(c.id);
     return {
       id: c.id,
       partNo: c.partNo,
       grade: c.grade,
       isTrim: c.isTrim,
-      deckle16ths: c.width16ths,
-      chop16ths: c.length16ths,
+      deckle16ths: width16ths,
+      chop16ths: length16ths,
       description: c.description,
       note: `${formatNumber(c.available)} available`,
       ...(use ? { detail: boardUseText(use) } : {}),
     };
   });
   return (
-    <form
-      onSubmit={submits(() => form.handleSubmit())}
+    <FormFrame
+      form={form}
       // One column that is never wider than the dialog: a phone's screen is all there is.
       className="grid min-w-0 grid-cols-1 gap-5"
+      head={
+        <DialogHead title="Issue material">
+          <JobLine job={job} />
+        </DialogHead>
+      }
+      error={serverError}
+      onCancel={onDone}
+      save="Issue"
     >
-      <DialogHead title="Issue material">
-        Job {job.woNo} · {job.customerName ?? "Stock job"} · {job.partNo}
-      </DialogHead>
-
       <div className="grid min-w-0 grid-cols-1 gap-4">
         {!sampleChooser && (
           <BoardRequirement
@@ -667,7 +617,6 @@ function IssueMaterialForm({
                 if ("quantity" in patch) edit(line.key, { ...patch, typed: true });
                 else if (line.typed || patch.partId === undefined) edit(line.key, patch);
                 else {
-                  // Another board: the sheets of it that are still to issue.
                   const left = stillToIssue(line.key);
                   edit(line.key, { ...patch, quantity: suggest(patch.partId, left) });
                 }
@@ -706,14 +655,13 @@ function IssueMaterialForm({
                     size="sm"
                     className="h-7 text-xs"
                     onClick={() => {
-                      touched.current = true;
                       // Split across two POs: this line keeps its PO, a new one takes the next.
                       const mine =
                         line.fromPoRef === undefined ? (pos[0]?.poRef ?? null) : line.fromPoRef;
                       const room = pos.find((p) => poValue(p.poRef) === poValue(mine))?.sheets ?? 0;
                       const qty = line.quantity ?? 0;
                       const keep = Math.min(qty, room);
-                      setLines((current) => [
+                      change((current) => [
                         ...current.map((l) =>
                           l.key === line.key
                             ? { ...l, fromPoRef: mine, quantity: keep || l.quantity, typed: true }
@@ -734,11 +682,7 @@ function IssueMaterialForm({
               variant="ghost"
               size="sm"
               className="justify-self-start"
-              onClick={() => {
-                touched.current = true;
-                const left = stillToIssue();
-                setLines((current) => [...current, newLine(null, left > 0 ? left : undefined)]);
-              }}
+              onClick={() => add(newLine(null, stillToIssue() || undefined))}
             >
               <PlusIcon />
               Add board
@@ -755,35 +699,33 @@ function IssueMaterialForm({
         </div>
 
         <div className="grid grid-cols-2 gap-4">
-          <form.AppField name="damagedQty">
-            {(f) => <f.NumberField label="Damaged" min={0} step="any" placeholder="0" />}
-          </form.AppField>
-          <form.AppField name="shortQty">
-            {(f) => <f.NumberField label="Short" min={0} step="any" placeholder="0" />}
-          </form.AppField>
+          <NumberBox
+            of={form}
+            name="damagedQty"
+            label="Damaged"
+            min={0}
+            step="any"
+            placeholder="0"
+          />
+          <NumberBox of={form} name="shortQty" label="Short" min={0} step="any" placeholder="0" />
         </div>
-        <form.AppField name="issuedOn">
-          {(f) => <f.TextField label="Issue date" type="date" max={todayIso()} className="w-44" />}
-        </form.AppField>
-        <form.AppField name="notes">
-          {(f) => (
-            <f.TextareaField
-              label="Notes"
-              rows={2}
-              placeholder="What was damaged or short, or why the board was swapped"
-            />
-          )}
-        </form.AppField>
+        <TextBox
+          of={form}
+          name="issuedOn"
+          label="Issue date"
+          type="date"
+          max={todayIso()}
+          className="w-44"
+        />
+        <TextareaBox
+          of={form}
+          name="notes"
+          label="Notes"
+          rows={2}
+          placeholder="What was damaged or short, or why the board was swapped"
+        />
       </div>
-
-      <Refusal message={serverError} />
-
-      <DialogButtons onCancel={onDone}>
-        <form.AppForm>
-          <form.SubmitButton>Issue</form.SubmitButton>
-        </form.AppForm>
-      </DialogButtons>
-    </form>
+    </FormFrame>
   );
 }
 
@@ -824,12 +766,10 @@ function LineRow({
   readonly n: number;
   readonly line: Line;
   readonly choice: BoardChoice | undefined;
-  /** What the job gets out of a sheet of it. */
   readonly use: BoardUse | null;
   readonly overagePct: number;
   readonly canChoose: boolean;
   readonly pickable: ReadonlyArray<PickablePart>;
-  /** Set once the line went to the job. */
   readonly issuedAs: string | undefined;
   readonly removable: boolean;
   readonly onChange: (patch: { partId?: number | null; quantity?: number | undefined }) => void;

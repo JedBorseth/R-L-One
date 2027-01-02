@@ -9,7 +9,7 @@ import {
   RollNeedsBreak,
   roundPrice,
 } from "@rl-one/domain";
-import type { CalcColumn, RollOrder } from "@rl-one/domain/quoting";
+import { type CalcColumn, isRecord, type RollOrder } from "@rl-one/domain/quoting";
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
@@ -49,9 +49,6 @@ const readRollParts = rowsOf({
   freeLbs: Schema.Number,
   onOrderLbs: Schema.Number,
 });
-
-const isRecord = (v: unknown): v is Record<string, unknown> =>
-  typeof v === "object" && v !== null && !Array.isArray(v);
 
 const r3 = (v: number) => Math.round(v * 1000) / 1000;
 const widthText = (inches: number) => String(r3(inches));

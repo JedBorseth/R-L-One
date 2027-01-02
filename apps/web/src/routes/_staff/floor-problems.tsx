@@ -13,11 +13,7 @@ const problemsSearch = searchParams({
   problem: number,
 });
 
-/**
- * Problems reported from the shop floor tablets (Trello card 118, docs/floor-problems.md): the
- * open ones, machines stopped first and then the longest waiting, with Answer to say Seen or
- * Fixed with a short reply the operator sees on the tablet.
- */
+/** Problems reported from the shop floor tablets (docs/floor-problems.md). */
 export const Route = createFileRoute("/_staff/floor-problems")({
   validateSearch: problemsSearch,
   component: FloorProblemsPage,
@@ -39,7 +35,7 @@ function FloorProblemsPage() {
             value={show}
             onValueChange={(value) =>
               navigate({
-                search: { ...(value === "fixed" ? { show: "fixed" as const } : {}) },
+                search: value === "fixed" ? { show: "fixed" } : {},
                 replace: true,
               })
             }

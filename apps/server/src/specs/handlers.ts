@@ -1,11 +1,9 @@
 import {
   CurrentUser,
   type DeliverToPricing,
-  Forbidden,
   SamplePackingSlip,
   type SpecDetail,
   SpecRpcs,
-  type SpecSample,
   SpecSizeMatch,
 } from "@rl-one/domain";
 import * as Effect from "effect/Effect";
@@ -14,7 +12,9 @@ import * as SqlClient from "effect/sql/SqlClient";
 import { StaffAskRepo } from "../asks/StaffAskRepo.ts";
 import { RouteOps } from "../estimating/RouteOps.ts";
 import { askAboutItem } from "../shared/AskFirst.ts";
+import { eachShownBy, shownBy } from "../shared/Contacts.ts";
 import { offsetPage, onRows } from "../shared/Paging.ts";
+import { needs } from "../shared/refusals.ts";
 import { CustomerPriceRepo } from "./CustomerPriceRepo.ts";
 import { redactSample, redactSpec, redactSpecSummary } from "./redact.ts";
 import { SampleJobs } from "./SampleJobs.ts";
@@ -22,42 +22,26 @@ import { SpecCostingRepo } from "./SpecCostingRepo.ts";
 import { SpecDocumentRepo } from "./SpecDocumentRepo.ts";
 import { SpecRepo } from "./SpecRepo.ts";
 
-/** Deliver-to pricing without its costs, for staff without `costs.view`. */
-const blankPricingCosts = (pricing: DeliverToPricing) =>
-  Effect.gen(function* () {
-    const user = yield* CurrentUser;
-    return user.can("costs.view")
-      ? pricing
-      : {
-          ...pricing,
-          bands: pricing.bands.map((b) => ({ ...b, costEach: null, approvedCostEach: null })),
-        };
-  });
+const visiblePricing = shownBy((user, pricing: DeliverToPricing) =>
+  user.can("costs.view")
+    ? pricing
+    : {
+        ...pricing,
+        bands: pricing.bands.map((b) => ({ ...b, costEach: null, approvedCostEach: null })),
+      },
+);
+const visible = shownBy<SpecDetail>(redactSpec);
+const visibleSummaries = eachShownBy(redactSpecSummary);
+const visibleMatches = eachShownBy(
+  (user, m: SpecSizeMatch) => new SpecSizeMatch({ ...m, spec: redactSpecSummary(user, m.spec) }),
+);
+const visibleSamples = eachShownBy(redactSample);
 
-/** Specs and customer prices. Requires `SqlClient`, `References` and `Sequences`. */
 export const SpecsLive = Layer.mergeAll(
   SpecRepo.layer,
   CustomerPriceRepo.layer,
   SpecDocumentRepo.layer,
-).pipe(
-  Layer.provide(RouteOps.layer),
-  // What a new spec takes from its style, and costing on the quote engine.
-  (specs) => Layer.provideMerge(SpecCostingRepo.live, specs),
-);
-
-const visibleMatches = <E, R>(matches: Effect.Effect<ReadonlyArray<SpecSizeMatch>, E, R>) =>
-  Effect.gen(function* () {
-    const rows = yield* matches;
-    const user = yield* CurrentUser;
-    return rows.map((m) => new SpecSizeMatch({ ...m, spec: redactSpecSummary(user, m.spec) }));
-  });
-
-const visibleSamples = <E, R>(samples: Effect.Effect<ReadonlyArray<SpecSample>, E, R>) =>
-  Effect.gen(function* () {
-    const rows = yield* samples;
-    const user = yield* CurrentUser;
-    return rows.map((row) => redactSample(user, row));
-  });
+).pipe(Layer.provide(RouteOps.layer), (specs) => Layer.provideMerge(SpecCostingRepo.live, specs));
 
 export const SpecHandlers = SpecRpcs.toLayer(
   Effect.gen(function* () {
@@ -68,31 +52,13 @@ export const SpecHandlers = SpecRpcs.toLayer(
     const samples = yield* SampleJobs;
     const asks = yield* StaffAskRepo;
     const ask = askAboutItem(yield* SqlClient.SqlClient);
-    /** Blanks the prices and costs the caller may not see. */
-    const visible = <E, R>(spec: Effect.Effect<SpecDetail, E, R>) =>
-      Effect.gen(function* () {
-        const detail = yield* spec;
-        return redactSpec(yield* CurrentUser, detail);
-      });
     return {
-      listSpecs: (query) =>
-        Effect.gen(function* () {
-          const rows = yield* specs.list(query);
-          const user = yield* CurrentUser;
-          return rows.map((row) => redactSpecSummary(user, row));
-        }),
-      pageSpecs: (query) =>
-        Effect.gen(function* () {
-          const page = yield* specs.page(query);
-          const user = yield* CurrentUser;
-          return { ...page, rows: page.rows.map((row) => redactSpecSummary(user, row)) };
-        }),
+      listSpecs: (query) => visibleSummaries(specs.list(query)),
+      pageSpecs: (query) => onRows(specs.page(query), visibleSummaries),
       searchSpecsBySize: (query) => visibleMatches(specs.searchBySize(query)),
       pageSpecsBySize: (query) => onRows(offsetPage(specs.searchBySize, query), visibleMatches),
       getSpec: (ref) => visible(specs.get(ref)),
-      // A spec made from a style takes its glue flap, blank, scores and route from it.
       createSpec: (input) => visible(costing.fillNew(input).pipe(Effect.flatMap(specs.create))),
-      // An approved or ordered version changes in place only for staff with `prices.edit`.
       updateSpecVersion: (input) =>
         Effect.gen(function* () {
           const inPlace = (yield* CurrentUser).can("prices.edit");
@@ -107,10 +73,9 @@ export const SpecHandlers = SpecRpcs.toLayer(
       markSpecChecked: ({ part, ...ref }) => visible(specs.markChecked(ref, part)),
       cloneSpec: (input) => visible(specs.clone(input)),
       /**
-       * A caller without `costs.view` never saw the break costs, and one without
-       * `prices.view` never saw the minimum order values, so a break they send without one
-       * keeps the value of the current break of the same quantity. An approved or ordered
-       * version's prices change only for staff with `prices.edit`.
+       * A caller without `costs.view` never saw the break costs, and one without `prices.view` the
+       * minimum order values: a break they send without one keeps the current break's of that
+       * quantity.
        */
       setSpecQtyBreaks: ({ breaks, ...ref }) =>
         Effect.gen(function* () {
@@ -125,12 +90,13 @@ export const SpecHandlers = SpecRpcs.toLayer(
             breaks.map((b) => {
               const was = current.get(b.quantity);
               if (was === undefined) return b;
-              let kept = b;
-              if (keepCosts && b.totalCostPer1000 === undefined && was.totalCostPer1000 != null)
-                kept = { ...kept, totalCostPer1000: was.totalCostPer1000 };
-              if (keepMinimums && b.minOrderValue === undefined)
-                kept = { ...kept, minOrderValue: was.minOrderValue };
-              return kept;
+              const keptCost = b.totalCostPer1000 === undefined ? was.totalCostPer1000 : null;
+              return {
+                ...b,
+                ...(keepCosts && keptCost != null && { totalCostPer1000: keptCost }),
+                ...(keepMinimums &&
+                  b.minOrderValue === undefined && { minOrderValue: was.minOrderValue }),
+              };
             }),
             inPlace,
           );
@@ -153,15 +119,12 @@ export const SpecHandlers = SpecRpcs.toLayer(
           return yield* specs.setCharges(ref, charges, inPlace);
         }).pipe(visible),
       /**
-       * Approving a spec's prices needs `quotes.approve`, as approving a quote does
-       * (OrderlineBOX limits it to the users of Spec Pricing Access, PCKs026).
+       * As approving a quote does (OrderlineBOX limits it to the users of Spec Pricing Access,
+       * PCKs026).
        */
       setSpecStatus: (input) =>
         Effect.gen(function* () {
-          const user = yield* CurrentUser;
-          if (input.status === "approved" && !user.can("quotes.approve")) {
-            return yield* new Forbidden({ permission: "quotes.approve" });
-          }
+          if (input.status === "approved") yield* needs("quotes.approve");
           const set = visible(specs.setStatus(input));
           return yield* input.status === "approved" ? asks.approving(input.specNo, set) : set;
         }),
@@ -188,26 +151,20 @@ export const SpecHandlers = SpecRpcs.toLayer(
       updateSpecSample: (input) => samples.update(input),
       makeSpecSample: ({ id }) => samples.make(id),
       replySpecSample: (input) => specs.replySample(input),
-      sendSpecSample: (input) =>
-        Effect.gen(function* () {
-          const sample = yield* specs.sendSample(input);
-          return redactSample(yield* CurrentUser, sample);
-        }),
+      sendSpecSample: (input) => shownBy(redactSample)(specs.sendSample(input)),
       getSamplePackingSlip: ({ id }) =>
-        Effect.gen(function* () {
-          const slip = yield* specs.samplePackingSlip(id);
-          const user = yield* CurrentUser;
-          return new SamplePackingSlip({ ...slip, sample: redactSample(user, slip.sample) });
-        }),
+        shownBy(
+          (user, slip: SamplePackingSlip) =>
+            new SamplePackingSlip({ ...slip, sample: redactSample(user, slip.sample) }),
+        )(specs.samplePackingSlip(id)),
       listCustomerPrices: (query) => prices.list(query),
       pageCustomerPrices: (query) => offsetPage(prices.list, query),
       setCustomerPriceBands: (input) => prices.setBands(input),
       listCustomerPriceHistory: (query) => prices.history(query),
       pageCustomerPriceHistory: (query) => offsetPage(prices.history, query),
       getDeliverToPricing: ({ customerPriceId }) =>
-        prices.deliverToPricing(customerPriceId).pipe(Effect.flatMap(blankPricingCosts)),
-      approveDeliverToPrices: (input) =>
-        prices.approveDeliverTo(input).pipe(Effect.flatMap(blankPricingCosts)),
+        visiblePricing(prices.deliverToPricing(customerPriceId)),
+      approveDeliverToPrices: (input) => visiblePricing(prices.approveDeliverTo(input)),
     };
   }),
 ).pipe(

@@ -38,9 +38,8 @@ type TimerClock = Pick<
 >;
 
 /**
- * A timer's clock now, counted on from what the server said: `seconds` it has counted (less
- * its pauses), and `pausedFor`, the seconds of the pause going on (0 when it is not paused).
- * A paused or stopped timer's clock stands still.
+ * A timer's clock now, counted on from what the server said. `pausedFor` is the pause going on, 0
+ * when it is not paused.
  */
 export const timerClock = (timer: TimerClock, fetchedAt: number) => {
   const since = Math.max(0, (Date.now() - fetchedAt) / 1000);
@@ -82,9 +81,8 @@ export const formatClock = (seconds: number) => {
 };
 
 /**
- * Keeps the tablet's screen on while this is open, so the clock can be read without touching
- * it. The browser drops the lock whenever the page is hidden, so it is taken again on return.
- * Where wake locks are missing or refused (low battery) the device's own timeout applies.
+ * Keeps the screen on while this is open. The browser drops the lock whenever the page is hidden,
+ * so it is taken again on return.
  */
 export function useScreenAwake() {
   useEffect(() => {

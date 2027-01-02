@@ -1,10 +1,7 @@
 import {
   type CreateDeliveryAddressInput,
-  type CustomerCode,
-  countryOfRegion,
+  type CustomerRpcs,
   DeliveryAddress,
-  regionCountryMismatch,
-  regionProblem,
   type UpdateDeliveryAddressInput,
 } from "@rl-one/domain";
 import * as Context from "effect/Context";
@@ -16,25 +13,18 @@ import { withPin } from "../shared/addressPin.ts";
 import { checkedBy } from "../shared/atOnce.ts";
 import { References } from "../shared/index.ts";
 import { refuseChanged } from "../shared/openedWith.ts";
+import type { Payloads } from "../shared/payload.ts";
 import { invalid, notFound } from "../shared/refusals.ts";
-import { rowsOf } from "../shared/rows.ts";
+import { atomic, rowAs, rowsAs } from "../shared/rows.ts";
+import { oneOr } from "../shared/sqlParts.ts";
 import { CustomerRepo } from "./CustomerRepo.ts";
-import { columnsOf, firstId, pageOf } from "./sqlHelpers.ts";
+import { placeCountry } from "./placeCountry.ts";
+import { columnsOf, firstId, LOCATION, pageOf, selecting } from "./sqlHelpers.ts";
 
-const decodeAddresses = Schema.decodeUnknownEffect(Schema.Array(DeliveryAddress));
-const readNumbers = rowsOf({ number: Schema.Int });
+const readAddresses = rowsAs(DeliveryAddress);
+const readNumber = rowAs(Schema.Struct({ number: Schema.Int }));
 
-export interface ListDeliveryAddressesInput {
-  readonly customerCode: CustomerCode;
-  readonly includeInactive?: boolean;
-  readonly limit?: number;
-  readonly offset?: number;
-}
-
-/**
- * Numbered delivery addresses of a customer. Number 0 is reserved for the account's own
- * address and never created here; new addresses take the next free number from 1.
- */
+/** Number 0 is reserved for the account's own address and never created here. */
 export class DeliveryAddressRepo extends Context.Service<DeliveryAddressRepo>()(
   "rl-one/DeliveryAddressRepo",
   {
@@ -44,28 +34,12 @@ export class DeliveryAddressRepo extends Context.Service<DeliveryAddressRepo>()(
       const customers = yield* CustomerRepo;
 
       const select = sql`
-        SELECT id, customer_code AS "customerCode", number, name, short_name AS "shortName", address_lines AS "addressLines",
-               city, region, country, postcode, phone, contact_name AS "contactName",
-               contact_email AS "contactEmail", is_default AS "isDefault", trade_delivery AS "tradeDelivery",
-               always_blind AS "alwaysBlind",
-               delivery_restrictions AS "deliveryRestrictions", delivery_code AS "deliveryCode",
-               zone_code AS "zoneCode", tax_code AS "taxCode", active,
-               carrier_name AS "carrierName", freight_bill_to AS "freightBillTo",
-               freight_class AS "freightClass",
-               notify_before_shipping AS "notifyBeforeShipping",
-               invoice_before_shipping AS "invoiceBeforeShipping", driver_note AS "driverNote",
-               CASE WHEN latitude IS NULL THEN NULL
-                    ELSE json_build_object('lat', latitude::float8, 'lng', longitude::float8)
-               END AS location
+        SELECT ${sql.literal(selecting(DeliveryAddress.fields, { location: LOCATION }))}
         FROM delivery_addresses
       `;
 
-      const find = (id: number) =>
-        sql`${select} WHERE id = ${id}`.pipe(
-          Effect.flatMap(decodeAddresses),
-          Effect.map((rows) => rows[0]),
-          Effect.orDie,
-        );
+      const find = (id: number) => sql`${select} WHERE id = ${id}`.pipe(readAddresses);
+      const get = (id: number) => find(id).pipe(oneOr(notFound("DeliveryAddress", id)));
 
       const checkCodes = Effect.fn("DeliveryAddressRepo.checkCodes")(function* (fields: {
         readonly deliveryCode?: string | null;
@@ -77,25 +51,6 @@ export class DeliveryAddressRepo extends Context.Service<DeliveryAddressRepo>()(
         yield* references.check("taxCode", "tax_code", fields.taxCode);
       });
 
-      /**
-       * A province or state and the country it is in go together, as on the account's own
-       * address. Saved without a country, an address takes its province's or state's: a US
-       * state is in the US, not the CA every address starts as, so its BOL prints the
-       * country. A state given with the other country is refused, and so are two letters that
-       * are no province or state. `region` is the one given,
-       * or the one on file when only the country changes.
-       */
-      const placeCountry = (region: string | undefined, country: string | undefined) => {
-        const unknown = regionProblem(region ?? "", country ?? "");
-        if (unknown !== null) return Effect.fail(invalid(unknown));
-        if (country === undefined) {
-          const within = region === undefined ? null : countryOfRegion(region);
-          return Effect.succeed(within === null ? {} : { country: within });
-        }
-        const mismatch = regionCountryMismatch(region ?? "", country);
-        return mismatch === null ? Effect.succeed({}) : Effect.fail(invalid(mismatch));
-      };
-
       /** A blind BOL prints the address's own name, never the customer's, so it needs one. */
       const checkBlind = (address: { readonly alwaysBlind: boolean; readonly name: string }) =>
         address.alwaysBlind && address.name.trim() === ""
@@ -106,7 +61,6 @@ export class DeliveryAddressRepo extends Context.Service<DeliveryAddressRepo>()(
             )
           : Effect.void;
 
-      /** Only one default address per customer. */
       const clearOtherDefaults = (customerCode: string, id: number) =>
         sql`
           UPDATE delivery_addresses SET is_default = false
@@ -114,7 +68,7 @@ export class DeliveryAddressRepo extends Context.Service<DeliveryAddressRepo>()(
         `.pipe(Effect.asVoid, Effect.orDie);
 
       const list = Effect.fn("DeliveryAddressRepo.list")(function* (
-        input: ListDeliveryAddressesInput,
+        input: Payloads<typeof CustomerRpcs>["listDeliveryAddresses"],
       ) {
         const { limit, offset } = pageOf(input);
         return yield* sql`
@@ -122,69 +76,57 @@ export class DeliveryAddressRepo extends Context.Service<DeliveryAddressRepo>()(
           WHERE customer_code = ${input.customerCode} AND (${input.includeInactive ?? false} OR active)
           ORDER BY number
           LIMIT ${limit} OFFSET ${offset}
-        `.pipe(
-          Effect.flatMap(decodeAddresses),
-          Effect.orDie,
-          checkedBy(customers.ensureExists(input.customerCode)),
-        );
+        `.pipe(readAddresses, checkedBy(customers.ensureExists(input.customerCode)));
       });
 
-      const create = Effect.fn("DeliveryAddressRepo.create")(
-        function* (input: CreateDeliveryAddressInput) {
-          yield* checkCodes(input);
-          yield* checkBlind({ alwaysBlind: input.alwaysBlind === true, name: input.name ?? "" });
-          const place = yield* placeCountry(input.region, input.country);
-          // Locking the account serialises numbering of its addresses.
-          yield* customers.ensureExists(input.customerCode, true);
-          const [next] = yield* sql`
+      const create = Effect.fn("DeliveryAddressRepo.create")(function* (
+        input: CreateDeliveryAddressInput,
+      ) {
+        yield* checkCodes(input);
+        yield* checkBlind({ alwaysBlind: input.alwaysBlind === true, name: input.name ?? "" });
+        const place = yield* placeCountry(input.region, input.country);
+        // Locking the account serialises numbering of its addresses.
+        yield* customers.ensureExists(input.customerCode, true);
+        const next = yield* sql`
             SELECT coalesce(max(number), 0) + 1 AS number FROM delivery_addresses
             WHERE customer_code = ${input.customerCode}
-          `.pipe(readNumbers);
-          const id = yield* firstId(sql`
-            INSERT INTO delivery_addresses ${sql.insert({ ...columnsOf(input), ...place, number: next!.number })}
-            RETURNING id
-          `).pipe(Effect.orDie);
-          if (input.isDefault) yield* clearOtherDefaults(input.customerCode, id);
-          return (yield* find(id))!;
-        },
-        sql.withTransaction,
-        Effect.catchTag("SqlError", Effect.die),
-      );
+          `.pipe(readNumber);
+        const columns = { ...columnsOf(input), ...place, number: next.number };
+        const id = yield* firstId(
+          sql`INSERT INTO delivery_addresses ${sql.insert(columns)} RETURNING id`,
+        );
+        if (input.isDefault) yield* clearOtherDefaults(input.customerCode, id);
+        return yield* Effect.orDie(get(id));
+      }, atomic(sql));
 
-      const update = Effect.fn("DeliveryAddressRepo.update")(
-        function* (input: UpdateDeliveryAddressInput) {
-          yield* sql`SELECT id FROM delivery_addresses WHERE id = ${input.id} FOR UPDATE`;
-          const current = yield* find(input.id);
-          if (current) {
-            const about = { entity: "DeliveryAddress", key: String(input.id) };
-            yield* refuseChanged(about, input, current);
-          }
-          yield* checkCodes(input);
-          // A country sent on its own is checked against the province or state on file.
-          const region =
-            input.region ?? (input.country === undefined ? undefined : current?.region);
-          const columns: Record<string, unknown> = {
-            ...columnsOf(withPin(input, current), ["id", "opened"]),
-            ...(yield* placeCountry(region, input.country)),
-          };
-          if (Object.keys(columns).length > 0) {
-            yield* sql`
+      const update = Effect.fn("DeliveryAddressRepo.update")(function* (
+        input: UpdateDeliveryAddressInput,
+      ) {
+        yield* sql`SELECT id FROM delivery_addresses WHERE id = ${input.id} FOR UPDATE`;
+        const [current] = yield* find(input.id);
+        if (current) {
+          const about = { entity: "DeliveryAddress", key: String(input.id) };
+          yield* refuseChanged(about, input, current);
+        }
+        yield* checkCodes(input);
+        // A country sent on its own is checked against the province or state on file.
+        const region = input.region ?? (input.country === undefined ? undefined : current?.region);
+        const columns = {
+          ...columnsOf(withPin(input, current), ["id", "opened"]),
+          ...(yield* placeCountry(region, input.country)),
+        };
+        if (Object.keys(columns).length > 0) {
+          yield* sql`
               UPDATE delivery_addresses SET ${sql.update(columns)} WHERE id = ${input.id}
             `.pipe(Effect.orDie);
-          }
-          const address = yield* find(input.id);
-          if (!address) {
-            return yield* notFound("DeliveryAddress", input.id);
-          }
-          if (input.alwaysBlind !== undefined || input.name !== undefined) {
-            yield* checkBlind(address);
-          }
-          if (input.isDefault) yield* clearOtherDefaults(address.customerCode, address.id);
-          return address;
-        },
-        sql.withTransaction,
-        Effect.catchTag("SqlError", Effect.die),
-      );
+        }
+        const address = yield* get(input.id);
+        if (input.alwaysBlind !== undefined || input.name !== undefined) {
+          yield* checkBlind(address);
+        }
+        if (input.isDefault) yield* clearOtherDefaults(address.customerCode, address.id);
+        return address;
+      }, atomic(sql));
 
       return { list, create, update };
     }),

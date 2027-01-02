@@ -266,14 +266,12 @@ export function DataTable<T>({
       <TableFrame
         scrollerRef={scroller}
         footer={
-          leftOut.length > 0 && (
-            <LeftOut
-              names={leftOut.flatMap(({ column: { header } }) =>
-                typeof header === "string" ? [header] : [],
-              )}
-              onShow={fit.keepAll}
-            />
-          )
+          <LeftOut
+            columns={leftOut.flatMap(({ column: { header } }) =>
+              typeof header === "string" ? [header] : [],
+            )}
+            onShow={fit.keepAll}
+          />
         }
       >
         <table aria-label={label} className={tableClass}>

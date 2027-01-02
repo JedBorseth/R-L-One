@@ -18,7 +18,6 @@ export const JOB_STARTED = (job: string) => `(${job}.status <> 'open'
   OR EXISTS (SELECT 1 FROM material_issues si WHERE si.wo_no = ${job}.wo_no)
   OR ${timerRunsOn(job)})`;
 
-/** Jobs `w` of item version `v` matching `where`, as an array of job numbers. */
 const jobsOfVersion = (where: string) => `ARRAY(
   SELECT w.wo_no FROM works_orders w JOIN parts jp ON jp.id = w.part_id
   WHERE jp.spec_version_id = v.id AND ${where} ORDER BY w.wo_no)`;
@@ -34,7 +33,6 @@ export const IN_USE = (ordered: string) => `json_build_object(
     WHERE jp.spec_version_id = v.id AND NOT ${JOB_STARTED("w")} ORDER BY b.po_no))`;
 
 /**
- * Carries a change to item version `versionId` to its jobs and paperwork, after it is written.
  * `before` is the `spec_versions` row as it was, as JSON text. Joins the caller's transaction,
  * which holds the version's lock.
  */
@@ -42,7 +40,6 @@ export const followItemChange = Effect.fn("followItemChange")(function* (
   sql: SqlClient.SqlClient,
   change: {
     readonly versionId: number;
-    /** The item's number with its version, for the notes. */
     readonly item: string;
     readonly before: string;
     readonly changes: SpecChanges;
@@ -62,8 +59,8 @@ export const followItemChange = Effect.fn("followItemChange")(function* (
       WHERE p.id = w.part_id AND p.spec_version_id = ${versionId} AND w.kept_design IS NULL
         AND ${sql.literal(JOB_STARTED("w"))}
     `;
-    // One whose bookings were all taken back is to start again, so it follows the item. The
-    // notes a job copied from its item follow it; notes typed on the job stay.
+    // One whose bookings were all taken back is to start again, so it follows the item. Notes typed
+    // on the job stay.
     const jobs = yield* sql<{ woNo: number; poNos: ReadonlyArray<number> }>`
       UPDATE works_orders w
       SET kept_design = NULL,
@@ -121,8 +118,7 @@ export const followItemChange = Effect.fn("followItemChange")(function* (
     FROM parts p WHERE p.id = l.part_id AND p.spec_version_id = ${versionId}
       AND l.status <> 'open' AND l.kept_item IS NULL
   `;
-  // An open order's acknowledgement prints the item as it is now, so one already sent is out
-  // of date: the order asks for it to be sent again, as it does after an amendment.
+  // An acknowledgement prints the item as it is now, so one already sent is out of date.
   yield* sql`
     UPDATE sales_orders so SET ack_sent_digest = 'item changed'
     WHERE so.ack_sent_at IS NOT NULL AND so.status = 'open'

@@ -11,18 +11,19 @@ export const headClass =
 export const cellClass =
   "border-b border-border/70 px-(--row-px) whitespace-nowrap first:pl-(--row-px-edge) last:pr-(--row-px-edge) compact:border-r compact:border-foreground/15 compact:first:border-l";
 
-/** The note under a table that left columns out to fit the screen. */
+/** Under a table that leaves columns out to fit: which, and the way to have them. */
 export const LeftOut = ({
-  names,
+  columns,
   onShow,
 }: {
-  readonly names: ReadonlyArray<string>;
+  readonly columns: ReadonlyArray<string>;
   readonly onShow: () => void;
-}) => (
-  <p className="text-muted-foreground mt-2 flex flex-wrap items-center gap-x-2 text-xs print:hidden">
-    <span>Left out to fit the screen: {names.join(", ")}</span>
-    <Button variant="link" size="sm" className="h-auto p-0 text-xs" onClick={onShow}>
-      Show them
-    </Button>
-  </p>
-);
+}) =>
+  columns.length > 0 && (
+    <p className="text-muted-foreground mt-2 flex flex-wrap items-center gap-x-2 text-xs print:hidden">
+      <span>Left out to fit the screen: {columns.join(", ")}</span>
+      <Button variant="link" size="sm" className="h-auto p-0 text-xs" onClick={onShow}>
+        Show them
+      </Button>
+    </p>
+  );

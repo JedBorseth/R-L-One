@@ -10,9 +10,8 @@ import { uploadAttachmentFile } from "@/rpc/attachments";
 import { jobCheckFactsQuery } from "@/rpc/close-out";
 
 /**
- * The last-off check of a finished job: whoever checked the last box off the machine (print,
- * scores, glue, bundle count) puts their initials; a sample job or a new item also keeps a photo
- * of it in the job's Documents. Used when booking the job's last to stock and when reconciling.
+ * Whoever checked the last box off the machine (print, scores, glue, bundle count) puts their
+ * initials; a sample job or a new item also keeps a photo of it in the job's Documents.
  */
 export function LastOffCheck({
   facts,

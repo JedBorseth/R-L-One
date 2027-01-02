@@ -304,7 +304,7 @@ export const seedSpecCosting = (
  * Each score is placed on the running total, so the parts add up to the blank; parts that round to
  * nothing are dropped.
  */
-const scoreParts16ths = (inches: ReadonlyArray<number>): ReadonlyArray<number> => {
+export const scoreParts16ths = (inches: ReadonlyArray<number>): ReadonlyArray<number> => {
   const out: Array<number> = [];
   let at = 0;
   let placed = 0;

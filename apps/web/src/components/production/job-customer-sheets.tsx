@@ -1,20 +1,20 @@
-import { useAtomSet, useAtomValue } from "@effect/atom-react";
+import { useAtomValue } from "@effect/atom-react";
 import type { IsoDate, WorksOrder } from "@rl-one/domain";
-import * as Exit from "effect/Exit";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
 import { XIcon } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
 import { Panel } from "@/components/app/page";
 import { useDirtyDialog } from "@/components/confirm";
-import { DialogButtons, DialogHead, submits } from "@/components/dialog-parts";
+import { DialogButtons, DialogFor, DialogHead, submits } from "@/components/dialog-parts";
 import { InputField } from "@/components/field-box";
 import { Refusal } from "@/components/refusal";
-import { mutationErrorMessage } from "@/components/stock/rpc-errors";
+import { stockErrors } from "@/components/stock/rpc-errors";
 import { Button } from "@/components/ui/button";
-import { Dialog, DialogContent } from "@/components/ui/dialog";
 import { useAccess } from "@/lib/access";
+import { describeExit } from "@/lib/errors";
 import { date, formatInteger, todayIso } from "@/lib/format";
+import { useSave } from "@/lib/use-save";
 import { queryIf } from "@/rpc/allowed";
 import {
   jobCustomerSheetsAtom,
@@ -22,11 +22,11 @@ import {
   receiveCustomerSheetsAtom,
   removeCustomerSheetsAtom,
 } from "@/rpc/production";
+import { isOutstanding } from "./status";
 
 /**
- * The customer's own sheets for a labour-only job (docs/departures.md, "A customer's own sheets
- * are received against the job"): what has come in, and Receive sheets. Nothing goes into stock.
- * Not shown for a job that runs on our board.
+ * docs/departures.md, "A customer's own sheets are received against the job". Nothing goes into
+ * stock.
  */
 export function JobCustomerSheetsPanel({ job }: { readonly job: WorksOrder }) {
   const { canCall } = useAccess();
@@ -38,18 +38,17 @@ export function JobCustomerSheetsPanel({ job }: { readonly job: WorksOrder }) {
     ),
     () => null,
   );
-  const remove = useAtomSet(removeCustomerSheetsAtom, { mode: "promiseExit" });
+  const remove = useSave(removeCustomerSheetsAtom, [productionKey], (exit) => {
+    toast.error(describeExit(exit, stockErrors));
+    return null;
+  });
   const [receiving, setReceiving] = useState(false);
   if (result === null || (!result.labourOnly && result.receipts.length === 0)) return null;
   const canReceive =
-    canCall("receiveCustomerSheets") &&
-    result.labourOnly &&
-    (job.status === "open" || job.status === "in_progress");
+    canCall("receiveCustomerSheets") && result.labourOnly && isOutstanding(job.status);
 
   const takeOff = async (id: number, sheets: number) => {
-    const exit = await remove({ payload: { id }, reactivityKeys: [productionKey] });
-    if (Exit.isSuccess(exit)) toast.success(`Took off ${formatInteger(sheets)} sheets`);
-    else toast.error(mutationErrorMessage(exit.cause));
+    if (await remove.run({ id })) toast.success(`Took off ${formatInteger(sheets)} sheets`);
   };
 
   return (
@@ -97,46 +96,40 @@ export function JobCustomerSheetsPanel({ job }: { readonly job: WorksOrder }) {
           </ul>
         </div>
       )}
-      <Dialog open={receiving} onOpenChange={setReceiving}>
-        <DialogContent className="sm:max-w-[440px]">
-          {receiving && <ReceiveForm woNo={job.woNo} onDone={() => setReceiving(false)} />}
-        </DialogContent>
-      </Dialog>
+      <DialogFor
+        on={receiving ? job.woNo : null}
+        onClose={() => setReceiving(false)}
+        className="sm:max-w-[440px]"
+      >
+        {(woNo) => <ReceiveForm woNo={woNo} onDone={() => setReceiving(false)} />}
+      </DialogFor>
     </Panel>
   );
 }
 
 function ReceiveForm({ woNo, onDone }: { readonly woNo: number; readonly onDone: () => void }) {
-  const receive = useAtomSet(receiveCustomerSheetsAtom, { mode: "promiseExit" });
+  const receive = useSave(receiveCustomerSheetsAtom, [productionKey], stockErrors);
   const [sheets, setSheets] = useState("");
   const [description, setDescription] = useState("");
   const [reference, setReference] = useState("");
   const [location, setLocation] = useState("");
   const [receivedOn, setReceivedOn] = useState(todayIso);
-  const [error, setError] = useState<string | null>(null);
-  const [saving, setSaving] = useState(false);
   useDirtyDialog([sheets, description, reference, location].some((v) => v !== ""));
 
   const save = async () => {
     const quantity = Number(sheets);
     if (!Number.isInteger(quantity) || quantity <= 0) {
-      return setError("Enter how many sheets came in, a whole number above 0.");
+      return receive.refuse("Enter how many sheets came in, a whole number above 0.");
     }
-    setError(null);
-    setSaving(true);
-    const exit = await receive({
-      payload: {
-        woNo,
-        sheets: quantity,
-        description: description.trim(),
-        reference: reference.trim(),
-        ...(location.trim() ? { locationCode: location.trim().toUpperCase() } : {}),
-        ...(receivedOn ? { receivedOn: receivedOn as IsoDate } : {}),
-      },
-      reactivityKeys: [productionKey],
+    const saved = await receive.run({
+      woNo,
+      sheets: quantity,
+      description: description.trim(),
+      reference: reference.trim(),
+      ...(location.trim() ? { locationCode: location.trim().toUpperCase() } : {}),
+      ...(receivedOn ? { receivedOn: receivedOn as IsoDate } : {}),
     });
-    setSaving(false);
-    if (Exit.isFailure(exit)) return setError(mutationErrorMessage(exit.cause));
+    if (!saved) return;
     toast.success(`Received ${formatInteger(quantity)} of the customer's sheets`, {
       description: `Job ${woNo}`,
     });
@@ -191,8 +184,8 @@ function ReceiveForm({ woNo, onDone }: { readonly woNo: number; readonly onDone:
           onValue={setLocation}
         />
       </div>
-      <Refusal message={error} />
-      <DialogButtons onCancel={onDone} save="Receive sheets" disabled={saving} />
+      <Refusal message={receive.error} />
+      <DialogButtons onCancel={onDone} save="Receive sheets" disabled={receive.busy} />
     </form>
   );
 }
