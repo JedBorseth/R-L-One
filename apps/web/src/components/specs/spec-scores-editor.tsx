@@ -62,7 +62,6 @@ export function ScoreListEditor({
   blank16ths,
   blankLabel,
   error,
-  disabled,
   dense = false,
 }: {
   /** Unique on the page: the rows' ids and accessible names hang off it. */
@@ -76,7 +75,6 @@ export function ScoreListEditor({
   /** "blank width", "blank length". */
   readonly blankLabel: string;
   readonly error?: string | undefined;
-  readonly disabled?: boolean;
   /** Tighter rows, so two lists fit side by side in a narrow column. */
   readonly dense?: boolean;
 }) {
@@ -85,8 +83,7 @@ export function ScoreListEditor({
     useSensor(KeyboardSensor),
   );
   const parts = rows.map((r) => (r.trim() === "" ? 0 : (parseSixteenths(r) ?? Number.NaN)));
-  const valid = parts.every((p) => Number.isFinite(p));
-  const total = valid ? sum(parts) : null;
+  const total = parts.every((p) => Number.isFinite(p)) ? sum(parts) : null;
   const move = (from: number, to: number) => {
     if (from === to || to < 0 || to >= rows.length) return;
     const next = [...rows];
@@ -128,7 +125,6 @@ export function ScoreListEditor({
                   value={row}
                   at={at}
                   invalid={!Number.isFinite(part) || (row.trim() !== "" && part <= 0)}
-                  disabled={disabled}
                   onChange={(v) => onChange(rows.map((r, j) => (j === i ? v : r)))}
                   onRemove={() => onChange(rows.filter((_, j) => j !== i))}
                   onMove={(to) => move(i, to)}
@@ -145,7 +141,7 @@ export function ScoreListEditor({
           variant="outline"
           size="sm"
           onClick={() => onChange([...rows, ""])}
-          disabled={disabled || rows.length >= MAX_SCORES}
+          disabled={rows.length >= MAX_SCORES}
           aria-label={`Add score to ${label}`}
         >
           <PlusIcon />
@@ -182,14 +178,12 @@ export function ReverseScorePicker({
   rows,
   lines,
   onChange,
-  disabled,
 }: {
   readonly id: string;
   /** The cross score parts as typed. */
   readonly rows: ReadonlyArray<string>;
   readonly lines: ReadonlyArray<number>;
   readonly onChange: (lines: Array<number>) => void;
-  readonly disabled?: boolean;
 }) {
   const parts = rows.filter((r) => r.trim()).map((r) => parseSixteenths(r) ?? Number.NaN);
   const count = Math.max(0, parts.length - 1);
@@ -215,7 +209,6 @@ export function ReverseScorePicker({
                 key={line}
                 id={`${id}-${line}`}
                 checked={picked.has(line)}
-                disabled={disabled}
                 onChange={(on) =>
                   onChange(
                     [...(on ? [...picked, line] : [...picked].filter((l) => l !== line))].sort(
@@ -281,7 +274,6 @@ function ScoreRow({
   value,
   at,
   invalid,
-  disabled,
   last,
   dense,
   onChange,
@@ -295,18 +287,14 @@ function ScoreRow({
   /** Where the score line falls from the start of the blank, sixteenths. */
   readonly at: number;
   readonly invalid: boolean;
-  readonly disabled?: boolean | undefined;
   readonly last: boolean;
   readonly dense: boolean;
   readonly onChange: (value: string) => void;
   readonly onRemove: () => void;
   readonly onMove: (to: number) => void;
 }) {
-  const drag = useDraggable({ id: String(index), disabled: !!disabled });
+  const drag = useDraggable({ id: String(index) });
   const drop = useDroppable({ id: String(index) });
-  const style = drag.transform
-    ? { transform: `translate3d(0, ${drag.transform.y}px, 0)`, zIndex: 10 }
-    : undefined;
   const n = index + 1;
   return (
     <li
@@ -314,7 +302,11 @@ function ScoreRow({
         drag.setNodeRef(el);
         drop.setNodeRef(el);
       }}
-      style={style}
+      style={
+        drag.transform
+          ? { transform: `translate3d(0, ${drag.transform.y}px, 0)`, zIndex: 10 }
+          : undefined
+      }
       data-testid={`${id}-row`}
       className={cn(
         "bg-background flex items-center rounded-md",
@@ -332,13 +324,10 @@ function ScoreRow({
         aria-label={`Drag score ${n} of ${label}`}
         onKeyDown={(e) => {
           // Alt + arrow moves the row without the drag keyboard mode.
-          if (e.altKey && e.key === "ArrowUp") {
-            e.preventDefault();
-            onMove(index - 1);
-          } else if (e.altKey && e.key === "ArrowDown" && !last) {
-            e.preventDefault();
-            onMove(index + 1);
-          }
+          const by = e.key === "ArrowUp" ? -1 : e.key === "ArrowDown" && !last ? 1 : 0;
+          if (!e.altKey || by === 0) return;
+          e.preventDefault();
+          onMove(index + by);
         }}
         {...drag.attributes}
         {...drag.listeners}
@@ -361,7 +350,6 @@ function ScoreRow({
         className={dense ? "h-7 max-w-24 px-2" : "h-8 max-w-32"}
         aria-label={`${label}, score ${n} (in)`}
         aria-invalid={invalid || undefined}
-        disabled={disabled}
         onChange={(e) => onChange(e.target.value)}
       />
       <span
@@ -374,7 +362,6 @@ function ScoreRow({
         size="icon"
         className={cn("ml-auto", dense ? "size-6" : "size-8")}
         aria-label={`Delete score ${n} of ${label}`}
-        disabled={disabled}
         onClick={onRemove}
       >
         <Trash2Icon />
@@ -408,7 +395,7 @@ export function CalcState({
   if (!available) {
     return (
       <p className="text-muted-foreground text-xs" data-testid={`calc-${what}`}>
-        {note ?? "Keyed: the style does not work this out."}
+        {note}
       </p>
     );
   }
@@ -559,13 +546,13 @@ export function BlankDrawing({
       return at > 0 && at < total ? [at] : [];
     });
   };
-  const score = (key: string, from: readonly [number, number], to: readonly [number, number]) => (
+  const score = (key: string, x1: number, y1: number, x2: number, y2: number) => (
     <line
       key={key}
-      x1={from[0]}
-      x2={to[0]}
-      y1={from[1]}
-      y2={to[1]}
+      x1={x1}
+      x2={x2}
+      y1={y1}
+      y2={y2}
       className="stroke-current"
       strokeDasharray="5 4"
       strokeWidth={1}
@@ -590,9 +577,9 @@ export function BlankDrawing({
           className="fill-muted stroke-current"
           strokeWidth={1.5}
         />
-        {crossAt.map((x) => score(`c${x}`, [pad + x * scale, pad], [pad + x * scale, pad + h]))}
+        {crossAt.map((x) => score(`c${x}`, pad + x * scale, pad, pad + x * scale, pad + h))}
         {lines(mill, width16ths).map((y) =>
-          score(`m${y}`, [pad, pad + y * scale], [pad + length16ths * scale, pad + y * scale]),
+          score(`m${y}`, pad, pad + y * scale, pad + length16ths * scale, pad + y * scale),
         )}
         {crossEdges.slice(1).map((end, i) => {
           const start = crossEdges[i] ?? 0;
@@ -637,7 +624,7 @@ export function BlankDrawing({
   );
 }
 
-/** Scores as rows that add up to `total`, for laying the drawing out while typing. */
+/** Score rows as sixteenths; none while one is not a size yet. */
 export const partsOf = (rows: ReadonlyArray<string>) => parseScoreRows(rows) ?? [];
 
 export const scoresTotal = sum;

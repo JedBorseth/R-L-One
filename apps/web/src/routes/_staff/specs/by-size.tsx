@@ -27,17 +27,13 @@ import { stylesAtom } from "@/rpc/estimating";
 /** In inches, as the screen writes it. */
 const DEFAULT_TOLERANCE = String(SPEC_SIZE_TOLERANCE_16THS / 16);
 
-/** A size as typed. A URL typed by hand (`?w=12.5`) carries a bare number, read as its text. */
-const sizeText = (value: unknown) =>
-  typeof value === "number" && Number.isFinite(value) ? String(value) : string(value);
-
 const bySizeSearch = searchParams({
-  l: sizeText,
-  w: sizeText,
-  d: sizeText,
-  tol: sizeText,
+  l: string,
+  w: string,
+  d: string,
+  tol: string,
   customer: string,
-  style: sizeText,
+  style: string,
   archived: boolean,
 });
 
@@ -50,24 +46,13 @@ export const Route = createFileRoute("/_staff/specs/by-size")({
  * Inches as typed by staff, to sixteenths: "18", "18.3125", "18 5/16", "18-5/16", "5/16".
  * Null when it doesn't read as a non-negative size.
  */
-function parseInches(input: string | number | undefined): number | null {
-  const value = input === undefined ? undefined : String(input).trim();
-  if (!value) return null;
-  const mixed = value.match(/^(\d+)(?:[\s-]+(\d+)\/(\d+))?"?$/);
-  const fraction = value.match(/^(\d+)\/(\d+)"?$/);
-  const decimal = value.match(/^(\d*\.\d+|\d+\.?)"?$/);
-  let result: number | null = null;
-  if (fraction) {
-    const den = Number(fraction[2]);
-    result = den > 0 ? Number(fraction[1]) / den : null;
-  } else if (mixed) {
-    const den = mixed[3] ? Number(mixed[3]) : 1;
-    result = den > 0 ? Number(mixed[1]) + (mixed[2] ? Number(mixed[2]) / den : 0) : null;
-  } else if (decimal) {
-    result = Number(decimal[1]);
-  }
-  return result === null || !Number.isFinite(result) ? null : Math.round(result * 16);
-}
+const parseInches = (text = ""): number | null => {
+  const typed = text.trim().match(/^(?:(\d*\.\d+|\d+\.?)|(?:(\d+)[\s-]+)?(\d+)\/(\d+))"?$/);
+  if (!typed) return null;
+  const [, decimal, whole = 0, over, under] = typed;
+  const result = decimal ? Number(decimal) : Number(whole) + Number(over) / Number(under);
+  return Number.isFinite(result) ? Math.round(result * 16) : null;
+};
 
 const columns: ReadonlyArray<Column<SpecSizeMatch>> = [
   {
