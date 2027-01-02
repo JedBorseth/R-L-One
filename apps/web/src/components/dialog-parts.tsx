@@ -50,6 +50,7 @@ export function DialogButtons({
   destructive = false,
   framed = false,
   className,
+  before,
   children,
 }: {
   readonly onCancel: () => unknown;
@@ -66,10 +67,13 @@ export function DialogButtons({
   readonly destructive?: boolean;
   readonly framed?: boolean;
   readonly className?: string;
+  /** A button ahead of the one that leaves. */
+  readonly before?: ReactNode;
   readonly children?: ReactNode;
 }) {
   return (
     <DialogFooter className={framed ? "bg-muted/30 border-t px-6 py-4" : className}>
+      {before}
       <Button
         variant={framed || quiet ? "ghost" : "outline"}
         disabled={locked}

@@ -38,7 +38,7 @@ export function StockForm({
   readonly children: ReactNode;
 } & Pick<
   ComponentProps<typeof DialogButtons>,
-  "onCancel" | "save" | "disabled" | "busy" | "locked"
+  "onCancel" | "save" | "disabled" | "busy" | "before"
 >) {
   return (
     <form noValidate={noValidate} className={formClass} onSubmit={submits(onSave)}>
