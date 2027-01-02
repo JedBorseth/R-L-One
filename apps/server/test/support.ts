@@ -507,7 +507,7 @@ export const sql = <A extends object = Row>(
 ): Effect.Effect<ReadonlyArray<A>, never, SqlClient.SqlClient> =>
   Effect.flatMap(SqlClient.SqlClient, (client) => client<A>(text, ...values)).pipe(Effect.orDie);
 
-type Call = (payload: unknown, options: unknown) => Effect.Effect<unknown, unknown, Scope.Scope>;
+type Call = (payload: unknown, options: unknown) => Effect.Effect<unknown, unknown, unknown>;
 
 /**
  * Every RPC. Each call goes through a client made for it, so its handler runs in the transaction of
