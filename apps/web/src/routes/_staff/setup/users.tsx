@@ -642,7 +642,7 @@ function AuditTable({ entries }: { readonly entries: ReadonlyArray<AccessAuditEn
       (e) => e.userName,
       (name) => <span className="font-medium">{name || "—"}</span>,
     ),
-    column("Email", (e) => e.userEmail, String),
+    column("Email", (e) => e.userEmail, emailText),
     column("Change", describeChange),
     {
       header: "By",
