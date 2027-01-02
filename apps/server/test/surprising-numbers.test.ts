@@ -276,4 +276,82 @@ layer(testLayer(RpcHandlers), { timeout: 60_000 })("a number that is probably a 
       ).toContain("80% overs is a lot");
     }),
   );
+
+  it.effect("asks about more partitions a sheet than its layout fits, again at convert", () =>
+    Effect.gen(function* () {
+      const { client, customerCode } = yield* setup;
+      const made = yield* client
+        .createQuote({ quoteType: "partition", customerCode })
+        .pipe(signedIn);
+      const { quoteNo } = made;
+      const inputs = made.inputs as { readonly sheet: Record<string, unknown> };
+      // 12 × 10 × 10 in, 12 cells: three sets of its pieces come off 41 in of a 48 in roll.
+      const withSets = (sets: number) =>
+        client.saveQuote({
+          quoteNo,
+          inputs: {
+            ...inputs,
+            L: 12,
+            W: 10,
+            H: 10,
+            columns: { mode: "qty", values: [1000] },
+            cutting: { method: "slotted", together: true, dieTrim: 0, dies: {}, die2Cost: 0 },
+            sheet: { ...inputs.sheet, rollW: 48, maxL: 41, layout: "sets", sets },
+          },
+        });
+      yield* withSets(0).pipe(signedIn);
+      const asked = yield* question(withSets(40));
+      expect(asked).toBe(
+        "40 whole partitions a sheet is more than the layout fits, 3: the job would run short of sheets.",
+      );
+      const now = yield* client.getQuote({ quoteNo }).pipe(signedIn);
+      expect((now.inputs as typeof inputs).sheet.sets).toBe(0);
+
+      // Kept, the sheets follow it, and saving something else asks nothing.
+      yield* withSets(40).pipe(sayingYes(asked));
+      yield* client.saveQuote({ quoteNo, title: "ZZ kept" }).pipe(signedIn);
+
+      const sql = yield* SqlClient.SqlClient;
+      const convert = client.convertQuote({ quoteNo });
+      expect(yield* question(convert)).toBe(asked);
+      expect((yield* sql`SELECT 1 FROM specs WHERE customer_code = ${customerCode}`).length).toBe(
+        1,
+      );
+      const { specNo } = yield* convert.pipe(sayingYes(asked));
+      const item = yield* client.getSpec({ specNo }).pipe(signedIn);
+      expect(item.partitionPieces?.sheets.map((s) => [s.key, s.up])).toEqual([["set", 40]]);
+    }),
+  );
+
+  it.effect("asks about more blanks out of an item's sheet than it holds", () =>
+    Effect.gen(function* () {
+      const { client, customerCode } = yield* setup;
+      const { specNo } = yield* client
+        .createSpec({
+          customerCode,
+          description: "ZZ pad",
+          blankWidth16ths: 384,
+          blankLength16ths: 640,
+        })
+        .pipe(signedIn);
+      const out = (numberOutChop: number) =>
+        client.updateSpecVersion({
+          specNo,
+          versionNo: 1,
+          sheetDeckle16ths: 800,
+          sheetChop16ths: 1312,
+          numberOutDeckle: 2,
+          numberOutChop,
+          sheetManual: true,
+        });
+      yield* out(2).pipe(signedIn);
+      const asked = yield* question(out(20));
+      expect(asked).toContain("40 blanks a sheet is more than the layout fits, 4:");
+      expect((yield* client.getSpec({ specNo }).pipe(signedIn)).numberOutChop).toBe(2);
+      expect((yield* out(20).pipe(sayingYes(asked))).numberOutChop).toBe(20);
+      yield* client
+        .updateSpecVersion({ specNo, versionNo: 1, description: "ZZ pad 2" })
+        .pipe(signedIn);
+    }),
+  );
 });

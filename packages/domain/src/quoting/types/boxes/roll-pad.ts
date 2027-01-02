@@ -473,7 +473,8 @@ export const rollPadToSpec = (
     blankWidthIn: blank.w,
     blankLengthIn: blank.l,
     // Sheeted, the sheeter's sheet is the pad; die cut, it is the sheet the die runs.
-    numberUp: dieCut && lay ? lay.out : 1,
+    // A number out the roll can't give is the job's all the same, once it was kept.
+    numberUp: dieCut ? (lay?.out ?? stock.numberOut ?? 1) : 1,
     ...(dieCut && lay
       ? {
           layout: { across: lay.across, along: lay.along, turned: lay.turned },

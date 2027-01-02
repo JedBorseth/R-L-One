@@ -6,6 +6,7 @@ import {
   ItemRebuildPreview,
   ItemRebuildStart,
   itemNumber,
+  type NeedsConfirming,
   type NotFound,
   type Quote,
   type QuoteTypeId,
@@ -24,6 +25,7 @@ import * as Schema from "effect/Schema";
 import * as SqlClient from "effect/sql/SqlClient";
 import { decodeRows } from "../estimating/sqlSupport.ts";
 import { SalesOrderRepo } from "../sales/SalesOrderRepo.ts";
+import { SaidYes } from "../shared/AskFirst.ts";
 import { boardNameSql } from "../shared/boardName.ts";
 import { SpecCostingRepo } from "../specs/SpecCostingRepo.ts";
 import { SpecRepo, type SpecWithoutHistory } from "../specs/SpecRepo.ts";
@@ -60,7 +62,7 @@ interface Applied {
   /** Unstarted jobs still on an older version, which can be switched to this one. */
   readonly jobsToStart: ReadonlyArray<number>;
 }
-type ApplyError = NotFound | InvalidState | UnknownReference | ValidationFailed;
+type ApplyError = NeedsConfirming | NotFound | InvalidState | UnknownReference | ValidationFailed;
 
 /**
  * "Rebuild from quote" (docs/quoting.md, "Rebuild an item from a quote"): an item from before
@@ -80,7 +82,7 @@ export class ItemRebuilds extends Context.Service<
       readonly versionNo: number;
       readonly quoteType: QuoteTypeId;
       readonly discardNewer?: boolean;
-    }) => Effect.Effect<Quote, ApplyError, CurrentUser>;
+    }) => Effect.Effect<Quote, Exclude<ApplyError, NeedsConfirming>, CurrentUser>;
     /** Applies it, reads what it did and undoes it. */
     readonly preview: (
       input: ApplyItemRebuildInput,
@@ -377,7 +379,11 @@ export class ItemRebuilds extends Context.Service<
               );
             const value = yield* Effect.gen(function* () {
               const before = yield* sideOf(old);
-              const done = yield* put(input);
+              // Only a look: what applying it asks is asked then.
+              const done = yield* put(input).pipe(
+                Effect.provideService(SaidYes, null),
+                Effect.catchTag("NeedsConfirming", Effect.die),
+              );
               const made = yield* specs.getWithoutHistory(done);
               const stocked =
                 stockVersionNo === old.versionNo

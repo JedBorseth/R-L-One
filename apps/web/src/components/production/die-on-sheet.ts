@@ -143,6 +143,15 @@ export interface Box {
   readonly h: number;
 }
 
+/** An entry of a sheet's key, its text centred on `x`, `y`. */
+export interface DieSheetKey {
+  readonly x: number;
+  readonly y: number;
+  readonly text: string;
+  /** A patch drawn as its pieces are, before the text; null when every piece is the one kind. */
+  readonly swatch: (Box & { readonly shaded: boolean }) | null;
+}
+
 /** The drawing in its own units: what to draw where, for either renderer. */
 export interface DieSheetDrawing {
   readonly caption: string;
@@ -156,6 +165,8 @@ export interface DieSheetDrawing {
   readonly shaded: ReadonlyArray<Box>;
   /** What a partition's piece is, written in the first of each kind that has room. */
   readonly names: ReadonlyArray<{ readonly x: number; readonly y: number; readonly text: string }>;
+  /** What the pieces are, under the sheet, when a name has no room in its piece. */
+  readonly key: ReadonlyArray<DieSheetKey>;
   /** One piece's size, written in the first when several come out and it has room. */
   readonly pieceNote: {
     readonly x: number;
@@ -246,6 +257,7 @@ export const dieSheetDrawing = (sheet: JobSheet): DieSheetDrawing | null => {
     pieces,
     shaded: [],
     names: [],
+    key: [],
     pieceNote,
     trim: trimOf(s, d),
     ...measures(
@@ -316,6 +328,57 @@ const TWO_MAX_H = 110;
 const NAME_W = 36;
 const NAME_H = 18;
 
+/** The row a key takes under a sheet, its type, and a letter of it. */
+const KEY_ROW = 28;
+export const KEY_TEXT = 19;
+const KEY_LETTER = KEY_TEXT * 0.56;
+const SWATCH = 14;
+
+/** A key under a sheet `width` wide, in the row that starts at `top`. */
+const keyOf = (
+  entries: ReadonlyArray<{ readonly text: string; readonly shaded: boolean | null }>,
+  width: number,
+  top: number,
+): ReadonlyArray<DieSheetKey> => {
+  const gap = 18;
+  const y = top + KEY_ROW / 2 - 3;
+  const sized = entries.map((e) => ({
+    ...e,
+    patch: e.shaded === null ? 0 : SWATCH + 5,
+    letters: e.text.length * KEY_LETTER,
+  }));
+  const all = sized.reduce((sum, e) => sum + e.patch + e.letters, gap * (sized.length - 1));
+  let x = (width - all) / 2;
+  return sized.map(({ text, shaded, patch, letters }) => {
+    const at = x;
+    x += patch + letters + gap;
+    return {
+      x: at + patch + letters / 2,
+      y,
+      text,
+      swatch: shaded === null ? null : { x: at, y: y - SWATCH / 2, w: SWATCH, h: SWATCH, shaded },
+    };
+  });
+};
+
+export type FluteDirection = "vertical" | "horizontal";
+
+/**
+ * Which way the flutes run on a partition's piece drawn on its own, its length across and its
+ * height up: up it, unless its sheet has the pieces turned. Board's flutes run across the sheet's
+ * width, whatever is cut from it, so the sheet's layout says it, and both drawings agree.
+ */
+export const partitionFlute = (sheet: JobSheet, kind: "long" | "short"): FluteDirection => {
+  const p = sheet.partition;
+  const size = p?.pieces.find((x) => x.key === kind);
+  const on = p?.sheets.find((s) => s.key === "set" || s.key === kind);
+  const laid = p && on && partitionSheetPlan(p, on)?.pieces.find((piece) => piece.key === kind);
+  if (!size || !laid) return "vertical";
+  return Math.abs(laid.w - size.heightIn) <= Math.abs(laid.w - size.lengthIn)
+    ? "vertical"
+    : "horizontal";
+};
+
 /** Room on a side of the sheet with nothing measured on it. */
 const BARE = 6;
 
@@ -354,17 +417,29 @@ export const partitionSheetDrawings = (sheet: JobSheet): ReadonlyArray<DieSheetD
         ? [{ x: b.x + b.w / 2, y: b.y + b.h / 2, text: key === "long" ? "Long" : "Short" }]
         : [];
     });
+    // A name with no room in its piece is told under the sheet instead.
+    const kinds = new Set(plan.pieces.map((x) => x.key));
+    const unnamed = names.length < kinds.size;
+    const key = !unnamed
+      ? []
+      : sets
+        ? [
+            { text: "Long", shaded: true },
+            { text: "Short", shaded: false },
+          ]
+        : [{ text: on.label, shaded: null }];
     const noun = sets ? (on.up === 1 ? "partition" : "partitions") : on.label.toLowerCase();
     return [
       {
         caption: `${on.up} ${noun} a sheet${sets ? ", long pieces shaded" : ""}`,
         width: PAD + boxW + far,
-        height: PAD + boxH + far,
+        height: PAD + boxH + far + (key.length > 0 ? KEY_ROW : 0),
         sheet: s,
         die,
         pieces: plan.pieces.map(at),
         shaded: sets ? plan.pieces.filter((x) => x.key === "long").map(at) : [],
         names,
+        key: keyOf(key, PAD + boxW + far, PAD + boxH + far),
         pieceNote: null,
         trim: die ? trimOf(s, die) : "",
         ...measures(
@@ -395,6 +470,7 @@ const moved = (d: DieSheetDrawing, dx: number, dy: number): DieSheetDrawing => {
     pieces: d.pieces.map(shift),
     shaded: d.shaded.map(shift),
     names: d.names.map(shift),
+    key: d.key.map((k) => ({ ...shift(k), swatch: k.swatch && shift(k.swatch) })),
     pieceNote: d.pieceNote && shift(d.pieceNote),
     trim: die ? trimOf(sheet, die) : "",
     lines: d.lines.map((n) => ({ x1: n.x1 + dx, y1: n.y1 + dy, x2: n.x2 + dx, y2: n.y2 + dy })),
@@ -407,7 +483,9 @@ const moved = (d: DieSheetDrawing, dx: number, dy: number): DieSheetDrawing => {
  * from them: react-pdf doesn't clip to an outline defined inside a group, so the flutes ran on.
  */
 export const stackDrawings = (all: ReadonlyArray<DieSheetDrawing>) => {
-  const width = Math.max(0, ...all.map((d) => d.width));
+  // No narrower than the flute mark under it takes, when it shares the row with wide pieces.
+  const tall = all.reduce((sum, d) => sum + d.height, 0);
+  const width = Math.max(tall * 0.85, ...all.map((d) => d.width));
   let height = 0;
   const drawings = all.map((d) => {
     const at = moved(d, (width - d.width) / 2, height);

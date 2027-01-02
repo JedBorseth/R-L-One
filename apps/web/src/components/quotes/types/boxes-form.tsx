@@ -40,6 +40,7 @@ import {
   span,
   TextInput,
 } from "../fields.tsx";
+import { useOverLayout } from "../over-layout.tsx";
 import { RollPriceLinks } from "../price-book-link.tsx";
 import { StockSheetDialog } from "../stock-sheets-card.tsx";
 import { hasNoAmount, ToolingStateFields, withToolingState } from "../to-confirm.tsx";
@@ -448,6 +449,7 @@ function DieCutSheet({
 
 /** The sheet and number up typed by hand. */
 function SheetByHand({ inputs, set }: { readonly inputs: BoxesInputs; readonly set: SetInputs }) {
+  const over = useOverLayout();
   const line = inputs.orderSheets[0] ?? {
     auto: false,
     sheetW: 0,
@@ -478,6 +480,7 @@ function SheetByHand({ inputs, set }: { readonly inputs: BoxesInputs; readonly s
         value={line.up}
         whole
         onChange={(v) => setLine({ up: Math.max(1, Math.round(v ?? 1)) })}
+        hint={over.at("sheet", line.up)}
       />
     </FieldRow>
   );
@@ -500,6 +503,7 @@ function SheetLayoutFields({
   readonly R: ReturnType<typeof ratesFor>;
   readonly readOnly: boolean;
 }) {
+  const over = useOverLayout();
   const ps = inputs.padSheet;
   const [choosing, setChoosing] = useState(false);
   const { pieces, rotate } = boxStockPieces(inputs, R);
@@ -552,6 +556,7 @@ function SheetLayoutFields({
               value={line.up}
               whole
               onChange={(v) => setLine({ up: Math.max(1, Math.round(v ?? 1)) })}
+              hint={over.at("sheet", line.up)}
             />
           </>
         ) : (
@@ -696,6 +701,7 @@ function PadMadeFrom({ inputs, onChange, ctx }: Pick<BoxFormProps, "inputs" | "o
 /** Pads cut off a roll: sheeted to size, or sheeted and die cut. */
 function PadRollForm(props: BoxFormProps & { readonly stock: PadRollStock }) {
   const { inputs, stock, onChange, ctx, result, readOnly } = props;
+  const over = useOverLayout();
   const set = useSet(inputs, onChange);
   const R = ratesFor(ctx);
   const chips = useMemo(() => sheeterRates(ctx).chips, [ctx]);
@@ -770,6 +776,7 @@ function PadRollForm(props: BoxFormProps & { readonly stock: PadRollStock }) {
                 placeholder={stock.numberOut === null && lay ? `most: ${lay.out}` : "most"}
                 whole
                 onChange={(v) => setStock({ numberOut: v && v > 0 ? Math.round(v) : null })}
+                hint={over.at("roll", stock.numberOut)}
               />
               <NumberInput
                 label="Die trim"

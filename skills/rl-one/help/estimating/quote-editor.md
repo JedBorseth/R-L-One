@@ -542,6 +542,10 @@ kept their rates follows the quoting settings until you type one.
   ([what it asks about](../sales/enter-a-sales-order.md#is-that-right)). A quantity over 10,000,000, a
   price over $1,000,000 or overs over 100% are refused at the box. On a partition quote the overs are
   called spoilage, as its box is.
+- A number a sheet (number out, number up, partitions a sheet, outs) above what the sheet can hold
+  says so under its box: "The layout fits 3 a sheet". Saving asks **Is that right?**, and so does
+  converting, because the job would run short of sheets. Kept, the sheets to order follow your number.
+  A die that fits its sheet is never asked about: its pieces may nest.
 - Leaving with unsaved changes asks whether to save first. **New quote** asks too, once you have
   typed a title or a customer's name for it, or picked a customer.
 - Giving a draft to another customer clears the old one's contact, **Customer's name for it**,

@@ -53,6 +53,7 @@ import {
   SelectInput,
   TextInput,
 } from "../fields.tsx";
+import { useOverLayout } from "../over-layout.tsx";
 import { RollPriceLinks } from "../price-book-link.tsx";
 import { StockSheetDialog, StockSheetsCard } from "../stock-sheets-card.tsx";
 import { hasNoAmount, type ToolingState, ToolingStateFields } from "../to-confirm.tsx";
@@ -195,6 +196,7 @@ export function PartitionForm({
   const on = h.machinesOn;
   const chip = I.material !== "board";
   const firstCol = result.columns[0];
+  const over = useOverLayout();
   const [choosing, setChoosing] = useState(false);
 
   const setMaterial = (m: "chip" | "board") => {
@@ -604,6 +606,7 @@ export function PartitionForm({
                           placeholder={laid ? `auto ${laid}` : "auto"}
                           whole
                           onChange={(v) => setDie(key, { out: v && v > 0 ? Math.round(v) : 0 })}
+                          hint={over.at(p.key, die.out)}
                         />
                       );
                     })}
@@ -745,15 +748,18 @@ export function PartitionForm({
               onChange={(v) => set({ sheet: { ...I.sheet, sets: v && v > 0 ? Math.round(v) : 0 } })}
               hint={
                 I.sheet.sets > 0 ? (
-                  <Button
-                    type="button"
-                    variant="link"
-                    size="xs"
-                    className="h-auto p-0 text-[11px]"
-                    onClick={() => set({ sheet: { ...I.sheet, sets: 0 } })}
-                  >
-                    Use the worked-out number
-                  </Button>
+                  <>
+                    {over.at(PARTITION_SET_KEY, I.sheet.sets)}{" "}
+                    <Button
+                      type="button"
+                      variant="link"
+                      size="xs"
+                      className="h-auto p-0 text-[11px]"
+                      onClick={() => set({ sheet: { ...I.sheet, sets: 0 } })}
+                    >
+                      Use the worked-out number
+                    </Button>
+                  </>
                 ) : undefined
               }
             />
@@ -1074,6 +1080,7 @@ export function PartitionForm({
                     min={1}
                     whole
                     onChange={(v) => v !== null && v >= 1 && editLine(l.key, { up: Math.round(v) })}
+                    hint={auto ? undefined : over.at(l.key, l.up)}
                   />
                   <NumberInput
                     label={cut ? "Spoilage" : "Overs"}

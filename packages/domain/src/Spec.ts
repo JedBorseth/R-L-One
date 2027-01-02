@@ -40,6 +40,7 @@ import { PalletPrice } from "./PalletCharge.ts";
 import { SpecPartition } from "./PartitionPieces.ts";
 import { DieCutType } from "./SheetSize.ts";
 import { LastPriced, SpecPriceHistoryRow } from "./SpecPriceHistory.ts";
+import { NeedsConfirming } from "./Surprising.ts";
 
 export { SPEC_SIZE_TOLERANCE_16THS } from "./literals.ts";
 
@@ -1025,6 +1026,9 @@ const ChangeReason = Schema.String.pipe(Schema.check(Schema.isMaxLength(500)));
 
 const SpecWriteError = Schema.Union([NotFound, InvalidState, UnknownReference, ValidationFailed]);
 
+/** A design change may hold a number a sheet its sheet can't (docs/surprising-numbers.md). */
+const SpecDesignError = Schema.Union([NeedsConfirming, ...SpecWriteError.members]);
+
 /** What `searchSpecsBySize` and `pageSpecsBySize` filter by. */
 const searchSpecsBySizeFilters = {
   length16ths: Sixteenths.check(atMost("sixteenths")),
@@ -1131,7 +1135,7 @@ export class SpecRpcs extends RpcGroup.make(
       ...SpecDesignPatch.fields,
     }),
     success: SpecDetail,
-    error: SpecWriteError,
+    error: SpecDesignError,
   }),
   /**
    * A new pending version, copied from the latest. `design` changes it on the way: what the
@@ -1145,7 +1149,7 @@ export class SpecRpcs extends RpcGroup.make(
       design: Schema.optionalKey(SpecDesignPatch),
     },
     success: SpecDetail,
-    error: SpecWriteError,
+    error: SpecDesignError,
   }),
   /** Someone checked the version's costing, or its route, against what changed: it still holds. */
   Rpc.make("markSpecChecked", {

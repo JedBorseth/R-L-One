@@ -21,6 +21,7 @@ import {
   type SpecRouteOpInput,
   SpecStatus,
 } from "./Spec.ts";
+import { NeedsConfirming } from "./Surprising.ts";
 
 /**
  * "Rebuild from quote" (docs/quoting.md, "Rebuild an item from a quote"): an item made before
@@ -617,6 +618,13 @@ export class ItemRebuildRpcs extends RpcGroup.make(
   Rpc.make("applyItemRebuild", {
     payload: ApplyItemRebuildInput,
     success: ItemRebuilt,
-    error: Schema.Union([Forbidden, NotFound, InvalidState, UnknownReference, ValidationFailed]),
+    error: Schema.Union([
+      NeedsConfirming,
+      Forbidden,
+      NotFound,
+      InvalidState,
+      UnknownReference,
+      ValidationFailed,
+    ]),
   }),
 ).middleware(Authentication) {}

@@ -4,16 +4,26 @@ import {
   doubtfulOvers,
   doubtsAbout,
   doubtsAboutBreak,
+  type ItemOnSheets,
+  itemOverLayout,
   NeedsConfirming,
   onRecord,
   type Quote,
   questionOf,
   SANE,
+  type SpecDetail,
   tooManyOvers,
   tooMuchForOneLine,
   ValidationFailed,
 } from "@rl-one/domain";
-import { oversWordOf, storedOneTime, unpricedColumns } from "@rl-one/domain/quoting";
+import {
+  newlyOver,
+  overLayoutDoubt,
+  oversWordOf,
+  storedOneTime,
+  storedOverLayout,
+  unpricedColumns,
+} from "@rl-one/domain/quoting";
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
 import type * as SqlClient from "effect/sql/SqlClient";
@@ -225,10 +235,13 @@ const doubtsOnQuote = (before: Quote, after: Quote, seesMoney: boolean) => {
   const overs = raisedOvers(before, after);
   const more =
     overs === null ? null : doubtfulOvers(overs, oversWordOf(after.quoteType, after.inputs));
-  return [...prices, ...charges, more].filter((doubt) => doubt !== null);
+  const over = newlyOver(storedOverLayout(before.results), storedOverLayout(after.results));
+  return [...over.map(overLayoutDoubt), ...prices, ...charges, more].filter(
+    (doubt) => doubt !== null,
+  );
 };
 
-/** Asks about the prices, charges and overs of a quote a save wrote. */
+/** Asks about the prices, charges, overs and numbers a sheet of a quote a save wrote. */
 export const askAboutQuote = <E, R, E2, R2>(
   current: Effect.Effect<Quote, E, R>,
   save: Effect.Effect<Quote, E2, R2>,
@@ -246,6 +259,32 @@ export const askAboutQuote = <E, R, E2, R2>(
     yield* askFirst(doubtsOnQuote(before, saved, user.can("prices.view")));
     return saved;
   });
+
+/** Asks about the numbers a sheet a save put on an item above what its sheets hold. */
+export const askAboutItem =
+  (sql: SqlClient.SqlClient) =>
+  <E, R, E2, R2>(
+    current: Effect.Effect<ItemOnSheets, E, R>,
+    save: Effect.Effect<SpecDetail, E2, R2>,
+  ) => {
+    const overOf = Effect.fn("askAboutItem.overOf")(function* (item: ItemOnSheets) {
+      // A sheet size on the item is the one its jobs run; without one, its stock board's is.
+      const [stock] =
+        item.stockBoardPartId === null
+          ? []
+          : yield* sql<{ readonly deckle: number; readonly chop: number }>`
+              SELECT coalesce(deckle_16ths, 0) AS deckle, coalesce(chop_16ths, 0) AS chop
+              FROM parts WHERE id = ${item.stockBoardPartId}`.pipe(Effect.orDie);
+      return itemOverLayout(item, stock ?? null);
+    });
+    return Effect.gen(function* () {
+      if ((yield* SaidYes) === null) return yield* save;
+      const before = yield* overOf(yield* current);
+      const saved = yield* save;
+      yield* askFirst(newlyOver(before, yield* overOf(saved)).map(overLayoutDoubt));
+      return saved;
+    });
+  };
 
 /** Asks about the lines and charges of a purchase order a save wrote, by PO number. */
 export const askAboutPurchase = (sql: SqlClient.SqlClient) =>

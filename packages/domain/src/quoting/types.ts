@@ -179,6 +179,23 @@ export interface CalcResult {
   readonly piecesPerPallet?: number;
   /** The same job at a second price, when the quote gives one (a partition assembled or not). */
   readonly otherPrice?: OtherPrice;
+  /** Numbers a sheet somebody typed above what the layout holds (`over-layout.ts`). */
+  readonly overLayout?: ReadonlyArray<OverLayout>;
+}
+
+/** A number a sheet typed above what the layout can hold. */
+export interface OverLayout {
+  /** The box it was typed in: a sheet line's key, or "die", "small". */
+  readonly key: string;
+  /** What is counted: "whole partitions", "pads". */
+  readonly what: string;
+  readonly typed: number;
+  /** The most the sheet holds; 0 when none fit. */
+  readonly fits: number;
+  /** The die cutting process it is on, counted from 0; left out for the quote's own. */
+  readonly process?: number;
+  /** The quantities made that way; left out when every one is. */
+  readonly quantities?: ReadonlyArray<number>;
 }
 
 /** A second price for each break, printed beside its own. */

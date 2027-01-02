@@ -5,8 +5,11 @@ import {
   type DieSheetDrawing,
   dieOnSheet,
   dieSheetDrawing,
+  type FluteDirection,
   hasDieSheet,
+  KEY_TEXT,
   LONG_SHADE,
+  partitionFlute,
   partitionSheetDrawings,
   pieceLabel,
   stackDrawings,
@@ -179,8 +182,6 @@ function Figure({
     </figure>
   );
 }
-
-type FluteDirection = "vertical" | "horizontal";
 
 /**
  * A board fill hatched along the flutes, for the flat drawings: `defs` goes inside the
@@ -1152,11 +1153,14 @@ export function PadDrawing({ sheet }: { readonly sheet: JobSheet }) {
 export function PartitionPieceDrawing({
   piece,
   k,
+  direction,
 }: {
   readonly piece: PartitionPiece;
   readonly k: number;
+  /** The way its sheet lays it (`partitionFlute`). */
+  readonly direction: FluteDirection;
 }) {
-  const flute = useFluteFill("vertical");
+  const flute = useFluteFill(direction);
   const l = piece.length16ths;
   const h = piece.height16ths;
   // Room under the piece for its size, then its name and slots, however narrow it is.
@@ -1360,6 +1364,36 @@ function CutSheet({
         >
           {n.text}
         </text>
+      ))}
+      {d.key.map(({ x, y, text, swatch: s }) => (
+        <g key={text}>
+          {s && (
+            <>
+              <rect x={s.x} y={s.y} width={s.w} height={s.h} fill={fill} />
+              <rect
+                x={s.x}
+                y={s.y}
+                width={s.w}
+                height={s.h}
+                fill={INK}
+                fillOpacity={s.shaded ? LONG_SHADE : 0}
+                stroke={INK}
+                strokeWidth={1.1}
+              />
+            </>
+          )}
+          <text
+            x={x}
+            y={y}
+            textAnchor="middle"
+            dominantBaseline="middle"
+            fontSize={KEY_TEXT}
+            fontWeight={700}
+            fill={INK}
+          >
+            {text}
+          </text>
+        </g>
       ))}
       {d.die && (
         <>
@@ -1659,8 +1693,22 @@ export function DocketDrawings({
         600 / (pieces.long.length16ths + pieces.short.length16ths),
         130 / pieces.long.height16ths,
       );
-      figures.push(<PartitionPieceDrawing key="long" piece={pieces.long} k={k} />);
-      figures.push(<PartitionPieceDrawing key="short" piece={pieces.short} k={k} />);
+      figures.push(
+        <PartitionPieceDrawing
+          key="long"
+          piece={pieces.long}
+          k={k}
+          direction={partitionFlute(sheet, "long")}
+        />,
+      );
+      figures.push(
+        <PartitionPieceDrawing
+          key="short"
+          piece={pieces.short}
+          k={k}
+          direction={partitionFlute(sheet, "short")}
+        />,
+      );
     } else {
       figures.push(<PartitionStrip key="strip" sheet={sheet} />);
     }

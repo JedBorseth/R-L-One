@@ -102,7 +102,8 @@ saved yet.
 
 It asks about a quantity (above 5,000) or a price more than 10 times the highest before, a line over $250,000, a
 single charge over $25,000, and a quantity over 100,000 or a price each over $1,000 on something never
-ordered. Changing a date or a PO number on a big line doesn't ask again. A number too big to be meant
+ordered. On a quote or an item it also asks about more pieces a sheet than the
+sheet can hold. Changing a date or a PO number on a big line doesn't ask again. A number too big to be meant
 at all (a quantity over 10,000,000) is refused at the box, which says the most it takes.
 
 ## Repeat an order
