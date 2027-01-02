@@ -1,59 +1,42 @@
 import { describe, expect, it } from "@effect/vitest";
 import { type IsoDate, ROLE_DEFINITIONS, ROLES } from "@rl-one/domain";
 import * as Effect from "effect/Effect";
-import { Sequences } from "../src/shared/index.ts";
+import { addDays } from "../src/production/Calendar.ts";
 import { boardDays, lanePositions, mondayOf } from "../src/transport/DeliveryBoardService.ts";
-import {
-  asRoles,
-  decodeIds,
-  fixtures,
-  insert,
-  refusedAs,
-  rpc,
-  sql,
-  suite,
-  update,
-  zz,
-} from "./support.ts";
+import { newItem, salesOrder } from "./records.ts";
+import { asRoles, type Columns, refusedAs, rpc, suite, update } from "./support.ts";
+import { newTrip, newTruck, testWeekday } from "./transport-records.ts";
 
-/** A Monday far from any real one, so the board holds only this test's deliveries. */
-const testMonday = (): IsoDate => {
-  const base = Date.UTC(2040 + Math.floor(Math.random() * 50), 0, 1);
-  const day = new Date(base + Math.floor(Math.random() * 300) * 86_400_000);
-  return mondayOf(day.toISOString().slice(0, 10));
-};
-const plusDays = (date: string, days: number) =>
-  new Date(Date.parse(`${date}T00:00:00Z`) + days * 86_400_000)
-    .toISOString()
-    .slice(0, 10) as IsoDate;
+const board = (weekOf: IsoDate) => rpc.deliveryBoard({ weekOf });
+type Board = Effect.Success<ReturnType<typeof board>>;
+type Card = Pick<Parameters<typeof rpc.moveDeliveryCard>[0], "salesOrderLineId" | "callOffSeq">;
+type Move = Omit<Parameters<typeof rpc.moveDeliveryCard>[0], keyof Card>;
 
-/** A ZZ customer's open order line for 100, due on `dueOn`. */
-const orderLine = (dueOn: string) =>
+/** An order line for 100 due on a day: how the board names its card, where it is, and a way to move it. */
+const delivery = (dueOn: string, customer: Columns = {}) =>
   Effect.gen(function* () {
-    const taxCode = yield* fixtures.referenceCode("tax_code", zz("TX"), { ratePct: 13 });
-    const customerCode = yield* fixtures.customer(zz("C"), { taxCode });
-    const { specVersionId } = yield* fixtures.spec(customerCode);
-    const partId = yield* fixtures.finishedPart(specVersionId, customerCode);
-    const orderNo = yield* (yield* Sequences).next("sales_order");
-    yield* insert("sales_orders", { orderNo, customerCode, customerPo: "PO-ZZ7" });
-    const [line] = yield* sql`
-      INSERT INTO sales_order_lines (order_no, line_no, part_id, order_type, quantity, price,
-                                     price_unit_code, cost_price, due_on)
-      VALUES (${orderNo}, 1, ${partId}, 'sales_and_works', 100, 1, 'EAC', 0.5, ${dueOn}::date)
-      RETURNING id
-    `.pipe(Effect.flatMap(decodeIds));
-    return { customerCode, orderNo, lineId: line!.id };
-  }).pipe(Effect.orDie);
+    const { customerCode, partId } = yield* newItem({ customer });
+    const { orderNo, lineId } = yield* salesOrder(customerCode, [{ partId, dueOn }]);
+    const key = { salesOrderLineId: lineId, callOffSeq: null };
+    const cardOn = ({ cards }: Board) => cards.find((c) => c.salesOrderLineId === lineId);
+    return {
+      customerCode,
+      partId,
+      orderNo,
+      lineId,
+      key,
+      item: { kind: "delivery" as const, ...key },
+      cardOn,
+      card: (weekOf: IsoDate) => Effect.map(board(weekOf), cardOn),
+      move: (to: Move) => rpc.moveDeliveryCard({ ...key, ...to }),
+    };
+  });
 
-const truck = () =>
-  Effect.gen(function* () {
-    return yield* rpc.saveTruck({
-      code: zz("T"),
-      name: "ZZ Truck",
-      floorSpots: 10,
-      maxWeightLb: 10_000,
-    });
-  }).pipe(Effect.orDie);
+type Delivery = Effect.Success<ReturnType<typeof delivery>>;
+
+/** The order lines planned onto a trip, in its order. */
+const linesOn = (tripNo: number) =>
+  Effect.map(rpc.getTrip({ tripNo }), (trip) => trip.lines.map((l) => l.salesOrderLineId));
 
 describe("delivery board days", () => {
   it("shows this week's and next week's weekdays", () => {
@@ -79,22 +62,18 @@ describe("delivery board days", () => {
     expect(lanePositions([2, 2, 2], 2)).toEqual([2, 3, 4]);
   });
 });
-
 suite("delivery board RPCs", (it) => {
   it.rolledBack("moves a delivery between lanes, days and trips", function* () {
-    const monday = testMonday();
-    const tuesday = plusDays(monday, 1);
-    const thursday = plusDays(monday, 3);
-    const { lineId } = yield* orderLine(plusDays(monday, 2));
-    const key = { salesOrderLineId: lineId, callOffSeq: null };
-    const card = (b: { cards: ReadonlyArray<{ salesOrderLineId: number }> }) =>
-      b.cards.find((c) => c.salesOrderLineId === lineId);
+    const monday = testWeekday(1);
+    const tuesday = addDays(monday, 1);
+    const thursday = addDays(monday, 3);
+    const { lineId, key, cardOn, card, move } = yield* delivery(addDays(monday, 2));
 
     // Due on the Wednesday and planned nowhere: Unscheduled.
-    const first = yield* rpc.deliveryBoard({ weekOf: monday });
+    const first = yield* board(monday);
     expect(first.days[0]).toBe(monday);
     expect(first.days).toHaveLength(10);
-    expect(card(first)).toMatchObject({
+    expect(cardOn(first)).toMatchObject({
       lane: "unscheduled",
       plannedOn: null,
       tagIds: [],
@@ -104,252 +83,153 @@ suite("delivery board RPCs", (it) => {
     });
 
     // Put on Hold, then on Tuesday with no trip.
-    yield* rpc.moveDeliveryCard({ ...key, lane: "hold" });
-    expect(card(yield* rpc.deliveryBoard({ weekOf: monday }))).toMatchObject({
-      lane: "hold",
-      plannedOn: null,
-    });
-    yield* rpc.moveDeliveryCard({ ...key, lane: "day", date: tuesday });
-    expect(card(yield* rpc.deliveryBoard({ weekOf: monday }))).toMatchObject({
-      lane: "day",
-      plannedOn: tuesday,
-      tripNo: null,
-    });
+    yield* move({ lane: "hold" });
+    expect(yield* card(monday)).toMatchObject({ lane: "hold", plannedOn: null });
+    yield* move({ lane: "day", date: tuesday });
+    expect(yield* card(monday)).toMatchObject({ lane: "day", plannedOn: tuesday, tripNo: null });
 
     // A trip must be that day's.
-    const lorry = yield* truck();
-    const trip = yield* rpc.createTrip({ tripDate: thursday, truckCode: lorry.code });
-    yield* rpc
-      .moveDeliveryCard({ ...key, lane: "day", date: tuesday, tripNo: trip.tripNo })
-      .pipe(refusedAs("ValidationFailed"));
+    const { tripNo } = yield* newTrip(thursday, yield* newTruck());
+    yield* move({ lane: "day", date: tuesday, tripNo }).pipe(refusedAs("ValidationFailed"));
 
     // Onto Thursday's trip: the line is planned onto it.
-    yield* rpc.moveDeliveryCard({
-      ...key,
-      lane: "day",
-      date: thursday,
-      tripNo: trip.tripNo,
-    });
-    const onTrip = yield* rpc.deliveryBoard({ weekOf: monday });
-    expect(card(onTrip)).toMatchObject({ lane: "day", plannedOn: thursday, tripNo: trip.tripNo });
-    expect(onTrip.trips.find((t) => t.tripNo === trip.tripNo)).toMatchObject({
+    yield* move({ lane: "day", date: thursday, tripNo });
+    const onTrip = yield* board(monday);
+    expect(cardOn(onTrip)).toMatchObject({ lane: "day", plannedOn: thursday, tripNo });
+    expect(onTrip.trips.find((t) => t.tripNo === tripNo)).toMatchObject({
       tripDate: thursday,
       status: "planned",
       truckName: "ZZ Truck",
       spots: 10,
     });
-    expect(
-      (yield* rpc.getTrip({ tripNo: trip.tripNo })).lines.map((l) => l.salesOrderLineId),
-    ).toEqual([lineId]);
+    expect(yield* linesOn(tripNo)).toEqual([lineId]);
 
     // Out on the road, it stays put. (Set straight in the table: a trip with order lines
     // and no BOLs can't be sent out.)
-    yield* update("trips", { tripNo: trip.tripNo }, { status: "dispatched" });
-    yield* rpc.moveDeliveryCard({ ...key, lane: "pickup" }).pipe(refusedAs("InvalidState"));
-    yield* update("trips", { tripNo: trip.tripNo }, { status: "planned" });
+    yield* update("trips", { tripNo }, { status: "dispatched" });
+    yield* move({ lane: "pickup" }).pipe(refusedAs("InvalidState"));
+    yield* update("trips", { tripNo }, { status: "planned" });
 
     // To the pick-up lane: off the trip.
-    yield* rpc.moveDeliveryCard({ ...key, lane: "pickup" });
-    expect(card(yield* rpc.deliveryBoard({ weekOf: monday }))).toMatchObject({
-      lane: "pickup",
-      tripNo: null,
-    });
-    expect((yield* rpc.getTrip({ tripNo: trip.tripNo })).lines).toEqual([]);
+    yield* move({ lane: "pickup" });
+    expect(yield* card(monday)).toMatchObject({ lane: "pickup", tripNo: null });
+    expect(yield* linesOn(tripNo)).toEqual([]);
 
     // Tags stay with the card; back in Unscheduled it keeps them.
     const rush = first.tags.find((t) => t.name === "Rush")!;
     yield* rpc.setDeliveryCardTags({ ...key, add: [rush.tagId, rush.tagId], remove: [] });
-    yield* rpc.moveDeliveryCard({ ...key, lane: "unscheduled" });
-    expect(card(yield* rpc.deliveryBoard({ weekOf: monday }))).toMatchObject({
-      lane: "unscheduled",
-      tagIds: [rush.tagId],
-    });
+    yield* move({ lane: "unscheduled" });
+    expect(yield* card(monday)).toMatchObject({ lane: "unscheduled", tagIds: [rush.tagId] });
 
     // Ten weeks earlier the board doesn't list it: it isn't due by then...
-    const early = plusDays(monday, -70);
-    expect(card(yield* rpc.deliveryBoard({ weekOf: early }))).toBeUndefined();
+    const early = addDays(monday, -70);
+    expect(yield* card(early)).toBeUndefined();
     // ...but put on hold it shows whatever the week.
-    yield* rpc.moveDeliveryCard({ ...key, lane: "hold" });
-    expect(card(yield* rpc.deliveryBoard({ weekOf: early }))).toMatchObject({
-      lane: "hold",
-    });
+    yield* move({ lane: "hold" });
+    expect(yield* card(early)).toMatchObject({ lane: "hold" });
 
-    // Planning needs despatch.edit.
-    yield* rpc
-      .moveDeliveryCard({ ...key, lane: "unscheduled" })
-      .pipe(asRoles(["shopfloor"]), refusedAs("Forbidden"));
-
-    // An unknown line.
+    yield* move({ lane: "unscheduled" }).pipe(asRoles(["shopfloor"]), refusedAs("Forbidden"));
     yield* rpc
       .moveDeliveryCard({ salesOrderLineId: 2_000_000_000, callOffSeq: null, lane: "hold" })
       .pipe(refusedAs("NotFound"));
   });
 
   it.rolledBack("adds trips and courier trips to a day and names them as staff do", function* () {
-    const monday = testMonday();
-    const tuesday = plusDays(monday, 1);
-    const wednesday = plusDays(monday, 2);
-    const { lineId } = yield* orderLine(tuesday);
-    const key = { salesOrderLineId: lineId, callOffSeq: null };
-    const card = (b: { cards: ReadonlyArray<{ salesOrderLineId: number }> }) =>
-      b.cards.find((c) => c.salesOrderLineId === lineId);
+    const monday = testWeekday(1);
+    const tuesday = addDays(monday, 1);
+    const wednesday = addDays(monday, 2);
+    const { cardOn, move } = yield* delivery(tuesday);
 
     // Two of our trips on Tuesday: Trip 1 leaves first, whatever order they were made in.
-    const lorry = yield* truck();
-    const later = yield* rpc.createTrip({
-      tripDate: tuesday,
-      truckCode: lorry.code,
-      departAt: "11:00",
-    });
-    const early = yield* rpc.createTrip({
-      tripDate: tuesday,
-      truckCode: lorry.code,
-      departAt: "07:00",
-    });
-    const onWednesday = yield* rpc.createTrip({ tripDate: wednesday, truckCode: lorry.code });
-    const trips = (yield* rpc.deliveryBoard({ weekOf: monday })).trips;
-    const dayNo = (tripNo: number) => trips.find((t) => t.tripNo === tripNo)?.dayNo;
-    expect([dayNo(early.tripNo), dayNo(later.tripNo), dayNo(onWednesday.tripNo)]).toEqual([
-      1, 2, 1,
-    ]);
+    const lorry = yield* newTruck();
+    const later = yield* newTrip(tuesday, lorry, [], { departAt: "11:00" });
+    const early = yield* newTrip(tuesday, lorry, [], { departAt: "07:00" });
+    const onWednesday = yield* newTrip(wednesday, lorry);
+    const { trips } = yield* board(monday);
+    const dayNos = [early, later, onWednesday].map(
+      ({ tripNo }) => trips.find((t) => t.tripNo === tripNo)?.dayNo,
+    );
+    expect(dayNos).toEqual([1, 2, 1]);
 
     // Two courier trips on Tuesday: Courier 1 and Courier 2, no truck of ours.
     const first = yield* rpc.saveCourierTrip({ date: tuesday });
     const second = yield* rpc.saveCourierTrip({ date: tuesday, carrier: "ZZ Couriers" });
     expect(first).toMatchObject({ tripDate: tuesday, dayNo: 1, carrier: "" });
     expect(second).toMatchObject({ tripDate: tuesday, dayNo: 2, carrier: "ZZ Couriers" });
-    expect(
-      yield* rpc.saveCourierTrip({
-        courierTripId: first.courierTripId,
-        carrier: "ZZ Fast",
-      }),
-    ).toMatchObject({ dayNo: 1, carrier: "ZZ Fast" });
+    const { courierTripId } = second;
+    const renamed = { courierTripId: first.courierTripId, carrier: "ZZ Fast" };
+    expect(yield* rpc.saveCourierTrip(renamed)).toMatchObject({ dayNo: 1, carrier: "ZZ Fast" });
     yield* rpc.saveCourierTrip({ carrier: "ZZ" }).pipe(refusedAs("ValidationFailed"));
 
     // Onto our Trip 1, then onto Courier 2: it comes off our trip.
-    yield* rpc.moveDeliveryCard({
-      ...key,
-      lane: "day",
-      date: tuesday,
-      tripNo: early.tripNo,
-    });
-    expect((yield* rpc.getTrip({ tripNo: early.tripNo })).lines).toHaveLength(1);
-    yield* rpc.moveDeliveryCard({
-      ...key,
-      lane: "day",
-      date: tuesday,
-      courierTripId: second.courierTripId,
-    });
-    const onCourier = yield* rpc.deliveryBoard({ weekOf: monday });
-    expect(card(onCourier)).toMatchObject({
+    const onTuesday = { lane: "day", date: tuesday } as const;
+    yield* move({ ...onTuesday, tripNo: early.tripNo });
+    expect(yield* linesOn(early.tripNo)).toHaveLength(1);
+    yield* move({ ...onTuesday, courierTripId });
+    const onCourier = yield* board(monday);
+    expect(cardOn(onCourier)).toMatchObject({
       lane: "day",
       plannedOn: tuesday,
       tripNo: null,
-      courierTripId: second.courierTripId,
+      courierTripId,
     });
     expect(onCourier.courierTrips.map((c) => c.courierTripId)).toEqual([
       first.courierTripId,
-      second.courierTripId,
+      courierTripId,
     ]);
-    expect((yield* rpc.getTrip({ tripNo: early.tripNo })).lines).toEqual([]);
+    expect(yield* linesOn(early.tripNo)).toEqual([]);
 
     // A courier trip is its day's; not both kinds of trip at once; only a day has trips.
-    yield* rpc
-      .moveDeliveryCard({
-        ...key,
-        lane: "day",
-        date: wednesday,
-        courierTripId: second.courierTripId,
-      })
-      .pipe(refusedAs("ValidationFailed"));
-    yield* rpc
-      .moveDeliveryCard({
-        ...key,
-        lane: "day",
-        date: tuesday,
-        tripNo: early.tripNo,
-        courierTripId: second.courierTripId,
-      })
-      .pipe(refusedAs("ValidationFailed"));
-    yield* rpc
-      .moveDeliveryCard({ ...key, lane: "hold", courierTripId: second.courierTripId })
-      .pipe(refusedAs("ValidationFailed"));
-    yield* rpc
-      .moveDeliveryCard({
-        ...key,
-        lane: "day",
-        date: tuesday,
-        courierTripId: 2_000_000_000,
-      })
-      .pipe(refusedAs("NotFound"));
+    yield* move({ lane: "day", date: wednesday, courierTripId }).pipe(refusedAs("ValidationFailed"));
+    yield* move({ ...onTuesday, tripNo: early.tripNo, courierTripId }).pipe(refusedAs("ValidationFailed"));
+    yield* move({ lane: "hold", courierTripId }).pipe(refusedAs("ValidationFailed"));
+    yield* move({ ...onTuesday, courierTripId: 2_000_000_000 }).pipe(refusedAs("NotFound"));
 
     // Deleted, its delivery stays on the day with no trip; Courier 1 stays Courier 1.
-    yield* rpc.deleteCourierTrip({ courierTripId: second.courierTripId });
-    const after = yield* rpc.deliveryBoard({ weekOf: monday });
-    expect(card(after)).toMatchObject({
-      lane: "day",
-      plannedOn: tuesday,
-      courierTripId: null,
-    });
+    yield* rpc.deleteCourierTrip({ courierTripId });
+    const after = yield* board(monday);
+    expect(cardOn(after)).toMatchObject({ lane: "day", plannedOn: tuesday, courierTripId: null });
     expect(after.courierTrips.map((c) => c.dayNo)).toEqual([1]);
-    yield* rpc
-      .deleteCourierTrip({ courierTripId: second.courierTripId })
-      .pipe(refusedAs("NotFound"));
+    yield* rpc.deleteCourierTrip({ courierTripId }).pipe(refusedAs("NotFound"));
 
-    // Adding one needs despatch.edit.
     yield* rpc
       .saveCourierTrip({ date: tuesday })
       .pipe(asRoles(["shopfloor"]), refusedAs("Forbidden"));
   });
 
   it.rolledBack("keeps notes on a day and in the holding lanes", function* () {
-    const monday = testMonday();
-    const friday = plusDays(monday, 4);
-    const note = yield* rpc.saveDeliveryNote({
-      lane: "day",
-      date: friday,
-      body: "ZZ pickup 10am ish",
-    });
-    expect(note).toMatchObject({ lane: "day", noteDate: friday, body: "ZZ pickup 10am ish" });
-    const notes = (yield* rpc.deliveryBoard({ weekOf: monday })).notes;
-    expect(notes.filter((n) => n.noteId === note.noteId)).toHaveLength(1);
+    const monday = testWeekday(1);
+    const friday = addDays(monday, 4);
+    const body = "ZZ pickup 10am ish";
+    const note = yield* rpc.saveDeliveryNote({ lane: "day", date: friday, body });
+    expect(note).toMatchObject({ lane: "day", noteDate: friday, body });
+    const { noteId } = note;
+    const notesOn = (weekOf: IsoDate) =>
+      Effect.map(board(weekOf), ({ notes }) => notes.filter((n) => n.noteId === noteId));
+    expect(yield* notesOn(monday)).toHaveLength(1);
 
     // Edited and moved to Hold: it shows on any week.
-    const moved = yield* rpc.saveDeliveryNote({
-      noteId: note.noteId,
-      lane: "hold",
-      body: "ZZ waiting on the dock",
-    });
-    expect(moved).toMatchObject({ lane: "hold", noteDate: null });
-    expect(
-      (yield* rpc.deliveryBoard({ weekOf: plusDays(monday, 70) })).notes.some(
-        (n) => n.noteId === note.noteId,
-      ),
-    ).toBe(true);
+    const moved = { noteId, lane: "hold", body: "ZZ waiting on the dock" } as const;
+    expect(yield* rpc.saveDeliveryNote(moved)).toMatchObject({ lane: "hold", noteDate: null });
+    expect(yield* notesOn(addDays(monday, 70))).toHaveLength(1);
 
     // A day note needs its day; an empty note is refused by the contract.
     yield* rpc.saveDeliveryNote({ lane: "day", body: "ZZ" }).pipe(refusedAs("ValidationFailed"));
 
-    yield* rpc.deleteDeliveryNote({ noteId: note.noteId });
-    yield* rpc.deleteDeliveryNote({ noteId: note.noteId }).pipe(refusedAs("NotFound"));
+    yield* rpc.deleteDeliveryNote({ noteId });
+    yield* rpc.deleteDeliveryNote({ noteId }).pipe(refusedAs("NotFound"));
   });
 
   it.rolledBack(
     "puts notes among the cards, on trips and in colours (Trello card 81)",
     function* () {
-      const monday = testMonday();
-      const wednesday = plusDays(monday, 2);
-      const [a, b] = yield* Effect.all([orderLine(wednesday), orderLine(wednesday)]);
-      const key = (l: { lineId: number }) => ({ salesOrderLineId: l.lineId, callOffSeq: null });
-      const item = (l: { lineId: number }) => ({ kind: "delivery" as const, ...key(l) });
-      const noteItem = (n: { noteId: number }) => ({ kind: "note" as const, noteId: n.noteId });
-      const noteNow = (noteId: number) =>
-        rpc
-          .deliveryBoard({ weekOf: monday })
-          .pipe(Effect.map((x) => x.notes.find((n) => n.noteId === noteId)!));
+      const monday = testWeekday(1);
+      const wednesday = addDays(monday, 2);
+      const a = yield* delivery(wednesday);
+      const b = yield* delivery(wednesday);
 
       // In Hold between two cards: the note takes a place in the lane's order.
-      for (const l of [a, b]) yield* rpc.moveDeliveryCard({ ...key(l!), lane: "hold" });
+      for (const card of [a, b]) yield* card.move({ lane: "hold" });
       const note = yield* rpc.saveDeliveryNote({ lane: "hold", body: "ZZ call first" });
       expect(note).toMatchObject({
         colour: "yellow",
@@ -357,85 +237,61 @@ suite("delivery board RPCs", (it) => {
         tripNo: null,
         courierTripId: null,
       });
-      yield* rpc.orderDeliveryLane({ lane: "hold", items: [item(a!), noteItem(note), item(b!)] });
-      const hold = yield* rpc.deliveryBoard({ weekOf: monday });
-      const holdOrder = [
-        ...hold.cards
-          .filter((c) => c.lane === "hold" && [a, b].some((l) => l!.lineId === c.salesOrderLineId))
-          .map((c) => ({ k: `d${c.salesOrderLineId}`, at: c.position })),
-        ...hold.notes
-          .filter((n) => n.noteId === note.noteId)
-          .map((n) => ({ k: "note", at: n.position })),
-      ]
-        .sort((p, q) => (p.at ?? Infinity) - (q.at ?? Infinity))
-        .map((e) => e.k);
-      expect(holdOrder).toEqual([`d${a!.lineId}`, "note", `d${b!.lineId}`]);
+      const { noteId } = note;
+      const noteOn = ({ notes }: Board) => notes.find((n) => n.noteId === noteId)!;
+      const noteNow = Effect.map(board(monday), noteOn);
+      const between = [a.item, { kind: "note" as const, noteId }, b.item];
+      yield* rpc.orderDeliveryLane({ lane: "hold", items: between });
+      const hold = yield* board(monday);
+      expect([a.cardOn(hold), b.cardOn(hold)]).toMatchObject([{ lane: "hold" }, { lane: "hold" }]);
+      const placed = noteOn(hold).position!;
+      expect(a.cardOn(hold)!.position).toBeLessThan(placed);
+      expect(placed).toBeLessThan(b.cardOn(hold)!.position!);
 
       // Recoloured and reworded where it is: it keeps its place.
-      const placed = yield* noteNow(note.noteId);
-      const green = yield* rpc.saveDeliveryNote({
-        noteId: note.noteId,
-        lane: "hold",
-        body: "ZZ call first!",
+      const green = { noteId, lane: "hold", body: "ZZ call first!", colour: "green" } as const;
+      expect(yield* rpc.saveDeliveryNote(green)).toMatchObject({
         colour: "green",
+        position: placed,
       });
-      expect(green).toMatchObject({ colour: "green", position: placed.position });
 
       // Onto a trip between its lines: the lines keep the trip's order.
-      const lorry = yield* truck();
-      const trip = yield* rpc.createTrip({ tripDate: wednesday, truckCode: lorry.code });
-      const onTrip = { lane: "day" as const, date: wednesday, tripNo: trip.tripNo };
-      for (const l of [a, b]) yield* rpc.moveDeliveryCard({ ...key(l!), ...onTrip });
-      yield* rpc.moveDeliveryNote({
-        noteId: note.noteId,
-        ...onTrip,
-        order: [item(a!), noteItem(note), item(b!)],
-      });
-      const after = yield* rpc.deliveryBoard({ weekOf: monday });
-      const moved = after.notes.find((n) => n.noteId === note.noteId)!;
+      const { tripNo } = yield* newTrip(wednesday, yield* newTruck());
+      const onTrip = { lane: "day", date: wednesday, tripNo } as const;
+      for (const card of [a, b]) yield* card.move(onTrip);
+      yield* rpc.moveDeliveryNote({ noteId, ...onTrip, order: between });
+      const after = yield* board(monday);
+      const moved = noteOn(after);
       expect(moved).toMatchObject({
         lane: "day",
         noteDate: wednesday,
-        tripNo: trip.tripNo,
+        tripNo,
         courierTripId: null,
         colour: "green",
       });
-      const seq = (l: { lineId: number }) =>
-        after.cards.find((c) => c.salesOrderLineId === l.lineId)!.position!;
-      expect(seq(a!)).toBeLessThan(moved.position!);
-      expect(moved.position!).toBeLessThan(seq(b!));
-      expect(
-        (yield* rpc.getTrip({ tripNo: trip.tripNo })).lines.map((l) => l.salesOrderLineId),
-      ).toEqual([a!.lineId, b!.lineId]);
+      expect(a.cardOn(after)!.position!).toBeLessThan(moved.position!);
+      expect(moved.position!).toBeLessThan(b.cardOn(after)!.position!);
+      expect(yield* linesOn(tripNo)).toEqual([a.lineId, b.lineId]);
 
       // The trip's Google Maps route calls at its planned lines (Trello card 82).
-      expect(after.trips.find((t) => t.tripNo === trip.tripNo)!.route).toHaveLength(2);
+      expect(after.trips.find((t) => t.tripNo === tripNo)!.route).toHaveLength(2);
 
       // Moved without an order (the Move dialog): at the top of a courier trip.
-      const courier = yield* rpc.saveCourierTrip({ date: wednesday });
-      yield* rpc.moveDeliveryNote({
-        noteId: note.noteId,
-        lane: "day",
-        date: wednesday,
-        courierTripId: courier.courierTripId,
-      });
-      expect(yield* noteNow(note.noteId)).toMatchObject({
-        tripNo: null,
-        courierTripId: courier.courierTripId,
-        position: null,
-      });
+      const { courierTripId } = yield* rpc.saveCourierTrip({ date: wednesday });
+      yield* rpc.moveDeliveryNote({ noteId, lane: "day", date: wednesday, courierTripId });
+      expect(yield* noteNow).toMatchObject({ tripNo: null, courierTripId, position: null });
 
       // Never in Unscheduled, nor on a trip of another day.
       yield* rpc
-        .moveDeliveryNote({ noteId: note.noteId, lane: "unscheduled" })
+        .moveDeliveryNote({ noteId, lane: "unscheduled" })
         .pipe(refusedAs("ValidationFailed"));
       yield* rpc
-        .moveDeliveryNote({ noteId: note.noteId, lane: "day", date: monday, tripNo: trip.tripNo })
+        .moveDeliveryNote({ noteId, lane: "day", date: monday, tripNo })
         .pipe(refusedAs("ValidationFailed"));
 
       // A courier trip deleted leaves its notes on the day.
-      yield* rpc.deleteCourierTrip({ courierTripId: courier.courierTripId });
-      expect(yield* noteNow(note.noteId)).toMatchObject({
+      yield* rpc.deleteCourierTrip({ courierTripId });
+      expect(yield* noteNow).toMatchObject({
         lane: "day",
         noteDate: wednesday,
         courierTripId: null,
@@ -444,23 +300,23 @@ suite("delivery board RPCs", (it) => {
   );
 
   it.rolledBack("shows each delivery's town and route to staff who see contacts", function* () {
-    const monday = testMonday();
-    const [ours, sent] = yield* Effect.all([orderLine(monday), orderLine(monday)]);
-    for (const l of [ours!, sent!])
-      yield* sql`
-        UPDATE customers SET address_lines = ARRAY['5 ZZ Street'], city = 'ZZ Town',
-               postcode = 'ZZ1 1ZZ', latitude = 49.2, longitude = -122.3
-        WHERE code = ${l.customerCode}
-      `;
-    const key = (l: { lineId: number }) => ({ salesOrderLineId: l.lineId, callOffSeq: null });
-    const lorry = yield* truck();
-    const trip = yield* rpc.createTrip({ tripDate: monday, truckCode: lorry.code });
-    const courier = yield* rpc.saveCourierTrip({ date: monday });
-    const onDay = { lane: "day" as const, date: monday };
-    yield* rpc.moveDeliveryCard({ ...key(ours!), ...onDay, tripNo: trip.tripNo });
-    yield* rpc.moveDeliveryCard({ ...key(sent!), ...onDay, courierTripId: courier.courierTripId });
+    const monday = testWeekday(1);
+    const location = { lat: 49.2, lng: -122.3 };
+    const inTown = {
+      addressLines: ["5 ZZ Street"],
+      city: "ZZ Town",
+      postcode: "ZZ1 1ZZ",
+      latitude: location.lat,
+      longitude: location.lng,
+    };
+    const ours = yield* delivery(monday, inTown);
+    const sent = yield* delivery(monday, inTown);
+    const { tripNo } = yield* newTrip(monday, yield* newTruck());
+    const { courierTripId } = yield* rpc.saveCourierTrip({ date: monday });
+    yield* ours.move({ lane: "day", date: monday, tripNo });
+    yield* sent.move({ lane: "day", date: monday, courierTripId });
     yield* rpc.setDeliveryCardAppointment({
-      ...key(ours!),
+      ...ours.key,
       appointment: { from: "08:00", to: null, note: "ZZ dock 4, 604-555-0103" },
     });
     const note = yield* rpc.saveDeliveryNote({ lane: "hold", body: "ZZ ring 604-555-0104" });
@@ -468,151 +324,118 @@ suite("delivery board RPCs", (it) => {
     for (const role of ROLES.filter((r) =>
       ROLE_DEFINITIONS[r].permissions.includes("despatch.view"),
     )) {
-      const seen = yield* rpc.deliveryBoard({ weekOf: monday }).pipe(asRoles([role]));
-      const card = seen.cards.find((c) => c.salesOrderLineId === ours!.lineId)!;
-      const route = seen.trips.find((t) => t.tripNo === trip.tripNo)!.route;
-      const courierStops = seen.courierRoutes.find(
-        (r) => r.courierTripId === courier.courierTripId,
-      )!.stops;
-      const body = seen.notes.find((n) => n.noteId === note.noteId)!.body;
-      const line = (yield* rpc.getTrip({ tripNo: trip.tripNo }).pipe(asRoles([role]))).lines[0]!;
+      const seen = yield* board(monday).pipe(asRoles([role]));
+      const card = ours.cardOn(seen)!;
+      const { route } = seen.trips.find((t) => t.tripNo === tripNo)!;
+      const { stops } = seen.courierRoutes.find((r) => r.courierTripId === courierTripId)!;
+      const { body } = seen.notes.find((n) => n.noteId === note.noteId)!;
+      const line = (yield* rpc.getTrip({ tripNo }).pipe(asRoles([role]))).lines[0]!;
       // Who it is for and when is everyone's.
-      expect(card, role).toMatchObject({ customerCode: ours!.customerCode, plannedOn: monday });
-      expect(card.appointment?.from, role).toBe("08:00");
+      expect(card, role).toMatchObject({
+        customerCode: ours.customerCode,
+        plannedOn: monday,
+        appointment: { from: "08:00" },
+      });
       if (role === "shopfloor") {
-        expect(card).toMatchObject({ city: "", postcode: "" });
-        expect(card.appointment?.note).toBe("ZZ dock 4, [contact hidden]");
-        expect(route).toEqual([]);
-        expect(courierStops).toEqual([]);
-        expect(body).toBe("ZZ ring [contact hidden]");
+        expect(card).toMatchObject({
+          city: "",
+          postcode: "",
+          appointment: { note: "ZZ dock 4, [contact hidden]" },
+        });
+        expect({ route, stops, body }).toEqual({
+          route: [],
+          stops: [],
+          body: "ZZ ring [contact hidden]",
+        });
         expect(line).toMatchObject({ location: null, deliverTo: { lines: [], city: "" } });
       } else {
-        expect(card, role).toMatchObject({ city: "ZZ Town", postcode: "ZZ1 1ZZ" });
-        expect(card.appointment?.note, role).toBe("ZZ dock 4, 604-555-0103");
-        for (const stops of [route, courierStops]) {
-          expect(stops, role).toHaveLength(1);
-          expect(stops[0]!.location, role).toEqual({ lat: 49.2, lng: -122.3 });
-          expect(stops[0]!.address, role).toContain("5 ZZ Street");
-        }
-        expect(body, role).toBe("ZZ ring 604-555-0104");
-        expect(line.location, role).toEqual({ lat: 49.2, lng: -122.3 });
+        expect(card, role).toMatchObject({
+          city: "ZZ Town",
+          postcode: "ZZ1 1ZZ",
+          appointment: { note: "ZZ dock 4, 604-555-0103" },
+        });
+        const stop = { location, address: expect.stringContaining("5 ZZ Street") };
+        expect({ route, stops, body }, role).toMatchObject({
+          route: [stop],
+          stops: [stop],
+          body: "ZZ ring 604-555-0104",
+        });
+        expect(line.location, role).toEqual(location);
       }
     }
   });
 
   it.rolledBack("keeps the order staff drag cards into, in a lane and on a trip", function* () {
-    const monday = testMonday();
-    const wednesday = plusDays(monday, 2);
-    const [a, b, c, d, e] = yield* Effect.all(
-      Array.from({ length: 5 }, () => orderLine(wednesday)),
-    );
-    const key = (l: { lineId: number }) => ({ salesOrderLineId: l.lineId, callOffSeq: null });
-    const item = (l: { lineId: number }) => ({ kind: "delivery" as const, ...key(l) });
+    const monday = testWeekday(1);
+    const wednesday = addDays(monday, 2);
+    const cards = yield* Effect.replicateEffect(delivery(wednesday), 5);
+    const [a, b, c, d, e] = cards as [Delivery, Delivery, Delivery, Delivery, Delivery];
+    const ids = (...of: ReadonlyArray<Delivery>) => of.map((x) => x.lineId);
+    const items = (...of: ReadonlyArray<Delivery>) => of.map((x) => x.item);
     /** The lines in a lane, top first, as the board puts them. */
-    const laneOf = (
-      cards: ReadonlyArray<{
-        salesOrderLineId: number;
-        lane: string;
-        tripNo: number | null;
-        position: number | null;
-      }>,
-      lane: string,
-      tripNo: number | null = null,
-    ) =>
-      cards
-        .filter((x) => x.lane === lane && x.tripNo === tripNo)
-        .filter((x) => [a, b, c, d, e].some((l) => l!.lineId === x.salesOrderLineId))
-        .sort((x, y) => (x.position ?? Infinity) - (y.position ?? Infinity))
-        .map((x) => x.salesOrderLineId);
-    const lane = (name: string, tripNo: number | null = null) =>
-      rpc.deliveryBoard({ weekOf: monday }).pipe(Effect.map((x) => laneOf(x.cards, name, tripNo)));
+    const lane = (name: string, of: { tripNo?: number; courierTripId?: number } = {}) =>
+      Effect.map(board(monday), (on) =>
+        on.cards
+          .filter((x) => x.lane === name && x.tripNo === (of.tripNo ?? null))
+          .filter((x) => x.courierTripId === (of.courierTripId ?? null))
+          .filter((x) => ids(...cards).includes(x.salesOrderLineId))
+          .sort((x, y) => (x.position ?? Infinity) - (y.position ?? Infinity))
+          .map((x) => x.salesOrderLineId),
+      );
 
     // Put on Hold one by one: each goes last.
-    for (const l of [a, b, c]) yield* rpc.moveDeliveryCard({ ...key(l!), lane: "hold" });
-    expect(yield* lane("hold")).toEqual([a!.lineId, b!.lineId, c!.lineId]);
+    for (const card of [a, b, c]) yield* card.move({ lane: "hold" });
+    expect(yield* lane("hold")).toEqual(ids(a, b, c));
 
     // Dragged into the order wanted.
-    yield* rpc.orderDeliveryLane({ lane: "hold", items: [item(c!), item(a!), item(b!)] });
-    expect(yield* lane("hold")).toEqual([c!.lineId, a!.lineId, b!.lineId]);
+    yield* rpc.orderDeliveryLane({ lane: "hold", items: items(c, a, b) });
+    expect(yield* lane("hold")).toEqual(ids(c, a, b));
 
     // A card the list leaves out (hidden by a filter) keeps its place among the others.
-    yield* rpc.orderDeliveryLane({ lane: "hold", items: [item(b!), item(c!)] });
-    expect(yield* lane("hold")).toEqual([b!.lineId, a!.lineId, c!.lineId]);
+    yield* rpc.orderDeliveryLane({ lane: "hold", items: items(b, c) });
+    expect(yield* lane("hold")).toEqual(ids(b, a, c));
 
     // Dragged in from Unscheduled: where it was let go.
-    yield* rpc.moveDeliveryCard({
-      ...key(d!),
-      lane: "hold",
-      order: [item(b!), item(d!), item(a!), item(c!)],
-    });
-    expect(yield* lane("hold")).toEqual([b!.lineId, d!.lineId, a!.lineId, c!.lineId]);
+    yield* d.move({ lane: "hold", order: items(b, d, a, c) });
+    expect(yield* lane("hold")).toEqual(ids(b, d, a, c));
     // Moved without an order (the Move dialog): last.
-    yield* rpc.moveDeliveryCard({ ...key(e!), lane: "hold" });
-    expect(yield* lane("hold")).toEqual([b!.lineId, d!.lineId, a!.lineId, c!.lineId, e!.lineId]);
+    yield* e.move({ lane: "hold" });
+    expect(yield* lane("hold")).toEqual(ids(b, d, a, c, e));
 
     // Unscheduled cards can be put in order too, and keep it when moved within the lane.
-    yield* rpc.moveDeliveryCard({ ...key(a!), lane: "unscheduled" });
-    yield* rpc.moveDeliveryCard({ ...key(b!), lane: "unscheduled" });
-    yield* rpc.orderDeliveryLane({ lane: "unscheduled", items: [item(b!), item(a!)] });
-    expect(yield* lane("unscheduled")).toEqual([b!.lineId, a!.lineId]);
+    yield* a.move({ lane: "unscheduled" });
+    yield* b.move({ lane: "unscheduled" });
+    yield* rpc.orderDeliveryLane({ lane: "unscheduled", items: items(b, a) });
+    expect(yield* lane("unscheduled")).toEqual(ids(b, a));
 
     // On a trip the order is the trip's own: its lines follow it.
-    const lorry = yield* truck();
-    const trip = yield* rpc.createTrip({ tripDate: wednesday, truckCode: lorry.code });
-    const onTrip = { lane: "day" as const, date: wednesday, tripNo: trip.tripNo };
-    for (const l of [c, d, e]) yield* rpc.moveDeliveryCard({ ...key(l!), ...onTrip });
-    expect(yield* lane("day", trip.tripNo)).toEqual([c!.lineId, d!.lineId, e!.lineId]);
-    yield* rpc.orderDeliveryLane({ ...onTrip, items: [item(e!), item(c!), item(d!)] });
-    expect(yield* lane("day", trip.tripNo)).toEqual([e!.lineId, c!.lineId, d!.lineId]);
-    expect(
-      (yield* rpc.getTrip({ tripNo: trip.tripNo })).lines.map((l) => l.salesOrderLineId),
-    ).toEqual([e!.lineId, c!.lineId, d!.lineId]);
+    const { tripNo } = yield* newTrip(wednesday, yield* newTruck());
+    const onTrip = { lane: "day", date: wednesday, tripNo } as const;
+    for (const card of [c, d, e]) yield* card.move(onTrip);
+    expect(yield* lane("day", { tripNo })).toEqual(ids(c, d, e));
+    yield* rpc.orderDeliveryLane({ ...onTrip, items: items(e, c, d) });
+    expect(yield* lane("day", { tripNo })).toEqual(ids(e, c, d));
+    expect(yield* linesOn(tripNo)).toEqual(ids(e, c, d));
     // Dropped onto the trip between two of its lines.
-    yield* rpc.moveDeliveryCard({
-      ...key(a!),
-      ...onTrip,
-      order: [item(e!), item(a!), item(c!), item(d!)],
-    });
-    expect(
-      (yield* rpc.getTrip({ tripNo: trip.tripNo })).lines.map((l) => l.salesOrderLineId),
-    ).toEqual([e!.lineId, a!.lineId, c!.lineId, d!.lineId]);
+    yield* a.move({ ...onTrip, order: items(e, a, c, d) });
+    expect(yield* linesOn(tripNo)).toEqual(ids(e, a, c, d));
 
     // A courier trip is a lane of its own: dropped in where let go, then reordered.
-    const courier = yield* rpc.saveCourierTrip({ date: wednesday });
-    const onCourier = {
-      lane: "day" as const,
-      date: wednesday,
-      courierTripId: courier.courierTripId,
-    };
-    const courierLane = () =>
-      rpc.deliveryBoard({ weekOf: monday }).pipe(
-        Effect.map((x) =>
-          x.cards
-            .filter((c) => c.courierTripId === courier.courierTripId)
-            .sort((p, q) => (p.position ?? Infinity) - (q.position ?? Infinity))
-            .map((c) => c.salesOrderLineId),
-        ),
-      );
-    yield* rpc.moveDeliveryCard({ ...key(b!), ...onCourier });
-    yield* rpc.moveDeliveryCard({
-      ...key(a!),
-      ...onCourier,
-      order: [item(a!), item(b!)],
-    });
-    expect(yield* courierLane()).toEqual([a!.lineId, b!.lineId]);
-    yield* rpc.orderDeliveryLane({ ...onCourier, items: [item(b!), item(a!)] });
-    expect(yield* courierLane()).toEqual([b!.lineId, a!.lineId]);
+    const { courierTripId } = yield* rpc.saveCourierTrip({ date: wednesday });
+    const onCourier = { lane: "day", date: wednesday, courierTripId } as const;
+    yield* b.move(onCourier);
+    yield* a.move({ ...onCourier, order: items(a, b) });
+    expect(yield* lane("day", { courierTripId })).toEqual(ids(a, b));
+    yield* rpc.orderDeliveryLane({ ...onCourier, items: items(b, a) });
+    expect(yield* lane("day", { courierTripId })).toEqual(ids(b, a));
     // The day's own no-trip cards are another lane: listing these there changes nothing.
-    yield* rpc.orderDeliveryLane({ lane: "day", date: wednesday, items: [item(a!), item(b!)] });
-    expect(yield* courierLane()).toEqual([b!.lineId, a!.lineId]);
+    yield* rpc.orderDeliveryLane({ lane: "day", date: wednesday, items: items(a, b) });
+    expect(yield* lane("day", { courierTripId })).toEqual(ids(b, a));
 
     // A trip that has left keeps its order.
-    yield* update("trips", { tripNo: trip.tripNo }, { status: "dispatched" });
-    yield* rpc
-      .orderDeliveryLane({ ...onTrip, items: [item(d!), item(c!)] })
-      .pipe(refusedAs("InvalidState"));
+    yield* update("trips", { tripNo }, { status: "dispatched" });
+    yield* rpc.orderDeliveryLane({ ...onTrip, items: items(d, c) }).pipe(refusedAs("InvalidState"));
 
-    // Ordering needs despatch.edit, and a day its date.
     yield* rpc
       .orderDeliveryLane({ lane: "hold", items: [] })
       .pipe(asRoles(["shopfloor"]), refusedAs("Forbidden"));
@@ -620,12 +443,8 @@ suite("delivery board RPCs", (it) => {
   });
 
   it.rolledBack("keeps the list of tags, and tags cards from it", function* () {
-    const monday = testMonday();
-    const { lineId } = yield* orderLine(plusDays(monday, 1));
-    const key = { salesOrderLineId: lineId, callOffSeq: null };
-    const card = (b: {
-      cards: ReadonlyArray<{ salesOrderLineId: number; tagIds: ReadonlyArray<number> }>;
-    }) => b.cards.find((c) => c.salesOrderLineId === lineId);
+    const monday = testWeekday(1);
+    const { key, cardOn, card } = yield* delivery(addDays(monday, 1));
 
     // Rush, Morning and Blind ship to start; Blind ship makes BOLs blind.
     const start = yield* rpc.listDeliveryTags();
@@ -638,6 +457,7 @@ suite("delivery board RPCs", (it) => {
     // Staff add one; a name already used (any case) is refused.
     const dock = yield* rpc.saveDeliveryTag({ name: "ZZ Dock 4", colour: "green" });
     expect(dock).toMatchObject({ name: "ZZ Dock 4", colour: "green", blind: false });
+    const { tagId } = dock;
     yield* rpc
       .saveDeliveryTag({ name: "rush", colour: "blue" })
       .pipe(refusedAs("ValidationFailed"));
@@ -651,83 +471,62 @@ suite("delivery board RPCs", (it) => {
       ),
       { concurrency: "unbounded" },
     );
-    const tagged = yield* rpc.deliveryBoard({ weekOf: monday });
-    expect(card(tagged)?.tagIds).toEqual([morning.tagId, dock.tagId]);
-    expect(tagged.tags.map((t) => t.tagId)).toContain(dock.tagId);
+    const tagged = yield* board(monday);
+    expect(cardOn(tagged)?.tagIds).toEqual([morning.tagId, tagId]);
+    expect(tagged.tags.map((t) => t.tagId)).toContain(tagId);
 
     // Renamed and recoloured, it keeps its cards.
-    const renamed = yield* rpc.saveDeliveryTag({
-      tagId: dock.tagId,
-      name: "ZZ Dock 5",
-      colour: "orange",
+    const renamed = { tagId, name: "ZZ Dock 5" };
+    expect(yield* rpc.saveDeliveryTag({ ...renamed, colour: "orange" })).toMatchObject({
+      ...renamed,
+      blind: false,
     });
-    expect(renamed).toMatchObject({ tagId: dock.tagId, name: "ZZ Dock 5", blind: false });
-    expect((yield* rpc.listDeliveryTags()).find((t) => t.tagId === dock.tagId)?.name).toBe(
-      "ZZ Dock 5",
-    );
+    expect(yield* rpc.listDeliveryTags()).toContainEqual(expect.objectContaining(renamed));
 
     // Removed, it comes off every card.
-    yield* rpc.deleteDeliveryTag({ tagId: dock.tagId });
-    expect(card(yield* rpc.deliveryBoard({ weekOf: monday }))?.tagIds).toEqual([morning.tagId]);
-    yield* rpc.deleteDeliveryTag({ tagId: dock.tagId }).pipe(refusedAs("NotFound"));
+    yield* rpc.deleteDeliveryTag({ tagId });
+    expect((yield* card(monday))?.tagIds).toEqual([morning.tagId]);
+    yield* rpc.deleteDeliveryTag({ tagId }).pipe(refusedAs("NotFound"));
     yield* rpc
-      .setDeliveryCardTags({ ...key, add: [dock.tagId], remove: [] })
+      .setDeliveryCardTags({ ...key, add: [tagId], remove: [] })
       .pipe(refusedAs("NotFound"));
     yield* rpc
-      .saveDeliveryTag({ tagId: dock.tagId, name: "ZZ Gone", colour: "grey" })
+      .saveDeliveryTag({ tagId, name: "ZZ Gone", colour: "grey" })
       .pipe(refusedAs("NotFound"));
 
     // Untagged: none left.
     yield* rpc.setDeliveryCardTags({ ...key, add: [], remove: [morning.tagId] });
-    expect(card(yield* rpc.deliveryBoard({ weekOf: monday }))?.tagIds).toEqual([]);
+    expect((yield* card(monday))?.tagIds).toEqual([]);
 
-    // Changing the list needs despatch.edit.
     yield* rpc
       .saveDeliveryTag({ name: "ZZ Nope", colour: "red" })
       .pipe(asRoles(["shopfloor"]), refusedAs("Forbidden"));
   });
 
   it.rolledBack("sets an appointment time or delivery window on a card", function* () {
-    const monday = testMonday();
-    const { lineId } = yield* orderLine(plusDays(monday, 2));
-    const key = { salesOrderLineId: lineId, callOffSeq: null };
-    const appointment = Effect.gen(function* () {
-      const b = yield* rpc.deliveryBoard({ weekOf: monday });
-      return b.cards.find((c) => c.salesOrderLineId === lineId)?.appointment;
-    });
+    const monday = testWeekday(1);
+    const { key, card } = yield* delivery(addDays(monday, 2));
+    const set = (
+      appointment: Parameters<typeof rpc.setDeliveryCardAppointment>[0]["appointment"],
+    ) => rpc.setDeliveryCardAppointment({ ...key, appointment });
 
-    // A window, with a note.
-    yield* rpc.setDeliveryCardAppointment({
-      ...key,
-      appointment: { from: "08:00", to: "12:00", note: "ZZ dock 4" },
-    });
-    expect(yield* appointment).toEqual({ from: "08:00", to: "12:00", note: "ZZ dock 4" });
+    const kept = (appointment: Parameters<typeof set>[0]) =>
+      Effect.gen(function* () {
+        yield* set(appointment);
+        expect((yield* card(monday))?.appointment).toEqual(appointment);
+      });
 
-    // A time.
-    yield* rpc.setDeliveryCardAppointment({
-      ...key,
-      appointment: { from: "10:30", to: null, note: "" },
-    });
-    expect(yield* appointment).toEqual({ from: "10:30", to: null, note: "" });
-
-    // Wanted, time not set yet (as the old Appointment label became).
-    yield* rpc.setDeliveryCardAppointment({
-      ...key,
-      appointment: { from: null, to: null, note: "" },
-    });
-    expect(yield* appointment).toEqual({ from: null, to: null, note: "" });
+    // A window, with a note; a time; and wanted, time not set yet (as the old Appointment label became).
+    yield* kept({ from: "08:00", to: "12:00", note: "ZZ dock 4" });
+    yield* kept({ from: "10:30", to: null, note: "" });
+    yield* kept({ from: null, to: null, note: "" });
 
     // A window needs its start, and must end after it.
-    yield* rpc
-      .setDeliveryCardAppointment({ ...key, appointment: { from: null, to: "12:00", note: "" } })
-      .pipe(refusedAs("ValidationFailed"));
-    yield* rpc
-      .setDeliveryCardAppointment({ ...key, appointment: { from: "12:00", to: "08:00", note: "" } })
-      .pipe(refusedAs("ValidationFailed"));
+    yield* set({ from: null, to: "12:00", note: "" }).pipe(refusedAs("ValidationFailed"));
+    yield* set({ from: "12:00", to: "08:00", note: "" }).pipe(refusedAs("ValidationFailed"));
 
-    // Cleared.
-    yield* rpc.setDeliveryCardAppointment({ ...key, appointment: null });
-    expect(yield* appointment).toBeNull();
+    yield* set(null);
+    expect((yield* card(monday))?.appointment).toBeNull();
 
     yield* rpc
       .setDeliveryCardAppointment({
@@ -741,22 +540,17 @@ suite("delivery board RPCs", (it) => {
   it.rolledBack(
     "says which of its order's lines a card is, and the order's instructions",
     function* () {
-      const monday = testMonday();
-      const { orderNo, lineId } = yield* orderLine(monday);
-      yield* update("sales_orders", { orderNo }, { specialInstructions: "ZZ tail lift" });
-      const added = yield* sql`
-        INSERT INTO sales_order_lines (order_no, line_no, part_id, order_type, quantity, price,
-                                       price_unit_code, cost_price, due_on, status)
-        SELECT order_no, n, part_id, order_type, quantity, price, price_unit_code, cost_price,
-               due_on, CASE n WHEN 2 THEN 'cancelled' ELSE 'open' END
-        FROM sales_order_lines, generate_series(2, 3) n
-        WHERE id = ${lineId}
-        ORDER BY n
-        RETURNING id
-      `.pipe(Effect.flatMap(decodeIds), Effect.orDie);
-      const { cards } = yield* rpc.deliveryBoard({ weekOf: monday });
-      const placed = [lineId, added[1]!.id].map((id) => {
-        const card = cards.find((c) => c.salesOrderLineId === id);
+      const monday = testWeekday(1);
+      const { customerCode, partId } = yield* newItem();
+      const line = { partId, dueOn: monday };
+      const { lines } = yield* salesOrder(
+        customerCode,
+        [line, { ...line, status: "cancelled" }, line],
+        { specialInstructions: "ZZ tail lift" },
+      );
+      const { cards } = yield* board(monday);
+      const placed = [lines[0]!, lines[2]!].map(({ lineId }) => {
+        const card = cards.find((c) => c.salesOrderLineId === lineId);
         return [card?.orderLineIndex, card?.orderLineCount, card?.specialInstructions];
       });
       // The cancelled line is not one of them.
@@ -768,14 +562,10 @@ suite("delivery board RPCs", (it) => {
   );
 
   it.rolledBack("shows the card's BOL (draft note) and when it was printed", function* () {
-    const monday = testMonday();
-    const tuesday = plusDays(monday, 1);
-    const { customerCode, lineId } = yield* orderLine(tuesday);
-    const card = Effect.gen(function* () {
-      const b = yield* rpc.deliveryBoard({ weekOf: monday });
-      return b.cards.find((c) => c.salesOrderLineId === lineId)!;
-    });
-    expect(yield* card).toMatchObject({
+    const monday = testWeekday(1);
+    const tuesday = addDays(monday, 1);
+    const { customerCode, lineId, card } = yield* delivery(tuesday);
+    expect(yield* card(monday)).toMatchObject({
       bolDraftNo: null,
       bolPrintedAt: null,
       callOffId: null,
@@ -784,37 +574,36 @@ suite("delivery board RPCs", (it) => {
     });
 
     // Print BOL makes the draft note the Shipping screen would.
-    const draft = yield* rpc.createDraftDespatch({
-      customerCode: customerCode as never,
+    const { draftNo, printedAt } = yield* rpc.createDraftDespatch({
+      customerCode,
       despatchDate: tuesday,
       lines: [{ salesOrderLineId: lineId, quantity: 100, palletCount: 1 }],
     });
-    expect(draft.printedAt).toBeNull();
-    expect(yield* card).toMatchObject({
-      bolDraftNo: draft.draftNo,
+    expect(printedAt).toBeNull();
+    expect(yield* card(monday)).toMatchObject({
+      bolDraftNo: draftNo,
       bolPrintedAt: null,
       bolBlind: false,
     });
 
     // Printing it is recorded: the card says Reprint.
-    const printed = yield* rpc.markDraftDespatchPrinted({ draftNo: draft.draftNo });
+    const printed = yield* rpc.markDraftDespatchPrinted({ draftNo });
     expect(printed.printedAt).toBeInstanceOf(Date);
-    const after = yield* card;
-    expect(after.bolPrintedAt).toBeInstanceOf(Date);
-    expect(after.bolPrintedBy).toBe(printed.printedBy);
-    expect((yield* rpc.getDraftDespatch({ draftNo: draft.draftNo })).printedAt).toBeInstanceOf(
-      Date,
-    );
+    expect(yield* card(monday)).toMatchObject({
+      bolPrintedAt: expect.any(Date),
+      bolPrintedBy: printed.printedBy,
+    });
+    expect((yield* rpc.getDraftDespatch({ draftNo })).printedAt).toBeInstanceOf(Date);
 
     // Read-only staff can print it, but change nothing: their print isn't recorded.
     yield* rpc
-      .markDraftDespatchPrinted({ draftNo: draft.draftNo })
+      .markDraftDespatchPrinted({ draftNo })
       .pipe(asRoles(["readonly"]), refusedAs("Forbidden"));
 
     // Cancelled, the card is on no BOL again, and the draft can't be printed.
-    yield* rpc.cancelDraftDespatch({ draftNo: draft.draftNo, reason: "ZZ test" });
-    expect((yield* card).bolDraftNo).toBeNull();
-    yield* rpc.markDraftDespatchPrinted({ draftNo: draft.draftNo }).pipe(refusedAs("InvalidState"));
+    yield* rpc.cancelDraftDespatch({ draftNo, reason: "ZZ test" });
+    expect((yield* card(monday))!.bolDraftNo).toBeNull();
+    yield* rpc.markDraftDespatchPrinted({ draftNo }).pipe(refusedAs("InvalidState"));
     yield* rpc.markDraftDespatchPrinted({ draftNo: 2_000_000_000 }).pipe(refusedAs("NotFound"));
   });
 });
