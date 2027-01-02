@@ -2,9 +2,19 @@ import type { Page } from "@playwright/test";
 import { addDays, businessDaysFromToday, shownDate } from "./dates.ts";
 import { expect, type Rpc, test } from "./fixtures.ts";
 import { downloadPdf, squashed } from "./pdf-text.ts";
+import { chooseCustomer } from "./pickers.ts";
 import { createTestMachine } from "./print-helpers.ts";
 import { testCode } from "./quotes-helpers.ts";
-import { CARTON, newTaxCode, orderItem, priceAndApprove } from "./records.ts";
+import {
+  addStock,
+  approvedItem,
+  CARTON,
+  millGrade,
+  orderItem,
+  priceAndApprove,
+  TWO_OUT,
+  taxedCustomer,
+} from "./records.ts";
 import {
   choose,
   contains,
@@ -17,33 +27,38 @@ import {
   says,
 } from "./screen.ts";
 
-async function newAccount(rpc: Rpc, accountType = "customer") {
-  const code = testCode();
-  const name = `ZZ Entry ${code}`;
-  // A tax code, so a prospect converts without being asked for one.
-  const taxCode = await newTaxCode(rpc);
-  await rpc.createCustomer({ code, name, accountType, taxCode: taxCode.code });
-  return { code, name };
-}
+/** With a tax code, so a prospect converts without being asked for one. */
+const newAccount = (rpc: Rpc, accountType = "customer") =>
+  taxedCustomer(rpc, "ZZ Entry", { ratePct: 5, accountType });
+
+/** As the order of lines `{ quantity, price, priceSource }` was entered. */
+const pricedAs = (order: { lines: ReadonlyArray<Priced> }) =>
+  order.lines.map((l) => [l.quantity, l.price, l.priceSource]);
+type Priced = { quantity: number; price: number | null; priceSource: string | null };
 
 /** An approved spec quoted at 500 for 2.00 and 1,000 for 1.50 each. */
-async function approvedSpec(
+function approvedSpec(
   rpc: Rpc,
   customerCode: string,
   description: string,
   minOrderValue: number | null = null,
   priceUnitCode = "EAC",
 ) {
-  const { specNo } = await rpc.createSpec({ customerCode, description, priceUnitCode, ...CARTON });
-  await priceAndApprove(rpc, specNo, [
-    { quantity: 500, totalCostPer1000: 1300, priceEach: 2, minOrderValue },
-    { quantity: 1000, totalCostPer1000: 1000, priceEach: 1.5 },
-  ]);
-  return specNo;
+  return approvedItem(rpc, customerCode, description, {
+    priceUnitCode,
+    breaks: [
+      { quantity: 500, totalCostPer1000: 1300, priceEach: 2, minOrderValue },
+      { quantity: 1000, totalCostPer1000: 1000, priceEach: 1.5 },
+    ],
+  });
 }
 
 const line = (page: Page, n: number) =>
   page.getByRole("region", { name: `Line ${n}`, exact: true });
+
+const quantityOf = (page: Page, n: number) => line(page, n).getByLabel("Quantity", { exact: true });
+const priceNote = (page: Page, n: number) =>
+  line(page, n).getByRole("note", { name: "Price note" });
 
 /** Picks a spec on the empty line, which "Add line" puts the cursor on. */
 async function addLine(page: Page, search: string) {
@@ -71,16 +86,14 @@ test("enters a two-line order with different due dates from the order book", asy
   page,
   rpc,
 }) => {
-  const { code, name } = await newAccount(rpc);
+  const { code } = await newAccount(rpc);
   await approvedSpec(rpc, code, "ZZ outer carton");
   await approvedSpec(rpc, code, "ZZ inner carton");
   const [first, second] = [businessDaysFromToday(10), businessDaysFromToday(25)];
 
   await page.goto("/orders");
   await page.getByRole("link", { name: "New order" }).click();
-  await page.getByRole("combobox", { name: "Customer" }).click();
-  await page.getByPlaceholder("Search customer name or code…").fill(code);
-  await page.getByRole("option", { name }).click();
+  await chooseCustomer(page, code);
   await says(page.getByTestId("account-facts"), "Clear", "No credit limit set");
 
   await page.getByLabel("Customer PO").fill("ZZPO-100");
@@ -106,9 +119,7 @@ test("enters a two-line order with different due dates from the order book", asy
   // Not a quoted quantity: it takes the price of the break below, and says so.
   await fillLine(page, 2, 600, second);
   await expect(line(page, 2).getByLabel("Price each")).toHaveValue("2");
-  await expect(line(page, 2).getByRole("note", { name: "Price note" })).toHaveText(
-    "The price for 500, the break below",
-  );
+  await expect(priceNote(page, 2)).toHaveText("The price for 500, the break below");
   await expect(line(page, 2)).toContainText("$1,200.00");
   await expect(page.getByText("$2,700.00").first()).toBeVisible();
 
@@ -197,11 +208,11 @@ test("fills the price below the first break and says so, until one is typed", as
   await expect(blank).toHaveCount(0);
 
   const price = line(page, 1).getByLabel("Price each");
-  const note = line(page, 1).getByRole("note", { name: "Price note" });
+  const note = priceNote(page, 1);
   await expect(price).toHaveValue("2");
   await expect(note).toHaveText("Below the first break of 500: check the price");
   // The price follows the quantity until someone types their own.
-  const quantity = line(page, 1).getByLabel("Quantity", { exact: true });
+  const quantity = quantityOf(page, 1);
   await quantity.fill("1000");
   await expect(price).toHaveValue("1.5");
   await expect(note).toHaveCount(0);
@@ -212,15 +223,13 @@ test("fills the price below the first break and says so, until one is typed", as
 
   // An item with no price at all says that, and needs one typed.
   await addLine(page, "ZZ unpriced carton");
-  await line(page, 2).getByLabel("Quantity", { exact: true }).fill("132");
-  await expect(line(page, 2).getByRole("note", { name: "Price note" })).toHaveText(
-    "This item has no price on file: type one",
-  );
+  await quantityOf(page, 2).fill("132");
+  await expect(priceNote(page, 2)).toHaveText("This item has no price on file: type one");
   await press(page, "Enter order");
   await expect(line(page, 2).getByRole("alert")).toContainText("Enter a price");
   await line(page, 2).getByLabel("Price each").fill("3");
   const { order } = await enterOrder(page, rpc);
-  expect(order.lines.map((l) => [l.quantity, l.price, l.priceSource])).toEqual([
+  expect(pricedAs(order)).toEqual([
     [140, 2.1, "manual"],
     [132, 3, "manual"],
   ]);
@@ -236,20 +245,16 @@ test("prices a repeat at the break its quantity falls in, and offers the last pr
 
   await page.goto(`/orders/new?customer=${code}&spec=${specNo}`);
   const price = line(page, 1).getByLabel("Price each");
-  const quantity = line(page, 1).getByLabel("Quantity", { exact: true });
+  const quantity = quantityOf(page, 1);
   // 700 costs what 500 does each, not the cheaper price the 1,000 of the first order paid.
   await fillLine(page, 1, 700, businessDaysFromToday(12));
   await expect(price).toHaveValue("2");
-  await expect(line(page, 1).getByRole("note", { name: "Price note" })).toHaveText(
-    "The price for 500, the break below",
-  );
+  await expect(priceNote(page, 1)).toHaveText("The price for 500, the break below");
   await quantity.fill("3000");
   await expect(price).toHaveValue("1.5");
   await quantity.fill("120");
   await expect(price).toHaveValue("2");
-  await expect(line(page, 1).getByRole("note", { name: "Price note" })).toHaveText(
-    "Below the first break of 500: check the price",
-  );
+  await expect(priceNote(page, 1)).toHaveText("Below the first break of 500: check the price");
   // What it last sold for is there to pick.
   await press(line(page, 1), "Use $1.500 ea");
   await expect(price).toHaveValue("1.5");
@@ -283,7 +288,7 @@ test("prices a repeat order from the customer's bands", async ({ page, rpc }) =>
   await expect(line(page, 1)).toContainText("Customer price list");
   await expect(price).toHaveValue("1.6");
   // The price follows the quantity into the next band.
-  await line(page, 1).getByLabel("Quantity", { exact: true }).fill("2500");
+  await quantityOf(page, 1).fill("2500");
   await expect(line(page, 1)).toContainText("Customer price list, from 2,000");
   await expect(price).toHaveValue("1.35");
   await expect(line(page, 1)).toContainText("$3,375.00");
@@ -295,9 +300,7 @@ test("prices a repeat order from the customer's bands", async ({ page, rpc }) =>
   await expect(price).toHaveValue("1.35");
 
   const { order } = await enterOrder(page, rpc);
-  expect(order.lines.map((l) => [l.quantity, l.price, l.priceSource])).toEqual([
-    [2500, 1.35, "band"],
-  ]);
+  expect(pricedAs(order)).toEqual([[2500, 1.35, "band"]]);
 });
 
 test("takes a line below the minimum order value only once it is accepted", async ({
@@ -428,7 +431,7 @@ test("offers a quoted charge at the amount for the line's quantity break", async
   await expect(die).toHaveValue("350");
   await expect(plate).toHaveValue("0");
   await expect(page.getByText("Quoted price below 1,000 off")).toBeVisible();
-  await line(page, 1).getByLabel("Quantity", { exact: true }).fill("1000");
+  await quantityOf(page, 1).fill("1000");
   await expect(die).toHaveValue("300");
   await expect(page.getByText("Quoted amount from 1,000 off")).toBeVisible();
 
@@ -475,7 +478,7 @@ test("adds lines and a charge to an open order in place, and edits its details",
   await expect(line(page, 2).getByLabel("Due date", { exact: true })).toHaveValue(shownDate(due));
   await fillLine(page, 2, 500, businessDaysFromToday(15));
   await addLine(page, "ZZ third box");
-  await line(page, 3).getByLabel("Quantity", { exact: true }).fill("1000");
+  await quantityOf(page, 3).fill("1000");
   await press(page, "Add charge");
   await fillIn(page, { "Charge 1 description": "ZZ printing plate", "Charge 1 value": "120" });
   // 500 at 2.00, 1,000 at 1.50 and the plate.
@@ -550,15 +553,13 @@ test("prices a per-1,000 item's line per 1,000, worth the same in dollars", asyn
   page,
   rpc,
 }) => {
-  const { code, name } = await newAccount(rpc);
+  const { code } = await newAccount(rpc);
   // Breaks hold a price per piece: 1,000 at 1.50 each is 1,500.00 per 1,000.
   const specNo = await approvedSpec(rpc, code, "ZZ per-thousand carton", null, "THO");
   const due = businessDaysFromToday(10);
 
   await page.goto("/orders/new");
-  await page.getByRole("combobox", { name: "Customer" }).click();
-  await page.getByPlaceholder("Search customer name or code…").fill(code);
-  await page.getByRole("option", { name }).click();
+  await chooseCustomer(page, code);
   await addLine(page, "ZZ per-thousand carton");
   await fillLine(page, 1, 1000, due);
   await expect(line(page, 1)).toContainText("Quoted break of 1,000");
@@ -566,9 +567,7 @@ test("prices a per-1,000 item's line per 1,000, worth the same in dollars", asyn
   await expect(line(page, 1)).toContainText("$1,500.00");
 
   const { orderNo, order } = await enterOrder(page, rpc);
-  expect(order.lines.map((l) => [l.quantity, l.price, l.priceSource])).toEqual([
-    [1000, 1500, "break"],
-  ]);
+  expect(pricedAs(order)).toEqual([[1000, 1500, "break"]]);
   await expect(page.getByText("1,000 at $1,500.00 / 1,000")).toBeVisible();
 
   await page.goto(`/orders/${orderNo}`);
@@ -577,32 +576,12 @@ test("prices a per-1,000 item's line per 1,000, worth the same in dollars", asyn
 
 /** An account with an item made from a mill's board, at `pricePerMsf` or with no price on file. */
 async function itemOnMillBoard(rpc: Rpc, pricePerMsf: number | null) {
-  const mill = testCode(10);
-  await rpc.createSupplier({ code: mill, name: `ZZ Mill ${mill}` });
-  const grade = await rpc.createMaterial({
-    grade: `ZZ ${testCode(8)} C`,
-    description: "ZZ e2e board",
-  });
-  const price = await rpc.upsertSupplierMaterial({
-    materialId: grade.id,
-    supplierCode: mill,
-    bands: pricePerMsf === null ? [] : [{ fromFt2: 0, toFt2: 99999, pricePerMsf }],
-  });
+  const { mill, supplierMaterialId } = await millGrade(rpc, { pricePerMsf });
   const { code } = await newAccount(rpc);
-  // An 18 5/16" x 46" blank two out across the deckle: 700 boxes take 350 sheets.
-  const { specNo } = await rpc.createSpec({
-    customerCode: code,
-    description: "ZZ board with order",
-    ...CARTON,
-    blankWidth16ths: 293,
-    blankLength16ths: 736,
-    numberOutDeckle: 2,
-    trimDeckle16ths: 16,
-    supplierMaterialId: price.id,
-  });
   // Priced at the quantity ordered: order entry never proposes the break below.
-  await priceAndApprove(rpc, specNo, [{ quantity: 700, priceEach: 1.5 }]);
-  return { mill, code, specNo };
+  const breaks = [{ quantity: 700, priceEach: 1.5 }];
+  const board = { ...TWO_OUT, supplierMaterialId, breaks };
+  return { mill, code, specNo: await approvedItem(rpc, code, "ZZ board with order", board) };
 }
 
 /** Ticks "Order the board now" on the first line. */
@@ -747,8 +726,8 @@ test("dates new lines from the order date and makes a new item without leaving t
   await expect(panel).toHaveCount(0);
   await expect(page.getByTestId("new-items")).toHaveCount(0);
   await expect(line(page, 2)).toContainText("ZZ brand new shipper");
-  await expect(line(page, 2).getByLabel("Quantity", { exact: true })).toBeFocused();
-  await line(page, 2).getByLabel("Quantity", { exact: true }).fill("250");
+  await expect(quantityOf(page, 2)).toBeFocused();
+  await quantityOf(page, 2).fill("250");
   await expect(line(page, 2).getByLabel("Price each")).toHaveValue("2.5");
   await expect(due).toHaveValue(shownDate(typed));
   await expect(page.getByRole("heading", { level: 1, name: "New order" })).toBeVisible();
@@ -801,11 +780,7 @@ test("takes an item with Enter, and sells it from stock instead of making it", a
   await approvedSpec(rpc, code, "ZZ other carton");
   // Ordered before, with 1,000 made for stock since.
   const { line: before } = await orderItem(rpc, specNo, 1000, { dueIn: 5 });
-  await rpc.adjustStock({
-    partId: before.partId,
-    quantityDelta: 1000,
-    reasonText: "ZZ e2e opening stock",
-  });
+  await addStock(rpc, before.partId, 1000);
 
   await page.goto(`/orders/new?customer=${code}`);
   const box = page.getByPlaceholder("Item, part number, their reference or description…");
@@ -835,24 +810,13 @@ test("warns of an item whose style is one flute and its board another, to the jo
     fluteCode: "C",
     description: "ZZ shipper",
   });
-  const mill = testCode();
-  await rpc.createSupplier({ code: mill, name: `ZZ Mill ${mill}` });
-  const grade = await rpc.createMaterial({
-    grade: `ZZ ${testCode()} B`,
-    description: "ZZ e2e board",
-    fluteCode: "B",
-  });
-  const board = await rpc.upsertSupplierMaterial({
-    materialId: grade.id,
-    supplierCode: mill,
-    bands: [{ fromFt2: 0, toFt2: 99999, pricePerMsf: 100 }],
-  });
+  const { supplierMaterialId } = await millGrade(rpc, { flute: "B", fluteCode: "B" });
   const { specNo } = await rpc.createSpec({
     customerCode: code,
     description: "ZZ two flute carton",
     ...CARTON,
     styleId: style.id,
-    supplierMaterialId: board.id,
+    supplierMaterialId,
   });
   await rpc.setSpecQtyBreaks({ specNo, breaks: [{ quantity: 500, priceEach: 2 }] });
   const warning = "The style is for C flute and the board is B flute.";

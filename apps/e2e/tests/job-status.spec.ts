@@ -38,18 +38,18 @@ async function newJob(rpc: Rpc, onPress?: string) {
   });
   await priceAndApprove(rpc, spec.specNo, [{ quantity: 100, priceEach: 1.5 }]);
   const { woNo } = await orderItem(rpc, spec.specNo, 1000, { price: 1.5, dueIn: 10 });
-  const press = onPress ?? (await createTestMachine(rpc, { description: "ZZ status press" }));
+  const pressCode = onPress ?? (await createTestMachine(rpc, { description: "ZZ status press" }));
   const gluer = await createTestMachine(rpc, { description: "ZZ status gluer" });
-  await rpc.addJobOperation({ woNo, seq: 10, machineCode: press });
+  await rpc.addJobOperation({ woNo, seq: 10, machineCode: pressCode });
   await rpc.addJobOperation({ woNo, seq: 20, machineCode: gluer });
-  return { code, woNo, press, gluer };
+  return { code, woNo, pressCode, gluer };
 }
 
 test("shows the job as a status table: facts, a row a step, and which steps are done", async ({
   page,
   rpc,
 }) => {
-  const { code, woNo, press, gluer } = await newJob(rpc);
+  const { code, woNo, pressCode, gluer } = await newJob(rpc);
   await page.goto(`/production/${woNo}`);
   await expect(page.getByRole("heading", { name: `Job ${woNo}` })).toBeVisible();
 
@@ -77,7 +77,7 @@ test("shows the job as a status table: facts, a row a step, and which steps are 
   const rows = status.locator("tr[data-row]");
   await expect(rows).toHaveCount(4);
   await expect(rows.nth(0)).toContainText("Material in");
-  await says(rows.nth(1), press, "1,000");
+  await says(rows.nth(1), pressCode, "1,000");
   await expect(rows.nth(2)).toContainText(gluer);
   await says(rows.nth(3), "Book to stock", "Not yet");
 
@@ -92,11 +92,11 @@ test("shows the job as a status table: facts, a row a step, and which steps are 
   }
 
   // Ticking the press done marks its row complete; the gluer is the step to run now.
-  const tick = status.getByRole("button", { name: `Complete step 10 (${press})` });
+  const tick = status.getByRole("button", { name: `Complete step 10 (${pressCode})` });
   await expect(tick).toHaveAttribute("aria-pressed", "false");
   await tick.click();
   await expect(page.getByText("Step 10 complete")).toBeVisible();
-  await expect(status.getByRole("button", { name: `Reopen step 10 (${press})` })).toHaveAttribute(
+  await expect(status.getByRole("button", { name: `Reopen step 10 (${pressCode})` })).toHaveAttribute(
     "aria-pressed",
     "true",
   );
@@ -121,13 +121,13 @@ test("keeps which step is next on a late job, on the office's smaller screens", 
     { width: 1366, height: 768 },
   ]) {
     await page.setViewportSize(size);
-    for (const { woNo, press } of jobs) {
+    for (const { woNo, pressCode } of jobs) {
       await page.goto(`/production/${woNo}`);
       const status = page.getByRole("table", { name: "Job status" });
       // Said whole, not cut: which is the step to run, and the machine the gluer waits for.
       for (const [title, words] of [
         ["Step 1 of 2, the current step", "Current"],
-        [`Step 2 of 2, after step 1, ${press}`, `After ${press}`],
+        [`Step 2 of 2, after step 1, ${pressCode}`, `After ${pressCode}`],
       ] as const) {
         const said = status.getByTitle(title).getByText(words, { exact: true });
         await expect(said).toBeVisible();
