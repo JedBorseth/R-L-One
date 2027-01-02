@@ -240,7 +240,8 @@ const asTool = (name: RpcName): RpcTool => {
   return make(name, {
     title: name,
     description: "",
-    defaults: ({ today }): object => ("asOf" in (payload.fields ?? {}) ? { asOf: today } : {}),
+    defaults: ({ today }): Record<string, unknown> =>
+      "asOf" in (payload.fields ?? {}) ? { asOf: today } : {},
   });
 };
 

@@ -4,7 +4,7 @@ import { isAPIError } from "better-auth/api";
 import type { BetterAuthOptions } from "better-auth/types";
 import type { Pool } from "pg";
 import { MCP_SCOPES } from "./auth-options.ts";
-import { lookUpStaffAccess, type SessionUser } from "./staff-access.ts";
+import { type SessionUser, staffById } from "./staff-access.ts";
 
 /*
  * The MCP endpoint's side of OAuth (docs/mcp.md): who an access token belongs to, and the
@@ -77,7 +77,7 @@ export const hasAccessToken = (request: Request): boolean =>
  *
  * The token must be a JWT signed with this deploy's keys (read in-process: a Worker can't
  * fetch its own hostname), not expired, typed `at+jwt`, and issued for `config.resource`.
- * Its subject is looked up afresh, roles and all (`lookUpStaffAccess`), so a role change or
+ * Its subject is looked up afresh, roles and all (`staffById`), so a role change or
  * a disable takes effect on the next call; a pending, disabled or out-of-hours user is
  * answered with no permissions, as on `/rpc`. An admin's preview-role cookie is never read
  * here: Claude acts with the staff member's own roles. Somebody from outside the company has
@@ -92,9 +92,11 @@ export const staffUserFromAccessToken = async (
   request: Request,
   config: BearerConfig,
 ): Promise<BearerAuth> => {
-  if (!hasAccessToken(request)) {
-    return { ok: false, response: bearerChallenge(config.resource) };
-  }
+  const refused = (token?: { readonly description: string }): BearerAuth => ({
+    ok: false,
+    response: bearerChallenge(config.resource, token),
+  });
+  if (!hasAccessToken(request)) return refused();
   let subject: string | undefined;
   let scopes: ReadonlyArray<string> = [];
   try {
@@ -114,45 +116,16 @@ export const staffUserFromAccessToken = async (
           : typeof body?.message === "string"
             ? body.message
             : "The access token is not valid.";
-      return { ok: false, response: bearerChallenge(config.resource, { description }) };
+      return refused({ description });
     }
     throw error;
   }
-  if (!subject) {
-    return {
-      ok: false,
-      response: bearerChallenge(config.resource, { description: "The token names no user." }),
-    };
-  }
-  const { rows } = await pool.query<{ id: string; email: string; name: string }>(
-    "SELECT id, email, name FROM auth_user WHERE id = $1",
-    [subject],
-  );
-  const found = rows[0];
-  if (!found) {
-    return {
-      ok: false,
-      response: bearerChallenge(config.resource, { description: "The user no longer exists." }),
-    };
-  }
-  const { id, email, name } = found;
-  const access = await lookUpStaffAccess(
-    pool,
-    { id, email },
-    {
-      previewRole: undefined,
-      admins: config.admins,
-    },
-  );
+  if (!subject) return refused({ description: "The token names no user." });
+  const user = await staffById(pool, subject, config.admins);
+  if (!user) return refused({ description: "The user no longer exists." });
   return {
     ok: true,
-    user: {
-      id,
-      email,
-      name,
-      ...access,
-      ...(isOutsideOnly(access.permissions) ? { permissions: [] } : {}),
-    },
+    user: isOutsideOnly(user.permissions) ? { ...user, permissions: [] } : user,
     scopes,
   };
 };

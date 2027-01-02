@@ -1,15 +1,9 @@
-import {
-  attachmentUploadUrl,
-  attachmentUrl,
-  CALLER_HEADER,
-  STAFF_USER_HEADER,
-  UploadAttachmentParams,
-} from "@rl-one/domain";
+import { attachmentUploadUrl, attachmentUrl, UploadAttachmentParams } from "@rl-one/domain";
 import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
 import type { Pool } from "pg";
-import { lookUpStaffAccess, staffUserHeaderValue } from "../staff-access.ts";
-import type { BackendFetch } from "./backend.ts";
+import { staffById, staffUserHeaderValue } from "../staff-access.ts";
+import { BACKEND, type BackendFetch, claudeRequest } from "./backend.ts";
 
 /*
  * Short-lived addresses for one file (docs/mcp.md, "Files"). A tool call is text, so a file of
@@ -43,22 +37,30 @@ const SignedJson = Schema.fromJsonString(Signed);
 const encodeSigned = Schema.encodeSync(SignedJson);
 const decodeSigned = Schema.decodeUnknownOption(SignedJson);
 
-const toBase64url = (bytes: Uint8Array): string => {
+export const toBase64 = (bytes: Uint8Array): string => {
   let binary = "";
-  for (const b of bytes) binary += String.fromCharCode(b);
-  return btoa(binary).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
+  // In pieces: a call takes only so many arguments.
+  for (let i = 0; i < bytes.length; i += 0x8000) {
+    binary += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
+  }
+  return btoa(binary);
 };
 
-const fromBase64url = (value: string): Uint8Array<ArrayBuffer> | undefined => {
-  if (!/^[A-Za-z0-9_-]+$/.test(value)) return undefined;
+export const fromBase64 = (value: string): Uint8Array<ArrayBuffer> | undefined => {
   try {
-    return Uint8Array.from(atob(value.replace(/-/g, "+").replace(/_/g, "/")), (c) =>
-      c.charCodeAt(0),
-    );
+    return Uint8Array.from(atob(value.replace(/\s+/g, "")), (c) => c.charCodeAt(0));
   } catch {
     return undefined;
   }
 };
+
+const toBase64url = (bytes: Uint8Array): string =>
+  toBase64(bytes).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
+
+const fromBase64url = (value: string) =>
+  /^[A-Za-z0-9_-]+$/.test(value)
+    ? fromBase64(value.replace(/-/g, "+").replace(/_/g, "/"))
+    : undefined;
 
 const utf8 = new TextEncoder();
 
@@ -148,32 +150,19 @@ export const answerFileLink = async (
   if (request.method !== method) {
     return refuse(405, `Use ${method} with this link.`);
   }
-  const { rows } = await options.pool.query<{ id: string; email: string; name: string }>(
-    "SELECT id, email, name FROM auth_user WHERE id = $1",
-    [signed.user],
-  );
-  const user = rows[0];
+  const user = await staffById(options.pool, signed.user, options.admins);
   if (user === undefined) return refuse(404, "This file link is not valid.");
-  const access = await lookUpStaffAccess(options.pool, user, {
-    previewRole: undefined,
-    admins: options.admins,
-  });
   const path =
     "upload" in claims
       ? attachmentUploadUrl(claims.upload)
       : attachmentUrl(claims.download, { download: true });
   // Nothing of the sender's own but the length: this request is the person's, by the token alone.
-  const headers = new Headers({
-    [STAFF_USER_HEADER]: staffUserHeaderValue({ ...user, ...access }),
-    // Only a tool gives these links, so what they add shows in History as made through an AI.
-    [CALLER_HEADER]: "claude",
-  });
   const length = request.headers.get("content-length");
-  if (length !== null) headers.set("content-length", length);
   const response = await options.backend(
-    new Request(`https://backend.internal${path}`, {
+    // Only a tool gives these links, so what they add shows in History as made through an AI.
+    claudeRequest(staffUserHeaderValue(user), `${BACKEND}${path}`, {
       method,
-      headers,
+      headers: length === null ? {} : { "content-length": length },
       ...(method === "POST" ? { body: request.body, duplex: "half" } : {}),
     } as RequestInit),
   );

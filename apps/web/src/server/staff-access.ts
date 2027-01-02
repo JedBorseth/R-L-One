@@ -129,3 +129,25 @@ export async function lookUpStaffAccess(
     outsideHours: hours !== null && !withinAccessHours(hours, new Date()) ? hours : undefined,
   });
 }
+
+/**
+ * The member of staff `id`, with what they may do now as themselves (never a previewed role);
+ * undefined when there is none.
+ */
+export const staffById = async (
+  pool: Pool,
+  id: string,
+  admins: ReadonlyArray<string>,
+): Promise<SessionUser | undefined> => {
+  const { rows } = await pool.query<{ id: string; email: string; name: string }>(
+    "SELECT id, email, name FROM auth_user WHERE id = $1",
+    [id],
+  );
+  const user = rows[0];
+  return (
+    user && {
+      ...user,
+      ...(await lookUpStaffAccess(pool, user, { previewRole: undefined, admins })),
+    }
+  );
+};

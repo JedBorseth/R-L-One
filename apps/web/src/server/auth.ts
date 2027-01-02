@@ -3,7 +3,7 @@ import { AsyncLocalStorage } from "node:async_hooks";
 import { betterAuth } from "better-auth";
 import { getSessionCookie } from "better-auth/cookies";
 import { Pool } from "pg";
-import { configuredAdmins, lookUpAccess, previewRoleFrom } from "./access.ts";
+import { configuredAdmins } from "./access.ts";
 import { authOptions, type MicrosoftConfig, mcpResourceUrl } from "./auth-options.ts";
 import {
   type BearerAuth,
@@ -11,7 +11,7 @@ import {
   hasAccessToken,
   staffUserFromAccessToken,
 } from "./bearer.ts";
-import type { SessionUser } from "./staff-access.ts";
+import { lookUpStaffAccess, previewRoleFrom, type SessionUser } from "./staff-access.ts";
 
 export type { BearerAuth } from "./bearer.ts";
 export { type SessionUser, staffUserHeaderValue } from "./staff-access.ts";
@@ -114,7 +114,7 @@ export const withAuth = async <A>(use: (auth: Auth, pool: Pool) => Promise<A>): 
  * Without a session cookie there is nothing to check, so it answers without
  * building Better Auth or touching the database (Better Auth would return `null`
  * too). With one, it also reads the user's roles and disabled flag every time
- * (`lookUpAccess`), so a role change or a disable takes effect on the next request
+ * (`lookUpStaffAccess`), so a role change or a disable takes effect on the next request
  * rather than when the session cookie cache expires.
  */
 export const sessionUserFor = async (headers: Headers): Promise<SessionUser | null> => {
@@ -123,7 +123,11 @@ export const sessionUserFor = async (headers: Headers): Promise<SessionUser | nu
     const session = await auth.api.getSession({ headers });
     if (!session) return null;
     const { id, email, name } = session.user;
-    const access = await lookUpAccess(pool, { id, email }, previewRoleFrom(headers));
+    const access = await lookUpStaffAccess(
+      pool,
+      { id, email },
+      { previewRole: previewRoleFrom(headers), admins: configuredAdmins() },
+    );
     return { id, email, name, ...access };
   });
 };

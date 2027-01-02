@@ -18,7 +18,7 @@ import * as Effect from "effect/Effect";
 import * as Exit from "effect/Exit";
 import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
-import { FILE_LINK_MINUTES } from "./file-links.ts";
+import { FILE_LINK_MINUTES, fromBase64, toBase64 } from "./file-links.ts";
 import {
   type CallToolResult,
   callFailed,
@@ -59,23 +59,6 @@ const viewsFiles = (permissions: ReadonlyArray<Permission>) =>
   ATTACHMENT_KINDS.some((kind) => canViewAttachments(kind, (p) => permissions.includes(p)));
 const addsFiles = (permissions: ReadonlyArray<Permission>) =>
   ATTACHMENT_KINDS.some((kind) => canUploadAttachments(kind, (p) => permissions.includes(p)));
-
-const toBase64 = (bytes: Uint8Array): string => {
-  let binary = "";
-  // In pieces: a call takes only so many arguments.
-  for (let i = 0; i < bytes.length; i += 0x8000) {
-    binary += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
-  }
-  return btoa(binary);
-};
-
-const fromBase64 = (value: string): Uint8Array<ArrayBuffer> | undefined => {
-  try {
-    return Uint8Array.from(atob(value.replace(/\s+/g, "")), (c) => c.charCodeAt(0));
-  } catch {
-    return undefined;
-  }
-};
 
 const decodeRefusal = Schema.decodeUnknownOption(AttachmentUploadErrorJson);
 const decodeSaved = Schema.decodeUnknownOption(AttachmentJson);

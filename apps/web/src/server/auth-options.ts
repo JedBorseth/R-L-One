@@ -73,36 +73,38 @@ export const isAllowedOAuthRedirect = (uri: string): boolean => {
   }
 };
 
+/** A plugin that runs `check` before every request to the endpoint at `path`. */
+const beforeEndpoint = (
+  id: string,
+  path: string,
+  check: Parameters<typeof createAuthMiddleware>[0],
+): BetterAuthPlugin => ({
+  id,
+  hooks: {
+    before: [{ matcher: (ctx) => ctx.path === path, handler: createAuthMiddleware(check) }],
+  },
+});
+
 /**
  * Refuses a client registration (RFC 7591) with a redirect URI `isAllowedOAuthRedirect`
  * doesn't allow. The OAuth provider only checks redirect URIs when a client asks to authorize
  * (`validateRedirectUri`), which already stops such a client getting a code; refusing it here
  * too tells its developer straight away, and keeps useless clients out of the table.
  */
-const allowedRedirectsOnly = (): BetterAuthPlugin => ({
-  id: "rl-one-oauth-redirects",
-  hooks: {
-    before: [
-      {
-        matcher: (ctx) => ctx.path === "/oauth2/register",
-        handler: createAuthMiddleware(async (ctx) => {
-          const uris: unknown = (ctx.body as { redirect_uris?: unknown } | undefined)
-            ?.redirect_uris;
-          const refused = Array.isArray(uris)
-            ? uris.filter((uri) => typeof uri !== "string" || !isAllowedOAuthRedirect(uri))
-            : [];
-          if (refused.length > 0) {
-            throw new APIError("BAD_REQUEST", {
-              error: "invalid_redirect_uri",
-              error_description:
-                "RL One only sends sign-ins back to Claude or to this computer (http://localhost).",
-            });
-          }
-        }),
-      },
-    ],
-  },
-});
+const allowedRedirectsOnly = (): BetterAuthPlugin =>
+  beforeEndpoint("rl-one-oauth-redirects", "/oauth2/register", async (ctx) => {
+    const uris: unknown = (ctx.body as { redirect_uris?: unknown } | undefined)?.redirect_uris;
+    const refused = Array.isArray(uris)
+      ? uris.filter((uri) => typeof uri !== "string" || !isAllowedOAuthRedirect(uri))
+      : [];
+    if (refused.length > 0) {
+      throw new APIError("BAD_REQUEST", {
+        error: "invalid_redirect_uri",
+        error_description:
+          "RL One only sends sign-ins back to Claude or to this computer (http://localhost).",
+      });
+    }
+  });
 
 /**
  * Before any token request, forgets the refresh tokens of connections older than
@@ -110,24 +112,15 @@ const allowedRedirectsOnly = (): BetterAuthPlugin => ({
  * carried over at every refresh), and of disabled staff. The provider's own limit starts again
  * at every refresh. Claude is then told its token is no good and asks its user to connect again.
  */
-const connectionLimit = (pool: Pool): BetterAuthPlugin => ({
-  id: "rl-one-oauth-connection-limit",
-  hooks: {
-    before: [
-      {
-        matcher: (ctx) => ctx.path === "/oauth2/token",
-        handler: createAuthMiddleware(async () => {
-          await pool.query(
-            `DELETE FROM auth_oauth_refresh_token
-             WHERE coalesce(auth_time, created_at) < now() - make_interval(days => $1)
-                OR user_id IN (SELECT user_id FROM staff_disabled)`,
-            [CLAUDE_CONNECTION_MAX_DAYS],
-          );
-        }),
-      },
-    ],
-  },
-});
+const connectionLimit = (pool: Pool): BetterAuthPlugin =>
+  beforeEndpoint("rl-one-oauth-connection-limit", "/oauth2/token", async () => {
+    await pool.query(
+      `DELETE FROM auth_oauth_refresh_token
+       WHERE coalesce(auth_time, created_at) < now() - make_interval(days => $1)
+          OR user_id IN (SELECT user_id FROM staff_disabled)`,
+      [CLAUDE_CONNECTION_MAX_DAYS],
+    );
+  });
 
 /** `clientId` → `client_id`, `requirePKCE` → `require_pkce`. */
 const snakeCase = (name: string) =>

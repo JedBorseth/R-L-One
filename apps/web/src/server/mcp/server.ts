@@ -1,10 +1,10 @@
-import { businessDate, CALLER_HEADER, STAFF_USER_HEADER, type StaffUser } from "@rl-one/domain";
+import { businessDate, type StaffUser } from "@rl-one/domain";
 import * as Effect from "effect/Effect";
 import * as Exit from "effect/Exit";
 import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
 import { WRITE_SCOPE } from "../auth-options.ts";
-import { type BackendFetch, callBackend } from "./backend.ts";
+import { BACKEND, type BackendFetch, callBackend, claudeRequest } from "./backend.ts";
 import { FILE_LINK_PATH, signFileLink } from "./file-links.ts";
 import { MCP_INSTRUCTIONS } from "./instructions.ts";
 import { callFailed, jsonResult, text } from "./result.ts";
@@ -288,14 +288,7 @@ export const makeMcpHandler =
       permissions,
       call,
       run: (tool, args) => runRpcTool(call, staff, tool, args),
-      fetch: (path, init) => {
-        const headers = new Headers(init?.headers);
-        headers.set(STAFF_USER_HEADER, userHeader);
-        headers.set(CALLER_HEADER, "claude");
-        return options.backend(
-          new Request(`https://backend.internal${path}`, { ...init, headers }),
-        );
-      },
+      fetch: (path, init) => options.backend(claudeRequest(userHeader, `${BACKEND}${path}`, init)),
       fileLink: async (claims) =>
         `${site}${FILE_LINK_PATH}/${await signFileLink(options.secret, id, claims)}`,
       origin: site,
