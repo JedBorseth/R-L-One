@@ -296,8 +296,8 @@ one after another (`apps/web/src/lib/save-in-turn.ts`). Reordering still sends t
   Each is a PDF of one letter page, made in the browser (`/trips/<trip>/print?doc=pick|drop`,
   `getTripSheet`; `apps/web/src/components/trips/pdf/`): a long trip's closes up its spacing,
   then shrinks as far as it takes, and never runs onto a second page (floor paperwork,
-  `components/pdf/kit/one-page.ts`). **Print pick lists** and **Print drop lists** on the day board
-  make one PDF of every trip that day, a page each (`/trips/print?date=…&doc=pick|drop`), and
+  `fitAlwaysOnePage` in `components/pdf/kit/fit.ts`). **Print pick lists** and **Print drop lists**
+  on the day board make one PDF of every trip that day, a page each (`/trips/print?date=…&doc=pick|drop`), and
   **Print … BOLs** prints the BOLs on those trips. A trip's card has **Print … BOLs** for its own.
   Both print in stop order.
 - **Pallets when a planned line ships.** A planned line counts its quantity over the item's per
@@ -432,9 +432,9 @@ card is dropped on a day that has planned trips (or makes a new one with `create
 on a trip or on "No trip yet" says which already. Each card also has **Move to…**, and **Add to
 trip…**, which lists every trip still to go out on the days shown.
 
-Unscheduled is beside the strip of lanes, not in it, and each lane scrolls on its own
-(`LANE_LIST`), so a card and the trip it goes on are on screen together however many cards wait and
-however far the day is. The strip opens on today (`useOpenOnToday`).
+Unscheduled is beside the strip of lanes, not in it, and each lane scrolls on its own, so a card and
+the trip it goes on are on screen together however many cards wait and however far the day is. The
+strip opens on today (`useOpenOnToday`).
 
 A card whose order has other lines still to ship says "Line 1 of 3 on the order"
 (`orderLineIndex`, `orderLineCount`: open lines with something left to ship, by line number,
@@ -487,7 +487,7 @@ trip's order; dragging a card onto another in a trip column reorders the trip as
 
 **Sideways scroll** (Trello card 73): the lanes' strip hides its own scroll bar, which sat
 under the tallest lane, and shows two synced copies, pinned under the app's top bar and at the
-bottom of the screen (`PinnedScrollStrip`). The Trips tab's columns scroll the same way.
+bottom of the screen (`BesideStrip`). The Trips tab's columns scroll the same way.
 
 Notes (`delivery_board_notes`, `saveDeliveryNote`, `moveDeliveryNote`, `deleteDeliveryNote`)
 are short free text in Hold, Customer pick-up / courier, on a day, or on one of the day's trips
