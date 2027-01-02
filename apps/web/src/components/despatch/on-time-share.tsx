@@ -16,7 +16,6 @@ export const carriedOverText = (count: number, from: string) =>
   }, still not all shipped`;
 
 /**
- * The share of deliveries on or before due, as On-time shipping and By shipped line both say it.
  * Nothing after today is counted (`onTimeDeliveries.ts`), so a later **To** date is said to be cut
  * back. Days that haven't started, or have only lines carried over, have no share (`onTimeRate`).
  */
@@ -33,9 +32,7 @@ export function OnTimeShare({
   readonly counted: number;
   /** Of `counted`, those late since before `from`. */
   readonly carriedOver?: number;
-  /** The first day asked for. */
   readonly from: string | undefined;
-  /** The last day asked for. */
   readonly to: string | undefined;
   /** What is listed of days that haven't started, where the screen lists some. */
   readonly ahead?: string;

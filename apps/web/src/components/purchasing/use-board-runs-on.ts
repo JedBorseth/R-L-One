@@ -7,9 +7,8 @@ import { queryIf } from "@/rpc/allowed";
 import { jobBoardStatusQuery } from "@/rpc/queues";
 
 /**
- * The day job `woNo` runs, while it still waits for board: what `afterRunText` checks a board
- * line's day against, as the PO page and Board to order do. Null for no job, one with no day, one
- * with all its sheets, and for staff who may not see jobs.
+ * While it still waits for board: what `afterRunText` checks a board line's day against. Null for
+ * no job, one with no day, one with all its sheets, and for staff who may not see jobs.
  */
 export function useBoardRunsOn(woNo: number | null): string | null {
   const { canCall } = useAccess();

@@ -1,9 +1,8 @@
-import { useAtomSet, useAtomValue } from "@effect/atom-react";
+import { useAtomValue } from "@effect/atom-react";
 import type { BoardOrderKind, IsoDate, PurchaseOrder } from "@rl-one/domain";
-import { ClientOnly, createFileRoute, Link } from "@tanstack/react-router";
-import * as Exit from "effect/Exit";
+import { ClientOnly, createFileRoute } from "@tanstack/react-router";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
-import { ArrowLeftIcon, LockIcon, SearchIcon } from "lucide-react";
+import { LockIcon, SearchIcon } from "lucide-react";
 import { type ReactNode, useId, useState } from "react";
 import { toast } from "sonner";
 import { DataTable } from "@/components/data-table";
@@ -12,20 +11,22 @@ import { Labelled } from "@/components/field-box";
 import { PurchaseOrderLink } from "@/components/links";
 import { fillColumn, OneLine } from "@/components/one-line";
 import { useMadePdf, usePdfViewer } from "@/components/pdf/kit/pdf-frame";
+import { BackLink } from "@/components/print/back-link";
 import { DocumentSkeleton, PrintNotice, PrintShell } from "@/components/print/print-page";
 import { EmailPosButton } from "@/components/purchasing/email-po";
+import { LabelledInput } from "@/components/purchasing/labelled-input";
 import { UnpricedLines } from "@/components/purchasing/no-price-notice";
 import { poPdfTitle } from "@/components/purchasing/pdf/po-pdf-data";
 import { makePurchaseOrdersPdf, usePoPdfInputs } from "@/components/purchasing/pdf/use-po-pdf";
 import { SupplierSelect } from "@/components/purchasing/supplier-select";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
-import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { useAccess } from "@/lib/access";
-import { describeExit } from "@/lib/errors";
 import { formatDate } from "@/lib/format";
-import { day, onlyParams } from "@/lib/search-params";
+import { inToast } from "@/lib/in-toast";
+import { day, literal, searchParams } from "@/lib/search-params";
+import { useSave } from "@/lib/use-save";
 import {
   markPurchaseOrdersPrintedAtom,
   purchaseOrdersToPrintAtom,
@@ -33,67 +34,41 @@ import {
 } from "@/rpc/purchasing";
 
 /**
- * Board orders in one print run, as one PDF, each order starting a page (OrderlineBOX Board Orders, Batch `PCKp005` and
- * Select `PCKp045`). The batch is every board order not printed yet, narrowed by supplier and
- * order dates (`?supplier=&from=&to=`, `all=1` takes printed ones too) and to one tab of
- * Print board orders (`?kind=stock|job`, its "Print all"); unticking orders prints just the
- * ones left (`?nos=`), which also takes POs of any type. "Mark printed" locks them against
- * changes, as printing does in OrderlineBOX. "Email suppliers" emails the run, one email for
- * each supplier.
+ * Board orders in one print run: every one not printed yet, narrowed by supplier, dates and tab
+ * (`all=1` takes printed ones too), or the POs in `?nos=`, of any type. "Mark printed" locks them
+ * against changes.
  */
-interface PrintSearch {
-  readonly nos?: string;
-  readonly kind?: BoardOrderKind;
-  readonly supplier?: string;
-  readonly from?: string;
-  readonly to?: string;
-  readonly all?: boolean;
-}
-
 const isDate = (v: unknown): v is string => day(v) !== undefined;
 
 /** "70001,70002" (or 70001, or ["70001"]) → [70001, 70002]: positive whole numbers, no repeats. */
 const parseNos = (raw: unknown): ReadonlyArray<number> => {
-  if (raw === undefined || raw === null || raw === "") return [];
   const parts = Array.isArray(raw) ? raw.map(String) : String(raw).split(/[\s,]+/);
-  const out: Array<number> = [];
-  for (const p of parts) {
-    const n = Number(p);
-    if (Number.isInteger(n) && n > 0 && !out.includes(n)) out.push(n);
-  }
-  return out.slice(0, 100);
+  const nos = parts.map(Number).filter((n) => Number.isInteger(n) && n > 0);
+  return [...new Set(nos)].slice(0, 100);
 };
 
+const printSearch = searchParams({
+  nos: (v) => parseNos(v).join(",") || undefined,
+  kind: literal<BoardOrderKind>(["stock", "job"]),
+  supplier: (v) => (typeof v === "string" && v ? v : undefined),
+  from: day,
+  to: day,
+  all: (v) => v === true || v === "1" || v === 1 || undefined,
+});
+type PrintSearch = ReturnType<typeof printSearch>;
+
 export const Route = createFileRoute("/_staff/purchasing/print")({
-  validateSearch: onlyParams((search: Record<string, unknown>): PrintSearch => {
-    const nos = parseNos(search.nos);
-    return {
-      ...(nos.length > 0 ? { nos: nos.join(",") } : {}),
-      ...(search.kind === "stock" || search.kind === "job" ? { kind: search.kind } : {}),
-      ...(typeof search.supplier === "string" && search.supplier
-        ? { supplier: search.supplier }
-        : {}),
-      ...(isDate(search.from) ? { from: search.from } : {}),
-      ...(isDate(search.to) ? { to: search.to } : {}),
-      ...(search.all === true || search.all === "1" || search.all === 1 ? { all: true } : {}),
-    };
-  }),
+  validateSearch: printSearch,
   component: BoardOrdersPrintPage,
 });
 
 const TITLE = "Print board orders";
 
-/** Back to the list of board orders to print, on the tab the run came from. */
 function BackToBoardOrders({ kind }: { readonly kind?: BoardOrderKind | undefined }) {
   return (
-    <Link
-      to="/purchasing/board-orders"
-      search={kind ? { tab: kind } : {}}
-      className="text-muted-foreground hover:text-foreground inline-flex items-center gap-1 text-sm"
-    >
-      <ArrowLeftIcon className="size-3.5" />
+    <BackLink to="/purchasing/board-orders" search={kind ? { tab: kind } : {}}>
       Print board orders
-    </Link>
+    </BackLink>
   );
 }
 
@@ -130,27 +105,18 @@ function BatchPrint({ search }: { readonly search: PrintSearch }) {
   );
   const back = <BackToBoardOrders kind={search.kind} />;
   const form = <BatchForm search={search} />;
-  if (AsyncResult.isFailure(result)) {
-    return (
-      <PrintShell title={TITLE} back={back}>
-        {form}
+  const orders = AsyncResult.isSuccess(result) ? result.value : [];
+  if (orders.length > 0) {
+    return <BatchPdf orders={orders} picked={picked} back={back} form={form} />;
+  }
+  return (
+    <PrintShell title={TITLE} back={back}>
+      {form}
+      {AsyncResult.isFailure(result) ? (
         <PrintNotice title="Can't print" reasons={["The orders couldn't be loaded."]} />
-      </PrintShell>
-    );
-  }
-  if (!AsyncResult.isSuccess(result)) {
-    return (
-      <PrintShell title={TITLE} back={back}>
-        {form}
+      ) : !AsyncResult.isSuccess(result) ? (
         <DocumentSkeleton />
-      </PrintShell>
-    );
-  }
-  const orders = result.value;
-  if (orders.length === 0) {
-    return (
-      <PrintShell title={TITLE} back={back}>
-        {form}
+      ) : (
         <PrintNotice
           title="Nothing to print"
           reasons={[
@@ -161,13 +127,11 @@ function BatchPrint({ search }: { readonly search: PrintSearch }) {
                 : "Every board order that matches has been printed.",
           ]}
         />
-      </PrintShell>
-    );
-  }
-  return <BatchPdf orders={orders} picked={picked} back={back} form={form} />;
+      )}
+    </PrintShell>
+  );
 }
 
-/** The orders as one PDF, each starting a page, with Mark printed, Download and Print. */
 function BatchPdf({
   orders,
   picked,
@@ -205,7 +169,6 @@ function BatchPdf({
   );
 }
 
-/** The orders in the run, each with a tick: unticking one prints only those still ticked. */
 function OrderPicker({
   orders,
   picked,
@@ -286,34 +249,29 @@ function OrderPicker({
 }
 
 function MarkPrintedButton({ orders }: { readonly orders: ReadonlyArray<PurchaseOrder> }) {
-  const mark = useAtomSet(markPurchaseOrdersPrintedAtom, { mode: "promiseExit" });
+  const mark = useSave(
+    markPurchaseOrdersPrintedAtom,
+    [purchasingKey],
+    inToast("Couldn't mark them printed"),
+  );
   const navigate = Route.useNavigate();
-  const [pending, setPending] = useState(false);
   const { canCall } = useAccess();
   const unprinted = orders.filter((o) => o.printedAt === null).map((o) => o.poNo);
   if (unprinted.length === 0 || !canCall("markPurchaseOrdersPrinted")) return null;
   return (
     <Button
       variant="outline"
-      disabled={pending}
+      disabled={mark.busy}
       onClick={async () => {
-        setPending(true);
-        const exit = await mark({
-          payload: { poNos: unprinted },
-          reactivityKeys: [purchasingKey],
+        const marked = await mark.run({ poNos: unprinted });
+        if (!marked) return;
+        // Keep these orders on screen: printed, they leave the "not printed" batch.
+        void navigate({
+          search: (prev) => ({ ...prev, nos: orders.map((o) => o.poNo).join(",") }),
+          replace: true,
         });
-        setPending(false);
-        if (Exit.isSuccess(exit)) {
-          // Keep these orders on screen: printed, they leave the "not printed" batch.
-          void navigate({
-            search: (prev) => ({ ...prev, nos: orders.map((o) => o.poNo).join(",") }),
-            replace: true,
-          });
-          const n = exit.value.marked;
-          toast.success(`${n} ${n === 1 ? "order" : "orders"} marked printed and locked`);
-          return;
-        }
-        toast.error("Couldn't mark them printed", { description: describeExit(exit) });
+        const n = marked.value.marked;
+        toast.success(`${n} ${n === 1 ? "order" : "orders"} marked printed and locked`);
       }}
     >
       <LockIcon />
@@ -322,7 +280,6 @@ function MarkPrintedButton({ orders }: { readonly orders: ReadonlyArray<Purchase
   );
 }
 
-/** Supplier and order dates for the batch, and whether to take orders already printed. */
 function BatchForm({ search }: { readonly search: PrintSearch }) {
   const navigate = Route.useNavigate();
   const id = useId();
@@ -354,24 +311,14 @@ function BatchForm({ search }: { readonly search: PrintSearch }) {
           anyLabel="Every supplier"
         />
       </Labelled>
-      <Labelled tight id={`${id}-from`} label="Ordered from">
-        <Input
-          id={`${id}-from`}
-          type="date"
-          data-shows-only
-          value={from}
-          onChange={(e) => setFrom(e.target.value)}
-        />
-      </Labelled>
-      <Labelled tight id={`${id}-to`} label="Ordered to">
-        <Input
-          id={`${id}-to`}
-          type="date"
-          data-shows-only
-          value={to}
-          onChange={(e) => setTo(e.target.value)}
-        />
-      </Labelled>
+      <LabelledInput
+        label="Ordered from"
+        type="date"
+        data-shows-only
+        value={from}
+        onValue={setFrom}
+      />
+      <LabelledInput label="Ordered to" type="date" data-shows-only value={to} onValue={setTo} />
       <div className="flex items-center gap-2 sm:col-span-3">
         <Checkbox
           id={`${id}-all`}

@@ -1,13 +1,13 @@
-import { useAtomSet, useAtomValue } from "@effect/atom-react";
+import { useAtomValue } from "@effect/atom-react";
 import type { BoardOrderKind, BoardOrderToPrint } from "@rl-one/domain";
 import { ClientOnly, createFileRoute, Link } from "@tanstack/react-router";
-import * as Exit from "effect/Exit";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
 import { CircleAlertIcon, LockIcon, PrinterIcon, Trash2Icon } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
 import { EmptyMessage, Page, PageHeader, Panel } from "@/components/app/page";
 import { type Column, DataTable } from "@/components/data-table";
+import { columnIf } from "@/components/data-table/column-if";
 import { CheckboxFilter, FilterBar, SelectFilter } from "@/components/filters";
 import { JobLink, PurchaseOrderLink, SupplierLink } from "@/components/links";
 import { fillColumn, OneLine } from "@/components/one-line";
@@ -16,9 +16,11 @@ import { Checkbox } from "@/components/ui/checkbox";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { useAccess } from "@/lib/access";
-import { describeCause, describeExit } from "@/lib/errors";
+import { describeCause } from "@/lib/errors";
 import { date, dateTime, formatInteger, formatNumber } from "@/lib/format";
+import { inToast } from "@/lib/in-toast";
 import { boolean, code, literal, searchParams } from "@/lib/search-params";
+import { useSave } from "@/lib/use-save";
 import {
   boardOrdersToPrintAtom,
   markPurchaseOrdersPrintedAtom,
@@ -26,12 +28,9 @@ import {
 } from "@/rpc/purchasing";
 
 /**
- * Print board orders (Trello card 67; OrderlineBOX Board Orders, Batch `PCKp005` and Select
- * `PCKp045`): the board POs raised and not yet printed or sent to the supplier, on two tabs,
- * stock board (stock sheets and re-orders) and job orders (board bought for jobs). Each PO
- * prints on its own, or several in one run: the ones ticked, the ones a filter shows (one
- * supplier, or raised by me), or the whole tab; printing it ("Mark printed", or recording
- * it sent) takes it off the tab. "Recently printed" shows the ones that went.
+ * The board POs raised and not yet printed or sent (the old system's Board Orders), stock board and
+ * job orders apart. Printing one ("Mark printed", or recording it sent) takes it off its tab;
+ * "Recently printed" shows the ones that went.
  */
 const TABS = ["stock", "job"] as const satisfies ReadonlyArray<BoardOrderKind>;
 
@@ -46,14 +45,8 @@ export const Route = createFileRoute("/_staff/purchasing/board-orders")({
 });
 
 const tabs: Record<BoardOrderKind, { readonly label: string; readonly empty: string }> = {
-  stock: {
-    label: "Stock board",
-    empty: "Every stock board order has been printed.",
-  },
-  job: {
-    label: "Job orders",
-    empty: "Every board order for a job has been printed.",
-  },
+  stock: { label: "Stock board", empty: "Every stock board order has been printed." },
+  job: { label: "Job orders", empty: "Every board order for a job has been printed." },
 };
 
 function PrintBoardOrdersPage() {
@@ -105,7 +98,6 @@ function PrintBoardOrdersPage() {
   );
 }
 
-/** How many orders wait to be printed on a tab. */
 function WaitingCount({ kind }: { readonly kind: BoardOrderKind }) {
   const result = useAtomValue(boardOrdersToPrintAtom({ kind, printed: false }));
   if (!AsyncResult.isSuccess(result)) return null;
@@ -131,6 +123,11 @@ function BoardOrderList({
   const { canCall } = useAccess();
   const canMark = canCall("markPurchaseOrdersPrinted");
   const { supplier, mine } = Route.useSearch();
+  const narrow = (patch: {
+    readonly printed?: boolean | undefined;
+    readonly supplier?: string | undefined;
+    readonly mine?: boolean | undefined;
+  }) => void navigate({ search: (prev) => ({ ...prev, ...patch }), replace: true });
   const all = AsyncResult.isSuccess(result) ? result.value : [];
   const rows = all.filter(
     (o) => (supplier === undefined || o.supplierCode === supplier) && (mine !== true || o.mine),
@@ -147,39 +144,30 @@ function BoardOrderList({
   const suppliers = [...new Map(all.map((o) => [o.supplierCode, o.supplierName] as const))].sort(
     (a, b) => a[1].localeCompare(b[1]),
   );
-  /** What the print button prints: the orders ticked, else all the list shows. */
-  const run =
+  const [runLabel, runSearch] =
     chosen.length > 0
-      ? { label: `Print selected (${formatInteger(chosen.length)})`, nos: chosen.join(",") }
+      ? [`Print selected (${formatInteger(chosen.length)})`, { nos: chosen.join(",") }]
       : mine === true
-        ? {
-            label: `Print these (${formatInteger(rows.length)})`,
-            nos: rows.map((o) => o.poNo).join(","),
-          }
+        ? [
+            `Print these (${formatInteger(rows.length)})`,
+            { nos: rows.map((o) => o.poNo).join(",") },
+          ]
         : supplier !== undefined
-          ? { label: `Print these (${formatInteger(rows.length)})`, supplier }
-          : { label: `Print all (${formatInteger(rows.length)})` };
-  const { label: runLabel, ...runSearch } = run;
+          ? [`Print these (${formatInteger(rows.length)})`, { supplier }]
+          : [`Print all (${formatInteger(rows.length)})`, {}];
   const toggle = (
     <div className="flex flex-wrap items-center gap-2">
-      <Button
-        variant={printed ? "outline" : "secondary"}
-        size="sm"
-        aria-pressed={!printed}
-        onClick={() => void navigate({ search: ({ printed: _p, ...rest }) => rest, replace: true })}
-      >
-        To print
-      </Button>
-      <Button
-        variant={printed ? "secondary" : "outline"}
-        size="sm"
-        aria-pressed={printed}
-        onClick={() =>
-          void navigate({ search: (prev) => ({ ...prev, printed: true }), replace: true })
-        }
-      >
-        Recently printed
-      </Button>
+      {[false, true].map((went) => (
+        <Button
+          key={String(went)}
+          variant={printed === went ? "secondary" : "outline"}
+          size="sm"
+          aria-pressed={printed === went}
+          onClick={() => narrow({ printed: went || undefined })}
+        >
+          {went ? "Recently printed" : "To print"}
+        </Button>
+      ))}
       {!printed && rows.length > 0 && (
         <Button size="sm" asChild>
           <Link to="/purchasing/print" search={{ kind, ...runSearch }}>
@@ -212,23 +200,12 @@ function BoardOrderList({
                   label="Supplier"
                   value={supplier}
                   options={suppliers}
-                  onChange={(next) =>
-                    void navigate({
-                      search: ({ supplier: _s, ...rest }) =>
-                        next === undefined ? rest : { ...rest, supplier: next },
-                      replace: true,
-                    })
-                  }
+                  onChange={(next) => narrow({ supplier: next })}
                 />
                 <CheckboxFilter
                   label="Raised by me"
                   checked={mine === true}
-                  onChange={(on) =>
-                    void navigate({
-                      search: ({ mine: _m, ...rest }) => (on ? { ...rest, mine: true } : rest),
-                      replace: true,
-                    })
-                  }
+                  onChange={(on) => narrow({ mine: on || undefined })}
                 />
               </FilterBar>
             )}
@@ -255,7 +232,6 @@ function BoardOrderList({
   );
 }
 
-/** Ticks the orders to print together; its heading ticks or clears the whole list. */
 const tickColumn = (
   rows: ReadonlyArray<BoardOrderToPrint>,
   chosen: ReadonlyArray<number>,
@@ -264,7 +240,7 @@ const tickColumn = (
   header: (
     <Checkbox
       aria-label="Select every order"
-      checked={chosen.length === 0 ? false : chosen.length === rows.length ? true : "indeterminate"}
+      checked={chosen.length > 0 && (chosen.length === rows.length || "indeterminate")}
       onCheckedChange={(v) =>
         tick(
           rows.map((o) => o.poNo),
@@ -310,24 +286,20 @@ const columnsFor = (
     cell: (o) => <OneLine text={o.createdByName} className="max-w-36" />,
     sort: (o) => o.createdByName,
   },
-  ...(kind === "job"
-    ? [
-        {
-          header: "Jobs",
-          cell: (o: BoardOrderToPrint) => (
-            <span data-whole="" className="space-x-2" title={o.jobNos.join(", ")}>
-              {o.jobNos.slice(0, 4).map((no) => (
-                <JobLink key={no} woNo={no} />
-              ))}
-              {o.jobNos.length > 4 && (
-                <span className="text-muted-foreground">+{o.jobNos.length - 4}</span>
-              )}
-            </span>
-          ),
-          priority: 2 as const,
-        },
-      ]
-    : []),
+  ...columnIf<BoardOrderToPrint>(kind === "job", {
+    header: "Jobs",
+    cell: (o) => (
+      <span data-whole="" className="space-x-2" title={o.jobNos.join(", ")}>
+        {o.jobNos.slice(0, 4).map((no) => (
+          <JobLink key={no} woNo={no} />
+        ))}
+        {o.jobNos.length > 4 && (
+          <span className="text-muted-foreground">+{o.jobNos.length - 4}</span>
+        )}
+      </span>
+    ),
+    priority: 2,
+  }),
   {
     header: "Lines",
     cell: (o) => formatInteger(o.lineCount),
@@ -344,21 +316,20 @@ const columnsFor = (
   },
   { header: "MSF", cell: (o) => formatNumber(o.msf), numeric: true, sort: (o) => o.msf },
   { header: "Due", cell: (o) => date(o.dueOn), sort: (o) => o.dueOn },
-  ...(printed
-    ? [
-        {
-          header: "Printed",
-          cell: (o: BoardOrderToPrint) => <span data-whole="">{dateTime(o.printedAt)}</span>,
-          sort: (o: BoardOrderToPrint) => o.printedAt?.getTime(),
-        },
-        {
-          header: "Printed by",
-          priority: 3 as const,
-          cell: (o: BoardOrderToPrint) => <OneLine text={o.printedByName} className="max-w-36" />,
-          sort: (o: BoardOrderToPrint) => o.printedByName,
-        },
-      ]
-    : []),
+  ...columnIf<BoardOrderToPrint>(
+    printed,
+    {
+      header: "Printed",
+      cell: (o) => <span data-whole="">{dateTime(o.printedAt)}</span>,
+      sort: (o) => o.printedAt?.getTime(),
+    },
+    {
+      header: "Printed by",
+      priority: 3,
+      cell: (o) => <OneLine text={o.printedByName} className="max-w-36" />,
+      sort: (o) => o.printedByName,
+    },
+  ),
   {
     header: "",
     cell: (o) => <OrderActions order={o} canMark={canMark && !printed} />,
@@ -373,8 +344,11 @@ function OrderActions({
   readonly order: BoardOrderToPrint;
   readonly canMark: boolean;
 }) {
-  const mark = useAtomSet(markPurchaseOrdersPrintedAtom, { mode: "promiseExit" });
-  const [pending, setPending] = useState(false);
+  const mark = useSave(
+    markPurchaseOrdersPrintedAtom,
+    [purchasingKey],
+    inToast("Couldn't mark it printed"),
+  );
   return (
     <span className="flex justify-end gap-2">
       <Button variant="outline" size="sm" asChild>
@@ -391,20 +365,12 @@ function OrderActions({
         <Button
           variant="ghost"
           size="sm"
-          disabled={pending}
+          disabled={mark.busy}
           aria-label={`Mark PO ${order.poNo} printed`}
           onClick={async () => {
-            setPending(true);
-            const exit = await mark({
-              payload: { poNos: [order.poNo] },
-              reactivityKeys: [purchasingKey],
-            });
-            setPending(false);
-            if (Exit.isSuccess(exit)) {
+            if (await mark.run({ poNos: [order.poNo] })) {
               toast.success(`PO ${order.poNo} marked printed and locked`);
-              return;
             }
-            toast.error("Couldn't mark it printed", { description: describeExit(exit) });
           }}
         >
           <LockIcon />

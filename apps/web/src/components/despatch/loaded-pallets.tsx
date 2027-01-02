@@ -10,7 +10,6 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { formatInteger, formatNumber } from "@/lib/format";
 
-/** An order line on a shipment, as far as its pallets go. */
 export interface LoadingLine {
   readonly salesOrderLineId: number;
   /** What ships of it from our stock: 0 for a line left behind, or sent by the supplier. */
@@ -19,7 +18,6 @@ export interface LoadingLine {
   readonly chosen: ReadonlyArray<PalletTake>;
 }
 
-/** What comes off which pallet for a line, and the pallets it could come off. */
 export interface LineLoad {
   readonly pallets: ReadonlyArray<LinePallet>;
   readonly takes: ReadonlyArray<PalletTake>;
@@ -48,8 +46,8 @@ export const loadsOf = (
 };
 
 /**
- * What the server is told was loaded: the pallets, once they come to the quantity. Before they are
- * known, or when stock is short, it is left out and the server says what is wrong.
+ * The pallets once they come to the quantity. Before that they are left out, and the server says
+ * what is wrong.
  */
 export const palletsToSend = (
   load: LineLoad | undefined,
@@ -60,9 +58,8 @@ export const palletsToSend = (
     : {};
 
 /**
- * The pallets a line's goods come off, in walking order, each with how many: the pick list's
- * until somebody says otherwise. Changing one changes the line's quantity, so a pallet that came
- * up short is recorded on that pallet. The rest of the item's pallets are a press away.
+ * In walking order, the pick list's until somebody says otherwise. Changing one changes the line's
+ * quantity, so a pallet that came up short is recorded on that pallet.
  */
 export function LoadedPallets({
   lineRef,
@@ -72,9 +69,7 @@ export function LoadedPallets({
 }: {
   readonly lineRef: string;
   readonly load: LineLoad;
-  /** The item is counted in whole ones. */
   readonly whole: boolean;
-  /** The pallets now loaded, and what they come to. */
   readonly onChange: (takes: ReadonlyArray<PalletTake>, quantity: number) => void;
 }) {
   const [all, setAll] = useState(false);

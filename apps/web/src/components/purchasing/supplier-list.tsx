@@ -14,7 +14,6 @@ export function SupplierList({
   readonly id: string;
   readonly value: ReadonlyArray<string>;
   readonly onChange: (codes: ReadonlyArray<string>) => void;
-  /** Not offered: already asked. */
   readonly without?: ReadonlyArray<string>;
   readonly most: number;
   readonly placeholder: string;
