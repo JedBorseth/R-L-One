@@ -1,6 +1,6 @@
 import { readFile } from "node:fs/promises";
-import { type APIRequestContext, expect, type Page, test } from "@playwright/test";
-import { STAFF_STATE } from "./auth.ts";
+import { type APIRequestContext, expect, type Locator, type Page, test } from "@playwright/test";
+import { pageAs, STAFF_STATE } from "./auth.ts";
 import { businessDaysFromToday } from "./dates.ts";
 import { brokenWords } from "./one-line.ts";
 import { newJob, rpc, testCode } from "./print-helpers.ts";
@@ -162,6 +162,155 @@ test("Purchase orders by supplier keeps the price and what came in beside a long
         })
         .toEqual({ missing: [], scrolls: false });
     });
+  }
+});
+
+/** Whether any of `cell`'s words are cut short. */
+const cutIn = (cell: Locator) =>
+  cell.evaluate((el) =>
+    [el, ...el.querySelectorAll<HTMLElement>("*:not(.sr-only)")].some(
+      (e) =>
+        e.clientWidth > 0 &&
+        getComputedStyle(e).overflowX === "hidden" &&
+        (e.scrollWidth > e.clientWidth + 1 || e.scrollHeight > e.clientHeight + 4),
+    ),
+  );
+
+/** The cell of `row` under the heading `name` of its list. */
+const cellUnder = async (page: Page, row: Locator, name: string) => {
+  const id = await page
+    .locator("main [data-fit] > table > thead")
+    .first()
+    .getByRole("columnheader", { name, exact: true })
+    .getAttribute("data-col");
+  return row.locator(`td[data-col="${id}"]`);
+};
+
+/** An order from a customer billed in US dollars, for a box whose description is mostly its size. */
+async function orderFor(
+  request: APIRequestContext,
+  {
+    name,
+    description,
+    dueOn,
+    site,
+  }: {
+    readonly name: string;
+    readonly description: string;
+    readonly dueOn: string;
+    readonly site?: { readonly name: string; readonly city: string };
+  },
+) {
+  const code = testCode();
+  await rpc(request, "createCustomer", { code, name: `ZZ ${code} ${name}`, currencyCode: "USD" });
+  const spec = await rpc<{ specNo: string }>(request, "createSpec", {
+    customerCode: code,
+    description,
+    customerRef: "ZZ Carton 4411",
+    length16ths: 746,
+    width16ths: 626,
+    depth16ths: 234,
+    palletQty: 250,
+  });
+  await rpc(request, "setSpecQtyBreaks", {
+    specNo: spec.specNo,
+    breaks: [{ quantity: 100, priceEach: 1.5 }],
+  });
+  await rpc(request, "setSpecStatus", { specNo: spec.specNo, status: "approved" });
+  const { order } = await rpc<{ order: { orderNo: number } }>(request, "createOrderFromSpec", {
+    specNo: spec.specNo,
+    quantity: 12_500,
+    price: 1.5,
+    dueOn,
+    customerPo: `PO-${code}`,
+  });
+  if (site) {
+    const { id } = await rpc<{ id: number }>(request, "createDeliveryAddress", {
+      customerCode: code,
+      name: site.name,
+      addressLines: ["9 ZZ Yard"],
+      city: site.city,
+    });
+    await rpc(request, "updateSalesOrder", { orderNo: order.orderNo, deliveryAddressId: id });
+  }
+  return { code, orderNo: order.orderNo };
+}
+
+test("Order schedule reads a box's size in full on a wide screen, beside a US dollar value", async ({
+  page,
+  request,
+}) => {
+  test.setTimeout(90_000);
+  const { code, orderNo } = await orderFor(request, {
+    name: "Corrugated",
+    description: "200C 46.625 × 39.125 × 14.625 in, ID",
+    dueOn: businessDaysFromToday(10),
+  });
+  await page.setViewportSize({ width: 1920, height: 900 });
+  await page.goto(`/order-lines?customer=${code}`);
+  const row = page.getByRole("row").filter({ hasText: String(orderNo) });
+  await expect(row).toContainText("USD", { timeout: 30_000 });
+  const description = await cellUnder(page, row, "Description");
+  await expect(description).toContainText("14.625 in, ID");
+  await expect.poll(() => cutIn(description)).toBe(false);
+  // Both currencies are on screen, one under the other.
+  await expect(row.getByText(/^\$18,750\.00 USD$/)).toBeVisible();
+  await expect(row.getByText(/^\(\$[\d,.]+ CAD\)$/)).toBeVisible();
+});
+
+test("Delivery schedule has the pallets on a laptop, beside a long town and name", async ({
+  page,
+  request,
+}) => {
+  test.setTimeout(90_000);
+  // A day no other test's order is due on, so the list is this one.
+  const dueOn = businessDaysFromToday(47);
+  const { orderNo } = await orderFor(request, {
+    name: LONG_NAME,
+    description: "200C 46.625 × 39 × 14.625",
+    dueOn,
+    site: { name: "ZZ Distribution Centre and Warehouse", city: "Fort St. John Heights" },
+  });
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.goto(`/trips/schedule?from=${dueOn}&to=${dueOn}`);
+  const row = page.getByRole("row").filter({ hasText: `${orderNo}/1` });
+  await expect(row).toBeVisible({ timeout: 30_000 });
+  await expect(page.getByRole("columnheader", { name: "Pallets", exact: true })).toBeVisible();
+  await expect(row.getByText("Fort St. John Heights")).toBeVisible();
+  for (const name of ["Pallets", "Description", "Where", "Trip"]) {
+    const cell = await cellUnder(page, row, name);
+    await expect.poll(() => cutIn(cell), name).toBe(false);
+  }
+  // The truck alone, and still the same button.
+  await expect(row.getByRole("button", { name: `Ship order ${orderNo}/1` })).toBeVisible();
+});
+
+test("Board decisions reads why a job was sent back in full, and whose job it is", async ({
+  browser,
+  request,
+}) => {
+  test.setTimeout(120_000);
+  const job = await jobToBuyFor(request);
+  const { id } = await rpc<{ id: number }>(request, "sendForBoardDecision", { woNo: job.woNo });
+  const note = "ZZ I do not see a docket for this one yet, is it coming today?";
+  await rpc(request, "returnBoardDecision", { id, note });
+  for (const role of ["manager", "production"] as const) {
+    const page = await pageAs(browser, [role]);
+    for (const view of ["returned", "recent"]) {
+      await page.goto(`/board-decisions?view=${view}`);
+      const row = page.getByRole("row", { name: `Board decision for job ${job.woNo}` });
+      await expect(row).toBeVisible({ timeout: 30_000 });
+      for (const width of [1280, 1366, 1920]) {
+        await test.step(`${role}, ${view}, ${width} wide`, async () => {
+          await page.setViewportSize({ width, height: 800 });
+          const notes = await cellUnder(page, row, "Notes and questions");
+          await expect(notes.getByText(`“${note}”`)).toBeVisible();
+          await expect.poll(() => cutIn(notes)).toBe(false);
+          await expect(row.getByRole("link", { name: job.name })).toBeVisible();
+        });
+      }
+    }
+    await page.context().close();
   }
 });
 
