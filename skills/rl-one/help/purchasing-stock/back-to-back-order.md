@@ -46,6 +46,8 @@ Purchasing → Purchase orders → **Back-to-back order**. Needs both `purchasin
 - With **Customer's delivery address**, the PO shows that address under **Deliver to** and
   prints it for the supplier (name and address; not the customer's phone number or contact),
   and the line can [ship direct from the supplier](../despatch-finance/ship-direct-from-supplier.md).
+- If the order moves to another address after the PO was sent, saving it says that the supplier has
+  the old one ([When a supplier delivers it](../sales/change-order-details.md#when-a-supplier-delivers-it)).
 - A PO entered to our works can be switched later: **Edit** on the PO, **Deliver to**
   ([Change or cancel a purchase order](change-or-cancel-a-po.md)).
 - Bought-in order lines entered on a normal sales order can be ordered later from

@@ -57,6 +57,7 @@ import {
 import { fillColumn, OneLine } from "@/components/one-line";
 import { ShippingWithoutPoWarning } from "@/components/orders/po-warnings";
 import { ShippingLeavesJobsOpen } from "@/components/production/job-left-open";
+import { useWarnOfOldAddress } from "@/components/purchasing/sent-to-old-address";
 import { Refusal } from "@/components/refusal";
 import { mutationErrorMessage } from "@/components/stock/rpc-errors";
 import { Button } from "@/components/ui/button";
@@ -301,6 +302,7 @@ export function CreateDespatchBody({
   const showFreight = canCall("proposeDespatchFreight");
   // One key per dialog: a double submit or a retry returns the despatch already made.
   const idempotencyKey = useMemo(() => crypto.randomUUID(), []);
+  const warnOfOldAddress = useWarnOfOldAddress();
   const mixedAddresses = new Set(rows.map((r) => r.line.deliveryAddressId)).size > 1;
   const deliveryAddressId = first?.line.deliveryAddressId ?? null;
   const addresses = customer?.deliveryAddresses ?? noAddresses;
@@ -514,6 +516,11 @@ export function CreateDespatchBody({
             ? invoiceRaised(exit.value.invoiceNo, canCall("issueInvoices"))
             : undefined,
         });
+        if (elsewhere) {
+          await warnOfOldAddress({
+            orderNos: [...new Set(kept.map((i) => rows[i]!.line.orderNo))],
+          });
+        }
         onCreated(exit.value.despatchNo);
       } else {
         setServerError(mutationErrorMessage(exit.cause));

@@ -188,7 +188,9 @@ export const ORDER_TOOLS: ReadonlyArray<McpTool> = [
       "clears it. When the order has pendingInvoiceNos (getSalesOrder), updatePendingInvoices true " +
       "puts the PO on those invoices too, where they have none or the old one: ask first. " +
       "deliveryAddressId is one of that customer's (listDeliveryAddresses), or null for " +
-      "the account address; prices don't change with it. specialInstructions replaces the whole text. " +
+      "the account address; prices don't change with it. After changing it, run " +
+      "listPurchaseOrdersSentToOldAddress (runLookup) with orderNos: each PO it lists is with a " +
+      "supplier who would deliver to the old address, so tell the person. specialInstructions replaces the whole text. " +
       "orderDate corrects the date it was placed, until any of it ships; the prices stay unless " +
       "repriceLines true puts the open lines on the prices on file at that date (not those typed, " +
       "rolled back or awaiting approval): ask first. " +

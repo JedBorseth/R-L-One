@@ -192,7 +192,9 @@ export const CUSTOMER_TOOLS: ReadonlyArray<McpTool> = [
       "fields given change, each replacing all that was there: to add to notes, read them with " +
       "getCustomer and send them back with the addition. null clears a code. moveFollowUps, " +
       "with a new repCode, gives the new rep the account's open follow-ups. creditStatus stops " +
-      "or frees every order of theirs: change it only when asked in so many words." +
+      "or frees every order of theirs: change it only when asked in so many words. After changing " +
+      "the name or address, run listPurchaseOrdersSentToOldAddress (runLookup) with customerCode: " +
+      "each PO it lists is with a supplier who has the old one, so tell the person." +
       CONFIRM,
     destructive: true,
     idempotent: true,
@@ -212,7 +214,10 @@ export const CUSTOMER_TOOLS: ReadonlyArray<McpTool> = [
     title: "Change a delivery address",
     description:
       "Changes a delivery address by its id (from listDeliveryAddresses); only the fields given " +
-      "change. active false retires it. Orders already going there show the new address." +
+      "change. active false retires it. Orders already going there show the new address. After " +
+      "changing where it is, run listPurchaseOrdersSentToOldAddress (runLookup) with " +
+      "deliveryAddressId: each PO it lists is with a supplier who has the old one, so tell the " +
+      "person." +
       CONFIRM,
     destructive: true,
     idempotent: true,

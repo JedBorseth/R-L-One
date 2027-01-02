@@ -70,6 +70,9 @@ Admin).
   (**Add** or **Change**). Something for one item only, like no overhang or a fixed pallet
   quantity, goes on that item's **Packing** instead ([An item's page](../estimating/item-page.md)),
   and something for one order only goes in that order's **Special instructions**.
+- **A supplier with the old address**: if you change the billing address and a PO already sent is
+  delivered straight there, a message names it ([what to
+  do](change-order-details.md#when-a-supplier-delivers-it)).
 - **Where goods ship**: to the default delivery address, else to the billing address. Change
   that on the [Delivery addresses](delivery-addresses.md) tab.
 - **Stage** shows beside the account type at the top of the record and under **Sales** on its

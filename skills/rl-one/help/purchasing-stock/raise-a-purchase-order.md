@@ -9,8 +9,9 @@ roles: [purchasing, manager, admin]
 
 Use **New PO** for things bought by hand: sundries (non-stocked items), stocked products
 (bought-in items received to stock), board stock sheets and tooling (steel dies and print
-plates). Board for a job comes from
-[Board to order](board-to-order.md), back-to-back orders from the
+plates). Board a job is short of comes from
+[Board to order](board-to-order.md) ([extra sheets for a remake](#extra-sheets-for-a-remake) are
+ordered here), back-to-back orders from the
 [back-to-back dialog](back-to-back-order.md), and rolls from [New roll PO](order-chipboard-rolls.md).
 
 ## Where
@@ -76,6 +77,14 @@ Admin).
      [Tooling to order and tooling POs](tooling-to-order.md).
 8. Click **Add line**. Repeat for each line. A quantity or price far above what was bought before, or a
    line over $250,000, asks **Is that right?** first ([what it asks about](../sales/enter-a-sales-order.md#is-that-right)).
+
+## Extra sheets for a remake
+
+A job that has its board already is not on Board to order, so order more for it here:
+
+1. **New PO**, type **Board (stock sheets)**, the supplier, then **Raise PO**.
+2. **Add line**: pick the board, type the **Sheets**, and put the job's number in **Job**.
+3. Press **Add line**. The sheets are for that job when they come in.
 
 ## Good to know
 

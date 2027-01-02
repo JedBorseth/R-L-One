@@ -550,6 +550,8 @@ export const RPC_PERMISSIONS = {
   raiseLineOrder: "purchasing.edit",
   recordOutworkSend: "purchasing.edit",
   listPurchaseOrders: "purchasing.view",
+  // A PO number and its supplier, for anyone who sees orders: whoever moves one is told of them.
+  listPurchaseOrdersSentToOldAddress: "orders.view",
   pagePurchaseOrders: "purchasing.view",
   listPurchaseOrderLines: "purchasing.view",
   pagePurchaseOrderLines: "purchasing.view",

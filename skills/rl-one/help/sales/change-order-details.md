@@ -38,7 +38,8 @@ the order's old one; another PO already there is left alone. On an issued invoic
    that day; otherwise they keep theirs. Prices typed by hand, rolled back or waiting for approval
    stay either way. The date can't change once any of the order has shipped, and the lines can't be
    re-priced once an invoice bills it.
-3. **Deliver to**: the account address or one of its delivery addresses.
+3. **Deliver to**: the account address or one of its delivery addresses. If a supplier is taking the
+   goods straight there, see [When a supplier delivers it](#when-a-supplier-delivers-it).
 4. **Ordered by**: which of the customer's [contacts](customer-contacts.md) placed it. It prints on
    the acknowledgement, and the [proof of delivery](../despatch-finance/email-proof-of-delivery.md)
    goes to them when the delivery address has no email.
@@ -88,13 +89,19 @@ its own price list. A line with a **Ship to** of its own stays where it is.
 
 Replaces amending the header and line details on Sales Order (`PCKt014`, `PCKt014a`).
 
-## Back-to-back orders
+## When a supplier delivers it
 
 When the order's supplier delivers straight to the customer (a back-to-back PO with **Deliver
 to** on **Customer's delivery address**), the PO goes wherever the order goes. Change **Deliver
-to** here and the PO shows and prints the new address; if the PO was already sent, tell
-purchasing so the supplier gets it again
-([Change or cancel a purchase order](../purchasing-stock/change-or-cancel-a-po.md)).
+to** here and the PO shows and prints the new address.
+
+If the PO was already sent, the supplier has the old address, and would take the goods there. Saving
+says so, **A supplier has the old address**, with the PO to open; press **OK** to close it. The order
+keeps a yellow line saying the same. Tell the supplier (or ask purchasing to), then
+[send the PO again or mark it as sent again](../purchasing-stock/send-a-purchase-order.md): the line
+goes. The same message comes when you change a line's **Ship to**, the order's customer, the
+[delivery address](delivery-addresses.md) itself or the customer's own address, or make a BOL that
+moves the order.
 
 ## Related
 

@@ -1,5 +1,6 @@
 import {
   CurrentUser,
+  type PrintedAddress,
   PurchasablePart,
   PurchaseFollowUp,
   PurchaseOrder,
@@ -53,16 +54,18 @@ export const blankOrder = (order: PurchaseOrder) =>
 
 /**
  * A purchase order as its reader may see it: costs blanked without `costs.view`, and the
- * customer's delivery address down to its name without `contacts.view` (docs/auth.md).
+ * customer's delivery address, now and as sent, down to its name without `contacts.view`
+ * (docs/auth.md).
  */
 export const orderFor = (user: StaffUser, order: PurchaseOrder): PurchaseOrder => {
   const priced = user.can("costs.view") ? order : blankOrder(order);
-  return priced.customerDeliveryAddress === null || seesContacts(user)
-    ? priced
-    : new PurchaseOrder({
-        ...priced,
-        customerDeliveryAddress: nameOnly(priced.customerDeliveryAddress),
-      });
+  if (seesContacts(user)) return priced;
+  const named = (address: PrintedAddress | null) => address && nameOnly(address);
+  return new PurchaseOrder({
+    ...priced,
+    customerDeliveryAddress: named(priced.customerDeliveryAddress),
+    supplierHasAddress: named(priced.supplierHasAddress),
+  });
 };
 
 /** `orderFor` the caller, for a handler's result. */

@@ -145,6 +145,7 @@ import { OutworkPanel } from "@/components/outwork/outwork-panel";
 import { RaiseOutworkDialog } from "@/components/outwork/raise-outwork-dialog";
 import { JobsLeftOpen } from "@/components/production/job-left-open";
 import { PoLineStatusBadge } from "@/components/purchasing/po-meta";
+import { SentToOldAddressNotice } from "@/components/purchasing/sent-to-old-address";
 import { StatusLinksPanel } from "@/components/status-links/status-links-panel";
 import { ToolingRepairNotices } from "@/components/tooling/tooling-repair";
 import { Badge } from "@/components/ui/badge";
@@ -419,6 +420,7 @@ function OrderDetail({ order }: { readonly order: SalesOrder }) {
       {order.status === "open" && (order.deliveryAddressId === null || address !== undefined) && (
         <TaxProblemNote customerCode={order.customerCode} address={address ?? null} on="order" />
       )}
+      <SentToOldAddressNotice orderNo={order.orderNo} />
       <UndeliveredNotice order={order} />
       <JobsLeftOpen orderNo={order.orderNo} customerName={order.customerName} />
       <OrderNextStep order={order} />

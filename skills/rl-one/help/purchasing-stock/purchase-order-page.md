@@ -21,7 +21,8 @@ Click a PO anywhere (the PO list, a supplier, a job, a GRN), or go to `/purchasi
   the supplier (linked), the type and the order date.
 - **Changed since sent** banner: something the supplier was sent (a quantity, price, date, address,
   note or charge) is different now. Send the PO again and mark it as sent. It stays until you do, or
-  until the PO asks for exactly what was sent again.
+  until the PO asks for exactly what was sent again. When the supplier delivers straight to the
+  customer and that address changed, it gives both: the one the supplier has, and the one it is now.
 - **Locked** banner: once printed or sent, "Printed … so it is locked: unlock it to change the
   order or its lines. Goods can still be received."
 - **Line … has no item**: a board PO for a customer order with a sheet line RL One can't find
@@ -103,7 +104,7 @@ outwork or back-to-back line also has **Send out**, to record work going out to 
 
 ## Good to know
 
-- Job board lines come from Board to order and back-to-back lines from the sales order, but any
+- Lines for board a job is short of come from Board to order and back-to-back lines from the sales order, but any
   line of any PO can be edited, completed or cancelled here.
 - Values and prices show only with `costs.view`. On a US dollar PO each has its Canadian figure
   beside it, at the PO's rate ([both currencies](../sales/orders-in-us-dollars.md#us-and-canadian-dollars-side-by-side)).

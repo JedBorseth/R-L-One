@@ -53,6 +53,17 @@ export const supplierOnTimeQuery = (today: string, supplierCode?: string) =>
 export const purchaseOrderAtom = (poNo: number) =>
   RlOneClient.query("getPurchaseOrder", { poNo }, { reactivityKeys: [purchasingKey] });
 
+/** The sent POs of a sales order whose supplier has an address the order has moved from. */
+export const ordersSentToOldAddressAtom = (orderNo: number) =>
+  RlOneClient.query(
+    "listPurchaseOrdersSentToOldAddress",
+    { orderNos: [orderNo] },
+    { reactivityKeys: [purchasingKey] },
+  );
+
+/** The same, asked once an address has been saved. */
+export const sentToOldAddressLookup = RlOneClient.lookup("listPurchaseOrdersSentToOldAddress");
+
 export const goodsReceiptsAtom = (poNo: number) =>
   RlOneClient.query("listGoodsReceipts", { poNo, limit: 500 }, { reactivityKeys: [purchasingKey] });
 

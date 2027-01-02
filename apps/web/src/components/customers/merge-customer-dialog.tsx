@@ -14,6 +14,7 @@ import { Loader2Icon, MergeIcon } from "lucide-react";
 import { useId, useState } from "react";
 import { toast } from "sonner";
 import { recodeCustomerRecents } from "@/components/app/recent-records";
+import { useWarnOfOldAddress } from "@/components/purchasing/sent-to-old-address";
 import { CustomerPicker } from "@/components/quotes/quote-header";
 import { Refusal } from "@/components/refusal";
 import { FormAlert } from "@/components/stock/form-alert";
@@ -128,6 +129,7 @@ function MergeFields({
     preview.value !== null &&
     preview.value.refusals.length === 0;
   const merge = useAtomSet(mergeCustomersMutation, { mode: "promiseExit" });
+  const warnOfOldAddress = useWarnOfOldAddress();
   const navigate = useNavigate();
   const { user } = useRouteContext({ from: "/_staff" });
 
@@ -143,6 +145,8 @@ function MergeFields({
     if (exit._tag === "Success") {
       recodeCustomerRecents(user.id, customer.code, exit.value.code);
       toast.success(`${customer.code} is merged into ${exit.value.code}`);
+      // An address with no name of its own goes by its account's.
+      await warnOfOldAddress({ customerCode: exit.value.code });
       onDone();
       await navigate({ to: "/customers/$code", params: { code: exit.value.code } });
       return;
