@@ -433,7 +433,7 @@ const readReorderRows = rowsOf({
   complete: Schema.Boolean,
   outside: Schema.Boolean,
   dueBackOn: Schema.NullOr(Schema.String),
-  /** Or work came back from its supplier. */
+  /** Production booked, or work back from its supplier. */
   booked: Schema.Boolean,
   /** Running, or stopped and not yet booked. */
   timed: Schema.Boolean,
@@ -848,7 +848,7 @@ export class WorksOrderRepo extends Context.Service<WorksOrderRepo>()(
         Effect.flatMap((woNo) => Effect.orDie(get(woNo))),
       );
 
-      /** The job is locked. */
+      /** The caller holds the job's lock. */
       const refuseChangedJob = Effect.fnUntraced(function* (input: {
         readonly woNo: number;
         readonly opened?: Readonly<Record<string, unknown>> | undefined;

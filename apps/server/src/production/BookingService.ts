@@ -159,7 +159,7 @@ const readCandidates = rowsOf({ id: Schema.Int, quantity: Schema.Number });
 const cents = (quantity: number) => Math.round(quantity * 100);
 
 const EPSILON = 0.000_001;
-/** On a date a browser gives as "now". */
+/** Clock drift allowed on a date a browser gives as "now". */
 export const FUTURE_SLACK_MS = 5 * 60_000;
 
 const figuresOf = (input: {
@@ -213,7 +213,7 @@ export class BookingService extends Context.Service<BookingService>()(
               Effect.map((rows) => rows[0]?.id),
             );
 
-      /** And its figures to the step's totals. */
+      /** Also adds its figures to the step's totals. */
       const addBooking = Effect.fnUntraced(function* (
         operationId: number,
         figures: ReturnType<typeof figuresOf>,
@@ -306,7 +306,7 @@ export class BookingService extends Context.Service<BookingService>()(
         return op;
       });
 
-      /** Nor of finished stock, before board is issued (P8). */
+      /** No booking, of finished stock either, before board is issued (P8). */
       const requireBoard = Effect.fn("BookingService.requireBoard")(function* (
         woNo: number,
         what: string,
@@ -365,7 +365,7 @@ export class BookingService extends Context.Service<BookingService>()(
             if (!op.handWork) {
               return yield* invalid("only hand work is booked by crew; book this machine's hours");
             }
-            // Not timed (P10): its hours come from the standard rate.
+            // The crew is not timed (P10): its hours come from the standard rate.
             if (hours > 0) {
               return yield* invalid("a crew booking takes no hours");
             }
@@ -414,13 +414,13 @@ export class BookingService extends Context.Service<BookingService>()(
           });
           yield* startJob(sql, op.woNo);
           if (input.materialIssueComplete === true) {
-            // None shows as still to issue (the old system's "Material issue complete").
+            // All its board is used: none shows as still to issue (the old system's "Material issue complete").
             yield* sql`
               UPDATE works_orders SET board_issue_completed_at = now()
               WHERE wo_no = ${op.woNo} AND board_issue_completed_at IS NULL
             `;
           }
-          // Questionnaire P8.
+          // Booking the last operation complete completes the job (questionnaire P8).
           const completes =
             input.completeOperation ??
             (op.last &&

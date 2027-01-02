@@ -21,7 +21,7 @@ import { NEXT_PLACE } from "./stepSql.ts";
 const decodeDailyTasks = Schema.decodeUnknownEffect(DailyTasks);
 const readUpcoming = rowsAs(UpcomingJob);
 
-/** For the sheet a new day's starts from. */
+/** How far back to look for the sheet a new day's starts from. */
 const LOOK_BACK_DAYS = 14;
 
 /** The planner's own paper: nothing on it changes the plan or the crew. */

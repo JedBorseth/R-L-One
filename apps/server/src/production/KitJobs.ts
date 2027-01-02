@@ -318,7 +318,7 @@ export class KitJobs extends Context.Service<KitJobs>()("rl-one/production/KitJo
       if (components.length === 0) return;
 
       for (const component of components) {
-        // Components too (go-live questionnaire Q5).
+        // Only approved and live items are ordered, components too (go-live questionnaire Q5).
         if (component.unusable !== null) {
           return yield* invalidState(
             component.specVersionId === null ? "Part" : "SpecVersion",
@@ -388,7 +388,7 @@ export class KitJobs extends Context.Service<KitJobs>()("rl-one/production/KitJo
           SELECT quantity::float8 AS quantity, due_on::text AS "dueOn"
           FROM works_orders WHERE wo_no = ${input.kitWoNo}
         `.pipe(readKitJobs);
-      // Nobody starts one between the plan and the change.
+      // Locked, so nobody starts one between the plan and the change.
       yield* sql`
           SELECT wo_no FROM works_orders WHERE kit_wo_no = ${input.kitWoNo} ORDER BY wo_no FOR UPDATE
         `.pipe(Effect.orDie);

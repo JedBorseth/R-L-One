@@ -48,7 +48,7 @@ const readReceiptPallets = rowsOf({
   despatched: Schema.Boolean,
 });
 
-/** Or one split off it. */
+/** Pallets a receipt made, or split off one. */
 const readAmendPallets = rowsOf({
   id: Schema.Int,
   splitOff: Schema.Boolean,

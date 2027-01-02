@@ -153,7 +153,7 @@ const printedBoard = (
   board: typeof BoardRow.Type,
   sheet: { readonly deckle: number; readonly chop: number; readonly numberUp: number },
   sheets: number,
-  /** When they are not these. */
+  /** The sheets bought, when they are not these. */
   bought?: { readonly sheets: number; readonly ft2: number },
 ) => {
   const ft2 = sheetFt2Of(sheet.deckle, sheet.chop);
@@ -190,7 +190,7 @@ const addressJson = (alias: string, key: string, name: string) => `
     'region', ${alias}.region, 'postcode', ${alias}.postcode, 'country', ${alias}.country,
     'phone', ${alias}.phone) END`;
 
-/** Of the die or plate design `v` names, unless it was retired. */
+/** `column` of the die or plate design `v` names, unless it was retired. */
 const toolOf = (kind: "die" | "plate", column: string) => `(
   SELECT ${column} FROM tooling t WHERE t.kind = '${kind}' AND t.condition <> 'retired'
     AND upper(t.number) = upper(btrim(v.${kind === "die" ? "die_ref" : "print_ref"})))`;
@@ -488,7 +488,7 @@ export class JobSheetRepo extends Context.Service<JobSheetRepo>()(
         const numberUp = Math.max(1, facts.numberOutDeckle * facts.numberOutChop);
         // 2 for a two-piece box.
         const piecesPerBox = Math.max(1, facts.piecesPerBox);
-        // How many sheets it takes is then not known.
+        // A partition with no pieces on file: its sheets are not known.
         const piecesUnknown = facts.gaps.includes("pieces");
         const sheetsRequired = piecesUnknown
           ? 0
@@ -573,7 +573,7 @@ export class JobSheetRepo extends Context.Service<JobSheetRepo>()(
             : 1);
         const innerSheets = Math.ceil((facts.quantity * facts.innerPieces) / innerUp);
 
-        // OrderlineBOX `dimwidth2`, `nodecal2`.
+        // A second component has a blank of its own (OrderlineBOX `dimwidth2`, `nodecal2`).
         const hasSecond = facts.blank2Width16ths > 0 && facts.blank2Length16ths > 0;
         const numberUp2 = Math.max(1, facts.numberOutDeckle2 * facts.numberOutChop2);
         const pieces2PerBox = Math.max(1, facts.pieces2PerBox);
