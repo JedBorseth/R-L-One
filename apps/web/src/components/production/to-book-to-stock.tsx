@@ -4,10 +4,7 @@ import { Button } from "@/components/ui/button";
 import { formatInteger } from "@/lib/format";
 import { JobNotice } from "./job-notice";
 
-/**
- * Says when goods the job made are not in stock yet, so a finished job does not drop out of
- * sight with its stock still on the floor.
- */
+/** So a finished job does not drop out of sight with its stock still on the floor. */
 export function ToBookToStock({
   job,
   onBook,

@@ -9,11 +9,9 @@ import { queryIf } from "@/rpc/allowed";
 import { jobSheetQuery } from "@/rpc/production";
 
 /**
- * The board the job needs, as its job sheet prints it: each board (the box's, a second
- * component's, a laminated box's inner sleeve) with its sheet, the sheets the quantity needs
- * and their MSF, so whoever decides between stock sheets and an order sees how much board it
- * is. A job decided onto stock sheets shows those sheets. Nothing for a job with no board, or
- * for staff who can't see the job sheet.
+ * The board the job needs, as its job sheet prints it, so whoever decides between stock sheets and
+ * an order sees how much board it is. Nothing for a job with no board, or for staff who can't see
+ * the job sheet.
  */
 export function JobBoardPanel({ woNo }: { readonly woNo: number }) {
   const result = useAtomValue(

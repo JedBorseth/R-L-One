@@ -15,7 +15,6 @@ import {
 import { formatInteger, formatNumber } from "@/lib/format";
 import { cn } from "@/lib/utils";
 
-/** One line of a pallet breakdown, as typed: so many pallets of so many each. */
 export interface PalletRow {
   readonly count: string;
   readonly perPallet: string;
@@ -61,13 +60,11 @@ export const expandRows = (rows: ReadonlyArray<PalletRow>): ReadonlyArray<number
       : Array.from({ length: values.count }, () => values.perPallet);
   });
 
-/** What goes on each pallet of a booking, and whether it adds up. */
 export type PalletSplit = ReturnType<typeof palletSplitOf>;
 
 /**
- * The pallet breakdown of a booking of `quantity`, given the lines someone typed (`own`, null
- * while they have typed none) and how to keep them: for a form that holds several breakdowns,
- * where {@link usePalletSplit} holds one.
+ * For a form that holds several breakdowns, where {@link usePalletSplit} holds one. `own` is null
+ * while nobody has typed a line.
  */
 export const palletSplitOf = (
   quantity: number,
@@ -95,16 +92,13 @@ export const palletSplitOf = (
   return {
     quantity,
     perPallet,
-    /** The breakdown as typed: number of pallets and quantity a pallet, line by line. */
     rows,
-    /** Each pallet's quantity, the lines expanded: what the server is sent. */
+    /** What the server is sent. */
     quantities,
     total,
-    /** The pallets add up to the quantity. */
     balanced,
     /** Every line is filled in, there are not too many pallets, and they add up. */
     valid: problem === null,
-    /** Why it is not valid, in words; null when it is. */
     problem,
     /** Someone typed lines of their own, so they no longer follow the quantity. */
     own: own !== null,
@@ -115,20 +109,15 @@ export const palletSplitOf = (
 };
 
 /**
- * The pallet breakdown of a booking of `quantity`: lines of so many pallets at so many each,
- * starting from full pallets of `perPallet` and a part pallet for the rest (gap 5.6), and
- * following the quantity until someone types a line of their own.
+ * Starts from full pallets of `perPallet` and a part pallet for the rest (gap 5.6), and follows
+ * the quantity until someone types a line of their own.
  */
 export function usePalletSplit(quantity: number, perPallet: number) {
   const [own, setOwn] = useState<ReadonlyArray<PalletRow> | null>(null);
   return palletSplitOf(quantity, perPallet, own, setOwn);
 }
 
-/**
- * The pallet breakdown, as the old system's Booking screen has it: a table of lines, each so
- * many pallets at so many a pallet, with its line total, and a total that must match the
- * quantity booked.
- */
+/** As the old system's Booking screen has it: the lines' total must match the quantity booked. */
 export function PalletQuantities({
   split,
   autoFocus = false,

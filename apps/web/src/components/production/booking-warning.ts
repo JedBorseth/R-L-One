@@ -1,8 +1,7 @@
 /**
  * Why the old system would refuse a booking on a step (PCKt003): its job sheet has not been
- * printed ("WORKS DOCUMENTS HAVE NOT BEEN PRINTED"), or nothing has reached the step from the
- * one before it ("OPERATION IS NOT LOADED"). RL One warns and books anyway, by the owner's
- * decision of 2026-12-18 (docs/departures.md, "Booking rules").
+ * printed, or nothing has reached it from the step before. RL One warns and books anyway, by the
+ * owner's decision of 2026-12-18 (docs/departures.md, "Booking rules").
  */
 export type BookingWarning = "sheet_not_printed" | "not_loaded";
 

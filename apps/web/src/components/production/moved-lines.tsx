@@ -32,9 +32,8 @@ const SHOWN = 8;
 const isStaffEmail = Schema.is(StaffEmail);
 
 /**
- * The panel is a third to all of the page, whatever its lines say, so the columns are shares of it
- * that add up to 100% at each width (`table-fixed`): long text is cut short, with all of it in the
- * tooltip, and never widens the table.
+ * Shares of the panel, which is a third to all of the page: they add up to 100% at each width
+ * (`table-fixed`), so long text is cut short and never widens the table.
  */
 const columns = [
   ["Order", "w-[21%] @2xl:w-[22%] @5xl:w-[15%]"],
@@ -43,9 +42,7 @@ const columns = [
   ["Next step", "w-[13%] @2xl:w-[16%] @5xl:w-[20%]"],
   ["Customer told", "w-[26%] @2xl:w-[21%] @5xl:w-[29%]"],
 ];
-/** Closer columns while the panel is narrow. */
 const cell = "overflow-hidden px-1 @2xl:px-2";
-/** As wide as its column. */
 const whole = "max-w-none text-left";
 /** A note after a value, only where the column has room for it. */
 const noteWhenWide = "text-muted-foreground ml-2 hidden text-xs @2xl:inline";
@@ -63,8 +60,8 @@ const stepText = (line: BriefMovedLine) =>
   [line.nextStep, line.ownerName ?? line.owner ?? ""].filter((t) => t !== "").join(" · ");
 
 /**
- * Order lines given a later date than promised, made here or not: why, whether the customer has
- * been told and whom to tell, what happens next and whose job it is.
+ * Order lines given a later date than promised: why, who is to be told, what happens next and
+ * whose job it is.
  */
 export function MovedLines({ list }: { readonly list: NonNullable<JobsAtRisk["moved"]> }) {
   const [all, setAll] = useState(false);

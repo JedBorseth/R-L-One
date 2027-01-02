@@ -37,10 +37,9 @@ import {
 } from "@/rpc/roll-stock";
 
 /**
- * The roll a job is sheeted off (Trello card 99, docs/roll-stock.md "Planning a job's roll").
- * The planner picks a roll of the job's grade in stock, starting with the width that wastes
- * least, and the linear feet fill in from the sheet size and quantity. The feet are held on the
- * roll until the run is booked, which takes them off. Nothing for a job not on a roll grade.
+ * The roll a job is sheeted off (Trello card 99, docs/roll-stock.md "Planning a job's roll"), the
+ * width that wastes least first. The feet are held on the roll until the run is booked, which
+ * takes them off. Nothing for a job not on a roll grade.
  */
 
 const problemText: Record<JobRollProblem, string> = {
@@ -118,7 +117,6 @@ export function JobRollPanel({
   const result = useAtomValue(queryIf(canCall("jobRolls"), () => jobRollsAtom(woNo)));
   const canPlan = canCall("planJobRoll") && isOutstanding(status);
   const remove = useAtomSet(removeJobRollAtom, { mode: "promiseExit" });
-  /** The dialog: a plan to change, "add" for another roll, or closed. */
   const [picking, setPicking] = useState<JobRollPlan | "add" | null>(null);
   const job = AsyncResult.isSuccess(result) ? result.value : null;
   if (!job || (!job.onRoll && job.used.length === 0)) return null;
@@ -256,14 +254,12 @@ export function JobRollPanel({
   );
 }
 
-/** Pick a job's roll, or change one, with the feet worked out and the set-up waste. */
 function PickRollForm({
   job,
   plan,
   onDone,
 }: {
   readonly job: JobRolls;
-  /** Changing this plan; null adds a roll. */
   readonly plan: JobRollPlan | null;
   readonly onDone: () => void;
 }) {
@@ -287,9 +283,8 @@ function PickRollForm({
   const wasteFt = parseFeet(waste);
   const chosen = choices.find((c) => c.palletId === palletId) ?? null;
 
-  // The feet worked out for the roll chosen, after the other rolls planned (as the server
-  // works them out: rolls already used come first, the first carries the set-up waste, the last
-  // takes the rest).
+  // After the other rolls planned, as the server works them out: rolls already used come first, the
+  // first carries the set-up waste, the last takes the rest.
   const worked = useMemo(() => {
     if (!chosen || !job.sheetWidthIn || !job.sheetLengthIn) return null;
     const mine = { widthIn: chosen.widthIn, availableLinFt: chosen.freeLinFt, linFt: null };

@@ -37,15 +37,10 @@ import {
 import { FormDialog, type JobDialogProps, JobLine } from "./job-dialog";
 import { describeFailure } from "./status";
 
-/**
- * Putting a job's mistakes right from its page: reopening a complete job, editing the job,
- * correcting a booking and returning board issued to it.
- */
+/** Putting a job's mistakes right from its page. */
 
 /** Rounds away float noise in quantities and hours (both kept to 2 decimals). */
 const round2 = (value: number) => Math.round(value * 100) / 100;
-
-/* Reopen ------------------------------------------------------------------------------------- */
 
 /** "Reopen job": a complete job back in progress, to book overs or put a mistake right. */
 export function ReopenJobDialog({ job, ...dialog }: JobDialogProps) {
@@ -92,8 +87,6 @@ export function ReopenJobDialog({ job, ...dialog }: JobDialogProps) {
   );
 }
 
-/* Edit job ----------------------------------------------------------------------------------- */
-
 /** A job for more than this is a slipped digit; customer requests stop here too. */
 export const MAX_JOB_QUANTITY = 10_000_000;
 
@@ -130,7 +123,6 @@ const jobValues = (job: WorksOrder): EditJobValues => ({
   specialRequirements: job.specialRequirements,
 });
 
-/** "Edit job": its quantity, due date, notes and special requirements. */
 export const EditJobDialog = ({ job, ...dialog }: JobDialogProps) => (
   <FormDialog {...dialog} className="sm:max-w-[520px]">
     {(close) => <EditJobForm job={job} onDone={close} />}
@@ -209,8 +201,6 @@ function EditJobForm({ job, onDone }: { readonly job: WorksOrder; readonly onDon
     </FormFrame>
   );
 }
-
-/* Edit booking ------------------------------------------------------------------------------- */
 
 const nonNegative = (message: string) =>
   Schema.UndefinedOr(
@@ -294,10 +284,7 @@ export const correctionDoubt = (
   );
 };
 
-/**
- * "Edit booking": the figures a booking should have had. The difference is booked as a
- * correction, so the original stays on record.
- */
+/** The difference is booked as a correction, so the original stays on record. */
 export function EditBookingDialog({
   job,
   booking,
@@ -409,8 +396,6 @@ function EditBookingForm({
     </FormFrame>
   );
 }
-
-/* Return to stock ---------------------------------------------------------------------------- */
 
 /** "Return to stock": board issued to the job goes back to stock (onto the pallet it came off). */
 export function ReturnIssueDialog({

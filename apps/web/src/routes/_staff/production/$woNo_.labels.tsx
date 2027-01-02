@@ -9,13 +9,12 @@ import { onlyParams } from "@/lib/search-params";
 import { useTouchScreen } from "@/lib/touch-screen";
 
 /**
- * A job's pallet labels, one to a letter page, outside the job page's layout. The options
- * live in the link, so a run can be reprinted from it: `?blind=1` prints them without RL
- * Packaging's name for goods shipped anonymously; `address` prints RL Packaging's (`company`)
- * or the customer's (`customer`) address; `ahead=1` prints labels before production from a
- * number of labels and a pallet quantity; `pallets` picks the pallets to label (a booking's);
- * `blankAddress=1` leaves a line to write the delivery address in; `supplier` is the purchase
- * order of a supplier label. `from=floor` comes from a machine's tablet, and goes back to it.
+ * The options live in the link, so a run can be reprinted from it: `blind=1` leaves out RL
+ * Packaging's name for goods shipped anonymously; `address` prints RL Packaging's (`company`) or
+ * the customer's (`customer`); `ahead=1` prints labels before production; `pallets` picks the
+ * pallets (a booking's); `blankAddress=1` leaves a line to write the delivery address in;
+ * `supplier` is the purchase order of a supplier label. `from=floor` goes back to the machine's
+ * tablet.
  */
 interface PalletLabelsSearch {
   readonly blind?: boolean;
@@ -24,7 +23,6 @@ interface PalletLabelsSearch {
   /** Pallet ids, comma separated. */
   readonly pallets?: string;
   readonly blankAddress?: boolean;
-  /** The PO number of a supplier label. */
   readonly supplier?: number;
   readonly from?: "floor";
 }

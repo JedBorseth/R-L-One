@@ -37,7 +37,6 @@ const NewDateDialog = openedLater(() =>
 
 const SHOWN = 5;
 
-/** A late job, or a late order line nobody is making, as both lists show it. */
 interface RiskRow {
   readonly key: string;
   readonly link: ReactNode;
@@ -122,7 +121,6 @@ const lineRow = (line: BriefLateLine): RiskRow => ({
   daysLate: line.daysLate,
 });
 
-/** Jobs and lines in one list, latest first, and how many there are of both. */
 const listOf = (
   jobs: { readonly count: number },
   jobRows: ReadonlyArray<RiskRow>,
@@ -133,12 +131,10 @@ const listOf = (
 });
 
 /**
- * Jobs that will be late as planned, while there is time to do something, and those that already
- * are, each with the order lines nobody is making (bought, or made and not shipped), then every
- * job planned to run before its board or outside work is in, then every
- * order line due later than promised, made here or not: the operations brief's own lists
- * (`jobsAtRisk`), so the screen and Claude agree.
- * `quiet` shows nothing while there are none (Planning).
+ * Jobs that will be late as planned, or are; jobs planned to run before their board or outside
+ * work is in; and order lines due later than promised: the operations brief's own lists
+ * (`jobsAtRisk`), so the screen and Claude agree. `quiet` shows nothing while there are none
+ * (Planning).
  */
 export function AtRiskPanel({
   today = todayIso(),
@@ -236,7 +232,6 @@ function RiskList({
   readonly title: string;
   readonly empty: string;
   readonly list: { readonly count: number; readonly rows: ReadonlyArray<RiskRow> };
-  /** What the column that says where the job or order is holds. */
   readonly heading: string;
 }) {
   const [all, setAll] = useState(false);

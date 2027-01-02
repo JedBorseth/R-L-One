@@ -1,9 +1,8 @@
 import { qty } from "@/lib/format";
 
 /**
- * "Operation complete" on the office screens that book production: the booking dialog, stopping
- * a timer, and batch bookings. Most bookings finish the step, so the box is ticked until
- * somebody says otherwise; a partial run unticks it.
+ * "Operation complete" on the office screens that book production. Most bookings finish the step,
+ * so the box is ticked until somebody says otherwise.
  */
 
 /** Null until somebody sets the box by hand; from then on their choice stands. */
@@ -20,8 +19,8 @@ const EPSILON = 0.0005;
 const shortBy = (op: Progress, goodQty: number) => op.plannedQty - op.bookedQty - goodQty;
 
 /**
- * Whether the box is ticked. Left alone it follows the good quantity: with none (time only,
- * scrap only, a setup or downtime timer) nothing was finished, so it is not.
+ * Left alone it follows the good quantity: with none (time only, scrap only, a setup or downtime
+ * timer) nothing was finished.
  */
 export const isComplete = (chosen: ChosenComplete, goodQty: number) => chosen ?? goodQty > 0;
 
@@ -34,10 +33,9 @@ export const shortOfPlan = (op: Progress, goodQty: number): string | null => {
 };
 
 /**
- * What the booking sends. A box set by hand is sent as it stands, so unticking keeps the step
- * open even at its planned quantity. Left alone, a last step that reaches its plan is left to
- * the server, which completes it and remembers that it completed itself: a correction that
- * takes it back below the plan then reopens the job.
+ * A box set by hand is sent as it stands, so unticking keeps the step open even at its planned
+ * quantity. Left alone, a last step that reaches its plan is left to the server, which remembers
+ * that it completed itself: a correction that takes it back below the plan then reopens the job.
  */
 export const completePayload = (
   chosen: ChosenComplete,
@@ -51,8 +49,7 @@ export const completePayload = (
 
 /**
  * The steps before `op` that could have been run together with it: still open, for the same
- * quantity (the same good count fits each), and booked the same way (a crew's work asks how many
- * people, a machine's doesn't).
+ * quantity, and booked the same way (a crew's work asks how many people, a machine's doesn't).
  */
 export const runTogetherWith = <
   Op extends { readonly seq: number; readonly plannedQty: number; readonly handWork: boolean },

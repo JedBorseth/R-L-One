@@ -25,9 +25,8 @@ import {
 import { isOutstanding } from "./status";
 
 /**
- * The customer's own sheets for a labour-only job (docs/departures.md, "A customer's own sheets
- * are received against the job"): what has come in, and Receive sheets. Nothing goes into stock.
- * Not shown for a job that runs on our board.
+ * docs/departures.md, "A customer's own sheets are received against the job". Nothing goes into
+ * stock.
  */
 export function JobCustomerSheetsPanel({ job }: { readonly job: WorksOrder }) {
   const { canCall } = useAccess();

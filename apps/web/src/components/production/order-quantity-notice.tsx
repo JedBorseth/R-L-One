@@ -4,10 +4,7 @@ import { Button } from "@/components/ui/button";
 import { qty } from "@/lib/format";
 import { JobNotice } from "./job-notice";
 
-/**
- * The order line takes another quantity since the job was raised, and the job still makes the
- * first one: a job that has started is not resized with its line, so somebody decides here.
- */
+/** A job that has started is not resized with its order line, so somebody decides here. */
 export function OrderQuantityNotice({
   job,
   onEdit,

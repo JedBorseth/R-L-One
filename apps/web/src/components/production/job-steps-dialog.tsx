@@ -20,9 +20,8 @@ import { describeFailure } from "./status";
 import { stepOf } from "./steps-to-item";
 
 /**
- * Giving a job with no steps its whole route in one save: press the machines in the order the
- * work goes through them. The same steps can go on the item, so its next orders have them, and
- * on the item's other jobs that have none.
+ * Giving a job with no steps its whole route in one save. The same steps can go on the item, so
+ * its next orders have them, and on the item's other jobs that have none.
  */
 
 interface JobRef {
@@ -46,7 +45,6 @@ export function JobStepsDialog({
   job,
   onClose,
 }: {
-  /** The job to give steps; null closes the dialog. */
   readonly job: JobRef | null;
   readonly onClose: () => void;
 }) {

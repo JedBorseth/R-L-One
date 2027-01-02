@@ -33,9 +33,8 @@ import { PalletQuantities, usePalletSplit } from "./pallet-quantities";
 import { describeFailure } from "./status";
 
 /**
- * Why booking `quantity` more needs a reason: more than the job has made, or nothing made or
- * issued on a job with no route. Null when it needs none. `madeNow` is good being booked off
- * the last step in the same booking.
+ * More than the job has made, or nothing made or issued on a job with no route. Null when it needs
+ * no reason. `madeNow` is good being booked off the last step in the same booking.
  */
 export const stockWarning = (job: WorksOrder, quantity: number, madeNow = 0): string | null => {
   if (quantity <= 0) return null;
@@ -53,7 +52,6 @@ export const stockWarning = (job: WorksOrder, quantity: number, madeNow = 0): st
     : `That is ${formatInteger(quantity - Math.max(waiting, 0))} more than the job has made (${formatInteger(made)} made, ${formatInteger(job.bookedToStockQty)} already in stock).`;
 };
 
-/** "Book to stock" on a job: finished goods off the job into stock, on pallets. */
 export const BookToStockDialog = ({
   job,
   className,
@@ -88,11 +86,8 @@ const readPrintLabels = () => {
 
 /** A booking that is still to happen, counted as if it had: the stock goes in after it. */
 export interface StockBookingContext {
-  /** Good booked off the last step in the same booking. */
   readonly madeNow: number;
-  /** Scrap booked in the same booking. */
   readonly scrapNow: number;
-  /** The same booking completes the job's last step. */
   readonly finishesLastStep: boolean;
 }
 
@@ -110,15 +105,14 @@ const factsAfter = (facts: JobCheckFacts, now: StockBookingContext): JobCheckFac
       });
 
 /**
- * A booking of finished goods to stock, as typed: the quantity, its pallet breakdown, the
- * warehouse and stock location, labels, and the close-out checks. Shared by Book to stock and
- * the booking dialog, which books a last step and its stock in one go.
+ * A booking of finished goods to stock, as typed. Shared by Book to stock and the booking dialog,
+ * which books a last step and its stock in one go.
  */
 export type StockBooking = ReturnType<typeof useStockBooking>;
 
 /**
- * The state of a stock booking on `job`. The quantity starts at what the job has made and not
- * booked to stock (with `now`'s good), and follows it until someone types their own.
+ * The quantity starts at what the job has made and not booked to stock (with `now`'s good), and
+ * follows it until someone types their own.
  */
 export function useStockBooking(
   job: WorksOrder,
@@ -128,8 +122,7 @@ export function useStockBooking(
 ) {
   const waiting = Math.max(0, job.madeQty + now.madeNow - job.bookedToStockQty);
   const [ownQuantity, setOwnQuantity] = useState<string | null>(null);
-  // Opened straight after a booking, the job may still be refetching: until someone types a
-  // quantity, it follows what is waiting.
+  // Opened straight after a booking, the job may still be refetching.
   const quantityText = ownQuantity ?? (waiting > 0 ? String(waiting) : "");
   const [reason, setReason] = useState("");
   // Starts at the user's default location, else the default cost centre's; empty is the main
@@ -167,8 +160,8 @@ export function useStockBooking(
   const qty = toNumber(quantityText);
   // Pallets follow the quantity until someone types one of their own.
   const split = usePalletSplit(qty, job.palletQty);
-  // The last of the job when it takes all that was made, and the run is over: its last step is
-  // done or made the job's quantity. Whoever books can say otherwise.
+  // It takes all that was made, and the run is over: its last step is done or made the job's
+  // quantity. Whoever books can say otherwise.
   const final =
     ownFinal ??
     (facts !== null &&
@@ -187,7 +180,6 @@ export function useStockBooking(
           lastOffInitials: initials,
         })),
   ];
-  /** Why it can't be booked as it is; null when it can. */
   const problem =
     quantityText.trim() !== "" && !Number.isInteger(Number(quantityText))
       ? "Enter a whole number: part of a box can't go into stock."
@@ -216,7 +208,6 @@ export function useStockBooking(
     setReason,
     warnings,
     problem,
-    /** What the server is sent, less the idempotency key and notes. */
     payload: (): Omit<BookToStockInput, "idempotencyKey" | "notes"> => ({
       woNo: job.woNo,
       quantity: qty,
@@ -239,8 +230,8 @@ export function useStockBooking(
 }
 
 /**
- * After a stock booking: says so, and opens its pallet labels when "Print pallet labels" is
- * ticked (else offers them on the toast). From the shop floor, the labels go back to the machine.
+ * Opens the pallet labels when "Print pallet labels" is ticked, else offers them on the toast.
+ * From the shop floor, the labels go back to the machine.
  */
 export function useStockBooked(floor = false) {
   const navigate = useNavigate();
@@ -263,13 +254,9 @@ export function useStockBooked(floor = false) {
   };
 }
 
-/** "1 pallet", "4 pallets". */
 export const palletCount = (n: number) => `${formatInteger(n)} ${n === 1 ? "pallet" : "pallets"}`;
 
-/**
- * The fields of a stock booking, in the old system's order: quantity, pallet breakdown, the
- * last-of-the-job checks, warehouse, stock location and pallet labels.
- */
+/** In the old system's order. */
 export function StockBookingFields({
   stock,
   quantityLabel = "Quantity",

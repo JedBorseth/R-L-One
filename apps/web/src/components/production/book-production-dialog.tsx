@@ -97,12 +97,11 @@ export const BookProductionDialog = ({
   onLastStepFinished,
   ...dialog
 }: JobDialogProps & {
-  /** Preselect this operation. */
   readonly operationId: number | null;
   /**
-   * Given, the job's goods go to stock: booking its last operation complete books them to stock
-   * in the same Book (the old system's Booking screen). Called after a booking that finishes
-   * the last operation without them, which is then time to book them.
+   * Given, the job's goods go to stock: booking its last operation complete books them in the same
+   * Book. Called after a booking that finishes the last operation without them, which is then time
+   * to book them.
    */
   readonly onLastStepFinished?: (() => void) | undefined;
 }) => (
@@ -132,15 +131,14 @@ function BookProductionForm({
   /** The job's goods go to stock: the last operation booked complete books them too. */
   readonly toStock: boolean;
   /**
-   * `finishedLast`: the booking finished the job's last operation with goods made and did not
-   * book them to stock.
+   * `finishedLast`: the booking finished the job's last operation with goods made and did not book
+   * them to stock.
    */
   readonly onDone: (finishedLast?: boolean) => void;
 }) {
   const book = useAtomSet(bookProductionAtom, { mode: "promiseExit" });
   const bookTogether = useAtomSet(bookProductionBatchAtom, { mode: "promiseExit" });
   const { canCall } = useAccess();
-  /** Earlier steps ticked as run together with the one booked. */
   const [together, setTogether] = useState<ReadonlySet<number>>(new Set());
   const bookWithStock = useAtomSet(bookProductionToStockAtom, { mode: "promiseExit" });
   const stockBooked = useStockBooked();
@@ -312,8 +310,8 @@ function BookProductionForm({
     },
   });
 
-  // The book-to-stock half: the last operation booked complete on a job whose goods go to
-  // stock books them in the same Book, as the old system's Booking screen does on Update.
+  // The last operation booked complete on a job whose goods go to stock books them in the same
+  // Book, as the old system's Booking screen does on Update.
   const values = useStore(form.store, (s) => s.values);
   const op = opOf(values.operationId);
   const crew = op?.handWork ?? false;
@@ -359,8 +357,8 @@ function BookProductionForm({
         }),
         countOver({
           step: op,
-          // Of the earlier steps, the one whose count reached this step: a box in two
-          // pieces has steps of the other piece too.
+          // Of the earlier steps, the one whose count reached this step: a box in two pieces has
+          // steps of the other piece too.
           route: job.operations.filter((o) => o.seq >= op.seq || o.bookedQty === op.loadedQty),
           facts: checkFacts,
           ...counted,

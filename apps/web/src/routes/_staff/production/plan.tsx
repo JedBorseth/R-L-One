@@ -35,10 +35,8 @@ import { useToday } from "@/lib/today";
 import { productionPlanQuery } from "@/rpc/production-plan";
 
 /**
- * The Production Plan (OrderlineBOX PCKe026, Planning > Production Planning): every job due
- * by a date with its order line, route and board. "Board in stock" and "Board short" are the
- * material availability view: the jobs that can run now, and those waiting for board. Customer
- * and Sales order narrow it to one account or one order (its `custcode` and `FindOrder`).
+ * The Production Plan (OrderlineBOX PCKe026, Planning > Production Planning): every job due by a
+ * date. "Board in stock" and "Board short" are its material availability view.
  */
 
 const boardFilters = ["in_stock", "short"] as const;
@@ -51,7 +49,6 @@ const planSearch = searchParams({
   board: literal(boardFilters),
   /** Only this customer's jobs; an account code that is all digits arrives as a number. */
   customer: code,
-  /** Only the jobs made for this sales order. */
   order: number,
   /** Only jobs whose current machine is this one ("outwork": at a supplier); may be all digits. */
   machine: code,
@@ -122,7 +119,6 @@ const columns: ReadonlyArray<ReportColumn<Row>> = [
         "—"
       ),
   },
-  // The board column's flag says it too.
   {
     header: "Board in",
     priority: 2,

@@ -5,8 +5,8 @@ import { sampleText } from "./job-sample";
 import { shownStep, stepCount, stepStatus } from "./job-step-text";
 
 /**
- * A machine's outstanding jobs (OrderlineBOX PCKt036, Jobs By Machine) in words, for the
- * Bookings screen, its printed list and its CSV, so all three say the same.
+ * A machine's outstanding jobs (OrderlineBOX PCKt036, Jobs By Machine) in words, so the Bookings
+ * screen, its printed list and its CSV say the same.
  */
 
 /** Whether an operation could be booked as OrderlineBOX has it, and why not. */

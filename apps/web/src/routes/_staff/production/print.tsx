@@ -13,9 +13,8 @@ import { given } from "@/lib/given";
 import { onlyParams } from "@/lib/search-params";
 
 /**
- * Several job sheets in one print run, one page each (Print all on outstanding job
- * sheets): `/production/print?wos=30014601,30014602`. With `order=300146`, an order's Print all
- * job sheets: in the order given, and the print dialog opens by itself.
+ * Several job sheets in one print run: `/production/print?wos=30014601,30014602`. With
+ * `order=300146`, an order's Print all job sheets: the print dialog opens by itself.
  */
 
 interface JobSheetsSearch {

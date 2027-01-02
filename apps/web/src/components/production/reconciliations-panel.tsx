@@ -19,7 +19,6 @@ import { describePartNo } from "@/lib/units";
 import { queryIf } from "@/rpc/allowed";
 import { jobCloseOutsQuery } from "@/rpc/close-out";
 
-/** The job's reconciliations, newest first; nothing when it has none. */
 export function ReconciliationsPanel({ woNo }: { readonly woNo: number }) {
   const { canCall } = useAccess();
   const result = useAtomValue(queryIf(canCall("listJobCloseOuts"), () => jobCloseOutsQuery(woNo)));

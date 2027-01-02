@@ -4,9 +4,8 @@ import { formatDate, formatInteger } from "@/lib/format";
 import { cn } from "@/lib/utils";
 
 /**
- * A job's board as the planning screens show it (`JobBoard` from the server): the grade, the
- * stock and where it is, and OrderlineBOX's material flag, a tick when the board the job still
- * needs is here and a cross when it is short.
+ * A job's board as the planning screens show it (`JobBoard`), with OrderlineBOX's material flag: a
+ * tick when the board the job still needs is here and a cross when it is short.
  */
 
 /** "ECT 32 C" or the stock sheet's part number. */
@@ -14,8 +13,7 @@ export const boardGradeText = (board: JobBoard): string =>
   boardName(board.grade, board.fluteCode) || board.partNo || "Board";
 
 /**
- * "In: WHSE, BAY2" / "550 in stock: WHSE" / "550 in stock, promised to other jobs" /
- * "PO 4211 due 12/18/26" / "To order".
+ * "In: WHSE, BAY2" / "550 in stock, promised to other jobs" / "PO 4211 due 12/18/26" / "To order".
  */
 export const boardWhereText = (board: JobBoard): string => {
   const where = board.locations.length > 0 ? `: ${board.locations.join(", ")}` : "";
@@ -40,7 +38,6 @@ export const boardWhereText = (board: JobBoard): string => {
   return "To order";
 };
 
-/** One line: grade, then where it is. */
 export const boardSummaryText = (board: JobBoard): string =>
   `${boardGradeText(board)} · ${boardWhereText(board)}`;
 

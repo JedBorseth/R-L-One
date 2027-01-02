@@ -40,8 +40,8 @@ const ReceiptDialog = ({
 );
 
 /**
- * Reverse a stock receipt: its stock comes back off the pallets it made. The server refuses
- * once any of them has been despatched, moved or split, and says so here.
+ * The stock comes back off the pallets it made. The server refuses once any of them has been
+ * despatched, moved or split.
  */
 export const ReverseReceiptDialog = (props: ReceiptDialogProps) => (
   <ReceiptDialog {...props} form={ReverseFields} />
@@ -89,17 +89,17 @@ function ReverseFields({ receipt, woNo, onDone }: FieldsProps) {
 }
 
 /**
- * Amend a stock receipt (OrderlineBOX's amend of a BTS booking): the quantity it should have
- * put into stock. Less comes off its pallets from the first on; more goes on its last pallet
- * still in stock. The server refuses when its pallets no longer hold what is to come off.
+ * OrderlineBOX's amend of a BTS booking. Less comes off its pallets from the first on; more goes
+ * on its last pallet still in stock. The server refuses when its pallets no longer hold what is to
+ * come off.
  */
 export const AmendReceiptDialog = (props: ReceiptDialogProps) => (
   <ReceiptDialog {...props} form={AmendFields} />
 );
 
 /**
- * Why an amended receipt looks wrong, or null: it would put more into stock than the job has
- * made, or, where what it made can't be read, far more than the receipt had.
+ * It would put more into stock than the job has made, or, where that can't be read, far more than
+ * the receipt had. Null when it looks right.
  */
 export const amendDoubt = (
   receipt: Pick<JobReceipt, "netQuantity" | "quantity">,

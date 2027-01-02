@@ -225,7 +225,7 @@ function JobLoader({ woNo }: { readonly woNo: number }) {
   const { canCall } = useAccess();
   const result = useAtomValue(worksOrderQuery(woNo));
   // What puts a notice above the steps, read with the job: arriving after it, a notice would push
-  // the steps down from under the pointer, and an open menu or calendar off the screen.
+  // the steps down from under the pointer, and an open menu off the screen.
   const sheet = useAtomValue(queryIf(canCall("getJobSheet"), () => jobSheetQuery(woNo)));
   const suggestions = useAtomValue(
     queryIf(canCall("acceptPlanSuggestions"), () => planSuggestionsQuery(woNo)),
@@ -410,8 +410,7 @@ function JobDetail({ job }: { readonly job: WorksOrder }) {
     canSendForBoardDecision(user.permissions) && outstanding && noneIssued && bought === undefined;
   const canOpenItem = job.specNo !== null && canCall("getSpec");
 
-  // The header shows what this job is likely to need now, the next step as the main button; the
-  // rest is under More.
+  // The next step is the main button; the rest is under More.
   const needsBoard = job.needsBoard && job.boardIssuedQty < (job.boardRequiredQty ?? 1);
   const stockWaiting = isKitJob ? kit.readyQty > 0 : job.madeQty > job.bookedToStockQty;
   const toClose = shippedInFull(job) || needsCloseOut(job);
@@ -1084,7 +1083,6 @@ function LabelsButton({
   children,
 }: {
   readonly woNo: number;
-  /** For pallets not made yet. */
   readonly ahead?: boolean;
   readonly children: ReactNode;
 }) {
@@ -1102,7 +1100,6 @@ function LabelsButton({
   );
 }
 
-/** What the job has cost so far, for staff who can see costs. */
 function CostsPanel({
   costs,
   quantity,
@@ -1147,10 +1144,7 @@ function CostsPanel({
   );
 }
 
-/**
- * What the job sells for against what it was quoted to cost and what it has cost, for staff who
- * see both prices and costs (docs/departures.md, "Job margin and gross profit by job").
- */
+/** docs/departures.md, "Job margin and gross profit by job". */
 function MarginPanel({
   margin,
   finished,
@@ -1162,7 +1156,6 @@ function MarginPanel({
   readonly finished: boolean;
   /** Other jobs make part of the order line: their costs are in the actual cost. */
   readonly split: boolean;
-  /** Material booked to this job alone. */
   readonly material: number | undefined;
 }) {
   const { sales, soldQty, shipped } = margin;
@@ -1230,10 +1223,7 @@ const PLANNED_FROM: Record<NonNullable<JobBoardCosting["plannedFrom"]>, string> 
   stock: "the stock sheets chosen for the job",
 };
 
-/**
- * The board the job is costed with, planned against issued, and what that makes its finished
- * stock cost (docs/departures.md, "Board issued costs the job").
- */
+/** docs/departures.md, "Board issued costs the job". */
 function BoardCostingFacts({
   board,
   toStock,
@@ -1308,10 +1298,8 @@ function BoardCostingFacts({
 }
 
 /**
- * The job's header facts, laid out as the old system's Job Status screen: the item on the left,
- * the customer and board on the right, then the job's quantity, due date, order and job sheet.
- * Sizes are in inches. The item's style, size, board and closure come from the job sheet, for
- * staff who may read it.
+ * Laid out as the old system's Job Status screen. The item's style, size, board and closure come
+ * from the job sheet, for staff who may read it.
  */
 function JobFacts({ job }: { readonly job: WorksOrder }) {
   const { canCall } = useAccess();
@@ -1424,7 +1412,6 @@ function JobFacts({ job }: { readonly job: WorksOrder }) {
   );
 }
 
-/** The item and its customer as the job sheet has them: style, size, board, closure. */
 function SheetFacts({ job }: { readonly job: WorksOrder }) {
   const result = useAtomValue(jobSheetQuery(job.woNo));
   const sheet = AsyncResult.isSuccess(result) ? result.value : null;

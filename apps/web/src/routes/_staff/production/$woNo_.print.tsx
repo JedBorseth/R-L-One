@@ -8,9 +8,9 @@ import { recordNo } from "@/lib/record-no";
 import { onlyParams } from "@/lib/search-params";
 
 /**
- * One job's job sheet, ready to print. The `_` keeps it out of the job page's layout so it
- * prints on its own; `?docket=` picks another docket layout. `?from=floor` comes from the shop
- * floor's Print job sheet button: it prints at once and goes back to the machine.
+ * One job's job sheet. The `_` keeps it out of the job page's layout so it prints on its own;
+ * `?docket=` picks another docket layout. `?from=floor` (the shop floor's button) prints at once
+ * and goes back to the machine.
  */
 
 interface JobSheetSearch {

@@ -36,11 +36,9 @@ import { FormDialog, type JobDialogProps } from "./job-dialog";
 import { stepsToPlan } from "./job-rules";
 import { describeFailure } from "./status";
 
-/** Re-planning a job's dates and cancelling it from the job's page (OrderlineBOX `PCKt024`). */
-
 /**
- * "Re-plan dates": every step still to do, in order, back from the due date or from a start day.
- * It says which steps go where before it is saved, and Undo puts them back.
+ * Every step still to do, in order, back from the due date or from a start day. It says which
+ * steps go where before it is saved, and Undo puts them back.
  */
 export const ReplanJobDialog = ({ job, ...dialog }: JobDialogProps) => (
   <FormDialog {...dialog} className="sm:max-w-[520px]">
@@ -48,7 +46,6 @@ export const ReplanJobDialog = ({ job, ...dialog }: JobDialogProps) => (
   </FormDialog>
 );
 
-/** One of the two ways to re-plan, and what it does. */
 const Way = ({
   id,
   value,
@@ -98,7 +95,6 @@ function ReplanForm({ job, onDone }: { readonly job: WorksOrder; readonly onDone
   const current = JSON.stringify(settled) === JSON.stringify(valid ? payload : null);
   const shifts = current && AsyncResult.isSuccess(result) ? (result.value ?? undefined) : undefined;
   const failed = current && AsyncResult.isFailure(result);
-  /** The job's days as the re-plan leaves them. */
   const days = shifts
     ? steps
         .map((o) => shifts.find((s) => s.operationId === o.id)?.to ?? o.plannedOn)
@@ -214,9 +210,9 @@ function ReplanForm({ job, onDone }: { readonly job: WorksOrder; readonly onDone
 }
 
 /**
- * "Cancel job": takes a job nobody has worked on off production and planning. Board held for
- * it goes back to free stock. Board still on order for it is shown once the server names it
- * (`BoardOnOrder`), to cancel with the job or to keep as free stock.
+ * Takes a job nobody has worked on off production. Board held for it goes back to free stock;
+ * board still on order is shown once the server names it (`BoardOnOrder`), to cancel with the job
+ * or to keep as free stock.
  */
 export function CancelJobDialog({
   job,

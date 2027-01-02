@@ -29,16 +29,11 @@ import { jobFitOf, machineCheck, misfitSentence } from "./machine-fit";
 import { describeFailure } from "./status";
 
 /**
- * Changing a job's route: add an operation (ours or a supplier's), move one to another machine or
- * another place in the order, change its operation, setup, speed and crew, or remove one. The
- * server holds the rules (open job, no bookings on the step, nothing booked after an insert);
- * the screen only offers what those rules allow.
+ * Changing a job's route. The server holds the rules (open job, no bookings on the step, nothing
+ * booked after an insert); the screen only offers what those rules allow.
  */
 
-/**
- * The sequence for a step inserted after `prev` (null: at the start) and before `next`.
- * Ten after the previous step when that is free, otherwise the midpoint.
- */
+/** Ten after the previous step (null: at the start) when that is free, otherwise the midpoint. */
 export const insertSeq = (prev: number | null, next: number | null): number | null => {
   const from = prev ?? 0;
   const step = from + 10;
@@ -53,12 +48,11 @@ interface Position {
   readonly seq: number;
 }
 
-/** Who does a step: the supplier's work, or our machine. */
 const placeOf = (op: JobOperation) => op.outsideProcess ?? op.outsideProcessCode ?? op.machineCode;
 
 /**
- * Where a new step can go: after the last step that has started (bookings or complete), since
- * the server refuses an insert before a step with bookings.
+ * After the last step that has started, since the server refuses an insert before a step with
+ * bookings.
  */
 export const insertPositions = (job: WorksOrder): ReadonlyArray<Position> => {
   const ops = sorted(job.operations);
@@ -108,7 +102,6 @@ const MachinesFailed = () => (
 
 interface StepDialogProps {
   readonly job: WorksOrder;
-  /** The step it is about; null closes the dialog. */
   readonly operation: JobOperation | null;
   readonly onOpenChange: (open: boolean) => void;
 }
@@ -131,9 +124,8 @@ const StepDialog = ({
 );
 
 /**
- * The machine tolerance check (OrderlineBOX's "Outside machine tolerances, use X?"): when the
- * job is outside the chosen machine's limits, says how and offers the machines it fits. Staff
- * can still go ahead with the machine they chose.
+ * OrderlineBOX's "Outside machine tolerances, use X?". Staff can still go ahead with the machine
+ * they chose.
  */
 function ToleranceCheck({
   job,
@@ -187,10 +179,6 @@ function ToleranceCheck({
 
 const required = (message: string) => Schema.String.check(Schema.isMinLength(1, { message }));
 
-// ---------------------------------------------------------------------------------------
-// Add a machine
-
-/** The select's value for a step done on our own machine. */
 const IN_HOUSE = "in-house";
 
 const AddFormSchema = Schema.Struct({
@@ -323,9 +311,6 @@ function AddOperationForm({
   );
 }
 
-// ---------------------------------------------------------------------------------------
-// Change a step's machine
-
 const ChangeFormSchema = Schema.Struct({ machineCode: required("Choose a machine") });
 
 export const ChangeMachineDialog = (props: StepDialogProps) => (
@@ -430,8 +415,8 @@ function ChangeMachineForm({ job, operation, onDone }: StepFormProps) {
 }
 
 /**
- * The new machine does other work than the one the step is on (a slitter's step put on a
- * guillotine): allowed, as the planner may know better, but said, since Planning refuses it.
+ * Allowed, as the planner may know better, but said, since Planning refuses it (a slitter's step
+ * put on a guillotine).
  */
 function OtherWorkWarning({
   from,
@@ -461,10 +446,6 @@ function OtherWorkWarning({
   );
 }
 
-// ---------------------------------------------------------------------------------------
-// Change a step's operation, setup, speed and crew
-
-/** The select's value for a step with no operation code. */
 const NO_OPERATION = "__none";
 
 const whole = (what: string) =>
@@ -516,8 +497,8 @@ function SomeoneMovedIt({
 }
 
 /**
- * A step's own operation code, setup, run speed and crew (OrderlineBOX's Maintain Works
- * Operation, PCKt001ejx). Planned days stay where they are; the hours follow the new figures.
+ * OrderlineBOX's Maintain Works Operation (PCKt001ejx). Planned days stay where they are; the
+ * hours follow the new figures.
  */
 export const EditStepDialog = (props: StepDialogProps) => (
   <StepDialog {...props} form={EditStepForm} />
@@ -548,7 +529,6 @@ function EditStepFields({
   onRestart,
   onDone,
 }: StepFormProps & {
-  /** Typed already, over the step's own figures. */
   readonly typed: TypedStep;
   /** Begins again on the machine the step is on now, with these typed over its figures. */
   readonly onRestart: (typed: TypedStep) => void;
@@ -557,8 +537,8 @@ function EditStepFields({
   const { machines } = useMachines();
   const codes = AsyncResult.getOrElse(useAtomValue(operationCodesAtom), () => []);
   const machine = machines.find((m) => m.code === operation.machineCode);
-  // A supplier's operation is set with "Send to a supplier": choosing one here would send the
-  // step out. The step's own code stays in the list whatever it is.
+  // A supplier's operation is set with "Send to a supplier": choosing one here would send the step
+  // out. The step's own code stays in the list whatever it is.
   const operationOptions = [
     { value: NO_OPERATION, label: "None" },
     ...(operation.operationCode !== null && !codes.some((c) => c.code === operation.operationCode)
@@ -608,8 +588,8 @@ function EditStepFields({
   const values = useStore(form.store, (s) => s.values);
   const [machineOpened] = useState(operation.machineCode);
   const nowOn = operation.machineCode === machineOpened ? null : operation.machineCode;
-  // Held on the step as it was while it is on another machine: that one's own setup and speed are
-  // not a change someone made to these.
+  // Held while the step is on another machine: that one's own setup and speed are not a change
+  // someone made to these.
   const [record, setRecord] = useState(operation);
   if (nowOn === null && record !== operation) setRecord(operation);
   const shared = useSharedEdit({
@@ -686,9 +666,6 @@ function EditStepFields({
     </FormFrame>
   );
 }
-
-// ---------------------------------------------------------------------------------------
-// Remove a step
 
 export function RemoveOperationDialog({ job, operation, onOpenChange }: StepDialogProps) {
   const remove = useSave(deleteJobOperationAtom, [productionKey], describeFailure);

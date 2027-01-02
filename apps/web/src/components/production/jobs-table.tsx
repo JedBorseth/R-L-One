@@ -48,7 +48,6 @@ const dash = <span className="text-muted-foreground">—</span>;
 const toBook = (job: WorksOrderSummary) =>
   job.sample === null ? Math.max(0, job.madeQty - job.bookedToStockQty) : 0;
 
-/** The order line the job is for, or what else it is made for. */
 function OrderCell({ job }: { readonly job: WorksOrderSummary }) {
   const canOpen = useAccess().canCall("getSalesOrder");
   if (job.orderNo === null) {
@@ -112,7 +111,6 @@ const columns = columnHelper.columns([
         {info.getValue()}
       </OneLine>
     ),
-    // Shares the room left with "Waiting for".
   }),
   columnHelper.accessor("customerRef", {
     ...titled("Customer ref", { priority: 3 }),
@@ -221,15 +219,12 @@ const columns = columnHelper.columns([
   }),
 ]);
 
-/** Jobs picked on the list, for one print run of their job sheets. */
 export interface JobPicking {
   readonly picked: ReadonlySet<number>;
   readonly onChange: (next: ReadonlySet<number>) => void;
-  /** No more can be picked than this. */
   readonly max: number;
 }
 
-/** A first column of checkboxes to pick jobs. */
 const pickColumn = (picking: JobPicking) =>
   columnHelper.display({
     id: "pick",

@@ -16,8 +16,8 @@ import { describeFailure } from "./status";
 import { toldAs } from "./told-as";
 
 /**
- * Says when the job's steps are not the item's, so the next order would come with the item's old
- * ones, and saves the job's to the item. Nothing for a job whose steps are the item's.
+ * The next order would come with the item's old steps, so this offers to save the job's to the
+ * item. Nothing while they are the same.
  */
 export function StepsToItem({ job }: { readonly job: WorksOrder }) {
   const { can, canCall } = useAccess();
@@ -103,9 +103,8 @@ export const routeKey = (ops: ReadonlyArray<RouteStep>) =>
     .join(" ");
 
 /**
- * How a job's steps differ from its item's when the machines are the same, which the list of
- * machines can't show: "JLP does PRT on this job and PLN on the item." Null when the machines
- * differ, and the two lists say it.
+ * How steps differ when the machines are the same, which the list of machines can't show: "JLP
+ * does PRT on this job and PLN on the item." Null when the machines differ.
  */
 export const stepsDiffer = (
   item: ReadonlyArray<RouteStep>,

@@ -90,8 +90,8 @@ interface PlanFormProps {
 }
 
 /**
- * What opens on a step's planned date. It scrolls in the room it has, so Save is never off the
- * screen, nor when a notice loads and pushes the cell off it (`useOnScreenAnchor`).
+ * Scrolls in the room it has, so Save is never off the screen, nor when a notice loads and pushes
+ * the cell off it (`useOnScreenAnchor`).
  */
 export function PlanStepPopover({ open, ...form }: PlanFormProps & { readonly open: boolean }) {
   return (
@@ -159,7 +159,6 @@ function PlanForm({ job, op, ops, onDone }: PlanFormProps) {
       ? []
       : dayWarnings(job, op, day, today, loadOf.get(day), landsOn(loadOf, day), board);
 
-  // Where they would go, said before anything is saved.
   const preview = useAtomValue(
     queryIf(asking && day !== null && canCall("previewPlanMoves"), () =>
       planMovesPreviewQuery([{ operationId: op.id, plannedOn: day as IsoDate }]),

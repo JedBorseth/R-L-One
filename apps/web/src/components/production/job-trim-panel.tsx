@@ -55,9 +55,8 @@ const jobTrimBoard = (job: WorksOrder): JobTrimBoard => {
 };
 
 /**
- * A job's trim (docs/departures.md, "Trim is reused at $0"): the board POs its sheets came
- * from, rack trim it used (uncounted, with the PO on the load tag) and leftovers moved to trim
- * from it. Used rack trim counts as the job having its board.
+ * A job's trim (docs/departures.md, "Trim is reused at $0"). Used rack trim counts as the job
+ * having its board.
  */
 export function JobTrimPanel({ job }: { readonly job: WorksOrder }) {
   const { canCall } = useAccess();

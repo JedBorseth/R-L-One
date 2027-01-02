@@ -16,8 +16,8 @@ import { shippedInFull } from "./job-rules";
 import { describeFailure } from "./status";
 
 /**
- * Why completing an outstanding job is probably a slip: the server then asks for a reason. A
- * job completed before its board is issued could take no board or stock after.
+ * Why completing a job is probably a slip: the server then asks for a reason. A job completed
+ * before its board is issued could take no board or stock after.
  */
 export const completionProblems = (job: WorksOrder): ReadonlyArray<string> =>
   job.status === "complete" || job.status === "cancelled"

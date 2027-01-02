@@ -59,8 +59,8 @@ function Operator({
 }
 
 /**
- * What the button on a row does, when its table offers one. Not in the columns, which would be made
- * again, and every cell with them, for another function.
+ * What the button on a row does. Not in the columns, which would be made again, and every cell
+ * with them, for another function.
  */
 const RowAct = createContext<((row: never) => void) | null>(null);
 
@@ -104,7 +104,6 @@ interface ListProps<T> {
   readonly empty: string;
 }
 
-/** One of the lists on a job's page. */
 function JobTable<T extends { readonly id: number } | { readonly palletId: number }>({
   rows,
   columns,
@@ -221,7 +220,6 @@ const bookingColumns = bookingHelper.columns([
   bookingHelper.accessor((r) => r.operatorCode ?? r.correctedBy ?? "", {
     id: "operator",
     ...titled("Operator", { priority: 1 }),
-    // How many were on the crew is the next column's.
     cell: ({ row: { original: b } }) =>
       b.operatorCode === null ? (
         b.correctedBy ? (
@@ -286,7 +284,6 @@ export function BookingsTable({
   onEdit,
   empty,
 }: ListProps<ProductionBooking> & {
-  /** Offers Edit on each booking (not on corrections). */
   readonly onEdit?: ((booking: ProductionBooking) => void) | undefined;
 }) {
   // Only hand work is booked by crew: the column is left out on every other job.
@@ -379,7 +376,6 @@ export function MaterialIssuesTable({
   onReturn,
   empty,
 }: ListProps<MaterialIssue> & {
-  /** Offers Return on each issue with something left to return. */
   readonly onReturn?: ((issue: MaterialIssue) => void) | undefined;
 }) {
   return (
@@ -388,7 +384,6 @@ export function MaterialIssuesTable({
 }
 
 interface PalletRow extends WorksOrderPallet {
-  /** Where it went when the job closed. */
   readonly cleared: JobLeftover["disposition"] | undefined;
 }
 
@@ -443,9 +438,7 @@ export function PalletsTable({
   empty,
   onSplit,
 }: ListProps<WorksOrderPallet> & {
-  /** Marks pallets cleared when the job closed. */
   readonly leftovers: ReadonlyArray<JobLeftover>;
-  /** Offers Split on each pallet with more than one box on it. */
   readonly onSplit?: ((pallet: { palletId: number; quantity: number }) => void) | undefined;
 }) {
   const cleared = new Map(leftovers.map((l) => [l.palletId, l.disposition]));
@@ -600,7 +593,6 @@ const receiptColumnsFor = (
       : []),
   ]);
 
-/** The job's stock receipts, newest first, with Reverse for staff who may. */
 export function ReceiptsTable({
   rows,
   woNo,

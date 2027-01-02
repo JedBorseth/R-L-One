@@ -98,7 +98,6 @@ interface StatusColumn {
   readonly shown?: boolean;
 }
 
-/** One fact a column, in order, so each step is one line. */
 const statusColumns = (
   job: Readonly<
     Record<"outside" | "suggested" | "startLate" | "late" | "turns" | "completed", boolean>
@@ -127,8 +126,7 @@ const statusColumns = (
     { id: "scrap", label: "Scrap", align: "right" },
     { id: "status", label: "Status" },
     { id: "late", label: "Late", priority: 1, shown: job.late },
-    // Never left out, as Late is: which step is next is said nowhere else, while a late step's
-    // planned date is red and the page says that the job is late.
+    // Never left out, as Late is: which step is next is said nowhere else.
     { id: "turn", label: "Turn", shown: job.turns },
     { id: "completed", label: "Completed", priority: 3, shown: job.completed },
     { id: "done", label: "Done", align: "center" },
@@ -137,12 +135,10 @@ const statusColumns = (
   return columns.filter((c) => c.shown !== false);
 };
 
-/** The job's columns, those left out to fit the screen too. */
 const Columns = createContext<ReadonlyArray<StatusColumn>>([]);
 
 const alignClass = { right: "text-right", center: "text-center" } as const;
 
-/** A cell of column `col`; nothing where the job has no such column. */
 function Cell({ col, className, ...props }: { readonly col: string } & ComponentProps<"td">) {
   const column = useContext(Columns).find((c) => c.id === col);
   if (!column) return null;
@@ -155,7 +151,6 @@ function Cell({ col, className, ...props }: { readonly col: string } & Component
   );
 }
 
-/** A button that keeps its row to one line's height. */
 const RowButton = (button: Pick<ComponentProps<typeof Button>, "onClick" | "children">) => (
   <Button
     variant="outline"
@@ -168,8 +163,8 @@ const RowButton = (button: Pick<ComponentProps<typeof Button>, "onClick" | "chil
 const dash = <span className="text-muted-foreground">—</span>;
 
 /**
- * What a row is, and a note on it, cut short to the room the other columns leave (its own width
- * doesn't count: `contain`) with the whole of it in the tooltip.
+ * Cut short to the room the other columns leave (its own width doesn't count: `contain`), with the
+ * whole of it in the tooltip.
  */
 function StepName({
   name,
@@ -211,12 +206,10 @@ function NameCell(props: ComponentProps<typeof StepName>) {
 const qty = (v: number) => (v === 0 ? "—" : formatInteger(v));
 
 /**
- * The job as the old system's Job Status table (PCKt024): material in, one row per operation,
- * then book to stock, each with its planned, loaded and booked quantities and whether it is
- * done. Material and stock are not routing steps (they are `issueMaterial` and `bookToStock`),
- * so the first and last rows are drawn from the job's totals. A step a supplier does shows its
- * process in place of its machine, with its supplier, purchase order and when it is due back.
- * Each row is one line: what doesn't fit the screen is left out by column, and shown on request.
+ * The job as the old system's Job Status table (PCKt024): material in, one row per operation, then
+ * book to stock. Material and stock are not routing steps, so the first and last rows are drawn
+ * from the job's totals. Each row is one line: what doesn't fit is left out by column, and shown
+ * on request.
  */
 export function JobStatusTable({
   job,
@@ -235,7 +228,6 @@ export function JobStatusTable({
   outwork,
 }: {
   readonly job: WorksOrder;
-  /** The job's outwork, one item per purchase order or step still to order. */
   readonly outwork: ReadonlyArray<OutworkItem>;
   readonly onBook: (op: JobOperation) => void;
   readonly onIssue: () => void;
@@ -245,7 +237,6 @@ export function JobStatusTable({
   /** How the job's stock is booked: "Book to stock", or "Assemble kits" on a kit job. */
   readonly stockLabel: string;
   readonly onChangeMachine: (op: JobOperation) => void;
-  /** Opens the step's operation, setup, speed and crew for editing. */
   readonly onEditStep: (op: JobOperation) => void;
   readonly onRemove: (op: JobOperation) => void;
   readonly onSendOutside: (op: JobOperation) => void;
@@ -264,7 +255,6 @@ export function JobStatusTable({
   const canOpenPo = canCall("getPurchaseOrder");
   /** Suggested days are only offered to staff who can plan on them. */
   const canPlan = open && canCall("acceptPlanSuggestions");
-  /** Staff who can plan pick each step's day from its Planned cell. */
   const canPlanDates = open && canCall("planOperation");
   const canReorder = open && canCall("reorderJobOperations");
   const movableFrom = canReorder ? firstMovable(ops, outwork) : ops.length;
@@ -460,7 +450,7 @@ export function JobStatusTable({
           {formatInteger(op.plannedQty)}
         </Cell>
         {/* OrderlineBOX's loading: printing the sheet loads the first step, each booking the
-        next. Shown, not enforced (docs/departures.md). */}
+            next. Shown, not enforced (docs/departures.md). */}
         <Cell
           col="loaded"
           className={cn("tabular", blocked !== undefined && "text-warning-ink")}
@@ -660,9 +650,8 @@ export function JobStatusTable({
 }
 
 /**
- * One step's row (its seq, then the cells given), dragged by its grip onto the place it should take, and under it a row for a
- * warning when it has one. The grip is for the mouse and touch; the step's menu moves it with
- * the keyboard.
+ * Dragged by its grip onto the place it should take. The grip is for the mouse and touch; the
+ * step's menu moves it with the keyboard.
  */
 function StepRows({
   op,
@@ -674,9 +663,7 @@ function StepRows({
 }: {
   readonly op: JobOperation;
   readonly index: number;
-  /** It can be picked up now. */
   readonly movable: boolean;
-  /** Another step can be dropped in its place. */
   readonly target: boolean;
   readonly alert: ReactNode;
   readonly children: ReactNode;
@@ -734,7 +721,6 @@ function StepRows({
   );
 }
 
-/** The tick in the Done column, for staff who may tick a step done or back. */
 function DoneToggle({
   done,
   label,
@@ -831,7 +817,6 @@ function EndRow({
   readonly good?: string;
   readonly status: readonly [Tone, string];
   readonly done: boolean;
-  /** Left out for staff who may not. */
   readonly onAct: (() => void) | undefined;
   readonly act: string;
 }) {

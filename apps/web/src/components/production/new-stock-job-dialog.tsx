@@ -26,8 +26,8 @@ export interface StockJobStart {
 }
 
 /**
- * "New stock job" on Production: a job to make a finished part for stock, with no order. It
- * takes the part's spec route, and its stock goes in at the spec's cost.
+ * A job to make a finished part for stock, with no order. It takes the part's spec route, and its
+ * stock goes in at the spec's cost.
  */
 export const NewStockJobDialog = ({
   start,

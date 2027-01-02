@@ -11,17 +11,12 @@ import {
 import { resourceOf } from "@/components/planning/model";
 import { formatInteger, inches } from "@/lib/format";
 
-/**
- * A job against the machines' limits (OrderlineBOX's "outside machine tolerances"): its sheet,
- * a box's panels, its quantity and its board. Adding a step or moving one checks the machine
- * and offers the machines the job fits.
- */
+/** A job against the machines' limits (OrderlineBOX's "outside machine tolerances"). */
 
 /** A size, or null when a side of it isn't known. */
 const sized = (width16ths: number | null, length16ths: number | null): SheetSize | null =>
   width16ths === null || length16ths === null ? null : { width16ths, length16ths };
 
-/** What the machine limits read of a job. */
 export const jobFitOf = (job: WorksOrder): JobFit => ({
   sheet: sized(job.sheetWidth16ths, job.sheetLength16ths),
   panels: sized(job.panelWidth16ths, job.panelLength16ths),
@@ -41,10 +36,7 @@ const toolNames = {
   knives: "knives",
 };
 
-/**
- * The ways a job is outside a machine's limits, in sentences: "The 25" × 50" sheet is wider
- * than 20" for JSP. Its panels are larger than 40" for JSP."
- */
+/** "The 25" × 50" sheet is wider than 20" for JSP. Its panels are larger than 40" for JSP." */
 export const misfitSentence = (
   machineCode: string,
   fit: JobFit,
@@ -101,8 +93,8 @@ export const misfitSentence = (
 };
 
 /**
- * Machines that could take a step off `machineCode` and that the job fits: active, on the
- * same planning resource or running the same operation code.
+ * Machines that could take a step off `machineCode`: active, on the same planning resource or
+ * running the same operation code.
  */
 export function fittingMachines(
   machineCode: string,
@@ -134,7 +126,6 @@ export function fittingMachines(
   return [...kept, ...worked];
 }
 
-/** How a job sits on a machine: what is outside its limits, and where else it fits. */
 export function machineCheck(
   machine: Machine | undefined,
   operationCode: string | null,

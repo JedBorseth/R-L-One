@@ -56,8 +56,8 @@ import { codeOptions, NONE, reasonOptions } from "./reason-options";
 import { describeFailure } from "./status";
 
 /**
- * The shop-floor timers running now, for the office: all of them, or one job's. Shows
- * nothing when there are none. Office staff stop a forgotten timer or put it right here.
+ * The shop-floor timers running now, all of them or one job's, for the office to stop a forgotten
+ * one or put it right.
  */
 export function RunningTimers({ woNo }: { readonly woNo?: number }) {
   return (
@@ -70,7 +70,6 @@ export function RunningTimers({ woNo }: { readonly woNo?: number }) {
 type Action = {
   readonly kind: "stop" | "correct" | "discard";
   readonly timer: ProductionTimer;
-  /** When the timer was read, for its clock now. */
   readonly fetchedAt: number;
 };
 
@@ -194,7 +193,6 @@ function FormShell({
   readonly title: string;
   readonly timer: ProductionTimer;
   readonly save: Pick<Save<never, unknown>, "busy" | "error">;
-  /** The question a doubtful save is asked (`useSure`). */
   readonly notice?: ReactNode;
   readonly onSubmit: () => void;
   readonly onCancel: () => void;
@@ -293,7 +291,6 @@ interface ClockFormProps extends FormProps {
   readonly fetchedAt: number;
 }
 
-/** The job's step a timer is on, for what was planned. */
 const useStep = (timer: ProductionTimer) => {
   const job = lastKnown(useAtomValue(worksOrderQuery(timer.woNo)))?.value;
   return { job, op: job?.operations.find((o) => o.id === timer.operationId) ?? null };
@@ -339,7 +336,6 @@ function StopForm({ timer, fetchedAt, onDone }: ClockFormProps) {
     const scrapQty = Number(scrap || 0);
     if (isRun && good.trim() === "")
       return stop.refuse("Enter the good quantity (0 if there is none).");
-    // Left alone, it stops now, to the second.
     const at = moved ? until : undefined;
     if (at === null) return stop.refuse("Enter when it stopped.");
     stop.refuse(null);

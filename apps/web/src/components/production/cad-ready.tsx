@@ -11,7 +11,6 @@ type Cad = JobCadReady | null | undefined;
 export const cadReadyBy = (cad: JobCadReady) =>
   [cad.readyBy, formatDate(cad.readyOn)].filter((part) => part !== null).join(", ");
 
-/** Marks a job's CAD ready, or takes the mark off, and says so. */
 export function useSetCadReady() {
   const save = useToldChange(setJobCadReadyAtom, [productionKey], "Couldn't change the CAD mark");
   return (woNo: number, ready: boolean) =>

@@ -72,8 +72,8 @@ export interface JobListState {
 }
 
 /**
- * The Production list: figures over every job, then the jobs, which the server
- * searches and filters and sends as the user scrolls. Outstanding jobs, earliest due first, unless the view says.
+ * The Production list: outstanding jobs, earliest due first, unless the view says. The server
+ * searches, filters and sends them as the user scrolls.
  */
 export function JobsView({
   state,
@@ -256,7 +256,6 @@ function JobPage({
     .render();
 }
 
-/** One of the lists a figure counts, in the line under it. */
 const ListLink = ({
   list,
   children,
@@ -273,7 +272,6 @@ const statsGrid = "grid grid-cols-2 gap-4 md:grid-cols-3 xl:grid-cols-6";
 
 function JobStats({ today }: { readonly today: string }) {
   const counts = useAtomValue(worksOrderCountsQuery(today));
-  // The most urgent job sheets still to print, for one print run.
   const sheets = useAtomValue(
     worksOrdersQuery({ outstandingOnly: true, jobSheetPrinted: false, limit: MAX_JOB_SHEETS }),
   );

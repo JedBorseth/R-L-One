@@ -33,10 +33,8 @@ import { issueMaterialAtom } from "@/rpc/production";
 import { FormDialog } from "./job-dialog";
 
 /**
- * A job's inks (docs/ink.md): the inks its item's plate prints with, whether each is in, on
- * order or to order, and what has been booked against the job, with "Book ink used", which
- * takes the ink out of stock as a material issue so it shows in the job's cost. Nothing for a
- * job whose item names no plate.
+ * A job's inks (docs/ink.md). "Book ink used" takes the ink out of stock as a material issue, so
+ * it shows in the job's cost. Nothing for a job whose item names no plate.
  */
 
 export const jobInkTone: Record<JobInkState, Tone> = {
@@ -158,7 +156,6 @@ export function JobInksPanel({
   );
 }
 
-/** Book ink used on the job: it comes out of stock and is costed to the job. */
 export const BookInkDialog = ({ job, ...dialog }: DialogProps & { readonly job: JobInks }) => (
   <FormDialog {...dialog} className="sm:max-w-md">
     {(close) => <BookInkForm job={job} onDone={close} />}

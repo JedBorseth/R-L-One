@@ -9,10 +9,9 @@ import { onlyParams } from "@/lib/search-params";
 import { useTouchScreen } from "@/lib/touch-screen";
 
 /**
- * A job's production tags (Trello card 103), one to a letter page, outside the job page's
- * layout. The run lives in the link: `pallets` tags, `each` on every pallet and `last` on the
- * last; `seq` is the step the work comes off, so the tag names where it goes next. `from=floor`
- * comes from the shop floor: it prints at once and goes back to the machine.
+ * A job's production tags (Trello card 103). The run lives in the link: `pallets` tags, `each` on
+ * every pallet and `last` on the last; `seq` is the step the work comes off, so the tag names
+ * where it goes next. `from=floor` prints at once and goes back to the machine.
  */
 interface ProductionTagSearch {
   readonly pallets?: number;

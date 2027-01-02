@@ -42,8 +42,8 @@ export function WorksOrderStatusBadge({ status }: { readonly status: WorksOrderS
 }
 
 /**
- * An unfinished job whose order line has shipped in full, from stock or another job, or was closed
- * short: there is nothing to make, only to complete.
+ * An unfinished job whose order line has shipped in full or was closed short: there is nothing to
+ * make, only to complete.
  */
 export function ShippedBadge({
   closedShort = false,
@@ -59,7 +59,6 @@ export function ShippedBadge({
   );
 }
 
-/** The same on a planning card, where there is room for a tag only. */
 export function OrderShippedTag({ shipped }: { readonly shipped: boolean | undefined }) {
   if (!shipped) return null;
   return (
@@ -88,7 +87,6 @@ export const dueText = {
   critical: "text-critical-ink",
 };
 
-/** "in 3 days" / "2 days late", coloured by urgency, for an outstanding job. */
 export function DueLabel({
   dueOn,
   status,
@@ -115,7 +113,7 @@ const meterTone = {
   muted: "bg-muted-foreground/40",
 };
 
-/** A thin progress bar; `value` is 0–1. */
+/** `value` is 0–1. */
 export function Meter({
   value,
   tone = "brand",

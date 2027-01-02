@@ -29,14 +29,13 @@ import { queryIf } from "@/rpc/allowed";
 import { completeWorksOrderAtom, productionKey, worksOrdersQuery } from "@/rpc/production";
 import { describeFailure } from "./status";
 
-/** The most listed, and completed, at once. */
 const LIMIT = 200;
 
 const jobsText = (n: number) => `${formatInteger(n)} job${n === 1 ? "" : "s"}`;
 
 /**
- * Open jobs whose orders have shipped in full. They are off the plan and last on the tablets, so
- * this says so and completes the ones ticked together. Nothing while there are none.
+ * Open jobs whose orders have shipped in full: off the plan and last on the tablets, so this says
+ * so and completes the ones ticked together.
  */
 export function ShippedJobsNotice() {
   const { canCall } = useAccess();

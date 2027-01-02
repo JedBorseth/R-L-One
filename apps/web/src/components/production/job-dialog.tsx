@@ -5,7 +5,6 @@ import type { DialogContent } from "@/components/ui/dialog";
 import { formatInteger } from "@/lib/format";
 import { cn } from "@/lib/utils";
 
-/** What the dialogs of a job's page share. */
 export interface JobDialogProps extends DialogProps {
   readonly job: WorksOrder;
 }

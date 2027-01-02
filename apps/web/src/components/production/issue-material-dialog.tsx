@@ -56,10 +56,10 @@ const IssueFormSchema = Schema.Struct({
 type IssueValues = typeof IssueFormSchema.Type;
 
 /**
- * "Issue material" on a job: one or more boards, each from its stock as a whole. The server
- * takes the job's held sheets first, then the oldest PO first; staff never choose a pallet. A
- * board with sheets from more than one PO can be issued from the PO on the load tag, or split
- * across two (docs/departures.md, "Board is tracked by the sheet, by PO").
+ * "Issue material" on a job: one or more boards, each from its stock as a whole. The server takes
+ * the job's held sheets first, then the oldest PO; a board with sheets from more than one can be
+ * issued from the PO on the load tag, or split across two (docs/departures.md, "Board is tracked
+ * by the sheet, by PO").
  */
 export const IssueMaterialDialog = ({
   job,
@@ -78,10 +78,8 @@ export const IssueMaterialDialog = ({
   </FormDialog>
 );
 
-/** The name of every line's box for its sheets. */
 const SHEETS_BOX = "sheets";
 
-/** A board (or roll) the job can be issued, with what it can have of it. */
 interface BoardChoice {
   readonly id: number;
   readonly partNo: string;
@@ -92,17 +90,15 @@ interface BoardChoice {
   readonly kind: StockPartKind;
   readonly width16ths: number | null;
   readonly length16ths: number | null;
-  /** Free stock plus what is held for this job. */
   readonly available: number;
-  /** Held for this job (bought or received for it). */
   readonly held: number;
   readonly isJobBoard: boolean;
 }
 
 /**
- * What the job can be issued: board parts with stock (and the job's own board), and anything
- * held for the job. `choices` is null when the user can't read stock (the dialog then offers
- * only the job's own board); `loaded` once both lists have come back.
+ * Board parts with stock, the job's own board and anything held for it. `choices` is null when the
+ * user can't read stock (only the job's own board is offered); `loaded` once both lists have come
+ * back.
  */
 function useBoardChoices(job: WorksOrder): {
   readonly choices: ReadonlyArray<BoardChoice> | null;
@@ -165,8 +161,8 @@ function useBoardChoices(job: WorksOrder): {
 }
 
 /**
- * Board that stands in for the board the job's spec names: the job is then costed with it.
- * On a job whose spec names a mill grade, the board bought for it (held for the job) is its own.
+ * The job is then costed with it. On a job whose spec names a mill grade, the board bought for it
+ * (held for the job) is its own.
  */
 const isSubstitute = (job: WorksOrder, choice: BoardChoice) =>
   job.needsBoard &&
@@ -190,8 +186,8 @@ interface Line {
   /** Someone typed the quantity: it is no longer worked out for them. */
   readonly typed: boolean;
   /**
-   * The PO lot to issue from, as on the load tag (null = PO unknown); undefined takes the job's
-   * held sheets, then the oldest PO first.
+   * As on the load tag (null = PO unknown); undefined takes the job's held sheets, then the oldest
+   * PO first.
    */
   readonly fromPoRef?: string | null | undefined;
 }
@@ -236,7 +232,6 @@ const boardUseText = (use: BoardUse): string => {
   }
 };
 
-/** The same in a few words, for a quick pick. */
 const boardUseShort = (use: BoardUse): string => {
   if (use.problem === "does_not_fit") return "doesn't fit";
   if (use.up === null) return "number out not known";
@@ -263,7 +258,6 @@ function IssueMaterialForm({
   const need = boardRequirement(job, overagePct);
   const toIssue = need?.toIssue ?? 0;
   const { choices, loaded } = useBoardChoices(job);
-  // The sheets left per PO of each board: free, and held for this job.
   const lots =
     AsyncResult.getOrElse(
       useAtomValue(queryIf(canCall("listBoardLots"), () => boardLotsAtom({ woNo: job.woNo }))),
@@ -275,8 +269,8 @@ function IssueMaterialForm({
   const useOf = (partId: number | null) => useOfBoard(job, choiceOf(partId), partId);
 
   /**
-   * Sheets of a board for `left` of the job's own sheets, up to what there is of it: fewer of a
-   * board with more out. None when the blank does not fit it.
+   * Sheets of a board for `left` of the job's own sheets, up to what there is of it. None when the
+   * blank does not fit it.
    */
   const suggest = (partId: number | null, left: number, pct = overagePct) => {
     const use = useOf(partId);
@@ -297,14 +291,13 @@ function IssueMaterialForm({
   // Lines issued by an earlier submit that then failed on a later line: kept, not resent.
   const [issued, setIssued] = useState<ReadonlyMap<string, string>>(new Map());
 
-  // Once stock has loaded, the first line starts as the job's board (or the board held for
-  // it), with what is still to issue up to what there is.
+  // Once stock has loaded, the first line starts as the job's board, with what is still to issue.
   const touched = useRef(false);
   // A sample's stock sheet picker waits for this line, so its own first pick doesn't race it.
   const [started, setStarted] = useState(false);
-  // Filling in the sheets under someone already in the box unmarks the number there, and 200
-  // typed then would be added to it. Marked again, what they type replaces it. Not once they have
-  // typed: a key is drawn before the sheets are, and the 1 of 12 would be marked for the 2 to replace.
+  // Filling in the sheets under someone already in the box unmarks the number there, and 200 typed
+  // then would be added to it, so it is marked again. Not once they have typed: a key is drawn
+  // before the sheets are, and the 1 of 12 would be marked for the 2 to replace.
   const filledIn = useRef(false);
   useLayoutEffect(() => {
     if (!filledIn.current) return;
@@ -385,7 +378,6 @@ function IssueMaterialForm({
     return Math.max(0, Math.ceil(toIssue - covered - 1e-6));
   };
 
-  /** A quick pick: adds the board as a line, or takes it off again. */
   const toggle = (choice: BoardChoice) => {
     touched.current = true;
     const existing = lines.find((l) => l.partId === choice.id);
@@ -474,9 +466,8 @@ function IssueMaterialForm({
   });
 
   const canChoose = choices !== null;
-  // A sample is cut from a stock sheet, chosen as Board decisions chooses one: the sheet it
-  // needs on top, the stock sheets that fit underneath. The picker sets the last line not yet
-  // issued; "Add board" adds another.
+  // A sample is cut from a stock sheet, chosen as Board decisions chooses one. The picker sets the
+  // last line not yet issued.
   const sampleChooser =
     job.sample !== null &&
     canChoose &&
@@ -626,7 +617,6 @@ function IssueMaterialForm({
                 if ("quantity" in patch) edit(line.key, { ...patch, typed: true });
                 else if (line.typed || patch.partId === undefined) edit(line.key, patch);
                 else {
-                  // Another board: the sheets of it that are still to issue.
                   const left = stillToIssue(line.key);
                   edit(line.key, { ...patch, quantity: suggest(patch.partId, left) });
                 }
@@ -776,12 +766,10 @@ function LineRow({
   readonly n: number;
   readonly line: Line;
   readonly choice: BoardChoice | undefined;
-  /** What the job gets out of a sheet of it. */
   readonly use: BoardUse | null;
   readonly overagePct: number;
   readonly canChoose: boolean;
   readonly pickable: ReadonlyArray<PickablePart>;
-  /** Set once the line went to the job. */
   readonly issuedAs: string | undefined;
   readonly removable: boolean;
   readonly onChange: (patch: { partId?: number | null; quantity?: number | undefined }) => void;

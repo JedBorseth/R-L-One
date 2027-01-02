@@ -20,9 +20,9 @@ import { cn } from "@/lib/utils";
 import { queryIf } from "@/rpc/allowed";
 import { boardStatusesQuery, jobBoardStatusQuery } from "@/rpc/queues";
 
-/*
- * Where a job's board is (docs/quote-to-invoice-gaps.md 4.8). The server works it out from the
- * job's POs, pallets and issues (`jobBoardStatus`).
+/**
+ * Where a job's board is (docs/quote-to-invoice-gaps.md 4.8), as the server works it out
+ * (`jobBoardStatus`).
  */
 
 export const boardStateTone: Record<JobBoardState, Tone> = {
@@ -41,7 +41,6 @@ const lateForRunText = (status: JobBoardStatus): string | null =>
     ? `Board late for this run, due ${formatDate(status.lastDueOn)}`
     : null;
 
-/** "300 of 350 board in" while some of a job's board has come and the rest has not. */
 const partInText = ({ state, heldQty, issuedQty, neededQty }: JobBoardStatus): string | null =>
   state === "received" && neededQty !== null && heldQty + issuedQty < neededQty
     ? `Board ${formatInteger(heldQty + issuedQty)} of ${formatInteger(neededQty)} in`
@@ -56,7 +55,7 @@ export const boardStatusText = (status: JobBoardStatus): string =>
   [partInText(status), lateForRunText(status)].filter((t) => t !== null).join(". ") ||
   boardStateText(status);
 
-/** The same on the plan, where the card's own flag says that it comes after the day it runs. */
+/** On the plan the card's own flag says that it comes after the day it runs. */
 export const boardPlanText = (status: JobBoardStatus): string =>
   partInText(status) ?? boardStateText(status);
 
@@ -81,8 +80,8 @@ export const boardStateText = (status: Pick<JobBoardStatus, "state" | "dueOn">):
 };
 
 /**
- * "Short 716 sheets of stock board" for a job cut from stock that has too few sheets left for it;
- * null for any other. "Board from stock" alone reads as if the board were there.
+ * "Short 716 sheets of stock board", else null. "Board from stock" alone reads as if the board
+ * were there.
  */
 export const boardShortText = (board: JobBoard | null | undefined): string | null => {
   if (board?.source !== "stock" || board.inStock || board.state !== "from_stock") {
@@ -97,9 +96,8 @@ export const boardShortText = (board: JobBoard | null | undefined): string | nul
 };
 
 /**
- * A die or plate set the job waits for (Trello card 69): "Die to order", "Plates on order, due
- * 03/14/27", "Die late, due 03/01/27", or "Die ZZ-101 needs repair: Rule broken" (Trello card
- * 105). Planning should not run the job before it is in, or repaired.
+ * A die or plate set the job waits for (Trello cards 69 and 105): "Die late, due 03/01/27", "Die
+ * ZZ-101 needs repair: Rule broken".
  */
 export const toolingStatusText = (t: JobToolingStatus): string => {
   const what = t.kind === "die" ? "Die" : "Plates";
@@ -123,10 +121,7 @@ export const toolingStateTone: Record<JobToolingStatus["state"], Tone> = {
   repair: "critical",
 };
 
-/**
- * An ink the job waits for (docs/ink.md): "Ink to order: Reflex Blue", "Ink on order: Grey, due
- * 03/14/27". Planning should not run the job before it is in.
- */
+/** An ink the job waits for (docs/ink.md): "Ink on order: Grey, due 03/14/27". */
 export const inkStatusText = (ink: JobInkStatus): string => {
   const due = ink.dueOn ? `, due ${formatDate(ink.dueOn)}` : "";
   switch (ink.state) {
@@ -151,7 +146,6 @@ interface Wait {
   readonly tone: Tone;
 }
 
-/** A job's die, plates and inks that are not in. */
 const partsWaited = (status: JobBoardStatus): ReadonlyArray<Wait> => [
   ...status.tooling.map((t, i) => ({
     key: `${t.kind}-${t.poNo ?? "new"}-${i}`,
@@ -193,9 +187,8 @@ const ink: Record<Tone, string> = {
 };
 
 /**
- * One line of small text in the state's colour, for cards too small for a badge. Given the
- * job's `board`, stock board that is short says how many sheets. `late` is for a card on the plan:
- * whether the board comes after the day of that very step, which the card's flag says in words.
+ * For cards too small for a badge. `late` is for a card on the plan: whether the board comes after
+ * the day of that very step, which the card's flag says in words.
  */
 export function BoardStatusLine({
   status,
@@ -257,9 +250,8 @@ export function JobWaitsFor({ woNo }: { readonly woNo: number }) {
 }
 
 /**
- * The board badge for one job (its page header), with a link to each purchase order its board
- * is on. Nothing while loading or not allowed. A job that is finished or cancelled waits for
- * nothing, so all it says is that its board was issued.
+ * Nothing while loading or not allowed. A job that is finished or cancelled waits for nothing, so
+ * all it says is that its board was issued.
  */
 export function JobBoardBadge({
   woNo,
@@ -311,7 +303,6 @@ const useJobBoardStatus = (woNo: number): JobBoardStatus | undefined => {
   return AsyncResult.isSuccess(result) ? result.value?.[0] : undefined;
 };
 
-/** Asks for a job's board to be issued, once there is board here to issue. */
 export function AskForBoard({ woNo }: { readonly woNo: number }) {
   const state = useJobBoardStatus(woNo)?.state;
   if (state !== "from_stock" && state !== "received") return null;
@@ -326,8 +317,8 @@ interface BoardStatuses {
 const BoardStatusContext = createContext<BoardStatuses>({ state: "off", byJob: new Map() });
 
 /**
- * Loads where the board is for every outstanding job once, for the cards below it (the
- * planning board, the tablet's job list) to read with `useBoardStatus`.
+ * Loads where the board is for every outstanding job once, for the cards below it
+ * (`useBoardStatus`).
  */
 export function BoardStatusProvider({ children }: { readonly children: ReactNode }) {
   const allowed = useAccess().canCall("jobBoardStatus");
@@ -350,13 +341,11 @@ function LoadedBoardStatusProvider({ children }: { readonly children: ReactNode 
   return <BoardStatusContext.Provider value={value}>{children}</BoardStatusContext.Provider>;
 }
 
-/** Every outstanding job's status, from the nearest provider, and whether it has loaded. */
 export const useBoardStatuses = (): BoardStatuses => useContext(BoardStatusContext);
 
 /**
- * Where the board is for an outstanding job, from the nearest `BoardStatusProvider`; undefined
- * while loading, or for a job with nothing to watch (no board needed and no die, plates or ink
- * awaited). A job with no board but a die on order still comes back, state `not_needed`.
+ * Undefined while loading, or for a job with nothing to watch. A job with no board but a die on
+ * order still comes back, state `not_needed`.
  */
 export const useBoardStatus = (woNo: number): JobBoardStatus | undefined => {
   const status = useContext(BoardStatusContext).byJob.get(woNo);
@@ -365,7 +354,6 @@ export const useBoardStatus = (woNo: number): JobBoardStatus | undefined => {
     : status;
 };
 
-/** Whether any of these jobs waits for board, a die, plates or an ink, from the nearest provider. */
 export const useAnyWaits = (jobs: ReadonlyArray<{ readonly woNo: number }>): boolean => {
   const statuses = useContext(BoardStatusContext).byJob;
   return jobs.some((job) => allWaited(statuses.get(job.woNo)).length > 0);

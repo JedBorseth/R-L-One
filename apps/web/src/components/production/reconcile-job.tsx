@@ -53,9 +53,8 @@ import { CheckWarnings, LastOffCheck } from "./last-off-check";
 import { describeFailure } from "./status";
 
 /**
- * Reconcile job (docs/departures.md, "Close-out checks"): the office puts what a job planned
- * against what really happened (board, number up, sheets, good, scrap, pallets) and saving makes
- * every move that puts stock and the job's cost right, in one step.
+ * Reconcile job (docs/departures.md, "Close-out checks"): what a job planned against what really
+ * happened. Saving makes every move that puts stock and the job's cost right, in one step.
  */
 export function ReconcileJobDialog({ job, open, onOpenChange }: JobDialogProps) {
   return (
@@ -90,8 +89,8 @@ function ReconcileLoader({
 }
 
 /**
- * The hours the steps were planned to take against the hours booked. Only read here: an hour is put right on its booking. Hand work is booked by
- * crew, without hours, and a supplier's step has none, so both are left out.
+ * Only read here: an hour is put right on its booking. Hand work is booked by crew, without hours,
+ * and a supplier's step has none, so both are left out.
  */
 function HoursRow({ job }: { readonly job: WorksOrder }) {
   const steps = job.operations.filter((o) => !o.handWork && o.outsideProcessCode === null);
@@ -112,7 +111,6 @@ function HoursRow({ job }: { readonly job: WorksOrder }) {
   );
 }
 
-/** A board the job could have run on, with its sheet size and grade. */
 interface BoardOption extends PickablePart {
   readonly width16ths: number | null;
   readonly length16ths: number | null;
@@ -139,7 +137,6 @@ function ReconcileForm({
   const operators = AsyncResult.getOrElse(useAtomValue(operatorsAtom), () => []);
   const save = useSave(closeOutJobAtom, [productionKey, stockKey], describeFailure);
 
-  // Board the job was issued, then board in stock to change to.
   const options: Array<BoardOption> = facts.boards.map((b) => ({
     id: b.partId,
     partNo: b.partNo,
@@ -288,7 +285,6 @@ function ReconcileForm({
   }
   if (usedRack) moves.push(`Marks the job as run on rack trim (${poRefText(rackPoRef)})`);
 
-  /** What is still missing, before anything is sent; null when it can be. */
   const missing = (): string | null => {
     if (!numbersOk) return "Enter whole, non-negative figures.";
     if (facts.needsBoard && boardId === null && (sheets > 0 || facts.boards.length > 0))
