@@ -17,6 +17,32 @@ rule on 2026-12-24 and again on 2026-12-30; this page keeps it that way.
   does not call an RPC at the end to check the rule again. A connector (MCP) tool that only passes
   its arguments on needs no test of the RPC behind it.
 
+## The shape of a test
+
+A server test (`apps/server/test/support.ts`):
+
+```ts
+suite("complaints", (it) => {
+  it("closes one only with an outcome", function* () {
+    const { complaintNo } = yield* rpc.createComplaint({ customerCode: yield* fixtures.customer() });
+    yield* rpc.closeComplaint({ complaintNo }).pipe(refusedAs("InvalidState", "outcome"));
+    expect(yield* sql`SELECT 1 FROM complaints WHERE closed_at IS NULL`).toHaveLength(1);
+  });
+});
+```
+
+- `suite` gives the file every RPC's handlers, `layer(testLayer(X))` only the ones in `X`. Its `it` takes
+  the generator itself. `it.rolledBack` runs a test in a transaction that is undone, `it.within(f)`
+  inside anything else, such as `inSnapshot` or a file's own `withSettings`.
+- `rpc` calls any RPC as `testUser`; `.pipe(as(someone))` and `.pipe(asRoles(["sales"]))` as somebody
+  else. `refusedAs` expects a refusal with this tag, saying this. `sql` reads and sets up the database, and a
+  statement that fails fails the test.
+
+A browser test (`apps/e2e/tests/fixtures.ts`) starts signed in as staff, and asks for `rpc` to set up
+through the server: `await rpc.createCustomer({ … })` knows the payload and the answer. `rpcOf(request)`
+calls as whoever that request is signed in as, and `test.use({ storageState: SIGNED_OUT })` starts
+signed out. An `expect` on the page waits up to 30 seconds.
+
 ## Browser tests that don't flake
 
 - Find a row by a whole generated code, never by a short fixed one: a search for `T1` also found a
