@@ -1,10 +1,10 @@
+import { QUOTE_TYPE_TITLES } from "../../../Quote.ts";
 import { CUSTOMER_BOARD_TEXT } from "../../board.ts";
-import { inchesText, intText, num, sheetOrder } from "../../common.ts";
+import { dimsText, inchesText, intText, listIf, num, sheetOrder } from "../../common.ts";
 import { isFreeTooling } from "../../one-time.ts";
 import { COUNT_AND_BAND, extraFloorNotes, suppliedBoardNote } from "../../route-notes.ts";
 import type {
   CalcColumn,
-  OrderSheet,
   QuoteDescription,
   QuotingContext,
   SpecDraft,
@@ -26,109 +26,86 @@ import {
   DIE_CUTTER_LABELS,
   FLAP_STYLES,
   hasJoint,
+  isBanded,
   isDw,
+  isPrinted,
   pricesPrint,
   type ScoreLayout,
   strippedByHand,
 } from "./geometry.ts";
-import { applyStyle, type BoxesInputs, type CuttingDie, difficultyOf } from "./inputs.ts";
+import { type BoxesInputs, type CuttingDie, difficultyOf } from "./inputs.ts";
 import { coloursLabel, coloursText, inkNamesText, printColours } from "./print.ts";
-import type { BoxesRates } from "./rates.ts";
-import { boxPallet, loadText, perPalletText, shipsText } from "./shipping.ts";
+import type { BoxesRates, MachineCost } from "./rates.ts";
+import { boxPallet, palletText } from "./shipping.ts";
 
-/** What the quote is, in words (rl-erp `describe`). */
+const noteName = (inp: BoxesInputs) => (inp.style === "pad" ? "Scores / slots" : "Extra scores");
+
 export const describeBoxes = (
   inputs: BoxesInputs,
   R: BoxesRates,
   ctx: QuotingContext,
 ): QuoteDescription => {
   const boardLabel = inputs.rollStock?.material.trim() ?? ctx.board.label(inputs.board);
-  const g = boxGeometry(inputs, R, ctx.settings, boardLabel);
-  const inp = g.inp;
+  const { inp, dims, blanks } = boxGeometry(inputs, R, ctx.settings, boardLabel);
   const st = BOX_STYLES[inp.style];
-  const bt = boxType(inp.boxType);
-  const hasD = bt.uses !== "LW";
-  const typed = hasD ? [inp.L, inp.W, inp.D] : [inp.L, inp.W];
+  const type = boxType(inp.boxType);
+  const hasD = type.uses !== "LW";
   const name =
     inp.style === "slotted"
       ? `${isDw(inp) ? "DW" : "SW"} ${FLAP_STYLES[inp.flaps].label}`
       : inp.style === "diecut" && inp.dcShape === "flat"
         ? "Die-cut blank"
-        : bt.label;
-  const lines: Array<string> = [];
-  let title = `${name} ${typed.map(inchesText).join(" × ")}`;
-  let dims: QuoteDescription["dims"] = { length: inp.L, width: inp.W, depth: hasD ? inp.D : 0 };
-  let dimsAre: QuoteDescription["dimsAre"] = null;
-  if (g.dims) {
-    const id = g.dims.id;
-    const od = g.dims.od;
-    title = `${name} ${[id.L, id.W, id.D].map(inchesText).join(" × ")} ID`;
-    lines.push(
-      `${name} · ${[id.L, id.W, id.D].map(inchesText).join(" × ")} in ID (outside ${[od.L, od.W, od.D].map(inchesText).join(" × ")})`,
-    );
-    dims = { length: id.L, width: id.W, depth: id.D };
-    dimsAre = "ID";
-  } else {
-    lines.push(
-      `${name} · ${typed.map(inchesText).join(" × ")} in ${hasD ? "(L × W × D)" : "(L × W)"}`,
-    );
-  }
+        : type.label;
+  const { L, W, D } = dims?.id ?? inp;
+  const size = hasD ? dimsText(L, W, D) : dimsText(L, W);
+  const od = dims?.od;
   const dieCut = st.dieCut || inp.rollStock?.cut === "die";
-  if (dieCut) {
-    lines.push(`${DIE_CUTTER_LABELS[inp.dcMachine]} die cut`);
-  }
-  if (g.blanks > 1) lines.push("Made in two pieces, joined");
-  lines.push(`Board: ${boardLabel}${inp.boardSupplied ? ", supplied by you" : ""}`);
+  const printed = isPrinted(inp);
   const priced = pricesPrint(inp);
   const colours = printColours(inp.print);
-  const inks = inp.print.inks;
+  const { inks } = inp.print;
   const coverage = `${num(inp.print.coverage)}% coverage`;
-  const printedText = inkNamesText(inks)
-    ? `Printed ${coloursText(colours, inks)} (${coverage})`
-    : `Printed ${coloursText(colours)}, ${coverage}`;
-  if (st.dieCut) {
-    if (inp.dcPrinted && !strippedByHand(inp.dcMachine)) lines.push(printedText);
-    if (inp.machines.gluing) lines.push("Glued");
-  } else if (inp.machines.jumboprint) {
-    lines.push(priced ? printedText : "Printed");
-  }
-  if (dieCut && isExistingDie(inp.die)) lines.push("Uses your existing cutting die");
-  // The sheet we buy and how many come out of it are ours, not the customer's: the quote's
-  // Sheets to order shows them to staff, and the copy leaves them off.
-  if (st.extras) {
-    const ex = Object.keys(R.extras)
-      .filter((k) => inp.extras[k])
-      .map((k) => (R.extras[k]?.label ?? k).toLowerCase());
-    if (ex.length) lines.push(`With ${ex.join(", ")}`);
-  }
+  const extras = Object.entries(st.extras ? R.extras : {})
+    .filter(([k]) => inp.extras[k])
+    .map(([k, x]) => (x.label ?? k).toLowerCase());
   const note = inp.scoreNote.trim();
-  if (note && (g.dims || inp.style === "pad")) {
-    lines.push(`${inp.style === "pad" ? "Scores / slots" : "Extra scores"}: ${note}`);
-  }
-  if (inp.style === "pad" && inp.band) lines.push("Counted and banded");
-  const closed = boxPacking(inp, 0, 0);
-  // As the spec counts them (boxesToSpec): a die cut box prints on its cutter, else on the Jumbo.
-  const printed = st.dieCut
-    ? inp.dcPrinted && !strippedByHand(inp.dcMachine)
-    : !!inp.machines.jumboprint;
+  const { closure } = boxPacking(inp, 0, 0);
   return {
-    title,
-    dims,
-    dimsAre,
-    lines,
+    title: `${name} ${size}${dims ? " ID" : ""}`,
+    dims: { length: L, width: W, depth: hasD ? D : 0 },
+    dimsAre: dims ? "ID" : null,
+    // The sheet we buy and how many come out of it are ours, not the customer's, so the copy leaves
+    // them off.
+    lines: [
+      od
+        ? `${name} · ${size} in ID (outside ${dimsText(od.L, od.W, od.D)})`
+        : `${name} · ${size} in ${hasD ? "(L × W × D)" : "(L × W)"}`,
+      dieCut ? `${DIE_CUTTER_LABELS[inp.dcMachine]} die cut` : "",
+      blanks > 1 ? "Made in two pieces, joined" : "",
+      `Board: ${boardLabel}${inp.boardSupplied ? ", supplied by you" : ""}`,
+      !printed
+        ? ""
+        : !priced
+          ? "Printed"
+          : inkNamesText(inks)
+            ? `Printed ${coloursText(colours, inks)} (${coverage})`
+            : `Printed ${coloursText(colours)}, ${coverage}`,
+      st.dieCut && inp.machines.gluing ? "Glued" : "",
+      dieCut && isExistingDie(inp.die) ? "Uses your existing cutting die" : "",
+      extras.length ? `With ${extras.join(", ")}` : "",
+      note && (dims || inp.style === "pad") ? `${noteName(inp)}: ${note}` : "",
+      isBanded(inp) ? "Counted and banded" : "",
+    ].filter(Boolean),
     boardLabel,
     colours: printed ? (priced ? colours : 1) : 0,
     ...(printed && priced && inks ? { inks } : {}),
-    ...(closed.closure === "glue" ? { join: "Glued" } : {}),
-    ...(closed.closure === "stitch" ? { join: "Stitched" } : {}),
+    ...(closure === "glue" ? { join: "Glued" } : {}),
+    ...(closure === "stitch" ? { join: "Stitched" } : {}),
   };
 };
 
-/**
- * The order a box job runs on the floor (rl-erp round 22 `ROUTE` in boxpad `toJob`): cut and
- * print first, glue last. A machine not listed goes after them, in rate-table order.
- */
-export const BOX_ROUTE_ORDER: ReadonlyArray<string> = [
+/** Cut and print first, glue last. A machine not listed goes after them, in rate-table order. */
+const ROUTE_ORDER = [
   "sheeter",
   "guillotine",
   "slitter",
@@ -144,225 +121,201 @@ export const BOX_ROUTE_ORDER: ReadonlyArray<string> = [
   "tbd",
 ];
 
-const routeIndex = (key: string) => {
-  const i = BOX_ROUTE_ORDER.indexOf(key);
-  return i < 0 ? BOX_ROUTE_ORDER.length : i;
+const routeIndex = ({ key }: MachineCost) => {
+  const i = ROUTE_ORDER.indexOf(key);
+  return i < 0 ? ROUTE_ORDER.length : i;
 };
 
-/** The job note about the die: whose it is, or that one has to be made. */
+/** A small run's set-up takes longer. */
+export const routeStep = (
+  m: MachineCost,
+  label: string,
+  basis: SpecRouteDraft["basis"],
+  small: boolean,
+  runPerHour = num(m.pcsPerHr),
+): SpecRouteDraft => ({
+  machineKey: m.key,
+  label,
+  setupMinutes: Math.round(num(m.setupHrs) * 60 * (small ? num(m.smallSetupX) || 1 : 1) * 10) / 10,
+  runPerHour,
+  basis,
+  operators: 1,
+  machineCode: m.machineCode ?? null,
+});
+
+export const stripStep = (inp: BoxesInputs, R: BoxesRates): SpecRouteDraft => ({
+  machineKey: "stripping",
+  label: `Hand strip waste (difficulty ${inp.stripDiff})`,
+  setupMinutes: 0,
+  runPerHour: 1000,
+  basis: "sheets",
+  operators: 1,
+  machineCode: R.stripMachineCode ?? null,
+});
+
+/** Whose it is, or that one has to be made. */
 export const dieNote = (die: CuttingDie): string => {
   const { number, status, toConfirm } = die;
   const named = number ? `${number}, ` : "";
-  return status === "customer"
-    ? `Die: ${named}the customer's own, to come from them`
-    : isExistingDie(die) || (number && isFreeTooling(status))
-      ? `Die: ${number}`
-      : isFreeTooling(status)
-        ? "Die: on file, its number still to be entered"
-        : `Die: ${named}new die needed${num(die.cost) > 0 && !toConfirm ? ` (quoted ${money(num(die.cost))})` : ""}`;
+  if (status === "customer") return `Die: ${named}the customer's own, to come from them`;
+  if (isExistingDie(die) || (number && isFreeTooling(status))) return `Die: ${number}`;
+  if (isFreeTooling(status)) return "Die: on file, its number still to be entered";
+  const cost = num(die.cost);
+  return `Die: ${named}new die needed${cost > 0 && !toConfirm ? ` (quoted ${money(cost)})` : ""}`;
 };
 
 /**
- * The spec and job a won quote becomes, for one priced column (rl-erp `toJob`). Without
- * `autoPallet` (a laminated box's pieces) the pallet quantity is only what was typed.
+ * The item and job a won quote becomes, for one priced column. Without `autoPallet` (a laminated
+ * box's pieces) the pallet quantity is only what was typed.
  */
 export const boxesToSpec = (
   inputs: BoxesInputs,
   column: CalcColumn,
   R: BoxesRates,
   ctx: QuotingContext,
-  opts: { readonly autoPallet?: boolean } = {},
+  { autoPallet = true }: { readonly autoPallet?: boolean } = {},
 ): SpecDraft => {
-  const inp = applyStyle(inputs, R);
+  const boardLabel = ctx.board.label(inputs.board);
+  const g = boxGeometry(inputs, R, ctx.settings, boardLabel);
+  const { inp, blank, blanks, orderLine, layout: lay, scores: sl } = g;
   const st = BOX_STYLES[inp.style];
-  const boardLabel = ctx.board.label(inp.board);
-  const g = boxGeometry(inp, R, ctx.settings, boardLabel);
   const d = describeBoxes(inp, R, ctx);
   const qty = num(column.qty);
   const small =
     column.key === "small" || (inp.columns.mode === "qty" && qty * g.sqftBox < R.smallSqft);
-  const useSmall = small && g.smallLine !== null;
+  const smallLine = small ? g.smallLine : null;
   const diff = difficultyOf(inp);
-  const colours = pricesPrint(inp) ? printColours(inp.print) : 0;
-  const inks = pricesPrint(inp) ? inp.print.inks : undefined;
-  const byHand = strippedByHand(inp.dcMachine);
-  const dcPrinted = st.dieCut && inp.dcPrinted && !byHand;
-  const M = quoteMachines(inp, R, ctx.settings);
+  const printed = isPrinted(inp);
+  const priced = pricesPrint(inp);
+  const colours = priced ? printColours(inp.print) : 0;
+  const inks = priced ? inp.print.inks : undefined;
+  const printLabel = coloursLabel(colours, inks);
 
-  // Route: each ticked machine in floor order (rl-erp round 22: cut / print first, glue last),
-  // the stripping step right after its die cutter.
   const route: Array<SpecRouteDraft> = [];
-  for (const m of [...M].sort((a, b) => routeIndex(a.key) - routeIndex(b.key))) {
-    if (!inp.machines[m.key]) continue;
-    const cutter = st.dieCut && m.key === inp.dcMachine;
-    const setupX = small ? num(m.smallSetupX) || 1 : 1;
-    let label =
+  const ticked = quoteMachines(inp, R, ctx.settings).filter((m) => inp.machines[m.key]);
+  for (const m of ticked.toSorted((a, b) => routeIndex(a) - routeIndex(b))) {
+    if (st.dieCut && m.key === inp.dcMachine) {
+      const label = `${m.label.replace(" die cutter", "")} die cut${printed ? `: ${printLabel}` : ""}`;
+      route.push(routeStep(m, label, "sheets", small));
+      if (strippedByHand(inp.dcMachine) && inp.stripDiff > 0) route.push(stripStep(inp, R));
+      continue;
+    }
+    const gluing = m.key === "gluing";
+    const label =
       m.label +
-      (m.key === "gluing" ? ` (difficulty ${diff})` : "") +
-      (m.key === "tbd" ? ": to be decided" : "");
-    if (m.key === "jumboprint" && colours) label += `: ${coloursLabel(colours, inks)}`;
-    if (cutter) {
-      label = `${m.label.replace(" die cutter", "")} die cut${dcPrinted ? `: ${coloursLabel(colours, inks)}` : ""}`;
-    }
-    route.push({
-      machineKey: m.key,
-      label,
-      setupMinutes: Math.round(num(m.setupHrs) * 60 * setupX * 10) / 10,
-      // Boxes an hour: a box of two sheets runs two blanks.
-      runPerHour: cutter
-        ? num(m.pcsPerHr)
-        : Math.round((num(m.pcsPerHr) / (m.key === "gluing" ? diff : 1) / g.blanks) * 100) / 100,
-      basis: cutter || m.basis === "sheet" ? "sheets" : "pieces",
-      operators: 1,
-      machineCode: m.machineCode ?? null,
-    });
-    if (cutter && byHand && inp.stripDiff > 0) {
-      route.push({
-        machineKey: "stripping",
-        label: `Hand strip waste (difficulty ${inp.stripDiff})`,
-        setupMinutes: 0,
-        runPerHour: 1000,
-        basis: "sheets",
-        operators: 1,
-        machineCode: R.stripMachineCode ?? null,
-      });
-    }
+      (gluing ? ` (difficulty ${diff})` : "") +
+      (m.key === "tbd" ? ": to be decided" : "") +
+      (m.key === "jumboprint" && colours ? `: ${printLabel}` : "");
+    // A box of two sheets runs two blanks.
+    const perHour = Math.round((num(m.pcsPerHr) / (gluing ? diff : 1) / blanks) * 100) / 100;
+    route.push(routeStep(m, label, m.basis === "sheet" ? "sheets" : "pieces", small, perHour));
   }
 
-  // Sheets to order, with the corrugator scores (order only, never on the quote).
-  const line = useSmall && g.smallLine ? g.smallLine : g.orderLine;
-  const sl = g.scores;
+  // The corrugator scores are for the order only, never on the quote.
+  const line = smallLine ?? orderLine;
   const note = inp.scoreNote.trim();
-  const perBlank = !(line.key === "blank" && !g.customSheet) || useSmall;
-  const scoreParts = [
-    sl
-      ? `${scoreText(sl)}${perBlank ? ` (per ${inchesText(sl.width)} × ${inchesText(sl.length)} blank)` : ""}`
-      : null,
-    note ? `extra scores: ${note}` : null,
-  ].filter((x): x is string => x !== null);
-  const os: OrderSheet = sheetOrder(
-    { ...line, ...(scoreParts.length ? { scores: scoreParts.join(" · ") } : {}) },
-    qty,
-  );
+  const blankText = sl ? dimsText(sl.width, sl.length) : "";
+  const scores = [
+    sl ? `${scoreText(sl)}${smallLine || g.customSheet ? ` (per ${blankText} blank)` : ""}` : "",
+    note ? `extra scores: ${note}` : "",
+  ]
+    .filter(Boolean)
+    .join(" · ");
+  const os = sheetOrder({ ...line, ...(scores ? { scores } : {}) }, qty);
 
-  const notes: Array<string> = [];
-  notes.push(
-    `${st.title}: ${d.lines[0] ?? ""}`,
+  const pallet = boxPallet(inp, blank, R, { auto: autoPallet });
+  const perPallet = Math.round(pallet.perPallet);
+  const truck = num(inp.freight.truck);
+  const sheetText = dimsText(orderLine.sheetW, orderLine.sheetL);
+  const jobNotes = [
+    `${QUOTE_TYPE_TITLES[inp.style]}: ${d.lines[0] ?? ""}`,
     `Board: ${boardLabel || "—"}${inp.boardSupplied ? ` (${CUSTOMER_BOARD_TEXT})` : ""}`,
-  );
-  if (g.blanks > 1) notes.push(`Each ${st.one} is joined from ${g.blanks} blanks`);
-  if (st.dieCut) notes.push("Final die layout and number up come from the ArtiosCAD drawing");
-  if (st.padSheet) {
-    const lay = g.layout;
-    const ol = g.orderLine;
-    if (lay?.die) notes.push(dieSheetNote(lay.die));
-    else
-      notes.push(
-        `Cut ${intText(ol.up)} up${lay && lay.up === ol.up ? ` (${lay.cols} × ${lay.rows})` : ""} from ${inchesText(ol.sheetW)} × ${inchesText(ol.sheetL)} ${
-          inp.padSheet.mode === "custom"
-            ? "custom sheet, no trim"
-            : inp.padSheet.mode === "stock" && lay
-              ? `stock sheet, trim ${lay.trimPct.toFixed(1)}%`
-              : "sheet"
-        }`,
-      );
-  }
-  if (sl) {
-    notes.push(
-      `Blank to order ${inchesText(sl.width)} × ${inchesText(sl.length)} in · corrugator scores ${scoreText(sl)}`,
-      sl.manual
-        ? `Cross scores (set on the quote): ${sl.panels.map(inchesText).join(" | ")} in${
-            sl.reverse.length > 0 ? ` · reverse score lines ${sl.reverse.join(", ")}` : ""
+    blanks > 1 ? `Each ${st.one} is joined from ${blanks} blanks` : "",
+    st.dieCut ? "Final die layout and number up come from the ArtiosCAD drawing" : "",
+    lay?.die
+      ? dieSheetNote(lay.die)
+      : st.padSheet
+        ? `Cut ${intText(orderLine.up)} up${lay && lay.up === orderLine.up ? ` (${lay.cols} × ${lay.rows})` : ""} from ${sheetText} ${
+            inp.padSheet.mode === "custom"
+              ? "custom sheet, no trim"
+              : lay
+                ? `stock sheet, trim ${lay.trimPct.toFixed(1)}%`
+                : "sheet"
           }`
-        : `Slotter panels: ${sl.panels.map(inchesText).join(" | ")} in (${sl.panelsAre})`,
-    );
-  }
-  const setByHand = g.blank.manual;
-  notes.push(
-    `Blank ${inchesText(g.blank.w)} × ${inchesText(g.blank.l)} in${
-      setByHand
-        ? ` (set by hand on the quote; calculated ${inchesText(setByHand.w)} × ${inchesText(setByHand.l)})`
+        : "",
+    ...(sl
+      ? [
+          `Blank to order ${blankText} in · corrugator scores ${scoreText(sl)}`,
+          sl.manual
+            ? `Cross scores (set on the quote): ${sl.panels.map(inchesText).join(" | ")} in${
+                sl.reverse.length > 0 ? ` · reverse score lines ${sl.reverse.join(", ")}` : ""
+              }`
+            : `Slotter panels: ${sl.panels.map(inchesText).join(" | ")} in (${sl.panelsAre})`,
+        ]
+      : []),
+    `Blank ${dimsText(blank.w, blank.l)} in${
+      blank.manual
+        ? ` (set by hand on the quote; calculated ${dimsText(blank.manual.w, blank.manual.l)})`
         : ""
     } · ${g.sqftBlank.toFixed(3)} sq ft${
-      useSmall && g.smallLine
-        ? ` · small run on ${inchesText(g.smallLine.sheetW)} × ${inchesText(g.smallLine.sheetL)} sheet, ${g.smallLine.up} per sheet`
+      smallLine
+        ? ` · small run on ${dimsText(smallLine.sheetW, smallLine.sheetL)} sheet, ${smallLine.up} per sheet`
         : ""
     }`,
-  );
-  if (os.sheets > 0) {
-    notes.push(
-      `${inp.boardSupplied ? "The customer sends" : "Order"}: ${intText(os.sheets)} sheets ${orderLineText(line)} ${os.oversPct > 0 ? ` (${intText(os.sheetsNet)} + ${os.oversPct}% overs)` : ""}${
-        os.scores ? ` · scored ${os.scores}` : ""
-      }`,
-    );
-  }
-  if (note)
-    notes.push(
-      `${inp.style === "pad" ? "Scores / slots" : "Extra scores"} (tell the sheet supplier): ${note}`,
-    );
-  if (st.dieCut) {
-    notes.push(dieNote(inp.die));
-  }
-  // The quantity per pallet in use: typed, else worked out from the pallet pattern.
-  const pallet = boxPallet(inp, g.blank, R, { auto: opts.autoPallet !== false });
-  const perPallet = Math.round(pallet.perPallet);
-  if (perPallet > 0 && opts.autoPallet !== false) {
-    notes.push(
-      `Pallet: ${perPalletText(pallet)} · ${shipsText(pallet)} · load ${loadText(pallet)}`,
-    );
-  }
-  if (num(inp.freight.truck) > 0) {
-    notes.push(
-      `Freight: truck ${money(num(inp.freight.truck))} · ${intText(perPallet)} per pallet · ${pallet.truck.pallets} pallets/truck`,
-    );
-  }
+    os.sheets > 0
+      ? `${inp.boardSupplied ? "The customer sends" : "Order"}: ${intText(os.sheets)} sheets ${orderLineText(line)} ${os.oversPct > 0 ? ` (${intText(os.sheetsNet)} + ${os.oversPct}% overs)` : ""}${
+          scores ? ` · scored ${scores}` : ""
+        }`
+      : "",
+    note ? `${noteName(inp)} (tell the sheet supplier): ${note}` : "",
+    st.dieCut ? dieNote(inp.die) : "",
+    perPallet > 0 && autoPallet ? `Pallet: ${palletText(pallet)}` : "",
+    truck > 0
+      ? `Freight: truck ${money(truck)} · ${intText(perPallet)} per pallet · ${pallet.truck.pallets} pallets/truck`
+      : "",
+  ].filter(Boolean);
 
-  const styleName =
-    inp.style === "slotted"
-      ? FLAP_STYLES[inp.flaps].label
-      : inp.style === "diecut" && inp.dcShape === "flat"
-        ? "Die cut"
-        : boxType(inp.boxType).style;
-  const printed = st.dieCut ? dcPrinted : !!inp.machines.jumboprint;
-
-  // The sheet the job's blanks are ordered on (rl-erp `toJob` materials) and how they sit on
-  // it: pads and die cut use the sheet layout's columns × rows (rl-erp "28 up (4 × 7)"). The
-  // spec is the regular job, so a small run's actual sheet stays in the notes.
-  const ol = g.orderLine;
-  const lay = g.layout;
-  const laidOut = st.padSheet && lay !== null && lay.up > 0 && lay.up === ol.up;
+  // How the blanks sit on the sheet: pads and die cut use its layout. The item is the regular job,
+  // so a small run's actual sheet stays in the notes.
+  const { sheetW, sheetL, up } = orderLine;
+  const laid = lay && lay.up > 0 && lay.up === up ? lay : null;
   const onStock = cutFromStock(inp);
-  // On a stock sheet the blank keeps its direction, so the flutes run the way it was quoted.
-  const across = onStock ? Math.floor(ol.sheetW / g.blank.w + 1e-9) : 0;
-  const along = onStock ? Math.floor(ol.sheetL / g.blank.l + 1e-9) : 0;
-  const orderedSheet =
-    ol.sheetW > 0 && ol.sheetL > 0
-      ? {
-          widthIn: ol.sheetW,
-          lengthIn: ol.sheetL,
-          custom: !(onStock || (laidOut && inp.padSheet.mode === "stock")),
-        }
-      : undefined;
-  // A slotted box or sleeve is joined on its glue tab; pads, trays, wraps and die cuts have none.
-  const tabbed = hasJoint(inp, g.blank);
-  const glueFlapIn = tabbed ? Math.max(0, num(inp.glueTab)) : 0;
+  // The blank keeps its direction, so the flutes run the way it was quoted.
+  const across = onStock ? Math.floor(sheetW / blank.w + 1e-9) : 0;
+  const along = onStock ? Math.floor(sheetL / blank.l + 1e-9) : 0;
+  const { mode, stockW, stockL } = inp.padSheet;
+  const padStock = st.padSheet && mode === "stock";
+  const glueFlapIn = hasJoint(inp, blank) ? num(inp.glueTab) : 0;
   return {
-    style: styleName,
+    style:
+      inp.style === "slotted"
+        ? FLAP_STYLES[inp.flaps].label
+        : inp.style === "diecut" && inp.dcShape === "flat"
+          ? "Die cut"
+          : boxType(inp.boxType).style,
     description: [d.title, ...d.lines.slice(1)].join(", "),
     lengthIn: d.dims?.length ?? 0,
     widthIn: d.dims?.width ?? 0,
     depthIn: d.dims?.depth ?? 0,
-    blankWidthIn: g.blank.w,
-    blankLengthIn: g.blank.l,
-    ...(g.blank.manual ? { blankManual: true } : {}),
-    numberUp: g.orderLine.up,
-    ...(laidOut && lay
-      ? { layout: { across: lay.cols, along: lay.rows, turned: lay.turned } }
-      : onStock && across * along === ol.up
+    blankWidthIn: blank.w,
+    blankLengthIn: blank.l,
+    ...(blank.manual ? { blankManual: true } : {}),
+    numberUp: up,
+    ...(laid
+      ? { layout: { across: laid.cols, along: laid.rows, turned: laid.turned } }
+      : onStock && across * along === up
         ? { layout: { across, along, turned: false } }
         : {}),
-    ...(orderedSheet ? { orderedSheet } : {}),
-    ...(laidOut && lay?.die ? specDieSize(lay.die) : {}),
+    ...(sheetW > 0 && sheetL > 0
+      ? {
+          orderedSheet: {
+            widthIn: sheetW,
+            lengthIn: sheetL,
+            custom: !(onStock || (laid && padStock)),
+          },
+        }
+      : {}),
+    ...(laid?.die ? specDieSize(laid.die) : {}),
     ...(glueFlapIn > 0 ? { glueFlapIn } : {}),
     dieCut: st.dieCut,
     printed,
@@ -373,11 +326,11 @@ export const boxesToSpec = (
     boardLabel,
     // A two piece box's blank is both its pieces unless it is quoted on two sheets, so the item
     // says one: its style's own count would order the board twice.
-    ...(g.blanks > 1 || inp.boxType === "two-piece" ? { piecesPerUnit: g.blanks } : {}),
+    ...(blanks > 1 || inp.boxType === "two-piece" ? { piecesPerUnit: blanks } : {}),
     route,
     sheets: [os],
-    jobNotes: notes,
-    ...floorNotesOf(inp, sl, g.blanks, boardLabel, R),
+    jobNotes,
+    ...floorNotesOf(inp, sl, blanks, boardLabel, R),
     ...(sl
       ? {
           scores: {
@@ -388,16 +341,16 @@ export const boxesToSpec = (
         }
       : {}),
     ...boxPacking(inp, perPallet, pallet.bundleQty),
-    ...(printed ? { printMethod: "flexo" as const } : {}),
-    ...(st.padSheet && inp.padSheet.mode === "stock" && g.layout
-      ? { stockSheet: { w: inp.padSheet.stockW, l: inp.padSheet.stockL } }
+    ...(printed ? { printMethod: "flexo" } : {}),
+    ...(padStock
+      ? { stockSheet: { w: stockW, l: stockL } }
       : onStock
-        ? { stockSheet: { w: ol.sheetW, l: ol.sheetL } }
+        ? { stockSheet: { w: sheetW, l: sheetL } }
         : {}),
   };
 };
 
-/** What the floor has to be told that the drawing and the route do not say. */
+/** What the drawing and the route do not say. */
 const floorNotesOf = (
   inp: BoxesInputs,
   sl: ScoreLayout | null,
@@ -406,39 +359,36 @@ const floorNotesOf = (
   R: BoxesRates,
 ): Pick<SpecDraft, "floorNotes"> => {
   const note = inp.scoreNote.trim();
-  const notes = [
-    ...(inp.boardSupplied ? [suppliedBoardNote(boardLabel)] : []),
-    ...(note ? [`${inp.style === "pad" ? "Scores / slots" : "Extra scores"}: ${note}`] : []),
+  const floorNotes = [
+    ...listIf(inp.boardSupplied, suppliedBoardNote(boardLabel)),
+    ...listIf(note, `${noteName(inp)}: ${note}`),
     ...(BOX_STYLES[inp.style].extras
       ? extraFloorNotes((key) => inp.extras[key] === true, R.extras)
       : []),
-    ...(inp.style === "pad" && inp.band ? [COUNT_AND_BAND] : []),
+    ...listIf(isBanded(inp), COUNT_AND_BAND),
     ...(inp.boxType === "two-piece" && sl && blanks === 1
       ? [
           `Two pieces on one blank: cut apart at ${inchesText(sl.length / 2)} in, two pieces to a box`,
         ]
       : []),
   ];
-  return notes.length > 0 ? { floorNotes: notes } : {};
+  return floorNotes.length > 0 ? { floorNotes } : {};
 };
 
 /**
- * The joint, closure, pallet and bundle quantities and die the box quote holds. Pads and flat die-cut
- * blanks have no joint; a box glued or stapled on the quote is closed that way.
+ * Pads and flat die-cut blanks have no joint; a box glued or stapled on the quote is closed that
+ * way.
  */
 const boxPacking = (inp: BoxesInputs, perPallet: number, bundleQty: number): Partial<SpecDraft> => {
   const st = BOX_STYLES[inp.style];
-  const flat = st.padSheet || (st.dieCut && inp.dcShape === "flat");
-  const glued = !!inp.machines.gluing;
-  const stitched = !!inp.machines.stapling;
+  const flat = st.padSheet;
+  const closure = inp.machines.gluing ? "glue" : inp.machines.stapling ? "stitch" : undefined;
   return {
-    ...(flat ? { joint: "none" as const, closure: "none" as const } : {}),
-    ...(!flat && glued ? { closure: "glue" as const } : {}),
-    ...(!flat && !glued && stitched ? { closure: "stitch" as const } : {}),
+    ...(flat ? { joint: "none", closure: "none" } : closure ? { closure } : {}),
     ...(perPallet > 0 ? { palletQty: perPallet } : {}),
     ...(bundleQty > 0 ? { bundleQty } : {}),
     ...(st.dieCut && inp.die.number ? { dieRef: inp.die.number } : {}),
-    // The extra is for hand holes cut out; cut and creased ones or slits are set on the item.
-    ...(st.extras && inp.extras.handholes ? { handHoles: "full_cut" as const } : {}),
+    // Cut out; cut and creased ones or slits are set on the item.
+    ...(st.extras && inp.extras.handholes ? { handHoles: "full_cut" } : {}),
   };
 };

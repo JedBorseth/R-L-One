@@ -7,10 +7,7 @@ import { useAccess } from "@/lib/access";
 import { floorProblemSettingsAtom } from "@/rpc/floor-problems";
 import { sheetRequestMachinesAtom } from "@/rpc/sheet-requests";
 
-/**
- * What the floor cannot tell anyone as Setup › Machines stands now, a line each; empty when
- * sheet requests and problem reports are both on somewhere and someone is set to be alerted.
- */
+/** What the floor can't tell anyone as Setup › Machines stands now, a line each. */
 export const floorAlertGaps = (
   requests: ReadonlyArray<Pick<SheetRequestMachine, "on">>,
   problems: {

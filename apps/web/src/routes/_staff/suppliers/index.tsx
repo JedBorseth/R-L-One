@@ -2,7 +2,8 @@ import { useAtomValue } from "@effect/atom-react";
 import type { PurchaseOrderBookLine, PurchaseOrderSummary, Supplier } from "@rl-one/domain";
 import { ClientOnly, createFileRoute, useNavigate } from "@tanstack/react-router";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
-import { CircleAlertIcon, ClipboardListIcon, PlusIcon, TruckIcon, WalletIcon } from "lucide-react";
+import * as Struct from "effect/Struct";
+import { ClipboardListIcon, PlusIcon, TruckIcon, WalletIcon } from "lucide-react";
 import { useMemo, useState } from "react";
 import {
   Code,
@@ -15,9 +16,10 @@ import {
 } from "@/components/app/page";
 import { PageFigures } from "@/components/app/page-figures";
 import { PhoneNumber } from "@/components/app/phone";
+import { notLoaded } from "@/components/customers/not-loaded";
+import { Dash, titled } from "@/components/customers/record-table";
 import {
   DataTable,
-  DataTableColumnHeader,
   DataTableSkeleton,
   DataTableToolbar,
   useDataTable,
@@ -27,12 +29,10 @@ import { createDataTableColumns } from "@/components/data-table/features";
 import { DataTableScrollRows } from "@/components/data-table/infinite";
 import { tableSearch } from "@/components/data-table/url-state";
 import { homeOutstanding, leftOutNote, sumValues } from "@/components/purchasing/po-meta";
-
 import { SupplierMark } from "@/components/suppliers/supplier-mark";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { useAccess } from "@/lib/access";
-import { describeCause } from "@/lib/errors";
 import { formatInteger, formatMoney, formatMoneyCompact } from "@/lib/format";
 import { openedLater } from "@/lib/preloadable";
 import { cn } from "@/lib/utils";
@@ -48,18 +48,12 @@ export const Route = createFileRoute("/_staff/suppliers/")({
   component: SuppliersPage,
 });
 
-/** One row of the supplier list: the account plus what is on order with it. */
-interface SupplierRow {
-  readonly code: string;
-  readonly name: string;
+interface SupplierRow
+  extends Pick<Supplier, "code" | "name" | "phone" | "email" | "currencyCode" | "postcode"> {
   readonly kind: "Supplier" | "Outworker";
-  readonly phone: string;
-  readonly email: string;
-  readonly currencyCode: string;
   readonly status: "Active" | "Inactive";
-  readonly postcode: string;
   readonly openPos: number;
-  /** In Canadian dollars, whatever the supplier's currency; `null` when the user can't see costs. */
+  /** In Canadian dollars; null when the user can't see costs. */
   readonly onOrder: number | null;
 }
 
@@ -83,14 +77,9 @@ const buildRows = (
     );
   }
   return suppliers.map((s) => ({
-    code: s.code,
-    name: s.name,
+    ...Struct.pick(s, ["code", "name", "phone", "email", "currencyCode", "postcode"]),
     kind: s.isOutworker ? "Outworker" : "Supplier",
-    phone: s.phone,
-    email: s.email,
-    currencyCode: s.currencyCode,
     status: s.inactive ? "Inactive" : "Active",
-    postcode: s.postcode,
     openPos: openPos.get(s.code) ?? 0,
     onOrder: onOrder.has(s.code) ? (onOrder.get(s.code) ?? null) : 0,
   }));
@@ -100,12 +89,11 @@ const columnHelper = createDataTableColumns<SupplierRow>();
 
 const columns = columnHelper.columns([
   columnHelper.accessor("code", {
-    header: ({ column }) => <DataTableColumnHeader column={column} title="Code" />,
+    ...titled("Code", { cellClassName: "w-28" }),
     cell: (info) => <Code>{info.getValue()}</Code>,
-    meta: { label: "Code", cellClassName: "w-28" },
   }),
   columnHelper.accessor("name", {
-    header: ({ column }) => <DataTableColumnHeader column={column} title="Name" />,
+    ...titled("Name", { cellClassName: "max-w-72" }),
     cell: (info) => (
       <div className="flex min-w-0 items-center gap-2.5">
         <SupplierMark name={info.getValue()} outworker={info.row.original.kind === "Outworker"} />
@@ -114,21 +102,18 @@ const columns = columnHelper.columns([
         </span>
       </div>
     ),
-    meta: { label: "Name", cellClassName: "max-w-72" },
   }),
   columnHelper.accessor("kind", {
-    header: ({ column }) => <DataTableColumnHeader column={column} title="Type" />,
+    ...titled("Type", { facet: {} }),
     cell: (info) => <span className="text-muted-foreground">{info.getValue()}</span>,
     filterFn: "oneOf",
-    meta: { label: "Type", facet: {} },
   }),
   columnHelper.accessor("phone", {
-    header: ({ column }) => <DataTableColumnHeader column={column} title="Phone" />,
+    ...titled("Phone"),
     cell: (info) => (info.getValue() ? <PhoneNumber value={info.getValue()} /> : <Dash />),
-    meta: { label: "Phone" },
   }),
   columnHelper.accessor("email", {
-    header: ({ column }) => <DataTableColumnHeader column={column} title="Email" />,
+    ...titled("Email"),
     cell: (info) =>
       info.getValue() ? (
         <span
@@ -141,48 +126,38 @@ const columns = columnHelper.columns([
       ) : (
         <Dash />
       ),
-    meta: { label: "Email" },
   }),
   columnHelper.accessor("currencyCode", {
-    header: ({ column }) => <DataTableColumnHeader column={column} title="Currency" />,
+    ...titled("Currency", { facet: {} }),
     cell: (info) => <Code className="text-muted-foreground">{info.getValue()}</Code>,
     filterFn: "oneOf",
-    meta: { label: "Currency", facet: {} },
   }),
   columnHelper.accessor("openPos", {
-    header: ({ column }) => <DataTableColumnHeader column={column} title="Open POs" />,
+    ...titled("Open POs", { align: "right" }),
     cell: (info) => (info.getValue() > 0 ? formatInteger(info.getValue()) : <Dash />),
-    meta: { label: "Open POs", align: "right" },
   }),
   columnHelper.accessor((r) => r.onOrder ?? 0, {
     id: "onOrder",
-    header: ({ column }) => <DataTableColumnHeader column={column} title="On order (C$)" />,
+    ...titled("On order (C$)", { align: "right" }),
     cell: (info) =>
       info.getValue() > 0 ? (
         <span className="font-medium">{formatMoney(info.getValue())}</span>
       ) : (
         <Dash />
       ),
-    meta: { label: "On order (C$)", align: "right" },
   }),
   columnHelper.accessor("status", {
-    header: ({ column }) => <DataTableColumnHeader column={column} title="Status" />,
+    ...titled("Status", { facet: {} }),
     cell: (info) => (
       <StatusBadge tone={info.getValue() === "Active" ? "success" : "neutral"}>
         {info.getValue()}
       </StatusBadge>
     ),
     filterFn: "oneOf",
-    meta: { label: "Status", facet: {} },
   }),
 ]);
 
-/** Columns for staff who can't see costs. */
 const columnsWithoutCosts = columns.filter((c) => c.id !== "onOrder");
-
-function Dash() {
-  return <span className="text-muted-foreground/60">—</span>;
-}
 
 function SuppliersPage() {
   const [creating, setCreating] = useState(false);
@@ -238,15 +213,7 @@ function SuppliersContent({ onCreate }: { readonly onCreate: (() => void) | unde
 
   return AsyncResult.builder(AsyncResult.all([suppliers, orders, lines]))
     .onInitial(() => <LoadingState />)
-    .onFailure((cause) => (
-      <Panel>
-        <EmptyMessage
-          icon={CircleAlertIcon}
-          title="Couldn't load suppliers"
-          description={describeCause(cause)}
-        />
-      </Panel>
-    ))
+    .onFailure(notLoaded("suppliers"))
     .onSuccess(([s, o, l]) => (
       <SuppliersLoaded suppliers={s} orders={o} lines={l} onCreate={onCreate} />
     ))
@@ -289,10 +256,7 @@ function SuppliersLoaded({
             icon={TruckIcon}
             value={formatInteger(active.length)}
             footer={
-              <span>
-                {formatInteger(outworkers)} outwork{" "}
-                {outworkers === 1 ? "contractor" : "contractors"}
-              </span>
+              <span>{`${formatInteger(outworkers)} outwork ${outworkers === 1 ? "contractor" : "contractors"}`}</span>
             }
           />
           <StatCard
@@ -300,9 +264,7 @@ function SuppliersLoaded({
             icon={ClipboardListIcon}
             value={formatInteger(openPos)}
             footer={
-              <span>
-                with {formatInteger(withOpen)} {withOpen === 1 ? "supplier" : "suppliers"}
-              </span>
+              <span>{`with ${formatInteger(withOpen)} ${withOpen === 1 ? "supplier" : "suppliers"}`}</span>
             }
           />
           {showCosts && (

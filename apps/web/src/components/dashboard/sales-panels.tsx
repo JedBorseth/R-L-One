@@ -4,63 +4,41 @@ import {
   ORDER_STAGES,
   type QuoteFollowUpDue,
   type QuoteSummary,
-  type SalesOrderSummary,
 } from "@rl-one/domain";
-import { Link, useRouteContext } from "@tanstack/react-router";
+import { Link } from "@tanstack/react-router";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
-import { ArrowRightIcon } from "lucide-react";
-import { type ReactNode, useMemo, useState } from "react";
+import { useMemo } from "react";
 import { Code, Panel, StatusBadge } from "@/components/app/page";
 import { useMyRepCode, useRepNames } from "@/components/customers/rep-label";
+import {
+  AllClear,
+  Figure,
+  loaded,
+  PanelFailed,
+  PanelList,
+  plural,
+  QueryPanel,
+  usePanelQuery,
+  useRemembered,
+  ViewAll,
+} from "@/components/dashboard/panel";
 import { OrderStageBadge, orderStageLabel } from "@/components/orders/order-stage";
-import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { type Whose, WhoseToggle } from "@/components/whose-toggle";
 import { useAccess } from "@/lib/access";
 import { formatDate, formatDue, formatInteger, formatMoneyCompact, weekAhead } from "@/lib/format";
 import { wholeListAtom } from "@/lib/paged-list";
 import { useProposedDueDate } from "@/lib/proposed-due-date";
-import { queryIf } from "@/rpc/allowed";
 import { dashboardSummaryQuery } from "@/rpc/dashboard";
 import { despatchKey } from "@/rpc/despatch";
 import { salesOrdersKey } from "@/rpc/orders";
 import { myQuoteFollowUpsAtom, readyToSendQuery } from "@/rpc/quotes";
 import { leadTimesAtom } from "@/rpc/setup";
 
-/*
- * Panels a sales rep asked for (docs/auth.md, "Dashboards"): their orders due this week and
- * how far production has got with each, the quotes ready to go out, the lead times to promise,
- * and the sent quotes due a follow-up. Each loads on its own and
- * renders nothing when the user may not call what it needs.
- */
+/* The panels a sales rep asked for (docs/auth.md, "Dashboards"). */
 
-/** How many rows a list panel shows before "View all". */
 const SHOWN = 8;
 
-const row = "hover:bg-muted/60 flex items-baseline gap-2 rounded-md px-2 py-1.5 text-sm";
-
-/** A panel that shows the viewer's own or everyone's. */
-type WhosePanel = "ready-to-send" | "my-orders";
-
-/** Whose a panel lists, kept in this browser per user (default: their own). */
-const whoseKey = (panel: WhosePanel, userId: string) => `rl-one:${panel}:${userId}`;
-const readWhose = (panel: WhosePanel, userId: string): Whose => {
-  // Storage can be blocked, so every access may throw.
-  try {
-    return localStorage.getItem(whoseKey(panel, userId)) === "everyone" ? "everyone" : "mine";
-  } catch {
-    return "mine";
-  }
-};
-const storeWhose = (panel: WhosePanel, userId: string, whose: Whose) => {
-  try {
-    localStorage.setItem(whoseKey(panel, userId), whose);
-  } catch {
-    // The panel works without remembering.
-  }
-};
-
-/** Open orders with a line due by `dueBy`, of one rep's customers or everyone's. */
 const ordersDueQuery = (dueBy: string, repCode: string | null) =>
   wholeListAtom(
     "pageSalesOrders",
@@ -75,17 +53,12 @@ const ordersDueQuery = (dueBy: string, repCode: string | null) =>
     },
   );
 
-/**
- * The orders a rep has to watch this week: their customers' open orders with a line due in
- * the next 7 days, late ones first, and how far production has got with each. A rep (Setup › Users)
- * sees theirs and can switch to everyone's; anyone else sees everyone's.
- */
+/** A rep sees their own customers' orders and can switch to everyone's; anyone else sees everyone's. */
 export function MyOrdersPanel({ today }: { readonly today: string }) {
-  const { user } = useRouteContext({ from: "/_staff" });
   const myRep = useMyRepCode();
   const repNames = useRepNames();
-  const [chosen, setChosen] = useState<Whose>(() => readWhose("my-orders", user.id));
-  const mine = myRep ? chosen === "mine" : false;
+  const [chosen, choose] = useRemembered<Whose>("my-orders", "mine", "everyone");
+  const mine = !!myRep && chosen === "mine";
   const dueBy = weekAhead(today);
   const atom = useMemo(
     () => (myRep === undefined ? null : ordersDueQuery(dueBy, mine ? myRep : null)),
@@ -94,37 +67,14 @@ export function MyOrdersPanel({ today }: { readonly today: string }) {
   return (
     <Panel
       title={mine ? "My orders this week" : "Orders this week"}
-      description={
-        mine && myRep
-          ? `${repNames.get(myRep) ?? myRep}'s open orders due by ${formatDate(dueBy)} or late, and where production has got to`
-          : `Open orders due by ${formatDate(dueBy)} or late, and where production has got to`
-      }
+      description={`${mine ? `${repNames.get(myRep) ?? myRep}'s open orders` : "Open orders"} due by ${formatDate(dueBy)} or late, and where production has got to`}
       action={
         <div className="flex items-center gap-1">
-          {myRep && (
-            <WhoseToggle
-              label="Whose orders"
-              whose={chosen}
-              onChange={(v) => {
-                setChosen(v);
-                storeWhose("my-orders", user.id, v);
-              }}
-            />
-          )}
-          <Button
-            variant="ghost"
-            size="sm"
-            className="text-muted-foreground -mr-2 h-7 gap-1 px-2"
-            asChild
-          >
-            <Link
-              to="/orders"
-              search={myRep && !mine ? { view: "week", rep: "all" } : { view: "week" }}
-            >
-              View all
-              <ArrowRightIcon className="size-3.5" />
-            </Link>
-          </Button>
+          {myRep && <WhoseToggle label="Whose orders" whose={chosen} onChange={choose} />}
+          <ViewAll
+            to="/orders"
+            search={myRep && !mine ? { view: "week", rep: "all" } : { view: "week" }}
+          />
         </div>
       }
     >
@@ -158,11 +108,13 @@ function OrdersDue({
         : undefined,
     [result],
   );
-  if (AsyncResult.isFailure(result)) return <Failed />;
+  if (AsyncResult.isFailure(result)) return <PanelFailed />;
   if (!orders) return <ListSkeleton />;
   if (orders.length === 0) {
     return (
-      <Empty>{mine ? "None of your orders is due this week." : "No order is due this week."}</Empty>
+      <AllClear height="h-32">
+        {mine ? "None of your orders is due this week." : "No order is due this week."}
+      </AllClear>
     );
   }
   const late = orders.filter((o) => o.nextDueOn !== null && o.nextDueOn < today).length;
@@ -189,13 +141,31 @@ function OrdersDue({
           </li>
         ))}
       </ul>
-      <ul className="-mx-2" aria-label="Orders due this week">
-        {orders.slice(0, SHOWN).map((o) => (
-          <li key={o.orderNo}>
-            <OrderDueRow order={o} today={today} />
-          </li>
-        ))}
-      </ul>
+      <PanelList
+        label="Orders due this week"
+        rows={orders.slice(0, SHOWN)}
+        rowKey={(o) => o.orderNo}
+        link={(o) => ({ to: "/orders/$orderNo", params: { orderNo: String(o.orderNo) } })}
+      >
+        {(o) => (
+          <>
+            <Code>{o.orderNo}</Code>
+            <Who name={o.customerName} about={o.customerPo && `PO ${o.customerPo}`} />
+            {o.nextDueOn !== null && (
+              <span
+                className={
+                  o.nextDueOn < today
+                    ? "text-warning-ink text-xs tabular"
+                    : "text-muted-foreground text-xs tabular"
+                }
+              >
+                {formatDate(o.nextDueOn)} · {formatDue(o.nextDueOn, today)}
+              </span>
+            )}
+            <OrderStageBadge stage={o.stage} />
+          </>
+        )}
+      </PanelList>
       {orders.length > SHOWN && (
         <p className="text-muted-foreground text-xs">
           {formatInteger(orders.length - SHOWN)} more in View all.
@@ -205,162 +175,96 @@ function OrdersDue({
   );
 }
 
-function OrderDueRow({
-  order,
-  today,
-}: {
-  readonly order: SalesOrderSummary;
-  readonly today: string;
-}) {
-  const due = order.nextDueOn;
-  const late = due !== null && due < today;
-  return (
-    <Link to="/orders/$orderNo" params={{ orderNo: String(order.orderNo) }} className={row}>
-      <Code>{order.orderNo}</Code>
-      <span className="min-w-0 flex-1 truncate">
-        {order.customerName}
-        {order.customerPo && (
-          <span className="text-muted-foreground"> · PO {order.customerPo}</span>
-        )}
-      </span>
-      {due !== null && (
-        <span
-          className={
-            late ? "text-warning-ink text-xs tabular" : "text-muted-foreground text-xs tabular"
-          }
-        >
-          {formatDate(due)} · {formatDue(due, today)}
-        </span>
-      )}
-      <OrderStageBadge stage={order.stage} />
-    </Link>
-  );
-}
+const Who = ({ name, about }: { readonly name: string; readonly about: string | null }) => (
+  <span className="min-w-0 flex-1 truncate">
+    {name}
+    {about && <span className="text-muted-foreground"> · {about}</span>}
+  </span>
+);
 
-/**
- * Drafts that can go to the customer now: priced, and approved or not needing approval. The
- * viewer's own quotes (those they started) unless they switch to everyone's, like Quote
- * follow-ups beside it.
- */
+const quoteLink = ({ quoteNo }: { readonly quoteNo: number }) =>
+  ({ to: "/quotes/$quoteNo", params: { quoteNo: String(quoteNo) } }) as const;
+const quoteFor = (q: QuoteSummary | QuoteFollowUpDue) =>
+  q.customerName ?? q.customerCode ?? "No customer";
+
+/** Drafts priced, and approved or not needing approval: the viewer's own, or everyone's. */
 export function ReadyToSendPanel() {
-  const { can, canCall } = useAccess();
-  const { user } = useRouteContext({ from: "/_staff" });
-  const [whose, setWhose] = useState<Whose>(() => readWhose("ready-to-send", user.id));
+  const { can } = useAccess();
+  const [whose, choose] = useRemembered<Whose>("ready-to-send", "mine", "everyone");
   const mine = whose === "mine";
-  const result = useAtomValue(queryIf(canCall("listQuotes"), () => readyToSendQuery(mine)));
-  const quotes = AsyncResult.isSuccess(result) ? result.value : undefined;
-  if (quotes === null) return null;
+  const result = usePanelQuery("listQuotes", () => readyToSendQuery(mine));
+  const count = loaded(result)?.length;
   return (
-    <Panel
+    <QueryPanel
+      result={result}
       title="Ready to send"
       description={
-        quotes
-          ? `${plural(quotes.length, mine ? "quote of yours" : "quote", mine ? "quotes of yours" : "quotes")} approved or not needing approval, not sent yet`
-          : "Approved quotes not sent yet"
+        count === undefined
+          ? "Approved quotes not sent yet"
+          : `${plural(count, "quote")}${mine ? " of yours" : ""} approved or not needing approval, not sent yet`
       }
       action={
         <div className="flex items-center gap-1">
-          <WhoseToggle
-            label="Whose quotes"
-            whose={whose}
-            onChange={(v) => {
-              setWhose(v);
-              storeWhose("ready-to-send", user.id, v);
-            }}
-          />
+          <WhoseToggle label="Whose quotes" whose={whose} onChange={choose} />
           <ViewAll to="/quotes" search={{ tab: "draft" }} />
         </div>
       }
+      loading={<ListSkeleton />}
     >
-      {AsyncResult.isFailure(result) ? (
-        <Failed />
-      ) : !quotes ? (
-        <ListSkeleton />
-      ) : quotes.length === 0 ? (
-        <Empty>
-          {mine ? "None of your quotes is waiting to go out." : "No quote is waiting to go out."}
-        </Empty>
-      ) : (
-        <ul className="-mx-2" aria-label="Quotes ready to send">
-          {quotes.slice(0, SHOWN).map((q) => (
-            <li key={q.quoteNo}>
-              <QuoteRow quote={q} showMoney={can("prices.view")} />
-            </li>
-          ))}
-        </ul>
-      )}
-    </Panel>
+      {(quotes) =>
+        quotes.length === 0 ? (
+          <AllClear height="h-32">
+            {mine ? "None of your quotes is waiting to go out." : "No quote is waiting to go out."}
+          </AllClear>
+        ) : (
+          <PanelList
+            label="Quotes ready to send"
+            rows={quotes.slice(0, SHOWN)}
+            rowKey={(q) => q.quoteNo}
+            link={quoteLink}
+          >
+            {(q) => (
+              <>
+                <Code>{q.reference}</Code>
+                <Who name={quoteFor(q)} about={q.title} />
+                {q.approvalStatus === "approved" && (
+                  <StatusBadge tone="success">Approved</StatusBadge>
+                )}
+                {can("prices.view") && q.topTotal !== null && (
+                  <span className="text-muted-foreground text-xs tabular">
+                    {formatMoneyCompact(q.topTotal)}
+                  </span>
+                )}
+              </>
+            )}
+          </PanelList>
+        )
+      }
+    </QueryPanel>
   );
 }
 
-function QuoteRow({
-  quote,
-  showMoney,
-}: {
-  readonly quote: QuoteSummary;
-  readonly showMoney: boolean;
-}) {
-  return (
-    <Link to="/quotes/$quoteNo" params={{ quoteNo: String(quote.quoteNo) }} className={row}>
-      <Code>{quote.reference}</Code>
-      <span className="min-w-0 flex-1 truncate">
-        {quote.customerName ?? quote.customerCode ?? "No customer"}
-        {quote.title && <span className="text-muted-foreground"> · {quote.title}</span>}
-      </span>
-      {quote.approvalStatus === "approved" && <StatusBadge tone="success">Approved</StatusBadge>}
-      {showMoney && quote.topTotal !== null && (
-        <span className="text-muted-foreground text-xs tabular">
-          {formatMoneyCompact(quote.topTotal)}
-        </span>
-      )}
-    </Link>
-  );
-}
-
-/**
- * The lead times to promise: the days a new order line, and an order raised from a quote, is
- * proposed due in (Setup › Document numbers), and how busy the plant is.
- */
 export function LeadTimesPanel({ today }: { readonly today: string }) {
   const { canCall } = useAccess();
-  const leadResult = useAtomValue(leadTimesAtom);
-  const dailyResult = useAtomValue(
-    queryIf(canCall("dashboardSummary"), () => dashboardSummaryQuery(today)),
-  );
-  const lead = AsyncResult.isSuccess(leadResult) ? leadResult.value : undefined;
-  const daily = AsyncResult.isSuccess(dailyResult) ? dailyResult.value : undefined;
+  const result = useAtomValue(leadTimesAtom);
+  const set = loaded(result);
+  const daily = loaded(usePanelQuery("dashboardSummary", () => dashboardSummaryQuery(today)));
   const dueOn = useProposedDueDate(today);
   return (
-    <Panel
+    <QueryPanel
+      result={result}
       title="Lead times"
       description={
-        lead ? `Set ${formatDate(lead.updatedAt)} on Setup › Document numbers` : "What to promise"
+        set ? `Set ${formatDate(set.updatedAt)} on Setup › Document numbers` : "What to promise"
       }
-      action={
-        canCall("listNumberSequences") ? (
-          <Button
-            variant="ghost"
-            size="sm"
-            className="text-muted-foreground -mr-2 h-7 gap-1 px-2"
-            asChild
-          >
-            <Link to="/setup/sequences">
-              Change
-              <ArrowRightIcon className="size-3.5" />
-            </Link>
-          </Button>
-        ) : undefined
-      }
+      action={canCall("listNumberSequences") && <ViewAll to="/setup/sequences">Change</ViewAll>}
+      loading={<ListSkeleton />}
     >
-      {AsyncResult.isFailure(leadResult) ? (
-        <Failed />
-      ) : !lead ? (
-        <ListSkeleton />
-      ) : (
+      {(lead) => (
         <dl className="grid gap-4 sm:grid-cols-2" aria-label="Lead times">
           <Figure
             label="New orders"
-            value={lead.salesDays > 0 ? plural(lead.salesDays, "day", "days") : "Not set"}
+            value={lead.salesDays > 0 ? plural(lead.salesDays, "day") : "Not set"}
             detail={
               lead.salesDays > 0 ? (
                 dueOn === null ? (
@@ -384,11 +288,7 @@ export function LeadTimesPanel({ today }: { readonly today: string }) {
             <Figure
               label="In the plant"
               value={
-                daily ? (
-                  plural(daily.jobs.open + daily.jobs.inProgress, "job", "jobs")
-                ) : (
-                  <ValueSkeleton />
-                )
+                daily ? plural(daily.jobs.open + daily.jobs.inProgress, "job") : <ValueSkeleton />
               }
               detail={
                 daily
@@ -399,157 +299,91 @@ export function LeadTimesPanel({ today }: { readonly today: string }) {
           )}
         </dl>
       )}
-    </Panel>
+    </QueryPanel>
   );
 }
 
-function Figure({
-  label,
-  value,
-  detail,
-}: {
-  readonly label: string;
-  readonly value: ReactNode;
-  readonly detail: ReactNode;
-}) {
-  return (
-    <div>
-      <dt className="text-muted-foreground text-xs font-medium">{label}</dt>
-      <dd className="mt-1 text-2xl font-semibold tracking-tight tabular">{value}</dd>
-      <dd className="text-muted-foreground mt-0.5 text-xs">{detail}</dd>
-    </div>
-  );
-}
-
-/**
- * The signed-in user's sent quotes due a follow-up, in two groups: the first chase and the
- * second (quoting settings), each most recently sent first.
- */
 export function QuoteFollowUpsPanel({ today }: { readonly today: string }) {
-  const { canCall } = useAccess();
-  const result = useAtomValue(queryIf(canCall("listMyQuoteFollowUps"), () => myQuoteFollowUpsAtom));
-  const data = AsyncResult.isSuccess(result) ? result.value : undefined;
-  if (data === null) return null;
-  const groups = data
-    ? (
-        [
-          { round: 1, label: afterLabel(data.firstDays, "First follow-up") },
-          { round: 2, label: afterLabel(data.secondDays, "Second follow-up") },
-        ] as const
-      )
-        .map((g) => ({ ...g, items: data.due.filter((d) => d.round === g.round) }))
-        .filter((g) => g.items.length > 0)
-    : [];
+  const result = usePanelQuery("listMyQuoteFollowUps", () => myQuoteFollowUpsAtom);
+  const count = loaded(result)?.due.length;
   return (
-    <Panel
+    <QueryPanel
+      result={result}
       title="Quote follow-ups"
       description={
-        data
-          ? `${plural(data.due.length, "sent quote", "sent quotes")} of yours to chase`
-          : "Sent quotes to chase"
+        count === undefined
+          ? "Sent quotes to chase"
+          : `${plural(count, "sent quote")} of yours to chase`
       }
       action={<ViewAll to="/quotes" search={{ tab: "sent" }} />}
+      loading={<ListSkeleton />}
     >
-      {AsyncResult.isFailure(result) ? (
-        <Failed />
-      ) : !data ? (
-        <ListSkeleton />
-      ) : data.due.length === 0 ? (
-        <Empty>No quote is due a follow-up.</Empty>
-      ) : (
-        <div className="space-y-4">
-          {groups.map((group) => (
-            <section key={group.round} aria-label={group.label}>
-              <h3 className="text-muted-foreground mb-1 text-xs font-medium">
-                {group.label} · {group.items.length}
-              </h3>
-              <ul className="-mx-2">
-                {group.items.slice(0, SHOWN).map((item) => (
-                  <li key={item.taskId}>
-                    <FollowUpRow item={item} today={today} />
-                  </li>
-                ))}
-              </ul>
-            </section>
-          ))}
-        </div>
-      )}
-    </Panel>
-  );
-}
-
-function FollowUpRow({ item, today }: { readonly item: QuoteFollowUpDue; readonly today: string }) {
-  const late = item.dueOn < today;
-  return (
-    <Link to="/quotes/$quoteNo" params={{ quoteNo: String(item.quoteNo) }} className={row}>
-      <Code>{item.reference}</Code>
-      <span className="min-w-0 flex-1 truncate">
-        {item.customerName ?? item.customerCode ?? "No customer"}
-        {item.title && <span className="text-muted-foreground"> · {item.title}</span>}
-      </span>
-      <span className={late ? "text-warning-ink text-xs" : "text-muted-foreground text-xs"}>
-        {item.sentAt ? `Sent ${formatDate(item.sentAt)}` : `Due ${formatDate(item.dueOn)}`}
-      </span>
-    </Link>
+      {({ due, firstDays, secondDays }) =>
+        due.length === 0 ? (
+          <AllClear height="h-32">No quote is due a follow-up.</AllClear>
+        ) : (
+          <div className="space-y-4">
+            <FollowUps
+              label={afterLabel(firstDays, "First follow-up")}
+              items={due.filter((d) => d.round === 1)}
+              today={today}
+            />
+            <FollowUps
+              label={afterLabel(secondDays, "Second follow-up")}
+              items={due.filter((d) => d.round === 2)}
+              today={today}
+            />
+          </div>
+        )
+      }
+    </QueryPanel>
   );
 }
 
 /** "First follow-up: 5 days after sending" from the quoting settings. */
 const afterLabel = (days: number, name: string) =>
-  days > 0 ? `${name}: ${plural(days, "working day", "working days")} after sending` : name;
+  days > 0 ? `${name}: ${plural(days, "working day")} after sending` : name;
 
-function ViewAll({
-  to,
-  search,
+function FollowUps({
+  label,
+  items,
+  today,
 }: {
-  readonly to: "/quotes";
-  readonly search: { readonly tab: "draft" | "sent" };
+  readonly label: string;
+  readonly items: ReadonlyArray<QuoteFollowUpDue>;
+  readonly today: string;
 }) {
+  if (items.length === 0) return null;
   return (
-    <Button
-      variant="ghost"
-      size="sm"
-      className="text-muted-foreground -mr-2 h-7 gap-1 px-2"
-      asChild
-    >
-      <Link to={to} search={search}>
-        View all
-        <ArrowRightIcon className="size-3.5" />
-      </Link>
-    </Button>
+    <section aria-label={label}>
+      <h3 className="text-muted-foreground mb-1 text-xs font-medium">
+        {label} · {items.length}
+      </h3>
+      <PanelList rows={items.slice(0, SHOWN)} rowKey={(item) => item.taskId} link={quoteLink}>
+        {(item) => (
+          <>
+            <Code>{item.reference}</Code>
+            <Who name={quoteFor(item)} about={item.title} />
+            <span
+              className={
+                item.dueOn < today ? "text-warning-ink text-xs" : "text-muted-foreground text-xs"
+              }
+            >
+              {item.sentAt ? `Sent ${formatDate(item.sentAt)}` : `Due ${formatDate(item.dueOn)}`}
+            </span>
+          </>
+        )}
+      </PanelList>
+    </section>
   );
 }
 
-function Empty({ children }: { readonly children: ReactNode }) {
-  return (
-    <div className="flex h-32 flex-col items-center justify-center gap-2 text-center">
-      <StatusBadge tone="success">All clear</StatusBadge>
-      <p className="text-muted-foreground text-sm">{children}</p>
-    </div>
-  );
-}
+const ListSkeleton = () => (
+  <div className="space-y-2">
+    {[0, 1, 2].map((i) => (
+      <Skeleton key={i} className="h-6 w-full" />
+    ))}
+  </div>
+);
 
-function Failed() {
-  return (
-    <p className="text-critical-ink py-6 text-center text-sm">
-      This couldn't load. Try reloading the page.
-    </p>
-  );
-}
-
-function ListSkeleton() {
-  return (
-    <div className="space-y-2">
-      {[0, 1, 2].map((i) => (
-        <Skeleton key={i} className="h-6 w-full" />
-      ))}
-    </div>
-  );
-}
-
-function ValueSkeleton() {
-  return <Skeleton className="h-7 w-20" />;
-}
-
-const plural = (n: number, one: string, many: string) =>
-  `${formatInteger(n)} ${n === 1 ? one : many}`;
+const ValueSkeleton = () => <Skeleton className="h-7 w-20" />;

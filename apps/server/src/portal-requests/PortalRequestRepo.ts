@@ -18,6 +18,7 @@ import * as Schema from "effect/Schema";
 import * as SqlClient from "effect/sql/SqlClient";
 import { actorId } from "../shared/Actor.ts";
 import { runAfterCommit } from "../shared/afterCommit.ts";
+import { atOnce } from "../shared/atOnce.ts";
 import type { PageBounds } from "../shared/Paging.ts";
 import { invalidState, notFound } from "../shared/refusals.ts";
 import { rowsAs, rowsOf } from "../shared/rows.ts";
@@ -143,21 +144,18 @@ export class PortalRequestRepo extends Context.Service<PortalRequestRepo>()(
 
       const portal = Effect.fn("PortalRequestRepo.portal")(function* (token: string) {
         const link = yield* grant(token);
-        const [items, requests] = yield* Effect.all(
-          [
-            sql`
-              SELECT s.item_no AS "specNo", v.description, v.customer_ref AS "customerRef",
-                     o.ordered_on::text AS "lastOrderedOn"
-              ${sql.literal(itemsFrom)}
-              WHERE s.customer_code = ${link.customerCode} AND NOT s.archived
-                AND o.ordered_on IS NOT NULL
-              ORDER BY o.ordered_on DESC, s.item_no
-              LIMIT ${MAX_ITEMS}
-            `.pipe(readItems),
-            views(link.customerCode),
-          ],
-          { concurrency: "unbounded" },
-        );
+        const [items, requests] = yield* atOnce([
+          sql`
+            SELECT s.item_no AS "specNo", v.description, v.customer_ref AS "customerRef",
+                   o.ordered_on::text AS "lastOrderedOn"
+            ${sql.literal(itemsFrom)}
+            WHERE s.customer_code = ${link.customerCode} AND NOT s.archived
+              AND o.ordered_on IS NOT NULL
+            ORDER BY o.ordered_on DESC, s.item_no
+            LIMIT ${MAX_ITEMS}
+          `.pipe(readItems),
+          views(link.customerCode),
+        ]);
         return new PortalRequestsView({ items, requests });
       });
 

@@ -12,7 +12,7 @@ const readBilled = rowsOf({
   lineId: Schema.Int,
   quantity: Schema.Number,
   raisedFor: Schema.Number,
-  /** What it bills was set here, by an earlier receipt, and nobody has changed it since. */
+  /** Set here, by an earlier receipt, and nobody has changed it since. */
   setByReceipt: Schema.Boolean,
   poNo: Schema.NullOr(Schema.Int),
   shipped: Schema.Number,
@@ -23,7 +23,6 @@ const readLines = rowsOf({ id: Schema.Int });
 
 const round2 = (value: number) => Math.round(value * 100) / 100;
 
-/** The order lines supplier order `poNo` was bought for. */
 export const orderLinesOfPo = (sql: SqlClient.SqlClient, poNo: number) =>
   sql`
     SELECT DISTINCT sales_order_line_id AS id FROM purchase_order_lines
@@ -35,11 +34,10 @@ export const orderLinesOfPo = (sql: SqlClient.SqlClient, poNo: number) =>
 
 /**
  * Bills drop-ships for what the supplier delivered (docs/sales.md, "Drop-ships"). Once the PO is
- * closed with less received than a BOL shipped direct, its pending invoice bills what arrived,
- * with the reason on its history; a receipt cancelled or booked since puts it right again. Never
- * more than was shipped, never raised above what a person lowered it to, and an issued invoice
- * stays: its BOL's delivery problem asks for the credit. With no receipt booked at all nothing
- * says less came, so nothing changes.
+ * closed with less received than shipped direct, the pending invoice bills what arrived; a receipt
+ * cancelled or booked since puts it right again. Never above what a person lowered it to, and an
+ * issued invoice stays: its BOL's delivery problem asks for the credit. With no receipt at all
+ * nothing changes.
  */
 export const billArrived = Effect.fn("invoicing.billArrived")(function* (
   sql: SqlClient.SqlClient,

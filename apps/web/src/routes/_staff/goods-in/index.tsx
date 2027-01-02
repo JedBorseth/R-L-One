@@ -5,13 +5,13 @@ import { SupplierFilter } from "@/components/account-filter";
 import { Anchor } from "@/components/app/anchor";
 import { NeedsRole } from "@/components/app/needs-role";
 import { type Column, DataTable } from "@/components/data-table";
-import { DateFilter, FilterBar, SearchFilter } from "@/components/filters";
+import { FilterBar, SearchFilter } from "@/components/filters";
 import { GoodsReceiptLink, PurchaseOrderLink } from "@/components/links";
 import { OneLine } from "@/components/one-line";
 import { Page, Section } from "@/components/page";
 import { PagedView } from "@/components/paged-view";
-import { PeriodFilter } from "@/components/period-filter";
 import { SupplierCell } from "@/components/purchasing/cells";
+import { DateRangeFilter } from "@/components/purchasing/date-range-filter";
 import { FollowUpList } from "@/components/purchasing/follow-ups";
 import { QueryView } from "@/components/query-view";
 import { Button } from "@/components/ui/button";
@@ -21,15 +21,8 @@ import { pagedQuery } from "@/lib/paged-list";
 import { day, searchParams, string } from "@/lib/search-params";
 import { purchaseFollowUpsAtom } from "@/rpc/purchasing";
 
-const goodsInSearch = searchParams({
-  supplier: string,
-  po: string,
-  from: day,
-  to: day,
-});
-
 export const Route = createFileRoute("/_staff/goods-in/")({
-  validateSearch: goodsInSearch,
+  validateSearch: searchParams({ supplier: string, po: string, from: day, to: day }),
   component: GoodsInPage,
 });
 
@@ -153,21 +146,11 @@ function GoodsInPage() {
               value={search.po ?? ""}
               onChange={(v) => setSearch({ po: v.trim() || undefined })}
             />
-            <DateFilter
-              label="Received from"
-              value={search.from}
-              onChange={(from) => setSearch({ from })}
-            />
-            <DateFilter
-              label="Received to"
-              value={search.to}
-              onChange={(to) => setSearch({ to })}
-            />
-            <PeriodFilter
+            <DateRangeFilter
+              label="Received"
               from={search.from}
               to={search.to}
               onChange={setSearch}
-              onClear={() => setSearch({ from: undefined, to: undefined })}
             />
           </FilterBar>
           <PagedView query={list} noun="receipts">

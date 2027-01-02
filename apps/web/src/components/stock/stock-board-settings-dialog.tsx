@@ -12,6 +12,7 @@ import { Dialog, DialogContent } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { useAccess } from "@/lib/access";
 import { describeExit } from "@/lib/errors";
+import { fillsBox } from "@/lib/fills-box";
 import { formatNumber } from "@/lib/format";
 import { purchasingKey } from "@/rpc/purchasing";
 import { setStockBoardSettingsAtom, stockKey } from "@/rpc/stock";
@@ -154,6 +155,7 @@ function SettingsForm({
             <Button
               variant="outline"
               size="sm"
+              {...fillsBox}
               onClick={() => {
                 setMin(String(line.suggestedMinStock));
                 setReorder(String(line.suggestedReorderLevel));

@@ -1,14 +1,12 @@
-import { useAtomSet } from "@effect/atom-react";
 import type { ScheduledQuotingRates } from "@rl-one/domain";
-import * as Exit from "effect/Exit";
 import { useState } from "react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
-import { describeExit } from "@/lib/errors";
 import { formatDate } from "@/lib/format";
+import { toastRefusal } from "@/lib/toast-refusal";
+import { useSave } from "@/lib/use-save";
 import { cancelScheduledQuotingRatesMutation, quotingSetupKey } from "@/rpc/quoting-setup";
 
-/** A rate table's changes that wait for their day, on its card. */
 export function WaitingRates({
   waiting,
   opened,
@@ -18,25 +16,22 @@ export function WaitingRates({
   onRemoved,
 }: {
   readonly waiting: ReadonlyArray<ScheduledQuotingRates>;
-  /** The changes the card is showing now, if any. */
   readonly opened: number | null;
   readonly readOnly: boolean;
-  /** The card has changes that opening these would throw away. */
   readonly openDisabled: boolean;
   readonly onOpen: (rates: ScheduledQuotingRates) => void;
   readonly onRemoved: (id: number) => void;
 }) {
-  const cancel = useAtomSet(cancelScheduledQuotingRatesMutation, { mode: "promiseExit" });
+  const cancel = useSave(cancelScheduledQuotingRatesMutation, [quotingSetupKey], toastRefusal);
   const [removing, setRemoving] = useState<number | null>(null);
   if (waiting.length === 0) return null;
   const remove = async (rates: ScheduledQuotingRates) => {
     setRemoving(rates.id);
-    const exit = await cancel({ payload: { id: rates.id }, reactivityKeys: [quotingSetupKey] });
+    const removed = await cancel.run({ id: rates.id });
     setRemoving(null);
-    if (Exit.isSuccess(exit)) {
-      toast.success(`Removed the rates for ${formatDate(rates.effectiveDate)}`);
-      onRemoved(rates.id);
-    } else toast.error(describeExit(exit) ?? "Couldn't remove them");
+    if (!removed) return;
+    toast.success(`Removed the rates for ${formatDate(rates.effectiveDate)}`);
+    onRemoved(rates.id);
   };
   return (
     <ul aria-label="Rates waiting for their date" className="mb-4 grid gap-2">

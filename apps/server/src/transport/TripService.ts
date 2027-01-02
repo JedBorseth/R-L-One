@@ -50,6 +50,7 @@ import type * as Statement from "effect/sql/Statement";
 import { pieceMeasures } from "../production/pieceMeasures.ts";
 import { nextDueOn } from "../sales/deliveries.ts";
 import { actorId } from "../shared/Actor.ts";
+import { atOnce } from "../shared/atOnce.ts";
 import { atCustomerLocation } from "../shared/customerLocations.ts";
 import { DROP_SHIP_PO } from "../shared/freeStock.ts";
 import { jsonRows } from "../shared/JsonRows.ts";
@@ -473,10 +474,12 @@ export class TripService extends Context.Service<TripService>()("rl-one/transpor
       const rows = yield* tripRows(sql, "delivery", where);
       const tripNos = rows.map((r) => r.tripNo);
       if (tripNos.length === 0) return { trips: [], settings: yield* setup.settings };
-      const [stops, lines, pickups, settings] = yield* Effect.all(
-        [stopsOf(tripNos), linesOf(tripNos), collections.pickupsOf(tripNos), setup.settings],
-        { concurrency: "unbounded" },
-      );
+      const [stops, lines, pickups, settings] = yield* atOnce([
+        stopsOf(tripNos),
+        linesOf(tripNos),
+        collections.pickupsOf(tripNos),
+        setup.settings,
+      ]);
       const trips = rows.map((row) => {
         const { tripNo } = row;
         return buildTrip(
@@ -520,15 +523,12 @@ export class TripService extends Context.Service<TripService>()("rl-one/transpor
       // Those still to go or out, against every trip of their day with their driver or truck.
       const live = trips.filter((t) => t.status !== "done");
       if (live.length === 0) return trips;
-      const [others, collecting] = yield* Effect.all(
-        [
-          builtWhere(
-            sql`${sameDayAndCrew(live)} AND r.trip_no NOT IN ${sql.in(trips.map((t) => t.tripNo))}`,
-          ),
-          collectionTripsWhere(sameDayAndCrew(live)),
-        ],
-        { concurrency: "unbounded" },
-      );
+      const [others, collecting] = yield* atOnce([
+        builtWhere(
+          sql`${sameDayAndCrew(live)} AND r.trip_no NOT IN ${sql.in(trips.map((t) => t.tripNo))}`,
+        ),
+        collectionTripsWhere(sameDayAndCrew(live)),
+      ]);
       const day = [...[...live, ...others.trips].map(timedTrip), ...collecting];
       return trips.map((t) => ({ ...t, clashes: clashesOf(timedTrip(t), day, settings) }));
     });
@@ -553,14 +553,11 @@ export class TripService extends Context.Service<TripService>()("rl-one/transpor
       );
 
     const board = Effect.fn("TripService.board")(function* (date: IsoDate) {
-      const [trips, stops, left] = yield* Effect.all(
-        [
-          tripsWhere(sql`r.trip_date = ${date}::date`),
-          waiting(date),
-          date === businessDate() ? leftBefore(sql, date) : Effect.succeed([]),
-        ],
-        { concurrency: "unbounded" },
-      );
+      const [trips, stops, left] = yield* atOnce([
+        tripsWhere(sql`r.trip_date = ${date}::date`),
+        waiting(date),
+        date === businessDate() ? leftBefore(sql, date) : Effect.succeed([]),
+      ]);
       return { date, trips, waiting: stops, left };
     });
 

@@ -39,7 +39,6 @@ import { DataTableScrollRows } from "@/components/data-table/infinite";
 import { keepTableFilters, tableSearch } from "@/components/data-table/url-state";
 import { OneLine } from "@/components/one-line";
 import { AdjustStockNotAllowed } from "@/components/stock/adjust-stock-action";
-
 import { BelowMinimumList, isBelowMinimum } from "@/components/stock/below-minimum";
 import {
   buildPartRows,
@@ -52,9 +51,7 @@ import {
 } from "@/components/stock/model";
 import type { PartFormMode } from "@/components/stock/part-form-dialog";
 import { boardSize } from "@/components/stock/part-no";
-
 import { isRoll, RollTons } from "@/components/stock/roll-figures";
-
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";

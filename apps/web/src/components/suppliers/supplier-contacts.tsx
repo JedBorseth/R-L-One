@@ -1,28 +1,26 @@
-import { useAtomSet } from "@effect/atom-react";
 import {
   CreateSupplierContactInput,
   type SupplierContact,
   UpdateSupplierContactInput,
 } from "@rl-one/domain";
-import type * as Exit from "effect/Exit";
 import * as Schema from "effect/Schema";
-import { EllipsisIcon, PencilIcon, StarIcon, Trash2Icon, UserPlusIcon } from "lucide-react";
-import { useState } from "react";
-import { toast } from "sonner";
-import { DialogButtons, DialogHead, submits } from "@/components/dialog-parts";
-import { useAppForm } from "@/components/form";
-import { Refusal } from "@/components/refusal";
-import { useSharedForm } from "@/components/shared-edit";
-import { Button } from "@/components/ui/button";
-import { Dialog, DialogContent, DialogTrigger } from "@/components/ui/dialog";
+import { StarIcon, UserPlusIcon } from "lucide-react";
 import {
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuItem,
-  DropdownMenuTrigger,
-} from "@/components/ui/dropdown-menu";
-import { describeExit } from "@/lib/errors";
+  EditOrDelete,
+  FormDialog,
+  openButton,
+  useChange,
+} from "@/components/customers/record-dialogs";
+import {
+  boxesFor,
+  filled,
+  OptionalEmail,
+  RecordForm,
+  trimmed,
+  valuesFrom,
+} from "@/components/customers/record-form";
 import { endOn } from "@/lib/sentence";
+import { useSave } from "@/lib/use-save";
 import {
   createSupplierContactAtom,
   deleteSupplierContactAtom,
@@ -39,16 +37,14 @@ const ContactForm = Schema.Struct({
   phone: Schema.String,
   mobile: Schema.String,
   fax: Schema.String,
-  email: Schema.String.check(
-    Schema.isPattern(/^$|^[^\s@]+@[^\s@]+\.[^\s@]+$/, { message: "Enter a valid email" }),
-  ),
+  email: OptionalEmail,
   notes: Schema.String,
   isMain: Schema.Boolean,
   isRemittance: Schema.Boolean,
   getsPurchaseOrders: Schema.Boolean,
   getsQuoteRequests: Schema.Boolean,
 });
-type ContactForm = typeof ContactForm.Type;
+const { Text, Area, Tick } = boxesFor<typeof ContactForm.Type>({ autoComplete: "off" });
 
 const decodeCreate = Schema.decodeUnknownSync(CreateSupplierContactInput);
 const decodeUpdate = Schema.decodeUnknownSync(UpdateSupplierContactInput);
@@ -59,7 +55,6 @@ export const contactName = (c: {
   readonly surname: string;
 }) => [c.salutation, c.forename, c.surname].filter(Boolean).join(" ");
 
-/** "Add contact" on a supplier's page. */
 export function AddSupplierContactDialog({
   supplierCode,
   supplierName,
@@ -67,142 +62,53 @@ export function AddSupplierContactDialog({
 }: {
   readonly supplierCode: string;
   readonly supplierName: string;
-  /** The supplier has no contacts yet: the new one starts as the main contact. */
+  /** The new one starts as the main contact. */
   readonly firstContact: boolean;
 }) {
-  const [open, setOpen] = useState(false);
   return (
-    <Dialog open={open} onOpenChange={setOpen}>
-      <DialogTrigger asChild>
-        <Button variant="outline" size="sm" className="h-8">
-          <UserPlusIcon />
-          Add contact
-        </Button>
-      </DialogTrigger>
-      <DialogContent className="sm:max-w-lg">
-        <DialogHead title="Add contact">A person at {endOn(supplierName)}</DialogHead>
-        {open && (
-          <ContactFields
-            supplierCode={supplierCode}
-            startAsMain={firstContact}
-            onDone={() => setOpen(false)}
-          />
-        )}
-      </DialogContent>
-    </Dialog>
+    <FormDialog
+      trigger={openButton(UserPlusIcon, "Add contact")}
+      className="sm:max-w-lg"
+      title="Add contact"
+      hint={<>A person at {endOn(supplierName)}</>}
+    >
+      {(close) => (
+        <ContactFields supplierCode={supplierCode} startAsMain={firstContact} onDone={close} />
+      )}
+    </FormDialog>
   );
 }
 
-/** Edit, make main and delete on a row of the supplier's contacts. */
 export function SupplierContactActions({ contact }: { readonly contact: SupplierContact }) {
-  const [dialog, setDialog] = useState<"edit" | "delete" | null>(null);
-  const setOpen = (which: "edit" | "delete") => (open: boolean) => setDialog(open ? which : null);
-  const updateContact = useAtomSet(updateSupplierContactAtom, { mode: "promiseExit" });
+  const { id, supplierCode, isMain } = contact;
+  const keys = [supplierKey(supplierCode)];
+  const change = useChange(updateSupplierContactAtom, keys);
   const name = contactName(contact);
-  const makeMain = async () => {
-    const exit = await updateContact({
-      payload: { id: contact.id, isMain: true },
-      reactivityKeys: [supplierKey(contact.supplierCode)],
-    });
-    const error = describeExit(exit);
-    if (error) toast.error(error);
-    else toast.success(`${name} is now the main contact`);
-  };
   return (
-    <>
-      <DropdownMenu modal={false}>
-        <DropdownMenuTrigger asChild>
-          <Button
-            variant="ghost"
-            size="icon"
-            className="size-7"
-            aria-label={`Actions for ${name}`}
-            title="Contact actions"
-          >
-            <EllipsisIcon />
-          </Button>
-        </DropdownMenuTrigger>
-        <DropdownMenuContent align="end" className="w-44">
-          <DropdownMenuItem onSelect={() => setDialog("edit")}>
-            <PencilIcon />
-            Edit
-          </DropdownMenuItem>
-          {!contact.isMain && (
-            <DropdownMenuItem onSelect={makeMain}>
-              <StarIcon />
-              Make main contact
-            </DropdownMenuItem>
-          )}
-          <DropdownMenuItem variant="destructive" onSelect={() => setDialog("delete")}>
-            <Trash2Icon />
-            Delete
-          </DropdownMenuItem>
-        </DropdownMenuContent>
-      </DropdownMenu>
-      <Dialog open={dialog === "edit"} onOpenChange={setOpen("edit")}>
-        <DialogContent className="sm:max-w-lg">
-          <DialogHead title="Edit contact">{name}</DialogHead>
-          {dialog === "edit" && (
-            <ContactFields
-              supplierCode={contact.supplierCode}
-              contact={contact}
-              onDone={() => setDialog(null)}
-            />
-          )}
-        </DialogContent>
-      </Dialog>
-      <Dialog open={dialog === "delete"} onOpenChange={setOpen("delete")}>
-        <DialogContent className="sm:max-w-sm">
-          <DialogHead title={<>Delete {name}?</>}>
-            The contact is removed from the supplier.
-          </DialogHead>
-          {dialog === "delete" && (
-            <DeleteContactFields contact={contact} onDone={() => setDialog(null)} />
-          )}
-        </DialogContent>
-      </Dialog>
-    </>
+    <EditOrDelete
+      label={`Actions for ${name}`}
+      title="Contact actions"
+      className="w-44"
+      edit={{ title: "Edit contact", hint: name, className: "sm:max-w-lg" }}
+      more={
+        !isMain && [
+          StarIcon,
+          "Make main contact",
+          () => change({ id, isMain: true }, `${name} is now the main contact`),
+        ]
+      }
+      remove={{
+        name,
+        hint: "The contact is removed from the supplier.",
+        done: name,
+        id,
+        save: [deleteSupplierContactAtom, keys],
+      }}
+    >
+      {(close) => <ContactFields supplierCode={supplierCode} contact={contact} onDone={close} />}
+    </EditOrDelete>
   );
 }
-
-function DeleteContactFields({
-  contact,
-  onDone,
-}: {
-  readonly contact: SupplierContact;
-  readonly onDone: () => void;
-}) {
-  const deleteContact = useAtomSet(deleteSupplierContactAtom, { mode: "promiseExit" });
-  const [busy, setBusy] = useState(false);
-  const [formError, setFormError] = useState<string | null>(null);
-  const remove = async () => {
-    setBusy(true);
-    setFormError(null);
-    const exit = await deleteContact({
-      payload: { id: contact.id },
-      reactivityKeys: [supplierKey(contact.supplierCode)],
-    });
-    setBusy(false);
-    const error = describeExit(exit);
-    if (error) {
-      setFormError(error);
-      return;
-    }
-    toast.success(`${contactName(contact)} deleted`);
-    onDone();
-  };
-  return (
-    <div className="grid gap-5">
-      <Refusal message={formError} plain />
-      <DialogButtons onCancel={onDone} save="Delete" destructive disabled={busy} onSave={remove} />
-    </div>
-  );
-}
-
-const trimmed = (value: ContactForm) =>
-  Object.fromEntries(
-    Object.entries(value).map(([k, v]) => [k, typeof v === "string" ? v.trim() : v] as const),
-  );
 
 function ContactFields({
   supplierCode,
@@ -215,144 +121,69 @@ function ContactFields({
   readonly startAsMain?: boolean;
   readonly onDone: () => void;
 }) {
-  const createContact = useAtomSet(createSupplierContactAtom, { mode: "promiseExit" });
-  const updateContact = useAtomSet(updateSupplierContactAtom, { mode: "promiseExit" });
-  const [formError, setFormError] = useState<string | null>(null);
-  const valuesOf = (from: SupplierContact | undefined): ContactForm => ({
-    salutation: from?.salutation ?? "",
-    forename: from?.forename ?? "",
-    surname: from?.surname ?? "",
-    jobTitle: from?.jobTitle ?? "",
-    contactCode: from?.contactCode ?? "",
-    phone: from?.phone ?? "",
-    mobile: from?.mobile ?? "",
-    fax: from?.fax ?? "",
-    email: from?.email ?? "",
-    notes: from?.notes ?? "",
-    isMain: from?.isMain ?? startAsMain,
-    isRemittance: from?.isRemittance ?? false,
-    getsPurchaseOrders: from?.getsPurchaseOrders ?? false,
-    getsQuoteRequests: from?.getsQuoteRequests ?? false,
-  });
-  const [defaultValues] = useState(() => valuesOf(contact));
-  const form = useAppForm({
-    defaultValues,
-    validators: { onChange: Schema.toStandardSchemaV1(ContactForm) },
-    onSubmit: async ({ value }) => {
-      setFormError(null);
-      const reactivityKeys = [supplierKey(supplierCode)];
-      const exit: Exit.Exit<SupplierContact, unknown> = contact
-        ? await updateContact({
-            payload: decodeUpdate({ id: contact.id, ...shared.changes(trimmed) }),
-            reactivityKeys,
-          })
-        : await createContact({
-            payload: decodeCreate({
-              ...Object.fromEntries(Object.entries(trimmed(value)).filter(([, v]) => v)),
-              supplierCode,
-            }),
-            reactivityKeys,
-          });
-      if (exit._tag === "Success") {
-        toast.success(`${contactName(exit.value)} ${contact ? "saved" : "added"}`);
-        onDone();
-        return;
-      }
-      shared.refused();
-      setFormError(describeExit(exit));
-    },
-  });
-  const shared = useSharedForm(form, {
-    record: contact,
-    valuesOf,
-    names: { forename: "First name", surname: "Last name", isMain: "Main contact" },
-  });
-
+  const keys = [supplierKey(supplierCode)];
+  const create = useSave(createSupplierContactAtom, keys);
+  const update = useSave(updateSupplierContactAtom, keys);
   return (
-    <form noValidate onSubmit={submits(() => form.handleSubmit())} className="grid gap-5">
+    <RecordForm
+      record={contact}
+      valuesOf={(from: SupplierContact | undefined) =>
+        valuesFrom(ContactForm, from, { isMain: from?.isMain ?? startAsMain })
+      }
+      schema={ContactForm}
+      names={{ forename: "First name", surname: "Last name", isMain: "Main contact" }}
+      onSave={(value, { changes }) =>
+        contact
+          ? update.run(decodeUpdate({ id: contact.id, ...changes(trimmed) }))
+          : create.run(decodeCreate({ ...filled(trimmed(value)), supplierCode }))
+      }
+      said={(saved) => `${contactName(saved)} ${contact ? "saved" : "added"}`}
+      error={create.error ?? update.error}
+      onCancel={onDone}
+      save={contact ? "Save" : "Add contact"}
+    >
       <div className="grid gap-4 sm:grid-cols-2">
-        <form.AppField name="forename">
-          {(f) => <f.TextField label="First name" autoFocus autoComplete="off" />}
-        </form.AppField>
-        <form.AppField name="surname">
-          {(f) => <f.TextField label="Last name" autoComplete="off" />}
-        </form.AppField>
-        <form.AppField name="salutation">
-          {(f) => <f.TextField label="Salutation" autoComplete="off" placeholder="Mr, Ms…" />}
-        </form.AppField>
-        <form.AppField name="jobTitle">
-          {(f) => <f.TextField label="Job title" autoComplete="off" />}
-        </form.AppField>
-        <form.AppField name="phone">
-          {(f) => <f.TextField label="Phone" type="tel" autoComplete="off" />}
-        </form.AppField>
-        <form.AppField name="mobile">
-          {(f) => <f.TextField label="Mobile" type="tel" autoComplete="off" />}
-        </form.AppField>
-        <form.AppField name="fax">
-          {(f) => <f.TextField label="Fax" type="tel" autoComplete="off" />}
-        </form.AppField>
-        <form.AppField name="email">
-          {(f) => <f.TextField label="Email" type="email" autoComplete="off" />}
-        </form.AppField>
-        <form.AppField name="contactCode">
-          {(f) => (
-            <f.TextField
-              label="Contact code"
-              autoComplete="off"
-              maxLength={6}
-              className="font-mono"
-              description="Up to 6 characters."
-            />
-          )}
-        </form.AppField>
-        <form.AppField name="notes">
-          {(f) => <f.TextareaField label="Notes" rows={2} className="sm:col-span-2" />}
-        </form.AppField>
-        <form.AppField name="getsPurchaseOrders">
-          {(f) => (
-            <f.CheckboxField
-              label="Gets purchase orders"
-              description="Offered when a PO is emailed, in place of the supplier's own address."
-              className="sm:col-span-2"
-            />
-          )}
-        </form.AppField>
-        <form.AppField name="getsQuoteRequests">
-          {(f) => (
-            <f.CheckboxField
-              label="Gets quote requests"
-              description="Offered when a request for prices is emailed."
-              className="sm:col-span-2"
-            />
-          )}
-        </form.AppField>
-        <form.AppField name="isMain">
-          {(f) => (
-            <f.CheckboxField
-              label="Main contact"
-              description="Replaces the supplier's current main contact."
-              className="sm:col-span-2"
-            />
-          )}
-        </form.AppField>
-        <form.AppField name="isRemittance">
-          {(f) => (
-            <f.CheckboxField
-              label="Remittances"
-              description="Who we tell when we pay them."
-              className="sm:col-span-2"
-            />
-          )}
-        </form.AppField>
+        <Text name="forename" label="First name" autoFocus />
+        <Text name="surname" label="Last name" />
+        <Text name="salutation" label="Salutation" placeholder="Mr, Ms…" />
+        <Text name="jobTitle" label="Job title" />
+        <Text name="phone" label="Phone" type="tel" />
+        <Text name="mobile" label="Mobile" type="tel" />
+        <Text name="fax" label="Fax" type="tel" />
+        <Text name="email" label="Email" type="email" />
+        <Text
+          name="contactCode"
+          label="Contact code"
+          maxLength={6}
+          className="font-mono"
+          description="Up to 6 characters."
+        />
+        <Area name="notes" label="Notes" rows={2} className="sm:col-span-2" />
+        <Tick
+          name="getsPurchaseOrders"
+          label="Gets purchase orders"
+          description="Offered when a PO is emailed, in place of the supplier's own address."
+          className="sm:col-span-2"
+        />
+        <Tick
+          name="getsQuoteRequests"
+          label="Gets quote requests"
+          description="Offered when a request for prices is emailed."
+          className="sm:col-span-2"
+        />
+        <Tick
+          name="isMain"
+          label="Main contact"
+          description="Replaces the supplier's current main contact."
+          className="sm:col-span-2"
+        />
+        <Tick
+          name="isRemittance"
+          label="Remittances"
+          description="Who we tell when we pay them."
+          className="sm:col-span-2"
+        />
       </div>
-      {shared.notice}
-      <Refusal message={formError} plain />
-      <DialogButtons onCancel={onDone}>
-        <form.AppForm>
-          <form.SubmitButton>{contact ? "Save" : "Add contact"}</form.SubmitButton>
-        </form.AppForm>
-      </DialogButtons>
-    </form>
+    </RecordForm>
   );
 }

@@ -7,7 +7,6 @@ import { OneLine } from "@/components/one-line";
 import { formatDate } from "@/lib/format";
 import { ageText } from "./draft";
 
-/** The books, one row each: pick one to edit it. */
 export function BookList({
   books,
   selected,

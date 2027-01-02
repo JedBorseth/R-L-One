@@ -11,23 +11,29 @@ import {
 } from "@rl-one/domain";
 import { createFileRoute } from "@tanstack/react-router";
 import * as Exit from "effect/Exit";
-import { Loader2Icon, PlusIcon } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
 import { ConfirmButton } from "@/components/confirm";
 import { type Column, DataTable } from "@/components/data-table";
-import { DialogHead, submits } from "@/components/dialog-parts";
-import { Labelled } from "@/components/field-box";
+import { DialogFor } from "@/components/dialog-parts";
 import { ItemFlagDot } from "@/components/item-flags";
 import { Page, Section } from "@/components/page";
 import { QueryView } from "@/components/query-view";
 import { quoteTypeTitle } from "@/components/quotes/editor/badges";
-import { Refusal } from "@/components/refusal";
+import {
+  AddButton,
+  buttonsColumn,
+  column,
+  EditButton,
+  LabelledInput,
+  SmallForm,
+  useConfirmed,
+  useRowDialog,
+} from "@/components/setup/setup-parts";
 import { Button } from "@/components/ui/button";
-import { Dialog, DialogContent, DialogFooter } from "@/components/ui/dialog";
-import { Input } from "@/components/ui/input";
 import { useAccess } from "@/lib/access";
 import { describeExit } from "@/lib/errors";
+import { useSave } from "@/lib/use-save";
 import { cn } from "@/lib/utils";
 import {
   deleteItemFlagMutation,
@@ -43,16 +49,15 @@ export const Route = createFileRoute("/_staff/setup/item-flags")({ component: It
 const ITEM_TYPES: ReadonlyArray<QuoteTypeId> = QuoteTypeIdSchema.literals;
 
 /**
- * Setup > Item flags (Trello card 70): the coloured flags shown next to items, quotes, order
- * lines and jobs, and which flags each quote sheet type gives its items. An item can carry
- * extra flags of its own, set on the item's page.
+ * The coloured flags beside items, quotes, lines and jobs, and which each quote sheet type gives
+ * its items (Trello card 70).
  */
 function ItemFlagsPage() {
   const canEdit = useAccess().canCall("saveItemFlag");
-  const [editing, setEditing] = useState<{ readonly flag: ItemFlag | null } | null>(null);
-  const remove = useAtomSet(deleteItemFlagMutation, { mode: "promiseExit" });
+  const { on, add, edit, close } = useRowDialog<ItemFlag>();
+  const remove = useConfirmed(deleteItemFlagMutation, [itemFlagsKey]);
 
-  const flagColumns: Array<Column<ItemFlag>> = [
+  const flagColumns: ReadonlyArray<Column<ItemFlag>> = [
     {
       header: "Flag",
       cell: (f) => (
@@ -63,64 +68,35 @@ function ItemFlagsPage() {
       ),
       sort: (f) => f.name,
     },
-    {
-      header: "Colour",
-      cell: (f) => ITEM_FLAG_COLOUR_LABELS[f.colour],
-      sort: (f) => ITEM_FLAG_COLOUR_LABELS[f.colour],
-    },
+    column("Colour", (f) => ITEM_FLAG_COLOUR_LABELS[f.colour]),
+    ...buttonsColumn<ItemFlag>(canEdit, (f) => (
+      <>
+        <EditButton of={f.name} onClick={() => edit(f)} />
+        <ConfirmButton
+          variant="ghost"
+          size="sm"
+          aria-label={`Delete ${f.name}`}
+          title={`Delete the ${f.name} flag?`}
+          description="It comes off every item type and every item that has it."
+          confirmLabel="Delete flag"
+          onConfirm={() => remove({ id: f.id }, `${f.name} deleted`)}
+        >
+          Delete
+        </ConfirmButton>
+      </>
+    )),
   ];
-  if (canEdit) {
-    flagColumns.push({
-      header: "",
-      cell: (f) => (
-        <div className="flex justify-end gap-2">
-          <Button
-            variant="outline"
-            size="sm"
-            aria-label={`Edit ${f.name}`}
-            onClick={() => setEditing({ flag: f })}
-          >
-            Edit
-          </Button>
-          <ConfirmButton
-            variant="ghost"
-            size="sm"
-            aria-label={`Delete ${f.name}`}
-            title={`Delete the ${f.name} flag?`}
-            description="It comes off every item type and every item that has it."
-            confirmLabel="Delete flag"
-            onConfirm={async () => {
-              const exit = await remove({ payload: { id: f.id }, reactivityKeys: [itemFlagsKey] });
-              if (Exit.isSuccess(exit)) toast.success(`${f.name} deleted`);
-              return exit;
-            }}
-          >
-            Delete
-          </ConfirmButton>
-        </div>
-      ),
-    });
-  }
 
   return (
     <Page
       title="Item flags"
       history="itemFlags"
       description="Small coloured flags that show what kind of product an item is, next to items, quotes, order lines and jobs across RL One. Flags may share a colour."
-      actions={
-        canEdit && (
-          <Button size="sm" className="h-8" onClick={() => setEditing({ flag: null })}>
-            <PlusIcon />
-            New flag
-          </Button>
-        )
-      }
+      actions={canEdit && <AddButton onClick={add}>New flag</AddButton>}
     >
-      <FlagDialog
-        open={editing !== null}
-        flag={editing?.flag ?? null}
-        onOpenChange={(open) => !open && setEditing(null)}
-      />
+      <DialogFor on={on} onClose={close} className="sm:max-w-md">
+        {({ row }) => <FlagForm flag={row} onDone={close} />}
+      </DialogFor>
       <QueryView atom={itemFlagsAtom}>
         {(setup) => (
           <>
@@ -129,7 +105,7 @@ function ItemFlagsPage() {
                 rows={setup.flags}
                 columns={flagColumns}
                 rowKey={(f) => String(f.id)}
-                onRowClick={canEdit ? (flag) => setEditing({ flag }) : undefined}
+                onRowClick={canEdit ? edit : undefined}
                 empty="No flags yet."
               />
             </Section>
@@ -146,7 +122,6 @@ function ItemFlagsPage() {
   );
 }
 
-/** One row per quote sheet type, with every flag as a toggle. */
 function TypeFlags({
   setup,
   canEdit,
@@ -177,7 +152,7 @@ function TypeFlags({
     if (Exit.isFailure(exit)) toast.error(describeExit(exit) ?? "Could not save the flags");
   };
 
-  const columns: Array<Column<QuoteTypeId>> = [
+  const columns: ReadonlyArray<Column<QuoteTypeId>> = [
     { header: "Item type", cell: (type) => quoteTypeTitle(type) },
     {
       header: "Flags",
@@ -228,27 +203,6 @@ function TypeFlags({
   );
 }
 
-/** Add a flag, or rename or recolour one. */
-function FlagDialog({
-  open,
-  flag,
-  onOpenChange,
-}: {
-  readonly open: boolean;
-  readonly flag: ItemFlag | null;
-  readonly onOpenChange: (open: boolean) => void;
-}) {
-  return (
-    <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="sm:max-w-md">
-        {open && (
-          <FlagForm key={flag?.id ?? "new"} flag={flag} onDone={() => onOpenChange(false)} />
-        )}
-      </DialogContent>
-    </Dialog>
-  );
-}
-
 function FlagForm({
   flag,
   onDone,
@@ -256,48 +210,37 @@ function FlagForm({
   readonly flag: ItemFlag | null;
   readonly onDone: () => void;
 }) {
-  const save = useAtomSet(saveItemFlagMutation, { mode: "promiseExit" });
+  const save = useSave(saveItemFlagMutation, [itemFlagsKey], {
+    AlreadyExists: () => `There is already a flag called ${name.trim()}`,
+  });
   const [name, setName] = useState(flag?.name ?? "");
   const [colour, setColour] = useState<ItemFlagColour>(flag?.colour ?? "yellow");
-  const [error, setError] = useState<string | null>(null);
-  const [pending, setPending] = useState(false);
 
   const submit = async () => {
     const trimmed = name.trim();
-    if (trimmed === "") return setError("Give the flag a name");
-    setPending(true);
-    setError(null);
-    const exit = await save({
-      payload: { ...(flag ? { id: flag.id } : {}), name: trimmed, colour },
-      reactivityKeys: [itemFlagsKey],
-    });
-    setPending(false);
-    if (Exit.isSuccess(exit)) {
-      toast.success(flag ? `${trimmed} saved` : `${trimmed} added`);
-      onDone();
-    } else {
-      setError(
-        describeExit(exit, {
-          AlreadyExists: () => `There is already a flag called ${trimmed}`,
-        }),
-      );
-    }
+    if (trimmed === "") return save.refuse("Give the flag a name");
+    const saved = await save.run({ ...(flag ? { id: flag.id } : {}), name: trimmed, colour });
+    if (!saved) return;
+    toast.success(flag ? `${trimmed} saved` : `${trimmed} added`);
+    onDone();
   };
 
   return (
-    <form noValidate className="grid gap-4" onSubmit={submits(submit)}>
-      <DialogHead title={flag ? `Edit ${flag.name}` : "New flag"}>
-        A short name and a colour. Flags may share a colour.
-      </DialogHead>
-      <Labelled id="item-flag-name" label="Name">
-        <Input
-          id="item-flag-name"
-          value={name}
-          maxLength={30}
-          autoFocus
-          onChange={(e) => setName(e.target.value)}
-        />
-      </Labelled>
+    <SmallForm
+      title={flag ? `Edit ${flag.name}` : "New flag"}
+      about="A short name and a colour. Flags may share a colour."
+      save={save}
+      label={flag ? "Save" : "Add flag"}
+      onSubmit={submit}
+    >
+      <LabelledInput
+        id="item-flag-name"
+        label="Name"
+        value={name}
+        maxLength={30}
+        autoFocus
+        onValue={setName}
+      />
       <fieldset className="grid gap-2">
         <legend className="mb-2 font-medium text-sm">Colour</legend>
         <div className="grid grid-cols-3 gap-1.5 sm:grid-cols-4">
@@ -316,13 +259,6 @@ function FlagForm({
           ))}
         </div>
       </fieldset>
-      <Refusal message={error} />
-      <DialogFooter>
-        <Button type="submit" disabled={pending}>
-          {pending && <Loader2Icon className="animate-spin" />}
-          {flag ? "Save" : "Add flag"}
-        </Button>
-      </DialogFooter>
-    </form>
+    </SmallForm>
   );
 }

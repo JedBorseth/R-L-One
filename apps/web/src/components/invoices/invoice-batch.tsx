@@ -1,9 +1,7 @@
 import { useAtomSet, useAtomValue } from "@effect/atom-react";
-import { type InvoiceSummary, type IsoDate, periodName } from "@rl-one/domain";
+import { type InvoiceSummary, periodName } from "@rl-one/domain";
 import { Link } from "@tanstack/react-router";
-import * as Cause from "effect/Cause";
 import * as Exit from "effect/Exit";
-import * as Option from "effect/Option";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
 import {
   BookCheckIcon,
@@ -14,7 +12,7 @@ import {
   SendIcon,
   XIcon,
 } from "lucide-react";
-import { useState } from "react";
+import { type ComponentType, useState } from "react";
 import { toast } from "sonner";
 import { Code } from "@/components/app/page";
 import { DialogButtons, DialogHead } from "@/components/dialog-parts";
@@ -32,9 +30,10 @@ import { Label } from "@/components/ui/label";
 import { Separator } from "@/components/ui/separator";
 import { Textarea } from "@/components/ui/textarea";
 import { useAccess } from "@/lib/access";
-import { describeCause } from "@/lib/errors";
+import type { ErrorOverrides } from "@/lib/errors";
 import { formatDate, formatInteger, todayIso } from "@/lib/format";
 import { openedLater } from "@/lib/preloadable";
+import { useSave } from "@/lib/use-save";
 import {
   accountingCalendarAtom,
   calendarKey,
@@ -48,50 +47,36 @@ import {
   markInvoicesPostedMutation,
 } from "@/rpc/invoices";
 import { useMarkCorrected } from "./changed-since-export";
-import { DepositsNotIssued } from "./deposit-not-issued";
+import { isDay } from "./document-form";
 import { EmailInvoiceBatch, isEmailable } from "./email-invoice";
-import { FreightOthersPayNote } from "./freight-others-pay-note";
-import { isHeld } from "./invoice-checks";
-import { BatchDeliveryWarning } from "./invoice-delivery-warning";
-import { canMarkSent } from "./invoice-meta";
+import { canMarkSent, isHeld } from "./invoice-meta";
+import {
+  BatchTaxWarning,
+  DeliveryWarning,
+  DepositsNotIssued,
+  FreightOthersPayNote,
+  LeftOutForSignedBol,
+  NotDeliveredNote,
+  TermsMissing,
+  WarningText,
+  waitsForSignedBol,
+} from "./invoice-notes";
 import { formatBatchValue } from "./invoice-table";
-import { BatchTaxWarning } from "./invoice-tax-warning";
-import { TermsMissing } from "./invoice-terms-note";
-import { NotDeliveredNote } from "./not-delivered-note";
-import { LeftOutForSignedBol, waitsForSignedBol } from "./signed-bol";
 import { numbersOnCodes } from "./tax-codes";
 
 const MarkSentDialog = openedLater(() => import("./mark-sent").then((m) => m.MarkSentDialog));
 
-type BatchError =
-  | { readonly _tag: "InvalidState"; entity: string; key: string; message: string }
-  | { readonly _tag: "NotFound"; entity: string; key: string };
-
-/** A sentence accounting can act on, from a failed issue or posting batch. */
-export function batchErrorMessage(cause: Cause.Cause<unknown>): string {
-  const error = Option.getOrUndefined(Cause.findErrorOption(cause)) as BatchError | undefined;
-  switch (error?._tag) {
-    case "InvalidState":
-      return `${error.message}. Nothing in the batch was changed; refresh and try again.`;
-    case "NotFound":
-      return `Invoice ${error.key} no longer exists. Nothing in the batch was changed.`;
-    default:
-      return describeCause(cause, {
-        unknown: () =>
-          "The server could not update the batch. Nothing was changed; try again in a moment.",
-      });
-  }
-}
+const batchErrors: ErrorOverrides = {
+  InvalidState: (e) => `${e.message}. Nothing in the batch was changed; refresh and try again.`,
+  NotFound: (e) => `Invoice ${e.key} no longer exists. Nothing in the batch was changed.`,
+  unknown: () =>
+    "The server could not update the batch. Nothing was changed; try again in a moment.",
+};
 
 type Action = "issue" | "post";
 
 const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
 
-/**
- * A floating bar for the selected rows (Linear-style), with the two hand-off steps
- * accounting takes: issue, then mark posted to QuickBooks. Each asks first. Those issued can be
- * emailed too, one email for each customer; "Mark sent" records that they went another way.
- */
 export function InvoiceBatchBar({
   selected,
   onDone,
@@ -99,10 +84,8 @@ export function InvoiceBatchBar({
   readonly selected: ReadonlyArray<InvoiceSummary>;
   readonly onDone: () => void;
 }) {
-  const [action, setAction] = useState<Action | null>(null);
-  const [emailing, setEmailing] = useState(false);
+  const [doing, setDoing] = useState<Action | "email" | "send" | null>(null);
   const mayEmail = useMayEmail("invoice");
-  const [sending, setSending] = useState(false);
   const { can, canCall } = useAccess();
   const toIssue = selected.filter((r) => r.status === "pending");
   const toPost = selected.filter((r) => r.status === "issued");
@@ -111,6 +94,21 @@ export function InvoiceBatchBar({
   const changed = selected.filter((r) => r.changedSinceExport);
   const { busy, corrected } = useMarkCorrected();
   if (selected.length === 0) return null;
+  const button = (
+    Icon: ComponentType,
+    text: string,
+    rows: ReadonlyArray<InvoiceSummary>,
+    onClick: () => unknown,
+    disabled = rows.length === 0,
+  ) => (
+    <Button size="sm" variant="ghost" disabled={disabled} onClick={() => void onClick()}>
+      <Icon />
+      {text}
+      {rows.length > 0 && rows.length !== selected.length && (
+        <span className="text-muted-foreground tabular">({rows.length})</span>
+      )}
+    </Button>
+  );
 
   return (
     <>
@@ -126,78 +124,23 @@ export function InvoiceBatchBar({
           · {formatBatchValue(selected)}
         </span>
         <Separator orientation="vertical" className="mx-2 h-5" />
-        {canCall("issueInvoices") && (
-          <Button
-            size="sm"
-            variant="ghost"
-            disabled={toIssue.length === 0}
-            onClick={() => setAction("issue")}
-          >
-            <SendIcon />
-            Issue
-            {toIssue.length > 0 && toIssue.length !== selected.length && (
-              <span className="text-muted-foreground tabular">({toIssue.length})</span>
-            )}
-          </Button>
-        )}
-        {canCall("markInvoicesPosted") && (
-          <Button
-            size="sm"
-            variant="ghost"
-            disabled={toPost.length === 0}
-            onClick={() => setAction("post")}
-          >
-            <BookCheckIcon />
-            Mark posted
-            {toPost.length > 0 && toPost.length !== selected.length && (
-              <span className="text-muted-foreground tabular">({toPost.length})</span>
-            )}
-          </Button>
-        )}
-        {mayEmail && (
-          <Button
-            size="sm"
-            variant="ghost"
-            disabled={toEmail.length === 0}
-            onClick={() => setEmailing(true)}
-          >
-            <MailIcon />
-            Email
-            {toEmail.length > 0 && toEmail.length !== selected.length && (
-              <span className="text-muted-foreground tabular">({toEmail.length})</span>
-            )}
-          </Button>
-        )}
-        {canCall("markInvoicesSent") && (
-          <Button
-            size="sm"
-            variant="ghost"
-            disabled={toSend.length === 0}
-            onClick={() => setSending(true)}
-          >
-            <MailCheckIcon />
-            Mark sent
-            {toSend.length > 0 && toSend.length !== selected.length && (
-              <span className="text-muted-foreground tabular">({toSend.length})</span>
-            )}
-          </Button>
-        )}
-        {changed.length > 0 && canCall("markInvoicesExported") && (
-          <Button
-            size="sm"
-            variant="ghost"
-            disabled={busy}
-            onClick={async () => {
+        {canCall("issueInvoices") && button(SendIcon, "Issue", toIssue, () => setDoing("issue"))}
+        {canCall("markInvoicesPosted") &&
+          button(BookCheckIcon, "Mark posted", toPost, () => setDoing("post"))}
+        {mayEmail && button(MailIcon, "Email", toEmail, () => setDoing("email"))}
+        {canCall("markInvoicesSent") &&
+          button(MailCheckIcon, "Mark sent", toSend, () => setDoing("send"))}
+        {changed.length > 0 &&
+          canCall("markInvoicesExported") &&
+          button(
+            RefreshCwIcon,
+            "Corrected in QuickBooks",
+            changed,
+            async () => {
               if (await corrected(changed.map((r) => r.invoiceNo))) onDone();
-            }}
-          >
-            <RefreshCwIcon />
-            Corrected in QuickBooks
-            {changed.length !== selected.length && (
-              <span className="text-muted-foreground tabular">({changed.length})</span>
-            )}
-          </Button>
-        )}
+            },
+            busy,
+          )}
         {can("prices.view") && (
           <Button size="sm" variant="ghost" asChild>
             <Link to="/invoices/print" search={{ nos: selected.map((r) => r.invoiceNo).join(",") }}>
@@ -217,18 +160,23 @@ export function InvoiceBatchBar({
           <XIcon />
         </Button>
       </div>
-      <MarkSentDialog rows={toSend} open={sending} onOpenChange={setSending} onDone={onDone} />
-      <ConfirmBatchDialog
-        action={action}
-        rows={action === "post" ? toPost : toIssue}
-        onClose={() => setAction(null)}
+      <MarkSentDialog
+        rows={toSend}
+        open={doing === "send"}
+        onOpenChange={(open) => setDoing(open ? "send" : null)}
         onDone={onDone}
       />
-      {emailing && (
+      <ConfirmBatchDialog
+        action={doing === "issue" || doing === "post" ? doing : null}
+        rows={doing === "post" ? toPost : toIssue}
+        onClose={() => setDoing(null)}
+        onDone={onDone}
+      />
+      {doing === "email" && (
         <EmailInvoiceBatch
           invoices={toEmail}
           onClose={(finished) => {
-            setEmailing(false);
+            setDoing(null);
             if (finished) onDone();
           }}
         />
@@ -237,10 +185,6 @@ export function InvoiceBatchBar({
   );
 }
 
-/**
- * The hand-off step one invoice waits for, on its page and in its side sheet: Issue, or Mark
- * posted once it is issued. The same dialog as for a batch asks first.
- */
 export function HandOffButton({
   invoice,
   size = "default",
@@ -250,18 +194,19 @@ export function HandOffButton({
 }) {
   const [action, setAction] = useState<Action | null>(null);
   const { canCall } = useAccess();
+  const next: Action | null =
+    invoice.status === "pending" && !waitsForSignedBol(invoice) && canCall("issueInvoices")
+      ? "issue"
+      : invoice.status === "issued" && canCall("markInvoicesPosted")
+        ? "post"
+        : null;
   return (
     <>
-      {invoice.status === "pending" && !waitsForSignedBol(invoice) && canCall("issueInvoices") && (
-        <Button size={size} variant="outline" onClick={() => setAction("issue")}>
-          <SendIcon />
-          Issue
-        </Button>
-      )}
-      {invoice.status === "issued" && canCall("markInvoicesPosted") && (
-        <Button size={size} variant="outline" onClick={() => setAction("post")}>
-          <BookCheckIcon />
-          Mark posted
+      {next && (
+        // Keyed, so focus never passes from one step's button to the next one's.
+        <Button key={next} size={size} variant="outline" onClick={() => setAction(next)}>
+          {next === "issue" ? <SendIcon /> : <BookCheckIcon />}
+          {next === "issue" ? "Issue" : "Mark posted"}
         </Button>
       )}
       <ConfirmBatchDialog
@@ -274,7 +219,7 @@ export function HandOffButton({
   );
 }
 
-export function ConfirmBatchDialog({
+function ConfirmBatchDialog({
   action,
   rows: chosen,
   onClose,
@@ -286,10 +231,13 @@ export function ConfirmBatchDialog({
   readonly onDone: () => void;
 }) {
   // One that can't be issued yet would refuse the whole batch, so it is left out and named.
-  const waiting = action === "issue" ? chosen.filter(waitsForSignedBol) : [];
+  const post = action === "post";
+  const issuing = action === "issue";
+  const waiting = issuing ? chosen.filter(waitsForSignedBol) : [];
   const rows = waiting.length === 0 ? chosen : chosen.filter((r) => !waitsForSignedBol(r));
-  const issue = useAtomSet(issueInvoicesMutation, { mode: "promiseExit" });
-  const markPosted = useAtomSet(markInvoicesPostedMutation, { mode: "promiseExit" });
+  const issue = useSave(issueInvoicesMutation, [invoicesKey], batchErrors);
+  const markPosted = useSave(markInvoicesPostedMutation, [invoicesKey, calendarKey], batchErrors);
+  const { busy, error, refuse } = post ? markPosted : issue;
   const exportLines = useAtomSet(exportInvoiceLinesLookup, { mode: "promiseExit" });
   const calendar = AsyncResult.getOrElse(useAtomValue(accountingCalendarAtom), () => null);
   const current = calendar?.current ?? null;
@@ -300,61 +248,47 @@ export function ConfirmBatchDialog({
     rows.every((r) => r.periodYearNo === current.yearNo && r.periodNo === current.periodNo);
   const [periodChoice, setPeriodChoice] = useState<boolean | null>(null);
   const periodOnly = periodChoice ?? allInPeriod;
-  const setPeriodOnly = (next: boolean) => setPeriodChoice(next);
   const matchPeriod = current !== null && periodOnly;
-  // The export file (PCKs013) for the batch, saved once it is posted.
   const [withFile, setWithFile] = useState(true);
   const [postingRef, setPostingRef] = useState("");
   const [invoiceDate, setInvoiceDate] = useState("");
   const [withoutPo, setWithoutPo] = useState("");
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<string | null>(null);
   // Their own dates are in a closed month, which takes nothing more: issued today instead.
   const late =
-    action === "issue" && invoiceDate === ""
-      ? rows.filter((r) => inClosedPeriod(current, r.invoiceDate))
-      : [];
+    issuing && invoiceDate === "" ? rows.filter((r) => inClosedPeriod(current, r.invoiceDate)) : [];
   const newDate = current !== null && current.startsOn > todayIso() ? current.startsOn : todayIso();
-  const held = action === "issue" ? rows.filter(isHeld) : [];
-  const poMissing = action === "issue" ? rows.filter((r) => r.poMissing) : [];
+  const held = issuing ? rows.filter(isHeld) : [];
+  const poMissing = issuing ? rows.filter((r) => r.poMissing) : [];
   const blocked = held.length > 0 || (poMissing.length > 0 && withoutPo.trim() === "");
 
-  const close = () => {
-    if (busy) return;
-    setError(null);
+  const reset = () => {
     setWithoutPo("");
     setPostingRef("");
     setInvoiceDate("");
     setPeriodChoice(null);
     onClose();
   };
+  const close = () => {
+    if (busy) return;
+    refuse(null);
+    reset();
+  };
 
   const confirm = async () => {
-    setBusy(true);
-    setError(null);
     const invoiceNos = rows.map((r) => r.invoiceNo);
-    const exit =
-      action === "post"
-        ? await markPosted({
-            payload: {
-              invoiceNos,
-              postingRef: postingRef.trim(),
-              ...(matchPeriod ? { currentPeriodOnly: true } : {}),
-            },
-            reactivityKeys: [invoicesKey, calendarKey],
-          })
-        : await issue({
-            payload: {
-              invoiceNos,
-              ...(/^\d{4}-\d{2}-\d{2}$/.test(invoiceDate)
-                ? { invoiceDate: invoiceDate as IsoDate }
-                : {}),
-              ...(poMissing.length > 0 ? { withoutPoReason: withoutPo.trim() } : {}),
-            },
-            reactivityKeys: [invoicesKey],
-          });
-    setBusy(false);
-    if (Exit.isSuccess(exit) && action === "post" && withFile) {
+    const saved = post
+      ? await markPosted.run({
+          invoiceNos,
+          postingRef: postingRef.trim(),
+          ...(matchPeriod ? { currentPeriodOnly: true } : {}),
+        })
+      : await issue.run({
+          invoiceNos,
+          ...(isDay(invoiceDate) ? { invoiceDate } : {}),
+          ...(poMissing.length > 0 ? { withoutPoReason: withoutPo.trim() } : {}),
+        });
+    if (!saved) return;
+    if (post && withFile) {
       const file = await exportLines({ payload: { invoiceNos } });
       if (Exit.isSuccess(file)) {
         downloadInvoiceExport(
@@ -367,24 +301,13 @@ export function ConfirmBatchDialog({
         );
       }
     }
-    if (Exit.isSuccess(exit)) {
-      toast.success(
-        action === "post"
-          ? `${plural(rows.length, "document")} marked posted to QuickBooks`
-          : `${plural(rows.length, "document")} issued`,
-      );
-      setPostingRef("");
-      setInvoiceDate("");
-      setWithoutPo("");
-      setPeriodChoice(null);
-      onClose();
-      onDone();
-    } else {
-      setError(batchErrorMessage(exit.cause));
-    }
+    toast.success(
+      `${plural(rows.length, "document")} ${post ? "marked posted to QuickBooks" : "issued"}`,
+    );
+    reset();
+    onDone();
   };
 
-  const post = action === "post";
   const corrected = rows.filter((r) => r.changedSinceExport);
   const shown = rows.slice(0, 6);
   return (
@@ -425,23 +348,23 @@ export function ConfirmBatchDialog({
 
         <LeftOutForSignedBol rows={waiting} />
         {late.length > 0 && current !== null && (
-          <p
-            role="status"
-            aria-label="Dated in a closed month"
-            className="bg-warning-soft text-warning-ink rounded-md px-3 py-2 text-sm"
-          >
+          <WarningText role="status" aria-label="Dated in a closed month">
             {late.length === 1
               ? `Invoice ${late[0]?.invoiceNo} is dated ${formatDate(late[0]?.invoiceDate ?? null)}, in a closed month, so it is`
               : `Invoices ${late.map((r) => r.invoiceNo).join(", ")} are dated in a closed month, so they are`}{" "}
             issued dated {formatDate(newDate)} instead, and {late.length === 1 ? "counts" : "count"}{" "}
             in {newDate <= current.endsOn ? periodName(current) : "the period of that day"}. The due
             date follows.
-          </p>
+          </WarningText>
         )}
-        {action === "issue" && <BatchTaxWarning rows={rows} />}
-        {action === "issue" && <DepositsNotIssued rows={rows} />}
-        {action === "issue" && <TermsMissing rows={rows} />}
-        {action === "issue" && rows.some((r) => r.taxTotal !== 0) && <BatchSetupGaps />}
+        {issuing && (
+          <>
+            <BatchTaxWarning rows={rows} />
+            <DepositsNotIssued rows={rows} />
+            <TermsMissing rows={rows} />
+            {rows.some((r) => r.taxTotal !== 0) && <BatchSetupGaps />}
+          </>
+        )}
         {held.length > 0 && (
           <p
             role="alert"
@@ -472,17 +395,21 @@ export function ConfirmBatchDialog({
             </p>
           </Labelled>
         )}
-        <BatchDeliveryWarning rows={rows} />
-        {action === "issue" && <NotDeliveredNote rows={rows} />}
-        {action === "issue" && <FreightOthersPayNote rows={rows} />}
-        {action === "issue" && rows.some((r) => r.emailInvoices) && (
-          <p className="text-muted-foreground text-sm">Issuing doesn't email anything.</p>
+        <DeliveryWarning rows={rows} />
+        {issuing && (
+          <>
+            <NotDeliveredNote rows={rows} />
+            <FreightOthersPayNote rows={rows} />
+            {rows.some((r) => r.emailInvoices) && (
+              <p className="text-muted-foreground text-sm">Issuing doesn't email anything.</p>
+            )}
+          </>
         )}
         {post && corrected.length > 0 && (
-          <p className="bg-warning-soft text-warning-ink rounded-md px-3 py-2 text-sm">
+          <WarningText>
             Corrected since accounting was given {corrected.length === 1 ? "it" : "them"}:{" "}
             {corrected.map((r) => r.invoiceNo).join(", ")}. Check QuickBooks has the new amounts.
-          </p>
+          </WarningText>
         )}
 
         {!post && (
@@ -513,7 +440,7 @@ export function ConfirmBatchDialog({
             <Checkbox
               id="posting-period-only"
               checked={periodOnly}
-              onCheckedChange={(next) => setPeriodOnly(next === true)}
+              onCheckedChange={(next) => setPeriodChoice(next === true)}
             />
             <Label htmlFor="posting-period-only" className="grid gap-0.5 font-normal">
               <span>

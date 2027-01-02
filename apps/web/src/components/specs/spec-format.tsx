@@ -101,7 +101,7 @@ export function BoardCell({
           {flute}
         </span>
       ) : null}
-      <span className="text-muted-foreground max-w-[140px] truncate text-[13px]">
+      <span data-kept="" className="text-muted-foreground max-w-[140px] truncate text-[13px]">
         {gradeWithoutFlute(grade, flute) ?? (flute ? "" : "—")}
       </span>
     </span>

@@ -28,8 +28,8 @@ checking.
    order needs:
    - What they said yes to, when the quote was [marked won](mark-a-quote-won.md) with it: the
      quantity, PO and date noted then are filled in, and the rest of the note shows at the top.
-   - **Quantity**: type it, or click a quoted quantity (**1,000 @ $1.20**). A quoted quantity takes
-     its quoted price. Between two breaks there is no quoted price, as in order entry: for 2,000 on
+   - **Quantity**: type it, or click a quoted quantity (**1,000 @ $1.20**): it's the same either way.
+     Tab goes on to the PO. A quoted quantity takes its quoted price. Between two breaks there is no quoted price, as in order entry: for 2,000 on
      a quote for 1,000 and 5,000, click **Use quoted break of 1,000** or requote. A quantity under
      the smallest break can't be ordered from the quote.
    - **Customer PO / reference**. A warning shows when the customer wants a PO on every order and
@@ -107,7 +107,8 @@ checking.
    the floor is told that number, and the job would run short of sheets. It asks only about what the
    quantity you order is made with. It asks the same way when a Custom quote's blank is for an earlier
    size, style or flute, because the item would be made with that blank: go back and click **Take the
-   new blank** on the quote.
+   new blank** on the quote. And when any quote's blank doesn't fit on its sheet: go back and choose
+   another sheet.
 
 Staff who can't enter orders get the same dialog without the order's details, and **Create item**.
 

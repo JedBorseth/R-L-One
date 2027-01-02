@@ -2,17 +2,16 @@ import { calcUnitPriceOf, intText, overrideKey, round, unitPriceText } from "./c
 import type { CalcColumn } from "./types.ts";
 
 /**
- * Typed prices and what they were typed against (docs/quoting.md, "Typed prices that went
- * stale"). A typed price never changes by itself, so when the size, board or quantity changes
- * after it the quote has to say so. Beside each typed price ("1000") the quote's manual prices
- * keep, by the same quantity:
+ * A typed price never changes by itself, so when the size, board or quantity changes after it
+ * the quote has to say so (docs/quoting.md, "Typed prices that went stale"). Beside each typed
+ * price ("1000") the quote keeps, by the same quantity:
  *
  * - `worked:1000`: the price the quote worked out when it was typed;
  * - `for:1000`: the quantity it was typed for, once the row's quantity was typed over;
  * - `sent:1000`: 1 when nobody typed it here: a requote took it from the version before;
  * - `held:s20000:…`: a sq ft bracket's marks while it has no quantity (`withBracketPrices`).
  *
- * Pure functions; the editor writes the marks and the server fills in any that are missing.
+ * The editor writes the marks and the server fills in any that are missing.
  */
 
 export type PriceOverrides = Readonly<Record<string, number>>;
@@ -28,7 +27,7 @@ const valid = (v: number | undefined): v is number =>
 const without = (overrides: PriceOverrides, ...keys: ReadonlyArray<string>) =>
   Object.fromEntries(Object.entries(overrides).filter(([k]) => !keys.includes(k)));
 
-/** The typed prices alone, by quantity: what an approval covers, without the marks beside them. */
+/** By quantity: what an approval covers, without the marks beside them. */
 export const typedPrices = (overrides: PriceOverrides): Record<string, number> =>
   Object.fromEntries(
     Object.entries(overrides).filter(
@@ -36,14 +35,13 @@ export const typedPrices = (overrides: PriceOverrides): Record<string, number> =
     ),
   );
 
-/** What is known of the typed price at a quantity; null when none is typed. */
 export interface TypedPrice {
   readonly price: number;
-  /** The worked-out price when it was typed; null on one from before quotes kept it. */
+  /** null on one from before quotes kept it. */
   readonly workedAt: number | null;
-  /** The quantity it was typed for, when that is not this one. */
+  /** When that is not this one. */
   readonly typedFor: number | null;
-  /** Carried over by a requote, not typed on this quote. */
+  /** By a requote. */
   readonly carried: boolean;
 }
 
@@ -60,17 +58,20 @@ export const typedPriceAt = (overrides: PriceOverrides, quantity: number): Typed
   };
 };
 
-/**
- * Whether something the price depends on has changed since it was typed. Prices each are to 3
- * decimals, so less than half of one is rounding.
- */
+/** What the quote works out today, as the mark of a price typed now. */
+const workedMark = (column: CalcColumn): Record<string, number> => {
+  const worked = calcUnitPriceOf(column);
+  return worked > 0 ? { [workedKey(overrideKey(column))]: worked } : {};
+};
+
+/** Prices each are to 3 decimals, so less than half of one is rounding. */
 export const isStalePrice = (typed: TypedPrice, calcUnitPrice: number | null): boolean =>
   typed.typedFor !== null ||
   (typed.workedAt !== null &&
     calcUnitPrice !== null &&
     Math.abs(typed.workedAt - calcUnitPrice) > 0.0006);
 
-/** `price` typed for a column now, or the calculated price again (null). */
+/** null puts the calculated price back. */
 export const withTypedPrice = (
   overrides: PriceOverrides,
   column: CalcColumn,
@@ -78,28 +79,21 @@ export const withTypedPrice = (
 ): Record<string, number> => {
   const key = overrideKey(column);
   const rest = without(overrides, key, workedKey(key), forKey(key), sentKey(key));
-  const worked = calcUnitPriceOf(column);
-  return price === null
-    ? rest
-    : { ...rest, [key]: price, ...(worked > 0 ? { [workedKey(key)]: worked } : {}) };
+  return price === null ? rest : { ...rest, [key]: price, ...workedMark(column) };
 };
 
-/** The typed price at a column kept as it is, against what the quote works out today. */
+/** The typed price stays, against what the quote works out today. */
 export const withPriceKept = (
   overrides: PriceOverrides,
   column: CalcColumn,
 ): Record<string, number> => {
   const key = overrideKey(column);
-  const worked = calcUnitPriceOf(column);
   return overrides[key] === undefined
     ? { ...overrides }
-    : {
-        ...without(overrides, forKey(key), workedKey(key)),
-        ...(worked > 0 ? { [workedKey(key)]: worked } : {}),
-      };
+    : { ...without(overrides, forKey(key), workedKey(key)), ...workedMark(column) };
 };
 
-/** Every mark of the typed price at `quantity`, to put back or move as its quantity is typed. */
+/** To put back or move as its quantity is typed. */
 export const priceMarksAt = (overrides: PriceOverrides, quantity: number): PriceOverrides => {
   const key = overrideKey({ qty: quantity });
   return Object.fromEntries(
@@ -109,15 +103,14 @@ export const priceMarksAt = (overrides: PriceOverrides, quantity: number): Price
   );
 };
 
-/** The typed price at `quantity` taken off, marks and all. */
 export const withoutPriceAt = (
   overrides: PriceOverrides,
   quantity: number,
 ): Record<string, number> => without(overrides, ...Object.keys(priceMarksAt(overrides, quantity)));
 
 /**
- * The typed price in `marks` (`priceMarksAt` its quantity `from`) put at `to`. It stays the price
- * that was typed and says which quantity it was for, until it is back at that one.
+ * `marks` is `priceMarksAt` the quantity `from`. It says which quantity it was typed for, until it
+ * is back at that one.
  */
 export const withPriceMoved = (
   overrides: PriceOverrides,
@@ -141,9 +134,8 @@ export const withPriceMoved = (
 };
 
 /**
- * The typed prices of sq ft brackets following their brackets: a bracket's quantity moves with
- * the size of the box, and its price would be lost with it. A bracket with no quantity while a
- * size is being typed keeps its price under its own key until it has one again.
+ * A bracket's quantity moves with the size of the box, and its typed price would be lost with it. A
+ * bracket with no quantity while a size is being typed keeps its price under its own key.
  */
 export const withBracketPrices = (
   overrides: PriceOverrides,
@@ -183,7 +175,7 @@ export const withBracketPrices = (
   return out;
 };
 
-/** A break as the marks and the cautions read it: a live one, a stored one or a redacted one. */
+/** Live, stored or redacted. */
 export interface CautionBreak {
   readonly quantity: number;
   readonly unitPrice: number | null;
@@ -193,7 +185,7 @@ export interface CautionBreak {
   readonly marginPct?: number | null;
 }
 
-/** The prices of a quote's breaks carried to its next version, against what they were then. */
+/** To the quote's next version, against what they were then. */
 export const carriedPrices = (
   prices: PriceOverrides,
   breaks: ReadonlyArray<CautionBreak>,
@@ -209,9 +201,8 @@ export const carriedPrices = (
 };
 
 /**
- * `overrides` with what each typed price was typed against, where that is missing: what the quote
- * worked out when it was last saved for a price it already had, and what it works out now for a
- * new one.
+ * Fills in missing marks: what the quote worked out when last saved for a price it already had, and
+ * what it works out now for a new one.
  */
 export const withWorkedPrices = (
   overrides: PriceOverrides,
@@ -233,28 +224,28 @@ export const withWorkedPrices = (
 };
 
 /**
- * Whether a price has no cost behind it, so its margin says nothing. Without the cost (staff who
- * don't see it) a margin of 100% is the same thing.
+ * Its margin then says nothing. Without the cost (staff who don't see it) a margin of 100% is the
+ * same thing.
  */
 export const hasNoCost = (b: Pick<CautionBreak, "unitPrice" | "unitCost" | "marginPct">) =>
   b.unitPrice !== null &&
   b.unitPrice > 0 &&
   (b.unitCost == null ? b.marginPct != null && b.marginPct >= 100 : b.unitCost <= 0);
 
-/** Something to look at before a quote's prices go anywhere. Nothing is refused for one. */
+/** Something to look at before prices go anywhere. Nothing is refused for one. */
 export interface PriceCaution {
   readonly kind: "stale" | "lower" | "dearer" | "no_cost";
   readonly quantities: ReadonlyArray<number>;
   readonly message: string;
 }
 
-/** The version of a quote the customer already has, and the prices it gave them. */
+/** The version the customer already has. */
 export interface EarlierPrices {
   readonly reference: string;
   readonly prices: ReadonlyArray<{ readonly quantity: number; readonly unitPrice: number }>;
 }
 
-/** What the customer was quoted before at the same quantity; null when it was not quoted. */
+/** null when that quantity was not quoted. */
 export const earlierPriceAt = (
   earlier: EarlierPrices | null | undefined,
   quantity: number,
@@ -262,7 +253,7 @@ export const earlierPriceAt = (
   earlier?.prices.find((p) => overrideKey({ qty: p.quantity }) === overrideKey({ qty: quantity }))
     ?.unitPrice ?? null;
 
-/** "8.3% less" or "4% more" against an earlier price; null when it is the same to 3 decimals. */
+/** "8.3% less" or "4% more"; null when it is the same to 3 decimals. */
 export const changeFrom = (earlier: number, now: number): string | null => {
   if (round(earlier, 3) === round(now, 3) || !(earlier > 0)) return null;
   const pct = Math.abs(((now - earlier) / earlier) * 100);
@@ -270,94 +261,77 @@ export const changeFrom = (earlier: number, now: number): string | null => {
   return `${text}% ${now < earlier ? "less" : "more"}`;
 };
 
-const listed = (quantities: ReadonlyArray<number>) => quantities.map(intText).join(", ");
-
-/**
- * What is odd about a quote's prices: typed prices older than the job they price, prices lower
- * than the version the customer has (`earlier`), a bigger quantity that costs more each than a
- * smaller one, and prices with no cost behind them.
- */
+/** `earlier` is the version the customer has. */
 export const priceCautions = (
   all: ReadonlyArray<CautionBreak>,
   overrides: PriceOverrides,
   earlier: EarlierPrices | null = null,
 ): ReadonlyArray<PriceCaution> => {
   const breaks = all
-    .filter((b) => b.quantity > 0 && b.unitPrice !== null && b.unitPrice > 0)
+    .filter(
+      (b): b is CautionBreak & { readonly unitPrice: number } =>
+        b.quantity > 0 && b.unitPrice !== null && b.unitPrice > 0,
+    )
     .sort((a, b) => a.quantity - b.quantity);
+  const at = (b: (typeof breaks)[number]) =>
+    `${intText(b.quantity)} at ${unitPriceText(b.unitPrice)}`;
   const out: Array<PriceCaution> = [];
+  const add = (
+    kind: PriceCaution["kind"],
+    found: ReadonlyArray<{ readonly b: CautionBreak; readonly text: string }>,
+    message: (texts: ReadonlyArray<string>) => string,
+  ) => {
+    if (found.length === 0) return;
+    const quantities = found.map(({ b }) => b.quantity);
+    out.push({ kind, quantities, message: message(found.map(({ text }) => text)) });
+  };
 
   const stale = breaks.flatMap((b) => {
     const typed = b.priceOverride ? typedPriceAt(overrides, b.quantity) : null;
-    return typed !== null && isStalePrice(typed, b.calcUnitPrice) ? [{ b, typed }] : [];
+    if (typed === null || !isStalePrice(typed, b.calcUnitPrice)) return [];
+    const now =
+      b.calcUnitPrice === null ? "" : `, now works out at ${unitPriceText(b.calcUnitPrice)}`;
+    const typedFor = typed.typedFor === null ? "" : ` (typed for ${intText(typed.typedFor)})`;
+    return [{ b, text: `${at(b)}${now}${typedFor}` }];
   });
-  if (stale.length > 0) {
-    const one = stale.length === 1;
-    const how = stale.map(({ b, typed }) => {
-      const at = `${intText(b.quantity)} at ${unitPriceText(b.unitPrice ?? 0)}`;
-      const now =
-        b.calcUnitPrice === null ? "" : `, now works out at ${unitPriceText(b.calcUnitPrice)}`;
-      return typed.typedFor === null
-        ? `${at}${now}`
-        : `${at}${now} (typed for ${intText(typed.typedFor)})`;
-    });
-    out.push({
-      kind: "stale",
-      quantities: stale.map(({ b }) => b.quantity),
-      message: `The quote changed after ${one ? "this price was" : "these prices were"} set, and ${one ? "it is" : "they are"} still the old ${one ? "one" : "ones"}: ${how.join("; ")}.`,
-    });
-  }
+  add("stale", stale, (texts) =>
+    texts.length === 1
+      ? `The quote changed after this price was set, and it is still the old one: ${texts[0]}.`
+      : `The quote changed after these prices were set, and they are still the old ones: ${texts.join("; ")}.`,
+  );
 
   const lower = breaks.flatMap((b) => {
     const was = earlierPriceAt(earlier, b.quantity);
-    const now = b.unitPrice ?? 0;
-    return was !== null && round(now, 3) < round(was, 3) ? [{ b, was, now }] : [];
-  });
-  if (earlier !== null && lower.length > 0) {
-    out.push({
-      kind: "lower",
-      quantities: lower.map(({ b }) => b.quantity),
-      message: `Lower than quote ${earlier.reference}, which the customer has: ${lower
-        .map(
-          ({ b, was, now }) =>
-            `${intText(b.quantity)} at ${unitPriceText(now)}, was ${unitPriceText(was)} (${changeFrom(was, now)})`,
-        )
-        .join("; ")}.`,
-    });
-  }
-
-  const dearer = breaks.flatMap((b, i) => {
-    const less = breaks
-      .slice(0, i)
-      .filter((s) => s.quantity < b.quantity)
-      .reduce<CautionBreak | null>(
-        (low, s) => (low === null || (s.unitPrice ?? 0) < (low.unitPrice ?? 0) ? s : low),
-        null,
-      );
-    return less !== null && round(b.unitPrice ?? 0, 3) > round(less.unitPrice ?? 0, 3)
-      ? [{ b, less }]
+    return was !== null && round(b.unitPrice, 3) < round(was, 3)
+      ? [{ b, text: `${at(b)}, was ${unitPriceText(was)} (${changeFrom(was, b.unitPrice)})` }]
       : [];
   });
-  if (dearer.length > 0) {
-    out.push({
-      kind: "dearer",
-      quantities: dearer.map(({ b }) => b.quantity),
-      message: `A bigger quantity costs more each than a smaller one: ${dearer
-        .map(
-          ({ b, less }) =>
-            `${intText(b.quantity)} at ${unitPriceText(b.unitPrice ?? 0)} against ${intText(less.quantity)} at ${unitPriceText(less.unitPrice ?? 0)}`,
-        )
-        .join("; ")}.`,
-    });
-  }
+  add(
+    "lower",
+    lower,
+    (texts) =>
+      `Lower than quote ${earlier?.reference}, which the customer has: ${texts.join("; ")}.`,
+  );
 
-  const free = breaks.filter(hasNoCost);
-  if (free.length > 0) {
-    out.push({
-      kind: "no_cost",
-      quantities: free.map((b) => b.quantity),
-      message: `No cost is worked out at ${listed(free.map((b) => b.quantity))}, so the margin is unknown. Add the board, labour or bought-in cost.`,
-    });
-  }
+  const dearer = breaks.flatMap((b) => {
+    const less = breaks
+      .filter((s) => s.quantity < b.quantity)
+      .sort((x, y) => x.unitPrice - y.unitPrice)[0];
+    return less !== undefined && round(b.unitPrice, 3) > round(less.unitPrice, 3)
+      ? [{ b, text: `${at(b)} against ${at(less)}` }]
+      : [];
+  });
+  add(
+    "dearer",
+    dearer,
+    (texts) => `A bigger quantity costs more each than a smaller one: ${texts.join("; ")}.`,
+  );
+
+  add(
+    "no_cost",
+    breaks.filter(hasNoCost).map((b) => ({ b, text: intText(b.quantity) })),
+    (texts) =>
+      `No cost is worked out at ${texts.join(", ")}, so the margin is unknown. Add the board, labour or bought-in cost.`,
+  );
   return out;
 };

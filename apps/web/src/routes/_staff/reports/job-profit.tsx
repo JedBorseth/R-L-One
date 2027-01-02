@@ -1,64 +1,54 @@
-import { useAtomValue } from "@effect/atom-react";
 import { type JobProfitLine, marginPctOf } from "@rl-one/domain";
 import { ClientOnly, createFileRoute } from "@tanstack/react-router";
-import * as AsyncResult from "effect/reactivity/AsyncResult";
 import { CustomerFilter } from "@/components/account-filter";
-import { Page, PageHeader, Panel } from "@/components/app/page";
-import { ListHead } from "@/components/data-table/frozen";
-import { DateFilter, FilterBar, SelectFilter } from "@/components/filters";
-import { JobLink, OrderLink } from "@/components/links";
-import { PeriodFilter } from "@/components/period-filter";
-import { QueryView } from "@/components/query-view";
+import { SelectFilter } from "@/components/filters";
+import { OrderLink } from "@/components/links";
 import { codeOf } from "@/components/report/order-report";
-import { rangeText, reportRange } from "@/components/report/production-filters";
+import { type ReportColumn, type ReportGrouping, roundTo } from "@/components/report/report";
 import {
-  ReportActions,
-  type ReportColumn,
-  type ReportGrouping,
-  ReportTable,
-  roundTo,
-} from "@/components/report/report";
+  byCustomer,
+  dateColumn,
+  descriptionColumn,
+  jobColumn,
+  money,
+} from "@/components/report/report-columns";
+import {
+  DateRangeFilter,
+  rangeFilename,
+  rangeText,
+  reportRange,
+} from "@/components/report/report-filters";
 import { jobProfitNotes } from "@/components/report/report-notes";
-import { printTable } from "@/components/report/report-print";
-import { ReportNotes } from "@/components/report/valuation-notes";
+import { ReportPage } from "@/components/report/report-page";
+import { useReportSearch } from "@/components/report/use-report-search";
 import { followPayload, RepFilter, useRepName } from "@/components/watching/follow-filters";
-import { formatDate, formatInteger, formatMoney } from "@/lib/format";
+import { formatInteger } from "@/lib/format";
 import { jobCostGap } from "@/lib/job-cost-gap";
 import { day, literal, searchParams, string } from "@/lib/search-params";
 import { jobProfitQuery } from "@/rpc/production-reports";
 
 const groupings = ["customer", "rep"] as const;
 
-const jobProfitSearch = searchParams({
-  from: day,
-  to: day,
-  customer: string,
-  rep: string,
-  by: literal(groupings),
-});
-
 export const Route = createFileRoute("/_staff/reports/job-profit")({
-  validateSearch: jobProfitSearch,
+  validateSearch: searchParams({
+    from: day,
+    to: day,
+    customer: string,
+    rep: string,
+    by: literal(groupings),
+  }),
   component: JobProfitPage,
 });
 
 type Line = JobProfitLine;
 
-const title = "Gross profit by job";
-const description =
-  "What each completed job sold for, what it was quoted to cost, and what it cost, in Canadian dollars.";
-const empty = "No jobs sold on an order were completed on these dates.";
-
 /** Gross profit at a cost; null unless both are known. */
 const profit = (sales: number | null, cost: number | null) =>
   sales === null || cost === null ? null : roundTo(sales - cost);
 
-const pct = (value: number) => `${value.toFixed(1)}%`;
+const percent = { numeric: true, format: (value: number) => `${value.toFixed(1)}%` } as const;
 
-/**
- * The margin of several jobs together: their profit over their sales, counting only jobs with
- * both, so a job with no cost recorded does not pass for all profit.
- */
+/** Counts only jobs with both, so one with no cost recorded does not pass for all profit. */
 const pooledMargin =
   (cost: (l: Line) => number | null) =>
   (rows: ReadonlyArray<Line>): number | null => {
@@ -77,15 +67,9 @@ const marginOf = (cost: (l: Line) => number | null) => (l: Line) => {
 
 const checkOf = (l: Line) => (l.actualCost === null ? "No costs recorded" : jobCostGap(l));
 
-const money = { numeric: true, format: formatMoney, total: "sum" } as const;
-
 const columns: ReadonlyArray<ReportColumn<Line>> = [
-  {
-    header: "Completed",
-    value: (l) => l.completedOn,
-    cell: (l) => formatDate(l.completedOn),
-  },
-  { header: "Job", value: (l) => l.woNo, cell: (l) => <JobLink woNo={l.woNo} /> },
+  dateColumn("Completed", (l) => l.completedOn),
+  jobColumn,
   {
     header: "Order",
     value: (l) => `${l.orderNo}/${l.lineNo}`,
@@ -94,12 +78,7 @@ const columns: ReadonlyArray<ReportColumn<Line>> = [
   { header: "Customer", value: (l) => l.customerName, className: "max-w-48 truncate" },
   { header: "Rep", value: (l) => l.repName ?? l.repCode ?? "", priority: 2 },
   { header: "Item", value: (l) => l.partNo },
-  {
-    header: "Description",
-    value: (l) => l.description,
-    className: "max-w-48 truncate",
-    priority: 3,
-  },
+  { ...descriptionColumn, className: "max-w-48 truncate", priority: 3 },
   { header: "Sold", value: (l) => l.soldQty, numeric: true, format: formatInteger },
   { header: "Sales", value: (l) => l.sales, ...money },
   { header: "Quoted cost", value: quoted, ...money },
@@ -109,20 +88,8 @@ const columns: ReadonlyArray<ReportColumn<Line>> = [
   { header: "Landed charges", value: (l) => l.landed, ...money, priority: 1 },
   { header: "Actual cost", value: actual, ...money },
   { header: "Gross profit", value: (l) => profit(l.sales, l.actualCost), ...money },
-  {
-    header: "Quoted margin",
-    value: marginOf(quoted),
-    numeric: true,
-    format: pct,
-    total: pooledMargin(quoted),
-  },
-  {
-    header: "Margin",
-    value: marginOf(actual),
-    numeric: true,
-    format: pct,
-    total: pooledMargin(actual),
-  },
+  { header: "Quoted margin", value: marginOf(quoted), ...percent, total: pooledMargin(quoted) },
+  { header: "Margin", value: marginOf(actual), ...percent, total: pooledMargin(actual) },
   {
     header: "Check",
     value: (l) => checkOf(l) ?? "",
@@ -131,113 +98,64 @@ const columns: ReadonlyArray<ReportColumn<Line>> = [
 ];
 
 const groupBy: Record<(typeof groupings)[number], ReportGrouping<Line>> = {
-  customer: {
-    key: (l) => l.customerCode,
-    label: (rows) => `${rows[0]!.customerCode} ${rows[0]!.customerName}`,
-  },
+  customer: byCustomer,
   rep: {
     key: (l) => l.repName ?? l.repCode ?? "",
     label: (rows) => rows[0]!.repName ?? rows[0]!.repCode ?? "No rep",
   },
 };
 
-const rowKey = (l: Line) => String(l.woNo);
-
-/**
- * OrderlineBOX's Gross Profit Analysis (PCKp035), by job: what the jobs completed in a range
- * sold for against what they were quoted to cost and what they cost (docs/departures.md, "Job
- * margin and gross profit by job").
- */
+/** OrderlineBOX's Gross Profit Analysis (PCKp035; docs/departures.md, "Job margin and gross profit by job"). */
 function JobProfitPage() {
-  const search = Route.useSearch();
-  const navigate = Route.useNavigate();
-  const setSearch = (patch: Partial<typeof search>) =>
-    navigate({ search: (prev) => ({ ...prev, ...patch }), replace: true });
-  const { from, to } = reportRange(search);
+  const { search, setSearch, field } = useReportSearch(Route);
+  const range = reportRange(search);
   const customerCode = codeOf(search.customer);
-  const atom = jobProfitQuery({
-    from,
-    to,
-    ...(customerCode ? { customerCode } : {}),
-    ...followPayload({ rep: search.rep }),
-  });
-  const grouping = search.by && groupBy[search.by];
-
   return (
-    <Page>
-      <PageHeader
-        eyebrow="Reports"
-        title={title}
-        description={description}
-        actions={
+    <ReportPage
+      title="Gross profit by job"
+      description="What each completed job sold for, what it was quoted to cost, and what it cost, in Canadian dollars."
+      filename={rangeFilename("gross-profit-by-job", search)}
+      atom={jobProfitQuery({
+        ...range,
+        ...(customerCode ? { customerCode } : {}),
+        ...followPayload({ rep: search.rep }),
+      })}
+      content={(rows) => ({
+        rows,
+        columns,
+        rowKey: (l: Line) => String(l.woNo),
+        groupBy: search.by && groupBy[search.by],
+        notes: jobProfitNotes(rows),
+        empty: "No jobs sold on an order were completed on these dates.",
+      })}
+      parameters={[
+        ["Completed", rangeText(range)],
+        ["Customer", customerCode ?? "All"],
+      ]}
+      useMoreParameters={() => [["Rep", useRepName(search.rep)]]}
+      filters={
+        <>
+          <DateRangeFilter label="Completed" range={range} onChange={setSearch} />
+          <CustomerFilter {...field("customer")} />
           <ClientOnly
             fallback={
-              <ReportActions filename="" columns={columns} rows={undefined} print={undefined} />
+              <SelectFilter label="Rep" value={undefined} options={[]} onChange={() => {}} />
             }
           >
-            <Actions
-              atom={atom}
-              filename={`gross-profit-by-job-${from}-to-${to}`}
-              dates={rangeText(search)}
-              customer={customerCode}
-              rep={search.rep}
-              grouping={grouping}
-            />
+            <RepFilter {...field("rep")} />
           </ClientOnly>
-        }
-      />
-      <Panel contentClassName="space-y-4 print:p-0" className="print:shadow-none">
-        <ListHead className="print:hidden">
-          <FilterBar>
-            <DateFilter
-              label="Completed from"
-              value={from}
-              onChange={(value) => setSearch({ from: value })}
-            />
-            <DateFilter
-              label="Completed to"
-              value={to}
-              onChange={(value) => setSearch({ to: value })}
-            />
-            <PeriodFilter from={from} to={to} onChange={setSearch} />
-            <CustomerFilter
-              value={search.customer}
-              onChange={(customer) => setSearch({ customer })}
-            />
-            <ClientOnly
-              fallback={
-                <SelectFilter label="Rep" value={undefined} options={[]} onChange={() => {}} />
-              }
-            >
-              <RepFilter value={search.rep} onChange={(rep) => setSearch({ rep })} />
-            </ClientOnly>
-            <SelectFilter
-              label="Group by"
-              value={search.by}
-              options={[
-                ["customer", "Customer"],
-                ["rep", "Rep"],
-              ]}
-              allLabel="None"
-              onChange={(by) => setSearch({ by })}
-            />
-          </FilterBar>
-        </ListHead>
-        <QueryView atom={atom}>
-          {(rows) => (
-            <>
-              <ReportNotes notes={jobProfitNotes(rows)} />
-              <ReportTable
-                label={title}
-                rows={rows}
-                columns={columns}
-                rowKey={rowKey}
-                {...(grouping ? { groupBy: grouping } : {})}
-                empty={empty}
-              />
-            </>
-          )}
-        </QueryView>
+          <SelectFilter
+            label="Group by"
+            {...field("by")}
+            options={[
+              ["customer", "Customer"],
+              ["rep", "Rep"],
+            ]}
+            allLabel="None"
+          />
+        </>
+      }
+      footer={
         <p className="text-muted-foreground text-sm">
           Sales are what shipped at the line's price (what was ordered, while some is still to
           ship), before tax, charges and freight. Actual cost is board and other material issued,
@@ -245,55 +163,6 @@ function JobProfitPage() {
           supplier charges on what was bought for it; overheads and our own deliveries are not in
           it. A dash means no cost is recorded.
         </p>
-      </Panel>
-    </Page>
-  );
-}
-
-function Actions({
-  atom,
-  filename,
-  dates,
-  customer,
-  rep,
-  grouping,
-}: {
-  readonly atom: ReturnType<typeof jobProfitQuery>;
-  readonly filename: string;
-  readonly dates: string;
-  readonly customer: string | undefined;
-  readonly rep: string | undefined;
-  /** How the screen groups the rows, as the print does. */
-  readonly grouping: ReportGrouping<Line> | undefined;
-}) {
-  const result = useAtomValue(atom);
-  const rows = AsyncResult.isSuccess(result) ? result.value : undefined;
-  const repName = useRepName(rep);
-  return (
-    <ReportActions
-      filename={filename}
-      columns={columns}
-      rows={rows}
-      print={
-        rows && {
-          title,
-          description,
-          parameters: [
-            ["Completed", dates],
-            ["Customer", customer ?? "All"],
-            ["Rep", repName],
-          ],
-          notes: jobProfitNotes(rows),
-          tables: [
-            printTable({
-              columns,
-              rows,
-              rowKey,
-              ...(grouping ? { groupBy: grouping } : {}),
-              empty,
-            }),
-          ],
-        }
       }
     />
   );

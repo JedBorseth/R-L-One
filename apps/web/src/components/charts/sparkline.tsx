@@ -5,11 +5,7 @@ const WIDTH = 100;
 /** Room above the highest point so the line is not clipped. */
 const TOP = 2;
 
-/**
- * A tiny trend line for stat tiles: no axes, no grid, no interaction. Plain SVG rather than
- * TanStack Charts, so a page with a stat tile does not load the chart library. Drawn like the
- * charts: a 1.75px line over a ~10% area wash down to zero.
- */
+/** A tiny trend line for stat tiles: plain SVG, so they don't load the chart library. */
 export function Sparkline({
   values,
   ariaLabel,

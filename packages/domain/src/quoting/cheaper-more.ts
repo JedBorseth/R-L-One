@@ -2,9 +2,9 @@ import { intText, num, roundUnitPrice } from "./common.ts";
 import type { BaseInputs, CalcColumn, CalcResult } from "./types.ts";
 
 /**
- * A break whose total is more than a larger quantity's (docs/quoting.md, "When more costs less"):
- * the small-run rules, or a board price step, make 1,000 dearer to buy than 1,100. The sums are
- * right; whoever sends the quote should know, and offer the larger one.
+ * A break whose total is more than a larger quantity's (docs/quoting.md, "When more costs less"),
+ * from the small-run rules or a board price step. The sums are right; whoever sends the quote
+ * should know.
  */
 export interface CheaperQuantity {
   /** The dearer break. */
@@ -13,15 +13,14 @@ export interface CheaperQuantity {
   readonly qty: number;
   readonly pricePerPc: number;
   readonly total: number;
-  /** What it costs less than the break, in total. */
   readonly saves: number;
   readonly why: string;
 }
 
-/** How far above a break to look, as a multiple of its quantity. */
+/** How far above a break to look. */
 const STEPS = [1.03, 1.06, 1.1, 1.15, 1.2, 1.3, 1.4, 1.5, 1.7, 2];
 
-/** The total as the customer reads it: the price to 3 decimals × the quantity. */
+/** As the customer reads it, from the price to 3 decimals. */
 const totalOf = (c: CalcColumn) =>
   c.values.minApplied === 1 ? c.total : roundUnitPrice(c.pricePerPc) * c.qty;
 
@@ -49,10 +48,7 @@ const whyLess = (than: CalcColumn, more: CalcColumn, smallSqft: number): string 
   return `A price step between ${at} and ${past} takes off more than the extra pieces cost.`;
 };
 
-/**
- * The breaks of `result` that a larger quantity beats on total cost, each with the smallest such
- * quantity. `price` prices the quote at other quantities. Only for breaks by quantity.
- */
+/** Each break with the smallest larger quantity that costs less. Only for breaks by quantity. */
 export const cheaperQuantities = <I extends BaseInputs>(
   inputs: I,
   result: CalcResult,
@@ -60,7 +56,6 @@ export const cheaperQuantities = <I extends BaseInputs>(
   smallSqft: number,
 ): ReadonlyArray<CheaperQuantity> => {
   if (inputs.columns.mode !== "qty") return [];
-  /** The quote at these quantities, each at the break's own gross profit. */
   const at = (col: CalcColumn, quantities: ReadonlyArray<number>) =>
     price({
       ...inputs,
@@ -75,7 +70,7 @@ export const cheaperQuantities = <I extends BaseInputs>(
     );
     let found = at(col, quantities).find((c) => isLess(c, col));
     if (found) {
-      // The step itself is between the last quantity that is not cheaper and this one.
+      // The step is between the last quantity that is not cheaper and this one.
       const first = found.qty;
       let low = Math.max(col.qty, ...quantities.filter((q) => q < first));
       while (found.qty - low > 1) {

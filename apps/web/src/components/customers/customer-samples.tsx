@@ -13,7 +13,6 @@ import {
   sampleRequestedColumns,
   sampleStatusColumn,
 } from "@/components/specs/sample-columns";
-
 import { Button } from "@/components/ui/button";
 import { useAccess } from "@/lib/access";
 import { date, qty } from "@/lib/format";
@@ -53,7 +52,6 @@ const sampleColumns: ReadonlyArray<Column<SpecSample>> = [
   { ...sampleNotesColumn, priority: 2 },
 ];
 
-/** The samples made for the customer, of any of their items, with what the Samples list does. */
 export function CustomerSamples({ code }: { readonly code: CustomerCode }) {
   const [creating, setCreating] = useState(false);
   const { canCall } = useAccess();

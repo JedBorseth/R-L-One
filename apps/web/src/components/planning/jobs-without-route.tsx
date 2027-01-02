@@ -9,7 +9,6 @@ import { condensedTable } from "@/components/data-table/condensed";
 import { useSortedRows } from "@/components/data-table/sort-heading";
 import { CustomerLink, JobLink, SpecLink } from "@/components/links";
 import { fillColumn, OneLine } from "@/components/one-line";
-
 import { Button } from "@/components/ui/button";
 import {
   Table,

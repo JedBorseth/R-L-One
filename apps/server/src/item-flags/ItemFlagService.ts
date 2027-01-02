@@ -11,6 +11,7 @@ import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as Schema from "effect/Schema";
 import * as SqlClient from "effect/sql/SqlClient";
+import { atOnce } from "../shared/atOnce.ts";
 import { notFound } from "../shared/refusals.ts";
 import { atomic, rowAs, rowsAs, rowsOf } from "../shared/rows.ts";
 import { oneOr } from "../shared/sqlParts.ts";
@@ -34,12 +35,12 @@ export class ItemFlagService extends Context.Service<ItemFlagService>()(
 
       const flags = sql`SELECT id, name, colour FROM item_flags ORDER BY id`.pipe(readFlags);
 
-      const setup = Effect.gen(function* () {
-        const types = yield* sql`
+      const setup = atOnce({
+        flags,
+        types: sql`
           SELECT item_type AS "itemType", array_agg(flag_id ORDER BY flag_id) AS "flagIds"
           FROM item_type_flags GROUP BY item_type ORDER BY item_type
-        `.pipe(readTypes);
-        return { flags: yield* flags, types };
+        `.pipe(readTypes),
       }).pipe(Effect.withSpan("ItemFlagService.setup"));
 
       /** Refuse ids that are not flags. */

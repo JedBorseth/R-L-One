@@ -34,6 +34,7 @@ import {
 import { looksLike, SIGNATURE_BYTES } from "../files/fileTypes.ts";
 import { type CallerVia, nameActor } from "../history/session.ts";
 import { actorId } from "../shared/Actor.ts";
+import { checkedBy } from "../shared/atOnce.ts";
 import { invalid, notFound } from "../shared/refusals.ts";
 import { rowsAs, rowsOf } from "../shared/rows.ts";
 import { oneOr } from "../shared/sqlParts.ts";
@@ -252,14 +253,16 @@ export class AttachmentStore extends Context.Service<AttachmentStore>()(
 
       const list = Effect.fn("AttachmentStore.list")(function* (kind: AttachmentKind, key: string) {
         yield* allowed(kind, "view");
-        const { column, value } = yield* record(kind, key);
-        const originals = yield* seesOriginals;
-        return yield* sql`
-          SELECT ${sql.literal(COLUMNS)} FROM ${sql.literal(FROM)}
-          WHERE ${sql.literal(`a.${column}`)} = ${value}
-            AND ${originals ? sql`true` : sql`NOT a.original_quote`}
-          ORDER BY a.uploaded_at DESC, a.id DESC
-        `.pipe(readAttachments);
+        const { column, lookup } = RECORDS[kind];
+        return yield* sql
+          .unsafe(
+            `SELECT ${COLUMNS} FROM ${FROM}
+             WHERE a.${column} = (SELECT r.value FROM (${lookup}) r)
+               ${(yield* seesOriginals) ? "" : "AND NOT a.original_quote"}
+             ORDER BY a.uploaded_at DESC, a.id DESC`,
+            [lookupKey(kind, key)],
+          )
+          .pipe(readAttachments, checkedBy(record(kind, key)));
       });
 
       /**

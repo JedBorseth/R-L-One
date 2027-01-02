@@ -1,7 +1,5 @@
-import { useAtomSet } from "@effect/atom-react";
 import { type ProvinceTaxCode, type TaxPlaceKey, taxPlaceName } from "@rl-one/domain";
 import { createFileRoute } from "@tanstack/react-router";
-import * as Exit from "effect/Exit";
 import { useState } from "react";
 import { toast } from "sonner";
 import { Choice } from "@/components/choice";
@@ -13,9 +11,9 @@ import { Refusal } from "@/components/refusal";
 import { Button } from "@/components/ui/button";
 import { useAccess } from "@/lib/access";
 import { useReportEditing } from "@/lib/editing";
-import { describeExit } from "@/lib/errors";
 import { formatDate } from "@/lib/format";
 import { useHoldLiveUpdates } from "@/lib/live-updates";
+import { useSave } from "@/lib/use-save";
 import { provinceTaxCodesAtom, provinceTaxKey, saveProvinceTaxCodesMutation } from "@/rpc/setup";
 
 export const Route = createFileRoute("/_staff/setup/tax-by-province")({
@@ -41,11 +39,9 @@ function TaxByProvincePage() {
 function ProvinceTable({ rows }: { readonly rows: ReadonlyArray<ProvinceTaxCode> }) {
   const canEdit = useAccess().canCall("saveProvinceTaxCodes");
   const { options, loaded } = useTaxCodeOptions();
-  const save = useAtomSet(saveProvinceTaxCodesMutation, { mode: "promiseExit" });
+  const save = useSave(saveProvinceTaxCodesMutation, [provinceTaxKey]);
   // Only the places changed here: the others follow what is saved.
   const [changes, setChanges] = useState<ReadonlyMap<TaxPlaceKey, string | null>>(new Map());
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<string | null>(null);
   const changed = rows.flatMap((r) => {
     const next = changes.get(r.place);
     return next === undefined || next === r.taxCode ? [] : [{ place: r.place, taxCode: next }];
@@ -59,17 +55,9 @@ function ProvinceTable({ rows }: { readonly rows: ReadonlyArray<ProvinceTaxCode>
   const onSave = async () => {
     const [first, ...rest] = changed;
     if (first === undefined) return;
-    setBusy(true);
-    setError(null);
-    const exit = await save({
-      payload: { codes: [first, ...rest] },
-      reactivityKeys: [provinceTaxKey],
-    });
-    setBusy(false);
-    if (Exit.isSuccess(exit)) {
-      setChanges(new Map());
-      toast.success("Tax codes saved");
-    } else setError(describeExit(exit));
+    if (!(await save.run({ codes: [first, ...rest] }))) return;
+    setChanges(new Map());
+    toast.success("Tax codes saved");
   };
 
   const columns: ReadonlyArray<Column<ProvinceTaxCode>> = [
@@ -97,7 +85,7 @@ function ProvinceTable({ rows }: { readonly rows: ReadonlyArray<ProvinceTaxCode>
               ...options.map((o) => [o.value, o.label] as const),
               value !== null && !options.some((o) => o.value === value) && [value, label(value)],
             ]}
-            disabled={busy}
+            disabled={save.busy}
             aria-label={`Tax code for ${taxPlaceName(r.place)}`}
             className="w-full max-w-72"
           />
@@ -115,14 +103,14 @@ function ProvinceTable({ rows }: { readonly rows: ReadonlyArray<ProvinceTaxCode>
   return (
     <div className="grid gap-4">
       <DataTable rows={rows} rowKey={(r) => r.place} columns={columns} />
-      <Refusal message={error} />
+      <Refusal message={save.error} />
       {canEdit && (
         <div className="flex gap-2">
-          <Button onClick={() => void onSave()} disabled={busy || changed.length === 0}>
-            {busy ? "Saving…" : "Save"}
+          <Button onClick={() => void onSave()} disabled={save.busy || changed.length === 0}>
+            {save.busy ? "Saving…" : "Save"}
           </Button>
           {changed.length > 0 && (
-            <Button variant="outline" disabled={busy} onClick={() => setChanges(new Map())}>
+            <Button variant="outline" disabled={save.busy} onClick={() => setChanges(new Map())}>
               Discard
             </Button>
           )}

@@ -22,6 +22,7 @@ On Windows, use Ctrl wherever this page says ⌘.
 | ⌘Enter | forms and dialogs | Save, from any box or drop-down. While a price is still being worked out it waits up to 5 seconds for it: the save button shows a spinner, and any other key or a click stops the wait. If something is missing it goes there instead. If the price still isn't there, it says **Not saved** |
 | Enter | short forms | Save, once the boxes after it are filled in. Until then it goes on to the next empty box, passing over the optional ones |
 | Enter | long forms (6 boxes or more, such as **New customer**, **New order** and the quote page), forms with rows of boxes, such as **Price breaks** and **Batch bookings**, and **New purchase order** | Go on to the next box; from the last box, to the save button, where Enter saves. In a note of several lines or a search box it does what it always does there |
+| Tab | forms | Go on to the next box. It passes the buttons that only fill in the box before them, such as **1,000 @ $1.20** under **Quantity**: type the number, or click the button |
 | Enter | drop-downs | Open the list, then pick from it. After a pick, Enter goes on to the next box |
 | Enter or Space | **Cancel** in a dialog or side panel | Close (asks first if you've typed something; a click on **Cancel** closes at once) |
 | Esc | dialogs and side panels | Close (asks first if you've typed something) |
@@ -49,10 +50,10 @@ On Windows, use Ctrl wherever this page says ⌘.
   tapping a box first, one code after another: RL One knows a scan from typing and takes it for what it
   is. Scanned into a box for a number, it leaves the box as it was and says what it did instead
   ("Going to A1"), or **That was a scan, not a count** when the screen has no use for it.
-- On those touch screens, tap a box with a number in it and type: the new number replaces the old one.
-  Tap it again to put the cursor between the digits. Messages come up at the top.
+- On a tablet or phone, on any screen, tap a box with a number in it and type: the new number replaces
+  the old one. Tap it again to put the cursor between the digits.
 - On those touch screens a key presses no button unless you went to it with Tab or the arrows: tap
-  what you want.
+  what you want. Messages come up at the top.
 - On the shop-floor tablet, the Forklift screen, the driver's phone and the stocktake count, a window
   opens without the cursor in a box (a scan box, a note and the tablet's own keypad aside), so no
   keyboard covers the buttons. Tap a box to type in it.

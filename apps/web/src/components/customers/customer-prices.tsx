@@ -7,7 +7,6 @@ import {
 } from "@/components/prices/customer-price-table";
 import { customerPriceHistoryList, customerPricesList } from "@/rpc/customer-prices";
 
-/** The customer's price lists, live or not, and their latest price changes. */
 export function CustomerPrices({ code }: { readonly code: CustomerCode }) {
   const prices = customerPricesList({ customerCode: code, includeInactive: true });
   const history = customerPriceHistoryList({ customerCode: code });

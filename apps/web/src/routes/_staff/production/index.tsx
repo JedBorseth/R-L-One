@@ -3,7 +3,6 @@ import { CalendarRangeIcon, ListOrderedIcon, PlusIcon } from "lucide-react";
 import { useState } from "react";
 import { Page, PageHeader } from "@/components/app/page";
 import { type JobListView, JobsSkeleton, JobsView } from "@/components/production/jobs-view";
-
 import { ShippedJobsNotice } from "@/components/production/shipped-jobs";
 import { Button } from "@/components/ui/button";
 import { useAccess } from "@/lib/access";

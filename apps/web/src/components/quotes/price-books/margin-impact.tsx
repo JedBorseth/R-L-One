@@ -89,16 +89,14 @@ const columns: ReadonlyArray<Column<PriceImpactRow>> = [
   },
 ];
 
-/** What a change to a price book, or to a rate table, does to margins. */
 type Impact = PriceBookImpact | QuotingRatesImpact;
 type ImpactAtom =
   | ReturnType<typeof priceBookImpactAtom>
   | ReturnType<typeof quotingRatesImpactAtom>;
 
 /**
- * "Affected by this price change" (docs/quoting.md, "What a price change does to margins"): the
- * items and open quotes whose margin it takes under a target, worst first. `query` asks for them
- * under a target of its own, or the one from Setup when it is given nothing.
+ * docs/quoting.md, "What a price change does to margins". `query` takes a target, or uses the one
+ * from Setup.
  */
 export function MarginImpact({
   query,

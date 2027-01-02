@@ -2,6 +2,7 @@ import type { PostingException, PostingProblem, PostingTotal, PostingTotals } fr
 import type { ReactNode } from "react";
 import { type Column, DataTable } from "@/components/data-table";
 import { OneLine } from "@/components/one-line";
+import { figures } from "@/components/setup/setup-parts";
 import { date, formatInteger, formatTotalIn } from "@/lib/format";
 
 const problems: Record<PostingProblem, string> = {
@@ -47,35 +48,30 @@ const changedText = (detail: string) => {
   return `Given to accounting ${date(given)}, changed ${date(changed)}`;
 };
 
+type Amount = "net" | "tax";
+
+/** An amount in a row's currency, with what it comes to in dollars. */
+const money = <T extends Pick<PostingTotal, "currencyCode" | Amount | `${Amount}Cad`>>(
+  header: string,
+  amount: Amount,
+): Column<T> => ({
+  header,
+  cell: (row) => {
+    const value = row[amount];
+    return value === null ? "" : formatTotalIn(value, row.currencyCode, row[`${amount}Cad`]);
+  },
+  numeric: true,
+});
+
 const totalColumns = (
   heading: string,
   withTax: boolean,
   nameOf: (row: PostingTotal) => ReactNode,
 ): ReadonlyArray<Column<PostingTotal>> => [
   { header: heading, cell: nameOf, sort: (t) => t.key },
-  {
-    header: "Documents",
-    cell: (t) => formatInteger(t.documents),
-    numeric: true,
-    sort: (t) => t.documents,
-  },
-  {
-    header: "Before tax",
-    cell: (t) => formatTotalIn(t.net, t.currencyCode, t.netCad),
-    numeric: true,
-    sort: (t) => t.net,
-  },
-  ...(withTax
-    ? [
-        {
-          header: "Tax",
-          cell: (t: PostingTotal) =>
-            t.tax === null ? "" : formatTotalIn(t.tax, t.currencyCode, t.taxCad),
-          numeric: true,
-          sort: (t: PostingTotal) => t.tax,
-        },
-      ]
-    : []),
+  figures("Documents", (t) => t.documents, formatInteger),
+  { ...money<PostingTotal>("Before tax", "net"), sort: (t) => t.net },
+  ...(withTax ? [{ ...money<PostingTotal>("Tax", "tax"), sort: (t: PostingTotal) => t.tax }] : []),
 ];
 
 const coded = (none: string) => (row: PostingTotal) =>
@@ -89,8 +85,8 @@ const coded = (none: string) => (row: PostingTotal) =>
   );
 
 /**
- * What accounting is about to key comes to, by day, account and tax code, to check against
- * QuickBooks afterwards, and the documents to look at first (docs/finance.md, "Control totals").
+ * What to check against QuickBooks after keying, and the documents to look at first
+ * (docs/finance.md, "Control totals").
  */
 export function PostingTotalsView({
   totals,
@@ -98,7 +94,6 @@ export function PostingTotalsView({
   documentLink,
 }: {
   readonly totals: PostingTotals;
-  /** "Income account" on the sales side, "Expense account" on the suppliers'. */
   readonly accountHeading: string;
   readonly documentLink: (exception: PostingException) => ReactNode;
 }) {
@@ -121,16 +116,8 @@ export function PostingTotalsView({
           { header: "Currency", cell: (c) => c.currencyCode },
           { header: "Invoices", cell: (c) => formatInteger(c.invoices), numeric: true },
           { header: "Credit notes", cell: (c) => formatInteger(c.creditNotes), numeric: true },
-          {
-            header: "Before tax",
-            cell: (c) => formatTotalIn(c.net, c.currencyCode, c.netCad),
-            numeric: true,
-          },
-          {
-            header: "Tax",
-            cell: (c) => formatTotalIn(c.tax, c.currencyCode, c.taxCad),
-            numeric: true,
-          },
+          money("Before tax", "net"),
+          money("Tax", "tax"),
           {
             header: "Total",
             cell: (c) => (

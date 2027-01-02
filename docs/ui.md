@@ -199,7 +199,7 @@ Keep `columns` at module scope. Show `DataTableSkeleton` while loading.
   every width from a tablet up, in both densities, in lists, panels and dialogs alike. The shared
   tables see to it: no cell wraps (`styles.css`), and a table too wide for its box gives way in
   the order written at the top of `data-table/fit.ts` (text cut short, reference columns left
-  out, then scrolling sideways in its own box). What is cut short has the whole of it in its
+  out, names on two lines, then scrolling sideways in its own box). What is cut short has the whole of it in its
   tooltip by itself: `title` is only for saying more than the cell does.
   - **A date or a number is never cut.** Half of one reads as another ("160,00" for 160,000), so
     dates, times, quantities, money, percentages, sizes, codes and document numbers are whole at
@@ -223,16 +223,27 @@ Keep `columns` at module scope. Show `DataTableSkeleton` while loading.
     table's own style sheet (`useFitToWidth`), so paper has every column (sideways, and scaled to
     the page where they are too wide for it: `fitPaper`) and a sort draws none
     again: give each cell of a hand-written table its `data-col`, and a cell over several columns
-    the ids of those it is over (`data-over`). A name (`customerColumn`, `CustomerCell`, `SupplierCell`, `NameAndCode`) is cut
-    after every other column of text. `data-aside="note"` is for words beside a value that can go
+    the ids of those it is over (`data-over`).
+  - **A column that can go never costs a name its letters.** A name (`customerColumn`,
+    `CustomerCell`, `SupplierCell`, `NameAndCode`, or the one text in a column headed Customer,
+    Supplier or Name) stays whole while there is a reference column to leave out. Then it goes onto
+    two lines, as a Description does, which keeps at least its first two dozen letters (the style
+    and the size); only after every other column that can go is one cut. Nothing for a list to set.
+    The sweep fails on a name cut to fewer than sixteen letters.
+  - `data-aside="note"` is for words beside a value that can go
     before a column does ("in 5 days"); `data-aside="last"` for the Canadian figure beside a US$
     one (`moneyIn`, `components/money-in.tsx`), which goes after it. Long text is `<OneLine>`
     (`components/one-line.tsx`), or `<OneLine fill>` in a `fillColumn` for the column that takes
     the room the others leave.
   - `data-many-lines` on a `<table>` lets it off: only a sheet that is filled in or read like a
-    page, such as a price grid. `manyLines` on a plain table's column lets its cells off: only
-    Board to order, whose lines are worked through one by one and have more on them than any screen
-    is wide, so the order is under the job and the customer's PO under their name. Phones wrap, since nothing there can be pointed at, but
+    page, such as a price grid. `manyLines` on a column lets its cells off, two
+    lines at most (give it a `min-w-…` that does it): for the words a column is there for, which no
+    screen may cut: the machine a job is at, a flag, a town, what a job waits for, a status, a
+    decision, a reason. One line each is a means; reading the list is the end. In a cell that stays
+    on one line `data-kept` does the same for a few words. The browser sweep checks it by the
+    column's heading (`readFor` in `apps/e2e/tests/one-line.ts`): add a new such column there. Board
+    to order has more on a row than any screen is wide, so there the order is under the job and the
+    customer's PO under their name. Phones wrap, since nothing there can be pointed at, but
     never inside a word (a longer name ends in "…"), and paper prints the text in full. So does a touch screen (`useTouchScreen`): the forklift's jobs are
     big rows of two or three lines, read at arm's length, with no tooltip for what would be cut.
     A date or a number is never cut there either.
@@ -480,6 +491,14 @@ dialog takes it back from where it has gone by then. A note and a box that searc
 what comes next with `data-go-on`); a form that is a page of its own
 asks before it is left with `LeaveGuard`.
 
+**Tab in a form.** Tab goes from a box to the next box. A button that only fills in the box before it
+("1,000 @ 2.50" under Quantity, "Use $1.20" under a price) is for the mouse or a finger: spread
+`fillsBox` on it (`lib/fills-box.ts`), so it isn't a stop but a screen reader still finds it. As a stop
+it takes what is typed next, and the first space in that presses it: "PO 88" typed after the quantity
+changed the quantity and was lost. Typing what the button says must do all that pressing it does. A
+button that does what can't be typed (takes the price of the break below, goes back to the worked-out
+figure, fills in every line) stays a stop.
+
 **A pick that can be left out.** Enter opens a list and Enter picks the highlighted row, so somebody
 going through a form with Enter picks whatever is first. An optional picker therefore starts with a row
 for nothing ("No order", "None"), highlighted while nothing is picked: `none` on `Select` and
@@ -517,8 +536,11 @@ the box it was in (`AlertDialogContent`). A page that is a form starts in its fi
 `useLongForm(saving, { starts: true })`, or `ref={startHere}` on a panel that opens to be edited. Not
 on a touch screen: see below.
 
-**Screens for a finger or a scanner.** The shop floor's tablet, the forklift's, the driver's phone and
-the stocktake count call `useTouchScreen` (`lib/touch-screen.ts`), and the two rules above differ there:
+**Screens for a finger or a scanner.** The shop floor's tablet, the forklift's two screens (Forklift and
+Deliveries coming in), the driver's phone and the stocktake count call `useTouchScreen`
+(`lib/touch-screen.ts`), and the two rules above differ there. A page the office opens too calls it
+with whether it came from such a screen (the labels and production tags printed from the tablet), and
+a window they share needs nothing: it goes by the page it is opened on.
 
 - A dialog opens with the focus on the window itself, in no box and on no button: no keyboard covers
   what there is to press, and a scanner's Enter presses nothing. The one box that gets the cursor is
@@ -528,14 +550,22 @@ the stocktake count call `useTouchScreen` (`lib/touch-screen.ts`), and the two r
   box before it), never one that was tapped or that the screen put the focus on. Letters and digits
   do nothing outside a box: no shortcut, no typing ahead in a list.
 - Enter in a scan target, on any screen, is the scan's own (look it up), never "on to the next box",
-  and a save under way doesn't hold that box.
+  and a save under way doesn't hold that box. What is in one is no work to lose: closing asks nothing.
 - The first tap into a box for a number marks what is in it, whoever put it there, so typing replaces
-  it: 12 tapped and typed over 9 is 12, not 912. A second tap puts the cursor where it lands. The
+  it: 12 tapped and typed over 9 is 12, not 912. Tapped again, it gets the cursor (below). The
   shared number box does it (`components/ui/input.tsx`), so a screen has nothing to add. The shop
   floor's own `Keypad` types into the box as real keys do: over what is marked, else at the cursor
   (`lib/keypad-keys.ts`). A button that fills in a number leaves it marked too (`putIn`).
 - Messages come up at the top, beside the back arrow (`components/ui/sonner.tsx`), clear of the
   buttons along the bottom and at the right.
+
+**A finger in a box for a number or a date.** On every page, and not only on those screens, the first
+tap of a finger marks what is in the box, so typing replaces it. To put the cursor between the digits,
+tap again: that is the browser's own doing, and Chrome leaves a marked number marked on the second tap
+and puts the cursor in on the third. Leave it so: a second tap out of habit then loses nothing. A
+mouse's click in a number puts the cursor there at once, and boxes for words are left alone.
+It goes by what pressed the box (`pointerType`), not by the page or the window's size. The shared boxes
+do it (`components/ui/input.tsx`, `date-box.tsx`).
 
 **Scans.** A scan is taken for what it is, not for where the cursor is. `lib/scans.ts` tells one from
 typing by its timing (a burst of keys a few milliseconds apart, ended by Enter), puts the box it was

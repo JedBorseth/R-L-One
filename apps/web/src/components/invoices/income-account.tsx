@@ -4,7 +4,6 @@ import * as AsyncResult from "effect/reactivity/AsyncResult";
 import { Choice } from "@/components/choice";
 import { incomeAccountsAtom } from "@/rpc/invoices";
 
-/** Select value for a line with no account. */
 const NO_ACCOUNT = "__none";
 
 /** The active income accounts (Setup > Codes), the default first. */
@@ -57,7 +56,6 @@ export function IncomeAccountSelect({
   readonly label: string;
   readonly accounts: ReadonlyArray<ReferenceCode>;
   readonly allowNone?: boolean;
-  /** What no account means here, when the server then chooses one. */
   readonly noneLabel?: string;
   readonly className?: string;
 }) {

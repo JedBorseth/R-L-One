@@ -1,40 +1,22 @@
-import { useAtomSet, useAtomValue } from "@effect/atom-react";
 import type { CommissionSettings } from "@rl-one/domain";
-import { ClientOnly } from "@tanstack/react-router";
 import * as Exit from "effect/Exit";
-import * as AsyncResult from "effect/reactivity/AsyncResult";
-import { Loader2Icon } from "lucide-react";
 import { useId, useState } from "react";
-import { toast } from "sonner";
-import { Labelled } from "@/components/field-box";
-import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
-import { Skeleton } from "@/components/ui/skeleton";
+import { submits } from "@/components/dialog-parts";
 import { useAccess } from "@/lib/access";
-import { describeExit } from "@/lib/errors";
 import {
   commissionSettingsAtom,
   commissionSettingsKey,
   setCommissionSettingsMutation,
 } from "@/rpc/finance";
+import { Setting, SettingButton, useSettingSave } from "./setting-parts";
+import { LabelledInput } from "./setup-parts";
 
 /** The words that leave a charge out of the commission base on Sales by rep. */
-export function CommissionSettingsForm() {
-  return (
-    <ClientOnly fallback={<Skeleton className="h-16 w-full" />}>
-      <LoadedForm />
-    </ClientOnly>
-  );
-}
-
-function LoadedForm() {
-  const result = useAtomValue(commissionSettingsAtom);
-  if (AsyncResult.isSuccess(result)) return <Form settings={result.value} />;
-  if (AsyncResult.isFailure(result)) {
-    return <p className="text-muted-foreground text-sm">The words couldn't be loaded.</p>;
-  }
-  return <Skeleton className="h-16 w-full" />;
-}
+export const CommissionSettingsForm = () => (
+  <Setting atom={commissionSettingsAtom} failed="The words couldn't be loaded.">
+    {(settings) => <Form settings={settings} />}
+  </Setting>
+);
 
 const wordsOf = (text: string) =>
   text
@@ -45,39 +27,35 @@ const wordsOf = (text: string) =>
 function Form({ settings }: { readonly settings: CommissionSettings }) {
   const id = useId();
   const canEdit = useAccess().canCall("setCommissionSettings");
-  const save = useAtomSet(setCommissionSettingsMutation, { mode: "promiseExit" });
+  const save = useSettingSave(setCommissionSettingsMutation, [commissionSettingsKey], {
+    done: "Commission words saved",
+    failed: "Couldn't save the words",
+  });
   const saved = settings.excludedWords.join(", ");
   const [text, setText] = useState(saved);
-  const [busy, setBusy] = useState(false);
+  const submit = async () => {
+    const exit = await save.run({ excludedWords: wordsOf(text) });
+    if (Exit.isSuccess(exit)) setText(exit.value.excludedWords.join(", "));
+  };
   return (
     <form
       aria-label="Commission"
       className="grid gap-4 sm:grid-cols-[1fr_auto] sm:items-end"
-      onSubmit={async (e) => {
-        e.preventDefault();
-        setBusy(true);
-        const exit = await save({
-          payload: { excludedWords: wordsOf(text) },
-          reactivityKeys: [commissionSettingsKey],
-        });
-        setBusy(false);
-        if (Exit.isSuccess(exit)) {
-          setText(exit.value.excludedWords.join(", "));
-          toast.success("Commission words saved");
-          return;
-        }
-        toast.error("Couldn't save the words", { description: describeExit(exit) });
-      }}
+      onSubmit={submits(submit)}
     >
-      <Labelled tight id={id} label="Charges that earn no commission">
-        <Input id={id} disabled={!canEdit} value={text} onChange={(e) => setText(e.target.value)} />
-      </Labelled>
+      <LabelledInput
+        tight
+        id={id}
+        label="Charges that earn no commission"
+        disabled={!canEdit}
+        value={text}
+        onValue={setText}
+      />
       {canEdit && (
         <div>
-          <Button type="submit" disabled={busy || text === saved}>
-            {busy && <Loader2Icon className="animate-spin" />}
+          <SettingButton busy={save.busy} disabled={text === saved}>
             Save words
-          </Button>
+          </SettingButton>
         </div>
       )}
     </form>

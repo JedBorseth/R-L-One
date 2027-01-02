@@ -18,6 +18,7 @@ import { decodeRows } from "../estimating/sqlSupport.ts";
 import { QuoteEngines } from "../quoting/QuoteEngines.ts";
 import { QuotingSetupRepo } from "../quoting/QuotingSetupRepo.ts";
 import { actorId } from "../shared/Actor.ts";
+import { atOnce } from "../shared/atOnce.ts";
 import { invalid, notFound } from "../shared/refusals.ts";
 import { VERSION_ORDERED } from "../shared/sampleParts.ts";
 import { SpecCostingRepo } from "../specs/SpecCostingRepo.ts";
@@ -245,9 +246,7 @@ export class SpecRecostRepo extends Context.Service<SpecRecostRepo>()(
       const context = Effect.map(setup.context(), ({ ctx }) => ctx);
 
       const preview = Effect.fn("SpecRecostRepo.preview")(function* (scope: RecostScope) {
-        const label = yield* scopeLabel(scope);
-        const rows = yield* candidates(scope);
-        const ctx = yield* context;
+        const [label, rows, ctx] = yield* atOnce([scopeLabel(scope), candidates(scope), context]);
         const costed = rows.filter((r) => r.quoteType !== null);
         const items = costed.map((c) => breaksOf(c, ctx));
         return new SpecRecostPreview({

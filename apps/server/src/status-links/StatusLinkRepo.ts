@@ -29,6 +29,7 @@ import { IN_HOUSE, LINE_DUE_BACK } from "../production/outworkSql.ts";
 import { CALL_OFF_DESPATCHED } from "../sales/CallOffRepo.ts";
 import { REST_JOB, REST_PO } from "../sales/lineRest.ts";
 import { actorId } from "../shared/Actor.ts";
+import { atOnce } from "../shared/atOnce.ts";
 import { AT_CUSTOMER_LOCATION } from "../shared/customerLocations.ts";
 import { FREE_STOCK_READY } from "../shared/freeStock.ts";
 import { decodeJsonRows, jsonRows } from "../shared/JsonRows.ts";
@@ -449,15 +450,12 @@ export class StatusLinkRepo extends Context.Service<StatusLinkRepo>()(
         const first = days[0];
         const last = days[days.length - 1];
         const machines = [...new Set(planned.map((op) => op.machineCode))];
-        const [view, { bufferDays }] = yield* Effect.all(
-          [
-            first !== undefined && last !== undefined
-              ? calendar.view(machines, first, addDays(last, LOOK_AHEAD))
-              : Effect.succeed<CalendarView | null>(null),
-            calendar.settings(),
-          ],
-          { concurrency: "unbounded" },
-        );
+        const [view, { bufferDays }] = yield* atOnce([
+          first !== undefined && last !== undefined
+            ? calendar.view(machines, first, addDays(last, LOOK_AHEAD))
+            : Effect.succeed<CalendarView | null>(null),
+          calendar.settings(),
+        ]);
 
         const orders: Array<OrderStatusOrder> = [];
         for (const row of decoded) {

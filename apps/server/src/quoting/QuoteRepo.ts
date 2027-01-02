@@ -105,7 +105,12 @@ import { IMPORT_USER } from "../quote-import/importUser.ts";
 import type { OldQuoteShape } from "../quote-import/OldQuote.ts";
 import { QuoteRequestNotices } from "../quote-requests/QuoteRequestNotices.ts";
 import { requestForQuote } from "../quote-requests/QuoteRequestRepo.ts";
-import { customerIncreasesSince } from "../sales/lastOrder.ts";
+import {
+  compoundedSince,
+  customerIncreasesSince,
+  increasesOf,
+  readIncreases,
+} from "../sales/lastOrder.ts";
 import {
   AiRowFields,
   aiConversionOf,
@@ -113,6 +118,7 @@ import {
   aiSelect,
   aiUnreviewedSql,
 } from "../shared/AiConversions.ts";
+import { atOnce } from "../shared/atOnce.ts";
 import { seesContacts } from "../shared/Contacts.ts";
 import { ItemNumbers, References, Sequences } from "../shared/index.ts";
 import { decodeJsonRows, jsonRows } from "../shared/JsonRows.ts";
@@ -1198,9 +1204,8 @@ export class QuoteRepo extends Context.Service<QuoteRepo>()("rl-one/quoting/Quot
         : customerIncreasesSince(sql, customerCode, quoteDate);
 
     /**
-     * The quote with its breaks, events, versions, sends, next follow-up and today's approval
-     * rules, in one statement. Once sent, or read in from an old letter, a second reads its
-     * customer's price increases.
+     * The quote with its breaks, events, versions, sends, next follow-up, today's approval rules
+     * and its customer's price increases, in one statement.
      */
     const get = Effect.fn("QuoteRepo.get")(function* (quoteNo: number) {
       const user = yield* CurrentUser;
@@ -1224,7 +1229,8 @@ export class QuoteRepo extends Context.Service<QuoteRepo>()("rl-one/quoting/Quot
                  ${sql.literal(NEXT_FOLLOW_UP_JSON)} AS "nextFollowUp",
                  ${sql.literal(PRICE_APPROVALS_JSON)} AS "priceApprovals",
                  ${sql.literal(QUOTE_SET_JSON)} AS "set",
-                 ${sql.literal(priceHistoryJson("q.id"))} AS "priceHistory"
+                 ${sql.literal(priceHistoryJson("q.id"))} AS "priceHistory",
+                 ${increasesOf(sql, sql`q.customer_code`)} AS increases
           FROM ${rowFrom} WHERE q.quote_no = ${quoteNo}
         `.pipe(Effect.orDie);
       if (!found) return yield* notFound("Quote", quoteNo);
@@ -1247,12 +1253,13 @@ export class QuoteRepo extends Context.Service<QuoteRepo>()("rl-one/quoting/Quot
         unpricedColumns(row!.results).map((c) => c.qty),
       );
       const priceHistory = yield* decodeJsonPriceHistory(found.priceHistory);
+      const { increases } = yield* readIncreases(Effect.succeed([found]));
       // A draft is priced at today's costs, except an old quote read in from its letter: it
       // holds the letter's prices, so its customer's increases since still count.
       const priceIncreaseSince =
         row!.status === "draft" && row!.aiSourceFile === null
           ? null
-          : yield* increaseSince(row!.customerCode, row!.quoteDate);
+          : compoundedSince(increases, row!.quoteDate);
       return yield* decodeQuote({
         ...summary,
         breaks: summary.breaks.map((b) => ({
@@ -1328,7 +1335,7 @@ export class QuoteRepo extends Context.Service<QuoteRepo>()("rl-one/quoting/Quot
         updatedBy: row!.updatedBy,
         aiConversion: aiConversionOf(row!),
         priceHistory,
-        lastPriced: yield* lastPricedOf(sql, priceHistory, row!.customerCode),
+        lastPriced: lastPricedOf(priceHistory, increases),
       }).pipe(Effect.orDie);
     });
 
@@ -1822,9 +1829,7 @@ export class QuoteRepo extends Context.Service<QuoteRepo>()("rl-one/quoting/Quot
           ORDER BY q.sent_at DESC NULLS LAST, t.id DESC
           LIMIT 200
         `.pipe(readFollowUpsDue);
-      const [settings, due] = yield* Effect.all([setup.settings(), dueTasks], {
-        concurrency: "unbounded",
-      });
+      const [settings, due] = yield* atOnce([setup.settings(), dueTasks]);
       return new QuoteFollowUps({
         firstDays: settings.followUpDays,
         secondDays: settings.secondFollowUpDays,
@@ -2186,16 +2191,13 @@ export class QuoteRepo extends Context.Service<QuoteRepo>()("rl-one/quoting/Quot
     /** Reads and locks a quote with its breaks and today's approval rules. */
     const lock = Effect.fn("QuoteRepo.lock")(function* (quoteNo: number) {
       const row = yield* settleTooling(yield* findRow(quoteNo, true));
-      const [breaks, rules, [approvalRow]] = yield* Effect.all(
-        [
-          breaksOf([row.id]),
-          rulesNow,
-          sql`
-              SELECT ${sql.literal(PRICE_APPROVALS_JSON)} AS rows FROM quotes q WHERE q.id = ${row.id}
-            `.pipe(Effect.orDie),
-        ],
-        { concurrency: "unbounded" },
-      );
+      const [breaks, rules, [approvalRow]] = yield* atOnce([
+        breaksOf([row.id]),
+        rulesNow,
+        sql`
+            SELECT ${sql.literal(PRICE_APPROVALS_JSON)} AS rows FROM quotes q WHERE q.id = ${row.id}
+          `.pipe(Effect.orDie),
+      ]);
       return {
         row,
         breaks,

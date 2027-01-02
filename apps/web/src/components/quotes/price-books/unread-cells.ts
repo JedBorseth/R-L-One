@@ -5,8 +5,8 @@ import { sayStopped } from "@/lib/unread-number";
 const UNREAD = "input[data-book-cell][data-unread]";
 
 /**
- * The open tab's cells holding something that can't be read. Such text is never in the draft, so
- * the draft alone says nothing changed. `ref` goes on the tabs.
+ * Cells holding text that can't be read: it is never in the draft, which alone says nothing
+ * changed. `ref` goes on the tabs.
  */
 export function useUnreadCells() {
   const [root, setRoot] = useState<HTMLElement | null>(null);

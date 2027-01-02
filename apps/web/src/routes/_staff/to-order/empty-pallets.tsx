@@ -5,11 +5,7 @@ import { ToOrderTabs } from "@/components/purchasing/to-order-tabs";
 import { EmptyPalletsToOrder } from "@/components/stock/empty-pallets-to-order";
 import { Button } from "@/components/ui/button";
 
-/**
- * The "To order" page's Empty pallets tab (Trello cards 110 and 117): Pallets to order, the
- * section under the Empty pallets list, on its own. Stocked pallet sizes short for open jobs or
- * below their minimum, by supplier, raised as one pallet PO each.
- */
+/** The section under the Empty pallets list, on its own (Trello cards 110 and 117). */
 export const Route = createFileRoute("/_staff/to-order/empty-pallets")({
   component: PalletsToOrderPage,
 });

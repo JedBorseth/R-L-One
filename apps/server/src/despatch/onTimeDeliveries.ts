@@ -4,26 +4,24 @@ import { outstandingDeliveries, shipmentPromisedOn } from "../sales/deliveries.t
 import { ARRIVAL, ARRIVAL_JOINS, ARRIVED_ON } from "./onTime.ts";
 
 /**
- * The last day on-time shipping counts when asked for the days up to `to`: today at most, and today
- * when no last day is given. What is due after today is neither on time nor late yet.
+ * The last day counted of those up to `to`: today at most, as what is due later is neither on time
+ * nor late yet.
  */
 export const countedTo = (sql: SqlClient.SqlClient, to?: IsoDate) =>
   to === undefined ? sql`current_date` : sql`least(${to}::date, current_date)`;
 
 /**
- * How many of `judged j` were late before `from` and still have some to ship, as the domain's
- * `carriedOver` tells it of one.
+ * Of `judged j`: late before `from` and still with some to ship, as the domain's `carriedOver`
+ * tells it.
  */
 export const carriedOverCount = (sql: SqlClient.SqlClient, from: IsoDate) =>
   sql`(count(*) FILTER (WHERE j.result = 'not_shipped' AND j.due_on < ${from}::date))::int`;
 
 /**
- * The deliveries on-time shipping counts for the days `since` to `to` (`countedTo`), as CTEs ending
- * with `judged`: an order line, or one instalment of it, once, with its `result` (`OnTimeResult`).
- * The dashboard's figure and the share on BOLs > By shipped line count them and the On-time
- * shipping report lists them, so the three are the same. `why_line_id` is the BOL line that decided
- * one shipped: the last to arrive, or to come. A period that starts later is the rows `last_on` is
- * in, and every `not_shipped` one.
+ * The deliveries on-time shipping counts from `since` to `to`, as CTEs ending with `judged`: an
+ * order line, or one instalment of it, once, with its `result` (`OnTimeResult`). `why_line_id` is
+ * the BOL line that decided one shipped: the last to arrive, or to come. A period that starts later
+ * is the rows `last_on` is in, and every `not_shipped` one.
  */
 export const onTimeDeliveries = (sql: SqlClient.SqlClient, since: IsoDate, to?: IsoDate) => {
   const asOf = countedTo(sql, to);

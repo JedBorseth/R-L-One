@@ -102,7 +102,6 @@ import {
   quotesKey,
   saveQuoteMutation,
 } from "@/rpc/quotes";
-
 import { lastSubmission, waitsForApprover } from "./approval";
 import { ApprovalBar } from "./approval-bar";
 import { useQuoteApprovers } from "./approvers";

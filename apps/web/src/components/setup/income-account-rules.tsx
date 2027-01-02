@@ -1,4 +1,3 @@
-import { useAtomSet, useAtomValue } from "@effect/atom-react";
 import {
   earnsIncome,
   type IncomeAccountFor,
@@ -6,8 +5,6 @@ import {
   type ItemAccounts,
   keepsStock,
 } from "@rl-one/domain";
-import * as Exit from "effect/Exit";
-import * as AsyncResult from "effect/reactivity/AsyncResult";
 import { PlusIcon } from "lucide-react";
 import { useState } from "react";
 import { useDirtyDialog } from "@/components/confirm";
@@ -23,13 +20,14 @@ import {
 import { OneLine } from "@/components/one-line";
 import { Section } from "@/components/page";
 import { ErrorMessage, QueryView } from "@/components/query-view";
+import { useListed } from "@/components/setup/use-listed";
 import { PartPicker } from "@/components/stock/part-picker";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { useAccess } from "@/lib/access";
-import { describeExit } from "@/lib/errors";
+import { useSave } from "@/lib/use-save";
 import {
   incomeAccountRulesAtom,
   incomeAccountRulesKey,
@@ -38,6 +36,7 @@ import {
   setItemAccountsAtom,
 } from "@/rpc/finance";
 import { stockPartsAtom } from "@/rpc/stock";
+import { column, LabelledInput, ListOf, oneLine, useRowDialog } from "./setup-parts";
 
 const labels: Record<Exclude<IncomeAccountFor, "style">, string> = {
   noStyle: "Items with no style (bought-in goods)",
@@ -50,16 +49,23 @@ const labels: Record<Exclude<IncomeAccountFor, "style">, string> = {
   supplies: "Other supplies in stock",
 };
 
+const ledgerLabels = { assetAccount: "Stock account", costAccount: "Cost of sales account" };
+const ledgerFields = ["assetAccount", "costAccount"] as const;
+
 const nameOf = (rule: IncomeAccountRule) =>
   rule.appliesTo === "style"
     ? [`Style ${rule.styleNo}`, rule.styleDescription].filter(Boolean).join(" · ")
     : labels[rule.appliesTo];
 
+const subjectOf = ({ appliesTo, styleNo }: IncomeAccountRule) => ({
+  appliesTo,
+  ...(appliesTo === "style" ? { styleNo } : {}),
+});
+
 const keyOf = (rule: IncomeAccountRule) => `${rule.appliesTo}:${rule.styleNo}`;
 
 /**
- * The accounts each kind of thing goes to, below the accounts themselves: where its invoice lines
- * go, what its stock is held in and what it is charged to once sold; then the items that differ.
+ * Where each kind of thing is invoiced to, held and charged once sold; then the items that differ.
  */
 export function IncomeAccountRules() {
   return (
@@ -102,16 +108,11 @@ function Rules({ rules }: { readonly rules: ReadonlyArray<IncomeAccountRule> }) 
         ),
       sort: (r) => r.incomeAccount,
     },
-    {
-      header: "Stock account",
-      cell: (r) => <LedgerAccountCell rule={r} field="assetAccount" canSet={canSet} />,
-      sort: (r) => r.assetAccount,
-    },
-    {
-      header: "Cost of sales account",
-      cell: (r) => <LedgerAccountCell rule={r} field="costAccount" canSet={canSet} />,
-      sort: (r) => r.costAccount,
-    },
+    ...ledgerFields.map((field) => ({
+      header: ledgerLabels[field],
+      cell: (r: IncomeAccountRule) => <LedgerAccountCell rule={r} field={field} canSet={canSet} />,
+      sort: (r: IncomeAccountRule) => r[field],
+    })),
   ];
   return <DataTable rows={rules} columns={columns} rowKey={keyOf} />;
 }
@@ -127,20 +128,7 @@ function Retired({ rule }: { readonly rule: IncomeAccountRule }) {
 
 function RuleSelect({ rule, usual }: { readonly rule: IncomeAccountRule; readonly usual: string }) {
   const accounts = useIncomeAccounts();
-  const set = useAtomSet(setIncomeAccountRuleAtom, { mode: "promiseExit" });
-  const [error, setError] = useState<string | null>(null);
-  const choose = async (code: string) => {
-    setError(null);
-    const exit = await set({
-      payload: {
-        appliesTo: rule.appliesTo,
-        ...(rule.appliesTo === "style" ? { styleNo: rule.styleNo } : {}),
-        incomeAccount: code === "" ? null : code,
-      },
-      reactivityKeys: [incomeAccountRulesKey],
-    });
-    if (Exit.isFailure(exit)) setError(describeExit(exit));
-  };
+  const save = useSave(setIncomeAccountRuleAtom, [incomeAccountRulesKey]);
   return (
     <div className="grid gap-1">
       <IncomeAccountSelect
@@ -150,15 +138,13 @@ function RuleSelect({ rule, usual }: { readonly rule: IncomeAccountRule; readonl
         allowNone
         noneLabel={usual}
         value={rule.incomeAccount ?? ""}
-        onChange={(code) => void choose(code)}
+        onChange={(code) => void save.run({ ...subjectOf(rule), incomeAccount: code || null })}
       />
       <Retired rule={rule} />
-      {error && <ErrorMessage message={error} />}
+      {save.error && <ErrorMessage message={save.error} />}
     </div>
   );
 }
-
-const ledgerLabels = { assetAccount: "Stock account", costAccount: "Cost of sales account" };
 
 /** An account by its number in the books, saved on leaving the box. */
 function LedgerAccountCell({
@@ -167,27 +153,16 @@ function LedgerAccountCell({
   canSet,
 }: {
   readonly rule: IncomeAccountRule;
-  readonly field: "assetAccount" | "costAccount";
+  readonly field: (typeof ledgerFields)[number];
   readonly canSet: boolean;
 }) {
-  const set = useAtomSet(setIncomeAccountRuleAtom, { mode: "promiseExit" });
-  const [error, setError] = useState<string | null>(null);
+  const save = useSave(setIncomeAccountRuleAtom, [incomeAccountRulesKey]);
   const saved = rule[field];
   if (!keepsStock(rule.appliesTo)) return <span className="text-muted-foreground">—</span>;
   if (!canSet) return saved || "—";
-  const save = async (typed: string) => {
+  const keep = (typed: string) => {
     const account = typed.trim();
-    if (account === saved) return;
-    setError(null);
-    const exit = await set({
-      payload: {
-        appliesTo: rule.appliesTo,
-        ...(rule.appliesTo === "style" ? { styleNo: rule.styleNo } : {}),
-        [field]: account,
-      },
-      reactivityKeys: [incomeAccountRulesKey],
-    });
-    if (Exit.isFailure(exit)) setError(describeExit(exit));
+    if (account !== saved) void save.run({ ...subjectOf(rule), [field]: account });
   };
   return (
     <div className="grid gap-1">
@@ -201,19 +176,17 @@ function LedgerAccountCell({
         onKeyDown={(e) => {
           if (e.key === "Enter") e.currentTarget.blur();
         }}
-        onBlur={(e) => void save(e.currentTarget.value)}
+        onBlur={(e) => keep(e.currentTarget.value)}
       />
-      {error && <ErrorMessage message={error} />}
+      {save.error && <ErrorMessage message={save.error} />}
     </div>
   );
 }
 
-/** The items that do not follow their style. */
 function OwnAccounts() {
   const access = useAccess();
-  // The part list is what an item is picked from.
   const canSet = access.canCall("setItemAccounts") && access.canCall("pageParts");
-  const [editing, setEditing] = useState<ItemAccounts | "new" | null>(null);
+  const { on, row, open, add, edit, close, onOpenChange } = useRowDialog<ItemAccounts>();
   const account = (own: string | null, styles: string | null) =>
     own ? (
       <div className={cellWithNote}>
@@ -228,18 +201,13 @@ function OwnAccounts() {
       <span className="text-muted-foreground">{styles || "—"}</span>
     );
   const columns: ReadonlyArray<Column<ItemAccounts>> = [
-    {
-      header: "Item",
-      cell: (i) => <span className="font-medium">{i.partNo}</span>,
-      sort: (i) => i.partNo,
-    },
-    {
-      header: "Description",
-      cell: (i) => <OneLine>{i.description}</OneLine>,
-      sort: (i) => i.description,
-      priority: 1,
-    },
-    { header: "Style", cell: (i) => i.styleNo || "—", sort: (i) => i.styleNo },
+    column(
+      "Item",
+      (i) => i.partNo,
+      (partNo) => <span className="font-medium">{partNo}</span>,
+    ),
+    column("Description", (i) => i.description, oneLine, { priority: 1 }),
+    column("Style", (i) => i.styleNo),
     {
       header: "Income account",
       cell: (i) => account(i.incomeAccount, i.styleIncomeAccount),
@@ -262,40 +230,27 @@ function OwnAccounts() {
       description="These come before their style's. One in amber is not the account its style has: check which is right."
       actions={
         canSet ? (
-          <Button variant="outline" size="sm" onClick={() => setEditing("new")}>
+          <Button variant="outline" size="sm" onClick={add}>
             <PlusIcon />
             Add item
           </Button>
         ) : undefined
       }
     >
-      <QueryView atom={itemAccountsAtom}>
-        {(items) => (
-          <DataTable
-            rows={items}
-            columns={columns}
-            rowKey={(i) => i.partId}
-            onRowClick={canSet ? setEditing : undefined}
-            empty="Every item follows its style."
-          />
-        )}
-      </QueryView>
-      <Dialog open={editing !== null} onOpenChange={(open) => !open && setEditing(null)}>
+      <ListOf
+        atom={itemAccountsAtom}
+        columns={columns}
+        rowKey={(i) => i.partId}
+        onEdit={canSet && edit}
+        empty="Every item follows its style."
+      />
+      <Dialog open={open} onOpenChange={onOpenChange}>
         <DialogContent>
-          <DialogHead
-            title={
-              editing === null || editing === "new" ? "An item's own accounts" : editing.partNo
-            }
-          >
+          <DialogHead title={row?.partNo ?? "An item's own accounts"}>
             Leave an account empty to follow the item's style. With all three empty the item comes
             off this list.
           </DialogHead>
-          {editing !== null && (
-            <OwnAccountsForm
-              item={editing === "new" ? null : editing}
-              onDone={() => setEditing(null)}
-            />
-          )}
+          {on && <OwnAccountsForm item={on.row} onDone={close} />}
         </DialogContent>
       </Dialog>
     </Section>
@@ -309,9 +264,9 @@ function OwnAccountsForm({
   readonly item: ItemAccounts | null;
   readonly onDone: () => void;
 }) {
-  const save = useAtomSet(setItemAccountsAtom, { mode: "promiseExit" });
+  const save = useSave(setItemAccountsAtom, [incomeAccountRulesKey]);
   const accounts = useIncomeAccounts();
-  const parts = AsyncResult.getOrElse(useAtomValue(stockPartsAtom), () => []);
+  const parts = useListed(stockPartsAtom);
   const [start] = useState({
     partId: item?.partId ?? 0,
     incomeAccount: item?.incomeAccount ?? "",
@@ -319,27 +274,18 @@ function OwnAccountsForm({
     costAccount: item?.costAccount ?? "",
   });
   const [draft, setDraft] = useState(start);
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<string | null>(null);
   useDirtyDialog(draft !== start);
   const change = (patch: Partial<typeof start>) => setDraft((prev) => ({ ...prev, ...patch }));
 
   const submit = async () => {
-    if (draft.partId === 0) return setError("Choose the item.");
-    setBusy(true);
-    setError(null);
-    const exit = await save({
-      payload: {
-        partId: draft.partId,
-        incomeAccount: draft.incomeAccount || null,
-        assetAccount: draft.assetAccount.trim(),
-        costAccount: draft.costAccount.trim(),
-      },
-      reactivityKeys: [incomeAccountRulesKey],
+    if (draft.partId === 0) return save.refuse("Choose the item.");
+    const done = await save.run({
+      partId: draft.partId,
+      incomeAccount: draft.incomeAccount || null,
+      assetAccount: draft.assetAccount.trim(),
+      costAccount: draft.costAccount.trim(),
     });
-    setBusy(false);
-    if (Exit.isFailure(exit)) return setError(describeExit(exit));
-    onDone();
+    if (done) onDone();
   };
 
   return (
@@ -366,18 +312,19 @@ function OwnAccountsForm({
           onChange={(incomeAccount) => change({ incomeAccount })}
         />
       </div>
-      {(["assetAccount", "costAccount"] as const).map((field) => (
-        <Labelled key={field} tight id={`own-${field}`} label={ledgerLabels[field]}>
-          <Input
-            id={`own-${field}`}
-            maxLength={40}
-            value={draft[field]}
-            onChange={(e) => change({ [field]: e.target.value })}
-          />
-        </Labelled>
+      {ledgerFields.map((field) => (
+        <LabelledInput
+          key={field}
+          tight
+          id={`own-${field}`}
+          label={ledgerLabels[field]}
+          maxLength={40}
+          value={draft[field]}
+          onValue={(account) => change({ [field]: account })}
+        />
       ))}
-      {error && <ErrorMessage message={error} />}
-      <DialogButtons onCancel={onDone} locked={busy} save="Save" busy={busy} />
+      {save.error && <ErrorMessage message={save.error} />}
+      <DialogButtons onCancel={onDone} locked={save.busy} save="Save" busy={save.busy} />
     </form>
   );
 }

@@ -1,15 +1,9 @@
 import * as Schema from "effect/Schema";
 
 /**
- * A board's linerboard combination: what the mill actually makes it from. One row per ply,
- * outside liner first and inside liner last, liners and mediums taking turns (single wall is
- * liner / medium / liner), each with its basis weight and paper, the mediums with their flute,
- * and a free-text line for anything the rows can't say. The old system keeps the same make-up
- * on a board grade (PCKm001a: liners 1-4, mediums 1-3, flutes 1-3).
- *
- * A board grade (Setup › Board grades) carries one, so every item on the grade shares it; an
- * item can carry its own for a special board, which wins over its grade's. Board purchase
- * orders, the job sheet and the item's Board section print it.
+ * What the mill makes a board from: one row per ply, outside liner first, liners and mediums taking
+ * turns. A board grade (Setup › Board grades) carries one for every item on it; an item's own, for
+ * a special board, wins over its grade's.
  */
 
 export const boardCombinationWalls = ["single", "double", "triple"] as const;
@@ -22,8 +16,7 @@ export const boardCombinationWallLabels: Record<BoardCombinationWall, string> = 
   triple: "Triple wall",
 };
 
-/** How many plies a wall has: 3, 5 or 7. */
-export const pliesOfWall = (wall: BoardCombinationWall): number =>
+const pliesOfWall = (wall: BoardCombinationWall): number =>
   wall === "single" ? 3 : wall === "double" ? 5 : 7;
 
 export const boardPapers = [
@@ -50,14 +43,14 @@ export const boardPaperLabels: Record<BoardPaper, string> = {
   other: "Other",
 };
 
-/** One liner or medium. Every field may be left blank. */
+/** Every field may be left blank. */
 export const BoardPly = Schema.Struct({
-  /** Basis weight, lb per 1000 ft² ("56 lb"). */
+  /** lb per 1000 ft². */
   weightLbs: Schema.NullOr(
     Schema.Number.pipe(Schema.check(Schema.isBetween({ minimum: 1, maximum: 999 }))),
   ),
   paper: Schema.NullOr(BoardPaper),
-  /** Mediums only: the flute it is corrugated to (B, C, E, ...). Always null on a liner. */
+  /** Mediums only: always null on a liner. */
   flute: Schema.NullOr(Schema.String.pipe(Schema.check(Schema.isMaxLength(4)))),
 });
 export type BoardPly = typeof BoardPly.Type;
@@ -66,7 +59,7 @@ export const BoardCombination = Schema.Struct({
   wall: BoardCombinationWall,
   /** Outside liner first: 3 plies for single wall, 5 double, 7 triple. */
   plies: Schema.Array(BoardPly),
-  /** Free text, printed after the plies: anything they can't say, or the whole make-up. */
+  /** Anything the plies can't say, or the whole make-up. */
   note: Schema.String.pipe(Schema.check(Schema.isMaxLength(500))),
 }).check(
   Schema.makeFilter((c) =>
@@ -79,7 +72,7 @@ export const BoardCombination = Schema.Struct({
 );
 export type BoardCombination = typeof BoardCombination.Type;
 
-/** A ply is a medium at odd positions (outside liner is 0). */
+/** The outside liner is 0. */
 export const isMedium = (index: number): boolean => index % 2 === 1;
 
 /** "Outside liner", "Medium 1", "Centre liner", "Inside liner". */
@@ -91,7 +84,6 @@ export const plyLabel = (wall: BoardCombinationWall, index: number): string => {
   return wall === "double" ? "Centre liner" : `Liner ${index / 2 + 1}`;
 };
 
-/** An empty combination of a wall, to fill in. */
 export const emptyBoardCombination = (wall: BoardCombinationWall = "single"): BoardCombination => ({
   wall,
   plies: Array.from({ length: pliesOfWall(wall) }, () => ({
@@ -102,7 +94,7 @@ export const emptyBoardCombination = (wall: BoardCombinationWall = "single"): Bo
   note: "",
 });
 
-/** The same combination with another wall: plies kept from the outside in, the inside liner kept. */
+/** Plies are kept from the outside in, and the inside liner stays inside. */
 export const withWall = (c: BoardCombination, wall: BoardCombinationWall): BoardCombination => {
   if (wall === c.wall) return c;
   const n = pliesOfWall(wall);
@@ -114,12 +106,12 @@ export const withWall = (c: BoardCombination, wall: BoardCombinationWall): Board
   return { ...c, wall, plies };
 };
 
-/** Nothing typed: no weight, paper or flute on any ply and no note. Saved as no combination. */
-export const isBlankCombination = (c: BoardCombination): boolean =>
+/** Saved as no combination. */
+const isBlankCombination = (c: BoardCombination): boolean =>
   c.note.trim() === "" &&
   c.plies.every((p) => p.weightLbs === null && p.paper === null && !p.flute?.trim());
 
-/** Trimmed, or null when blank: what is stored. */
+/** As stored: null when blank. */
 export const cleanCombination = (c: BoardCombination | null): BoardCombination | null => {
   if (c === null || isBlankCombination(c)) return null;
   return {
@@ -135,8 +127,8 @@ export const cleanCombination = (c: BoardCombination | null): BoardCombination |
 
 const weight = (n: number) => `${Number.isInteger(n) ? n : n.toFixed(1)} lb`;
 
-/** One ply in words: "56 lb kraft", "26 lb medium, C flute". */
-export const plyText = (ply: BoardPly, index: number): string => {
+/** "56 lb kraft", "26 lb medium, C flute". */
+const plyText = (ply: BoardPly, index: number): string => {
   const medium = isMedium(index);
   const words = [
     ply.weightLbs !== null ? weight(ply.weightLbs) : null,
@@ -147,17 +139,9 @@ export const plyText = (ply: BoardPly, index: number): string => {
   return `${words.join(" ")}${flute}`;
 };
 
-/** The flutes of the mediums, outside first: "BC". */
-export const combinationFlutes = (c: BoardCombination): string =>
-  c.plies
-    .filter((_, i) => isMedium(i))
-    .map((p) => p.flute ?? "")
-    .join("");
-
 /**
- * The combination on one line, outside liner first, as purchase orders and the job sheet print
- * it: "56 lb kraft / 26 lb medium, C flute / 56 lb white · wax both sides". Only the note when
- * no ply was filled in.
+ * As purchase orders and the job sheet print it: "56 lb kraft / 26 lb medium, C flute / 56 lb white
+ * · wax both sides".
  */
 export const combinationText = (c: BoardCombination): string => {
   const pliesFilled = c.plies.some(
@@ -167,7 +151,7 @@ export const combinationText = (c: BoardCombination): string => {
   return [plies, c.note.trim()].filter(Boolean).join(" · ");
 };
 
-/** The same make-up, once cleaned: same wall, plies and note. */
+/** Once cleaned. */
 export const sameCombination = (
   a: BoardCombination | null,
   b: BoardCombination | null,

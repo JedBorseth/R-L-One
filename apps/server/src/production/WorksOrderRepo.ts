@@ -64,6 +64,7 @@ import { IMPORT_USER } from "../orderline-import/Run.ts";
 import { DATE_MOVE_JSON, MOVABLE_LINE } from "../sales/dateMoves.ts";
 import { JOB_NEEDED_BY } from "../sales/deliveries.ts";
 import { actorId } from "../shared/Actor.ts";
+import { atOnce } from "../shared/atOnce.ts";
 import { type Followed, followFilters } from "../shared/followFilters.ts";
 import { decodeJsonRows, jsonRows } from "../shared/JsonRows.ts";
 import { refuseChanged } from "../shared/openedWith.ts";
@@ -1778,18 +1779,15 @@ export class WorksOrderRepo extends Context.Service<WorksOrderRepo>()(
                 Effect.map((rows) => rows.map((r) => r.code)),
               );
         // Side by side: neither needs the other.
-        const [operations, [machines, calendars]] = yield* Effect.all(
-          [
-            scheduledRows(where),
-            Effect.flatMap(machinesQuery, (machines) =>
-              Effect.map(
-                calendar.daysByMachine(machines, input.from, input.to),
-                (calendars) => [machines, calendars] as const,
-              ),
+        const [operations, [machines, calendars]] = yield* atOnce([
+          scheduledRows(where),
+          Effect.flatMap(machinesQuery, (machines) =>
+            Effect.map(
+              calendar.daysByMachine(machines, input.from, input.to),
+              (calendars) => [machines, calendars] as const,
             ),
-          ],
-          { concurrency: "unbounded" },
-        );
+          ),
+        ]);
         const byDay = Arr.groupBy(operations, (o) => `${o.machineCode} ${o.plannedOn}`);
         const days = machines.flatMap((machineCode) =>
           (calendars.get(machineCode) ?? []).map(({ day, hours, catchUp }) => {

@@ -7,6 +7,7 @@ import * as Schema from "effect/Schema";
 import * as SqlClient from "effect/sql/SqlClient";
 import { buyingRates } from "../purchasing/buyingRate.ts";
 import { usdSellingNow } from "../sales/currency.ts";
+import { atOnce } from "../shared/atOnce.ts";
 import { invalid } from "../shared/refusals.ts";
 import { rowsAs } from "../shared/rows.ts";
 import { BankOfCanada } from "./BankOfCanada.ts";
@@ -56,8 +57,11 @@ export class FxRateRepo extends Context.Service<FxRateRepo>()("rl-one/quoting/Fx
 
     /** The rates a US$ PO and a US$ order raised now would take, and its pallets' price. */
     const today = Effect.fn("FxRateRepo.today")(function* () {
-      const buying = (yield* buyingRates(sql))("USD").exchangeRate;
-      const { usdSell, usdPalletPrice } = yield* usdSellingNow(sql);
+      const [bought, { usdSell, usdPalletPrice }] = yield* atOnce([
+        buyingRates(sql),
+        usdSellingNow(sql),
+      ]);
+      const buying = bought("USD").exchangeRate;
       return { buying, selling: usdSell > 0 ? usdSell : null, usdPalletPrice };
     });
 

@@ -4,29 +4,23 @@ import * as AsyncResult from "effect/reactivity/AsyncResult";
 import type { ReactNode } from "react";
 import { DateFilter, FilterBar, SelectFilter } from "@/components/filters";
 import { Page, Section } from "@/components/page";
-
+import { PrintPdfDialog } from "@/components/pdf/report/viewer";
 import { QueryView } from "@/components/query-view";
 import { Label } from "@/components/ui/label";
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
 import { useAccess } from "@/lib/access";
 import { downloadCsv } from "@/lib/csv";
 import { formatDate, todayIso } from "@/lib/format";
-import { openedLater } from "@/lib/preloadable";
 import { expectedDeliveriesAtom } from "@/rpc/expected-deliveries";
 import { type CalendarView, DeliveriesCalendar } from "./deliveries-calendar";
 import { DeliveriesList } from "./deliveries-list";
 import { deliveriesCsv, SORT_LABELS, type Sort, totalsText } from "./model";
 import { expectedDeliveriesPrint } from "./print";
 
-const PrintPdfDialog = openedLater(() =>
-  import("@/components/pdf/report/viewer").then((m) => m.PrintPdfDialog),
-);
-
 export interface ExpectedDeliveriesSearch {
   readonly view?: CalendarView | undefined;
   readonly kinds?: string | undefined;
   readonly supplier?: string | undefined;
-  /** Only what is expected on this day. */
   readonly day?: string | undefined;
   readonly sort?: Exclude<Sort, "eta"> | undefined;
 }
@@ -37,10 +31,6 @@ export const kindsOf = (param: string | undefined): ReadonlyArray<DeliveryKind> 
     ? ["sheets"]
     : DeliveryKind.literals.filter((k) => param.split(",").includes(k));
 
-/**
- * Purchasing → Expected deliveries: every PO line still to come, as a list grouped by day or
- * on a week or month calendar. Filters: what kinds (sheets by default) and the supplier.
- */
 export function ExpectedDeliveriesView({
   search,
   setSearch,

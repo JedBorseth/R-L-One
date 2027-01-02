@@ -2,24 +2,28 @@ import { useAtomSet } from "@effect/atom-react";
 import type { DieTypeSetup } from "@rl-one/domain";
 import { createFileRoute } from "@tanstack/react-router";
 import * as Exit from "effect/Exit";
-import { ArrowDownIcon, ArrowUpIcon, Loader2Icon, PlusIcon } from "lucide-react";
+import { ArrowDownIcon, ArrowUpIcon, Loader2Icon } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
 import { ConfirmButton } from "@/components/confirm";
 import { type Column, DataTable } from "@/components/data-table";
-import { DialogHead, submits } from "@/components/dialog-parts";
-import { Labelled } from "@/components/field-box";
+import { DialogFor } from "@/components/dialog-parts";
 import { OneLine } from "@/components/one-line";
 import { Page, Section } from "@/components/page";
 import { QueryView } from "@/components/query-view";
-import { Refusal } from "@/components/refusal";
+import {
+  AddButton,
+  LabelledInput,
+  lastColumn,
+  SmallForm,
+  useRowDialog,
+} from "@/components/setup/setup-parts";
 import { ToolingKeepTimeForm } from "@/components/setup/tooling-keep-time";
 import { StatusBadge } from "@/components/status-badge";
 import { Button } from "@/components/ui/button";
-import { Dialog, DialogContent, DialogFooter } from "@/components/ui/dialog";
-import { Input } from "@/components/ui/input";
 import { useAccess } from "@/lib/access";
 import { describeExit } from "@/lib/errors";
+import { useSave } from "@/lib/use-save";
 import {
   dieTypesAtom,
   dieTypesKey,
@@ -31,25 +35,22 @@ import {
 
 export const Route = createFileRoute("/_staff/setup/die-types")({ component: DieTypesPage });
 
-/** Retiring a type that dies have asks first. */
 const asks = (type: DieTypeSetup) => !type.retired && type.dieCount > 0;
 
 /**
- * Setup > Die types (Trello card 88): the types a cutting die can be, as the die form and
- * tooling PO lines offer them. Managers add, rename, reorder and retire them; a retired type
- * stays on the dies that have it but can't be picked again.
+ * The types a cutting die can be (Trello card 88). A retired one stays on the dies that have it.
  */
 function DieTypesPage() {
   const canEdit = useAccess().canCall("saveDieType");
-  const [editing, setEditing] = useState<{ readonly type: DieTypeSetup | null } | null>(null);
+  const { on, add, edit, close } = useRowDialog<DieTypeSetup>();
   const reorder = useAtomSet(reorderDieTypesAtom, { mode: "promiseExit" });
   const setRetired = useAtomSet(setDieTypeRetiredAtom, { mode: "promiseExit" });
   const [busy, setBusy] = useState<string | null>(null);
 
-  const move = async (types: ReadonlyArray<DieTypeSetup>, index: number, by: -1 | 1) => {
+  const move = async (types: ReadonlyArray<DieTypeSetup>, { code }: DieTypeSetup, by: -1 | 1) => {
     const codes = types.map((t) => t.code);
-    const [code] = codes.splice(index, 1);
-    if (code === undefined) return;
+    const index = codes.indexOf(code);
+    codes.splice(index, 1);
     codes.splice(index + by, 0, code);
     setBusy(code);
     const exit = await reorder({ payload: { codes }, reactivityKeys: [dieTypesKey] });
@@ -71,110 +72,84 @@ function DieTypesPage() {
     return exit;
   };
 
-  const columnsFor = (types: ReadonlyArray<DieTypeSetup>): Array<Column<DieTypeSetup>> => {
-    const columns: Array<Column<DieTypeSetup>> = [
-      { header: "Die type", cell: (t) => <OneLine className="max-w-64">{t.name}</OneLine> },
-      // No sorting: the order is theirs to set, with the arrows.
-      { header: "Dies in use", cell: (t) => t.dieCount, numeric: true },
-      {
-        header: "Status",
-        cell: (t) => <StatusBadge status={t.retired ? "retired" : "active"} />,
-      },
-    ];
-    if (!canEdit) return columns;
-    columns.push({
-      header: "",
-      keep: true,
-      className: "text-right",
-      cell: (t) => {
-        const index = types.indexOf(t);
-        return (
-          <div className="flex justify-end gap-1">
+  const columnsFor = (types: ReadonlyArray<DieTypeSetup>): ReadonlyArray<Column<DieTypeSetup>> => [
+    // No sorting: the order is theirs to set, with the arrows.
+    { header: "Die type", cell: (t) => <OneLine className="max-w-64">{t.name}</OneLine> },
+    { header: "Dies in use", cell: (t) => t.dieCount, numeric: true },
+    { header: "Status", cell: (t) => <StatusBadge status={t.retired ? "retired" : "active"} /> },
+    ...lastColumn<DieTypeSetup>(
+      canEdit,
+      (t) => (
+        <div className="flex justify-end gap-1">
+          {(
+            [
+              ["up", -1, types[0], ArrowUpIcon],
+              ["down", 1, types.at(-1), ArrowDownIcon],
+            ] as const
+          ).map(([way, by, last, Icon]) => (
             <Button
+              key={way}
               variant="ghost"
               size="icon"
               className="size-8"
-              aria-label={`Move ${t.name} up`}
-              disabled={busy !== null || index === 0}
+              aria-label={`Move ${t.name} ${way}`}
+              disabled={busy !== null || t === last}
               onClick={(e) => {
                 e.stopPropagation();
-                void move(types, index, -1);
+                void move(types, t, by);
               }}
             >
-              <ArrowUpIcon />
+              <Icon />
             </Button>
-            <Button
-              variant="ghost"
-              size="icon"
-              className="size-8"
-              aria-label={`Move ${t.name} down`}
-              disabled={busy !== null || index === types.length - 1}
-              onClick={(e) => {
-                e.stopPropagation();
-                void move(types, index, 1);
-              }}
-            >
-              <ArrowDownIcon />
-            </Button>
-            <Button
-              variant="outline"
-              size="sm"
-              aria-label={`Rename ${t.name}`}
-              onClick={(e) => {
-                e.stopPropagation();
-                setEditing({ type: t });
-              }}
-            >
-              Rename
-            </Button>
-            <ConfirmButton
-              variant="ghost"
-              size="sm"
-              aria-label={t.retired ? `Bring back ${t.name}` : `Retire ${t.name}`}
-              disabled={busy !== null}
-              title={`Retire ${t.name}? It is in use.`}
-              description={`${t.dieCount} ${t.dieCount === 1 ? "die has" : "dies have"} this type and ${t.dieCount === 1 ? "keeps" : "keep"} it. It can't be picked for another die until you bring it back.`}
-              confirmLabel="Retire it"
-              // Nothing has it, or it is being brought back: nothing to ask.
-              skip={!asks(t)}
-              onConfirm={() => retire(t, !t.retired)}
-            >
-              {busy === t.code && <Loader2Icon className="animate-spin" />}
-              {t.retired ? "Bring back" : "Retire"}
-            </ConfirmButton>
-          </div>
-        );
-      },
-    });
-    return columns;
-  };
+          ))}
+          <Button
+            variant="outline"
+            size="sm"
+            aria-label={`Rename ${t.name}`}
+            onClick={(e) => {
+              e.stopPropagation();
+              edit(t);
+            }}
+          >
+            Rename
+          </Button>
+          <ConfirmButton
+            variant="ghost"
+            size="sm"
+            aria-label={t.retired ? `Bring back ${t.name}` : `Retire ${t.name}`}
+            disabled={busy !== null}
+            title={`Retire ${t.name}? It is in use.`}
+            description={`${t.dieCount} ${t.dieCount === 1 ? "die has" : "dies have"} this type and ${t.dieCount === 1 ? "keeps" : "keep"} it. It can't be picked for another die until you bring it back.`}
+            confirmLabel="Retire it"
+            skip={!asks(t)}
+            onConfirm={() => retire(t, !t.retired)}
+          >
+            {busy === t.code && <Loader2Icon className="animate-spin" />}
+            {t.retired ? "Bring back" : "Retire"}
+          </ConfirmButton>
+        </div>
+      ),
+      { keep: true, className: "text-right" },
+    ),
+  ];
 
   return (
     <Page
       title="Die types"
       history="dieTypes"
       description="The types a cutting die can be, in the order the die form lists them. A retired type stays on the dies that have it but can't be picked for a die again."
-      actions={
-        canEdit && (
-          <Button size="sm" className="h-8" onClick={() => setEditing({ type: null })}>
-            <PlusIcon />
-            New die type
-          </Button>
-        )
-      }
+      actions={canEdit && <AddButton onClick={add}>New die type</AddButton>}
     >
-      <DieTypeDialog
-        open={editing !== null}
-        type={editing?.type ?? null}
-        onOpenChange={(open) => !open && setEditing(null)}
-      />
+      <DialogFor on={on} onClose={close} className="sm:max-w-md">
+        {({ row }) => <DieTypeForm type={row} onDone={close} />}
+      </DialogFor>
       <QueryView atom={dieTypesAtom}>
         {(types) => (
           <DataTable
             rows={types}
             columns={columnsFor(types)}
             rowKey={(t) => t.code}
-            onRowClick={canEdit ? (type) => setEditing({ type }) : undefined}
+            onRowClick={canEdit ? edit : undefined}
             empty="No die types yet."
           />
         )}
@@ -189,27 +164,6 @@ function DieTypesPage() {
   );
 }
 
-/** Add a die type, or rename one. */
-function DieTypeDialog({
-  open,
-  type,
-  onOpenChange,
-}: {
-  readonly open: boolean;
-  readonly type: DieTypeSetup | null;
-  readonly onOpenChange: (open: boolean) => void;
-}) {
-  return (
-    <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="sm:max-w-md">
-        {open && (
-          <DieTypeForm key={type?.code ?? "new"} type={type} onDone={() => onOpenChange(false)} />
-        )}
-      </DialogContent>
-    </Dialog>
-  );
-}
-
 function DieTypeForm({
   type,
   onDone,
@@ -217,57 +171,41 @@ function DieTypeForm({
   readonly type: DieTypeSetup | null;
   readonly onDone: () => void;
 }) {
-  const save = useAtomSet(saveDieTypeAtom, { mode: "promiseExit" });
+  const save = useSave(saveDieTypeAtom, [dieTypesKey, toolingKey], {
+    AlreadyExists: () => `There is already a die type called ${name.trim()}`,
+  });
   const [name, setName] = useState(type?.name ?? "");
-  const [error, setError] = useState<string | null>(null);
-  const [pending, setPending] = useState(false);
 
   const submit = async () => {
     const trimmed = name.trim();
-    if (trimmed === "") return setError("Give the die type a name");
-    setPending(true);
-    setError(null);
-    const exit = await save({
-      payload: { ...(type ? { code: type.code } : {}), name: trimmed },
-      reactivityKeys: [dieTypesKey, toolingKey],
-    });
-    setPending(false);
-    if (Exit.isSuccess(exit)) {
-      toast.success(type ? `Renamed to ${trimmed}` : `${trimmed} added`);
-      onDone();
-    } else {
-      setError(
-        describeExit(exit, {
-          AlreadyExists: () => `There is already a die type called ${trimmed}`,
-        }),
-      );
-    }
+    if (trimmed === "") return save.refuse("Give the die type a name");
+    const saved = await save.run({ ...(type ? { code: type.code } : {}), name: trimmed });
+    if (!saved) return;
+    toast.success(type ? `Renamed to ${trimmed}` : `${trimmed} added`);
+    onDone();
   };
 
   return (
-    <form noValidate className="grid gap-4" onSubmit={submits(submit)}>
-      <DialogHead title={type ? `Rename ${type.name}` : "New die type"}>
-        {type
+    <SmallForm
+      title={type ? `Rename ${type.name}` : "New die type"}
+      about={
+        type
           ? "Every die of this type shows the new name."
-          : "It goes to the end of the list; move it where you want it."}
-      </DialogHead>
-      <Labelled id="die-type-name" label="Name">
-        <Input
-          id="die-type-name"
-          value={name}
-          maxLength={40}
-          autoFocus
-          placeholder='e.g. 66" Rotary'
-          onChange={(e) => setName(e.target.value)}
-        />
-      </Labelled>
-      <Refusal message={error} />
-      <DialogFooter>
-        <Button type="submit" disabled={pending}>
-          {pending && <Loader2Icon className="animate-spin" />}
-          {type ? "Save" : "Add die type"}
-        </Button>
-      </DialogFooter>
-    </form>
+          : "It goes to the end of the list; move it where you want it."
+      }
+      save={save}
+      label={type ? "Save" : "Add die type"}
+      onSubmit={submit}
+    >
+      <LabelledInput
+        id="die-type-name"
+        label="Name"
+        value={name}
+        maxLength={40}
+        autoFocus
+        placeholder='e.g. 66" Rotary'
+        onValue={setName}
+      />
+    </SmallForm>
   );
 }

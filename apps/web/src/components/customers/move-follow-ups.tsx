@@ -4,9 +4,7 @@ import { Checkbox } from "@/components/ui/checkbox";
 import { Label } from "@/components/ui/label";
 
 /**
- * The account's open follow-ups a change of rep can hand over, as the server picks them
- * (`moveFollowUps`): its quotes' follow-ups, and the other open tasks the old rep holds, unless
- * the new rep has them already. `to` is the new rep's name; null when no member of staff is them.
+ * As the server picks them (`moveFollowUps`). `to` is null when no member of staff is the new rep.
  */
 export const followUpsToMove = (input: {
   readonly tasks: ReadonlyArray<Pick<CrmTask, "assignedTo" | "completedAt" | "quoteNo">>;
@@ -30,7 +28,6 @@ export const followUpsToMove = (input: {
   return { count: moving.length, to: rep ? rep.name || rep.email : null };
 };
 
-/** Offers to hand the open follow-ups to the new rep; nothing when there are none. */
 export function MoveFollowUps({
   count,
   to,

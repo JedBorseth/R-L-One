@@ -6,7 +6,8 @@ import * as AsyncResult from "effect/reactivity/AsyncResult";
 import { ArrowLeftIcon, PrinterIcon, SendIcon } from "lucide-react";
 import { type ReactNode, useState } from "react";
 import { toast } from "sonner";
-import { Labelled } from "@/components/field-box";
+import { isRange, type PrintRange, rangeOf, ticked } from "@/components/invoices/print-search";
+import { RangeBoxes, typedRange } from "@/components/invoices/range-boxes";
 import { EmailAcknowledgementsButton } from "@/components/orders/email-acknowledgement";
 import { acknowledgementsTitle } from "@/components/orders/pdf/make-acknowledgement-pdf";
 import { useAcknowledgementPdf } from "@/components/orders/pdf/use-acknowledgement-pdf";
@@ -15,11 +16,10 @@ import { CustomerCopyOnly } from "@/components/print/customer-copy";
 import { DocumentSkeleton, PrintNotice, PrintShell } from "@/components/print/print-page";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
-import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { useAccess } from "@/lib/access";
 import { describeExit } from "@/lib/errors";
-import { day, onlyParams } from "@/lib/search-params";
+import { onlyParams } from "@/lib/search-params";
 import {
   acknowledgementBatchQuery,
   markAcknowledgementsSentAtom,
@@ -32,34 +32,17 @@ import {
  * PDF, each from a new page, lowest number first; `awaiting=1` keeps those never sent or changed since. "Mark all
  * sent" records that they went to the customers, and "Email customers" emails each theirs.
  */
-interface AcknowledgementsSearch {
-  readonly fromNo?: number;
-  readonly toNo?: number;
-  readonly from?: string;
-  readonly to?: string;
+interface AcknowledgementsSearch extends PrintRange {
   readonly awaiting?: boolean;
 }
 
-const isDate = (v: unknown): v is string => day(v) !== undefined;
-const positive = (v: unknown) => {
-  const n = Number(v);
-  return Number.isInteger(n) && n > 0 ? n : undefined;
-};
-
 export const Route = createFileRoute("/_staff/orders/acknowledgements")({
-  validateSearch: onlyParams((search: Record<string, unknown>): AcknowledgementsSearch => {
-    const fromNo = positive(search.fromNo);
-    const toNo = positive(search.toNo);
-    return {
-      ...(fromNo === undefined ? {} : { fromNo }),
-      ...(toNo === undefined ? {} : { toNo }),
-      ...(isDate(search.from) ? { from: search.from } : {}),
-      ...(isDate(search.to) ? { to: search.to } : {}),
-      ...(search.awaiting === true || search.awaiting === "1" || search.awaiting === 1
-        ? { awaiting: true }
-        : {}),
-    };
-  }),
+  validateSearch: onlyParams(
+    (search: Record<string, unknown>): AcknowledgementsSearch => ({
+      ...rangeOf(search),
+      ...(ticked(search.awaiting) ? { awaiting: true } : {}),
+    }),
+  ),
   component: AcknowledgementsPage,
 });
 
@@ -79,11 +62,6 @@ function BackToOrders() {
 
 function AcknowledgementsPage() {
   const search = Route.useSearch();
-  const ranged =
-    search.fromNo !== undefined ||
-    search.toNo !== undefined ||
-    search.from !== undefined ||
-    search.to !== undefined;
   return (
     <CustomerCopyOnly title={TITLE} back={<BackToOrders />}>
       <ClientOnly
@@ -93,7 +71,7 @@ function AcknowledgementsPage() {
           </PrintShell>
         }
       >
-        {ranged ? (
+        {isRange(search) ? (
           <BatchPrint search={search} />
         ) : (
           <PrintShell title={TITLE} back={<BackToOrders />}>
@@ -222,66 +200,18 @@ function MarkAllSentButton({ acks }: { readonly acks: ReadonlyArray<OrderAcknowl
 /** Order numbers from/to and order dates from/to; any may be left blank, not all. */
 function RangeForm({ search }: { readonly search: AcknowledgementsSearch }) {
   const navigate = Route.useNavigate();
-  const [fromNo, setFromNo] = useState(search.fromNo?.toString() ?? "");
-  const [toNo, setToNo] = useState(search.toNo?.toString() ?? "");
-  const [from, setFrom] = useState(search.from ?? "");
-  const [to, setTo] = useState(search.to ?? "");
+  const [typed, setTyped] = useState(typedRange(search));
   const [awaiting, setAwaiting] = useState(search.awaiting === true);
-  const empty = fromNo === "" && toNo === "" && from === "" && to === "";
+  const empty = Object.values(typed).every((text) => text === "");
   return (
     <form
       className="bg-card grid gap-4 rounded-xl border p-4 sm:grid-cols-4"
       onSubmit={(e) => {
         e.preventDefault();
-        const a = positive(fromNo);
-        const b = positive(toNo);
-        navigate({
-          search: {
-            ...(a === undefined ? {} : { fromNo: a }),
-            ...(b === undefined ? {} : { toNo: b }),
-            ...(isDate(from) ? { from } : {}),
-            ...(isDate(to) ? { to } : {}),
-            ...(awaiting ? { awaiting: true } : {}),
-          },
-        });
+        navigate({ search: { ...rangeOf(typed), ...(awaiting ? { awaiting: true } : {}) } });
       }}
     >
-      <Labelled tight id="ack-from-no" label="From order no.">
-        <Input
-          reads="text"
-          id="ack-from-no"
-          inputMode="numeric"
-          value={fromNo}
-          onChange={(e) => setFromNo(e.target.value)}
-        />
-      </Labelled>
-      <Labelled tight id="ack-to-no" label="To order no.">
-        <Input
-          reads="text"
-          id="ack-to-no"
-          inputMode="numeric"
-          value={toNo}
-          onChange={(e) => setToNo(e.target.value)}
-        />
-      </Labelled>
-      <Labelled tight id="ack-from-date" label="Ordered from">
-        <Input
-          id="ack-from-date"
-          type="date"
-          data-shows-only
-          value={from}
-          onChange={(e) => setFrom(e.target.value)}
-        />
-      </Labelled>
-      <Labelled tight id="ack-to-date" label="Ordered to">
-        <Input
-          id="ack-to-date"
-          type="date"
-          data-shows-only
-          value={to}
-          onChange={(e) => setTo(e.target.value)}
-        />
-      </Labelled>
+      <RangeBoxes id="ack" document="order" dated="Ordered" typed={typed} onType={setTyped} />
       <div className="flex items-center gap-2 sm:col-span-3">
         <Checkbox
           id="ack-awaiting"

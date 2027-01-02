@@ -1,29 +1,34 @@
-import { useAtomSet, useAtomValue } from "@effect/atom-react";
+import { useAtomSet } from "@effect/atom-react";
 import { type OutsideProcessContract, unitChoice, unitsOnce } from "@rl-one/domain";
-import * as AsyncResult from "effect/reactivity/AsyncResult";
-import { type FormEvent, useState } from "react";
+import { useState } from "react";
 import { StatusBadge } from "@/components/app/page";
 import { Choice } from "@/components/choice";
 import { ConfirmButton } from "@/components/confirm";
-import { type Column, DataTable } from "@/components/data-table";
+import type { Column } from "@/components/data-table";
+import { submits } from "@/components/dialog-parts";
 import { Labelled } from "@/components/field-box";
-import { SupplierLink } from "@/components/links";
-import { OneLine } from "@/components/one-line";
 import { Section } from "@/components/page";
 import { PriceInput } from "@/components/price-input";
 import { SupplierSelect } from "@/components/purchasing/supplier-select";
-import { ErrorMessage, QueryView } from "@/components/query-view";
+import { ErrorMessage } from "@/components/query-view";
+import {
+  buttonsColumn,
+  column,
+  LabelledInput,
+  ListOf,
+  mono,
+  supplierColumn,
+} from "@/components/setup/setup-parts";
+import { useListed } from "@/components/setup/use-listed";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
-import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { useAccess } from "@/lib/access";
 import { useCadRates, useSupplierCurrency } from "@/lib/cad-rates";
-import { describeExit } from "@/lib/errors";
 import { formatMoneyIn } from "@/lib/format";
 import { cadTwin } from "@/lib/price-twin";
 import { perWord } from "@/lib/units";
-import { cn } from "@/lib/utils";
+import { useSave } from "@/lib/use-save";
 import {
   contractsKey,
   deleteContractAtom,
@@ -64,8 +69,8 @@ const emptyDraft: Draft = {
 };
 
 /**
- * Which suppliers do each outside process, at what cost per unit (OrderlineBOX `WIPm007l`).
- * The preferred supplier's contract fills in a new outwork purchase order.
+ * OrderlineBOX `WIPm007l`. The preferred supplier's contract fills in a new outwork purchase
+ * order.
  */
 export function OutsideProcessContracts() {
   const { canCall } = useAccess();
@@ -85,68 +90,44 @@ export function OutsideProcessContracts() {
     });
 
   const columns: ReadonlyArray<Column<OutsideProcessContract>> = [
-    {
-      header: "Process",
-      cell: (c) => <span className="font-mono">{c.processCode}</span>,
-      sort: (c) => c.processCode,
-    },
-    {
-      header: "Supplier",
-      cell: (c) => (
-        <OneLine text={c.supplierName}>
-          <SupplierLink code={c.supplierCode}>{c.supplierName}</SupplierLink>
-        </OneLine>
-      ),
-      sort: (c) => c.supplierName,
-    },
-    {
-      header: "Code",
-      cell: (c) => <span className="font-mono">{c.supplierCode}</span>,
-      sort: (c) => c.supplierCode,
-      priority: 3,
-    },
+    column("Process", (c) => c.processCode, mono),
+    supplierColumn,
+    column("Code", (c) => c.supplierCode, mono, { priority: 3 }),
     {
       header: "Cost",
       numeric: true,
       cell: (c) =>
         c.cost === null ? "—" : `${formatMoneyIn(c.cost, buying(c))} / ${perWord(c.unitCode)}`,
     },
-    { header: "Blanket PO", cell: (c) => c.blanketPo || "—", sort: (c) => c.blanketPo },
+    column("Blanket PO", (c) => c.blanketPo),
     {
       header: "Preferred",
       cell: (c) => (c.preferred ? <StatusBadge tone="brand">Preferred</StatusBadge> : "—"),
       sort: (c) => (c.preferred ? 0 : 1),
     },
-    ...(canEdit
-      ? [
-          {
-            header: "",
-            cell: (c: OutsideProcessContract) => (
-              <div className="flex justify-end gap-2">
-                <Button variant="outline" size="sm" onClick={() => edit(c)}>
-                  Edit
-                </Button>
-                <ConfirmButton
-                  variant="ghost"
-                  size="sm"
-                  aria-label={`Remove ${c.supplierCode} from ${c.processCode}`}
-                  title={`Remove ${c.supplierName} from ${c.processCode}?`}
-                  description="Its cost and blanket PO are lost. Purchase orders already raised keep theirs."
-                  confirmLabel="Remove contract"
-                  onConfirm={() =>
-                    remove({
-                      payload: { processCode: c.processCode, supplierCode: c.supplierCode },
-                      reactivityKeys: [contractsKey],
-                    })
-                  }
-                >
-                  Remove
-                </ConfirmButton>
-              </div>
-            ),
-          },
-        ]
-      : []),
+    ...buttonsColumn<OutsideProcessContract>(canEdit, (c) => (
+      <>
+        <Button variant="outline" size="sm" onClick={() => edit(c)}>
+          Edit
+        </Button>
+        <ConfirmButton
+          variant="ghost"
+          size="sm"
+          aria-label={`Remove ${c.supplierCode} from ${c.processCode}`}
+          title={`Remove ${c.supplierName} from ${c.processCode}?`}
+          description="Its cost and blanket PO are lost. Purchase orders already raised keep theirs."
+          confirmLabel="Remove contract"
+          onConfirm={() =>
+            remove({
+              payload: { processCode: c.processCode, supplierCode: c.supplierCode },
+              reactivityKeys: [contractsKey],
+            })
+          }
+        >
+          Remove
+        </ConfirmButton>
+      </>
+    )),
   ];
 
   return (
@@ -155,17 +136,13 @@ export function OutsideProcessContracts() {
       description="Who does each outside process and at what cost. The preferred supplier fills in a new outwork purchase order."
     >
       {canEdit && <ContractForm draft={draft} setDraft={setDraft} />}
-      <QueryView atom={outsideProcessContractsAtom}>
-        {(contracts) => (
-          <DataTable
-            rows={contracts}
-            columns={columns}
-            rowKey={(c) => `${c.processCode}/${c.supplierCode}`}
-            onRowClick={canEdit ? edit : undefined}
-            empty="No supplier contracts yet."
-          />
-        )}
-      </QueryView>
+      <ListOf
+        atom={outsideProcessContractsAtom}
+        columns={columns}
+        rowKey={(c) => `${c.processCode}/${c.supplierCode}`}
+        onEdit={canEdit && edit}
+        empty="No supplier contracts yet."
+      />
     </Section>
   );
 }
@@ -177,47 +154,35 @@ function ContractForm({
   readonly draft: Draft;
   readonly setDraft: (draft: Draft) => void;
 }) {
-  const upsert = useAtomSet(upsertContractAtom, { mode: "promiseExit" });
-  const processes = AsyncResult.getOrElse(useAtomValue(processesAtom), () => []);
-  const units = AsyncResult.getOrElse(useAtomValue(unitsAtom), () => []);
-  const [error, setError] = useState<string | null>(null);
+  const save = useSave(upsertContractAtom, [contractsKey]);
+  const processes = useListed(processesAtom);
+  const units = useListed(unitsAtom);
   const costIn = useSupplierCurrency(draft.supplierCode);
   const [saved, setSaved] = useState<string | null>(null);
-  const [pending, setPending] = useState(false);
   const set = (patch: Partial<Draft>) => setDraft({ ...draft, ...patch });
 
-  const submit = async (event: FormEvent) => {
-    event.preventDefault();
+  const submit = async () => {
     setSaved(null);
-    if (!draft.processCode) return setError("Choose the process.");
-    if (!draft.supplierCode) return setError("Choose the supplier.");
+    if (!draft.processCode) return save.refuse("Choose the process.");
+    if (!draft.supplierCode) return save.refuse("Choose the supplier.");
     const cost = Number(draft.cost.trim());
     if (draft.cost.trim() === "" || !Number.isFinite(cost) || cost < 0) {
-      return setError("Enter the cost per unit.");
+      return save.refuse("Enter the cost per unit.");
     }
-    setError(null);
-    setPending(true);
-    const exit = await upsert({
-      payload: {
-        processCode: draft.processCode,
-        supplierCode: draft.supplierCode,
-        ...(draft.opened === `${draft.processCode}/${draft.supplierCode}` ? {} : { create: true }),
-        cost,
-        unitCode: draft.unitCode,
-        preferred: draft.preferred,
-        blanketPo: draft.blanketPo.trim(),
-      },
-      reactivityKeys: [contractsKey],
+    const { opened, ...contract } = draft;
+    const done = await save.run({
+      ...contract,
+      ...(opened === `${draft.processCode}/${draft.supplierCode}` ? {} : { create: true }),
+      cost,
+      blanketPo: draft.blanketPo.trim(),
     });
-    setPending(false);
-    const message = describeExit(exit);
-    if (message) return setError(message);
+    if (!done) return;
     setSaved(`Saved ${draft.supplierCode} for ${draft.processCode}.`);
     setDraft(emptyDraft);
   };
 
   return (
-    <form onSubmit={submit} className="mb-4 grid gap-3">
+    <form onSubmit={submits(submit)} className="mb-4 grid gap-3">
       <div className="flex flex-col gap-4 sm:flex-row sm:flex-wrap sm:items-end">
         <Labelled id="contract-process" label="Process" className="sm:w-48">
           <Choice
@@ -239,8 +204,11 @@ function ContractForm({
             onChange={(supplierCode) => set({ supplierCode })}
           />
         </Labelled>
-        <div className={cn("grid gap-2", costIn.currencyCode === "CAD" ? "sm:w-28" : "sm:w-60")}>
-          <Label htmlFor="contract-cost">Cost</Label>
+        <Labelled
+          id="contract-cost"
+          label="Cost"
+          className={costIn.currencyCode === "CAD" ? "sm:w-28" : "sm:w-60"}
+        >
           <PriceInput
             twin={cadTwin(costIn)}
             id="contract-cost"
@@ -248,7 +216,7 @@ function ContractForm({
             value={draft.cost}
             onChange={(e) => set({ cost: e.target.value })}
           />
-        </div>
+        </Labelled>
         <Labelled id="contract-unit" label="Per" className="sm:w-40">
           <Choice
             value={draft.unitCode}
@@ -258,13 +226,13 @@ function ContractForm({
             className="w-full"
           />
         </Labelled>
-        <Labelled id="contract-blanket" label="Blanket PO" className="sm:w-36">
-          <Input
-            id="contract-blanket"
-            value={draft.blanketPo}
-            onChange={(e) => set({ blanketPo: e.target.value })}
-          />
-        </Labelled>
+        <LabelledInput
+          id="contract-blanket"
+          label="Blanket PO"
+          className="sm:w-36"
+          value={draft.blanketPo}
+          onValue={(blanketPo) => set({ blanketPo })}
+        />
         <div className="flex items-center gap-2 sm:pb-2">
           <Checkbox
             id="contract-preferred"
@@ -273,7 +241,7 @@ function ContractForm({
           />
           <Label htmlFor="contract-preferred">Preferred</Label>
         </div>
-        <Button type="submit" disabled={pending}>
+        <Button type="submit" disabled={save.busy}>
           Save contract
         </Button>
         {(draft.processCode || draft.supplierCode) && (
@@ -282,7 +250,7 @@ function ContractForm({
           </Button>
         )}
       </div>
-      {error && <ErrorMessage message={error} />}
+      {save.error && <ErrorMessage message={save.error} />}
       {saved && <p className="text-muted-foreground text-sm">{saved}</p>}
     </form>
   );

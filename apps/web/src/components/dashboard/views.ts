@@ -1,13 +1,9 @@
 import type { DashboardId as DomainDashboardId, Role, WorkQueues } from "@rl-one/domain";
 
 /**
- * The home page each role gets (docs/auth.md, "Dashboards"). Every dashboard is built from
- * the same panels; each picks the ones that member of staff acts on, and the queues in its
- * "Waiting on you". Permissions still decide what each panel shows: a dashboard only chooses
- * what is worth putting first.
- *
- * Imports only types, so the route's `validateSearch` (which ships in the entry chunk) can
- * use `DASHBOARD_IDS`.
+ * The home page each role gets (docs/auth.md, "Dashboards"). A dashboard only chooses what to put
+ * first: permissions still decide what each panel shows. Imports only types, so the route's
+ * `validateSearch` (which ships in the entry chunk) can use `DASHBOARD_IDS`.
  */
 export const DASHBOARD_IDS = [
   "overview",
@@ -58,9 +54,7 @@ export const isPanelId = (id: string): id is PanelId =>
   (PANEL_IDS as ReadonlyArray<string>).includes(id);
 
 export interface DashboardDefinition {
-  /** The tab's label. */
   readonly label: string;
-  /** The line under the greeting. */
   readonly description: string;
   /** The queues in "Waiting on you", in the order the work meets them. */
   readonly queues: ReadonlyArray<keyof WorkQueues>;
@@ -279,11 +273,9 @@ export const ROLE_DASHBOARD: Record<Role, DashboardId | null> = {
 };
 
 /**
- * The dashboards a member of staff can switch between, the one they open on first. Each role
- * they hold gives its own, in the order roles are listed (`ROLES`), so someone in Sales and
- * Production opens on Sales. Admins and managers see everything, so they can open any role's
- * dashboard, starting on the overview. While an admin previews a role they get exactly that
- * role's dashboard.
+ * The dashboards someone can switch between, the one they open on first: one per role they hold, in
+ * the order of `ROLES`. Admins and managers can open them all; an admin previewing a role gets
+ * exactly that role's.
  */
 export const dashboardsFor = (user: {
   readonly roles: ReadonlyArray<Role>;

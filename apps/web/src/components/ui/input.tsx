@@ -82,8 +82,10 @@ const isLive = (draft: Draft, value: unknown) =>
  * It only refuses what somebody typed. Words the screen puts in the box ("no cost") are there to
  * be read, and stop nothing.
  *
- * On a touch screen the first tap marks the number, whoever put it there, so what is typed replaces
- * it: 12 over a 9 is 12, never 912. The next tap puts the cursor where it lands (docs/ui.md).
+ * The first tap of a finger marks the number, whoever put it there, so what is typed replaces it: 12
+ * over a 9 is 12, never 912. Tapped again it gets the cursor, as the browser does it: Chrome leaves the
+ * number marked on the second tap and puts the cursor in on the third. A mouse's click puts it there
+ * at once on any page but a touch screen's, where a first one marks too (docs/ui.md).
  */
 function TypedNumberInput({
   kind,
@@ -96,6 +98,7 @@ function TypedNumberInput({
   step,
   ref,
   onChange,
+  onPointerDown,
   onClick,
   onBlur,
   onKeyDown,
@@ -143,8 +146,10 @@ function TypedNumberInput({
       ? limitProblem(read.value, { min, max, step: kind === "size" ? "any" : step })
       : null;
   const { box, setBox, leave, say } = useProblem({ ref, problem, limit, onProblem });
-  /** Tapped since the cursor came into it. */
+  /** Marked by a tap since the cursor came into it. */
   const tapped = React.useRef(false);
+  /** Pressed with a finger. Safari's click doesn't say what with. */
+  const byFinger = React.useRef(false);
 
   return (
     <>
@@ -176,18 +181,23 @@ function TypedNumberInput({
           setDraft({ typed, given: seen.currentTarget.value, held: NOT_YET });
           onChange?.(seen);
         }}
+        onPointerDown={(event) => {
+          byFinger.current = event.pointerType === "touch";
+          onPointerDown?.(event);
+        }}
         onClick={(event) => {
           const node = event.currentTarget;
-          if (!tapped.current && isTouchScreen()) {
+          if (!tapped.current && (isTouchScreen() || (byFinger.current && !off))) {
             node.select();
             // Some browsers put the cursor where the finger was once the click is over.
             markSoon(node);
+            tapped.current = true;
           }
-          tapped.current = true;
           onClick?.(event);
         }}
         onBlur={(event) => {
           tapped.current = false;
+          byFinger.current = false;
           const node = event.currentTarget;
           const now = readBox(node.value);
           // The screen is not told, or one that saves on leaving would put its old number back.

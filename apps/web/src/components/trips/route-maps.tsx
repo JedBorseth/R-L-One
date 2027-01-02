@@ -6,30 +6,24 @@ import {
   DropdownMenu,
   DropdownMenuContent,
   DropdownMenuItem,
-  DropdownMenuLabel,
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
-import { cn } from "@/lib/utils";
 import { transportSettingsAtom } from "@/rpc/transport";
+import { MenuHeading } from "./board-parts";
 
 /**
- * Send a trip on the delivery board to Google Maps (Trello card 82; docs/transport.md, "Google
- * Maps"): directions from the plant through every stop in the board's order and back, leg by leg
- * when there are more stops than one link takes. A stop with no address is listed as skipped.
- * `back`: a courier trip ends at its last drop.
+ * A trip's directions in Google Maps (docs/transport.md, "Google Maps"). `back`: a courier trip
+ * ends at its last drop.
  */
 export function RouteMapsMenu({
   stops,
   name,
-  back = true,
-  className,
+  back,
 }: {
   readonly stops: ReadonlyArray<RouteStop>;
-  /** How staff say the trip: "Trip 1". */
   readonly name: string;
-  readonly back?: boolean;
-  readonly className?: string;
+  readonly back: boolean;
 }) {
   const settings = AsyncResult.getOrElse(useAtomValue(transportSettingsAtom), () => null);
   if (stops.length === 0) return null;
@@ -42,18 +36,13 @@ export function RouteMapsMenu({
           type="button"
           aria-label={`Send ${name} to Google Maps`}
           title="Send to Google Maps"
-          className={cn(
-            "text-muted-foreground hover:text-foreground hover:bg-muted focus-visible:ring-ring/50 inline-flex size-5 shrink-0 items-center justify-center rounded outline-none focus-visible:ring-[3px]",
-            className,
-          )}
+          className="text-muted-foreground hover:text-foreground hover:bg-muted focus-visible:ring-ring/50 inline-flex size-5 shrink-0 items-center justify-center rounded outline-none focus-visible:ring-[3px]"
         >
           <MapIcon className="size-3.5" />
         </button>
       </DropdownMenuTrigger>
       <DropdownMenuContent align="end" className="w-64">
-        <DropdownMenuLabel className="text-muted-foreground text-xs">
-          {name} in Google Maps
-        </DropdownMenuLabel>
+        <MenuHeading>{name} in Google Maps</MenuHeading>
         {urls.length === 0 && <DropdownMenuItem disabled>No stop has an address</DropdownMenuItem>}
         {urls.map((url, i) => (
           <DropdownMenuItem key={url} asChild>

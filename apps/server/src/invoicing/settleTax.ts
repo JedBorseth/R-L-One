@@ -21,12 +21,11 @@ const readLines = rowsOf({
 });
 
 /**
- * Works an invoice's or credit note's tax out for each tax on the total it is charged on, as
- * QuickBooks Online does (`taxOnTotal`), and shares it over the lines, so the lines add up to it.
- * A line keeps its tax when it takes off a deposit (the deposit was taxed on its own invoice) or
- * has been credited, and so does one that credits the last of its invoice line, or tax alone:
- * credits add up to what was billed. Lines that take off a deposit are left out of the total
- * with `deposits: false`, to work out what the deposit can come off.
+ * Works tax out for each tax on the total it is charged on, as QuickBooks Online does
+ * (`taxOnTotal`), and shares it over the lines. A line keeps its tax when it takes off a deposit,
+ * has been credited, credits the last of its invoice line, or is tax alone: credits add up to what
+ * was billed. `deposits: false` leaves the lines that take one off out of the total, to work out
+ * what the deposit can come off.
  */
 export const settleTax = Effect.fn("settleTax")(function* (
   sql: SqlClient.SqlClient,
@@ -58,7 +57,7 @@ export const settleTax = Effect.fn("settleTax")(function* (
     if (from?.taxAlone) return [];
     const code = line.taxCode === null ? undefined : codes.get(line.taxCode);
     const goods = cents(line.goods);
-    const last = from !== undefined && goods === cents(from.goodsValue) - cents(from.creditedGoods);
+    const last = from !== undefined && goods === from.goodsLeft;
     return [
       {
         id: line.id,
@@ -71,7 +70,7 @@ export const settleTax = Effect.fn("settleTax")(function* (
         ),
         goods,
         fixedTax: line.takesDeposit || line.credited || last ? cents(line.tax) : undefined,
-        mostTax: from && cents(from.taxValue) - cents(from.creditedTax),
+        mostTax: from?.taxLeft,
       },
     ];
   });

@@ -1,88 +1,57 @@
-import { useAtomSet, useAtomValue } from "@effect/atom-react";
+import { useAtomValue } from "@effect/atom-react";
 import {
   type CustomerCode,
   type GeoPoint,
-  type IsoDate,
-  type PurchaseOrderBookLine,
   type QuickStopKind,
   type SupplierAddress,
   TRIP_PICKUP_KIND_LABELS,
-  tripLabel,
 } from "@rl-one/domain";
-import * as Exit from "effect/Exit";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
-import { useState } from "react";
+import { type ChangeEvent, useState } from "react";
 import { toast } from "sonner";
 import { Choice } from "@/components/choice";
 import { useSavingDialog } from "@/components/confirm";
 import { CustomerPicker } from "@/components/customers/customer-picker";
-import { DialogButtons, DialogHead, submits } from "@/components/dialog-parts";
+import { DialogButtons, DialogFor, DialogHead, submits } from "@/components/dialog-parts";
 import { Labelled } from "@/components/field-box";
-import { poTypeLabels } from "@/components/purchasing/po-meta";
 import { SupplierSelect } from "@/components/purchasing/supplier-select";
 import { Refusal } from "@/components/refusal";
-import { pickupItemText, pickupQtyText } from "@/components/trips/trip-rows";
-import { Checkbox } from "@/components/ui/checkbox";
-import { Dialog, DialogContent } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
-import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group";
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@/components/ui/select";
+import { RadioGroup } from "@/components/ui/radio-group";
 import { Textarea } from "@/components/ui/textarea";
-import { describeExit } from "@/lib/errors";
-import { formatDate, formatPlace } from "@/lib/format";
+import { formatPlace } from "@/lib/format";
+import { useSave } from "@/lib/use-save";
 import { customerAtom, deliveryAddressesAtom } from "@/rpc/customers";
 import { purchasingKey } from "@/rpc/purchasing";
 import { supplierAddressesAtom, suppliersAtom } from "@/rpc/suppliers";
 import { addPoPickupMutation, saveQuickStopMutation, tripsKey } from "@/rpc/trips";
-import { RlOneClient } from "@/rpc-client";
-import type { PoPickupRequest, QuickStopRequest, StopPlace } from "./board-stops";
+import { RadioRow } from "./board-parts";
+import type { StopRequest } from "./board-stops";
+import { stopPlaced } from "./delivery-board-order";
+import { PoLinePicker } from "./po-line-picker";
 
-const placePayload = (place: StopPlace) => ({
-  lane: place.lane,
-  ...(place.lane === "day" && place.date
-    ? { date: place.date as IsoDate, tripNo: place.tripNo ?? null }
-    : {}),
-});
+interface FormProps {
+  readonly request: StopRequest;
+  readonly onClose: () => void;
+}
 
-export function QuickStopDialog({
+export function StopDialog({
   request,
   onClose,
 }: {
-  readonly request: QuickStopRequest | null;
+  readonly request: StopRequest | null;
   readonly onClose: () => void;
 }) {
   return (
-    <Dialog open={request !== null} onOpenChange={(open) => !open && onClose()}>
-      <DialogContent className="max-h-[90dvh] overflow-y-auto sm:max-w-lg">
-        {request && (
-          <QuickStopForm
-            key={request.stop?.stopId ?? `${request.where}`}
-            request={request}
-            onClose={onClose}
-          />
-        )}
-      </DialogContent>
-    </Dialog>
+    <DialogFor on={request} onClose={onClose} className="max-h-[90dvh] overflow-y-auto sm:max-w-lg">
+      {(asked) => {
+        const Form = asked.po ? PoPickupForm : QuickStopForm;
+        return <Form request={asked} onClose={onClose} />;
+      }}
+    </DialogFor>
   );
 }
 
-/** Text an address fills the stop's address with: its lines, then town and post code. */
-const addressText = (a: {
-  readonly addressLines: ReadonlyArray<string>;
-  readonly city: string;
-  readonly region: string;
-  readonly postcode: string;
-  readonly country: string;
-}) => [...a.addressLines.filter((l) => l.trim() !== ""), ...formatPlace(a)].join("\n");
-
-/** A picked address, to fill the form with. */
 interface Filled {
   readonly name: string;
   readonly address: string;
@@ -93,63 +62,61 @@ interface Filled {
 
 type Source = "typed" | "customer" | "supplier";
 
-function QuickStopForm({
-  request,
-  onClose,
-}: {
-  readonly request: QuickStopRequest;
-  readonly onClose: () => void;
-}) {
+function QuickStopForm({ request, onClose }: FormProps) {
   const { stop } = request;
-  const save = useAtomSet(saveQuickStopMutation, { mode: "promiseExit" });
+  const { run, busy, error, refuse } = useSave(saveQuickStopMutation, [tripsKey]);
+  useSavingDialog(busy);
   const [kind, setKind] = useState<QuickStopKind>(stop?.kind === "dropoff" ? "dropoff" : "pickup");
-  const [description, setDescription] = useState(stop?.description ?? "");
-  const [address, setAddress] = useState(stop?.address ?? "");
-  const [contact, setContact] = useState(stop?.contact ?? "");
-  const [phone, setPhone] = useState(stop?.phone ?? "");
-  const [pallets, setPallets] = useState(stop?.pallets == null ? "" : String(stop.pallets));
-  const [notes, setNotes] = useState(stop?.notes ?? "");
-  const [location, setLocation] = useState<GeoPoint | null | undefined>(undefined);
+  const [text, setText] = useState({
+    description: stop?.description ?? "",
+    address: stop?.address ?? "",
+    contact: stop?.contact ?? "",
+    phone: stop?.phone ?? "",
+    pallets: String(stop?.pallets ?? ""),
+    notes: stop?.notes ?? "",
+  });
+  const box = (name: keyof typeof text) => ({
+    id: `quick-stop-${name}`,
+    value: text[name],
+    onChange: (e: ChangeEvent<HTMLInputElement | HTMLTextAreaElement>) =>
+      setText({ ...text, [name]: e.target.value }),
+  });
+  const [location, setLocation] = useState<GeoPoint | null>();
   const [source, setSource] = useState<Source>("typed");
-  const [saving, setSaving] = useState(false);
-  useSavingDialog(saving);
-  const [error, setError] = useState<string | null>(null);
 
   const fill = (f: Filled) => {
-    setAddress([f.name, f.address].filter((s) => s.trim() !== "").join("\n"));
-    if (f.contact) setContact(f.contact);
-    if (f.phone) setPhone(f.phone);
+    setText({
+      ...text,
+      address: [f.name, f.address].filter((s) => s.trim() !== "").join("\n"),
+      contact: f.contact || text.contact,
+      phone: f.phone || text.phone,
+    });
     setLocation(f.location);
   };
 
   const submit = async () => {
-    if (!description.trim()) return setError("Say what it is, such as 6 empty pallets");
-    if (!address.trim()) return setError("Give the address");
-    const count = pallets.trim() === "" ? null : Number(pallets);
-    if (count !== null && (!Number.isInteger(count) || count < 1 || count > 60))
-      return setError("Pallets: a whole number from 1 to 60, or leave it empty");
-    setError(null);
-    setSaving(true);
-    const exit = await save({
-      payload: {
-        ...(stop ? { stopId: stop.stopId } : {}),
-        kind,
-        description: description.trim(),
-        address: address.trim(),
-        contact: contact.trim(),
-        phone: phone.trim(),
-        notes: notes.trim(),
-        pallets: count,
-        ...(location === undefined ? {} : { location }),
-        ...placePayload(request.place),
-      },
-      reactivityKeys: [tripsKey],
+    const description = text.description.trim();
+    const address = text.address.trim();
+    if (!description) return refuse("Say what it is, such as 6 empty pallets");
+    if (!address) return refuse("Give the address");
+    const pallets = text.pallets.trim() === "" ? null : Number(text.pallets);
+    if (pallets !== null && (!Number.isInteger(pallets) || pallets < 1 || pallets > 60))
+      return refuse("Pallets: a whole number from 1 to 60, or leave it empty");
+    const saved = await run({
+      ...(stop ? { stopId: stop.stopId } : {}),
+      kind,
+      description,
+      address,
+      contact: text.contact.trim(),
+      phone: text.phone.trim(),
+      notes: text.notes.trim(),
+      pallets,
+      ...(location === undefined ? {} : { location }),
+      ...stopPlaced(request.place),
     });
-    setSaving(false);
-    if (Exit.isSuccess(exit)) {
-      toast.success(stop ? "Stop saved" : `Stop added to ${request.where}`);
-      onClose();
-    } else setError(describeExit(exit) ?? "Could not save the stop");
+    if (!saved) return;
+    toast.success(stop ? "Stop saved" : `Stop added to ${request.where}`);
+    onClose();
   };
 
   return (
@@ -165,22 +132,15 @@ function QuickStopForm({
         className="flex gap-4"
       >
         {(["pickup", "dropoff"] as const).map((k) => (
-          <div key={k} className="flex items-center gap-2 text-sm">
-            <RadioGroupItem id={`quick-stop-${k}`} value={k} />
-            <Label htmlFor={`quick-stop-${k}`} className="font-normal">
-              {TRIP_PICKUP_KIND_LABELS[k]}
-            </Label>
-          </div>
+          <RadioRow key={k} id={`quick-stop-${k}`} value={k} label={TRIP_PICKUP_KIND_LABELS[k]} />
         ))}
       </RadioGroup>
       <Labelled tight id="quick-stop-description" label="What">
         <Input
-          id="quick-stop-description"
-          value={description}
+          {...box("description")}
           maxLength={200}
           autoFocus
           placeholder={kind === "pickup" ? "6 empty pallets" : "Sample to ZZ Co"}
-          onChange={(e) => setDescription(e.target.value)}
         />
       </Labelled>
       <Labelled tight id="quick-stop-source" label="Fill the address from">
@@ -199,59 +159,28 @@ function QuickStopForm({
         {source === "supplier" && <SupplierAddressPicker onPick={fill} />}
       </Labelled>
       <Labelled tight id="quick-stop-address" label="Address">
-        <Textarea
-          id="quick-stop-address"
-          value={address}
-          maxLength={500}
-          rows={3}
-          onChange={(e) => setAddress(e.target.value)}
-        />
+        <Textarea {...box("address")} maxLength={500} rows={3} />
       </Labelled>
       <div className="grid gap-3 sm:grid-cols-3">
         <Labelled tight id="quick-stop-contact" label="Ask for">
-          <Input
-            id="quick-stop-contact"
-            value={contact}
-            maxLength={100}
-            onChange={(e) => setContact(e.target.value)}
-          />
+          <Input {...box("contact")} maxLength={100} />
         </Labelled>
         <Labelled tight id="quick-stop-phone" label="Phone">
-          <Input
-            id="quick-stop-phone"
-            type="tel"
-            value={phone}
-            maxLength={40}
-            onChange={(e) => setPhone(e.target.value)}
-          />
+          <Input {...box("phone")} type="tel" maxLength={40} />
         </Labelled>
         <Labelled tight id="quick-stop-pallets" label="Pallets">
-          <Input
-            id="quick-stop-pallets"
-            inputMode="numeric"
-            value={pallets}
-            onChange={(e) => setPallets(e.target.value)}
-          />
+          <Input {...box("pallets")} inputMode="numeric" />
         </Labelled>
       </div>
       <Labelled tight id="quick-stop-notes" label="Notes for the driver">
-        <Textarea
-          id="quick-stop-notes"
-          value={notes}
-          maxLength={500}
-          rows={2}
-          onChange={(e) => setNotes(e.target.value)}
-        />
+        <Textarea {...box("notes")} maxLength={500} rows={2} />
       </Labelled>
       <Refusal message={error} plain />
-      <DialogButtons onCancel={onClose} save={stop ? "Save" : "Add stop"} disabled={saving} />
+      <DialogButtons onCancel={onClose} save={stop ? "Save" : "Add stop"} disabled={busy} />
     </form>
   );
 }
 
-const MAIN = "main";
-
-/** A customer, then its account address or one of its delivery addresses. */
 function CustomerAddressPicker({ onPick }: { readonly onPick: (filled: Filled) => void }) {
   const [code, setCode] = useState<string | null>(null);
   return (
@@ -262,60 +191,34 @@ function CustomerAddressPicker({ onPick }: { readonly onPick: (filled: Filled) =
         allowNone={false}
         placeholder="Pick a customer"
       />
-      {code && <CustomerAddresses key={code} code={code as CustomerCode} onPick={onPick} />}
+      {code && <CustomerAddresses key={code} code={code} onPick={onPick} />}
     </div>
   );
 }
 
-function CustomerAddresses({
-  code,
-  onPick,
-}: {
-  readonly code: CustomerCode;
+interface AddressesProps {
+  readonly code: string;
   readonly onPick: (filled: Filled) => void;
-}) {
-  const customer = AsyncResult.getOrElse(useAtomValue(customerAtom(code)), () => null);
-  const addresses = AsyncResult.getOrElse(useAtomValue(deliveryAddressesAtom(code)), () => []);
+}
+
+function CustomerAddresses({ code, onPick }: AddressesProps) {
+  const customerCode = code as CustomerCode;
+  const customer = AsyncResult.getOrElse(useAtomValue(customerAtom(customerCode)), () => null);
+  const addresses = AsyncResult.getOrElse(
+    useAtomValue(deliveryAddressesAtom(customerCode)),
+    () => [],
+  );
   if (!customer) return null;
-  const choose = (value: string) => {
-    if (value === MAIN)
-      return onPick({
-        name: customer.name,
-        address: addressText(customer),
-        contact: "",
-        phone: customer.phone,
-        location: customer.location,
-      });
-    const a = addresses.find((x) => String(x.id) === value);
-    if (a)
-      onPick({
-        name: a.name || customer.name,
-        address: addressText(a),
-        contact: a.contactName,
-        phone: a.phone,
-        location: a.location,
-      });
-  };
   return (
-    <Select onValueChange={choose}>
-      <SelectTrigger aria-label="Customer address" className="w-full">
-        <SelectValue placeholder="Pick the address" />
-      </SelectTrigger>
-      <SelectContent>
-        <SelectItem value={MAIN}>
-          {customer.name}: {[customer.addressLines[0], customer.city].filter(Boolean).join(", ")}
-        </SelectItem>
-        {addresses.map((a) => (
-          <SelectItem key={a.id} value={String(a.id)}>
-            {[a.name, a.addressLines[0], a.city].filter(Boolean).join(", ")}
-          </SelectItem>
-        ))}
-      </SelectContent>
-    </Select>
+    <AddressChoice
+      label="Customer address"
+      own={{ ...customer, contact: "" }}
+      others={addresses.map((a) => ({ ...a, contact: a.contactName, or: "" }))}
+      onPick={onPick}
+    />
   );
 }
 
-/** A supplier, then its own address or one of its order / collection addresses. */
 function SupplierAddressPicker({ onPick }: { readonly onPick: (filled: Filled) => void }) {
   const [code, setCode] = useState("");
   return (
@@ -326,13 +229,7 @@ function SupplierAddressPicker({ onPick }: { readonly onPick: (filled: Filled) =
   );
 }
 
-function SupplierAddresses({
-  code,
-  onPick,
-}: {
-  readonly code: string;
-  readonly onPick: (filled: Filled) => void;
-}) {
+function SupplierAddresses({ code, onPick }: AddressesProps) {
   const supplier = AsyncResult.getOrElse(useAtomValue(suppliersAtom), () => []).find(
     (s) => s.code === code,
   );
@@ -341,101 +238,96 @@ function SupplierAddresses({
     () => [] as ReadonlyArray<SupplierAddress>,
   ).filter((a) => a.active);
   if (!supplier) return null;
-  const choose = (value: string) => {
-    if (value === MAIN)
-      return onPick({
-        name: supplier.name,
-        address: addressText(supplier),
-        contact: supplier.mainContactName ?? "",
-        phone: supplier.phone,
-        location: supplier.location,
-      });
-    const a = addresses.find((x) => String(x.id) === value);
-    if (a)
-      onPick({
-        name: a.name || supplier.name,
-        address: addressText(a),
-        contact: "",
+  return (
+    <AddressChoice
+      label="Supplier address"
+      own={{ ...supplier, contact: supplier.mainContactName ?? "" }}
+      others={addresses.map((a) => ({
+        ...a,
         phone: a.phone || supplier.phone,
-        location: a.location,
-      });
-  };
-  return (
-    <Select onValueChange={choose}>
-      <SelectTrigger aria-label="Supplier address" className="w-full">
-        <SelectValue placeholder="Pick the address" />
-      </SelectTrigger>
-      <SelectContent>
-        <SelectItem value={MAIN}>
-          {supplier.name}: {[supplier.addressLines[0], supplier.city].filter(Boolean).join(", ")}
-        </SelectItem>
-        {addresses.map((a) => (
-          <SelectItem key={a.id} value={String(a.id)}>
-            {[a.name, a.addressLines[0], a.city].filter(Boolean).join(", ") ||
-              `Address ${a.number}`}
-          </SelectItem>
-        ))}
-      </SelectContent>
-    </Select>
+        contact: "",
+        or: `Address ${a.number}`,
+      }))}
+      onPick={onPick}
+    />
   );
 }
 
-export function PoPickupDialog({
-  request,
-  onClose,
+interface Address extends Omit<Filled, "address"> {
+  readonly addressLines: ReadonlyArray<string>;
+  readonly city: string;
+  readonly region: string;
+  readonly postcode: string;
+  readonly country: string;
+}
+
+const MAIN = "main";
+
+/** An account's own address, or one of its others; `or` is what one with no words is called. */
+function AddressChoice({
+  label,
+  own,
+  others,
+  onPick,
 }: {
-  readonly request: PoPickupRequest | null;
-  readonly onClose: () => void;
+  readonly label: string;
+  readonly own: Address;
+  readonly others: ReadonlyArray<Address & { readonly id: number; readonly or: string }>;
+  readonly onPick: (filled: Filled) => void;
 }) {
+  const words = (...parts: ReadonlyArray<string | undefined>) => parts.filter(Boolean).join(", ");
   return (
-    <Dialog open={request !== null} onOpenChange={(open) => !open && onClose()}>
-      <DialogContent className="max-h-[90dvh] overflow-y-auto sm:max-w-lg">
-        {request && <PoPickupForm key={request.where} request={request} onClose={onClose} />}
-      </DialogContent>
-    </Dialog>
+    <Choice
+      value={undefined}
+      onChange={(value) => {
+        const a = value === MAIN ? own : others.find((x) => String(x.id) === value);
+        if (!a) return;
+        const { contact, phone, location } = a;
+        const lines = [...a.addressLines.filter((l) => l.trim() !== ""), ...formatPlace(a)];
+        onPick({ name: a.name || own.name, address: lines.join("\n"), contact, phone, location });
+      }}
+      options={[
+        [MAIN, `${own.name}: ${words(own.addressLines[0], own.city)}`],
+        ...others.map(
+          (a) => [String(a.id), words(a.name, a.addressLines[0], a.city) || a.or] as const,
+        ),
+      ]}
+      placeholder="Pick the address"
+      aria-label={label}
+      className="w-full"
+    />
   );
 }
 
-function PoPickupForm({
-  request,
-  onClose,
-}: {
-  readonly request: PoPickupRequest;
-  readonly onClose: () => void;
-}) {
-  const add = useAtomSet(addPoPickupMutation, { mode: "promiseExit" });
+function PoPickupForm({ request, onClose }: FormProps) {
+  const { run, busy, error, refuse } = useSave(addPoPickupMutation, [tripsKey, purchasingKey]);
+  useSavingDialog(busy);
   const [by, setBy] = useState<"po" | "supplier">("po");
   const [poText, setPoText] = useState("");
   const [supplierCode, setSupplierCode] = useState("");
   const [picked, setPicked] = useState<ReadonlyArray<number>>([]);
   const [notes, setNotes] = useState("");
-  const [saving, setSaving] = useState(false);
-  useSavingDialog(saving);
-  const [error, setError] = useState<string | null>(null);
-  const poNo = /^\d+$/.test(poText.trim()) ? Number(poText.trim()) : null;
+  const poNo = poText.trim();
+  const filter =
+    by === "po"
+      ? /^\d+$/.test(poNo) && { poNo: Number(poNo) }
+      : supplierCode !== "" && { supplierCode };
 
   const submit = async () => {
-    if (picked.length === 0) return setError("Tick the PO lines to pick up");
-    setError(null);
-    setSaving(true);
-    const exit = await add({
-      payload: {
-        poLineIds: picked,
-        ...(notes.trim() ? { notes: notes.trim() } : {}),
-        ...placePayload(request.place),
-      },
-      reactivityKeys: [tripsKey, purchasingKey],
+    if (picked.length === 0) return refuse("Tick the PO lines to pick up");
+    const added = await run({
+      poLineIds: picked,
+      ...(notes.trim() ? { notes: notes.trim() } : {}),
+      ...stopPlaced(request.place),
     });
-    setSaving(false);
-    if (Exit.isSuccess(exit)) {
-      toast.success(`PO pickup added to ${request.where}`);
-      onClose();
-    } else setError(describeExit(exit) ?? "Could not add the PO pickup");
+    if (!added) return;
+    toast.success(`PO pickup added to ${request.where}`);
+    onClose();
   };
 
   return (
     <form className="flex flex-col gap-4" onSubmit={submits(submit)}>
-      <DialogHead title={<>Pick up a PO: {request.where}</>}>
+      <DialogHead title={`Pick up a PO: ${request.where}`}>
         PO lines to fetch from the supplier, such as a sundry or board PO. On a trip they are
         collected and booked in as on a collection trip.
       </DialogHead>
@@ -448,18 +340,8 @@ function PoPickupForm({
         aria-label="Find the lines by"
         className="flex gap-4"
       >
-        <div className="flex items-center gap-2 text-sm">
-          <RadioGroupItem id="po-pickup-by-po" value="po" />
-          <Label htmlFor="po-pickup-by-po" className="font-normal">
-            PO number
-          </Label>
-        </div>
-        <div className="flex items-center gap-2 text-sm">
-          <RadioGroupItem id="po-pickup-by-supplier" value="supplier" />
-          <Label htmlFor="po-pickup-by-supplier" className="font-normal">
-            Supplier
-          </Label>
-        </div>
+        <RadioRow id="po-pickup-by-po" value="po" label="PO number" />
+        <RadioRow id="po-pickup-by-supplier" value="supplier" label="Supplier" />
       </RadioGroup>
       {by === "po" ? (
         <Labelled tight id="po-pickup-po" label="PO number">
@@ -487,12 +369,7 @@ function PoPickupForm({
           />
         </Labelled>
       )}
-      {by === "po" && poNo !== null && (
-        <PoLinePicker filter={{ poNo }} picked={picked} onChange={setPicked} />
-      )}
-      {by === "supplier" && supplierCode !== "" && (
-        <PoLinePicker filter={{ supplierCode }} picked={picked} onChange={setPicked} />
-      )}
+      {filter && <PoLinePicker filter={filter} picked={picked} onChange={setPicked} />}
       <Labelled tight id="po-pickup-notes" label="Notes for the driver">
         <Textarea
           id="po-pickup-notes"
@@ -506,83 +383,8 @@ function PoPickupForm({
       <DialogButtons
         onCancel={onClose}
         save="Add PO pickup"
-        disabled={saving || picked.length === 0}
+        disabled={busy || picked.length === 0}
       />
     </form>
-  );
-}
-
-/**
- * Open PO lines with something left to collect (what the collection schedule lists), of one
- * PO or one supplier, to tick.
- */
-function PoLinePicker({
-  filter,
-  picked,
-  onChange,
-}: {
-  readonly filter: { readonly poNo: number } | { readonly supplierCode: string };
-  readonly picked: ReadonlyArray<number>;
-  readonly onChange: (ids: ReadonlyArray<number>) => void;
-}) {
-  const result = useAtomValue(
-    RlOneClient.query(
-      "listPurchaseOrderLines",
-      { ...filter, outstandingOnly: true, limit: 300 },
-      { reactivityKeys: [purchasingKey] },
-    ),
-  );
-  if (!AsyncResult.isSuccess(result))
-    return <p className="text-muted-foreground text-sm">Loading the PO lines…</p>;
-  const lines = result.value.filter((l) => l.toCollectQty > 0);
-  const away = (l: PurchaseOrderBookLine) =>
-    l.collectionTripNo !== null && !l.collectionTripCollected;
-  return (
-    <fieldset className="grid gap-1.5">
-      <legend className="mb-1 text-sm font-medium">What to pick up</legend>
-      {lines.length === 0 ? (
-        <p className="text-muted-foreground text-sm">Nothing on it is waiting to be collected.</p>
-      ) : (
-        <ul className="max-h-72 divide-y overflow-y-auto rounded-md border">
-          {lines.map((l) => (
-            <li key={l.id}>
-              {/* biome-ignore lint/a11y/noLabelWithoutControl: the checkbox is inside */}
-              <label className="flex items-start gap-3 p-2 text-sm">
-                <Checkbox
-                  className="mt-0.5"
-                  checked={picked.includes(l.id)}
-                  aria-label={`Pick up PO ${l.poNo}/${l.lineNo}`}
-                  onCheckedChange={(checked) =>
-                    onChange(
-                      checked === true ? [...picked, l.id] : picked.filter((id) => id !== l.id),
-                    )
-                  }
-                />
-                <span className="min-w-0 flex-1">
-                  <span className="font-medium">
-                    PO {l.poNo}/{l.lineNo}
-                  </span>{" "}
-                  <span className="text-muted-foreground">
-                    {poTypeLabels[l.poType]} · {l.supplierName}
-                  </span>
-                  <span className="block">
-                    {l.partNo && (
-                      <span className="font-mono text-[0.93em]">{pickupItemText(l)} </span>
-                    )}
-                    <span className="text-muted-foreground">{l.description}</span>
-                  </span>
-                  <span className="text-muted-foreground block text-xs">
-                    {pickupQtyText(l.toCollectQty, l)} to collect
-                    {l.pallets !== null && ` · ${l.pallets} pallet${l.pallets === 1 ? "" : "s"}`}
-                    {l.dueOn && ` · due ${formatDate(l.dueOn)}`}
-                    {away(l) && ` · on ${tripLabel(l.collectionTripNo!)}: moves here`}
-                  </span>
-                </span>
-              </label>
-            </li>
-          ))}
-        </ul>
-      )}
-    </fieldset>
   );
 }

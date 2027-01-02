@@ -1,6 +1,5 @@
 import {
   BUSINESS_TIME_ZONE,
-  GoodsBack,
   InvoiceDetail,
   InvoiceLine,
   InvoiceSend,
@@ -10,7 +9,6 @@ import {
   type ListInvoicesPayload,
   originMarks,
   PriceHold,
-  PrintedAddress,
   priceUnitOf,
   TaxCodeAttributes,
 } from "@rl-one/domain";
@@ -18,6 +16,7 @@ import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as Schema from "effect/Schema";
+import * as Struct from "effect/Struct";
 import * as SqlClient from "effect/sql/SqlClient";
 import { LINE_PALLET_GROUPS } from "../despatch/palletGroups.ts";
 import { INVOICE_RETURNS_JSON, KEPT_QUANTITY } from "../despatch/returnsToCredit.ts";
@@ -25,10 +24,11 @@ import { IMPORT_USER } from "../orderline-import/Run.ts";
 import { chosenTaxCodeProblem } from "../reference/chosenTaxCode.ts";
 import { actorId } from "../shared/Actor.ts";
 import { DEPOSIT_LEFT, DEPOSIT_USED, DEPOSIT_USED_TAX } from "../shared/DepositValue.ts";
-import { decodeJsonRows, jsonRows } from "../shared/JsonRows.ts";
+import { jsonRows } from "../shared/JsonRows.ts";
 import { ADDRESS_COUNTRY, KEPT_SHIP_TO } from "../shared/lineShipTo.ts";
 import { invalidState, notFound } from "../shared/refusals.ts";
-import { rowsAs, rowsOf } from "../shared/rows.ts";
+import { atomic, rowsAs, rowsOf } from "../shared/rows.ts";
+import { given, oneOr } from "../shared/sqlParts.ts";
 import { INVOICE_NOT_DELIVERED_JSON, INVOICE_PROBLEM_JSON } from "../transport/deliveryProblems.ts";
 import { applyDeposits as takeDepositsOff } from "./applyDeposits.ts";
 import { dueDate } from "./dueDate.ts";
@@ -41,32 +41,32 @@ import {
   taxBreakdown,
 } from "./taxBreakdown.ts";
 
-export interface InvoiceHeaderInput {
+interface InvoiceHeaderInput {
   readonly invoiceNo: number;
   readonly type: InvoiceType;
   readonly customerCode: string;
-  readonly deliveryAddressId: number | null;
-  readonly despatchNo: number | null;
-  readonly salesOrderNo: number | null;
-  readonly creditedInvoiceId: number | null;
-  /** `null` = today. */
-  readonly invoiceDate: string | null;
+  readonly deliveryAddressId?: number | null;
+  readonly despatchNo?: number;
+  readonly salesOrderNo?: number | null | undefined;
+  readonly creditedInvoiceId?: number;
+  /** Omitted: today. */
+  readonly invoiceDate?: string | null | undefined;
   readonly customerPo: string;
   readonly narrative: string;
   readonly currencyCode: string;
-  /** Canadian dollars per unit of `currencyCode` (the order's rate); null in Canadian dollars. */
+  /** Canadian dollars per unit of `currencyCode`; null in Canadian dollars. */
   readonly exchangeRate: number | null;
-  /** Credit notes: what became of the goods, when they credit any. */
-  readonly goodsBack?: "not_returned" | "restocked" | "scrapped" | null;
+  /** Credit notes that credit goods. */
+  readonly goodsBack?: "not_returned" | "restocked" | "scrapped" | null | undefined;
   /** A deposit: the order whose invoices take it off. */
   readonly depositOrderNo?: number;
-  readonly haulier?: string;
-  readonly noteNo?: string;
-  readonly creditRef?: string;
-  /** Credit notes on account: no invoice is credited; the old invoice number typed with it. */
+  readonly haulier?: string | undefined;
+  readonly noteNo?: string | undefined;
+  readonly creditRef?: string | undefined;
+  /** Credit notes on account: no invoice is credited. */
   readonly onAccount?: boolean;
   readonly oldInvoiceNo?: string;
-  /** Manual invoices: false when it also issued stock (default true). */
+  /** Manual invoices: false when it also issued stock. Omitted: true. */
   readonly invoiceOnly?: boolean;
 }
 
@@ -77,16 +77,14 @@ export interface InvoiceLineInput {
   readonly despatchLineId?: number | null;
   readonly creditedLineId?: number | null;
   readonly salesOrderChargeId?: number | null;
-  /** The deposit's invoice (its id) this line takes off; its goods are then less than nothing. */
+  /** The id of the deposit's invoice this line takes off; its goods are then negative. */
   readonly depositInvoiceId?: number;
-  /** The sales order the line bills; omitted = none (manual lines). */
   readonly salesOrderNo?: number | null;
-  /** The customer's PO for the line; omitted = "". */
   readonly customerPo?: string;
   readonly partId?: number | null;
   readonly description: string;
   /** Omitted: the order line's, or for a credit note line the credited line's. */
-  readonly deliveryRef?: string;
+  readonly deliveryRef?: string | undefined;
   readonly quantity: number;
   readonly price: number;
   readonly priceUnitCode: string;
@@ -95,8 +93,7 @@ export interface InvoiceLineInput {
   readonly costPrice: number;
   readonly isCharge: boolean;
   /**
-   * A blank gap printed above the line. Omitted: a charge gets one when it is the invoice's
-   * first charge and goods come before it, so the charges stand apart from the goods.
+   * A blank gap printed above the line. Omitted: above the first charge, when goods come before it.
    */
   readonly spaceBefore?: boolean;
   /** Put on a pending invoice with Edit, so Edit can take it off again. */
@@ -113,34 +110,30 @@ export interface InvoiceLineInput {
   /** Credit notes: the billed-ahead quantity of its order line this line gave back. */
   readonly prebillReleasedQty?: number;
   /**
-   * Fixed values (charges, credit notes). Omitted: goods = round(quantity / per * price
-   * x (1 + plussage/100) x (1 - discount/100), 2) with the unit's per-value (0 = a lot
-   * price; missing = 1), tax = round(goods * rate / 100, 2) until `refreshTotals` works it out
-   * on the document's total.
+   * Omitted: goods = round(quantity / per * price * (1 + plussage/100) * (1 - discount/100), 2)
+   * with the unit's per-value (0 = a lot price; missing = 1), and tax = round(goods * rate / 100,
+   * 2) until `refreshTotals` works it out on the document's total.
    */
   readonly goodsValue?: number;
   readonly taxValue?: number;
   /**
-   * The income account (an `income_account` code) the line is charged to. Omitted: a credit
-   * note line takes the account of the line it credits; any other line the item's own account or
-   * that of the charge item an order's charge is, else the one Setup gives what it bills
-   * (`income_account_rules`: the item's style, pallets, an order's charges, freight, a deposit), else the
-   * default income account (none while there are no accounts).
+   * An `income_account` code. Omitted: a credit note line takes that of the line it credits; any
+   * other the item's or charge item's own, else the one Setup gives what it bills
+   * (`income_account_rules`), else the default account.
    */
-  readonly incomeAccount?: string;
+  readonly incomeAccount?: string | null | undefined;
   /**
-   * The charge item (a `charge_type` code) the line was raised from. Omitted: the order charge's
-   * own, or that of the line a credit note credits.
+   * A `charge_type` code. Omitted: the order charge's own, or that of the line a credit note
+   * credits.
    */
-  readonly chargeType?: string;
+  readonly chargeType?: string | undefined;
   /**
    * What a charge line RL One adds itself is for, for `income_account_rules` and the commission
-   * base; an order's charge says so itself.
+   * base.
    */
   readonly chargeFor?: "pallets" | "freight" | "deposits";
 }
 
-/** An invoice row locked for update. */
 export const LockedInvoice = Schema.Struct({
   id: Schema.Int,
   invoiceNo: Schema.Int,
@@ -152,7 +145,7 @@ export const LockedInvoice = Schema.Struct({
   customerPo: Schema.String,
   currencyCode: Schema.String,
   exchangeRate: Schema.NullOr(Schema.Number),
-  /** Set on a deposit's own invoice: the order it is for. */
+  /** A deposit's own invoice: the order it is for. */
   depositOrderNo: Schema.NullOr(Schema.Int),
 });
 export type LockedInvoice = typeof LockedInvoice.Type;
@@ -160,10 +153,9 @@ export type LockedInvoice = typeof LockedInvoice.Type;
 const readIds = rowsOf({ id: Schema.Int });
 const readRates = rowsOf({ rate: Schema.NullOr(Schema.Number) });
 const StoredSend = Schema.Struct({ ...InvoiceSend.fields, sentAt: Schema.DateFromString });
-/** Invoices as stored, every value present; handlers blank them for the caller. */
 export const StoredSummary = Schema.Struct({
   ...InvoiceSummary.fields,
-  // From JSON columns (`SUMMARY_COLUMNS`), which carry a time as text.
+  // JSON carries a time as text.
   priceHold: Schema.NullOr(Schema.Struct({ ...PriceHold.fields, heldAt: Schema.DateFromString })),
   poWaived: Schema.NullOr(
     Schema.Struct({
@@ -177,56 +169,60 @@ export const StoredSummary = Schema.Struct({
   taxTotal: Schema.Number,
   total: Schema.Number,
 });
-const { originMarks: _originMarks, taxParts: _taxParts, ...storedLineFields } = InvoiceLine.fields;
+const TaxSplit = Schema.Array(Schema.Struct({ name: Schema.String, value: Schema.Number }));
 const StoredLine = Schema.Struct({
-  ...storedLineFields,
+  ...Struct.omit(InvoiceLine.fields, ["originMarks", "taxParts"]),
   /** What the item says of where it is made, and whether we make it (`originOf`). */
   originCountry: Schema.NullOr(Schema.String),
   boughtIn: Schema.Boolean,
-  taxSplit: Schema.NullOr(
-    Schema.Array(Schema.Struct({ name: Schema.String, value: Schema.Number })),
-  ),
+  taxSplit: Schema.NullOr(TaxSplit),
   price: Schema.Number,
   goodsValue: Schema.Number,
   taxValue: Schema.Number,
   costPrice: Schema.Number,
 });
-const decodeSummaries = Schema.decodeUnknownEffect(Schema.Array(StoredSummary));
+const readSummaries = rowsAs(StoredSummary);
 const readLocked = rowsAs(LockedInvoice);
 const readCounts = rowsOf({ count: Schema.Int });
 const readTaxCodes = rowsOf({ taxCode: Schema.NullOr(Schema.String) });
 const readUnrated = rowsOf({ taxCode: Schema.String, lineNos: Schema.String });
-const decodePrinted = Schema.decodeUnknownEffect(
-  Schema.Array(
+const readDetails = rowsOf({
+  ...Struct.omit(InvoiceDetail.fields, [
+    "deposit",
+    "dueOn",
+    "priceUnits",
+    "taxes",
+    "weightPerPallet",
+  ]),
+  ...StoredSummary.fields,
+  sends: Schema.Array(StoredSend),
+  depositUsed: Schema.Number,
+  depositUsedTax: Schema.Number,
+  depositLeft: Schema.Number,
+  depositUsedOn: Schema.Array(Schema.Int),
+  shipsTo: Schema.String,
+  usInvoiceOrigin: Schema.String,
+  usInvoiceMaker: Schema.String,
+  lines: Schema.Array(StoredLine),
+  creditNotes: Schema.toCodecJson(Schema.Array(StoredSummary)),
+  codes: Schema.Array(
     Schema.Struct({
-      invoiceAddress: PrintedAddress,
-      deliveryAddress: Schema.NullOr(PrintedAddress),
-      paymentTerms: Schema.String,
-      customerTaxNumber: Schema.String,
-      rep: InvoiceDetail.fields.rep,
+      kind: Schema.String,
+      code: Schema.String,
+      description: Schema.String,
+      attributes: Schema.Record(Schema.String, Schema.Unknown),
     }),
   ),
-);
+});
 const decodeTaxAttributes = Schema.decodeUnknownEffect(TaxCodeAttributes);
-const decodeJsonLines = decodeJsonRows(StoredLine);
-const decodeJsonSummaries = decodeJsonRows(StoredSummary);
-const decodeJsonCodes = decodeJsonRows(
-  Schema.Struct({
-    kind: Schema.String,
-    code: Schema.String,
-    description: Schema.String,
-    attributes: Schema.Record(Schema.String, Schema.Unknown),
-  }),
-);
 
-/** An address row as a `PrintedAddress` JSON object. */
 const addressJson = (alias: string, name: string) => `
   jsonb_build_object('name', ${name}, 'lines', ${alias}.address_lines, 'city', ${alias}.city,
                     'region', ${alias}.region, 'postcode', ${alias}.postcode,
                     'country', ${alias}.country, 'phone', ${alias}.phone)`;
 /**
- * SQL: accounting was given invoice `i` and it has changed since: amended, or voided. Undoing its
- * posting changes nothing on it.
+ * SQL: invoice `i` has been amended or voided since accounting was given it. Undoing its posting
+ * changes nothing on it.
  */
 export const CHANGED_SINCE_EXPORT = `
   (i.status IN ('issued', 'void') AND i.exported_at IS NOT NULL
@@ -234,7 +230,7 @@ export const CHANGED_SINCE_EXPORT = `
                WHERE ea.invoice_id = i.id AND ea.amended_at > i.exported_at
                  AND (ea.field <> 'status' OR ea.new_value = 'void')))`;
 
-/** One of `invoice_sends` (`s`) as an `InvoiceSend` JSON object. */
+/** Of `invoice_sends s`. */
 const SEND_JSON = `
   json_build_object('sentAt', s.sent_at,
                     'sentBy', (SELECT said_by(coalesce(nullif(u.name, ''), u.email), s.via_ai)
@@ -243,23 +239,20 @@ const SEND_JSON = `
                     'method', s.method, 'sentTo', s.sent_to,
                     'withSignedBol', s.with_signed_bol)`;
 
-/**
- * SQL: invoice `i` was issued in RL One and never went to its customer. The old system's went
- * from there.
- */
-export const NOT_SENT = `
+/** SQL: issued here (the old system sent its own) and never sent. */
+const NOT_SENT = `
   (i.status IN ('issued', 'posted') AND i.created_by IS DISTINCT FROM '${IMPORT_USER.id}'
    AND NOT EXISTS (SELECT 1 FROM invoice_sends s WHERE s.invoice_id = i.id))`;
 
-/** SQL: the tax code `alias` charges PST, as one of its parts. */
+/** SQL: tax code `alias` has PST as one of its parts. */
 const CHARGES_PST = (alias: string) => `
   EXISTS (SELECT 1
           FROM jsonb_array_elements(coalesce(${alias}.attributes->'components', '[]'::jsonb)) part
           WHERE upper(part->>'name') = 'PST')`;
 
 /**
- * An invoice's summary columns over `SUMMARY_FROM`. The invoice register
- * (`SummaryRepo.invoiceRegister`) selects the same, so it matches `listInvoices`.
+ * Over `SUMMARY_FROM`. The invoice register (`SummaryRepo.invoiceRegister`) selects the same, so it
+ * matches `listInvoices`.
  */
 export const SUMMARY_COLUMNS = `
   i.invoice_no AS "invoiceNo", i.type, i.status,
@@ -381,8 +374,8 @@ export const SUMMARY_FROM = `
   ) il ON true`;
 
 /**
- * SQL: how many invoice line `l` was raised for, before anyone changed what it bills: of a BOL's
- * goods, what shipped. The most a pending invoice can bill of them.
+ * SQL: how many invoice line `l` was raised for, before anyone changed it: the most a pending
+ * invoice can bill of a BOL's goods.
  */
 export const RAISED_QUANTITY = (l: string) => `
   coalesce((SELECT a.old_value::numeric FROM invoice_amendments a
@@ -390,10 +383,7 @@ export const RAISED_QUANTITY = (l: string) => `
               AND a.field = 'quantity'
             ORDER BY a.id LIMIT 1), ${l}.quantity)`;
 
-/**
- * An invoice's lists as JSON columns, for the invoice `h.id`: its lines, the credit notes
- * against it, and the tax and price-unit codes its lines use.
- */
+/** Of the invoice `h.id`. */
 const DETAIL_LISTS = `
   ${jsonRows(
     `SELECT l.id, l.line_no AS "lineNo", l.sales_order_line_id AS "salesOrderLineId",
@@ -454,36 +444,9 @@ const DETAIL_LISTS = `
     "x.kind, x.code",
   )} AS codes`;
 
-const DetailExtra = Schema.Struct({
-  id: Schema.Int,
-  deliveryAddressId: Schema.NullOr(Schema.Int),
-  narrative: Schema.String,
-  amendedOn: Schema.NullOr(Schema.String),
-  goodsBack: Schema.NullOr(GoodsBack),
-  replacesCreditNos: Schema.Array(Schema.Int),
-  sends: Schema.Array(StoredSend),
-  depositUsed: Schema.Number,
-  depositUsedTax: Schema.Number,
-  depositLeft: Schema.Number,
-  depositUsedOn: Schema.Array(Schema.Int),
-  invoiceOnly: Schema.Boolean,
-  haulier: Schema.String,
-  noteNo: Schema.String,
-  creditRef: Schema.String,
-  despatchedOn: Schema.NullOr(Schema.String),
-  grossWeight: Schema.NullOr(Schema.Number),
-  netWeight: Schema.NullOr(Schema.Number),
-  volume: Schema.NullOr(Schema.Number),
-  stillages: Schema.NullOr(Schema.Int),
-  shipsTo: Schema.String,
-  usInvoiceOrigin: Schema.String,
-  usInvoiceMaker: Schema.String,
-});
-const decodeExtras = Schema.decodeUnknownEffect(Schema.Array(DetailExtra));
-
 /**
- * Invoice persistence shared by invoicing and despatch: headers, lines with their values,
- * totals, locking and reads. Methods join the caller's transaction.
+ * Invoices as kept: headers, lines with their values, totals and reads, for invoicing and despatch.
+ * Methods join the caller's transaction.
  */
 export class InvoiceStore extends Context.Service<InvoiceStore>()("rl-one/invoicing/InvoiceStore", {
   make: Effect.gen(function* () {
@@ -491,27 +454,26 @@ export class InvoiceStore extends Context.Service<InvoiceStore>()("rl-one/invoic
 
     const summarySelect = sql.literal(`SELECT ${SUMMARY_COLUMNS} FROM ${SUMMARY_FROM}`);
 
+    /** Null for a code with no rate. */
+    const findRate = (taxCode: string) =>
+      sql`
+        SELECT (attributes->>'ratePct')::float8 AS rate
+        FROM reference_codes WHERE kind = 'tax_code' AND code = ${taxCode}
+      `.pipe(
+        readRates,
+        Effect.map(([row]) => row?.rate ?? null),
+      );
+
     /**
-     * The rate of a tax code (`attributes.ratePct`); no code, or a code with no rate, = 0.
-     * Raising a pending invoice may use it; issuing refuses a line whose code has no rate
-     * (`fillMissingTax`), so a code nobody gave a rate never bills 0% tax by accident.
+     * 0 with no code, or one with no rate. Issuing refuses it (`fillMissingTax`), so 0% is never
+     * billed by accident.
      */
     const taxRate = Effect.fn("InvoiceStore.taxRate")(function* (taxCode: string | null) {
-      if (taxCode === null) return 0;
-      const rows = yield* sql`
-          SELECT (attributes->>'ratePct')::float8 AS rate
-          FROM reference_codes WHERE kind = 'tax_code' AND code = ${taxCode}
-        `.pipe(readRates);
-      return rows[0]?.rate ?? 0;
+      return taxCode === null ? 0 : ((yield* findRate(taxCode)) ?? 0);
     });
 
-    /** The rate of a tax code; fails with `InvalidState` when the code has no rate. */
     const requireTaxRate = Effect.fn("InvoiceStore.requireTaxRate")(function* (taxCode: string) {
-      const rows = yield* sql`
-          SELECT (attributes->>'ratePct')::float8 AS rate
-          FROM reference_codes WHERE kind = 'tax_code' AND code = ${taxCode}
-        `.pipe(readRates);
-      const rate = rows[0]?.rate ?? null;
+      const rate = yield* findRate(taxCode);
       if (rate === null) {
         return yield* invalidState(
           "TaxCode",
@@ -522,37 +484,34 @@ export class InvoiceStore extends Context.Service<InvoiceStore>()("rl-one/invoic
       return rate;
     });
 
-    /** Insert a header; returns the invoice id. */
     const insertHeader = Effect.fn("InvoiceStore.insertHeader")(function* (
       input: InvoiceHeaderInput,
     ) {
-      const createdBy = yield* actorId;
-      const rows = yield* sql`
+      const [made] = yield* sql`
           INSERT INTO invoices (invoice_no, type, customer_code, delivery_address_id, despatch_no,
                                 sales_order_no, credited_invoice_id, invoice_date, customer_po,
                                 narrative, currency_code, exchange_rate, goods_back,
                                 created_by, haulier, note_no, credit_ref, invoice_only,
                                 on_account, old_invoice_no, deposit_order_no)
           VALUES (${input.invoiceNo}, ${input.type}, ${input.customerCode},
-                  ${input.deliveryAddressId}, ${input.despatchNo}, ${input.salesOrderNo},
-                  ${input.creditedInvoiceId},
-                  coalesce(${input.invoiceDate}::date, current_date), ${input.customerPo},
+                  ${input.deliveryAddressId ?? null}, ${input.despatchNo ?? null},
+                  ${input.salesOrderNo ?? null}, ${input.creditedInvoiceId ?? null},
+                  coalesce(${input.invoiceDate ?? null}::date, current_date), ${input.customerPo},
                   ${input.narrative}, ${input.currencyCode},
                   ${input.currencyCode === "CAD" ? null : input.exchangeRate},
-                  ${input.goodsBack ?? null},
-                  ${createdBy},
+                  ${input.goodsBack ?? null}, ${yield* actorId},
                   ${input.haulier ?? ""}, ${input.noteNo ?? ""}, ${input.creditRef ?? ""},
                   ${input.invoiceOnly ?? true}, ${input.onAccount ?? false},
                   ${input.oldInvoiceNo ?? ""}, ${input.depositOrderNo ?? null})
           RETURNING id
         `.pipe(readIds);
-      return rows[0]!.id;
+      return made!.id;
     });
 
     const insertLine = Effect.fn("InvoiceStore.insertLine")(function* (input: InvoiceLineInput) {
       const plussage = input.plussagePct ?? 0;
       const discount = input.discountPct ?? 0;
-      const rows = yield* sql`
+      const [made] = yield* sql`
           INSERT INTO invoice_lines (invoice_id, line_no, sales_order_line_id, despatch_line_id,
                                      credited_line_id, sales_order_charge_id, part_id,
                                      description, quantity, price, price_unit_code, goods_value,
@@ -646,7 +605,7 @@ export class InvoiceStore extends Context.Service<InvoiceStore>()("rl-one/invoic
           ) g
           RETURNING id
         `.pipe(readIds);
-      return rows[0]!.id;
+      return made!.id;
     });
 
     const sumLines = (invoiceId: number) =>
@@ -659,9 +618,8 @@ export class InvoiceStore extends Context.Service<InvoiceStore>()("rl-one/invoic
         `.pipe(Effect.asVoid, Effect.orDie);
 
     /**
-     * Recompute goods, tax and total from the lines. A pending document's tax is worked out for
-     * each tax on its total first (`settleTax`); an issued one keeps its lines' tax, unless
-     * `retax` says an amendment changed what it charges.
+     * A pending document's tax is worked out on its total first (`settleTax`); an issued one keeps
+     * its lines' tax, unless `retax` says an amendment changed what it charges.
      */
     const refreshTotals = Effect.fn("InvoiceStore.refreshTotals")(function* (
       invoiceId: number,
@@ -675,8 +633,7 @@ export class InvoiceStore extends Context.Service<InvoiceStore>()("rl-one/invoic
     });
 
     /**
-     * Take the deposits of the orders a pending invoice bills off it, then recompute its totals.
-     * After anything that changes what a pending invoice bills (`applyDeposits.ts`).
+     * Then recomputes the totals. Goes after anything that changes what a pending invoice bills.
      */
     const applyDeposits = (invoiceId: number) =>
       settleTax(sql, invoiceId, { deposits: false }).pipe(
@@ -685,16 +642,20 @@ export class InvoiceStore extends Context.Service<InvoiceStore>()("rl-one/invoic
         Effect.withSpan("InvoiceStore.applyDeposits"),
       );
 
-    /** Lines with no tax code take the delivery address's or its province's, else the customer's. */
+    /** The delivery address's or its province's, else the customer's. */
+    const usualTaxCode = (invoice: LockedInvoice) =>
+      sql`
+        SELECT ship_to_tax_code(code, ${invoice.deliveryAddressId}) AS "taxCode"
+        FROM customers WHERE code = ${invoice.customerCode}
+      `.pipe(
+        readTaxCodes,
+        Effect.map(([row]) => row?.taxCode ?? null),
+      );
+
     const fillFromAccount = Effect.fn("InvoiceStore.fillFromAccount")(function* (
       invoice: LockedInvoice,
     ) {
-      const [account] = yield* sql`
-          SELECT ship_to_tax_code(c.code, ${invoice.deliveryAddressId}) AS "taxCode"
-          FROM customers c
-          WHERE c.code = ${invoice.customerCode}
-        `.pipe(readTaxCodes);
-      const taxCode = account?.taxCode ?? null;
+      const taxCode = yield* usualTaxCode(invoice);
       if (taxCode === null) {
         return yield* invalidState(
           "Invoice",
@@ -713,15 +674,10 @@ export class InvoiceStore extends Context.Service<InvoiceStore>()("rl-one/invoic
     });
 
     /**
-     * Before an invoice is issued: give each line with no tax code the tax code it should
-     * have had (the delivery address's or its province's, else the customer's) at that code's
-     * rate, and redo the totals. Fails with `InvalidState` naming the customer when neither has one, so an
-     * invoice never goes out at 0% by accident; an exempt customer has a zero-rated code.
-     * Credit note lines that credit an invoice line keep that line's tax.
-     *
-     * Also refuses, with `InvalidState`, a line whose tax code has no rate set (as codes
-     * imported from OrderlineBOX can arrive), and charges the rate on a line raised at 0%
-     * while its code had no rate, once the code has one.
+     * Before an invoice is issued: lines with no tax code take the usual one, and a line raised at
+     * 0% while its code had no rate is charged it. Refuses one with no code to give, or a code with
+     * no rate (OrderlineBOX's can be), so none goes out at 0% by accident: an exempt customer has a
+     * zero-rated code. A line that credits another keeps that line's tax.
      */
     const fillMissingTax = Effect.fn("InvoiceStore.fillMissingTax")(function* (
       invoice: LockedInvoice,
@@ -732,8 +688,6 @@ export class InvoiceStore extends Context.Service<InvoiceStore>()("rl-one/invoic
         `.pipe(readCounts);
       if (missing && missing.count > 0) yield* fillFromAccount(invoice);
 
-      // Every code charged must have a rate: a code with none (an OrderlineBOX code the
-      // import created without one) would bill 0% tax with no warning.
       const unrated = yield* sql`
           SELECT l.tax_code AS "taxCode",
                  string_agg(l.line_no::text, ', ' ORDER BY l.line_no) AS "lineNos"
@@ -751,7 +705,6 @@ export class InvoiceStore extends Context.Service<InvoiceStore>()("rl-one/invoic
           `Invoice ${invoice.invoiceNo} uses tax codes with no rate: ${list}. Set each code's rate on Setup > Codes (0 for a zero-rated code), then issue it again`,
         );
       }
-      // A line raised while its code had no rate was charged 0%: charge the code's rate now.
       const recharged = yield* sql`
           UPDATE invoice_lines l
           SET tax_rate_pct = (t.attributes->>'ratePct')::numeric,
@@ -765,7 +718,7 @@ export class InvoiceStore extends Context.Service<InvoiceStore>()("rl-one/invoic
       if (recharged.length > 0) yield* refreshTotals(invoice.id);
     });
 
-    /** Read and lock invoices by number; missing numbers are absent from the result. */
+    /** Numbers nobody has are left out. */
     const lockMany = (invoiceNos: ReadonlyArray<number>) =>
       invoiceNos.length === 0
         ? Effect.succeed([] as ReadonlyArray<LockedInvoice>)
@@ -782,25 +735,32 @@ export class InvoiceStore extends Context.Service<InvoiceStore>()("rl-one/invoic
             `.pipe(readLocked, Effect.withSpan("InvoiceStore.lockMany"));
 
     const lock = Effect.fn("InvoiceStore.lock")(function* (invoiceNo: number) {
-      const [row] = yield* lockMany([invoiceNo]);
-      if (!row) return yield* notFound("Invoice", invoiceNo);
-      return row;
+      return yield* lockMany([invoiceNo]).pipe(oneOr(notFound("Invoice", invoiceNo)));
     });
 
     const summaries = (invoiceNos: ReadonlyArray<number>) =>
       invoiceNos.length === 0
-        ? Effect.succeed([] as ReadonlyArray<InvoiceSummary>)
+        ? Effect.succeed<ReadonlyArray<InvoiceSummary>>([])
         : sql`${summarySelect} WHERE i.invoice_no IN ${sql.in(invoiceNos)} ORDER BY i.invoice_no`.pipe(
-            Effect.flatMap(decodeSummaries),
-            Effect.orDie,
+            readSummaries,
           );
 
-    /** The invoice, its lines, credit notes and printed addresses, in one statement. */
     const get = Effect.fn("InvoiceStore.get")(function* (invoiceNo: number) {
-      const [row] = yield* sql`
+      const {
+        lines: stored,
+        codes,
+        shipsTo,
+        usInvoiceOrigin,
+        usInvoiceMaker,
+        depositUsed,
+        depositUsedTax,
+        depositLeft,
+        depositUsedOn,
+        ...invoice
+      } = yield* sql`
           WITH h AS (SELECT id FROM invoices WHERE invoice_no = ${invoiceNo})
           SELECT ${sql.literal(SUMMARY_COLUMNS)},
-                 i.id, i.delivery_address_id AS "deliveryAddressId", i.narrative,
+                 i.delivery_address_id AS "deliveryAddressId", i.narrative,
                  (SELECT to_char(max(ia.amended_at) AT TIME ZONE ${BUSINESS_TIME_ZONE},
                                  'YYYY-MM-DD')
                   FROM invoice_amendments ia
@@ -867,126 +827,113 @@ export class InvoiceStore extends Context.Service<InvoiceStore>()("rl-one/invoic
           LEFT JOIN delivery_addresses da ON da.id = i.delivery_address_id
           LEFT JOIN despatch_notes d ON d.despatch_no = i.despatch_no
           WHERE i.id = h.id
-        `.pipe(Effect.orDie);
-      if (!row) return yield* notFound("Invoice", invoiceNo);
-      const [summary] = yield* decodeSummaries([row]).pipe(Effect.orDie);
-      const [extra] = yield* decodeExtras([row]).pipe(Effect.orDie);
-      const [printed] = yield* decodePrinted([row]).pipe(Effect.orDie);
-      const stored = yield* decodeJsonLines(row.lines);
-      // What the customs of the United States asks of an invoice; a credit note is not one.
-      const toUnitedStates = extra!.shipsTo === "US" && summary!.type === "invoice";
-      const lines = stored.map(({ originCountry, boughtIn, ...line }) => ({
-        ...line,
-        originMarks:
-          toUnitedStates && !line.isCharge && line.partId !== null
-            ? originMarks({ originCountry, boughtIn }, extra!)
-            : [],
-      }));
-      const creditNotes = yield* decodeJsonSummaries(row.creditNotes);
-      const codes = yield* decodeJsonCodes(row.codes);
-      const units = [...new Set(lines.map((l) => l.priceUnitCode))];
+        `.pipe(readDetails, oneOr(notFound("Invoice", invoiceNo)));
+      const isCredit = invoice.type === "credit_note";
+      const toUnitedStates = shipsTo === "US" && invoice.type === "invoice";
       const taxInfo = new Map<string, TaxCodeInfo>();
-      for (const row of codes) {
-        if (row.kind !== "tax_code") continue;
-        const attributes = yield* decodeTaxAttributes(row.attributes).pipe(
-          Effect.orElseSucceed(() => ({ ratePct: -1 })),
-        );
-        taxInfo.set(row.code, { code: row.code, description: row.description, attributes });
-      }
-      const priceUnits = units.map((code) => {
-        const row = codes.find((c) => c.kind === "unit" && c.code === code);
-        return {
+      for (const { kind, code, description, attributes } of codes) {
+        if (kind !== "tax_code") continue;
+        taxInfo.set(code, {
           code,
-          description: row?.description ?? code,
-          perValue: (row && priceUnitOf(row).perValue) ?? 1,
-        };
-      });
+          description,
+          attributes: yield* decodeTaxAttributes(attributes).pipe(
+            Effect.orElseSucceed(() => ({ ratePct: -1 })),
+          ),
+        });
+      }
+      const taxes = taxBreakdown(stored, taxInfo);
+      const { paymentTerms, grossWeight, stillages } = invoice;
       const detail: InvoiceDetail = {
-        ...summary!,
-        invoiceAddress: printed!.invoiceAddress,
-        deliveryAddress: printed!.deliveryAddress,
-        paymentTerms: printed!.paymentTerms,
-        dueOn:
-          summary!.type === "credit_note"
-            ? null
-            : (dueDate(printed!.paymentTerms, summary!.invoiceDate) as InvoiceDetail["dueOn"]),
-        customerTaxNumber: printed!.customerTaxNumber,
-        rep: printed!.rep,
-        taxes:
-          summary!.type === "credit_note"
-            ? printedBases(taxBreakdown(lines, taxInfo), lines.length)
-            : taxBreakdown(lines, taxInfo),
-        priceUnits,
-        deliveryAddressId: extra!.deliveryAddressId,
-        narrative: extra!.narrative,
-        amendedOn: extra!.amendedOn as InvoiceDetail["amendedOn"],
-        goodsBack: extra!.goodsBack,
-        replacesCreditNos: extra!.replacesCreditNos,
-        sends: extra!.sends,
+        ...invoice,
+        dueOn: isCredit
+          ? null
+          : (dueDate(paymentTerms, invoice.invoiceDate) as InvoiceDetail["dueOn"]),
+        taxes: isCredit ? printedBases(taxes, stored.length) : taxes,
+        priceUnits: [...new Set(stored.map((l) => l.priceUnitCode))].map((code) => {
+          const unit = codes.find((c) => c.kind === "unit" && c.code === code);
+          return {
+            code,
+            description: unit?.description ?? code,
+            perValue: (unit && priceUnitOf(unit).perValue) ?? 1,
+          };
+        }),
         deposit:
-          summary!.depositOrderNo === null
+          invoice.depositOrderNo === null
             ? null
             : {
-                used: extra!.depositUsed,
-                usedTax: extra!.depositUsedTax,
-                left: extra!.depositLeft,
-                usedOn: extra!.depositUsedOn,
+                used: depositUsed,
+                usedTax: depositUsedTax,
+                left: depositLeft,
+                usedOn: depositUsedOn,
               },
-        invoiceOnly: extra!.invoiceOnly,
-        haulier: extra!.haulier,
-        noteNo: extra!.noteNo,
-        creditRef: extra!.creditRef,
-        despatchedOn: extra!.despatchedOn as InvoiceDetail["despatchedOn"],
-        grossWeight: extra!.grossWeight,
-        netWeight: extra!.netWeight,
-        volume: extra!.volume,
-        stillages: extra!.stillages,
         weightPerPallet:
-          toUnitedStates && extra!.grossWeight !== null && (extra!.stillages ?? 0) > 0
-            ? Math.round((extra!.grossWeight / extra!.stillages!) * 10) / 10
+          toUnitedStates && grossWeight !== null && stillages !== null && stillages > 0
+            ? Math.round((grossWeight / stillages) * 10) / 10
             : null,
-        lines: lines.map(({ taxSplit, ...line }) => ({
+        lines: stored.map(({ originCountry, boughtIn, taxSplit, ...line }) => ({
           ...line,
+          originMarks:
+            toUnitedStates && !line.isCharge && line.partId !== null
+              ? originMarks({ originCountry, boughtIn }, { usInvoiceOrigin, usInvoiceMaker })
+              : [],
           taxParts: lineTaxParts({ ...line, taxSplit }, taxInfo).map((part) => ({
             name: part.name,
             taxValue: part.value,
           })),
         })),
-        creditNotes,
       };
       return detail;
     });
 
+    /** One the caller just saved. */
+    const saved = (invoiceNo: number) => get(invoiceNo).pipe(Effect.orDie);
+
+    /**
+     * `apply` to all of these invoices or none. Refuses the first, in the order given, that nobody
+     * has or `unfit` says something of.
+     */
+    const changeAll = <E, R>(
+      invoiceNos: ReadonlyArray<number>,
+      unfit: (invoice: LockedInvoice) => string | false,
+      apply: (locked: ReadonlyArray<LockedInvoice>) => Effect.Effect<void, E, R>,
+    ) => {
+      const unique = [...new Set(invoiceNos)];
+      return Effect.gen(function* () {
+        const locked = yield* lockMany(unique);
+        for (const invoiceNo of unique) {
+          const row = locked.find((l) => l.invoiceNo === invoiceNo);
+          if (!row) return yield* notFound("Invoice", invoiceNo);
+          const why = unfit(row);
+          if (why !== false) return yield* invalidState("Invoice", invoiceNo, why);
+        }
+        yield* apply(locked);
+      }).pipe(atomic(sql), Effect.andThen(summaries(unique)));
+    };
+
     const list = (input: ListInvoicesPayload): Effect.Effect<ReadonlyArray<InvoiceSummary>> => {
-      const filters = [
-        ...(input.customerCode === undefined ? [] : [sql`i.customer_code = ${input.customerCode}`]),
-        ...(input.type === undefined ? [] : [sql`i.type = ${input.type}`]),
-        ...(input.status === undefined ? [] : [sql`i.status = ${input.status}`]),
-        ...(input.from === undefined ? [] : [sql`i.invoice_date >= ${input.from}::date`]),
-        ...(input.to === undefined ? [] : [sql`i.invoice_date <= ${input.to}::date`]),
-        ...(input.salesOrderNo === undefined
-          ? []
-          : [
-              // A despatch of several orders has no single order on its header: match
-              // its lines too. A UNION, not an OR, so each arm can use its index.
-              sql`i.id IN (SELECT id FROM invoices WHERE sales_order_no = ${input.salesOrderNo}
-                             UNION
-                             SELECT ol.invoice_id FROM sales_order_lines sol
-                             JOIN invoice_lines ol ON ol.sales_order_line_id = sol.id
-                             WHERE sol.order_no = ${input.salesOrderNo}
-                             UNION
-                             SELECT id FROM invoices WHERE deposit_order_no = ${input.salesOrderNo})`,
-            ]),
-        ...(input.partId === undefined
-          ? []
-          : [
-              sql`EXISTS (SELECT 1 FROM invoice_lines pl
-                            WHERE pl.invoice_id = i.id AND pl.part_id = ${input.partId})`,
-            ]),
-        ...(input.notSent === true ? [sql.literal(NOT_SENT)] : []),
-        ...(input.fromInvoiceNo === undefined ? [] : [sql`i.invoice_no >= ${input.fromInvoiceNo}`]),
-        ...(input.toInvoiceNo === undefined ? [] : [sql`i.invoice_no <= ${input.toInvoiceNo}`]),
-      ];
+      const filters = given(
+        input.customerCode && sql`i.customer_code = ${input.customerCode}`,
+        input.type && sql`i.type = ${input.type}`,
+        input.status && sql`i.status = ${input.status}`,
+        input.from && sql`i.invoice_date >= ${input.from}::date`,
+        input.to && sql`i.invoice_date <= ${input.to}::date`,
+        // A despatch of several orders has none on its header, so its lines count too. A UNION, not
+        // an OR, so each arm can use its index.
+        input.salesOrderNo &&
+          sql`i.id IN (SELECT id FROM invoices WHERE sales_order_no = ${input.salesOrderNo}
+                       UNION
+                       SELECT ol.invoice_id FROM sales_order_lines sol
+                       JOIN invoice_lines ol ON ol.sales_order_line_id = sol.id
+                       WHERE sol.order_no = ${input.salesOrderNo}
+                       UNION
+                       SELECT id FROM invoices WHERE deposit_order_no = ${input.salesOrderNo})`,
+        input.partId &&
+          sql`EXISTS (SELECT 1 FROM invoice_lines pl
+                      WHERE pl.invoice_id = i.id AND pl.part_id = ${input.partId})`,
+        input.notSent && sql.literal(NOT_SENT),
+        input.fromInvoiceNo && sql`i.invoice_no >= ${input.fromInvoiceNo}`,
+        input.toInvoiceNo && sql`i.invoice_no <= ${input.toInvoiceNo}`,
+      );
       const order =
         input.order === "invoiceNo"
           ? sql`i.invoice_no`
@@ -996,7 +943,7 @@ export class InvoiceStore extends Context.Service<InvoiceStore>()("rl-one/invoic
           WHERE ${sql.and(filters)}
           ORDER BY ${order}
           LIMIT ${Math.min(input.limit ?? 100, 500)} OFFSET ${input.offset ?? 0}
-        `.pipe(Effect.flatMap(decodeSummaries), Effect.orDie, Effect.withSpan("InvoiceStore.list"));
+        `.pipe(readSummaries, Effect.withSpan("InvoiceStore.list"));
     };
 
     return {
@@ -1006,9 +953,12 @@ export class InvoiceStore extends Context.Service<InvoiceStore>()("rl-one/invoic
       insertLine,
       refreshTotals,
       applyDeposits,
+      usualTaxCode,
       fillMissingTax,
       lockMany,
       lock,
+      saved,
+      changeAll,
       summaries,
       get,
       list,

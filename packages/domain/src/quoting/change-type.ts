@@ -1,6 +1,6 @@
 import type { BoardSpec, QuoteMoveType, QuoteTypeId } from "../Quote.ts";
 import { defaultBoardSpec } from "./board.ts";
-import { dimsText, inchesText, intText, num, r2, r4 } from "./common.ts";
+import { dimsText, inchesText, intText, listIf, num, r2, r4 } from "./common.ts";
 import {
   isFreeTooling,
   MAX_ONE_TIME_CHARGES,
@@ -9,29 +9,29 @@ import {
 } from "./one-time.ts";
 import { MAX_PRICE_EXTRAS, PRICE_EXTRA_LABEL_MAX } from "./price-extras.ts";
 import { HAND_HOLES_EXTRA, withExtraTick } from "./rate-extras.ts";
+import { blankInUse, blanksUp } from "./types/boxes/geometry.ts";
 import {
   BOX_STYLES,
+  type BoxStyleId,
   boxDefaults,
   boxesRatesOf,
   DIE_CUTTERS,
   type DieCutter,
   type FlapStyle,
+  normalizeBoxes,
   strippedByHand,
 } from "./types/boxes.ts";
 import type { CustomBoardLine, CustomInputs, CustomOp, CustomWorkCentre } from "./types/custom.ts";
-import { customDieLayout, customRatesInUse } from "./types/custom.ts";
+import { customDieLayout, customRatesInUse, customSheetIsBlank } from "./types/custom.ts";
 import { boxMachineOfCentre } from "./types/custom-centres.ts";
 import type { BaseInputs, OneTimeInput, PriceExtra, QuotingContext } from "./types.ts";
 
 /**
- * Moving a Custom quote to the box type it really is (docs/quoting.md, "Changing a quote's
- * type"). The quote stays the same record, so its customer, title, notes, tooling, files and
- * comments stay with it; this maps what the engine reads. Whatever has a counterpart goes across,
- * and the rest is named, so a person sees it before they agree. Nothing is guessed: a figure the
- * quote does not have is left for them to fill in and is listed too.
+ * Moving a Custom quote to the box type it really is (docs/quoting.md, "Changing a quote's type").
+ * Whatever has no counterpart is named, so a person sees it before they agree, and a figure the
+ * quote does not have is listed, never guessed.
  */
 
-/** A Custom quote's styles that are a box type of their own, and the type. */
 const TYPE_OF_STYLE: Readonly<Record<string, QuoteMoveType>> = {
   Tray: "tray",
   RSC: "slotted",
@@ -41,7 +41,7 @@ const TYPE_OF_STYLE: Readonly<Record<string, QuoteMoveType>> = {
   "Die-cut": "diecut",
 };
 
-/** The Custom styles that belong under a quote type; none for the types nothing moves to. */
+/** Empty for the types nothing moves to. */
 export const customStylesOf = (type: QuoteTypeId): ReadonlyArray<string> =>
   Object.keys(TYPE_OF_STYLE).filter((style) => TYPE_OF_STYLE[style] === type);
 
@@ -54,7 +54,7 @@ const cutterOf = (op: CustomOp): DieCutter | null => {
   return isDieCutter(key) && key !== "jumbo" ? key : null;
 };
 
-/** It has a die, or a step on a die cutter: a tray made this way is priced as die cut. */
+/** A tray made on a die cutter is priced as die cut. */
 const isDieCutJob = (I: CustomInputs): boolean =>
   !!I.dieRef ||
   I.tooling.some((t) => oneTimeKind(t.desc) === "die") ||
@@ -64,17 +64,16 @@ const isDieCutJob = (I: CustomInputs): boolean =>
 const isTelescopic = (I: CustomInputs, title: string): boolean =>
   [title, ...I.board.map((ln) => ln.desc)].some((s) => /\btele(scop|\b)/i.test(s));
 
-/** The type a Custom quote's own words say it is; null when a person has to pick. */
+/** null when a person has to pick. */
 export const suggestedMove = (I: CustomInputs, title: string): QuoteMoveType | null => {
   const type = TYPE_OF_STYLE[I.style];
   if (type === undefined || isTelescopic(I, title)) return null;
   return isDieCutJob(I) ? "diecut" : type;
 };
 
-export interface QuoteTypeMove {
-  /** The new type's inputs, for its engine to normalize. */
+interface QuoteTypeMove {
   readonly inputs: Readonly<Record<string, unknown>>;
-  /** What the new type has no place for, each named. */
+  /** What the new type has no place for. */
   readonly lost: ReadonlyArray<string>;
   /** What came across as a starting figure, or not at all because the quote does not say. */
   readonly check: ReadonlyArray<string>;
@@ -99,9 +98,8 @@ const lineText = (ln: CustomBoardLine, ctx: QuotingContext): string =>
     .filter(Boolean)
     .join(", ") || "no details";
 
-/** Board price: the quote's own $/MSF, worked out from its $/sheet when that is what was typed. */
+/** Worked out from the $/sheet when that is what was typed. */
 const msfOf = (ln: CustomBoardLine, lost: Array<string>, check: Array<string>): number | null => {
-  // A board typed on the quote carries its own price.
   if (ln.board?.custom) return null;
   const perSheet = num(ln.costPerSheet);
   if (perSheet > 0) {
@@ -117,42 +115,82 @@ const msfOf = (ln: CustomBoardLine, lost: Array<string>, check: Array<string>): 
   return num(ln.msfOverride) > 0 ? num(ln.msfOverride) : null;
 };
 
-/** The sheet the first board line is cut from, as the new type keeps it. */
+/**
+ * The number out a kept sheet has on a box type, whose blank is a little other than the Custom one
+ * and never turns: as many as a stock sheet gives, or the number typed when the sheet gives that.
+ */
+const upOnBox = (
+  to: BoxStyleId,
+  ln: CustomBoardLine,
+  up: number,
+  raw: BaseInputs & Record<string, unknown>,
+  ctx: QuotingContext,
+  check: Array<string>,
+): number => {
+  const R = boxesRatesOf(ctx);
+  const box = normalizeBoxes(to, raw, R, ctx);
+  // The size is asked for when one is missing.
+  if (!(box.L > 0 && box.W > 0 && box.D > 0)) return up;
+  const gives = blanksUp(blankInUse(box, R), ln.sheetW, ln.sheetL);
+  const size = dimsText(ln.sheetW, ln.sheetL);
+  if (gives === 0) {
+    check.push(`The new type's blank doesn't fit on the ${size} sheet: choose another sheet.`);
+    return up;
+  }
+  const now = ln.stock ? gives : Math.min(up, gives);
+  if (now !== up) {
+    check.push(`The ${size} sheet is now ${intText(now)} out, not ${intText(up)}.`);
+  }
+  return now;
+};
+
+/** The sheet the first board line is cut from, as the new type keeps it; `raw` is the rest of it. */
 const sheetPart = (
   to: QuoteMoveType,
   I: CustomInputs,
   ln: CustomBoardLine | undefined,
   sizes: Sizes,
+  raw: BaseInputs & Record<string, unknown>,
   ctx: QuotingContext,
+  check: Array<string>,
 ): Readonly<Record<string, unknown>> => {
   if (!ln || !(ln.sheetW > 0 && ln.sheetL > 0)) return {};
+  // These work out a blank of their own, which a sheet made to the Custom one may be too small for.
+  const ownBlank = !BOX_STYLES[to].padSheet || sizes.dcShape === "rotray";
+  if (ownBlank && ln === I.board[0] && customSheetIsBlank(I)) {
+    check.push(
+      `The sheet was only the blank's size, ${dimsText(ln.sheetW, ln.sheetL)}: it is now the size the new type works out.`,
+    );
+    return {};
+  }
   const up = Math.max(1, Math.round(ln.outs) || 1);
   const sheet = { auto: false, sheetW: ln.sheetW, sheetL: ln.sheetL, up };
+  const stockSheet = { mode: "stock", stockW: ln.sheetW, stockL: ln.sheetL };
   if (!BOX_STYLES[to].padSheet) {
-    return { orderSheets: [{ ...sheet, ...(ln.stock ? { stock: true } : {}) }] };
+    return {
+      orderSheets: [
+        {
+          ...sheet,
+          up: upOnBox(to, ln, up, raw, ctx, check),
+          ...(ln.stock ? { stock: true } : {}),
+        },
+      ],
+    };
   }
-  // The number out, finished size and trim, for flat work cut on the quote's own blank.
   const die = sizes.dcShape === "flat" && ln === I.board[0] ? customDieLayout(I) : null;
   if (die && ln.dieSheet) {
     // A Custom quote leaves no gutter between pieces. Where the Boxes rates do, the die keeps the
     // finished size it was quoted at.
     const keep = boxesRatesOf(ctx).dcGutter > 0 && die.out > 1;
     return {
-      padSheet: ln.stock
-        ? { mode: "stock", stockW: ln.sheetW, stockL: ln.sheetL }
-        : { mode: "custom" },
+      padSheet: ln.stock ? stockSheet : { mode: "custom" },
       dieSheet: {
         ...ln.dieSheet,
         ...(keep ? { finishedW: die.finishedW, finishedL: die.finishedL } : {}),
       },
     };
   }
-  return {
-    orderSheets: [sheet],
-    padSheet: ln.stock
-      ? { mode: "stock", stockW: ln.sheetW, stockL: ln.sheetL }
-      : { mode: "manual" },
-  };
+  return { orderSheets: [sheet], padSheet: ln.stock ? stockSheet : { mode: "manual" } };
 };
 
 interface Sizes {
@@ -162,7 +200,7 @@ interface Sizes {
   readonly dcShape?: "flat" | "rotray";
 }
 
-/** The size in the new type's terms: inside sizes for a box or tray, the piece for flat work. */
+/** Inside sizes for a box or tray, the piece for flat work. */
 const sizesOf = (
   to: QuoteMoveType,
   I: CustomInputs,
@@ -171,16 +209,21 @@ const sizesOf = (
 ): Sizes => {
   const { L, W, D } = I.dims;
   const inside = L > 0 && W > 0;
-  const blankText = I.blank ? `Blank ${inchesText(I.blank.w)} × ${inchesText(I.blank.l)}` : "";
   const loseBlank = () => {
-    if (I.blank) lost.push(`${blankText}: the new type works out its own from the size`);
+    if (!I.blank) return;
+    const size = `${inchesText(I.blank.w)} × ${inchesText(I.blank.l)}`;
+    lost.push(`Blank ${size}: the new type works out its own from the size`);
   };
+  const loseInside = () =>
+    lost.push(
+      `Inside size ${dimsText(...[L, W, D].filter((x) => x > 0))}: flat work is priced on its blank`,
+    );
   if (to === "tray" || to === "slotted") {
     loseBlank();
     const missing = [
-      ...(L > 0 ? [] : ["length"]),
-      ...(W > 0 ? [] : ["width"]),
-      ...(D > 0 ? [] : ["depth"]),
+      ...listIf(!(L > 0), "length"),
+      ...listIf(!(W > 0), "width"),
+      ...listIf(!(D > 0), "depth"),
     ];
     if (missing.length > 0) check.push(`Enter the ${missing.join(", ")}: the quote has none.`);
     return { L, W, D };
@@ -192,25 +235,22 @@ const sizesOf = (
   }
   const shape = to === "diecut" ? { dcShape: "flat" as const } : {};
   const flat = inside && !(D > 0);
-  const insideText = inside ? `Inside size ${dimsText(...[L, W, D].filter((x) => x > 0))}` : "";
   if (to === "pad" && inside) {
     loseBlank();
     if (D > 0) lost.push(`Depth ${inchesText(D)}`);
     return { L, W, D: 0 };
   }
   if (I.blank) {
-    if (inside && !(flat && L === I.blank.l && W === I.blank.w)) {
-      lost.push(`${insideText}: flat work is priced on its blank`);
-    }
+    if (inside && !(flat && L === I.blank.l && W === I.blank.w)) loseInside();
     return { L: I.blank.l, W: I.blank.w, D: 0, ...shape };
   }
   if (flat) return { L, W, D: 0, ...shape };
-  if (inside) lost.push(`${insideText}: flat work is priced on its blank`);
+  if (inside) loseInside();
   check.push("Enter the blank size from the CAD: the quote has none.");
   return { L: 0, W: 0, D: 0, ...shape };
 };
 
-/** The machines the operations run on that the new type ticks, and the steps it cannot take. */
+/** The machines the new type ticks, and the steps it cannot take. */
 const machinesOf = (
   to: QuoteMoveType,
   I: CustomInputs,
@@ -225,7 +265,7 @@ const machinesOf = (
   const takes = (key: string) =>
     offered.includes(key) ||
     (to === "diecut" && isDieCutter(key) && !(key === "jumbo" && cutElsewhere));
-  /** The box machine a work centre is: by its key, else the one on the same RL One machine. */
+  /** By its key, else the one on the same RL One machine. */
   const boxKeyOf = (centre: CustomWorkCentre | undefined, key: string): string | null => {
     const direct = key === "wc_stitch" ? "stapling" : boxMachineOfCentre(key);
     if (direct !== null) return takes(direct) ? direct : null;
@@ -271,7 +311,6 @@ const machineLabels = (machines: Readonly<Record<string, boolean>>, ctx: Quoting
     .machines.filter((m) => machines[m.key])
     .map((m) => m.label);
 
-/** Tooling and extras as the charges and extras every quote type takes. */
 const chargesOf = (
   to: QuoteMoveType,
   I: CustomInputs,
@@ -288,6 +327,10 @@ const chargesOf = (
     ...(t.toConfirm ? { toConfirm: true as const } : {}),
     ...(t.status ? { status: t.status } : {}),
   });
+  const addOneTime = (charge: OneTimeInput, name: string) => {
+    if (oneTime.length < MAX_ONE_TIME_CHARGES) oneTime.push(charge);
+    else lost.push(name);
+  };
   const addExtra = (extra: PriceExtra, name: string) => {
     if (extras.length < MAX_PRICE_EXTRAS && extra.cost >= 0) {
       extras.push({ ...extra, label: extra.label.slice(0, PRICE_EXTRA_LABEL_MAX) });
@@ -297,12 +340,15 @@ const chargesOf = (
     const label = t.desc.trim() || "Tooling";
     if (!(t.cost > 0) && !t.toConfirm && !t.status && !t.desc.trim()) continue;
     if (t.billing === "separate") {
-      // The quote's die number is the die's, the new one charged for as much as one on file.
+      // A new die is charged for as much as one on file.
       if (to === "diecut" && oneTimeKind(label) === "die" && die === null) {
         die = { cost: t.cost, number: I.dieRef ?? "", ...says(t) };
-      } else if (oneTime.length < MAX_ONE_TIME_CHARGES) {
-        oneTime.push({ label: label.slice(0, ONE_TIME_LABEL_MAX), amount: t.cost, ...says(t) });
-      } else lost.push(`Tooling: ${label}, ${money(t.cost)}`);
+      } else {
+        addOneTime(
+          { label: label.slice(0, ONE_TIME_LABEL_MAX), amount: t.cost, ...says(t) },
+          `Tooling: ${label}, ${money(t.cost)}`,
+        );
+      }
     } else if (isFreeTooling(t.status) || !(t.cost > 0)) {
       lost.push(`Tooling: ${label}, nothing charged`);
     } else if (t.billing === "amortize") {
@@ -329,30 +375,27 @@ const chargesOf = (
   if (I.freight.cost > 0) {
     if (I.freight.billing === "include") {
       addExtra(
-        {
-          kind: "outside",
-          label: "Freight",
-          cost: I.freight.cost,
-          per: "order",
-          markup: false,
-        },
+        { kind: "outside", label: "Freight", cost: I.freight.cost, per: "order", markup: false },
         `Freight in the price, ${money(I.freight.cost)}`,
       );
-    } else if (oneTime.length < MAX_ONE_TIME_CHARGES) {
+    } else {
       // Its own words make it a freight charge on the order, as it is on a Custom quote.
-      oneTime.push({ label: "Freight, per delivery", amount: I.freight.cost });
-    } else lost.push(`Freight billed separately, ${money(I.freight.cost)} per delivery`);
+      addOneTime(
+        { label: "Freight, per delivery", amount: I.freight.cost },
+        `Freight billed separately, ${money(I.freight.cost)} per delivery`,
+      );
+    }
   }
   return { die, oneTimeCharges: oneTime, priceExtras: extras };
 };
 
-/** What the first board line says the board is, for a line whose board nobody picked. */
+/** For a line whose board nobody picked. */
 const startingBoard = (ln: CustomBoardLine | undefined): BoardSpec =>
   defaultBoardSpec(/\bDW\b|\bdouble/i.test(ln?.desc ?? "") ? "DW" : "SW");
 
 /**
- * A Custom quote's inputs as `to`'s. `columns` are the breaks it is priced at now: the quote goes
- * across by quantity, so the prices typed on them (which follow the quantity) stay where they are.
+ * `columns` are the breaks it is priced at now: the quote goes across by quantity, so the prices
+ * typed on them stay where they are.
  */
 export const moveCustomQuote = (
   I: CustomInputs,
@@ -364,7 +407,6 @@ export const moveCustomQuote = (
   const lost: Array<string> = [];
   const check: Array<string> = [];
   const R = customRatesInUse(ctx);
-  // The fields every quote type has go across as they are; the rest are mapped one by one.
   const {
     columns: _columns,
     style,
@@ -401,9 +443,8 @@ export const moveCustomQuote = (
 
   const sizes = sizesOf(to, I, lost, check);
 
-  // Board: the first line that says anything; the new type is one board.
-  const lines = board.filter((ln) => !isEmptyLine(ln));
-  const [first, ...more] = lines;
+  // The first line that says anything: the new type is one board.
+  const [first, ...more] = board.filter((ln) => !isEmptyLine(ln));
   const picked = first?.board ?? startingBoard(first);
   if (!first?.board) {
     check.push(
@@ -416,7 +457,7 @@ export const moveCustomQuote = (
   for (const ln of more) lost.push(`Board line: ${lineText(ln, ctx)}`);
   const msfOverride = first ? msfOf(first, lost, check) : null;
 
-  // Machines: those the operations run on, else the ones a new quote of the type starts with.
+  // Without any from the operations, those a new quote of the type starts with.
   const { machines, cutter } = machinesOf(to, I, ctx, lost);
   const prints = print !== undefined;
   if (to === "diecut") {
@@ -454,10 +495,9 @@ export const moveCustomQuote = (
   if (overheadPct !== null) lost.push(`Overhead of ${overheadPct}% on labour`);
 
   const gpByQty = Object.fromEntries(
-    breaks.flatMap((c): ReadonlyArray<readonly [string, number]> => {
-      const gp = gpByCol?.[c.key];
-      return gp === undefined ? [] : [[`q${Math.round(c.qty)}`, gp]];
-    }),
+    breaks
+      .map((c) => [`q${Math.round(c.qty)}`, gpByCol?.[c.key]])
+      .filter(([, gp]) => gp !== undefined),
   );
   const flaps: FlapStyle = style === "HSC" || style === "FOL" ? style : "RSC";
 
@@ -474,7 +514,6 @@ export const moveCustomQuote = (
     ...(to === "slotted" ? { flaps } : {}),
     board: picked,
     msfOverride,
-    ...sheetPart(to, I, first, sizes, ctx),
     machines,
     ...(prints ? { print: { colours: print.inks.length, inks: print.inks } } : {}),
     ...(to === "diecut" ? { dcMachine, dcPrinted, die: die ?? { cost: 0, number: "" } } : {}),
@@ -482,9 +521,8 @@ export const moveCustomQuote = (
     ...(charges.oneTimeCharges.length > 0 ? { oneTimeCharges: charges.oneTimeCharges } : {}),
     ...(charges.priceExtras.length > 0 ? { priceExtras: charges.priceExtras } : {}),
   };
-  // Each type keeps its ticked extras in its own place.
   const ticks = new Set([...(rateExtras ?? []), ...(handHoles ? [HAND_HOLES_EXTRA] : [])]);
-  let inputs = raw;
+  let inputs: typeof raw = { ...raw, ...sheetPart(to, I, first, sizes, raw, ctx, check) };
   for (const key of ticks) inputs = withExtraTick(to, inputs, key, true);
   if (
     ticks.has(HAND_HOLES_EXTRA) &&

@@ -8,11 +8,7 @@ import { cn } from "@/lib/utils";
 import { toOrderCountsAtom } from "@/rpc/queues";
 import { type ToOrderTab, toOrderTabLinks, toOrderTabsFor } from "./to-order-links";
 
-/**
- * The "To order" page's tab row (Trello card 117), at the top of each screen that is one of its
- * tabs: Board, Stock sheets, Rolls, Ink, Tooling and POs not sent, each with how many things
- * wait on it. A user sees only the tabs whose screens they could open before.
- */
+/** The "To order" page's tab row (Trello card 117), at the top of each screen that is a tab of it. */
 export function ToOrderTabs({ current }: { readonly current: ToOrderTab }) {
   const { user } = useAccess();
   const tabs = toOrderTabsFor(user.permissions);
@@ -36,7 +32,6 @@ export function ToOrderTabs({ current }: { readonly current: ToOrderTab }) {
   );
 }
 
-/** How many things wait on a tab, as its "Waiting on you" tile counts them. */
 function TabCount({ tab }: { readonly tab: ToOrderTab }) {
   const result = useAtomValue(toOrderCountsAtom);
   if (!AsyncResult.isSuccess(result)) return null;

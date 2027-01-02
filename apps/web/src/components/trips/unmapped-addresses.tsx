@@ -1,4 +1,4 @@
-import { useAtomSet, useAtomValue } from "@effect/atom-react";
+import { useAtomValue } from "@effect/atom-react";
 import {
   addressText,
   type CustomerCode,
@@ -7,7 +7,6 @@ import {
   type TripStop,
   type UnmappedPlace,
 } from "@rl-one/domain";
-import * as Exit from "effect/Exit";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
 import { useState } from "react";
 import { toast } from "sonner";
@@ -17,14 +16,15 @@ import { Refusal } from "@/components/refusal";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { useAccess } from "@/lib/access";
-import { describeExit } from "@/lib/errors";
 import { formatDate } from "@/lib/format";
+import { useSave } from "@/lib/use-save";
 import {
   customersListKey,
   updateCustomerMutation,
   updateDeliveryAddressMutation,
 } from "@/rpc/customers";
 import { tripsKey, unmappedPlacesAtom } from "@/rpc/trips";
+import { counted } from "./trip-rows";
 
 /** An address RL One has no place for, and how it is named. */
 type Unplaced = Pick<TripStop, "customerCode" | "customerName" | "deliverTo"> & {
@@ -36,11 +36,7 @@ const keyOf = (place: Unplaced) => `${place.customerCode}|${place.deliveryAddres
 const HOW =
   "Look each up on Google Maps, copy the link from the address bar once the place is open, and paste it here. It is kept on the address for next time.";
 
-/**
- * The addresses a plan leaves out because RL One doesn't know where they are, each once: how many,
- * a link that looks the address up on Google Maps, and the box to paste the place back into. It is
- * kept on the address, so it is asked once. RL One calls no map service itself (docs/transport.md).
- */
+/** RL One calls no map service itself (docs/transport.md): staff paste each place in. */
 export function UnmappedStops({
   stops,
   all,
@@ -53,7 +49,6 @@ export function UnmappedStops({
 }) {
   const places = [...new Map(stops.map((s) => [keyOf(s), s] as const))];
   if (places.length === 0) return null;
-  const bols = stops.length === 1 ? "1 BOL" : `${stops.length} BOLs`;
   return (
     <section
       aria-label="Not on the map"
@@ -63,7 +58,10 @@ export function UnmappedStops({
         {places.length === 1
           ? "1 address has no place on the map"
           : `${places.length} addresses have no place on the map`}
-        , so {all ? "nothing can be planned to them" : `${bols} can't be planned`}
+        , so{" "}
+        {all
+          ? "nothing can be planned to them"
+          : `${counted(stops.length, "BOL")} can't be planned`}
       </p>
       <p className="mt-1 text-xs">{HOW}</p>
       <ul className="mt-2 space-y-2.5">
@@ -75,22 +73,17 @@ export function UnmappedStops({
   );
 }
 
-/** How many of the list show before "Show all". */
 const FIRST = 5;
-
-const count = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
 
 /** What is to go there: "2 BOLs and 1 order line, next 12/11/26". */
 const waitingText = (place: UnmappedPlace) =>
   `${[
-    ...(place.bols > 0 ? [count(place.bols, "BOL", "BOLs")] : []),
-    ...(place.orderLines > 0 ? [count(place.orderLines, "order line", "order lines")] : []),
-  ].join(" and ")}, next ${formatDate(place.nextOn)}`;
+    place.bols > 0 && counted(place.bols, "BOL"),
+    place.orderLines > 0 && counted(place.orderLines, "order line"),
+  ]
+    .filter(Boolean)
+    .join(" and ")}, next ${formatDate(place.nextOn)}`;
 
-/**
- * Every address with something to deliver on our trucks and no place on the map, whatever day it
- * is for, so it can be placed before the day is planned (docs/transport.md, "Locations").
- */
 export function UnmappedPlaces() {
   const places = AsyncResult.getOrElse(useAtomValue(unmappedPlacesAtom), () => []);
   const [all, setAll] = useState(false);
@@ -99,7 +92,7 @@ export function UnmappedPlaces() {
   return (
     <details className="bg-card shadow-card rounded-xl p-4 text-sm">
       <summary className="cursor-pointer font-medium">
-        {count(places.length, "address", "addresses")} not on the map
+        {`${places.length} ${places.length === 1 ? "address" : "addresses"}`} not on the map
       </summary>
       <p className="text-muted-foreground mt-2">
         Goods are to go there on our trucks, but a trip there has no times and Plan the day leaves
@@ -126,9 +119,7 @@ export function UnmappedPlaces() {
   );
 }
 
-function saveProblem<A, E>(exit: Exit.Exit<A, E>): string | null {
-  return Exit.isSuccess(exit) ? null : (describeExit(exit) ?? "Could not save the place");
-}
+const PLACE_KEYS = [tripsKey, customersListKey];
 
 function UnmappedAddress({
   place,
@@ -136,53 +127,34 @@ function UnmappedAddress({
   onSaved,
 }: {
   readonly place: Unplaced;
-  /** What is to go there. */
   readonly waiting?: string;
   readonly onSaved: () => void;
 }) {
   const { canCall } = useAccess();
-  const saveAddress = useAtomSet(updateDeliveryAddressMutation, { mode: "promiseExit" });
-  const saveAccount = useAtomSet(updateCustomerMutation, { mode: "promiseExit" });
+  const address = useSave(updateDeliveryAddressMutation, PLACE_KEYS);
+  const account = useSave(updateCustomerMutation, PLACE_KEYS);
+  const { deliveryAddressId: id, customerCode } = place;
   const [text, setText] = useState("");
-  const [error, setError] = useState<string | null>(null);
-  const [busy, setBusy] = useState(false);
   const name = place.deliverTo.name || place.customerName;
-  const address = addressText(place.deliverTo);
+  const at = addressText(place.deliverTo);
   const save = async () => {
     const location = parseLocation(text);
-    if (location === null) {
-      setError(locationHelp(text));
-      return;
-    }
-    setBusy(true);
-    setError(null);
-    const reactivityKeys = [tripsKey, customersListKey];
-    const problem =
-      place.deliveryAddressId == null
-        ? saveProblem(
-            await saveAccount({
-              payload: { code: place.customerCode as CustomerCode, location },
-              reactivityKeys,
-            }),
-          )
-        : saveProblem(
-            await saveAddress({
-              payload: { id: place.deliveryAddressId, location },
-              reactivityKeys,
-            }),
-          );
-    setBusy(false);
-    if (problem === null) onSaved();
-    else setError(problem);
+    if (location === null) return address.refuse(locationHelp(text));
+    address.refuse(null);
+    const saved =
+      id == null
+        ? await account.run({ code: customerCode as CustomerCode, location })
+        : await address.run({ id, location });
+    if (saved) onSaved();
   };
   return (
     <li className="space-y-1">
       <div className="flex flex-wrap items-baseline gap-x-2">
         <span className="font-medium">{name}</span>
-        <span className="text-xs">{address || "no address on file"}</span>
-        {address && (
+        <span className="text-xs">{at || "no address on file"}</span>
+        {at && (
           <a
-            href={mapsSearchUrl(address)}
+            href={mapsSearchUrl(at)}
             target="_blank"
             rel="noreferrer"
             className="text-xs underline underline-offset-2"
@@ -193,7 +165,7 @@ function UnmappedAddress({
         )}
         {waiting && <span className="text-muted-foreground text-xs">{waiting}</span>}
       </div>
-      {canCall(place.deliveryAddressId == null ? "updateCustomer" : "updateDeliveryAddress") && (
+      {canCall(id == null ? "updateCustomer" : "updateDeliveryAddress") && (
         <form className="flex gap-2" onSubmit={submits(save)}>
           <Input
             aria-label={`Place on the map for ${name}`}
@@ -202,12 +174,17 @@ function UnmappedAddress({
             value={text}
             onChange={(e) => setText(e.target.value)}
           />
-          <Button type="submit" size="sm" variant="outline" disabled={busy || text.trim() === ""}>
+          <Button
+            type="submit"
+            size="sm"
+            variant="outline"
+            disabled={address.busy || account.busy || text.trim() === ""}
+          >
             Save
           </Button>
         </form>
       )}
-      <Refusal message={error} plain className="text-xs" />
+      <Refusal message={address.error ?? account.error} plain className="text-xs" />
     </li>
   );
 }

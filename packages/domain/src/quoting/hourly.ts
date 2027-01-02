@@ -1,15 +1,11 @@
-import { marginOf, num, numOr } from "./common.ts";
+import { isRecord, marginOf, num, numOr } from "./common.ts";
 import type { BaseInputs, CalcColumn, CalcRow, QuoteEngine } from "./types.ts";
 
 /**
  * What a break earns an hour, and a price from a target (docs/quoting.md, "Price an hour"): the
- * price less what is bought for the job, over the hours it takes. A target sets the price instead
- * of the margin: what is bought, at cost, plus the target for the hours.
+ * price less what is bought for the job, over the hours it takes.
  */
 export const MAX_TARGET_HOURLY = 10_000;
-
-const isRecord = (v: unknown): v is Record<string, unknown> =>
-  typeof v === "object" && v !== null && !Array.isArray(v);
 
 const RATE_ROW: CalcRow = {
   key: "perHour",
@@ -18,7 +14,7 @@ const RATE_ROW: CalcRow = {
   hint: "The price less board and what is bought in, over the labour hours",
 };
 
-/** `engine` with a $ an hour on each break; `boughtOf` is what is bought for one piece. */
+/** `boughtOf` is what is bought for one piece. */
 export const withHourlyRate = <I extends BaseInputs>(
   engine: QuoteEngine<I>,
   boughtOf: (col: CalcColumn, inputs: I) => number,
@@ -66,11 +62,7 @@ export const withHourlyRate = <I extends BaseInputs>(
       if (!columns.some((c) => c.values.perHour !== undefined)) return result;
       const target = num(inputs.targetHourly);
       const at = result.rows.findIndex((r) => r.key === "labourHrs");
-      const rows = [
-        ...result.rows.slice(0, at < 0 ? undefined : at + 1),
-        RATE_ROW,
-        ...(at < 0 ? [] : result.rows.slice(at + 1)),
-      ];
+      const rows = result.rows.toSpliced(at < 0 ? result.rows.length : at + 1, 0, RATE_ROW);
       if (!(target > 0)) return { ...result, columns, rows };
       return {
         ...result,

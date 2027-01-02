@@ -17,11 +17,9 @@ import { fillColumn, OneLine } from "@/components/one-line";
 import { Page, Section } from "@/components/page";
 import { FollowUpList } from "@/components/purchasing/follow-ups";
 import { MatchInvoiceStep } from "@/components/purchasing/match-invoice";
-
 import { useCanCancelReceipt } from "@/components/purchasing/po-meta";
 import { ReturnCreditDialog } from "@/components/purchasing/return-credit-dialog";
 import { owesCredit, ReturnCreditAction } from "@/components/purchasing/supplier-credit";
-
 import { SupplierReturnList } from "@/components/purchasing/supplier-returns";
 import { DetailPageSkeleton, ErrorMessage, QueryView } from "@/components/query-view";
 import { SheetPartLink } from "@/components/stock/sheet-part-link";
@@ -108,17 +106,13 @@ function ReturnLineAction({
         line={line}
         open={open}
         onOpenChange={setOpen}
-        onReturned={(ret) => {
-          if (canCredit && owesCredit(ret)) setToCredit(ret);
-        }}
+        onReturned={(ret) => canCredit && owesCredit(ret) && setToCredit(ret)}
       />
       {toCredit && (
         <ReturnCreditDialog
           ret={toCredit}
           open
-          onOpenChange={(next) => {
-            if (!next) setToCredit(null);
-          }}
+          onOpenChange={(next) => !next && setToCredit(null)}
         />
       )}
     </>

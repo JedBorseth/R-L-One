@@ -18,6 +18,7 @@ import { useAccess } from "@/lib/access";
 import { describeCause } from "@/lib/errors";
 import { addDays, date, formatNumber } from "@/lib/format";
 import { useToday } from "@/lib/today";
+import { useTouchScreen } from "@/lib/touch-screen";
 import { deliveryUnit } from "@/lib/units";
 import { expectedDeliveriesAtom } from "@/rpc/expected-deliveries";
 import {
@@ -38,6 +39,7 @@ import { ReceiveButton } from "./receive-button";
  * each line; nobody changes an ETA here.
  */
 export function ForkliftScreen() {
+  useTouchScreen();
   const access = useAccess();
   const canReceive = access.can("goods.receive") && access.canCall("getPurchaseOrder");
   const today = useToday();
@@ -60,9 +62,9 @@ export function ForkliftScreen() {
     <main className="bg-background min-h-dvh p-4 text-lg sm:p-6">
       <header className="mb-4 flex flex-wrap items-center gap-3">
         <Button variant="outline" size="lg" asChild>
-          <Link to="/expected-deliveries">
+          {/* The arrow alone, which a message beside it does not cover. */}
+          <Link to="/expected-deliveries" aria-label="Back">
             <ArrowLeftIcon />
-            Back
           </Link>
         </Button>
         <h1 className="text-2xl font-semibold sm:text-3xl">Deliveries coming in</h1>
