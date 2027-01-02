@@ -7,10 +7,11 @@ import { type QuoteHandlerFns, todo } from "../src/quoting/handler-types.ts";
 import { IncreasesLive, increasesHandlers } from "../src/quoting/increases-handlers.ts";
 import { OrderEntryHandlers, SalesOrderHandlers } from "../src/sales/handlers.ts";
 import { SpecHandlers } from "../src/specs/handlers.ts";
+import { setUsdSell } from "./office-records.ts";
+import { newItem, newSpec, orderItem } from "./records.ts";
 import {
   asRoles,
   day,
-  fixtures,
   layer,
   refusedAs,
   rpc,
@@ -46,15 +47,16 @@ const IncreaseHandlers = QuoteRpcs.toLayer(
 const BEFORE = day("2021-05-31");
 const EFFECTIVE = day("2021-06-01");
 const LATER = day("2021-09-01");
-const DUE = day("2034-07-15");
 
 /** A customer with an approved spec: breaks 500 at 2.00 and 1000 at 1.50 each. */
-const setup = Effect.gen(function* () {
-  const customerCode = yield* fixtures.customer(zz("C"), { name: "ZZ Selling" });
-  const machine = yield* fixtures.machine();
-  const spec = yield* fixtures.spec(customerCode, { machines: [machine] });
-  return { customerCode, ...spec };
-});
+const setup = Effect.suspend(() => newItem({ machines: 1, customer: { name: "ZZ Selling" } }));
+
+/** Orders so many of an item, and gives the order's line. */
+const ordered = (
+  specNo: string,
+  quantity: number,
+  more: Partial<Parameters<typeof rpc.createOrderFromSpec>[0]> = {},
+) => orderItem(specNo, { quantity, ...more }).pipe(Effect.map(({ line }) => line));
 
 /** A made-up book with the shape every book has. */
 const validBook = {
@@ -87,23 +89,17 @@ const draftIncrease = (customerCode: string, pct: number, effectiveDate: IsoDate
   });
 
 const bandPrices = (customerCode: string) =>
-  Effect.gen(function* () {
-    const rows = yield* sql<{ fromQty: number; price: number }>`
-      SELECT b.from_qty AS "fromQty", b.price_each::float8 AS price
-      FROM customer_prices cp JOIN customer_price_bands b ON b.customer_price_id = cp.id
-      WHERE cp.customer_code = ${customerCode} ORDER BY b.from_qty
-    `;
-    return rows.map((r) => [r.fromQty, r.price]);
-  }).pipe(Effect.orDie);
+  sql<{ fromQty: number; price: number }>`
+    SELECT b.from_qty AS "fromQty", b.price_each::float8 AS price
+    FROM customer_prices cp JOIN customer_price_bands b ON b.customer_price_id = cp.id
+    WHERE cp.customer_code = ${customerCode} ORDER BY b.from_qty
+  `.pipe(Effect.map((rows) => rows.map((r) => [r.fromQty, r.price])));
 
 const breakPrices = (specVersionId: number) =>
-  Effect.gen(function* () {
-    const rows = yield* sql<{ price: number }>`
-      SELECT price_each::float8 AS price FROM spec_qty_breaks
-      WHERE spec_version_id = ${specVersionId} ORDER BY seq
-    `;
-    return rows.map((r) => r.price);
-  }).pipe(Effect.orDie);
+  sql<{ price: number }>`
+    SELECT price_each::float8 AS price FROM spec_qty_breaks
+    WHERE spec_version_id = ${specVersionId} ORDER BY seq
+  `.pipe(Effect.map((rows) => rows.map((r) => r.price)));
 
 layer(
   testLayer(Layer.mergeAll(SalesOrderHandlers, OrderEntryHandlers, SpecHandlers, IncreaseHandlers)),
@@ -111,38 +107,23 @@ layer(
   it("prices first orders and repeats alike from the breaks, until staff agree a price list (Q2)", function* () {
     const { customerCode, specNo, specVersionId } = yield* setup;
 
-    const first = yield* rpc.createOrderFromSpec({
-      specNo,
-      quantity: 1000,
-      dueOn: DUE,
-      orderDate: BEFORE,
-    });
-    expect(first.line).toMatchObject({ price: 1.5, priceSource: "break" });
+    const first = yield* ordered(specNo, 1000, { orderDate: BEFORE });
+    expect(first).toMatchObject({ price: 1.5, priceSource: "break" });
     // The price list starts at the first order's price.
     expect(yield* bandPrices(customerCode)).toEqual([[0, 1.5]]);
 
     // What that order paid never prices another quantity: 600 takes the 500 break, and
     // 2,000 the 1,000 break.
-    const repeat = yield* rpc.createOrderFromSpec({
-      specNo,
-      quantity: 600,
-      dueOn: DUE,
-      orderDate: BEFORE,
-    });
-    expect(repeat.line).toMatchObject({ price: 2, priceSource: "break" });
+    const repeat = yield* ordered(specNo, 600, { orderDate: BEFORE });
+    expect(repeat).toMatchObject({ price: 2, priceSource: "break" });
     // A repeat line on another order of theirs: the break too.
-    const machine = yield* fixtures.machine();
-    const other = yield* fixtures.spec(customerCode, { machines: [machine] });
-    const second = yield* rpc.createOrderFromSpec({
-      specNo: other.specNo,
-      quantity: 500,
-      dueOn: DUE,
-    });
+    const other = yield* newSpec({ customerCode, machines: 1 });
+    const second = yield* orderItem(other.specNo, { quantity: 500 });
     const added = yield* rpc.addOrderLine({
-      orderNo: second.order.orderNo,
-      partId: first.line.partId,
+      orderNo: second.orderNo,
+      partId: first.partId,
       quantity: 400,
-      dueOn: DUE,
+      dueOn: day("2034-07-15"),
     });
     // 400 is below the first break: the first break's price, never the cheaper one paid once.
     expect(added.line).toMatchObject({ price: 2, priceSource: "break" });
@@ -150,18 +131,18 @@ layer(
     // Saved by staff, the same list is an agreed price and goes before the breaks.
     yield* rpc.setCustomerPriceBands({
       customerCode,
-      partId: first.line.partId!,
+      partId: first.partId!,
       bands: [{ fromQty: 0, priceEach: 1.5 }],
       reason: "ZZ agreed for any quantity",
     });
-    const agreed = yield* rpc.createOrderFromSpec({ specNo, quantity: 600, dueOn: DUE });
-    expect(agreed.line).toMatchObject({ price: 1.5, priceSource: "band" });
+    const agreed = yield* ordered(specNo, 600);
+    expect(agreed).toMatchObject({ price: 1.5, priceSource: "band" });
     expect(yield* breakPrices(specVersionId)).toEqual([2, 1.5]);
   });
 
   it("never writes a line's price back to the price list or breaks (Q3)", function* () {
     const { customerCode, specNo, specVersionId } = yield* setup;
-    const { line } = yield* rpc.createOrderFromSpec({ specNo, quantity: 1000, dueOn: DUE });
+    const line = yield* ordered(specNo, 1000);
 
     const changed = yield* rpc.updateOrderLine({
       lineId: line.id,
@@ -174,20 +155,9 @@ layer(
 
     // A price keyed at entry does not start or change the price list either.
     const other = yield* setup;
-    yield* rpc.createOrderFromSpec({
-      specNo: other.specNo,
-      quantity: 1000,
-      price: 1.75,
-      dueOn: DUE,
-    });
+    yield* ordered(other.specNo, 1000, { price: 1.75 });
     expect(yield* bandPrices(other.customerCode)).toEqual([[0, 1.75]]);
-    yield* rpc.createOrderFromSpec({
-      specNo: other.specNo,
-      quantity: 1000,
-      price: 1.1,
-      priceReason: "ZZ agreed",
-      dueOn: DUE,
-    });
+    yield* ordered(other.specNo, 1000, { price: 1.1, priceReason: "ZZ agreed" });
     expect(yield* bandPrices(other.customerCode)).toEqual([[0, 1.75]]);
   });
 
@@ -222,30 +192,13 @@ layer(
 
     // A first order dated the day before: the old break price, and the price list
     // starts at today's break price carrying the increase.
-    const before = yield* rpc.createOrderFromSpec({
-      specNo,
-      quantity: 1000,
-      dueOn: DUE,
-      orderDate: BEFORE,
-    });
-    expect(before.line).toMatchObject({ price: 1.5, priceIncreaseId: null });
+    const before = yield* ordered(specNo, 1000, { orderDate: BEFORE });
+    expect(before).toMatchObject({ price: 1.5, priceIncreaseId: null });
     expect(yield* bandPrices(customerCode)).toEqual([[0, 1.65]]);
 
     // Repeats: before the date the old price, from the date the new one.
-    const repeatBefore = yield* rpc.createOrderFromSpec({
-      specNo,
-      quantity: 2000,
-      dueOn: DUE,
-      orderDate: BEFORE,
-    });
-    expect(repeatBefore.line.price).toBe(1.5);
-    const repeatAfter = yield* rpc.createOrderFromSpec({
-      specNo,
-      quantity: 2000,
-      dueOn: DUE,
-      orderDate: EFFECTIVE,
-    });
-    expect(repeatAfter.line).toMatchObject({
+    expect((yield* ordered(specNo, 2000, { orderDate: BEFORE })).price).toBe(1.5);
+    expect(yield* ordered(specNo, 2000, { orderDate: EFFECTIVE })).toMatchObject({
       price: 1.65,
       priceSource: "break",
       priceIncreaseId: draft.id,
@@ -253,13 +206,7 @@ layer(
       preIncreasePrice: 1.5,
     });
     // A break-priced order on the date.
-    const breakAfter = yield* rpc.createOrderFromSpec({
-      specNo,
-      quantity: 500,
-      dueOn: DUE,
-      orderDate: EFFECTIVE,
-    });
-    expect(breakAfter.line).toMatchObject({
+    expect(yield* ordered(specNo, 500, { orderDate: EFFECTIVE })).toMatchObject({
       price: 2.2,
       priceSource: "break",
       priceIncreaseId: draft.id,
@@ -270,13 +217,8 @@ layer(
     yield* rpc.undoPriceIncrease({ id: draft.id });
     expect(yield* breakPrices(specVersionId)).toEqual([2, 1.5]);
     expect(yield* bandPrices(customerCode)).toEqual([[0, 1.5]]);
-    const afterUndo = yield* rpc.createOrderFromSpec({
-      specNo,
-      quantity: 2000,
-      dueOn: DUE,
-      orderDate: EFFECTIVE,
-    });
-    expect(afterUndo.line).toMatchObject({ price: 1.5, priceIncreaseId: null });
+    const afterUndo = yield* ordered(specNo, 2000, { orderDate: EFFECTIVE });
+    expect(afterUndo).toMatchObject({ price: 1.5, priceIncreaseId: null });
   });
 
   it("takes increases in date order and lets a hand edit stand", function* () {
@@ -291,9 +233,9 @@ layer(
     expect(yield* breakPrices(specVersionId)).toEqual([2.42, 1.815]);
 
     const priceOn = (orderDate: IsoDate) =>
-      rpc
-        .createOrderFromSpec({ specNo, quantity: 500, dueOn: DUE, orderDate })
-        .pipe(Effect.map(({ line }) => [line.price, line.priceIncreaseId]));
+      ordered(specNo, 500, { orderDate }).pipe(
+        Effect.map((line) => [line.price, line.priceIncreaseId]),
+      );
     expect(yield* priceOn(BEFORE)).toEqual([2, null]);
     expect(yield* priceOn(EFFECTIVE)).toEqual([2.2, first.id]);
     expect(yield* priceOn(LATER)).toEqual([2.42, second.id]);
@@ -308,16 +250,15 @@ layer(
     yield* update("spec_versions", { id: specVersionId }, { priceUnitCode: "THO" });
     // An item with no quantity break: what its first order paid prices the next ones.
     yield* sql`DELETE FROM spec_qty_breaks WHERE spec_version_id = ${specVersionId}`;
-    const order = { specNo, quantity: 750, dueOn: DUE };
-    yield* rpc.createOrderFromSpec({ ...order, price: 87.65 });
+    yield* ordered(specNo, 750, { price: 87.65 });
     expect(yield* bandPrices(customerCode)).toEqual([[0, 0.08765]]);
 
     const increase = yield* draftIncrease(customerCode, 20);
     yield* rpc.applyPriceIncrease({ id: increase.id });
     const priceOn = (orderDate: IsoDate) =>
-      rpc
-        .createOrderFromSpec({ ...order, orderDate })
-        .pipe(Effect.map(({ line }) => [line.price, line.preIncreasePrice]));
+      ordered(specNo, 750, { orderDate }).pipe(
+        Effect.map((line) => [line.price, line.preIncreasePrice]),
+      );
     expect(yield* priceOn(BEFORE)).toEqual([87.65, null]);
     expect(yield* priceOn(EFFECTIVE)).toEqual([105.18, 87.65]);
     yield* rpc.undoPriceIncrease({ id: increase.id });
@@ -334,39 +275,21 @@ layer(
     const { customerCode, specNo } = yield* setup;
     const increase = yield* draftIncrease(customerCode, 10);
     yield* rpc.applyPriceIncrease({ id: increase.id });
-    const a = yield* rpc.createOrderFromSpec({
-      specNo,
-      quantity: 500,
-      dueOn: DUE,
-      orderDate: EFFECTIVE,
-    });
-    const b = yield* rpc.createOrderFromSpec({
-      specNo,
-      quantity: 1000,
-      dueOn: DUE,
-      orderDate: EFFECTIVE,
-    });
-    const manual = yield* rpc.createOrderFromSpec({
-      specNo,
-      quantity: 1000,
+    const a = yield* ordered(specNo, 500, { orderDate: EFFECTIVE });
+    const b = yield* ordered(specNo, 1000, { orderDate: EFFECTIVE });
+    const manual = yield* ordered(specNo, 1000, {
       price: 1.4,
       priceReason: "ZZ agreed",
-      dueOn: DUE,
       orderDate: EFFECTIVE,
     });
+    const rollBack = (reason: string, ...lines: ReadonlyArray<{ readonly id: number }>) =>
+      rpc.rollBackOrderLinePrices({ lineIds: lines.map((l) => l.id), reason });
 
-    yield* rpc
-      .rollBackOrderLinePrices({ lineIds: [a.line.id], reason: "  " })
-      .pipe(refusedAs("ValidationFailed"));
-    yield* rpc
-      .rollBackOrderLinePrices({ lineIds: [a.line.id, manual.line.id], reason: "ZZ deal" })
-      .pipe(refusedAs("InvalidState"));
+    yield* rollBack("  ", a).pipe(refusedAs("ValidationFailed"));
+    yield* rollBack("ZZ deal", a, manual).pipe(refusedAs("InvalidState"));
 
     // Several orders at once.
-    const lines = yield* rpc.rollBackOrderLinePrices({
-      lineIds: [a.line.id, b.line.id],
-      reason: "ZZ agreed to hold the price",
-    });
+    const lines = yield* rollBack("ZZ agreed to hold the price", a, b);
     expect(lines.map((l) => [l.price, l.rolledBackFrom])).toEqual([
       [2, 2.2],
       [1.5, 1.65],
@@ -377,15 +300,13 @@ layer(
       rolledBackIncreaseName: increase.name,
       priceIncreaseId: null,
       preIncreasePrice: null,
+      rolledBackAt: expect.any(Date),
     });
-    expect(lines[0]!.rolledBackAt).toBeInstanceOf(Date);
-    yield* rpc
-      .rollBackOrderLinePrices({ lineIds: [a.line.id], reason: "ZZ again" })
-      .pipe(refusedAs("InvalidState"));
+    yield* rollBack("ZZ again", a).pipe(refusedAs("InvalidState"));
 
     // The increase's lines: priced at it or rolled back from it.
     const atIncrease = yield* rpc.listOrderLines({ priceIncreaseId: increase.id });
-    expect(atIncrease.map((l) => l.id).sort()).toEqual([a.line.id, b.line.id].sort());
+    expect(atIncrease.map((l) => l.id).sort()).toEqual([a.id, b.id].sort());
   });
 
   it("refuses a line below the break's minimum order value unless accepted (Q6)", function* () {
@@ -407,33 +328,23 @@ layer(
       .pipe(refusedAs("ValidationFailed"));
 
     // 550 at 2.00 = 1,100, in the 500 break.
-    yield* rpc.createOrderFromSpec({ specNo, quantity: 550, price: 2, dueOn: DUE }).pipe(
+    yield* ordered(specNo, 550, { price: 2 }).pipe(
       refusedAs("BelowMinimumOrderValue", {
         breakQuantity: 500,
         minOrderValue: 1200,
         lineValue: 1100,
       }),
     );
-    const accepted = yield* rpc.createOrderFromSpec({
-      specNo,
-      quantity: 550,
-      price: 2,
-      dueOn: DUE,
-      acceptBelowMinimum: true,
-    });
-    expect(accepted.line).toMatchObject({
+    const accepted = yield* ordered(specNo, 550, { price: 2, acceptBelowMinimum: true });
+    expect(accepted).toMatchObject({
       belowMinOrderValue: 1200,
       belowMinAcceptedBy: testUser.name,
     });
     // At or above the minimum, and breaks with none, pass without a word.
-    const ok = yield* rpc.createOrderFromSpec({ specNo, quantity: 600, dueOn: DUE });
-    expect(ok.line.belowMinOrderValue).toBeNull();
-    const big = yield* rpc.createOrderFromSpec({ specNo, quantity: 1000, dueOn: DUE });
-    expect(big.line.belowMinOrderValue).toBeNull();
+    expect((yield* ordered(specNo, 600)).belowMinOrderValue).toBeNull();
+    expect((yield* ordered(specNo, 1000)).belowMinOrderValue).toBeNull();
     // Below the smallest break the smallest break's minimum applies.
-    yield* rpc
-      .createOrderFromSpec({ specNo, quantity: 100, price: 2, dueOn: DUE })
-      .pipe(refusedAs("BelowMinimumOrderValue"));
+    yield* ordered(specNo, 100, { price: 2 }).pipe(refusedAs("BelowMinimumOrderValue"));
   });
 
   it("shows the last order and the increases since, record-only ones included", function* () {
@@ -447,12 +358,7 @@ layer(
       });
     expect((yield* preview()).lastOrder).toBeNull();
 
-    const first = yield* rpc.createOrderFromSpec({
-      specNo,
-      quantity: 1000,
-      dueOn: DUE,
-      orderDate: BEFORE,
-    });
+    const first = yield* orderItem(specNo, { quantity: 1000, orderDate: BEFORE });
 
     // A later increase, approved first: one the prices do not include yet.
     const later = yield* draftIncrease(customerCode, 10, LATER);
@@ -477,7 +383,7 @@ layer(
 
     const today = (yield* preview()).lastOrder!;
     expect(today).toMatchObject({
-      orderNo: first.order.orderNo,
+      orderNo: first.orderNo,
       orderDate: BEFORE,
       versionNo: 1,
       quantity: 1000,
@@ -500,7 +406,7 @@ layer(
 
     // The item shows it too.
     const spec = yield* rpc.getSpec({ specNo });
-    expect(spec.lastOrder?.orderNo).toBe(first.order.orderNo);
+    expect(spec.lastOrder?.orderNo).toBe(first.orderNo);
     expect(spec.lastOrder?.increasesSince).toHaveLength(2);
 
     // Undoing a record-only increase puts it back to a draft and changes no price.
@@ -511,7 +417,7 @@ layer(
 
   it("hides the last order's prices from staff who don't see prices", function* () {
     const { specNo } = yield* setup;
-    yield* rpc.createOrderFromSpec({ specNo, quantity: 1000, dueOn: DUE, orderDate: BEFORE });
+    yield* ordered(specNo, 1000, { orderDate: BEFORE });
     expect((yield* rpc.getSpec({ specNo }).pipe(asRoles(["production"]))).lastOrder).toMatchObject({
       quantity: 1000,
       price: null,
@@ -525,7 +431,7 @@ layer(
     const b = yield* setup;
     // Customer A has ordered: their price list has that one break's price for every quantity,
     // while an order for 500 still takes the 500 break, so the letter tells them both.
-    yield* rpc.createOrderFromSpec({ specNo: a.specNo, quantity: 1000, dueOn: DUE });
+    yield* ordered(a.specNo, 1000);
     const increase = yield* rpc.savePriceIncrease({
       kind: "customer",
       name: "ZZ letters",
@@ -569,10 +475,10 @@ layer(
   });
 
   it("tells a customer their breaks, and their price list where it says more", function* () {
-    const { customerCode, specNo, specVersionId } = yield* setup;
+    const { customerCode, specNo, partId } = yield* setup;
     yield* rpc.setCustomerPriceBands({
       customerCode,
-      partId: yield* fixtures.finishedPart(specVersionId, customerCode),
+      partId,
       bands: [
         { fromQty: 0, priceEach: 1.5 },
         { fromQty: 5000, priceEach: 1.2 },
@@ -601,7 +507,7 @@ layer(
     "shows today's price until an approved increase starts, and the one to come",
     function* () {
       const { customerCode, specNo } = yield* setup;
-      yield* rpc.createOrderFromSpec({ specNo, quantity: 1000, dueOn: DUE });
+      yield* ordered(specNo, 1000);
       const from = day("2034-06-01");
       const increase = yield* draftIncrease(customerCode, 10, from);
       yield* rpc.applyPriceIncrease({ id: increase.id });
@@ -631,18 +537,14 @@ layer(
   it.rolledBack(
     "writes a US dollar customer's letter at the US dollar prices they are charged",
     function* () {
-      yield* sql`
-        INSERT INTO quoting_settings (id, value) VALUES (1, '{"usdSell": 1.25}'::jsonb)
-        ON CONFLICT (id) DO UPDATE
-        SET value = quoting_settings.value || '{"usdSell": 1.25}'::jsonb
-      `;
+      yield* setUsdSell(1.25);
       const { customerCode, specNo } = yield* setup;
       yield* update("customers", { code: customerCode }, { currencyCode: "USD" });
       // A second item with its own US dollar price list, which is not converted.
-      const listed = yield* fixtures.spec(customerCode);
+      const listed = yield* newItem({ customerCode });
       yield* rpc.setCustomerPriceBands({
         customerCode,
-        partId: yield* fixtures.finishedPart(listed.specVersionId, customerCode),
+        partId: listed.partId,
         currencyCode: "USD",
         bands: [{ fromQty: 0, priceEach: 3 }],
         reason: "ZZ agreed",

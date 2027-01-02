@@ -16,7 +16,7 @@ import {
   salesOrder,
   shipLines,
 } from "./records.ts";
-import { type Columns, fixtures, insert, rpc, zz } from "./support.ts";
+import { type Columns, fixtures, insert, rpc, sql, zz } from "./support.ts";
 
 /** What tests of invoices, emails and the office's lists need first, as `records.ts` is for the rest. */
 
@@ -150,3 +150,10 @@ export const sundryPo = (
   lines: NonNullable<PurchaseOrder["lines"]> = [{ description: "ZZ tape", quantity: 2 }],
   more: Partial<PurchaseOrder> = {},
 ) => rpc.createPurchaseOrder({ type: "sundry", supplierCode, lines, ...more });
+
+/** Sets how many Canadian dollars a US dollar sells at. Company-wide: for a rolled-back test. */
+export const setUsdSell = (rate: number) => sql`
+  INSERT INTO quoting_settings (id, value) VALUES (1, jsonb_build_object('usdSell', ${rate}::float8))
+  ON CONFLICT (id) DO UPDATE
+  SET value = quoting_settings.value || jsonb_build_object('usdSell', ${rate}::float8)
+`;

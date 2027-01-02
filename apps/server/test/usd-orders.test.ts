@@ -1,8 +1,9 @@
 import { expect } from "@effect/vitest";
 import { specChargeAt } from "@rl-one/domain";
 import * as Effect from "effect/Effect";
-import { StockLedger } from "../src/shared/index.ts";
-import { asRoles, day, fixtures, refusedAs, rpc, sql, suite, update, zz } from "./support.ts";
+import { draftInvoice, setUsdSell } from "./office-records.ts";
+import { creditLines, intoStock, newSpec, orderItem, shipLines } from "./records.ts";
+import { asRoles, day, refusedAs, rpc, sql, suite, update } from "./support.ts";
 
 /**
  * Customers on US dollars are ordered and invoiced in US dollars (docs/sales.md, "Orders in
@@ -14,32 +15,37 @@ import { asRoles, day, fixtures, refusedAs, rpc, sql, suite, update, zz } from "
  * shared quoting settings in parallel never see it.
  */
 
-const DUE = day("2034-07-15");
-
-/** Sets the US$ selling divisor (Canadian dollars per US dollar). */
-const setUsdSell = (rate: number) =>
-  Effect.gen(function* () {
-    yield* sql`
-      INSERT INTO quoting_settings (id, value) VALUES (1, jsonb_build_object('usdSell', ${rate}::float8))
-      ON CONFLICT (id) DO UPDATE
-      SET value = quoting_settings.value || jsonb_build_object('usdSell', ${rate}::float8)
-    `;
-  }).pipe(Effect.orDie);
-
 /**
  * A customer with a 13% tax code, in `currency`, and two approved specs with breaks 500 at
  * C$2.00 and 1000 at C$1.50 each.
  */
-const account = (currency: "CAD" | "USD") =>
+const account = (currencyCode: "CAD" | "USD") =>
   Effect.gen(function* () {
-    const taxCode = yield* fixtures.referenceCode("tax_code", zz("TX"), { ratePct: 13 });
-    const customerCode = yield* fixtures.customer(zz("C"), { name: "ZZ Dollars", taxCode });
-    yield* update("customers", { code: customerCode }, { currencyCode: currency });
-    const machine = yield* fixtures.machine();
-    const a = yield* fixtures.spec(customerCode, { machines: [machine] });
-    const b = yield* fixtures.spec(customerCode, { machines: [machine] });
+    const customer = { name: "ZZ Dollars", currencyCode };
+    const a = yield* newSpec({ taxPct: 13, customer, machines: 1 });
+    const { customerCode } = a;
+    const b = yield* newSpec({ customerCode, machines: 1 });
     return { customerCode, a, b };
-  }).pipe(Effect.orDie);
+  });
+
+/** A line as it is entered: 500 of an item. */
+const lineFor = ({ specNo }: { readonly specNo: string }, quantity = 500) => ({
+  specNo,
+  quantity,
+  dueOn: day("2034-07-15"),
+});
+
+/** What an invoice charges for its goods, or for what else it has: how many, at what price. */
+const billed = (invoiceNo: number, isCharge = false) =>
+  rpc
+    .getInvoice({ invoiceNo })
+    .pipe(
+      Effect.map((invoice) =>
+        invoice.lines
+          .filter((l) => l.isCharge === isCharge)
+          .map((l) => [l.quantity, l.price, l.goodsValue]),
+      ),
+    );
 
 /** A quote for 1,000 boxes at a divisor of 1.25, with a C$30 pallet and a C$330 cutting die. */
 const quoteAt125 = (customerCode: string) =>
@@ -60,19 +66,6 @@ const quoteAt125 = (customerCode: string) =>
     });
   });
 
-/** Free stock of a part, so a despatch can take it. */
-const stock = (partId: number, quantity: number) =>
-  Effect.gen(function* () {
-    return yield* (yield* StockLedger).receive({
-      type: "production_receipt",
-      partId,
-      quantity,
-      unitCost: 0.4,
-      reference: "ZZ test stock",
-      worksOrderNo: null,
-    });
-  });
-
 suite("orders in US dollars", (it) => {
   it.rolledBack(
     "prices a US$ account's order at the divisor of the day and keeps it to the credit note",
@@ -83,7 +76,7 @@ suite("orders in US dollars", (it) => {
       const order = yield* rpc.enterSalesOrder({
         customerCode,
         customerPo: "ZZPO-USD",
-        lines: [{ specNo: a.specNo, quantity: 500, dueOn: DUE }],
+        lines: [lineFor(a)],
         charges: [{ description: "ZZ cutting die", value: 100 }],
       });
       // The C$2.00 break ÷ 1.25 = US$1.60; the charge is typed in the order's currency.
@@ -99,7 +92,7 @@ suite("orders in US dollars", (it) => {
       expect(listed).toMatchObject({ currencyCode: "USD", exchangeRate: 1.25 });
       const added = yield* rpc.addSalesOrderLines({
         orderNo: order.orderNo,
-        lines: [{ specNo: b.specNo, quantity: 1000, dueOn: DUE }],
+        lines: [lineFor(b, 1000)],
       });
       expect(added).toMatchObject({ currencyCode: "USD", exchangeRate: 1.25 });
       // C$1.50 ÷ 1.25 = US$1.20.
@@ -110,7 +103,7 @@ suite("orders in US dollars", (it) => {
       const repeat = yield* rpc.enterSalesOrder({
         customerCode,
         customerPo: "ZZPO-USD2",
-        lines: [{ specNo: a.specNo, quantity: 500, dueOn: DUE }],
+        lines: [lineFor(a)],
       });
       expect(repeat).toMatchObject({ currencyCode: "USD", exchangeRate: 1.4 });
       expect(repeat.lines.map((l) => [l.price, l.priceSource])).toEqual([[1.429, "break"]]);
@@ -122,40 +115,32 @@ suite("orders in US dollars", (it) => {
 
       // Despatched and invoiced at the order's prices, in its currency and at its rate.
       const [first, second] = added.lines;
-      yield* stock(first!.partId, 500);
-      yield* stock(second!.partId, 1000);
-      const shipped = yield* rpc.createDespatch({
-        customerCode,
-        despatchDate: day("2026-12-11"),
-        lines: [
-          { salesOrderLineId: first!.id, quantity: 500 },
-          { salesOrderLineId: second!.id, quantity: 1000 },
-        ],
-      });
+      yield* intoStock(first!.partId, 500);
+      yield* intoStock(second!.partId, 1000);
+      const bol = yield* shipLines(customerCode, [
+        [first!.id, 500],
+        [second!.id, 1000],
+      ]);
       // The BOL says so too, beside its invoice's total.
-      expect(shipped.invoiceCurrencyCode).toBe("USD");
-      const invoice = yield* rpc.getInvoice({ invoiceNo: shipped.invoiceNo! });
+      expect(bol.invoiceCurrencyCode).toBe("USD");
+      const invoiceNo = bol.invoiceNo!;
+      const invoice = yield* rpc.getInvoice({ invoiceNo });
       expect(invoice).toMatchObject({
         salesOrderNo: order.orderNo,
         currencyCode: "USD",
         exchangeRate: 1.25,
       });
-      expect(invoice.lines.filter((l) => !l.isCharge).map((l) => [l.price, l.goodsValue])).toEqual([
-        [1.6, 800],
-        [1.2, 1200],
+      expect(yield* billed(invoiceNo)).toEqual([
+        [500, 1.6, 800],
+        [1000, 1.2, 1200],
       ]);
       expect(
         invoice.lines.filter((l) => l.description === "ZZ cutting die").map((l) => l.goodsValue),
       ).toEqual([100]);
 
       // A credit note for it is in US dollars at the same rate.
-      yield* rpc.issueInvoices({ invoiceNos: [invoice.invoiceNo] });
-      const credit = yield* rpc.createCreditNote({
-        invoiceNo: invoice.invoiceNo,
-        narrative: "ZZ damaged",
-        goodsBack: "not_returned",
-        lines: [{ invoiceLineId: invoice.lines[0]!.id, quantity: 100 }],
-      });
+      yield* rpc.issueInvoices({ invoiceNos: [invoiceNo] });
+      const credit = yield* creditLines(invoiceNo, [[invoice.lines[0]!.id, 100]]);
       expect(credit).toMatchObject({
         type: "credit_note",
         currencyCode: "USD",
@@ -172,10 +157,9 @@ suite("orders in US dollars", (it) => {
         salesOrderNo: order.orderNo,
       });
       expect(defaults).toMatchObject({ currencyCode: "USD" });
-      const manual = yield* rpc.createManualInvoice({
-        customerCode,
-        lines: [{ description: "ZZ plates", quantity: 1, price: 50 }],
-      });
+      const manual = yield* draftInvoice(customerCode, [
+        { description: "ZZ plates", quantity: 1, price: 50 },
+      ]);
       expect(manual).toMatchObject({ currencyCode: "USD", exchangeRate: 1.4, goodsTotal: 50 });
     },
   );
@@ -183,52 +167,31 @@ suite("orders in US dollars", (it) => {
   it.rolledBack("refuses to despatch lines of a US$ order and a C$ order together", function* () {
     yield* setUsdSell(1.25);
     const { customerCode, a, b } = yield* account("USD");
-    const usd = yield* rpc.enterSalesOrder({
-      customerCode,
-      lines: [{ specNo: a.specNo, quantity: 500, dueOn: DUE }],
-    });
+    const usd = yield* rpc.enterSalesOrder({ customerCode, lines: [lineFor(a)] });
     // The account moves to Canadian dollars: the US$ order stays in US dollars.
     yield* update("customers", { code: customerCode }, { currencyCode: "CAD" });
-    const cad = yield* rpc.enterSalesOrder({
-      customerCode,
-      lines: [{ specNo: b.specNo, quantity: 500, dueOn: DUE }],
-    });
+    const cad = yield* rpc.enterSalesOrder({ customerCode, lines: [lineFor(b)] });
     expect(cad).toMatchObject({ currencyCode: "CAD", exchangeRate: null });
     expect(cad.lines[0]!.price).toBe(2);
-    yield* stock(usd.lines[0]!.partId, 500);
-    yield* stock(cad.lines[0]!.partId, 500);
-    yield* rpc
-      .createDespatch({
-        customerCode,
-        despatchDate: day("2026-12-11"),
-        lines: [
-          { salesOrderLineId: usd.lines[0]!.id, quantity: 500 },
-          { salesOrderLineId: cad.lines[0]!.id, quantity: 500 },
-        ],
-      })
-      .pipe(refusedAs("ValidationFailed", "different currencies"));
+    yield* intoStock(usd.lines[0]!.partId, 500);
+    yield* intoStock(cad.lines[0]!.partId, 500);
+    yield* shipLines(customerCode, [
+      [usd.lines[0]!.id, 500],
+      [cad.lines[0]!.id, 500],
+    ]).pipe(refusedAs("ValidationFailed", "different currencies"));
   });
 
   it.rolledBack("leaves a C$ account's order and invoice as they were", function* () {
     yield* setUsdSell(1.25);
     const { customerCode, a } = yield* account("CAD");
-    const order = yield* rpc.enterSalesOrder({
-      customerCode,
-      lines: [{ specNo: a.specNo, quantity: 500, dueOn: DUE }],
-    });
+    const order = yield* rpc.enterSalesOrder({ customerCode, lines: [lineFor(a)] });
     expect(order).toMatchObject({ currencyCode: "CAD", exchangeRate: null });
     expect(order.lines.map((l) => [l.price, l.currencyCode])).toEqual([[2, "CAD"]]);
-    yield* stock(order.lines[0]!.partId, 500);
-    const shipped = yield* rpc.createDespatch({
-      customerCode,
-      despatchDate: day("2026-12-11"),
-      lines: [{ salesOrderLineId: order.lines[0]!.id, quantity: 500 }],
-    });
-    const invoice = yield* rpc.getInvoice({ invoiceNo: shipped.invoiceNo! });
+    yield* intoStock(order.lines[0]!.partId, 500);
+    const bol = yield* shipLines(customerCode, [[order.lines[0]!.id, 500]]);
+    const invoice = yield* rpc.getInvoice({ invoiceNo: bol.invoiceNo! });
     expect(invoice).toMatchObject({ currencyCode: "CAD", exchangeRate: null });
-    expect(invoice.lines.filter((l) => !l.isCharge).map((l) => [l.price, l.goodsValue])).toEqual([
-      [2, 1000],
-    ]);
+    expect(yield* billed(bol.invoiceNo!)).toEqual([[500, 2, 1000]]);
   });
 
   it.rolledBack(
@@ -256,7 +219,7 @@ suite("orders in US dollars", (it) => {
       yield* setUsdSell(1.25);
       const { customerCode, a } = yield* account("USD");
       yield* rpc.setSpecPalletPrice({ specNo: a.specNo, versionNo: 1, palletPrice: 18 });
-      const line = { specNo: a.specNo, quantity: 500, dueOn: DUE };
+      const line = lineFor(a);
       // C$18 ÷ 1.25, seen before the order is saved.
       const ask = { specNo: a.specNo, versionNo: 1, quantity: 500 };
       const preview = yield* rpc.previewOrderLine(ask);
@@ -274,17 +237,11 @@ suite("orders in US dollars", (it) => {
       const first = order.lines[0]!;
       const changed = yield* rpc.updateOrderLine({ lineId: first.id, palletPrice: 12 });
       expect(changed.palletPrice).toBe(12);
-      yield* stock(first.partId, 500);
-      const shipped = yield* rpc.createDespatch({
-        customerCode,
-        despatchDate: day("2026-12-11"),
-        lines: [{ salesOrderLineId: first.id, quantity: 500, palletCount: 2 }],
-      });
-      const invoice = yield* rpc.getInvoice({ invoiceNo: shipped.invoiceNo! });
+      yield* intoStock(first.partId, 500);
+      const bol = yield* shipLines(customerCode, [[first.id, 500, { palletCount: 2 }]]);
+      const invoice = yield* rpc.getInvoice({ invoiceNo: bol.invoiceNo! });
       expect(invoice.currencyCode).toBe("USD");
-      expect(
-        invoice.lines.filter((l) => l.isCharge).map((l) => [l.quantity, l.price, l.goodsValue]),
-      ).toEqual([[2, 12, 24]]);
+      expect(yield* billed(bol.invoiceNo!, true)).toEqual([[2, 12, 24]]);
 
       // It is a selling price from Setup: typing one takes `prices.edit`.
       yield* rpc
@@ -302,7 +259,7 @@ suite("orders in US dollars", (it) => {
       for (const { specNo } of [a, cad.a]) {
         yield* rpc.setSpecPalletPrice({ specNo, versionNo: 1, palletPrice: 18 });
       }
-      const line = { specNo: a.specNo, quantity: 500, dueOn: DUE };
+      const line = lineFor(a);
       const ask = { specNo: a.specNo, versionNo: 1, quantity: 500 };
       // Blank, as it starts: the item's own price, converted.
       expect(yield* rpc.previewOrderLine(ask)).toMatchObject({
@@ -319,12 +276,12 @@ suite("orders in US dollars", (it) => {
       // One typed on the order wins, and an item with no pallet charge still has none.
       const order = yield* rpc.enterSalesOrder({
         customerCode,
-        lines: [line, { ...line, palletPrice: 11 }, { ...line, specNo: b.specNo }],
+        lines: [line, { ...line, palletPrice: 11 }, lineFor(b)],
       });
       expect(order.lines.map((l) => l.palletPrice)).toEqual([13, 11, null]);
       const inCad = yield* rpc.enterSalesOrder({
         customerCode: cad.customerCode,
-        lines: [{ ...line, specNo: cad.a.specNo }],
+        lines: [lineFor(cad.a)],
       });
       expect(inCad.lines[0]!.palletPrice).toBe(18);
     },
@@ -333,31 +290,17 @@ suite("orders in US dollars", (it) => {
   it.rolledBack(
     "offers a quote's one-time charges in the order's currency, at its rate",
     function* () {
-      const usd = yield* account("USD");
-      const { quoteNo } = yield* quoteAt125(usd.customerCode);
-      const saved = yield* rpc.enterSalesOrder({
-        customerCode: usd.customerCode,
-        lines: [{ specNo: usd.a.specNo, quantity: 500, dueOn: DUE }],
-      });
+      const { customerCode, a } = yield* account("USD");
+      const { quoteNo } = yield* quoteAt125(customerCode);
+      const saved = yield* rpc.enterSalesOrder({ customerCode, lines: [lineFor(a)] });
       const { specNo } = yield* rpc.convertQuote({ quoteNo, boughtIn: "receive_to_stock" });
-      yield* rpc.setSpecCharges({
-        specNo,
-        charges: [
-          {
-            description: "Cutting die",
-            price: 330,
-            amounts: [{ quantity: 1000, amount: 300 }],
-          },
-        ],
-      });
+      const amounts = [{ quantity: 1000, amount: 300 }];
+      const charges = [{ description: "Cutting die", price: 330, amounts }];
+      yield* rpc.setSpecCharges({ specNo, charges });
       yield* rpc.setSpecStatus({ specNo, status: "approved" });
       const offered = (orderNo?: number) =>
         rpc
-          .listOrderItems({
-            customerCode: usd.customerCode,
-            specNo,
-            ...(orderNo === undefined ? {} : { orderNo }),
-          })
+          .listOrderItems({ customerCode, specNo, ...(orderNo === undefined ? {} : { orderNo }) })
           .pipe(
             Effect.map(([item]) =>
               item!.quoteCharges.map((c) =>
@@ -374,7 +317,7 @@ suite("orders in US dollars", (it) => {
       expect(yield* offered(saved.orderNo)).toEqual([[264, 240]]);
 
       // The account moves to Canadian dollars: they are as the item keeps them.
-      yield* update("customers", { code: usd.customerCode }, { currencyCode: "CAD" });
+      yield* update("customers", { code: customerCode }, { currencyCode: "CAD" });
       expect(yield* offered()).toEqual([[330, 300]]);
     },
   );
@@ -401,20 +344,19 @@ suite("orders in US dollars", (it) => {
     // US$800 is the same C$1,000: above C$900 (US$720), below C$1,100 (US$880).
     const above = yield* item("USD", 900);
     expect(yield* preview(above)).toEqual([800, 720, false]);
-    const { line } = yield* rpc.createOrderFromSpec({ ...above, dueOn: DUE });
+    const { line, lineId } = yield* orderItem(above.specNo, { quantity: 500 });
     expect(line).toMatchObject({ price: 1.6, belowMinOrderValue: null });
 
     const below = yield* item("USD", 1100);
     expect(yield* preview(below)).toEqual([800, 880, true]);
-    const enter = { ...below, dueOn: DUE };
-    yield* rpc
-      .createOrderFromSpec(enter)
-      .pipe(refusedAs("BelowMinimumOrderValue", { minOrderValue: 880, lineValue: 800 }));
-    const accepted = yield* rpc.createOrderFromSpec({ ...enter, acceptBelowMinimum: true });
+    yield* orderItem(below.specNo, { quantity: 500 }).pipe(
+      refusedAs("BelowMinimumOrderValue", { minOrderValue: 880, lineValue: 800 }),
+    );
+    const accepted = yield* orderItem(below.specNo, { quantity: 500, acceptBelowMinimum: true });
     expect(accepted.line.belowMinOrderValue).toBe(880);
 
     // Amending the line down checks it the same way: 440 at US$1.60 is US$704, under US$720.
-    const amend = (quantity: number) => rpc.amendOrderLine({ lineId: line.id, quantity });
+    const amend = (quantity: number) => rpc.amendOrderLine({ lineId, quantity });
     expect((yield* amend(450)).lines[0]).toMatchObject({ quantity: 450, lineValue: 720 });
     yield* amend(440).pipe(refusedAs("BelowMinimumOrderValue", { minOrderValue: 720 }));
   });
