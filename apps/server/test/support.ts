@@ -1,3 +1,4 @@
+import * as SQL from "@alchemy.run/sql/Postgres";
 import { PgClient } from "@effect/sql-pg";
 import {
   Authentication,
@@ -12,9 +13,11 @@ import * as Config from "effect/Config";
 import * as Data from "effect/Data";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
+import * as Option from "effect/Option";
 import { RpcClient } from "effect/rpc";
 import * as Schema from "effect/Schema";
 import * as SqlClient from "effect/sql/SqlClient";
+import type { Connection } from "effect/sql/SqlConnection";
 import * as Tracer from "effect/Tracer";
 import { AuthenticationLive, asActor } from "../src/Authentication.ts";
 import { HYPERDRIVE_CLIENT } from "../src/databaseClient.ts";
@@ -33,6 +36,51 @@ export const SqlLive = PgClient.layerConfig({
   // As the worker connects.
   prepare: Config.succeed(HYPERDRIVE_CLIENT.prepare),
 });
+
+/**
+ * The client the worker itself uses. It wraps the one above, and a nested `withTransaction` works
+ * another way in it, so what touches a transaction's connection (`fewerTrips`) is tested on both.
+ */
+export const WorkerSqlLive = Layer.unwrap(
+  Effect.map(Config.Redacted("DATABASE_URL"), (url) =>
+    SQL.PostgresLayer({ url, ...HYPERDRIVE_CLIENT }),
+  ),
+);
+
+/**
+ * Tells `seen` of each trip `effect` takes to the database, as its statements. Inside a
+ * transaction, whose connection it changes in place: a new level would not reach a nested save.
+ */
+export const watchTrips =
+  (sql: SqlClient.SqlClient, seen: (statements: ReadonlyArray<string>) => void) =>
+  <A, E, R>(effect: Effect.Effect<A, E, R>) =>
+    Effect.gen(function* () {
+      const level = Option.getOrThrow(
+        yield* Effect.serviceOption(sql.transactionService),
+      ) as unknown as [connection: Connection, depth: number];
+      const [connection] = level;
+      level[0] = Object.assign(Object.create(connection) as Connection, {
+        execute: (...of: Parameters<Connection["execute"]>) => {
+          seen([of[0]]);
+          return connection.execute(...of);
+        },
+        executeUnprepared: (...of: Parameters<Connection["executeUnprepared"]>) => {
+          seen([of[0]]);
+          return connection.executeUnprepared(...of);
+        },
+        executeBatch: (statements: Parameters<NonNullable<Connection["executeBatch"]>>[0]) => {
+          seen(statements.map(([text]) => text));
+          return connection.executeBatch!(statements);
+        },
+      });
+      return yield* effect.pipe(
+        Effect.ensuring(
+          Effect.sync(() => {
+            level[0] = connection;
+          }),
+        ),
+      );
+    });
 
 type Shared = Layer.Success<typeof SharedLive>;
 
@@ -140,7 +188,10 @@ export const signedIn = RpcClient.withHeaders({
  * References, StockLedger), `CurrentUser`, file storage and push (in memory) and the SqlClient provided and also exposed to
  * the test body, for `layer(testLayer(...))`.
  */
-export const testLayer = <A, E>(handlers: Layer.Layer<A, E, SqlClient.SqlClient | Shared>) =>
+export const testLayer = <A, E>(
+  handlers: Layer.Layer<A, E, SqlClient.SqlClient | Shared>,
+  sql: typeof SqlLive | typeof WorkerSqlLive = SqlLive,
+) =>
   Layer.mergeAll(
     handlers,
     TestAuthentication,
@@ -148,7 +199,7 @@ export const testLayer = <A, E>(handlers: Layer.Layer<A, E, SqlClient.SqlClient 
     TestUserRow,
     FileStorage.memory,
     PushSender.memory,
-  ).pipe(Layer.provideMerge(SharedLive), Layer.provideMerge(SqlLive));
+  ).pipe(Layer.provideMerge(SharedLive), Layer.provideMerge(sql));
 
 class RollBack extends Data.TaggedError("RollBack")<{ readonly value: unknown }> {}
 
