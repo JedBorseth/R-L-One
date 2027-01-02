@@ -6,11 +6,12 @@ import { useCommentCounts } from "@/components/comments/comments-button";
 import { ListHead } from "@/components/data-table/frozen";
 import { DateFilter, FilterBar } from "@/components/filters";
 import { Page, Section } from "@/components/page";
-
+import { PrintPdfDialog } from "@/components/pdf/report/viewer";
 import { QueryView } from "@/components/query-view";
 import { type ReportColumn, ReportTable } from "@/components/report/report";
 import { printTable, type ReportPrint } from "@/components/report/report-print";
-import { materialFlag, orderText, scheduleColumns, whereText } from "@/components/trips/schedule";
+import { cardKey, materialFlag, orderText } from "@/components/trips/delivery-board-order";
+import { scheduleColumns, whereText } from "@/components/trips/schedule";
 import { TripsNav } from "@/components/trips/trips-nav";
 import { Badge } from "@/components/ui/badge";
 import {
@@ -20,14 +21,9 @@ import {
 } from "@/components/watching/follow-filters";
 import { formatDate, qty, todayIso } from "@/lib/format";
 import { postCodeRowProps } from "@/lib/post-code-colours";
-import { openedLater } from "@/lib/preloadable";
 import { day, followSearch, searchParams } from "@/lib/search-params";
 import { cn } from "@/lib/utils";
 import { deliveryScheduleByDayAtom } from "@/rpc/trips";
-
-const PrintPdfDialog = openedLater(() =>
-  import("@/components/pdf/report/viewer").then((m) => m.PrintPdfDialog),
-);
 
 const byDaySearch = searchParams({ from: day, ...followSearch });
 
@@ -40,9 +36,8 @@ const weekday = (iso: string) =>
   new Date(`${iso}T12:00:00Z`).toLocaleDateString("en-CA", { weekday: "long", timeZone: "UTC" });
 
 /**
- * OrderlineBOX's Delivery Schedule By Day (PCKe016): ten of the plant's working days, one after
- * another in one table, with late and material flags; a line its stock covers is shaded. Lines
- * still owed from before come first until another From is picked.
+ * Ten working days in one table (OrderlineBOX's PCKe016), what is overdue first until another From
+ * is picked.
  */
 function ByDayPage() {
   const search = Route.useSearch();
@@ -81,13 +76,11 @@ function ByDayPage() {
 
 const TITLE = "Delivery schedule by day";
 
-/** A group's heading: its day, or that its lines are overdue. */
 const dayTitle = (day: ScheduleDay) =>
   day.overdue
     ? `Overdue: due before ${formatDate(day.date)}`
     : `${weekday(day.date)} ${formatDate(day.date)}`;
 
-/** A day's lines as the PDF prints them: the screen's columns, flags as words. */
 const printColumns: ReadonlyArray<ReportColumn<ScheduleRow>> = [
   { header: "Due", value: (r) => r.dueOn, cell: (r) => formatDate(r.dueOn) },
   { header: "Order", value: orderText, className: "font-mono" },
@@ -108,8 +101,6 @@ const printColumns: ReadonlyArray<ReportColumn<ScheduleRow>> = [
   },
 ];
 
-const rowKey = (row: ScheduleRow) => `${row.salesOrderLineId}-${row.callOffSeq ?? 0}`;
-
 /** The schedule as a PDF: a table a day, over as many pages as it takes. */
 const byDayPrint = (
   days: ReadonlyArray<ScheduleDay>,
@@ -124,13 +115,12 @@ const byDayPrint = (
       label: dayTitle(day),
       columns: printColumns,
       rows: day.rows,
-      rowKey,
+      rowKey: cardKey,
       empty: "Nothing due.",
     }),
   ),
 });
 
-/** Print, once the days have loaded. */
 function ByDayPrint({
   atom,
   from,
@@ -165,7 +155,6 @@ function ByDayPrint({
   );
 }
 
-/** The schedule's columns By day keeps: whose, what, how much and where it is. */
 const SHOWN = new Set([
   "Due",
   "Order",
@@ -178,17 +167,6 @@ const SHOWN = new Set([
   "Pallets",
   "Where",
 ]);
-
-function FlagsCell({ row }: { readonly row: ScheduleRow }) {
-  const material = materialFlag(row);
-  return (
-    <div className="flex flex-wrap gap-1 compact:flex-nowrap">
-      {row.late && <Badge variant="destructive">Late</Badge>}
-      {material && <Badge variant="outline">{material}</Badge>}
-      {row.covered && <span className="sr-only">Covered by stock</span>}
-    </div>
-  );
-}
 
 function Days({ days }: { readonly days: ReadonlyArray<ScheduleDay> }) {
   const comments = useCommentCounts(
@@ -221,7 +199,16 @@ function Days({ days }: { readonly days: ReadonlyArray<ScheduleDay> }) {
     {
       header: "Flags",
       value: (l) => (l.row.late ? "Late" : ""),
-      cell: (l) => <FlagsCell row={l.row} />,
+      cell: ({ row }) => {
+        const material = materialFlag(row);
+        return (
+          <div className="flex flex-wrap gap-1 compact:flex-nowrap">
+            {row.late && <Badge variant="destructive">Late</Badge>}
+            {material && <Badge variant="outline">{material}</Badge>}
+            {row.covered && <span className="sr-only">Covered by stock</span>}
+          </div>
+        );
+      },
     },
   ];
   const clear = days.filter((d) => d.rows.length === 0);
@@ -231,7 +218,7 @@ function Days({ days }: { readonly days: ReadonlyArray<ScheduleDay> }) {
         label={TITLE}
         rows={lines}
         columns={columns}
-        rowKey={(l) => rowKey(l.row)}
+        rowKey={(l) => cardKey(l.row)}
         groupBy={{ key: (l) => String(l.at), label: ([first]) => first && dayTitle(first.day) }}
         rowProps={({ row }) => {
           // A covered row keeps its own highlight; its post code colour shows as the stripe alone.

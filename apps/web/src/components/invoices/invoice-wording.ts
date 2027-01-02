@@ -19,11 +19,9 @@ import { amount, formatDate, formatInteger, formatNumber, formatRate } from "@/l
  * browser and in Node alike.
  */
 
-/** "Invoice" or "Credit note". */
 export const documentTitle = (type: InvoiceDetail["type"]) =>
   type === "credit_note" ? "Credit note" : "Invoice";
 
-/** The PDF's title: "Invoice 500123", or how many a batch holds. */
 export const invoicesTitle = (invoices: ReadonlyArray<InvoiceDetail>) => {
   const [only] = invoices;
   return invoices.length === 1 && only
@@ -51,7 +49,6 @@ export const invoicesFileName = (invoices: ReadonlyArray<InvoiceDetail>) => {
   );
 };
 
-/** "per 1,000", "each", "lot": how a line's price reads. */
 export const perText = (unit: InvoicePriceUnit | undefined) => {
   if (!unit) return "";
   if (unit.perValue === 0) return "lot";
@@ -66,7 +63,6 @@ export const perText = (unit: InvoicePriceUnit | undefined) => {
 export const reprintMark = (inv: Pick<InvoiceDetail, "amendedOn">, copy: boolean) =>
   inv.amendedOn !== null ? (copy ? "Amended copy" : "Amended") : copy ? "Copy" : null;
 
-/** The banner over a void or draft document; null over one that is issued. */
 export const statusBanner = (inv: InvoiceDetail) => {
   if (inv.status === "void") return "Void: this document was cancelled and is not payable.";
   if (inv.status === "pending")
@@ -113,7 +109,6 @@ export const invoiceOriginMarks = (inv: InvoiceDetail): ReadonlyArray<string> =>
     : [];
 };
 
-/** A tax credit's taxes and amounts: "PST 7.00". */
 const taxPartsText = (line: InvoiceLine) =>
   line.taxParts
     .map((part) => (part.taxValue === null ? part.name : `${part.name} ${amount(part.taxValue)}`))
@@ -225,7 +220,6 @@ export const lineRefText = (inv: InvoiceDetail, l: InvoiceLine) =>
     .filter(Boolean)
     .join(" · ");
 
-/** The tax registration numbers in the footer: the tax codes', then the company's for the rest. */
 export const taxRegistrations = (
   inv: InvoiceDetail,
   company: CompanySettings | null,
@@ -239,7 +233,6 @@ export const taxRegistrations = (
   return [...byName.entries()];
 };
 
-/** What an email of invoices needs of each: a row of the register, or the invoice itself. */
 export type EmailedInvoice = Pick<
   InvoiceSummary,
   | "type"
@@ -254,7 +247,6 @@ export type EmailedInvoice = Pick<
 
 export const poOf = (invoice: EmailedInvoice) => invoice.customerPo.trim();
 
-/** What the email says: the documents, their POs, and the signed BOLs when they go too. */
 export const invoiceEmailText = (
   invoices: ReadonlyArray<EmailedInvoice>,
   withSignedBol: ReadonlyArray<EmailedInvoice>,

@@ -4,8 +4,6 @@ import * as Exit from "effect/Exit";
 import { mutationErrorMessage } from "@/components/stock/rpc-errors";
 import { despatchKey, uploadProofOfDeliveryAtom } from "@/rpc/despatch";
 
-/** Uploading a signed bill of lading, a scan or a photo, as a BOL's proof of delivery. */
-
 const ACCEPTED: ReadonlyArray<ProofContentType> = [
   "application/pdf",
   "image/jpeg",
@@ -14,7 +12,6 @@ const ACCEPTED: ReadonlyArray<ProofContentType> = [
 ];
 export const ACCEPT_ATTRIBUTE = ACCEPTED.join(",");
 
-/** Photos above this size are shrunk in the browser before they are sent. */
 const SHRINK_ABOVE_BYTES = 1.5 * 1024 * 1024;
 /** The longest side of a shrunk photo, in pixels: a signed page stays easy to read. */
 const SHRINK_TO_PX = 2200;
@@ -28,9 +25,8 @@ const isAccepted = (type: string): type is ProofContentType =>
   (ACCEPTED as ReadonlyArray<string>).includes(type);
 
 /**
- * A phone photo is often several megabytes: re-encode a large one as a JPEG no bigger than
- * `SHRINK_TO_PX` on its longest side. PDFs and small images go as they are, and so does a
- * photo the browser cannot decode.
+ * A phone photo is often several megabytes, so a large one is re-encoded as a JPEG. PDFs and small
+ * images go as they are, and so does a photo the browser cannot decode.
  */
 async function shrinkPhoto(file: File): Promise<{ blob: Blob; type: ProofContentType }> {
   const type = file.type as ProofContentType;

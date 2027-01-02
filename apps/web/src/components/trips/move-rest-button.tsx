@@ -1,6 +1,5 @@
-import { useAtomSet, useAtomValue } from "@effect/atom-react";
+import { useAtomValue } from "@effect/atom-react";
 import { NOT_DELIVERED_REASONS, type Trip, tripLabel } from "@rl-one/domain";
-import * as Exit from "effect/Exit";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
 import { TruckIcon } from "lucide-react";
 import { useId, useState } from "react";
@@ -14,18 +13,15 @@ import { warnOfTrip } from "@/components/trips/warn-of-trip";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
-import { describeExit } from "@/lib/errors";
 import { plantClock, todayIso } from "@/lib/format";
+import { useSave } from "@/lib/use-save";
 import { driversAtom, trucksAtom } from "@/rpc/transport";
 import { deliveryRecordKeys, moveRestOfTripMutation, tripBoardAtom } from "@/rpc/trips";
 
 const BROKE_DOWN: (typeof NOT_DELIVERED_REASONS)[number] = "Truck broke down";
 const NO_DRIVER = "__none";
 
-/**
- * The truck can't finish (docs/transport.md, "Moving the rest of a trip"): what it has not
- * delivered goes on another trip in one step, instead of one BOL at a time.
- */
+/** The truck can't finish: what it has not delivered goes on another trip in one step. */
 export function MoveRestButton({ trip, left }: { readonly trip: Trip; readonly left: number }) {
   const [open, setOpen] = useState(false);
   return (
@@ -51,7 +47,7 @@ function MoveRestForm({
   readonly onDone: () => void;
 }) {
   const id = useId();
-  const move = useAtomSet(moveRestOfTripMutation, { mode: "promiseExit" });
+  const { run, busy, error, refuse } = useSave(moveRestOfTripMutation, deliveryRecordKeys);
   const trucks = AsyncResult.getOrElse(useAtomValue(trucksAtom(false)), () => []).filter(
     (t) => t.code !== trip.truckCode,
   );
@@ -66,37 +62,30 @@ function MoveRestForm({
     trip.tripDate === todayIso() ? plantClock(new Date()) : "",
   );
   const [reason, setReason] = useState<string>(BROKE_DOWN);
-  const [error, setError] = useState<string | null>(null);
-  const [busy, setBusy] = useState(false);
   const truck = to.startsWith("truck:") ? to.slice("truck:".length) : null;
   const goods = left === 1 ? "The delivery" : `The ${left} deliveries`;
 
   const save = async () => {
-    if (to === "") return setError("Choose the truck that takes them.");
-    if (reason.trim() === "") return setError("Say why this truck can't finish.");
-    setBusy(true);
-    setError(null);
-    const exit = await move({
-      payload: {
-        tripNo: trip.tripNo,
-        to:
-          truck === null
-            ? { tripNo: Number(to) }
-            : {
-                truckCode: truck,
-                driverCode: driver === NO_DRIVER ? null : driver,
-                departAt: departAt === "" ? null : departAt,
-              },
-        reason: reason.trim(),
-      },
-      reactivityKeys: deliveryRecordKeys,
+    if (to === "") return refuse("Choose the truck that takes them.");
+    if (reason.trim() === "") return refuse("Say why this truck can't finish.");
+    const saved = await run({
+      tripNo: trip.tripNo,
+      to:
+        truck === null
+          ? { tripNo: Number(to) }
+          : {
+              truckCode: truck,
+              driverCode: driver === NO_DRIVER ? null : driver,
+              departAt: departAt === "" ? null : departAt,
+            },
+      reason: reason.trim(),
     });
-    setBusy(false);
-    if (Exit.isFailure(exit)) return setError(describeExit(exit) ?? "Could not move them");
+    if (!saved) return;
+    const { tripNo, truckName } = saved.value;
     toast.success(
-      `${left === 1 ? "1 delivery" : `${left} deliveries`} moved to ${tripLabel(exit.value.tripNo)} (${exit.value.truckName})`,
+      `${left === 1 ? "1 delivery" : `${left} deliveries`} moved to ${tripLabel(tripNo)} (${truckName})`,
     );
-    warnOfTrip(exit.value);
+    warnOfTrip(saved.value);
     onDone();
   };
 
@@ -170,13 +159,7 @@ function MoveRestForm({
         </datalist>
       </Labelled>
       <Refusal message={error} plain />
-      <DialogButtons
-        onCancel={onDone}
-        locked={busy}
-        save="Move them"
-        busy={busy}
-        onSave={() => void save()}
-      />
+      <DialogButtons onCancel={onDone} locked={busy} save="Move them" busy={busy} onSave={save} />
     </DialogContent>
   );
 }

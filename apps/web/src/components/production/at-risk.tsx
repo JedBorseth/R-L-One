@@ -14,7 +14,6 @@ import { useSortedRows } from "@/components/data-table/sort-heading";
 import { JobLink, OrderLink, PurchaseOrderLink } from "@/components/links";
 import { fillColumn, OneLine } from "@/components/one-line";
 import type { DatedLine } from "@/components/orders/new-date";
-
 import { MovedLines } from "@/components/production/moved-lines";
 import { RushTag } from "@/components/rush";
 import { Button } from "@/components/ui/button";
@@ -320,7 +319,9 @@ function RiskList({
                     formatDate(row.dueOn)
                   )}
                 </TableCell>
-                <TableCell className="tabular">{row.where}</TableCell>
+                <TableCell data-many-lines="" className="min-w-28 whitespace-normal tabular">
+                  {row.where}
+                </TableCell>
                 <TableCell className="text-critical-ink pr-0 text-right tabular">
                   {days(row.daysLate)}
                 </TableCell>

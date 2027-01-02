@@ -6,6 +6,7 @@ import { SupplierFilter } from "@/components/account-filter";
 import { Page, PageHeader, Panel } from "@/components/app/page";
 import { PhoneNumber } from "@/components/app/phone";
 import { type Column, DataTable } from "@/components/data-table";
+import { columnIf } from "@/components/data-table/column-if";
 import { CheckboxFilter, FilterBar, SelectFilter } from "@/components/filters";
 import { JobLink, PurchaseOrderLink } from "@/components/links";
 import { fillColumn, OneLine } from "@/components/one-line";
@@ -33,15 +34,10 @@ const EtaDialog = openedLater(() =>
 );
 
 /**
- * The PO chase list (OrderlineBOX PO Progress Chase List, `PCKe011`): purchase order lines
- * still to come that are overdue or expected within the next few days, latest first, so the
- * buyer knows whom to call. A line goes by the date the supplier last gave (its ETA), else its
- * due date, so one with a new date leaves the overdue ones until that day passes. Built on the
- * order book's lines; OrderlineBOX's chase tasks per line (`PCKe011a`) are not kept, since PO
- * progress tracking is not in use at RL.
+ * Lines still to come, overdue or due soon, latest first, so the buyer knows whom to call. One with
+ * a new date from the supplier leaves the overdue ones until that day passes. The old system's
+ * chase tasks per line (`PCKe011a`) are not kept.
  */
-
-type Window = "0" | "3" | "14";
 
 const chaseSearch = searchParams({
   /** Days ahead to include besides what is overdue: 0, 3 or 14; default 7. */
@@ -55,13 +51,12 @@ export const Route = createFileRoute("/_staff/purchasing/chase")({
   component: ChaseListPage,
 });
 
-const windowLabels: ReadonlyArray<readonly [Window, string]> = [
+const windowLabels = [
   ["0", "Overdue only"],
   ["3", "Due in 3 days"],
   ["14", "Due in 14 days"],
-];
+] as const;
 
-/** A line as the ETA dialog names it. */
 const etaLine = (l: PurchaseOrderBookLine, jobRunOn: string | null): EtaLine => ({
   poLineId: l.id,
   poNo: l.poNo,
@@ -175,24 +170,20 @@ function columns(
       cell: (l) => (l.acknowledgedAt ? formatDate(l.acknowledgedAt) : "No"),
       sort: (l) => l.acknowledgedAt,
     },
-    ...(onNewDate === null
-      ? []
-      : [
-          {
-            header: "",
-            cell: (l: PurchaseOrderBookLine) => (
-              <Button
-                variant="outline"
-                size="sm"
-                className="h-7"
-                aria-label={`New date for PO ${l.poNo}/${l.lineNo}`}
-                onClick={() => onNewDate(l)}
-              >
-                New date
-              </Button>
-            ),
-          },
-        ]),
+    ...columnIf<PurchaseOrderBookLine>(onNewDate !== null, {
+      header: "",
+      cell: (l) => (
+        <Button
+          variant="outline"
+          size="sm"
+          className="h-7"
+          aria-label={`New date for PO ${l.poNo}/${l.lineNo}`}
+          onClick={() => onNewDate?.(l)}
+        >
+          New date
+        </Button>
+      ),
+    }),
   ];
 }
 
@@ -238,7 +229,7 @@ function ChaseListPage() {
           <FilterBar>
             <SelectFilter
               label="Take"
-              value={days === 7 ? undefined : (String(days) as Window)}
+              value={days === 7 ? undefined : (`${days}` as const)}
               options={windowLabels}
               allLabel="Due in 7 days"
               onChange={(next) =>

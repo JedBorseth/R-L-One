@@ -151,6 +151,21 @@ test("sends jobs for a board decision, decides stock and order, and processes bo
     `Order 360 sheets of 37.625 × 46 in, 2 up, from ${mill.name}`,
   );
   await expect(ordered).toContainText("Ten spare for set-up");
+  // What the list is read for shows whole at every width, on two lines if it must.
+  for (const width of [1280, 1366, 1440, 1920]) {
+    await page.setViewportSize({ width, height: 900 });
+    await expect
+      .poll(() =>
+        ordered.getByTestId(`decision-${orderJob}`).evaluate((el) => {
+          const cell = el.closest("td") as HTMLElement;
+          const text = el.getBoundingClientRect();
+          return getComputedStyle(cell).overflowX === "hidden"
+            ? "may be cut"
+            : text.right <= cell.getBoundingClientRect().right;
+        }),
+      )
+      .toBe(true);
+  }
   await ordered.getByRole("button", { name: "Raise board PO" }).click();
   await expect(
     page.getByText(new RegExp(`Board PO \\d+ raised for job ${orderJob}`)),

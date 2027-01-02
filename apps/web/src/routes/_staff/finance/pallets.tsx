@@ -15,6 +15,7 @@ import { Page, Section } from "@/components/page";
 import { PagedView } from "@/components/paged-view";
 import { QueryView } from "@/components/query-view";
 import { Refusal } from "@/components/refusal";
+import { column, figures, lastColumn } from "@/components/setup/setup-parts";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
@@ -23,6 +24,7 @@ import { useAccess } from "@/lib/access";
 import { describeExit } from "@/lib/errors";
 import { date, dateTime, formatMoneyIn, qty } from "@/lib/format";
 import { literal, searchParams, string } from "@/lib/search-params";
+import { useSave } from "@/lib/use-save";
 import {
   palletBalancesAtom,
   palletBalancesKey,
@@ -40,23 +42,30 @@ export const Route = createFileRoute("/_staff/finance/pallets")({
   component: CustomerPalletsPage,
 });
 
+const codeColumn = column(
+  "Code",
+  (row: { readonly customerCode: string }) => row.customerCode,
+  (code) => <CustomerLink code={code} />,
+);
+const nameColumn = (className: string) =>
+  column(
+    "Customer",
+    (row: { readonly customerName: string }) => row.customerName,
+    (name) => <OneLine fill>{name}</OneLine>,
+    { className },
+  );
+
 const balanceColumns: ReadonlyArray<Column<PalletBalance>> = [
-  {
-    header: "Code",
-    sort: (b) => b.customerCode,
-    cell: (b) => <CustomerLink code={b.customerCode} />,
-  },
-  {
-    header: "Customer",
-    className: "w-1/3",
-    sort: (b) => b.customerName,
-    cell: (b) => <OneLine fill>{b.customerName}</OneLine>,
-  },
-  { header: "Billed", numeric: true, sort: (b) => b.billed, cell: (b) => qty(b.billed) },
-  { header: "Collected", numeric: true, sort: (b) => b.collected, cell: (b) => qty(b.collected) },
-  { header: "Credited", numeric: true, sort: (b) => b.credited, cell: (b) => qty(b.credited) },
-  { header: "Waiting", numeric: true, sort: (b) => b.toCredit, cell: (b) => qty(b.toCredit) },
+  codeColumn,
+  nameColumn("w-1/3"),
+  figures("Billed", (b) => b.billed),
+  figures("Collected", (b) => b.collected),
+  figures("Credited", (b) => b.credited),
+  figures("Waiting", (b) => b.toCredit),
 ];
+
+const sizesText = (c: PalletCollection) =>
+  c.sizes.map((s) => `${s.quantity} × ${s.size}`).join(", ");
 
 /** How many of a collection's pallets earn a credit. */
 const dueQty = (c: PalletCollection) => c.creditDue.reduce((sum, due) => sum + due.quantity, 0);
@@ -67,10 +76,7 @@ const dueText = (due: PalletCreditDue) =>
     due.price === null ? "" : ` at ${formatMoneyIn(due.price, due)}`
   } from invoice ${due.invoiceNo}`;
 
-/**
- * Empty pallets drivers collected, for accounts to credit or say why not, and each customer's
- * balance (docs/empty-pallets.md, "Pallets collected from customers").
- */
+/** docs/empty-pallets.md, "Pallets collected from customers". */
 function CustomerPalletsPage() {
   const search = Route.useSearch();
   const navigate = Route.useNavigate();
@@ -86,33 +92,23 @@ function CustomerPalletsPage() {
   });
 
   const columns: ReadonlyArray<Column<PalletCollection>> = [
-    { header: "Collected", sort: (c) => c.collectedOn, cell: (c) => date(c.collectedOn) },
-    {
-      header: "BOL",
-      sort: (c) => c.despatchNo,
-      cell: (c) => <DespatchLink despatchNo={c.despatchNo} />,
-    },
-    {
-      header: "Code",
-      priority: 3,
-      sort: (c) => c.customerCode,
-      cell: (c) => <CustomerLink code={c.customerCode} />,
-    },
-    {
-      header: "Customer",
-      className: "w-1/4",
-      sort: (c) => c.customerName,
-      cell: (c) => <OneLine fill>{c.customerName}</OneLine>,
-    },
-    { header: "Pallets", numeric: true, sort: (c) => c.quantity, cell: (c) => qty(c.quantity) },
+    column("Collected", (c) => c.collectedOn, date),
+    column(
+      "BOL",
+      (c) => c.despatchNo,
+      (despatchNo) => <DespatchLink despatchNo={despatchNo} />,
+    ),
+    { ...codeColumn, priority: 3 },
+    nameColumn("w-1/4"),
+    figures("Pallets", (c) => c.quantity),
     {
       header: "Sizes",
       priority: 2,
-      cell: (c) => <OneLine>{c.sizes.map((s) => `${s.quantity} × ${s.size}`).join(", ")}</OneLine>,
+      cell: (c) => <OneLine>{sizesText(c)}</OneLine>,
     },
     {
       header: "Credit due",
-      sort: (c) => dueQty(c),
+      sort: dueQty,
       csv: (c) => (c.settled === null ? c.creditDue.map(dueText).join("; ") || "None" : ""),
       cell: (c) =>
         c.settled !== null ? (
@@ -133,26 +129,20 @@ function CustomerPalletsPage() {
             : String(c.settled.creditNoteNo),
       cell: (c) => <Settled collection={c} />,
     },
-    ...(maySettle
-      ? [
-          {
-            header: "",
-            cell: (c: PalletCollection) =>
-              c.settled === null ? (
-                <Button
-                  size="sm"
-                  variant="outline"
-                  aria-label={`Deal with pallets on BOL ${c.despatchNo}`}
-                  onClick={() => setSettling(c)}
-                >
-                  Deal with it…
-                </Button>
-              ) : (
-                <PutBackButton collection={c} />
-              ),
-          },
-        ]
-      : []),
+    ...lastColumn<PalletCollection>(maySettle, (c) =>
+      c.settled === null ? (
+        <Button
+          size="sm"
+          variant="outline"
+          aria-label={`Deal with pallets on BOL ${c.despatchNo}`}
+          onClick={() => setSettling(c)}
+        >
+          Deal with it…
+        </Button>
+      ) : (
+        <PutBackButton collection={c} />
+      ),
+    ),
   ];
 
   return (
@@ -233,20 +223,8 @@ function Settled({ collection: { settled } }: { readonly collection: PalletColle
   );
 }
 
-const useSettle = () => {
-  const settle = useAtomSet(settlePalletCollectionAtom, { mode: "promiseExit" });
-  return async (payload: {
-    readonly despatchNo: number;
-    readonly creditNoteNo: number | null;
-    readonly reason: string | null;
-  }): Promise<string | null> => {
-    const exit = await settle({ payload, reactivityKeys: [palletBalancesKey] });
-    return Exit.isSuccess(exit) ? null : (describeExit(exit) ?? "Could not save it");
-  };
-};
-
 function PutBackButton({ collection: c }: { readonly collection: PalletCollection }) {
-  const settle = useSettle();
+  const settle = useAtomSet(settlePalletCollectionAtom, { mode: "promiseExit" });
   const [busy, setBusy] = useState(false);
   return (
     <Button
@@ -256,13 +234,12 @@ function PutBackButton({ collection: c }: { readonly collection: PalletCollectio
       aria-label={`Put back the pallets on BOL ${c.despatchNo}`}
       onClick={async () => {
         setBusy(true);
-        const failed = await settle({
-          despatchNo: c.despatchNo,
-          creditNoteNo: null,
-          reason: null,
+        const exit = await settle({
+          payload: { despatchNo: c.despatchNo, creditNoteNo: null, reason: null },
+          reactivityKeys: [palletBalancesKey],
         });
         setBusy(false);
-        if (failed) toast.error(failed);
+        if (Exit.isFailure(exit)) toast.error(describeExit(exit) ?? "Could not save it");
         else toast.success(`Pallets on BOL ${c.despatchNo} wait for a credit again`);
       }}
     >
@@ -310,35 +287,35 @@ function SettleDialog({
   readonly onClose: () => void;
 }) {
   const id = useId();
-  const settle = useSettle();
+  const save = useSave(
+    settlePalletCollectionAtom,
+    [palletBalancesKey],
+    (exit) => describeExit(exit) ?? "Could not save it",
+  );
   const due = dueQty(c);
   const suggested = due === 0 ? NOT_BILLED : "";
   const [mode, setMode] = useState<"credit" | "none">(due === 0 ? "none" : "credit");
   const [creditNoteNo, setCreditNoteNo] = useState("");
   const [reason, setReason] = useState(suggested);
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<string | null>(null);
 
   const run = async () => {
     const no = Number(creditNoteNo);
     if (mode === "credit" && (!Number.isInteger(no) || no <= 0)) {
-      return setError("Enter the credit note number.");
+      return save.refuse("Enter the credit note number.");
     }
-    if (mode === "none" && reason.trim() === "") return setError("Say why no credit is due.");
-    setBusy(true);
-    const failed = await settle({
+    if (mode === "none" && reason.trim() === "") return save.refuse("Say why no credit is due.");
+    const done = await save.run({
       despatchNo: c.despatchNo,
       creditNoteNo: mode === "credit" ? no : null,
       reason: mode === "none" ? reason.trim() : null,
     });
-    setBusy(false);
-    if (failed) return setError(failed);
+    if (!done) return;
     toast.success(`Pallets on BOL ${c.despatchNo} dealt with`);
     onClose();
   };
 
   return (
-    <Dialog open onOpenChange={(open) => !open && !busy && onClose()}>
+    <Dialog open onOpenChange={(open) => !open && !save.busy && onClose()}>
       <DialogContent
         className="sm:max-w-md"
         dirty={creditNoteNo.trim() !== "" || reason !== suggested}
@@ -350,29 +327,27 @@ function SettleDialog({
             </>
           }
         >
-          {c.customerName}, {c.sizes.map((s) => `${s.quantity} × ${s.size}`).join(", ")}
+          {c.customerName}, {sizesText(c)}
         </DialogHead>
         <div className="grid gap-4">
           <CreditDue collection={c} />
           <div className="grid gap-2 text-sm">
-            <label className="flex items-center gap-2">
-              <input
-                type="radio"
-                name={`${id}-mode`}
-                checked={mode === "credit"}
-                onChange={() => setMode("credit")}
-              />
-              They are on a credit note
-            </label>
-            <label className="flex items-center gap-2">
-              <input
-                type="radio"
-                name={`${id}-mode`}
-                checked={mode === "none"}
-                onChange={() => setMode("none")}
-              />
-              No credit is due
-            </label>
+            {(
+              [
+                ["credit", "They are on a credit note"],
+                ["none", "No credit is due"],
+              ] as const
+            ).map(([value, label]) => (
+              <label key={value} className="flex items-center gap-2">
+                <input
+                  type="radio"
+                  name={`${id}-mode`}
+                  checked={mode === value}
+                  onChange={() => setMode(value)}
+                />
+                {label}
+              </label>
+            ))}
           </div>
           {mode === "credit" ? (
             <FieldBox id={`${id}-credit`} label="Credit note number">
@@ -403,8 +378,14 @@ function SettleDialog({
             </FieldBox>
           )}
         </div>
-        <Refusal message={error} plain />
-        <DialogButtons onCancel={onClose} locked={busy} save="Save" busy={busy} onSave={run} />
+        <Refusal message={save.error} plain />
+        <DialogButtons
+          onCancel={onClose}
+          locked={save.busy}
+          save="Save"
+          busy={save.busy}
+          onSave={run}
+        />
       </DialogContent>
     </Dialog>
   );

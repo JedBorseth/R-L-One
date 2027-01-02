@@ -3,12 +3,12 @@ import { createFileRoute } from "@tanstack/react-router";
 import { PlusIcon } from "lucide-react";
 import { useState } from "react";
 import { type Column, DataTable } from "@/components/data-table";
-
 import { CheckboxFilter, FilterBar, SelectFilter } from "@/components/filters";
 import { StyleLink } from "@/components/links";
 import { fillColumn, OneLine } from "@/components/one-line";
 import { Page, Section } from "@/components/page";
 import { QueryView } from "@/components/query-view";
+import { column, mono } from "@/components/setup/setup-parts";
 import { StatusBadge } from "@/components/status-badge";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -62,29 +62,22 @@ const columns: ReadonlyArray<Column<Style>> = [
     cell: (s) => <StyleLink styleId={s.id}>{s.styleNo}</StyleLink>,
     sort: (s) => s.styleNo,
   },
-  {
-    header: "Flute",
-    cell: (s) => <span className="font-mono">{s.fluteCode}</span>,
-    sort: (s) => s.fluteCode,
-  },
-  {
-    header: "Description",
-    cell: (s) => <OneLine fill>{s.description}</OneLine>,
-    sort: (s) => s.description,
-    className: fillColumn,
-  },
+  column("Flute", (s) => s.fluteCode, mono),
+  column(
+    "Description",
+    (s) => s.description,
+    (words) => <OneLine fill>{words}</OneLine>,
+    {
+      className: fillColumn,
+    },
+  ),
   {
     header: "Flags",
     cell: (s) => <Flags style={s} />,
     sort: (s) => flagsOf(s).join(", "),
     priority: 2,
   },
-  {
-    header: "Min job value",
-    cell: (s) => money(s.minJobValue),
-    sort: (s) => s.minJobValue,
-    numeric: true,
-  },
+  column("Min job value", (s) => s.minJobValue, money, { numeric: true }),
   {
     header: "Status",
     cell: (s) => <StatusBadge status={s.live ? "live" : "inactive"} />,

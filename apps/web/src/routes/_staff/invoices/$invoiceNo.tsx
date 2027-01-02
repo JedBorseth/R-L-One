@@ -10,21 +10,17 @@ import {
 } from "@rl-one/domain";
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
 import { PrinterIcon } from "lucide-react";
+import type { ReactNode } from "react";
 import { LinePrice } from "@/components/app/line-price";
 import { RecordNotFound } from "@/components/app/page";
 import { RecordTabs } from "@/components/app/record-tabs";
 import { type Column, DataTable } from "@/components/data-table";
 import { CustomerReturnList } from "@/components/despatch/customer-returns";
 import { DetailList } from "@/components/detail-list";
-import { SetupGaps } from "@/components/finance/setup-gaps";
-import { ChangedSinceExportNote } from "@/components/invoices/changed-since-export";
-import { DepositsNotIssued } from "@/components/invoices/deposit-not-issued";
 import { EmailInvoiceButton, InvoiceEmails } from "@/components/invoices/email-invoice";
 import { IncomeAccount } from "@/components/invoices/income-account";
-import { InvoiceActions, WhoCorrectsInvoice } from "@/components/invoices/invoice-actions";
+import { InvoiceActions } from "@/components/invoices/invoice-actions";
 import { HandOffButton } from "@/components/invoices/invoice-batch";
-import { InvoiceChecks } from "@/components/invoices/invoice-checks";
-import { InvoiceDeliveryWarning } from "@/components/invoices/invoice-delivery-warning";
 import {
   goodsBackLabel,
   invoiceTaxLabel,
@@ -33,13 +29,10 @@ import {
   shipmentFacts,
   taxedGoods,
 } from "@/components/invoices/invoice-meta";
+import { InvoiceNotes } from "@/components/invoices/invoice-notes";
 import { InvoiceTaxReasons } from "@/components/invoices/invoice-tax-reasons";
-import { InvoiceTaxWarning } from "@/components/invoices/invoice-tax-warning";
-import { InvoiceTermsNote } from "@/components/invoices/invoice-terms-note";
 import { printedTaxes } from "@/components/invoices/invoice-wording";
 import { sendText } from "@/components/invoices/mark-sent";
-import { NotDeliveredNote } from "@/components/invoices/not-delivered-note";
-import { SignedBolNote } from "@/components/invoices/signed-bol";
 import { CustomerLink, DespatchLink, InvoiceLink, ItemLink, OrderLink } from "@/components/links";
 import { fillColumn, OneLine } from "@/components/one-line";
 import { Page, Section } from "@/components/page";
@@ -60,7 +53,6 @@ export const Route = createFileRoute("/_staff/invoices/$invoiceNo")({
   component: InvoicePage,
 });
 
-/** An amount of the invoice; in Canadian dollars too when it is in another currency. */
 const inBoth = (value: number | null, currency: PriceCurrency) =>
   formatMoneyIn(value, currency, money);
 
@@ -157,18 +149,22 @@ const Numbers = ({ of }: { readonly of: ReadonlyArray<number> }) => (
   </span>
 );
 
+type Fact = readonly [name: string, value: ReactNode];
+
+const shown = (facts: ReadonlyArray<Fact | false>) => facts.filter((fact) => fact !== false);
+
 /** A deposit: the order whose invoices take it off, those that did, and what is left. */
-const depositFacts = (inv: InvoiceDetail) =>
+const depositFacts = (inv: InvoiceDetail): ReadonlyArray<Fact> =>
   inv.deposit === null || inv.depositOrderNo === null
     ? []
-    : ([
+    : [
         ["Deposit for", <OrderLink key="do" orderNo={inv.depositOrderNo} />],
         [
           "Deposit taken off on",
           inv.deposit.usedOn.length === 0 ? "—" : <Numbers key="du" of={inv.deposit.usedOn} />,
         ],
         ["Deposit left", inBoth(inv.deposit.left, inv)],
-      ] as const);
+      ];
 
 const amendmentFields: Record<InvoiceAmendment["field"], string> = {
   customerPo: "Customer PO",
@@ -187,7 +183,6 @@ const amendmentFields: Record<InvoiceAmendment["field"], string> = {
   status: "Status",
 };
 
-/** A value as it reads: a unit is kept by its code. */
 const amended = (a: InvoiceAmendment, value: string) =>
   a.field === "priceUnit" && value !== "" ? unitChoice(value) : value;
 
@@ -256,7 +251,6 @@ const MONEY = new Set(["Price", "Goods", "Tax", "Total"]);
 const withoutMoney = <T,>(columns: ReadonlyArray<Column<T>>) =>
   columns.filter((c) => typeof c.header !== "string" || !MONEY.has(c.header));
 
-/** For a number that is nobody's: what it is and where to look. */
 const missing = (no: string | number) => ({
   kind: "Invoice",
   id: String(no),
@@ -273,13 +267,9 @@ function InvoicePage() {
 }
 
 function InvoiceDetailView({ invoiceNo }: { invoiceNo: number }) {
-  const atom = invoiceAtom(invoiceNo);
-  const navigate = useNavigate();
-  const { can } = useAccess();
-  const prices = can("prices.view");
   return (
     <QueryView
-      atom={atom}
+      atom={invoiceAtom(invoiceNo)}
       notFound={missing(invoiceNo)}
       loading={
         <DetailPageSkeleton
@@ -292,232 +282,202 @@ function InvoiceDetailView({ invoiceNo }: { invoiceNo: number }) {
         />
       }
     >
-      {(inv) => (
-        <Page
-          title={
-            <span className="flex flex-wrap items-center gap-2">
-              {label(inv.type)} <span className="font-mono">{inv.invoiceNo}</span>
-              <StatusBadge kind="invoice" status={inv.status} />
-            </span>
-          }
-          description={inv.customerName}
-          actions={
-            <div className="flex flex-wrap gap-2">
-              <HandOffButton invoice={inv} />
-              <InvoiceActions
-                invoice={inv}
-                onCredited={(no) =>
-                  navigate({ to: "/invoices/$invoiceNo", params: { invoiceNo: String(no) } })
-                }
-              />
-              <EmailInvoiceButton invoice={inv} />
-              {prices && (
-                <Button variant={inv.status === "pending" ? "outline" : "default"} asChild>
-                  <Link
-                    to="/invoices/$invoiceNo/print"
-                    params={{ invoiceNo: String(inv.invoiceNo) }}
-                  >
-                    <PrinterIcon />
-                    Print {label(inv.type).toLowerCase()}
-                  </Link>
-                </Button>
-              )}
-            </div>
-          }
-        >
-          <ChangedSinceExportNote invoice={inv} />
-          <SetupGaps
-            show={[
-              ...(inv.taxes.some((t) => t.ratePct > 0) ? (["gst"] as const) : []),
-              ...(inv.type === "credit_note" ? [] : (["postcode", "howToPay"] as const)),
-            ]}
-            gstPrinted={inv.taxes.some((t) => t.registrationNo !== "")}
-          />
-          <InvoiceChecks invoice={inv} />
-          <SignedBolNote invoice={inv} />
-          <InvoiceTaxWarning invoice={inv} />
-          <InvoiceTermsNote invoice={inv} />
-          <DepositsNotIssued rows={[inv]} />
-          <WhoCorrectsInvoice invoice={inv} />
-          <InvoiceDeliveryWarning invoice={inv} />
-          <NotDeliveredNote rows={[inv]} supplierOnly />
-          <RecordTabs
-            kind="invoice"
-            recordKey={inv.invoiceNo}
-            tabs={[
-              {
-                value: "details",
-                label: "Details",
-                content: (
-                  <>
-                    {prices && (
-                      <Section title="Totals">
-                        <DetailList
-                          items={[
-                            ["Goods", inBoth(inv.goodsTotal, inv)],
-                            // Each tax on its own line (GST and PST apart), as the invoice prints it.
-                            ...printedTaxes(inv.taxes).map(
-                              (t) =>
-                                [
-                                  `${invoiceTaxLabel(t)}${t.taxCodes.length > 0 ? ` (${t.taxCodes.join(", ")})` : ""}`,
-                                  `${inBoth(t.taxValue, inv)}${taxedGoods(t) === null ? "" : ` on ${inBoth(t.goodsValue, inv)}`}`,
-                                ] as const,
-                            ),
-                            ...(printedTaxes(inv.taxes).length === 1
-                              ? []
-                              : [["Total tax", inBoth(inv.taxTotal, inv)] as const]),
-                            [
-                              "Total",
-                              inv.currencyCode === "CAD"
-                                ? `${money(inv.total)} CAD`
-                                : inBoth(inv.total, inv),
-                            ],
-                          ]}
-                        />
-                        <InvoiceTaxReasons invoice={inv} />
-                      </Section>
-                    )}
-                    <Section title="Details">
-                      <DetailList
-                        items={[
-                          [
-                            "Customer",
-                            <span key="c">
-                              <CustomerLink code={inv.customerCode} /> {inv.customerName}
-                            </span>,
-                          ],
-                          ["Date", date(inv.invoiceDate)],
-                          [
-                            "BOL",
-                            inv.despatchNo ? (
-                              <DespatchLink key="d" despatchNo={inv.despatchNo} />
-                            ) : (
-                              "—"
-                            ),
-                          ],
-                          ["Customer PO", text(inv.customerPo)],
-                          [
-                            "Sales order",
-                            inv.salesOrderNo ? (
-                              <OrderLink key="o" orderNo={inv.salesOrderNo} />
-                            ) : inv.lines.some((l) => l.orderNo !== null) ? (
-                              "Several: see the lines"
-                            ) : (
-                              "—"
-                            ),
-                          ],
-                          ["Rep", text(inv.rep?.name)],
-                          ["Terms", text(inv.paymentTerms)],
-                          ...(inv.dueOn !== null ? ([["Due", date(inv.dueOn)]] as const) : []),
-                          [
-                            "Credits invoice",
-                            inv.creditedInvoiceNo ? (
-                              <InvoiceLink key="ci" invoiceNo={inv.creditedInvoiceNo} />
-                            ) : inv.onAccount ? (
-                              `On account, not checked against an invoice${inv.oldInvoiceNo ? `: old invoice ${inv.oldInvoiceNo}` : ""}`
-                            ) : (
-                              "—"
-                            ),
-                          ],
-                          ...(inv.replacementInvoiceNo !== null
-                            ? ([
-                                [
-                                  "Replaced by",
-                                  <InvoiceLink key="ri" invoiceNo={inv.replacementInvoiceNo} />,
-                                ],
-                              ] as const)
-                            : []),
-                          ...(inv.replacesCreditNos.length > 0
-                            ? ([
-                                [
-                                  "Raised after credit",
-                                  <Numbers key="rc" of={inv.replacesCreditNos} />,
-                                ],
-                              ] as const)
-                            : []),
-                          ...depositFacts(inv),
-                          ["Issued", dateTime(inv.issuedAt)],
-                          [
-                            "Sent",
-                            inv.lastSent === null
-                              ? "—"
-                              : `${dateTime(inv.lastSent.sentAt)}, ${sendText(inv.lastSent)}`,
-                          ],
-                          ["Posted", dateTime(inv.postedAt)],
-                          [
-                            "Accounting period",
-                            inv.periodYearNo !== null && inv.periodNo !== null
-                              ? periodLabel(inv.periodYearNo, inv.periodNo)
-                              : inv.issuedAt === null
-                                ? "—"
-                                : "None yet",
-                          ],
-                          ["Posting reference", text(inv.postingRef)],
-                          ["Narrative", text(inv.narrative)],
-                          ...shipmentFacts(inv),
-                          ...(inv.goodsBack !== null
-                            ? ([["Goods back", goodsBackLabel[inv.goodsBack]]] as const)
-                            : []),
-                          ...(inv.type === "manual_invoice"
-                            ? ([
-                                [
-                                  "Invoice only",
-                                  inv.invoiceOnly ? "Yes" : "No: stock issued from pallets",
-                                ],
-                              ] as const)
-                            : []),
-                          ["Created", dateTime(inv.createdAt)],
-                        ]}
-                      />
-                    </Section>
-                    <Section title="Lines">
-                      <DataTable
-                        rows={inv.lines}
-                        columns={prices ? lineColumns(inv) : withoutMoney(lineColumns(inv))}
-                        rowKey={(l) => l.id}
-                        empty="No lines."
-                      />
-                    </Section>
-                    <InvoiceEmails invoiceNo={inv.invoiceNo} />
-                    {inv.sends.length > 1 && (
-                      <Section title="Sent to the customer">
-                        <DataTable
-                          rows={inv.sends}
-                          columns={sendColumns}
-                          rowKey={(s) => s.sentAt.toISOString()}
-                        />
-                      </Section>
-                    )}
-                    <AmendmentHistory invoiceNo={inv.invoiceNo} />
-                    {inv.type === "credit_note" ? (
-                      <InvoiceReturns
-                        filter={{ creditNoteNo: inv.invoiceNo }}
-                        title="Returns it credits"
-                      />
-                    ) : (
-                      inv.despatchNo !== null && (
-                        <InvoiceReturns
-                          filter={{ despatchNo: inv.despatchNo }}
-                          title="Goods returned against its BOL"
-                        />
-                      )
-                    )}
-                    {inv.creditNotes.length > 0 && (
-                      <Section title="Credit notes against this invoice">
-                        <DataTable
-                          rows={inv.creditNotes}
-                          columns={prices ? creditColumns : withoutMoney(creditColumns)}
-                          rowKey={(c) => c.invoiceNo}
-                        />
-                      </Section>
-                    )}
-                  </>
-                ),
-              },
-            ]}
-          />
-        </Page>
-      )}
+      {(inv) => <InvoiceRecord inv={inv} />}
     </QueryView>
+  );
+}
+
+function InvoiceRecord({ inv }: { readonly inv: InvoiceDetail }) {
+  const navigate = useNavigate();
+  const prices = useAccess().can("prices.view");
+  return (
+    <Page
+      title={
+        <span className="flex flex-wrap items-center gap-2">
+          {label(inv.type)} <span className="font-mono">{inv.invoiceNo}</span>
+          <StatusBadge kind="invoice" status={inv.status} />
+        </span>
+      }
+      description={inv.customerName}
+      actions={
+        <div className="flex flex-wrap gap-2">
+          <HandOffButton invoice={inv} />
+          <InvoiceActions
+            invoice={inv}
+            onCredited={(no) =>
+              navigate({ to: "/invoices/$invoiceNo", params: { invoiceNo: String(no) } })
+            }
+          />
+          <EmailInvoiceButton invoice={inv} />
+          {prices && (
+            <Button variant={inv.status === "pending" ? "outline" : "default"} asChild>
+              <Link to="/invoices/$invoiceNo/print" params={{ invoiceNo: String(inv.invoiceNo) }}>
+                <PrinterIcon />
+                Print {label(inv.type).toLowerCase()}
+              </Link>
+            </Button>
+          )}
+        </div>
+      }
+    >
+      <InvoiceNotes invoice={inv} page />
+      <RecordTabs
+        kind="invoice"
+        recordKey={inv.invoiceNo}
+        tabs={[
+          {
+            value: "details",
+            label: "Details",
+            content: <InvoiceDetails inv={inv} prices={prices} />,
+          },
+        ]}
+      />
+    </Page>
+  );
+}
+
+function InvoiceDetails({
+  inv,
+  prices,
+}: {
+  readonly inv: InvoiceDetail;
+  readonly prices: boolean;
+}) {
+  const taxes = printedTaxes(inv.taxes);
+  return (
+    <>
+      {prices && (
+        <Section title="Totals">
+          <DetailList
+            items={shown([
+              ["Goods", inBoth(inv.goodsTotal, inv)],
+              // Each tax on its own line (GST and PST apart), as the invoice prints it.
+              ...taxes.map(
+                (t): Fact => [
+                  `${invoiceTaxLabel(t)}${t.taxCodes.length > 0 ? ` (${t.taxCodes.join(", ")})` : ""}`,
+                  `${inBoth(t.taxValue, inv)}${taxedGoods(t) === null ? "" : ` on ${inBoth(t.goodsValue, inv)}`}`,
+                ],
+              ),
+              taxes.length !== 1 && ["Total tax", inBoth(inv.taxTotal, inv)],
+              [
+                "Total",
+                inv.currencyCode === "CAD" ? `${money(inv.total)} CAD` : inBoth(inv.total, inv),
+              ],
+            ])}
+          />
+          <InvoiceTaxReasons invoice={inv} />
+        </Section>
+      )}
+      <Section title="Details">
+        <DetailList
+          items={shown([
+            [
+              "Customer",
+              <span key="c">
+                <CustomerLink code={inv.customerCode} /> {inv.customerName}
+              </span>,
+            ],
+            ["Date", date(inv.invoiceDate)],
+            ["BOL", inv.despatchNo ? <DespatchLink key="d" despatchNo={inv.despatchNo} /> : "—"],
+            ["Customer PO", text(inv.customerPo)],
+            [
+              "Sales order",
+              inv.salesOrderNo ? (
+                <OrderLink key="o" orderNo={inv.salesOrderNo} />
+              ) : inv.lines.some((l) => l.orderNo !== null) ? (
+                "Several: see the lines"
+              ) : (
+                "—"
+              ),
+            ],
+            ["Rep", text(inv.rep?.name)],
+            ["Terms", text(inv.paymentTerms)],
+            inv.dueOn !== null && ["Due", date(inv.dueOn)],
+            [
+              "Credits invoice",
+              inv.creditedInvoiceNo ? (
+                <InvoiceLink key="ci" invoiceNo={inv.creditedInvoiceNo} />
+              ) : inv.onAccount ? (
+                `On account, not checked against an invoice${inv.oldInvoiceNo ? `: old invoice ${inv.oldInvoiceNo}` : ""}`
+              ) : (
+                "—"
+              ),
+            ],
+            inv.replacementInvoiceNo !== null && [
+              "Replaced by",
+              <InvoiceLink key="ri" invoiceNo={inv.replacementInvoiceNo} />,
+            ],
+            inv.replacesCreditNos.length > 0 && [
+              "Raised after credit",
+              <Numbers key="rc" of={inv.replacesCreditNos} />,
+            ],
+            ...depositFacts(inv),
+            ["Issued", dateTime(inv.issuedAt)],
+            [
+              "Sent",
+              inv.lastSent === null
+                ? "—"
+                : `${dateTime(inv.lastSent.sentAt)}, ${sendText(inv.lastSent)}`,
+            ],
+            ["Posted", dateTime(inv.postedAt)],
+            [
+              "Accounting period",
+              inv.periodYearNo !== null && inv.periodNo !== null
+                ? periodLabel(inv.periodYearNo, inv.periodNo)
+                : inv.issuedAt === null
+                  ? "—"
+                  : "None yet",
+            ],
+            ["Posting reference", text(inv.postingRef)],
+            ["Narrative", text(inv.narrative)],
+            ...shipmentFacts(inv),
+            inv.goodsBack !== null && ["Goods back", goodsBackLabel[inv.goodsBack]],
+            inv.type === "manual_invoice" && [
+              "Invoice only",
+              inv.invoiceOnly ? "Yes" : "No: stock issued from pallets",
+            ],
+            ["Created", dateTime(inv.createdAt)],
+          ])}
+        />
+      </Section>
+      <Section title="Lines">
+        <DataTable
+          rows={inv.lines}
+          columns={prices ? lineColumns(inv) : withoutMoney(lineColumns(inv))}
+          rowKey={(l) => l.id}
+          empty="No lines."
+        />
+      </Section>
+      <InvoiceEmails invoiceNo={inv.invoiceNo} />
+      {inv.sends.length > 1 && (
+        <Section title="Sent to the customer">
+          <DataTable
+            rows={inv.sends}
+            columns={sendColumns}
+            rowKey={(s) => s.sentAt.toISOString()}
+          />
+        </Section>
+      )}
+      <AmendmentHistory invoiceNo={inv.invoiceNo} />
+      {inv.type === "credit_note" ? (
+        <InvoiceReturns filter={{ creditNoteNo: inv.invoiceNo }} title="Returns it credits" />
+      ) : (
+        inv.despatchNo !== null && (
+          <InvoiceReturns
+            filter={{ despatchNo: inv.despatchNo }}
+            title="Goods returned against its BOL"
+          />
+        )
+      )}
+      {inv.creditNotes.length > 0 && (
+        <Section title="Credit notes against this invoice">
+          <DataTable
+            rows={inv.creditNotes}
+            columns={prices ? creditColumns : withoutMoney(creditColumns)}
+            rowKey={(c) => c.invoiceNo}
+          />
+        </Section>
+      )}
+    </>
   );
 }

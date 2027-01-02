@@ -1,23 +1,17 @@
+import { isRecord } from "./common.ts";
 import type { BaseInputs, QuoteEngine, QuotingContext } from "./types.ts";
 
 /**
- * Figures a quote copies from Setup (docs/quoting.md, "Rates copied onto a quote"). A
- * partition's chipboard prices, a sheeter quote's roll price, the laminator's and kitting's
- * labour are copied onto a new quote, so an estimator can change them for the one job. Every
- * other rate is read from Setup each time a quote is priced.
- *
- * Opening or saving a quote keeps its copies. Quoting the job again (a requote, a copy, an
- * item recosted) takes what Setup says today (`atTodaysRates`), except where somebody typed
- * another figure: a figure is typed when it differs from the Setup figure recorded with it.
+ * Figures copied from Setup onto a new quote (docs/quoting.md, "Rates copied onto a quote"), so an
+ * estimator can change them for the one job. Opening or saving a quote keeps its copies; quoting
+ * the job again (a requote, a copy, an item recosted) takes what Setup says today, except where
+ * somebody typed a figure: one that differs from the Setup figure recorded with it.
  */
 
-/** The Setup figures a quote's inputs were copied from, by the engine's own names for them. */
+/** By the engine's own names for them. */
 export type SetupFigures = Readonly<Record<string, number>>;
 
-const isRecord = (v: unknown): v is Record<string, unknown> =>
-  typeof v === "object" && v !== null && !Array.isArray(v);
-
-/** Stored `setupFigures`, ready to spread; nothing on a quote saved before they were kept. */
+/** Nothing to spread on a quote saved before they were kept. */
 export const setupFiguresPart = (raw: unknown): { readonly setupFigures?: SetupFigures } => {
   const stored = isRecord(raw) ? raw.setupFigures : undefined;
   if (!isRecord(stored)) return {};
@@ -29,19 +23,17 @@ export const setupFiguresPart = (raw: unknown): { readonly setupFigures?: SetupF
   return Object.keys(figures).length > 0 ? { setupFigures: figures } : {};
 };
 
-/** One figure as the quote has it and as Setup has it today. */
 export interface CopiedFigure {
   readonly onQuote: number;
-  /** Undefined when Setup has no such figure (a stock not on its list): the quote's stays. */
+  /** Undefined when Setup has no such figure: the quote's stays. */
   readonly today: number | undefined;
   /**
-   * How this job runs (people, speed, set-up, spoilage) rather than a price. On a quote with no
-   * record of what Setup said, it stays as it is: it may well have been typed for the job.
+   * How this job runs (people, speed, set-up, spoilage), not a price. With no record of what Setup
+   * said, it stays: it may have been typed for the job.
    */
   readonly perJob?: boolean;
 }
 
-/** Each figure at today's rates, and the Setup figures to record with them. */
 export const refreshFigures = <K extends string>(
   figures: Readonly<Record<K, CopiedFigure>>,
   seen: SetupFigures | undefined,
@@ -57,10 +49,7 @@ export const refreshFigures = <K extends string>(
   return { values, setupFigures };
 };
 
-/**
- * Stored inputs with the figures they copied from Setup brought up to today's; as they are on a
- * type that copies none, or when the engine cannot read them.
- */
+/** Inputs the engine cannot read, or of a type that copies none, come back as they are. */
 export const atTodaysRates = <I extends BaseInputs>(
   engine: QuoteEngine<I>,
   raw: unknown,

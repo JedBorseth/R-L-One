@@ -19,7 +19,6 @@ export const styleStepExtras = (op: StyleRouteOp): Partial<StyleRouteOpInput> =>
   caseMaker: op.caseMaker,
 });
 
-/** A saved style step as the input that saves it unchanged. */
 export const styleStepInput = (op: StyleRouteOp): StyleRouteOpInput => ({
   seq: op.seq,
   machineCode: op.machineCode,
@@ -31,10 +30,7 @@ export const styleStepInput = (op: StyleRouteOp): StyleRouteOpInput => ({
   ...styleStepExtras(op),
 });
 
-/**
- * Edits a style's standard route in place: the machines new specs of the style go through,
- * in sequence order. Setup, speed and crew left blank take the machine's standard.
- */
+/** The machines new specs of the style go through. */
 export function StyleRouteEditor({
   style,
   onDone,

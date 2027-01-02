@@ -6,10 +6,7 @@ type CallLine = Pick<TripCollection, "supplierCode" | "collectFrom">;
 const sameAddress = (a: CallLine, b: CallLine) =>
   JSON.stringify(a.collectFrom) === JSON.stringify(b.collectFrom);
 
-/**
- * The trip's collections as calls: one per run of lines collected from the same supplier at
- * the same address. A supplier's second address is another call, with its own address.
- */
+/** One call per run of lines from the same supplier at the same address. */
 export const supplierCalls = <Line extends CallLine>(collections: ReadonlyArray<Line>) => {
   const calls: Array<{ supplierCode: string; lines: Array<Line> }> = [];
   for (const c of collections) {

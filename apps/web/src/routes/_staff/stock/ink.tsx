@@ -7,7 +7,6 @@ import { type Column, DataTable } from "@/components/data-table";
 import { CheckboxFilter, FilterBar } from "@/components/filters";
 import { OneLine } from "@/components/one-line";
 import { QueryView } from "@/components/query-view";
-
 import { inkStatus, inkTypeLabels, pailsText } from "@/components/stock/ink-model";
 import { Button } from "@/components/ui/button";
 import { useAccess } from "@/lib/access";

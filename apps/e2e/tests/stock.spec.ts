@@ -29,7 +29,7 @@ test("shows the stock overview", async ({ page }) => {
 
 test("adjusts stock and explains a shortfall", async ({ page, rpc }) => {
   const partNo = testPartNo();
-  await rpc.createPart({ kind: "other", partNo, description: "ZZ e2e widget" });
+  const part = await rpc.createPart({ kind: "other", partNo, description: "ZZ e2e widget" });
 
   await openStock(page);
   await page.getByPlaceholder("Search parts…").fill(partNo);
@@ -60,4 +60,47 @@ test("adjusts stock and explains a shortfall", async ({ page, rpc }) => {
   await form.getByRole("button", { name: "Save adjustment" }).click();
   await expect(form.getByRole("alert")).toContainText("Not enough stock");
   await expect(form.getByRole("alert")).toContainText("50 asked for, 12 available");
+
+  // Remove stock pressed before the part is picked stays pressed, for another part too, and each
+  // part offers its own pallets.
+  const otherNo = testPartNo();
+  const other = await rpc.createPart({
+    kind: "other",
+    partNo: otherNo,
+    description: "ZZ e2e other widget",
+  });
+  const otherPallet = await rpc.adjustStock({
+    confirmSharedStock: true,
+    partId: other.id,
+    quantityDelta: 30,
+    reasonText: "ZZ e2e opening stock",
+  });
+  const held = async (partId: number) =>
+    (await rpc.listPallets({ partId })).map((p) => ({ id: p.id, quantity: p.quantity }));
+  const [own] = await held(part.id);
+  await openStock(page);
+  await page.getByRole("button", { name: "Adjust stock" }).click();
+  const remove = form.getByRole("radio", { name: "Remove stock" });
+  const pallet = form.getByRole("combobox", { name: "Pallet", exact: true });
+  await remove.click();
+  for (const [no, id] of [
+    [otherNo, otherPallet.id],
+    [partNo, own!.id],
+  ] as const) {
+    await form.getByRole("combobox", { name: "Part", exact: true }).click();
+    await page.getByPlaceholder("Search part no. or description…").fill(no);
+    await page.getByRole("option", { name: no }).click();
+    await expect(remove).toBeChecked();
+    await expect(pallet).toContainText(`#${id} ·`);
+  }
+  await pallet.click();
+  await expect(page.getByRole("option")).toHaveCount(1);
+  await page.getByRole("option", { name: `#${own!.id} ·` }).click();
+  await form.getByLabel("Quantity").fill("5");
+  await form.getByLabel("Reason", { exact: true }).fill("ZZ e2e damaged");
+  await form.getByLabel("Confirm shared stock adjustment").check();
+  await closeWith(form, "Save adjustment");
+  await expect(page.getByText(`Removed 5 × ${partNo}`)).toBeVisible();
+  expect(await held(part.id)).toEqual([{ id: own!.id, quantity: 7 }]);
+  expect(await held(other.id)).toEqual([{ id: otherPallet.id, quantity: 30 }]);
 });

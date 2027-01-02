@@ -199,7 +199,7 @@ Keep `columns` at module scope. Show `DataTableSkeleton` while loading.
   every width from a tablet up, in both densities, in lists, panels and dialogs alike. The shared
   tables see to it: no cell wraps (`styles.css`), and a table too wide for its box gives way in
   the order written at the top of `data-table/fit.ts` (text cut short, reference columns left
-  out, then scrolling sideways in its own box). What is cut short has the whole of it in its
+  out, names on two lines, then scrolling sideways in its own box). What is cut short has the whole of it in its
   tooltip by itself: `title` is only for saying more than the cell does.
   - **A date or a number is never cut.** Half of one reads as another ("160,00" for 160,000), so
     dates, times, quantities, money, percentages, sizes, codes and document numbers are whole at
@@ -223,16 +223,27 @@ Keep `columns` at module scope. Show `DataTableSkeleton` while loading.
     table's own style sheet (`useFitToWidth`), so paper has every column (sideways, and scaled to
     the page where they are too wide for it: `fitPaper`) and a sort draws none
     again: give each cell of a hand-written table its `data-col`, and a cell over several columns
-    the ids of those it is over (`data-over`). A name (`customerColumn`, `CustomerCell`, `SupplierCell`, `NameAndCode`) is cut
-    after every other column of text. `data-aside="note"` is for words beside a value that can go
+    the ids of those it is over (`data-over`).
+  - **A column that can go never costs a name its letters.** A name (`customerColumn`,
+    `CustomerCell`, `SupplierCell`, `NameAndCode`, or the one text in a column headed Customer,
+    Supplier or Name) stays whole while there is a reference column to leave out. Then it goes onto
+    two lines, as a Description does, which keeps at least its first two dozen letters (the style
+    and the size); only after every other column that can go is one cut. Nothing for a list to set.
+    The sweep fails on a name cut to fewer than sixteen letters.
+  - `data-aside="note"` is for words beside a value that can go
     before a column does ("in 5 days"); `data-aside="last"` for the Canadian figure beside a US$
     one (`moneyIn`, `components/money-in.tsx`), which goes after it. Long text is `<OneLine>`
     (`components/one-line.tsx`), or `<OneLine fill>` in a `fillColumn` for the column that takes
     the room the others leave.
   - `data-many-lines` on a `<table>` lets it off: only a sheet that is filled in or read like a
-    page, such as a price grid. `manyLines` on a plain table's column lets its cells off: only
-    Board to order, whose lines are worked through one by one and have more on them than any screen
-    is wide, so the order is under the job and the customer's PO under their name. Phones wrap, since nothing there can be pointed at, but
+    page, such as a price grid. `manyLines` on a column lets its cells off, two
+    lines at most (give it a `min-w-…` that does it): for the words a column is there for, which no
+    screen may cut: the machine a job is at, a flag, a town, what a job waits for, a status, a
+    decision, a reason. One line each is a means; reading the list is the end. In a cell that stays
+    on one line `data-kept` does the same for a few words. The browser sweep checks it by the
+    column's heading (`readFor` in `apps/e2e/tests/one-line.ts`): add a new such column there. Board
+    to order has more on a row than any screen is wide, so there the order is under the job and the
+    customer's PO under their name. Phones wrap, since nothing there can be pointed at, but
     never inside a word (a longer name ends in "…"), and paper prints the text in full. So does a touch screen (`useTouchScreen`): the forklift's jobs are
     big rows of two or three lines, read at arm's length, with no tooltip for what would be cut.
     A date or a number is never cut there either.
@@ -508,6 +519,12 @@ ahead, and on a touch screen letters do nothing outside a box.
 People type a whole name and Enter without looking, so Enter must never pick from a list that isn't yet
 the one for what is typed: one the server searches shows no rows until they are for the words in the
 box, and one that is fetched whole passes `loading` to `Command` while rows are still coming.
+
+**A search over several groups.** cmdk takes the letters typed from anywhere in a row, and never moves a
+group: "ECT 44 C" took an ECT 32 C sheet 174 long from "Matches the quote" over the ECT 44 C boards
+under it. Where a list has groups of rows to pick from, pass `shouldFilter={false}` and, once something
+is typed, show one list from `bestFirst` (`lib/best-match.ts`) instead of the groups: what holds the
+words as typed, then what holds them in any order, and nothing else.
 
 **A long name in a picker** is cut short in its box: `Button` does it for every `role="combobox"`, so
 keep the name in the button's first child.

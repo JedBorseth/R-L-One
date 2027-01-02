@@ -1,8 +1,8 @@
 import { formatNumber } from "@/lib/format";
 
 /**
- * Closing a line short that was invoiced ahead leaves the customer billed for what never ships:
- * says so where the line is closed. Accounts then find it under Billed, not shipped.
+ * A line invoiced ahead and closed short leaves the customer billed for what never ships. Accounts
+ * then find it under Billed, not shipped.
  */
 export function BilledAheadShort({
   billedAhead,

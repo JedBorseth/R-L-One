@@ -13,7 +13,6 @@ import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 import { uploadAttachmentFile } from "@/rpc/attachments";
 
-/** A file picked for a request that isn't sent yet, with its thumbnail when it is a picture. */
 interface ChosenFile {
   readonly id: number;
   readonly name: string;
@@ -29,8 +28,7 @@ const forget = (chosen: ReadonlyArray<ChosenFile>) => {
 };
 
 /**
- * Pictures and files picked while a request is written. A file is kept with a record, and the
- * request has no number until it is sent, so they wait here and `upload` saves them after.
+ * Files picked while a request is written: it has no number to keep them under until it is sent.
  */
 export function useChosenFiles() {
   const [chosen, setChosen] = useState<ReadonlyArray<ChosenFile>>([]);
@@ -123,7 +121,6 @@ export function useChosenFiles() {
   };
 }
 
-/** Where a new request's pictures and files are added, and what has been added so far. */
 export function ChosenFiles({
   files,
   disabled,
@@ -178,7 +175,6 @@ export function ChosenFiles({
             <ImagePlusIcon />
             Add pictures or files
           </Button>
-          {/* A phone or tablet: straight to the camera. */}
           <Button
             variant="outline"
             size="sm"
@@ -231,7 +227,6 @@ export function ChosenFiles({
   );
 }
 
-/** The pictures on a request, in view beside what it asks for. Nothing when it has none. */
 export function RequestPictures({ files }: { readonly files: ReadonlyArray<Attachment> }) {
   const pictures = files.filter((f) => isPicture(f.contentType));
   if (pictures.length === 0) return null;

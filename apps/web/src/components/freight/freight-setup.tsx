@@ -1,19 +1,16 @@
-import { useAtomSet } from "@effect/atom-react";
 import {
   FREIGHT_METHOD_LABELS,
   type FreightMethod,
   type FreightSettings,
   type PostCodeColour,
 } from "@rl-one/domain";
-import * as Exit from "effect/Exit";
-import { useState } from "react";
 import { toast } from "sonner";
 import { submits } from "@/components/dialog-parts";
 import { useAppForm } from "@/components/form";
 import { Refusal } from "@/components/refusal";
 import { SavedFormGuard, useSavedValues } from "@/components/saved-form";
 import { changedFields } from "@/lib/changed-fields";
-import { describeExit } from "@/lib/errors";
+import { useSave } from "@/lib/use-save";
 import { freightKey, updateFreightSettingsMutation } from "@/rpc/freight";
 
 export const POST_CODE_COLOURS: Record<PostCodeColour, string> = {
@@ -37,15 +34,20 @@ const METHOD_HINTS: Record<FreightMethod, string> = {
     "The rate card below: the zone of the delivery post code, else its city, else the address's own zone, at the standard rate for the pallets on the shipment.",
 };
 
-interface SettingsValues {
+const COSTS = [
+  ["singleWallCost", "Single wall pallet cost", { step: "0.01" }],
+  ["doubleWallCost", "Double wall pallet cost", { step: "0.01" }],
+] as const;
+const PALLETS = [
+  ["singleWallQty", "Single wall pallet quantity", { step: "1" }],
+  ["doubleWallQty", "Double wall pallet quantity", { step: "1" }],
+  ["palletLengthIn", "Pallet length (in)", { step: "1", reads: "size" }],
+  ["palletWidthIn", "Pallet width (in)", { step: "1", reads: "size" }],
+] as const;
+
+interface SettingsValues
+  extends Record<(typeof COSTS | typeof PALLETS)[number][0] | "fuelPct", number | undefined> {
   method: string;
-  singleWallCost: number | undefined;
-  doubleWallCost: number | undefined;
-  singleWallQty: number | undefined;
-  doubleWallQty: number | undefined;
-  palletLengthIn: number | undefined;
-  palletWidthIn: number | undefined;
-  fuelPct: number | undefined;
 }
 
 const settingsValues = (settings: FreightSettings): SettingsValues => ({
@@ -75,10 +77,6 @@ const settingsFields = (value: SettingsValues, prices: boolean) => ({
   fuelPct: Math.min(100, Math.max(0, value.fuelPct ?? 0)),
 });
 
-/**
- * The freight method (one setting, "No automatic freight" until the owner picks) and the
- * default delivery costs (PCKm019).
- */
 export function FreightSettingsForm({
   settings,
   canEdit,
@@ -88,24 +86,17 @@ export function FreightSettingsForm({
   readonly canEdit: boolean;
   readonly prices: boolean;
 }) {
-  const update = useAtomSet(updateFreightSettingsMutation, { mode: "promiseExit" });
-  const [error, setError] = useState<string | null>(null);
+  const { run, error } = useSave(updateFreightSettingsMutation, [freightKey]);
   const values = useSavedValues(settingsValues(settings));
   const form = useAppForm({
     defaultValues: values.opened,
     onSubmit: async ({ value }) => {
-      setError(null);
-      const exit = await update({
-        payload: changedFields(
-          settingsFields(value, prices),
-          settingsFields(values.opened, prices),
-        ),
-        reactivityKeys: [freightKey],
-      });
-      if (Exit.isSuccess(exit)) {
-        values.accept(form, settingsValues(exit.value));
-        toast.success("Freight settings saved");
-      } else setError(describeExit(exit));
+      const saved = await run(
+        changedFields(settingsFields(value, prices), settingsFields(values.opened, prices)),
+      );
+      if (!saved) return;
+      values.accept(form, settingsValues(saved.value));
+      toast.success("Freight settings saved");
     },
   });
   return (
@@ -116,9 +107,9 @@ export function FreightSettingsForm({
           {(f) => (
             <f.SelectField
               label="How freight is worked out"
-              options={(Object.keys(FREIGHT_METHOD_LABELS) as Array<FreightMethod>).map((m) => ({
-                value: m,
-                label: FREIGHT_METHOD_LABELS[m],
+              options={Object.entries(FREIGHT_METHOD_LABELS).map(([value, label]) => ({
+                value,
+                label,
               }))}
               description={METHOD_HINTS[f.state.value as FreightMethod]}
             />
@@ -143,28 +134,11 @@ export function FreightSettingsForm({
         <fieldset className="grid gap-4 rounded-lg border px-4 py-3">
           <legend className="text-muted-foreground px-1 text-xs">Default delivery costs</legend>
           <div className="grid gap-4 sm:grid-cols-2">
-            {prices && (
-              <>
-                <form.AppField name="singleWallCost">
-                  {(f) => <f.NumberField label="Single wall pallet cost" min={0} step="0.01" />}
-                </form.AppField>
-                <form.AppField name="doubleWallCost">
-                  {(f) => <f.NumberField label="Double wall pallet cost" min={0} step="0.01" />}
-                </form.AppField>
-              </>
-            )}
-            <form.AppField name="singleWallQty">
-              {(f) => <f.NumberField label="Single wall pallet quantity" min={0} step="1" />}
-            </form.AppField>
-            <form.AppField name="doubleWallQty">
-              {(f) => <f.NumberField label="Double wall pallet quantity" min={0} step="1" />}
-            </form.AppField>
-            <form.AppField name="palletLengthIn">
-              {(f) => <f.NumberField reads="size" label="Pallet length (in)" min={0} step="1" />}
-            </form.AppField>
-            <form.AppField name="palletWidthIn">
-              {(f) => <f.NumberField reads="size" label="Pallet width (in)" min={0} step="1" />}
-            </form.AppField>
+            {[...(prices ? COSTS : []), ...PALLETS].map(([name, label, box]) => (
+              <form.AppField key={name} name={name}>
+                {(f) => <f.NumberField label={label} min={0} {...box} />}
+              </form.AppField>
+            ))}
           </div>
         </fieldset>
       </fieldset>

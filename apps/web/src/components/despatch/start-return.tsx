@@ -3,7 +3,6 @@ import type { CustomerReturn } from "@rl-one/domain";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
 import { PackageOpenIcon } from "lucide-react";
 import { useId, useState } from "react";
-
 import { DialogHead } from "@/components/dialog-parts";
 import { FieldBox } from "@/components/field-box";
 import { BolPicker } from "@/components/orders/number-pickers";
@@ -19,8 +18,8 @@ const RecordReturnDialog = openedLater(() =>
 );
 
 /**
- * "Record return" away from a BOL's own page: picks the BOL the goods went out on, by its number,
- * the order's or the customer's PO, then records the return against it as that page does.
+ * Away from a BOL's own page: picks the BOL the goods went out on, then records the return as that
+ * page does.
  */
 export function StartReturnButton({
   customerCode,
@@ -37,7 +36,6 @@ export function StartReturnButton({
   readonly despatchNo?: number | undefined;
   readonly size?: "sm" | undefined;
   readonly variant?: "outline" | "default" | undefined;
-  /** Runs once the return is saved, before its page opens. */
   readonly onRecorded?: ((ret: CustomerReturn) => Promise<void>) | undefined;
 }) {
   const { canCall } = useAccess();

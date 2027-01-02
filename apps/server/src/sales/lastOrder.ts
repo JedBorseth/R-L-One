@@ -3,37 +3,47 @@ import { roundUnitPrice } from "@rl-one/domain/quoting";
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 import type * as SqlClient from "effect/sql/SqlClient";
-import { rowsAs } from "../shared/rows.ts";
+import type * as Statement from "effect/sql/Statement";
+import { rowAs, rowsAs } from "../shared/rows.ts";
 
-const readIncreases = rowsAs(IncreaseSince);
+const Increases = Schema.Array(IncreaseSince);
+export const readIncreases = rowAs(Schema.Struct({ increases: Increases }));
 
 /**
- * The customer's price increases that took effect after `after` and on or before `upTo`
- * (default today), compounded in date order (rl-erp's `incForQuote`): every approved customer
- * increase for that customer, record-only ones included, at that customer's %. Undo puts an
- * increase back to draft, so an undone one never counts. Null when there is none.
+ * A customer's price increases in effect by `upTo` (default today), oldest first, as a JSON column:
+ * every approved customer increase, record-only ones included, at that customer's %. Undo puts an
+ * increase back to draft, so an undone one never counts.
  */
-export const customerIncreasesSince = Effect.fn("customerIncreasesSince")(function* (
+export const increasesOf = (
   sql: SqlClient.SqlClient,
-  customerCode: string,
-  after: string,
-  upTo?: string,
-) {
-  const rows = yield* sql`
+  customer: Statement.Fragment | string,
+  upTo: string = businessDate(),
+) => sql`
+  coalesce((SELECT json_agg(x ORDER BY x."effectiveDate", x.id) FROM (
     SELECT pi.id, pi.name, pi.effective_date::text AS "effectiveDate", pc.pct::float8 AS pct
     FROM price_increases pi
     JOIN price_increase_customers pc ON pc.increase_id = pi.id
     WHERE pi.kind = 'customer' AND pi.status = 'applied'
-      AND pc.customer_code = ${customerCode} AND pc.pct <> 0
-      AND pi.effective_date > ${after}::date
-      AND pi.effective_date <= ${upTo ?? businessDate()}::date
-    ORDER BY pi.effective_date, pi.id
-  `.pipe(readIncreases);
-  if (rows.length === 0) return null;
-  const factor = rows.reduce((f, r) => f * (1 + r.pct / 100), 1);
-  if (Math.abs(factor - 1) < 1e-9) return null;
-  return { factor, pct: (factor - 1) * 100, increases: rows };
-});
+      AND pc.customer_code = ${customer} AND pc.pct <> 0
+      AND pi.effective_date <= ${upTo}::date) x), '[]'::json)`;
+
+/** Those that took effect after `after`, compounded (rl-erp's `incForQuote`); null for none. */
+export const compoundedSince = (increases: typeof Increases.Type, after: string) => {
+  const since = increases.filter((i) => i.effectiveDate > after);
+  const factor = since.reduce((f, i) => f * (1 + i.pct / 100), 1);
+  return Math.abs(factor - 1) < 1e-9 ? null : { factor, pct: (factor - 1) * 100, increases: since };
+};
+
+export const customerIncreasesSince = (
+  sql: SqlClient.SqlClient,
+  customerCode: string,
+  after: string,
+) =>
+  sql`SELECT ${increasesOf(sql, customerCode)} AS increases`.pipe(
+    readIncreases,
+    Effect.map(({ increases }) => compoundedSince(increases, after)),
+    Effect.withSpan("customerIncreasesSince"),
+  );
 
 const LastLineRow = Schema.Struct({
   customerCode: Schema.String,
@@ -46,6 +56,7 @@ const LastLineRow = Schema.Struct({
   price: Schema.Number,
   currencyCode: Schema.String,
   exchangeRate: Schema.NullOr(Schema.Number),
+  increases: Increases,
 });
 const readLastLines = rowsAs(LastLineRow);
 
@@ -68,7 +79,8 @@ export const lastOrderOf = Effect.fn("lastOrderOf")(function* (
            so.order_date::text AS "orderDate", v.version_no AS "versionNo",
            l.quantity::float8 AS quantity, l.price_unit_code AS "priceUnitCode",
            l.price::float8 AS price, so.currency_code AS "currencyCode",
-           so.exchange_rate::float8 AS "exchangeRate"
+           so.exchange_rate::float8 AS "exchangeRate",
+           ${increasesOf(sql, sql`so.customer_code`, upTo)} AS increases
     FROM specs s
     JOIN spec_versions v ON v.spec_id = s.id
     JOIN parts p ON p.spec_version_id = v.id
@@ -81,7 +93,7 @@ export const lastOrderOf = Effect.fn("lastOrderOf")(function* (
     LIMIT 1
   `.pipe(readLastLines);
   if (!line) return null;
-  const since = yield* customerIncreasesSince(sql, line.customerCode, line.orderDate, upTo);
+  const since = compoundedSince(line.increases, line.orderDate);
   return new LastOrder({
     orderNo: line.orderNo,
     lineNo: line.lineNo,

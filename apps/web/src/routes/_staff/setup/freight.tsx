@@ -1,10 +1,6 @@
-import { useAtomSet } from "@effect/atom-react";
 import { type DeliveryPostCode, type FreightZone, unitPer } from "@rl-one/domain";
 import { createFileRoute } from "@tanstack/react-router";
-import * as Exit from "effect/Exit";
-import { PlusIcon } from "lucide-react";
 import { useState } from "react";
-import { toast } from "sonner";
 import { ConfirmButton } from "@/components/confirm";
 import { type Column, DataTable } from "@/components/data-table";
 import { FreightSettingsForm, POST_CODE_COLOURS } from "@/components/freight/freight-setup";
@@ -13,7 +9,17 @@ import type { ZoneTarget } from "@/components/freight/zone-dialog";
 import { OneLine } from "@/components/one-line";
 import { Page, Section } from "@/components/page";
 import { QueryView } from "@/components/query-view";
-import { Button } from "@/components/ui/button";
+import {
+  AddButton,
+  buttonsColumn,
+  column,
+  EditButton,
+  figures,
+  ListOf,
+  mono,
+  oneLine,
+  useConfirmed,
+} from "@/components/setup/setup-parts";
 import { useAccess } from "@/lib/access";
 import { money, text } from "@/lib/format";
 import { openedLater } from "@/lib/preloadable";
@@ -35,10 +41,8 @@ export const Route = createFileRoute("/_staff/setup/freight")({
 });
 
 /**
- * Setup > Freight: how freight is worked out for a despatch (off until the owner picks a
- * method), the zone rate card, the default delivery costs (PCKm019) and the post codes mapped to
- * zones (PCKm020).
- * Delivery code and zone prices are kept on Setup > Codes.
+ * How freight is worked out (off until the owner picks a method), the default delivery costs
+ * (PCKm019) and the post codes' zones (PCKm020).
  */
 function FreightSetupPage() {
   const { can, canCall } = useAccess();
@@ -48,10 +52,12 @@ function FreightSetupPage() {
     { readonly kind: "new" } | { readonly kind: "edit"; readonly row: DeliveryPostCode } | null
   >(null);
   const [zoneTarget, setZoneTarget] = useState<ZoneTarget>(null);
-  const removeZone = useAtomSet(deleteFreightZoneMutation, { mode: "promiseExit" });
-  const remove = useAtomSet(deleteDeliveryPostCodeMutation, { mode: "promiseExit" });
+  const edit = (row: DeliveryPostCode) => setTarget({ kind: "edit", row });
+  const editZone = (row: FreightZone) => setZoneTarget({ kind: "edit", row });
+  const removeZone = useConfirmed(deleteFreightZoneMutation, [freightKey]);
+  const remove = useConfirmed(deleteDeliveryPostCodeMutation, [freightKey]);
 
-  const columns: Array<Column<DeliveryPostCode>> = [
+  const columns: ReadonlyArray<Column<DeliveryPostCode>> = [
     {
       header: "Post code",
       cell: (p) => (
@@ -67,137 +73,66 @@ function FreightSetupPage() {
       cell: (p) => (p.allCodes ? "Every code starting with it" : "This code"),
       sort: (p) => (p.allCodes ? 0 : 1),
     },
-    {
-      header: "Zone",
-      cell: (p) => <span className="font-mono">{p.zoneCode}</span>,
-      sort: (p) => p.zoneCode,
-    },
-    {
-      header: "Zone name",
-      cell: (p) => <OneLine>{p.zoneDescription}</OneLine>,
-      sort: (p) => p.zoneDescription,
-      priority: 2,
-    },
-    ...(prices
-      ? [
-          {
-            header: "Own price",
-            cell: (p: DeliveryPostCode) =>
-              p.price === null
-                ? "Zone's"
-                : `${money(p.price)} ${p.priceUnit === null ? "" : unitPer(p.priceUnit)}`.trim(),
-            sort: (p: DeliveryPostCode) => p.price,
-            numeric: true,
-          },
-        ]
-      : []),
-    {
-      header: "Colour",
-      cell: (p) => text(p.colour && POST_CODE_COLOURS[p.colour]),
-      sort: (p) => p.colour && POST_CODE_COLOURS[p.colour],
-      priority: 3,
-    },
+    column("Zone", (p) => p.zoneCode, mono),
+    column("Zone name", (p) => p.zoneDescription, oneLine, { priority: 2 }),
+    ...(prices ? [ownPrice] : []),
+    column("Colour", (p) => p.colour && POST_CODE_COLOURS[p.colour], text, { priority: 3 }),
+    ...buttonsColumn<DeliveryPostCode>(canEdit, (p) => (
+      <>
+        <EditButton of={p.postcode} onClick={() => edit(p)} />
+        <ConfirmButton
+          variant="ghost"
+          size="sm"
+          aria-label={`Delete ${p.postcode}`}
+          title={`Delete post code ${p.postcode}?`}
+          description="Addresses in it no longer belong to a delivery zone."
+          confirmLabel="Delete post code"
+          onConfirm={() => remove({ postcode: p.postcode }, `Post code ${p.postcode} deleted`)}
+        >
+          Delete
+        </ConfirmButton>
+      </>
+    )),
   ];
-  if (canEdit) {
-    columns.push({
-      header: "",
-      cell: (p) => (
-        <div className="flex justify-end gap-2">
-          <Button
-            variant="outline"
-            size="sm"
-            aria-label={`Edit ${p.postcode}`}
-            onClick={() => setTarget({ kind: "edit", row: p })}
-          >
-            Edit
-          </Button>
-          <ConfirmButton
-            variant="ghost"
-            size="sm"
-            aria-label={`Delete ${p.postcode}`}
-            title={`Delete post code ${p.postcode}?`}
-            description="Addresses in it no longer belong to a delivery zone."
-            confirmLabel="Delete post code"
-            onConfirm={async () => {
-              const exit = await remove({
-                payload: { postcode: p.postcode },
-                reactivityKeys: [freightKey],
-              });
-              if (Exit.isSuccess(exit)) toast.success(`Post code ${p.postcode} deleted`);
-              return exit;
-            }}
-          >
-            Delete
-          </ConfirmButton>
-        </div>
-      ),
-    });
-  }
 
-  const zoneColumns: Array<Column<FreightZone>> = [
-    {
-      header: "Zone",
-      cell: (z) => <span className="font-mono">{z.zoneCode}</span>,
-      sort: (z) => z.zoneCode,
-    },
-    {
-      header: "Zone name",
-      cell: (z) => <OneLine>{z.zoneName}</OneLine>,
-      sort: (z) => z.zoneName,
-    },
+  const zoneColumns: ReadonlyArray<Column<FreightZone>> = [
+    column("Zone", (z) => z.zoneCode, mono),
+    column("Zone name", (z) => z.zoneName, oneLine),
     {
       header: "Standard rates",
       cell: (z) => <OneLine>{standardRates(z)}</OneLine>,
       sort: (z) => z.rates[0]?.standard,
     },
-    {
-      header: "Minimum",
-      cell: (z) => (z.minimum > 0 ? money(z.minimum) : "—"),
-      sort: (z) => z.minimum,
-      numeric: true,
-    },
+    figures(
+      "Minimum",
+      (z) => z.minimum,
+      (minimum) => (minimum > 0 ? money(minimum) : "—"),
+    ),
     {
       header: "Cities",
       cell: (z) => <OneLine>{z.cities.join(", ")}</OneLine>,
       sort: (z) => z.cities[0],
       priority: 2,
     },
+    ...buttonsColumn<FreightZone>(canEdit, (z) => (
+      <>
+        <EditButton of={`zone ${z.zoneCode}`} onClick={() => editZone(z)} />
+        <ConfirmButton
+          variant="ghost"
+          size="sm"
+          aria-label={`Remove zone ${z.zoneCode}`}
+          title={`Take zone ${z.zoneCode} off the rate card?`}
+          description="No freight is worked out for it any more. Quotes already priced keep its rates."
+          confirmLabel="Remove zone"
+          onConfirm={() =>
+            removeZone({ zoneCode: z.zoneCode }, `Freight zone ${z.zoneCode} removed`)
+          }
+        >
+          Remove
+        </ConfirmButton>
+      </>
+    )),
   ];
-  if (canEdit) {
-    zoneColumns.push({
-      header: "",
-      cell: (z) => (
-        <div className="flex justify-end gap-2">
-          <Button
-            variant="outline"
-            size="sm"
-            aria-label={`Edit zone ${z.zoneCode}`}
-            onClick={() => setZoneTarget({ kind: "edit", row: z })}
-          >
-            Edit
-          </Button>
-          <ConfirmButton
-            variant="ghost"
-            size="sm"
-            aria-label={`Remove zone ${z.zoneCode}`}
-            title={`Take zone ${z.zoneCode} off the rate card?`}
-            description="No freight is worked out for it any more. Quotes already priced keep its rates."
-            confirmLabel="Remove zone"
-            onConfirm={async () => {
-              const exit = await removeZone({
-                payload: { zoneCode: z.zoneCode },
-                reactivityKeys: [freightKey],
-              });
-              if (Exit.isSuccess(exit)) toast.success(`Freight zone ${z.zoneCode} removed`);
-              return exit;
-            }}
-          >
-            Remove
-          </ConfirmButton>
-        </div>
-      ),
-    });
-  }
 
   return (
     <Page
@@ -224,10 +159,9 @@ function FreightSetupPage() {
               title="Freight rate card"
               actions={
                 canEdit && (
-                  <Button size="sm" className="h-8" onClick={() => setZoneTarget({ kind: "new" })}>
-                    <PlusIcon />
+                  <AddButton onClick={() => setZoneTarget({ kind: "new" })}>
                     New freight zone
-                  </Button>
+                  </AddButton>
                 )
               }
             >
@@ -240,7 +174,7 @@ function FreightSetupPage() {
                 rows={card.zones}
                 columns={zoneColumns}
                 rowKey={(z) => z.zoneCode}
-                onRowClick={canEdit ? (row) => setZoneTarget({ kind: "edit", row }) : undefined}
+                onRowClick={canEdit ? editZone : undefined}
                 empty="No zones on the rate card yet, so no freight is proposed on quotes or orders."
               />
             </Section>
@@ -250,29 +184,30 @@ function FreightSetupPage() {
       <Section
         title="Delivery post codes"
         actions={
-          canEdit && (
-            <Button size="sm" className="h-8" onClick={() => setTarget({ kind: "new" })}>
-              <PlusIcon />
-              New post code
-            </Button>
-          )
+          canEdit && <AddButton onClick={() => setTarget({ kind: "new" })}>New post code</AddButton>
         }
       >
-        <QueryView atom={deliveryPostCodesAtom}>
-          {(rows) => (
-            <DataTable
-              rows={rows}
-              columns={columns}
-              rowKey={(p) => p.postcode}
-              onRowClick={canEdit ? (row) => setTarget({ kind: "edit", row }) : undefined}
-              empty="No post codes yet."
-            />
-          )}
-        </QueryView>
+        <ListOf
+          atom={deliveryPostCodesAtom}
+          columns={columns}
+          rowKey={(p) => p.postcode}
+          onEdit={canEdit && edit}
+          empty="No post codes yet."
+        />
       </Section>
     </Page>
   );
 }
+
+const ownPrice: Column<DeliveryPostCode> = {
+  header: "Own price",
+  cell: (p) =>
+    p.price === null
+      ? "Zone's"
+      : `${money(p.price)} ${p.priceUnit === null ? "" : unitPer(p.priceUnit)}`.trim(),
+  sort: (p) => p.price,
+  numeric: true,
+};
 
 /** "1+ 45.00, 4+ 38.00 a pallet": the standard rates by pallets. */
 const standardRates = (z: FreightZone) => {

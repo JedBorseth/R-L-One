@@ -6,19 +6,16 @@ import * as Schema from "effect/Schema";
 import { useState } from "react";
 import { toast } from "sonner";
 import { type Column, DataTable } from "@/components/data-table";
-import { DialogButtons, DialogHead, submits } from "@/components/dialog-parts";
-import { Labelled } from "@/components/field-box";
+import { DialogFor, DialogHead, submits } from "@/components/dialog-parts";
 import { useAppForm } from "@/components/form";
 import { Section } from "@/components/page";
 import { QueryView } from "@/components/query-view";
-import { Refusal } from "@/components/refusal";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { Dialog, DialogContent } from "@/components/ui/dialog";
-import { Input } from "@/components/ui/input";
 import { useAccess } from "@/lib/access";
 import { describeExit } from "@/lib/errors";
 import { qty } from "@/lib/format";
+import { useSave } from "@/lib/use-save";
 import { boardDecisionsKey } from "@/rpc/board-decisions";
 import { purchasingKey } from "@/rpc/purchasing";
 import {
@@ -30,6 +27,9 @@ import {
   updatePlanningSettingsMutation,
   workingWeekQuery,
 } from "@/rpc/setup";
+import { dayHours } from "./calendar-parts";
+import { FormFrame, NumberBox, TickBox } from "./form-parts";
+import { buttonsColumn, LabelledInput } from "./setup-parts";
 
 export const WEEKDAY_NAMES = [
   "Monday",
@@ -43,24 +43,19 @@ export const WEEKDAY_NAMES = [
 
 const weekdayName = (weekday: number) => WEEKDAY_NAMES[weekday - 1] ?? `Day ${weekday}`;
 
-/** One weekday as the table shows it: the hours that apply and where they come from. */
 interface WeekRow {
   readonly weekday: number;
-  readonly company: WorkingWeekDay;
-  readonly override: WorkingWeekDay | null;
+  readonly day: WorkingWeekDay;
+  readonly own: boolean;
 }
 
 const rowsOf = (week: WorkingWeek, machineCode: string | undefined): ReadonlyArray<WeekRow> =>
-  week.company.map((company) => ({
-    weekday: company.weekday,
-    company,
-    override:
-      machineCode === undefined
-        ? null
-        : (week.overrides.find(
-            (o) => o.machineCode === machineCode && o.weekday === company.weekday,
-          ) ?? null),
-  }));
+  week.company.map((company) => {
+    const own =
+      machineCode !== undefined &&
+      week.overrides.find((o) => o.machineCode === machineCode && o.weekday === company.weekday);
+    return { weekday: company.weekday, day: own || company, own: Boolean(own) };
+  });
 
 function DayKind({ day }: { readonly day: WorkingWeekDay }) {
   if (day.hours <= 0) return <span className="text-muted-foreground">Closed</span>;
@@ -68,12 +63,12 @@ function DayKind({ day }: { readonly day: WorkingWeekDay }) {
 }
 
 /**
- * The working week on the calendar page: the company's hours for each weekday, and with a
- * machine chosen, that machine's own hours where they differ. Catch-up days (Mondays) can be
- * planned onto by hand but suggested dates skip them.
+ * The company's hours for each weekday, and a chosen machine's own. Catch-up days can be planned
+ * onto by hand, but suggested dates skip them.
  */
 export function WorkingWeekSection({ machineCode }: { readonly machineCode: string | undefined }) {
-  const [editing, setEditing] = useState<{ weekday: number; day: WorkingWeekDay } | null>(null);
+  const [editing, setEditing] = useState<WeekRow | null>(null);
+  const close = () => setEditing(null);
   return (
     <Section
       title={machineCode ? `Working week: ${machineCode}` : "Working week"}
@@ -83,17 +78,17 @@ export function WorkingWeekSection({ machineCode }: { readonly machineCode: stri
           : "Every machine works these hours unless it has its own. Catch-up days can be planned by hand; suggested dates skip them. Choose a machine to give it its own hours."
       }
     >
-      <WorkingWeekDayDialog
-        target={editing}
-        machineCode={machineCode}
-        onOpenChange={(open) => !open && setEditing(null)}
-      />
+      <DialogFor on={editing} onClose={close} className="gap-0 p-0 sm:max-w-md">
+        {({ weekday, day }) => (
+          <WeekDayForm weekday={weekday} day={day} machineCode={machineCode} onDone={close} />
+        )}
+      </DialogFor>
       <QueryView atom={workingWeekQuery(machineCode)}>
         {(week) => (
           <WeekTable
             rows={rowsOf(week, machineCode)}
             machineCode={machineCode}
-            onEdit={(weekday, day) => setEditing({ weekday, day })}
+            onEdit={setEditing}
           />
         )}
       </QueryView>
@@ -108,65 +103,57 @@ function WeekTable({
 }: {
   readonly rows: ReadonlyArray<WeekRow>;
   readonly machineCode: string | undefined;
-  readonly onEdit: (weekday: number, day: WorkingWeekDay) => void;
+  readonly onEdit: (row: WeekRow) => void;
 }) {
   const access = useAccess();
   const canEdit = access.canCall("setWorkingWeekDay");
   const canClear = access.canCall("clearWorkingWeekDay");
-  const columns: Array<Column<WeekRow>> = [
+  const columns: ReadonlyArray<Column<WeekRow>> = [
     { header: "Day", cell: (r) => weekdayName(r.weekday) },
     {
       header: "Hours",
-      cell: (r) => {
-        const day = r.override ?? r.company;
-        return day.hours <= 0 ? "—" : qty(day.hours);
-      },
+      cell: ({ day }) => (day.hours <= 0 ? "—" : qty(day.hours)),
       numeric: true,
     },
-    { header: "Kind", cell: (r) => <DayKind day={r.override ?? r.company} /> },
+    { header: "Kind", cell: (r) => <DayKind day={r.day} /> },
+    ...(machineCode === undefined
+      ? []
+      : [
+          {
+            header: "From",
+            cell: (r: WeekRow) =>
+              r.own ? (
+                <span className="font-medium">{machineCode}</span>
+              ) : (
+                <span className="text-muted-foreground">Company</span>
+              ),
+          },
+        ]),
+    ...buttonsColumn<WeekRow>(canEdit, (r) => (
+      <>
+        <Button
+          variant="outline"
+          size="sm"
+          aria-label={`Change ${weekdayName(r.weekday)}`}
+          onClick={() => onEdit(r)}
+        >
+          Change
+        </Button>
+        {machineCode !== undefined && r.own && canClear && (
+          <ClearOverrideButton machineCode={machineCode} weekday={r.weekday} />
+        )}
+      </>
+    )),
   ];
-  if (machineCode !== undefined) {
-    columns.push({
-      header: "From",
-      cell: (r) =>
-        r.override ? (
-          <span className="font-medium">{machineCode}</span>
-        ) : (
-          <span className="text-muted-foreground">Company</span>
-        ),
-    });
-  }
-  if (canEdit)
-    columns.push({
-      header: "",
-      cell: (r) => (
-        <div className="flex justify-end gap-2">
-          <Button
-            variant="outline"
-            size="sm"
-            aria-label={`Change ${weekdayName(r.weekday)}`}
-            onClick={() => onEdit(r.weekday, r.override ?? r.company)}
-          >
-            Change
-          </Button>
-          {machineCode !== undefined && r.override && canClear && (
-            <ClearOverrideButton machineCode={machineCode} weekday={r.weekday} />
-          )}
-        </div>
-      ),
-    });
-  const normal = rows.filter((r) => {
-    const day = r.override ?? r.company;
-    return day.hours > 0 && !day.catchUp;
-  });
-  const normalHours = normal.reduce((s, r) => s + (r.override ?? r.company).hours, 0);
+  const normal = rows.filter(({ day }) => day.hours > 0 && !day.catchUp);
+  const normalHours = normal.reduce((sum, r) => sum + r.day.hours, 0);
   return (
     <div className="space-y-3">
       <DataTable
         rows={rows}
         columns={columns}
         rowKey={(r) => r.weekday}
-        onRowClick={canEdit ? (r) => onEdit(r.weekday, r.override ?? r.company) : undefined}
+        onRowClick={canEdit ? onEdit : undefined}
       />
       <p className="text-muted-foreground text-xs" data-testid="working-week-total">
         {qty(normalHours)} normal hours a week over {normal.length} day
@@ -209,39 +196,9 @@ function ClearOverrideButton({
   );
 }
 
-const WeekDayForm = Schema.Struct({
-  hours: Schema.Number.annotate({ message: "Enter the hours (0 for closed)" }).check(
-    Schema.isBetween({ minimum: 0, maximum: 24 }, { message: "Use 0 to 24 hours" }),
-  ),
-  catchUp: Schema.Boolean,
-});
+const DayHours = Schema.Struct({ hours: dayHours, catchUp: Schema.Boolean });
 
-function WorkingWeekDayDialog({
-  target,
-  machineCode,
-  onOpenChange,
-}: {
-  readonly target: { weekday: number; day: WorkingWeekDay } | null;
-  readonly machineCode: string | undefined;
-  readonly onOpenChange: (open: boolean) => void;
-}) {
-  return (
-    <Dialog open={target !== null} onOpenChange={onOpenChange}>
-      <DialogContent className="gap-0 p-0 sm:max-w-md">
-        {target && (
-          <WeekDayFormBody
-            weekday={target.weekday}
-            day={target.day}
-            machineCode={machineCode}
-            onDone={() => onOpenChange(false)}
-          />
-        )}
-      </DialogContent>
-    </Dialog>
-  );
-}
-
-function WeekDayFormBody({
+function WeekDayForm({
   weekday,
   day,
   machineCode,
@@ -252,208 +209,165 @@ function WeekDayFormBody({
   readonly machineCode: string | undefined;
   readonly onDone: () => void;
 }) {
-  const setDay = useAtomSet(setWorkingWeekDayMutation, { mode: "promiseExit" });
-  const [serverError, setServerError] = useState<string | null>(null);
+  const save = useSave(setWorkingWeekDayMutation, [calendarKey]);
   const form = useAppForm({
     defaultValues: { hours: day.hours as number | undefined, catchUp: day.catchUp },
-    validators: { onChange: Schema.toStandardSchemaV1(WeekDayForm) },
+    validators: { onChange: Schema.toStandardSchemaV1(DayHours) },
     onSubmit: async ({ value }) => {
-      setServerError(null);
       const hours = value.hours ?? 0;
-      const exit = await setDay({
-        payload: {
-          ...(machineCode ? { machineCode } : {}),
-          weekday,
-          hours,
-          catchUp: hours > 0 && value.catchUp,
-        },
-        reactivityKeys: [calendarKey],
+      const done = await save.run({
+        ...(machineCode ? { machineCode } : {}),
+        weekday,
+        hours,
+        catchUp: hours > 0 && value.catchUp,
       });
-      if (Exit.isSuccess(exit)) {
-        toast.success(`${weekdayName(weekday)} saved for ${machineCode ?? "the company"}`);
-        onDone();
-      } else {
-        setServerError(describeExit(exit));
-      }
+      if (!done) return;
+      toast.success(`${weekdayName(weekday)} saved for ${machineCode ?? "the company"}`);
+      onDone();
     },
   });
   return (
-    <form noValidate onSubmit={submits(() => form.handleSubmit())}>
-      <DialogHead
-        framed
-        title={
-          <>
-            {weekdayName(weekday)}s{machineCode ? ` on ${machineCode}` : ""}
-          </>
-        }
-      >
-        {machineCode
-          ? `${machineCode}'s own hours every ${weekdayName(weekday)}, instead of the company's.`
-          : `The company's hours every ${weekdayName(weekday)}. Machines with their own hours keep them.`}
-      </DialogHead>
-      <div className="grid gap-5 px-6 py-5">
-        <form.AppField name="hours">
-          {(f) => (
-            <f.NumberField
-              label="Hours"
-              min={0}
-              max={24}
-              step="any"
-              description="Working hours less breaks; 0 closes the day."
-            />
-          )}
-        </form.AppField>
-        <form.AppField name="catchUp">
-          {(f) => (
-            <f.CheckboxField
-              label="Catch-up day"
-              description="Plannable by hand, but not counted when RL One suggests dates."
-            />
-          )}
-        </form.AppField>
-        <Refusal message={serverError} />
-      </div>
-      <DialogButtons framed onCancel={onDone}>
-        <form.AppForm>
-          <form.SubmitButton>Save {weekdayName(weekday)}</form.SubmitButton>
-        </form.AppForm>
-      </DialogButtons>
-    </form>
+    <FormFrame
+      noValidate
+      framed
+      form={form}
+      head={
+        <DialogHead
+          framed
+          title={`${weekdayName(weekday)}s${machineCode ? ` on ${machineCode}` : ""}`}
+        >
+          {machineCode
+            ? `${machineCode}'s own hours every ${weekdayName(weekday)}, instead of the company's.`
+            : `The company's hours every ${weekdayName(weekday)}. Machines with their own hours keep them.`}
+        </DialogHead>
+      }
+      error={save.error}
+      onCancel={onDone}
+      save={<>Save {weekdayName(weekday)}</>}
+    >
+      <NumberBox
+        of={form}
+        name="hours"
+        label="Hours"
+        min={0}
+        max={24}
+        step="any"
+        description="Working hours less breaks; 0 closes the day."
+      />
+      <TickBox
+        of={form}
+        name="catchUp"
+        label="Catch-up day"
+        description="Plannable by hand, but not counted when RL One suggests dates."
+      />
+    </FormFrame>
   );
 }
 
 /** The planning buffer: working days between a suggested plan's finish and the due date. */
-export function PlanningBufferSection() {
-  const result = useAtomValue(planningSettingsAtom);
-  const current = AsyncResult.isSuccess(result) ? result.value.bufferDays : null;
-  const canSave = useAccess().canCall("updatePlanningSettings");
-  return (
-    <Section
-      title="Suggested dates"
-      description="When RL One suggests plan dates, it works back from each job's due date through its operations, finishing this many working days early."
-    >
-      {current === null ? (
-        <p className="text-muted-foreground text-sm">Loading…</p>
-      ) : (
-        <BufferForm key={current} current={current} canSave={canSave} />
-      )}
-    </Section>
-  );
-}
-
-function BufferForm({ current, canSave }: { readonly current: number; readonly canSave: boolean }) {
-  const update = useAtomSet(updatePlanningSettingsMutation, { mode: "promiseExit" });
-  const [value, setValue] = useState(String(current));
-  const [pending, setPending] = useState(false);
-  const parsed = Number(value);
-  const valid = value.trim() !== "" && Number.isInteger(parsed) && parsed >= 0 && parsed <= 30;
-  return (
-    <form
-      className="flex flex-wrap items-end gap-3"
-      onSubmit={async (e) => {
-        e.preventDefault();
-        if (!valid) return;
-        setPending(true);
-        const exit = await update({
-          payload: { bufferDays: parsed },
-          reactivityKeys: [planningSettingsKey],
-        });
-        setPending(false);
-        if (Exit.isSuccess(exit)) toast.success("Planning buffer saved");
-        else toast.error(describeExit(exit) ?? "Couldn't save the buffer.");
-      }}
-    >
-      <Labelled tight id="planning-buffer" label="Buffer (working days before due)">
-        <Input
-          id="planning-buffer"
-          type="number"
-          min={0}
-          max={30}
-          step={1}
-          className="w-32"
-          value={value}
-          readOnly={!canSave}
-          aria-invalid={!valid}
-          onChange={(e) => setValue(e.target.value)}
-        />
-      </Labelled>
-      {canSave && (
-        <Button type="submit" variant="outline" disabled={!valid || pending || parsed === current}>
-          Save buffer
-        </Button>
-      )}
-    </form>
-  );
-}
+export const PlanningBufferSection = () => (
+  <PlanningDays
+    field="bufferDays"
+    title="Suggested dates"
+    description="When RL One suggests plan dates, it works back from each job's due date through its operations, finishing this many working days early."
+    id="planning-buffer"
+    label="Buffer (working days before due)"
+    save="Save buffer"
+    saved="Planning buffer saved"
+    failed="Couldn't save the buffer."
+    refetch={[planningSettingsKey]}
+  />
+);
 
 /**
- * The board lead days: for a job with nothing planned and no board date on its order, Board to
- * order and Board decisions estimate "Board needed by" as this many of the plant's working days
- * before the customer's due date.
+ * Jobs with nothing planned and no board date on their order need their board this many working
+ * days before the due date.
  */
-export function BoardLeadSection() {
+export const BoardLeadSection = () => (
+  <PlanningDays
+    field="boardLeadDays"
+    title="Board needed by"
+    description="When a job has nothing planned yet and its order gave no board date, Board to order and Board decisions estimate when its board is needed: this many working days before the customer's due date. Catch-up days and days the plant is closed don't count."
+    id="board-lead-days"
+    label="Board lead (working days before customer due)"
+    save="Save board lead"
+    saved="Board lead days saved"
+    failed="Couldn't save the board lead days."
+    refetch={[planningSettingsKey, purchasingKey, boardDecisionsKey]}
+  />
+);
+
+interface PlanningDaysProps {
+  readonly field: "bufferDays" | "boardLeadDays";
+  readonly id: string;
+  readonly label: string;
+  readonly save: string;
+  readonly saved: string;
+  readonly failed: string;
+  readonly refetch: ReadonlyArray<string>;
+}
+
+function PlanningDays({
+  title,
+  description,
+  ...setting
+}: PlanningDaysProps & { readonly title: string; readonly description: string }) {
   const result = useAtomValue(planningSettingsAtom);
-  const current = AsyncResult.isSuccess(result) ? result.value.boardLeadDays : null;
-  const canSave = useAccess().canCall("updatePlanningSettings");
+  const current = AsyncResult.isSuccess(result) ? result.value[setting.field] : null;
   return (
-    <Section
-      title="Board needed by"
-      description="When a job has nothing planned yet and its order gave no board date, Board to order and Board decisions estimate when its board is needed: this many working days before the customer's due date. Catch-up days and days the plant is closed don't count."
-    >
+    <Section title={title} description={description}>
       {current === null ? (
         <p className="text-muted-foreground text-sm">Loading…</p>
       ) : (
-        <BoardLeadForm key={current} current={current} canSave={canSave} />
+        <PlanningDaysForm key={current} current={current} {...setting} />
       )}
     </Section>
   );
 }
 
-function BoardLeadForm({
+function PlanningDaysForm({
   current,
-  canSave,
-}: {
-  readonly current: number;
-  readonly canSave: boolean;
-}) {
+  field,
+  id,
+  label,
+  save,
+  saved,
+  failed,
+  refetch,
+}: PlanningDaysProps & { readonly current: number }) {
   const update = useAtomSet(updatePlanningSettingsMutation, { mode: "promiseExit" });
+  const canSave = useAccess().canCall("updatePlanningSettings");
   const [value, setValue] = useState(String(current));
   const [pending, setPending] = useState(false);
-  const parsed = Number(value);
-  const valid = value.trim() !== "" && Number.isInteger(parsed) && parsed >= 0 && parsed <= 30;
+  const days = Number(value);
+  const valid = value.trim() !== "" && Number.isInteger(days) && days >= 0 && days <= 30;
+  const submit = async () => {
+    if (!valid) return;
+    setPending(true);
+    const exit = await update({ payload: { [field]: days }, reactivityKeys: refetch });
+    setPending(false);
+    if (Exit.isSuccess(exit)) toast.success(saved);
+    else toast.error(describeExit(exit) ?? failed);
+  };
   return (
-    <form
-      className="flex flex-wrap items-end gap-3"
-      onSubmit={async (e) => {
-        e.preventDefault();
-        if (!valid) return;
-        setPending(true);
-        const exit = await update({
-          payload: { boardLeadDays: parsed },
-          reactivityKeys: [planningSettingsKey, purchasingKey, boardDecisionsKey],
-        });
-        setPending(false);
-        if (Exit.isSuccess(exit)) toast.success("Board lead days saved");
-        else toast.error(describeExit(exit) ?? "Couldn't save the board lead days.");
-      }}
-    >
-      <Labelled tight id="board-lead-days" label="Board lead (working days before customer due)">
-        <Input
-          id="board-lead-days"
-          type="number"
-          min={0}
-          max={30}
-          step={1}
-          className="w-32"
-          value={value}
-          readOnly={!canSave}
-          aria-invalid={!valid}
-          onChange={(e) => setValue(e.target.value)}
-        />
-      </Labelled>
+    <form className="flex flex-wrap items-end gap-3" onSubmit={submits(submit)}>
+      <LabelledInput
+        tight
+        id={id}
+        label={label}
+        type="number"
+        min={0}
+        max={30}
+        step={1}
+        inputClass="w-32"
+        value={value}
+        readOnly={!canSave}
+        aria-invalid={!valid}
+        onValue={setValue}
+      />
       {canSave && (
-        <Button type="submit" variant="outline" disabled={!valid || pending || parsed === current}>
-          Save board lead
+        <Button type="submit" variant="outline" disabled={!valid || pending || days === current}>
+          {save}
         </Button>
       )}
     </form>

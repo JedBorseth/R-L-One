@@ -13,7 +13,6 @@ import { openedLater } from "@/lib/preloadable";
 
 const PoLineDialog = openedLater(() => import("./po-line-dialog").then((m) => m.PoLineDialog));
 
-/** Edit, complete and cancel on a line of any PO. */
 export function PoLineActions({
   order,
   line,

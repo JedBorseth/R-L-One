@@ -10,8 +10,8 @@ const none: Atom.Atom<AsyncResult.AsyncResult<ReadonlyArray<CreditOverride>, unk
 );
 
 /**
- * The unused credit override (PCKs017) that lets the next order or despatch through for an
- * account on stop, or null. The server uses it up; this only tells the screen not to refuse.
+ * The unused override (PCKs017) for an account on stop. The server uses it up; this only tells the
+ * screen not to refuse.
  */
 export function useOpenCreditOverride(
   customerCode: string | undefined,

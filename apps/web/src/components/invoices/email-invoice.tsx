@@ -9,7 +9,6 @@ import * as AsyncResult from "effect/reactivity/AsyncResult";
 import * as Atom from "effect/reactivity/Atom";
 import { MailIcon } from "lucide-react";
 import { useId, useMemo, useState } from "react";
-
 import { useMayEmail } from "@/components/email/email-access";
 import { EmailLog, useDocumentEmails } from "@/components/email/email-log";
 import { type EmailStep, EmailSteps, emailsByAccount } from "@/components/email/email-steps";
@@ -53,7 +52,6 @@ const subjectOf = (invoices: ReadonlyArray<EmailedInvoice>) =>
         invoices.map((i) => ({ invoiceNo: i.invoiceNo, isCredit: i.type === "credit_note" })),
       );
 
-/** Email an issued invoice or credit note to the customer from its page. */
 export function EmailInvoiceButton({ invoice }: { readonly invoice: InvoiceDetail }) {
   const mayEmail = useMayEmail("invoice");
   const [open, setOpen] = useState(false);
@@ -69,10 +67,6 @@ export function EmailInvoiceButton({ invoice }: { readonly invoice: InvoiceDetai
   );
 }
 
-/**
- * Email the invoices picked in the register: one email for each customer, with theirs, each
- * looked over and sent (or skipped) in turn.
- */
 export function EmailInvoiceBatch({
   invoices,
   onClose,
@@ -94,7 +88,6 @@ export function EmailInvoiceBatch({
 
 const NO_PROOFS: InvoicePrintInput["proofs"] = new Map();
 
-/** One email of a customer's invoices, in one PDF, each signed BOL after its invoice. */
 function EmailInvoices({
   invoices: given,
   step,
@@ -257,7 +250,6 @@ function EmailInvoices({
   );
 }
 
-/** Who the invoice was emailed to. Hidden until someone has tried. */
 export function InvoiceEmails({ invoiceNo }: { readonly invoiceNo: number }) {
   const emails = useDocumentEmails("invoice", invoiceNo);
   if (emails.length === 0) return null;

@@ -1,4 +1,4 @@
-import { useAtomSet, useAtomValue } from "@effect/atom-react";
+import { useAtomValue } from "@effect/atom-react";
 import type { PriceBook, ScheduledPriceBook } from "@rl-one/domain";
 import {
   BOARD_STALE_DAYS,
@@ -11,12 +11,11 @@ import * as Exit from "effect/Exit";
 import * as Option from "effect/Option";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
 import { ClipboardPasteIcon, CopyIcon, PlusIcon, TriangleAlertIcon } from "lucide-react";
-import { type ReactNode, useCallback, useEffect, useId, useMemo, useState } from "react";
+import { type ComponentProps, useCallback, useEffect, useMemo, useState } from "react";
 import { toast } from "sonner";
 import { Panel, StatusBadge } from "@/components/app/page";
 import { LeaveGuard } from "@/components/quotes/editor/leave-guard";
 import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Textarea } from "@/components/ui/textarea";
 import { useAccess } from "@/lib/access";
@@ -24,15 +23,18 @@ import { useReportEditing } from "@/lib/editing";
 import { formatDate } from "@/lib/format";
 import { openedLater } from "@/lib/preloadable";
 import { cadTwin } from "@/lib/price-twin";
+import { useSave } from "@/lib/use-save";
 import { flutesAtom } from "@/rpc/estimating";
 import { priceBookImpactAtom, priceBookKeys, upsertPriceBookAtom } from "@/rpc/price-books";
 import { suppliersAtom } from "@/rpc/suppliers";
 import { AddersTable } from "./adders-table";
+import { BookField, BookInput, BookSelect, CURRENCIES } from "./cells";
 import {
   ageText,
-  type DraftBody,
+  copyBody,
   type DraftBook,
   type DraftGrade,
+  type EditBody,
   gridText,
   toDraft,
   toUpsert,
@@ -52,7 +54,6 @@ const PasteDialog = openedLater(() => import("./paste-dialog").then((m) => m.Pas
 
 export type EditorTab = "grid" | "limits" | "adders" | "rules" | "history" | "margins";
 
-/** A friendly sentence for a failed save. */
 export const saveFailure = (cause: Cause.Cause<unknown>) => {
   const e = Option.getOrUndefined(Cause.findErrorOption(cause)) as
     | { readonly _tag: string; readonly message?: string; readonly value?: string }
@@ -65,31 +66,7 @@ export const saveFailure = (cause: Cause.Cause<unknown>) => {
   return "The price book could not be saved. Try again.";
 };
 
-function Labelled({
-  label,
-  children,
-}: {
-  readonly label: string;
-  readonly children: (id: string) => ReactNode;
-}) {
-  const id = useId();
-  return (
-    <div className="flex min-w-0 flex-col gap-1">
-      <label htmlFor={id} className="text-muted-foreground text-xs font-medium">
-        {label}
-      </label>
-      {children(id)}
-    </div>
-  );
-}
-
-const selectClass =
-  "border-input bg-background focus-visible:ring-ring/50 h-9 w-full rounded-md border px-2 text-sm shadow-xs outline-none focus-visible:ring-[3px]";
-
-/**
- * One book: header, base grid, adders, rules and history. Edits go to a draft; Save writes
- * the whole book with a reason (the previous version is kept in the history).
- */
+/** One book. Edits go to a draft; Save writes the whole book with a reason. */
 export function BookEditor({
   book,
   books,
@@ -106,20 +83,13 @@ export function BookEditor({
   readonly fx: number;
   readonly tab: EditorTab;
   readonly onTab: (tab: EditorTab) => void;
-  /**
-   * For staff who can't change price books: every field disabled and the buttons that
-   * change the book (add, remove, paste, restore, activate) hidden.
-   */
   readonly readOnly?: boolean;
-  /** A grade's id: its row is marked and scrolled to. */
   readonly markedGrade?: string;
 }) {
   const [draft, setDraft] = useState<DraftBook>(() => toDraft(book));
-  // The saved book the draft was started from. An untouched draft follows a newer one (a restore,
-  // another screen); a touched one stays with the book it was typed over, which its save names,
-  // so the server can refuse to write it over a colleague's.
+  // An untouched draft follows a newer book; a touched one names the book it was typed over when it
+  // is saved, so the server can refuse to write it over a colleague's.
   const [base, setBase] = useState(book);
-  // Prices waiting for their day, opened in place of today's.
   const [waiting, setWaiting] = useState<ScheduledPriceBook | null>(null);
   const baseJson = useMemo(
     () => JSON.stringify(waiting === null ? toDraft(base) : waitingDraft(base, waiting)),
@@ -155,21 +125,24 @@ export function BookEditor({
     if (unread.any) setFresh((n) => n + 1);
   };
   const [dialog, setDialog] = useState<null | "save" | "paste" | "grade" | "active">(null);
-  const [saving, setSaving] = useState(false);
-  const upsert = useAtomSet(upsertPriceBookAtom, { mode: "promiseExit" });
+  const opens = (name: NonNullable<typeof dialog>) => ({
+    open: dialog === name,
+    onOpenChange: (open: boolean) => setDialog(open ? name : null),
+  });
+  const upsert = useSave(upsertPriceBookAtom, priceBookKeys(book.code), (exit) => {
+    if (Exit.isFailure(exit)) toast.error(saveFailure(exit.cause));
+    return null;
+  });
   const suppliers = useAtomValue(suppliersAtom);
   const access = useAccess();
   const canSeeMargins = access.canCall("priceBookImpact") && access.can("prices.view");
 
-  const edit = useCallback(
-    (fn: (body: DraftBody) => void) =>
-      setDraft((d) => {
-        const body = JSON.parse(JSON.stringify(d.body)) as DraftBody;
-        fn(body);
-        return { ...d, body };
-      }),
-    [],
-  );
+  const edit: EditBody = (fn) =>
+    setDraft((d) => {
+      const body = copyBody(d.body);
+      fn(body);
+      return { ...d, body };
+    });
   // Structural update for the base grid so typing in one price cell only re-renders that row.
   const editGrade = useCallback(
     (index: number, fn: (grade: DraftGrade) => DraftGrade) =>
@@ -192,40 +165,26 @@ export function BookEditor({
   );
   const setHead = (patch: Partial<DraftBook>) => setDraft((d) => ({ ...d, ...patch }));
 
-  /** These prices wait for their date; the ones quotes use now stay until then. */
   const waits = (next: DraftBook) =>
     next.effectiveDate > today &&
     base.startsOn == null &&
     (waiting !== null || next.effectiveDate !== base.effectiveDate);
 
   const save = async (next: DraftBook, reason: string, done: string) => {
-    if (!next.name.trim()) {
-      toast.error("Give the supplier a name.");
-      return;
-    }
-    setSaving(true);
-    const exit = await upsert({
-      payload: toUpsert(next, reason, (waiting ?? base).updatedAt, waiting?.id),
-      reactivityKeys: priceBookKeys(next.code),
-    });
-    setSaving(false);
-    if (Exit.isSuccess(exit)) {
-      toast.success(
-        waits(next) ? `${next.name} prices wait for ${formatDate(next.effectiveDate)}` : done,
-      );
-      setDialog(null);
-      follow(exit.value);
-    } else toast.error(saveFailure(exit.cause));
+    if (!next.name.trim()) return void toast.error("Give the supplier a name.");
+    const saved = await upsert.run(
+      toUpsert(next, reason, (waiting ?? base).updatedAt, waiting?.id),
+    );
+    if (!saved) return;
+    toast.success(
+      waits(next) ? `${next.name} prices wait for ${formatDate(next.effectiveDate)}` : done,
+    );
+    setDialog(null);
+    follow(saved.value);
   };
 
   const age = boardAgeDays(draft.effectiveDate, today);
   const stale = age != null && age > BOARD_STALE_DAYS;
-  const gradeKeys = useMemo(
-    () => [
-      ...new Set(books.flatMap((b) => b.body.grades.flatMap((g) => [g.key, ...(g.also ?? [])]))),
-    ],
-    [books],
-  );
   // Each flute a book names is a button on everyone's quotes: a slip is said before it is saved.
   const flutes = useAtomValue(flutesAtom);
   const strangeFlutes = useMemo(
@@ -235,7 +194,11 @@ export function BookEditor({
         : null,
     [flutes, draft.body, base.body],
   );
-  const supplierOptions = AsyncResult.isSuccess(suppliers) ? suppliers.value : [];
+  const supplierOptions = AsyncResult.isSuccess(suppliers)
+    ? suppliers.value.map((s): [string, string] => [s.code, `${s.name} (${s.code})`])
+    : [];
+  const linked = draft.supplierCode ?? "";
+  const named = draft.name || book.name;
 
   return (
     <div className="flex flex-col gap-6">
@@ -265,7 +228,7 @@ export function BookEditor({
       )}
       <LeaveGuard
         shouldBlock={() => unsaved && !readOnly}
-        description={`The prices you changed in ${draft.name || book.name} are not saved. Leaving now throws them away.`}
+        description={`The prices you changed in ${named} are not saved. Leaving now throws them away.`}
       />
       {unsaved && !readOnly && (
         <div
@@ -274,8 +237,8 @@ export function BookEditor({
         >
           <strong className="text-sm">
             {newer
-              ? `Someone else saved ${draft.name || book.name} while you were editing it. Note your prices, then Discard to see theirs.`
-              : `Unsaved changes to ${draft.name || book.name}`}
+              ? `Someone else saved ${named} while you were editing it. Note your prices, then Discard to see theirs.`
+              : `Unsaved changes to ${named}`}
           </strong>
           <span className="flex-1" />
           <Button
@@ -336,66 +299,44 @@ export function BookEditor({
             Supplier details and notes
           </summary>
           <fieldset disabled={readOnly} className="mt-3 grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
-            <Labelled label="Supplier name">
-              {(id) => (
-                <Input
-                  id={id}
-                  value={draft.name}
-                  onChange={(e) => setHead({ name: e.target.value })}
-                />
-              )}
-            </Labelled>
-            <Labelled label="Currency">
-              {(id) => (
-                <select
-                  id={id}
-                  className={selectClass}
-                  value={draft.currency}
-                  onChange={(e) => {
-                    const currency = e.target.value as "CAD" | "USD";
-                    if (currency !== draft.currency)
-                      toast(`Currency changed — prices are now read as ${currency}.`);
-                    setHead({ currency });
-                  }}
-                >
-                  <option value="CAD">CAD</option>
-                  <option value="USD">USD</option>
-                </select>
-              )}
-            </Labelled>
-            <Labelled label="Effective date">
-              {(id) => (
-                <Input
-                  id={id}
-                  type="date"
-                  value={draft.effectiveDate}
-                  onChange={(e) => setHead({ effectiveDate: e.target.value })}
-                />
-              )}
-            </Labelled>
-            <Labelled label="Linked supplier (for POs)">
-              {(id) => (
-                <select
-                  id={id}
-                  className={selectClass}
-                  value={draft.supplierCode ?? ""}
-                  onChange={(e) => setHead({ supplierCode: e.target.value || null })}
-                >
-                  <option value="">— not linked —</option>
-                  {supplierOptions.map((s) => (
-                    <option key={s.code} value={s.code}>
-                      {s.name} ({s.code})
-                    </option>
-                  ))}
-                  {draft.supplierCode &&
-                    !supplierOptions.some((s) => s.code === draft.supplierCode) && (
-                      <option value={draft.supplierCode}>{draft.supplierCode}</option>
-                    )}
-                </select>
-              )}
-            </Labelled>
+            <BookInput
+              small
+              label="Supplier name"
+              value={draft.name}
+              onValue={(name) => setHead({ name })}
+            />
+            <BookSelect
+              small
+              label="Currency"
+              value={draft.currency}
+              options={CURRENCIES}
+              onChange={(currency) => {
+                toast(`Currency changed — prices are now read as ${currency}.`);
+                setHead({ currency });
+              }}
+            />
+            <BookInput
+              small
+              label="Effective date"
+              type="date"
+              value={draft.effectiveDate}
+              onValue={(effectiveDate) => setHead({ effectiveDate })}
+            />
+            <BookSelect
+              small
+              label="Linked supplier (for POs)"
+              value={linked}
+              options={[
+                ["", "— not linked —"],
+                ...supplierOptions,
+                ...(linked && !supplierOptions.some(([code]) => code === linked)
+                  ? [[linked, linked] as const]
+                  : []),
+              ]}
+              onChange={(code) => setHead({ supplierCode: code || null })}
+            />
             <div className="sm:col-span-2 lg:col-span-4">
-              <Labelled label="Notes from the price list">
+              <BookField small label="Notes from the price list">
                 {(id) => (
                   <Textarea
                     id={id}
@@ -409,7 +350,7 @@ export function BookEditor({
                     }
                   />
                 )}
-              </Labelled>
+              </BookField>
             </div>
           </fieldset>
           <p className="text-muted-foreground mt-2 text-xs">
@@ -471,50 +412,40 @@ export function BookEditor({
           <TabsTrigger value="history">History</TabsTrigger>
           {canSeeMargins && <TabsTrigger value="margins">Margins</TabsTrigger>}
         </TabsList>
-        <TabsContent value="grid">
-          <Panel
-            title="Base prices"
-            description={`${draft.currency} per MSF · blank = price on request`}
-          >
-            <ReadOnlyArea readOnly={readOnly}>
-              <PriceGrid
-                body={draft.body}
-                currency={draft.currency}
-                twin={twin}
-                onEditGrade={editGrade}
-                onRemoveGrade={removeGrade}
-                markedGrade={markedGrade}
-              />
-            </ReadOnlyArea>
-          </Panel>
-        </TabsContent>
-        <TabsContent value="limits">
-          <Panel
-            title="Sheet limits"
-            description="Per grade, what the supplier can run · blank = no limit · quotes warn when a sheet is under a minimum"
-          >
-            <ReadOnlyArea readOnly={readOnly}>
-              <GradeLimits body={draft.body} onEditGrade={editGrade} />
-            </ReadOnlyArea>
-          </Panel>
-        </TabsContent>
-        <TabsContent value="adders">
-          <Panel
-            title="Adders and upgrades"
-            description={`${draft.currency} per MSF unless marked`}
-          >
-            <ReadOnlyArea readOnly={readOnly}>
-              <AddersTable body={draft.body} currency={draft.currency} twin={twin} edit={edit} />
-            </ReadOnlyArea>
-          </Panel>
-        </TabsContent>
-        <TabsContent value="rules">
-          <Panel title="Tiers, surcharges and set-up">
-            <ReadOnlyArea readOnly={readOnly}>
-              <RulesEditor body={draft.body} currency={draft.currency} twin={twin} edit={edit} />
-            </ReadOnlyArea>
-          </Panel>
-        </TabsContent>
+        <EditPanel
+          value="grid"
+          readOnly={readOnly}
+          title="Base prices"
+          description={`${draft.currency} per MSF · blank = price on request`}
+        >
+          <PriceGrid
+            body={draft.body}
+            currency={draft.currency}
+            twin={twin}
+            onEditGrade={editGrade}
+            onRemoveGrade={removeGrade}
+            markedGrade={markedGrade}
+          />
+        </EditPanel>
+        <EditPanel
+          value="limits"
+          readOnly={readOnly}
+          title="Sheet limits"
+          description="Per grade, what the supplier can run · blank = no limit · quotes warn when a sheet is under a minimum"
+        >
+          <GradeLimits body={draft.body} onEditGrade={editGrade} />
+        </EditPanel>
+        <EditPanel
+          value="adders"
+          readOnly={readOnly}
+          title="Adders and upgrades"
+          description={`${draft.currency} per MSF unless marked`}
+        >
+          <AddersTable body={draft.body} currency={draft.currency} twin={twin} edit={edit} />
+        </EditPanel>
+        <EditPanel value="rules" readOnly={readOnly} title="Tiers, surcharges and set-up">
+          <RulesEditor body={draft.body} currency={draft.currency} twin={twin} edit={edit} />
+        </EditPanel>
         <TabsContent value="history">
           <Panel title="History" description="Every save keeps the version it replaced.">
             <HistoryPanel book={book} onRestored={follow} readOnly={readOnly} />
@@ -541,8 +472,7 @@ export function BookEditor({
       </Tabs>
 
       <SaveDialog
-        open={dialog === "save"}
-        onOpenChange={(o) => setDialog(o ? "save" : null)}
+        {...opens("save")}
         title={`Save ${draft.name}`}
         description={
           waits(draft)
@@ -551,12 +481,11 @@ export function BookEditor({
         }
         defaultReason="Price update"
         confirm="Save prices"
-        saving={saving}
+        saving={upsert.busy}
         onSave={(reason) => save(draft, reason, `Saved ${draft.name} prices`)}
       />
       <SaveDialog
-        open={dialog === "active"}
-        onOpenChange={(o) => setDialog(o ? "active" : null)}
+        {...opens("active")}
         title={draft.active ? `Deactivate ${draft.name}?` : `Activate ${draft.name}?`}
         description={
           draft.active
@@ -565,7 +494,7 @@ export function BookEditor({
         }
         defaultReason={draft.active ? "Deactivated" : "Activated"}
         confirm={draft.active ? "Deactivate" : "Activate"}
-        saving={saving}
+        saving={upsert.busy}
         onSave={(reason) =>
           save(
             { ...draft, active: !draft.active },
@@ -575,18 +504,16 @@ export function BookEditor({
         }
       />
       <PasteDialog
-        open={dialog === "paste"}
-        onOpenChange={(o) => setDialog(o ? "paste" : null)}
+        {...opens("paste")}
         book={draft}
         today={today}
-        saving={saving}
+        saving={upsert.busy}
         onApply={(next, summary) => save(next, summary, `${summary} · ${next.name} saved`)}
       />
       <AddGradeDialog
-        open={dialog === "grade"}
-        onOpenChange={(o) => setDialog(o ? "grade" : null)}
+        {...opens("grade")}
         book={draft}
-        gradeKeys={gradeKeys}
+        gradeKeys={books.flatMap((b) => b.body.grades.flatMap((g) => [g.key, ...(g.also ?? [])]))}
         onAdd={(fn) => {
           edit(fn);
           toast("Grade added — enter its prices, then save");
@@ -597,18 +524,24 @@ export function BookEditor({
   );
 }
 
-/** Read-only: every field inside disabled, and its add and remove buttons hidden. */
-function ReadOnlyArea({
+/** Read-only, its fields are disabled and its add and remove buttons hidden. */
+function EditPanel({
+  value,
   readOnly,
   children,
-}: {
-  readonly readOnly: boolean;
-  readonly children: ReactNode;
-}) {
-  if (!readOnly) return <>{children}</>;
+  ...panel
+}: { readonly value: EditorTab; readonly readOnly: boolean } & ComponentProps<typeof Panel>) {
   return (
-    <fieldset disabled className="min-w-0 [&_button]:hidden">
-      {children}
-    </fieldset>
+    <TabsContent value={value}>
+      <Panel {...panel}>
+        {readOnly ? (
+          <fieldset disabled className="min-w-0 [&_button]:hidden">
+            {children}
+          </fieldset>
+        ) : (
+          children
+        )}
+      </Panel>
+    </TabsContent>
   );
 }

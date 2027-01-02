@@ -1,9 +1,6 @@
 import type { SpecClosure } from "../Spec.ts";
 
-/**
- * The Join a quote's own steps come to: the one way they name, "" when they name none or several.
- * A laminating or labelling glue step joins no box.
- */
+/** "" when the steps name no way, or several. A laminating or labelling glue step joins no box. */
 export const joinOfSteps = (steps: ReadonlyArray<string>): string => {
   const ways = new Set(
     steps
@@ -18,8 +15,8 @@ export const joinOfSteps = (steps: ReadonlyArray<string>): string => {
 };
 
 /**
- * How the item is closed, from the quote's Join (the customer's copy: "Glued", "Stitched",
- * "Unglued", or typed). Null when it says nothing an item can hold.
+ * From the quote's Join on the customer's copy, which may be typed. Null when it says nothing an
+ * item can hold.
  */
 export const closureOfJoin = (join: string): SpecClosure | null => {
   const text = join.trim().toLowerCase();

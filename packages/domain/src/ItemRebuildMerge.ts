@@ -1,44 +1,39 @@
+import * as Struct from "effect/Struct";
 import { inchesText } from "./Inches.ts";
 import type { ItemRebuildRow, RebuildKeep } from "./ItemRebuild.ts";
 import { partitionCutText, partitionSheetsFor } from "./PartitionPieces.ts";
+import { listIf } from "./quoting/common.ts";
 import { withUnrouted } from "./quoting/route-notes.ts";
 import type { SpecDesignPatch, SpecDetail, SpecRouteOpInput } from "./Spec.ts";
 
-/** An item version as the server reads it, unredacted. */
-export type RebuiltSpec = Omit<
+/** Unredacted. */
+type RebuiltSpec = Omit<
   typeof SpecDetail.Type,
   "lastOrder" | "priceHistory" | "lastPriced" | "usdPrices"
 >;
 
+/** Each once. */
 const joined = (...texts: ReadonlyArray<string | undefined>): string => {
-  const lines: Array<string> = [];
-  for (const text of texts) {
-    for (const line of (text ?? "").trim().split("\n")) {
-      if (line.trim() !== "" && !lines.includes(line)) lines.push(line);
-    }
-  }
-  return lines.join("\n");
+  const lines = texts.flatMap((text) => (text ?? "").trim().split("\n"));
+  return [...new Set(lines.filter((line) => line.trim() !== ""))].join("\n");
 };
 
 /**
- * The design of the rebuilt version. What the quote works out (sizes, board, sheet, scores,
- * print, pieces) is the quote's, and what it leaves blank is blank, so no figure of the old
- * version is left beside new ones. What a quote never says (references, classification, how it
+ * What the quote works out is the quote's, and what it leaves blank is blank, so no figure of the
+ * old version is left beside new ones. What a quote never says (references, classification, how it
  * is packed, notes, the plate) is the item's.
  */
 export const rebuiltDesign = (
   old: RebuiltSpec,
   made: SpecDesignPatch,
   how: {
-    /** The quote is of a flat blank, so its size is the blank's, not the finished box's. */
+    /** The quote's size is then the blank's, not the finished box's. */
     readonly flat: boolean;
-    /** The title typed on the quote, which starts as the item's description. */
+    /** It starts as the item's description. */
     readonly title: string;
-    /** What stays the item's by choice. */
     readonly keep: ReadonlyArray<RebuildKeep>;
   },
 ): SpecDesignPatch => {
-  const box = how.flat && old.length16ths > 0;
   const keepsSheet = how.keep.includes("sheet");
   const sameSheet =
     keepsSheet ||
@@ -50,36 +45,35 @@ export const rebuiltDesign = (
   return {
     ...made,
     ...(how.keep.includes("blank")
-      ? {
-          blankWidth16ths: old.blankWidth16ths,
-          blankLength16ths: old.blankLength16ths,
-          blankManual: old.blankManual,
-          millScores16ths: old.millScores16ths,
-          crossScores16ths: old.crossScores16ths,
-          crossReverseScores: old.crossReverseScores,
-          scoresManual: old.scoresManual,
-        }
+      ? Struct.pick(old, [
+          "blankWidth16ths",
+          "blankLength16ths",
+          "blankManual",
+          "millScores16ths",
+          "crossScores16ths",
+          "crossReverseScores",
+          "scoresManual",
+        ])
       : {}),
     ...(keepsSheet
-      ? {
-          sheetDeckle16ths: old.sheetDeckle16ths,
-          sheetChop16ths: old.sheetChop16ths,
-          sheetCustom: old.sheetCustom,
-          numberOutDeckle: old.numberOutDeckle,
-          numberOutChop: old.numberOutChop,
-          dieWidth16ths: old.dieWidth16ths,
-          dieLength16ths: old.dieLength16ths,
-          trimDeckle16ths: old.trimDeckle16ths,
-          trimChop16ths: old.trimChop16ths,
-        }
+      ? Struct.pick(old, [
+          "sheetDeckle16ths",
+          "sheetChop16ths",
+          "sheetCustom",
+          "numberOutDeckle",
+          "numberOutChop",
+          "dieWidth16ths",
+          "dieLength16ths",
+          "trimDeckle16ths",
+          "trimChop16ths",
+        ])
       : {}),
-    ...(box
-      ? { length16ths: old.length16ths, width16ths: old.width16ths, depth16ths: old.depth16ths }
+    ...(how.flat && old.length16ths > 0
+      ? Struct.pick(old, ["length16ths", "width16ths", "depth16ths"])
       : {}),
     ...(made.dieCut && made.dieCutType === undefined ? { dieCutType: old.dieCutType } : {}),
     // Inks the quote leaves unnamed ("Colour 1") keep the item's names.
-    ...(made.colours !== undefined &&
-    made.colours.length === old.colours.length &&
+    ...(made.colours?.length === old.colours.length &&
     made.colours.every((c) => /^Colour \d+$/.test(c))
       ? { colours: old.colours }
       : {}),
@@ -92,12 +86,12 @@ export const rebuiltDesign = (
       ? { boardCombination: old.boardCombination }
       : {}),
     ...(sameSheet
-      ? {
-          orderAcross: old.orderAcross,
-          orderAlong: old.orderAlong,
-          orderTrimWidth16ths: old.orderTrimWidth16ths,
-          orderTrimLength16ths: old.orderTrimLength16ths,
-        }
+      ? Struct.pick(old, [
+          "orderAcross",
+          "orderAlong",
+          "orderTrimWidth16ths",
+          "orderTrimLength16ths",
+        ])
       : {}),
     dieRef: made.dieCut ? made.dieRef?.trim() || old.dieRef : (made.dieRef ?? ""),
     printMethod: made.printed ? (made.printMethod ?? old.printMethod) : null,
@@ -105,18 +99,20 @@ export const rebuiltDesign = (
     customerRef: made.customerRef?.trim() || old.customerRef,
     altRef: old.altRef || (made.altRef ?? ""),
     description: how.title.trim() || old.description || (made.description ?? ""),
-    classificationCode: old.classificationCode,
     contactId: made.contactId ?? old.contactId,
-    palletQty: (made.palletQty ?? 0) > 0 ? made.palletQty! : old.palletQty,
-    palletQtyFixed: old.palletQtyFixed,
+    palletQty: Math.max(0, made.palletQty ?? 0) || old.palletQty,
     bundled: bundled || old.bundled,
     bundleQty: bundled ? made.bundleQty! : old.bundleQty,
-    labelsPerPallet: old.labelsPerPallet,
-    straps: old.straps,
-    maxPalletHeight16ths: old.maxPalletHeight16ths,
-    overhang: old.overhang,
-    shrinkWrap: old.shrinkWrap,
-    shroud: old.shroud,
+    ...Struct.pick(old, [
+      "classificationCode",
+      "palletQtyFixed",
+      "labelsPerPallet",
+      "straps",
+      "maxPalletHeight16ths",
+      "overhang",
+      "shrinkWrap",
+      "shroud",
+    ]),
     jobNotes: joined(withUnrouted(old.jobNotes, []), made.jobNotes),
     specialRequirements: joined(old.specialRequirements, made.specialRequirements),
     externalNotes: joined(old.externalNotes, made.externalNotes),
@@ -124,27 +120,23 @@ export const rebuiltDesign = (
   };
 };
 
-/**
- * The quote's route with the item's own steps that were asked to stay, each after the step it
- * follows on the item.
- */
+/** Each of the item's steps that stay goes after the step it follows on the item. */
 export const withKeptSteps = (
   route: ReadonlyArray<SpecRouteOpInput>,
   old: RebuiltSpec["route"],
   keepSteps: ReadonlyArray<string>,
 ): ReadonlyArray<SpecRouteOpInput> => {
   const steps = [...route];
+  const routed = route.map((s) => s.machineCode);
   old.forEach((op, i) => {
-    if (!keepSteps.includes(op.machineCode)) return;
-    if (route.some((s) => s.machineCode === op.machineCode)) return;
+    if (!keepSteps.includes(op.machineCode) || routed.includes(op.machineCode)) return;
     const before = old.slice(0, i).map((s) => s.machineCode);
     const at = steps.findLastIndex((s) => before.includes(s.machineCode)) + 1;
-    steps.splice(at, 0, { ...op });
+    steps.splice(at, 0, op);
   });
   return steps.map((op, i) => ({ ...op, seq: (i + 1) * 10 }));
 };
 
-/** A version and the names of what it points at, for the comparison. */
 export interface RebuildSide {
   readonly spec: RebuiltSpec;
   readonly style: string;
@@ -153,233 +145,199 @@ export interface RebuildSide {
   readonly deliverTo: string;
   /** "2 × Long piece (ZZ1001)". */
   readonly components: ReadonlyArray<string>;
-  /** Machine names by code. */
+  /** By code. */
   readonly machines: ReadonlyMap<string, string>;
 }
 
 const count = new Intl.NumberFormat("en-CA", { maximumFractionDigits: 2 });
-
-const each = new Intl.NumberFormat("en-CA", {
+const cad = new Intl.NumberFormat("en-CA", {
   style: "currency",
   currency: "CAD",
   currencyDisplay: "narrowSymbol",
   minimumFractionDigits: 2,
   maximumFractionDigits: 4,
 });
-
+const money = (v: number | null) => (v === null ? "" : cad.format(v));
 const inches = (v: number) => inchesText(v / 16);
-
-const by = (...sixteenths: ReadonlyArray<number>) => {
-  const said = sixteenths.filter((v) => v > 0);
-  return said.length === 0 ? "" : said.map(inches).join(" × ");
-};
-
+const by = (...sixteenths: ReadonlyArray<number>) =>
+  sixteenths
+    .filter((v) => v > 0)
+    .map(inches)
+    .join(" × ");
 const words = (v: string) => (v === "none" ? "" : v.replaceAll("_", " "));
 
-type Says = (side: RebuildSide) => string;
-
 type Line = readonly [
-  group: string,
   label: string,
-  says: Says,
+  says: (spec: RebuiltSpec, side: RebuildSide) => string,
   how?: { readonly sight?: "prices" | "costs"; readonly keep?: RebuildKeep },
 ];
-
 const KEEPS_SHEET = { keep: "sheet" } as const;
-
 const KEEPS_BLANK = { keep: "blank" } as const;
-
 const PRICES = { sight: "prices" } as const;
 
-const LINES: ReadonlyArray<Line> = [
-  ["Box", "Description", ({ spec }) => spec.description],
-  ["Box", "Style", (s) => s.style],
-  ["Box", "Finished size", ({ spec }) => by(spec.length16ths, spec.width16ths, spec.depth16ths)],
-  ["Box", "Joint", ({ spec }) => words(spec.joint)],
-  ["Box", "Closure", ({ spec }) => words(spec.closure)],
-  ["Box", "Glue flap", ({ spec }) => by(spec.glueFlap16ths)],
-  ["Box", "Hand holes", ({ spec }) => words(spec.handHoles)],
+const sheetsFor1000 = (s: RebuiltSpec): string => {
+  if (s.partitionPieces === null) {
+    const out = s.numberOutDeckle * s.numberOutChop;
+    return count.format(Math.ceil((1000 * Math.max(1, s.piecesPerUnit)) / out - 1e-9));
+  }
+  const sheets = partitionSheetsFor(s.partitionPieces, 1000);
+  return sheets
+    .map(
+      ({ sheet, sheets: n }) => (sheets.length === 1 ? "" : `${sheet.label}: `) + count.format(n),
+    )
+    .join("\n");
+};
+
+/** By group, in the page's order. */
+const LINES: ReadonlyArray<readonly [group: string, lines: ReadonlyArray<Line>]> = [
   [
     "Box",
-    "Partition pieces",
-    ({ spec: { partitionPieces: p } }) =>
-      p === null
-        ? ""
-        : [
-            `${p.cells}. ${partitionCutText(p)}`,
-            ...p.pieces.map(
-              (x) =>
-                `${x.perUnit} × ${x.label.toLowerCase()} ${inchesText(x.heightIn)} × ${inchesText(x.lengthIn)}, ${x.slots} slots`,
-            ),
-          ].join("\n"),
-  ],
-  ["Board and sheet", "Board", (s) => s.board],
-  [
-    "Board and sheet",
-    "Blank",
-    ({ spec }) => by(spec.blankWidth16ths, spec.blankLength16ths),
-    KEEPS_BLANK,
-  ],
-  [
-    "Board and sheet",
-    "Second blank",
-    ({ spec }) => by(spec.blank2Width16ths, spec.blank2Length16ths),
-  ],
-  [
-    "Board and sheet",
-    "Scores across",
-    ({ spec }) => spec.millScores16ths.map(inches).join(" | "),
-    KEEPS_BLANK,
+    [
+      ["Description", (s) => s.description],
+      ["Style", (_, side) => side.style],
+      ["Finished size", (s) => by(s.length16ths, s.width16ths, s.depth16ths)],
+      ["Joint", (s) => words(s.joint)],
+      ["Closure", (s) => words(s.closure)],
+      ["Glue flap", (s) => by(s.glueFlap16ths)],
+      ["Hand holes", (s) => words(s.handHoles)],
+      [
+        "Partition pieces",
+        ({ partitionPieces: p }) =>
+          p === null
+            ? ""
+            : [
+                `${p.cells}. ${partitionCutText(p)}`,
+                ...p.pieces.map(
+                  (x) =>
+                    `${x.perUnit} × ${x.label.toLowerCase()} ${inchesText(x.heightIn)} × ${inchesText(x.lengthIn)}, ${x.slots} slots`,
+                ),
+              ].join("\n"),
+      ],
+    ],
   ],
   [
     "Board and sheet",
-    "Scores along",
-    ({ spec }) => spec.crossScores16ths.map(inches).join(" | "),
-    KEEPS_BLANK,
-  ],
-  [
-    "Board and sheet",
-    "Sheet",
-    ({ spec }) => by(spec.sheetDeckle16ths, spec.sheetChop16ths),
-    KEEPS_SHEET,
-  ],
-  [
-    "Board and sheet",
-    "Trim",
-    ({ spec }) =>
-      spec.trimDeckle16ths > 0 || spec.trimChop16ths > 0
-        ? `${inches(spec.trimDeckle16ths)} × ${inches(spec.trimChop16ths)}`
-        : "",
-    KEEPS_SHEET,
-  ],
-  [
-    "Board and sheet",
-    "Number out",
-    ({ spec }) =>
-      `${spec.numberOutDeckle * spec.numberOutChop} (${spec.numberOutDeckle} × ${spec.numberOutChop})`,
-    KEEPS_SHEET,
-  ],
-  [
-    "Board and sheet",
-    "Sheets for 1,000",
-    ({ spec }) => {
-      if (spec.partitionPieces !== null) {
-        const sheets = partitionSheetsFor(spec.partitionPieces, 1000);
-        return sheets
-          .map(({ sheet, sheets: n }) =>
-            sheets.length === 1 ? count.format(n) : `${sheet.label}: ${count.format(n)}`,
-          )
-          .join("\n");
-      }
-      const pieces = Math.max(1, spec.piecesPerUnit);
-      return count.format(
-        Math.ceil((1000 * pieces) / (spec.numberOutDeckle * spec.numberOutChop) - 1e-9),
-      );
-    },
-  ],
-  ["Board and sheet", "Inner sleeve", (s) => (s.spec.innerSleeve ? s.innerBoard || "Yes" : "")],
-  ["Tools and print", "Cut", ({ spec }) => (spec.dieCut ? "Die cut" : "Not die cut")],
-  ["Tools and print", "Die number", ({ spec }) => spec.dieRef],
-  [
-    "Tools and print",
-    "Die size",
-    ({ spec }) => by(spec.dieWidth16ths, spec.dieLength16ths),
-    KEEPS_SHEET,
+    [
+      ["Board", (_, side) => side.board],
+      ["Blank", (s) => by(s.blankWidth16ths, s.blankLength16ths), KEEPS_BLANK],
+      ["Second blank", (s) => by(s.blank2Width16ths, s.blank2Length16ths)],
+      ["Scores across", (s) => s.millScores16ths.map(inches).join(" | "), KEEPS_BLANK],
+      ["Scores along", (s) => s.crossScores16ths.map(inches).join(" | "), KEEPS_BLANK],
+      ["Sheet", (s) => by(s.sheetDeckle16ths, s.sheetChop16ths), KEEPS_SHEET],
+      [
+        "Trim",
+        (s) =>
+          s.trimDeckle16ths > 0 || s.trimChop16ths > 0
+            ? `${inches(s.trimDeckle16ths)} × ${inches(s.trimChop16ths)}`
+            : "",
+        KEEPS_SHEET,
+      ],
+      [
+        "Number out",
+        (s) => `${s.numberOutDeckle * s.numberOutChop} (${s.numberOutDeckle} × ${s.numberOutChop})`,
+        KEEPS_SHEET,
+      ],
+      ["Sheets for 1,000", sheetsFor1000],
+      ["Inner sleeve", (s, side) => (s.innerSleeve ? side.innerBoard || "Yes" : "")],
+    ],
   ],
   [
     "Tools and print",
-    "Print",
-    ({ spec }) => (spec.printed ? spec.colours.join(", ") || "Printed" : ""),
+    [
+      ["Cut", (s) => (s.dieCut ? "Die cut" : "Not die cut")],
+      ["Die number", (s) => s.dieRef],
+      ["Die size", (s) => by(s.dieWidth16ths, s.dieLength16ths), KEEPS_SHEET],
+      ["Print", (s) => (s.printed ? s.colours.join(", ") || "Printed" : "")],
+      ["Plate number", (s) => s.printRef],
+    ],
   ],
-  ["Tools and print", "Plate number", ({ spec }) => spec.printRef],
   [
     "Machine steps",
-    "Steps, set-up and speed",
-    ({ spec, machines }) =>
-      spec.route
-        .map(
-          (op) =>
-            `${machines.get(op.machineCode) || op.machineCode}: ${op.setupMinutes} min set-up, ${count.format(op.runSpeed)} an hour`,
-        )
-        .join("\n"),
+    [
+      [
+        "Steps, set-up and speed",
+        (s, { machines }) =>
+          s.route
+            .map(
+              (op) =>
+                `${machines.get(op.machineCode) || op.machineCode}: ${op.setupMinutes} min set-up, ${count.format(op.runSpeed)} an hour`,
+            )
+            .join("\n"),
+      ],
+      ["Components", (_, side) => side.components.join("\n")],
+    ],
   ],
-  ["Machine steps", "Components", (s) => s.components.join("\n")],
   [
     "Packing",
-    "Pallet",
-    ({ spec }) =>
+    [
       [
-        spec.palletQty > 0 ? `${count.format(spec.palletQty)} a pallet` : "",
-        spec.palletTypeCode ?? "",
-      ]
-        .filter(Boolean)
-        .join(", "),
-  ],
-  ["Packing", "Bundles", ({ spec }) => (spec.bundled ? `of ${count.format(spec.bundleQty)}` : "")],
-  [
-    "Packing",
-    "Wrapping",
-    ({ spec }) =>
+        "Pallet",
+        (s) =>
+          [
+            ...listIf(s.palletQty > 0, `${count.format(s.palletQty)} a pallet`),
+            ...listIf(s.palletTypeCode, s.palletTypeCode),
+          ].join(", "),
+      ],
+      ["Bundles", (s) => (s.bundled ? `of ${count.format(s.bundleQty)}` : "")],
       [
-        spec.labelsPerPallet > 0 ? `${spec.labelsPerPallet} labels` : "",
-        spec.straps > 0 ? `${spec.straps} straps` : "",
-        spec.shrinkWrap ? "shrink wrap" : "",
-        spec.shroud === "none" ? "" : `shroud ${spec.shroud}`,
-        spec.overhang ? "may overhang" : "",
-        spec.maxPalletHeight16ths > 0 ? `up to ${inches(spec.maxPalletHeight16ths)} high` : "",
-      ]
-        .filter(Boolean)
-        .join(", "),
+        "Wrapping",
+        (s) =>
+          [
+            ...listIf(s.labelsPerPallet > 0, `${s.labelsPerPallet} labels`),
+            ...listIf(s.straps > 0, `${s.straps} straps`),
+            ...listIf(s.shrinkWrap, "shrink wrap"),
+            ...listIf(s.shroud !== "none", `shroud ${s.shroud}`),
+            ...listIf(s.overhang, "may overhang"),
+            ...listIf(s.maxPalletHeight16ths > 0, `up to ${inches(s.maxPalletHeight16ths)} high`),
+          ].join(", "),
+      ],
+    ],
   ],
-  ["References and notes", "Customer ref", ({ spec }) => spec.customerRef],
-  ["References and notes", "Alternate ref", ({ spec }) => spec.altRef],
-  ["References and notes", "Deliver to", (s) => s.deliverTo],
-  ["References and notes", "Job notes", ({ spec }) => spec.jobNotes],
-  ["References and notes", "Special requirements", ({ spec }) => spec.specialRequirements],
-  ["References and notes", "Customer notes", ({ spec }) => spec.externalNotes],
   [
-    "Prices",
-    "Price each",
-    ({ spec }) =>
-      spec.qtyBreaks
-        .map(
-          (b) =>
-            `${count.format(b.quantity)}: ${b.priceEach === null ? "no price" : each.format(b.priceEach)}`,
-        )
-        .join("\n"),
-    PRICES,
+    "References and notes",
+    [
+      ["Customer ref", (s) => s.customerRef],
+      ["Alternate ref", (s) => s.altRef],
+      ["Deliver to", (_, side) => side.deliverTo],
+      ["Job notes", (s) => s.jobNotes],
+      ["Special requirements", (s) => s.specialRequirements],
+      ["Customer notes", (s) => s.externalNotes],
+    ],
   ],
   [
     "Prices",
-    "Charges",
-    ({ spec }) =>
-      spec.charges
-        .map((c) => `${c.description}${c.price === null ? "" : ` ${each.format(c.price)}`}`)
-        .join("\n"),
-    PRICES,
-  ],
-  [
-    "Prices",
-    "Pallet price",
-    ({ spec }) => (spec.palletPrice === null ? "" : each.format(spec.palletPrice)),
-    PRICES,
-  ],
-  [
-    "Prices",
-    "Cost of 1,000",
-    ({ spec }) =>
-      spec.qtyBreaks
-        .flatMap((b) =>
-          b.totalCostPer1000 === null
-            ? []
-            : [`${count.format(b.quantity)}: ${each.format(b.totalCostPer1000)}`],
-        )
-        .join("\n"),
-    { sight: "costs" },
+    [
+      [
+        "Price each",
+        (s) =>
+          s.qtyBreaks
+            .map((b) => `${count.format(b.quantity)}: ${money(b.priceEach) || "no price"}`)
+            .join("\n"),
+        PRICES,
+      ],
+      [
+        "Charges",
+        (s) =>
+          s.charges
+            .map((c) => c.description + (c.price === null ? "" : ` ${money(c.price)}`))
+            .join("\n"),
+        PRICES,
+      ],
+      ["Pallet price", (s) => money(s.palletPrice), PRICES],
+      [
+        "Cost of 1,000",
+        (s) =>
+          s.qtyBreaks
+            .filter((b) => b.totalCostPer1000 !== null)
+            .map((b) => `${count.format(b.quantity)}: ${money(b.totalCostPer1000)}`)
+            .join("\n"),
+        { sight: "costs" },
+      ],
+    ],
   ],
 ];
 
-/** A row for each machine the item runs on now and would not, so a step isn't lost in a list. */
+/** A row for each, so a step isn't lost in a list. */
 const stepsLost = (before: RebuildSide, after: RebuildSide): ReadonlyArray<ItemRebuildRow> => {
   const kept = new Set(after.spec.route.map((op) => op.machineCode));
   const lost = new Set(before.spec.route.map((op) => op.machineCode).filter((c) => !kept.has(c)));
@@ -395,42 +353,27 @@ const stepsLost = (before: RebuildSide, after: RebuildSide): ReadonlyArray<ItemR
   }));
 };
 
-/** Lines that say nothing of a partition, whose pieces slot together. */
+/** Its pieces slot together. */
 const NOT_OF_PARTITIONS: ReadonlyArray<string> = ["Joint", "Closure", "Glue flap"];
 
-/** The item now against the version the quote would make it, line by line, in the page's order. */
 export const rebuildRows = (
   before: RebuildSide,
   after: RebuildSide,
 ): ReadonlyArray<ItemRebuildRow> => [
-  ...LINES.flatMap(([group, label, says, how]) => {
-    if (after.spec.partitionPieces !== null && NOT_OF_PARTITIONS.includes(label)) return [];
-    const [was, is] = [says(before).trim(), says(after).trim()];
-    if (was === "" && is === "") return [];
-    const state =
-      was === is
-        ? ("same" as const)
-        : was === ""
-          ? ("added" as const)
-          : is === ""
-            ? ("lost" as const)
-            : ("changed" as const);
-    // A partition's sheet follows its pieces, so it is not the item's to keep.
-    const own = before.spec.partitionPieces === null && after.spec.partitionPieces === null;
-    const keep = own && (state === "changed" || state === "lost") ? (how?.keep ?? null) : null;
-    return [
-      {
-        group,
-        label,
-        before: was,
-        after: is,
-        state,
-        sight: how?.sight ?? null,
-        keep,
-        keepStep: null,
-      },
-    ];
-  }),
+  ...LINES.flatMap(([group, lines]) =>
+    lines.flatMap(([label, says, how]): ReadonlyArray<ItemRebuildRow> => {
+      if (after.spec.partitionPieces !== null && NOT_OF_PARTITIONS.includes(label)) return [];
+      const was = says(before.spec, before).trim();
+      const is = says(after.spec, after).trim();
+      if (was === "" && is === "") return [];
+      const state = was === is ? "same" : was === "" ? "added" : is === "" ? "lost" : "changed";
+      // A partition's sheet follows its pieces, so it is not the item's to keep.
+      const own = before.spec.partitionPieces === null && after.spec.partitionPieces === null;
+      const keep = own && (state === "changed" || state === "lost") ? (how?.keep ?? null) : null;
+      const sight = how?.sight ?? null;
+      return [{ group, label, before: was, after: is, state, sight, keep, keepStep: null }];
+    }),
+  ),
   ...stepsLost(before, after),
 ];
 

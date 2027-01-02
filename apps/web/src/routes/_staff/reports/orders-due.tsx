@@ -14,11 +14,20 @@ import { ColumnChart } from "@/components/charts/charts";
 import { ListHead } from "@/components/data-table/frozen";
 import { ariaSort, SortHeading, sortRows, useSorting } from "@/components/data-table/sort-heading";
 import { FilterBar } from "@/components/filters";
-import { CustomerLink, JobLink, OrderLink, PartLink } from "@/components/links";
+import { OrderLink } from "@/components/links";
 import { QueryView } from "@/components/query-view";
 import { codeOf } from "@/components/report/order-report";
 import { ReportActions, type ReportColumn, ReportTable } from "@/components/report/report";
+import {
+  customerColumn,
+  descriptionColumn,
+  money,
+  partColumn,
+  quantity,
+  worksOrderColumn,
+} from "@/components/report/report-columns";
 import { printTable } from "@/components/report/report-print";
+import { useReportSearch } from "@/components/report/use-report-search";
 import { Button } from "@/components/ui/button";
 import { Label } from "@/components/ui/label";
 import {
@@ -45,20 +54,17 @@ import { literal, number, searchParams, string } from "@/lib/search-params";
 import { cn } from "@/lib/utils";
 import { ordersDueQuery } from "@/rpc/order-reports";
 
-const ordersDueSearch = searchParams({
-  /** Customer is the default. */
-  by: literal(["part", "machine"] as const),
-  /** Quantity is the default. */
-  measure: literal(["value"] as const),
-  customer: string,
-  /** The summary row picked: a customer code, item number or machine code ("" = none). */
-  key: string,
-  /** The due-date column picked. */
-  bucket: number,
-});
-
 export const Route = createFileRoute("/_staff/reports/orders-due")({
-  validateSearch: ordersDueSearch,
+  validateSearch: searchParams({
+    /** Customer is the default. */
+    by: literal(["part", "machine"] as const),
+    /** Quantity is the default. */
+    measure: literal(["value"] as const),
+    customer: string,
+    /** The summary row picked: a customer code, item number or machine code ("" = none). */
+    key: string,
+    bucket: number,
+  }),
   component: OrdersDuePage,
 });
 
@@ -67,27 +73,20 @@ const BY_LABEL: Record<OrdersDueGroupBy, string> = {
   part: "Item",
   machine: "Machine",
 };
+const MEASURE_LABEL: Record<OrdersDueMeasure, string> = { quantity: "Quantity", value: "Value" };
 
 /** The summary row a delivery belongs to, as `summariseOrdersDue` keys it. */
 const keyOf = (row: OrderDueRow, by: OrdersDueGroupBy) =>
   by === "customer" ? row.customerCode : by === "part" ? row.partNo : (row.machineCode ?? "");
 
-/**
- * OrderlineBOX's Orders Due Analysis (SOPe016): what is due on open orders, late, this week,
- * each of the next four weeks and later, by customer, item or the machine each job is at, in
- * quantity or value. The dashboard shows the daily late and total figures; this is the full
- * list behind them. Pick a row or a column to list its deliveries.
- */
+/** OrderlineBOX's Orders Due Analysis (SOPe016). Pick a row or a column to list its deliveries. */
 const DESCRIPTION =
   "What open orders still have to deliver, late and by week, by customer, item or machine.";
 
 const deliveryKey = (r: OrderDueRow) => `${r.lineId}-${r.callOffSeq ?? 0}`;
 
 function OrdersDuePage() {
-  const search = Route.useSearch();
-  const navigate = Route.useNavigate();
-  const setSearch = (patch: Partial<typeof search>) =>
-    navigate({ search: (prev) => ({ ...prev, ...patch }), replace: true });
+  const { search, setSearch } = useReportSearch(Route);
   const showPrices = useAccess().can("prices.view");
   const by: OrdersDueGroupBy = search.by ?? "customer";
   const measure: OrdersDueMeasure = showPrices && search.measure === "value" ? "value" : "quantity";
@@ -105,26 +104,16 @@ function OrdersDuePage() {
               <Choice
                 label="Analyse by"
                 value={by}
-                options={[
-                  ["customer", "Customer"],
-                  ["part", "Item"],
-                  ["machine", "Machine"],
-                ]}
+                options={BY_LABEL}
                 onChange={(next) =>
-                  setSearch({
-                    by: next === "customer" ? undefined : next,
-                    key: undefined,
-                  })
+                  setSearch({ by: next === "customer" ? undefined : next, key: undefined })
                 }
               />
               {showPrices && (
                 <Choice
                   label="Measure"
                   value={measure}
-                  options={[
-                    ["quantity", "Quantity"],
-                    ["value", "Value"],
-                  ]}
+                  options={MEASURE_LABEL}
                   onChange={(next) =>
                     setSearch({ measure: next === "value" ? "value" : undefined })
                   }
@@ -167,7 +156,8 @@ function Choice<T extends string>({
 }: {
   readonly label: string;
   readonly value: T;
-  readonly options: ReadonlyArray<readonly [T, string]>;
+  /** What each choice says, in order. */
+  readonly options: Readonly<Record<T, string>>;
   readonly onChange: (value: T) => void;
 }) {
   return (
@@ -180,7 +170,7 @@ function Choice<T extends string>({
         value={value}
         onValueChange={(next) => next && onChange(next as T)}
       >
-        {options.map(([v, text]) => (
+        {Object.entries<string>(options).map(([v, text]) => (
           <ToggleGroupItem key={v} value={v}>
             {text}
           </ToggleGroupItem>
@@ -205,20 +195,19 @@ function Analysis({
   readonly picked: { readonly key: string | undefined; readonly bucket: number | undefined };
   readonly onPick: (key: string | undefined, bucket: number | undefined) => void;
   readonly showPrices: boolean;
-  /** What the report is run for, printed under its name. */
   readonly facts: ReadonlyArray<readonly [string, string]>;
 }) {
   const groups = useMemo(() => summariseOrdersDue(analysis, by, measure), [analysis, by, measure]);
   const sorts = useSorting();
-  const sortedGroups = sorts.sorting
+  const { sorting } = sorts;
+  const sortedGroups = sorting
     ? sortRows(
         groups,
         (g) => {
-          const column = sorts.sorting?.column;
-          if (column === "name") return g.label;
-          return column === "total" ? g.total : g.due[Number(column)];
+          if (sorting.column === "name") return g.label;
+          return sorting.column === "total" ? g.total : g.due[Number(sorting.column)];
         },
-        sorts.sorting.desc,
+        sorting.desc,
       )
     : groups;
   const format = measure === "value" ? formatMoney : formatNumber;
@@ -253,11 +242,7 @@ function Analysis({
         </OrderLink>
       ),
     },
-    {
-      header: "Customer",
-      value: (r) => r.customerCode,
-      cell: (r) => <CustomerLink code={r.customerCode} />,
-    },
+    customerColumn,
     {
       header: "Customer name",
       priority: 1,
@@ -265,38 +250,14 @@ function Analysis({
       className: "max-w-48 truncate",
     },
     { header: "Customer PO", priority: 2, value: (r) => r.customerPo },
-    {
-      header: "Item",
-      value: (r) => r.partNo,
-      cell: (r) => <PartLink partId={r.partId}>{r.partNo}</PartLink>,
-    },
-    { header: "Description", value: (r) => r.description, className: "max-w-56 truncate" },
-    {
-      header: "Job",
-      value: (r) => r.worksOrderNo,
-      cell: (r) => (r.worksOrderNo ? <JobLink woNo={r.worksOrderNo} /> : "—"),
-    },
+    { ...partColumn, header: "Item" },
+    { ...descriptionColumn, className: "max-w-56 truncate" },
+    worksOrderColumn,
     { header: "Machine", priority: 2, value: (r) => r.machineCode ?? "" },
-    {
-      header: "Due qty",
-      value: (r) => r.quantity,
-      numeric: true,
-      format: formatNumber,
-      total: "sum",
-    },
-    ...(showPrices
-      ? [
-          {
-            header: "Value (C$)",
-            value: (r: OrderDueRow) => r.value,
-            numeric: true,
-            format: (v: number) => formatMoney(v),
-            total: "sum" as const,
-          },
-        ]
-      : []),
+    { header: "Due qty", value: (r) => r.quantity, ...quantity, total: "sum" },
+    ...(showPrices ? [{ header: "Value (C$)", value: (r: OrderDueRow) => r.value, ...money }] : []),
   ];
-  const filename = `orders-due-${analysis.asOf}`;
+  const deliveries = { columns, rows, rowKey: deliveryKey, empty: "No deliveries match." };
   const summaryColumns: ReadonlyArray<ReportColumn<(typeof groups)[number]>> = [
     { header: BY_LABEL[by], value: (g) => g.label, className: "max-w-56 truncate" },
     ...analysis.buckets.map((b, i) => ({
@@ -316,8 +277,8 @@ function Analysis({
     <div className="space-y-6">
       <ColumnChart
         data={chart}
-        ariaLabel={`${measure === "value" ? "Value" : "Quantity"} due by week`}
-        valueLabel={measure === "value" ? "Value due" : "Quantity due"}
+        ariaLabel={`${MEASURE_LABEL[measure]} due by week`}
+        valueLabel={`${MEASURE_LABEL[measure]} due`}
         format={measure === "value" ? formatMoneyCompact : formatCompact}
         height={220}
       />
@@ -432,7 +393,7 @@ function Analysis({
               </Button>
             )}
             <ReportActions
-              filename={filename}
+              filename={`orders-due-${analysis.asOf}`}
               columns={columns}
               rows={rows}
               print={{
@@ -447,25 +408,13 @@ function Analysis({
                     rowKey: (g) => g.key,
                     empty: "Nothing is due on open orders.",
                   }),
-                  printTable({
-                    label: deliveriesLabel,
-                    columns,
-                    rows,
-                    rowKey: deliveryKey,
-                    empty: "No deliveries match.",
-                  }),
+                  printTable({ label: deliveriesLabel, ...deliveries }),
                 ],
               }}
             />
           </div>
         </div>
-        <ReportTable
-          label="Deliveries due"
-          rows={rows}
-          columns={columns}
-          rowKey={deliveryKey}
-          empty="No deliveries match."
-        />
+        <ReportTable label="Deliveries due" {...deliveries} />
       </section>
     </div>
   );

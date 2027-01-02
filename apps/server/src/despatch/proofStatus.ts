@@ -1,9 +1,8 @@
 import { cameBackSql } from "../transport/stopDeliveries.ts";
 
 /**
- * Where the signed proof of delivery of BOL `d` stands (`ProofStatus`): the one definition behind
- * the queue, the BOL list's filter and its column. A load that was refused or came back undelivered
- * was received by nobody, so nothing is missing.
+ * `ProofStatus` of BOL `d`. A load that was refused or came back undelivered was received by
+ * nobody, so nothing is missing.
  */
 export const PROOF_STATUS = `
   CASE WHEN d.status <> 'confirmed' THEN 'not_needed'
@@ -16,5 +15,4 @@ export const PROOF_STATUS = `
          THEN 'not_needed'
        ELSE 'missing' END`;
 
-/** BOL `d` still wants its signed proof of delivery. */
 export const PROOF_MISSING = `(${PROOF_STATUS} = 'missing')`;

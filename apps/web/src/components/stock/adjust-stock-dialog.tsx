@@ -228,7 +228,6 @@ function AdjustStockFormBody({
                 onChange={(id) => {
                   field.handleChange(id);
                   form.setFieldValue("palletId", NEW_PALLET);
-                  form.setFieldValue("direction", "add");
                 }}
               />
             </FieldBox>
@@ -404,7 +403,10 @@ function PalletField({
   readonly direction: "add" | "remove";
   readonly form: AdjustForm;
 }) {
-  const pallets = AsyncResult.getOrElse(useAtomValue(partPalletsAtom(partId)), () => []);
+  const result = useAtomValue(partPalletsAtom(partId));
+  const pallets = AsyncResult.getOrElse(result, () => []);
+  // Not while they are still loading.
+  const none = AsyncResult.isSuccess(result) && pallets.length === 0;
   const firstPallet = pallets[0]?.id;
   // Removing stock needs a pallet: preselect the first one instead of "New pallet".
   useEffect(() => {
@@ -428,9 +430,7 @@ function PalletField({
           placeholder={pallets.length === 0 ? "No pallets on hand" : "Choose a pallet"}
           options={options}
           description={
-            direction === "remove" && pallets.length === 0
-              ? "This part has no stock to remove."
-              : undefined
+            direction === "remove" && none ? "This part has no stock to remove." : undefined
           }
         />
       )}

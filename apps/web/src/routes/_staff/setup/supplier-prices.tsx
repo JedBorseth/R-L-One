@@ -1,20 +1,22 @@
-import { useAtomSet, useAtomValue } from "@effect/atom-react";
+import { useAtomSet } from "@effect/atom-react";
 import type {
   IsoDate,
   PriceCurrency,
   PriceIncreaseRounding,
   SupplierPriceBandValue,
+  SupplierPriceChange,
+  SupplierPriceChangeLine,
   SupplierPriceChangeMethod,
   SupplierPriceChangePreview,
+  SupplierPriceHistoryEntry,
 } from "@rl-one/domain";
 import { ClientOnly, createFileRoute } from "@tanstack/react-router";
 import * as Cause from "effect/Cause";
 import * as Exit from "effect/Exit";
 import * as Option from "effect/Option";
-import * as AsyncResult from "effect/reactivity/AsyncResult";
 import { useState } from "react";
 import { toast } from "sonner";
-import { DataTable } from "@/components/data-table";
+import { type Column, DataTable } from "@/components/data-table";
 import { MoreRowsToCome } from "@/components/data-table/growing";
 import { Labelled } from "@/components/field-box";
 import { SelectFilter } from "@/components/filters";
@@ -24,12 +26,13 @@ import { Page, Section } from "@/components/page";
 import { PriceInput } from "@/components/price-input";
 import { QueryView } from "@/components/query-view";
 import { Refusal } from "@/components/refusal";
+import { column, figures, LabelledInput, supplierColumn } from "@/components/setup/setup-parts";
+import { useListed } from "@/components/setup/use-listed";
 import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
 import { useAccess } from "@/lib/access";
 import { useCadRates } from "@/lib/cad-rates";
 import { describeExit } from "@/lib/errors";
-import { dateTime, formatDate, formatMoneyIn, price, qty, text, todayIso } from "@/lib/format";
+import { dateTime, formatDate, formatMoneyIn, price, text, todayIso } from "@/lib/format";
 import { useLongForm } from "@/lib/long-form";
 import { cadTwin } from "@/lib/price-twin";
 import { number, searchParams } from "@/lib/search-params";
@@ -54,6 +57,8 @@ export const Route = createFileRoute("/_staff/setup/supplier-prices")({
   component: SupplierPricesPage,
 });
 
+const NO_ANSWER = "The server did not answer.";
+
 const ROUNDING: ReadonlyArray<readonly [PriceIncreaseRounding, string]> = [
   ["none", "No rounding"],
   ["nearest", "Nearest whole unit"],
@@ -70,6 +75,14 @@ const bandText = (bands: ReadonlyArray<SupplierPriceBandValue>, currency: PriceC
   bands.length === 0
     ? "—"
     : bands.map((b) => formatMoneyIn(b.pricePerMsf, currency, price)).join(" · ");
+
+const reasonColumn: Column<{ readonly reason: string }> = {
+  header: "Reason",
+  cell: (row) => <OneLine className="max-w-64">{row.reason}</OneLine>,
+  sort: (row) => row.reason,
+};
+
+const gradesCount = (n: number) => `${n} grade${n === 1 ? "" : "s"}`;
 
 function SupplierPricesPage() {
   const search = Route.useSearch();
@@ -91,9 +104,7 @@ function ChangeForm() {
   const search = Route.useSearch();
   const navigate = Route.useNavigate();
   const access = useAccess();
-  const suppliers = AsyncResult.getOrElse(useAtomValue(suppliersAtom), () => []).filter(
-    (supplier) => !supplier.inactive,
-  );
+  const suppliers = useListed(suppliersAtom).filter((supplier) => !supplier.inactive);
   const previewCall = useAtomSet(previewSupplierPriceChangeLookup, { mode: "promiseExit" });
   const applyCall = useAtomSet(applySupplierPriceChangeMutation, { mode: "promiseExit" });
   const { buying } = useCadRates();
@@ -111,10 +122,14 @@ function ChangeForm() {
 
   const waits = startsOn > todayIso();
 
-  const changed = () => {
-    setPreview(null);
-    setError(null);
-  };
+  /** Keeps what was typed or chosen: the preview no longer shows what it would do. */
+  const changing =
+    <T,>(set: (next: T) => unknown) =>
+    (next: T) => {
+      void set(next);
+      setPreview(null);
+      setError(null);
+    };
 
   const input = () => {
     const amount = Number(value);
@@ -133,18 +148,12 @@ function ChangeForm() {
 
   const runPreview = async () => {
     const payload = input();
-    if (typeof payload === "string") {
-      setError(payload);
-      return;
-    }
+    if (typeof payload === "string") return setError(payload);
     setPending(true);
     setError(null);
     const exit = await previewCall({ payload });
     setPending(false);
-    if (Exit.isFailure(exit)) {
-      setError(describeExit(exit) ?? "The server did not answer.");
-      return;
-    }
+    if (Exit.isFailure(exit)) return setError(describeExit(exit) ?? NO_ANSWER);
     setPreview(exit.value);
   };
 
@@ -153,8 +162,7 @@ function ChangeForm() {
     const fresh = await previewCall({ payload });
     if (Exit.isFailure(fresh)) {
       setPreview(null);
-      setError(describeExit(fresh));
-      return;
+      return setError(describeExit(fresh));
     }
     setPreview(fresh.value);
     setError(
@@ -164,14 +172,8 @@ function ChangeForm() {
 
   const runApply = async () => {
     const payload = input();
-    if (typeof payload === "string") {
-      setError(payload);
-      return;
-    }
-    if (reason.trim() === "") {
-      setError("Give the reason for the change.");
-      return;
-    }
+    if (typeof payload === "string") return setError(payload);
+    if (reason.trim() === "") return setError("Give the reason for the change.");
     setPending(true);
     setError(null);
     const exit = await applyCall({
@@ -189,20 +191,15 @@ function ChangeForm() {
     const refused = Exit.isFailure(exit)
       ? Option.getOrUndefined(Cause.findErrorOption(exit.cause))
       : undefined;
-    if (refused?._tag === "InvalidState") {
-      await previewAgain(payload);
-      setPending(false);
-      return;
-    }
+    const moved = refused?._tag === "InvalidState";
+    if (moved) await previewAgain(payload);
     setPending(false);
-    if (Exit.isFailure(exit)) {
-      setError(describeExit(exit) ?? "The server did not answer.");
-      return;
-    }
+    if (moved) return;
+    if (Exit.isFailure(exit)) return setError(describeExit(exit) ?? NO_ANSWER);
     toast.success(
       exit.value.appliedAt === null
         ? `The change for ${exit.value.supplierName} waits for ${formatDate(exit.value.effectiveDate)}`
-        : `Changed ${exit.value.materials} grade${exit.value.materials === 1 ? "" : "s"} for ${exit.value.supplierName}`,
+        : `Changed ${gradesCount(exit.value.materials)} for ${exit.value.supplierName}`,
     );
     setPreview(null);
     setReason("");
@@ -220,20 +217,16 @@ function ChangeForm() {
             value={search.supplier}
             allLabel="Choose a supplier"
             options={suppliers.map((s) => [s.code, `${s.name} (${s.code})`] as const)}
-            onChange={(supplier) => {
-              changed();
-              void navigate({ search: (prev) => ({ ...prev, supplier }), replace: true });
-            }}
+            onChange={changing((supplier: string | undefined) =>
+              navigate({ search: (prev) => ({ ...prev, supplier }), replace: true }),
+            )}
           />
           <SelectFilter
             label="Change"
             value={method}
             options={METHODS}
             allLabel="By a %"
-            onChange={(next) => {
-              setMethod(next ?? "pct");
-              changed();
-            }}
+            onChange={changing((next) => setMethod(next ?? "pct"))}
           />
           <Labelled tight id="price-change-value" label={method === "pct" ? "%" : "Per MSF"}>
             <PriceInput
@@ -243,10 +236,7 @@ function ChangeForm() {
               inputMode="decimal"
               value={value}
               placeholder={method === "pct" ? "5 or -2.5" : "3.50"}
-              onChange={(e) => {
-                setValue(e.target.value);
-                changed();
-              }}
+              onChange={changing((e) => setValue(e.target.value))}
             />
           </Labelled>
           <SelectFilter
@@ -254,23 +244,17 @@ function ChangeForm() {
             value={rounding}
             options={ROUNDING}
             allLabel="No rounding"
-            onChange={(next) => {
-              setRounding(next ?? "none");
-              changed();
-            }}
+            onChange={changing((next) => setRounding(next ?? "none"))}
           />
-          <Labelled tight id="price-change-grades" label="Grades containing">
-            <Input
-              id="price-change-grades"
-              className="w-40"
-              value={gradeFilter}
-              placeholder="Every grade"
-              onChange={(e) => {
-                setGradeFilter(e.target.value);
-                changed();
-              }}
-            />
-          </Labelled>
+          <LabelledInput
+            tight
+            id="price-change-grades"
+            label="Grades containing"
+            inputClass="w-40"
+            value={gradeFilter}
+            placeholder="Every grade"
+            onValue={changing(setGradeFilter)}
+          />
           <Button data-save onClick={() => void runPreview()} disabled={pending}>
             {pending && !preview ? "Checking…" : "Preview"}
           </Button>
@@ -281,7 +265,7 @@ function ChangeForm() {
             <p className="text-sm" aria-live="polite">
               {preview.lines.length === 0
                 ? `No priced grade of ${preview.supplierName} is in the range.`
-                : `${preview.lines.length} grade${preview.lines.length === 1 ? "" : "s"} of ${preview.supplierName} will change.`}
+                : `${gradesCount(preview.lines.length)} of ${preview.supplierName} will change.`}
             </p>
             {preview.lines.length > 0 && (
               <section aria-label="Price changes">
@@ -289,12 +273,8 @@ function ChangeForm() {
                   rows={preview.lines}
                   rowKey={(l) => l.supplierMaterialId}
                   columns={[
-                    { header: "Grade", cell: (l) => l.grade, sort: (l) => l.grade },
-                    {
-                      header: "Currency",
-                      cell: (l) => l.currencyCode,
-                      sort: (l) => l.currencyCode,
-                    },
+                    column("Grade", (l: SupplierPriceChangeLine) => l.grade),
+                    column("Currency", (l: SupplierPriceChangeLine) => l.currencyCode),
                     {
                       header: "Now (per MSF, by band)",
                       cell: (l) => bandText(l.oldBands, buying(l)),
@@ -306,25 +286,26 @@ function ChangeForm() {
             )}
             {access.canCall("applySupplierPriceChange") && preview.lines.length > 0 && (
               <div className="flex flex-wrap items-end gap-3">
-                <Labelled tight id="price-change-reason" label="Reason" className="flex-1">
-                  <Input
-                    id="price-change-reason"
-                    value={reason}
-                    maxLength={500}
-                    placeholder="Kept with the old and new prices"
-                    onChange={(e) => setReason(e.target.value)}
-                  />
-                </Labelled>
-                <Labelled tight id="price-change-starts" label="Starts on">
-                  <Input
-                    id="price-change-starts"
-                    type="date"
-                    min={todayIso()}
-                    value={startsOn}
-                    title="Blank: now"
-                    onChange={(e) => setStartsOn(e.target.value)}
-                  />
-                </Labelled>
+                <LabelledInput
+                  tight
+                  id="price-change-reason"
+                  label="Reason"
+                  className="flex-1"
+                  value={reason}
+                  maxLength={500}
+                  placeholder="Kept with the old and new prices"
+                  onValue={setReason}
+                />
+                <LabelledInput
+                  tight
+                  id="price-change-starts"
+                  label="Starts on"
+                  type="date"
+                  min={todayIso()}
+                  value={startsOn}
+                  title="Blank: now"
+                  onValue={setStartsOn}
+                />
                 <Button
                   data-save
                   variant="destructive"
@@ -348,7 +329,6 @@ function ChangeForm() {
   );
 }
 
-/** Takes back a change that has not started. */
 function CancelChange({ id, name }: { readonly id: number; readonly name: string }) {
   const cancel = useAtomSet(cancelSupplierPriceChangeMutation, { mode: "promiseExit" });
   const [busy, setBusy] = useState(false);
@@ -362,7 +342,7 @@ function CancelChange({ id, name }: { readonly id: number; readonly name: string
         const exit = await cancel({ payload: { id }, reactivityKeys: supplierPriceKeys });
         setBusy(false);
         if (Exit.isSuccess(exit)) toast.success(`The change for ${name} won't happen`);
-        else toast.error(describeExit(exit) ?? "The server did not answer.");
+        else toast.error(describeExit(exit) ?? NO_ANSWER);
       }}
     >
       Cancel
@@ -373,7 +353,7 @@ function CancelChange({ id, name }: { readonly id: number; readonly name: string
 function PastChanges() {
   const navigate = Route.useNavigate();
   const { buying } = useCadRates();
-  const suppliers = AsyncResult.getOrElse(useAtomValue(suppliersAtom), () => []);
+  const suppliers = useListed(suppliersAtom);
   const mayCancel = useAccess().canCall("cancelSupplierPriceChange");
   return (
     <Section title="Changes">
@@ -387,11 +367,7 @@ function PastChanges() {
               rowKey={(c) => c.id}
               empty="No supplier price changes yet."
               columns={[
-                {
-                  header: "When",
-                  cell: (c) => dateTime(c.createdAt),
-                  sort: (c) => c.createdAt,
-                },
+                column("When", (c: SupplierPriceChange) => c.createdAt, dateTime),
                 {
                   header: "Starts on",
                   cell: (c) => (
@@ -410,51 +386,26 @@ function PastChanges() {
                   ),
                   sort: (c) => c.effectiveDate,
                 },
-                {
-                  header: "Supplier",
-                  cell: (c) => (
-                    <OneLine text={c.supplierName}>
-                      <SupplierLink code={c.supplierCode}>{c.supplierName}</SupplierLink>
-                    </OneLine>
-                  ),
-                  sort: (c) => c.supplierName,
-                },
-                {
-                  header: "Code",
-                  cell: (c) => c.supplierCode,
-                  sort: (c) => c.supplierCode,
-                  priority: 3,
-                },
+                supplierColumn,
+                column("Code", (c: SupplierPriceChange) => c.supplierCode, text, { priority: 3 }),
                 {
                   header: "Change",
                   cell: (c) =>
-                    c.method === "pct"
-                      ? `${c.value > 0 ? "+" : ""}${c.value}%`
-                      : `${c.value > 0 ? "+" : ""}${formatMoneyIn(c.value, buying(suppliers.find((s) => s.code === c.supplierCode)), price)}/MSF`,
+                    `${c.value > 0 ? "+" : ""}${
+                      c.method === "pct"
+                        ? `${c.value}%`
+                        : `${formatMoneyIn(c.value, buying(suppliers.find((s) => s.code === c.supplierCode)), price)}/MSF`
+                    }`,
                 },
-                {
-                  header: "Grades containing",
-                  cell: (c) => c.gradeFilter || "Every grade",
-                  sort: (c) => c.gradeFilter,
-                  priority: 2,
-                },
-                {
-                  header: "Grades",
-                  cell: (c) => qty(c.materials),
-                  sort: (c) => c.materials,
-                  numeric: true,
-                },
-                {
-                  header: "Reason",
-                  cell: (c) => <OneLine className="max-w-64">{c.reason}</OneLine>,
-                  sort: (c) => c.reason,
-                },
-                {
-                  header: "By",
-                  cell: (c) => text(c.createdBy),
-                  sort: (c) => c.createdBy,
-                  priority: 2,
-                },
+                column(
+                  "Grades containing",
+                  (c: SupplierPriceChange) => c.gradeFilter,
+                  (part) => part || "Every grade",
+                  { priority: 2 },
+                ),
+                figures("Grades", (c: SupplierPriceChange) => c.materials),
+                reasonColumn,
+                column("By", (c: SupplierPriceChange) => c.createdBy, text, { priority: 2 }),
                 {
                   header: "",
                   cell: (c) =>
@@ -526,30 +477,19 @@ function PriceHistory() {
                 empty="No price changes recorded yet."
                 limit={500}
                 columns={[
-                  {
-                    header: "When",
-                    cell: (e) => dateTime(e.changedAt),
-                    sort: (e) => e.changedAt,
-                  },
-                  {
-                    header: "Supplier",
-                    cell: (e) => <SupplierLink code={e.supplierCode} />,
-                    sort: (e) => e.supplierCode,
-                  },
-                  { header: "Grade", cell: (e) => e.grade, sort: (e) => e.grade },
+                  column("When", (e: SupplierPriceHistoryEntry) => e.changedAt, dateTime),
+                  column(
+                    "Supplier",
+                    (e: SupplierPriceHistoryEntry) => e.supplierCode,
+                    (code) => <SupplierLink code={code} />,
+                  ),
+                  column("Grade", (e: SupplierPriceHistoryEntry) => e.grade),
                   { header: "Before", cell: (e) => bandText(e.oldBands, buying(e)) },
                   { header: "After", cell: (e) => bandText(e.newBands, buying(e)) },
-                  {
-                    header: "Reason",
-                    cell: (e) => <OneLine className="max-w-64">{e.reason}</OneLine>,
-                    sort: (e) => e.reason,
-                  },
-                  {
-                    header: "By",
-                    cell: (e) => text(e.changedBy),
-                    sort: (e) => e.changedBy,
+                  reasonColumn,
+                  column("By", (e: SupplierPriceHistoryEntry) => e.changedBy, text, {
                     priority: 2,
-                  },
+                  }),
                 ]}
               />
             </MoreRowsToCome>

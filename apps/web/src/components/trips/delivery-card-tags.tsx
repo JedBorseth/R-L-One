@@ -1,4 +1,4 @@
-import { useAtomSet, useAtomValue } from "@effect/atom-react";
+import { useAtomValue } from "@effect/atom-react";
 import {
   DELIVERY_TAG_COLOURS,
   DELIVERY_TAG_NAME_MAX,
@@ -13,16 +13,13 @@ import { SettingsIcon, TagIcon, TagsIcon } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
 import { Choice } from "@/components/choice";
-import { DialogButtons, DialogHead, submits } from "@/components/dialog-parts";
+import { DialogButtons, submits } from "@/components/dialog-parts";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
-import { Dialog, DialogContent } from "@/components/ui/dialog";
 import {
   DropdownMenu,
   DropdownMenuCheckboxItem,
   DropdownMenuContent,
-  DropdownMenuItem,
-  DropdownMenuLabel,
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
@@ -31,6 +28,8 @@ import { Label } from "@/components/ui/label";
 import { useAccess } from "@/lib/access";
 import { describeExit } from "@/lib/errors";
 import { useSaveInTurn } from "@/lib/save-in-turn";
+import { toastRefusal } from "@/lib/toast-refusal";
+import { useSave } from "@/lib/use-save";
 import { cn } from "@/lib/utils";
 import {
   deleteDeliveryTagMutation,
@@ -39,11 +38,10 @@ import {
   setDeliveryCardTagsMutation,
   tripsKey,
 } from "@/rpc/trips";
-
-/**
- * Tags on the delivery board (Trello card 78): the list staff keep (Rush, Morning, Blind ship to
- * start), each card's tags, and the dialog that adds, renames, recolours and removes them.
- */
+import { useBoard } from "./board-context";
+import { CardAction, MenuHeading, MenuItem } from "./board-parts";
+import { orderText } from "./delivery-board-order";
+import { FormDialog } from "./form-dialog";
 
 const TAG_CLASSES: Record<DeliveryTagColour, string> = {
   red: "bg-critical text-white",
@@ -70,23 +68,11 @@ export function TagChip({ tag }: { readonly tag: Pick<DeliveryTag, "name" | "col
   );
 }
 
-/** A card's tags, in the list's order. */
 export const tagsOf = (card: DeliveryCard, tags: ReadonlyArray<DeliveryTag>) =>
   tags.filter((t) => card.tagIds.includes(t.tagId));
 
-const orderText = (c: DeliveryCard) =>
-  `${c.orderNo}/${c.lineNo}${c.callOffSeq === null ? "" : ` #${c.callOffSeq}`}`;
-
-/** The card's tag button: tick or untick tags, or open the list to change it. */
-export function CardTagsMenu({
-  card,
-  tags,
-  onManage,
-}: {
-  readonly card: DeliveryCard;
-  readonly tags: ReadonlyArray<DeliveryTag>;
-  readonly onManage: () => void;
-}) {
+export function CardTagsMenu({ card }: { readonly card: DeliveryCard }) {
+  const { tags, onManageTags } = useBoard();
   // Ticked one right after another, on this card or the next: each is saved, in turn.
   const setTags = useSaveInTurn(setDeliveryCardTagsMutation);
   const canManage = useAccess().canCall("saveDeliveryTag");
@@ -118,7 +104,7 @@ export function CardTagsMenu({
     if (Exit.isSuccess(exit)) return;
     setTicked((was) => new Map([...was].filter(([tagId]) => tagId !== tag.tagId)));
     toast.error(
-      `${on ? `${tag.name} is not on` : `${tag.name} is still on`} order ${orderText(card)}: ${describeExit(exit) ?? "it could not be saved"}`,
+      `${tag.name} is ${on ? "not" : "still"} on order ${orderText(card)}: ${describeExit(exit)}`,
     );
   };
   return (
@@ -129,19 +115,13 @@ export function CardTagsMenu({
       }}
     >
       <DropdownMenuTrigger asChild>
-        <Button
-          variant="ghost"
-          size="sm"
-          aria-label={`Tags: order ${orderText(card)}`}
-          title="Tags"
-          className="text-muted-foreground h-6 gap-1 px-1.5 text-[11px] has-[>svg]:px-1.5"
-        >
+        <CardAction aria-label={`Tags: order ${orderText(card)}`} title="Tags">
           <TagIcon className="size-3" />
           Tag
-        </Button>
+        </CardAction>
       </DropdownMenuTrigger>
       <DropdownMenuContent align="start" className="w-52">
-        <DropdownMenuLabel className="text-muted-foreground text-xs">Tags</DropdownMenuLabel>
+        <MenuHeading>Tags</MenuHeading>
         {tags.length === 0 && (
           <span className="text-muted-foreground block px-2 py-1 text-xs">No tags yet.</span>
         )}
@@ -158,10 +138,9 @@ export function CardTagsMenu({
         {canManage && (
           <>
             <DropdownMenuSeparator />
-            <DropdownMenuItem onSelect={onManage}>
-              <SettingsIcon />
+            <MenuItem icon={SettingsIcon} onSelect={onManageTags}>
               Add or remove tags…
-            </DropdownMenuItem>
+            </MenuItem>
           </>
         )}
       </DropdownMenuContent>
@@ -169,7 +148,6 @@ export function CardTagsMenu({
   );
 }
 
-/** "Tags" above the board: opens the list of tags. */
 export function DeliveryTagsButton() {
   const [open, setOpen] = useState(false);
   if (!useAccess().canCall("saveDeliveryTag")) return null;
@@ -184,7 +162,6 @@ export function DeliveryTagsButton() {
   );
 }
 
-/** The board's tags: add one, rename or recolour one, or remove one from every card. */
 export function DeliveryTagsDialog({
   open,
   onOpenChange,
@@ -193,18 +170,23 @@ export function DeliveryTagsDialog({
   readonly onOpenChange: (open: boolean) => void;
 }) {
   return (
-    <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="sm:max-w-2xl">
-        <DialogHead title="Delivery board tags">
+    <FormDialog
+      open={open}
+      onOpenChange={onOpenChange}
+      className="sm:max-w-2xl"
+      title="Delivery board tags"
+      about={
+        <>
           Tags go on delivery cards, such as Rush or Morning. Removing a tag takes it off every
           card. A <strong>blind ship</strong> tag makes the delivery's BOL start blind (no RL
           Packaging name, logo or address), wherever it is made. A <strong>morning</strong> or{" "}
           <strong>afternoon</strong> tag is its delivery window on the BOL and for the driver.
-        </DialogHead>
-        {open && <TagList />}
-        <DialogButtons onCancel={() => onOpenChange(false)} cancel="Done" />
-      </DialogContent>
-    </Dialog>
+        </>
+      }
+    >
+      {open && <TagList />}
+      <DialogButtons onCancel={() => onOpenChange(false)} cancel="Done" />
+    </FormDialog>
   );
 }
 
@@ -226,13 +208,13 @@ function TagList() {
 
 /** One tag of the list, or the row that adds one (`tag` null). */
 function TagRow({ tag }: { readonly tag: DeliveryTag | null }) {
-  const save = useAtomSet(saveDeliveryTagMutation, { mode: "promiseExit" });
-  const remove = useAtomSet(deleteDeliveryTagMutation, { mode: "promiseExit" });
+  const save = useSave(saveDeliveryTagMutation, [tripsKey], toastRefusal);
+  const remove = useSave(deleteDeliveryTagMutation, [tripsKey], toastRefusal);
+  const busy = save.busy || remove.busy;
   const [name, setName] = useState(tag?.name ?? "");
   const [colour, setColour] = useState<DeliveryTagColour>(tag?.colour ?? "blue");
   const [blind, setBlind] = useState(tag?.blind ?? false);
   const [window, setWindow] = useState<TagWindow | null>(tag?.deliveryWindow ?? null);
-  const [busy, setBusy] = useState(false);
   const [confirming, setConfirming] = useState(false);
   const trimmed = name.trim();
   const changed =
@@ -241,39 +223,28 @@ function TagRow({ tag }: { readonly tag: DeliveryTag | null }) {
     colour !== tag.colour ||
     blind !== tag.blind ||
     window !== tag.deliveryWindow;
-  const who = tag ? tag.name : "new tag";
+  const id = tag?.tagId ?? "new";
 
   const onSave = async () => {
     if (!trimmed) return;
-    setBusy(true);
-    const exit = await save({
-      payload: {
-        ...(tag ? { tagId: tag.tagId } : {}),
-        name: trimmed,
-        colour,
-        blind,
-        deliveryWindow: window,
-      },
-      reactivityKeys: [tripsKey],
+    const saved = await save.run({
+      ...(tag ? { tagId: tag.tagId } : {}),
+      name: trimmed,
+      colour,
+      blind,
+      deliveryWindow: window,
     });
-    setBusy(false);
-    if (Exit.isSuccess(exit)) {
-      toast.success(tag ? `Tag ${exit.value.name} saved` : `Tag ${exit.value.name} added`);
-      if (!tag) {
-        setName("");
-        setBlind(false);
-        setWindow(null);
-      }
-    } else toast.error(describeExit(exit) ?? "Could not save the tag");
+    if (!saved) return;
+    toast.success(`Tag ${saved.value.name} ${tag ? "saved" : "added"}`);
+    if (!tag) {
+      setName("");
+      setBlind(false);
+      setWindow(null);
+    }
   };
 
   const onDelete = async () => {
-    if (!tag) return;
-    setBusy(true);
-    const exit = await remove({ payload: { tagId: tag.tagId }, reactivityKeys: [tripsKey] });
-    setBusy(false);
-    if (Exit.isSuccess(exit)) toast.success(`Tag ${tag.name} removed`);
-    else toast.error(describeExit(exit) ?? "Could not remove the tag");
+    if (tag && (await remove.run({ tagId: tag.tagId }))) toast.success(`Tag ${tag.name} removed`);
   };
 
   return (
@@ -287,11 +258,11 @@ function TagRow({ tag }: { readonly tag: DeliveryTag | null }) {
       <span className="w-24 shrink-0">
         <TagChip tag={{ name: trimmed || "New tag", colour }} />
       </span>
-      <Label htmlFor={`tag-name-${tag?.tagId ?? "new"}`} className="sr-only">
+      <Label htmlFor={`tag-name-${id}`} className="sr-only">
         {tag ? `Tag name: ${tag.name}` : "New tag name"}
       </Label>
       <Input
-        id={`tag-name-${tag?.tagId ?? "new"}`}
+        id={`tag-name-${id}`}
         value={name}
         maxLength={DELIVERY_TAG_NAME_MAX}
         placeholder={tag ? undefined : "New tag"}
@@ -320,9 +291,9 @@ function TagRow({ tag }: { readonly tag: DeliveryTag | null }) {
       />
       <span className="flex items-center gap-1.5 text-xs">
         <Checkbox
-          id={`tag-blind-${tag?.tagId ?? "new"}`}
+          id={`tag-blind-${id}`}
           checked={blind}
-          aria-label={`Blind ship: ${who}`}
+          aria-label={`Blind ship: ${tag ? tag.name : "new tag"}`}
           onCheckedChange={(v) => setBlind(v === true)}
         />
         <span aria-hidden>Blind ship</span>

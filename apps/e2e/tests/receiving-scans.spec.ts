@@ -95,6 +95,24 @@ test("on Deliveries coming in a count is typed over, and no scan is a count or b
   await scan(page, "P100");
   await expect(wasScan).toBeVisible();
   await expect(count).toHaveValue("50");
+  // Marked when a tag is scanned by mistake, it stays marked: what is typed next replaces it.
+  await adviceNote.tap();
+  await count.tap();
+  await handOver(page);
+  await scan(page, OLD_TAG);
+  await expect(count).toHaveValue("50");
+  await page.keyboard.type("70", { delay: 120 });
+  await expect(count).toHaveValue("70");
+  // Not marked, its cursor stays where it was.
+  await count.evaluate((box: HTMLInputElement) => box.setSelectionRange(1, 1));
+  await handOver(page);
+  await scan(page, "P100");
+  await expect(count).toHaveValue("70");
+  await page.keyboard.type("5");
+  await expect(count).toHaveValue("750");
+  await page.keyboard.press("Home");
+  await page.keyboard.press("Delete");
+  await expect(count).toHaveValue("50");
   await expect(receive).toBeVisible();
   expect(await received()).toEqual([0]);
 

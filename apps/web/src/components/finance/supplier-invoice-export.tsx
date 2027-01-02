@@ -6,9 +6,7 @@ import { useId, useState } from "react";
 import { toast } from "sonner";
 import { DialogHead } from "@/components/dialog-parts";
 import { Button } from "@/components/ui/button";
-import { Checkbox } from "@/components/ui/checkbox";
 import { Dialog, DialogContent, DialogFooter } from "@/components/ui/dialog";
-import { Label } from "@/components/ui/label";
 import { useAccess } from "@/lib/access";
 import { type CsvColumn, cents, csvOf, downloadCsv } from "@/lib/csv";
 import { describeExit } from "@/lib/errors";
@@ -21,11 +19,11 @@ import {
   type PurchaseInvoicesFilter,
   purchaseInvoicesPayload,
 } from "@/rpc/supplier-invoices";
+import { changedSince, GivenBox, linesForFile } from "./export-parts";
 
 /**
- * Supplier invoices as a CSV file for accounting, one row per line with its invoice's values,
- * the counterpart of the sales invoice export (`invoice-export.ts`). A credit note counts below
- * zero. A plain file: RL One sends nothing to QuickBooks (docs/finance.md).
+ * A row for each line, as `invoice-export.ts` has for sales. A plain file: RL One sends nothing to
+ * QuickBooks (docs/finance.md).
  */
 const COLUMNS: ReadonlyArray<CsvColumn<PurchaseInvoiceExportRow>> = [
   { header: "Invoice No", value: (r) => r.invoiceNo },
@@ -63,17 +61,14 @@ const COLUMNS: ReadonlyArray<CsvColumn<PurchaseInvoiceExportRow>> = [
   { header: "Notes", value: (r) => r.notes },
 ];
 
-export const supplierInvoiceExportCsv = (rows: ReadonlyArray<PurchaseInvoiceExportRow>) =>
-  csvOf(COLUMNS, rows);
-
 export const downloadSupplierInvoiceLines = (
   filename: string,
   rows: ReadonlyArray<PurchaseInvoiceExportRow>,
-) => downloadCsv(filename, supplierInvoiceExportCsv(rows));
+) => downloadCsv(filename, csvOf(COLUMNS, rows));
 
 /**
- * "Export CSV" on Supplier invoices: every line of the invoices the filters match. Whoever may
- * post them is asked whether the file is for accounting, as Invoice export asks.
+ * Whoever may post the invoices is asked whether the file is for accounting, as Invoice export
+ * asks.
  */
 export function ExportSupplierInvoicesButton({
   filter,
@@ -88,24 +83,18 @@ export function ExportSupplierInvoicesButton({
   const [given, setGiven] = useState(true);
   const [busy, setBusy] = useState(false);
 
-  /** As Invoice export does: noted first and read again, so no change falls in between. */
-  const linesFor = async (note: boolean) => {
-    const found = await run({ payload: purchaseInvoicesPayload(filter) });
-    if (Exit.isFailure(found)) return { error: describeExit(found) };
-    if (!note || found.value.length === 0) return { rows: found.value, toCorrect: 0 };
-    const ids = [...new Set(found.value.map((row) => row.invoiceId))];
-    const noted = await mark({ payload: { ids }, reactivityKeys: [purchasingKey] });
-    if (Exit.isFailure(noted)) return { error: describeExit(noted) };
-    const again = await run({ payload: { ids } });
-    if (Exit.isFailure(again)) return { error: describeExit(again) };
-    return {
-      rows: again.value,
-      toCorrect: noted.value.filter((invoice) => invoice.changedSinceExport).length,
-    };
-  };
   const download = async (note: boolean) => {
     setBusy(true);
-    const result = await linesFor(note);
+    const result = await linesForFile(
+      () => run({ payload: purchaseInvoicesPayload(filter) }),
+      note
+        ? {
+            keyOf: (row) => row.invoiceId,
+            note: (ids) => mark({ payload: { ids }, reactivityKeys: [purchasingKey] }),
+            readAgain: (ids) => run({ payload: { ids } }),
+          }
+        : null,
+    );
     setBusy(false);
     if ("error" in result) {
       toast.error("Couldn't export the invoices", { description: result.error });
@@ -119,11 +108,11 @@ export function ExportSupplierInvoicesButton({
     downloadSupplierInvoiceLines(`supplier-invoice-lines-${todayIso()}.csv`, rows);
     toast.success(
       `${formatInteger(rows.length)} supplier invoice lines exported`,
-      toCorrect === 0
-        ? {}
-        : {
-            description: `${toCorrect === 1 ? "One invoice" : `${formatInteger(toCorrect)} invoices`} changed since an earlier file: tick Changed since export to list what to correct in QuickBooks.`,
-          },
+      changedSince(
+        toCorrect,
+        "invoice",
+        "tick Changed since export to list what to correct in QuickBooks.",
+      ),
     );
     setOpen(false);
   };
@@ -147,21 +136,10 @@ export function ExportSupplierInvoicesButton({
           <DialogHead title="Export supplier invoices">
             A CSV file of every line of the supplier invoices the filters match.
           </DialogHead>
-          <div className="flex items-start gap-2 text-sm">
-            <Checkbox
-              id={id}
-              checked={given}
-              onCheckedChange={(next) => setGiven(next === true)}
-              className="mt-0.5"
-            />
-            <Label htmlFor={id} className="grid gap-0.5 font-normal">
-              <span>Note these as given to accounting</span>
-              <span className="text-muted-foreground text-xs">
-                One changed afterwards then shows under Changed since export, to correct in
-                QuickBooks. Untick for a file only you will read.
-              </span>
-            </Label>
-          </div>
+          <GivenBox id={id} given={given} onGiven={setGiven}>
+            One changed afterwards then shows under Changed since export, to correct in QuickBooks.
+            Untick for a file only you will read.
+          </GivenBox>
           <DialogFooter>
             <Button disabled={busy} onClick={() => void download(given)}>
               {icon}

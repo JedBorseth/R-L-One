@@ -21,8 +21,8 @@ export const afterRunText = (dueOn: string, runsOn: string | null) =>
     : null;
 
 /**
- * Said under a day set for several deliveries at once, when some come after their job runs: which,
- * the soonest to run first. Null when all are in time.
+ * Said under a day set for several deliveries when some come after their job runs: which, the
+ * soonest to run first.
  */
 export const afterRunsText = (
   day: string,

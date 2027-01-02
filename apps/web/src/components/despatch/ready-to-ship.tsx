@@ -11,10 +11,8 @@ import { queryIf } from "@/rpc/allowed";
 import { orderDespatchableLinesAtom } from "@/rpc/orders";
 import { buildReadyRows, draftLabel, isStopped, readyTotals, shipTogether } from "./model";
 
-/** What an order could ship now. */
 export interface ReadyToShip {
   readonly orderNo: number;
-  /** Order lines with something ready. */
   readonly lines: number;
   /** What is ready, each pallet counted once; 0 when what is in stock is promised (`promised`). */
   readonly quantity: number;
@@ -28,7 +26,6 @@ export interface ReadyToShip {
   readonly unpaid: boolean;
   /** Of an unpaid order, some is paid. */
   readonly partPaid: boolean;
-  /** The one open draft note every ready line is on already, if there is one. */
   readonly draftNo: number | null;
 }
 
@@ -59,8 +56,8 @@ export const readyToShip = (
 };
 
 /**
- * What order `orderNo` could ship now; null for nothing, while loading, and for staff who
- * can't see shipping. With `woNo`, only from that job's own pallets.
+ * Null for nothing, while loading, and for staff who can't see shipping. With `woNo`, only from
+ * that job's own pallets.
  */
 export const useReadyToShip = (orderNo: number | null, woNo?: number): ReadyToShip | null => {
   const allowed = useAccess().canCall("pageDespatchableLines") && orderNo !== null;
@@ -76,7 +73,6 @@ export const useReadyToShip = (orderNo: number | null, woNo?: number): ReadyToSh
   );
 };
 
-/** Goes to Shipping with the order's ready lines picked, or to the draft note they are on. */
 function ShipOrderButton({ ready, main }: { readonly ready: ReadyToShip; readonly main: boolean }) {
   return (
     <Button size="sm" variant={main ? "default" : "outline"} asChild>
@@ -95,7 +91,6 @@ function ShipOrderButton({ ready, main }: { readonly ready: ReadyToShip; readonl
   );
 }
 
-/** "1,000 ready to ship", with the way to ship it for those who create BOLs. */
 export function ReadyToShipStep({
   ready,
   main = true,

@@ -7,18 +7,15 @@ import { useState } from "react";
 import { toast } from "sonner";
 import { RecordTabs } from "@/components/app/record-tabs";
 import { DetailList } from "@/components/detail-list";
-import { CustomerLink } from "@/components/links";
 import { Page, Section } from "@/components/page";
-import { DetailPageSkeleton, ErrorMessage, QueryView } from "@/components/query-view";
-
 import { isLate, RequestQuotes } from "@/components/quote-requests/request-list";
+import { forWhom, longText, RequestPage, whenBy } from "@/components/quote-requests/request-parts";
 import { StatusBadge } from "@/components/status-badge";
 import { Button } from "@/components/ui/button";
 import { useAccess } from "@/lib/access";
 import { describeExit } from "@/lib/errors";
-import { date, dateTime, text, todayIso } from "@/lib/format";
+import { date, text, todayIso } from "@/lib/format";
 import { openedLater } from "@/lib/preloadable";
-import { recordNo } from "@/lib/record-no";
 import { recordTab, searchParams } from "@/lib/search-params";
 import { quoteRequestAtom, quoteRequestsKey, updateQuoteRequestAtom } from "@/rpc/quote-requests";
 
@@ -36,21 +33,10 @@ export const Route = createFileRoute("/_staff/quote-requests/$requestNo")({
 
 function QuoteRequestPage() {
   const { requestNo } = Route.useParams();
-  const no = recordNo(requestNo);
-  if (!Number.isInteger(no) || no <= 0) {
-    return (
-      <Page title="Quote request">
-        <ErrorMessage message={`"${requestNo}" is not a quote request number.`} />
-      </Page>
-    );
-  }
   return (
-    <QueryView
-      atom={quoteRequestAtom(no)}
-      loading={<DetailPageSkeleton title={`Quote request ${no}`} fields={8} />}
-    >
+    <RequestPage noun="quote request" requestNo={requestNo} atom={quoteRequestAtom}>
       {(request) => <RequestView request={request} />}
-    </QueryView>
+    </RequestPage>
   );
 }
 
@@ -127,16 +113,7 @@ function RequestView({ request: r }: { readonly request: QuoteRequest }) {
               <Section title="Request">
                 <DetailList
                   items={[
-                    [
-                      "Customer",
-                      r.customerCode === null ? (
-                        `${r.company} (not on file)`
-                      ) : (
-                        <span key="c">
-                          <CustomerLink code={r.customerCode} /> {r.company}
-                        </span>
-                      ),
-                    ],
+                    ["Customer", forWhom(r, `${r.company} (not on file)`)],
                     [
                       "Asked for by",
                       text(
@@ -146,12 +123,7 @@ function RequestView({ request: r }: { readonly request: QuoteRequest }) {
                       ),
                     ],
                     ["What is wanted", r.title],
-                    [
-                      "Details",
-                      <span key="d" className="whitespace-pre-line">
-                        {text(r.details)}
-                      </span>,
-                    ],
+                    ["Details", longText(r.details)],
                     ...intakeLines(r.intake).map(({ label, text }) => [label, text] as const),
                     [
                       "Price due by",
@@ -165,15 +137,12 @@ function RequestView({ request: r }: { readonly request: QuoteRequest }) {
                     ],
                     ["Assigned to", r.assignedToName ?? r.assignedTo ?? "Nobody"],
                     ["Quotes", <RequestQuotes key="q" request={r} />],
-                    [
-                      "Entered",
-                      `${dateTime(r.createdAt)}${r.createdByName ? ` by ${r.createdByName}` : ""}`,
-                    ],
+                    ["Entered", whenBy(r.createdAt, r.createdByName)],
                     ...(r.closedAt
                       ? [
                           [
                             "Closed",
-                            `${dateTime(r.closedAt)}${r.closedByName ? ` by ${r.closedByName}` : ""}${r.closeNote ? `: ${r.closeNote}` : ""}`,
+                            `${whenBy(r.closedAt, r.closedByName)}${r.closeNote ? `: ${r.closeNote}` : ""}`,
                           ] as const,
                         ]
                       : []),

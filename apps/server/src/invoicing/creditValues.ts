@@ -9,12 +9,8 @@ import { invalid } from "../shared/refusals.ts";
 import { rowsAs, rowsOf } from "../shared/rows.ts";
 import { lineTaxParts, shareOut, type TaxPart } from "./taxBreakdown.ts";
 
-/*
- * What a credit note line may take off the invoice line it credits, and what that is worth.
- * Raising a credit note and amending an issued one work it out the same way.
- */
+/** What a credit note line may take off the invoice line it credits, and what that is worth. */
 
-/** Why a credit note can't be dated `credit`: its invoice is dated later. */
 export const creditTooEarly = (credit: string, invoiceNo: number, invoice: string) =>
   `Invoice ${invoiceNo} is dated ${dateText(invoice)}, so a credit against it can't be dated ${dateText(credit)}: it would count in a tax period before the sale`;
 
@@ -25,7 +21,7 @@ const readEarlyCredits = rowsOf({
   invoiceDate: Schema.String,
 });
 
-/** The credit notes among the documents `ids`, or against them, dated before their invoice. */
+/** Among the documents `ids`, or against them. */
 export const creditDatedEarly = (sql: SqlClient.SqlClient, ids: ReadonlyArray<number>) =>
   sql`
     SELECT cn.invoice_no AS "creditNo", cn.invoice_date::text AS "creditDate",
@@ -36,7 +32,7 @@ export const creditDatedEarly = (sql: SqlClient.SqlClient, ids: ReadonlyArray<nu
     ORDER BY cn.invoice_no
   `.pipe(readEarlyCredits);
 
-/** Money and quantities in integer hundredths, to compare and split without float drift. */
+/** Integer hundredths, to compare and split without float drift. */
 export const cents = toCents;
 
 const CreditableLine = Schema.Struct({
@@ -64,7 +60,7 @@ const CreditableLine = Schema.Struct({
   billsAhead: Schema.Boolean,
   /** It takes a deposit off, so it is not credited: the deposit's own invoice is. */
   takesDeposit: Schema.Boolean,
-  /** The line is a deposit; `creditedGoods` and `creditedTax` count what invoices took off it. */
+  /** `creditedGoods` and `creditedTax` count what invoices took off it. */
   isDeposit: Schema.Boolean,
   /** The credits taken off it, for their tax. */
   credits: Schema.Array(
@@ -78,7 +74,10 @@ const CreditableLine = Schema.Struct({
   ),
 });
 export interface CreditableLine extends Schema.Schema.Type<typeof CreditableLine> {
-  /** Its tax by tax (GST, PST), less what credits took of each. In cents. */
+  /** In cents, what credits have not taken of it. */
+  readonly goodsLeft: number;
+  readonly taxLeft: number;
+  /** `taxLeft` by tax (GST, PST). */
   readonly taxesLeft: ReadonlyArray<{ readonly name: string; readonly cents: number }>;
   /** A credit took tax alone, so what is left is no longer the tax code's share of the goods. */
   readonly taxAlone: boolean;
@@ -88,18 +87,16 @@ const readGoods = rowsOf({ goods: Schema.Number });
 const readRebilled = rowsOf({ orderNo: Schema.Int, lineNo: Schema.Int, invoiceNo: Schema.Int });
 
 /**
- * The lines of an invoice with what credit notes have taken off each, by line id. What invoices
- * took off a deposit is no longer there to credit either.
- * `exceptCreditId` leaves out one credit note's own lines: the one being amended.
+ * By line id. What invoices took off a deposit is no longer there to credit either.
+ * `exceptCreditId` leaves out the credit note being amended.
  */
-export const creditableLines = (
+export const creditableLines = Effect.fn("creditableLines")(function* (
   sql: SqlClient.SqlClient,
   invoiceId: number,
   exceptCreditId: number | null = null,
-) =>
-  Effect.gen(function* () {
-    const codes = yield* loadTaxCodes(sql);
-    const lines = yield* sql`
+) {
+  const codes = yield* loadTaxCodes(sql);
+  const lines = yield* sql`
     SELECT l.id, l.line_no AS "lineNo", l.sales_order_line_id AS "salesOrderLineId",
            l.sales_order_no AS "salesOrderNo", l.customer_po AS "customerPo",
            l.part_id AS "partId", l.description, l.quantity::float8 AS quantity,
@@ -139,28 +136,34 @@ export const creditableLines = (
     ) cr ON true
     WHERE l.invoice_id = ${invoiceId}
   `.pipe(readCreditable);
-    return new Map(
-      lines.map((line): readonly [number, CreditableLine] => {
-        const taken = new Map<string, number>();
-        for (const credit of line.credits) {
-          for (const part of lineTaxParts({ ...line, ...credit }, codes)) {
-            taken.set(part.name, (taken.get(part.name) ?? 0) + cents(part.value));
-          }
+  return new Map(
+    lines.map((line): readonly [number, CreditableLine] => {
+      const taken = new Map<string, number>();
+      for (const credit of line.credits) {
+        for (const part of lineTaxParts({ ...line, ...credit }, codes)) {
+          taken.set(part.name, (taken.get(part.name) ?? 0) + cents(part.value));
         }
-        const taxesLeft = lineTaxParts({ ...line, taxSplit: null }, codes).map((part) => ({
-          name: part.name,
-          cents: Math.max(0, cents(part.value) - (taken.get(part.name) ?? 0)),
-        }));
-        return [
-          line.id,
-          { ...line, taxesLeft, taxAlone: line.credits.some((credit) => credit.taxCredit) },
-        ];
-      }),
-    );
-  });
+      }
+      const taxesLeft = lineTaxParts({ ...line, taxSplit: null }, codes).map((part) => ({
+        name: part.name,
+        cents: Math.max(0, cents(part.value) - (taken.get(part.name) ?? 0)),
+      }));
+      return [
+        line.id,
+        {
+          ...line,
+          goodsLeft: cents(line.goodsValue) - cents(line.creditedGoods),
+          taxLeft: cents(line.taxValue) - cents(line.creditedTax),
+          taxesLeft,
+          taxAlone: line.credits.some((credit) => credit.taxCredit),
+        },
+      ];
+    }),
+  );
+});
 
 /** What a credit line takes off: `taxSplit` when its tax is not the code's own split. */
-export interface CreditValue {
+interface CreditValue {
   readonly goodsValue: number;
   readonly taxValue: number;
   readonly taxSplit: ReadonlyArray<TaxPart> | null;
@@ -177,157 +180,143 @@ const splitLeft = (line: CreditableLine, tax: number): ReadonlyArray<TaxPart> | 
 };
 
 /**
- * The tax that goes with a credit of `goods` cents. Once a credit has taken tax alone, that is
- * the goods' share of the tax still left, by tax; `usual` is what it is otherwise.
+ * A credit of `goods` cents with its tax: `usual`, or once a credit has taken tax alone the goods'
+ * share of the tax still left. The credit that takes the last of the goods takes the last of the
+ * tax, so cents lost rounding the earlier ones don't stay owing.
  */
-const taxWith = (
-  line: CreditableLine,
-  goods: number,
-  usual: number,
-): Pick<CreditValue, "taxValue" | "taxSplit"> => {
-  if (!line.taxAlone) return { taxValue: usual / 100, taxSplit: null };
-  const goodsLeft = cents(line.goodsValue) - cents(line.creditedGoods);
-  const taxLeft = cents(line.taxValue) - cents(line.creditedTax);
-  const tax = goods === goodsLeft ? taxLeft : roundCents((taxLeft * goods) / goodsLeft);
-  return { taxValue: tax / 100, taxSplit: splitLeft(line, tax) };
+const creditOf = (line: CreditableLine, goods: number, usual: number): CreditValue => {
+  const tax =
+    goods === line.goodsLeft
+      ? line.taxLeft
+      : line.taxAlone
+        ? roundCents((line.taxLeft * goods) / line.goodsLeft)
+        : usual;
+  return {
+    goodsValue: goods / 100,
+    taxValue: tax / 100,
+    taxSplit: line.taxAlone ? splitLeft(line, tax) : null,
+  };
 };
 
-/**
- * Tax alone, up to what is left of it: of one tax by name ("PST"), else of the line's tax as a
- * whole.
- */
-export const taxCredit = (line: CreditableLine, value: number, taxName: string | undefined) =>
-  Effect.gen(function* () {
-    const refuse = (message: string) => invalid(`Line ${line.lineNo}: ${message}`);
-    const tax = cents(value);
-    if (tax === 0) return yield* refuse("the smallest tax to credit is 0.01");
-    if (line.taxesLeft.length === 0) return yield* refuse("no tax was charged on it");
-    const taxLeft = cents(line.taxValue) - cents(line.creditedTax);
-    const part = line.taxesLeft.find((p) => p.name === taxName);
-    if (taxName !== undefined && part === undefined) {
-      return yield* refuse(`${taxName} was not charged on it`);
-    }
-    // Splitting each credit to the cent can leave a tax a cent apart from the line's total.
-    const left = part === undefined ? taxLeft : Math.min(part.cents, taxLeft);
-    if (tax > left) {
-      return yield* refuse(
-        `${value} of ${taxName ?? "tax"} is more than the ${left / 100} left to credit`,
-      );
-    }
-    const taxSplit =
-      part !== undefined && line.taxesLeft.length > 1
-        ? [{ name: part.name, value: tax / 100 }]
-        : line.taxAlone
-          ? splitLeft(line, tax)
-          : null;
-    return { goodsValue: 0, taxValue: tax / 100, taxSplit } satisfies CreditValue;
-  });
+/** `creditOf` with the tax at the line's rate. */
+const creditAtRate = (line: CreditableLine, goods: number) =>
+  creditOf(line, goods, Math.min(roundCents((goods * line.taxRatePct) / 100), line.taxLeft));
 
-/** `quantity` of the line credited at its invoiced price: its share of the goods and tax. */
-export const quantityCredit = (line: CreditableLine, creditQuantity: number) =>
-  Effect.gen(function* () {
-    const goodsLeft = cents(line.goodsValue) - cents(line.creditedGoods);
-    const taxLeft = cents(line.taxValue) - cents(line.creditedTax);
-    const quantity = cents(creditQuantity);
-    const remaining = cents(line.quantity) - cents(line.creditedQty);
-    if (quantity > remaining) {
-      return yield* invalid(
-        `Line ${line.lineNo}: ${creditQuantity} is more than the ${remaining / 100} left to credit`,
-      );
-    }
-    // The last credit of a line takes whatever value is left, so credits add up to the
-    // invoiced value exactly; earlier ones are pro rata, never more than is left (a price
-    // credit may have taken some).
-    const whole = quantity === remaining;
-    const share = (value: number, left: number) =>
-      whole
-        ? left / 100
-        : Math.min(roundCents((cents(value) * quantity) / cents(line.quantity)), left) / 100;
-    const goodsValue = share(line.goodsValue, goodsLeft);
-    const tax = cents(goodsValue) === goodsLeft ? taxLeft : cents(share(line.taxValue, taxLeft));
-    return { goodsValue, ...taxWith(line, cents(goodsValue), tax) } satisfies CreditValue;
-  });
+/** Tax alone: of one tax by name ("PST"), else of the line's tax as a whole. */
+export const taxCredit = Effect.fn("taxCredit")(function* (
+  line: CreditableLine,
+  value: number,
+  taxName: string | undefined,
+) {
+  const refuse = (message: string) => invalid(`Line ${line.lineNo}: ${message}`);
+  const tax = cents(value);
+  if (tax === 0) return yield* refuse("the smallest tax to credit is 0.01");
+  if (line.taxesLeft.length === 0) return yield* refuse("no tax was charged on it");
+  const part = line.taxesLeft.find((p) => p.name === taxName);
+  if (taxName !== undefined && part === undefined) {
+    return yield* refuse(`${taxName} was not charged on it`);
+  }
+  // Splitting each credit to the cent can leave a tax a cent apart from the line's total.
+  const left = part === undefined ? line.taxLeft : Math.min(part.cents, line.taxLeft);
+  if (tax > left) {
+    return yield* refuse(
+      `${value} of ${taxName ?? "tax"} is more than the ${left / 100} left to credit`,
+    );
+  }
+  const taxSplit =
+    part !== undefined && line.taxesLeft.length > 1
+      ? [{ name: part.name, value: tax / 100 }]
+      : line.taxAlone
+        ? splitLeft(line, tax)
+        : null;
+  return { goodsValue: 0, taxValue: tax / 100, taxSplit } satisfies CreditValue;
+});
+
+/**
+ * `quantity` of the line credited at its invoiced price: its share of the goods and tax, never more
+ * than is left (a price credit may have taken some). The last takes all that is left.
+ */
+export const quantityCredit = Effect.fn("quantityCredit")(function* (
+  line: CreditableLine,
+  creditQuantity: number,
+) {
+  const quantity = cents(creditQuantity);
+  const remaining = cents(line.quantity) - cents(line.creditedQty);
+  if (quantity > remaining) {
+    return yield* invalid(
+      `Line ${line.lineNo}: ${creditQuantity} is more than the ${remaining / 100} left to credit`,
+    );
+  }
+  const share = (value: number, left: number) =>
+    Math.min(roundCents((cents(value) * quantity) / cents(line.quantity)), left);
+  const goods = quantity === remaining ? line.goodsLeft : share(line.goodsValue, line.goodsLeft);
+  return creditOf(line, goods, share(line.taxValue, line.taxLeft));
+});
 
 /**
  * A price credit (an overcharge): `quantity` of the line at a price of its own, up to the
  * quantity invoiced and the value left to credit.
  */
-export const priceCredit = (
+export const priceCredit = Effect.fn("priceCredit")(function* (
   sql: SqlClient.SqlClient,
   line: CreditableLine,
   quantity: number,
   price: number,
-) =>
-  Effect.gen(function* () {
-    if (cents(quantity) > cents(line.quantity)) {
-      return yield* invalid(
-        `Line ${line.lineNo}: ${quantity} is more than the ${line.quantity} invoiced`,
-      );
-    }
-    const [priced] = yield* sql`
-      SELECT round(priced_value(${quantity}::numeric, ${price}::numeric,
-                                ${line.priceUnitCode}), 2)::float8 AS goods
-    `.pipe(readGoods);
-    const goods = cents(priced!.goods);
-    const goodsLeft = cents(line.goodsValue) - cents(line.creditedGoods);
-    const taxLeft = cents(line.taxValue) - cents(line.creditedTax);
-    if (goods > goodsLeft) {
-      return yield* invalid(
-        `Line ${line.lineNo}: a credit of ${goods / 100} is more than the ${goodsLeft / 100} left to credit`,
-      );
-    }
-    // The credit that takes the last of the goods takes the last of the tax, so cents lost
-    // rounding the earlier ones don't stay owing.
-    const tax =
-      goods === goodsLeft
-        ? taxLeft
-        : Math.min(roundCents((goods * line.taxRatePct) / 100), taxLeft);
-    return { goodsValue: goods / 100, ...taxWith(line, goods, tax) } satisfies CreditValue;
-  });
+) {
+  if (cents(quantity) > cents(line.quantity)) {
+    return yield* invalid(
+      `Line ${line.lineNo}: ${quantity} is more than the ${line.quantity} invoiced`,
+    );
+  }
+  const [priced] = yield* sql`
+    SELECT round(priced_value(${quantity}::numeric, ${price}::numeric,
+                              ${line.priceUnitCode}), 2)::float8 AS goods
+  `.pipe(readGoods);
+  const goods = cents(priced!.goods);
+  if (goods > line.goodsLeft) {
+    return yield* invalid(
+      `Line ${line.lineNo}: a credit of ${goods / 100} is more than the ${line.goodsLeft / 100} left to credit`,
+    );
+  }
+  return creditAtRate(line, goods);
+});
 
 /**
- * A percentage of what the line billed (an allowance), up to what is left of it. The price
- * printed is that share of the invoiced one; the value is worked out from the line's own, so it
- * is the percentage to the cent.
+ * An allowance, of what the line billed. The price printed is that share of the invoiced one; the
+ * value is the line's own, so it is the percentage to the cent.
  */
-export const percentCredit = (line: CreditableLine, percent: number) =>
-  Effect.gen(function* () {
-    const goodsLeft = cents(line.goodsValue) - cents(line.creditedGoods);
-    const taxLeft = cents(line.taxValue) - cents(line.creditedTax);
-    const goods = Math.min(roundCents((cents(line.goodsValue) * percent) / 100), goodsLeft);
-    if (goods <= 0) {
-      return yield* invalid(
-        goodsLeft <= 0
-          ? `Line ${line.lineNo} has nothing left to credit`
-          : `Line ${line.lineNo}: ${percent}% comes to 0.00`,
-      );
-    }
-    const tax =
-      goods === goodsLeft
-        ? taxLeft
-        : Math.min(roundCents((goods * line.taxRatePct) / 100), taxLeft);
-    return {
-      price: roundTo((line.price * percent) / 100, 4),
-      goodsValue: goods / 100,
-      ...taxWith(line, goods, tax),
-    };
-  });
+export const percentCredit = Effect.fn("percentCredit")(function* (
+  line: CreditableLine,
+  percent: number,
+) {
+  const goods = Math.min(roundCents((cents(line.goodsValue) * percent) / 100), line.goodsLeft);
+  if (goods <= 0) {
+    return yield* invalid(
+      line.goodsLeft <= 0
+        ? `Line ${line.lineNo} has nothing left to credit`
+        : `Line ${line.lineNo}: ${percent}% comes to 0.00`,
+    );
+  }
+  return { price: roundTo((line.price * percent) / 100, 4), ...creditAtRate(line, goods) };
+});
 
 /**
- * A lot price this credit note gave back whose order line has been billed the lot again since
- * (docs/departures.md, "Lot prices"): taking the credit back would bill the lot twice. Locks
- * the order lines, as the despatch that bills them does.
+ * The order line, billed the lot again since, of a lot price this credit note gave back
+ * (docs/departures.md, "Lot prices"): taking the credit back would bill it twice. Locks the order
+ * lines, as the despatch that bills them does.
  */
-export const lotBilledAgain = (sql: SqlClient.SqlClient, creditId: number) =>
-  Effect.gen(function* () {
-    yield* sql`
+export const lotBilledAgain = Effect.fn("lotBilledAgain")(function* (
+  sql: SqlClient.SqlClient,
+  creditId: number,
+) {
+  yield* sql`
       SELECT id FROM sales_order_lines WHERE id IN (
         SELECT bl.sales_order_line_id FROM invoice_lines cl
         JOIN invoice_lines bl ON bl.id = cl.credited_line_id
         WHERE cl.invoice_id = ${creditId} AND bl.sales_order_line_id IS NOT NULL)
       ORDER BY id FOR UPDATE
     `.pipe(Effect.orDie);
-    const [rebilled] = yield* sql`
+  const [rebilled] = yield* sql`
       SELECT sol.order_no AS "orderNo", sol.line_no AS "lineNo", i.invoice_no AS "invoiceNo"
       FROM invoice_lines cl
       JOIN invoice_lines bl ON bl.id = cl.credited_line_id
@@ -340,5 +329,5 @@ export const lotBilledAgain = (sql: SqlClient.SqlClient, creditId: number) =>
         AND il.goods_value > 0 AND ${sql.literal(KEPT_QTY("il"))} > 0
       ORDER BY i.invoice_no LIMIT 1
     `.pipe(readRebilled);
-    return rebilled;
-  });
+  return rebilled;
+});

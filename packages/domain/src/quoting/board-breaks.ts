@@ -12,76 +12,59 @@ import {
   normalizeBoardSpec,
   withoutCustomBoard,
 } from "./board.ts";
+import { round3 } from "./common.ts";
 import type { CalcColumn, OrderSheet } from "./types.ts";
 
 /**
- * Board prices by supplier (docs/quoting.md, "Board prices by supplier"; the owner's request,
- * December 2026): every supplier's whole tier ladder for one board, and for one order the
- * supplier price breaks a few more sheets would reach.
- *
- * This is about the board RL buys, not the boxes it sells: "I order 1000 sheets but there is
- * a price break at 1010, I should probably just order 10 extra." The board bill is the
- * supplier's: MSF ordered × $/MSF (CAD) + the book's set-up charges, and its insert charge when
- * the quote's board asks for it. It is not the quote's
- * material cost, which adds waste and spreads set-ups over the run.
- *
- * Pure: no I/O, no clock. Prices come from the `BoardPricer`, so tiers, below-minimum, set-up
- * charges, small-sheet adders, FX and the supplier ranking are exactly `resolve`/`compare`'s.
+ * Every supplier's whole tier ladder for one board, and the price breaks a few more sheets would
+ * reach (docs/quoting.md, "Board prices by supplier"). This is the board RL buys, not the boxes it
+ * sells: the bill is MSF ordered × $/MSF (CAD) + the book's set-up and insert charges, without the
+ * quote's waste. Prices, tiers and ranking are the `BoardPricer`'s own.
  */
 
 const EPS = 1e-9;
 
-const isNum = (v: unknown): v is number => typeof v === "number" && Number.isFinite(v);
+/** Not `common.ts`'s, which reads "$1,200" too. */
 const num = (v: unknown): number => {
-  const n = typeof v === "number" ? v : Number(v);
+  const n = Number(v);
   return Number.isFinite(n) ? n : 0;
 };
-const r3 = (v: number) => Math.round(v * 1000) / 1000;
 
-/** The tier an order of `msf` lands in: the last whose minimum it reaches (else the first). */
+/** The last whose minimum `msf` reaches, else the first. */
 const tierIndexAt = (tiers: ReadonlyArray<BoardTier>, msf: number): number => {
-  let idx = 0;
-  tiers.forEach((t, i) => {
-    if (msf >= num(t.minMsf) - EPS) idx = i;
-  });
-  return idx;
+  const last = tiers.findLastIndex((t) => msf >= num(t.minMsf) - EPS);
+  return Math.max(0, last);
 };
 
-/** A book's tiers, each resolved at the MSF it starts at (priceTiers, else resolve per tier). */
+/** In one named book, whether Auto would pick it or not. */
+const inBook = (pricer: BoardPricer, spec: BoardSpec, bookCode: string, msf: number) =>
+  pricer.resolve({ ...withoutCustomBoard(spec), supplier: bookCode }, msf);
+
 const tiersOf = (
   pricer: BoardPricer,
   spec: BoardSpec,
   bookCode: string,
 ): ReadonlyArray<{ readonly tier: BoardTier; readonly res: BoardResolution }> => {
   if (pricer.priceTiers) return pricer.priceTiers(spec, bookCode);
-  const book = pricer.books.find((b) => b.code === bookCode);
-  const tiers = Array.isArray(book?.body?.tiers) ? book.body.tiers : [];
-  return tiers.map((t, index) => ({
+  const tiers = pricer.books.find((b) => b.code === bookCode)?.body?.tiers;
+  return (Array.isArray(tiers) ? tiers : []).map((t, index) => ({
     tier: { key: t.key, label: t.label, minMsf: num(t.minMsf), index },
     res: inBook(pricer, spec, bookCode, num(t.minMsf)),
   }));
 };
 
-/** Resolve `spec` in one named book (whether Auto would pick it or not). */
-const inBook = (pricer: BoardPricer, spec: BoardSpec, bookCode: string, msf: number) =>
-  pricer.resolve({ ...withoutCustomBoard(spec), supplier: bookCode }, msf);
-
-// ---------------------------------------------------------------------------------------
-// The ladder
-
-/** One tier of one book, priced for the board. */
 export interface BoardLadderStep {
   readonly tier: BoardTier;
   readonly ok: boolean;
   /** Supplier currency per MSF, everything included. */
   readonly perMSF: number;
   readonly perMSFCAD: number;
-  /** Per-order set-up charges at this tier, CAD and the book's currency. */
+  /** Per order, in CAD and in the book's currency. */
   readonly setupCharge: number;
   readonly setupChargeSupplier: number;
   /**
-   * The book lists no price for this board at this tier, so the pricer takes another tier's
-   * (as `resolve` does, with a warning): that tier's label. Null when the tier has its own.
+   * The label of another tier whose price the pricer takes (with a warning), as the book lists none
+   * for this board at this one. Null when the tier has its own.
    */
   readonly pricedAs: string | null;
 }
@@ -90,62 +73,49 @@ export interface BoardLadderBook {
   readonly bookCode: string;
   readonly supplier: string;
   readonly currency: "CAD" | "USD";
-  /** CAD per unit of the book's currency (1 for CAD books). */
+  /** CAD per unit of the book's currency. */
   readonly fx: number;
-  /** The book can make this board. */
   readonly ok: boolean;
-  /** Why it cannot (when !ok). */
   readonly reason: string;
-  /** Every tier, in the book's order (empty when !ok). */
+  /** Empty when !ok. */
   readonly steps: ReadonlyArray<BoardLadderStep>;
-  /** For each order MSF asked about: the index of the tier it lands in (null when !ok). */
+  /** For each order MSF asked about: the index of its tier (null when !ok). */
   readonly landsIn: ReadonlyArray<number | null>;
-  /** For each order MSF: below the book's lowest tier (priced at that tier). */
+  /** For each order MSF: below the book's lowest tier, and priced at it. */
   readonly belowMin: ReadonlyArray<boolean>;
 }
 
 export interface BoardLadder {
-  /** Every active book, in `compare`'s order at the first order MSF: cheapest first, books that cannot make it last. */
+  /**
+   * In `compare`'s order at the first order MSF: cheapest first, books that cannot make it last.
+   */
   readonly books: ReadonlyArray<BoardLadderBook>;
-  /** For each order MSF: the cheapest book's code (`compare`'s ranking), or null when none can make it. */
+  /** For each order MSF: the cheapest book's code, or null when none can make it. */
   readonly cheapest: ReadonlyArray<string | null>;
 }
 
-/**
- * Every active book's whole tier ladder for `spec`, with the tier each of `orderMsfs` (one per
- * quote column) lands in and the cheapest book at each.
- */
+/** `orderMsfs`: one per quote column. */
 export const boardLadder = (
   pricer: BoardPricer,
   spec: BoardSpec,
   orderMsfs: ReadonlyArray<number>,
 ): BoardLadder => {
   const msfs = orderMsfs.map((m) => Math.max(0, num(m)));
-  const first = pricer.compare(spec, msfs[0] ?? 0);
-  const cheapest = msfs.map((m) => {
-    const best = pricer.compare(spec, m).find((r) => r.ok);
-    return best?.bookCode ?? null;
-  });
-  const books = first.map((r): BoardLadderBook => {
-    const code = r.bookCode ?? "";
-    const base = {
-      bookCode: code,
+  const cheapest = msfs.map((m) => pricer.compare(spec, m).find((r) => r.ok)?.bookCode ?? null);
+  const books = pricer.compare(spec, msfs[0] ?? 0).map((r): BoardLadderBook => {
+    const bookCode = r.bookCode ?? "";
+    const ok = r.ok && bookCode !== "";
+    const priced = ok ? tiersOf(pricer, spec, bookCode) : [];
+    const tiers = priced.map((t) => t.tier);
+    const lowest = tiers[0] && num(tiers[0].minMsf);
+    return {
+      bookCode,
       supplier: r.supplier,
       currency: r.currency,
-      fx: isNum(r.fx) ? r.fx : 1,
-    };
-    if (!r.ok || !code)
-      return {
-        ...base,
-        ok: false,
-        reason: r.reason ?? "",
-        steps: [],
-        landsIn: msfs.map(() => null),
-        belowMin: msfs.map(() => false),
-      };
-    const priced = tiersOf(pricer, spec, code);
-    const steps = priced.map(
-      ({ tier, res }): BoardLadderStep => ({
+      fx: r.fx !== undefined && Number.isFinite(r.fx) ? r.fx : 1,
+      ok,
+      reason: ok ? "" : (r.reason ?? ""),
+      steps: priced.map(({ tier, res }) => ({
         tier,
         ok: res.ok,
         perMSF: res.ok ? res.perMSF : 0,
@@ -153,36 +123,24 @@ export const boardLadder = (
         setupCharge: res.ok ? res.setupCharge : 0,
         setupChargeSupplier: res.ok ? (res.setupChargeSupplier ?? res.setupCharge) : 0,
         pricedAs:
-          res.ok && res.tier && res.tier.index !== undefined && res.tier.index !== tier.index
+          res.ok && res.tier?.index !== undefined && res.tier.index !== tier.index
             ? res.tier.label
             : null,
-      }),
-    );
-    const tiers = steps.map((s) => s.tier);
-    return {
-      ...base,
-      ok: true,
-      reason: "",
-      steps,
-      landsIn: msfs.map((m) => (tiers.length ? tierIndexAt(tiers, m) : null)),
-      belowMin: msfs.map((m) => tiers.length > 0 && m > 0 && m < num(tiers[0]!.minMsf) - EPS),
+      })),
+      landsIn: msfs.map((m) => (lowest === undefined ? null : tierIndexAt(tiers, m))),
+      belowMin: msfs.map((m) => lowest !== undefined && m > 0 && m < lowest - EPS),
     };
   });
   return { books, cheapest };
 };
 
-// ---------------------------------------------------------------------------------------
-// The breaks for one order
-
-/** The board one quote column buys: the sheets it orders, and their MSF. */
 export interface BoardOrder {
-  /** MSF ordered from the supplier: the order sheets' total, else the column's board MSF. */
+  /** The order sheets' total, else the column's board MSF. */
   readonly msf: number;
-  /** Sheet lines ordered (several for partitions' long and short pieces). */
+  /** Several for partitions' long and short pieces. */
   readonly lines: ReadonlyArray<OrderSheet>;
 }
 
-/** What a column orders: its order sheets (with a size and a count) and their MSF. */
 export const columnBoardOrder = (col: CalcColumn): BoardOrder => {
   const lines = col.orderSheets.filter(
     (s) => num(s.sheets) > 0 && num(s.sheetW) > 0 && num(s.sheetL) > 0,
@@ -194,7 +152,6 @@ export const columnBoardOrder = (col: CalcColumn): BoardOrder => {
 const sheetSqft = (s: Pick<OrderSheet, "sheetW" | "sheetL">) =>
   (num(s.sheetW) * num(s.sheetL)) / 144;
 
-/** One sheet line at a break. */
 export interface BoardBreakLine {
   readonly key: string;
   readonly label: string;
@@ -204,94 +161,83 @@ export interface BoardBreakLine {
 
 /** A higher tier of one book, and what ordering up to it would do to the board bill. */
 export interface BoardBreak {
-  /** The tier reached. */
   readonly tier: BoardTier;
-  /** MSF ordered at the break (at least the tier's minimum). */
+  /** At least the tier's minimum. */
   readonly msf: number;
   readonly extraMsf: number;
-  /** Sheets ordered at the break, and how many more than now: one sheet line only, else null. */
+  /** Null unless there is exactly one sheet line. */
   readonly sheets: number | null;
   readonly extraSheets: number | null;
-  /** Every sheet line at the break, scaled in proportion (each rounded up). */
+  /** Scaled in proportion, each rounded up. */
   readonly lines: ReadonlyArray<BoardBreakLine>;
-  /** $/MSF at the break (supplier currency, CAD), and the set-up charges there (CAD). */
   readonly perMSF: number;
   readonly perMSFCAD: number;
   readonly setupCharge: number;
-  /** The board bill at the break, CAD: MSF × $/MSF + set-up, and the insert charge when ticked. */
+  /** The board bill, CAD. */
   readonly cost: number;
-  /** This book's bill now − the bill at the break: more than 0 means ordering up costs less in total. */
+  /** This book's bill now − the bill at the break. */
   readonly saves: number;
-  /** The quote's board bill now − the bill at the break (null when the quote's board has no price). */
+  /** Null when the quote's board has no price. */
   readonly savesVsQuote: number | null;
-  /** Ordering up to the break costs less in total than this book's order as it stands. */
   readonly cheaper: boolean;
-  /**
-   * Worth ordering: cheaper in total than this book now, and no dearer than the quote's
-   * board as it stands. For the quote's own book the two are the same.
-   */
+  /** Cheaper than this book now, and no dearer than the quote's board as it stands. */
   readonly worthIt: boolean;
-  /** Within `settings.nearBreakPct` of the order (the rule the near-break suggestions use). */
+  /** Within `settings.nearBreakPct` of the order. */
   readonly close: boolean;
 }
 
-/** One book's price for the order now, and its higher tiers. */
 export interface BoardOrderSupplier {
   readonly bookCode: string;
   readonly supplier: string;
   readonly currency: "CAD" | "USD";
   readonly ok: boolean;
   readonly reason: string;
-  /** The book the quote's board is priced from for this order. */
+  /** The book the quote's board is priced from. */
   readonly quoted: boolean;
-  /** Cheapest at this order (`compare`'s ranking). */
   readonly cheapest: boolean;
   readonly now: {
     readonly tier: BoardTier;
     readonly perMSF: number;
     readonly perMSFCAD: number;
     readonly setupCharge: number;
-    /** The board bill, CAD. */
     readonly cost: number;
     readonly belowMin: boolean;
   } | null;
-  /** Every tier above the one the order lands in, lowest first. */
+  /** Lowest first. */
   readonly breaks: ReadonlyArray<BoardBreak>;
 }
 
 export interface BoardOrderBreaks {
   readonly msf: number;
-  /** Sheets ordered (one sheet line only, else null). */
+  /** Null unless there is exactly one sheet line. */
   readonly sheets: number | null;
   readonly lineCount: number;
-  /** The book the quote's board is priced from at this order (null for a typed board), and its bill (CAD). */
+  /** Null for a typed board. */
   readonly quotedBook: string | null;
   readonly quotedCost: number | null;
-  /** In `compare`'s order: cheapest first, books that cannot make it last. */
+  /** Cheapest first, books that cannot make it last. */
   readonly suppliers: ReadonlyArray<BoardOrderSupplier>;
 }
 
 export interface BoardOrderOptions {
-  /** `settings.nearBreakPct` (0 or missing means 15, as the near-break suggestions read it). */
+  /** 0 or missing means 15. */
   readonly nearBreakPct?: QuotingSettingsValue["nearBreakPct"] | undefined;
   /**
-   * Price each sheet with its short side as the width (partitions do; boxes price the sheet
-   * as laid out, width across). Only matters to small-sheet adders.
+   * Price each sheet with its short side as the width, as partitions do; boxes price it as laid
+   * out. Only matters to small-sheet adders.
    */
   readonly shortSideFirst?: boolean | undefined;
 }
 
-/** The spec priced for one sheet line: its size, for small-sheet adders (as the engines do). */
+/** For small-sheet adders, as the engines do. */
 const sizedSpec = (spec: BoardSpec, line: OrderSheet | undefined, shortFirst: boolean) => {
-  if (!line) return spec;
-  const w = num(line.sheetW);
-  const l = num(line.sheetL);
+  const w = num(line?.sheetW);
+  const l = num(line?.sheetL);
   if (!(w > 0 && l > 0)) return spec;
   const [a, b] = shortFirst ? [Math.min(w, l), Math.max(w, l)] : [w, l];
-  return { ...spec, sheetW: r3(a), sheetL: r3(b) };
+  return { ...spec, sheetW: round3(a), sheetL: round3(b) };
 };
 
-/** `spec` with the size of the order's first sheet, for the ladder's small-sheet adders. */
 export const boardSpecForOrder = (
   spec: BoardSpec,
   order: BoardOrder | undefined,
@@ -299,13 +245,10 @@ export const boardSpecForOrder = (
 ): BoardSpec => sizedSpec(spec, order?.lines[0], shortSideFirst);
 
 /**
- * For one order (a quote column), every book's bill now and at each higher tier: the sheets
- * that reach it, the extra sheets, and whether ordering up costs less in total.
- *
- * A break is reached at ⌈min MSF × 1000 ÷ sq ft per sheet⌉ sheets (one sheet line). With
- * several lines (partitions' long and short pieces) every line is scaled in proportion and
- * rounded up, so the pieces still pair up and the total reaches the tier; the bill prices each
- * line at its own size at the order's total MSF, with one set-up, as the partition engine does.
+ * For one order, every book's bill now and at each higher tier. With several lines (partitions'
+ * long and short pieces) every line is scaled in proportion and rounded up, so the pieces still
+ * pair up; each is priced at its own size at the order's total MSF, with one set-up, as the
+ * partition engine does.
  */
 export const boardOrderBreaks = (
   pricer: BoardPricer,
@@ -315,73 +258,54 @@ export const boardOrderBreaks = (
 ): BoardOrderBreaks => {
   const msf = Math.max(0, num(order.msf));
   const lines = order.lines.filter((l) => num(l.sheets) > 0 && sheetSqft(l) > 0);
-  const shortFirst = !!opts.shortSideFirst;
+  const shortFirst = opts.shortSideFirst === true;
   const pct = num(opts.nearBreakPct) || 15;
   const one = lines.length === 1 ? lines[0]! : null;
   const baseSpec = sizedSpec(spec, lines[0], shortFirst);
-  const empty: BoardOrderBreaks = {
-    msf,
-    sheets: one ? num(one.sheets) : null,
-    lineCount: lines.length,
-    quotedBook: null,
-    quotedCost: null,
-    suppliers: [],
-  };
-  if (!(msf > 0)) return empty;
+  const asked = { msf, sheets: one ? num(one.sheets) : null, lineCount: lines.length };
+  if (!(msf > 0)) return { ...asked, quotedBook: null, quotedCost: null, suppliers: [] };
 
-  /** Each line's MSF for a set of sheet counts (no lines: the order's MSF in one piece). */
-  const lineMsfs = (counts: ReadonlyArray<number>) =>
-    lines.map((l, i) => (num(counts[i]) * sheetSqft(l)) / 1000);
-  const nowCounts = lines.map((l) => num(l.sheets));
+  /** An order with no lines is one piece of `all`. */
+  const partsOf = (counts: ReadonlyArray<number>, all: number) =>
+    lines.length ? lines.map((l, i) => (num(counts[i]) * sheetSqft(l)) / 1000) : [all];
+  const totalOf = (parts: ReadonlyArray<number>) => parts.reduce((a, b) => a + b, 0);
 
-  /** The bill in one book at tier MSF `at`, for these line MSFs. */
+  /** The bill in one book at tier MSF `at`; null when it can't price a line. */
   const bill = (code: string, at: number, parts: ReadonlyArray<number>) => {
-    if (!lines.length) {
-      const r = inBook(pricer, baseSpec, code, at);
-      if (!r.ok) return null;
-      const board = at * r.perMSFCAD;
-      return { r, cost: board + num(r.setupCharge) + insertChargeOf(r, board) };
-    }
-    let first: BoardResolution | null = null;
-    let cost = 0;
-    let setup = 0;
-    for (let i = 0; i < lines.length; i++) {
-      const r = inBook(pricer, sizedSpec(spec, lines[i], shortFirst), code, at);
-      if (!r.ok) return null;
-      first ??= r;
-      cost += num(parts[i]) * r.perMSFCAD;
-      setup = Math.max(setup, num(r.setupCharge));
-    }
-    return first ? { r: first, cost: cost + setup + insertChargeOf(first, cost) } : null;
+    const priced = parts.map((_, i) =>
+      inBook(pricer, sizedSpec(spec, lines[i], shortFirst), code, at),
+    );
+    const r = priced[0];
+    if (r === undefined || priced.some((p) => !p.ok)) return null;
+    const board = totalOf(parts.map((msf, i) => msf * (priced[i]?.perMSFCAD ?? 0)));
+    const setup = Math.max(...priced.map((p) => num(p.setupCharge)));
+    return { r, cost: board + setup + insertChargeOf(r, board) };
   };
 
   /** Sheet counts that reach `min` MSF, never one short. */
   const countsFor = (min: number): ReadonlyArray<number> => {
-    if (!lines.length) return [];
-    let counts: Array<number>;
-    if (one) counts = [Math.ceil((min * 1000) / sheetSqft(one) - EPS)];
-    else {
-      const f = min / msf;
-      counts = lines.map((l) => Math.ceil(num(l.sheets) * f - EPS));
-    }
+    const counts = lines.map((l) =>
+      Math.ceil((one ? (min * 1000) / sheetSqft(one) : num(l.sheets) * (min / msf)) - EPS),
+    );
     // Floating-point slop must never leave the order a sheet short of the tier.
-    for (let guard = 0; guard < 5; guard++) {
-      const total = lineMsfs(counts).reduce((a, b) => a + b, 0);
-      if (total >= min - EPS) break;
-      counts = counts.map((c, i) => (i === 0 ? c + 1 : c));
+    for (let guard = 0; guard < 5 && totalOf(partsOf(counts, min)) < min - EPS; guard++) {
+      counts[0] = num(counts[0]) + 1;
     }
     return counts;
   };
 
   const quoted = pricer.resolve(baseSpec, msf);
   const quotedBook = quoted.ok ? quoted.bookCode : null;
-  const nowParts = lines.length ? lineMsfs(nowCounts) : [msf];
+  const nowParts = partsOf(
+    lines.map((l) => num(l.sheets)),
+    msf,
+  );
   const quotedBill = quotedBook ? bill(quotedBook, msf, nowParts) : null;
   // A board typed on the quote is in no book: its bill is its own price, with no set-up.
   const quotedCost = quotedBill
     ? quotedBill.cost
     : quoted.custom
-      ? nowParts.reduce((a, b) => a + b, 0) * quoted.perMSFCAD
+      ? totalOf(nowParts) * quoted.perMSFCAD
       : null;
 
   const ranked = pricer.compare(baseSpec, msf);
@@ -389,32 +313,26 @@ export const boardOrderBreaks = (
 
   const suppliers = ranked.map((r): BoardOrderSupplier => {
     const code = r.bookCode ?? "";
+    const nowBill = r.ok && code ? bill(code, msf, nowParts) : null;
     const head = {
       bookCode: code,
       supplier: r.supplier,
       currency: r.currency,
+      ok: nowBill !== null,
+      reason: nowBill ? "" : r.reason || "No price.",
       quoted: code !== "" && code === quotedBook,
       cheapest: code !== "" && code === cheapestCode,
     };
-    const nowBill = r.ok && code ? bill(code, msf, nowParts) : null;
-    if (!nowBill)
-      return {
-        ...head,
-        ok: false,
-        reason: r.reason || "No price.",
-        now: null,
-        breaks: [],
-      };
+    if (!nowBill) return { ...head, now: null, breaks: [] };
     const tiers = tiersOf(pricer, baseSpec, code).map((t) => t.tier);
     const at = tierIndexAt(tiers, msf);
-    const nowTier = tiers[at] ?? nowBill.r.tier ?? { key: "", label: "", minMsf: 0 };
     const breaks: Array<BoardBreak> = [];
     for (const t of tiers.slice(at + 1)) {
       const min = num(t.minMsf);
       if (!(min > msf + EPS)) continue;
       const counts = countsFor(min);
-      const parts = lines.length ? lineMsfs(counts) : [min];
-      const atMsf = parts.reduce((a, b) => a + b, 0);
+      const parts = partsOf(counts, min);
+      const atMsf = totalOf(parts);
       const there = bill(code, atMsf, parts);
       if (!there) continue;
       const saves = nowBill.cost - there.cost;
@@ -445,10 +363,8 @@ export const boardOrderBreaks = (
     }
     return {
       ...head,
-      ok: true,
-      reason: "",
       now: {
-        tier: nowTier,
+        tier: tiers[at] ?? nowBill.r.tier ?? { key: "", label: "", minMsf: 0 },
         perMSF: nowBill.r.perMSF,
         perMSFCAD: nowBill.r.perMSFCAD,
         setupCharge: num(nowBill.r.setupCharge),
@@ -459,39 +375,31 @@ export const boardOrderBreaks = (
     };
   });
 
-  return { ...empty, quotedBook, quotedCost, suppliers };
+  return { ...asked, quotedBook, quotedCost, suppliers };
 };
-
-// ---------------------------------------------------------------------------------------
-// Upgrades by supplier
 
 /** What one option adds at one book. */
 export interface BoardUpgradeCell {
   readonly bookCode: string;
-  /** The book prices the plain board with this option. */
   readonly ok: boolean;
-  /** Added per MSF over the plain board, in the book's currency and in CAD (surcharges included). */
+  /** Over the plain board per MSF, surcharges included, in the book's currency and in CAD. */
   readonly perMSF: number;
   readonly perMSFCAD: number;
-  /** Added to the per-order set-up charges, CAD. */
   readonly setupCharge: number;
   /** What the pricer says about it: "requires … — added", "… per 1000 lineal ft …". */
   readonly note: string;
-  /** Why the book cannot (when !ok). */
   readonly reason: string;
 }
 
-/** A liner, upgrade or extra, priced at every book. */
 export interface BoardUpgradeRow {
   /** 'liner:white', 'up:wra', 'up:nonskid:flaps', 'ex:<book code>:<adder id>'. */
   readonly key: string;
   readonly kind: "liner" | "upgrade" | "extra";
   readonly label: string;
-  /** The quote's board has it. */
   readonly on: boolean;
-  /** The quote's board with it added. A book's own extra also picks that book when on Auto. */
+  /** The quote's board with it. A book's own extra also picks that book when on Auto. */
   readonly add: BoardSpec;
-  /** One per book, in `books` order; null where the option is another book's own extra. */
+  /** In `books` order; null where the option is another book's own extra. */
   readonly cells: ReadonlyArray<BoardUpgradeCell | null>;
 }
 
@@ -499,38 +407,31 @@ export interface BoardUpgradeBook {
   readonly bookCode: string;
   readonly supplier: string;
   readonly currency: "CAD" | "USD";
-  /** The book makes the plain board. */
   readonly ok: boolean;
   readonly reason: string;
-  /** The plain board per MSF at the order's MSF, and the tier it lands in. */
+  /** The plain board at the order's MSF, and the tier it lands in. */
   readonly perMSF: number;
   readonly perMSFCAD: number;
   readonly tierLabel: string;
 }
 
 export interface BoardUpgradeTable {
-  /** Every active book, in `compare`'s order for the plain board: cheapest first. */
+  /** Cheapest first for the plain board. */
   readonly books: ReadonlyArray<BoardUpgradeBook>;
-  /** Options at least one book prices for this board, and any the quote has: liners, upgrades, extras. */
+  /** Options at least one book prices for this board, and any the quote has. */
   readonly rows: ReadonlyArray<BoardUpgradeRow>;
 }
 
-/** The spec as stored: no empty `extras`. */
 const storedSpec = (s: BoardSpec & { readonly extras?: ReadonlyArray<string> }): BoardSpec => {
   const { extras, ...rest } = s;
   return extras?.length ? { ...rest, extras: [...extras] } : rest;
 };
 
 /**
- * Every liner, upgrade and extra the active books list, with what each adds per MSF at each
- * book (the owner's request, December 2026: every supplier "with upgrade options for all of
- * them").
- *
- * Each option is priced on its own over the plain board: the quote's wall, flute and grade
- * with a kraft liner and nothing else, at `msf`. The figure is the pricer's price with the
- * option less its price without, so it is what the book really adds (a per-medium adder times
- * the mediums, the book's % surcharges on top, an adder the option requires). It does not
- * depend on what else the quote has ticked, so the columns compare like with like.
+ * What each liner, upgrade and extra adds per MSF at each book. Each is priced on its own over the
+ * plain board (the quote's wall, flute and grade, kraft, nothing else) as the pricer's price with
+ * it less its price without: what the book really adds, and alike in every column whatever the
+ * quote has ticked.
  */
 export const boardUpgradeTable = (
   pricer: BoardPricer,
@@ -559,7 +460,6 @@ export const boardUpgradeTable = (
     };
   });
 
-  /** The plain board with one option, priced in one book, against the plain board there. */
   const cell = (code: string, withOption: BoardSpec, adderId?: string): BoardUpgradeCell => {
     const off = base.get(code);
     const no = (reason: string): BoardUpgradeCell => ({

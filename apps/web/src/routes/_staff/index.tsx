@@ -40,6 +40,7 @@ import { useAccess } from "@/lib/access";
 import { useCompactView } from "@/lib/compact-view";
 import { literal, searchParams } from "@/lib/search-params";
 import { useToday } from "@/lib/today";
+import { cn } from "@/lib/utils";
 import { myPreferencesAtom } from "@/rpc/access";
 
 const dashboardSearch = searchParams({
@@ -61,11 +62,6 @@ export const Route = createFileRoute("/_staff/")({
   component: DashboardPage,
 });
 
-/**
- * Each member of staff's home page: the dashboard of their role (`components/dashboard/
- * views.ts`, docs/auth.md "Dashboards"). Someone with several roles, and admins and
- * managers, switch between dashboards with the tabs.
- */
 function DashboardPage() {
   const { user } = Route.useRouteContext();
   const search = Route.useSearch();
@@ -126,14 +122,7 @@ function DashboardPage() {
   );
 }
 
-/* ------------------------------------------------------------------------------------------ */
-/* The dashboards                                                                             */
-/* ------------------------------------------------------------------------------------------ */
-
-/**
- * The panels the user chose for this dashboard (Customize), else its role's default. While
- * an admin previews a role they see that role's default, as its staff would.
- */
+/** While an admin previews a role they see that role's default, as its staff would. */
 function useLayout(dashboard: DashboardId) {
   const access = useAccess();
   const result = useAtomValue(myPreferencesAtom);
@@ -167,7 +156,6 @@ function DashboardBody({
   );
 }
 
-/** "Customize" for the dashboard on screen, once the user's own layout has loaded. */
 function Customize({ dashboard }: { readonly dashboard: DashboardId }) {
   const { loading, saved, panels, canCustomize } = useLayout(dashboard);
   if (loading || !canCustomize) return null;
@@ -175,10 +163,6 @@ function Customize({ dashboard }: { readonly dashboard: DashboardId }) {
     <CustomizeDashboardButton dashboard={dashboard} shown={panels} custom={saved !== undefined} />
   );
 }
-
-/* ------------------------------------------------------------------------------------------ */
-/* Header actions                                                                            */
-/* ------------------------------------------------------------------------------------------ */
 
 interface Action {
   readonly to: NonNullable<LinkProps["to"]>;
@@ -256,43 +240,34 @@ function HeaderActions({ dashboard }: { readonly dashboard: DashboardId }) {
   );
 }
 
-/* ------------------------------------------------------------------------------------------ */
-/* Skeleton and helpers                                                                       */
-/* ------------------------------------------------------------------------------------------ */
+const ChartCard = ({ className = "h-64", wide = false }) => (
+  <div className={cn("bg-card shadow-card rounded-xl p-5", wide && "xl:col-span-2")}>
+    <Skeleton className="mb-6 h-4 w-32" />
+    <Skeleton className={cn(className, "w-full")} />
+  </div>
+);
 
-function DashboardSkeleton() {
-  return (
-    <div className="flex flex-col gap-6" role="status" aria-busy="true" aria-label="Loading">
-      <div className="grid gap-6 lg:grid-cols-2">
-        {[0, 1].map((i) => (
-          <div key={i} className="bg-card shadow-card rounded-xl p-5">
-            <Skeleton className="mb-6 h-4 w-32" />
-            <Skeleton className="h-48 w-full" />
-          </div>
-        ))}
-      </div>
-      <div className="grid gap-4 sm:grid-cols-3">
-        {[0, 1, 2].map((i) => (
-          <div key={i} className="bg-card shadow-card space-y-4 rounded-xl p-5">
-            <Skeleton className="h-4 w-28" />
-            <Skeleton className="h-7 w-24" />
-            <Skeleton className="h-3 w-40" />
-          </div>
-        ))}
-      </div>
-      <div className="grid gap-6 xl:grid-cols-3">
-        <div className="bg-card shadow-card rounded-xl p-5 xl:col-span-2">
-          <Skeleton className="mb-6 h-4 w-32" />
-          <Skeleton className="h-64 w-full" />
-        </div>
-        <div className="bg-card shadow-card rounded-xl p-5">
-          <Skeleton className="mb-6 h-4 w-32" />
-          <Skeleton className="h-64 w-full" />
-        </div>
-      </div>
+const DashboardSkeleton = () => (
+  <div className="flex flex-col gap-6" role="status" aria-busy="true" aria-label="Loading">
+    <div className="grid gap-6 lg:grid-cols-2">
+      <ChartCard className="h-48" />
+      <ChartCard className="h-48" />
     </div>
-  );
-}
+    <div className="grid gap-4 sm:grid-cols-3">
+      {[0, 1, 2].map((i) => (
+        <div key={i} className="bg-card shadow-card space-y-4 rounded-xl p-5">
+          <Skeleton className="h-4 w-28" />
+          <Skeleton className="h-7 w-24" />
+          <Skeleton className="h-3 w-40" />
+        </div>
+      ))}
+    </div>
+    <div className="grid gap-6 xl:grid-cols-3">
+      <ChartCard wide />
+      <ChartCard />
+    </div>
+  </div>
+);
 
 const longDayFormat = new Intl.DateTimeFormat("en-CA", {
   weekday: "long",

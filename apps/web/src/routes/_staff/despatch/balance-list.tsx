@@ -1,9 +1,7 @@
 import { useAtomValue } from "@effect/atom-react";
-import type { DeliveryAddress, DespatchableLine, IsoDate } from "@rl-one/domain";
-import { ClientOnly, createFileRoute, Link } from "@tanstack/react-router";
+import type { DespatchableLine, IsoDate } from "@rl-one/domain";
+import { ClientOnly, createFileRoute } from "@tanstack/react-router";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
-import * as Atom from "effect/reactivity/Atom";
-import { ArrowLeftIcon } from "lucide-react";
 import { type ReactNode, useId, useMemo, useState } from "react";
 import { Choice } from "@/components/choice";
 import { CustomerPicker } from "@/components/customers/customer-picker";
@@ -13,6 +11,7 @@ import {
   balanceQuantities,
   deliverToLabel,
   inStock,
+  lineKey,
   shipsDirect,
 } from "@/components/despatch/model";
 import { Labelled } from "@/components/field-box";
@@ -20,44 +19,35 @@ import { DateFilter, FilterBar } from "@/components/filters";
 import { ItemFlags } from "@/components/item-flags";
 import { OrderLink } from "@/components/links";
 import { OneLine } from "@/components/one-line";
-
+import { PrintPdfDialog } from "@/components/pdf/report/viewer";
+import { BackLink } from "@/components/print/back-link";
 import { PrintNotice, PrintShell } from "@/components/print/print-page";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Input } from "@/components/ui/input";
 import { Skeleton } from "@/components/ui/skeleton";
 import { useAccess } from "@/lib/access";
 import { formatDate, qty, todayIso } from "@/lib/format";
+import { numberTyped } from "@/lib/number-typed";
 import { wholeListAtom } from "@/lib/paged-list";
-import { openedLater } from "@/lib/preloadable";
 import { day, searchParams, string } from "@/lib/search-params";
 import { useToday } from "@/lib/today";
 import { cn } from "@/lib/utils";
+import { queryIf } from "@/rpc/allowed";
 import { despatchAddressesAtom, despatchKey } from "@/rpc/despatch";
 
-const PrintPdfDialog = openedLater(() =>
-  import("@/components/pdf/report/viewer").then((m) => m.PrintPdfDialog),
-);
-
 /**
- * Balance list (OrderlineBOX PCKt031): a customer's open order lines due by a date, for one
- * delivery address, with the quantity to despatch against each; the lines ticked print as a
- * PDF list of what goes and what is still owed after it. A line starts at what is in stock for it.
- * Print-only: nothing is saved.
+ * The old system's balance list (PCKt031): a customer's open lines due by a date for one address,
+ * with what goes of each and what is still owed after it. Print-only: nothing is saved.
  */
-const balanceSearch = searchParams({
-  customer: string,
-  /** "account" for the account's own address, else a delivery address id. */
-  address: string,
-  dueBy: day,
-});
-
 export const Route = createFileRoute("/_staff/despatch/balance-list")({
-  validateSearch: balanceSearch,
+  validateSearch: searchParams({
+    customer: string,
+    /** "account" for the account's own address, else a delivery address id. */
+    address: string,
+    dueBy: day,
+  }),
   component: BalanceListPage,
 });
-
-const rowKey = (l: DespatchableLine) =>
-  l.callOffId === null ? String(l.salesOrderLineId) : `${l.salesOrderLineId}-${l.callOffId}`;
 
 function BalanceListPage() {
   return (
@@ -72,15 +62,7 @@ function BalanceShell({ children }: { readonly children?: ReactNode }) {
     <PrintShell
       title="Balance list"
       className="max-w-[72rem]"
-      back={
-        <Link
-          to="/despatch"
-          className="text-muted-foreground hover:text-foreground inline-flex items-center gap-1 text-sm"
-        >
-          <ArrowLeftIcon className="size-3.5" />
-          Shipping
-        </Link>
-      }
+      back={<BackLink to="/despatch">Shipping</BackLink>}
     >
       {children ?? <Skeleton className="h-40 rounded-xl" />}
     </PrintShell>
@@ -104,10 +86,13 @@ function BalanceListScreen() {
         ? null
         : Number(search.address);
   const canAddresses = useAccess().canCall("listDeliveryAddresses");
-  const addresses = AsyncResult.getOrElse(
-    useAtomValue(customer && canAddresses ? despatchAddressesAtom(customer) : noAddressesAtom),
-    () => [],
-  );
+  const addresses =
+    AsyncResult.getOrElse(
+      useAtomValue(
+        queryIf(canAddresses && !!customer, () => despatchAddressesAtom(customer ?? "")),
+      ),
+      () => null,
+    ) ?? [];
 
   return (
     <BalanceShell>
@@ -134,10 +119,7 @@ function BalanceListScreen() {
                   (a) =>
                     [
                       String(a.id),
-                      <>
-                        {a.name.trim() || `Address ${a.number}`}
-                        {a.city ? ` · ${a.city}` : ""}
-                      </>,
+                      `${a.name.trim() || `Address ${a.number}`}${a.city ? ` · ${a.city}` : ""}`,
                     ] as const,
                 ),
               ]}
@@ -170,9 +152,6 @@ function BalanceListScreen() {
   );
 }
 
-const noAddressesAtom: Atom.Atom<AsyncResult.AsyncResult<ReadonlyArray<DeliveryAddress>, unknown>> =
-  Atom.make(AsyncResult.success([]));
-
 function BalanceLines({
   customerCode,
   address,
@@ -192,13 +171,12 @@ function BalanceLines({
           dueTo: dueBy as IsoDate,
           ...(address === undefined ? {} : { deliveryAddressId: address }),
         },
-        { reactivityKeys: [despatchKey], rowKey },
+        { reactivityKeys: [despatchKey], rowKey: lineKey },
       ),
     [customerCode, address, dueBy],
   );
   const result = useAtomValue(atom);
   const [picked, setPicked] = useState<ReadonlySet<string>>(new Set());
-  /** The quantities typed over; undefined for a box cleared. */
   const [typed, setTyped] = useState<ReadonlyMap<string, number | undefined>>(new Map());
   if (AsyncResult.isFailure(result)) {
     return <PrintNotice title="Couldn't load the lines" reasons={["Reload the page to retry."]} />;
@@ -214,12 +192,12 @@ function BalanceLines({
       />
     );
   }
-  const selected = lines.filter((l) => picked.has(rowKey(l)));
+  const selected = lines.filter((l) => picked.has(lineKey(l)));
   const calledOff = lines.some((l) => l.callOffSeq !== null);
-  const starts = balanceQuantities(lines, (l) => picked.has(rowKey(l)));
+  const starts = balanceQuantities(lines, (l) => picked.has(lineKey(l)));
   /** What goes against each line: as typed, else what is in stock for it. */
-  const going = new Map(lines.map((l, i) => [rowKey(l), starts[i]!]));
-  const toDespatch = (l: DespatchableLine) => typed.get(rowKey(l)) ?? going.get(rowKey(l)) ?? 0;
+  const going = new Map(lines.map((l, i) => [lineKey(l), starts[i]!]));
+  const toDespatch = (l: DespatchableLine) => typed.get(lineKey(l)) ?? going.get(lineKey(l)) ?? 0;
   return (
     <>
       <TableFrame className="bg-card rounded-xl border print:hidden">
@@ -231,7 +209,7 @@ function BalanceLines({
                   checked={selected.length === lines.length}
                   disabled={loadingMore}
                   onCheckedChange={(v) =>
-                    setPicked(v === true ? new Set(lines.map(rowKey)) : new Set())
+                    setPicked(v === true ? new Set(lines.map(lineKey)) : new Set())
                   }
                   aria-label="Select every line"
                 />
@@ -251,7 +229,7 @@ function BalanceLines({
           </thead>
           <tbody>
             {lines.map((l) => {
-              const key = rowKey(l);
+              const key = lineKey(l);
               const ref = `${l.orderNo}/${l.lineNo}`;
               return (
                 <tr key={key} className="border-t [&>td]:px-3 [&>td]:py-2">
@@ -321,11 +299,10 @@ function BalanceLines({
                       min={0}
                       step="any"
                       value={typed.has(key) ? (typed.get(key) ?? "") : going.get(key)}
-                      onChange={(e) => {
-                        const next = e.target.value === "" ? undefined : e.target.valueAsNumber;
+                      onChange={numberTyped((next) => {
                         setTyped((prev) => new Map(prev).set(key, next));
                         setPicked((prev) => new Set(prev).add(key));
-                      }}
+                      })}
                     />
                   </td>
                 </tr>
@@ -358,7 +335,7 @@ function BalanceLines({
                       dueBy,
                       printedOn: formatDate(todayIso()),
                       lines: selected.map((l) => ({
-                        key: rowKey(l),
+                        key: lineKey(l),
                         line: l,
                         despatch: toDespatch(l),
                       })),

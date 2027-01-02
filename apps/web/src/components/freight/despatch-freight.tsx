@@ -1,4 +1,4 @@
-import { useAtomSet, useAtomValue } from "@effect/atom-react";
+import { useAtomValue } from "@effect/atom-react";
 import type {
   DespatchDetail,
   FreightLineInput,
@@ -8,32 +8,29 @@ import type {
   ProposeDespatchFreightPayload,
 } from "@rl-one/domain";
 import { FREIGHT_TERMS_LABELS, HOME_CURRENCY, othersPayFreight } from "@rl-one/domain";
-import * as Exit from "effect/Exit";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
-import { useEffect, useMemo, useState } from "react";
+import { useState } from "react";
 import { toast } from "sonner";
 import { NeedsRole } from "@/components/app/needs-role";
 import { invoiceIn } from "@/components/despatch/model";
-import { DialogHead } from "@/components/dialog-parts";
 import { Labelled } from "@/components/field-box";
 import { PriceInput } from "@/components/price-input";
 import { Refusal } from "@/components/refusal";
 import { useSharedEdit } from "@/components/shared-edit";
+import { FormDialog } from "@/components/trips/form-dialog";
 import { Button } from "@/components/ui/button";
-import { Dialog, DialogContent, DialogFooter } from "@/components/ui/dialog";
+import { DialogFooter } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
-import { describeExit } from "@/lib/errors";
+import { useSettled } from "@/hooks/use-settled";
 import { formatMoneyIn } from "@/lib/format";
 import { cadTwin } from "@/lib/price-twin";
+import { useSave } from "@/lib/use-save";
 import { cn } from "@/lib/utils";
 import { freightDespatchKeys, setDespatchFreightMutation } from "@/rpc/freight";
 import { RlOneClient } from "@/rpc-client";
 import { FreightReason, needsFreightReason } from "./freight-reason";
 
-/**
- * What staff chose for a new despatch's freight: what the settings give (`proposed`, sent as
- * nothing so the server adds it), none, or a line they typed.
- */
+/** `proposed` is sent as nothing, so the server adds what the settings give. */
 export type FreightChoice =
   | { readonly kind: "proposed" }
   | { readonly kind: "none" }
@@ -45,7 +42,6 @@ export type FreightChoice =
       readonly reason: string;
     };
 
-/** The freight of `createDespatch` for a choice: omitted, null or the typed line, and its reason. */
 export const freightPayload = (
   choice: FreightChoice,
 ): { readonly freight?: FreightLineInput | null; readonly freightReason?: string } =>
@@ -65,27 +61,15 @@ export const freightPayload = (
 export const freightProblem = (choice: FreightChoice, terms: FreightTerms | null): string | null =>
   choice.kind !== "custom"
     ? null
-    : choice.amount === undefined || Number.isNaN(choice.amount) || choice.amount < 0
+    : noAmount(choice.amount)
       ? "Enter the freight amount, or remove the freight."
       : needsFreightReason(terms, choice.amount) && choice.reason.trim() === ""
         ? "Say why this load bills freight, or remove the freight."
         : null;
 
-/** Waits `ms` after the last change before passing a value on, so typing doesn't refetch. */
-function useDebounced<T>(value: T, ms: number): T {
-  const [settled, setSettled] = useState(value);
-  useEffect(() => {
-    const timer = setTimeout(() => setSettled(value), ms);
-    return () => clearTimeout(timer);
-  }, [value, ms]);
-  return settled;
-}
+const noAmount = (amount: number | undefined) =>
+  amount === undefined || Number.isNaN(amount) || amount < 0;
 
-/**
- * The freight line of a despatch about to be made: what the freight settings propose (and
- * why there is none), with Change and Remove, so the shipper sees it before the invoice is
- * raised.
- */
 export function DespatchFreightField({
   request,
   value,
@@ -103,12 +87,7 @@ export function DespatchFreightField({
   /** Who pays the carrier; null until the customer's usual terms are known. */
   readonly terms: FreightTerms | null;
 }) {
-  const key = JSON.stringify(request);
-  const settledKey = useDebounced(key, 300);
-  const payload = useMemo(
-    () => JSON.parse(settledKey) as ProposeDespatchFreightPayload,
-    [settledKey],
-  );
+  const payload = useSettled(request);
   const result = useAtomValue(
     RlOneClient.query("proposeDespatchFreight", payload, { timeToLive: "1 minute" }),
   );
@@ -116,7 +95,6 @@ export function DespatchFreightField({
   const othersPay = terms !== null && othersPayFreight(terms);
   // The server adds none to a load whose carrier somebody else pays.
   const proposal = othersPay ? null : (proposed?.proposal ?? null);
-  // Before the owner picks a method and with nothing typed, say so quietly.
   const quiet = (othersPay || proposed?.method === "none") && value.kind !== "custom";
 
   return (
@@ -155,8 +133,9 @@ export function DespatchFreightField({
             <p className={quiet ? "text-muted-foreground" : undefined}>{proposed.reason}</p>
           )}
         </div>
-        {!prices && <NeedsRole what="Changing freight" permission="prices.view" />}
-        {prices && (
+        {!prices ? (
+          <NeedsRole what="Changing freight" permission="prices.view" />
+        ) : (
           <div className="flex gap-2">
             {value.kind !== "custom" && (
               <Button
@@ -192,34 +171,38 @@ export function DespatchFreightField({
         )}
       </div>
       {value.kind === "custom" && (
-        <FreightInputs
-          description={value.description}
-          amount={value.amount}
-          currency={currency}
-          onChange={(description, amount) => onChange({ ...value, description, amount })}
-        />
-      )}
-      {value.kind === "custom" && terms !== null && needsFreightReason(terms, value.amount) && (
-        <FreightReason
-          terms={terms}
-          value={value.reason}
-          onChange={(reason) => onChange({ ...value, reason })}
-        />
+        <>
+          <FreightInputs
+            line={value}
+            currency={currency}
+            onChange={(line) => onChange({ ...value, ...line })}
+          />
+          {terms !== null && needsFreightReason(terms, value.amount) && (
+            <FreightReason
+              terms={terms}
+              value={value.reason}
+              onChange={(reason) => onChange({ ...value, reason })}
+            />
+          )}
+        </>
       )}
     </div>
   );
 }
 
+interface TypedLine {
+  readonly description: string;
+  readonly amount: number | undefined;
+}
+
 function FreightInputs({
-  description,
-  amount,
+  line: { description, amount },
   currency,
   onChange,
 }: {
-  readonly description: string;
-  readonly amount: number | undefined;
+  readonly line: TypedLine;
   readonly currency: PriceCurrency;
-  readonly onChange: (description: string, amount: number | undefined) => void;
+  readonly onChange: (change: Partial<TypedLine>) => void;
 }) {
   return (
     <div
@@ -233,7 +216,7 @@ function FreightInputs({
           id="freight-description"
           value={description}
           maxLength={200}
-          onChange={(e) => onChange(e.target.value, amount)}
+          onChange={(e) => onChange({ description: e.target.value })}
         />
       </Labelled>
       <Labelled tight id="freight-amount" label="Freight amount">
@@ -249,7 +232,7 @@ function FreightInputs({
           value={amount ?? ""}
           aria-invalid={amount === undefined || amount < 0 || undefined}
           onChange={(e) =>
-            onChange(description, e.target.value === "" ? undefined : e.target.valueAsNumber)
+            onChange({ amount: e.target.value === "" ? undefined : e.target.valueAsNumber })
           }
         />
       </Labelled>
@@ -257,10 +240,6 @@ function FreightInputs({
   );
 }
 
-/**
- * Change, remove or work out again the freight line of a despatch whose invoice is still
- * pending (Change freight on the BOL page).
- */
 export function DespatchFreightDialog({
   despatch,
   open,
@@ -271,18 +250,18 @@ export function DespatchFreightDialog({
   readonly onOpenChange: (open: boolean) => void;
 }) {
   return (
-    <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="sm:max-w-md">
-        <DialogHead title={<>Freight on BOL {despatch.despatchNo}</>}>
-          The freight line on invoice {despatch.invoiceNo}, while it is still pending.
-        </DialogHead>
-        {open && <FreightForm despatch={despatch} onDone={() => onOpenChange(false)} />}
-      </DialogContent>
-    </Dialog>
+    <FormDialog
+      open={open}
+      onOpenChange={onOpenChange}
+      title={<>Freight on BOL {despatch.despatchNo}</>}
+      about={<>The freight line on invoice {despatch.invoiceNo}, while it is still pending.</>}
+    >
+      {open && <FreightForm despatch={despatch} onDone={() => onOpenChange(false)} />}
+    </FormDialog>
   );
 }
 
-const freightValues = (despatch: DespatchDetail) => ({
+const freightValues = (despatch: DespatchDetail): TypedLine => ({
   description: despatch.freight?.description ?? "Freight",
   amount: despatch.freight?.amount ?? undefined,
 });
@@ -294,21 +273,17 @@ function FreightForm({
   readonly despatch: DespatchDetail;
   readonly onDone: () => void;
 }) {
-  const set = useAtomSet(setDespatchFreightMutation, { mode: "promiseExit" });
-  const [description, setDescription] = useState(() => freightValues(despatch).description);
-  const [amount, setAmount] = useState(() => freightValues(despatch).amount);
+  const { run, busy, error } = useSave(setDespatchFreightMutation, freightDespatchKeys);
+  const [line, setLine] = useState(() => freightValues(despatch));
+  const change = (patch: Partial<TypedLine>) => setLine((now) => ({ ...now, ...patch }));
+  const { description, amount } = line;
   const [reason, setReason] = useState(despatch.freightReason ?? "");
-  const [error, setError] = useState<string | null>(null);
-  const [busy, setBusy] = useState(false);
   const asks = needsFreightReason(despatch.freightTerms, amount);
   const edit = useSharedEdit({
     record: despatch,
     valuesOf: freightValues,
-    values: { description, amount },
-    onValues: (theirs) => {
-      if (theirs.description !== undefined) setDescription(theirs.description);
-      if ("amount" in theirs) setAmount(theirs.amount);
-    },
+    values: line,
+    onValues: change,
     fields: {
       description: { name: "Description", show: (text) => text },
       amount: {
@@ -319,53 +294,31 @@ function FreightForm({
   });
 
   const send = async (freight: FreightLineInput | null | undefined, done: string) => {
-    setBusy(true);
-    setError(null);
-    const exit = await set({
-      payload: {
-        despatchNo: despatch.despatchNo,
-        ...(freight === undefined ? {} : { freight }),
-        ...(freight && asks ? { freightReason: reason.trim() } : {}),
-        opened: {
-          freight:
-            edit.opened.freight === null
-              ? null
-              : {
-                  description: edit.opened.freight.description,
-                  // Null for staff who don't see prices: nothing to compare.
-                  ...(edit.opened.freight.amount === null
-                    ? {}
-                    : { amount: edit.opened.freight.amount }),
-                },
+    const was = edit.opened.freight;
+    const saved = await run({
+      despatchNo: despatch.despatchNo,
+      ...(freight === undefined ? {} : { freight }),
+      ...(freight && asks ? { freightReason: reason.trim() } : {}),
+      opened: {
+        freight: was && {
+          description: was.description,
+          // Null for staff who don't see prices: nothing to compare.
+          ...(was.amount === null ? {} : { amount: was.amount }),
         },
       },
-      reactivityKeys: freightDespatchKeys,
     });
-    setBusy(false);
-    if (Exit.isSuccess(exit)) {
-      toast.success(done, {
-        description: exit.value.freight
-          ? undefined
-          : `Invoice ${exit.value.invoiceNo} has no freight line.`,
-      });
-      onDone();
-    } else {
-      edit.refused();
-      setError(describeExit(exit));
-    }
+    if (!saved) return edit.refused();
+    toast.success(done, {
+      description: saved.value.freight
+        ? undefined
+        : `Invoice ${saved.value.invoiceNo} has no freight line.`,
+    });
+    onDone();
   };
 
   return (
     <>
-      <FreightInputs
-        description={description}
-        amount={amount}
-        currency={invoiceIn(despatch)}
-        onChange={(d, a) => {
-          setDescription(d);
-          setAmount(a);
-        }}
-      />
+      <FreightInputs line={line} currency={invoiceIn(despatch)} onChange={change} />
       {asks && <FreightReason terms={despatch.freightTerms} value={reason} onChange={setReason} />}
       {edit.notice}
       <Refusal message={error} plain />
@@ -389,13 +342,7 @@ function FreightForm({
           )}
         </div>
         <Button
-          disabled={
-            busy ||
-            amount === undefined ||
-            Number.isNaN(amount) ||
-            amount < 0 ||
-            (asks && reason.trim() === "")
-          }
+          disabled={busy || noAmount(amount) || (asks && reason.trim() === "")}
           onClick={() =>
             void send(
               { description: description.trim() || "Freight", amount: amount ?? 0 },

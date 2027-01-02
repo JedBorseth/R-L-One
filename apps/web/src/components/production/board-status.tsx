@@ -254,7 +254,12 @@ export function JobWaitsFor({ woNo }: { readonly woNo: number }) {
   if (waits.length === 0) return <span className="text-muted-foreground">—</span>;
   return (
     <div data-testid="job-tooling">
-      <OneLine fill text={waits.map((w) => w.text).join("; ")} className="text-xs">
+      {/* Two lines, as the first thing it waits for needs; what follows may end in "…". */}
+      <OneLine
+        fill
+        text={waits.map((w) => w.text).join("; ")}
+        className="line-clamp-2 min-w-20 text-xs whitespace-normal"
+      >
         {waits.map((w, i) => (
           <span key={w.key}>
             {i > 0 && "; "}

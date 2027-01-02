@@ -2,7 +2,7 @@ import { expect } from "@effect/vitest";
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 import * as SqlClient from "effect/sql/SqlClient";
-import { maxQuantityFor } from "../src/despatch/DespatchService.ts";
+import { maxQuantityFor } from "../src/despatch/shipping.ts";
 import { Sequences, StockLedger } from "../src/shared/index.ts";
 import { asRoles, day, fixtures, refusedAs, rpc, sql, suite, testUser, zz } from "./support.ts";
 

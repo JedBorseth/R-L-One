@@ -1,4 +1,3 @@
-import { useAtomSet, useAtomValue } from "@effect/atom-react";
 import {
   type BoardCombination,
   type BoardType,
@@ -12,18 +11,16 @@ import {
   wallOfFlute,
 } from "@rl-one/domain";
 import { useStore } from "@tanstack/react-form";
-import * as Exit from "effect/Exit";
-import * as AsyncResult from "effect/reactivity/AsyncResult";
 import * as Schema from "effect/Schema";
 import { useState } from "react";
 import { toast } from "sonner";
 import { useDirtyDialog } from "@/components/confirm";
-import { DialogButtons, DialogHead, submits } from "@/components/dialog-parts";
+import { DialogFor, DialogHead } from "@/components/dialog-parts";
 import { useAppForm } from "@/components/form";
-import { Refusal } from "@/components/refusal";
+import { ChoiceBox, FormFrame, NumberBox, TextBox, TickBox } from "@/components/setup/form-parts";
+import { useListed } from "@/components/setup/use-listed";
 import { useSharedEdit } from "@/components/shared-edit";
-import { Dialog, DialogContent } from "@/components/ui/dialog";
-import { describeExit } from "@/lib/errors";
+import { useSave } from "@/lib/use-save";
 import {
   createMaterialAtom,
   estimatingKey,
@@ -32,7 +29,10 @@ import {
   updateMaterialAtom,
 } from "@/rpc/estimating";
 import { BoardCombinationEditor } from "./board-combination";
-import { fluteOptions, NONE } from "./dialog-parts";
+import { blankOrFromZero, codeOptions, NONE } from "./dialog-parts";
+
+const blankOrUpTo = (maximum: number, message: string) =>
+  Schema.UndefinedOr(Schema.Int.check(Schema.isBetween({ minimum: 1, maximum }, { message })));
 
 const MaterialForm = Schema.Struct({
   grade: Schema.String.check(
@@ -42,27 +42,15 @@ const MaterialForm = Schema.Struct({
   fluteCode: Schema.String,
   boardType: Schema.String,
   description: Schema.String,
-  lbsPerMsf: Schema.UndefinedOr(
-    Schema.Number.check(Schema.isGreaterThanOrEqualTo(0, { message: "Weight can't be negative" })),
-  ),
-  ect: Schema.UndefinedOr(
-    Schema.Int.check(
-      Schema.isBetween({ minimum: 1, maximum: 200 }, { message: "ECT is 1 to 200 lb/in" }),
-    ),
-  ),
-  burstLbs: Schema.UndefinedOr(
-    Schema.Int.check(
-      Schema.isBetween({ minimum: 1, maximum: 2000 }, { message: "Burst is 1 to 2000 lb/in²" }),
-    ),
-  ),
+  lbsPerMsf: blankOrFromZero("Weight can't be negative"),
+  ect: blankOrUpTo(200, "ECT is 1 to 200 lb/in"),
+  burstLbs: blankOrUpTo(2000, "Burst is 1 to 2000 lb/in²"),
   active: Schema.Boolean,
 });
 
 /**
- * Add a board grade (`material` null) or change one: its name, flute, test (ECT or Mullen
- * burst), description, weight, linerboard combination (printed on its board POs) and whether
- * quotes and purchase orders still offer it. A new
- * grade can start from one of rl-erp's standard tests, which names it as OrderlineBOX does.
+ * Adds a board grade (`material` null), which can start from one of rl-erp's tests, or changes
+ * one.
  */
 export function MaterialDialog({
   open,
@@ -74,11 +62,13 @@ export function MaterialDialog({
   readonly onOpenChange: (open: boolean) => void;
 }) {
   return (
-    <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="max-h-[92vh] overflow-y-auto sm:max-w-[560px]">
-        {open && <MaterialFormBody material={material} onDone={() => onOpenChange(false)} />}
-      </DialogContent>
-    </Dialog>
+    <DialogFor
+      on={open || null}
+      onClose={() => onOpenChange(false)}
+      className="max-h-[92vh] overflow-y-auto sm:max-w-[560px]"
+    >
+      {() => <MaterialFormBody material={material} onDone={() => onOpenChange(false)} />}
+    </DialogFor>
   );
 }
 
@@ -94,7 +84,6 @@ const valuesOf = (material: Pick<Material, keyof Material> | null) => ({
   combination: (material?.boardCombination ?? null) as BoardCombination | null,
 });
 
-/** What both add and change send. */
 const fieldsOf = (value: ReturnType<typeof valuesOf>) => ({
   grade: value.grade.trim(),
   fluteCode: value.fluteCode === NONE ? null : value.fluteCode,
@@ -107,6 +96,8 @@ const fieldsOf = (value: ReturnType<typeof valuesOf>) => ({
   active: value.active,
 });
 
+const text = (value: string | number | undefined) => String(value ?? "");
+
 /** Stands for the record while the form adds one: nobody else can have it open. */
 const NEW_GRADE = {} as Pick<Material, keyof Material>;
 
@@ -117,16 +108,11 @@ function MaterialFormBody({
   readonly material: Material | null;
   readonly onDone: () => void;
 }) {
-  const create = useAtomSet(createMaterialAtom, { mode: "promiseExit" });
-  const update = useAtomSet(updateMaterialAtom, { mode: "promiseExit" });
-  const flutes = AsyncResult.getOrElse(useAtomValue(flutesAtom), () => []);
-  const [serverError, setServerError] = useState<string | null>(null);
-  // The grade as it stands, not as the list had it when this was opened, so that what somebody
-  // else saves meanwhile comes in.
-  const grades = AsyncResult.getOrElse(
-    useAtomValue(materialsAtom({ includeInactive: true })),
-    () => [],
-  );
+  const create = useSave(createMaterialAtom, [estimatingKey]);
+  const update = useSave(updateMaterialAtom, [estimatingKey]);
+  const flutes = useListed(flutesAtom);
+  /** As it stands now, so that what somebody else saves meanwhile comes in. */
+  const grades = useListed(materialsAtom({ includeInactive: true }));
   const live = material && (grades.find((g) => g.id === material.id) ?? material);
   const [combination, setCombination] = useState<BoardCombination | null>(
     material?.boardCombination ?? null,
@@ -137,24 +123,13 @@ function MaterialFormBody({
     defaultValues,
     validators: { onChange: Schema.toStandardSchemaV1(MaterialForm) },
     onSubmit: async ({ value }) => {
-      setServerError(null);
       const grade = value.grade.trim();
-      const exit = material
-        ? await update({
-            payload: { id: material.id, ...shared.changes(fieldsOf) },
-            reactivityKeys: [estimatingKey],
-          })
-        : await create({
-            payload: fieldsOf({ ...value, combination }),
-            reactivityKeys: [estimatingKey],
-          });
-      if (Exit.isSuccess(exit)) {
-        toast.success(material ? `Saved ${grade}` : `Added board grade ${grade}`);
-        onDone();
-      } else {
-        shared.refused();
-        setServerError(describeExit(exit));
-      }
+      const saved = material
+        ? await update.run({ id: material.id, ...shared.changes(fieldsOf) })
+        : await create.run(fieldsOf({ ...value, combination }));
+      if (!saved) return shared.refused();
+      toast.success(material ? `Saved ${grade}` : `Added board grade ${grade}`);
+      onDone();
     },
   });
   const values = { ...useStore(form.store, (state) => state.values), combination };
@@ -169,13 +144,13 @@ function MaterialFormBody({
       }
     },
     fields: {
-      grade: { name: "Grade", show: (text) => text },
+      grade: { name: "Grade", show: text },
       fluteCode: { name: "Flute", show: (code) => (code === NONE ? "" : code) },
       boardType: { name: "Board type", show: (type) => boardTypeLabels[type as BoardType] ?? type },
-      description: { name: "Description", show: (text) => text },
-      lbsPerMsf: { name: "Weight", show: (n) => (n === undefined ? "" : String(n)) },
-      ect: { name: "ECT", show: (n) => (n === undefined ? "" : String(n)) },
-      burstLbs: { name: "Mullen burst", show: (n) => (n === undefined ? "" : String(n)) },
+      description: { name: "Description", show: text },
+      lbsPerMsf: { name: "Weight", show: text },
+      ect: { name: "ECT", show: text },
+      burstLbs: { name: "Mullen burst", show: text },
       active: { name: "Active", show: (on) => (on ? "ticked" : "not ticked") },
       combination: { name: "Linerboard combination" },
     },
@@ -184,13 +159,20 @@ function MaterialFormBody({
   useDirtyDialog(shared.dirty);
 
   return (
-    <form onSubmit={submits(() => form.handleSubmit())} className="grid gap-5">
-      <DialogHead title={material ? `Edit ${material.grade}` : "New board grade"}>
-        {material
-          ? "Items and board orders that use this grade show the change."
-          : "A grade of board you buy in. Add what each supplier charges for it afterwards."}
-      </DialogHead>
-
+    <FormFrame
+      form={form}
+      className="grid gap-5"
+      head={
+        <DialogHead title={material ? `Edit ${material.grade}` : "New board grade"}>
+          {material
+            ? "Items and board orders that use this grade show the change."
+            : "A grade of board you buy in. Add what each supplier charges for it afterwards."}
+        </DialogHead>
+      }
+      error={material ? update.error : create.error}
+      onCancel={onDone}
+      save={material ? "Save grade" : "Add grade"}
+    >
       <div className="grid gap-4">
         {!material && (
           <form.Subscribe selector={(state) => state.values.fluteCode}>
@@ -234,83 +216,65 @@ function MaterialFormBody({
           >
             {(f) => <f.TextField label="Grade" placeholder="e.g. ECT 32 B" autoComplete="off" />}
           </form.AppField>
-          <form.AppField name="fluteCode">
-            {(f) => (
-              <f.SelectField
-                label="Flute"
-                options={[
-                  { value: NONE, label: "Any flute" },
-                  ...fluteOptions(flutes, material?.fluteCode ?? null),
-                ]}
-              />
-            )}
-          </form.AppField>
+          <ChoiceBox
+            of={form}
+            name="fluteCode"
+            label="Flute"
+            options={[
+              { value: NONE, label: "Any flute" },
+              ...codeOptions(flutes, material?.fluteCode),
+            ]}
+          />
         </div>
         <div className="grid gap-4 sm:grid-cols-2">
-          <form.AppField name="ect">
-            {(f) => (
-              <f.NumberField
-                label="ECT (lb/in)"
-                description="Edge crush test, e.g. 32"
-                min={1}
-                max={200}
-                step={1}
-              />
-            )}
-          </form.AppField>
-          <form.AppField name="burstLbs">
-            {(f) => (
-              <f.NumberField
-                label="Mullen burst (lb/in²)"
-                description="For # test grades, e.g. 200"
-                min={1}
-                max={2000}
-                step={1}
-              />
-            )}
-          </form.AppField>
+          <NumberBox
+            of={form}
+            name="ect"
+            label="ECT (lb/in)"
+            description="Edge crush test, e.g. 32"
+            min={1}
+            max={200}
+            step={1}
+          />
+          <NumberBox
+            of={form}
+            name="burstLbs"
+            label="Mullen burst (lb/in²)"
+            description="For # test grades, e.g. 200"
+            min={1}
+            max={2000}
+            step={1}
+          />
         </div>
-        <form.AppField name="description">
-          {(f) => <f.TextField label="Description" autoComplete="off" />}
-        </form.AppField>
+        <TextBox of={form} name="description" label="Description" autoComplete="off" />
         <div className="grid gap-4 sm:grid-cols-2">
-          <form.AppField name="boardType">
-            {(f) => (
-              <f.SelectField
-                label="Board type"
-                options={Object.entries(boardTypeLabels).map(([value, label]) => ({
-                  value,
-                  label,
-                }))}
-              />
-            )}
-          </form.AppField>
-          <form.AppField name="lbsPerMsf">
-            {(f) => <f.NumberField label="Weight (lbs per 1000 ft²)" min={0} step="any" />}
-          </form.AppField>
+          <ChoiceBox
+            of={form}
+            name="boardType"
+            label="Board type"
+            options={Object.entries(boardTypeLabels).map(([value, label]) => ({ value, label }))}
+          />
+          <NumberBox
+            of={form}
+            name="lbsPerMsf"
+            label="Weight (lbs per 1000 ft²)"
+            min={0}
+            step="any"
+          />
         </div>
         <BoardCombinationEditor value={combination} onChange={setCombination} />
         {material && (
-          <form.AppField name="active">
-            {(f) => (
-              <f.CheckboxField
-                label="Active"
-                description="Inactive grades stay on old records but are no longer offered."
-              />
-            )}
-          </form.AppField>
+          <TickBox
+            of={form}
+            name="active"
+            label="Active"
+            description="Inactive grades stay on old records but are no longer offered."
+          />
         )}
       </div>
 
       {shared.notice}
-      <Refusal message={serverError} />
-
-      <DialogButtons onCancel={onDone}>
-        <form.AppForm>
-          <form.SubmitButton>{material ? "Save grade" : "Add grade"}</form.SubmitButton>
-        </form.AppForm>
-      </DialogButtons>
-    </form>
+    </FormFrame>
   );
 }
 

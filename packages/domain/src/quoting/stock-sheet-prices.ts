@@ -3,29 +3,23 @@ import type { BoardPricer } from "./board.ts";
 import { parseStockGrade } from "./stock-grades.ts";
 
 /**
- * A stock sheet's buying price from its supplier's board price book (Trello card 66: the price
- * "isn't coming up" on Board stock's re-order). Board POs price a grade from the supplier's own
- * price bands (`supplier_material_price_bands`); a supplier with none for the grade is priced
- * from the rl-erp price book linked to it instead (Setup › Board prices), as quotes are. Each of
- * the book's tiers becomes one area band, so the re-order review's tiers, next price break and
- * PO totals work as they do with the supplier's own bands. Pure.
+ * A stock sheet's buying price from its supplier's board price book. Board POs price a grade from
+ * the supplier's own price bands (`supplier_material_price_bands`); a supplier with none for it is
+ * priced from the rl-erp book linked to it (Setup › Board prices), each tier one area band.
  */
 
-/** One price break from a book: from `fromFt2` of an order up to `toFt2`, at `pricePerMsf`. */
 export interface BookPriceBand {
   readonly fromFt2: number;
   readonly toFt2: number;
   readonly pricePerMsf: number;
 }
 
-/** The last band's end: a price that holds for any order past the last tier. */
+/** Any order past the last tier. */
 const ANY_AREA = 9_999_999;
 const round2 = (v: number) => Math.round(v * 100) / 100;
 
 /**
- * The quote board a stock sheet is, to price it from a book: its grade read as `parseStockGrade`
- * reads it (kraft unless the grade names a white or coated liner), its size for small-sheet
- * adders. null when the grade is not plain board a book lists (WRA, wax, a customer's name) or
+ * With its size, for small-sheet adders. null when the grade is not plain board a book lists or
  * names no flute.
  */
 export const stockSheetBoardSpec = (input: {
@@ -50,9 +44,8 @@ export const stockSheetBoardSpec = (input: {
 };
 
 /**
- * The book's price breaks for `spec`, in the book's own currency. Tiers the book cannot price
- * the board in are left out; an order under the lowest tier takes the lowest tier's price, as
- * quotes do. Empty when the book does not sell the board.
+ * In the book's own currency. Tiers it cannot price the board in are left out; an order under the
+ * lowest takes the lowest's price, as quotes do. Empty when the book does not sell the board.
  */
 export const bookPriceBands = (
   pricer: BoardPricer,

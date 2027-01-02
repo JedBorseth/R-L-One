@@ -1,11 +1,10 @@
-import { useAtomSet, useAtomValue } from "@effect/atom-react";
+import { useAtomValue } from "@effect/atom-react";
 import type { IsoDate, PriceIncrease, PriceIncreaseRounding } from "@rl-one/domain";
-import * as Exit from "effect/Exit";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
 import { useState } from "react";
 import { toast } from "sonner";
 import { useSavingDialog } from "@/components/confirm";
-import { DialogButtons, DialogHead } from "@/components/dialog-parts";
+import { DialogButtons, DialogFor, DialogHead } from "@/components/dialog-parts";
 import {
   CheckChip,
   ChipRow,
@@ -15,50 +14,43 @@ import {
   SelectInput,
 } from "@/components/quotes/fields";
 import { Button } from "@/components/ui/button";
-import { Dialog, DialogContent } from "@/components/ui/dialog";
-import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
-import { describeExit } from "@/lib/errors";
 import { addDays, todayIso } from "@/lib/format";
+import { useSave } from "@/lib/use-save";
 import {
   priceBooksForIncreasesAtom,
   priceIncreasesKey,
   savePriceIncreaseMutation,
   seenDraft,
 } from "@/rpc/price-increases";
-import { LabelledField, pctText, roundingOptions } from "./increase-meta";
+import { LabelledField, LabelledInput, roundingOptions } from "./increase-meta";
+import { pctText } from "./letter-wording";
 
-/** Percentages outside this are a typo (the server refuses them too). */
+/** Outside this is a typo; the server refuses it too. */
 const pctOk = (pct: number | null): pct is number => pct !== null && pct > -50 && pct <= 100;
 
-/**
- * Create or edit a supplier increase: a % on one board price book, or a record of an
- * increase the supplier's list already has. Applying it is a separate step.
- */
+const useIncreaseSave = () => {
+  const save = useSave(savePriceIncreaseMutation, [priceIncreasesKey]);
+  useSavingDialog(save.busy);
+  return save;
+};
+
+/** A % on one board price book, or a record of an increase its list already has. */
 export function SupplierIncreaseDialog({
   open,
   onOpenChange,
-  increase,
-  onSaved,
+  ...form
 }: {
   readonly open: boolean;
   readonly onOpenChange: (open: boolean) => void;
-  /** Edit this draft; omit to create. */
   readonly increase?: PriceIncrease | undefined;
   readonly onSaved?: ((saved: PriceIncrease) => void) | undefined;
 }) {
+  const close = () => onOpenChange(false);
   return (
-    <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="sm:max-w-lg">
-        {open && (
-          <SupplierIncreaseForm
-            increase={increase}
-            onClose={() => onOpenChange(false)}
-            onSaved={onSaved}
-          />
-        )}
-      </DialogContent>
-    </Dialog>
+    <DialogFor on={open || null} onClose={close} className="sm:max-w-lg">
+      {() => <SupplierIncreaseForm {...form} onClose={close} />}
+    </DialogFor>
   );
 }
 
@@ -67,14 +59,14 @@ function SupplierIncreaseForm({
   onClose,
   onSaved,
 }: {
-  readonly increase: PriceIncrease | undefined;
+  readonly increase?: PriceIncrease | undefined;
   readonly onClose: () => void;
-  readonly onSaved: ((saved: PriceIncrease) => void) | undefined;
+  readonly onSaved?: ((saved: PriceIncrease) => void) | undefined;
 }) {
   const booksResult = useAtomValue(priceBooksForIncreasesAtom);
   const books = AsyncResult.isSuccess(booksResult) ? booksResult.value : [];
-  const save = useAtomSet(savePriceIncreaseMutation, { mode: "promiseExit" });
-  // The increase as this form opened with it: a save over somebody else's is refused.
+  const save = useIncreaseSave();
+  // A save over somebody else's is refused.
   const [opened] = useState(increase);
   const [bookCode, setBookCode] = useState(increase?.bookCode ?? "");
   const [pct, setPct] = useState<number | null>(increase?.defaultPct ?? null);
@@ -85,46 +77,33 @@ function SupplierIncreaseForm({
   const [rounding, setRounding] = useState<PriceIncreaseRounding>(increase?.rounding ?? "none");
   const [name, setName] = useState(increase?.name ?? "");
   const [notes, setNotes] = useState(increase?.notes ?? "");
-  const [busy, setBusy] = useState(false);
-  useSavingDialog(busy);
-  const [error, setError] = useState<string | null>(null);
 
   const book = books.find((b) => b.code === bookCode);
   const grades = book?.body.grades ?? [];
   const someGrades = gradeIds.length > 0;
-  const toggleGrade = (id: string, on: boolean) =>
-    setGradeIds(on ? [...gradeIds, id] : gradeIds.filter((g) => g !== id));
+  const raisesSetup = includeSetup && !recordOnly && !someGrades;
   const autoName = book && pctOk(pct) ? `${book.name} ${pctText(pct)}` : "";
   const valid = bookCode !== "" && pctOk(pct) && pct !== 0 && effectiveDate !== "";
 
   const submit = async () => {
-    if (!valid || pct === null) return;
-    setBusy(true);
-    setError(null);
-    const exit = await save({
-      payload: {
-        ...(opened ? { id: opened.id, seen: seenDraft(opened) } : {}),
-        kind: "supplier",
-        name: name.trim() || autoName || "Supplier increase",
-        effectiveDate: effectiveDate as IsoDate,
-        defaultPct: pct,
-        bookCode,
-        recordOnly,
-        includeSetup: recordOnly || someGrades ? false : includeSetup,
-        gradeIds: recordOnly ? [] : gradeIds,
-        rounding: recordOnly ? "none" : rounding,
-        notes: notes.trim(),
-      },
-      reactivityKeys: [priceIncreasesKey],
+    if (!valid) return;
+    const saved = await save.run({
+      ...(opened ? { id: opened.id, seen: seenDraft(opened) } : {}),
+      kind: "supplier",
+      name: name.trim() || autoName || "Supplier increase",
+      effectiveDate: effectiveDate as IsoDate,
+      defaultPct: pct,
+      bookCode,
+      recordOnly,
+      includeSetup: raisesSetup,
+      gradeIds: recordOnly ? [] : gradeIds,
+      rounding: recordOnly ? "none" : rounding,
+      notes: notes.trim(),
     });
-    setBusy(false);
-    if (Exit.isSuccess(exit)) {
-      toast.success(increase ? "Supplier increase saved" : "Supplier increase created");
-      onClose();
-      onSaved?.(exit.value);
-    } else {
-      setError(describeExit(exit));
-    }
+    if (!saved) return;
+    toast.success(increase ? "Supplier increase saved" : "Supplier increase created");
+    onClose();
+    onSaved?.(saved.value);
   };
 
   return (
@@ -151,31 +130,26 @@ function SupplierIncreaseForm({
                   : "No active price books",
             },
             ...books.map((b) => ({ value: b.code, label: `${b.name} (${b.code}, ${b.currency})` })),
-            ...(bookCode !== "" && !books.some((b) => b.code === bookCode)
+            ...(bookCode !== "" && !book
               ? [{ value: bookCode, label: `${bookCode} (inactive)` }]
               : []),
           ]}
         />
         <FieldGrid cols={2}>
           <NumberInput label="Increase" value={pct} onChange={setPct} suffix="%" allowBlank />
-          <LabelledField label="Effective date">
-            {(id) => (
-              <Input
-                id={id}
-                type="date"
-                className="h-9"
-                value={effectiveDate}
-                onChange={(e) => setEffectiveDate(e.target.value)}
-              />
-            )}
-          </LabelledField>
+          <LabelledInput
+            label="Effective date"
+            type="date"
+            value={effectiveDate}
+            onValue={setEffectiveDate}
+          />
         </FieldGrid>
         <ChipRow>
           <CheckChip checked={recordOnly} onChange={setRecordOnly}>
             Already in the price list (record only)
           </CheckChip>
           <CheckChip
-            checked={includeSetup && !recordOnly && !someGrades}
+            checked={raisesSetup}
             onChange={setIncludeSetup}
             disabled={recordOnly || someGrades}
             title={someGrades ? "Set-up charges belong to the whole book" : undefined}
@@ -202,13 +176,15 @@ function SupplierIncreaseForm({
             </legend>
             <div className="max-h-40 overflow-y-auto">
               <ChipRow>
-                {grades.map((g) => (
+                {grades.map(({ id, label }) => (
                   <CheckChip
-                    key={g.id}
-                    checked={gradeIds.includes(g.id)}
-                    onChange={(on) => toggleGrade(g.id, on)}
+                    key={id}
+                    checked={gradeIds.includes(id)}
+                    onChange={(on) =>
+                      setGradeIds(on ? [...gradeIds, id] : gradeIds.filter((g) => g !== id))
+                    }
                   >
-                    {g.label}
+                    {label}
                   </CheckChip>
                 ))}
               </ChipRow>
@@ -232,17 +208,12 @@ function SupplierIncreaseForm({
             That percentage looks wrong; enter a number like 8.95.
           </p>
         )}
-        <LabelledField label="Name">
-          {(id) => (
-            <Input
-              id={id}
-              className="h-9"
-              value={name}
-              placeholder={autoName || "e.g. Mill increase November 2026"}
-              onChange={(e) => setName(e.target.value)}
-            />
-          )}
-        </LabelledField>
+        <LabelledInput
+          label="Name"
+          value={name}
+          placeholder={autoName || "e.g. Mill increase November 2026"}
+          onValue={setName}
+        />
         <LabelledField label="Note">
           {(id) => (
             <Textarea
@@ -254,21 +225,20 @@ function SupplierIncreaseForm({
             />
           )}
         </LabelledField>
-        {error && <p className="text-critical-ink text-sm">{error}</p>}
+        {save.error && <p className="text-critical-ink text-sm">{save.error}</p>}
       </div>
       <DialogButtons
         quiet
         onCancel={onClose}
-        locked={busy}
-        save={busy ? "Saving…" : increase ? "Save" : "Create draft"}
-        disabled={!valid || busy}
+        locked={save.busy}
+        save={save.busy ? "Saving…" : increase ? "Save" : "Create draft"}
+        disabled={!valid || save.busy}
         onSave={submit}
       />
     </>
   );
 }
 
-/** Start a customer increase: its name, effective date and default %. Customers come next. */
 export function NewCustomerIncreaseDialog({
   open,
   onOpenChange,
@@ -278,14 +248,11 @@ export function NewCustomerIncreaseDialog({
   readonly onOpenChange: (open: boolean) => void;
   readonly onCreated: (created: PriceIncrease) => void;
 }) {
+  const close = () => onOpenChange(false);
   return (
-    <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="sm:max-w-md">
-        {open && (
-          <NewCustomerIncreaseForm onClose={() => onOpenChange(false)} onCreated={onCreated} />
-        )}
-      </DialogContent>
-    </Dialog>
+    <DialogFor on={open || null} onClose={close} className="sm:max-w-md">
+      {() => <NewCustomerIncreaseForm onClose={close} onCreated={onCreated} />}
+    </DialogFor>
   );
 }
 
@@ -296,39 +263,27 @@ function NewCustomerIncreaseForm({
   readonly onClose: () => void;
   readonly onCreated: (created: PriceIncrease) => void;
 }) {
-  const save = useAtomSet(savePriceIncreaseMutation, { mode: "promiseExit" });
+  const save = useIncreaseSave();
   const today = todayIso();
   const [name, setName] = useState(`${today.slice(0, 4)} general increase`);
   const [effectiveDate, setEffectiveDate] = useState(addDays(today, 30));
   const [pct, setPct] = useState<number | null>(null);
   const [recordOnly, setRecordOnly] = useState(false);
-  const [busy, setBusy] = useState(false);
-  useSavingDialog(busy);
-  const [error, setError] = useState<string | null>(null);
   const valid = name.trim() !== "" && effectiveDate !== "" && pctOk(pct);
 
   const submit = async () => {
-    if (!valid || pct === null) return;
-    setBusy(true);
-    setError(null);
-    const exit = await save({
-      payload: {
-        kind: "customer",
-        name: name.trim(),
-        effectiveDate: effectiveDate as IsoDate,
-        defaultPct: pct,
-        recordOnly,
-        customers: [],
-      },
-      reactivityKeys: [priceIncreasesKey],
+    if (!valid) return;
+    const saved = await save.run({
+      kind: "customer",
+      name: name.trim(),
+      effectiveDate: effectiveDate as IsoDate,
+      defaultPct: pct,
+      recordOnly,
+      customers: [],
     });
-    setBusy(false);
-    if (Exit.isSuccess(exit)) {
-      onClose();
-      onCreated(exit.value);
-    } else {
-      setError(describeExit(exit));
-    }
+    if (!saved) return;
+    onClose();
+    onCreated(saved.value);
   };
 
   return (
@@ -338,23 +293,14 @@ function NewCustomerIncreaseForm({
         with a reason.
       </DialogHead>
       <div className="space-y-4">
-        <LabelledField label="Name">
-          {(id) => (
-            <Input id={id} className="h-9" value={name} onChange={(e) => setName(e.target.value)} />
-          )}
-        </LabelledField>
+        <LabelledInput label="Name" value={name} onValue={setName} />
         <FieldGrid cols={2}>
-          <LabelledField label="Effective date">
-            {(id) => (
-              <Input
-                id={id}
-                type="date"
-                className="h-9"
-                value={effectiveDate}
-                onChange={(e) => setEffectiveDate(e.target.value)}
-              />
-            )}
-          </LabelledField>
+          <LabelledInput
+            label="Effective date"
+            type="date"
+            value={effectiveDate}
+            onValue={setEffectiveDate}
+          />
           <NumberInput
             label="Default increase"
             value={pct}
@@ -375,14 +321,14 @@ function NewCustomerIncreaseForm({
             increase since.
           </QuoteHint>
         )}
-        {error && <p className="text-critical-ink text-sm">{error}</p>}
+        {save.error && <p className="text-critical-ink text-sm">{save.error}</p>}
       </div>
       <DialogButtons
         quiet
         onCancel={onClose}
-        locked={busy}
-        save={busy ? "Creating…" : "Create draft"}
-        disabled={!valid || busy}
+        locked={save.busy}
+        save={save.busy ? "Creating…" : "Create draft"}
+        disabled={!valid || save.busy}
         onSave={submit}
       />
     </>

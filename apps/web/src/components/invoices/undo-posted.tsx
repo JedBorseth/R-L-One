@@ -22,7 +22,6 @@ export function UndoPostedButton({
   size = "default",
   undo,
 }: {
-  /** "invoice 500123", as the dialog names it. */
   readonly document: string;
   readonly size?: "default" | "sm";
   readonly undo: (reason: string) => Promise<string | null>;
@@ -33,18 +32,12 @@ export function UndoPostedButton({
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const run = async () => {
-    if (reason.trim() === "") {
-      setError("Say why the posting is undone.");
-      return;
-    }
+    if (reason.trim() === "") return setError("Say why the posting is undone.");
     setBusy(true);
     setError(null);
     const problem = await undo(reason.trim());
     setBusy(false);
-    if (problem !== null) {
-      setError(problem);
-      return;
-    }
+    if (problem !== null) return setError(problem);
     toast.success(`Posting of ${document} undone`);
     setReason("");
     setOpen(false);
@@ -86,7 +79,6 @@ export function UndoPostedButton({
   );
 }
 
-/** "Undo posting" on a posted sales invoice or credit note, for staff who may post. */
 export function UndoInvoicePosted({
   invoice,
   size = "default",

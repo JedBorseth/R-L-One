@@ -4,6 +4,7 @@ import * as Schema from "effect/Schema";
 import type * as SqlClient from "effect/sql/SqlClient";
 import { DEPOSIT_LEFT, DEPOSIT_LEFT_TAX } from "../shared/DepositValue.ts";
 import { rowsOf } from "../shared/rows.ts";
+import { given } from "../shared/sqlParts.ts";
 import type { InvoiceLineInput } from "./InvoiceStore.ts";
 
 const cents = (value: number) => Math.round(value * 100);
@@ -25,10 +26,9 @@ const readDeposits = rowsOf({
 const readNext = rowsOf({ lineNo: Schema.Int });
 
 /**
- * Takes the deposits of the orders a pending invoice bills off it, a line each, oldest deposit
- * first: what is left of each, up to what the invoice bills for that order. Lines it put there
- * before are worked out again, so it runs after anything that changes what a pending invoice
- * bills. A deposit since moved to another order keeps what this invoice had of it, no more.
+ * Takes the deposits of the orders a pending invoice bills off it, a line each, oldest first, up to
+ * what it bills for that order. Lines it put there before are worked out again. A deposit since
+ * moved to another order keeps what this invoice had of it, no more.
  */
 export const applyDeposits = Effect.fn("applyDeposits")(function* (
   sql: SqlClient.SqlClient,
@@ -53,30 +53,18 @@ export const applyDeposits = Effect.fn("applyDeposits")(function* (
   `.pipe(readBilled);
   if (billed.length === 0 && taken.length === 0) return;
 
-  // Locked first, then read in a statement of its own, which sees what an invoice committed
-  // meanwhile took off them.
+  // Locked first, then read in a statement of its own, which sees what another invoice took off
+  // meanwhile.
   const held = yield* sql`
     SELECT d.id FROM invoices d
     WHERE d.status <> 'void' AND d.deposit_order_no IS NOT NULL
       AND d.currency_code = (SELECT currency_code FROM invoices WHERE id = ${invoiceId})
-      AND ${sql.or([
-        ...(billed.length > 0
-          ? [
-              sql.in(
-                "d.deposit_order_no",
-                billed.map((o) => o.orderNo),
-              ),
-            ]
-          : []),
-        ...(taken.length > 0
-          ? [
-              sql.in(
-                "d.id",
-                taken.map((t) => t.depositId),
-              ),
-            ]
-          : []),
-      ])}
+      AND ${sql.or(
+        given(
+          billed.length > 0 && sql`d.deposit_order_no IN ${sql.in(billed.map((o) => o.orderNo))}`,
+          taken.length > 0 && sql`d.id IN ${sql.in(taken.map((t) => t.depositId))}`,
+        ),
+      )}
     ORDER BY d.id
     FOR UPDATE
   `.pipe(readIds);
@@ -138,8 +126,8 @@ export const applyDeposits = Effect.fn("applyDeposits")(function* (
         costPrice: 0,
         isCharge: true,
         chargeFor: "deposits",
-        // The account the deposit went to, whatever Setup says by now, so it comes back to nothing.
-        ...(deposit.incomeAccount === null ? {} : { incomeAccount: deposit.incomeAccount }),
+        // The deposit's own, whatever Setup says by now, so it comes back to nothing.
+        incomeAccount: deposit.incomeAccount,
       });
     }
   }

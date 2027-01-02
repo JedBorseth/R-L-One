@@ -1,6 +1,4 @@
-import { useAtomSet } from "@effect/atom-react";
 import type { InvoiceDetail } from "@rl-one/domain";
-import * as Exit from "effect/Exit";
 import { Link2Icon, Loader2Icon } from "lucide-react";
 import { useId, useState } from "react";
 import { toast } from "sonner";
@@ -13,7 +11,7 @@ import { Dialog, DialogContent, DialogFooter } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { useAccess } from "@/lib/access";
-import { describeExit } from "@/lib/errors";
+import { useSave } from "@/lib/use-save";
 import { invoicesKey, setCreditReplacementMutation } from "@/rpc/invoices";
 
 /** "Replaced by" on a credit note: the invoice raised in place of the one it credits. */
@@ -56,34 +54,22 @@ function ReplacementBody({
   readonly onClose: () => void;
 }) {
   const id = useId();
-  const save = useAtomSet(setCreditReplacementMutation, { mode: "promiseExit" });
+  const save = useSave(setCreditReplacementMutation, [invoicesKey]);
   const current = invoice.replacementInvoiceNo;
   const [number, setNumber] = useState(current === null ? "" : String(current));
   // Told apart from a mistyped number: saving another customer's invoice takes this tick.
   const [otherCustomer, setOtherCustomer] = useState(false);
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<string | null>(null);
 
   const run = async (replacementInvoiceNo: number | null) => {
     if (replacementInvoiceNo !== null && !/^\d+$/.test(number.trim())) {
-      setError("Enter the invoice number.");
-      return;
+      return save.refuse("Enter the invoice number.");
     }
-    setBusy(true);
-    setError(null);
-    const exit = await save({
-      payload: {
-        creditNoteNo: invoice.invoiceNo,
-        replacementInvoiceNo,
-        ...(otherCustomer ? { otherCustomer: true } : {}),
-      },
-      reactivityKeys: [invoicesKey],
+    const saved = await save.run({
+      creditNoteNo: invoice.invoiceNo,
+      replacementInvoiceNo,
+      ...(otherCustomer ? { otherCustomer: true } : {}),
     });
-    setBusy(false);
-    if (Exit.isFailure(exit)) {
-      setError(describeExit(exit));
-      return;
-    }
+    if (!saved) return;
     toast.success(
       replacementInvoiceNo === null
         ? `Credit note ${invoice.invoiceNo} names no replacement now`
@@ -109,7 +95,7 @@ function ReplacementBody({
           value={number}
           onChange={(e) => {
             setNumber(e.target.value);
-            setError(null);
+            save.refuse(null);
           }}
         />
       </Labelled>
@@ -119,7 +105,7 @@ function ReplacementBody({
           checked={otherCustomer}
           onCheckedChange={(checked) => {
             setOtherCustomer(checked === true);
-            setError(null);
+            save.refuse(null);
           }}
           className="mt-0.5"
         />
@@ -130,23 +116,23 @@ function ReplacementBody({
           </p>
         </div>
       </div>
-      <Refusal message={error} />
+      <Refusal message={save.error} />
       <DialogFooter>
         {current !== null && (
           <Button
             variant="ghost"
             className="mr-auto"
             onClick={() => void run(null)}
-            disabled={busy}
+            disabled={save.busy}
           >
             Take it off
           </Button>
         )}
-        <Button variant="outline" onClick={onClose} disabled={busy}>
+        <Button variant="outline" onClick={onClose} disabled={save.busy}>
           Cancel
         </Button>
-        <Button type="submit" disabled={busy}>
-          {busy && <Loader2Icon className="animate-spin" />}
+        <Button type="submit" disabled={save.busy}>
+          {save.busy && <Loader2Icon className="animate-spin" />}
           Save
         </Button>
       </DialogFooter>

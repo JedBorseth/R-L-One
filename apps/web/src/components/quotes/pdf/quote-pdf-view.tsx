@@ -5,7 +5,6 @@ import { DownloadIcon, PencilLineIcon } from "lucide-react";
 import { type ReactNode, type RefObject, useId, useRef, useState } from "react";
 import { DocumentSkeleton, PrintButton, PrintShell } from "@/components/print/print-page";
 import { MarkSentButton, useDraftsToMark } from "@/components/quotes/mark-sent-button";
-
 import { QUOTE_TERMS_ANCHOR } from "@/components/quotes/quote-terms";
 import { quoteFileName } from "@/components/quotes/workflow/print-rules";
 import { Button } from "@/components/ui/button";

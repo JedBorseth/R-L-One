@@ -3481,7 +3481,7 @@ layer(TestLayer)("quote RPCs", (it) => {
     },
   );
 
-  it.effect("opens with every version, send and the next follow-up, in one or two statements", () =>
+  it.effect("opens with every version, send and the next follow-up, in one statement", () =>
     Effect.gen(function* () {
       const customerCode = yield* fixtures.customer();
       const first = yield* rpc.createQuote({ quoteType: "custom", customerCode });
@@ -3590,8 +3590,8 @@ layer(TestLayer)("quote RPCs", (it) => {
       });
 
       // The database is a long trip from the Worker, and this read runs on every open and
-      // save: one statement, and once sent a second for the customer's price increases.
-      expect(statements).toHaveLength(2);
+      // save: one statement.
+      expect(statements).toHaveLength(1);
       const draft = yield* openCounting(third.quoteNo);
       expect(draft.statements).toHaveLength(1);
       expect(draft.quote).toMatchObject({ sends: [], followUp: null });

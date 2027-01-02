@@ -8,7 +8,6 @@ import {
 } from "@rl-one/domain";
 import { taxCodeAttributes } from "./tax-codes";
 
-/** A line as a form has it, in dollars. */
 export interface DocumentLine {
   /** NaN while a box it comes from can't be read. */
   readonly goods: number;
@@ -54,9 +53,6 @@ export const documentTotals = (
     tax: dollars(taxes.reduce((sum, tax) => sum + tax, 0)),
   };
 };
-
-/** A money total for display: null, a dash, while it can't be worked out. */
-export const known = (value: number) => (Number.isNaN(value) ? null : value);
 
 /**
  * What a line bills at another quantity or price, as the server works it out (`priced_value`): a
