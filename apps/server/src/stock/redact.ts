@@ -1,5 +1,8 @@
 import {
   CurrentUser,
+  Ink,
+  InkOrderLine,
+  InkOrderProposal,
   RetainedPallet,
   StockMovement,
   StockPallet,
@@ -82,3 +85,11 @@ export const blankCountResult = (result: StocktakeCountResult) =>
 
 export const blankRetainedPallet = (pallet: RetainedPallet) =>
   new RetainedPallet({ ...pallet, unitCost: 0, value: 0 });
+
+export const blankInk = (ink: Ink) => new Ink({ ...ink, price: null });
+
+export const blankInkOrder = (order: InkOrderProposal) =>
+  new InkOrderProposal({
+    ...order,
+    lines: order.lines.map((line) => new InkOrderLine({ ...line, price: null })),
+  });

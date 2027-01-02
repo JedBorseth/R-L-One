@@ -8,7 +8,6 @@ import {
   InkOrderJob,
   InkOrderLine,
   InkOrderProposal,
-  type IsoDate,
   inkToOrderQty,
   JobInk,
   JobInks,
@@ -17,7 +16,6 @@ import {
   PlateInks,
   type RaiseInkOrderInput,
   type SetPlateInksInput,
-  UnknownReference,
   type UpsertInkInput,
   unitCount,
 } from "@rl-one/domain";
@@ -25,8 +23,11 @@ import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as Schema from "effect/Schema";
+import * as Struct from "effect/Struct";
 import * as SqlClient from "effect/sql/SqlClient";
+import { columnsOf } from "../customers/sqlHelpers.ts";
 import { PurchasingRepo } from "../purchasing/PurchasingRepo.ts";
+import { given, requireAccount } from "../purchasing/sqlParts.ts";
 import { actorId } from "../shared/Actor.ts";
 import { References } from "../shared/References.ts";
 import { invalid, invalidState, notFound } from "../shared/refusals.ts";
@@ -51,110 +52,35 @@ import { checkUnitChange } from "./unitChange.ts";
  * row, so stock, goods in, stocktakes and the valuation treat it as any stocked part.
  */
 
-const InkRow = Schema.Struct({
-  partId: Schema.Int,
-  partNo: Schema.String,
-  colour: Schema.String,
-  inkType: Schema.Literals(["stock", "customer"]),
-  customerCode: Schema.NullOr(Schema.String),
-  customerName: Schema.NullOr(Schema.String),
-  supplierCode: Schema.NullOr(Schema.String),
-  supplierName: Schema.NullOr(Schema.String),
-  price: Schema.NullOr(Schema.Number),
-  priceUnitCode: Schema.NullOr(Schema.String),
-  supplierRef: Schema.String,
-  unitCode: Schema.String,
-  pailSize: Schema.Number,
-  minStock: Schema.Number,
-  reorderLevel: Schema.Number,
-  jobQty: Schema.Number,
-  orderQty: Schema.Number,
-  physical: Schema.Number,
-  free: Schema.Number,
-  onOrder: Schema.Number,
-  usedLast90: Schema.Number,
-  jobs: Schema.Int,
-  demand: Schema.Number,
-  plates: Schema.Array(Schema.String),
-  belowMin: Schema.Boolean,
-  shortForJobs: Schema.Boolean,
-  waitingForOrder: Schema.Boolean,
-  active: Schema.Boolean,
-  lastCountedAt: Schema.NullOr(Schema.Date),
-  lastCountedByName: Schema.NullOr(Schema.String),
-});
-type InkRow = typeof InkRow.Type;
-const readInks = rowsAs(InkRow);
-
+const readInks = rowsAs(Ink);
 const readIds = rowsOf({ id: Schema.Int });
-const readCodes = rowsOf({ code: Schema.String });
-const PlateRow = Schema.Struct({
+const readPlates = rowsOf({
   id: Schema.Int,
   kind: Schema.String,
   number: Schema.String,
   colours: Schema.Array(Schema.String),
 });
-const readPlates = rowsAs(PlateRow);
-const LinkRow = Schema.Struct({
-  colour: Schema.String,
-  partId: Schema.Int,
-  partNo: Schema.String,
-  inkColour: Schema.String,
-  inkType: Schema.Literals(["stock", "customer"]),
-  unitCode: Schema.String,
-});
-const readLinks = rowsAs(LinkRow);
-const JobPlateRow = Schema.Struct({
-  woNo: Schema.Int,
+const readLinks = rowsAs(PlateInk);
+const readJobPlates = rowsOf({
   printRef: Schema.NullOr(Schema.String),
   toolingId: Schema.NullOr(Schema.Int),
   plateNumber: Schema.NullOr(Schema.String),
   colours: Schema.NullOr(Schema.Array(Schema.String)),
 });
-const readJobPlates = rowsAs(JobPlateRow);
-const JobInkRow = Schema.Struct({
-  partId: Schema.Int,
-  partNo: Schema.String,
-  colour: Schema.String,
-  plateColour: Schema.String,
-  inkType: Schema.Literals(["stock", "customer"]),
-  unitCode: Schema.String,
-  free: Schema.Number,
-  onOrder: Schema.Number,
-  jobQty: Schema.Number,
-  bookedQty: Schema.Number,
+const readJobInks = rowsOf({
+  ...Struct.omit(JobInk.fields, ["state"]),
   shortForJobs: Schema.Boolean,
   waitingForOrder: Schema.Boolean,
-  poNo: Schema.NullOr(Schema.Int),
-  dueOn: Schema.NullOr(Schema.String),
 });
-const readJobInks = rowsAs(JobInkRow);
-const OrderJobRow = Schema.Struct({
-  partId: Schema.Int,
-  woNo: Schema.Int,
-  customerName: Schema.NullOr(Schema.String),
-  partNo: Schema.String,
-  dueOn: Schema.String,
-  runOn: Schema.NullOr(Schema.String),
-});
-const readOrderJobs = rowsAs(OrderJobRow);
-const PartRow = Schema.Struct({
-  partId: Schema.Int,
-  partNo: Schema.String,
-  unitCode: Schema.String,
-  colour: Schema.String,
-});
-const readParts = rowsAs(PartRow);
-const CountPalletRow = Schema.Struct({
+const readOrderJobs = rowsOf({ ...InkOrderJob.fields, partId: Schema.Int });
+const readParts = rowsOf(Struct.pick(Ink.fields, ["partId", "partNo", "unitCode", "colour"]));
+const readCountPallets = rowsOf({
   id: Schema.Int,
   quantity: Schema.Number,
   unitCost: Schema.Number,
   held: Schema.Boolean,
   createdAt: Schema.Date,
 });
-const readCountPallets = rowsAs(CountPalletRow);
-const readCosts = rowsOf({ cost: Schema.Number });
-
 /** A pallet quantity: two places, as the ledger keeps it. */
 const round2 = (n: number) => Math.round(n * 100) / 100;
 /** "40", "12.5": an amount for a count's reason. */
@@ -193,9 +119,6 @@ const INK_SELECT = `
     WHERE ic.part_id = i.part_id ORDER BY ic.counted_at DESC, ic.id DESC LIMIT 1
   ) lc ON true`;
 
-const toInk = (row: InkRow, showCosts: boolean) =>
-  new Ink({ ...row, price: showCosts ? row.price : null });
-
 const sortInks = `ORDER BY (i.ink_type = 'customer'), lower(i.colour), ip.part_no`;
 
 /** "INK " and the colour, in capitals, as a part number (at most 30 characters). */
@@ -215,56 +138,59 @@ export class InkRepo extends Context.Service<InkRepo>()("rl-one/stock/InkRepo", 
     const purchasing = yield* PurchasingRepo;
     const ledger = yield* StockLedger;
 
-    const list = Effect.fn("InkRepo.list")(function* (
-      input: ListInksQuery & { readonly showCosts: boolean },
-    ) {
-      const where = [
-        ...(input.includeInactive ? [] : [sql`ip.active`]),
-        ...(input.inkType ? [sql`i.ink_type = ${input.inkType}`] : []),
-      ];
-      const rows = yield* sql`
-          ${sql.literal(INK_SELECT)} WHERE ${sql.and(where)} ${sql.literal(sortInks)}
+    const list = (input: ListInksQuery) =>
+      sql`
+          ${sql.literal(INK_SELECT)}
+          WHERE ${sql.and(
+            given(
+              !input.includeInactive && sql`ip.active`,
+              input.inkType && sql`i.ink_type = ${input.inkType}`,
+            ),
+          )} ${sql.literal(sortInks)}
         `.pipe(readInks);
-      return rows.map((r) => toInk(r, input.showCosts));
-    });
 
-    const inkById = (partId: number, showCosts: boolean) =>
+    const inkById = (partId: number) =>
       sql`${sql.literal(INK_SELECT)} WHERE i.part_id = ${partId}`.pipe(
         readInks,
-        Effect.flatMap(([row]) =>
-          row ? Effect.succeed(toInk(row, showCosts)) : Effect.fail(notFound("Ink", partId)),
+        Effect.flatMap(([ink]) =>
+          ink ? Effect.succeed(ink) : Effect.fail(notFound("Ink", partId)),
         ),
       );
-
-    const checkAccount = Effect.fn("InkRepo.checkAccount")(function* (
-      field: "customerCode" | "supplierCode",
-      code: string,
-    ) {
-      const rows = yield* (
-        field === "customerCode"
-          ? sql`SELECT code FROM customers WHERE code = ${code}`
-          : sql`SELECT code FROM suppliers WHERE code = ${code}`
-      ).pipe(readCodes);
-      if (rows.length === 0) return yield* new UnknownReference({ field, value: code });
-    });
-
     const upsert = Effect.fn("InkRepo.upsert")(function* (
-      input: UpsertInkInput & { readonly showCosts: boolean },
+      input: UpsertInkInput,
+      /** They may see costs, and so set a price. */
+      mayPrice: boolean,
     ) {
       const colour = input.colour.trim();
       const isStock = input.inkType === "stock";
       if (isStock && input.customerCode) {
         return yield* invalid("Stock ink is kept for any job: only customer ink names a customer");
       }
-      if (input.price !== undefined && !input.showCosts) {
+      if (input.price !== undefined && !mayPrice) {
         return yield* invalid("Only staff who can see costs can set an ink's price");
       }
-      if (input.customerCode) yield* checkAccount("customerCode", input.customerCode);
-      if (input.supplierCode) yield* checkAccount("supplierCode", input.supplierCode);
-      if (input.unitCode !== undefined) {
-        yield* references.check("unitCode", "unit", input.unitCode);
-      }
+      yield* requireAccount(sql, "customerCode", input.customerCode);
+      yield* requireAccount(sql, "supplierCode", input.supplierCode);
+      yield* references.check("unitCode", "unit", input.unitCode);
 
+      const unitCode =
+        input.unitCode ?? (input.partId === undefined ? DEFAULT_INK_UNIT : undefined);
+      const part = columnsOf({
+        description: colour,
+        unitCode,
+        minStock: isStock ? input.minStock : 0,
+        reorderLevel: input.reorderLevel,
+        active: input.active,
+      });
+      const ink = columnsOf({
+        inkType: input.inkType,
+        colour,
+        customerCode: isStock ? null : input.customerCode,
+        supplierCode: input.supplierCode,
+        jobQty: input.jobQty,
+        orderQty: input.orderQty,
+        pailSize: input.pailSize,
+      });
       let partId = input.partId;
       if (partId === undefined) {
         const partNo = (input.partNo?.trim() || inkPartNo(colour)).slice(0, 30);
@@ -272,30 +198,16 @@ export class InkRepo extends Context.Service<InkRepo>()("rl-one/stock/InkRepo", 
               SELECT id FROM parts WHERE upper(part_no) = upper(${partNo})
             `.pipe(readIds);
         if (clash) return yield* new AlreadyExists({ entity: "Part", key: partNo });
-        const unitCode = input.unitCode ?? DEFAULT_INK_UNIT;
         const [made] = yield* sql`
-              INSERT INTO parts ${sql.insert({
-                part_no: partNo,
-                kind: "other",
-                description: colour,
-                unit_code: unitCode,
-                min_stock: isStock ? (input.minStock ?? 0) : 0,
-                reorder_level: input.reorderLevel ?? 0,
-                active: input.active ?? true,
-              })}
+              INSERT INTO parts ${sql.insert({ ...part, part_no: partNo, kind: "other" })}
               RETURNING id
             `.pipe(readIds);
         partId = made!.id;
         yield* sql`
               INSERT INTO ink_parts ${sql.insert({
+                pail_size: defaultPailSize(unitCode!),
+                ...ink,
                 part_id: partId,
-                ink_type: input.inkType,
-                colour,
-                customer_code: isStock ? null : (input.customerCode ?? null),
-                supplier_code: input.supplierCode ?? null,
-                job_qty: input.jobQty ?? 0,
-                order_qty: input.orderQty ?? 0,
-                pail_size: input.pailSize ?? defaultPailSize(unitCode),
               })}
             `;
       } else {
@@ -308,64 +220,36 @@ export class InkRepo extends Context.Service<InkRepo>()("rl-one/stock/InkRepo", 
           return yield* invalid("An ink's part number is set when it is added");
         }
         if (input.unitCode !== undefined) yield* checkUnitChange(sql, partId, input.unitCode);
-        const partChanges = {
-          description: colour,
-          ...(input.unitCode === undefined ? {} : { unit_code: input.unitCode }),
-          ...(isStock
-            ? input.minStock === undefined
-              ? {}
-              : { min_stock: input.minStock }
-            : { min_stock: 0 }),
-          ...(input.reorderLevel === undefined ? {} : { reorder_level: input.reorderLevel }),
-          ...(input.active === undefined ? {} : { active: input.active }),
-        };
-        yield* sql`UPDATE parts SET ${sql.update(partChanges)} WHERE id = ${partId}`;
-        const inkChanges = {
-          ink_type: input.inkType,
-          colour,
-          ...(isStock
-            ? { customer_code: null }
-            : input.customerCode === undefined
-              ? {}
-              : { customer_code: input.customerCode }),
-          ...(input.supplierCode === undefined ? {} : { supplier_code: input.supplierCode }),
-          ...(input.jobQty === undefined ? {} : { job_qty: input.jobQty }),
-          ...(input.orderQty === undefined ? {} : { order_qty: input.orderQty }),
-          ...(input.pailSize === undefined ? {} : { pail_size: input.pailSize }),
-        };
+        yield* sql`UPDATE parts SET ${sql.update(part)} WHERE id = ${partId}`;
         yield* sql`
-              UPDATE ink_parts SET ${sql.update(inkChanges)}, updated_at = now()
-              WHERE part_id = ${partId}
+              UPDATE ink_parts SET ${sql.update(ink)}, updated_at = now() WHERE part_id = ${partId}
             `;
       }
-
       // The price on file, per the ink's own unit, for its supplier.
       if (input.price !== undefined || input.supplierRef !== undefined) {
-        const [ink] = yield* sql`
-              SELECT i.supplier_code AS code FROM ink_parts i
+        const [bought] = yield* sql<{ supplierCode: string; unitCode: string }>`
+              SELECT i.supplier_code AS "supplierCode", p.unit_code AS "unitCode"
+              FROM ink_parts i JOIN parts p ON p.id = i.part_id
               WHERE i.part_id = ${partId} AND i.supplier_code IS NOT NULL
-            `.pipe(readCodes);
-        if (!ink) {
-          if (input.price !== null && input.price !== undefined) {
+            `;
+        if (!bought) {
+          if (input.price != null) {
             return yield* invalid("Name the supplier before giving the ink's price");
           }
         } else if (input.price === null) {
           yield* sql`
                 DELETE FROM supplier_part_prices
-                WHERE supplier_code = ${ink.code} AND part_id = ${partId}
+                WHERE supplier_code = ${bought.supplierCode} AND part_id = ${partId}
               `;
         } else {
-          const [unit] = yield* sql`
-                SELECT unit_code AS code FROM parts WHERE id = ${partId}
-              `.pipe(readCodes);
           const actor = yield* actorId;
           if (input.price !== undefined) {
             yield* sql`
                   INSERT INTO supplier_part_prices ${sql.insert({
-                    supplier_code: ink.code,
+                    supplier_code: bought.supplierCode,
                     part_id: partId,
                     price: input.price,
-                    unit_code: unit!.code,
+                    unit_code: bought.unitCode,
                     supplier_ref: input.supplierRef?.trim() ?? "",
                     updated_by: actor,
                   })}
@@ -383,7 +267,7 @@ export class InkRepo extends Context.Service<InkRepo>()("rl-one/stock/InkRepo", 
                   UPDATE supplier_part_prices
                   SET supplier_ref = ${input.supplierRef?.trim() ?? ""}, updated_by = ${actor},
                       updated_at = now()
-                  WHERE supplier_code = ${ink.code} AND part_id = ${partId}
+                  WHERE supplier_code = ${bought.supplierCode} AND part_id = ${partId}
                 `;
           }
         }
@@ -395,7 +279,7 @@ export class InkRepo extends Context.Service<InkRepo>()("rl-one/stock/InkRepo", 
               WHERE part_id = ${partId}
             `;
       }
-      return yield* inkById(partId, input.showCosts);
+      return yield* inkById(partId);
     }, atomic(sql));
 
     const plate = Effect.fn("InkRepo.plate")(function* (toolingId: number) {
@@ -403,9 +287,7 @@ export class InkRepo extends Context.Service<InkRepo>()("rl-one/stock/InkRepo", 
           SELECT id, kind, number, colours FROM tooling WHERE id = ${toolingId}
         `.pipe(readPlates);
       if (!row) return yield* notFound("Tooling", toolingId);
-      if (row.kind !== "plate") {
-        return yield* invalid("Only print plates have ink colours");
-      }
+      if (row.kind !== "plate") return yield* invalid("Only print plates have ink colours");
       return row;
     });
 
@@ -419,24 +301,22 @@ export class InkRepo extends Context.Service<InkRepo>()("rl-one/stock/InkRepo", 
           JOIN parts ip ON ip.id = i.part_id
           WHERE pi.tooling_id = ${toolingId}
         `.pipe(readLinks);
-      const byColour = new Map(links.map((l) => [l.colour, l]));
+      const unlinked = {
+        partId: null,
+        partNo: null,
+        inkColour: null,
+        inkType: null,
+        unitCode: null,
+      };
       return new PlateInks({
         toolingId: row.id,
         number: row.number,
-        colours: row.colours.map((colour) => {
-          const link = byColour.get(colour);
-          return new PlateInk({
-            colour,
-            partId: link?.partId ?? null,
-            partNo: link?.partNo ?? null,
-            inkColour: link?.inkColour ?? null,
-            inkType: link?.inkType ?? null,
-            unitCode: link?.unitCode ?? null,
-          });
-        }),
+        colours: row.colours.map(
+          (colour) =>
+            links.find((link) => link.colour === colour) ?? new PlateInk({ ...unlinked, colour }),
+        ),
       });
     });
-
     const setPlateInks = Effect.fn("InkRepo.setPlateInks")(function* (input: SetPlateInksInput) {
       const row = yield* plate(input.toolingId);
       const seen = new Set<string>();
@@ -444,9 +324,7 @@ export class InkRepo extends Context.Service<InkRepo>()("rl-one/stock/InkRepo", 
         if (!row.colours.includes(link.colour)) {
           return yield* invalid(`Plate ${row.number} has no colour ${link.colour}`);
         }
-        if (seen.has(link.colour)) {
-          return yield* invalid(`${link.colour} is given twice`);
-        }
+        if (seen.has(link.colour)) return yield* invalid(`${link.colour} is given twice`);
         seen.add(link.colour);
       }
       const partIds = [
@@ -457,9 +335,7 @@ export class InkRepo extends Context.Service<InkRepo>()("rl-one/stock/InkRepo", 
               SELECT part_id AS id FROM ink_parts WHERE part_id IN ${sql.in(partIds)}
             `.pipe(readIds);
         const missing = partIds.find((id) => !inks.some((i) => i.id === id));
-        if (missing !== undefined) {
-          return yield* notFound("Ink", missing);
-        }
+        if (missing !== undefined) return yield* notFound("Ink", missing);
       }
       // Links for colours no longer on the plate go.
       yield* sql`
@@ -485,7 +361,7 @@ export class InkRepo extends Context.Service<InkRepo>()("rl-one/stock/InkRepo", 
     const jobInks = Effect.fn("InkRepo.jobInks")(function* (woNo: number, asOf?: IsoDate) {
       const today = asOf ?? businessDate();
       const [job] = yield* sql`
-          SELECT w.wo_no AS "woNo", nullif(btrim(v.print_ref), '') AS "printRef",
+          SELECT nullif(btrim(v.print_ref), '') AS "printRef",
                  t.id AS "toolingId", t.number AS "plateNumber", t.colours
           FROM works_orders w
           JOIN parts p ON p.id = w.part_id
@@ -522,11 +398,10 @@ export class InkRepo extends Context.Service<InkRepo>()("rl-one/stock/InkRepo", 
                    i.job_qty, f.jobs, f.next_po_no, f.next_due_on, w.wo_no
           ORDER BY min(array_position(${job.colours ?? []}::text[], pi.colour))
         `.pipe(readJobInks);
-      const linked = new Set(rows.map((r) => r.plateColour));
-      const allLinked = yield* sql`
-          SELECT colour AS code FROM plate_inks WHERE tooling_id = ${job.toolingId}
-        `.pipe(readCodes);
-      for (const l of allLinked) linked.add(l.code);
+      const allLinked = yield* sql<{ colour: string }>`
+          SELECT colour FROM plate_inks WHERE tooling_id = ${job.toolingId}
+        `.pipe(Effect.orDie);
+      const linked = new Set(allLinked.map((l) => l.colour));
       return new JobInks({
         woNo,
         plateNumber: job.plateNumber,
@@ -545,27 +420,15 @@ export class InkRepo extends Context.Service<InkRepo>()("rl-one/stock/InkRepo", 
                   : "in";
           const onOrder = state === "on_order" || state === "late";
           return new JobInk({
-            partId: r.partId,
-            partNo: r.partNo,
-            colour: r.colour,
-            plateColour: r.plateColour,
-            inkType: r.inkType,
-            unitCode: r.unitCode,
-            free: r.free,
-            onOrder: r.onOrder,
-            jobQty: r.jobQty,
-            bookedQty: r.bookedQty,
+            ...r,
             state,
             poNo: onOrder ? r.poNo : null,
-            dueOn: onOrder ? (r.dueOn as IsoDate | null) : null,
+            dueOn: onOrder ? r.dueOn : null,
           });
         }),
       });
     });
-
-    const toOrder = Effect.fn("InkRepo.toOrder")(function* (input: {
-      readonly showCosts: boolean;
-    }) {
+    const toOrder = Effect.fn("InkRepo.toOrder")(function* () {
       const rows = yield* sql`
           ${sql.literal(INK_SELECT)}
           WHERE ip.active AND (${sql.literal(INK_BELOW_MIN)} OR ${sql.literal(INK_SHORT_FOR_JOBS)})
@@ -585,70 +448,34 @@ export class InkRepo extends Context.Service<InkRepo>()("rl-one/stock/InkRepo", 
             AND ${sql.literal(INK_JOB_WHERE)}
           ORDER BY coalesce(jr.run_on, jw.due_on), jw.wo_no
         `.pipe(readOrderJobs);
-      const groups = new Map<
-        string,
-        { code: string | null; name: string | null; lines: InkOrderLine[] }
-      >();
-      for (const r of rows) {
-        const key = r.supplierCode ?? "";
-        const group = groups.get(key) ?? {
-          code: r.supplierCode,
-          name: r.supplierName,
-          lines: [],
-        };
-        groups.set(key, group);
-        group.lines.push(
-          new InkOrderLine({
-            partId: r.partId,
-            partNo: r.partNo,
-            colour: r.colour,
-            inkType: r.inkType,
-            customerName: r.customerName,
-            unitCode: r.unitCode,
-            pailSize: r.pailSize,
-            physical: r.physical,
-            free: r.free,
-            onOrder: r.onOrder,
-            minStock: r.minStock,
-            demand: r.demand,
-            belowMin: r.belowMin,
-            shortForJobs: r.shortForJobs,
-            lastCountedAt: r.lastCountedAt,
-            lastCountedByName: r.lastCountedByName,
-            jobs: jobs
-              .filter((j) => j.partId === r.partId)
-              .map(
-                (j) =>
-                  new InkOrderJob({
-                    woNo: j.woNo,
-                    customerName: j.customerName,
-                    partNo: j.partNo,
-                    dueOn: j.dueOn as IsoDate,
-                    runOn: j.runOn as IsoDate | null,
-                  }),
-              ),
-            quantity: inkToOrderQty(r),
-            price: input.showCosts ? r.price : null,
-          }),
-        );
-      }
+      const proposals = [...new Set(rows.map((r) => r.supplierCode))].map((supplierCode) => {
+        const inks = rows.filter((r) => r.supplierCode === supplierCode);
+        return new InkOrderProposal({
+          supplierCode,
+          supplierName: inks[0]!.supplierName,
+          lines: inks.map(
+            (r) =>
+              new InkOrderLine({
+                ...r,
+                jobs: jobs.filter((j) => j.partId === r.partId).map((j) => new InkOrderJob(j)),
+                quantity: inkToOrderQty(r),
+              }),
+          ),
+        });
+      });
       // Suppliers by name; inks with no supplier on file last.
-      return [...groups.values()]
-        .sort((a, b) =>
-          a.code === null ? 1 : b.code === null ? -1 : (a.name ?? "").localeCompare(b.name ?? ""),
-        )
-        .map(
-          (g) =>
-            new InkOrderProposal({ supplierCode: g.code, supplierName: g.name, lines: g.lines }),
-        );
+      return proposals.sort((a, b) =>
+        a.supplierCode === null
+          ? 1
+          : b.supplierCode === null
+            ? -1
+            : (a.supplierName ?? "").localeCompare(b.supplierName ?? ""),
+      );
     });
-
     const raise = Effect.fn("InkRepo.raise")(function* (input: RaiseInkOrderInput) {
       yield* holdNumbers(sql, "purchase");
       const ids = input.lines.map((l) => l.partId);
-      if (new Set(ids).size !== ids.length) {
-        return yield* invalid("Each ink goes on one line");
-      }
+      if (new Set(ids).size !== ids.length) return yield* invalid("Each ink goes on one line");
       const parts = yield* sql`
             SELECT ip.id AS "partId", ip.part_no AS "partNo", ip.unit_code AS "unitCode",
                    i.colour
@@ -668,15 +495,16 @@ export class InkRepo extends Context.Service<InkRepo>()("rl-one/stock/InkRepo", 
           ...(input.dueOn === undefined ? {} : { dueOn: input.dueOn }),
         });
       }
-      const notes = [
-        `Ink order: ${lines.length} ${lines.length === 1 ? "ink" : "inks"}, to stock.`,
-        ...(input.notes?.trim() ? [input.notes.trim()] : []),
-      ].join("\n");
       const po = yield* purchasing
         .createPurchaseOrder({
           type: "sundry",
           supplierCode: input.supplierCode,
-          notes,
+          notes: [
+            `Ink order: ${lines.length} ${lines.length === 1 ? "ink" : "inks"}, to stock.`,
+            input.notes?.trim(),
+          ]
+            .filter(Boolean)
+            .join("\n"),
           lines,
         })
         .pipe(Effect.catchTag("NotLatestSpecVersion", Effect.die));
@@ -696,9 +524,7 @@ export class InkRepo extends Context.Service<InkRepo>()("rl-one/stock/InkRepo", 
      * kept in `ink_counts`, even when it finds what was on hand. Material already booked to
      * jobs, and so their cost, is left alone.
      */
-    const count = Effect.fn("InkRepo.count")(function* (
-      input: CountInkInput & { readonly showCosts: boolean },
-    ) {
+    const count = Effect.fn("InkRepo.count")(function* (input: CountInkInput) {
       const [part] = yield* sql`
             SELECT ip.id AS "partId", ip.part_no AS "partNo", ip.unit_code AS "unitCode",
                    i.colour
@@ -726,8 +552,10 @@ export class InkRepo extends Context.Service<InkRepo>()("rl-one/stock/InkRepo", 
       const note = input.note?.trim() ?? "";
       const reasonText = [
         `Ink count: was ${amountText(onHand)} ${unitCount(part.unitCode, onHand)}, counted ${amountText(counted)} ${unitCount(part.unitCode, counted)}`,
-        ...(note ? [note] : []),
-      ].join(". ");
+        note,
+      ]
+        .filter(Boolean)
+        .join(". ");
       const movement = { reference: "Ink count", reasonText, type: "adjustment" as const };
       const delta = round2(counted - onHand);
       const byAge = [...pallets].sort(
@@ -754,7 +582,7 @@ export class InkRepo extends Context.Service<InkRepo>()("rl-one/stock/InkRepo", 
             .pipe(Effect.orDie);
         } else {
           // The last cost paid for it, else the price on file, else nothing known.
-          const [last] = yield* sql`
+          const [last] = yield* sql<{ cost: number }>`
                 SELECT cost FROM (
                   SELECT unit_cost::float8 AS cost, 1 AS rank, id FROM pallets
                   WHERE part_id = ${part.partId}
@@ -764,7 +592,7 @@ export class InkRepo extends Context.Service<InkRepo>()("rl-one/stock/InkRepo", 
                     ON spp.part_id = i.part_id AND spp.supplier_code = i.supplier_code
                   WHERE i.part_id = ${part.partId}
                 ) c ORDER BY rank, id DESC LIMIT 1
-              `.pipe(readCosts);
+              `;
           yield* ledger.receive({
             ...movement,
             partId: part.partId,
@@ -773,17 +601,16 @@ export class InkRepo extends Context.Service<InkRepo>()("rl-one/stock/InkRepo", 
           });
         }
       }
-      const countedBy = yield* actorId;
       yield* sql`
             INSERT INTO ink_counts ${sql.insert({
               part_id: part.partId,
               old_qty: onHand,
               new_qty: counted,
               note,
-              counted_by: countedBy,
+              counted_by: yield* actorId,
             })}
           `;
-      return yield* inkById(part.partId, input.showCosts);
+      return yield* inkById(part.partId);
     }, atomic(sql));
 
     return {

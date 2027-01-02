@@ -1,3 +1,4 @@
+import { UnknownReference } from "@rl-one/domain";
 import * as Effect from "effect/Effect";
 import type * as SqlClient from "effect/sql/SqlClient";
 import type * as Statement from "effect/sql/Statement";
@@ -21,4 +22,16 @@ export const requireRecord = Effect.fn("purchasing.requireRecord")(function* (
     Effect.orDie,
   );
   if (rows.length === 0) return yield* notFound(entity, key);
+});
+
+/** Refuses a customer or supplier code nobody has, naming the field; none given is fine. */
+export const requireAccount = Effect.fn("purchasing.requireAccount")(function* (
+  sql: SqlClient.SqlClient,
+  field: "customerCode" | "supplierCode",
+  code: string | null | undefined,
+) {
+  if (!code) return;
+  const table = field === "customerCode" ? "customers" : "suppliers";
+  const rows = yield* sql`SELECT 1 FROM ${sql(table)} WHERE code = ${code}`.pipe(Effect.orDie);
+  if (rows.length === 0) return yield* new UnknownReference({ field, value: code });
 });
