@@ -90,6 +90,7 @@ import { SHIP_TO_ADDRESS } from "../transport/planningSql.ts";
 import { boardLineItemNo } from "./boardLineItem.ts";
 import { BOARD_ORDER_IS_JOB, BOARD_ORDER_TO_PRINT } from "./boardOrderKind.ts";
 import { BOARD_LINE_RUNS_ON } from "./boardRunsOn.ts";
+import { PRICE_BANDS } from "./boardSuppliers.ts";
 import { bandsIn, buyingRates } from "./buyingRate.ts";
 import { EXPECTED_ON } from "./expectedOn.ts";
 import { settleShortFollowUps, syncBilledAhead } from "./followUpSync.ts";
@@ -1125,11 +1126,7 @@ export class PurchasingRepo extends Context.Service<PurchasingRepo>()(
         const [price] = yield* sql`
           SELECT sm.currency_code AS "currencyCode", su.board_breaks_per_order AS "breaksPerOrder",
                  ${sql.literal(PRICE_BOOK_CODE)} AS "priceBookCode",
-                 coalesce((SELECT json_agg(json_build_object(
-                             'fromFt2', b.from_ft2::float8, 'toFt2', b.to_ft2::float8,
-                             'pricePerMsf', b.price_per_msf::float8) ORDER BY b.from_ft2)
-                           FROM supplier_material_price_bands b
-                           WHERE b.supplier_material_id = sm.id), '[]'::json) AS bands,
+                 ${sql.literal(PRICE_BANDS)} AS bands,
                  m.grade, m.flute_code AS "fluteCode",
                  p.deckle_16ths AS "width16ths", p.chop_16ths AS "length16ths"
           FROM parts p

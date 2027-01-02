@@ -1,7 +1,6 @@
 import {
   AlreadyExists,
   type BoardComponent,
-  BoardPriceBandRow,
   BoardProposal,
   BoardProposalHint,
   BoardStockOption,
@@ -9,11 +8,8 @@ import {
   boardMsf,
   boardOrderHints,
   boardQuote,
-  type ConfirmedBoardLine,
   cheapestInCad,
   INNER_SLEEVE_COMPONENT,
-  type IsoDate,
-  ItemNo,
   innerNumberOut,
   innerSleeveOf,
   isShortBeyondTolerance,
@@ -22,7 +18,7 @@ import {
   orderSheetOf,
   orderSheetsNeeded,
   type PurchaseOrder,
-  preferredBoardSupplier,
+  type PurchasingRpcs,
   pressSheetsPerOrderSheet,
   RECEIPT_TOLERANCE_PCT,
   SpecPartition,
@@ -33,7 +29,9 @@ import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as Schema from "effect/Schema";
+import * as Struct from "effect/Struct";
 import * as SqlClient from "effect/sql/SqlClient";
+import type * as Statement from "effect/sql/Statement";
 import { promisedToOthers, type StockPromise, stockPromises } from "../production/boardPromises.ts";
 import {
   PARTITION_WITHOUT_PIECES,
@@ -68,29 +66,39 @@ import { atomic, rowsAs, rowsOf } from "../shared/rows.ts";
 import { holdNumbers } from "../shared/Sequences.ts";
 import { StockLedger } from "../shared/StockLedger.ts";
 import { newBoardPartNo, StockRepo } from "../stock/StockRepo.ts";
-import { boardSupplierRules } from "./BoardSupplierRules.ts";
-import { bandsIn, buyingRates } from "./buyingRate.ts";
-import { lastPaidPrices } from "./lastPaid.ts";
+import { boardSuppliers } from "./boardSuppliers.ts";
 import { type PurchaseOrderLineToRaise, PurchasingRepo } from "./PurchasingRepo.ts";
-import { PRICE_BOOK_CODE, priceBookBands } from "./priceBookBands.ts";
+import type { Payloads } from "./payload.ts";
 import { UNSENT_BOARD_PO } from "./sendState.ts";
+import { given } from "./sqlParts.ts";
 
-/** Jobs due in a range: either end may be left open. */
-export interface DueRange {
-  readonly dueFrom?: IsoDate;
-  readonly dueTo?: IsoDate;
-}
-
-export interface RaiseJobBoardInput {
-  readonly lines: ReadonlyArray<ConfirmedBoardLine>;
-  readonly notes?: string;
+type Sent = Payloads<typeof PurchasingRpcs>;
+type DueRange = Sent["listJobBoardProposals"];
+type RaiseJobBoardInput = Sent["raiseJobBoardPurchaseOrders"] & {
   /**
    * Put the lines for its supplier on this board PO, one that has not gone to the supplier yet,
    * instead of raising another.
    */
   readonly addToPoNo?: number;
-}
+};
 
+/** Sheets covering a component: still to come on PO lines, held for the job, issued to it. */
+const Cover = Schema.Struct({
+  ordered: Schema.Number,
+  held: Schema.Number,
+  issued: Schema.Number,
+});
+type Cover = typeof Cover.Type;
+
+/** Board by its grade and size. */
+const Sheet = Schema.Struct({
+  materialId: Schema.NullOr(Schema.Int),
+  deckle16ths: Schema.NullOr(Schema.Int),
+  chop16ths: Schema.NullOr(Schema.Int),
+});
+type Sheet = typeof Sheet.Type;
+const sameSheet = (a: Sheet, b: Sheet) =>
+  a.materialId === b.materialId && a.deckle16ths === b.deckle16ths && a.chop16ths === b.chop16ths;
 const readSupplying = rowsOf({
   woNo: Schema.Int,
   materialId: Schema.Int,
@@ -103,22 +111,13 @@ const readUnsent = rowsOf({
 });
 
 const JobRow = Schema.Struct({
-  worksOrderNo: Schema.Int,
-  salesOrderNo: Schema.NullOr(Schema.Int),
-  lineNo: Schema.NullOr(Schema.Int),
-  customerPo: Schema.String,
-  customerCode: Schema.NullOr(Schema.String),
-  customerName: Schema.NullOr(Schema.String),
-  specNo: ItemNo,
-  versionNo: Schema.Int,
-  partNo: Schema.String,
-  description: Schema.String,
-  jobQuantity: Schema.Number,
-  jobDueOn: Schema.String,
-  requiredBy: Schema.String,
-  requiredByEstimated: Schema.Boolean,
-  runsOn: Schema.NullOr(Schema.String),
-  customerDueOn: Schema.String,
+  ...JobWithoutBoard.fields,
+  ...Struct.pick(BoardProposal.fields, [
+    "requiredBy",
+    "requiredByEstimated",
+    "runsOn",
+    "customerDueOn",
+  ]),
   /** The outer's board is mill board to propose: the item names its grade, not a stock sheet. */
   outerOnMill: Schema.Boolean,
   /** A board decision cuts the first component from stock sheets: only the rest is bought. */
@@ -143,16 +142,7 @@ const JobRow = Schema.Struct({
   innerCrossScores16ths: Schema.Array(Schema.Int),
   innerPieces: Schema.Int,
   /** The job's board by grade and size, for a sleeve bought for it (else empty). */
-  boardCover: Schema.Array(
-    Schema.Struct({
-      materialId: Schema.NullOr(Schema.Int),
-      deckle16ths: Schema.NullOr(Schema.Int),
-      chop16ths: Schema.NullOr(Schema.Int),
-      ordered: Schema.Number,
-      held: Schema.Number,
-      issued: Schema.Number,
-    }),
-  ),
+  boardCover: Schema.Array(Schema.Struct({ ...Sheet.fields, ...Cover.fields })),
   /** A partition with no pieces on file: its sheets can't be worked out. */
   piecesUnknown: Schema.Boolean,
   blankWidth16ths: Schema.Int,
@@ -179,13 +169,7 @@ const JobRow = Schema.Struct({
   decidedExtra: Schema.Number,
   /** Sheets that came for it but are not what was ordered, by the board that was. */
   setAside: Schema.Array(
-    Schema.Struct({
-      materialId: Schema.NullOr(Schema.Int),
-      deckle16ths: Schema.NullOr(Schema.Int),
-      chop16ths: Schema.NullOr(Schema.Int),
-      sheets: Schema.Number,
-      note: Schema.String,
-    }),
+    Schema.Struct({ ...Sheet.fields, sheets: Schema.Number, note: Schema.String }),
   ),
   blank2Width16ths: Schema.Int,
   blank2Length16ths: Schema.Int,
@@ -194,51 +178,15 @@ const JobRow = Schema.Struct({
   pieces2PerBox: Schema.Int,
   sheet2Deckle16ths: Schema.Int,
   sheet2Chop16ths: Schema.Int,
-  orderedSheets: Schema.Number,
-  heldSheets: Schema.Number,
-  issuedSheets: Schema.Number,
-  orderedSheets2: Schema.Number,
-  heldSheets2: Schema.Number,
-  issuedSheets2: Schema.Number,
+  cover: Cover,
+  /** Of it, the second component's. */
+  cover2: Cover,
 });
 type JobRow = typeof JobRow.Type;
-const NoBoardRow = Schema.Struct({
-  worksOrderNo: Schema.Int,
-  salesOrderNo: Schema.NullOr(Schema.Int),
-  lineNo: Schema.NullOr(Schema.Int),
-  customerPo: Schema.String,
-  customerCode: Schema.NullOr(Schema.String),
-  customerName: Schema.NullOr(Schema.String),
-  specNo: ItemNo,
-  versionNo: Schema.Int,
-  partNo: Schema.String,
-  description: Schema.String,
-  jobQuantity: Schema.Number,
-  jobDueOn: Schema.String,
-});
-const SupplierRow = Schema.Struct({
-  materialId: Schema.Int,
-  supplierCode: Schema.String,
-  supplierName: Schema.String,
-  supplierRef: Schema.String,
-  currencyCode: Schema.String,
-  /** The currency its prices for the grade are kept in, usually its own. */
-  priceCurrencyCode: Schema.String,
-  minMsf: Schema.Number,
-  smallOrderPremium: Schema.NullOr(Schema.Number),
-  tolerancePct: Schema.Number,
-  bands: Schema.Array(BoardPriceBandRow),
-  /** The active price book linked to the supplier: it prices a grade with no bands of its own. */
-  priceBookCode: Schema.NullOr(Schema.String),
-});
-const BoardPartRow = Schema.Struct({
-  id: Schema.Int,
-  partNo: Schema.String,
-  materialId: Schema.Int,
-  deckle16ths: Schema.Int,
-  chop16ths: Schema.Int,
-});
-const StockRow = Schema.Struct({
+const readJobs = rowsAs(JobRow);
+const readNoBoard = rowsAs(JobWithoutBoard);
+const readBoardParts = rowsOf({ id: Schema.Int, partNo: Schema.String, ...Sheet.fields });
+const readStock = rowsOf({
   partId: Schema.Int,
   partNo: Schema.String,
   materialId: Schema.Int,
@@ -251,14 +199,8 @@ const StockRow = Schema.Struct({
   isTrim: Schema.Boolean,
 });
 /** Free sheets of a job board size (not a stock sheet nor trim): what a job left over. */
-const OwnSizeRow = Schema.Struct({
-  partId: Schema.Int,
-  materialId: Schema.Int,
-  deckle16ths: Schema.Int,
-  chop16ths: Schema.Int,
-  free: Schema.Number,
-});
-const FreeLotRow = Schema.Struct({
+const readOwnSize = rowsOf({ partId: Schema.Int, ...Sheet.fields, free: Schema.Number });
+const readFreeLots = rowsOf({
   id: Schema.Int,
   partId: Schema.Int,
   quantity: Schema.Number,
@@ -268,26 +210,16 @@ const FreeLotRow = Schema.Struct({
   palletTypeCode: Schema.NullOr(Schema.String),
   poRef: Schema.NullOr(Schema.String),
 });
-const readOwnSize = rowsAs(OwnSizeRow);
-const readFreeLots = rowsAs(FreeLotRow);
-const readJobs = rowsAs(JobRow);
-const readNoBoard = rowsAs(NoBoardRow);
-const readSuppliers = rowsAs(SupplierRow);
-const readBoardParts = rowsAs(BoardPartRow);
-const readStock = rowsAs(StockRow);
-
-/** Sheets covering a component: still to come on PO lines, held for the job, issued to it. */
-interface Cover {
-  readonly ordered: number;
-  readonly held: number;
-  readonly issued: number;
-}
-const coverTotal = (c: Cover) => c.ordered + c.held + c.issued;
-const coverLess = (a: Cover, b: Cover): Cover => ({
-  ordered: Math.max(a.ordered - b.ordered, 0),
-  held: Math.max(a.held - b.held, 0),
-  issued: Math.max(a.issued - b.issued, 0),
-});
+const coverWith =
+  (sum: (a: number, b: number) => number) =>
+  (a: Cover, b: Cover): Cover => ({
+    ordered: sum(a.ordered, b.ordered),
+    held: sum(a.held, b.held),
+    issued: sum(a.issued, b.issued),
+  });
+const coverPlus = coverWith((a, b) => a + b);
+const coverLess = coverWith((a, b) => Math.max(a - b, 0));
+const NO_COVER: Cover = { ordered: 0, held: 0, issued: 0 };
 /** Up to `sheets` of the cover, issued first, then held, then on order. */
 const coverUpTo = (c: Cover, sheets: number): Cover => {
   const issued = Math.min(c.issued, sheets);
@@ -295,32 +227,23 @@ const coverUpTo = (c: Cover, sheets: number): Cover => {
   return { issued, held, ordered: Math.min(c.ordered, sheets - issued - held) };
 };
 
-const coverPlus = (a: Cover, b: Cover): Cover => ({
-  ordered: a.ordered + b.ordered,
-  held: a.held + b.held,
-  issued: a.issued + b.issued,
-});
-const NO_COVER: Cover = { ordered: 0, held: 0, issued: 0 };
-
-/**
- * One component of a job's spec to propose board for: its board, blank, number out and cover,
- * and why its sheet cannot be worked out when its blank has no size.
- */
+/** One component of a job's spec to propose board for: its sheet, blank, number up and cover. */
 interface ComponentNeed {
-  readonly component: 1 | 2 | typeof INNER_SLEEVE_COMPONENT;
+  readonly component: BoardComponent;
   readonly materialId: number;
   readonly grade: string;
   readonly fluteCode: string | null;
   readonly preferredSupplierCode: string;
   readonly rotate: boolean;
+  /** Why its sheet cannot be worked out when its blank has no size. */
   readonly noSize: string;
   /** The sheets can't be worked out (a partition with no pieces on file): `noSize` says why. */
   readonly unknown: boolean;
   readonly blankWidth16ths: number;
   readonly blankLength16ths: number;
-  readonly numberOutDeckle: number;
-  readonly numberOutChop: number;
-  readonly piecesPerBox: number;
+  readonly numberUp: number;
+  /** Blanks the job's boxes take (two a box for a two-piece box), no overs. */
+  readonly blanks: number;
   readonly deckle16ths: number;
   readonly chop16ths: number;
   readonly neededSheets: number;
@@ -328,7 +251,6 @@ interface ComponentNeed {
   /** The mill scores the sheet can be ordered with; empty for none (an inner sleeve). */
   readonly millScores16ths: ReadonlyArray<number>;
 }
-
 /**
  * The components a job needs board for. The first is the spec's blank on the spec's sheet (the
  * one ordered for the job, else the blank times the number out plus trim, as the job sheet
@@ -364,40 +286,35 @@ const sleeveOf = (job: JobRow) => {
     return null;
   }
   const geometry = innerSleeveOf(job);
-  const deckle = geometry?.blankWidth16ths ?? 0;
-  const chop = geometry?.blankLength16ths ?? 0;
-  const neededSheets = Math.ceil((job.jobQuantity * job.innerPieces) / innerNumberOut(job));
-  const matching = job.boardCover.filter(
-    (r) =>
-      geometry !== null &&
-      r.materialId === job.innerMaterialId &&
-      r.deckle16ths === deckle &&
-      r.chop16ths === chop,
-  );
-  const board = matching.reduce<Cover>(coverPlus, NO_COVER);
-  const first = outerOf(job, null)[0];
-  const sharesFirst =
-    first !== undefined &&
-    first.materialId === job.innerMaterialId &&
-    first.deckle16ths === deckle &&
-    first.chop16ths === chop;
-  const cover = sharesFirst ? coverLess(board, coverUpTo(board, first.neededSheets)) : board;
-  const need: ComponentNeed = {
-    component: INNER_SLEEVE_COMPONENT,
+  const sheet = {
     materialId: job.innerMaterialId,
+    deckle16ths: geometry?.blankWidth16ths ?? 0,
+    chop16ths: geometry?.blankLength16ths ?? 0,
+  };
+  const board =
+    geometry === null
+      ? NO_COVER
+      : job.boardCover.filter((r) => sameSheet(r, sheet)).reduce<Cover>(coverPlus, NO_COVER);
+  const first = outerOf(job, null)[0];
+  const cover =
+    first && sameSheet(first, sheet)
+      ? coverLess(board, coverUpTo(board, first.neededSheets))
+      : board;
+  const neededSheets = Math.ceil((job.jobQuantity * job.innerPieces) / innerNumberOut(job));
+  const need: ComponentNeed = {
+    ...sheet,
+    component: INNER_SLEEVE_COMPONENT,
     grade: job.innerGrade,
     fluteCode: job.innerFluteCode,
     preferredSupplierCode: job.innerSupplierCode,
     rotate: false,
     noSize: `Item ${job.specNo}'s inner sleeve has no size: give it its own size on the item's Lamination panel, or set the outer's mill and cross scores to work out the sleeve's sheet.`,
     unknown: false,
-    blankWidth16ths: deckle,
-    blankLength16ths: chop,
-    numberOutDeckle: 1,
-    numberOutChop: 1,
-    piecesPerBox: job.innerPieces,
-    deckle16ths: deckle,
-    chop16ths: chop,
+    blankWidth16ths: sheet.deckle16ths,
+    blankLength16ths: sheet.chop16ths,
+    // A sleeve's blank is its whole sheet.
+    numberUp: 1,
+    blanks: neededSheets,
     neededSheets,
     cover,
     millScores16ths: [],
@@ -405,47 +322,42 @@ const sleeveOf = (job: JobRow) => {
   return {
     need,
     /** The sleeve's cover at a sheet size: none unless it is the sleeve's own. */
-    bySize: (d: number, c: number) => (d === deckle && c === chop ? cover : NO_COVER),
+    bySize: (deckle: number, chop: number) =>
+      deckle === sheet.deckle16ths && chop === sheet.chop16ths ? cover : NO_COVER,
   };
 };
 
 /** The outer's components (`componentsOf`), less the sleeve's cover when there is a sleeve. */
 const outerOf = (
   job: JobRow,
-  sleeve: { readonly need: ComponentNeed; readonly bySize: (d: number, c: number) => Cover } | null,
+  sleeve: ReturnType<typeof sleeveOf>,
 ): ReadonlyArray<ComponentNeed> => {
-  if (
-    !job.outerOnMill ||
-    job.materialId === null ||
-    job.grade === null ||
-    job.preferredSupplierCode === null
-  ) {
+  const { materialId, grade, preferredSupplierCode } = job;
+  if (!job.outerOnMill || materialId === null || grade === null || preferredSupplierCode === null) {
     return [];
   }
   const board = {
-    materialId: job.materialId,
-    grade: job.grade,
+    materialId,
+    grade,
     fluteCode: job.fluteCode,
-    preferredSupplierCode: job.preferredSupplierCode,
+    preferredSupplierCode,
     rotate: job.dieCut,
     noSize: job.piecesUnknown
       ? `${NO_PIECES_TEXT}, so its sheets can't be worked out: put them on item ${job.specNo}, or have stock sheets chosen for the job.`
       : `Item ${job.specNo} has no blank size: set it on the item to work out the sheet.`,
     unknown: job.piecesUnknown,
   };
-  const hasBlank = job.blankWidth16ths > 0 && job.blankLength16ths > 0;
-  const recorded = job.sheetDeckle16ths > 0 && job.sheetChop16ths > 0;
+  const noSheet = { width16ths: 0, length16ths: 0 };
   // The press sheet: the one recorded, else the blank times the number out plus trim.
-  const pressDeckle = recorded
-    ? job.sheetDeckle16ths
-    : hasBlank
-      ? job.blankWidth16ths * job.numberOutDeckle + job.trimDeckle16ths
-      : 0;
-  const pressChop = recorded
-    ? job.sheetChop16ths
-    : hasBlank
-      ? job.blankLength16ths * job.numberOutChop + job.trimChop16ths
-      : 0;
+  const press =
+    job.sheetDeckle16ths > 0 && job.sheetChop16ths > 0
+      ? { width16ths: job.sheetDeckle16ths, length16ths: job.sheetChop16ths }
+      : job.blankWidth16ths > 0 && job.blankLength16ths > 0
+        ? {
+            width16ths: job.blankWidth16ths * job.numberOutDeckle + job.trimDeckle16ths,
+            length16ths: job.blankLength16ths * job.numberOutChop + job.trimChop16ths,
+          }
+        : noSheet;
   // The order sheet bought (Trello card 101): press sheets across and along, plus extra trim.
   const layout = {
     across: Math.max(1, job.orderAcross),
@@ -453,38 +365,30 @@ const outerOf = (
     trimWidth16ths: job.orderTrimWidth16ths,
     trimLength16ths: job.orderTrimLength16ths,
   };
-  const order =
-    pressDeckle > 0 && pressChop > 0
-      ? orderSheetOf({ width16ths: pressDeckle, length16ths: pressChop }, layout)
-      : { width16ths: 0, length16ths: 0 };
-  const deckle = order.width16ths;
-  const chop = order.length16ths;
+  const { width16ths: deckle16ths, length16ths: chop16ths } =
+    press.width16ths > 0 && press.length16ths > 0 ? orderSheetOf(press, layout) : noSheet;
   const perOrderSheet = pressSheetsPerOrderSheet(layout);
-  // Blanks the boxes take (two a box for a two-piece box) over the number up and the press
-  // sheets on each order sheet, no overs.
-  const wholeJob = orderSheetsNeeded(
-    job.jobQuantity * Math.max(1, job.piecesPerBox),
-    job.numberOutDeckle * job.numberOutChop,
-    perOrderSheet,
-  );
+  const perPressSheet = job.numberOutDeckle * job.numberOutChop;
+  const blanks = job.jobQuantity * Math.max(1, job.piecesPerBox);
   // On stock sheets that make too few: its own sheets for the rest, less what more of the stock
   // sheet than was decided makes.
-  const perSheet = Math.max(1, job.numberOutDeckle * job.numberOutChop) * perOrderSheet;
   const neededSheets = job.piecesUnknown
     ? 0
     : job.firstOnStock
       ? Math.max(
           0,
-          job.decidedRest - Math.floor((job.decidedExtra * (job.decidedUp ?? 0)) / perSheet + 1e-9),
+          job.decidedRest -
+            Math.floor(
+              (job.decidedExtra * (job.decidedUp ?? 0)) /
+                (Math.max(1, perPressSheet) * perOrderSheet) +
+                1e-9,
+            ),
         )
-      : wholeJob;
+      : orderSheetsNeeded(blanks, perPressSheet, perOrderSheet);
   // The item's mill scores are across one press sheet: an order sheet of more than one across,
   // or with extra width trim, is ordered plain.
   const scoresFit = layout.across === 1 && layout.trimWidth16ths === 0;
-  const all = coverLess(
-    { ordered: job.orderedSheets, held: job.heldSheets, issued: job.issuedSheets },
-    sleeve?.need.cover ?? NO_COVER,
-  );
+  const all = coverLess(job.cover, sleeve?.need.cover ?? NO_COVER);
   const first = {
     ...board,
     component: 1 as const,
@@ -492,11 +396,10 @@ const outerOf = (
     blankWidth16ths: job.piecesUnknown ? 0 : job.blankWidth16ths,
     blankLength16ths: job.piecesUnknown ? 0 : job.blankLength16ths,
     // Blanks across and along the order sheet.
-    numberOutDeckle: job.numberOutDeckle * layout.across,
-    numberOutChop: job.numberOutChop * layout.along,
-    piecesPerBox: job.piecesPerBox,
-    deckle16ths: deckle,
-    chop16ths: chop,
+    numberUp: job.piecesUnknown ? 1 : Math.max(1, perPressSheet * layout.across * layout.along),
+    blanks,
+    deckle16ths,
+    chop16ths,
     neededSheets,
     millScores16ths: scoresFit ? job.millScores16ths : [],
   };
@@ -504,29 +407,28 @@ const outerOf = (
     return [{ ...first, cover: all }];
   }
   const numberUp2 = Math.max(1, job.numberOutDeckle2 * job.numberOutChop2);
+  const blanks2 = job.jobQuantity * Math.max(1, job.pieces2PerBox);
   // Its own sheet when the item has one (a partition's short pieces, Trello card 121).
-  const { deckle16ths: deckle2, chop16ths: chop2 } = secondSheetOf(job);
-  const sameSheet = deckle2 === deckle && chop2 === chop;
+  const sheet2 = secondSheetOf(job);
   const cover2 = coverLess(
-    { ordered: job.orderedSheets2, held: job.heldSheets2, issued: job.issuedSheets2 },
-    sleeve?.bySize(deckle2, chop2) ?? NO_COVER,
+    job.cover2,
+    sleeve?.bySize(sheet2.deckle16ths, sheet2.chop16ths) ?? NO_COVER,
   );
   // Cut from stock sheets, the first component takes none of the second's.
-  const shared = sameSheet && neededSheets > 0;
+  const shared =
+    sheet2.deckle16ths === deckle16ths && sheet2.chop16ths === chop16ths && neededSheets > 0;
   const firstCover = shared ? coverUpTo(all, neededSheets) : coverLess(all, cover2);
   return [
     { ...first, cover: firstCover },
     {
       ...board,
+      ...sheet2,
       component: 2,
       blankWidth16ths: job.blank2Width16ths,
       blankLength16ths: job.blank2Length16ths,
-      numberOutDeckle: job.numberOutDeckle2,
-      numberOutChop: job.numberOutChop2,
-      piecesPerBox: job.pieces2PerBox,
-      deckle16ths: deckle2,
-      chop16ths: chop2,
-      neededSheets: Math.ceil((job.jobQuantity * Math.max(1, job.pieces2PerBox)) / numberUp2),
+      numberUp: job.piecesUnknown ? 1 : numberUp2,
+      blanks: blanks2,
+      neededSheets: Math.ceil(blanks2 / numberUp2),
       cover: shared ? coverLess(all, firstCover) : cover2,
       millScores16ths: job.component2MillScores16ths,
     },
@@ -543,22 +445,48 @@ const proposalKey = (worksOrderNo: number, component: number) => `${worksOrderNo
 const r3 = (v: number) => Math.round(v * 1000) / 1000;
 const r4 = (v: number) => Math.round(v * 10000) / 10000;
 
+interface Grade {
+  readonly materialId: number;
+  readonly grade: string;
+  readonly fluteCode: string | null;
+}
 /** Two grades are the same board: one material, or texts that read as the same grade. */
-const sameBoard = (
-  a: { readonly materialId: number; readonly grade: string; readonly fluteCode: string | null },
-  b: { readonly materialId: number; readonly grade: string; readonly fluteCode: string | null },
-) => {
+const sameBoard = (a: Grade, b: Grade) => {
   if (a.materialId === b.materialId) return true;
   const ga = parseStockGrade(a.grade, a.fluteCode);
   const gb = parseStockGrade(b.grade, b.fluteCode);
-  return (
-    ga !== null &&
-    gb !== null &&
-    ga.grade === gb.grade &&
-    ga.flute === gb.flute &&
-    ga.liner === gb.liner
-  );
+  return ga !== null && ga.grade === gb?.grade && ga.flute === gb.flute && ga.liner === gb.liner;
 };
+
+/** Job `w`'s columns of `JobWithoutBoard`, from `JOB` and `JOB_ORDER`. */
+const JOB_COLUMNS = `
+  w.wo_no AS "worksOrderNo", l.order_no AS "salesOrderNo", l.line_no AS "lineNo",
+  coalesce(nullif(l.customer_po, ''), so.customer_po, '') AS "customerPo",
+  c.code AS "customerCode", c.name AS "customerName",
+  s.item_no AS "specNo", v.version_no AS "versionNo", p.part_no AS "partNo",
+  coalesce(nullif(l.description, ''), nullif(p.description, ''), v.description) AS description,
+  w.quantity::float8 AS "jobQuantity", w.due_on::text AS "jobDueOn"`;
+const JOB = `
+  works_orders w
+  JOIN parts p ON p.id = w.part_id
+  JOIN LATERAL job_design(p.spec_version_id, w.kept_design) v ON true
+  JOIN specs s ON s.id = v.spec_id`;
+const JOB_ORDER = `
+  LEFT JOIN sales_order_lines l ON l.id = job_line_id(w.sales_order_line_id, w.split_from_wo_no)
+  LEFT JOIN sales_orders so ON so.order_no = l.order_no
+  LEFT JOIN customers c ON c.code = coalesce(so.customer_code, p.customer_code)`;
+/**
+ * An open job that may need board: not one bought in, nor a kit, which is made from its
+ * components, nor one whose order line is bought in whole (back-to-back).
+ */
+const TAKES_BOARD = `w.status IN ('open', 'in_progress') AND NOT v.bought_in
+  AND NOT EXISTS (SELECT 1 FROM kit_job_components k WHERE k.kit_wo_no = w.wo_no)
+  AND NOT ${BOUGHT_WHOLE}`;
+/**
+ * And is still to have it bought: not run on rack trim, with no roll planned or issued to it
+ * (docs/roll-stock.md), nor on an order that has gone.
+ */
+const BUYS_BOARD = `NOT ${RACK_TRIM} AND NOT ${ROLL_FOR_JOB} AND NOT ${ORDER_SHIPPED}`;
 
 /**
  * Job board purchasing (go-live questionnaire U1 and U2, 2026-12-14): RL One proposes a board
@@ -589,37 +517,34 @@ export class BoardPurchasing extends Context.Service<BoardPurchasing>()(
       const quotingSetup = yield* QuotingSetupRepo;
       const ledger = yield* StockLedger;
 
-      // What already covers a job `w`'s board, in sheets: still to come on its board PO lines,
-      // on pallets held for it, and issued to it net of returns. Board of any size, or (`2`)
-      // only board of its spec `v`'s second component's sheet size, not the stock sheet a board
-      // decision chose for the first.
-      // `ownOnly` leaves the decided stock sheet out of the first too: it covers what it was
-      // decided for, and the rest is counted without it.
-      const coverOf = (suffix: "" | "2", ownOnly = false) => {
-        const board =
-          suffix === ""
-            ? ownOnly
-              ? sql`bp.kind = 'board' AND bp.id IS DISTINCT FROM ${sql.literal(DECIDED_STOCK_PART)}`
-              : sql`bp.kind = 'board'`
-            : sql`bp.kind = 'board' AND bp.deckle_16ths = ${sql.literal(SECOND_SHEET_DECKLE)}
-                  AND bp.chop_16ths = ${sql.literal(SECOND_SHEET_CHOP)}
-                  AND bp.id IS DISTINCT FROM ${sql.literal(DECIDED_STOCK_PART)}`;
-        return sql`
-          coalesce((SELECT sum(greatest(pol.quantity - pol.received_qty, 0))
-                    FROM purchase_order_lines pol JOIN parts bp ON bp.id = pol.part_id
-                    WHERE pol.works_order_no = w.wo_no AND pol.job_operation_id IS NULL
-                      AND pol.status IN ('open', 'part_received') AND ${board}), 0)::float8
-            AS ${sql.literal(`"orderedSheets${suffix}"`)},
-          coalesce((SELECT sum(pl.quantity) FROM pallets pl JOIN parts bp ON bp.id = pl.part_id
-                    WHERE pl.works_order_no = w.wo_no AND pl.quantity > 0
-                      AND pl.not_as_ordered IS NULL AND ${board}), 0)::float8 AS ${sql.literal(`"heldSheets${suffix}"`)},
-          coalesce((SELECT sum(i.quantity) FROM material_issues i
-                    JOIN parts bp ON bp.id = i.part_id
-                    WHERE i.wo_no = w.wo_no AND ${board}), 0)::float8
-            AS ${sql.literal(`"issuedSheets${suffix}"`)}
-        `;
+      /**
+       * What already covers job `w`'s board, in sheets: still to come on its board PO lines, on
+       * pallets held for it, and issued to it net of returns. Only boards `bp` that are `which`.
+       */
+      const coverOf = (which: Statement.Fragment = sql`true`) => {
+        const board = sql`bp.kind = 'board' AND ${which}`;
+        return {
+          ordered: sql`coalesce((
+            SELECT sum(greatest(pol.quantity - pol.received_qty, 0))
+            FROM purchase_order_lines pol JOIN parts bp ON bp.id = pol.part_id
+            WHERE pol.works_order_no = w.wo_no AND pol.job_operation_id IS NULL
+              AND pol.status IN ('open', 'part_received') AND ${board}), 0)::float8`,
+          held: sql`coalesce((
+            SELECT sum(pl.quantity) FROM pallets pl JOIN parts bp ON bp.id = pl.part_id
+            WHERE pl.works_order_no = w.wo_no AND pl.quantity > 0
+              AND pl.not_as_ordered IS NULL AND ${board}), 0)::float8`,
+          issued: sql`coalesce((
+            SELECT sum(i.quantity) FROM material_issues i JOIN parts bp ON bp.id = i.part_id
+            WHERE i.wo_no = w.wo_no AND ${board}), 0)::float8`,
+        };
       };
-      const coverColumns = coverOf("");
+      const coverJson = (which?: Statement.Fragment) => {
+        const { ordered, held, issued } = coverOf(which);
+        return sql`json_build_object('ordered', ${ordered}, 'held', ${held}, 'issued', ${issued})`;
+      };
+      // Not the stock sheet a board decision chose: it covers what it was decided for, and the
+      // rest is counted without it.
+      const notDecided = sql`bp.id IS DISTINCT FROM ${sql.literal(DECIDED_STOCK_PART)}`;
       // The decided stock sheet held for job `w` or issued to it, net of returns.
       const decidedCover = sql`(
           coalesce((SELECT sum(pl.quantity) FROM pallets pl
@@ -649,9 +574,6 @@ export class BoardPurchasing extends Context.Service<BoardPurchasing>()(
             SELECT i.part_id, 0, 0, i.quantity FROM material_issues i WHERE i.wo_no = w.wo_no
           ) x JOIN parts bp ON bp.id = x.part_id
           WHERE bp.kind = 'board'), '[]'::json)`;
-      // A job whose order line is bought in whole (back-to-back) needs no board.
-      const notBoughtWhole = sql`NOT ${sql.literal(BOUGHT_WHOLE)}`;
-
       // Free sheets `pl` of a job board size `p`: held for no job, here, not a stock sheet or trim.
       const freeOwnSize = sql`p.kind = 'board' AND NOT p.is_trim AND NOT p.is_stock_board
         AND pl.quantity > 0 AND pl.works_order_no IS NULL AND pl.not_as_ordered IS NULL
@@ -664,6 +586,7 @@ export class BoardPurchasing extends Context.Service<BoardPurchasing>()(
       ) {
         if (want <= 0) return 0;
         const woNo = proposal.worksOrderNo;
+        const reference = `Allocated to job ${woNo}`;
         const lots = yield* sql`
           SELECT pl.id, pl.part_id AS "partId", pl.quantity::float8 AS quantity,
                  pl.unit_cost::float8 AS "unitCost", pl.location_code AS "locationCode",
@@ -677,34 +600,24 @@ export class BoardPurchasing extends Context.Service<BoardPurchasing>()(
           FOR UPDATE OF pl
         `.pipe(readFreeLots);
         let held = 0;
-        for (const lot of lots) {
+        for (const { id, ...lot } of lots) {
           const quantity = Math.min(want - held, lot.quantity);
           if (quantity <= 0) break;
           if (quantity === lot.quantity) {
             yield* ledger
-              .allocate(lot.id, woNo, `Allocated to job ${woNo}`)
+              .allocate(id, woNo, reference)
               .pipe(Effect.catchTag("NotFound", Effect.die));
           } else {
             // Part of a lot: the rest stays free, and both keep the PO they came in on.
             yield* ledger
-              .take({
-                type: "transfer_out",
-                palletId: lot.id,
-                quantity,
-                reference: `Allocated to job ${woNo}`,
-              })
+              .take({ type: "transfer_out", palletId: id, quantity, reference })
               .pipe(Effect.orDie);
             yield* ledger.receive({
+              ...lot,
               type: "transfer_in",
-              partId: lot.partId,
               quantity,
-              unitCost: lot.unitCost,
-              locationCode: lot.locationCode,
-              warehouseCode: lot.warehouseCode,
-              palletTypeCode: lot.palletTypeCode,
               worksOrderNo: woNo,
-              poRef: lot.poRef,
-              reference: `Allocated to job ${woNo}`,
+              reference,
             });
           }
           held += quantity;
@@ -713,12 +626,13 @@ export class BoardPurchasing extends Context.Service<BoardPurchasing>()(
       });
 
       /** Jobs `w` due in the range. */
-      const dueIn = (range: DueRange | undefined) => [
-        ...(range?.dueFrom ? [sql`w.due_on >= ${range.dueFrom}::date`] : []),
-        ...(range?.dueTo ? [sql`w.due_on <= ${range.dueTo}::date`] : []),
-      ];
-      const andDueIn = (range: DueRange | undefined) =>
-        dueIn(range).length === 0 ? sql`` : sql`AND ${sql.and(dueIn(range))}`;
+      const dueIn = (range: DueRange) =>
+        sql.and(
+          given(
+            range.dueFrom && sql`w.due_on >= ${range.dueFrom}::date`,
+            range.dueTo && sql`w.due_on <= ${range.dueTo}::date`,
+          ),
+        );
 
       /**
        * Proposals for open jobs short of board, or for the given jobs only. A job a board
@@ -728,7 +642,7 @@ export class BoardPurchasing extends Context.Service<BoardPurchasing>()(
        */
       const build = Effect.fn("BoardPurchasing.build")(function* (
         woNos?: ReadonlyArray<number>,
-        range?: DueRange,
+        range: DueRange = {},
         includeCovered = false,
       ) {
         // The outer's board is mill board to propose: its item names a grade and no stock
@@ -738,13 +652,7 @@ export class BoardPurchasing extends Context.Service<BoardPurchasing>()(
           ? sql`false`
           : sql`(${sql.literal(DECIDED_STOCK_PART)} IS NOT NULL)`;
         const jobs = yield* sql`
-          SELECT w.wo_no AS "worksOrderNo", l.order_no AS "salesOrderNo", l.line_no AS "lineNo",
-                 coalesce(nullif(l.customer_po, ''), so.customer_po, '') AS "customerPo",
-                 c.code AS "customerCode", c.name AS "customerName",
-                 s.item_no AS "specNo", v.version_no AS "versionNo", p.part_no AS "partNo",
-                 coalesce(nullif(l.description, ''), nullif(p.description, ''), v.description)
-                   AS description,
-                 w.quantity::float8 AS "jobQuantity", w.due_on::text AS "jobDueOn",
+          SELECT ${sql.literal(JOB_COLUMNS)},
                  ${sql.literal(BOARD_NEEDED_BY)}::text AS "requiredBy",
                  ${sql.literal(BOARD_NEEDED_ESTIMATED)} AS "requiredByEstimated",
                  ${sql.literal(JOB_RUNS_ON)}::text AS "runsOn",
@@ -798,11 +706,11 @@ export class BoardPurchasing extends Context.Service<BoardPurchasing>()(
                    FROM pallets pl JOIN parts ap ON ap.id = pl.part_id
                    WHERE pl.works_order_no = w.wo_no AND pl.quantity > 0
                      AND pl.not_as_ordered IS NOT NULL), '[]'::json) AS "setAside",
-                 ${coverOf("", !includeCovered)}, ${coverOf("2")}
-          FROM works_orders w
-          JOIN parts p ON p.id = w.part_id
-          JOIN LATERAL job_design(p.spec_version_id, w.kept_design) v ON true
-          JOIN specs s ON s.id = v.spec_id
+                 ${coverJson(includeCovered ? undefined : notDecided)} AS cover,
+                 ${coverJson(sql`bp.deckle_16ths = ${sql.literal(SECOND_SHEET_DECKLE)}
+                   AND bp.chop_16ths = ${sql.literal(SECOND_SHEET_CHOP)} AND ${notDecided}`)}
+                   AS cover2
+          FROM ${sql.literal(JOB)}
           LEFT JOIN supplier_materials sm ON sm.id = v.supplier_material_id
           LEFT JOIN materials m ON m.id = sm.material_id
           -- A laminated item's inner sleeve bought for the job (not cut from a stock sheet).
@@ -810,24 +718,11 @@ export class BoardPurchasing extends Context.Service<BoardPurchasing>()(
             ON ism.id = v.inner_supplier_material_id AND coalesce(v.inner_sleeve, false)
                AND v.inner_stock_board_part_id IS NULL
           LEFT JOIN materials im ON im.id = ism.material_id
-          LEFT JOIN sales_order_lines l ON l.id = job_line_id(w.sales_order_line_id, w.split_from_wo_no)
-          LEFT JOIN sales_orders so ON so.order_no = l.order_no
-          LEFT JOIN customers c ON c.code = coalesce(so.customer_code, p.customer_code)
-          WHERE w.status IN ('open', 'in_progress')
-            AND NOT v.bought_in
-            AND (${outerOnMill} OR im.id IS NOT NULL)
-            -- A kit job is made from its components and needs no board.
-            AND NOT EXISTS (SELECT 1 FROM kit_job_components k WHERE k.kit_wo_no = w.wo_no)
-            ${woNos === undefined ? sql`` : sql`AND w.wo_no IN ${sql.in(woNos)}`}
-            ${andDueIn(range)}
-            AND ${notBoughtWhole}
-            -- A job run on rack trim has its board: it is not short (named jobs still are
-            -- proposed for).
-            ${woNos === undefined ? sql`AND NOT ${sql.literal(RACK_TRIM)}` : sql``}
-            -- Nor is one with a roll planned or issued to it (docs/roll-stock.md).
-            ${woNos === undefined ? sql`AND NOT ${sql.literal(ROLL_FOR_JOB)}` : sql``}
-            -- Nobody needs the board of an order that has gone.
-            ${woNos === undefined ? sql`AND NOT ${sql.literal(ORDER_SHIPPED)}` : sql``}
+          ${sql.literal(JOB_ORDER)}
+          WHERE ${sql.literal(TAKES_BOARD)} AND (${outerOnMill} OR im.id IS NOT NULL)
+            AND ${dueIn(range)}
+            -- Jobs named are proposed for even on rack trim or a roll.
+            AND ${woNos === undefined ? sql.literal(BUYS_BOARD) : sql`w.wo_no IN ${sql.in(woNos)}`}
           ORDER BY "requiredBy", w.wo_no
         `.pipe(readJobs);
         if (jobs.length === 0) return [];
@@ -839,54 +734,7 @@ export class BoardPurchasing extends Context.Service<BoardPurchasing>()(
           ),
         ];
 
-        const supplierRows = yield* sql`
-          SELECT sm.material_id AS "materialId", su.code AS "supplierCode",
-                 su.name AS "supplierName", sm.supplier_ref AS "supplierRef",
-                 su.currency_code AS "currencyCode", sm.currency_code AS "priceCurrencyCode",
-                 su.board_min_msf::float8 AS "minMsf",
-                 su.board_small_order_premium::float8 AS "smallOrderPremium",
-                 su.board_tolerance_pct::float8 AS "tolerancePct",
-                 coalesce((SELECT json_agg(json_build_object(
-                             'fromFt2', b.from_ft2::float8, 'toFt2', b.to_ft2::float8,
-                             'pricePerMsf', b.price_per_msf::float8) ORDER BY b.from_ft2)
-                           FROM supplier_material_price_bands b
-                           WHERE b.supplier_material_id = sm.id), '[]'::json) AS bands,
-                 ${sql.literal(PRICE_BOOK_CODE)} AS "priceBookCode"
-          FROM supplier_materials sm JOIN suppliers su ON su.code = sm.supplier_code
-          WHERE sm.material_id IN ${sql.in(materialIds)} AND sm.active AND NOT su.inactive
-          ORDER BY su.name
-        `.pipe(readSuppliers);
-        const rules = yield* boardSupplierRules(sql, materialIds);
-        // The PO is in the supplier's currency, so its prices are read in it.
-        const rates = yield* buyingRates(sql);
-        const suppliers = supplierRows.map((s) => {
-          const { exchangeRate } = rates(s.currencyCode);
-          const bands = bandsIn(s.bands, rates(s.priceCurrencyCode), rates(s.currencyCode));
-          return { ...s, exchangeRate, bands };
-        });
-        // A supplier with no price bands of its own for a grade is priced from its price book
-        // (Setup › Board prices), as a stock sheet and a line added to the PO are.
-        const fromBooks = suppliers.some((s) => s.bands.length === 0 && s.priceBookCode !== null);
-        const bookBands = fromBooks ? priceBookBands(yield* quotingSetup.get()) : null;
-        /** Supplier `s`'s terms for component `c`'s sheet. */
-        const termsFor = (s: (typeof suppliers)[number], c: ComponentNeed) => {
-          if (s.bands.length > 0 || s.priceBookCode === null || bookBands === null) return s;
-          const book = bookBands(
-            {
-              grade: c.grade,
-              fluteCode: c.fluteCode,
-              width16ths: c.deckle16ths,
-              length16ths: c.chop16ths,
-            },
-            s.priceBookCode,
-          );
-          const bands = bandsIn(book.bands, rates(book.currency), rates(s.currencyCode)).map(
-            (b) => new BoardPriceBandRow(b),
-          );
-          return bands.length === 0 ? s : { ...s, bands, priceBook: s.priceBookCode };
-        };
-
-        const lastPaidTo = yield* lastPaidPrices(sql, materialIds);
+        const selling = yield* boardSuppliers(sql, quotingSetup.get(), materialIds);
 
         // Who each job's board was last bought from: more of it is asked of them first.
         const supplying = yield* sql`
@@ -956,21 +804,9 @@ export class BoardPurchasing extends Context.Service<BoardPurchasing>()(
 
         return needs.flatMap(({ job, components }) =>
           components.flatMap((c) => {
-            const numberUp = c.unknown ? 1 : Math.max(1, c.numberOutDeckle * c.numberOutChop);
-            // Blanks the boxes take (two a box for a two-piece box) over the number up, no overs.
-            // A sleeve's blank is its whole sheet.
-            const wholeJob =
-              c.component === INNER_SLEEVE_COMPONENT
-                ? c.neededSheets
-                : job.jobQuantity * Math.max(1, c.piecesPerBox);
+            const { neededSheets, numberUp } = c;
             // On the board it was ordered as, when the job has more than one.
-            const setAside = job.setAside.filter(
-              (a) =>
-                components.length === 1 ||
-                (a.materialId === c.materialId &&
-                  a.deckle16ths === c.deckle16ths &&
-                  a.chop16ths === c.chop16ths),
-            );
+            const setAside = job.setAside.filter((a) => components.length === 1 || sameSheet(a, c));
             const stockDecided =
               c.component === 1 && job.firstOnStock && job.decidedPartNo !== null
                 ? {
@@ -979,23 +815,20 @@ export class BoardPurchasing extends Context.Service<BoardPurchasing>()(
                     blanks: (job.decidedSheets ?? 0) * (job.decidedUp ?? 0),
                   }
                 : null;
-            const blanks = Math.max(0, wholeJob - (stockDecided?.blanks ?? 0));
+            const blanks = Math.max(0, c.blanks - (stockDecided?.blanks ?? 0));
             const partition = c.component === 1 ? job.partition : null;
-            const neededSheets = c.neededSheets;
-            const covered = coverTotal(c.cover);
-            const terms: ReadonlyArray<
-              (typeof suppliers)[number] & { readonly priceBook?: string }
-            > = suppliers.filter((s) => s.materialId === c.materialId).map((s) => termsFor(s, c));
-            const ruleSupplier = preferredBoardSupplier(
-              rules,
+            const covered = c.cover.ordered + c.cover.held + c.cover.issued;
+            // Unrounded: an order exactly on a price break must reach it.
+            const sheetFt2 = sheetFt2Of(c.deckle16ths, c.chop16ths);
+            const sheet = { ...c, width16ths: c.deckle16ths, length16ths: c.chop16ths };
+            const terms = selling.sellersOf(sheet);
+            const ruleSupplier = selling.byRule(
               {
-                materialId: c.materialId,
-                width16ths: c.deckle16ths,
-                length16ths: c.chop16ths,
-                msf: (neededSheets * sheetFt2Of(c.deckle16ths, c.chop16ths)) / 1000,
+                ...sheet,
+                msf: boardMsf(neededSheets, sheetFt2),
                 customerCode: job.customerCode,
               },
-              (code) => terms.some((t) => t.supplierCode === code),
+              terms,
             );
             const supplier = supplying.find(
               (s) =>
@@ -1021,13 +854,7 @@ export class BoardPurchasing extends Context.Service<BoardPurchasing>()(
             if (short <= 0 && !includeCovered && !c.unknown) return [];
             let freeSheets = 0;
             for (const r of ownSizeRows) {
-              if (
-                r.materialId !== c.materialId ||
-                r.deckle16ths !== c.deckle16ths ||
-                r.chop16ths !== c.chop16ths
-              ) {
-                continue;
-              }
+              if (!sameSheet(r, c)) continue;
               const gone =
                 promisedToOthers(promises, r.partId, job.worksOrderNo) + (taken.get(r.partId) ?? 0);
               const take = Math.min(short - freeSheets, Math.max(0, Math.floor(r.free - gone)));
@@ -1044,43 +871,29 @@ export class BoardPurchasing extends Context.Service<BoardPurchasing>()(
             // Hints about stock sheets cover what is still short, not the whole job.
             const shortQuantity = Math.min(blanks, sheets * numberUp);
             const hasBlank = c.blankWidth16ths > 0 && c.blankLength16ths > 0;
-            const deckle = c.deckle16ths;
-            const chop = c.chop16ths;
-            const sheetFt2 = sheetFt2Of(deckle, chop);
-            const part = boardParts.find(
-              (p) =>
-                p.materialId === c.materialId && p.deckle16ths === deckle && p.chop16ths === chop,
-            );
+            const part = boardParts.find((p) => sameSheet(p, c));
             const priced = terms.map((t) => ({ terms: t, ...boardQuote(t, sheets, sheetFt2) }));
             const preferred = priced.find((p) => p.terms.supplierCode === firstSupplier);
             const chosen = preferred ?? cheapestInCad(priced) ?? priced[0];
             const stockSheets = stockRows
               .filter((r) => sameBoard(r, c))
-              .map((r) => ({
-                ...r,
-                onHand: r.onHand - promisedToOthers(promises, r.partId, job.worksOrderNo),
-              }))
-              .filter((r) => r.onHand > 0)
               .map(
                 (r) =>
                   new BoardStockOption({
-                    partId: r.partId,
-                    partNo: r.partNo,
+                    ...r,
                     sheetW: r.deckle16ths / 16,
                     sheetL: r.chop16ths / 16,
-                    onHand: r.onHand,
+                    onHand: r.onHand - promisedToOthers(promises, r.partId, job.worksOrderNo),
                     unitCost: r4(r.unitCost),
-                    isTrim: r.isTrim,
                   }),
-              );
+              )
+              .filter((r) => r.onHand > 0);
             const problem = !hasBlank
               ? c.noSize
               : terms.length === 0
                 ? `No active supplier sells ${c.grade}: add a supplier price on Materials.`
                 : null;
-            const paidLast =
-              chosen &&
-              lastPaidTo(chosen.terms.supplierCode, c.materialId, chosen.pricePerMsf).lastPaid;
+            const paidLast = chosen && selling.lastPaid(chosen.terms, chosen.pricePerMsf).lastPaid;
             const hints =
               problem === null
                 ? boardOrderHints({
@@ -1098,40 +911,17 @@ export class BoardPurchasing extends Context.Service<BoardPurchasing>()(
                   })
                 : [];
             return new BoardProposal({
-              neededSheets,
+              ...job,
+              ...c,
               orderedSheets: c.cover.ordered,
               heldSheets: c.cover.held,
               issuedSheets: c.cover.issued,
               freeSheets,
-              worksOrderNo: job.worksOrderNo,
-              component: c.component,
-              salesOrderNo: job.salesOrderNo,
-              lineNo: job.lineNo,
-              customerPo: job.customerPo,
-              customerCode: job.customerCode,
-              customerName: job.customerName,
-              specNo: job.specNo,
-              versionNo: job.versionNo,
-              partNo: job.partNo,
-              description: job.description,
-              jobQuantity: job.jobQuantity,
-              jobDueOn: job.jobDueOn as IsoDate,
-              requiredBy: job.requiredBy as IsoDate,
-              requiredByEstimated: job.requiredByEstimated,
-              runsOn: job.runsOn as IsoDate | null,
-              customerDueOn: job.customerDueOn as IsoDate,
-              materialId: c.materialId,
-              grade: c.grade,
-              fluteCode: c.fluteCode,
-              millScores16ths: c.millScores16ths,
               blankW: c.blankWidth16ths / 16,
               blankL: c.blankLength16ths / 16,
-              rotate: c.rotate,
               partition,
-              numberUp,
-              sheetDeckle16ths: deckle,
-              sheetChop16ths: chop,
-              // Unrounded: an order exactly on a price break must reach it.
+              sheetDeckle16ths: c.deckle16ths,
+              sheetChop16ths: c.chop16ths,
               sheetFt2,
               boardPartId: part?.id ?? null,
               boardPartNo: part?.partNo ?? null,
@@ -1142,25 +932,15 @@ export class BoardPurchasing extends Context.Service<BoardPurchasing>()(
               pricePerMsf: chosen?.pricePerMsf ?? null,
               value: chosen?.value ?? null,
               suppliers: priced.map(
-                (p) =>
+                ({ terms, pricePerMsf, value }) =>
                   new BoardSupplierOption({
-                    supplierCode: p.terms.supplierCode,
-                    supplierName: p.terms.supplierName,
-                    preferred: p.terms.supplierCode === c.preferredSupplierCode,
-                    byRule: p.terms.supplierCode === ruleSupplier,
-                    supplierRef: p.terms.supplierRef,
-                    currencyCode: p.terms.currencyCode,
-                    exchangeRate: p.terms.exchangeRate,
-                    bands: p.terms.bands,
-                    minMsf: p.terms.minMsf,
-                    smallOrderPremium: p.terms.smallOrderPremium,
-                    tolerancePct: p.terms.tolerancePct,
-                    pricePerMsf: p.pricePerMsf,
-                    value: p.value,
-                    ...(p.terms.supplierCode === supplier ? { supplying: true } : {}),
-                    ...(p.terms.priceBook ? { priceBook: p.terms.priceBook } : {}),
-                    priceBookCode: p.terms.priceBookCode,
-                    ...lastPaidTo(p.terms.supplierCode, c.materialId, p.pricePerMsf),
+                    ...terms,
+                    preferred: terms.supplierCode === c.preferredSupplierCode,
+                    byRule: terms.supplierCode === ruleSupplier,
+                    pricePerMsf,
+                    value,
+                    ...(terms.supplierCode === supplier ? { supplying: true } : {}),
+                    ...selling.lastPaid(terms, pricePerMsf),
                   }),
               ),
               stockSheets,
@@ -1179,9 +959,7 @@ export class BoardPurchasing extends Context.Service<BoardPurchasing>()(
         );
       });
 
-      const proposals = Effect.fn("BoardPurchasing.proposals")(function* (range?: DueRange) {
-        return yield* build(undefined, range);
-      });
+      const proposals = (range?: DueRange) => build(undefined, range);
 
       /** How many jobs `proposals` lists: the dashboard's "Jobs needing board" and the Board tab. */
       const countToOrder = Effect.fn("BoardPurchasing.countToOrder")(function* () {
@@ -1189,47 +967,21 @@ export class BoardPurchasing extends Context.Service<BoardPurchasing>()(
       });
 
       /** Open jobs on mill board whose spec names no board, so none can be proposed. */
-      const withoutBoard = Effect.fn("BoardPurchasing.withoutBoard")(function* (range?: DueRange) {
-        const rows = yield* sql`
-          SELECT w.wo_no AS "worksOrderNo", l.order_no AS "salesOrderNo", l.line_no AS "lineNo",
-                 coalesce(nullif(l.customer_po, ''), so.customer_po, '') AS "customerPo",
-                 c.code AS "customerCode", c.name AS "customerName",
-                 s.item_no AS "specNo", v.version_no AS "versionNo", p.part_no AS "partNo",
-                 coalesce(nullif(l.description, ''), nullif(p.description, ''), v.description)
-                   AS description,
-                 w.quantity::float8 AS "jobQuantity", w.due_on::text AS "jobDueOn"
-          FROM works_orders w
-          JOIN parts p ON p.id = w.part_id
-          JOIN LATERAL job_design(p.spec_version_id, w.kept_design) v ON true
-          JOIN specs s ON s.id = v.spec_id
-          LEFT JOIN sales_order_lines l ON l.id = job_line_id(w.sales_order_line_id, w.split_from_wo_no)
-          LEFT JOIN sales_orders so ON so.order_no = l.order_no
-          LEFT JOIN customers c ON c.code = coalesce(so.customer_code, p.customer_code)
-          CROSS JOIN LATERAL (SELECT ${coverColumns}) cover
-          WHERE w.status IN ('open', 'in_progress')
-            AND NOT v.bought_in
+      const withoutBoard = Effect.fn("BoardPurchasing.withoutBoard")(function* (range: DueRange) {
+        const { ordered, held, issued } = coverOf();
+        return yield* sql`
+          SELECT ${sql.literal(JOB_COLUMNS)}
+          FROM ${sql.literal(JOB)} ${sql.literal(JOB_ORDER)}
+          WHERE ${sql.literal(TAKES_BOARD)}
             AND v.supplier_material_id IS NULL
             AND v.stock_board_part_id IS NULL
-            AND NOT EXISTS (SELECT 1 FROM kit_job_components k WHERE k.kit_wo_no = w.wo_no)
-            AND ${notBoughtWhole}
-            ${andDueIn(range)}
+            AND ${dueIn(range)}
             -- Board ordered, held or issued by hand: the job has its board.
-            AND cover."orderedSheets" + cover."heldSheets" + cover."issuedSheets" <= 0
-            AND NOT ${sql.literal(RACK_TRIM)}
-            AND NOT ${sql.literal(ROLL_FOR_JOB)}
-            AND NOT ${sql.literal(ORDER_SHIPPED)}
+            AND ${ordered} + ${held} + ${issued} <= 0
+            AND ${sql.literal(BUYS_BOARD)}
           ORDER BY w.due_on, w.wo_no
         `.pipe(readNoBoard);
-        return rows.map((r) => new JobWithoutBoard({ ...r, jobDueOn: r.jobDueOn as IsoDate }));
       });
-
-      const PartNoRow = Schema.Struct({
-        id: Schema.Int,
-        materialId: Schema.NullOr(Schema.Int),
-        deckle16ths: Schema.NullOr(Schema.Int),
-        chop16ths: Schema.NullOr(Schema.Int),
-      });
-      const readPartNos = rowsAs(PartNoRow);
 
       /**
        * The board part of the proposal's grade and size, added when there is none. Its part
@@ -1240,36 +992,24 @@ export class BoardPurchasing extends Context.Service<BoardPurchasing>()(
         proposal: BoardProposal,
       ) {
         if (proposal.boardPartId !== null) return proposal.boardPartId;
-        const deckle16ths = proposal.sheetDeckle16ths;
-        const chop16ths = proposal.sheetChop16ths;
-        for (const partNo of [
-          newBoardPartNo(proposal.grade.slice(0, 10), deckle16ths, chop16ths),
-          newBoardPartNo(proposal.grade, deckle16ths, chop16ths),
-        ]) {
+        const sheet = {
+          materialId: proposal.materialId,
+          deckle16ths: proposal.sheetDeckle16ths,
+          chop16ths: proposal.sheetChop16ths,
+        };
+        const named = (grade: string) => newBoardPartNo(grade, sheet.deckle16ths, sheet.chop16ths);
+        for (const partNo of [named(proposal.grade.slice(0, 10)), named(proposal.grade)]) {
           const [taken] = yield* sql`
-            SELECT id, material_id AS "materialId", deckle_16ths AS "deckle16ths",
-                   chop_16ths AS "chop16ths"
+            SELECT id, part_no AS "partNo", material_id AS "materialId",
+                   deckle_16ths AS "deckle16ths", chop_16ths AS "chop16ths"
             FROM parts WHERE part_no = ${partNo}
-          `.pipe(readPartNos);
+          `.pipe(readBoardParts);
           if (taken) {
-            if (
-              taken.materialId === proposal.materialId &&
-              taken.deckle16ths === deckle16ths &&
-              taken.chop16ths === chop16ths
-            ) {
-              return taken.id;
-            }
+            if (sameSheet(taken, sheet)) return taken.id;
             continue;
           }
           const part = yield* stock
-            .createPart({
-              kind: "board",
-              materialId: proposal.materialId,
-              deckle16ths,
-              chop16ths,
-              isStockBoard: false,
-              partNo,
-            })
+            .createPart({ ...sheet, kind: "board", isStockBoard: false, partNo })
             .pipe(
               Effect.catchIf(
                 (e): e is AlreadyExists => e instanceof AlreadyExists,
@@ -1279,7 +1019,7 @@ export class BoardPurchasing extends Context.Service<BoardPurchasing>()(
           return part.id;
         }
         return yield* invalid(
-          `Board part ${newBoardPartNo(proposal.grade, deckle16ths, chop16ths)} already exists as another board: add the sheet size on the Stock screen`,
+          `Board part ${named(proposal.grade)} already exists as another board: add the sheet size on the Stock screen`,
         );
       });
 
@@ -1319,12 +1059,12 @@ export class BoardPurchasing extends Context.Service<BoardPurchasing>()(
         const groups = new Map<
           string,
           {
-            lines: Array<PurchaseOrderLineToRaise>;
-            jobs: Array<number>;
-            orders: Set<number | null>;
+            readonly tolerancePct: number;
+            readonly lines: Array<PurchaseOrderLineToRaise>;
+            readonly jobs: Set<number>;
+            readonly orders: Set<number | null>;
           }
         >();
-        const tolerance = new Map<string, number>();
         const holds: Array<{ readonly proposal: BoardProposal; readonly sheets: number }> = [];
         for (const line of input.lines) {
           const component = line.component ?? 1;
@@ -1349,7 +1089,6 @@ export class BoardPurchasing extends Context.Service<BoardPurchasing>()(
               `${line.supplierCode} does not sell ${proposal.grade}: choose a supplier with a price for it`,
             );
           }
-          tolerance.set(option.supplierCode, option.tolerancePct);
           // As the Board to order screen fills it in, whoever raises it (order entry types none).
           const pricePerMsf =
             line.pricePerMsf ??
@@ -1357,9 +1096,10 @@ export class BoardPurchasing extends Context.Service<BoardPurchasing>()(
             option.lastPaid?.pricePerMsf;
           const partId = yield* boardPartOf(proposal);
           const group = groups.get(line.supplierCode) ?? {
+            tolerancePct: option.tolerancePct,
             lines: [],
-            jobs: [],
-            orders: new Set<number | null>(),
+            jobs: new Set(),
+            orders: new Set(),
           };
           group.lines.push({
             partId,
@@ -1372,7 +1112,7 @@ export class BoardPurchasing extends Context.Service<BoardPurchasing>()(
             millScores16ths: proposal.millScores16ths,
             withMillScores: line.withMillScores ?? true,
           });
-          if (!group.jobs.includes(line.worksOrderNo)) group.jobs.push(line.worksOrderNo);
+          group.jobs.add(line.worksOrderNo);
           group.orders.add(proposal.salesOrderNo);
           groups.set(line.supplierCode, group);
           // Free sheets of its size make up what is not ordered; ordering it all leaves them.
@@ -1391,16 +1131,15 @@ export class BoardPurchasing extends Context.Service<BoardPurchasing>()(
         const orders: Array<PurchaseOrder> = [];
         for (const [supplierCode, group] of groups) {
           const [salesOrderNo] = group.orders;
+          const boardFor = `Board for ${group.jobs.size === 1 ? "job" : "jobs"} ${[...group.jobs].join(", ")}`;
+          const typed = input.notes?.trim() ? [input.notes.trim()] : [];
           if (open?.supplierCode === supplierCode) {
             for (const line of group.lines) {
               yield* purchasing
                 .addPurchaseOrderLine(open.poNo, line)
                 .pipe(Effect.catchTag("NotLatestSpecVersion", Effect.die));
             }
-            const added = [
-              `Board for ${group.jobs.length === 1 ? "job" : "jobs"} ${group.jobs.join(", ")} added.`,
-              ...(input.notes?.trim() ? [input.notes.trim()] : []),
-            ].join("\n");
+            const added = [`${boardFor} added.`, ...typed].join("\n");
             // A PO for more than one sales order names none, as one raised for them together.
             yield* sql`
                 UPDATE purchase_orders
@@ -1414,11 +1153,11 @@ export class BoardPurchasing extends Context.Service<BoardPurchasing>()(
             orders.push(yield* purchasing.getPurchaseOrder(open.poNo));
             continue;
           }
-          const pct = tolerance.get(supplierCode) ?? 0;
+          const pct = group.tolerancePct;
           const notes = [
-            `Board for ${group.jobs.length === 1 ? "job" : "jobs"} ${group.jobs.join(", ")}.`,
+            `${boardFor}.`,
             ...(pct > 0 ? [`Quantities are sheets needed; the supplier may ship ±${pct}%.`] : []),
-            ...(input.notes?.trim() ? [input.notes.trim()] : []),
+            ...typed,
           ].join("\n");
           orders.push(
             yield* purchasing
@@ -1439,11 +1178,8 @@ export class BoardPurchasing extends Context.Service<BoardPurchasing>()(
       }, atomic(sql));
 
       /** The proposals for the given jobs: none for a job that is not short of mill board. */
-      const forJobs = Effect.fn("BoardPurchasing.forJobs")(function* (
-        woNos: ReadonlyArray<number>,
-      ) {
-        return woNos.length === 0 ? [] : yield* build(woNos);
-      });
+      const forJobs = (woNos: ReadonlyArray<number>) =>
+        woNos.length === 0 ? Effect.succeed([]) : build(woNos);
 
       /**
        * The proposal for an open job on mill board even when its board is covered (then for 0
@@ -1452,7 +1188,7 @@ export class BoardPurchasing extends Context.Service<BoardPurchasing>()(
       const forDecision = Effect.fn("BoardPurchasing.forDecision")(function* (woNo: number) {
         // The decision is the job's: its first component's sheet. A job whose outer is on a
         // stock sheet has none, even when its inner sleeve is bought for it.
-        const proposals = yield* build([woNo], undefined, true);
+        const proposals = yield* build([woNo], {}, true);
         return proposals.find((p) => p.component === 1) ?? null;
       });
 
@@ -1462,10 +1198,9 @@ export class BoardPurchasing extends Context.Service<BoardPurchasing>()(
       });
 
       /** Holds the free sheets of a component's own size its proposal counts for the job. */
-      const holdFree = Effect.fn("BoardPurchasing.holdFree")(function* (input: {
-        readonly woNo: number;
-        readonly component?: BoardComponent;
-      }) {
+      const holdFree = Effect.fn("BoardPurchasing.holdFree")(function* (
+        input: Sent["holdFreeBoardForJob"],
+      ) {
         const component = input.component ?? 1;
         const [job] = yield* sql`
             SELECT wo_no FROM works_orders WHERE wo_no = ${input.woNo} FOR UPDATE

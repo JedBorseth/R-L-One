@@ -2,7 +2,8 @@ import {
   BoardDecision,
   BoardDecisionEvent,
   BoardDecisionOptions,
-  type BoardDecisionStatus,
+  type BoardDecisionRpcs,
+  BoardDecisionStatus,
   BoardOtherComponent,
   type BoardProposal,
   blanksOnSheet,
@@ -23,13 +24,13 @@ import {
   SpecPartition,
   StockBoardSheet,
   UnknownReference,
-  type UseStockBoardInput,
 } from "@rl-one/domain";
 import { parseStockGrade } from "@rl-one/domain/quoting";
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as Schema from "effect/Schema";
+import * as Struct from "effect/Struct";
 import * as SqlClient from "effect/sql/SqlClient";
 import type * as Statement from "effect/sql/Statement";
 import { excerptOf, NotificationRepo } from "../notifications/NotificationRepo.ts";
@@ -49,26 +50,22 @@ import {
 } from "../queues/boardSql.ts";
 import { actorId } from "../shared/Actor.ts";
 import { invalid, invalidState, notFound } from "../shared/refusals.ts";
-import { atomic, rowsAs, rowsOf } from "../shared/rows.ts";
+import { atomic, rowsOf } from "../shared/rows.ts";
 import { holdNumbers } from "../shared/Sequences.ts";
 import { BoardPurchasing } from "./BoardPurchasing.ts";
+import type { Payloads } from "./payload.ts";
 import { UNSENT_BOARD_PO } from "./sendState.ts";
+import { given } from "./sqlParts.ts";
 
-export interface ListBoardDecisionsInput {
-  readonly status?: BoardDecisionStatus;
-  readonly woNo?: number;
-  readonly includeClosed?: boolean;
-}
+type Sent = Payloads<typeof BoardDecisionRpcs>;
 
-const DecisionRow = Schema.Struct({
+const readDecisions = rowsOf({
   ...BoardDecision.fields,
-  events: Schema.optionalKey(Schema.Array(BoardDecisionEvent)),
+  events: Schema.optionalKey(BoardDecision.fields.events),
 });
-const readRows = rowsAs(DecisionRow);
 const readEvents = rowsOf({ decisionId: Schema.Int, ...BoardDecisionEvent.fields });
-const readLock = rowsOf({ id: Schema.Int, woNo: Schema.Int, status: Schema.String });
+const readLock = rowsOf({ id: Schema.Int, woNo: Schema.Int, status: BoardDecisionStatus });
 const readJob = rowsOf({
-  status: Schema.String,
   blankWidth16ths: Schema.Int,
   blankLength16ths: Schema.Int,
   dieCut: Schema.Boolean,
@@ -90,18 +87,19 @@ const readSheetsOnJobSheet = rowsOf({
 });
 
 const readSheets = rowsOf({
-  partId: Schema.Int,
-  partNo: Schema.String,
-  description: Schema.String,
-  grade: Schema.String,
-  fluteCode: Schema.NullOr(Schema.String),
+  ...Struct.pick(StockBoardSheet.fields, [
+    "partId",
+    "partNo",
+    "description",
+    "grade",
+    "fluteCode",
+    "free",
+    "unitCost",
+    "isTrim",
+  ]),
   deckle16ths: Schema.Int,
   chop16ths: Schema.Int,
-  free: Schema.Number,
-  unitCost: Schema.Number,
-  isTrim: Schema.Boolean,
 });
-
 /** A sheet, width × length in inches, as staff read it: "37.625 × 46 in". */
 const sizeText = (width16ths: number | null, length16ths: number | null) =>
   width16ths && length16ths
@@ -149,6 +147,23 @@ export const decisionSummary = (d: BoardDecision): string => {
   return "";
 };
 
+/** What a decision is before anything is chosen, or chosen again. */
+const UNDECIDED = {
+  choice: null,
+  stock_part_id: null,
+  supplier_code: null,
+  sheets: null,
+  number_up: null,
+  sheet_deckle_16ths: null,
+  sheet_chop_16ths: null,
+  price_per_msf: null,
+  due_on: null,
+  with_mill_scores: true,
+  with_other_components: false,
+  decision_note: "",
+  decided_by: null,
+};
+
 /**
  * Board sourcing decisions (domain BoardDecision.ts): the office sends a job, the decider
  * chooses stock sheets or an order or sends it back, and the office processes it. An order is
@@ -164,6 +179,7 @@ export class BoardDecisions extends Context.Service<BoardDecisions>()(
       const notifications = yield* NotificationRepo;
       const bookings = yield* BookingService;
 
+      const OPEN = sql.literal("('awaiting_decision', 'decided', 'returned')");
       const select = sql`
         SELECT d.id, d.status, d.wo_no AS "woNo", w.status AS "jobStatus",
                l.order_no AS "salesOrderNo", l.line_no AS "lineNo",
@@ -229,7 +245,7 @@ export class BoardDecisions extends Context.Service<BoardDecisions>()(
           ${select} WHERE ${where}
           ORDER BY ${order === "newest" ? sql`d.sent_at DESC, d.id DESC` : sql`d.id`}
           LIMIT 500
-        `.pipe(readRows);
+        `.pipe(readDecisions);
         if (rows.length === 0) return [];
         const events = yield* sql`
           SELECT e.decision_id AS "decisionId", e.action, e.summary, e.note,
@@ -244,25 +260,25 @@ export class BoardDecisions extends Context.Service<BoardDecisions>()(
               ...r,
               events: events
                 .filter((e) => e.decisionId === r.id)
-                .map(({ decisionId: _, ...e }) => new BoardDecisionEvent(e)),
+                .map((e) => new BoardDecisionEvent(e)),
             }),
         );
       });
 
-      const list = Effect.fn("BoardDecisions.list")(function* (input: ListBoardDecisionsInput) {
-        const where = [
-          ...(input.status ? [sql`d.status = ${input.status}`] : []),
-          ...(input.woNo !== undefined ? [sql`d.wo_no = ${input.woNo}`] : []),
-          ...(input.status === undefined && input.woNo === undefined && !input.includeClosed
-            ? [sql`d.status IN ('awaiting_decision', 'decided', 'returned')`]
-            : []),
-        ];
-        return yield* fetch(
-          where.length === 0 ? sql`true` : sql.and(where),
-          input.woNo !== undefined ? "oldest" : "newest",
+      const list = (input: Sent["listBoardDecisions"]) =>
+        fetch(
+          sql.and(
+            given(
+              input.status && sql`d.status = ${input.status}`,
+              input.woNo && sql`d.wo_no = ${input.woNo}`,
+              input.status === undefined &&
+                input.woNo === undefined &&
+                !input.includeClosed &&
+                sql`d.status IN ${OPEN}`,
+            ),
+          ),
+          input.woNo === undefined ? "newest" : "oldest",
         );
-      });
-
       const get = Effect.fn("BoardDecisions.get")(function* (id: number) {
         const [decision] = yield* fetch(sql`d.id = ${id}`, "oldest");
         if (!decision) return yield* notFound("BoardDecision", id);
@@ -271,21 +287,19 @@ export class BoardDecisions extends Context.Service<BoardDecisions>()(
 
       const event = Effect.fn("BoardDecisions.event")(function* (
         id: number,
-        action: BoardDecision["events"][number]["action"],
-        fields: { readonly summary?: string; readonly note?: string } = {},
+        action: BoardDecisionEvent["action"],
+        { summary = "", note = "" }: { readonly summary?: string; readonly note?: string },
       ) {
-        const by = yield* actorId;
         yield* sql`
           INSERT INTO board_decision_events ${sql.insert({
             decision_id: id,
             action,
-            summary: fields.summary ?? "",
-            note: fields.note?.trim() ?? "",
-            created_by: by,
+            summary,
+            note,
+            created_by: yield* actorId,
           })}
         `.pipe(Effect.orDie);
       });
-
       /**
        * Tells who sent decision `id` for a decision (`sender`), or who last sent it back
        * (`returner`), what just happened to it, on the bell and their devices (a `change`
@@ -335,8 +349,8 @@ export class BoardDecisions extends Context.Service<BoardDecisions>()(
           SELECT id, wo_no AS "woNo", status FROM board_decisions WHERE id = ${id} FOR UPDATE
         `.pipe(readLock);
         if (!row) return yield* notFound("BoardDecision", id);
-        if (!allowed.includes(row.status as BoardDecisionStatus)) {
-          const now: Record<string, string> = {
+        if (!allowed.includes(row.status)) {
+          const now = {
             awaiting_decision: "is still waiting for a decision",
             decided: "is decided and waiting to be processed",
             returned: "was sent back to the office",
@@ -346,16 +360,25 @@ export class BoardDecisions extends Context.Service<BoardDecisions>()(
           return yield* invalidState(
             "BoardDecision",
             id,
-            `Can't ${doing}: the board decision for job ${row.woNo} ${now[row.status] ?? row.status}`,
+            `Can't ${doing}: the board decision for job ${row.woNo} ${now[row.status]}`,
           );
         }
         return row;
       });
 
-      const send = Effect.fn("BoardDecisions.send")(function* (input: {
-        readonly woNo: number;
-        readonly note?: string;
-      }) {
+      /** Job `woNo`'s open decision, if it has one; `tail` orders or locks it. */
+      const openDecision = (woNo: number, tail: Statement.Fragment) =>
+        sql`
+          SELECT id, wo_no AS "woNo", status FROM board_decisions
+          WHERE wo_no = ${woNo} AND status IN ${OPEN} ${tail}
+        `.pipe(
+          readLock,
+          Effect.map(([open]) => open),
+        );
+
+      const send = Effect.fn("BoardDecisions.send")(function* (
+        input: Sent["sendForBoardDecision"],
+      ) {
         const by = yield* actorId;
         const [job] = yield* sql`
             SELECT w.status FROM works_orders w WHERE w.wo_no = ${input.woNo} FOR UPDATE
@@ -368,11 +391,7 @@ export class BoardDecisions extends Context.Service<BoardDecisions>()(
             `Job ${input.woNo} is ${job.status === "cancelled" ? "cancelled" : "complete"}: it needs no board decision`,
           );
         }
-        const [open] = yield* sql`
-            SELECT id, wo_no AS "woNo", status FROM board_decisions
-            WHERE wo_no = ${input.woNo} AND status IN ('awaiting_decision', 'decided', 'returned')
-            FOR UPDATE
-          `.pipe(readLock);
+        const open = yield* openDecision(input.woNo, sql`FOR UPDATE`);
         if (open && open.status !== "returned") {
           return yield* invalidState(
             "BoardDecision",
@@ -395,13 +414,12 @@ export class BoardDecisions extends Context.Service<BoardDecisions>()(
           // Sent again after it came back: a fresh decision on the same record.
           yield* sql`
               UPDATE board_decisions
-              SET status = 'awaiting_decision', sent_by = ${by}, sent_at = now(),
-                  send_note = ${note}, choice = NULL, stock_part_id = NULL,
-                  supplier_code = NULL, sheets = NULL, number_up = NULL,
-                  sheet_deckle_16ths = NULL, sheet_chop_16ths = NULL, price_per_msf = NULL,
-                  due_on = NULL, with_mill_scores = true, with_other_components = false,
-                  decision_note = '', decided_by = NULL,
-                  decided_at = NULL
+              SET ${sql.update({
+                ...UNDECIDED,
+                status: "awaiting_decision",
+                sent_by: by,
+                send_note: note,
+              })}, sent_at = now(), decided_at = NULL
               WHERE id = ${open.id}
             `;
           yield* event(open.id, "resent", { note });
@@ -468,8 +486,7 @@ export class BoardDecisions extends Context.Service<BoardDecisions>()(
        */
       const jobFacts = Effect.fn("BoardDecisions.jobFacts")(function* (woNo: number) {
         const [job] = yield* sql`
-          SELECT w.status,
-                 CASE WHEN ${sql.literal(PARTITION_WITHOUT_PIECES)} THEN 0
+          SELECT CASE WHEN ${sql.literal(PARTITION_WITHOUT_PIECES)} THEN 0
                       ELSE coalesce(v.blank_width_16ths, 0) END AS "blankWidth16ths",
                  CASE WHEN ${sql.literal(PARTITION_WITHOUT_PIECES)} THEN 0
                       ELSE coalesce(v.blank_length_16ths, 0) END AS "blankLength16ths",
@@ -493,18 +510,9 @@ export class BoardDecisions extends Context.Service<BoardDecisions>()(
           others: others.map(
             (p) =>
               new BoardOtherComponent({
-                component: p.component,
-                grade: p.grade,
-                fluteCode: p.fluteCode,
-                sheetDeckle16ths: p.sheetDeckle16ths,
-                sheetChop16ths: p.sheetChop16ths,
-                neededSheets: p.neededSheets,
-                freeSheets: p.freeSheets,
-                sheets: p.sheets,
-                supplierCode: p.supplierCode,
+                ...p,
                 supplierName:
                   p.suppliers.find((s) => s.supplierCode === p.supplierCode)?.supplierName ?? null,
-                problem: p.problem,
               }),
           ),
           blanks: job.blanks,
@@ -520,7 +528,6 @@ export class BoardDecisions extends Context.Service<BoardDecisions>()(
       const decide = Effect.fn("BoardDecisions.decide")(function* (
         input: DecideBoardSourcingInput,
       ) {
-        const by = yield* actorId;
         const row = yield* lock(input.id, ["awaiting_decision", "decided"], "decide");
         if (input.wasDecidedAt !== undefined) {
           const now = yield* get(input.id);
@@ -534,6 +541,7 @@ export class BoardDecisions extends Context.Service<BoardDecisions>()(
         }
         const job = yield* jobFacts(row.woNo);
         const note = input.note?.trim() ?? "";
+        let chosen: Record<string, unknown>;
         if (input.choice === "stock") {
           if (input.stockPartId === undefined) {
             return yield* invalid("Choose the stock sheet to use");
@@ -585,17 +593,12 @@ export class BoardDecisions extends Context.Service<BoardDecisions>()(
               `The job's ${job.partition ? "partition" : "blank"} does not fit on ${describePartNo(part.partNo)}`,
             );
           }
-          yield* sql`
-              UPDATE board_decisions
-              SET status = 'decided', choice = 'stock', stock_part_id = ${input.stockPartId},
-                  supplier_code = NULL, sheets = ${input.sheets},
-                  number_up = ${fit.up > 0 ? fit.up : null},
-                  sheet_deckle_16ths = ${part.deckle16ths}, sheet_chop_16ths = ${part.chop16ths},
-                  price_per_msf = NULL, due_on = NULL, with_mill_scores = true,
-                  with_other_components = ${input.withOtherComponents ?? false},
-                  decision_note = ${note}, decided_by = ${by}, decided_at = now()
-              WHERE id = ${row.id}
-            `.pipe(Effect.orDie, voidingSheet(row.woNo));
+          chosen = {
+            stock_part_id: input.stockPartId,
+            number_up: fit.up > 0 ? fit.up : null,
+            sheet_deckle_16ths: part.deckle16ths,
+            sheet_chop_16ths: part.chop16ths,
+          };
         } else {
           if (input.supplierCode === undefined) {
             return yield* invalid("Choose the supplier to order from");
@@ -616,33 +619,40 @@ export class BoardDecisions extends Context.Service<BoardDecisions>()(
               `${input.supplierCode} does not sell ${proposal.grade}: choose a supplier with a price for it`,
             );
           }
-          yield* sql`
-              UPDATE board_decisions
-              SET status = 'decided', choice = 'order', stock_part_id = NULL,
-                  supplier_code = ${input.supplierCode}, sheets = ${input.sheets},
-                  number_up = ${proposal.numberUp},
-                  sheet_deckle_16ths = ${proposal.sheetDeckle16ths || null},
-                  sheet_chop_16ths = ${proposal.sheetChop16ths || null},
-                  price_per_msf = ${input.pricePerMsf ?? null},
-                  due_on = ${input.dueOn ?? proposal.requiredBy}::date,
-                  -- Plain sheets only when the item has mill scores to leave off.
-                  with_mill_scores = ${
-                    proposal.millScores16ths.length === 0 || (input.withMillScores ?? true)
-                  },
-                  with_other_components = ${input.withOtherComponents ?? false},
-                  decision_note = ${note}, decided_by = ${by}, decided_at = now()
-              WHERE id = ${row.id}
-            `.pipe(Effect.orDie, voidingSheet(row.woNo));
+          chosen = {
+            supplier_code: input.supplierCode,
+            number_up: proposal.numberUp,
+            sheet_deckle_16ths: proposal.sheetDeckle16ths || null,
+            sheet_chop_16ths: proposal.sheetChop16ths || null,
+            price_per_msf: input.pricePerMsf ?? null,
+            due_on: input.dueOn ?? proposal.requiredBy,
+            // Plain sheets only when the item has mill scores to leave off.
+            with_mill_scores:
+              proposal.millScores16ths.length === 0 || (input.withMillScores ?? true),
+          };
         }
+        const decision = {
+          ...UNDECIDED,
+          ...chosen,
+          status: "decided",
+          choice: input.choice,
+          sheets: input.sheets,
+          with_other_components: input.withOtherComponents ?? false,
+          decision_note: note,
+          decided_by: yield* actorId,
+        };
+        yield* sql`
+            UPDATE board_decisions SET ${sql.update(decision)}, decided_at = now()
+            WHERE id = ${row.id}
+          `.pipe(voidingSheet(row.woNo));
         const decided = yield* get(row.id);
         yield* event(row.id, "decided", { summary: decisionSummary(decided), note });
         return yield* get(row.id);
       }, atomic(sql));
 
-      const sendBack = Effect.fn("BoardDecisions.sendBack")(function* (input: {
-        readonly id: number;
-        readonly note: string;
-      }) {
+      const sendBack = Effect.fn("BoardDecisions.sendBack")(function* (
+        input: Sent["returnBoardDecision"],
+      ) {
         const by = yield* actorId;
         const note = input.note.trim();
         if (note === "") {
@@ -654,7 +664,7 @@ export class BoardDecisions extends Context.Service<BoardDecisions>()(
             SET status = 'returned', return_note = ${note}, returned_by = ${by},
                 returned_at = now()
             WHERE id = ${row.id}
-          `.pipe(Effect.orDie, voidingSheet(row.woNo));
+          `.pipe(voidingSheet(row.woNo));
         yield* event(row.id, "returned", { note });
         yield* tell(row.id, "sender", `Board decision sent back to the office: ${note}`);
         return yield* get(row.id);
@@ -694,11 +704,9 @@ export class BoardDecisions extends Context.Service<BoardDecisions>()(
        * With `issue`, a stock decision's sheets are issued to the job in the same transaction, so
        * a refused issue leaves the decision waiting to be processed.
        */
-      const process = Effect.fn("BoardDecisions.process")(function* (input: {
-        readonly id: number;
-        readonly issue?: IssueDecidedBoardInput;
-        readonly addToPoNo?: number;
-      }) {
+      const process = Effect.fn("BoardDecisions.process")(function* (
+        input: Sent["processBoardDecision"],
+      ) {
         yield* holdNumbers(sql, "purchase");
         const by = yield* actorId;
         if (input.issue !== undefined) {
@@ -786,10 +794,9 @@ export class BoardDecisions extends Context.Service<BoardDecisions>()(
         return { decision: yield* get(row.id), purchaseOrder, otherOrders, issuedSheets };
       }, atomic(sql));
 
-      const cancel = Effect.fn("BoardDecisions.cancel")(function* (input: {
-        readonly id: number;
-        readonly reason?: string;
-      }) {
+      const cancel = Effect.fn("BoardDecisions.cancel")(function* (
+        input: Sent["cancelBoardDecision"],
+      ) {
         const by = yield* actorId;
         const row = yield* lock(
           input.id,
@@ -802,7 +809,7 @@ export class BoardDecisions extends Context.Service<BoardDecisions>()(
             SET status = 'cancelled', cancel_reason = ${reason}, cancelled_by = ${by},
                 cancelled_at = now()
             WHERE id = ${row.id}
-          `.pipe(Effect.orDie, voidingSheet(row.woNo));
+          `.pipe(voidingSheet(row.woNo));
         yield* event(row.id, "cancelled", { note: reason });
         return yield* get(row.id);
       }, atomic(sql));
@@ -838,11 +845,7 @@ export class BoardDecisions extends Context.Service<BoardDecisions>()(
           const promised = Math.min(promisedToOthers(promises, r.partId, woNo), r.free);
           const parsed = parseStockGrade(r.grade, r.fluteCode);
           return new StockBoardSheet({
-            partId: r.partId,
-            partNo: r.partNo,
-            description: r.description,
-            grade: r.grade,
-            fluteCode: r.fluteCode,
+            ...r,
             gradeKey: parsed?.grade ?? null,
             flute: parsed?.flute ?? (r.fluteCode?.trim().toUpperCase() || null),
             liner: parsed?.liner ?? null,
@@ -851,7 +854,6 @@ export class BoardDecisions extends Context.Service<BoardDecisions>()(
             free: r.free - promised,
             promised,
             unitCost: Math.round(r.unitCost * 10000) / 10000,
-            isTrim: r.isTrim,
           });
         });
       });
@@ -860,23 +862,19 @@ export class BoardDecisions extends Context.Service<BoardDecisions>()(
        * Board to order's "Use stock board": sends the job for a decision when it has none open
        * (or sends a returned one again), then decides stock sheets on it.
        */
-      const useStock = Effect.fn("BoardDecisions.useStock")(function* (input: UseStockBoardInput) {
-        const [open] = yield* sql`
-            SELECT id, wo_no AS "woNo", status FROM board_decisions
-            WHERE wo_no = ${input.woNo} AND status IN ('awaiting_decision', 'decided', 'returned')
-            ORDER BY id DESC LIMIT 1
-          `.pipe(readLock);
+      const useStock = Effect.fn("BoardDecisions.useStock")(function* (
+        input: Sent["useStockBoardForJob"],
+      ) {
+        const open = yield* openDecision(input.woNo, sql`ORDER BY id DESC LIMIT 1`);
         const id =
           open && open.status !== "returned"
             ? open.id
             : (yield* send({ woNo: input.woNo, note: "Put on stock board from Board to order" }))
                 .id;
         return yield* decide({
+          ...Struct.omit(input, ["woNo"]),
           id,
           choice: "stock",
-          stockPartId: input.stockPartId,
-          sheets: input.sheets,
-          ...(input.note !== undefined ? { note: input.note } : {}),
         });
       }, atomic(sql));
 
