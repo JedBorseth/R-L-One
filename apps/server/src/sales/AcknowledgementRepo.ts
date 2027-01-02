@@ -27,6 +27,7 @@ import { invalid, notFound } from "../shared/refusals.ts";
 import { atomic, rowsAs, rowsOf } from "../shared/rows.ts";
 import { given } from "../shared/sqlParts.ts";
 import { ACK_CHANGED } from "./ackChanged.ts";
+import { LINE_FROM } from "./lineRest.ts";
 import { ORDER_QUOTES } from "./orderQuotes.ts";
 
 /** The address of row `alias` as a `PrintedAddress` (null when the join found no row). */
@@ -165,11 +166,7 @@ export class AcknowledgementRepo extends Context.Service<AcknowledgementRepo>()(
                            WHERE co.sales_order_line_id = l.id), '[]'::json) AS "callOffs",
                  l.exact_qty AS "exactQty", l.disposable_pallets AS "disposablePallets",
                  l.rush
-          FROM sales_order_lines l
-          JOIN sales_orders so ON so.order_no = l.order_no
-          JOIN parts p ON p.id = l.part_id
-          LEFT JOIN spec_versions v ON v.id = p.spec_version_id
-          LEFT JOIN specs s ON s.id = v.spec_id
+          FROM ${sql.literal(LINE_FROM)}
           JOIN customers lc ON lc.code = so.customer_code
           LEFT JOIN delivery_addresses lda ON lda.id = l.delivery_address_id
           CROSS JOIN LATERAL (

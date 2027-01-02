@@ -20,3 +20,11 @@ export const REST_PO = (l: string) => `(
   JOIN purchase_orders rp ON rp.po_no = rl.po_no
   WHERE rl.sales_order_line_id = ${l}.id AND rp.type = 'back_to_back'
     AND rl.status IN ('open', 'part_received'))`;
+
+/** Order lines `l`, each with its order `so`, part `p` and item `s` at version `v`. */
+export const LINE_FROM = `
+  sales_order_lines l
+  JOIN sales_orders so ON so.order_no = l.order_no
+  JOIN parts p ON p.id = l.part_id
+  LEFT JOIN spec_versions v ON v.id = p.spec_version_id
+  LEFT JOIN specs s ON s.id = v.spec_id`;

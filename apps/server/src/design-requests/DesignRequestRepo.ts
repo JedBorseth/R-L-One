@@ -101,12 +101,12 @@ export class DesignRequestRepo extends Context.Service<DesignRequestRepo>()(
         `.pipe(readRequests);
       });
 
-      const get = Effect.fn("DesignRequestRepo.get")(function* (requestNo: number) {
-        return yield* sql`${select} WHERE r.id = ${requestNo}`.pipe(
+      const get = Effect.fn("DesignRequestRepo.get")((requestNo: number) =>
+        sql`${select} WHERE r.id = ${requestNo}`.pipe(
           readRequests,
           oneOr(notFound("DesignRequest", requestNo)),
-        );
-      });
+        ),
+      );
 
       /** The request as it stands, locked until the transaction ends. */
       const lock = (requestNo: number) =>

@@ -1,5 +1,6 @@
-import type { AmendPriceOption } from "@rl-one/domain";
+import type { AmendPriceOption, SalesOrderChargeInput } from "@rl-one/domain";
 import * as Effect from "effect/Effect";
+import * as Schema from "effect/Schema";
 import type * as SqlClient from "effect/sql/SqlClient";
 import { actorId } from "../shared/Actor.ts";
 import type { LinePricing } from "./OrderPricing.ts";
@@ -8,6 +9,31 @@ import type { LinePricing } from "./OrderPricing.ts";
  * The columns an order line's price is saved in, and its history: the same wherever a line is
  * entered, amended, re-priced or put on another item.
  */
+
+/** What a line `l` of part `p` is priced from. */
+export const PRICED_COLUMNS = `
+  l.id, l.part_id AS "partId", p.spec_version_id AS "specVersionId",
+  l.quantity::float8 AS quantity, l.due_on::text AS "dueOn", l.price::float8 AS price,
+  l.price_unit_code AS "priceUnitCode", l.cost_price::float8 AS "costPrice"`;
+export const pricedFields = {
+  id: Schema.Int,
+  partId: Schema.Int,
+  specVersionId: Schema.NullOr(Schema.Int),
+  quantity: Schema.Number,
+  dueOn: Schema.String,
+  price: Schema.Number,
+  priceUnitCode: Schema.String,
+  costPrice: Schema.Number,
+};
+export type PricedLine = Schema.Struct<typeof pricedFields>["Type"];
+
+/** The currency of order `so`, with the rate it was entered at. */
+export const ORDER_CURRENCY = `
+  so.currency_code AS "currencyCode", so.exchange_rate::float8 AS "exchangeRate"`;
+export const currencyFields = {
+  currencyCode: Schema.String,
+  exchangeRate: Schema.NullOr(Schema.Number),
+};
 
 /** A line's price and where it came from. */
 export const priceColumns = (pricing: Omit<LinePricing, "toCome" | "row">) => ({
@@ -34,6 +60,22 @@ export const minimumColumns = (
   below_min_accepted_by: below?.acceptedBy ?? null,
 });
 
+/** Puts a charge on an order. */
+export const insertCharge = (
+  sql: SqlClient.SqlClient,
+  orderNo: number,
+  charge: SalesOrderChargeInput,
+) =>
+  sql`
+    INSERT INTO sales_order_charges ${sql.insert({
+      order_no: orderNo,
+      description: charge.description,
+      value: charge.value,
+      charge_type: charge.chargeType ?? null,
+      recurring: charge.recurring ?? false,
+    })}
+  `.pipe(Effect.orDie);
+
 /** Notes that an order changed. */
 export const touchOrder = (sql: SqlClient.SqlClient, orderNo: number) =>
   sql`UPDATE sales_orders SET updated_at = now() WHERE order_no = ${orderNo}`.pipe(Effect.orDie);
@@ -41,13 +83,7 @@ export const touchOrder = (sql: SqlClient.SqlClient, orderNo: number) =>
 /** Keeps a change of a line in its history, from what it was; what `to` leaves out stayed. */
 export const recordAmendment = Effect.fn("recordAmendment")(function* (
   sql: SqlClient.SqlClient,
-  was: {
-    readonly id: number;
-    readonly quantity: number;
-    readonly dueOn: string;
-    readonly price: number;
-    readonly costPrice: number;
-  },
+  was: PricedLine,
   to: {
     readonly quantity?: number;
     readonly dueOn?: string;

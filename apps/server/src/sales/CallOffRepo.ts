@@ -84,14 +84,14 @@ export class CallOffRepo extends Context.Service<CallOffRepo>()("rl-one/sales/Ca
         `.pipe(Effect.orDie, Effect.flatMap(decodeSchedules));
     });
 
-    const set = Effect.fn("CallOffRepo.set")(function* (input: SetCallOffsInput) {
-      yield* Effect.gen(function* () {
+    const set = Effect.fn("CallOffRepo.set")(
+      function* (input: SetCallOffsInput) {
         const [line] = yield* sql`
-            SELECT id, order_no AS "orderNo", line_no AS "lineNo", status,
-                   quantity::float8 AS quantity
-            FROM sales_order_lines WHERE id = ${input.lineId}
-            FOR UPDATE
-          `.pipe(readLockedLines);
+          SELECT id, order_no AS "orderNo", line_no AS "lineNo", status,
+                 quantity::float8 AS quantity
+          FROM sales_order_lines WHERE id = ${input.lineId}
+          FOR UPDATE
+        `.pipe(readLockedLines);
         if (!line) return yield* notFound("SalesOrderLine", input.lineId);
         if (line.status !== "open") {
           return yield* invalidState("SalesOrderLine", line.id, `line is ${line.status}`);
@@ -109,13 +109,13 @@ export class CallOffRepo extends Context.Service<CallOffRepo>()("rl-one/sales/Ca
         }
 
         const existing = yield* sql`
-            SELECT co.id, co.seq, co.due_on::text AS "dueOn", co.quantity::float8 AS quantity,
-                   co.reference, ${sql.literal(CALL_OFF_DESPATCHED)}::float8 AS "despatchedQty"
-            FROM sales_order_call_offs co
-            WHERE co.sales_order_line_id = ${line.id}
-            ORDER BY co.seq
-            FOR UPDATE OF co
-          `.pipe(readExisting);
+          SELECT co.id, co.seq, co.due_on::text AS "dueOn", co.quantity::float8 AS quantity,
+                 co.reference, ${sql.literal(CALL_OFF_DESPATCHED)}::float8 AS "despatchedQty"
+          FROM sales_order_call_offs co
+          WHERE co.sales_order_line_id = ${line.id}
+          ORDER BY co.seq
+          FOR UPDATE OF co
+        `.pipe(readExisting);
         const byId = new Map(existing.map((c) => [c.id, c]));
         const { seen } = input;
         const asSeen =
@@ -162,8 +162,8 @@ export class CallOffRepo extends Context.Service<CallOffRepo>()("rl-one/sales/Ca
         }
         if (removed.length > 0) {
           yield* sql`
-              DELETE FROM sales_order_call_offs WHERE id IN ${sql.in(removed.map((c) => c.id))}
-            `.pipe(Effect.orDie);
+            DELETE FROM sales_order_call_offs WHERE id IN ${sql.in(removed.map((c) => c.id))}
+          `.pipe(Effect.orDie);
         }
 
         // Numbered in delivery date order; ties keep the order given.
@@ -178,29 +178,34 @@ export class CallOffRepo extends Context.Service<CallOffRepo>()("rl-one/sales/Ca
           };
           if (callOff.id === undefined) {
             yield* sql`
-                INSERT INTO sales_order_call_offs ${sql.insert({
-                  sales_order_line_id: line.id,
-                  ...values,
-                  created_by: createdBy,
-                })}
-              `.pipe(Effect.orDie);
+              INSERT INTO sales_order_call_offs ${sql.insert({
+                sales_order_line_id: line.id,
+                ...values,
+                created_by: createdBy,
+              })}
+            `.pipe(Effect.orDie);
           } else {
             // The schedule is the customer's releases: a date changed here is a new promise.
             yield* sql`
-                UPDATE sales_order_call_offs
-                SET ${sql.update(values)},
-                    promised_on = CASE WHEN due_on = ${callOff.dueOn}::date THEN promised_on END
-                WHERE id = ${callOff.id}
-              `.pipe(Effect.orDie);
+              UPDATE sales_order_call_offs
+              SET ${sql.update(values)},
+                  promised_on = CASE WHEN due_on = ${callOff.dueOn}::date THEN promised_on END
+              WHERE id = ${callOff.id}
+            `.pipe(Effect.orDie);
           }
         }
         yield* touchOrder(sql, line.orderNo);
-      }).pipe(atomic(sql));
-      const [schedule] = yield* sql`
-          ${sql.literal(SCHEDULE_SELECT)} WHERE l.id = ${input.lineId}
-        `.pipe(Effect.orDie, Effect.flatMap(decodeSchedules));
-      return schedule!;
-    });
+        return line.id;
+      },
+      atomic(sql),
+      Effect.flatMap((lineId) =>
+        sql`${sql.literal(SCHEDULE_SELECT)} WHERE l.id = ${lineId}`.pipe(
+          Effect.orDie,
+          Effect.flatMap(decodeSchedules),
+          Effect.map(([schedule]) => schedule!),
+        ),
+      ),
+    );
 
     return { list, set };
   }),

@@ -21,6 +21,7 @@ import { invalid, invalidState, notFound } from "../shared/refusals.ts";
 import { atomic, rowsAs, rowsOf } from "../shared/rows.ts";
 import { isForeign, piecePriceIn, type SaleCurrency } from "./currency.ts";
 import { nextDueOn } from "./deliveries.ts";
+import { LINE_FROM } from "./lineRest.ts";
 import { NOT_ROLLED_BACK } from "./lineSaves.ts";
 import { samePrice, toUnitPrice } from "./OrderPricing.ts";
 
@@ -215,11 +216,7 @@ export class OpenOrderIncreases extends Context.Service<OpenOrderIncreases>()(
                  l.price_unit_code AS "priceUnitCode", u.per::float8 AS "unitPer",
                  l.price::float8 AS price, l.price_source AS "priceSource",
                  l.rolled_back_at IS NOT NULL AS "rolledBack", w.increases
-          FROM sales_order_lines l
-          JOIN sales_orders so ON so.order_no = l.order_no
-          JOIN parts p ON p.id = l.part_id
-          LEFT JOIN spec_versions v ON v.id = p.spec_version_id
-          LEFT JOIN specs s ON s.id = v.spec_id
+          FROM ${sql.literal(LINE_FROM)}
           CROSS JOIN LATERAL (SELECT unit_per(l.price_unit_code) AS per) u
           CROSS JOIN LATERAL (
             SELECT json_agg(json_build_object(

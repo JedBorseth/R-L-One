@@ -121,31 +121,30 @@ export const CustomerHandlers = CustomerRpcs.toLayer(
      * Opens the account and, with `shipTo`, its default delivery address and, with `buyer`, its
      * first contact, in one transaction: either all of them exist afterwards or none does.
      */
-    const createCustomer = Effect.fn("CustomerHandlers.createCustomer")(function* (
-      input: CreateCustomerInput,
-    ) {
-      const { shipTo, buyer, ...account } = input;
-      return yield* Effect.gen(function* () {
-        const customer = yield* customers.create(account);
-        if (shipTo) {
-          yield* addresses
-            .create({ customerCode: customer.code, ...shipTo, isDefault: true })
-            .pipe(Effect.catchTag("CustomerNotFound", Effect.die));
-        }
-        if (buyer) {
-          const { name, ...details } = buyer;
-          yield* contacts
-            .create({
-              customerCode: customer.code,
-              ...nameParts(name),
-              jobTitle: "Buyer",
-              ...details,
-            })
-            .pipe(Effect.catchTag("CustomerNotFound", Effect.die));
-        }
-        return customer;
-      }).pipe(atomic(sql));
-    });
+    const createCustomer = Effect.fn("CustomerHandlers.createCustomer")(function* ({
+      shipTo,
+      buyer,
+      ...account
+    }: CreateCustomerInput) {
+      const customer = yield* customers.create(account);
+      if (shipTo) {
+        yield* addresses
+          .create({ customerCode: customer.code, ...shipTo, isDefault: true })
+          .pipe(Effect.catchTag("CustomerNotFound", Effect.die));
+      }
+      if (buyer) {
+        const { name, ...details } = buyer;
+        yield* contacts
+          .create({
+            customerCode: customer.code,
+            ...nameParts(name),
+            jobTitle: "Buyer",
+            ...details,
+          })
+          .pipe(Effect.catchTag("CustomerNotFound", Effect.die));
+      }
+      return customer;
+    }, atomic(sql));
 
     return {
       listCustomers: (input) => customers.list(input),

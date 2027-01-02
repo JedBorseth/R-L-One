@@ -106,12 +106,12 @@ export class QuoteRequestRepo extends Context.Service<QuoteRequestRepo>()(
         `.pipe(readRequests);
       });
 
-      const get = Effect.fn("QuoteRequestRepo.get")(function* (requestNo: number) {
-        return yield* sql`${select} WHERE r.id = ${requestNo}`.pipe(
+      const get = Effect.fn("QuoteRequestRepo.get")((requestNo: number) =>
+        sql`${select} WHERE r.id = ${requestNo}`.pipe(
           readRequests,
           oneOr(notFound("QuoteRequest", requestNo)),
-        );
-      });
+        ),
+      );
 
       /**
        * The columns of a request `before` once `input` is applied. Refuses one that asks for

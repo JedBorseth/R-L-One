@@ -35,7 +35,7 @@ import { atomic, rowAs, rowsAs, rowsOf } from "../shared/rows.ts";
 import { sameDaysLastMonth } from "../shared/sameDays.ts";
 import { given, oneOr } from "../shared/sqlParts.ts";
 import { placeCountry } from "./placeCountry.ts";
-import { columnsOf, containsPattern, pageOf } from "./sqlHelpers.ts";
+import { columnsOf, containsPattern, LOCATION, pageOf, selecting } from "./sqlHelpers.ts";
 
 /** A customer row: the conversion time comes out of `json_build_object` as text. */
 const CustomerRow = Schema.Struct({
@@ -63,6 +63,15 @@ const NO_DAY = "9999-12-31";
 /** What is wrong with a customer's tax code where it is billed (`CustomerSummary.taxProblem`). */
 const TAX_PROBLEM = `(CASE WHEN customers.account_type <> 'prospect' THEN
   (tax_code_problem(customers.tax_code, customers.region, customers.country)).problem END)`;
+
+/** The name of the member of staff in `column` of `customers`. */
+const staffName = (column: string) =>
+  `(SELECT u.name FROM auth_user u WHERE u.id = customers.${column})`;
+
+/** When `check` came in and who recorded it; null until it has. */
+const checkJson = (check: OnboardingCheck) => `
+  CASE WHEN ${check}_on IS NOT NULL THEN json_build_object(
+    'receivedOn', ${check}_on::text, 'recordedBy', ${staffName(`${check}_by`)}) END`;
 
 /** By a day some accounts have none of: those go last. */
 const dayKeys = (day: string, value: (c: CustomerSummary) => string | null) => [
@@ -126,12 +135,6 @@ const readProspects = rowsOf({
   creditApplication: Schema.Boolean,
 });
 
-/** The columns that record each check. */
-const checkColumns: Record<OnboardingCheck, { readonly on: string; readonly by: string }> = {
-  new_customer_form: { on: "new_customer_form_on", by: "new_customer_form_by" },
-  credit_application: { on: "credit_application_on", by: "credit_application_by" },
-};
-
 const isTaken = (error: unknown): error is SqlError =>
   isSqlError(error) && error.reason._tag === "UniqueViolation";
 
@@ -154,87 +157,48 @@ export class CustomerRepo extends Context.Service<CustomerRepo>()("rl-one/Custom
     const itemNumbers = yield* ItemNumbers;
 
     const select = sql`
-        SELECT code, name, account_type AS "accountType", pipeline_stage AS "pipelineStage",
-               address_lines AS "addressLines",
-               city, region, country, postcode, phone, fax, email, rep_code AS "repCode",
-               area_code AS "areaCode",
-               classification_code AS "classificationCode", market_code AS "marketCode",
-               sector_code AS "sectorCode", enquiry_source_code AS "enquirySourceCode",
-               delivery_code AS "deliveryCode", zone_code AS "zoneCode", tax_code AS "taxCode",
-               currency_code AS "currencyCode", delivery_instructions AS "deliveryInstructions",
-               delivery_restrictions AS "deliveryRestrictions",
-               delivery_method AS "deliveryMethod", delivery_window AS "deliveryWindow",
-               freight_terms AS "freightTerms", call_ahead AS "callAhead",
-               call_ahead_note AS "callAheadNote", carrier_name AS "carrierName",
-               freight_bill_to AS "freightBillTo", freight_class AS "freightClass",
-               notify_before_shipping AS "notifyBeforeShipping",
-               invoice_before_shipping AS "invoiceBeforeShipping", driver_note AS "driverNote",
-               email_proof_of_delivery AS "emailProofOfDelivery",
-               signed_bol_required AS "signedBolRequired",
-               CASE WHEN latitude IS NULL THEN NULL
-                    ELSE json_build_object('lat', latitude::float8, 'lng', longitude::float8)
-               END AS location,
-               credit_limit::float8 AS "creditLimit", credit_status AS "creditStatus",
-               tax_number AS "taxNumber", email_invoices AS "emailInvoices",
-               payment_terms AS "paymentTerms", alt_code AS "altCode",
-               home_or_export AS "homeOrExport", cash_account AS "cashAccount",
-               apply_delivery_charge AS "applyDeliveryCharge", po_required AS "poRequired",
-               prepay_orders AS "prepayOrders",
-               (credit_status = 'pro_forma' AND (prepay_orders IS NULL OR (
-                  SELECT count(*) FROM sales_orders o
-                  WHERE o.customer_code = customers.code AND o.status <> 'cancelled')
-                  < prepay_orders)) AS "prepaysNextOrder",
-               item_prefix AS "itemPrefix", house_account AS "houseAccount", notes, inactive,
-               merged_into_code AS "mergedInto",
-               ARRAY(SELECT d.code FROM customers d WHERE d.merged_into_code = customers.code
-                     ORDER BY d.code) AS "mergedFrom",
-               json_build_object(
-                 'lastContactOn', ${sql.literal(LAST_CONTACT_ON)}::text,
-                 'lastQuoteOn', (SELECT max(v.created_at)::date::text
-                                 FROM specs s JOIN spec_versions v ON v.spec_id = s.id
-                                 WHERE s.customer_code = customers.code),
-                 'lastOrderOn', (SELECT max(o.order_date)::text FROM sales_orders o
-                                 WHERE o.customer_code = customers.code),
-                 'noFurtherContact', no_further_contact,
-                 'lapsedReasonCode', lapsed_reason_code,
-                 'potentialValue', (SELECT coalesce(sum(s.potential_value), 0)::float8
-                                    FROM specs s
-                                    WHERE s.customer_code = customers.code AND NOT s.archived)
-               ) AS sales,
-               json_build_object(
-                 'newCustomerForm', CASE WHEN new_customer_form_on IS NOT NULL THEN
-                   json_build_object(
-                     'receivedOn', new_customer_form_on::text,
-                     'recordedBy', (SELECT u.name FROM auth_user u
-                                    WHERE u.id = customers.new_customer_form_by)) END,
-                 'creditApplication', CASE WHEN credit_application_on IS NOT NULL THEN
-                   json_build_object(
-                     'receivedOn', credit_application_on::text,
-                     'recordedBy', (SELECT u.name FROM auth_user u
-                                    WHERE u.id = customers.credit_application_by)) END,
-                 'convertedAt', converted_at,
-                 'convertedBy', (SELECT u.name FROM auth_user u
-                                 WHERE u.id = customers.converted_by),
-                 'convertedWithoutChecks', converted_without_checks
-               ) AS onboarding,
-               created_at AS "createdAt", updated_at AS "updatedAt"
+        SELECT ${sql.literal(
+          selecting(Customer.fields, {
+            location: LOCATION,
+            creditLimit: "credit_limit::float8",
+            prepaysNextOrder: `(credit_status = 'pro_forma' AND (prepay_orders IS NULL OR (
+              SELECT count(*) FROM sales_orders o
+              WHERE o.customer_code = customers.code AND o.status <> 'cancelled')
+              < prepay_orders))`,
+            mergedInto: "merged_into_code",
+            mergedFrom: `ARRAY(SELECT d.code FROM customers d
+                               WHERE d.merged_into_code = customers.code ORDER BY d.code)`,
+            sales: `json_build_object(
+              'lastContactOn', ${LAST_CONTACT_ON}::text,
+              'lastQuoteOn', (SELECT max(v.created_at)::date::text
+                              FROM specs s JOIN spec_versions v ON v.spec_id = s.id
+                              WHERE s.customer_code = customers.code),
+              'lastOrderOn', (SELECT max(o.order_date)::text FROM sales_orders o
+                              WHERE o.customer_code = customers.code),
+              'noFurtherContact', no_further_contact,
+              'lapsedReasonCode', lapsed_reason_code,
+              'potentialValue', (SELECT coalesce(sum(s.potential_value), 0)::float8 FROM specs s
+                                 WHERE s.customer_code = customers.code AND NOT s.archived))`,
+            onboarding: `json_build_object(
+              'newCustomerForm', ${checkJson("new_customer_form")},
+              'creditApplication', ${checkJson("credit_application")},
+              'convertedAt', converted_at,
+              'convertedBy', ${staffName("converted_by")},
+              'convertedWithoutChecks', converted_without_checks)`,
+          }),
+        )}
         FROM customers
       `;
 
     const summarySelect = sql`
-        SELECT code, name, account_type AS "accountType", pipeline_stage AS "pipelineStage",
-               address_lines AS "addressLines",
-               city, region, country, postcode, phone, rep_code AS "repCode",
-               credit_status AS "creditStatus", area_code AS "areaCode",
-               classification_code AS "classificationCode", market_code AS "marketCode",
-               sector_code AS "sectorCode",
-               cash_account AS "cashAccount", house_account AS "houseAccount", inactive,
-               tax_code AS "taxCode", ${sql.literal(TAX_PROBLEM)} AS "taxProblem",
-               tax_number AS "taxNumber", currency_code AS "currencyCode",
-               payment_terms AS "paymentTerms", credit_limit::float8 AS "creditLimit",
-               ${sql.literal(LAST_CONTACT_ON)}::text AS "lastContactOn",
-               ${sql.literal(NEXT_FOLLOW_UP_ON)}::text AS "nextFollowUpOn",
-               created_at AS "createdAt"
+        SELECT ${sql.literal(
+          selecting(CustomerSummary.fields, {
+            taxProblem: TAX_PROBLEM,
+            creditLimit: "credit_limit::float8",
+            lastContactOn: `${LAST_CONTACT_ON}::text`,
+            nextFollowUpOn: `${NEXT_FOLLOW_UP_ON}::text`,
+          }),
+        )}
         FROM customers
       `;
 
@@ -512,11 +476,13 @@ export class CustomerRepo extends Context.Service<CustomerRepo>()("rl-one/Custom
     /** Record (or clear) when the new customer form or credit application came in. */
     const recordCheck = Effect.fn("CustomerRepo.recordCheck")(
       function* (input: RecordOnboardingCheckInput) {
-        const columns = checkColumns[input.check];
         const recordedBy = input.receivedOn && (yield* actorId);
         yield* sql`
             UPDATE customers
-            SET ${sql.update({ [columns.on]: input.receivedOn, [columns.by]: recordedBy })},
+            SET ${sql.update({
+              [`${input.check}_on`]: input.receivedOn,
+              [`${input.check}_by`]: recordedBy,
+            })},
                 updated_at = now()
             WHERE code = ${input.code}
           `;

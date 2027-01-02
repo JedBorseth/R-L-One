@@ -260,13 +260,13 @@ export class ComplaintRepo extends Context.Service<ComplaintRepo>()(
         `.pipe(Effect.orDie);
       });
 
-      const lock = Effect.fn("ComplaintRepo.lock")(function* (complaintNo: number) {
-        return yield* sql`
+      const lock = Effect.fn("ComplaintRepo.lock")((complaintNo: number) =>
+        sql`
           SELECT customer_code AS "customerCode", order_no AS "orderNo",
                  despatch_no AS "despatchNo"
           FROM complaints WHERE id = ${complaintNo} FOR UPDATE
-        `.pipe(readAbout, oneOr(notFound("Complaint", complaintNo)));
-      });
+        `.pipe(readAbout, oneOr(notFound("Complaint", complaintNo))),
+      );
 
       const create = Effect.fn("ComplaintRepo.create")(function* (input: CreateComplaintInput) {
         yield* references.check("reasonCode", "complaint_reason", input.reasonCode);

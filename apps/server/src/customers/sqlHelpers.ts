@@ -86,6 +86,23 @@ export const customerMatches = (sql: SqlClient.SqlClient, column: string, patter
 const snake = (key: string) => key.replace(/[A-Z]/g, (c) => `_${c.toLowerCase()}`);
 
 /**
+ * The `fields` of a contract row as the columns of a `SELECT`, each under its own name: the
+ * `snake_case` column of `table`, or what `from` says instead.
+ */
+export const selecting = <K extends string>(
+  fields: { readonly [key in K]: unknown },
+  from: { readonly [key in K]?: string } = {},
+  table = "",
+) =>
+  (Object.keys(fields) as Array<K>)
+    .map((key) => `${from[key] ?? `${table}${snake(key)}`} AS "${key}"`)
+    .join(", ");
+
+/** The pin of an address, from its `latitude` and `longitude`. */
+export const LOCATION = `CASE WHEN latitude IS NOT NULL
+  THEN json_build_object('lat', latitude::float8, 'lng', longitude::float8) END`;
+
+/**
  * The given fields of a patch as `snake_case` columns, leaving out keys that are absent or
  * `undefined`, for `sql.insert` / `sql.update`. Domain field names map 1:1 to column names,
  * except a map `location` (`{ lat, lng }` or null), which is stored as `latitude` and

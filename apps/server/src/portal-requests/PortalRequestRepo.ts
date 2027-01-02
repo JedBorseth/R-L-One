@@ -15,6 +15,7 @@ import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as Schema from "effect/Schema";
 import * as SqlClient from "effect/sql/SqlClient";
+import { selecting } from "../customers/sqlHelpers.ts";
 import { actorId } from "../shared/Actor.ts";
 import { runAfterCommit } from "../shared/afterCommit.ts";
 import { atOnce } from "../shared/atOnce.ts";
@@ -64,30 +65,39 @@ const ITEM_DESCRIPTION = `coalesce((SELECT v.description FROM spec_versions v
                                     WHERE v.spec_id = r.spec_id
                                     ORDER BY v.version_no DESC LIMIT 1), '')`;
 
+/** How many a request (`r`) is for: a quote's quantities, or the one ordered. */
+const QUANTITIES = `CASE WHEN r.kind = 'quote' THEN to_json(r.quantities)
+                         ELSE json_build_array(r.quantity) END`;
+
 /** A request as its customer sees it (`r`): nothing of the staff side but the reply. */
 const viewSelect = `
-  SELECT r.id, r.kind, r.status, r.created_at AS "createdAt",
-         CASE WHEN r.kind = 'quote' THEN r.description ELSE ${ITEM_DESCRIPTION} END AS summary,
-         CASE WHEN r.kind = 'quote' THEN to_json(r.quantities) ELSE json_build_array(r.quantity)
-         END AS quantities,
-         r.customer_po AS "customerPo", r.wanted_on::text AS "wantedOn", r.reply,
-         r.quote_no AS "quoteNo", r.order_no AS "orderNo"
+  SELECT ${selecting(
+    PortalRequestView.fields,
+    {
+      summary: `CASE WHEN r.kind = 'quote' THEN r.description ELSE ${ITEM_DESCRIPTION} END`,
+      quantities: QUANTITIES,
+      wantedOn: "r.wanted_on::text",
+    },
+    "r.",
+  )}
   FROM portal_requests r`;
 
 /** A request as staff see it (`r`). */
 const requestSelect = `
-  SELECT r.id, r.kind, r.status, r.customer_code AS "customerCode", c.name AS "customerName",
-         c.credit_status AS "creditStatus", sl.token_hint AS "statusLinkHint",
-         r.created_at AS "createdAt", r.contact_name AS "contactName",
-         r.contact_email AS "contactEmail", r.contact_phone AS "contactPhone",
-         r.customer_ref AS "customerRef", r.notes, r.description, r.style,
-         r.board_grade AS "boardGrade", r.dimensions, r.colours, r.closure,
-         CASE WHEN r.kind = 'quote' THEN to_json(r.quantities) ELSE json_build_array(r.quantity)
-         END AS quantities, s.item_no AS "specNo",
-         CASE WHEN r.kind = 'order' THEN ${ITEM_DESCRIPTION} ELSE '' END AS "itemDescription",
-         r.customer_po AS "customerPo", r.wanted_on::text AS "wantedOn", r.reply,
-         r.quote_no AS "quoteNo", r.order_no AS "orderNo", r.decided_at AS "decidedAt",
-         coalesce(nullif(du.name, ''), du.email) AS "decidedBy"
+  SELECT ${selecting(
+    CustomerRequest.fields,
+    {
+      customerName: "c.name",
+      creditStatus: "c.credit_status",
+      statusLinkHint: "sl.token_hint",
+      quantities: QUANTITIES,
+      specNo: "s.item_no",
+      itemDescription: `CASE WHEN r.kind = 'order' THEN ${ITEM_DESCRIPTION} ELSE '' END`,
+      wantedOn: "r.wanted_on::text",
+      decidedBy: "coalesce(nullif(du.name, ''), du.email)",
+    },
+    "r.",
+  )}
   FROM portal_requests r
   JOIN customers c ON c.code = r.customer_code
   JOIN status_links sl ON sl.id = r.status_link_id
@@ -257,12 +267,12 @@ export class PortalRequestRepo extends Context.Service<PortalRequestRepo>()(
         `.pipe(readRequests);
       });
 
-      const get = Effect.fn("PortalRequestRepo.get")(function* (id: number) {
-        return yield* sql`${sql.literal(requestSelect)} WHERE r.id = ${id}`.pipe(
+      const get = Effect.fn("PortalRequestRepo.get")((id: number) =>
+        sql`${sql.literal(requestSelect)} WHERE r.id = ${id}`.pipe(
           readRequests,
           oneOr(notFound("CustomerRequest", id)),
-        );
-      });
+        ),
+      );
 
       /**
        * Locks a new request for a decision (inside the caller's transaction), or fails: not

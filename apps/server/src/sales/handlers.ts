@@ -170,16 +170,13 @@ export const SalesOrderHandlers = SalesOrderRpcs.toLayer(
             amendments.amend(input),
             (amended) => [amended],
           );
-          return yield* Effect.orDie(orders.get(orderNo));
+          return yield* orders.saved(orderNo);
         }).pipe(visible(redactOrder)),
       recordCustomerTold: ({ changeId }) => amendments.customerTold(changeId),
       setLateOrderStep: (input) => amendments.setLateStep(input),
       cancelOrderLine: (input) => orders.cancelLine(input).pipe(visible(redactOrderLine)),
       closeOrderLineShort: (input) =>
-        amendments.closeShort(input).pipe(
-          Effect.flatMap((orderNo) => Effect.orDie(orders.get(orderNo))),
-          visible(redactOrder),
-        ),
+        amendments.closeShort(input).pipe(Effect.flatMap(orders.saved), visible(redactOrder)),
       cancelSalesOrder: (input) => orders.cancelOrder(input).pipe(visible(redactOrder)),
       changeOrderCustomer: (input) => orders.changeCustomer(input).pipe(visible(redactOrder)),
       listOrdersWithPo: (input) => orders.withPo(input),

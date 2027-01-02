@@ -15,7 +15,7 @@ import { invalidState, notFound } from "../shared/refusals.ts";
 import { atomic, rowsAs } from "../shared/rows.ts";
 import { oneOr } from "../shared/sqlParts.ts";
 import { CustomerRepo } from "./CustomerRepo.ts";
-import { columnsOf, firstId, pageOf } from "./sqlHelpers.ts";
+import { columnsOf, firstId, pageOf, selecting } from "./sqlHelpers.ts";
 
 const readContacts = rowsAs(Contact);
 
@@ -25,15 +25,7 @@ export class ContactRepo extends Context.Service<ContactRepo>()("rl-one/ContactR
     const sql = yield* SqlClient.SqlClient;
     const customers = yield* CustomerRepo;
 
-    const select = sql`
-        SELECT id, customer_code AS "customerCode", surname, forename, salutation,
-               job_title AS "jobTitle", position, phone, mobile, fax, email, notes,
-               exclude_from_mailshots AS "excludeFromMailshots",
-               gets_invoices AS "getsInvoices", gets_acknowledgements AS "getsAcknowledgements",
-               gets_pickup_notices AS "getsPickupNotices",
-               gets_price_letters AS "getsPriceLetters", created_at AS "createdAt"
-        FROM contacts
-      `;
+    const select = sql`SELECT ${sql.literal(selecting(Contact.fields))} FROM contacts`;
 
     const get = (id: number) =>
       sql`${select} WHERE id = ${id}`.pipe(readContacts, oneOr(notFound("Contact", id)));

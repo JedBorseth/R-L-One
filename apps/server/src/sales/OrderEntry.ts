@@ -54,6 +54,7 @@ import {
 } from "./currency.ts";
 import { itemHistoryOf } from "./itemHistory.ts";
 import { lastOrderOf } from "./lastOrder.ts";
+import { insertCharge } from "./lineSaves.ts";
 import { OrderLineAmendments } from "./OrderLineAmendments.ts";
 import { OrderPriceCuts } from "./OrderPriceCuts.ts";
 import { type LinePricing, manualPrice, OrderPricing, samePrice } from "./OrderPricing.ts";
@@ -529,15 +530,7 @@ export class OrderEntry extends Context.Service<OrderEntry>()("rl-one/sales/Orde
         yield* references
           .check("chargeType", "charge_type", charge.chargeType)
           .pipe(Effect.mapError((e) => invalid(`"${e.value}" is not a known charge item`)));
-        yield* sql`
-            INSERT INTO sales_order_charges ${sql.insert({
-              order_no: order.orderNo,
-              description: charge.description,
-              value: charge.value,
-              charge_type: charge.chargeType ?? null,
-              recurring: charge.recurring ?? false,
-            })}
-          `.pipe(Effect.orDie);
+        yield* insertCharge(sql, order.orderNo, charge);
       }
       return placed;
     });
@@ -682,26 +675,21 @@ export class OrderEntry extends Context.Service<OrderEntry>()("rl-one/sales/Orde
         ? (["purchase"] as const)
         : [];
 
-    const enter = Effect.fn("OrderEntry.enter")(function* (input: Sent["enterSalesOrder"]) {
-      const orderNo = yield* Effect.gen(function* () {
-        const { lines, charges, boardRequiredOn, ...head } = input;
+    const enter = Effect.fn("OrderEntry.enter")(
+      function* ({ lines, charges, boardRequiredOn, ...head }: Sent["enterSalesOrder"]) {
         yield* holdNumbers(sql, "sales_order", "job", ...buying(lines));
         const orderNo = yield* orders.openOrder(head);
         const order = yield* Effect.orDie(orders.lockOrder(orderNo));
         const lineIds = yield* place(order, lines, charges ?? []);
         yield* purchase(lines, lineIds, boardRequiredOn);
         return orderNo;
-      }).pipe(atomic(sql));
-      return yield* Effect.orDie(orders.get(orderNo));
-    });
+      },
+      atomic(sql),
+      Effect.flatMap(orders.saved),
+    );
 
-    const addLines = Effect.fn("OrderEntry.addLines")(function* ({
-      orderNo,
-      lines,
-      repriceOtherLines,
-      charges,
-    }: Sent["addSalesOrderLines"]) {
-      yield* Effect.gen(function* () {
+    const addLines = Effect.fn("OrderEntry.addLines")(
+      function* ({ orderNo, lines, repriceOtherLines, charges }: Sent["addSalesOrderLines"]) {
         yield* holdNumbers(sql, "job", ...buying(lines));
         if (repriceOtherLines) yield* amendments.lockOrderLines(orderNo);
         const order = yield* orders.lockOrder(orderNo);
@@ -716,9 +704,11 @@ export class OrderEntry extends Context.Service<OrderEntry>()("rl-one/sales/Orde
           }
         }
         yield* purchase(lines, except, undefined);
-      }).pipe(atomic(sql));
-      return yield* Effect.orDie(orders.get(orderNo));
-    });
+        return orderNo;
+      },
+      atomic(sql),
+      Effect.flatMap(orders.saved),
+    );
 
     return { items, preview, enter, addLines };
   }),

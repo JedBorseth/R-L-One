@@ -43,7 +43,17 @@ import {
   recordMove,
   setLateStep,
 } from "./dateMoves.ts";
-import { minimumColumns, NOT_ROLLED_BACK, priceColumns, recordAmendment } from "./lineSaves.ts";
+import {
+  currencyFields,
+  minimumColumns,
+  NOT_ROLLED_BACK,
+  ORDER_CURRENCY,
+  PRICED_COLUMNS,
+  type PricedLine,
+  priceColumns,
+  pricedFields,
+  recordAmendment,
+} from "./lineSaves.ts";
 import { changeLinkedLines, linkedPurchaseLines, previewLines } from "./linkedPurchases.ts";
 import { OrderPriceCuts, type PriceCut } from "./OrderPriceCuts.ts";
 import {
@@ -56,30 +66,20 @@ import {
 import { recordClosedShort } from "./recordClosedShort.ts";
 
 const LineRow = Schema.Struct({
-  id: Schema.Int,
+  ...pricedFields,
+  ...currencyFields,
   orderNo: Schema.Int,
   customerCode: Schema.String,
   status: Schema.String,
-  partId: Schema.Int,
-  specVersionId: Schema.NullOr(Schema.Int),
   lineNo: Schema.Int,
-  quantity: Schema.Number,
   /** What the order's other lines take of the same item: they share its break. */
   elsewhereQty: Schema.Number,
   despatchedQty: Schema.Number,
-  price: Schema.Number,
   priceSource: Schema.NullOr(Schema.String),
-  priceUnitCode: Schema.String,
   /** The price unit's per value: 1 each, 1000 per thousand, 0 a lot. */
   unitPer: Schema.Number,
-  costPrice: Schema.Number,
-  dueOn: Schema.String,
-  /** Breaks and bands are read as they stood on the order date, as when the line was priced. */
   orderDate: Schema.String,
   deliveryAddressId: Schema.NullOr(Schema.Int),
-  /** The order's currency and rate: a reprice is in it, at the rate the order was entered at. */
-  currencyCode: Schema.String,
-  exchangeRate: Schema.NullOr(Schema.Number),
   /** The trip the line is planned on (`trip_order_lines`), with its day and status. */
   tripNo: Schema.NullOr(Schema.Int),
   tripDate: Schema.NullOr(Schema.String),
@@ -156,19 +156,16 @@ export class OrderLineAmendments extends Context.Service<OrderLineAmendments>()(
 
       const readLines = (where: Statement.Fragment, lock: boolean) =>
         sql`
-          SELECT l.id, l.order_no AS "orderNo", so.customer_code AS "customerCode", l.status,
-                 l.part_id AS "partId", p.spec_version_id AS "specVersionId",
+          SELECT ${sql.literal(PRICED_COLUMNS)}, ${sql.literal(ORDER_CURRENCY)},
+                 l.order_no AS "orderNo", so.customer_code AS "customerCode", l.status,
                  l.line_no AS "lineNo",
                  (SELECT coalesce(sum(o.quantity), 0)::float8 FROM sales_order_lines o
                   WHERE o.order_no = l.order_no AND o.part_id = l.part_id AND o.id <> l.id
                     AND o.status <> 'cancelled') AS "elsewhereQty",
-                 l.quantity::float8 AS quantity, l.despatched_qty::float8 AS "despatchedQty",
-                 l.price::float8 AS price, l.price_source AS "priceSource",
-                 l.price_unit_code AS "priceUnitCode",
+                 l.despatched_qty::float8 AS "despatchedQty", l.price_source AS "priceSource",
                  unit_per(l.price_unit_code)::float8 AS "unitPer",
-                 l.cost_price::float8 AS "costPrice", l.due_on::text AS "dueOn",
-                 so.order_date::text AS "orderDate", ${sql.literal(LINE_SHIP_TO("l"))} AS "deliveryAddressId",
-                 so.currency_code AS "currencyCode", so.exchange_rate::float8 AS "exchangeRate",
+                 so.order_date::text AS "orderDate",
+                 ${sql.literal(LINE_SHIP_TO("l"))} AS "deliveryAddressId",
                  tr.trip_no AS "tripNo", tr.trip_date::text AS "tripDate",
                  tr.status AS "tripStatus"
           FROM sales_order_lines l
@@ -294,10 +291,7 @@ export class OrderLineAmendments extends Context.Service<OrderLineAmendments>()(
 
       /** Puts a line on a price, its minimum order value accepted, and says so in its history. */
       const takePrice = Effect.fn("OrderLineAmendments.takePrice")(function* (
-        line: Parameters<typeof recordAmendment>[1] & {
-          readonly specVersionId: number | null;
-          readonly priceUnitCode: string;
-        },
+        line: PricedLine,
         pricing: LinePricing,
         sale: {
           readonly orderQuantity: number;

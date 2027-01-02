@@ -19,7 +19,7 @@ import { atomic, rowAs, rowsAs } from "../shared/rows.ts";
 import { oneOr } from "../shared/sqlParts.ts";
 import { CustomerRepo } from "./CustomerRepo.ts";
 import { placeCountry } from "./placeCountry.ts";
-import { columnsOf, firstId, pageOf } from "./sqlHelpers.ts";
+import { columnsOf, firstId, LOCATION, pageOf, selecting } from "./sqlHelpers.ts";
 
 const readAddresses = rowsAs(DeliveryAddress);
 const readNumber = rowAs(Schema.Struct({ number: Schema.Int }));
@@ -37,19 +37,7 @@ export class DeliveryAddressRepo extends Context.Service<DeliveryAddressRepo>()(
       const customers = yield* CustomerRepo;
 
       const select = sql`
-        SELECT id, customer_code AS "customerCode", number, name, short_name AS "shortName", address_lines AS "addressLines",
-               city, region, country, postcode, phone, contact_name AS "contactName",
-               contact_email AS "contactEmail", is_default AS "isDefault", trade_delivery AS "tradeDelivery",
-               always_blind AS "alwaysBlind",
-               delivery_restrictions AS "deliveryRestrictions", delivery_code AS "deliveryCode",
-               zone_code AS "zoneCode", tax_code AS "taxCode", active,
-               carrier_name AS "carrierName", freight_bill_to AS "freightBillTo",
-               freight_class AS "freightClass",
-               notify_before_shipping AS "notifyBeforeShipping",
-               invoice_before_shipping AS "invoiceBeforeShipping", driver_note AS "driverNote",
-               CASE WHEN latitude IS NULL THEN NULL
-                    ELSE json_build_object('lat', latitude::float8, 'lng', longitude::float8)
-               END AS location
+        SELECT ${sql.literal(selecting(DeliveryAddress.fields, { location: LOCATION }))}
         FROM delivery_addresses
       `;
 
