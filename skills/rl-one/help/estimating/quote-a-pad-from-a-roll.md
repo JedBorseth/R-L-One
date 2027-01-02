@@ -48,7 +48,8 @@ the roll, 0% waste`.
 - The price covers the whole roll width, so the trim is paid for. The waste percentage and small-run
   charges are the ones other pads take.
 - **The pad doesn't fit**: it is wider than every roll listed, or longer than the longest cut. Type
-  the roll width you would buy. The quote can't be sent until it fits.
+  the roll width you would buy. With too high a **Number out**, the message says the most that fits:
+  lower it to that or less. The quote can't be sent until it fits.
 - A quote with no **Cost per ton** or **Weight per MSF** can't be sent, marked won or converted.
 - **Ink colours** says what the pads are printed in. It adds nothing to the price: add the printing
   under **Extras** and the plates under **Tooling**.
