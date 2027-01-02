@@ -1,5 +1,6 @@
 import * as Effect from "effect/Effect";
 import * as Redacted from "effect/Redacted";
+import { fromBase64, toBase64 } from "../shared/base64.ts";
 
 /**
  * Encrypts QuickBooks tokens for the database (AES-GCM), with a key derived (HKDF) from the
@@ -31,9 +32,6 @@ const keyFor = (secret: Redacted.Redacted<string>): Promise<CryptoKey> => {
   }
   return key;
 };
-
-const toBase64 = (bytes: Uint8Array) => btoa(String.fromCharCode(...bytes));
-const fromBase64 = (text: string) => Uint8Array.from(atob(text), (c) => c.charCodeAt(0));
 
 /** `v1.<iv>.<ciphertext>`, both base64. */
 export const encryptToken = (secret: Redacted.Redacted<string>, token: string) =>

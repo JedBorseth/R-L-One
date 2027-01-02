@@ -34,7 +34,10 @@ PO lines placed over a date range, per supplier with a subtotal. Needs `purchasi
   **Outstanding only**.
 - With costs, each line shows its **Price** and what it is **Per** (MSF for board, ton for
   rolls, else the line's unit), its **Disc %** and its **Value**. Price is before the
-  discount; Value is after it.
+  discount; Value is after it. On a narrow screen **Price** and **Per** are left out first;
+  **Show them** brings them back.
+- The unit is beside **Qty** (on a narrow screen, point at the quantity). The CSV and the print
+  have it as a column.
 - Cancelled lines are left out. Lines with no price are counted in a note, as above.
 
 ## Unmatched receipts and supplier invoices

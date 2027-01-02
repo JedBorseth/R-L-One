@@ -1,42 +1,11 @@
-import { UnknownReference } from "@rl-one/domain";
+import { type ReferenceCodeKind, UnknownReference } from "@rl-one/domain";
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as SqlClient from "effect/sql/SqlClient";
 
-/** The `reference_codes.kind` values. Keep in step with the migration's CHECK list. */
-export type ReferenceKind =
-  | "rep"
-  | "area"
-  | "classification"
-  | "market"
-  | "sector"
-  | "enquiry_source"
-  | "lapsed_reason"
-  | "lost_reason"
-  | "outcome"
-  | "delivery_code"
-  | "zone"
-  | "crm_task_type"
-  | "unit"
-  | "pallet_type"
-  | "currency"
-  | "tax_code"
-  | "operation_code"
-  | "cost_centre"
-  | "outside_process"
-  | "reason"
-  | "operator"
-  | "warehouse"
-  | "location"
-  | "standard_po_note"
-  | "charge_type"
-  | "downtime_reason"
-  | "waste_reason"
-  | "buyer"
-  | "income_account"
-  | "complaint_reason"
-  | "supplier_charge";
+/** The kinds a record can name a code of. */
+export type ReferenceKind = Exclude<ReferenceCodeKind, "ink">;
 
 /** A field to `checkAll`: its name, the code kind, and the code given (if any). */
 export type ReferenceCheck = readonly [

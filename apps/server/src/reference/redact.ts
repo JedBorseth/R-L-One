@@ -26,14 +26,20 @@ export const hiddenAttributes = (
   }
 };
 
+type Attributes = { readonly [key: string]: unknown };
+
+const picked = (attributes: Attributes, wanted: (key: string) => boolean): Attributes =>
+  Object.fromEntries(Object.entries(attributes).filter(([key]) => wanted(key)));
+
 /** A code with the attributes `user` may not see left out. */
 export const redactReferenceCode = (user: StaffUser, code: ReferenceCode): ReferenceCode => {
   const hidden = hiddenAttributes(user, code.kind);
-  if (hidden.length === 0 || !hidden.some((key) => key in code.attributes)) return code;
-  const attributes = Object.fromEntries(
-    Object.entries(code.attributes).filter(([key]) => !hidden.includes(key)),
-  );
-  return new ReferenceCode({ ...code, attributes });
+  return hidden.length === 0
+    ? code
+    : new ReferenceCode({
+        ...code,
+        attributes: picked(code.attributes, (key) => !hidden.includes(key)),
+      });
 };
 
 /**
@@ -43,14 +49,12 @@ export const redactReferenceCode = (user: StaffUser, code: ReferenceCode): Refer
 export const keepHiddenAttributes = (
   user: StaffUser,
   kind: ReferenceCodeKind,
-  next: { readonly [key: string]: unknown },
-  stored: { readonly [key: string]: unknown } | undefined,
-): { readonly [key: string]: unknown } => {
+  next: Attributes,
+  stored: Attributes = {},
+): Attributes => {
   const hidden = hiddenAttributes(user, kind);
-  if (hidden.length === 0) return next;
-  const out: Record<string, unknown> = Object.fromEntries(
-    Object.entries(next).filter(([key]) => !hidden.includes(key)),
-  );
-  for (const key of hidden) if (stored !== undefined && key in stored) out[key] = stored[key];
-  return out;
+  return {
+    ...picked(next, (key) => !hidden.includes(key)),
+    ...picked(stored, (key) => hidden.includes(key)),
+  };
 };

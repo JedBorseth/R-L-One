@@ -3,9 +3,9 @@ import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as SqlClient from "effect/sql/SqlClient";
-import { rowsAs } from "../shared/rows.ts";
+import { rowAs } from "../shared/rows.ts";
 
-const readRows = rowsAs(LeadTimes);
+const readRow = rowAs(LeadTimes);
 
 /** The day `days` of the plant's working days after `from` (docs/sales.md, "Due dates"), as SQL. */
 export const workingDaysAfter = (sql: SqlClient.SqlClient, from: string, days: number) => sql`
@@ -26,23 +26,19 @@ export class LeadTimesRepo extends Context.Service<LeadTimesRepo>()(
       const sql = yield* SqlClient.SqlClient;
       const columns = sql`sales_lead_days AS "salesDays", purchase_lead_days AS "purchaseDays",
                           updated_at AS "updatedAt"`;
-      const get = sql`SELECT ${columns} FROM system_parameters`.pipe(
-        readRows,
-        Effect.map((rows) => rows[0]!),
-      );
+      const get = sql`SELECT ${columns} FROM system_parameters`.pipe(readRow);
       const set = Effect.fn("LeadTimesRepo.set")(function* (input: {
         readonly salesDays: number;
         readonly purchaseDays: number;
       }) {
-        const [row] = yield* sql`
+        return yield* sql`
           INSERT INTO system_parameters (id, sales_lead_days, purchase_lead_days, updated_at)
           VALUES (true, ${input.salesDays}, ${input.purchaseDays}, now())
           ON CONFLICT (id) DO UPDATE
           SET sales_lead_days = excluded.sales_lead_days,
               purchase_lead_days = excluded.purchase_lead_days, updated_at = now()
           RETURNING ${columns}
-        `.pipe(readRows);
-        return row!;
+        `.pipe(readRow);
       });
       const proposedDueOn = Effect.fn("LeadTimesRepo.proposedDueOn")(function* (
         input: ProposedDueDateInput,
