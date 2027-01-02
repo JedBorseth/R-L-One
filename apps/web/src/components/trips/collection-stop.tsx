@@ -1,47 +1,22 @@
-import { useAtomSet } from "@effect/atom-react";
 import { TRIP_PICKUP_KIND_LABELS, type Trip, type TripPickup, tripLabel } from "@rl-one/domain";
-import * as Exit from "effect/Exit";
-import {
-  ArrowDownIcon,
-  ArrowUpIcon,
-  PackageOpenIcon,
-  PencilIcon,
-  TriangleAlertIcon,
-  XIcon,
-} from "lucide-react";
-import type { ReactNode } from "react";
-import { toast } from "sonner";
+import { PackageOpenIcon, PencilIcon, TriangleAlertIcon, XIcon } from "lucide-react";
 import { PurchaseOrderLink } from "@/components/links";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { useAccess } from "@/lib/access";
-import { describeExit } from "@/lib/errors";
 import { formatPlace, qty } from "@/lib/format";
+import { useToldSave } from "@/lib/toast-refusal";
 import { cn } from "@/lib/utils";
 import { collectionKeys } from "@/rpc/collection-trips";
 import { removeTripPickupMutation, tripsKey } from "@/rpc/trips";
 import { PickupBadge } from "./pickup-badge";
-import { pickupItemText, pickupQtyText, type TripRow, weightText } from "./trip-rows";
+import { MoveButtons, RowButton } from "./trip-parts";
+import { counted, pickupItemText, pickupQtyText, type TripRow, weightText } from "./trip-rows";
 
-export { type TripRow, tripRows } from "./trip-rows";
-
-/**
- * Collection stops on a delivery trip (docs/transport.md, "Collection stops"): a call at a
- * supplier among the drops to pick up purchase order lines on the way.
- */
-
-/** What the stop is called: its supplier, or a quick stop's description. */
-export const pickupName = (pickup: TripPickup) =>
-  pickup.kind === "collect" ? (pickup.supplierName ?? "") : pickup.description;
+// Collection stops on a delivery trip: docs/transport.md, "Collection stops".
 
 /** What a collection stop is: the supplier, where, what to pick up, when. */
-export function PickupSummary({
-  pickup,
-  extra,
-}: {
-  readonly pickup: TripPickup;
-  readonly extra?: ReactNode;
-}) {
+function PickupSummary({ pickup }: { readonly pickup: TripPickup }) {
   const { can } = useAccess();
   const quick = pickup.kind !== "collect";
   const place = quick
@@ -54,7 +29,7 @@ export function PickupSummary({
       <p className="flex flex-wrap items-center gap-2 font-medium">
         <PickupBadge kind={pickup.kind} />
         <span className={cn("truncate", pickup.doneAt !== null && "line-through")}>
-          {pickupName(pickup)}
+          {quick ? pickup.description : pickup.supplierName}
           {at && <span className="text-muted-foreground font-normal"> · {at}</span>}
         </span>
         {pickup.doneAt !== null && <Badge variant="secondary">Done</Badge>}
@@ -67,10 +42,9 @@ export function PickupSummary({
         {quick && pickup.collectFrom.phone && <span>{pickup.collectFrom.phone}</span>}
         {(!quick || pickup.pallets > 0) && (
           <span className="tabular">
-            {pickup.kind === "dropoff" ? "Drops off" : "Picks up"} {pickup.pallets} pallet
-            {pickup.pallets === 1 ? "" : "s"}
-            {!quick &&
-              `, ${pickup.weightLb === null ? "weight unknown" : weightText(pickup.weightLb, true)}`}
+            {pickup.kind === "dropoff" ? "Drops off" : "Picks up"}{" "}
+            {counted(pickup.pallets, "pallet")}
+            {!quick && `, ${weightText(pickup.weightLb, true)}`}
           </span>
         )}
         {pickup.arriveAt && <span className="tabular">ETA {pickup.arriveAt}</span>}
@@ -80,7 +54,6 @@ export function PickupSummary({
             Not on the map: time not estimated
           </span>
         )}
-        {extra}
       </p>
       <ul className="text-muted-foreground mt-0.5 text-xs">
         {pickup.collections.map((c) => (
@@ -89,8 +62,7 @@ export function PickupSummary({
               PO {c.poNo}/{c.lineNo}
             </PurchaseOrderLink>{" "}
             · {c.partNo ? `${pickupItemText(c)} ` : ""}
-            {c.description} · {pickupQtyText(c.tripQty, c)} · {c.pallets} pallet
-            {c.pallets === 1 ? "" : "s"}
+            {c.description} · {pickupQtyText(c.tripQty, c)} · {counted(c.pallets, "pallet")}
             {c.collectedQty !== null && ` · collected ${qty(c.collectedQty)}`}
           </li>
         ))}
@@ -132,7 +104,7 @@ export function PickupRow({
   readonly onMove: (by: -1 | 1) => void;
   readonly onEdit: () => void;
 }) {
-  const remove = useAtomSet(removeTripPickupMutation, { mode: "promiseExit" });
+  const remove = useToldSave(removeTripPickupMutation, [tripsKey, ...collectionKeys]);
   const quick = pickup.kind !== "collect";
   const name = quick
     ? `the stop ${pickup.description}`
@@ -159,42 +131,13 @@ export function PickupRow({
               Edit
             </Button>
           )}
-          <Button
-            variant="ghost"
-            size="icon"
-            className="size-8"
-            aria-label={`Move ${name} up`}
-            disabled={first}
-            onClick={() => onMove(-1)}
-          >
-            <ArrowUpIcon />
-          </Button>
-          <Button
-            variant="ghost"
-            size="icon"
-            className="size-8"
-            aria-label={`Move ${name} down`}
-            disabled={last}
-            onClick={() => onMove(1)}
-          >
-            <ArrowDownIcon />
-          </Button>
-          <Button
-            variant="ghost"
-            size="icon"
-            className="size-8"
+          <MoveButtons name={name} first={first} last={last} onMove={onMove} />
+          <RowButton
             aria-label={`Take ${name} off ${tripLabel(trip.tripNo)}`}
-            onClick={async () => {
-              const exit = await remove({
-                payload: { tripNo: trip.tripNo, pickupId: pickup.pickupId },
-                reactivityKeys: [tripsKey, ...collectionKeys],
-              });
-              if (Exit.isFailure(exit))
-                toast.error(describeExit(exit) ?? "Could not take the stop off");
-            }}
+            onClick={() => void remove({ tripNo: trip.tripNo, pickupId: pickup.pickupId })}
           >
             <XIcon />
-          </Button>
+          </RowButton>
         </div>
       )}
     </li>

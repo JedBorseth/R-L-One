@@ -1,14 +1,14 @@
 import { useAtomValue } from "@effect/atom-react";
-import { type TripSheet, tripLabel } from "@rl-one/domain";
+import { tripLabel } from "@rl-one/domain";
 import { ClientOnly, createFileRoute, Link } from "@tanstack/react-router";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
 import * as Atom from "effect/reactivity/Atom";
-import { ArrowLeftIcon } from "lucide-react";
 import { useMemo } from "react";
 import { PdfPrintPage } from "@/components/pdf/pdf-view";
-import { DocumentSkeleton, PrintNotice, PrintShell } from "@/components/print/print-page";
 import type { TripDocumentKind } from "@/components/trips/pdf/trip-pdf-doc";
 import { useTripsPdf } from "@/components/trips/pdf/use-trip-pdf";
+import { BACK, BackArrow, NoPdf } from "@/components/trips/print-parts";
+import { isBare } from "@/components/trips/trip-rows";
 import { Button } from "@/components/ui/button";
 import { formatDate } from "@/lib/format";
 import { literal, searchParams, string } from "@/lib/search-params";
@@ -37,13 +37,7 @@ function DayPrintPage() {
   const { date = today, doc = "drop" } = Route.useSearch();
   const title = `${TITLES[doc]} for ${formatDate(date)}`;
   return (
-    <ClientOnly
-      fallback={
-        <PrintShell title={title} back={<BackToDay date={date} />}>
-          <DocumentSkeleton />
-        </PrintShell>
-      }
-    >
+    <ClientOnly fallback={<NoPdf title={title} back={<BackToDay date={date} />} />}>
       <DayPrint date={date} doc={doc} title={title} />
     </ClientOnly>
   );
@@ -51,19 +45,12 @@ function DayPrintPage() {
 
 function BackToDay({ date }: { readonly date: string }) {
   return (
-    <Link
-      to="/trips"
-      search={{ date }}
-      className="text-muted-foreground hover:text-foreground inline-flex items-center gap-1 text-sm"
-    >
-      <ArrowLeftIcon className="size-3.5" />
+    <Link to="/trips" search={{ date }} className={BACK}>
+      <BackArrow />
       Trips
     </Link>
   );
 }
-
-const isEmpty = ({ trip }: TripSheet) =>
-  trip.stops.length === 0 && trip.lines.length === 0 && trip.pickups.length === 0;
 
 function DayPrint({
   date,
@@ -91,7 +78,9 @@ function DayPrint({
     return loaded.length === result.value.length ? loaded : null;
   }, [result]);
   const run = useMemo(() => {
-    const docs = (sheets ?? []).filter((s) => !isEmpty(s)).map((sheet) => ({ kind: doc, sheet }));
+    const docs = (sheets ?? [])
+      .filter((s) => !isBare(s.trip))
+      .map((sheet) => ({ kind: doc, sheet }));
     return docs.length === 0 ? null : { title, docs };
   }, [sheets, doc, title]);
   const pdf = useTripsPdf(run);
@@ -99,35 +88,16 @@ function DayPrint({
   const failed =
     AsyncResult.isFailure(result) ||
     (AsyncResult.isSuccess(result) && result.value.some((s) => AsyncResult.isFailure(s)));
-  if (failed) {
-    return (
-      <PrintShell title={title} back={back}>
-        <PrintNotice title="Can't print" reasons={["The day's trips couldn't be loaded."]} />
-      </PrintShell>
-    );
-  }
-  if (sheets === null) {
-    return (
-      <PrintShell title={title} back={back}>
-        <DocumentSkeleton />
-      </PrintShell>
-    );
-  }
+  if (failed) return <NoPdf title={title} back={back} cant="The day's trips couldn't be loaded." />;
+  if (sheets === null) return <NoPdf title={title} back={back} />;
   if (run === null) {
-    return (
-      <PrintShell title={title} back={back}>
-        <PrintNotice
-          title="Nothing to print"
-          reasons={[
-            sheets.length === 0
-              ? `There are no trips on ${formatDate(date)}.`
-              : `No trip on ${formatDate(date)} has a stop yet.`,
-          ]}
-        />
-      </PrintShell>
-    );
+    const why =
+      sheets.length === 0
+        ? `There are no trips on ${formatDate(date)}.`
+        : `No trip on ${formatDate(date)} has a stop yet.`;
+    return <NoPdf title={title} back={back} nothing={why} />;
   }
-  const leftOut = sheets.filter(isEmpty).map((s) => tripLabel(s.trip.tripNo));
+  const leftOut = sheets.filter((s) => isBare(s.trip)).map((s) => tripLabel(s.trip.tripNo));
   const other: TripDocumentKind = doc === "pick" ? "drop" : "pick";
   return (
     <PdfPrintPage

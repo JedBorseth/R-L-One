@@ -5,7 +5,7 @@ import * as AsyncResult from "effect/reactivity/AsyncResult";
 import { TruckIcon } from "lucide-react";
 import type { ReactNode } from "react";
 import { toast } from "sonner";
-import { FreeSpaces } from "@/components/trips/free-spaces";
+import { TripItem } from "@/components/trips/free-spaces";
 import { Button } from "@/components/ui/button";
 import {
   DropdownMenu,
@@ -24,10 +24,7 @@ import { deliveryRecordKeys, moveTripStopMutation, tripListAtom } from "@/rpc/tr
 /** How far ahead a shipped BOL can go on a trip from this menu. */
 const DAYS_AHEAD = 21;
 
-/**
- * Puts a BOL that has shipped on another planned trip, or takes it off (docs/transport.md,
- * "Shipped, not on a trip"). The BOL, its ship date and its invoice stay as they are.
- */
+/** Puts a BOL that has shipped on another planned trip, or takes it off; the BOL itself stays as it is. */
 export function MoveStopMenu({
   despatchNo,
   tripNo,
@@ -100,16 +97,13 @@ function Trips({
       payload: { despatchNo, tripNo: to },
       reactivityKeys: deliveryRecordKeys,
     });
+    const bol = `BOL ${despatchNo}`;
     if (Exit.isSuccess(exit))
-      toast.success(
-        to === null ? `BOL ${despatchNo} is on no trip` : `BOL ${despatchNo} on ${tripLabel(to)}`,
-      );
+      toast.success(to === null ? `${bol} is on no trip` : `${bol} on ${tripLabel(to)}`);
     else
       toast.error(
-        to === null
-          ? `BOL ${despatchNo} not taken off its trip`
-          : `BOL ${despatchNo} not put on ${tripLabel(to)}`,
-        { description: describeExit(exit) ?? "Try again." },
+        to === null ? `${bol} not taken off its trip` : `${bol} not put on ${tripLabel(to)}`,
+        { description: describeExit(exit) },
       );
   };
 
@@ -135,12 +129,7 @@ function Trips({
           {trips
             .filter((t) => t.tripDate === day)
             .map((t) => (
-              <DropdownMenuItem key={t.tripNo} onSelect={() => void put(t.tripNo)}>
-                <span className="min-w-0 flex-1 truncate">
-                  {tripLabel(t.tripNo)} · {t.truckName}
-                </span>
-                <FreeSpaces trip={t} />
-              </DropdownMenuItem>
+              <TripItem key={t.tripNo} trip={t} onSelect={() => void put(t.tripNo)} />
             ))}
         </div>
       ))}

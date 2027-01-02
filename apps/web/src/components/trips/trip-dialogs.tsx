@@ -14,22 +14,22 @@ import {
 import { Link } from "@tanstack/react-router";
 import * as Exit from "effect/Exit";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
-import * as Schema from "effect/Schema";
 import { useEffect, useState } from "react";
 import { toast } from "sonner";
 import { restrictionLabels } from "@/components/customers/delivery-restrictions";
-import { DialogButtons, DialogHead, submits } from "@/components/dialog-parts";
+import { DialogButtons, DialogHead } from "@/components/dialog-parts";
 import { Labelled } from "@/components/field-box";
-import { useAppForm } from "@/components/form";
 import { Refusal } from "@/components/refusal";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Dialog, DialogContent } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { describeExit } from "@/lib/errors";
 import { qty } from "@/lib/format";
-import { driversAtom, transportSettingsAtom, trucksAtom } from "@/rpc/transport";
+import { useSave } from "@/lib/use-save";
+import { transportSettingsAtom, trucksAtom } from "@/rpc/transport";
 import { createTripMutation, planTripsMutation, tripsKey, updateTripMutation } from "@/rpc/trips";
-import { tripWeightText } from "./trip-rows";
+import { TripForm, TripFormDialog } from "./trip-form";
+import { counted, tripWeightText } from "./trip-rows";
 import { UnmappedStops } from "./unmapped-addresses";
 import { warnOfTrip } from "./warn-of-trip";
 
@@ -37,20 +37,6 @@ import { warnOfTrip } from "./warn-of-trip";
 export type TripTarget =
   | { readonly kind: "new"; readonly date: string; readonly despatchNos?: ReadonlyArray<number> }
   | { readonly kind: "edit"; readonly trip: Trip };
-
-const USUAL = "__usual";
-const NONE = "__none";
-
-const TripForm = Schema.Struct({
-  truckCode: Schema.String.check(
-    Schema.makeFilter((s: string) => (s === "" ? "Choose a truck" : undefined)),
-  ),
-  driverCode: Schema.String,
-  departAt: Schema.String.check(
-    Schema.isPattern(/^$|^([01]\d|2[0-3]):[0-5]\d$/, { message: "A time like 07:30" }),
-  ),
-  notes: Schema.String,
-});
 
 export function TripDialog({
   target,
@@ -60,16 +46,14 @@ export function TripDialog({
   readonly onOpenChange: (open: boolean) => void;
 }) {
   return (
-    <Dialog open={target !== null} onOpenChange={onOpenChange}>
-      <DialogContent className="sm:max-w-md">
-        <DialogHead
-          title={target?.kind === "edit" ? `Edit ${tripLabel(target.trip.tripNo)}` : "New trip"}
-        >
-          The truck sets how much it can carry; a new trip starts with its usual driver.
-        </DialogHead>
-        {target && <TripFields target={target} onDone={() => onOpenChange(false)} />}
-      </DialogContent>
-    </Dialog>
+    <TripFormDialog
+      target={target}
+      onOpenChange={onOpenChange}
+      title="New trip"
+      about="The truck sets how much it can carry; a new trip starts with its usual driver."
+    >
+      {target && <TripFields target={target} onDone={() => onOpenChange(false)} />}
+    </TripFormDialog>
   );
 }
 
@@ -80,100 +64,29 @@ function TripFields({
   readonly target: TripTarget;
   readonly onDone: () => void;
 }) {
-  const create = useAtomSet(createTripMutation, { mode: "promiseExit" });
-  const update = useAtomSet(updateTripMutation, { mode: "promiseExit" });
-  const trucks = AsyncResult.getOrElse(useAtomValue(trucksAtom(false)), () => []);
-  const drivers = AsyncResult.getOrElse(useAtomValue(driversAtom(false)), () => []);
-  const [error, setError] = useState<string | null>(null);
-  const trip = target.kind === "edit" ? target.trip : null;
-  const form = useAppForm({
-    defaultValues: {
-      truckCode: trip?.truckCode ?? "",
-      driverCode: trip ? (trip.driverCode ?? NONE) : USUAL,
-      departAt: trip?.departAt ?? "",
-      notes: trip?.notes ?? "",
-    },
-    validators: { onChange: Schema.toStandardSchemaV1(TripForm) },
-    onSubmit: async ({ value }) => {
-      setError(null);
-      const driverCode = value.driverCode === NONE ? null : value.driverCode;
-      const departAt = value.departAt === "" ? null : value.departAt;
-      const exit: Exit.Exit<Trip, unknown> =
-        target.kind === "edit"
-          ? await update({
-              payload: {
-                tripNo: target.trip.tripNo,
-                truckCode: value.truckCode,
-                driverCode,
-                departAt,
-                notes: value.notes.trim(),
-              },
-              reactivityKeys: [tripsKey],
-            })
-          : await create({
-              payload: {
-                tripDate: target.date as IsoDate,
-                truckCode: value.truckCode,
-                ...(value.driverCode === USUAL ? {} : { driverCode }),
-                departAt,
-                notes: value.notes.trim(),
-                ...(target.despatchNos ? { despatchNos: target.despatchNos } : {}),
-              },
-              reactivityKeys: [tripsKey],
-            });
-      if (Exit.isSuccess(exit)) {
-        toast.success(`${tripLabel(exit.value.tripNo)} saved`);
-        warnOfTrip(exit.value);
-        onDone();
-      } else {
-        setError(describeExit(exit));
-      }
-    },
-  });
-  const truckOptions = [
-    ...trucks.map((t) => ({
-      value: t.code,
-      label: `${t.name}: ${truckRoomText(t)}, ${qty(t.maxWeightLb)} lb`,
-    })),
-    ...(trip && !trucks.some((t) => t.code === trip.truckCode)
-      ? [{ value: trip.truckCode, label: trip.truckName }]
-      : []),
-  ];
-  const driverOptions = [
-    ...(trip ? [] : [{ value: USUAL, label: "The truck's usual driver" }]),
-    { value: NONE, label: "No driver yet" },
-    ...drivers.map((d) => ({ value: d.code, label: `${d.name} (${d.code})` })),
-    ...(trip?.driverCode && !drivers.some((d) => d.code === trip.driverCode)
-      ? [{ value: trip.driverCode, label: trip.driverName ?? trip.driverCode }]
-      : []),
-  ];
+  const create = useSave(createTripMutation, [tripsKey]);
+  const update = useSave(updateTripMutation, [tripsKey]);
   return (
-    <form noValidate className="grid gap-4" onSubmit={submits(() => form.handleSubmit())}>
-      <form.AppField name="truckCode">
-        {(f) => <f.SelectField label="Truck" options={truckOptions} placeholder="Choose a truck" />}
-      </form.AppField>
-      <form.AppField name="driverCode">
-        {(f) => <f.SelectField label="Driver" options={driverOptions} />}
-      </form.AppField>
-      <form.AppField name="departAt">
-        {(f) => (
-          <f.TextField
-            label="Leaves at"
-            type="time"
-            description="Leave empty for the first departure in the trip settings."
-          />
-        )}
-      </form.AppField>
-      <form.AppField name="notes">
-        {(f) => <f.TextareaField label="Notes" rows={2} />}
-      </form.AppField>
-      <Refusal message={error} plain />
-      <DialogButtons onCancel={onDone}>
-        <form.AppForm>
-          <form.SubmitButton>Save</form.SubmitButton>
-        </form.AppForm>
-      </DialogButtons>
-    </form>
+    <TripForm
+      trip={target.kind === "edit" ? target.trip : null}
+      date={target.kind === "edit" ? target.trip.tripDate : target.date}
+      truckText={(t) => `${t.name}: ${truckRoomText(t)}, ${qty(t.maxWeightLb)} lb`}
+      error={create.error ?? update.error}
+      save={({ tripDate, ...values }) =>
+        target.kind === "edit"
+          ? update.run({ tripNo: target.trip.tripNo, ...values })
+          : create.run({
+              tripDate,
+              ...values,
+              ...(target.despatchNos ? { despatchNos: target.despatchNos } : {}),
+            })
+      }
+      onSaved={(trip) => {
+        warnOfTrip(trip);
+        onDone();
+      }}
+      onCancel={onDone}
+    />
   );
 }
 
@@ -193,18 +106,15 @@ const labels = (restrictions: PlannedStop["unmet"]) =>
   restrictions.map((r) => restrictionLabels[r].toLowerCase()).join(", ");
 
 /** What the plan could not give a stop, or leaves to the office. */
-const stopWarnings = (stop: PlannedStop, truckName: string): ReadonlyArray<string> => [
-  ...(stop.unmet.length > 0
-    ? [
-        `Needs ${labels(stop.unmet)}: ${truckName} doesn't have it and no truck running could take this`,
-      ]
-    : []),
-  ...(stop.lateMinutes > 0
-    ? [`${minutesText(stop.lateMinutes)} after it is wanted (${stop.wanted ?? "its window"})`]
-    : []),
-  ...(stop.toArrange.length > 0 ? [`Arrange first: ${labels(stop.toArrange)}`] : []),
-  ...(stop.callFirst ? ["Call before arriving"] : []),
-];
+const stopWarnings = (stop: PlannedStop, truckName: string): ReadonlyArray<string> =>
+  [
+    stop.unmet.length > 0 &&
+      `Needs ${labels(stop.unmet)}: ${truckName} doesn't have it and no truck running could take this`,
+    stop.lateMinutes > 0 &&
+      `${minutesText(stop.lateMinutes)} after it is wanted (${stop.wanted ?? "its window"})`,
+    stop.toArrange.length > 0 && `Arrange first: ${labels(stop.toArrange)}`,
+    stop.callFirst && "Call before arriving",
+  ].filter((w) => w !== false);
 
 /** Why a planned trip has no driver yet: the truck's usual one is on another trip then. */
 const driverBusyText = (busy: NonNullable<PlannedTrip["driverBusy"]>) =>
@@ -258,9 +168,8 @@ function PlannedTripCard({
       </p>
       <p className="text-muted-foreground tabular text-xs">
         {t.departAt}–{t.backAt}
-        {t.backNextDay && " the next day"} · about {qty(t.totalKm)} km · {t.spots}{" "}
-        {t.spots === 1 ? "spot" : "spots"} ·{" "}
-        {tripWeightText({ ...t, stopsWithoutWeight, linesWithoutWeight: 0 })} ·{" "}
+        {t.backNextDay && " the next day"} · about {qty(t.totalKm)} km · {counted(t.spots, "spot")}{" "}
+        · {tripWeightText({ ...t, stopsWithoutWeight, linesWithoutWeight: 0 })} ·{" "}
         {t.driverName ?? "no driver yet"}
       </p>
       {(late !== null || t.driverBusy) && (
@@ -293,6 +202,15 @@ function PlannedTripCard({
 }
 
 const CLOCK = /^([01]\d|2[0-3]):[0-5]\d$/;
+const clock = (typed: string | null) => (typed !== null && CLOCK.test(typed) ? typed : null);
+
+/** What is chosen for this plan only: trucks left out, trucks taken off collecting, and its times. */
+const USUAL: {
+  readonly resting: ReadonlyArray<string>;
+  readonly forced: ReadonlyArray<string>;
+  readonly leaves: string | null;
+  readonly ends: string | null;
+} = { resting: [], forced: [], leaves: null, ends: null };
 
 /**
  * The planner's proposal for the day, with the planned trips it replaces and what goes with them,
@@ -311,57 +229,43 @@ export function PlanDialog({
   readonly stops: ReadonlyArray<TripStop>;
 }) {
   const plan = useAtomSet(planTripsMutation, { mode: "promiseExit" });
+  const { run, busy, error: refused, refuse } = useSave(planTripsMutation, [tripsKey]);
   const [result, setResult] = useState<TripPlanResult | null>(null);
   const [error, setError] = useState<string | null>(null);
-  /** Why the plan could not be used; a new one is made and shown under it. */
-  const [refused, setRefused] = useState<string | null>(null);
   const [round, setRound] = useState(0);
-  const [busy, setBusy] = useState(false);
+  const again = () => setRound((n) => n + 1);
   const trucks = AsyncResult.getOrElse(useAtomValue(trucksAtom(false)), () => []);
-  /** Trucks left out of today's plan (in the shop, say). */
-  const [resting, setResting] = useState<ReadonlyArray<string>>([]);
+  const settings = AsyncResult.getOrElse(useAtomValue(transportSettingsAtom), () => null);
+  const [picks, setPicks] = useState(USUAL);
+  const pick = (patch: Partial<typeof USUAL>) => setPicks((now) => ({ ...now, ...patch }));
   /** Trucks out on a collection trip that day, which the plan leaves out unless ticked. */
   const [collecting, setCollecting] = useState<TripPlanResult["collecting"]>([]);
-  const [forced, setForced] = useState<ReadonlyArray<string>>([]);
   const collectingTrip = (code: string) => collecting.find((c) => c.truckCode === code);
   const runs = (code: string) =>
-    collectingTrip(code) ? forced.includes(code) : !resting.includes(code);
+    collectingTrip(code) ? picks.forced.includes(code) : !picks.resting.includes(code);
   const running = trucks.filter((t) => runs(t.code)).map((t) => t.code);
-  const chosen = resting.length > 0 || forced.length > 0;
-  const truckCodes = chosen && running.length > 0 ? { truckCodes: running } : {};
+  const chosen = picks.resting.length > 0 || picks.forced.length > 0;
   const truckKey = running.join(",");
-  const settings = AsyncResult.getOrElse(useAtomValue(transportSettingsAtom), () => null);
-  /** This plan's own times; null for the usual ones in the trip settings. */
-  const [leaves, setLeaves] = useState<string | null>(null);
-  const [ends, setEnds] = useState<string | null>(null);
-  const departAt = leaves !== null && CLOCK.test(leaves) ? leaves : null;
-  const dayEndsAt = ends !== null && CLOCK.test(ends) ? ends : null;
+  const departAt = clock(picks.leaves);
+  const dayEndsAt = clock(picks.ends);
 
   useEffect(() => {
-    if (!open) {
-      setResting([]);
-      setForced([]);
-      setCollecting([]);
-      setRefused(null);
-      setLeaves(null);
-      setEnds(null);
-    }
-  }, [open]);
+    if (open) return;
+    setPicks(USUAL);
+    setCollecting([]);
+    refuse(null);
+  }, [open, refuse]);
 
   useEffect(() => {
     if (!open) return;
     setResult(null);
     setError(null);
-    if (truckKey === "" && chosen) {
-      setError("Choose at least one truck");
-      return;
-    }
+    if (truckKey === "" && chosen) return setError("Choose at least one truck");
     let live = true;
-    const codes = truckKey === "" ? [] : truckKey.split(",");
     void plan({
       payload: {
         date: date as IsoDate,
-        ...(chosen ? { truckCodes: codes } : {}),
+        ...(chosen ? { truckCodes: truckKey.split(",") } : {}),
         ...(departAt === null ? {} : { departAt }),
         ...(dayEndsAt === null ? {} : { dayEndsAt }),
       },
@@ -379,31 +283,19 @@ export function PlanDialog({
 
   const apply = async () => {
     if (!result) return;
-    setBusy(true);
-    setRefused(null);
-    const exit = await plan({
-      payload: {
-        date: date as IsoDate,
-        apply: true,
-        replaces: result.replaced.map((t) => t.tripNo),
-        ...truckCodes,
-        // The times this plan was made with, so what is saved is what was shown.
-        departAt: result.departAt,
-        dayEndsAt: result.dayEndsAt,
-      },
-      reactivityKeys: [tripsKey],
+    const planned = await run({
+      date: date as IsoDate,
+      apply: true,
+      replaces: result.replaced.map((t) => t.tripNo),
+      ...(chosen ? { truckCodes: running } : {}),
+      // The times this plan was made with, so what is saved is what was shown.
+      departAt: result.departAt,
+      dayEndsAt: result.dayEndsAt,
     });
-    setBusy(false);
-    if (Exit.isSuccess(exit)) {
-      toast.success(
-        `Planned ${exit.value.trips.length} trip${exit.value.trips.length === 1 ? "" : "s"}`,
-      );
-      onOpenChange(false);
-    } else {
-      // The day may have changed since: show the plan as it would be now.
-      setRefused(describeExit(exit) ?? "Could not use the plan");
-      setRound((n) => n + 1);
-    }
+    // The day may have changed since: under why it was refused, the plan as it would be now.
+    if (!planned) return again();
+    toast.success(`Planned ${counted(planned.value.trips.length, "trip")}`);
+    onOpenChange(false);
   };
 
   const weightUnknown = (despatchNo: number) =>
@@ -427,13 +319,16 @@ export function PlanDialog({
                 <label key={t.code} className="flex items-center gap-2">
                   <Checkbox
                     checked={runs(t.code)}
-                    onCheckedChange={(checked) =>
-                      (collectingTrip(t.code) ? setForced : setResting)((prev) =>
-                        (checked === true) === Boolean(collectingTrip(t.code))
-                          ? [...prev, t.code]
-                          : prev.filter((c) => c !== t.code),
-                      )
-                    }
+                    onCheckedChange={(checked) => {
+                      const out = Boolean(collectingTrip(t.code));
+                      const list = out ? "forced" : "resting";
+                      pick({
+                        [list]:
+                          (checked === true) === out
+                            ? [...picks[list], t.code]
+                            : picks[list].filter((c) => c !== t.code),
+                      });
+                    }}
                   />
                   <span>
                     {t.name} <span className="text-muted-foreground text-xs">{truckLimits(t)}</span>
@@ -449,22 +344,21 @@ export function PlanDialog({
           </fieldset>
         )}
         <div className="grid grid-cols-2 gap-4">
-          <Labelled tight id="plan-leaves" label="First trucks leave">
-            <Input
-              id="plan-leaves"
-              type="time"
-              value={leaves ?? settings?.departAt ?? ""}
-              onChange={(e) => setLeaves(e.currentTarget.value)}
-            />
-          </Labelled>
-          <Labelled tight id="plan-ends" label="Trucks back by">
-            <Input
-              id="plan-ends"
-              type="time"
-              value={ends ?? settings?.dayEndsAt ?? ""}
-              onChange={(e) => setEnds(e.currentTarget.value)}
-            />
-          </Labelled>
+          {(
+            [
+              ["leaves", "First trucks leave", settings?.departAt],
+              ["ends", "Trucks back by", settings?.dayEndsAt],
+            ] as const
+          ).map(([key, label, usual]) => (
+            <Labelled key={key} tight id={`plan-${key}`} label={label}>
+              <Input
+                id={`plan-${key}`}
+                type="time"
+                value={picks[key] ?? usual ?? ""}
+                onChange={(e) => pick({ [key]: e.currentTarget.value })}
+              />
+            </Labelled>
+          ))}
           <p className="text-muted-foreground col-span-2 text-xs">For this plan only.</p>
         </div>
         <PlanRules dayEndsAt={dayEndsAt ?? settings?.dayEndsAt ?? "the end of the day"} />
@@ -501,8 +395,7 @@ export function PlanDialog({
                 className="bg-warning-soft text-warning-ink rounded-lg px-3.5 py-3 text-sm"
               >
                 <p className="font-medium">
-                  Using this plan deletes {result.replaced.length} planned trip
-                  {result.replaced.length === 1 ? "" : "s"}
+                  Using this plan deletes {counted(result.replaced.length, "planned trip")}
                 </p>
                 <ul className="mt-1 space-y-1">
                   {result.replaced.map((t) => {
@@ -516,7 +409,7 @@ export function PlanDialog({
                           t.truckName,
                           t.driverName ?? "no driver",
                           ...(t.departAt ? [`leaves ${t.departAt}`] : []),
-                          `${t.despatchNos.length} BOL${t.despatchNos.length === 1 ? "" : "s"}`,
+                          counted(t.despatchNos.length, "BOL"),
                         ].join(" · ")}
                         {t.notes && <span className="block text-xs">Notes: {t.notes}</span>}
                         {off.length > 0 && (
@@ -551,7 +444,7 @@ export function PlanDialog({
                   : [],
               )}
               all={result.trips.length === 0}
-              onSaved={() => setRound((n) => n + 1)}
+              onSaved={again}
             />
             {result.notPlanned.length > 0 && (
               <section aria-label="Not planned" className="text-sm">

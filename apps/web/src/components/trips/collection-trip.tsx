@@ -1,32 +1,23 @@
-import { useAtomSet, useAtomValue } from "@effect/atom-react";
-import {
-  type CollectionTrip,
-  type TripCollection,
-  type TripStatus,
-  tripLabel,
-} from "@rl-one/domain";
-import * as Exit from "effect/Exit";
+import { useAtomValue } from "@effect/atom-react";
+import { type CollectionTrip, type TripCollection, tripLabel } from "@rl-one/domain";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
-import { ArrowDownIcon, ArrowUpIcon, LayersIcon, XIcon } from "lucide-react";
+import { LayersIcon, XIcon } from "lucide-react";
 import { useState } from "react";
-import { toast } from "sonner";
 import { DialogHead } from "@/components/dialog-parts";
 import { CustomerLink, PurchaseOrderLink, SupplierLink } from "@/components/links";
-import { StatusBadge } from "@/components/status-badge";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogFooter } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
-import { describeExit } from "@/lib/errors";
 import { date, formatNumber, formatPlace, qty } from "@/lib/format";
+import { useToldSave } from "@/lib/toast-refusal";
 import { countWord } from "@/lib/units";
 import { cn } from "@/lib/utils";
 import { collectionKeys, setTripCollectionsMutation } from "@/rpc/collection-trips";
 import { palletTypesAtom } from "@/rpc/specs";
+import { MoveButtons, moved, RowButton } from "./trip-parts";
+import { counted } from "./trip-rows";
 
-/**
- * Collection trips (OrderlineBOX PCKm031; docs/transport.md, "Collection trips"): a trip on
- * one of our trucks that fetches purchase order lines from suppliers.
- */
+// Collection trips, which fetch purchase order lines from suppliers: docs/transport.md.
 
 export const areaText = (ft2: number | null) =>
   ft2 === null ? "—" : `${formatNumber(Math.round(ft2))} ft²`;
@@ -36,19 +27,15 @@ export type CollectionTripTarget =
   | { readonly kind: "new"; readonly date: string }
   | { readonly kind: "edit"; readonly trip: CollectionTrip };
 
-/** The trip's status as the delivery trips show theirs. */
-export function CollectionTripStatus({ status }: { readonly status: TripStatus }) {
-  return <StatusBadge status={status} kind="trip" />;
-}
-
 const lineName = (c: TripCollection) => `PO ${c.poNo}/${c.lineNo}`;
 
-type CollectionChange = {
-  readonly poLineId: number;
+type PalletTypes = ReadonlyArray<{ palletTypeCode: string; pallets: number }>;
+
+interface LineChange {
   readonly quantity?: number | null;
   readonly pallets?: number | null;
-  readonly palletTypes?: ReadonlyArray<{ palletTypeCode: string; pallets: number }> | null;
-};
+  readonly palletTypes?: PalletTypes | null;
+}
 
 /** The pallet types a line goes on (OrderlineBOX PCKm031p): how many of each. */
 function PalletTypesDialog({
@@ -58,9 +45,8 @@ function PalletTypesDialog({
 }: {
   readonly collection: TripCollection | null;
   readonly onOpenChange: (open: boolean) => void;
-  readonly onSave: (
-    palletTypes: ReadonlyArray<{ palletTypeCode: string; pallets: number }> | null,
-  ) => Promise<boolean>;
+  /** Gives nothing when it is refused. */
+  readonly onSave: (palletTypes: PalletTypes | null) => Promise<unknown>;
 }) {
   const types = AsyncResult.getOrElse(useAtomValue(palletTypesAtom), () => []).filter(
     (t) => t.active || collection?.palletTypes.some((p) => p.palletTypeCode === t.code),
@@ -78,6 +64,9 @@ function PalletTypesDialog({
     .filter((e) => e.pallets > 0);
   const valid = entries.every((e) => Number.isInteger(e.pallets) && e.pallets <= 60);
   const total = entries.reduce((n, e) => n + e.pallets, 0);
+  const save = async (palletTypes: PalletTypes | null) => {
+    if (await onSave(palletTypes)) onOpenChange(false);
+  };
   return (
     <Dialog
       open={collection !== null}
@@ -116,18 +105,13 @@ function PalletTypesDialog({
               </div>
             ))}
             <p className="text-muted-foreground text-sm" data-testid="pallet-types-total">
-              {total} pallet{total === 1 ? "" : "s"} in all
+              {counted(total, "pallet")} in all
             </p>
           </div>
         )}
         <DialogFooter>
           {collection && collection.palletTypes.length > 0 && (
-            <Button
-              variant="ghost"
-              onClick={async () => {
-                if (await onSave(null)) onOpenChange(false);
-              }}
-            >
+            <Button variant="ghost" onClick={() => void save(null)}>
               Clear types
             </Button>
           )}
@@ -136,9 +120,7 @@ function PalletTypesDialog({
           </Button>
           <Button
             disabled={!valid || entries.length === 0 || total > 60}
-            onClick={async () => {
-              if (await onSave(entries)) onOpenChange(false);
-            }}
+            onClick={() => void save(entries)}
           >
             Save
           </Button>
@@ -159,11 +141,7 @@ function tripQtyText(c: TripCollection) {
 const palletTypesText = (c: TripCollection) =>
   c.palletTypes.map((t) => `${t.pallets} × ${t.palletTypeCode}`).join(", ");
 
-/**
- * The trip's collections in order, grouped as the truck calls at each supplier. A planned
- * trip's lines can be reordered, given a quantity to collect, pallets or pallet types by
- * hand, or taken off.
- */
+/** The trip's collections in the order the truck calls. */
 export function CollectionList({
   trip,
   editable,
@@ -171,31 +149,23 @@ export function CollectionList({
   readonly trip: CollectionTrip;
   readonly editable: boolean;
 }) {
-  const setCollections = useAtomSet(setTripCollectionsMutation, { mode: "promiseExit" });
+  const setCollections = useToldSave(setTripCollectionsMutation, collectionKeys);
   const [typing, setTyping] = useState<TripCollection | null>(null);
   const label = tripLabel(trip.tripNo);
-  const save = async (collections: ReadonlyArray<CollectionChange>) => {
-    const exit = await setCollections({
-      payload: { tripNo: trip.tripNo, collections },
-      reactivityKeys: collectionKeys,
+  /** Saves the lines, each kept as it is but for what `values` gives `changed`. */
+  const save = (
+    lines: ReadonlyArray<TripCollection>,
+    changed?: TripCollection,
+    values?: LineChange,
+  ) =>
+    setCollections({
+      tripNo: trip.tripNo,
+      collections: lines.map(({ poLineId }) => ({
+        poLineId,
+        ...(poLineId === changed?.poLineId ? values : {}),
+      })),
     });
-    if (Exit.isFailure(exit)) toast.error(describeExit(exit) ?? "Could not change the trip");
-    return Exit.isSuccess(exit);
-  };
-  const keep = (c: TripCollection): CollectionChange => ({ poLineId: c.poLineId });
-  /** Save one line's change, keeping the others as they are. */
-  const change = (c: TripCollection, values: Omit<CollectionChange, "poLineId">) =>
-    save(
-      trip.collections.map((o) =>
-        o.poLineId === c.poLineId ? { poLineId: o.poLineId, ...values } : keep(o),
-      ),
-    );
-  const move = (from: number, to: number) => {
-    const next = trip.collections.slice();
-    const [moved] = next.splice(from, 1);
-    next.splice(to, 0, moved!);
-    void save(next.map(keep));
-  };
+  const change = (c: TripCollection, values: LineChange) => save(trip.collections, c, values);
 
   if (trip.collections.length === 0)
     return (
@@ -207,12 +177,8 @@ export function CollectionList({
     <>
       <PalletTypesDialog
         collection={typing}
-        onOpenChange={(open) => {
-          if (!open) setTyping(null);
-        }}
-        onSave={(palletTypes) =>
-          typing ? change(typing, { palletTypes }) : Promise.resolve(false)
-        }
+        onOpenChange={(open) => !open && setTyping(null)}
+        onSave={async (palletTypes) => typing && change(typing, { palletTypes })}
       />
       <ol className="divide-y" aria-label={`Collections on ${label}`}>
         {trip.collections.map((c, i) => {
@@ -290,51 +256,27 @@ export function CollectionList({
                         void change(c, { pallets });
                       }}
                     />
-                    <Button
-                      variant="ghost"
-                      size="icon"
-                      className="size-8"
+                    <RowButton
                       aria-label={`Pallet types for ${lineName(c)}`}
                       onClick={() => setTyping(c)}
                     >
                       <LayersIcon />
-                    </Button>
-                    <Button
-                      variant="ghost"
-                      size="icon"
-                      className="size-8"
-                      aria-label={`Move ${lineName(c)} up`}
-                      disabled={i === 0}
-                      onClick={() => move(i, i - 1)}
-                    >
-                      <ArrowUpIcon />
-                    </Button>
-                    <Button
-                      variant="ghost"
-                      size="icon"
-                      className="size-8"
-                      aria-label={`Move ${lineName(c)} down`}
-                      disabled={i === trip.collections.length - 1}
-                      onClick={() => move(i, i + 1)}
-                    >
-                      <ArrowDownIcon />
-                    </Button>
-                    <Button
-                      variant="ghost"
-                      size="icon"
-                      className="size-8"
+                    </RowButton>
+                    <MoveButtons
+                      name={lineName(c)}
+                      first={i === 0}
+                      last={i === trip.collections.length - 1}
+                      onMove={(by) => void save(moved(trip.collections, i, i + by))}
+                    />
+                    <RowButton
                       aria-label={`Take ${lineName(c)} off ${label}`}
-                      onClick={() =>
-                        void save(trip.collections.filter((_, j) => j !== i).map(keep))
-                      }
+                      onClick={() => void save(trip.collections.filter((_, j) => j !== i))}
                     >
                       <XIcon />
-                    </Button>
+                    </RowButton>
                   </>
                 ) : (
-                  <span className="tabular text-sm">
-                    {c.pallets} pallet{c.pallets === 1 ? "" : "s"}
-                  </span>
+                  <span className="tabular text-sm">{counted(c.pallets, "pallet")}</span>
                 )}
               </div>
             </li>

@@ -16,8 +16,6 @@ import {
 import { Link } from "@tanstack/react-router";
 import * as Exit from "effect/Exit";
 import {
-  ArrowDownIcon,
-  ArrowUpIcon,
   ClipboardListIcon,
   ListOrderedIcon,
   MapIcon,
@@ -30,7 +28,7 @@ import {
   TriangleAlertIcon,
   XIcon,
 } from "lucide-react";
-import { type ReactNode, useEffect, useRef, useState } from "react";
+import { type ComponentProps, type ReactNode, useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
 import { RecordSheetButton } from "@/components/app/record-sheet";
 import { RowCommentsButton } from "@/components/comments/comments-button";
@@ -38,31 +36,32 @@ import { ConfirmButton } from "@/components/confirm";
 import { restrictionLabels } from "@/components/customers/delivery-address-dialog";
 import { NotDeliveredButton } from "@/components/delivery/delivery-record-dialogs";
 import { instructionsOf, OrderInstructionsText } from "@/components/delivery/order-instructions";
-import { ShipButton, ShippedMark } from "@/components/despatch/ship-line-dialog";
+import { ShippedMark } from "@/components/despatch/ship-line-dialog";
 import { CustomerLink, DespatchLink, OrderLink } from "@/components/links";
 import { StatusBadge } from "@/components/status-badge";
-import {
-  PickupRow,
-  type PickupTarget,
-  pickupPlaces,
-  type TripRow,
-  tripRows,
-} from "@/components/trips/collection-stop";
+import { PickupRow, type PickupTarget, pickupPlaces } from "@/components/trips/collection-stop";
 import { leaveProblems } from "@/components/trips/leave-problems";
 import { MoveRestButton } from "@/components/trips/move-rest-button";
 import { MoveStopMenu } from "@/components/trips/move-stop-menu";
-
+import { TRIP_DOCUMENT_TITLES } from "@/components/trips/pdf/trip-pdf-doc";
 import { timeOnTrip } from "@/components/trips/recorded-time";
-
-import { stopBols, unweighedText, weightText } from "@/components/trips/trip-rows";
+import { MoveButtons, moved, RowButton, ShipLineButton } from "@/components/trips/trip-parts";
+import {
+  counted,
+  stopBols,
+  type TripRow,
+  tripRows,
+  unweighedText,
+  weightText,
+} from "@/components/trips/trip-rows";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Input } from "@/components/ui/input";
 import { useAccess } from "@/lib/access";
-import { describeExit } from "@/lib/errors";
 import { formatDate, formatPlace, qty } from "@/lib/format";
 import { openedLater } from "@/lib/preloadable";
+import { useToldSave } from "@/lib/toast-refusal";
 import { cn } from "@/lib/utils";
 import {
   deleteTripMutation,
@@ -80,15 +79,47 @@ const TripLeaveCheck = openedLater(() =>
   import("@/components/trips/trip-leave-check").then((m) => m.TripLeaveCheck),
 );
 
-/** The town a stop is in, for a one-line summary. */
-export const stopPlace = (stop: TripStop) => formatPlace(stop.deliverTo)[0] ?? "";
+/** The town a stop is in. */
+const placeOf = (stop: Pick<TripStop, "deliverTo">) => formatPlace(stop.deliverTo)[0] ?? "";
+
+/** A stop, or a line planned on a trip: whose it is and where it goes, then `facts` about it. */
+function Summary({
+  of,
+  name = of.customerName,
+  instructions,
+  className,
+  facts,
+  children,
+}: {
+  readonly of: TripStop | TripLine;
+  readonly name?: ReactNode;
+  readonly instructions: ComponentProps<typeof OrderInstructionsText>["instructions"];
+  readonly className: string;
+  readonly facts: ReactNode;
+  readonly children?: ReactNode;
+}) {
+  return (
+    <div className={cn("min-w-0", className)}>
+      <p className="truncate font-medium">
+        {name}
+        {of.deliverTo.name && of.deliverTo.name !== of.customerName && (
+          <span className="text-muted-foreground font-normal"> · {of.deliverTo.name}</span>
+        )}
+      </p>
+      <p className="text-muted-foreground flex flex-wrap items-center gap-x-2 gap-y-0.5 text-xs">
+        {facts}
+      </p>
+      <OrderInstructionsText instructions={instructions} className="text-info-ink text-xs" />
+      {children}
+    </div>
+  );
+}
+
+const restrictionsOf = (of: TripStop | TripLine) =>
+  of.restrictions.map((r) => <span key={r}>{restrictionLabels[r]}</span>);
 
 /** When it is to arrive, and its tags, as the delivery board says ("From the board to the driver"). */
-export function DeliveryTime({
-  of,
-}: {
-  readonly of: Pick<TripStop, "deliveryWindow" | "appointment" | "tags">;
-}) {
+function DeliveryTime({ of }: { readonly of: TripStop | TripLine }) {
   const time = deliveryTimeText(of);
   return (
     <>
@@ -120,10 +151,12 @@ const deliveredText = (
 ) =>
   [
     timeOnTrip(delivery.capturedAt, tripDate),
-    ...(delivery.receiverName === "" ? [] : [delivery.receiverName]),
-    ...[deliveredCount(stop) ?? []].flat(),
-    ...(delivery.outcome === "delivered" || delivery.note === "" ? [] : [delivery.note]),
-  ].join(" · ");
+    delivery.receiverName,
+    deliveredCount(stop),
+    delivery.outcome !== "delivered" && delivery.note,
+  ]
+    .filter(Boolean)
+    .join(" · ");
 
 /** What a stop is: who, where, when, how big. */
 export function StopSummary({
@@ -137,67 +170,60 @@ export function StopSummary({
   readonly extra?: ReactNode;
 }) {
   const { can } = useAccess();
-  const shipTo = stop.deliverTo.name !== stop.customerName ? stop.deliverTo.name : "";
+  const place = placeOf(stop);
   return (
-    // Room for a name to read: what is beside it goes to the next line on a phone.
-    <div className="min-w-0 flex-[1_1_12rem]">
-      <p className="truncate font-medium">
+    <Summary
+      of={stop}
+      name={
         <CustomerLink code={stop.customerCode}>
           <span className="font-sans">{stop.customerName}</span>
         </CustomerLink>
-        {shipTo && <span className="text-muted-foreground font-normal"> · {shipTo}</span>}
-      </p>
-      <p className="text-muted-foreground flex flex-wrap items-center gap-x-2 gap-y-0.5 text-xs">
-        {stop.customerPos.length > 0 && <span>PO {stop.customerPos.join(", ")}</span>}
-        <DespatchLink despatchNo={stop.despatchNo}>BOL {stop.despatchNo}</DespatchLink>
-        {stopPlace(stop) && <span>{stopPlace(stop)}</span>}
-        {stop.blind && <Badge variant="outline">Blind</Badge>}
-        <DeliveryTime of={stop} />
-        <span className="tabular">
-          {stop.spots} spot{stop.spots === 1 ? "" : "s"}
-        </span>
-        <span className="tabular">
-          {stop.weightLb === null
-            ? "weight unknown"
-            : weightText(stop.weightLb, stop.weightEstimated)}
-        </span>
-        {!stop.location && can("contacts.view") && (
-          <span className="text-warning-foreground inline-flex items-center gap-1">
-            <TriangleAlertIcon className="size-3" />
-            Not on the map
-          </span>
-        )}
-        {stop.restrictions.map((r) => (
-          <span key={r}>{restrictionLabels[r]}</span>
-        ))}
-        {extra}
-        {stop.supplierDelivers && stop.delivery === null && (
-          <span className="text-warning-ink font-medium">
-            The supplier delivers this one: take it off the trip
-          </span>
-        )}
-        {stop.offTripNo != null && (
-          <span className="text-warning-ink font-medium">
-            Shipped, not on a trip: taken off {tripLabel(stop.offTripNo)}
-          </span>
-        )}
-        {stop.cameBack && (
-          <span className="text-warning-ink">
-            Came back
-            {stop.cameBack.tripNo !== null && ` from ${tripLabel(stop.cameBack.tripNo)}`}:{" "}
-            {stop.cameBack.note}
-          </span>
-        )}
-        {stop.delivery && <span>{deliveredText(stop, stop.delivery, tripDate)}</span>}
-      </p>
-      <OrderInstructionsText
-        instructions={stop.orderInstructions}
-        className="text-info-ink text-xs"
-      />
+      }
+      // Room for a name to read: what is beside it goes to the next line on a phone.
+      className="flex-[1_1_12rem]"
+      instructions={stop.orderInstructions}
+      facts={
+        <>
+          {stop.customerPos.length > 0 && <span>PO {stop.customerPos.join(", ")}</span>}
+          <DespatchLink despatchNo={stop.despatchNo}>BOL {stop.despatchNo}</DespatchLink>
+          {place && <span>{place}</span>}
+          {stop.blind && <Badge variant="outline">Blind</Badge>}
+          <DeliveryTime of={stop} />
+          <span className="tabular">{counted(stop.spots, "spot")}</span>
+          <span className="tabular">{weightText(stop.weightLb, stop.weightEstimated)}</span>
+          {!stop.location && can("contacts.view") && (
+            <span className="text-warning-foreground inline-flex items-center gap-1">
+              <TriangleAlertIcon className="size-3" />
+              Not on the map
+            </span>
+          )}
+          {restrictionsOf(stop)}
+          {extra}
+          {stop.supplierDelivers && stop.delivery === null && (
+            <span className="text-warning-ink font-medium">
+              The supplier delivers this one: take it off the trip
+            </span>
+          )}
+          {stop.offTripNo != null && (
+            <span className="text-warning-ink font-medium">
+              Shipped, not on a trip: taken off {tripLabel(stop.offTripNo)}
+            </span>
+          )}
+          {stop.cameBack && (
+            <span className="text-warning-ink">
+              Came back
+              {stop.cameBack.tripNo !== null && ` from ${tripLabel(stop.cameBack.tripNo)}`}:{" "}
+              {stop.cameBack.note}
+            </span>
+          )}
+          {stop.delivery && <span>{deliveredText(stop, stop.delivery, tripDate)}</span>}
+        </>
+      }
+    >
       {stop.driverNote && (
         <p className="text-info-ink text-xs whitespace-pre-line">Driver only: {stop.driverNote}</p>
       )}
-    </div>
+    </Summary>
   );
 }
 
@@ -237,14 +263,14 @@ function LoadMeter({
   );
 }
 
-/**
- * The trip's status moves, named for what happened (Trello card 83), as collection trips are.
- * They only say where the truck is: shipping a line is its own Ship button.
- */
-const NEXT: Record<
-  TripStatus,
-  ReadonlyArray<{ status: TripStatus; label: string; hint: string }>
-> = {
+interface Move {
+  readonly status: TripStatus;
+  readonly label: string;
+  readonly hint: string;
+}
+
+/** The trip's status moves, named for what happened. They only say where the truck is. */
+const NEXT: Record<TripStatus, ReadonlyArray<Move>> = {
   planned: [
     {
       status: "dispatched",
@@ -254,14 +280,29 @@ const NEXT: Record<
   ],
   dispatched: [
     { status: "done", label: "Truck is back", hint: "The trip is Done" },
-    {
-      status: "planned",
-      label: "Back to planned",
-      hint: "Unlock the trip to change its stops",
-    },
+    { status: "planned", label: "Back to planned", hint: "Unlock the trip to change its stops" },
   ],
   done: [{ status: "dispatched", label: "Not back yet", hint: "The trip goes back to Out" }],
 };
+
+/** A warning about the load, in a box of its own. */
+function Warning({ children }: { readonly children: ReactNode }) {
+  return (
+    <p className="bg-warning-soft text-warning-ink flex items-start gap-1.5 rounded-lg px-3 py-2 text-xs">
+      <TriangleAlertIcon className="mt-px size-3.5 shrink-0" />
+      {children}
+    </p>
+  );
+}
+
+/** What the trip prints to, and where its links go, at its foot. */
+function FootLink({ children }: { readonly children: ReactNode }) {
+  return (
+    <Button variant="outline" size="sm" asChild>
+      {children}
+    </Button>
+  );
+}
 
 /** The trip's rows and hand-set spots as changed on screen, until the saved trip loads. */
 interface StopChanges {
@@ -286,11 +327,11 @@ export function TripCard({
   /** How many comments the trip has, for its comment button. */
   readonly comments: number;
 }) {
-  const setStops = useAtomSet(setTripStopsMutation, { mode: "promiseExit" });
-  const setStatus = useAtomSet(setTripStatusMutation, { mode: "promiseExit" });
-  const setCalled = useAtomSet(setStopCalledMutation, { mode: "promiseExit" });
+  const setStops = useToldSave(setTripStopsMutation, [tripsKey]);
+  const setStatus = useToldSave(setTripStatusMutation, [tripsKey]);
+  const setCalled = useToldSave(setStopCalledMutation, [tripsKey]);
+  const planLines = useToldSave(planOrderLinesMutation, [tripsKey]);
   const remove = useAtomSet(deleteTripMutation, { mode: "promiseExit" });
-  const planLines = useAtomSet(planOrderLinesMutation, { mode: "promiseExit" });
   const label = tripLabel(trip.tripNo);
   const unweighed = unweighedText(trip);
   const warnings = tripWarnings(trip);
@@ -301,22 +342,12 @@ export function TripCard({
     if (picked) cardRef.current?.scrollIntoView({ block: "nearest" });
   }, [picked]);
 
-  const report = (exit: Exit.Exit<unknown, unknown>, done?: string) => {
-    if (Exit.isSuccess(exit)) {
-      if (done) toast.success(done);
-    } else toast.error(describeExit(exit) ?? "Could not change the trip");
-  };
-
   const { can, canCall } = useAccess();
   const [leaveCheck, setLeaveCheck] = useState(false);
-  const changeStatus = async (n: { readonly status: TripStatus; readonly label: string }) =>
-    report(
-      await setStatus({
-        payload: { tripNo: trip.tripNo, status: n.status },
-        reactivityKeys: [tripsKey],
-      }),
-      `${label}: ${n.label.toLowerCase()}`,
-    );
+  const changeStatus = async ({ status, label: name }: Move) => {
+    if (await setStatus({ tripNo: trip.tripNo, status }))
+      toast.success(`${label}: ${name.toLowerCase()}`);
+  };
 
   // Delivery and collection stops move among each other (docs/transport.md, "Collection stops").
   // A change shows at once and is saved after those before it, so the next press starts from it.
@@ -341,24 +372,20 @@ export function TripCard({
     while (latest.current !== null && latest.current !== sent) {
       sent = latest.current;
       const stops = sent.rows.flatMap((r) => (r.kind === "stop" ? [r.stop.despatchNo] : []));
-      const picked = sent.spots;
-      const exit = await setStops({
-        payload: {
-          tripNo: trip.tripNo,
-          stops: stops.map((despatchNo) => ({
-            despatchNo,
-            ...(picked.has(despatchNo) ? { spots: picked.get(despatchNo) ?? null } : {}),
-          })),
-          pickups: pickupPlaces(sent.rows),
-          seen,
-        },
-        reactivityKeys: [tripsKey],
+      const set = sent.spots;
+      const saved = await setStops({
+        tripNo: trip.tripNo,
+        stops: stops.map((despatchNo) => ({
+          despatchNo,
+          ...(set.has(despatchNo) ? { spots: set.get(despatchNo) ?? null } : {}),
+        })),
+        pickups: pickupPlaces(sent.rows),
+        seen,
       });
-      if (Exit.isFailure(exit)) {
+      if (!saved) {
         latest.current = null;
-        setChanged(null);
         known.current = null;
-        report(exit);
+        setChanged(null);
         break;
       }
       seen = stops;
@@ -375,20 +402,13 @@ export function TripCard({
   }, [trip]);
   const [pickupTarget, setPickupTarget] = useState<PickupTarget | null>(null);
   const bolNos = stopBols(trip.stops);
-  const canPrintBols = canCall("getDespatch");
-  const canMoveRest = canCall("moveRestOfTrip");
-  const move = (from: number, to: number) => {
-    const next = rows.slice();
-    const [moved] = next.splice(from, 1);
-    next.splice(to, 0, moved!);
-    void saveRows(next);
-  };
+  const move = (from: number, by: number) => void saveRows(moved(rows, from, from + by));
 
-  // Its BOLs, stops and the order lines planned on it, from the plant and back (Trello card
-  // 82: a trip planned on the delivery board has no BOLs yet, and the link showed the plant only).
-  const route = routeLinks(plant, tripRoute(trip));
+  // From the plant and back. A trip planned on the delivery board has no BOLs yet: its lines count.
+  const stopsAt = tripRoute(trip);
+  const route = routeLinks(plant, stopsAt);
   /** Stops RL One has no location for: they are in no time or distance (Plan the day asks). */
-  const unmapped = tripRoute(trip).filter((s) => s.location === null).length;
+  const unmapped = stopsAt.filter((s) => s.location === null).length;
 
   return (
     <article
@@ -422,7 +442,7 @@ export function TripCard({
                 {" "}
                 ·{" "}
                 {trip.estimate
-                  ? `not counting ${unmapped} ${unmapped === 1 ? "stop" : "stops"} not on the map`
+                  ? `not counting ${counted(unmapped, "stop")} not on the map`
                   : "no times or distance: its addresses aren't on the map"}
               </span>
             )}
@@ -467,14 +487,13 @@ export function TripCard({
         />
       </div>
       {unweighed !== null && (
-        <p className="bg-warning-soft text-warning-ink flex items-start gap-1.5 rounded-lg px-3 py-2 text-xs">
-          <TriangleAlertIcon className="mt-px size-3.5 shrink-0" />
+        <Warning>
           <span>
             <span className="font-medium">Weight unknown for {unweighed}.</span> The load weighs
             more than this shows. Put the gross weight on the BOL, or the board grade's weight in
             Setup &gt; Board grades.
           </span>
-        </p>
+        </Warning>
       )}
       {trip.restrictionProblems.length > 0 && (
         <ul className="text-destructive space-y-0.5 text-xs" aria-label="Delivery restrictions">
@@ -492,18 +511,12 @@ export function TripCard({
         </ul>
       )}
       {warnings.map((warning) => (
-        <p
-          key={warning}
-          className="bg-warning-soft text-warning-ink flex items-start gap-1.5 rounded-lg px-3 py-2 text-xs"
-        >
-          <TriangleAlertIcon className="mt-px size-3.5 shrink-0" />
-          {warning}
-        </p>
+        <Warning key={warning}>{warning}</Warning>
       ))}
       {trip.estimate && trip.estimate.lateStops > 0 && (
         <p className="text-destructive text-xs">
-          {trip.estimate.lateStops} stop{trip.estimate.lateStops === 1 ? "" : "s"} may miss
-          {trip.estimate.lateStops === 1 ? " its" : " their"} delivery window.
+          {counted(trip.estimate.lateStops, "stop")} may miss{" "}
+          {trip.estimate.lateStops === 1 ? "its" : "their"} delivery window.
         </p>
       )}
 
@@ -521,7 +534,7 @@ export function TripCard({
                   editable={editable}
                   first={i === 0}
                   last={i === rows.length - 1}
-                  onMove={(by) => move(i, i + by)}
+                  onMove={(by) => move(i, by)}
                   onEdit={() => setPickupTarget({ trip, pickup: row.pickup })}
                 />
               );
@@ -569,17 +582,12 @@ export function TripCard({
                         checked={stop.calledAt !== null}
                         disabled={!canEdit}
                         aria-label={`Called ahead for BOL ${stop.despatchNo}`}
-                        onCheckedChange={async (checked) =>
-                          report(
-                            await setCalled({
-                              payload: {
-                                tripNo: trip.tripNo,
-                                despatchNo: stop.despatchNo,
-                                called: checked === true,
-                              },
-                              reactivityKeys: [tripsKey],
-                            }),
-                          )
+                        onCheckedChange={(checked) =>
+                          void setCalled({
+                            tripNo: trip.tripNo,
+                            despatchNo: stop.despatchNo,
+                            called: checked === true,
+                          })
                         }
                       />
                       <PhoneIcon className="size-3" />
@@ -610,26 +618,12 @@ export function TripCard({
                           ]);
                         }}
                       />
-                      <Button
-                        variant="ghost"
-                        size="icon"
-                        className="size-8"
-                        aria-label={`Move BOL ${stop.despatchNo} up`}
-                        disabled={i === 0}
-                        onClick={() => move(i, i - 1)}
-                      >
-                        <ArrowUpIcon />
-                      </Button>
-                      <Button
-                        variant="ghost"
-                        size="icon"
-                        className="size-8"
-                        aria-label={`Move BOL ${stop.despatchNo} down`}
-                        disabled={i === rows.length - 1}
-                        onClick={() => move(i, i + 1)}
-                      >
-                        <ArrowDownIcon />
-                      </Button>
+                      <MoveButtons
+                        name={`BOL ${stop.despatchNo}`}
+                        first={i === 0}
+                        last={i === rows.length - 1}
+                        onMove={(by) => move(i, by)}
+                      />
                       {stop.delivery === null && (
                         <MoveStopMenu
                           despatchNo={stop.despatchNo}
@@ -637,15 +631,12 @@ export function TripCard({
                           from={trip.tripDate}
                         />
                       )}
-                      <Button
-                        variant="ghost"
-                        size="icon"
-                        className="size-8"
+                      <RowButton
                         aria-label={`Take BOL ${stop.despatchNo} off ${label}`}
                         onClick={() => void saveRows(rows.filter((r) => r !== row))}
                       >
                         <XIcon />
-                      </Button>
+                      </RowButton>
                     </>
                   )}
                 </div>
@@ -676,38 +667,16 @@ export function TripCard({
             {trip.lines.map((line) => (
               <li key={line.salesOrderLineId} className="flex flex-wrap items-center gap-3 py-2">
                 <PlannedLineSummary line={line} />
-                {/*
-                 * Ship it from here (Trello card 83): the customer's other lines on the trip
-                 * going to the same address start ticked, as OrderlineBOX's trip "Desp" did.
-                 */}
-                <ShipButton
-                  target={{
-                    customerCode: line.customerCode,
-                    orderNo: line.orderNo,
-                    lineNo: line.lineNo,
-                    salesOrderLineId: line.salesOrderLineId,
-                    callOffSeq: null,
-                    tripNo: trip.tripNo,
-                    onTrip: trip.status === "planned" ? trip.tripNo : null,
-                  }}
-                />
+                <ShipLineButton trip={trip} line={line} />
                 {editable && (
-                  <Button
-                    variant="ghost"
-                    size="icon"
-                    className="size-8"
+                  <RowButton
                     aria-label={`Take order ${line.orderNo}/${line.lineNo} off ${label}`}
-                    onClick={async () =>
-                      report(
-                        await planLines({
-                          payload: { tripNo: null, salesOrderLineIds: [line.salesOrderLineId] },
-                          reactivityKeys: [tripsKey],
-                        }),
-                      )
+                    onClick={() =>
+                      void planLines({ tripNo: null, salesOrderLineIds: [line.salesOrderLineId] })
                     }
                   >
                     <XIcon />
-                  </Button>
+                  </RowButton>
                 )}
               </li>
             ))}
@@ -716,51 +685,43 @@ export function TripCard({
       )}
 
       <footer className="flex flex-wrap items-center gap-2">
-        <Button variant="outline" size="sm" asChild>
-          <Link
-            to="/trips/$tripNo/print"
-            params={{ tripNo: String(trip.tripNo) }}
-            search={{ doc: "pick" }}
-          >
-            <ClipboardListIcon />
-            Pick list
-          </Link>
-        </Button>
-        <Button variant="outline" size="sm" asChild>
-          <Link
-            to="/trips/$tripNo/print"
-            params={{ tripNo: String(trip.tripNo) }}
-            search={{ doc: "drop" }}
-          >
-            <ListOrderedIcon />
-            Drop list
-          </Link>
-        </Button>
-        {canPrintBols && bolNos.length > 0 && (
-          <Button variant="outline" size="sm" asChild>
+        {(["pick", "drop"] as const).map((doc) => (
+          <FootLink key={doc}>
+            <Link
+              to="/trips/$tripNo/print"
+              params={{ tripNo: String(trip.tripNo) }}
+              search={{ doc }}
+            >
+              {doc === "pick" ? <ClipboardListIcon /> : <ListOrderedIcon />}
+              {TRIP_DOCUMENT_TITLES[doc]}
+            </Link>
+          </FootLink>
+        ))}
+        {canCall("getDespatch") && bolNos.length > 0 && (
+          <FootLink>
             <Link to="/despatches/print" search={{ nos: bolNos.join(",") }}>
               <PrinterIcon />
               Print {bolNos.length === 1 ? "BOL" : `${bolNos.length} BOLs`}
             </Link>
-          </Button>
+          </FootLink>
         )}
         {canEdit && trip.driverCode && (
-          <Button variant="outline" size="sm" asChild>
+          <FootLink>
             <Link to="/driver" search={{ driver: trip.driverCode, date: trip.tripDate }}>
               <SmartphoneIcon />
               Driver view
             </Link>
-          </Button>
+          </FootLink>
         )}
         {route.urls.map((url, i) => (
-          <Button key={url} variant="outline" size="sm" asChild>
+          <FootLink key={url}>
             <a href={url} target="_blank" rel="noreferrer">
               <MapIcon />
               {route.urls.length === 1 ? "Open in Google Maps" : `Google Maps, leg ${i + 1}`}
             </a>
-          </Button>
+          </FootLink>
         ))}
-        {canMoveRest && trip.status === "dispatched" && left > 0 && (
+        {canCall("moveRestOfTrip") && trip.status === "dispatched" && left > 0 && (
           <MoveRestButton trip={trip} left={left} />
         )}
         {canEdit &&
@@ -822,39 +783,29 @@ export function TripCard({
 }
 
 /** An order line planned onto a trip: who, what, how much, due when. */
-export function PlannedLineSummary({ line }: { readonly line: TripLine }) {
-  const shipTo = line.deliverTo.name !== line.customerName ? line.deliverTo.name : "";
-  const place = formatPlace(line.deliverTo)[0] ?? "";
+function PlannedLineSummary({ line }: { readonly line: TripLine }) {
+  const place = placeOf(line);
   return (
-    <div className="min-w-0 flex-1">
-      <p className="truncate font-medium">
-        {line.customerName}
-        {shipTo && <span className="text-muted-foreground font-normal"> · {shipTo}</span>}
-      </p>
-      <p className="text-muted-foreground flex flex-wrap items-center gap-x-2 gap-y-0.5 text-xs">
-        {line.customerPo && <span>PO {line.customerPo}</span>}
-        <OrderLink orderNo={line.orderNo}>
-          Order {line.orderNo}/{line.lineNo}
-        </OrderLink>
-        <span>{line.partNo}</span>
-        {place && <span>{place}</span>}
-        <span>Due {formatDate(line.dueOn)}</span>
-        <DeliveryTime of={line} />
-        <span className="tabular">{qty(line.quantity)}</span>
-        <span className="tabular">
-          {line.pallets} pallet{line.pallets === 1 ? "" : "s"}
-        </span>
-        <span className="tabular">
-          {line.weightLb === null ? "weight unknown" : weightText(line.weightLb, true)}
-        </span>
-        {line.restrictions.map((r) => (
-          <span key={r}>{restrictionLabels[r]}</span>
-        ))}
-      </p>
-      <OrderInstructionsText
-        instructions={instructionsOf([line])}
-        className="text-info-ink text-xs"
-      />
-    </div>
+    <Summary
+      of={line}
+      className="flex-1"
+      instructions={instructionsOf([line])}
+      facts={
+        <>
+          {line.customerPo && <span>PO {line.customerPo}</span>}
+          <OrderLink orderNo={line.orderNo}>
+            Order {line.orderNo}/{line.lineNo}
+          </OrderLink>
+          <span>{line.partNo}</span>
+          {place && <span>{place}</span>}
+          <span>Due {formatDate(line.dueOn)}</span>
+          <DeliveryTime of={line} />
+          <span className="tabular">{qty(line.quantity)}</span>
+          <span className="tabular">{counted(line.pallets, "pallet")}</span>
+          <span className="tabular">{weightText(line.weightLb, true)}</span>
+          {restrictionsOf(line)}
+        </>
+      }
+    />
   );
 }

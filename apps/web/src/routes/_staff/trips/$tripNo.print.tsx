@@ -2,16 +2,16 @@ import { useAtomValue } from "@effect/atom-react";
 import { type TripSheet, tripLabel } from "@rl-one/domain";
 import { ClientOnly, createFileRoute, Link } from "@tanstack/react-router";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
-import { ArrowLeftIcon } from "lucide-react";
 import { useMemo } from "react";
 import { PdfPrintPage } from "@/components/pdf/pdf-view";
-import { DocumentSkeleton, PrintNotice, PrintShell } from "@/components/print/print-page";
 import {
   TRIP_DOCUMENT_TITLES,
   type TripDocumentKind,
   tripPdfTitle,
 } from "@/components/trips/pdf/trip-pdf-doc";
 import { useTripPdf } from "@/components/trips/pdf/use-trip-pdf";
+import { BACK, BackArrow, NoPdf } from "@/components/trips/print-parts";
+import { isBare } from "@/components/trips/trip-rows";
 import { Button } from "@/components/ui/button";
 import { recordNo } from "@/lib/record-no";
 import { literal, searchParams } from "@/lib/search-params";
@@ -33,22 +33,10 @@ function TripPrintPage() {
   const { doc = "drop" } = Route.useSearch();
   const no = recordNo(tripNo);
   const title = `${TRIP_DOCUMENT_TITLES[doc]} ${Number.isInteger(no) ? tripLabel(no) : ""}`;
-  const back = <BackToTrips />;
-  if (!Number.isInteger(no) || no <= 0) {
-    return (
-      <PrintShell title="Trip" back={back}>
-        <PrintNotice title="Can't print" reasons={[`"${tripNo}" is not a trip number.`]} />
-      </PrintShell>
-    );
-  }
+  if (!Number.isInteger(no) || no <= 0)
+    return <NoPdf title="Trip" back={<BackToTrips />} cant={`"${tripNo}" is not a trip number.`} />;
   return (
-    <ClientOnly
-      fallback={
-        <PrintShell title={title} back={back}>
-          <DocumentSkeleton />
-        </PrintShell>
-      }
-    >
+    <ClientOnly fallback={<NoPdf title={title} back={<BackToTrips />} />}>
       <TripPrint tripNo={no} doc={doc} title={title} />
     </ClientOnly>
   );
@@ -56,12 +44,8 @@ function TripPrintPage() {
 
 function BackToTrips({ date }: { readonly date?: string }) {
   return (
-    <Link
-      to="/trips"
-      search={date ? { date } : {}}
-      className="text-muted-foreground hover:text-foreground inline-flex items-center gap-1 text-sm"
-    >
-      <ArrowLeftIcon className="size-3.5" />
+    <Link to="/trips" search={date ? { date } : {}} className={BACK}>
+      <BackArrow />
       Trips
     </Link>
   );
@@ -77,32 +61,20 @@ function TripPrint({
   readonly title: string;
 }) {
   const result = useAtomValue(tripSheetAtom(tripNo));
-  if (AsyncResult.isFailure(result)) {
+  if (AsyncResult.isFailure(result))
     return (
-      <PrintShell title={title} back={<BackToTrips />}>
-        <PrintNotice title="Can't print" reasons={[`${tripLabel(tripNo)} was not found.`]} />
-      </PrintShell>
+      <NoPdf title={title} back={<BackToTrips />} cant={`${tripLabel(tripNo)} was not found.`} />
     );
-  }
-  if (!AsyncResult.isSuccess(result)) {
-    return (
-      <PrintShell title={title} back={<BackToTrips />}>
-        <DocumentSkeleton />
-      </PrintShell>
-    );
-  }
+  if (!AsyncResult.isSuccess(result)) return <NoPdf title={title} back={<BackToTrips />} />;
   const sheet = result.value;
-  const trip = sheet.trip;
-  if (trip.stops.length === 0 && trip.lines.length === 0 && trip.pickups.length === 0) {
+  if (isBare(sheet.trip))
     return (
-      <PrintShell title={title} back={<BackToTrips date={trip.tripDate} />}>
-        <PrintNotice
-          title="Nothing to print"
-          reasons={[`${tripLabel(tripNo)} has no stops yet.`]}
-        />
-      </PrintShell>
+      <NoPdf
+        title={title}
+        back={<BackToTrips date={sheet.trip.tripDate} />}
+        nothing={`${tripLabel(tripNo)} has no stops yet.`}
+      />
     );
-  }
   return <TripPdfPage sheet={sheet} doc={doc} title={title} />;
 }
 

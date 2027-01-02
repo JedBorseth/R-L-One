@@ -2,18 +2,13 @@ import { useAtomValue } from "@effect/atom-react";
 import { type CollectionTrip, tripLabel } from "@rl-one/domain";
 import { ClientOnly, createFileRoute, Link } from "@tanstack/react-router";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
-import { ArrowLeftIcon } from "lucide-react";
-import { type ReactNode, useMemo } from "react";
+import { type ComponentProps, useMemo } from "react";
 import { Choice } from "@/components/choice";
 import { PdfPrintPage } from "@/components/pdf/pdf-view";
-import {
-  DocumentSkeleton,
-  PrintButton,
-  PrintNotice,
-  PrintShell,
-} from "@/components/print/print-page";
+import { PrintButton, PrintNotice, PrintShell } from "@/components/print/print-page";
 import { tripPdfTitle } from "@/components/trips/pdf/trip-pdf-doc";
 import { useTripPdf } from "@/components/trips/pdf/use-trip-pdf";
+import { BACK, BackArrow, NoPdf } from "@/components/trips/print-parts";
 import { Button } from "@/components/ui/button";
 import { recordNo } from "@/lib/record-no";
 import { code, searchParams } from "@/lib/search-params";
@@ -37,12 +32,8 @@ export const Route = createFileRoute("/_staff/trips/collections/$tripNo_/print")
 
 function Back({ tripNo }: { readonly tripNo: string }) {
   return (
-    <Link
-      to="/trips/collections/$tripNo"
-      params={{ tripNo }}
-      className="text-muted-foreground hover:text-foreground inline-flex items-center gap-1 text-sm"
-    >
-      <ArrowLeftIcon className="size-3.5" />
+    <Link to="/trips/collections/$tripNo" params={{ tripNo }} className={BACK}>
+      <BackArrow />
       Collection trip
     </Link>
   );
@@ -52,21 +43,13 @@ function CollectionSheetPage() {
   const { tripNo } = Route.useParams();
   const no = recordNo(tripNo);
   const title = `Collection sheet ${Number.isInteger(no) ? tripLabel(no) : ""}`;
-  if (!Number.isInteger(no) || no <= 0) {
+  const back = <Back tripNo={tripNo} />;
+  if (!Number.isInteger(no) || no <= 0)
     return (
-      <PrintShell title="Collection sheet" back={<Back tripNo={tripNo} />}>
-        <PrintNotice title="Can't print" reasons={[`"${tripNo}" is not a trip number.`]} />
-      </PrintShell>
+      <NoPdf title="Collection sheet" back={back} cant={`"${tripNo}" is not a trip number.`} />
     );
-  }
   return (
-    <ClientOnly
-      fallback={
-        <PrintShell title={title} back={<Back tripNo={tripNo} />}>
-          <DocumentSkeleton />
-        </PrintShell>
-      }
-    >
+    <ClientOnly fallback={<NoPdf title={title} back={back} />}>
       <SheetPrint tripNo={no} title={title} />
     </ClientOnly>
   );
@@ -78,24 +61,14 @@ function SheetPrint({ tripNo, title }: { readonly tripNo: number; readonly title
   const result = useAtomValue(collectionTripAtom(tripNo));
   const back = <Back tripNo={String(tripNo)} />;
   if (AsyncResult.isFailure(result))
-    return (
-      <PrintShell title={title} back={back}>
-        <PrintNotice title="Can't print" reasons={[`${tripLabel(tripNo)} was not found.`]} />
-      </PrintShell>
-    );
-  if (!AsyncResult.isSuccess(result))
-    return (
-      <PrintShell title={title} back={back}>
-        <DocumentSkeleton />
-      </PrintShell>
-    );
+    return <NoPdf title={title} back={back} cant={`${tripLabel(tripNo)} was not found.`} />;
+  if (!AsyncResult.isSuccess(result)) return <NoPdf title={title} back={back} />;
   const trip = result.value;
   // The suppliers the truck calls at, in calling order, each once.
   const suppliers = [
     ...new Map(trip.collections.map((c) => [c.supplierCode, c.supplierName] as const)),
   ];
-  const known =
-    supplier === undefined || suppliers.some(([supplierCode]) => supplierCode === supplier);
+  const known = supplier === undefined || suppliers.some(([code]) => code === supplier);
   const showSheetFor = (next: string | undefined) =>
     void navigate({ search: next === undefined ? {} : { supplier: next }, replace: true });
   // A supplier no longer on the trip is no choice: the select then shows none chosen.
@@ -109,7 +82,8 @@ function SheetPrint({ tripNo, title }: { readonly tripNo: number; readonly title
       aria-label="Sheet for"
     />
   );
-  if (trip.collections.length === 0 || !known) {
+  const bare = trip.collections.length === 0;
+  if (bare || !known) {
     return (
       <PrintShell
         title={title}
@@ -121,21 +95,16 @@ function SheetPrint({ tripNo, title }: { readonly tripNo: number; readonly title
           </>
         }
       >
-        {trip.collections.length === 0 ? (
-          <PrintNotice
-            title="Nothing to print"
-            reasons={[`${tripLabel(tripNo)} collects nothing yet.`]}
-          />
-        ) : (
-          <PrintNotice
-            title="Nothing to print"
-            reasons={[`${tripLabel(tripNo)} collects nothing from ${supplier}.`]}
-          >
+        <PrintNotice
+          title="Nothing to print"
+          reasons={[`${tripLabel(tripNo)} collects nothing ${bare ? "yet" : `from ${supplier}`}.`]}
+        >
+          {!bare && (
             <Button variant="outline" onClick={() => showSheetFor(undefined)}>
               Show the whole trip
             </Button>
-          </PrintNotice>
-        )}
+          )}
+        </PrintNotice>
       </PrintShell>
     );
   }
@@ -153,10 +122,7 @@ function SheetPdf({
 }: {
   readonly trip: CollectionTrip;
   readonly supplierCode: string | undefined;
-  readonly title: string;
-  readonly back: ReactNode;
-  readonly actions: ReactNode;
-}) {
+} & Pick<ComponentProps<typeof PdfPrintPage>, "title" | "back" | "actions">) {
   const input = useMemo(
     () => ({ kind: "collection" as const, trip, supplierCode }),
     [trip, supplierCode],

@@ -1,6 +1,5 @@
 import { type Trip, tripLabel } from "@rl-one/domain";
 import { TriangleAlertIcon } from "lucide-react";
-import { ShipButton } from "@/components/despatch/ship-line-dialog";
 import { OrderLink } from "@/components/links";
 import { OneLine } from "@/components/one-line";
 import {
@@ -23,11 +22,11 @@ import {
 } from "@/components/ui/table";
 import { qty } from "@/lib/format";
 import { leaveProblems } from "./leave-problems";
+import { ShipLineButton } from "./trip-parts";
 
 /**
- * Asked before Truck has left when `leaveProblems` finds something: the unshipped lines, each
- * with its Ship button, then Go back or leave anyway. A trip with no stops can't leave (the
- * server refuses it), so then there is only Go back.
+ * Asked before Truck has left when `leaveProblems` finds something. A trip with no stops can't
+ * leave (the server refuses it), so then there is only Go back.
  */
 export function TripLeaveCheck({
   trip,
@@ -41,10 +40,7 @@ export function TripLeaveCheck({
   readonly onLeave: () => void;
 }) {
   const label = tripLabel(trip.tripNo);
-  const problems = leaveProblems(trip);
-  const noStops = problems?.noStops ?? false;
-  const lines = problems?.lines ?? [];
-  const load = problems?.load ?? [];
+  const { noStops, lines, load } = leaveProblems(trip) ?? { noStops: false, lines: [], load: [] };
   return (
     <AlertDialog open={open} onOpenChange={onOpenChange}>
       <AlertDialogContent className="sm:max-w-2xl">
@@ -104,27 +100,14 @@ export function TripLeaveCheck({
                       <OneLine className="max-w-40">{line.partNo}</OneLine>
                     </TableCell>
                     <TableCell className="tabular text-right">{qty(line.quantity)}</TableCell>
-                    {/*
-                     * Ship opens its dialog over the day, so this one closes first; press Truck
-                     * has left again once it has shipped.
-                     */}
+                    {/* Ship opens its dialog over the day, so this one closes first. */}
                     <TableCell
                       className="text-right"
                       onClickCapture={(e) => {
                         if ((e.target as HTMLElement).closest("button")) onOpenChange(false);
                       }}
                     >
-                      <ShipButton
-                        target={{
-                          customerCode: line.customerCode,
-                          orderNo: line.orderNo,
-                          lineNo: line.lineNo,
-                          salesOrderLineId: line.salesOrderLineId,
-                          callOffSeq: null,
-                          tripNo: trip.tripNo,
-                          onTrip: trip.status === "planned" ? trip.tripNo : null,
-                        }}
-                      />
+                      <ShipLineButton trip={trip} line={line} />
                     </TableCell>
                   </TableRow>
                 ))}

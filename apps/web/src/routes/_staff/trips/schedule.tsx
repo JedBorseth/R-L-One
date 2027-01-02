@@ -10,6 +10,7 @@ import type {
 import { ClientOnly, createFileRoute } from "@tanstack/react-router";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
 import { ChevronLeftIcon, ChevronRightIcon, KanbanIcon, TableIcon, TruckIcon } from "lucide-react";
+import type { ComponentProps } from "react";
 import { useCommentCounts } from "@/components/comments/comments-button";
 import { ListHead } from "@/components/data-table/frozen";
 import { ShipProvider } from "@/components/despatch/ship-line-dialog";
@@ -49,7 +50,7 @@ const scheduleSearch = searchParams({
   planned: literal(["planned", "unplanned"] as const),
   stock: literal(["sufficient", "insufficient"] as const),
   sort: literal(["customer", "zone", "trip"] as const),
-  /** The board (Trello card 62) or the trips (card 79) instead of the table. */
+  /** The board or the trips instead of the table. */
   view: literal(["board", "trips"] as const),
   /** A day in the board's (or the trips') first week. */
   week: day,
@@ -61,39 +62,53 @@ export const Route = createFileRoute("/_staff/trips/schedule")({
   component: SchedulePage,
 });
 
-const PLANNED_LABELS: Record<SchedulePlanned, string> = {
-  planned: "Planned",
-  unplanned: "Unplanned",
-};
-const STOCK_LABELS: Record<ScheduleStock, string> = {
-  sufficient: "Sufficient",
-  insufficient: "Insufficient",
-};
-/** The same filter on the board: whether its stock covers a delivery, so it is ready to go. */
-const BOARD_STOCK_LABELS: Record<ScheduleStock, string> = {
-  sufficient: "Ready (enough stock)",
-  insufficient: "Short",
-};
-const SORT_LABELS: Record<ScheduleSort, string> = {
-  due: "Due date",
-  customer: "Customer",
-  zone: "Zone",
-  trip: "Trip",
-};
+type Options<T extends string> = ReadonlyArray<readonly [T, string]>;
 
-/**
- * OrderlineBOX's Delivery Schedule (PCKe014): open order lines due between two dates, with
- * the stock that covers them, where the job is, and the trip each is planned on. Staff who
- * build trips plan a line onto one from here before it ships.
- */
+const PLANNED: Options<SchedulePlanned> = [
+  ["planned", "Planned"],
+  ["unplanned", "Unplanned"],
+];
+const STOCK: Options<ScheduleStock> = [
+  ["sufficient", "Sufficient"],
+  ["insufficient", "Insufficient"],
+];
+/** The same filter on the board: whether its stock covers a delivery, so it is ready to go. */
+const BOARD_STOCK: Options<ScheduleStock> = [
+  ["sufficient", "Ready (enough stock)"],
+  ["insufficient", "Short"],
+];
+const SORT: Options<Exclude<ScheduleSort, "due">> = [
+  ["customer", "Customer"],
+  ["zone", "Zone"],
+  ["trip", "Trip"],
+];
+const named = <T extends string>(options: Options<T>, value: T | undefined, none: string) =>
+  options.find(([key]) => key === value)?.[1] ?? none;
+
+/** The search, and what changes some of it. */
+function useScheduleSearch() {
+  const search = Route.useSearch();
+  const navigate = Route.useNavigate();
+  const setSearch = (patch: Partial<typeof search>) =>
+    navigate({ search: (prev) => ({ ...prev, ...patch }), replace: true });
+  return [search, setSearch] as const;
+}
+
+/** Open order lines due for delivery (OrderlineBOX's PCKe014), planned onto trips before they ship. */
 function SchedulePage() {
   const search = Route.useSearch();
   return search.view === undefined ? <TablePage /> : <BoardPage view={search.view} />;
 }
 
+const VIEWS = [
+  ["table", "Table", TableIcon],
+  ["board", "Board", KanbanIcon],
+  ["trips", "Trips", TruckIcon],
+] as const;
+
 /** Table, board or trips: the same deliveries, as rows, as lanes, or by trip. */
-function ViewToggle({ view }: { readonly view: "table" | "board" | "trips" }) {
-  const navigate = Route.useNavigate();
+function ViewToggle({ view }: { readonly view: (typeof VIEWS)[number][0] }) {
+  const [, setSearch] = useScheduleSearch();
   return (
     <ToggleGroup
       type="single"
@@ -102,43 +117,27 @@ function ViewToggle({ view }: { readonly view: "table" | "board" | "trips" }) {
       aria-label="View"
       value={view}
       onValueChange={(next) =>
-        next &&
-        void navigate({
-          search: (prev) => ({
-            ...prev,
-            view: next === "board" || next === "trips" ? next : undefined,
-          }),
-          replace: true,
-        })
+        next && setSearch({ view: next === "board" || next === "trips" ? next : undefined })
       }
       className="print:hidden"
     >
-      <ToggleGroupItem value="table" className="h-8 px-2.5 text-xs">
-        <TableIcon />
-        Table
-      </ToggleGroupItem>
-      <ToggleGroupItem value="board" className="h-8 px-2.5 text-xs">
-        <KanbanIcon />
-        Board
-      </ToggleGroupItem>
-      <ToggleGroupItem value="trips" className="h-8 px-2.5 text-xs">
-        <TruckIcon />
-        Trips
-      </ToggleGroupItem>
+      {VIEWS.map(([value, name, Icon]) => (
+        <ToggleGroupItem key={value} value={value} className="h-8 px-2.5 text-xs">
+          <Icon />
+          {name}
+        </ToggleGroupItem>
+      ))}
     </ToggleGroup>
   );
 }
 
-/**
- * The delivery board (Trello card 62): Unscheduled, Hold and Customer pick-up / courier, then a
- * lane per weekday of this week and next with its trips. Cards drag between lanes. The Trips
- * tab (card 79) shows the same week's trips as columns.
- */
+const WeekButton = (props: ComponentProps<typeof Button>) => (
+  <Button variant="outline" size="sm" {...props} />
+);
+
+/** The delivery board: lanes of cards to drag, or the same week's trips as columns. */
 function BoardPage({ view }: { readonly view: "board" | "trips" }) {
-  const search = Route.useSearch();
-  const navigate = Route.useNavigate();
-  const setSearch = (patch: Partial<typeof search>) =>
-    navigate({ search: (prev) => ({ ...prev, ...patch }), replace: true });
+  const [search, setSearch] = useScheduleSearch();
   const today = todayIso();
   const week = search.week ?? today;
   const atom = deliveryBoardAtom({ weekOf: week as IsoDate, ...followPayload(search) });
@@ -161,46 +160,31 @@ function BoardPage({ view }: { readonly view: "board" | "trips" }) {
       <div className="print:hidden">
         <FilterBar frozen={false}>
           <div className="flex items-center gap-1">
-            <Button
-              variant="outline"
-              size="sm"
-              onClick={() => setSearch({ week: addDays(week, -7) })}
-            >
+            <WeekButton onClick={() => setSearch({ week: addDays(week, -7) })}>
               <ChevronLeftIcon />
               Previous week
-            </Button>
-            <Button
-              variant="outline"
-              size="sm"
+            </WeekButton>
+            <WeekButton
               disabled={search.week === undefined}
               onClick={() => setSearch({ week: undefined })}
             >
               This week
-            </Button>
-            <Button
-              variant="outline"
-              size="sm"
-              onClick={() => setSearch({ week: addDays(week, 7) })}
-            >
+            </WeekButton>
+            <WeekButton onClick={() => setSearch({ week: addDays(week, 7) })}>
               Next week
               <ChevronRightIcon />
-            </Button>
+            </WeekButton>
           </div>
           <FollowFilterFields search={search} onChange={setSearch} />
-          {/* Trello card 74: what is ready to deliver. The table's Stock filter, by other names. */}
           <SelectFilter
             label="Stock"
             value={search.stock}
-            options={[
-              ["sufficient", BOARD_STOCK_LABELS.sufficient],
-              ["insufficient", BOARD_STOCK_LABELS.insufficient],
-            ]}
+            options={BOARD_STOCK}
             onChange={(stock) => setSearch({ stock })}
           />
           <DeliveryTagsButton />
         </FilterBar>
       </div>
-      {/* Each card's Ship button opens over the board (Trello card 83). */}
       <ShipProvider>
         <QueryView atom={atom}>
           {(board) => (
@@ -208,7 +192,7 @@ function BoardPage({ view }: { readonly view: "board" | "trips" }) {
               board={board}
               today={today}
               stock={search.stock}
-              {...(view === "trips" ? { layout: () => <DeliveryTripsTab board={board} /> } : {})}
+              {...(view === "trips" ? { layout: () => <DeliveryTripsTab /> } : {})}
             />
           )}
         </QueryView>
@@ -217,12 +201,8 @@ function BoardPage({ view }: { readonly view: "board" | "trips" }) {
   );
 }
 
-/** OrderlineBOX's Delivery Schedule as a table. */
 function TablePage() {
-  const search = Route.useSearch();
-  const navigate = Route.useNavigate();
-  const setSearch = (patch: Partial<typeof search>) =>
-    navigate({ search: (prev) => ({ ...prev, ...patch }), replace: true });
+  const [search, setSearch] = useScheduleSearch();
   const canPlan = useAccess().canCall("planOrderLines");
   const from = search.from ?? todayIso();
   // Two weeks from today, wherever Due from is moved to before that.
@@ -254,7 +234,7 @@ function TablePage() {
   return (
     <Page
       title="Delivery schedule"
-      description="Open order lines due for delivery, with their stock, where the job is and their trip."
+      description={ABOUT}
       actions={
         <>
           <TripsNav current="schedule" />
@@ -274,10 +254,10 @@ function TablePage() {
                   "Due",
                   `${formatDate(from)} to ${formatDate(to)}${overdue ? ", and overdue" : ""}`,
                 ],
-                ["Trips", search.planned ? PLANNED_LABELS[search.planned] : "Planned or unplanned"],
-                ["Stock", search.stock ? STOCK_LABELS[search.stock] : "Sufficient or insufficient"],
+                ["Trips", named(PLANNED, search.planned, "Planned or unplanned")],
+                ["Stock", named(STOCK, search.stock, "Sufficient or insufficient")],
                 ...(search.starred ? ([["Starred", "Only"]] as const) : []),
-                ["Sorted by", SORT_LABELS[search.sort ?? "due"]],
+                ["Sorted by", named(SORT, search.sort, "Due date")],
               ]}
             />
           </ClientOnly>
@@ -300,31 +280,21 @@ function TablePage() {
                 label="Trips"
                 value={search.planned}
                 allLabel="Planned or unplanned"
-                options={[
-                  ["planned", "Planned"],
-                  ["unplanned", "Unplanned"],
-                ]}
+                options={PLANNED}
                 onChange={(planned) => setSearch({ planned })}
               />
               <SelectFilter
                 label="Stock"
                 value={search.stock}
                 allLabel="Sufficient or insufficient"
-                options={[
-                  ["sufficient", "Sufficient"],
-                  ["insufficient", "Insufficient"],
-                ]}
+                options={STOCK}
                 onChange={(stock) => setSearch({ stock })}
               />
               <SelectFilter
                 label="Sort by"
                 value={search.sort}
                 allLabel="Due date"
-                options={[
-                  ["customer", "Customer"],
-                  ["zone", "Zone"],
-                  ["trip", "Trip"],
-                ]}
+                options={SORT}
                 onChange={(sort) => setSearch({ sort })}
               />
               <FollowFilterFields search={search} onChange={setSearch} />
@@ -345,8 +315,9 @@ function TablePage() {
 
 const scheduleKey = (r: ScheduleRow) => `${r.salesOrderLineId}-${r.callOffSeq ?? 0}`;
 const EMPTY = "No order lines are due for delivery between these dates.";
+const ABOUT =
+  "Open order lines due for delivery, with their stock, where the job is and their trip.";
 
-/** The schedule's table, each row with its order's comment button. */
 function ScheduleTable({
   rows,
   trips,
@@ -404,8 +375,7 @@ function LoadedActions({
         rows && {
           title: "Delivery schedule",
           eyebrow: "Trips",
-          description:
-            "Open order lines due for delivery, with their stock, where the job is and their trip.",
+          description: ABOUT,
           parameters: [...facts, ["Rep", repName]],
           tables: [printTable({ columns, rows, rowKey: scheduleKey, empty: EMPTY })],
         }

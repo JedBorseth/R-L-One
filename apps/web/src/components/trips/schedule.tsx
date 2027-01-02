@@ -1,6 +1,4 @@
-import { useAtomSet } from "@effect/atom-react";
 import { type ScheduleRow, TRIP_STATUS_LABELS, type Trip, tripLabel } from "@rl-one/domain";
-import * as Exit from "effect/Exit";
 import { ArrowUpRightIcon } from "lucide-react";
 import { toast } from "sonner";
 import { Choice } from "@/components/choice";
@@ -11,31 +9,21 @@ import { OneLine } from "@/components/one-line";
 import { NameCell } from "@/components/purchasing/cells";
 import type { ReportColumn } from "@/components/report/report";
 import { StarButton } from "@/components/watching/stars";
-import { describeExit } from "@/lib/errors";
 import { formatDate, qty, todayIso } from "@/lib/format";
+import { useToldSave } from "@/lib/toast-refusal";
 import { planOrderLinesMutation, tripsKey } from "@/rpc/trips";
 
-/**
- * The delivery schedule's rows (OrderlineBOX's PCKe014 and PCKe016): an order line's delivery
- * still owed, with its stock, job, board and trip.
- */
-
-/** "Board to order", "Board on order", "Board late": the job's board isn't in yet. */
-export const materialFlag = (row: ScheduleRow): string | null => {
-  switch (row.board) {
-    case "to_order":
-      return "Board to order";
-    case "ordered":
-      return "Board on order";
-    case "late":
-      return "Board late";
-    default:
-      return null;
-  }
+const BOARD_FLAGS: Partial<Record<NonNullable<ScheduleRow["board"]>, string>> = {
+  to_order: "Board to order",
+  ordered: "Board on order",
+  late: "Board late",
 };
+/** Why the job's board isn't in yet; null when it is, or none is needed. */
+export const materialFlag = (row: ScheduleRow): string | null =>
+  (row.board && BOARD_FLAGS[row.board]) ?? null;
 
 /** Where the job is: its last machine, "Done" when complete, "Not started" before. */
-export const whereText = (row: ScheduleRow): string => {
+const whereText = (row: ScheduleRow): string => {
   if (row.worksOrderNo === null) return row.covered ? "Stock" : "No job";
   if (row.jobStatus === "complete") return "Done";
   return row.lastMachine ?? "Not started";
@@ -44,7 +32,7 @@ export const whereText = (row: ScheduleRow): string => {
 export const orderText = (row: ScheduleRow) =>
   `${row.orderNo}/${row.lineNo}${row.callOffSeq === null ? "" : ` #${row.callOffSeq}`}`;
 
-export const tripText = (row: ScheduleRow) =>
+const tripText = (row: ScheduleRow) =>
   row.tripNo === null
     ? ""
     : `${tripLabel(row.tripNo)}${row.tripDate ? ` ${formatDate(row.tripDate)}` : ""}`;
@@ -52,7 +40,7 @@ export const tripText = (row: ScheduleRow) =>
 const NOT_PLANNED = "none";
 
 /** Plans the row's order line onto a planned trip, or off it. */
-export function TripPicker({
+function TripPicker({
   row,
   trips,
 }: {
@@ -60,14 +48,12 @@ export function TripPicker({
   /** Planned trips it can go on. */
   readonly trips: ReadonlyArray<Trip>;
 }) {
-  const locked = row.tripNo !== null && row.tripStatus !== "planned";
-  if (locked) {
+  if (row.tripNo !== null && row.tripStatus !== "planned")
     return (
       <span>
         <TripCell row={row} /> · {TRIP_STATUS_LABELS[row.tripStatus!]}
       </span>
     );
-  }
   return (
     <span className="inline-flex items-center gap-1">
       <TripSelect row={row} trips={trips} />
@@ -112,23 +98,16 @@ function TripSelect({
   readonly row: ScheduleRow;
   readonly trips: ReadonlyArray<Trip>;
 }) {
-  const plan = useAtomSet(planOrderLinesMutation, { mode: "promiseExit" });
+  const plan = useToldSave(planOrderLinesMutation, [tripsKey]);
   return (
     <Choice
       value={row.tripNo === null ? NOT_PLANNED : String(row.tripNo)}
       onChange={async (value) => {
         const tripNo = value === NOT_PLANNED ? null : Number(value);
-        const exit = await plan({
-          payload: { tripNo, salesOrderLineIds: [row.salesOrderLineId] },
-          reactivityKeys: [tripsKey],
-        });
-        if (Exit.isSuccess(exit))
+        if (await plan({ tripNo, salesOrderLineIds: [row.salesOrderLineId] }))
           toast.success(
-            tripNo === null
-              ? `Order ${orderText(row)} taken off its trip`
-              : `Order ${orderText(row)} on ${tripLabel(tripNo)}`,
+            `Order ${orderText(row)} ${tripNo === null ? "taken off its trip" : `on ${tripLabel(tripNo)}`}`,
           );
-        else toast.error(describeExit(exit) ?? "Could not plan it");
       }}
       options={[
         [NOT_PLANNED, "Not planned"],
@@ -151,53 +130,11 @@ function TripSelect({
   );
 }
 
-/** The order's comment button on a schedule row: the delivery is talked over on its order. */
-export function OrderCommentsButton({
-  row,
-  count,
-}: {
-  readonly row: ScheduleRow;
-  readonly count: number;
-}) {
-  return (
-    <RowCommentsButton
-      kind="salesOrder"
-      recordKey={row.orderNo}
-      title={`Order ${row.orderNo} · ${row.customerName}`}
-      count={count}
-      className="print:hidden"
-    />
-  );
-}
-
-/** A schedule row's Ship button (Trello card 83): its trip's other lines start ticked. */
-function ShipCell({ row }: { readonly row: ScheduleRow }) {
-  return (
-    <ShipButton
-      compact
-      target={{
-        customerCode: row.customerCode,
-        orderNo: row.orderNo,
-        lineNo: row.lineNo,
-        salesOrderLineId: row.salesOrderLineId,
-        callOffSeq: row.callOffSeq,
-        tripNo: row.tripNo,
-        onTrip: row.tripStatus === "planned" ? row.tripNo : null,
-      }}
-    />
-  );
-}
-
-/** Its day has passed and it hasn't shipped. */
-export const isOverdue = (r: ScheduleRow) => r.dueOn < todayIso();
-
 const deliverToText = (r: ScheduleRow) => [r.deliverToName, r.city].filter(Boolean).join(", ");
 
 /**
- * The schedule's columns; the trip column picks a trip when `trips` is given, the order
- * column has a star and a comment button when `comments` gives each order's comment count,
- * and with `ship` the last column has each row's Ship button (on screen only, inside a
- * `ShipProvider`).
+ * The schedule's columns. `trips` are those a row can go on, `comments` gives each order's comment
+ * count, and `ship` adds the Ship buttons (on screen only, inside a `ShipProvider`).
  */
 export const scheduleColumns = (
   trips: ReadonlyArray<Trip> | null,
@@ -208,7 +145,7 @@ export const scheduleColumns = (
     header: "Due",
     value: (r) => r.dueOn,
     cell: (r) =>
-      isOverdue(r) ? (
+      r.dueOn < todayIso() ? (
         <span className="text-critical-ink font-medium">
           <span data-whole="">{formatDate(r.dueOn)}</span>{" "}
           <span data-aside="note" className="text-xs">
@@ -226,7 +163,16 @@ export const scheduleColumns = (
       <span className="flex items-center whitespace-nowrap">
         {comments && <StarButton row={{ orderNo: r.orderNo }} name={`order ${r.orderNo}`} />}
         <OrderLink orderNo={r.orderNo}>{orderText(r)}</OrderLink>
-        {comments && <OrderCommentsButton row={r} count={comments(r.orderNo)} />}
+        {/* The delivery is talked over on its order. */}
+        {comments && (
+          <RowCommentsButton
+            kind="salesOrder"
+            recordKey={r.orderNo}
+            title={`Order ${r.orderNo} · ${r.customerName}`}
+            count={comments(r.orderNo)}
+            className="print:hidden"
+          />
+        )}
       </span>
     ),
   },
@@ -304,7 +250,12 @@ export const scheduleColumns = (
         {
           header: "Ship",
           value: () => "",
-          cell: (r: ScheduleRow) => <ShipCell row={r} />,
+          cell: (r: ScheduleRow) => (
+            <ShipButton
+              compact
+              target={{ ...r, onTrip: r.tripStatus === "planned" ? r.tripNo : null }}
+            />
+          ),
           className: "w-0 print:hidden",
         },
       ]

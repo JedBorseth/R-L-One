@@ -12,7 +12,7 @@ import {
   RouteIcon,
   SparklesIcon,
 } from "lucide-react";
-import { useState } from "react";
+import { type ComponentProps, useState } from "react";
 import { toast } from "sonner";
 import { EmptyMessage } from "@/components/app/page";
 import { useCommentCounts } from "@/components/comments/comments-button";
@@ -21,7 +21,7 @@ import { PrintBolsButton } from "@/components/despatch/despatch-notes-print";
 import { ShipProvider } from "@/components/despatch/ship-line-dialog";
 import { Page, Section } from "@/components/page";
 import { QueryView } from "@/components/query-view";
-import { FreeSpaces } from "@/components/trips/free-spaces";
+import { TripItem } from "@/components/trips/free-spaces";
 import { LeftFromEarlier } from "@/components/trips/left-from-earlier";
 import { MoveStopMenu } from "@/components/trips/move-stop-menu";
 import { StopSummary, TripCard } from "@/components/trips/trip-card";
@@ -99,21 +99,15 @@ function TripDay() {
   // The day being planned: it stays that day though midnight passes with the plan open.
   const [planning, setPlanning] = useState<string | null>(null);
   const board = useAtomValue(tripBoardAtom(date));
-  const stops = AsyncResult.match(useAtomValue(tripBoardAtom(planning ?? date)), {
-    onInitial: () => [],
-    onFailure: () => [],
-    onSuccess: ({ value }) => [...value.waiting, ...value.trips.flatMap((t) => t.stops)],
-  });
-
+  const planned = useAtomValue(tripBoardAtom(planning ?? date));
+  const stops = AsyncResult.isSuccess(planned)
+    ? [...planned.value.waiting, ...planned.value.trips.flatMap((t) => t.stops)]
+    : [];
   const trips = AsyncResult.isSuccess(board) ? board.value.trips : [];
 
   const goTo = (next: string) =>
     navigate({
-      search: (prev) => ({
-        ...prev,
-        date: next === today ? undefined : next,
-        trip: undefined,
-      }),
+      search: (prev) => ({ ...prev, date: next === today ? undefined : next, trip: undefined }),
     });
 
   return (
@@ -146,30 +140,18 @@ function TripDay() {
         stops={stops}
       />
       <div className="flex flex-wrap items-center gap-2">
-        <Button
-          variant="outline"
-          size="icon"
-          className="size-9"
-          aria-label="Day before"
-          onClick={() => goTo(addDays(date, -1))}
-        >
+        <DayButton label="Day before" onClick={() => goTo(addDays(date, -1))}>
           <ChevronLeftIcon />
-        </Button>
+        </DayButton>
         <DateInput
           aria-label="Day"
           className="h-9 w-40"
           value={date}
           onChange={(next) => next !== undefined && goTo(next)}
         />
-        <Button
-          variant="outline"
-          size="icon"
-          className="size-9"
-          aria-label="Day after"
-          onClick={() => goTo(addDays(date, 1))}
-        >
+        <DayButton label="Day after" onClick={() => goTo(addDays(date, 1))}>
           <ChevronRightIcon />
-        </Button>
+        </DayButton>
         {date !== today && (
           <Button variant="ghost" size="sm" onClick={() => goTo(today)}>
             Today
@@ -178,7 +160,6 @@ function TripDay() {
         <span className="text-muted-foreground text-sm">{formatDate(date)}</span>
         {trips.length > 0 && <PrintDay date={date} trips={trips} />}
       </div>
-      {/* Each planned line's Ship button opens over the day (Trello card 83). */}
       <ShipProvider>
         <QueryView atom={tripBoardAtom(date)}>
           {(data) => (
@@ -196,24 +177,27 @@ function TripDay() {
   );
 }
 
+function DayButton({
+  label,
+  ...button
+}: { readonly label: string } & Pick<ComponentProps<typeof Button>, "onClick" | "children">) {
+  return <Button variant="outline" size="icon" className="size-9" aria-label={label} {...button} />;
+}
+
 /** The day's paperwork, every trip in one print: pick lists, drop lists, and the BOLs on them. */
 function PrintDay({ date, trips }: { readonly date: string; readonly trips: ReadonlyArray<Trip> }) {
   const bols = trips.flatMap((t) => stopBols(t.stops));
   return (
     <fieldset className="ml-auto flex flex-wrap items-center gap-2">
       <legend className="sr-only">Print the day</legend>
-      <Button variant="outline" asChild>
-        <Link to="/trips/print" search={{ date, doc: "pick" }}>
-          <ClipboardListIcon />
-          Print pick lists
-        </Link>
-      </Button>
-      <Button variant="outline" asChild>
-        <Link to="/trips/print" search={{ date, doc: "drop" }}>
-          <ListOrderedIcon />
-          Print drop lists
-        </Link>
-      </Button>
+      {(["pick", "drop"] as const).map((doc) => (
+        <Button key={doc} variant="outline" asChild>
+          <Link to="/trips/print" search={{ date, doc }}>
+            {doc === "pick" ? <ClipboardListIcon /> : <ListOrderedIcon />}
+            Print {doc} lists
+          </Link>
+        </Button>
+      ))}
       {bols.length > 0 && <PrintBolsButton despatchNos={bols} asGiven />}
     </fieldset>
   );
@@ -253,6 +237,7 @@ function BoardView({
   /** Puts the ticked BOLs on a trip after the stops it has now, whoever added them. */
   const addTo = async (trip: Trip, despatchNos: ReadonlyArray<number>) => {
     const names = `BOL${despatchNos.length === 1 ? "" : "s"} ${despatchNos.join(", ")}`;
+    const there = tripLabel(trip.tripNo);
     setAdding((now) => [...now, ...despatchNos]);
     const exit = await addStops({
       payload: { tripNo: trip.tripNo, despatchNos },
@@ -261,11 +246,9 @@ function BoardView({
     setAdding((now) => now.filter((no) => !despatchNos.includes(no)));
     if (Exit.isSuccess(exit)) {
       setTicked((now) => now.filter((no) => !despatchNos.includes(no)));
-      toast.success(`${names} on ${tripLabel(trip.tripNo)}`);
+      toast.success(`${names} on ${there}`);
     } else {
-      toast.error(`${names} not added to ${tripLabel(trip.tripNo)}`, {
-        description: describeExit(exit) ?? "Try again.",
-      });
+      toast.error(`${names} not added to ${there}`, { description: describeExit(exit) });
     }
   };
 
@@ -293,13 +276,8 @@ function BoardView({
                     <Button size="sm">Add {chosen.length} to trip</Button>
                   </DropdownMenuTrigger>
                   <DropdownMenuContent align="end">
-                    {planned.map((trip) => (
-                      <DropdownMenuItem key={trip.tripNo} onSelect={() => void addTo(trip, chosen)}>
-                        <span className="min-w-0 flex-1 truncate">
-                          {tripLabel(trip.tripNo)} · {trip.truckName}
-                        </span>
-                        <FreeSpaces trip={trip} />
-                      </DropdownMenuItem>
+                    {planned.map((t) => (
+                      <TripItem key={t.tripNo} trip={t} onSelect={() => void addTo(t, chosen)} />
                     ))}
                     {planned.length > 0 && <DropdownMenuSeparator />}
                     <DropdownMenuItem onSelect={() => onNewWith(chosen)}>New trip</DropdownMenuItem>
