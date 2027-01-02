@@ -142,16 +142,15 @@ export const tableFaults = (page: Page): Promise<ReadonlyArray<TableFault>> =>
     };
     /**
      * How many lines `cell` may have: one, but in a list with no more room, where a name and a
-     * description have two (`data-fit-two`), or three before it would scroll, and a name's code
-     * the one under them.
+     * description have two (`data-fit-two`), or three before it would scroll. A name's code
+     * is on the last of them.
      */
     const mayHave = (cell: Element, heading: string) => {
       const box = cell.closest<HTMLElement>("[data-fit-two]");
       if (!box) return 1;
       const named = cell.querySelector("[data-name]") !== null;
       if (!named && !/^(description|title)$/i.test(heading)) return 1;
-      if (box.dataset.fitTwo === "three") return 3;
-      return cell.querySelector("[data-name] > .font-mono:last-child") ? 3 : 2;
+      return box.dataset.fitTwo === "three" ? 3 : 2;
     };
     /** Fewer letters of a name than this don't say whose it is. */
     const NAME = 16;

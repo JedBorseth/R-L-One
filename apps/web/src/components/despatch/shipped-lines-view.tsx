@@ -162,7 +162,10 @@ const listColumns = (show: "value" | "weight"): ReadonlyArray<ReportColumn<Despa
         header: "On time",
         value: (l) => timingMeta[l.timing].label,
         cell: (l) => (
-          <StatusBadge tone={timingMeta[l.timing].tone}>{timingMeta[l.timing].label}</StatusBadge>
+          // And why, where there is no room for that column.
+          <span title={whyText(l) || undefined}>
+            <StatusBadge tone={timingMeta[l.timing].tone}>{timingMeta[l.timing].label}</StatusBadge>
+          </span>
         ),
       },
       { header: "Off by", value: daysOff },

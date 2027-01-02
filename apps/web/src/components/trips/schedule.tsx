@@ -203,7 +203,7 @@ export const isOverdue = (r: ScheduleRow) => r.dueOn < todayIso();
 function DeliverTo({ row }: { readonly row: ScheduleRow }) {
   return (
     <>
-      {row.deliverToName && <NameCell text={row.deliverToName} />}
+      {row.deliverToName && <NameCell text={row.deliverToName} />}{" "}
       <span data-kept="" className="text-muted-foreground block text-xs">
         {row.city}
       </span>

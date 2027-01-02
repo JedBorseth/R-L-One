@@ -251,7 +251,7 @@ test("a load that came back is warned about on its invoice, and its order says i
         await expect(
           late
             .getByText(why)
-            .or(late.locator(`td[title*="${why}"]`))
+            .or(late.locator(`[title*="${why}"]`))
             .filter({ visible: true })
             .first(),
         ).toBeVisible();

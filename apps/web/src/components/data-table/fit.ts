@@ -340,11 +340,21 @@ const besideText = (cell: Element) => {
   return wide;
 };
 
+/**
+ * CSS that leaves the end of the last line of each name `name` selects to the code after it
+ * (`NameAndCode`): the name is cut there, and the code never. A copy of the code that isn't seen
+ * holds its place among the words, as only what comes before them can.
+ */
+const codeRule = (name: string, lines: number) => {
+  const words = `${name}>[data-code]`;
+  return `${name}:has(>[data-code]){display:flex;align-items:stretch;position:relative;overflow:visible}${words}{flex:1;display:-webkit-box!important;-webkit-box-orient:vertical;-webkit-line-clamp:${lines}}${words}::before{content:attr(data-code);float:right;height:100%;margin-left:.375rem;font-family:var(--font-mono);font-size:11.5px;font-weight:400;white-space:nowrap;visibility:hidden;shape-outside:inset(calc(100% - 1lh) 0 0)}${words}+*{position:absolute;right:0;bottom:0}`;
+};
+
 /** CSS that keeps the names in `cells` to `width`: on one line, or on `lines`, a code never cut. */
 const nameRule = (cells: string, width: number, lines: number) =>
   lines === 1
     ? `@media screen{${cells} ${NAME}{max-width:${width}px}}`
-    : `@media screen{${cells} ${NAME}{min-width:${width}px;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:${lines};overflow:hidden}${cells} ${NAME}:has(>.font-mono:last-child){-webkit-line-clamp:3}${cells} ${NAME},${cells} ${NAME} *{white-space:normal!important;overflow-wrap:anywhere}${cells} ${NAME} .truncate{display:inline}${cells} ${NAME} [data-fact]{white-space:nowrap!important}}`;
+    : `@media screen{${cells} ${NAME}{min-width:${width}px;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:${lines};overflow:hidden}${cells} ${NAME},${cells} ${NAME} *{white-space:normal!important;overflow-wrap:anywhere}${cells} ${NAME} .truncate{display:inline}${cells} ${NAME} [data-fact]{white-space:nowrap!important}${codeRule(`${cells} ${NAME}`, lines)}}`;
 
 /** CSS that puts the text in `cells`, cut to a width (`cutRule`), on `lines`. */
 const linesRule = (cells: string, lines: number) =>

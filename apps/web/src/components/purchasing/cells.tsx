@@ -14,13 +14,16 @@ const nameRoom = `block max-w-80 ${cutShort}`;
 /** A name with its code after it, in a row that is itself the link. */
 export function NameAndCode({ name, code }: { readonly name: string; readonly code: string }) {
   return (
-    // The name is cut, and the code after it stays whole.
+    // The name is cut, and the code after it stays whole: on two lines it ends the second, where
+    // the name leaves it room (`data-code`, `data-table/fit.ts`).
     <span
       data-name=""
       title={`${name} ${code}`}
       className="flex max-w-80 items-baseline gap-1.5 print:max-w-none"
     >
-      <span className={cn("min-w-0 font-medium", cutShort)}>{breakable(name)}</span>{" "}
+      <span data-code={code} className={cn("min-w-0 font-medium", cutShort)}>
+        {breakable(name)}
+      </span>{" "}
       <span className="text-muted-foreground shrink-0 font-mono text-[11.5px] whitespace-nowrap">
         {code}
       </span>
