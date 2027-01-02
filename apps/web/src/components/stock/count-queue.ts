@@ -70,6 +70,7 @@ export interface QueuedCount {
   readonly id: string;
   readonly entry: CountEntry;
   readonly state: CountState;
+  /** It has been sent without an answer coming back. */
   readonly unsure: boolean;
 }
 

@@ -68,6 +68,7 @@ export function ScoreListEditor({
   readonly description?: ReactNode;
   readonly rows: ReadonlyArray<string>;
   readonly onChange: (rows: Array<string>) => void;
+  /** The blank the parts add up to; 0 when it has none. */
   readonly blank16ths: number;
   readonly blankLabel: string;
   readonly error?: string | undefined;
