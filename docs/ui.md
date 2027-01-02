@@ -220,7 +220,9 @@ Keep `columns` at module scope. Show `DataTableSkeleton` while loading.
     the room the others leave.
   - `data-many-lines` on a `<table>` lets it off: only a sheet that is filled in or read like a
     page, such as a price grid. Phones wrap, since nothing there can be pointed at, and paper
-    prints the text in full.
+    prints the text in full. So does a touch screen (`useTouchScreen`): the forklift's jobs are
+    big rows of two or three lines, read at arm's length, with no tooltip for what would be cut.
+    A date or a number is never cut there either.
 - **Every heading sorts.** Give a plain table's or a report's column a `sort` only where what it
   shows is not what it should sort by; otherwise the table works it out. `sort: null` is for a column
   that has no order (buttons, boxes to type in). A table written by hand uses `useSortedRows`

@@ -232,7 +232,7 @@ const LEAST = 56;
 /** A name gets this much more room than other text. */
 const NAME_SHARE = 1.6;
 /** And never less than this, about a dozen letters: fewer don't say whose it is. */
-const NAME_LEAST = 110;
+const NAME_LEAST = 104;
 /** No text needs more than this before the table is known to fit. */
 const MOST = 900;
 

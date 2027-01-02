@@ -137,6 +137,8 @@ test("enters a kit's components on its item, orders it, and assembles it", async
   await expect(cost).toContainText("$3.60");
   await expect(cost).toContainText("$0.80");
   await expect(cost).toContainText("$4.40");
+  // Its machine has a labour rate, so there is none to warn of.
+  await expect(panel.getByText("No labour rate in Setup")).toHaveCount(0);
 
   // Ordering the kit raises the kit job and a job for each component.
   await rpc(request, "setSpecStatus", { specNo: kit, status: "approved" });
