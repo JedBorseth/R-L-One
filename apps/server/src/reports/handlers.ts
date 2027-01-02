@@ -1,32 +1,25 @@
-import { CurrentUser, OrderReportRpcs } from "@rl-one/domain";
+import { type OrderDueRow, OrderReportRpcs, type OutstandingOrderLine } from "@rl-one/domain";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import { PurchasingRepo } from "../purchasing/PurchasingRepo.ts";
 import { blankBookLine } from "../purchasing/redact.ts";
-import { eachOf, withCosts } from "../stock/redact.ts";
+import { eachOf, eachRowOf, withCosts, withPrices } from "../stock/redact.ts";
 import { OrderReportRepo } from "./OrderReportRepo.ts";
 
-/** The order book reports: selling values need `prices.view`, PO values `costs.view`. */
+const blankLine = (line: OutstandingOrderLine): OutstandingOrderLine => ({
+  ...line,
+  price: null,
+  outstandingValue: null,
+});
+const blankDue = (row: OrderDueRow): OrderDueRow => ({ ...row, value: null });
+
 export const OrderReportHandlers = OrderReportRpcs.toLayer(
   Effect.gen(function* () {
     const reports = yield* OrderReportRepo;
     return {
       outstandingOrdersReport: (input) =>
-        Effect.gen(function* () {
-          const user = yield* CurrentUser;
-          const lines = yield* reports.outstandingOrders(input);
-          return user.can("prices.view")
-            ? lines
-            : lines.map((l) => ({ ...l, price: null, outstandingValue: null }));
-        }),
-      ordersDueAnalysis: (input) =>
-        Effect.gen(function* () {
-          const user = yield* CurrentUser;
-          const analysis = yield* reports.ordersDue(input);
-          return user.can("prices.view")
-            ? analysis
-            : { ...analysis, rows: analysis.rows.map((r) => ({ ...r, value: null })) };
-        }),
+        reports.outstandingOrders(input).pipe(withPrices(eachOf(blankLine))),
+      ordersDueAnalysis: (input) => reports.ordersDue(input).pipe(withPrices(eachRowOf(blankDue))),
       purchaseOrderReport: (input) =>
         reports.purchaseOrders(input).pipe(withCosts(eachOf(blankBookLine))),
     };

@@ -3,17 +3,13 @@ import { SUPPLIER_WAITS, WHY_NOT_ON_TIME } from "../despatch/whyNotOnTime.ts";
 import { ON_OUR_TRUCK } from "../shared/ourTruck.ts";
 import { cameBackSql } from "./stopDeliveries.ts";
 
-/**
- * Deliveries with a problem (docs/transport.md): the one definition behind the queue, the BOL
- * list and page, and the invoice's warning.
- */
+/** The one definition behind the queue, the BOL list and page, and the invoice's warning. */
 
 /** BOL `d`'s returns nobody has credited, nor said need no credit. */
 const RETURNS_TO_CREDIT = `
   ARRAY(SELECT cr.id FROM customer_returns cr
         WHERE cr.despatch_no = d.despatch_no AND ${RETURN_TO_CREDIT("cr")} ORDER BY cr.id)`;
 
-/** BOL `d` has goods back on a return that stands. */
 const RETURNED = `
   EXISTS (SELECT 1 FROM customer_returns cr
           WHERE cr.despatch_no = d.despatch_no AND cr.cancelled_at IS NULL)`;
@@ -33,9 +29,8 @@ const BILLED_LESS = `
             AND ba.amended_at >= o.captured_at AND bl.quantity < ba.old_value::numeric)`;
 
 /**
- * Nobody accepted BOL `d`'s load, and its invoice still bills some of it once its credits are
- * taken off: the pallets, usually. A return marked as needing no credit settles it as it stands;
- * one whose goods came off the invoice does not, as nobody has said the rest stays billed.
+ * Nobody accepted the load, and its invoice still bills some of it (the pallets, usually). A return
+ * marked as needing no credit settles it; one whose goods came off the invoice does not.
  */
 const STILL_BILLED = `
   (o.outcome IN ('refused', 'not_delivered')
@@ -49,8 +44,8 @@ const STILL_BILLED = `
                                          AND cn.status <> 'void')))`;
 
 /**
- * Why BOL `d`'s problem is dealt with, null while it is open. Joined as `p` (`PROBLEM`). A return
- * deals with it once it is credited or marked as needing no credit, not when it is recorded.
+ * Null while it is open. A return deals with it once credited or marked as needing no credit, not
+ * when recorded.
  */
 const HANDLED = `
   CASE WHEN cardinality(${RETURNS_TO_CREDIT}) > 0 THEN NULL
@@ -62,9 +57,8 @@ const HANDLED = `
   END`;
 
 /**
- * BOL `d` shipped goods straight from the supplier, whose PO is closed with less received than
- * that: short by what never came, as if it had been counted at the door. Our own record of the
- * delivery, when there is one, says it instead.
+ * Shipped straight from the supplier, whose PO closed with less received: short, as if counted at
+ * the door. Our own record of the delivery, when there is one, says it instead.
  */
 const SUPPLIER_SHORT = `
   (SELECT 'short' AS outcome,
@@ -81,11 +75,8 @@ const SUPPLIER_SHORT = `
    HAVING count(*) > 0)`;
 
 /**
- * What went wrong with the delivery of BOL `d` (`despatch_notes d` in scope), as a FROM item of
- * at most one row: `outcome`, `note`, `captured_at`, the lines counted short, `handled` (null
- * while open), the returns still to credit, whether the invoice still bills a load that was partly
- * credited, and the resolution. No row for one that went well. A load that came back on our own truck is left to
- * the delivery board, where it waits for another trip.
+ * A FROM item of at most one row for `despatch_notes d`; none for a delivery that went well. A load
+ * that came back on our own truck waits on the delivery board instead.
  */
 export const DELIVERY_PROBLEM = `
   (SELECT o.outcome, o.note, o.captured_at, o.short_lines, ${HANDLED} AS handled,
@@ -105,7 +96,6 @@ export const DELIVERY_PROBLEM = `
    LEFT JOIN delivery_problem_resolutions pr ON pr.despatch_no = d.despatch_no
    WHERE d.status = 'confirmed')`;
 
-/** Whether BOL `d` has a delivery problem nobody has dealt with. */
 export const OPEN_PROBLEM = `
   EXISTS (SELECT 1 FROM ${DELIVERY_PROBLEM} op WHERE op.handled IS NULL)`;
 
@@ -121,9 +111,8 @@ export const DELIVERY_PROBLEM_JSON = `
    FROM ${DELIVERY_PROBLEM} dp)`;
 
 /**
- * BOL `d` came back on our own truck and is still to go again. No problem for the queue, as it
- * waits on the delivery board for another trip, but its invoice bills goods nobody has: whoever
- * issues it must see that. Settled like any other once it is delivered, returned or credited.
+ * No problem for the queue, but its invoice bills goods nobody has: whoever issues it must see
+ * that.
  */
 const WAITS_TO_GO_AGAIN = `
   (SELECT o.outcome, o.note, o.short_lines
@@ -131,17 +120,13 @@ const WAITS_TO_GO_AGAIN = `
    LEFT JOIN delivery_problem_resolutions pr ON pr.despatch_no = d.despatch_no
    WHERE d.status = 'confirmed' AND ${ON_OUR_TRUCK("d")} AND ${HANDLED} IS NULL)`;
 
-/**
- * What went wrong with BOL `d` that nobody has dealt with, a load waiting to go again included, as
- * a FROM item of at most one row: `outcome`, `note`, `short_lines`, `goes_again`.
- */
+/** As `DELIVERY_PROBLEM`, a load waiting to go again included. */
 const UNSETTLED = `
   (SELECT q.outcome, q.note, q.short_lines, false AS goes_again
    FROM ${DELIVERY_PROBLEM} q WHERE q.handled IS NULL
    UNION ALL
    SELECT w.outcome, w.note, w.short_lines, true FROM ${WAITS_TO_GO_AGAIN} w)`;
 
-/** `InvoiceSummary.deliveryProblem` of invoice `i`: only while it is open. */
 export const INVOICE_PROBLEM_JSON = `
   CASE WHEN i.type = 'invoice' AND i.status <> 'void' AND i.despatch_no IS NOT NULL THEN (
     SELECT jsonb_build_object('despatchNo', d.despatch_no, 'outcome', dp.outcome, 'note', dp.note,
@@ -152,9 +137,8 @@ export const INVOICE_PROBLEM_JSON = `
   ) END`;
 
 /**
- * `InvoiceSummary.notDelivered` of pending invoice `i`: its BOL's goods are not known to have
- * arrived, and no delivery problem says why. Goods shipped direct first: those are billed though a
- * supplier may never have sent them.
+ * The goods are not known to have arrived, and no delivery problem says why. Goods shipped direct
+ * first: those are billed though a supplier may never have sent them.
  */
 export const INVOICE_NOT_DELIVERED_JSON = `
   CASE WHEN i.type = 'invoice' AND i.status = 'pending' AND i.despatch_no IS NOT NULL THEN (
@@ -199,10 +183,8 @@ export const INVOICE_NOT_DELIVERED_JSON = `
   ) END`;
 
 /**
- * What the order `orderNo` names shipped that its customer did not get, a row per BOL line (`OrderUndelivered`):
- * loads short, refused or not delivered that nobody has dealt with. A line counted short is out by
- * what did not arrive (null when nobody counted), any other by all of it; goods returned to ship
- * again are the order's to ship once more, so they are not counted twice.
+ * A row per BOL line of loads short, refused or not delivered that nobody has dealt with. Goods
+ * returned to ship again are the order's to ship once more, so they are not counted twice.
  */
 export const orderUndelivered = (orderNo: string) => `
   SELECT u.* FROM (

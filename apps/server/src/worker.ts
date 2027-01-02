@@ -31,45 +31,34 @@ import { Analytics, analyticsFromConfig } from "./shared/Analytics.ts";
 import { Background } from "./shared/afterCommit.ts";
 
 /**
- * When the backend fetches the Bank of Canada's USD/CAD rate (UTC): every day at 22:15, after
- * the bank publishes the day's rate (by 16:30 Eastern, 21:30 UTC in winter). On weekends and
- * holidays it fetches the last business day's rate again, which only updates its fetch time.
+ * UTC: after the Bank of Canada publishes the day's rate (by 16:30 Eastern). On weekends and
+ * holidays it fetches the last business day's again, which only updates its fetch time.
  */
 const FX_REFRESH_CRON = "15 22 * * *";
 
 /**
- * When the backend renews the QuickBooks Online connection (UTC), once a day, so it never
- * reaches the 100 days unused after which Intuit drops it (docs/quickbooks.md).
+ * Once a day (UTC), so the connection never reaches the 100 days unused after which Intuit drops it
+ * (docs/quickbooks.md).
  */
 const QUICKBOOKS_KEEP_ALIVE_CRON = "40 10 * * *";
 
 /**
- * When everyone is reminded of the CRM follow-ups that have fallen due, approvers of the quotes
- * waiting for them, and whoever quotes of the quote requests due (UTC): working days at 15:00, 7am in Vancouver in winter and 8am in summer. Monday's run also brings the weekend's.
- *
- * The days are named because numbers cannot be right everywhere: Cloudflare counts 1 as Sunday,
- * while the parser behind `alchemy dev` (Effect's `Cron`) counts 1 as Monday.
+ * UTC: 7am in Vancouver in winter and 8am in summer. Monday's run also brings the weekend's. The
+ * days are named because numbers cannot be right everywhere: Cloudflare counts 1 as Sunday, the
+ * parser behind `alchemy dev` counts 1 as Monday.
  */
 const MORNING_REMINDERS_CRON = "0 15 * * MON-FRI";
 
 /**
- * When prices with a date to come are put in on their day (UTC): 08:10 is just after midnight in
- * Vancouver, winter and summer. The second run, before the office opens, is for a first one that
- * failed; with nothing left to do it does nothing.
+ * UTC: 08:10 is just after midnight in Vancouver, winter and summer. The second run is for a first
+ * one that failed; with nothing left to do it does nothing.
  */
 const DUE_PRICES_CRON = "10 8,13 * * *";
 
 /**
- * The backend: an Effect RPC server on a Cloudflare Worker, talking to
- * Postgres through Hyperdrive with `@effect/sql-pg` and keeping file content
- * in an R2 bucket. It has no public URL; the web app reaches it over a private
- * service binding. Besides RPC it streams file content (`/files/…`,
- * `attachments/routes.ts`), sends the pictures of alerts (`notifications/alertImageRoutes.ts`), opens the
- * files emails link to (`mail/EmailLinks.ts`) and answers Intuit's QuickBooks callback
- * (`quickbooks/routes.ts`). Cron Triggers fetch the Bank of Canada's USD/CAD rate each day
- * (`FX_REFRESH_CRON`), put in prices on their day (`DUE_PRICES_CRON`), renew the QuickBooks connection (`QUICKBOOKS_KEEP_ALIVE_CRON`) and
- * remind staff of their follow-ups and waiting approvals each working morning (`MORNING_REMINDERS_CRON`). Email
- * goes out from orders@rlpackaging.ca through Microsoft Graph (`mail/Mailer.ts`).
+ * The backend: an Effect RPC server on a Cloudflare Worker, with Postgres through Hyperdrive and
+ * file content in an R2 bucket. It has no public URL; the web app reaches it over a private service
+ * binding.
  */
 export default class Backend extends Cloudflare.Workers.RpcWorker<Backend>()(
   "Backend",
@@ -84,24 +73,17 @@ export default class Backend extends Cloudflare.Workers.RpcWorker<Backend>()(
     const hd = yield* Cloudflare.Hyperdrive.Connect(Hyperdrive);
     const SqlLive = SQL.PostgresLayer({ url: hd.connectionString, ...HYPERDRIVE_CLIENT });
     const bucket = yield* Cloudflare.R2.ReadWriteBucket(yield* Files);
-    // The Intuit app's keys: read here, in init, so a deploy binds them to the worker.
+    // Keys are read here, in init, so a deploy binds them to the worker.
     const quickBooksApp = yield* quickBooksAppFromConfig;
-    // The "RL-One Emails" Entra app's keys and the stage, read here for the same reason: the
-    // mailer sends as orders@ through Microsoft Graph, to anyone on production and only to
-    // @rlpackaging.ca on staging; without the keys it logs and sends nothing (docs/email.md).
-    // Built once per isolate, so its token is reused until shortly before it expires.
+    // Built once per isolate, so its token is reused until shortly before it expires
+    // (docs/email.md).
     const mailer = yield* mailerFromConfig;
-    // Usage analytics (docs/analytics.md): PostHog on production, the one deploy with a key.
     const analytics = yield* analyticsFromConfig;
 
-    // Build every handler group, service and the SqlClient once per isolate,
-    // not on every request: the returned Effect runs for each request, and an
-    // `Effect.provide(layer)` there rebuilt them all each time. This is safe on
-    // Workers because the layers hold no per-request state, and the SqlClient
-    // only opens its pool when a statement runs, once per request and against
-    // that request's Scope (`@alchemy.run/sql` keys it on the execution
-    // Scope), so no socket outlives the request that opened it. The Scope here
-    // is never closed, like Alchemy's own isolate-lifetime scope: workerd has
+    // Built once per isolate, not on every request. This is safe on Workers because the layers hold
+    // no per-request state, and the SqlClient only opens its pool when a statement runs, once per
+    // request and against that request's Scope (`@alchemy.run/sql` keys it on the execution Scope),
+    // so no socket outlives the request that opened it. The Scope here is never closed: workerd has
     // no teardown hook, and these layers register no finalizers.
     const services = yield* Layer.buildWithScope(
       Layer.mergeAll(
@@ -122,92 +104,68 @@ export default class Backend extends Cloudflare.Workers.RpcWorker<Backend>()(
       yield* Scope.make(),
     );
 
-    // The daily Bank of Canada fetch (docs/quoting.md, "Rates and settings"). It runs on the
-    // scheduled event's own Scope, as a request does, with the same isolate-built services.
-    // A failure is logged and the next day tries again; it never reaches the Worker.
+    // Each runs on the scheduled event's own Scope, as a request does, with the same
+    // isolate-built services. A failure is logged, never thrown, and the next run tries again.
+    const orLog = (what: string) =>
+      Effect.catchCause((cause) => Effect.logError(`${what} failed`, cause));
+
+    // docs/quoting.md, "Rates and settings".
     yield* Cloudflare.Workers.cron(FX_REFRESH_CRON, () =>
-      Effect.gen(function* () {
-        const fx = yield* FxRateRepo;
-        yield* fx.refresh(null);
-      }).pipe(
+      FxRateRepo.use((fx) => fx.refresh(null)).pipe(
         Effect.catchTag("ValidationFailed", (error) =>
           Effect.logWarning(`Daily Bank of Canada rate not saved: ${error.message}`),
         ),
-        Effect.catchCause((cause) => Effect.logError("Daily Bank of Canada fetch failed", cause)),
+        orLog("Daily Bank of Canada fetch"),
         Effect.provideContext(services),
       ),
     );
 
-    // Prices saved ahead start on their day (docs/quoting.md, "Prices with a date to come").
+    // docs/quoting.md, "Prices with a date to come".
     yield* Cloudflare.Workers.cron(DUE_PRICES_CRON, () =>
-      Effect.gen(function* () {
-        const prices = yield* DuePrices;
-        const done = yield* prices.apply();
-        yield* Effect.logInfo(
-          `Prices started: ${done.books} books, ${done.increases} increases, ${done.supplierChanges} supplier price changes, ${done.rates} rate changes`,
-        );
-      }).pipe(
-        Effect.catchCause((cause) => Effect.logError("Starting prices failed", cause)),
+      DuePrices.use((prices) => prices.apply()).pipe(
+        Effect.flatMap((done) =>
+          Effect.logInfo(
+            `Prices started: ${done.books} books, ${done.increases} increases, ${done.supplierChanges} supplier price changes, ${done.rates} rate changes`,
+          ),
+        ),
+        orLog("Starting prices"),
         Effect.provideContext(services),
       ),
     );
 
-    // Renews the QuickBooks connection's tokens. Failures are kept on the connection (Setup >
-    // QuickBooks shows them) and logged; the next day tries again.
+    // Failures are kept on the connection too, for Setup > QuickBooks to show.
     yield* Cloudflare.Workers.cron(QUICKBOOKS_KEEP_ALIVE_CRON, () =>
-      Effect.gen(function* () {
-        const quickBooks = yield* QuickBooksRepo;
-        yield* quickBooks.keepAlive;
-      }).pipe(
-        Effect.catchCause((cause) => Effect.logError("QuickBooks keep-alive failed", cause)),
+      QuickBooksRepo.use((quickBooks) => quickBooks.keepAlive).pipe(
+        orLog("QuickBooks keep-alive"),
         Effect.provideContext(services),
       ),
     );
 
-    // The morning reminders (docs/notifications.md, "Follow-ups", "Quote approvals",
-    // "Quote requests" and "Supplier quote requests"). A follow-up's or a request's due date is reminded once and a waiting
-    // quote once a day, so a retried run sends nothing twice. One failing doesn't stop the
-    // others; it waits for the next day.
+    // docs/notifications.md, "Follow-ups", "Quote approvals", "Quote requests" and "Supplier
+    // quote requests". A due date is reminded once and a waiting quote once a day, so a retried
+    // run sends nothing twice. One failing doesn't stop the others.
+    const sends = (what: string) => (sent: Effect.Effect<{ readonly reminded: number }>) =>
+      sent.pipe(
+        Effect.flatMap(({ reminded }) => Effect.logInfo(`${what} reminders sent: ${reminded}`)),
+        orLog(`${what} reminders`),
+      );
     yield* Cloudflare.Workers.cron(MORNING_REMINDERS_CRON, () =>
       Effect.gen(function* () {
-        const followUps = yield* TaskNotices;
-        yield* followUps.remindDue().pipe(
-          Effect.flatMap(({ reminded }) => Effect.logInfo(`Follow-up reminders sent: ${reminded}`)),
-          Effect.catchCause((cause) => Effect.logError("Follow-up reminders failed", cause)),
-        );
-        const approvals = yield* ApprovalNotices;
-        yield* approvals.remindWaiting.pipe(
-          Effect.flatMap(({ reminded }) =>
-            Effect.logInfo(`Quote approval reminders sent: ${reminded}`),
-          ),
-          Effect.catchCause((cause) => Effect.logError("Quote approval reminders failed", cause)),
-        );
-        const requests = yield* QuoteRequestNotices;
-        yield* requests.remindDue().pipe(
-          Effect.flatMap(({ reminded }) =>
-            Effect.logInfo(`Quote request reminders sent: ${reminded}`),
-          ),
-          Effect.catchCause((cause) => Effect.logError("Quote request reminders failed", cause)),
-        );
-        const replies = yield* SupplierRequestNotices;
-        yield* replies.remindDue().pipe(
-          Effect.flatMap(({ reminded }) =>
-            Effect.logInfo(`Supplier reply reminders sent: ${reminded}`),
-          ),
-          Effect.catchCause((cause) => Effect.logError("Supplier reply reminders failed", cause)),
-        );
+        yield* (yield* TaskNotices).remindDue().pipe(sends("Follow-up"));
+        yield* (yield* ApprovalNotices).remindWaiting.pipe(sends("Quote approval"));
+        yield* (yield* QuoteRequestNotices).remindDue().pipe(sends("Quote request"));
+        yield* (yield* SupplierRequestNotices).remindDue().pipe(sends("Supplier reply"));
       }).pipe(Effect.provideContext(services)),
     );
 
-    // The RPC server itself stays per request: it forks into the request's
-    // Scope and must not outlive it, and is only built for an RPC request. File
-    // storage is made per request too, as the bucket binding is read from the
-    // running request's environment, and given both to the server and to the
-    // request it handles: handlers run in a context built from both.
+    // The RPC server itself stays per request: it forks into the request's Scope and must not
+    // outlive it. File storage is made per request too, as the bucket binding is read from the
+    // running request's environment, and given both to the server and to the request it handles:
+    // handlers run in a context built from both.
     return Effect.gen(function* () {
       const files = FileStorage.r2((yield* bucket.raw) as unknown as R2Bucket);
-      // Work a save leaves for afterwards (pushes to people's browsers) runs once the answer
-      // has gone out, so nobody waits for it. The request gives `waitUntil` its context.
+      // Runs once the answer has gone out, so nobody waits for it. The request gives `waitUntil`
+      // its context.
       const background = (job: Effect.Effect<void>) =>
         Cloudflare.waitUntil(job) as Effect.Effect<void>;
       return Effect.gen(function* () {
@@ -219,7 +177,7 @@ export default class Backend extends Cloudflare.Workers.RpcWorker<Backend>()(
         if (isQuickBooksRoute(url)) return yield* quickBooksRoutes(request, url);
         // A call that fails unexpectedly answers only for itself: by default one defect
         // would end every other call in the same request, and the browser's in-flight calls.
-        const rpc = yield* RpcServer.toHttpEffect(RlOneRpcs, { disableFatalDefects: true }).pipe(
+        return yield* yield* RpcServer.toHttpEffect(RlOneRpcs, { disableFatalDefects: true }).pipe(
           Effect.provideService(
             RpcSerialization.RpcSerialization,
             serializationFor(request.headers["content-type"]),
@@ -228,7 +186,6 @@ export default class Backend extends Cloudflare.Workers.RpcWorker<Backend>()(
           Effect.provideService(Background, background),
           analytics ? Effect.provideService(Analytics, analytics) : (effect) => effect,
         );
-        return yield* rpc;
       }).pipe(
         Effect.provideService(FileStorage, files),
         Effect.provideService(Background, background),

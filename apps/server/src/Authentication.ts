@@ -33,20 +33,14 @@ import { ChangeNotices } from "./watching/ChangeNotices.ts";
 const decodeStaffUser = Schema.decodeUnknownOption(Schema.fromJsonString(StaffUser));
 
 /**
- * Runs a call that saves (`isSave`) as `user` for the record of changes
- * (docs/change-history.md): in one transaction that names them in `rlone.user_id`, which the
- * `change_history` triggers read, and says in `rlone.via_ai` whether an AI made the call for
- * them. The settings are transaction-local, so they never leak to the next call on a pooled
- * connection, and a handler's own transactions nest inside as savepoints.
- *
- * Reads run as they are: a transaction would make their parallel queries wait on one
- * connection, and add four statements to each. So do the lookups only those who may save can
- * make (`READS_ON_WRITE_PERMISSION`): one that has to undo trial writes, as
- * `previewOrderLineItemChange` does, opens a transaction of its own.
- *
- * Before it saves, whoever watches a record the call changed is told (`changes`,
- * docs/notifications.md); once it has saved, the pushes go out. It is saved even when whoever
- * sent it has gone by then (`finishOnceBegun`, docs/saves-once.md).
+ * Runs a call that saves (`isSave`) in one transaction that names `user`, and whether an AI made
+ * the call for them, for the `change_history` triggers (docs/change-history.md). The settings are
+ * transaction-local, so they never leak to the next call on a pooled connection, and a handler's
+ * own transactions nest inside as savepoints. Reads run as they are: a transaction would make their
+ * parallel queries wait on one connection, and add four statements to each. Before it saves,
+ * whoever watches a record the call changed is told (`changes`); once it has saved, the pushes go
+ * out. It is saved even when whoever sent it has gone by then (`finishOnceBegun`,
+ * docs/saves-once.md).
  */
 export const asActor =
   (
@@ -69,9 +63,8 @@ export const asActor =
       : effect;
 
 /**
- * Records a write `user` made for usage analytics (docs/analytics.md), once it has saved: an
- * event named after the RPC, tagged with whether it came from a screen or from Claude. Reads
- * record nothing, as the browser already counts the screens people open.
+ * An event for usage analytics (docs/analytics.md), once the write has saved. Reads record nothing,
+ * as the browser already counts the screens people open.
  */
 const recordUse = (user: StaffUser, name: RpcName, via: CallerVia) =>
   isSave(name)
@@ -91,18 +84,10 @@ const recordUse = (user: StaffUser, name: RpcName, via: CallerVia) =>
     : Effect.void;
 
 /**
- * Reads the signed-in user from the header the website's `/rpc` proxy sets
- * after it checks the session cookie and looks up the user's roles. The backend
- * worker is reachable only through that proxy (it has no public URL), so the
- * header can be trusted here.
- *
- * Then checks the call against `RPC_PERMISSIONS`: a user without the permission
- * the RPC needs (including a pending or disabled user, who has none) gets
- * `Forbidden`. An RPC missing from the map is refused too, though the map's type
- * makes that a compile error. A save with a date that is probably a slip is asked about
- * (`DatesAsked.ts`). A call that saves runs `asActor` the user, and is recorded for usage
- * analytics once it has saved (`recordUse`). A save sent again because its answer was lost
- * answers the same again (`savedOnce`).
+ * The signed-in user comes from the header the website's `/rpc` proxy sets after it checks the
+ * session cookie. The backend worker is reachable only through that proxy (it has no public URL),
+ * so the header can be trusted here. An RPC missing from `RPC_PERMISSIONS` is refused too, though
+ * the map's type makes that a compile error.
  */
 export const AuthenticationLive = Layer.effect(
   Authentication,
@@ -110,18 +95,14 @@ export const AuthenticationLive = Layer.effect(
     const sql = yield* SqlClient.SqlClient;
     const changes = yield* ChangeNotices;
     return Authentication.of((effect, { headers, payload, rpc }) => {
-      const raw = headers[STAFF_USER_HEADER];
-      const user = raw === undefined ? Option.none<StaffUser>() : decodeStaffUser(raw);
-      return Option.match(user, {
+      return Option.match(decodeStaffUser(headers[STAFF_USER_HEADER]), {
         onNone: () => Effect.fail(new Unauthorized()),
         onSome: (user) => {
           const name = rpc._tag as RpcName;
-          if (!(name in RPC_PERMISSIONS) || !canCall(user.permissions, name)) {
-            return Effect.fail(
-              new Forbidden({
-                permission: name in RPC_PERMISSIONS ? permissionNeeded(name) : "unknown",
-              }),
-            );
+          const known = name in RPC_PERMISSIONS;
+          if (!known || !canCall(user.permissions, name)) {
+            const permission = known ? permissionNeeded(name) : "unknown";
+            return Effect.fail(new Forbidden({ permission }));
           }
           const via = callerVia(headers[CALLER_HEADER]);
           // Asked once the save has run, so what can't be saved is refused and not asked about; its
