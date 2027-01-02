@@ -13,6 +13,7 @@ import { SupplierFilter } from "@/components/account-filter";
 import { DateFilter, FilterBar, SelectFilter } from "@/components/filters";
 import { GoodsReceiptLink, PurchaseOrderLink } from "@/components/links";
 import { moneyIn } from "@/components/money-in";
+import { OneLine } from "@/components/one-line";
 import { QueryView } from "@/components/query-view";
 import { codeOf, OrderReportPage } from "@/components/report/order-report";
 import { type ReportColumn, type ReportGrouping, sumKnown } from "@/components/report/report";
@@ -269,11 +270,14 @@ const columns: ReadonlyArray<ReportColumn<Unmatched>> = [
     value: (r) => r.partNo ?? "",
     cell: (r) => boardSize(r.partNo) ?? r.partNo ?? "",
     priority: 2,
+    // On a second line where it is long: the quantity received has its room on a laptop.
+    manyLines: true,
+    className: "min-w-28 min-[1800px]:min-w-40",
   },
   {
     header: "Description",
     value: (r) => r.description,
-    className: "max-w-xs truncate",
+    cell: (r) => <OneLine className="max-w-xs">{r.description}</OneLine>,
     priority: 1,
   },
   {
