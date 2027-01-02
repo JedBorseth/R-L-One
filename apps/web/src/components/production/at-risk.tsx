@@ -314,7 +314,9 @@ function RiskList({
                     formatDate(row.dueOn)
                   )}
                 </TableCell>
-                <TableCell className="tabular">{row.where}</TableCell>
+                <TableCell data-many-lines="" className="min-w-28 whitespace-normal tabular">
+                  {row.where}
+                </TableCell>
                 <TableCell className="text-critical-ink pr-0 text-right tabular">
                   {days(row.daysLate)}
                 </TableCell>

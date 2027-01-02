@@ -102,8 +102,9 @@ function CreditOverridesPage() {
     },
     {
       header: "Reason",
-      className: "w-1/4",
-      cell: (o) => <OneLine fill>{o.reason}</OneLine>,
+      manyLines: true,
+      className: "w-1/4 min-w-32",
+      cell: (o) => o.reason,
       csv: (o) => o.reason,
     },
     {

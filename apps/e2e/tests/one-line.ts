@@ -17,11 +17,12 @@ export interface TableFault {
  * What breaks "one record, one line" (docs/ui.md) in the tables on the screen now: a body row
  * with a cell on more than one line of text, a heading of a list that doesn't sort it, text cut short
  * with no tooltip, and a date, time, quantity, amount, percentage, code or document number cut short
- * at all, tooltip or not, in a cell or in a box to type in. Nothing is let off that last one. Let
+ * at all, tooltip or not, in a cell or in a box to type in; nor may the words a column is for
+ * (`readFor`), nor a name until nobody can tell whose it is. Nothing is let off that last one. Let
  * off the others: a sheet that is filled in or read like a page (`data-many-lines` on it; on a cell
- * it lets off only that cell's lines, as on Board to order), a table whose order is the point, like a job's steps (`data-own-order`), a
- * column of boxes to type in (`data-no-sort`), and every table on a touch screen
- * (`lib/touch-screen.ts`): its rows are big on purpose, to read at arm's length.
+ * it lets off only that cell's lines, as on Board to order), a table whose order is the point, like
+ * a job's steps (`data-own-order`), a column of boxes to type in (`data-no-sort`), and every table
+ * on a touch screen (`lib/touch-screen.ts`): its rows are big on purpose, to read at arm's length.
  */
 export const tableFaults = (page: Page): Promise<ReadonlyArray<TableFault>> =>
   page.evaluate(() => {
@@ -48,11 +49,14 @@ export const tableFaults = (page: Page): Promise<ReadonlyArray<TableFault>> =>
       for (let node = walk.nextNode(); node; node = walk.nextNode()) {
         const text = clean(node.textContent);
         const parent = node.parentElement;
-        if (text === "" || !parent || parent.closest(".sr-only, option, svg")) continue;
+        if (text === "" || !parent || parent.closest(".sr-only, option, svg, [aria-hidden=true]"))
+          continue;
         if (getComputedStyle(parent).visibility === "hidden") continue;
         range.selectNodeContents(node);
+        // What is past the last line a name or description may have isn't drawn.
+        const end = parent.closest("[data-name], .truncate")?.getBoundingClientRect().bottom;
         for (const box of range.getClientRects()) {
-          if (box.width < 1 || box.height < 1) continue;
+          if (box.width < 1 || box.height < 1 || (end && box.top > end - 4)) continue;
           const middle = (box.top + box.bottom) / 2;
           const line = lines.find((l) => Math.abs(l.middle - middle) < 8);
           if (line) {
@@ -77,6 +81,29 @@ export const tableFaults = (page: Page): Promise<ReadonlyArray<TableFault>> =>
       const figure = /^[^\p{L}\d]*(?:(?:US|CA|C)\$\s?)?\d[\d,.:/]*%?/u.exec(words)?.[0].length ?? 0;
       return figure === 0 ? 0 : text.length - text.trimStart().length + figure;
     };
+    /**
+     * Columns read for the words in them, so those show whole too, on two lines if they must: what
+     * a job waits for, which machine it is at, what was decided and why. `data-kept` is such words
+     * in any other column: a town under a name.
+     */
+    const readFor =
+      /^(where|flags|route|to do|decision|job sheet|waiting for|waits for|bookable|cleared)$/i;
+    /** Whether something between `from` and `cell` hides the right of `box`. */
+    const hides = (box: DOMRect, from: Element | null, cell: Element) => {
+      for (let el = from; el; el = el === cell ? null : el.parentElement) {
+        const style = getComputedStyle(el);
+        if (style.overflowX === "visible") continue;
+        const edge =
+          el.getBoundingClientRect().right -
+          Number.parseFloat(style.borderRightWidth) -
+          Number.parseFloat(style.paddingRight);
+        // The "…" takes the place of the letters before it.
+        const dots =
+          style.textOverflow === "ellipsis" && el.scrollWidth > el.clientWidth + 1 ? 8 : 0;
+        if (box.right + dots > edge + 1) return true;
+      }
+      return false;
+    };
     /** The dates, numbers, amounts and codes in `cell` that don't show whole. */
     const cutIn = (cell: Element, heading: string) => {
       const worded =
@@ -84,27 +111,14 @@ export const tableFaults = (page: Page): Promise<ReadonlyArray<TableFault>> =>
           heading,
         );
       const cut: Array<string> = [];
-      /** Whether something between `from` and the cell hides the right of `box`. */
-      const hides = (box: DOMRect, from: Element | null) => {
-        for (let el = from; el; el = el === cell ? null : el.parentElement) {
-          const style = getComputedStyle(el);
-          if (style.overflowX === "visible") continue;
-          const edge =
-            el.getBoundingClientRect().right -
-            Number.parseFloat(style.borderRightWidth) -
-            Number.parseFloat(style.paddingRight);
-          // The "…" takes the place of the letters before it.
-          const dots =
-            style.textOverflow === "ellipsis" && el.scrollWidth > el.clientWidth + 1 ? 8 : 0;
-          if (box.right + dots > edge + 1) return true;
-        }
-        return false;
-      };
       const walk = document.createTreeWalker(cell, NodeFilter.SHOW_TEXT);
       const range = document.createRange();
       for (let node = walk.nextNode(); node; node = walk.nextNode()) {
         const parent = node.parentElement;
-        const length = factLength(node.textContent ?? "", worded);
+        const kept = readFor.test(heading) || parent?.closest("[data-kept]");
+        const length = kept
+          ? (node.textContent ?? "").trimEnd().length
+          : factLength(node.textContent ?? "", worded);
         if (length === 0 || !parent || parent.closest(".sr-only, option, svg")) continue;
         // A name is words, its code beside it is not.
         if (parent.matches("[data-name]")) continue;
@@ -114,15 +128,56 @@ export const tableFaults = (page: Page): Promise<ReadonlyArray<TableFault>> =>
         range.setEnd(node, length);
         const fact = range.getBoundingClientRect();
         if (fact.width < 1) continue;
-        if (hides(fact, parent)) cut.push(clean(node.textContent));
+        if (hides(fact, parent, cell)) cut.push(clean(node.textContent));
       }
       for (const box of cell.querySelectorAll<HTMLInputElement>("input")) {
         if (box.clientWidth === 0 || factLength(box.value) < box.value.length) continue;
         if (
           box.scrollWidth > box.clientWidth + 1 ||
-          hides(box.getBoundingClientRect(), box.parentElement)
+          hides(box.getBoundingClientRect(), box.parentElement, cell)
         )
           cut.push(box.value);
+      }
+      return cut;
+    };
+    /**
+     * How many lines `cell` may have: one, but in a list with no more room, where a name and a
+     * description have two (`data-fit-two`), or three before it would scroll, and a name's code
+     * the one under them.
+     */
+    const mayHave = (cell: Element, heading: string) => {
+      const box = cell.closest<HTMLElement>("[data-fit-two]");
+      if (!box) return 1;
+      const named = cell.querySelector("[data-name]") !== null;
+      if (!named && !/^(description|title)$/i.test(heading)) return 1;
+      if (box.dataset.fitTwo === "three") return 3;
+      return cell.querySelector("[data-name] > .font-mono:last-child") ? 3 : 2;
+    };
+    /** Fewer letters of a name than this don't say whose it is. */
+    const NAME = 16;
+    /** The names in `cell` cut down to a few letters, as they show. */
+    const namesCut = (cell: Element) => {
+      const cut: Array<string> = [];
+      if (innerWidth < 768) return cut;
+      for (const name of cell.querySelectorAll("[data-name]")) {
+        const box = name.getBoundingClientRect();
+        const walk = document.createTreeWalker(name, NodeFilter.SHOW_TEXT);
+        const range = document.createRange();
+        let seen = "";
+        let whole = "";
+        for (let node = walk.nextNode(); node; node = walk.nextNode()) {
+          const text = node.textContent ?? "";
+          whole += text;
+          for (let at = 0; at < text.length && whole.length - text.length + at < NAME; at++) {
+            range.setStart(node, at);
+            range.setEnd(node, at + 1);
+            const letter = range.getBoundingClientRect();
+            if (letter.top < box.bottom - 4 && !hides(letter, node.parentElement, cell))
+              seen += text[at];
+          }
+        }
+        if (box.width > 0 && seen.trim().length < Math.min(NAME, whole.trim().length) - 1)
+          cut.push(`${clean(whole)} (${clean(seen)}…)`);
       }
       return cut;
     };
@@ -142,7 +197,7 @@ export const tableFaults = (page: Page): Promise<ReadonlyArray<TableFault>> =>
       for (const row of [...rows, ...(table.tFoot?.rows ?? [])]) {
         [...row.cells].forEach((cell, i) => {
           const heading = clean(heads[i]?.textContent) || `column ${i + 1}`;
-          for (const text of cutIn(cell, heading))
+          for (const text of [...cutIn(cell, heading), ...namesCut(cell)])
             add("cut", `${title} › ${heading}`, text.slice(0, 60));
         });
       }
@@ -151,8 +206,10 @@ export const tableFaults = (page: Page): Promise<ReadonlyArray<TableFault>> =>
       for (const row of rows) {
         [...row.cells].forEach((cell, i) => {
           const heading = clean(heads[i]?.textContent) || `column ${i + 1}`;
-          const lines = linesOf(cell);
-          if (lines.length > 1 && !cell.hasAttribute("data-many-lines")) {
+          // A badge beside a name on two lines is level with neither.
+          const name = cell.closest("[data-fit-two]") && cell.querySelector("[data-name]");
+          const lines = linesOf(name || cell);
+          if (lines.length > mayHave(cell, heading) && !cell.hasAttribute("data-many-lines")) {
             add(
               "tall",
               `${title} › ${heading}`,

@@ -166,7 +166,7 @@ const listColumns = (show: "value" | "weight"): ReadonlyArray<ReportColumn<Despa
         ),
       },
       { header: "Off by", value: daysOff },
-      { ...whyColumn(whyText), priority: 2 },
+      { ...whyColumn(whyText), priority: 2, manyLines: true, className: "min-w-28" },
     ] satisfies ReadonlyArray<ReportColumn<DespatchHistoryLine>>
   ).map((column: ReportColumn<DespatchHistoryLine>) => ({
     ...column,

@@ -579,11 +579,13 @@ export function DataTable<TData extends RowData>({
                     <td
                       key={cell.id}
                       data-col={cell.column.id}
+                      data-many-lines={cell.column.columnDef.meta?.manyLines ? "" : undefined}
                       className={cn(
                         cellClass,
                         dense ? "h-(--row-h-dense)" : "h-(--row-h)",
                         alignClass(cell.column.columnDef.meta?.align),
                         cell.column.columnDef.meta?.align === "right" && "tabular",
+                        cell.column.columnDef.meta?.manyLines && "py-1 whitespace-normal",
                         cell.column.columnDef.meta?.cellClassName,
                       )}
                     >

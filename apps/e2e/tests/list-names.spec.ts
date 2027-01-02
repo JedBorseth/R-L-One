@@ -31,7 +31,7 @@ const nameIn = async (page: Page, text: string, name: string) => {
 };
 const READS = { whole: true, enough: true, scroll: 0 };
 
-/** A list too wide for a laptop cuts a customer's name last, and never wraps a row for it. */
+/** A list too wide for a laptop cuts a customer's name last, and wraps a row for it only then. */
 test("the delivery schedule shows who an order is for and where it goes, a line each", async ({
   page,
   request,
@@ -76,6 +76,41 @@ test("the delivery schedule shows who an order is for and where it goes, a line 
     await expect(names.first().locator("xpath=ancestor::tr")).toContainText(machineCode);
     await expect.poll(() => nameIn(page, name, name)).toEqual(READS);
     expect(await tableFaults(page)).toEqual([]);
+  }
+});
+
+/** What a wide window shows more of is columns, and they never take the room of the name. */
+test("a customer's name is whole on Sales orders at every width, whatever else there is room for", async ({
+  page,
+  request,
+}) => {
+  test.setTimeout(90_000);
+  const { code, specNo } = await newJob(request);
+  const name = "ZZ Westfield Windows & Doors";
+  await rpc(request, "updateCustomer", { code, name });
+  await rpc(request, "createOrderFromSpec", {
+    specNo,
+    quantity: 1000,
+    price: 1.5,
+    dueOn: businessDaysFromToday(10),
+    customerPo: `PO-${code}-RELEASE-4`,
+  });
+  await page.goto(`/orders?q=${code}&rep=all`);
+  const cell = page.getByRole("row").filter({ hasText: name }).first().locator("[data-name]");
+  for (const width of [1920, 1440, 1366, 1280]) {
+    await page.setViewportSize({ width, height: 720 });
+    await expect(cell).toBeVisible({ timeout: 30_000 });
+    await expect
+      .poll(() =>
+        cell.evaluate((el) =>
+          [el, ...el.querySelectorAll("*")].some(
+            (e) =>
+              e.clientWidth > 0 &&
+              (e.scrollWidth > e.clientWidth + 1 || e.scrollHeight > e.clientHeight + 4),
+          ),
+        ),
+      )
+      .toBe(false);
   }
 });
 

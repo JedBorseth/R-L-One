@@ -54,6 +54,8 @@ const columns: ReadonlyArray<Column<VoidInvoice>> = [
   },
   {
     header: "Reason",
+    manyLines: true,
+    className: "min-w-32",
     cell: (row) => row.reason || "Not recorded",
     sort: (row) => row.reason,
     csv: (row) => row.reason || "Not recorded",

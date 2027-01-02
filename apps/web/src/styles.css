@@ -650,7 +650,8 @@
 /*
  * A row is one line, always (docs/ui.md, "One record, one line"): nothing in a cell wraps, whatever
  * its own classes say, but on a phone, where what is cut short can't be pointed at, and on paper.
- * `data-many-lines` lets off a cell, or a table, that is filled in or read like a page.
+ * `data-many-lines` lets off a cell, or a table, that is filled in or read like a page; names and
+ * descriptions go onto two in a table that has no more room (`data-fit-two`, its own style sheet).
  */
 @media screen and (width >= 48rem) {
   [data-fit] td:not([colspan], [data-detail] *, [data-many-lines], [data-many-lines] *),
@@ -672,12 +673,19 @@
 }
 /* A date, a number, an amount or a code (data-table/facts.ts) is never cut short or squeezed. */
 @media screen and (width >= 48rem) {
-  [data-fit] td :is([data-fact], [data-fact] .truncate) {
+  [data-fit] td :is([data-fact], [data-fact] .truncate, [data-kept]) {
     flex-shrink: 0;
     min-width: max-content;
     max-width: none;
     overflow: visible;
     text-overflow: clip;
+    contain: none;
+  }
+}
+/* A name has the room it needs, whatever the list gave it, until the table is too wide (fit.ts). */
+@media screen and (width >= 48rem) {
+  [data-fit] td [data-name] {
+    max-width: 20rem;
     contain: none;
   }
 }
@@ -704,6 +712,16 @@
   }
   [data-fit] td [data-ref] > :last-child {
     flex-shrink: 0;
+  }
+}
+/* Every column asked for (**Show them**), and the table scrolls: none of them is squeezed. */
+@media screen {
+  [data-fit-scrolls="all"] > table {
+    width: max-content;
+    min-width: 100%;
+  }
+  [data-fit-scrolls="all"] td[data-many-lines] {
+    max-width: 16rem;
   }
 }
 /* A note beside a value goes before a column does; the Canadian figure of an amount last. */

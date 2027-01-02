@@ -1,6 +1,6 @@
 import type { ComponentType, ReactNode } from "react";
 import { CustomerLink, SupplierLink } from "@/components/links";
-import { cutShort } from "@/components/one-line";
+import { breakable, cutShort } from "@/components/one-line";
 import { cn } from "@/lib/utils";
 
 /**
@@ -20,7 +20,7 @@ export function NameAndCode({ name, code }: { readonly name: string; readonly co
       title={`${name} ${code}`}
       className="flex max-w-80 items-baseline gap-1.5 print:max-w-none"
     >
-      <span className={cn("min-w-0 font-medium", cutShort)}>{name}</span>{" "}
+      <span className={cn("min-w-0 font-medium", cutShort)}>{breakable(name)}</span>{" "}
       <span className="text-muted-foreground shrink-0 font-mono text-[11.5px] whitespace-nowrap">
         {code}
       </span>
@@ -49,7 +49,7 @@ function CodeAndName({
     <RecordLink code={code}>
       <span data-name="" title={`${code} ${name}`} className={nameRoom}>
         <span className="whitespace-nowrap">{code}</span>{" "}
-        <span className="text-muted-foreground font-sans">{name}</span>
+        <span className="text-muted-foreground font-sans">{breakable(name)}</span>
       </span>
     </RecordLink>
   );
@@ -73,7 +73,7 @@ export function CustomerCell({
 /** A name in a column of its own, with the same room: in a link, or with a town after it. */
 export function NameCell({
   text,
-  children = text,
+  children = breakable(text),
 }: {
   readonly text: string;
   readonly children?: ReactNode;
