@@ -1,13 +1,5 @@
 {
-  "/ [Production]": [
-    "Job or order",
-    "Customer",
-    "Due",
-    "Expected",
-    "Late by",
-    "Now at",
-    "Waits for"
-  ],
+  "/ [Production]": ["Job or order", "Due", "Expected", "Late by", "Now at", "Waits for"],
   "/ [Purchasing]": [
     "Supplier",
     "Lines in",
@@ -16,10 +8,9 @@
     "Avg days to deliver",
     "Overdue"
   ],
-  "/ [Quoting]": ["Order", "Customer", "Code", "Ordered", "Next due", "Status", "Value"],
+  "/ [Quoting]": ["Order", "Code", "Ordered", "Next due", "Status", "Value"],
   "/ [Sales]": [
     "Job",
-    "Customer",
     "Customer due",
     "Question",
     "Board needed by",
@@ -49,7 +40,6 @@
   "/board-decisions [Ready to process]": [
     "Details",
     "Job",
-    "Customer",
     "Board needed by",
     "Customer due",
     "Decision",
@@ -58,8 +48,6 @@
   "/board-decisions [Sent back]": [
     "Details",
     "Job",
-    "Customer",
-    "Qty",
     "Board needed by",
     "Customer due",
     "Job sheet",
@@ -67,11 +55,8 @@
   ],
   "/board-to-order": [
     "Details",
-    "Order",
     "Job",
-    "Customer",
     "Board",
-    "Needs",
     "Board needed by",
     "Supplier",
     "Sheets",
@@ -79,12 +64,10 @@
     "Check",
     "Part",
     "Kit job",
-    "For order",
     "Quantity",
     "$ each",
     "Price",
     "On hand",
-    "On order",
     "Required",
     "Available"
   ],
@@ -144,16 +127,7 @@
     "Outstanding",
     "Ready"
   ],
-  "/despatch [Draft notes]": [
-    "Draft",
-    "To go",
-    "Customer",
-    "Deliver to",
-    "Lines",
-    "Quantity",
-    "Trip",
-    "Printed"
-  ],
+  "/despatch [Draft notes]": ["Draft", "To go", "Customer", "Lines", "Quantity", "Trip"],
   "/despatch/history": [
     "Shipped",
     "Due",
@@ -181,26 +155,8 @@
   ],
   "/despatches": ["BOL", "Date", "Code", "Customer", "Customer PO", "Trip", "Invoice", "Status"],
   "/despatches/$": ["Customer PO", "Due", "Delivery ref", "Quantity", "Shipped before"],
-  "/despatches/drafts": [
-    "Draft",
-    "To go",
-    "Customer",
-    "Deliver to",
-    "Lines",
-    "Quantity",
-    "Trip",
-    "Printed"
-  ],
-  "/despatches/drafts [Draft notes]": [
-    "Draft",
-    "To go",
-    "Customer",
-    "Deliver to",
-    "Lines",
-    "Quantity",
-    "Trip",
-    "Printed"
-  ],
+  "/despatches/drafts": ["Draft", "To go", "Customer", "Lines", "Quantity", "Trip"],
+  "/despatches/drafts [Draft notes]": ["Draft", "To go", "Customer", "Lines", "Quantity", "Trip"],
   "/expected-deliveries": [
     "ETA",
     "Status",
@@ -247,7 +203,6 @@
   "/finance/pallets": [
     "Collected",
     "BOL",
-    "Code",
     "Customer",
     "Pallets",
     "Credit due",
@@ -301,16 +256,7 @@
     "Set aside",
     "Received on"
   ],
-  "/goods-in/$": [
-    "PO line",
-    "Part",
-    "Description",
-    "Quantity",
-    "Damaged",
-    "Damage note",
-    "Closed the line",
-    "Pallets"
-  ],
+  "/goods-in/$": ["PO line", "Part", "Description", "Quantity", "Damaged", "Pallets"],
   "/invoices": [
     "Number",
     "Customer",
@@ -335,8 +281,6 @@
   ],
   "/invoices [Corrected since export]": [
     "Number",
-    "Type",
-    "Code",
     "Customer",
     "Date",
     "Customer PO",
@@ -408,7 +352,6 @@
     "Customer",
     "Next due",
     "Status",
-    "Production",
     "Outstanding"
   ],
   "/orders [Due this week]": [
@@ -441,8 +384,6 @@
   "/orders/$": [
     "#",
     "Part",
-    "Description",
-    "Job",
     "Shipped",
     "To ship",
     "Price",
@@ -450,7 +391,6 @@
     "Ships to",
     "Status",
     "Actions",
-    "BOL",
     "Pieces",
     "Invoice",
     "Total with tax",
@@ -461,7 +401,6 @@
   ],
   "/planning": [
     "Job or order",
-    "Customer",
     "Due",
     "Expected",
     "Late by",
@@ -469,9 +408,7 @@
     "Waits for",
     "Job",
     "Part",
-    "Description",
     "Steps",
-    "Item",
     "Quantity",
     "Actions",
     "Work",
@@ -490,17 +427,7 @@
     "Plan"
   ],
   "/planning/morning": ["Employee", "Machine", "JobItemDueRoutingQty✓", "Note", "Type or remove"],
-  "/po-lines": [
-    "PO / line",
-    "Supplier",
-    "Due",
-    "Qty",
-    "Outstanding",
-    "Price",
-    "Expected",
-    "Ack",
-    "Status"
-  ],
+  "/po-lines": ["PO / line", "Supplier", "Due", "Qty", "Outstanding", "Price", "Ack", "Status"],
   "/price-increases": ["Kind", "Name", "Covers", "Status"],
   "/price-increases/$": [
     "Customer",
@@ -512,15 +439,12 @@
     "Select",
     "Order",
     "Item",
-    "Ordered",
-    "Quantity",
     "Price",
     "Price note"
   ],
   "/prices": [
     "Customer",
     "Part",
-    "Deliver to",
     "Bands",
     "Actions",
     "Changed",
@@ -561,12 +485,9 @@
     "Notes",
     "Issued",
     "Material",
-    "PO",
-    "Qty",
     "Damaged",
     "Short",
     "Pallet",
-    "Location",
     "Produced",
     "On pallet"
   ],
@@ -596,7 +517,7 @@
     "Total qty"
   ],
   "/purchasing/board-orders [Job orders]": ["PO", "Supplier", "Raised", "MSF", "Due"],
-  "/purchasing/chase": ["Expected", "When", "PO / line", "Supplier", "Phone", "Product", "To come"],
+  "/purchasing/chase": ["Expected", "When", "PO / line", "Supplier", "Product", "To come"],
   "/purchasing/supplier-requests": [
     "Request",
     "Status",
@@ -733,7 +654,7 @@
     "Balance",
     "Next due"
   ],
-  "/reports/downtime": ["Date", "Machine", "Reason", "Operator", "Stops", "Down h", "Cost"],
+  "/reports/downtime": ["Date", "Machine", "Reason", "Stops", "Down h", "Cost"],
   "/reports/finished-stock-valuation": ["Customer", "Customer name", "Part", "Quantity", "Value"],
   "/reports/job-profit": [
     "Completed",
@@ -769,21 +690,10 @@
     "On order",
     "Available"
   ],
-  "/reports/material-stock-valuation": [
-    "Part",
-    "Kind",
-    "Description",
-    "Unit",
-    "Quantity",
-    "Average cost",
-    "At no cost",
-    "Value"
-  ],
+  "/reports/material-stock-valuation": ["Part", "Quantity", "Value"],
   "/reports/minimum-stock": ["Part", "Type", "Required"],
   "/reports/oee": [
     "Machine",
-    "Description",
-    "Days",
     "Hrs avail",
     "Planned h",
     "Setup h",
@@ -792,7 +702,6 @@
     "Good",
     "Scrap",
     "Availability",
-    "Performance",
     "Quality",
     "OEE"
   ],
@@ -828,17 +737,7 @@
     "Item",
     "Outstanding"
   ],
-  "/reports/outstanding-orders-by-customer": [
-    "Due",
-    "Customer PO",
-    "Order",
-    "Item",
-    "Description",
-    "Ordered qty",
-    "Shipped",
-    "Outstanding",
-    "Value (C$)"
-  ],
+  "/reports/outstanding-orders-by-customer": ["Due", "Order", "Item", "Outstanding"],
   "/reports/outstanding-purchase-orders": ["Due", "PO", "Supplier", "Part", "Outstanding"],
   "/reports/production": [
     "Date",
@@ -871,19 +770,14 @@
     "Total value"
   ],
   "/reports/purchase-orders-by-supplier": [
-    "Ordered",
     "PO",
     "Due",
     "Part",
-    "Description",
     "Qty",
-    "Received",
     "Outstanding",
     "Unit",
     "Price",
-    "Per",
-    "Value",
-    "Status"
+    "Value"
   ],
   "/reports/sales-by-rep": [
     "Rep",
@@ -918,7 +812,7 @@
     "Credit status"
   ],
   "/returns/$": ["Order / line", "Item", "Description", "Quantity", "Goods"],
-  "/samples": ["Item", "Customer", "Status", "Qty", "Due", "Actions"],
+  "/samples": ["Item", "Customer", "Qty", "Due", "Actions"],
   "/setup/board-prices": [
     "Book",
     "Code",
@@ -1046,29 +940,25 @@
   ],
   "/setup/sequences": ["Series", "Next number", "Last number in range"],
   "/setup/styles": ["Style", "Flute", "Description", "Min job value", "Status"],
-  "/setup/supplier-prices": ["When", "Supplier", "Grade", "Before", "After", "Reason", "By"],
+  "/setup/supplier-prices": ["When", "Supplier", "Grade", "Before", "After", "Reason"],
   "/setup/tax-by-province": ["Delivered to", "Tax code", "Last changed"],
   "/setup/transport": [
     "Code",
     "Name",
-    "Registration",
     "Pallets",
     "Max weight (lb)",
-    "Restrictions met",
     "Usual driver",
     "Status",
-    "Mobile",
-    "Signs in as"
+    "Mobile"
   ],
   "/setup/users": ["Name", "Email", "Roles", "Status"],
   "/setup/users [Activity]": ["When", "User", "Email", "Change", "By"],
   "/specs": ["Item", "Customer", "Description", "Size (L × W × D)", "Stock", "Status"],
   "/specs [Archived]": ["Item", "Customer", "Description", "Size (L × W × D)", "Stock", "Status"],
   "/specs/$": ["Quantity", "Price each (CAD)", "Price each (USD)"],
-  "/specs/$ [Jobs]": ["Job", "For", "Item", "Quantity", "Due", "Status"],
+  "/specs/$ [Jobs]": ["Job", "For", "Quantity", "Due", "Status"],
   "/specs/$ [Order history]": [
     "Order",
-    "Item",
     "Qty",
     "Shipped",
     "Value",
@@ -1098,18 +988,7 @@
     "Min",
     "Value"
   ],
-  "/stock [Overrun]": [
-    "Part",
-    "Description",
-    "Type",
-    "Customer",
-    "Status",
-    "On hand",
-    "Allocated",
-    "Free",
-    "Min",
-    "Value"
-  ],
+  "/stock [Overrun]": ["Part", "Description", "Type", "Status", "On hand", "Free", "Min", "Value"],
   "/stock [Rolls]": ["Part", "Description", "Type", "Status", "On hand", "Free", "Value"],
   "/stock [Stock sheets]": [
     "Part",
@@ -1138,8 +1017,6 @@
     "On hand",
     "On order",
     "Required",
-    "Available",
-    "Min",
     "Use / week",
     "Weeks cover",
     "Status",
@@ -1161,8 +1038,6 @@
     "On order",
     "Minimum",
     "Jobs need",
-    "Jobs",
-    "Last count",
     "Counted",
     "Cost",
     "Status",
@@ -1223,13 +1098,10 @@
   ],
   "/stock/pallets": ["Pallet", "Part", "Description", "Customer", "Location", "Quantity", "Job"],
   "/stock/rolls": [
-    "Grade",
     "Width",
     "Rolls",
     "Tons",
-    "Pounds",
     "Linear ft",
-    "Square ft",
     "On order",
     "Held for jobs",
     "Job demand",
@@ -1260,8 +1132,7 @@
     "Variance value",
     "Posted",
     "When",
-    "Quantity",
-    "Scanned"
+    "Quantity"
   ],
   "/stock/trim": [
     "Trim",
@@ -1278,12 +1149,8 @@
     "Description",
     "Quantity",
     "Average cost",
-    "At no cost",
     "Value",
-    "Asset account",
     "Cause",
-    "Added",
-    "Taken off",
     "Net change",
     "Minimum",
     "Re-order",
@@ -1318,11 +1185,8 @@
   "/suppliers/$": ["PO", "Ordered", "Expected", "Status", "Value"],
   "/to-order": [
     "Details",
-    "Order",
     "Job",
-    "Customer",
     "Board",
-    "Needs",
     "Board needed by",
     "Supplier",
     "Sheets",
@@ -1330,12 +1194,10 @@
     "Check",
     "Part",
     "Kit job",
-    "For order",
     "Quantity",
     "$ each",
     "Price",
     "On hand",
-    "On order",
     "Required",
     "Available"
   ],
@@ -1360,8 +1222,8 @@
     "Items",
     "Files"
   ],
-  "/tooling/to-order": ["Tooling", "Item"],
-  "/tooling/to-order [On order]": ["Tooling", "Item", "PO", "Sent", "Due"],
+  "/tooling/to-order": ["Tooling"],
+  "/tooling/to-order [On order]": ["Tooling", "PO", "Sent", "Due"],
   "/trips/by-day": [
     "Due",
     "Order",

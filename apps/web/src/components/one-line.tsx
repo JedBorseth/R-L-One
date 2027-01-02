@@ -61,7 +61,8 @@ export const emailText = (email: string): ReactNode => {
   ) : (
     <>
       {email.slice(0, at)}
-      <wbr />
+      {/* It would break a line that may not wrap, too: a wide screen has none. */}
+      <wbr className="md:hidden" />
       {email.slice(at)}
     </>
   );
