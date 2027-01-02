@@ -241,6 +241,8 @@ test("asks before it keeps more partitions a sheet than the layout fits, and aga
   );
   await question.getByRole("button", { name: "Go back and change it" }).click();
   await expect(perSheet).toHaveValue("40");
+  await expect(question).toBeHidden();
+  await expect(page.getByText("Couldn't save the quote")).toHaveCount(0);
   await save.click();
   await question.getByRole("button", { name: "Yes, save it" }).click();
   await expect(page.getByRole("button", { name: "Saved", exact: true })).toBeDisabled();
