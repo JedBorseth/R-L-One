@@ -324,6 +324,43 @@ layer(testLayer(RpcHandlers), { timeout: 60_000 })("a number that is probably a 
     }),
   );
 
+  it.effect("asks at convert about a blank left from an earlier size", () =>
+    Effect.gen(function* () {
+      const { client, customerCode } = yield* setup;
+      const made = yield* client.createQuote({ quoteType: "custom", customerCode }).pipe(signedIn);
+      const { quoteNo } = made;
+      const inputs = made.inputs as { readonly board: ReadonlyArray<Record<string, unknown>> };
+      const save = (L: number) =>
+        client
+          .saveQuote({
+            quoteNo,
+            inputs: {
+              ...inputs,
+              style: "RSC",
+              dims: { L, W: 10, D: 8 },
+              blank: { w: 18.375, l: 45.75 },
+              board: [
+                { ...inputs.board[0], sheetW: 18.375, sheetL: 45.75, outs: 1, costPerSheet: 1 },
+              ],
+              columns: { mode: "qty", values: [1000] },
+            },
+          })
+          .pipe(signedIn);
+      // Kept with no question: the price was given on that sheet.
+      yield* save(14);
+      const convert = client.convertQuote({ quoteNo });
+      const asked = yield* question(convert);
+      expect(asked).toContain("18.375 × 45.75 in, and its sheet are for an earlier size");
+      expect(asked).toContain("now makes a blank of 18.375 × 49.75 in");
+      yield* save(12);
+      const { specNo } = yield* convert.pipe(signedIn);
+      expect(yield* client.getSpec({ specNo }).pipe(signedIn)).toMatchObject({
+        blankWidth16ths: 294,
+        blankLength16ths: 732,
+      });
+    }),
+  );
+
   it.effect("asks at convert only about the quantity being made", () =>
     Effect.gen(function* () {
       const { client, customerCode } = yield* setup;
