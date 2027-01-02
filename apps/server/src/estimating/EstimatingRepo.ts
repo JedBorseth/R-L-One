@@ -10,7 +10,6 @@ import {
   type CalendarDayClass,
   CalendarRangeResult,
   CopyMachineCalendarResult,
-  cleanCombination,
   type EstimatingRpcs,
   Flute,
   Machine,
@@ -45,7 +44,7 @@ import { given, oneOr, requireRecord } from "../shared/sqlParts.ts";
 import { copyStyle } from "./copyStyle.ts";
 import { replaceBands } from "./priceHistory.ts";
 import { RouteOps } from "./RouteOps.ts";
-import { columnsOf, insertRows, selectList, toColumns } from "./sqlSupport.ts";
+import { columnsOf, combinationColumn, insertRows, selectList, toColumns } from "./sqlSupport.ts";
 
 type Sent = Payloads<typeof EstimatingRpcs>;
 
@@ -84,14 +83,6 @@ const isRoute = (saved: StyleDetail["route"], steps: ReadonlyArray<StyleRouteOpI
       Object.entries(step).every(([key, value]) => now[key as keyof typeof step] === value)
     );
   });
-
-const combinationColumn = (
-  input: Pick<UpdateMaterialInput, "boardCombination">,
-): Record<string, unknown> => {
-  if (input.boardCombination === undefined) return {};
-  const combination = cleanCombination(input.boardCombination);
-  return { board_combination: combination === null ? null : JSON.stringify(combination) };
-};
 
 /**
  * A job's board sheet from its spec version `v`, in sixteenths, as production works it out

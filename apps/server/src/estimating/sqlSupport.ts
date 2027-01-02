@@ -1,3 +1,4 @@
+import { type BoardCombination, cleanCombination } from "@rl-one/domain";
 import * as Arr from "effect/Array";
 import * as Effect from "effect/Effect";
 import type * as Schema from "effect/Schema";
@@ -60,4 +61,13 @@ export const insertRows = (
 export const round = (value: number, dp: number) => {
   const factor = 10 ** dp;
   return Math.sign(value) * (Math.round(Math.abs(value) * factor + 1e-9) / factor);
+};
+
+/** A linerboard combination as stored: null when blank or cleared. */
+export const combinationColumn = (input: {
+  readonly boardCombination?: BoardCombination | null | undefined;
+}): Record<string, unknown> => {
+  if (input.boardCombination === undefined) return {};
+  const combination = cleanCombination(input.boardCombination);
+  return { board_combination: combination === null ? null : JSON.stringify(combination) };
 };

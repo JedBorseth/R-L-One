@@ -1,6 +1,5 @@
 import {
   type AiConversionInput,
-  cleanCombination,
   defaultPalletPrice,
   ItemNo,
   type ItemOrdering,
@@ -51,6 +50,7 @@ import {
 import { RouteOps } from "../estimating/RouteOps.ts";
 import {
   columnsOf,
+  combinationColumn,
   insertRows,
   pageOf,
   round,
@@ -95,6 +95,12 @@ import { moveVersionStock } from "./versionStock.ts";
 type Sent = Payloads<typeof SpecRpcs>;
 type SpecRef = Sent["getSpec"];
 type VersionOf = { readonly specNo: string; readonly versionNo: number };
+/** What an event says besides its kind, by column. */
+type SpecEventFacts = Partial<
+  Record<"from_customer_code" | "to_customer_code" | "from_item_no" | "to_item_no" | "note", string>
+> & { readonly other_spec_id?: number };
+
+const numberOf = ({ specNo, versionNo }: VersionOf) => itemNumber(specNo, versionNo);
 /** `seen` is the part's fingerprint on the screen a save was made from (`SpecDetail.revisions`). */
 type Edited = SpecRef & { readonly seen?: string };
 
@@ -288,6 +294,13 @@ const readId = rowAs(Schema.Struct({ id: Schema.Int }));
 const readIds = rowsOf({ id: Schema.Int });
 const readOwners = rowsOf({ customerCode: Schema.String });
 const readArchiveRows = rowsOf({ ...SpecArchiveCandidate.fields, held: Schema.Boolean });
+/** What holds an item where it is: how much of it, in which table, while it is so. */
+const HOLDS = {
+  openLines: ["count(*)::int", "sales_order_lines", "status = 'open'"],
+  openJobs: ["count(*)::int", "works_orders", "status IN ('open', 'in_progress')"],
+  openPurchases: ["count(*)::int", "purchase_order_lines", "status IN ('open', 'part_received')"],
+  stock: ["coalesce(sum(quantity), 0)::float8", "pallets", "quantity > 0"],
+} as const;
 const readHolds = rowAs(
   Schema.Struct({
     openLines: Schema.Int,
@@ -383,7 +396,7 @@ export class SpecRepo extends Context.Service<SpecRepo>()("rl-one/specs/SpecRepo
     });
 
     const specState = (version: VersionOf, message: string) =>
-      invalidState("Spec", itemNumber(version.specNo, version.versionNo), message);
+      invalidState("Spec", numberOf(version), message);
     const itemState = (specNo: string, message: string) => invalidState("Spec", specNo, message);
     const requireCurrent = (found: VersionOf & { readonly archived: boolean }) =>
       found.archived ? specState(found, "The item is archived") : Effect.void;
@@ -401,26 +414,15 @@ export class SpecRepo extends Context.Service<SpecRepo>()("rl-one/specs/SpecRepo
      */
     const findEditable = Effect.fn("SpecRepo.findEditable")(function* (ref: SpecRef) {
       const found = yield* findUnarchived(ref);
-      const key = itemNumber(found.specNo, found.versionNo);
-      if (found.versionNo !== found.latestVersion) {
-        return yield* specState(
-          found,
-          `Item ${key} is not the latest version (${itemNumber(found.specNo, found.latestVersion)} is); raise a new version to change it`,
-        );
-      }
-      if (found.ordered) {
-        return yield* specState(
-          found,
-          `Item ${key} has been ordered; raise a new version to change it`,
-        );
-      }
-      if (found.status === "approved" || found.status === "live") {
-        return yield* specState(
-          found,
-          `Item ${key} is ${found.status}; make it unapproved or raise a new version to change it`,
-        );
-      }
-      return found;
+      const why =
+        found.versionNo !== found.latestVersion
+          ? `is not the latest version (${itemNumber(found.specNo, found.latestVersion)} is); raise a new version to change it`
+          : found.ordered
+            ? "has been ordered; raise a new version to change it"
+            : found.status === "approved" || found.status === "live"
+              ? `is ${found.status}; make it unapproved or raise a new version to change it`
+              : null;
+      return why === null ? found : yield* specState(found, `Item ${numberOf(found)} ${why}`);
     });
 
     /** Refuses a save made from a screen older than someone else's change to the part (`seen`). */
@@ -836,11 +838,7 @@ export class SpecRepo extends Context.Service<SpecRepo>()("rl-one/specs/SpecRepo
     });
 
     const designRow = (input: SpecDesignPatch) => {
-      const row = toColumns(input, designColumns);
-      if (input.boardCombination !== undefined) {
-        const combination = cleanCombination(input.boardCombination);
-        row.board_combination = combination === null ? null : JSON.stringify(combination);
-      }
+      const row = { ...toColumns(input, designColumns), ...combinationColumn(input) };
       if (input.partitionPieces !== undefined) {
         row.partition_pieces =
           input.partitionPieces === null ? null : JSON.stringify(input.partitionPieces);
@@ -1019,7 +1017,7 @@ export class SpecRepo extends Context.Service<SpecRepo>()("rl-one/specs/SpecRepo
       if (job) {
         return yield* specState(
           found,
-          `Item ${itemNumber(found.specNo, found.versionNo)} is being made as a sample on job ${job.woNo}; finish or cancel that job to change it`,
+          `Item ${numberOf(found)} is being made as a sample on job ${job.woNo}; finish or cancel that job to change it`,
         );
       }
     });
@@ -1095,7 +1093,7 @@ export class SpecRepo extends Context.Service<SpecRepo>()("rl-one/specs/SpecRepo
       const { before, changes } = yield* writeDesign(found, input);
       if (changes.made.length > 0) yield* requireNoSampleBeingMade(found);
       const reason = input.reason?.trim() ?? "";
-      const item = itemNumber(found.specNo, found.versionNo);
+      const item = numberOf(found);
       if (found.ordered && changes.asks.length > 0 && reason === "") {
         return yield* invalid(
           `${item} has been ordered: give a reason for changing its ${listChanges(changes.asks)}, or raise a new version`,
@@ -1229,7 +1227,7 @@ export class SpecRepo extends Context.Service<SpecRepo>()("rl-one/specs/SpecRepo
                   AND t.price <> b.price_each
               `;
       }
-      const from = itemNumber(source.specNo, source.versionNo);
+      const from = numberOf(source);
       yield* recordEvent(specId, "copied_from", {
         other_spec_id: source.specId,
         note: `From ${from}`,
@@ -1306,7 +1304,7 @@ export class SpecRepo extends Context.Service<SpecRepo>()("rl-one/specs/SpecRepo
               DELETE FROM spec_qty_breaks
               WHERE spec_version_id = ${found.versionId} AND seq > ${rows.length}
             `;
-        const withVersion = rows.map((row) => ({
+        const withVersion: ReadonlyArray<Record<string, unknown>> = rows.map((row) => ({
           spec_version_id: found.versionId,
           ...row,
         }));
@@ -1404,7 +1402,7 @@ export class SpecRepo extends Context.Service<SpecRepo>()("rl-one/specs/SpecRepo
       if (found.ordered && before.join() !== after.join()) {
         const steps = (codes: ReadonlyArray<string>) => codes.join(", ") || "no steps";
         yield* recordEvent(found.specId, "design_changed", {
-          note: `${itemNumber(found.specNo, found.versionNo)}, route: ${steps(before)} to ${steps(after)}`,
+          note: `${numberOf(found)}, route: ${steps(before)} to ${steps(after)}`,
         });
       }
       return yield* touch(found.versionId);
@@ -1465,7 +1463,7 @@ export class SpecRepo extends Context.Service<SpecRepo>()("rl-one/specs/SpecRepo
       if (found.ordered && (input.status === "pending" || input.status === "unapproved")) {
         return yield* specState(
           found,
-          `Item ${itemNumber(found.specNo, found.versionNo)} has been ordered and cannot be reopened; raise a new version`,
+          `Item ${numberOf(found)} has been ordered and cannot be reopened; raise a new version`,
         );
       }
       if (input.status === "approved" || input.status === "live") {
@@ -1518,14 +1516,12 @@ export class SpecRepo extends Context.Service<SpecRepo>()("rl-one/specs/SpecRepo
       if (to.status !== "approved" && to.status !== "live") {
         return yield* specState(
           to,
-          `Item ${itemNumber(to.specNo, to.versionNo)} is ${to.status}: approve it before stock is moved to it`,
+          `Item ${numberOf(to)} is ${to.status}: approve it before stock is moved to it`,
         );
       }
       const moved = yield* moveVersionStock({ sql, ledger }, from.versionId, to.versionId);
       if (moved === 0) {
-        return yield* invalid(
-          `${itemNumber(from.specNo, from.versionNo)} has no free stock to move`,
-        );
+        return yield* invalid(`${numberOf(from)} has no free stock to move`);
       }
       return to.versionId;
     }, saved);
@@ -1537,14 +1533,12 @@ export class SpecRepo extends Context.Service<SpecRepo>()("rl-one/specs/SpecRepo
     const specHeld = sql`
         EXISTS (
           SELECT 1 FROM parts hp JOIN spec_versions hv ON hv.id = hp.spec_version_id
-          WHERE hv.spec_id = s.id AND (
-            EXISTS (SELECT 1 FROM sales_order_lines l WHERE l.part_id = hp.id AND l.status = 'open')
-            OR EXISTS (SELECT 1 FROM works_orders w
-                       WHERE w.part_id = hp.id AND w.status IN ('open', 'in_progress'))
-            OR EXISTS (SELECT 1 FROM purchase_order_lines pl
-                       WHERE pl.part_id = hp.id AND pl.status IN ('open', 'part_received'))
-            OR EXISTS (SELECT 1 FROM pallets pa WHERE pa.part_id = hp.id AND pa.quantity > 0)
-          )
+          WHERE hv.spec_id = s.id AND (${sql.or(
+            Object.values(HOLDS).map(
+              ([, table, live]) =>
+                `EXISTS (SELECT 1 FROM ${table} h WHERE h.part_id = hp.id AND h.${live})`,
+            ),
+          )})
         )
       `;
 
@@ -1554,16 +1548,15 @@ export class SpecRepo extends Context.Service<SpecRepo>()("rl-one/specs/SpecRepo
             SELECT p.id FROM parts p JOIN spec_versions v ON v.id = p.spec_version_id
             WHERE v.spec_id = ${specId}
           )
-          SELECT
-            (SELECT count(*)::int FROM sales_order_lines
-             WHERE part_id IN (SELECT id FROM p) AND status = 'open') AS "openLines",
-            (SELECT count(*)::int FROM works_orders
-             WHERE part_id IN (SELECT id FROM p) AND status IN ('open', 'in_progress')) AS "openJobs",
-            (SELECT count(*)::int FROM purchase_order_lines
-             WHERE part_id IN (SELECT id FROM p) AND status IN ('open', 'part_received'))
-              AS "openPurchases",
-            (SELECT coalesce(sum(quantity), 0)::float8 FROM pallets
-             WHERE part_id IN (SELECT id FROM p) AND quantity > 0) AS stock
+          SELECT ${sql.literal(
+            Object.entries(HOLDS)
+              .map(
+                ([name, [held, table, live]]) =>
+                  `(SELECT ${held} FROM ${table}
+                    WHERE part_id IN (SELECT id FROM p) AND ${live}) AS "${name}"`,
+              )
+              .join(", "),
+          )}
         `.pipe(readHolds);
       const reasons = [
         holds.openLines > 0 && plural(holds.openLines, "open order line"),
@@ -1577,14 +1570,7 @@ export class SpecRepo extends Context.Service<SpecRepo>()("rl-one/specs/SpecRepo
     const recordEvent = Effect.fn("SpecRepo.recordEvent")(function* (
       specId: number,
       kind: SpecEventKind,
-      about: Readonly<
-        Partial<
-          Record<
-            "from_customer_code" | "to_customer_code" | "from_item_no" | "to_item_no" | "note",
-            string
-          >
-        >
-      > & { readonly other_spec_id?: number } = {},
+      about: SpecEventFacts = {},
     ) {
       yield* sql`
           INSERT INTO spec_events ${sql.insert({

@@ -56,23 +56,18 @@ export class SpecDeletionRepo extends Context.Service<SpecDeletionRepo>()(
         ...new Set(specNos.map((n) => n.trim().toUpperCase()).filter((n) => n !== "")),
       ];
 
+      const usedIn = (table: string) => sql`
+        EXISTS (SELECT 1 FROM ${sql(table)} u JOIN parts p ON p.id = u.part_id
+                JOIN spec_versions x ON x.id = p.spec_version_id
+                WHERE x.spec_id = s.id)`;
+
       const checked = (specNos: ReadonlyArray<string>, lock: boolean) =>
         sql`
           SELECT s.id AS "specId", s.item_no AS "specNo", s.customer_code AS "customerCode",
                  c.name AS "customerName", v.description, v.status,
                  (SELECT count(*)::int FROM spec_versions x WHERE x.spec_id = s.id) AS versions,
-                 EXISTS (SELECT 1 FROM sales_order_lines ol JOIN parts p ON p.id = ol.part_id
-                         JOIN spec_versions x ON x.id = p.spec_version_id
-                         WHERE x.spec_id = s.id) AS orders,
-                 EXISTS (SELECT 1 FROM works_orders w JOIN parts p ON p.id = w.part_id
-                         JOIN spec_versions x ON x.id = p.spec_version_id
-                         WHERE x.spec_id = s.id) AS jobs,
-                 EXISTS (SELECT 1 FROM pallets pl JOIN parts p ON p.id = pl.part_id
-                         JOIN spec_versions x ON x.id = p.spec_version_id
-                         WHERE x.spec_id = s.id) AS stock,
-                 EXISTS (SELECT 1 FROM purchase_order_lines pol JOIN parts p ON p.id = pol.part_id
-                         JOIN spec_versions x ON x.id = p.spec_version_id
-                         WHERE x.spec_id = s.id) AS purchases,
+                 ${usedIn("sales_order_lines")} AS orders, ${usedIn("works_orders")} AS jobs,
+                 ${usedIn("pallets")} AS stock, ${usedIn("purchase_order_lines")} AS purchases,
                  EXISTS (SELECT 1 FROM parts p JOIN spec_versions x ON x.id = p.spec_version_id
                          WHERE x.spec_id = s.id) AS parts,
                  (SELECT q.reference FROM quotes q WHERE q.spec_id = s.id
