@@ -5,7 +5,7 @@ import { monthKey, todayIso } from "@/lib/format";
 import { wholeListAtom } from "@/lib/paged-list";
 import { despatchKey } from "@/rpc/despatch";
 import { salesOrdersKey } from "@/rpc/orders";
-import { keys, RlOneClient } from "@/rpc-client";
+import { codesQuery, editedCodesQuery, queriesOf, RlOneClient } from "@/rpc-client";
 
 /**
  * Atoms for the invoicing screens. Every mutation here passes `invoicesKey`, so the
@@ -22,7 +22,7 @@ export const HISTORY_MONTHS = 12;
 export const historyStart = (today = todayIso()) => `${monthKey(today, -(HISTORY_MONTHS - 1))}-01`;
 
 /** A despatch raises an invoice, so the register refetches on `despatchKey` too. */
-const registerKeys = { reactivityKeys: [invoicesKey, despatchKey] };
+const registerQuery = queriesOf(invoicesKey, despatchKey);
 
 /**
  * The invoice register: every invoice and credit note dated in the last twelve months,
@@ -30,7 +30,7 @@ const registerKeys = { reactivityKeys: [invoicesKey, despatchKey] };
  * in one call.
  */
 export const invoiceRegisterAtom = (today: string) =>
-  RlOneClient.query("invoiceRegister", { from: historyStart(today) as IsoDate }, registerKeys);
+  registerQuery("invoiceRegister", { from: historyStart(today) as IsoDate });
 
 /**
  * The register's headline figures (invoiced by month, the issue and posting queues, this
@@ -38,16 +38,16 @@ export const invoiceRegisterAtom = (today: string) =>
  * The invoices screen and the dashboard share it.
  */
 export const invoiceSummaryAtom = (today: string) =>
-  RlOneClient.query(
-    "invoiceSummary",
-    { asOf: today as IsoDate, months: HISTORY_MONTHS, topCustomers: 7 },
-    registerKeys,
-  );
+  registerQuery("invoiceSummary", {
+    asOf: today as IsoDate,
+    months: HISTORY_MONTHS,
+    topCustomers: 7,
+  });
 
 /** The register between two invoice dates, either left out: as far back as there are invoices. */
 export const datedInvoicesQuery = (dates: { readonly from?: IsoDate; readonly to?: IsoDate }) =>
   wholeListAtom("pageInvoices", dates, {
-    ...registerKeys,
+    reactivityKeys: [invoicesKey, despatchKey],
     rowKey: (invoice) => invoice.invoiceNo,
   });
 
@@ -60,7 +60,7 @@ export const invoiceAtom = (invoiceNo: number) =>
 
 /** The account record, for a manual invoice's defaults (its tax code and currency). */
 export const invoiceCustomerAtom = (code: string) =>
-  RlOneClient.query("getCustomer", { code: code as CustomerCode }, { timeToLive: "5 minutes" });
+  RlOneClient.query("getCustomer", { code: code as CustomerCode });
 
 export const issueInvoicesMutation = RlOneClient.mutation("issueInvoices");
 export const markInvoicesPostedMutation = RlOneClient.mutation("markInvoicesPosted");
@@ -92,11 +92,7 @@ export const lineDefaultsMutation = RlOneClient.lookup("manualInvoiceLineDefault
  * invoice): lines billed ahead of despatch, one-off charges.
  */
 export const invoiceableOrdersAtom = (customerCode: string) =>
-  RlOneClient.query(
-    "invoiceableOrders",
-    { customerCode: customerCode as CustomerCode },
-    { reactivityKeys: [invoicesKey, despatchKey] },
-  );
+  registerQuery("invoiceableOrders", { customerCode: customerCode as CustomerCode });
 
 /** An order's deposits. Shipping, closing or editing the order changes what is left to bill. */
 export const orderDepositsAtom = (salesOrderNo: number) =>
@@ -123,7 +119,6 @@ export const companyKey = "company";
 /** RL Packaging's own details, for the letterhead and footer of printed invoices. */
 export const companySettingsAtom = RlOneClient.query("getCompanySettings", undefined, {
   reactivityKeys: [companyKey],
-  timeToLive: "5 minutes",
 });
 export const updateCompanySettingsMutation = RlOneClient.mutation("updateCompanySettings");
 
@@ -156,38 +151,25 @@ export const partInvoicesQuery = (partId: number) =>
   );
 
 /** Price units for manual invoice lines (EAC, THO, LOT, ...). */
-export const priceUnitsAtom = RlOneClient.query(
-  "listReferenceCodes",
-  { kind: "unit" },
-  { timeToLive: "5 minutes" },
-);
+export const priceUnitsAtom = codesQuery("unit");
 
 /**
  * Tax codes with their rates, for invoice lines and the totals preview: retired ones too, so a
  * line under a retired code still reads by name. Offer only the active ones.
  */
-export const invoiceTaxCodesAtom = RlOneClient.query(
-  "listReferenceCodes",
-  { kind: "tax_code", includeInactive: true },
-  { timeToLive: "5 minutes" },
-);
+export const invoiceTaxCodesAtom = RlOneClient.query("listReferenceCodes", {
+  kind: "tax_code",
+  includeInactive: true,
+});
 
 /**
  * The income accounts lines are charged to (Setup > Codes), the default one marked
  * `isDefault`. Refetched when codes change, so an account added in Setup shows at once.
  */
-export const incomeAccountsAtom = RlOneClient.query(
-  "listReferenceCodes",
-  { kind: "income_account" },
-  { reactivityKeys: [keys.referenceCodes] },
-);
+export const incomeAccountsAtom = editedCodesQuery("income_account");
 
 /** The charge items (charge type codes) a manual invoice line can bill. */
-export const chargeItemsAtom = RlOneClient.query(
-  "listReferenceCodes",
-  { kind: "charge_type" },
-  { reactivityKeys: [keys.referenceCodes] },
-);
+export const chargeItemsAtom = editedCodesQuery("charge_type");
 
 /**
  * What of each line of an invoice its live (not void) credit notes already credit, keyed by

@@ -2,7 +2,7 @@ import type { CustomerCode, CustomerSummary } from "@rl-one/domain";
 import { firstPageAtom, wholeListAtom } from "@/lib/paged-list";
 import { orderBookPaging } from "@/rpc/orders";
 import { provinceTaxKey } from "@/rpc/setup";
-import { RlOneClient } from "@/rpc-client";
+import { codesQuery, RlOneClient } from "@/rpc-client";
 
 /**
  * Atoms for the customer screens. Mutations pass the matching reactivity keys so the
@@ -56,11 +56,7 @@ export const customerSearchAtom = (search: string) =>
     { reactivityKeys: [customersListKey], timeToLive: "1 minute" },
   );
 
-export const repCodesAtom = RlOneClient.query(
-  "listReferenceCodes",
-  { kind: "rep" },
-  { timeToLive: "5 minutes" },
-);
+export const repCodesAtom = codesQuery("rep");
 
 export const customerAtom = (code: CustomerCode) =>
   RlOneClient.query("getCustomer", { code }, { reactivityKeys: [customerKeys(code).record] });
@@ -104,11 +100,7 @@ export const shipToTaxAtom = (
     { reactivityKeys: [provinceTaxKey, customerKeys(customerCode).record] },
   );
 
-export const taxCodeChoicesAtom = RlOneClient.query(
-  "listReferenceCodes",
-  { kind: "tax_code" },
-  { timeToLive: "5 minutes" },
-);
+export const taxCodeChoicesAtom = codesQuery("tax_code");
 
 /**
  * A code table an account or delivery address takes a code from (Setup > Codes): its
@@ -125,14 +117,10 @@ export const accountCodesAtom = (
     | "lapsed_reason"
     | "delivery_code"
     | "zone",
-) => RlOneClient.query("listReferenceCodes", { kind }, { timeToLive: "5 minutes" });
+) => codesQuery(kind);
 
 /** Currencies a customer can trade in. */
-export const currencyChoicesAtom = RlOneClient.query(
-  "listReferenceCodes",
-  { kind: "currency" },
-  { timeToLive: "5 minutes" },
-);
+export const currencyChoicesAtom = codesQuery("currency");
 
 /** Every order of the account, page by page: its figures add them up. */
 export const customerOrdersAtom = (code: CustomerCode) =>
@@ -161,17 +149,9 @@ export const customerActivitiesAtom = (code: CustomerCode) =>
 export const itemPrefixSuggestionAtom = (code: CustomerCode) =>
   RlOneClient.query("suggestItemPrefix", { code }, { reactivityKeys: [customerKeys(code).record] });
 
-export const crmTaskTypesAtom = RlOneClient.query(
-  "listReferenceCodes",
-  { kind: "crm_task_type" },
-  { timeToLive: "5 minutes" },
-);
+export const crmTaskTypesAtom = codesQuery("crm_task_type");
 
-export const outcomeCodesAtom = RlOneClient.query(
-  "listReferenceCodes",
-  { kind: "outcome" },
-  { timeToLive: "5 minutes" },
-);
+export const outcomeCodesAtom = codesQuery("outcome");
 
 /** The account's specs, for raising a task against one. */
 export const customerSpecsAtom = (code: CustomerCode) =>

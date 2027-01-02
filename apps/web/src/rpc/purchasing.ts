@@ -1,6 +1,6 @@
 import type { BoardOrderKind, IsoDate, PurchaseOrderSummary } from "@rl-one/domain";
-import { firstPageAtom, pagedQuery, wholeListAtom } from "@/lib/paged-list";
-import { RlOneClient } from "@/rpc-client";
+import { pagedQuery, wholeListAtom } from "@/lib/paged-list";
+import { codesQuery, queriesOf, RlOneClient } from "@/rpc-client";
 
 /** Mutations that pass this key refetch every purchasing query. */
 export const purchasingKey = "purchasing";
@@ -10,13 +10,6 @@ export const purchaseOrderListPaging = {
   reactivityKeys: [purchasingKey],
   rowKey: (po: PurchaseOrderSummary) => po.poNo,
 };
-
-/** The purchase order list as it first opens (open and part received), for a prefetch. */
-export const purchaseOrderListFirstPage = firstPageAtom(
-  "pagePurchaseOrders",
-  { statuses: ["open", "part_received"] },
-  purchaseOrderListPaging,
-);
 
 /** Every purchase order with an open or part-received line, page by page. */
 export const outstandingPurchaseOrdersAtom = wholeListAtom(
@@ -32,36 +25,30 @@ export const outstandingLinesAtom = wholeListAtom(
   { reactivityKeys: [purchasingKey], rowKey: (line) => line.id },
 );
 
+const query = queriesOf(purchasingKey);
+
 export const supplierPurchaseOrdersAtom = (supplierCode: string) =>
-  RlOneClient.query(
-    "listPurchaseOrders",
-    { supplierCode, limit: 500 },
-    { reactivityKeys: [purchasingKey] },
-  );
+  query("listPurchaseOrders", { supplierCode, limit: 500 });
 
 /**
  * Deliveries against their due dates this month and last: every supplier's, or one's. Other
  * people's changes refetch it at most every 30 seconds (docs/live-updates.md).
  */
 export const supplierOnTimeQuery = (today: string, supplierCode?: string) =>
-  RlOneClient.query(
+  query(
     "supplierOnTime",
     { asOf: today as IsoDate, ...(supplierCode === undefined ? {} : { supplierCode }) },
-    { reactivityKeys: [purchasingKey], staleTime: "5 minutes" },
+    { staleTime: "5 minutes" },
   );
 
-export const purchaseOrderAtom = (poNo: number) =>
-  RlOneClient.query("getPurchaseOrder", { poNo }, { reactivityKeys: [purchasingKey] });
+export const purchaseOrderAtom = (poNo: number) => query("getPurchaseOrder", { poNo });
 
-export const goodsReceiptsAtom = (poNo: number) =>
-  RlOneClient.query("listGoodsReceipts", { poNo, limit: 500 }, { reactivityKeys: [purchasingKey] });
+export const goodsReceiptsAtom = (poNo: number) => query("listGoodsReceipts", { poNo, limit: 500 });
 
-export const goodsReceiptAtom = (grnNo: number) =>
-  RlOneClient.query("getGoodsReceipt", { grnNo }, { reactivityKeys: [purchasingKey] });
+export const goodsReceiptAtom = (grnNo: number) => query("getGoodsReceipt", { grnNo });
 
 /** What the load tags of a receipt's pallets say. */
-export const goodsReceiptTagsAtom = (grnNo: number) =>
-  RlOneClient.query("goodsReceiptTags", { grnNo }, { reactivityKeys: [purchasingKey] });
+export const goodsReceiptTagsAtom = (grnNo: number) => query("goodsReceiptTags", { grnNo });
 
 export const receiveGoodsAtom = RlOneClient.mutation("receiveGoods");
 
@@ -71,44 +58,28 @@ export const createPurchaseOrderAtom = RlOneClient.mutation("createPurchaseOrder
 export const rollNeedsAtom = (
   source: { readonly quoteNo: number } | { readonly specNo: string },
   breakSeq?: number,
-) =>
-  RlOneClient.query(
-    "rollNeeds",
-    { ...source, ...(breakSeq === undefined ? {} : { breakSeq }) },
-    { reactivityKeys: [purchasingKey] },
-  );
+) => query("rollNeeds", { ...source, ...(breakSeq === undefined ? {} : { breakSeq }) });
 
 export const raiseRollPurchaseOrderAtom = RlOneClient.mutation("raiseRollPurchaseOrder");
-
-/** Jobs that need board sheets, each with the board PO line RL One proposes. */
-export const jobBoardProposalsAtom = RlOneClient.query(
-  "listJobBoardProposals",
-  {},
-  { reactivityKeys: [purchasingKey] },
-);
 
 /** Board Shortages' due range: proposals for jobs due between two dates (either may be open). */
 export const jobBoardProposalsInRangeAtom = (range: {
   readonly dueFrom?: IsoDate;
   readonly dueTo?: IsoDate;
-}) => RlOneClient.query("listJobBoardProposals", range, { reactivityKeys: [purchasingKey] });
+}) => query("listJobBoardProposals", range);
 
 /** Jobs whose item names no board, due in a range. */
 export const jobsWithoutBoardInRangeAtom = (range: {
   readonly dueFrom?: IsoDate;
   readonly dueTo?: IsoDate;
-}) => RlOneClient.query("listJobsWithoutBoard", range, { reactivityKeys: [purchasingKey] });
+}) => query("listJobsWithoutBoard", range);
 
 export const raiseJobBoardPurchaseOrdersAtom = RlOneClient.mutation("raiseJobBoardPurchaseOrders");
 /** Holds free sheets of a job's own size for it, instead of buying them. */
 export const holdFreeBoardForJobAtom = RlOneClient.mutation("holdFreeBoardForJob");
 
 /** Bought-in components open kit jobs are short of, each with a proposed PO line. */
-export const kitPartProposalsAtom = RlOneClient.query(
-  "listKitPartProposals",
-  {},
-  { reactivityKeys: [purchasingKey] },
-);
+export const kitPartProposalsAtom = query("listKitPartProposals", {});
 
 export const raiseKitPartPurchaseOrdersAtom = RlOneClient.mutation("raiseKitPartPurchaseOrders");
 
@@ -139,19 +110,15 @@ export const cancelPurchaseOrderLineAtom = RlOneClient.mutation("cancelPurchaseO
 
 /** Bought-in products a stocked-product PO from this supplier can order, priced ones first. */
 export const purchasablePartsAtom = (supplierCode: string, search: string) =>
-  RlOneClient.query(
-    "listPurchasableParts",
-    { supplierCode, ...(search.trim() ? { search: search.trim() } : {}), limit: 30 },
-    { reactivityKeys: [purchasingKey] },
-  );
+  query("listPurchasableParts", {
+    supplierCode,
+    ...(search.trim() ? { search: search.trim() } : {}),
+    limit: 30,
+  });
 
 /** What a supplier charges for each bought-in product. */
 export const supplierPartPricesAtom = (supplierCode: string) =>
-  RlOneClient.query(
-    "listSupplierPartPrices",
-    { supplierCode, limit: 500 },
-    { reactivityKeys: [purchasingKey] },
-  );
+  query("listSupplierPartPrices", { supplierCode, limit: 500 });
 
 export const upsertSupplierPartPriceAtom = RlOneClient.mutation("upsertSupplierPartPrice");
 export const deleteSupplierPartPriceAtom = RlOneClient.mutation("deleteSupplierPartPrice");
@@ -180,12 +147,12 @@ export const purchaseOrdersToPrintAtom = (filter: {
   readonly orderedTo?: IsoDate;
   readonly unprintedOnly?: boolean;
   readonly boardKind?: BoardOrderKind;
-}) => RlOneClient.query("listPurchaseOrdersToPrint", filter, { reactivityKeys: [purchasingKey] });
+}) => query("listPurchaseOrdersToPrint", filter);
 /** "Print board orders": one tab's board POs to print, or its recently printed ones. */
 export const boardOrdersToPrintAtom = (filter: {
   readonly kind: BoardOrderKind;
   readonly printed: boolean;
-}) => RlOneClient.query("listBoardOrdersToPrint", filter, { reactivityKeys: [purchasingKey] });
+}) => query("listBoardOrdersToPrint", filter);
 export const markPurchaseOrdersPrintedAtom = RlOneClient.mutation("markPurchaseOrdersPrinted");
 export const unlockPurchaseOrderAtom = RlOneClient.mutation("unlockPurchaseOrder");
 
@@ -238,46 +205,21 @@ export const recordSupplierRequestSentAtom = RlOneClient.mutation("recordSupplie
 export const recordSupplierRequestReplyAtom = RlOneClient.mutation("recordSupplierRequestReply");
 export const cancelSupplierRequestAtom = RlOneClient.mutation("cancelSupplierRequest");
 
-/** Open jobs whose spec names no board, which Board to order cannot propose. */
-export const jobsWithoutBoardAtom = RlOneClient.query(
-  "listJobsWithoutBoard",
-  {},
-  { reactivityKeys: [purchasingKey] },
-);
-
 /** The standard notes a buyer can put on a PO (Setup, Code tables, Standard PO notes). */
-export const standardPoNotesAtom = RlOneClient.query("listReferenceCodes", {
-  kind: "standard_po_note",
-});
+export const standardPoNotesAtom = codesQuery("standard_po_note");
 
 /** Purchase order lines bought for a sales order: board and bought-in items for its lines. */
 export const orderPurchaseLinesAtom = (salesOrderNo: number) =>
-  RlOneClient.query(
-    "listPurchaseOrderLines",
-    { salesOrderNo, sortBy: "ordered", limit: 100 },
-    { reactivityKeys: [purchasingKey] },
-  );
+  query("listPurchaseOrderLines", { salesOrderNo, sortBy: "ordered", limit: 100 });
 
 /** A supplier's PO lines with goods still to come. */
 export const supplierLinesToComeAtom = (supplierCode: string) =>
-  RlOneClient.query(
-    "listPurchaseOrderLines",
-    { supplierCode, outstandingOnly: true, limit: 500 },
-    { reactivityKeys: [purchasingKey] },
-  );
+  query("listPurchaseOrderLines", { supplierCode, outstandingOnly: true, limit: 500 });
 
 /** The board on order for a sales order's jobs. */
 export const boardLinesForOrderAtom = (salesOrderNo: number) =>
-  RlOneClient.query(
-    "listPurchaseOrderLines",
-    { salesOrderNo, type: "board", limit: 500 },
-    { reactivityKeys: [purchasingKey] },
-  );
+  query("listPurchaseOrderLines", { salesOrderNo, type: "board", limit: 500 });
 
 /** One purchase order's lines with the sales order, customer and item each is bought for. */
 export const purchaseOrderBookLinesAtom = (poNo: number) =>
-  RlOneClient.query(
-    "listPurchaseOrderLines",
-    { poNo, limit: 500 },
-    { reactivityKeys: [purchasingKey] },
-  );
+  query("listPurchaseOrderLines", { poNo, limit: 500 });

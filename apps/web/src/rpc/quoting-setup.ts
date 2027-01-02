@@ -1,5 +1,5 @@
 import type { QuotingRatesImpactInput } from "@rl-one/domain";
-import { RlOneClient } from "@/rpc-client";
+import { queriesOf, RlOneClient } from "@/rpc-client";
 import { machinesKey } from "./setup";
 
 /**
@@ -27,34 +27,27 @@ export const updateQuotingSettingsMutation = RlOneClient.mutation("updateQuoting
  */
 export const setQuotingRatesMutation = RlOneClient.mutation("setQuotingRates");
 
+const query = queriesOf(quotingSetupKey);
+
 /** Rate changes of every table waiting for their day (`ScheduledQuotingRates`). */
-export const scheduledQuotingRatesAtom = RlOneClient.query(
-  "listScheduledQuotingRates",
-  {},
-  { reactivityKeys: [quotingSetupKey] },
-);
+export const scheduledQuotingRatesAtom = query("listScheduledQuotingRates", {});
 export const cancelScheduledQuotingRatesMutation = RlOneClient.mutation(
   "cancelScheduledQuotingRates",
 );
 
 /** The items and open quotes a rate change leaves short on margin. */
 export const quotingRatesImpactAtom = (input: QuotingRatesImpactInput) =>
-  RlOneClient.query("quotingRatesImpact", input, { reactivityKeys: [quotingSetupKey] });
+  query("quotingRatesImpact", input);
 
 /**
  * The latest Bank of Canada USD/CAD rate RL One has saved (null before the first fetch). The
  * quoting settings read it from `getQuotingSetup`; a new US$ purchase order fills its
  * exchange rate from this, which every signed-in user may read.
  */
-export const latestFxRateAtom = RlOneClient.query("latestFxRate", undefined, {
-  reactivityKeys: [quotingSetupKey],
-});
+export const latestFxRateAtom = query("latestFxRate", undefined);
 
 /** Today's US$ buying and selling rates; read it through `useCadRates()` (`lib/cad-rates.ts`). */
-export const exchangeRatesAtom = RlOneClient.query("getExchangeRates", undefined, {
-  reactivityKeys: [quotingSetupKey],
-  timeToLive: "10 minutes",
-});
+export const exchangeRatesAtom = query("getExchangeRates", undefined, { timeToLive: "10 minutes" });
 
 /** Fetches the bank's rate now; returns the whole setup (it moves `fxUSDCAD` while `fxAuto`). */
 export const refreshFxRateMutation = RlOneClient.mutation("refreshFxRate");

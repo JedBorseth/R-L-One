@@ -1,4 +1,4 @@
-import { RlOneClient } from "@/rpc-client";
+import { codesQuery, queriesOf, RlOneClient } from "@/rpc-client";
 
 /**
  * Estimating master data: board grades with their supplier prices, and styles with their
@@ -8,40 +8,36 @@ import { RlOneClient } from "@/rpc-client";
  */
 export const estimatingKey = "estimating";
 
-export const materialsAtom = (query: {
+const query = queriesOf(estimatingKey);
+
+export const materialsAtom = (filter: {
   readonly search?: string;
   readonly fluteCode?: string;
   readonly includeInactive?: boolean;
-}) => RlOneClient.query("listMaterials", query, { reactivityKeys: [estimatingKey] });
+}) => query("listMaterials", filter);
 
-export const supplierMaterialsAtom = (query: {
+export const supplierMaterialsAtom = (filter: {
   readonly materialId?: number;
   readonly supplierCode?: string;
   readonly includeInactive?: boolean;
-}) => RlOneClient.query("listSupplierMaterials", query, { reactivityKeys: [estimatingKey] });
+}) => query("listSupplierMaterials", filter);
 
 /** Who each grade is bought from first (Setup > Board grades > Preferred suppliers). */
-export const boardSupplierRulesAtom = RlOneClient.query("listBoardSupplierRules", undefined, {
-  reactivityKeys: [estimatingKey],
-});
+export const boardSupplierRulesAtom = query("listBoardSupplierRules", undefined);
 export const saveBoardSupplierRuleAtom = RlOneClient.mutation("saveBoardSupplierRule");
 export const removeBoardSupplierRuleAtom = RlOneClient.mutation("removeBoardSupplierRule");
 
-export const stylesAtom = (query: {
+export const stylesAtom = (filter: {
   readonly fluteCode?: string;
   readonly includeRetired?: boolean;
-}) => RlOneClient.query("listStyles", query, { reactivityKeys: [estimatingKey] });
+}) => query("listStyles", filter);
 
-export const styleAtom = (id: number) =>
-  RlOneClient.query("getStyle", { id }, { reactivityKeys: [estimatingKey] });
+export const styleAtom = (id: number) => query("getStyle", { id });
 
 export const flutesAtom = RlOneClient.query("listFlutes", {});
 
 /** Operation codes a route step can carry. */
-export const operationCodesAtom = RlOneClient.query("listReferenceCodes", {
-  kind: "operation_code",
-  // Every code, not the first page of 100.
-});
+export const operationCodesAtom = codesQuery("operation_code");
 
 export const createMaterialAtom = RlOneClient.mutation("createMaterial");
 export const updateMaterialAtom = RlOneClient.mutation("updateMaterial");

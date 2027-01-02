@@ -17,15 +17,13 @@ import { specSamplesKey, specsKey } from "@/rpc/specs";
 import { stockKey } from "@/rpc/stock";
 import { toolingKey } from "@/rpc/tooling";
 import { tripsKey } from "@/rpc/trips";
-import { RlOneClient } from "@/rpc-client";
+import { queriesOf, RlOneClient } from "@/rpc-client";
 
 /**
  * Whose turn it is: the dashboard's queue counts, a job's board, the jobs Planning cannot
  * see and the bought-in order lines still to order. Each refetches when anything that moves
  * it changes.
  */
-
-const boardKeys = [productionKey, purchasingKey, stockKey];
 
 export const workQueuesQuery = (today: string) =>
   RlOneClient.query(
@@ -52,29 +50,19 @@ export const workQueuesQuery = (today: string) =>
     },
   );
 
+const query = queriesOf(productionKey, purchasingKey, stockKey);
+
 /** Where the board is for every outstanding job (planning, the tablet). */
 export const boardStatusesQuery = (today: string) =>
-  RlOneClient.query(
-    "jobBoardStatus",
-    { asOf: today as IsoDate },
-    { reactivityKeys: boardKeys, staleTime: "15 seconds" },
-  );
+  query("jobBoardStatus", { asOf: today as IsoDate }, { staleTime: "15 seconds" });
 
 /** Where the board is for one job, whatever its status. */
 export const jobBoardStatusQuery = (today: string, woNo: number) =>
-  RlOneClient.query(
-    "jobBoardStatus",
-    { asOf: today as IsoDate, woNo },
-    { reactivityKeys: boardKeys },
-  );
+  query("jobBoardStatus", { asOf: today as IsoDate, woNo });
 
 /** Stock bought and not yet in, the jobs it is for and which of them wait for it (planning). */
 export const stockOnOrderQuery = (today: string) =>
-  RlOneClient.query(
-    "stockOnOrder",
-    { asOf: today as IsoDate },
-    { reactivityKeys: boardKeys, staleTime: "15 seconds" },
-  );
+  query("stockOnOrder", { asOf: today as IsoDate }, { staleTime: "15 seconds" });
 
 export const jobsWithoutRouteAtom = RlOneClient.query(
   "listJobsWithoutRoute",

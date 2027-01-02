@@ -1,6 +1,6 @@
 import type { IsoDate } from "@rl-one/domain";
 import { pagedQuery } from "@/lib/paged-list";
-import { RlOneClient } from "@/rpc-client";
+import { filled, queriesOf, RlOneClient } from "@/rpc-client";
 import { despatchKey } from "./despatch";
 
 /**
@@ -21,26 +21,17 @@ export interface CustomerReturnFilter {
   readonly returnedTo?: IsoDate | undefined;
 }
 
-const payloadOf = (filter: CustomerReturnFilter) => ({
-  ...(filter.customerCode ? { customerCode: filter.customerCode } : {}),
-  ...(filter.despatchNo ? { despatchNo: filter.despatchNo } : {}),
-  ...(filter.orderNo ? { orderNo: filter.orderNo } : {}),
-  ...(filter.creditNoteNo ? { creditNoteNo: filter.creditNoteNo } : {}),
-  ...(filter.credited !== undefined ? { credited: filter.credited } : {}),
-  ...(filter.returnedFrom ? { returnedFrom: filter.returnedFrom } : {}),
-  ...(filter.returnedTo ? { returnedTo: filter.returnedTo } : {}),
-});
+const query = queriesOf(customerReturnsKey, despatchKey);
 
 /** The returns of one BOL, order or credit note. */
 export const customerReturnsAtom = (filter: CustomerReturnFilter) =>
-  RlOneClient.query("listCustomerReturns", { ...payloadOf(filter), limit: 500 }, keys);
+  query("listCustomerReturns", { ...filled(filter), limit: 500 });
 
 /** Every return that matches, a page at a time. */
 export const customerReturnsList = (filter: CustomerReturnFilter) =>
-  pagedQuery("pageCustomerReturns", payloadOf(filter), { ...keys, rowKey: (ret) => ret.returnNo });
+  pagedQuery("pageCustomerReturns", filled(filter), { ...keys, rowKey: (ret) => ret.returnNo });
 
-export const customerReturnAtom = (returnNo: number) =>
-  RlOneClient.query("getCustomerReturn", { returnNo }, keys);
+export const customerReturnAtom = (returnNo: number) => query("getCustomerReturn", { returnNo });
 
 export const recordCustomerReturnAtom = RlOneClient.mutation("recordCustomerReturn");
 export const makeReturnReplacementsAtom = RlOneClient.mutation("makeReturnReplacements");

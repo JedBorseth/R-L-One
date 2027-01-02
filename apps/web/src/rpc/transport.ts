@@ -1,15 +1,15 @@
-import { RlOneClient } from "@/rpc-client";
+import { queriesOf, RlOneClient } from "@/rpc-client";
 
 /** Drivers, trucks and trip timings (Setup > Transport; docs/transport.md). */
 export const transportKey = "transport";
 
-const keys = { reactivityKeys: [transportKey] };
+const query = queriesOf(transportKey);
 
 export const driversAtom = (includeInactive: boolean) =>
-  RlOneClient.query("listDrivers", includeInactive ? { includeInactive } : {}, keys);
+  query("listDrivers", includeInactive ? { includeInactive } : {});
 export const trucksAtom = (includeInactive: boolean) =>
-  RlOneClient.query("listTrucks", includeInactive ? { includeInactive } : {}, keys);
-export const transportSettingsAtom = RlOneClient.query("getTransportSettings", undefined, keys);
+  query("listTrucks", includeInactive ? { includeInactive } : {});
+export const transportSettingsAtom = query("getTransportSettings", undefined);
 
 export const saveDriverMutation = RlOneClient.mutation("saveDriver");
 export const setDriverActiveMutation = RlOneClient.mutation("setDriverActive");

@@ -1,4 +1,4 @@
-import { RlOneClient } from "@/rpc-client";
+import { codesQuery, RlOneClient } from "@/rpc-client";
 
 /**
  * The Special Routines exports (`SpecialExportRpcs`): each returns a CSV file to save. They
@@ -10,8 +10,4 @@ export const exportSupplierContactsLookup = RlOneClient.lookup("exportSupplierCo
 export const exportMarketingContactsLookup = RlOneClient.lookup("exportMarketingContacts");
 
 /** The sectors accounts are grouped by, for the marketing export's filter. */
-export const sectorChoicesAtom = RlOneClient.query(
-  "listReferenceCodes",
-  { kind: "sector" },
-  { timeToLive: "5 minutes" },
-);
+export const sectorChoicesAtom = codesQuery("sector");

@@ -6,7 +6,7 @@ import type {
   SpecSummary,
 } from "@rl-one/domain";
 import { pagedQuery, wholeListAtom } from "@/lib/paged-list";
-import { RlOneClient } from "@/rpc-client";
+import { codesQuery, filled, queriesOf, RlOneClient } from "@/rpc-client";
 import { customerPricesKey } from "./customer-prices";
 import { salesOrdersKey } from "./orders";
 import { productionKey } from "./production";
@@ -38,21 +38,15 @@ export const specOrderLinesQuery = (specNo: string) =>
     { reactivityKeys: [specsKey, salesOrdersKey], rowKey: (line) => line.id },
   );
 
+const query = queriesOf(specsKey);
+
 /** The catalogue row of one spec, for the names the detail only has ids for. */
 export const specSummaryQuery = (specNo: string, archived: boolean) =>
-  RlOneClient.query(
-    "listSpecs",
-    { search: String(specNo), archived, limit: 20 },
-    { reactivityKeys: [specsKey] },
-  );
+  query("listSpecs", { search: String(specNo), archived, limit: 20 });
 
 /** Items whose number, customer ref, alternate ref or description holds `search`. */
 export const itemSearchQuery = (search: string, customerCode: CustomerCode | null) =>
-  RlOneClient.query(
-    "listSpecs",
-    { search, limit: 20, ...(customerCode === null ? {} : { customerCode }) },
-    { reactivityKeys: [specsKey] },
-  );
+  query("listSpecs", { search, limit: 20, ...(customerCode === null ? {} : { customerCode }) });
 
 /** The unapproved items a member of staff created: "My unapproved specs" on My CRM. */
 export const unapprovedSpecsCreatedByQuery = (email: string) =>
@@ -87,17 +81,7 @@ export const specSearchQuery = (
   search: string,
   statuses?: ReadonlyArray<SpecStatus>,
   customerCode?: CustomerCode,
-) =>
-  RlOneClient.query(
-    "pageSpecs",
-    {
-      ...(search ? { search } : {}),
-      ...(statuses ? { statuses } : {}),
-      ...(customerCode ? { customerCode } : {}),
-      limit: 20,
-    },
-    { reactivityKeys: [specsKey] },
-  );
+) => query("pageSpecs", { ...filled({ search, statuses, customerCode }), limit: 20 });
 
 export const createSpecSampleMutation = RlOneClient.mutation("createSpecSample");
 export const updateSpecSampleMutation = RlOneClient.mutation("updateSpecSample");
@@ -110,8 +94,7 @@ export const samplePackingSlipQuery = (id: number) =>
   RlOneClient.query("getSamplePackingSlip", { id }, { reactivityKeys: [specSamplesKey] });
 
 /** A spec's history: copies, moves, archiving and restoring. */
-export const specEventsQuery = (specNo: string) =>
-  RlOneClient.query("listSpecEvents", { specNo }, { reactivityKeys: [specsKey] });
+export const specEventsQuery = (specNo: string) => query("listSpecEvents", { specNo });
 
 export const cloneSpecMutation = RlOneClient.mutation("cloneSpec");
 export const moveSpecMutation = RlOneClient.mutation("moveSpec");
@@ -159,21 +142,15 @@ export const setSpecQtyBreaksMutation = RlOneClient.mutation("setSpecQtyBreaks")
 export const setSpecChargesMutation = RlOneClient.mutation("setSpecCharges");
 
 /** Pallet types, for a spec's packing. */
-export const palletTypesAtom = RlOneClient.query("listReferenceCodes", { kind: "pallet_type" });
+export const palletTypesAtom = codesQuery("pallet_type");
 
 /** A spec version's costing inputs (saved, or worked out from its design when `fresh`). */
 export const specCostingQuery = (specNo: string, versionNo: number, fresh = false) =>
-  RlOneClient.query(
-    "getSpecCosting",
-    { specNo, versionNo, ...(fresh ? { fresh } : {}) },
-    { reactivityKeys: [specsKey] },
-  );
+  query("getSpecCosting", { specNo, versionNo, ...(fresh ? { fresh } : {}) });
 export const costSpecMutation = RlOneClient.mutation("costSpec");
 
 /** Classifications (Setup > Codes), for a spec's classification. */
-export const classificationsAtom = RlOneClient.query("listReferenceCodes", {
-  kind: "classification",
-});
+export const classificationsAtom = codesQuery("classification");
 
 /** A spec's document list refetches on this key after one is added, changed or removed. */
 export const specDocumentsKey = "spec-documents";
@@ -193,9 +170,4 @@ export const sameSizeItemsAtom = (size: {
   readonly length16ths: number;
   readonly width16ths: number;
   readonly depth16ths: number;
-}) =>
-  RlOneClient.query(
-    "searchSpecsBySize",
-    { ...size, tolerance16ths: 0, limit: 50 },
-    { reactivityKeys: [specsKey] },
-  );
+}) => query("searchSpecsBySize", { ...size, tolerance16ths: 0, limit: 50 });

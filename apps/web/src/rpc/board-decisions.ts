@@ -2,7 +2,7 @@ import type { BoardDecisionStatus } from "@rl-one/domain";
 import { productionKey } from "@/rpc/production";
 import { purchasingKey } from "@/rpc/purchasing";
 import { stockKey } from "@/rpc/stock";
-import { RlOneClient } from "@/rpc-client";
+import { queriesOf, RlOneClient } from "@/rpc-client";
 
 /**
  * Board sourcing decisions (domain BoardDecision.ts): the office sends a job, the decider
@@ -14,26 +14,18 @@ export const boardDecisionsKey = "board-decisions";
 /** What a board decision's mutations refresh. */
 export const boardDecisionKeys = [boardDecisionsKey, purchasingKey, productionKey];
 
+const query = queriesOf(...boardDecisionKeys);
+
 /** The open decisions (waiting, decided, sent back), newest first. */
-export const openBoardDecisionsAtom = RlOneClient.query(
-  "listBoardDecisions",
-  {},
-  { reactivityKeys: boardDecisionKeys },
-);
+export const openBoardDecisionsAtom = query("listBoardDecisions", {});
 
 export const boardDecisionsAtom = (status: BoardDecisionStatus | "recent") =>
-  RlOneClient.query(
-    "listBoardDecisions",
-    status === "recent" ? { includeClosed: true } : { status },
-    { reactivityKeys: boardDecisionKeys },
-  );
+  query("listBoardDecisions", status === "recent" ? { includeClosed: true } : { status });
 
 /** Every decision for a job, oldest first: its history. */
-export const jobBoardDecisionsAtom = (woNo: number) =>
-  RlOneClient.query("listBoardDecisions", { woNo }, { reactivityKeys: boardDecisionKeys });
+export const jobBoardDecisionsAtom = (woNo: number) => query("listBoardDecisions", { woNo });
 
-export const boardDecisionOptionsAtom = (id: number) =>
-  RlOneClient.query("getBoardDecisionOptions", { id }, { reactivityKeys: boardDecisionKeys });
+export const boardDecisionOptionsAtom = (id: number) => query("getBoardDecisionOptions", { id });
 
 export const sendForBoardDecisionAtom = RlOneClient.mutation("sendForBoardDecision");
 export const decideBoardSourcingAtom = RlOneClient.mutation("decideBoardSourcing");

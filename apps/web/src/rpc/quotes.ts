@@ -1,7 +1,7 @@
 import type { QuoteFilter, QuoteSummary } from "@rl-one/domain";
 import { firstPageAtom } from "@/lib/paged-list";
 import { crmTasksKey } from "@/rpc/customers";
-import { RlOneClient } from "@/rpc-client";
+import { queriesOf, RlOneClient } from "@/rpc-client";
 
 /**
  * Atoms for the quote screens (docs/quoting.md). Every mutation that changes a quote passes
@@ -30,14 +30,13 @@ export const quoteListPaging = {
 /** The quotes list's first page, as the screen first asks for it (to prefetch). */
 export const quoteListFirstPage = firstPageAtom("pageQuotes", {}, quoteListPaging);
 
+const query = queriesOf(quotesKey);
+
 /** The customers and authors of every quote on file: the list's filters. */
-export const quoteFilterOptionsAtom = RlOneClient.query("listQuoteFilterOptions", undefined, {
-  reactivityKeys: [quotesKey],
-});
+export const quoteFilterOptionsAtom = query("listQuoteFilterOptions", undefined);
 
 /** Totals, counts and lost reasons over every quote a filter matches. */
-export const quoteSummaryQuery = (filter: QuoteFilter) =>
-  RlOneClient.query("summarizeQuotes", filter, { reactivityKeys: [quotesKey] });
+export const quoteSummaryQuery = (filter: QuoteFilter) => query("summarizeQuotes", filter);
 
 /** The signed-in user's quote follow-ups due by today (CRM tasks a send raised). */
 export const myQuoteFollowUpsAtom = RlOneClient.query("listMyQuoteFollowUps", undefined, {
@@ -49,11 +48,7 @@ export const myQuoteFollowUpsAtom = RlOneClient.query("listMyQuoteFollowUps", un
  * keeps the signed-in user's own (the quotes they started).
  */
 export const readyToSendQuery = (mine: boolean) =>
-  RlOneClient.query(
-    "listQuotes",
-    mine ? { readyToSend: true, mine: true } : { readyToSend: true },
-    { reactivityKeys: [quotesKey] },
-  );
+  query("listQuotes", mine ? { readyToSend: true, mine: true } : { readyToSend: true });
 
 export const quoteQuery = (quoteNo: number) =>
   RlOneClient.query("getQuote", { quoteNo }, { reactivityKeys: [quoteKey(quoteNo)] });
@@ -65,7 +60,6 @@ export const quoteTypeChangeLookup = RlOneClient.lookup("previewQuoteTypeChange"
 export const changeQuoteTypeMutation = RlOneClient.mutation("changeQuoteType");
 export const duplicateQuoteMutation = RlOneClient.mutation("duplicateQuote");
 export const deleteQuoteMutation = RlOneClient.mutation("deleteQuote");
-export const setQuoteStatusMutation = RlOneClient.mutation("setQuoteStatus");
 export const sendQuoteMutation = RlOneClient.mutation("sendQuote");
 export const emailQuoteMutation = RlOneClient.mutation("emailQuote");
 export const requoteQuoteMutation = RlOneClient.mutation("requoteQuote");

@@ -1,6 +1,6 @@
 import type { ComplaintStatus, IsoDate } from "@rl-one/domain";
 import { pagedQuery } from "@/lib/paged-list";
-import { keys as clientKeys, RlOneClient } from "@/rpc-client";
+import { editedCodesQuery, filled, RlOneClient } from "@/rpc-client";
 import { customerReturnsKey } from "./customer-returns";
 import { invoicesKey } from "./invoices";
 
@@ -23,30 +23,16 @@ export interface ComplaintFilter {
 
 /** Every complaint that matches, newest first, a page at a time. */
 export const complaintsList = (filter: ComplaintFilter) =>
-  pagedQuery(
-    "pageComplaints",
-    {
-      ...(filter.customerCode ? { customerCode: filter.customerCode } : {}),
-      ...(filter.orderNo ? { orderNo: filter.orderNo } : {}),
-      ...(filter.despatchNo ? { despatchNo: filter.despatchNo } : {}),
-      ...(filter.returnNo ? { returnNo: filter.returnNo } : {}),
-      ...(filter.status ? { status: filter.status } : {}),
-      ...(filter.reasonCode ? { reasonCode: filter.reasonCode } : {}),
-      ...(filter.raisedFrom ? { raisedFrom: filter.raisedFrom } : {}),
-      ...(filter.raisedTo ? { raisedTo: filter.raisedTo } : {}),
-    },
-    { ...keys, rowKey: (complaint) => complaint.complaintNo },
-  );
+  pagedQuery("pageComplaints", filled(filter), {
+    ...keys,
+    rowKey: (complaint) => complaint.complaintNo,
+  });
 
 export const complaintAtom = (complaintNo: number) =>
   RlOneClient.query("getComplaint", { complaintNo }, keys);
 
 /** Why customers complain (Setup > Codes, Complaint reasons). */
-export const complaintReasonsAtom = RlOneClient.query(
-  "listReferenceCodes",
-  { kind: "complaint_reason" },
-  { reactivityKeys: [clientKeys.referenceCodes] },
-);
+export const complaintReasonsAtom = editedCodesQuery("complaint_reason");
 
 export const createComplaintAtom = RlOneClient.mutation("createComplaint");
 export const updateComplaintAtom = RlOneClient.mutation("updateComplaint");

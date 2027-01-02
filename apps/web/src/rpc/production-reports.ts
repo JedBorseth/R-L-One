@@ -6,39 +6,34 @@ import type {
   RedoCostsInput,
 } from "@rl-one/domain";
 import { productionKey } from "@/rpc/production";
-import { RlOneClient } from "@/rpc-client";
+import { codesQuery, queriesOf } from "@/rpc-client";
+
+const query = queriesOf(productionKey);
 
 /**
  * The production reports (Production Report, Production Efficiency, Production Valuation).
  * Bookings refresh them: every production mutation passes `productionKey`.
  */
 export const productionReportQuery = (input: ProductionReportInput) =>
-  RlOneClient.query("productionReport", input, { reactivityKeys: [productionKey] });
+  query("productionReport", input);
 
 export const productionEfficiencyQuery = (input: ProductionEfficiencyInput) =>
-  RlOneClient.query("productionEfficiency", input, { reactivityKeys: [productionKey] });
+  query("productionEfficiency", input);
 
 export const productionValuationQuery = (input: ProductionValuationInput) =>
-  RlOneClient.query("productionValuation", input, { reactivityKeys: [productionKey] });
+  query("productionValuation", input);
 
-export const jobProfitQuery = (input: JobProfitInput) =>
-  RlOneClient.query("jobProfit", input, { reactivityKeys: [productionKey] });
+export const jobProfitQuery = (input: JobProfitInput) => query("jobProfit", input);
 
-export const redoCostsQuery = (input: RedoCostsInput) =>
-  RlOneClient.query("redoCosts", input, { reactivityKeys: [productionKey] });
+export const redoCostsQuery = (input: RedoCostsInput) => query("redoCosts", input);
 
 export const productionDowntimeQuery = (input: ProductionReportInput) =>
-  RlOneClient.query("productionDowntime", input, { reactivityKeys: [productionKey] });
+  query("productionDowntime", input);
 
 export const productionWasteQuery = (input: ProductionReportInput) =>
-  RlOneClient.query("productionWaste", input, { reactivityKeys: [productionKey] });
+  query("productionWaste", input);
 
-export const productionOeeQuery = (input: ProductionReportInput) =>
-  RlOneClient.query("productionOee", input, { reactivityKeys: [productionKey] });
+export const productionOeeQuery = (input: ProductionReportInput) => query("productionOee", input);
 
 /** Cost centres, for the efficiency report's filter. */
-export const costCentresAtom = RlOneClient.query(
-  "listReferenceCodes",
-  { kind: "cost_centre" },
-  { timeToLive: "5 minutes" },
-);
+export const costCentresAtom = codesQuery("cost_centre");

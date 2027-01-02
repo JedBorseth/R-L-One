@@ -12,7 +12,7 @@ import * as AsyncResult from "effect/reactivity/AsyncResult";
 import * as Atom from "effect/reactivity/Atom";
 import { type PagedPayload, wholeListAtom } from "@/lib/paged-list";
 import { stockKey } from "@/rpc/stock";
-import { RlOneClient } from "@/rpc-client";
+import { queriesOf, RlOneClient } from "@/rpc-client";
 
 /**
  * Queries and mutations behind the Despatch screen. A despatch takes stock off pallets and
@@ -86,35 +86,28 @@ export const noLinePalletsAtom: Atom.Atom<
   AsyncResult.AsyncResult<ReadonlyArray<OrderLinePallets>, never>
 > = Atom.make(AsyncResult.success([]));
 
+const query = queriesOf(despatchKey);
+
 /** One despatch note with its lines and delivery address. */
-export const despatchAtom = (despatchNo: number) =>
-  RlOneClient.query("getDespatch", { despatchNo }, keys);
+export const despatchAtom = (despatchNo: number) => query("getDespatch", { despatchNo });
 
 /** The newest shipped BOLs with this BOL, invoice or customer PO number in them. */
 export const bolSearchQuery = (customerCode: string | undefined, search: string) =>
-  RlOneClient.query(
-    "pageDespatches",
-    {
-      statuses: ["confirmed"],
-      ...(customerCode === undefined ? {} : { customerCode }),
-      ...(search === "" ? {} : { search }),
-      limit: 20,
-    },
-    keys,
-  );
+  query("pageDespatches", {
+    statuses: ["confirmed"],
+    ...(customerCode === undefined ? {} : { customerCode }),
+    ...(search === "" ? {} : { search }),
+    limit: 20,
+  });
 
 /** The shipped BOLs of one order. */
 export const orderBolsQuery = (orderNo: number, customerCode: string | undefined) =>
-  RlOneClient.query(
-    "pageDespatches",
-    {
-      statuses: ["confirmed"],
-      orderNo,
-      ...(customerCode === undefined ? {} : { customerCode }),
-      limit: 20,
-    },
-    keys,
-  );
+  query("pageDespatches", {
+    statuses: ["confirmed"],
+    orderNo,
+    ...(customerCode === undefined ? {} : { customerCode }),
+    limit: 20,
+  });
 
 export const createDespatchAtom = RlOneClient.mutation("createDespatch");
 
@@ -125,25 +118,18 @@ export const cancelDespatchAtom = RlOneClient.mutation("cancelDespatch");
 
 /** The customer being despatched to, as a shipper sees it: terms, instructions, addresses. */
 export const shippingCustomerAtom = (code: string) =>
-  RlOneClient.query(
-    "getShippingCustomer",
-    { customerCode: code as CustomerCode },
-    { reactivityKeys: [despatchKey], timeToLive: "1 minute" },
-  );
+  query("getShippingCustomer", { customerCode: code as CustomerCode }, { timeToLive: "1 minute" });
 
 /** What the invoice of a shipment about to be made comes to. */
 export const despatchInvoicePreviewAtom = (shipment: CreateDespatchPayload) =>
-  RlOneClient.query("previewDespatchInvoice", shipment, {
-    reactivityKeys: [despatchKey],
-    timeToLive: "1 minute",
-  });
+  query("previewDespatchInvoice", shipment, { timeToLive: "1 minute" });
 
 /** The customer's active delivery addresses, to despatch somewhere else than the order says. */
 export const despatchAddressesAtom = (code: string) =>
-  RlOneClient.query(
+  query(
     "listDeliveryAddresses",
     { customerCode: code as CustomerCode },
-    { reactivityKeys: [despatchKey], timeToLive: "1 minute" },
+    { timeToLive: "1 minute" },
   );
 
 /** Print a despatch note blind (without RL Packaging's details), or not. */
@@ -182,7 +168,7 @@ export const emailProofOfDeliveryAtom = RlOneClient.mutation("emailProofOfDelive
 
 /** A despatch's proof of delivery with its content; loaded only when someone opens it. */
 export const proofOfDeliveryAtom = (despatchNo: number) =>
-  RlOneClient.query("getProofOfDelivery", { despatchNo }, { ...keys, timeToLive: "1 minute" });
+  query("getProofOfDelivery", { despatchNo }, { timeToLive: "1 minute" });
 
 /**
  * The signed BOLs of `despatchNos` (joined with commas) as the customers may be sent them (no
@@ -213,11 +199,7 @@ export const customerProofsAtom = Atom.family((despatchNos: string) =>
 
 /** The signed receipt of a delivery record that was changed since; loaded only when opened. */
 export const pastReceiptAtom = (despatchNo: number, pastDeliveryId: number) =>
-  RlOneClient.query(
-    "getPastReceipt",
-    { despatchNo, pastDeliveryId },
-    { ...keys, timeToLive: "1 minute" },
-  );
+  query("getPastReceipt", { despatchNo, pastDeliveryId }, { timeToLive: "1 minute" });
 
 /** Open order lines planned on one trip for one customer, to despatch the trip's drops. */
 export const tripDespatchableLinesAtom = (tripNo: number, customerCode: string) =>
@@ -246,8 +228,7 @@ export const openDraftsAtom = wholeListAtom(
 );
 
 /** One draft despatch note with its lines. */
-export const draftDespatchAtom = (draftNo: number) =>
-  RlOneClient.query("getDraftDespatch", { draftNo }, keys);
+export const draftDespatchAtom = (draftNo: number) => query("getDraftDespatch", { draftNo });
 
 /** Save the despatch as a draft note: no stock moves and nothing is invoiced. */
 export const createDraftDespatchAtom = RlOneClient.mutation("createDraftDespatch");

@@ -1,5 +1,5 @@
 import { wholeListAtom } from "@/lib/paged-list";
-import { RlOneClient } from "@/rpc-client";
+import { codesQuery, RlOneClient } from "@/rpc-client";
 
 /** Mutations that pass this key refetch every supplier query. */
 export const suppliersKey = "suppliers";
@@ -32,10 +32,10 @@ export const supplierAddressesAtom = (supplierCode: string) =>
   );
 
 /** Reference codes the supplier forms offer. */
-export const currenciesAtom = RlOneClient.query("listReferenceCodes", { kind: "currency" });
-export const taxCodesAtom = RlOneClient.query("listReferenceCodes", { kind: "tax_code" });
+export const currenciesAtom = codesQuery("currency");
+export const taxCodesAtom = codesQuery("tax_code");
 /** The buyers a supplier can be given (Setup > Codes > Buyers). */
-export const buyersAtom = RlOneClient.query("listReferenceCodes", { kind: "buyer" });
+export const buyersAtom = codesQuery("buyer");
 
 export const createSupplierAtom = RlOneClient.mutation("createSupplier");
 export const updateSupplierAtom = RlOneClient.mutation("updateSupplier");

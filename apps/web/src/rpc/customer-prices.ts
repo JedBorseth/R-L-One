@@ -1,5 +1,5 @@
 import { pagedQuery, wholeListAtom } from "@/lib/paged-list";
-import { RlOneClient } from "@/rpc-client";
+import { codesQuery, filled, RlOneClient } from "@/rpc-client";
 
 /**
  * Customer price lists (Customer prices, and the Prices tab of a customer). Every query passes
@@ -18,11 +18,9 @@ interface CustomerPricesFilter {
   readonly includeInactive?: boolean;
   readonly search?: string;
 }
-const payloadOf = (input: CustomerPricesFilter) => ({
-  ...(input.customerCode ? { customerCode: input.customerCode } : {}),
-  ...(input.deliveryAddressId === undefined ? {} : { deliveryAddressId: input.deliveryAddressId }),
-  ...(input.includeInactive ? { includeInactive: true } : {}),
-  ...(input.search ? { search: input.search } : {}),
+const payloadOf = ({ deliveryAddressId, ...input }: CustomerPricesFilter) => ({
+  ...filled({ ...input, includeInactive: input.includeInactive || undefined }),
+  ...(deliveryAddressId === undefined ? {} : { deliveryAddressId }),
 });
 
 /**
@@ -42,7 +40,7 @@ export const customerPriceHistoryList = (
 ) => pagedQuery("pageCustomerPriceHistory", payloadOf(input), paging);
 
 /** Currency codes a price list can be in. */
-export const priceCurrenciesAtom = RlOneClient.query("listReferenceCodes", { kind: "currency" });
+export const priceCurrenciesAtom = codesQuery("currency");
 
 export const setCustomerPriceBandsAtom = RlOneClient.mutation("setCustomerPriceBands");
 

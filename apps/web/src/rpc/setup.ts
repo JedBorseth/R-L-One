@@ -1,5 +1,5 @@
 import type { ProposedDueDateInput } from "@rl-one/domain";
-import { RlOneClient } from "@/rpc-client";
+import { codesQuery, RlOneClient } from "@/rpc-client";
 
 /**
  * Queries and mutations behind the Setup screens for machines, flutes, the production
@@ -25,12 +25,8 @@ export const allMachinesAtom = RlOneClient.query(
   { reactivityKeys: [machinesKey] },
 );
 
-export const operationCodesAtom = RlOneClient.query("listReferenceCodes", {
-  kind: "operation_code",
-});
-export const costCentreCodesAtom = RlOneClient.query("listReferenceCodes", {
-  kind: "cost_centre",
-});
+export const operationCodesAtom = codesQuery("operation_code");
+export const costCentreCodesAtom = codesQuery("cost_centre");
 
 /** Every flute, retired ones too. */
 export const flutesAtom = RlOneClient.query(

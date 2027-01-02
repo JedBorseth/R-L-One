@@ -2,7 +2,7 @@ import { estimatingKey } from "@/rpc/estimating";
 import { salesOrdersKey } from "@/rpc/orders";
 import { quoteKey, quoteKeys, quotesKey } from "@/rpc/quotes";
 import { specsKey } from "@/rpc/specs";
-import { RlOneClient } from "@/rpc-client";
+import { codesQuery, RlOneClient } from "@/rpc-client";
 
 /**
  * Atoms for the quote workflow (docs/quoting.md: approval, lost, convert, the customer's
@@ -52,12 +52,10 @@ export const customerQuotesQuery = (customerCode: string) =>
   RlOneClient.query("listQuotes", { customerCode }, { reactivityKeys: [quotesKey] });
 
 /** Reasons a quote is lost (Setup → Codes, kind `lost_reason`). */
-export const lostReasonsAtom = RlOneClient.query("listReferenceCodes", {
-  kind: "lost_reason",
-});
+export const lostReasonsAtom = codesQuery("lost_reason");
 
 /** The inks kept in bulk (Setup → Codes, kind `ink`), suggested while naming print colours. */
-export const stockInksAtom = RlOneClient.query("listReferenceCodes", { kind: "ink" });
+export const stockInksAtom = codesQuery("ink");
 
 export const submitQuoteAtom = RlOneClient.mutation("submitQuote");
 export const withdrawQuoteAtom = RlOneClient.mutation("withdrawQuote");

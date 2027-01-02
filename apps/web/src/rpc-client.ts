@@ -1,4 +1,10 @@
-import { encodeSaidYes, RlOneRpcs, SAID_YES_HEADER, SAVE_KEY_HEADER } from "@rl-one/domain";
+import {
+  encodeSaidYes,
+  type ReferenceCodeKind,
+  RlOneRpcs,
+  SAID_YES_HEADER,
+  SAVE_KEY_HEADER,
+} from "@rl-one/domain";
 import * as Cause from "effect/Cause";
 import * as Duration from "effect/Duration";
 import * as Effect from "effect/Effect";
@@ -509,3 +515,29 @@ export const keys = {
   customers: "customers",
   referenceCodes: "referenceCodes",
 } as const;
+
+/** `RlOneClient.query` for the queries of a file that all refetch on the same keys. */
+export const queriesOf =
+  (...reactivityKeys: ReadonlyArray<string>) =>
+  <Tag extends Rpc.Tag<Rpcs>>(
+    tag: Tag,
+    payload: Rpc.PayloadConstructor<Rpc.ExtractTag<Rpcs, Tag>>,
+    options?: QueryOptions,
+  ) =>
+    RlOneClient.query(tag, payload, { reactivityKeys, ...options });
+
+/** The codes of one code table. */
+export const codesQuery = (kind: ReferenceCodeKind) =>
+  RlOneClient.query("listReferenceCodes", { kind });
+
+/** The same, refetched when a code is changed on Setup > Codes. */
+export const editedCodesQuery = (kind: ReferenceCodeKind) =>
+  RlOneClient.query("listReferenceCodes", { kind }, { reactivityKeys: [keys.referenceCodes] });
+
+type Filled<T> = { [K in keyof T]?: Exclude<T[K], undefined | null | ""> };
+
+/** The filters that were given: leaves out each that is undefined, null, "" or 0, not `false`. */
+export const filled = <T extends object>(filters: T): Filled<T> =>
+  Object.fromEntries(
+    Object.entries(filters).filter(([, value]) => value === false || Boolean(value)),
+  ) as Filled<T>;

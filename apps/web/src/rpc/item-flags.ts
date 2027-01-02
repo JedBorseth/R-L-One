@@ -1,4 +1,4 @@
-import { RlOneClient } from "@/rpc-client";
+import { queriesOf, RlOneClient } from "@/rpc-client";
 
 /**
  * Item flags (Setup > Item flags; Trello card 70): the flags, what each quote sheet type is
@@ -7,12 +7,11 @@ import { RlOneClient } from "@/rpc-client";
  */
 export const itemFlagsKey = "itemFlags";
 
-const keys = { reactivityKeys: [itemFlagsKey] };
+const query = queriesOf(itemFlagsKey);
 
-export const itemFlagsAtom = RlOneClient.query("listItemFlags", undefined, keys);
+export const itemFlagsAtom = query("listItemFlags", undefined);
 
-export const specFlagsAtom = (specNo: string) =>
-  RlOneClient.query("getSpecFlags", { specNo }, keys);
+export const specFlagsAtom = (specNo: string) => query("getSpecFlags", { specNo });
 
 export const saveItemFlagMutation = RlOneClient.mutation("saveItemFlag");
 export const deleteItemFlagMutation = RlOneClient.mutation("deleteItemFlag");

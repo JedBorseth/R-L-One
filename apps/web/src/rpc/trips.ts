@@ -5,7 +5,7 @@ import type {
   ListTripsPayload,
 } from "@rl-one/domain";
 import { wholeListAtom } from "@/lib/paged-list";
-import { RlOneClient } from "@/rpc-client";
+import { queriesOf, RlOneClient } from "@/rpc-client";
 import { customersListKey } from "./customers";
 import { despatchKey } from "./despatch";
 
@@ -22,11 +22,11 @@ export const moveRestOfTripMutation = RlOneClient.mutation("moveRestOfTrip");
 export const recordDeliveryWithoutTripMutation = RlOneClient.mutation("recordDeliveryWithoutTrip");
 export const changeDeliveryMutation = RlOneClient.mutation("changeDelivery");
 
-export const tripBoardAtom = (date: string) =>
-  RlOneClient.query("getTripBoard", { date: date as IsoDate }, { reactivityKeys: [tripsKey] });
+const query = queriesOf(tripsKey);
 
-export const tripAtom = (tripNo: number) =>
-  RlOneClient.query("getTrip", { tripNo }, { reactivityKeys: [tripsKey] });
+export const tripBoardAtom = (date: string) => query("getTripBoard", { date: date as IsoDate });
+
+export const tripAtom = (tripNo: number) => query("getTrip", { tripNo });
 
 /** Addresses with deliveries of ours to come that are not on the map. */
 export const unmappedPlacesAtom = RlOneClient.query("listUnmappedPlaces", undefined, {
@@ -50,8 +50,7 @@ export const removeTripPickupMutation = RlOneClient.mutation("removeTripPickup")
 export const tripListAtom = (input: ListTripsPayload) =>
   wholeListAtom("pageTrips", input, { reactivityKeys: [tripsKey], rowKey: (trip) => trip.tripNo });
 
-export const tripSheetAtom = (tripNo: number) =>
-  RlOneClient.query("getTripSheet", { tripNo }, { reactivityKeys: [tripsKey] });
+export const tripSheetAtom = (tripNo: number) => query("getTripSheet", { tripNo });
 
 export const deliveryScheduleAtom = (input: DeliverySchedulePayload) =>
   wholeListAtom("pageDeliverySchedule", input, {
@@ -61,14 +60,10 @@ export const deliveryScheduleAtom = (input: DeliverySchedulePayload) =>
 
 export const deliveryScheduleByDayAtom = (
   input: Parameters<typeof RlOneClient.query<"deliveryScheduleByDay">>[1],
-) =>
-  RlOneClient.query("deliveryScheduleByDay", input, {
-    reactivityKeys: [tripsKey],
-  });
+) => query("deliveryScheduleByDay", input);
 
 /** The delivery board: the schedule as lanes (docs/transport.md, "Delivery board"). */
-export const deliveryBoardAtom = (input: DeliveryBoardPayload) =>
-  RlOneClient.query("deliveryBoard", input, { reactivityKeys: [tripsKey] });
+export const deliveryBoardAtom = (input: DeliveryBoardPayload) => query("deliveryBoard", input);
 
 export const moveDeliveryCardMutation = RlOneClient.mutation("moveDeliveryCard");
 export const orderDeliveryLaneMutation = RlOneClient.mutation("orderDeliveryLane");
@@ -78,9 +73,7 @@ export const setDeliveryCardAppointmentMutation = RlOneClient.mutation(
 );
 
 /** The delivery board's tags (Trello card 78): staff keep the list themselves. */
-export const deliveryTagsAtom = RlOneClient.query("listDeliveryTags", undefined, {
-  reactivityKeys: [tripsKey],
-});
+export const deliveryTagsAtom = query("listDeliveryTags", undefined);
 export const saveDeliveryTagMutation = RlOneClient.mutation("saveDeliveryTag");
 export const deleteDeliveryTagMutation = RlOneClient.mutation("deleteDeliveryTag");
 export const saveDeliveryNoteMutation = RlOneClient.mutation("saveDeliveryNote");
