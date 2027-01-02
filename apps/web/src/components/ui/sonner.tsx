@@ -7,6 +7,7 @@ import {
 } from "lucide-react";
 import { useEffect } from "react";
 import { Toaster as Sonner, type ToasterProps, toast } from "sonner";
+import { wentBack } from "@/lib/is-that-right";
 import { useTheme } from "@/lib/theme";
 import { BOX_STOPPED, type StoppedBy, stoppedText, whenPutRight } from "@/lib/unread-number";
 
@@ -30,11 +31,12 @@ const sayWhatStopped = (event: Event) => {
 /**
  * A screen whose save was stopped at a box (`lib/pressed-button.ts`) says that it failed, and why,
  * as for any other failure. The message about the box has said it already, and goes once the box is
- * right, so the screen's own isn't shown as well.
+ * right, so the screen's own isn't shown as well. Nor is one about a save somebody went back from
+ * (`lib/is-that-right.ts`).
  */
 const sayError = toast.error;
 const saysItAgain = (text: unknown) =>
-  said !== null && typeof text === "string" && text.includes(said);
+  wentBack(text) || (said !== null && typeof text === "string" && text.includes(said));
 toast.error = (message, data) =>
   saysItAgain(message) || saysItAgain(data?.description) ? BOX_STOPPED : sayError(message, data);
 

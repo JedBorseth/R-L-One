@@ -1,6 +1,6 @@
 import { useAtomValue } from "@effect/atom-react";
 import { blanksOnSheet } from "@rl-one/domain";
-import { layoutFitsText, mostInRows } from "@rl-one/domain/quoting";
+import { layoutFitsText, type OverLayout, overLayoutDoubt } from "@rl-one/domain/quoting";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
 import { LayoutGridIcon } from "lucide-react";
 import { useState } from "react";
@@ -78,10 +78,16 @@ export const layOutOnSheet = (
  */
 export function ProductionSheetPlanner({
   sheet,
+  over,
+  partition,
   quantity,
   onApply,
 }: {
   readonly sheet: ProductionSheet;
+  /** The number out is more than the sheet gives, as saving asks about it; null when it isn't. */
+  readonly over: OverLayout | null;
+  /** The number out counts partitions or their pieces, which the blank says nothing about. */
+  readonly partition: boolean;
   /** The quantity to count sheets for at first: the first price break, else 1,000. */
   readonly quantity: number;
   readonly onApply: (layout: SheetLayout) => void;
@@ -102,10 +108,6 @@ export function ProductionSheetPlanner({
         100
       : null;
   const fits = !known || !blanks || (trimW >= 0 && trimL >= 0);
-  const most = mostInRows(
-    { w: sheet.blankWidth16ths / 16, l: sheet.blankLength16ths / 16 },
-    { w: sheet.sheetDeckle16ths / 16, l: sheet.sheetChop16ths / 16 },
-  );
   const count = Math.max(0, Math.round(Number(qty) || 0));
   const sheets = Math.ceil(count / up);
 
@@ -139,7 +141,7 @@ export function ProductionSheetPlanner({
           <Figure label="Number up">
             {up} ({sheet.numberOutDeckle} across × {sheet.numberOutChop} along)
           </Figure>
-          {blanks && fits && (
+          {blanks && fits && !partition && (
             <>
               <Figure label="Trim">
                 {formatSixteenths(trimW)} width · {formatSixteenths(trimL)} length
@@ -147,12 +149,17 @@ export function ProductionSheetPlanner({
               <Figure label="Waste">{(wastePct ?? 0).toFixed(1)}% of the sheet</Figure>
             </>
           )}
-          {!fits && (
+          {partition && over && (
+            <p role="alert" className="text-destructive">
+              {overLayoutDoubt(over)}
+            </p>
+          )}
+          {!partition && !fits && (
             <p role="alert" className="text-destructive">
               The blanks do not fit: {sheet.numberOutDeckle} × {sheet.numberOutChop} blanks need{" "}
               {formatSixteenths(sheet.blankWidth16ths * sheet.numberOutDeckle)} ×{" "}
               {formatSixteenths(sheet.blankLength16ths * sheet.numberOutChop)}.
-              {up > most && ` ${layoutFitsText({ fits: most })}.`}
+              {over && ` ${layoutFitsText(over)}.`}
             </p>
           )}
         </dl>

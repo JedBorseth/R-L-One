@@ -1,5 +1,6 @@
 import { AlertCircleIcon } from "lucide-react";
 import { useLayoutEffect, useRef, useState } from "react";
+import { wentBack } from "@/lib/is-that-right";
 import { cn } from "@/lib/utils";
 
 /** The form or dialog a refusal is about; outside one, the smallest part of the page with a box. */
@@ -87,7 +88,8 @@ export const watchEdits = (area: Element, onEdit: () => void, onSave: () => void
  * Why a form could not be saved, shown by its buttons. Every form shows its refusals with this:
  * one goes as soon as the form is edited, since it is about what was there before, and comes back
  * if the next save is refused too. Each time it scrolls itself and the buttons into view: on a long
- * form it can be past what shows, and the save would seem to do nothing.
+ * form it can be past what shows, and the save would seem to do nothing. A save somebody went back
+ * from, to change a number, was not refused: nothing is said.
  */
 export function Refusal({
   message,
@@ -121,7 +123,7 @@ export function Refusal({
       },
     );
   }, [message]);
-  const shown = Boolean(message) && !(edited && about === message);
+  const shown = Boolean(message) && !wentBack(message) && !(edited && about === message);
   // On each save too: one refused in the same words changes nothing else here.
   useLayoutEffect(() => {
     if (shown && note.current) showWithButtons(note.current);

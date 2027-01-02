@@ -34,7 +34,7 @@ import {
   toConfirmIf,
   toolingStatusIf,
 } from "../one-time.ts";
-import { fitsInRows, overLayout } from "../over-layout.ts";
+import { fitsInRows, overDie, overLayout } from "../over-layout.ts";
 import { outsideWorkPart, priceExtraLabel } from "../price-extras.ts";
 import type {
   BaseInputs,
@@ -501,17 +501,12 @@ export const customSuggestBlank = (
   return { w: ceil16(w), l: ceil16(l) };
 };
 
-/** Blanks that fit on a sheet, either way round (simple grid). */
+/** Blanks that fit on a sheet, by the rule the outs typed are held to (`over-layout.ts`). */
 export const customOutsOnSheet = (
   blank: { readonly w: number; readonly l: number } | null,
   sheetW: number,
   sheetL: number,
-): number => {
-  if (!blank || !(blank.w > 0) || !(blank.l > 0)) return 0;
-  const a = Math.floor(sheetW / blank.w) * Math.floor(sheetL / blank.l);
-  const b = Math.floor(sheetW / blank.l) * Math.floor(sheetL / blank.w);
-  return Math.max(a, b);
-};
+): number => (blank && fitsInRows(blank, { w: sheetW, l: sheetL })) ?? 0;
 
 // ---------------------------------------------------------------------------------------
 // Normalize
@@ -578,19 +573,30 @@ export const withCustomDie = <I extends Pick<CustomInputs, "style" | "dieRef" | 
   };
 };
 
-/** The outs typed on the first line above what its sheet gives of the quote's blank. */
+/** The blank the box's size makes as it is now, whatever blank the quote was last given. */
+export const customBlankNow = (I: Pick<CustomInputs, "style" | "dims" | "board">) =>
+  customSuggestBlank(I.style, I.dims, I.board[0]?.board?.flute ?? "C");
+
+/**
+ * The outs on the first line above what its sheet gives of the blank on the screen: the piece its
+ * die cuts, else the one the box's size makes. A quote that shows neither is held to nothing.
+ */
 export const customOverLayout = (I: CustomInputs): ReadonlyArray<OverLayout> => {
   const line = I.board[0];
-  if (!line || !I.blank) return [];
+  if (!line) return [];
   const die = customDieLayout(I);
-  const on = (lay: DieSheetLayout | CustomBoardLine) => ({ w: lay.sheetW, l: lay.sheetL });
-  // A die that goes on its sheet cuts what it says: its pieces may nest.
-  if (die && dieGoesOn(die, die.sheetW, die.sheetL)) return [];
+  if (die && I.blank) {
+    const sheet = { w: die.sheetW, l: die.sheetL };
+    return dieGoesOn(die, sheet.w, sheet.l)
+      ? overDie("board.0", "blanks", die.out, I.blank, sheet)
+      : overLayout("board.0", "blanks", die.out, fitsInRows(I.blank, sheet));
+  }
+  const blank = customDieCut(I) ? null : customBlankNow(I);
   return overLayout(
     "board.0",
     "blanks",
-    die?.out ?? line.outs,
-    fitsInRows(I.blank, on(die ?? line)),
+    line.outs,
+    blank && fitsInRows(blank, { w: line.sheetW, l: line.sheetL }),
   );
 };
 

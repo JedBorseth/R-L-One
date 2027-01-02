@@ -8,6 +8,8 @@ export interface Question {
 }
 
 let waiting: ReadonlyArray<Question> = [];
+/** What somebody went back to change. */
+const goneBackOn = new Set<string>();
 const listeners = new Set<() => void>();
 const set = (next: ReadonlyArray<Question>) => {
   waiting = next;
@@ -29,6 +31,13 @@ export function onQuestion(listener: () => void): () => void {
   };
 }
 
+/**
+ * Whether a message is a screen saying that its save failed only because somebody chose "Go back
+ * and change it": nothing went wrong, and they know why it wasn't saved.
+ */
+export const wentBack = (message: unknown): boolean =>
+  typeof message === "string" && [...goneBackOn].some((question) => message.includes(question));
+
 /** Asks `text` over the page, one question at a time. False when no page is there to ask it. */
 export function askIsThatRight(text: string): Promise<boolean> {
   if (listeners.size === 0) return Promise.resolve(false);
@@ -37,6 +46,7 @@ export function askIsThatRight(text: string): Promise<boolean> {
       text,
       answer: (yes) => {
         set(waiting.filter((other) => other !== question));
+        if (!yes) goneBackOn.add(text);
         resolve(yes);
       },
     };

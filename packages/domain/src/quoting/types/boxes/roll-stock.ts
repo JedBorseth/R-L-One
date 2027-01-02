@@ -79,6 +79,39 @@ export interface PadRollLayout {
 const r3 = (v: number) => Math.round(v * 1000) / 1000;
 const EPS = 1e-9;
 
+/** Pads in rows of `p` inches along a span, with the die's trim off it and the gap between them. */
+const padsAlong = (span: number, p: number, trim: number, gap: number) =>
+  Math.max(0, Math.floor((span - trim + gap) / (p + gap) + EPS));
+
+/** The most pads a die can cut from one sheet of any of the widths; 0 when none fits. */
+export const mostPadsOnRoll = (
+  pad: { readonly w: number; readonly l: number },
+  on: Pick<PadRollRoom, "widths" | "maxL" | "trim" | "gutter">,
+): number => {
+  if (!(pad.w > 0 && pad.l > 0)) return 0;
+  const fit = (span: number, p: number) =>
+    padsAlong(span, p, Math.max(0, on.trim), Math.max(0, on.gutter));
+  return Math.max(
+    0,
+    ...on.widths.flatMap((rollW) => [
+      fit(rollW, pad.w) * fit(on.maxL, pad.l),
+      fit(rollW, pad.l) * fit(on.maxL, pad.w),
+    ]),
+  );
+};
+
+/** What the pads are cut within. */
+export interface PadRollRoom {
+  readonly widths: ReadonlyArray<number>;
+  /** Longest sheet the roll is cut to, inches. */
+  readonly maxL: number;
+  readonly dieCut: boolean;
+  readonly numberOut: number | null;
+  /** Trim round a die, both sides together, and the gap between its pads. */
+  readonly trim: number;
+  readonly gutter: number;
+}
+
 /**
  * The layout that takes least roll a pad, trying each width with the pad each way round; on a tie
  * the one with most pads a cut, then the narrower roll, then the pad not turned. Null when the
@@ -86,22 +119,12 @@ const EPS = 1e-9;
  */
 export const padRollLayout = (
   pad: { readonly w: number; readonly l: number },
-  on: {
-    readonly widths: ReadonlyArray<number>;
-    /** Longest sheet the roll is cut to, inches. */
-    readonly maxL: number;
-    readonly dieCut: boolean;
-    readonly numberOut: number | null;
-    /** Trim round a die, both sides together, and the gap between its pads. */
-    readonly trim: number;
-    readonly gutter: number;
-  },
+  on: PadRollRoom,
 ): PadRollLayout | null => {
   if (!(pad.w > 0 && pad.l > 0)) return null;
   const trim = on.dieCut ? Math.max(0, on.trim) : 0;
   const gap = on.dieCut ? Math.max(0, on.gutter) : 0;
-  const fit = (span: number, p: number) =>
-    Math.max(0, Math.floor((span - trim + gap) / (p + gap) + EPS));
+  const fit = (span: number, p: number) => padsAlong(span, p, trim, gap);
   const span = (n: number, p: number) => r3(n * p + (n - 1) * gap);
   let best: PadRollLayout | null = null;
   const area = (x: PadRollLayout) => (x.rollW * x.cutL) / x.out;
