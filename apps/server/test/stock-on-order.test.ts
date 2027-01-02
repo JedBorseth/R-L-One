@@ -74,7 +74,7 @@ const boardPo = (
     const dueIn = options.dueIn === undefined ? 7 : options.dueIn;
     const po = yield* rpc.createPurchaseOrder({
       type: "board",
-      supplierCode: job.supplierCode as never,
+      supplierCode: job.supplierCode,
       lines: [
         {
           partId: options.partId ?? job.boardPartId,
@@ -184,7 +184,7 @@ suite("stock on order", (it) => {
     // A non-stocked sundry for the job (tooling, an expense): nothing arrives in stock.
     const sundry = yield* rpc.createPurchaseOrder({
       type: "sundry",
-      supplierCode: job.supplierCode as never,
+      supplierCode: job.supplierCode,
       lines: [{ description: "ZZ tape", quantity: 5, price: 1, worksOrderNo: job.woNo }],
     });
     expect((yield* look(sundry.poNo)).line).toBeUndefined();
@@ -212,7 +212,7 @@ suite("stock on order", (it) => {
     `);
     const whole = yield* rpc.createPurchaseOrder({
       type: "back_to_back",
-      supplierCode: job.supplierCode as never,
+      supplierCode: job.supplierCode,
       salesOrderNo: orderNo,
       lines: [{ partId, quantity: 500, price: 1, salesOrderLineId: soLine }],
     });
@@ -285,7 +285,7 @@ suite("stock on order", (it) => {
     const po = yield* rpc.createPurchaseOrder({
       type: "sundry",
       category: "bought_in",
-      supplierCode: job.supplierCode as never,
+      supplierCode: job.supplierCode,
       lines: [
         {
           partId: other.partId,

@@ -147,7 +147,7 @@ suite("tooling repairs", (it) => {
 
     const po = yield* rpc.createPurchaseOrder({
       type: "tooling",
-      supplierCode: supplier as never,
+      supplierCode: supplier,
       lines: [
         {
           quantity: 1,
@@ -195,7 +195,7 @@ suite("tooling repairs", (it) => {
     yield* rpc
       .createPurchaseOrder({
         type: "tooling",
-        supplierCode: supplier as never,
+        supplierCode: supplier,
         lines: [{ quantity: 1, tooling: { kind: "die", repair: true, number: zz("D") } }],
       })
       .pipe(refusedAs("ValidationFailed"));

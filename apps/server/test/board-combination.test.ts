@@ -68,7 +68,7 @@ const setup = (combination: BoardCombination | null, own?: BoardCombination) =>
       WHERE id = ${specVersionId}
     `;
     if (own !== undefined) {
-      yield* rpc.updateSpecVersion({ specNo: specNo as never, boardCombination: own });
+      yield* rpc.updateSpecVersion({ specNo, boardCombination: own });
       yield* sql`UPDATE spec_versions SET status = 'approved' WHERE id = ${specVersionId}`;
     }
     const partId = yield* fixtures.finishedPart(specVersionId, customerCode);
@@ -121,25 +121,25 @@ suite("linerboard combinations", (it) => {
 
   it("shows an item the grade's combination, and carries its own to new versions and copies", function* () {
     const s = yield* setup(gradeCombination);
-    const before = yield* rpc.getSpec({ specNo: s.specNo as never });
+    const before = yield* rpc.getSpec({ specNo: s.specNo });
     expect(before.boardCombination).toBeNull();
     expect(before.gradeBoardCombination?.plies[0]?.weightLbs).toBe(42);
     const raised = yield* rpc.raiseSpecVersion({
-      specNo: s.specNo as never,
+      specNo: s.specNo,
       versionReason: "Customer change",
     });
     expect(raised).toMatchObject({ versionNo: 2, boardCombination: null });
     const own = yield* rpc.updateSpecVersion({
-      specNo: s.specNo as never,
+      specNo: s.specNo,
       boardCombination: itemCombination,
     });
     expect(own.boardCombination).toEqual(itemCombination);
     const third = yield* rpc.raiseSpecVersion({
-      specNo: s.specNo as never,
+      specNo: s.specNo,
       versionReason: "Reprint",
     });
     expect(third.boardCombination).toEqual(itemCombination);
-    const copy = yield* rpc.cloneSpec({ specNo: s.specNo as never });
+    const copy = yield* rpc.cloneSpec({ specNo: s.specNo });
     expect(copy.boardCombination).toEqual(itemCombination);
   });
 

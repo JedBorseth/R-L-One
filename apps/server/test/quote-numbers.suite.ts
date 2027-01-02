@@ -23,7 +23,7 @@ const quoting = (options: { minimum?: number; rates?: Readonly<Record<string, ob
       },
     });
     for (const [ratesKey, value] of Object.entries(options.rates ?? {})) {
-      yield* rpc.setQuotingRates({ ratesKey, value: value as never });
+      yield* rpc.setQuotingRates({ ratesKey, value });
     }
   });
 
@@ -38,7 +38,7 @@ const quoted = (
       title: `ZZ ${zz()}`,
     });
     return yield* saveQuote(quoteNo, {
-      inputs: inputs(defaults as Record<string, unknown>) as never,
+      inputs: inputs(defaults as Record<string, unknown>),
       priceOverrides,
     });
   });

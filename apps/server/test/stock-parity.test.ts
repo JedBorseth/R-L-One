@@ -331,7 +331,7 @@ suite("stock parity", (it) => {
     // WHSE holds three lines (sheets of two: 2 + 1) and the bay one: three sheets.
     const take = yield* rpc.createStocktake({
       scope: "finished",
-      customerCode: customer as never,
+      customerCode: customer,
       linesPerSheet: 2,
     });
     expect(take).toMatchObject({ lineCount: 4, sheets: 3, linesPerSheet: 2 });
@@ -345,7 +345,7 @@ suite("stock parity", (it) => {
     // Without a size, each location is one sheet.
     const whole = yield* rpc.createStocktake({
       scope: "finished",
-      customerCode: customer as never,
+      customerCode: customer,
     });
     expect(whole).toMatchObject({ sheets: 2, linesPerSheet: null });
     yield* rpc.cancelStocktake({ id: whole.id });

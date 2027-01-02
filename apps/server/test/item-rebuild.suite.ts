@@ -49,7 +49,7 @@ const oldDieCut = Effect.gen(function* () {
     WHERE id = ${item.specVersionId}
   `;
   const { line } = yield* rpc.createOrderFromSpec({
-    specNo: item.specNo as never,
+    specNo: item.specNo,
     quantity: 1000,
     dueOn: "2030-01-15" as never,
   });
@@ -61,7 +61,7 @@ const oldDieCut = Effect.gen(function* () {
   `;
   return {
     ...item,
-    specNo: item.specNo as never,
+    specNo: item.specNo,
     woNo: line.worksOrderNo!,
     rotary,
     guillotine,
@@ -206,7 +206,7 @@ export const itemRebuildSuite = () =>
       const board = yield* material(`${grade} C`, [mill]);
       const customerCode = yield* fixtures.customer();
       const { specNo: made, specVersionId } = yield* fixtures.spec(customerCode);
-      const specNo = made as never;
+      const specNo = made;
       // One small square, one out of a sheet: a job for 1,000 asks for 1,000 small squares.
       yield* sql`
           UPDATE spec_versions SET
@@ -333,7 +333,7 @@ export const itemRebuildSuite = () =>
             RETURNING id
           `);
         const { specNo: made, specVersionId } = yield* fixtures.spec(customerCode);
-        const specNo = made as never;
+        const specNo = made;
         yield* sql`
             UPDATE spec_versions SET
               description = 'ZZ old item', style_id = ${styleId}, joint = 'internal',
@@ -420,11 +420,11 @@ export const itemRebuildSuite = () =>
     test("an item that is archived or bought in is not rebuilt, and one is not moved to another customer", function* () {
       const customerCode = yield* fixtures.customer();
       const bought = yield* fixtures.spec(customerCode, { boughtIn: true });
-      const about = yield* rpc.getItemRebuild({ specNo: bought.specNo as never });
+      const about = yield* rpc.getItemRebuild({ specNo: bought.specNo });
       expect(about.refusal).toContain("bought in");
       const refused = yield* rpc
         .startItemRebuild({
-          specNo: bought.specNo as never,
+          specNo: bought.specNo,
           versionNo: 1,
           quoteType: "custom",
         })
@@ -433,11 +433,11 @@ export const itemRebuildSuite = () =>
 
       const item = yield* fixtures.spec(customerCode);
       const quote = yield* rpc.startItemRebuild({
-        specNo: item.specNo as never,
+        specNo: item.specNo,
         versionNo: 1,
         quoteType: "slotted",
       });
       const other = yield* fixtures.customer(zz("C"));
-      yield* saveQuote(quote, { customerCode: other as never }).pipe(refusedAs("ValidationFailed"));
+      yield* saveQuote(quote, { customerCode: other }).pipe(refusedAs("ValidationFailed"));
     }, 60_000);
   });

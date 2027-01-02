@@ -161,7 +161,7 @@ suite("supplier price requests", (it) => {
       supplierCode,
       items: [
         { specNo: made.specNo, breaks: [{ quantity: 500 }] },
-        { specNo: bought.specNo, breaks: [{ quantity: 5000, priceUnitCode: "THO" as never }] },
+        { specNo: bought.specNo, breaks: [{ quantity: 5000, priceUnitCode: "THO" }] },
         { description: "ZZ steel rule die", breaks: [{ quantity: 1 }] },
       ],
     });

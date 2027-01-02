@@ -544,7 +544,7 @@ suite("board sourcing decisions", (it) => {
       rpc
         .productionPlan({
           dueTo: addDays(businessDate(), 60) as IsoDate,
-          customerCode: s.customerCode as never,
+          customerCode: s.customerCode,
         })
         .pipe(Effect.map((rows) => rows.find((r) => r.woNo === woNo)?.board));
     expect(yield* board(s.woNo)).toMatchObject({ stockQty: 400, promisedQty: 0, inStock: true });

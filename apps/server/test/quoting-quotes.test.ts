@@ -402,7 +402,7 @@ const customerWithLetters = (code: string, name = "Test Customer") =>
   Effect.gen(function* () {
     const customerCode = yield* fixtures.customer(undefined, { name });
     const saved = yield* rpc.updateCustomer({
-      code: customerCode as never,
+      code: customerCode,
       itemPrefix: code.toLowerCase(),
     });
     expect(saved.itemPrefix).toBe(code);
@@ -937,7 +937,7 @@ layer(TestLayer)("quote RPCs", (it) => {
     // Saving a new size moves the quote; a lost quote is still found.
     yield* saveQuote(near, { inputs: { L: 20, W: 6, D: 3, msfOverride: 100 } });
     yield* markQuote(exact, "sent");
-    yield* markQuote(exact, "lost", { lostReasonCode: "PRICE" as never });
+    yield* markQuote(exact, "lost", { lostReasonCode: "PRICE" });
     expect((yield* rpc.searchQuotesBySize(at)).map((m) => [m.quoteNo, m.status])).toEqual([
       [exact.quoteNo, "lost"],
     ]);
@@ -1183,10 +1183,10 @@ layer(TestLayer)("quote RPCs", (it) => {
       rpc
         .pageQuotes({ search: tag, ...input })
         .pipe(Effect.map((p) => p.rows.map((q) => q.quoteNo).sort()));
-    expect(yield* page({ repCodes: [repCode as never] })).toEqual(
+    expect(yield* page({ repCodes: [repCode] })).toEqual(
       [old.quoteNo, fresh.quoteNo, lost.quoteNo].sort(),
     );
-    expect(yield* page({ repCodes: [""] as never })).toEqual([elsewhere.quoteNo]);
+    expect(yield* page({ repCodes: [""] })).toEqual([elsewhere.quoteNo]);
     // An old lost quote is over, not expired.
     expect(yield* page({ expired: true })).toEqual([old.quoteNo]);
     const options = yield* rpc.listQuoteFilterOptions();
@@ -1383,7 +1383,7 @@ layer(TestLayer)("quote RPCs", (it) => {
     });
 
     // New letters for the customer: its drafts take them at once, the others keep theirs.
-    yield* rpc.updateCustomer({ code: ca as never, itemPrefix: c! });
+    yield* rpc.updateCustomer({ code: ca, itemPrefix: c! });
     const refOf = (quoteNo: number) => Effect.map(rpc.getQuote({ quoteNo }), (q) => q.reference);
     expect(yield* refOf(draftA.quoteNo)).toBe(`${c}1001`);
     for (const q of [sent, won, lost, old]) expect(yield* refOf(q.quoteNo)).toBe(q.reference);
@@ -1401,19 +1401,19 @@ layer(TestLayer)("quote RPCs", (it) => {
 
     for (const bad of ["A", "ABCDEF", "A1C", "XXX", "xxx", "ÉTÉ"]) {
       yield* rpc
-        .updateCustomer({ code: other as never, itemPrefix: bad })
+        .updateCustomer({ code: other, itemPrefix: bad })
         .pipe(refusedAs("ValidationFailed"));
     }
     yield* rpc
-      .updateCustomer({ code: other as never, itemPrefix: ` ${a!.toLowerCase()} ` })
+      .updateCustomer({ code: other, itemPrefix: ` ${a!.toLowerCase()} ` })
       .pipe(refusedAs("ItemPrefixTaken", { itemPrefix: a, customerCode: ca }));
 
     // Letters on a customer's sent quotes stay theirs after the customer takes new letters.
     const sent = yield* newQuote("custom", { customerCode: ca });
     yield* markQuote(sent, "sent");
-    yield* rpc.updateCustomer({ code: ca as never, itemPrefix: c! });
+    yield* rpc.updateCustomer({ code: ca, itemPrefix: c! });
     yield* rpc
-      .updateCustomer({ code: other as never, itemPrefix: a! })
+      .updateCustomer({ code: other, itemPrefix: a! })
       .pipe(refusedAs("ItemPrefixTaken", { customerCode: ca }));
 
     // A customer may keep its own letters, and clear them.
@@ -1422,7 +1422,7 @@ layer(TestLayer)("quote RPCs", (it) => {
       ["", null],
       [null, null],
     ] as const) {
-      const customer = yield* rpc.updateCustomer({ code: ca as never, itemPrefix: typed });
+      const customer = yield* rpc.updateCustomer({ code: ca, itemPrefix: typed });
       expect(customer.itemPrefix).toBe(saved);
     }
 
@@ -1445,7 +1445,7 @@ layer(TestLayer)("quote RPCs", (it) => {
     const lettersOf = (code: string) =>
       Effect.map(rpc.getCustomer({ code: code as never }), (c) => c.itemPrefix);
 
-    const preview = yield* rpc.suggestItemPrefix({ code: cust as never });
+    const preview = yield* rpc.suggestItemPrefix({ code: cust });
     // A preview keeps nothing.
     expect(yield* lettersOf(cust)).toBe(null);
 
@@ -1454,7 +1454,7 @@ layer(TestLayer)("quote RPCs", (it) => {
     expect(yield* lettersOf(cust)).toBe(preview);
 
     // Another customer of the same name never gets the same letters.
-    const otherLetters = yield* rpc.suggestItemPrefix({ code: other as never });
+    const otherLetters = yield* rpc.suggestItemPrefix({ code: other });
     expect(otherLetters).not.toBe(preview);
     const otherQuote = yield* newQuote("custom", { customerCode: other });
     expect(otherQuote.reference).toBe(`${otherLetters}1000`);
@@ -1466,9 +1466,9 @@ layer(TestLayer)("quote RPCs", (it) => {
     const [letters] = yield* freeLetters(1);
     const first = yield* fixtures.customer(`${letters}001`, { name: "ZZ Widgets" });
     const second = yield* fixtures.customer(`${letters}002`, { name: "ZZ Widgets" });
-    expect(yield* rpc.suggestItemPrefix({ code: first as never })).toBe(letters);
-    yield* rpc.updateCustomer({ code: first as never, itemPrefix: letters! });
-    expect(yield* rpc.suggestItemPrefix({ code: second as never })).not.toBe(letters);
+    expect(yield* rpc.suggestItemPrefix({ code: first })).toBe(letters);
+    yield* rpc.updateCustomer({ code: first, itemPrefix: letters! });
+    expect(yield* rpc.suggestItemPrefix({ code: second })).not.toBe(letters);
   });
 
   test("duplicates a quote, optionally for another customer", function* () {
@@ -2405,7 +2405,7 @@ layer(TestLayer)("quote RPCs", (it) => {
     }),
   )("records a quote given by hand, and one only marked sent, as every other send", function* () {
     const customerCode = yield* fixtures.customer(undefined, { name: "ZZ Prospect" });
-    const code = customerCode as never;
+    const code = customerCode;
     yield* rpc.updateCustomer({ code, pipelineStage: "lead" });
     const byHand = yield* newQuote("custom", { customerCode });
 
@@ -2936,7 +2936,7 @@ layer(TestLayer)("quote RPCs", (it) => {
     }),
   )("raises one follow-up task per sent quote and closes it when won or lost", function* () {
     const customerCode = yield* fixtures.customer();
-    const tasksFor = () => rpc.listCrmTasks({ customerCode: customerCode as never, status: "all" });
+    const tasksFor = () => rpc.listCrmTasks({ customerCode: customerCode, status: "all" });
 
     const quote = yield* newQuote("custom", { customerCode });
     yield* saveQuote(quote, { title: "ZZ mailers" });
@@ -3000,7 +3000,7 @@ layer(TestLayer)("quote RPCs", (it) => {
         const quote = yield* newQuote("custom", { customerCode });
         yield* sendQuote(quote, []);
         const [task] = yield* rpc.listCrmTasks({
-          customerCode: customerCode as never,
+          customerCode,
           status: "all",
         });
         expect(task?.taskTypeCode).toBe(code);
@@ -3010,7 +3010,7 @@ layer(TestLayer)("quote RPCs", (it) => {
         const other = yield* newQuote("custom", { customerCode });
         yield* sendQuote(other, []);
         const tasks = yield* rpc.listCrmTasks({
-          customerCode: customerCode as never,
+          customerCode,
           status: "all",
         });
         expect(tasks.find((t) => t.quoteNo === other.quoteNo)?.taskTypeCode).toBe("T1");
@@ -3085,8 +3085,8 @@ layer(TestLayer)("quote RPCs", (it) => {
     const first = yield* staff("ZZ First Rep");
     const next = yield* staff("ZZ Next Rep");
     const customerCode = yield* fixtures.customer();
-    const code = customerCode as never;
-    yield* rpc.updateCustomer({ code, repCode: first.repCode as never });
+    const code = customerCode;
+    yield* rpc.updateCustomer({ code, repCode: first.repCode });
 
     const quote = yield* newQuote("custom", { customerCode });
     expect(quote.author).toMatchObject({ name: testUser.name, email: testUser.email });
@@ -3107,19 +3107,19 @@ layer(TestLayer)("quote RPCs", (it) => {
     const add = (assignedTo: string) =>
       rpc.createCrmTask({
         customerCode: code,
-        taskTypeCode: taskType!.code as never,
+        taskTypeCode: taskType!.code,
         dueOn: "2027-01-10" as IsoDate,
-        assignedTo: assignedTo as never,
+        assignedTo,
       });
     const visit = yield* add(first.email);
     const other = yield* add(testUser.email);
     const holders = Effect.map(rpc.listCrmTasks({ customerCode: code }), (tasks) =>
       Object.fromEntries(tasks.map((t) => [t.id, t.assignedTo])),
     );
-    yield* rpc.updateCustomer({ code, repCode: next.repCode as never });
+    yield* rpc.updateCustomer({ code, repCode: next.repCode });
     expect((yield* holders)[visit.id]).toBe(first.email);
-    yield* rpc.updateCustomer({ code, repCode: first.repCode as never });
-    yield* rpc.updateCustomer({ code, repCode: next.repCode as never, moveFollowUps: true });
+    yield* rpc.updateCustomer({ code, repCode: first.repCode });
+    yield* rpc.updateCustomer({ code, repCode: next.repCode, moveFollowUps: true });
     // The quote's follow-up and what the old rep held; not somebody else's task.
     expect(yield* holders).toEqual({
       [sent.followUp!.taskId]: next.email,
@@ -3130,7 +3130,7 @@ layer(TestLayer)("quote RPCs", (it) => {
     // Nobody is the rep it goes to: refused, and the account keeps the rep it had.
     const nobody = yield* fixtures.referenceCode("rep", zz("R"));
     yield* rpc
-      .updateCustomer({ code, repCode: nobody as never, moveFollowUps: true })
+      .updateCustomer({ code, repCode: nobody, moveFollowUps: true })
       .pipe(refusedAs("ValidationFailed"));
     expect((yield* rpc.getCustomer({ code })).repCode).toBe(next.repCode);
   });
@@ -3156,7 +3156,7 @@ layer(TestLayer)("quote RPCs", (it) => {
       ...task,
       completionNote: "ZZ went elsewhere",
       quoteStatus: "lost",
-      lostReasonCode: "PRICE" as never,
+      lostReasonCode: "PRICE",
     });
     expect(done).toMatchObject({ quoteStatus: "lost", specStatus: null });
     // The task keeps what was typed on it.
@@ -3169,12 +3169,12 @@ layer(TestLayer)("quote RPCs", (it) => {
 
     // A task about no quote has none to lose.
     const plain = yield* rpc.createCrmTask({
-      customerCode: customerCode as never,
-      taskTypeCode: "T1" as never,
+      customerCode,
+      taskTypeCode: "T1",
       dueOn: "2027-01-10" as IsoDate,
     });
     yield* rpc
-      .completeCrmTask({ id: plain.id, quoteStatus: "lost", lostReasonCode: "PRICE" as never })
+      .completeCrmTask({ id: plain.id, quoteStatus: "lost", lostReasonCode: "PRICE" })
       .pipe(refusedAs("ValidationFailed"));
   });
 
@@ -3319,7 +3319,7 @@ layer(TestLayer)("quote RPCs", (it) => {
     const today = (yield* sql<{ today: string }>`SELECT current_date::text AS today`)[0]!.today;
     const tasksFor = () =>
       rpc
-        .listCrmTasks({ customerCode: customerCode as never, status: "all" })
+        .listCrmTasks({ customerCode: customerCode, status: "all" })
         .pipe(Effect.map((tasks) => [...tasks].sort((a, b) => a.id - b.id)));
 
     const quote = yield* newQuote("custom", { customerCode });
@@ -3399,7 +3399,7 @@ layer(TestLayer)("quote RPCs", (it) => {
       const customerCode = yield* fixtures.customer();
       const ready = () =>
         rpc
-          .listQuotes({ readyToSend: true, customerCode: customerCode as never })
+          .listQuotes({ readyToSend: true, customerCode })
           .pipe(Effect.map((qs) => qs.map((q) => q.quoteNo)));
       const priced = yield* newQuote("custom", { customerCode });
       const { quoteNo } = priced;
@@ -3416,7 +3416,7 @@ layer(TestLayer)("quote RPCs", (it) => {
     function* () {
       const customerCode = yield* fixtures.customer();
       const ready = () =>
-        rpc.listQuotes({ readyToSend: true, customerCode: customerCode as never }).pipe(
+        rpc.listQuotes({ readyToSend: true, customerCode }).pipe(
           as(rep),
           Effect.map((qs) => qs.map((q) => q.quoteNo)),
         );

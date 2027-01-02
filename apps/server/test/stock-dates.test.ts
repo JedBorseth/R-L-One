@@ -73,7 +73,7 @@ suite("stock value by the date on the paperwork (B-2)", (it) => {
       });
     const ship = (palletId: number, despatchDate: IsoDate) =>
       rpc.createDespatch({
-        customerCode: customerCode as never,
+        customerCode,
         despatchDate,
         lines: [
           {

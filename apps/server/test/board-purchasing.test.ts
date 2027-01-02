@@ -319,7 +319,7 @@ suite("job board proposals", (it) => {
     ) =>
       rpc.saveBoardSupplierRule({
         materialId,
-        supplierCode: supplierCode as never,
+        supplierCode,
         ...anySize,
         ...sizes,
         notes: "",

@@ -194,12 +194,12 @@ layer(testLayer(Layer.mergeAll(RpcHandlers, SupplierRequestNotices.layer)), { ti
       const type = zz("K");
       yield* rpc.upsertReferenceCode({
         kind: "classification",
-        code: type as never,
+        code: type,
         description: "ZZ distributor",
         attributes: { marginFromPct: 20, marginToPct: 40 },
       });
       const margin = (quoteType: "slotted" | null, marginPct: number) => ({
-        classificationCode: type as never,
+        classificationCode: type,
         quoteType,
         marginPct,
       });

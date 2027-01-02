@@ -51,7 +51,7 @@ suite("tooling CAD revisions", (it) => {
     // The die PO starts with what the item knows: number up and die size.
     const po = yield* rpc.createPurchaseOrder({
       type: "tooling",
-      supplierCode: supplier as never,
+      supplierCode: supplier,
       lines: [{ quantity: 1, tooling: { kind: "die", specNos: [spec.specNo] } }],
     });
     const line = po.lines[0]!;
@@ -150,7 +150,7 @@ suite("tooling CAD revisions", (it) => {
     const supplier = yield* fixtures.supplier();
     const po = yield* rpc.createPurchaseOrder({
       type: "tooling",
-      supplierCode: supplier as never,
+      supplierCode: supplier,
       lines: [{ quantity: 1, tooling: { kind: "die", number: zz("D") } }],
     });
     const poLineId = po.lines[0]!.id;

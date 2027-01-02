@@ -55,7 +55,7 @@ const item = (customerCode: string, palletPrice: number | null, palletQty = 100)
       UPDATE spec_versions SET pallet_qty = ${palletQty}, pallet_price = ${palletPrice}::numeric
       WHERE id = ${spec.specVersionId}
     `;
-    return { ...spec, specNo: spec.specNo as never };
+    return { ...spec, specNo: spec.specNo };
   });
 
 /** Stock pallets of `quantity` each for a part, free to ship. */
@@ -107,7 +107,7 @@ export const palletChargeSuite = () =>
     const test = it.rolledBack;
 
     test("starts a new quote at the default price, and leaves older quotes without one", function* () {
-      const customerCode = (yield* customer) as never;
+      const customerCode = yield* customer;
 
       // Shipped with no amounts: a new quote has no pallet charge until someone types one.
       yield* settings([{ ...STANDARD, price: null }]);
@@ -257,7 +257,7 @@ export const palletChargeSuite = () =>
     }, 30_000);
 
     it("goes from the quote to the item, the order and each despatch's invoice", function* () {
-      const customerCode = (yield* customer) as never;
+      const customerCode = yield* customer;
       const created = yield* newQuote(slotted, { customerCode });
       yield* saveQuote(created, {
         inputs: {
@@ -418,7 +418,7 @@ export const palletChargeSuite = () =>
       expect(refused._tag).toBe("Forbidden");
 
       // Quoted with no charge, then the item was given one: its requote keeps the item's.
-      const quote = yield* newQuote(slotted, { customerCode: customerCode as never });
+      const quote = yield* newQuote(slotted, { customerCode });
       yield* saveQuote(quote, {
         inputs: { ...(quote.inputs as object), msfOverride: 100 },
         copy: { palletPrice: null },
@@ -440,7 +440,7 @@ export const palletChargeSuite = () =>
         expect(line.palletPrice).toBe(palletPrice);
         yield* stock(line.partId, [500]);
         const despatch = yield* rpc.createDespatch({
-          customerCode: customerCode as never,
+          customerCode,
           lines: [{ salesOrderLineId: line.id, quantity: 500, palletCount: 5 }],
         });
         const invoice = yield* rpc.getInvoice({ invoiceNo: despatch.invoiceNo! });
@@ -455,7 +455,7 @@ export const palletChargeSuite = () =>
       });
       yield* stock(line.partId, [500]);
       const despatch = yield* rpc.createDespatch({
-        customerCode: customerCode as never,
+        customerCode,
         lines: [{ salesOrderLineId: line.id, quantity: 500, palletCount: 5 }],
       });
       expect(despatch.invoiceNo).toBeNull();
@@ -478,7 +478,7 @@ export const palletChargeSuite = () =>
       yield* stock(two.line.partId, [500]);
       // 2 + 2 + 1 pallets by line, but the load went on 4: two lines share one.
       const despatch = yield* rpc.createDespatch({
-        customerCode: customerCode as never,
+        customerCode,
         palletCount: 4,
         lines: [
           { salesOrderLineId: one.line.id, quantity: 500, palletCount: 2 },
@@ -513,7 +513,7 @@ export const palletChargeSuite = () =>
       for (const typed of [0, 1]) {
         for (const line of lines) yield* stock(line.partId, [250, 250]);
         const despatch = yield* rpc.createDespatch({
-          customerCode: customerCode as never,
+          customerCode,
           lines: lines.map((line, i) => ({
             salesOrderLineId: line.id,
             quantity: 500,

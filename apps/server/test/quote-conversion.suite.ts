@@ -264,7 +264,7 @@ const quoteFor = (
   Effect.gen(function* () {
     const customerCode = yield* fixtures.customer();
     const created = yield* newQuote(quoteType, {
-      customerCode: customerCode as never,
+      customerCode,
       title: `ZZ ${quoteType}`,
     });
     const saved = yield* saveQuote(created, { inputs: inputs(created.inputs), ...extra });
@@ -684,9 +684,7 @@ export const quoteConversionSuite = () =>
         });
         const result = yield* convertQuote(quote, {
           order: { breakSeq: 1, customerOrderRef: `ZZ-${type}` },
-          ...(type === "kitting"
-            ? { components: [{ componentSpecNo: box as never, qtyPerKit: 1 }] }
-            : {}),
+          ...(type === "kitting" ? { components: [{ componentSpecNo: box, qtyPerKit: 1 }] } : {}),
         });
         if (type === "slotted") box = result.specNo;
         const items = [result.specNo, ...result.pieceSpecNos];
@@ -1159,7 +1157,7 @@ export const quoteConversionSuite = () =>
       const customerCode = yield* fixtures.customer();
       const sourceFile = "04 Quotes/Z/ZZ/ZZ1 Docket.xlsx";
       const quote = yield* newQuote("slotted", {
-        customerCode: customerCode as never,
+        customerCode,
         inputs: { L: 10, W: 8, D: 6, board: quoteBoard(grade, book) },
         aiConversion: { sourceFile, confidence: "high", notes: "ZZ note" },
       });
@@ -1343,8 +1341,8 @@ export const quoteConversionSuite = () =>
 
       const result = yield* convertQuote(quote, {
         components: [
-          { componentSpecNo: box.specNo as never, qtyPerKit: 1 },
-          { componentSpecNo: pad.specNo as never, qtyPerKit: 2, notes: "ZZ top and bottom" },
+          { componentSpecNo: box.specNo, qtyPerKit: 1 },
+          { componentSpecNo: pad.specNo, qtyPerKit: 2, notes: "ZZ top and bottom" },
         ],
         order: { breakSeq: 1 },
       });
@@ -1373,11 +1371,11 @@ export const quoteConversionSuite = () =>
         `);
       const result = yield* convertQuote(quote, {
         components: [
-          { componentSpecNo: box.specNo as never, qtyPerKit: 1 },
+          { componentSpecNo: box.specNo, qtyPerKit: 1 },
           {
             componentPartId: partId,
             qtyPerKit: 4,
-            supplierCode: supplier as never,
+            supplierCode: supplier,
             unitCost: 0.25,
           },
         ],
@@ -1395,7 +1393,7 @@ export const quoteConversionSuite = () =>
       // Components belong to a kitted quote only.
       const other = yield* quoteFor("sheeter", (d) => d);
       yield* convertQuote(other.quote, {
-        components: [{ componentSpecNo: box.specNo as never, qtyPerKit: 1 }],
+        components: [{ componentSpecNo: box.specNo, qtyPerKit: 1 }],
       }).pipe(refusedAs("ValidationFailed"));
     }, 60_000);
 
@@ -1807,7 +1805,7 @@ export const quoteConversionSuite = () =>
         ...(d as object),
         columns: { mode: "qty", values: [500, 1000] },
       }));
-      const address = (number: number, isDefault: boolean) =>
+      const address = (number, isDefault: boolean) =>
         firstId(sql`
               INSERT INTO delivery_addresses (customer_code, number, name, is_default)
               VALUES (${customerCode}, ${number}, ${`ZZ Dock ${number}`}, ${isDefault})
@@ -1888,7 +1886,7 @@ export const quoteConversionSuite = () =>
       yield* rpc.upsertRollGrade({
         code,
         lbPerMsf: 120,
-        supplierCode: supplierCode as never,
+        supplierCode,
         widths: [{ widthIn: 42, minRolls: 1, rollLbs: 2000 }],
       });
       const { quote } = yield* sheeter(quoted);
@@ -1953,7 +1951,7 @@ export const quoteConversionSuite = () =>
       yield* rpc.upsertRollGrade({
         code,
         lbPerMsf: 110,
-        supplierCode: (yield* fixtures.supplier()) as never,
+        supplierCode: yield* fixtures.supplier(),
         widths: [{ widthIn: 48, minRolls: 1, rollLbs: 2000 }],
       });
       const stock = { material: code, costPerTon: 1000, weightPerMSF: 110, rollW: 48 };
@@ -2291,7 +2289,7 @@ export const quoteConversionSuite = () =>
       });
       const { quote: first, customerCode } = yield* quoteFor("slotted", inputs("ZZ plates A"));
       const other = yield* quoteFor("slotted", inputs("ZZ plates B"));
-      const second = yield* newQuote("slotted", { customerCode: customerCode as never }).pipe(
+      const second = yield* newQuote("slotted", { customerCode: customerCode }).pipe(
         Effect.flatMap((q) =>
           saveQuote(q, {
             inputs: {
@@ -2481,7 +2479,7 @@ export const quoteConversionSuite = () =>
               wall: "DW",
               flute: "BC",
               liner: "kraft",
-              supplierCode: mill as never,
+              supplierCode: mill,
               perMSF: 238,
               onlyMissing: true,
             });
@@ -2772,7 +2770,7 @@ export const quoteConversionSuite = () =>
       const before = yield* saveQuote(q, { priceOverrides: typed });
       const found = (quoteType: QuoteTypeId) =>
         rpc
-          .listQuotes({ customerCode: customerCode as never, quoteType })
+          .listQuotes({ customerCode, quoteType })
           .pipe(Effect.map((rows) => rows.map((r) => r.quoteNo)));
       expect(yield* found("tray")).toEqual([quote.quoteNo]);
       expect(yield* found("custom")).toEqual([quote.quoteNo]);

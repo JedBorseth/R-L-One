@@ -49,7 +49,7 @@ suite("tooling purchase orders", (it) => {
     const number = zz("D");
     const po = yield* rpc.createPurchaseOrder({
       type: "tooling",
-      supplierCode: supplier as never,
+      supplierCode: supplier,
       lines: [{ quantity: 1, price: 250, tooling: { kind: "die", needIds: [needId], number } }],
     });
     expect(po).toMatchObject({ type: "tooling", category: "sundries" });
@@ -101,7 +101,7 @@ suite("tooling purchase orders", (it) => {
       rpc
         .createPurchaseOrder({
           type: "tooling",
-          supplierCode: supplier as never,
+          supplierCode: supplier,
           lines: [{ quantity: 1, tooling: { kind: "die", needIds: [needId] } }],
         })
         .pipe(Effect.map((po) => po.lines[0]!));
@@ -130,7 +130,7 @@ suite("tooling purchase orders", (it) => {
     const plateNumber = zz("P");
     const po = yield* rpc.createPurchaseOrder({
       type: "tooling",
-      supplierCode: supplier as never,
+      supplierCode: supplier,
       lines: [
         {
           quantity: 1,
@@ -167,7 +167,7 @@ suite("tooling purchase orders", (it) => {
   });
 
   it("refuses what a tooling line cannot be", function* () {
-    const supplier = (yield* fixtures.supplier()) as never;
+    const supplier = yield* fixtures.supplier();
     const inUse = yield* rpc.createTooling({ kind: "die", number: zz("D") });
     const { needId } = yield* proposal("plate", 0, ["Black"]);
 
@@ -242,14 +242,13 @@ suite("tooling purchase orders", (it) => {
       VALUES (next_number('sales_order'), ${partId}, 1000, current_date + 14)
       RETURNING wo_no AS id
     `);
-    const statusOf = () =>
-      rpc.jobBoardStatus({ asOf: today, woNo: woNo as never }).pipe(Effect.map((r) => r[0]!));
+    const statusOf = () => rpc.jobBoardStatus({ asOf: today, woNo }).pipe(Effect.map((r) => r[0]!));
     expect((yield* statusOf()).tooling).toEqual([
       { kind: "die", state: "to_order", poNo: null, dueOn: null, number: null, note: null },
     ]);
     const po = yield* rpc.createPurchaseOrder({
       type: "tooling",
-      supplierCode: supplier as never,
+      supplierCode: supplier,
       lines: [
         {
           quantity: 1,
@@ -275,7 +274,7 @@ suite("tooling purchase orders", (it) => {
     const { spec, needId } = yield* proposal("die", 120);
     const po = yield* rpc.createPurchaseOrder({
       type: "tooling",
-      supplierCode: supplier as never,
+      supplierCode: supplier,
       lines: [{ quantity: 1, price: 90, tooling: { kind: "die", needIds: [needId] } }],
     });
     const seen = yield* rpc.getPurchaseOrder({ poNo: po.poNo }).pipe(asRoles(["production"]));
@@ -296,7 +295,7 @@ suite("tooling purchase orders", (it) => {
 
     yield* rpc.createPurchaseOrder({
       type: "tooling",
-      supplierCode: plateMaker as never,
+      supplierCode: plateMaker,
       lines: [{ quantity: 1, tooling: { kind: "plate", needIds: [needId], colours: ["Black"] } }],
     });
     yield* sql`
