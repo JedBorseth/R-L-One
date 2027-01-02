@@ -11,7 +11,7 @@ import {
   TruckIcon,
   Undo2Icon,
 } from "lucide-react";
-import { useState } from "react";
+import { type ReactNode, useState } from "react";
 import { RecordNotFound } from "@/components/app/page";
 import { RecordTabs } from "@/components/app/record-tabs";
 import { ComplaintsSection, RaiseComplaintButton } from "@/components/complaints/complaints";
@@ -108,6 +108,12 @@ const lineColumns: ReadonlyArray<Column<DespatchLine>> = [
   { header: "On the pallets", cell: (l) => palletBreakdown(l) || "—" },
 ];
 
+const loadTag = (palletId: number) => ({
+  search: { pallets: String(palletId) },
+  className: "text-primary underline-offset-4 hover:underline",
+  children: "Print its new load tag",
+});
+
 /**
  * Pallets this BOL took only part of: the rest stays in stock on the same pallet, which then
  * needs a new load tag with what is left (docs/departures.md, "Board is tracked by the sheet,
@@ -130,19 +136,10 @@ function PartPallets({ lines }: { readonly lines: ReadonlyArray<DespatchLine> })
             <Link
               to="/production/$woNo/labels"
               params={{ woNo: String(p.madeByWoNo) }}
-              search={{ pallets: String(p.palletId) }}
-              className="text-primary underline-offset-4 hover:underline"
-            >
-              Print its new load tag
-            </Link>
+              {...loadTag(p.palletId)}
+            />
           ) : (
-            <Link
-              to="/stock/load-tags"
-              search={{ pallets: String(p.palletId) }}
-              className="text-primary underline-offset-4 hover:underline"
-            >
-              Print its new load tag
-            </Link>
+            <Link to="/stock/load-tags" {...loadTag(p.palletId)} />
           )}
         </p>
       ))}
@@ -226,26 +223,36 @@ function DespatchNotePage() {
   return <DespatchDetailView despatchNo={no} />;
 }
 
+/** What the BOL's buttons open. */
+type BolDialog = "return" | "freight" | "correct" | "delivery" | "cancel";
+
 function DespatchDetailView({ despatchNo }: { despatchNo: number }) {
   const { can, canCall } = useAccess();
   const prices = can("prices.view");
   const mayCancel = canCall("cancelDespatch");
   const mayChangeDelivery = canCall("setDespatchDelivery");
   const mayCorrect = canCall("correctDespatch");
-  const [correcting, setCorrecting] = useState(false);
-  const [cancelling, setCancelling] = useState(false);
-  const [changingDelivery, setChangingDelivery] = useState(false);
   const mayChangeFreight = canCall("setDespatchFreight") && prices;
-  const [changingFreight, setChangingFreight] = useState(false);
   const seesReturns = canCall("listCustomerReturns");
   const mayReturn = canCall("recordCustomerReturn") && seesReturns;
-  const [returning, setReturning] = useState(false);
-  const returnsResult = useAtomValue(customerReturnsAtom({ despatchNo }));
-  const returns = AsyncResult.getOrElse(returnsResult, () => []);
-  const atom = despatchAtom(despatchNo);
+  const returns = AsyncResult.getOrElse(
+    useAtomValue(customerReturnsAtom({ despatchNo })),
+    () => [],
+  );
+  const [dialog, setDialog] = useState<BolDialog | null>(null);
+  const opens = (name: BolDialog, icon: ReactNode, label: string) => (
+    <Button variant="outline" onClick={() => setDialog(name)}>
+      {icon}
+      {label}
+    </Button>
+  );
+  const shown = (name: BolDialog) => ({
+    open: dialog === name,
+    onOpenChange: (open: boolean) => setDialog(open ? name : null),
+  });
   return (
     <QueryView
-      atom={atom}
+      atom={despatchAtom(despatchNo)}
       notFound={missing(despatchNo)}
       loading={
         <DetailPageSkeleton
@@ -260,8 +267,9 @@ function DespatchDetailView({ despatchNo }: { despatchNo: number }) {
       {(d) => {
         const address = d.deliveryAddress;
         // Freight can change until accounting issues the invoice (docs/transport.md).
-        const freightEditable =
-          mayChangeFreight && d.status === "confirmed" && d.invoiceStatus === "pending";
+        const confirmed = d.status === "confirmed";
+        const freightEditable = mayChangeFreight && confirmed && d.invoiceStatus === "pending";
+        const weight = (lb: number | null) => (lb === null ? "—" : `${qty(lb)} lb`);
         return (
           <Page
             title={
@@ -273,14 +281,9 @@ function DespatchDetailView({ despatchNo }: { despatchNo: number }) {
             }
             actions={
               <div className="flex flex-wrap gap-2">
-                {d.status === "confirmed" && (
+                {confirmed && (
                   <>
-                    {mayReturn && (
-                      <Button variant="outline" onClick={() => setReturning(true)}>
-                        <Undo2Icon />
-                        Record return
-                      </Button>
-                    )}
+                    {mayReturn && opens("return", <Undo2Icon />, "Record return")}
                     {/* While a delivery problem is open, its panel below raises it. */}
                     {(d.deliveryProblem === null || d.deliveryProblem.handled !== null) && (
                       <RaiseComplaintButton
@@ -291,30 +294,10 @@ function DespatchDetailView({ despatchNo }: { despatchNo: number }) {
                         }}
                       />
                     )}
-                    {freightEditable && (
-                      <Button variant="outline" onClick={() => setChangingFreight(true)}>
-                        <ReceiptIcon />
-                        Change freight
-                      </Button>
-                    )}
-                    {mayCorrect && (
-                      <Button variant="outline" onClick={() => setCorrecting(true)}>
-                        <PencilIcon />
-                        Correct BOL
-                      </Button>
-                    )}
-                    {mayChangeDelivery && (
-                      <Button variant="outline" onClick={() => setChangingDelivery(true)}>
-                        <TruckIcon />
-                        Change delivery
-                      </Button>
-                    )}
-                    {mayCancel && (
-                      <Button variant="outline" onClick={() => setCancelling(true)}>
-                        <CircleSlashIcon />
-                        Cancel BOL
-                      </Button>
-                    )}
+                    {freightEditable && opens("freight", <ReceiptIcon />, "Change freight")}
+                    {mayCorrect && opens("correct", <PencilIcon />, "Correct BOL")}
+                    {mayChangeDelivery && opens("delivery", <TruckIcon />, "Change delivery")}
+                    {mayCancel && opens("cancel", <CircleSlashIcon />, "Cancel BOL")}
                     <Button asChild>
                       <Link
                         to="/despatches/$despatchNo/print"
@@ -329,39 +312,26 @@ function DespatchDetailView({ despatchNo }: { despatchNo: number }) {
               </div>
             }
           >
-            <KeepOpen when={mayCorrect && d.status === "confirmed"} open={correcting}>
-              <CorrectDespatchDialog despatch={d} open={correcting} onOpenChange={setCorrecting} />
+            <KeepOpen when={mayCorrect && confirmed} open={dialog === "correct"}>
+              <CorrectDespatchDialog despatch={d} {...shown("correct")} />
             </KeepOpen>
-            <KeepOpen when={mayChangeDelivery} open={changingDelivery}>
-              <DespatchDeliveryDialog
-                despatch={d}
-                open={changingDelivery}
-                onOpenChange={setChangingDelivery}
-              />
+            <KeepOpen when={mayChangeDelivery} open={dialog === "delivery"}>
+              <DespatchDeliveryDialog despatch={d} {...shown("delivery")} />
             </KeepOpen>
-            <KeepOpen when={freightEditable} open={changingFreight}>
-              <DespatchFreightDialog
-                despatch={d}
-                open={changingFreight}
-                onOpenChange={setChangingFreight}
-              />
+            <KeepOpen when={freightEditable} open={dialog === "freight"}>
+              <DespatchFreightDialog despatch={d} {...shown("freight")} />
             </KeepOpen>
-            <KeepOpen when={mayReturn && d.status === "confirmed"} open={returning}>
-              <RecordReturnDialog
-                despatch={d}
-                returns={returns}
-                open={returning}
-                onOpenChange={setReturning}
-              />
+            <KeepOpen when={mayReturn && confirmed} open={dialog === "return"}>
+              <RecordReturnDialog despatch={d} returns={returns} {...shown("return")} />
             </KeepOpen>
-            <KeepOpen when={mayCancel} open={cancelling}>
-              <CancelDespatchDialog despatch={d} open={cancelling} onOpenChange={setCancelling} />
+            <KeepOpen when={mayCancel} open={dialog === "cancel"}>
+              <CancelDespatchDialog despatch={d} {...shown("cancel")} />
             </KeepOpen>
             <BolJobsLeftOpen despatch={d} />
             <DeliveryProblemPanel despatch={d} />
             <ReadyForPickup despatch={d} />
-            {d.status === "confirmed" && <DirectFromSupplier despatch={d} />}
-            {d.status === "confirmed" && hasCustomsPage(d) && <CustomsGaps despatch={d} />}
+            {confirmed && <DirectFromSupplier despatch={d} />}
+            {confirmed && hasCustomsPage(d) && <CustomsGaps despatch={d} />}
             <RecordTabs
               kind="despatch"
               recordKey={d.despatchNo}
@@ -387,20 +357,16 @@ function DespatchDetailView({ despatchNo }: { despatchNo: number }) {
                             ],
                             [
                               "Trip",
-                              d.tripNo === null ? (
-                                d.supplierDelivers ? (
-                                  "None: the supplier delivers it"
-                                ) : (
-                                  "Not on a trip"
-                                )
-                              ) : (
+                              d.tripNo !== null ? (
                                 <TripLink key="t" tripNo={d.tripNo} tripDate={d.tripDate} />
+                              ) : d.supplierDelivers ? (
+                                "None: the supplier delivers it"
+                              ) : (
+                                "Not on a trip"
                               ),
                             ],
                             ["Delivery window", deliveryTimeText(d) ?? "Any time"],
-                            ...(d.boardTags.length > 0
-                              ? [["Tags", d.boardTags.join(", ")] as const]
-                              : []),
+                            d.boardTags.length > 0 && ["Tags", d.boardTags.join(", ")],
                             ["Freight terms", FREIGHT_TERMS_LABELS[d.freightTerms]],
                             ...(d.deliveryMethod === "carrier"
                               ? ([
@@ -418,9 +384,7 @@ function DespatchDetailView({ despatchNo }: { despatchNo: number }) {
                               "Deliver to",
                               address
                                 ? [
-                                    address.number
-                                      ? `${address.number}. ${address.name}`
-                                      : address.name,
+                                    `${address.number ? `${address.number}. ` : ""}${address.name}`,
                                     ...address.addressLines,
                                     ...formatPlace(address),
                                     address.contactName,
@@ -430,14 +394,10 @@ function DespatchDetailView({ despatchNo }: { despatchNo: number }) {
                                     .join("\n")
                                 : "Account address",
                             ],
-                            ...(d.addressChangedSince
-                              ? [
-                                  [
-                                    "Address",
-                                    "Changed since this went: the BOL keeps where it was sent",
-                                  ] as const,
-                                ]
-                              : []),
+                            d.addressChangedSince && [
+                              "Address",
+                              "Changed since this went: the BOL keeps where it was sent",
+                            ],
                             [
                               "Invoice",
                               d.invoiceNo ? (
@@ -451,23 +411,17 @@ function DespatchDetailView({ despatchNo }: { despatchNo: number }) {
                                 "—"
                               ),
                             ],
-                            ...(prices
-                              ? [
-                                  [
-                                    "Invoice total",
-                                    formatMoneyIn(d.invoiceTotal, invoiceIn(d)),
-                                  ] as const,
-                                ]
-                              : []),
+                            prices && [
+                              "Invoice total",
+                              formatMoneyIn(d.invoiceTotal, invoiceIn(d)),
+                            ],
                             [
                               "Freight",
                               d.freight
                                 ? `${d.freight.description}${d.freight.amount === null ? "" : ` · ${formatMoneyIn(d.freight.amount, invoiceIn(d))}`}${d.freight.method === "manual" ? " (typed)" : ""}`
                                 : "None",
                             ],
-                            ...(d.freightReason
-                              ? [["Why freight is billed", d.freightReason] as const]
-                              : []),
+                            !!d.freightReason && ["Why freight is billed", d.freightReason],
                             ["Lines", d.lineCount],
                             ["Total quantity", qty(d.totalQuantity)],
                             [
@@ -482,40 +436,24 @@ function DespatchDetailView({ despatchNo }: { despatchNo: number }) {
                                       : ""
                                   }`,
                             ],
-                            [
-                              "Gross weight",
-                              d.grossWeight === null ? "—" : `${qty(d.grossWeight)} lb`,
-                            ],
-                            ["Net weight", d.netWeight === null ? "—" : `${qty(d.netWeight)} lb`],
+                            ["Gross weight", weight(d.grossWeight)],
+                            ["Net weight", weight(d.netWeight)],
                             ["Volume", d.volume === null ? "—" : `${qty(d.volume)} ft³`],
-                            ...(d.orderInstructions.length > 0
-                              ? [
-                                  [
-                                    "Special instructions",
-                                    <OrderInstructionsText
-                                      key="oi"
-                                      instructions={d.orderInstructions}
-                                    />,
-                                  ] as const,
-                                ]
-                              : []),
+                            d.orderInstructions.length > 0 && [
+                              "Special instructions",
+                              <OrderInstructionsText key="oi" instructions={d.orderInstructions} />,
+                            ],
                             ["Narrative", text(d.narrative)],
-                            ...(d.driverNote
-                              ? [["Driver only (not printed)", d.driverNote] as const]
-                              : []),
-                            ...(d.customerNotified || d.invoiceSentFirst
-                              ? [
-                                  [
-                                    "Before it shipped",
-                                    [
-                                      d.customerNotified && "Customer told",
-                                      d.invoiceSentFirst && "Invoice sent",
-                                    ]
-                                      .filter(Boolean)
-                                      .join(", "),
-                                  ] as const,
-                                ]
-                              : []),
+                            !!d.driverNote && ["Driver only (not printed)", d.driverNote],
+                            (d.customerNotified || d.invoiceSentFirst) && [
+                              "Before it shipped",
+                              [
+                                d.customerNotified && "Customer told",
+                                d.invoiceSentFirst && "Invoice sent",
+                              ]
+                                .filter(Boolean)
+                                .join(", "),
+                            ],
                             ["BOL", d.blind ? "Blind (no RL Packaging details)" : "Standard"],
                             ["Created", dateTime(d.createdAt)],
                           ]}

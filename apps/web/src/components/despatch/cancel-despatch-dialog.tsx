@@ -1,7 +1,5 @@
-import { useAtomSet } from "@effect/atom-react";
 import type { DespatchDetail } from "@rl-one/domain";
-import * as Exit from "effect/Exit";
-import { Loader2Icon, ReceiptTextIcon, TriangleAlertIcon } from "lucide-react";
+import { ReceiptTextIcon } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
 import { Code } from "@/components/app/page";
@@ -9,15 +7,16 @@ import { DialogButtons, DialogHead } from "@/components/dialog-parts";
 import { Labelled } from "@/components/field-box";
 import { InvoiceLink } from "@/components/links";
 import { Refusal } from "@/components/refusal";
-import { mutationErrorMessage } from "@/components/stock/rpc-errors";
-import { Button } from "@/components/ui/button";
+import { stockErrors } from "@/components/stock/rpc-errors";
 import { Dialog, DialogContent } from "@/components/ui/dialog";
 import { Textarea } from "@/components/ui/textarea";
 import { formatNumber } from "@/lib/format";
+import { useSave } from "@/lib/use-save";
 import { cancelDespatchAtom, despatchKey } from "@/rpc/despatch";
 import { invoiceKey, invoicesKey } from "@/rpc/invoices";
 import { salesOrdersKey } from "@/rpc/orders";
 import { stockKey } from "@/rpc/stock";
+import { Notice } from "./notice";
 import { signedOnScreen } from "./proof-of-delivery";
 
 /**
@@ -38,49 +37,38 @@ export function CancelDespatchDialog({
   readonly open: boolean;
   readonly onOpenChange: (open: boolean) => void;
 }) {
-  const cancel = useAtomSet(cancelDespatchAtom, { mode: "promiseExit" });
+  const cancel = useSave(
+    cancelDespatchAtom,
+    [
+      despatchKey,
+      stockKey,
+      salesOrdersKey,
+      invoicesKey,
+      ...(d.invoiceNo === null ? [] : [invoiceKey(d.invoiceNo)]),
+    ],
+    stockErrors,
+  );
+  const { busy } = cancel;
   const [reason, setReason] = useState("");
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<string | null>(null);
   const allowed = canCancelDespatch(d);
   const pallets = new Set(d.lines.flatMap((l) => l.pallets.map((p) => p.palletId))).size;
 
   const close = () => {
     if (busy) return;
     setReason("");
-    setError(null);
+    cancel.refuse(null);
     onOpenChange(false);
   };
 
   const confirm = async () => {
     const trimmed = reason.trim();
-    if (trimmed === "") {
-      setError("Say why the shipment is being cancelled.");
-      return;
-    }
-    setBusy(true);
-    setError(null);
-    const exit = await cancel({
-      payload: { despatchNo: d.despatchNo, reason: trimmed },
-      reactivityKeys: [
-        despatchKey,
-        stockKey,
-        salesOrdersKey,
-        invoicesKey,
-        ...(d.invoiceNo === null ? [] : [invoiceKey(d.invoiceNo)]),
-      ],
+    if (trimmed === "") return cancel.refuse("Say why the shipment is being cancelled.");
+    if (!(await cancel.run({ despatchNo: d.despatchNo, reason: trimmed }))) return;
+    toast.success(`BOL ${d.despatchNo} cancelled`, {
+      description: d.invoiceNo === null ? undefined : `Invoice ${d.invoiceNo} was voided with it.`,
     });
-    setBusy(false);
-    if (Exit.isSuccess(exit)) {
-      toast.success(`BOL ${d.despatchNo} cancelled`, {
-        description:
-          d.invoiceNo === null ? undefined : `Invoice ${d.invoiceNo} was voided with it.`,
-      });
-      setReason("");
-      onOpenChange(false);
-    } else {
-      setError(mutationErrorMessage(exit.cause));
-    }
+    setReason("");
+    onOpenChange(false);
   };
 
   return (
@@ -101,11 +89,7 @@ export function CancelDespatchDialog({
         {allowed ? (
           <>
             {d.delivery !== null && (
-              <div
-                role="alert"
-                className="bg-warning-soft text-warning-ink flex items-start gap-3 rounded-lg px-3.5 py-3 text-sm"
-              >
-                <TriangleAlertIcon className="mt-0.5 size-4 shrink-0" />
+              <Notice role="alert">
                 <p>
                   <span className="font-medium">
                     {d.delivery.outcome === "refused"
@@ -114,7 +98,7 @@ export function CancelDespatchDialog({
                   </span>{" "}
                   If the goods did go and some came back, record a return instead.
                 </p>
-              </div>
+              </Notice>
             )}
             <ul className="text-muted-foreground list-disc space-y-1 pl-5 text-sm">
               <li>
@@ -140,8 +124,7 @@ export function CancelDespatchDialog({
             </Labelled>
           </>
         ) : (
-          <div className="bg-warning-soft text-warning-ink flex items-start gap-3 rounded-lg px-3.5 py-3 text-sm">
-            <ReceiptTextIcon className="mt-0.5 size-4 shrink-0" />
+          <Notice icon={ReceiptTextIcon}>
             <p>
               {d.status === "cancelled" ? (
                 "It is already cancelled."
@@ -153,19 +136,20 @@ export function CancelDespatchDialog({
                 </>
               )}
             </p>
-          </div>
+          </Notice>
         )}
 
-        <Refusal message={error} />
+        <Refusal message={cancel.error} />
 
-        <DialogButtons onCancel={close} locked={busy} cancel={allowed ? "Keep shipment" : "Back"}>
-          {allowed && (
-            <Button variant="destructive" onClick={confirm} disabled={busy}>
-              {busy && <Loader2Icon className="animate-spin" />}
-              Cancel BOL
-            </Button>
-          )}
-        </DialogButtons>
+        <DialogButtons
+          onCancel={close}
+          locked={busy}
+          cancel={allowed ? "Keep shipment" : "Back"}
+          save={allowed ? "Cancel BOL" : undefined}
+          destructive
+          busy={busy}
+          onSave={confirm}
+        />
       </DialogContent>
     </Dialog>
   );

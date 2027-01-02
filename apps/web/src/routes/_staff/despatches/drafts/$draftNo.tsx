@@ -1,4 +1,3 @@
-import { useAtomSet } from "@effect/atom-react";
 import {
   type DraftDespatch,
   type DraftDespatchLine,
@@ -6,13 +5,11 @@ import {
   tripLabel,
 } from "@rl-one/domain";
 import { createFileRoute, Link } from "@tanstack/react-router";
-import * as Exit from "effect/Exit";
 import { CircleSlashIcon, PackageCheckIcon, PrinterIcon } from "lucide-react";
-import { useState } from "react";
+import { type ReactNode, useState } from "react";
 import { toast } from "sonner";
 import { type Column, DataTable } from "@/components/data-table";
-
-import { draftLabel } from "@/components/despatch/model";
+import { callOffText, draftLabel } from "@/components/despatch/model";
 import { ShippingStopBadges } from "@/components/despatch/shipping-stops";
 import { draftedRest } from "@/components/despatch/short-choice";
 import { DetailList } from "@/components/detail-list";
@@ -25,7 +22,7 @@ import { Page, Section } from "@/components/page";
 import { DetailPageSkeleton, ErrorMessage, QueryView } from "@/components/query-view";
 import { Refusal } from "@/components/refusal";
 import { StatusBadge } from "@/components/status-badge";
-import { mutationErrorMessage } from "@/components/stock/rpc-errors";
+import { stockErrors } from "@/components/stock/rpc-errors";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent } from "@/components/ui/dialog";
 import { Textarea } from "@/components/ui/textarea";
@@ -33,6 +30,7 @@ import { useAccess } from "@/lib/access";
 import { date, dateTime, qty, text } from "@/lib/format";
 import { openedLater } from "@/lib/preloadable";
 import { recordNo } from "@/lib/record-no";
+import { useSave } from "@/lib/use-save";
 import { cancelDraftDespatchAtom, despatchKey, draftDespatchAtom } from "@/rpc/despatch";
 
 const ConfirmDraftDialog = openedLater(() =>
@@ -74,10 +72,7 @@ const lineColumns: ReadonlyArray<Column<DraftDespatchLine>> = [
   },
   {
     header: "Call-off",
-    cell: (l) =>
-      l.callOffSeq === null
-        ? "—"
-        : `${l.callOffSeq}${l.callOffReference ? ` · ${l.callOffReference}` : ""}`,
+    cell: (l) => (l.callOffSeq === null ? "—" : callOffText(l)),
   },
   { header: "Customer PO", sort: (l) => l.customerPo, cell: (l) => text(l.customerPo) },
   {
@@ -152,13 +147,13 @@ const lineColumns: ReadonlyArray<Column<DraftDespatchLine>> = [
 
 /** The columns for `lines`: call-offs, direct lines and closed ones only when there are any. */
 const columnsFor = (lines: ReadonlyArray<DraftDespatchLine>) => {
-  const empty = new Set<unknown>([
-    ...(lines.some((l) => l.callOffSeq !== null) ? [] : ["Call-off"]),
-    ...(lines.some((l) => restSaid(l) !== null) ? [] : ["The rest"]),
-    ...(lines.some((l) => l.dropShip) ? [] : ["Supplied"]),
-    ...(lines.some((l) => l.closed) ? [] : ["Order line"]),
+  const has = new Map<unknown, (l: DraftDespatchLine) => boolean>([
+    ["Call-off", (l) => l.callOffSeq !== null],
+    ["The rest", (l) => restSaid(l) !== null],
+    ["Supplied", (l) => l.dropShip],
+    ["Order line", (l) => l.closed],
   ]);
-  return lineColumns.filter((column) => !empty.has(column.header));
+  return lineColumns.filter(({ header }) => !has.has(header) || lines.some(has.get(header)!));
 };
 
 function DraftNotePage() {
@@ -174,119 +169,109 @@ function DraftNotePage() {
   return <DraftView draftNo={no} />;
 }
 
+const signed = (at: Date, by: string | null) => `${dateTime(at)}${by ? ` by ${by}` : ""}`;
+
 function DraftView({ draftNo }: { readonly draftNo: number }) {
   const { canCall } = useAccess();
   const mayConfirm = canCall("confirmDraftDespatch");
   const mayCancel = canCall("cancelDraftDespatch");
   const [confirming, setConfirming] = useState(false);
   const [cancelling, setCancelling] = useState(false);
-  const title = (
+  const title = (status?: ReactNode) => (
     <span className="flex flex-wrap items-center gap-2">
       Draft note <span className="font-mono">{draftLabel(draftNo)}</span>
+      {status}
     </span>
   );
   return (
-    <QueryView atom={draftDespatchAtom(draftNo)} loading={<DetailPageSkeleton title={title} />}>
-      {(d) => (
-        <Page
-          title={
-            <span className="flex flex-wrap items-center gap-2">
-              Draft note <span className="font-mono">{draftLabel(d.draftNo)}</span>
-              <StatusBadge kind="draftDespatch" status={d.status} />
-            </span>
-          }
-          description="Prepared for picking and loading. No stock moves and nothing is invoiced until it is confirmed."
-          actions={
-            d.status === "open" && (
-              <div className="flex flex-wrap gap-2">
-                {mayCancel && (
-                  <Button variant="outline" onClick={() => setCancelling(true)}>
-                    <CircleSlashIcon />
-                    Cancel draft
+    <QueryView atom={draftDespatchAtom(draftNo)} loading={<DetailPageSkeleton title={title()} />}>
+      {(d) => {
+        const open = d.status === "open";
+        return (
+          <Page
+            title={title(<StatusBadge kind="draftDespatch" status={d.status} />)}
+            description="Prepared for picking and loading. No stock moves and nothing is invoiced until it is confirmed."
+            actions={
+              open && (
+                <div className="flex flex-wrap gap-2">
+                  {mayCancel && (
+                    <Button variant="outline" onClick={() => setCancelling(true)}>
+                      <CircleSlashIcon />
+                      Cancel draft
+                    </Button>
+                  )}
+                  <Button variant="outline" asChild>
+                    <Link
+                      to="/despatches/drafts/$draftNo/print"
+                      params={{ draftNo: String(d.draftNo) }}
+                    >
+                      <PrinterIcon />
+                      Print draft note
+                    </Link>
                   </Button>
-                )}
-                <Button variant="outline" asChild>
-                  <Link
-                    to="/despatches/drafts/$draftNo/print"
-                    params={{ draftNo: String(d.draftNo) }}
-                  >
-                    <PrinterIcon />
-                    Print draft note
-                  </Link>
-                </Button>
-                {mayConfirm && (
-                  <Button onClick={() => setConfirming(true)}>
-                    <PackageCheckIcon />
-                    Confirm shipment…
-                  </Button>
-                )}
-              </div>
-            )
-          }
-        >
-          {mayConfirm && d.status === "open" && (
-            <ConfirmDraftDialog draft={d} open={confirming} onOpenChange={setConfirming} />
-          )}
-          {mayCancel && d.status === "open" && (
-            <CancelDraftDialog draft={d} open={cancelling} onOpenChange={setCancelling} />
-          )}
-          <Section title="Draft note">
-            <DetailList
-              items={[
-                [
-                  "Customer",
-                  <span key="c">
-                    <CustomerLink code={d.customerCode} /> {d.customerName}
-                  </span>,
-                ],
-                ["To go", date(d.despatchDate)],
-                ["Deliver to", d.deliverTo || "Account address"],
-                ["Delivery window", deliveryTimeText(d) ?? "Any time"],
-                ["Carrier", text(d.haulier)],
-                ["Trip", d.tripNo === null ? "—" : tripLabel(d.tripNo)],
-                ["Pallets", d.palletCount ?? "—"],
-                ["Total quantity", qty(d.totalQuantity)],
-                ["Narrative", text(d.narrative)],
-                ...(d.driverNote ? [["Driver only (not printed)", d.driverNote] as const] : []),
-                ...(d.status === "open" && (d.notifyBeforeShipping || d.invoiceBeforeShipping)
-                  ? [
-                      [
-                        "Before it ships",
-                        <span key="s" className="flex flex-wrap gap-1.5">
-                          <ShippingStopBadges rules={d} />
-                        </span>,
-                      ] as const,
-                    ]
-                  : []),
-                ["BOL", d.blind ? "Blind (no RL Packaging details)" : "Standard"],
-                ...(d.despatchNo === null
-                  ? []
-                  : [
-                      ["Confirmed as", <DespatchLink key="b" despatchNo={d.despatchNo} />] as const,
-                    ]),
-                ...(d.status === "cancelled"
-                  ? [["Cancelled because", text(d.cancelReason)] as const]
-                  : []),
-                ["Drafted", `${dateTime(d.createdAt)}${d.createdBy ? ` by ${d.createdBy}` : ""}`],
-                [
-                  "Printed",
-                  d.printedAt === null
-                    ? "Not yet"
-                    : `${dateTime(d.printedAt)}${d.printedBy ? ` by ${d.printedBy}` : ""}`,
-                ],
-              ]}
-            />
-          </Section>
-          <Section title="Lines">
-            <DataTable
-              rows={d.lines}
-              columns={columnsFor(d.lines)}
-              rowKey={(l) => l.salesOrderLineId}
-              empty="No lines."
-            />
-          </Section>
-        </Page>
-      )}
+                  {mayConfirm && (
+                    <Button onClick={() => setConfirming(true)}>
+                      <PackageCheckIcon />
+                      Confirm shipment…
+                    </Button>
+                  )}
+                </div>
+              )
+            }
+          >
+            {mayConfirm && open && (
+              <ConfirmDraftDialog draft={d} open={confirming} onOpenChange={setConfirming} />
+            )}
+            {mayCancel && open && (
+              <CancelDraftDialog draft={d} open={cancelling} onOpenChange={setCancelling} />
+            )}
+            <Section title="Draft note">
+              <DetailList
+                items={[
+                  [
+                    "Customer",
+                    <span key="c">
+                      <CustomerLink code={d.customerCode} /> {d.customerName}
+                    </span>,
+                  ],
+                  ["To go", date(d.despatchDate)],
+                  ["Deliver to", d.deliverTo || "Account address"],
+                  ["Delivery window", deliveryTimeText(d) ?? "Any time"],
+                  ["Carrier", text(d.haulier)],
+                  ["Trip", d.tripNo === null ? "—" : tripLabel(d.tripNo)],
+                  ["Pallets", d.palletCount ?? "—"],
+                  ["Total quantity", qty(d.totalQuantity)],
+                  ["Narrative", text(d.narrative)],
+                  !!d.driverNote && ["Driver only (not printed)", d.driverNote],
+                  open &&
+                    (d.notifyBeforeShipping || d.invoiceBeforeShipping) && [
+                      "Before it ships",
+                      <span key="s" className="flex flex-wrap gap-1.5">
+                        <ShippingStopBadges rules={d} />
+                      </span>,
+                    ],
+                  ["BOL", d.blind ? "Blind (no RL Packaging details)" : "Standard"],
+                  d.despatchNo !== null && [
+                    "Confirmed as",
+                    <DespatchLink key="b" despatchNo={d.despatchNo} />,
+                  ],
+                  d.status === "cancelled" && ["Cancelled because", text(d.cancelReason)],
+                  ["Drafted", signed(d.createdAt, d.createdBy)],
+                  ["Printed", d.printedAt === null ? "Not yet" : signed(d.printedAt, d.printedBy)],
+                ]}
+              />
+            </Section>
+            <Section title="Lines">
+              <DataTable
+                rows={d.lines}
+                columns={columnsFor(d.lines)}
+                rowKey={(l) => l.salesOrderLineId}
+                empty="No lines."
+              />
+            </Section>
+          </Page>
+        );
+      }}
     </QueryView>
   );
 }
@@ -300,30 +285,16 @@ function CancelDraftDialog({
   readonly open: boolean;
   readonly onOpenChange: (open: boolean) => void;
 }) {
-  const cancel = useAtomSet(cancelDraftDespatchAtom, { mode: "promiseExit" });
+  const cancel = useSave(cancelDraftDespatchAtom, [despatchKey], stockErrors);
   const [reason, setReason] = useState("");
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<string | null>(null);
   const submit = async () => {
-    if (!reason.trim()) {
-      setError("Say why the draft is cancelled.");
-      return;
-    }
-    setBusy(true);
-    const exit = await cancel({
-      payload: { draftNo: draft.draftNo, reason: reason.trim() },
-      reactivityKeys: [despatchKey],
-    });
-    setBusy(false);
-    if (Exit.isSuccess(exit)) {
-      toast.success(`${draftLabel(draft.draftNo)} cancelled`);
-      onOpenChange(false);
-    } else {
-      setError(mutationErrorMessage(exit.cause));
-    }
+    if (!reason.trim()) return cancel.refuse("Say why the draft is cancelled.");
+    if (!(await cancel.run({ draftNo: draft.draftNo, reason: reason.trim() }))) return;
+    toast.success(`${draftLabel(draft.draftNo)} cancelled`);
+    onOpenChange(false);
   };
   return (
-    <Dialog open={open} onOpenChange={(next) => !busy && onOpenChange(next)}>
+    <Dialog open={open} onOpenChange={(next) => !cancel.busy && onOpenChange(next)}>
       <DialogContent>
         <DialogHead title={<>Cancel {draftLabel(draft.draftNo)}</>}>
           Nothing shipped on a draft, so cancelling moves no stock. Its lines can be drafted or
@@ -337,16 +308,16 @@ function CancelDraftDialog({
             onChange={(e) => setReason(e.target.value)}
           />
         </Labelled>
-        <Refusal message={error} plain />
+        <Refusal message={cancel.error} plain />
         <DialogButtons
           quiet
           onCancel={() => onOpenChange(false)}
-          locked={busy}
+          locked={cancel.busy}
           cancel="Back"
           save="Cancel draft"
           destructive
-          disabled={busy}
-          onSave={() => void submit()}
+          disabled={cancel.busy}
+          onSave={submit}
         />
       </DialogContent>
     </Dialog>

@@ -6,7 +6,8 @@ export function DetailList({
   items,
   className,
 }: {
-  items: ReadonlyArray<readonly [label: string, value: ReactNode]>;
+  /** One that is false is left out. */
+  items: ReadonlyArray<readonly [label: string, value: ReactNode] | false>;
   className?: string;
 }) {
   return (
@@ -16,14 +17,16 @@ export function DetailList({
         className,
       )}
     >
-      {items.map(([term, value]) => (
-        <div key={term} className="min-w-0 compact:flex compact:items-baseline compact:gap-2">
-          <dt className="text-muted-foreground text-xs compact:w-28 compact:shrink-0">{term}</dt>
-          <dd className="mt-0.5 text-sm break-words whitespace-pre-line compact:mt-0 compact:min-w-0 compact:text-[13px]">
-            {value}
-          </dd>
-        </div>
-      ))}
+      {items
+        .filter((item) => item !== false)
+        .map(([term, value]) => (
+          <div key={term} className="min-w-0 compact:flex compact:items-baseline compact:gap-2">
+            <dt className="text-muted-foreground text-xs compact:w-28 compact:shrink-0">{term}</dt>
+            <dd className="mt-0.5 text-sm break-words whitespace-pre-line compact:mt-0 compact:min-w-0 compact:text-[13px]">
+              {value}
+            </dd>
+          </div>
+        ))}
     </dl>
   );
 }

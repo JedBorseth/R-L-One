@@ -85,6 +85,20 @@ export interface ReadyRow {
   readonly valueReadyCad: number | null;
 }
 
+/** A row of a list of lines: an order line, or one call-off instalment of it, or its rest. */
+export const lineKey = (l: Pick<DespatchableLine, "callOffId" | "salesOrderLineId">) =>
+  l.callOffId === null ? String(l.salesOrderLineId) : `${l.salesOrderLineId}-${l.callOffId}`;
+
+/** "2 · REL-1" for a call-off instalment, "Not scheduled" for what is still to call off. */
+export const callOffText = (
+  l: Pick<DespatchableLine, "callOffSeq" | "callOffReference"> & { readonly unscheduled?: boolean },
+) =>
+  l.callOffSeq === null
+    ? l.unscheduled
+      ? "Not scheduled"
+      : ""
+    : `${l.callOffSeq}${l.callOffReference ? ` · ${l.callOffReference}` : ""}`;
+
 export function buildReadyRows(
   lines: ReadonlyArray<DespatchableLine>,
   orderLines: ReadonlyArray<SalesOrderLine> | undefined,
@@ -134,20 +148,12 @@ export function buildReadyRows(
     const days = daysBetween(today, line.dueOn);
     return {
       line,
-      // A line with a call-off schedule has one row per instalment, and one for the rest.
-      id:
-        line.callOffId === null
-          ? String(line.salesOrderLineId)
-          : `${line.salesOrderLineId}-${line.callOffId}`,
+      id: lineKey(line),
       customerCode: line.customerCode,
       customerName: line.customerName,
       orderRef: `${line.orderNo}/${line.lineNo}`,
       callOffLabel:
-        line.callOffSeq === null
-          ? line.unscheduled
-            ? "Not scheduled"
-            : null
-          : `Call-off ${line.callOffSeq}${line.callOffReference ? ` · ${line.callOffReference}` : ""}`,
+        line.callOffSeq === null ? callOffText(line) || null : `Call-off ${callOffText(line)}`,
       partNo: line.partNo,
       description: line.description,
       customerPo: line.customerPo,

@@ -12,7 +12,7 @@ import {
   TruckIcon,
   XIcon,
 } from "lucide-react";
-import { createContext, useContext, useEffect, useMemo, useState } from "react";
+import { createContext, type ReactNode, useContext, useEffect, useMemo, useState } from "react";
 import {
   Code,
   EmptyMessage,
@@ -26,7 +26,6 @@ import { PageFigures } from "@/components/app/page-figures";
 import { CreditStatusBadge, creditStatusMeta } from "@/components/customers/customer-meta";
 import {
   DataTable,
-  DataTableColumnHeader,
   DataTableSkeleton,
   DataTableToolbar,
   useDataTable,
@@ -34,6 +33,7 @@ import {
 import { createDataTableColumns } from "@/components/data-table/features";
 import { ListHead } from "@/components/data-table/frozen";
 import { DataTableScrollRows } from "@/components/data-table/infinite";
+import { titled } from "@/components/data-table/titled";
 
 import {
   buildReadyRows,
@@ -98,19 +98,17 @@ const DespatchSheet = openedLater(() =>
   import("@/components/despatch/despatch-sheet").then((m) => m.DespatchSheet),
 );
 
-const despatchSearch = searchParams({
-  /** Despatch this trip's planned lines for `customer` (OrderlineBOX's trip despatch). */
-  trip: number,
-  customer: string,
-  /** Ship this order: only its lines are listed, those ready picked ("Ship this order"). */
-  order: number,
-  /** Open on this tab: "drafts" for the draft notes. */
-  tab: string,
-  ...followSearch,
-});
-
 export const Route = createFileRoute("/_staff/despatch/")({
-  validateSearch: despatchSearch,
+  validateSearch: searchParams({
+    /** Despatch this trip's planned lines for `customer` (OrderlineBOX's trip despatch). */
+    trip: number,
+    customer: string,
+    /** Ship this order: only its lines are listed, those ready picked ("Ship this order"). */
+    order: number,
+    /** Open on this tab: "drafts" for the draft notes. */
+    tab: string,
+    ...followSearch,
+  }),
   component: DespatchPage,
 });
 
@@ -157,10 +155,6 @@ function DespatchSkeleton() {
   );
 }
 
-/* -------------------------------------------------------------------------------------------- */
-/* Selection: one customer and one delivery address per despatch note                           */
-/* -------------------------------------------------------------------------------------------- */
-
 interface Selection {
   readonly selected: ReadonlySet<string>;
   /** The first selected row: the others must share its customer and delivery address. */
@@ -188,19 +182,17 @@ const SelectionContext = createContext<Selection | null>(null);
 function SelectCell({ row }: { readonly row: ReadyRow }) {
   const selection = useContext(SelectionContext);
   if (!selection) return null;
-  const checked = selection.selected.has(row.id);
   const reason = blockedReason(selection.anchor, row);
-  const blocked = reason !== null;
   const box = (
     <Checkbox
-      checked={checked}
-      disabled={blocked || row.shipQty <= 0}
+      checked={selection.selected.has(row.id)}
+      disabled={reason !== null || row.shipQty <= 0}
       onCheckedChange={() => selection.toggle(row)}
       onClick={(e) => e.stopPropagation()}
       aria-label={`Select line ${row.orderRef}`}
     />
   );
-  if (!blocked) return box;
+  if (reason === null) return box;
   return (
     <Tooltip>
       <TooltipTrigger asChild>
@@ -210,10 +202,6 @@ function SelectCell({ row }: { readonly row: ReadyRow }) {
     </Tooltip>
   );
 }
-
-/* -------------------------------------------------------------------------------------------- */
-/* Ready to despatch                                                                            */
-/* -------------------------------------------------------------------------------------------- */
 
 const readyHelper = createDataTableColumns<ReadyRow>();
 
@@ -235,10 +223,7 @@ function DraftLink({ draftNo }: { readonly draftNo: number }) {
 const byDueDate = (a: { original: ReadyRow }, b: { original: ReadyRow }) =>
   a.original.dueOn.localeCompare(b.original.dueOn);
 
-const dueOptions = (["late", "week", "later"] as const).map((v) => ({
-  value: v,
-  label: dueBucketLabels[v],
-}));
+const dueOptions = Object.entries(dueBucketLabels).map(([value, label]) => ({ value, label }));
 
 const readyColumns = readyHelper.columns([
   readyHelper.display({
@@ -259,31 +244,28 @@ const readyColumns = readyHelper.columns([
     meta: { cellClassName: "w-9 pr-0" },
   }),
   readyHelper.accessor("customerCode", {
-    header: ({ column }) => <DataTableColumnHeader column={column} title="Code" />,
     cell: (info) => <CustomerLink code={info.getValue()} />,
-    meta: { label: "Code", priority: "phone" },
+    ...titled("Code", { priority: "phone" }),
   }),
   readyHelper.accessor("customerName", {
-    header: ({ column }) => <DataTableColumnHeader column={column} title="Customer" />,
     cell: (info) => {
-      const { creditStatus: credit, stopOverriddenBy } = info.row.original.line;
+      const { line } = info.row.original;
+      const { creditStatus: credit, stopOverriddenBy } = line;
       return (
         <span className="flex items-center gap-2">
           <OneLine fill className="min-w-24 flex-1 font-medium">
             {info.getValue()}
           </OneLine>
-          {info.row.original.line.prepaymentDue && (
+          {line.prepaymentDue && (
             <span
               className="shrink-0"
               title={
-                info.row.original.line.partPaid
+                line.partPaid
                   ? "The customer has paid part of this order, which is paid for before it ships: record the rest on the order"
                   : "The customer pays for this order before it ships: record the payment on the order"
               }
             >
-              <StatusBadge tone="warning">
-                {info.row.original.line.partPaid ? "Part paid" : "To be paid"}
-              </StatusBadge>
+              <StatusBadge tone="warning">{line.partPaid ? "Part paid" : "To be paid"}</StatusBadge>
             </span>
           )}
           {/* Null for staff without contacts.view (the shop floor). */}
@@ -300,15 +282,14 @@ const readyColumns = readyHelper.columns([
               Let through{stopOverriddenBy && ` by ${stopOverriddenBy}`}
             </span>
           )}
-          <ShippingStopBadges rules={info.row.original.line} />
+          <ShippingStopBadges rules={line} />
         </span>
       );
     },
     filterFn: "oneOf",
-    meta: { label: "Customer", facet: {}, cellClassName: "w-1/5 min-w-40" },
+    ...titled("Customer", { facet: {}, cellClassName: "w-1/5 min-w-40" }),
   }),
   readyHelper.accessor("customerPo", {
-    header: ({ column }) => <DataTableColumnHeader column={column} title="Customer PO" />,
     cell: (info) =>
       info.getValue() ? (
         <span data-whole="" className="block max-w-28 truncate font-medium" title={info.getValue()}>
@@ -317,40 +298,36 @@ const readyColumns = readyHelper.columns([
       ) : (
         dash
       ),
-    meta: { label: "Customer PO" },
+    ...titled("Customer PO"),
   }),
   readyHelper.accessor("orderRef", {
-    header: ({ column }) => <DataTableColumnHeader column={column} title="Order / line" />,
     cell: (info) => (
       <OrderLink orderNo={info.row.original.line.orderNo}>{info.getValue()}</OrderLink>
     ),
     sortFn: "alphanumeric",
-    meta: { label: "Order / line" },
+    ...titled("Order / line"),
   }),
   // These three are listed only when a line has one (`readyColumnsFor`).
   readyHelper.accessor((r) => (r.callOffLabel ?? "").replace(/^Call-off /, ""), {
     id: "callOff",
-    header: ({ column }) => <DataTableColumnHeader column={column} title="Call-off" />,
     cell: (info) => (
       <OneLine fill className="min-w-20">
         {info.getValue()}
       </OneLine>
     ),
-    meta: { label: "Call-off" },
+    ...titled("Call-off"),
   }),
   readyHelper.accessor((r) => (r.line.draftNo === null ? "" : draftLabel(r.line.draftNo)), {
     id: "draft",
-    header: ({ column }) => <DataTableColumnHeader column={column} title="Draft note" />,
     cell: (info) => {
       const { draftNo } = info.row.original.line;
       return draftNo === null ? dash : <DraftLink draftNo={draftNo} />;
     },
     sortFn: "alphanumeric",
-    meta: { label: "Draft note", priority: 1 },
+    ...titled("Draft note", { priority: 1 }),
   }),
   readyHelper.accessor((r) => (r.line.dropShipPoNo === null ? "" : String(r.line.dropShipPoNo)), {
     id: "dropShipPo",
-    header: ({ column }) => <DataTableColumnHeader column={column} title="Back-to-back PO" />,
     cell: (info) => {
       const { dropShipPoNo, dropShipSupply } = info.row.original.line;
       if (dropShipPoNo === null) return dash;
@@ -366,30 +343,27 @@ const readyColumns = readyHelper.columns([
       );
     },
     sortFn: "alphanumeric",
-    meta: { label: "Back-to-back PO", priority: 1 },
+    ...titled("Back-to-back PO", { priority: 1 }),
   }),
   readyHelper.accessor("partNo", {
-    header: ({ column }) => <DataTableColumnHeader column={column} title="Item" />,
     cell: (info) => (
       <span className="flex items-center gap-1.5">
         <Code>{info.getValue()}</Code>
         <ItemFlags ids={info.row.original.line.flagIds} />
       </span>
     ),
-    meta: { label: "Item" },
+    ...titled("Item"),
   }),
   readyHelper.accessor("description", {
-    header: ({ column }) => <DataTableColumnHeader column={column} title="Description" />,
     cell: (info) => (
       <OneLine fill className="text-muted-foreground min-w-24">
         {info.getValue()}
       </OneLine>
     ),
     // Shipping picks boxes by what they are: Deliver to, mostly "Account address", goes first.
-    meta: { label: "Description", priority: 1, cellClassName: "w-1/5" },
+    ...titled("Description", { priority: 1, cellClassName: "w-1/5" }),
   }),
   readyHelper.accessor("deliverTo", {
-    header: ({ column }) => <DataTableColumnHeader column={column} title="Deliver to" />,
     cell: (info) => (
       <OneLine
         fill
@@ -402,11 +376,10 @@ const readyColumns = readyHelper.columns([
       </OneLine>
     ),
     filterFn: "oneOf",
-    meta: { label: "Deliver to", priority: 2, facet: {}, cellClassName: "w-1/6" },
+    ...titled("Deliver to", { priority: 2, facet: {}, cellClassName: "w-1/6" }),
   }),
   readyHelper.accessor("dueBucket", {
     id: "due",
-    header: ({ column }) => <DataTableColumnHeader column={column} title="Due" />,
     sortFn: byDueDate,
     cell: (info) => {
       const row = info.row.original;
@@ -420,11 +393,10 @@ const readyColumns = readyHelper.columns([
       );
     },
     filterFn: "oneOf",
-    meta: { label: "Due", facet: { options: dueOptions } },
+    ...titled("Due", { facet: { options: dueOptions } }),
   }),
   readyHelper.accessor((r) => formatDue(r.dueOn), {
     id: "dueIn",
-    header: ({ column }) => <DataTableColumnHeader column={column} title="Days to go" />,
     sortFn: byDueDate,
     cell: (info) => (
       <span
@@ -437,20 +409,17 @@ const readyColumns = readyHelper.columns([
         {info.getValue()}
       </span>
     ),
-    meta: { label: "Days to go", priority: 3 },
+    ...titled("Days to go", { priority: 3 }),
   }),
   readyHelper.accessor("outstanding", {
-    header: ({ column }) => <DataTableColumnHeader column={column} title="Outstanding" />,
     cell: (info) => <span className="text-muted-foreground">{formatNumber(info.getValue())}</span>,
-    meta: { label: "Outstanding", align: "right" },
+    ...titled("Outstanding", { align: "right" }),
   }),
   readyHelper.accessor("readyQty", {
-    header: ({ column }) => <DataTableColumnHeader column={column} title="Ready" />,
     cell: (info) => <Availability row={info.row.original} />,
-    meta: { label: "Ready", align: "right" },
+    ...titled("Ready", { align: "right" }),
   }),
   readyHelper.accessor("valueReady", {
-    header: ({ column }) => <DataTableColumnHeader column={column} title="Value ready" />,
     cell: (info) => {
       const v = info.getValue();
       return v === null ? (
@@ -459,7 +428,7 @@ const readyColumns = readyHelper.columns([
         <span className="font-medium">{moneyIn(v, info.row.original)}</span>
       );
     },
-    meta: { label: "Value ready", align: "right", priority: 0 },
+    ...titled("Value ready", { align: "right", priority: 0 }),
   }),
 ]);
 
@@ -468,12 +437,12 @@ const readyColumns = readyHelper.columns([
  * draft or shipped by the supplier), which would only take room from the names.
  */
 const readyColumnsFor = (rows: ReadonlyArray<ReadyRow> | undefined) => {
-  const empty = new Set<string | undefined>([
-    ...(rows?.some((r) => r.callOffLabel !== null) ? [] : ["callOff"]),
-    ...(rows?.some((r) => r.line.draftNo !== null) ? [] : ["draft"]),
-    ...(rows?.some((r) => r.line.dropShipPoNo !== null) ? [] : ["dropShipPo"]),
-  ]);
-  return readyColumns.filter((column) => !empty.has(column.id));
+  const has: Record<string, (r: ReadyRow) => boolean> = {
+    callOff: (r) => r.callOffLabel !== null,
+    draft: (r) => r.line.draftNo !== null,
+    dropShipPo: (r) => r.line.dropShipPoNo !== null,
+  };
+  return readyColumns.filter(({ id = "" }) => !(id in has) || rows?.some(has[id]!));
 };
 
 /**
@@ -510,73 +479,56 @@ function Availability({ row }: { readonly row: ReadyRow }) {
   );
 }
 
-/* -------------------------------------------------------------------------------------------- */
-/* Draft notes                                                                                  */
-/* -------------------------------------------------------------------------------------------- */
-
 const draftHelper = createDataTableColumns<DraftDespatchSummary>();
 
 const draftColumns = draftHelper.columns([
   draftHelper.accessor("draftNo", {
-    header: ({ column }) => <DataTableColumnHeader column={column} title="Draft" />,
     cell: (info) => <DraftLink draftNo={info.getValue()} />,
-    meta: { label: "Draft" },
+    ...titled("Draft"),
   }),
   draftHelper.accessor("despatchDate", {
-    header: ({ column }) => <DataTableColumnHeader column={column} title="To go" />,
     cell: (info) => formatDate(info.getValue()),
-    meta: { label: "To go" },
+    ...titled("To go"),
   }),
   draftHelper.accessor("customerCode", {
-    header: ({ column }) => <DataTableColumnHeader column={column} title="Code" />,
     cell: (info) => <CustomerLink code={info.getValue()} />,
-    meta: { label: "Code", priority: 3 },
+    ...titled("Code", { priority: 3 }),
   }),
   draftHelper.accessor("customerName", {
-    header: ({ column }) => <DataTableColumnHeader column={column} title="Customer" />,
     cell: (info) => (
       <OneLine fill className="font-medium">
         {info.getValue()}
       </OneLine>
     ),
     filterFn: "oneOf",
-    meta: { label: "Customer", facet: {}, cellClassName: "w-1/4" },
+    ...titled("Customer", { facet: {}, cellClassName: "w-1/4" }),
   }),
   draftHelper.accessor("deliverTo", {
-    header: ({ column }) => <DataTableColumnHeader column={column} title="Deliver to" />,
     cell: (info) =>
       info.getValue() ? (
         <OneLine fill>{info.getValue()}</OneLine>
       ) : (
         <span className="text-muted-foreground">Account address</span>
       ),
-    meta: { label: "Deliver to", priority: 2, cellClassName: "w-1/4" },
+    ...titled("Deliver to", { priority: 2, cellClassName: "w-1/4" }),
   }),
   draftHelper.accessor("lineCount", {
-    header: ({ column }) => <DataTableColumnHeader column={column} title="Lines" />,
     cell: (info) => formatInteger(info.getValue()),
-    meta: { label: "Lines", align: "right" },
+    ...titled("Lines", { align: "right" }),
   }),
   draftHelper.accessor("totalQuantity", {
-    header: ({ column }) => <DataTableColumnHeader column={column} title="Quantity" />,
     cell: (info) => <span className="text-muted-foreground">{formatNumber(info.getValue())}</span>,
-    meta: { label: "Quantity", align: "right" },
+    ...titled("Quantity", { align: "right" }),
   }),
   draftHelper.accessor("tripNo", {
-    header: ({ column }) => <DataTableColumnHeader column={column} title="Trip" />,
     cell: (info) => {
       const tripNo = info.getValue();
-      return tripNo === null ? (
-        <span className="text-muted-foreground/60">—</span>
-      ) : (
-        <Code>{tripLabel(tripNo)}</Code>
-      );
+      return tripNo === null ? dash : <Code>{tripLabel(tripNo)}</Code>;
     },
-    meta: { label: "Trip" },
+    ...titled("Trip"),
   }),
   draftHelper.accessor((d) => d.printedAt?.getTime() ?? 0, {
     id: "printed",
-    header: ({ column }) => <DataTableColumnHeader column={column} title="Printed" />,
     cell: (info) => {
       const { printedAt } = info.row.original;
       return printedAt === null ? (
@@ -586,11 +538,9 @@ const draftColumns = draftHelper.columns([
       );
     },
     sortFn: "basic",
-    meta: { label: "Printed", priority: 1 },
+    ...titled("Printed", { priority: 1 }),
   }),
 ]);
-
-/* -------------------------------------------------------------------------------------------- */
 
 function DespatchScreen() {
   const today = useToday();
@@ -617,40 +567,24 @@ function DespatchScreen() {
         : despatchableLinesAtom(followPayload(search)),
   );
   // The figures are everyone's, whoever the list is narrowed to.
-  const everyoneResult = useAtomValue(
-    trip === null ? despatchableLinesAtom() : noDespatchableLinesAtom,
+  const everyone = loaded(
+    useAtomValue(trip === null ? despatchableLinesAtom() : noDespatchableLinesAtom),
   );
   const starred = useStarred();
   const draftsResult = useAtomValue(openDraftsAtom);
-  const drafts = AsyncResult.isSuccess(draftsResult) ? draftsResult.value : undefined;
-  const orderLinesResult = useAtomValue(prices ? outstandingOrderLinesAtom : noOrderLinesAtom);
-
-  const lines = AsyncResult.isSuccess(linesResult) ? linesResult.value : undefined;
-  const orderLines = AsyncResult.isSuccess(orderLinesResult) ? orderLinesResult.value : undefined;
+  const drafts = loaded(draftsResult);
+  const orderLines = loaded(useAtomValue(prices ? outstandingOrderLinesAtom : noOrderLinesAtom));
+  const lines = loaded(linesResult);
 
   const { isLot } = usePriceUnits();
   const readyRows = useMemo(
     () => (lines ? buildReadyRows(lines, orderLines, today, isLot) : undefined),
     [lines, orderLines, today, isLot],
   );
-  const everyone = AsyncResult.isSuccess(everyoneResult) ? everyoneResult.value : undefined;
+  const narrowed = trip === null && (orderNo !== null || isFollowing(search));
   const figureRows = useMemo(
-    () =>
-      trip === null && (orderNo !== null || isFollowing(search))
-        ? everyone && buildReadyRows(everyone, orderLines, today, isLot)
-        : readyRows,
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-    [
-      trip === null,
-      orderNo,
-      search.rep,
-      search.starred,
-      everyone,
-      readyRows,
-      orderLines,
-      today,
-      isLot,
-    ],
+    () => (narrowed ? everyone && buildReadyRows(everyone, orderLines, today, isLot) : readyRows),
+    [narrowed, everyone, readyRows, orderLines, today, isLot],
   );
 
   const shownColumns = useMemo(() => readyColumnsFor(readyRows), [readyRows]);
@@ -727,35 +661,20 @@ function DespatchScreen() {
         <DespatchStats readyRows={figureRows} weekStart={startOfWeek(today)} prices={prices} />
       </PageFigures>
       {trip && (
-        <div className="bg-info-soft text-info-ink flex flex-wrap items-center justify-between gap-3 rounded-lg px-4 py-3 text-sm">
-          <p>
-            <span className="font-medium">
-              Shipping {tripLabel(trip.tripNo)} for {trip.customerCode}:
-            </span>{" "}
-            the order lines planned on the trip. Each BOL goes on the trip.
-          </p>
-          <Button variant="outline" size="sm" asChild>
-            <Link to="/despatch" search={{}}>
-              Show all lines
-            </Link>
-          </Button>
-        </div>
+        <ScopeBar between title={`Shipping ${tripLabel(trip.tripNo)} for ${trip.customerCode}:`}>
+          the order lines planned on the trip. Each BOL goes on the trip.
+        </ScopeBar>
       )}
-
       {orderNo !== null && (
-        <div className="bg-info-soft text-info-ink flex flex-wrap items-center gap-3 rounded-lg px-4 py-3 text-sm">
-          <p className="flex-1">
-            <span className="font-medium">
+        <ScopeBar
+          title={
+            <>
               Shipping order <OrderLink orderNo={orderNo} />:
-            </span>{" "}
-            its lines with stock are picked below.
-          </p>
-          <Button variant="outline" size="sm" asChild>
-            <Link to="/despatch" search={{}}>
-              Show all lines
-            </Link>
-          </Button>
-        </div>
+            </>
+          }
+        >
+          its lines with stock are picked below.
+        </ScopeBar>
       )}
 
       <Tabs value={tab} onValueChange={setTab} className="gap-4">
@@ -798,16 +717,16 @@ function DespatchScreen() {
           <TabsContent value="ready" className="space-y-4">
             {AsyncResult.builder(linesResult)
               .onInitial(() => <DataTableSkeleton columns={7} />)
-              .onFailure((cause) => <FailedMessage cause={cause} what="the lines ready to ship" />)
+              .onFailure(failed("the lines ready to ship"))
               .onSuccess(() => (
                 <SelectionContext.Provider value={selection}>
                   <DataTable
                     table={readyTable}
                     rowProps={(r) => starredRowProps(starred({ orderNo: r.line.orderNo }))}
                     onRowClick={(row) => {
-                      if (!canDespatch || row.original.shipQty <= 0) return;
-                      if (blockedReason(anchor, row.original) !== null) return;
-                      selection.toggle(row.original);
+                      const line = row.original;
+                      if (canDespatch && line.shipQty > 0 && blockedReason(anchor, line) === null)
+                        selection.toggle(line);
                     }}
                     emptyState={
                       <EmptyMessage
@@ -830,7 +749,7 @@ function DespatchScreen() {
           <TabsContent value="drafts" className="space-y-4">
             {AsyncResult.builder(draftsResult)
               .onInitial(() => <DataTableSkeleton columns={6} />)
-              .onFailure((cause) => <FailedMessage cause={cause} what="the draft notes" />)
+              .onFailure(failed("the draft notes"))
               .onSuccess(() => (
                 <>
                   <DataTable
@@ -885,7 +804,7 @@ function DespatchScreen() {
               params: { draftNo: String(draftNo) },
             });
           }}
-          {...(trip ? { tripNo: trip.tripNo } : {})}
+          tripNo={trip?.tripNo}
         />
       )}
       <DespatchSheet
@@ -906,7 +825,40 @@ function DespatchScreen() {
   );
 }
 
-function TabCount({ children }: { readonly children: React.ReactNode }) {
+/** Says the list is one trip's or one order's, with a way back to all of it. */
+function ScopeBar({
+  title,
+  between = false,
+  children,
+}: {
+  readonly title: ReactNode;
+  /** On a phone the button goes under the words, not beside them. */
+  readonly between?: boolean;
+  readonly children: ReactNode;
+}) {
+  return (
+    <div
+      className={cn(
+        "bg-info-soft text-info-ink flex flex-wrap items-center gap-3 rounded-lg px-4 py-3 text-sm",
+        between && "justify-between",
+      )}
+    >
+      <p className={between ? undefined : "flex-1"}>
+        <span className="font-medium">{title}</span> {children}
+      </p>
+      <Button variant="outline" size="sm" asChild>
+        <Link to="/despatch" search={{}}>
+          Show all lines
+        </Link>
+      </Button>
+    </div>
+  );
+}
+
+const loaded = <A, E>(result: AsyncResult.AsyncResult<A, E>): A | undefined =>
+  AsyncResult.isSuccess(result) ? result.value : undefined;
+
+function TabCount({ children }: { readonly children: ReactNode }) {
   return (
     <span className="bg-muted-foreground/10 text-muted-foreground ml-1 rounded-full px-1.5 font-mono text-[11px] leading-[18px] tabular">
       {children}
@@ -964,14 +916,11 @@ function DespatchStats({
   readonly prices: boolean;
 }) {
   const weekEnd = addDays(weekStart, 6);
-  const weekResult = useAtomValue(confirmedDespatchesAtom(weekStart, weekEnd));
   /** The shipped BOLs dated this week, as the BOL list it opens has them. */
-  const thisWeek = AsyncResult.isSuccess(weekResult) ? weekResult.value : undefined;
+  const thisWeek = loaded(useAtomValue(confirmedDespatchesAtom(weekStart, weekEnd)));
   const ready = readyRows?.filter((r) => r.readyQty > 0);
   const totals = ready && readyTotals(ready);
-  const readyValue = totals?.valueCad;
-  const readyQty = totals?.quantity;
-  const customers = ready ? new Set(ready.map((r) => r.customerCode)).size : undefined;
+  const customers = ready && new Set(ready.map((r) => r.customerCode)).size;
   const late = ready?.filter((r) => r.dueBucket === "late");
   const thisWeekValue = thisWeek?.reduce(
     (s, d) => s + (d.invoiceTotal ?? 0) * (d.invoiceExchangeRate ?? 1),
@@ -983,7 +932,7 @@ function DespatchStats({
       <StatCard
         label="Lines ready"
         icon={PackageCheckIcon}
-        value={ready === undefined ? <ValueSkeleton /> : formatInteger(ready.length)}
+        value={figure(ready && formatInteger(ready.length))}
         footer={
           customers === undefined
             ? undefined
@@ -994,33 +943,33 @@ function DespatchStats({
         <StatCard
           label="Value ready"
           icon={CoinsIcon}
-          value={readyValue === undefined ? <ValueSkeleton /> : formatMoneyCompact(readyValue)}
+          value={figure(totals && formatMoneyCompact(totals.valueCad))}
           footer="In C$ at order prices, stock on hand"
         />
       ) : (
         <StatCard
           label="Pieces ready"
           icon={CoinsIcon}
-          value={readyQty === undefined ? <ValueSkeleton /> : formatInteger(readyQty)}
+          value={figure(totals && formatInteger(totals.quantity))}
           footer="Stock on hand against open lines"
         />
       )}
       <StatCard
         label="Late lines ready"
         icon={AlertTriangleIcon}
-        value={late === undefined ? <ValueSkeleton /> : formatInteger(late.length)}
+        value={figure(late && formatInteger(late.length))}
         footer={
-          late === undefined ? undefined : late.length === 0 ? (
-            <StatusBadge tone="success">Nothing overdue</StatusBadge>
-          ) : (
-            <StatusBadge tone="critical">Past due date</StatusBadge>
+          late && (
+            <StatusBadge tone={late.length === 0 ? "success" : "critical"}>
+              {late.length === 0 ? "Nothing overdue" : "Past due date"}
+            </StatusBadge>
           )
         }
       />
       <StatCard
         label="Shipped this week"
         icon={CalendarClockIcon}
-        value={thisWeek === undefined ? <ValueSkeleton /> : formatInteger(thisWeek.length)}
+        value={figure(thisWeek && formatInteger(thisWeek.length))}
         footer={
           thisWeekValue === undefined ? undefined : (
             <span>
@@ -1040,22 +989,14 @@ function DespatchStats({
   );
 }
 
-function ValueSkeleton() {
-  return <Skeleton role="status" aria-busy="true" aria-label="Loading" className="h-7 w-24" />;
-}
+/** A tile's figure, or its place while it loads. */
+const figure = (value: string | undefined) =>
+  value ?? <Skeleton role="status" aria-busy="true" aria-label="Loading" className="h-7 w-24" />;
 
-function FailedMessage({
-  what,
-  cause,
-}: {
-  readonly what: string;
-  readonly cause: Cause.Cause<unknown>;
-}) {
-  return (
-    <EmptyMessage
-      icon={AlertTriangleIcon}
-      title={`Couldn't load ${what}`}
-      description={describeCause(cause)}
-    />
-  );
-}
+const failed = (what: string) => (cause: Cause.Cause<unknown>) => (
+  <EmptyMessage
+    icon={AlertTriangleIcon}
+    title={`Couldn't load ${what}`}
+    description={describeCause(cause)}
+  />
+);

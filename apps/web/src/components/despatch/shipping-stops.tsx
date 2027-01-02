@@ -1,8 +1,8 @@
 import type { ShippingRules } from "@rl-one/domain";
 import { HandIcon } from "lucide-react";
 import { StatusBadge } from "@/components/app/page";
-import { Checkbox } from "@/components/ui/checkbox";
-import { Label } from "@/components/ui/label";
+import { TickLabel } from "@/components/tick-box";
+import { warningBar } from "./notice";
 
 type Rules = Pick<ShippingRules, "notifyBeforeShipping" | "invoiceBeforeShipping">;
 
@@ -53,23 +53,19 @@ export function ShippingStops({
 }) {
   if (!rules.notifyBeforeShipping && !rules.invoiceBeforeShipping) return null;
   return (
-    <fieldset
-      className="bg-warning-soft text-warning-ink flex items-start gap-3 rounded-lg px-3.5 py-3 text-sm"
-      data-testid="shipping-stops"
-    >
+    <fieldset className={warningBar} data-testid="shipping-stops">
       <legend className="sr-only">Before this ships</legend>
       <HandIcon className="mt-0.5 size-4 shrink-0" />
       <div className="grid gap-2">
         {rules.notifyBeforeShipping && (
           <div className="grid gap-1">
             <p className="font-medium">Notify first: tell the customer before this ships.</p>
-            <Label className="text-sm font-normal">
-              <Checkbox
-                checked={answers.customerNotified}
-                onCheckedChange={(v) => onChange({ ...answers, customerNotified: v === true })}
-              />
+            <TickLabel
+              checked={answers.customerNotified}
+              onChange={(customerNotified) => onChange({ ...answers, customerNotified })}
+            >
               Customer told
-            </Label>
+            </TickLabel>
           </div>
         )}
         {rules.invoiceBeforeShipping && (
@@ -80,13 +76,12 @@ export function ShippingStops({
             <p className="opacity-90">
               To have one before the BOL is made, accounting bills the order ahead.
             </p>
-            <Label className="text-sm font-normal">
-              <Checkbox
-                checked={answers.invoiceSentFirst}
-                onCheckedChange={(v) => onChange({ ...answers, invoiceSentFirst: v === true })}
-              />
+            <TickLabel
+              checked={answers.invoiceSentFirst}
+              onChange={(invoiceSentFirst) => onChange({ ...answers, invoiceSentFirst })}
+            >
               Invoice sent
-            </Label>
+            </TickLabel>
           </div>
         )}
       </div>

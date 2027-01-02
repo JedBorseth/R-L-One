@@ -1,9 +1,9 @@
 import { type DropShipSupply, supplierNotSentText } from "@rl-one/domain";
 import { TriangleAlertIcon } from "lucide-react";
 import { PurchaseOrderLink } from "@/components/links";
-import { Checkbox } from "@/components/ui/checkbox";
-import { Label } from "@/components/ui/label";
+import { TickLabel } from "@/components/tick-box";
 import { whoCan } from "@/lib/who-can";
+import { warningBar } from "./notice";
 
 /** The PO a supplier ships these goods direct on, when nobody has sent it to them; else null. */
 export const notSentSupply = (
@@ -38,10 +38,7 @@ export function SupplierNotSent({
 }) {
   if (unsent.length === 0) return null;
   return (
-    <fieldset
-      className="bg-warning-soft text-warning-ink flex items-start gap-3 rounded-lg px-3.5 py-3 text-sm"
-      data-testid="supplier-not-sent"
-    >
+    <fieldset className={warningBar} data-testid="supplier-not-sent">
       <legend className="sr-only">The supplier has not been sent the order</legend>
       <TriangleAlertIcon className="mt-0.5 size-4 shrink-0" aria-hidden />
       <div className="grid gap-2">
@@ -52,10 +49,9 @@ export function SupplierNotSent({
             {whoCan("purchasing.edit")} can.
           </p>
         ))}
-        <Label className="text-sm font-normal">
-          <Checkbox checked={has} onCheckedChange={(v) => onChange(v === true)} />
+        <TickLabel checked={has} onChange={onChange}>
           The supplier already has {unsent.length === 1 ? "this order" : "these orders"}
-        </Label>
+        </TickLabel>
       </div>
     </fieldset>
   );
