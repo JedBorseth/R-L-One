@@ -7,6 +7,7 @@ import { type ReactNode, useState } from "react";
 import { toast } from "sonner";
 import { RecordTabs } from "@/components/app/record-tabs";
 import { ConfirmButton } from "@/components/confirm";
+import { WhenOpen } from "@/components/links";
 import { Page, Section } from "@/components/page";
 import { QueryView } from "@/components/query-view";
 import {
@@ -185,9 +186,11 @@ function TripDetail({ trip }: { readonly trip: CollectionTrip }) {
                       : undefined
                   }
                   actions={
-                    <Button variant="outline" size="sm" asChild>
-                      <Link to="/collection-schedule">Collection schedule</Link>
-                    </Button>
+                    <WhenOpen to="/collection-schedule">
+                      <Button variant="outline" size="sm" asChild>
+                        <Link to="/collection-schedule">Collection schedule</Link>
+                      </Button>
+                    </WhenOpen>
                   }
                 >
                   <CollectionList trip={trip} editable={canEdit && trip.status === "planned"} />

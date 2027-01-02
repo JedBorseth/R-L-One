@@ -125,7 +125,10 @@ export const CustomerOnboarding = Schema.Struct({
 export const CustomerSalesStatus = Schema.Struct({
   /** Latest logged contact (`logCustomerActivity`). */
   lastContactOn: Schema.NullOr(IsoDate),
-  /** Latest spec version raised for the account. */
+  /**
+   * The date of the newest quote written for the account. Not an import nobody has checked, nor an
+   * old item's rebuild that was never sent.
+   */
   lastQuoteOn: Schema.NullOr(IsoDate),
   /** Latest sales order date. */
   lastOrderOn: Schema.NullOr(IsoDate),

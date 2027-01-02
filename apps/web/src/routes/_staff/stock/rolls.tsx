@@ -13,7 +13,7 @@ import { Fragment, useId, useState } from "react";
 import { toast } from "sonner";
 import { StatusBadge, type Tone } from "@/components/app/page";
 import { type Column, DataTable } from "@/components/data-table";
-import { JobLink, PartLink, PurchaseOrderLink } from "@/components/links";
+import { JobLink, PartLink, PurchaseOrderLink, WhenOpen } from "@/components/links";
 import { OneLine } from "@/components/one-line";
 import { Page, Section } from "@/components/page";
 import { QueryView } from "@/components/query-view";
@@ -324,12 +324,14 @@ function RollStockPage() {
       description="Masonite and chipboard rolls: bought in tons, used in linear feet. Tons are short tons of 2,000 lb."
       actions={
         <>
-          <Button asChild size="sm" variant="outline" className="h-8">
-            <Link to="/setup/roll-grades">
-              <SettingsIcon />
-              Roll grades
-            </Link>
-          </Button>
+          <WhenOpen to="/setup/roll-grades">
+            <Button asChild size="sm" variant="outline" className="h-8">
+              <Link to="/setup/roll-grades">
+                <SettingsIcon />
+                Roll grades
+              </Link>
+            </Button>
+          </WhenOpen>
           {canOrder && (
             <Button asChild size="sm" className="h-8">
               <Link to="/stock/rolls-to-order">

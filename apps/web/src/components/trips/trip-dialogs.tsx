@@ -19,6 +19,7 @@ import { useEffect, useState } from "react";
 import { toast } from "sonner";
 import { restrictionLabels } from "@/components/customers/delivery-restrictions";
 import { useAppForm } from "@/components/form";
+import { WhenOpen } from "@/components/links";
 import { Refusal } from "@/components/refusal";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
@@ -249,9 +250,11 @@ function PlanRules({ dayEndsAt }: { readonly dayEndsAt: string }) {
       </ol>
       <p className="text-muted-foreground mt-1.5 text-xs">
         Each truck's spaces, weight and tail lift, the usual times and the minutes at a stop are in{" "}
-        <Link to="/setup/transport" className="underline underline-offset-2">
-          Setup &gt; Transport
-        </Link>
+        <WhenOpen to="/setup/transport" otherwise="Setup > Transport">
+          <Link to="/setup/transport" className="underline underline-offset-2">
+            Setup &gt; Transport
+          </Link>
+        </WhenOpen>
         .
       </p>
     </details>

@@ -6,6 +6,7 @@ import {
   type RpcName,
 } from "@rl-one/domain";
 import { useRouteContext } from "@tanstack/react-router";
+import { mayOpen } from "@/components/app/nav";
 import type { SessionUser } from "@/server/session";
 
 /** What the signed-in user may do, for hiding what they can't. */
@@ -15,6 +16,12 @@ export interface Access {
   readonly can: (permission: Permission) => boolean;
   /** True when the user may call `rpc` (RPC_PERMISSIONS). */
   readonly canCall: (rpc: RpcName) => boolean;
+  /**
+   * True when the user may open the screen at this route ("/customers/$code"). For a link: an RPC a
+   * screen reads may ask for less than the screen does, so `canCall` can lead to "You don't have
+   * access to this screen".
+   */
+  readonly opens: (screen: string) => boolean;
   /** Set while an admin previews RL One as this role. */
   readonly previewRole: Role | undefined;
   /** True when the user (themselves, not a previewed role) can manage users. */
@@ -25,6 +32,7 @@ export const accessOf = (user: SessionUser): Access => ({
   user,
   can: (permission) => user.permissions.includes(permission),
   canCall: (rpc) => canCall(user.permissions, rpc),
+  opens: (screen) => mayOpen(user.permissions, screen),
   previewRole: user.previewRole,
   isAdmin: user.roles.includes("admin"),
 });

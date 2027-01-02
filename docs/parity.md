@@ -15,7 +15,7 @@ staff screen), `e2e` (a browser test), `done` (browser-tested with no gaps left)
 | Has an API | 161 | 99% |
 | Has a screen | 161 | 99% |
 | Browser-tested | 160 | 99% |
-| Done | 129 | 80% |
+| Done | 130 | 80% |
 
 Plans: `phase-1` 156, `later` 6, `open` 0, `wont-build` 30.
 
@@ -24,7 +24,7 @@ Plans: `phase-1` 156, `later` 6, `open` 0, `wont-build` 30.
 | Program | Menu label | Plan | Level | RPCs | Gaps / why |
 | --- | --- | --- | --- | ---: | --- |
 | `PCKm006` | Prospect Details | `phase-1` | `done` | 15 |  |
-| `SLPm010` | Customer Details | `phase-1` | `e2e` | 19 | The customer's balance is not read from accounting, and the credit limit is never checked against it (left for later).; "Last quote" on the customer's record is the date the account's last item version was made, not its last quote: writing or sending a quote in Quotes does not move it, and importing or revising an item does. |
+| `SLPm010` | Customer Details | `phase-1` | `e2e` | 19 | The customer's balance is not read from accounting, and the credit limit is never checked against it (left for later). |
 | `SLPm001` | Reps / Sales Coordinators | `phase-1` | `done` | 4 |  |
 | `SLPm002` | Areas | `phase-1` | `done` | 4 |  |
 | `PCKm018` | Classification Types | `phase-1` | `done` | 4 |  |
@@ -41,8 +41,8 @@ Plans: `phase-1` 156, `later` 6, `open` 0, `wont-build` 30.
 | `PCKe008d` | My CRM | `phase-1` | `done` | 23 |  |
 | `PCKt030` | Batch Order Entry | `phase-1` | `done` | 7 |  |
 | `PCKt014` | Sales Order | `phase-1` | `e2e` | 39 | The credit limit is shown when an order is entered but not checked against a balance (CheckCreditLimit warns with ignorecreditcheck=W); only on-stop accounts are refused (go-live questionnaire A15 is still open). |
-| `PCKt022` | Customer Quote Requests | `phase-1` | `e2e` | 7 | Accepting, declining or replying to a quote request does not email the customer (RL One has no email service); they see the outcome and reply on their status page. |
-| `PCKt023` | Customer Order Requests | `phase-1` | `e2e` | 7 | Accepting, declining or replying to an order request does not email the customer (RL One has no email service); they see the outcome and reply on their status page. |
+| `PCKt022` | Customer Quote Requests | `phase-1` | `e2e` | 7 | Accepting, declining or replying to a quote request does not email the customer (RL One sends email, but not for these answers); they see the outcome and reply on their status page. |
+| `PCKt023` | Customer Order Requests | `phase-1` | `e2e` | 7 | Accepting, declining or replying to an order request does not email the customer (RL One sends email, but not for these answers); they see the outcome and reply on their status page. |
 | `PCKp033` | Order Acknowledgements | `phase-1` | `done` | 6 |  |
 
 ## estimating
@@ -183,7 +183,7 @@ Plans: `phase-1` 156, `later` 6, `open` 0, `wont-build` 30.
 | `PCKt021` | Approve Proformas | `later` | `none` | 0 | Pro-forma orders and their approval are left for later; the pro-forma module is off at RL (docs/api-phase-1.md, Sales). |
 | `SOPp016` | Print Invoice Batch / Print Invoices | `phase-1` | `done` | 9 |  |
 | `PCKm012` | Print Invoices | `phase-1` | `done` | 8 |  |
-| `PCKt007` | Create Manual Invoice | `phase-1` | `e2e` | 7 | Staff on the Accounts role alone cannot add a delivery address from the manual invoice: New address needs sales.edit, which Accounts does not hold (whether to let invoicing staff add addresses is the owner's decision). |
+| `PCKt007` | Create Manual Invoice | `phase-1` | `done` | 7 |  |
 | `SAGESOPs001` | Update Invoices | `later` | `e2e` | 5 | Posting does not send invoices to the accounting system: the old system's Update can write them to it (switched to N/A at RL), and RL One marks the batch posted and downloads its export file, with nothing sent to QuickBooks Online until the owner says what to send (A3, A4). |
 | `PCKt013` | Create Manual Credit | `phase-1` | `done` | 21 |  |
 | `SAGESOPs008` | Update Credit Notes | `later` | `ui` | 4 | Posting does not send credit notes to the accounting system: the old system's Update can write them to it (switched to N/A at RL), and RL One marks them posted and downloads their export file, with nothing sent to QuickBooks Online until the owner says what to send (A3, A4). |

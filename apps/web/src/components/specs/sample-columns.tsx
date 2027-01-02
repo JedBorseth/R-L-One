@@ -2,7 +2,7 @@ import { type SpecSample, sampleSubject } from "@rl-one/domain";
 import { Link } from "@tanstack/react-router";
 import { MoreHorizontalIcon } from "lucide-react";
 import type { Column } from "@/components/data-table";
-import { JobLink, SpecLink } from "@/components/links";
+import { JobLink, SpecLink, WhenOpen } from "@/components/links";
 import { fillColumn, OneLine } from "@/components/one-line";
 import { StatusBadge } from "@/components/status-badge";
 import { Button } from "@/components/ui/button";
@@ -34,13 +34,18 @@ export const sampleOfColumn: SampleColumn = {
     s.specNo !== null && s.versionNo !== null ? (
       <SpecLink specNo={s.specNo} versionNo={s.versionNo} />
     ) : s.quoteNo !== null ? (
-      <Link
+      <WhenOpen
         to="/quotes/$quoteNo"
-        params={{ quoteNo: String(s.quoteNo) }}
-        className="whitespace-nowrap underline-offset-4 hover:underline"
+        otherwise={<span className="whitespace-nowrap">Quote {s.quoteReference}</span>}
       >
-        Quote {s.quoteReference}
-      </Link>
+        <Link
+          to="/quotes/$quoteNo"
+          params={{ quoteNo: String(s.quoteNo) }}
+          className="whitespace-nowrap underline-offset-4 hover:underline"
+        >
+          Quote {s.quoteReference}
+        </Link>
+      </WhenOpen>
     ) : (
       "—"
     ),

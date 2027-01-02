@@ -33,6 +33,7 @@ import {
 import { type ReactNode, useState } from "react";
 import { toast } from "sonner";
 import { useSavingDialog } from "@/components/confirm";
+import { WhenOpen } from "@/components/links";
 import { grabCard } from "@/components/planning/sensors";
 import { poTypeLabels } from "@/components/purchasing/po-meta";
 import { SupplierSelect } from "@/components/purchasing/supplier-select";
@@ -274,12 +275,14 @@ export function StopCard({
         <DropdownMenuContent align="end" className="w-48">
           {stop.kind === "collect" &&
             [...new Set(stop.lines.map((l) => l.poNo))].map((poNo) => (
-              <DropdownMenuItem key={poNo} asChild>
-                <Link to="/purchasing/$poNo" params={{ poNo: String(poNo) }}>
-                  <ExternalLinkIcon />
-                  Open PO {poNo}
-                </Link>
-              </DropdownMenuItem>
+              <WhenOpen key={poNo} to="/purchasing/$poNo">
+                <DropdownMenuItem asChild>
+                  <Link to="/purchasing/$poNo" params={{ poNo: String(poNo) }}>
+                    <ExternalLinkIcon />
+                    Open PO {poNo}
+                  </Link>
+                </DropdownMenuItem>
+              </WhenOpen>
             ))}
           {stop.tripNo !== null && stop.plannedOn && (
             <DropdownMenuItem asChild>

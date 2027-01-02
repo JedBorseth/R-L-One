@@ -1325,6 +1325,23 @@ export const visibleNavSections = ({
     }))
     .filter((section) => section.items.length > 0);
 
+const requiredAt = new Map<string, Permission | undefined>();
+
+/**
+ * Whether somebody holding `permissions` may open the screen at `pathname`, by the menu entry it is
+ * under. `pathname` may be a route ("/customers/$code"). Every staff page asks this before it shows,
+ * and a link asks it before it is one (`opens`, `lib/access.ts`).
+ */
+export const mayOpen = (permissions: ReadonlyArray<Permission>, pathname: string): boolean => {
+  // Driver mode is for drivers, and for despatch staff covering for one.
+  if (pathname === "/driver")
+    return permissions.includes("deliveries.drive") || permissions.includes("despatch.edit");
+  // Kept, as every link in a long list asks.
+  if (!requiredAt.has(pathname)) requiredAt.set(pathname, navItemFor(pathname)?.requires);
+  const required = requiredAt.get(pathname);
+  return required === undefined || permissions.includes(required);
+};
+
 /** The nav item a pathname belongs to (longest matching prefix). */
 export const navItemFor = (pathname: string): NavItem | undefined =>
   allNavItems

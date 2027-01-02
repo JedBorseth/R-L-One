@@ -14,6 +14,7 @@ import { Link } from "@tanstack/react-router";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
 import { TriangleAlertIcon } from "lucide-react";
 import type { ReactNode } from "react";
+import { WhenOpen } from "@/components/links";
 import { useAccess } from "@/lib/access";
 import { cn } from "@/lib/utils";
 import { queryIf } from "@/rpc/allowed";
@@ -208,14 +209,16 @@ export function TaxProblemNote({
             ? "Pick the right code on each line, and correct the customer's for next time."
             : "Ask accounting which is right before anything is invoiced.")}{" "}
         {on !== "customer" && (
-          <Link
-            to="/customers/$code"
-            params={{ code: customerCode }}
-            search={{ tab: "details" }}
-            className="font-medium underline underline-offset-4"
-          >
-            Open the customer
-          </Link>
+          <WhenOpen to="/customers/$code">
+            <Link
+              to="/customers/$code"
+              params={{ code: customerCode }}
+              search={{ tab: "details" }}
+              className="font-medium underline underline-offset-4"
+            >
+              Open the customer
+            </Link>
+          </WhenOpen>
         )}
       </p>
     </TaxNote>

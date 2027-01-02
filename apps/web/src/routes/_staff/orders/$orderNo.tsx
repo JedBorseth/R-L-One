@@ -81,6 +81,7 @@ import {
   QuoteLink,
   SpecLink,
   TripLink,
+  WhenOpen,
 } from "@/components/links";
 import { moneyIn } from "@/components/money-in";
 import { fillColumn, OneLine } from "@/components/one-line";
@@ -391,13 +392,18 @@ function OrderDetail({ order }: { readonly order: SalesOrder }) {
         }
         description={
           <span className="flex flex-wrap items-center gap-x-1.5">
-            <Link
+            <WhenOpen
               to="/customers/$code"
-              params={{ code: order.customerCode }}
-              className="text-foreground hover:text-brand font-medium underline-offset-4 hover:underline"
+              otherwise={<span className="text-foreground font-medium">{order.customerName}</span>}
             >
-              {order.customerName}
-            </Link>
+              <Link
+                to="/customers/$code"
+                params={{ code: order.customerCode }}
+                className="text-foreground hover:text-brand font-medium underline-offset-4 hover:underline"
+              >
+                {order.customerName}
+              </Link>
+            </WhenOpen>
             <Code className="text-muted-foreground">{order.customerCode}</Code>
             {order.customerCashAccount && <CashAccountBadge />}
             <span aria-hidden>·</span>
@@ -522,13 +528,15 @@ function OrderDetail({ order }: { readonly order: SalesOrder }) {
           <Panel title="Details">
             <dl className="grid grid-cols-[auto_minmax(0,1fr)] gap-x-6 gap-y-2.5 text-sm compact:gap-y-1 compact:text-[13px]">
               <Term label="Customer">
-                <Link
-                  to="/customers/$code"
-                  params={{ code: order.customerCode }}
-                  className="hover:text-brand block truncate underline-offset-4 hover:underline"
-                >
-                  {order.customerName}
-                </Link>
+                <WhenOpen to="/customers/$code" otherwise={order.customerName}>
+                  <Link
+                    to="/customers/$code"
+                    params={{ code: order.customerCode }}
+                    className="hover:text-brand block truncate underline-offset-4 hover:underline"
+                  >
+                    {order.customerName}
+                  </Link>
+                </WhenOpen>
               </Term>
               <Term label="Account">
                 <Code>{order.customerCode}</Code>

@@ -11,6 +11,7 @@ import {
 } from "lucide-react";
 import { useContext, useMemo, useState } from "react";
 import { ConfirmButton } from "@/components/confirm";
+import { WhenOpen } from "@/components/links";
 import { holdText } from "@/components/production/job-hold-text";
 import { sampleText } from "@/components/production/job-sample";
 import { stepSentence } from "@/components/production/job-step-text";
@@ -482,9 +483,11 @@ function CrewList({
         {operators.length === 0 ? (
           <p className="text-muted-foreground py-10 text-center text-xs">
             No operators yet. Add them under{" "}
-            <Link to="/setup/codes" search={{ kind: "operator" }} className="underline">
-              Setup → Codes
-            </Link>{" "}
+            <WhenOpen to="/setup/codes" otherwise="Setup → Codes">
+              <Link to="/setup/codes" search={{ kind: "operator" }} className="underline">
+                Setup → Codes
+              </Link>
+            </WhenOpen>{" "}
             (operator).
           </p>
         ) : (

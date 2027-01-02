@@ -100,6 +100,34 @@ test("read-only staff see an item's quantities but not its prices or costs", asy
   }
 });
 
+test("a link to a screen the role can't open is plain text, or not there", async ({
+  browser,
+  request,
+}) => {
+  const { code, specNo } = await pricedSpec(request);
+  // Customers aren't the warehouse's: their name on an item leads nowhere.
+  const warehouse = await pageAs(browser, ["warehouse"]);
+  try {
+    await warehouse.goto(`/specs/${specNo}`);
+    const main = warehouse.getByRole("main");
+    await expect(main.getByText(`ZZ Access ${code}`).first()).toBeVisible({ timeout: 15_000 });
+    await expect(main.locator(`a[href^="/customers/"]`)).toHaveCount(0);
+  } finally {
+    await warehouse.context().close();
+  }
+  // Board to order shows costs, so read-only staff have no button to it.
+  const readonly = await pageAs(browser, ["readonly"]);
+  try {
+    await readonly.goto("/stock/board");
+    await expect(
+      readonly.getByRole("link", { name: "Roll stock", exact: true }).last(),
+    ).toBeVisible({ timeout: 15_000 });
+    await expect(readonly.locator(`a[href^="/board-to-order"]`)).toHaveCount(0);
+  } finally {
+    await readonly.context().close();
+  }
+});
+
 test("the shop floor's dashboard shows production without money or errors", async ({ browser }) => {
   const page = await pageAs(browser, ["shopfloor"]);
   try {

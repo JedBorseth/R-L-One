@@ -91,6 +91,7 @@ import {
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { useAccess } from "@/lib/access";
 import { afterPress } from "@/lib/after-press";
+import { bestFirst } from "@/lib/best-match";
 import { type InCurrency, useCadRates } from "@/lib/cad-rates";
 import { formatDate, formatMoneyIn, formatNumber, formatPlace, todayIso } from "@/lib/format";
 import { cadTwin } from "@/lib/price-twin";
@@ -704,7 +705,7 @@ function OrderPicker({ code, form }: { readonly code: string; readonly form: Man
     const kept = form.getFieldValue("lines").filter((l) => !fromOrder(l));
     form.setFieldValue("lines", kept.length > 0 ? kept : [blankLine()]);
   };
-  const searchText = (o: InvoiceableOrder) => `${o.orderNo} ${o.customerPo}`;
+  const found = bestFirst(listed, search, (o) => [String(o.orderNo), o.customerPo]);
 
   return (
     <form.Subscribe selector={(s) => s.values.salesOrderNo}>
@@ -740,7 +741,7 @@ function OrderPicker({ code, form }: { readonly code: string; readonly form: Man
               </Button>
             </PopoverTrigger>
             <PopoverContent className="w-[26rem] p-0" align="start">
-              <Command picked={selected && searchText(selected)}>
+              <Command shouldFilter={false} picked={selected && String(selected.orderNo)}>
                 <CommandInput
                   placeholder="Order no. or customer PO…"
                   value={search}
@@ -763,19 +764,12 @@ function OrderPicker({ code, form }: { readonly code: string; readonly form: Man
                       )}
                     </CommandGroup>
                   )}
-                  {typed !== null && !listed.some((o) => o.orderNo === typed) && (
-                    <CommandGroup>
-                      <CommandItem value={`use ${typed}`} onSelect={() => typeIn(typed)}>
-                        Use order {typed} without filling the lines
-                      </CommandItem>
-                    </CommandGroup>
-                  )}
-                  {listed.length > 0 && (
+                  {found.length > 0 && (
                     <CommandGroup heading="Open orders left to invoice">
-                      {listed.map((o) => (
+                      {found.map((o) => (
                         <CommandItem
                           key={o.orderNo}
-                          value={searchText(o)}
+                          value={String(o.orderNo)}
                           onSelect={() => choose(o)}
                         >
                           <CheckIcon
@@ -800,6 +794,14 @@ function OrderPicker({ code, form }: { readonly code: string; readonly form: Man
                           )}
                         </CommandItem>
                       ))}
+                    </CommandGroup>
+                  )}
+                  {/* Last, so Enter takes an order whose number or PO was typed. */}
+                  {typed !== null && !listed.some((o) => o.orderNo === typed) && (
+                    <CommandGroup>
+                      <CommandItem value={`use ${typed}`} onSelect={() => typeIn(typed)}>
+                        Use order {typed} without filling the lines
+                      </CommandItem>
                     </CommandGroup>
                   )}
                 </CommandList>

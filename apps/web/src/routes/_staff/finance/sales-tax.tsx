@@ -3,6 +3,7 @@ import { createFileRoute, Link } from "@tanstack/react-router";
 import { type Column, DataTable } from "@/components/data-table";
 import { DateFilter, FilterBar } from "@/components/filters";
 import { SetupGaps } from "@/components/finance/setup-gaps";
+import { WhenOpen } from "@/components/links";
 import { Page, Section } from "@/components/page";
 import { PeriodFilter } from "@/components/period-filter";
 import { QueryView } from "@/components/query-view";
@@ -138,9 +139,11 @@ function TaxPaid({ paid }: { readonly paid: NonNullable<SalesTaxSummary["paid"]>
               `${formatInteger(withoutTax)} ${withoutTax === 1 ? "has" : "have"} no tax recorded. `}
             {withoutRate > 0 &&
               `${formatInteger(withoutRate)} in a foreign currency ${withoutRate === 1 ? "has" : "have"} no exchange rate and ${withoutRate === 1 ? "isn't" : "aren't"} counted. `}
-            <Link to="/supplier-invoices" className="underline">
-              See supplier invoices
-            </Link>
+            <WhenOpen to="/supplier-invoices">
+              <Link to="/supplier-invoices" className="underline">
+                See supplier invoices
+              </Link>
+            </WhenOpen>
           </p>
         )}
         <DataTable

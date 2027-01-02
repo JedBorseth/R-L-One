@@ -12,7 +12,7 @@ interface Created {
 }
 
 /** A ZZ customer with an open order for 2,000 at 0.75 (PO ZZPO-…) and a 180.00 plate charge. */
-async function newOrder(request: Parameters<typeof rpc>[0]) {
+async function newOrder(request: Parameters<typeof rpc>[0], po?: string) {
   const code = testCode();
   await rpc(request, "createCustomer", {
     code,
@@ -34,7 +34,7 @@ async function newOrder(request: Parameters<typeof rpc>[0]) {
     quantity: 2000,
     price: 0.75,
     dueOn: businessDaysFromToday(15),
-    customerPo: `ZZPO-${code}`,
+    customerPo: po ?? `ZZPO-${code}`,
   });
   const orderNo = created.order.orderNo;
   await rpc(request, "setOrderCharges", {
@@ -94,6 +94,37 @@ test("fills a manual invoice from an open order and bills its lines ahead of shi
   await expect(page.locator('td[data-col="billedAheadQty"]')).toHaveText("800", {
     timeout: 20_000,
   });
+});
+
+test("a customer's PO that is all digits finds its order, before an order of that number", async ({
+  page,
+  request,
+}) => {
+  const po = `9${Math.floor(10_000_000 + Math.random() * 89_999_999)}`;
+  const { code, orderNo } = await newOrder(request, po);
+  await page.goto("/invoices");
+  await expect(page.getByRole("table")).toBeVisible({ timeout: 20_000 });
+  await openManualInvoice(page);
+  const dialog = page.getByRole("dialog", { name: "New manual invoice" });
+  await chooseInvoiceCustomer(page, dialog, code);
+
+  const picker = dialog.getByRole("combobox", { name: "Our order no." });
+  await picker.click();
+  const search = page.getByPlaceholder("Order no. or customer PO…");
+  await expect(page.getByRole("option", { name: new RegExp(`^${orderNo}`) })).toBeVisible();
+  const highlighted = page.locator('[data-slot="command-item"][data-selected="true"]');
+  // Nothing has this number, so the row that only notes it is all there is.
+  await search.fill(`${po}7`);
+  await expect(highlighted).toHaveText(`Use order ${po}7 without filling the lines`);
+  await search.fill(po);
+  await expect(page.getByRole("option").last()).toHaveText(
+    `Use order ${po} without filling the lines`,
+  );
+  await expect(highlighted).toContainText(`PO ${po}`);
+  await search.press("Enter");
+  await expect(picker).toContainText(String(orderNo));
+  await expect(dialog.getByLabel("Customer PO")).toHaveValue(po);
+  await expect(dialog.getByTestId("from-order-0")).toContainText(`Order line ${orderNo}/1`);
 });
 
 test("a refused manual invoice shows why on a laptop, and again after scrolling away", async ({

@@ -1070,19 +1070,67 @@ layer(testLayer(CustomerHandlers))("customer RPCs", (it) => {
         .pipe(Effect.flip);
       expect(missing._tag).toBe("CustomerNotFound");
 
-      // A quote (spec version) and an order set the other dates.
+      // An order sets its date. An item's versions, which the import wrote, are no quotes.
       const sql = yield* SqlClient.SqlClient;
-      const { specVersionId } = yield* fixtures.spec(code);
+      yield* fixtures.spec(code);
       yield* sql`
         INSERT INTO sales_orders (order_no, customer_code, order_date)
         VALUES (next_number('sales_order'), ${code}, '2026-12-05')
       `;
-      const quoted = yield* sql<{ day: string }>`
-        SELECT created_at::date::text AS day FROM spec_versions WHERE id = ${specVersionId}
-      `;
       const withOrder = yield* client.getCustomer({ code });
       expect(withOrder.sales.lastOrderOn).toBe("2026-12-05");
-      expect(withOrder.sales.lastQuoteOn).toBe(quoted[0]!.day);
+      expect(withOrder.sales.lastQuoteOn).toBeNull();
+    }),
+  );
+
+  it.effect("dates the last quote by the newest quote written for the account", () =>
+    Effect.gen(function* () {
+      const client = yield* RpcTest.makeClient(CustomerRpcs);
+      const sql = yield* SqlClient.SqlClient;
+      const code = (yield* fixtures.customer()) as CustomerCode;
+      const { specVersionId } = yield* fixtures.spec(code);
+      const last = client
+        .getCustomer({ code })
+        .pipe(Effect.map((customer) => customer.sales.lastQuoteOn));
+      const first = 800_000_000 + Math.floor(Math.random() * 99_999_000);
+      const quote = (n: number, quoteDate: string, columns: Record<string, unknown> = {}) =>
+        sql<{ id: number }>`
+          INSERT INTO quotes ${sql.insert({
+            quote_no: first + n,
+            quote_type: "custom",
+            customer_code: code,
+            quote_date: quoteDate,
+            ...columns,
+          })} RETURNING id
+        `.pipe(Effect.map((rows) => rows[0]!.id));
+
+      yield* quote(1, "2026-12-29");
+      const newest = yield* quote(2, "2026-12-30");
+      yield* quote(3, "2026-12-28", { status: "lost" });
+      expect(yield* last).toBe("2026-12-30");
+
+      // An import counts once somebody has checked it.
+      const imported = yield* quote(4, "2026-12-31", {
+        ai_source_file: "ZZ old quote.pdf",
+        ai_converted_at: new Date(),
+        ai_confidence: "low",
+      });
+      expect(yield* last).toBe("2026-12-30");
+      yield* sql`UPDATE quotes SET ai_reviewed_at = now() WHERE id = ${imported}`;
+      expect(yield* last).toBe("2026-12-31");
+
+      // An old item filled in again counts once it is sent, not when it is applied to the item.
+      const rebuild = yield* quote(5, "2027-01-02", {
+        rebuild_spec_version_id: specVersionId,
+        status: "won",
+      });
+      expect(yield* last).toBe("2026-12-31");
+      yield* sql`INSERT INTO quote_sends (quote_id) VALUES (${rebuild})`;
+      expect(yield* last).toBe("2027-01-02");
+
+      // One deleted is gone.
+      yield* sql`DELETE FROM quotes WHERE id IN (${rebuild}, ${imported}, ${newest})`;
+      expect(yield* last).toBe("2026-12-29");
     }),
   );
 

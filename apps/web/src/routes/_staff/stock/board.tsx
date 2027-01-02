@@ -52,7 +52,7 @@ import { condensedTable } from "@/components/data-table/condensed";
 import { TableFrame } from "@/components/data-table/frozen";
 import { useGrowingRows } from "@/components/data-table/growing";
 import { CheckboxFilter, FilterBar, SearchFilter } from "@/components/filters";
-import { JobLink, PartLink, PurchaseOrderLink } from "@/components/links";
+import { JobLink, PartLink, PurchaseOrderLink, WhenOpen } from "@/components/links";
 import { OneLine } from "@/components/one-line";
 import { PriceInput } from "@/components/price-input";
 import { ToOrderTabs } from "@/components/purchasing/to-order-tabs";
@@ -306,12 +306,14 @@ function BoardStockPage() {
         description="Stock sheet sizes kept for any job, by grade, with sheets on hand, on order and needed by open jobs against each size's minimum. Tick the sizes that are short and raise the board POs."
         actions={
           <>
-            <Button variant="outline" asChild>
-              <Link to="/board-to-order">
-                <TruckIcon />
-                Board to order for jobs
-              </Link>
-            </Button>
+            <WhenOpen to="/board-to-order">
+              <Button variant="outline" asChild>
+                <Link to="/board-to-order">
+                  <TruckIcon />
+                  Board to order for jobs
+                </Link>
+              </Button>
+            </WhenOpen>
             <Button variant="outline" asChild>
               <Link to="/stock/rolls">
                 <CylinderIcon />
@@ -870,13 +872,15 @@ function BoardStockLoaded({
                         ) : shortOnBoardToOrder(l) ? (
                           <span className="flex flex-wrap items-center gap-x-1.5">
                             <StatusBadge tone="critical">Short for jobs</StatusBadge>
-                            <Link
-                              to="/board-to-order"
-                              className="text-xs underline underline-offset-2"
-                              title="Bought for its jobs, on Board to order"
-                            >
-                              Board to order
-                            </Link>
+                            <WhenOpen to="/board-to-order">
+                              <Link
+                                to="/board-to-order"
+                                className="text-xs underline underline-offset-2"
+                                title="Bought for its jobs, on Board to order"
+                              >
+                                Board to order
+                              </Link>
+                            </WhenOpen>
                           </span>
                         ) : l.level === "ok" && l.onHand <= 0 ? (
                           <StatusBadge tone="neutral">No stock</StatusBadge>

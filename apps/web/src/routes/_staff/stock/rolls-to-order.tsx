@@ -8,6 +8,7 @@ import { useId, useState } from "react";
 import { toast } from "sonner";
 import { Code, StatusBadge } from "@/components/app/page";
 import { type Column, DataTable } from "@/components/data-table";
+import { WhenOpen } from "@/components/links";
 import { Page, Section } from "@/components/page";
 import { PriceInput } from "@/components/price-input";
 import { ToOrderTabs } from "@/components/purchasing/to-order-tabs";
@@ -63,9 +64,11 @@ function RollsToOrderPage() {
               <p className="text-muted-foreground text-sm">
                 Name the supplier on each roll grade in Setup, Roll grades, with the widths you
                 stock, their minimums and what a full roll weighs.{" "}
-                <Link to="/setup/roll-grades" className="underline">
-                  <SettingsIcon className="inline size-3.5" /> Roll grades
-                </Link>
+                <WhenOpen to="/setup/roll-grades">
+                  <Link to="/setup/roll-grades" className="underline">
+                    <SettingsIcon className="inline size-3.5" /> Roll grades
+                  </Link>
+                </WhenOpen>
               </p>
             </Section>
           ) : (
