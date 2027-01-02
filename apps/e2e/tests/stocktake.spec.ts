@@ -33,14 +33,8 @@ async function openCount(rpc: Rpc, quantities: ReadonlyArray<number>) {
     });
     parts.push({ partId, partNo, palletId: pallet.id });
   }
-  const { id } = await rpc.createStocktake({
-    scope: "material",
-    locationCode: location,
-  });
-  const counts = () =>
-    rpc.listStocktakeCounts({
-      stocktakeId: id,
-    });
+  const { id } = await rpc.createStocktake({ scope: "material", locationCode: location });
+  const counts = () => rpc.listStocktakeCounts({ stocktakeId: id });
   return { id, location, parts, counts };
 }
 
@@ -233,11 +227,7 @@ test("freezes a count list, counts by scan on the count screen and posts the var
 }) => {
   // A location of its own, so no other run's stocktake overlaps this one.
   const location = testCode("L", 10);
-  await rpc.upsertReferenceCode({
-    kind: "location",
-    code: location,
-    description: "ZZ e2e bay",
-  });
+  await rpc.upsertReferenceCode({ kind: "location", code: location, description: "ZZ e2e bay" });
   const partNo = testCode("E2E-", 14);
   const part = await rpc.createPart({
     kind: "other",
@@ -467,10 +457,7 @@ test("shows the customer's reference for finished stock on the count list", asyn
     description: "ZZ e2e finished bay",
   });
   const customerCode = testCode();
-  await rpc.createCustomer({
-    code: customerCode,
-    name: `ZZ Stocktake ${customerCode}`,
-  });
+  await rpc.createCustomer({ code: customerCode, name: `ZZ Stocktake ${customerCode}` });
   const customerRef = `ZZ-REF-${customerCode}`;
   const { specNo } = await rpc.createSpec({
     customerCode,
@@ -494,10 +481,7 @@ test("shows the customer's reference for finished stock on the count list", asyn
     reasonText: "ZZ e2e opening stock",
     locationCode: location,
   });
-  const take = await rpc.createStocktake({
-    scope: "finished",
-    locationCode: location,
-  });
+  const take = await rpc.createStocktake({ scope: "finished", locationCode: location });
 
   // The count list names each box as the customer does, as the old system's sheets do.
   // Wide enough for that column, which a narrower screen may leave out to fit.
@@ -542,11 +526,7 @@ test("lists on a part's page the stocktakes it was counted on", async ({ page, r
   });
   // Counted and found right: posting moves no stock.
   const take = await rpc.createStocktake({ scope: "material", locationCode: location });
-  await rpc.recordStocktakeCount({
-    stocktakeId: take.id,
-    lineId: take.lines[0]?.id,
-    quantity: 25,
-  });
+  await rpc.recordStocktakeCount({ stocktakeId: take.id, lineId: take.lines[0]?.id, quantity: 25 });
   await rpc.postStocktake({ id: take.id });
 
   await page.goto(`/stock/${part.id}`);
@@ -672,11 +652,7 @@ test("leaves nothing of a refused count behind, and asks about the wrong locatio
   // Two locations of its own, and a customer's stock, so the list has several and only its own.
   const [first, second] = [testCode("CA", 10), testCode("CB", 10)];
   for (const code of [first, second]) {
-    await rpc.upsertReferenceCode({
-      kind: "location",
-      code,
-      description: "ZZ e2e count bay",
-    });
+    await rpc.upsertReferenceCode({ kind: "location", code, description: "ZZ e2e count bay" });
   }
   const customerCode = testCode();
   await rpc.createCustomer({ code: customerCode, name: `ZZ Counts ${customerCode}` });
@@ -688,10 +664,7 @@ test("leaves nothing of a refused count behind, and asks about the wrong locatio
       width16ths: 200,
       depth16ths: 168,
     });
-    await rpc.setSpecQtyBreaks({
-      specNo,
-      breaks: [{ quantity: 1000, priceEach: 1.5 }],
-    });
+    await rpc.setSpecQtyBreaks({ specNo, breaks: [{ quantity: 1000, priceEach: 1.5 }] });
     await rpc.setSpecStatus({ specNo, status: "approved" });
     const order = await rpc.createOrderFromSpec({
       specNo,
@@ -788,10 +761,7 @@ test("says which open count is in the way of a new one, and counts the rest with
     return partNo;
   };
   await stocked();
-  const old = await rpc.createStocktake({
-    scope: "material",
-    locationCode: location,
-  });
+  const old = await rpc.createStocktake({ scope: "material", locationCode: location });
   const added = await stocked();
 
   await page.goto("/stock/stocktakes");
@@ -839,10 +809,7 @@ test("imports the count list it exports", async ({ page, rpc }) => {
     reasonText: "ZZ e2e opening stock",
     locationCode: location,
   });
-  const take = await rpc.createStocktake({
-    scope: "material",
-    locationCode: location,
-  });
+  const take = await rpc.createStocktake({ scope: "material", locationCode: location });
   await page.goto(`/stock/stocktakes/${take.id}`);
   const saved = page.waitForEvent("download");
   await page.getByRole("button", { name: "Export CSV" }).click({ timeout: 30_000 });

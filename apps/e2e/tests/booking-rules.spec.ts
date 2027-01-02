@@ -38,10 +38,7 @@ async function boardJob(rpc: Rpc) {
     depth16ths: 168,
     stockBoardPartId: sheet.id,
   });
-  await rpc.setSpecQtyBreaks({
-    specNo: spec.specNo,
-    breaks: [{ quantity: 100, priceEach: 1.5 }],
-  });
+  await rpc.setSpecQtyBreaks({ specNo: spec.specNo, breaks: [{ quantity: 100, priceEach: 1.5 }] });
   await rpc.setSpecStatus({ specNo: spec.specNo, status: "approved" });
   const created = await rpc.createOrderFromSpec({
     specNo: spec.specNo,
@@ -160,11 +157,7 @@ test("completing a job still open after its order shipped writes its overs off b
 }) => {
   const { code, woNo, lineId, palletId } = await boardJob(rpc);
   await rpc.issueMaterial({ woNo, palletId, quantity: 120 });
-  await rpc.bookToStock({
-    woNo,
-    quantity: 106,
-    reason: "ZZ overs counted on the pallet",
-  });
+  await rpc.bookToStock({ woNo, quantity: 106, reason: "ZZ overs counted on the pallet" });
   await rpc.createDespatch({
     customerCode: code,
     lines: [{ salesOrderLineId: lineId, quantity: 100 }],

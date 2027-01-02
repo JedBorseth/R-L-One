@@ -162,10 +162,7 @@ test("a credit override lets one order through for an account on stop", async ({
     blankWidth16ths: 293,
     blankLength16ths: 736,
   });
-  await rpc.setSpecQtyBreaks({
-    specNo: spec.specNo,
-    breaks: [{ quantity: 500, priceEach: 2 }],
-  });
+  await rpc.setSpecQtyBreaks({ specNo: spec.specNo, breaks: [{ quantity: 500, priceEach: 2 }] });
   await rpc.setSpecStatus({ specNo: spec.specNo, status: "approved" });
   await rpc.updateCustomer({ code, creditStatus: "on_stop" });
   const order = { specNo: spec.specNo, quantity: 500, price: 2, dueOn: businessDaysFromToday(10) };
@@ -336,9 +333,7 @@ test("makes the calendar, closes a period and opens it again", async ({ page, rp
   await issue.getByLabel("Invoice date").fill("");
   await issue.getByRole("button", { name: "Issue", exact: true }).click();
   await expect(issue).toBeHidden();
-  const issued = await rpc.getInvoice({
-    invoiceNo: pending.invoiceNo,
-  });
+  const issued = await rpc.getInvoice({ invoiceNo: pending.invoiceNo });
   expect(issued.status).toBe("issued");
   expect(issued.invoiceDate > open!.endsOn).toBe(true);
 
@@ -404,17 +399,8 @@ test("shows what each rep sold and their commission, plates left out", async ({ 
   const code = testCode();
   const rep = `R${code.slice(-7)}`;
   const tax = await newTaxCode(rpc, 0);
-  await rpc.upsertReferenceCode({
-    kind: "rep",
-    code: rep,
-    description: `ZZ Rep ${rep}`,
-  });
-  await rpc.createCustomer({
-    code,
-    name: `ZZ Rep sales ${code}`,
-    taxCode: tax.code,
-    repCode: rep,
-  });
+  await rpc.upsertReferenceCode({ kind: "rep", code: rep, description: `ZZ Rep ${rep}` });
+  await rpc.createCustomer({ code, name: `ZZ Rep sales ${code}`, taxCode: tax.code, repCode: rep });
   const { invoiceNo } = await rpc.createManualInvoice({
     customerCode: code,
     lines: [

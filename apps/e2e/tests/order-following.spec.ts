@@ -33,11 +33,7 @@ async function someone(browser: Browser, role: Role = "sales", phone = false) {
 /** A made-up rep, with a customer of theirs who has an order and its job. */
 async function repWithOrder(rpc: Rpc) {
   const rep = testCode("R");
-  await rpc.upsertReferenceCode({
-    kind: "rep",
-    code: rep,
-    description: `ZZ Rep ${rep}`,
-  });
+  await rpc.upsertReferenceCode({ kind: "rep", code: rep, description: `ZZ Rep ${rep}` });
   const job = await newJob(rpc);
   await rpc.updateCustomer({ code: job.code, repCode: rep });
   return { rep, repName: `ZZ Rep ${rep}`, ...job };

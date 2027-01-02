@@ -68,13 +68,8 @@ test("a board always has a flute, and every flute of a wall takes the wall's pri
 
   try {
     // A quote saved before "Any" went: its board has no flute.
-    const quote = await newQuote(rpc, {
-      quoteType: "slotted",
-      title: `ZZ flutes ${testCode()}`,
-    });
-    const { inputs } = await rpc.getQuote({
-      quoteNo: quote.quoteNo,
-    });
+    const quote = await newQuote(rpc, { quoteType: "slotted", title: `ZZ flutes ${testCode()}` });
+    const { inputs } = await rpc.getQuote({ quoteNo: quote.quoteNo });
     await rpc.saveQuote({
       quoteNo: quote.quoteNo,
       inputs: {

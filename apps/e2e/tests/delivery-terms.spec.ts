@@ -41,9 +41,7 @@ test("a customer's delivery terms go onto its shipment, which can go another way
   await expect(details).toContainText("Ring the ZZ dock 30 min out");
 
   // The despatch dialog shows them, and this one goes by carrier instead.
-  const [line] = await rpc.listDespatchableLines({
-    customerCode: code,
-  });
+  const [line] = await rpc.listDespatchableLines({ customerCode: code });
   if (!line) throw new Error("the job's order line is not ready to ship");
   const ref = `${line.orderNo}/${line.lineNo}`;
   await page.goto("/despatch");

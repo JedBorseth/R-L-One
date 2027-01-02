@@ -85,10 +85,7 @@ test("puts a supplier's reply on the quote it was asked for", async ({ page, rpc
     quoteNo: quote.quoteNo,
     breaks: [{ quantity: 20, unitCode: "MSF" }],
   });
-  await rpc.recordSupplierRequestReply({
-    requestNo,
-    prices: [{ seq: 1, price: 91.25 }],
-  });
+  await rpc.recordSupplierRequestReply({ requestNo, prices: [{ seq: 1, price: 91.25 }] });
 
   await page.goto(`/purchasing/supplier-requests/${requestNo}`);
   await page.getByRole("button", { name: "Use these prices" }).click({ timeout: 30_000 });
@@ -144,9 +141,7 @@ test("puts a whole reply on the quote: outside work and a die, with the drawing 
   );
   await use.getByRole("button", { name: "Use on the quote" }).click();
   await expect(page).toHaveURL(new RegExp(`/quotes/${quote.quoteNo}$`));
-  const { inputs } = await rpc.getQuote({
-    quoteNo: quote.quoteNo,
-  });
+  const { inputs } = await rpc.getQuote({ quoteNo: quote.quoteNo });
   expect(inputs.priceExtras).toEqual([
     { kind: "outside", label: "ZZ wax coating", cost: 0.12, per: "piece", markup: true },
   ]);
@@ -167,9 +162,7 @@ test("puts a roll price per ton on a sheeter quote, by the stock's weight", asyn
     breaks: [{ quantity: 20, unitCode: "TON" }],
   });
   await rpc.recordSupplierRequestReply({ requestNo, prices: [{ seq: 1, price: 900 }] });
-  const { inputs: before } = await rpc.getQuote({
-    quoteNo: quote.quoteNo,
-  });
+  const { inputs: before } = await rpc.getQuote({ quoteNo: quote.quoteNo });
 
   // The quote comes a moment after the dialog, as on a slow line.
   await page.route("**/rpc", async (route) => {
@@ -201,9 +194,7 @@ test("puts a roll price per ton on a sheeter quote, by the stock's weight", asyn
   await expect(use).toContainText("$49.50");
   await use.getByRole("button", { name: "Use on the quote" }).click();
   await expect(page).toHaveURL(new RegExp(`/quotes/${quote.quoteNo}$`));
-  const { inputs } = await rpc.getQuote({
-    quoteNo: quote.quoteNo,
-  });
+  const { inputs } = await rpc.getQuote({ quoteNo: quote.quoteNo });
   expect(inputs).toMatchObject({ costPerTon: 900, weightPerMSF: 110 });
 });
 
@@ -238,9 +229,7 @@ test("puts each of a supplier's prices on its own quantity", async ({ page, rpc 
     page.getByRole("textbox", { name: `ZZ plastic handle cost at ${quantity}`, exact: true });
   await expect(cost("1,000")).toBeVisible();
   await expect(cost("5,000")).toBeVisible();
-  const { inputs } = await rpc.getQuote({
-    quoteNo: quote.quoteNo,
-  });
+  const { inputs } = await rpc.getQuote({ quoteNo: quote.quoteNo });
   expect(inputs.priceExtras).toMatchObject([
     {
       cost: 0.75,

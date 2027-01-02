@@ -18,10 +18,7 @@ async function newSpec(rpc: Rpc, customerCode: string) {
     width16ths: 160,
     depth16ths: 128,
   });
-  await rpc.setSpecQtyBreaks({
-    specNo: spec.specNo,
-    breaks: [{ quantity: 1000, priceEach: 1.1 }],
-  });
+  await rpc.setSpecQtyBreaks({ specNo: spec.specNo, breaks: [{ quantity: 1000, priceEach: 1.1 }] });
   return spec.specNo;
 }
 

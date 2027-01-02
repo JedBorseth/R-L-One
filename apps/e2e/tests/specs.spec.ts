@@ -129,10 +129,7 @@ test("approves items one after another from the quick look", async ({ page, rpc 
     width16ths: 160,
     depth16ths: 160,
   });
-  await rpc.setSpecQtyBreaks({
-    specNo: other.specNo,
-    breaks: [{ quantity: 500, priceEach: 1.1 }],
-  });
+  await rpc.setSpecQtyBreaks({ specNo: other.specNo, breaks: [{ quantity: 500, priceEach: 1.1 }] });
   await page.goto("/specs?status=awaiting");
   await expect(page.getByRole("table")).toBeVisible();
   await page.getByRole("textbox", { name: "Search" }).fill(code);

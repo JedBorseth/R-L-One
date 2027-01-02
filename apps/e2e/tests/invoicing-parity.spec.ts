@@ -28,10 +28,7 @@ async function customerWithPart(rpc: Rpc, blank = { blankWidth16ths: 293, blankL
     depth16ths: 128,
     ...blank,
   });
-  await rpc.setSpecQtyBreaks({
-    specNo: spec.specNo,
-    breaks: [{ quantity: 500, priceEach: 2.25 }],
-  });
+  await rpc.setSpecQtyBreaks({ specNo: spec.specNo, breaks: [{ quantity: 500, priceEach: 2.25 }] });
   await rpc.setSpecStatus({ specNo: spec.specNo, status: "approved" });
   const created = await rpc.createOrderFromSpec({
     specNo: spec.specNo,
@@ -133,9 +130,7 @@ test("a price per 1,000 ft² is billed by the item's size, not as pieces", async
   await expect(dialog.getByTestId("manual-invoice-total")).toContainText("$1,600.00");
   await dialog.getByRole("button", { name: "Create invoice" }).click();
   await expect(dialog).toBeHidden();
-  const [invoice] = await rpc.listInvoices({
-    customerCode: code,
-  });
+  const [invoice] = await rpc.listInvoices({ customerCode: code });
   expect(invoice?.total).toBe(1600);
 });
 
@@ -144,11 +139,7 @@ test("a manual invoice that is not invoice-only issues the part's stock from its
   rpc,
 }) => {
   const { code, partNo, partId } = await customerWithPart(rpc);
-  const pallet = await rpc.adjustStock({
-    partId,
-    quantityDelta: 500,
-    reasonText: "ZZ e2e stock",
-  });
+  const pallet = await rpc.adjustStock({ partId, quantityDelta: 500, reasonText: "ZZ e2e stock" });
 
   await page.goto("/invoices");
   await expect(page.getByRole("table")).toBeVisible();

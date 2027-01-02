@@ -24,10 +24,7 @@ const gapsAbove = async (rpc: Rpc, invoiceNo: number) => {
 };
 
 const despatchable = (rpc: Rpc, customerCode: string) =>
-  rpc.listDespatchableLines({
-    customerCode,
-    includeWithoutStock: true,
-  });
+  rpc.listDespatchableLines({ customerCode, includeWithoutStock: true });
 
 /** A job's stock booked and part of it shipped; returns the despatch and the order line. */
 async function shipped(rpc: Rpc, quantity: number) {

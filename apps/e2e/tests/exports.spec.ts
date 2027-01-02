@@ -100,11 +100,7 @@ test("SOPs016: exports customer contacts and email addresses only, accents intac
 test("PCKs023: exports supplier contacts", async ({ page, rpc }) => {
   const code = testCode();
   await rpc.createSupplier({ code, name: `ZZ Export Mill ${code}` });
-  await rpc.createSupplierContact({
-    supplierCode: code,
-    surname: "Zedsupply",
-    isMain: true,
-  });
+  await rpc.createSupplierContact({ supplierCode: code, surname: "Zedsupply", isMain: true });
 
   await openExports(page);
   const { name, csv } = await download(page, "Download Supplier contacts");

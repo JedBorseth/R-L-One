@@ -28,10 +28,7 @@ test("a US$ customer's order is priced, shown and invoiced in US dollars", async
     taxCode: taxCode.code,
     currencyCode: "USD",
   });
-  const { specNo } = await rpc.createSpec({
-    customerCode: code,
-    description: "ZZ export shipper",
-  });
+  const { specNo } = await rpc.createSpec({ customerCode: code, description: "ZZ export shipper" });
   await rpc.setSpecQtyBreaks({
     specNo,
     breaks: [{ quantity: 1000, totalCostPer1000: 1000, priceEach: 1.5 }],

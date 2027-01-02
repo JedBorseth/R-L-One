@@ -23,11 +23,7 @@ test.afterEach(async ({ rpc }) => {
 /** A ZZ "other" part, with `onHand` on one new pallet when given. */
 async function newPart(rpc: Rpc, onHand = 0) {
   const partNo = testPartNo();
-  const part = await rpc.createPart({
-    kind: "other",
-    partNo,
-    description: "ZZ e2e stocked item",
-  });
+  const part = await rpc.createPart({ kind: "other", partNo, description: "ZZ e2e stocked item" });
   partsToRetire.push(part.id);
   let palletId: number | null = null;
   if (onHand > 0) {
@@ -53,10 +49,7 @@ async function newJob(rpc: Rpc) {
     width16ths: 200,
     depth16ths: 168,
   });
-  await rpc.setSpecQtyBreaks({
-    specNo: spec.specNo,
-    breaks: [{ quantity: 100, priceEach: 1.5 }],
-  });
+  await rpc.setSpecQtyBreaks({ specNo: spec.specNo, breaks: [{ quantity: 100, priceEach: 1.5 }] });
   await rpc.setSpecStatus({ specNo: spec.specNo, status: "approved" });
   const created = await rpc.createOrderFromSpec({
     specNo: spec.specNo,
@@ -71,15 +64,10 @@ async function newJob(rpc: Rpc) {
 
 /** The board material of a made-up grade, created on first use. */
 async function material(rpc: Rpc, grade: string) {
-  const list = await rpc.listMaterials({
-    includeInactive: true,
-  });
+  const list = await rpc.listMaterials({ includeInactive: true });
   const found = list.find((m) => m.grade === grade);
   if (found) return found.id;
-  const created = await rpc.createMaterial({
-    grade,
-    description: "ZZ e2e part form board",
-  });
+  const created = await rpc.createMaterial({ grade, description: "ZZ e2e part form board" });
   return created.id;
 }
 
@@ -119,9 +107,7 @@ test("adds a stocked item and a board size", async ({ page, rpc }) => {
   const sheet = page.getByRole("dialog", { name: partNo });
   await expect(sheet.getByText("ZZ e2e strapping")).toBeVisible();
   await expect(sheet.getByText("No pallets on hand")).toBeVisible();
-  const created = await rpc.listParts({
-    search: partNo,
-  });
+  const created = await rpc.listParts({ search: partNo });
   expect(created.map((p) => p.minStock)).toEqual([25]);
   for (const p of created) partsToRetire.push(p.id);
   await page.keyboard.press("Escape");
@@ -209,11 +195,7 @@ test("transfers free stock to another part", async ({ page, rpc }) => {
 test("moves a whole pallet to another location from the part's page", async ({ page, rpc }) => {
   const part = await newPart(rpc, 30);
   const bay = testCode();
-  await rpc.upsertReferenceCode({
-    kind: "location",
-    code: bay,
-    description: "ZZ e2e bay",
-  });
+  await rpc.upsertReferenceCode({ kind: "location", code: bay, description: "ZZ e2e bay" });
 
   await openPart(page, part.id, part.partNo);
   await page.getByRole("button", { name: `Move pallet ${part.palletId}` }).click();
@@ -429,11 +411,7 @@ test("a new pallet takes the pallet type chosen on either Adjust stock form", as
   await expect(sheet.getByRole("cell", { name: palletType, exact: true })).toHaveCount(2);
 
   // A new pallet cannot be given a pallet type that has been retired.
-  await rpc.setReferenceCodeActive({
-    kind: "pallet_type",
-    code: palletType,
-    active: false,
-  });
+  await rpc.setReferenceCodeActive({ kind: "pallet_type", code: palletType, active: false });
   await expect(
     rpc.adjustStock({
       confirmSharedStock: true,

@@ -18,10 +18,7 @@ test("an item converted by AI is approved only once someone has checked it", asy
       notes: "Board grade guessed from the 32C column.",
     },
   });
-  await rpc.setSpecQtyBreaks({
-    specNo: spec.specNo,
-    breaks: [{ quantity: 500, priceEach: 1.25 }],
-  });
+  await rpc.setSpecQtyBreaks({ specNo: spec.specNo, breaks: [{ quantity: 500, priceEach: 1.25 }] });
 
   // The catalogue marks it, and filters to the items waiting for a check.
   await page.goto("/specs?ai=true");

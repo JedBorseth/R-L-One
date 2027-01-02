@@ -35,10 +35,7 @@ async function newJob(rpc: Rpc, machineCode: string) {
     blankWidth16ths: 25 * 16,
     blankLength16ths: 50 * 16,
   });
-  await rpc.setSpecQtyBreaks({
-    specNo: spec.specNo,
-    breaks: [{ quantity: 100, priceEach: 1.5 }],
-  });
+  await rpc.setSpecQtyBreaks({ specNo: spec.specNo, breaks: [{ quantity: 100, priceEach: 1.5 }] });
   await rpc.setSpecStatus({ specNo: spec.specNo, status: "approved" });
   const created = await rpc.createOrderFromSpec({
     specNo: spec.specNo,
@@ -76,10 +73,7 @@ test("warns when a job's sheet does not fit its machine and names one it fits", 
   rpc,
 }) => {
   // Takes sheets up to 20" wide; the machine it carries takes any size.
-  const small = await newMachine(rpc, {
-    isPlanningResource: true,
-    maxSheetWidth16ths: 20 * 16,
-  });
+  const small = await newMachine(rpc, { isPlanningResource: true, maxSheetWidth16ths: 20 * 16 });
   const big = await newMachine(rpc, { planningResourceCode: small });
   const woNo = await newJob(rpc, small);
 

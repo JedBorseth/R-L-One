@@ -26,10 +26,7 @@ async function companySetup(rpc: Rpc) {
   const millCode = testCode(10);
   const millName = `ZZ Mill ${millCode}`;
   await rpc.createSupplier({ code: millCode, name: millName });
-  const material = await rpc.createMaterial({
-    grade: `${grade} C`,
-    description: "ZZ chain board",
-  });
+  const material = await rpc.createMaterial({ grade: `${grade} C`, description: "ZZ chain board" });
   await rpc.upsertSupplierMaterial({
     materialId: material.id,
     supplierCode: millCode,

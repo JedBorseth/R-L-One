@@ -31,11 +31,7 @@ async function crewedJob(rpc: Rpc) {
   if (!day) throw new Error("the operation was not planned");
   const operatorCode = `ZZOP${job.code.slice(-4)}`;
   const operator = `ZZ Morning ${job.code}`;
-  await rpc.upsertReferenceCode({
-    kind: "operator",
-    code: operatorCode,
-    description: operator,
-  });
+  await rpc.upsertReferenceCode({ kind: "operator", code: operatorCode, description: operator });
   await rpc.setMachineCrew({
     weekOf: mondayOf(day),
     machineCode: job.machineCode,

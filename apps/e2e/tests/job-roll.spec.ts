@@ -57,10 +57,7 @@ test("picks the roll on a job with the linear feet filled in, and uses it when t
   expect(roll48.linFt).toBe(4000);
 
   // An item of the grade cut one up from a 24" x 30" sheet, and an order for 1,000.
-  const material = await rpc.createMaterial({
-    grade,
-    description: "ZZ e2e chipboard",
-  });
+  const material = await rpc.createMaterial({ grade, description: "ZZ e2e chipboard" });
   const price = await rpc.upsertSupplierMaterial({
     materialId: material.id,
     supplierCode: code,
@@ -81,10 +78,7 @@ test("picks the roll on a job with the linear feet filled in, and uses it when t
     numberOutChop: 1,
     supplierMaterialId: price.id,
   });
-  await rpc.setSpecQtyBreaks({
-    specNo: spec.specNo,
-    breaks: [{ quantity: 1000, priceEach: 0.5 }],
-  });
+  await rpc.setSpecQtyBreaks({ specNo: spec.specNo, breaks: [{ quantity: 1000, priceEach: 0.5 }] });
   await rpc.setSpecStatus({ specNo: spec.specNo, status: "approved" });
   const created = await rpc.createOrderFromSpec({
     specNo: spec.specNo,

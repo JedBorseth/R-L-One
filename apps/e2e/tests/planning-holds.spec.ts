@@ -16,9 +16,7 @@ const CATCH_UP = { timeout: 30_000 };
 /** A job whose one step is on `machineCode`, planned a few days out. */
 async function plannedJob(rpc: Rpc, machineCode: string, operationCode?: string) {
   const { woNo } = await newJob(rpc);
-  const job = await rpc.getWorksOrder({
-    woNo,
-  });
+  const job = await rpc.getWorksOrder({ woNo });
   const operationId = job.operations[0]!.id;
   await rpc.updateJobOperation({
     operationId,
@@ -52,9 +50,7 @@ test("a job put on hold says why on the board, drops out of the ready ones, and 
   // Its second step waits for the first, so it can't run yet.
   const next = await createTestMachine(rpc, { description: "ZZ hold gluer", runSpeed: 1000 });
   await rpc.addJobOperation({ woNo: ready.woNo, seq: 20, machineCode: next });
-  const job = await rpc.getWorksOrder({
-    woNo: ready.woNo,
-  });
+  const job = await rpc.getWorksOrder({ woNo: ready.woNo });
   await rpc.planOperation({
     operationId: job.operations[1]!.id,
     plannedOn: businessDaysFromToday(4),
@@ -145,10 +141,7 @@ test("moves every step of one machine to another in one go", async ({ page, rpc 
     code: operationCode,
     description: `ZZ Printing ${operationCode}`,
   });
-  const broken = await createTestMachine(rpc, {
-    description: "ZZ broken press",
-    operationCode,
-  });
+  const broken = await createTestMachine(rpc, { description: "ZZ broken press", operationCode });
   const spare = await createTestMachine(rpc, { description: "ZZ spare press", operationCode });
   const first = await plannedJob(rpc, broken, operationCode);
   const second = await plannedJob(rpc, broken, operationCode);

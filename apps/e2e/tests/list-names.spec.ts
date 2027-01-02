@@ -55,11 +55,7 @@ test("the delivery schedule shows who an order is for and where it goes, a line 
     code: operatorCode,
     description: `ZZ Operator ${code}`,
   });
-  const step = await rpc.addJobOperation({
-    woNo: line.worksOrderNo,
-    seq: 10,
-    machineCode,
-  });
+  const step = await rpc.addJobOperation({ woNo: line.worksOrderNo, seq: 10, machineCode });
   await rpc.bookProduction({
     operationId: step.id,
     goodQty: 500,
@@ -92,10 +88,7 @@ test("a customer's name reads in every list that shows it, on one line, and none
     width16ths: 200,
     depth16ths: 168,
   });
-  await rpc.setSpecQtyBreaks({
-    specNo: spec.specNo,
-    breaks: [{ quantity: 100, priceEach: 1.5 }],
-  });
+  await rpc.setSpecQtyBreaks({ specNo: spec.specNo, breaks: [{ quantity: 100, priceEach: 1.5 }] });
   await rpc.setSpecStatus({ specNo: spec.specNo, status: "approved" });
   await rpc.createOrderFromSpec({
     specNo: spec.specNo,

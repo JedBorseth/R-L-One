@@ -20,9 +20,7 @@ type Ready = { salesOrderLineId: number; orderNo: number; lineNo: number; dueOn:
 async function readyLine(page: Page, stock: number) {
   const job = await newJob(rpcOf(page.request));
   await rpcOf(page.request).bookToStock({ woNo: job.woNo, quantity: stock });
-  const [line] = await rpcOf(page.request).listDespatchableLines({
-    customerCode: job.code,
-  });
+  const [line] = await rpcOf(page.request).listDespatchableLines({ customerCode: job.code });
   if (!line) throw new Error("the job's order line is not ready to ship");
   return { ...job, line, ref: `${line.orderNo}/${line.lineNo}` };
 }
@@ -41,14 +39,8 @@ test("ships part of a trip's planned line from the trips day page, onto the trip
   });
   try {
     const today = businessToday();
-    const { tripNo } = await rpc.createTrip({
-      tripDate: today,
-      truckCode,
-    });
-    await rpc.planOrderLines({
-      tripNo,
-      salesOrderLineIds: [line.salesOrderLineId],
-    });
+    const { tripNo } = await rpc.createTrip({ tripDate: today, truckCode });
+    await rpc.planOrderLines({ tripNo, salesOrderLineIds: [line.salesOrderLineId] });
 
     await page.goto(`/trips?date=${today}&trip=${tripNo}`);
     const trip = page.getByRole("article", { name: `RT-${tripNo}` });
@@ -94,14 +86,8 @@ test("warns before Truck has left while a trip has no stops or lines not shipped
   });
   try {
     const today = businessToday();
-    const { tripNo } = await rpc.createTrip({
-      tripDate: today,
-      truckCode,
-    });
-    await rpc.planOrderLines({
-      tripNo,
-      salesOrderLineIds: [line.salesOrderLineId],
-    });
+    const { tripNo } = await rpc.createTrip({ tripDate: today, truckCode });
+    await rpc.planOrderLines({ tripNo, salesOrderLineIds: [line.salesOrderLineId] });
 
     await page.goto(`/trips?date=${today}&trip=${tripNo}`);
     const trip = page.getByRole("article", { name: `RT-${tripNo}` });
@@ -176,11 +162,7 @@ test("confirms a delivery board card's printed BOL from its Ship button", async 
     customerCode: code,
     lines: [{ salesOrderLineId: line.salesOrderLineId, quantity: 1000 }],
   });
-  await rpc.setRecordWatch({
-    kind: "salesOrder",
-    key: String(orderNo),
-    watching: true,
-  });
+  await rpc.setRecordWatch({ kind: "salesOrder", key: String(orderNo), watching: true });
 
   await page.goto(`/trips/schedule?view=board&starred=true&week=${line.dueOn}`);
   const card = page.locator("[data-delivery-card]").filter({

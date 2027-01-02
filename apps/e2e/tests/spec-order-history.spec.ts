@@ -16,10 +16,7 @@ test.use({ viewport: WIDE });
 async function itemWithOrder(rpc: Rpc) {
   const code = testCode();
   await rpc.createCustomer({ code, name: `ZZ History ${code}` });
-  const spec = await rpc.createSpec({
-    customerCode: code,
-    description: "ZZ history carton",
-  });
+  const spec = await rpc.createSpec({ customerCode: code, description: "ZZ history carton" });
   // 1,000 cost 1,200 per thousand, sold at 1.50 each.
   await rpc.setSpecQtyBreaks({
     specNo: spec.specNo,

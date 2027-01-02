@@ -22,11 +22,7 @@ async function usedSheet(rpc: Rpc) {
   await rpc.createSupplier({ code: mill.code, name: mill.name });
   await rpc.updateSupplier({ code: mill.code, boardSmallOrderPremium: 40 });
   const grade = `ZZ ${code} C`;
-  const material = await rpc.createMaterial({
-    grade,
-    description: "ZZ e2e stock board",
-    ect: 32,
-  });
+  const material = await rpc.createMaterial({ grade, description: "ZZ e2e stock board", ect: 32 });
   await rpc.upsertSupplierMaterial({
     materialId: material.id,
     supplierCode: mill.code,
@@ -165,10 +161,7 @@ test("re-orders a stock sheet with its usage, price breaks and the supplier's mi
 test("reviews a stock sheet line added to a board PO by hand", async ({ page, rpc }) => {
   test.setTimeout(120_000);
   const { grade, mill } = await usedSheet(rpc);
-  const po = await rpc.createPurchaseOrder({
-    type: "board",
-    supplierCode: mill.code,
-  });
+  const po = await rpc.createPurchaseOrder({ type: "board", supplierCode: mill.code });
 
   await page.goto(`/purchasing/${po.poNo}`);
   await expect(page.getByRole("heading", { name: /^PO \d+/ })).toBeVisible();

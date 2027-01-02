@@ -157,10 +157,7 @@ test("says when nothing says what the die costs, and when there is no delivery a
   await page.getByRole("combobox", { name: "Die number", exact: true }).fill("ZZ-D1");
   await expect(pricePanel(page).getByText(unsaid)).toHaveCount(0);
 
-  const partition = await newQuote(rpc, {
-    quoteType: "partition",
-    customerCode: customer.code,
-  });
+  const partition = await newQuote(rpc, { quoteType: "partition", customerCode: customer.code });
   await openQuote(page, partition);
   await page.getByRole("button", { name: "Convert to order" }).click();
   await expect(page.getByRole("note", { name: "Check before converting" })).toContainText(

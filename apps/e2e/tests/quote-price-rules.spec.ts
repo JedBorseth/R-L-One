@@ -51,14 +51,8 @@ test.afterEach(async ({ rpc }) => {
 /** A quote with a $400 die billed once, at a typed $90 each for 500, sent to the customer. */
 async function sentWithDie(rpc: Rpc, title: string) {
   const customer = await newCustomer(rpc);
-  const quote = await newQuote(rpc, {
-    quoteType: "custom",
-    customerCode: customer.code,
-    title,
-  });
-  const { inputs } = await rpc.getQuote({
-    quoteNo: quote.quoteNo,
-  });
+  const quote = await newQuote(rpc, { quoteType: "custom", customerCode: customer.code, title });
+  const { inputs } = await rpc.getQuote({ quoteNo: quote.quoteNo });
   await rpc.saveQuote({
     quoteNo: quote.quoteNo,
     inputs: {
@@ -75,13 +69,8 @@ async function sentWithDie(rpc: Rpc, title: string) {
 
 /** The number of the order a quote is converted to, at its only quantity. */
 async function orderFrom(rpc: Rpc, quoteNo: number) {
-  const { breaks } = await rpc.getQuote({
-    quoteNo,
-  });
-  const { salesOrderNo } = await rpc.convertQuote({
-    quoteNo,
-    order: { breakSeq: breaks[0]?.seq },
-  });
+  const { breaks } = await rpc.getQuote({ quoteNo });
+  const { salesOrderNo } = await rpc.convertQuote({ quoteNo, order: { breakSeq: breaks[0]?.seq } });
   return salesOrderNo;
 }
 
@@ -183,10 +172,7 @@ test("a price cut on an order gives its reason, and waits for approval under the
   const code = testCode();
   const tax = await newTaxCode(rpc);
   await rpc.createCustomer({ code, name: `ZZ Cuts ${code}`, taxCode: tax.code });
-  const { specNo } = await rpc.createSpec({
-    customerCode: code,
-    description: "ZZ cut carton",
-  });
+  const { specNo } = await rpc.createSpec({ customerCode: code, description: "ZZ cut carton" });
   // Costs $1.00 and sells at $2.00.
   await rpc.setSpecQtyBreaks({
     specNo,
@@ -238,12 +224,7 @@ test("a price cut on an order gives its reason, and waits for approval under the
     const waiting = rep.getByTestId("price-change-notice");
     await expect(waiting).toContainText("Line 1: price cut awaiting approval");
     await expect(waiting.getByRole("button")).toHaveCount(0);
-    const priceNow = async () =>
-      (
-        await rpc.getSalesOrder({
-          orderNo,
-        })
-      ).lines.map((l) => l.price);
+    const priceNow = async () => (await rpc.getSalesOrder({ orderNo })).lines.map((l) => l.price);
     expect(await priceNow()).toEqual([1.6]);
 
     await page.reload();

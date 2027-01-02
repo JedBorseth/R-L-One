@@ -67,9 +67,9 @@ test("lays whole partitions on one sheet and bundles them on a pallet", async ({
     customerCode: customer.code,
     title: "ZZ partition sheet and pallet",
   });
-  const stored = (await rpc.getQuote({
-    quoteNo: quote.quoteNo,
-  })) as { inputs: { sheet: Record<string, unknown> } };
+  const stored = (await rpc.getQuote({ quoteNo: quote.quoteNo })) as {
+    inputs: { sheet: Record<string, unknown> };
+  };
   await rpc.saveQuote({
     quoteNo: quote.quoteNo,
     inputs: {
@@ -298,9 +298,7 @@ test("sells a partition at its second price, on the copy and when converted", as
     customerCode: customer.code,
     title: "ZZ either way",
   });
-  const { inputs } = await rpc.getQuote({
-    quoteNo: quote.quoteNo,
-  });
+  const { inputs } = await rpc.getQuote({ quoteNo: quote.quoteNo });
   await rpc.saveQuote({
     quoteNo: quote.quoteNo,
     inputs: {
@@ -351,9 +349,7 @@ test("a metric partition's millimetres, hand holes and outside work reach the co
     customerCode: customer.code,
     title: "ZZ metric partition",
   });
-  const { inputs } = await rpc.getQuote({
-    quoteNo: quote.quoteNo,
-  });
+  const { inputs } = await rpc.getQuote({ quoteNo: quote.quoteNo });
   await rpc.saveQuote({
     quoteNo: quote.quoteNo,
     inputs: {
@@ -379,10 +375,7 @@ test("a metric partition's millimetres, hand holes and outside work reach the co
   expect(copy.text).toContain("400 × 300.5 × 250 mm");
   expect(copy.text).toContain("15.75 × 11.83 × 9.84 in");
 
-  const converted = await rpc.convertQuote({
-    quoteNo: quote.quoteNo,
-    order: { breakSeq: 1 },
-  });
+  const converted = await rpc.convertQuote({ quoteNo: quote.quoteNo, order: { breakSeq: 1 } });
   const order = await rpc.getSalesOrder({ orderNo: converted.salesOrderNo });
   await page.goto(`/production/${order.lines[0]?.worksOrderNo}/print`);
   const sheet = await downloadPdf(page);

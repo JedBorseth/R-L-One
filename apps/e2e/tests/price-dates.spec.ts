@@ -21,9 +21,7 @@ test("new board prices wait for their date, and show whose margin they take down
   const starts = businessDaysFromToday(30);
   const customer = await newCustomer(rpc);
   const quote = await newQuote(rpc, { quoteType: "slotted", customerCode: customer.code });
-  const { inputs } = await rpc.getQuote({
-    quoteNo: quote.quoteNo,
-  });
+  const { inputs } = await rpc.getQuote({ quoteNo: quote.quoteNo });
   await rpc.saveQuote({
     quoteNo: quote.quoteNo,
     inputs: { ...inputs, board: { ...inputs.board, grade, flute: "C", wall: "SW" } },

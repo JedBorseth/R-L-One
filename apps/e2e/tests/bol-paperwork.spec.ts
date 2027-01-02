@@ -22,9 +22,7 @@ test("ships by carrier with the order's instructions and the carrier's details o
   const { code, woNo } = await newJob(rpc);
   await rpc.updateCustomer({ code, deliveryMethod: "carrier" });
   await rpc.bookToStock({ woNo, quantity: 400 });
-  const [line] = await rpc.listDespatchableLines({
-    customerCode: code,
-  });
+  const [line] = await rpc.listDespatchableLines({ customerCode: code });
   if (!line) throw new Error("the job's order line is not ready to ship");
   await rpc.updateSalesOrder({
     orderNo: line.orderNo,
@@ -84,14 +82,9 @@ test("starts a BOL blind for an address that always ships blind", async ({ page,
     addressLines: ["9 ZZ Yard"],
     city: "Othertown",
   });
-  const [line] = await rpc.listDespatchableLines({
-    customerCode: code,
-  });
+  const [line] = await rpc.listDespatchableLines({ customerCode: code });
   if (!line) throw new Error("the job's order line is not ready to ship");
-  await rpc.updateSalesOrder({
-    orderNo: line.orderNo,
-    deliveryAddressId: site.id,
-  });
+  await rpc.updateSalesOrder({ orderNo: line.orderNo, deliveryAddressId: site.id });
 
   await page.goto(`/customers/${code}`);
   await page.getByRole("tab", { name: /Delivery addresses/ }).click();
@@ -132,12 +125,7 @@ test("groups an order's lines on the delivery board and shows its instructions",
     breaks: [{ quantity: 100, priceEach: 1.5 }],
   });
   await rpc.setSpecStatus({ specNo: second.specNo, status: "approved" });
-  const { order } = await rpc.createOrderFromSpec({
-    specNo,
-    quantity: 100,
-    price: 1.5,
-    dueOn,
-  });
+  const { order } = await rpc.createOrderFromSpec({ specNo, quantity: 100, price: 1.5, dueOn });
   await rpc.createOrderFromSpec({
     specNo: second.specNo,
     orderNo: order.orderNo,
@@ -145,15 +133,8 @@ test("groups an order's lines on the delivery board and shows its instructions",
     price: 1.5,
     dueOn,
   });
-  await rpc.updateSalesOrder({
-    orderNo: order.orderNo,
-    specialInstructions: "ZZ rear gate only",
-  });
-  await rpc.setRecordWatch({
-    kind: "salesOrder",
-    key: String(order.orderNo),
-    watching: true,
-  });
+  await rpc.updateSalesOrder({ orderNo: order.orderNo, specialInstructions: "ZZ rear gate only" });
+  await rpc.setRecordWatch({ kind: "salesOrder", key: String(order.orderNo), watching: true });
 
   await page.goto("/trips/schedule?view=board&starred=true");
   for (const n of [1, 2]) {
@@ -167,11 +148,7 @@ test("groups an order's lines on the delivery board and shows its instructions",
 
 test("says who ordered, on the order and its acknowledgement", async ({ page, rpc }) => {
   const { code, specNo } = await newJob(rpc);
-  await rpc.createContact({
-    customerCode: code,
-    forename: "ZZ Bea",
-    surname: "Buyerson",
-  });
+  await rpc.createContact({ customerCode: code, forename: "ZZ Bea", surname: "Buyerson" });
   const { order } = await rpc.createOrderFromSpec({
     specNo,
     quantity: 100,

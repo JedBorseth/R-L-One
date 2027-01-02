@@ -140,10 +140,7 @@ test("the item's approved CAD goes on the die PO, is sent with it and follows th
 
 test("sending a die PO with no approved CAD warns", async ({ page, rpc }) => {
   const supplierCode = testCode(8);
-  await rpc.createSupplier({
-    code: supplierCode,
-    name: `ZZ Die Maker ${supplierCode}`,
-  });
+  await rpc.createSupplier({ code: supplierCode, name: `ZZ Die Maker ${supplierCode}` });
   const po = await rpc.createPurchaseOrder({
     type: "tooling",
     supplierCode,

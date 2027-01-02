@@ -28,11 +28,7 @@ test.afterEach(async ({ rpc }) => {
 test("lists quotes by tab and search", async ({ page, rpc }) => {
   const customer = await newCustomer(rpc);
   const title = `ZZ list ${testCode()}`;
-  const quote = await newQuote(rpc, {
-    quoteType: "partition",
-    customerCode: customer.code,
-    title,
-  });
+  const quote = await newQuote(rpc, { quoteType: "partition", customerCode: customer.code, title });
 
   await page.goto("/quotes");
   await expect(page.getByRole("heading", { name: "Quotes", level: 1 })).toBeVisible();
@@ -282,11 +278,7 @@ test("prices a partition and a custom quote", async ({ page }) => {
 test("duplicates a quote", async ({ page, rpc }) => {
   const customer = await newCustomer(rpc);
   const title = `ZZ copy ${testCode()}`;
-  const quote = await newQuote(rpc, {
-    quoteType: "partition",
-    customerCode: customer.code,
-    title,
-  });
+  const quote = await newQuote(rpc, { quoteType: "partition", customerCode: customer.code, title });
   await openQuote(page, quote);
   await page.getByRole("button", { name: "More actions" }).click();
   await page.getByRole("menuitem", { name: "Duplicate", exact: true }).click();

@@ -61,14 +61,8 @@ async function slottedQuote(rpc: Rpc, title: string) {
   const customer = await newCustomer(rpc);
   const tax = await newTaxCode(rpc, 0);
   await rpc.updateCustomer({ code: customer.code, taxCode: tax.code });
-  const quote = await newQuote(rpc, {
-    quoteType: "slotted",
-    customerCode: customer.code,
-    title,
-  });
-  const { inputs } = await rpc.getQuote({
-    quoteNo: quote.quoteNo,
-  });
+  const quote = await newQuote(rpc, { quoteType: "slotted", customerCode: customer.code, title });
+  const { inputs } = await rpc.getQuote({ quoteNo: quote.quoteNo });
   await rpc.saveQuote({
     quoteNo: quote.quoteNo,
     inputs: {
@@ -152,11 +146,7 @@ test("a pallet price goes from the quote to the copy, the item, the order and th
   // What shipped went on two pallets, so two are billed; staff can recount before it is issued.
   const order = await rpc.getSalesOrder({ orderNo: won.salesOrderNo });
   const line = order.lines[0]!;
-  await rpc.adjustStock({
-    partId: line.partId,
-    quantityDelta: 600,
-    reasonText: "ZZ e2e stock",
-  });
+  await rpc.adjustStock({ partId: line.partId, quantityDelta: 600, reasonText: "ZZ e2e stock" });
   const { invoiceNo } = await rpc.createDespatch({
     customerCode: customer.code,
     lines: [{ salesOrderLineId: line.id, quantity: 600, palletCount: 2 }],

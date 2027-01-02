@@ -64,10 +64,7 @@ async function newJob(rpc: Rpc, supplierMaterialId: number | null) {
     trimDeckle16ths: 16,
     ...(supplierMaterialId === null ? {} : { supplierMaterialId }),
   });
-  await rpc.setSpecQtyBreaks({
-    specNo: spec.specNo,
-    breaks: [{ quantity: 100, priceEach: 1.5 }],
-  });
+  await rpc.setSpecQtyBreaks({ specNo: spec.specNo, breaks: [{ quantity: 100, priceEach: 1.5 }] });
   await rpc.setSpecStatus({ specNo: spec.specNo, status: "approved" });
   const created = await rpc.createOrderFromSpec({
     specNo: spec.specNo,
@@ -299,9 +296,7 @@ test("cancelling or amending an order line offers to change its board PO", async
   await dialog.getByRole("button", { name: "Cancel line and PO lines" }).click();
   await expect(page.getByText("Line 1 cancelled", { exact: true })).toBeVisible();
   await expect(page.getByText(`Cancelled with it: PO ${cancelPo!.poNo} line 1.`)).toBeVisible();
-  const afterCancel = await rpc.getPurchaseOrder({
-    poNo: cancelPo!.poNo,
-  });
+  const afterCancel = await rpc.getPurchaseOrder({ poNo: cancelPo!.poNo });
   expect(afterCancel.status).toBe("cancelled");
 
   // Untick it: the line is cancelled and its board stays on order, to come in as free stock.
@@ -318,9 +313,7 @@ test("cancelling or amending an order line offers to change its board PO", async
     .uncheck();
   await dialog.getByRole("button", { name: "Cancel line", exact: true }).click();
   await expect(page.getByText("Line 1 cancelled", { exact: true })).toBeVisible();
-  const afterKeep = await rpc.getPurchaseOrder({
-    poNo: keptPo!.poNo,
-  });
+  const afterKeep = await rpc.getPurchaseOrder({ poNo: keptPo!.poNo });
   expect(afterKeep.status).not.toBe("cancelled");
 });
 
@@ -364,10 +357,7 @@ async function backToBack(rpc: Rpc) {
     boughtIn: true,
     boughtInType: "receive_to_stock",
   });
-  await rpc.setSpecQtyBreaks({
-    specNo: spec.specNo,
-    breaks: [{ quantity: 100, priceEach: 2 }],
-  });
+  await rpc.setSpecQtyBreaks({ specNo: spec.specNo, breaks: [{ quantity: 100, priceEach: 2 }] });
   await rpc.setSpecStatus({ specNo: spec.specNo, status: "approved" });
   // The finished part is made with the spec's first order.
   await rpc.createOrderFromSpec({

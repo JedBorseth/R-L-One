@@ -67,11 +67,7 @@ test("shows the job's details, its route, the CAD, the die, its flags and notes 
   await planToday(rpc, await firstOperation(rpc, woNo));
   await rpc.createTooling({ kind: "die", number: dieRef, location: "ZZ rack 7" });
   // The plate is on the register (so its ink shows), with nowhere recorded to keep it.
-  await rpc.createTooling({
-    kind: "plate",
-    number: `ZZP${suffix}`,
-    colours: ["Black"],
-  });
+  await rpc.createTooling({ kind: "plate", number: `ZZP${suffix}`, colours: ["Black"] });
   const upload = await request.post(
     `/files/attachments?kind=spec&key=${specNo}&fileName=${code}-cad.pdf`,
     {
@@ -201,9 +197,7 @@ test("the operator changes today's order, skips a job, and prints the job sheet 
   await expect(arrange).toBeHidden();
 
   // The office sees the new order: it is saved, not only on this tablet.
-  const machine = await rpc.floorMachine({
-    machineCode,
-  });
+  const machine = await rpc.floorMachine({ machineCode });
   expect(machine.jobs.map((j) => j.woNo)).toEqual([bottom, top]);
   await page.reload();
 
@@ -213,9 +207,7 @@ test("the operator changes today's order, skips a job, and prints the job sheet 
   await page.getByRole("button", { name: /Skip for now/ }).click();
   await expect
     .poll(async () => {
-      const after = await rpc.floorMachine({
-        machineCode,
-      });
+      const after = await rpc.floorMachine({ machineCode });
       return after.jobs.map((j) => j.woNo);
     })
     .toEqual([top, bottom]);
@@ -254,10 +246,7 @@ test("the operator changes today's order, skips a job, and prints the job sheet 
 
 test("returns board left over at the machine to stock", async ({ page, rpc }) => {
   const code = testCode();
-  const material = await rpc.createMaterial({
-    grade: `${code}B`,
-    description: "ZZ return board",
-  });
+  const material = await rpc.createMaterial({ grade: `${code}B`, description: "ZZ return board" });
   const sheet = await rpc.createPart({
     kind: "board",
     materialId: material.id,

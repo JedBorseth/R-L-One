@@ -176,11 +176,7 @@ test("enters a two-line order with different due dates from the order book", asy
 
   // Planned to finish after its line is due, a job says so here, before the order is left.
   const machineCode = await createTestMachine(rpc, { description: "ZZ entry press" });
-  const { id: operationId } = await rpc.addJobOperation({
-    woNo: jobs[0],
-    seq: 10,
-    machineCode,
-  });
+  const { id: operationId } = await rpc.addJobOperation({ woNo: jobs[0], seq: 10, machineCode });
   await rpc.planOperation({ operationId, plannedOn: businessDaysFromToday(40) });
   await expect(page.getByTestId("planned-after-due")).toContainText(
     `but job ${jobs[0]} is planned to finish on ZZ entry press`,
@@ -266,11 +262,7 @@ test("prices a repeat at the break its quantity falls in, and offers the last pr
 }) => {
   const { code } = await newAccount(rpc);
   const specNo = await approvedSpec(rpc, code, "ZZ repeated carton");
-  await rpc.createOrderFromSpec({
-    specNo,
-    quantity: 1000,
-    dueOn: businessDaysFromToday(5),
-  });
+  await rpc.createOrderFromSpec({ specNo, quantity: 1000, dueOn: businessDaysFromToday(5) });
 
   await page.goto(`/orders/new?customer=${code}&spec=${specNo}`);
   const price = line(page, 1).getByLabel("Price each");
@@ -389,10 +381,7 @@ test("takes a line below the minimum order value only once it is accepted", asyn
 test("prices an order for a delivery address from that address's list", async ({ page, rpc }) => {
   const { code } = await newAccount(rpc);
   const specNo = await approvedSpec(rpc, code, "ZZ depot carton");
-  const depot = await rpc.createDeliveryAddress({
-    customerCode: code,
-    name: "ZZ north depot",
-  });
+  const depot = await rpc.createDeliveryAddress({ customerCode: code, name: "ZZ north depot" });
   const first = await rpc.createOrderFromSpec({
     specNo,
     quantity: 1000,
@@ -458,16 +447,10 @@ test("offers a quoted charge at the amount for the line's quantity break", async
   const { code } = await newAccount(rpc);
   const title = `ZZ tooled box ${code}`;
   // A won quote's spec, with its tooling charged per quantity break.
-  const quote = await rpc.createQuote({
-    quoteType: "partition",
-    customerCode: code,
-    title,
-  });
+  const quote = await rpc.createQuote({ quoteType: "partition", customerCode: code, title });
   // A divider pad: one piece, so one item (docs/quoting.md, "Pieces").
   await rpc.saveQuote({ quoteNo: quote.quoteNo, inputs: { cellType: "PAD" } });
-  const { specNo } = await rpc.convertQuote({
-    quoteNo: quote.quoteNo,
-  });
+  const { specNo } = await rpc.convertQuote({ quoteNo: quote.quoteNo });
   await rpc.setSpecStatus({ specNo, status: "unapproved" });
   await rpc.setSpecQtyBreaks({
     specNo,
@@ -741,9 +724,7 @@ test("says the board ordered with the order has no price, and uses the last one 
   await page.goto(`/orders/${orderNo}`);
   await expect(noPrice).toBeVisible();
 
-  const [po] = await rpc.listPurchaseOrders({
-    salesOrderNo: orderNo,
-  });
+  const [po] = await rpc.listPurchaseOrders({ salesOrderNo: orderNo });
   const { lines } = await rpc.getPurchaseOrder({ poNo: po!.poNo });
   await rpc.updatePurchaseOrderLine({ id: lines[0]!.id, price: 92 });
   await expect(noPrice).toHaveCount(0);

@@ -105,12 +105,7 @@ test("orders a won partition's rolls in one action and receives them by weight",
 test("raises a roll PO for stock from purchasing", async ({ page, rpc }) => {
   const supplier = await newSupplier(rpc);
   const grade = `ZZ chip ${testCode(6)}`;
-  const roll = await rpc.createPart({
-    kind: "roll",
-    grade,
-    rollWidthIn: 42,
-    lbPerMsf: 100,
-  });
+  const roll = await rpc.createPart({ kind: "roll", grade, rollWidthIn: 42, lbPerMsf: 100 });
 
   await page.goto("/purchasing");
   // The list renders in the browser only: once it shows, the page is interactive.

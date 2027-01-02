@@ -121,9 +121,7 @@ test("a customer's usual carrier and third-party billing fill in on a new BOL", 
   await restFollows(dialog, `${orderNo}/1`);
   await dialog.getByRole("button", { name: "Ship and invoice" }).click();
   await expect(dialog).toBeHidden(SEEN);
-  const [despatch] = await rpc.listDespatches({
-    customerCode: code,
-  });
+  const [despatch] = await rpc.listDespatches({ customerCode: code });
   if (!despatch) throw new Error("no shipment was made");
   expect(await rpc.getDespatch({ despatchNo: despatch.despatchNo })).toMatchObject({
     haulier: "ZZ Freightways",
@@ -160,9 +158,7 @@ test("the customer's status page shows the carrier, its PRO number and the signe
     haulier: "ZZ Freightways",
     proNumber: "ZZ-PRO-88",
   });
-  const { token } = await rpc.createStatusLink({
-    orderNo: ready.orderNo,
-  });
+  const { token } = await rpc.createStatusLink({ orderNo: ready.orderNo });
 
   await page.goto(`/despatches/${despatchNo}`);
   const tick = page.getByRole("checkbox", {
@@ -234,9 +230,7 @@ test("the order desk cancels a receipt of goods the customer never got, saying w
 }) => {
   const receive = async (deliverTo: "customer" | "company") => {
     const { poNo } = await boughtForOrder(rpc, { deliverTo });
-    const po = await rpc.getPurchaseOrder({
-      poNo,
-    });
+    const po = await rpc.getPurchaseOrder({ poNo });
     const { grnNo } = await rpc.receiveGoods({
       poNo,
       ...(deliverTo === "customer" ? { directToCustomer: true } : {}),
@@ -292,14 +286,8 @@ test("a late line with no job gets a next step and an owner on the At risk panel
 }) => {
   // Promised long ago and still not here, so it heads the list whatever else is late.
   const { orderNo, poNo } = await boughtForOrder(rpc, { dueOn: "2001-02-05" });
-  const order = await rpc.getSalesOrder({
-    orderNo,
-  });
-  await rpc.amendOrderLine({
-    lineId: order.lines[0]?.id,
-    dueOn: "2001-02-09",
-    dueReason: "board",
-  });
+  const order = await rpc.getSalesOrder({ orderNo });
+  await rpc.amendOrderLine({ lineId: order.lines[0]?.id, dueOn: "2001-02-09", dueReason: "board" });
 
   await page.goto("/");
   // Past its date, it is among the late jobs too, with the PO it waits for.
@@ -360,9 +348,7 @@ test("a customer who must be told first stops the BOL, and the driver's note nev
   await dialog.getByRole("button", { name: "Ship and invoice" }).click();
   await expect(dialog).toBeHidden(SEEN);
 
-  const [despatch] = await rpc.listDespatches({
-    customerCode: code,
-  });
+  const [despatch] = await rpc.listDespatches({ customerCode: code });
   if (!despatch) throw new Error("no shipment was made");
   await page.goto(`/despatches/${despatch.despatchNo}`);
   await expect(page.getByText("Driver only (not printed)")).toBeVisible(SEEN);
@@ -376,9 +362,7 @@ test("a customer who must be told first stops the BOL, and the driver's note nev
 
 test("a pallet no job made gets a load tag, and one typed by hand", async ({ page, rpc }) => {
   const { poNo, code } = await boughtForOrder(rpc, { deliverTo: "company" });
-  const po = await rpc.getPurchaseOrder({
-    poNo,
-  });
+  const po = await rpc.getPurchaseOrder({ poNo });
   const receipt = await rpc.receiveGoods({
     poNo,
     lines: [{ poLineId: po.lines[0]?.id, quantity: 250 }],

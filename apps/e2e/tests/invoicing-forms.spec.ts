@@ -94,9 +94,7 @@ test("a manual invoice shows the total it will be saved with", async ({ page, rp
   await expect(dialog.getByTestId("manual-invoice-total")).toContainText("$13,776.00");
   await dialog.getByRole("button", { name: "Create invoice" }).click();
   await expect(dialog).toBeHidden();
-  const [invoice] = await rpc.listInvoices({
-    customerCode: code,
-  });
+  const [invoice] = await rpc.listInvoices({ customerCode: code });
   expect(invoice?.total).toBe(13776);
 });
 
@@ -126,10 +124,7 @@ test("a manual invoice for a US dollar order says US dollars, whatever the accou
   rpc,
 }) => {
   const { code } = await newCustomer(rpc, { currencyCode: "USD" });
-  const { specNo } = await rpc.createSpec({
-    customerCode: code,
-    description: "ZZ export carton",
-  });
+  const { specNo } = await rpc.createSpec({ customerCode: code, description: "ZZ export carton" });
   await rpc.setSpecQtyBreaks({ specNo, breaks: [{ quantity: 100, priceEach: 5 }] });
   await rpc.setSpecStatus({ specNo, status: "approved" });
   const { order } = await rpc.createOrderFromSpec({
@@ -186,10 +181,7 @@ test("a credit override asks before dropping a reason, and links to the invoice 
   rpc,
 }) => {
   const { code, name } = await newCustomer(rpc);
-  const { specNo } = await rpc.createSpec({
-    customerCode: code,
-    description: "ZZ stopped carton",
-  });
+  const { specNo } = await rpc.createSpec({ customerCode: code, description: "ZZ stopped carton" });
   await rpc.setSpecQtyBreaks({ specNo, breaks: [{ quantity: 100, priceEach: 5 }] });
   await rpc.setSpecStatus({ specNo, status: "approved" });
   const { line } = await rpc.createOrderFromSpec({
@@ -198,11 +190,7 @@ test("a credit override asks before dropping a reason, and links to the invoice 
     price: 5,
     dueOn: businessDaysFromToday(15),
   });
-  await rpc.adjustStock({
-    partId: line.partId,
-    quantityDelta: 50,
-    reasonText: "ZZ e2e stock",
-  });
+  await rpc.adjustStock({ partId: line.partId, quantityDelta: 50, reasonText: "ZZ e2e stock" });
   await rpc.updateCustomer({ code, creditStatus: "on_stop" });
 
   await page.goto(`/finance/credit-overrides?customer=${code}`);

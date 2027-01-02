@@ -24,11 +24,7 @@ test("prints a BOL with both addresses, the pallets and signatures", async ({ pa
     contactName: "ZZ Dana Dock",
     contactEmail: "dana@zz-test.example",
   });
-  await rpc.bookToStock({
-    woNo,
-    quantity: 400,
-    pallets: [{ quantity: 250 }, { quantity: 150 }],
-  });
+  await rpc.bookToStock({ woNo, quantity: 400, pallets: [{ quantity: 250 }, { quantity: 150 }] });
   const [line] = await rpc.listDespatchableLines({ customerCode: code });
   if (!line) throw new Error("the job's order line is not ready to ship");
   const despatch = await rpc.createDespatch({

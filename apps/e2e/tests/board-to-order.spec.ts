@@ -66,10 +66,7 @@ async function jobNeedingBoard(
     supplierMaterialId: priceA.id,
     ...design,
   });
-  await rpc.setSpecQtyBreaks({
-    specNo: spec.specNo,
-    breaks: [{ quantity: 100, priceEach: 1.5 }],
-  });
+  await rpc.setSpecQtyBreaks({ specNo: spec.specNo, breaks: [{ quantity: 100, priceEach: 1.5 }] });
   await rpc.setSpecStatus({ specNo: spec.specNo, status: "approved" });
   const created = await rpc.createOrderFromSpec({
     specNo: spec.specNo,
@@ -167,11 +164,7 @@ test("warns that a job's board is due after the job runs, before and after it is
   const { woNo, millA } = await jobNeedingBoard(rpc);
   const machineCode = testCode(6);
   await rpc.createMachine({ code: machineCode, description: "ZZ late board press" });
-  const operation = await rpc.addJobOperation({
-    woNo,
-    seq: 10,
-    machineCode,
-  });
+  const operation = await rpc.addJobOperation({ woNo, seq: 10, machineCode });
   const operations = await rpc.planOperation({
     operationId: operation.id,
     plannedOn: businessDaysFromToday(3),
@@ -537,10 +530,7 @@ async function gradeWithStockSheets(rpc: Rpc) {
     supplierCode: code,
     lines: [{ partId: sheet.id, quantity: 1500, price: 36 }],
   });
-  await rpc.receiveGoods({
-    poNo: po.poNo,
-    lines: [{ poLineId: po.lines[0]!.id, quantity: 1500 }],
-  });
+  await rpc.receiveGoods({ poNo: po.poNo, lines: [{ poLineId: po.lines[0]!.id, quantity: 1500 }] });
   return priceId;
 }
 
@@ -561,10 +551,7 @@ async function jobOfPieces(rpc: Rpc, supplierMaterialId: number, pieces: number)
     numberOutDeckle: 1,
     supplierMaterialId,
   });
-  await rpc.setSpecQtyBreaks({
-    specNo: spec.specNo,
-    breaks: [{ quantity: 100, priceEach: 1.5 }],
-  });
+  await rpc.setSpecQtyBreaks({ specNo: spec.specNo, breaks: [{ quantity: 100, priceEach: 1.5 }] });
   await rpc.setSpecStatus({ specNo: spec.specNo, status: "approved" });
   const { line } = await rpc.createOrderFromSpec({
     specNo: spec.specNo,

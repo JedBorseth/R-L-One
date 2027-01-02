@@ -38,10 +38,7 @@ async function newJob(rpc: Rpc, onPress?: string) {
     width16ths: 200,
     depth16ths: 168,
   });
-  await rpc.setSpecQtyBreaks({
-    specNo: spec.specNo,
-    breaks: [{ quantity: 100, priceEach: 1.5 }],
-  });
+  await rpc.setSpecQtyBreaks({ specNo: spec.specNo, breaks: [{ quantity: 100, priceEach: 1.5 }] });
   await rpc.setSpecStatus({ specNo: spec.specNo, status: "approved" });
   const created = await rpc.createOrderFromSpec({
     specNo: spec.specNo,
@@ -132,10 +129,7 @@ test("keeps which step is next on a late job, on the office's smaller screens", 
   for (const { woNo } of jobs) {
     const { operations } = await rpc.getWorksOrder({ woNo });
     for (const [i, { id }] of operations.entries()) {
-      await rpc.planOperation({
-        operationId: id,
-        plannedOn: businessDaysFromToday(40 + i),
-      });
+      await rpc.planOperation({ operationId: id, plannedOn: businessDaysFromToday(40 + i) });
     }
   }
   for (const size of [

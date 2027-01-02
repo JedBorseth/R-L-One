@@ -24,9 +24,7 @@ test("sells the house account's stock items to any customer, with their stock as
   rpc,
 }) => {
   // Whatever account was the house account (a retry's) stops being one.
-  const current = await rpc.listCustomers({
-    houseAccount: true,
-  });
+  const current = await rpc.listCustomers({ houseAccount: true });
   for (const { code } of current) {
     await rpc.updateCustomer({ code, houseAccount: false });
   }

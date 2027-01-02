@@ -49,11 +49,7 @@ test("a driver sees their stops on a phone and signs for deliveries, even offlin
     usualDriverCode: driverCode,
   });
   const palletSize = `${testCode()} x 48`;
-  await rpc.upsertPalletSize({
-    code: palletSize,
-    description: palletSize,
-    stocked: true,
-  });
+  await rpc.upsertPalletSize({ code: palletSize, description: palletSize, stocked: true });
   const date = testDate();
   const first = await delivery(
     rpc,
@@ -327,11 +323,7 @@ test("a load that comes back goes on another trip, and what was recorded can be 
   });
   const drop = await delivery(rpc, date, { lat: 49.1, lng: -122.3 });
   const newTrip = () =>
-    rpc.createTrip({
-      tripDate: date,
-      truckCode,
-      despatchNos: [drop.despatchNo],
-    });
+    rpc.createTrip({ tripDate: date, truckCode, despatchNos: [drop.despatchNo] });
   const first = await newTrip();
   try {
     await page.goto(`/driver?driver=${driverCode}&date=${date}`);

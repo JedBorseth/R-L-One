@@ -13,14 +13,8 @@ async function newCustomer(rpc: Rpc, name: string) {
 /** A ZZ customer with an order placed under its own PO number. */
 async function newOrder(rpc: Rpc) {
   const { code, name } = await newCustomer(rpc, "ZZ Search");
-  const spec = await rpc.createSpec({
-    customerCode: code,
-    description: "ZZ search shipper",
-  });
-  await rpc.setSpecQtyBreaks({
-    specNo: spec.specNo,
-    breaks: [{ quantity: 1000, priceEach: 0.5 }],
-  });
+  const spec = await rpc.createSpec({ customerCode: code, description: "ZZ search shipper" });
+  await rpc.setSpecQtyBreaks({ specNo: spec.specNo, breaks: [{ quantity: 1000, priceEach: 0.5 }] });
   await rpc.setSpecStatus({ specNo: spec.specNo, status: "approved" });
   const customerPo = `ZZPO${code}`;
   const created = await rpc.createOrderFromSpec({

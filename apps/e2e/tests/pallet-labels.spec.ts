@@ -92,11 +92,7 @@ test("prints supplier labels, and labels with a blank address to write in", asyn
   const supplier = testCode();
   await rpc.createSupplier({ code: supplier, name: `ZZ Supplier ${supplier}` });
   const machineCode = await createTestMachine(rpc, { description: "ZZ test printer" });
-  const step = await rpc.addJobOperation({
-    woNo,
-    seq: 20,
-    machineCode,
-  });
+  const step = await rpc.addJobOperation({ woNo, seq: 20, machineCode });
   const po = await rpc.raiseOutworkOrder({
     operationId: step.id,
     outsideProcessCode: "PRINT",

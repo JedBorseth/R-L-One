@@ -15,11 +15,7 @@ test.setTimeout(90_000);
 
 test("adjusting stock asks about a quantity the stock doesn't explain", async ({ page, rpc }) => {
   const partNo = `ZZ-R${testCode()}`;
-  const part = await rpc.createPart({
-    kind: "other",
-    partNo,
-    description: "ZZ tape",
-  });
+  const part = await rpc.createPart({ kind: "other", partNo, description: "ZZ tape" });
   const onHand = async () => (await rpc.getPart({ id: part.id })).physical;
   const pallet = await rpc.adjustStock({
     confirmSharedStock: true,
@@ -57,10 +53,7 @@ test("adjusting stock asks about a quantity the stock doesn't explain", async ({
 
 test("an order asks once about a quantity its item never had", async ({ page, rpc }) => {
   const { code } = await newCustomer(rpc);
-  const { specNo } = await rpc.createSpec({
-    customerCode: code,
-    description: "ZZ slipped carton",
-  });
+  const { specNo } = await rpc.createSpec({ customerCode: code, description: "ZZ slipped carton" });
   await rpc.setSpecQtyBreaks({
     specNo,
     breaks: [{ quantity: 1000, totalCostPer1000: 1000, priceEach: 1.5 }],
@@ -169,11 +162,7 @@ test("a customer or supplier changed in another tab is not saved over", async ({
 
 test("a board grade changed in another tab shows both values", async ({ page, rpc }) => {
   const grade = `ZZ ${testCode()}`;
-  const { id } = await rpc.createMaterial({
-    grade,
-    description: "ZZ board",
-    lbsPerMsf: 100,
-  });
+  const { id } = await rpc.createMaterial({ grade, description: "ZZ board", lbsPerMsf: 100 });
   await page.goto(`/setup/materials?q=${encodeURIComponent(grade)}`);
   await page
     .getByRole("row")

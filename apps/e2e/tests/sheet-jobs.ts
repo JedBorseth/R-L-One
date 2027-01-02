@@ -24,10 +24,7 @@ async function planToday(rpc: Rpc, operationId: number) {
  */
 export async function sheetJob(rpc: Rpc) {
   const grade = `${testCode()}G`;
-  const material = await rpc.createMaterial({
-    grade,
-    description: "ZZ e2e forklift board",
-  });
+  const material = await rpc.createMaterial({ grade, description: "ZZ e2e forklift board" });
   const sheet = await rpc.createPart({
     kind: "board",
     materialId: material.id,

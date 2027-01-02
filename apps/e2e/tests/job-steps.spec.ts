@@ -39,9 +39,7 @@ async function threeStepJob(rpc: Rpc) {
     await rpc.addJobOperation({ woNo, seq, machineCode: next });
     machines.push(next);
   }
-  const job = await rpc.getWorksOrder({
-    woNo,
-  });
+  const job = await rpc.getWorksOrder({ woNo });
   const ops = job.operations.map((o) => o.id);
   let day = "";
   for (const id of ops) day = await planToday(rpc, id);

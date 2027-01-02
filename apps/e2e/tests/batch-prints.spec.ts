@@ -78,10 +78,7 @@ test("prints a day's trip lists and BOLs together, and BOLs ticked on the BOL li
     });
     trips.push(tripNo);
   }
-  const empty = await rpc.createTrip({
-    tripDate: date,
-    truckCode: code,
-  });
+  const empty = await rpc.createTrip({ tripDate: date, truckCode: code });
 
   try {
     // Every trip's drop list in one PDF, a page each; the trip with no stops is named instead.

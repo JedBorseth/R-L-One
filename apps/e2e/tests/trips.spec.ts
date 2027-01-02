@@ -26,10 +26,7 @@ test("plans the day's deliveries into a trip, morning stop first, and sends it o
   // Trips start from the plant: put it on the map if nobody has yet.
   const settings = await rpc.getTransportSettings(null);
   if (!settings.plantLocation) {
-    await rpc.updateTransportSettings({
-      ...settings,
-      plantLocation: { lat: 49.05, lng: -122.38 },
-    });
+    await rpc.updateTransportSettings({ ...settings, plantLocation: { lat: 49.05, lng: -122.38 } });
   }
 
   await page.goto(`/trips?date=${date}`);
@@ -118,10 +115,7 @@ test("asks where an address is when Plan the day can't place it, and plans it th
   });
   const settings = await rpc.getTransportSettings(null);
   if (!settings.plantLocation) {
-    await rpc.updateTransportSettings({
-      ...settings,
-      plantLocation: { lat: 49.05, lng: -122.38 },
-    });
+    await rpc.updateTransportSettings({ ...settings, plantLocation: { lat: 49.05, lng: -122.38 } });
   }
 
   await page.goto(`/trips?date=${date}`);
@@ -176,10 +170,7 @@ test("a BOL the supplier delivers never waits for our truck", async ({ page, rpc
   });
   const settings = await rpc.getTransportSettings(null);
   if (!settings.plantLocation) {
-    await rpc.updateTransportSettings({
-      ...settings,
-      plantLocation: { lat: 49.05, lng: -122.38 },
-    });
+    await rpc.updateTransportSettings({ ...settings, plantLocation: { lat: 49.05, lng: -122.38 } });
   }
   const ours = await delivery(rpc, date, { lat: 49.1, lng: -122.3 });
   const { code, dropShipNo } = await dropShip(rpc, date);
@@ -212,9 +203,7 @@ test("an address that moves loses its old place on the map, and the trips board 
       site: { name: `ZZ Yard ${testCode()}`, addressLines: ["9 ZZ Yard Road"], city: "Testville" },
     },
   );
-  const [site] = await rpc.listDeliveryAddresses({
-    customerCode: stop.code,
-  });
+  const [site] = await rpc.listDeliveryAddresses({ customerCode: stop.code });
 
   await page.goto(`/customers/${stop.code}`);
   await page.getByRole("tab", { name: /Delivery addresses/ }).click();
@@ -266,10 +255,7 @@ test("a truck that has left keeps the address and the place it was sent to", asy
   });
   const settings = await rpc.getTransportSettings(null);
   if (!settings.plantLocation) {
-    await rpc.updateTransportSettings({
-      ...settings,
-      plantLocation: { lat: 49.05, lng: -122.38 },
-    });
+    await rpc.updateTransportSettings({ ...settings, plantLocation: { lat: 49.05, lng: -122.38 } });
   }
   const name = `ZZ Yard ${testCode()}`;
   const stop = await delivery(
@@ -339,17 +325,8 @@ test("one driver on two trucks at once is warned of, naming both trips", async (
       maxWeightLb: 2000,
     });
   const [first, second] = [
-    await rpc.createTrip({
-      tripDate: date,
-      truckCode: trucks[0],
-      driverCode,
-      departAt: "08:00",
-    }),
-    await rpc.createTrip({
-      tripDate: date,
-      truckCode: trucks[1],
-      departAt: "08:30",
-    }),
+    await rpc.createTrip({ tripDate: date, truckCode: trucks[0], driverCode, departAt: "08:00" }),
+    await rpc.createTrip({ tripDate: date, truckCode: trucks[1], departAt: "08:30" }),
   ];
 
   await page.goto(`/trips?date=${date}`);
@@ -521,11 +498,7 @@ test("keeps every press of a stop's arrow, and never undoes a colleague's change
     drops.push((await delivery(rpc, date, { lat: 49.1 + i / 100, lng: -122.3 })).despatchNo);
   }
   const [a, b, c, d] = drops as [number, number, number, number];
-  const { tripNo } = await rpc.createTrip({
-    tripDate: date,
-    truckCode,
-    despatchNos: [a, b, c],
-  });
+  const { tripNo } = await rpc.createTrip({ tripDate: date, truckCode, despatchNos: [a, b, c] });
   const order = async () => (await rpc.getTrip({ tripNo })).stops.map((s) => s.despatchNo);
   try {
     // On a phone, where a stop's customer keeps room to be read.
@@ -552,10 +525,7 @@ test("keeps every press of a stop's arrow, and never undoes a colleague's change
       await route.continue();
     });
     await trip.getByRole("button", { name: `Move BOL ${b} up` }).click();
-    await rpc.setTripStops({
-      tripNo,
-      stops: [c, a, b, d].map((despatchNo) => ({ despatchNo })),
-    });
+    await rpc.setTripStops({ tripNo, stops: [c, a, b, d].map((despatchNo) => ({ despatchNo })) });
     release();
     await expect(page.getByText(/Someone else has just changed its stops/)).toBeVisible();
     expect(await order()).toEqual([c, a, b, d]);
@@ -582,10 +552,7 @@ test("loads go on a trip as fast as they are pressed, and several at once", asyn
       loads.push((await delivery(rpc, date, { lat: 49.1 + i / 10, lng: -122.3 })).despatchNo);
     }
     const [a, b, c, d] = loads as [number, number, number, number];
-    const { tripNo } = await rpc.createTrip({
-      tripDate: date,
-      truckCode,
-    });
+    const { tripNo } = await rpc.createTrip({ tripDate: date, truckCode });
     const on = async () => (await rpc.getTrip({ tripNo })).stops.map((s) => s.despatchNo);
 
     await page.goto(`/trips?date=${date}`);

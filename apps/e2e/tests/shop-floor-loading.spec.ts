@@ -25,9 +25,7 @@ test("lists a machine's outstanding jobs, late ones included, loaded once the sh
   rpc,
 }) => {
   const { code, woNo, machineCode } = await newJob(rpc, { customerRef: "ZZ-REF-36" });
-  const job = await rpc.getWorksOrder({
-    woNo,
-  });
+  const job = await rpc.getWorksOrder({ woNo });
   // Planned weeks ago and never run: still on the machine's list.
   await rpc.planOperation({
     operationId: job.operations[0]!.id,
@@ -64,9 +62,7 @@ test("prints and exports a machine's outstanding jobs, overdue ones included", a
   rpc,
 }) => {
   const { code, woNo, machineCode } = await newJob(rpc, { customerRef: "ZZ-REF-37" });
-  const job = await rpc.getWorksOrder({
-    woNo,
-  });
+  const job = await rpc.getWorksOrder({ woNo });
   // Planned weeks ago and never run: the one-day work-to list would leave it out.
   await rpc.planOperation({
     operationId: job.operations[0]!.id,
@@ -162,9 +158,7 @@ test("issues board against what the job needs, on a chosen date, and books palle
   expect(new Date(issued.materialIssues[0]!.issuedAt).toISOString().slice(0, 10)).toBe(issuedOn);
 
   // Book the machine, then put the stock to the bay and go straight to its labels.
-  const job = await rpc.getWorksOrder({
-    woNo,
-  });
+  const job = await rpc.getWorksOrder({ woNo });
   await rpc.bookProduction({
     operationId: job.operations[0]!.id,
     goodQty: 400,

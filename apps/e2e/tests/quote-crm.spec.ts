@@ -113,11 +113,7 @@ test("a new rep is offered the account's open follow-ups", async ({ page, browse
   // A sales user of this test's own, who is the rep.
   const rep = testCode();
   const email = `zz-e2e-rep-${rep.toLowerCase()}@rlpackaging.ca`;
-  await rpc.upsertReferenceCode({
-    kind: "rep",
-    code: rep,
-    description: `ZZ Rep ${rep}`,
-  });
+  await rpc.upsertReferenceCode({ kind: "rep", code: rep, description: `ZZ Rep ${rep}` });
   const context = await browser.newContext({ storageState: { cookies: [], origins: [] } });
   await signIn(context.request, email, ["sales"]);
   await context.close();
@@ -156,10 +152,7 @@ test("an item's potential value shows on the item, the item list and the custome
   rpc,
 }) => {
   const customer = await newCustomer(rpc);
-  const spec = await rpc.createSpec({
-    customerCode: customer.code,
-    description: "ZZ potential",
-  });
+  const spec = await rpc.createSpec({ customerCode: customer.code, description: "ZZ potential" });
 
   await page.goto(`/specs/${spec.specNo}`);
   await expect(page.getByTestId("spec-potential-value")).toHaveText("Not estimated");

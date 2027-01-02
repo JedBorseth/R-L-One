@@ -35,11 +35,7 @@ test("gives a customer a delivery code, and takes it off again", async ({ page, 
   await expect(page.getByText(`${deliveryCode} · ZZ north run`)).toBeVisible();
 
   // A code retired on Setup > Codes stays on the account through an unrelated edit.
-  await rpc.setReferenceCodeActive({
-    kind: "delivery_code",
-    code: deliveryCode,
-    active: false,
-  });
+  await rpc.setReferenceCodeActive({ kind: "delivery_code", code: deliveryCode, active: false });
   await page.reload();
   await page.getByRole("button", { name: "Edit" }).click();
   await expect(field).toContainText(deliveryCode);

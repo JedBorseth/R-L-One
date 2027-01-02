@@ -16,11 +16,7 @@ const jobOf = (rpc: Rpc, woNo: number) => rpc.getWorksOrder({ woNo });
 async function operatorFor(rpc: Rpc, code: string) {
   const operatorCode = `ZZOP${code.slice(-4)}`;
   const operator = `ZZ Operator ${code}`;
-  await rpc.upsertReferenceCode({
-    kind: "operator",
-    code: operatorCode,
-    description: operator,
-  });
+  await rpc.upsertReferenceCode({ kind: "operator", code: operatorCode, description: operator });
   return { operatorCode, operator };
 }
 

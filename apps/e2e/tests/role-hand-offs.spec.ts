@@ -109,10 +109,7 @@ test("a shipper sees the customer's hours and sets terms before shipping; accoun
   rpc,
 }) => {
   const job = await newJob(rpc, {}, { palletPrice: 12 });
-  await rpc.updateCustomer({
-    code: job.code,
-    deliveryInstructions: "ZZ receiving 8 to 2, dock 4",
-  });
+  await rpc.updateCustomer({ code: job.code, deliveryInstructions: "ZZ receiving 8 to 2, dock 4" });
   await rpc.bookToStock({
     woNo: job.woNo,
     quantity: 1000,

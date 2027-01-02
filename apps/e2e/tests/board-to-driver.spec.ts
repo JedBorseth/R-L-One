@@ -43,14 +43,8 @@ test("ships a delivery tagged blind on a blind BOL, with its morning window for 
   const blind = await tag(blindName, { blind: true });
   const early = await tag(`ZZ early ${testCode()}`, { deliveryWindow: "am" });
   try {
-    const trip = await rpc.createTrip({
-      tripDate: date,
-      truckCode,
-    });
-    await rpc.planOrderLines({
-      tripNo: trip.tripNo,
-      salesOrderLineIds: [line.salesOrderLineId],
-    });
+    const trip = await rpc.createTrip({ tripDate: date, truckCode });
+    await rpc.planOrderLines({ tripNo: trip.tripNo, salesOrderLineIds: [line.salesOrderLineId] });
     await rpc.setDeliveryCardTags({
       salesOrderLineId: line.salesOrderLineId,
       callOffSeq: null,

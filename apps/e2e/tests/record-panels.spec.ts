@@ -80,11 +80,7 @@ test("keeps a photo of damaged goods, a comment and history on the receipt", asy
 
 test("opens a return's files and history from its row", async ({ page, rpc }) => {
   const { grnNo, grnLineId } = await damagedReceipt(rpc);
-  const { id } = await rpc.returnToSupplier({
-    grnLineId,
-    quantity: 2,
-    reason: "ZZ crushed",
-  });
+  const { id } = await rpc.returnToSupplier({ grnLineId, quantity: 2, reason: "ZZ crushed" });
   await page.goto(`/goods-in/${grnNo}`);
   const name = `Return to supplier ${id}`;
   await page

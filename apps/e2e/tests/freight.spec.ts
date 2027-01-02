@@ -41,9 +41,7 @@ test("proposes freight from the delivery code, and the shipper changes or remove
     applyDeliveryCharge: true,
   });
   await rpc.bookToStock({ woNo, quantity: 250 });
-  const [line] = await rpc.listDespatchableLines({
-    customerCode: code,
-  });
+  const [line] = await rpc.listDespatchableLines({ customerCode: code });
   if (!line) throw new Error("the job's order line is not ready to ship");
   const ref = `${line.orderNo}/${line.lineNo}`;
 
@@ -124,12 +122,7 @@ test("highlights a post code's rows on the delivery schedules", async ({ page, r
   await rpc.upsertReferenceCode({ kind: "zone", code: zone, description: "ZZ" });
   const { code, orderNo } = await newJob(rpc);
   await rpc.updateCustomer({ code, postcode: `${postcode}7` });
-  await rpc.saveDeliveryPostCode({
-    postcode,
-    allCodes: true,
-    zoneCode: zone,
-    colour: "pink",
-  });
+  await rpc.saveDeliveryPostCode({ postcode, allCodes: true, zoneCode: zone, colour: "pink" });
   const due = businessDaysFromToday(10);
   try {
     await page.goto(`/trips/schedule?from=${due}&to=${due}`);
@@ -171,18 +164,9 @@ const zoneOnCard = async (page: Page, zone: string, city: string) => {
 test("proposes freight on a quote and an order from the zone rate card", async ({ page, rpc }) => {
   const zone = testCode("Z", 8);
   const city = `Zz${testCode("", 6).replace(/[^A-Z]/g, "")}ville`;
-  await rpc.upsertReferenceCode({
-    kind: "zone",
-    code: zone,
-    description: "ZZ north",
-  });
+  await rpc.upsertReferenceCode({ kind: "zone", code: zone, description: "ZZ north" });
   const { code, orderNo } = await newJob(rpc);
-  await rpc.createDeliveryAddress({
-    customerCode: code,
-    name: "ZZ Dock",
-    city,
-    isDefault: true,
-  });
+  await rpc.createDeliveryAddress({ customerCode: code, name: "ZZ Dock", city, isDefault: true });
   try {
     await zoneOnCard(page, zone, city);
     await expect(page.getByRole("row").filter({ hasText: zone })).toContainText(
@@ -195,9 +179,7 @@ test("proposes freight on a quote and an order from the zone rate card", async (
       customerCode: code,
       title: "ZZ freight",
     });
-    const { inputs } = await rpc.getQuote({
-      quoteNo: quote.quoteNo,
-    });
+    const { inputs } = await rpc.getQuote({ quoteNo: quote.quoteNo });
     await rpc.saveQuote({
       quoteNo: quote.quoteNo,
       inputs: { ...inputs, piecesPerPallet: 500, columns: { mode: "qty", values: [1000, 2500] } },

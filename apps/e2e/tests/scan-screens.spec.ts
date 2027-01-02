@@ -35,11 +35,7 @@ async function holdBack(page: Page, tag: string, about = "") {
 async function palletsAt(rpc: Rpc, quantities: ReadonlyArray<number>) {
   const bay = async () => {
     const code = testCode("SC", 10);
-    await rpc.upsertReferenceCode({
-      kind: "location",
-      code,
-      description: `ZZ e2e bay ${code}`,
-    });
+    await rpc.upsertReferenceCode({ kind: "location", code, description: `ZZ e2e bay ${code}` });
     return code;
   };
   const from = await bay();
@@ -60,23 +56,14 @@ async function palletsAt(rpc: Rpc, quantities: ReadonlyArray<number>) {
     ids.push(pallet.id);
   }
   const whereabouts = async () =>
-    new Map(
-      (
-        await rpc.listPallets({
-          partId: part.id,
-        })
-      ).map((p) => [p.id, p.locationCode]),
-    );
+    new Map((await rpc.listPallets({ partId: part.id })).map((p) => [p.id, p.locationCode]));
   return { from, to: await bay(), ids, whereabouts, partId: part.id };
 }
 
 /** A ZZ board of 30 x 60 in sheets, `quantity` of them in stock. */
 async function boardInStock(rpc: Rpc, quantity: number) {
   const grade = testCode();
-  const material = await rpc.createMaterial({
-    grade,
-    description: "ZZ e2e scanned board",
-  });
+  const material = await rpc.createMaterial({ grade, description: "ZZ e2e scanned board" });
   const board = await rpc.createPart({
     kind: "board",
     materialId: material.id,
@@ -131,11 +118,7 @@ test("a number tapped is typed over, and far too many sheets are asked about onc
     { quantity: 16 },
   );
   const issued = async () =>
-    (
-      await rpc.getWorksOrder({
-        woNo,
-      })
-    ).materialIssues
+    (await rpc.getWorksOrder({ woNo })).materialIssues
       .map((i) => i.quantity)
       .toSorted((a, b) => a - b);
   await page.goto(`/floor?machine=${machineCode}`);
@@ -524,10 +507,7 @@ test("the batch takes jobs scanned at once, Enter and Ctrl+Enter, and no typing 
 
 test("a stocktake takes two scans made while the first count saves", async ({ page, rpc }) => {
   const { from, ids } = await palletsAt(rpc, [20, 30]);
-  const { id } = await rpc.createStocktake({
-    scope: "material",
-    locationCode: from,
-  });
+  const { id } = await rpc.createStocktake({ scope: "material", locationCode: from });
   await page.goto(`/stock/stocktakes/${id}/count`);
   await expect(page.getByLabel("Part or pallet number")).toBeFocused();
   const held = await holdBack(page, "recordStocktakeCount");
@@ -577,11 +557,7 @@ test("on the driver's phone no keyboard covers the reasons, and a delivery being
     usualDriverCode: driverCode,
   });
   const drop = await delivery(rpc, testDate(), { lat: 49.1, lng: -122.3 });
-  await rpc.createTrip({
-    tripDate: businessToday(),
-    truckCode,
-    despatchNos: [drop.despatchNo],
-  });
+  await rpc.createTrip({ tripDate: businessToday(), truckCode, despatchNos: [drop.despatchNo] });
   await page.goto(`/driver?driver=${driverCode}`);
   const stop = page.getByRole("listitem", { name: `Stop 1: ${drop.name}` });
   await stop.getByRole("button", { name: /^Not delivered/ }).click({ timeout: 30_000 });

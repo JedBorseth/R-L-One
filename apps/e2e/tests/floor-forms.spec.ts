@@ -23,11 +23,7 @@ async function jobToBook(rpc: Rpc) {
   const job = await newJob(rpc);
   const operatorCode = `ZZOP${job.code.slice(-4)}`;
   const operator = `ZZ Operator ${job.code}`;
-  await rpc.upsertReferenceCode({
-    kind: "operator",
-    code: operatorCode,
-    description: operator,
-  });
+  await rpc.upsertReferenceCode({ kind: "operator", code: operatorCode, description: operator });
   const operationId = (await jobOf(rpc, job.woNo)).operations[0]!.id;
   return { ...job, operationId, operatorCode, operator };
 }
@@ -120,12 +116,7 @@ test("a correction made meanwhile is not taken off twice", async ({ page, rpc })
 
 test("a count being typed outlives another screen's change to the run", async ({ page, rpc }) => {
   const { woNo, machineCode, operationId, operatorCode } = await jobToBook(rpc);
-  const timer = await rpc.startTimer({
-    machineCode,
-    operationId,
-    kind: "run",
-    operatorCode,
-  });
+  const timer = await rpc.startTimer({ machineCode, operationId, kind: "run", operatorCode });
   await page.goto(`/floor?machine=${machineCode}`);
   await page.getByRole("button", { name: "Add count" }).click();
   const dialog = page.getByRole("dialog");

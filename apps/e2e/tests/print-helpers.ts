@@ -82,10 +82,7 @@ export async function newJob(
     palletQty: 250,
     ...design,
   });
-  await rpc.setSpecQtyBreaks({
-    specNo: spec.specNo,
-    breaks: [{ quantity: 100, priceEach: 1.5 }],
-  });
+  await rpc.setSpecQtyBreaks({ specNo: spec.specNo, breaks: [{ quantity: 100, priceEach: 1.5 }] });
   // Not part of the design: the order line takes it from the item as it is entered.
   if (palletPrice !== undefined)
     await rpc.setSpecPalletPrice({ specNo: spec.specNo, versionNo: 1, palletPrice });

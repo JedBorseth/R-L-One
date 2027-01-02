@@ -13,10 +13,7 @@ test.describe.configure({ timeout: 120_000 });
 
 /** A ZZ stock sheet at `sheetCost` with a pallet of `quantity` in stock at that cost. */
 async function stockSheet(rpc: Rpc, code: string, sheetCost: number) {
-  const material = await rpc.createMaterial({
-    grade: code,
-    description: "ZZ e2e costing board",
-  });
+  const material = await rpc.createMaterial({ grade: code, description: "ZZ e2e costing board" });
   const sheet = await rpc.createPart({
     kind: "board",
     materialId: material.id,

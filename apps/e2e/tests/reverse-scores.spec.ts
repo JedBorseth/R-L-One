@@ -28,10 +28,7 @@ test("marks an item's reverse scores and warns when a machine takes fewer revers
     blankLength16ths: 1022,
     crossScores16ths: [26, 203, 296, 203, 294],
   });
-  await rpc.setSpecQtyBreaks({
-    specNo: spec.specNo,
-    breaks: [{ quantity: 100, priceEach: 1.5 }],
-  });
+  await rpc.setSpecQtyBreaks({ specNo: spec.specNo, breaks: [{ quantity: 100, priceEach: 1.5 }] });
 
   await page.goto(`/specs/${spec.specNo}`);
   await page.getByRole("button", { name: "Edit", exact: true }).click();

@@ -346,11 +346,7 @@ test("Customer prices keeps today's price until an approved increase starts", as
   test.slow();
   const customer = await newCustomerWithSpec(rpc);
   // The first order starts the customer's price list, at what it paid.
-  await rpc.createOrderFromSpec({
-    specNo: customer.specNo,
-    quantity: 500,
-    dueOn: "2034-01-15",
-  });
+  await rpc.createOrderFromSpec({ specNo: customer.specNo, quantity: 500, dueOn: "2034-01-15" });
   const increase = await rpc.savePriceIncrease({
     kind: "customer",
     name: `ZZ to come ${customer.code}`,

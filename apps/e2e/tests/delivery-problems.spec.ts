@@ -105,9 +105,7 @@ test("a pickup is marked ready, signed for short, and warned about until it is d
   await expect(problem).toContainText("lowered");
 
   // Billed in full after all, it waits again, until someone says nothing more is needed.
-  const invoice = await rpc.getInvoice({
-    invoiceNo,
-  });
+  const invoice = await rpc.getInvoice({ invoiceNo });
   await rpc.updatePendingInvoice({
     invoiceNo,
     lines: [{ invoiceLineId: invoice.lines[0]!.id, quantity: 250 }],
@@ -150,12 +148,7 @@ test("a load that came back is warned about on its invoice, and its order says i
     maxWeightLb: 5000,
     usualDriverCode: truckCode,
   });
-  const newTrip = () =>
-    rpc.createTrip({
-      tripDate: date,
-      truckCode,
-      despatchNos: [despatchNo],
-    });
+  const newTrip = () => rpc.createTrip({ tripDate: date, truckCode, despatchNos: [despatchNo] });
   const attempt = { despatchNo, location: null, capturedAt: `${date}T20:00:00.000Z` };
   try {
     const first = await newTrip();

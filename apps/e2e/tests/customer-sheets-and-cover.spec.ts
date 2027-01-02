@@ -22,10 +22,7 @@ async function orderedItem(rpc: Rpc) {
     width16ths: 200,
     depth16ths: 168,
   });
-  await rpc.setSpecQtyBreaks({
-    specNo: spec.specNo,
-    breaks: [{ quantity: 100, priceEach: 1.5 }],
-  });
+  await rpc.setSpecQtyBreaks({ specNo: spec.specNo, breaks: [{ quantity: 100, priceEach: 1.5 }] });
   await rpc.setSpecStatus({ specNo: spec.specNo, status: "approved" });
   const created = await rpc.createOrderFromSpec({
     specNo: spec.specNo,
@@ -35,10 +32,7 @@ async function orderedItem(rpc: Rpc) {
   });
   const woNo = created.line.worksOrderNo;
   if (woNo === null) throw new Error("the order line raised no job");
-  const [part] = await rpc.listParts({
-    customerCode,
-    kind: "finished",
-  });
+  const [part] = await rpc.listParts({ customerCode, kind: "finished" });
   if (part === undefined) throw new Error("the order made no finished part");
   return { customerCode, woNo, part };
 }

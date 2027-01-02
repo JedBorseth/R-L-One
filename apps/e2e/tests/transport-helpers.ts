@@ -37,11 +37,7 @@ export async function delivery(
   const [line] = await rpc.listDespatchableLines({ customerCode: code });
   if (!line) throw new Error("the job's order line is not ready to ship");
   const site = options.site
-    ? await rpc.createDeliveryAddress({
-        customerCode: code,
-        location,
-        ...options.site,
-      })
+    ? await rpc.createDeliveryAddress({ customerCode: code, location, ...options.site })
     : null;
   const despatch = await rpc.createDespatch({
     customerCode: code,
@@ -76,10 +72,7 @@ export async function boughtForOrder(
     boughtIn: true,
     boughtInType: "receive_to_stock",
   });
-  await rpc.setSpecQtyBreaks({
-    specNo: spec.specNo,
-    breaks: [{ quantity: 100, priceEach: 2 }],
-  });
+  await rpc.setSpecQtyBreaks({ specNo: spec.specNo, breaks: [{ quantity: 100, priceEach: 2 }] });
   await rpc.setSpecStatus({ specNo: spec.specNo, status: "approved" });
   // The finished part is made with the spec's first order.
   await rpc.createOrderFromSpec({

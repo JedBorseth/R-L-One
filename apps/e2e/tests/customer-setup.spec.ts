@@ -276,10 +276,7 @@ test("adds, edits, defaults and deactivates a delivery address on the customer",
   await expect(card).toContainText("Inactive");
   await expect(card).not.toContainText("Default");
 
-  const [row] = await rpc.listDeliveryAddresses({
-    customerCode: code,
-    includeInactive: true,
-  });
+  const [row] = await rpc.listDeliveryAddresses({ customerCode: code, includeInactive: true });
   expect(row).toMatchObject({
     shortName: "ZZ East",
     city: "Zedton",
@@ -332,9 +329,7 @@ test("warns that goods to a province with no tax code take the customer's until 
   const card = page.getByRole("region", { name: "Address 1" });
   await expect(card.getByRole("note", { name: "Tax warning" })).toContainText(gst.code);
 
-  const [site] = await rpc.listDeliveryAddresses({
-    customerCode: code,
-  });
+  const [site] = await rpc.listDeliveryAddresses({ customerCode: code });
   const raise = () =>
     rpc.createManualInvoice({
       customerCode: code,
@@ -430,11 +425,7 @@ test("gives a delivery address its own delivery code and zone", async ({ page, r
   await expect(card).not.toContainText(`Zone ${zone}`);
 
   // A code retired in Setup stays on the address, and the address still takes other changes.
-  await rpc.setReferenceCodeActive({
-    kind: "delivery_code",
-    code: delivery,
-    active: false,
-  });
+  await rpc.setReferenceCodeActive({ kind: "delivery_code", code: delivery, active: false });
   await page.reload();
   await page.getByRole("tab", { name: /Delivery addresses/ }).click();
   await openEdit();
@@ -535,9 +526,7 @@ test("adds a delivery address from order entry, warns about the missing PO, and 
   await expect(heading).toBeVisible();
   const orderNo = Number(/\d+/.exec((await heading.textContent()) ?? "")?.[0]);
   const order = await rpc.getSalesOrder({ orderNo });
-  const [address] = await rpc.listDeliveryAddresses({
-    customerCode: code,
-  });
+  const [address] = await rpc.listDeliveryAddresses({ customerCode: code });
   expect(address?.name).toBe("ZZ West Site");
   expect(order).toMatchObject({ deliveryAddressId: address?.id, customerPo: "ZZPO-SITE" });
 });

@@ -15,15 +15,10 @@ test.afterEach(async ({ rpc }) => {
 
 /** The board material for a made-up grade, created on first use. */
 async function material(rpc: Rpc, grade: string) {
-  const list = await rpc.listMaterials({
-    includeInactive: true,
-  });
+  const list = await rpc.listMaterials({ includeInactive: true });
   const found = list.find((m) => m.grade === grade);
   if (found) return found.id;
-  const created = await rpc.createMaterial({
-    grade,
-    description: "ZZ e2e stock sheets board",
-  });
+  const created = await rpc.createMaterial({ grade, description: "ZZ e2e stock sheets board" });
   return created.id;
 }
 

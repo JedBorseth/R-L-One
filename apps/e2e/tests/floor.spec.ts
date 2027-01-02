@@ -39,11 +39,7 @@ async function floorJob(rpc: Rpc) {
   await planToday(rpc, operationId);
   const operatorCode = `ZZOP${job.code.slice(-4)}`;
   const operator = `ZZ Operator ${job.code}`;
-  await rpc.upsertReferenceCode({
-    kind: "operator",
-    code: operatorCode,
-    description: operator,
-  });
+  await rpc.upsertReferenceCode({ kind: "operator", code: operatorCode, description: operator });
   return { ...job, operationId, operator, operatorCode };
 }
 
@@ -200,11 +196,7 @@ test("hands the clock over at a shift change, and stops with nothing more to cou
   const { woNo, machineCode, operationId, operatorCode } = job;
   const night = `ZZ Night ${job.code}`;
   const nightCode = `ZZNI${job.code.slice(-4)}`;
-  await rpc.upsertReferenceCode({
-    kind: "operator",
-    code: nightCode,
-    description: night,
-  });
+  await rpc.upsertReferenceCode({ kind: "operator", code: nightCode, description: night });
   await rpc.startTimer({ machineCode, operationId, kind: "run", operatorCode });
   await backdate(rpc, machineCode, 60);
   await page.goto(`/floor?machine=${machineCode}`);
@@ -248,10 +240,7 @@ test("a machine with sizes is one tablet, and search opens on it", async ({ page
   // The Jumbo: the line's own machine carries another size.
   const head = await floorJob(rpc);
   const size = await floorJob(rpc);
-  await rpc.updateMachine({
-    code: size.machineCode,
-    planningResourceCode: head.machineCode,
-  });
+  await rpc.updateMachine({ code: size.machineCode, planningResourceCode: head.machineCode });
 
   // A tablet left on the carried size opens the line, with the jobs of both.
   await page.goto(`/floor?machine=${size.machineCode}`);

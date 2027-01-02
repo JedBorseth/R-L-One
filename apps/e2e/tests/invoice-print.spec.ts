@@ -169,9 +169,7 @@ test("holds an invoice for the signed BOL, then prints the two as one PDF", asyn
 
   // In a batch each signed BOL comes after its own invoice, and one without is named.
   const second = await delivery(rpc, testDate(), { lat: 49.1, lng: -122.3 });
-  const other = await rpc.getDespatch({
-    despatchNo: second.despatchNo,
-  });
+  const other = await rpc.getDespatch({ despatchNo: second.despatchNo });
   await page.goto(`/invoices/print?nos=${invoiceNo},${other.invoiceNo}`);
   await page.getByRole("checkbox", { name: "With signed BOLs" }).check();
   await expect(

@@ -19,10 +19,7 @@ async function bookedLosses(rpc: Rpc) {
     width16ths: 200,
     depth16ths: 168,
   });
-  await rpc.setSpecQtyBreaks({
-    specNo: spec.specNo,
-    breaks: [{ quantity: 100, priceEach: 1.5 }],
-  });
+  await rpc.setSpecQtyBreaks({ specNo: spec.specNo, breaks: [{ quantity: 100, priceEach: 1.5 }] });
   await rpc.setSpecStatus({ specNo: spec.specNo, status: "approved" });
   const created = await rpc.createOrderFromSpec({
     specNo: spec.specNo,
@@ -41,11 +38,7 @@ async function bookedLosses(rpc: Rpc) {
     setupMinutes: 30,
     labourRate: 80,
   });
-  const operation = await rpc.addJobOperation({
-    woNo,
-    seq: 10,
-    machineCode,
-  });
+  const operation = await rpc.addJobOperation({ woNo, seq: 10, machineCode });
   const operatorCode = `ZZOP${code.slice(-4)}`;
   await rpc.upsertReferenceCode({
     kind: "operator",

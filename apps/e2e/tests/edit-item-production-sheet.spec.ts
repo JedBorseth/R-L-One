@@ -41,10 +41,7 @@ async function itemOnMillBoard(rpc: Rpc) {
     blankLength16ths: 40 * 16,
     supplierMaterialId: price.id,
   });
-  await rpc.setSpecQtyBreaks({
-    specNo: spec.specNo,
-    breaks: [{ quantity: 1000, priceEach: 1.5 }],
-  });
+  await rpc.setSpecQtyBreaks({ specNo: spec.specNo, breaks: [{ quantity: 1000, priceEach: 1.5 }] });
   return { specNo: spec.specNo, grade: `ZZ ${code} C` };
 }
 

@@ -437,10 +437,7 @@ test("a comment being typed survives another tab, a slow send and a lost answer"
   await expect(box).toHaveValue("");
   await expect
     .poll(async () => {
-      const all = await rpc.listComments({
-        kind: "customer",
-        key: code,
-      });
+      const all = await rpc.listComments({ kind: "customer", key: code });
       return all.map((c) => c.body);
     })
     .toEqual(["ZZ half a thought", "and call Bob"]);

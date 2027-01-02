@@ -46,10 +46,7 @@ async function boardOnTwoPos(rpc: Rpc) {
     supplierCode,
     lines: [{ partId: part.id, quantity: 300 }],
   });
-  await rpc.receiveGoods({
-    poNo: po.poNo,
-    lines: [{ poLineId: po.lines[0]!.id, quantity: 300 }],
-  });
+  await rpc.receiveGoods({ poNo: po.poNo, lines: [{ poLineId: po.lines[0]!.id, quantity: 300 }] });
   await rpc.adjustStock({
     confirmSharedStock: true,
     partId: part.id,
@@ -71,10 +68,7 @@ test("issues board by PO, traces the PO to the job, and moves leftovers to trim 
 }) => {
   const { part, grade, poNo } = await boardOnTwoPos(rpc);
   // 1,000 boxes two up: 500 sheets.
-  const { woNo, orderNo } = await newJob(rpc, {
-    stockBoardPartId: part.id,
-    numberOutDeckle: 2,
-  });
+  const { woNo, orderNo } = await newJob(rpc, { stockBoardPartId: part.id, numberOutDeckle: 2 });
 
   // The part page shows one total with the sheets per PO underneath.
   await page.goto(`/stock/${part.id}`);

@@ -153,10 +153,7 @@ test("a page that is a form starts in its first box, and a quote has no dead Ent
     await expect(page.getByRole("combobox", { name: box, exact: true })).toBeFocused();
   }
 
-  const { quoteNo } = await rpc.createQuote({
-    quoteType: "slotted",
-    title: "ZZ keyed quote",
-  });
+  const { quoteNo } = await rpc.createQuote({ quoteType: "slotted", title: "ZZ keyed quote" });
   await page.goto(`/quotes/${quoteNo}`);
   const title = page.getByLabel("Title: what is it?");
   await expect(title).toHaveValue("ZZ keyed quote");

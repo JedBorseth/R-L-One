@@ -20,10 +20,7 @@ async function customerWithInvoice(rpc: Rpc, description: string) {
     lines: [{ description, quantity: 100, price: 2 }],
   });
   await rpc.issueInvoices({ invoiceNos: [invoice.invoiceNo] });
-  await rpc.markInvoicesPosted({
-    invoiceNos: [invoice.invoiceNo],
-    postingRef: "ZZ-E2E",
-  });
+  await rpc.markInvoicesPosted({ invoiceNos: [invoice.invoiceNo], postingRef: "ZZ-E2E" });
   return { code, invoiceNo: invoice.invoiceNo };
 }
 

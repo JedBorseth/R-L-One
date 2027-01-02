@@ -17,10 +17,7 @@ interface Despatchable {
 }
 
 const despatchable = (rpc: Rpc, customerCode: string) =>
-  rpc.listDespatchableLines({
-    customerCode,
-    includeWithoutStock: true,
-  });
+  rpc.listDespatchableLines({ customerCode, includeWithoutStock: true });
 
 /** A job's stock booked and 600 of its 1000 shipped, the invoice issued. */
 async function shipped(rpc: Rpc) {
@@ -104,9 +101,7 @@ test("records a return on a BOL, restocks it, reopens the line and credits it", 
   await credit.getByRole("button", { name: "Raise credit note" }).click();
   await expect(credit).toBeHidden();
   await expect(page.getByRole("button", { name: "Credit the return" })).toHaveCount(0);
-  const found = await rpc.getCustomerReturn({
-    returnNo,
-  });
+  const found = await rpc.getCustomerReturn({ returnNo });
   expect(found.creditNoteNo).not.toBeNull();
   await expect(page.getByRole("link", { name: String(found.creditNoteNo) })).toBeVisible();
 
@@ -140,11 +135,7 @@ test("takes what came back off an invoice not issued yet, and puts it back", asy
   await rpc.updateCustomer({ code: job.code, taxCode: tax.code });
   const order = await rpc.getSalesOrder({ orderNo: job.orderNo });
   const [line] = order.lines;
-  await rpc.adjustStock({
-    partId: line!.partId,
-    quantityDelta: 1000,
-    reasonText: "ZZ e2e stock",
-  });
+  await rpc.adjustStock({ partId: line!.partId, quantityDelta: 1000, reasonText: "ZZ e2e stock" });
   const { despatchNo, invoiceNo, lines } = await rpc.createDespatch({
     customerCode: job.code,
     lines: [{ salesOrderLineId: line!.id, quantity: 600 }],
@@ -179,12 +170,7 @@ test("takes what came back off an invoice not issued yet, and puts it back", asy
   );
   await save.click();
   await expect(edit).toBeHidden();
-  const billed = async () =>
-    (
-      await rpc.getInvoice({
-        invoiceNo,
-      })
-    ).lines[0]!.quantity;
+  const billed = async () => (await rpc.getInvoice({ invoiceNo })).lines[0]!.quantity;
   expect(await billed()).toBe(500);
 
   // That settles the return: nobody is asked to credit it as well.
@@ -353,12 +339,8 @@ test("a load that came back whole is credited with its charges", async ({ page, 
   await expect(credit.getByLabel(/^ZZ pallets/)).toHaveValue("2");
   await credit.getByRole("button", { name: "Raise credit note" }).click();
   await expect(credit).toBeHidden();
-  const { creditNoteNo } = await rpc.getCustomerReturn({
-    returnNo,
-  });
-  expect(await rpc.getInvoice({ invoiceNo: creditNoteNo })).toMatchObject({
-    goodsTotal: 320,
-  });
+  const { creditNoteNo } = await rpc.getCustomerReturn({ returnNo });
+  expect(await rpc.getInvoice({ invoiceNo: creditNoteNo })).toMatchObject({ goodsTotal: 320 });
 });
 
 test("a credit for goods asks whether they came back, and records them scrapped", async ({

@@ -27,11 +27,7 @@ const getJob = (rpc: Rpc, woNo: number) => rpc.getWorksOrder({ woNo });
 async function operator(rpc: Rpc, code: string) {
   const operatorCode = `ZZOP${code.slice(-4)}`;
   const name = `ZZ Operator ${code}`;
-  await rpc.upsertReferenceCode({
-    kind: "operator",
-    code: operatorCode,
-    description: name,
-  });
+  await rpc.upsertReferenceCode({ kind: "operator", code: operatorCode, description: name });
   return { operatorCode, name };
 }
 
@@ -179,11 +175,7 @@ test("reverses an untouched stock receipt, and refuses one whose pallet has move
   const { woNo } = await newJob(rpc);
   const { partId } = await getJob(rpc, woNo);
   await rpc.bookToStock({ woNo, quantity: 100, reason: "ZZ test" });
-  const moved = await rpc.bookToStock({
-    woNo,
-    quantity: 200,
-    reason: "ZZ test",
-  });
+  const moved = await rpc.bookToStock({ woNo, quantity: 200, reason: "ZZ test" });
   // Ten off the second receipt's pallet: it is no longer as the receipt left it.
   await rpc.adjustStock({
     confirmSharedStock: true,
@@ -305,11 +297,7 @@ test.describe("at the tablet", () => {
     if (woNo === null) throw new Error("the order line raised no works order");
     const machineCode = `ZZ${code.slice(-4)}`;
     await rpcOf(request).createMachine({ code: machineCode, description: "ZZ tablet press" });
-    const operation = await rpcOf(request).addJobOperation({
-      woNo,
-      seq: 10,
-      machineCode,
-    });
+    const operation = await rpcOf(request).addJobOperation({ woNo, seq: 10, machineCode });
     await planToday(request, operation.id);
     const { operatorCode } = await operator(rpcOf(request), code);
     return {

@@ -137,11 +137,7 @@ test("manages tasks and logs activity on the customer record", async ({ page, rp
     code: outcome,
     description: `ZZ Interested ${outcome}`,
   });
-  await rpc.createContact({
-    customerCode: customer.code,
-    forename: "Zed",
-    surname: "Zzbuyer",
-  });
+  await rpc.createContact({ customerCode: customer.code, forename: "Zed", surname: "Zzbuyer" });
 
   await page.goto(`/customers/${customer.code}`);
   await expect(page.getByRole("heading", { level: 1, name: customer.name })).toBeVisible();

@@ -20,10 +20,7 @@ async function board(
   pallets: ReadonlyArray<number>,
   [deckle16ths, chop16ths]: readonly [number, number] = [480, 960],
 ) {
-  const material = await rpc.createMaterial({
-    grade,
-    description: "ZZ e2e issue board",
-  });
+  const material = await rpc.createMaterial({ grade, description: "ZZ e2e issue board" });
   const part = await rpc.createPart({
     kind: "board",
     materialId: material.id,

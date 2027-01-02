@@ -96,12 +96,8 @@ test("a customer switched on is emailed our driver's proof of delivery, by itsel
     await expect(automatic).toContainText("Not sent: email isn't set up here");
 
     // The order's status link names the BOL and opens the customer's copy, and no other's.
-    const [order] = await rpc.listSalesOrders({
-      customerCode: allGood.code,
-    });
-    const { token } = await rpc.createStatusLink({
-      orderNo: order!.orderNo,
-    });
+    const [order] = await rpc.listSalesOrders({ customerCode: allGood.code });
+    const { token } = await rpc.createStatusLink({ orderNo: order!.orderNo });
     await page.goto(`/s/${token}`);
     await expect(page.getByText(`BOL ${allGood.despatchNo}`)).toBeVisible();
     const link = page.getByRole("link", { name: /Proof of delivery/ });

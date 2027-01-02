@@ -35,10 +35,7 @@ test("starts the stock location from the user's preferences", async ({ page, bro
   for (let from = 0; from < 45; from += 15) {
     await Promise.all(
       Array.from({ length: 15 }, (_, k) =>
-        rpc.createSupplier({
-          code: testCode(),
-          name: `ZZ Rows ${tag} ${from + k}`,
-        }),
+        rpc.createSupplier({ code: testCode(), name: `ZZ Rows ${tag} ${from + k}` }),
       ),
     );
   }

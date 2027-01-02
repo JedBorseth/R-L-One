@@ -18,9 +18,7 @@ type Ready = { salesOrderLineId: number; orderNo: number; lineNo: number; maxQua
 async function readyLine(page: Page, stock: number) {
   const { code, woNo } = await newJob(rpcOf(page.request));
   await rpcOf(page.request).bookToStock({ woNo, quantity: stock });
-  const [line] = await rpcOf(page.request).listDespatchableLines({
-    customerCode: code,
-  });
+  const [line] = await rpcOf(page.request).listDespatchableLines({ customerCode: code });
   if (!line) throw new Error("the job's order line is not ready to ship");
   return { code, line };
 }
@@ -173,10 +171,7 @@ test("picks lines for one delivery address per shipment, and blind only to a nam
     dueOn: businessDaysFromToday(10),
     customerPo: `PO-${code}-2`,
   });
-  await rpc.updateSalesOrder({
-    orderNo: second.order.orderNo,
-    deliveryAddressId: site.id,
-  });
+  await rpc.updateSalesOrder({ orderNo: second.order.orderNo, deliveryAddressId: site.id });
   await rpc.bookToStock({ woNo: second.line.worksOrderNo, quantity: 200 });
   const lines = await rpc.listDespatchableLines({ customerCode: code });
   const home = lines.find((l) => l.deliveryAddressId === null);
@@ -214,8 +209,6 @@ test("picks lines for one delivery address per shipment, and blind only to a nam
   await restFollows(dialog, awayRef);
   await dialog.getByRole("button", { name: "Ship and invoice" }).click();
   await expect(dialog).toBeHidden();
-  const [despatch] = await rpc.listDespatches({
-    customerCode: code,
-  });
+  const [despatch] = await rpc.listDespatches({ customerCode: code });
   expect(despatch?.blind).toBe(true);
 });

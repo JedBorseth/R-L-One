@@ -50,9 +50,7 @@ test("an order entered again after a lost connection is one order", async ({ pag
 
   // The page names the order the first press made, and it is the only one.
   const orderNo = Number(/\d+/.exec((await heading.textContent()) ?? "")?.[0]);
-  const orders = await rpc.listSalesOrders({
-    customerCode: code,
-  });
+  const orders = await rpc.listSalesOrders({ customerCode: code });
   expect(orders.map((order) => order.orderNo)).toEqual([orderNo]);
 });
 

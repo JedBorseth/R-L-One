@@ -13,10 +13,7 @@ test.use({ viewport: { width: 1800, height: 1000 } });
 /** A job on mill board still to order, for a spec with the customer's reference `ref`. */
 async function boardJob(rpc: Rpc) {
   const ref = `ZZ-REF-${testCode()}`;
-  const job = await newJob(rpc, {
-    customerRef: ref,
-    supplierMaterialId: await millBoard(rpc),
-  });
+  const job = await newJob(rpc, { customerRef: ref, supplierMaterialId: await millBoard(rpc) });
   const details = await rpc.getWorksOrder({ woNo: job.woNo });
   return { ...job, ref, operationId: details.operations[0]!.id };
 }

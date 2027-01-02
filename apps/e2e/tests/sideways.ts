@@ -109,10 +109,7 @@ async function seed(rpc: Rpc): Promise<Seed> {
     depth16ths: 168,
     palletQty: 250,
   });
-  await rpc.setSpecQtyBreaks({
-    specNo: spec.specNo,
-    breaks: [{ quantity: 100, priceEach: 1.5 }],
-  });
+  await rpc.setSpecQtyBreaks({ specNo: spec.specNo, breaks: [{ quantity: 100, priceEach: 1.5 }] });
   await rpc.setSpecStatus({ specNo: spec.specNo, status: "approved" });
   const created = await rpc.createOrderFromSpec({
     specNo: spec.specNo,
@@ -210,11 +207,7 @@ async function seed(rpc: Rpc): Promise<Seed> {
       },
     ],
   });
-  await rpc.bookToStock({
-    woNo: job.woNo,
-    quantity: 400,
-    pallets: [{ quantity: 400 }],
-  });
+  await rpc.bookToStock({ woNo: job.woNo, quantity: 400, pallets: [{ quantity: 400 }] });
   const [line] = await rpc.listDespatchableLines({ customerCode: job.code });
   if (!line) throw new Error("the job's order line is not ready to ship");
   const today = businessToday();

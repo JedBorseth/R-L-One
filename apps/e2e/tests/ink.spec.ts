@@ -118,10 +118,7 @@ test("stocks an ink, links it to a plate, orders it for a job and books it used"
   await expect(page.getByRole("heading", { level: 1 })).toContainText(`Ink on order: ${colour}`);
 
   // Received: the ink is in, three pails on Stock, Ink; 6 L used on the job comes off stock.
-  await rpc.receiveGoods({
-    poNo,
-    lines: [{ poLineId: po.lines[0]!.id, quantity: 60 }],
-  });
+  await rpc.receiveGoods({ poNo, lines: [{ poLineId: po.lines[0]!.id, quantity: 60 }] });
   await page.goto("/stock/ink");
   const stocked = page.getByRole("row").filter({ hasText: colour });
   await expect(stocked).toContainText("60 litres");

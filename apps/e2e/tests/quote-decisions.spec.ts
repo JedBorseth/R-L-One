@@ -25,9 +25,7 @@ async function pricedQuote(
   price: number,
 ): Promise<QuoteRef> {
   const quote = await newQuote(rpc, { quoteType: "partition", customerCode, title });
-  const { inputs } = await rpc.getQuote({
-    quoteNo: quote.quoteNo,
-  });
+  const { inputs } = await rpc.getQuote({ quoteNo: quote.quoteNo });
   await rpc.saveQuote({
     quoteNo: quote.quoteNo,
     inputs: { ...inputs, columns: { mode: "qty", values: [500] } },
@@ -80,9 +78,7 @@ test("a quote marked won waits to be converted, with the sample asked for before
   await page.goto(`/quotes?tab=convert&q=${customer.code}`);
   await expect(row).toBeVisible();
 
-  const { specNo } = await rpc.convertQuote({
-    quoteNo: quote.quoteNo,
-  });
+  const { specNo } = await rpc.convertQuote({ quoteNo: quote.quoteNo });
   await page.reload();
   await expect(page.getByRole("tab", { name: /^To convert/ })).toBeVisible();
   await expect(row).toHaveCount(0);

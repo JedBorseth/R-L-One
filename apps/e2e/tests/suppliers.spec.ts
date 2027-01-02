@@ -88,11 +88,7 @@ test("maintains a supplier's contacts, addresses, buyer and terms on screen", as
 }) => {
   const code = testCode();
   const buyer = testCode("", 6);
-  await rpc.upsertReferenceCode({
-    kind: "buyer",
-    code: buyer,
-    description: "ZZ Test buyer",
-  });
+  await rpc.upsertReferenceCode({ kind: "buyer", code: buyer, description: "ZZ Test buyer" });
   await rpc.createSupplier({ code, name: "ZZ Details Test Co" });
   const other = testCode();
   await rpc.createSupplier({ code: other, name: "ZZ Other Buyer Co" });

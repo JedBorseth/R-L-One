@@ -39,10 +39,7 @@ async function supplierWithDeliveries(rpc: Rpc) {
       lines: [{ description: "ZZ tape", quantity: 10, price: 1, dueOn }],
     });
     if (!receive) return;
-    await rpc.receiveGoods({
-      poNo: po.poNo,
-      lines: [{ poLineId: po.lines[0]?.id, quantity: 10 }],
-    });
+    await rpc.receiveGoods({ poNo: po.poNo, lines: [{ poLineId: po.lines[0]?.id, quantity: 10 }] });
   };
   await line(businessDaysFromToday(0), true);
   await line(businessDaysFromToday(-3), true);
@@ -64,10 +61,7 @@ test("Orders by stage writes out every stage and opens the list behind it", asyn
     width16ths: 200,
     depth16ths: 168,
   });
-  await rpc.setSpecQtyBreaks({
-    specNo: spec.specNo,
-    breaks: [{ quantity: 100, priceEach: 1.5 }],
-  });
+  await rpc.setSpecQtyBreaks({ specNo: spec.specNo, breaks: [{ quantity: 100, priceEach: 1.5 }] });
   await rpc.setSpecStatus({ specNo: spec.specNo, status: "approved" });
   await rpc.createOrderFromSpec({
     specNo: spec.specNo,

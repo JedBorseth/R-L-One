@@ -55,9 +55,7 @@ test("issues a sample's board from a stock sheet chosen as Board decisions choos
     quantity: 4,
     dueOn: businessDaysFromToday(7),
   });
-  const made = await rpc.makeSpecSample({
-    id: sample.id,
-  });
+  const made = await rpc.makeSpecSample({ id: sample.id });
   const woNo = made.job!.woNo;
 
   await page.goto(`/production/${woNo}`);

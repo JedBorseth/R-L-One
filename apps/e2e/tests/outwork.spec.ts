@@ -37,10 +37,7 @@ async function newOrder(rpc: Rpc) {
       { seq: 20, machineCode: bench },
     ],
   });
-  await rpc.setSpecQtyBreaks({
-    specNo: spec.specNo,
-    breaks: [{ quantity: 1000, priceEach: 2 }],
-  });
+  await rpc.setSpecQtyBreaks({ specNo: spec.specNo, breaks: [{ quantity: 1000, priceEach: 2 }] });
   await rpc.setSpecStatus({ specNo: spec.specNo, status: "approved" });
   const created = await rpc.createOrderFromSpec({
     specNo: spec.specNo,
@@ -177,9 +174,7 @@ test("buys an order line whole from a supplier and completes its job on receipt"
   await expect(page.getByText("There is nothing to plan or book")).toBeVisible();
   await expect(page.getByRole("button", { name: "Book production" })).toHaveCount(0);
 
-  const [item] = await rpc.listOutwork({
-    orderNo,
-  });
+  const [item] = await rpc.listOutwork({ orderNo });
   await rpc.receiveGoods({
     poNo: item!.poNo,
     lines: [{ poLineId: item!.poLineId, quantity: 1000 }],
@@ -195,10 +190,7 @@ test("adds a sundry bought for a job to the job's cost", async ({ page, rpc }) =
   const { woNo } = await newOrder(rpc);
   const supplierCode = testCode();
   await rpc.createSupplier({ code: supplierCode, name: `ZZ Couriers ${supplierCode}` });
-  const { poNo } = await rpc.createPurchaseOrder({
-    type: "sundry",
-    supplierCode,
-  });
+  const { poNo } = await rpc.createPurchaseOrder({ type: "sundry", supplierCode });
   // Wide enough for every column of the PO's lines.
   await page.setViewportSize({ width: 2200, height: 900 });
   await page.goto(`/purchasing/${poNo}`);

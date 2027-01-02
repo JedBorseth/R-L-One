@@ -45,10 +45,7 @@ async function itemOnGrade(
     trimDeckle16ths: 16,
     supplierMaterialId: price.id,
   });
-  await rpc.setSpecQtyBreaks({
-    specNo: spec.specNo,
-    breaks: [{ quantity: 100, priceEach: 1.5 }],
-  });
+  await rpc.setSpecQtyBreaks({ specNo: spec.specNo, breaks: [{ quantity: 100, priceEach: 1.5 }] });
   if (status === "approved") await approve(rpc, spec.specNo);
   return { mill, specNo: spec.specNo };
 }

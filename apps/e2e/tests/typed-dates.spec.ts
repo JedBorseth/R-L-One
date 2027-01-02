@@ -45,10 +45,7 @@ test("a PO line's due date left half typed stops the save, and a past one is ask
 }) => {
   const code = testCode("S");
   await rpc.createSupplier({ code, name: `ZZ Dates ${code}` });
-  const po = await rpc.createPurchaseOrder({
-    type: "sundry",
-    supplierCode: code,
-  });
+  const po = await rpc.createPurchaseOrder({ type: "sundry", supplierCode: code });
   await page.goto(`/purchasing/${po.poNo}`);
   await page.getByRole("button", { name: "Add line" }).click({ timeout: 30_000 });
   const dialog = page.getByRole("dialog", { name: "Add line" });

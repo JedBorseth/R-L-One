@@ -16,10 +16,7 @@ async function newItem(rpc: Rpc, customer: Record<string, unknown> = {}) {
   const name = `ZZ Desk ${code}`;
   const tax = await newTaxCode(rpc);
   await rpc.createCustomer({ code, name, taxCode: tax.code, ...customer });
-  const { specNo } = await rpc.createSpec({
-    customerCode: code,
-    description: "ZZ desk carton",
-  });
+  const { specNo } = await rpc.createSpec({ customerCode: code, description: "ZZ desk carton" });
   await rpc.setSpecQtyBreaks({
     specNo,
     breaks: [{ quantity: 1000, priceEach: 1.5 }],
@@ -167,10 +164,7 @@ test("an invoice waits for its order's price hold and the PO its customer requir
 test("cancels an order whole, with its jobs", async ({ page, rpc }) => {
   const { code, specNo } = await newItem(rpc);
   const { orderNo, woNo } = await newOrder(rpc, specNo, { customerPo: `PO-${code}` });
-  await rpc.setOrderCharges({
-    orderNo,
-    charges: [{ description: "ZZ cutting die", value: 850 }],
-  });
+  await rpc.setOrderCharges({ orderNo, charges: [{ description: "ZZ cutting die", value: 850 }] });
 
   await page.goto(`/orders/${orderNo}`);
   await expect(page.getByText("1 line + $850.00 charges")).toBeVisible();

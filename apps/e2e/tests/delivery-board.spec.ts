@@ -35,10 +35,7 @@ async function newOrderLine(rpc: Rpc, dueOn: string, stocked = false) {
     width16ths: 200,
     depth16ths: 168,
   });
-  await rpc.setSpecQtyBreaks({
-    specNo: spec.specNo,
-    breaks: [{ quantity: 100, priceEach: 1.5 }],
-  });
+  await rpc.setSpecQtyBreaks({ specNo: spec.specNo, breaks: [{ quantity: 100, priceEach: 1.5 }] });
   await rpc.setSpecStatus({ specNo: spec.specNo, status: "approved" });
   const created = await rpc.createOrderFromSpec({
     specNo: spec.specNo,
@@ -174,10 +171,7 @@ test("opens from the menu, and puts a waiting delivery on a far-off trip from it
     floorSpots: 10,
     maxWeightLb: 10_000,
   });
-  const trip = await rpc.createTrip({
-    tripDate: friday,
-    truckCode,
-  });
+  const trip = await rpc.createTrip({ tripDate: friday, truckCode });
 
   // Its own line in the menu, shown as the one open (Trello card 141).
   await page.goto("/");
@@ -252,11 +246,7 @@ test("puts a lane's cards in order and shows only what is ready to deliver", asy
   const mine = [ready, shortA, shortB];
   // On Hold one after another: each goes last.
   for (const line of mine)
-    await rpc.moveDeliveryCard({
-      salesOrderLineId: line.lineId,
-      callOffSeq: null,
-      lane: "hold",
-    });
+    await rpc.moveDeliveryCard({ salesOrderLineId: line.lineId, callOffSeq: null, lane: "hold" });
 
   await page.goto("/trips/schedule?view=board&starred=true");
   const hold = page.locator('section[data-delivery-lane="hold"]');
@@ -430,12 +420,7 @@ test("adds a trip and a courier trip to a day, picks a card's trip, and moves it
   const order = await newOrder(rpc, day);
   const truckCode = testCode();
   const truckName = `ZZ Add-trip truck ${truckCode}`;
-  await rpc.saveTruck({
-    code: truckCode,
-    name: truckName,
-    floorSpots: 12,
-    maxWeightLb: 10_000,
-  });
+  await rpc.saveTruck({ code: truckCode, name: truckName, floorSpots: 12, maxWeightLb: 10_000 });
 
   // From the day's week, so the Trips tab (one week) shows it too.
   await page.goto(`/trips/schedule?view=board&starred=true&week=${day}`);
@@ -504,9 +489,7 @@ test("adds a trip and a courier trip to a day, picks a card's trip, and moves it
   await drag(page, card(courierColumn), ourColumn, `${dayText(day)}, ${tripName} (RT-${tripNo})`);
   await expect(card(ourColumn)).toBeVisible();
   await expect(async () => {
-    const saved = await rpc.getTrip({
-      tripNo,
-    });
+    const saved = await rpc.getTrip({ tripNo });
     expect(saved.lines.map((l) => String(l.orderNo))).toEqual([order.split("/")[0]]);
   }).toPass({ timeout: 10_000 });
 
@@ -539,10 +522,7 @@ test("drags notes among a trip's cards, colours them, and sends the trip to Goog
   });
   const settings = await rpc.getTransportSettings(null);
   if (!settings.plantLocation)
-    await rpc.updateTransportSettings({
-      ...settings,
-      plantLocation: { lat: 49.05, lng: -122.38 },
-    });
+    await rpc.updateTransportSettings({ ...settings, plantLocation: { lat: 49.05, lng: -122.38 } });
   const truckCode = testCode();
   await rpc.saveTruck({
     code: truckCode,

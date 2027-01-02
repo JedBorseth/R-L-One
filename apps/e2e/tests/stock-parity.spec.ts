@@ -7,11 +7,7 @@ test.describe.configure({ timeout: 120_000 });
 /** A location of its own, so no other run's stock or stocktake shares it. */
 async function newLocation(rpc: Rpc, prefix: string) {
   const code = testCode(prefix, 10);
-  await rpc.upsertReferenceCode({
-    kind: "location",
-    code,
-    description: `ZZ e2e bay ${code}`,
-  });
+  await rpc.upsertReferenceCode({ kind: "location", code, description: `ZZ e2e bay ${code}` });
   return code;
 }
 
@@ -147,10 +143,7 @@ test("imports counts from a scanner file and says why a row was refused", async 
   const location = await newLocation(rpc, "IM");
   const part = await newPart(rpc, testCode("IM-", 14));
   await addStock(rpc, part.id, 20, location);
-  const take = await rpc.createStocktake({
-    scope: "material",
-    locationCode: location,
-  });
+  const take = await rpc.createStocktake({ scope: "material", locationCode: location });
 
   await page.goto(`/stock/stocktakes/${take.id}`);
   await expect(page.getByRole("heading", { name: `Stocktake ${take.id}`, level: 1 })).toBeVisible();

@@ -24,10 +24,7 @@ async function customTray(rpc: Rpc, customerCode: string, title: string) {
       tooling: [{ desc: "ZZ jig", cost: 60, billing: "absorb" }],
     },
   });
-  await rpc.saveQuote({
-    quoteNo: quote.quoteNo,
-    priceOverrides: { "500": 3.217, "1000": 2.85 },
-  });
+  await rpc.saveQuote({ quoteNo: quote.quoteNo, priceOverrides: { "500": 3.217, "1000": 2.85 } });
   return quote;
 }
 

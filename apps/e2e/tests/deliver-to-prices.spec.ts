@@ -17,11 +17,7 @@ async function customerWithDepot(rpc: Rpc) {
     addressLines: ["5 ZZ Dock Road"],
   });
   const partNo = `ZZE2E-${testCode(8)}`;
-  const part = await rpc.createPart({
-    kind: "other",
-    partNo,
-    description: "ZZ e2e tray",
-  });
+  const part = await rpc.createPart({ kind: "other", partNo, description: "ZZ e2e tray" });
   await rpc.setCustomerPriceBands({
     customerCode: code,
     partId: part.id,

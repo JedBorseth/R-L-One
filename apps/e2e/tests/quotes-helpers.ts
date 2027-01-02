@@ -20,12 +20,7 @@ export const testCode = (length = 8) => newCode("", length);
 export async function newTaxCode(rpc: Rpc, ratePct = 5) {
   const code = `ZZTX${testCode(8).slice(-6)}`;
   const description = `ZZ tax ${ratePct}%`;
-  await rpc.upsertReferenceCode({
-    kind: "tax_code",
-    code,
-    description,
-    attributes: { ratePct },
-  });
+  await rpc.upsertReferenceCode({ kind: "tax_code", code, description, attributes: { ratePct } });
   return { code, label: `${code} · ${description}` };
 }
 
@@ -84,10 +79,7 @@ export async function boardOnFile(rpc: Rpc, pricedBy?: string, nameEnd = "") {
   const grade = `ECT${100000 + Math.floor(Math.random() * 899999)}`;
   const mill = testCode(10);
   await rpc.createSupplier({ code: mill, name: `ZZ Mill ${mill}${nameEnd}` });
-  const material = await rpc.createMaterial({
-    grade: `${grade} C`,
-    description: "ZZ e2e board",
-  });
+  const material = await rpc.createMaterial({ grade: `${grade} C`, description: "ZZ e2e board" });
   const price = await rpc.upsertSupplierMaterial({
     materialId: material.id,
     supplierCode: mill,
@@ -158,9 +150,7 @@ export async function referenceOf(page: Page) {
 
 /** Deactivates a test price book so it leaves the quote editor's board picker. */
 export async function retirePriceBook(rpc: Rpc, code: string) {
-  const books = await rpc.listPriceBooks({
-    includeInactive: true,
-  });
+  const books = await rpc.listPriceBooks({ includeInactive: true });
   const book = books.find((b) => b.code === code);
   if (!book || book.active === false) return;
   await rpc.upsertPriceBook({

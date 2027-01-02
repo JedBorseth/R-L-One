@@ -16,10 +16,7 @@ async function customerWithStock(rpc: Rpc) {
     width16ths: 200,
     depth16ths: 168,
   });
-  await rpc.setSpecQtyBreaks({
-    specNo: spec.specNo,
-    breaks: [{ quantity: 100, priceEach: 1.5 }],
-  });
+  await rpc.setSpecQtyBreaks({ specNo: spec.specNo, breaks: [{ quantity: 100, priceEach: 1.5 }] });
   await rpc.setSpecStatus({ specNo: spec.specNo, status: "approved" });
   const created = await rpc.createOrderFromSpec({
     specNo: spec.specNo,
@@ -29,11 +26,7 @@ async function customerWithStock(rpc: Rpc) {
   });
   const { partId, partNo } = created.line;
   for (const quantity of [10, 20]) {
-    await rpc.adjustStock({
-      partId,
-      quantityDelta: quantity,
-      reasonText: "ZZ e2e opening stock",
-    });
+    await rpc.adjustStock({ partId, quantityDelta: quantity, reasonText: "ZZ e2e opening stock" });
   }
   return { code, partId, partNo };
 }

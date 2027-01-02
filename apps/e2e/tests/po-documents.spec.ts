@@ -377,10 +377,7 @@ test("calls a job's outwork off against the supplier's blanket PO", async ({ pag
     depth16ths: 168,
     route: [{ seq: 10, machineCode: press }],
   });
-  await rpc.setSpecQtyBreaks({
-    specNo: spec.specNo,
-    breaks: [{ quantity: 1000, priceEach: 2 }],
-  });
+  await rpc.setSpecQtyBreaks({ specNo: spec.specNo, breaks: [{ quantity: 1000, priceEach: 2 }] });
   await rpc.setSpecStatus({ specNo: spec.specNo, status: "approved" });
   const job = async () => {
     const created = await rpc.createOrderFromSpec({

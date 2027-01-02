@@ -103,10 +103,7 @@ test("ties a sundry PO to the sales order it is bought for", async ({ page, rpc 
     boughtIn: true,
     boughtInType: "receive_to_stock",
   });
-  await rpc.setSpecQtyBreaks({
-    specNo: spec.specNo,
-    breaks: [{ quantity: 100, priceEach: 2 }],
-  });
+  await rpc.setSpecQtyBreaks({ specNo: spec.specNo, breaks: [{ quantity: 100, priceEach: 2 }] });
   await rpc.setSpecStatus({ specNo: spec.specNo, status: "approved" });
   const { order } = await rpc.createOrderFromSpec({
     specNo: spec.specNo,
@@ -212,11 +209,7 @@ test("puts standard notes on a new PO and an existing one, and prints them", asy
   } finally {
     // Codes are never deleted: retire these, so other tests' menus do not fill with them.
     for (const code of [pallets, partials]) {
-      await rpc.setReferenceCodeActive({
-        kind: "standard_po_note",
-        code,
-        active: false,
-      });
+      await rpc.setReferenceCodeActive({ kind: "standard_po_note", code, active: false });
     }
   }
 });
@@ -236,10 +229,7 @@ test("prices a bought-in product for a supplier and orders it on a stocked-produ
     boughtIn: true,
     boughtInType: "receive_to_stock",
   });
-  await rpc.setSpecQtyBreaks({
-    specNo: spec.specNo,
-    breaks: [{ quantity: 100, priceEach: 2 }],
-  });
+  await rpc.setSpecQtyBreaks({ specNo: spec.specNo, breaks: [{ quantity: 100, priceEach: 2 }] });
   await rpc.setSpecStatus({ specNo: spec.specNo, status: "approved" });
   // The finished part is made with the spec's first order.
   await rpc.createOrderFromSpec({

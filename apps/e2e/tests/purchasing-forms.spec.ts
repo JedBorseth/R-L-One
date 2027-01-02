@@ -26,10 +26,7 @@ async function newOrder(rpc: Rpc) {
       dueOn: businessDaysFromToday(index + 2),
     })),
   });
-  await rpc.receiveGoods({
-    poNo: po.poNo,
-    lines: [{ poLineId: po.lines[2]!.id, quantity: 100 }],
-  });
+  await rpc.receiveGoods({ poNo: po.poNo, lines: [{ poLineId: po.lines[2]!.id, quantity: 100 }] });
   return { supplierCode, po };
 }
 
@@ -192,10 +189,7 @@ test("outstanding purchase orders values a line at what is still to come", async
   rpc,
 }) => {
   const { supplierCode, po } = await newOrder(rpc);
-  await rpc.receiveGoods({
-    poNo: po.poNo,
-    lines: [{ poLineId: po.lines[0]!.id, quantity: 40 }],
-  });
+  await rpc.receiveGoods({ poNo: po.poNo, lines: [{ poLineId: po.lines[0]!.id, quantity: 40 }] });
   await page.setViewportSize({ width: 1920, height: 1000 });
   await page.goto(`/reports/outstanding-purchase-orders?supplier=${supplierCode}`);
   // 100 at 2.00 with 40 in: 60 to come. The untouched line is still worth all of its 200.

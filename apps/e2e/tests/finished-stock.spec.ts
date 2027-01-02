@@ -24,10 +24,7 @@ async function stockAtOneBay(rpc: Rpc) {
     width16ths: 200,
     depth16ths: 168,
   });
-  await rpc.setSpecQtyBreaks({
-    specNo: spec.specNo,
-    breaks: [{ quantity: 100, priceEach: 1.5 }],
-  });
+  await rpc.setSpecQtyBreaks({ specNo: spec.specNo, breaks: [{ quantity: 100, priceEach: 1.5 }] });
   await rpc.setSpecStatus({ specNo: spec.specNo, status: "approved" });
   await rpc.createOrderFromSpec({
     specNo: spec.specNo,
@@ -35,10 +32,7 @@ async function stockAtOneBay(rpc: Rpc) {
     price: 1.5,
     dueOn: businessDaysFromToday(10),
   });
-  const [finished] = await rpc.listParts({
-    customerCode: code,
-    kind: "finished",
-  });
+  const [finished] = await rpc.listParts({ customerCode: code, kind: "finished" });
   if (finished === undefined) throw new Error("the order made no finished part");
 
   const material = await rpc.createPart({
@@ -132,10 +126,7 @@ test("Finished stock narrows to a customer and prints the ticked pallets' load t
   rpc,
 }) => {
   const { code, finished } = await stockAtOneBay(rpc);
-  const [part] = await rpc.listParts({
-    customerCode: code,
-    kind: "finished",
-  });
+  const [part] = await rpc.listParts({ customerCode: code, kind: "finished" });
   await rpc.adjustStock({
     partId: part?.id,
     quantityDelta: 25,
@@ -156,16 +147,9 @@ test("Finished stock narrows to a customer and prints the ticked pallets' load t
 
 test("the forklift driver puts a pallet away by its number", async ({ page, rpc }) => {
   const { location, finished } = await stockAtOneBay(rpc);
-  const [pallet] = await rpc.listPallets({
-    locationCode: location,
-    stockClass: "finished",
-  });
+  const [pallet] = await rpc.listPallets({ locationCode: location, stockClass: "finished" });
   const bay = testCode("FT", 10);
-  await rpc.upsertReferenceCode({
-    kind: "location",
-    code: bay,
-    description: `ZZ e2e bay ${bay}`,
-  });
+  await rpc.upsertReferenceCode({ kind: "location", code: bay, description: `ZZ e2e bay ${bay}` });
 
   await page.goto("/forklift");
   await page.getByRole("button", { name: "Move a pallet" }).click({ timeout: 30_000 });
@@ -190,10 +174,7 @@ test("the forklift driver puts a pallet away by its number", async ({ page, rpc 
 /** Three pallets of a ZZ customer's box on one bay, and an empty bay to move them to. */
 async function threePallets(rpc: Rpc) {
   const { code, location } = await stockAtOneBay(rpc);
-  const [part] = await rpc.listParts({
-    customerCode: code,
-    kind: "finished",
-  });
+  const [part] = await rpc.listParts({ customerCode: code, kind: "finished" });
   for (const quantityDelta of [25, 30]) {
     await rpc.adjustStock({
       partId: part?.id,
@@ -204,11 +185,7 @@ async function threePallets(rpc: Rpc) {
   }
   const pallets = await rpc.listPallets({ partId: part?.id });
   const bay = testCode("FT", 10);
-  await rpc.upsertReferenceCode({
-    kind: "location",
-    code: bay,
-    description: `ZZ e2e bay ${bay}`,
-  });
+  await rpc.upsertReferenceCode({ kind: "location", code: bay, description: `ZZ e2e bay ${bay}` });
   /** Where each pallet is now, by location. */
   const whereabouts = async () =>
     (await rpc.listPallets({ partId: part?.id })).map((p) => p.locationCode);

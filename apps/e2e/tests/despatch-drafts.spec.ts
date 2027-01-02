@@ -111,23 +111,13 @@ test("ships the pallet that was loaded, not the one on the pick list", async ({ 
     pallets: ReadonlyArray<{ palletId: number; quantity: number }>;
   }>;
   const linePallets = async () =>
-    (
-      await rpc.listLinePallets({
-        salesOrderLineIds: [line.salesOrderLineId],
-      })
-    )[0]!.pallets;
+    (await rpc.listLinePallets({ salesOrderLineIds: [line.salesOrderLineId] }))[0]!.pallets;
   const [picked] = await linePallets();
   if (!picked) throw new Error("the job's stock is on no pallet");
   // A second pallet of the box, in a rack of its own.
   const rack = testCode("R", 10);
-  await rpc.upsertReferenceCode({
-    kind: "location",
-    code: rack,
-    description: "ZZ e2e rack",
-  });
-  const [stocked] = await rpc.listPallets({
-    palletId: picked.palletId,
-  });
+  await rpc.upsertReferenceCode({ kind: "location", code: rack, description: "ZZ e2e rack" });
+  const [stocked] = await rpc.listPallets({ palletId: picked.palletId });
   const other = await rpc.adjustStock({
     partId: stocked?.partId,
     quantityDelta: 500,
@@ -211,14 +201,8 @@ test("ships a trip's planned lines for one customer onto the trip", async ({ pag
     usualDriverCode: driverCode,
   });
   try {
-    const trip = await rpc.createTrip({
-      tripDate: businessToday(),
-      truckCode,
-    });
-    await rpc.planOrderLines({
-      tripNo: trip.tripNo,
-      salesOrderLineIds: [line.salesOrderLineId],
-    });
+    const trip = await rpc.createTrip({ tripDate: businessToday(), truckCode });
+    await rpc.planOrderLines({ tripNo: trip.tripNo, salesOrderLineIds: [line.salesOrderLineId] });
 
     await page.goto(`/despatch?trip=${trip.tripNo}&customer=${code}`);
     await expect(page.getByText(`Shipping RT-${trip.tripNo} for ${code}`)).toBeVisible();
@@ -283,10 +267,7 @@ test("ships a back-to-back line straight from the supplier with no stock", async
   const poNo = order.purchaseOrder.poNo;
 
   // Some of the item on our own shelf changes nothing: the supplier still ships this line.
-  const [part] = await rpcOf(request).listParts({
-    search: spec.specNo,
-    kind: "finished",
-  });
+  const [part] = await rpcOf(request).listParts({ search: spec.specNo, kind: "finished" });
   await rpcOf(request).adjustStock({
     confirmSharedStock: true,
     partId: part!.id,

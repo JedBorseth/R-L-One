@@ -38,10 +38,7 @@ async function boardJob(rpc: Rpc) {
     depth16ths: 168,
     stockBoardPartId: sheet.id,
   });
-  await rpc.setSpecQtyBreaks({
-    specNo: spec.specNo,
-    breaks: [{ quantity: 100, priceEach: 1.5 }],
-  });
+  await rpc.setSpecQtyBreaks({ specNo: spec.specNo, breaks: [{ quantity: 100, priceEach: 1.5 }] });
   await rpc.setSpecStatus({ specNo: spec.specNo, status: "approved" });
   const created = await rpc.createOrderFromSpec({
     specNo: spec.specNo,
@@ -53,11 +50,7 @@ async function boardJob(rpc: Rpc) {
   if (woNo === null) throw new Error("the order line raised no works order");
   const machineCode = `ZZ${code.slice(-4)}`;
   await rpc.createMachine({ code: machineCode, description: "ZZ test press" });
-  const operation = await rpc.addJobOperation({
-    woNo,
-    seq: 10,
-    machineCode,
-  });
+  const operation = await rpc.addJobOperation({ woNo, seq: 10, machineCode });
   const operator = `ZZOP${code.slice(-4)}`;
   await rpc.upsertReferenceCode({
     kind: "operator",
@@ -120,12 +113,7 @@ test("asks why before completing a job with no board issued, and reopens it", as
 test("edits a booking, returns board to stock and edits the job", async ({ page, rpc }) => {
   const { woNo, machineCode, operationId, palletId, sheetNo, operator } = await boardJob(rpc);
   await rpc.issueMaterial({ woNo, palletId, quantity: 120 });
-  await rpc.bookProduction({
-    operationId,
-    goodQty: 60,
-    scrapQty: 2,
-    operatorCode: operator,
-  });
+  await rpc.bookProduction({ operationId, goodQty: 60, scrapQty: 2, operatorCode: operator });
   await openJob(page, woNo);
 
   // The booking said 60; it was 50.

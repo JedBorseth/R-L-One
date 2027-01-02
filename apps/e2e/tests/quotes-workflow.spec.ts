@@ -27,11 +27,7 @@ test("sends a quote with a log, keeps it as sent, loses it and requotes it", asy
   page,
   rpc,
 }) => {
-  await rpc.upsertReferenceCode({
-    kind: "lost_reason",
-    code: "ZZPRICE",
-    description: "ZZ Price",
-  });
+  await rpc.upsertReferenceCode({ kind: "lost_reason", code: "ZZPRICE", description: "ZZ Price" });
   const customer = await newCustomer(rpc);
   const quote = await newQuote(rpc, { quoteType: "partition", customerCode: customer.code });
   await openQuote(page, quote);
@@ -173,12 +169,7 @@ test("converting a prospect's quote converts the prospect before its first order
   const name = `ZZ Prospect ${code}`;
   // Its tax code fills in the convert box, which asks for one.
   const taxCode = await newTaxCode(rpc);
-  await rpc.createCustomer({
-    code,
-    name,
-    accountType: "prospect",
-    taxCode: taxCode.code,
-  });
+  await rpc.createCustomer({ code, name, accountType: "prospect", taxCode: taxCode.code });
   const quote = await newQuote(rpc, {
     quoteType: "partition",
     customerCode: code,

@@ -44,9 +44,7 @@ async function dropShipOrder(rpc: Rpc) {
     ],
   });
   const { poNo } = order.purchaseOrder;
-  const po = await rpc.getPurchaseOrder({
-    poNo,
-  });
+  const po = await rpc.getPurchaseOrder({ poNo });
   return {
     code,
     supplierName: `ZZ Supplier ${supplierCode}`,

@@ -148,15 +148,8 @@ test("amends a line's quantity and date, moving its job and re-pricing it", asyn
   const woNo = created.line.worksOrderNo;
   await rpc.markJobSheetPrinted({ woNo });
   const machineCode = await createTestMachine(rpc, { description: "ZZ late press" });
-  const step = await rpc.addJobOperation({
-    woNo,
-    seq: 10,
-    machineCode,
-  });
-  await rpc.planOperation({
-    operationId: step.id,
-    plannedOn: businessDaysFromToday(8),
-  });
+  const step = await rpc.addJobOperation({ woNo, seq: 10, machineCode });
+  await rpc.planOperation({ operationId: step.id, plannedOn: businessDaysFromToday(8) });
 
   await page.goto(`/orders/${orderNo}`);
   await expect(page.getByRole("heading", { level: 1 })).toContainText(String(orderNo));
@@ -245,11 +238,7 @@ test("lines for one item share its price break, and re-price together", async ({
   await rpc.createCustomer({ code, name: `ZZ Depots ${code}` });
   const specNo = await approvedSpec(rpc, code, "ZZ depot carton");
   const due = businessDaysFromToday(10);
-  const { order } = await rpc.createOrderFromSpec({
-    specNo,
-    quantity: 500,
-    dueOn: due,
-  });
+  const { order } = await rpc.createOrderFromSpec({ specNo, quantity: 500, dueOn: due });
   const { orderNo } = order;
   const pricesOf = async () => {
     const saved = await rpc.getSalesOrder({ orderNo });

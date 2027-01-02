@@ -56,10 +56,7 @@ async function boughtInItem(rpc: Rpc) {
     boughtIn: true,
     boughtInType: "receive_to_stock",
   });
-  await rpc.setSpecQtyBreaks({
-    specNo: spec.specNo,
-    breaks: [{ quantity: 100, priceEach: 2 }],
-  });
+  await rpc.setSpecQtyBreaks({ specNo: spec.specNo, breaks: [{ quantity: 100, priceEach: 2 }] });
   await rpc.setSpecStatus({ specNo: spec.specNo, status: "approved" });
   // The finished part is made with the spec's first order.
   await rpc.createOrderFromSpec({
@@ -153,12 +150,7 @@ test("enters a back-to-back order the supplier delivers to the customer, and the
   const { customer, spec } = await boughtInItem(rpc);
   const supplier = await newSupplier(rpc);
   const address = (name: string, street: string, city: string) =>
-    rpc.createDeliveryAddress({
-      customerCode: customer,
-      name,
-      addressLines: [street],
-      city,
-    });
+    rpc.createDeliveryAddress({ customerCode: customer, name, addressLines: [street], city });
   await address("ZZ Depot", "4 ZZ Dock", "Firsttown");
   await address("ZZ Site", "9 ZZ Yard", "Othertown");
 
@@ -297,10 +289,7 @@ test("receives against a complete line once confirmed, and delivers a PO with no
 }) => {
   const supplier = await newSupplier(rpc);
   const po = await sundryPo(rpc, supplier.code, [10, 5]);
-  await rpc.receiveGoods({
-    poNo: po.poNo,
-    lines: [{ poLineId: po.lines[0]!.id, quantity: 10 }],
-  });
+  await rpc.receiveGoods({ poNo: po.poNo, lines: [{ poLineId: po.lines[0]!.id, quantity: 10 }] });
   await openPo(page, po.poNo);
 
   await page.getByRole("button", { name: "Receive goods" }).click();

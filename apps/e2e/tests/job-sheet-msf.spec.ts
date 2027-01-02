@@ -53,10 +53,7 @@ async function jobOnMillBoard(rpc: Rpc) {
     trimDeckle16ths: 16,
     supplierMaterialId: price.id,
   });
-  await rpc.setSpecQtyBreaks({
-    specNo: spec.specNo,
-    breaks: [{ quantity: 100, priceEach: 1.5 }],
-  });
+  await rpc.setSpecQtyBreaks({ specNo: spec.specNo, breaks: [{ quantity: 100, priceEach: 1.5 }] });
   await rpc.setSpecStatus({ specNo: spec.specNo, status: "approved" });
   const created = await rpc.createOrderFromSpec({
     specNo: spec.specNo,
@@ -86,12 +83,7 @@ test("shows the MSF of a job's board before and after it is decided onto stock s
 
   // Decided onto 175 of the 48" x 96" stock sheets (32 ft² each): 5.6 MSF.
   const sent = await rpc.sendForBoardDecision({ woNo });
-  await rpc.decideBoardSourcing({
-    id: sent.id,
-    choice: "stock",
-    stockPartId,
-    sheets: 175,
-  });
+  await rpc.decideBoardSourcing({ id: sent.id, choice: "stock", stockPartId, sheets: 175 });
   await page.reload();
   await pdfSaying(page, "MSF 5.6 MSF");
   await page.goto(`/production/${woNo}`);

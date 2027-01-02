@@ -18,18 +18,12 @@ test.describe.configure({ timeout: 120_000 });
 async function operatorFor(rpc: Rpc, code: string) {
   const operatorCode = `ZZOP${code.slice(-4)}`;
   const operator = `ZZ Operator ${code}`;
-  await rpc.upsertReferenceCode({
-    kind: "operator",
-    code: operatorCode,
-    description: operator,
-  });
+  await rpc.upsertReferenceCode({ kind: "operator", code: operatorCode, description: operator });
   return { operatorCode, operator };
 }
 
 const firstOperation = async (rpc: Rpc, woNo: number) => {
-  const job = await rpc.getWorksOrder({
-    woNo,
-  });
+  const job = await rpc.getWorksOrder({ woNo });
   return job.operations[0]!.id;
 };
 
@@ -82,12 +76,7 @@ test("books several jobs in one batch and keeps the line it refused", async ({ p
   await book.click();
   await expect(page.getByText("Booked 1, 1 refused")).toBeVisible();
   // It counts on the day it was made.
-  const made = (on: string) =>
-    rpc.listBookings({
-      woNo: first.woNo,
-      from: on,
-      to: on,
-    });
+  const made = (on: string) => rpc.listBookings({ woNo: first.woNo, from: on, to: on });
   expect((await made(yesterday)).map((b) => b.goodQty)).toEqual([400]);
   expect(await made(businessToday())).toEqual([]);
   const lines = page.getByRole("table", { name: "Batch lines" });
@@ -288,8 +277,6 @@ test("moves a job's late step out of arrears", async ({ page, rpc }) => {
   await expect(dialog).toBeHidden();
   await expect(page.getByText(/^Moved 1 operation to/)).toBeVisible();
 
-  const arrears = await rpc.planArrears({
-    before: today,
-  });
+  const arrears = await rpc.planArrears({ before: today });
   expect(arrears.some((o) => o.woNo === woNo)).toBe(false);
 });

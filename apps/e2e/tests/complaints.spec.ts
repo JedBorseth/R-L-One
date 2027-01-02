@@ -73,9 +73,7 @@ test("raises a complaint from a BOL, links the return and redo job, and closes i
   );
 
   // Order entry says so when the item is ordered again, linked to the complaint.
-  const order = await rpc.getSalesOrder({
-    orderNo: r.orderNo,
-  });
+  const order = await rpc.getSalesOrder({ orderNo: r.orderNo });
   const entry = await page.context().newPage();
   await entry.goto(`/specs/${order.lines[0]!.specNo}`);
   await entry.getByRole("link", { name: "New order" }).click({ timeout: 30_000 });

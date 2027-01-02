@@ -19,9 +19,7 @@ test("prints without the browser's own date, title, address and page count", asy
     customerCode: code,
     lines: [{ salesOrderLineId: line.salesOrderLineId, quantity: 100 }],
   });
-  const despatch = await rpc.getDespatch({
-    despatchNo,
-  });
+  const despatch = await rpc.getDespatch({ despatchNo });
   const despatchLineId = despatch.lines[0]?.id;
   if (despatchLineId === undefined) throw new Error("the BOL has no line");
   const { returnNo } = await rpc.recordCustomerReturn({

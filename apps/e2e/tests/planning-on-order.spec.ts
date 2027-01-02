@@ -51,10 +51,7 @@ async function jobAheadOfItsBoard(rpc: Rpc) {
     trimDeckle16ths: 16,
     supplierMaterialId: price.id,
   });
-  await rpc.setSpecQtyBreaks({
-    specNo: spec.specNo,
-    breaks: [{ quantity: 100, priceEach: 1.5 }],
-  });
+  await rpc.setSpecQtyBreaks({ specNo: spec.specNo, breaks: [{ quantity: 100, priceEach: 1.5 }] });
   await rpc.setSpecStatus({ specNo: spec.specNo, status: "approved" });
   const created = await rpc.createOrderFromSpec({
     specNo: spec.specNo,
@@ -86,10 +83,7 @@ async function jobAheadOfItsBoard(rpc: Rpc) {
   });
   if (!po) throw new Error("no PO was raised");
   const receive = (quantity: number) =>
-    rpc.receiveGoods({
-      poNo: po.poNo,
-      lines: [{ poLineId: po.lines[0]!.id, quantity }],
-    });
+    rpc.receiveGoods({ poNo: po.poNo, lines: [{ poLineId: po.lines[0]!.id, quantity }] });
   return { woNo, machineCode, mill, customer, week, poNo: po.poNo, receive };
 }
 

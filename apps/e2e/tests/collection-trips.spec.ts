@@ -127,12 +127,7 @@ test("zones and colours the schedule, and a driver collects on the phone", async
   const postcode = testCode(6);
   await rpc.upsertReferenceCode({ kind: "zone", code: zone, description: "ZZ zone" });
   await rpc.updateSupplier({ code: supplierCode, postcode: `${postcode} 1` });
-  await rpc.saveDeliveryPostCode({
-    postcode,
-    allCodes: true,
-    zoneCode: zone,
-    colour: "green",
-  });
+  await rpc.saveDeliveryPostCode({ postcode, allCodes: true, zoneCode: zone, colour: "green" });
   const trip = await rpc.createCollectionTrip({
     tripDate: date,
     truckCode,
@@ -185,9 +180,7 @@ test("zones and colours the schedule, and a driver collects on the phone", async
     // The office sees both lines collected, and the trip done.
     await page.goto(`/collection-schedule?supplier=${supplierCode}&show=collected`);
     await expect(page.getByRole("row").filter({ hasText: "ZZ collect 2" })).toBeVisible();
-    const done = await rpc.getCollectionTrip({
-      tripNo: trip.tripNo,
-    });
+    const done = await rpc.getCollectionTrip({ tripNo: trip.tripNo });
     expect(done.status).toBe("done");
   } finally {
     await rpc.deleteDeliveryPostCode({ postcode });
@@ -209,21 +202,10 @@ test("collects part of a line with its pallets by type, and plans the rest on a 
     description: "ZZ e2e pallet",
     attributes: { weightKg: 20 },
   });
-  const first = await rpc.createCollectionTrip({
-    tripDate: date,
-    truckCode,
-    poLineIds: [line.id],
-  });
-  const second = await rpc.createCollectionTrip({
-    tripDate: date,
-    truckCode,
-  });
+  const first = await rpc.createCollectionTrip({ tripDate: date, truckCode, poLineIds: [line.id] });
+  const second = await rpc.createCollectionTrip({ tripDate: date, truckCode });
   const tripQty = async (tripNo: number) =>
-    (
-      await rpc.getCollectionTrip({
-        tripNo,
-      })
-    ).collections[0]?.tripQty;
+    (await rpc.getCollectionTrip({ tripNo })).collections[0]?.tripQty;
 
   // The first trip is to fetch 5 of the 20, on two pallets of the new type.
   await page.goto(`/trips/collections/${first.tripNo}`);

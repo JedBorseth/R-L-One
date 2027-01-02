@@ -21,12 +21,10 @@ interface Received {
 async function receivedPo(rpc: Rpc): Promise<Received> {
   const supplierCode = testCode(10);
   await rpc.createSupplier({ code: supplierCode, name: `ZZ Supplier ${supplierCode}` });
-  const po = await rpc.createPurchaseOrder({
-      type: "sundry",
+  const po = await rpc.createPurchaseOrder({ type: "sundry",
       supplierCode,
       lines: [
-        {
-          description: "ZZ stretch wrap",
+        { description: "ZZ stretch wrap",
           quantity: 10,
           unitCode: "EAC",
           price: 2.5,
@@ -34,8 +32,7 @@ async function receivedPo(rpc: Rpc): Promise<Received> {
         },
       ],
     });
-  const grn = await rpc.receiveGoods({
-    poNo: po.poNo,
+  const grn = await rpc.receiveGoods({ poNo: po.poNo,
     supplierAdviceNo: "ZZADV-9",
     lines: [{ poLineId: po.lines[0]!.id, quantity: 10 }],
   });
@@ -235,14 +232,12 @@ test("allocates a supplier invoice to part of a receipt with a delivery charge, 
 
 test("keys a bill to its accounts, corrects it, and posts it with another by due date", async ({ page, rpc }) => {
   const r = await receivedPo(rpc);
-  await rpc.updateSupplier({
-    code: r.supplierCode,
+  await rpc.updateSupplier({ code: r.supplierCode,
     defaultNominal: "ZZ5000",
     paymentTerms: "Net 30",
   });
   const chargeCode = testCode(12);
-  await rpc.upsertReferenceCode({
-    kind: "supplier_charge",
+  await rpc.upsertReferenceCode({ kind: "supplier_charge",
     code: chargeCode,
     description: `ZZ freight ${chargeCode}`,
     attributes: { nominal: "ZZ5400" },
@@ -292,8 +287,7 @@ test("keys a bill to its accounts, corrects it, and posts it with another by due
 
   // Another bill, due later: only the first is due by the day asked for.
   const later = `ZZLATER-${testCode(8)}`;
-  await rpc.allocatePurchaseInvoice({
-    supplierCode: r.supplierCode,
+  await rpc.allocatePurchaseInvoice({ supplierCode: r.supplierCode,
     invoiceNo: later,
     invoiceDate: addDays(invoiceDate, 60),
     receipts: [],
@@ -328,8 +322,7 @@ test("keys a bill to its accounts, corrects it, and posts it with another by due
 test("bills a PO's charge and its duty with tax, and records the supplier's credit note", async ({ page, rpc }) => {
   const r = await receivedPo(rpc);
   const invoiceDate = await openDate(rpc);
-  await rpc.setPurchaseOrderCharges({
-    poNo: r.poNo,
+  await rpc.setPurchaseOrderCharges({ poNo: r.poNo,
     charges: [{ description: "ZZ tariff", value: 5 }],
   });
   const { code: taxCode } = await newTaxCode(rpc, 10);
@@ -388,8 +381,7 @@ test("bills a PO's charge and its duty with tax, and records the supplier's cred
   // A broker bills duty on the PO: it is on the PO's page, and in what the goods landed at.
   const broker = testCode(10);
   await rpc.createSupplier({ code: broker, name: `ZZ Broker ${broker}` });
-  await rpc.allocatePurchaseInvoice({
-    supplierCode: broker,
+  await rpc.allocatePurchaseInvoice({ supplierCode: broker,
     invoiceNo: "ZZDUTY-1",
     invoiceDate,
     receipts: [],
@@ -408,13 +400,11 @@ test("bills a PO's charge and its duty with tax, and records the supplier's cred
   // A US dollar PO with no exchange rate has no landed cost in Canadian dollars.
   const us = testCode(10);
   await rpc.createSupplier({ code: us, name: `ZZ US Supplier ${us}` });
-  const { poNo: usPo } = await rpc.createPurchaseOrder({
-    type: "sundry",
+  const { poNo: usPo } = await rpc.createPurchaseOrder({ type: "sundry",
     supplierCode: us,
     currencyCode: "USD",
     lines: [
-      {
-        description: "ZZ liner",
+      { description: "ZZ liner",
         quantity: 10,
         unitCode: "EAC",
         price: 2.5,
@@ -422,8 +412,7 @@ test("bills a PO's charge and its duty with tax, and records the supplier's cred
       },
     ],
   });
-  await rpc.setPurchaseOrderCharges({
-    poNo: usPo,
+  await rpc.setPurchaseOrderCharges({ poNo: usPo,
     charges: [{ description: "ZZ US tariff", value: 5 }],
   });
   await page.goto(`/reports/landed-costs?supplier=${us}`);
@@ -438,8 +427,7 @@ test("asks for the credit note when goods already billed go back", async ({ page
   const invoiceDate = await openDate(rpc);
   const [receipt] = await rpc.listUnallocatedReceipts({ supplierCode: r.supplierCode });
   const invoiceNo = `ZZSENT-${testCode(8)}`;
-  await rpc.allocatePurchaseInvoice({
-    supplierCode: r.supplierCode,
+  await rpc.allocatePurchaseInvoice({ supplierCode: r.supplierCode,
     invoiceNo,
     invoiceDate,
     receipts: [{ grnLineId: receipt!.grnLineId, nominal: "ZZ5000" }],
@@ -457,8 +445,7 @@ test("asks for the credit note when goods already billed go back", async ({ page
   await returning.getByRole("button", { name: "Return goods" }).click();
 
   // The credit note is filled in at what the invoice billed; closed, it waits on the return.
-  const credit = page.getByRole("dialog", {
-    name: `Record a supplier's credit note against invoice ${invoiceNo}`,
+  const credit = page.getByRole("dialog", { name: `Record a supplier's credit note against invoice ${invoiceNo}`,
   });
   await expect(credit.getByLabel("Credit value, 1")).toHaveValue("10.00");
   await page.keyboard.press("Escape");
@@ -486,8 +473,7 @@ test("asks for the credit note when goods already billed go back", async ({ page
 test("lists a supplier invoice changed since accounting had it, until QuickBooks is corrected", async ({ page, rpc }) => {
   const r = await receivedPo(rpc);
   const invoiceNo = `ZZGIVEN-${testCode(8)}`;
-  const { id } = await rpc.allocatePurchaseInvoice({
-    supplierCode: r.supplierCode,
+  const { id } = await rpc.allocatePurchaseInvoice({ supplierCode: r.supplierCode,
     invoiceNo,
     invoiceDate: await openDate(rpc),
     receipts: [],
@@ -522,8 +508,7 @@ test("lists a supplier invoice changed since accounting had it, until QuickBooks
 test("puts a charge on a purchase order", async ({ page, rpc }) => {
   const r = await receivedPo(rpc);
   const chargeCode = testCode(12);
-  await rpc.upsertReferenceCode({
-    kind: "supplier_charge",
+  await rpc.upsertReferenceCode({ kind: "supplier_charge",
     code: chargeCode,
     description: `ZZ setup ${chargeCode}`,
     attributes: { nominal: "ZZ5400" },

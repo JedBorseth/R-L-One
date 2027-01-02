@@ -51,10 +51,7 @@ async function overrun(rpc: Rpc) {
     width16ths: 200,
     depth16ths: 168,
   });
-  await rpc.setSpecQtyBreaks({
-    specNo: spec.specNo,
-    breaks: [{ quantity: 100, priceEach: 1.5 }],
-  });
+  await rpc.setSpecQtyBreaks({ specNo: spec.specNo, breaks: [{ quantity: 100, priceEach: 1.5 }] });
   await rpc.setSpecStatus({ specNo: spec.specNo, status: "approved" });
   const created = await rpc.createOrderFromSpec({
     specNo: spec.specNo,
@@ -64,21 +61,14 @@ async function overrun(rpc: Rpc) {
   });
   const woNo = created.line.worksOrderNo;
   if (woNo === null) throw new Error("the order line raised no works order");
-  const [part] = await rpc.listParts({
-    customerCode: code,
-    kind: "finished",
-  });
+  const [part] = await rpc.listParts({ customerCode: code, kind: "finished" });
   await rpc.adjustStock({
     partId: part!.id,
     quantityDelta: 130,
     worksOrderNo: woNo,
     reasonText: "ZZ e2e made",
   });
-  await rpc.completeWorksOrder({
-    woNo,
-    leftover: "stock",
-    reason: "ZZ e2e made without bookings",
-  });
+  await rpc.completeWorksOrder({ woNo, leftover: "stock", reason: "ZZ e2e made without bookings" });
   return part!.partNo;
 }
 

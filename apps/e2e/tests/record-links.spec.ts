@@ -50,11 +50,7 @@ async function shippedJob(rpc: Rpc) {
     ],
   });
 
-  await rpc.bookToStock({
-    woNo: job.woNo,
-    quantity: 400,
-    pallets: [{ quantity: 400 }],
-  });
+  await rpc.bookToStock({ woNo: job.woNo, quantity: 400, pallets: [{ quantity: 400 }] });
   const [line] = await rpc.listDespatchableLines({ customerCode: job.code });
   if (!line) throw new Error("the job's order line is not ready to ship");
   const today = businessToday();

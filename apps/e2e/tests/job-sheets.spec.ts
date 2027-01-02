@@ -84,12 +84,7 @@ test("prints a laminated box on two pages, the sleeve cut to the outer's scores"
 }) => {
   const { woNo, machineCode } = await newJob(rpc, { innerSleeve: true });
   const sleeveMachine = await createTestMachine(rpc, { description: "ZZ sleeve cutter" });
-  await rpc.addJobOperation({
-    woNo,
-    seq: 5,
-    machineCode: sleeveMachine,
-    piece: "inner",
-  });
+  await rpc.addJobOperation({ woNo, seq: 5, machineCode: sleeveMachine, piece: "inner" });
   await page.goto(`/production/${woNo}/print`);
 
   // The spec's inner sleeve makes it a laminated docket: the outer, then the sleeve.

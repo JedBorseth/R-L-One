@@ -64,9 +64,7 @@ test("a quote converted again after a lost connection is one order", async ({ pa
   await expect(dialog).toHaveCount(0);
   await expect(page.getByText(/^Converted to item [A-Z]{2,5}\d+ with order \d+\.$/)).toBeVisible();
   expect(calls()).toBe(2);
-  const orders = await rpc.listSalesOrders({
-    customerCode: customer.code,
-  });
+  const orders = await rpc.listSalesOrders({ customerCode: customer.code });
   expect(orders).toHaveLength(1);
 });
 
@@ -187,9 +185,7 @@ test("outside work on a quote is the job's first step, ordered at the quote's pr
   const printer = { code: testCode(10), name: `ZZ Printer ${testCode(6)}` };
   await rpc.createSupplier(printer);
   const quote = await slottedQuote(rpc, customer.code, book, grade);
-  const { inputs } = await rpc.getQuote({
-    quoteNo: quote.quoteNo,
-  });
+  const { inputs } = await rpc.getQuote({ quoteNo: quote.quoteNo });
   await rpc.saveQuote({
     quoteNo: quote.quoteNo,
     inputs: {
@@ -237,9 +233,7 @@ test("outside work on a quote is the job's first step, ordered at the quote's pr
   await raise.getByRole("button", { name: "Raise purchase order" }).click();
   await expect(raise).toBeHidden();
   await expect(step).toContainText("On order");
-  const listed = await rpc.listOutwork({
-    woNo,
-  });
+  const listed = await rpc.listOutwork({ woNo });
   const po = await rpc.getPurchaseOrder({ poNo: listed.find((o) => o.poNo !== null)?.poNo });
   expect(po.lines[0]).toMatchObject({ quantity: 1000, price: 0.36 });
   expect(po.charges).toMatchObject([{ value: 150 }]);
@@ -363,9 +357,9 @@ test("a partition cut separately converts to one item, its pieces underneath (ca
     customerCode: customer.code,
     title: "ZZ partition to convert",
   });
-  const stored = (await rpc.getQuote({
-    quoteNo: quote.quoteNo,
-  })) as { inputs: { sheet: Record<string, unknown>; cutting: Record<string, unknown> } };
+  const stored = (await rpc.getQuote({ quoteNo: quote.quoteNo })) as {
+    inputs: { sheet: Record<string, unknown>; cutting: Record<string, unknown> };
+  };
   // Trello card 121's example: 12 × 10 × 10, 12 cell, die cut separately on custom sheets, the
   // long pieces 6 out and the short pieces 8 out.
   await rpc.saveQuote({
@@ -456,9 +450,7 @@ test("a new die that has its number is billed, on the item, and on Tooling to or
   await page.getByRole("textbox", { name: "New die (one-time)" }).fill("350");
   await page.getByRole("button", { name: /^Save/ }).click();
   await expect(page.getByRole("button", { name: "Saved" })).toBeDisabled();
-  const saved = await rpc.getQuote({
-    quoteNo: quote.quoteNo,
-  });
+  const saved = await rpc.getQuote({ quoteNo: quote.quoteNo });
   expect(saved.results.oneTime).toEqual(
     expect.arrayContaining([expect.objectContaining({ kind: "die", amount: 350 })]),
   );
@@ -576,16 +568,10 @@ test("says when it opens what a quote is missing, asks where it ships, and bills
   const { grade, book } = await boardOnFile(rpc);
   const customer = await newCustomer(rpc);
   for (const name of ["ZZ North dock", "ZZ South dock"]) {
-    await rpc.createDeliveryAddress({
-      customerCode: customer.code,
-      name,
-      isDefault: false,
-    });
+    await rpc.createDeliveryAddress({ customerCode: customer.code, name, isDefault: false });
   }
   const quote = await slottedQuote(rpc, customer.code, book, grade);
-  const { inputs } = await rpc.getQuote({
-    quoteNo: quote.quoteNo,
-  });
+  const { inputs } = await rpc.getQuote({ quoteNo: quote.quoteNo });
   // A grade no book sells, so its material has no price.
   const unlisted = {
     ...inputs,
@@ -605,10 +591,7 @@ test("says when it opens what a quote is missing, asks where it ships, and bills
   await expect(dialog).toHaveCount(0);
 
   // Prices somebody typed can go ahead, once it is ticked.
-  await rpc.saveQuote({
-    quoteNo: quote.quoteNo,
-    priceOverrides: { "1000": 1.25, "2500": 1.1 },
-  });
+  await rpc.saveQuote({ quoteNo: quote.quoteNo, priceOverrides: { "1000": 1.25, "2500": 1.1 } });
   await openQuote(page, quote);
   // The freight is said beside the prices it is not in, before it is ever billed.
   await expect(pricePanel(page)).toContainText("$400.00 an order, not in the prices above");
@@ -627,9 +610,7 @@ test("says when it opens what a quote is missing, asks where it ships, and bills
   await dialog.getByRole("button", { name: "Create order" }).click();
   await expect(dialog).toHaveCount(0);
 
-  const { salesOrderNo } = await rpc.getQuote({
-    quoteNo: quote.quoteNo,
-  });
+  const { salesOrderNo } = await rpc.getQuote({ quoteNo: quote.quoteNo });
   await page.goto(`/orders/${salesOrderNo}`);
   await expect(page.getByText(/ZZ South dock/).first()).toBeVisible();
   await expect(page.getByText(/^Freight for /).first()).toBeVisible();

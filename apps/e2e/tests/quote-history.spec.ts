@@ -34,10 +34,7 @@ test("requotes a sent quote with the customer's price increase, and tags the ver
     title: "ZZ history",
   });
   // Quoted a month ago and sent; an increase for this customer took effect today.
-  await rpc.saveQuote({
-    quoteNo: quote.quoteNo,
-    quoteDate: businessDaysFromToday(-30),
-  });
+  await rpc.saveQuote({ quoteNo: quote.quoteNo, quoteDate: businessDaysFromToday(-30) });
   const sent = await rpc.sendQuote({
     quoteNo: quote.quoteNo,
     recipients: ["zz.buyer@example.com"],

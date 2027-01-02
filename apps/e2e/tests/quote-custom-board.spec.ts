@@ -258,12 +258,8 @@ test("converting a quote on a typed board puts it on the board list to buy", asy
   await expect(dialog).toHaveCount(0);
   await expect(page.getByText(/^Converted to item [A-Z]{2,5}\d+\.?/)).toBeVisible();
 
-  const [made] = await rpc.listSpecs({
-    customerCode: customer.code,
-  });
-  const spec = await rpc.getSpec({
-    specNo: made?.specNo,
-  });
+  const [made] = await rpc.listSpecs({ customerCode: customer.code });
+  const spec = await rpc.getSpec({ specNo: made?.specNo });
   const prices = await rpc.listSupplierMaterials({ supplierCode: mill.code });
   expect(prices).toMatchObject([{ id: spec.supplierMaterialId, grade: `ECT ${ect} BC White` }]);
 });

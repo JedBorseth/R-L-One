@@ -34,10 +34,7 @@ async function newOrder(rpc: Rpc, fields: Record<string, unknown> = {}, label = 
     depth16ths: 168,
     ...fields,
   });
-  await rpc.setSpecQtyBreaks({
-    specNo: spec.specNo,
-    breaks: [{ quantity: 100, priceEach: 1.5 }],
-  });
+  await rpc.setSpecQtyBreaks({ specNo: spec.specNo, breaks: [{ quantity: 100, priceEach: 1.5 }] });
   await rpc.setSpecStatus({ specNo: spec.specNo, status: "approved" });
   const created = await rpc.createOrderFromSpec({
     specNo: spec.specNo,
@@ -79,11 +76,7 @@ async function boardJob(rpc: Rpc) {
   if (woNo === null) throw new Error("the order line raised no works order");
   const machineCode = `ZZ${created.code.slice(-4)}`;
   await rpc.createMachine({ code: machineCode, description: "ZZ test press" });
-  const operation = await rpc.addJobOperation({
-    woNo,
-    seq: 10,
-    machineCode,
-  });
+  const operation = await rpc.addJobOperation({ woNo, seq: 10, machineCode });
   return { ...created, woNo, mill, machineCode, operationId: operation.id };
 }
 
@@ -310,13 +303,9 @@ test("Planning gives a job with no route its steps, and its item too", async ({ 
   }
   const steps = await rpc.getWorksOrder({ woNo: line.worksOrderNo });
   expect(steps.operations.map((o) => o.machineCode)).toEqual([first, second]);
-  const left = await rpc.getWorksOrder({
-    woNo: other.line.worksOrderNo,
-  });
+  const left = await rpc.getWorksOrder({ woNo: other.line.worksOrderNo });
   expect(left.operations).toEqual([]);
-  const item = await rpc.getSpec({
-    specNo,
-  });
+  const item = await rpc.getSpec({ specNo });
   expect(item.route.map((o) => o.machineCode)).toEqual([first, second]);
 });
 

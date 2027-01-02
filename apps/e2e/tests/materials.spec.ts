@@ -22,10 +22,7 @@ test.afterEach(async ({ rpc }) => {
 
 async function newGrade(rpc: Rpc) {
   const grade = `ZZ ${testCode(8)}`;
-  const { id } = await rpc.createMaterial({
-    grade,
-    description: "ZZ e2e board",
-  });
+  const { id } = await rpc.createMaterial({ grade, description: "ZZ e2e board" });
   gradesToRetire.push(id);
   return { id, grade };
 }

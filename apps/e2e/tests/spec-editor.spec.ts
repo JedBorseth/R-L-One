@@ -28,10 +28,7 @@ async function setupData(rpc: Rpc) {
   const mill = testCode(10);
   await rpc.createSupplier({ code: mill, name: `ZZ Mill ${mill}` });
   const grade = `ZZ ${testCode(8)} C`;
-  const material = await rpc.createMaterial({
-    grade,
-    description: "ZZ item editor board",
-  });
+  const material = await rpc.createMaterial({ grade, description: "ZZ item editor board" });
   const price = await rpc.upsertSupplierMaterial({
     materialId: material.id,
     supplierCode: mill,

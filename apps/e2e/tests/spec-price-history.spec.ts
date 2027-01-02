@@ -16,14 +16,8 @@ test("the item shows its quoted price history and the increases since", async ({
   test.skip(!canSeedSql, "seeds with SQL: local stack only");
   const code = testCode();
   await rpc.createCustomer({ code, name: `ZZ Price History ${code}` });
-  const spec = await rpc.createSpec({
-    customerCode: code,
-    description: "ZZ quoted carton",
-  });
-  const bare = await rpc.createSpec({
-    customerCode: code,
-    description: "ZZ never quoted",
-  });
+  const spec = await rpc.createSpec({ customerCode: code, description: "ZZ quoted carton" });
+  const bare = await rpc.createSpec({ customerCode: code, description: "ZZ never quoted" });
 
   // Quoted at 13.115 a year ago, then 14.689 (+12%) a hundred days ago, plus a USD break.
   await sql(

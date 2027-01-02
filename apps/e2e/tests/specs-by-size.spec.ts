@@ -118,12 +118,7 @@ test("lists an item's alternate reference, stock and date, and finds quotes not 
   });
   // Two box quotes: one the size searched for, one half an inch longer. A third is far off.
   const quote = (title: string, L: number) =>
-    rpc.createQuote({
-      quoteType: "slotted",
-      customerCode: code,
-      title,
-      inputs: { L, W: 9, D: 5 },
-    });
+    rpc.createQuote({ quoteType: "slotted", customerCode: code, title, inputs: { L, W: 9, D: 5 } });
   const close = await quote(`ZZ close ${code}`, 14.5);
   const same = await quote(`ZZ same ${code}`, 14);
   const far = await quote(`ZZ far ${code}`, 30);

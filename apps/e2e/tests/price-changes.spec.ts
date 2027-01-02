@@ -53,10 +53,7 @@ test("recosts the items on a machine and lists the recost", async ({ page, rpc }
     blankWidth16ths: 293,
     blankLength16ths: 736,
   });
-  await rpc.setSpecRoute({
-    specNo: spec.specNo,
-    route: [{ seq: 10, machineCode: machine }],
-  });
+  await rpc.setSpecRoute({ specNo: spec.specNo, route: [{ seq: 10, machineCode: machine }] });
   const seeded = await rpc.getSpecCosting({ specNo: spec.specNo });
   await rpc.costSpec({
     specNo: spec.specNo,

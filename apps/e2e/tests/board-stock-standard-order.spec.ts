@@ -20,11 +20,7 @@ async function sheetSoldBy(
   const mill = { code: testCode(10), name: `ZZ Mill ${code}` };
   await rpc.createSupplier({ code: mill.code, name: mill.name });
   const grade = `ZZ ${code} C`;
-  const material = await rpc.createMaterial({
-    grade,
-    description: "ZZ e2e stock board",
-    ect: 32,
-  });
+  const material = await rpc.createMaterial({ grade, description: "ZZ e2e stock board", ect: 32 });
   await rpc.upsertSupplierMaterial({
     materialId: material.id,
     supplierCode: mill.code,

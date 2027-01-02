@@ -80,12 +80,7 @@ test("says an order is due on a weekend, or a holiday on its machine, when nothi
   );
   // A Tuesday the plant works, kept as a holiday on the job's own machine.
   const tuesday = addDays(nextMonday(), 8);
-  await rpc.setCalendarDay({
-    machineCode,
-    day: tuesday,
-    hours: 0,
-    dayClass: "holiday",
-  });
+  await rpc.setCalendarDay({ machineCode, day: tuesday, hours: 0, dayClass: "holiday" });
   await rpc.updateWorksOrder({ woNo, dueOn: tuesday });
   await page.goto(`/orders/${orderNo}`);
   await expect(said).toContainText(
@@ -111,9 +106,7 @@ test("says a job is planned past its due date, on the order, the job and At risk
     operationId: job.operations[0]!.id,
     plannedOn: businessDaysFromToday(300),
   });
-  const { lateFinish } = await rpc.getWorksOrder({
-    woNo,
-  });
+  const { lateFinish } = await rpc.getWorksOrder({ woNo });
   const said = `planned to finish on ZZ test press ${shownDate(lateFinish.on)}`;
   await expect(page.getByTestId("planned-after-due")).toContainText(
     `Line 1 is due ${shownDate(job.dueOn)}, but job ${woNo} is ${said}`,

@@ -9,10 +9,7 @@ test.setTimeout(120_000);
 
 /** An approved item quoted at 500 for 2.00 and 1,000 for 1.50 each. */
 async function approvedItem(rpc: Rpc, customerCode: string) {
-  const { specNo } = await rpc.createSpec({
-    customerCode,
-    description: "ZZ sales carton",
-  });
+  const { specNo } = await rpc.createSpec({ customerCode, description: "ZZ sales carton" });
   await rpc.setSpecQtyBreaks({
     specNo,
     breaks: [
@@ -35,10 +32,7 @@ test("two people editing a customer and a contact keep each other's changes", as
   rpc,
 }) => {
   const { code, name } = await newCustomer(rpc);
-  const contact = await rpc.createContact({
-    customerCode: code,
-    surname: "Zzshared",
-  });
+  const contact = await rpc.createContact({ customerCode: code, surname: "Zzshared" });
   const other = await context.newPage();
   await openCustomer(page, code, name);
   await openCustomer(other, code, name);
@@ -106,9 +100,7 @@ test("a call-off schedule someone else has saved is not wiped, and ends with its
   await mine.getByRole("button", { name: "Save schedule" }).click();
   await expect(mine.getByRole("alert")).toContainText("changed since you opened them");
 
-  const order = await rpc.getSalesOrder({
-    orderNo,
-  });
+  const order = await rpc.getSalesOrder({ orderNo });
   await rpc.cancelOrderLine({ lineId: order.lines[0]!.id });
   await page.goto(`/orders/${orderNo}`);
   const schedule = page.getByRole("region", { name: "Call-offs for line 1" });
@@ -124,11 +116,7 @@ test("a customer's quantities are read as they wrote them, or not at all", async
 }) => {
   const { code } = await newCustomer(rpc);
   const specNo = await approvedItem(rpc, code);
-  await rpc.createOrderFromSpec({
-    specNo,
-    quantity: 1000,
-    dueOn: businessDaysFromToday(15),
-  });
+  await rpc.createOrderFromSpec({ specNo, quantity: 1000, dueOn: businessDaysFromToday(15) });
   await page.goto(`/customers/${code}?tab=details`);
   const panel = page
     .locator("section")

@@ -18,10 +18,7 @@ async function newOrder(rpc: Rpc) {
     addressLines: ["9 ZZ Box Lane"],
     postcode: "V0V 0V0",
   });
-  const spec = await rpc.createSpec({
-    customerCode: code,
-    description: "ZZ shipper",
-  });
+  const spec = await rpc.createSpec({ customerCode: code, description: "ZZ shipper" });
   await rpc.setSpecQtyBreaks({
     specNo: spec.specNo,
     breaks: [{ quantity: 2000, priceEach: 0.75 }],
@@ -35,10 +32,7 @@ async function newOrder(rpc: Rpc) {
     customerPo: `ZZPO-${code}`,
   });
   const orderNo = created.order.orderNo;
-  await rpc.setOrderCharges({
-    orderNo,
-    charges: [{ description: "ZZ print plates", value: 180 }],
-  });
+  await rpc.setOrderCharges({ orderNo, charges: [{ description: "ZZ print plates", value: 180 }] });
   return { code, orderNo };
 }
 

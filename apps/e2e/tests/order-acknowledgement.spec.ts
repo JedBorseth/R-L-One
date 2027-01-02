@@ -20,10 +20,7 @@ async function newOrder(rpc: Rpc) {
     postcode: "V0V 0V0",
     paymentTerms: "Net 30",
   });
-  const spec = await rpc.createSpec({
-    customerCode: code,
-    description: "ZZ shipper",
-  });
+  const spec = await rpc.createSpec({ customerCode: code, description: "ZZ shipper" });
   await rpc.setSpecQtyBreaks({
     specNo: spec.specNo,
     breaks: [{ quantity: 2000, priceEach: 0.75 }],
@@ -37,10 +34,7 @@ async function newOrder(rpc: Rpc) {
     dueOn,
   });
   const orderNo = created.order.orderNo;
-  await rpc.setOrderCharges({
-    orderNo,
-    charges: [{ description: "ZZ print plates", value: 180 }],
-  });
+  await rpc.setOrderCharges({ orderNo, charges: [{ description: "ZZ print plates", value: 180 }] });
   return { code, orderNo, specNo: spec.specNo };
 }
 
@@ -127,9 +121,7 @@ test("acknowledges an order: asks for the PO, then prints it and marks it sent",
   await expect(page.getByRole("link", { name: "Acknowledgement" })).toBeVisible();
 
   // A price changed since is plain on the order, and the next one says it is revised.
-  const { lines } = await rpc.getSalesOrder({
-    orderNo,
-  });
+  const { lines } = await rpc.getSalesOrder({ orderNo });
   await rpc.updateOrderLine({ lineId: lines[0]?.id, price: 0.8 });
   await page.reload();
   const changed = page.getByRole("region", { name: "Changed since the acknowledgement" });

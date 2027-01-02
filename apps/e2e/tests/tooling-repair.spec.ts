@@ -23,11 +23,7 @@ test("a die flagged Needs repair warns on its order and job until it is repaired
   const code = testCode();
   const dieNumber = `ZZ-${testCode("", 6)}`;
   await rpc.createCustomer({ code, name: `ZZ Repair ${code}` });
-  await rpc.createTooling({
-    kind: "die",
-    number: dieNumber,
-    description: "ZZ tray die",
-  });
+  await rpc.createTooling({ kind: "die", number: dieNumber, description: "ZZ tray die" });
   const spec = await rpc.createSpec({
     customerCode: code,
     description: "ZZ die-cut tray",
@@ -37,10 +33,7 @@ test("a die flagged Needs repair warns on its order and job until it is repaired
     dieCut: true,
     dieRef: dieNumber,
   });
-  await rpc.setSpecQtyBreaks({
-    specNo: spec.specNo,
-    breaks: [{ quantity: 100, priceEach: 1.5 }],
-  });
+  await rpc.setSpecQtyBreaks({ specNo: spec.specNo, breaks: [{ quantity: 100, priceEach: 1.5 }] });
   await rpc.setSpecStatus({ specNo: spec.specNo, status: "approved" });
   const { order, line } = await rpc.createOrderFromSpec({
     specNo: spec.specNo,

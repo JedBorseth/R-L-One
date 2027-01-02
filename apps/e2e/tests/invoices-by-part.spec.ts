@@ -11,11 +11,7 @@ test("a part's Invoices button lists the invoices with a line for it", async ({ 
   const code = testCode();
   await rpc.createCustomer({ code, name: `ZZ Part Buyer ${code}` });
   const partNo = `ZZ-${testCode()}`;
-  const part = await rpc.createPart({
-    kind: "other",
-    partNo,
-    description: "ZZ invoiced shipper",
-  });
+  const part = await rpc.createPart({ kind: "other", partNo, description: "ZZ invoiced shipper" });
   const withPart = await rpc.createManualInvoice({
     customerCode: code,
     // A part with no cost of its own needs one on the line.

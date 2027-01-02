@@ -83,9 +83,7 @@ test("completing a short job keeps its stock for the call-offs still to ship", a
 }) => {
   const { code, orderNo, woNo } = await newJob(rpc);
   await rpc.bookToStock({ woNo, quantity: 990 });
-  const order = await rpc.getSalesOrder({
-    orderNo,
-  });
+  const order = await rpc.getSalesOrder({ orderNo });
   const lineId = order.lines[0]?.id;
   await rpc.setCallOffs({
     lineId,
@@ -120,9 +118,7 @@ test("changes the releases still to come after one shipped over, and fills in th
 }) => {
   const { code, orderNo, woNo } = await newJob(rpc);
   await rpc.bookToStock({ woNo, quantity: 320 });
-  const order = await rpc.getSalesOrder({
-    orderNo,
-  });
+  const order = await rpc.getSalesOrder({ orderNo });
   const lineId = order.lines[0]!.id;
   const schedule = await rpc.setCallOffs({
     lineId,

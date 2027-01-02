@@ -7,10 +7,7 @@ import { testCode } from "./print-helpers.ts";
 async function customerWithItem(rpc: Rpc) {
   const code = testCode();
   await rpc.createCustomer({ code, name: `ZZ Requests ${code}` });
-  const spec = await rpc.createSpec({
-    customerCode: code,
-    description: "ZZ repeat carton",
-  });
+  const spec = await rpc.createSpec({ customerCode: code, description: "ZZ repeat carton" });
   await rpc.setSpecQtyBreaks({
     specNo: spec.specNo,
     breaks: [{ quantity: 1000, priceEach: 1.25 }],

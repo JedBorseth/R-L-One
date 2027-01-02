@@ -178,12 +178,7 @@ test("a delivery address whose own tax code is retired says so wherever goods go
     description: "ZZ tax 5%",
     attributes: { ratePct: 5 },
   });
-  await rpc.createCustomer({
-    code,
-    name: `ZZ Retired tax ${code}`,
-    region: "BC",
-    taxCode: "GP",
-  });
+  await rpc.createCustomer({ code, name: `ZZ Retired tax ${code}`, region: "BC", taxCode: "GP" });
   const site = await rpc.createDeliveryAddress({
     customerCode: code,
     name: "ZZ Old Yard",
@@ -240,12 +235,7 @@ test("a customer's tax code that isn't its province's warns wherever it would be
 }) => {
   test.slow();
   const code = testCode();
-  await rpc.createCustomer({
-    code,
-    name: `ZZ Ontario ${code}`,
-    region: "ON",
-    taxCode: "G",
-  });
+  await rpc.createCustomer({ code, name: `ZZ Ontario ${code}`, region: "ON", taxCode: "G" });
   const warning = page.getByRole("note", { name: "Tax warning" });
   await page.goto(`/customers/${code}`);
   await expect(warning).toContainText("HST 13% ON for Ontario");

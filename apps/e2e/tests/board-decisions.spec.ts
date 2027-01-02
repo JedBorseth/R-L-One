@@ -64,10 +64,7 @@ async function twoJobsOnOneGrade(
     supplierMaterialId: price.id,
     ...design,
   });
-  await rpc.setSpecQtyBreaks({
-    specNo: spec.specNo,
-    breaks: [{ quantity: 100, priceEach: 1.5 }],
-  });
+  await rpc.setSpecQtyBreaks({ specNo: spec.specNo, breaks: [{ quantity: 100, priceEach: 1.5 }] });
   await rpc.setSpecStatus({ specNo: spec.specNo, status: "approved" });
   const job = async () => {
     const created = await rpc.createOrderFromSpec({
@@ -450,12 +447,7 @@ test("puts a second job's board on the supplier's open PO, and prints only the P
   const { mill, stockJob: firstJob, orderJob: secondJob } = await twoJobsOnOneGrade(rpc);
   const decided = async (woNo: number) => {
     const { id } = await rpc.sendForBoardDecision({ woNo });
-    await rpc.decideBoardSourcing({
-      id,
-      choice: "order",
-      supplierCode: mill.code,
-      sheets: 350,
-    });
+    await rpc.decideBoardSourcing({ id, choice: "order", supplierCode: mill.code, sheets: 350 });
     return id;
   };
   const { purchaseOrder } = await rpc.processBoardDecision({ id: await decided(firstJob) });

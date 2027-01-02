@@ -46,10 +46,7 @@ test("sends back goods already credited without asking for the credit twice", as
     invoiceDate: today,
     receipts: [{ grnLineId: grn.lines[0]!.id }],
   });
-  const [damaged] = await rpc.listPurchaseFollowUps({
-    poNo,
-    openOnly: true,
-  });
+  const [damaged] = await rpc.listPurchaseFollowUps({ poNo, openOnly: true });
   await rpc.recordSupplierCredit({
     supplierCode,
     creditNo: `ZZCN-${testCode(8)}`,
@@ -85,10 +82,7 @@ test("keeps a bill for more than came, and lists it until the rest comes", async
   rpc,
 }) => {
   const { supplierCode, poNo, poLineId } = await openPo(rpc);
-  const grn = await rpc.receiveGoods({
-    poNo,
-    lines: [{ poLineId, quantity: 6 }],
-  });
+  const grn = await rpc.receiveGoods({ poNo, lines: [{ poLineId, quantity: 6 }] });
   const invoiceNo = `ZZOVER-${testCode(8)}`;
 
   await page.goto(`/supplier-invoices/new?supplier=${supplierCode}`);
@@ -148,11 +142,7 @@ test("asks two mills for a board price, compares them, and buys from the one pic
   const mills = ["A", "B"].map((x) => ({ code: `${tag}${x}`, name: `ZZ Mill ${tag} ${x}` }));
   for (const mill of mills) await rpc.createSupplier(mill);
   const grade = `ZZ ${tag} C`;
-  const material = await rpc.createMaterial({
-    grade,
-    description: "ZZ e2e priced board",
-    ect: 32,
-  });
+  const material = await rpc.createMaterial({ grade, description: "ZZ e2e priced board", ect: 32 });
 
   await page.goto("/purchasing/supplier-requests");
   const ask = page.getByRole("dialog", { name: "New quote request" });
@@ -184,10 +174,7 @@ test("asks two mills for a board price, compares them, and buys from the one pic
   };
   const first = await requestTo(mills[0]!);
   const second = await requestTo(mills[1]!);
-  await rpc.recordSupplierRequestReply({
-    requestNo: second,
-    prices: [{ seq: 1, price: 88.5 }],
-  });
+  await rpc.recordSupplierRequestReply({ requestNo: second, prices: [{ seq: 1, price: 88.5 }] });
   await page.goto(`/purchasing/supplier-requests/${first}`);
   await page.getByLabel(/^Price at 500/).fill("95");
   await page.getByRole("button", { name: "Save reply" }).click();

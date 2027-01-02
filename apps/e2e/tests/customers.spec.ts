@@ -172,11 +172,7 @@ test("lists customers before prospects, and either on its own", async ({ page, r
   const tag = `ZZTABS${customer.slice(2)}`;
   await rpc.createCustomer({ code: customer, name: `${tag} buys` });
   // Added last, so newest first would put it on top.
-  await rpc.createCustomer({
-    code: prospect,
-    name: `${tag} might`,
-    accountType: "prospect",
-  });
+  await rpc.createCustomer({ code: prospect, name: `${tag} might`, accountType: "prospect" });
   await page.goto(`/customers?q=${tag}`);
   const rows = page.getByRole("row").filter({ hasText: tag });
   await expect(rows).toHaveCount(2);
@@ -363,11 +359,7 @@ test("sets a prospect's area, sector and enquiry source", async ({ page, rpc }) 
   for (const { kind, code: refCode, description } of tables) {
     await rpc.upsertReferenceCode({ kind, code: refCode, description });
   }
-  await rpc.createCustomer({
-    code,
-    name: "ZZ Sourced Ltd",
-    accountType: "prospect",
-  });
+  await rpc.createCustomer({ code, name: "ZZ Sourced Ltd", accountType: "prospect" });
   await page.goto(`/customers/${code}?tab=details`);
   await expect(page.getByRole("heading", { level: 1, name: "ZZ Sourced Ltd" })).toBeVisible();
 
@@ -474,11 +466,7 @@ test("puts a prospect at a pipeline stage and finds it by stage on the list", as
   rpc,
 }) => {
   const code = testCode();
-  await rpc.createCustomer({
-    code,
-    name: `ZZ Pipeline ${code}`,
-    accountType: "prospect",
-  });
+  await rpc.createCustomer({ code, name: `ZZ Pipeline ${code}`, accountType: "prospect" });
   await page.goto(`/customers/${code}`);
   await expect(page.getByRole("heading", { level: 1, name: `ZZ Pipeline ${code}` })).toBeVisible();
 
@@ -532,11 +520,7 @@ test("merges a customer entered twice, and the duplicate points at the one that 
   const [twice, kept, usd] = [...codes] as [string, string, string];
   await rpc.createCustomer({ code: twice, name: `ZZ Twice ${twice}` });
   await rpc.createCustomer({ code: kept, name: `ZZ Kept ${kept}` });
-  await rpc.createCustomer({
-    code: usd,
-    name: `ZZ Dollars ${usd}`,
-    currencyCode: "USD",
-  });
+  await rpc.createCustomer({ code: usd, name: `ZZ Dollars ${usd}`, currencyCode: "USD" });
   await rpc.createContact({ customerCode: twice, surname: "Zztwice" });
   await page.goto(`/customers/${twice}`);
   await expect(page.getByRole("heading", { level: 1, name: `ZZ Twice ${twice}` })).toBeVisible();
@@ -573,16 +557,8 @@ test("filters customers by their analysis codes", async ({ page, rpc }) => {
   const codes = new Set<string>();
   while (codes.size < 3) codes.add(testCode());
   const [inArea, elsewhere, area] = [...codes] as [string, string, string];
-  await rpc.upsertReferenceCode({
-    kind: "area",
-    code: area,
-    description: `ZZ Area ${area}`,
-  });
-  await rpc.createCustomer({
-    code: inArea,
-    name: `ZZ Filed ${area}`,
-    areaCode: area,
-  });
+  await rpc.upsertReferenceCode({ kind: "area", code: area, description: `ZZ Area ${area}` });
+  await rpc.createCustomer({ code: inArea, name: `ZZ Filed ${area}`, areaCode: area });
   await rpc.createCustomer({ code: elsewhere, name: `ZZ Filed ${area}` });
 
   await openCustomers(page);

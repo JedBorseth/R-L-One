@@ -48,11 +48,7 @@ async function oldDieCut(rpc: Rpc) {
     price: 15,
     dueOn: businessDaysFromToday(10),
   });
-  await rpc.adjustStock({
-    partId: line.partId,
-    quantityDelta: 500,
-    reasonText: "ZZ overrun",
-  });
+  await rpc.adjustStock({ partId: line.partId, quantityDelta: 500, reasonText: "ZZ overrun" });
   await rpc.raiseSpecVersion({ specNo, versionReason: "ZZ wrong size" });
   return {
     specNo,
@@ -183,10 +179,7 @@ test("an old slotted box whose style is keyed by hand stays that style", async (
       blankLength16ths: 1146,
       supplierMaterialId,
     });
-    await rpc.setSpecQtyBreaks({
-      specNo,
-      breaks: [{ quantity: 1000, priceEach: 0.05 }],
-    });
+    await rpc.setSpecQtyBreaks({ specNo, breaks: [{ quantity: 1000, priceEach: 0.05 }] });
     await rpc.setSpecStatus({ specNo, status: "approved" });
 
     await page.goto(`/specs/${specNo}`);

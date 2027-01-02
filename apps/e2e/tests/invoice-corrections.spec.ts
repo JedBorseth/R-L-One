@@ -44,10 +44,7 @@ test("editing an invoice keeps a colleague's change made meanwhile, and asks bef
   const discard = page.getByRole("alertdialog");
   await expect(discard).toContainText("Discard changes?");
   await discard.getByRole("button", { name: "Keep editing" }).click();
-  await rpc.updatePendingInvoice({
-    invoiceNo,
-    lines: [{ invoiceLineId: lineId, price: 2.75 }],
-  });
+  await rpc.updatePendingInvoice({ invoiceNo, lines: [{ invoiceLineId: lineId, price: 2.75 }] });
   // The page behind the form has the new price; the form must not send the old one back.
   await expect(page.locator("main")).toContainText("2.75", { timeout: 25_000 });
   await edit.getByRole("button", { name: "Save invoice" }).click();
@@ -164,11 +161,7 @@ test("a credit for the wrong customer is billed again to the right one", async (
   // The right customer is taxed at its own rate.
   const right = testCode();
   const tax = await newTaxCode(rpc, 5);
-  await rpc.createCustomer({
-    code: right,
-    name: `ZZ Right ${right}`,
-    taxCode: tax.code,
-  });
+  await rpc.createCustomer({ code: right, name: `ZZ Right ${right}`, taxCode: tax.code });
 
   await page.goto(`/invoices/${credit.invoiceNo}`);
   await page.getByRole("button", { name: "Bill another customer" }).click();

@@ -54,11 +54,7 @@ test("the On stop panel lists active customers on stop, and no others", async ({
   });
   await rpc.updateCustomer({ code: inactive, inactive: true });
   await rpc.createCustomer({ code: clear, name: `ZZ Clear ${clear}` });
-  await rpc.createCustomer({
-    code: active,
-    name: `ZZ Active ${active}`,
-    creditStatus: "on_stop",
-  });
+  await rpc.createCustomer({ code: active, name: `ZZ Active ${active}`, creditStatus: "on_stop" });
 
   const page = await pageAs(browser, ["accounts"]);
   try {

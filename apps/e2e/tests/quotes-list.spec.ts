@@ -163,9 +163,7 @@ test.describe("low margins", () => {
     release = await acquireQuotingSettingsLock(test.info().project.use.baseURL);
     const setup = await rpc.getQuotingSetup(null);
     before = setup.settings.approval;
-    await rpc.updateQuotingSettings({
-      settings: { approval: { ...before, minMarginPct: 25 } },
-    });
+    await rpc.updateQuotingSettings({ settings: { approval: { ...before, minMarginPct: 25 } } });
     const customer = await newCustomer(rpc);
     const tag = `ZZ weak ${testCode()}`;
     const weak = await pricedQuote(
@@ -382,11 +380,7 @@ test("goes back and forth between the quotes opened last", async ({ page, rpc })
 test("a quote's status is changed from its row, without opening it", async ({ page, rpc }) => {
   const customer = await newCustomer(rpc);
   const title = `ZZ status ${testCode()}`;
-  const quote = await newQuote(rpc, {
-    quoteType: "partition",
-    customerCode: customer.code,
-    title,
-  });
+  const quote = await newQuote(rpc, { quoteType: "partition", customerCode: customer.code, title });
   await rpc.sendQuote({ quoteNo: quote.quoteNo, method: "phone", recipients: [] });
   const list = `/quotes?q=${encodeURIComponent(title)}`;
   await page.goto(list);

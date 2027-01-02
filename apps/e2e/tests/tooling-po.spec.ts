@@ -100,9 +100,7 @@ test("raises a tooling PO for a die to order and receives it into the register",
   await page.goto("/tooling/to-order");
   await expect(page.getByRole("row").filter({ hasText: specNo })).toHaveCount(0);
 
-  const tools = await rpc.listTooling({
-    search: dieNumber,
-  });
+  const tools = await rpc.listTooling({ search: dieNumber });
   for (const tool of tools) await rpc.retireTooling({ id: tool.id });
 });
 

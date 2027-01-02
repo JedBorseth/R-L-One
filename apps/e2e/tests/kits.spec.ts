@@ -5,10 +5,7 @@ import { testCode } from "./test-codes.ts";
 
 /** A made-up stock sheet with 500 on a pallet. */
 async function stockSheet(rpc: Rpc, code: string) {
-  const grade = await rpc.createMaterial({
-    grade: `ZZ${code} 32ECT`,
-    description: "ZZ kit board",
-  });
+  const grade = await rpc.createMaterial({ grade: `ZZ${code} 32ECT`, description: "ZZ kit board" });
   const sheet = await rpc.createPart({
     kind: "board",
     materialId: grade.id,
@@ -74,10 +71,7 @@ async function newKit(rpc: Rpc) {
     route: [{ seq: 10, machineCode }],
     palletQty: 30,
   });
-  await rpc.setSpecQtyBreaks({
-    specNo: kit.specNo,
-    breaks: [{ quantity: 100, priceEach: 9 }],
-  });
+  await rpc.setSpecQtyBreaks({ specNo: kit.specNo, breaks: [{ quantity: 100, priceEach: 9 }] });
   const crewLead = `ZZ Crew lead ${code}`;
   await rpc.upsertReferenceCode({
     kind: "operator",
@@ -185,11 +179,7 @@ test("enters a kit's components on its item, orders it, and assembles it", async
 /** A made-up part that is bought rather than made. */
 async function foamPart(rpc: Rpc, code: string) {
   const partNo = `ZZ-FOAM-${code}`;
-  const part = await rpc.createPart({
-    kind: "other",
-    partNo,
-    description: "ZZ foam insert",
-  });
+  const part = await rpc.createPart({ kind: "other", partNo, description: "ZZ foam insert" });
   return { partId: part.id, partNo };
 }
 

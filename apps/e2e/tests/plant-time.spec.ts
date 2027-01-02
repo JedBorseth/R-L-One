@@ -38,12 +38,7 @@ test("a device in another time zone shows and takes the plant's times", async ({
   });
   const job = () => rpc.getWorksOrder({ woNo });
   const step = (await job()).operations[0]!;
-  await rpc.startTimer({
-    machineCode,
-    operationId: step.id,
-    kind: "run",
-    operatorCode,
-  });
+  await rpc.startTimer({ machineCode, operationId: step.id, kind: "run", operatorCode });
 
   // The run really started three hours ago: typed as the clock on the wall said then.
   await page.goto(`/production/${woNo}`);

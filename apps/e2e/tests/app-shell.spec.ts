@@ -9,14 +9,8 @@ const tabTitle = (trail: string) => new RegExp(`^${trail} · RL One( \\(Staging\
 async function newOrder(rpc: Rpc) {
   const code = testCode();
   await rpc.createCustomer({ code, name: `ZZ Shell ${code}` });
-  const spec = await rpc.createSpec({
-    customerCode: code,
-    description: "ZZ shell shipper",
-  });
-  await rpc.setSpecQtyBreaks({
-    specNo: spec.specNo,
-    breaks: [{ quantity: 1000, priceEach: 0.5 }],
-  });
+  const spec = await rpc.createSpec({ customerCode: code, description: "ZZ shell shipper" });
+  await rpc.setSpecQtyBreaks({ specNo: spec.specNo, breaks: [{ quantity: 1000, priceEach: 0.5 }] });
   await rpc.setSpecStatus({ specNo: spec.specNo, status: "approved" });
   const created = await rpc.createOrderFromSpec({
     specNo: spec.specNo,

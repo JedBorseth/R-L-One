@@ -16,11 +16,7 @@ async function newItem(rpc: Rpc) {
     customerCode: code,
     name: `ZZ Dock ${code}`,
   });
-  await rpc.createContact({
-    customerCode: code,
-    forename: "Zed",
-    surname: `ZZBuyer${code}`,
-  });
+  await rpc.createContact({ customerCode: code, forename: "Zed", surname: `ZZBuyer${code}` });
   // Nine characters, so it can never read as the eight-character customer code.
   const classification = `ZZC${code.slice(-6)}`;
   await rpc.upsertReferenceCode({
@@ -202,10 +198,7 @@ test("costs a kit's bought-in part per break from its minimum order and set-up",
   test.setTimeout(60_000);
   const code = testCode();
   await rpc.createCustomer({ code, name: `ZZ Kit costs ${code}` });
-  const kit = await rpc.createSpec({
-    customerCode: code,
-    description: "ZZ insert kit",
-  });
+  const kit = await rpc.createSpec({ customerCode: code, description: "ZZ insert kit" });
   await rpc.setSpecQtyBreaks({
     specNo: kit.specNo,
     breaks: [

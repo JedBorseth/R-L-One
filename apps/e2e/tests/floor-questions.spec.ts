@@ -31,11 +31,7 @@ async function onTheClock(
   await rpc.addJobOperation({ woNo: job.woNo, seq: 20, machineCode: next });
   const operatorCode = `ZZOP${job.code.slice(-4)}`;
   const operator = `ZZ Operator ${job.code}`;
-  await rpc.upsertReferenceCode({
-    kind: "operator",
-    code: operatorCode,
-    description: operator,
-  });
+  await rpc.upsertReferenceCode({ kind: "operator", code: operatorCode, description: operator });
   const { operations } = await jobOf(rpc, job.woNo);
   const [first, last] = operations;
   if (second) {

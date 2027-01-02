@@ -15,10 +15,7 @@ async function newItemPerThousand(rpc: Rpc, price?: number) {
     priceUnitCode: "THO",
   });
   if (price !== undefined) {
-    await rpc.setSpecQtyBreaks({
-      specNo,
-      breaks: [{ quantity: 5000, priceEach: price / 1000 }],
-    });
+    await rpc.setSpecQtyBreaks({ specNo, breaks: [{ quantity: 5000, priceEach: price / 1000 }] });
     await rpc.setSpecStatus({ specNo, status: "approved" });
   }
   return { code, name, specNo };

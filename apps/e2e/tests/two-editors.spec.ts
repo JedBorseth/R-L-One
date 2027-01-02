@@ -21,10 +21,7 @@ test.afterEach(async ({ rpc }) => {
 /** An order for 1,000 of an approved item. */
 async function newOrder(rpc: Rpc) {
   const { code, name } = await newCustomer(rpc);
-  const { specNo } = await rpc.createSpec({
-    customerCode: code,
-    description: "ZZ shared carton",
-  });
+  const { specNo } = await rpc.createSpec({ customerCode: code, description: "ZZ shared carton" });
   await rpc.setSpecQtyBreaks({
     specNo,
     breaks: [{ quantity: 1000, priceEach: 1.5 }],
@@ -117,9 +114,7 @@ test("a quote opens at the prices it was saved at, and says what today's costs w
   booksToRetire.push(code);
   const customer = await newCustomer(rpc);
   const quote = await newQuote(rpc, { quoteType: "slotted", customerCode: customer.code });
-  const { inputs } = await rpc.getQuote({
-    quoteNo: quote.quoteNo,
-  });
+  const { inputs } = await rpc.getQuote({ quoteNo: quote.quoteNo });
   await rpc.saveQuote({
     quoteNo: quote.quoteNo,
     inputs: { ...inputs, board: { ...inputs.board, grade, flute: "C", wall: "SW" } },

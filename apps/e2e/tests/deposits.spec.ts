@@ -17,14 +17,8 @@ async function newOrder(rpc: Rpc) {
     postcode: "V0V 0V0",
     taxCode,
   });
-  const spec = await rpc.createSpec({
-    customerCode: code,
-    description: "ZZ shipper",
-  });
-  await rpc.setSpecQtyBreaks({
-    specNo: spec.specNo,
-    breaks: [{ quantity: 1000, priceEach: 2 }],
-  });
+  const spec = await rpc.createSpec({ customerCode: code, description: "ZZ shipper" });
+  await rpc.setSpecQtyBreaks({ specNo: spec.specNo, breaks: [{ quantity: 1000, priceEach: 2 }] });
   await rpc.setSpecStatus({ specNo: spec.specNo, status: "approved" });
   const created = await rpc.createOrderFromSpec({
     specNo: spec.specNo,
@@ -87,10 +81,7 @@ test("a new invoice shows the deposit it takes off, and says while that is still
   rpc,
 }) => {
   const { code, orderNo } = await newOrder(rpc);
-  const deposit = await rpc.createDeposit({
-    salesOrderNo: orderNo,
-    of: { percent: 25 },
-  });
+  const deposit = await rpc.createDeposit({ salesOrderNo: orderNo, of: { percent: 25 } });
 
   await page.goto("/invoices");
   await openManualInvoice(page);

@@ -264,11 +264,7 @@ test("keeps one default warehouse and a cost centre's details", async ({ page, r
   await secondRow.getByRole("button", { name: "Retire" }).click();
 
   const location = testCode("L");
-  await rpc.upsertReferenceCode({
-    kind: "location",
-    code: location,
-    description: "ZZ test bay",
-  });
+  await rpc.upsertReferenceCode({ kind: "location", code: location, description: "ZZ test bay" });
   const centre = testCode("C");
   await page.goto("/setup/codes?kind=cost_centre");
   await expect(page.locator('[aria-busy="true"]')).toHaveCount(0);

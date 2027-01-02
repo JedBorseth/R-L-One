@@ -30,9 +30,7 @@ test("a job marked rush shows it on its order, the plan and its job sheet", asyn
   ).toContainText("Rush", CATCH_UP);
 
   // And on the lanes, the layout Planning opens in.
-  const job = await rpc.getWorksOrder({
-    woNo,
-  });
+  const job = await rpc.getWorksOrder({ woNo });
   const operationId = job.operations[0]!.id;
   await rpc.planOperation({ operationId, plannedOn: businessDaysFromToday(3) });
   await page.goto("/planning");

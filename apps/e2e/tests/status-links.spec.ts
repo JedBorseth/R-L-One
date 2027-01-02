@@ -198,9 +198,7 @@ test("a lost link is replaced: the old one stops working and the new one can be 
 }) => {
   await context.grantPermissions(["clipboard-read", "clipboard-write"]);
   const { code, orderNo } = await newOrder(rpc);
-  const { token: oldToken } = await rpc.createStatusLink({
-    orderNo,
-  });
+  const { token: oldToken } = await rpc.createStatusLink({ orderNo });
 
   // A just-made link says this is the one time to copy it.
   await page.goto(`/customers/${code}?tab=details`);

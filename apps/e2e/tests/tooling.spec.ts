@@ -16,9 +16,7 @@ const added: Array<string> = [];
 test.afterEach(async ({ rpc }) => {
   while (added.length > 0) {
     const number = added.pop();
-    const tools = await rpc.listTooling({
-      search: number,
-    });
+    const tools = await rpc.listTooling({ search: number });
     for (const tool of tools.filter((t) => t.number === number)) {
       await rpc.retireTooling({ id: tool.id });
     }
@@ -174,10 +172,7 @@ test("shows the items using a die with their customer, and when a job last ran w
   await expect(row.getByRole("cell").nth(headings.indexOf("Last used"))).toHaveText("—");
 
   // A job of the item books production: the die was used today.
-  await rpc.setSpecQtyBreaks({
-    specNo: spec.specNo,
-    breaks: [{ quantity: 100, priceEach: 1.5 }],
-  });
+  await rpc.setSpecQtyBreaks({ specNo: spec.specNo, breaks: [{ quantity: 100, priceEach: 1.5 }] });
   await rpc.setSpecStatus({ specNo: spec.specNo, status: "approved" });
   const created = await rpc.createOrderFromSpec({
     specNo: spec.specNo,
@@ -196,11 +191,7 @@ test("shows the items using a die with their customer, and when a job last ran w
     setupMinutes: 30,
     labourRate: 80,
   });
-  const operation = await rpc.addJobOperation({
-    woNo,
-    seq: 10,
-    machineCode,
-  });
+  const operation = await rpc.addJobOperation({ woNo, seq: 10, machineCode });
   const operatorCode = `ZZOP${code.slice(-4)}`;
   await rpc.upsertReferenceCode({
     kind: "operator",
@@ -245,12 +236,7 @@ test("says which dies items name that the list doesn't have", async ({ page, rpc
 test("finds a die by size, and leaves a new one off the not-used list", async ({ page, rpc }) => {
   const number = `${testCode(8)}-0`;
   added.push(number);
-  await rpc.createTooling({
-    kind: "die",
-    number,
-    width16ths: 60.5 * 16,
-    length16ths: 40 * 16,
-  });
+  await rpc.createTooling({ kind: "die", number, width16ths: 60.5 * 16, length16ths: 40 * 16 });
   await openRegister(page, "/tooling/dies", "Dies");
   await page.getByLabel("Search").fill(number);
   const row = page.getByRole("row").filter({ hasText: number });

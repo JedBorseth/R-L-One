@@ -27,9 +27,7 @@ test("an order line shows its planned trip, and a new due date takes it off", as
   const label = `RT-${trip.tripNo}`;
 
   try {
-    const order = await rpc.getSalesOrder({
-      orderNo: job.orderNo,
-    });
+    const order = await rpc.getSalesOrder({ orderNo: job.orderNo });
     const lineId = order.lines[0]?.id;
     if (lineId === undefined) throw new Error("the order has no line");
     await rpc.planOrderLines({ tripNo: trip.tripNo, salesOrderLineIds: [lineId] });

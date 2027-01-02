@@ -158,9 +158,7 @@ test("ships to another delivery address and moves the order there", async ({ pag
   await submit.click();
   await expect(dialog).toBeHidden();
 
-  const order = await rpc.getSalesOrder({
-    orderNo,
-  });
+  const order = await rpc.getSalesOrder({ orderNo });
   expect(order.deliveryAddressId).toBe(site.id);
 });
 
