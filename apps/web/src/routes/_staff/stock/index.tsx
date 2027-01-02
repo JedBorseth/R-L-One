@@ -34,6 +34,7 @@ import {
 } from "@/components/data-table/data-table";
 import { ExportCsvButton } from "@/components/data-table/export-csv-button";
 import { createDataTableColumns } from "@/components/data-table/features";
+import type { FitPriority } from "@/components/data-table/fit";
 import { ListHead } from "@/components/data-table/frozen";
 import { DataTableScrollRows } from "@/components/data-table/infinite";
 import { keepTableFilters, tableSearch } from "@/components/data-table/url-state";
@@ -177,7 +178,7 @@ function HeaderButtons({
   onNewPart,
 }: {
   readonly onAdjust?: (() => void) | undefined;
-  readonly onNewPart?: (() => void) | undefined;
+  readonly onNewPart?: () => void;
 }) {
   const { canCall } = useAccess();
   return (
@@ -201,15 +202,12 @@ function HeaderButtons({
 }
 
 /** The header's buttons in the browser: Adjust stock waits for the parts it chooses from. */
-function LiveHeaderButtons({
-  onAdjust,
-  onNewPart,
-}: {
+function LiveHeaderButtons(buttons: {
   readonly onAdjust: () => void;
   readonly onNewPart: () => void;
 }) {
-  const loaded = AsyncResult.isSuccess(useAtomValue(stockPartsAtom));
-  return <HeaderButtons onNewPart={onNewPart} onAdjust={loaded ? onAdjust : undefined} />;
+  const ready = AsyncResult.isSuccess(useAtomValue(stockPartsAtom));
+  return <HeaderButtons {...buttons} onAdjust={ready ? buttons.onAdjust : undefined} />;
 }
 
 function StockSkeleton() {
@@ -229,8 +227,6 @@ function StockSkeleton() {
   );
 }
 
-/* -------------------------------------------------------------------------------------------- */
-
 const columnHelper = createDataTableColumns<StockRow>();
 
 const levelOptions = (["below", "empty", "ok"] as const).map((l) => ({
@@ -238,12 +234,8 @@ const levelOptions = (["below", "empty", "ok"] as const).map((l) => ({
   label: levelLabels[l],
 }));
 
-const quantityCell = (value: number, muteZero = true) =>
-  muteZero && value === 0 ? (
-    <span className="text-muted-foreground/60">—</span>
-  ) : (
-    formatNumber(value)
-  );
+const quantityCell = (value: number) =>
+  value === 0 ? <span className="text-muted-foreground/60">—</span> : formatNumber(value);
 
 /** A board part's sheet size, "48 × 80 in". */
 const sizeOf = (row: StockRow) => boardSize(row.partNo, row.part.deckle16ths, row.part.chop16ths);
@@ -269,6 +261,23 @@ const stockCell = (row: StockRow, value: number) =>
 /** What a roll part has on hand in the units the floor and costing use; null for other parts. */
 const rollOnHand = ({ part, physical }: StockRow) =>
   isRoll(part) ? rollFigures(physical, part.rollWidthIn, part.lbPerMsf) : null;
+
+/** A column of figures, at the right: `show` is given the row and its figure. */
+const figure = (
+  id: string,
+  title: string,
+  value: (row: StockRow) => number,
+  show: (row: StockRow, figure: number) => ReactNode,
+  meta: { readonly label?: string; readonly priority?: FitPriority } = {},
+) =>
+  columnHelper.accessor(value, {
+    id,
+    header: ({ column }) => <DataTableColumnHeader column={column} title={title} />,
+    cell: (info) => show(info.row.original, info.getValue()),
+    meta: { label: title, align: "right", ...meta },
+  });
+
+const quiet = (shown: ReactNode) => <span className="text-muted-foreground">{shown}</span>;
 
 const columns = columnHelper.columns([
   columnHelper.accessor("partNo", {
@@ -309,9 +318,7 @@ const columns = columnHelper.columns([
   columnHelper.accessor((r) => r.grade ?? "", {
     id: "grade",
     header: ({ column }) => <DataTableColumnHeader column={column} title="Grade" />,
-    cell: (info) => (
-      <span className="text-muted-foreground">{info.getValue() || quantityCell(0)}</span>
-    ),
+    cell: (info) => quiet(info.getValue() || quantityCell(0)),
     meta: { priority: 3, label: "Grade" },
   }),
   columnHelper.accessor((r) => r.customerName ?? r.customerCode, {
@@ -348,79 +355,101 @@ const columns = columnHelper.columns([
     filterFn: "oneOf",
     meta: { label: "Status", facet: { options: levelOptions } },
   }),
-  columnHelper.accessor("physical", {
-    header: ({ column }) => <DataTableColumnHeader column={column} title="On hand" />,
-    cell: (info) => (
-      <span className="font-medium">{stockCell(info.row.original, info.getValue())}</span>
-    ),
-    meta: { label: "On hand", align: "right" },
-  }),
-  columnHelper.accessor((r) => rollOnHand(r)?.lbs ?? 0, {
-    id: "onHandLb",
-    header: ({ column }) => <DataTableColumnHeader column={column} title="Pounds" />,
-    cell: (info) => quantityCell(info.getValue()),
-    meta: { priority: 3, label: "Pounds on hand", align: "right" },
-  }),
-  columnHelper.accessor((r) => rollOnHand(r)?.msf ?? 0, {
-    id: "onHandMsf",
-    header: ({ column }) => <DataTableColumnHeader column={column} title="MSF" />,
-    cell: (info) => quantityCell(info.getValue()),
-    meta: { priority: 3, label: "MSF on hand", align: "right" },
-  }),
-  columnHelper.accessor((r) => rollOnHand(r)?.linFt ?? 0, {
-    id: "onHandLinFt",
-    header: ({ column }) => <DataTableColumnHeader column={column} title="Linear ft" />,
-    cell: (info) => quantityCell(Math.round(info.getValue())),
-    meta: { priority: 3, label: "Linear ft on hand", align: "right" },
-  }),
-  columnHelper.accessor("allocated", {
-    header: ({ column }) => <DataTableColumnHeader column={column} title="Allocated" />,
-    cell: (info) => (
-      <span className="text-muted-foreground">{stockCell(info.row.original, info.getValue())}</span>
-    ),
-    meta: { priority: 2, label: "Allocated", align: "right" },
-  }),
-  columnHelper.accessor("free", {
-    header: ({ column }) => <DataTableColumnHeader column={column} title="Free" />,
-    cell: (info) => (
-      <span className={cn(info.row.original.level === "below" && "text-warning-ink font-medium")}>
-        {stockCell(info.row.original, info.getValue())}
+  figure(
+    "physical",
+    "On hand",
+    (r) => r.physical,
+    (r, n) => <span className="font-medium">{stockCell(r, n)}</span>,
+  ),
+  figure(
+    "onHandLb",
+    "Pounds",
+    (r) => rollOnHand(r)?.lbs ?? 0,
+    (_, n) => quantityCell(n),
+    {
+      priority: 3,
+      label: "Pounds on hand",
+    },
+  ),
+  figure(
+    "onHandMsf",
+    "MSF",
+    (r) => rollOnHand(r)?.msf ?? 0,
+    (_, n) => quantityCell(n),
+    {
+      priority: 3,
+      label: "MSF on hand",
+    },
+  ),
+  figure(
+    "onHandLinFt",
+    "Linear ft",
+    (r) => rollOnHand(r)?.linFt ?? 0,
+    (_, n) => quantityCell(Math.round(n)),
+    { priority: 3, label: "Linear ft on hand" },
+  ),
+  figure(
+    "allocated",
+    "Allocated",
+    (r) => r.allocated,
+    (r, n) => quiet(stockCell(r, n)),
+    {
+      priority: 2,
+    },
+  ),
+  figure(
+    "free",
+    "Free",
+    (r) => r.free,
+    (r, n) => (
+      <span className={cn(r.level === "below" && "text-warning-ink font-medium")}>
+        {stockCell(r, n)}
       </span>
     ),
-    meta: { label: "Free", align: "right" },
-  }),
-  columnHelper.accessor("minStock", {
-    header: ({ column }) => <DataTableColumnHeader column={column} title="Min" />,
-    cell: (info) => (
-      <span className="text-muted-foreground">{stockCell(info.row.original, info.getValue())}</span>
-    ),
-    meta: { priority: "phone", label: "Minimum", align: "right" },
-  }),
+  ),
+  figure(
+    "minStock",
+    "Min",
+    (r) => r.minStock,
+    (r, n) => quiet(stockCell(r, n)),
+    {
+      priority: "phone",
+      label: "Minimum",
+    },
+  ),
 ]);
 
 /** Only for staff who can see costs. */
 const costColumns = columnHelper.columns([
-  columnHelper.accessor((r) => r.unitValue ?? 0, {
-    id: "unitValue",
-    header: ({ column }) => <DataTableColumnHeader column={column} title="Unit value" />,
-    cell: (info) => (
-      <span className="text-muted-foreground">{formatMoney(info.row.original.unitValue)}</span>
-    ),
-    meta: { priority: 3, label: "Unit value", align: "right" },
-  }),
-  columnHelper.accessor((r) => r.value ?? 0, {
-    id: "value",
-    header: ({ column }) => <DataTableColumnHeader column={column} title="Value" />,
-    cell: (info) => <span className="font-medium">{formatMoney(info.row.original.value)}</span>,
-    meta: { priority: "phone", label: "Value", align: "right" },
-  }),
+  figure(
+    "unitValue",
+    "Unit value",
+    (r) => r.unitValue ?? 0,
+    (r) => quiet(formatMoney(r.unitValue)),
+    { priority: 3 },
+  ),
+  figure(
+    "value",
+    "Value",
+    (r) => r.value ?? 0,
+    (r) => <span className="font-medium">{formatMoney(r.value)}</span>,
+    { priority: "phone" },
+  ),
 ]);
 
 const columnsWithCosts = [...columns, ...costColumns];
 
 const rollColumnIds = ["onHandLb", "onHandMsf", "onHandLinFt"];
 
-/* -------------------------------------------------------------------------------------------- */
+/** What a query answered: undefined until it has, and for staff who may not ask. */
+const loaded = <A,>(result: AsyncResult.AsyncResult<A | null, unknown>) =>
+  AsyncResult.isSuccess(result) ? (result.value ?? undefined) : undefined;
+
+const isIn = (tab: Tab, row: StockRow) =>
+  tab === "all" ||
+  (tab === "warehouseUse"
+    ? row.part.warehouseUse && row.category !== "overrun"
+    : row.category === tab);
 
 function StockScreen({ adjusting, setAdjusting, partForm, setPartForm }: HeaderDialogs) {
   const { can, canCall } = useAccess();
@@ -431,13 +460,9 @@ function StockScreen({ adjusting, setAdjusting, partForm, setPartForm }: HeaderD
   );
   const customersResult = useAtomValue(queryIf(canCall("listCustomers"), () => stockCustomersAtom));
 
-  const parts = AsyncResult.isSuccess(partsResult) ? partsResult.value : undefined;
-  const valuation = AsyncResult.isSuccess(valuationResult)
-    ? (valuationResult.value ?? undefined)
-    : undefined;
-  const customers = AsyncResult.isSuccess(customersResult)
-    ? (customersResult.value ?? undefined)
-    : undefined;
+  const parts = loaded(partsResult);
+  const valuation = loaded(valuationResult);
+  const customers = loaded(customersResult);
 
   // One row a part for the figures, the sheet and the adjust dialog; the list splits a part's
   // overrun from the rest of its stock.
@@ -452,22 +477,15 @@ function StockScreen({ adjusting, setAdjusting, partForm, setPartForm }: HeaderD
   const search = Route.useSearch();
   const tab: Tab = search.type ?? "all";
   const navigate = Route.useNavigate();
-  const counts = useMemo(() => {
-    const c = Object.fromEntries(tabs.map((t) => [t, 0])) as Record<Tab, number>;
-    for (const r of rows ?? []) {
-      c.all += 1;
-      c[r.category] += 1;
-      if (r.part.warehouseUse && r.category !== "overrun") c.warehouseUse += 1;
-    }
-    return c;
-  }, [rows]);
-  const visible = useMemo(
+  const counts = useMemo(
     () =>
-      tab === "all"
-        ? rows
-        : tab === "warehouseUse"
-          ? rows?.filter((r) => r.part.warehouseUse && r.category !== "overrun")
-          : rows?.filter((r) => r.category === tab),
+      Object.fromEntries(
+        tabs.map((t) => [t, rows?.filter((r) => isIn(t, r)).length ?? 0]),
+      ) as Record<Tab, number>,
+    [rows],
+  );
+  const visible = useMemo(
+    () => (tab === "all" ? rows : rows?.filter((r) => isIn(tab, r))),
     [rows, tab],
   );
 
@@ -488,7 +506,7 @@ function StockScreen({ adjusting, setAdjusting, partForm, setPartForm }: HeaderD
     getRowId: (r) => r.key,
     searchText: rowText,
     initialState: {
-      sorting: showCosts ? [{ id: "value", desc: true }] : [{ id: "physical", desc: true }],
+      sorting: [{ id: showCosts ? "value" : "physical", desc: true }],
     },
   });
 
@@ -644,11 +662,8 @@ function StockFigures({
   readonly onSelectPart: (partId: number) => void;
 }) {
   const minimumResult = useAtomValue(minimumStockAtom);
-  const palletsResult = useAtomValue(openPalletCountsAtom);
-  const minimum = AsyncResult.isSuccess(minimumResult)
-    ? minimumResult.value.filter(isBelowMinimum)
-    : undefined;
-  const pallets = AsyncResult.isSuccess(palletsResult) ? palletsResult.value : undefined;
+  const pallets = loaded(useAtomValue(openPalletCountsAtom));
+  const minimum = loaded(minimumResult)?.filter(isBelowMinimum);
   return (
     <>
       <StockStats
@@ -656,8 +671,7 @@ function StockFigures({
         showValue={showCosts}
         valuation={valuation}
         belowMinimum={minimum}
-        palletCount={pallets?.open}
-        allocatedPallets={pallets?.allocated}
+        pallets={pallets}
       />
 
       <div className="grid gap-6 lg:grid-cols-5">
@@ -698,21 +712,21 @@ function StockStats({
   showValue,
   valuation,
   belowMinimum,
-  palletCount,
-  allocatedPallets,
+  pallets,
 }: {
   readonly rows: ReadonlyArray<StockRow> | undefined;
   /** False for staff who can't see costs: no stock value tile. */
   readonly showValue: boolean;
   readonly valuation: StockValuation | undefined;
   readonly belowMinimum: ReadonlyArray<{ readonly shortfall: number }> | undefined;
-  readonly palletCount: number | undefined;
-  readonly allocatedPallets: number | undefined;
+  readonly pallets: { readonly open: number; readonly allocated: number } | undefined;
 }) {
   // By the date on each document to the end of today, as the valuation reports count it.
   const stockValue = valuation?.dayEnd;
-  const physical = rows?.reduce((sum, r) => sum + Math.max(0, r.physical), 0) ?? 0;
-  const allocated = rows?.reduce((sum, r) => sum + Math.max(0, r.allocated), 0) ?? 0;
+  const unitsOf = (figure: "physical" | "allocated") =>
+    rows?.reduce((sum, r) => sum + Math.max(0, r[figure]), 0) ?? 0;
+  const physical = unitsOf("physical");
+  const allocated = unitsOf("allocated");
   const free = Math.max(0, physical - allocated);
   const freeShare = physical > 0 ? free / physical : undefined;
 
@@ -772,12 +786,8 @@ function StockStats({
       <StatCard
         label="Pallets on hand"
         icon={LayersIcon}
-        value={palletCount === undefined ? <ValueSkeleton /> : formatInteger(palletCount)}
-        footer={
-          allocatedPallets === undefined
-            ? undefined
-            : `${formatInteger(allocatedPallets)} allocated to jobs`
-        }
+        value={pallets === undefined ? <ValueSkeleton /> : formatInteger(pallets.open)}
+        footer={pallets && `${formatInteger(pallets.allocated)} allocated to jobs`}
       />
       <StatCard
         label="Free stock"
@@ -791,9 +801,7 @@ function StockStats({
             formatPercent(freeShare)
           )
         }
-        footer={
-          rows === undefined ? undefined : <FreeAllocatedBar free={free} allocated={allocated} />
-        }
+        footer={rows && <FreeAllocatedBar free={free} allocated={allocated} />}
       />
     </div>
   );
@@ -830,9 +838,9 @@ function LegendDot({ className, children }: { className: string; children: React
 function TopParts({ rows }: { readonly rows: ReadonlyArray<StockRow> }) {
   const data = useMemo(
     () =>
-      [...rows]
-        .flatMap((r) =>
-          r.value !== null && r.value > 0 ? [{ label: r.partNo, value: r.value }] : [],
+      rows
+        .flatMap(({ partNo, value }) =>
+          value !== null && value > 0 ? [{ label: partNo, value }] : [],
         )
         .sort((a, b) => b.value - a.value)
         .slice(0, 8),
@@ -865,18 +873,12 @@ function ListSkeleton() {
   );
 }
 
-function FailedMessage({
-  what,
-  cause,
-}: {
-  readonly what: string;
-  readonly cause: Cause.Cause<unknown>;
-}) {
+function FailedMessage(failed: { readonly what: string; readonly cause: Cause.Cause<unknown> }) {
   return (
     <EmptyMessage
       icon={AlertTriangleIcon}
-      title={`Couldn't load ${what}`}
-      description={describeCause(cause)}
+      title={`Couldn't load ${failed.what}`}
+      description={describeCause(failed.cause)}
     />
   );
 }

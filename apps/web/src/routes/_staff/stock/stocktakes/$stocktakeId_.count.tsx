@@ -26,6 +26,7 @@ import {
   parseStocktakeId,
   StocktakeNotFound,
 } from "@/components/stock/stocktake";
+import { signed } from "@/components/stock/stocktake-sheets";
 import { useSure } from "@/components/sure";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -183,7 +184,7 @@ function CountView({ stocktake }: { readonly stocktake: StocktakeDetail }) {
 
   // A scan is what is counted, or where, and never how many: the count is typed.
   useTakesScans((scanned, into) => {
-    if (into === "words" || !canCount || stocktake.status !== "counting" || asking) return null;
+    if (into === "words" || !canCount || !isCounting(stocktake) || asking) return null;
     return () => {
       // As the box has it: what a scan typed in it has just been taken out again.
       const count = qtyRef.current?.value.trim() ?? "";
@@ -208,31 +209,25 @@ function CountView({ stocktake }: { readonly stocktake: StocktakeDetail }) {
     };
   });
 
-  if (!canCount) {
-    return (
-      <main className="mx-auto max-w-xl space-y-4 px-4 py-6">
-        <h1 className="text-2xl font-semibold">Stocktake {stocktake.id}</h1>
-        <p className="text-muted-foreground">Your role can't record stocktake counts.</p>
-        <BackLink id={stocktake.id} />
-      </main>
-    );
-  }
-
-  if (stocktake.status !== "counting") {
+  if (!canCount || !isCounting(stocktake)) {
     return (
       <main className="mx-auto max-w-xl space-y-4 px-4 py-6">
         <h1 className="text-2xl font-semibold">Stocktake {stocktake.id}</h1>
         <p className="text-muted-foreground">
-          This stocktake is {stocktake.status}; it takes no more counts.
+          {canCount
+            ? `This stocktake is ${stocktake.status}; it takes no more counts.`
+            : "Your role can't record stocktake counts."}
         </p>
-        <NotSaved
-          counts={counts.map((count) =>
-            isQuestion(count)
-              ? { ...count, state: { tag: "refused", why: "Its question was never answered." } }
-              : count,
-          )}
-          onDrop={(id) => queue?.drop(id)}
-        />
+        {canCount && (
+          <NotSaved
+            counts={counts.map((count) =>
+              isQuestion(count)
+                ? { ...count, state: { tag: "refused", why: "Its question was never answered." } }
+                : count,
+            )}
+            onDrop={(id) => queue?.drop(id)}
+          />
+        )}
         <BackLink id={stocktake.id} />
       </main>
     );
@@ -431,9 +426,7 @@ function CountView({ stocktake }: { readonly stocktake: StocktakeDetail }) {
               enterKeyHint="next"
               placeholder="Scan or type"
               className="h-14 pl-12 font-mono text-2xl md:text-2xl"
-              onChange={(event) => {
-                setCode(event.target.value);
-              }}
+              onChange={(event) => setCode(event.target.value)}
               onKeyDown={(event) => {
                 // A scanner ends its code with Enter: move on to the quantity.
                 if (event.key === "Enter") {
@@ -703,9 +696,7 @@ function Saved({ counts }: { readonly counts: ReadonlyArray<QueuedCount> }) {
       <p className="text-sm">
         Line total {qty(line.countedQty)} · book {qty(line.bookQty)}
         {line.currentQty === line.bookQty ? "" : ` · stock now ${qty(line.currentQty)}`}
-        {line.variance !== null && line.variance !== 0
-          ? ` · ${line.variance > 0 ? "+" : ""}${qty(line.variance)}`
-          : ""}
+        {line.variance ? ` · ${signed(line.variance)}` : ""}
         {last.late && " · saved once, now that the connection is back"}
       </p>
       {earlier.length > 0 && (
@@ -717,6 +708,15 @@ function Saved({ counts }: { readonly counts: ReadonlyArray<QueuedCount> }) {
   );
 }
 
+/** A count that is not saved until its question is answered. */
+interface Asked {
+  readonly count: QueuedCount;
+  /** Said under the answers. */
+  readonly after: ReactNode;
+  readonly onAnswer: (next: Partial<CountEntry>) => void;
+  readonly onDrop: () => void;
+}
+
 /** How long a question's buttons wait: it may appear under a finger on its way to Add count. */
 const SETTLE_MS = 500;
 
@@ -726,32 +726,22 @@ const SETTLE_MS = 500;
  * until it is answered.
  */
 function QuestionPanel({
-  count,
   lines,
   locations,
-  after,
-  onAnswer,
-  onDrop,
-}: {
-  readonly count: QueuedCount;
+  ...asked
+}: Asked & {
   readonly lines: ReadonlyArray<StocktakeLine>;
   readonly locations: ReadonlyArray<string>;
-  /** Said under the answers. */
-  readonly after: ReactNode;
-  readonly onAnswer: (next: Partial<CountEntry>) => void;
-  readonly onDrop: () => void;
 }) {
+  const { count, onAnswer } = asked;
   const { entry, state } = count;
   if (state.tag === "asking") {
     return (
       <AgainQuestion
         // Asked again when somebody else counted it meanwhile.
         key={state.earlier.earlier.map((c) => c.id).join()}
-        count={count}
-        asked={state.earlier}
-        after={after}
-        onAnswer={onAnswer}
-        onDrop={onDrop}
+        already={state.earlier}
+        {...asked}
       />
     );
   }
@@ -760,8 +750,7 @@ function QuestionPanel({
     return (
       <Question
         title={`Pallet P${palletId} is at ${locationCode} on the books, not at ${at}`}
-        quantity={entry.quantity}
-        after={after}
+        {...asked}
         answers={[
           {
             label: `It is here: move it to ${at} and count it`,
@@ -776,7 +765,6 @@ function QuestionPanel({
               ]
             : []),
         ]}
-        onDrop={onDrop}
       >
         <p>
           The books have {qty(quantity)} of {partNo} on it. Moving it is recorded as a move, not as
@@ -793,8 +781,7 @@ function QuestionPanel({
   return (
     <Question
       title={`Where did you count ${named(count)}?`}
-      quantity={entry.quantity}
-      after={after}
+      {...asked}
       answers={[
         ...listed.map((l) => ({
           label: `${l.locationCode} · book ${qty(l.bookQty)}${l.countedQty === null ? "" : ` · counted so far ${qty(l.countedQty)}`}`,
@@ -805,7 +792,6 @@ function QuestionPanel({
           pick: () => onAnswer({ locationCode: l, foundHere: true }),
         })),
       ]}
-      onDrop={onDrop}
     >
       <p>
         {listed.length > 0
@@ -817,21 +803,12 @@ function QuestionPanel({
 }
 
 /** What was counted has a count already: who counted how many and when, and what to do. */
-function AgainQuestion({
-  count,
-  asked,
-  after,
-  onAnswer,
-  onDrop,
-}: {
-  readonly count: QueuedCount;
-  readonly asked: AlreadyCounted;
-  readonly after: ReactNode;
-  readonly onAnswer: (next: Partial<CountEntry>) => void;
-  readonly onDrop: () => void;
-}) {
-  const { entry } = count;
-  const { palletId, partNo, locationCode, earlier } = asked;
+function AgainQuestion({ already, ...asked }: Asked & { readonly already: AlreadyCounted }) {
+  const {
+    count: { entry },
+    onAnswer,
+  } = asked;
+  const { palletId, partNo, locationCode, earlier } = already;
   const total = earlier.reduce((sum, c) => sum + c.quantity, 0);
   const samePallet = palletId !== null && earlier.every((c) => c.palletId === palletId);
   const byPallet = palletId === null && earlier.some((c) => c.palletId !== null);
@@ -845,8 +822,7 @@ function AgainQuestion({
             ? `${partNo} is already counted by part number, and P${palletId} is one of its pallets`
             : `${partNo} at ${locationCode} is already counted`
       }
-      quantity={entry.quantity}
-      after={after}
+      {...asked}
       answers={[
         {
           label: `Replace ${qty(total)} with ${qty(entry.quantity)}`,
@@ -863,7 +839,6 @@ function AgainQuestion({
           pick: () => onAnswer({ ifCounted: "add", countsSeen }),
         },
       ]}
-      onDrop={onDrop}
     >
       <ul className="list-disc pl-5">
         {earlier.slice(0, 6).map((c) => (
@@ -882,19 +857,15 @@ function AgainQuestion({
 
 function Question({
   title,
-  quantity,
+  count,
   children,
   answers,
   after,
   onDrop,
-}: {
+}: Omit<Asked, "onAnswer"> & {
   readonly title: string;
-  /** What was counted: not saved while this is asked. */
-  readonly quantity: number;
   readonly children: ReactNode;
   readonly answers: ReadonlyArray<{ readonly label: string; readonly pick: () => void }>;
-  readonly after: ReactNode;
-  readonly onDrop: () => void;
 }) {
   const ref = useRef<HTMLElement>(null);
   const [settled, setSettled] = useState(false);
@@ -929,7 +900,7 @@ function Question({
     >
       <div className="space-y-1">
         <p className="text-lg leading-tight font-bold">
-          Your count of {qty(quantity)} is NOT saved yet.
+          Your count of {qty(count.entry.quantity)} is NOT saved yet.
         </p>
         <h2 className="font-semibold">{title}</h2>
       </div>

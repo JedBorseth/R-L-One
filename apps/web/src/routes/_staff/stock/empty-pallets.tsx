@@ -197,7 +197,7 @@ function EmptyPalletsPage() {
       priority: 3,
     },
     column("Supplier", (s) => s.supplierName, oneLine, { priority: 3 }),
-    ...only<EmptyPalletSize>(
+    ...only<Column<EmptyPalletSize>>(
       can("costs.view"),
       figures("Cost", (s) => s.price, formatMoney, { priority: "phone" }),
     ),

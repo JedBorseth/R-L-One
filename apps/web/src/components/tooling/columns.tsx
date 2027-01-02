@@ -20,6 +20,5 @@ export const some =
   (value: number) =>
     value > 0 ? show(value) : "—";
 
-/** A column only some staff have, or none. */
-export const only = <T,>(may: boolean, ...columns: ReadonlyArray<Column<T>>) =>
-  may ? columns : [];
+/** `items`, or none of them: for what only some staff, or some records, have in a list. */
+export const only = <T,>(has: boolean, ...items: ReadonlyArray<T>) => (has ? items : []);

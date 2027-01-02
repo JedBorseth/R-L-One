@@ -101,7 +101,7 @@ function InkPage() {
       priority: 3,
     },
     column("Supplier", (i) => i.supplierName, oneLine, { priority: 3 }),
-    ...only<Ink>(can("costs.view"), {
+    ...only<Column<Ink>>(can("costs.view"), {
       header: "Price",
       cell: (i) =>
         i.price === null

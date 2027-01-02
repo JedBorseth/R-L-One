@@ -24,10 +24,11 @@ import { PrintPdfDialog } from "@/components/pdf/report/viewer";
 import { DetailPageSkeleton, QueryView } from "@/components/query-view";
 import { Refusal } from "@/components/refusal";
 import { ReportFigure } from "@/components/report/stock-report";
+import { column, figures, oneLine } from "@/components/setup/setup-parts";
 import { StatusBadge } from "@/components/status-badge";
 import { unsavedCounts, useCountQueue } from "@/components/stock/count-queue";
 import { boardSize, PartNo } from "@/components/stock/part-no";
-import { mutationErrorMessage } from "@/components/stock/rpc-errors";
+import { mutationErrorMessage, stockErrors } from "@/components/stock/rpc-errors";
 import {
   CountsTable,
   LineCountsDialog,
@@ -43,16 +44,19 @@ import {
   sheetValues,
   signed,
 } from "@/components/stock/stocktake-sheets";
+import { TickBox } from "@/components/tick-box";
+import { only } from "@/components/tooling/columns";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Dialog, DialogContent } from "@/components/ui/dialog";
 import { Label } from "@/components/ui/label";
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
 import { useAccess } from "@/lib/access";
-import { downloadCsv, toCsv } from "@/lib/csv";
+import { type CsvColumn, csvOf, downloadCsv } from "@/lib/csv";
 import { dateTime, label, money, price, qty, todayIso } from "@/lib/format";
 import { openedLater } from "@/lib/preloadable";
 import { countWord } from "@/lib/units";
+import { useSave } from "@/lib/use-save";
 import { cn } from "@/lib/utils";
 import {
   cancelStocktakeAtom,
@@ -72,11 +76,14 @@ export const Route = createFileRoute("/_staff/stock/stocktakes/$stocktakeId")({
   component: StocktakePage,
 });
 
-const FILTER_LABELS: Record<Exclude<LineFilter, "all">, string> = {
+const FILTER_LABELS: Record<LineFilter, string> = {
+  all: "All",
   uncounted: "Not counted",
   variances: "Variances",
   moved: "Moved",
 };
+
+const amberText = "text-amber-700 dark:text-amber-300";
 
 /** Without `costs.view` the server sends zero costs, so their columns are left out. */
 const lineColumns = (
@@ -86,7 +93,7 @@ const lineColumns = (
   /** Opens a line's counts. */
   onCounts: (line: StocktakeLine) => void,
 ): ReadonlyArray<Column<StocktakeLine>> => [
-  { header: "Location", cell: (l) => l.locationCode, sort: (l) => l.locationCode },
+  column("Location", (l) => l.locationCode),
   {
     header: "Part",
     cell: (l) => (
@@ -109,23 +116,22 @@ const lineColumns = (
     cell: (l) => <OneLine fill text={l.description} />,
     sort: (l) => l.description,
   },
-  ...(showRefs
-    ? [
-        {
-          header: "Customer ref",
-          priority: 2 as const,
-          cell: (l: StocktakeLine) => <OneLine text={l.customerRef} className="max-w-36" />,
-          sort: (l: StocktakeLine) => l.customerRef,
-        },
-      ]
-    : []),
+  ...only<Column<StocktakeLine>>(
+    showRefs,
+    column(
+      "Customer ref",
+      (l) => l.customerRef,
+      (ref) => <OneLine text={ref} className="max-w-36" />,
+      { priority: 2 },
+    ),
+  ),
   { header: "Unit", cell: (l) => countWord(l.unitCode), sort: (l) => l.unitCode, priority: 3 },
-  { header: "Book", cell: (l) => qty(l.bookQty), numeric: true, sort: (l) => l.bookQty },
+  figures("Book", (l) => l.bookQty),
   {
     header: "Now",
     cell: (l) => (
       <span
-        className={cn(l.movedSince !== null && "text-amber-700 dark:text-amber-300")}
+        className={cn(l.movedSince !== null && amberText)}
         title={
           l.movedSince !== null
             ? `Stock moved ${dateTime(l.movedSince.at)}, after ${l.countedQty === null ? "the list was frozen" : "it was counted"}`
@@ -158,85 +164,74 @@ const lineColumns = (
     numeric: true,
     sort: (l) => l.countedQty,
   },
-  {
-    header: "Variance",
-    cell: (l) => (
+  column(
+    "Variance",
+    (l) => l.variance,
+    (variance) => (
       <span
         className={cn(
-          l.variance !== null && l.variance < 0 && "text-critical-ink",
-          l.variance !== null && l.variance > 0 && "text-emerald-700 dark:text-emerald-300",
+          variance !== null && variance < 0 && "text-critical-ink",
+          variance !== null && variance > 0 && "text-emerald-700 dark:text-emerald-300",
         )}
       >
-        {signed(l.variance)}
+        {signed(variance)}
       </span>
     ),
-    numeric: true,
-    sort: (l) => l.variance,
-  },
-  ...(showCosts
-    ? [
-        {
-          header: "Unit cost",
-          cell: (l: StocktakeLine) =>
-            l.unitCost === 0 ? (
-              <span
-                className="text-amber-700 dark:text-amber-300"
-                title="Its stock counts as $0.00. Set a cost on the part."
-              >
-                No cost
-              </span>
-            ) : (
-              price(l.unitCost)
-            ),
-          numeric: true,
-          sort: (l: StocktakeLine) => l.unitCost,
-          priority: 2 as const,
-        },
-        {
-          header: "Counted value",
-          cell: (l: StocktakeLine) => money(l.countedValue),
-          numeric: true,
-          sort: (l: StocktakeLine) => l.countedValue,
-          priority: 2 as const,
-        },
-        {
-          header: "Variance value",
-          cell: (l: StocktakeLine) => money(l.varianceValue),
-          numeric: true,
-          sort: (l: StocktakeLine) => l.varianceValue,
-          priority: "phone" as const,
-        },
-      ]
-    : []),
-  {
-    header: "Counts",
-    cell: (l) => qty(l.counts),
-    numeric: true,
-    sort: (l) => l.counts,
-    priority: 3,
-  },
+    { numeric: true },
+  ),
+  ...only<Column<StocktakeLine>>(
+    showCosts,
+    column(
+      "Unit cost",
+      (l) => l.unitCost,
+      (cost) =>
+        cost === 0 ? (
+          <span className={amberText} title="Its stock counts as $0.00. Set a cost on the part.">
+            No cost
+          </span>
+        ) : (
+          price(cost)
+        ),
+      { numeric: true, priority: 2 },
+    ),
+    figures("Counted value", (l) => l.countedValue, money, { priority: 2 }),
+    figures("Variance value", (l) => l.varianceValue, money, { priority: "phone" }),
+  ),
+  figures("Counts", (l) => l.counts, qty, { priority: 3 }),
   {
     header: "Last counted",
     cell: (l) => dateTime(l.lastCountedAt),
     sort: (l) => l.lastCountedAt?.toISOString(),
     priority: 3,
   },
-  {
-    header: "Counted by",
-    cell: (l) => <OneLine>{l.lastCountedBy}</OneLine>,
-    sort: (l) => l.lastCountedBy,
-    priority: 3,
-  },
-  ...(posted
-    ? [
-        {
-          header: "Posted",
-          cell: (l: StocktakeLine) => signed(l.postedDelta),
-          numeric: true,
-          sort: (l: StocktakeLine) => l.postedDelta,
-        },
-      ]
-    : []),
+  column("Counted by", (l) => l.lastCountedBy, oneLine, { priority: 3 }),
+  ...only<Column<StocktakeLine>>(
+    posted,
+    figures("Posted", (l) => l.postedDelta, signed),
+  ),
+];
+
+/** Every line of the list, whatever is shown of it. */
+const csvColumns = (showCosts: boolean): ReadonlyArray<CsvColumn<StocktakeLine>> => [
+  { header: "Sheet", value: (l) => l.sheetNo },
+  { header: "Location", value: (l) => l.locationCode },
+  { header: "Part", value: (l) => l.partNo },
+  { header: "Size", value: (l) => boardSize(l.partNo, l.width16ths, l.length16ths) },
+  { header: "Description", value: (l) => l.description },
+  { header: "Customer ref", value: (l) => l.customerRef },
+  { header: "Unit", value: (l) => l.unitCode },
+  { header: "Book", value: (l) => l.bookQty },
+  { header: "Now", value: (l) => l.currentQty },
+  { header: "Counted", value: (l) => l.countedQty },
+  { header: "Variance", value: (l) => l.variance },
+  ...only<CsvColumn<StocktakeLine>>(
+    showCosts,
+    { header: "Unit cost", value: (l) => l.unitCost },
+    { header: "Counted value", value: (l) => l.countedValue },
+    { header: "Variance value", value: (l) => l.varianceValue },
+  ),
+  { header: "Counts", value: (l) => l.counts },
+  { header: "Posted", value: (l) => l.postedDelta },
 ];
 
 function StocktakePage() {
@@ -267,22 +262,20 @@ function StocktakeView({ stocktake }: { readonly stocktake: StocktakeDetail }) {
   const canImport = counting && canCall("importStocktakeCounts");
   const canCancel = counting && canCall("cancelStocktake");
   const canPost = counting && canCall("postStocktake");
+  const canDelete = counting && canCall("deleteStocktakeCount");
   const [filter, setFilter] = useState<LineFilter>("all");
   const [sheet, setSheet] = useState<number | undefined>(undefined);
   const [dialog, setDialog] = useState<"post" | "cancel" | "import" | null>(null);
   const [countsOf, setCountsOf] = useState<number | null>(null);
   const countsLine = stocktake.lines.find((l) => l.id === countsOf);
   const unsaved = unsavedCounts(useCountQueue(stocktake.id).counts).length;
-  const columns = (showRefs: boolean) =>
-    lineColumns(stocktake.status === "posted", showCosts, showRefs, (l) => setCountsOf(l.id));
-
   const lines = stocktake.lines.filter(
     (l) => lineFilters[filter](l) && (sheet === undefined || l.sheetNo === sheet),
   );
   const readPallets = useAtomSet(stocktakePalletsAtom, { mode: "promise" });
   const showing = [
-    ...(sheet === undefined ? [] : [`Sheet ${sheet}`]),
-    ...(filter === "all" ? [] : [FILTER_LABELS[filter]]),
+    ...only(sheet !== undefined, `Sheet ${sheet}`),
+    ...only(filter !== "all", FILTER_LABELS[filter]),
   ];
   const sheets = countSheets(lines);
   const values = sheetValues(stocktake.lines);
@@ -292,58 +285,33 @@ function StocktakeView({ stocktake }: { readonly stocktake: StocktakeDetail }) {
 
   // Material has no customer reference, so its count list has no column for one.
   const showRefs = stocktake.lines.some((l) => l.customerRef !== null);
+  const columns = lineColumns(stocktake.status === "posted", showCosts, showRefs, (l) =>
+    setCountsOf(l.id),
+  );
 
+  const by = (who: string | null) => (who ? ` by ${who}` : "");
   const description = [
     stocktake.description,
     scopeLabels[stocktake.scope],
     stocktake.locationCode ? `Location ${stocktake.locationCode}` : "Every location",
-    ...(stocktake.customerCode ? [`Customer ${stocktake.customerCode}`] : []),
-    `Frozen ${dateTime(stocktake.frozenAt)}${stocktake.createdBy ? ` by ${stocktake.createdBy}` : ""}`,
-    ...(stocktake.postedAt
-      ? [
-          `Posted ${dateTime(stocktake.postedAt)}${stocktake.postedBy ? ` by ${stocktake.postedBy}` : ""}`,
-        ]
-      : []),
+    ...only(stocktake.customerCode !== null, `Customer ${stocktake.customerCode}`),
+    `Frozen ${dateTime(stocktake.frozenAt)}${by(stocktake.createdBy)}`,
+    ...only(
+      stocktake.postedAt !== null,
+      `Posted ${dateTime(stocktake.postedAt)}${by(stocktake.postedBy)}`,
+    ),
   ].join(" · ");
 
   const exportCsv = () =>
     downloadCsv(
       `stocktake-${stocktake.id}-${todayIso()}.csv`,
-      toCsv(
-        [
-          "Sheet",
-          "Location",
-          "Part",
-          "Size",
-          "Description",
-          "Customer ref",
-          "Unit",
-          "Book",
-          "Now",
-          "Counted",
-          "Variance",
-          ...(showCosts ? ["Unit cost", "Counted value", "Variance value"] : []),
-          "Counts",
-          "Posted",
-        ],
-        stocktake.lines.map((l) => [
-          l.sheetNo,
-          l.locationCode,
-          l.partNo,
-          boardSize(l.partNo, l.width16ths, l.length16ths),
-          l.description,
-          l.customerRef,
-          l.unitCode,
-          l.bookQty,
-          l.currentQty,
-          l.countedQty,
-          l.variance,
-          ...(showCosts ? [l.unitCost, l.countedValue, l.varianceValue] : []),
-          l.counts,
-          l.postedDelta,
-        ]),
-      ),
+      csvOf(csvColumns(showCosts), stocktake.lines),
     );
+  const closeDialog = () => setDialog(null);
+  const countPage = {
+    to: "/stock/stocktakes/$stocktakeId/count",
+    params: { stocktakeId: String(stocktake.id) },
+  } as const;
 
   return (
     <Page
@@ -364,10 +332,7 @@ function StocktakeView({ stocktake }: { readonly stocktake: StocktakeDetail }) {
           </Button>
           {canCount && (
             <Button asChild>
-              <Link
-                to="/stock/stocktakes/$stocktakeId/count"
-                params={{ stocktakeId: String(stocktake.id) }}
-              >
+              <Link {...countPage}>
                 <ScanBarcodeIcon />
                 Count
               </Link>
@@ -456,7 +421,7 @@ function StocktakeView({ stocktake }: { readonly stocktake: StocktakeDetail }) {
             <div className="bg-primary h-full transition-all" style={{ width: `${progress}%` }} />
           </div>
           {counting && moved > 0 && (
-            <p className="text-sm text-amber-700 dark:text-amber-300">
+            <p className={cn("text-sm", amberText)}>
               Stock moved on {qty(moved)} {moved === 1 ? "line" : "lines"} after{" "}
               {moved === 1 ? "it was" : "they were"} counted, or since the list was frozen if not
               counted. Posting sets stock to the count, so a count taken before the movement would
@@ -465,14 +430,10 @@ function StocktakeView({ stocktake }: { readonly stocktake: StocktakeDetail }) {
             </p>
           )}
           {counting && unsaved > 0 && (
-            <p className="text-sm text-amber-700 dark:text-amber-300">
+            <p className={cn("text-sm", amberText)}>
               {qty(unsaved)} {unsaved === 1 ? "count" : "counts"} typed on this device{" "}
               {unsaved === 1 ? "is" : "are"} not saved yet.{" "}
-              <Link
-                to="/stock/stocktakes/$stocktakeId/count"
-                params={{ stocktakeId: String(stocktake.id) }}
-                className="underline underline-offset-4"
-              >
+              <Link {...countPage} className="underline underline-offset-4">
                 Open the count screen
               </Link>{" "}
               to see why.
@@ -506,10 +467,11 @@ function StocktakeView({ stocktake }: { readonly stocktake: StocktakeDetail }) {
               value={filter}
               onValueChange={(value) => value && setFilter(value as LineFilter)}
             >
-              <ToggleGroupItem value="all">All</ToggleGroupItem>
-              <ToggleGroupItem value="uncounted">Not counted</ToggleGroupItem>
-              <ToggleGroupItem value="variances">Variances</ToggleGroupItem>
-              <ToggleGroupItem value="moved">Moved</ToggleGroupItem>
+              {Object.entries(FILTER_LABELS).map(([value, name]) => (
+                <ToggleGroupItem key={value} value={value}>
+                  {name}
+                </ToggleGroupItem>
+              ))}
             </ToggleGroup>
           </div>
         }
@@ -518,7 +480,7 @@ function StocktakeView({ stocktake }: { readonly stocktake: StocktakeDetail }) {
           <>
             <DataTable
               rows={lines}
-              columns={columns(showRefs)}
+              columns={columns}
               rowKey={(l) => l.id}
               empty={
                 filter === "all" && sheet === undefined
@@ -553,7 +515,7 @@ function StocktakeView({ stocktake }: { readonly stocktake: StocktakeDetail }) {
                 </h3>
                 <DataTable
                   rows={sheetLines}
-                  columns={columns(showRefs)}
+                  columns={columns}
                   rowKey={(l) => l.id}
                   empty="Nothing on this sheet."
                 />
@@ -573,10 +535,7 @@ function StocktakeView({ stocktake }: { readonly stocktake: StocktakeDetail }) {
         <QueryView atom={stocktakeCountsAtom(stocktake.id)}>
           {(counts) => (
             <>
-              <CountsTable
-                counts={counts}
-                canChange={counting && canCall("deleteStocktakeCount")}
-              />
+              <CountsTable counts={counts} canChange={canDelete} />
               {counts.length >= 50 && (
                 <p className="text-muted-foreground mt-2 text-sm">
                   The latest 50. For any other, click its line's Counted figure above.
@@ -590,21 +549,13 @@ function StocktakeView({ stocktake }: { readonly stocktake: StocktakeDetail }) {
         <LineCountsDialog
           line={countsLine}
           stocktakeId={stocktake.id}
-          canChange={counting && canCall("deleteStocktakeCount")}
+          canChange={canDelete}
           onClose={() => setCountsOf(null)}
         />
       )}
-      <PostDialog stocktake={stocktake} open={dialog === "post"} onClose={() => setDialog(null)} />
-      <CancelDialog
-        stocktake={stocktake}
-        open={dialog === "cancel"}
-        onClose={() => setDialog(null)}
-      />
-      <ImportCountsDialog
-        stocktake={stocktake}
-        open={dialog === "import"}
-        onClose={() => setDialog(null)}
-      />
+      <PostDialog stocktake={stocktake} open={dialog === "post"} onClose={closeDialog} />
+      <CancelDialog stocktake={stocktake} open={dialog === "cancel"} onClose={closeDialog} />
+      <ImportCountsDialog stocktake={stocktake} open={dialog === "import"} onClose={closeDialog} />
     </Page>
   );
 }
@@ -632,22 +583,18 @@ function SheetValueLine({
   );
 }
 
-function PostDialog({
-  stocktake,
-  open,
-  onClose,
-}: {
+interface StocktakeDialogProps {
   readonly stocktake: StocktakeDetail;
   readonly open: boolean;
   readonly onClose: () => void;
-}) {
-  const post = useAtomSet(postStocktakeAtom, { mode: "promiseExit" });
+}
+
+function PostDialog({ stocktake, open, onClose }: StocktakeDialogProps) {
+  const post = useSave(postStocktakeAtom, stocktakeAndStockKeys, stockErrors);
   const showCosts = useAccess().can("costs.view");
   const [zeroUncounted, setZeroUncounted] = useState(false);
   /** The moved lines ticked, each with the stock it had then: ticked of another figure, it isn't. */
   const [ticked, setTicked] = useState<ReadonlyMap<number, number>>(new Map());
-  const [error, setError] = useState<string | null>(null);
-  const [saving, setSaving] = useState(false);
   const uncounted = stocktake.lineCount - stocktake.countedLines;
   // Lines that will post and whose stock moved after they were counted.
   const moved = stocktake.lines.filter(
@@ -661,32 +608,23 @@ function PostDialog({
   const zeroed = stocktake.lines.filter((l) => l.countedQty === null && l.currentQty !== 0);
 
   const submit = async () => {
-    setError(null);
-    setSaving(true);
-    const exit = await post({
-      payload: {
-        id: stocktake.id,
-        ...(zeroUncounted ? { zeroUncounted: true } : {}),
-        ...(moved.length > 0
-          ? {
-              confirmMoved: moved
-                .filter(isTicked)
-                .map((l) => ({ lineId: l.id, currentQty: l.currentQty })),
-            }
-          : {}),
-      },
-      reactivityKeys: stocktakeAndStockKeys,
+    const saved = await post.run({
+      id: stocktake.id,
+      ...(zeroUncounted ? { zeroUncounted: true } : {}),
+      ...(moved.length > 0
+        ? {
+            confirmMoved: moved
+              .filter(isTicked)
+              .map((l) => ({ lineId: l.id, currentQty: l.currentQty })),
+          }
+        : {}),
     });
-    setSaving(false);
-    if (Exit.isSuccess(exit)) {
-      const changed = exit.value.lines.filter((l) => l.postedDelta !== null && l.postedDelta !== 0);
-      toast.success(`Stocktake ${stocktake.id} posted`, {
-        description: `${qty(changed.length)} stock ${changed.length === 1 ? "adjustment" : "adjustments"} made.`,
-      });
-      onClose();
-    } else {
-      setError(mutationErrorMessage(exit.cause));
-    }
+    if (!saved) return;
+    const changed = saved.value.lines.filter((l) => l.postedDelta !== null && l.postedDelta !== 0);
+    toast.success(`Stocktake ${stocktake.id} posted`, {
+      description: `${qty(changed.length)} stock ${changed.length === 1 ? "adjustment" : "adjustments"} made.`,
+    });
+    onClose();
   };
 
   return (
@@ -704,17 +642,18 @@ function PostDialog({
             now{showCosts ? `, worth ${money(stocktake.varianceValue)}` : ""}.
           </p>
           {uncounted > 0 && (
-            <div className="flex items-start gap-2">
-              <Checkbox
-                id="zero-uncounted"
-                checked={zeroUncounted}
-                onCheckedChange={(next) => setZeroUncounted(next === true)}
-              />
-              <Label htmlFor="zero-uncounted" className="leading-snug font-normal">
-                Count the {qty(uncounted)} uncounted {uncounted === 1 ? "line" : "lines"} as zero
-                (otherwise their stock is left as it is)
-              </Label>
-            </div>
+            <TickBox
+              className="items-start"
+              labelClassName="leading-snug"
+              checked={zeroUncounted}
+              onChange={setZeroUncounted}
+              label={
+                <>
+                  Count the {qty(uncounted)} uncounted {uncounted === 1 ? "line" : "lines"} as zero
+                  (otherwise their stock is left as it is)
+                </>
+              }
+            />
           )}
           {missed.length > 0 && (
             <div className="bg-warning-soft text-warning-ink rounded-lg px-3 py-2.5">
@@ -773,7 +712,7 @@ function PostDialog({
               </ul>
             </div>
           )}
-          <Refusal message={error} />
+          <Refusal message={post.error} />
         </div>
         <DialogButtons
           onCancel={onClose}
@@ -784,8 +723,8 @@ function PostDialog({
               Post {qty(stocktake.varianceLines + (zeroUncounted ? zeroed.length : 0))} adjustments
             </>
           }
-          disabled={saving || !moved.every(isTicked)}
-          onSave={() => void submit()}
+          disabled={post.busy || !moved.every(isTicked)}
+          onSave={submit}
         />
       </DialogContent>
     </Dialog>
@@ -848,15 +787,7 @@ function ShortList({ items }: { readonly items: ReadonlyArray<ReactNode> }) {
   );
 }
 
-function CancelDialog({
-  stocktake,
-  open,
-  onClose,
-}: {
-  readonly stocktake: StocktakeDetail;
-  readonly open: boolean;
-  readonly onClose: () => void;
-}) {
+function CancelDialog({ stocktake, open, onClose }: StocktakeDialogProps) {
   const cancel = useAtomSet(cancelStocktakeAtom, { mode: "promiseExit" });
   const navigate = useNavigate();
   return (

@@ -20,6 +20,7 @@ import { mutationErrorMessage, stockErrors } from "@/components/stock/rpc-errors
 import { inchesTo16ths } from "@/components/stock/trim-fields";
 import type { WarehouseUsePart } from "@/components/stock/warehouse-use-dialog";
 import { only, wide } from "@/components/tooling/columns";
+import { jobOrFree } from "@/components/tooling/pallet-columns";
 import { Button } from "@/components/ui/button";
 import { FieldDescription } from "@/components/ui/field";
 import { useAccess } from "@/lib/access";
@@ -99,12 +100,7 @@ function TrimPage() {
     },
     { header: "PO", cell: (l) => poRefText(l.poRef), sort: (l) => l.poRef },
     figures("Sheets", (l) => l.sheets),
-    column(
-      "Held for",
-      (l) => l.worksOrderNo,
-      (woNo) => (woNo === null ? "Free" : <JobLink woNo={woNo} />),
-      { priority: 2 },
-    ),
+    column("Held for", (l) => l.worksOrderNo, jobOrFree, { priority: 2 }),
     column("In trim since", (l) => l.receivedAt, formatDate, { priority: "phone" }),
     ...lastColumn<BoardLot>(
       canRack || canUse,
@@ -158,7 +154,7 @@ function TrimPage() {
     },
     figures("Sheets", (m) => m.quantity),
     { header: "PO", cell: (m) => poRefText(m.poRef), sort: (m) => m.poRef },
-    ...only<TrimMove>(
+    ...only<Column<TrimMove>>(
       can("costs.view"),
       figures("Written off", (m) => (m.source === "stock" ? m.writeOffValue : null), formatMoney),
     ),

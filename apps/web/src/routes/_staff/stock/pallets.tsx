@@ -1,6 +1,6 @@
 import { MAX_LOAD_TAGS, MAX_PALLET_MOVES, poRefText, type StockPallet } from "@rl-one/domain";
 import { createFileRoute, Link } from "@tanstack/react-router";
-import { ForkliftIcon, PrinterIcon, ScissorsIcon } from "lucide-react";
+import { ForkliftIcon, PrinterIcon } from "lucide-react";
 import { Fragment, useState } from "react";
 import { customerColumn } from "@/components/account-column";
 import { CustomerFilter } from "@/components/account-filter";
@@ -8,8 +8,7 @@ import { type Column, DataTable } from "@/components/data-table";
 import { csvColumnsOf } from "@/components/data-table/export-context";
 import { PickAllBox, PickBox, usePicked } from "@/components/email/picked";
 import { CheckboxFilter, FilterBar, SearchFilter, SelectFilter } from "@/components/filters";
-import { JobLink, PartLink } from "@/components/links";
-import { OneLine } from "@/components/one-line";
+import { PartLink } from "@/components/links";
 import { Page, Section } from "@/components/page";
 import { PagedView } from "@/components/paged-view";
 import { column, figures } from "@/components/setup/setup-parts";
@@ -21,20 +20,18 @@ import { palletMoveColumn, palletNumber } from "@/components/stock/pallet-column
 import { PartFilter } from "@/components/stock/part-filter";
 import { SplitPalletDialog, type SplitPalletTarget } from "@/components/stock/split-pallet-dialog";
 import { only, wide } from "@/components/tooling/columns";
+import {
+  hasLoadTag,
+  jobOrFree,
+  loadTagColumn,
+  referenceColumn,
+  splitColumn,
+} from "@/components/tooling/pallet-columns";
 import { Button } from "@/components/ui/button";
 import { useIsMobile } from "@/hooks/use-mobile";
 import { useAccess } from "@/lib/access";
 import { cents } from "@/lib/csv";
-import {
-  dateTime,
-  formatInteger,
-  label,
-  money,
-  price,
-  qty,
-  stockReference,
-  text,
-} from "@/lib/format";
+import { dateTime, formatInteger, label, money, price, qty, text } from "@/lib/format";
 import { pagedQuery } from "@/lib/paged-list";
 import { openedLater } from "@/lib/preloadable";
 import { boolean, literal, number, searchParams, string } from "@/lib/search-params";
@@ -90,12 +87,7 @@ const columns: ReadonlyArray<Column<StockPallet>> = [
   column("Location", (p) => p.locationCode),
   column("Warehouse", (p) => p.warehouseCode, text, { priority: 3 }),
   column("Type", (p) => p.palletTypeCode, text, { priority: 2 }),
-  {
-    header: "Reference",
-    cell: (p) => <OneLine>{stockReference(p.reference)}</OneLine>,
-    sort: (p) => p.reference,
-    priority: 2,
-  },
+  referenceColumn(2),
   {
     header: "PO",
     // Board is a lot of sheets from one PO; finished pallets carry none, so their list leaves it out.
@@ -109,11 +101,7 @@ const columns: ReadonlyArray<Column<StockPallet>> = [
     csv: (p) => cents(palletValue(p)),
     priority: 1,
   }),
-  column(
-    "Job",
-    (p) => p.worksOrderNo,
-    (woNo) => (woNo ? <JobLink woNo={woNo} /> : "Free"),
-  ),
+  column("Job", (p) => p.worksOrderNo, jobOrFree),
   column("Created", (p) => p.createdAt, dateTime, { priority: 2 }),
 ];
 
@@ -128,42 +116,9 @@ const positiveInt = (value: string) => {
   return Number.isInteger(n) && n > 0 ? n : undefined;
 };
 
-/** Load tag, on an open pallet's row: board is kept by the sheet and has none. */
-const hasLoadTag = (p: StockPallet) => p.partKind !== "board" && p.quantity > 0;
-
-const loadTagColumn: Column<StockPallet> = {
-  header: "",
-  keep: true,
-  cell: (p) =>
-    hasLoadTag(p) ? (
-      <LoadTagLink
-        palletIds={[p.id]}
-        label={`Load tag for pallet ${p.id}`}
-        size="sm"
-        variant="ghost"
-      />
-    ) : null,
-};
-
-/** Split, on an open finished pallet's row. */
-const splitColumn = (onSplit: (pallet: SplitPalletTarget) => void): Column<StockPallet> => ({
-  header: "",
-  keep: true,
-  cell: (p) =>
-    p.partKind === "finished" && p.quantity > 1 && p.closedAt === null ? (
-      <Button
-        size="sm"
-        variant="ghost"
-        aria-label={`Split pallet ${p.id}`}
-        onClick={() =>
-          onSplit({ id: p.id, partNo: p.partNo, quantity: p.quantity, jobNo: p.jobNo })
-        }
-      >
-        <ScissorsIcon />
-        Split
-      </Button>
-    ) : null,
-});
+/** What can be split: an open finished pallet. */
+const canSplit = (p: StockPallet) =>
+  p.partKind === "finished" && p.quantity > 1 && p.closedAt === null;
 
 /**
  * On a phone a pallet is one cell, what it is and where, with its buttons beside it: nothing is
@@ -190,7 +145,7 @@ const phoneColumns = (
           {p.partDescription}
         </span>
         <span className="block text-xs">
-          {p.worksOrderNo ? <JobLink woNo={p.worksOrderNo} /> : "Free"}
+          {jobOrFree(p.worksOrderNo)}
           {p.closedAt && <> · closed {dateTime(p.closedAt)}</>}
         </span>
       </span>
@@ -348,7 +303,7 @@ function FinishedStockPage() {
                   canCall("movePallet"),
                   palletMoveColumn((p) => setMoving([p])),
                 ),
-                ...only(canCall("splitPallet"), splitColumn(setSplitting)),
+                ...only(canCall("splitPallet"), splitColumn(setSplitting, canSplit)),
               ];
               return (
                 <>

@@ -14,7 +14,6 @@ import {
   PencilIcon,
   ReceiptTextIcon,
   RefreshCwIcon,
-  ScissorsIcon,
   SlidersHorizontalIcon,
   WarehouseIcon,
 } from "lucide-react";
@@ -23,13 +22,12 @@ import { CrumbLabel } from "@/components/app/breadcrumbs";
 import { type Column, DataTable } from "@/components/data-table";
 import { DetailList } from "@/components/detail-list";
 import { HistoryButton } from "@/components/history/history-sheet";
-import { CustomerLink, JobLink } from "@/components/links";
-import { OneLine } from "@/components/one-line";
+import { CustomerLink } from "@/components/links";
 import { Page, Section } from "@/components/page";
 import { DetailPageSkeleton, ErrorMessage, QueryView } from "@/components/query-view";
+import { column, figures, oneLine } from "@/components/setup/setup-parts";
 import { StatusBadge } from "@/components/status-badge";
 import { AdjustStockNotAllowed } from "@/components/stock/adjust-stock-action";
-import { LoadTagLink } from "@/components/stock/load-tag-link";
 import { categoryLabels, offersWarehouseUse } from "@/components/stock/model";
 import type { MovePalletTarget } from "@/components/stock/move-pallet-dialog";
 import { palletMoveColumn } from "@/components/stock/pallet-columns";
@@ -46,19 +44,16 @@ import {
   rollQuantityText,
 } from "@/components/stock/roll-figures";
 import type { SplitPalletTarget } from "@/components/stock/split-pallet-dialog";
+import { only, wide } from "@/components/tooling/columns";
+import {
+  jobOrFree,
+  loadTagColumn,
+  referenceColumn,
+  splitColumn,
+} from "@/components/tooling/pallet-columns";
 import { Button } from "@/components/ui/button";
 import { useAccess } from "@/lib/access";
-import {
-  dateTime,
-  formatDate,
-  formatInteger,
-  label,
-  money,
-  price,
-  qty,
-  stockReference,
-  text,
-} from "@/lib/format";
+import { dateTime, formatDate, formatInteger, label, money, price, qty, text } from "@/lib/format";
 import { openedLater } from "@/lib/preloadable";
 import { recordNo } from "@/lib/record-no";
 import { perWord, sheetSizeText } from "@/lib/units";
@@ -90,22 +85,25 @@ export const Route = createFileRoute("/_staff/stock/$partId")({ component: PartP
 
 /** What a roll weighs, in the four units staff use: tons, pounds, MSF and linear feet. */
 const rollColumns = (roll: RollSpec): ReadonlyArray<Column<StockPallet>> => {
-  const figures = (p: StockPallet) => rollFigures(p.quantity, roll.rollWidthIn, roll.lbPerMsf);
+  const of = (p: StockPallet) => rollFigures(p.quantity, roll.rollWidthIn, roll.lbPerMsf);
   return [
     {
       header: "Weight",
-      cell: (p) => formatTons(figures(p).tons),
+      cell: (p) => formatTons(of(p).tons),
       numeric: true,
       sort: (p) => p.quantity,
     },
     { header: "Pounds", cell: (p) => `${formatInteger(p.quantity)} lb`, numeric: true },
-    { header: "MSF", cell: (p) => formatMsf(figures(p).msf), numeric: true },
-    { header: "Linear ft", cell: (p) => formatLinFt(figures(p).linFt), numeric: true },
+    { header: "MSF", cell: (p) => formatMsf(of(p).msf), numeric: true },
+    { header: "Linear ft", cell: (p) => formatLinFt(of(p).linFt), numeric: true },
   ];
 };
 
 /** Each roll is a pallet. */
-const palletColumns = (roll: RollSpec | null): ReadonlyArray<Column<StockPallet>> => [
+const palletColumns = (
+  roll: RollSpec | null,
+  showCosts: boolean,
+): ReadonlyArray<Column<StockPallet>> => [
   {
     header: roll ? "Roll" : "Pallet",
     cell: (p) => (
@@ -116,163 +114,63 @@ const palletColumns = (roll: RollSpec | null): ReadonlyArray<Column<StockPallet>
     ),
     sort: (p) => p.id,
   },
-  { header: "Location", cell: (p) => text(p.locationCode), sort: (p) => p.locationCode },
-  {
-    header: "Warehouse",
-    cell: (p) => text(p.warehouseCode),
-    sort: (p) => p.warehouseCode,
-    priority: 3,
-  },
-  {
-    header: "Type",
-    cell: (p) => text(p.palletTypeCode),
-    sort: (p) => p.palletTypeCode,
-    priority: roll ? 3 : 1,
-  },
-  {
-    header: "Reference",
-    cell: (p) => <OneLine>{stockReference(p.reference)}</OneLine>,
-    sort: (p) => p.reference,
-    priority: 1,
-  },
-  ...(roll
-    ? rollColumns(roll)
-    : [
-        {
-          header: "Quantity",
-          cell: (p: StockPallet) => qty(p.quantity),
-          numeric: true,
-          sort: (p: StockPallet) => p.quantity,
-        },
-      ]),
-  { header: "Unit cost", cell: (p) => price(p.unitCost), numeric: true, sort: (p) => p.unitCost },
-  {
-    header: "Job",
-    cell: (p) => (p.worksOrderNo ? <JobLink woNo={p.worksOrderNo} /> : "Free"),
-    sort: (p) => p.worksOrderNo,
-  },
-  {
-    header: "Created",
-    cell: (p) => dateTime(p.createdAt),
-    sort: (p) => p.createdAt,
-    priority: 3,
-  },
+  column("Location", (p) => p.locationCode),
+  column("Warehouse", (p) => p.warehouseCode, text, { priority: 3 }),
+  column("Type", (p) => p.palletTypeCode, text, { priority: roll ? 3 : 1 }),
+  referenceColumn(1),
+  ...(roll ? rollColumns(roll) : [figures("Quantity", (p: StockPallet) => p.quantity)]),
+  ...only<Column<StockPallet>>(
+    showCosts,
+    figures("Unit cost", (p) => p.unitCost, price),
+  ),
+  column("Job", (p) => p.worksOrderNo, jobOrFree),
+  column("Created", (p) => p.createdAt, dateTime, { priority: 3 }),
 ];
 
 /**
  * Board is kept by the sheet: each row is the sheets left from one receipt, with the PO on its
  * load tag (docs/departures.md, "Board is tracked by the sheet, by PO"). No pallets or bins.
  */
-const lotColumns: ReadonlyArray<Column<StockPallet>> = [
+const lotColumns = (showCosts: boolean): ReadonlyArray<Column<StockPallet>> => [
   {
     header: "PO",
     cell: (p) => <span className="font-mono">{poRefText(p.poRef)}</span>,
     sort: (p) => p.poRef,
   },
-  { header: "Sheets", cell: (p) => qty(p.quantity), numeric: true, sort: (p) => p.quantity },
-  {
-    header: "Cost / sheet",
-    cell: (p) => price(p.unitCost),
-    numeric: true,
-    sort: (p) => p.unitCost,
-  },
-  {
-    header: "Held for",
-    cell: (p) => (p.worksOrderNo ? <JobLink woNo={p.worksOrderNo} /> : "Free"),
-    sort: (p) => p.worksOrderNo,
-  },
-  {
-    header: "Received",
-    cell: (p) => formatDate(p.createdAt),
-    sort: (p) => p.createdAt,
-  },
-];
-
-/** Load tag, on an open pallet's row: board is kept by the sheet and has none. */
-const loadTagColumn: Column<StockPallet> = {
-  header: "",
-  keep: true,
-  cell: (p) =>
-    p.partKind !== "board" && p.quantity > 0 ? (
-      <LoadTagLink
-        palletIds={[p.id]}
-        label={`Load tag for pallet ${p.id}`}
-        size="sm"
-        variant="ghost"
-      />
-    ) : null,
-};
-
-/** Split, on a finished pallet's row. */
-const splitColumn = (onSplit: (pallet: SplitPalletTarget) => void): Column<StockPallet> => ({
-  header: "",
-  keep: true,
-  cell: (p) => (
-    <Button
-      size="sm"
-      variant="ghost"
-      aria-label={`Split pallet ${p.id}`}
-      disabled={p.quantity <= 1}
-      onClick={() => onSplit({ id: p.id, partNo: p.partNo, quantity: p.quantity, jobNo: p.jobNo })}
-    >
-      <ScissorsIcon />
-      Split
-    </Button>
+  figures("Sheets", (p) => p.quantity),
+  ...only<Column<StockPallet>>(
+    showCosts,
+    figures("Cost / sheet", (p) => p.unitCost, price),
   ),
-});
+  column("Held for", (p) => p.worksOrderNo, jobOrFree),
+  column("Received", (p) => p.createdAt, formatDate),
+];
 
 const movementColumns: ReadonlyArray<Column<StockMovement>> = [
-  { header: "Date", cell: (m) => formatDate(m.movedOn), sort: (m) => m.movedOn },
-  {
-    header: "Keyed",
-    priority: 2,
-    cell: (m) => dateTime(m.occurredAt),
-    sort: (m) => m.occurredAt,
-  },
-  {
-    header: "Pallet",
-    cell: (m) => <span className="font-mono">{m.palletId}</span>,
-    sort: (m) => m.palletId,
-    priority: 3,
-  },
-  { header: "Type", cell: (m) => label(m.type), sort: (m) => label(m.type) },
-  {
-    header: "Reference",
-    cell: (m) => <OneLine>{stockReference(m.reference)}</OneLine>,
-    sort: (m) => m.reference,
-    priority: 1,
-  },
-  {
-    header: "Reason code",
-    cell: (m) => text(m.reasonCode),
-    sort: (m) => m.reasonCode,
-    priority: 3,
-  },
-  {
-    header: "Reason",
-    cell: (m) => <OneLine fill>{m.reasonText}</OneLine>,
-    sort: (m) => m.reasonText,
-    className: "w-full",
-  },
-  {
-    header: "By",
-    priority: 2,
-    cell: (m) => <OneLine>{m.createdByName}</OneLine>,
-    sort: (m) => m.createdByName,
-  },
-  {
-    header: "Adjustment",
-    cell: (m) => (m.quantityDelta > 0 ? `+${qty(m.quantityDelta)}` : qty(m.quantityDelta)),
-    numeric: true,
-    sort: (m) => m.quantityDelta,
-  },
-  {
-    header: "Stock on hand",
-    cell: (m) => qty(m.stockAfter),
-    numeric: true,
-    sort: (m) => m.stockAfter,
-  },
+  column("Date", (m) => m.movedOn, formatDate),
+  column("Keyed", (m) => m.occurredAt, dateTime, { priority: 2 }),
+  column(
+    "Pallet",
+    (m) => m.palletId,
+    (id) => <span className="font-mono">{id}</span>,
+    {
+      priority: 3,
+    },
+  ),
+  column("Type", (m) => label(m.type)),
+  referenceColumn(1),
+  column("Reason code", (m) => m.reasonCode, text, { priority: 3 }),
+  wide("Reason", (m) => m.reasonText),
+  column("By", (m) => m.createdByName, oneLine, { priority: 2 }),
+  figures(
+    "Adjustment",
+    (m) => m.quantityDelta,
+    (n) => (n > 0 ? `+${qty(n)}` : qty(n)),
+  ),
+  figures("Stock on hand", (m) => m.stockAfter),
 ];
+
+const textLink = "text-primary text-sm underline-offset-4 hover:underline";
 
 function PartPage() {
   const { partId } = Route.useParams();
@@ -311,7 +209,7 @@ function PartDetail({ id }: { id: number }) {
       }
     >
       {(part) => {
-        const roll = isRoll(part) ? part : null;
+        const roll = isRoll(part) && part;
         const amount = (value: number) =>
           roll && value !== 0 ? rollQuantityText(value, roll) : qty(value);
         const size = boardSize(part.partNo, part.deckle16ths, part.chop16ths);
@@ -347,9 +245,10 @@ function PartDetail({ id }: { id: number }) {
                   ["On order", amount(part.onOrder)],
                   ["Minimum", amount(part.minStock)],
                   ["Re-order level", amount(part.reorderLevel)],
-                  ...(part.kind === "finished"
-                    ? ([["Maximum", part.maxStock === null ? "—" : amount(part.maxStock)]] as const)
-                    : []),
+                  part.kind === "finished" && [
+                    "Maximum",
+                    part.maxStock === null ? "—" : amount(part.maxStock),
+                  ],
                 ]}
               />
             </Section>
@@ -358,23 +257,17 @@ function PartDetail({ id }: { id: number }) {
                 items={[
                   ["Customer", part.customerCode ? <CustomerLink code={part.customerCode} /> : "—"],
                   ["Grade", text(part.grade)],
-                  ...(roll
-                    ? ([
-                        ["Roll width", formatRollWidth(roll.rollWidthIn)],
-                        ["Basis weight", `${qty(roll.lbPerMsf)} lb / MSF`],
-                        ...(showCosts && part.sheetCost !== null
-                          ? ([
-                              [
-                                "Cost",
-                                `${money(part.sheetCost)} / lb · ${rollPriceText(
-                                  part.sheetCost * LB_PER_TON,
-                                  roll.lbPerMsf,
-                                )}`,
-                              ],
-                            ] as const)
-                          : []),
-                      ] as const)
-                    : []),
+                  roll && ["Roll width", formatRollWidth(roll.rollWidthIn)],
+                  roll && ["Basis weight", `${qty(roll.lbPerMsf)} lb / MSF`],
+                  roll &&
+                    showCosts &&
+                    part.sheetCost !== null && [
+                      "Cost",
+                      `${money(part.sheetCost)} / lb · ${rollPriceText(
+                        part.sheetCost * LB_PER_TON,
+                        roll.lbPerMsf,
+                      )}`,
+                    ],
                   [
                     "Sheet size",
                     part.deckle16ths != null && part.chop16ths != null
@@ -385,15 +278,11 @@ function PartDetail({ id }: { id: number }) {
                   ["Unit", perWord(part.unitCode)],
                   ["Type", categoryLabels[part.category]],
                   ["Used in our warehouse", part.warehouseUse ? "Yes" : "No"],
-                  ...(part.overrun > 0
-                    ? [
-                        [
-                          "Overrun",
-                          `${amount(part.overrun)} (a closed-out job's leftovers)`,
-                        ] as const,
-                      ]
-                    : []),
-                  ...(showCosts ? [["Sheet cost", money(part.sheetCost)] as const] : []),
+                  part.overrun > 0 && [
+                    "Overrun",
+                    `${amount(part.overrun)} (a closed-out job's leftovers)`,
+                  ],
+                  showCosts && ["Sheet cost", money(part.sheetCost)],
                   ["Added", dateTime(part.createdAt)],
                 ]}
               />
@@ -402,19 +291,14 @@ function PartDetail({ id }: { id: number }) {
               <Section
                 title="Sheets by PO"
                 actions={
-                  <Link
-                    to="/stock/board-trace"
-                    className="text-primary text-sm underline-offset-4 hover:underline"
-                  >
+                  <Link to="/stock/board-trace" className={textLink}>
                     Trace a board PO
                   </Link>
                 }
               >
                 <DataTable
                   rows={part.pallets}
-                  columns={
-                    showCosts ? lotColumns : lotColumns.filter((c) => c.header !== "Cost / sheet")
-                  }
+                  columns={lotColumns(showCosts)}
                   rowKey={(p) => p.id}
                   empty="No sheets in stock."
                 />
@@ -423,11 +307,7 @@ function PartDetail({ id }: { id: number }) {
               <Section
                 title="Open pallets"
                 actions={
-                  <Link
-                    to="/stock/pallets"
-                    search={{ part: part.id }}
-                    className="text-primary text-sm underline-offset-4 hover:underline"
-                  >
+                  <Link to="/stock/pallets" search={{ part: part.id }} className={textLink}>
                     All pallets of this part
                   </Link>
                 }
@@ -435,14 +315,13 @@ function PartDetail({ id }: { id: number }) {
                 <DataTable
                   rows={part.pallets}
                   columns={[
-                    ...(showCosts
-                      ? palletColumns(roll)
-                      : palletColumns(roll).filter((c) => c.header !== "Unit cost")),
+                    ...palletColumns(roll || null, showCosts),
                     loadTagColumn,
-                    ...(canCall("movePallet") ? [palletMoveColumn(setMoving)] : []),
-                    ...(part.kind === "finished" && canCall("splitPallet")
-                      ? [splitColumn(setSplitting)]
-                      : []),
+                    ...only(canCall("movePallet"), palletMoveColumn(setMoving)),
+                    ...only(
+                      part.kind === "finished" && canCall("splitPallet"),
+                      splitColumn(setSplitting),
+                    ),
                   ]}
                   rowKey={(p) => p.id}
                   empty="No stock on pallets."
@@ -461,11 +340,7 @@ function PartDetail({ id }: { id: number }) {
             <Section
               title="Recent movements"
               actions={
-                <Link
-                  to="/stock/movements"
-                  search={{ part: part.id }}
-                  className="text-primary text-sm underline-offset-4 hover:underline"
-                >
+                <Link to="/stock/movements" search={{ part: part.id }} className={textLink}>
                   Full stock audit
                 </Link>
               }

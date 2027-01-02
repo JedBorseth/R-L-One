@@ -78,7 +78,7 @@ const columnsFor = (showCosts: boolean): ReadonlyArray<Column<Stocktake>> => [
     ],
   },
   figures("Variances", (s) => s.varianceLines),
-  ...only<Stocktake>(
+  ...only<Column<Stocktake>>(
     showCosts,
     figures("Variance value", (s) => s.varianceValue, money, { priority: "phone" }),
   ),

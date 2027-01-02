@@ -3,7 +3,6 @@ import { stockMovementTypes } from "@rl-one/domain/literals";
 import { createFileRoute } from "@tanstack/react-router";
 import { type Column, DataTable } from "@/components/data-table";
 import { DateFilter, FilterBar, SelectFilter } from "@/components/filters";
-import { OneLine } from "@/components/one-line";
 import { Page, Section } from "@/components/page";
 import { PagedView } from "@/components/paged-view";
 import { PeriodFilter } from "@/components/period-filter";
@@ -12,9 +11,10 @@ import { AdjustStockAction } from "@/components/stock/adjust-stock-action";
 import { PartFilter } from "@/components/stock/part-filter";
 import { SheetPartLink } from "@/components/stock/sheet-part-link";
 import { wide } from "@/components/tooling/columns";
+import { referenceColumn } from "@/components/tooling/pallet-columns";
 import { useAccess } from "@/lib/access";
 import { cents } from "@/lib/csv";
-import { date, dateTime, label, money, price, qty, stockReference, text } from "@/lib/format";
+import { date, dateTime, label, money, price, qty, text } from "@/lib/format";
 import { pagedQuery } from "@/lib/paged-list";
 import { boolean, day, literal, number, searchParams } from "@/lib/search-params";
 
@@ -46,12 +46,7 @@ const columns: ReadonlyArray<Column<StockMovement>> = [
   column("Location", (m) => m.locationCode ?? ""),
   column("Type", (m) => label(m.type), oneLine),
   column("Unit cost", (m) => m.unitCost, price, { numeric: true, priority: 3 }),
-  {
-    header: "Reference",
-    cell: (m) => <OneLine>{stockReference(m.reference)}</OneLine>,
-    sort: (m) => m.reference,
-    priority: 2,
-  },
+  referenceColumn(2),
   column("Reason code", (m) => m.reasonCode, text, { priority: 3 }),
   wide("Reason", (m) => m.reasonText),
   column("By", (m) => m.createdByName, oneLine),

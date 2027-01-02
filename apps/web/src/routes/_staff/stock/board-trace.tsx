@@ -17,6 +17,7 @@ import { OneLine } from "@/components/one-line";
 import { QueryView } from "@/components/query-view";
 import { column, figures, oneLine } from "@/components/setup/setup-parts";
 import { wide } from "@/components/tooling/columns";
+import { jobOrFree } from "@/components/tooling/pallet-columns";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { dateTime, formatDate, qty, text } from "@/lib/format";
@@ -114,11 +115,7 @@ const stockColumns: ReadonlyArray<Column<BoardLot>> = [
     numeric: true,
     sort: (l) => l.sheets,
   },
-  column(
-    "Held for",
-    (l) => l.worksOrderNo,
-    (woNo) => (woNo === null ? "Free" : <JobLink woNo={woNo} />),
-  ),
+  column("Held for", (l) => l.worksOrderNo, jobOrFree),
   column("Received", (l) => l.receivedAt, formatDate),
 ];
 

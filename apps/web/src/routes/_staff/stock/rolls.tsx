@@ -27,6 +27,7 @@ import {
 } from "@/components/setup/setup-parts";
 import { formatLinFt, formatRollWidth, formatTons } from "@/components/stock/roll-figures";
 import { some, wide } from "@/components/tooling/columns";
+import { jobOrFree } from "@/components/tooling/pallet-columns";
 import { Button } from "@/components/ui/button";
 import { useAccess } from "@/lib/access";
 import { date, formatInteger, formatPercent, text } from "@/lib/format";
@@ -200,12 +201,7 @@ function RollStockPage() {
       sort: (r) => (r.poRef === null ? null : Number(r.poRef)),
       priority: 3,
     },
-    column(
-      "Job",
-      (r) => r.worksOrderNo,
-      (woNo) => (woNo === null ? "Free" : <JobLink woNo={woNo} />),
-      { priority: 3 },
-    ),
+    column("Job", (r) => r.worksOrderNo, jobOrFree, { priority: 3 }),
     ...lastColumn<RollOnHand>(
       canIssue,
       (r) => (
