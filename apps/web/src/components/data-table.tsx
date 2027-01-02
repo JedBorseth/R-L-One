@@ -1,5 +1,6 @@
 import { ChevronDownIcon, ChevronRightIcon } from "lucide-react";
 import { Fragment, type ReactNode, useContext, useEffect, useMemo, useRef, useState } from "react";
+import { cellText } from "@/components/data-table/cell-text";
 import { csvColumnsOf, ListRows } from "@/components/data-table/export-context";
 import { ExportRowsButton } from "@/components/data-table/export-csv-button";
 import {
@@ -438,7 +439,7 @@ export function DataTable<T>({
                             column.className,
                           )}
                         >
-                          {column.cell(row)}
+                          {cellText(column.cell(row))}
                         </td>
                       ))}
                     </tr>

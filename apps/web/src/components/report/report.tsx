@@ -1,5 +1,6 @@
 import { DownloadIcon } from "lucide-react";
 import { Fragment, type ReactNode, useMemo, useRef } from "react";
+import { cellText } from "@/components/data-table/cell-text";
 import {
   actedOn,
   type FitPriority,
@@ -302,7 +303,7 @@ export function ReportTable<T>({
                           column.className,
                         )}
                       >
-                        {column.cell ? column.cell(row) : show(column, column.value(row))}
+                        {cellText(column.cell ? column.cell(row) : show(column, column.value(row)))}
                       </TableCell>
                     ))}
                   </TableRow>

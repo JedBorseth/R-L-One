@@ -10,7 +10,14 @@ import {
   markRows,
 } from "@/components/data-table/facts";
 import { fewRows } from "@/components/data-table/few-rows";
-import { LINES, needsOf, type Said, SHARES, shareRoom, squeezeInto } from "@/components/data-table/whole-text";
+import {
+  LINES,
+  needsOf,
+  type Said,
+  SHARES,
+  shareRoom,
+  squeezeInto,
+} from "@/components/data-table/whole-text";
 import { useIsMobile } from "@/hooks/use-mobile";
 
 /**
@@ -403,8 +410,8 @@ const linesRule = (cells: string, lines: number): Rule => ({
 
 /** What is never on two lines: what is read whole (`WHOLE`), and each part of an order's reference. */
 const UNBROKEN = `:is(${WHOLE},[data-ref]>*,svg)`;
-/** The texts of a cell that are cut by themselves (`OneLine`, a name); without one, the cell is. */
-const TEXT = `:is(.truncate,${NAME}):not(${UNBROKEN},${UNBROKEN} *)`;
+/** The texts of a cell that are cut by themselves (`OneLine`, a name, `cellText`). */
+const TEXT = `:is(.truncate,[data-text],${NAME}):not(${UNBROKEN},${UNBROKEN} *)`;
 
 /** CSS that gives the text in `cells` up to `LINES` lines, in a column no narrower than `width`. */
 const openRule = (cells: string, width: number): Rule => {
@@ -797,11 +804,17 @@ const cutter = (box: HTMLElement, wraps: () => boolean) => {
         if (!shares) continue;
         lay(shares);
         opened = fitsIn(box);
-        if (opened && localStorage.getItem("fit-debug")) console.log("OPENED", room, JSON.stringify(shares));
-        if (opened) return true;
+        if (opened && localStorage.getItem("fit-debug"))
+          console.log("OPENED", room, JSON.stringify(shares));
+        if (opened) {
+          box.setAttribute("data-fit-lines", "");
+          return true;
+        }
       }
-      if (localStorage.getItem("fit-debug")) console.log("NOT OPENED", room, JSON.stringify(needed(0.5)), JSON.stringify(taken));
+      if (localStorage.getItem("fit-debug"))
+        console.log("NOT OPENED", room, JSON.stringify(needed(0.5)), JSON.stringify(taken));
       opened = false;
+      box.removeAttribute("data-fit-lines");
       width = Number.NaN;
       draw(was);
       return false;
@@ -949,6 +962,7 @@ const MARKS = [
   "data-fit-plain",
   "data-fit-asides",
   "data-fit-two",
+  "data-fit-lines",
   "data-fit-scrolls",
 ];
 

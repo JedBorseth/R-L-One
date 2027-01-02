@@ -2,6 +2,7 @@
 
 import type * as React from "react";
 import { useRef } from "react";
+import { cellText } from "@/components/data-table/cell-text";
 import { useFitText } from "@/components/data-table/fit";
 import { cn } from "@/lib/utils";
 
@@ -70,7 +71,7 @@ function TableHead({ className, ...props }: React.ComponentProps<"th">) {
   );
 }
 
-function TableCell({ className, ...props }: React.ComponentProps<"td">) {
+function TableCell({ className, children, ...props }: React.ComponentProps<"td">) {
   return (
     <td
       data-slot="table-cell"
@@ -79,7 +80,9 @@ function TableCell({ className, ...props }: React.ComponentProps<"td">) {
         className,
       )}
       {...props}
-    />
+    >
+      {cellText(children)}
+    </td>
   );
 }
 
