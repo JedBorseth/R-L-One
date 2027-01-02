@@ -85,7 +85,8 @@ A dialog a click opens is fetched once its page has drawn: `const SplitDialog = 
 (`lib/preloadable.tsx`), and used like any component. So a dialog lives in a file of its own, and nothing the page draws
 first imports that file: a small helper both need goes in a light one. Keep it that way, and do the same where a page still
 pulls in a large dialog. Not in driver mode (`routes/_staff/driver.tsx` and what it reaches): it works without a signal and
-may fetch nothing later. What is on the page at first is never fetched late.
+may fetch nothing later. What is on the page at first is never fetched late. Nor is what a scan opens (`useTakesScans`): the next scan comes
+at once, and would find nothing there.
 
 ```tsx
 // before                                                    // after
