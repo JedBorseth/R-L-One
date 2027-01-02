@@ -1,6 +1,6 @@
 import { businessDaysFromToday } from "./dates.ts";
 import { expect, test } from "./fixtures.ts";
-import { tabIsOpen } from "./office-helpers.ts";
+import { orderEntered, tabIsOpen } from "./office-helpers.ts";
 import { chooseCustomer } from "./pickers.ts";
 import { addStock, approvedItem, closeWith, orderItem, taxedCustomer } from "./records.ts";
 import { fillIn, openDialog, openPage, pickAction, press, rowWith, says } from "./screen.ts";
@@ -91,9 +91,7 @@ test("sells the house account's stock items to any customer, with their stock as
   // The buyer's first order of it takes the quoted break, not the other customer's price.
   await expect(line).toContainText("Quoted break of 1,000");
   await press(page, "Enter order");
-  const heading = page.getByRole("heading", { level: 1, name: /Order \d+ entered/ });
-  await expect(heading).toBeVisible();
-  const orderNo = Number(/\d+/.exec((await heading.textContent()) ?? "")?.[0]);
+  const orderNo = await orderEntered(page);
 
   // The item's order history says who ordered each line, and what each paid.
   await page.setViewportSize({ width: 1920, height: 900 });

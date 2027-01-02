@@ -1,7 +1,7 @@
+import { openCustomers } from "./customer-helpers.ts";
 import { expect, test } from "./fixtures.ts";
-import { openManualInvoice } from "./invoice-helpers.ts";
-import { testCode } from "./print-helpers.ts";
-import { newTaxCode } from "./records.ts";
+import { manualInvoice, openManualInvoice } from "./invoice-helpers.ts";
+import { taxedCustomer } from "./records.ts";
 import { openDialog, press, rowWith } from "./screen.ts";
 
 /** What every form and list shares, tried on one screen of each kind. */
@@ -9,8 +9,7 @@ import { openDialog, press, rowWith } from "./screen.ts";
 test("a dialog asks before it throws away typing, and closes at once with none", async ({
   page,
 }) => {
-  await page.goto("/customers");
-  await expect(page.getByRole("table").or(page.getByText("No customers yet"))).toBeVisible();
+  await openCustomers(page);
   const dialog = await openDialog(page, "New customer", "New customer");
   const name = dialog.getByLabel("Name", { exact: true });
   await name.fill("ZZ Half typed");
@@ -30,13 +29,8 @@ test("a date box takes a two-digit year, and list search ignores spaces around a
   page,
   rpc,
 }) => {
-  const code = testCode();
-  const tax = await newTaxCode(rpc, 0);
-  await rpc.createCustomer({ code, name: `ZZ Forms ${code}`, taxCode: tax.code });
-  const invoice = await rpc.createManualInvoice({
-    customerCode: code,
-    lines: [{ description: "ZZ boxes", quantity: 1, price: 1, costPrice: 1 }],
-  });
+  const { code } = await taxedCustomer(rpc, "ZZ Forms", { ratePct: 0 });
+  const invoice = await manualInvoice(rpc, code);
 
   await page.goto("/invoices");
   await expect(page.getByRole("table")).toBeVisible();

@@ -31,6 +31,13 @@ async function deployOver(page: Page, forGood?: RegExp) {
   return () => reloads;
 }
 
+/** The menu loads once the browser is idle, and with it the page has all it needs. */
+async function menuLoaded(page: Page) {
+  const { input } = await openCommandMenu(page);
+  await page.keyboard.press("Escape");
+  await expect(input).toBeHidden();
+}
+
 async function newSupplier(page: Page) {
   const { menu, input } = await openCommandMenu(page);
   await input.fill("New supplier");
@@ -39,10 +46,7 @@ async function newSupplier(page: Page) {
 
 test("a screen the old build no longer has opens after one reload", async ({ page }) => {
   await openPage(page, "/customers", "Customers");
-  // The menu loads once the browser is idle, and with it the page has all it needs.
-  const { input } = await openCommandMenu(page);
-  await page.keyboard.press("Escape");
-  await expect(input).toBeHidden();
+  await menuLoaded(page);
 
   const reloads = await deployOver(page);
   await sidebar(page).getByRole("link", { name: "Delivery schedule" }).click();
@@ -53,9 +57,7 @@ test("a screen the old build no longer has opens after one reload", async ({ pag
 
 test("a form the old build no longer has reloads the page once, then says so", async ({ page }) => {
   await page.goto("/customers");
-  const { input } = await openCommandMenu(page);
-  await page.keyboard.press("Escape");
-  await expect(input).toBeHidden();
+  await menuLoaded(page);
 
   const reloads = await deployOver(page, /\/supplier-form-/);
   const reloaded = page.waitForEvent("load");
@@ -77,9 +79,7 @@ test("typed work stays when a form over it is missing", async ({ page, rpc }) =>
   await page.goto(`/orders/new?customer=${code}`);
   const instructions = page.getByLabel("Special instructions");
   await expect(instructions).toBeVisible();
-  const { input } = await openCommandMenu(page);
-  await page.keyboard.press("Escape");
-  await expect(input).toBeHidden();
+  await menuLoaded(page);
   await instructions.fill("ZZ typed, not saved");
 
   const reloads = await deployOver(page);

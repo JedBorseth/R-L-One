@@ -2,12 +2,11 @@ import { expect, test } from "./fixtures.ts";
 import { loaded, openLoaded } from "./office-helpers.ts";
 import { testCode } from "./quotes-helpers.ts";
 import { closeWith } from "./records.ts";
-import { fillIn, openDialog, press, rowWith, says } from "./screen.ts";
+import { fillIn, openDialog, openPage, press, rowWith, says } from "./screen.ts";
 
 test("adds a flute and changes it", async ({ page }) => {
   const code = testCode(6);
-  await page.goto("/setup/flutes");
-  await expect(page.getByRole("heading", { level: 1 })).toHaveText("Flutes");
+  await openPage(page, "/setup/flutes", "Flutes");
   await loaded(page);
 
   const dialog = await openDialog(page, "New flute");

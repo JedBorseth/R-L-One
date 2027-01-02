@@ -172,6 +172,13 @@ export async function signedInAs(browser: Browser, email: string, roles: Readonl
   return page;
 }
 
+/** The number of the order just entered, from the page that says so. */
+export async function orderEntered(page: Page) {
+  const heading = page.getByRole("heading", { level: 1, name: /Order \d+ entered/ });
+  await expect(heading).toBeVisible();
+  return Number(/\d+/.exec((await heading.textContent()) ?? "")?.[0]);
+}
+
 /** Opens a new manual invoice for a customer, from the invoices page. */
 export async function invoiceFor(page: Page, customerCode: string) {
   await page.goto("/invoices");

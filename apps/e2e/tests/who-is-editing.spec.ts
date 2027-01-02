@@ -19,9 +19,7 @@ test("shows who else is editing a record until they stop", async ({ page, rpc, p
   const customer = await newCustomer(rpc);
   const path = `/customers/${customer.code}`;
   const sales = await pageAs(["sales"]);
-  for (const each of [page, sales]) {
-    await openPage(each, path, customer.name);
-  }
+  for (const each of [page, sales]) await openPage(each, path, customer.name);
 
   // Looking, or opening the form without changing anything, is not editing.
   const theirs = await openEdit(sales, customer.name);

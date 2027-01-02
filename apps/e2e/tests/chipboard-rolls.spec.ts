@@ -96,7 +96,7 @@ test("raises a roll PO for stock from purchasing", async ({ page, rpc }) => {
   const dialog = await openDialog(page, "New roll PO", "New roll PO");
   await expect(dialog).toBeVisible();
   await pick(page, "Supplier", `${supplier.name} (${supplier.code})`);
-  await choose(page, "Roll on line 1", new RegExp(escapeRegExp(roll.partNo)));
+  await choose(page, "Roll on line 1", roll.partNo);
   await fillIn(dialog, { "Quantity on line 1": "2", "Price per ton on line 1": "800" });
   // 2 t = 4,000 lb = 40 MSF at 100 lb/MSF; 40,000 ft² off a 42" (3.5 ft) roll = 11,429 lin ft.
   await expect(

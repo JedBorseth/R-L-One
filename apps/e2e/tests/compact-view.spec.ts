@@ -1,7 +1,7 @@
 import type { Page } from "@playwright/test";
 import { signIn } from "./auth.ts";
 import { openCommandMenu } from "./command-menu.ts";
-import { expect, rpcOf, test } from "./fixtures.ts";
+import { expect, rpcOf, SIGNED_OUT, test } from "./fixtures.ts";
 import { newCustomer } from "./quotes-helpers.ts";
 
 /**
@@ -9,7 +9,7 @@ import { newCustomer } from "./quotes-helpers.ts";
  * rows get shorter, the choice holds after a reload, and the shop-floor
  * screen ignores it. Made-up ZZ data only.
  */
-test.use({ storageState: { cookies: [], origins: [] }, viewport: { width: 1440, height: 900 } });
+test.use({ storageState: SIGNED_OUT, viewport: { width: 1440, height: 900 } });
 
 /** A user of this test's own, so nobody else's screens change under them. Starts roomy. */
 const signInFresh = async (page: Page, who: string) => {

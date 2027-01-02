@@ -1,9 +1,13 @@
+import type { Page } from "@playwright/test";
 import { expect, test } from "./fixtures.ts";
 import { pressUntil } from "./office-helpers.ts";
 import { newJob } from "./print-helpers.ts";
 import { fillIn, openPage, press } from "./screen.ts";
 
 test.describe.configure({ timeout: 120_000 });
+
+const openAdjust = (page: Page) =>
+  pressUntil(page, "Adjust stock", page.getByRole("dialog", { name: "Adjust stock", exact: true }));
 
 /**
  * Adjust stock is on every stock screen, not only the stock list and a part's page (Trello
@@ -21,13 +25,7 @@ test("every stock screen opens Adjust stock", async ({ page }) => {
   ] as const) {
     await test.step(path, async () => {
       await openPage(page, path, heading);
-      const button = page.getByRole("button", { name: "Adjust stock" });
-      const form = page.getByRole("dialog", { name: "Adjust stock", exact: true });
-      // The page is server-rendered: retry until the click lands after hydration.
-      await expect(async () => {
-        await button.click();
-        await expect(form).toBeVisible({ timeout: 2_000 });
-      }).toPass({ timeout: 30_000 });
+      const form = await openAdjust(page);
       await expect(form.getByText("Corrects the stock on a pallet.")).toBeVisible();
       await page.keyboard.press("Escape");
       await expect(form).toBeHidden();
@@ -42,11 +40,7 @@ test("a part with a long description doesn't widen Adjust stock", async ({ page,
   await rpc.bookToStock({ woNo, quantity: 100 });
   await page.setViewportSize({ width: 1440, height: 900 });
   await page.goto("/stock/pallets");
-  const form = await pressUntil(
-    page,
-    "Adjust stock",
-    page.getByRole("dialog", { name: "Adjust stock", exact: true }),
-  );
+  const form = await openAdjust(page);
   await form.getByRole("combobox", { name: "Part" }).click();
   await page.getByPlaceholder("Search part no. or description…").fill(specNo);
   await page.getByRole("option").filter({ hasText: specNo }).first().click();

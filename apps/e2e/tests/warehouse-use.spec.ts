@@ -1,6 +1,6 @@
-import { expect, type Rpc, test } from "./fixtures.ts";
+import { expect, test } from "./fixtures.ts";
 import { tabIsOpen } from "./office-helpers.ts";
-import { CARTON, closeWith, customerNamed, orderItem, priceAndApprove } from "./records.ts";
+import { addStock, approvedItem, closeWith, customerNamed, orderItem } from "./records.ts";
 import { fillIn, isRefused, openDialog, openPage, rowWith, says } from "./screen.ts";
 
 // The stock list loads several RPCs; a cold dev server can take a while.
@@ -12,29 +12,16 @@ test.describe.configure({ timeout: 120_000 });
  * the warehouse uses are marked on the part and listed together.
  */
 
-/** A ZZ customer's finished part with 100 free in stock. */
-async function boxInStock(rpc: Rpc) {
-  const code = await customerNamed(rpc, "ZZ Warehouse");
-  const spec = await rpc.createSpec({
-    customerCode: code,
-    description: "ZZ warehouse packing carton",
-    ...CARTON,
-  });
-  await priceAndApprove(rpc, spec.specNo, [{ quantity: 100, priceEach: 1.5 }]);
-  const created = await orderItem(rpc, spec.specNo, 100, { orderType: "sales_only", dueIn: 10 });
-  await rpc.adjustStock({
-    partId: created.line.partId,
-    quantityDelta: 100,
-    reasonText: "ZZ e2e warehouse stock",
-  });
-  return { partId: created.line.partId, partNo: created.line.partNo };
-}
-
 test("takes stock the warehouse used out as warehouse use, and lists the parts it uses", async ({
   page,
   rpc,
 }) => {
-  const { partId, partNo } = await boxInStock(rpc);
+  // A customer's finished part with 100 free in stock: the order is for goods, and raises no job.
+  const code = await customerNamed(rpc, "ZZ Warehouse");
+  const specNo = await approvedItem(rpc, code, "ZZ warehouse packing carton");
+  const { line } = await orderItem(rpc, specNo, 100, { orderType: "sales_only" });
+  const { partId, partNo } = line;
+  await addStock(rpc, partId, 100);
 
   await page.goto(`/stock/${partId}`);
   await expect(page.getByRole("button", { name: "Edit part" })).toBeVisible();

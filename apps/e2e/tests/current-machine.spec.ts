@@ -1,5 +1,6 @@
 import { businessDaysFromToday } from "./dates.ts";
 import { expect, type Rpc, test } from "./fixtures.ts";
+import { firstStep } from "./jobs.ts";
 import { createTestMachine, newJob } from "./print-helpers.ts";
 import { choose, rowWith } from "./screen.ts";
 
@@ -15,10 +16,7 @@ async function twoStepJob(rpc: Rpc) {
   const { woNo, machineCode: first } = await newJob(rpc);
   const second = await createTestMachine(rpc, { description: "ZZ second step" });
   await rpc.addJobOperation({ woNo, seq: 20, machineCode: second });
-  const job = await rpc.getWorksOrder({ woNo });
-  const firstOp = job.operations.find((o) => o.machineCode === first);
-  if (!firstOp) throw new Error("the job has no first step");
-  return { woNo, first, second, firstOperationId: firstOp.id };
+  return { woNo, first, second, firstOperationId: (await firstStep(rpc, woNo)).id };
 }
 
 test("the production list and plan show and filter on each job's current machine", async ({
@@ -26,17 +24,17 @@ test("the production list and plan show and filter on each job's current machine
   rpc,
 }) => {
   const job = await twoStepJob(rpc);
-  const rowOf = (woNo: number) => rowWith(page, String(woNo));
+  const row = rowWith(page, String(job.woNo));
 
   // Not started yet: its first step's machine is the current one.
   await page.goto(`/production?q=${job.woNo}`);
   await expect(page.getByRole("columnheader", { name: "Current machine" })).toBeVisible();
-  await expect(rowOf(job.woNo)).toContainText(job.first);
-  await expect(rowOf(job.woNo)).not.toContainText(job.second);
+  await expect(row).toContainText(job.first);
+  await expect(row).not.toContainText(job.second);
 
   await page.goto(`/production?machine=${job.first}`);
   await expect(page.getByRole("combobox", { name: "Current machine" })).toContainText(job.first);
-  await expect(rowOf(job.woNo)).toBeVisible();
+  await expect(row).toBeVisible();
   await page.goto(`/production?machine=${job.second}`);
   await expect(page.getByText("No jobs match")).toBeVisible();
   await choose(page, "Current machine", "Any current machine");

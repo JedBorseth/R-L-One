@@ -45,13 +45,14 @@ test("an operator asks for sheets and the forklift delivers them", async ({
 
   // One tap, and when it is needed: the job gives the rest.
   const request_ = job.getByRole("region", { name: "Forklift" });
+  const requests = request_.getByRole("list", { name: "Requests" });
   const dialog = await openDialog(request_, "Request sheets", "Request sheets", {
     timeout: 30_000,
   });
   await says(dialog, "525 sheets", "30″ × 60″");
   await press(dialog, "Need now");
   await expect(dialog).toHaveCount(0);
-  await expect(request_.getByRole("list", { name: "Requests" })).toContainText("Requested");
+  await expect(requests).toContainText("Requested");
 
   // The forklift sees it without a refresh: the machine, job, sheet size and quantity.
   const card = forklift.getByRole("listitem", { name: `Request from ${machineCode}` });
@@ -60,10 +61,10 @@ test("an operator asks for sheets and the forklift delivers them", async ({
   await expect(card).toContainText("On the way");
 
   // The operator sees who has it, then that it is delivered.
-  await expect(request_.getByRole("list", { name: "Requests" })).toContainText("On the way");
+  await expect(requests).toContainText("On the way");
   await press(card, "Delivered");
   await expect(card).toContainText("Delivered");
-  await expect(request_.getByRole("list", { name: "Requests" })).toContainText("Delivered");
+  await expect(requests).toContainText("Delivered");
 
   // Turn it off again, so other tests see the machine as they left it.
   await rpc.setSheetRequestsOn({ machineCode, on: false });

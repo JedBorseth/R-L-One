@@ -1,4 +1,5 @@
 import { STAFF_STATE, signIn, TEST_EMAIL } from "./auth.ts";
+import { openCustomers } from "./customer-helpers.ts";
 import { expect, SIGNED_OUT, test } from "./fixtures.ts";
 import { sidebar } from "./office-helpers.ts";
 
@@ -38,11 +39,7 @@ test.describe("signed out", () => {
 test("shows who is signed in", async ({ page }) => {
   // Its own session: this test is outside the block that uses the shared one.
   await signIn(page.request);
-  await page.goto("/customers");
-  // The customer list renders in the browser only: once it shows, React has hydrated.
-  await expect(
-    page.getByRole("table").or(page.getByText("No customers yet")).first(),
-  ).toBeVisible();
+  await openCustomers(page);
 
   // Who is signed in lives in the sidebar's user menu.
   await expect(page.getByTestId("signed-in-as")).toHaveText(TEST_EMAIL);
@@ -50,10 +47,7 @@ test("shows who is signed in", async ({ page }) => {
 
 test("redirects to sign-in when a cached session expires on an RPC", async ({ page }) => {
   await signIn(page.request);
-  await page.goto("/customers");
-  await expect(
-    page.getByRole("table").or(page.getByText("No customers yet")).first(),
-  ).toBeVisible();
+  await openCustomers(page);
 
   // Drop session cookies in the background without clicking Sign out, then navigate client-side.
   await page.context().clearCookies();

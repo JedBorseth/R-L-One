@@ -1,5 +1,5 @@
 import { expect, test } from "./fixtures.ts";
-import { chooseInvoiceCustomer, openManualInvoice } from "./invoice-helpers.ts";
+import { invoiceFor } from "./office-helpers.ts";
 import { closeWith, customerNamed } from "./records.ts";
 import { fillIn, openDialog } from "./screen.ts";
 
@@ -17,11 +17,7 @@ test("adds a delivery address from the manual invoice, and invoices to it", asyn
     addressLines: ["1 Test Lane"],
     postcode: "Z0Z 0Z0",
   });
-  await page.goto("/invoices");
-  await expect(page.getByRole("table")).toBeVisible();
-  await openManualInvoice(page);
-  const dialog = page.getByRole("dialog", { name: "New manual invoice" });
-  await chooseInvoiceCustomer(page, dialog, code);
+  const dialog = await invoiceFor(page, code);
 
   // The customer has no delivery address yet: one is added from here.
   const deliveredTo = dialog.getByRole("combobox", { name: "Delivered to" });

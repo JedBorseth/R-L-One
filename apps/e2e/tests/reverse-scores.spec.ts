@@ -17,7 +17,7 @@ test("marks an item's reverse scores and warns when a machine takes fewer revers
   });
   const code = await customerNamed(rpc, "ZZ Reverse");
   // Four cross score lines along a 63 7/8" blank.
-  const spec = await rpc.createSpec({
+  const { specNo } = await rpc.createSpec({
     customerCode: code,
     description: "ZZ reverse carton",
     ...CARTON,
@@ -25,9 +25,9 @@ test("marks an item's reverse scores and warns when a machine takes fewer revers
     blankLength16ths: 1022,
     crossScores16ths: [26, 203, 296, 203, 294],
   });
-  await rpc.setSpecQtyBreaks({ specNo: spec.specNo, breaks: [{ quantity: 100, priceEach: 1.5 }] });
+  await rpc.setSpecQtyBreaks({ specNo, breaks: [{ quantity: 100, priceEach: 1.5 }] });
 
-  await page.goto(`/specs/${spec.specNo}`);
+  await page.goto(`/specs/${specNo}`);
   const sheet = await openDialog(page, "Edit", undefined, { exact: true });
   const reverse = sheet.getByRole("group", { name: "Reverse scores" });
   await expect(reverse.getByRole("checkbox")).toHaveCount(4);
@@ -36,8 +36,8 @@ test("marks an item's reverse scores and warns when a machine takes fewer revers
   await closeWith(sheet, "Save");
   await expect(page.getByTestId("reverse-scores")).toHaveText("Reverse scores: lines 1, 3");
 
-  await rpc.setSpecStatus({ specNo: spec.specNo, status: "approved" });
-  const { woNo } = await orderItem(rpc, spec.specNo, 1000, { price: 1.5, dueIn: 15 });
+  await rpc.setSpecStatus({ specNo, status: "approved" });
+  const { woNo } = await orderItem(rpc, specNo, 1000, { price: 1.5, dueIn: 15 });
   await rpc.addJobOperation({ woNo, seq: 10, machineCode: machine });
 
   await page.goto(`/production/${woNo}`);

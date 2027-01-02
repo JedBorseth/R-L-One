@@ -1,16 +1,14 @@
 import { expect, test } from "./fixtures.ts";
 import { downloadPdf, pdfSaying, squashed } from "./pdf-text.ts";
-import { millBoard, testCode } from "./print-helpers.ts";
-import { closeWith, orderItem, priceAndApprove } from "./records.ts";
+import { millBoard } from "./print-helpers.ts";
+import { closeWith, customerNamed, orderItem, priceAndApprove } from "./records.ts";
 import { fillIn, linksTo, openDialog, press } from "./screen.ts";
 
 test("an old partition says it has no pieces, and is completed on its item page", async ({
   page,
   rpc,
 }) => {
-  const code = testCode();
-  const name = `ZZ Gaps ${code}`;
-  await rpc.createCustomer({ code, name });
+  const code = await customerNamed(rpc, "ZZ Gaps");
   // One cell's size, and cells counted as the number out.
   const { specNo } = await rpc.createSpec({
     customerCode: code,
@@ -36,8 +34,8 @@ test("an old partition says it has no pieces, and is completed on its item page"
   await expect(missing).toContainText("no pieces on file");
   await linksTo(missing, "Complete the item", new RegExp(`/specs/${specNo}`));
 
-  const { line } = await orderItem(rpc, specNo, 1500, { price: 1.5, dueIn: 10 });
-  await page.goto(`/production/${line.worksOrderNo}/print`);
+  const { woNo } = await orderItem(rpc, specNo, 1500, { price: 1.5 });
+  await page.goto(`/production/${woNo}/print`);
   const before = squashed((await downloadPdf(page)).text);
   expect(before).toContain(squashed("This partition has no pieces on file"));
   // 1,500 at "35 out" would be 43 sheets of nothing it is made of.
@@ -57,7 +55,7 @@ test("an old partition says it has no pieces, and is completed on its item page"
   await expect(pieces.getByRole("row", { name: /Short pieces/ })).toContainText("8 × 9″");
   await expect(page.getByRole("button", { name: "Edit pieces" })).toBeVisible();
 
-  await page.goto(`/production/${line.worksOrderNo}/print`);
+  await page.goto(`/production/${woNo}/print`);
   // 40" × 24" takes five 8" strips 24" long: two partitions' long and short pieces.
   const after = await pdfSaying(page, "750");
   expect(squashed(after.text)).not.toContain(squashed("no pieces on file"));

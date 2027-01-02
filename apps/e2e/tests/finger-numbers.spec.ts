@@ -1,6 +1,6 @@
 import type { Locator } from "@playwright/test";
 import { expect, test } from "./fixtures.ts";
-import { supplierNamed } from "./office-helpers.ts";
+import { sundryPo } from "./office-helpers.ts";
 
 /**
  * A number typed with a finger on an office page (docs/ui.md, "A finger in a box for a number or a
@@ -23,11 +23,11 @@ test("a finger's first tap on a count marks it, a later one puts the cursor, and
   page,
   rpc,
 }) => {
-  const supplierCode = await supplierNamed(rpc, "ZZ Mill");
-  const { poNo } = await rpc.createPurchaseOrder({
-    type: "sundry",
-    supplierCode,
-    lines: [{ description: "ZZ e2e widgets", quantity: 1000, unitCode: "EAC", price: 1 }],
+  const { poNo } = await sundryPo(rpc, "ZZ Mill", {
+    description: "ZZ e2e widgets",
+    quantity: 1000,
+    unitCode: "EAC",
+    price: 1,
   });
   await page.goto(`/purchasing/${poNo}`);
   await page.getByRole("button", { name: "Receive goods" }).tap({ timeout: 30_000 });

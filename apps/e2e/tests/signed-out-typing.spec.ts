@@ -2,6 +2,7 @@ import type { Locator, Page } from "@playwright/test";
 import { signIn } from "./auth.ts";
 import { businessDaysFromToday } from "./dates.ts";
 import { expect, test } from "./fixtures.ts";
+import { orderEntered } from "./office-helpers.ts";
 import { newJob } from "./print-helpers.ts";
 import { newQuote, openQuote, openQuoteTab } from "./quotes-helpers.ts";
 import { fillIn, press } from "./screen.ts";
@@ -56,9 +57,7 @@ test("an order being entered is saved once its person signs in again", async ({ 
 
   await pressSignedOut(page, page.getByRole("button", { name: "Enter order" }));
 
-  const heading = page.getByRole("heading", { level: 1, name: /Order \d+ entered/ });
-  await expect(heading).toBeVisible();
-  const orderNo = Number(/\d+/.exec((await heading.textContent()) ?? "")?.[0]);
+  const orderNo = await orderEntered(page);
   expect(await rpc.getSalesOrder({ orderNo })).toMatchObject({
     customerPo: "ZZPO-SIGNED-OUT",
     lines: [{ quantity: 500 }],

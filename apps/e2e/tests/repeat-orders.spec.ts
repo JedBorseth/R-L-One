@@ -1,6 +1,7 @@
 import type { Page } from "@playwright/test";
 import { businessDaysFromToday } from "./dates.ts";
 import { expect, test } from "./fixtures.ts";
+import { orderEntered } from "./office-helpers.ts";
 import { downloadPdf } from "./pdf-text.ts";
 import { approvedItem, closeWith, taxedCustomer } from "./records.ts";
 import { choose, contains, openDialog, pickAction, press, rowWith } from "./screen.ts";
@@ -58,9 +59,7 @@ test("repeats two of an order's lines, one to a ship-to of its own", async ({ pa
   await page.getByLabel("Customer PO").fill("ZZPO-AGAIN");
   await press(page, "Enter order");
 
-  const heading = page.getByRole("heading", { level: 1, name: /Order \d+ entered/ });
-  await expect(heading).toBeVisible();
-  const orderNo = Number(/\d+/.exec((await heading.textContent()) ?? "")?.[0]);
+  const orderNo = await orderEntered(page);
   const order = await rpc.getSalesOrder({ orderNo });
   expect(
     order.lines.map((l) => [l.quantity, l.price, l.shipTo?.deliveryAddressId ?? null]),
