@@ -1,6 +1,5 @@
 import { useAtomSet, useAtomValue } from "@effect/atom-react";
 import { type FloorJob, ProductionTimer, type ReferenceCode, type TimerKind } from "@rl-one/domain";
-import * as Cause from "effect/Cause";
 import * as Exit from "effect/Exit";
 import {
   CirclePauseIcon,
@@ -37,6 +36,7 @@ import { formatClock, lastKnown, serverNow, timerClock, useTimerClock } from "./
 import { longClock } from "./long-clock";
 import { minutesText, runPace, setupPace } from "./pace";
 import { BookedHours, Rail, RailButtons, wideButton } from "./rail";
+import { refusedAs } from "./refused-as";
 import type { Said } from "./said";
 import {
   AddCountDialog,
@@ -49,18 +49,6 @@ import {
   StopRunDialog,
 } from "./timer-dialogs";
 import { Alert, bigButton, ControlButton, FloorDialog } from "./touch";
-
-/** What kind of no the server answered with; nothing when it may not have answered. */
-export const refusalTag = (exit: Exit.Failure<unknown, unknown>) => {
-  const failure = Cause.squash(exit.cause);
-  return typeof failure === "object" && failure !== null && "_tag" in failure
-    ? String(failure._tag)
-    : "";
-};
-
-/** The server refused: nothing was booked. Anything else may have gone through. */
-const wasRefused = (exit: Exit.Failure<unknown, unknown>) =>
-  ["InvalidState", "ValidationFailed", "NotFound"].includes(refusalTag(exit));
 
 /** A timer can be thrown away on the tablet for this long; after that the office does it. */
 const MISTAKE_SECONDS = 300;
@@ -281,7 +269,8 @@ export function RunningRail({
     });
     setBusy(false);
     if (Exit.isFailure(exit)) {
-      setUnanswered(!wasRefused(exit));
+      // Refused, nothing was booked. Anything else may have gone through.
+      setUnanswered(!refusedAs(exit, "InvalidState", "ValidationFailed", "NotFound"));
       setError(describeFailure(exit));
       return;
     }

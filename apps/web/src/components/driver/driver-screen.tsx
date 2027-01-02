@@ -152,6 +152,7 @@ const REFUSALS = new Set(["NotFound", "InvalidState", "ValidationFailed", "Forbi
 
 /** The size of what a driver presses. */
 const big = { size: "lg", className: "h-12" } as const;
+const bigAcross = { size: "lg", className: "col-span-2 h-12" } as const;
 
 /** Maps to `place` and a call to `phone`, each when there is one. */
 function FindAndCall({ place, phone }: { readonly place: MapStop | null; readonly phone: string }) {
@@ -289,10 +290,7 @@ const waitingText = (d: Pick<QueuedDelivery, "outcome" | "receiverName" | "note"
       : `Signed by ${d.receiverName}`;
 
 /**
- * The driver's phone (docs/transport.md, "Driver mode"): today's stops in order, after those of
- * a trip still out from an earlier day, with
- * navigate, call and the call-ahead tick, and the delivery screen: who received it, how it
- * went, a signature, a photo and where the phone was. Signed deliveries wait on the phone
+ * The driver's phone (docs/transport.md, "Driver mode"). Signed deliveries wait on the phone
  * until they are sent, so a dead spot never loses one.
  */
 export function DriverScreen({
@@ -418,31 +416,25 @@ export function DriverScreen({
     if (stopParam !== undefined) onStopChange(undefined);
   }, []);
   // After a delivery, the next stop is the next one on the same trip, then any other.
-  const doneTrip = screen.kind === "done" ? screen.trip.tripNo : null;
+  const just = screen.kind === "done" ? screen : null;
+  const justTrip = just?.trip.tripNo;
+  // The one the office just refused is not the next.
   const toDo = stops.filter(
-    (x) =>
-      !isDone(x.trip, x.stop) &&
-      // The one the office just refused is not the next.
-      !(
-        screen.kind === "done" &&
-        x.trip.tripNo === doneTrip &&
-        x.stop.despatchNo === screen.stop.despatchNo
-      ),
+    ({ trip, stop }) =>
+      !isDone(trip, stop) &&
+      !(trip.tripNo === justTrip && stop.despatchNo === just?.stop.despatchNo),
   );
-  const next = toDo.find((x) => x.trip.tripNo === doneTrip) ?? toDo[0];
+  const next = toDo.find((x) => x.trip.tripNo === justTrip) ?? toDo[0];
   // A collection stop that comes before that next drop on the trip just delivered.
-  const doneRows = screen.kind === "done" ? tripRows(screen.trip) : [];
-  const doneAt = doneRows.findIndex(
-    (r) =>
-      r.kind === "stop" && screen.kind === "done" && r.stop.despatchNo === screen.stop.despatchNo,
+  const justRows = just ? tripRows(just.trip) : [];
+  const justAt = justRows.findIndex(
+    (r) => r.kind === "stop" && r.stop.despatchNo === just?.stop.despatchNo,
   );
-  const upcoming = doneRows
-    .slice(doneAt + 1)
-    .find((r) =>
-      r.kind === "stop"
-        ? screen.kind === "done" && !isDone(screen.trip, r.stop)
-        : !pickupDone(r.pickup),
-    );
+  const upcoming =
+    just &&
+    justRows
+      .slice(justAt + 1)
+      .find((r) => (r.kind === "stop" ? !isDone(just.trip, r.stop) : !pickupDone(r.pickup)));
   const nextPickup = upcoming?.kind === "pickup" ? upcoming.pickup : undefined;
 
   // The stop whose form is open, as the office has it now: it may have moved since.
@@ -954,8 +946,7 @@ function TripStops({
                 <div className="grid grid-cols-2 gap-2">
                   <FindAndCall place={mapStop(stop)} phone={stop.deliverTo.phone} />
                   <Button
-                    size="lg"
-                    className="col-span-2 h-12"
+                    {...bigAcross}
                     aria-label={`Deliver to ${name}`}
                     onClick={() => onDeliver(trip, stop)}
                   >
@@ -963,8 +954,7 @@ function TripStops({
                   </Button>
                   <Button
                     variant="ghost"
-                    size="lg"
-                    className="col-span-2 h-12"
+                    {...bigAcross}
                     aria-label={`Not delivered to ${name}`}
                     onClick={() => setFailing(stop)}
                   >
@@ -1062,11 +1052,7 @@ function StopOutcome({
   );
 }
 
-/**
- * A collection trip on the driver's phone (PCKm031): each supplier's pick-ups in order, with
- * navigate and call, and a Collected button the driver presses once the goods are on the
- * truck. Pressing it needs signal: the office sees it at once.
- */
+/** A collection trip on the driver's phone (PCKm031). */
 function CollectionStops({
   trip,
   day,
@@ -1090,9 +1076,8 @@ function CollectionStops({
 }
 
 /**
- * A stop among a trip's drops that is not one: a supplier to collect from, line by line as on a
- * collection trip (docs/transport.md, "Collection stops"), or a quick stop, something to pick up
- * or drop off that is not an order ("Board stops"). Like a collection, Done needs signal.
+ * A supplier to collect from, or a quick stop (docs/transport.md). Done needs signal: the office
+ * sees it at once.
  */
 function PickupStop({
   tripNo,
@@ -1168,8 +1153,7 @@ function PickupStop({
         <div className="grid grid-cols-2 gap-2">
           {findAndCall}
           <Button
-            size="lg"
-            className="col-span-2 h-12"
+            {...bigAcross}
             aria-label={`Done: ${stop.description}`}
             disabled={mark.busy || offline}
             onClick={() => markDone(true)}
@@ -1182,11 +1166,7 @@ function PickupStop({
   );
 }
 
-/**
- * The lines to pick up, each with Collected (all the trip was to collect), Collected only
- * part, and Not collected after all: `confirmCollection`, on a collection trip or at a
- * delivery trip's collection stop alike. `atStop` leaves out the supplier, shown once above.
- */
+/** The lines to pick up. `atStop` leaves out the supplier, shown once above. */
 function CollectionLines({
   tripNo,
   collections,
@@ -1272,8 +1252,7 @@ function CollectionLines({
                   />
                 )}
                 <Button
-                  size="lg"
-                  className="col-span-2 h-12"
+                  {...bigAcross}
                   aria-label={`Collected from ${c.supplierName}, ${po}`}
                   disabled={locked}
                   onClick={() => void toggle(c, true)}

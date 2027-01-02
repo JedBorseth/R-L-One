@@ -47,11 +47,8 @@ export function JobButton({
 }
 
 /**
- * Printing from the job screen (Trello cards 102 and 103). A press opens the page and its print
- * window at once, with the tablet's printer named to pick: a web page can't pick it itself.
- *
- * The first print of a job sheet releases the job to the floor, which only planning may do
- * (Trello card 89): an operator reprints a released job, which changes nothing on it.
+ * The tablet's printer is named to pick, as a web page can't pick it itself. The first print of a
+ * job sheet releases the job, which only planning may do: an operator reprints a released job.
  */
 export function PrintJobSheetButton({ job }: { readonly job: FloorJob }) {
   const navigate = useNavigate();

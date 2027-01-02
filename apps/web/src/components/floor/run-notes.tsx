@@ -3,6 +3,7 @@ import type { ItemRunNote } from "@rl-one/domain";
 import * as Exit from "effect/Exit";
 import { NotebookPenIcon, PencilIcon, PlusIcon, Trash2Icon } from "lucide-react";
 import { useMemo, useState } from "react";
+import { submits } from "@/components/dialog-parts";
 import { describeFailure } from "@/components/production/status";
 import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
@@ -19,26 +20,22 @@ import {
 import { lastKnown } from "./live";
 import { Alert, bigButton, card, FloorDialog } from "./touch";
 
-/**
- * Notes for next time (Trello card 102): what came up on this item that the next run should
- * know, saved on the item for this machine or for every machine. This machine's and the whole
- * item's show first; other machines' are a press away. Who wrote a note, or the office, puts it
- * right or removes it. A change to the box itself (a size, a score) is the office's to make on
- * the item: say so in a note and tell them.
- */
-export function RunNotes({
-  specNo,
-  machineCode,
-  woNo,
-  operatorCode,
-}: {
+/** What a note is about, and who writes it. */
+interface NoteAbout {
   readonly specNo: string;
   /** The machine the step runs on. */
   readonly machineCode: string;
   readonly woNo: number;
   /** The operator picked on the tablet, for a note from an account linked to none. */
   readonly operatorCode: string | null;
-}) {
+}
+
+/**
+ * Notes for the next run of this item, on this machine or every machine. Who wrote one, or the
+ * office, changes it.
+ */
+export function RunNotes(about: NoteAbout) {
+  const { specNo, machineCode } = about;
   const atom = useMemo(() => itemRunNotesQuery(specNo), [specNo]);
   const notes = lastKnown(useAtomValue(atom))?.value ?? [];
   const { canCall } = useAccess();
@@ -83,11 +80,8 @@ export function RunNotes({
         ))}
       {writing !== null && (
         <NoteDialog
+          {...about}
           note={writing === "new" ? null : writing}
-          specNo={specNo}
-          machineCode={machineCode}
-          woNo={woNo}
-          operatorCode={operatorCode}
           onClose={() => setWriting(null)}
         />
       )}
@@ -145,26 +139,19 @@ function NoteDialog({
   woNo,
   operatorCode,
   onClose,
-}: {
-  readonly note: ItemRunNote | null;
-  readonly specNo: string;
-  readonly machineCode: string;
-  readonly woNo: number;
-  readonly operatorCode: string | null;
-  readonly onClose: () => void;
-}) {
+}: NoteAbout & { readonly note: ItemRunNote | null; readonly onClose: () => void }) {
   const add = useAtomSet(addItemRunNoteAtom, { mode: "promiseExit" });
   const update = useAtomSet(updateItemRunNoteAtom, { mode: "promiseExit" });
   const remove = useAtomSet(deleteItemRunNoteAtom, { mode: "promiseExit" });
   const [text, setText] = useState(note?.note ?? "");
-  const [everyMachine, setEveryMachine] = useState(note ? note.machineCode === null : false);
+  const [everyMachine, setEveryMachine] = useState(note?.machineCode === null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const keys = [itemRunNotesKey];
-  const run = async (call: () => Promise<Exit.Exit<unknown, unknown>>) => {
+  const reactivityKeys = [itemRunNotesKey];
+  const run = async (answer: Promise<Exit.Exit<unknown, unknown>>) => {
     setBusy(true);
     setError(null);
-    const exit = await call();
+    const exit = await answer;
     setBusy(false);
     if (Exit.isFailure(exit)) setError(describeFailure(exit));
     else onClose();
@@ -179,24 +166,23 @@ function NoteDialog({
     >
       <form
         className="space-y-4"
-        onSubmit={(event) => {
-          event.preventDefault();
+        onSubmit={submits(() => {
           if (trimmed === "" || busy) return;
-          void run(() =>
+          void run(
             note
-              ? update({ payload: { id: note.id, note: trimmed }, reactivityKeys: keys })
+              ? update({ payload: { id: note.id, note: trimmed }, reactivityKeys })
               : add({
                   payload: {
                     specNo,
                     note: trimmed,
                     woNo,
-                    ...(everyMachine ? {} : { machineCode }),
-                    ...(operatorCode ? { operatorCode } : {}),
+                    ...(!everyMachine && { machineCode }),
+                    ...(operatorCode && { operatorCode }),
                   },
-                  reactivityKeys: keys,
+                  reactivityKeys,
                 }),
           );
-        }}
+        })}
       >
         <Textarea
           aria-label="Note"
@@ -236,9 +222,7 @@ function NoteDialog({
               variant="destructive"
               className={bigButton}
               disabled={busy}
-              onClick={() =>
-                void run(() => remove({ payload: { id: note.id }, reactivityKeys: keys }))
-              }
+              onClick={() => void run(remove({ payload: { id: note.id }, reactivityKeys }))}
             >
               <Trash2Icon />
               Remove

@@ -6,11 +6,7 @@ import { Label } from "@/components/ui/label";
 import { qty } from "@/lib/format";
 import { cn } from "@/lib/utils";
 
-/**
- * What is counted at the door (docs/transport.md, "Quantities and empty pallets"): how many of
- * each line arrived when a load is short, and the empty pallets handed back. In driver mode, on
- * the office's Record delivery and when a record is changed.
- */
+/** What is counted at the door (docs/transport.md, "Quantities and empty pallets"). */
 
 /** An empty pallet size that can be counted. */
 export interface PalletSizeChoice {

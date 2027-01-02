@@ -45,11 +45,8 @@ const OTHER_TRIPS = [
 ] as const;
 
 /**
- * Request sheets (Trello card 1mJYpwWj): one tap asks the forklift driver for the job's next
- * load, now or in 15 or 30 minutes, with the sheet size, grade and quantity taken from the job.
- * A later step asks for the work of the machine before instead. Shows each request's status
- * (Requested, On the way, Delivered) and lets the operator cancel it. Nothing shows while the
- * line is not switched on for requests (Setup › Machines), so the tablet is unchanged.
+ * Asks the forklift driver for the job's next load; a later step asks for the work of the machine
+ * before. Nothing shows while the line is not switched on for requests (Setup › Machines).
  */
 export function RequestSheetsButton({ job }: { readonly job: FloorJob }) {
   const { canCall } = useAccess();

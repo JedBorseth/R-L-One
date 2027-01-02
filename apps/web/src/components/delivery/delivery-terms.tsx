@@ -96,9 +96,8 @@ const windowOptions: ReadonlyArray<[WindowKind, string]> = [
 ];
 
 /**
- * The delivery method, window, freight terms and call-ahead, bound to a form field holding a
- * `DeliveryTermsDraft`: `<form.AppField name="delivery">{() => <DeliveryTermsField />}`.
- * `dense` puts the call-ahead tick beside the window, two to a row on a phone too.
+ * For a form field holding a `DeliveryTermsDraft`. `dense` puts the call-ahead tick beside the
+ * window, two to a row on a phone too.
  */
 export function DeliveryTermsField({ dense = false }: { readonly dense?: boolean }) {
   const field = useFieldContext<DeliveryTermsDraft>();

@@ -109,8 +109,7 @@ const useQuantities = (timer: ProductionTimer, job: FloorJob | null) => {
     why,
     setWhy: (code: string | null) => setGiven({ typed, why: code }),
     /**
-     * False the first time a quantity that looks wrong is sent, and until a count past what is
-     * possible has its reason.
+     * False the first time a quantity looks wrong, and until an impossible count has its reason.
      */
     check: () => {
       if (doubt !== null && confirmed !== typed) {
@@ -162,10 +161,7 @@ function LeaveOrBook({
   );
 }
 
-/**
- * Asks for good and scrap beside a keypad, with the counts people actually book one press away:
- * what is left of the job, and one more full pallet.
- */
+/** Good and scrap beside a keypad, with the counts people book most one press away. */
 function CountForm({
   timer,
   job,
@@ -264,10 +260,7 @@ function CountForm({
   );
 }
 
-/**
- * What a run can still make: what is planned less the good and the scrap booked, as the job
- * shows it, or less when the step before is finished and sent fewer.
- */
+/** What is planned less what is booked, or less when the step before finished with fewer. */
 const toCount = (timer: ProductionTimer, job: FloorJob | null, sheet: JobSheet | undefined) => {
   const left = job?.remainingQty ?? Math.max(0, timer.plannedQty - timer.bookedQty);
   const came = job === null ? null : shortArrival(job, sheet ?? null);
@@ -389,9 +382,8 @@ const typedMinutes = (hours: string, minutes: string): number | null => {
 };
 
 /**
- * Asked when a clock that looks forgotten is stopped (`longClock`), before anything is booked:
- * the time it is about to book, to accept or to put right. Longer than a shift is hardly ever
- * right, so then nothing is filled in: the time is typed, or the clock's picked on purpose.
+ * Asked when a clock that looks forgotten is stopped (`longClock`). Longer than a shift is hardly
+ * ever right, so then nothing is filled in.
  */
 export function ClockTimeDialog({
   timer,
@@ -614,10 +606,7 @@ function ReasonButtons<T extends string>({
   );
 }
 
-/**
- * Starting downtime: one press on the reason. From a run it can take the count so far first;
- * left out, everything is counted when the run stops.
- */
+/** Starting downtime: one press on the reason, from a run with the count so far or without it. */
 export function DowntimeDialog({
   reported = false,
   ended = false,
@@ -725,10 +714,7 @@ function RunQuestion({ title, description, pressed, next, children, ...question 
 
 const nameButton = cn(bigButton, "h-auto min-h-16 px-3 py-2 whitespace-normal");
 
-/**
- * Shift change (one press on the name): the time so far is booked to who ran it, and the clock
- * carries on under who takes over.
- */
+/** Shift change: the time so far is booked to who ran it, and the clock carries on. */
 export function HandOverDialog({
   operators,
   ended = false,
@@ -820,10 +806,7 @@ export function HelpersDialog({
   );
 }
 
-/**
- * Pausing: a reason (optional) pauses the clock, which waits on the machine to be resumed.
- * Stop for now instead frees the machine and keeps the time for the job, unbooked.
- */
+/** Pausing keeps the clock on the machine; Stop for now frees it and keeps the time, unbooked. */
 export function PauseDialog({
   timer,
   onPause,

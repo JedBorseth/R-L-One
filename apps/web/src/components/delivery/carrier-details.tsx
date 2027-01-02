@@ -6,10 +6,7 @@ import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { numberTyped } from "@/lib/number-typed";
 
-/**
- * What a carrier's BOL asks for beside the delivery terms (docs/transport.md, "Carrier BOLs"):
- * its PRO number, who it bills, the freight class and the declared value. All optional.
- */
+/** What a carrier's BOL asks for beside the delivery terms (docs/transport.md, "Carrier BOLs"). */
 export interface CarrierDraft {
   readonly proNumber: string;
   readonly freightBillTo: string;

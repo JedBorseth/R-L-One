@@ -28,10 +28,7 @@ export const finishedStep = (
   };
 };
 
-/**
- * A job with nothing to run on this machine: print the tags for the pallets it made, book its
- * stock and print its labels.
- */
+/** A job with nothing to run here: its pallets' tags, its stock and its labels. */
 export function FinishedJob({
   woNo,
   reason,

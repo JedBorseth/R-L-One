@@ -24,8 +24,8 @@ import { afterKey, type KeypadKey } from "@/lib/keypad-keys";
 import { cn } from "@/lib/utils";
 
 /**
- * Pieces sized for a thumb in a glove: nothing here is under 48 px tall, and a press shows at
- * once (`active:`), since a finger hides the hover a mouse would see.
+ * Sized for a thumb in a glove: at least 48 px tall, and a press shows at once (`active:`), since a
+ * finger hides the hover.
  */
 
 const press = "transition-[scale,background-color,opacity] active:scale-[0.98]";
@@ -106,10 +106,7 @@ export const Flag = ({ className, ...props }: ComponentProps<typeof StatusBadge>
   />
 );
 
-/**
- * One of the office's dialogs opened on the tablet: its fields, buttons and words at the
- * tablet's sizes, and its Save and Cancel kept in sight while the rest scrolls.
- */
+/** One of the office's dialogs at the tablet's sizes, its Save and Cancel kept in sight. */
 export const touchDialog = cn(
   "touch-manipulation text-base sm:max-w-3xl",
   "[&_.text-xs]:text-base [&_.text-sm]:text-base [&_[data-slot=dialog-title]]:text-2xl",

@@ -32,10 +32,7 @@ import { deliveryRecordKeys, recordDeliveryWithoutTripMutation } from "@/rpc/tri
 import { countLines, type PalletSizeChoice } from "./delivery-counts";
 import { OutcomeFields, readOutcome, receiverLabel, useOutcome } from "./delivery-record-dialogs";
 
-/**
- * What became of a BOL that went on none of our trips (docs/transport.md, "Recording a delivery
- * from the office"): a carrier delivered it, or the customer picked it up and signs on screen.
- */
+/** For a BOL on none of our trips (docs/transport.md, "Recording a delivery from the office"). */
 
 interface Props {
   readonly despatch: DespatchDetail;

@@ -37,9 +37,8 @@ import { minutesText } from "./pace";
 import { bigButton, card, pressCard } from "./touch";
 
 /**
- * The machine's work: what is running, what to run now, and the next two weeks. The operator
- * can put today's jobs in their own order (Trello card 102): sheets not in yet, or work that
- * doesn't need a sharp blade before the blade is changed. Other days are planning's.
+ * The machine's work. The operator orders today's jobs (sheets not in yet, a blade to change);
+ * other days are planning's.
  */
 export function JobQueue({
   machine,
@@ -230,10 +229,7 @@ function JobList({
 
 export const jobsText = (count: number) => `${count} ${count === 1 ? "job" : "jobs"}`;
 
-/**
- * Which of the line's machines a job runs on (the Jumbo's small, medium or large); null on a
- * machine on its own.
- */
+/** Which of the line's machines a job runs on; null on a machine on its own. */
 export const lineSize = (machine: FloorMachine) => (job: FloorJob) =>
   machine.machines.length > 1
     ? (machine.machines.find((m) => m.code === job.machineCode) ?? {
@@ -255,10 +251,7 @@ export const workLeft = (jobs: ReadonlyArray<FloorJob>) => ({
   untimed: jobs.filter((j) => j.remainingQty > 0 && minutesLeft(j) === null).length,
 });
 
-/**
- * "about 1 h 31 min", with the jobs that time leaves out: "about 1 h 31 min + 3 jobs with no
- * time set". Empty when there is no work.
- */
+/** "about 1 h 31 min + 3 jobs with no time set"; empty when there is no work. */
 export const workTimeText = ({ minutes, untimed }: ReturnType<typeof workLeft>): string => {
   const jobs = `${jobsText(untimed)} with no time set`;
   if (minutes <= 0) return untimed > 0 ? jobs : "";
@@ -433,8 +426,8 @@ function JobCard({
 }
 
 /**
- * Today's jobs in the order the operator wants them: drag a job by its handle, or press its
- * arrows (easier in gloves); "Last" sends it to the end. Nothing changes until Save.
+ * Today's jobs to put in order by dragging or, easier in gloves, by arrows. Nothing changes until
+ * Save.
  */
 function ArrangeList({
   jobs,

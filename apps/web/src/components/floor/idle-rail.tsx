@@ -110,9 +110,7 @@ export function IdleRail({
             Job <span className="font-mono">{job.woNo}</span>
             {!blocked && waits && `. ${stepWaits(waits)} You can still start it.`}
           </p>
-          {!blocked && (
-            <BookingWarningNote job={job} what="start" who={bookingWho} className="mt-2" />
-          )}
+          {!blocked && <BookingWarningNote job={job} what="start" who={bookingWho} />}
           {!blocked && warnings.length > 0 && (
             <ul data-testid="start-warnings" className="mt-2 space-y-1.5">
               {warnings.map((w) => (

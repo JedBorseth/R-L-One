@@ -38,8 +38,8 @@ import {
 } from "./delivery-counts";
 
 /**
- * What became of a BOL, recorded or put right (docs/transport.md, "Not delivered" and "Changing
- * a delivery"): on the driver's phone, on a trip and on the BOL. Sized for a phone first.
+ * What became of a BOL, recorded or put right (docs/transport.md, "Not delivered" and "Changing a
+ * delivery"). Sized for a phone first.
  */
 
 /** Whose name is asked for: nobody receives a load they refuse. */

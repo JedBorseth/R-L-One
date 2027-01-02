@@ -5,10 +5,7 @@ import { byDay, dayHeading, jobsText, workLeft, workTimeText } from "./job-queue
 import { minutesText } from "./pace";
 import { card } from "./touch";
 
-/**
- * What the machine has booked today, by every operator and the office: how much was made and
- * where the time went.
- */
+/** What the machine has booked today, by every operator and the office. */
 export function TodayCard({ machine }: { readonly machine: FloorMachine }) {
   const { output } = machine;
   const hours = output.setupHours + output.runHours + output.downHours;

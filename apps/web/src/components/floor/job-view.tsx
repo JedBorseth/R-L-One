@@ -47,10 +47,7 @@ import { startProblems } from "./start-checks";
 import { AllJobsButton, bigButton, card, FloorDialog, pressCard } from "./touch";
 import { ZoomPane } from "./zoom";
 
-/**
- * Everything on the job sheet that the machine is set up from, most needed first (Trello card
- * 102). What `floorMachine` already knows shows at once; the rest follows.
- */
+/** The job sheet on screen. What `floorMachine` already knows shows at once; the rest follows. */
 export function JobView({
   job,
   today,
@@ -328,10 +325,7 @@ const stepPlace = (op: JobSheetOperation | undefined): RoutePlace | null =>
       ? { code: "Outwork", description: op.outsideProcess }
       : { code: op.machineCode, description: op.machineDescription };
 
-/**
- * Came from > you are here > goes to (Trello card 102), so the operator knows where the job's
- * work is coming from and where to send it. The full route is further down.
- */
+/** Came from > you are here > goes to. The full route is further down. */
 function RouteStrip({ job, sheet }: { readonly job: FloorJob; readonly sheet: JobSheet | null }) {
   const ops = sheet?.operations ?? [];
   const at = ops.findIndex((o) => o.seq === job.seq);
@@ -523,17 +517,11 @@ function Fact({
   );
 }
 
-/**
- * The drawings' sizes on the tablet: bigger, to read at arm's length, and in inches only (the
- * millimetres are in the numbers under the drawing).
- */
+/** The drawings' sizes on the tablet: bigger, to read at arm's length, and in inches only. */
 const floorDrawing =
   "[&_[data-mm]]:hidden [&_[data-dim=size]]:text-[20px] [&_[data-dim=small]]:text-[17px]";
 
-/**
- * The drawing and the numbers the machine is set to. The drawing zooms where it is and over
- * the whole screen (Trello card 102).
- */
+/** The drawing and the numbers the machine is set to. */
 function MakeCard({ sheet }: { readonly sheet: JobSheet }) {
   const [enlarged, setEnlarged] = useState(false);
   const style = [sheet.styleNo, sheet.styleDescription].filter(Boolean).join(" ");

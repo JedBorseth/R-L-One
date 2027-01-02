@@ -3,10 +3,9 @@ import * as Schema from "effect/Schema";
 import { DRIVER_DAY_KEY } from "@/lib/driver-page";
 
 /**
- * What a driver's phone keeps between visits (docs/transport.md, "Driver mode"): the last
- * day it loaded, so the stops still show without signal, and the deliveries signed but not
- * yet sent. Storage can be blocked or full, so every access may fail; the queue then lives in
- * memory for the session.
+ * What a driver's phone keeps (docs/transport.md, "Driver mode"): the last day it loaded and the
+ * deliveries not yet sent. Storage can be blocked or full, so every access may fail; the queue then
+ * lives in memory for the session.
  */
 
 const QUEUE = "rl-one:driver-queue";
@@ -70,10 +69,7 @@ export const QueuedDelivery = Schema.Struct({
   capturedAt: Schema.String,
   /** The receipt JPEG, base64; "" when not delivered. */
   receipt: Schema.String,
-  /**
-   * The customer's copy JPEG, base64: the BOL, when, who received it and the signature, without
-   * the photo, the location or the note. Missing on a delivery queued by an older version.
-   */
+  /** The customer's copy JPEG, base64. Missing on a delivery queued by an older version. */
   customerCopy: Schema.optional(Schema.String),
   /** Why the server refused it; a refused delivery is not sent again by itself. */
   refused: Schema.optional(Schema.String),
@@ -91,14 +87,13 @@ export const readQueue = (): ReadonlyArray<QueuedDelivery> => {
   return queue?._tag === "Some" ? queue.value : [];
 };
 
-/** Saves the queue; false when the phone's storage refused it (kept in memory instead). */
-export const writeQueue = (queue: ReadonlyArray<QueuedDelivery>): boolean => {
+/** Saves the queue, in memory when the phone's storage refuses it. */
+export const writeQueue = (queue: ReadonlyArray<QueuedDelivery>) => {
   const saved = attempt(() => {
     localStorage.setItem(QUEUE, JSON.stringify(queue));
     return true;
   });
   memory = saved ? null : queue;
-  return saved === true;
 };
 
 export const toBase64 = (bytes: Uint8Array): string => {

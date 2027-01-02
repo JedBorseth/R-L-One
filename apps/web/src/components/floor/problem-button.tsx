@@ -41,11 +41,8 @@ import { lastKnown } from "./live";
 import { bigButton, card, Flag, FloorDialog } from "./touch";
 
 /**
- * The Problem button (Trello card 118): the operator tells the office something is wrong
- * without leaving the machine. They pick the kind, say whether the machine is still running,
- * and add a photo if it helps; the job, machine and operator are filled in. Below the button,
- * each problem on this job shows Sent, Seen (by whom) or Fixed, with the office's reply.
- * Nothing shows while the line is not switched on for problems (Setup › Machines).
+ * Tells the office something is wrong without leaving the machine. Nothing shows while the line is
+ * not switched on for problems (Setup › Machines).
  */
 export function ProblemButton({
   job,

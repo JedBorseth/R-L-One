@@ -45,16 +45,14 @@ import { lastKnown, useCatchUp, useScreenAwake } from "./live";
 import { MachinePicker } from "./machine-picker";
 import { NoticeAlert } from "./notice-alert";
 import { OperatorDialog } from "./operator-dialog";
-import { type RailRequest, RunningRail, refusalTag } from "./running-rail";
+import { refusedAs } from "./refused-as";
+import { type RailRequest, RunningRail } from "./running-rail";
 import { SaidNotice, useSaid } from "./said";
 import { DowntimeDialog } from "./timer-dialogs";
 import { ComingUpCard, TodayCard } from "./today-card";
 import { Alert, bigButton } from "./touch";
 
-/**
- * The whole shop-floor screen of one device. It fills the tablet and never scrolls as a page:
- * the jobs, or the open job, scroll in their own pane, and the clock and its buttons stay put.
- */
+/** It never scrolls as a page: the jobs scroll in their own pane, and the clock stays put. */
 export function FloorScreen({
   account,
   machineParam,
@@ -324,8 +322,7 @@ const bodyGrid =
   "grid min-h-0 flex-1 grid-rows-[minmax(0,1fr)_auto] wide:grid-cols-[minmax(0,1fr)_clamp(22rem,32vw,34rem)] wide:grid-rows-[minmax(0,1fr)] wide:pr-3";
 
 /**
- * Who the timers are booked to: the operator the account is linked to, or the one picked on
- * this device. `ask` opens the picker and carries on with `then` once there is an answer.
+ * Who the timers are booked to. `ask` opens the picker, and carries on with `then` once answered.
  */
 const useOperator = (account: string) => {
   const mine = useAtomValue(floorOperatorAtom);
@@ -486,10 +483,10 @@ function MachineBody({
     }
     const exit = await lookUp(woNo);
     if (Exit.isSuccess(exit)) openJob(exit.value);
-    else if (refusalTag(exit) === "InvalidState") {
+    else if (refusedAs(exit, "InvalidState")) {
       setPane({ nothingToRun: woNo, reason: describeFailure(exit) });
     } else {
-      return refusalTag(exit) === "NotFound" ? `Job ${woNo} was not found.` : describeFailure(exit);
+      return refusedAs(exit, "NotFound") ? `Job ${woNo} was not found.` : describeFailure(exit);
     }
     return null;
   };
@@ -498,7 +495,7 @@ function MachineBody({
   // another screen: look it up again, and say so when there is nothing to run.
   const recheck = async ({ woNo, operationId }: FloorJob) => {
     const exit = await lookUp(woNo);
-    if (Exit.isSuccess(exit) || refusalTag(exit) !== "InvalidState") return;
+    if (Exit.isSuccess(exit) || !refusedAs(exit, "InvalidState")) return;
     const reason = describeFailure(exit);
     setPane((now) =>
       typeof now === "object" && "operationId" in now && now.operationId === operationId
@@ -521,7 +518,7 @@ function MachineBody({
     setPane("queue");
     const exit = await lookUp(woNo);
     if (Exit.isSuccess(exit)) setPane(exit.value);
-    else if (refusalTag(exit) === "InvalidState") {
+    else if (refusedAs(exit, "InvalidState")) {
       setPane({ nothingToRun: woNo, reason: null, booked });
     }
   };
@@ -564,10 +561,7 @@ function MachineBody({
     setChangedAt(at);
   };
 
-  /**
-   * Saves the operator's run order for today (Trello card 102): the planning board shows it
-   * too. True once saved.
-   */
+  /** The planning board shows this order too. True once saved. */
   const saveOrder = async (operationIds: ReadonlyArray<number>): Promise<boolean> => {
     if (operationIds.length === 0) return true;
     setError(null);
@@ -601,10 +595,7 @@ function MachineBody({
     return at >= 0 ? ahead.slice(at + 1, at + 4) : ahead.slice(0, 3);
   };
 
-  /**
-   * A problem was reported with the machine stopped: while the job's setup or run is on the
-   * clock, asks why it is down, so the breakdown is not booked as run time.
-   */
+  /** Asks why a machine reported stopped is down, so the breakdown is not booked as run time. */
   const onStopped = (target: FloorJob) => {
     const running = timerOf(target);
     if (!running || running.kind === "down" || running.pausedAt !== null) return;
@@ -756,10 +747,7 @@ function MachineBody({
   );
 }
 
-/**
- * The multi-op steps timed together on the machine (WIPm003): one button each, to show its
- * clock and controls.
- */
+/** The steps timed together on the machine (multi-op): one button each. */
 function TimedTogether({
   timers,
   focusedId,

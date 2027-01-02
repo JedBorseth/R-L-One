@@ -5,8 +5,7 @@ import { kindLabel } from "./kinds";
 import { minutesText } from "./pace";
 
 /**
- * The machine's controls. On a tablet on its side they stand at the right, under the thumb;
- * upright, they lie across the bottom with the clock at the left. They never scroll away.
+ * The machine's controls: at the right under the thumb, or across the bottom on an upright tablet.
  */
 export function Rail({ children }: { readonly children: ReactNode }) {
   return (
@@ -41,10 +40,7 @@ export function RailButtons({
 /** The one most likely to be pressed next. */
 export const wideButton = "col-span-2 min-h-24 short:min-h-18";
 
-/**
- * Time on the step so far, by kind: booked, kept by timers stopped for now, and the running
- * timer's.
- */
+/** Time on the step so far, by kind, with the timers stopped for now and the running one. */
 export function BookedHours({
   job,
   running,
