@@ -1,28 +1,27 @@
-import { useAtomSet, useAtomValue } from "@effect/atom-react";
+import { useAtomValue } from "@effect/atom-react";
 import {
   type FxRate,
   HOME_CURRENCY,
   IsoDate,
   type PurchaseOrderCategory,
-  type Supplier,
   type SupplierAddress,
 } from "@rl-one/domain";
 import { useNavigate } from "@tanstack/react-router";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
 import * as Schema from "effect/Schema";
-import { useId, useState } from "react";
+import { type Dispatch, type SetStateAction, useId, useState } from "react";
 import { toast } from "sonner";
-import { Choice } from "@/components/choice";
+import { ChoiceField } from "@/components/choice";
 import { useDirtyDialog, useSavingDialog } from "@/components/confirm";
-import { DialogButtons, DialogHead } from "@/components/dialog-parts";
+import { DialogButtons, DialogHead, type DialogProps } from "@/components/dialog-parts";
 import { FieldBox, InputField } from "@/components/field-box";
 import { SupplierSelect } from "@/components/purchasing/supplier-select";
 import { Refusal } from "@/components/refusal";
 import { Dialog, DialogContent } from "@/components/ui/dialog";
 import { Field, FieldDescription, FieldLabel } from "@/components/ui/field";
 import { Textarea } from "@/components/ui/textarea";
-import { describeExit } from "@/lib/errors";
 import { date, todayIso } from "@/lib/format";
+import { useSave } from "@/lib/use-save";
 import { createPurchaseOrderAtom, purchasingKey } from "@/rpc/purchasing";
 import { latestFxRateAtom } from "@/rpc/quoting-setup";
 import { supplierAddressesAtom, suppliersAtom } from "@/rpc/suppliers";
@@ -30,8 +29,8 @@ import { poCategoryLabels } from "./po-meta";
 import { appendNote, StandardNotePicker } from "./standard-note-picker";
 
 /**
- * The PO types raised from this dialog. Job board comes from Board to order and back-to-back
- * POs from the sales order; a board PO raised here is for stock sheets.
+ * Job board comes from Board to order and back-to-back POs from the sales order; a board PO raised
+ * here is for stock sheets.
  */
 export type EnteredPoType = "sundry" | "stocked_product" | "board" | "tooling";
 
@@ -49,12 +48,17 @@ const defaultCategory: Record<EnteredPoType, PurchaseOrderCategory> = {
   tooling: "sundries",
 };
 
-const OWN_ADDRESS = "__own__";
-const RATE = /^\s*\d+(\.\d+)?\s*$/;
+export const OWN_ADDRESS = "__own__";
 const isIsoDate = Schema.is(IsoDate);
-/** A sales order number as typed: digits only, short enough to be one. */
-export const ORDER_NO = /^\d{1,9}$/;
-export const ORDER_NO_PROBLEM = "Enter the sales order number, or leave it blank.";
+const ORDER_NO = /^\d{1,9}$/;
+
+/** What is wrong with a typed exchange rate or sales order number; null when neither is. */
+export const headerProblem = (rate: string, orderNo: string) =>
+  rate.trim() !== "" && !(/^\s*\d+(\.\d+)?\s*$/.test(rate) && Number(rate) > 0)
+    ? "Enter the exchange rate as a number, like 1.36, or leave it blank."
+    : orderNo.trim() !== "" && !ORDER_NO.test(orderNo.trim())
+      ? "Enter the sales order number, or leave it blank."
+      : null;
 
 /** The Bank of Canada's latest rate, for a US$ supplier: its series is US dollars only. */
 export function useBankRateFor(currencyCode: string | undefined): FxRate | null {
@@ -62,21 +66,14 @@ export function useBankRateFor(currencyCode: string | undefined): FxRate | null 
   return currencyCode === "USD" ? fx : null;
 }
 
-/** Where a filled-in exchange rate came from. */
 export const bankRateHint = (fx: FxRate) => `Bank of Canada, ${date(fx.rateDate)}`;
 
-/**
- * Raises a sundry, stocked-product or stock-board purchase order: the header only. Lines are
- * added on the order's page, which opens once it is raised.
- */
+/** The header only: lines are added on the order's page, which opens once it is raised. */
 export function NewPurchaseOrderDialog({
   open,
   onOpenChange,
   initialType = "sundry",
-}: {
-  readonly open: boolean;
-  readonly onOpenChange: (open: boolean) => void;
-  /** The type picked when it opens, e.g. tooling from Tooling to order. */
+}: DialogProps & {
   readonly initialType?: EnteredPoType;
 }) {
   return (
@@ -98,23 +95,9 @@ function NewPurchaseOrderBody({
   readonly onDone: () => void;
 }) {
   const navigate = useNavigate();
-  const ids = {
-    type: useId(),
-    supplier: useId(),
-    address: useId(),
-    category: useId(),
-    orderDate: useId(),
-    salesOrder: useId(),
-    rate: useId(),
-    notes: useId(),
-  };
-  const create = useAtomSet(createPurchaseOrderAtom, { mode: "promiseExit" });
-  const suppliers = AsyncResult.getOrElse(
-    useAtomValue(suppliersAtom),
-    () => [] as ReadonlyArray<Supplier>,
-  )
-    .filter((s) => !s.inactive)
-    .toSorted((a, b) => a.name.localeCompare(b.name));
+  const id = useId();
+  const create = useSave(createPurchaseOrderAtom, [purchasingKey]);
+  const suppliers = AsyncResult.getOrElse(useAtomValue(suppliersAtom), () => []);
   const [type, setType] = useState<EnteredPoType>(initialType);
   const [category, setCategory] = useState<PurchaseOrderCategory>(defaultCategory[initialType]);
   const [supplierCode, setSupplierCode] = useState("");
@@ -129,45 +112,33 @@ function NewPurchaseOrderBody({
   useDirtyDialog(
     supplierCode !== "" || typedRate !== null || notes.trim() !== "" || salesOrder.trim() !== "",
   );
-  const [busy, setBusy] = useState(false);
-  useSavingDialog(busy);
-  const [error, setError] = useState<string | null>(null);
+  useSavingDialog(create.busy);
   const supplier = suppliers.find((s) => s.code === supplierCode);
   const foreign = supplier !== undefined && supplier.currencyCode !== HOME_CURRENCY;
   const bankRate = useBankRateFor(supplier?.currencyCode);
   const rate = typedRate ?? (bankRate ? String(bankRate.rate) : "");
 
   const submit = async () => {
-    setError(null);
-    if (!supplier) return setError("Choose the supplier.");
-    if (!isIsoDate(orderDate)) return setError("Pick the order date.");
-    if (foreign && rate.trim() !== "" && !(RATE.test(rate) && Number(rate) > 0)) {
-      return setError("Enter the exchange rate as a number, like 1.36, or leave it blank.");
-    }
+    if (!supplier) return create.refuse("Choose the supplier.");
+    if (!isIsoDate(orderDate)) return create.refuse("Pick the order date.");
     const orderNo = type === "sundry" ? salesOrder.trim() : "";
-    if (orderNo !== "" && !ORDER_NO.test(orderNo)) return setError(ORDER_NO_PROBLEM);
-    setBusy(true);
-    const exit = await create({
-      payload: {
-        type,
-        category,
-        supplierCode: supplier.code,
-        orderDate,
-        ...(orderNo === "" ? {} : { salesOrderNo: Number(orderNo) }),
-        ...(addressId === OWN_ADDRESS ? {} : { supplierAddressId: Number(addressId) }),
-        ...(foreign && rate.trim() !== "" ? { exchangeRate: Number(rate) } : {}),
-        ...(notes.trim() ? { notes: notes.trim() } : {}),
-      },
-      reactivityKeys: [purchasingKey],
+    const problem = headerProblem(foreign ? rate : "", orderNo);
+    if (problem !== null) return create.refuse(problem);
+    const raised = await create.run({
+      type,
+      category,
+      supplierCode: supplier.code,
+      orderDate,
+      ...(orderNo === "" ? {} : { salesOrderNo: Number(orderNo) }),
+      ...(addressId === OWN_ADDRESS ? {} : { supplierAddressId: Number(addressId) }),
+      ...(foreign && rate.trim() !== "" ? { exchangeRate: Number(rate) } : {}),
+      ...(notes.trim() ? { notes: notes.trim() } : {}),
     });
-    setBusy(false);
-    if (exit._tag === "Success") {
-      toast.success(`PO ${exit.value.poNo} raised`, { description: "Add its lines next." });
-      onDone();
-      void navigate({ to: "/purchasing/$poNo", params: { poNo: String(exit.value.poNo) } });
-      return;
-    }
-    setError(describeExit(exit));
+    if (!raised) return;
+    const { poNo } = raised.value;
+    toast.success(`PO ${poNo} raised`, { description: "Add its lines next." });
+    onDone();
+    void navigate({ to: "/purchasing/$poNo", params: { poNo: String(poNo) } });
   };
 
   return (
@@ -179,25 +150,18 @@ function NewPurchaseOrderBody({
       </DialogHead>
 
       <div className="grid gap-4">
-        <FieldBox id={ids.type} label="Type">
-          <Choice
-            value={type}
-            onChange={(v) => {
-              const next = v as EnteredPoType;
-              setType(next);
-              setCategory(defaultCategory[next]);
-            }}
-            options={(Object.keys(typeLabels) as Array<EnteredPoType>).map((t) => [
-              t,
-              typeLabels[t],
-            ])}
-            id={ids.type}
-            className="w-full"
-          />
-        </FieldBox>
-        <FieldBox id={ids.supplier} label="Supplier">
+        <ChoiceField
+          label="Type"
+          value={type}
+          onChange={(next) => {
+            setType(next);
+            setCategory(defaultCategory[next]);
+          }}
+          options={Object.entries(typeLabels) as ReadonlyArray<[EnteredPoType, string]>}
+        />
+        <FieldBox id={`${id}-supplier`} label="Supplier">
           <SupplierSelect
-            id={ids.supplier}
+            id={`${id}-supplier`}
             value={supplierCode}
             onChange={(v) => {
               setSupplierCode(v);
@@ -208,49 +172,30 @@ function NewPurchaseOrderBody({
         </FieldBox>
         {supplier && (
           <OrderAddressField
-            id={ids.address}
             supplierCode={supplier.code}
             value={addressId}
             onChange={setAddressId}
           />
         )}
         <div className="grid gap-4 sm:grid-cols-2">
-          <FieldBox id={ids.category} label="Category">
-            <Choice
-              value={category}
-              onChange={(v) => setCategory(v as PurchaseOrderCategory)}
-              options={(Object.keys(poCategoryLabels) as Array<PurchaseOrderCategory>).map((c) => [
-                c,
-                poCategoryLabels[c],
-              ])}
-              id={ids.category}
-              className="w-full"
-            />
-          </FieldBox>
+          <ChoiceField
+            label="Category"
+            value={category}
+            onChange={setCategory}
+            options={
+              Object.entries(poCategoryLabels) as ReadonlyArray<[PurchaseOrderCategory, string]>
+            }
+          />
           <InputField
-            id={ids.orderDate}
             label="Order date"
             type="date"
             value={orderDate}
             aria-invalid={!isIsoDate(orderDate)}
             onValue={setOrderDate}
           />
-          {type === "sundry" && (
-            <InputField
-              id={ids.salesOrder}
-              label="Sales order"
-              hint="The order this is bought for, if any."
-              reads="text"
-              inputMode="numeric"
-              autoComplete="off"
-              placeholder="Optional"
-              value={salesOrder}
-              onValue={setSalesOrder}
-            />
-          )}
+          {type === "sundry" && <SalesOrderField value={salesOrder} onChange={setSalesOrder} />}
           {foreign && (
             <InputField
-              id={ids.rate}
               label={
                 <>
                   Exchange rate ({HOME_CURRENCY} per {supplier.currencyCode})
@@ -270,35 +215,21 @@ function NewPurchaseOrderBody({
             />
           )}
         </div>
-        <Field>
-          <div className="flex items-end justify-between gap-2">
-            <FieldLabel htmlFor={ids.notes}>Notes</FieldLabel>
-            <StandardNotePicker onPick={(text) => setNotes((n) => appendNote(n, text))} />
-          </div>
-          <Textarea
-            id={ids.notes}
-            rows={3}
-            value={notes}
-            onChange={(e) => setNotes(e.target.value)}
-          />
-          <FieldDescription>Printed on the supplier's copy of the PO.</FieldDescription>
-        </Field>
+        <PoNotesField rows={3} value={notes} onChange={setNotes} />
       </div>
 
-      <Refusal message={error} />
-      <DialogButtons onCancel={onDone} save="Raise PO" busy={busy} onSave={submit} />
+      <Refusal message={create.error} />
+      <DialogButtons onCancel={onDone} save="Raise PO" busy={create.busy} onSave={submit} />
     </div>
   );
 }
 
 /** Where the PO goes: the supplier's own address, or one of its active order addresses. */
 export function OrderAddressField({
-  id,
   supplierCode,
   value,
   onChange,
 }: {
-  readonly id: string;
   readonly supplierCode: string;
   readonly value: string;
   readonly onChange: (value: string) => void;
@@ -308,27 +239,59 @@ export function OrderAddressField({
     () => [] as ReadonlyArray<SupplierAddress>,
   ).filter((a) => a.active || String(a.id) === value);
   return (
-    <FieldBox id={id} label="Order address">
-      <Choice
-        value={value}
-        onChange={onChange}
-        options={[
-          [OWN_ADDRESS, "The supplier's own address"],
-          ...addresses.map(
-            (a) =>
-              [
-                String(a.id),
-                <>
-                  {a.number} · {a.name || "Unnamed"}
-                </>,
-              ] as const,
-          ),
-        ]}
-        id={id}
-        className="w-full"
-      />
-    </FieldBox>
+    <ChoiceField
+      label="Order address"
+      value={value}
+      onChange={onChange}
+      options={[
+        [OWN_ADDRESS, "The supplier's own address"],
+        ...addresses.map((a) => [String(a.id), `${a.number} · ${a.name || "Unnamed"}`] as const),
+      ]}
+    />
   );
 }
 
-export { OWN_ADDRESS };
+export function SalesOrderField({
+  value,
+  onChange,
+  hint = "",
+}: {
+  readonly value: string;
+  readonly onChange: (orderNo: string) => void;
+  readonly hint?: string;
+}) {
+  return (
+    <InputField
+      label="Sales order"
+      hint={`The order this is bought for, if any.${hint}`}
+      reads="text"
+      inputMode="numeric"
+      autoComplete="off"
+      placeholder="Optional"
+      value={value}
+      onValue={onChange}
+    />
+  );
+}
+
+export function PoNotesField({
+  rows,
+  value,
+  onChange,
+}: {
+  readonly rows: number;
+  readonly value: string;
+  readonly onChange: Dispatch<SetStateAction<string>>;
+}) {
+  const id = useId();
+  return (
+    <Field>
+      <div className="flex items-end justify-between gap-2">
+        <FieldLabel htmlFor={id}>Notes</FieldLabel>
+        <StandardNotePicker onPick={(text) => onChange((n) => appendNote(n, text))} />
+      </div>
+      <Textarea id={id} rows={rows} value={value} onChange={(e) => onChange(e.target.value)} />
+      <FieldDescription>Printed on the supplier's copy of the PO.</FieldDescription>
+    </Field>
+  );
+}

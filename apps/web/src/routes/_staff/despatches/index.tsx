@@ -29,7 +29,6 @@ export const Route = createFileRoute("/_staff/despatches/")({
     style: code,
     late: boolean,
     boughtIn: boolean,
-    /** Show each line's weight instead of its value. */
     show: literal(["value", "weight"] as const),
     sort: literal(["date", "note", "order"] as const),
   }),
@@ -39,8 +38,8 @@ export const Route = createFileRoute("/_staff/despatches/")({
 const viewLabels = { bols: "By BOL", lines: "By shipped line" } as const;
 
 /**
- * Every shipment, by BOL or line by line. One screen for what were three lists of the same
- * shipments (docs/departures.md, "One BOLs screen").
+ * One screen for what were three lists of the same shipments (docs/departures.md, "One BOLs
+ * screen").
  */
 function DespatchesPage() {
   const search = Route.useSearch();

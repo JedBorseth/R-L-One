@@ -6,10 +6,9 @@ import { queryIf } from "@/rpc/allowed";
 import { shippingCustomerAtom } from "@/rpc/despatch";
 
 /**
- * The customer being despatched to, read when the dialog opens: its credit status, so an
- * account on stop is flagged before anyone presses the button (the server refuses it too), its
- * usual delivery terms, instructions and addresses, and whether it asks for a PO. Whoever ships
- * gets it, though they may not open the customer. Null while loading, or if it failed (`failed`).
+ * Read when the dialog opens, so an account on stop is flagged before anyone presses the button.
+ * Whoever ships gets it, though they may not open the customer. Null while loading, or if it
+ * failed.
  */
 export function useDespatchCustomer(customerCode: string | undefined): {
   readonly customer: ShippingCustomer | null;

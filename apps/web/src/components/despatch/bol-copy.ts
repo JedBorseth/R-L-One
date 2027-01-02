@@ -11,62 +11,45 @@ import { formatInteger, formatNumber, formatPlace, qty } from "@/lib/format";
 import { draftLabel } from "./model";
 
 /**
- * What a BOL (despatch note, bill of lading and packing slip) prints, worked out without React:
- * where the goods went, the pallets, and what the PDF is called. The PDF itself is
- * components/despatch/pdf/bol-pdf.tsx.
- *
- * A blind BOL (`despatch.blind`) is for goods shipped on a customer's behalf: like a blind pallet
- * label it leaves off RL Packaging's logo and name and its own references (invoice and account
- * numbers, our order, job and part numbers, pallet ids, the barcode) and the customer's account
- * address, and keeps the customer's PO and references, the ship-to address, the quantities and
- * the signatures (docs/departures.md, "Blind despatch notes").
+ * What a BOL prints, worked out without React (the PDF is pdf/bol-pdf.tsx). A blind one leaves off
+ * everything that names RL Packaging or the customer's account (docs/departures.md, "Blind despatch
+ * notes").
  */
 
 /**
- * A shipment a freight company takes with no gross weight on it: it charges by the weight, so the
- * BOL leaves a blank to write it in and the screen says so.
+ * A freight company charges by the weight, so the BOL leaves a blank to write it in and the screen
+ * says so.
  */
 export const needsWeight = (
   d: Pick<DespatchDetail, "deliveryMethod" | "haulier" | "grossWeight">,
 ) => d.grossWeight === null && (d.deliveryMethod === "carrier" || d.haulier.trim() !== "");
 
+const addressOf = (a: NonNullable<DespatchDetail["deliveryAddress"]>): AddressLike => ({
+  name: a.name,
+  lines: a.addressLines,
+  city: a.city,
+  region: a.region,
+  postcode: a.postcode,
+  country: a.country,
+  phone: a.phone,
+  contactName: a.contactName,
+});
+
 /** Where the goods went: the despatch's delivery address, else the customer's own. */
-export const shipTo = (d: DespatchDetail): AddressLike => {
-  const a = d.deliveryAddress;
-  if (!a) return d.invoiceAddress;
-  return {
-    name: a.name || d.customerName,
-    lines: a.addressLines,
-    city: a.city,
-    region: a.region,
-    postcode: a.postcode,
-    country: a.country,
-    phone: a.phone,
-    contactName: a.contactName,
-  };
-};
+export const shipTo = (d: DespatchDetail): AddressLike =>
+  d.deliveryAddress
+    ? { ...addressOf(d.deliveryAddress), name: d.deliveryAddress.name || d.customerName }
+    : d.invoiceAddress;
 
 /**
- * Where a blind BOL's goods went: only the delivery address and its own name, never the
- * customer's name or account address (the server refuses blind without a named delivery
- * address; an older note without one prints no consignee rather than the customer).
+ * Only the delivery address and its own name, never the customer's name or account address. An
+ * older note without one prints no consignee rather than the customer.
  */
 export const blindShipTo = (d: DespatchDetail): AddressLike | null => {
   const a = d.deliveryAddress;
-  if (!a || a.name.trim() === "") return null;
-  return {
-    name: a.name,
-    lines: a.addressLines,
-    city: a.city,
-    region: a.region,
-    postcode: a.postcode,
-    country: a.country,
-    phone: a.phone,
-    contactName: a.contactName,
-  };
+  return a && a.name.trim() !== "" ? addressOf(a) : null;
 };
 
-/** Whether this despatch can print blind: it went to a delivery address with a name. */
 export const canPrintBlind = (d: DespatchDetail) => blindShipTo(d) !== null;
 
 /** The pallets recorded on the despatch, else the stock pallets it was taken from. */
@@ -87,14 +70,10 @@ export const linePallets = (d: Pick<DespatchDetail, "lines" | "palletCount">) =>
 export const palletBreakdown = (d: { readonly palletGroups: ReadonlyArray<PalletGroup> }) =>
   d.palletGroups.map((g) => `${formatInteger(g.pallets)} × ${formatNumber(g.quantity)}`).join(", ");
 
-/**
- * What one BOL calls itself, as its header does: "BOL 30001", or "Packing slip 30001" for a
- * blind one, which names nothing of RL Packaging's. Its PDF's title and page footer.
- */
+/** A blind one names nothing of RL Packaging's, so it is a packing slip. */
 export const bolLabel = (d: Pick<DespatchDetail, "despatchNo" | "blind">) =>
   d.blind ? `Packing slip ${d.despatchNo}` : `BOL ${d.despatchNo}`;
 
-/** A cancelled BOL shipped nothing, so it never prints. */
 export const printableBols = (despatches: ReadonlyArray<DespatchDetail>) =>
   despatches.filter((d) => d.status !== "cancelled");
 
@@ -120,7 +99,6 @@ export const bolsFileName = (printable: ReadonlyArray<DespatchDetail>) => {
 export const draftBolFileName = (draft: Pick<DraftDespatch, "draftNo">) =>
   `Draft BOL ${draftLabel(draft.draftNo)}`;
 
-/** What to tell the customer, to paste into an email or a text, or read out. */
 export const pickupMessage = (d: DespatchDetail, company: CompanySettings | null): string => {
   const pos = [...new Set(d.lines.map((l) => l.customerPo).filter((po) => po !== ""))];
   const pallets = palletCount(d);

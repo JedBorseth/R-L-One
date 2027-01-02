@@ -20,6 +20,7 @@ import { readBytes } from "../files/FileStorage.ts";
 import { PurchasingRepo } from "../purchasing/PurchasingRepo.ts";
 import { SupplierRequests } from "../purchasing/SupplierRequests.ts";
 import { AcknowledgementRepo } from "../sales/AcknowledgementRepo.ts";
+import { atOnce } from "../shared/atOnce.ts";
 import { seesContacts, withoutContacts } from "../shared/Contacts.ts";
 import { CONTACT_NAME } from "../shared/contactName.ts";
 import type { Payloads } from "../shared/payload.ts";
@@ -256,24 +257,26 @@ export class DocumentEmails extends Context.Service<DocumentEmails>()(
         const user = yield* CurrentUser;
         const { document, numbers, customerCode } = input;
         const { table, key } = DOCUMENTS[document];
-        const found = yield* sql<{ readonly number: number }>`
-          SELECT ${sql(key)} AS number FROM ${sql(table)} WHERE ${sql.in(key, numbers)}
-        `.pipe(Effect.orDie);
-        yield* allFound(document, numbers, found);
         const contacts = seesContacts(user);
-        const emails = yield* emailsWhere(
-          sql`es.document_type = ${document} AND ${sql.in("es.document_id", numbers)}
-              AND ${customerCode === undefined ? sql`true` : sql`es.customer_code = ${customerCode}`}`,
+        const exists = sql<{ readonly number: number }>`
+          SELECT ${sql(key)} AS number FROM ${sql(table)} WHERE ${sql.in(key, numbers)}
+        `.pipe(
+          Effect.orDie,
+          Effect.flatMap((found) => allFound(document, numbers, found)),
         );
+        const [, emails, recipients, facts] = yield* atOnce([
+          exists,
+          emailsWhere(
+            sql`es.document_type = ${document} AND ${sql.in("es.document_id", numbers)}
+                AND ${customerCode === undefined ? sql`true` : sql`es.customer_code = ${customerCode}`}`,
+          ),
+          contacts ? recipientsOf(input) : Effect.succeed([]),
+          document === "invoice" ? invoiceFacts(numbers) : Effect.succeed([]),
+        ]);
         return {
-          recipients: contacts ? yield* recipientsOf(input) : [],
+          recipients,
           copyTo: copyAddressOf(user),
-          signedBolRequired:
-            document === "invoice"
-              ? (yield* invoiceFacts(numbers))
-                  .filter((i) => i.signedBolRequired)
-                  .map((i) => i.number)
-              : [],
+          signedBolRequired: facts.filter((i) => i.signedBolRequired).map((i) => i.number),
           emails: contacts
             ? emails
             : emails.map((e) => ({
