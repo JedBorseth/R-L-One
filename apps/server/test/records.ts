@@ -1,0 +1,272 @@
+import * as Effect from "effect/Effect";
+import { Sequences, StockLedger } from "../src/shared/index.ts";
+import { type Columns, day, fixtures, insert, rpc, sql, update, zz } from "./support.ts";
+
+/**
+ * What tests need on file before the thing they are about, made of `fixtures` and the RPCs staff
+ * use. Each call makes records of its own, with new ZZ codes, and returns what its callers read
+ * next. A value a test checks is given by the test, not left to a default here.
+ */
+
+interface SpecOptions extends NonNullable<Parameters<typeof fixtures.spec>[1]> {
+  /** Whose it is: a new customer unless given. */
+  readonly customerCode?: string;
+  /** What a new customer is charged in tax: 5% unless given. */
+  readonly taxPct?: number;
+  /** Any other columns of a new customer. */
+  readonly customer?: Columns;
+}
+
+/** A customer and an approved spec of theirs, that nobody has ordered or made. */
+export const newSpec = ({ customerCode, taxPct = 5, customer, ...options }: SpecOptions = {}) =>
+  Effect.gen(function* () {
+    const code = customerCode ?? (yield* fixtures.customer(zz("C"), { taxPct, ...customer }));
+    return { customerCode: code, ...(yield* fixtures.spec(code, options)) };
+  });
+
+/** A customer and an item of theirs: its spec, and the finished part that is kept in stock. */
+export const newItem = (options: SpecOptions = {}) =>
+  Effect.gen(function* () {
+    const spec = yield* newSpec(options);
+    const partId = yield* fixtures.finishedPart(spec.specVersionId, spec.customerCode);
+    return { ...spec, partId };
+  });
+
+/** Puts `quantity` of a part into stock, on a pallet of its own, and gives the pallet. */
+export const intoStock = (
+  partId: number,
+  quantity: number,
+  more: Partial<Parameters<StockLedger["Service"]["receive"]>[0]> = {},
+) =>
+  StockLedger.use((ledger) =>
+    ledger.receive({
+      type: "production_receipt",
+      partId,
+      quantity,
+      unitCost: 0.4,
+      reference: "test stock",
+      ...more,
+    }),
+  );
+
+/** Puts sheets of board into stock, at $3.22 a sheet, and gives the pallet. */
+export const boardIntoStock = (
+  partId: number,
+  quantity: number,
+  more: Parameters<typeof intoStock>[2] = {},
+) => intoStock(partId, quantity, { type: "adjustment", unitCost: 3.22, ...more });
+
+/** What job `woNo` made, booked into stock for it. */
+export const madeIntoStock = (woNo: number, partId: number, quantity: number) =>
+  Effect.gen(function* () {
+    const sourceJobReceiptId = yield* insert("job_receipts", { woNo, quantity });
+    return yield* intoStock(partId, quantity, { worksOrderNo: woNo, sourceJobReceiptId });
+  });
+
+interface LineColumns extends Columns {
+  readonly quantity?: number;
+  /** Gives the line an open job, with a step on each of these machines. */
+  readonly job?: ReadonlyArray<string>;
+}
+interface OrderLine extends LineColumns {
+  readonly partId: number;
+}
+
+/**
+ * An open order with these lines, each 100 at 1.00 each unless it says otherwise, written straight
+ * to the database: nothing is priced, checked, planned or told. `order` sets columns of the order, and its `charges`.
+ */
+export const salesOrder = (
+  customerCode: string,
+  lines: ReadonlyArray<OrderLine>,
+  { charges = [], ...order }: Columns & { readonly charges?: ReadonlyArray<Columns> } = {},
+) =>
+  Effect.gen(function* () {
+    const orderNo = yield* (yield* Sequences).next("sales_order");
+    yield* insert("sales_orders", { orderNo, customerCode, customerPo: "PO-ZZ1", ...order });
+    const made: Array<{ readonly lineId: number; readonly woNo: number | null }> = [];
+    for (const [i, { job, ...columns }] of lines.entries()) {
+      const line = {
+        orderNo,
+        lineNo: i + 1,
+        orderType: "sales_and_works",
+        quantity: 100,
+        price: 1,
+        priceUnitCode: "EAC",
+        costPrice: 0.5,
+        dueOn: "2026-12-01",
+        ...columns,
+      };
+      const { partId, quantity, dueOn } = line;
+      const lineId = yield* insert("sales_order_lines", line);
+      const woNo = job ? orderNo * 100 + line.lineNo : null;
+      if (job) {
+        yield* insert("works_orders", { woNo, salesOrderLineId: lineId, partId, quantity, dueOn });
+        for (const [step, machineCode] of job.entries()) {
+          const seq = 20 + 10 * step;
+          yield* insert("job_operations", { woNo, seq, machineCode, plannedQty: quantity });
+        }
+      }
+      made.push({ lineId, woNo });
+    }
+    for (const charge of charges) yield* insert("sales_order_charges", { orderNo, ...charge });
+    return { orderNo, lines: made, lineId: made[0]!.lineId, woNo: made[0]!.woNo! };
+  });
+
+/**
+ * A new item, an order of these lines of it (one, unless given), and all of it in stock to ship:
+ * made for `unitCost` each, or as many as `stock` says. `order` sets columns of the order.
+ */
+export const readyToShip = (
+  lines: ReadonlyArray<LineColumns> = [{}],
+  {
+    stock,
+    unitCost,
+    order,
+    ...item
+  }: Omit<SpecOptions, "machines"> & {
+    readonly stock?: number;
+    readonly unitCost?: number;
+    readonly order?: Parameters<typeof salesOrder>[2];
+  } = {},
+) =>
+  Effect.gen(function* () {
+    const made = yield* newItem(item);
+    const { partId, customerCode } = made;
+    const ordered = yield* salesOrder(
+      customerCode,
+      lines.map((line) => ({ partId, ...line })),
+      order,
+    );
+    const wanted = lines.reduce((sum, { quantity = 100 }) => sum + quantity, 0);
+    const cost = unitCost === undefined ? {} : { unitCost };
+    const palletId = yield* intoStock(partId, stock ?? wanted, cost);
+    return { ...made, ...ordered, palletId };
+  });
+
+/** A place of the customer's to deliver to, with any other columns of it; gives its id. */
+export const deliveryAddress = (customerCode: string, number: number, columns: Columns = {}) =>
+  insert("delivery_addresses", {
+    customerCode,
+    number,
+    name: `ZZ Site ${number}`,
+    addressLines: ["1 ZZ Road"],
+    city: "Testville",
+    region: "BC",
+    ...columns,
+  });
+
+type Despatch = Parameters<typeof rpc.createDespatch>[0];
+
+/** Ships order lines on one BOL: `shipLines(customerCode, [[lineId, 100]])`, with what else the BOL says. */
+export const shipLines = (
+  customerCode: string,
+  lines: ReadonlyArray<
+    readonly [lineId: number, quantity: number, more?: Partial<Despatch["lines"][number]>]
+  >,
+  more: Partial<Despatch> = {},
+) =>
+  rpc.createDespatch({
+    customerCode,
+    lines: lines.map(([salesOrderLineId, quantity, line]) => ({
+      salesOrderLineId,
+      quantity,
+      ...line,
+    })),
+    ...more,
+  });
+
+type Invoice = Parameters<typeof rpc.createManualInvoice>[0];
+
+/** A manual invoice, issued, as it reads then: 10 boxes at 2.00 unless given other lines. */
+export const issuedInvoice = (
+  customerCode: string,
+  lines: Invoice["lines"] = [{ description: "ZZ boxes", quantity: 10, price: 2 }],
+  more: Partial<Invoice> = {},
+) =>
+  Effect.gen(function* () {
+    const { invoiceNo } = yield* rpc.createManualInvoice({ customerCode, lines, ...more });
+    yield* rpc.issueInvoices({ invoiceNos: [invoiceNo] });
+    return yield* rpc.getInvoice({ invoiceNo });
+  });
+
+/**
+ * Credits lines of an invoice, the goods not coming back: `creditLines(invoiceNo, [[lineId, 10]])`.
+ * A third figure is the price credited a unit, for goods that were kept.
+ */
+export const creditLines = (
+  invoiceNo: number,
+  lines: ReadonlyArray<readonly [invoiceLineId: number, quantity: number, price?: number]>,
+  more: Partial<Parameters<typeof rpc.createCreditNote>[0]> = {},
+) =>
+  rpc.createCreditNote({
+    invoiceNo,
+    narrative: "ZZ credit",
+    goodsBack: "not_returned",
+    lines: lines.map(([invoiceLineId, quantity, price]) => ({
+      invoiceLineId,
+      quantity,
+      ...(price === undefined ? {} : { price }),
+    })),
+    ...more,
+  });
+
+/** An order for 1,000 of a new item over two new machines, as staff enter it, with its job. */
+export const newOrder = ({
+  quantity = 1000,
+  dueOn = "2033-03-04",
+  customerPo,
+  ...options
+}: SpecOptions & { quantity?: number; dueOn?: string; customerPo?: string } = {}) =>
+  Effect.gen(function* () {
+    const spec = yield* newSpec({ machines: 2, ...options });
+    const { order, line } = yield* rpc.createOrderFromSpec({
+      specNo: spec.specNo,
+      quantity,
+      dueOn: day(dueOn),
+      ...(customerPo === undefined ? {} : { customerPo }),
+    });
+    const { orderNo } = order;
+    return { ...spec, order, orderNo, line, lineId: line.id, woNo: line.worksOrderNo! };
+  });
+
+/** What a test reads of a job, and an operator to book on it. `op(machine)` is a step's id. */
+export const jobToBook = (woNo: number) =>
+  Effect.gen(function* () {
+    const reload = rpc.getWorksOrder({ woNo });
+    const job = yield* reload;
+    const step = (machine: string) => job.operations.find((o) => o.machineCode === machine)!;
+    const operatorCode = yield* fixtures.referenceCode("operator", zz("OP"));
+    return { woNo, job, step, op: (machine: string) => step(machine).id, operatorCode, reload };
+  });
+
+/** A job for stock, for 1,000 of a new item over two new machines, as staff raise it. */
+export const newStockJob = ({
+  quantity = 1000,
+  dueOn = "2033-03-03",
+  jobNotes,
+  ...options
+}: SpecOptions & { quantity?: number; dueOn?: string; jobNotes?: string } = {}) =>
+  Effect.gen(function* () {
+    const item = yield* newItem({ machines: 2, ...options });
+    const { woNo } = yield* rpc.createStockWorksOrder({
+      partId: item.partId,
+      quantity,
+      dueOn: day(dueOn),
+      ...(jobNotes === undefined ? {} : { jobNotes }),
+    });
+    return { ...item, ...(yield* jobToBook(woNo)) };
+  });
+
+/** Plans a step for a day, at a place in the machine's run order of it, whatever else is planned. */
+export const planStep = (
+  id: number,
+  plannedOn: string | null,
+  sequenceOnDay: number | null = null,
+) => update("job_operations", { id }, { plannedOn, sequenceOnDay });
+
+/** How much of a part is in stock, on all its pallets. */
+export const stockOf = (partId: number) =>
+  sql<{ quantity: number }>`
+    SELECT coalesce(sum(quantity), 0)::float8 AS quantity FROM pallets WHERE part_id = ${partId}
+  `.pipe(Effect.map(([row]) => row!.quantity));

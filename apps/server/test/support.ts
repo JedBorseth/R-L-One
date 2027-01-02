@@ -351,151 +351,148 @@ export const deliveredAsShipped = (customerCode: string) =>
     `;
   }).pipe(Effect.orDie);
 
+const referenceCode = (kind: string, code: string, attributes: object = {}) =>
+  // Pallet types with the same description are one size: an import's test running meanwhile
+  // retires all but one of them (`merge_pallet_type_duplicates`). So each has its own.
+  sql`
+    INSERT INTO reference_codes (kind, code, description, attributes)
+    VALUES (${kind}, ${code}, ${kind === "pallet_type" ? `Test pallet ${code}` : `Test ${kind}`},
+            ${JSON.stringify(attributes)}::jsonb)
+    ON CONFLICT (kind, code) DO NOTHING
+  `.pipe(Effect.as(code));
+
+/**
+ * A machine with costing figures; returns its code. Machine codes are at most 6
+ * characters, so a random one ("ZZ" + 4) can clash with an earlier test's: without a
+ * given code, it draws again until the insert lands.
+ */
+const machine = (code?: string) =>
+  Effect.gen(function* () {
+    for (;;) {
+      const candidate = code ?? zz("").slice(0, 6);
+      const rows = yield* sql`
+        INSERT INTO machines (code, description, operators, run_speed, setup_minutes, labour_rate)
+        VALUES (${candidate}, 'Test machine', 2, 1000, 30, 80)
+        ON CONFLICT (code) DO NOTHING
+        RETURNING code
+      `;
+      if (rows.length > 0) return candidate;
+      if (code !== undefined) return yield* Effect.die(`Machine ${code} already exists`);
+    }
+  });
+
 /**
  * SQL-level fixtures, so a domain's tests do not depend on another domain's RPCs. Each
- * returns the natural key or id it created.
+ * returns the natural key or id it created. What is made of several of them, such as a job or an
+ * order with its stock, is in `records.ts`.
  */
 export const fixtures = {
-  referenceCode: (kind: string, code: string, attributes: object = {}) =>
-    Effect.gen(function* () {
-      const sql = yield* SqlClient.SqlClient;
-      // Pallet types with the same description are one size: an import's test running meanwhile
-      // retires all but one of them (`merge_pallet_type_duplicates`). So each has its own.
-      const description = kind === "pallet_type" ? `Test pallet ${code}` : `Test ${kind}`;
-      yield* sql`
-        INSERT INTO reference_codes (kind, code, description, attributes)
-        VALUES (${kind}, ${code}, ${description}, ${JSON.stringify(attributes)}::jsonb)
-        ON CONFLICT (kind, code) DO NOTHING
-      `.pipe(Effect.orDie);
-      return code;
-    }),
+  referenceCode,
+  machine,
 
-  customer: (code = zz("C"), fields: { name?: string; taxCode?: string } = {}) =>
+  /** A customer, charged `taxPct` when given, with any other columns of theirs. */
+  customer: (code = zz("C"), { taxPct, ...columns }: Columns & { taxPct?: number } = {}) =>
     Effect.gen(function* () {
-      const sql = yield* SqlClient.SqlClient;
-      yield* sql`
-        INSERT INTO customers (code, name, tax_code)
-        VALUES (${code}, ${fields.name ?? "Test Customer"}, ${fields.taxCode ?? null})
-      `.pipe(Effect.orDie);
+      const taxCode =
+        taxPct === undefined
+          ? null
+          : yield* referenceCode("tax_code", zz("TX"), { ratePct: taxPct });
+      yield* insert("customers", { code, name: "Test Customer", taxCode, ...columns });
       return code;
     }),
 
   supplier: (code = zz("S")) =>
-    Effect.gen(function* () {
-      const sql = yield* SqlClient.SqlClient;
-      yield* sql`INSERT INTO suppliers (code, name) VALUES (${code}, 'Test Supplier')`.pipe(
-        Effect.orDie,
-      );
-      return code;
-    }),
-
-  /**
-   * A machine with costing figures; returns its code. Machine codes are at most 6
-   * characters, so a random one ("ZZ" + 4) can clash with an earlier test's: without a
-   * given code, it draws again until the insert lands.
-   */
-  machine: (code?: string) =>
-    Effect.gen(function* () {
-      const sql = yield* SqlClient.SqlClient;
-      for (;;) {
-        const candidate = code ?? zz("").slice(0, 6);
-        const rows = yield* sql`
-          INSERT INTO machines (code, description, operators, run_speed, setup_minutes, labour_rate)
-          VALUES (${candidate}, 'Test machine', 2, 1000, 30, 80)
-          ON CONFLICT (code) DO NOTHING
-          RETURNING code
-        `.pipe(Effect.orDie);
-        if (rows.length > 0) return candidate;
-        if (code !== undefined) return yield* Effect.die(`Machine ${code} already exists`);
-      }
-    }),
+    insert("suppliers", { code, name: "Test Supplier" }).pipe(Effect.as(code)),
 
   /**
    * A spec (version 1) for a customer with quantity breaks 500 and 1000 priced 2.00 and
-   * 1.50 each, and a route of `machines` at seq 20, 30, ... Status defaults to approved.
-   * A bought-in spec is bought in to receive to stock unless `boughtInType` says otherwise.
+   * 1.50 each, and a route at seq 20, 30, ... of the `machines` named, or of so many new ones.
+   * Status defaults to approved. A bought-in spec is bought in to receive to stock unless
+   * `boughtInType` says otherwise. `version` sets any other columns of the version.
    */
   spec: (
     customerCode: string,
     options: {
-      machines?: ReadonlyArray<string>;
+      machines?: number | ReadonlyArray<string>;
       status?: string;
       boughtIn?: boolean;
       boughtInType?: "receive_to_stock" | "supplier_despatch";
+      version?: Columns;
     } = {},
   ) =>
     Effect.gen(function* () {
-      const sql = yield* SqlClient.SqlClient;
-      const specId = yield* firstId(sql`
+      const [spec] = yield* sql<{ id: number; specNo: string }>`
         INSERT INTO specs (item_no, customer_code)
         VALUES ('ZZS' || (1000 + nextval(pg_get_serial_sequence('specs', 'id'))), ${customerCode})
-        RETURNING id
-      `);
-      const specVersionId = yield* firstId(sql`
-        INSERT INTO spec_versions (spec_id, version_no, status, description, length_16ths,
-                                   width_16ths, depth_16ths, blank_width_16ths,
-                                   blank_length_16ths, bought_in, bought_in_type)
-        VALUES (${specId}, 1, ${options.status ?? "approved"}, 'Test RSC', 192, 160, 128,
-                293, 736, ${options.boughtIn ?? false},
-                ${options.boughtIn ? (options.boughtInType ?? "receive_to_stock") : null})
-        RETURNING id
-      `);
+        RETURNING id, item_no AS "specNo"
+      `;
+      const specVersionId = yield* insert("spec_versions", {
+        specId: spec!.id,
+        versionNo: 1,
+        status: options.status ?? "approved",
+        description: "Test RSC",
+        length16ths: 192,
+        width16ths: 160,
+        depth16ths: 128,
+        blankWidth16ths: 293,
+        blankLength16ths: 736,
+        boughtIn: options.boughtIn ?? false,
+        boughtInType: options.boughtIn ? (options.boughtInType ?? "receive_to_stock") : null,
+        ...options.version,
+      });
       yield* sql`
         INSERT INTO spec_qty_breaks (spec_version_id, seq, quantity, total_cost_per_1000, markup_pct, price_each)
         VALUES (${specVersionId}, 1, 500, 1300, 53.85, 2.00), (${specVersionId}, 2, 1000, 1000, 50, 1.50)
-      `.pipe(Effect.orDie);
-      let seq = 20;
-      for (const machine of options.machines ?? []) {
-        yield* sql`
-          INSERT INTO spec_route_ops (spec_version_id, seq, machine_code, setup_minutes, run_speed, operators)
-          VALUES (${specVersionId}, ${seq}, ${machine}, 30, 1000, 2)
-        `.pipe(Effect.orDie);
-        seq += 10;
+      `;
+      const { machines: wanted = [] } = options;
+      const machines =
+        typeof wanted === "number" ? yield* Effect.replicateEffect(machine(), wanted) : wanted;
+      for (const [i, machineCode] of machines.entries()) {
+        const standard = { setupMinutes: 30, runSpeed: 1000, operators: 2 };
+        yield* insert("spec_route_ops", {
+          specVersionId,
+          seq: 20 + 10 * i,
+          machineCode,
+          ...standard,
+        });
       }
-      const rows = yield* sql<{
-        specNo: string;
-      }>`SELECT item_no AS "specNo" FROM specs WHERE id = ${specId}`.pipe(Effect.orDie);
-      return { specId, specVersionId, specNo: rows[0]!.specNo };
+      const [m1, m2] = machines as [string, string];
+      return { specId: spec!.id, specVersionId, specNo: spec!.specNo, machines, m1, m2 };
     }),
 
   /** A finished part for a spec version ("ZZS1001", or "ZZS1001.1" for version 2). */
   finishedPart: (specVersionId: number, customerCode: string) =>
-    Effect.gen(function* () {
-      const sql = yield* SqlClient.SqlClient;
-      return yield* firstId(sql`
-        INSERT INTO parts (part_no, kind, description, spec_version_id, customer_code)
-        SELECT item_number(s.item_no, v.version_no), 'finished', v.description, v.id, ${customerCode}
-        FROM spec_versions v JOIN specs s ON s.id = v.spec_id WHERE v.id = ${specVersionId}
-        RETURNING id
-      `);
-    }),
+    firstId(sql`
+      INSERT INTO parts (part_no, kind, description, spec_version_id, customer_code)
+      SELECT item_number(s.item_no, v.version_no), 'finished', v.description, v.id, ${customerCode}
+      FROM spec_versions v JOIN specs s ON s.id = v.spec_id WHERE v.id = ${specVersionId}
+      RETURNING id
+    `),
 
   /** The supplier supplies the board grade (`supplier_materials`), so board POs may order it. */
   supplies: (supplierCode: string, materialId: number) =>
-    Effect.gen(function* () {
-      const sql = yield* SqlClient.SqlClient;
-      return yield* firstId(sql`
-        INSERT INTO supplier_materials (material_id, supplier_code)
-        VALUES (${materialId}, ${supplierCode})
-        ON CONFLICT (material_id, supplier_code) DO UPDATE SET active = true
-        RETURNING id
-      `);
-    }),
+    firstId(sql`
+      INSERT INTO supplier_materials (material_id, supplier_code)
+      VALUES (${materialId}, ${supplierCode})
+      ON CONFLICT (material_id, supplier_code) DO UPDATE SET active = true
+      RETURNING id
+    `),
 
-  /** A board material and a stock-board part of it (48" x 80" by default). */
-  boardPart: (grade = zz("G"), deckle16 = 768, chop16 = 1280) =>
+  /** A board material and a stock-board part of it (48" x 80" by default, $3.22 a sheet). */
+  boardPart: (grade = zz("G"), deckle16ths = 768, chop16ths = 1280, sheetCost = 3.22) =>
     Effect.gen(function* () {
-      const sql = yield* SqlClient.SqlClient;
-      const materialId = yield* firstId(sql`
-        INSERT INTO materials (grade, description) VALUES (${grade}, 'Test board') RETURNING id
-      `);
-      const partId = yield* firstId(sql`
-        INSERT INTO parts (part_no, kind, description, material_id, deckle_16ths, chop_16ths,
-                           is_stock_board, sheet_cost)
-        VALUES (${`${grade}-${String(deckle16).padStart(4, "0")}x${String(chop16).padStart(4, "0")}`},
-                'board', 'Test sheet', ${materialId}, ${deckle16}, ${chop16}, true, 3.22)
-        RETURNING id
-      `);
+      const materialId = yield* insert("materials", { grade, description: "Test board" });
+      const size = [deckle16ths, chop16ths].map((side) => String(side).padStart(4, "0")).join("x");
+      const partId = yield* insert("parts", {
+        partNo: `${grade}-${size}`,
+        kind: "board",
+        description: "Test sheet",
+        materialId,
+        deckle16ths,
+        chop16ths,
+        isStockBoard: true,
+        sheetCost,
+      });
       return { materialId, partId };
     }),
 };
@@ -506,6 +503,37 @@ export const sql = <A extends object = Row>(
   ...values: ReadonlyArray<unknown>
 ): Effect.Effect<ReadonlyArray<A>, never, SqlClient.SqlClient> =>
   Effect.flatMap(SqlClient.SqlClient, (client) => client<A>(text, ...values)).pipe(Effect.orDie);
+
+/** Columns by the names the contract gives them: `dueOn` is the column `due_on`. */
+export type Columns = { readonly [column: string]: unknown };
+const inDatabase = (columns: Columns) =>
+  Object.fromEntries(
+    Object.entries(columns)
+      .filter(([, value]) => value !== undefined)
+      .map(([name, value]) => [
+        name.replace(/[A-Z]|(?<![0-9])[0-9](?=[0-9]*ths)/g, (c) => `_${c.toLowerCase()}`),
+        value,
+      ]),
+  );
+
+/** Adds a row straight to the database, for a state or a speed no RPC gives, and gives its id. */
+export const insert = (table: string, row: Columns) =>
+  Effect.flatMap(
+    SqlClient.SqlClient,
+    (client) => sql<{ id: number }>`
+      INSERT INTO ${client(table)} ${client.insert(inDatabase(row))} RETURNING *
+    `,
+  ).pipe(Effect.map(([added]) => added!.id));
+
+/** Sets columns of the row, or rows, with this key: `update("parts", { id }, { sheetCost: 2 })`. */
+export const update = (table: string, key: Columns, columns: Columns) =>
+  Effect.flatMap(
+    SqlClient.SqlClient,
+    (client) => sql`
+      UPDATE ${client(table)} SET ${client.update(inDatabase(columns))}
+      WHERE ${client.and(Object.entries(inDatabase(key)).map(([name, is]) => client`${client(name)} = ${is}`))}
+    `,
+  );
 
 type Call = (payload: unknown, options: unknown) => Effect.Effect<unknown, unknown, unknown>;
 

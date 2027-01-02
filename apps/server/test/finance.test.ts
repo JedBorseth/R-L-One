@@ -1,17 +1,23 @@
 import { expect } from "@effect/vitest";
 import { businessDate, type IssuedInvoiceLineChange, planPeriods } from "@rl-one/domain";
 import * as Effect from "effect/Effect";
-import * as SqlClient from "effect/sql/SqlClient";
-import { Sequences, StockLedger } from "../src/shared/index.ts";
+import {
+  creditLines,
+  deliveryAddress,
+  issuedInvoice,
+  newSpec,
+  readyToShip,
+  shipLines,
+} from "./records.ts";
 import {
   asRoles,
   day,
-  decodeIds,
   fixtures,
   refusedAs,
   rpc,
   sql,
   suite,
+  update,
   withoutCalendar,
   zz,
 } from "./support.ts";
@@ -38,48 +44,38 @@ const thisYear = () => {
   return { yearNo: 2627, structure: "weeks" as const, beginsOn, periodWeeks: FOUR_FOUR_FIVE };
 };
 
-const customer = () =>
-  Effect.gen(function* () {
-    const taxCode = yield* fixtures.referenceCode("tax_code", zz("TX"), { ratePct: 5 });
-    return yield* fixtures.customer(zz("C"), { taxCode });
-  });
+/** A customer charged 5% tax. */
+const customer = () => fixtures.customer(zz("C"), { taxPct: 5 });
 
 /** An issued manual invoice: 100 at 2.00 (goods 200) and a 50.00 charge line. */
-const issuedInvoice = (customerCode: string) =>
-  Effect.gen(function* () {
-    const created = yield* rpc.createManualInvoice({
-      customerCode,
-      customerPo: "ZZ-PO-1",
-      lines: [
-        { description: "ZZ boxes", quantity: 100, price: 2, costPrice: 1 },
-        { description: "ZZ plates", quantity: 1, price: 50 },
-      ],
-    });
-    yield* rpc.issueInvoices({ invoiceNos: [created.invoiceNo] });
-    return yield* rpc.getInvoice({ invoiceNo: created.invoiceNo });
-  });
+const boxesAndPlates = (customerCode: string) =>
+  issuedInvoice(
+    customerCode,
+    [
+      { description: "ZZ boxes", quantity: 100, price: 2, costPrice: 1 },
+      { description: "ZZ plates", quantity: 1, price: 50 },
+    ],
+    { customerPo: "ZZ-PO-1" },
+  );
 
-/** An order line ready to ship: 100 boxes in stock. */
-const readyLine = (customerCode: string) =>
-  Effect.gen(function* () {
-    const { specVersionId } = yield* fixtures.spec(customerCode);
-    const partId = yield* fixtures.finishedPart(specVersionId, customerCode);
-    const orderNo = yield* (yield* Sequences).next("sales_order");
-    yield* sql`INSERT INTO sales_orders (order_no, customer_code) VALUES (${orderNo}, ${customerCode})`;
-    const [line] = yield* sql`
-      INSERT INTO sales_order_lines (order_no, line_no, part_id, order_type, quantity, price, due_on)
-      VALUES (${orderNo}, 1, ${partId}, 'sales_only', 100, 2, '2026-12-01')
-      RETURNING id
-    `.pipe(Effect.flatMap(decodeIds));
-    yield* (yield* StockLedger).receive({
-      type: "production_receipt",
-      partId,
-      quantity: 100,
-      unitCost: 1,
-      reference: "test stock",
-    });
-    return line!.id;
-  }).pipe(Effect.orDie);
+const oneLine = (description: string, quantity: number, price: number) => [
+  { description, quantity, price },
+];
+
+/** What was amended on an invoice: each field's line, and its value before and after. */
+const amendments = (invoiceNo: number) =>
+  rpc
+    .listInvoiceAmendments({ invoiceNo })
+    .pipe(Effect.map((all) => all.map((h) => [h.field, h.lineNo, h.oldValue, h.newValue]).sort()));
+
+/** GST and PST, charged on one code. */
+const GST_AND_PST = {
+  ratePct: 12,
+  components: [
+    { name: "GST", ratePct: 5 },
+    { name: "PST", ratePct: 7 },
+  ],
+};
 
 suite("finance", (it) => {
   it("plans weeks and calendar months", () => {
@@ -186,24 +182,19 @@ suite("finance", (it) => {
       const find = (invoiceNo: number) => rpc.getInvoice({ invoiceNo });
 
       // An invoice dated by hand, a credit note, and one whose date is corrected later.
-      const dated = yield* rpc.createManualInvoice({
-        customerCode,
-        invoiceDate: after,
-        lines: [{ description: "ZZ boxes", quantity: 100, price: 2 }],
-      });
-      yield* rpc.issueInvoices({ invoiceNos: [dated.invoiceNo] });
-      expect(yield* find(dated.invoiceNo)).toMatchObject(noPeriod);
+      const dated = yield* issuedInvoice(customerCode, undefined, { invoiceDate: after });
+      expect(dated).toMatchObject(noPeriod);
 
       const credit = yield* rpc.createCreditOnAccount({
         customerCode,
         creditDate: after,
         narrative: "ZZ credit",
-        lines: [{ description: "ZZ credit", quantity: 1, price: 10 }],
+        lines: oneLine("ZZ credit", 1, 10),
       });
       yield* rpc.issueInvoices({ invoiceNos: [credit.invoiceNo] });
       expect(yield* find(credit.invoiceNo)).toMatchObject(noPeriod);
 
-      const moved = yield* issuedInvoice(customerCode);
+      const moved = yield* boxesAndPlates(customerCode);
       expect(moved).toMatchObject({ periodYearNo: 2627, periodNo: 1 });
       yield* rpc.amendIssuedInvoice({
         invoiceNo: moved.invoiceNo,
@@ -213,10 +204,9 @@ suite("finance", (it) => {
       expect(yield* find(moved.invoiceNo)).toMatchObject(noPeriod);
 
       // One put in the current period for want of a year, as they used to be.
-      const misfiled = yield* issuedInvoice(customerCode);
-      yield* sql`UPDATE invoices SET invoice_date = ${after}::date
-                   WHERE invoice_no = ${misfiled.invoiceNo}`;
-      const stays = yield* issuedInvoice(customerCode);
+      const misfiled = yield* boxesAndPlates(customerCode);
+      yield* update("invoices", { invoiceNo: misfiled.invoiceNo }, { invoiceDate: after });
+      const stays = yield* boxesAndPlates(customerCode);
 
       // The next year, once made, takes them all.
       yield* rpc.createNextAccountingYear({});
@@ -242,7 +232,7 @@ suite("finance", (it) => {
       const customerCode = yield* customer();
 
       // Before any calendar, an invoice has no period and can't be matched.
-      const early = yield* issuedInvoice(customerCode);
+      const early = yield* boxesAndPlates(customerCode);
       expect(early).toMatchObject({ periodYearNo: null, periodNo: null });
       yield* rpc
         .markInvoicesPosted({
@@ -253,7 +243,7 @@ suite("finance", (it) => {
         .pipe(refusedAs("InvalidState"));
 
       yield* rpc.createAccountingYear(thisYear());
-      const inFirst = yield* issuedInvoice(customerCode);
+      const inFirst = yield* boxesAndPlates(customerCode);
       expect(inFirst).toMatchObject({ periodYearNo: 2627, periodNo: 1 });
       const calendar = yield* rpc.getAccountingCalendar();
       // Both of these, at least: other tests' invoices are dated in it as well.
@@ -262,9 +252,9 @@ suite("finance", (it) => {
       // After period end, an invoice dated today is in the closed period 1, so it goes into
       // the current period 2.
       yield* rpc.closeAccountingPeriod({ yearNo: 2627, periodNo: 1 });
-      const inSecond = yield* issuedInvoice(customerCode);
+      const inSecond = yield* boxesAndPlates(customerCode);
       expect(inSecond).toMatchObject({ periodYearNo: 2627, periodNo: 2 });
-      const closes = yield* (yield* SqlClient.SqlClient)<{ unposted: number }>`
+      const closes = yield* sql<{ unposted: number }>`
         SELECT unposted_count AS unposted FROM accounting_period_closes
         WHERE year_no = 2627 AND period_no = 1
       `;
@@ -296,12 +286,7 @@ suite("finance", (it) => {
       // Long ago, so no invoice another test raises meanwhile is dated before its end.
       const customerCode = yield* customer();
       // Issued before there was a calendar, so in no period: it is waiting to be posted all the same.
-      const early = yield* rpc.createManualInvoice({
-        customerCode,
-        invoiceDate: day("1811-04-20"),
-        lines: [{ description: "ZZ early", quantity: 1, price: 5 }],
-      });
-      yield* rpc.issueInvoices({ invoiceNos: [early.invoiceNo] });
+      yield* issuedInvoice(customerCode, undefined, { invoiceDate: day("1811-04-20") });
       yield* rpc.createAccountingYear({
         yearNo: 1112,
         structure: "weeks",
@@ -316,7 +301,7 @@ suite("finance", (it) => {
         yield* rpc.createManualInvoice({
           customerCode,
           invoiceDate: day(on),
-          lines: [{ description: "ZZ late", quantity: 1, price: 5 }],
+          lines: oneLine("ZZ late", 1, 5),
         });
         yield* sql`
           INSERT INTO purchase_invoices (supplier_code, invoice_no, invoice_date, currency_code)
@@ -345,28 +330,18 @@ suite("finance", (it) => {
   it.rolledBack("adds up GST and PST for a filing period, each invoice once", function* () {
     // A month no other test's invoices are in.
     const period = { from: day("2019-03-01"), to: day("2019-03-31") };
-    const both = yield* fixtures.referenceCode("tax_code", zz("GP"), {
-      ratePct: 12,
-      components: [
-        { name: "GST", ratePct: 5 },
-        { name: "PST", ratePct: 7 },
-      ],
-    });
+    const both = yield* fixtures.referenceCode("tax_code", zz("GP"), GST_AND_PST);
     const gst = yield* fixtures.referenceCode("tax_code", zz("G"), {
       ratePct: 5,
       components: [{ name: "GST", ratePct: 5 }],
     });
     const code = yield* fixtures.customer(zz("C"), { taxCode: both });
     const raise = (lines: ReadonlyArray<{ price: number; taxCode?: string }>, on: string) =>
-      Effect.gen(function* () {
-        const made = yield* rpc.createManualInvoice({
-          customerCode: code,
-          invoiceDate: day(on),
-          lines: lines.map((l) => ({ description: "ZZ", quantity: 1, ...l })),
-        });
-        yield* rpc.issueInvoices({ invoiceNos: [made.invoiceNo] });
-        return made;
-      });
+      issuedInvoice(
+        code,
+        lines.map((l) => ({ description: "ZZ", quantity: 1, ...l })),
+        { invoiceDate: day(on) },
+      );
 
     // Three lines, two codes: GST 5 + 2.50 + 10, PST 7 + 3.50.
     const first = yield* raise(
@@ -374,29 +349,21 @@ suite("finance", (it) => {
       "2019-03-01",
     );
     // Less 50 credited: GST 2.50, PST 3.50.
-    const credit = yield* rpc.createCreditNote({
-      invoiceNo: first.invoiceNo,
-      narrative: "ZZ short",
-      lines: [{ invoiceLineId: first.lines[1]!.id, quantity: 1 }],
-    });
+    const credit = yield* creditLines(first.invoiceNo, [[first.lines[1]!.id, 1]]);
     yield* rpc.issueInvoices({ invoiceNos: [credit.invoiceNo], invoiceDate: day("2019-03-31") });
     // US$100 at 1.30: GST 6.50, PST 9.10. And one with no rate, named instead of counted.
     const usd = yield* raise([{ price: 100 }], "2019-03-15");
-    yield* sql`
-      UPDATE invoices SET currency_code = 'USD', exchange_rate = 1.3
-      WHERE invoice_no = ${usd.invoiceNo}
-    `;
+    const inUsd = (invoiceNo: number, exchangeRate: number | null) =>
+      update("invoices", { invoiceNo }, { currencyCode: "USD", exchangeRate });
+    yield* inUsd(usd.invoiceNo, 1.3);
     const noRate = yield* raise([{ price: 100 }], "2019-03-15");
-    yield* sql`
-      UPDATE invoices SET currency_code = 'USD', exchange_rate = NULL
-      WHERE invoice_no = ${noRate.invoiceNo}
-    `;
+    yield* inUsd(noRate.invoiceNo, null);
     // Outside the period, and still pending: neither counts.
     yield* raise([{ price: 1000 }], "2019-04-01");
     yield* rpc.createManualInvoice({
       customerCode: code,
       invoiceDate: day("2019-03-20"),
-      lines: [{ description: "ZZ", quantity: 1, price: 1000 }],
+      lines: oneLine("ZZ", 1, 1000),
     });
 
     const summary = yield* rpc.getSalesTaxSummary(period);
@@ -430,26 +397,17 @@ suite("finance", (it) => {
 
   it("exports issued invoice lines with credit notes negative", function* () {
     const customerCode = yield* customer();
-    const invoice = yield* issuedInvoice(customerCode);
-    const credit = yield* rpc.createCreditNote({
-      invoiceNo: invoice.invoiceNo,
-      narrative: "ZZ damaged",
-      goodsBack: "not_returned",
-      lines: [{ invoiceLineId: invoice.lines[0]!.id, quantity: 10 }],
-    });
+    const { invoiceNo, lines } = yield* boxesAndPlates(customerCode);
+    const credit = yield* creditLines(invoiceNo, [[lines[0]!.id, 10]]);
+    const both = rpc.exportInvoiceLines({ invoiceNos: [invoiceNo, credit.invoiceNo] });
     // A pending credit note is not in the file until it is issued.
-    const before = yield* rpc.exportInvoiceLines({
-      invoiceNos: [invoice.invoiceNo, credit.invoiceNo],
-    });
-    expect(before.map((r) => r.invoiceNo)).toEqual([invoice.invoiceNo, invoice.invoiceNo]);
+    expect((yield* both).map((r) => r.invoiceNo)).toEqual([invoiceNo, invoiceNo]);
     yield* rpc.issueInvoices({ invoiceNos: [credit.invoiceNo] });
 
-    const rows = yield* rpc.exportInvoiceLines({
-      invoiceNos: [invoice.invoiceNo, credit.invoiceNo],
-    });
+    const rows = yield* both;
     expect(rows).toHaveLength(3);
     expect(rows[0]).toMatchObject({
-      invoiceNo: invoice.invoiceNo,
+      invoiceNo,
       type: "manual_invoice",
       customerCode,
       customerPo: "ZZ-PO-1",
@@ -465,64 +423,54 @@ suite("finance", (it) => {
     expect(rows[2]).toMatchObject({
       invoiceNo: credit.invoiceNo,
       type: "credit_note",
-      creditedInvoiceNo: invoice.invoiceNo,
+      creditedInvoiceNo: invoiceNo,
       quantity: -10,
       goodsValue: -20,
       taxValue: -1,
     });
 
     // By date: the invoice date by default; the posting date only finds posted ones.
-    const today = businessDate();
-    const byDate = yield* rpc.exportInvoiceLines({ from: today, to: today });
-    expect(byDate.some((r) => r.invoiceNo === invoice.invoiceNo)).toBe(true);
-    const byPosting = yield* rpc.exportInvoiceLines({
-      from: today,
-      to: today,
-      dateUsed: "posting",
-    });
-    expect(byPosting.some((r) => r.invoiceNo === invoice.invoiceNo)).toBe(false);
+    const today = { from: businessDate(), to: businessDate() };
+    const byDate = yield* rpc.exportInvoiceLines(today);
+    expect(byDate.some((r) => r.invoiceNo === invoiceNo)).toBe(true);
+    const byPosting = yield* rpc.exportInvoiceLines({ ...today, dateUsed: "posting" });
+    expect(byPosting.some((r) => r.invoiceNo === invoiceNo)).toBe(false);
     yield* rpc.exportInvoiceLines({}).pipe(refusedAs("ValidationFailed"));
 
     // Staff without prices see quantities but no money.
     const blind = yield* rpc
-      .exportInvoiceLines({ invoiceNos: [invoice.invoiceNo] })
+      .exportInvoiceLines({ invoiceNos: [invoiceNo] })
       .pipe(asRoles(["readonly"]));
-    expect(blind[0]).toMatchObject({
-      quantity: 100,
-      price: null,
-      goodsValue: null,
-      costPrice: null,
-    });
+    const hidden = { price: null, goodsValue: null, costPrice: null };
+    expect(blind[0]).toMatchObject({ quantity: 100, ...hidden });
   });
 
   it("keeps an issued invoice's address, terms and due date when the account changes", function* () {
     const customerCode = yield* customer();
-    const account = (street: string, terms: string, taxNumber: string) => sql`
-      UPDATE customers SET address_lines = ${[street]}, city = 'Testville', region = 'BC',
-                           payment_terms = ${terms}, tax_number = ${taxNumber}
-      WHERE code = ${customerCode}
-    `;
+    const account = (street: string, paymentTerms: string, taxNumber: string) =>
+      update(
+        "customers",
+        { code: customerCode },
+        { addressLines: [street], city: "Testville", region: "BC", paymentTerms, taxNumber },
+      );
     yield* account("1 ZZ Street", "Prepaid", "ZZ-1");
-    const [site] = yield* sql`
-      INSERT INTO delivery_addresses (customer_code, number, name, address_lines, city)
-      VALUES (${customerCode}, 1, 'ZZ Yard', ${["9 ZZ Yard"]}, 'Othertown')
-      RETURNING id
-    `.pipe(Effect.flatMap(decodeIds));
+    const site = { name: "ZZ Yard", city: "Othertown" };
+    const deliveryAddressId = yield* deliveryAddress(customerCode, 1, site);
     const raise = rpc.createManualInvoice({
       customerCode,
-      deliveryAddressId: site!.id,
+      deliveryAddressId,
       invoiceDate: day("2026-11-10"),
-      lines: [{ description: "ZZ boxes", quantity: 10, price: 2 }],
+      lines: oneLine("ZZ boxes", 10, 2),
     });
     const issued = (yield* raise).invoiceNo;
     const pending = (yield* raise).invoiceNo;
     yield* rpc.issueInvoices({ invoiceNos: [issued] });
 
     yield* account("2 ZZ Avenue", "Net 30", "ZZ-2");
-    yield* sql`UPDATE delivery_addresses SET city = 'Elsewhere' WHERE id = ${site!.id}`;
+    yield* update("delivery_addresses", { id: deliveryAddressId }, { city: "Elsewhere" });
     const kept = {
       invoiceAddress: { lines: ["1 ZZ Street"] },
-      deliveryAddress: { name: "ZZ Yard", city: "Othertown" },
+      deliveryAddress: site,
       paymentTerms: "Prepaid",
       dueOn: "2026-11-10",
       customerTaxNumber: "ZZ-1",
@@ -563,34 +511,26 @@ suite("finance", (it) => {
     const customerCode = yield* customer();
     const first = yield* fixtures.referenceCode("rep", zz("R1"), {});
     const second = yield* fixtures.referenceCode("rep", zz("R2"), {});
-    const moveTo = (rep: string) =>
-      sql`UPDATE customers SET rep_code = ${rep} WHERE code = ${customerCode}`;
+    const moveTo = (repCode: string) => update("customers", { code: customerCode }, { repCode });
     const repOf = (invoiceNo: number) =>
       sql<{ rep: string | null }>`
         SELECT rep_code AS rep FROM invoices WHERE invoice_no = ${invoiceNo}
       `.pipe(Effect.map((rows) => rows[0]!.rep));
-    const raise = rpc.createManualInvoice({
-      customerCode,
-      lines: [{ description: "ZZ boxes", quantity: 10, price: 2 }],
-    });
+    const raise = rpc.createManualInvoice({ customerCode, lines: oneLine("ZZ boxes", 10, 2) });
     yield* moveTo(first);
     const invoice = yield* raise;
     expect(yield* repOf(invoice.invoiceNo)).toBeNull();
     yield* rpc.issueInvoices({ invoiceNos: [invoice.invoiceNo] });
 
     yield* moveTo(second);
-    yield* sql`UPDATE customers SET payment_terms = 'Net 45' WHERE code = ${customerCode}`;
+    yield* update("customers", { code: customerCode }, { paymentTerms: "Net 45" });
     yield* rpc.amendIssuedInvoice({
       invoiceNo: invoice.invoiceNo,
       reason: "ZZ new terms",
       accountDetails: true,
     });
     expect(yield* repOf(invoice.invoiceNo)).toBe(first);
-    const credit = yield* rpc.createCreditNote({
-      invoiceNo: invoice.invoiceNo,
-      narrative: "ZZ damaged",
-      lines: [{ invoiceLineId: invoice.lines[0]!.id, quantity: 1 }],
-    });
+    const credit = yield* creditLines(invoice.invoiceNo, [[invoice.lines[0]!.id, 1]]);
     const next = yield* raise;
     yield* rpc.issueInvoices({ invoiceNos: [credit.invoiceNo, next.invoiceNo] });
     expect(yield* repOf(credit.invoiceNo)).toBe(first);
@@ -601,10 +541,7 @@ suite("finance", (it) => {
     "posts an invoice from before the first accounting year, and issues no more there",
     function* () {
       const customerCode = yield* customer();
-      const raise = rpc.createManualInvoice({
-        customerCode,
-        lines: [{ description: "ZZ boxes", quantity: 1, price: 2 }],
-      });
+      const raise = rpc.createManualInvoice({ customerCode, lines: oneLine("ZZ boxes", 1, 2) });
       const early = yield* raise;
       const invoiceDate = day("2020-03-02");
       yield* rpc.issueInvoices({ invoiceNos: [early.invoiceNo], invoiceDate });
@@ -628,8 +565,7 @@ suite("finance", (it) => {
       const customerCode = yield* customer();
       const paid = yield* fixtures.referenceCode("rep", zz("R1"), { commissionPct: 5 });
       const unpaid = yield* fixtures.referenceCode("rep", zz("R2"), {});
-      const moveTo = (rep: string) =>
-        sql`UPDATE customers SET rep_code = ${rep} WHERE code = ${customerCode}`;
+      const moveTo = (repCode: string) => update("customers", { code: customerCode }, { repCode });
       const range = { from: day("2026-11-01"), to: day("2026-11-30") };
       const raise = (
         lines: ReadonlyArray<{ description: string; quantity: number; price: number }>,
@@ -653,34 +589,25 @@ suite("finance", (it) => {
         { description: "ZZ truck", quantity: 1, price: 40 },
       ]);
       // A BOL's freight line is left out whatever it says.
-      yield* sql`
-        UPDATE invoice_lines SET charge_for = 'freight' WHERE id = ${sold.lines[4]!.id}
-      `;
+      yield* update("invoice_lines", { id: sold.lines[4]!.id }, { chargeFor: "freight" });
       // An item is never left out, even one called a pallet.
-      const pallet = yield* raise([{ description: "ZZ pallet boxes", quantity: 10, price: 1 }]);
+      const pallet = yield* raise(oneLine("ZZ pallet boxes", 10, 1));
       yield* sql`
         UPDATE invoice_lines SET part_id = (SELECT id FROM parts LIMIT 1)
         WHERE id = ${pallet.lines[0]!.id}
       `;
-      const later = yield* raise(
-        [{ description: "ZZ boxes", quantity: 1, price: 9 }],
-        day("2026-12-01"),
-      );
-      yield* raise([{ description: "ZZ not issued", quantity: 1, price: 7 }]);
+      const later = yield* raise(oneLine("ZZ boxes", 1, 9), day("2026-12-01"));
+      yield* raise(oneLine("ZZ not issued", 1, 7));
       yield* rpc.issueInvoices({ invoiceNos: [sold.invoiceNo, pallet.invoiceNo, later.invoiceNo] });
 
       // The account moves; what the first rep sold, and its credit, stay theirs.
       yield* moveTo(unpaid);
-      const credit = yield* rpc.createCreditNote({
-        invoiceNo: sold.invoiceNo,
+      const [boxes, dies] = sold.lines.map((l) => l.id) as [number, number];
+      const credited = [[boxes, 10] as const, [dies, 1] as const];
+      const credit = yield* creditLines(sold.invoiceNo, credited, {
         creditDate: day("2026-11-20"),
-        narrative: "ZZ short",
-        lines: [
-          { invoiceLineId: sold.lines[0]!.id, quantity: 10 },
-          { invoiceLineId: sold.lines[1]!.id, quantity: 1 },
-        ],
       });
-      const next = yield* raise([{ description: "ZZ boxes", quantity: 1, price: 60 }]);
+      const next = yield* raise(oneLine("ZZ boxes", 1, 60));
       yield* rpc.issueInvoices({ invoiceNos: [credit.invoiceNo, next.invoiceNo] });
 
       const found = yield* report;
@@ -714,21 +641,17 @@ suite("finance", (it) => {
     const customerCode = yield* customer();
     const left = yield* fixtures.referenceCode("charge_type", zz("CA"), { noCommission: true });
     const paid = yield* fixtures.referenceCode("charge_type", zz("CB"), {});
-    const sold = yield* rpc.createManualInvoice({
+    const sold = yield* issuedInvoice(
       customerCode,
-      invoiceDate: day("2026-10-10"),
-      lines: [
+      [
         { chargeType: left, description: "ZZ artwork", quantity: 1, price: 40 },
         { chargeType: paid, description: "ZZ die storage", quantity: 1, price: 25 },
         { description: "ZZ print plates", quantity: 1, price: 10 },
       ],
-    });
-    yield* rpc.issueInvoices({ invoiceNos: [sold.invoiceNo] });
-    const credit = yield* rpc.createCreditNote({
-      invoiceNo: sold.invoiceNo,
+      { invoiceDate: day("2026-10-10") },
+    );
+    const credit = yield* creditLines(sold.invoiceNo, [[sold.lines[0]!.id, 1]], {
       creditDate: day("2026-10-11"),
-      narrative: "ZZ",
-      lines: [{ invoiceLineId: sold.lines[0]!.id, quantity: 1 }],
     });
     yield* rpc.issueInvoices({ invoiceNos: [credit.invoiceNo] });
     const report = yield* rpc.salesByRep({ from: day("2026-10-10"), to: day("2026-10-11") });
@@ -745,21 +668,9 @@ suite("finance", (it) => {
   });
 
   it("exports each invoice's tax split into GST and PST", function* () {
-    const taxCode = yield* fixtures.referenceCode("tax_code", zz("GP"), {
-      ratePct: 12,
-      components: [
-        { name: "GST", ratePct: 5 },
-        { name: "PST", ratePct: 7 },
-      ],
-    });
-    const customerCode = yield* fixtures.customer(zz("C"), { taxCode });
-    const invoice = yield* issuedInvoice(customerCode);
-    const credit = yield* rpc.createCreditNote({
-      invoiceNo: invoice.invoiceNo,
-      narrative: "ZZ damaged",
-      goodsBack: "not_returned",
-      lines: [{ invoiceLineId: invoice.lines[0]!.id, quantity: 10 }],
-    });
+    const taxCode = yield* fixtures.referenceCode("tax_code", zz("GP"), GST_AND_PST);
+    const invoice = yield* boxesAndPlates(yield* fixtures.customer(zz("C"), { taxCode }));
+    const credit = yield* creditLines(invoice.invoiceNo, [[invoice.lines[0]!.id, 10]]);
     yield* rpc.issueInvoices({ invoiceNos: [credit.invoiceNo] });
 
     const rows = yield* rpc.exportInvoiceLines({
@@ -793,11 +704,12 @@ suite("finance", (it) => {
 
   it("amends an issued invoice with a reason and keeps the history", function* () {
     const customerCode = yield* customer();
-    const invoice = yield* issuedInvoice(customerCode);
+    const invoice = yield* boxesAndPlates(customerCode);
+    const { invoiceNo } = invoice;
     const [boxes, plates] = invoice.lines;
 
     const amended = yield* rpc.amendIssuedInvoice({
-      invoiceNo: invoice.invoiceNo,
+      invoiceNo,
       reason: "Customer's PO was mistyped; agreed price 2.10",
       customerPo: "ZZ-PO-2",
       lines: [
@@ -813,8 +725,7 @@ suite("finance", (it) => {
     expect(amended.lines[1]).toMatchObject({ customerPo: "ZZ-PO-2" });
     expect(amended).toMatchObject({ goodsTotal: 260, taxTotal: 13, total: 273 });
 
-    const history = yield* rpc.listInvoiceAmendments({ invoiceNo: invoice.invoiceNo });
-    expect(history.map((h) => [h.field, h.lineNo, h.oldValue, h.newValue]).sort()).toEqual(
+    expect(yield* amendments(invoiceNo)).toEqual(
       [
         ["costPrice", 1, "1", "1.2"],
         ["customerPo", 2, "", "ZZ-PO-2"],
@@ -822,60 +733,39 @@ suite("finance", (it) => {
         ["price", 1, "2", "2.1"],
       ].sort(),
     );
+    const history = yield* rpc.listInvoiceAmendments({ invoiceNo });
     expect(history[0]).toMatchObject({
       reason: "Customer's PO was mistyped; agreed price 2.10",
       amendedBy: "ZZ Test",
     });
     // Read-only staff see the history without the money.
-    const blind = yield* rpc
-      .listInvoiceAmendments({ invoiceNo: invoice.invoiceNo })
-      .pipe(asRoles(["readonly"]));
+    const blind = yield* rpc.listInvoiceAmendments({ invoiceNo }).pipe(asRoles(["readonly"]));
     expect(blind.find((h) => h.field === "price")).toMatchObject({ oldValue: "", newValue: "" });
 
     // Nothing changed, a credited line's price, a sales user, or a posted invoice: refused.
-    yield* rpc
-      .amendIssuedInvoice({ invoiceNo: invoice.invoiceNo, reason: "ZZ", customerPo: "ZZ-PO-2" })
-      .pipe(refusedAs("ValidationFailed"));
-    yield* rpc
-      .amendIssuedInvoice({ invoiceNo: invoice.invoiceNo, reason: "ZZ", narrative: "x" })
-      .pipe(asRoles(["sales"]), refusedAs("Forbidden", { permission: "invoices.amend" }));
-    yield* rpc.createCreditNote({
-      invoiceNo: invoice.invoiceNo,
-      narrative: "ZZ",
-      goodsBack: "not_returned",
-      lines: [{ invoiceLineId: boxes!.id, quantity: 1 }],
-    });
-    yield* rpc
-      .amendIssuedInvoice({
-        invoiceNo: invoice.invoiceNo,
-        reason: "ZZ",
-        lines: [{ invoiceLineId: boxes!.id, price: 3 }],
-      })
-      .pipe(refusedAs("InvalidState"));
-    yield* rpc
-      .amendIssuedInvoice({
-        invoiceNo: invoice.invoiceNo,
-        reason: "ZZ",
-        lines: [{ invoiceLineId: boxes!.id, quantity: 90 }],
-      })
-      .pipe(refusedAs("InvalidState"));
-    yield* rpc.markInvoicesPosted({ invoiceNos: [invoice.invoiceNo], postingRef: "ZZ" });
-    yield* rpc
-      .amendIssuedInvoice({ invoiceNo: invoice.invoiceNo, reason: "ZZ", narrative: "late" })
-      .pipe(refusedAs("InvalidState", "credit note"));
+    const amend = (change: object, of = invoiceNo) =>
+      rpc.amendIssuedInvoice({ invoiceNo: of, reason: "ZZ", ...change });
+    yield* amend({ customerPo: "ZZ-PO-2" }).pipe(refusedAs("ValidationFailed"));
+    yield* amend({ narrative: "x" }).pipe(
+      asRoles(["sales"]),
+      refusedAs("Forbidden", { permission: "invoices.amend" }),
+    );
+    yield* creditLines(invoiceNo, [[boxes!.id, 1]]);
+    for (const change of [{ price: 3 }, { quantity: 90 }]) {
+      yield* amend({ lines: [{ invoiceLineId: boxes!.id, ...change }] }).pipe(
+        refusedAs("InvalidState"),
+      );
+    }
+    yield* rpc.markInvoicesPosted({ invoiceNos: [invoiceNo], postingRef: "ZZ" });
+    yield* amend({ narrative: "late" }).pipe(refusedAs("InvalidState", "credit note"));
 
     // A pending invoice is edited, not amended.
-    const pending = yield* rpc.createManualInvoice({
-      customerCode,
-      lines: [{ description: "ZZ", quantity: 1, price: 1 }],
-    });
-    yield* rpc
-      .amendIssuedInvoice({ invoiceNo: pending.invoiceNo, reason: "ZZ", narrative: "x" })
-      .pipe(refusedAs("InvalidState"));
+    const pending = yield* rpc.createManualInvoice({ customerCode, lines: oneLine("ZZ", 1, 1) });
+    yield* amend({ narrative: "x" }, pending.invoiceNo).pipe(refusedAs("InvalidState"));
   });
 
   it("amends the quantity billed and works goods, tax and totals out again", function* () {
-    const invoice = yield* issuedInvoice(yield* customer());
+    const invoice = yield* boxesAndPlates(yield* customer());
     const [boxes, plates] = invoice.lines;
     const amended = yield* rpc.amendIssuedInvoice({
       invoiceNo: invoice.invoiceNo,
@@ -885,59 +775,41 @@ suite("finance", (it) => {
         { invoiceLineId: plates!.id, quantity: 0 },
       ],
     });
-    expect(amended.lines[0]).toMatchObject({
-      quantity: 80,
-      price: 2,
-      goodsValue: 160,
-      taxValue: 8,
+    expect(amended).toMatchObject({
+      lines: [
+        { quantity: 80, price: 2, goodsValue: 160, taxValue: 8 },
+        { quantity: 0, goodsValue: 0, taxValue: 0 },
+      ],
+      goodsTotal: 160,
+      taxTotal: 8,
+      total: 168,
     });
-    expect(amended.lines[1]).toMatchObject({ quantity: 0, goodsValue: 0, taxValue: 0 });
-    expect(amended).toMatchObject({ goodsTotal: 160, taxTotal: 8, total: 168 });
-    const history = yield* rpc.listInvoiceAmendments({ invoiceNo: invoice.invoiceNo });
-    expect(history.map((h) => [h.field, h.lineNo, h.oldValue, h.newValue]).sort()).toEqual([
+    expect(yield* amendments(invoice.invoiceNo)).toEqual([
       ["quantity", 1, "100", "80"],
       ["quantity", 2, "1", "0"],
     ]);
 
     // What is left to credit follows the amended quantity.
-    yield* rpc
-      .createCreditNote({
-        invoiceNo: invoice.invoiceNo,
-        narrative: "ZZ",
-        goodsBack: "not_returned",
-        lines: [{ invoiceLineId: boxes!.id, quantity: 81 }],
-      })
-      .pipe(refusedAs("ValidationFailed"));
-    const credit = yield* rpc.createCreditNote({
-      invoiceNo: invoice.invoiceNo,
-      narrative: "ZZ",
-      goodsBack: "not_returned",
-      lines: [{ invoiceLineId: boxes!.id, quantity: 80 }],
-    });
+    yield* creditLines(invoice.invoiceNo, [[boxes!.id, 81]]).pipe(refusedAs("ValidationFailed"));
+    const credit = yield* creditLines(invoice.invoiceNo, [[boxes!.id, 80]]);
     expect(credit).toMatchObject({ goodsTotal: 160, taxTotal: 8 });
   });
 
   it("amends an issued credit note within what its invoice line has left", function* () {
-    const invoice = yield* issuedInvoice(yield* customer());
+    const invoice = yield* boxesAndPlates(yield* customer());
     const [boxes, plates] = invoice.lines;
-    const credit = yield* rpc.createCreditNote({
-      invoiceNo: invoice.invoiceNo,
-      narrative: "ZZ damaged",
-      goodsBack: "not_returned",
-      lines: [
-        { invoiceLineId: boxes!.id, quantity: 50 },
-        { invoiceLineId: plates!.id, quantity: 1, price: 30 },
-      ],
-    });
+    const credit = yield* creditLines(invoice.invoiceNo, [
+      [boxes!.id, 50],
+      [plates!.id, 1, 30],
+    ]);
     const [quantityLine, priceLine] = credit.lines;
     const amend = (lines: ReadonlyArray<IssuedInvoiceLineChange>) =>
       rpc.amendIssuedInvoice({ invoiceNo: credit.invoiceNo, reason: "ZZ miscounted", lines });
 
     // Pending: raised again instead.
-    const pending = yield* amend([{ invoiceLineId: quantityLine!.id, quantity: 5 }]).pipe(
-      Effect.flip,
+    yield* amend([{ invoiceLineId: quantityLine!.id, quantity: 5 }]).pipe(
+      refusedAs("InvalidState", "void it and raise another"),
     );
-    expect(pending.message).toContain("void it and raise another");
     yield* rpc.issueInvoices({ invoiceNos: [credit.invoiceNo] });
 
     // 20 of 100 at 2.00 and a price credit of 10.00, with 5% tax on both.
@@ -946,19 +818,13 @@ suite("finance", (it) => {
       { invoiceLineId: priceLine!.id, price: 10 },
     ]);
     expect(amended).toMatchObject({ status: "issued", goodsTotal: 50, taxTotal: 2.5, total: 52.5 });
-    const history = yield* rpc.listInvoiceAmendments({ invoiceNo: credit.invoiceNo });
-    expect(history.map((h) => [h.field, h.lineNo, h.oldValue, h.newValue]).sort()).toEqual([
+    expect(yield* amendments(credit.invoiceNo)).toEqual([
       ["price", 2, "30", "10"],
       ["quantity", 1, "50", "20"],
     ]);
 
     // What it gave back is there for another credit, and no more than that.
-    yield* rpc.createCreditNote({
-      invoiceNo: invoice.invoiceNo,
-      narrative: "ZZ the rest",
-      goodsBack: "not_returned",
-      lines: [{ invoiceLineId: boxes!.id, quantity: 70 }],
-    });
+    yield* creditLines(invoice.invoiceNo, [[boxes!.id, 70]]);
     for (const [lines, message] of [
       [[{ invoiceLineId: quantityLine!.id, quantity: 31 }], "more than the 30 left to credit"],
       [[{ invoiceLineId: priceLine!.id, price: 50.01 }], "more than the 50 left to credit"],
@@ -977,29 +843,22 @@ suite("finance", (it) => {
     }
 
     yield* rpc.markInvoicesPosted({ invoiceNos: [credit.invoiceNo], postingRef: "ZZ" });
-    const posted = yield* amend([{ invoiceLineId: quantityLine!.id, quantity: 10 }]).pipe(
-      Effect.flip,
+    yield* amend([{ invoiceLineId: quantityLine!.id, quantity: 10 }]).pipe(
+      refusedAs("InvalidState", "posted to accounting"),
     );
-    expect(posted.message).toContain("posted to accounting");
   });
 
   it("voids an issued credit note, keeping who and why, until it is posted", function* () {
-    const invoice = yield* issuedInvoice(yield* customer());
+    const invoice = yield* boxesAndPlates(yield* customer());
     const creditAll = Effect.gen(function* () {
-      const credit = yield* rpc.createCreditNote({
-        invoiceNo: invoice.invoiceNo,
-        narrative: "ZZ all back",
-        goodsBack: "not_returned",
-        lines: [{ invoiceLineId: invoice.lines[0]!.id, quantity: 100 }],
-      });
+      const credit = yield* creditLines(invoice.invoiceNo, [[invoice.lines[0]!.id, 100]]);
       yield* rpc.issueInvoices({ invoiceNos: [credit.invoiceNo] });
       return credit.invoiceNo;
     });
     const wrong = yield* creditAll;
     const voided = yield* rpc.voidInvoice({ invoiceNo: wrong, reason: "ZZ wrong invoice" });
-    expect(voided.status).toBe("void");
     // Voided is not amended: its copy says void.
-    expect(voided.amendedOn).toBeNull();
+    expect(voided).toMatchObject({ status: "void", amendedOn: null });
     expect(yield* rpc.listInvoiceAmendments({ invoiceNo: wrong })).toMatchObject([
       {
         field: "status",
@@ -1013,8 +872,9 @@ suite("finance", (it) => {
     expect(yield* rpc.exportInvoiceLines({ invoiceNos: [wrong] })).toEqual([]);
     const right = yield* creditAll;
     yield* rpc.markInvoicesPosted({ invoiceNos: [right], postingRef: "ZZ" });
-    const posted = yield* rpc.voidInvoice({ invoiceNo: right, reason: "ZZ" }).pipe(Effect.flip);
-    expect(posted.message).toContain("posted to accounting");
+    yield* rpc
+      .voidInvoice({ invoiceNo: right, reason: "ZZ" })
+      .pipe(refusedAs("InvalidState", "posted to accounting"));
   });
 
   it("amends a lot to nothing, and leaves a charge's unit alone", function* () {
@@ -1027,7 +887,7 @@ suite("finance", (it) => {
     });
     expect(invoice.goodsTotal).toBe(350);
     // As an order's charge is billed when it ships.
-    yield* sql`UPDATE invoice_lines SET is_charge = true WHERE id = ${invoice.lines[1]!.id}`;
+    yield* update("invoice_lines", { id: invoice.lines[1]!.id }, { isCharge: true });
     yield* rpc.issueInvoices({ invoiceNos: [invoice.invoiceNo] });
     const amend = (line: number, change: { quantity: number } | { priceUnitCode: string }) =>
       rpc.amendIssuedInvoice({
@@ -1042,10 +902,10 @@ suite("finance", (it) => {
   });
 
   it("amending only a line's PO or cost keeps its goods and tax as billed", function* () {
-    const invoice = yield* issuedInvoice(yield* customer());
+    const invoice = yield* boxesAndPlates(yield* customer());
     const boxes = invoice.lines[0]!;
     // Goods that don't come from price x unit, as an imported line's can be.
-    yield* sql`UPDATE invoice_lines SET goods_value = 120, tax_value = 6 WHERE id = ${boxes.id}`;
+    yield* update("invoice_lines", { id: boxes.id }, { goodsValue: 120, taxValue: 6 });
     const amended = yield* rpc.amendIssuedInvoice({
       invoiceNo: invoice.invoiceNo,
       reason: "ZZ PO and cost only",
@@ -1069,7 +929,7 @@ suite("finance", (it) => {
     function* () {
       const year = thisYear();
       yield* rpc.createAccountingYear(year);
-      const invoice = yield* issuedInvoice(yield* customer());
+      const invoice = yield* boxesAndPlates(yield* customer());
       expect(invoice.periodNo).toBe(1);
       const amended = yield* rpc.amendIssuedInvoice({
         invoiceNo: invoice.invoiceNo,
@@ -1081,27 +941,23 @@ suite("finance", (it) => {
   );
 
   it("a credit override lets one despatch through for an account on stop", function* () {
-    const customerCode = yield* customer();
-    const first = yield* readyLine(customerCode);
-    const second = yield* readyLine(customerCode);
-    yield* sql`UPDATE customers SET credit_status = 'on_stop' WHERE code = ${customerCode}`;
-    const ship = (salesOrderLineId: number) =>
-      rpc.createDespatch({ customerCode, lines: [{ salesOrderLineId, quantity: 100 }] });
+    const { customerCode, lines } = yield* readyToShip([{}, {}], {
+      customer: { creditStatus: "on_stop" },
+    });
+    const [first, second] = lines.map((l) => l.lineId) as [number, number];
+    const ship = (lineId: number) => shipLines(customerCode, [[lineId, 100]]);
+    const allow = (reason: string) =>
+      rpc.createCreditOverride({ customerCode, kind: "despatch", reason });
 
     yield* ship(first).pipe(refusedAs("InvalidState"));
     // Only staff with the permission can add one.
-    yield* rpc
-      .createCreditOverride({ customerCode, kind: "despatch", reason: "ZZ" })
-      .pipe(asRoles(["sales"]), refusedAs("Forbidden", { permission: "credit.override" }));
-    const override = yield* rpc.createCreditOverride({
-      customerCode,
-      kind: "despatch",
-      reason: "Cheque received, clearing Monday",
-    });
+    yield* allow("ZZ").pipe(
+      asRoles(["sales"]),
+      refusedAs("Forbidden", { permission: "credit.override" }),
+    );
+    const override = yield* allow("Cheque received, clearing Monday");
     expect(override).toMatchObject({ status: "open", createdBy: "ZZ Test" });
-    yield* rpc
-      .createCreditOverride({ customerCode, kind: "despatch", reason: "ZZ" })
-      .pipe(refusedAs("InvalidState"));
+    yield* allow("ZZ").pipe(refusedAs("InvalidState"));
 
     const shipped = yield* ship(first);
     const [used] = yield* rpc.listCreditOverrides({ customerCode });
@@ -1116,22 +972,22 @@ suite("finance", (it) => {
     yield* rpc.cancelCreditOverride({ id: override.id }).pipe(refusedAs("InvalidState"));
 
     // An open one can be cancelled, and then lets nothing through.
-    const spare = yield* rpc.createCreditOverride({ customerCode, kind: "despatch", reason: "ZZ" });
+    const spare = yield* allow("ZZ");
     const cancelled = yield* rpc.cancelCreditOverride({ id: spare.id });
     expect(cancelled).toMatchObject({ status: "cancelled", cancelledBy: "ZZ Test" });
     yield* ship(second).pipe(refusedAs("InvalidState"));
   });
 
   it("a credit override lets one order, and the lines added to it, through", function* () {
-    const customerCode = yield* customer();
-    const machine = yield* fixtures.machine();
-    const spec = yield* fixtures.spec(customerCode, { machines: [machine] });
-    yield* sql`UPDATE customers SET credit_status = 'on_stop' WHERE code = ${customerCode}`;
+    const { customerCode, specNo } = yield* newSpec({
+      machines: 1,
+      customer: { creditStatus: "on_stop" },
+    });
     const enter = rpc.enterSalesOrder({
       customerCode,
       lines: [
-        { specNo: spec.specNo, quantity: 500, dueOn: day("2034-07-15") },
-        { specNo: spec.specNo, quantity: 600, dueOn: day("2034-08-15") },
+        { specNo, quantity: 500, dueOn: day("2034-07-15") },
+        { specNo, quantity: 600, dueOn: day("2034-08-15") },
       ],
     });
     yield* enter.pipe(refusedAs("InvalidState"));

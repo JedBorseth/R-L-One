@@ -12,13 +12,7 @@ const DUE = day("2040-03-09");
 /** An approved spec routed over three fresh machines, with its customer. */
 const spec = Effect.gen(function* () {
   const customerCode = yield* fixtures.customer();
-  const machines = [
-    yield* fixtures.machine(),
-    yield* fixtures.machine(),
-    yield* fixtures.machine(),
-  ];
-  const made = yield* fixtures.spec(customerCode, { machines });
-  return { customerCode, machines, ...made };
+  return { customerCode, ...(yield* fixtures.spec(customerCode, { machines: 3 })) };
 });
 
 suite("new jobs are planned on their suggested days", (it) => {
