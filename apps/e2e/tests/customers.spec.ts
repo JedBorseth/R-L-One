@@ -1,8 +1,7 @@
 import type { Page } from "@playwright/test";
 import { businessToday } from "./dates.ts";
 import { expect, rpcOf, test } from "./fixtures.ts";
-import { newTaxCode } from "./quotes-helpers.ts";
-import { addCode, closeWith, customerNamed } from "./records.ts";
+import { addCode, closeWith, customerNamed, newTaxCode } from "./records.ts";
 import { choose, fillIn, openDialog, pickAction, rowWith, says } from "./screen.ts";
 import { testCode } from "./test-codes.ts";
 

@@ -5,13 +5,12 @@ import { downloadPdf } from "./pdf-text.ts";
 import { stubPrint } from "./print-helpers.ts";
 import {
   acquireQuotingSettingsLock,
-  newTaxCode,
   priceOf,
   priceRow,
   sendButton,
   testCode,
 } from "./quotes-helpers.ts";
-import { addCode, closeWith } from "./records.ts";
+import { addCode, closeWith, newTaxCode } from "./records.ts";
 
 /** The once-only setup: machines, board on file, a tax code and an operator. */
 async function companySetup(rpc: Rpc) {

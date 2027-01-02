@@ -1,6 +1,6 @@
 import type { Page } from "@playwright/test";
 import { expect, rpcOf, test } from "./fixtures.ts";
-import { newTaxCode } from "./quotes-helpers.ts";
+import { newTaxCode } from "./records.ts";
 import { testCode } from "./test-codes.ts";
 
 async function openCustomers(page: Page) {

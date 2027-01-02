@@ -3,8 +3,8 @@ import { businessDaysFromToday } from "./dates.ts";
 import { expect, type Rpc, test } from "./fixtures.ts";
 import { downloadPdf } from "./pdf-text.ts";
 import { newJob } from "./print-helpers.ts";
-import { newTaxCode, testCode } from "./quotes-helpers.ts";
-import { CARTON, closeWith, priceAndApprove } from "./records.ts";
+import { testCode } from "./quotes-helpers.ts";
+import { CARTON, closeWith, newTaxCode, priceAndApprove } from "./records.ts";
 
 /**
  * Repeating an order with several lines, a ship-to of its own on a line (one BOL per ship-to),

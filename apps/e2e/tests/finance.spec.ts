@@ -2,8 +2,7 @@ import * as NodeFs from "node:fs/promises";
 import { addDays, businessDaysFromToday } from "./dates.ts";
 import { expect, type Rpc, test } from "./fixtures.ts";
 import { testCode } from "./print-helpers.ts";
-import { newTaxCode } from "./quotes-helpers.ts";
-import { addCode, closeWith, customerNamed, priceAndApprove } from "./records.ts";
+import { addCode, closeWith, customerNamed, newTaxCode, priceAndApprove } from "./records.ts";
 import { choose, fillIn, isRefused, openDialog, rowWith, says } from "./screen.ts";
 
 test.describe.configure({ timeout: 120_000 });

@@ -1,7 +1,7 @@
 import { expect, test } from "./fixtures.ts";
 import { openManualInvoice } from "./invoice-helpers.ts";
 import { testCode } from "./print-helpers.ts";
-import { newTaxCode } from "./quotes-helpers.ts";
+import { newTaxCode } from "./records.ts";
 
 /** What every form and list shares, tried on one screen of each kind. */
 

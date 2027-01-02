@@ -1,4 +1,3 @@
-import { pageAs } from "./auth.ts";
 import { businessDaysFromToday, shownDate } from "./dates.ts";
 import { expect, type Rpc, test } from "./fixtures.ts";
 import { createTestMachine, newJob } from "./print-helpers.ts";
@@ -158,9 +157,9 @@ test.describe("on a laptop screen", () => {
   });
 });
 
-test("staff who can't plan see the date as a link, not a calendar", async ({ browser, rpc }) => {
+test("staff who can't plan see the date as a link, not a calendar", async ({ rpc, pageAs }) => {
   const job = await twoStepJob(rpc);
-  const page = await pageAs(browser, ["readonly"]);
+  const page = await pageAs(["readonly"]);
   await page.goto(`/production/${job.woNo}`);
   const steps = page.getByRole("table", { name: "Job status" });
   await expect(steps.getByRole("link", { name: "Step 20 on the planning board" })).toBeVisible();

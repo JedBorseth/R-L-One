@@ -1,7 +1,6 @@
 import { expect, type Rpc, test } from "./fixtures.ts";
 import { testCode } from "./print-helpers.ts";
-import { newTaxCode } from "./quotes-helpers.ts";
-import { closeWith } from "./records.ts";
+import { closeWith, newTaxCode } from "./records.ts";
 import { fillIn, isRefused, openDialog, rowWith, says } from "./screen.ts";
 
 /** What goes wrong when invoices are corrected in a hurry, or by two people at once. */

@@ -1,6 +1,6 @@
 import type { Page } from "@playwright/test";
 import type { Rpc } from "./fixtures.ts";
-import { CARTON, customerNamed, orderItem } from "./records.ts";
+import { CARTON, customerNamed, millGrade, orderItem } from "./records.ts";
 import { testCode } from "./test-codes.ts";
 
 /**
@@ -17,20 +17,8 @@ export const boardName = (partNo: string) => partNo.replace(/-([\d.]+)x([\d.]+)$
  * A made-up ZZ board grade from a ZZ mill: its supplier material id, for a spec's board.
  * Kraft, unless `white` puts White in the grade.
  */
-export async function millBoard(rpc: Rpc, { white = false } = {}) {
-  const mill = testCode();
-  await rpc.createSupplier({ code: mill, name: `ZZ Mill ${mill}` });
-  const grade = await rpc.createMaterial({
-    grade: `ZZ ${testCode()} C${white ? " White" : ""}`,
-    description: "ZZ e2e board",
-  });
-  const price = await rpc.upsertSupplierMaterial({
-    materialId: grade.id,
-    supplierCode: mill,
-    bands: [{ fromFt2: 0, toFt2: 99999, pricePerMsf: 100 }],
-  });
-  return price.id;
-}
+export const millBoard = async (rpc: Rpc, { white = false } = {}) =>
+  (await millGrade(rpc, { flute: `C${white ? " White" : ""}` })).supplierMaterialId;
 
 /**
  * Creates a made-up machine and returns its code. Machine codes are at most 6 characters, so
@@ -92,7 +80,10 @@ export async function newJob(
   const { woNo } = created;
   const machineCode = await createTestMachine(rpc, { description: "ZZ test press" });
   await rpc.addJobOperation({ woNo, seq: 10, machineCode });
-  return { code, specNo: spec.specNo, orderNo: created.order.orderNo, woNo, machineCode };
+  const { orderNo } = created.order;
+  const { id: lineId, lineNo } = created.line;
+  const ref = `${orderNo}/${lineNo}`;
+  return { code, specNo: spec.specNo, orderNo, lineId, ref, woNo, machineCode };
 }
 
 /**

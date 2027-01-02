@@ -5,13 +5,12 @@ import {
   acquireQuotingSettingsLock,
   newCustomer,
   newQuote,
-  newTaxCode,
   openMore,
   openQuote,
   pricePanel,
   testCode,
 } from "./quotes-helpers.ts";
-import { closeWith } from "./records.ts";
+import { closeWith, newTaxCode } from "./records.ts";
 
 test.describe.configure({ mode: "serial", timeout: 180_000 });
 

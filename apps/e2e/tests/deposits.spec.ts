@@ -1,8 +1,7 @@
 import { expect, type Rpc, test } from "./fixtures.ts";
 import { chooseInvoiceCustomer, openManualInvoice } from "./invoice-helpers.ts";
 import { testCode } from "./print-helpers.ts";
-import { newTaxCode } from "./quotes-helpers.ts";
-import { closeWith, orderItem, priceAndApprove } from "./records.ts";
+import { closeWith, newTaxCode, orderItem, priceAndApprove } from "./records.ts";
 
 test.setTimeout(90_000);
 

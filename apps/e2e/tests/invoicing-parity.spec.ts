@@ -6,8 +6,7 @@ import {
 } from "./invoice-helpers.ts";
 import { downloadPdf } from "./pdf-text.ts";
 import { testCode } from "./print-helpers.ts";
-import { newTaxCode } from "./quotes-helpers.ts";
-import { closeWith, orderItem, priceAndApprove } from "./records.ts";
+import { closeWith, newTaxCode, orderItem, priceAndApprove } from "./records.ts";
 
 test.describe.configure({ timeout: 120_000 });
 

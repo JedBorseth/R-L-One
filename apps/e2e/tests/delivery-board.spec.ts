@@ -82,19 +82,13 @@ async function drag(page: Page, source: Locator, target: Locator, over: string) 
   await drop(page);
 }
 
-test("plans a delivery by dragging it onto a day's trip", async ({ page, rpc }) => {
+test("plans a delivery by dragging it onto a day's trip", async ({ page, rpc, newTruck }) => {
   test.setTimeout(120_000);
   // On the board of its own week, a Monday is the first day after the holding lanes, on screen
   // with them whatever today is. A day past the edge makes the board scroll under the pointer.
   const day = nextMonday();
   const order = await newOrder(rpc, day);
-  const truckCode = testCode();
-  await rpc.saveTruck({
-    code: truckCode,
-    name: `ZZ Board truck ${truckCode}`,
-    floorSpots: 10,
-    maxWeightLb: 10_000,
-  });
+  const { truckCode } = await newTruck();
   const trip = await rpc.createTrip({ tripDate: day, truckCode });
 
   // The board, starred orders only, so the lanes hold this test's order.
@@ -151,6 +145,7 @@ test("plans a delivery by dragging it onto a day's trip", async ({ page, rpc }) 
 test("opens from the menu, and puts a waiting delivery on a far-off trip from its card", async ({
   page,
   rpc,
+  newTruck,
 }) => {
   test.setTimeout(120_000);
   // The last day the board shows: its lane is well past the edge of a laptop's screen.
@@ -159,13 +154,7 @@ test("opens from the menu, and puts a waiting delivery on a far-off trip from it
   day.setUTCDate(day.getUTCDate() + 11);
   const friday = day.toISOString().slice(0, 10);
   const order = await newOrder(rpc, friday);
-  const truckCode = testCode();
-  await rpc.saveTruck({
-    code: truckCode,
-    name: `ZZ Far truck ${truckCode}`,
-    floorSpots: 10,
-    maxWeightLb: 10_000,
-  });
+  const { truckCode } = await newTruck();
   const trip = await rpc.createTrip({ tripDate: friday, truckCode });
 
   // Its own line in the menu, shown as the one open (Trello card 141).
@@ -402,13 +391,12 @@ test("tags a delivery, sets its delivery window, and prints its BOL back on the 
 test("adds a trip and a courier trip to a day, picks a card's trip, and moves it on the Trips tab", async ({
   page,
   rpc,
+  newTruck,
 }) => {
   test.setTimeout(150_000);
   const day = nextWeekday();
   const order = await newOrder(rpc, day);
-  const truckCode = testCode();
-  const truckName = `ZZ Add-trip truck ${truckCode}`;
-  await rpc.saveTruck({ code: truckCode, name: truckName, floorSpots: 12, maxWeightLb: 10_000 });
+  const { truckCode, truckName } = await newTruck({ floorSpots: 12 });
 
   // From the day's week, so the Trips tab (one week) shows it too.
   await page.goto(`/trips/schedule?view=board&starred=true&week=${day}`);
@@ -490,6 +478,7 @@ test("adds a trip and a courier trip to a day, picks a card's trip, and moves it
 test("drags notes among a trip's cards, colours them, and sends the trip to Google Maps", async ({
   page,
   rpc,
+  newTruck,
 }) => {
   test.setTimeout(150_000);
   const day = nextWeekday();
@@ -503,16 +492,8 @@ test("drags notes among a trip's cards, colours them, and sends the trip to Goog
     city: "Testville",
     region: "BC",
   });
-  const settings = await rpc.getTransportSettings();
-  if (!settings.plantLocation)
-    await rpc.updateTransportSettings({ ...settings, plantLocation: { lat: 49.05, lng: -122.38 } });
-  const truckCode = testCode();
-  await rpc.saveTruck({
-    code: truckCode,
-    name: `ZZ Notes truck ${truckCode}`,
-    floorSpots: 10,
-    maxWeightLb: 10_000,
-  });
+  await plantOnMap(rpc);
+  const { truckCode } = await newTruck();
   const trip = await rpc.createTrip({ tripDate: day, truckCode });
   for (const line of [first, second])
     await rpc.moveDeliveryCard({

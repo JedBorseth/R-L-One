@@ -1,5 +1,4 @@
 import type { Page } from "@playwright/test";
-import { pageAs } from "./auth.ts";
 import { businessDaysFromToday } from "./dates.ts";
 import { expect, test } from "./fixtures.ts";
 import { downloadPdf, squashed } from "./pdf-text.ts";
@@ -73,31 +72,27 @@ test("an order line shows its job's progress and job sheet, and prints it like t
 });
 
 test("sales can view an order's job sheet but not print it to the floor", async ({
-  browser,
   rpc,
+  pageAs,
 }) => {
   const { orderNo, woNo } = await newJob(rpc);
-  const page = await pageAs(browser, ["sales"]);
-  try {
-    await page.setViewportSize(WIDE);
-    await page.goto(`/orders/${orderNo}`);
-    const row = lineRow(page);
-    await expect(row.getByTestId(`line-job-${woNo}`)).toBeVisible();
-    await expect(row.locator('td[data-col="jobSheet"]')).toHaveText("To print");
-    await expect(page.getByRole("link", { name: /Print all job sheets/ })).toHaveCount(0);
+  const page = await pageAs(["sales"]);
+  await page.setViewportSize(WIDE);
+  await page.goto(`/orders/${orderNo}`);
+  const row = lineRow(page);
+  await expect(row.getByTestId(`line-job-${woNo}`)).toBeVisible();
+  await expect(row.locator('td[data-col="jobSheet"]')).toHaveText("To print");
+  await expect(page.getByRole("link", { name: /Print all job sheets/ })).toHaveCount(0);
 
-    await row.getByRole("button", { name: "Actions for line 1" }).click();
-    await expect(page.getByRole("menuitem", { name: "View job sheet" })).toBeVisible();
-    await expect(page.getByRole("menuitem", { name: /Print job sheet/ })).toHaveCount(0);
-    await page.getByRole("menuitem", { name: "View job sheet" }).click();
+  await row.getByRole("button", { name: "Actions for line 1" }).click();
+  await expect(page.getByRole("menuitem", { name: "View job sheet" })).toBeVisible();
+  await expect(page.getByRole("menuitem", { name: /Print job sheet/ })).toHaveCount(0);
+  await page.getByRole("menuitem", { name: "View job sheet" }).click();
 
-    const panel = page.getByRole("dialog", { name: `Job sheet ${woNo}` });
-    await expect(panel.getByRole("article", { name: `Job sheet ${woNo}` })).toBeVisible();
-    await expect(panel.getByRole("link", { name: /Print job sheet/ })).toHaveCount(0);
-    await expect(panel.getByRole("link", { name: "Open job" })).toBeVisible();
-  } finally {
-    await page.context().close();
-  }
+  const panel = page.getByRole("dialog", { name: `Job sheet ${woNo}` });
+  await expect(panel.getByRole("article", { name: `Job sheet ${woNo}` })).toBeVisible();
+  await expect(panel.getByRole("link", { name: /Print job sheet/ })).toHaveCount(0);
+  await expect(panel.getByRole("link", { name: "Open job" })).toBeVisible();
 });
 
 test("an order's job sheets print together in line order, and its pallets print under each item", async ({

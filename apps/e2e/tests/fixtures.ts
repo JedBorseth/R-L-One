@@ -1,6 +1,8 @@
-import { type APIRequestContext, test as base, expect } from "@playwright/test";
+import { type APIRequestContext, test as base, expect, type Page } from "@playwright/test";
 import type { RlOneRpcs } from "@rl-one/domain";
+import { pageAs, type Role } from "./auth.ts";
 import { postRpc } from "./post-rpc.ts";
+import { testCode } from "./test-codes.ts";
 
 export { expect };
 
@@ -53,7 +55,54 @@ export const rpcOf = (request: APIRequestContext) =>
 /** For a test that starts signed out; every other starts as the staff user of auth.ts. */
 export const SIGNED_OUT = { cookies: [], origins: [] };
 
-/** Playwright's `test`, which can also ask for `rpc`: staff RPCs as the signed-in user. */
-export const test = base.extend<{ rpc: Rpc }>({
+type Truck = Partial<Parameters<Rpc["saveTruck"]>[0]>;
+
+/** Playwright's `test`, which can also ask for what is below. */
+export const test = base.extend<{
+  /** Staff RPCs as the signed-in user. */
+  rpc: Rpc;
+  /** A page signed in as somebody with exactly these roles, closed when the test ends. */
+  pageAs: (roles: ReadonlyArray<Role>) => Promise<Page>;
+  /** A truck of the test's own, out of use again when it ends. */
+  newTruck: (truck?: Truck) => Promise<{ truckCode: string; truckName: string }>;
+  /** One with a usual driver of its own. */
+  newTruckAndDriver: (truck?: Truck) => Promise<{
+    truckCode: string;
+    truckName: string;
+    driverCode: string;
+    driverName: string;
+  }>;
+}>({
   rpc: async ({ request }, use) => use(rpcOf(request)),
+  pageAs: async ({ browser }, use) => {
+    const opened: Array<Page> = [];
+    await use(async (roles) => {
+      const page = await pageAs(browser, roles);
+      opened.push(page);
+      return page;
+    });
+    for (const page of opened) await page.context().close();
+  },
+  newTruck: async ({ rpc }, use) => {
+    const made: Array<string> = [];
+    await use(async (truck = {}) => {
+      const code = testCode();
+      const name = `ZZ Truck ${code}`;
+      await rpc.saveTruck({ code, name, floorSpots: 10, maxWeightLb: 10_000, ...truck });
+      made.push(code);
+      return { truckCode: code, truckName: name };
+    });
+    for (const code of made) await rpc.setTruckActive({ code, active: false });
+  },
+  newTruckAndDriver: async ({ rpc, newTruck }, use) =>
+    use(async (truck = {}) => {
+      const driverCode = testCode();
+      const driverName = `ZZ Driver ${driverCode}`;
+      await rpc.saveDriver({ code: driverCode, name: driverName });
+      return {
+        ...(await newTruck({ ...truck, usualDriverCode: driverCode })),
+        driverCode,
+        driverName,
+      };
+    }),
 });

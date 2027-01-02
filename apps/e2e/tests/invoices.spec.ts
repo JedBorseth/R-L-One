@@ -2,8 +2,7 @@ import type { Page } from "@playwright/test";
 import { canSeedSql, sql } from "./db.ts";
 import { expect, type Rpc, rpcOf, test } from "./fixtures.ts";
 import { chooseInvoiceCustomer, openManualInvoice } from "./invoice-helpers.ts";
-import { newTaxCode } from "./quotes-helpers.ts";
-import { closeWith, customerNamed } from "./records.ts";
+import { closeWith, customerNamed, newTaxCode } from "./records.ts";
 import { choose, fillIn, isRefused, openDialog, rowWith, says } from "./screen.ts";
 import { testCode } from "./test-codes.ts";
 

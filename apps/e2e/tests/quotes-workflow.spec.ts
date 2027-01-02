@@ -5,7 +5,6 @@ import {
   marginOf,
   newCustomer,
   newQuote,
-  newTaxCode,
   openMore,
   openQuote,
   openQuoteTab,
@@ -13,7 +12,7 @@ import {
   sendButton,
   testCode,
 } from "./quotes-helpers.ts";
-import { addCode } from "./records.ts";
+import { addCode, newTaxCode } from "./records.ts";
 
 interface Approval {
   readonly required: string;

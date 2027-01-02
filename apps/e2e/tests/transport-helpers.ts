@@ -11,6 +11,14 @@ export const testDate = () => {
   return `${year}-${month}-${day}`;
 };
 
+/** Trips start from the plant: puts it on the map if nobody has yet. */
+export async function plantOnMap(rpc: Rpc) {
+  const settings = await rpc.getTransportSettings();
+  if (!settings.plantLocation) {
+    await rpc.updateTransportSettings({ ...settings, plantLocation: { lat: 49.05, lng: -122.38 } });
+  }
+}
+
 /** A made-up ZZ customer on the map, with one pallet shipped on our truck that day. */
 export async function delivery(
   rpc: Rpc,

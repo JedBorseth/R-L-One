@@ -1,8 +1,8 @@
 import { expect, type Rpc, test } from "./fixtures.ts";
 import { between, downloadPdf } from "./pdf-text.ts";
 import { newJob, stubPrint } from "./print-helpers.ts";
-import { newTaxCode, testCode } from "./quotes-helpers.ts";
-import { addCode, closeWith } from "./records.ts";
+import { testCode } from "./quotes-helpers.ts";
+import { addCode, closeWith, newTaxCode } from "./records.ts";
 import { choose, fillIn, isRefused, openDialog, rowWith, says } from "./screen.ts";
 
 test.describe.configure({ timeout: 120_000 });

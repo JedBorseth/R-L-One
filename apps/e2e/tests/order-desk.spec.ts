@@ -1,9 +1,7 @@
-import { pageAs } from "./auth.ts";
 import { businessDaysFromToday } from "./dates.ts";
 import { expect, type Rpc, test } from "./fixtures.ts";
 import { testCode } from "./print-helpers.ts";
-import { newTaxCode } from "./quotes-helpers.ts";
-import { closeWith, priceAndApprove } from "./records.ts";
+import { closeWith, newTaxCode, priceAndApprove } from "./records.ts";
 import { openDialog, pickAction, rowWith } from "./screen.ts";
 
 /**
@@ -54,41 +52,37 @@ test("order entry links to the order that already has the customer's PO", async 
 });
 
 test("sales find a typed price in the order book and re-price the line from file", async ({
-  browser,
   rpc,
+  pageAs,
 }) => {
   const { code, specNo } = await newItem(rpc);
   const { orderNo } = await newOrder(rpc, specNo, { price: 1.75 });
-  const page = await pageAs(browser, ["sales"]);
-  try {
-    // Wide enough for the Price check column, which a narrower order book leaves out.
-    await page.setViewportSize({ width: 1920, height: 900 });
-    await page.goto("/orders");
-    await page.getByRole("textbox", { name: "Search" }).fill(code);
-    const row = rowWith(page, String(orderNo));
-    await expect(row).toBeVisible();
-    // It isn't on hold; adding typed prices to the filter brings it back.
-    const priceCheck = page.getByRole("button", { name: /^Filter by Price check/ });
-    await priceCheck.click();
-    await page.getByRole("option", { name: /^On price hold/ }).click();
-    await page.keyboard.press("Escape");
-    await expect(row).toHaveCount(0);
-    await priceCheck.click();
-    await page.getByRole("option", { name: /^Price typed/ }).click();
-    await page.keyboard.press("Escape");
-    await expect(row).toContainText("Price typed");
+  const page = await pageAs(["sales"]);
+  // Wide enough for the Price check column, which a narrower order book leaves out.
+  await page.setViewportSize({ width: 1920, height: 900 });
+  await page.goto("/orders");
+  await page.getByRole("textbox", { name: "Search" }).fill(code);
+  const row = rowWith(page, String(orderNo));
+  await expect(row).toBeVisible();
+  // It isn't on hold; adding typed prices to the filter brings it back.
+  const priceCheck = page.getByRole("button", { name: /^Filter by Price check/ });
+  await priceCheck.click();
+  await page.getByRole("option", { name: /^On price hold/ }).click();
+  await page.keyboard.press("Escape");
+  await expect(row).toHaveCount(0);
+  await priceCheck.click();
+  await page.getByRole("option", { name: /^Price typed/ }).click();
+  await page.keyboard.press("Escape");
+  await expect(row).toContainText("Price typed");
 
-    await row.click();
-    await expect(page.getByRole("heading", { level: 1 })).toContainText("Price typed");
-    await pickAction(page, "Actions for line 1", "Amend quantity, date or price…");
-    const dialog = page.getByRole("dialog", { name: "Amend line 1" });
-    await dialog.getByRole("radio", { name: /Re-price to \$1\.500 ea/ }).check();
-    await closeWith(dialog, "Save amendment");
-    await expect(rowWith(page, "ZZ desk carton")).toContainText("$1,500.00");
-    await expect(page.getByRole("heading", { level: 1 })).not.toContainText("Price typed");
-  } finally {
-    await page.context().close();
-  }
+  await row.click();
+  await expect(page.getByRole("heading", { level: 1 })).toContainText("Price typed");
+  await pickAction(page, "Actions for line 1", "Amend quantity, date or price…");
+  const dialog = page.getByRole("dialog", { name: "Amend line 1" });
+  await dialog.getByRole("radio", { name: /Re-price to \$1\.500 ea/ }).check();
+  await closeWith(dialog, "Save amendment");
+  await expect(rowWith(page, "ZZ desk carton")).toContainText("$1,500.00");
+  await expect(page.getByRole("heading", { level: 1 })).not.toContainText("Price typed");
 });
 
 test("an invoice waits for its order's price hold and the PO its customer requires", async ({

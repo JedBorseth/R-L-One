@@ -1,5 +1,4 @@
 import type { Page } from "@playwright/test";
-import { pageAs } from "./auth.ts";
 import { expect, type Rpc, test } from "./fixtures.ts";
 import { addCode, CARTON, customerNamed, orderItem, priceAndApprove } from "./records.ts";
 import { rowWith, says } from "./screen.ts";
@@ -51,8 +50,8 @@ const jobRow = (page: Page, woNo: number) =>
 
 test("downtime lists down hours by reason, with their cost only for those who see costs", async ({
   page,
-  browser,
   rpc,
+  pageAs,
 }) => {
   const { woNo, machineCode } = await bookedLosses(rpc);
   await page.goto(`/reports/downtime?machine=${machineCode}`);
@@ -66,7 +65,7 @@ test("downtime lists down hours by reason, with their cost only for those who se
   await expect(page.getByRole("button", { name: "Download CSV" })).toBeEnabled();
 
   // Production planners book and plan, but see no costs.
-  const planner = await pageAs(browser, ["production"]);
+  const planner = await pageAs(["production"]);
   await planner.goto(`/reports/downtime?machine=${machineCode}`);
   await expect(jobRow(planner, woNo)).toContainText("0.50");
   await expect(planner.getByRole("columnheader", { name: "Cost" })).toHaveCount(0);

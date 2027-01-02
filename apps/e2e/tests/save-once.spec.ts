@@ -2,8 +2,8 @@ import { businessDaysFromToday } from "./dates.ts";
 import { expect, type Rpc, test } from "./fixtures.ts";
 import { chooseInvoiceCustomer, openManualInvoice } from "./invoice-helpers.ts";
 import { loseFirstAnswer } from "./lost-answer.ts";
-import { newTaxCode, testCode } from "./quotes-helpers.ts";
-import { CARTON, closeWith, priceAndApprove } from "./records.ts";
+import { testCode } from "./quotes-helpers.ts";
+import { CARTON, closeWith, newTaxCode, priceAndApprove } from "./records.ts";
 
 test.describe.configure({ timeout: 90_000 });
 

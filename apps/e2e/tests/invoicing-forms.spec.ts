@@ -3,8 +3,7 @@ import { expect, type Rpc, test } from "./fixtures.ts";
 import { chooseInvoiceCustomer, openManualInvoice } from "./invoice-helpers.ts";
 import { downloadPdf, textBeyond } from "./pdf-text.ts";
 import { testCode } from "./print-helpers.ts";
-import { newTaxCode } from "./quotes-helpers.ts";
-import { closeWith, orderItem, priceAndApprove } from "./records.ts";
+import { closeWith, newTaxCode, orderItem, priceAndApprove } from "./records.ts";
 
 test.describe.configure({ timeout: 90_000 });
 

@@ -3,8 +3,8 @@ import type { Page } from "@playwright/test";
 import { openCommandMenu } from "./command-menu.ts";
 import { addDays, businessDaysFromToday, shownDate } from "./dates.ts";
 import { expect, type Rpc, test } from "./fixtures.ts";
-import { newTaxCode, testCode } from "./quotes-helpers.ts";
-import { addCode, closeWith } from "./records.ts";
+import { testCode } from "./quotes-helpers.ts";
+import { addCode, closeWith, newTaxCode } from "./records.ts";
 
 /**
  * Supplier returns (PCKt001err and report PCKp062), supplier invoice matching (PCKt017), the

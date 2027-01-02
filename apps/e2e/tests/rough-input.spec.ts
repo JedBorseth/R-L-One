@@ -4,13 +4,12 @@ import { expect, test } from "./fixtures.ts";
 import {
   newCustomer,
   newQuote,
-  newTaxCode,
   openQuote,
   priceOf,
   pricePanel,
   testCode,
 } from "./quotes-helpers.ts";
-import { closeWith, priceAndApprove } from "./records.ts";
+import { closeWith, newTaxCode, priceAndApprove } from "./records.ts";
 
 test.setTimeout(90_000);
 

@@ -1,5 +1,5 @@
 import type { Page } from "@playwright/test";
-import { pageAs, signIn } from "./auth.ts";
+import { signIn } from "./auth.ts";
 import { businessToday } from "./dates.ts";
 import { expect, type Rpc, rpcOf, test } from "./fixtures.ts";
 import { newJob } from "./print-helpers.ts";
@@ -369,12 +369,12 @@ test("says when the tablet loses the server, keeps the clock going, and catches 
 });
 
 test("a tablet nobody touches says when the server is down, and goes to sign-in when signed out", async ({
-  browser,
   rpc,
+  pageAs,
 }) => {
   test.slow();
   const { machineCode } = await floorJob(rpc);
-  const page = await pageAs(browser, ["shopfloor"]);
+  const page = await pageAs(["shopfloor"]);
   await page.goto(`/floor?machine=${machineCode}`);
   await expect(page.getByRole("heading", { level: 1 })).toHaveText(machineCode);
   await expect(toRun(page).getByRole("button")).toHaveCount(1);
@@ -472,10 +472,10 @@ test("stopping a run in the office completes the step, stopping a setup does not
   expect((await bookingsOf(rpc, woNo)).status).toBe("complete");
 });
 
-test("the shop floor role runs timers but does not correct them", async ({ browser, rpc }) => {
+test("the shop floor role runs timers but does not correct them", async ({ rpc, pageAs }) => {
   const { woNo, machineCode, operationId, operatorCode } = await floorJob(rpc);
   await rpc.startTimer({ machineCode, operationId, kind: "setup", operatorCode });
-  const page = await pageAs(browser, ["shopfloor"]);
+  const page = await pageAs(["shopfloor"]);
   await page.goto(`/production/${woNo}`);
   const row = page.getByRole("listitem", { name: `${machineCode}, job ${woNo}` });
   await expect(row.getByRole("button", { name: "Stop" })).toBeVisible();
@@ -488,7 +488,7 @@ test("the shop floor role runs timers but does not correct them", async ({ brows
   await page.context().close();
 
   // Read-only staff can look, and start nothing.
-  const viewer = await pageAs(browser, ["readonly"]);
+  const viewer = await pageAs(["readonly"]);
   await viewer.goto(`/floor?machine=${machineCode}`);
   await toRun(viewer)
     .getByRole("button", { name: String(woNo) })

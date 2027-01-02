@@ -5,7 +5,6 @@ import * as path from "node:path";
 import { expect, type Page } from "@playwright/test";
 import { businessToday } from "./dates.ts";
 import type { Rpc } from "./fixtures.ts";
-import { addCode } from "./records.ts";
 import { testCode as newCode } from "./test-codes.ts";
 
 /** Helpers for the quoting browser tests (quotes*.spec.ts). Made-up ZZ data only. */
@@ -14,17 +13,6 @@ import { testCode as newCode } from "./test-codes.ts";
 export const testCode = (length = 8) => newCode("", length);
 
 /** A made-up customer; returns its code and name. */
-/**
- * A made-up tax code at `ratePct` (Setup > Codes), for accounts that must have one: new
- * customers and converted prospects. Returns its code and the label the selects show.
- */
-export async function newTaxCode(rpc: Rpc, ratePct = 5) {
-  const code = `ZZTX${testCode(8).slice(-6)}`;
-  const description = `ZZ tax ${ratePct}%`;
-  await addCode(rpc, "tax_code", code, description, { ratePct });
-  return { code, label: `${code} · ${description}` };
-}
-
 export async function newCustomer(rpc: Rpc) {
   const code = testCode();
   const name = `ZZ Quotes ${code}`;

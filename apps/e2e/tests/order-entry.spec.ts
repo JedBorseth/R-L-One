@@ -3,8 +3,8 @@ import { addDays, businessDaysFromToday, shownDate } from "./dates.ts";
 import { expect, type Rpc, test } from "./fixtures.ts";
 import { downloadPdf, squashed } from "./pdf-text.ts";
 import { createTestMachine } from "./print-helpers.ts";
-import { newTaxCode, testCode } from "./quotes-helpers.ts";
-import { CARTON, orderItem, priceAndApprove } from "./records.ts";
+import { testCode } from "./quotes-helpers.ts";
+import { CARTON, newTaxCode, orderItem, priceAndApprove } from "./records.ts";
 import { choose, fillIn, openDialog, pickAction, rowWith, says } from "./screen.ts";
 
 async function newAccount(rpc: Rpc, accountType = "customer") {

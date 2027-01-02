@@ -2,8 +2,8 @@ import { businessDaysFromToday } from "./dates.ts";
 import { expect, type Rpc, test } from "./fixtures.ts";
 import { between, downloadPdf } from "./pdf-text.ts";
 import { newJob } from "./print-helpers.ts";
-import { newQuote, newTaxCode, openQuote, testCode } from "./quotes-helpers.ts";
-import { addCode, CARTON, closeWith, priceAndApprove } from "./records.ts";
+import { newQuote, openQuote, testCode } from "./quotes-helpers.ts";
+import { addCode, CARTON, closeWith, newTaxCode, priceAndApprove } from "./records.ts";
 import { choose, fillIn, openDialog, pickAction, rowWith, says } from "./screen.ts";
 
 async function approvedSpec(rpc: Rpc, customerCode: string, description: string) {

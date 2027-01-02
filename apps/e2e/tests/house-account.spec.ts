@@ -1,7 +1,7 @@
 import { businessDaysFromToday } from "./dates.ts";
 import { expect, type Rpc, test } from "./fixtures.ts";
-import { newTaxCode, testCode } from "./quotes-helpers.ts";
-import { closeWith, orderItem, priceAndApprove } from "./records.ts";
+import { testCode } from "./quotes-helpers.ts";
+import { closeWith, newTaxCode, orderItem, priceAndApprove } from "./records.ts";
 
 // The stock list loads several RPCs; a cold dev server can take a while.
 test.describe.configure({ timeout: 120_000 });
