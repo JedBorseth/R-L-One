@@ -151,14 +151,15 @@ const receiptProblem = (r: UnallocatedReceipt, typed: Typed) => {
     : `Type the invoiced value for ${what(r)} as a number, or leave it blank for the PO value.`;
 };
 
-const aheadProblem = (ahead: Ahead) => {
-  const { poNo, lineNo } = ahead.line;
-  if (aheadBilling(ahead.line, ahead).quantity <= 0) {
-    return `Type how many of PO ${poNo} line ${lineNo} the supplier billed.`;
-  }
-  return Number.isFinite(typedNumber(ahead.value) ?? 0)
+const aheadProblem = (line: {
+  readonly place: string;
+  readonly quantity: number;
+  readonly value: string;
+}) => {
+  if (line.quantity <= 0) return `Type how many of ${line.place} the supplier billed.`;
+  return Number.isFinite(typedNumber(line.value) ?? 0)
     ? null
-    : `Type the invoiced value for PO ${poNo} line ${lineNo} as a number, or leave it blank.`;
+    : `Type the invoiced value for ${line.place} as a number, or leave it blank.`;
 };
 
 const countText = (
@@ -648,7 +649,7 @@ function AllocateInvoicePage() {
                           columns={[
                             column(
                               "PO",
-                              (c) => c.poNo,
+                              (c: UnbilledPurchaseCharge) => c.poNo,
                               (poNo) => <PurchaseOrderLink poNo={poNo} />,
                             ),
                             {
@@ -662,7 +663,7 @@ function AllocateInvoicePage() {
                               cell: (c) => (c.received ? "Received" : "Nothing received yet"),
                               sort: (c) => (c.received ? 1 : 0),
                             },
-                            moneyColumn("Value", (c) => c.value, buying),
+                            moneyColumn("Value", (c: UnbilledPurchaseCharge) => c.value, buying),
                             {
                               header: "",
                               cell: (c) => (
@@ -881,7 +882,7 @@ function BilledAhead({
                   cell: (l) => <OneLine fill text={purchaseLineText(l)} />,
                   sort: purchaseLineText,
                 },
-                column("Due", (l) => l.dueOn, date, { priority: 1 }),
+                column("Due", (l: PurchaseOrderBookLine) => l.dueOn, date, { priority: 1 }),
                 {
                   header: "Still to come",
                   numeric: true,

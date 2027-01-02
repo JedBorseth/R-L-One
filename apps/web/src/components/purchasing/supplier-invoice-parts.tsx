@@ -60,7 +60,7 @@ export function DocumentDate({
 export const moneyColumn = <T,>(
   header: string,
   value: (row: T) => number,
-  currency: (row: T) => PriceCurrency,
+  currency: (row: NoInfer<T>) => PriceCurrency,
   more: Partial<Column<T>> = {},
 ): Column<T> => ({
   header,
