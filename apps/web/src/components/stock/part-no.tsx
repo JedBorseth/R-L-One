@@ -16,6 +16,7 @@ export function PartNo({
   length16ths,
   inline = false,
   plain = false,
+  graded = false,
   className,
   children,
 }: {
@@ -26,6 +27,11 @@ export function PartNo({
   readonly inline?: boolean;
   /** Show a part that is not board as plain text rather than code. */
   readonly plain?: boolean;
+  /**
+   * The table has the grade in a column of its own, which with the size is all a board's part number
+   * says: in a table too wide for the screen the number goes last (`data-table/fit.ts`).
+   */
+  readonly graded?: boolean;
   /** Classes for a part number that is not board's. */
   readonly className?: string;
   /** After the size (or the part number), e.g. " · stock". */
@@ -46,7 +52,9 @@ export function PartNo({
         {size}
         {children}
       </span>
-      <Code className="text-muted-foreground text-[11.5px] font-normal">{partNo}</Code>
+      <span data-aside={graded ? "last" : undefined}>
+        <Code className="text-muted-foreground text-[11.5px] font-normal">{partNo}</Code>
+      </span>
     </span>
   );
 }

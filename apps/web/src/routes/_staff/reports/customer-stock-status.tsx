@@ -63,9 +63,9 @@ const partColumns: ReadonlyArray<StockReportColumn<Row>> = [
   },
   { header: "Description", value: (r) => r.line.description, className: "max-w-xs truncate" },
   { header: "Stock", value: (r) => r.line.physical, format: "qty" },
-  { header: "Allocated", priority: 2, value: (r) => r.line.allocated, format: "qty" },
+  { header: "Allocated", priority: "phone", value: (r) => r.line.allocated, format: "qty" },
   { header: "Free", value: (r) => r.line.free, format: "qty" },
-  { header: "In production", priority: 1, value: (r) => r.line.inProduction, format: "qty" },
+  { header: "In production", priority: "phone", value: (r) => r.line.inProduction, format: "qty" },
   { header: "Ordered", value: (r) => r.line.ordered, format: "qty" },
   { header: "Balance", value: (r) => r.line.balance, format: "qty" },
 ];

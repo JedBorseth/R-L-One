@@ -72,10 +72,10 @@ const daysOff = ({ daysLate }: DespatchHistoryLine) => {
 const whyText = ({ why }: DespatchHistoryLine) => (why ? notOnTimeText(why) : "");
 
 /**
- * The list's columns. On a tight screen the customer's reference, the description, Why (the result's
- * tooltip has it) and last the customer's code, beside their name, are left out. Value or weight was
- * asked for, so it stays. One left out still prints (`ReportTable`), so the printed list always carries the customer's PO and their
- * reference.
+ * The list's columns. On a tight screen the customer's reference, the description, Why
+ * and last the customer's PO are left out; every other one stays, and the list
+ * scrolls in its box when they don't fit. One left out still prints (`ReportTable`), so the printed
+ * list always carries the customer's PO and their reference.
  */
 const listColumns = (show: "value" | "weight"): ReadonlyArray<ReportColumn<DespatchHistoryLine>> =>
   (
@@ -89,6 +89,7 @@ const listColumns = (show: "value" | "weight"): ReadonlyArray<ReportColumn<Despa
       },
       {
         header: "Customer PO",
+        priority: 1,
         value: (l) => l.customerPo,
         cell: (l) => (
           <OneLine fill className="min-w-24">
@@ -103,7 +104,7 @@ const listColumns = (show: "value" | "weight"): ReadonlyArray<ReportColumn<Despa
       },
       {
         header: "Code",
-        priority: 1,
+        priority: "phone",
         value: (l) => l.customerCode,
         cell: (l) => <CustomerLink code={l.customerCode} />,
       },
@@ -125,6 +126,7 @@ const listColumns = (show: "value" | "weight"): ReadonlyArray<ReportColumn<Despa
       },
       {
         header: "Item",
+        priority: "phone",
         value: (l) => l.partNo,
         cell: (l) => (
           <span className="flex items-center gap-1.5">
@@ -148,12 +150,14 @@ const listColumns = (show: "value" | "weight"): ReadonlyArray<ReportColumn<Despa
       show === "weight"
         ? {
             header: "Weight (lb)",
+            priority: "phone",
             numeric: true,
             value: (l) => l.weight,
             cell: (l) => (l.weight === null ? "—" : formatNumber(l.weight)),
           }
         : {
             header: "Value",
+            priority: "phone",
             numeric: true,
             value: (l) => l.value,
             cell: (l) => moneyIn(l.value, l),
@@ -166,7 +170,7 @@ const listColumns = (show: "value" | "weight"): ReadonlyArray<ReportColumn<Despa
         ),
       },
       { header: "Off by", value: daysOff },
-      whyColumn(whyText, "On time"),
+      { ...whyColumn(whyText), priority: 2 },
     ] satisfies ReadonlyArray<ReportColumn<DespatchHistoryLine>>
   ).map((column: ReportColumn<DespatchHistoryLine>) => ({
     ...column,

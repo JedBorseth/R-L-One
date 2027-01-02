@@ -53,6 +53,9 @@ const reasonsOf = (b: ProductionBooking) =>
     .filter(Boolean)
     .join(" · ");
 
+const notesOf = (b: ProductionBooking) =>
+  b.correctsId ? `Corrects #${b.correctsId}. ${b.notes}` : b.notes;
+
 const columns: ReadonlyArray<Column<ProductionBooking>> = [
   {
     header: "Booked at",
@@ -90,11 +93,8 @@ const columns: ReadonlyArray<Column<ProductionBooking>> = [
   {
     header: "Notes",
     priority: 2,
-    cell: (b) => (
-      <OneLine className="max-w-64">
-        {b.correctsId ? `Corrects #${b.correctsId}. ${b.notes}` : b.notes}
-      </OneLine>
-    ),
+    cell: (b) => <OneLine className="max-w-64">{notesOf(b)}</OneLine>,
+    csv: notesOf,
   },
 ];
 

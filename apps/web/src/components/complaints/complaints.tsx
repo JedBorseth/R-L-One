@@ -96,13 +96,13 @@ export function ComplaintList({
       : []),
     {
       header: "Order",
-      priority: 2,
+      priority: "phone",
       sort: (c) => c.orderNo,
       cell: (c) => (c.orderNo === null ? "—" : <OrderLink orderNo={c.orderNo} />),
     },
     {
       header: "BOL",
-      priority: 2,
+      priority: "phone",
       sort: (c) => c.despatchNo,
       cell: (c) => (c.despatchNo === null ? "—" : <DespatchLink despatchNo={c.despatchNo} />),
     },

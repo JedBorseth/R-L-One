@@ -20,6 +20,11 @@ sidebar, or **Jump to…** in the top bar.
 1. Start typing: "Search screens, actions, orders, customers…".
 2. Use the arrow keys to move, Enter to open, Esc to close.
 
+You can press Enter before the results are in. Typed a number, the menu says **Opens as soon as it is
+found** and opens the record with exactly that number, or the only one found. When several match, or
+you typed a name, it opens nothing and highlights the first. Any other key, or more typing, takes the
+Enter back.
+
 ## What it finds
 
 - **Screens** come first. Type the start of any word in a screen's name ("prod" for

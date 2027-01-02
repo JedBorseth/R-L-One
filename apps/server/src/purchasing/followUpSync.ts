@@ -23,7 +23,7 @@ const REPLACED_BY_RETURN = ["damaged", "over_received", "wrong_goods"] as const;
  * Settles the "ask for the rest" follow-ups of PO `poNo` that no longer hold: the line was
  * cancelled, opened again or has come in full. Where some more came, it asks for what is left.
  */
-export const settleShortFollowUps = (sql: SqlClient.SqlClient, poNo: number) =>
+const settleShortFollowUps = (sql: SqlClient.SqlClient, poNo: number) =>
   sql`
     UPDATE purchase_follow_ups f
     SET quantity = CASE WHEN x.why IS NULL THEN least(f.quantity, x.missing) ELSE f.quantity END,
@@ -39,6 +39,18 @@ export const settleShortFollowUps = (sql: SqlClient.SqlClient, poNo: number) =>
     WHERE f.po_line_id = x.id AND f.reason = 'short' AND f.cleared_at IS NULL
       AND (x.why IS NOT NULL OR x.missing < f.quantity)
   `.pipe(Effect.asVoid, Effect.orDie);
+
+/** A PO's status from its lines'; also settles its "ask for the rest" follow-ups. */
+export const refreshPoStatus = (sql: SqlClient.SqlClient, poNo: number) =>
+  sql`
+    UPDATE purchase_orders po SET updated_at = now(), status = (
+      SELECT CASE
+        WHEN bool_and(l.status = 'cancelled') THEN 'cancelled'
+        WHEN bool_and(l.status IN ('complete', 'cancelled')) THEN 'complete'
+        ELSE 'open' END
+      FROM purchase_order_lines l WHERE l.po_no = po.po_no)
+    WHERE po.po_no = ${poNo}
+  `.pipe(Effect.orDie, Effect.andThen(settleShortFollowUps(sql, poNo)));
 
 /**
  * Keeps the follow-up on goods a supplier billed that have not come (`purchase_billed_ahead`) at

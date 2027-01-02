@@ -71,7 +71,7 @@ const columns: ReadonlyArray<Column<DespatchSummary>> = [
   },
   {
     header: "Customer PO",
-    priority: 2,
+    priority: "phone",
     sort: (d) => d.customerPos[0],
     csv: (d) => d.customerPos.join(", "),
     cell: (d) => (
@@ -106,7 +106,7 @@ const columns: ReadonlyArray<Column<DespatchSummary>> = [
   },
   {
     header: "Trip",
-    priority: 1,
+    priority: "phone",
     sort: (d) => d.tripNo,
     cell: (d) => (d.tripNo === null ? "—" : <TripLink tripNo={d.tripNo} tripDate={d.tripDate} />),
   },

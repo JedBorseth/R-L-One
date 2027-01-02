@@ -65,23 +65,16 @@ export const orderFor = (user: StaffUser, order: PurchaseOrder): PurchaseOrder =
       });
 };
 
-/** `orderFor` the caller, for a handler's result. */
 export const visibleOrder = <E, R>(
   effect: Effect.Effect<PurchaseOrder, E, R>,
 ): Effect.Effect<PurchaseOrder, E, R | CurrentUser> =>
-  Effect.gen(function* () {
-    const user = yield* CurrentUser;
-    return orderFor(user, yield* effect);
-  });
-
+  CurrentUser.use((user) => Effect.map(effect, (order) => orderFor(user, order)));
 export const visibleOrders = <E, R>(
   effect: Effect.Effect<ReadonlyArray<PurchaseOrder>, E, R>,
 ): Effect.Effect<ReadonlyArray<PurchaseOrder>, E, R | CurrentUser> =>
-  Effect.gen(function* () {
-    const user = yield* CurrentUser;
-    return (yield* effect).map((order) => orderFor(user, order));
-  });
-
+  CurrentUser.use((user) =>
+    Effect.map(effect, (orders) => orders.map((order) => orderFor(user, order))),
+  );
 export const blankPurchasablePart = (part: PurchasablePart) =>
   new PurchasablePart({ ...part, supplierPrice: null });
 

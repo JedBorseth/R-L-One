@@ -18,10 +18,7 @@ export const StockBoardHandlers = StockBoardRpcs.toLayer(
       listStockBoard: (input) => service.list(input).pipe(withCosts(eachOf(blankLine))),
       raiseStockBoardPurchaseOrders: (input) => service.raise(input),
       reviewStockBoardOrder: (input) =>
-        Effect.gen(function* () {
-          const user = yield* CurrentUser;
-          return yield* service.review(input, user.can("costs.view"));
-        }),
+        CurrentUser.use((user) => service.review(input, user.can("costs.view"))),
       setStockBoardSettings: (input) => service.setSettings(input).pipe(withCosts(blankLine)),
     };
   }),

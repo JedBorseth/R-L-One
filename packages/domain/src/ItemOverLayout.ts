@@ -1,5 +1,5 @@
-import { partitionNest } from "./PartitionSheets.ts";
-import { fitsInRows, overLayout } from "./quoting/over-layout.ts";
+import { partitionNest, partitionSheetKeys, partitionSheetLabel } from "./PartitionSheets.ts";
+import { fitsInRows, overDie, overLayout } from "./quoting/over-layout.ts";
 import type { OverLayout } from "./quoting/types.ts";
 import type { SpecDetail } from "./Spec.ts";
 
@@ -30,8 +30,8 @@ interface Sheet16ths {
 
 /**
  * The numbers a sheet on an item above what its sheets can hold, as a quote's are
- * (`quoting/over-layout.ts`). `stock` is its stock board's sheet, for an item with no sheet size of
- * its own. A die that goes on its sheet cuts what it says: its pieces may nest.
+ * (`quoting/over-layout.ts`). `stock` is its stock board's sheet, for an item with no sheet size
+ * of its own.
  */
 export const itemOverLayout = (
   item: ItemOnSheets,
@@ -52,24 +52,19 @@ export const itemOverLayout = (
   const inches = (w: number, l: number) => ({ w: w / 16, l: l / 16 });
   const own = { deckle: item.sheetDeckle16ths, chop: item.sheetChop16ths };
   const sheet = own.deckle > 0 && own.chop > 0 ? own : stock;
-  const nests =
+  const dieGoesOn =
     sheet !== null &&
     item.dieWidth16ths > 0 &&
     item.dieLength16ths > 0 &&
     item.dieWidth16ths <= sheet.deckle + 1 &&
     item.dieLength16ths <= sheet.chop + 1;
+  const up = item.numberOutDeckle * item.numberOutChop;
+  const blank = inches(item.blankWidth16ths, item.blankLength16ths);
+  const on = inches(sheet?.deckle ?? 0, sheet?.chop ?? 0);
   return [
-    ...(sheet === null || nests
-      ? []
-      : overLayout(
-          "sheet",
-          "blanks",
-          item.numberOutDeckle * item.numberOutChop,
-          fitsInRows(
-            inches(item.blankWidth16ths, item.blankLength16ths),
-            inches(sheet.deckle, sheet.chop),
-          ),
-        )),
+    ...(dieGoesOn
+      ? overDie("sheet", "blanks", up, blank, on)
+      : overLayout("sheet", "blanks", up, fitsInRows(blank, on))),
     ...overLayout(
       "sheet2",
       "second pieces",
@@ -80,4 +75,28 @@ export const itemOverLayout = (
       ),
     ),
   ];
+};
+
+/**
+ * What saving would ask about the sheet and number out being typed on an item: its first sheet,
+ * which a partition's piece list takes up when it is saved. Null when it fits, or nobody can say.
+ */
+export const firstSheetOver = (item: ItemOnSheets): OverLayout | null => {
+  const p = item.partitionPieces;
+  const key = p === null ? undefined : partitionSheetKeys(p)[0];
+  if (p === null || key === undefined) {
+    return itemOverLayout(item, null).find((o) => o.key === "sheet") ?? null;
+  }
+  const sheet = {
+    key,
+    label: partitionSheetLabel(p, key),
+    widthIn: item.sheetDeckle16ths / 16,
+    lengthIn: item.sheetChop16ths / 16,
+    up: item.numberOutDeckle * item.numberOutChop,
+    stock: false,
+    rollWidthIn: null,
+    dieWidthIn: null,
+    dieLengthIn: null,
+  };
+  return itemOverLayout({ ...item, partitionPieces: { ...p, sheets: [sheet] } }, null)[0] ?? null;
 };

@@ -1,3 +1,9 @@
+/** The item `bis` of sales order line or job `bix`. */
+const ITEM_JOINS = `
+  JOIN parts bip ON bip.id = bix.part_id
+  JOIN spec_versions biv ON biv.id = bip.spec_version_id
+  JOIN specs bis ON bis.id = biv.spec_id`;
+
 /**
  * The customer's item a board sheet line is bought for, whose disguised code goes after the PO
  * number on the supplier's copy (Trello card 120, packages/domain/src/PoItemCode.ts), as plain
@@ -10,20 +16,11 @@ export const boardLineItemNo = (
   po: string,
 ) => `(CASE WHEN ${po}.type = 'board' AND pt.kind = 'board'
   THEN coalesce(
-    (SELECT bis.item_no FROM sales_order_lines bix
-     JOIN parts bip ON bip.id = bix.part_id
-     JOIN spec_versions biv ON biv.id = bip.spec_version_id
-     JOIN specs bis ON bis.id = biv.spec_id
+    (SELECT bis.item_no FROM sales_order_lines bix ${ITEM_JOINS}
      WHERE bix.id = l.sales_order_line_id),
-    (SELECT bis.item_no FROM works_orders bix
-     JOIN parts bip ON bip.id = bix.part_id
-     JOIN spec_versions biv ON biv.id = bip.spec_version_id
-     JOIN specs bis ON bis.id = biv.spec_id
+    (SELECT bis.item_no FROM works_orders bix ${ITEM_JOINS}
      WHERE bix.wo_no = l.works_order_no),
-    (SELECT min(bis.item_no) FROM sales_order_lines bix
-     JOIN parts bip ON bip.id = bix.part_id
-     JOIN spec_versions biv ON biv.id = bip.spec_version_id
-     JOIN specs bis ON bis.id = biv.spec_id
+    (SELECT min(bis.item_no) FROM sales_order_lines bix ${ITEM_JOINS}
      WHERE bix.order_no = ${po}.sales_order_no AND bix.status <> 'cancelled'
        AND l.sales_order_line_id IS NULL AND l.works_order_no IS NULL
      HAVING count(DISTINCT bis.id) = 1)) END)`;

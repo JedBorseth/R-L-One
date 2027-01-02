@@ -2,7 +2,12 @@ import { ChevronDownIcon, ChevronRightIcon } from "lucide-react";
 import { Fragment, type ReactNode, useContext, useEffect, useMemo, useRef, useState } from "react";
 import { csvColumnsOf, ListRows } from "@/components/data-table/export-context";
 import { ExportRowsButton } from "@/components/data-table/export-csv-button";
-import { actedOn, useFitColumns, useFitToWidth } from "@/components/data-table/fit";
+import {
+  actedOn,
+  type FitPriority,
+  useFitColumns,
+  useFitToWidth,
+} from "@/components/data-table/fit";
 import { TableFrame } from "@/components/data-table/frozen";
 import { MoreRowsToCome, useGrowingRows } from "@/components/data-table/growing";
 import {
@@ -34,9 +39,14 @@ export interface Column<T> {
    * then 2, then 1, and 0 last of all. A note under the table names what was left out and shows
    * it again. Leave it out for a column the screen is no use without.
    */
-  priority?: 0 | 1 | 2 | 3;
+  priority?: FitPriority;
   /** Never left out, in a table that sets no priorities, which otherwise leaves out from the right. */
   keep?: boolean;
+  /**
+   * Its cells may have more than one line: only in a table worked through line by line that has
+   * more on a row than any screen is wide (Board to order). Everywhere else a row is one line.
+   */
+  manyLines?: boolean;
   /** Only the heading wraps, onto two lines: for a narrow column of figures with a long name. */
   wrapHeading?: boolean;
   /** What the column means, shown when the heading is pointed at. */
@@ -133,7 +143,6 @@ export function DataTable<T>({
   groupBy,
   expand,
   drawAll = false,
-  printAll = false,
   exportAs,
   exportColumns = all,
 }: {
@@ -184,11 +193,6 @@ export function DataTable<T>({
   };
   /** Draws every row at once, for a table that is filled in rather than read down. */
   drawAll?: boolean;
-  /**
-   * For a list that is printed as a report: columns left out to fit the screen are still
-   * printed, since paper has room the window did not.
-   */
-  printAll?: boolean;
   /**
    * Puts Export CSV above the table; this is the file's name without its date ("returns").
    * The file has every row of the list and every column (its `csv`, else its `sort`), those
@@ -256,21 +260,9 @@ export function DataTable<T>({
     })),
     rows.length > 0,
   );
-  const leftOutOf = (i: number) => fit.hidden.has(idOf(i));
-  const shown = all.flatMap((column, i) =>
-    leftOutOf(i) && !printAll ? [] : [{ column, i, id: idOf(i) }],
-  );
-  /** With `printAll` a left-out column stays in the table, hidden until it is printed. */
-  const lastOnScreen = all.findLastIndex((_, i) => !leftOutOf(i));
-  const leftOutClass = (i: number, heading = false) =>
-    printAll && leftOutOf(i)
-      ? "hidden print:table-cell"
-      : printAll && i === lastOnScreen && i !== all.length - 1
-        ? heading
-          ? "rounded-r-md border-r pr-(--row-px-edge) print:rounded-none print:border-r-0"
-          : "pr-(--row-px-edge)"
-        : undefined;
-  const leftOut = all.flatMap((_, i) => (leftOutOf(i) ? [i] : []));
+  /** Every column is drawn; one left out to fit is hidden on screen, and printed (`fit.ts`). */
+  const shown = all.map((column, i) => ({ column, id: idOf(i) }));
+  const leftOut = shown.filter(({ id }) => fit.hidden.has(id));
   const growing = useGrowingRows(rows.length, {
     id: all.map((column) => (typeof column.header === "string" ? column.header : "")).join(),
   });
@@ -299,7 +291,7 @@ export function DataTable<T>({
               <span>
                 Left out to fit the screen:{" "}
                 {leftOut
-                  .map((i) => all[i]?.header)
+                  .map(({ column }) => column.header)
                   .filter((header) => typeof header === "string")
                   .join(", ")}
               </span>
@@ -312,10 +304,7 @@ export function DataTable<T>({
       >
         <table
           aria-label={label}
-          className={cn(
-            "w-full caption-bottom border-separate border-spacing-0 text-sm compact:text-[13px]",
-            printAll && "print:text-[10px]",
-          )}
+          className="w-full caption-bottom border-separate border-spacing-0 text-sm compact:text-[13px]"
         >
           <thead>
             <tr>
@@ -327,7 +316,7 @@ export function DataTable<T>({
                   <span className="sr-only">Details</span>
                 </th>
               )}
-              {shown.map(({ column, i, id }) => (
+              {shown.map(({ column, id }) => (
                 <th
                   // By the column's own name, so a column that stays keeps its cell (and what
                   // is typed in it) when others are added, left out or brought back.
@@ -345,7 +334,6 @@ export function DataTable<T>({
                     column.numeric && "text-right",
                     column.wrapHeading &&
                       "leading-tight whitespace-normal [&_button]:h-auto [&_button]:py-0.5 [&_button]:text-inherit",
-                    leftOutClass(i, true),
                     column.className,
                   )}
                 >
@@ -430,14 +418,15 @@ export function DataTable<T>({
                           )}
                         </td>
                       )}
-                      {shown.map(({ column, i, id }) => (
+                      {shown.map(({ column, id }) => (
                         <td
                           key={id}
                           data-col={id}
+                          data-many-lines={column.manyLines ? "" : undefined}
                           className={cn(
                             "border-border/70 h-(--row-h) border-b px-(--row-px) whitespace-nowrap first:pl-(--row-px-edge) last:pr-(--row-px-edge) compact:border-r compact:border-foreground/15 compact:first:border-l",
                             column.numeric && "text-right tabular",
-                            leftOutClass(i),
+                            column.manyLines && "py-1 whitespace-normal",
                             column.className,
                           )}
                         >

@@ -1,21 +1,18 @@
 import {
   CustomerStockStatusLine,
   FinishedCoverLine,
-  type FinishedCoverShow,
   FinishedStockValuation,
   FinishedValuationLine,
   finishedCover,
-  type IsoDate,
+  IsoDate,
   ItemNo,
-  type MaterialKind,
   MaterialStockLine,
-  type MaterialStockShow,
   MaterialStockValuation,
-  type MaterialValuationInclude,
   MaterialValuationLine,
   RetainedPallet,
   STOCK_REPORT_LIMIT,
   STOCK_VALUATION_BASIS,
+  type StockReportRpcs,
   sheetsPerWeek,
   USAGE_BASIS_WEEKS,
 } from "@rl-one/domain";
@@ -27,61 +24,26 @@ import * as SqlClient from "effect/sql/SqlClient";
 import type * as Statement from "effect/sql/Statement";
 import { partFound } from "../customers/sqlHelpers.ts";
 import { IMPORT_USER } from "../orderline-import/Run.ts";
-import { millBoardNeeds } from "../production/millBoardNeeds.ts";
 import { nextDueOn } from "../sales/deliveries.ts";
+import type { Payloads } from "../shared/payload.ts";
 import { rowsAs, rowsOf } from "../shared/rows.ts";
+import { given } from "../shared/sqlParts.ts";
 import { PART_CATEGORY } from "./categories.ts";
-import { type PartRangeInput, partFigures, partRangeWhere } from "./figures.ts";
-import { rollNeeds } from "./rollDemand.ts";
+import { PART_DESCRIPTION, partRangeWhere, readPartFigures } from "./figures.ts";
 import { datedLater, palletsAsAt } from "./valuationSql.ts";
 
-export interface MaterialStockListInput extends PartRangeInput {
-  readonly show?: MaterialStockShow;
-  readonly kind?: MaterialKind;
-  readonly stockBoardOnly?: boolean;
-  readonly search?: string;
-}
-
-export interface MaterialValuationInput extends PartRangeInput {
-  readonly asAt?: IsoDate;
-  readonly kind?: MaterialKind;
-  readonly include?: MaterialValuationInclude;
-  readonly detailed?: boolean;
-  readonly noCostOnly?: boolean;
-}
-
-export interface FinishedValuationInput extends PartRangeInput {
-  readonly asAt?: IsoDate;
-  readonly customerCode?: string;
-  readonly locationCode?: string;
-  readonly noCostOnly?: boolean;
-}
-
-export interface FinishedCoverInput extends PartRangeInput {
-  readonly show?: FinishedCoverShow;
-  readonly customerCode?: string;
-}
-
-export interface RetentionInput extends PartRangeInput {
-  readonly bookedBefore?: IsoDate;
-  readonly customerCode?: string;
-}
-
+type Sent = Payloads<typeof StockReportRpcs>;
 const readMaterialLines = rowsAs(MaterialStockLine);
-const valuedRows = <S extends Schema.Top & { readonly DecodingServices: never }>(line: S) =>
-  Schema.decodeUnknownEffect(
-    Schema.Array(
-      Schema.Struct({
-        lineCount: Schema.Int,
-        totalValue: Schema.Number,
-        noCostLines: Schema.Int,
-        datedLater: Schema.Number,
-        lines: Schema.Array(line),
-      }),
-    ),
-  );
-const decodeMaterialValuation = valuedRows(MaterialValuationLine);
-const decodeFinishedValuation = valuedRows(FinishedValuationLine);
+const readValuation = <S extends Schema.Top>(line: S) =>
+  rowsOf({
+    lineCount: Schema.Int,
+    totalValue: Schema.Number,
+    noCostLines: Schema.Int,
+    datedLater: Schema.Number,
+    lines: Schema.Array(line),
+  });
+const readMaterialValuation = readValuation(MaterialValuationLine);
+const readFinishedValuation = readValuation(FinishedValuationLine);
 const readStatus = rowsAs(CustomerStockStatusLine);
 const readCover = rowsOf({
   partId: Schema.Int,
@@ -102,11 +64,11 @@ const readCover = rowsOf({
   maxStock: Schema.NullOr(Schema.Number),
 });
 const readRetained = rowsAs(RetainedPallet);
-const decodeAsAt = Schema.decodeUnknownEffect(Schema.Array(Schema.Struct({ asAt: Schema.String })));
+const readAsAt = rowsOf({ asAt: IsoDate });
 
 /**
- * Who the stock that came over from the old system is booked in by: its own import and the
- * accounting stock list's (`STOCK_IMPORT_USER`, whose code the deployed worker doesn't carry).
+ * Who stock from the old system is booked in by: its own import, and the accounting stock list's
+ * (`STOCK_IMPORT_USER`, which the deployed worker doesn't carry).
  */
 const STOCK_IMPORTERS: ReadonlyArray<string> = [IMPORT_USER.id, "inventory-import"];
 
@@ -119,51 +81,63 @@ export class StockReportRepo extends Context.Service<StockReportRepo>()(
 
       const resolveAsAt = (asAt: IsoDate | undefined) =>
         sql`SELECT coalesce(${asAt ?? null}::date, current_date)::text AS "asAt"`.pipe(
-          Effect.flatMap(decodeAsAt),
-          Effect.map((rows) => rows[0]!.asAt as IsoDate),
-          Effect.orDie,
+          readAsAt,
+          Effect.map(([row]) => row!.asAt),
         );
 
-      /** The lines of valuation query `lines`, up to the limit, with the totals of all of them. */
+      /**
+       * The valuation at the end of `asAt`: a line each of `columns` up to the limit, and the
+       * totals of all.
+       */
       const valued = (
-        lines: Statement.Fragment,
-        orderBy: Statement.Fragment,
+        asAt: IsoDate,
         noCostOnly: boolean | undefined,
-        later: Statement.Fragment,
+        where: ReadonlyArray<Statement.Fragment>,
+        part: {
+          readonly columns: Statement.Fragment;
+          readonly joins: Statement.Fragment;
+          readonly groupBy: Statement.Fragment;
+          readonly orderBy: Statement.Fragment;
+        },
       ) =>
         sql`
-          WITH every AS MATERIALIZED (${lines}),
+          WITH every AS MATERIALIZED (
+            SELECT p.id AS "partId", p.part_no AS "partNo", ${part.columns},
+                   sum(pa.qty)::float8 AS quantity,
+                   round(sum(pa.val) / sum(pa.qty), 4)::float8 AS "averageCost",
+                   round(sum(pa.val), 2)::float8 AS value,
+                   sum(pa.no_cost_qty)::float8 AS "noCostQty"
+            FROM (${palletsAsAt(sql, asAt)}) pa
+            JOIN parts p ON p.id = pa.part_id
+            ${part.joins}
+            WHERE ${sql.and(where)}
+            GROUP BY ${part.groupBy}
+            HAVING sum(pa.qty) <> 0
+          ),
           l AS (SELECT * FROM every ${noCostOnly ? sql`WHERE "noCostQty" > 0` : sql``})
           SELECT (SELECT count(*) FROM l)::int AS "lineCount",
                  (SELECT coalesce(sum(value::numeric), 0) FROM l)::float8 AS "totalValue",
                  (SELECT count(*) FROM every WHERE "noCostQty" > 0)::int AS "noCostLines",
-                 ${later} AS "datedLater",
+                 ${datedLater(sql, asAt, where)} AS "datedLater",
                  coalesce((SELECT json_agg(x) FROM (
-                   SELECT * FROM l ORDER BY ${orderBy} LIMIT ${STOCK_REPORT_LIMIT}
+                   SELECT * FROM l ORDER BY ${part.orderBy} LIMIT ${STOCK_REPORT_LIMIT}
                  ) x), '[]'::json) AS lines
         `;
-
       const materialStockList = Effect.fn("StockReportRepo.materialStockList")(function* (
-        input: MaterialStockListInput,
+        input: Sent["materialStockList"],
       ) {
         const show = input.show ?? "held";
-        const where = [
+        const where = given(
           sql`p.active`,
           sql`p.kind <> 'finished'`,
-          ...(input.kind ? [sql`p.kind = ${input.kind}`] : []),
-          ...(input.stockBoardOnly ? [sql`${sql.literal(PART_CATEGORY)} = 'stockSheets'`] : []),
-          ...partRangeWhere(sql, { partFrom: input.partFrom, partTo: input.partTo }),
-          ...(input.search ? [partFound(sql, input.search)] : []),
-          ...(show === "held"
-            ? [sql`(s.physical <> 0 OR o.on_order <> 0 OR r.required <> 0)`]
-            : show === "required"
-              ? [sql`r.required > 0`]
-              : []),
-        ];
-        const rolls =
-          input.kind === undefined || input.kind === "roll" ? yield* rollNeeds(sql) : [];
-        const mill =
-          input.kind === undefined || input.kind === "board" ? yield* millBoardNeeds(sql) : [];
+          input.kind && sql`p.kind = ${input.kind}`,
+          input.stockBoardOnly && sql`${sql.literal(PART_CATEGORY)} = 'stockSheets'`,
+          ...partRangeWhere(sql, input),
+          input.search && partFound(sql, input.search),
+          show === "held" && sql`(s.physical <> 0 OR o.on_order <> 0 OR r.required <> 0)`,
+          show === "required" && sql`r.required > 0`,
+        );
+        const figures = yield* readPartFigures(sql, input.kind);
         return yield* sql`
           SELECT p.id AS "partId", p.part_no AS "partNo", p.kind,
                  ${sql.literal(PART_CATEGORY)} AS category, p.description,
@@ -176,7 +150,7 @@ export class StockReportRepo extends Context.Service<StockReportRepo>()(
                  p.min_stock::float8 AS "minStock"
           FROM parts p
           LEFT JOIN materials m ON m.id = p.material_id
-          ${partFigures(sql, rolls, mill)}
+          ${figures}
           WHERE ${sql.and(where)}
           ORDER BY p.kind, p.part_no
           LIMIT ${STOCK_REPORT_LIMIT}
@@ -184,17 +158,17 @@ export class StockReportRepo extends Context.Service<StockReportRepo>()(
       });
 
       const materialStockValuation = Effect.fn("StockReportRepo.materialStockValuation")(function* (
-        input: MaterialValuationInput,
+        input: Sent["materialStockValuation"],
       ) {
         const asAt = yield* resolveAsAt(input.asAt);
         const include = input.include ?? "all";
-        const where = [
+        const where = given(
           sql`p.kind <> 'finished'`,
-          ...(input.kind ? [sql`p.kind = ${input.kind}`] : []),
-          ...(include === "stock" ? [sql`${sql.literal(PART_CATEGORY)} = 'stockSheets'`] : []),
-          ...(include === "bespoke" ? [sql`${sql.literal(PART_CATEGORY)} = 'customSheets'`] : []),
-          ...partRangeWhere(sql, { partFrom: input.partFrom, partTo: input.partTo }),
-        ];
+          input.kind && sql`p.kind = ${input.kind}`,
+          include === "stock" && sql`${sql.literal(PART_CATEGORY)} = 'stockSheets'`,
+          include === "bespoke" && sql`${sql.literal(PART_CATEGORY)} = 'customSheets'`,
+          ...partRangeWhere(sql, input),
+        );
         const pallets = input.detailed
           ? sql`json_agg(json_build_object(
                 'palletId', pl.id, 'locationCode', pa.location_code, 'reference', pl.reference,
@@ -202,82 +176,54 @@ export class StockReportRepo extends Context.Service<StockReportRepo>()(
                 'unitCost', round(pa.val / pa.qty, 4)::float8,
                 'value', round(pa.val, 2)::float8) ORDER BY pl.id)`
           : sql`'[]'::json`;
-        const lines = sql`
-            SELECT p.id AS "partId", p.part_no AS "partNo", p.kind, p.description,
-                   p.unit_code AS "unitCode", p.is_stock_board AS "isStockBoard",
-                   sum(pa.qty)::float8 AS quantity,
-                   CASE WHEN sum(pa.qty) = 0 THEN 0
-                        ELSE round(sum(pa.val) / sum(pa.qty), 4) END::float8 AS "averageCost",
-                   round(sum(pa.val), 2)::float8 AS value,
-                   sum(pa.no_cost_qty)::float8 AS "noCostQty",
-                   ${pallets} AS pallets
-            FROM (${palletsAsAt(sql, asAt)}) pa
-            JOIN parts p ON p.id = pa.part_id
-            JOIN pallets pl ON pl.id = pa.pallet_id
-            WHERE ${sql.and(where)}
-            GROUP BY p.id
-            HAVING sum(pa.qty) <> 0
-          `;
-        const [result] = yield* valued(
-          lines,
-          sql`kind, "partNo"`,
-          input.noCostOnly,
-          datedLater(sql, asAt, where),
-        ).pipe(Effect.flatMap(decodeMaterialValuation), Effect.orDie);
+        const [result] = yield* valued(asAt, input.noCostOnly, where, {
+          columns: sql`p.kind, p.description, p.unit_code AS "unitCode",
+                       p.is_stock_board AS "isStockBoard", ${pallets} AS pallets`,
+          joins: sql`JOIN pallets pl ON pl.id = pa.pallet_id`,
+          groupBy: sql`p.id`,
+          orderBy: sql`kind, "partNo"`,
+        }).pipe(readMaterialValuation);
         return new MaterialStockValuation({ asAt, basis: STOCK_VALUATION_BASIS, ...result! });
       });
 
       const finishedStockValuation = Effect.fn("StockReportRepo.finishedStockValuation")(function* (
-        input: FinishedValuationInput,
+        input: Sent["finishedStockValuation"],
       ) {
         const asAt = yield* resolveAsAt(input.asAt);
-        const where = [
+        const where = given(
           sql`p.kind = 'finished'`,
-          ...(input.customerCode ? [sql`p.customer_code = ${input.customerCode}`] : []),
-          ...(input.locationCode ? [sql`pa.location_code = ${input.locationCode}`] : []),
+          input.customerCode && sql`p.customer_code = ${input.customerCode}`,
+          input.locationCode && sql`pa.location_code = ${input.locationCode}`,
           ...partRangeWhere(sql, input),
-        ];
-        const lines = sql`
-            SELECT p.id AS "partId", p.part_no AS "partNo",
-                   coalesce(nullif(p.description, ''), v.description, '') AS description,
-                   p.customer_code AS "customerCode", c.name AS "customerName",
-                   sp.item_no AS "specNo", sum(pa.qty)::float8 AS quantity,
-                   CASE WHEN sum(pa.qty) = 0 THEN 0
-                        ELSE round(sum(pa.val) / sum(pa.qty), 4) END::float8 AS "averageCost",
-                   round(sum(pa.val), 2)::float8 AS value,
-                   sum(pa.no_cost_qty)::float8 AS "noCostQty",
-                   (SELECT max(sm.moved_on)::text FROM stock_movements sm
-                    WHERE sm.part_id = p.id AND sm.type <> 'allocation'
-                      AND sm.moved_on <= ${asAt}::date) AS "lastMovementOn"
-            FROM (${palletsAsAt(sql, asAt)}) pa
-            JOIN parts p ON p.id = pa.part_id
-            LEFT JOIN customers c ON c.code = p.customer_code
-            LEFT JOIN spec_versions v ON v.id = p.spec_version_id
-            LEFT JOIN specs sp ON sp.id = v.spec_id
-            WHERE ${sql.and(where)}
-            GROUP BY p.id, c.name, v.description, sp.item_no
-            HAVING sum(pa.qty) <> 0
-          `;
-        const [result] = yield* valued(
-          lines,
-          sql`"customerCode", "partNo"`,
-          input.noCostOnly,
-          datedLater(sql, asAt, where),
-        ).pipe(Effect.flatMap(decodeFinishedValuation), Effect.orDie);
+        );
+        const [result] = yield* valued(asAt, input.noCostOnly, where, {
+          columns: sql`${sql.literal(PART_DESCRIPTION)} AS description,
+                       p.customer_code AS "customerCode", c.name AS "customerName",
+                       sp.item_no AS "specNo",
+                       (SELECT max(sm.moved_on)::text FROM stock_movements sm
+                        WHERE sm.part_id = p.id AND sm.type <> 'allocation'
+                          AND sm.moved_on <= ${asAt}::date) AS "lastMovementOn"`,
+          joins: sql`LEFT JOIN customers c ON c.code = p.customer_code
+                     LEFT JOIN spec_versions v ON v.id = p.spec_version_id
+                     LEFT JOIN specs sp ON sp.id = v.spec_id`,
+          groupBy: sql`p.id, c.name, v.description, sp.item_no`,
+          orderBy: sql`"customerCode", "partNo"`,
+        }).pipe(readFinishedValuation);
         return new FinishedStockValuation({ asAt, basis: STOCK_VALUATION_BASIS, ...result! });
       });
 
-      const customerStockStatus = Effect.fn("StockReportRepo.customerStockStatus")(
-        function* (input: { readonly customerCode?: string; readonly orderedOnly?: boolean }) {
-          const where = [
-            sql`p.kind = 'finished'`,
-            sql`(s.physical > 0 OR coalesce(ord.qty, 0) > 0)`,
-            ...(input.customerCode ? [sql`p.customer_code = ${input.customerCode}`] : []),
-            ...(input.orderedOnly ? [sql`coalesce(ord.qty, 0) > 0`] : []),
-          ];
-          return yield* sql`
+      const customerStockStatus = Effect.fn("StockReportRepo.customerStockStatus")(function* (
+        input: Sent["customerStockStatus"],
+      ) {
+        const where = given(
+          sql`p.kind = 'finished'`,
+          sql`(s.physical > 0 OR coalesce(ord.qty, 0) > 0)`,
+          input.customerCode && sql`p.customer_code = ${input.customerCode}`,
+          input.orderedOnly && sql`coalesce(ord.qty, 0) > 0`,
+        );
+        return yield* sql`
           SELECT p.id AS "partId", p.part_no AS "partNo",
-                 coalesce(nullif(p.description, ''), v.description, '') AS description,
+                 ${sql.literal(PART_DESCRIPTION)} AS description,
                  p.customer_code AS "customerCode", c.name AS "customerName",
                  s.physical::float8 AS physical, s.allocated::float8 AS allocated,
                  (s.physical - s.allocated)::float8 AS free,
@@ -318,24 +264,23 @@ export class StockReportRepo extends Context.Service<StockReportRepo>()(
           ORDER BY p.customer_code, p.part_no
           LIMIT ${STOCK_REPORT_LIMIT}
         `.pipe(readStatus);
-        },
-      );
+      });
 
       const customerStockRetention = Effect.fn("StockReportRepo.customerStockRetention")(function* (
-        input: RetentionInput,
+        input: Sent["customerStockRetention"],
       ) {
-        const where = [
+        const where = given(
           sql`p.kind = 'finished'`,
           sql`pl.quantity > 0`,
           // Stock the old system gave no date for may be older than any day asked for: always in.
           sql`(bk.since_import OR bk.booked_on <= coalesce(${input.bookedBefore ?? null}::date,
                                                           current_date - 90))`,
-          ...(input.customerCode ? [sql`p.customer_code = ${input.customerCode}`] : []),
+          input.customerCode && sql`p.customer_code = ${input.customerCode}`,
           ...partRangeWhere(sql, input),
-        ];
+        );
         return yield* sql`
             SELECT pl.id AS "palletId", p.id AS "partId", p.part_no AS "partNo",
-                   coalesce(nullif(p.description, ''), v.description, '') AS description,
+                   ${sql.literal(PART_DESCRIPTION)} AS description,
                    p.customer_code AS "customerCode", c.name AS "customerName",
                    pl.location_code AS "locationCode", pl.reference,
                    coalesce(pl.works_order_no,
@@ -374,16 +319,16 @@ export class StockReportRepo extends Context.Service<StockReportRepo>()(
       });
 
       const finishedStockCover = Effect.fn("StockReportRepo.finishedStockCover")(function* (
-        input: FinishedCoverInput,
+        input: Sent["finishedStockCover"],
       ) {
-        const where = [
+        const where = given(
           sql`p.active`,
           // Items kept in stock: a level set, or free stock on hand that is being used.
           sql`(p.min_stock > 0 OR p.reorder_level > 0 OR p.max_stock IS NOT NULL
                OR (f.free > 0 AND u.used52 > 0))`,
-          ...(input.customerCode ? [sql`p.customer_code = ${input.customerCode}`] : []),
+          input.customerCode && sql`p.customer_code = ${input.customerCode}`,
           ...partRangeWhere(sql, input),
-        ];
+        );
         const rows = yield* sql`
           WITH items AS (
             -- One line an item: its versions are the same box to the customer. The version with
@@ -411,7 +356,7 @@ export class StockReportRepo extends Context.Service<StockReportRepo>()(
             ) x GROUP BY x.part_id
           )
           SELECT p.id AS "partId", p.part_no AS "partNo",
-                 coalesce(nullif(p.description, ''), v.description, '') AS description,
+                 ${sql.literal(PART_DESCRIPTION)} AS description,
                  p.customer_code AS "customerCode", c.name AS "customerName",
                  sp.item_no AS "specNo", f.free::float8 AS free, o.on_order::float8 AS "onOrder",
                  w.to_make::float8 AS "toMake", u.used4::float8 AS used4,

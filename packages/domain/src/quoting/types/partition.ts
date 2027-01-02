@@ -1,5 +1,5 @@
 import type { SpecPartition } from "../../PartitionPieces.ts";
-import type { BoardSpec } from "../../Quote.ts";
+import { type BoardSpec, QUOTE_TYPE_TITLES } from "../../Quote.ts";
 import type { OversWord } from "../../Surprising.ts";
 import {
   type BoardResolution,
@@ -1883,7 +1883,7 @@ const partitionToSpec = (
 
 export const partitionEngine: QuoteEngine<PartitionInputs> = {
   id: "partition",
-  title: "Partitions",
+  title: QUOTE_TYPE_TITLES.partition,
   sub: "Cells from the box size · 40pt chipboard or SW / DW · sheet layout, die cutting, assembly",
   group: "Partitions & sheets",
   order: 70,
