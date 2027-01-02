@@ -63,9 +63,7 @@ function TripPicker({
             (t) =>
               [
                 String(t.tripNo),
-                <>
-                  {tripLabel(t.tripNo)} · {formatDate(t.tripDate)} · {t.truckName}
-                </>,
+                `${tripLabel(t.tripNo)} · ${formatDate(t.tripDate)} · ${t.truckName}`,
               ] as const,
           ),
         ]}
