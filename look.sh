@@ -22,7 +22,7 @@ crawl() { node "$harness/crawl.mjs" --checkout "$BASE" --routes-from "$BASE" --d
 was="$home/shots/$(git -C "$BASE" rev-parse --short=9 HEAD)-$(date +%m%d)-$(printf %s "$only" | sha1sum | cut -c1-8)"
 base_up() {
   exec 7>"$home/locks/base"; flock 7
-  curl -sf -o /dev/null "$(cat "$home/run-base/url" 2>/dev/null)" || SKIP_BUILD=1 bash "$harness/stack.sh" "$BASE" "$DB" "$home/run-base" >"$home/run-base.log" 2>&1
+  url="$(cat "$home/run-base/url" 2>/dev/null)"; [[ -n "$url" ]] && curl -sf -o /dev/null "$url" || SKIP_BUILD=1 bash "$harness/stack.sh" "$BASE" "$DB" "$home/run-base" >"$home/run-base.log" 2>&1
   exec 7>&-; cat "$home/run-base/url"
 }
 exec 9>"$home/locks/$(basename "$was")"; flock 9

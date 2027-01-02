@@ -108,25 +108,25 @@ If you want a shared part that isn't there, put it in your area and name it in y
 ## Check your work
 
 The machine is shared with other agents. Put `bash ~/.cache/rl-one-trim/harness/heavy.sh` in front of
-anything heavy (a test run, a build): it waits for a slot. `H` below is `~/.cache/rl-one-trim/harness`.
+anything heavy (a test run, a build): it waits for its turn. Don't use `devbox-run`: it can keep you
+waiting for an hour. `H` below is `~/.cache/rl-one-trim/harness`.
 
 1. As you go, after each file or few: `bash H/tc.sh web` (or `server`, `domain`): the package's typecheck,
    seconds after the first run. And `pnpm exec biome check --write <files>`. Then commit: small commits on
    your branch, so nothing is lost if you are cut off.
 2. `node H/same-js.mjs <paths>` lists the files whose JavaScript changed: a file where you only cut
    comments and types must not be in it.
-3. Tests, when most of it is done and again at the end: the package's own.
-   Web: `bash H/heavy.sh pnpm --filter @rl-one/web test`. Domain: `bash H/heavy.sh pnpm --filter
-   @rl-one/domain test`, then the server's. Server, from `apps/server`, two halves side by side:
-   `bash H/heavy.sh pnpm exec vitest run --shard=1/2` and `--shard=2/2`. One server test, "takes few
-   trips to the database", fails now and then on a busy machine: run it alone before you believe it.
-   Changed something another package imports? Typecheck that one too.
+3. Tests, when most of it is done and again at the end: the files that cover your area, not the whole
+   suite (the agent that started you runs everything once the areas are merged).
+   Web: `bash H/heavy.sh pnpm --filter @rl-one/web exec vitest run test/<file> …`; the same for `domain`.
+   Server, from `apps/server`: `bash H/heavy.sh pnpm exec vitest run test/<file>.test.ts …`. Two server tests
+   fail now and then on a busy machine, "takes few trips to the database" and "open the list they count":
+   run them alone before you believe them. Changed something another package imports? Typecheck that one too.
 4. Screens, web areas: `bash H/look.sh '^/(orders|returns)'` from your checkout builds it, opens every page
    that matches with each tab, menu, select and dialog, in the code before the trim and in yours, and
    prints what draws or calls differently. Writes never reach the server. Every difference it prints is
-   yours to explain: fix it, or show it is noise. It takes a slot and several minutes, so give it only the
-   routes your area draws, once when most of it is done and once at the end. Run it in the background and
-   carry on meanwhile. It doesn't type into forms or open what only a save leads to: read those paths
+   yours to explain: fix it, or show it is noise. It waits for its turn and takes several minutes, so give it only the
+   routes your area draws, once, when nearly done. Run it in the background and carry on meanwhile. It doesn't type into forms or open what only a save leads to: read those paths
    twice.
 5. Read your whole diff once more as a reviewer hunting for a change in behaviour: a condition
    flipped, a key left out of a refetch, a default lost, an error swallowed, an `await` gone, an effect's
