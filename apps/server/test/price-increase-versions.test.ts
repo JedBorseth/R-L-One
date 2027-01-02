@@ -1,7 +1,16 @@
 import { expect } from "@effect/vitest";
 import type { IsoDate } from "@rl-one/domain";
 import * as Effect from "effect/Effect";
-import { cloneSpec, raiseVersion, setBreaks, setSpecStatus } from "./quoting-records.ts";
+import {
+  applyIncrease,
+  cloneSpec,
+  customerIncrease,
+  increaseImpact,
+  raiseVersion,
+  setBreaks,
+  setSpecStatus,
+  undoIncrease,
+} from "./quoting-records.ts";
 import { day, fixtures, refusedAs, rpc, sql, suite, zz } from "./support.ts";
 
 /**
@@ -28,14 +37,8 @@ const setup = Effect.gen(function* () {
  */
 const approveIncrease = (customerCode: string) =>
   Effect.gen(function* () {
-    const draft = yield* rpc.savePriceIncrease({
-      kind: "customer",
-      name: "ZZ 10%",
-      effectiveDate: EFFECTIVE,
-      defaultPct: 10,
-      customers: [{ customerCode, pct: 10, reason: "" }],
-    });
-    yield* rpc.applyPriceIncrease({ id: draft.id });
+    const draft = yield* customerIncrease([customerCode], 10, { effectiveDate: EFFECTIVE });
+    yield* applyIncrease(draft);
     yield* sql`
       UPDATE price_increases SET applied_at = applied_at - interval '1 day' WHERE id = ${draft.id}
     `;
@@ -97,7 +100,7 @@ suite("customer price increases and item versions", (it) => {
     expect({ price: line.price, value: line.lineValue }).toEqual({ price: 2, value: 1000 });
 
     // Undo puts both versions back.
-    yield* rpc.undoPriceIncrease({ id: increase });
+    yield* undoIncrease({ id: increase });
     expect(yield* breaksOf(specNo, 1)).toEqual(ORIGINAL);
     expect(yield* breaksOf(specNo, 2)).toEqual(ORIGINAL);
     expect(yield* pricesOn(specNo, 2, EFFECTIVE)).toEqual([2, 1.5]);
@@ -117,7 +120,7 @@ suite("customer price increases and item versions", (it) => {
 
     // With a raised break gone there is nothing to put its old price back on.
     yield* setBreaks(specNo, raised.slice(1));
-    yield* rpc.undoPriceIncrease({ id: increase }).pipe(refusedAs("InvalidState"));
+    yield* undoIncrease({ id: increase }).pipe(refusedAs("InvalidState"));
   });
 
   test("prices a copy of an item as the item, and another customer's at today's price", function* () {
@@ -140,7 +143,7 @@ suite("customer price increases and item versions", (it) => {
       [specNo, 1.5, 1.65],
     ]);
 
-    yield* rpc.undoPriceIncrease({ id: increase });
+    yield* undoIncrease({ id: increase });
     expect(yield* breaksOf(specNo, 1)).toEqual(ORIGINAL);
     expect(yield* breaksOf(copy.specNo, 1)).toEqual(ORIGINAL);
   });
@@ -164,7 +167,7 @@ suite("customer price increases and item versions", (it) => {
     expect(yield* pricesOn(specNo, 2, EFFECTIVE)).toEqual([2.2, 1.8]);
 
     // One item raised, and one set of prices in the letter: those of the version on sale.
-    const impact = yield* rpc.priceIncreaseImpact({ id: increase });
+    const impact = yield* increaseImpact({ id: increase });
     expect(impact.rows[0]!.specCount).toBe(1);
     const [letter] = yield* rpc.priceIncreaseLetters({ id: increase });
     expect(letter!.items.map((i) => [i.partNo, i.quantity, i.newPrice])).toEqual([
@@ -172,7 +175,7 @@ suite("customer price increases and item versions", (it) => {
       [specNo, 1000, 1.65],
     ]);
 
-    yield* rpc.undoPriceIncrease({ id: increase });
+    yield* undoIncrease({ id: increase });
     expect(yield* breaksOf(specNo, 1)).toEqual(ORIGINAL);
     expect(yield* breaksOf(specNo, 2)).toEqual(draft);
   });
@@ -186,7 +189,7 @@ suite("customer price increases and item versions", (it) => {
       DELETE FROM price_increase_changes WHERE spec_version_id =
         (SELECT id FROM spec_versions WHERE spec_id = ${specId} AND version_no = 2)
     `;
-    yield* rpc.undoPriceIncrease({ id: increase }).pipe(refusedAs("InvalidState"));
+    yield* undoIncrease({ id: increase }).pipe(refusedAs("InvalidState"));
     expect(yield* breaksOf(specNo, 1)).toEqual(RAISED);
   });
 });

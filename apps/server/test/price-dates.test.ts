@@ -9,7 +9,14 @@ import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import { RpcHandlers } from "../src/handlers.ts";
 import { DuePrices } from "../src/quoting/DuePrices.ts";
-import { newQuote, saveQuote } from "./quoting-records.ts";
+import {
+  applyIncrease,
+  increaseImpact,
+  millIncrease,
+  newQuote,
+  saveQuote,
+  undoIncrease,
+} from "./quoting-records.ts";
 import { newSpec } from "./records.ts";
 import {
   asRoles,
@@ -175,20 +182,14 @@ layer(testLayer(Layer.merge(RpcHandlers, DuePrices.live)), { timeout: 30_000 })(
       const code = zz("PB");
       yield* rpc.upsertPriceBook(book(code));
       const starts = inDays(20);
-      const { id } = yield* rpc.savePriceIncrease({
-        kind: "supplier",
-        name: "ZZ mill 5%",
-        effectiveDate: starts,
-        defaultPct: 5,
-        bookCode: code,
-      });
-      expect(yield* rpc.applyPriceIncrease({ id })).toMatchObject({
+      const { id } = yield* millIncrease(code, 5, { effectiveDate: starts });
+      expect(yield* applyIncrease({ id })).toMatchObject({
         status: "applied",
         bookPending: true,
       });
       expect((yield* bookNow(code)).price).toBe(100);
       // Undone while it waits, there is nothing to put back.
-      expect(yield* rpc.undoPriceIncrease({ id })).toMatchObject({
+      expect(yield* undoIncrease({ id })).toMatchObject({
         status: "draft",
         bookPending: false,
       });
@@ -196,12 +197,12 @@ layer(testLayer(Layer.merge(RpcHandlers, DuePrices.live)), { timeout: 30_000 })(
       expect((yield* bookNow(code)).price).toBe(100);
 
       // A new list that starts first is what the increase raises.
-      yield* rpc.applyPriceIncrease({ id });
+      yield* applyIncrease({ id });
       yield* rpc.upsertPriceBook(book(code, { body: body(200), effectiveDate: inDays(10) }));
       yield* due.apply(starts);
       yield* due.apply(starts);
       expect(yield* bookNow(code)).toEqual({ price: 210, active: true, on: starts });
-      yield* rpc.undoPriceIncrease({ id });
+      yield* undoIncrease({ id });
       expect((yield* bookNow(code)).price).toBe(200);
     });
 
@@ -390,14 +391,14 @@ suite("customer increases with exclusions", (it) => {
       excludeGrades: [grade],
     });
     expect(saved).toMatchObject({ excludeItems: [item.specNo], excludeGrades: [grade] });
-    expect((yield* rpc.priceIncreaseImpact({ id: saved.id })).rows[0]!.specCount).toBe(1);
+    expect((yield* increaseImpact(saved)).rows[0]!.specCount).toBe(1);
     const [letter] = yield* rpc.priceIncreaseLetters({ id: saved.id });
     const lettered = JSON.stringify(letter!.items);
     expect(lettered).toContain(raised.specNo);
     expect(lettered).not.toContain(item.specNo);
     expect(lettered).not.toContain(onGrade.specNo);
 
-    yield* rpc.applyPriceIncrease({ id: saved.id });
+    yield* applyIncrease(saved);
     const first = (specVersionId: number) =>
       sql<{ price: number }>`
         SELECT price_each::float8 AS price FROM spec_qty_breaks

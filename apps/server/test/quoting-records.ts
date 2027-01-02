@@ -1,6 +1,6 @@
 import type { Permission, Role } from "@rl-one/domain";
 import type * as Effect from "effect/Effect";
-import { asRoles, refusedAs, rpc } from "./support.ts";
+import { asRoles, day, refusedAs, rpc } from "./support.ts";
 
 /**
  * A quote or an item, and what staff do with it. Each call takes the quote or item itself, or its
@@ -111,6 +111,45 @@ export const archiveSpec = (spec: Item, archived = true) =>
   rpc.archiveSpec({ ...of(spec), archived });
 
 export const specEvents = (spec: Item) => rpc.listSpecEvents(of(spec));
+
+type Increase = Payload<typeof rpc.savePriceIncrease>;
+type Raised = NonNullable<Increase["customers"]>[number];
+
+/** A draft to raise customers' prices by `defaultPct`, or one of them by a % of its own, from 2020 on. */
+export const customerIncrease = (
+  customers: ReadonlyArray<string | Raised>,
+  defaultPct: number,
+  more: Partial<Increase> = {},
+) =>
+  rpc.savePriceIncrease({
+    kind: "customer",
+    name: "ZZ general",
+    effectiveDate: day("2020-01-01"),
+    defaultPct,
+    customers: customers.map((customer) =>
+      typeof customer === "string"
+        ? { customerCode: customer, pct: defaultPct, reason: "" }
+        : customer,
+    ),
+    ...more,
+  });
+
+/** A draft of a mill's increase of a price book by `defaultPct`, from November 2026. */
+export const millIncrease = (bookCode: string, defaultPct: number, more: Partial<Increase> = {}) =>
+  rpc.savePriceIncrease({
+    kind: "supplier",
+    name: "ZZ mill",
+    effectiveDate: day("2026-11-01"),
+    defaultPct,
+    bookCode,
+    ...more,
+  });
+
+type Saved = { readonly id: number };
+export const applyIncrease = ({ id }: Saved) => rpc.applyPriceIncrease({ id });
+export const undoIncrease = ({ id }: Saved) => rpc.undoPriceIncrease({ id });
+export const deleteIncrease = ({ id }: Saved) => rpc.deletePriceIncrease({ id });
+export const increaseImpact = ({ id }: Saved) => rpc.priceIncreaseImpact({ id });
 
 /** Somebody with only this role is refused, for want of this permission. */
 export const forbidden =
