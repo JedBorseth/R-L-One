@@ -14,9 +14,6 @@ export function SaveForm({
   onSave,
   save,
   saving,
-  disabled = false,
-  plain = false,
-  className = "grid gap-5",
   children,
   ...buttons
 }: {
@@ -27,16 +24,11 @@ export function SaveForm({
   readonly onSave: () => unknown;
   readonly save: string;
   readonly saving: string;
-  readonly plain?: boolean;
-  readonly className?: string;
-} & Pick<
-  ComponentProps<typeof DialogButtons>,
-  "onCancel" | "quiet" | "destructive" | "disabled" | "children"
->) {
+} & Pick<ComponentProps<typeof DialogButtons>, "onCancel" | "quiet" | "destructive" | "children">) {
   return (
     <form
       noValidate
-      className={className}
+      className="grid gap-5"
       onSubmit={(e) => {
         e.preventDefault();
         // The dialog can sit inside another form (order entry).
@@ -46,12 +38,12 @@ export function SaveForm({
     >
       {title !== undefined && <DialogHead title={title}>{hint}</DialogHead>}
       {children}
-      <Refusal message={state.error} plain={plain} />
+      <Refusal message={state.error} />
       <DialogButtons
         {...buttons}
         locked={state.busy}
         save={state.busy ? saving : save}
-        disabled={state.busy || disabled}
+        disabled={state.busy}
       />
     </form>
   );

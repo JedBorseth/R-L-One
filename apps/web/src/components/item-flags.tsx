@@ -35,7 +35,7 @@ export function ItemFlagDot({
   className,
 }: {
   readonly flag: Pick<ItemFlag, "name" | "colour">;
-  readonly className?: string;
+  readonly className?: string | undefined;
 }) {
   return (
     <span
@@ -48,23 +48,36 @@ export function ItemFlagDot({
 }
 
 /** The flags with these ids, in the setup's order; unknown ids (just deleted) are skipped. */
-export function useItemFlags(ids: ReadonlyArray<number> | undefined): ReadonlyArray<ItemFlag> {
+function useItemFlags(ids: ReadonlyArray<number> | undefined): ReadonlyArray<ItemFlag> {
   const result = useAtomValue(itemFlagsAtom);
   if (!ids || ids.length === 0 || !AsyncResult.isSuccess(result)) return [];
   const wanted = new Set(ids);
   return result.value.flags.filter((f) => wanted.has(f.id));
 }
 
-/**
- * How the flags are drawn:
- * - `dots`: dots only, the name on hover (lists in the office);
- * - `labelled`: dots with their names, small (item and job headings);
- * - `touch`: large chips with their names, for a tablet with no mouse to hover with (the shop
- *   floor, the forklift driver's screen);
- * - `print`: dots with their names in black, for paper that may print in black and white and
- *   flags that may share a colour (job sheets, production tags).
- */
-export type ItemFlagsVariant = "dots" | "labelled" | "touch" | "print";
+/** How the flags are drawn: `box` round them all, `each` round a dot and its name, if it has one. */
+const LOOKS = {
+  /** Dots only, the name on hover (lists in the office). */
+  dots: { box: "shrink-0 items-center gap-0.5 align-middle", each: null, dot: undefined },
+  /** Dots with their names, small (item and job headings). */
+  labelled: {
+    box: "flex-wrap items-center gap-x-2 gap-y-1",
+    each: "gap-1 text-muted-foreground text-xs",
+    dot: undefined,
+  },
+  /** Large chips, for a tablet with no mouse to hover with (the shop floor, the driver's screen). */
+  touch: {
+    box: "flex-wrap items-center gap-2",
+    each: "bg-card h-8 gap-2 rounded-lg border px-2.5 text-[0.95rem] font-medium",
+    dot: "size-4",
+  },
+  /** Names in black, for paper that may print in black and white, and flags that share a colour. */
+  print: {
+    box: "flex-wrap items-center gap-x-3 gap-y-0.5 [print-color-adjust:exact]",
+    each: "gap-1 font-semibold",
+    dot: "ring-black",
+  },
+};
 
 /**
  * The flags on a row, side by side; nothing at all (no gap) when it has none. `ids` comes
@@ -80,70 +93,24 @@ export function ItemFlags({
   readonly ids: ReadonlyArray<number> | undefined;
   /** Same as `variant="labelled"`. */
   readonly labelled?: boolean;
-  readonly variant?: ItemFlagsVariant;
+  readonly variant?: keyof typeof LOOKS;
   readonly className?: string;
 }) {
   const flags = useItemFlags(ids);
   if (flags.length === 0) return null;
-  if (variant === "touch") {
-    return (
-      <span
-        data-testid="item-flags"
-        className={cn("inline-flex flex-wrap items-center gap-2", className)}
-      >
-        {flags.map((f) => (
-          <span
-            key={f.id}
-            className="bg-card inline-flex h-8 items-center gap-2 rounded-lg border px-2.5 text-[0.95rem] font-medium"
-          >
-            <ItemFlagDot flag={f} className="size-4" />
-            {f.name}
-          </span>
-        ))}
-      </span>
-    );
-  }
-  if (variant === "print") {
-    return (
-      <span
-        data-testid="item-flags"
-        className={cn(
-          "inline-flex flex-wrap items-center gap-x-3 gap-y-0.5 [print-color-adjust:exact]",
-          className,
-        )}
-      >
-        {flags.map((f) => (
-          <span key={f.id} className="inline-flex items-center gap-1 font-semibold">
-            <ItemFlagDot flag={f} className="ring-black" />
-            {f.name}
-          </span>
-        ))}
-      </span>
-    );
-  }
-  if (variant === "labelled") {
-    return (
-      <span
-        data-testid="item-flags"
-        className={cn("inline-flex flex-wrap items-center gap-x-2 gap-y-1", className)}
-      >
-        {flags.map((f) => (
-          <span key={f.id} className="inline-flex items-center gap-1 text-muted-foreground text-xs">
-            <ItemFlagDot flag={f} />
-            {f.name}
-          </span>
-        ))}
-      </span>
-    );
-  }
+  const { box, each, dot } = LOOKS[variant];
   return (
-    <span
-      data-testid="item-flags"
-      className={cn("inline-flex shrink-0 items-center gap-0.5 align-middle", className)}
-    >
-      {flags.map((f) => (
-        <ItemFlagDot key={f.id} flag={f} />
-      ))}
+    <span data-testid="item-flags" className={cn("inline-flex", box, className)}>
+      {flags.map((f) =>
+        each === null ? (
+          <ItemFlagDot key={f.id} flag={f} />
+        ) : (
+          <span key={f.id} className={cn("inline-flex items-center", each)}>
+            <ItemFlagDot flag={f} className={dot} />
+            {f.name}
+          </span>
+        ),
+      )}
     </span>
   );
 }

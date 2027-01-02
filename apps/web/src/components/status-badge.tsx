@@ -20,7 +20,6 @@ import { lineStatus as poLineStatus } from "@/components/purchasing/po-meta";
 import { quoteStatusLabel, quoteStatusTone } from "@/components/quotes/quote-status";
 import { specStatusLabel, specStatusTone } from "@/components/specs/spec-format";
 import { label } from "@/lib/format";
-import { cn } from "@/lib/utils";
 
 interface Meta {
   readonly label: string;
@@ -84,7 +83,8 @@ export type StatusKind = keyof typeof kinds;
 
 /**
  * Statuses that mean one thing whatever record they belong to, plus the generic words the
- * setup tables pass ("live", "inactive"). By how they read: done, in hand, waiting, stopped.
+ * setup tables pass ("live", "worn"). By how they read: done, in hand, waiting, stopped. Any other
+ * is neutral ("cancelled", "inactive").
  */
 const generic: Record<string, Tone> = {
   complete: "success",
@@ -110,16 +110,9 @@ const generic: Record<string, Tone> = {
   limit_exceeded: "warning",
   rejected: "critical",
   on_stop: "critical",
-  cancelled: "neutral",
-  void: "neutral",
-  dead: "neutral",
-  disabled: "neutral",
-  inactive: "neutral",
-  new_or_closed: "neutral",
   good: "success",
   worn: "warning",
   damaged: "critical",
-  retired: "neutral",
 };
 
 const metaFor = (status: string, kind: StatusKind | undefined): Meta => {
@@ -135,19 +128,7 @@ export const statusText = (status: string, kind?: StatusKind) => metaFor(status,
  * progress"). Pass `kind` when the word alone is ambiguous (an invoice's "pending" is "To
  * issue"; a spec's "approved" is not yet live).
  */
-export function StatusBadge({
-  status,
-  kind,
-  className,
-}: {
-  status: string;
-  kind?: StatusKind | undefined;
-  className?: string;
-}) {
+export function StatusBadge({ status, kind }: { status: string; kind?: StatusKind | undefined }) {
   const meta = metaFor(status, kind);
-  return (
-    <Badge tone={meta.tone} className={cn(className)}>
-      {meta.label}
-    </Badge>
-  );
+  return <Badge tone={meta.tone}>{meta.label}</Badge>;
 }

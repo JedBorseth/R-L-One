@@ -1,6 +1,6 @@
 import * as React from "react";
 import { DateBox } from "@/components/ui/date-box";
-import { answering, PlainInput, type Problems } from "@/components/ui/plain-input";
+import { holding, PlainInput, type Problems } from "@/components/ui/plain-input";
 
 const split = (value: string) => ({ day: value.slice(0, 10), time: value.slice(11, 16) });
 const join = ({ day, time }: { readonly day: string; readonly time: string }) =>
@@ -33,8 +33,7 @@ export function DateTimeBox({
     const next = { ...now, ...half };
     const given = join(next);
     setParts({ ...next, given });
-    const box = answering(event.currentTarget, { value: given });
-    onChange?.(answering(event, { target: box, currentTarget: box }));
+    onChange?.(holding(event, { value: given }));
   };
 
   return (

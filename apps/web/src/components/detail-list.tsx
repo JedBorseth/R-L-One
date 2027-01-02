@@ -1,22 +1,14 @@
 import type { ReactNode } from "react";
-import { cn } from "@/lib/utils";
 
 /** Label and value pairs of one record, in a responsive grid. */
 export function DetailList({
   items,
-  className,
 }: {
   /** One that is not there (false or undefined) is left out. */
   items: ReadonlyArray<readonly [label: string, value: ReactNode] | false | undefined>;
-  className?: string;
 }) {
   return (
-    <dl
-      className={cn(
-        "grid gap-x-6 gap-y-3 compact:gap-y-1 sm:grid-cols-2 lg:grid-cols-3",
-        className,
-      )}
-    >
+    <dl className="grid gap-x-6 gap-y-3 compact:gap-y-1 sm:grid-cols-2 lg:grid-cols-3">
       {items
         .filter((item) => !!item)
         .map(([term, value]) => (

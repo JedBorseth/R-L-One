@@ -2,7 +2,15 @@ import * as React from "react";
 import { DateBox } from "@/components/ui/date-box";
 import { DateTimeBox } from "@/components/ui/date-time-box";
 import { NumberProblem } from "@/components/ui/number-problem";
-import { answering, PlainInput, type Problems, useProblem } from "@/components/ui/plain-input";
+import {
+  holding,
+  NOT_YET,
+  PlainInput,
+  type Problems,
+  sayIfHidden,
+  useDraft,
+  useProblem,
+} from "@/components/ui/plain-input";
 import { markSoon } from "@/lib/mark-soon";
 import { isTouchScreen } from "@/lib/touch-mark";
 import {
@@ -14,7 +22,6 @@ import {
   type TypedNumber,
   wasRefused,
 } from "@/lib/typed-number";
-import { sayStopped } from "@/lib/unread-number";
 
 type InputProps = React.ComponentProps<"input"> &
   Problems & {
@@ -35,7 +42,7 @@ const kindOf = ({ reads, type, inputMode, step }: InputProps): NumberKind | null
   return asks && (type === undefined || type === "text") ? "number" : null;
 };
 
-function Input(props: InputProps) {
+export function Input(props: InputProps) {
   const kind = kindOf(props);
   const { reads: _reads, refuses, onProblem, ...rest } = props;
   if (props.type === "date") return <DateBox {...rest} onProblem={onProblem} />;
@@ -47,31 +54,15 @@ function Input(props: InputProps) {
   );
 }
 
-/** The event as a screen sees it: its box holds the number plainly, whatever way it was typed. */
+/** The event with the number its box holds, or something that is no number. */
 const asRead = <E extends React.SyntheticEvent<HTMLInputElement>>(
   event: E,
   read: TypedNumber | null,
-): E => {
-  const value =
-    read === null ? "" : read.problem === null ? read.text : refusedText(read.text.trim());
-  const box = answering(event.currentTarget, {
-    value,
+): E =>
+  holding(event, {
+    value: read === null ? "" : read.problem === null ? read.text : refusedText(read.text.trim()),
     valueAsNumber: read?.value ?? Number.NaN,
   });
-  return answering(event, { target: box, currentTarget: box });
-};
-
-/** What is being typed, and the `value` the screen answered it with (`NOT_YET` until it has). */
-interface Draft {
-  readonly typed: string;
-  readonly given: string;
-  held: unknown;
-}
-const NOT_YET = Symbol("not yet");
-
-/** The screen still holds what this draft gave it, so the box goes on showing the draft. */
-const isLive = (draft: Draft, value: unknown) =>
-  draft.held === NOT_YET || Object.is(draft.held, value) || String(value ?? "") === draft.given;
 
 /**
  * A number box. It shows what is typed as typed, and gives the screen the number: "1250" for
@@ -113,11 +104,7 @@ function TypedNumberInput({
     return why ? { value: null, text, problem: why } : now;
   };
   const problemId = React.useId();
-  const [draft, setDraft] = React.useState<Draft | null>(null);
-  const held = Array.isArray(value) ? undefined : value;
-  const controlled = held !== undefined;
-  const live = draft !== null && (!controlled || isLive(draft, held));
-  if (draft !== null && !live) setDraft(null);
+  const { draft, setDraft, held, controlled, live } = useDraft(value);
   React.useLayoutEffect(() => {
     if (draft?.held === NOT_YET) draft.held = held;
   });
@@ -126,7 +113,7 @@ function TypedNumberInput({
   /** Nobody typed it: the screen put it there. */
   const given = !live && !refused;
   const shown = live
-    ? draft.typed
+    ? live.typed
     : refused
       ? asTyped(held)
       : typeof held === "number" && Number.isNaN(held)
@@ -170,9 +157,7 @@ function TypedNumberInput({
         aria-invalid={say !== null || ariaInvalid}
         aria-describedby={say !== null ? problemId : describedBy}
         onInvalid={(event) => {
-          // The browser says why a form was not sent beside the box, but not for one out of sight.
-          const node = event.currentTarget;
-          if (!node.checkVisibility()) sayStopped(node, node.validationMessage);
+          sayIfHidden(event.currentTarget);
           onInvalid?.(event);
         }}
         onChange={(event) => {
@@ -220,5 +205,3 @@ function TypedNumberInput({
     </>
   );
 }
-
-export { Input };

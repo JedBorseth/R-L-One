@@ -104,7 +104,7 @@ export const useSorting = () => {
 
 /** `aria-sort` of a heading that sorts. */
 export const ariaSort = (sorted: "asc" | "desc" | false | undefined) =>
-  sorted ? (`${sorted}ending` as const) : "none";
+  sorted ? (`${sorted}ending` as const) : ("none" as const);
 
 /**
  * Sorting for a table written out by hand: what each heading sorts by, by its name. `th` gives the

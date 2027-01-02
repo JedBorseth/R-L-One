@@ -41,7 +41,7 @@ export function DialogHead({
 }
 
 /**
- * A dialog's buttons: one that leaves, then `children` (a button of another kind), then one that
+ * A dialog's buttons: `before`, one that leaves, then `children` (a button of another kind), then one that
  * saves the form it is in, or runs `onSave`.
  */
 export function DialogButtons({
@@ -73,7 +73,6 @@ export function DialogButtons({
   readonly destructive?: boolean;
   readonly framed?: boolean;
   readonly className?: string;
-  /** A button ahead of the one that leaves. */
   readonly before?: ReactNode;
   readonly children?: ReactNode;
 }) {
@@ -128,6 +127,20 @@ type Props<P, Own extends PropertyKey> = Omit<P, Own> & {
   readonly onOpenChange: (open: boolean) => void;
 };
 
+const inDialog = <P extends { readonly onDone: () => void }>(
+  on: unknown,
+  className: string,
+  Body: ComponentType<P>,
+  { onOpenChange, ...props }: Props<P, "onDone">,
+) => {
+  const close = () => onOpenChange(false);
+  return (
+    <DialogFor on={on} onClose={close} className={className}>
+      {() => <Body {...(props as unknown as P)} onDone={close} />}
+    </DialogFor>
+  );
+};
+
 /**
  * The dialog a `Body` goes in: open while the prop `about` names isn't null. `Body` is made new
  * each time it opens, and closes it with `onDone`.
@@ -138,28 +151,14 @@ export const dialogAbout =
     className: string,
     Body: ComponentType<P>,
   ) =>
-  ({ onOpenChange, ...props }: Props<P, K | "onDone"> & { readonly [Key in K]: P[Key] | null }) => {
-    const close = () => onOpenChange(false);
-    const body = { ...props, onDone: close } as unknown as P;
-    return (
-      <DialogFor on={body[about]} onClose={close} className={className}>
-        {() => <Body {...body} />}
-      </DialogFor>
-    );
-  };
+  (props: Props<P, K | "onDone"> & { readonly [Key in K]: P[Key] | null }) =>
+    inDialog(props[about], className, Body, props as unknown as Props<P, "onDone">);
 
 /** `dialogAbout` for one opened by `open`. */
 export const dialogWhen =
   <P extends { readonly onDone: () => void }>(className: string, Body: ComponentType<P>) =>
-  ({ open, onOpenChange, ...props }: Props<P, "onDone"> & { readonly open: boolean }) => {
-    const close = () => onOpenChange(false);
-    const body = { ...props, onDone: close } as unknown as P;
-    return (
-      <DialogFor on={open || null} onClose={close} className={className}>
-        {() => <Body {...body} />}
-      </DialogFor>
-    );
-  };
+  ({ open, ...props }: Props<P, "onDone"> & { readonly open: boolean }) =>
+    inDialog(open || null, className, Body, props as unknown as Props<P, "onDone">);
 
 /** A form's `onSubmit` that runs `submit` in place of loading a page. */
 export const submits = (submit: () => unknown) => (event: FormEvent) => {

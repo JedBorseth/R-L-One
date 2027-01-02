@@ -2,7 +2,15 @@ import { CalendarIcon } from "lucide-react";
 import * as React from "react";
 import { flushSync } from "react-dom";
 import { NumberProblem } from "@/components/ui/number-problem";
-import { answering, type Problems, typeInto, useProblem } from "@/components/ui/plain-input";
+import {
+  holding,
+  NOT_YET,
+  type Problems,
+  sayIfHidden,
+  typeInto,
+  useDraft,
+  useProblem,
+} from "@/components/ui/plain-input";
 import { markSoon } from "@/lib/mark-soon";
 import {
   dateLimitProblem,
@@ -13,30 +21,9 @@ import {
   stepDate,
   wholeDate,
 } from "@/lib/typed-date";
-import { sayStopped } from "@/lib/unread-number";
 import { cn } from "@/lib/utils";
 
-/**
- * What is being typed, the date the screen was last told of it, and the `value` the screen
- * answered with (`NOT_YET` until it has).
- */
-interface Draft {
-  readonly typed: string;
-  readonly given: string;
-  held: unknown;
-}
-const NOT_YET = Symbol("not yet");
-
-const isLive = (draft: Draft, value: unknown) =>
-  draft.held === NOT_YET || Object.is(draft.held, value) || String(value ?? "") === draft.given;
-
 const hasMouse = () => window.matchMedia("(pointer: fine)").matches;
-
-/** The event as a screen sees it: its box holds an ISO date, or nothing. */
-const holding = <E extends React.SyntheticEvent<HTMLInputElement>>(event: E, iso: string): E => {
-  const box = answering(event.currentTarget, { value: iso });
-  return answering(event, { target: box, currentTarget: box });
-};
 
 /**
  * A date box: `<Input type="date">`. It is a text box that reads dates the ways staff write them
@@ -67,18 +54,14 @@ export function DateBox({
   ...props
 }: React.ComponentProps<"input"> & Problems) {
   const problemId = React.useId();
-  const [draft, setDraft] = React.useState<Draft | null>(null);
-  const held = Array.isArray(value) ? undefined : value;
-  const controlled = held !== undefined;
-  const live = draft !== null && (!controlled || isLive(draft, held));
-  if (draft !== null && !live) setDraft(null);
+  const { draft, setDraft, held, controlled, live } = useDraft(value);
   React.useLayoutEffect(() => {
     if (draft && (draft.held === NOT_YET || String(held ?? "") === draft.given)) draft.held = held;
   });
 
   const off = props.disabled === true || props.readOnly === true;
   const given = String(held ?? "");
-  const shown = live ? draft.typed : shownDate(given);
+  const shown = live ? live.typed : shownDate(given);
   const read = live ? readDate(shown, plantToday()) : null;
   const problem = off ? null : (read?.problem ?? null);
   const iso = live ? (read?.iso ?? "") : given;
@@ -210,8 +193,7 @@ export function DateBox({
             aria-describedby={say !== null ? problemId : describedBy}
             className="placeholder:text-muted-foreground selection:bg-primary selection:text-primary-foreground tabular h-full w-full min-w-0 bg-transparent outline-none"
             onInvalid={(event) => {
-              const node = event.currentTarget;
-              if (!node.checkVisibility()) sayStopped(node, node.validationMessage);
+              sayIfHidden(event.currentTarget);
               onInvalid?.(event);
             }}
             onChange={(event) => {
@@ -227,7 +209,7 @@ export function DateBox({
               // One put in whole, year first (pasted), is shown as the others are.
               const whole = typed.trim() === next ? shownDate(next) : typed;
               setDraft({ typed: whole, given: next, held: NOT_YET });
-              onChange?.(holding(event, next));
+              onChange?.(holding(event, { value: next }));
             }}
             onMouseDown={(event) => {
               const focused = document.activeElement === event.currentTarget;
@@ -265,11 +247,11 @@ export function DateBox({
             }}
             onBlur={(event) => {
               // The screen is not told of one it can't have, as for a number.
-              if (problem === null) onBlur?.(holding(event, iso));
+              if (problem === null) onBlur?.(holding(event, { value: iso }));
             }}
             onKeyDown={(event) => {
               if (event.key === "Enter" && problem !== null) return;
-              onKeyDown?.(holding(event, iso));
+              onKeyDown?.(holding(event, { value: iso }));
             }}
           />
           {read?.iso != null && read.rest !== "" && (

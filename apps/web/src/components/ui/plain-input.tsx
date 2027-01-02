@@ -1,7 +1,7 @@
 import * as React from "react";
 import { afterPress } from "@/lib/after-press";
 import { sayCut } from "@/lib/cut-paste";
-import { SHOW_UNREAD } from "@/lib/unread-number";
+import { SHOW_UNREAD, sayStopped } from "@/lib/unread-number";
 import { cn } from "@/lib/utils";
 
 /** What `Input` and the boxes it is made of share (`input.tsx`, `date-box.tsx`). */
@@ -13,10 +13,7 @@ export const typeInto = (input: HTMLInputElement, value: string) => {
 };
 
 /** `target` with some of its properties answered differently; the rest is the real thing. */
-export const answering = <T extends object>(
-  target: T,
-  answers: Readonly<Record<string, unknown>>,
-): T =>
+const answering = <T extends object>(target: T, answers: Readonly<Record<string, unknown>>): T =>
   new Proxy(target, {
     get: (own, key) => {
       if (typeof key === "string" && key in answers) return answers[key];
@@ -25,6 +22,46 @@ export const answering = <T extends object>(
     },
     set: (own, key, value) => Reflect.set(own, key, value, own),
   });
+
+/** The event as a screen sees it: its box answers `answers`, whatever way they were typed. */
+export const holding = <E extends React.SyntheticEvent<HTMLInputElement>>(
+  event: E,
+  answers: Readonly<Record<string, unknown>>,
+): E => {
+  const box = answering(event.currentTarget, answers);
+  return answering(event, { target: box, currentTarget: box });
+};
+
+/**
+ * What is being typed, what the screen was last told of it, and the `value` the screen answered
+ * with (`NOT_YET` until it has).
+ */
+interface Draft {
+  readonly typed: string;
+  readonly given: string;
+  held: unknown;
+}
+export const NOT_YET = Symbol("not yet");
+
+/** A box's draft, dropped once the screen no longer holds what the draft gave it. */
+export const useDraft = (value: React.ComponentProps<"input">["value"]) => {
+  const [draft, setDraft] = React.useState<Draft | null>(null);
+  const held = Array.isArray(value) ? undefined : (value as string | number | undefined);
+  const controlled = held !== undefined;
+  const stands =
+    !controlled ||
+    draft?.held === NOT_YET ||
+    Object.is(draft?.held, held) ||
+    String(held ?? "") === draft?.given;
+  const live = stands ? draft : null;
+  if (draft !== null && live === null) setDraft(null);
+  return { draft, setDraft, held, controlled, live };
+};
+
+/** The browser says why a form was not sent beside the box, but not for one out of sight. */
+export const sayIfHidden = (node: HTMLInputElement) => {
+  if (!node.checkVisibility()) sayStopped(node, node.validationMessage);
+};
 
 /** What a box that reads what is typed can be told besides an input's own properties. */
 export type Problems = {

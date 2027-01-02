@@ -1,4 +1,4 @@
-import { useId } from "react";
+import { type ReactNode, useId } from "react";
 import { CustomerPicker } from "@/components/customers/customer-picker";
 import { Labelled } from "@/components/field-box";
 import { SearchFilter } from "@/components/filters";
@@ -13,62 +13,64 @@ interface AccountFilterProps {
 }
 
 /**
- * One customer's rows: picked by name where the account list may be read (`sales.view`), typed as
- * an account code otherwise (the shop floor).
+ * One account's rows: picked by name (`children`) where the list of them may be read (`list`),
+ * typed as an account code otherwise (the shop floor).
  */
-export function CustomerFilter({ label = "Customer", value, onChange }: AccountFilterProps) {
-  const id = useId();
-  const { canCall } = useAccess();
-  if (!canCall("pageCustomers")) return <CodeBox label={label} value={value} onChange={onChange} />;
-  return (
-    <Labelled tight id={id} label={label} className="w-full sm:w-56">
-      <CustomerPicker
-        id={id}
-        value={value?.trim().toUpperCase() || null}
-        onChange={(code) => onChange(code ?? undefined)}
-        placeholder="All customers"
-        noneLabel="All customers"
-      />
-    </Labelled>
-  );
-}
-
-/** One supplier's rows, as `CustomerFilter`: by name with `purchasing.view`, else by code. */
-export function SupplierFilter({
-  label = "Supplier",
-  noneLabel = "All suppliers",
+function AccountFilter({
+  label,
   value,
   onChange,
-}: AccountFilterProps & {
-  /** The empty choice, for a page that shows nothing until a supplier is chosen. */
-  readonly noneLabel?: string;
+  list,
+  children,
+}: Required<AccountFilterProps> & {
+  readonly list: "pageCustomers" | "listSuppliers";
+  readonly children: (picker: {
+    readonly id: string;
+    readonly value: string | null;
+    readonly onChange: (code: string | null) => void;
+  }) => ReactNode;
 }) {
   const id = useId();
   const { canCall } = useAccess();
-  if (!canCall("listSuppliers")) return <CodeBox label={label} value={value} onChange={onChange} />;
-  return (
+  return canCall(list) ? (
     <Labelled tight id={id} label={label} className="w-full sm:w-56">
-      <SupplierPicker
-        id={id}
-        value={value?.trim().toUpperCase() || null}
-        onChange={(code) => onChange(code ?? undefined)}
-        noneLabel={noneLabel}
-      />
+      {children({
+        id,
+        value: value?.trim().toUpperCase() || null,
+        onChange: (code) => onChange(code ?? undefined),
+      })}
     </Labelled>
-  );
-}
-
-function CodeBox({ label, value, onChange }: Required<AccountFilterProps>) {
-  return (
+  ) : (
     <SearchFilter
       label={label}
       value={value ?? ""}
       placeholder="Account code"
-      className="grid w-full gap-1.5 sm:w-40"
+      className="w-full sm:w-40"
       onChange={(next) => onChange(next.trim().toUpperCase() || undefined)}
     />
   );
 }
+
+export const CustomerFilter = ({ label = "Customer", ...filter }: AccountFilterProps) => (
+  <AccountFilter label={label} list="pageCustomers" {...filter}>
+    {(picker) => (
+      <CustomerPicker {...picker} placeholder="All customers" noneLabel="All customers" />
+    )}
+  </AccountFilter>
+);
+
+export const SupplierFilter = ({
+  label = "Supplier",
+  noneLabel = "All suppliers",
+  ...filter
+}: AccountFilterProps & {
+  /** The empty choice, for a page that shows nothing until a supplier is chosen. */
+  readonly noneLabel?: string;
+}) => (
+  <AccountFilter label={label} list="listSuppliers" {...filter}>
+    {(picker) => <SupplierPicker {...picker} noneLabel={noneLabel} />}
+  </AccountFilter>
+);
 
 /** A report's customers, first to last by account code, as kept in the page's search params. */
 interface CustomerRange {

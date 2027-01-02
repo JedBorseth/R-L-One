@@ -1,13 +1,7 @@
 import { useHydrated } from "@tanstack/react-router";
 import { useId } from "react";
+import { Choice } from "@/components/choice";
 import { Label } from "@/components/ui/label";
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@/components/ui/select";
 import { type Period, periodDays, periodLabels, periodOf, periods } from "@/lib/periods";
 import { useToday } from "@/lib/today";
 import { cn } from "@/lib/utils";
@@ -48,28 +42,22 @@ export function PeriodFilter({
       <Label htmlFor={id} className={cn(compact && "sr-only")}>
         {label}
       </Label>
-      <Select
+      <Choice
+        id={id}
+        size={compact ? "sm" : "default"}
+        className="w-32"
+        placeholder="Other dates"
         value={!hydrated ? "unread" : all ? "all" : (periodOf(from, to, today) ?? "")}
-        onValueChange={(next) => {
+        onChange={(next) => {
           // The select itself reports "" when the dates stop being a period.
           if (next === "all") onClear?.();
           else if (next !== "") onChange(periodDays(next as Period));
         }}
-      >
-        <SelectTrigger id={id} size={compact ? "sm" : "default"} className="w-32">
-          <SelectValue placeholder="Other dates" />
-        </SelectTrigger>
-        <SelectContent>
-          {onClear && <SelectItem value="all">All dates</SelectItem>}
-          {periods
-            .filter((period) => week || period !== "week")
-            .map((period) => (
-              <SelectItem key={period} value={period}>
-                {periodLabels[period]}
-              </SelectItem>
-            ))}
-        </SelectContent>
-      </Select>
+        options={[
+          onClear && ["all", "All dates"],
+          ...periods.map((p) => (week || p !== "week") && ([p, periodLabels[p]] as const)),
+        ]}
+      />
     </div>
   );
 }

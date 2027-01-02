@@ -58,17 +58,15 @@ export function Choice<T extends string>({
 /** `FieldBox` round a `Choice` of its width, which takes the other props. */
 export function ChoiceField<T extends string>({
   label,
-  hint,
   fieldClass,
   ...choice
 }: {
   readonly label: string;
-  readonly hint?: ReactNode;
   readonly fieldClass?: string | undefined;
 } & Omit<ComponentProps<typeof Choice<T>>, "id">) {
   const id = useId();
   return (
-    <FieldBox id={id} label={label} hint={hint} className={fieldClass}>
+    <FieldBox id={id} label={label} className={fieldClass}>
       <Choice id={id} className="w-full" {...choice} />
     </FieldBox>
   );

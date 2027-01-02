@@ -14,10 +14,8 @@ export function DateInput({
   value,
   onChange,
   wait = 0,
-  onBlur,
-  onKeyDown,
   ...props
-}: Omit<ComponentProps<"input">, "value" | "onChange" | "type"> & {
+}: Omit<ComponentProps<"input">, "value" | "onChange" | "onBlur" | "onKeyDown" | "type"> & {
   readonly value: string | undefined;
   readonly onChange: (value: string | undefined) => void;
   readonly wait?: number;
@@ -58,13 +56,11 @@ export function DateInput({
       }}
       onKeyDown={(event) => {
         if (event.key === "Enter") flush();
-        onKeyDown?.(event);
       }}
-      onBlur={(event) => {
+      onBlur={() => {
         flush();
         // A page that is always on some day keeps it when the box is emptied.
         if (typed === "") setTyped(value ?? "");
-        onBlur?.(event);
       }}
       {...props}
     />

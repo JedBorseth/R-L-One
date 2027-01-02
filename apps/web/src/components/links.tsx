@@ -1,6 +1,6 @@
 import { tripLabel } from "@rl-one/domain";
 import { itemNumber } from "@rl-one/domain/literals";
-import { Link } from "@tanstack/react-router";
+import { Link, type LinkProps } from "@tanstack/react-router";
 import type { ReactNode } from "react";
 import { type OrderRefParts, orderNumber } from "@/lib/order-ref";
 import { prefetchOn } from "@/lib/prefetch-routes";
@@ -14,33 +14,37 @@ const linkClass = "font-mono text-primary underline-offset-4 hover:underline";
 
 type Key = string | number;
 
+type Page = NonNullable<LinkProps["to"]>;
+type ParamsOf<To extends string> = To extends `${string}/$${infer Name}`
+  ? Readonly<Record<Name, string>>
+  : never;
+
+/** Called, not drawn as a part of its own: a list has one in most of its cells. */
+const recordLink = <To extends Page>(
+  to: To,
+  params: ParamsOf<To>,
+  text: ReactNode,
+  more?: Partial<ReturnType<typeof prefetchOn>> & Pick<LinkProps, "search">,
+) => (
+  <Link {...({ to, params } as LinkProps)} className={linkClass} {...more}>
+    {text}
+  </Link>
+);
+
+/** `recordLink` to a page whose data is fetched once the link is pointed at. */
+const fetched = <To extends Page>(to: To, params: ParamsOf<To>, text: ReactNode) =>
+  recordLink(to, params, text, prefetchOn(to, params));
+
 /** A customer's page: their code, or `children`, their name, which a table may cut short. */
-export function CustomerLink({ code, children }: { code: string; children?: ReactNode }) {
-  return (
-    <Link
-      to="/customers/$code"
-      params={{ code }}
-      className={linkClass}
-      {...prefetchOn("/customers/$code", { code })}
-    >
-      {children === undefined ? code : <span className="font-sans">{children}</span>}
-    </Link>
-  );
-}
+export const CustomerLink = ({ code, children }: { code: string; children?: ReactNode }) =>
+  fetched("/customers/$code", { code }, nameOr(code, children));
 
 /** A supplier's page, as `CustomerLink` does a customer's. */
-export function SupplierLink({ code, children }: { code: string; children?: ReactNode }) {
-  return (
-    <Link
-      to="/suppliers/$code"
-      params={{ code }}
-      className={linkClass}
-      {...prefetchOn("/suppliers/$code", { code })}
-    >
-      {children === undefined ? code : <span className="font-sans">{children}</span>}
-    </Link>
-  );
-}
+export const SupplierLink = ({ code, children }: { code: string; children?: ReactNode }) =>
+  fetched("/suppliers/$code", { code }, nameOr(code, children));
+
+const nameOr = (code: string, name: ReactNode) =>
+  name === undefined ? code : <span className="font-sans">{name}</span>;
 
 export function SpecLink({
   specNo,
@@ -51,45 +55,20 @@ export function SpecLink({
   versionNo?: Key | null;
   children?: ReactNode;
 }) {
-  return (
-    <Link
-      to="/specs/$specNo"
-      params={{ specNo: String(specNo) }}
-      search={versionNo == null ? {} : { v: Number(versionNo) }}
-      className={linkClass}
-      {...prefetchOn("/specs/$specNo", { specNo: String(specNo), v: versionNo?.toString() })}
-    >
-      {children ?? itemNumber(String(specNo), versionNo == null ? null : Number(versionNo))}
-    </Link>
-  );
+  const spec = String(specNo);
+  const v = versionNo == null ? null : Number(versionNo);
+  return recordLink("/specs/$specNo", { specNo: spec }, children ?? itemNumber(spec, v), {
+    search: v === null ? {} : { v },
+    ...prefetchOn("/specs/$specNo", { specNo: spec, v: versionNo?.toString() }),
+  });
 }
 
 /** A quote by its number, shown as its reference (CPP0001) when given. */
-export function QuoteLink({ quoteNo, children }: { quoteNo: Key; children?: ReactNode }) {
-  return (
-    <Link
-      to="/quotes/$quoteNo"
-      params={{ quoteNo: String(quoteNo) }}
-      className={linkClass}
-      {...prefetchOn("/quotes/$quoteNo", { quoteNo: String(quoteNo) })}
-    >
-      {children ?? quoteNo}
-    </Link>
-  );
-}
+export const QuoteLink = ({ quoteNo, children }: { quoteNo: Key; children?: ReactNode }) =>
+  fetched("/quotes/$quoteNo", { quoteNo: String(quoteNo) }, children ?? quoteNo);
 
-export function OrderLink({ orderNo, children }: { orderNo: Key; children?: ReactNode }) {
-  return (
-    <Link
-      to="/orders/$orderNo"
-      params={{ orderNo: String(orderNo) }}
-      className={linkClass}
-      {...prefetchOn("/orders/$orderNo", { orderNo: String(orderNo) })}
-    >
-      {children ?? orderNo}
-    </Link>
-  );
-}
+export const OrderLink = ({ orderNo, children }: { orderNo: Key; children?: ReactNode }) =>
+  fetched("/orders/$orderNo", { orderNo: String(orderNo) }, children ?? orderNo);
 
 /**
  * An order or order line by the customer's PO, with RL Packaging's own number small beside it;
@@ -109,111 +88,37 @@ export function OrderRef({ link = false, ...order }: OrderRefParts & { link?: bo
   return link ? <OrderLink orderNo={order.orderNo}>{content}</OrderLink> : <span>{content}</span>;
 }
 
-export function JobLink({ woNo, children }: { woNo: Key; children?: ReactNode }) {
-  return (
-    <Link
-      to="/production/$woNo"
-      params={{ woNo: String(woNo) }}
-      className={linkClass}
-      {...prefetchOn("/production/$woNo", { woNo: String(woNo) })}
-    >
-      {children ?? woNo}
-    </Link>
-  );
-}
+export const JobLink = ({ woNo, children }: { woNo: Key; children?: ReactNode }) =>
+  fetched("/production/$woNo", { woNo: String(woNo) }, children ?? woNo);
 
-export function PurchaseOrderLink({ poNo, children }: { poNo: Key; children?: ReactNode }) {
-  return (
-    <Link
-      to="/purchasing/$poNo"
-      params={{ poNo: String(poNo) }}
-      className={linkClass}
-      {...prefetchOn("/purchasing/$poNo", { poNo: String(poNo) })}
-    >
-      {children ?? poNo}
-    </Link>
-  );
-}
+export const PurchaseOrderLink = ({ poNo, children }: { poNo: Key; children?: ReactNode }) =>
+  fetched("/purchasing/$poNo", { poNo: String(poNo) }, children ?? poNo);
 
-export function GoodsReceiptLink({ grnNo, children }: { grnNo: Key; children?: ReactNode }) {
-  return (
-    <Link to="/goods-in/$grnNo" params={{ grnNo: String(grnNo) }} className={linkClass}>
-      {children ?? grnNo}
-    </Link>
-  );
-}
+export const GoodsReceiptLink = ({ grnNo }: { grnNo: Key }) =>
+  recordLink("/goods-in/$grnNo", { grnNo: String(grnNo) }, grnNo);
 
-export function PartLink({ partId, children }: { partId: Key; children: ReactNode }) {
-  return (
-    <Link
-      to="/stock/$partId"
-      params={{ partId: String(partId) }}
-      className={linkClass}
-      {...prefetchOn("/stock/$partId", { partId: String(partId) })}
-    >
-      {children}
-    </Link>
-  );
-}
+export const PartLink = ({ partId, children }: { partId: Key; children: ReactNode }) =>
+  fetched("/stock/$partId", { partId: String(partId) }, children);
 
-export function DespatchLink({ despatchNo, children }: { despatchNo: Key; children?: ReactNode }) {
-  return (
-    <Link
-      to="/despatches/$despatchNo"
-      params={{ despatchNo: String(despatchNo) }}
-      className={linkClass}
-    >
-      {children ?? despatchNo}
-    </Link>
-  );
-}
+export const DespatchLink = ({ despatchNo, children }: { despatchNo: Key; children?: ReactNode }) =>
+  recordLink("/despatches/$despatchNo", { despatchNo: String(despatchNo) }, children ?? despatchNo);
 
-export function CustomerReturnLink({
+export const CustomerReturnLink = ({
   returnNo,
   children,
 }: {
   returnNo: Key;
   children?: ReactNode;
-}) {
-  return (
-    <Link to="/returns/$returnNo" params={{ returnNo: String(returnNo) }} className={linkClass}>
-      {children ?? returnNo}
-    </Link>
-  );
-}
+}) => recordLink("/returns/$returnNo", { returnNo: String(returnNo) }, children ?? returnNo);
 
-export function ComplaintLink({ complaintNo }: { complaintNo: Key }) {
-  return (
-    <Link
-      to="/complaints/$complaintNo"
-      params={{ complaintNo: String(complaintNo) }}
-      className={linkClass}
-    >
-      {complaintNo}
-    </Link>
-  );
-}
+export const ComplaintLink = ({ complaintNo }: { complaintNo: Key }) =>
+  recordLink("/complaints/$complaintNo", { complaintNo: String(complaintNo) }, complaintNo);
 
-export function InvoiceLink({ invoiceNo, children }: { invoiceNo: Key; children?: ReactNode }) {
-  return (
-    <Link
-      to="/invoices/$invoiceNo"
-      params={{ invoiceNo: String(invoiceNo) }}
-      className={linkClass}
-      {...prefetchOn("/invoices/$invoiceNo", { invoiceNo: String(invoiceNo) })}
-    >
-      {children ?? invoiceNo}
-    </Link>
-  );
-}
+export const InvoiceLink = ({ invoiceNo, children }: { invoiceNo: Key; children?: ReactNode }) =>
+  fetched("/invoices/$invoiceNo", { invoiceNo: String(invoiceNo) }, children ?? invoiceNo);
 
-export function StyleLink({ styleId, children }: { styleId: Key; children: ReactNode }) {
-  return (
-    <Link to="/setup/styles/$styleId" params={{ styleId: String(styleId) }} className={linkClass}>
-      {children}
-    </Link>
-  );
-}
+export const StyleLink = ({ styleId, children }: { styleId: Key; children: ReactNode }) =>
+  recordLink("/setup/styles/$styleId", { styleId: String(styleId) }, children);
 
 /**
  * An item by its spec, at the version given, when the part has one; else the part's stock

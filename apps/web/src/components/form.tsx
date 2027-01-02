@@ -6,6 +6,7 @@ import {
 } from "@tanstack/react-form";
 import { Loader2Icon } from "lucide-react";
 import { type ComponentProps, type ReactNode, useCallback, useState } from "react";
+import { Choice } from "@/components/choice";
 import { KeepOpen } from "@/components/confirm";
 import { PriceInput } from "@/components/price-input";
 import { StaffInput } from "@/components/staff-input";
@@ -19,17 +20,9 @@ import {
   FieldLabel,
 } from "@/components/ui/field";
 import type { Input } from "@/components/ui/input";
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@/components/ui/select";
 import { Textarea } from "@/components/ui/textarea";
 import { afterPress } from "@/lib/after-press";
 import { firstBox, firstUnpicked } from "@/lib/long-form";
-import type { PriceTwin } from "@/lib/price-twin";
 
 /**
  * TanStack Form bound to the shadcn field components. Every staff form uses `useAppForm`
@@ -80,19 +73,19 @@ export const useUnread = () => {
   return [unread, onProblem] as const;
 };
 
+interface Named {
+  readonly label: ReactNode;
+  readonly description?: ReactNode | undefined;
+  readonly className?: string | undefined;
+}
+
 export function FieldShell({
   label,
   description,
   children,
   className,
   unread = null,
-}: {
-  readonly label: ReactNode;
-  readonly description?: ReactNode | undefined;
-  readonly children: ReactNode;
-  readonly className?: string | undefined;
-  readonly unread?: Unread | null;
-}) {
+}: Named & { readonly children: ReactNode; readonly unread?: Unread | null }) {
   const field = useFieldContext<unknown>();
   const messages = messagesOf(field.state.meta, unread);
   const invalid = messages.length > 0;
@@ -106,39 +99,45 @@ export function FieldShell({
   );
 }
 
+/** A field's own props: its name, and those of its box that the form doesn't keep. */
+type Boxed<Props> = Named & Omit<Props, "value" | "onChange" | "onBlur" | "id" | "name">;
+
+/** The field a component is in, and what every box that holds one is given. */
+const useBox = <T,>(unread: Unread | null = null) => {
+  const field = useFieldContext<T>();
+  const box = {
+    id: field.name,
+    name: field.name,
+    value: field.state.value ?? ("" as const),
+    onBlur: () => afterPress(field.handleBlur),
+    "aria-invalid": messagesOf(field.state.meta, unread).length > 0 || undefined,
+  };
+  return { field, box };
+};
+
+/** What a field that may be a price takes of `PriceInput`. */
+type Priced = Partial<Pick<ComponentProps<typeof PriceInput>, "twin" | "decimals">>;
+
 function TextField({
   label,
   description,
   className,
   transform,
   twin = null,
-  decimals = 4,
   ...input
-}: {
-  readonly label: ReactNode;
-  readonly description?: ReactNode | undefined;
-  readonly className?: string | undefined;
-  /** A price's second box, in its other currency (`PriceInput`). */
-  readonly twin?: PriceTwin | null;
-  /** The decimals the price is kept to. */
-  readonly decimals?: number;
-  /** Applied to every keystroke, e.g. upper-casing account codes. */
-  readonly transform?: (value: string) => string;
-} & Omit<ComponentProps<typeof Input>, "value" | "onChange" | "onBlur" | "id" | "name">) {
-  const field = useFieldContext<string>();
+}: Boxed<ComponentProps<typeof Input>> &
+  Priced & {
+    /** Applied to every keystroke, e.g. upper-casing account codes. */
+    readonly transform?: (value: string) => string;
+  }) {
   const [unread, setUnread] = useUnread();
-  const invalid = messagesOf(field.state.meta, unread).length > 0;
+  const { field, box } = useBox<string>(unread);
   return (
     <FieldShell label={label} description={description} className={className} unread={unread}>
       <PriceInput
         twin={twin}
-        decimals={decimals}
-        id={field.name}
-        name={field.name}
-        value={field.state.value ?? ""}
-        onBlur={() => afterPress(field.handleBlur)}
+        {...box}
         onChange={(e) => field.handleChange(transform ? transform(e.target.value) : e.target.value)}
-        aria-invalid={invalid || undefined}
         onProblem={setUnread}
         {...input}
       />
@@ -152,24 +151,11 @@ function StaffField({
   description,
   className,
   ...input
-}: {
-  readonly label: ReactNode;
-  readonly description?: ReactNode | undefined;
-  readonly className?: string | undefined;
-} & Omit<ComponentProps<typeof StaffInput>, "value" | "onChange" | "onBlur" | "id" | "name">) {
-  const field = useFieldContext<string>();
-  const invalid = field.state.meta.isTouched && field.state.meta.errors.length > 0;
+}: Boxed<ComponentProps<typeof StaffInput>>) {
+  const { field, box } = useBox<string>();
   return (
     <FieldShell label={label} description={description} className={className}>
-      <StaffInput
-        id={field.name}
-        name={field.name}
-        value={field.state.value ?? ""}
-        onBlur={() => afterPress(field.handleBlur)}
-        onChange={field.handleChange}
-        aria-invalid={invalid || undefined}
-        {...input}
-      />
+      <StaffInput {...box} onChange={field.handleChange} {...input} />
     </FieldShell>
   );
 }
@@ -179,35 +165,20 @@ function NumberField({
   description,
   className,
   twin = null,
-  decimals = 4,
   ...input
-}: {
-  readonly label: ReactNode;
-  readonly description?: ReactNode | undefined;
-  readonly className?: string | undefined;
-  /** A price's second box, in its other currency (`PriceInput`). */
-  readonly twin?: PriceTwin | null;
-  /** The decimals the price is kept to. */
-  readonly decimals?: number;
-} & Omit<ComponentProps<typeof Input>, "value" | "onChange" | "onBlur" | "id" | "name" | "type">) {
-  const field = useFieldContext<number | undefined>();
+}: Omit<Boxed<ComponentProps<typeof Input>>, "type"> & Priced) {
   const [unread, setUnread] = useUnread();
-  const invalid = messagesOf(field.state.meta, unread).length > 0;
+  const { field, box } = useBox<number | undefined>(unread);
   return (
     <FieldShell label={label} description={description} className={className} unread={unread}>
       <PriceInput
         twin={twin}
-        decimals={decimals}
-        id={field.name}
-        name={field.name}
+        {...box}
         type="number"
         inputMode="decimal"
-        value={field.state.value ?? ""}
-        onBlur={() => afterPress(field.handleBlur)}
         onChange={(e) =>
           field.handleChange(e.target.value === "" ? undefined : e.target.valueAsNumber)
         }
-        aria-invalid={invalid || undefined}
         onProblem={setUnread}
         className="tabular"
         {...input}
@@ -221,24 +192,11 @@ function TextareaField({
   description,
   className,
   ...input
-}: {
-  readonly label: ReactNode;
-  readonly description?: ReactNode | undefined;
-  readonly className?: string | undefined;
-} & Omit<ComponentProps<typeof Textarea>, "value" | "onChange" | "onBlur" | "id" | "name">) {
-  const field = useFieldContext<string>();
-  const invalid = messagesOf(field.state.meta, null).length > 0;
+}: Boxed<ComponentProps<typeof Textarea>>) {
+  const { field, box } = useBox<string>();
   return (
     <FieldShell label={label} description={description} className={className}>
-      <Textarea
-        id={field.name}
-        name={field.name}
-        aria-invalid={invalid || undefined}
-        value={field.state.value ?? ""}
-        onBlur={() => afterPress(field.handleBlur)}
-        onChange={(e) => field.handleChange(e.target.value)}
-        {...input}
-      />
+      <Textarea {...box} onChange={(e) => field.handleChange(e.target.value)} {...input} />
     </FieldShell>
   );
 }
@@ -247,45 +205,26 @@ function SelectField({
   label,
   description,
   className,
-  placeholder,
-  none,
   options,
-  disabled,
-}: {
-  readonly label: ReactNode;
-  readonly description?: ReactNode | undefined;
-  readonly className?: string | undefined;
-  readonly placeholder?: string;
-  /** For one that can stay empty: what that means, as its first row. Shown while nothing is picked. */
-  readonly none?: string | undefined;
+  ...choice
+}: Named & {
   readonly options: ReadonlyArray<{ readonly value: string; readonly label: string }>;
-  /** Shown but not changeable, for a setting someone else keeps. */
-  readonly disabled?: boolean | undefined;
-}) {
-  const field = useFieldContext<string>();
-  const invalid = messagesOf(field.state.meta, null).length > 0;
+} & Pick<ComponentProps<typeof Choice>, "placeholder" | "none" | "disabled">) {
+  const { field, box } = useBox<string>();
   return (
     <FieldShell label={label} description={description} className={className}>
-      <Select
-        none={none}
-        disabled={disabled}
-        value={field.state.value ?? ""}
-        onValueChange={(v) => {
+      <Choice
+        id={box.id}
+        value={box.value}
+        aria-invalid={box["aria-invalid"]}
+        className="w-full"
+        options={options.map((o) => [o.value, o.label] as const)}
+        onChange={(v) => {
           field.handleChange(v);
           field.handleBlur();
         }}
-      >
-        <SelectTrigger id={field.name} aria-invalid={invalid || undefined} className="w-full">
-          <SelectValue placeholder={placeholder ?? none} />
-        </SelectTrigger>
-        <SelectContent>
-          {options.map((o) => (
-            <SelectItem key={o.value} value={o.value}>
-              {o.label}
-            </SelectItem>
-          ))}
-        </SelectContent>
-      </Select>
+        {...choice}
+      />
     </FieldShell>
   );
 }
@@ -296,10 +235,7 @@ function CheckboxField({
   description,
   className,
   unset = false,
-}: {
-  readonly label: ReactNode;
-  readonly description?: ReactNode | undefined;
-  readonly className?: string | undefined;
+}: Named & {
   /** How the box shows while its value is undefined: a default that follows other fields. */
   readonly unset?: boolean;
 }) {
@@ -344,6 +280,10 @@ const firstWrong = (area: HTMLElement, count: number): HTMLElement | undefined =
     : first;
 };
 
+/** The fields that need something. */
+const wrongIn = (fields: Record<string, AnyFieldMeta>) =>
+  Object.values(fields).filter((f) => errorMessages(f.errors).length > 0);
+
 /**
  * Beside a greyed-out save button: what is still needed. A box left alone says nothing itself
  * yet, and one that does may be out of sight, so pressing this marks them all and goes to the
@@ -352,14 +292,11 @@ const firstWrong = (area: HTMLElement, count: number): HTMLElement | undefined =
 function WhyNot() {
   const form = useFormContext();
   const why = useStore(form.store, (s) => {
-    const fields = Object.values(s.fieldMeta as Record<string, AnyFieldMeta>);
-    const wrong = fields.filter((f) => errorMessages(f.errors).length > 0);
-    const silent = wrong.find((f) => !f.isTouched);
-    return wrong.length === 0
-      ? null
-      : silent
-        ? "Something is still missing"
-        : "Something needs fixing";
+    const wrong = wrongIn(s.fieldMeta);
+    if (wrong.length === 0) return null;
+    return wrong.every((f) => f.isTouched)
+      ? "Something needs fixing"
+      : "Something is still missing";
   });
   if (why === null) return null;
   return (
@@ -369,8 +306,7 @@ function WhyNot() {
       className="text-muted-foreground hover:text-foreground self-center text-xs underline underline-offset-2"
       onClick={(event) => {
         const area = event.currentTarget.closest("form") ?? document.body;
-        const wrong = Object.values(form.store.state.fieldMeta as Record<string, AnyFieldMeta>);
-        const count = wrong.filter((meta) => errorMessages(meta.errors).length > 0).length;
+        const count = wrongIn(form.store.state.fieldMeta).length;
         // Marks every box as visited, so each says what it wants.
         for (const name of Object.keys(form.store.state.fieldMeta)) {
           form.setFieldMeta(name as never, (meta) => ({ ...meta, isTouched: true }));

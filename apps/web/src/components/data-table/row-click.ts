@@ -5,14 +5,14 @@ export const interactive =
   "a, button, input, select, textarea, label, [role=checkbox], [role=menuitem]";
 
 /** The user dragged across text to select it: that click should not open the row. */
-export const selectingText = () => (window.getSelection()?.toString() ?? "") !== "";
+const selectingText = () => (window.getSelection()?.toString() ?? "") !== "";
 
 /**
  * Whether a click on a row means "open this row": not on a button, link or field inside it,
  * not the end of a text selection, and not bubbled up from a portal (a dialog or menu opened
  * from the row is a React child of the row but not inside it on the page).
  */
-export const opensRow = (e: MouseEvent<HTMLElement>) => {
+const opensRow = (e: MouseEvent<HTMLElement>) => {
   const target = e.target as Element;
   return e.currentTarget.contains(target) && !target.closest(interactive) && !selectingText();
 };

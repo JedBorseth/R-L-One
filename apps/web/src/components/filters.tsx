@@ -1,20 +1,13 @@
 import { StaffEmail } from "@rl-one/domain";
 import * as Schema from "effect/Schema";
-import { type ReactNode, useEffect, useId, useState } from "react";
+import { type ComponentProps, type ReactNode, useEffect, useId, useState } from "react";
+import { Choice } from "@/components/choice";
 import { ListHead } from "@/components/data-table/frozen";
 import { DateInput } from "@/components/date-input";
 import { Labelled } from "@/components/field-box";
 import { StaffInput } from "@/components/staff-input";
-import { Checkbox } from "@/components/ui/checkbox";
+import { TickBox } from "@/components/tick-box";
 import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@/components/ui/select";
 import { label as labelOf } from "@/lib/format";
 
 /**
@@ -49,7 +42,7 @@ export function SearchFilter({
   value,
   onChange,
   placeholder,
-  className,
+  className = "w-full sm:w-64",
 }: {
   label: string;
   value: string;
@@ -76,15 +69,14 @@ export function SearchFilter({
     return () => clearTimeout(timer);
   }, [draft, value, onChange]);
   return (
-    <div className={className ?? "grid w-full gap-1.5 sm:w-64"}>
-      <Label htmlFor={id}>{label}</Label>
+    <Labelled tight id={id} label={label} className={className}>
       <Input
         id={id}
         value={draft}
         placeholder={placeholder}
         onChange={(event) => setDraft(event.target.value)}
       />
-    </div>
+    </Labelled>
   );
 }
 
@@ -141,50 +133,24 @@ export function SelectFilter<T extends string>({
   const id = useId();
   return (
     <Labelled tight id={id} label={label}>
-      <Select
+      <Choice
+        id={id}
+        className="w-44"
         value={value ?? "__all"}
-        onValueChange={(next) => onChange(next === "__all" ? undefined : (next as T))}
-      >
-        <SelectTrigger id={id} className="w-44">
-          <SelectValue />
-        </SelectTrigger>
-        <SelectContent>
-          <SelectItem value="__all">{allLabel}</SelectItem>
-          {options.map((option) => {
-            const [optionValue, optionLabel] =
-              typeof option === "string" ? [option, labelOf(option)] : option;
-            return (
-              <SelectItem key={optionValue} value={optionValue}>
-                {optionLabel}
-              </SelectItem>
-            );
-          })}
-        </SelectContent>
-      </Select>
+        options={[
+          ["__all", allLabel],
+          ...options.map((o) => (typeof o === "string" ? ([o, labelOf(o)] as const) : o)),
+        ]}
+        onChange={(next) => onChange(next === "__all" ? undefined : next)}
+      />
     </Labelled>
   );
 }
 
 /** A yes/no filter as a checkbox. */
-export function CheckboxFilter({
-  label,
-  checked,
-  onChange,
-}: {
-  label: string;
-  checked: boolean;
-  onChange: (checked: boolean) => void;
-}) {
-  const id = useId();
-  return (
-    <div className="flex h-(--control-h) items-center gap-2">
-      <Checkbox id={id} checked={checked} onCheckedChange={(next) => onChange(next === true)} />
-      <Label htmlFor={id} className="font-normal">
-        {label}
-      </Label>
-    </div>
-  );
-}
+export const CheckboxFilter = (
+  props: Required<Pick<ComponentProps<typeof TickBox>, "label" | "checked" | "onChange">>,
+) => <TickBox className="h-(--control-h)" {...props} />;
 
 /** A date filter. */
 export function DateFilter({

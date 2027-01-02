@@ -135,6 +135,15 @@ export function ConfirmButton({
   Omit<ComponentProps<typeof Button>, "onClick" | "title"> & { readonly skip?: boolean }) {
   const [open, setOpen] = useState(false);
   const [running, setRunning] = useState(false);
+  const asked = {
+    title,
+    description,
+    confirmLabel,
+    cancelLabel,
+    destructive,
+    onConfirm,
+    failureMessage,
+  };
   return (
     <>
       <Button
@@ -152,17 +161,7 @@ export function ConfirmButton({
       >
         {children}
       </Button>
-      <ConfirmDialog
-        open={open}
-        onOpenChange={setOpen}
-        title={title}
-        description={description}
-        confirmLabel={confirmLabel}
-        cancelLabel={cancelLabel}
-        destructive={destructive}
-        onConfirm={onConfirm}
-        failureMessage={failureMessage}
-      />
+      <ConfirmDialog open={open} onOpenChange={setOpen} {...asked} />
     </>
   );
 }

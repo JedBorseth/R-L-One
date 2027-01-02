@@ -8,13 +8,13 @@ import type * as Atom from "effect/reactivity/Atom";
 import { ArrowLeftIcon, CircleAlertIcon, RotateCwIcon } from "lucide-react";
 import { type ComponentProps, isValidElement, type ReactNode } from "react";
 import { EmptyMessage, Panel, RecordNotFound } from "@/components/app/page";
+import { DataTableSkeleton } from "@/components/data-table/data-table-skeleton";
 import { ListRows } from "@/components/data-table/export-context";
 import { Page, Section } from "@/components/page";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { describeError } from "@/lib/errors";
 import { wholeListFirstPage } from "@/lib/paged-list";
-import { cn } from "@/lib/utils";
 import { saysNothing } from "@/rpc-client";
 
 /**
@@ -22,25 +22,23 @@ import { saysNothing } from "@/rpc-client";
  * it fails, otherwise `children` with the data. Queries run in the browser only (the server
  * render has no /rpc origin to call), so the whole view sits in `ClientOnly`.
  *
- * When the view is a whole page (its `loading` is a `DetailPageSkeleton`, or `title` is
- * given), a failure keeps the page title and offers a way back.
+ * When the view is a whole page (its `loading` is a `DetailPageSkeleton`), a failure keeps the
+ * page's title and offers a way back.
  */
-export function QueryView<A, E>({
-  atom,
-  children,
-  loading,
-  title,
-  description,
-  keepShown = false,
-  notFound,
-}: {
+export function QueryView<A, E>({ loading = <LoadingRows />, ...view }: View<A, E>) {
+  return (
+    <ClientOnly fallback={loading}>
+      <QueryResult loading={loading} {...view} />
+    </ClientOnly>
+  );
+}
+
+interface View<A, E> {
   atom: Atom.Atom<AsyncResult.AsyncResult<A, E>>;
   /** `loadingMore`: for a `wholeListAtom`, later pages are still on their way. */
   children: (data: A, loadingMore: boolean) => ReactNode;
+  /** Null for a small part of a page, which says a failure on one line. */
   loading?: ReactNode;
-  /** The page title to keep when the query fails; taken from a `DetailPageSkeleton` `loading`. */
-  title?: ReactNode;
-  description?: ReactNode;
   /**
    * For a screen people type on where the connection comes and goes: when it is fetched again
    * and the server can't be reached, what it shows stays.
@@ -48,55 +46,14 @@ export function QueryView<A, E>({
   keepShown?: boolean;
   /** A record's page: what it is and the list it is in, for a number nobody has given out. */
   notFound?: ComponentProps<typeof RecordNotFound>;
-}) {
-  const fallback = loading === undefined ? <LoadingRows /> : loading;
-  const skeleton =
-    isValidElement<ComponentProps<typeof DetailPageSkeleton>>(loading) &&
-    loading.type === DetailPageSkeleton
-      ? loading.props
-      : undefined;
-  const page =
-    title !== undefined
-      ? { title, description }
-      : skeleton && { title: skeleton.title, description: skeleton.description };
-  return (
-    <ClientOnly fallback={fallback}>
-      <QueryResult
-        atom={atom}
-        fallback={fallback}
-        page={page}
-        compact={loading === null}
-        keepShown={keepShown}
-        notFound={notFound}
-      >
-        {children}
-      </QueryResult>
-    </ClientOnly>
-  );
 }
 
-function QueryResult<A, E>({
-  atom,
-  children,
-  fallback,
-  page,
-  compact,
-  keepShown,
-  notFound,
-}: {
-  atom: Atom.Atom<AsyncResult.AsyncResult<A, E>>;
-  children: (data: A, loadingMore: boolean) => ReactNode;
-  fallback: ReactNode;
-  page: { title: ReactNode; description?: ReactNode } | undefined;
-  compact: boolean;
-  keepShown: boolean;
-  notFound: ComponentProps<typeof RecordNotFound> | undefined;
-}) {
+function QueryResult<A, E>({ atom, children, loading, keepShown, notFound }: View<A, E>) {
   const result = useAtomValue(atom);
   const refresh = useAtomRefresh(atom);
   switch (result._tag) {
     case "Initial":
-      return fallback;
+      return loading;
     case "Failure": {
       if (keepShown && saysNothing(result.cause) && Option.isSome(result.previousSuccess)) {
         return children(result.previousSuccess.value.value, false);
@@ -105,10 +62,13 @@ function QueryResult<A, E>({
       if (notFound && Predicate.isTagged(error, "NotFound"))
         return <RecordNotFound {...notFound} />;
       const message = describeError(error);
-      if (compact) return <ErrorMessage message={message} onRetry={refresh} />;
-      if (page) {
+      if (loading === null) return <ErrorMessage message={message} onRetry={refresh} />;
+      if (
+        isValidElement<ComponentProps<typeof DetailPageSkeleton>>(loading) &&
+        loading.type === DetailPageSkeleton
+      ) {
         return (
-          <Page title={page.title} description={page.description}>
+          <Page title={loading.props.title}>
             <Panel>
               <LoadFailed message={message} onRetry={refresh} back />
             </Panel>
@@ -181,50 +141,18 @@ export function ErrorMessage({ message, onRetry }: { message: string; onRetry?: 
   );
 }
 
-export function LoadingRows({ rows = 6, columns = 5 }: { rows?: number; columns?: number }) {
-  return (
-    <div className="w-full" role="status" aria-busy="true" aria-label="Loading">
-      <div className="bg-muted/40 flex h-(--row-head-h) items-center gap-6 rounded-md border px-4">
-        {Array.from({ length: columns }, (_, i) => (
-          <Skeleton key={i} className="h-3 flex-1" />
-        ))}
-      </div>
-      {Array.from({ length: rows }, (_, r) => (
-        <div key={r} className="flex h-(--row-h) items-center gap-6 border-b px-4">
-          {Array.from({ length: columns }, (_, c) => (
-            <Skeleton
-              key={c}
-              className={cn(
-                "h-3.5 flex-1",
-                c === 0 && "max-w-24",
-                (r + c) % 3 === 0 && "opacity-60",
-              )}
-            />
-          ))}
-        </div>
-      ))}
-    </div>
-  );
-}
+export const LoadingRows = ({ rows = 6, ...size }: ComponentProps<typeof DataTableSkeleton>) => (
+  <DataTableSkeleton rows={rows} {...size} />
+);
 
 /**
  * Structured page-level skeleton for detail screens that fetch their primary
  * record through `QueryView`. Renders inside `<Page>` so the heading and card
  * frame appear immediately on navigation.
  */
-export function DetailPageSkeleton({
-  title,
-  description,
-  fields = 6,
-  rows = 4,
-}: {
-  title: ReactNode;
-  description?: ReactNode;
-  fields?: number;
-  rows?: number;
-}) {
+export function DetailPageSkeleton({ title, fields = 6 }: { title: ReactNode; fields?: number }) {
   return (
-    <Page title={title} description={description}>
+    <Page title={title}>
       <div className="space-y-6" role="status" aria-busy="true" aria-label="Loading">
         <Section title={<Skeleton className="h-4 w-28" />}>
           <div className="grid gap-x-6 gap-y-4 sm:grid-cols-2 lg:grid-cols-3">
@@ -237,7 +165,7 @@ export function DetailPageSkeleton({
           </div>
         </Section>
         <Section title={<Skeleton className="h-4 w-24" />}>
-          <LoadingRows rows={rows} columns={5} />
+          <LoadingRows rows={4} />
         </Section>
       </div>
     </Page>

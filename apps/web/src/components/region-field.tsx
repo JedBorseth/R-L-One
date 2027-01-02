@@ -43,12 +43,10 @@ export const regionCheck = (countryField: string | null) => {
  * Alberta is Alabama. In Canada and the US the country follows it (`onCountry`).
  */
 export function RegionField({
-  label = "Province / state",
   country = "",
   onCountry,
   postcode = "",
 }: {
-  readonly label?: string;
   /** The address's country as it stands; "" where the address has no country field. */
   readonly country?: string;
   readonly onCountry?: (country: string) => void;
@@ -64,10 +62,9 @@ export function RegionField({
   const known = knowsRegionsOf(country);
   const problem = regionProblem(text, country);
   // Half a name is not a mistake until the person has moved on, unless nothing starts with it.
-  const starts = regionChoices.some(
-    (r) =>
-      r.name.toLowerCase().startsWith(text.trim().toLowerCase()) ||
-      r.code.toLowerCase().startsWith(text.trim().toLowerCase()),
+  const start = text.trim().toLowerCase();
+  const starts = regionChoices.some(({ name, code }) =>
+    [name, code].some((known) => known.toLowerCase().startsWith(start)),
   );
   const invalid = problem !== null && !(typing && (!known || starts));
   const doubt = known ? postcodeCountryDoubt(text, postcode) : null;
@@ -88,7 +85,7 @@ export function RegionField({
 
   return (
     <Field data-invalid={invalid || undefined}>
-      <FieldLabel htmlFor={field.name}>{label}</FieldLabel>
+      <FieldLabel htmlFor={field.name}>Province / state</FieldLabel>
       <Input
         id={field.name}
         name={field.name}
