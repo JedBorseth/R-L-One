@@ -47,17 +47,6 @@ export const carrierDetailsOf = (d: CarrierDraft) => ({
   declaredValue: d.declaredValue ?? null,
 });
 
-/**
- * Only what was changed: staff without `contacts.view` see "Bill freight to" with its phone
- * numbers and emails hidden, which must not be saved back over them.
- */
-export const carrierChanges = (draft: CarrierDraft, saved: CarrierDetails) => {
-  const next = carrierDetailsOf(draft);
-  return Object.fromEntries(
-    Object.entries(next).filter(([key, value]) => value !== saved[key as keyof typeof next]),
-  ) as Partial<typeof next>;
-};
-
 /** What was typed of a new BOL's carrier details; the server fills in the usual ones for the rest. */
 export const typedCarrierDetails = (typed: Partial<CarrierDraft>) => {
   const all = carrierDetailsOf({ ...NO_CARRIER_DETAILS, ...typed });

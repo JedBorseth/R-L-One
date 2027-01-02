@@ -8,11 +8,9 @@ import {
   type FreightTerms,
 } from "@rl-one/domain";
 import * as Schema from "effect/Schema";
-import { PhoneIcon } from "lucide-react";
 import { ChoiceField } from "@/components/choice";
 import { InputField } from "@/components/field-box";
 import { useFieldContext } from "@/components/form";
-import { Badge } from "@/components/ui/badge";
 import { Checkbox } from "@/components/ui/checkbox";
 import {
   Field,
@@ -213,14 +211,3 @@ export const deliveryTermsText = (
     deliveryWindowLabel(terms.deliveryWindow),
     `Freight ${FREIGHT_TERMS_LABELS[terms.freightTerms].toLowerCase()}`,
   ].join(" · ");
-
-/** A small "Call ahead" badge with the note as its tooltip. */
-export function CallAheadBadge({ terms }: { readonly terms: DeliveryTerms }) {
-  if (!terms.callAhead) return null;
-  return (
-    <Badge variant="outline" title={terms.callAheadNote || "Phone before arriving"}>
-      <PhoneIcon />
-      Call ahead
-    </Badge>
-  );
-}
