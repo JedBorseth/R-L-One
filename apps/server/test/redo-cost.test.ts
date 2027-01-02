@@ -1,8 +1,7 @@
 import { expect } from "@effect/vitest";
 import * as Effect from "effect/Effect";
-import * as SqlClient from "effect/sql/SqlClient";
 import { StockLedger } from "../src/shared/index.ts";
-import { asRoles, day, fixtures, rpc, suite, zz } from "./support.ts";
+import { asRoles, day, fixtures, rpc, sql, suite, zz } from "./support.ts";
 
 /** What making goods again costs, and what order entry says about it the next time. */
 
@@ -18,7 +17,6 @@ const wednesday = Effect.sync(() => {
 
 /** An order of 1,000 shipped in full, 150 of them scrapped on a return and a job to remake them. */
 const remade = Effect.gen(function* () {
-  const sql = yield* SqlClient.SqlClient;
   const taxCode = yield* fixtures.referenceCode("tax_code", zz("TX"), { ratePct: 5 });
   const customerCode = yield* fixtures.customer(zz("C"), { taxCode });
   const machine = yield* fixtures.machine();
@@ -54,29 +52,29 @@ const remade = Effect.gen(function* () {
       yield* sql`UPDATE material_issues SET issued_at = ${on}::date + time '10:00' WHERE wo_no = ${job}
                  AND pallet_id = ${palletId}`;
     });
-  return { client: rpc, sql, customerCode, specNo, order, woNo, returnNo, redo, bol, issue };
+  return { customerCode, specNo, order, woNo, returnNo, redo, bol, issue };
 }).pipe(Effect.orDie);
 
 suite("redo cost", (it) => {
   it("costs a return's remake, and the job split off it, in the week board was issued", function* () {
-    const { client, customerCode, order, woNo, returnNo, redo, issue } = yield* remade;
+    const { customerCode, order, woNo, returnNo, redo, issue } = yield* remade;
     const { monday, date, year } = yield* wednesday;
     // A split of the remake makes the same goods again.
-    const split = yield* client.splitWorksOrder({ woNo: redo, quantity: 50 });
+    const split = yield* rpc.splitWorksOrder({ woNo: redo, quantity: 50 });
     yield* issue(redo, 30, date);
     yield* issue(split.woNo, 10, date);
     // The job says what it makes again, and so does its split; the first run is no redo.
     const redoOf = { source: "return", sourceNo: returnNo, reason: "quality" };
     for (const job of [redo, split.woNo]) {
-      expect((yield* client.getWorksOrder({ woNo: job })).redoFor).toMatchObject({
+      expect((yield* rpc.getWorksOrder({ woNo: job })).redoFor).toMatchObject({
         ...redoOf,
         originalWoNo: woNo,
       });
     }
-    expect((yield* client.getWorksOrder({ woNo })).redoFor).toBeNull();
+    expect((yield* rpc.getWorksOrder({ woNo })).redoFor).toBeNull();
     // The first run's own board is no redo cost.
     const range = { from: monday, to: day(`${year}-05-31`), customerCode };
-    const lines = yield* client.redoCosts(range);
+    const lines = yield* rpc.redoCosts(range);
     expect(lines.map((l) => [l.weekOf, l.woNo, l.material])).toEqual([
       [monday, redo, 60],
       [monday, split.woNo, 20],
@@ -92,42 +90,42 @@ suite("redo cost", (it) => {
     });
 
     // The same money on the dashboard, for those who see costs.
-    const numbers = yield* client.morningNumbers({ asOf: date });
+    const numbers = yield* rpc.morningNumbers({ asOf: date });
     expect(numbers.redos).toEqual({
       week: { from: monday, jobs: 2, material: 80 },
       month: { from: `${year}-05-01`, jobs: 2, material: 80 },
     });
-    const planner = yield* client.morningNumbers({ asOf: date }).pipe(asRoles(["production"]));
+    const planner = yield* rpc.morningNumbers({ asOf: date }).pipe(asRoles(["production"]));
     expect(planner.redos).toBeNull();
-    expect((yield* Effect.flip(client.redoCosts(range).pipe(asRoles(["production"]))))._tag).toBe(
+    expect((yield* Effect.flip(rpc.redoCosts(range).pipe(asRoles(["production"]))))._tag).toBe(
       "Forbidden",
     );
   });
 
   it("costs a redo order a complaint links, on the complaint and in the report", function* () {
-    const { client, customerCode, specNo, order, returnNo, redo, issue } = yield* remade;
+    const { customerCode, specNo, order, returnNo, redo, issue } = yield* remade;
     const { monday, date } = yield* wednesday;
-    const again = yield* client.createOrderFromSpec({ specNo, quantity: 200, dueOn: DUE });
+    const again = yield* rpc.createOrderFromSpec({ specNo, quantity: 200, dueOn: DUE });
     const reasonCode = yield* fixtures.referenceCode("complaint_reason", zz("CR"));
-    const { complaintNo } = yield* client.createComplaint({
+    const { complaintNo } = yield* rpc.createComplaint({
       customerCode,
       reasonCode,
       orderNo: order.orderNo,
     });
-    yield* client.linkComplaint({ complaintNo, kind: "order", no: again.order.orderNo });
-    yield* client.linkComplaint({ complaintNo, kind: "return", no: returnNo });
+    yield* rpc.linkComplaint({ complaintNo, kind: "order", no: again.order.orderNo });
+    yield* rpc.linkComplaint({ complaintNo, kind: "return", no: returnNo });
     yield* issue(again.line.worksOrderNo!, 25, date);
     // The planning board marks both: one from the return, one its complaint's order.
     const range = { from: day("2033-03-15"), to: DUE };
     const steps = [
-      ...(yield* client.machineSchedule(range)).operations,
-      ...(yield* client.unplannedOperations()),
+      ...(yield* rpc.machineSchedule(range)).operations,
+      ...(yield* rpc.unplannedOperations()),
     ];
     const marked = (job: number) => steps.find((o) => o.woNo === job)?.redo;
     expect([marked(redo), marked(again.line.worksOrderNo!)]).toEqual([true, true]);
     yield* issue(redo, 5, date);
 
-    const lines = yield* client.redoCosts({ from: monday, to: date, customerCode });
+    const lines = yield* rpc.redoCosts({ from: monday, to: date, customerCode });
     // The remake is in the return the complaint links too, and counts once.
     expect(lines.map((l) => [l.woNo, l.source, l.sourceNo, l.material])).toEqual(
       [
@@ -137,12 +135,12 @@ suite("redo cost", (it) => {
     );
     const materials = (c: { links: ReadonlyArray<{ kind: string; material: number | null }> }) =>
       c.links.map((l) => [l.kind, l.material]);
-    expect(materials(yield* client.getComplaint({ complaintNo }))).toEqual([
+    expect(materials(yield* rpc.getComplaint({ complaintNo }))).toEqual([
       ["return", 10],
       ["order", 50],
     ]);
     expect(
-      materials(yield* client.getComplaint({ complaintNo }).pipe(asRoles(["production"]))),
+      materials(yield* rpc.getComplaint({ complaintNo }).pipe(asRoles(["production"]))),
     ).toEqual([
       ["return", null],
       ["order", null],
@@ -150,25 +148,25 @@ suite("redo cost", (it) => {
   });
 
   it("lists a redo with nothing issued in the week it was raised, until it is cancelled", function* () {
-    const { client, customerCode, redo } = yield* remade;
-    const { raisedOn } = yield* client.getWorksOrder({ woNo: redo }).pipe(
+    const { customerCode, redo } = yield* remade;
+    const { raisedOn } = yield* rpc.getWorksOrder({ woNo: redo }).pipe(
       Effect.map((job) => ({
         raisedOn: day(
           new Intl.DateTimeFormat("en-CA", { timeZone: "America/Vancouver" }).format(job.createdAt),
         ),
       })),
     );
-    const listed = client.redoCosts({ from: raisedOn, to: raisedOn, customerCode });
+    const listed = rpc.redoCosts({ from: raisedOn, to: raisedOn, customerCode });
     expect((yield* listed).map((l) => [l.woNo, l.material])).toEqual([[redo, 0]]);
-    yield* client.cancelWorksOrder({ woNo: redo });
+    yield* rpc.cancelWorksOrder({ woNo: redo });
     expect(yield* listed).toEqual([]);
   });
 });
 
 suite("an item's past problems", (it) => {
   it("tells order entry of its returns, redos, complaints and last job's notes", function* () {
-    const { client, sql, customerCode, specNo, order, returnNo, redo } = yield* remade;
-    const preview = client
+    const { customerCode, specNo, order, returnNo, redo } = yield* remade;
+    const preview = rpc
       .previewOrderLine({ specNo, versionNo: 1, customerCode, quantity: 500 })
       .pipe(Effect.map((p) => p.itemHistory));
     const before = yield* preview;
@@ -180,7 +178,7 @@ suite("an item's past problems", (it) => {
     expect(before.lastJobNote).toBeNull();
 
     // The complaint that links the return tells it, so it is not told twice.
-    const { complaintNo } = yield* client.createComplaint({
+    const { complaintNo } = yield* rpc.createComplaint({
       customerCode,
       reasonCode: yield* fixtures.referenceCode("complaint_reason", zz("CR")),
       returnNo,
@@ -197,7 +195,7 @@ suite("an item's past problems", (it) => {
     // Another item of the customer has no such history.
     const { specNo: other } = yield* fixtures.spec(customerCode);
     expect(
-      (yield* client.previewOrderLine({ specNo: other, versionNo: 1, customerCode, quantity: 500 }))
+      (yield* rpc.previewOrderLine({ specNo: other, versionNo: 1, customerCode, quantity: 500 }))
         .itemHistory,
     ).toEqual({ problemCount: 0, problems: [], lastJobNote: null });
   });

@@ -56,7 +56,7 @@ const sentQuote = Effect.gen(function* () {
   const customerCode = (yield* fixtures.customer()) as CustomerCode;
   const { quoteNo } = yield* rpc.createQuote({ quoteType: "partition", customerCode });
   yield* rpc.setQuoteStatus({ quoteNo, status: "sent" });
-  return { client: rpc, customerCode, quoteNo };
+  return { customerCode, quoteNo };
 });
 
 layer(testLayer(Layer.mergeAll(RpcHandlers, DuePrices.live, QuoteRequestNotices.layer)), {
@@ -65,21 +65,21 @@ layer(testLayer(Layer.mergeAll(RpcHandlers, DuePrices.live, QuoteRequestNotices.
   it.rolledBack(
     "keeps a quote's files on its next version and on a copy for the same customer",
     function* () {
-      const { client, quoteNo } = yield* sentQuote;
+      const { quoteNo } = yield* sentQuote;
       yield* attach(quoteNo, "zz-art.pdf");
       yield* attach(quoteNo, "zz-docket.pdf", "04 Quotes/Z/ZZ/docket.pdf");
       const files = ["zz-art.pdf", "zz-docket.pdf"];
-      const second = yield* client.requoteQuote({
+      const second = yield* rpc.requoteQuote({
         quoteNo,
         reason: "pricing",
         prices: "today",
       });
       expect(yield* filesOf(second.quoteNo)).toEqual(files);
-      const copy = yield* client.duplicateQuote({ quoteNo });
+      const copy = yield* rpc.duplicateQuote({ quoteNo });
       expect(yield* filesOf(copy.quoteNo)).toEqual(files);
       // Another customer's artwork is not theirs to have.
       const other = (yield* fixtures.customer()) as CustomerCode;
-      const theirs = yield* client.duplicateQuote({ quoteNo, customerCode: other });
+      const theirs = yield* rpc.duplicateQuote({ quoteNo, customerCode: other });
       expect(yield* filesOf(theirs.quoteNo)).toEqual([]);
     },
   );
@@ -87,29 +87,29 @@ layer(testLayer(Layer.mergeAll(RpcHandlers, DuePrices.live, QuoteRequestNotices.
   it.rolledBack(
     "ends the chase of the older versions when a requote is lost, not of a newer one",
     function* () {
-      const { client, customerCode, quoteNo } = yield* sentQuote;
-      const open = Effect.map(client.listCrmTasks({ customerCode, status: "open" }), (all) => [
+      const { customerCode, quoteNo } = yield* sentQuote;
+      const open = Effect.map(rpc.listCrmTasks({ customerCode, status: "open" }), (all) => [
         ...new Set(all.map((t) => t.quoteNo)),
       ]);
-      const [lost] = yield* client.listReferenceCodes({ kind: "lost_reason" });
+      const [lost] = yield* rpc.listReferenceCodes({ kind: "lost_reason" });
       const lose = (no: number) =>
-        client.setQuoteStatus({
+        rpc.setQuoteStatus({
           quoteNo: no,
           status: "lost",
           ...(lost ? { lostReasonCode: lost.code } : {}),
         });
       expect(yield* open).toEqual([quoteNo]);
       // Sent, the new version takes the chase over; losing the old one leaves it be.
-      const second = yield* client.requoteQuote({
+      const second = yield* rpc.requoteQuote({
         quoteNo,
         reason: "pricing",
         prices: "today",
       });
-      yield* client.setQuoteStatus({ quoteNo: second.quoteNo, status: "sent" });
+      yield* rpc.setQuoteStatus({ quoteNo: second.quoteNo, status: "sent" });
       yield* lose(quoteNo);
       expect(yield* open).toEqual([second.quoteNo]);
       // Lost before it was sent, a requote ends the chase of the version it replaced.
-      const third = yield* client.requoteQuote({
+      const third = yield* rpc.requoteQuote({
         quoteNo: second.quoteNo,
         reason: "pricing",
         prices: "today",

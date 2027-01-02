@@ -65,37 +65,37 @@ const newJob = (options: { board?: boolean; mill?: boolean } = {}) =>
       first: job.operations.find((o) => o.seq === 20)!,
       second: job.operations.find((o) => o.seq === 30)!,
     }));
-    return { client: rpc, woNo, m1, m2, partId, board, operatorCode, ops };
+    return { woNo, m1, m2, partId, board, operatorCode, ops };
   }).pipe(Effect.orDie);
 
 suite("shop-floor loading", (it) => {
   it("printing loads the first operation and each booking loads the next", function* () {
-    const { client, woNo, operatorCode, ops } = yield* newJob();
+    const { woNo, operatorCode, ops } = yield* newJob();
     const before = yield* ops;
     expect([before.first.loadedQty, before.first.bookable]).toEqual([0, false]);
     expect([before.second.loadedQty, before.second.bookable]).toEqual([0, false]);
 
-    yield* client.markJobSheetPrinted({ woNo });
+    yield* rpc.markJobSheetPrinted({ woNo });
     const printed = yield* ops;
     expect([printed.first.loadedQty, printed.first.bookable]).toEqual([1000, true]);
     expect([printed.second.loadedQty, printed.second.bookable]).toEqual([0, false]);
 
-    yield* client.bookProduction({ operationId: printed.first.id, goodQty: 400, operatorCode });
+    yield* rpc.bookProduction({ operationId: printed.first.id, goodQty: 400, operatorCode });
     const booked = yield* ops;
     expect([booked.second.loadedQty, booked.second.bookable]).toEqual([400, true]);
 
     // A step ticked complete is no longer bookable, whatever is loaded on it.
-    yield* client.completeOperation({ operationId: booked.first.id });
+    yield* rpc.completeOperation({ operationId: booked.first.id });
     const ticked = yield* ops;
     expect([ticked.first.loadedQty, ticked.first.bookable]).toEqual([1000, false]);
   });
 
   it("lists a machine's outstanding jobs through a day, arrears included", function* () {
-    const { client, woNo, m1, m2, operatorCode, ops } = yield* newJob();
-    yield* client.markJobSheetPrinted({ woNo });
+    const { woNo, m1, m2, operatorCode, ops } = yield* newJob();
+    yield* rpc.markJobSheetPrinted({ woNo });
     const today = "2026-12-15" as IsoDate;
 
-    const onFirst = yield* client.machineJobs({ machineCode: m1, through: today });
+    const onFirst = yield* rpc.machineJobs({ machineCode: m1, through: today });
     expect(onFirst).toHaveLength(1);
     expect(onFirst[0]).toMatchObject({
       woNo,
@@ -112,27 +112,25 @@ suite("shop-floor loading", (it) => {
     });
 
     // The second machine's step is planned later: off the list until the day reaches it.
-    expect(yield* client.machineJobs({ machineCode: m2, through: today })).toEqual([]);
-    const later = yield* client.machineJobs({ machineCode: m2, through: "2033-02-01" as IsoDate });
+    expect(yield* rpc.machineJobs({ machineCode: m2, through: today })).toEqual([]);
+    const later = yield* rpc.machineJobs({ machineCode: m2, through: "2033-02-01" as IsoDate });
     expect(later.map((j) => [j.seq, j.loadedQty, j.bookable])).toEqual([[30, 0, false]]);
 
     // Fully booked, it drops off the list.
     const { first } = yield* ops;
-    yield* client.bookProduction({
+    yield* rpc.bookProduction({
       operationId: first.id,
       goodQty: 1000,
       operatorCode,
       completeOperation: false,
     });
-    expect(yield* client.machineJobs({ machineCode: m1, through: today })).toEqual([]);
+    expect(yield* rpc.machineJobs({ machineCode: m1, through: today })).toEqual([]);
 
-    yield* client
-      .machineJobs({ machineCode: "ZZNONE", through: today })
-      .pipe(refusedAs("NotFound"));
+    yield* rpc.machineJobs({ machineCode: "ZZNONE", through: today }).pipe(refusedAs("NotFound"));
   });
 
   it("gives the sheets a job needs against the board issued, on a chosen date", function* () {
-    const { client, woNo, board, ops } = yield* newJob({ board: true });
+    const { woNo, board, ops } = yield* newJob({ board: true });
     const { job } = yield* ops;
     // 1000 boxes, two up: 500 sheets, no overs.
     expect([job.boardRequiredQty, job.boardIssuedQty]).toEqual([500, 0]);
@@ -145,12 +143,12 @@ suite("shop-floor loading", (it) => {
       reference: "test board",
     });
     const issuedAt = new Date("2026-12-10T14:00:00Z");
-    const [issue] = yield* client.issueMaterial({ woNo, palletId, quantity: 300, issuedAt });
+    const [issue] = yield* rpc.issueMaterial({ woNo, palletId, quantity: 300, issuedAt });
     expect(issue!.issuedAt.toISOString()).toBe(issuedAt.toISOString());
-    const after = yield* client.getWorksOrder({ woNo });
+    const after = yield* rpc.getWorksOrder({ woNo });
     expect([after.boardRequiredQty, after.boardIssuedQty]).toEqual([500, 300]);
 
-    yield* client
+    yield* rpc
       .issueMaterial({ woNo, palletId, quantity: 10, issuedAt: new Date(Date.now() + 86_400_000) })
       .pipe(refusedAs("ValidationFailed"));
 
@@ -160,7 +158,7 @@ suite("shop-floor loading", (it) => {
   });
 
   it("issues stock board with 5% more than needed, added once over part issues", function* () {
-    const { client, woNo, board, ops } = yield* newJob({ board: true });
+    const { woNo, board, ops } = yield* newJob({ board: true });
     const { job } = yield* ops;
     // 500 sheets needed; stock board goes out with 5% more: 525.
     expect(job).toMatchObject({
@@ -178,11 +176,11 @@ suite("shop-floor loading", (it) => {
     });
 
     // Issued in parts, the overage is added once: 300, then the 225 left.
-    yield* client.issueMaterial({ woNo, partId: board.partId, quantity: 300, overagePct: 5 });
-    const part = yield* client.getWorksOrder({ woNo });
+    yield* rpc.issueMaterial({ woNo, partId: board.partId, quantity: 300, overagePct: 5 });
+    const part = yield* rpc.getWorksOrder({ woNo });
     expect([part.boardTargetQty, part.boardIssuedQty]).toEqual([525, 300]);
-    yield* client.issueMaterial({ woNo, partId: board.partId, quantity: 225, overagePct: 5 });
-    const all = yield* client.getWorksOrder({ woNo });
+    yield* rpc.issueMaterial({ woNo, partId: board.partId, quantity: 225, overagePct: 5 });
+    const all = yield* rpc.getWorksOrder({ woNo });
     expect([all.boardTargetQty, all.boardIssuedQty]).toEqual([525, 525]);
     // The extra sheets cost the job: they left stock for it.
     expect(all.costs?.material).toBeCloseTo(525 * 3.22, 2);
@@ -200,13 +198,13 @@ suite("shop-floor loading", (it) => {
         unitCost: 3.22,
         reference: "test board",
       });
-      yield* other.client.issueMaterial({
+      yield* rpc.issueMaterial({
         woNo: other.woNo,
         partId: other.board.partId,
         quantity: 500,
         overagePct: 0,
       });
-      expect(yield* other.client.getWorksOrder({ woNo: other.woNo })).toMatchObject({
+      expect(yield* rpc.getWorksOrder({ woNo: other.woNo })).toMatchObject({
         stockBoardOveragePct: 5,
         boardOveragePct: 0,
         boardTargetQty: 500,
@@ -221,7 +219,7 @@ suite("shop-floor loading", (it) => {
   );
 
   it.rolledBack("remembers the percent chosen at issue, 0 to 10", function* () {
-    const { client, woNo, board } = yield* newJob({ board: true });
+    const { woNo, board } = yield* newJob({ board: true });
     yield* (yield* StockLedger).receive({
       type: "adjustment",
       partId: board.partId,
@@ -231,28 +229,28 @@ suite("shop-floor loading", (it) => {
     });
     const issue = { woNo, partId: board.partId, quantity: 100 };
     // 500 needed with 7.5% is 537.5: 538 to issue, on the job and its sheet.
-    yield* client.issueMaterial({ ...issue, overagePct: 7.5 });
-    expect(yield* client.getWorksOrder({ woNo })).toMatchObject({
+    yield* rpc.issueMaterial({ ...issue, overagePct: 7.5 });
+    expect(yield* rpc.getWorksOrder({ woNo })).toMatchObject({
       stockBoardOveragePct: 5,
       boardOveragePct: 7.5,
       boardTargetQty: 538,
     });
-    expect((yield* client.getJobSheet({ woNo })).boardOveragePct).toBe(7.5);
+    expect((yield* rpc.getJobSheet({ woNo })).boardOveragePct).toBe(7.5);
 
     // An issue that doesn't say keeps it, and so does a change of the company's standard.
-    yield* client.issueMaterial(issue);
+    yield* rpc.issueMaterial(issue);
     yield* sql`UPDATE company_settings SET stock_board_overage_pct = 3 WHERE id`;
-    const kept = yield* client.getWorksOrder({ woNo });
+    const kept = yield* rpc.getWorksOrder({ woNo });
     expect([kept.stockBoardOveragePct, kept.boardOveragePct]).toEqual([3, 7.5]);
 
     // 10% is the most that can be chosen; nothing is issued when it is more, or negative.
     for (const overagePct of [10.01, -1]) {
-      const refused = yield* client.issueMaterial({ ...issue, overagePct }).pipe(Effect.exit);
+      const refused = yield* rpc.issueMaterial({ ...issue, overagePct }).pipe(Effect.exit);
       expect(refused._tag).toBe("Failure");
     }
     // The sheets typed are not held to it: 1,000 go out on a job for 550.
-    yield* client.issueMaterial({ ...issue, quantity: 1000, overagePct: 10 });
-    expect(yield* client.getWorksOrder({ woNo })).toMatchObject({
+    yield* rpc.issueMaterial({ ...issue, quantity: 1000, overagePct: 10 });
+    expect(yield* rpc.getWorksOrder({ woNo })).toMatchObject({
       boardOveragePct: 10,
       boardTargetQty: 550,
       boardIssuedQty: 1200,
@@ -318,15 +316,15 @@ suite("shop-floor loading", (it) => {
       boardTargetQty: 525,
     });
     // The job sheet keeps the exact sheets and says what goes out at issue.
-    const sheet = yield* mill.client.getJobSheet({ woNo: mill.woNo });
+    const sheet = yield* rpc.getJobSheet({ woNo: mill.woNo });
     expect([sheet.board?.sheetsRequired, sheet.boardOveragePct]).toEqual([500, 5]);
   });
 
   it("refuses to book finished pallets to an unknown stock location", function* () {
-    const { client, woNo, operatorCode, ops } = yield* newJob();
+    const { woNo, operatorCode, ops } = yield* newJob();
     const { second } = yield* ops;
-    yield* client.bookProduction({ operationId: second.id, goodQty: 300, operatorCode });
-    yield* client
+    yield* rpc.bookProduction({ operationId: second.id, goodQty: 300, operatorCode });
+    yield* rpc
       .bookToStock({ woNo, quantity: 1, locationCode: "ZZNOWHERE" })
       .pipe(refusedAs("UnknownReference", { field: "locationCode" }));
   });

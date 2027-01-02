@@ -39,32 +39,32 @@ const made = Effect.gen(function* () {
       lines: [{ salesOrderLineId: all, quantity: 400 }],
     });
   });
-  return { jobs: rpc, despatch: rpc, woNo, receipt, partId, ship, shipAll };
+  return { woNo, receipt, partId, ship, shipAll };
 });
 
 suite("what a cancelled shipment leaves behind", (it) => {
   it("reverses a receipt once the BOL that shipped it is cancelled, not before", function* () {
-    const { jobs, despatch, woNo, receipt, ship } = yield* made;
+    const { woNo, receipt, ship } = yield* made;
     const bol = yield* ship;
-    const reverse = jobs.reverseJobReceipt({ receiptId: receipt.id, reason: "ZZ wrong job" });
+    const reverse = rpc.reverseJobReceipt({ receiptId: receipt.id, reason: "ZZ wrong job" });
     yield* reverse.pipe(
       refusedAs("InvalidState", {
         message: `pallet ${receipt.palletIds[0]} has been shipped; cancel the shipment first`,
       }),
     );
 
-    yield* despatch.cancelDespatch({ despatchNo: bol.despatchNo, reason: "ZZ never left" });
+    yield* rpc.cancelDespatch({ despatchNo: bol.despatchNo, reason: "ZZ never left" });
     // A second BOL of the same pallet, cancelled too.
     const again = yield* ship;
-    yield* despatch.cancelDespatch({ despatchNo: again.despatchNo, reason: "ZZ never left" });
+    yield* rpc.cancelDespatch({ despatchNo: again.despatchNo, reason: "ZZ never left" });
     expect(yield* reverse).toMatchObject({ quantity: -400, reversalOf: receipt.id });
-    expect((yield* jobs.getWorksOrder({ woNo })).pallets.map((p) => p.quantity)).toEqual([0]);
+    expect((yield* rpc.getWorksOrder({ woNo })).pallets.map((p) => p.quantity)).toEqual([0]);
   });
 
   it("says a pallet has shipped only while a BOL that took it stands", function* () {
-    const { jobs, despatch, woNo, receipt, partId, shipAll } = yield* made;
+    const { woNo, receipt, partId, shipAll } = yield* made;
     const palletId = receipt.palletIds[0]!;
-    const onJob = Effect.map(jobs.getWorksOrder({ woNo }), (job) => job.pallets[0]);
+    const onJob = Effect.map(rpc.getWorksOrder({ woNo }), (job) => job.pallets[0]);
     const inList = Effect.map(
       rpc.listPallets({ partId, includeClosed: true }),
       (pallets) => pallets[0],
@@ -73,7 +73,7 @@ suite("what a cancelled shipment leaves behind", (it) => {
     expect(yield* onJob).toMatchObject({ palletId, quantity: 0, shipped: true });
     expect(yield* inList).toMatchObject({ id: palletId, quantity: 0 });
 
-    yield* despatch.cancelDespatch({ despatchNo: bol.despatchNo, reason: "ZZ never left" });
+    yield* rpc.cancelDespatch({ despatchNo: bol.despatchNo, reason: "ZZ never left" });
     expect(yield* onJob).toMatchObject({ quantity: 400, locationCode: "WHSE", shipped: false });
     // The pallet list and the tablet's "Move a pallet" read the same.
     const back = { id: palletId, quantity: 400, locationCode: "WHSE", closedAt: null };
@@ -81,27 +81,27 @@ suite("what a cancelled shipment leaves behind", (it) => {
     expect(yield* rpc.listPallets({ palletId })).toMatchObject([back]);
 
     // Emptied with nothing shipped: it is empty, not gone to the customer.
-    yield* jobs.reverseJobReceipt({ receiptId: receipt.id, reason: "ZZ wrong job" });
+    yield* rpc.reverseJobReceipt({ receiptId: receipt.id, reason: "ZZ wrong job" });
     expect(yield* onJob).toMatchObject({ quantity: 0, shipped: false });
     expect(yield* rpc.listPallets({ palletId })).toEqual([]);
   });
 
   it("amends a receipt down off a pallet whose BOL was cancelled", function* () {
-    const { jobs, despatch, woNo, receipt, ship } = yield* made;
+    const { woNo, receipt, ship } = yield* made;
     const bol = yield* ship;
-    const amend = jobs.amendJobReceipt({
+    const amend = rpc.amendJobReceipt({
       receiptId: receipt.id,
       quantity: 250,
       reason: "ZZ miscount",
     });
     yield* amend.pipe(refusedAs("InvalidState"));
-    yield* despatch.cancelDespatch({ despatchNo: bol.despatchNo, reason: "ZZ never left" });
+    yield* rpc.cancelDespatch({ despatchNo: bol.despatchNo, reason: "ZZ never left" });
     yield* amend;
-    expect((yield* jobs.getWorksOrder({ woNo })).pallets.map((p) => p.quantity)).toEqual([250]);
+    expect((yield* rpc.getWorksOrder({ woNo })).pallets.map((p) => p.quantity)).toEqual([250]);
   });
 
   it("cancels a goods receipt once its BOL is cancelled and its board is returned", function* () {
-    const { jobs, despatch, woNo } = yield* made;
+    const { woNo } = yield* made;
     const customerCode = yield* fixtures.customer();
     const spec = yield* fixtures.spec(customerCode);
     const partId = yield* fixtures.finishedPart(spec.specVersionId, customerCode);
@@ -120,20 +120,20 @@ suite("what a cancelled shipment leaves behind", (it) => {
     const cancel = rpc.cancelGoodsReceipt({ grnNo: grn.grnNo, reason: zz("wrong PO ") });
 
     const salesOrderLineId = yield* order(customerCode, partId, 100);
-    const bol = yield* despatch.createDespatch({
+    const bol = yield* rpc.createDespatch({
       customerCode,
       lines: [{ salesOrderLineId, quantity: 100 }],
     });
     expect((yield* cancel.pipe(Effect.flip)) as { message: string }).toMatchObject({
       message: expect.stringContaining("cancel the shipment before cancelling the receipt"),
     });
-    yield* despatch.cancelDespatch({ despatchNo: bol.despatchNo, reason: "ZZ never left" });
+    yield* rpc.cancelDespatch({ despatchNo: bol.despatchNo, reason: "ZZ never left" });
 
-    const [issue] = yield* jobs.issueMaterial({ woNo, palletId, quantity: 50 });
+    const [issue] = yield* rpc.issueMaterial({ woNo, palletId, quantity: 50 });
     expect((yield* cancel.pipe(Effect.flip)) as { message: string }).toMatchObject({
       message: expect.stringContaining(`has been issued to job ${woNo}`),
     });
-    yield* jobs.reverseMaterialIssue({ issueId: issue!.id });
+    yield* rpc.reverseMaterialIssue({ issueId: issue!.id });
 
     expect((yield* cancel).cancelledAt).not.toBeNull();
   });

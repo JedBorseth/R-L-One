@@ -1,8 +1,7 @@
 import { expect } from "@effect/vitest";
 import { businessDate, type IsoDate, type JobStep } from "@rl-one/domain";
 import * as Effect from "effect/Effect";
-import * as SqlClient from "effect/sql/SqlClient";
-import { fixtures, rpc, suite, zz } from "./support.ts";
+import { fixtures, rpc, sql, suite, zz } from "./support.ts";
 
 /**
  * Which step of a job is the current one and which wait (docs/departures.md, "Current
@@ -17,7 +16,6 @@ type Piece = "outer" | "inner";
 /** A stock job for 1000 over a machine per step, every step planned for today. */
 const newJob = (pieces: ReadonlyArray<Piece>) =>
   Effect.gen(function* () {
-    const sql = yield* SqlClient.SqlClient;
     const customerCode = yield* fixtures.customer();
     const machines: Array<string> = [];
     for (const _ of pieces) machines.push(yield* fixtures.machine());
@@ -45,18 +43,7 @@ const newJob = (pieces: ReadonlyArray<Piece>) =>
       rpc
         .getWorksOrder({ woNo })
         .pipe(Effect.map((job) => job.operations.map((o) => text(o.step))));
-    return {
-      sql,
-      production: rpc,
-      floor: rpc,
-      outwork: rpc,
-      woNo,
-      machines,
-      op,
-      book,
-      operatorCode,
-      steps,
-    };
+    return { woNo, machines, op, book, operatorCode, steps };
   }).pipe(Effect.orDie);
 
 const text = (step: JobStep | undefined) =>
@@ -66,74 +53,68 @@ const text = (step: JobStep | undefined) =>
 
 suite("current and later steps", (it) => {
   it("the first step not complete is current; completing and reopening moves it", function* () {
-    const { production, op, steps, woNo, machines } = yield* newJob(["outer", "outer", "outer"]);
-    const job = yield* production.getWorksOrder({ woNo });
+    const { op, steps, woNo, machines } = yield* newJob(["outer", "outer", "outer"]);
+    const job = yield* rpc.getWorksOrder({ woNo });
     expect(job.operations.map((o) => o.step)).toEqual([
       { no: 1, of: 3, state: "current", waitsFor: null },
       { no: 2, of: 3, state: "later", waitsFor: { no: 1, machineCode: machines[0] } },
       { no: 3, of: 3, state: "later", waitsFor: { no: 2, machineCode: machines[1] } },
     ]);
 
-    yield* production.completeOperation({ operationId: op(1) });
+    yield* rpc.completeOperation({ operationId: op(1) });
     expect(yield* steps()).toEqual(["1 done", "2 current", "3 later after 2"]);
-    yield* production.completeOperation({ operationId: op(1), complete: false });
+    yield* rpc.completeOperation({ operationId: op(1), complete: false });
     expect(yield* steps()).toEqual(["1 current", "2 later after 1", "3 later after 2"]);
 
     // A step ticked out of turn does not make the job skip the one before it.
-    yield* production.completeOperation({ operationId: op(2) });
+    yield* rpc.completeOperation({ operationId: op(2) });
     expect(yield* steps()).toEqual(["1 current", "2 done", "3 later after 1"]);
-    yield* production.completeOperation({ operationId: op(1) });
+    yield* rpc.completeOperation({ operationId: op(1) });
     expect(yield* steps()).toEqual(["1 done", "2 done", "3 current"]);
 
     // The last step completes the job; reopening the job brings its last step back.
-    yield* production.completeOperation({ operationId: op(3) });
+    yield* rpc.completeOperation({ operationId: op(3) });
     expect(yield* steps()).toEqual(["1 done", "2 done", "3 done"]);
-    yield* production.reopenWorksOrder({ woNo });
+    yield* rpc.reopenWorksOrder({ woNo });
     expect(yield* steps()).toEqual(["1 done", "2 done", "3 current"]);
   });
 
   it("the board, the drawer, the machine's jobs and the tablet say the same", function* () {
-    const { production, floor, op, woNo, machines } = yield* newJob(["outer", "outer"]);
+    const { op, woNo, machines } = yield* newJob(["outer", "outer"]);
     const second = { machineCode: machines[1]! };
     const seen = Effect.gen(function* () {
       const mine = <A extends { woNo: number; step?: JobStep }>(rows: ReadonlyArray<A>) =>
         rows.filter((r) => r.woNo === woNo).map((r) => text(r.step));
-      const schedule = yield* production.machineSchedule({ ...second, from: today, to: today });
-      const whatIf = yield* production.planWhatIf({
+      const schedule = yield* rpc.machineSchedule({ ...second, from: today, to: today });
+      const whatIf = yield* rpc.planWhatIf({
         from: today,
         to: today,
         moves: [{ operationId: op(1), plannedOn: null }],
       });
       return [
         mine(schedule.operations),
-        mine(yield* production.machineJobs({ ...second, through: today })),
-        mine((yield* floor.floorMachine(second)).jobs),
-        [text((yield* floor.floorJob({ ...second, woNo })).step)],
+        mine(yield* rpc.machineJobs({ ...second, through: today })),
+        mine((yield* rpc.floorMachine(second)).jobs),
+        [text((yield* rpc.floorJob({ ...second, woNo })).step)],
         // Moving the first step does not finish it.
         mine(whatIf.schedule.operations.filter((o) => o.machineCode === machines[1])),
       ];
     });
     expect(yield* seen).toEqual(Array(5).fill(["2 later after 1"]));
-    yield* production.unplanOperation({ operationId: op(1) });
-    const drawer = yield* production.unplannedOperations();
+    yield* rpc.unplanOperation({ operationId: op(1) });
+    const drawer = yield* rpc.unplannedOperations();
     expect(drawer.filter((o) => o.woNo === woNo).map((o) => text(o.step))).toEqual(["1 current"]);
 
-    yield* production.planOperation({ operationId: op(1), plannedOn: today, pushLater: false });
-    yield* production.completeOperation({ operationId: op(1) });
+    yield* rpc.planOperation({ operationId: op(1), plannedOn: today, pushLater: false });
+    yield* rpc.completeOperation({ operationId: op(1) });
     // The what-if cannot move a finished step, so it is left out here.
-    const schedule = yield* production.machineSchedule({ ...second, from: today, to: today });
+    const schedule = yield* rpc.machineSchedule({ ...second, from: today, to: today });
     expect(schedule.operations.map((o) => text(o.step))).toEqual(["2 current"]);
-    expect((yield* floor.floorMachine(second)).jobs.map((j) => text(j.step))).toEqual([
-      "2 current",
-    ]);
+    expect((yield* rpc.floorMachine(second)).jobs.map((j) => text(j.step))).toEqual(["2 current"]);
   });
 
   it("a step started before the one ahead of it is done is in progress, not waiting", function* () {
-    const { floor, machines, op, book, operatorCode, steps, production } = yield* newJob([
-      "outer",
-      "outer",
-      "outer",
-    ]);
+    const { machines, op, book, operatorCode, steps } = yield* newJob(["outer", "outer", "outer"]);
     yield* book(1, 400);
     // Started, and still the one to run.
     expect(yield* steps()).toEqual(["1 current", "2 later after 1", "3 later after 2"]);
@@ -141,56 +122,50 @@ suite("current and later steps", (it) => {
     expect(yield* steps()).toEqual(["1 current", "2 started after 1", "3 later after 2"]);
 
     // A timer counts before anything is booked, running or stopped for now.
-    const timer = yield* floor.startTimer({
+    const timer = yield* rpc.startTimer({
       machineCode: machines[2]!,
       operationId: op(3),
       kind: "setup",
       operatorCode,
     });
     expect((yield* steps())[2]).toBe("3 started after 2");
-    yield* floor.discardTimer({ timerId: timer.id });
+    yield* rpc.discardTimer({ timerId: timer.id });
     expect((yield* steps())[2]).toBe("3 later after 2");
 
-    yield* production.completeOperation({ operationId: op(1) });
+    yield* rpc.completeOperation({ operationId: op(1) });
     expect(yield* steps()).toEqual(["1 done", "2 current", "3 later after 2"]);
   });
 
   it("booking all of a step moves the job on, and a correction moves it back", function* () {
-    const { production, book, steps, woNo, machines } = yield* newJob(["outer", "outer"]);
-    const next = () =>
-      production.getWorksOrder({ woNo }).pipe(Effect.map((j) => j.nextMachineCode));
+    const { book, steps, woNo, machines } = yield* newJob(["outer", "outer"]);
+    const next = () => rpc.getWorksOrder({ woNo }).pipe(Effect.map((j) => j.nextMachineCode));
     const booking = yield* book(1, 1000);
     // Not ticked complete, but there is nothing left to wait for.
     expect(yield* steps()).toEqual(["1 done", "2 current"]);
     expect(yield* next()).toBe(machines[1]);
-    yield* production.correctBooking({ bookingId: booking.id, goodQty: -200 });
+    yield* rpc.correctBooking({ bookingId: booking.id, goodQty: -200 });
     expect(yield* steps()).toEqual(["1 current", "2 later after 1"]);
     expect(yield* next()).toBe(machines[0]);
   });
 
   it("scrap counts towards all of a step, but a step of only scrap is not done", function* () {
-    const { production, op, operatorCode, steps } = yield* newJob(["outer", "outer"]);
+    const { op, operatorCode, steps } = yield* newJob(["outer", "outer"]);
     const book = (goodQty: number, scrapQty: number) =>
-      production.bookProduction({ operationId: op(1), goodQty, scrapQty, operatorCode });
+      rpc.bookProduction({ operationId: op(1), goodQty, scrapQty, operatorCode });
     yield* book(0, 20);
     yield* book(980, 0);
     expect(yield* steps()).toEqual(["1 done", "2 current"]);
   });
 
   it("a job of only scrap still waits", function* () {
-    const { production, op, operatorCode, steps } = yield* newJob(["outer", "outer"]);
-    yield* production.bookProduction({
-      operationId: op(1),
-      goodQty: 0,
-      scrapQty: 1000,
-      operatorCode,
-    });
+    const { op, operatorCode, steps } = yield* newJob(["outer", "outer"]);
+    yield* rpc.bookProduction({ operationId: op(1), goodQty: 0, scrapQty: 1000, operatorCode });
     expect(yield* steps()).toEqual(["1 current", "2 later after 1"]);
   });
 
   it("a job of one step is current, and steps are counted again as they change", function* () {
-    const { production, steps, woNo } = yield* newJob(["outer"]);
-    const job = yield* production.getWorksOrder({ woNo });
+    const { steps, woNo } = yield* newJob(["outer"]);
+    const job = yield* rpc.getWorksOrder({ woNo });
     expect(job.operations[0]!.step).toEqual({
       no: 1,
       of: 1,
@@ -198,23 +173,23 @@ suite("current and later steps", (it) => {
       waitsFor: null,
     });
     // A step added in front of it, then taken out again.
-    const extra = yield* production.addJobOperation({
+    const extra = yield* rpc.addJobOperation({
       woNo,
       seq: 5,
       machineCode: yield* fixtures.machine(),
     });
     expect(yield* steps()).toEqual(["1 current", "2 later after 1"]);
-    yield* production.deleteJobOperation({ operationId: extra.id });
+    yield* rpc.deleteJobOperation({ operationId: extra.id });
     expect(yield* steps()).toEqual(["1 current"]);
   });
 
   it("a step a supplier does is waited for like any other", function* () {
-    const { production, op, woNo } = yield* newJob(["outer", "outer"]);
-    yield* production.updateJobOperation({
+    const { op, woNo } = yield* newJob(["outer", "outer"]);
+    yield* rpc.updateJobOperation({
       operationId: op(1),
       outsideProcessCode: yield* fixtures.referenceCode("outside_process", zz("XP")),
     });
-    const job = yield* production.getWorksOrder({ woNo });
+    const job = yield* rpc.getWorksOrder({ woNo });
     expect(job.operations[1]!.step).toEqual({
       no: 2,
       of: 2,
@@ -225,7 +200,7 @@ suite("current and later steps", (it) => {
 
   it("a laminated box's sleeve and outer run side by side until they meet", function* () {
     // As a laminated quote routes it: the outer, the sleeve, then the laminator.
-    const { production, op, steps } = yield* newJob(["outer", "outer", "inner", "inner", "outer"]);
+    const { op, steps } = yield* newJob(["outer", "outer", "inner", "inner", "outer"]);
     expect(yield* steps()).toEqual([
       "1 current",
       "2 later after 1",
@@ -233,12 +208,12 @@ suite("current and later steps", (it) => {
       "4 later after 3",
       "5 later after 4",
     ]);
-    yield* production.completeOperation({ operationId: op(3) });
-    yield* production.completeOperation({ operationId: op(4) });
+    yield* rpc.completeOperation({ operationId: op(3) });
+    yield* rpc.completeOperation({ operationId: op(4) });
     // The sleeve is made; the laminator still waits for the outer.
     expect((yield* steps())[4]).toBe("5 later after 2");
-    yield* production.completeOperation({ operationId: op(1) });
-    yield* production.completeOperation({ operationId: op(2) });
+    yield* rpc.completeOperation({ operationId: op(1) });
+    yield* rpc.completeOperation({ operationId: op(2) });
     expect((yield* steps())[4]).toBe("5 current");
   });
 });

@@ -1,9 +1,8 @@
 import { expect } from "@effect/vitest";
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
-import * as SqlClient from "effect/sql/SqlClient";
 import { Sequences, StockLedger } from "../src/shared/index.ts";
-import { asRoles, day, decodeIds, fixtures, refusedAs, rpc, suite, zz } from "./support.ts";
+import { asRoles, day, decodeIds, fixtures, refusedAs, rpc, sql, suite, zz } from "./support.ts";
 
 /**
  * Outwork (go-live questionnaire P9): a route step, or a whole order line, done by a supplier
@@ -21,7 +20,6 @@ const decodePallets = Schema.decodeUnknownEffect(
 /** A 1000-off job over two machines (m1, then m2), from an order line unless `order: false`. */
 const newJob = (options: { job?: boolean } = {}) =>
   Effect.gen(function* () {
-    const sql = yield* SqlClient.SqlClient;
     const customerCode = yield* fixtures.customer();
     const supplierCode = yield* fixtures.supplier();
     const m1 = yield* fixtures.machine();
@@ -60,10 +58,6 @@ const newJob = (options: { job?: boolean } = {}) =>
       Effect.map((rows) => rows[0]!.status),
     );
     return {
-      sql,
-      production: rpc,
-      purchasing: rpc,
-      outwork: rpc,
       customerCode,
       supplierCode,
       m1,
@@ -82,9 +76,9 @@ const newJob = (options: { job?: boolean } = {}) =>
 suite("outwork", (it) => {
   it("an edited outwork line still covers its step, and is costed in local currency", function* () {
     const t = yield* newJob();
-    yield* t.sql`UPDATE suppliers SET currency_code = 'USD' WHERE code = ${t.supplierCode}`;
+    yield* sql`UPDATE suppliers SET currency_code = 'USD' WHERE code = ${t.supplierCode}`;
     const step = yield* t.opId(t.m1);
-    const po = yield* t.outwork.raiseOutworkOrder({
+    const po = yield* rpc.raiseOutworkOrder({
       operationId: step,
       outsideProcessCode: "PRINT",
       supplierCode: t.supplierCode,
@@ -93,27 +87,25 @@ suite("outwork", (it) => {
       dueOn: day("2033-03-10"),
     });
     const id = po.lines[0]!.id;
-    yield* t.purchasing.updatePurchaseOrder({ poNo: po.poNo, exchangeRate: 1.5 });
+    yield* rpc.updatePurchaseOrder({ poNo: po.poNo, exchangeRate: 1.5 });
 
     // Two lots at 100 for the lot of them, instead of a thousand pieces.
-    yield* t.purchasing.updatePurchaseOrderLine({
+    yield* rpc.updatePurchaseOrderLine({
       id,
       quantity: 2,
       unitCode: "LOT",
       price: 100,
     });
-    yield* t.purchasing.receiveGoods({
+    yield* rpc.receiveGoods({
       poNo: po.poNo,
       lines: [{ poLineId: id, quantity: 1 }],
     });
     const half = yield* t.job;
     expect(half.operations[0]).toMatchObject({ bookedQty: 500, completedAt: null });
     expect(half.costs).toMatchObject({ outwork: 75 });
-    yield* t.purchasing
-      .updatePurchaseOrderLine({ id, unitCode: "EAC" })
-      .pipe(refusedAs("ValidationFailed"));
+    yield* rpc.updatePurchaseOrderLine({ id, unitCode: "EAC" }).pipe(refusedAs("ValidationFailed"));
 
-    yield* t.purchasing.receiveGoods({
+    yield* rpc.receiveGoods({
       poNo: po.poNo,
       lines: [{ poLineId: id, quantity: 1 }],
     });
@@ -131,22 +123,22 @@ suite("outwork", (it) => {
       price: 30,
       ...(worksOrderNo === undefined ? {} : { worksOrderNo }),
     });
-    const po = yield* t.purchasing.createPurchaseOrder({
+    const po = yield* rpc.createPurchaseOrder({
       type: "sundry",
       supplierCode: t.supplierCode,
       lines: [line("ZZ corner posts", t.woNo), line("ZZ floor paint")],
     });
     expect(po.lines.map((l) => l.worksOrderNo)).toEqual([t.woNo, null]);
     // It is none of the job's board, on its sheet or in what it waits for.
-    const sheet = yield* t.production.getJobSheet({ woNo: t.woNo });
+    const sheet = yield* rpc.getJobSheet({ woNo: t.woNo });
     expect(sheet.boardOrders).toEqual([]);
     expect(sheet.supplierOrders).toEqual([]);
-    expect(yield* t.outwork.listOutwork({ woNo: t.woNo })).toEqual([]);
+    expect(yield* rpc.listOutwork({ woNo: t.woNo })).toEqual([]);
     expect((yield* t.job).costs).toMatchObject({ outwork: 0 });
 
     // Half in costs half; the line for no job costs this one nothing.
     const receive = (quantity: number) =>
-      t.purchasing.receiveGoods({
+      rpc.receiveGoods({
         poNo: po.poNo,
         lines: po.lines.map((l) => ({ poLineId: l.id, quantity })),
       });
@@ -163,38 +155,38 @@ suite("outwork", (it) => {
 
   it("names a sundry's job on a PO the supplier already has, and nothing else on it", function* () {
     const t = yield* newJob();
-    const po = yield* t.purchasing.createPurchaseOrder({
+    const po = yield* rpc.createPurchaseOrder({
       type: "sundry",
       supplierCode: t.supplierCode,
       lines: [{ description: "ZZ courier", quantity: 1, price: 40 }],
     });
     const id = po.lines[0]!.id;
-    yield* t.purchasing.setPurchaseOrderCharges({
+    yield* rpc.setPurchaseOrderCharges({
       poNo: po.poNo,
       charges: [{ description: "ZZ fuel", value: 6 }],
     });
-    yield* t.purchasing.recordPurchaseOrderSent({ poNo: po.poNo, method: "email" });
+    yield* rpc.recordPurchaseOrderSent({ poNo: po.poNo, method: "email" });
     // Received and complete before anyone thought of the job.
-    yield* t.purchasing.receiveGoods({ poNo: po.poNo, lines: [{ poLineId: id, quantity: 1 }] });
-    const named = yield* t.purchasing.updatePurchaseOrderLine({ id, worksOrderNo: t.woNo });
+    yield* rpc.receiveGoods({ poNo: po.poNo, lines: [{ poLineId: id, quantity: 1 }] });
+    const named = yield* rpc.updatePurchaseOrderLine({ id, worksOrderNo: t.woNo });
     expect(named).toMatchObject({ worksOrderNo: t.woNo, status: "complete" });
     // The PO's charge follows the job, on its own line of the cost.
     expect((yield* t.job).costs).toMatchObject({ outwork: 40, landed: 6 });
-    expect((yield* t.purchasing.getPurchaseOrder({ poNo: po.poNo })).printedAt).not.toBeNull();
+    expect((yield* rpc.getPurchaseOrder({ poNo: po.poNo })).printedAt).not.toBeNull();
 
     // What the supplier has a copy of still needs the PO unlocked, sent with a job or not.
-    yield* t.purchasing
+    yield* rpc
       .updatePurchaseOrderLine({ id, worksOrderNo: null, price: 45 })
       .pipe(refusedAs("InvalidState", "unlock it"));
     expect((yield* t.job).costs).toMatchObject({ outwork: 40 });
-    yield* t.purchasing.updatePurchaseOrderLine({ id, worksOrderNo: null });
+    yield* rpc.updatePurchaseOrderLine({ id, worksOrderNo: null });
     expect((yield* t.job).costs).toMatchObject({ outwork: 0, landed: 0 });
   });
 
   it("refuses to buy a sundry for a cancelled job", function* () {
     const t = yield* newJob();
-    yield* t.production.cancelWorksOrder({ woNo: t.woNo });
-    yield* t.purchasing
+    yield* rpc.cancelWorksOrder({ woNo: t.woNo });
+    yield* rpc
       .createPurchaseOrder({
         type: "sundry",
         supplierCode: t.supplierCode,
@@ -206,25 +198,25 @@ suite("outwork", (it) => {
   it("keeps a sundry's cost with its job when jobs are split and merged", function* () {
     const t = yield* newJob();
     const cost = (woNo: number) =>
-      t.production.getWorksOrder({ woNo }).pipe(Effect.map((j) => j.costs?.outwork));
+      rpc.getWorksOrder({ woNo }).pipe(Effect.map((j) => j.costs?.outwork));
     const buyFor = (worksOrderNo: number, price: number) =>
       Effect.gen(function* () {
-        const po = yield* t.purchasing.createPurchaseOrder({
+        const po = yield* rpc.createPurchaseOrder({
           type: "sundry",
           supplierCode: t.supplierCode,
           lines: [{ description: "ZZ labels", quantity: 1, price, worksOrderNo }],
         });
-        yield* t.purchasing.receiveGoods({
+        yield* rpc.receiveGoods({
           poNo: po.poNo,
           lines: [{ poLineId: po.lines[0]!.id, quantity: 1 }],
         });
       });
     yield* buyFor(t.woNo, 10);
     // Bought for the job, it does not stand in the way of a split as its board would.
-    const second = yield* t.production.splitWorksOrder({ woNo: t.woNo, quantity: 400 });
+    const second = yield* rpc.splitWorksOrder({ woNo: t.woNo, quantity: 400 });
     yield* buyFor(second.woNo, 25);
     expect([yield* cost(t.woNo), yield* cost(second.woNo)]).toEqual([10, 25]);
-    yield* t.production.mergeWorksOrders({ woNo: t.woNo, otherWoNos: [second.woNo] });
+    yield* rpc.mergeWorksOrders({ woNo: t.woNo, otherWoNos: [second.woNo] });
     expect(yield* cost(t.woNo)).toBe(35);
   });
 
@@ -233,11 +225,7 @@ suite("outwork", (it) => {
     const process = zz("LAM");
     yield* fixtures.referenceCode("outside_process", process);
     // No machine of ours does it, so it stands on the one before it, with no operation of ours.
-    const step = yield* t.production.addJobOperation({
-      woNo: t.woNo,
-      seq: 25,
-      outsideProcessCode: process,
-    });
+    const step = yield* rpc.addJobOperation({ woNo: t.woNo, seq: 25, outsideProcessCode: process });
     expect(step).toMatchObject({
       outsideProcessCode: process,
       machineCode: t.m1,
@@ -245,12 +233,10 @@ suite("outwork", (it) => {
       plannedOn: null,
     });
     // A step of our own still says where it runs.
-    yield* t.production
-      .addJobOperation({ woNo: t.woNo, seq: 26 })
-      .pipe(refusedAs("ValidationFailed"));
+    yield* rpc.addJobOperation({ woNo: t.woNo, seq: 26 }).pipe(refusedAs("ValidationFailed"));
 
     // 500 sheets make the job's 1000: the line says it is sheets, and all of it still covers.
-    const po = yield* t.outwork.raiseOutworkOrder({
+    const po = yield* rpc.raiseOutworkOrder({
       operationId: step.id,
       supplierCode: t.supplierCode,
       quantity: 500,
@@ -260,7 +246,7 @@ suite("outwork", (it) => {
     });
     expect(po.lines[0]).toMatchObject({ quantity: 500, inSheets: true });
     expect(po.lines[0]!.description).toContain("(sheets");
-    yield* t.purchasing.receiveGoods({
+    yield* rpc.receiveGoods({
       poNo: po.poNo,
       lines: [{ poLineId: po.lines[0]!.id, quantity: 500 }],
     });
@@ -278,7 +264,7 @@ suite("outwork", (it) => {
     yield* fixtures.referenceCode("operation_code", lone, { outsideProcess: true });
 
     // A new step with the operation names the outside process of the same code.
-    const added = yield* t.production.addJobOperation({
+    const added = yield* rpc.addJobOperation({
       woNo: t.woNo,
       seq: 40,
       machineCode: t.m2,
@@ -287,20 +273,17 @@ suite("outwork", (it) => {
     expect(added).toMatchObject({ outsideProcessCode: code, plannedOn: null });
 
     // With no outside process to name, the step is refused rather than run in-house.
-    const refused = yield* t.production
+    const refused = yield* rpc
       .addJobOperation({ woNo: t.woNo, seq: 50, machineCode: t.m2, operationCode: lone })
       .pipe(refusedAs("ValidationFailed"));
     expect(refused).toHaveProperty("message", expect.stringContaining("done by a supplier"));
 
     // Changing a step to the operation sends it out; it cannot be brought back in-house.
     const step = yield* t.opId(t.m1);
-    yield* t.production.planOperation({ operationId: step, plannedOn: day("2033-03-02") });
-    const changed = yield* t.production.updateJobOperation({
-      operationId: step,
-      operationCode: code,
-    });
+    yield* rpc.planOperation({ operationId: step, plannedOn: day("2033-03-02") });
+    const changed = yield* rpc.updateJobOperation({ operationId: step, operationCode: code });
     expect(changed).toMatchObject({ outsideProcessCode: code, plannedOn: null });
-    yield* t.production
+    yield* rpc
       .updateJobOperation({ operationId: step, outsideProcessCode: null })
       .pipe(refusedAs("ValidationFailed"));
   });
@@ -308,10 +291,10 @@ suite("outwork", (it) => {
   it("raises a PO for one step, sends it out and completes the step when it is back", function* () {
     const t = yield* newJob();
     const step = yield* t.opId(t.m1);
-    yield* t.production.planOperation({ operationId: step, plannedOn: day("2033-03-02") });
+    yield* rpc.planOperation({ operationId: step, plannedOn: day("2033-03-02") });
 
     // Nothing says what the supplier is to do.
-    yield* t.outwork
+    yield* rpc
       .raiseOutworkOrder({
         operationId: step,
         supplierCode: t.supplierCode,
@@ -322,7 +305,7 @@ suite("outwork", (it) => {
       .pipe(refusedAs("ValidationFailed"));
 
     // 500 sheets, two boxes a sheet.
-    const po = yield* t.outwork.raiseOutworkOrder({
+    const po = yield* rpc.raiseOutworkOrder({
       operationId: step,
       outsideProcessCode: "PRINT",
       supplierCode: t.supplierCode,
@@ -341,7 +324,7 @@ suite("outwork", (it) => {
     });
     expect(poLine.description).toMatch(/^Print/i);
     // Supplier pallet labels name the PO.
-    const sheet = yield* t.production.getJobSheet({ woNo: t.woNo });
+    const sheet = yield* rpc.getJobSheet({ woNo: t.woNo });
     expect(sheet.supplierOrders).toEqual([
       expect.objectContaining({
         poNo: po.poNo,
@@ -358,18 +341,18 @@ suite("outwork", (it) => {
       estimatedHours: 0,
     });
     expect(out.nextMachineCode).toBe("outwork");
-    const unplanned = yield* t.production.unplannedOperations();
+    const unplanned = yield* rpc.unplannedOperations();
     const mine = unplanned.filter((o) => o.woNo === t.woNo);
     expect(mine.map((o) => [o.machineCode, o.previousMachineCode, o.previousPlannedOn])).toEqual([
       [t.m2, "outwork", "2033-03-10"],
     ]);
     for (const refused of [
-      t.production.planOperation({ operationId: step, plannedOn: day("2033-03-02") }),
-      t.production.bookProduction({ operationId: step, goodQty: 10, operatorCode: t.operatorCode }),
-      t.production.updateJobOperation({ operationId: step, outsideProcessCode: null }),
-      t.production.deleteJobOperation({ operationId: step }),
-      t.production.cancelWorksOrder({ woNo: t.woNo }),
-      t.outwork.raiseOutworkOrder({
+      rpc.planOperation({ operationId: step, plannedOn: day("2033-03-02") }),
+      rpc.bookProduction({ operationId: step, goodQty: 10, operatorCode: t.operatorCode }),
+      rpc.updateJobOperation({ operationId: step, outsideProcessCode: null }),
+      rpc.deleteJobOperation({ operationId: step }),
+      rpc.cancelWorksOrder({ woNo: t.woNo }),
+      rpc.raiseOutworkOrder({
         operationId: step,
         supplierCode: t.supplierCode,
         quantity: 500,
@@ -384,24 +367,24 @@ suite("outwork", (it) => {
 
     // Sent out in two lots, one corrected; a retry records nothing twice.
     const key = `send-${zz()}`;
-    const first = yield* t.outwork.recordOutworkSend({
+    const first = yield* rpc.recordOutworkSend({
       poLineId: poLine.id,
       quantity: 300,
       sentOn: day("2033-03-03"),
       idempotencyKey: key,
     });
-    const again = yield* t.outwork.recordOutworkSend({
+    const again = yield* rpc.recordOutworkSend({
       poLineId: poLine.id,
       quantity: 300,
       idempotencyKey: key,
     });
     expect(again.id).toBe(first.id);
-    yield* t.outwork.recordOutworkSend({ poLineId: poLine.id, quantity: 210 });
-    yield* t.outwork.recordOutworkSend({ poLineId: poLine.id, quantity: -10 });
-    yield* t.outwork
+    yield* rpc.recordOutworkSend({ poLineId: poLine.id, quantity: 210 });
+    yield* rpc.recordOutworkSend({ poLineId: poLine.id, quantity: -10 });
+    yield* rpc
       .recordOutworkSend({ poLineId: poLine.id, quantity: -501 })
       .pipe(refusedAs("ValidationFailed"));
-    const [item] = yield* t.outwork.listOutwork({ woNo: t.woNo });
+    const [item] = yield* rpc.listOutwork({ woNo: t.woNo });
     expect(item).toMatchObject({
       kind: "step",
       status: "out",
@@ -415,14 +398,11 @@ suite("outwork", (it) => {
     expect((yield* t.job).status).toBe("in_progress");
 
     // Back in two deliveries; the second brings 10 damaged sheets.
-    yield* t.purchasing.receiveGoods({
-      poNo: po.poNo,
-      lines: [{ poLineId: poLine.id, quantity: 200 }],
-    });
+    yield* rpc.receiveGoods({ poNo: po.poNo, lines: [{ poLineId: poLine.id, quantity: 200 }] });
     const partBack = yield* t.job;
     expect(partBack.operations[0]).toMatchObject({ bookedQty: 400, completedAt: null });
-    expect((yield* t.outwork.listOutwork({ woNo: t.woNo }))[0]!.status).toBe("part_back");
-    yield* t.purchasing.receiveGoods({
+    expect((yield* rpc.listOutwork({ woNo: t.woNo }))[0]!.status).toBe("part_back");
+    yield* rpc.receiveGoods({
       poNo: po.poNo,
       lines: [{ poLineId: poLine.id, quantity: 300, damagedQty: 10, damageNote: "Wet" }],
     });
@@ -434,13 +414,11 @@ suite("outwork", (it) => {
     expect(back.nextMachineCode).toBe(t.m2);
     expect(back.costs).toMatchObject({ material: 0, labour: 0, outwork: 100 });
     expect(back.bookings).toEqual([]);
-    expect(yield* t.outwork.listOutwork({ woNo: t.woNo, openOnly: true })).toEqual([]);
+    expect(yield* rpc.listOutwork({ woNo: t.woNo, openOnly: true })).toEqual([]);
 
-    const hidden = yield* t.production
-      .getWorksOrder({ woNo: t.woNo })
-      .pipe(asRoles(["production"]));
+    const hidden = yield* rpc.getWorksOrder({ woNo: t.woNo }).pipe(asRoles(["production"]));
     expect(hidden.costs).toBeNull();
-    yield* t.outwork
+    yield* rpc
       .raiseOutworkOrder({
         operationId: step,
         supplierCode: t.supplierCode,
@@ -454,10 +432,10 @@ suite("outwork", (it) => {
   it("lists a step waiting for a PO, and completes the job when the last step is back", function* () {
     const t = yield* newJob();
     const step = yield* t.opId(t.m2);
-    yield* t.production.updateJobOperation({ operationId: step, outsideProcessCode: "GLUE" });
-    expect(
-      (yield* t.outwork.listOutwork({ orderNo: t.orderNo })).map((i) => [i.status, i.seq]),
-    ).toEqual([["to_order", 30]]);
+    yield* rpc.updateJobOperation({ operationId: step, outsideProcessCode: "GLUE" });
+    expect((yield* rpc.listOutwork({ orderNo: t.orderNo })).map((i) => [i.status, i.seq])).toEqual([
+      ["to_order", 30],
+    ]);
 
     // Priced as one lot: the line of 1 covers all 1000.
     const raise = {
@@ -468,21 +446,18 @@ suite("outwork", (it) => {
       price: 250,
       dueOn: day("2033-03-20"),
     };
-    const cancelled = yield* t.outwork.raiseOutworkOrder(raise);
-    yield* t.purchasing.cancelPurchaseOrderLine({ id: cancelled.lines[0]!.id });
-    expect((yield* t.outwork.listOutwork({ woNo: t.woNo }))[0]!.status).toBe("to_order");
+    const cancelled = yield* rpc.raiseOutworkOrder(raise);
+    yield* rpc.cancelPurchaseOrderLine({ id: cancelled.lines[0]!.id });
+    expect((yield* rpc.listOutwork({ woNo: t.woNo }))[0]!.status).toBe("to_order");
 
-    const po = yield* t.outwork.raiseOutworkOrder(raise);
-    yield* t.production.bookProduction({
+    const po = yield* rpc.raiseOutworkOrder(raise);
+    yield* rpc.bookProduction({
       operationId: yield* t.opId(t.m1),
       goodQty: 1000,
       runHours: 1,
       operatorCode: t.operatorCode,
     });
-    yield* t.purchasing.receiveGoods({
-      poNo: po.poNo,
-      lines: [{ poLineId: po.lines[0]!.id, quantity: 1 }],
-    });
+    yield* rpc.receiveGoods({ poNo: po.poNo, lines: [{ poLineId: po.lines[0]!.id, quantity: 1 }] });
     const done = yield* t.job;
     expect(done.operations[1]).toMatchObject({ bookedQty: 1000 });
     expect(done.status).toBe("complete");
@@ -493,8 +468,8 @@ suite("outwork", (it) => {
   it("buys an order line whole, off the plan, and into stock for it", function* () {
     const t = yield* newJob();
     const step = yield* t.opId(t.m1);
-    yield* t.production.planOperation({ operationId: step, plannedOn: day("2033-03-02") });
-    const po = yield* t.outwork.raiseLineOrder({
+    yield* rpc.planOperation({ operationId: step, plannedOn: day("2033-03-02") });
+    const po = yield* rpc.raiseLineOrder({
       salesOrderLineId: t.lineId,
       supplierCode: t.supplierCode,
       quantity: 1000,
@@ -509,7 +484,7 @@ suite("outwork", (it) => {
       worksOrderNo: t.woNo,
     });
 
-    yield* t.outwork
+    yield* rpc
       .raiseLineOrder({
         salesOrderLineId: t.lineId,
         supplierCode: t.supplierCode,
@@ -518,19 +493,17 @@ suite("outwork", (it) => {
         dueOn: day("2033-03-15"),
       })
       .pipe(refusedAs("InvalidState"));
-    expect((yield* t.production.unplannedOperations()).filter((o) => o.woNo === t.woNo)).toEqual(
-      [],
-    );
-    const schedule = yield* t.production.machineSchedule({
+    expect((yield* rpc.unplannedOperations()).filter((o) => o.woNo === t.woNo)).toEqual([]);
+    const schedule = yield* rpc.machineSchedule({
       machineCode: t.m1,
       from: day("2033-03-01"),
       to: day("2033-03-07"),
     });
     expect(JSON.stringify(schedule)).not.toContain(String(t.woNo));
-    yield* t.production
+    yield* rpc
       .bookProduction({ operationId: step, goodQty: 5, operatorCode: t.operatorCode })
       .pipe(refusedAs("InvalidState"));
-    const [item] = yield* t.outwork.listOutwork({ orderNo: t.orderNo, openOnly: true });
+    const [item] = yield* rpc.listOutwork({ orderNo: t.orderNo, openOnly: true });
     expect(item).toMatchObject({
       kind: "whole_item",
       status: "ordered",
@@ -539,11 +512,11 @@ suite("outwork", (it) => {
       operationId: null,
     });
 
-    yield* t.purchasing.receiveGoods({
+    yield* rpc.receiveGoods({
       poNo: po.poNo,
       lines: [{ poLineId: po.lines[0]!.id, quantity: 1000 }],
     });
-    const pallets = yield* t.sql`
+    const pallets = yield* sql`
       SELECT quantity::float8 AS quantity, works_order_no AS "woNo" FROM pallets
       WHERE part_id = ${t.partId}
     `.pipe(Effect.flatMap(decodePallets));
@@ -556,7 +529,7 @@ suite("outwork", (it) => {
 
   it("buys a line with no job, and refuses one whose job has started", function* () {
     const bought = yield* newJob({ job: false });
-    const po = yield* bought.outwork.raiseLineOrder({
+    const po = yield* rpc.raiseLineOrder({
       salesOrderLineId: bought.lineId,
       supplierCode: bought.supplierCode,
       quantity: 1000,
@@ -566,12 +539,12 @@ suite("outwork", (it) => {
     expect(po.lines[0]).toMatchObject({ worksOrderNo: null, salesOrderLineId: bought.lineId });
 
     const started = yield* newJob();
-    yield* started.production.bookProduction({
+    yield* rpc.bookProduction({
       operationId: yield* started.opId(started.m1),
       goodQty: 10,
       operatorCode: started.operatorCode,
     });
-    yield* started.outwork
+    yield* rpc
       .raiseLineOrder({
         salesOrderLineId: started.lineId,
         supplierCode: started.supplierCode,
@@ -584,11 +557,11 @@ suite("outwork", (it) => {
 
   it("carries an outside step from the item, and suggests days around it", function* () {
     const t = yield* newJob({ job: false });
-    yield* t.sql`
+    yield* sql`
       UPDATE spec_route_ops SET outside_process_code = 'PRINT'
       WHERE machine_code = ${t.m1}
     `;
-    const job = yield* t.production.createStockWorksOrder({
+    const job = yield* rpc.createStockWorksOrder({
       partId: t.partId,
       quantity: 1000,
       dueOn: day("2033-03-31"),
@@ -597,8 +570,8 @@ suite("outwork", (it) => {
     // The machine step is planned as the job is made; the outside one never is.
     expect(job.operations[0]!.plannedOn).toBeNull();
     expect(job.operations[1]!.plannedOn).not.toBeNull();
-    yield* t.sql`UPDATE job_operations SET planned_on = NULL WHERE wo_no = ${job.woNo}`;
-    const po = yield* t.outwork.raiseOutworkOrder({
+    yield* sql`UPDATE job_operations SET planned_on = NULL WHERE wo_no = ${job.woNo}`;
+    const po = yield* rpc.raiseOutworkOrder({
       operationId: job.operations[0]!.id,
       supplierCode: t.supplierCode,
       quantity: 1000,
@@ -606,17 +579,17 @@ suite("outwork", (it) => {
       dueOn: day("2033-04-05"),
     });
     // Due back after the job is due, so what follows can only be suggested after that.
-    const suggested = yield* t.production.planSuggestions({ woNo: job.woNo });
+    const suggested = yield* rpc.planSuggestions({ woNo: job.woNo });
     expect(suggested.map((s) => s.machineCode)).toEqual([t.m2]);
     expect(suggested[0]!.suggestedOn >= po.lines[0]!.dueOn!).toBe(true);
-    const sheet = yield* t.production.getJobSheet({ woNo: job.woNo });
+    const sheet = yield* rpc.getJobSheet({ woNo: job.woNo });
     expect(sheet.operations[0]!.outsideProcess).toMatch(/print/i);
   });
 
   it("orders outside work at what the item's quote priced it at, with its shipping", function* () {
     const t = yield* newJob();
     const step = yield* t.opId(t.m1);
-    yield* t.sql`UPDATE job_operations SET outside_process_code = 'PRINT' WHERE id = ${step}`;
+    yield* sql`UPDATE job_operations SET outside_process_code = 'PRINT' WHERE id = ${step}`;
     const work = [
       {
         process: "PRINT",
@@ -629,11 +602,11 @@ suite("outwork", (it) => {
         shipping: 150,
       },
     ];
-    yield* t.sql`
+    yield* sql`
       UPDATE spec_versions v SET outside_work = ${JSON.stringify(work)}::jsonb, colours = '{ZZ Red}'
       FROM parts p WHERE p.spec_version_id = v.id AND p.id = ${t.partId}
     `;
-    const listed = t.outwork
+    const listed = rpc
       .listOutwork({ woNo: t.woNo })
       .pipe(Effect.map((all) => all.find((o) => o.operationId === step)?.quoted));
     expect(yield* listed).toEqual({
@@ -651,7 +624,7 @@ suite("outwork", (it) => {
       shipping: null,
     });
 
-    const po = yield* t.outwork.raiseOutworkOrder({
+    const po = yield* rpc.raiseOutworkOrder({
       operationId: step,
       supplierCode: t.supplierCode,
       quantity: 1000,
@@ -678,14 +651,14 @@ suite("outwork", (it) => {
       unitCost: 0.5,
       reference: "test stock",
     });
-    const po = yield* t.outwork.raiseLineOrder({
+    const po = yield* rpc.raiseLineOrder({
       salesOrderLineId: t.lineId,
       supplierCode: t.supplierCode,
       quantity: 1000,
       price: 0.9,
       dueOn: day("2033-03-15"),
     });
-    yield* t.purchasing.receiveGoods({
+    yield* rpc.receiveGoods({
       poNo: po.poNo,
       lines: [{ poLineId: po.lines[0]!.id, quantity: 1000 }],
     });
@@ -693,7 +666,7 @@ suite("outwork", (it) => {
       customerCode: t.customerCode,
       lines: [{ salesOrderLineId: t.lineId, quantity: 1000 }],
     });
-    const left = yield* t.sql`
+    const left = yield* sql`
       SELECT id FROM pallets WHERE part_id = ${t.partId} AND quantity > 0
     `.pipe(Effect.flatMap(decodeIds));
     expect(left).toEqual([{ id: older }]);
@@ -701,7 +674,7 @@ suite("outwork", (it) => {
 
   it("books hand work by crew, costs it at the standard rate and reports it so", function* () {
     const t = yield* newJob();
-    yield* t.sql`UPDATE machines SET capabilities = '{assembler}' WHERE code = ${t.m2}`;
+    yield* sql`UPDATE machines SET capabilities = '{assembler}' WHERE code = ${t.m2}`;
     const hand = yield* t.opId(t.m2);
     const machine = yield* t.opId(t.m1);
     const { operatorCode } = t;
@@ -718,13 +691,13 @@ suite("outwork", (it) => {
         bookedAt: new Date(Date.now() + 2 * 86_400_000),
       },
     ]) {
-      yield* t.production.bookProduction(bad).pipe(refusedAs("ValidationFailed"));
+      yield* rpc.bookProduction(bad).pipe(refusedAs("ValidationFailed"));
     }
 
     // A year of its own, past as a booking's must be, so the reports see only these bookings.
     const year = 1980;
     const bookedAt = new Date(`${year}-03-12T18:00:00Z`);
-    yield* t.production.bookProduction({
+    yield* rpc.bookProduction({
       operationId: machine,
       goodQty: 500,
       setupHours: 0.5,
@@ -733,7 +706,7 @@ suite("outwork", (it) => {
       bookedAt,
     });
     // 500 at 1000 an hour is half an hour for each of 5 people.
-    const crew = yield* t.production.bookProduction({
+    const crew = yield* rpc.bookProduction({
       operationId: hand,
       goodQty: 500,
       crewSize: 5,
@@ -741,7 +714,7 @@ suite("outwork", (it) => {
       bookedAt,
     });
     expect(crew).toMatchObject({ crewSize: 5, operatorCode, stdLabourHours: 2.5, runHours: 0 });
-    const correction = yield* t.production.correctBooking({ bookingId: crew.id, goodQty: -100 });
+    const correction = yield* rpc.correctBooking({ bookingId: crew.id, goodQty: -100 });
     expect(correction).toMatchObject({ crewSize: 5, stdLabourHours: -0.5 });
     const job = yield* t.job;
     // Machine: 0.5 set-up + 0.5 x 2 running; crew: 2 hours; all at 80.

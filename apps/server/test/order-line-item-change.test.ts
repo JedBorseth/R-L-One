@@ -1,7 +1,6 @@
 import { expect } from "@effect/vitest";
 import { itemNumber } from "@rl-one/domain";
 import * as Effect from "effect/Effect";
-import * as SqlClient from "effect/sql/SqlClient";
 import { StockLedger } from "../src/shared/index.ts";
 import { day, fixtures, refusedAs, rpc, sql, suite, zz } from "./support.ts";
 
@@ -13,7 +12,6 @@ const rows = <A extends object>(query: Effect.Effect<ReadonlyArray<A>, unknown, 
  * the item was drawn wrong and the job sheet printed.
  */
 const ordered = Effect.gen(function* () {
-  const sql = yield* SqlClient.SqlClient;
   const customerCode = yield* fixtures.customer();
   const m1 = yield* fixtures.machine();
   const m2 = yield* fixtures.machine();
@@ -25,7 +23,7 @@ const ordered = Effect.gen(function* () {
   });
   const woNo = line.worksOrderNo!;
   yield* sql`UPDATE works_orders SET job_sheet_printed_at = now() WHERE wo_no = ${woNo}`;
-  return { sql, orders: rpc, production: rpc, customerCode, m1, m2, spec, order, line, woNo };
+  return { customerCode, m1, m2, spec, order, line, woNo };
 }).pipe(Effect.orDie);
 
 /**
@@ -122,12 +120,12 @@ const booked = (woNo: number) =>
 
 suite("changing an order line's item", (it) => {
   it("moves the line and its unstarted job to the corrected version", function* () {
-    const { sql, orders, production, spec, line, woNo } = yield* ordered;
+    const { spec, line, woNo } = yield* ordered;
     const before = yield* stepsOf(woNo);
     const versionId = yield* correctedVersion(spec.specId);
-    yield* production.setJobCadReady({ woNo, ready: true });
+    yield* rpc.setJobCadReady({ woNo, ready: true });
 
-    const changed = yield* orders.changeOrderLineItem({ lineId: line.id, specNo: spec.specNo });
+    const changed = yield* rpc.changeOrderLineItem({ lineId: line.id, specNo: spec.specNo });
     const to = itemNumber(spec.specNo, 2);
     expect(changed.line.partNo).toBe(to);
     expect(changed.line.versionNo).toBe(2);
@@ -145,11 +143,11 @@ suite("changing an order line's item", (it) => {
     const job = yield* jobRow(woNo);
     expect(job.partId).toBe(changed.line.partId);
     expect(job.printed).toBe(false);
-    const sheet = yield* production.getJobSheet({ woNo });
+    const sheet = yield* rpc.getJobSheet({ woNo });
     expect(sheet.length16ths).toBe(200);
     expect(sheet.versionNo).toBe(2);
     // The CAD marked ready was the old design's.
-    expect((yield* production.getWorksOrder({ woNo })).cadReady).toBeNull();
+    expect((yield* rpc.getWorksOrder({ woNo })).cadReady).toBeNull();
     // The same route: the steps stay as planned.
     expect(yield* stepsOf(woNo)).toEqual(before);
 
@@ -160,10 +158,10 @@ suite("changing an order line's item", (it) => {
   });
 
   it("replaces the job's steps when the corrected item has another route", function* () {
-    const { orders, spec, line, woNo } = yield* ordered;
+    const { spec, line, woNo } = yield* ordered;
     const m3 = yield* fixtures.machine();
     yield* correctedVersion(spec.specId, { machines: [m3] });
-    const changed = yield* orders.changeOrderLineItem({
+    const changed = yield* rpc.changeOrderLineItem({
       lineId: line.id,
       specNo: spec.specNo,
       versionNo: 2,
@@ -175,50 +173,50 @@ suite("changing an order line's item", (it) => {
   });
 
   it("says why an item can't be swapped and leaves the line as it was", function* () {
-    const { orders, customerCode, spec, line, woNo } = yield* ordered;
-    yield* orders
+    const { customerCode, spec, line, woNo } = yield* ordered;
+    yield* rpc
       .changeOrderLineItem({ lineId: line.id, specNo: spec.specNo })
       .pipe(refusedAs("ValidationFailed"));
 
     yield* correctedVersion(spec.specId, { status: "pending" });
-    yield* orders
+    yield* rpc
       .changeOrderLineItem({ lineId: line.id, specNo: spec.specNo })
       .pipe(refusedAs("InvalidState", "only an approved or live item can be ordered"));
 
     const otherCustomer = yield* fixtures.customer();
     const theirs = yield* fixtures.spec(otherCustomer);
-    yield* orders
+    yield* rpc
       .changeOrderLineItem({ lineId: line.id, specNo: theirs.specNo })
       .pipe(refusedAs("ValidationFailed", `not of the order's customer ${customerCode}`));
 
     // Once production has booked on the job, the job stays on what it was making.
     const fixed = yield* fixtures.spec(customerCode);
     yield* booked(woNo);
-    yield* orders
+    yield* rpc
       .changeOrderLineItem({ lineId: line.id, specNo: fixed.specNo })
       .pipe(refusedAs("InvalidState", `job ${woNo} has started`));
     const job = yield* jobRow(woNo);
     expect(job.partId).toBe(line.partId);
-    const fetched = yield* orders.getSalesOrder({ orderNo: line.orderNo });
+    const fetched = yield* rpc.getSalesOrder({ orderNo: line.orderNo });
     expect(fetched.lines[0]!.partNo).toBe(spec.specNo);
   });
 });
 
 suite("cancelling a line whose job has started", (it) => {
   it("completes the job and writes off what it made", function* () {
-    const { sql, orders, line, woNo } = yield* ordered;
+    const { line, woNo } = yield* ordered;
     yield* booked(woNo);
     const pallet = yield* madeToStock(woNo, line.partId, 300);
 
-    const preview = yield* orders.previewOrderLineAmendment({ lineId: line.id });
+    const preview = yield* rpc.previewOrderLineAmendment({ lineId: line.id });
     expect(preview.jobStarted).toBe(true);
     expect(preview.jobMadeQty).toBe(300);
 
-    yield* orders
+    yield* rpc
       .cancelOrderLine({ lineId: line.id })
       .pipe(refusedAs("ValidationFailed", `job ${woNo} has made 300`));
 
-    const cancelled = yield* orders.cancelOrderLine({ lineId: line.id, madeStock: "waste" });
+    const cancelled = yield* rpc.cancelOrderLine({ lineId: line.id, madeStock: "waste" });
     expect(cancelled.status).toBe("cancelled");
     const job = yield* jobRow(woNo);
     expect(job.status).toBe("complete");
@@ -232,9 +230,9 @@ suite("cancelling a line whose job has started", (it) => {
   });
 
   it("keeps what the job made as free stock when asked", function* () {
-    const { sql, orders, line, woNo } = yield* ordered;
+    const { line, woNo } = yield* ordered;
     const pallet = yield* madeToStock(woNo, line.partId, 120);
-    yield* orders.cancelOrderLine({ lineId: line.id, madeStock: "stock" });
+    yield* rpc.cancelOrderLine({ lineId: line.id, madeStock: "stock" });
     expect((yield* jobRow(woNo)).status).toBe("complete");
     const [left] = yield* rows(sql<{ quantity: number; woNo: number | null }>`
       SELECT quantity::float8 AS quantity, works_order_no AS "woNo" FROM pallets
@@ -244,11 +242,11 @@ suite("cancelling a line whose job has started", (it) => {
   });
 
   it("still cancels an unstarted job outright", function* () {
-    const { orders, line, woNo } = yield* ordered;
-    const preview = yield* orders.previewOrderLineAmendment({ lineId: line.id });
+    const { line, woNo } = yield* ordered;
+    const preview = yield* rpc.previewOrderLineAmendment({ lineId: line.id });
     expect(preview.jobStarted).toBe(false);
     expect(preview.jobMadeQty).toBe(0);
-    yield* orders.cancelOrderLine({ lineId: line.id });
+    yield* rpc.cancelOrderLine({ lineId: line.id });
     expect((yield* jobRow(woNo)).status).toBe("cancelled");
   });
 });

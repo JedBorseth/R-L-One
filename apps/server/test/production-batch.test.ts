@@ -34,7 +34,7 @@ const stockJob = (quantity = 1000, machineCount = 1) =>
     const partId = yield* fixtures.finishedPart(spec.specVersionId, customerCode);
     const job = yield* rpc.createStockWorksOrder({ partId, quantity, dueOn: daysFrom(today, 30) });
     const operatorCode = yield* fixtures.referenceCode("operator", "ZZOP1");
-    return { client: rpc, customerCode, machines, spec, partId, job, operatorCode };
+    return { customerCode, machines, spec, partId, job, operatorCode };
   });
 
 describe("machine trims and tooling", () => {
@@ -97,7 +97,7 @@ suite("batch bookings, receipt amendments, what-if and arrears", (it) => {
   it("books a batch line by line, saying why a refused line was refused", function* () {
     const a = yield* stockJob(1000);
     const b = yield* stockJob(500);
-    const results = yield* a.client.bookProductionBatch({
+    const results = yield* rpc.bookProductionBatch({
       bookings: [
         { operationId: a.job.operations[0]!.id, goodQty: 400, operatorCode: a.operatorCode },
         { operationId: b.job.operations[0]!.id, goodQty: 100, operatorCode: "ZZNOBODY" },
@@ -119,12 +119,12 @@ suite("batch bookings, receipt amendments, what-if and arrears", (it) => {
     ]);
     expect(results[1]!.error).toBe('"ZZNOBODY" is not a known operator');
     expect(results[3]!.error).toBe("operation 999999999 was not found");
-    const jobB = yield* b.client.getWorksOrder({ woNo: b.job.woNo });
+    const jobB = yield* rpc.getWorksOrder({ woNo: b.job.woNo });
     expect(jobB.operations[0]).toMatchObject({ bookedQty: 200, runHours: 1.5 });
 
     // Every rule of a single booking applies: a complete operation takes no more.
-    yield* a.client.completeOperation({ operationId: a.job.operations[0]!.id });
-    const [refused] = yield* a.client.bookProductionBatch({
+    yield* rpc.completeOperation({ operationId: a.job.operations[0]!.id });
+    const [refused] = yield* rpc.bookProductionBatch({
       bookings: [
         { operationId: a.job.operations[0]!.id, goodQty: 1, operatorCode: a.operatorCode },
       ],
@@ -133,14 +133,14 @@ suite("batch bookings, receipt amendments, what-if and arrears", (it) => {
   });
 
   it("amends a receipt, moving its stock with it", function* () {
-    const { client, job, operatorCode } = yield* stockJob(1000);
-    yield* client.bookProduction({
+    const { job, operatorCode } = yield* stockJob(1000);
+    yield* rpc.bookProduction({
       operationId: job.operations[0]!.id,
       goodQty: 600,
       operatorCode,
       completeOperation: false,
     });
-    const receipt = yield* client.bookToStock({
+    const receipt = yield* rpc.bookToStock({
       woNo: job.woNo,
       quantity: 600,
       pallets: [{ quantity: 300 }, { quantity: 300 }],
@@ -152,56 +152,56 @@ suite("batch bookings, receipt amendments, what-if and arrears", (it) => {
       `.pipe(Effect.map((rows) => rows.map((r) => r.quantity)));
 
     // Less: taken off from the first pallet on.
-    const down = yield* client.amendJobReceipt({
+    const down = yield* rpc.amendJobReceipt({
       receiptId: receipt.id,
       quantity: 250,
       reason: "ZZ miscounted",
     });
     expect(down).toMatchObject({ amendsId: receipt.id, quantity: -350, reason: "ZZ miscounted" });
     expect(yield* palletQty()).toEqual([0, 250]);
-    const afterDown = yield* client.getWorksOrder({ woNo: job.woNo });
+    const afterDown = yield* rpc.getWorksOrder({ woNo: job.woNo });
     expect(afterDown.bookedToStockQty).toBe(250);
     expect(afterDown.receipts.find((r) => r.id === receipt.id)?.netQuantity).toBe(250);
 
     // More: onto its last pallet still in stock.
-    yield* client.amendJobReceipt({ receiptId: receipt.id, quantity: 400, reason: "ZZ found" });
+    yield* rpc.amendJobReceipt({ receiptId: receipt.id, quantity: 400, reason: "ZZ found" });
     expect(yield* palletQty()).toEqual([0, 400]);
 
-    yield* client
+    yield* rpc
       .amendJobReceipt({ receiptId: receipt.id, quantity: 400, reason: "ZZ" })
       .pipe(refusedAs("ValidationFailed"));
     // An amended receipt is put right by amending, not by reversing what it first booked.
-    const reverse = yield* client
+    const reverse = yield* rpc
       .reverseJobReceipt({ receiptId: receipt.id, reason: "ZZ" })
       .pipe(refusedAs("InvalidState"));
     expect(String((reverse as { message: string }).message)).toMatch(/amend it to 0/);
     // An amendment is not amended itself.
-    yield* client
+    yield* rpc
       .amendJobReceipt({ receiptId: down.id, quantity: 1, reason: "ZZ" })
       .pipe(refusedAs("InvalidState"));
 
     // Despatched or moved-on stock is not taken back: only what its pallets still hold.
     yield* sql`UPDATE pallets SET quantity = 100 WHERE source_job_receipt_id = ${receipt.id}
                    AND quantity = 400`;
-    yield* client
+    yield* rpc
       .amendJobReceipt({ receiptId: receipt.id, quantity: 0, reason: "ZZ" })
       .pipe(refusedAs("InvalidState"));
   });
 
   it("works out a what-if plan without saving it, then saves it", function* () {
-    const { client, job, machines } = yield* stockJob(1000, 2);
+    const { job, machines } = yield* stockJob(1000, 2);
     const [first, second] = job.operations;
     const from = daysFrom(today, 7);
     const to = daysFrom(today, 30);
-    yield* client.planOperation({ operationId: first!.id, plannedOn: daysFrom(today, 8) });
+    yield* rpc.planOperation({ operationId: first!.id, plannedOn: daysFrom(today, 8) });
     // The planner moves a step off a day the plant is shut (a weekend, a holiday), so the
     // day it was given is not always the day it kept.
-    const before = (yield* client.getWorksOrder({ woNo: job.woNo })).operations;
+    const before = (yield* rpc.getWorksOrder({ woNo: job.woNo })).operations;
     const firstOn = before[0]!.plannedOn;
     const secondOn = before[1]!.plannedOn;
     const target = daysFrom(today, 14);
 
-    const whatIf = yield* client.planWhatIf({
+    const whatIf = yield* rpc.planWhatIf({
       from,
       to,
       moves: [
@@ -223,12 +223,12 @@ suite("batch bookings, receipt amendments, what-if and arrears", (it) => {
     expect(load?.operationCount).toBeGreaterThanOrEqual(1);
 
     // Nothing was saved.
-    const still = yield* client.getWorksOrder({ woNo: job.woNo });
+    const still = yield* rpc.getWorksOrder({ woNo: job.woNo });
     expect(still.operations[0]!.plannedOn).toBe(firstOn);
     expect(still.operations[1]!.plannedOn).toBe(secondOn);
 
     // A move the board would refuse is refused here too.
-    yield* client
+    yield* rpc
       .planWhatIf({
         from,
         to,
@@ -238,13 +238,13 @@ suite("batch bookings, receipt amendments, what-if and arrears", (it) => {
 
     // Somebody else moved the step after it was tried: named, and nothing is saved.
     const was = { plannedOn: daysFrom(today, 1), machineCode: machines[0]! };
-    yield* client
+    yield* rpc
       .applyPlanMoves({ moves: [{ operationId: first!.id, plannedOn: target, was }] })
       .pipe(refusedAs("InvalidState", `job ${job.woNo} is now on ${machines[0]}`));
-    const unmoved = yield* client.getWorksOrder({ woNo: job.woNo });
+    const unmoved = yield* rpc.getWorksOrder({ woNo: job.woNo });
     expect(unmoved.operations[0]!.plannedOn).toBe(firstOn);
 
-    const applied = yield* client.applyPlanMoves({
+    const applied = yield* rpc.applyPlanMoves({
       moves: [
         {
           operationId: first!.id,
@@ -255,41 +255,41 @@ suite("batch bookings, receipt amendments, what-if and arrears", (it) => {
       ],
     });
     expect(applied.moved).toBe(2);
-    const saved = yield* client.getWorksOrder({ woNo: job.woNo });
+    const saved = yield* rpc.getWorksOrder({ woNo: job.woNo });
     expect(saved.operations[0]!.plannedOn! >= target).toBe(true);
     expect(saved.operations[1]!.plannedOn).toBeNull();
   });
 
   it("lists the arrears and moves them to one day", function* () {
-    const { client, job } = yield* stockJob(1000, 2);
+    const { job } = yield* stockJob(1000, 2);
     const [first, second] = job.operations;
     // Planned last week and never done.
     yield* sql`UPDATE job_operations SET planned_on = ${daysFrom(today, -6)}::date
                    WHERE id = ${first!.id}`;
     yield* sql`UPDATE job_operations SET planned_on = ${daysFrom(today, -5)}::date
                    WHERE id = ${second!.id}`;
-    const arrears = yield* client.planArrears({ before: today });
+    const arrears = yield* rpc.planArrears({ before: today });
     const mine = arrears.filter((o) => o.woNo === job.woNo);
     expect(mine.map((o) => o.operationId)).toEqual([first!.id, second!.id]);
 
-    yield* client
+    yield* rpc
       .rescheduleArrears({ before: today, to: daysFrom(today, -1) })
       .pipe(refusedAs("ValidationFailed"));
 
     const day = daysFrom(today, 3);
-    const { moved, undo } = yield* client.rescheduleArrears({
+    const { moved, undo } = yield* rpc.rescheduleArrears({
       before: today,
       to: day,
       operationIds: [first!.id, second!.id],
     });
     expect(moved.map((o) => o.operationId).sort()).toEqual([first!.id, second!.id].sort());
     for (const o of moved) expect(o.plannedOn >= day).toBe(true);
-    const after = yield* client.planArrears({ before: today });
+    const after = yield* rpc.planArrears({ before: today });
     expect(after.some((o) => o.woNo === job.woNo)).toBe(false);
 
     // Undo: both are behind again, on the days they were.
-    yield* client.undoPlanMoves({ steps: [undo[0]!, ...undo.slice(1)] });
-    const back = yield* client.planArrears({ before: today });
+    yield* rpc.undoPlanMoves({ steps: [undo[0]!, ...undo.slice(1)] });
+    const back = yield* rpc.planArrears({ before: today });
     expect(back.filter((o) => o.woNo === job.woNo).map((o) => o.plannedOn)).toEqual([
       daysFrom(today, -6),
       daysFrom(today, -5),
@@ -297,7 +297,7 @@ suite("batch bookings, receipt amendments, what-if and arrears", (it) => {
   });
 
   it("keeps a machine's alternates, and lets a step move onto one", function* () {
-    const { client, job, machines } = yield* stockJob(1000);
+    const { job, machines } = yield* stockJob(1000);
     const alternate = yield* fixtures.machine();
     const other = yield* fixtures.machine();
     const saved = yield* rpc.updateMachine({
@@ -319,10 +319,10 @@ suite("batch bookings, receipt amendments, what-if and arrears", (it) => {
       .pipe(refusedAs("ValidationFailed"));
     const day = daysFrom(today, 9);
     // Not on its planning line, not for its operation, and not kept: refused.
-    yield* client
+    yield* rpc
       .moveOperation({ operationId: job.operations[0]!.id, plannedOn: day, machineCode: other })
       .pipe(refusedAs("ValidationFailed"));
-    const moved = yield* client.moveOperation({
+    const moved = yield* rpc.moveOperation({
       operationId: job.operations[0]!.id,
       plannedOn: day,
       machineCode: alternate,
@@ -331,7 +331,7 @@ suite("batch bookings, receipt amendments, what-if and arrears", (it) => {
   });
 
   it("lists the spec's documents marked for the job sheet on it", function* () {
-    const { client, job, spec } = yield* stockJob(1000);
+    const { job, spec } = yield* stockJob(1000);
     const artwork = yield* rpc.addSpecDocument({
       specNo: spec.specNo,
       reference: "ZZ artwork v2",
@@ -345,7 +345,7 @@ suite("batch bookings, receipt amendments, what-if and arrears", (it) => {
       .pipe(refusedAs("ValidationFailed"));
     expect((yield* rpc.listSpecDocuments({ specNo: spec.specNo })).length).toBe(2);
 
-    const sheet = yield* client.getJobSheet({ woNo: job.woNo });
+    const sheet = yield* rpc.getJobSheet({ woNo: job.woNo });
     expect(sheet.documents).toEqual([
       {
         reference: "ZZ artwork v2",
@@ -355,7 +355,7 @@ suite("batch bookings, receipt amendments, what-if and arrears", (it) => {
     ]);
 
     yield* rpc.updateSpecDocument({ id: artwork.id, remindOnJobSheet: false });
-    expect((yield* client.getJobSheet({ woNo: job.woNo })).documents).toEqual([]);
+    expect((yield* rpc.getJobSheet({ woNo: job.woNo })).documents).toEqual([]);
     yield* rpc.removeSpecDocument({ id: artwork.id });
     expect((yield* rpc.listSpecDocuments({ specNo: spec.specNo })).length).toBe(1);
     yield* rpc.removeSpecDocument({ id: artwork.id }).pipe(refusedAs("NotFound"));

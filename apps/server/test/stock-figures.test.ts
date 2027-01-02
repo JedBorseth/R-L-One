@@ -48,7 +48,7 @@ const sheetInStock = Effect.gen(function* () {
       `;
       return job!.woNo;
     }).pipe(Effect.orDie);
-  return { sheet, figures, newJob, receive, jobs: rpc };
+  return { sheet, figures, newJob, receive };
 });
 
 const NEEDS_500 = { physical: 600, required: 500, available: 100 };
@@ -73,23 +73,23 @@ suite("sheets open jobs still need", (it) => {
   });
 
   it("stops counting a job given all its sheets on a substitute board", function* () {
-    const { sheet, figures, newJob, receive, jobs } = yield* sheetInStock;
+    const { sheet, figures, newJob, receive } = yield* sheetInStock;
     const woNo = yield* newJob({ stockSheet: sheet.partId });
     expect(yield* figures).toEqual(NEEDS_500);
     const other = yield* fixtures.boardPart();
-    yield* jobs.issueMaterial({
+    yield* rpc.issueMaterial({
       woNo,
       palletId: yield* receive(other.partId, 500),
       quantity: 500,
       substitute: true,
     });
-    const job = yield* jobs.getWorksOrder({ woNo });
+    const job = yield* rpc.getWorksOrder({ woNo });
     expect([job.boardRequiredQty, job.boardIssuedQty]).toEqual([500, 500]);
     expect(yield* figures).toEqual({ physical: 600, required: 0, available: 600 });
   });
 
   it("keeps the second component's sheets when only the first component's are issued", function* () {
-    const { sheet, figures, newJob, receive, jobs } = yield* sheetInStock;
+    const { sheet, figures, newJob, receive } = yield* sheetInStock;
     const woNo = yield* newJob({ stockSheet: sheet.partId });
     // The lid: 20" x 30", one up on a sheet of its own size in the same grade.
     const [lid] = yield* sql<{ id: number; partNo: string }>`
@@ -108,10 +108,10 @@ suite("sheets open jobs still need", (it) => {
       .pipe(Effect.map(([line]) => line!.required));
     expect([(yield* figures).required, yield* lids]).toEqual([500, 1000]);
     // The boxes' sheets with overage, then a substitute for some of the lids.
-    yield* jobs.issueMaterial({ woNo, partId: sheet.partId, quantity: 525 });
+    yield* rpc.issueMaterial({ woNo, partId: sheet.partId, quantity: 525 });
     expect([(yield* figures).required, yield* lids]).toEqual([0, 1000]);
     const other = yield* fixtures.boardPart();
-    yield* jobs.issueMaterial({
+    yield* rpc.issueMaterial({
       woNo,
       palletId: yield* receive(other.partId, 300),
       quantity: 300,
@@ -121,18 +121,18 @@ suite("sheets open jobs still need", (it) => {
   });
 
   it("stops counting a job once its material issue is marked complete", function* () {
-    const { sheet, figures, newJob, jobs } = yield* sheetInStock;
+    const { sheet, figures, newJob } = yield* sheetInStock;
     const woNo = yield* newJob({ stockSheet: sheet.partId });
-    yield* jobs.issueMaterial({ woNo, partId: sheet.partId, quantity: 480 });
+    yield* rpc.issueMaterial({ woNo, partId: sheet.partId, quantity: 480 });
     expect(yield* figures).toEqual({ physical: 120, required: 20, available: 100 });
-    const job = yield* jobs.getWorksOrder({ woNo });
-    yield* jobs.bookProduction({
+    const job = yield* rpc.getWorksOrder({ woNo });
+    yield* rpc.bookProduction({
       operationId: job.operations[0]!.id,
       goodQty: 960,
       operatorCode: yield* fixtures.referenceCode("operator", "ZZOP1"),
       materialIssueComplete: true,
     });
-    expect((yield* jobs.getWorksOrder({ woNo })).status).toBe("in_progress");
+    expect((yield* rpc.getWorksOrder({ woNo })).status).toBe("in_progress");
     expect(yield* figures).toEqual({ physical: 120, required: 0, available: 120 });
   });
 });

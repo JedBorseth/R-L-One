@@ -16,7 +16,7 @@ const setup = (minMarginPct: number) =>
     yield* rpc.updateQuotingSettings({ settings: { approval: { required: "all", ...approver } } });
     const customerCode = (yield* fixtures.customer()) as CustomerCode;
     const { specNo } = yield* fixtures.spec(customerCode);
-    return { client: rpc, rep, boss, customerCode, line: { specNo, quantity: 1000, dueOn: DUE } };
+    return { rep, boss, customerCode, line: { specNo, quantity: 1000, dueOn: DUE } };
   });
 
 const bell = (user: StaffUser, orderNo: number) =>
@@ -31,16 +31,16 @@ suite("order line price cuts", (it) => {
   it.rolledBack(
     "asks why a price is below the quoted one, keeps it and tells the approvers",
     function* () {
-      const { client, rep, boss, customerCode, line } = yield* setup(10);
+      const { rep, boss, customerCode, line } = yield* setup(10);
       const cut = { ...line, price: 1.3 };
-      const preview = yield* client.previewOrderLine({ ...cut, versionNo: 1 }).pipe(as(rep));
+      const preview = yield* rpc.previewOrderLine({ ...cut, versionNo: 1 }).pipe(as(rep));
       expect(preview.priceCut).toEqual({ from: 1.5, needsApproval: null });
-      const refused = yield* client
+      const refused = yield* rpc
         .enterSalesOrder({ customerCode, lines: [{ ...cut, priceReason: "  " }] })
         .pipe(as(rep), refusedAs("OrderLineRefused", { line: 1 }));
       expect(refused.message).toContain("Say why the price is below");
 
-      const order = yield* client
+      const order = yield* rpc
         .enterSalesOrder({
           customerCode,
           // A price on file needs no reason, nor does one above it.
@@ -69,8 +69,8 @@ suite("order line price cuts", (it) => {
   it.rolledBack(
     "keeps the quoted price until an approver agrees to one under the minimum margin",
     function* () {
-      const { client, rep, boss, customerCode, line } = yield* setup(20);
-      const entered = yield* client
+      const { rep, boss, customerCode, line } = yield* setup(20);
+      const entered = yield* rpc
         .enterSalesOrder({
           customerCode,
           lines: [{ ...line, price: 1.1, priceReason: "ZZ big account" }],
@@ -87,7 +87,7 @@ suite("order line price cuts", (it) => {
 
       // Another price takes the place of the one waiting, and the same rule holds on the order.
       const amend = (price: number, note?: string) =>
-        client
+        rpc
           .amendOrderLine({
             lineId,
             priceOption: "set",
@@ -101,7 +101,7 @@ suite("order line price cuts", (it) => {
       expect(again.priceChanges).toMatchObject([{ newPrice: 1.05, reason: "ZZ lower still" }]);
 
       const { id } = again.priceChanges[0]!;
-      const decide = (approve: boolean) => client.decideOrderLinePriceChange({ id, approve });
+      const decide = (approve: boolean) => rpc.decideOrderLinePriceChange({ id, approve });
       // Setting prices is not enough: it takes someone who may approve a quote at that price.
       const manager = yield* staffNamed("ZZ Manager", ["manager"]);
       yield* decide(true).pipe(
@@ -112,15 +112,15 @@ suite("order line price cuts", (it) => {
         price: 1.05,
         priceSource: "manual",
       });
-      const after = yield* client.getSalesOrder({ orderNo });
+      const after = yield* rpc.getSalesOrder({ orderNo });
       expect(after.priceChanges).toEqual([]);
       expect(after.priceCuts).toMatchObject([{ status: "approved", decidedBy: "ZZ Boss" }]);
       expect(yield* bell(rep, orderNo)).toEqual(["Line 1's price was approved by ZZ Boss"]);
 
       // An approver's own low price needs nobody else, and the quoted one put back needs nothing.
-      const back = yield* client.amendOrderLine({ lineId, priceOption: "reprice" }).pipe(as(rep));
+      const back = yield* rpc.amendOrderLine({ lineId, priceOption: "reprice" }).pipe(as(rep));
       expect(back.priceCuts).toEqual([]);
-      const own = yield* client
+      const own = yield* rpc
         .amendOrderLine({ lineId, priceOption: "set", price: 1, note: "ZZ clearing stock" })
         .pipe(as(boss));
       expect(own.lines[0]!.price).toBe(1);

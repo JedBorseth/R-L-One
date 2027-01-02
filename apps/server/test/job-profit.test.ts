@@ -37,7 +37,7 @@ const costedJob = Effect.gen(function* () {
     runHours: 1,
     operatorCode: yield* fixtures.referenceCode("operator", zz("O")),
   });
-  return { client: rpc, customerCode, line, woNo };
+  return { customerCode, line, woNo };
 });
 
 /** The job completed on `completedOn`, its line closed with `shipped` despatched. */
@@ -55,9 +55,9 @@ const close = (woNo: number, completedOn: string, shipped: number) =>
 
 suite("job margin and gross profit", (it) => {
   it("shows a job's sale against its quoted and actual cost, on what shipped", function* () {
-    const { client, line, woNo } = yield* costedJob;
+    const { line, woNo } = yield* costedJob;
     expect(line).toMatchObject({ price: 1.5, costPrice: 1 });
-    const margin = () => client.getWorksOrder({ woNo }).pipe(Effect.map((job) => job.margin));
+    const margin = () => rpc.getWorksOrder({ woNo }).pipe(Effect.map((job) => job.margin));
     // 150 x 3.22 of board, and (0.5 + 1 x 2) hours at 80.
     expect(yield* margin()).toEqual({
       soldQty: 1000,
@@ -87,13 +87,13 @@ suite("job margin and gross profit", (it) => {
     `;
     const codes = machines.map((m) => m.code);
     expect(yield* margin()).toMatchObject({ actualCost: 483, noRateMachines: codes });
-    const profit = yield* client.jobProfit({ from: day("2034-03-02"), to: day("2034-03-02") });
+    const profit = yield* rpc.jobProfit({ from: day("2034-03-02"), to: day("2034-03-02") });
     expect(profit.find((l) => l.woNo === woNo)).toMatchObject({ labour: 0, noRateMachines: codes });
     yield* sql`UPDATE machines SET labour_rate = 80 WHERE code = ANY(${codes})`;
 
     // It takes both prices and costs to see.
     const seen = (role: "sales" | "purchasing" | "accounts") =>
-      client.getWorksOrder({ woNo }).pipe(
+      rpc.getWorksOrder({ woNo }).pipe(
         asRoles([role]),
         Effect.map((job) => job.margin?.sales ?? null),
       );
@@ -103,8 +103,8 @@ suite("job margin and gross profit", (it) => {
   });
 
   it("has no margin for a job with no sale of its own, nor a cost nobody recorded", function* () {
-    const { client, line } = yield* costedJob;
-    const stock = yield* client.createStockWorksOrder({
+    const { line } = yield* costedJob;
+    const stock = yield* rpc.createStockWorksOrder({
       partId: line.partId,
       quantity: 50,
       dueOn: day("2034-03-01"),
@@ -115,12 +115,12 @@ suite("job margin and gross profit", (it) => {
     const { specNo } = yield* fixtures.spec(customerCode, {
       machines: [yield* fixtures.machine()],
     });
-    const { line: untouched } = yield* client.createOrderFromSpec({
+    const { line: untouched } = yield* rpc.createOrderFromSpec({
       specNo,
       quantity: 1000,
       dueOn: day("2034-03-01"),
     });
-    const job = yield* client.getWorksOrder({ woNo: untouched.worksOrderNo! });
+    const job = yield* rpc.getWorksOrder({ woNo: untouched.worksOrderNo! });
     expect(job.margin).toMatchObject({ sales: 1500, actualCost: null });
   });
 
@@ -181,17 +181,17 @@ suite("job margin and gross profit", (it) => {
   });
 
   it("reports the jobs completed in a range, by customer and rep, in Canadian dollars", function* () {
-    const { client, customerCode, line, woNo } = yield* costedJob;
+    const { customerCode, line, woNo } = yield* costedJob;
     const rep = yield* fixtures.referenceCode("rep", zz("R"));
     yield* sql`UPDATE customers SET rep_code = ${rep} WHERE code = ${customerCode}`;
     yield* sql`UPDATE sales_orders SET currency_code = 'USD', exchange_rate = 1.25
                  WHERE order_no = ${line.orderNo}`;
     const range = { from: day("2034-04-01"), to: day("2034-04-30") };
     // Not complete yet.
-    expect(yield* client.jobProfit({ ...range, customerCode })).toEqual([]);
+    expect(yield* rpc.jobProfit({ ...range, customerCode })).toEqual([]);
     yield* close(woNo, "2034-04-30", 1000);
 
-    const rows = yield* client.jobProfit({ ...range, repCode: rep });
+    const rows = yield* rpc.jobProfit({ ...range, repCode: rep });
     expect(rows).toHaveLength(1);
     expect(rows[0]).toMatchObject({
       woNo,
@@ -210,18 +210,18 @@ suite("job margin and gross profit", (it) => {
       actualCost: 683,
     });
     expect(
-      yield* client.jobProfit({ from: day("2034-05-01"), to: day("2034-05-31"), customerCode }),
+      yield* rpc.jobProfit({ from: day("2034-05-01"), to: day("2034-05-31"), customerCode }),
     ).toEqual([]);
 
     // Selling prices are blank without the right to see them; costs are needed to open it.
-    const [blanked] = yield* client
+    const [blanked] = yield* rpc
       .jobProfit({ ...range, customerCode })
       .pipe(asRoles(["purchasing"]));
     expect(blanked).toMatchObject({ sales: null, actualCost: 683 });
-    yield* client
+    yield* rpc
       .jobProfit(range)
       .pipe(asRoles(["sales"]), refusedAs("Forbidden", { permission: "costs.view" }));
-    yield* client
+    yield* rpc
       .jobProfit({ from: day("2034-04-30"), to: day("2034-04-01") })
       .pipe(refusedAs("ValidationFailed"));
   });

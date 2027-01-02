@@ -104,7 +104,6 @@ const shipped = Effect.gen(function* () {
     lines: [{ salesOrderLineId: line!.id, quantity: 10 }],
   });
   return {
-    client: rpc,
     customerCode: customerCode as CustomerCode,
     orderNo,
     despatchNo: bol.despatchNo,
@@ -117,9 +116,9 @@ layer(testLayer(Layer.mergeAll(RpcHandlers, TestMailer, EmailLinks.layer)), { ti
   "documents staff email",
   (it) => {
     it("offers the contact marked for a document, else who the order is with", function* () {
-      const { client, orderNo, invoiceNo, despatchNo, accountsContactId } = yield* shipped;
+      const { orderNo, invoiceNo, despatchNo, accountsContactId } = yield* shipped;
       const offered = (document: EmailedDocument, number: number) =>
-        client
+        rpc
           .getDocumentEmailing({ document, numbers: [number] })
           .pipe(Effect.map((e) => e.recipients.map((r) => [r.email, r.source])));
 
@@ -132,17 +131,17 @@ layer(testLayer(Layer.mergeAll(RpcHandlers, TestMailer, EmailLinks.layer)), { ti
         ["zz.ap@example.com", "account"],
       ]);
 
-      const marked = yield* client.updateContact({ id: accountsContactId, getsInvoices: true });
+      const marked = yield* rpc.updateContact({ id: accountsContactId, getsInvoices: true });
       expect(marked).toMatchObject({ getsInvoices: true, getsPickupNotices: false });
       expect(yield* offered("invoice", invoiceNo)).toEqual([["zz.ann@example.com", "marked"]]);
       expect(yield* offered("pickup", despatchNo)).toEqual(olga);
 
       // The shop floor may open a BOL, and never sees a customer's address.
-      const floor = yield* client
+      const floor = yield* rpc
         .getDocumentEmailing({ document: "pickup", numbers: [despatchNo] })
         .pipe(asRoles(["shopfloor"]));
       expect(floor.recipients).toEqual([]);
-      yield* client
+      yield* rpc
         .getDocumentEmailing({ document: "invoice", numbers: [invoiceNo] })
         .pipe(asRoles(["shopfloor"]), refusedAs("Forbidden"));
     });
@@ -150,10 +149,10 @@ layer(testLayer(Layer.mergeAll(RpcHandlers, TestMailer, EmailLinks.layer)), { ti
     it.within(reset)(
       "emails an issued invoice, with the signed BOL where the customer wants it",
       function* () {
-        const { client, customerCode, invoiceNo, despatchNo } = yield* shipped;
+        const { customerCode, invoiceNo, despatchNo } = yield* shipped;
         const sent = capturing();
         const email = (withSignedBol: boolean) =>
-          client.emailInvoices({
+          rpc.emailInvoices({
             invoiceNos: [invoiceNo],
             ...message,
             pdf: PDF,
@@ -168,12 +167,12 @@ layer(testLayer(Layer.mergeAll(RpcHandlers, TestMailer, EmailLinks.layer)), { ti
           );
 
         expect(yield* refused(false), "a draft").toBe("InvalidState");
-        yield* client.issueInvoices({ invoiceNos: [invoiceNo] });
+        yield* rpc.issueInvoices({ invoiceNos: [invoiceNo] });
         expect(yield* refused(true), "no signed BOL to go with it").toBe("InvalidState");
 
         yield* sql`UPDATE customers SET signed_bol_required = true WHERE code = ${customerCode}`;
         expect(yield* refused(false), "the customer wants the signed BOL").toBe("InvalidState");
-        yield* client.uploadProofOfDelivery({
+        yield* rpc.uploadProofOfDelivery({
           despatchNo,
           fileName: "zz-signed.pdf",
           contentType: "application/pdf",
@@ -199,7 +198,7 @@ layer(testLayer(Layer.mergeAll(RpcHandlers, TestMailer, EmailLinks.layer)), { ti
             ],
           },
         ]);
-        const { emails } = yield* client.getDocumentEmailing({
+        const { emails } = yield* rpc.getDocumentEmailing({
           document: "invoice",
           numbers: [invoiceNo],
         });
@@ -212,7 +211,7 @@ layer(testLayer(Layer.mergeAll(RpcHandlers, TestMailer, EmailLinks.layer)), { ti
           sentByName: testUser.name,
         });
         // It counts as sent, without anybody marking it.
-        expect(yield* client.getInvoice({ invoiceNo })).toMatchObject({
+        expect(yield* rpc.getInvoice({ invoiceNo })).toMatchObject({
           notSent: false,
           sends: [{ method: "email", sentTo: "zz.buyer@example.com", withSignedBol: true }],
         });
@@ -220,14 +219,14 @@ layer(testLayer(Layer.mergeAll(RpcHandlers, TestMailer, EmailLinks.layer)), { ti
     );
 
     it.within(reset)("marks an acknowledgement sent only once its email has gone", function* () {
-      const { client, orderNo } = yield* shipped;
-      const email = client.emailOrderAcknowledgements({
+      const { orderNo } = yield* shipped;
+      const email = rpc.emailOrderAcknowledgements({
         orderNos: [orderNo],
         ...message,
         pdf: PDF,
         site: SITE,
       });
-      const sentAt = client
+      const sentAt = rpc
         .getOrderAcknowledgement({ orderNo })
         .pipe(Effect.map((ack) => ack.ackSentAt));
 
@@ -243,7 +242,7 @@ layer(testLayer(Layer.mergeAll(RpcHandlers, TestMailer, EmailLinks.layer)), { ti
     it.within(reset)(
       "emails one customer several acknowledgements, a cancelled order's among them",
       function* () {
-        const { client, customerCode, orderNo } = yield* shipped;
+        const { customerCode, orderNo } = yield* shipped;
         const theirs = yield* shipped;
         const [pat] = yield* sql`
           INSERT INTO contacts (customer_code, surname, email)
@@ -256,7 +255,7 @@ layer(testLayer(Layer.mergeAll(RpcHandlers, TestMailer, EmailLinks.layer)), { ti
         `;
         const orderNos = [cancelledNo, orderNo];
         // Nobody is marked for them: whoever placed any of the orders.
-        const { recipients } = yield* client.getDocumentEmailing({
+        const { recipients } = yield* rpc.getDocumentEmailing({
           document: "acknowledgement",
           numbers: orderNos,
         });
@@ -267,14 +266,14 @@ layer(testLayer(Layer.mergeAll(RpcHandlers, TestMailer, EmailLinks.layer)), { ti
 
         const sent = capturing();
         const email = (nos: ReadonlyArray<number>) =>
-          client.emailOrderAcknowledgements({ orderNos: nos, ...message, pdf: PDF, site: SITE });
+          rpc.emailOrderAcknowledgements({ orderNos: nos, ...message, pdf: PDF, site: SITE });
         // One customer's never goes to another.
         yield* email([orderNo, theirs.orderNo]).pipe(refusedAs("ValidationFailed"));
         expect(sent).toEqual([]);
 
         yield* email(orderNos);
         expect(sent).toHaveLength(1);
-        const acks = yield* client.listOrderAcknowledgements({ orderNos });
+        const acks = yield* rpc.listOrderAcknowledgements({ orderNos });
         expect(acks.map((a) => [a.orderNo, a.status, a.ackSentAt !== null])).toEqual([
           [orderNo, "complete", true],
           [cancelledNo, "cancelled", true],
@@ -575,17 +574,17 @@ layer(testLayer(Layer.mergeAll(RpcHandlers, TestMailer, EmailLinks.layer)), { ti
     it.within(reset)(
       "tells a customer of a pickup only while it is ready and waiting",
       function* () {
-        const { client, despatchNo } = yield* shipped;
+        const { despatchNo } = yield* shipped;
         const sent = capturing();
-        const email = client.emailPickupReady({ despatchNo, ...message });
+        const email = rpc.emailPickupReady({ despatchNo, ...message });
         yield* email.pipe(refusedAs("InvalidState"));
-        yield* client.setReadyForPickup({ despatchNo, ready: true });
+        yield* rpc.setReadyForPickup({ despatchNo, ready: true });
         // Marking it emails nobody: that takes a person.
         expect(sent).toEqual([]);
         yield* email;
         expect(sent).toHaveLength(1);
 
-        yield* client.recordDeliveryWithoutTrip({
+        yield* rpc.recordDeliveryWithoutTrip({
           despatchNo,
           outcome: "delivered",
           receiverName: "ZZ Receiver",

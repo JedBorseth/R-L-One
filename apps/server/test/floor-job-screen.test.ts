@@ -36,7 +36,7 @@ const newJob = (machines?: readonly [string, string]) =>
       dueOn: "2033-03-03" as IsoDate,
     });
     const op = (code: string) => job.operations.find((o) => o.machineCode === code)!.id;
-    return { production: rpc, floor: rpc, woNo: job.woNo, m1, m2, op, spec };
+    return { woNo: job.woNo, m1, m2, op, spec };
   }).pipe(Effect.orDie);
 
 const plan = (operationId: number, day: string, sequence: number | null) =>
@@ -70,11 +70,11 @@ const floorAs = (user: ReturnType<typeof newStaff>) =>
 
 suite("shop floor job screen", (it) => {
   it("tells the operator the item, its flags and where the job goes next", function* () {
-    const { floor, woNo, m1, m2, spec } = yield* newJob();
-    const first = yield* floor.floorJob({ machineCode: m1, woNo });
+    const { woNo, m1, m2, spec } = yield* newJob();
+    const first = yield* rpc.floorJob({ machineCode: m1, woNo });
     expect(first).toMatchObject({ specNo: spec.specNo, nextMachineCode: m2 });
     expect(first.flagIds ?? []).toEqual([]);
-    const last = yield* floor.floorJob({ machineCode: m2, woNo });
+    const last = yield* rpc.floorJob({ machineCode: m2, woNo });
     expect(last.nextMachineCode).toBeNull();
   });
 
@@ -88,29 +88,29 @@ suite("shop floor job screen", (it) => {
     yield* plan(b.op(a.m1), today, 2);
     yield* plan(c.op(a.m1), daysFrom(today, -2), 1);
     yield* plan(later.op(a.m1), daysFrom(today, 3), 1);
-    const before = yield* a.floor.floorMachine({ machineCode: a.m1 });
+    const before = yield* rpc.floorMachine({ machineCode: a.m1 });
     expect(before.jobs.map((j) => j.woNo)).toEqual([c.woNo, a.woNo, b.woNo]);
 
     // The operator drags b to the top; the rest keep their order after it.
-    yield* a.floor.reorderFloorJobs({ machineCode: a.m1, operationIds: [b.op(a.m1)] });
-    const after = yield* a.floor.floorMachine({ machineCode: a.m1 });
+    yield* rpc.reorderFloorJobs({ machineCode: a.m1, operationIds: [b.op(a.m1)] });
+    const after = yield* rpc.floorMachine({ machineCode: a.m1 });
     expect(after.jobs.map((j) => j.woNo)).toEqual([b.woNo, c.woNo, a.woNo]);
     expect(after.jobs.every((j) => j.plannedOn === today)).toBe(true);
 
     // A job not on today's list can't be slipped in.
-    yield* a.floor
+    yield* rpc
       .reorderFloorJobs({ machineCode: a.m1, operationIds: [later.op(a.m1), a.op(a.m1)] })
       .pipe(refusedAs("InvalidState"));
-    yield* a.floor
+    yield* rpc
       .reorderFloorJobs({ machineCode: a.m1, operationIds: [a.op(a.m1), a.op(a.m1)] })
       .pipe(refusedAs("InvalidState"));
-    yield* a.floor
+    yield* rpc
       .reorderFloorJobs({ machineCode: "ZZNONE", operationIds: [a.op(a.m1)] })
       .pipe(refusedAs("NotFound"));
   });
 
   it("keeps notes for next time; the writer and the office may change them", function* () {
-    const { floor, woNo, m1, spec } = yield* newJob();
+    const { woNo, m1, spec } = yield* newJob();
     const operatorCode = yield* fixtures.referenceCode("operator", zz("OP"));
     const writer = yield* floorAs(newStaff());
     const other = yield* floorAs(newStaff());
@@ -152,13 +152,13 @@ suite("shop floor job screen", (it) => {
     expect(changed.updatedAt).not.toBeNull();
 
     // The office (the test user is an admin) may put anyone's note right or remove it.
-    const office = yield* floor.itemRunNotes({ specNo: spec.specNo });
+    const office = yield* rpc.itemRunNotes({ specNo: spec.specNo });
     expect(office.every((n) => n.canChange)).toBe(true);
-    yield* floor.deleteItemRunNote({ id: everywhere.id });
-    const left = yield* floor.itemRunNotes({ specNo: spec.specNo });
+    yield* rpc.deleteItemRunNote({ id: everywhere.id });
+    const left = yield* rpc.itemRunNotes({ specNo: spec.specNo });
     expect(left.map((n) => n.id)).toEqual([note.id]);
 
-    yield* floor.itemRunNotes({ specNo: "ZZNOITEM" }).pipe(refusedAs("NotFound"));
+    yield* rpc.itemRunNotes({ specNo: "ZZNOITEM" }).pipe(refusedAs("NotFound"));
     yield* writer
       .addItemRunNote({ specNo: spec.specNo, note: "x", operatorCode: "ZZNOBODY" })
       .pipe(refusedAs("UnknownReference"));

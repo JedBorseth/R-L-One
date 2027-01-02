@@ -27,7 +27,6 @@ const orderedLot = (quantity: number, price: number) =>
     });
     const poLineId = po.lines[0]!.id;
     return {
-      purchasing: rpc,
       supplierCode,
       poLineId,
       lineValue: po.lines[0]!.value,
@@ -43,7 +42,6 @@ const orderedLot = (quantity: number, price: number) =>
       owed: rpc
         .listUnallocatedReceipts({ poNo: po.poNo })
         .pipe(Effect.map((rows) => rows.map((r) => r.unallocatedValue))),
-      invoices: rpc,
     };
   });
 
@@ -69,7 +67,7 @@ suite("what received goods are worth", (it) => {
         const ordered = Math.round((came * (100 + shortPct)) / 100);
         const lot = yield* orderedLot(ordered, cents / 100);
         for (const part of parts) yield* lot.receive(part);
-        if (ordered > came) yield* lot.purchasing.completePurchaseOrderLine({ id: lot.poLineId });
+        if (ordered > came) yield* rpc.completePurchaseOrderLine({ id: lot.poLineId });
         expect(lot.lineValue).toBe(cents / 100);
         expect(total(yield* lot.owed)).toBe(cents / 100);
       }),
@@ -80,8 +78,8 @@ suite("what received goods are worth", (it) => {
   it("the supplier's bill for a lot received short matches without a difference", function* () {
     const short = yield* orderedLot(1000, 500);
     const grn = yield* short.receive(900);
-    yield* short.purchasing.completePurchaseOrderLine({ id: short.poLineId });
-    const invoice = yield* short.invoices
+    yield* rpc.completePurchaseOrderLine({ id: short.poLineId });
+    const invoice = yield* rpc
       .allocatePurchaseInvoice({
         supplierCode: short.supplierCode,
         invoiceNo: zz("I"),

@@ -2,11 +2,10 @@ import { expect } from "@effect/vitest";
 import { businessDate } from "@rl-one/domain";
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
-import * as SqlClient from "effect/sql/SqlClient";
 import { describe, it as test } from "vitest";
 import type { CalendarView } from "../src/production/Calendar.ts";
 import { type ReorderStep, reorderedPlan, reorderedSeqs } from "../src/production/reorder.ts";
-import { day, fixtures, refusedAs, rpc, suite, zz } from "./support.ts";
+import { day, fixtures, refusedAs, rpc, sql, suite, zz } from "./support.ts";
 
 /**
  * Changing the order of a job's steps (`reorderJobOperations`): what may move, and what moves
@@ -172,7 +171,6 @@ describe("the step numbers after a reorder", () => {
 
 /** A stock job for 1000 over three made-up machines, planned on three days in a row. */
 const newJob = Effect.gen(function* () {
-  const sql = yield* SqlClient.SqlClient;
   const customerCode = yield* fixtures.customer();
   const machines = [
     yield* fixtures.machine(),
@@ -198,10 +196,6 @@ const newJob = Effect.gen(function* () {
     });
   const [a, b, c] = ids as [number, number, number];
   return {
-    sql,
-    production: rpc,
-    floor: rpc,
-    outwork: rpc,
     woNo,
     created,
     job,
@@ -222,7 +216,7 @@ suite("reordering a job's steps", (it) => {
   it("moves a step added in the wrong place, with its plan and the current step", function* () {
     const t = yield* newJob;
     const days = t.created.operations.map((o) => o.plannedOn!);
-    const added = yield* t.production.addJobOperation({
+    const added = yield* rpc.addJobOperation({
       woNo: t.woNo,
       seq: 50,
       machineCode: yield* fixtures.machine(),
@@ -236,7 +230,7 @@ suite("reordering a job's steps", (it) => {
     expect((yield* t.job).nextMachineCode).toBe(added.machineCode);
 
     // One change per step in History, with no number in between.
-    const changes = yield* t.sql`
+    const changes = yield* sql`
       SELECT record_id AS record, changes->'seq' AS seq FROM change_history
       WHERE root_table = 'works_orders' AND root_id = ${String(t.woNo)}
         AND table_name = 'job_operations' AND action = 'update' AND changes ? 'seq'
@@ -246,7 +240,7 @@ suite("reordering a job's steps", (it) => {
 
   it("refuses an order worked out from steps that have changed", function* () {
     const t = yield* newJob;
-    const added = yield* t.production.addJobOperation({
+    const added = yield* rpc.addJobOperation({
       woNo: t.woNo,
       seq: 50,
       machineCode: t.machines[0]!,
@@ -259,7 +253,7 @@ suite("reordering a job's steps", (it) => {
       woNo: t.woNo,
     });
     // Removed.
-    yield* t.production.deleteJobOperation({ operationId: added.id });
+    yield* rpc.deleteJobOperation({ operationId: added.id });
     // Moved by someone else: the second of two people is refused, and nothing is half done.
     yield* t.reorder([t.a, t.b, t.c], [t.a, t.c, t.b]);
     expect((yield* stale([t.a, t.b, t.c], [t.b, t.a, t.c]))._tag).toBe("JobRouteChanged");
@@ -271,27 +265,23 @@ suite("reordering a job's steps", (it) => {
 
   it("keeps a booked or complete step in its place, with nothing ahead of it", function* () {
     const t = yield* newJob;
-    yield* t.production.bookProduction({
-      operationId: t.a,
-      goodQty: 5,
-      operatorCode: t.operatorCode,
-    });
+    yield* rpc.bookProduction({ operationId: t.a, goodQty: 5, operatorCode: t.operatorCode });
     const ids = [t.a, t.b, t.c];
     const booked = yield* t.reorder(ids, [t.b, t.a, t.c]).pipe(refusedAs("InvalidState"));
     expect("message" in booked && booked.message).toContain("has bookings");
     // The steps after it are free.
     yield* t.reorder(ids, [t.a, t.c, t.b]);
 
-    yield* t.production.completeOperation({ operationId: t.c });
+    yield* rpc.completeOperation({ operationId: t.c });
     const complete = yield* t.reorder([t.a, t.c, t.b], [t.a, t.b, t.c]).pipe(Effect.flip);
     expect("message" in complete && complete.message).toContain("is complete");
-    yield* t.production.completeOperation({ operationId: t.c, complete: false });
+    yield* rpc.completeOperation({ operationId: t.c, complete: false });
     yield* t.reorder([t.a, t.c, t.b], [t.a, t.b, t.c]);
   });
 
   it("keeps a step with a timer on it, running or stopped for now", function* () {
     const t = yield* newJob;
-    const timer = yield* t.floor.startTimer({
+    const timer = yield* rpc.startTimer({
       machineCode: t.machines[0]!,
       operationId: t.a,
       kind: "setup",
@@ -299,7 +289,7 @@ suite("reordering a job's steps", (it) => {
     });
     const refused = t.reorder([t.a, t.b, t.c], [t.b, t.a, t.c]).pipe(Effect.flip);
     expect(yield* refused).toMatchObject({ message: expect.stringContaining("a timer on it") });
-    yield* t.sql`
+    yield* sql`
       UPDATE production_timers SET stopped_at = now(), held = true WHERE id = ${timer.id}
     `;
     expect(yield* refused).toMatchObject({ message: expect.stringContaining("a timer on it") });
@@ -309,7 +299,7 @@ suite("reordering a job's steps", (it) => {
     const t = yield* newJob;
     yield* t.reorder([t.a, t.b, t.c], [t.a, t.c, t.b]);
     const book = (operationId: number) =>
-      t.production.bookProduction({
+      rpc.bookProduction({
         operationId,
         goodQty: 1000,
         operatorCode: t.operatorCode,
@@ -331,11 +321,11 @@ suite("reordering a job's steps", (it) => {
     const t = yield* newJob;
     const process = yield* fixtures.referenceCode("outside_process", zz("XP"));
     for (const operationId of [t.b, t.c]) {
-      yield* t.production.updateJobOperation({ operationId, outsideProcessCode: process });
+      yield* rpc.updateJobOperation({ operationId, outsideProcessCode: process });
     }
     const supplierCode = yield* fixtures.supplier();
     const order = (operationId: number) =>
-      t.outwork.raiseOutworkOrder({
+      rpc.raiseOutworkOrder({
         operationId,
         supplierCode,
         quantity: 1000,
@@ -352,16 +342,16 @@ suite("reordering a job's steps", (it) => {
     expect(passed.map((o) => o.id)).toEqual([t.b, t.a, t.c]);
     expect(passed[1]!.plannedOn! > "2040-03-07").toBe(true);
 
-    const items = yield* t.outwork.listOutwork({ woNo: t.woNo });
+    const items = yield* rpc.listOutwork({ woNo: t.woNo });
     const line = items.find((i) => i.operationId === t.b)!;
-    yield* t.outwork.recordOutworkSend({ poLineId: line.poLineId!, quantity: 100 });
+    yield* rpc.recordOutworkSend({ poLineId: line.poLineId!, quantity: 100 });
     const sent = yield* t.reorder([t.b, t.a, t.c], [t.a, t.b, t.c]).pipe(Effect.flip);
     expect(sent).toMatchObject({ message: expect.stringContaining("is with its supplier") });
   });
 
   it("keeps an outer step after a laminated box's sleeve", function* () {
     const t = yield* newJob;
-    yield* t.sql`UPDATE job_operations SET piece = 'inner' WHERE id = ${t.b}`;
+    yield* sql`UPDATE job_operations SET piece = 'inner' WHERE id = ${t.b}`;
     const refused = yield* t.reorder([t.a, t.b, t.c], [t.a, t.c, t.b]).pipe(Effect.flip);
     expect(refused).toMatchObject({ message: expect.stringContaining("inner sleeve") });
     yield* t.reorder([t.a, t.b, t.c], [t.b, t.a, t.c]);
@@ -369,7 +359,7 @@ suite("reordering a job's steps", (it) => {
 
   it("says which locked day is in the way, and leaves the route alone", function* () {
     const t = yield* newJob;
-    yield* t.sql`
+    yield* sql`
       UPDATE job_operations SET planned_on = ${businessDate()}::date, date_locked = true
       WHERE id = ${t.b}
     `;

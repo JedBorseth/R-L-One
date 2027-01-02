@@ -2,8 +2,7 @@ import { expect } from "@effect/vitest";
 import { businessDate, type IsoDate } from "@rl-one/domain";
 import * as Effect from "effect/Effect";
 import * as Exit from "effect/Exit";
-import * as SqlClient from "effect/sql/SqlClient";
-import { fixtures, rpc, suite, zz } from "./support.ts";
+import { fixtures, rpc, sql, suite, zz } from "./support.ts";
 
 /**
  * Sheet requests and the Forklift screen (Trello card 1mJYpwWj): off until a line is turned on;
@@ -19,7 +18,6 @@ const today = businessDate();
  */
 const newJob = (options: { board?: boolean } = {}) =>
   Effect.gen(function* () {
-    const sql = yield* SqlClient.SqlClient;
     const customerCode = yield* fixtures.customer();
     const m1 = yield* fixtures.machine();
     const m2 = yield* fixtures.machine();
@@ -42,7 +40,7 @@ const newJob = (options: { board?: boolean } = {}) =>
       UPDATE job_operations SET planned_on = ${today}::date, sequence_on_day = 1
       WHERE wo_no = ${job.woNo}
     `;
-    return { sql, production: rpc, woNo: job.woNo, m1, m2, op };
+    return { woNo: job.woNo, m1, m2, op };
   }).pipe(Effect.orDie);
 
 suite("sheet requests", (it) => {
@@ -90,9 +88,7 @@ suite("sheet requests", (it) => {
     expect(asked.woNo).toBe(job.woNo);
     expect([asked.sheetWidth16ths, asked.sheetLength16ths]).toEqual([768, 1280]);
     // What Issue board issues, its extra sheets included.
-    const { boardRequiredQty, boardTargetQty } = yield* job.production.getWorksOrder({
-      woNo: job.woNo,
-    });
+    const { boardRequiredQty, boardTargetQty } = yield* rpc.getWorksOrder({ woNo: job.woNo });
     expect(boardTargetQty).toBeGreaterThan(boardRequiredQty!);
     expect(asked.quantity).toBe(boardTargetQty);
     expect(asked.grade).toMatch(/^ZZG/);
@@ -156,7 +152,7 @@ suite("sheet requests", (it) => {
     const job = yield* newJob({ board: false });
     const board = yield* fixtures.boardPart();
     const supplies = yield* fixtures.supplies(yield* fixtures.supplier(), board.materialId);
-    yield* job.sql`
+    yield* sql`
       UPDATE spec_versions v
       SET supplier_material_id = ${supplies}, sheet_deckle_16ths = 320,
           sheet_chop_16ths = 640, order_across = 2, number_out_deckle = 1, number_out_chop = 1

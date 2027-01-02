@@ -2,9 +2,8 @@ import { expect } from "@effect/vitest";
 import type { IsoDate } from "@rl-one/domain";
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
-import * as SqlClient from "effect/sql/SqlClient";
 import { StockLedger } from "../src/shared/index.ts";
-import { fixtures, refusedAs, rpc, suite } from "./support.ts";
+import { fixtures, refusedAs, rpc, sql, suite } from "./support.ts";
 
 /**
  * The old system's Booking screen: the last step booked complete, its goods into stock on the
@@ -23,7 +22,6 @@ const decodePallets = Rows(
 
 /** A stock job for 1000 on one machine, its spec on a stock sheet with 600 sheets issued. */
 const newJob = Effect.gen(function* () {
-  const sql = yield* SqlClient.SqlClient;
   const customerCode = yield* fixtures.customer();
   const machine = yield* fixtures.machine();
   const spec = yield* fixtures.spec(customerCode, { machines: [machine] });
@@ -48,15 +46,15 @@ const newJob = Effect.gen(function* () {
   yield* rpc.issueMaterial({ woNo, palletId, quantity: 600 });
   const job = yield* rpc.getWorksOrder({ woNo });
   const operatorCode = yield* fixtures.referenceCode("operator", "ZZOP1");
-  return { client: rpc, sql, woNo, operationId: job.operations[0]!.id, operatorCode };
+  return { woNo, operationId: job.operations[0]!.id, operatorCode };
 }).pipe(Effect.orDie);
 
 suite("booking a last step into stock", (it) => {
   it("books the step and its goods to stock in one go, on the pallet breakdown", function* () {
-    const { client, sql, woNo, operationId, operatorCode } = yield* newJob;
+    const { woNo, operationId, operatorCode } = yield* newJob;
     const warehouse = yield* fixtures.referenceCode("warehouse", "ZZWH2");
     const location = yield* fixtures.referenceCode("location", "ZZBAY1");
-    const done = yield* client.bookProductionToStock({
+    const done = yield* rpc.bookProductionToStock({
       booking: { operationId, goodQty: 1000, operatorCode, completeOperation: true },
       stock: {
         woNo,
@@ -71,7 +69,7 @@ suite("booking a last step into stock", (it) => {
     expect(done.receipt.quantity).toBe(1000);
     expect(done.receipt.palletIds).toHaveLength(4);
 
-    const job = yield* client.getWorksOrder({ woNo });
+    const job = yield* rpc.getWorksOrder({ woNo });
     expect(job.status).toBe("complete");
     expect(job.bookedToStockQty).toBe(1000);
     const pallets = yield* sql`
@@ -88,54 +86,54 @@ suite("booking a last step into stock", (it) => {
   });
 
   it("books neither when the stock half is refused", function* () {
-    const { client, woNo, operationId, operatorCode } = yield* newJob;
-    yield* client
+    const { woNo, operationId, operatorCode } = yield* newJob;
+    yield* rpc
       .bookProductionToStock({
         booking: { operationId, goodQty: 1000, operatorCode, completeOperation: true },
         // The pallets add up to 900, not 1000.
         stock: { woNo, quantity: 1000, pallets: [{ quantity: 900 }] },
       })
       .pipe(refusedAs("ValidationFailed"));
-    const job = yield* client.getWorksOrder({ woNo });
+    const job = yield* rpc.getWorksOrder({ woNo });
     expect(job.status).not.toBe("complete");
     expect(job.bookings).toEqual([]);
     expect(job.receipts).toEqual([]);
 
     const elsewhere = yield* newJob;
-    yield* client
+    yield* rpc
       .bookProductionToStock({
         booking: { operationId, goodQty: 1000, operatorCode },
         stock: { woNo: elsewhere.woNo, quantity: 1000 },
       })
       .pipe(refusedAs("ValidationFailed"));
-    expect((yield* client.getWorksOrder({ woNo })).bookings).toEqual([]);
+    expect((yield* rpc.getWorksOrder({ woNo })).bookings).toEqual([]);
   });
 
   it("books once when retried with the same keys", function* () {
-    const { client, woNo, operationId, operatorCode } = yield* newJob;
+    const { woNo, operationId, operatorCode } = yield* newJob;
     const input = {
       booking: { operationId, goodQty: 1000, operatorCode, idempotencyKey: crypto.randomUUID() },
       stock: { woNo, quantity: 1000, idempotencyKey: crypto.randomUUID() },
     };
-    const first = yield* client.bookProductionToStock(input);
-    const again = yield* client.bookProductionToStock(input);
+    const first = yield* rpc.bookProductionToStock(input);
+    const again = yield* rpc.bookProductionToStock(input);
     expect(again.booking.id).toBe(first.booking.id);
     expect(again.receipt.id).toBe(first.receipt.id);
-    const job = yield* client.getWorksOrder({ woNo });
+    const job = yield* rpc.getWorksOrder({ woNo });
     expect(job.bookedToStockQty).toBe(1000);
   });
 
   it("'Material issue complete' leaves no board to issue", function* () {
-    const { client, woNo, operationId, operatorCode } = yield* newJob;
-    expect((yield* client.getWorksOrder({ woNo })).boardIssueCompletedAt).toBeNull();
-    yield* client.bookProduction({
+    const { woNo, operationId, operatorCode } = yield* newJob;
+    expect((yield* rpc.getWorksOrder({ woNo })).boardIssueCompletedAt).toBeNull();
+    yield* rpc.bookProduction({
       operationId,
       goodQty: 400,
       operatorCode,
       completeOperation: false,
       materialIssueComplete: true,
     });
-    const job = yield* client.getWorksOrder({ woNo });
+    const job = yield* rpc.getWorksOrder({ woNo });
     expect(job.boardIssueCompletedAt).not.toBeNull();
     expect(job.status).not.toBe("complete");
   });

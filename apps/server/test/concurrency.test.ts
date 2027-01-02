@@ -69,7 +69,6 @@ const statusOf = (woNo: number) =>
 
 /** An order line for a 500-off job over two machines and cut from a stock sheet. */
 const orderedJob = Effect.gen(function* () {
-  const sql = yield* SqlClient.SqlClient;
   const customerCode = yield* fixtures.customer();
   const m1 = yield* fixtures.machine();
   const m2 = yield* fixtures.machine();
@@ -88,18 +87,7 @@ const orderedJob = Effect.gen(function* () {
     SELECT id FROM job_operations WHERE wo_no = ${woNo} ORDER BY seq LIMIT 1
   `.pipe(Effect.flatMap(decodeIds));
   const operatorCode = yield* fixtures.referenceCode("operator", zz("O"));
-  return {
-    sql,
-    orders: rpc,
-    customerCode,
-    m1,
-    spec,
-    board,
-    line,
-    woNo,
-    opId: op!.id,
-    operatorCode,
-  };
+  return { customerCode, m1, spec, board, line, woNo, opId: op!.id, operatorCode };
 }).pipe(Effect.orDie);
 
 const booking = (opId: number, operatorCode: string) =>
@@ -115,7 +103,6 @@ const booking = (opId: number, operatorCode: string) =>
  * kits.test.ts.
  */
 const approvedKit = Effect.gen(function* () {
-  const sql = yield* SqlClient.SqlClient;
   const customerCode = yield* fixtures.customer();
   const box = yield* fixtures.spec(customerCode);
   const partition = yield* fixtures.spec(customerCode);
@@ -146,27 +133,27 @@ const approvedKit = Effect.gen(function* () {
         reference: "test stock",
       });
     });
-  return { sql, kit, kits: rpc, orders: rpc, crewLead, boxPart, partitionPart, receive };
+  return { kit, crewLead, boxPart, partitionPart, receive };
 }).pipe(Effect.orDie);
 
 suite("two members of staff at once", (it) => {
   it("keeps an order line while the shop floor is timing its job", function* () {
-    const { sql, orders, line, woNo, m1, opId, operatorCode } = yield* orderedJob;
+    const { line, woNo, m1, opId, operatorCode } = yield* orderedJob;
     yield* sql`
       INSERT INTO production_timers (machine_code, job_operation_id, kind, operator_code)
       VALUES (${m1}, ${opId}, 'setup', ${operatorCode})
     `;
-    yield* orders
+    yield* rpc
       .cancelOrderLine({ lineId: line.id })
       .pipe(refusedAs("InvalidState", "a timer is running"));
     expect(yield* statusOf(woNo)).toBe("open");
   });
 
   it("completes rather than cancels a job booked against while its line was cancelled", function* () {
-    const { orders, line, woNo, opId, operatorCode } = yield* orderedJob;
+    const { line, woNo, opId, operatorCode } = yield* orderedJob;
     const result = yield* whileLocked(
       Effect.andThen(lockJob(woNo), booking(opId, operatorCode)),
-      orders.cancelOrderLine({ lineId: line.id }),
+      rpc.cancelOrderLine({ lineId: line.id }),
     );
     expect(result).toMatchObject({ _tag: "Success" });
     // The booking landed first, so the job is kept with it rather than cancelled.
@@ -174,10 +161,10 @@ suite("two members of staff at once", (it) => {
   });
 
   it("keeps a job the amendment did not know had started", function* () {
-    const { sql, orders, line, woNo, opId, operatorCode } = yield* orderedJob;
+    const { line, woNo, opId, operatorCode } = yield* orderedJob;
     yield* whileLocked(
       Effect.andThen(lockJob(woNo), booking(opId, operatorCode)),
-      orders.updateOrderLine({ lineId: line.id, quantity: 800 }),
+      rpc.updateOrderLine({ lineId: line.id, quantity: 800 }),
     );
     const [job] = yield* sql`
       SELECT quantity::float8 AS quantity FROM works_orders WHERE wo_no = ${woNo}
@@ -186,7 +173,7 @@ suite("two members of staff at once", (it) => {
   });
 
   it("takes back no more than was sent when two take-backs cross", function* () {
-    const { sql, opId } = yield* orderedJob;
+    const { opId } = yield* orderedJob;
     const po = yield* rpc.raiseOutworkOrder({
       operationId: opId,
       outsideProcessCode: "PRINT",
@@ -213,7 +200,7 @@ suite("two members of staff at once", (it) => {
   });
 
   it("puts issued board back once when two people return it at once", function* () {
-    const { sql, woNo, board } = yield* orderedJob;
+    const { woNo, board } = yield* orderedJob;
     const ledger = yield* StockLedger;
     const palletId = yield* ledger.receive({
       type: "adjustment",
@@ -246,15 +233,15 @@ suite("two members of staff at once", (it) => {
   });
 
   it("keeps a kit's component job that received stock while the kit was cancelled", function* () {
-    const { kit, kits, orders } = yield* approvedKit;
-    const { line } = yield* orders.createOrderFromSpec({
+    const { kit } = yield* approvedKit;
+    const { line } = yield* rpc.createOrderFromSpec({
       specNo: kit.specNo,
       quantity: 100,
       price: 9,
       dueOn: day("2033-04-01"),
       useComponentStock: false,
     });
-    const progress = (yield* kits.getKitProgress({ woNo: line.worksOrderNo! }))!;
+    const progress = (yield* rpc.getKitProgress({ woNo: line.worksOrderNo! }))!;
     const boxJob = progress.components[0]!.jobs[0]!.woNo;
     const partitionJob = progress.components[1]!.jobs[0]!.woNo;
     yield* whileLocked(
@@ -262,7 +249,7 @@ suite("two members of staff at once", (it) => {
         lockJob(boxJob),
         sql`INSERT INTO job_receipts (wo_no, quantity) VALUES (${boxJob}, 10)`,
       ),
-      orders.cancelOrderLine({ lineId: line.id }),
+      rpc.cancelOrderLine({ lineId: line.id }),
     );
     expect(yield* statusOf(line.worksOrderNo!)).toBe("cancelled");
     expect(yield* statusOf(boxJob)).toBe("open");
@@ -270,11 +257,10 @@ suite("two members of staff at once", (it) => {
   });
 
   it("completes a kit job when two crews assemble the last kits at once", function* () {
-    const { sql, kit, kits, orders, crewLead, boxPart, partitionPart, receive } =
-      yield* approvedKit;
+    const { kit, crewLead, boxPart, partitionPart, receive } = yield* approvedKit;
     yield* receive(boxPart, 10);
     yield* receive(partitionPart, 20);
-    const { line } = yield* orders.createOrderFromSpec({
+    const { line } = yield* rpc.createOrderFromSpec({
       specNo: kit.specNo,
       quantity: 10,
       price: 9,
@@ -286,15 +272,15 @@ suite("two members of staff at once", (it) => {
         lockJob(kitWoNo),
         sql`INSERT INTO job_receipts (wo_no, quantity) VALUES (${kitWoNo}, 6)`,
       ),
-      kits.assembleKits({ woNo: kitWoNo, quantity: 4, crewLeadCode: crewLead, crewSize: 2 }),
+      rpc.assembleKits({ woNo: kitWoNo, quantity: 4, crewLeadCode: crewLead, crewSize: 2 }),
     ).pipe(Effect.flatMap(Effect.fromResult));
     expect(yield* statusOf(kitWoNo)).toBe("complete");
   });
 
   it("makes what a kit amendment could not hold from stock taken meanwhile", function* () {
-    const { sql, kit, kits, orders, boxPart, receive } = yield* approvedKit;
+    const { kit, boxPart, receive } = yield* approvedKit;
     yield* receive(boxPart, 300);
-    const { line } = yield* orders.createOrderFromSpec({
+    const { line } = yield* rpc.createOrderFromSpec({
       specNo: kit.specNo,
       quantity: 500,
       price: 9,
@@ -307,7 +293,7 @@ suite("two members of staff at once", (it) => {
       sql`SELECT 1 FROM pallets WHERE id = ${pallet} FOR UPDATE`.pipe(
         Effect.andThen(sql`UPDATE pallets SET quantity = 40 WHERE id = ${pallet}`),
       ),
-      orders.amendOrderLine({ lineId: line.id, quantity: 800 }),
+      rpc.amendOrderLine({ lineId: line.id, quantity: 800 }),
     ).pipe(Effect.flatMap(Effect.fromResult));
     const changes = amended.amendments[0]!.kitChanges.map((c) => [
       c.kind,
@@ -316,7 +302,7 @@ suite("two members of staff at once", (it) => {
     ]);
     expect(changes).toContainEqual(["stock", 300, 340]);
     expect(changes).toContainEqual(["new_job", 0, 60]);
-    const boxes = (yield* kits.getKitProgress({ woNo: kitWoNo }))!.components[0]!;
+    const boxes = (yield* rpc.getKitProgress({ woNo: kitWoNo }))!.components[0]!;
     expect(boxes).toMatchObject({ requiredQty: 800, onHandQty: 340, toMakeQty: 460, shortQty: 0 });
   });
 
@@ -418,9 +404,9 @@ suite("two members of staff at once", (it) => {
   });
 
   it("holds nothing while a save waits for its document number", function* () {
-    const { orders, customerCode, spec, line, woNo } = yield* orderedJob;
+    const { customerCode, spec, line, woNo } = yield* orderedJob;
     const newLine = { specNo: spec.specNo, quantity: 500, dueOn: day("2033-03-04") };
-    yield* waitsHoldingNothing("sales_order", orders.createOrderFromSpec(newLine));
+    yield* waitsHoldingNothing("sales_order", rpc.createOrderFromSpec(newLine));
     yield* waitsHoldingNothing(
       "sales_order",
       rpc.enterSalesOrder({ customerCode, lines: [newLine, newLine] }),
@@ -429,7 +415,7 @@ suite("two members of staff at once", (it) => {
       "job",
       rpc.addSalesOrderLines({ orderNo: line.orderNo, lines: [newLine] }),
     );
-    yield* waitsHoldingNothing("job", orders.amendOrderLine({ lineId: line.id, quantity: 600 }));
+    yield* waitsHoldingNothing("job", rpc.amendOrderLine({ lineId: line.id, quantity: 600 }));
     yield* waitsHoldingNothing("job", rpc.splitWorksOrder({ woNo, quantity: 100 }));
     yield* (yield* StockLedger).receive({
       type: "adjustment",

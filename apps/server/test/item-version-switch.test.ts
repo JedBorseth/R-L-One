@@ -1,7 +1,6 @@
 import { expect } from "@effect/vitest";
 import { itemNumber } from "@rl-one/domain";
 import * as Effect from "effect/Effect";
-import * as SqlClient from "effect/sql/SqlClient";
 import { asRoles, day, fixtures, refusedAs, rpc, sql, suite, zz } from "./support.ts";
 
 /**
@@ -15,7 +14,6 @@ const rows = <A extends object>(query: Effect.Effect<ReadonlyArray<A>, unknown, 
 
 /** An approved item ordered with a job whose sheet has been printed, and a corrected v2. */
 const ordered = Effect.gen(function* () {
-  const sql = yield* SqlClient.SqlClient;
   const customerCode = yield* fixtures.customer();
   const machine = yield* fixtures.machine();
   const spec = yield* fixtures.spec(customerCode, { machines: [machine] });
@@ -47,7 +45,7 @@ const ordered = Effect.gen(function* () {
     WHERE v.spec_id = ${spec.specId} AND v.version_no = 1
   `;
   const to = itemNumber(spec.specNo, 2);
-  return { sql, client: rpc, spec, line, woNo, to };
+  return { spec, line, woNo, to };
 }).pipe(Effect.orDie);
 
 const booked = (woNo: number) =>
@@ -61,8 +59,8 @@ const booked = (woNo: number) =>
 
 suite("switching to the latest version", (it) => {
   it("lists the line on the older version, and locks it once the job starts", function* () {
-    const { client, spec, line, woNo, to } = yield* ordered;
-    const [outdated] = yield* client.listOutdatedOrderLines({ specNo: spec.specNo });
+    const { spec, line, woNo, to } = yield* ordered;
+    const [outdated] = yield* rpc.listOutdatedOrderLines({ specNo: spec.specNo });
     expect(outdated).toMatchObject({
       lineId: line.id,
       partNo: spec.specNo,
@@ -71,13 +69,13 @@ suite("switching to the latest version", (it) => {
       woNo,
       lockedReason: null,
     });
-    expect(yield* client.listOutdatedOrderLines({ woNo })).toHaveLength(1);
-    expect(yield* client.listOutdatedOrderLines({ orderNo: line.orderNo })).toHaveLength(1);
+    expect(yield* rpc.listOutdatedOrderLines({ woNo })).toHaveLength(1);
+    expect(yield* rpc.listOutdatedOrderLines({ orderNo: line.orderNo })).toHaveLength(1);
 
     yield* booked(woNo);
-    const [locked] = yield* client.listOutdatedOrderLines({ woNo });
+    const [locked] = yield* rpc.listOutdatedOrderLines({ woNo });
     expect(locked!.lockedReason).toContain(`Job ${woNo} has started`);
-    const preview = yield* client.previewOrderLineItemChange({
+    const preview = yield* rpc.previewOrderLineItemChange({
       lineId: line.id,
       specNo: spec.specNo,
       versionNo: 2,
@@ -86,8 +84,8 @@ suite("switching to the latest version", (it) => {
   });
 
   it("previews the switch without making it", function* () {
-    const { client, spec, line, to } = yield* ordered;
-    const preview = yield* client.previewOrderLineItemChange({
+    const { spec, line, to } = yield* ordered;
+    const preview = yield* rpc.previewOrderLineItemChange({
       lineId: line.id,
       specNo: spec.specNo,
       versionNo: 2,
@@ -107,28 +105,28 @@ suite("switching to the latest version", (it) => {
   });
 
   it("voids the printed job sheet until it is printed again", function* () {
-    const { client, spec, line, woNo, to } = yield* ordered;
-    yield* client.changeOrderLineItem({ lineId: line.id, specNo: spec.specNo, versionNo: 2 });
-    expect(yield* client.listOutdatedOrderLines({ woNo })).toEqual([]);
+    const { spec, line, woNo, to } = yield* ordered;
+    yield* rpc.changeOrderLineItem({ lineId: line.id, specNo: spec.specNo, versionNo: 2 });
+    expect(yield* rpc.listOutdatedOrderLines({ woNo })).toEqual([]);
 
-    const job = yield* client.getWorksOrder({ woNo });
+    const job = yield* rpc.getWorksOrder({ woNo });
     expect(job.jobSheetPrintedAt).toBeNull();
     expect(job.jobSheetVoidNote).toMatch(
       new RegExp(`^Job sheet printed \\d\\d/\\d\\d/\\d\\d is void: item changed to ${to}$`),
     );
-    const sheet = yield* client.getJobSheet({ woNo });
+    const sheet = yield* rpc.getJobSheet({ woNo });
     expect(sheet.jobSheetVoidNote).toBe(job.jobSheetVoidNote);
 
     // Printed again: no longer waiting, and the new sheet still says what it replaces.
-    const printed = yield* client.markJobSheetPrinted({ woNo });
+    const printed = yield* rpc.markJobSheetPrinted({ woNo });
     expect(printed.jobSheetPrintedAt).not.toBeNull();
     expect(printed.jobSheetVoidNote).toBe(job.jobSheetVoidNote);
   });
 
   it("frees stock of the old item held for the job", function* () {
-    const { sql, client, spec, line, woNo } = yield* ordered;
+    const { spec, line, woNo } = yield* ordered;
     // 400 of the old item put aside for the job from stock: the job now makes another item.
-    yield* client.adjustStock({
+    yield* rpc.adjustStock({
       partId: line.partId!,
       quantityDelta: 400,
       reasonText: "found",
@@ -137,21 +135,21 @@ suite("switching to the latest version", (it) => {
     const held = sql<{ woNo: number | null; quantity: number }>`
       SELECT works_order_no AS "woNo", quantity::float8 AS quantity
       FROM pallets WHERE part_id = ${line.partId!} AND quantity > 0
-    `.pipe(Effect.orDie);
+    `;
     expect(yield* held).toEqual([{ woNo, quantity: 400 }]);
 
-    yield* client.changeOrderLineItem({ lineId: line.id, specNo: spec.specNo, versionNo: 2 });
+    yield* rpc.changeOrderLineItem({ lineId: line.id, specNo: spec.specNo, versionNo: 2 });
     expect(yield* held).toEqual([{ woNo: null, quantity: 400 }]);
   });
 
   it("puts the line on the new price with prices.edit", function* () {
-    const { client, spec, line } = yield* ordered;
-    const preview = yield* client.previewOrderLineItemChange({
+    const { spec, line } = yield* ordered;
+    const preview = yield* rpc.previewOrderLineItemChange({
       lineId: line.id,
       specNo: spec.specNo,
       versionNo: 2,
     });
-    const changed = yield* client.changeOrderLineItem({
+    const changed = yield* rpc.changeOrderLineItem({
       lineId: line.id,
       specNo: spec.specNo,
       versionNo: 2,
@@ -159,13 +157,13 @@ suite("switching to the latest version", (it) => {
     });
     expect(changed.price).toBe("changed");
     expect(changed.line.price).toBe(preview.newPrice);
-    const order = yield* client.getSalesOrder({ orderNo: line.orderNo });
+    const order = yield* rpc.getSalesOrder({ orderNo: line.orderNo });
     expect(order.priceChanges).toEqual([]);
     expect(order.amendments[0]).toMatchObject({ oldPrice: line.price, newPrice: preview.newPrice });
   });
 
   it("takes the new item's price per pallet with its price", function* () {
-    const { sql, client, spec, line, to } = yield* ordered;
+    const { spec, line, to } = yield* ordered;
     // The corrected item goes on a dearer pallet, at the price each the line already has.
     yield* sql`
       UPDATE spec_versions SET pallet_price = 40 WHERE spec_id = ${spec.specId} AND version_no = 2
@@ -176,7 +174,7 @@ suite("switching to the latest version", (it) => {
         (SELECT id FROM spec_versions WHERE spec_id = ${spec.specId} AND version_no = 2)
     `;
     const target = { lineId: line.id, specNo: spec.specNo, versionNo: 2 };
-    expect(yield* client.previewOrderLineItemChange(target)).toMatchObject({
+    expect(yield* rpc.previewOrderLineItemChange(target)).toMatchObject({
       priceDiffers: true,
       price: line.price,
       newPrice: line.price,
@@ -184,32 +182,32 @@ suite("switching to the latest version", (it) => {
       newPalletPrice: 40,
     });
 
-    const asked = yield* client
+    const asked = yield* rpc
       .changeOrderLineItem({ ...target, useNewPrice: true })
       .pipe(asRoles(["sales"]));
     expect(asked).toMatchObject({ price: "awaiting_approval", line: { palletPrice: null } });
-    const order = yield* client.getSalesOrder({ orderNo: line.orderNo });
+    const order = yield* rpc.getSalesOrder({ orderNo: line.orderNo });
     expect(order.priceChanges).toMatchObject([
       { toPartNo: to, oldPalletPrice: null, newPalletPrice: 40 },
     ]);
-    const hidden = yield* client
+    const hidden = yield* rpc
       .getSalesOrder({ orderNo: line.orderNo })
       .pipe(asRoles(["production"]));
     expect(hidden.priceChanges).toMatchObject([{ newPrice: null, newPalletPrice: null }]);
-    const approved = yield* client.decideOrderLinePriceChange({
+    const approved = yield* rpc.decideOrderLinePriceChange({
       id: order.priceChanges[0]!.id,
       approve: true,
     });
     expect(approved).toMatchObject({ price: line.price, palletPrice: 40 });
 
     // With prices.edit it is taken at once: here back to the first item, which has none.
-    const back = yield* client.changeOrderLineItem({ ...target, versionNo: 1, useNewPrice: true });
+    const back = yield* rpc.changeOrderLineItem({ ...target, versionNo: 1, useNewPrice: true });
     expect(back).toMatchObject({ price: "changed", line: { palletPrice: null } });
   });
 
   it("asks for the new price without prices.edit, and keeps the line's until approved", function* () {
-    const { client, spec, line, to } = yield* ordered;
-    const changed = yield* client
+    const { spec, line, to } = yield* ordered;
+    const changed = yield* rpc
       .changeOrderLineItem({
         lineId: line.id,
         specNo: spec.specNo,
@@ -220,7 +218,7 @@ suite("switching to the latest version", (it) => {
     expect(changed.price).toBe("awaiting_approval");
     expect(changed.line.price).toBe(line.price);
 
-    const order = yield* client.getSalesOrder({ orderNo: line.orderNo });
+    const order = yield* rpc.getSalesOrder({ orderNo: line.orderNo });
     const [asked] = order.priceChanges;
     expect(asked).toMatchObject({
       lineId: line.id,
@@ -229,22 +227,22 @@ suite("switching to the latest version", (it) => {
       oldPrice: line.price,
     });
     // Deciding needs prices.edit.
-    yield* client
+    yield* rpc
       .decideOrderLinePriceChange({ id: asked!.id, approve: true })
       .pipe(asRoles(["sales"]), refusedAs("Forbidden"));
 
-    const approved = yield* client.decideOrderLinePriceChange({ id: asked!.id, approve: true });
+    const approved = yield* rpc.decideOrderLinePriceChange({ id: asked!.id, approve: true });
     expect(approved.price).toBe(asked!.newPrice);
-    const after = yield* client.getSalesOrder({ orderNo: line.orderNo });
+    const after = yield* rpc.getSalesOrder({ orderNo: line.orderNo });
     expect(after.priceChanges).toEqual([]);
-    yield* client
+    yield* rpc
       .decideOrderLinePriceChange({ id: asked!.id, approve: false })
       .pipe(refusedAs("InvalidState"));
   });
 
   it("keeps the line's price when the new one is rejected", function* () {
-    const { client, spec, line } = yield* ordered;
-    yield* client
+    const { spec, line } = yield* ordered;
+    yield* rpc
       .changeOrderLineItem({
         lineId: line.id,
         specNo: spec.specNo,
@@ -252,8 +250,8 @@ suite("switching to the latest version", (it) => {
         useNewPrice: true,
       })
       .pipe(asRoles(["sales"]));
-    const order = yield* client.getSalesOrder({ orderNo: line.orderNo });
-    const rejected = yield* client.decideOrderLinePriceChange({
+    const order = yield* rpc.getSalesOrder({ orderNo: line.orderNo });
+    const rejected = yield* rpc.decideOrderLinePriceChange({
       id: order.priceChanges[0]!.id,
       approve: false,
     });
@@ -261,20 +259,17 @@ suite("switching to the latest version", (it) => {
   });
 
   it("records the switch in the order's and the job's History by item number", function* () {
-    const { client, spec, line, woNo, to } = yield* ordered;
-    yield* client.changeOrderLineItem({ lineId: line.id, specNo: spec.specNo, versionNo: 2 });
+    const { spec, line, woNo, to } = yield* ordered;
+    yield* rpc.changeOrderLineItem({ lineId: line.id, specNo: spec.specNo, versionNo: 2 });
 
     const switched = (fields: ReadonlyArray<{ field: string; before: string | null }>) =>
       fields.find((f) => f.field === "part_id");
-    const order = yield* client.listRecordHistory({
-      kind: "salesOrder",
-      key: String(line.orderNo),
-    });
+    const order = yield* rpc.listRecordHistory({ kind: "salesOrder", key: String(line.orderNo) });
     const lineEntry = order.entries.find((e) => switched(e.fields) !== undefined);
     expect(lineEntry).toMatchObject({ table: "sales_order_lines" });
     expect(switched(lineEntry!.fields)).toMatchObject({ before: spec.specNo, after: to });
 
-    const job = yield* client.listRecordHistory({ kind: "job", key: String(woNo) });
+    const job = yield* rpc.listRecordHistory({ kind: "job", key: String(woNo) });
     const jobEntry = job.entries.find((e) => switched(e.fields) !== undefined);
     expect(switched(jobEntry!.fields)).toMatchObject({ before: spec.specNo, after: to });
     expect(jobEntry!.fields.find((f) => f.field === "job_sheet_void_note")?.after).toContain(

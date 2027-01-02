@@ -1,8 +1,7 @@
 import { expect } from "@effect/vitest";
 import { StaffUser } from "@rl-one/domain";
 import * as Effect from "effect/Effect";
-import * as SqlClient from "effect/sql/SqlClient";
-import { as, asRoles, day, fixtures, refusedAs, rpc, suite, testUser } from "./support.ts";
+import { as, asRoles, day, fixtures, refusedAs, rpc, sql, suite, testUser } from "./support.ts";
 
 /** Someone who may see sales orders and nothing else: no production permission at all. */
 const ordersOnly = as(
@@ -17,7 +16,6 @@ const ordersOnly = as(
 
 /** An order for 500 of a spec routed over two fresh machines, so the line has a job. */
 const orderWithJob = Effect.gen(function* () {
-  const sql = yield* SqlClient.SqlClient;
   const customerCode = yield* fixtures.customer();
   const m1 = yield* fixtures.machine();
   const m2 = yield* fixtures.machine();
@@ -28,16 +26,13 @@ const orderWithJob = Effect.gen(function* () {
     quantity: 500,
     dueOn: day("2033-12-24"),
   });
-  return { sql, orders: rpc, production: rpc, order, line, woNo: line.worksOrderNo!, m1, m2 };
+  return { order, line, woNo: line.worksOrderNo!, m1, m2 };
 });
 
 suite("jobs seen from a sales order", (it) => {
   it("lists each line's job with where it is, what is made and its sheet", function* () {
-    const { sql, production, order, line, woNo, m1, m2 } = yield* orderWithJob;
-    const [job] = yield* production.listOrderLineJobs({
-      orderNo: order.orderNo,
-      asOf: day("2033-12-01"),
-    });
+    const { order, line, woNo, m1, m2 } = yield* orderWithJob;
+    const [job] = yield* rpc.listOrderLineJobs({ orderNo: order.orderNo, asOf: day("2033-12-01") });
     expect(job).toMatchObject({
       woNo,
       salesOrderLineId: line.id,
@@ -63,8 +58,8 @@ suite("jobs seen from a sales order", (it) => {
     yield* sql`
           UPDATE job_operations SET booked_qty = 200
           WHERE wo_no = ${woNo} AND machine_code = ${m2}`;
-    yield* production.markJobSheetPrinted({ woNo });
-    const [moved] = yield* production.listOrderLineJobs({
+    yield* rpc.markJobSheetPrinted({ woNo });
+    const [moved] = yield* rpc.listOrderLineJobs({
       orderNo: order.orderNo,
       asOf: day("2033-12-01"),
     });
@@ -73,7 +68,7 @@ suite("jobs seen from a sales order", (it) => {
 
     // Another order's lines have none of these jobs.
     const other = yield* orderWithJob;
-    const theirs = yield* production.listOrderLineJobs({
+    const theirs = yield* rpc.listOrderLineJobs({
       orderNo: other.order.orderNo,
       asOf: day("2033-12-01"),
     });
@@ -81,15 +76,13 @@ suite("jobs seen from a sales order", (it) => {
   });
 
   it("shows the job sheet to anyone who can see the order, and records nothing", function* () {
-    const { sql, production, order, woNo } = yield* orderWithJob;
+    const { order, woNo } = yield* orderWithJob;
 
-    const jobs = yield* production
+    const jobs = yield* rpc
       .listOrderLineJobs({ orderNo: order.orderNo, asOf: day("2033-12-01") })
       .pipe(ordersOnly);
     expect(jobs.map((j) => j.woNo)).toEqual([woNo]);
-    const sheet = yield* production
-      .getOrderJobSheet({ orderNo: order.orderNo, woNo })
-      .pipe(ordersOnly);
+    const sheet = yield* rpc.getOrderJobSheet({ orderNo: order.orderNo, woNo }).pipe(ordersOnly);
     expect(sheet.woNo).toBe(woNo);
     expect(sheet.orderNo).toBe(order.orderNo);
     const [row] = yield* sql<{ printed: Date | null }>`
@@ -97,22 +90,22 @@ suite("jobs seen from a sales order", (it) => {
     expect(row!.printed).toBeNull();
 
     // The plain job sheet and marking it printed stay with production.
-    yield* production
+    yield* rpc
       .getJobSheet({ woNo })
       .pipe(ordersOnly, refusedAs("Forbidden", { permission: "production.view" }));
-    yield* production
+    yield* rpc
       .markJobSheetPrinted({ woNo })
       .pipe(asRoles(["sales"]), refusedAs("Forbidden", { permission: "production.edit" }));
 
     // A job that isn't the order's reads as not found.
     const other = yield* orderWithJob;
-    yield* production
+    yield* rpc
       .getOrderJobSheet({ orderNo: order.orderNo, woNo: other.woNo })
       .pipe(ordersOnly, refusedAs("NotFound"));
   });
 
   it("says when a job's board is expected after its order line is due", function* () {
-    const { sql, production, order, woNo } = yield* orderWithJob;
+    const { order, woNo } = yield* orderWithJob;
     const supplierCode = yield* fixtures.supplier();
     const { partId } = yield* fixtures.boardPart();
     const [po] = yield* sql<{ poNo: number }>`
@@ -127,7 +120,7 @@ suite("jobs seen from a sales order", (it) => {
                                                 works_order_no, due_on)
               VALUES (${po!.poNo}, 1, ${partId}, 'ZZ board', 100, ${woNo}, '2033-12-01'),
                      (${po!.poNo}, 2, ${partId}, 'ZZ board', 50, ${woNo}, ${dueOn})`;
-        const [job] = yield* production.listOrderLineJobs({
+        const [job] = yield* rpc.listOrderLineJobs({
           orderNo: order.orderNo,
           asOf: day("2033-11-01"),
         });
@@ -139,14 +132,14 @@ suite("jobs seen from a sales order", (it) => {
   });
 
   it("says when a job is planned past its due date, on the order, the job and At risk", function* () {
-    const { sql, production, order, woNo, m1, m2 } = yield* orderWithJob;
+    const { order, woNo, m1, m2 } = yield* orderWithJob;
     const asOf = day("2033-12-01");
     const seen = Effect.gen(function* () {
-      const [job] = yield* production.listOrderLineJobs({ orderNo: order.orderNo, asOf });
+      const [job] = yield* rpc.listOrderLineJobs({ orderNo: order.orderNo, asOf });
       const { willBeLate } = yield* rpc.jobsAtRisk({ asOf });
       return {
         order: job!.lateFinish,
-        job: (yield* production.getWorksOrder({ woNo })).lateFinish,
+        job: (yield* rpc.getWorksOrder({ woNo })).lateFinish,
         atRisk: willBeLate.rows.some((r) => r.woNo === woNo),
       };
     });
@@ -169,22 +162,19 @@ suite("jobs seen from a sales order", (it) => {
   });
 
   it("says when a job is due on a day it can't be planned to finish on", function* () {
-    const { sql, production, order, woNo, m1, m2 } = yield* orderWithJob;
+    const { order, woNo, m1, m2 } = yield* orderWithJob;
     yield* sql`UPDATE machines SET description = 'ZZ Gluer' WHERE code = ${m2}`;
-    const { operations } = yield* production.getWorksOrder({ woNo });
+    const { operations } = yield* rpc.getWorksOrder({ woNo });
     const last = operations.find((o) => o.machineCode === m2)!;
     /** What the order says of a due date, and whether planning takes the last step on it. */
     const due = (dueOn: string) =>
       Effect.gen(function* () {
         yield* sql`UPDATE works_orders SET due_on = ${dueOn}::date WHERE wo_no = ${woNo}`;
-        const [job] = yield* production.listOrderLineJobs({
+        const [job] = yield* rpc.listOrderLineJobs({
           orderNo: order.orderNo,
           asOf: day("2033-11-01"),
         });
-        const planned = yield* production.planOperation({
-          operationId: last.id,
-          plannedOn: day(dueOn),
-        });
+        const planned = yield* rpc.planOperation({ operationId: last.id, plannedOn: day(dueOn) });
         return {
           closed: job!.dueClosed,
           machine: job!.dueClosedMachine ?? null,
@@ -219,30 +209,30 @@ suite("jobs seen from a sales order", (it) => {
   });
 
   it("marks a stack of job sheets printed in one go, and says which it could not", function* () {
-    const { sql, production, woNo } = yield* orderWithJob;
+    const { woNo } = yield* orderWithJob;
     const other = yield* orderWithJob;
     const cancelled = yield* orderWithJob;
     yield* sql`UPDATE works_orders SET status = 'cancelled' WHERE wo_no = ${cancelled.woNo}`;
-    const { refused } = yield* production.markJobSheetsPrinted({
+    const { refused } = yield* rpc.markJobSheetsPrinted({
       woNos: [woNo, cancelled.woNo, other.woNo],
     });
     expect(refused).toEqual([{ woNo: cancelled.woNo, message: "it is cancelled" }]);
     for (const printed of [woNo, other.woNo]) {
-      const job = yield* production.getWorksOrder({ woNo: printed });
+      const job = yield* rpc.getWorksOrder({ woNo: printed });
       expect(job.jobSheetPrintedAt).not.toBeNull();
     }
   });
 
   it("says when a job's order line has shipped in full, a split job's too", function* () {
-    const { sql, production, order, line, woNo } = yield* orderWithJob;
-    const split = yield* production.splitWorksOrder({ woNo, quantity: 200 });
+    const { order, line, woNo } = yield* orderWithJob;
+    const split = yield* rpc.splitWorksOrder({ woNo, quantity: 200 });
     const shipped = Effect.map(
-      production.listOrderLineJobs({ orderNo: order.orderNo, asOf: day("2033-11-01") }),
+      rpc.listOrderLineJobs({ orderNo: order.orderNo, asOf: day("2033-11-01") }),
       (jobs) => jobs.map((j) => j.orderShipped),
     );
     expect(split).toBeDefined();
     expect(yield* shipped).toEqual([false, false]);
-    const planned = Effect.map(production.unplannedOperations(), (steps) =>
+    const planned = Effect.map(rpc.unplannedOperations(), (steps) =>
       steps.filter((s) => s.woNo === woNo).map((s) => s.orderShipped),
     );
     yield* sql`UPDATE job_operations SET planned_on = NULL WHERE wo_no = ${woNo}`;
@@ -254,8 +244,8 @@ suite("jobs seen from a sales order", (it) => {
   });
 
   it("needs orders.view", function* () {
-    const { production, order, woNo } = yield* orderWithJob;
-    yield* production
+    const { order, woNo } = yield* orderWithJob;
+    yield* rpc
       .getOrderJobSheet({ orderNo: order.orderNo, woNo })
       .pipe(asRoles(["driver"]), refusedAs("Forbidden", { permission: "orders.view" }));
   });

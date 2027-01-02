@@ -137,7 +137,7 @@ const stockJob = (machines: ReadonlyArray<string>, dueOn: string) =>
     const spec = yield* fixtures.spec(customerCode, { machines });
     const partId = yield* fixtures.finishedPart(spec.specVersionId, customerCode);
     const job = yield* rpc.createStockWorksOrder({ partId, quantity: 1000, dueOn: day(dueOn) });
-    return { client: rpc, job, ops: job.operations };
+    return { job, ops: job.operations };
   });
 
 /** Takes a job's steps back to the drawer, as a job made before auto-planning would be. */
@@ -211,9 +211,9 @@ suite("working week and suggestions", (it) => {
   it("plans by hand onto a catch-up Monday, but pushes later operations past it", function* () {
     const m1 = yield* fixtures.machine();
     const m2 = yield* fixtures.machine();
-    const { client, ops } = yield* stockJob([m1, m2], "2033-03-31");
-    yield* client.planOperation({ operationId: ops[1]!.id, plannedOn: day("2033-03-04") });
-    const planned = yield* client.planOperation({
+    const { ops } = yield* stockJob([m1, m2], "2033-03-31");
+    yield* rpc.planOperation({ operationId: ops[1]!.id, plannedOn: day("2033-03-04") });
+    const planned = yield* rpc.planOperation({
       operationId: ops[0]!.id,
       plannedOn: day("2033-03-07"),
     });
@@ -352,13 +352,13 @@ suite("working week and suggestions", (it) => {
 
   it("flags a job whose suggested start has passed and suggests it from today", function* () {
     const m1 = yield* fixtures.machine();
-    const { client, job } = yield* stockJob([m1], "2020-01-07");
+    const { job } = yield* stockJob([m1], "2020-01-07");
     const today = businessDate();
     // Made behind, it is planned from today.
     const planned = job.operations[0]!.plannedOn!;
     expect(planned >= today && planned <= addDays(today, 7)).toBe(true);
     yield* unplan(job.woNo);
-    const [only] = yield* client.planSuggestions({ woNo: job.woNo });
+    const [only] = yield* rpc.planSuggestions({ woNo: job.woNo });
     expect(only!.late).toBe(true);
     expect(only!.finishesAfterDue).toBe(true);
     expect(only!.latestStart < today).toBe(true);

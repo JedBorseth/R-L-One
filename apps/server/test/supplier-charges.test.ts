@@ -23,7 +23,7 @@ const newPo = Effect.gen(function* () {
       price,
     })),
   });
-  return { client: rpc, supplierCode, po, poNo: po.poNo };
+  return { supplierCode, po, poNo: po.poNo };
 });
 
 const receive = (po: { readonly poNo: number; readonly lines: ReadonlyArray<{ id: number }> }) =>
@@ -46,11 +46,11 @@ const newJob = Effect.gen(function* () {
 
 suite("supplier charges, tax and credits", (it) => {
   it("puts charges on a PO, bills each once, and keeps what is billed", function* () {
-    const { client, supplierCode, po, poNo } = yield* newPo;
+    const { supplierCode, po, poNo } = yield* newPo;
     const tariff = yield* fixtures.referenceCode("supplier_charge", zz("TF"), {
       nominal: "ZZ-5410",
     });
-    const charged = yield* client.setPurchaseOrderCharges({
+    const charged = yield* rpc.setPurchaseOrderCharges({
       poNo,
       charges: [
         { chargeType: tariff, description: "ZZ tariff", value: 20 },
@@ -63,11 +63,11 @@ suite("supplier charges, tax and credits", (it) => {
       { chargeType: null, value: 30, nominal: "ZZ-5420", invoiceNo: null },
     ]);
     const [first, second] = charged.charges;
-    const hidden = yield* client.getPurchaseOrder({ poNo }).pipe(asRoles(["production"]));
+    const hidden = yield* rpc.getPurchaseOrder({ poNo }).pipe(asRoles(["production"]));
     expect(hidden.charges.map((c) => c.value)).toEqual([null, null]);
 
     const grn = yield* receive(po);
-    expect((yield* client.listUnbilledPurchaseCharges({ supplierCode })).map((c) => c.id)).toEqual([
+    expect((yield* rpc.listUnbilledPurchaseCharges({ supplierCode })).map((c) => c.id)).toEqual([
       first!.id,
       second!.id,
     ]);
@@ -88,9 +88,9 @@ suite("supplier charges, tax and credits", (it) => {
       ],
     };
     const asAccounts = asRoles(["accounts"]);
-    const unaccepted = yield* client.allocatePurchaseInvoice(bill).pipe(asAccounts, Effect.flip);
+    const unaccepted = yield* rpc.allocatePurchaseInvoice(bill).pipe(asAccounts, Effect.flip);
     expect(JSON.stringify(unaccepted)).toContain("22.00 against 20.00");
-    const invoice = yield* client
+    const invoice = yield* rpc
       .allocatePurchaseInvoice({ ...bill, acceptVariance: true })
       .pipe(asAccounts);
     expect(invoice).toMatchObject({
@@ -106,27 +106,27 @@ suite("supplier charges, tax and credits", (it) => {
       poNo,
     });
 
-    const twice = yield* client
+    const twice = yield* rpc
       .allocatePurchaseInvoice({ ...bill, invoiceNo: "ZZ-B2", receipts: [], taxes: [] })
       .pipe(Effect.flip);
     expect(JSON.stringify(twice)).toContain("already on supplier invoice ZZ-B1");
-    const changed = yield* client
+    const changed = yield* rpc
       .setPurchaseOrderCharges({
         poNo,
         charges: [{ id: first!.id, chargeType: tariff, description: "ZZ tariff", value: 5 }],
       })
       .pipe(Effect.flip);
     expect(JSON.stringify(changed)).toContain("take it off the invoice");
-    expect((yield* client.listUnbilledPurchaseCharges({ poNo })).map((c) => c.description)).toEqual(
-      ["ZZ setup"],
-    );
+    expect((yield* rpc.listUnbilledPurchaseCharges({ poNo })).map((c) => c.description)).toEqual([
+      "ZZ setup",
+    ]);
     // 100 of goods, 30 of charges to come and 22 billed.
-    expect(yield* client.listLandedCosts({ poNo })).toMatchObject([
+    expect(yield* rpc.listLandedCosts({ poNo })).toMatchObject([
       { poNo, goods: 100, expected: 30, billed: 22, landed: 152 },
     ]);
     // The goods billed dearer than the PO says cost what was billed, here half of them.
-    const [receipt] = yield* client.listUnallocatedReceipts({ supplierCode });
-    yield* client.allocatePurchaseInvoice({
+    const [receipt] = yield* rpc.listUnallocatedReceipts({ supplierCode });
+    yield* rpc.allocatePurchaseInvoice({
       supplierCode,
       invoiceNo: "ZZ-B3",
       invoiceDate: day("2034-02-11"),
@@ -139,11 +139,11 @@ suite("supplier charges, tax and credits", (it) => {
       ],
       acceptVariance: true,
     });
-    expect(yield* client.listLandedCosts({ poNo })).toMatchObject([
+    expect(yield* rpc.listLandedCosts({ poNo })).toMatchObject([
       { goods: 100, priceDifference: 6, expected: 30, billed: 22, landed: 158 },
     ]);
     // Another kind of charge brings its own account; the billed one stays as it is.
-    const recoded = yield* client.setPurchaseOrderCharges({
+    const recoded = yield* rpc.setPurchaseOrderCharges({
       poNo,
       charges: [
         { id: first!.id, chargeType: tariff, description: "ZZ tariff", value: 20 },
@@ -154,15 +154,15 @@ suite("supplier charges, tax and credits", (it) => {
   });
 
   it("shares duty on a PO between its jobs by value, and charges a job its own", function* () {
-    const { client, po, poNo } = yield* newPo;
+    const { po, poNo } = yield* newPo;
     const [jobA, jobB] = [yield* newJob, yield* newJob];
     yield* sql`UPDATE purchase_order_lines SET works_order_no = ${jobA} WHERE id = ${po.lines[0]!.id}`;
     yield* sql`UPDATE purchase_order_lines SET works_order_no = ${jobB} WHERE id = ${po.lines[1]!.id}`;
     const landed = (woNo: number) =>
-      client.getWorksOrder({ woNo }).pipe(Effect.map((job) => job.costs?.landed));
+      rpc.getWorksOrder({ woNo }).pipe(Effect.map((job) => job.costs?.landed));
 
     // A charge on the PO counts once something has come in.
-    yield* client.setPurchaseOrderCharges({
+    yield* rpc.setPurchaseOrderCharges({
       poNo,
       charges: [{ description: "ZZ freight", value: 40 }],
     });
@@ -178,13 +178,13 @@ suite("supplier charges, tax and credits", (it) => {
       invoiceDate: day("2034-02-10"),
       receipts: [],
     };
-    yield* client
+    yield* rpc
       .allocatePurchaseInvoice({
         ...duty,
         charges: [{ description: "ZZ duty", value: 8, poNo, worksOrderNo: jobA }],
       })
       .pipe(refusedAs("ValidationFailed"));
-    yield* client.allocatePurchaseInvoice({
+    yield* rpc.allocatePurchaseInvoice({
       ...duty,
       charges: [
         { description: "ZZ duty", value: 8, poNo },
@@ -192,12 +192,12 @@ suite("supplier charges, tax and credits", (it) => {
       ],
     });
     expect([yield* landed(jobA), yield* landed(jobB)]).toEqual([17, 36]);
-    const job = yield* client.getWorksOrder({ woNo: jobB });
+    const job = yield* rpc.getWorksOrder({ woNo: jobB });
     // With the sundry itself, 75 at the PO price: what is bought for a job costs it.
     expect(job.costs).toMatchObject({ outwork: 75, landed: 36 });
     expect(job.margin?.actualCost).toBe(111);
     expect(
-      (yield* client.exportPurchaseInvoiceLines({ supplierCode: broker })).map((r) => [
+      (yield* rpc.exportPurchaseInvoiceLines({ supplierCode: broker })).map((r) => [
         r.description,
         r.poNo,
         r.jobNo,
@@ -209,16 +209,16 @@ suite("supplier charges, tax and credits", (it) => {
   });
 
   it("records a supplier's credit note against what was to be credited", function* () {
-    const { client, supplierCode, po, poNo } = yield* newPo;
+    const { supplierCode, po, poNo } = yield* newPo;
     const grn = yield* receive(po);
-    yield* client.returnToSupplier({
+    yield* rpc.returnToSupplier({
       grnLineId: grn.lines[0]!.id,
       quantity: 4,
       reason: "ZZ wrong colour",
     });
-    const followUp = (yield* client.getPurchaseOrder({ poNo })).followUps[0]!;
+    const followUp = (yield* rpc.getPurchaseOrder({ poNo })).followUps[0]!;
     const taxCode = yield* fixtures.referenceCode("tax_code", zz("TX"), { ratePct: 5 });
-    const credit = yield* client.recordSupplierCredit({
+    const credit = yield* rpc.recordSupplierCredit({
       supplierCode,
       creditNo: "ZZ-CR1",
       creditDate: day("2034-02-12"),
@@ -226,14 +226,14 @@ suite("supplier charges, tax and credits", (it) => {
       taxes: [{ taxCode, value: 0.5 }],
     });
     expect(credit).toMatchObject({ type: "credit_note", total: -10, tax: -0.5, payable: -10.5 });
-    const cleared = (yield* client.getPurchaseOrder({ poNo })).followUps[0]!;
+    const cleared = (yield* rpc.getPurchaseOrder({ poNo })).followUps[0]!;
     expect(cleared.clearNote).toBe("Credit note ZZ-CR1");
     expect(cleared.clearedAt).not.toBeNull();
     // The goods sent back are off the receipt already: crediting them is no charge on the PO.
-    expect(yield* client.listLandedCosts({ poNo })).toEqual([]);
+    expect(yield* rpc.listLandedCosts({ poNo })).toEqual([]);
 
     // Goods can't be matched onto it, nor its number used again.
-    const onCredit = yield* client
+    const onCredit = yield* rpc
       .allocatePurchaseInvoice({
         supplierCode,
         invoiceNo: "zz-cr1",
@@ -242,7 +242,7 @@ suite("supplier charges, tax and credits", (it) => {
       })
       .pipe(Effect.flip);
     expect(JSON.stringify(onCredit)).toContain("is a credit note");
-    const again = yield* client
+    const again = yield* rpc
       .recordSupplierCredit({
         supplierCode,
         creditNo: "ZZ-CR1",
@@ -253,13 +253,13 @@ suite("supplier charges, tax and credits", (it) => {
     expect(JSON.stringify(again)).toContain("already has");
 
     // The totals take it off, and list it apart from the invoices.
-    yield* client.allocatePurchaseInvoice({
+    yield* rpc.allocatePurchaseInvoice({
       supplierCode,
       invoiceNo: "ZZ-B1",
       invoiceDate: day("2034-02-12"),
       receipts: [{ grnLineId: grn.lines[1]!.id, quantity: 10, value: 75, nominal: "ZZ-5000" }],
     });
-    const totals = yield* client.getSupplierPostingTotals({ supplierCode });
+    const totals = yield* rpc.getSupplierPostingTotals({ supplierCode });
     expect(totals.currencies).toEqual([
       {
         currencyCode: "CAD",
@@ -282,17 +282,17 @@ suite("supplier charges, tax and credits", (it) => {
     ]);
 
     // Tax is keyed as the supplier prints it; taking the line off opens the follow-up again.
-    const corrected = yield* client.updatePurchaseInvoice({
+    const corrected = yield* rpc.updatePurchaseInvoice({
       id: credit.id,
       taxes: [{ taxCode, value: 0.7 }],
     });
     expect(corrected.payable).toBe(-10.7);
-    yield* client.removePurchaseInvoiceLine({ id: credit.lines[0]!.id });
-    expect((yield* client.getPurchaseOrder({ poNo })).followUps[0]!.clearedAt).toBeNull();
+    yield* rpc.removePurchaseInvoiceLine({ id: credit.lines[0]!.id });
+    expect((yield* rpc.getPurchaseOrder({ poNo })).followUps[0]!.clearedAt).toBeNull();
   });
 
   it.rolledBack("adds the tax on suppliers' invoices to the sales tax summary", function* () {
-    const { client, supplierCode, po } = yield* newPo;
+    const { supplierCode, po } = yield* newPo;
     const grn = yield* receive(po);
     const both = yield* fixtures.referenceCode("tax_code", zz("TX"), {
       ratePct: 12,
@@ -301,28 +301,28 @@ suite("supplier charges, tax and credits", (it) => {
         { name: "PST", ratePct: 7 },
       ],
     });
-    yield* client.allocatePurchaseInvoice({
+    yield* rpc.allocatePurchaseInvoice({
       supplierCode,
       invoiceNo: "ZZ-1",
       invoiceDate: day("2009-02-10"),
       receipts: [{ grnLineId: grn.lines[0]!.id, quantity: 10, value: 25 }],
       taxes: [{ taxCode: both, value: 3 }],
     });
-    yield* client.recordSupplierCredit({
+    yield* rpc.recordSupplierCredit({
       supplierCode,
       creditNo: "ZZ-2",
       creditDate: day("2009-02-11"),
       lines: [{ description: "ZZ", value: 10 }],
       taxes: [{ taxCode: both, value: 1.2 }],
     });
-    yield* client.recordSupplierCredit({
+    yield* rpc.recordSupplierCredit({
       supplierCode,
       creditNo: "ZZ-3",
       creditDate: day("2009-02-11"),
       lines: [{ description: "ZZ", value: 1 }],
     });
     const range = { from: day("2009-02-01"), to: day("2009-02-28") };
-    expect((yield* client.getSalesTaxSummary(range)).paid).toEqual({
+    expect((yield* rpc.getSalesTaxSummary(range)).paid).toEqual({
       taxes: [
         { name: "GST", tax: 0.75 },
         { name: "PST", tax: 1.05 },
@@ -334,15 +334,15 @@ suite("supplier charges, tax and credits", (it) => {
   });
 
   it("gives no landed cost for a US dollar PO with no exchange rate", function* () {
-    const { client, po, poNo, supplierCode } = yield* newPo;
+    const { po, poNo, supplierCode } = yield* newPo;
     const woNo = yield* newJob;
-    yield* client.setPurchaseOrderCharges({
+    yield* rpc.setPurchaseOrderCharges({
       poNo,
       charges: [{ description: "ZZ tariff", value: 20 }],
     });
     yield* receive(po);
     yield* sql`UPDATE purchase_order_lines SET works_order_no = ${woNo} WHERE po_no = ${poNo}`;
-    const landed = client.listLandedCosts({ supplierCode });
+    const landed = rpc.listLandedCosts({ supplierCode });
     const onJob = sql`SELECT sum(value)::float8 AS value FROM job_landed_costs WHERE wo_no = ${woNo}`;
 
     yield* sql`UPDATE purchase_orders SET currency_code = 'USD', exchange_rate = NULL

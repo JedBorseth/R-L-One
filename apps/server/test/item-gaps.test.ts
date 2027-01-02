@@ -51,7 +51,7 @@ const jobFor = (design: {
     const gaps = rpc
       .listOrderItems({ customerCode })
       .pipe(Effect.map((items) => items.find((i) => i.specNo === specNo)?.gaps));
-    return { client: rpc, specNo, specVersionId, woNo, proposal, gaps };
+    return { specNo, specVersionId, woNo, proposal, gaps };
   });
 
 /** As the old system kept one: a cell's size, and a count of cells for the number out. */
@@ -64,11 +64,11 @@ const oldPartition = {
 
 suite("what an item has no record of", (it) => {
   it("works no sheets out for a partition with no pieces, until they are on file", function* () {
-    const { client, specNo, woNo, proposal, gaps } = yield* jobFor(oldPartition);
+    const { specNo, woNo, proposal, gaps } = yield* jobFor(oldPartition);
 
     // 1,500 at "35 out" would be 43 sheets of nothing it is made of.
     expect(yield* gaps).toEqual(["pieces", "route"]);
-    const before = yield* client.getJobSheet({ woNo });
+    const before = yield* rpc.getJobSheet({ woNo });
     expect(before.gaps).toEqual(["pieces", "route"]);
     expect(before.board).toMatchObject({ sheetsRequired: 0 });
     // It stays on Board to order, which says why there is nothing to order.
@@ -78,7 +78,7 @@ suite("what an item has no record of", (it) => {
 
     // A 4 × 3 partition, 12" × 9" and 10" high, one to a 50" × 12" sheet.
     const pieces = partitionPiecesFor(4, 3);
-    yield* client.updateSpecVersion({
+    yield* rpc.updateSpecVersion({
       specNo,
       reason: "Pieces taken from the old card",
       ...partitionEntryDesign({
@@ -96,7 +96,7 @@ suite("what an item has no record of", (it) => {
       }),
     });
     expect(yield* gaps).toEqual(["route"]);
-    const after = yield* client.getJobSheet({ woNo });
+    const after = yield* rpc.getJobSheet({ woNo });
     expect(after.gaps).toEqual(["route"]);
     expect(after.board).toMatchObject({
       numberUp: 1,
@@ -112,7 +112,7 @@ suite("what an item has no record of", (it) => {
   });
 
   it("says a box has no blank, and gives an approved item with no steps its route", function* () {
-    const { client, specNo, gaps } = yield* jobFor({
+    const { specNo, gaps } = yield* jobFor({
       description: "ZZ old box",
       size: [192, 160, 128],
       blank: [0, 0],
@@ -120,17 +120,17 @@ suite("what an item has no record of", (it) => {
     });
     expect(yield* gaps).toEqual(["blank", "route"]);
     const machineCode = yield* fixtures.machine();
-    const saved = yield* client.setSpecRoute({ specNo, route: [{ seq: 10, machineCode }] });
+    const saved = yield* rpc.setSpecRoute({ specNo, route: [{ seq: 10, machineCode }] });
     expect(saved.gaps).toEqual(["blank"]);
     // With steps on file, whoever only estimates changes it by a new version again; Planning
     // may change it at any time (item-edits.test.ts).
-    yield* client
+    yield* rpc
       .setSpecRoute({ specNo, route: [{ seq: 20, machineCode }] })
       .pipe(asRoles(["estimating"]), refusedAs("InvalidState"));
   });
 
   it("asks no route of a piece bought cut to size", function* () {
-    const { client, specNo, specVersionId, gaps } = yield* jobFor({
+    const { specNo, specVersionId, gaps } = yield* jobFor({
       description: "ZZ layer",
       size: [768, 640, 0],
       blank: [640, 768],
@@ -140,8 +140,8 @@ suite("what an item has no record of", (it) => {
     yield* sql`UPDATE spec_versions SET job_notes = ${`ZZ\n${BOUGHT_TO_SIZE}`}
                  WHERE id = ${specVersionId}`;
     expect(yield* gaps).toEqual([]);
-    const { line } = yield* client.createOrderFromSpec({ specNo, quantity: 10, dueOn: DUE });
-    expect(yield* client.getJobSheet({ woNo: line.worksOrderNo! })).toMatchObject({
+    const { line } = yield* rpc.createOrderFromSpec({ specNo, quantity: 10, dueOn: DUE });
+    expect(yield* rpc.getJobSheet({ woNo: line.worksOrderNo! })).toMatchObject({
       gaps: [],
       operations: [],
       jobNotes: expect.stringContaining(BOUGHT_TO_SIZE),
@@ -150,7 +150,7 @@ suite("what an item has no record of", (it) => {
 
   it("names the machines that might die cut, and takes no blank set-up for a yes", function* () {
     const machineCode = yield* fixtures.machine();
-    const { client, specVersionId, woNo } = yield* jobFor({
+    const { specVersionId, woNo } = yield* jobFor({
       description: "ZZ die cut pad",
       size: [400, 320, 0],
       blank: [320, 400],
@@ -161,7 +161,7 @@ suite("what an item has no record of", (it) => {
     const can = (capabilities: string) =>
       Effect.gen(function* () {
         yield* sql`UPDATE machines SET capabilities = ${capabilities}::text[] WHERE code = ${machineCode}`;
-        const { dieCutStep, dieCutUnknown } = yield* client.getJobSheet({ woNo });
+        const { dieCutStep, dieCutUnknown } = yield* rpc.getJobSheet({ woNo });
         return { dieCutStep, dieCutUnknown };
       });
     expect(yield* can("{}")).toEqual({ dieCutStep: false, dieCutUnknown: [machineCode] });

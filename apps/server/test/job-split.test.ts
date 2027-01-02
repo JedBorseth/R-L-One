@@ -1,12 +1,10 @@
 import { expect } from "@effect/vitest";
 import { kgToLb, lbToKg } from "@rl-one/domain";
 import * as Effect from "effect/Effect";
-import * as SqlClient from "effect/sql/SqlClient";
 import { asRoles, day, fixtures, rpc, suite } from "./support.ts";
 
 /** An order for 1,000 of a spec that needs no board, its job routed over two machines. */
 const setup = Effect.gen(function* () {
-  const sql = yield* SqlClient.SqlClient;
   const customerCode = yield* fixtures.customer();
   const machines = [yield* fixtures.machine(), yield* fixtures.machine()];
   const spec = yield* fixtures.spec(customerCode, { machines });
@@ -15,28 +13,15 @@ const setup = Effect.gen(function* () {
     quantity: 1000,
     dueOn: day("2033-12-24"),
   });
-  return {
-    sql,
-    orders: rpc,
-    production: rpc,
-    despatch: rpc,
-    spec,
-    order,
-    line,
-    woNo: line.worksOrderNo!,
-  };
+  return { spec, order, line, woNo: line.worksOrderNo! };
 });
 
 suite("splitting and merging jobs", (it) => {
   it("splits a job over the same order line, and ships what both make", function* () {
-    const { orders, production, despatch, order, line, woNo } = yield* setup;
-    yield* production.markJobSheetPrinted({ woNo });
-    const second = yield* production.splitWorksOrder({
-      woNo,
-      quantity: 400,
-      dueOn: day("2033-12-30"),
-    });
-    const first = yield* production.getWorksOrder({ woNo });
+    const { order, line, woNo } = yield* setup;
+    yield* rpc.markJobSheetPrinted({ woNo });
+    const second = yield* rpc.splitWorksOrder({ woNo, quantity: 400, dueOn: day("2033-12-30") });
+    const first = yield* rpc.getWorksOrder({ woNo });
     expect(first).toMatchObject({ quantity: 600, splitJobs: [second.woNo], splitFrom: null });
     // The printed sheet says 1,000.
     expect(first.jobSheetPrintedAt).toBeNull();
@@ -53,7 +38,7 @@ suite("splitting and merging jobs", (it) => {
       first.operations.map((o) => [o.machineCode, 400]),
     );
     expect(first.operations.map((o) => o.plannedQty)).toEqual([600, 600]);
-    const listed = yield* production.listOrderLineJobs({
+    const listed = yield* rpc.listOrderLineJobs({
       orderNo: order.orderNo,
       asOf: day("2033-12-01"),
     });
@@ -63,94 +48,83 @@ suite("splitting and merging jobs", (it) => {
     ]);
 
     // The line's quantity can't move a split job on its own.
-    const refused = yield* Effect.flip(orders.amendOrderLine({ lineId: line.id, quantity: 1200 }));
+    const refused = yield* Effect.flip(rpc.amendOrderLine({ lineId: line.id, quantity: 1200 }));
     expect(refused._tag === "InvalidState" && refused.message).toContain("is split");
 
-    yield* production.bookToStock({ woNo, quantity: 600 });
-    yield* production.bookToStock({ woNo: second.woNo, quantity: 400 });
-    const [ready] = yield* despatch.listDespatchableLines({ orderNo: order.orderNo });
+    yield* rpc.bookToStock({ woNo, quantity: 600 });
+    yield* rpc.bookToStock({ woNo: second.woNo, quantity: 400 });
+    const [ready] = yield* rpc.listDespatchableLines({ orderNo: order.orderNo });
     expect(ready).toMatchObject({ worksOrderNo: woNo, allocatedStock: 1000, freeStock: 0 });
-    yield* despatch.createDespatch({
+    yield* rpc.createDespatch({
       customerCode: order.customerCode,
       lines: [{ salesOrderLineId: line.id, quantity: 1000 }],
     });
-    expect((yield* orders.getSalesOrder({ orderNo: order.orderNo })).status).toBe("complete");
+    expect((yield* rpc.getSalesOrder({ orderNo: order.orderNo })).status).toBe("complete");
   });
 
   it("merges a line's jobs back into its first", function* () {
-    const { production, woNo } = yield* setup;
-    const a = yield* production.splitWorksOrder({ woNo, quantity: 300 });
+    const { woNo } = yield* setup;
+    const a = yield* rpc.splitWorksOrder({ woNo, quantity: 300 });
     // Split again: it still belongs to the line's first job.
-    const b = yield* production.splitWorksOrder({ woNo: a.woNo, quantity: 100 });
+    const b = yield* rpc.splitWorksOrder({ woNo: a.woNo, quantity: 100 });
     expect(b.splitFrom).toBe(woNo);
-    expect((yield* production.mergeableJobs({ woNo: b.woNo })).map((j) => j.woNo)).toEqual([
-      woNo,
-      a.woNo,
-    ]);
+    expect((yield* rpc.mergeableJobs({ woNo: b.woNo })).map((j) => j.woNo)).toEqual([woNo, a.woNo]);
     // The line's first job can't go while others make part of it.
-    expect((yield* Effect.flip(production.cancelWorksOrder({ woNo })))._tag).toBe("InvalidState");
+    expect((yield* Effect.flip(rpc.cancelWorksOrder({ woNo })))._tag).toBe("InvalidState");
 
-    const kept = yield* production.mergeWorksOrders({ woNo: b.woNo, otherWoNos: [woNo, a.woNo] });
+    const kept = yield* rpc.mergeWorksOrders({ woNo: b.woNo, otherWoNos: [woNo, a.woNo] });
     expect(kept).toMatchObject({ woNo, quantity: 1000, splitJobs: [] });
     expect(kept.operations.map((o) => o.plannedQty)).toEqual([1000, 1000]);
-    const gone = yield* production.getWorksOrder({ woNo: b.woNo });
+    const gone = yield* rpc.getWorksOrder({ woNo: b.woNo });
     expect(gone).toMatchObject({ status: "cancelled", mergedInto: woNo });
   });
 
   it("merges stock jobs of one item, not those of different orders", function* () {
-    const { orders, production, spec, woNo } = yield* setup;
-    const other = yield* orders.createOrderFromSpec({
+    const { spec, woNo } = yield* setup;
+    const other = yield* rpc.createOrderFromSpec({
       specNo: spec.specNo,
       quantity: 50,
       dueOn: day("2033-12-24"),
     });
     const refused = yield* Effect.flip(
-      production.mergeWorksOrders({ woNo, otherWoNos: [other.line.worksOrderNo!] }),
+      rpc.mergeWorksOrders({ woNo, otherWoNos: [other.line.worksOrderNo!] }),
     );
     expect(refused._tag === "ValidationFailed" && refused.message).toContain(
       "not for the same order line",
     );
-    const { partId } = yield* production.getWorksOrder({ woNo });
-    const x = yield* production.createStockWorksOrder({
-      partId,
-      quantity: 200,
-      dueOn: day("2033-12-20"),
-    });
-    const y = yield* production.createStockWorksOrder({
-      partId,
-      quantity: 100,
-      dueOn: day("2033-12-10"),
-    });
-    const kept = yield* production.mergeWorksOrders({ woNo: x.woNo, otherWoNos: [y.woNo] });
+    const { partId } = yield* rpc.getWorksOrder({ woNo });
+    const x = yield* rpc.createStockWorksOrder({ partId, quantity: 200, dueOn: day("2033-12-20") });
+    const y = yield* rpc.createStockWorksOrder({ partId, quantity: 100, dueOn: day("2033-12-10") });
+    const kept = yield* rpc.mergeWorksOrders({ woNo: x.woNo, otherWoNos: [y.woNo] });
     expect(kept).toMatchObject({ woNo: x.woNo, quantity: 300, dueOn: "2033-12-10" });
   });
 
   it("refuses a job that has started, and one split to nothing", function* () {
-    const { production, woNo } = yield* setup;
-    expect((yield* Effect.flip(production.splitWorksOrder({ woNo, quantity: 1000 })))._tag).toBe(
+    const { woNo } = yield* setup;
+    expect((yield* Effect.flip(rpc.splitWorksOrder({ woNo, quantity: 1000 })))._tag).toBe(
       "ValidationFailed",
     );
     const viewer = yield* Effect.flip(
-      production.splitWorksOrder({ woNo, quantity: 10 }).pipe(asRoles(["sales"])),
+      rpc.splitWorksOrder({ woNo, quantity: 10 }).pipe(asRoles(["sales"])),
     );
     expect(viewer._tag).toBe("Forbidden");
-    yield* production.bookToStock({ woNo, quantity: 10 });
-    const started = yield* Effect.flip(production.splitWorksOrder({ woNo, quantity: 100 }));
+    yield* rpc.bookToStock({ woNo, quantity: 10 });
+    const started = yield* Effect.flip(rpc.splitWorksOrder({ woNo, quantity: 100 }));
     expect(started._tag === "InvalidState" && started.message).toContain("has started");
   });
 
   it("a cancelled line takes its split jobs with it", function* () {
-    const { orders, production, line, woNo } = yield* setup;
-    const idle = yield* production.splitWorksOrder({ woNo, quantity: 300 });
-    const started = yield* production.splitWorksOrder({ woNo, quantity: 200 });
-    yield* production.bookToStock({ woNo: started.woNo, quantity: 200 });
+    const { line, woNo } = yield* setup;
+    const idle = yield* rpc.splitWorksOrder({ woNo, quantity: 300 });
+    const started = yield* rpc.splitWorksOrder({ woNo, quantity: 200 });
+    yield* rpc.bookToStock({ woNo: started.woNo, quantity: 200 });
     // The boxes the split job made are the line's: it asks where they go.
-    expect((yield* Effect.flip(orders.cancelOrderLine({ lineId: line.id })))._tag).toBe(
+    expect((yield* Effect.flip(rpc.cancelOrderLine({ lineId: line.id })))._tag).toBe(
       "ValidationFailed",
     );
-    yield* orders.cancelOrderLine({ lineId: line.id, madeStock: "stock" });
+    yield* rpc.cancelOrderLine({ lineId: line.id, madeStock: "stock" });
     const status = (no: number) =>
-      production.getWorksOrder({ woNo: no }).pipe(Effect.map((j) => j.status));
+      rpc.getWorksOrder({ woNo: no }).pipe(Effect.map((j) => j.status));
     expect([yield* status(woNo), yield* status(idle.woNo), yield* status(started.woNo)]).toEqual([
       "cancelled",
       "cancelled",

@@ -74,7 +74,7 @@ const setup = (input: {
     const demand = rpc
       .rollJobDemand()
       .pipe(Effect.map((lines) => lines.find((d) => d.woNo === woNo)!));
-    return { rolls: rpc, jobs: rpc, woNo, palletIds, demand, grade, supplierCode };
+    return { woNo, palletIds, demand, grade, supplierCode };
   });
 
 suite("a job's rolls against its need", (it) => {
@@ -107,26 +107,26 @@ suite("a job's rolls against its need", (it) => {
     // 390 sheets 48" x 40", one across: 1,300 ft of 48", 650 lb. Rolls of 800 and 2,000 ft.
     const s = yield* setup({ widthIn: 48, sheet: [48, 40], quantity: 390, lbs: [400, 1000] });
     const [first, second] = s.palletIds as [number, number];
-    yield* s.rolls.planJobRoll({ woNo: s.woNo, palletId: first });
-    const both = yield* s.rolls.planJobRoll({ woNo: s.woNo, palletId: second });
+    yield* rpc.planJobRoll({ woNo: s.woNo, palletId: first });
+    const both = yield* rpc.planJobRoll({ woNo: s.woNo, palletId: second });
     expect(both.plans.map((p) => [p.palletId, p.linFt])).toEqual([
       [first, 800],
       [second, 500],
     ]);
 
     // Use on job on Roll stock: all of the first roll.
-    yield* s.jobs.issueMaterial({ woNo: s.woNo, palletId: first, quantity: 400 });
-    const after = yield* s.rolls.jobRolls({ woNo: s.woNo });
+    yield* rpc.issueMaterial({ woNo: s.woNo, palletId: first, quantity: 400 });
+    const after = yield* rpc.jobRolls({ woNo: s.woNo });
     expect(after.used.map((p) => p.usedLinFt)).toEqual([800]);
     const { lbs, issuedLbs, heldLbs } = yield* s.demand;
 
-    const job = yield* s.jobs.getWorksOrder({ woNo: s.woNo });
-    yield* s.jobs.bookProduction({
+    const job = yield* rpc.getWorksOrder({ woNo: s.woNo });
+    yield* rpc.bookProduction({
       operationId: job.operations[0]!.id,
       goodQty: 390,
       operatorCode: yield* fixtures.referenceCode("operator", "ZZOP1"),
     });
-    const booked = yield* s.jobs.getWorksOrder({ woNo: s.woNo });
+    const booked = yield* rpc.getWorksOrder({ woNo: s.woNo });
     expect({
       stillPlanned: after.plans.map((p) => p.linFt),
       need: { lbs, issuedLbs, heldLbs },
@@ -145,9 +145,9 @@ suite("a job's rolls against its need", (it) => {
       .materialStockList({ search: s.grade, kind: "roll" })
       .pipe(Effect.map(([line]) => [line!.required, line!.available]));
     expect(yield* figures).toEqual([650, 350]);
-    yield* s.rolls.planJobRoll({ woNo: s.woNo, palletId: s.palletIds[0]! });
+    yield* rpc.planJobRoll({ woNo: s.woNo, palletId: s.palletIds[0]! });
     expect(yield* figures).toEqual([650, 350]);
-    yield* s.jobs.issueMaterial({ woNo: s.woNo, palletId: s.palletIds[0]!, quantity: 200 });
+    yield* rpc.issueMaterial({ woNo: s.woNo, palletId: s.palletIds[0]!, quantity: 200 });
     expect(yield* figures).toEqual([450, 350]);
   });
 
@@ -155,18 +155,18 @@ suite("a job's rolls against its need", (it) => {
     // 390 sheets 48" x 40": 1,300 ft of 48", 650 lb. 800 ft come off a roll not on the plan.
     const s = yield* setup({ widthIn: 48, sheet: [48, 40], quantity: 390, lbs: [400, 1000] });
     const [first, second] = s.palletIds as [number, number];
-    yield* s.rolls.planJobRoll({ woNo: s.woNo, palletId: second });
-    const [issue] = yield* s.jobs.issueMaterial({
+    yield* rpc.planJobRoll({ woNo: s.woNo, palletId: second });
+    const [issue] = yield* rpc.issueMaterial({
       woNo: s.woNo,
       palletId: first,
       quantity: 400,
     });
-    const feet = s.rolls
+    const feet = rpc
       .jobRolls({ woNo: s.woNo })
       .pipe(Effect.map((j) => [j.plans[0]!.linFt, j.choices[0]!.linFt]));
     expect(yield* feet).toEqual([500, 500]);
     // Half of it back: 400 ft used, 120 sheets, so 270 are left to cut.
-    yield* s.jobs.reverseMaterialIssue({ issueId: issue!.id, quantity: 200 });
+    yield* rpc.reverseMaterialIssue({ issueId: issue!.id, quantity: 200 });
     expect(yield* feet).toEqual([900, 900]);
   });
 
@@ -174,8 +174,8 @@ suite("a job's rolls against its need", (it) => {
     // 1,800 sheets 48" x 40": 6,000 ft of 48", 3,000 lb, with one 1,000 lb roll in stock.
     const s = yield* setup({ widthIn: 48, sheet: [48, 40], quantity: 1800, lbs: [1000] });
     const figures = Effect.gen(function* () {
-      const width = (yield* s.rolls.rollStock()).widths.find((w) => w.grade === s.grade)!;
-      const [truck] = yield* s.rolls.rollStockToOrder({ supplierCode: s.supplierCode });
+      const width = (yield* rpc.rollStock()).widths.find((w) => w.grade === s.grade)!;
+      const [truck] = yield* rpc.rollStockToOrder({ supplierCode: s.supplierCode });
       return {
         demandOverStock: width.demandOverStock,
         demandLbs: truck!.lines[0]!.demandLbs,
@@ -192,7 +192,7 @@ suite("a job's rolls against its need", (it) => {
       shortWidths: 1,
     };
     expect(yield* figures).toEqual(short);
-    const planned = yield* s.rolls.planJobRoll({ woNo: s.woNo, palletId: s.palletIds[0]! });
+    const planned = yield* rpc.planJobRoll({ woNo: s.woNo, palletId: s.palletIds[0]! });
     expect(planned.plans.map((p) => [p.linFt, p.short])).toEqual([[6000, true]]);
     expect(yield* figures).toEqual(short);
   });
@@ -208,7 +208,7 @@ suite("a job's rolls against its need", (it) => {
       lbs: [4000],
     });
     expect(yield* s.demand).toMatchObject({ sheets: 500, linFt: 1666.7, lbs: 1041.7 });
-    const planned = yield* s.rolls.planJobRoll({ woNo: s.woNo, palletId: s.palletIds[0]! });
+    const planned = yield* rpc.planJobRoll({ woNo: s.woNo, palletId: s.palletIds[0]! });
     const after = yield* s.demand;
     expect({
       sheets: planned.sheets,
