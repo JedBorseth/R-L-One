@@ -20,6 +20,7 @@ import {
 } from "@/components/ui/command";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { useAccess } from "@/lib/access";
+import { bestFirst } from "@/lib/best-match";
 import { cn } from "@/lib/utils";
 import { whoCan } from "@/lib/who-can";
 import { AddBoardDialog } from "./add-board-dialog";
@@ -46,13 +47,6 @@ export const boardText = (b: ConversionBoard) =>
           : (b.partNo ?? "sheet")
       }`
     : `${b.grade} · ${b.supplierName ?? b.supplierCode ?? ""}`;
-
-/** A stock sheet's size as staff type it: "48 x 96" or "48x96". */
-const sizeKeywords = (b: ConversionBoard): string[] => {
-  if (b.sheetW === null || b.sheetL === null) return [];
-  const [width, length] = [inchesText(b.sheetW), inchesText(b.sheetL)];
-  return [`${width} x ${length}`, `${width}x${length}`];
-};
 
 /** Why a job cut from a roll has no roll grade to pick yet, and what that costs it. */
 export function RollGradeNote({
@@ -160,9 +154,17 @@ export function MissingBoard({
 }
 
 /** What typing in the list of boards looks through. */
-const searchText = (b: ConversionBoard) => `${boardKey(b)} ${boardText(b)} ${b.partNo ?? ""}`;
+const searchTexts = (b: ConversionBoard) => [
+  b.grade,
+  b.kind === "stock" ? "stock sheet" : b.supplierName,
+  b.supplierCode,
+  b.partNo,
+  b.sheetW === null || b.sheetL === null
+    ? null
+    : `${inchesText(b.sheetW)} x ${inchesText(b.sheetL)}`,
+];
 
-/** Every active board, those matching the quoted board first, searchable. */
+/** Every active board, searchable: those matching the quoted board first until something is typed. */
 export function BoardPicker({
   id,
   boards,
@@ -185,22 +187,6 @@ export function BoardPicker({
 }) {
   const [open, setOpen] = useState(false);
   const selected = boards.find((b) => boardKey(b) === value) ?? null;
-  const matching = boards.filter(isMatch);
-  const others = boards.filter((b) => !isMatch(b));
-  const item = (b: ConversionBoard) => (
-    <CommandItem
-      key={boardKey(b)}
-      value={searchText(b)}
-      keywords={sizeKeywords(b)}
-      onSelect={() => {
-        if (boardKey(b) !== value) onChange(boardKey(b));
-        setOpen(false);
-      }}
-    >
-      <CheckIcon className={cn("size-4", boardKey(b) === value ? "opacity-100" : "opacity-0")} />
-      <span className="truncate">{boardText(b)}</span>
-    </CommandItem>
-  );
   return (
     <Popover open={open} onOpenChange={setOpen}>
       <PopoverTrigger asChild>
@@ -224,19 +210,62 @@ export function BoardPicker({
         </Button>
       </PopoverTrigger>
       <PopoverContent className="w-(--radix-popover-trigger-width) min-w-72 p-0" align="start">
-        <Command picked={selected ? searchText(selected) : undefined}>
-          <CommandInput placeholder="Search grade, supplier or part…" />
-          <CommandList>
-            <CommandEmpty>No boards match.</CommandEmpty>
+        <BoardList
+          boards={boards}
+          isMatch={isMatch}
+          required={required}
+          value={selected ? value : null}
+          onPick={(key) => {
+            if (key === null || key !== value) onChange(key);
+            setOpen(false);
+          }}
+        />
+      </PopoverContent>
+    </Popover>
+  );
+}
+
+/** The open list. What is typed in it goes when it closes. */
+function BoardList({
+  boards,
+  isMatch,
+  required,
+  value,
+  onPick,
+}: {
+  readonly boards: ReadonlyArray<ConversionBoard>;
+  readonly isMatch: (b: ConversionBoard) => boolean;
+  readonly required: boolean;
+  readonly value: string | null;
+  readonly onPick: (value: string | null) => void;
+}) {
+  const [search, setSearch] = useState("");
+  const matching = boards.filter(isMatch);
+  const others = boards.filter((b) => !isMatch(b));
+  const item = (b: ConversionBoard) => (
+    <CommandItem key={boardKey(b)} value={boardKey(b)} onSelect={() => onPick(boardKey(b))}>
+      <CheckIcon className={cn("size-4", boardKey(b) === value ? "opacity-100" : "opacity-0")} />
+      <span className="truncate">{boardText(b)}</span>
+    </CommandItem>
+  );
+  return (
+    <Command shouldFilter={false} picked={value ?? undefined}>
+      <CommandInput
+        placeholder="Search grade, supplier or part…"
+        value={search}
+        onValueChange={setSearch}
+      />
+      <CommandList>
+        <CommandEmpty>No boards match.</CommandEmpty>
+        {search.trim() !== "" ? (
+          <CommandGroup>
+            {bestFirst([...matching, ...others], search, searchTexts).map(item)}
+          </CommandGroup>
+        ) : (
+          <>
             {!required && (
               <CommandGroup>
-                <CommandItem
-                  value="__none no board"
-                  onSelect={() => {
-                    onChange(null);
-                    setOpen(false);
-                  }}
-                >
+                <CommandItem value="none" onSelect={() => onPick(null)}>
                   <CheckIcon
                     className={cn("size-4", value === null ? "opacity-100" : "opacity-0")}
                   />
@@ -250,10 +279,10 @@ export function BoardPicker({
             {others.length > 0 && (
               <CommandGroup heading="Other boards">{others.map(item)}</CommandGroup>
             )}
-          </CommandList>
-        </Command>
-      </PopoverContent>
-    </Popover>
+          </>
+        )}
+      </CommandList>
+    </Command>
   );
 }
 
