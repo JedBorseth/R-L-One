@@ -41,7 +41,6 @@ export const DELIVERY_LANE_LABELS: Record<DeliveryLane, string> = {
 
 /** The lanes a note can go in: any but Unscheduled, which lists what nobody has planned. */
 export const DeliveryNoteLane = Schema.Literals(["hold", "pickup", "day"]);
-export type DeliveryNoteLane = typeof DeliveryNoteLane.Type;
 
 /** The colours a tag can take. */
 export const DeliveryTagColour = Schema.Literals([
@@ -258,7 +257,6 @@ export const BoardStopLine = Schema.Struct({
   /** Collected by the trip it is on. */
   collected: Schema.Boolean,
 });
-export type BoardStopLine = typeof BoardStopLine.Type;
 
 export const BoardStop = Schema.Struct({
   stopId: RowId,

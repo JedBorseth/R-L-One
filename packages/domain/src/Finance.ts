@@ -42,7 +42,6 @@ export type AccountYearStructure = typeof AccountYearStructure.Type;
 
 /** `closed` before the current period, `current` the open one, `future` after it. */
 export const AccountingPeriodStatus = Schema.Literals(["closed", "current", "future"]);
-export type AccountingPeriodStatus = typeof AccountingPeriodStatus.Type;
 
 /** A period end, or an Admin opening the period again (`reopenAccountingPeriod`). */
 export const AccountingPeriodEvent = Schema.Struct({
@@ -257,7 +256,6 @@ export const InvoiceExportTax = Schema.Struct({
   name: Schema.String,
   taxValue: Schema.NullOr(Schema.Number),
 });
-export type InvoiceExportTax = typeof InvoiceExportTax.Type;
 
 /**
  * One invoice line with its header's values. Money on credit notes is negative here, so the
@@ -323,11 +321,6 @@ export const InvoiceExportRow = Schema.Struct({
   invoiceTotal: Schema.NullOr(Schema.Number),
 });
 export type InvoiceExportRow = typeof InvoiceExportRow.Type;
-
-// ---- Sales tax -------------------------------------------------------------------------------
-
-/** The day `from` to the day `to`, both counted, by invoice date. */
-export const SalesTaxPayload = Schema.Struct({ from: IsoDate, to: IsoDate });
 
 /**
  * One tax at one rate on one tax code: GST 5% on code GP. All in Canadian dollars. A code of two
@@ -615,7 +608,6 @@ export const CreditOverrideKind = Schema.Literals(["order", "despatch"]);
 export type CreditOverrideKind = typeof CreditOverrideKind.Type;
 
 export const CreditOverrideStatus = Schema.Literals(["open", "used", "cancelled"]);
-export type CreditOverrideStatus = typeof CreditOverrideStatus.Type;
 
 /**
  * PCKs017: lets one sales order (and the lines later added to it) or one despatch through
@@ -706,7 +698,10 @@ export class FinanceRpcs extends RpcGroup.make(
   }),
   /** GST, PST and the other taxes charged in a filing period, for the tax return. */
   Rpc.make("getSalesTaxSummary", {
-    payload: SalesTaxPayload,
+    // ---- Sales tax -------------------------------------------------------------------------------
+
+    /** The day `from` to the day `to`, both counted, by invoice date. */
+    payload: { from: IsoDate, to: IsoDate },
     success: SalesTaxSummary,
     error: ValidationFailed,
   }),

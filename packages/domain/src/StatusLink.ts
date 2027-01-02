@@ -29,7 +29,6 @@ import { SalesOrderStatus } from "./SalesOrder.ts";
 
 /** `active` works; `revoked` was turned off by staff; `expired` is past its last day. */
 export const StatusLinkState = Schema.Literals(statusLinkStates);
-export type StatusLinkState = typeof StatusLinkState.Type;
 
 /** A link as staff see it. Never carries the token itself. */
 export class StatusLink extends Schema.Class<StatusLink>("StatusLink")({

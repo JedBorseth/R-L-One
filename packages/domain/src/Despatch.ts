@@ -82,9 +82,7 @@ export const MAX_PROOFS_ON_FILE = 500;
 
 /** The most a weight (lb) or volume (ft³) can be: far over any truck, so a slip of the keys. */
 export const MAX_SHIPMENT_MEASURE = 9_999_999;
-const ShipmentMeasure = NonNegative.pipe(
-  Schema.check(Schema.isLessThanOrEqualTo(MAX_SHIPMENT_MEASURE)),
-);
+const ShipmentMeasure = NonNegative.check(Schema.isLessThanOrEqualTo(MAX_SHIPMENT_MEASURE));
 
 /** An open order line with the stock that could ship against it (delivery requirements). */
 export const DespatchableLine = Schema.Struct({
@@ -265,12 +263,6 @@ export const ListDespatchableLinesPayload = Schema.Struct({
 });
 export type ListDespatchableLinesPayload = typeof ListDespatchableLinesPayload.Type;
 
-/** `listDespatchableLines` a page at a time, with no cap (`pageDespatchableLines`). */
-export const PageDespatchableLinesPayload = Schema.Struct({
-  ...ListDespatchableLinesPayload.fields,
-  ...PageRequest,
-});
-
 export const DespatchPalletInput = Schema.Struct({
   palletId: RowId,
   quantity: Positive.check(atMost("quantity")),
@@ -322,7 +314,6 @@ export const DespatchLineInput = Schema.Struct({
    */
   customerPo: Schema.optionalKey(Schema.String),
 });
-export type DespatchLineInput = typeof DespatchLineInput.Type;
 
 export const CreateDespatchPayload = Schema.Struct({
   customerCode: AccountCode,
@@ -553,7 +544,6 @@ export const ProofOfDelivery = Schema.Struct({
    */
   customerMaySee: Schema.NullOr(Schema.Boolean),
 });
-export type ProofOfDelivery = typeof ProofOfDelivery.Type;
 
 /** The proof of delivery with its content, to view or download. */
 export const ProofOfDeliveryFile = Schema.Struct({
@@ -745,13 +735,6 @@ export const CorrectDespatchPayload = Schema.Struct({
 });
 export type CorrectDespatchPayload = typeof CorrectDespatchPayload.Type;
 
-/** What emailing a proof of delivery did: the despatch as it now stands, and the email's record. */
-export const ProofEmailed = Schema.Struct({
-  despatch: DespatchDetail,
-  email: ProofEmail,
-});
-export type ProofEmailed = typeof ProofEmailed.Type;
-
 export const ListDespatchesPayload = Schema.Struct({
   customerCode: Schema.optionalKey(AccountCode),
   status: Schema.optionalKey(DespatchStatus),
@@ -809,19 +792,6 @@ export const SetDespatchDeliveryPayload = Schema.Struct({
   freightReason: FreightReasonInput,
 });
 export type SetDespatchDeliveryPayload = typeof SetDespatchDeliveryPayload.Type;
-
-/**
- * Change or remove a despatch's freight line while its invoice is pending. Omit `freight` to
- * work it out again from the freight settings; null removes it.
- */
-export const SetDespatchFreightPayload = Schema.Struct({
-  despatchNo: RowId,
-  ...Opened,
-  freight: Schema.optionalKey(Schema.NullOr(FreightLineInput)),
-  /** As on `createDespatch`: why a Collect or Third party load bills it. */
-  freightReason: FreightReasonInput,
-});
-export type SetDespatchFreightPayload = typeof SetDespatchFreightPayload.Type;
 
 /**
  * Whether a shipment reached the customer before, on or after the day it was due (docs/sales.md,
@@ -912,7 +882,6 @@ export const DespatchTimingCounts = Schema.Struct({
     ),
   ),
 });
-export type DespatchTimingCounts = typeof DespatchTimingCounts.Type;
 
 export const ListDespatchHistoryPayload = Schema.Struct({
   ...despatchHistoryFilters,
@@ -928,7 +897,6 @@ export const RescheduleTarget = Schema.Struct({
   /** The instalment to move; omit (or null) to move the order line's own due date. */
   callOffId: Schema.optionalKey(Schema.NullOr(RowId)),
 });
-export type RescheduleTarget = typeof RescheduleTarget.Type;
 
 /**
  * Move several delivery requirements to a new due date in one go. An order line's job moves
@@ -958,7 +926,6 @@ export const OrderNote = Schema.Struct({
   createdBy: Schema.NullOr(Schema.String),
   createdAt: Schema.Date,
 });
-export type OrderNote = typeof OrderNote.Type;
 
 /* Draft despatch notes (OrderlineBOX PCKt027 / PCKt028) ---------------------------------- */
 
@@ -1295,7 +1262,11 @@ export class DespatchRpcs extends RpcGroup.make(
     success: Schema.Array(DespatchableLine),
   }),
   Rpc.make("pageDespatchableLines", {
-    payload: PageDespatchableLinesPayload,
+    /** `listDespatchableLines` a page at a time, with no cap (`pageDespatchableLines`). */
+    payload: {
+      ...ListDespatchableLinesPayload.fields,
+      ...PageRequest,
+    },
     success: ListPage(DespatchableLine),
   }),
   Rpc.make("createDespatch", {
@@ -1356,7 +1327,17 @@ export class DespatchRpcs extends RpcGroup.make(
     error: Schema.Union([NotFound, InvalidState, ValidationFailed]),
   }),
   Rpc.make("setDespatchFreight", {
-    payload: SetDespatchFreightPayload,
+    /**
+     * Change or remove a despatch's freight line while its invoice is pending. Omit `freight` to
+     * work it out again from the freight settings; null removes it.
+     */
+    payload: {
+      despatchNo: RowId,
+      ...Opened,
+      freight: Schema.optionalKey(Schema.NullOr(FreightLineInput)),
+      /** As on `createDespatch`: why a Collect or Third party load bills it. */
+      freightReason: FreightReasonInput,
+    },
     success: DespatchDetail,
     error: Schema.Union([NotFound, InvalidState, ValidationFailed]),
   }),
@@ -1423,7 +1404,11 @@ export class DespatchRpcs extends RpcGroup.make(
    */
   Rpc.make("emailProofOfDelivery", {
     payload: { despatchNo: DespatchNo },
-    success: ProofEmailed,
+    /** What emailing a proof of delivery did: the despatch as it now stands, and the email's record. */
+    success: Schema.Struct({
+      despatch: DespatchDetail,
+      email: ProofEmail,
+    }),
     error: Schema.Union([NotFound, InvalidState]),
   }),
   /** The signed receipt of a record that was changed (`PastDelivery.hasReceipt`). */

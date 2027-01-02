@@ -62,7 +62,7 @@ export const DESIGNER_MOVES: ReadonlyArray<DesignRequestStatus> = [
 /** The longest details, and the longest note with a move. */
 export const DESIGN_REQUEST_DETAILS_MAX = 8000;
 export const DESIGN_REQUEST_NOTE_MAX = 2000;
-const Text = (max: number) => Schema.String.pipe(Schema.check(Schema.isMaxLength(max)));
+const Text = (max: number) => Schema.String.check(Schema.isMaxLength(max));
 
 export const DesignRequest = Schema.Struct({
   requestNo: RowId,
@@ -98,7 +98,7 @@ export const DesignRequest = Schema.Struct({
 });
 export type DesignRequest = typeof DesignRequest.Type;
 
-const Title = Text(200).pipe(Schema.check(Schema.isMinLength(1)));
+const Title = Text(200).check(Schema.isMinLength(1));
 const DesignRequestFields = {
   details: Schema.optionalKey(Text(DESIGN_REQUEST_DETAILS_MAX)),
   customerCode: Schema.optionalKey(Schema.NullOr(AccountCode)),

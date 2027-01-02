@@ -161,7 +161,6 @@ export type ItemProblem = typeof ItemProblem.Type;
 export const ITEM_PROBLEMS_SHOWN = 5;
 
 export const LastJobNote = Schema.Struct({ woNo: RowId, note: Schema.String });
-export type LastJobNote = typeof LastJobNote.Type;
 
 /** What to know before taking an item again, any version of it, for the customer ordering it. */
 export const ItemHistory = Schema.Struct({
@@ -274,7 +273,6 @@ export const NewCallOffInput = Schema.Struct({
   quantity: PositiveInt.check(atMost("quantity")),
   reference: Schema.optionalKey(Schema.String),
 });
-export type NewCallOffInput = typeof NewCallOffInput.Type;
 
 export const NewOrderLineInput = Schema.Struct({
   specNo: ItemNo,
@@ -355,9 +353,7 @@ export const NewOrderLineInput = Schema.Struct({
 export type NewOrderLineInput = typeof NewOrderLineInput.Type;
 
 /** An order holds at most 99 lines. */
-const NewOrderLines = Schema.NonEmptyArray(NewOrderLineInput).pipe(
-  Schema.check(Schema.isMaxLength(99)),
-);
+const NewOrderLines = Schema.NonEmptyArray(NewOrderLineInput).check(Schema.isMaxLength(99));
 
 export const EnterSalesOrderInput = Schema.Struct({
   customerCode: AccountCode,

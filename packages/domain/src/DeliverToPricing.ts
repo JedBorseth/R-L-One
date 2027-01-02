@@ -53,7 +53,7 @@ export const ApproveDeliverToPricesInput = Schema.Struct({
       fromQty: NonNegativeInt.check(atMost("quantity")),
       priceEach: NonNegative.check(atMost("price")),
     }),
-  ).pipe(Schema.check(Schema.isMinLength(1), Schema.isMaxLength(10))),
+  ).check(Schema.isMinLength(1), Schema.isMaxLength(10)),
   /** Written to the price history; defaults to "Deliver-to prices approved". */
   reason: Schema.optionalKey(Schema.NonEmptyString),
 });

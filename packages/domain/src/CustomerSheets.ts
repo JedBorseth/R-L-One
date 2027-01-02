@@ -44,17 +44,6 @@ export class JobCustomerSheets extends Schema.Class<JobCustomerSheets>("JobCusto
   receipts: Schema.Array(CustomerSheetReceipt),
 }) {}
 
-export const ReceiveCustomerSheetsInput = Schema.Struct({
-  woNo: PositiveInt,
-  sheets: PositiveInt.check(atMost("quantity")),
-  description: Schema.optionalKey(Schema.String.check(Schema.isMaxLength(200))),
-  reference: Schema.optionalKey(Schema.String.check(Schema.isMaxLength(60))),
-  locationCode: Schema.optionalKey(Code),
-  /** Defaults to today. */
-  receivedOn: Schema.optionalKey(IsoDate),
-});
-export type ReceiveCustomerSheetsInput = typeof ReceiveCustomerSheetsInput.Type;
-
 export class CustomerSheetRpcs extends RpcGroup.make(
   Rpc.make("jobCustomerSheets", {
     payload: { woNo: PositiveInt },
@@ -62,7 +51,15 @@ export class CustomerSheetRpcs extends RpcGroup.make(
     error: NotFound,
   }),
   Rpc.make("receiveCustomerSheets", {
-    payload: ReceiveCustomerSheetsInput,
+    payload: {
+      woNo: PositiveInt,
+      sheets: PositiveInt.check(atMost("quantity")),
+      description: Schema.optionalKey(Schema.String.check(Schema.isMaxLength(200))),
+      reference: Schema.optionalKey(Schema.String.check(Schema.isMaxLength(60))),
+      locationCode: Schema.optionalKey(Code),
+      /** Defaults to today. */
+      receivedOn: Schema.optionalKey(IsoDate),
+    },
     success: JobCustomerSheets,
     error: Schema.Union([NotFound, InvalidState, UnknownReference, ValidationFailed]),
   }),

@@ -351,7 +351,6 @@ export const NewShipToAddress = Schema.Struct({
   contactName: Schema.optionalKey(Schema.String),
   contactEmail: Schema.optionalKey(Schema.String),
 });
-export type NewShipToAddress = typeof NewShipToAddress.Type;
 
 /**
  * Who buys for a new account. They become its first contact, job title "Buyer"; the last word
@@ -362,7 +361,6 @@ export const NewBuyer = Schema.Struct({
   email: Schema.optionalKey(Schema.String),
   phone: Schema.optionalKey(Schema.String),
 });
-export type NewBuyer = typeof NewBuyer.Type;
 
 export const CreateCustomerInput = Schema.Struct({
   code: CustomerCode,
@@ -670,7 +668,7 @@ export class CrmTask extends Schema.Class<CrmTask>("CrmTask")({
   completionNote: Schema.String,
 }) {}
 
-const RatingPct = Schema.Int.pipe(Schema.check(Schema.isBetween({ minimum: 0, maximum: 100 })));
+const RatingPct = Schema.Int.check(Schema.isBetween({ minimum: 0, maximum: 100 }));
 
 export const CreateCrmTaskInput = Schema.Struct({
   customerCode: CustomerCode,
@@ -713,7 +711,6 @@ export const CrmFollowUpInput = Schema.Struct({
  * dead). Needs `estimating.edit`, as `setSpecStatus` does.
  */
 export const CrmTaskSpecOutcome = Schema.Literals(["live", "dead"]);
-export type CrmTaskSpecOutcome = typeof CrmTaskSpecOutcome.Type;
 
 export const CompleteCrmTaskInput = Schema.Struct({
   id: RowId,

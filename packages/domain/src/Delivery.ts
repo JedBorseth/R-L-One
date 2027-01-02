@@ -139,7 +139,6 @@ export const LastCarrier = Schema.Struct({
   ...CarrierDefaults.fields,
   freightTerms: FreightTerms,
 });
-export type LastCarrier = typeof LastCarrier.Type;
 
 /** The same fields, each optional, to set some of them. */
 export const CarrierDefaultsInput = {
@@ -405,7 +404,6 @@ export const cameBack = (d: {
  * a credit was raised, its invoice was lowered to what arrived, or none of them.
  */
 export const ProblemHandled = Schema.Literals(["return", "credit", "invoice", "no_action"]);
-export type ProblemHandled = typeof ProblemHandled.Type;
 
 /**
  * A delivery that was short, damaged or refused, or a carrier or pickup load that was not

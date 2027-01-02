@@ -92,7 +92,6 @@ export const ReturnNoCredit = Schema.Struct({
    */
   takenOffInvoiceNo: Schema.NullOr(RowId),
 });
-export type ReturnNoCredit = typeof ReturnNoCredit.Type;
 
 export const CustomerReturn = Schema.Struct({
   /** The return number. */
@@ -139,7 +138,6 @@ export const CustomerReturnLineInput = Schema.Struct({
   quantity: Positive.check(atMost("quantity")),
   disposition: CustomerReturnDisposition,
 });
-export type CustomerReturnLineInput = typeof CustomerReturnLineInput.Type;
 
 export const RecordCustomerReturnPayload = Schema.Struct({
   despatchNo: RowId,

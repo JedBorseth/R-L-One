@@ -715,7 +715,6 @@ export type MoveRestOfTripPayload = typeof MoveRestOfTripPayload.Type;
 
 /** OrderlineBOX's trips summary filter: outstanding is planned or out. */
 export const TripListStatus = Schema.Literals(["outstanding", "planned", "dispatched", "done"]);
-export type TripListStatus = typeof TripListStatus.Type;
 
 export const ListTripsPayload = Schema.Struct({
   /** Trip dates, inclusive. */

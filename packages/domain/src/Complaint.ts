@@ -45,7 +45,7 @@ export const COMPLAINT_LINK_LABELS: Record<ComplaintLinkKind, string> = {
 
 /** The longest notes, and the longest outcome. */
 export const COMPLAINT_TEXT_MAX = 4000;
-const ComplaintText = Schema.String.pipe(Schema.check(Schema.isMaxLength(COMPLAINT_TEXT_MAX)));
+const ComplaintText = Schema.String.check(Schema.isMaxLength(COMPLAINT_TEXT_MAX));
 
 export const ComplaintLink = Schema.Struct({
   /** Null for the credit note of a linked return: it comes and goes with the return. */

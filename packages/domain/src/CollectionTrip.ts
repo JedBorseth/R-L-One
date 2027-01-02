@@ -42,7 +42,6 @@ export const TripCollectionPallets = Schema.Struct({
   description: Schema.String,
   pallets: Schema.Int,
 });
-export type TripCollectionPallets = typeof TripCollectionPallets.Type;
 
 /** A purchase order line on a collection trip, in collection order. */
 export const TripCollection = Schema.Struct({

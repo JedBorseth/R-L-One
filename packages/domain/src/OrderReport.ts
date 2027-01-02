@@ -35,7 +35,6 @@ export const PURCHASE_ORDER_REPORT_MAX_DAYS = 366;
 
 /** How outstanding order lines sort: by due date or by order date. */
 export const OutstandingOrderSort = Schema.Literals(["due", "ordered"]);
-export type OutstandingOrderSort = typeof OutstandingOrderSort.Type;
 
 export const OutstandingOrdersInput = Schema.Struct({
   /** Due date range, inclusive. */
@@ -65,7 +64,6 @@ export const OutstandingRoutingStep = Schema.Struct({
   bookedQty: Schema.Number,
   complete: Schema.Boolean,
 });
-export type OutstandingRoutingStep = typeof OutstandingRoutingStep.Type;
 
 /** An open sales order line with quantity still to despatch. */
 export const OutstandingOrderLine = Schema.Struct({

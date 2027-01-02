@@ -68,7 +68,6 @@ export const OrderPrepayment = Schema.Struct({
   paid: Schema.NullOr(Schema.Number),
   payments: Schema.Array(OrderPayment),
 });
-export type OrderPrepayment = typeof OrderPrepayment.Type;
 
 export const RecordOrderPaymentPayload = Schema.Struct({
   orderNo: PositiveInt,
@@ -99,7 +98,6 @@ const OrderStage = Schema.Literals(orderStages);
  * before orders kept a rate (docs/sales.md, "Orders in US dollars").
  */
 export const ExchangeRate = Schema.NullOr(Positive);
-export type ExchangeRate = typeof ExchangeRate.Type;
 
 /**
  * How a line is fulfilled. `sales_and_works` makes and sells, `works_only` makes without
@@ -457,7 +455,6 @@ export type AmendPriceOption = typeof AmendPriceOption.Type;
 
 /** Where a re-priced line's price came from. */
 export const RepriceSource = Schema.Literals(["spec_break", "customer_price"]);
-export type RepriceSource = typeof RepriceSource.Type;
 
 /**
  * What amending a kit line does to one of its components (docs/departures.md,
@@ -760,7 +757,6 @@ export class OutdatedOrderLine extends Schema.Class<OutdatedOrderLine>("Outdated
 
 /** A quote an order came from: its number in the address, and as it is printed (CPP0001). */
 export const OrderQuote = Schema.Struct({ quoteNo: Schema.Int, reference: Schema.String });
-export type OrderQuote = typeof OrderQuote.Type;
 
 /** A BOL line of an order whose goods did not all arrive (`SalesOrder.undelivered`). */
 export const OrderUndelivered = Schema.Struct({
@@ -855,7 +851,6 @@ export const OrderWithPo = Schema.Struct({
   orderDate: IsoDate,
   status: SalesOrderStatus,
 });
-export type OrderWithPo = typeof OrderWithPo.Type;
 
 /** The result of adding a line: the whole order and the new line. */
 export class SalesOrderLineCreated extends Schema.Class<SalesOrderLineCreated>(
@@ -873,7 +868,6 @@ export const AcknowledgementCallOff = Schema.Struct({
   /** The customer's release reference; "" when none. */
   reference: Schema.String,
 });
-export type AcknowledgementCallOff = typeof AcknowledgementCallOff.Type;
 
 /** A line of the acknowledgement: an order line not cancelled. */
 export class AcknowledgementLine extends Schema.Class<AcknowledgementLine>("AcknowledgementLine")({
@@ -923,7 +917,6 @@ export const AcknowledgementSpecDocument = Schema.Struct({
   url: Schema.String,
   notes: Schema.String,
 });
-export type AcknowledgementSpecDocument = typeof AcknowledgementSpecDocument.Type;
 
 /**
  * Everything the order acknowledgement prints: who it is
@@ -1054,9 +1047,6 @@ export const ListOrderLinesInput = Schema.Struct({
   ...Paging,
 });
 export type ListOrderLinesInput = typeof ListOrderLinesInput.Type;
-
-/** `listOrderLines` a page at a time, with no cap (`pageOrderLines`). */
-export const PageOrderLinesInput = Schema.Struct({ ...ListOrderLinesInput.fields, ...PageRequest });
 
 /**
  * Why a typed price is below the one on file for the quantity (the item's quoted break, else the
@@ -1295,7 +1285,7 @@ export type DecideOrderLinePriceChangeInput = typeof DecideOrderLinePriceChangeI
  * when are kept on each line.
  */
 export const RollBackOrderLinePricesInput = Schema.Struct({
-  lineIds: Schema.NonEmptyArray(RowId).pipe(Schema.check(Schema.isMaxLength(200))),
+  lineIds: Schema.NonEmptyArray(RowId).check(Schema.isMaxLength(200)),
   reason: Schema.NonEmptyString,
 });
 export type RollBackOrderLinePricesInput = typeof RollBackOrderLinePricesInput.Type;
@@ -1448,7 +1438,8 @@ export class SalesOrderRpcs extends RpcGroup.make(
     success: Schema.Array(SalesOrderLine),
   }),
   Rpc.make("pageOrderLines", {
-    payload: PageOrderLinesInput,
+    /** `listOrderLines` a page at a time, with no cap (`pageOrderLines`). */
+    payload: { ...ListOrderLinesInput.fields, ...PageRequest },
     success: ListPage(SalesOrderLine),
   }),
   Rpc.make("getSalesOrder", {
@@ -1517,7 +1508,7 @@ export class SalesOrderRpcs extends RpcGroup.make(
   Rpc.make("setLateOrderStep", {
     payload: {
       salesOrderLineId: RowId,
-      nextStep: Schema.String.pipe(Schema.check(Schema.isMaxLength(200))),
+      nextStep: Schema.String.check(Schema.isMaxLength(200)),
       owner: Schema.NullOr(StaffEmail),
     },
     error: NotFound,
@@ -1683,8 +1674,8 @@ export class SalesOrderRpcs extends RpcGroup.make(
   /** Marks a batch of acknowledgements sent at once; all or none. */
   Rpc.make("markOrderAcknowledgementsSent", {
     payload: {
-      orderNos: Schema.NonEmptyArray(PositiveInt).pipe(
-        Schema.check(Schema.isMaxLength(MAX_ACKNOWLEDGEMENT_BATCH)),
+      orderNos: Schema.NonEmptyArray(PositiveInt).check(
+        Schema.isMaxLength(MAX_ACKNOWLEDGEMENT_BATCH),
       ),
     },
     success: Schema.Array(OrderAcknowledgement),

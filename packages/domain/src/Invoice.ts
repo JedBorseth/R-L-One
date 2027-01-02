@@ -51,7 +51,6 @@ export const InvoiceLinePallet = Schema.Struct({
   palletId: RowId,
   quantity: Schema.Number,
 });
-export type InvoiceLinePallet = typeof InvoiceLinePallet.Type;
 
 /** Pallets of one size: `pallets` pallets of `quantity` each (`PalletGroup` on the BOL). */
 const InvoicePalletGroup = Schema.Struct({ pallets: Schema.Int, quantity: Schema.Number });
@@ -612,7 +611,6 @@ export const ManualInvoiceLineInput = Schema.Struct({
     ).check(Schema.isMinLength(1)),
   ),
 });
-export type ManualInvoiceLineInput = typeof ManualInvoiceLineInput.Type;
 
 export const CreateManualInvoicePayload = Schema.Struct({
   customerCode: AccountCode,
@@ -669,7 +667,6 @@ export const InvoiceableOrderLine = Schema.Struct({
   costPrice: Schema.NullOr(Schema.Number),
   customerPo: Schema.String,
 });
-export type InvoiceableOrderLine = typeof InvoiceableOrderLine.Type;
 
 /** A one-off order charge not invoiced yet. */
 export const InvoiceableOrderCharge = Schema.Struct({
@@ -678,7 +675,6 @@ export const InvoiceableOrderCharge = Schema.Struct({
   /** Null for staff without `prices.view`. */
   value: Schema.NullOr(Schema.Number),
 });
-export type InvoiceableOrderCharge = typeof InvoiceableOrderCharge.Type;
 
 /**
  * An open sales order of the customer, with what a manual invoice can still bill on it: the
@@ -711,7 +707,6 @@ export const CreditNoteLineInput = Schema.Struct({
    */
   price: Schema.optionalKey(NonNegative.check(atMost("amount"))),
 });
-export type CreditNoteLineInput = typeof CreditNoteLineInput.Type;
 
 /** Credit tax alone on an invoice line: tax charged by mistake. The goods stay billed. */
 export const TaxCreditLineInput = Schema.Struct({
@@ -724,7 +719,6 @@ export const TaxCreditLineInput = Schema.Struct({
    */
   taxName: Schema.optionalKey(Schema.String),
 });
-export type TaxCreditLineInput = typeof TaxCreditLineInput.Type;
 
 /**
  * Credit a percentage of what an invoice line billed (an allowance): the goods stay billed, and
@@ -734,7 +728,6 @@ export const PercentCreditLineInput = Schema.Struct({
   invoiceLineId: RowId,
   percent: Positive.check(Schema.isLessThanOrEqualTo(100)),
 });
-export type PercentCreditLineInput = typeof PercentCreditLineInput.Type;
 
 export const CreateCreditNotePayload = Schema.Struct({
   /** The issued or posted invoice (or manual invoice) to credit. */
@@ -776,7 +769,6 @@ export const CreditOnAccountLineInput = Schema.Struct({
   /** An active `income_account` code; defaults to the default income account. */
   incomeAccount: Schema.optionalKey(Code),
 });
-export type CreditOnAccountLineInput = typeof CreditOnAccountLineInput.Type;
 
 /**
  * A credit note for a customer rather than against an invoice in RL One: for an invoice of the
@@ -904,7 +896,6 @@ export const PendingInvoiceLineChange = Schema.Struct({
   /** The income account the line is charged to (an active `income_account` code). */
   incomeAccount: Schema.optionalKey(Code),
 });
-export type PendingInvoiceLineChange = typeof PendingInvoiceLineChange.Type;
 
 /**
  * A line to add to a pending invoice: a charge item, or one typed. It bills its quantity times
@@ -984,20 +975,6 @@ export const ManualInvoiceLineDefaults = Schema.Struct({
   costPrice: Schema.NullOr(Schema.Number),
 });
 export type ManualInvoiceLineDefaults = typeof ManualInvoiceLineDefaults.Type;
-
-export const IssueInvoicesPayload = Schema.Struct({
-  invoiceNos: InvoiceNos,
-  /** The invoice date to give them all; omitted, each keeps its own (a despatch's date). */
-  invoiceDate: Schema.optionalKey(IsoDate),
-  /**
-   * Issue the ones missing a PO their customer requires (`poMissing`) all the same, and why:
-   * kept on each. Without it they are refused (`InvalidState`).
-   */
-  withoutPoReason: Schema.optionalKey(
-    Schema.Trimmed.check(Schema.isNonEmpty(), Schema.isMaxLength(500)),
-  ),
-});
-export type IssueInvoicesPayload = typeof IssueInvoicesPayload.Type;
 
 /**
  * Invoices and credit notes: lists, manual invoices, credits and the issue/post hand-off.
@@ -1120,7 +1097,18 @@ export class InvoiceRpcs extends RpcGroup.make(
    * customer requires and no reason is given.
    */
   Rpc.make("issueInvoices", {
-    payload: IssueInvoicesPayload,
+    payload: {
+      invoiceNos: InvoiceNos,
+      /** The invoice date to give them all; omitted, each keeps its own (a despatch's date). */
+      invoiceDate: Schema.optionalKey(IsoDate),
+      /**
+       * Issue the ones missing a PO their customer requires (`poMissing`) all the same, and why:
+       * kept on each. Without it they are refused (`InvalidState`).
+       */
+      withoutPoReason: Schema.optionalKey(
+        Schema.Trimmed.check(Schema.isNonEmpty(), Schema.isMaxLength(500)),
+      ),
+    },
     success: Schema.Array(InvoiceSummary),
     error: Schema.Union([NeedsConfirming, NotFound, InvalidState]),
   }),

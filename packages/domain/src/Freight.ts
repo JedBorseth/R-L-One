@@ -72,7 +72,6 @@ export const FreightLine = Schema.Struct({
   /** Null for staff without `prices.view`. */
   amount: Schema.NullOr(Schema.Number),
 });
-export type FreightLine = typeof FreightLine.Type;
 
 /** The freight the settings give for a despatch, with how it was worked out. */
 export const FreightProposal = Schema.Struct({
@@ -80,7 +79,6 @@ export const FreightProposal = Schema.Struct({
   /** How the amount was reached, e.g. "Zone ZZN from post code V5A: 3 pallets × 25.00". */
   basis: Schema.String,
 });
-export type FreightProposal = typeof FreightProposal.Type;
 
 export const FreightProposalResult = Schema.Struct({
   method: FreightMethod,
