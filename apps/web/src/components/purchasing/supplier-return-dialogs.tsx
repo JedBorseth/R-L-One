@@ -1,22 +1,18 @@
-import { useAtomSet, useAtomValue } from "@effect/atom-react";
+import { useAtomValue } from "@effect/atom-react";
 import type { GoodsReceiptLine, IsoDate, SupplierReturn } from "@rl-one/domain";
 import { useNavigate } from "@tanstack/react-router";
-import * as Exit from "effect/Exit";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
 import { type ReactNode, useId, useState } from "react";
 import { toast } from "sonner";
-import { DialogButtons, DialogHead } from "@/components/dialog-parts";
 import { FieldBox, InputField } from "@/components/field-box";
 import { ClosedDateNote } from "@/components/finance/closed-date";
-import { Refusal } from "@/components/refusal";
-import { Checkbox } from "@/components/ui/checkbox";
-import { Dialog, DialogContent } from "@/components/ui/dialog";
+import { SaveDialog } from "@/components/save-dialog";
+import { TickBox } from "@/components/tick-box";
 import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { useAccess } from "@/lib/access";
-import { describeExit } from "@/lib/errors";
 import { qty, todayIso } from "@/lib/format";
+import { useSave } from "@/lib/use-save";
 import { purchasingKey } from "@/rpc/purchasing";
 import { partPalletsAtom, stockKey } from "@/rpc/stock";
 import { returnToSupplierAtom } from "@/rpc/supplier-invoices";
@@ -63,148 +59,127 @@ export function ReturnToSupplierDialog({
   readonly onReturned?: (ret: SupplierReturn) => void;
 }) {
   const id = useId();
-  const send = useAtomSet(returnToSupplierAtom, { mode: "promiseExit" });
+  const send = useSave(returnToSupplierAtom, [purchasingKey, stockKey]);
   const navigate = useNavigate();
   const [quantity, setQuantity] = useState("");
   const [reason, setReason] = useState("");
   const [returnedOn, setReturnedOn] = useState(todayIso());
   const [retain, setRetain] = useState(false);
   const [replace, setReplace] = useState(false);
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<string | null>(null);
   const amount = Number(quantity);
   const { can } = useAccess();
 
   const run = async () => {
-    if (!(amount > 0)) return setError("Enter the quantity going back.");
-    if (!reason.trim()) return setError("Say why the goods are going back.");
-    setBusy(true);
-    setError(null);
-    const exit = await send({
-      payload: {
-        grnLineId: line.id,
-        quantity: amount,
-        reason: reason.trim(),
-        ...(retain ? { retainStock: true } : {}),
-        ...(replace ? { expectReplacement: true } : {}),
-        ...(returnedOn ? { returnedOn: returnedOn as IsoDate } : {}),
-      },
-      reactivityKeys: [purchasingKey, stockKey],
+    if (!(amount > 0)) return send.refuse("Enter the quantity going back.");
+    if (!reason.trim()) return send.refuse("Say why the goods are going back.");
+    const sent = await send.run({
+      grnLineId: line.id,
+      quantity: amount,
+      reason: reason.trim(),
+      ...(retain ? { retainStock: true } : {}),
+      ...(replace ? { expectReplacement: true } : {}),
+      ...(returnedOn ? { returnedOn: returnedOn as IsoDate } : {}),
     });
-    setBusy(false);
-    if (Exit.isSuccess(exit)) {
-      const returnId = exit.value.id;
-      toast.success(`Return ${returnId} recorded`, {
-        action: {
-          label: "Returns note",
-          onClick: () =>
-            void navigate({
-              to: "/supplier-returns/$returnId/print",
-              params: { returnId: String(returnId) },
-            }),
-        },
-      });
-      setQuantity("");
-      setReason("");
-      onOpenChange(false);
-      onReturned?.(exit.value);
-      return;
-    }
-    setError(describeExit(exit));
+    if (!sent) return;
+    const returnId = sent.value.id;
+    toast.success(`Return ${returnId} recorded`, {
+      action: {
+        label: "Returns note",
+        onClick: () =>
+          void navigate({
+            to: "/supplier-returns/$returnId/print",
+            params: { returnId: String(returnId) },
+          }),
+      },
+    });
+    setQuantity("");
+    setReason("");
+    onOpenChange(false);
+    onReturned?.(sent.value);
   };
 
   return (
-    <Dialog
+    <SaveDialog
       open={open}
-      onOpenChange={(next) => {
-        setError(null);
-        onOpenChange(next);
-      }}
+      onOpenChange={onOpenChange}
+      dirty={quantity.trim() !== "" || reason.trim() !== ""}
+      title="Return to supplier"
+      intro={`GRN ${grnNo}, PO line ${line.lineNo}: ${line.description || line.partNo} (${qty(line.quantity)} received). The goods come off the receipt's pallets and off the PO line, unless they stay in stock. What the supplier has billed already is asked back as a credit note.`}
+      save={send}
+      cancel="Close"
+      action="Return goods"
+      onSave={run}
     >
-      <DialogContent className="sm:max-w-md" dirty={quantity.trim() !== "" || reason.trim() !== ""}>
-        <DialogHead title="Return to supplier">
-          GRN {grnNo}, PO line {line.lineNo}: {line.description || line.partNo} (
-          {qty(line.quantity)} received). The goods come off the receipt's pallets and off the PO
-          line, unless they stay in stock. What the supplier has billed already is asked back as a
-          credit note.
-        </DialogHead>
-        {open && !retain && line.partId !== null && can("stock.view") && (
-          <WhereTheGoodsAre partId={line.partId} palletIds={line.palletIds} />
-        )}
-        <div className="grid gap-4">
-          <div className="grid grid-cols-2 gap-3">
-            <InputField
-              id={`${id}-qty`}
-              label="Quantity returned"
-              type="number"
-              inputMode="decimal"
-              min={0}
-              step="any"
-              value={quantity}
-              onValue={setQuantity}
-            />
-            <FieldBox id={`${id}-on`} label="Returned on">
-              <Input
-                id={`${id}-on`}
-                type="date"
-                value={returnedOn}
-                onChange={(e) => setReturnedOn(e.target.value)}
-              />
-              <ClosedDateNote date={returnedOn} />
-            </FieldBox>
-          </div>
-          <FieldBox id={`${id}-reason`} label="Reason">
-            <Textarea
-              id={`${id}-reason`}
-              rows={2}
-              placeholder="e.g. Wrong grade delivered"
-              value={reason}
-              onChange={(e) => setReason(e.target.value)}
-            />
-          </FieldBox>
-          <div className="flex items-start gap-2 text-sm">
-            <Checkbox
-              id={`${id}-retain`}
-              checked={retain}
-              onCheckedChange={(checked) => {
-                setRetain(checked === true);
-                if (checked === true) setReplace(false);
-              }}
-            />
-            <Label htmlFor={`${id}-retain`} className="block font-normal">
-              Keep the goods in stock
-              <span className="text-muted-foreground block text-xs">
-                Records the return for a credit only; nothing leaves stock.
-              </span>
-            </Label>
-          </div>
-          <div className="flex items-start gap-2 text-sm">
-            <Checkbox
-              id={`${id}-replace`}
-              checked={replace}
-              disabled={retain}
-              onCheckedChange={(checked) => setReplace(checked === true)}
-              aria-label="The supplier sends them again"
-            />
-            <Label htmlFor={`${id}-replace`} className="block font-normal">
-              The supplier sends them again
-              <span className="text-muted-foreground block text-xs">
-                The PO line reopens for the replacement. Otherwise a follow-up asks for credit.
-                Goods already billed are credited either way: the replacement is billed on its own.
-              </span>
-            </Label>
-          </div>
+      {open && !retain && line.partId !== null && can("stock.view") && (
+        <WhereTheGoodsAre partId={line.partId} palletIds={line.palletIds} />
+      )}
+      <div className="grid gap-4">
+        <div className="grid grid-cols-2 gap-3">
+          <InputField
+            label="Quantity returned"
+            type="number"
+            inputMode="decimal"
+            min={0}
+            step="any"
+            value={quantity}
+            onValue={setQuantity}
+          />
+          <ReturnedOn value={returnedOn} onChange={setReturnedOn} />
         </div>
-        <Refusal message={error} />
-        <DialogButtons
-          onCancel={() => onOpenChange(false)}
-          cancel="Close"
-          save="Return goods"
-          busy={busy}
-          onSave={run}
+        <FieldBox id={id} label="Reason">
+          <Textarea
+            id={id}
+            rows={2}
+            placeholder="e.g. Wrong grade delivered"
+            value={reason}
+            onChange={(e) => setReason(e.target.value)}
+          />
+        </FieldBox>
+        <TickBox
+          label="Keep the goods in stock"
+          note="Records the return for a credit only; nothing leaves stock."
+          checked={retain}
+          onChange={(ticked) => {
+            setRetain(ticked);
+            if (ticked) setReplace(false);
+          }}
         />
-      </DialogContent>
-    </Dialog>
+        <TickBox
+          label="The supplier sends them again"
+          note="The PO line reopens for the replacement. Otherwise a follow-up asks for credit. Goods already billed are credited either way: the replacement is billed on its own."
+          checked={replace}
+          disabled={retain}
+          onChange={setReplace}
+          aria-label="The supplier sends them again"
+        />
+      </div>
+    </SaveDialog>
+  );
+}
+
+/** The day goods came back, or went back, with a warning when its month is closed. */
+export function ReturnedOn({
+  value,
+  onChange,
+  ...limits
+}: {
+  readonly value: string;
+  readonly onChange: (day: string) => void;
+  readonly min?: string;
+  readonly max?: string;
+}) {
+  const id = useId();
+  return (
+    <FieldBox id={id} label="Returned on">
+      <Input
+        id={id}
+        type="date"
+        value={value}
+        onChange={(e) => onChange(e.target.value)}
+        {...limits}
+      />
+      <ClosedDateNote date={value} />
+    </FieldBox>
   );
 }
 
@@ -224,7 +199,6 @@ export function CancelReturnDialog({
   /** What cancelling puts back. */
   readonly children: ReactNode;
 }) {
-  const id = useId();
   const [reason, setReason] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -239,34 +213,26 @@ export function CancelReturnDialog({
     onOpenChange(false);
   };
   return (
-    <Dialog
+    <SaveDialog
       open={open}
-      onOpenChange={(next) => {
-        if (busy) return;
-        setError(null);
-        onOpenChange(next);
-      }}
+      onOpenChange={onOpenChange}
+      holds
+      dirty={reason.trim() !== ""}
+      title={`Cancel return ${returnNo}?`}
+      intro={children}
+      save={{ busy, error, refuse: setError }}
+      cancel="Keep return"
+      action="Cancel return"
+      destructive
+      onSave={run}
     >
-      <DialogContent className="sm:max-w-md" dirty={reason.trim() !== ""}>
-        <DialogHead title={<>Cancel return {returnNo}?</>}>{children}</DialogHead>
-        <InputField
-          id={id}
-          label="Reason"
-          autoComplete="off"
-          placeholder="e.g. Wrong quantity entered"
-          value={reason}
-          onValue={setReason}
-        />
-        <Refusal message={error} />
-        <DialogButtons
-          onCancel={() => onOpenChange(false)}
-          cancel="Keep return"
-          save="Cancel return"
-          destructive
-          busy={busy}
-          onSave={run}
-        />
-      </DialogContent>
-    </Dialog>
+      <InputField
+        label="Reason"
+        autoComplete="off"
+        placeholder="e.g. Wrong quantity entered"
+        value={reason}
+        onValue={setReason}
+      />
+    </SaveDialog>
   );
 }

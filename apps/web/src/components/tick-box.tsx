@@ -1,0 +1,30 @@
+import { type ComponentProps, type ReactNode, useId } from "react";
+import { Checkbox } from "@/components/ui/checkbox";
+import { Label } from "@/components/ui/label";
+import { cn } from "@/lib/utils";
+
+/** A tick box with its name beside it and, under that, a `note` on what it does. */
+export function TickBox({
+  label,
+  note,
+  className,
+  onChange,
+  ...box
+}: {
+  readonly label: ReactNode;
+  readonly note?: ReactNode;
+  /** For the two together. */
+  readonly className?: string;
+  readonly onChange: (ticked: boolean) => void;
+} & Pick<ComponentProps<typeof Checkbox>, "checked" | "disabled" | "aria-label">) {
+  const id = useId();
+  return (
+    <div className={cn("flex gap-2", note ? "items-start text-sm" : "items-center", className)}>
+      <Checkbox id={id} onCheckedChange={(ticked) => onChange(ticked === true)} {...box} />
+      <Label htmlFor={id} className={cn("font-normal", note && "block")}>
+        {label}
+        {note && <span className="text-muted-foreground block text-xs">{note}</span>}
+      </Label>
+    </div>
+  );
+}

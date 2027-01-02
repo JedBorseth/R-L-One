@@ -1,4 +1,4 @@
-import { useAtomSet, useAtomValue } from "@effect/atom-react";
+import { useAtomValue } from "@effect/atom-react";
 import { HOME_CURRENCY, type PurchaseDeliverTo, type PurchaseOrder } from "@rl-one/domain";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
 import { useId, useState } from "react";
@@ -11,24 +11,21 @@ import { Refusal } from "@/components/refusal";
 import { useSharedEdit } from "@/components/shared-edit";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent } from "@/components/ui/dialog";
-import { Field, FieldDescription, FieldLabel } from "@/components/ui/field";
-import { Textarea } from "@/components/ui/textarea";
-import { describeExit } from "@/lib/errors";
+import { FieldDescription } from "@/components/ui/field";
+import { useSave } from "@/lib/use-save";
 import { purchasingKey, updatePurchaseOrderAtom } from "@/rpc/purchasing";
 import { suppliersAtom } from "@/rpc/suppliers";
 import {
   bankRateHint,
-  ORDER_NO,
-  ORDER_NO_PROBLEM,
+  headerProblem,
   OrderAddressField,
   OWN_ADDRESS,
+  PoNotesField,
+  SalesOrderField,
   useBankRateFor,
 } from "./new-po-dialog";
 import { deliverToLabel } from "./po-meta";
-import { appendNote, StandardNotePicker } from "./standard-note-picker";
 import { SupplierPicker } from "./supplier-picker";
-
-const RATE = /^\s*\d+(\.\d+)?\s*$/;
 
 /**
  * Change a PO's supplier until it is first sent, its order address, delivery, exchange rate and notes (typed, or a standard note
@@ -53,6 +50,16 @@ export function EditPoHeaderDialog({
   );
 }
 
+/** What the form fills in from a PO. */
+const valuesOf = (o: PurchaseOrder) => ({
+  supplierCode: o.supplierCode as string,
+  addressId: o.supplierAddressId === null ? OWN_ADDRESS : String(o.supplierAddressId),
+  deliverTo: o.deliverTo,
+  salesOrder: String(o.salesOrderNo ?? ""),
+  rate: String(o.exchangeRate ?? ""),
+  notes: o.notes,
+});
+
 function HeaderForm({
   order,
   onDone,
@@ -60,15 +67,8 @@ function HeaderForm({
   readonly order: PurchaseOrder;
   readonly onDone: () => void;
 }) {
-  const ids = {
-    supplier: useId(),
-    address: useId(),
-    deliverTo: useId(),
-    salesOrder: useId(),
-    rate: useId(),
-    notes: useId(),
-  };
-  const update = useAtomSet(updatePurchaseOrderAtom, { mode: "promiseExit" });
+  const ids = { supplier: useId(), deliverTo: useId() };
+  const update = useSave(updatePurchaseOrderAtom, [purchasingKey]);
   const suppliers = AsyncResult.getOrElse(useAtomValue(suppliersAtom), () => []);
   const [supplierCode, setSupplierCode] = useState(order.supplierCode);
   // Once it has gone to them the PO is theirs: cancel it and raise another.
@@ -78,10 +78,9 @@ function HeaderForm({
     ? (suppliers.find((s) => s.code === supplierCode)?.currencyCode ?? order.currencyCode)
     : order.currencyCode;
   const foreign = currencyCode !== HOME_CURRENCY;
-  const [addressId, setAddressId] = useState(
-    order.supplierAddressId === null ? OWN_ADDRESS : String(order.supplierAddressId),
-  );
-  const [rate, setRate] = useState(order.exchangeRate === null ? "" : String(order.exchangeRate));
+  const [start] = useState(() => valuesOf(order));
+  const [addressId, setAddressId] = useState(start.addressId);
+  const [rate, setRate] = useState(start.rate);
   // Offered, not filled in: a PO raised earlier may have been bought at another day's rate.
   const bankRate = useBankRateFor(currencyCode);
   const [notes, setNotes] = useState(order.notes);
@@ -92,9 +91,7 @@ function HeaderForm({
     order.lines.every(
       (l) => (l.worksOrderNo === null || l.partId === null) && l.jobOperationId === null,
     );
-  const [salesOrder, setSalesOrder] = useState(
-    order.salesOrderNo === null ? "" : String(order.salesOrderNo),
-  );
+  const [salesOrder, setSalesOrder] = useState(start.salesOrder);
   const [deliverTo, setDeliverTo] = useState<PurchaseDeliverTo>(order.deliverTo);
   // A back-to-back PO can go where its sales order goes; any other PO only keeps a customer
   // address it already has.
@@ -106,14 +103,7 @@ function HeaderForm({
   // Only what is changed here is saved, so a colleague's note stays.
   const edit = useSharedEdit({
     record: order,
-    valuesOf: (o) => ({
-      supplierCode: o.supplierCode,
-      addressId: o.supplierAddressId === null ? OWN_ADDRESS : String(o.supplierAddressId),
-      deliverTo: o.deliverTo,
-      salesOrder: o.salesOrderNo === null ? "" : String(o.salesOrderNo),
-      rate: o.exchangeRate === null ? "" : String(o.exchangeRate),
-      notes: o.notes,
-    }),
+    valuesOf,
     values: { supplierCode, addressId, deliverTo, salesOrder, rate, notes },
     onValues: (theirs) => {
       if (theirs.supplierCode !== undefined) setSupplierCode(theirs.supplierCode);
@@ -133,45 +123,28 @@ function HeaderForm({
     },
   });
   useDirtyDialog(edit.dirty);
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<string | null>(null);
 
   const submit = async () => {
-    setError(null);
-    if (foreign && rate.trim() !== "" && !(RATE.test(rate) && Number(rate) > 0)) {
-      return setError("Enter the exchange rate as a number, like 1.36, or leave it blank.");
-    }
-    const typedOrder = salesOrder.trim();
-    if (sundry && typedOrder !== "" && !ORDER_NO.test(typedOrder)) {
-      return setError(ORDER_NO_PROBLEM);
-    }
-    setBusy(true);
-    const exit = await update({
-      payload: {
-        poNo: order.poNo,
-        ...edit.changes((v) => ({
-          supplierCode: v.supplierCode,
-          notes: v.notes.trim(),
-          supplierAddressId: v.addressId === OWN_ADDRESS ? null : Number(v.addressId),
-          deliverTo: v.deliverTo,
-          // Blank for another supplier is that supplier's own rate, not one cleared.
-          ...(foreign && !moved
-            ? { exchangeRate: v.rate.trim() === "" ? null : Number(v.rate) }
-            : {}),
-          ...(sundry
-            ? { salesOrderNo: v.salesOrder.trim() === "" ? null : Number(v.salesOrder) }
-            : {}),
-        })),
-        ...(foreign && moved && rate.trim() !== "" ? { exchangeRate: Number(rate) } : {}),
-      },
-      reactivityKeys: [purchasingKey],
+    const problem = headerProblem(foreign ? rate : "", sundry ? salesOrder : "");
+    if (problem !== null) return update.refuse(problem);
+    const saved = await update.run({
+      poNo: order.poNo,
+      ...edit.changes((v) => ({
+        supplierCode: v.supplierCode,
+        notes: v.notes.trim(),
+        supplierAddressId: v.addressId === OWN_ADDRESS ? null : Number(v.addressId),
+        deliverTo: v.deliverTo,
+        // Blank for another supplier is that supplier's own rate, not one cleared.
+        ...(foreign && !moved
+          ? { exchangeRate: v.rate.trim() === "" ? null : Number(v.rate) }
+          : {}),
+        ...(sundry
+          ? { salesOrderNo: v.salesOrder.trim() === "" ? null : Number(v.salesOrder) }
+          : {}),
+      })),
+      ...(foreign && moved && rate.trim() !== "" ? { exchangeRate: Number(rate) } : {}),
     });
-    setBusy(false);
-    const message = describeExit(exit);
-    if (message) {
-      edit.refused();
-      return setError(message);
-    }
+    if (!saved) return edit.refused();
     toast.success(`PO ${order.poNo} saved`);
     onDone();
   };
@@ -199,12 +172,7 @@ function HeaderForm({
             )}
           </FieldBox>
         )}
-        <OrderAddressField
-          id={ids.address}
-          supplierCode={supplierCode}
-          value={addressId}
-          onChange={setAddressId}
-        />
+        <OrderAddressField supplierCode={supplierCode} value={addressId} onChange={setAddressId} />
         <FieldBox
           id={ids.deliverTo}
           label="Deliver to"
@@ -222,21 +190,14 @@ function HeaderForm({
           />
         </FieldBox>
         {sundry && (
-          <InputField
-            id={ids.salesOrder}
-            label="Sales order"
-            hint="The order this is bought for, if any. Blank takes the PO off the order."
-            reads="text"
-            inputMode="numeric"
-            autoComplete="off"
-            placeholder="Optional"
+          <SalesOrderField
+            hint=" Blank takes the PO off the order."
             value={salesOrder}
-            onValue={setSalesOrder}
+            onChange={setSalesOrder}
           />
         )}
         {foreign && (
           <InputField
-            id={ids.rate}
             label={
               <>
                 Exchange rate ({HOME_CURRENCY} per {currencyCode})
@@ -267,23 +228,11 @@ function HeaderForm({
             onValue={setRate}
           />
         )}
-        <Field>
-          <div className="flex items-end justify-between gap-2">
-            <FieldLabel htmlFor={ids.notes}>Notes</FieldLabel>
-            <StandardNotePicker onPick={(text) => setNotes((n) => appendNote(n, text))} />
-          </div>
-          <Textarea
-            id={ids.notes}
-            rows={4}
-            value={notes}
-            onChange={(e) => setNotes(e.target.value)}
-          />
-          <FieldDescription>Printed on the supplier's copy of the PO.</FieldDescription>
-        </Field>
+        <PoNotesField rows={4} value={notes} onChange={setNotes} />
       </div>
       {edit.notice}
-      <Refusal message={error} />
-      <DialogButtons onCancel={onDone} save="Save" busy={busy} onSave={submit} />
+      <Refusal message={update.error} />
+      <DialogButtons onCancel={onDone} save="Save" busy={update.busy} onSave={submit} />
     </div>
   );
 }

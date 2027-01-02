@@ -9,6 +9,7 @@ import { useCadRates } from "@/lib/cad-rates";
 import { type ComparedRow, compareRequests } from "@/lib/compare-requests";
 import { formatMoneyIn, priceInMoney } from "@/lib/format";
 import { pricedPerWords } from "@/lib/units";
+import { columnIf } from "./column-if";
 import { requestItemName, requestQuantity } from "./request-item";
 
 /** The last row: what to do with each supplier's answer. */
@@ -37,15 +38,10 @@ export function RequestComparison({
   const manyItems = new Set(rows.map((r) => requestItemName(r.item))).size > 1;
   const answered = asked.some((r) => r.breaks.some((b) => b.price !== null));
   const columns: ReadonlyArray<Column<Row>> = [
-    ...(manyItems
-      ? [
-          {
-            header: "Item",
-            cell: (row: Row) =>
-              row === "actions" ? "" : <OneLine text={requestItemName(row.item)} />,
-          },
-        ]
-      : []),
+    ...columnIf<Row>(manyItems, {
+      header: "Item",
+      cell: (row) => (row === "actions" ? "" : <OneLine text={requestItemName(row.item)} />),
+    }),
     {
       header: "Quantity",
       cell: (row) => (row === "actions" ? "" : requestQuantity(row.item, row)),

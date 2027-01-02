@@ -10,6 +10,7 @@ import { CheckboxFilter, FilterBar, SelectFilter } from "@/components/filters";
 import { JobLink, PurchaseOrderLink } from "@/components/links";
 import { fillColumn, OneLine } from "@/components/one-line";
 import { SupplierCell } from "@/components/purchasing/cells";
+import { columnIf } from "@/components/purchasing/column-if";
 import type { EtaLine } from "@/components/purchasing/expected/dialogs";
 import { etaText } from "@/components/purchasing/expected/model";
 import { OrderBookTabs } from "@/components/purchasing/order-book-tabs";
@@ -41,8 +42,6 @@ const EtaDialog = openedLater(() =>
  * progress tracking is not in use at RL.
  */
 
-type Window = "0" | "3" | "14";
-
 const chaseSearch = searchParams({
   /** Days ahead to include besides what is overdue: 0, 3 or 14; default 7. */
   days: number,
@@ -55,11 +54,11 @@ export const Route = createFileRoute("/_staff/purchasing/chase")({
   component: ChaseListPage,
 });
 
-const windowLabels: ReadonlyArray<readonly [Window, string]> = [
+const windowLabels = [
   ["0", "Overdue only"],
   ["3", "Due in 3 days"],
   ["14", "Due in 14 days"],
-];
+] as const;
 
 /** A line as the ETA dialog names it. */
 const etaLine = (l: PurchaseOrderBookLine, jobRunOn: string | null): EtaLine => ({
@@ -175,24 +174,20 @@ function columns(
       cell: (l) => (l.acknowledgedAt ? formatDate(l.acknowledgedAt) : "No"),
       sort: (l) => l.acknowledgedAt,
     },
-    ...(onNewDate === null
-      ? []
-      : [
-          {
-            header: "",
-            cell: (l: PurchaseOrderBookLine) => (
-              <Button
-                variant="outline"
-                size="sm"
-                className="h-7"
-                aria-label={`New date for PO ${l.poNo}/${l.lineNo}`}
-                onClick={() => onNewDate(l)}
-              >
-                New date
-              </Button>
-            ),
-          },
-        ]),
+    ...columnIf<PurchaseOrderBookLine>(onNewDate !== null, {
+      header: "",
+      cell: (l) => (
+        <Button
+          variant="outline"
+          size="sm"
+          className="h-7"
+          aria-label={`New date for PO ${l.poNo}/${l.lineNo}`}
+          onClick={() => onNewDate?.(l)}
+        >
+          New date
+        </Button>
+      ),
+    }),
   ];
 }
 
@@ -238,7 +233,7 @@ function ChaseListPage() {
           <FilterBar>
             <SelectFilter
               label="Take"
-              value={days === 7 ? undefined : (String(days) as Window)}
+              value={days === 7 ? undefined : (`${days}` as const)}
               options={windowLabels}
               allLabel="Due in 7 days"
               onChange={(next) =>

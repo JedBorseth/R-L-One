@@ -1,4 +1,4 @@
-import { useAtomSet, useAtomValue } from "@effect/atom-react";
+import { useAtomValue } from "@effect/atom-react";
 import {
   convertPrice,
   HOME_PRICE_CURRENCY,
@@ -9,10 +9,8 @@ import {
   type PriceCurrency,
   roundPrice,
   type StockPart,
-  type Supplier,
 } from "@rl-one/domain";
 import { useNavigate } from "@tanstack/react-router";
-import * as Exit from "effect/Exit";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
 import * as Schema from "effect/Schema";
 import { Loader2Icon, PlusIcon, Trash2Icon } from "lucide-react";
@@ -36,12 +34,13 @@ import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogFooter } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { useCadRates } from "@/lib/cad-rates";
-import { describeExit } from "@/lib/errors";
 import { formatMoneyIn, moneyUnit, todayIso } from "@/lib/format";
 import { cadTwin } from "@/lib/price-twin";
+import { useSave } from "@/lib/use-save";
 import { createPurchaseOrderAtom, purchasingKey } from "@/rpc/purchasing";
 import { partsOfKindAtom, stockKey } from "@/rpc/stock";
 import { suppliersAtom } from "@/rpc/suppliers";
+import { numberTyped } from "./number-typed";
 
 /** What a roll line's quantity is typed in; it is ordered in pounds, priced per ton. */
 type OrderUnit = "t" | "msf" | "linft";
@@ -55,6 +54,14 @@ interface DraftLine {
   /** The price as typed: null when the box was cleared, undefined until it is touched. */
   readonly perTon: number | null | undefined;
 }
+
+const blankLine = (key: number): DraftLine => ({
+  key,
+  partId: "",
+  amount: undefined,
+  unit: "t",
+  perTon: undefined,
+});
 
 const toIsoDate = Schema.decodeUnknownSync(IsoDate);
 
@@ -110,9 +117,11 @@ export function NewRollPoDialog({
 
 function NewRollPoBody({ onDone }: { readonly onDone: () => void }) {
   const navigate = useNavigate();
-  const ids = { supplier: useId(), due: useId() };
-  const create = useAtomSet(createPurchaseOrderAtom, { mode: "promiseExit" });
-  const suppliers = activeSuppliers(useAtomValue(suppliersAtom));
+  const supplierId = useId();
+  const create = useSave(createPurchaseOrderAtom, [purchasingKey, stockKey], {
+    unknown: () => "Couldn't raise the roll PO. Try again.",
+  });
+  const suppliers = AsyncResult.getOrElse(useAtomValue(suppliersAtom), () => []);
   const rollsResult = useAtomValue(partsOfKindAtom("roll"));
   const rolls = useMemo(
     () =>
@@ -124,14 +133,10 @@ function NewRollPoBody({ onDone }: { readonly onDone: () => void }) {
   const byId = useMemo(() => new Map(rolls.map((r) => [String(r.id), r])), [rolls]);
   const [supplierCode, setSupplierCode] = useState("");
   const [dueOn, setDueOn] = useState("");
-  const [lines, setLines] = useState<ReadonlyArray<DraftLine>>([
-    { key: 0, partId: "", amount: undefined, unit: "t", perTon: undefined },
-  ]);
+  const [lines, setLines] = useState<ReadonlyArray<DraftLine>>([blankLine(0)]);
   const [opened] = useState(lines);
   useDirtyDialog(supplierCode !== "" || dueOn !== "" || lines !== opened);
-  const [busy, setBusy] = useState(false);
-  useSavingDialog(busy);
-  const [error, setError] = useState<string | null>(null);
+  useSavingDialog(create.busy);
 
   const setLine = (key: number, patch: Partial<DraftLine>) =>
     setLines((ls) => ls.map((l) => (l.key === key ? { ...l, ...patch } : l)));
@@ -144,15 +149,14 @@ function NewRollPoBody({ onDone }: { readonly onDone: () => void }) {
   }, 0);
 
   const submit = async () => {
-    setError(null);
-    if (!supplierCode) return setError("Choose the supplier.");
-    const payload = [];
+    if (!supplierCode) return create.refuse("Choose the supplier.");
+    const ordered = [];
     for (const [i, l] of lines.entries()) {
       const roll = byId.get(l.partId);
-      if (!roll) return setError(`Choose the roll on line ${i + 1}.`);
+      if (!roll) return create.refuse(`Choose the roll on line ${i + 1}.`);
       const lbs = Math.round(poundsOf(l, roll));
-      if (!(lbs > 0)) return setError(`Enter how much to order on line ${i + 1}.`);
-      payload.push({
+      if (!(lbs > 0)) return create.refuse(`Enter how much to order on line ${i + 1}.`);
+      ordered.push({
         partId: roll.id,
         quantity: lbs,
         priceBasis: "per_ton" as const,
@@ -160,19 +164,17 @@ function NewRollPoBody({ onDone }: { readonly onDone: () => void }) {
         ...(dueOn ? { dueOn: toIsoDate(dueOn) } : {}),
       });
     }
-    setBusy(true);
-    const exit = await create({
-      payload: { type: "board", supplierCode, notes: "Chipboard rolls for stock.", lines: payload },
-      reactivityKeys: [purchasingKey, stockKey],
+    const raised = await create.run({
+      type: "board",
+      supplierCode,
+      notes: "Chipboard rolls for stock.",
+      lines: ordered,
     });
-    setBusy(false);
-    if (Exit.isSuccess(exit)) {
-      toast.success(`Roll PO ${exit.value.poNo} raised`);
-      onDone();
-      void navigate({ to: "/purchasing/$poNo", params: { poNo: String(exit.value.poNo) } });
-    } else {
-      setError(describeExit(exit, { unknown: () => "Couldn't raise the roll PO. Try again." }));
-    }
+    if (!raised) return;
+    const { poNo } = raised.value;
+    toast.success(`Roll PO ${poNo} raised`);
+    onDone();
+    void navigate({ to: "/purchasing/$poNo", params: { poNo: String(poNo) } });
   };
 
   return (
@@ -183,17 +185,10 @@ function NewRollPoBody({ onDone }: { readonly onDone: () => void }) {
       </DialogHead>
 
       <div className="grid gap-4 sm:grid-cols-[minmax(0,1fr)_11rem]">
-        <FieldBox id={ids.supplier} label="Supplier">
-          <SupplierSelect id={ids.supplier} value={supplierCode} onChange={setSupplierCode} />
+        <FieldBox id={supplierId} label="Supplier">
+          <SupplierSelect id={supplierId} value={supplierCode} onChange={setSupplierCode} />
         </FieldBox>
-        <InputField
-          id={ids.due}
-          label="Due"
-          type="date"
-          min={todayIso()}
-          value={dueOn}
-          onValue={setDueOn}
-        />
+        <InputField label="Due" type="date" min={todayIso()} value={dueOn} onValue={setDueOn} />
       </div>
 
       <div className="grid gap-3">
@@ -215,9 +210,7 @@ function NewRollPoBody({ onDone }: { readonly onDone: () => void }) {
                   onChange={(partId) => setLine(line.key, { partId })}
                   options={rolls.map((r) => [
                     String(r.id),
-                    <>
-                      {r.partNo} · {r.grade ?? "roll"} {formatRollWidth(r.rollWidthIn)}
-                    </>,
+                    `${r.partNo} · ${r.grade ?? "roll"} ${formatRollWidth(r.rollWidthIn)}`,
                   ])}
                   placeholder="Choose a roll"
                   aria-label={`Roll on line ${i + 1}`}
@@ -231,19 +224,12 @@ function NewRollPoBody({ onDone }: { readonly onDone: () => void }) {
                   aria-label={`Quantity on line ${i + 1}`}
                   className="tabular"
                   value={line.amount ?? ""}
-                  onChange={(e) =>
-                    setLine(line.key, {
-                      amount: e.target.value === "" ? undefined : e.target.valueAsNumber,
-                    })
-                  }
+                  onChange={numberTyped((amount) => setLine(line.key, { amount }))}
                 />
                 <Choice
                   value={line.unit}
-                  onChange={(unit) => setLine(line.key, { unit: unit as OrderUnit })}
-                  options={(Object.keys(unitLabels) as Array<OrderUnit>).map((u) => [
-                    u,
-                    unitLabels[u],
-                  ])}
+                  onChange={(unit) => setLine(line.key, { unit })}
+                  options={Object.entries(unitLabels) as ReadonlyArray<[OrderUnit, string]>}
                   aria-label={`Unit on line ${i + 1}`}
                   className="w-full"
                 />
@@ -259,11 +245,7 @@ function NewRollPoBody({ onDone }: { readonly onDone: () => void }) {
                   }
                   className="tabular"
                   value={perTon ?? ""}
-                  onChange={(e) =>
-                    setLine(line.key, {
-                      perTon: e.target.value === "" ? null : e.target.valueAsNumber,
-                    })
-                  }
+                  onChange={numberTyped((typed) => setLine(line.key, { perTon: typed ?? null }))}
                 />
                 <Button
                   variant="ghost"
@@ -295,16 +277,7 @@ function NewRollPoBody({ onDone }: { readonly onDone: () => void }) {
             variant="outline"
             size="sm"
             onClick={() =>
-              setLines((ls) => [
-                ...ls,
-                {
-                  key: Math.max(...ls.map((l) => l.key)) + 1,
-                  partId: "",
-                  amount: undefined,
-                  unit: "t",
-                  perTon: undefined,
-                },
-              ])
+              setLines((ls) => [...ls, blankLine(Math.max(...ls.map((l) => l.key)) + 1)])
             }
           >
             <PlusIcon />
@@ -313,7 +286,7 @@ function NewRollPoBody({ onDone }: { readonly onDone: () => void }) {
         </div>
       </div>
 
-      <Refusal message={error} />
+      <Refusal message={create.error} />
 
       <DialogFooter className="items-center sm:justify-between">
         <span className="text-muted-foreground text-sm tabular">
@@ -323,8 +296,8 @@ function NewRollPoBody({ onDone }: { readonly onDone: () => void }) {
           <Button variant="outline" onClick={onDone}>
             Cancel
           </Button>
-          <Button onClick={submit} disabled={busy}>
-            {busy && <Loader2Icon className="animate-spin" />}
+          <Button onClick={submit} disabled={create.busy}>
+            {create.busy && <Loader2Icon className="animate-spin" />}
             Raise roll PO
           </Button>
         </div>
@@ -332,10 +305,3 @@ function NewRollPoBody({ onDone }: { readonly onDone: () => void }) {
     </div>
   );
 }
-
-const activeSuppliers = (
-  result: AsyncResult.AsyncResult<ReadonlyArray<Supplier>, unknown>,
-): ReadonlyArray<Supplier> =>
-  AsyncResult.getOrElse(result, () => [] as ReadonlyArray<Supplier>)
-    .filter((s) => !s.inactive)
-    .toSorted((a, b) => a.name.localeCompare(b.name));

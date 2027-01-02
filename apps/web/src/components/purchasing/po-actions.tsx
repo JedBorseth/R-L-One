@@ -17,6 +17,7 @@ import { useDirtyDialog } from "@/components/confirm";
 import { DialogButtons, DialogHead } from "@/components/dialog-parts";
 import { FieldBox, InputField } from "@/components/field-box";
 import { Refusal } from "@/components/refusal";
+import { SaveDialog } from "@/components/save-dialog";
 import { Dialog, DialogContent } from "@/components/ui/dialog";
 import { Label } from "@/components/ui/label";
 import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group";
@@ -395,28 +396,17 @@ export function UnlockPoDialog({
     onOpenChange(false);
   };
   return (
-    <Dialog
+    <SaveDialog
       open={open}
-      onOpenChange={(next) => {
-        unlock.refuse(null);
-        onOpenChange(next);
-      }}
-    >
-      <DialogContent className="sm:max-w-sm">
-        <DialogHead title={<>Unlock PO {order.poNo}?</>}>
-          It was printed for {order.supplierName}, so it is locked against changes. Unlock it to
-          change it, then print it and send it again so the supplier has the new version.
-        </DialogHead>
-        <Refusal message={unlock.error} />
-        <DialogButtons
-          onCancel={() => onOpenChange(false)}
-          cancel="Keep locked"
-          save="Unlock PO"
-          busy={unlock.busy}
-          onSave={run}
-        />
-      </DialogContent>
-    </Dialog>
+      onOpenChange={onOpenChange}
+      className="sm:max-w-sm"
+      title={`Unlock PO ${order.poNo}?`}
+      intro={`It was printed for ${order.supplierName}, so it is locked against changes. Unlock it to change it, then print it and send it again so the supplier has the new version.`}
+      save={unlock}
+      cancel="Keep locked"
+      action="Unlock PO"
+      onSave={run}
+    />
   );
 }
 
@@ -442,47 +432,29 @@ export function CancelReceiptDialog({
     onOpenChange(false);
   };
   return (
-    <Dialog
+    <SaveDialog
       open={open}
-      onOpenChange={(next) => {
-        cancel.refuse(null);
-        onOpenChange(next);
-      }}
+      onOpenChange={onOpenChange}
+      title={`Cancel GRN ${grnNo}?`}
+      intro={
+        directToCustomer
+          ? `For goods the customer didn't get, or a receipt on the wrong PO. Its quantities come off PO ${poNo}, which is expected again. It put nothing into stock, so no stock changes. The receipt is kept, marked cancelled.`
+          : `For a receipt booked by mistake. The stock it put away is taken back out, its quantities come off PO ${poNo}, which is expected again, and any outwork step it completed is reopened. The receipt is kept, marked cancelled.`
+      }
+      save={cancel}
+      cancel="Keep receipt"
+      action="Cancel receipt"
+      destructive
+      disabled={directToCustomer && reason.trim() === ""}
+      onSave={run}
     >
-      <DialogContent className="sm:max-w-md">
-        <DialogHead title={<>Cancel GRN {grnNo}?</>}>
-          {directToCustomer ? (
-            <>
-              For goods the customer didn't get, or a receipt on the wrong PO. Its quantities come
-              off PO {poNo}, which is expected again. It put nothing into stock, so no stock
-              changes. The receipt is kept, marked cancelled.
-            </>
-          ) : (
-            <>
-              For a receipt booked by mistake. The stock it put away is taken back out, its
-              quantities come off PO {poNo}, which is expected again, and any outwork step it
-              completed is reopened. The receipt is kept, marked cancelled.
-            </>
-          )}
-        </DialogHead>
-        <InputField
-          label="Reason"
-          autoComplete="off"
-          placeholder="e.g. Booked to the wrong PO"
-          value={reason}
-          onValue={setReason}
-        />
-        <Refusal message={cancel.error} />
-        <DialogButtons
-          onCancel={() => onOpenChange(false)}
-          cancel="Keep receipt"
-          save="Cancel receipt"
-          destructive
-          busy={cancel.busy}
-          disabled={directToCustomer && reason.trim() === ""}
-          onSave={run}
-        />
-      </DialogContent>
-    </Dialog>
+      <InputField
+        label="Reason"
+        autoComplete="off"
+        placeholder="e.g. Booked to the wrong PO"
+        value={reason}
+        onValue={setReason}
+      />
+    </SaveDialog>
   );
 }

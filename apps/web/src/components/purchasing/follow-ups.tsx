@@ -1,4 +1,3 @@
-import { useAtomSet } from "@effect/atom-react";
 import {
   LB_PER_TON,
   type PurchaseFollowUp,
@@ -6,26 +5,26 @@ import {
   type PurchaseFollowUpReason,
 } from "@rl-one/domain";
 import { Link } from "@tanstack/react-router";
-import * as Exit from "effect/Exit";
 import { useState } from "react";
 import { toast } from "sonner";
 import { Code, StatusBadge } from "@/components/app/page";
 import { type Column, DataTable } from "@/components/data-table";
-import { DialogButtons, DialogHead, submits } from "@/components/dialog-parts";
+import { DialogButtons, DialogFor, DialogHead, submits } from "@/components/dialog-parts";
 import { FieldBox } from "@/components/field-box";
 import { PurchaseOrderLink } from "@/components/links";
 import { fillColumn, OneLine } from "@/components/one-line";
 import { AcceptBoardButton } from "@/components/purchasing/set-aside-board";
 import { Refusal } from "@/components/refusal";
 import { formatTons } from "@/components/stock/roll-figures";
-import { mutationErrorMessage } from "@/components/stock/rpc-errors";
+import { stockErrors } from "@/components/stock/rpc-errors";
 import { Button } from "@/components/ui/button";
-import { Dialog, DialogContent } from "@/components/ui/dialog";
 import { Textarea } from "@/components/ui/textarea";
 import { useAccess } from "@/lib/access";
 import { formatDate, formatNumber } from "@/lib/format";
 import { purchaseLineText, purchaseUnit } from "@/lib/units";
+import { useSave } from "@/lib/use-save";
 import { clearPurchaseFollowUpAtom, purchasingKey } from "@/rpc/purchasing";
+import { columnIf } from "./column-if";
 
 /**
  * Supplier follow-ups raised at goods in (go-live questionnaire U9, U14): what to ask the
@@ -83,7 +82,6 @@ export function FollowUpList({
 }) {
   const [clearing, setClearing] = useState<PurchaseFollowUp | null>(null);
   const { canCall } = useAccess();
-  const canClear = canCall("clearPurchaseFollowUp");
   if (followUps.length === 0) {
     return <p className="text-muted-foreground px-5 py-4 text-sm">{empty}</p>;
   }
@@ -103,21 +101,16 @@ export function FollowUpList({
       sort: (f) => reasonLabels[f.reason],
     },
     { header: "Quantity", numeric: true, cell: quantityText },
-    ...(showOrder
-      ? [
-          {
-            header: "PO",
-            cell: (f: PurchaseFollowUp) => <PurchaseOrderLink poNo={f.poNo} />,
-            sort: (f: PurchaseFollowUp) => f.poNo,
-          },
-          {
-            header: "Supplier",
-            priority: 1 as const,
-            cell: (f: PurchaseFollowUp) => <OneLine text={f.supplierName} />,
-            sort: (f: PurchaseFollowUp) => f.supplierName,
-          },
-        ]
-      : []),
+    ...columnIf<PurchaseFollowUp>(
+      showOrder,
+      { header: "PO", cell: (f) => <PurchaseOrderLink poNo={f.poNo} />, sort: (f) => f.poNo },
+      {
+        header: "Supplier",
+        priority: 1,
+        cell: (f) => <OneLine text={f.supplierName} />,
+        sort: (f) => f.supplierName,
+      },
+    ),
     { header: "Line", priority: 1, numeric: true, cell: (f) => f.lineNo, sort: (f) => f.lineNo },
     {
       header: "Item",
@@ -153,63 +146,56 @@ export function FollowUpList({
       cell: (f) => formatDate(f.raisedAt),
       sort: (f) => f.raisedAt,
     },
-    ...(followUps.some((f) => f.note)
-      ? [
-          {
-            header: "Note",
-            cell: (f: PurchaseFollowUp) => f.note || <OneLine />,
-          },
-        ]
-      : []),
-    ...(followUps.some((f) => f.clearedAt !== null)
-      ? [
-          {
-            header: "Cleared",
-            cell: (f: PurchaseFollowUp) =>
-              f.clearedAt === null
-                ? "—"
-                : `${f.clearedBy ?? "Someone no longer on staff"} on ${formatDate(f.clearedAt)}${
-                    f.clearNote ? ` · ${f.clearNote}` : ""
-                  }`,
-            sort: (f: PurchaseFollowUp) => f.clearedAt?.getTime(),
-          },
-        ]
-      : []),
-    ...(canCall("acceptReceivedBoard") && followUps.some((f) => f.setAsideSheets > 0)
-      ? [
-          {
-            header: "Set aside",
-            cell: (f: PurchaseFollowUp) =>
-              f.grnLineId !== null &&
-              f.setAsideSheets > 0 && (
-                <AcceptBoardButton
-                  grnLineId={f.grnLineId}
-                  sheets={f.setAsideSheets}
-                  note={f.note}
-                  poNo={f.poNo}
-                />
-              ),
-          },
-        ]
-      : []),
-    ...(canClear && followUps.some((f) => f.clearedAt === null)
-      ? [
-          {
-            header: "",
-            cell: (f: PurchaseFollowUp) =>
-              f.clearedAt === null && (
-                <Button
-                  size="sm"
-                  variant="outline"
-                  onClick={() => setClearing(f)}
-                  aria-label={`Clear: ${followUpActionLabels[f.action]}, line ${f.lineNo}`}
-                >
-                  Clear
-                </Button>
-              ),
-          },
-        ]
-      : []),
+    ...columnIf<PurchaseFollowUp>(
+      followUps.some((f) => f.note),
+      { header: "Note", cell: (f) => f.note || <OneLine /> },
+    ),
+    ...columnIf<PurchaseFollowUp>(
+      followUps.some((f) => f.clearedAt !== null),
+      {
+        header: "Cleared",
+        cell: (f) =>
+          f.clearedAt === null
+            ? "—"
+            : `${f.clearedBy ?? "Someone no longer on staff"} on ${formatDate(f.clearedAt)}${
+                f.clearNote ? ` · ${f.clearNote}` : ""
+              }`,
+        sort: (f) => f.clearedAt?.getTime(),
+      },
+    ),
+    ...columnIf<PurchaseFollowUp>(
+      canCall("acceptReceivedBoard") && followUps.some((f) => f.setAsideSheets > 0),
+      {
+        header: "Set aside",
+        cell: (f) =>
+          f.grnLineId !== null &&
+          f.setAsideSheets > 0 && (
+            <AcceptBoardButton
+              grnLineId={f.grnLineId}
+              sheets={f.setAsideSheets}
+              note={f.note}
+              poNo={f.poNo}
+            />
+          ),
+      },
+    ),
+    ...columnIf<PurchaseFollowUp>(
+      canCall("clearPurchaseFollowUp") && followUps.some((f) => f.clearedAt === null),
+      {
+        header: "",
+        cell: (f) =>
+          f.clearedAt === null && (
+            <Button
+              size="sm"
+              variant="outline"
+              onClick={() => setClearing(f)}
+              aria-label={`Clear: ${followUpActionLabels[f.action]}, line ${f.lineNo}`}
+            >
+              Clear
+            </Button>
+          ),
+      },
+    ),
   ];
   return (
     <>
@@ -222,11 +208,9 @@ export function FollowUpList({
           rowProps={(f) => (f.clearedAt === null ? {} : { className: "opacity-70" })}
         />
       </div>
-      <Dialog open={clearing !== null} onOpenChange={(o) => !o && setClearing(null)}>
-        <DialogContent className="sm:max-w-md">
-          {clearing && <ClearFollowUpForm followUp={clearing} onDone={() => setClearing(null)} />}
-        </DialogContent>
-      </Dialog>
+      <DialogFor on={clearing} onClose={() => setClearing(null)} className="sm:max-w-md">
+        {(followUp) => <ClearFollowUpForm followUp={followUp} onDone={() => setClearing(null)} />}
+      </DialogFor>
     </>
   );
 }
@@ -238,27 +222,19 @@ function ClearFollowUpForm({
   readonly followUp: PurchaseFollowUp;
   readonly onDone: () => void;
 }) {
-  const clear = useAtomSet(clearPurchaseFollowUpAtom, { mode: "promiseExit" });
+  const clear = useSave(clearPurchaseFollowUpAtom, [purchasingKey], stockErrors);
   const [note, setNote] = useState("");
-  const [error, setError] = useState<string | null>(null);
-  const [saving, setSaving] = useState(false);
 
   const submit = async () => {
-    setSaving(true);
-    setError(null);
-    const exit = await clear({
-      payload: { id: followUp.id, ...(note.trim() ? { note: note.trim() } : {}) },
-      reactivityKeys: [purchasingKey],
+    const cleared = await clear.run({
+      id: followUp.id,
+      ...(note.trim() ? { note: note.trim() } : {}),
     });
-    setSaving(false);
-    if (Exit.isSuccess(exit)) {
-      toast.success("Follow-up cleared", {
-        description: `PO ${followUp.poNo} line ${followUp.lineNo}`,
-      });
-      onDone();
-    } else {
-      setError(mutationErrorMessage(exit.cause));
-    }
+    if (!cleared) return;
+    toast.success("Follow-up cleared", {
+      description: `PO ${followUp.poNo} line ${followUp.lineNo}`,
+    });
+    onDone();
   };
 
   return (
@@ -276,8 +252,8 @@ function ClearFollowUpForm({
           placeholder="e.g. Credit note received, or the rest arrives Friday"
         />
       </FieldBox>
-      <Refusal message={error} />
-      <DialogButtons quiet onCancel={onDone} save="Clear follow-up" disabled={saving} />
+      <Refusal message={clear.error} />
+      <DialogButtons quiet onCancel={onDone} save="Clear follow-up" disabled={clear.busy} />
     </form>
   );
 }
