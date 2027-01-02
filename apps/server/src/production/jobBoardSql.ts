@@ -12,10 +12,11 @@ import {
   BOARD_OVERAGE_PCT,
   DECIDED_REST_SHEETS,
   innerBoard,
+  NAMES_BOARD,
   NEEDS_BOARD,
   ORDER_SHEET_LENGTH,
   ORDER_SHEET_WIDTH,
-  PRESS_PER_ORDER_SHEET,
+  orderSheetsFor,
 } from "./rows.ts";
 
 /**
@@ -33,13 +34,7 @@ import {
  * 0 for a partition with no pieces on file, whose sheets are not known.
  */
 export const FIRST_SHEETS = `(CASE WHEN ${PARTITION_WITHOUT_PIECES} THEN 0 ELSE
-  ceil(w.quantity * ${PIECES_PER_BOX}
-    / (greatest(coalesce(v.number_out_deckle, 1) * coalesce(v.number_out_chop, 1), 1)
-       * ${PRESS_PER_ORDER_SHEET})) END)`;
-
-/** The spec `v` names a board: a stock sheet or a grade bought from a supplier. */
-const NAMES_BOARD = `(v.id IS NOT NULL AND NOT v.bought_in
-  AND (v.stock_board_part_id IS NOT NULL OR v.supplier_material_id IS NOT NULL))`;
+  ${orderSheetsFor(`w.quantity * ${PIECES_PER_BOX}`)} END)`;
 
 export const JOB_BOARD_JSON = `(
   SELECT json_build_object(

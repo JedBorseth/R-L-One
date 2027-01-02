@@ -6,10 +6,10 @@ import { AT_CUSTOMER_LOCATION } from "../shared/customerLocations.ts";
 import { invalid } from "../shared/refusals.ts";
 import { rowsAs, rowsOf } from "../shared/rows.ts";
 import type { StockLedger } from "../shared/StockLedger.ts";
+import { readIds } from "./rows.ts";
 
 /**
- * Pallet `alias` holds finished stock its job made: booked to stock from one of the job's own
- * receipts or those of a job split from it, or split off such a pallet, and not yet despatched or moved on. Filter on
+ * Pallet `alias` holds finished stock its job, or a job split from it, made. Filter on
  * `<alias>.works_order_no` for one job.
  */
 export const MADE_STOCK_WHERE = (alias: string) => `${alias}.quantity > 0
@@ -26,6 +26,31 @@ const HeldPallet = Schema.Struct({
   made: Schema.Boolean,
 });
 const readHeld = rowsAs(HeldPallet);
+const readOvers = rowsOf({ ...HeldPallet.fields, woNo: Schema.Int });
+/** Select list for pallet `pl`, held for a job. */
+const HELD_COLUMNS = `
+  pl.id, pl.part_id AS "partId", pl.quantity::float8 AS quantity,
+  pl.unit_cost::float8 AS "unitCost", (${MADE_STOCK_WHERE("pl")}) AS made`;
+
+/** Records a pallet a job made and no longer holds. */
+const recordLeftover = Effect.fnUntraced(function* (
+  sql: SqlClient.SqlClient,
+  woNo: number,
+  pallet: typeof HeldPallet.Type,
+  disposition: "waste" | "stock",
+) {
+  yield* sql`
+    INSERT INTO job_leftovers ${sql.insert({
+      wo_no: woNo,
+      pallet_id: pallet.id,
+      part_id: pallet.partId,
+      quantity: pallet.quantity,
+      unit_cost: pallet.unitCost,
+      disposition,
+      created_by: yield* actorId,
+    })}
+  `;
+}, Effect.orDie);
 
 /**
  * Clears the finished stock held for a job whose order line is being cancelled: stock it made
@@ -44,8 +69,7 @@ export const settleMadeStock = Effect.fn("settleMadeStock")(function* (
 ) {
   const { woNo, disposition, reference } = input;
   const held = yield* sql`
-    SELECT pl.id, pl.part_id AS "partId", pl.quantity::float8 AS quantity,
-           pl.unit_cost::float8 AS "unitCost", (${sql.literal(MADE_STOCK_WHERE("pl"))}) AS made
+    SELECT ${sql.literal(HELD_COLUMNS)}
     FROM pallets pl JOIN works_orders w ON w.wo_no = pl.works_order_no
     WHERE pl.works_order_no = ${woNo} AND pl.part_id = w.part_id AND pl.quantity > 0
     ORDER BY pl.id
@@ -58,7 +82,6 @@ export const settleMadeStock = Effect.fn("settleMadeStock")(function* (
       `job ${woNo} has made ${total.toLocaleString("en-CA")} that are still in stock: say whether they go to waste or stay in stock`,
     );
   }
-  const createdBy = made.length > 0 ? yield* actorId : null;
   for (const pallet of held) {
     if (pallet.made && disposition === "waste") {
       yield* ledger
@@ -73,25 +96,9 @@ export const settleMadeStock = Effect.fn("settleMadeStock")(function* (
     } else {
       yield* ledger.allocate(pallet.id, null, reference).pipe(Effect.orDie);
     }
-    if (pallet.made) {
-      yield* sql`
-        INSERT INTO job_leftovers ${sql.insert({
-          wo_no: woNo,
-          pallet_id: pallet.id,
-          part_id: pallet.partId,
-          quantity: pallet.quantity,
-          unit_cost: pallet.unitCost,
-          disposition: disposition ?? "stock",
-          created_by: createdBy,
-        })}
-      `.pipe(Effect.orDie);
-    }
+    if (pallet.made) yield* recordLeftover(sql, woNo, pallet, disposition ?? "stock");
   }
 });
-
-const OverPallet = Schema.Struct({ ...HeldPallet.fields, woNo: Schema.Int });
-const readOvers = rowsAs(OverPallet);
-const readIds = rowsOf({ id: Schema.Int });
 
 /**
  * Frees what a finished job still holds once its order line is done with: boxes made over the
@@ -110,9 +117,7 @@ export const freeOvers = Effect.fn("freeOvers")(function* (
   const { of, reference } = input;
   if ("lineIds" in of && of.lineIds.length === 0) return;
   const held = yield* sql`
-    SELECT pl.id, pl.part_id AS "partId", pl.quantity::float8 AS quantity,
-           pl.unit_cost::float8 AS "unitCost", (${sql.literal(MADE_STOCK_WHERE("pl"))}) AS made,
-           w.wo_no AS "woNo"
+    SELECT ${sql.literal(HELD_COLUMNS)}, w.wo_no AS "woNo"
     FROM works_orders w
     JOIN sales_order_lines l ON l.id = w.sales_order_line_id AND l.status = 'complete'
     JOIN pallets pl ON pl.works_order_no = w.wo_no AND pl.part_id = w.part_id AND pl.quantity > 0
@@ -129,24 +134,18 @@ export const freeOvers = Effect.fn("freeOvers")(function* (
     ORDER BY pl.id
     FOR UPDATE OF pl
   `.pipe(readOvers);
-  if (held.length === 0) return;
-  const createdBy = yield* actorId;
   for (const pallet of held) {
     yield* ledger.allocate(pallet.id, null, reference).pipe(Effect.orDie);
-    if (!pallet.made) continue;
-    yield* sql`
-      INSERT INTO job_leftovers ${sql.insert({
-        wo_no: pallet.woNo,
-        pallet_id: pallet.id,
-        part_id: pallet.partId,
-        quantity: pallet.quantity,
-        unit_cost: pallet.unitCost,
-        disposition: "stock",
-        created_by: createdBy,
-      })}
-    `.pipe(Effect.orDie);
+    if (pallet.made) yield* recordLeftover(sql, pallet.woNo, pallet, "stock");
   }
 });
+
+/** `freeOvers`, for a job just finished or booked in. */
+export const freeJobOvers = (
+  sql: SqlClient.SqlClient,
+  ledger: StockLedger["Service"],
+  woNo: number,
+) => freeOvers(sql, ledger, { of: { woNo }, reference: `WO ${woNo}: made over the order` });
 
 /**
  * Holds again, for the jobs of order lines that reopened, the pallets `freeOvers` freed under
