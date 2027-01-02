@@ -1,4 +1,4 @@
-import { useAtomSet, useAtomValue } from "@effect/atom-react";
+import { useAtomValue } from "@effect/atom-react";
 import {
   type AddedBoard,
   type BoardCombination,
@@ -18,27 +18,26 @@ import {
   type QuotingContext,
   STOCK_FLUTES,
 } from "@rl-one/domain/quoting";
-import * as Exit from "effect/Exit";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
 import { useId, useMemo, useState } from "react";
 import { toast } from "sonner";
-import { DialogButtons, DialogHead } from "@/components/dialog-parts";
+import { DialogButtons } from "@/components/dialog-parts";
 import { BoardCombinationEditor } from "@/components/estimating/board-combination";
 import { Refusal } from "@/components/refusal";
 import { Button } from "@/components/ui/button";
-import { Dialog, DialogContent } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group";
 import { useAccess } from "@/lib/access";
-import { describeExit } from "@/lib/errors";
 import { cadTwin } from "@/lib/price-twin";
+import { useSave } from "@/lib/use-save";
 import { cn } from "@/lib/utils";
 import { queryIf } from "@/rpc/allowed";
 import { supplierMaterialsAtom } from "@/rpc/estimating";
 import { addBoardAtom, addBoardKeys } from "@/rpc/price-books";
 import { suppliersAtom } from "@/rpc/suppliers";
-import { FieldGrid, NumberInput, QField, SelectInput, TextInput } from "./fields";
+import { FieldGrid, NumberInput, QField, SelectInput, selectBox, TextInput } from "./fields";
+import { FormDialog, Hint } from "./parts";
 
 /**
  * "Add a board that isn't listed" (docs/quoting.md): a board the price books don't have, with
@@ -48,7 +47,7 @@ import { FieldGrid, NumberInput, QField, SelectInput, TextInput } from "./fields
  * The convert dialog opens the same form with `listOnly`: the job needs a grade on the board
  * list to buy, so there it only adds to the list, filled in from the quote.
  */
-export interface AddBoardDialogProps {
+interface AddBoardDialogProps {
   readonly open: boolean;
   readonly onOpenChange: (open: boolean) => void;
   /** Where the form starts: the quote's board, typed or not. */
@@ -65,24 +64,21 @@ export interface AddBoardDialogProps {
 export function AddBoardDialog(props: AddBoardDialogProps) {
   const { open, onOpenChange, listOnly, board } = props;
   return (
-    <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="max-h-[92vh] overflow-y-auto sm:max-w-2xl">
-        <DialogHead
-          title={
-            listOnly
-              ? "Add it to the board list"
-              : board.custom
-                ? "Change the board"
-                : "Add a board"
-          }
-        >
-          {listOnly
-            ? "For everyone: the grade, the supplier's price for it, and the supplier's price list. The quote's price stays as it is."
-            : "Your quote stays open behind this and picks the new board."}
-        </DialogHead>
-        {open && <AddBoardForm {...props} />}
-      </DialogContent>
-    </Dialog>
+    <FormDialog
+      open={open}
+      onOpenChange={onOpenChange}
+      className="max-h-[92vh] overflow-y-auto sm:max-w-2xl"
+      title={
+        listOnly ? "Add it to the board list" : board.custom ? "Change the board" : "Add a board"
+      }
+      about={
+        listOnly
+          ? "For everyone: the grade, the supplier's price for it, and the supplier's price list. The quote's price stays as it is."
+          : "Your quote stays open behind this and picks the new board."
+      }
+    >
+      {() => <AddBoardForm {...props} />}
+    </FormDialog>
   );
 }
 
@@ -93,12 +89,27 @@ const WALLS: ReadonlyArray<{ readonly value: Wall; readonly label: string }> = [
 /** A supplier who is not on file: the name is typed. */
 const NOT_ON_FILE = "other";
 
-type Scope = "quote" | "everyone";
+const scopes = [
+  ["quote", "Use it on this quote only"],
+  ["everyone", "Also add it to the board list for everyone"],
+] as const;
+type Scope = (typeof scopes)[number][0];
+
+const group = (label: string, suppliers: ReadonlyArray<readonly [code: string, name: string]>) =>
+  suppliers.length > 0 && (
+    <optgroup label={label}>
+      {suppliers.map(([code, name]) => (
+        <option key={code} value={code}>
+          {name === code ? code : `${name} (${code})`}
+        </option>
+      ))}
+    </optgroup>
+  );
 
 function AddBoardForm({ board, ctx, msf, onUse, listOnly, onOpenChange }: AddBoardDialogProps) {
   const access = useAccess();
   const canList = access.canCall("addBoard");
-  const add = useAtomSet(addBoardAtom, { mode: "promiseExit" });
+  const add = useSave(addBoardAtom, addBoardKeys);
   const suppliersResult = useAtomValue(suppliersAtom);
   const was = board.custom;
 
@@ -123,8 +134,6 @@ function AddBoardForm({ board, ctx, msf, onUse, listOnly, onOpenChange }: AddBoa
   const typed = cleanCombination(combination);
   const withCombination = <T extends object>(spec: T): T & { combination?: BoardCombination } =>
     typed === null ? spec : { ...spec, combination: typed };
-  const [problem, setProblem] = useState<string | null>(null);
-  const [pending, setPending] = useState(false);
 
   // Who sells it: the suppliers with a price list or a grade on the board list first, then
   // everyone else on file. A price list need not say which supplier's it is.
@@ -222,7 +231,7 @@ function AddBoardForm({ board, ctx, msf, onUse, listOnly, onOpenChange }: AddBoa
 
   const go = async () => {
     const message = wrong();
-    setProblem(message);
+    add.refuse(message);
     if (message !== null || !identity || price === null) return;
     const until = goodUntil === "" ? {} : { goodUntil: goodUntil as IsoDate };
     if (!everyone) {
@@ -239,34 +248,26 @@ function AddBoardForm({ board, ctx, msf, onUse, listOnly, onOpenChange }: AddBoa
       onOpenChange(false);
       return;
     }
-    setPending(true);
-    const exit = await add({
-      payload: {
-        ...identity,
-        supplierCode: supplier,
-        perMSF: price,
-        currency,
-        ...until,
-        ...(typed === null ? {} : { combination: typed }),
-        ...(listOnly ? { onlyMissing: true } : {}),
-      },
-      reactivityKeys: addBoardKeys,
+    const saved = await add.run({
+      ...identity,
+      supplierCode: supplier,
+      perMSF: price,
+      currency,
+      ...until,
+      ...(typed === null ? {} : { combination: typed }),
+      ...(listOnly ? { onlyMissing: true } : {}),
     });
-    setPending(false);
-    if (!Exit.isSuccess(exit)) {
-      setProblem(describeExit(exit));
-      return;
-    }
-    toast.success(`${exit.value.materialGrade} is on the board list`, {
-      description: `Priced on ${exit.value.bookName}'s list, for everyone.`,
+    if (!saved) return;
+    const { materialGrade, bookName, bookCode } = saved.value;
+    toast.success(`${materialGrade} is on the board list`, {
+      description: `Priced on ${bookName}'s list, for everyone.`,
     });
-    if (listOnly) listOnly(exit.value);
-    else onUse?.(withCombination(boardSpecOf(identity, exit.value.bookCode)));
+    if (listOnly) listOnly(saved.value);
+    else onUse?.(withCombination(boardSpecOf(identity, bookCode)));
     onOpenChange(false);
   };
 
-  const ids = { supplier: useId(), until: useId(), quote: useId(), everyone: useId() };
-  const code = (c: string, name: string) => (name === c ? c : `${name} (${c})`);
+  const id = useId();
 
   return (
     <form
@@ -295,32 +296,16 @@ function AddBoardForm({ board, ctx, msf, onUse, listOnly, onOpenChange }: AddBoa
           onChange={setFlute}
         />
         <SelectInput label="Liner" value={liner} options={BOARD_LINERS} onChange={setLiner} />
-        <QField label="Supplier" htmlFor={ids.supplier} className="col-span-2">
+        <QField label="Supplier" htmlFor={`${id}-supplier`} className="col-span-2">
           <select
-            id={ids.supplier}
+            id={`${id}-supplier`}
             value={supplier}
             onChange={(e) => setSupplier(e.target.value)}
-            className="border-input bg-background focus-visible:ring-ring/50 h-9 w-full rounded-md border px-2 text-sm shadow-xs outline-none focus-visible:ring-[3px]"
+            className={selectBox}
           >
             <option value="">Pick the supplier</option>
-            {suppliers.board.length > 0 && (
-              <optgroup label="With board prices">
-                {suppliers.board.map(([c, name]) => (
-                  <option key={c} value={c}>
-                    {code(c, name)}
-                  </option>
-                ))}
-              </optgroup>
-            )}
-            {shownOthers.length > 0 && (
-              <optgroup label={allSuppliers ? "Everyone else on file" : "Other suppliers"}>
-                {shownOthers.map(([c, name]) => (
-                  <option key={c} value={c}>
-                    {code(c, name)}
-                  </option>
-                ))}
-              </optgroup>
-            )}
+            {group("With board prices", suppliers.board)}
+            {group(allSuppliers ? "Everyone else on file" : "Other suppliers", shownOthers)}
             <option value={NOT_ON_FILE}>Not on file: type the name</option>
           </select>
           {shownOthers.length < suppliers.other.length && (
@@ -355,9 +340,9 @@ function AddBoardForm({ board, ctx, msf, onUse, listOnly, onOpenChange }: AddBoa
             <option value="USD">US$</option>
           </select>
         </div>
-        <QField label="Good until (optional)" htmlFor={ids.until}>
+        <QField label="Good until (optional)" htmlFor={`${id}-until`}>
           <Input
-            id={ids.until}
+            id={`${id}-until`}
             type="date"
             className="h-9"
             value={goodUntil}
@@ -373,13 +358,13 @@ function AddBoardForm({ board, ctx, msf, onUse, listOnly, onOpenChange }: AddBoa
           />
         )}
       </FieldGrid>
-      <p className="text-muted-foreground text-xs">
+      <Hint>
         Type the whole price of the board, with any upgrades and set-up in it.
         {losing.length > 0 && ` The upgrades picked now (${losing.join(", ")}) come off.`}
         {goodUntil !== "" &&
           goodUntil < ctx.today &&
           " That date has passed: the quote will say so until you change it."}
-      </p>
+      </Hint>
       {showCombination ? (
         <BoardCombinationEditor value={combination} onChange={setCombination} />
       ) : (
@@ -423,25 +408,21 @@ function AddBoardForm({ board, ctx, msf, onUse, listOnly, onOpenChange }: AddBoa
           onValueChange={(v) => setScope(v as Scope)}
           className="gap-2.5"
         >
-          <div className="flex items-center gap-2.5">
-            <RadioGroupItem id={ids.quote} value="quote" />
-            <Label htmlFor={ids.quote} className="font-normal">
-              Use it on this quote only
-            </Label>
-          </div>
-          <div className="flex items-center gap-2.5">
-            <RadioGroupItem id={ids.everyone} value="everyone" />
-            <Label htmlFor={ids.everyone} className="font-normal">
-              Also add it to the board list for everyone
-            </Label>
-          </div>
+          {scopes.map(([value, label]) => (
+            <div key={value} className="flex items-center gap-2.5">
+              <RadioGroupItem id={`${id}-${value}`} value={value} />
+              <Label htmlFor={`${id}-${value}`} className="font-normal">
+                {label}
+              </Label>
+            </div>
+          ))}
         </RadioGroup>
       )}
-      <Refusal message={problem} plain />
+      <Refusal message={add.error} plain />
       <DialogButtons
         onCancel={() => onOpenChange(false)}
-        save={pending ? "Adding…" : listOnly ? "Add to the board list" : "Use this board"}
-        disabled={pending}
+        save={add.busy ? "Adding…" : listOnly ? "Add to the board list" : "Use this board"}
+        disabled={add.busy}
       />
     </form>
   );

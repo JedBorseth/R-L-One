@@ -10,8 +10,15 @@ import {
   unitPriceText,
 } from "@rl-one/domain/quoting";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
-import { AlertTriangleIcon, CheckIcon, SendIcon, Undo2Icon, XIcon } from "lucide-react";
-import { type ReactNode, useRef, useState } from "react";
+import {
+  AlertTriangleIcon,
+  CheckIcon,
+  type LucideIcon,
+  SendIcon,
+  Undo2Icon,
+  XIcon,
+} from "lucide-react";
+import { type ComponentProps, type ReactNode, useRef, useState } from "react";
 import { toast } from "sonner";
 import { StatusBadge, type Tone } from "@/components/app/page";
 import { cellWithNote } from "@/components/data-table/condensed";
@@ -43,7 +50,7 @@ import {
 } from "./approval";
 import { AskedFor } from "./asked-for";
 import { earlierPricesOf } from "./earlier-prices";
-import { approvalKey } from "./editor/badges";
+import { approvalKey, isOpen } from "./editor/badges";
 import { Warnings } from "./editor/result-panels";
 import { useMinMarginPct } from "./list-prices";
 import { NotesEditor, notesFilled } from "./notes-editor";
@@ -61,28 +68,27 @@ import { useQuotingContext } from "./use-quoting";
 
 const SubmitDialog = openedLater(() => import("./submit-dialog").then((m) => m.SubmitDialog));
 
-/**
- * Approval state and actions on a quote: submit with a note (author), approve / send back /
- * reject with a note (approver), margins vs the minimum. OWNER: quote workflow web agent.
- * Each action shows only when the user may call its RPC; margins need costs and prices.
- */
-export interface ApprovalBarProps {
+interface About {
   readonly quote: Quote;
   readonly onChanged: (quote: Quote) => void;
-  /**
-   * Runs before the quote is submitted (the editor saves unsaved changes here, so the
-   * approver sees what is on screen). Resolves the quote to submit, or null to stop.
-   */
-  readonly beforeSubmit?: (() => Promise<Quote | null>) | undefined;
-  /** Runs before an approver approves, so any edits they made are saved first. */
-  readonly beforeApprove?: (() => Promise<Quote | null>) | undefined;
+}
+
+/**
+ * Runs first (the editor saves unsaved changes here, so the approver sees and approves what is on
+ * screen). Resolves the quote to go on with, or null to stop.
+ */
+type Before = (() => Promise<Quote | null>) | undefined;
+
+interface ApprovalBarProps extends About {
+  readonly beforeSubmit?: Before;
+  readonly beforeApprove?: Before;
   /** Whether the person looking wrote, priced or submitted it (may withdraw it from approval). */
   readonly viewerMayWithdraw?: boolean | undefined;
   /** Whether the person looking is a named approver (their edits keep the approval). */
   readonly viewerIsApprover?: boolean | undefined;
 }
 
-export const APPROVAL_LABELS: Record<ApprovalStatus, { label: string; tone: Tone }> = {
+const looks: Record<ApprovalStatus, { label: string; tone: Tone }> = {
   none: { label: "Needs approval", tone: "warning" },
   submitted: { label: "Waiting for approval", tone: "info" },
   approved: { label: "Approved", tone: "success" },
@@ -94,6 +100,11 @@ const unitPrice = (v: number | null) => (v === null ? "—" : unitPriceText(v));
 
 const pct = (v: number | null) => (v === null ? "—" : `${v.toFixed(1)}%`);
 
+/**
+ * Approval state and actions on a quote: submit with a note (author), approve / send back /
+ * reject with a note (approver), margins vs the minimum. Each action shows only when the user
+ * may call its RPC; margins need costs and prices.
+ */
 export function ApprovalBar({
   quote,
   onChanged,
@@ -113,31 +124,27 @@ export function ApprovalBar({
 
   // A quote converted by AI goes to approval once someone has checked it.
   const held = quote.aiUnreviewed;
-  const isOpen = quote.status === "draft" || quote.status === "sent";
+  const open = isOpen(quote);
   const last = lastApprovalEvent(quote.events);
+  const lastWas = (action: QuoteEvent["action"]) => (last?.action === action ? last : undefined);
   const lastSubmit = lastSubmission(quote.events);
-  const look = APPROVAL_LABELS[status];
+  const look = looks[status];
 
   let title: string;
   let body: ReactNode = null;
   switch (status) {
     case "approved":
-      title = `Approved by ${who(last?.action === "approved" ? last : undefined)}`;
+      title = `Approved by ${who(lastWas("approved"))}`;
       body = (
         <>
-          {last?.action === "approved" && (
-            <>
-              <When event={last} />
-              <Note text={last.note} />
-            </>
-          )}
+          <Said event={lastWas("approved")} />
           {quote.approvedWithoutCost && quote.costMissingWhy !== null && (
             <p className="text-warning-ink text-sm">
               Approved without knowing the margin: {quote.costMissingWhy}.
             </p>
           )}
           <PriceApprovals quote={quote} />
-          {isOpen && !quote.canApprove && !viewerIsApprover && (
+          {open && !quote.canApprove && !viewerIsApprover && (
             <Hint>
               Ready for the customer. Changing its prices, pallet price or inputs sends it back for
               approval
@@ -156,30 +163,22 @@ export function ApprovalBar({
           : `Approval requested by ${who(lastSubmit)}`;
       body = (
         <>
-          {last?.action === "approval_taken_back" && (
-            <>
-              <When event={last} />
-              <Note text={last.note} strong tone="warning" />
-            </>
-          )}
-          {lastSubmit && (
-            <>
-              <When event={lastSubmit} />
-              <Note text={lastSubmit.note} strong />
-            </>
-          )}
-          {!quote.canApprove && <WaitsWith />}
+          <Said event={lastWas("approval_taken_back")} strong tone="warning" />
+          <Said event={lastSubmit} strong />
           {!quote.canApprove && (
-            <Hint>
-              Only an approver can change the quote until it is decided
-              {viewerMayWithdraw ? ". Withdraw it to change it." : "."}
-            </Hint>
+            <>
+              <WaitsWith />
+              <Hint>
+                Only an approver can change the quote until it is decided
+                {viewerMayWithdraw ? ". Withdraw it to change it." : "."}
+              </Hint>
+            </>
           )}
         </>
       );
       break;
     case "changes":
-      title = `Changes asked by ${who(last?.action === "changes" ? last : undefined)}`;
+      title = `Changes asked by ${who(lastWas("changes"))}`;
       body = (
         <>
           {last?.action === "changes" && <Note text={last.note} strong tone="warning" />}
@@ -188,7 +187,7 @@ export function ApprovalBar({
       );
       break;
     case "rejected":
-      title = `Rejected by ${who(last?.action === "rejected" ? last : undefined)}`;
+      title = `Rejected by ${who(lastWas("rejected"))}`;
       body = last?.action === "rejected" && <Note text={last.note} strong tone="critical" />;
       break;
     default:
@@ -213,13 +212,13 @@ export function ApprovalBar({
   const canSubmit =
     access.canCall("submitQuote") &&
     !held &&
-    isOpen &&
+    open &&
     (!quote.canApprove || (sentBack && viewerMayWithdraw === true)) &&
     status !== "submitted" &&
     status !== "approved";
   const canWithdraw =
     access.canCall("withdrawQuote") &&
-    isOpen &&
+    open &&
     status === "submitted" &&
     // An approver who didn't ask decides it instead: approve, send back or reject.
     viewerMayWithdraw === true;
@@ -257,7 +256,7 @@ export function ApprovalBar({
           <TakeBackButton quote={quote} onChanged={onChanged} />
         )}
       </div>
-      {isOpen && canDecide && status !== "approved" && (
+      {open && canDecide && status !== "approved" && (
         <ApproverPanel
           quote={quote}
           onChanged={onChanged}
@@ -284,24 +283,27 @@ function LowMargins({ quote }: { readonly quote: Quote }) {
     .join(", ")}, so it needs approval whatever it is worth.`;
 }
 
-function When({ event }: { readonly event: QuoteEvent }) {
-  return <Hint>{dateTime(event.createdAt)}</Hint>;
+/** When somebody answered, and what they wrote with it. */
+function Said({
+  event,
+  ...note
+}: { readonly event: QuoteEvent | undefined } & Omit<ComponentProps<typeof Note>, "text">) {
+  return (
+    event && (
+      <>
+        <Hint>{dateTime(event.createdAt)}</Hint>
+        <Note text={event.note} {...note} />
+      </>
+    )
+  );
 }
-
-// ---------------------------------------------------------------------------------------
-// Author: submit
 
 function SubmitButton({
   quote,
   again,
   onChanged,
   beforeSubmit,
-}: {
-  readonly quote: Quote;
-  readonly again: boolean;
-  readonly onChanged: (quote: Quote) => void;
-  readonly beforeSubmit?: (() => Promise<Quote | null>) | undefined;
-}) {
+}: About & { readonly again: boolean; readonly beforeSubmit: Before }) {
   const [open, setOpen] = useState(false);
   const [saving, setSaving] = useState(false);
   // Save first, so the dialog shows (and the approver gets) the prices on screen.
@@ -376,16 +378,7 @@ function WhyApproval({ quote }: { readonly quote: Quote }) {
   );
 }
 
-// ---------------------------------------------------------------------------------------
-// Whoever wrote, priced or submitted it: withdraw
-
-function WithdrawButton({
-  quote,
-  onChanged,
-}: {
-  readonly quote: Quote;
-  readonly onChanged: (quote: Quote) => void;
-}) {
+function WithdrawButton({ quote, onChanged }: About) {
   const withdraw = useSave(
     withdrawQuoteAtom,
     quoteWorkflowKeys(quote.quoteNo),
@@ -411,16 +404,7 @@ function WithdrawButton({
   );
 }
 
-// ---------------------------------------------------------------------------------------
-// Approver: take back an approval
-
-function TakeBackButton({
-  quote,
-  onChanged,
-}: {
-  readonly quote: Quote;
-  readonly onChanged: (quote: Quote) => void;
-}) {
+function TakeBackButton({ quote, onChanged }: About) {
   const [open, setOpen] = useState(false);
   return (
     <>
@@ -432,9 +416,6 @@ function TakeBackButton({
     </>
   );
 }
-
-// ---------------------------------------------------------------------------------------
-// Approver: decide
 
 /** The board the quote is on, as its engine names it; null for staff who don't see the inputs. */
 const boardOf = (quote: Quote, ctx: QuotingContext): string | null => {
@@ -448,20 +429,20 @@ const boardOf = (quote: Quote, ctx: QuotingContext): string | null => {
   }
 };
 
-type Decision = "approved" | "changes" | "rejected";
+/** What a decision is called once it is made. */
+const decided = {
+  approved: "Approved: it can go to the customer now",
+  changes: "Sent back with your comments",
+  rejected: "Quote rejected",
+};
+type Decision = keyof typeof decided;
 
 function ApproverPanel({
   quote,
   onChanged,
   beforeApprove,
   seeMargins,
-}: {
-  readonly quote: Quote;
-  readonly onChanged: (quote: Quote) => void;
-  readonly beforeApprove?: (() => Promise<Quote | null>) | undefined;
-  /** Whether the approver may see costs and margins (the margin table). */
-  readonly seeMargins: boolean;
-}) {
+}: About & { readonly beforeApprove: Before; readonly seeMargins: boolean }) {
   const decide = useSave(
     decideQuoteAtom,
     quoteWorkflowKeys(quote.quoteNo),
@@ -513,15 +494,21 @@ function ApproverPanel({
     if (!saved) return;
     setComment("");
     setAnswers({});
-    toast.success(
-      decision === "approved"
-        ? "Approved: it can go to the customer now"
-        : decision === "changes"
-          ? "Sent back with your comments"
-          : "Quote rejected",
-    );
+    toast.success(decided[decision]);
     onChanged(saved.value);
   };
+  const button = (
+    decision: Decision,
+    Icon: LucideIcon,
+    label: string,
+    doing: string,
+    variant?: "outline" | "destructive",
+  ) => (
+    <Button variant={variant} onClick={() => void act(decision)} disabled={pending !== null}>
+      <Icon />
+      {pending === decision ? doing : label}
+    </Button>
+  );
 
   return (
     <div className="mt-4 space-y-4 border-t pt-4">
@@ -615,28 +602,11 @@ function ApproverPanel({
         )}
       </NoteField>
       <div className="flex flex-wrap gap-2">
-        <Button onClick={() => void act("approved")} disabled={pending !== null}>
-          <CheckIcon />
-          {pending === "approved" ? "Approving…" : "Approve"}
-        </Button>
+        {button("approved", CheckIcon, "Approve", "Approving…")}
         {submitted && (
           <>
-            <Button
-              variant="outline"
-              onClick={() => void act("changes")}
-              disabled={pending !== null}
-            >
-              <Undo2Icon />
-              {pending === "changes" ? "Sending…" : "Send back with comments"}
-            </Button>
-            <Button
-              variant="destructive"
-              onClick={() => void act("rejected")}
-              disabled={pending !== null}
-            >
-              <XIcon />
-              {pending === "rejected" ? "Rejecting…" : "Reject"}
-            </Button>
+            {button("changes", Undo2Icon, "Send back with comments", "Sending…", "outline")}
+            {button("rejected", XIcon, "Reject", "Rejecting…", "destructive")}
           </>
         )}
       </div>

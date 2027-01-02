@@ -8,19 +8,22 @@ import {
 } from "@rl-one/domain";
 import { unitPriceText } from "@rl-one/domain/quoting";
 import * as Exit from "effect/Exit";
-import { useEffect, useId, useState } from "react";
+import { useEffect, useState } from "react";
 import { toast } from "sonner";
-import { Choice } from "@/components/choice";
-import { DialogButtons, DialogHead, submits } from "@/components/dialog-parts";
-import { Labelled } from "@/components/field-box";
-import { Dialog, DialogContent } from "@/components/ui/dialog";
+import { DialogButtons, submits } from "@/components/dialog-parts";
 import { Skeleton } from "@/components/ui/skeleton";
 import { describeExit } from "@/lib/errors";
 import { formatInteger } from "@/lib/format";
 import { changeQuoteTypeMutation, quoteKeys, quoteTypeChangeLookup } from "@/rpc/quotes";
 import { quoteTypeTitle } from "./editor/badges";
+import { FormDialog, PickField, type QuoteDialogProps, Refusals } from "./parts";
 
-type Picked = Pick<QuoteSummary, "quoteNo" | "reference">;
+interface Moving {
+  /** Draft Custom quotes. */
+  readonly quotes: ReadonlyArray<Pick<QuoteSummary, "quoteNo" | "reference">>;
+  /** Every quote is moved; with only one, that quote. */
+  readonly onDone: (quote: Quote | undefined) => void;
+}
 
 /** Each quote goes where its own style says. */
 const BY_STYLE = "style";
@@ -32,36 +35,24 @@ const BY_STYLE = "style";
  */
 export function ChangeQuoteTypeDialog({
   quotes,
-  open,
-  onOpenChange,
   onDone,
-}: {
-  /** Draft Custom quotes. */
-  readonly quotes: ReadonlyArray<Picked>;
-  readonly open: boolean;
-  readonly onOpenChange: (open: boolean) => void;
-  /** Every quote is moved; with only one, that quote. */
-  readonly onDone: (quote: Quote | undefined) => void;
-}) {
+  ...dialog
+}: Moving & Pick<QuoteDialogProps, "open" | "onOpenChange">) {
   const one = quotes.length === 1;
   return (
-    <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="sm:max-w-2xl">
-        <DialogHead
-          title={
-            <>
-              Change the type of {one ? `quote ${quotes[0]?.reference}` : `${quotes.length} quotes`}
-            </>
-          }
-        >
+    <FormDialog
+      {...dialog}
+      className="sm:max-w-2xl"
+      title={`Change the type of ${one ? `quote ${quotes[0]?.reference}` : `${quotes.length} quotes`}`}
+      about={
+        <>
           {one ? "The quote keeps its" : "Each quote keeps its"} number, customer, title, notes,
           tooling, files and comments, and every price somebody typed.
-        </DialogHead>
-        {open && (
-          <ChangeTypeForm quotes={quotes} onCancel={() => onOpenChange(false)} onDone={onDone} />
-        )}
-      </DialogContent>
-    </Dialog>
+        </>
+      }
+    >
+      {(close) => <ChangeTypeForm quotes={quotes} onCancel={close} onDone={onDone} />}
+    </FormDialog>
   );
 }
 
@@ -69,11 +60,7 @@ function ChangeTypeForm({
   quotes: given,
   onCancel,
   onDone,
-}: {
-  readonly quotes: ReadonlyArray<Picked>;
-  readonly onCancel: () => void;
-  readonly onDone: (quote: Quote | undefined) => void;
-}) {
+}: Moving & { readonly onCancel: () => void }) {
   // The ones still to move: a quote that was refused stays, to try again.
   const [quotes, setQuotes] = useState(given);
   const [problems, setProblems] = useState<ReadonlyArray<string>>([]);
@@ -83,7 +70,6 @@ function ChangeTypeForm({
   const [pending, setPending] = useState(false);
   const preview = useAtomSet(quoteTypeChangeLookup, { mode: "promiseExit" });
   const change = useAtomSet(changeQuoteTypeMutation, { mode: "promiseExit" });
-  const typeId = useId();
 
   useEffect(() => {
     let current = true;
@@ -100,10 +86,7 @@ function ChangeTypeForm({
           },
         });
         if (!current) return;
-        if (!Exit.isSuccess(exit)) {
-          setFailed(describeExit(exit) ?? "Try again");
-          return;
-        }
+        if (!Exit.isSuccess(exit)) return setFailed(describeExit(exit) ?? "Try again");
         all.push(...exit.value);
       }
       setChanges(all);
@@ -143,8 +126,7 @@ function ChangeTypeForm({
     const left = quotes.filter((q) => !done.has(q.quoteNo));
     if (left.length === 0) {
       onDone(given.length === 1 ? moved : undefined);
-      onCancel();
-      return;
+      return onCancel();
     }
     setProblems(refused);
     if (done.size > 0) setQuotes(left);
@@ -152,19 +134,16 @@ function ChangeTypeForm({
 
   return (
     <form className="grid min-w-0 gap-4" onSubmit={submits(submit)}>
-      <Labelled id={typeId} label="Move to">
-        <Choice
-          value={choice}
-          onChange={setChoice}
-          options={[
-            [BY_STYLE, given.length === 1 ? "What its style says" : "What each one's style says"],
-            ...QuoteMoveType.literals.map((type) => [type, quoteTypeTitle(type)] as const),
-          ]}
-          disabled={pending}
-          id={typeId}
-          className="w-full"
-        />
-      </Labelled>
+      <PickField
+        label="Move to"
+        value={choice}
+        onChange={setChoice}
+        options={[
+          [BY_STYLE, given.length === 1 ? "What its style says" : "What each one's style says"],
+          ...QuoteMoveType.literals.map((type) => [type, quoteTypeTitle(type)] as const),
+        ]}
+        disabled={pending}
+      />
       {failed !== null ? (
         <p role="alert" className="text-critical-ink text-sm">
           Couldn't work out the change: {failed}
@@ -181,16 +160,7 @@ function ChangeTypeForm({
           ))}
         </ul>
       )}
-      {problems.length > 0 && (
-        <div role="alert" className="text-critical-ink text-sm">
-          <p>Couldn't move:</p>
-          <ul>
-            {problems.map((p) => (
-              <li key={p}>{p}</li>
-            ))}
-          </ul>
-        </div>
-      )}
+      <Refusals title="Couldn't move" lines={problems} />
       <DialogButtons
         onCancel={onCancel}
         locked={pending}
@@ -227,9 +197,9 @@ function ChangeRow({ change: c }: { readonly change: QuoteTypeChange }) {
           {c.lost.length === 0 ? (
             <p className="text-muted-foreground">Everything on it carries across.</p>
           ) : (
-            <Lines title="Does not carry across" lines={c.lost} className="text-warning-ink" />
+            listed("Does not carry across", c.lost, "text-warning-ink")
           )}
-          {c.check.length > 0 && <Lines title="Check after" lines={c.check} />}
+          {c.check.length > 0 && listed("Check after", c.check)}
           {typed.length > 0 && (
             <p>
               Typed {typed.length === 1 ? "price stays" : "prices stay"}:{" "}
@@ -262,23 +232,13 @@ function ChangeRow({ change: c }: { readonly change: QuoteTypeChange }) {
   );
 }
 
-function Lines({
-  title,
-  lines,
-  className,
-}: {
-  readonly title: string;
-  readonly lines: ReadonlyArray<string>;
-  readonly className?: string;
-}) {
-  return (
-    <div className={className}>
-      <p>{title}:</p>
-      <ul className="list-disc pl-5">
-        {lines.map((line) => (
-          <li key={line}>{line}</li>
-        ))}
-      </ul>
-    </div>
-  );
-}
+const listed = (title: string, lines: ReadonlyArray<string>, className?: string) => (
+  <div className={className}>
+    <p>{title}:</p>
+    <ul className="list-disc pl-5">
+      {lines.map((line) => (
+        <li key={line}>{line}</li>
+      ))}
+    </ul>
+  </div>
+);

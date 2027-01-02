@@ -10,10 +10,10 @@ import { Labelled } from "@/components/field-box";
 import { Skeleton } from "@/components/ui/skeleton";
 import { describeExit } from "@/lib/errors";
 import { lostReasonsAtom, quoteWorkflowKeys, setQuoteStatusAtom } from "@/rpc/quote-workflow";
-import { Aside, FormDialog, NoteField, type QuoteDialogProps } from "./parts";
+import { Aside, FormDialog, NoteField, type QuoteDialogProps, Refusals } from "./parts";
 import { noted } from "./quote-copy";
 
-/** Mark a quote lost with a reason. OWNER: quote workflow web agent. */
+/** Mark a quote lost with a reason. */
 export function LostQuoteDialog({ quote, onDone, ...dialog }: QuoteDialogProps) {
   return (
     <FormDialog
@@ -92,10 +92,7 @@ function LostForm({
   }, [codes, reason]);
 
   const submit = async () => {
-    if (needReason && reason === "") {
-      toast.error("Pick a reason");
-      return;
-    }
+    if (needReason && reason === "") return void toast.error("Pick a reason");
     setPending(true);
     let marked: Quote | undefined;
     const refused: Array<{ readonly quote: (typeof quotes)[number]; readonly why: string }> = [];
@@ -122,8 +119,7 @@ function LostForm({
           : `${given.length} quotes marked lost`,
       );
       onDone(given.length === 1 ? marked : undefined);
-      onCancel();
-      return;
+      return onCancel();
     }
     setQuotes(refused.map((r) => r.quote));
     setProblems(refused.map((r) => r.why));
@@ -163,16 +159,10 @@ function LostForm({
         onType={setNote}
         placeholder="Who they went with, their price, what would have won it…"
       />
-      {problems.length > 0 && (
-        <div role="alert" className="text-critical-ink text-sm">
-          <p>Couldn't mark {problems.length === 1 ? "this quote" : "these quotes"} lost:</p>
-          <ul>
-            {problems.map((p) => (
-              <li key={p}>{p}</li>
-            ))}
-          </ul>
-        </div>
-      )}
+      <Refusals
+        title={`Couldn't mark ${problems.length === 1 ? "this quote" : "these quotes"} lost`}
+        lines={problems}
+      />
       <DialogButtons
         onCancel={onCancel}
         locked={pending}

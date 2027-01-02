@@ -19,9 +19,7 @@ import { marginText, QuotePriceCautions } from "./price-cautions";
 import { marginTone } from "./price-table";
 import { noted } from "./quote-copy";
 
-interface SubmitProps {
-  readonly quote: Quote;
-  readonly onDone: (quote: Quote) => void;
+interface SubmitProps extends Pick<QuoteDialogProps, "quote" | "onDone"> {
   readonly beforeSubmit?: (() => Promise<Quote | null>) | undefined;
 }
 
@@ -162,9 +160,7 @@ function SubmitForm({
 function GoesTo() {
   const approvers = useWhoApproves();
   if (approvers === undefined) return null;
-  if (approvers.able.length === 0) {
-    return <Callout>{NO_APPROVER}</Callout>;
-  }
+  if (approvers.able.length === 0) return <Callout>{NO_APPROVER}</Callout>;
   return (
     <p className="text-sm">
       Goes to <span className="font-medium">{eitherOf(approvers.able)}</span>. They're notified now,

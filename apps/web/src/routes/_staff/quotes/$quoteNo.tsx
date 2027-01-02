@@ -4,7 +4,7 @@ import { ClientOnly, createFileRoute, Link, useRouteContext } from "@tanstack/re
 import type * as Cause from "effect/Cause";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
 import { ArrowLeftIcon, SearchXIcon } from "lucide-react";
-import { useEffect } from "react";
+import { type ComponentProps, useEffect } from "react";
 import { EmptyMessage, Page, Panel } from "@/components/app/page";
 import { RecordFiles } from "@/components/app/record-files";
 import { QuoteEditor } from "@/components/quotes/editor";
@@ -53,7 +53,7 @@ function OverviewLoader({ quoteNo }: { readonly quoteNo: number }) {
   return AsyncResult.builder(quote)
     .onInitial(() => <EditorSkeleton />)
     .onErrorTag("NotFound", () => <QuoteNotFound quoteNo={String(quoteNo)} />)
-    .onFailure((cause) => <LoadFailed cause={cause} what="this quote" />)
+    .onFailure(loadFailed("this quote"))
     .onSuccess((q) => (
       <Page>
         <QuoteOverview quote={q} userId={user.id} />
@@ -69,11 +69,11 @@ function EditorLoader({ quoteNo }: { readonly quoteNo: number }) {
   return AsyncResult.builder(quote)
     .onInitial(() => <EditorSkeleton />)
     .onErrorTag("NotFound", () => <QuoteNotFound quoteNo={String(quoteNo)} />)
-    .onFailure((cause) => <LoadFailed cause={cause} what="this quote" />)
+    .onFailure(loadFailed("this quote"))
     .onSuccess((q) =>
       AsyncResult.builder(setup)
         .onInitial(() => <EditorSkeleton />)
-        .onFailure((cause) => <LoadFailed cause={cause} what="the quoting rates and price books" />)
+        .onFailure(loadFailed("the quoting rates and price books"))
         .onSuccess((s) => <LoadedEditor quote={q} setup={s} />)
         .render(),
     )
@@ -97,45 +97,34 @@ function LoadedEditor({ quote, setup }: { readonly quote: Quote; readonly setup:
   );
 }
 
-function LoadFailed({
-  what,
-  cause,
-}: {
-  readonly what: string;
-  readonly cause: Cause.Cause<unknown>;
-}) {
+function NoQuote(message: Omit<ComponentProps<typeof EmptyMessage>, "icon">) {
   return (
     <Page>
       <Panel>
-        <EmptyMessage
-          icon={SearchXIcon}
-          title={`Couldn't load ${what}`}
-          description={describeCause(cause)}
-        />
+        <EmptyMessage icon={SearchXIcon} {...message} />
       </Panel>
     </Page>
   );
 }
 
+const loadFailed = (what: string) => (cause: Cause.Cause<unknown>) => (
+  <NoQuote title={`Couldn't load ${what}`} description={describeCause(cause)} />
+);
+
 function QuoteNotFound({ quoteNo }: { readonly quoteNo: string }) {
   return (
-    <Page>
-      <Panel>
-        <EmptyMessage
-          icon={SearchXIcon}
-          title={`Quote ${quoteNo} was not found`}
-          description="It may have been deleted, or the number is wrong."
-          action={
-            <Button asChild variant="outline">
-              <Link to="/quotes">
-                <ArrowLeftIcon />
-                All quotes
-              </Link>
-            </Button>
-          }
-        />
-      </Panel>
-    </Page>
+    <NoQuote
+      title={`Quote ${quoteNo} was not found`}
+      description="It may have been deleted, or the number is wrong."
+      action={
+        <Button asChild variant="outline">
+          <Link to="/quotes">
+            <ArrowLeftIcon />
+            All quotes
+          </Link>
+        </Button>
+      }
+    />
   );
 }
 

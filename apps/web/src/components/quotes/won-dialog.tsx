@@ -1,4 +1,3 @@
-import type { Quote } from "@rl-one/domain";
 import { wonNote } from "@rl-one/domain/quoting";
 import { useState } from "react";
 import { toast } from "sonner";
@@ -7,7 +6,15 @@ import { inToast } from "@/lib/in-toast";
 import { parseWholeQuantity, quantityProblem } from "@/lib/quantity";
 import { useSave } from "@/lib/use-save";
 import { quoteWorkflowKeys, setQuoteStatusAtom } from "@/rpc/quote-workflow";
-import { Aside, FormDialog, LineField, NoteField, type QuoteDialogProps } from "./parts";
+import {
+  Aside,
+  FormDialog,
+  Hint,
+  LineField,
+  NoteField,
+  type QuoteDialogProps,
+  type QuoteFormProps,
+} from "./parts";
 import { QuotePriceCautions } from "./price-cautions";
 
 /** Mark a quote won before anybody converts it: it waits in To convert. */
@@ -28,15 +35,7 @@ export function WonQuoteDialog({ quote, onDone, ...dialog }: QuoteDialogProps) {
   );
 }
 
-function WonForm({
-  quote,
-  onCancel,
-  onDone,
-}: {
-  readonly quote: Quote;
-  readonly onCancel: () => void;
-  readonly onDone: (quote: Quote) => void;
-}) {
+function WonForm({ quote, onCancel, onDone }: QuoteFormProps) {
   const win = useSave(
     setQuoteStatusAtom,
     quoteWorkflowKeys(quote.quoteNo),
@@ -75,7 +74,7 @@ function WonForm({
           aria-invalid={badQuantity || undefined}
           onType={setQuantity}
         >
-          {badQuantity && <p className="text-destructive text-xs">{quantityProblem(quantity)}.</p>}
+          {badQuantity && <Hint wrong>{quantityProblem(quantity)}.</Hint>}
         </LineField>
         <LineField
           label="Their PO"

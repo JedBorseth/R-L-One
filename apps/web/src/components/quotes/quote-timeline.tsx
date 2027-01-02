@@ -4,6 +4,7 @@ import {
   CopyIcon,
   FileCheck2Icon,
   FilePlus2Icon,
+  type LucideIcon,
   PencilIcon,
   ReceiptIcon,
   RotateCcwIcon,
@@ -16,23 +17,14 @@ import {
   Undo2Icon,
   XCircleIcon,
 } from "lucide-react";
-import type { ComponentType } from "react";
 import type { Tone } from "@/components/app/page";
 import { dateTime } from "@/lib/format";
 import { cn } from "@/lib/utils";
 
-/** Who did what to a quote, newest first. OWNER: quote workflow web agent. */
-export interface QuoteTimelineProps {
-  readonly events: ReadonlyArray<QuoteEvent>;
-}
-
-interface ActionLook {
-  readonly label: string;
-  readonly icon: ComponentType<{ className?: string }>;
-  readonly tone: Tone;
-}
-
-export const QUOTE_EVENT_LABELS: Record<QuoteEventAction, ActionLook> = {
+const looks: Record<
+  QuoteEventAction,
+  { readonly label: string; readonly icon: LucideIcon; readonly tone: Tone }
+> = {
   created: { label: "Created", icon: FilePlus2Icon, tone: "neutral" },
   submitted: { label: "Submitted for approval", icon: SendIcon, tone: "info" },
   withdrawn: { label: "Withdrawn from approval", icon: Undo2Icon, tone: "neutral" },
@@ -65,7 +57,8 @@ const toneDot: Record<Tone, string> = {
   brand: "bg-brand-soft text-foreground",
 };
 
-export function QuoteTimeline({ events }: QuoteTimelineProps) {
+/** Who did what to a quote, newest first. */
+export function QuoteTimeline({ events }: { readonly events: ReadonlyArray<QuoteEvent> }) {
   if (events.length === 0) {
     return <p className="text-muted-foreground text-sm">Nothing has happened to this quote yet.</p>;
   }
@@ -75,8 +68,7 @@ export function QuoteTimeline({ events }: QuoteTimelineProps) {
   return (
     <ol className="relative space-y-4">
       {sorted.map((e, i) => {
-        const look = QUOTE_EVENT_LABELS[e.action];
-        const who = e.createdByName ?? e.createdBy ?? "RL One";
+        const look = looks[e.action];
         return (
           <li key={e.id} className="relative flex gap-3">
             {i < sorted.length - 1 && (
@@ -96,7 +88,9 @@ export function QuoteTimeline({ events }: QuoteTimelineProps) {
             <div className="min-w-0 flex-1 pt-0.5">
               <div className="flex flex-wrap items-baseline gap-x-2 text-sm">
                 <span className="font-medium">{look.label}</span>
-                <span className="text-muted-foreground">by {who}</span>
+                <span className="text-muted-foreground">
+                  by {e.createdByName ?? e.createdBy ?? "RL One"}
+                </span>
               </div>
               <time
                 dateTime={e.createdAt.toISOString()}

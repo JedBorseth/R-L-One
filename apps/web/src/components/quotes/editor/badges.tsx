@@ -113,8 +113,12 @@ export const quoteTypeOptions: ReadonlyArray<FacetOption> = QuoteTypeId.literals
   label: QUOTE_TYPE_TITLES[value],
 }));
 
-/** An open quote (draft or sent) past its valid-until date. */
+/** A draft or a sent quote: nobody has said yes or no to it yet. */
+export const isOpen = (q: { readonly status: QuoteStatus }) =>
+  q.status === "draft" || q.status === "sent";
+
+/** An open quote past its valid-until date. */
 export const isExpired = (
   q: { readonly status: QuoteStatus; readonly validUntil: string },
   today = todayIso(),
-) => (q.status === "draft" || q.status === "sent") && daysBetween(today, q.validUntil) < 0;
+) => isOpen(q) && daysBetween(today, q.validUntil) < 0;

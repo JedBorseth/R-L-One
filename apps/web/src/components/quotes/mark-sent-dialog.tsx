@@ -3,8 +3,7 @@ import type { Quote } from "@rl-one/domain";
 import * as Exit from "effect/Exit";
 import { useState } from "react";
 import { toast } from "sonner";
-import { DialogButtons, DialogHead, submits } from "@/components/dialog-parts";
-import { Dialog, DialogContent } from "@/components/ui/dialog";
+import { DialogButtons, DialogHead, dialogWhen, submits } from "@/components/dialog-parts";
 import { describeExit } from "@/lib/errors";
 import { quoteKeys, sendQuoteMutation } from "@/rpc/quotes";
 import { Aside, NoteField } from "./parts";
@@ -29,34 +28,16 @@ const named = (quotes: ReadonlyArray<Quote>) =>
  * customer's contact log, and its follow-ups are raised. `asked` is after a print or a download:
  * the copy may have gone to the customer, or not yet.
  */
-export function MarkSentDialog({
-  drafts,
-  asked,
-  open,
-  onOpenChange,
-}: {
-  readonly drafts: ReadonlyArray<Quote>;
-  readonly asked: boolean;
-  readonly open: boolean;
-  readonly onOpenChange: (open: boolean) => void;
-}) {
-  return (
-    <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="sm:max-w-lg">
-        {open && <MarkSentForm drafts={drafts} asked={asked} onClose={() => onOpenChange(false)} />}
-      </DialogContent>
-    </Dialog>
-  );
-}
+export const MarkSentDialog = dialogWhen("sm:max-w-lg", MarkSentForm);
 
 function MarkSentForm({
   drafts: given,
   asked,
-  onClose,
+  onDone,
 }: {
   readonly drafts: ReadonlyArray<Quote>;
   readonly asked: boolean;
-  readonly onClose: () => void;
+  readonly onDone: () => void;
 }) {
   // As it opened: the list empties as they are marked.
   const [drafts] = useState(given);
@@ -98,13 +79,12 @@ function MarkSentForm({
           ? `Quote ${drafts[0]?.reference} marked sent`
           : `${drafts.length} quotes marked sent`,
       );
-      onClose();
-      return;
+      return onDone();
     }
     // The ones that worked are no longer drafts, so pressing again would refuse them.
     if (drafts.length === 1) return setProblems(failed);
     toast.error("Couldn't mark every quote sent", { description: failed.join("\n") });
-    onClose();
+    onDone();
   };
 
   return (
@@ -136,7 +116,7 @@ function MarkSentForm({
         </ul>
       )}
       <DialogButtons
-        onCancel={onClose}
+        onCancel={onDone}
         locked={pending}
         cancel={asked ? "Not yet" : "Cancel"}
         save={pending ? "Marking…" : "Mark sent"}

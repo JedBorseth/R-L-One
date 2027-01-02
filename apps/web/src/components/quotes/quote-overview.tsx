@@ -212,25 +212,17 @@ export function QuotePrices({ quote }: { readonly quote: Quote }) {
 }
 
 /** New tooling the quote asks for, in words; "" for none. */
-export const quoteToolingText = (quote: Quote) =>
-  [
-    quote.tooling.newDie ? "New die needed" : "",
-    quote.tooling.newPlates
-      ? `New print plate needed${
-          quote.tooling.plateColours.length > 0 ? ` (${quote.tooling.plateColours.join(", ")})` : ""
-        }`
-      : "",
+export const quoteToolingText = ({ tooling }: Quote) => {
+  const colours = tooling.plateColours.length > 0 ? ` (${tooling.plateColours.join(", ")})` : "";
+  return [
+    tooling.newDie && "New die needed",
+    tooling.newPlates && `New print plate needed${colours}`,
   ]
-    .filter((s) => s !== "")
+    .filter(Boolean)
     .join("; ");
+};
 
-export function Fact({
-  label,
-  children,
-}: {
-  readonly label: string;
-  readonly children: React.ReactNode;
-}) {
+export function Fact({ label, children }: { readonly label: string } & React.PropsWithChildren) {
   return (
     <div className="min-w-0">
       <dt className="text-muted-foreground text-xs">{label}</dt>

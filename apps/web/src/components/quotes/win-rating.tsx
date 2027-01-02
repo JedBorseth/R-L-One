@@ -15,9 +15,6 @@ import { quoteKeys, rateQuoteMutation } from "@/rpc/quotes";
 
 const NOT_RATED = "none";
 
-/** "75%", or null for an unrated quote. */
-export const formatWinRating = (pct: number | null) => (pct === null ? null : `${pct}%`);
-
 /**
  * The chance of winning a draft or sent quote (go-live questionnaire S4), in OrderlineBOX's
  * CRM rating steps. It is set on its own, so a sent quote's prices stay locked.

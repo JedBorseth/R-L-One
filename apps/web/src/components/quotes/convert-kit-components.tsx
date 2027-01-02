@@ -5,7 +5,7 @@ import { isPickedPart, type KittingInputs, kittingPartCost } from "@rl-one/domai
 import { Link } from "@tanstack/react-router";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
 import { PlusIcon, Trash2Icon } from "lucide-react";
-import { useEffect, useState } from "react";
+import { type ComponentProps, useEffect, useState } from "react";
 import { ItemNumberField } from "@/components/kits/item-number-field";
 import { PartPicker } from "@/components/stock/part-picker";
 import { Button } from "@/components/ui/button";
@@ -117,29 +117,28 @@ export const componentsOf = (
 ): { readonly components: Array<SpecComponentInput> } | { readonly error: string } => {
   const components: Array<SpecComponentInput> = [];
   for (const [index, row] of rows.entries()) {
+    const refuse = (why: string) => ({ error: `Component ${index + 1}${why}` });
     if (row.quoteNo !== undefined && row.specNo.trim() === "") {
-      return {
-        error: `Component ${index + 1} is still a quote: convert that one first, or pick another item or remove the row.`,
-      };
+      return refuse(
+        " is still a quote: convert that one first, or pick another item or remove the row.",
+      );
     }
     if (row.kind === "spec" ? row.specNo.trim() === "" : row.partId === 0) continue;
     const qtyPerKit = Number(row.qtyPerKit);
     if (!Number.isFinite(qtyPerKit) || qtyPerKit <= 0) {
-      return { error: `Component ${index + 1}: enter how many go in one kit.` };
+      return refuse(": enter how many go in one kit.");
     }
     if (row.kind === "spec") {
       const specNo = row.specNo.trim().toUpperCase();
       if (!isItemNo(specNo)) {
-        return {
-          error: `Component ${index + 1}: pick the item, or type its number, like CPP1001.`,
-        };
+        return refuse(": pick the item, or type its number, like CPP1001.");
       }
       components.push({ componentSpecNo: specNo, qtyPerKit });
       continue;
     }
     const unitCost = Number(row.unitCost);
     if (row.unitCost.trim() !== "" && (!Number.isFinite(unitCost) || unitCost < 0)) {
-      return { error: `Component ${index + 1}: enter what one costs, or leave it empty.` };
+      return refuse(": enter what one costs, or leave it empty.");
     }
     components.push({
       componentPartId: row.partId,
@@ -201,6 +200,10 @@ export function PiecesNotMade({
   );
 }
 
+const Figure = (box: ComponentProps<typeof Input>) => (
+  <Input type="number" min={0} step="any" className="tabular" {...box} />
+);
+
 /**
  * What goes into one kit (docs/quote-to-invoice-gaps.md 1.4): items made or stocked here and
  * bought-in parts, each with how many a kit takes. It starts from what the quote was priced on.
@@ -252,26 +255,18 @@ export function KitComponentsField({
                   onChange={(specNo) => update(row.key, { specNo })}
                 />
               ) : (
-                <Input
+                <Figure
                   aria-label={`Component ${n} cost each`}
-                  type="number"
-                  min={0}
-                  step="any"
                   placeholder="$ each"
                   value={row.unitCost}
                   disabled={!seesCosts}
                   onChange={(e) => update(row.key, { unitCost: e.target.value })}
-                  className="tabular"
                 />
               )}
-              <Input
+              <Figure
                 aria-label={`Component ${n} per kit`}
-                type="number"
-                min={0}
-                step="any"
                 value={row.qtyPerKit}
                 onChange={(e) => update(row.key, { qtyPerKit: e.target.value })}
-                className="tabular"
               />
               <Button
                 variant="ghost"
@@ -286,14 +281,12 @@ export function KitComponentsField({
         );
       })}
       <div className="flex flex-wrap gap-2">
-        <Button variant="outline" size="sm" onClick={() => add(newComponentRow())}>
-          <PlusIcon />
-          Add item
-        </Button>
-        <Button variant="outline" size="sm" onClick={() => add(newComponentRow("part"))}>
-          <PlusIcon />
-          Add bought-in part
-        </Button>
+        {(["spec", "part"] as const).map((kind) => (
+          <Button key={kind} variant="outline" size="sm" onClick={() => add(newComponentRow(kind))}>
+            <PlusIcon />
+            Add {kind === "spec" ? "item" : "bought-in part"}
+          </Button>
+        ))}
       </div>
     </div>
   );

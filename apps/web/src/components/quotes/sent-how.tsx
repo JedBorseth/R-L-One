@@ -1,12 +1,10 @@
 import { useAtomValue } from "@effect/atom-react";
 import type { CustomerCode, Quote, QuoteSendMethod } from "@rl-one/domain";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
-import { useEffect, useId, useState } from "react";
-import { Choice } from "@/components/choice";
-import { Labelled } from "@/components/field-box";
+import { useEffect, useState } from "react";
 import { queryIf } from "@/rpc/allowed";
 import { contactsAtom } from "@/rpc/customers";
-import { Hint, LineField } from "./parts";
+import { Hint, LineField, PickField } from "./parts";
 
 /** The ways a quote reaches a customer, as the sent log names them. */
 export const SEND_METHODS: Record<QuoteSendMethod, string> = {
@@ -103,19 +101,16 @@ export function SentHowFields({
   readonly contact: QuoteContact;
   readonly onChange: (how: SentHow) => void;
 }) {
-  const howId = useId();
   const email = how.method === "email";
   return (
     <div className="grid gap-4 sm:grid-cols-[10rem_minmax(0,1fr)]">
-      <Labelled id={howId} label="How" className="content-start">
-        <Choice
-          value={how.method}
-          onChange={(method) => onChange({ ...how, method })}
-          options={methods.map((m) => [m, SEND_METHODS[m]])}
-          id={howId}
-          className="w-full"
-        />
-      </Labelled>
+      <PickField
+        label="How"
+        fieldClass="content-start"
+        value={how.method}
+        onChange={(method) => onChange({ ...how, method })}
+        options={methods.map((m) => [m, SEND_METHODS[m]])}
+      />
       <LineField
         label={
           <>

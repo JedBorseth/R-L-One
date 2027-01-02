@@ -1,8 +1,8 @@
 import { useAtomValue } from "@effect/atom-react";
 import type { Quote } from "@rl-one/domain";
-import { ClientOnly, createFileRoute, Link, useNavigate } from "@tanstack/react-router";
+import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
-import { ArrowLeftIcon, ArrowRightIcon, XIcon } from "lucide-react";
+import { ArrowLeftIcon, ArrowRightIcon, type LucideIcon, XIcon } from "lucide-react";
 import { Choice } from "@/components/choice";
 import { ExpiredNotice } from "@/components/quotes/expired-notice";
 import { QuoteCustomerCopy } from "@/components/quotes/pdf/quote-pdf-view";
@@ -10,12 +10,10 @@ import { MAX_PRINT_QUOTES } from "@/components/quotes/workflow/print-limit";
 import {
   BackToQuotes,
   Blocked,
-  DocumentSkeleton,
-  LoadQuotes,
+  CustomerCopyOf,
   PrintShell,
-  WithQuotingContext,
 } from "@/components/quotes/workflow/print-page";
-import { printableAlone, printBlockers } from "@/components/quotes/workflow/print-rules";
+import { printableAlone } from "@/components/quotes/workflow/print-rules";
 import { Button } from "@/components/ui/button";
 import { onlyParams } from "@/lib/search-params";
 import { customerQuotesQuery } from "@/rpc/quote-workflow";
@@ -24,7 +22,7 @@ import { customerQuotesQuery } from "@/rpc/quote-workflow";
  * The customer's copies of several quotes of one customer as one PDF (rl-erp's multi-item quote
  * PDF), each quote starting a new page: `/quotes/print?nos=10001,10002`. Items can be added
  * from the customer's other quotes, moved and removed; quotes that still need approval are
- * refused. OWNER: quote workflow web agent.
+ * refused.
  */
 
 interface PrintSearch {
@@ -66,50 +64,44 @@ function QuotesPrintPage() {
     );
   }
   const title = nos.length === 1 ? `Quote ${nos[0]}` : `${nos.length} quotes`;
-  const loading = (
-    <PrintShell title={title} back={<BackToQuotes />}>
-      <DocumentSkeleton />
-    </PrintShell>
-  );
   return (
-    <ClientOnly fallback={loading}>
-      <WithQuotingContext fallback={loading}>
-        {(ctx) => (
-          <LoadQuotes key={nos.join(",")} nos={nos} fallback={loading}>
-            {(quotes) => {
-              const blockers = printBlockers(quotes);
-              return blockers.length > 0 ? (
-                <PrintShell title={`${title} · customer copy`} back={<BackToQuotes />}>
-                  <ItemsBar quotes={quotes} />
-                  <Blocked reasons={blockers} />
-                </PrintShell>
-              ) : (
-                <QuoteCustomerCopy
-                  quotes={quotes}
-                  ctx={ctx}
-                  title={`${title} · customer copy`}
-                  back={<BackToQuotes />}
-                >
-                  {quotes.map((q) => (
-                    <ExpiredNotice key={q.quoteNo} quote={q} />
-                  ))}
-                  <ItemsBar quotes={quotes} />
-                </QuoteCustomerCopy>
-              );
-            }}
-          </LoadQuotes>
-        )}
-      </WithQuotingContext>
-    </ClientOnly>
+    <CustomerCopyOf nos={nos} title={title} back={<BackToQuotes />}>
+      {(quotes, ctx, blockers) =>
+        blockers.length > 0 ? (
+          <PrintShell title={`${title} · customer copy`} back={<BackToQuotes />}>
+            <ItemsBar quotes={quotes} />
+            <Blocked reasons={blockers} />
+          </PrintShell>
+        ) : (
+          <QuoteCustomerCopy
+            quotes={quotes}
+            ctx={ctx}
+            title={`${title} · customer copy`}
+            back={<BackToQuotes />}
+          >
+            {quotes.map((q) => (
+              <ExpiredNotice key={q.quoteNo} quote={q} />
+            ))}
+            <ItemsBar quotes={quotes} />
+          </QuoteCustomerCopy>
+        )
+      }
+    </CustomerCopyOf>
   );
 }
+
+const tool = (label: string, Icon: LucideIcon, disabled: boolean, onClick: () => void) => (
+  <Button variant="ghost" size="icon-xs" aria-label={label} disabled={disabled} onClick={onClick}>
+    <Icon />
+  </Button>
+);
 
 /** The document's items: reorder, remove, and add the customer's other quotes. */
 function ItemsBar({ quotes }: { readonly quotes: ReadonlyArray<Quote> }) {
   const navigate = useNavigate();
   const nos = quotes.map((q) => q.quoteNo);
   const go = (next: ReadonlyArray<number>) =>
-    navigate({
+    void navigate({
       to: "/quotes/print",
       search: next.length > 0 ? { nos: next.join(",") } : {},
       replace: true,
@@ -119,7 +111,7 @@ function ItemsBar({ quotes }: { readonly quotes: ReadonlyArray<Quote> }) {
     const [n] = next.splice(i, 1);
     if (n === undefined) return;
     next.splice(i + by, 0, n);
-    void go(next);
+    go(next);
   };
   const customerCode = quotes.find((q) => q.customerCode !== null)?.customerCode ?? null;
 
@@ -140,47 +132,23 @@ function ItemsBar({ quotes }: { readonly quotes: ReadonlyArray<Quote> }) {
             >
               {q.reference}
             </Link>
-            <Button
-              variant="ghost"
-              size="icon-xs"
-              aria-label={`Move quote ${q.reference} earlier`}
-              disabled={i === 0}
-              onClick={() => move(i, -1)}
-            >
-              <ArrowLeftIcon />
-            </Button>
-            <Button
-              variant="ghost"
-              size="icon-xs"
-              aria-label={`Move quote ${q.reference} later`}
-              disabled={i === quotes.length - 1}
-              onClick={() => move(i, 1)}
-            >
-              <ArrowRightIcon />
-            </Button>
-            <Button
-              variant="ghost"
-              size="icon-xs"
-              aria-label={`Remove quote ${q.reference}`}
-              disabled={quotes.length === 1}
-              // A part takes the rest of its multi-part quote with it: they print as one.
-              onClick={() =>
-                void go(
-                  quotes
-                    .filter((o) =>
-                      q.set === null ? o.quoteNo !== q.quoteNo : o.set?.id !== q.set.id,
-                    )
-                    .map((o) => o.quoteNo),
-                )
-              }
-            >
-              <XIcon />
-            </Button>
+            {tool(`Move quote ${q.reference} earlier`, ArrowLeftIcon, i === 0, () => move(i, -1))}
+            {tool(`Move quote ${q.reference} later`, ArrowRightIcon, i === quotes.length - 1, () =>
+              move(i, 1),
+            )}
+            {/* A part takes the rest of its multi-part quote with it: they print as one. */}
+            {tool(`Remove quote ${q.reference}`, XIcon, quotes.length === 1, () =>
+              go(
+                quotes
+                  .filter((o) => (q.set === null ? o !== q : o.set?.id !== q.set.id))
+                  .map((o) => o.quoteNo),
+              ),
+            )}
           </span>
         ))}
       </div>
       {customerCode !== null && nos.length < MAX_PRINT_QUOTES && (
-        <AddQuote customerCode={customerCode} exclude={nos} onAdd={(n) => void go([...nos, n])} />
+        <AddQuote customerCode={customerCode} exclude={nos} onAdd={(n) => go([...nos, n])} />
       )}
     </div>
   );

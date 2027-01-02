@@ -1,10 +1,7 @@
-import { useAtomSet } from "@effect/atom-react";
 import type { QuoteRequest, QuoteTypeId } from "@rl-one/domain";
 import { ClientOnly, createFileRoute, Link, useNavigate } from "@tanstack/react-router";
-import * as Exit from "effect/Exit";
 import { ArrowLeftIcon, LockIcon } from "lucide-react";
 import { useId, useRef, useState } from "react";
-import { toast } from "sonner";
 import { EmptyMessage, Page, PageHeader, Panel } from "@/components/app/page";
 import { CustomerPicker } from "@/components/customers/customer-picker";
 import { QueryView } from "@/components/query-view";
@@ -15,9 +12,10 @@ import { Input } from "@/components/ui/input";
 import { Skeleton } from "@/components/ui/skeleton";
 import { useAccess } from "@/lib/access";
 import { CUSTOMER_REF_HINT, CUSTOMER_REF_LABEL } from "@/lib/customer-ref";
-import { describeExit } from "@/lib/errors";
+import { inToast } from "@/lib/in-toast";
 import { useLongForm } from "@/lib/long-form";
 import { onlyParams } from "@/lib/search-params";
+import { useSave } from "@/lib/use-save";
 import { whoCan } from "@/lib/who-can";
 import { quoteRequestAtom, quoteRequestsKey } from "@/rpc/quote-requests";
 import { createQuoteMutation, quotesKey } from "@/rpc/quotes";
@@ -92,7 +90,11 @@ function NewQuoteGate() {
 function NewQuoteForm({ request }: { readonly request?: QuoteRequest }) {
   const search = Route.useSearch();
   const navigate = useNavigate();
-  const create = useAtomSet(createQuoteMutation, { mode: "promiseExit" });
+  const create = useSave(
+    createQuoteMutation,
+    [quotesKey, quoteRequestsKey],
+    inToast("Couldn't start the quote"),
+  );
   const [customerCode, setCustomerCode] = useState<string | null>(
     request?.customerCode ?? search.customer ?? null,
   );
@@ -109,29 +111,24 @@ function NewQuoteForm({ request }: { readonly request?: QuoteRequest }) {
     if (pendingRef.current) return;
     pendingRef.current = true;
     setPending(quoteType);
-    const exit = await create({
-      payload: {
-        quoteType,
-        ...(request ? { requestNo: request.requestNo } : {}),
-        // From a request, say when the customer was taken off: nothing said takes the request's.
-        ...(customerCode || request ? { customerCode } : {}),
-        ...(title.trim() ? { title: title.trim() } : {}),
-        ...(yourRef.trim() ? { yourRef: yourRef.trim() } : {}),
-      },
-      reactivityKeys: [quotesKey, quoteRequestsKey],
+    const made = await create.run({
+      quoteType,
+      ...(request ? { requestNo: request.requestNo } : {}),
+      // From a request, say when the customer was taken off: nothing said takes the request's.
+      ...(customerCode || request ? { customerCode } : {}),
+      ...(title.trim() ? { title: title.trim() } : {}),
+      ...(yourRef.trim() ? { yourRef: yourRef.trim() } : {}),
     });
-    if (Exit.isSuccess(exit)) {
+    if (made) {
       leaving.current = true;
-      await navigate({
+      return navigate({
         to: "/quotes/$quoteNo",
-        params: { quoteNo: String(exit.value.quoteNo) },
+        params: { quoteNo: String(made.value.quoteNo) },
         replace: true,
       });
-      return;
     }
     pendingRef.current = false;
     setPending(null);
-    toast.error("Couldn't start the quote", { description: describeExit(exit) });
   };
 
   return (

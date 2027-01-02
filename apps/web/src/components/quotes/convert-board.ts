@@ -54,6 +54,19 @@ export const needsBoard = (
   about: Pick<QuoteConversionPreview, "boardRequired" | "rollGrade" | "suggestedBoard">,
 ): boolean => about.boardRequired || (about.rollGrade !== null && about.suggestedBoard !== null);
 
+/** `boardDifference` from a board quoted, which `matches` tells whether the one picked is. */
+const differenceFrom = (
+  quoted: Pick<ConversionPiece, "boardLabel" | "pricedBy">,
+  matches: (board: ConversionBoard) => boolean,
+  board: ConversionBoard | null,
+  seq: number | undefined,
+) =>
+  boardDifference(board, {
+    label: quoted.boardLabel,
+    matches: board === null || matches(board),
+    priced: pricedFor(quoted.pricedBy, seq),
+  });
+
 /**
  * `boardDifference` for the item's own board, a piece's and the inner sleeve's. `seq` is the
  * quantity ordered; without one, the first quantity says who was priced.
@@ -65,34 +78,25 @@ export const itemBoardDifference = (
   >,
   board: ConversionBoard | null,
   seq?: number,
-): string | null =>
-  boardDifference(board, {
-    label: about.boardLabel,
-    matches: board === null || !needsBoard(about) || board.matches,
-    priced: pricedFor(about.pricedBy, seq),
-  });
+) => differenceFrom(about, (b) => !needsBoard(about) || b.matches, board, seq);
 
 export const pieceBoardDifference = (
   piece: Pick<ConversionPiece, "boardRequired" | "boardLabel" | "matchingBoards" | "pricedBy">,
   board: ConversionBoard | null,
   seq?: number,
-): string | null =>
-  boardDifference(board, {
-    label: piece.boardLabel,
-    matches: board === null || !piece.boardRequired || matchOf(piece.matchingBoards)(board),
-    priced: pricedFor(piece.pricedBy, seq),
-  });
+) =>
+  differenceFrom(
+    piece,
+    (b) => !piece.boardRequired || matchOf(piece.matchingBoards)(b),
+    board,
+    seq,
+  );
 
 export const innerBoardDifference = (
   inner: Pick<ConversionInnerBoard, "boardLabel" | "matchingBoards" | "pricedBy">,
   board: ConversionBoard | null,
   seq?: number,
-): string | null =>
-  boardDifference(board, {
-    label: inner.boardLabel,
-    matches: board === null || matchOf(inner.matchingBoards)(board),
-    priced: pricedFor(inner.pricedBy, seq),
-  });
+) => differenceFrom(inner, matchOf(inner.matchingBoards), board, seq);
 
 /** " Priced on ZZ Paper.", after the quoted board's name. */
 export const pricedOnText = (priced: ConversionPricedBy | undefined) =>

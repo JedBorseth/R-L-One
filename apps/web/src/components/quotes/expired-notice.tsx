@@ -83,13 +83,8 @@ export function ExpiredNotice({
     });
     if (!saved) return;
     toast.success(`Requoted as ${saved.value.reference}, dated today`);
-    if (onRequoted) onRequoted(saved.value);
-    else {
-      await navigate({
-        to: "/quotes/$quoteNo",
-        params: { quoteNo: String(saved.value.quoteNo) },
-      });
-    }
+    if (onRequoted) return onRequoted(saved.value);
+    await navigate({ to: "/quotes/$quoteNo", params: { quoteNo: String(saved.value.quoteNo) } });
   };
 
   const run = async (withIncrease: boolean) => {
@@ -99,6 +94,11 @@ export function ExpiredNotice({
       : newVersion(withIncrease ? "with_increase" : "as_sent"));
     setPending(false);
   };
+  const button = (withIncrease: boolean, label: string) => (
+    <Button size="sm" variant="outline" disabled={pending} onClick={() => void run(withIncrease)}>
+      {label}
+    </Button>
+  );
 
   return (
     <Callout
@@ -119,14 +119,12 @@ export function ExpiredNotice({
       </p>
       {canChange && (
         <div className="flex flex-wrap gap-2">
-          <Button size="sm" variant="outline" disabled={pending} onClick={() => void run(false)}>
-            {draft ? "Re-date to today" : "Requote from today"}
-          </Button>
-          {increase !== null && (
-            <Button size="sm" variant="outline" disabled={pending} onClick={() => void run(true)}>
-              {draft ? "Re-date" : "Requote"} with the increase ({increasePctText(increase.pct)})
-            </Button>
-          )}
+          {button(false, draft ? "Re-date to today" : "Requote from today")}
+          {increase !== null &&
+            button(
+              true,
+              `${draft ? "Re-date" : "Requote"} with the increase (${increasePctText(increase.pct)})`,
+            )}
         </div>
       )}
     </Callout>

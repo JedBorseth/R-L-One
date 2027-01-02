@@ -104,6 +104,30 @@ export interface QuoteDialogProps {
   readonly onDone: (quote: Quote) => void;
 }
 
+/** What the form in such a dialog is given. */
+export interface QuoteFormProps extends Pick<QuoteDialogProps, "quote" | "onDone"> {
+  readonly onCancel: () => void;
+}
+
+/** What was refused when several quotes were changed at once, a line each. */
+export const Refusals = ({
+  title,
+  lines,
+}: {
+  readonly title: ReactNode;
+  readonly lines: ReadonlyArray<string>;
+}) =>
+  lines.length > 0 && (
+    <div role="alert" className="text-critical-ink text-sm">
+      <p>{title}:</p>
+      <ul>
+        {lines.map((line) => (
+          <li key={line}>{line}</li>
+        ))}
+      </ul>
+    </div>
+  );
+
 /** A dialog round a form: one made by a function starts afresh each time the dialog opens. */
 export function FormDialog({
   open,
@@ -216,6 +240,7 @@ export function BreakTable({
                 head && (
                   <th
                     key={head}
+                    scope="col"
                     className={cn(
                       "px-3 py-2 font-medium",
                       head === left ? "text-left" : "text-right",

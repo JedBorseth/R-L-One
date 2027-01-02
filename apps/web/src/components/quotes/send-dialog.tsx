@@ -26,7 +26,15 @@ import { useSave } from "@/lib/use-save";
 import { quotingSetupAtom } from "@/rpc/quote-workflow";
 import { emailQuoteMutation, quoteKeys, sendQuoteMutation } from "@/rpc/quotes";
 import { ExpiredNotice } from "./expired-notice";
-import { Aside, FormDialog, Hint, LineField, NoteField, type QuoteDialogProps } from "./parts";
+import {
+  Aside,
+  FormDialog,
+  Hint,
+  LineField,
+  NoteField,
+  type QuoteDialogProps,
+  type QuoteFormProps,
+} from "./parts";
 import type { QuotePdfInput } from "./pdf/quote-pdf-data";
 import { blobBytes, makeQuotePdf, useQuotePdfInput } from "./pdf/use-quote-pdf";
 import { QuotePriceCautions } from "./price-cautions";
@@ -87,15 +95,7 @@ const refuse = (why: string, description?: string) => {
   toast.error(why, { description });
 };
 
-function SendForm({
-  quote,
-  onCancel,
-  onDone,
-}: {
-  readonly quote: Quote;
-  readonly onCancel: () => void;
-  readonly onDone: (quote: Quote) => void;
-}) {
+function SendForm({ quote, onCancel, onDone }: QuoteFormProps) {
   const [mode, setMode] = useState<"record" | "email">("record");
   const [how, setHow] = useSentHow();
   const [contact, setContact] = useState(NO_CONTACT);
@@ -125,15 +125,13 @@ function SendForm({
   const emailTo = how.to ?? contact.email;
 
   /** The quote text; null until what the customer's copy says has loaded. */
-  const text = useMemo(() => {
-    if (typeof pdfInput === "string") return null;
-    return quotesText({
-      items: pdfInput.items,
-      settings: pdfInput.settings,
-      accountInUsd: pdfInput.customer?.currencyCode === "USD",
-      showUsd: pdfInput.showUsd,
-    });
-  }, [pdfInput]);
+  const text = useMemo(
+    () =>
+      typeof pdfInput === "string"
+        ? null
+        : quotesText({ ...pdfInput, accountInUsd: pdfInput.customer?.currencyCode === "USD" }),
+    [pdfInput],
+  );
   const body = typed ?? text ?? "";
 
   const copy = async () => {
@@ -162,12 +160,9 @@ function SendForm({
   /** The customer's copy as a PDF: nothing for a role that can't see it, undefined when it can't be made. */
   const attachment = async () => {
     if (!canPrint) return {};
-    if (pdfInput === "loading") {
-      return refuse("The PDF is still loading. Try again in a moment.");
-    }
-    if (pdfInput === "failed") {
+    if (pdfInput === "loading") return refuse("The PDF is still loading. Try again in a moment.");
+    if (pdfInput === "failed")
       return refuse("Couldn't load what the PDF prints. Reload to try again.");
-    }
     setMaking(true);
     try {
       const made = await makeQuotePdf(pdfInput, quoteFileName(parts.length > 1 ? parts : [quote]));
@@ -207,11 +202,8 @@ function SendForm({
     });
     if (!saved) return;
     const { quote: updated, email: sent } = saved.value;
-    if (sent.outcome !== "sent") {
-      // Nothing went out, so nothing was recorded on the quote: say why and stay open.
-      setNotSent(sent);
-      return;
-    }
+    // Nothing went out, so nothing was recorded on the quote: say why and stay open.
+    if (sent.outcome !== "sent") return setNotSent(sent);
     toast.success(`Quote ${quote.reference} emailed`, { description: sent.detail || undefined });
     onDone(updated);
     onCancel();
@@ -219,9 +211,7 @@ function SendForm({
 
   const submit = () => {
     const list = recipientsOf(emailing ? emailTo : sentTo(how, contact));
-    if (setProblem !== null) {
-      return refuse("The parts can't go to the customer yet", setProblem);
-    }
+    if (setProblem !== null) return refuse("The parts can't go to the customer yet", setProblem);
     const problem = emailing
       ? list.length === 0
         ? "Add who to email the quote to"

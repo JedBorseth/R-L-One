@@ -51,6 +51,7 @@ import {
   approvalKey,
   approvalOptions,
   isExpired,
+  isOpen,
   quoteStatusOptions,
   quoteTypeOptions,
   quoteTypeTitle,
@@ -111,13 +112,7 @@ const tabEmpty: Record<QuoteTab, string> = {
 
 const ALL: QuoteFilter = {};
 
-/* ------------------------------------------------------------------------------------------ */
-/* Columns                                                                                    */
-/* ------------------------------------------------------------------------------------------ */
-
 const columnHelper = createDataTableColumns<QuoteSummary>();
-
-const muted = <span className="text-muted-foreground/50">—</span>;
 
 /**
  * The quote's date where the list has no room for its Date column: under the number, or in
@@ -230,12 +225,9 @@ const columns = columnHelper.columns([
   columnHelper.accessor((q) => q.customerName ?? q.customerCode ?? "No customer", {
     id: "customer",
     ...titled("Customer", { facet: {} }),
-    cell: (info) =>
-      info.row.original.customerCode ? (
-        <NameAndCode
-          name={info.row.original.customerName ?? ""}
-          code={info.row.original.customerCode}
-        />
+    cell: ({ row: { original: q } }) =>
+      q.customerCode ? (
+        <NameAndCode name={q.customerName ?? ""} code={q.customerCode} />
       ) : (
         <span className="text-muted-foreground">No customer</span>
       ),
@@ -328,7 +320,7 @@ const columns = columnHelper.columns([
       return (
         <div className="tabular whitespace-nowrap compact:flex compact:items-baseline compact:gap-1.5">
           <div className="text-muted-foreground">{formatDate(info.getValue())}</div>
-          {(q.status === "draft" || q.status === "sent") && (
+          {isOpen(q) && (
             <div
               className={cn(
                 "text-xs",
@@ -351,8 +343,11 @@ const columns = columnHelper.columns([
     ...titled("Win", { priority: 3, label: "Win chance", align: "right" }),
     cell: (info) => {
       const q = info.row.original;
-      if (q.status !== "draft" && q.status !== "sent") return muted;
-      return q.winRatingPct === null ? muted : <span className="tabular">{q.winRatingPct}%</span>;
+      return isOpen(q) && q.winRatingPct !== null ? (
+        <span className="tabular">{q.winRatingPct}%</span>
+      ) : (
+        <span className="text-muted-foreground/50">—</span>
+      );
     },
   }),
   columnHelper.accessor((q) => q.createdByName ?? q.createdBy ?? "Unknown", {
@@ -366,26 +361,11 @@ const columns = columnHelper.columns([
 ]);
 
 /** The columns with the names on the server as their filter choices. */
-const columnsWith = (facets: {
-  readonly customer: ReadonlyArray<FacetOption>;
-  readonly rep: ReadonlyArray<FacetOption>;
-  readonly author: ReadonlyArray<FacetOption>;
-}) =>
-  columns.map((column) =>
-    column.id === "customer" || column.id === "rep" || column.id === "author"
-      ? { ...column, meta: { ...column.meta, facet: { options: facets[column.id] } } }
-      : column,
-  ) as typeof columns;
-
-/** Which of the list's sorts this user may ask for: a price or margin they see. */
-const sortsFor = (seePrices: boolean, seeMargins: boolean): ReadonlyArray<QuoteSort> =>
-  quoteSorts.filter((by) =>
-    by === "margin" ? seeMargins : by === "unitPrice" || by === "total" ? seePrices : true,
-  );
-
-/* ------------------------------------------------------------------------------------------ */
-/* List                                                                                       */
-/* ------------------------------------------------------------------------------------------ */
+const columnsWith = (facets: Record<string, ReadonlyArray<FacetOption>>) =>
+  columns.map((column) => {
+    const options = facets[column.id ?? ""];
+    return options ? { ...column, meta: { ...column.meta, facet: { options } } } : column;
+  }) as typeof columns;
 
 /**
  * The quotes table with its view tabs, search and filters, all run on the server, however many
@@ -446,7 +426,14 @@ export function QuoteList({
   const access = useAccess();
   const seePrices = access.can("prices.view");
   const seeMargins = seePrices && access.can("margins.view");
-  const sorts = useMemo(() => sortsFor(seePrices, seeMargins), [seePrices, seeMargins]);
+  // A price or a margin is a sort only for staff who see it.
+  const sorts = useMemo(
+    () =>
+      quoteSorts.filter((by) =>
+        by === "margin" ? seeMargins : by === "unitPrice" || by === "total" ? seePrices : true,
+      ),
+    [seePrices, seeMargins],
+  );
   const query = useServerListQuery();
   const payload = useMemo((): PagedPayload<"pageQuotes"> => {
     const { status, approval, quoteType, customer, rep, author } = query.filters;
@@ -490,6 +477,10 @@ export function QuoteList({
   // The AI tab shows while quotes converted by AI wait for a check (or while it is open).
   const uncheckedCount = counts?.aiUnreviewedCount || undefined;
   const tabs = quoteTabs.filter((t) => t !== "ai" || uncheckedCount || tab === "ai");
+  const counted: { readonly [T in QuoteTab]?: number | undefined } = {
+    ai: uncheckedCount,
+    approval: counts?.awaitingMyApprovalCount,
+  };
   const options = useAtomValue(quoteFilterOptionsAtom);
   const facets = AsyncResult.isSuccess(options) ? options.value : undefined;
   const columnsShown = useMemo(
@@ -576,12 +567,7 @@ export function QuoteList({
               <div className="-mx-1 overflow-x-auto px-1">
                 <TabsList className="h-8">
                   {tabs.map((t) => {
-                    const count =
-                      t === "ai"
-                        ? uncheckedCount
-                        : t === "approval"
-                          ? counts?.awaitingMyApprovalCount
-                          : undefined;
+                    const count = counted[t];
                     return (
                       <TabsTrigger key={t} value={t} className="px-3 text-[13px]">
                         {tabLabel[t]}
@@ -816,10 +802,10 @@ function PickedBar({
     );
   }
   const blockers = canPrint ? printBlockers(picked) : [];
-  const open = picked.filter((q) => q.status === "draft" || q.status === "sent");
+  const open = picked.filter(isOpen);
   const custom = picked.filter((q) => q.quoteType === "custom" && q.status === "draft");
   const customer = picked[0]?.customerName ?? picked[0]?.customerCode ?? "";
-  const nos = [...picked].sort((a, b) => a.quoteNo - b.quoteNo).map((q) => q.quoteNo);
+  const nos = picked.map((q) => q.quoteNo).sort((a, b) => a - b);
   return (
     <section
       aria-label={canPrint ? "Print together" : "Quotes picked"}

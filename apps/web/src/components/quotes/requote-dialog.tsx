@@ -1,25 +1,30 @@
-import type { Quote, RequotePrices, RequoteReason } from "@rl-one/domain";
+import type { RequotePrices, RequoteReason } from "@rl-one/domain";
 import type { QuoteRates } from "@rl-one/domain/quoting";
-import { useId, useState } from "react";
+import { useState } from "react";
 import { toast } from "sonner";
-import { Choice } from "@/components/choice";
 import { DialogButtons, submits } from "@/components/dialog-parts";
-import { Labelled } from "@/components/field-box";
 import { TickBox } from "@/components/tick-box";
 import { formatDate, formatInteger } from "@/lib/format";
 import { inToast } from "@/lib/in-toast";
 import { useSave } from "@/lib/use-save";
 import { cn } from "@/lib/utils";
 import { quoteKeys, requoteQuoteMutation } from "@/rpc/quotes";
-import { Aside, FormDialog, NoteField, type QuoteDialogProps } from "./parts";
+import {
+  Aside,
+  FormDialog,
+  NoteField,
+  PickField,
+  type QuoteDialogProps,
+  type QuoteFormProps,
+} from "./parts";
 import { defaultRequoteReason, increasePctText } from "./requote-reason";
 
-export const REQUOTE_REASONS: ReadonlyArray<{ value: RequoteReason; label: string }> = [
-  { value: "pricing", label: "Pricing missed the mark" },
-  { value: "price_increase", label: "Price increase" },
-  { value: "spec_changed", label: "Customer changed the design or quantities" },
-  { value: "expired", label: "Quote expired" },
-  { value: "other", label: "Other" },
+const reasons: ReadonlyArray<readonly [RequoteReason, string]> = [
+  ["pricing", "Pricing missed the mark"],
+  ["price_increase", "Price increase"],
+  ["spec_changed", "Customer changed the design or quantities"],
+  ["expired", "Quote expired"],
+  ["other", "Other"],
 ];
 
 /**
@@ -67,13 +72,7 @@ function RequoteForm({
   rates,
   onCancel,
   onDone,
-}: {
-  readonly quote: Quote;
-  readonly withIncrease: boolean;
-  readonly rates: QuoteRates | null;
-  readonly onCancel: () => void;
-  readonly onDone: (quote: Quote) => void;
-}) {
+}: QuoteFormProps & { readonly withIncrease: boolean; readonly rates: QuoteRates | null }) {
   const requote = useSave(
     requoteQuoteMutation,
     quoteKeys(quote.quoteNo),
@@ -90,8 +89,11 @@ function RequoteForm({
     picked ?? (withIncrease ? "with_increase" : reason === "spec_changed" ? "today" : "as_sent");
   const [detail, setDetail] = useState("");
   const [keepRates, setKeepRates] = useState(false);
-  const reasonId = useId();
 
+  const choice = (of: RequotePrices) => ({
+    checked: prices === of,
+    onSelect: () => setPrices(of),
+  });
   const submit = async () => {
     const saved = await requote.run({
       quoteNo: quote.quoteNo,
@@ -108,20 +110,11 @@ function RequoteForm({
 
   return (
     <form className="grid gap-4" onSubmit={submits(submit)}>
-      <Labelled id={reasonId} label="Why requote?">
-        <Choice
-          value={reason}
-          onChange={setReason}
-          options={REQUOTE_REASONS.map((r) => [r.value, r.label])}
-          id={reasonId}
-          className="w-full"
-        />
-      </Labelled>
+      <PickField label="Why requote?" value={reason} onChange={setReason} options={reasons} />
       <fieldset className="m-0 grid gap-2 border-0 p-0">
         <legend className="mb-2 text-sm font-medium">Start from</legend>
         <PriceChoice
-          checked={prices === "as_sent"}
-          onSelect={() => setPrices("as_sent")}
+          {...choice("as_sent")}
           title="The prices sent"
           hint={
             reason === "spec_changed"
@@ -131,8 +124,7 @@ function RequoteForm({
         />
         {increase !== null && (
           <PriceChoice
-            checked={prices === "with_increase"}
-            onSelect={() => setPrices("with_increase")}
+            {...choice("with_increase")}
             title={`The prices sent plus the price increase since (${increasePctText(increase.pct)})`}
             hint={`Raises each price sent by ${increase.increases
               .map(
@@ -142,8 +134,7 @@ function RequoteForm({
           />
         )}
         <PriceChoice
-          checked={prices === "today"}
-          onSelect={() => setPrices("today")}
+          {...choice("today")}
           title="Today's costs"
           hint={`Works every price out again from today's board and labour costs and rates.${
             typed.length === 0

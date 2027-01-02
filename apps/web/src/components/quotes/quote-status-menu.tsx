@@ -15,11 +15,11 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import { useAccess } from "@/lib/access";
-import { describeExit } from "@/lib/errors";
+import { inToast } from "@/lib/in-toast";
 import { quoteWorkflowKeys, setQuoteStatusAtom } from "@/rpc/quote-workflow";
 import { quoteQuery } from "@/rpc/quotes";
 import { waitsForApprover } from "./approval";
-import { QuoteStandingBadge, quoteStanding } from "./editor/badges";
+import { isOpen, QuoteStandingBadge, quoteStanding } from "./editor/badges";
 
 /** What can be done to a quote from its status. */
 export type QuoteStatusAction =
@@ -45,25 +45,18 @@ export const mayConvert = (access: Access, quote: QuoteSummary) =>
   quote.status !== "lost" &&
   quote.replacedBy === null;
 
-interface Choice {
-  readonly action: QuoteStatusAction;
-  readonly label: string;
-  /** What it means, or why it can't be done yet. */
-  readonly hint: string;
-  readonly blocked?: boolean;
-}
-
 /** Where a quote marked won or lost goes back to. */
 const undoneStatus = (quote: Quote) => (quote.sentAt === null ? "draft" : "sent");
 
 /** The changes this user may make to a quote as it stands, most likely first. */
-export const quoteStatusChoices = (
-  access: Access,
-  quote: Quote,
-  /** Whether "approve" can be offered: there is somewhere to look the quote over from here. */
-  canReview: boolean,
-): ReadonlyArray<Choice> => {
-  const choices: Array<Choice> = [];
+const statusChoices = (access: Access, quote: Quote, canReview: boolean) => {
+  const choices: Array<{
+    readonly action: QuoteStatusAction;
+    readonly label: string;
+    /** What it means, or why it can't be done yet. */
+    readonly hint: string;
+    readonly blocked: boolean;
+  }> = [];
   const held = quote.aiUnreviewed
     ? "Check it against its file first"
     : quote.needsApproval
@@ -77,12 +70,9 @@ export const quoteStatusChoices = (
     label: string,
     hint: string,
     blocked: string | null = null,
-  ) =>
-    choices.push(
-      blocked === null ? { action, label, hint } : { action, label, hint: blocked, blocked: true },
-    );
+  ) => choices.push({ action, label, hint: blocked ?? hint, blocked: blocked !== null });
   const canSet = access.canCall("setQuoteStatus");
-  const open = quote.status === "draft" || quote.status === "sent";
+  const open = isOpen(quote);
 
   if (mayConvert(access, quote)) {
     // One that rebuilds an item may keep the item's prices, which nobody has to approve.
@@ -127,9 +117,7 @@ export const quoteStatusChoices = (
       add("send", "Sent…", "Email it, or say who has the prices", held ?? noCustomer);
     }
   }
-  if (canSet && open) {
-    add("won", "Won…", "They said yes; convert it later", held ?? noCustomer);
-  }
+  if (canSet && open) add("won", "Won…", "They said yes; convert it later", held ?? noCustomer);
   if (canSet && (open || awaitsConversion(quote))) {
     add(
       "lost",
@@ -162,16 +150,19 @@ export function useUndoDecision(onChanged: (quote: Quote) => void) {
       reactivityKeys: quoteWorkflowKeys(quote.quoteNo),
     });
     setPending(false);
-    if (Exit.isFailure(exit)) {
-      toast.error("Couldn't change the quote", { description: describeExit(exit) });
-      return;
-    }
+    if (Exit.isFailure(exit)) return void inToast("Couldn't change the quote")(exit);
     toast.success(
       `Quote ${quote.reference} is ${quote.status === "lost" ? "open again" : "not won yet"}`,
     );
     onChanged(exit.value);
   };
   return { undo, pending };
+}
+
+interface Picks {
+  /** Whether "approve" can be offered: there is somewhere to look the quote over from here. */
+  readonly canReview: boolean;
+  readonly onPick: (action: QuoteStatusAction, quote: Quote) => void;
 }
 
 /**
@@ -190,9 +181,8 @@ export function QuoteStatusMenu({
   /** The whole quote, where it is loaded already. */
   readonly full?: Quote;
   readonly disabled?: boolean;
-  readonly canReview?: boolean;
-  readonly onPick: (action: QuoteStatusAction, quote: Quote) => void;
-}) {
+} & Partial<Pick<Picks, "canReview">> &
+  Pick<Picks, "onPick">) {
   const access = useAccess();
   const { label, tone } = quoteStanding(quote);
   const mayChange =
@@ -229,14 +219,7 @@ export function QuoteStatusMenu({
   );
 }
 
-function LoadedChoices({
-  quoteNo,
-  ...rest
-}: {
-  readonly quoteNo: number;
-  readonly canReview: boolean;
-  readonly onPick: (action: QuoteStatusAction, quote: Quote) => void;
-}) {
+function LoadedChoices({ quoteNo, ...rest }: Picks & { readonly quoteNo: number }) {
   const result = useAtomValue(quoteQuery(quoteNo));
   if (AsyncResult.isSuccess(result)) return <Choices quote={result.value} {...rest} />;
   return (
@@ -246,17 +229,8 @@ function LoadedChoices({
   );
 }
 
-function Choices({
-  quote,
-  canReview,
-  onPick,
-}: {
-  readonly quote: Quote;
-  readonly canReview: boolean;
-  readonly onPick: (action: QuoteStatusAction, quote: Quote) => void;
-}) {
-  const access = useAccess();
-  const choices = quoteStatusChoices(access, quote, canReview);
+function Choices({ quote, canReview, onPick }: Picks & { readonly quote: Quote }) {
+  const choices = statusChoices(useAccess(), quote, canReview);
   return (
     <>
       <DropdownMenuLabel className="text-muted-foreground text-xs font-normal">
@@ -268,11 +242,11 @@ function Choices({
             ? "You can't change this quote's status."
             : `Quote ${quote.reference} is now: ${quoteStanding(quote).label}`}
       </DropdownMenuLabel>
-      {choices.map((c, i) => (
+      {choices.length > 0 && <DropdownMenuSeparator />}
+      {choices.map((c) => (
         <Fragment key={c.action}>
-          {i === 0 && <DropdownMenuSeparator />}
           <DropdownMenuItem
-            disabled={c.blocked === true}
+            disabled={c.blocked}
             className="flex-wrap justify-between gap-x-4 gap-y-0"
             onSelect={() => onPick(c.action, quote)}
           >

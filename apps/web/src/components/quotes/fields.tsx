@@ -13,8 +13,7 @@ import { HelpTip } from "@/components/help-tip";
 import { PriceInput } from "@/components/price-input";
 import { Input } from "@/components/ui/input";
 import { readNumber } from "@/lib/format";
-import type { PriceTwin } from "@/lib/price-twin";
-import { foreignTwin } from "@/lib/price-twin";
+import { foreignTwin, type PriceTwin } from "@/lib/price-twin";
 import { parseQuantityList } from "@/lib/quantity";
 import { readTyped } from "@/lib/typed-number";
 import { sayStopped } from "@/lib/unread-number";
@@ -24,9 +23,21 @@ import { cn } from "@/lib/utils";
  * Small, dense inputs for quote type forms (docs/quoting.md, "Web"). Every quote type's form
  * builds from these so the forms look alike. Values are committed on every keystroke that
  * parses; a half-typed value ("12 3/") stays in the box without being committed.
- *
- * Shared file: add new primitives at the end; do not change an existing one's props.
  */
+
+/** What every field takes beside what is in it. */
+interface FieldProps {
+  readonly label?: ReactNode | undefined;
+  readonly hint?: ReactNode | undefined;
+  readonly disabled?: boolean | undefined;
+  readonly className?: string | undefined;
+  /** The name for a screen reader where no label is shown, as in a table. */
+  readonly "aria-label"?: string | undefined;
+}
+
+/** A native select's look: the same as the boxes'. */
+export const selectBox =
+  "border-input bg-background focus-visible:ring-ring/50 h-9 w-full rounded-md border px-2 text-sm shadow-xs outline-none focus-visible:ring-[3px]";
 
 /** Whether sections below are a quote form's labelled rows (`QuoteForm`) instead of cards. */
 const FormRows = createContext(false);
@@ -176,11 +187,8 @@ export function QField({
   children,
   className,
   htmlFor,
-}: {
-  readonly label: ReactNode;
-  readonly hint?: ReactNode | undefined;
+}: Pick<FieldProps, "label" | "hint" | "className"> & {
   readonly children: ReactNode;
-  readonly className?: string | undefined;
   readonly htmlFor?: string | undefined;
 }) {
   return (
@@ -237,21 +245,17 @@ export function NumberInput({
   toCustomer = false,
   decimals,
   "aria-label": ariaLabel,
-}: {
-  readonly label?: ReactNode | undefined;
+}: FieldProps & {
   readonly value: number | null;
   readonly onChange: (value: number | null) => void;
   readonly suffix?: ReactNode | undefined;
   readonly prefix?: ReactNode | undefined;
-  readonly hint?: ReactNode | undefined;
   readonly min?: number | undefined;
   /** The most it takes: more is refused, not cut down to it. */
   readonly max?: number | undefined;
   /** A count: 2.5 is refused, not rounded. */
   readonly whole?: boolean | undefined;
   readonly allowBlank?: boolean | undefined;
-  readonly disabled?: boolean | undefined;
-  readonly className?: string | undefined;
   /** Classes for the box itself, e.g. less padding where the field is narrow. */
   readonly inputClassName?: string | undefined;
   /** Shown while blank, e.g. the value a blank stands for. */
@@ -262,7 +266,6 @@ export function NumberInput({
   readonly toCustomer?: boolean | undefined;
   /** The decimals a `twin`'s price is kept to. */
   readonly decimals?: number | undefined;
-  readonly "aria-label"?: string | undefined;
 }) {
   const id = useId();
   const customerPays = useContext(CustomerCurrency);
@@ -393,14 +396,9 @@ export function InchInput({
   disabled,
   className,
   inputClassName,
-}: {
-  readonly label: ReactNode;
+}: Omit<FieldProps, "aria-label"> & {
   readonly value: number;
   readonly onChange: (inches: number) => void;
-  readonly hint?: ReactNode | undefined;
-  readonly disabled?: boolean | undefined;
-  readonly className?: string | undefined;
-  /** Classes for the box itself, e.g. less padding where the field is narrow. */
   readonly inputClassName?: string | undefined;
 }) {
   const id = useId();
@@ -529,16 +527,10 @@ export function SelectInput<T extends string>({
   hint,
   disabled,
   className,
-}: {
-  readonly label?: ReactNode;
-  /** The name for a screen reader where no label is shown, as in a table. */
-  readonly "aria-label"?: string | undefined;
+}: FieldProps & {
   readonly value: T;
   readonly options: ReadonlyArray<{ readonly value: T; readonly label: string }>;
   readonly onChange: (value: T) => void;
-  readonly hint?: ReactNode | undefined;
-  readonly disabled?: boolean | undefined;
-  readonly className?: string | undefined;
 }) {
   const id = useId();
   return (
@@ -549,7 +541,7 @@ export function SelectInput<T extends string>({
         disabled={disabled}
         value={value}
         onChange={(e) => onChange(e.target.value as T)}
-        className="border-input bg-background focus-visible:ring-ring/50 h-9 w-full rounded-md border px-2 text-sm shadow-xs outline-none focus-visible:ring-[3px]"
+        className={selectBox}
       >
         {options.map((o) => (
           <option key={o.value} value={o.value}>
@@ -577,17 +569,12 @@ export function TextInput({
   className,
   list,
   "aria-label": ariaLabel,
-}: {
-  readonly label?: ReactNode | undefined;
+}: FieldProps & {
   readonly value: string;
   readonly onChange: (value: string) => void;
   readonly placeholder?: string | undefined;
   /** The id of a `datalist` whose options are offered as it is typed. */
   readonly list?: string | undefined;
-  readonly hint?: ReactNode | undefined;
-  readonly disabled?: boolean | undefined;
-  readonly className?: string | undefined;
-  readonly "aria-label"?: string | undefined;
 }) {
   const id = useId();
   const input = (
@@ -633,53 +620,35 @@ export function LineItem({
   readonly disabled?: boolean | undefined;
   readonly children: ReactNode;
 }) {
-  const btn =
-    "text-muted-foreground hover:bg-muted hover:text-foreground inline-flex size-8 items-center justify-center rounded-md text-sm disabled:opacity-40";
+  const button = (label: string, sign: string, onClick: (() => void) | undefined) =>
+    onClick && (
+      <button
+        type="button"
+        className="text-muted-foreground hover:bg-muted hover:text-foreground inline-flex size-8 items-center justify-center rounded-md text-sm disabled:opacity-40"
+        onClick={onClick}
+        disabled={disabled}
+        aria-label={label}
+      >
+        {sign}
+      </button>
+    );
   return (
     <div className="border-border/70 space-y-3 rounded-lg border p-3">
       <div className="flex flex-wrap items-center gap-2">
         <span className="min-w-0 truncate text-sm font-medium">{title}</span>
         {hint && <span className="text-muted-foreground text-xs tabular-nums">{hint}</span>}
         <span className="ml-auto flex items-center">
-          {onUp && (
-            <button
-              type="button"
-              className={btn}
-              onClick={onUp}
-              disabled={disabled}
-              aria-label="Move up"
-            >
-              ↑
-            </button>
-          )}
-          {onDown && (
-            <button
-              type="button"
-              className={btn}
-              onClick={onDown}
-              disabled={disabled}
-              aria-label="Move down"
-            >
-              ↓
-            </button>
-          )}
-          {onRemove && (
-            <button
-              type="button"
-              className={btn}
-              onClick={onRemove}
-              disabled={disabled}
-              aria-label="Remove"
-            >
-              ×
-            </button>
-          )}
+          {button("Move up", "↑", onUp)}
+          {button("Move down", "↓", onDown)}
+          {button("Remove", "×", onRemove)}
         </span>
       </div>
       {children}
     </div>
   );
 }
+
+const WHOLE_NUMBERS = "Type whole numbers with commas between, like 250, 500, 1000.";
 
 /** Several quantities: "250, 500, 1000", "1,000 2,500". Commits when every one of them reads. */
 export function QuantityListInput({
@@ -715,11 +684,7 @@ export function QuantityListInput({
         value={text}
         aria-label={ariaLabel}
         aria-invalid={refused !== null || undefined}
-        title={
-          refused === null
-            ? undefined
-            : "Type whole numbers with commas between, like 250, 500, 1000."
-        }
+        title={refused === null ? undefined : WHOLE_NUMBERS}
         onFocus={() => setFocused(true)}
         onChange={(e) => {
           setText(e.target.value);
@@ -736,7 +701,7 @@ export function QuantityListInput({
       />
       {refused !== null && (
         <span role="alert" className="text-critical-ink text-[11px] leading-tight">
-          Type whole numbers with commas between, like 250, 500, 1000. Still using {formatted}.
+          {WHOLE_NUMBERS} Still using {formatted}.
         </span>
       )}
     </div>

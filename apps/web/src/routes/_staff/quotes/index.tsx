@@ -10,10 +10,8 @@ import { QuoteStats, QuoteStatsSkeleton } from "@/components/quotes/quote-stats"
 import { type QuoteTab, quoteTabs } from "@/components/quotes/quote-tabs";
 import { Button } from "@/components/ui/button";
 import { useAccess } from "@/lib/access";
+import { given } from "@/lib/given";
 import { day, onlyParams } from "@/lib/search-params";
-
-/** "2026-12-31", as a date box gives it. */
-const isDay = (value: unknown): value is string => day(value) !== undefined;
 
 interface QuotesSearch extends TableSearch {
   readonly tab?: QuoteTab;
@@ -42,17 +40,20 @@ export const Route = createFileRoute("/_staff/quotes/")({
   validateSearch: onlyParams((search: Record<string, unknown>): QuotesSearch => {
     const table: QuotesSearch = {
       ...tableSearch(search),
-      ...(typeof search.quote === "number" && Number.isInteger(search.quote) && search.quote > 0
-        ? { quote: search.quote }
-        : {}),
-      ...(search.prices === "all" ? { prices: "all" as const } : {}),
-      // Mine was a tab of its own: a saved link to it still opens it.
-      ...(search.mine === true || search.tab === "mine" ? { mine: true as const } : {}),
-      ...(search.expired === true && canExpire(search.tab) ? { expired: true as const } : {}),
-      ...(isDay(search.from) ? { from: search.from } : {}),
-      ...(isDay(search.to) ? { to: search.to } : {}),
-      ...(search.tab === "won" && isDay(search.wonFrom) ? { wonFrom: search.wonFrom } : {}),
-      ...(search.tab === "won" && isDay(search.wonTo) ? { wonTo: search.wonTo } : {}),
+      ...given({
+        quote:
+          typeof search.quote === "number" && Number.isInteger(search.quote) && search.quote > 0
+            ? search.quote
+            : undefined,
+        prices: search.prices === "all" ? ("all" as const) : undefined,
+        // Mine was a tab of its own: a saved link to it still opens it.
+        mine: search.mine === true || search.tab === "mine" || undefined,
+        expired: (search.expired === true && canExpire(search.tab)) || undefined,
+        from: day(search.from),
+        to: day(search.to),
+        wonFrom: search.tab === "won" ? day(search.wonFrom) : undefined,
+        wonTo: search.tab === "won" ? day(search.wonTo) : undefined,
+      }),
     };
     if (!quoteTabs.includes(search.tab as QuoteTab) || search.tab === "all") return table;
     const tab = search.tab as QuoteTab;
@@ -69,11 +70,7 @@ export const Route = createFileRoute("/_staff/quotes/")({
  */
 const keepView = (s: QuotesSearch): QuotesSearch => ({
   ...keepTableFilters(s),
-  ...(s.prices ? { prices: s.prices } : {}),
-  ...(s.mine ? { mine: s.mine } : {}),
-  ...(s.expired ? { expired: s.expired } : {}),
-  ...(s.from ? { from: s.from } : {}),
-  ...(s.to ? { to: s.to } : {}),
+  ...given({ prices: s.prices, mine: s.mine, expired: s.expired, from: s.from, to: s.to }),
 });
 
 /** Offered only to staff who can create quotes. */
@@ -92,6 +89,8 @@ function NewQuoteButton() {
 function QuotesPage() {
   const search = Route.useSearch();
   const navigate = useNavigate({ from: Route.fullPath });
+  const show = (next: (now: QuotesSearch) => QuotesSearch, resetScroll = true) =>
+    void navigate({ search: next, replace: true, resetScroll });
   return (
     <Page>
       <PageHeader
@@ -114,61 +113,29 @@ function QuotesPage() {
         <QuoteList
           tab={search.tab ?? "all"}
           onTabChange={(tab) =>
-            navigate({
-              search: (s) => ({ ...keepView(s), ...(tab === "all" ? {} : { tab }) }),
-              replace: true,
-            })
+            show((s) => ({ ...keepView(s), ...(tab === "all" ? {} : { tab }) }))
           }
           mine={search.mine === true}
-          onMineChange={(on) =>
-            navigate({
-              search: ({ mine: _, ...s }) => (on ? { ...s, mine: true as const } : s),
-              replace: true,
-            })
-          }
+          onMineChange={(on) => show(({ mine: _, ...s }) => (on ? { ...s, mine: true } : s))}
           expired={search.expired === true}
           onExpiredChange={
             canExpire(search.tab)
-              ? (on) =>
-                  navigate({
-                    search: ({ expired: _, ...s }) => (on ? { ...s, expired: true as const } : s),
-                    replace: true,
-                  })
+              ? (on) => show(({ expired: _, ...s }) => (on ? { ...s, expired: true } : s))
               : undefined
           }
           from={search.from}
           to={search.to}
-          onDatesChange={(dates) =>
-            navigate({
-              search: ({ from: _from, to: _to, ...s }) => ({ ...s, ...dates }),
-              replace: true,
-            })
-          }
+          onDatesChange={(dates) => show(({ from: _from, to: _to, ...s }) => ({ ...s, ...dates }))}
           wonFrom={search.wonFrom}
           wonTo={search.wonTo}
-          onWonDatesClear={() =>
-            navigate({
-              search: ({ wonFrom: _from, wonTo: _to, ...s }) => s,
-              replace: true,
-            })
-          }
+          onWonDatesClear={() => show(({ wonFrom: _from, wonTo: _to, ...s }) => s)}
           lostReason={search.reason}
           onLostReasonChange={(reason) =>
-            navigate({
-              search: (s) => ({
-                ...keepView(s),
-                ...(reason ? { tab: "lost" as const, reason } : { tab: "lost" as const }),
-              }),
-              replace: true,
-            })
+            show((s) => ({ ...keepView(s), tab: "lost", ...(reason ? { reason } : {}) }))
           }
           showAllPrices={search.prices === "all"}
           onShowAllPricesChange={(all) =>
-            navigate({
-              search: ({ prices: _, ...s }) => (all ? { ...s, prices: "all" as const } : s),
-              replace: true,
-              resetScroll: false,
-            })
+            show(({ prices: _, ...s }) => (all ? { ...s, prices: "all" } : s), false)
           }
           newQuoteAction={<NewQuoteButton />}
           // The approval queue is worked through beside the list; elsewhere a row opens the quote.
@@ -187,14 +154,7 @@ function QuotesPage() {
           quoteNo={search.quote}
           link={(quote) => ({ to: "/quotes", search: { ...search, quote } })}
           onNext={
-            search.tab === "approval"
-              ? (quote) =>
-                  navigate({
-                    search: (s) => ({ ...s, quote }),
-                    replace: true,
-                    resetScroll: false,
-                  })
-              : undefined
+            search.tab === "approval" ? (quote) => show((s) => ({ ...s, quote }), false) : undefined
           }
           onClose={() => navigate({ search: ({ quote: _, ...s }) => s, resetScroll: false })}
         />

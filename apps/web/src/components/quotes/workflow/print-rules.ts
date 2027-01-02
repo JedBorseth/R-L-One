@@ -30,7 +30,7 @@ export function quoteFileName(
 }
 
 /** What the print rules read from a quote (a full quote or a list row). */
-export type PrintableQuote = Pick<
+type PrintableQuote = Pick<
   QuoteSummary,
   "reference" | "customerCode" | "customerName" | "needsApproval" | "aiUnreviewed"
 >;
@@ -41,23 +41,27 @@ export type PrintableQuote = Pick<
  */
 export function printBlockers(quotes: ReadonlyArray<PrintableQuote>): ReadonlyArray<string> {
   const out: Array<string> = [];
-  const refs = (qs: ReadonlyArray<PrintableQuote>) => qs.map((q) => q.reference).join(", ");
-  const unapproved = quotes.filter((q) => q.needsApproval);
-  if (unapproved.length > 0) {
-    out.push(
-      unapproved.length === 1
-        ? `Quote ${unapproved[0]?.reference} needs approval before it goes to the customer. Submit it for approval first.`
-        : `Quotes ${refs(unapproved)} need approval before they go to the customer.`,
-    );
-  }
-  const unchecked = quotes.filter((q) => q.aiUnreviewed);
-  if (unchecked.length > 0) {
-    out.push(
-      unchecked.length === 1
-        ? `Quote ${unchecked[0]?.reference} was converted by AI and nobody has checked it yet. Open it and mark it checked first.`
-        : `Quotes ${refs(unchecked)} were converted by AI and nobody has checked them yet.`,
-    );
-  }
+  const refuse = (
+    wrong: (q: PrintableQuote) => boolean,
+    one: (quote: string) => string,
+    several: (quotes: string) => string,
+  ) => {
+    const refs = quotes.filter(wrong).map((q) => q.reference);
+    if (refs.length === 1) out.push(one(`Quote ${refs[0]}`));
+    else if (refs.length > 1) out.push(several(`Quotes ${refs.join(", ")}`));
+  };
+  refuse(
+    (q) => q.needsApproval,
+    (quote) =>
+      `${quote} needs approval before it goes to the customer. Submit it for approval first.`,
+    (these) => `${these} need approval before they go to the customer.`,
+  );
+  refuse(
+    (q) => q.aiUnreviewed,
+    (quote) =>
+      `${quote} was converted by AI and nobody has checked it yet. Open it and mark it checked first.`,
+    (these) => `${these} were converted by AI and nobody has checked them yet.`,
+  );
   const customers = new Map<string, string>();
   for (const q of quotes) {
     if (q.customerCode !== null) customers.set(q.customerCode, q.customerName ?? q.customerCode);
@@ -69,14 +73,12 @@ export function printBlockers(quotes: ReadonlyArray<PrintableQuote>): ReadonlyAr
       ].join(", ")}). Pick quotes for one customer.`,
     );
   }
-  const noCustomer = quotes.filter((q) => q.customerCode === null);
-  if (noCustomer.length > 0) {
-    out.push(
-      noCustomer.length === 1
-        ? `Quote ${noCustomer[0]?.reference} has no customer: pick the customer on the quote before printing it for them.`
-        : `Quotes ${refs(noCustomer)} have no customer: pick the customer on each quote first.`,
-    );
-  }
+  refuse(
+    (q) => q.customerCode === null,
+    (quote) =>
+      `${quote} has no customer: pick the customer on the quote before printing it for them.`,
+    (these) => `${these} have no customer: pick the customer on each quote first.`,
+  );
   if (quotes.length > MAX_PRINT_QUOTES) {
     out.push(`One document holds at most ${MAX_PRINT_QUOTES} quotes.`);
   }

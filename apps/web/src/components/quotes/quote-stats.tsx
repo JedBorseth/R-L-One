@@ -1,6 +1,15 @@
 import { useAtomValue } from "@effect/atom-react";
+import type { QuoteListSummary } from "@rl-one/domain";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
-import { FilePenLineIcon, GaugeIcon, HourglassIcon, SendIcon, TrophyIcon } from "lucide-react";
+import {
+  FilePenLineIcon,
+  GaugeIcon,
+  HourglassIcon,
+  type LucideIcon,
+  SendIcon,
+  TrophyIcon,
+} from "lucide-react";
+import type { ReactNode } from "react";
 import { StatCard } from "@/components/app/page";
 import { Skeleton } from "@/components/ui/skeleton";
 import { useAccess } from "@/lib/access";
@@ -10,100 +19,85 @@ import { quoteSummaryQuery } from "@/rpc/quotes";
 
 /** Drafts, quotes waiting on customers, win rate and approvals waiting on me. */
 export function QuoteStats() {
-  const summaryResult = useAtomValue(quoteSummaryQuery({}));
-  const summary = AsyncResult.isSuccess(summaryResult) ? summaryResult.value : undefined;
-
-  // A failed query shows a dash rather than a skeleton that never resolves.
-  const failed = AsyncResult.isFailure(summaryResult);
-  const pending = (isFailed: boolean) => (isFailed ? "—" : <ValueSkeleton />);
-
+  const result = useAtomValue(quoteSummaryQuery({}));
   const seePrices = useAccess().can("prices.view");
-  const sentValue = summary?.sentValue ?? 0;
-  const expired = summary?.expiredCount ?? 0;
-  const won = summary?.wonCount ?? 0;
-  const lost = summary?.lostCount ?? 0;
-
+  const card = (
+    label: string,
+    icon: LucideIcon,
+    value: (totals: QuoteListSummary) => ReactNode,
+    footer: (totals: QuoteListSummary) => ReactNode,
+  ) => (
+    <StatCard
+      label={label}
+      icon={icon}
+      value={
+        AsyncResult.isSuccess(result) ? (
+          value(result.value)
+        ) : // A failed query shows a dash rather than a skeleton that never resolves.
+        AsyncResult.isFailure(result) ? (
+          "—"
+        ) : (
+          <Skeleton role="status" aria-busy="true" aria-label="Loading" className="h-7 w-20" />
+        )
+      }
+      footer={AsyncResult.isSuccess(result) && <span>{footer(result.value)}</span>}
+    />
+  );
   return (
     <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-5">
-      <StatCard
-        label="Drafts in progress"
-        icon={FilePenLineIcon}
-        value={summary ? formatInteger(summary.draftCount) : pending(failed)}
-        footer={summary && <span>not sent yet</span>}
-      />
-      <StatCard
-        label="Waiting on customer"
-        icon={SendIcon}
-        value={summary ? formatInteger(summary.sentCount) : pending(failed)}
-        footer={
-          summary && (
-            <span>
-              {seePrices ? `${formatMoneyCompact(sentValue)} at top quantity` : "sent"}
-              {expired > 0 && <span className="text-warning-ink"> · {expired} expired</span>}
-            </span>
-          )
-        }
-      />
-      {/* Pipeline values are selling values: zero from the server without `prices.view`. */}
-      {seePrices && (
-        <StatCard
-          label="Weighted pipeline"
-          icon={GaugeIcon}
-          value={
-            summary ? (
-              <span data-testid="weighted-pipeline">
-                {formatMoneyCompact(summary.weightedValue)}
-              </span>
-            ) : (
-              pending(AsyncResult.isFailure(summaryResult))
-            )
-          }
-          footer={
-            summary && (
-              <span>
-                of {formatMoneyCompact(summary.openValue)} open × win chance
-                {summary.unratedCount > 0 && (
-                  <span className="text-warning-ink"> · {summary.unratedCount} unrated</span>
-                )}
-              </span>
-            )
-          }
-        />
+      {card(
+        "Drafts in progress",
+        FilePenLineIcon,
+        (q) => formatInteger(q.draftCount),
+        () => "not sent yet",
       )}
-      <StatCard
-        label="Win rate"
-        icon={TrophyIcon}
-        value={
-          summary ? (won + lost > 0 ? formatPercent(won / (won + lost)) : "—") : pending(failed)
-        }
-        footer={
-          summary && (
-            <span>
-              {won} won · {lost} lost
-            </span>
-          )
-        }
-      />
-      <StatCard
-        label="Needs my approval"
-        icon={HourglassIcon}
-        value={
-          summary ? (
-            <span className={cn(summary.awaitingMyApprovalCount > 0 && "text-warning-ink")}>
-              {formatInteger(summary.awaitingMyApprovalCount)}
-            </span>
-          ) : (
-            pending(failed)
-          )
-        }
-        footer={summary && <span>submitted and waiting for you</span>}
-      />
+      {card(
+        "Waiting on customer",
+        SendIcon,
+        (q) => formatInteger(q.sentCount),
+        (q) => (
+          <>
+            {seePrices ? `${formatMoneyCompact(q.sentValue)} at top quantity` : "sent"}
+            {q.expiredCount > 0 && (
+              <span className="text-warning-ink"> · {q.expiredCount} expired</span>
+            )}
+          </>
+        ),
+      )}
+      {/* Pipeline values are selling values: zero from the server without `prices.view`. */}
+      {seePrices &&
+        card(
+          "Weighted pipeline",
+          GaugeIcon,
+          (q) => <span data-testid="weighted-pipeline">{formatMoneyCompact(q.weightedValue)}</span>,
+          (q) => (
+            <>
+              of {formatMoneyCompact(q.openValue)} open × win chance
+              {q.unratedCount > 0 && (
+                <span className="text-warning-ink"> · {q.unratedCount} unrated</span>
+              )}
+            </>
+          ),
+        )}
+      {card(
+        "Win rate",
+        TrophyIcon,
+        ({ wonCount: won, lostCount: lost }) =>
+          won + lost > 0 ? formatPercent(won / (won + lost)) : "—",
+        (q) => `${q.wonCount} won · ${q.lostCount} lost`,
+      )}
+      {card(
+        "Needs my approval",
+        HourglassIcon,
+        (q) => (
+          <span className={cn(q.awaitingMyApprovalCount > 0 && "text-warning-ink")}>
+            {formatInteger(q.awaitingMyApprovalCount)}
+          </span>
+        ),
+        () => "submitted and waiting for you",
+      )}
     </div>
   );
-}
-
-function ValueSkeleton() {
-  return <Skeleton role="status" aria-busy="true" aria-label="Loading" className="h-7 w-20" />;
 }
 
 export function QuoteStatsSkeleton() {

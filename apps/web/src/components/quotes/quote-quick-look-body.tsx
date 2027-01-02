@@ -17,6 +17,7 @@ import {
   approvalBesideStatus,
   approvalKey,
   isExpired,
+  isOpen,
   QuoteStandingBadge,
   quoteTypeTitle,
 } from "./editor/badges";
@@ -71,7 +72,7 @@ function QuoteQuickLookView({
     access.canCall("decideQuote") &&
     quote.canApprove &&
     !quote.aiUnreviewed &&
-    (quote.status === "draft" || quote.status === "sent") &&
+    isOpen(quote) &&
     approvalKey(quote) !== null;
   const tooling = quoteToolingText(quote);
   return (

@@ -14,7 +14,7 @@ import {
 import { Link } from "@tanstack/react-router";
 import * as Exit from "effect/Exit";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
-import { ArrowDownIcon, ArrowUpIcon, PlusIcon, XIcon } from "lucide-react";
+import { ArrowDownIcon, ArrowUpIcon, type LucideIcon, PlusIcon, XIcon } from "lucide-react";
 import { useEffect, useId, useRef, useState } from "react";
 import { toast } from "sonner";
 import { Panel } from "@/components/app/page";
@@ -23,8 +23,9 @@ import { ConfirmButton } from "@/components/confirm";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { useAccess } from "@/lib/access";
-import { describeExit } from "@/lib/errors";
 import { formatInteger } from "@/lib/format";
+import { inToast } from "@/lib/in-toast";
+import { useSave } from "@/lib/use-save";
 import { customerQuotesQuery, deleteQuoteSetAtom, saveQuoteSetAtom } from "@/rpc/quote-workflow";
 import { quoteKeys } from "@/rpc/quotes";
 import { QuoteStatusBadge } from "./editor/badges";
@@ -91,8 +92,7 @@ function useSetChanges(set: QuoteSet | null) {
       const exit = await save({ payload, reactivityKeys: [...touched].flatMap(quoteKeys) });
       if (Exit.isFailure(exit)) {
         show(null);
-        toast.error("Couldn't change the parts", { description: describeExit(exit) });
-        return;
+        return void inToast("Couldn't change the parts")(exit);
       }
       if (latest.current === sent) {
         const { name, priceBy, parts } = exit.value;
@@ -123,6 +123,12 @@ function useSetChanges(set: QuoteSet | null) {
   };
 }
 
+const tool = (label: string, Icon: LucideIcon, disabled: boolean, onClick: () => void) => (
+  <Button variant="ghost" size="icon-sm" aria-label={label} disabled={disabled} onClick={onClick}>
+    <Icon />
+  </Button>
+);
+
 /**
  * A multi-part quote (docs/quoting.md, "Multi-part quotes"): this customer's quotes sold together
  * as parts A, B, C, priced a part or a set, a part's price included in another's. Each change
@@ -138,9 +144,12 @@ export function QuoteSetPanel({
 }) {
   const id = useId();
   const { canCall } = useAccess();
-  const make = useAtomSet(saveQuoteSetAtom, { mode: "promiseExit" });
+  const make = useSave(
+    saveQuoteSetAtom,
+    quoteKeys(quote.quoteNo),
+    inToast("Couldn't make it a multi-part quote"),
+  );
   const remove = useAtomSet(deleteQuoteSetAtom, { mode: "promiseExit" });
-  const [busy, setBusy] = useState(false);
   const { set } = quote;
   const { shown, change, settled } = useSetChanges(set);
   const mayEdit = canCall("saveQuoteSet");
@@ -167,24 +176,14 @@ export function QuoteSetPanel({
         ) : (
           <Button
             size="sm"
-            disabled={busy}
-            onClick={async () => {
-              setBusy(true);
-              const exit = await make({
-                payload: {
-                  name: "",
-                  priceBy: "part",
-                  parts: [{ quoteNo: quote.quoteNo, perSet: 1, includedIn: null }],
-                },
-                reactivityKeys: quoteKeys(quote.quoteNo),
-              });
-              setBusy(false);
-              if (Exit.isFailure(exit)) {
-                toast.error("Couldn't make it a multi-part quote", {
-                  description: describeExit(exit),
-                });
-              }
-            }}
+            disabled={make.busy}
+            onClick={() =>
+              void make.run({
+                name: "",
+                priceBy: "part",
+                parts: [{ quoteNo: quote.quoteNo, perSet: 1, includedIn: null }],
+              })
+            }
           >
             <PlusIcon />
             Make it a multi-part quote
@@ -323,38 +322,16 @@ export function QuoteSetPanel({
               </QField>
               {open && (
                 <div className="flex gap-0.5">
-                  <Button
-                    variant="ghost"
-                    size="icon-sm"
-                    aria-label={`Move part ${letter} up`}
-                    disabled={i === 0}
-                    onClick={() => move(p.quoteNo, -1)}
-                  >
-                    <ArrowUpIcon />
-                  </Button>
-                  <Button
-                    variant="ghost"
-                    size="icon-sm"
-                    aria-label={`Move part ${letter} down`}
-                    disabled={i === parts.length - 1}
-                    onClick={() => move(p.quoteNo, 1)}
-                  >
-                    <ArrowDownIcon />
-                  </Button>
-                  <Button
-                    variant="ghost"
-                    size="icon-sm"
-                    aria-label={`Take part ${letter} out`}
-                    disabled={parts.length === 1}
-                    onClick={() =>
-                      change((now) => ({
-                        ...now,
-                        parts: now.parts.filter((o) => o.quoteNo !== p.quoteNo),
-                      }))
-                    }
-                  >
-                    <XIcon />
-                  </Button>
+                  {tool(`Move part ${letter} up`, ArrowUpIcon, i === 0, () => move(p.quoteNo, -1))}
+                  {tool(`Move part ${letter} down`, ArrowDownIcon, i === parts.length - 1, () =>
+                    move(p.quoteNo, 1),
+                  )}
+                  {tool(`Take part ${letter} out`, XIcon, parts.length === 1, () =>
+                    change((now) => ({
+                      ...now,
+                      parts: now.parts.filter((o) => o.quoteNo !== p.quoteNo),
+                    })),
+                  )}
                 </div>
               )}
             </li>

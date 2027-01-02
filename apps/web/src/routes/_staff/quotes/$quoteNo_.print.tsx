@@ -1,6 +1,6 @@
 import { useAtomValue } from "@effect/atom-react";
 import type { Quote } from "@rl-one/domain";
-import { ClientOnly, createFileRoute, Link } from "@tanstack/react-router";
+import { createFileRoute, Link } from "@tanstack/react-router";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
 import { FilesIcon } from "lucide-react";
 import { ExpiredNotice } from "@/components/quotes/expired-notice";
@@ -9,20 +9,17 @@ import {
   BackToQuote,
   BackToQuotes,
   Blocked,
-  DocumentSkeleton,
-  LoadQuotes,
+  CustomerCopyOf,
   PrintShell,
-  WithQuotingContext,
 } from "@/components/quotes/workflow/print-page";
-import { printableAlone, printBlockers } from "@/components/quotes/workflow/print-rules";
+import { printableAlone } from "@/components/quotes/workflow/print-rules";
 import { Button } from "@/components/ui/button";
 import { recordNo } from "@/lib/record-no";
 import { customerQuotesQuery } from "@/rpc/quote-workflow";
 
 /**
  * The customer's copy of one quote as a PDF, made in the browser, to print or download
- * (rl-erp's quote PDF). The `_` keeps it out of the editor's layout. OWNER: quote workflow web
- * agent.
+ * (rl-erp's quote PDF). The `_` keeps it out of the editor's layout.
  */
 export const Route = createFileRoute("/_staff/quotes/$quoteNo_/print")({
   component: QuotePrintPage,
@@ -38,45 +35,35 @@ function QuotePrintPage() {
       </PrintShell>
     );
   }
-  const loading = (
-    <PrintShell title={`Quote ${no}`} back={<BackToQuote quoteNo={no} />}>
-      <DocumentSkeleton />
-    </PrintShell>
-  );
   return (
-    <ClientOnly fallback={loading}>
-      <WithQuotingContext fallback={loading}>
-        {(ctx) => (
-          <LoadQuotes key={no} nos={[no]} fallback={loading}>
-            {(quotes) => {
-              const blockers = printBlockers(quotes);
-              const quote = quotes.find((q) => q.quoteNo === no);
-              const reference = quote?.reference ?? String(no);
-              const title = `Quote ${reference} · customer copy`;
-              const back = <BackToQuote quoteNo={no} reference={reference} />;
-              return blockers.length > 0 ? (
-                <PrintShell title={title} back={back}>
-                  <Blocked reasons={blockers}>
-                    <Button variant="outline" asChild>
-                      <Link to="/quotes/$quoteNo" params={{ quoteNo: String(no) }}>
-                        Open quote {reference}
-                      </Link>
-                    </Button>
-                  </Blocked>
-                </PrintShell>
-              ) : (
-                <QuoteCustomerCopy quotes={quotes} ctx={ctx} title={title} back={back}>
-                  {quotes.map((q) => (
-                    <ExpiredNotice key={q.quoteNo} quote={q} />
-                  ))}
-                  {quote && <AddMoreQuotes quote={quote} />}
-                </QuoteCustomerCopy>
-              );
-            }}
-          </LoadQuotes>
-        )}
-      </WithQuotingContext>
-    </ClientOnly>
+    <CustomerCopyOf nos={[no]} title={`Quote ${no}`} back={<BackToQuote quoteNo={no} />}>
+      {(quotes, ctx, blockers) => {
+        const quote = quotes.find((q) => q.quoteNo === no);
+        const reference = quote?.reference ?? String(no);
+        const title = `Quote ${reference} · customer copy`;
+        const back = <BackToQuote quoteNo={no} reference={reference} />;
+        return blockers.length > 0 ? (
+          <PrintShell title={title} back={back}>
+            <Blocked reasons={blockers}>
+              <Button variant="outline" asChild>
+                <Link to="/quotes/$quoteNo" params={{ quoteNo: String(no) }}>
+                  Open quote {reference}
+                </Link>
+              </Button>
+            </Blocked>
+          </PrintShell>
+        ) : (
+          <QuoteCustomerCopy quotes={quotes} ctx={ctx} title={title} back={back}>
+            {quotes.map((q) => (
+              <ExpiredNotice key={q.quoteNo} quote={q} />
+            ))}
+            {quote && quote.customerCode !== null && (
+              <AddMoreQuotes quote={quote} customerCode={quote.customerCode} />
+            )}
+          </QuoteCustomerCopy>
+        );
+      }}
+    </CustomerCopyOf>
   );
 }
 
@@ -84,13 +71,7 @@ function QuotePrintPage() {
  * Offers to put the customer's other quotes on the same document (`/quotes/print`), saying
  * how many can go on it, so a rep sending several prices at once finds it.
  */
-function AddMoreQuotes({ quote }: { readonly quote: Quote }) {
-  return quote.customerCode === null ? null : (
-    <AddMoreQuotesFor quote={quote} customerCode={quote.customerCode} />
-  );
-}
-
-function AddMoreQuotesFor({
+function AddMoreQuotes({
   quote,
   customerCode,
 }: {
