@@ -184,6 +184,8 @@ async function worker() {
       }
     };
     const open = (tab) => timed("open", async () => { opens++;
+      // Cookies too: "Hide figures" and a column left out are kept in one.
+      await context.clearCookies(); await context.addCookies(storageState.cookies);
       await page.goto(route, { waitUntil: "load" });
       await page.addStyleTag({ content: "*,*::before,*::after{animation:none!important;transition:none!important;caret-color:transparent!important;scroll-behavior:auto!important}" });
       await page.locator("h1, [data-slot=sidebar-inset]").first().waitFor({ timeout: 10000 }).catch(() => {});

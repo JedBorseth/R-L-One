@@ -17,9 +17,9 @@ for (const path of filesUnder(["apps/web/src"])) {
   // The client itself, and what runs on the worker, which has the whole contract.
   if (/\/(rpc-client|lib\/paged-list)\.ts$|apps\/web\/src\/server\//.test(path)) continue;
   const f = new File(path);
-  if (!/RlOneClient|callsOf|"page[A-Z]/.test(f.text)) continue;
+  if (!/RlOneClient|callsOf|addCalls|"page[A-Z]/.test(f.text)) continue;
   // A file done before keeps its `rpc`.
-  const old = f.sf.statements.find((s) => /^(const rpc = )?callsOf\(/.test(f.t(s)));
+  const old = f.sf.statements.find((s) => /^(const rpc = callsOf|callsOf|addCalls)\(/.test(f.t(s)));
   const brought = new Set(f.sf.statements.filter((s) => ts.isImportDeclaration(s) && !s.importClause?.isTypeOnly && !(s.importClause?.namedBindings?.elements ?? []).every((e) => e.isTypeOnly)).flatMap((s) => [...(callsIn.get(resolve(path, s.moduleSpecifier.text)) ?? [])]));
   const groups = new Set(); let direct = old !== undefined && ts.isVariableStatement(old);
   f.walk((n) => {
@@ -36,7 +36,7 @@ for (const path of filesUnder(["apps/web/src"])) {
   if (!direct && groups.size === 0) { if (old) { f.cut(old.getFullStart(), old.getEnd(), ""); f.apply(); if (f.save()) { changed.push(path); did("no longer named"); } } continue; }
   const names = [...groups].sort();
   const at = f.sf.statements.filter(ts.isImportDeclaration).at(-1).getEnd();
-  const text = direct ? `const rpc = callsOf(${names.join(", ")});` : `callsOf(${names.join(", ")});`;
+  const text = direct ? `const rpc = callsOf(${names.join(", ")});` : `addCalls(${names.join(", ")});`;
   if (old) f.replace(old, text); else f.cut(at, at, `\n\n${text}\n`);
   f.apply();
   // The imports: the groups from the domain, `callsOf` from the client.
@@ -45,9 +45,12 @@ for (const path of filesUnder(["apps/web/src"])) {
     const typed = dom.importClause.isTypeOnly, have = dom.importClause.namedBindings.elements.map((e) => (typed ? `type ${f.t(e)}` : f.t(e)));
     f.replace(dom, `import { ${[...new Set([...have, ...names])].join(", ")} } from "@rl-one/domain";`);
   } else f.cut(0, 0, `import { ${names.join(", ")} } from "@rl-one/domain";\n`);
+  // Applied one at a time: two edits at the top of a file would leave one out.
+  f.apply();
+  const made = direct ? "callsOf" : "addCalls";
   const client = f.sf.statements.find((s) => ts.isImportDeclaration(s) && s.moduleSpecifier.text === "@/rpc-client");
-  if (client) { const have = client.importClause.namedBindings.elements.map((e) => f.t(e)).filter((x) => x !== "RlOneClient"); f.replace(client, `import { ${[...new Set([...have, "callsOf"])].join(", ")} } from "@/rpc-client";`); }
-  else f.cut(f.sf.statements[0].getStart(f.sf), f.sf.statements[0].getStart(f.sf), `import { callsOf } from "@/rpc-client";\n`);
+  if (client) { const have = client.importClause.namedBindings.elements.map((e) => f.t(e)).filter((x) => !["RlOneClient", "callsOf", "addCalls"].includes(x)); f.replace(client, `import { ${[...have, made].join(", ")} } from "@/rpc-client";`); }
+  else f.cut(f.sf.statements[0].getStart(f.sf), f.sf.statements[0].getStart(f.sf), `import { ${made} } from "@/rpc-client";\n`);
   f.apply();
   if (f.save()) { changed.push(path); did("files"); if (names.length > 1) did("files of several groups"); if (!direct) did("lists"); }
 }

@@ -86,7 +86,8 @@ A dialog a click opens is fetched once its page has drawn: `const SplitDialog = 
 first imports that file: a small helper both need goes in a light one. Keep it that way, and do the same where a page still
 pulls in a large dialog. Not in driver mode (`routes/_staff/driver.tsx` and what it reaches): it works without a signal and
 may fetch nothing later. What is on the page at first is never fetched late. Nor is what a scan opens (`useTakesScans`): the next scan comes
-at once, and would find nothing there.
+at once, and would find nothing there. Nor is a part that draws something while it is closed, such as its own button
+(`PrintPdfDialog`): the server's page would lack it, and React would draw the page again (error #418).
 
 ```tsx
 // before                                                    // after
@@ -103,13 +104,16 @@ toast.success(`Pallet #${exit.value.id} split`);
 ```
 
 `useSave` sets busy, refetches `keys`, and words the refusal the way `describeExit` does: use it where
-the result is the same, and leave a save alone that does something else in between.
+the result is the same, and leave a save alone that does something else in between. `useToldSave` (`lib/toast-refusal.ts`) is the
+same for a button whose refusal is a toast.
 
 Server (`apps/server/src`): `rowsOf`, `rowsAs`, `atomic` (`shared/rows.ts`); `invalid`, `notFound`,
 `invalidState`, `needs(permission)` (`shared/refusals.ts`); `oneOr(refusal)`, `requireRecord`,
 `requireAccount`, `given(…conditions)` (`shared/sqlParts.ts`); `Payloads<typeof XRpcs>["call"]`
 (`shared/payload.ts`) in place of an input interface that repeats the contract's. A service states its
-methods once, in `make` (`Context.Service<X>()("id", { make })`). `purchasing/SupplierReturns.ts` shows them
+methods once, in `make` (`Context.Service<X>()("id", { make })`). Reads that don't depend on each other are asked for side by
+side with `atOnce`, and a read beside the check that refuses it with `checkedBy` (`shared/atOnce.ts`; the time of a call is the
+number of reads it makes one after another). Some tests count statements: asking at once may not mean asking for more. `purchasing/SupplierReturns.ts` shows them
 together. What gave most in the server areas done so far: input interfaces, row schemas and field-by-field
 copies that repeat a class of the contract's (read the row as that class, or spread it); one rule or one piece
 of SQL kept in two or three services; a transaction or an error wrapper written out.

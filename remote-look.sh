@@ -8,7 +8,7 @@ ln -s "$harness" "$home/harness"
 printf 'BASE=%s\nDB=%s\nSLOTS=1\nHEAVY=2\n' "$here/was" "$DATABASE_URL" >"$home/env"
 export MIN_MB=500 WORKERS="${WORKERS:-5}"
 # Both builds at once, then both sites: four cores and 16 GB are enough for the two.
-build() { (cd "$1/apps/web" && NODE_OPTIONS=--max-old-space-size=5000 pnpm exec vite build -c ../../tools/vite.e2e.config.ts --logLevel warn) >"$here/$2.log" 2>&1 || { echo "the build failed:"; tail -60 "$here/$2.log"; exit 1; }; }
+build() { (cd "$1/apps/web" && NODE_OPTIONS=--max-old-space-size=5000 pnpm exec vite build -c ../../tools/vite.e2e.config.ts --logLevel warn $([[ -s "$here/yours/.trim/names" ]] && echo --minify false)) >"$here/$2.log" 2>&1 || { echo "the build failed:"; tail -60 "$here/$2.log"; exit 1; }; }
 say() { echo "$(date +%T) $*"; }; say building
 build "$here/was" build-was & a=$!; build "$here/yours" build-yours & b=$!; wait $a || exit 1; wait $b || exit 1
 if [[ -n "${SIZE:-}" ]]; then
@@ -20,6 +20,17 @@ mkdir -p "$here/s-was" "$here/s-yours"; up "$here/was" "$here/s-was" || exit 1; 
 crawl() { node "$harness/crawl.mjs" --checkout "$here/was" --routes-from "$here/was" --db "$DATABASE_URL" --workers "$WORKERS" "$@"; }
 compare() { node "$harness/diff.mjs" "$@" --checkout "$here/was" --max "${MAX:-25}" --width 220; }
 W="$(cat "$here/s-was/url")"; Y="$(cat "$here/s-yours/url")"
+if [[ -n "${START:-}" ]]; then
+  say "opening pages from nothing, turn about"
+  echo "=====LOOK====="; node "$harness/start.mjs" --checkout "$here/was" --was "$W" --yours "$Y" --routes "$only" $([[ -s "$here/yours/.trim/names" ]] && echo --functions "$(cat "$here/yours/.trim/names")" --runs 9); echo "=====END====="; exit 0
+fi
+if [[ -n "${TRIPS:-}" ]]; then
+  say "writing down what each page asks for"
+  node "$harness/waves.mjs" --checkout "$here/was" --db "$DATABASE_URL" --only "$only" --url "$Y" --out "$here/calls.json" | tail -1
+  echo "=====CALLS====="; gzip -9c "$here/calls.json" | base64 -w 180; echo "=====CALLSEND====="
+  say "counting trips to the database"; cp "$harness/trips.ts" "$here/yours/apps/server/.trips.ts"
+  echo "=====LOOK====="; (cd "$here/yours/apps/server" && node --no-warnings .trips.ts "$here/calls.json" --chains 3) 2>&1; echo "=====END====="; exit 0
+fi
 if [[ -n "${WAVES:-}" ]]; then
   say "counting round trips"
   node "$harness/waves.mjs" --checkout "$here/was" --db "$DATABASE_URL" --only "$only" --url "$W" --out "$here/w-was.json" | tail -1
