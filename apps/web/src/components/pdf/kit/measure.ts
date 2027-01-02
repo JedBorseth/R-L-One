@@ -29,23 +29,30 @@ const UNKNOWN_EM = 0.65;
 const plainIndex = new Map([...INTER_CHARS].map((ch, i) => [ch, i]));
 const tnumIndex = new Map([...INTER_TNUM_CHARS].map((ch, i) => [ch, i]));
 
+/** How wide `chars` set in an Inter cut, by its advance widths; `tnum` for tabular figures. */
+export const interWidth = (
+  chars: ReadonlyArray<string>,
+  size: number,
+  plain: ReadonlyArray<number>,
+  tnum?: ReadonlyArray<number>,
+): number => {
+  let units = 0;
+  for (const ch of chars) {
+    const t = tnum && tnumIndex.get(ch);
+    const i = plainIndex.get(ch);
+    units +=
+      (t !== undefined ? tnum?.[t] : i !== undefined ? plain[i] : UNKNOWN_EM * INTER_UPM) ?? 0;
+  }
+  return (units / INTER_UPM) * size;
+};
+
 /** The width in points `text` sets in `font`, on one line. */
 export const measureText = (text: string, font: PdfFont): number => {
   const chars = [...(font.uppercase ? text.toUpperCase() : text)];
   const spacing = (font.letterSpacing ?? 0) * chars.length;
   if (font.family === FONT.mono) return chars.length * MONO_EM * font.size + spacing;
   const widths = INTER_WIDTHS[font.weight];
-  let units = 0;
-  for (const ch of chars) {
-    const t = font.tnum ? tnumIndex.get(ch) : undefined;
-    if (t !== undefined) {
-      units += widths.tnum[t] ?? 0;
-      continue;
-    }
-    const i = plainIndex.get(ch);
-    units += i === undefined ? UNKNOWN_EM * INTER_UPM : (widths.plain[i] ?? 0);
-  }
-  return (units / INTER_UPM) * font.size + spacing;
+  return interWidth(chars, font.size, widths.plain, font.tnum ? widths.tnum : undefined) + spacing;
 };
 
 /** The widest of several texts set alike. */

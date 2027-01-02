@@ -24,22 +24,21 @@ export const stockToCarry = (spec: SpecDetail): SpecVersionSummary | null => {
 };
 
 /**
- * Finished stock of the item: what is on hand of the version shown, and of its other
- * versions (the old system's stock and previous versions' stock on Maintain Specifications).
- * An approved version can take the free stock of another: stock made to an old version that
- * is good as the new one.
+ * An approved version can take the free stock of another: stock made to an old version that is
+ * good as the new one.
  */
 export function SpecStock({ spec }: { readonly spec: SpecDetail }) {
   const { canCall } = useAccess();
   const move = useAtomSet(moveSpecVersionStockMutation, { mode: "promiseExit" });
-  const shown = spec.versions.find((v) => v.versionNo === spec.versionNo);
+  const { specNo, versionNo } = spec;
+  const shown = spec.versions.find((v) => v.versionNo === versionNo);
   const others = spec.versions
-    .filter((v) => v.versionNo !== spec.versionNo && v.stock > 0)
+    .filter((v) => v.versionNo !== versionNo && v.stock > 0)
     .sort((a, b) => b.versionNo - a.versionNo);
   const stock = shown?.stock ?? 0;
   const free = shown?.freeStock ?? 0;
   const held = Math.round((stock - free) * 100) / 100;
-  const thisNo = itemNumber(spec.specNo, spec.versionNo);
+  const thisNo = itemNumber(specNo, versionNo);
   const takesStock = spec.status === "approved" || spec.status === "live";
   const canMove = canCall("moveSpecVersionStock") && !spec.archived;
   const waiting = canMove && !takesStock && others.some((v) => v.freeStock > 0);
@@ -67,7 +66,7 @@ export function SpecStock({ spec }: { readonly spec: SpecDetail }) {
       {others.length > 0 && (
         <ul className="mt-3 space-y-1.5 border-t pt-3">
           {others.map((v) => {
-            const no = itemNumber(spec.specNo, v.versionNo);
+            const no = itemNumber(specNo, v.versionNo);
             return (
               <li key={v.versionNo} className="flex items-center gap-3 text-sm">
                 <Code>{no}</Code>
@@ -91,11 +90,7 @@ export function SpecStock({ spec }: { readonly spec: SpecDetail }) {
                     confirmLabel="Move stock"
                     onConfirm={async () => {
                       const exit = await move({
-                        payload: {
-                          specNo: spec.specNo,
-                          fromVersionNo: v.versionNo,
-                          toVersionNo: spec.versionNo,
-                        },
+                        payload: { specNo, fromVersionNo: v.versionNo, toVersionNo: versionNo },
                         reactivityKeys: [specsKey, stockKey],
                       });
                       if (Exit.isSuccess(exit)) {

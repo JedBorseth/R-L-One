@@ -6,10 +6,7 @@ export type HistorySource =
   | { readonly kind: HistoryKind; readonly key: string }
   | { readonly area: HistoryArea };
 
-/**
- * One page of a History, newest first; `before` (an entry id) asks for the page after it. Live
- * updates refresh it when anybody changes what it shows.
- */
+/** One page, newest first; `before` (an entry id) asks for the page after it. */
 export const historyAtom = (source: HistorySource, before?: number) => {
   const page = before === undefined ? { limit: 30 } : { before, limit: 30 };
   const options = { reactivityKeys: ["recordHistory"] };

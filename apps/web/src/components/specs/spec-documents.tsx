@@ -1,25 +1,23 @@
-import { useAtomSet } from "@effect/atom-react";
 import type { SpecDocument } from "@rl-one/domain";
-import * as Exit from "effect/Exit";
 import { PencilIcon, PlusIcon, Trash2Icon } from "lucide-react";
-import { type FormEvent, useState } from "react";
+import { type ReactNode, useState } from "react";
 import { toast } from "sonner";
 import { Panel } from "@/components/app/page";
 import { useSavingDialog } from "@/components/confirm";
+import { useChange } from "@/components/customers/record-dialogs";
 import { type Column, DataTable } from "@/components/data-table";
-import { DialogButtons, DialogHead } from "@/components/dialog-parts";
+import { DialogButtons, DialogFor, DialogHead, submits } from "@/components/dialog-parts";
 import { FieldBox, InputField } from "@/components/field-box";
 import { fillColumn, OneLine } from "@/components/one-line";
 import { QueryView } from "@/components/query-view";
 import { Refusal } from "@/components/refusal";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
-import { Dialog, DialogContent } from "@/components/ui/dialog";
 import { Field, FieldLabel } from "@/components/ui/field";
 import { Textarea } from "@/components/ui/textarea";
 import { useAccess } from "@/lib/access";
-import { describeExit } from "@/lib/errors";
 import { text } from "@/lib/format";
+import { useSave } from "@/lib/use-save";
 import {
   addSpecDocumentMutation,
   removeSpecDocumentMutation,
@@ -27,6 +25,22 @@ import {
   specDocumentsQuery,
   updateSpecDocumentMutation,
 } from "@/rpc/specs";
+
+function RowButton({
+  label,
+  onClick,
+  children,
+}: {
+  readonly label: string;
+  readonly onClick: () => void;
+  readonly children: ReactNode;
+}) {
+  return (
+    <Button variant="ghost" size="icon" className="size-7" aria-label={label} onClick={onClick}>
+      {children}
+    </Button>
+  );
+}
 
 const documentColumns = (
   onEdit: ((doc: SpecDocument) => void) | undefined,
@@ -68,26 +82,14 @@ const documentColumns = (
     cell: (d) => (
       <div className="flex justify-end gap-1">
         {onEdit && (
-          <Button
-            variant="ghost"
-            size="icon"
-            className="size-7"
-            aria-label={`Edit document ${d.reference}`}
-            onClick={() => onEdit(d)}
-          >
+          <RowButton label={`Edit document ${d.reference}`} onClick={() => onEdit(d)}>
             <PencilIcon />
-          </Button>
+          </RowButton>
         )}
         {onRemove && (
-          <Button
-            variant="ghost"
-            size="icon"
-            className="size-7"
-            aria-label={`Remove document ${d.reference}`}
-            onClick={() => onRemove(d)}
-          >
+          <RowButton label={`Remove document ${d.reference}`} onClick={() => onRemove(d)}>
             <Trash2Icon />
-          </Button>
+          </RowButton>
         )}
       </div>
     ),
@@ -103,13 +105,7 @@ export function SpecDocuments({ specNo }: { readonly specNo: string }) {
   const canEdit = canCall("updateSpecDocument");
   const canRemove = canCall("removeSpecDocument");
   const [editing, setEditing] = useState<SpecDocument | "new" | null>(null);
-  const remove = useAtomSet(removeSpecDocumentMutation, { mode: "promiseExit" });
-  const onRemove = async (doc: SpecDocument) => {
-    const exit = await remove({ payload: { id: doc.id }, reactivityKeys: [specDocumentsKey] });
-    const message = describeExit(exit);
-    if (message) toast.error(message);
-    else toast.success(`Removed ${doc.reference}`);
-  };
+  const remove = useChange(removeSpecDocumentMutation, [specDocumentsKey]);
   return (
     <Panel
       title="Documents"
@@ -123,24 +119,22 @@ export function SpecDocuments({ specNo }: { readonly specNo: string }) {
         ) : undefined
       }
     >
-      <Dialog open={editing !== null} onOpenChange={(open) => !open && setEditing(null)}>
-        <DialogContent className="sm:max-w-lg">
-          {editing !== null && (
-            <DocumentForm
-              specNo={specNo}
-              document={editing === "new" ? null : editing}
-              onDone={() => setEditing(null)}
-            />
-          )}
-        </DialogContent>
-      </Dialog>
+      <DialogFor on={editing} onClose={() => setEditing(null)} className="sm:max-w-lg">
+        {(doc) => (
+          <DocumentForm
+            specNo={specNo}
+            document={doc === "new" ? null : doc}
+            onDone={() => setEditing(null)}
+          />
+        )}
+      </DialogFor>
       <QueryView atom={specDocumentsQuery(specNo)}>
         {(rows) => (
           <DataTable
             rows={rows}
             columns={documentColumns(
               canEdit ? setEditing : undefined,
-              canRemove ? (d) => void onRemove(d) : undefined,
+              canRemove ? (d) => void remove({ id: d.id }, `Removed ${d.reference}`) : undefined,
             )}
             rowKey={(d) => d.id}
             onRowClick={canEdit ? setEditing : undefined}
@@ -161,24 +155,18 @@ function DocumentForm({
   readonly document: SpecDocument | null;
   readonly onDone: () => void;
 }) {
-  const add = useAtomSet(addSpecDocumentMutation, { mode: "promiseExit" });
-  const update = useAtomSet(updateSpecDocumentMutation, { mode: "promiseExit" });
+  const add = useSave(addSpecDocumentMutation, [specDocumentsKey]);
+  const update = useSave(updateSpecDocumentMutation, [specDocumentsKey]);
+  const { busy, error, refuse } = document === null ? add : update;
   const [reference, setReference] = useState(document?.reference ?? "");
   const [url, setUrl] = useState(document?.url ?? "");
   const [notes, setNotes] = useState(document?.notes ?? "");
   const [onJobSheet, setOnJobSheet] = useState(document?.remindOnJobSheet ?? false);
   const [onAck, setOnAck] = useState(document?.remindOnAcknowledgement ?? false);
-  const [error, setError] = useState<string | null>(null);
-  const [saving, setSaving] = useState(false);
-  useSavingDialog(saving);
+  useSavingDialog(busy);
 
-  const submit = async (event: FormEvent) => {
-    event.preventDefault();
-    if (reference.trim() === "") {
-      setError("Give the document a reference.");
-      return;
-    }
-    setSaving(true);
+  const submit = async () => {
+    if (reference.trim() === "") return refuse("Give the document a reference.");
     const fields = {
       reference: reference.trim(),
       url: url.trim(),
@@ -186,22 +174,16 @@ function DocumentForm({
       remindOnJobSheet: onJobSheet,
       remindOnAcknowledgement: onAck,
     };
-    const exit =
-      document === null
-        ? await add({ payload: { specNo, ...fields }, reactivityKeys: [specDocumentsKey] })
-        : await update({
-            payload: { id: document.id, ...fields },
-            reactivityKeys: [specDocumentsKey],
-          });
-    setSaving(false);
-    if (Exit.isSuccess(exit)) {
-      toast.success(document === null ? "Document added" : "Document saved");
-      onDone();
-    } else setError(describeExit(exit));
+    const saved = await (document === null
+      ? add.run({ specNo, ...fields })
+      : update.run({ id: document.id, ...fields }));
+    if (!saved) return;
+    toast.success(document === null ? "Document added" : "Document saved");
+    onDone();
   };
 
   return (
-    <form onSubmit={(e) => void submit(e)} className="grid gap-4">
+    <form onSubmit={submits(submit)} className="grid gap-4">
       <DialogHead title={document === null ? "Add document" : "Edit document"}>
         A link to where the document is kept: a web address or a file-share path.
       </DialogHead>
@@ -238,7 +220,7 @@ function DocumentForm({
       <DialogButtons
         onCancel={onDone}
         save={document === null ? "Add document" : "Save document"}
-        disabled={saving}
+        disabled={busy}
       />
     </form>
   );

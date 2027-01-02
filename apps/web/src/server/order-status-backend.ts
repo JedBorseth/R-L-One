@@ -11,15 +11,14 @@ import * as Schema from "effect/Schema";
 import type { BackendFetch } from "./mcp/backend.ts";
 
 /**
- * What the customer's order-status page has to show. `invalid`: the token opens nothing,
- * whatever the reason. `unavailable`: the backend failed or took too long.
+ * `invalid`: the token opens nothing, whatever the reason. `unavailable`: the backend failed or
+ * took too long.
  */
 export type OrderStatusPage =
   | { readonly state: "open"; readonly view: typeof OrderStatusView.Encoded }
   | { readonly state: "invalid" }
   | { readonly state: "unavailable" };
 
-/** The backend has no URL of its own; the service binding ignores the host. */
 const BACKEND_URL = "https://backend.internal/rpc";
 
 /** A client of the customers' RPCs, calling the backend as nobody: no user is ever passed on. */
@@ -37,11 +36,17 @@ const calling = (backend: BackendFetch) =>
     ),
   );
 
+/** What the customers' RPC `ask` names answers, or why not. */
+const askBackend = <A, E>(
+  backend: BackendFetch,
+  ask: (client: Effect.Success<typeof customerClient>) => Effect.Effect<A, E>,
+) => Effect.flatMap(customerClient, ask).pipe(Effect.scoped, calling(backend));
+
 const encodeView = Schema.encodeEffect(OrderStatusView);
 
 /**
- * The page for `token`, as plain JSON for the HTML. Never fails: a backend that is down, or
- * takes longer than `within`, gives `unavailable`. Nothing about the token is logged.
+ * The page for `token`, as plain JSON for the HTML. Never fails: a backend that is down, or takes
+ * longer than `within`, gives `unavailable`. Nothing about the token is logged.
  */
 export const readOrderStatus = async (
   backend: BackendFetch,
@@ -49,10 +54,9 @@ export const readOrderStatus = async (
   within: Duration.Input,
 ): Promise<OrderStatusPage> => {
   const exit = await Effect.runPromiseExit(
-    Effect.gen(function* () {
-      const client = yield* customerClient;
-      return yield* encodeView(yield* client.getOrderStatus({ token }));
-    }).pipe(Effect.scoped, calling(backend), Effect.timeout(within)),
+    askBackend(backend, (client) =>
+      Effect.flatMap(client.getOrderStatus({ token }), encodeView),
+    ).pipe(Effect.timeout(within)),
   );
   if (Exit.isSuccess(exit)) return { state: "open", view: exit.value };
   const error = Option.getOrUndefined(Cause.findErrorOption(exit.cause));
@@ -68,9 +72,7 @@ export const readOrderStatusProof = async (
   despatchNo: number,
 ): Promise<OrderStatusProof | null> => {
   const exit = await Effect.runPromiseExit(
-    Effect.gen(function* () {
-      return yield* (yield* customerClient).getOrderStatusProof({ token, despatchNo });
-    }).pipe(Effect.scoped, calling(backend)),
+    askBackend(backend, (client) => client.getOrderStatusProof({ token, despatchNo })),
   );
   return Exit.isSuccess(exit) ? exit.value : null;
 };
@@ -78,8 +80,6 @@ export const readOrderStatusProof = async (
 /** Counts one view of the link. A view that can't be counted is dropped. */
 export const countOrderStatusView = async (backend: BackendFetch, token: string): Promise<void> => {
   await Effect.runPromiseExit(
-    Effect.gen(function* () {
-      yield* (yield* customerClient).countOrderStatusView({ token });
-    }).pipe(Effect.scoped, calling(backend)),
+    askBackend(backend, (client) => client.countOrderStatusView({ token })),
   );
 };

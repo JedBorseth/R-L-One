@@ -1,22 +1,20 @@
-import { useAtomSet } from "@effect/atom-react";
 import { bandPrice, type StockBoardLine } from "@rl-one/domain";
-import * as Exit from "effect/Exit";
-import { useId, useState } from "react";
+import { useId } from "react";
 import { toast } from "sonner";
 import { Choice } from "@/components/choice";
-import { DialogButtons, DialogHead } from "@/components/dialog-parts";
+import { DialogButtons, DialogHead, dialogAbout } from "@/components/dialog-parts";
 import { FieldBox, InputField } from "@/components/field-box";
 import { Refusal } from "@/components/refusal";
 import { Button } from "@/components/ui/button";
-import { Dialog, DialogContent } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { useAccess } from "@/lib/access";
-import { describeExit } from "@/lib/errors";
 import { fillsBox } from "@/lib/fills-box";
 import { formatNumber } from "@/lib/format";
+import { useSave } from "@/lib/use-save";
 import { purchasingKey } from "@/rpc/purchasing";
 import { setStockBoardSettingsAtom, stockKey } from "@/rpc/stock";
 import { MsfInput, StockSheetPrice } from "./stock-board-review";
+import { useBoxes } from "./stock-form";
 
 const NUMBER = /^\s*\d+(\.\d+)?\s*$/;
 
@@ -29,21 +27,11 @@ const blankOr = (v: string) => (v.trim() === "" ? null : Number(v));
  * A stock sheet size's re-order settings: minimum and re-order level (with the levels its usage
  * suggests), the weeks of cover to order and the most to hold, and sheets per bundle.
  */
-export function StockBoardSettingsDialog({
-  line,
-  onOpenChange,
-}: {
-  readonly line: StockBoardLine | null;
-  readonly onOpenChange: (open: boolean) => void;
-}) {
-  return (
-    <Dialog open={line !== null} onOpenChange={onOpenChange}>
-      <DialogContent className="max-h-[90vh] overflow-y-auto sm:max-w-lg">
-        {line && <SettingsForm line={line} onDone={() => onOpenChange(false)} />}
-      </DialogContent>
-    </Dialog>
-  );
-}
+export const StockBoardSettingsDialog = dialogAbout(
+  "line",
+  "max-h-[90vh] overflow-y-auto sm:max-w-lg",
+  SettingsForm,
+);
 
 function SettingsForm({
   line,
@@ -53,22 +41,17 @@ function SettingsForm({
   readonly onDone: () => void;
 }) {
   const id = useId();
-  const save = useAtomSet(setStockBoardSettingsAtom, { mode: "promiseExit" });
-  const [min, setMin] = useState(String(line.minStock));
-  const [reorder, setReorder] = useState(String(line.reorderLevel));
-  const [cover, setCover] = useState(line.ownCoverWeeks === null ? "" : String(line.ownCoverWeeks));
-  const [max, setMax] = useState(
-    line.ownMaxCoverWeeks === null ? "" : String(line.ownMaxCoverWeeks),
-  );
-  const [multiple, setMultiple] = useState(
-    line.orderMultiple === null ? "" : String(line.orderMultiple),
-  );
-  const [standardSheets, setStandardSheets] = useState<number | undefined>(
-    line.standardOrderSheets ?? undefined,
-  );
-  const [standardSupplier, setStandardSupplier] = useState(line.standardOrderSupplierCode ?? USUAL);
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+  const save = useSave(setStockBoardSettingsAtom, [stockKey, purchasingKey]);
+  const { values, put, box, pick } = useBoxes({
+    min: String(line.minStock),
+    reorder: String(line.reorderLevel),
+    cover: String(line.ownCoverWeeks ?? ""),
+    max: String(line.ownMaxCoverWeeks ?? ""),
+    bundle: String(line.orderMultiple ?? ""),
+    standardSheets: line.standardOrderSheets ?? undefined,
+    standardSupplier: line.standardOrderSupplierCode ?? USUAL,
+  });
+  const { min, reorder, cover, max, standardSheets, standardSupplier } = values;
   const suggested = line.suggestedMinStock !== null && line.suggestedReorderLevel !== null;
   const showMoney = useAccess().can("costs.view");
   const standardCode = standardSupplier === USUAL ? line.supplierCode : standardSupplier;
@@ -76,51 +59,44 @@ function SettingsForm({
   const usual = line.suppliers.find((s) => s.supplierCode === line.supplierCode);
 
   const submit = async () => {
-    setError(null);
     for (const [label, value, optional] of [
       ["minimum", min, false],
       ["re-order level", reorder, false],
       ["weeks to order", cover, true],
       ["most weeks of cover", max, true],
-      ["sheets per bundle", multiple, true],
+      ["sheets per bundle", values.bundle, true],
     ] as const) {
       if (!(optional && value.trim() === "") && !NUMBER.test(value)) {
-        return setError(`Enter the ${label} as a number${optional ? ", or leave it blank" : ""}.`);
+        return save.refuse(
+          `Enter the ${label} as a number${optional ? ", or leave it blank" : ""}.`,
+        );
       }
     }
-    const bundle = blankOr(multiple);
+    const bundle = blankOr(values.bundle);
     if (bundle !== null && (!Number.isInteger(bundle) || bundle < 1)) {
-      return setError("Enter the sheets per bundle as a whole number.");
+      return save.refuse("Enter the sheets per bundle as a whole number.");
     }
     if (
       standardSheets !== undefined &&
       (!Number.isInteger(standardSheets) || !(standardSheets > 0))
     ) {
-      return setError(
+      return save.refuse(
         "Enter the standard order as a whole number of sheets, or leave it blank for none.",
       );
     }
-    setBusy(true);
-    const exit = await save({
-      payload: {
-        partId: line.partId,
-        minStock: Number(min),
-        reorderLevel: Number(reorder),
-        coverWeeks: blankOr(cover),
-        maxCoverWeeks: blankOr(max),
-        orderMultiple: bundle,
-        standardOrderSheets: standardSheets ?? null,
-        standardOrderSupplierCode: standardSupplier === USUAL ? null : standardSupplier,
-      },
-      reactivityKeys: [stockKey, purchasingKey],
+    const saved = await save.run({
+      partId: line.partId,
+      minStock: Number(min),
+      reorderLevel: Number(reorder),
+      coverWeeks: blankOr(cover),
+      maxCoverWeeks: blankOr(max),
+      orderMultiple: bundle,
+      standardOrderSheets: standardSheets ?? null,
+      standardOrderSupplierCode: standardSupplier === USUAL ? null : standardSupplier,
     });
-    setBusy(false);
-    if (Exit.isSuccess(exit)) {
-      toast.success(`Re-order settings for ${line.grade} saved`);
-      onDone();
-    } else {
-      setError(describeExit(exit));
-    }
+    if (!saved) return;
+    toast.success(`Re-order settings for ${line.grade} saved`);
+    onDone();
   };
 
   return (
@@ -135,15 +111,13 @@ function SettingsForm({
             id={`${id}-min`}
             label="Minimum (sheets)"
             inputMode="numeric"
-            value={min}
-            onValue={setMin}
+            {...box("min")}
           />
           <InputField
             id={`${id}-reorder`}
             label="Re-order level (sheets)"
             inputMode="numeric"
-            value={reorder}
-            onValue={setReorder}
+            {...box("reorder")}
           />
         </div>
         {suggested ? (
@@ -156,10 +130,12 @@ function SettingsForm({
               variant="outline"
               size="sm"
               {...fillsBox}
-              onClick={() => {
-                setMin(String(line.suggestedMinStock));
-                setReorder(String(line.suggestedReorderLevel));
-              }}
+              onClick={() =>
+                put({
+                  min: String(line.suggestedMinStock),
+                  reorder: String(line.suggestedReorderLevel),
+                })
+              }
             >
               Use these
             </Button>
@@ -177,8 +153,7 @@ function SettingsForm({
             hint="On top of the lead time; blank for the supplier's."
             inputMode="decimal"
             placeholder={formatNumber(line.coverWeeks)}
-            value={cover}
-            onValue={setCover}
+            {...box("cover")}
           />
           <InputField
             id={`${id}-max`}
@@ -186,8 +161,7 @@ function SettingsForm({
             hint="An order past it is flagged."
             inputMode="decimal"
             placeholder={formatNumber(line.maxCoverWeeks)}
-            value={max}
-            onValue={setMax}
+            {...box("max")}
           />
           <InputField
             id={`${id}-bundle`}
@@ -195,8 +169,7 @@ function SettingsForm({
             hint="Suggestions round up to it."
             inputMode="numeric"
             placeholder="None"
-            value={multiple}
-            onValue={setMultiple}
+            {...box("bundle")}
           />
         </div>
         <fieldset className="grid gap-3 border-t pt-4" aria-label="Standard order">
@@ -216,7 +189,9 @@ function SettingsForm({
                 placeholder="None"
                 value={standardSheets ?? ""}
                 onChange={(e) =>
-                  setStandardSheets(e.target.value === "" ? undefined : e.target.valueAsNumber)
+                  put({
+                    standardSheets: e.target.value === "" ? undefined : e.target.valueAsNumber,
+                  })
                 }
               />
             </FieldBox>
@@ -226,14 +201,13 @@ function SettingsForm({
                 sheets={standardSheets}
                 sheetFt2={line.sheetFt2}
                 orderMultiple={line.orderMultiple}
-                onSheets={setStandardSheets}
+                onSheets={(sheets) => put({ standardSheets: sheets })}
                 label="Standard order MSF"
               />
             </FieldBox>
             <FieldBox id={`${id}-std-supplier`} label="Supplier">
               <Choice
-                value={standardSupplier}
-                onChange={setStandardSupplier}
+                {...pick("standardSupplier")}
                 options={[
                   [USUAL, <>Usual{usual ? ` (${usual.supplierName})` : ""}</>],
                   ...line.suppliers.map((s) => [s.supplierCode, s.supplierName] as const),
@@ -262,9 +236,15 @@ function SettingsForm({
             </div>
           )}
         </fieldset>
-        <Refusal message={error} plain />
+        <Refusal message={save.error} plain />
       </div>
-      <DialogButtons onCancel={onDone} locked={busy} save="Save" busy={busy} onSave={submit} />
+      <DialogButtons
+        onCancel={onDone}
+        locked={save.busy}
+        save="Save"
+        busy={save.busy}
+        onSave={submit}
+      />
     </>
   );
 }

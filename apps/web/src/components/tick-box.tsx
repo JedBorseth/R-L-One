@@ -10,6 +10,7 @@ export function TickBox({
   className,
   labelClassName,
   onChange,
+  id: ownId,
   ...box
 }: {
   readonly label: ReactNode;
@@ -18,8 +19,9 @@ export function TickBox({
   readonly className?: string;
   readonly labelClassName?: string;
   readonly onChange: (ticked: boolean) => void;
-} & Pick<ComponentProps<typeof Checkbox>, "checked" | "disabled" | "aria-label">) {
-  const id = useId();
+} & Pick<ComponentProps<typeof Checkbox>, "id" | "checked" | "disabled" | "aria-label">) {
+  const madeId = useId();
+  const id = ownId ?? madeId;
   return (
     <div className={cn("flex gap-2", note ? "items-start text-sm" : "items-center", className)}>
       <Checkbox id={id} onCheckedChange={(ticked) => onChange(ticked === true)} {...box} />

@@ -1,24 +1,31 @@
 import { Text, View } from "@react-pdf/renderer";
-import { isValidElement, type ReactElement } from "react";
+import { Fragment, isValidElement, type ReactElement } from "react";
 import type { OnLayout } from "@/components/pdf/kit/layout";
 import { PdfDocument } from "@/components/pdf/kit/page";
 import {
   type Cell,
+  mono,
+  muted,
   type PdfColumn,
   PdfTable,
   reportLook,
   type TableItem,
 } from "@/components/pdf/kit/report-table";
 import { timesSigns } from "@/components/pdf/kit/text";
-import { COLORS, px, textSize } from "@/components/pdf/kit/theme";
+import { COLORS, px } from "@/components/pdf/kit/theme";
 import { type ReportColumn, type ReportGrouping, sumKnown } from "@/components/report/report";
 import { noteText } from "@/components/report/report-notes";
+import { type ReportPrint, textOfNode } from "@/components/report/report-print";
 import {
-  type ReportPrint,
-  type ReportPrintTable,
-  textOfNode,
-} from "@/components/report/report-print";
-import { BODY, contentPx, ListPage } from "./page";
+  BODY,
+  contentPx,
+  EmptyTable,
+  ListPage,
+  MUTED,
+  ReportHeading,
+  SMALL,
+  TableHeading,
+} from "./page";
 
 /**
  * A report screen (`ReportTable` and everything printed through it: the order book, the
@@ -37,7 +44,7 @@ const shown = <T,>(column: ReportColumn<T>, value: unknown): string => {
 };
 
 /** What `column` prints for `row`. */
-export const reportCellText = <T,>(column: ReportColumn<T>, row: T): string => {
+const reportCellText = <T,>(column: ReportColumn<T>, row: T): string => {
   if (column.cell) {
     const text = textOfNode(column.cell(row));
     if (text !== "") return timesSigns(text);
@@ -52,11 +59,11 @@ export const reportCellText = <T,>(column: ReportColumn<T>, row: T): string => {
 const reportCell = <T,>(column: ReportColumn<T>, row: T): Cell => {
   if (column.lines) {
     const [first = "—", ...rest] = column.lines(row).filter((line) => line !== "");
-    return [timesSigns(first), ...rest.map((line) => ({ text: timesSigns(line), muted: true }))];
+    return [timesSigns(first), ...rest.map((line) => muted(timesSigns(line)))];
   }
   const text = reportCellText(column, row);
   const drawn = column.cell?.(row);
-  return isValidElement(drawn) && isLink(drawn) ? [{ text, mono: true }] : text;
+  return isValidElement(drawn) && isLink(drawn) ? [mono(text)] : text;
 };
 
 /** A link component (`OrderLink`, `PartLink`…), or text the screen sets in `font-mono`. */
@@ -106,7 +113,7 @@ const totalText = <T,>(column: ReportColumn<T>, rows: ReadonlyArray<T>): string 
  * The rows as table items, as `ReportTable` shows them: groups sorted by key with their
  * subtotals (when there is more than one group), then the total.
  */
-export function reportItems<T>({
+function reportItems<T>({
   columns,
   rows,
   rowKey,
@@ -158,46 +165,10 @@ export function reportItems<T>({
   return items;
 }
 
-/** The page heading as it printed: "Reports", the report's name, the line under it. */
-function ReportHeading({
-  eyebrow,
-  title,
-  description,
-}: {
-  readonly eyebrow: string;
-  readonly title: string;
-  readonly description?: string | undefined;
-}) {
-  return (
-    <View>
-      {eyebrow !== "" && (
-        <Text
-          style={{
-            ...textSize(px(12), 1.333),
-            fontWeight: 500,
-            color: COLORS.muted,
-            marginBottom: px(4),
-          }}
-        >
-          {eyebrow}
-        </Text>
-      )}
-      <Text style={{ ...textSize(px(24), 1.333), fontWeight: 600, letterSpacing: px(24) * -0.02 }}>
-        {title}
-      </Text>
-      {description && (
-        <Text style={{ ...textSize(px(14), 1.4286), color: COLORS.muted, marginTop: px(4) }}>
-          {description}
-        </Text>
-      )}
-    </View>
-  );
-}
-
 /** "Due: Any · Customers: All · Printed: 12/29/26", names muted; a fact named "" is its value alone. */
 function ParametersLine({ facts }: { readonly facts: ReadonlyArray<readonly [string, string]> }) {
   return (
-    <Text style={{ ...textSize(px(12), 1.333), color: COLORS.muted }}>
+    <Text style={{ ...SMALL, ...MUTED }}>
       {facts.map(([name, value], i) => (
         <Text key={i}>
           {i > 0 && " · "}
@@ -209,56 +180,6 @@ function ParametersLine({ facts }: { readonly facts: ReadonlyArray<readonly [str
   );
 }
 
-function ReportTablePdf({
-  table,
-  heading,
-}: {
-  readonly table: ReportPrintTable<unknown>;
-  readonly heading: boolean;
-}) {
-  const width = contentPx("landscape");
-  // Beside the table on the page, not wrapped in a box with it: react-pdf never moves the first
-  // thing in a box to the next page, so the heading would stay behind at the foot of this one.
-  const headed = heading && table.label;
-  return (
-    <>
-      {headed && (
-        <Text
-          minPresenceAhead={px(80)}
-          style={{
-            ...textSize(px(14), 1.4286),
-            fontWeight: 600,
-            marginTop: px(16),
-            marginBottom: px(4),
-          }}
-        >
-          {table.label}
-        </Text>
-      )}
-      {!headed && <View style={{ height: px(16) }} />}
-      {table.rows.length === 0 ? (
-        <Text
-          style={{
-            ...textSize(px(14), 1.4286),
-            textAlign: "center",
-            color: COLORS.muted,
-            paddingVertical: px(24),
-          }}
-        >
-          {table.empty ?? "Nothing to report for these dates."}
-        </Text>
-      ) : (
-        <PdfTable
-          columns={table.columns.map(pdfColumnOf)}
-          items={reportItems(table)}
-          look={reportLook}
-          available={width}
-        />
-      )}
-    </>
-  );
-}
-
 /** A report as a landscape PDF, page-numbered. `printedOn` is today, as the screen shows it. */
 export function ReportPdf({
   report,
@@ -267,32 +188,54 @@ export function ReportPdf({
 }: {
   readonly report: ReportPrint;
   readonly printedOn: string;
-  readonly onLayout?: OnLayout | undefined;
+  readonly onLayout: OnLayout;
 }) {
-  const facts = [
-    ...report.parameters.map(([name, value]) => [name, value || "—"] as const),
-    ["Printed", printedOn] as const,
-  ];
   return (
     <PdfDocument title={report.title} onLayout={onLayout}>
       <ListPage orientation="landscape" label={report.title}>
         <View style={BODY}>
           <ReportHeading
             eyebrow={report.eyebrow ?? "Reports"}
+            gap={4}
             title={report.title}
             description={report.description}
           />
           <View style={{ marginTop: px(12), marginBottom: px(4) }}>
-            <ParametersLine facts={facts} />
+            <ParametersLine
+              facts={[
+                ...report.parameters.map(([name, value]) => [name, value || "—"] as const),
+                ["Printed", printedOn],
+              ]}
+            />
           </View>
           {report.notes?.map((note, i) => (
-            <Text key={i} style={{ ...textSize(px(12), 1.333), fontWeight: 500, marginTop: px(4) }}>
+            <Text key={i} style={{ ...SMALL, fontWeight: 500, marginTop: px(4) }}>
               {timesSigns(noteText(note))}
             </Text>
           ))}
         </View>
         {report.tables.map((table, i) => (
-          <ReportTablePdf key={i} table={table} heading={report.tables.length > 1} />
+          // Headings beside their tables on the page, not in a box with them: react-pdf never moves
+          // the first thing in a box to the next page, so one would stay behind at the foot of this.
+          <Fragment key={i}>
+            {report.tables.length > 1 && table.label ? (
+              <TableHeading above={16} below={4}>
+                {table.label}
+              </TableHeading>
+            ) : (
+              <View style={{ height: px(16) }} />
+            )}
+            {table.rows.length === 0 ? (
+              <EmptyTable>{table.empty ?? "Nothing to report for these dates."}</EmptyTable>
+            ) : (
+              <PdfTable
+                columns={table.columns.map(pdfColumnOf)}
+                items={reportItems(table)}
+                look={reportLook}
+                available={contentPx("landscape")}
+              />
+            )}
+          </Fragment>
         ))}
       </ListPage>
     </PdfDocument>
