@@ -3,18 +3,19 @@ import {
   BOX_STYLES,
   type BoxesInputs,
   type BoxesRates,
-  boxesRates,
+  boxesRatesOf,
   boxGeometry,
   boxMachineCost,
   boxScoreText,
   boxStockPieces,
   type CalcResult,
+  DIE_CUTTERS,
+  type DieCutter,
   defaultBoxesRates,
   inchesText,
   intText,
   isHexBoard,
   pricesPrint,
-  type QuotingContext,
   round16,
   scoreOverrideMismatch,
   stockSheetFit,
@@ -22,12 +23,10 @@ import {
   unitPriceText,
 } from "@rl-one/domain/quoting";
 import { RotateCcwIcon } from "lucide-react";
-import { type ReactNode, useState } from "react";
+import { type ComponentProps, type ReactNode, useState } from "react";
 import { freightText } from "@/components/quotes/editor/facts";
-import { Button } from "@/components/ui/button";
 import { formatMoney } from "@/lib/format";
 import { cn } from "@/lib/utils";
-import { BoardPicker } from "../../board-picker.tsx";
 import {
   CheckChip,
   FieldRow,
@@ -36,69 +35,52 @@ import {
   NumberInput,
   QuoteForm,
   QuoteSection,
-  Segmented,
   SelectInput,
   SideTick,
   span,
-  TextInput,
 } from "../../fields.tsx";
-import type { HexOffer } from "../../hex-board.tsx";
 import { useOverLayout } from "../../over-layout.tsx";
-import { StockSheetDialog } from "../../stock-sheet-dialog.tsx";
 import { StockSheetsCard } from "../../stock-sheets-card.tsx";
 import { BoardAndPrice } from "../board-and-price.tsx";
-import { withFlag } from "../flags.ts";
+import { useStockSheetDialog } from "../choose-stock.tsx";
+import { countOf, type FieldsOf, fieldsOf, within } from "../fields-of.ts";
+import { flagTick, withOptional } from "../flags.ts";
 import type { QuoteFormProps } from "../form-types.ts";
+import { GluingDifficulty, HintLink, LiveLine, PerPalletInput } from "../parts.tsx";
 import { GpField } from "../pricing.tsx";
 import { PalletCard } from "./pallet-card.tsx";
-import { PrintFields, PrintHelp } from "./print-fields.tsx";
-import { EditScoresButton, withoutBlankOverride, withoutScoreOverride } from "./score-editor.tsx";
+import { InkFields, PrintHelp } from "./print-fields.tsx";
+import { EditScoresButton, ScoresLink } from "./score-editor.tsx";
 
-/**
- * Pieces the box quote forms share (boxes-form.tsx). They edit `BoxesInputs` immutably
- * through `set(patch)` and read live hints from the last calculation's summary.
- */
+/** Pieces the box quote forms share (boxes-form.tsx). */
 
 export type BoxFormProps = QuoteFormProps<BoxesInputs>;
-export type SetInputs = (patch: Partial<BoxesInputs>) => void;
+type BoxOrderLine = BoxesInputs["orderSheets"][number];
 
-export const useSet =
-  (inputs: BoxesInputs, onChange: (next: BoxesInputs) => void): SetInputs =>
-  (patch) =>
-    onChange({ ...inputs, ...patch });
+export interface BoxParts extends BoxFormProps {
+  readonly f: FieldsOf<BoxesInputs>;
+  readonly R: BoxesRates;
+}
+export const boxParts = (props: BoxFormProps): BoxParts => ({
+  ...props,
+  f: fieldsOf(props.inputs, (patch) => props.onChange({ ...props.inputs, ...patch })),
+  R: boxesRatesOf(props.ctx),
+});
 
-export const ratesFor = (ctx: QuotingContext): BoxesRates => boxesRates(ctx.savedRates("boxes"));
+export const boxGeometryOf = ({ inputs, R, ctx }: BoxParts) =>
+  boxGeometry(inputs, R, ctx.settings, "");
 
-/** A summary line from the last calculation ("Blank (W × L)", "$/MSF", ...). */
 export const summary = (result: CalcResult, label: string | RegExp): string | null =>
   result.summary.find((s) => (typeof label === "string" ? s.label === label : label.test(s.label)))
     ?.value ?? null;
 
-/** A muted live line under a group of fields. */
-export function LiveLine({ children }: { readonly children: ReactNode }) {
-  return (
-    <p className="bg-muted/60 rounded-md px-2.5 py-1.5 text-xs leading-relaxed tabular-nums">
-      {children}
-    </p>
-  );
-}
-
 /** Inside or outside sizes; switching keeps the same box and shows it the other way. */
-export function IdOdSelect({
-  inputs,
-  set,
-  ctx,
-  className,
-}: {
-  readonly inputs: BoxesInputs;
-  readonly set: SetInputs;
-  readonly ctx: QuotingContext;
-  readonly className?: string | undefined;
-}) {
+export function IdOdSelect(p: BoxParts) {
+  const { inputs } = p;
   return (
     <SelectInput
       label="Sizes are"
-      className={className}
+      className={span(3)}
       value={inputs.dimsAre}
       options={[
         { value: "ID", label: "Inside (ID)" },
@@ -106,104 +88,36 @@ export function IdOdSelect({
       ]}
       onChange={(to) => {
         if (to === inputs.dimsAre) return;
-        const g = boxGeometry(inputs, ratesFor(ctx), ctx.settings, "");
-        const d = g.dims
-          ? to === "OD"
-            ? g.dims.od
-            : g.dims.id
-          : { L: inputs.L, W: inputs.W, D: inputs.D };
-        set({ dimsAre: to, L: round16(d.L), W: round16(d.W), D: round16(d.D) });
+        const { dims } = boxGeometryOf(p);
+        const d = dims ? (to === "OD" ? dims.od : dims.id) : inputs;
+        p.f.set({ dimsAre: to, L: round16(d.L), W: round16(d.W), D: round16(d.D) });
       }}
     />
   );
 }
 
-/** "C flute allowances: length +0.1875, …": what turns inside sizes into outside ones. */
-export function Allowances({
-  inputs,
-  ctx,
-}: {
-  readonly inputs: BoxesInputs;
-  readonly ctx: QuotingContext;
-}) {
-  const R = ratesFor(ctx);
-  const g = boxGeometry(inputs, R, ctx.settings, "");
-  if (!g.dims) return null;
-  const a = R.allow[g.dims.flute];
+export function Allowances(p: BoxParts) {
+  const { dims, blank } = boxGeometryOf(p);
+  if (!dims) return null;
+  const a = p.R.allow[dims.flute];
   return (
     <p>
-      {g.dims.flute} flute allowances: length +{inchesText(a?.l ?? 0)}, width +
-      {inchesText(a?.w ?? 0)}, depth +{inchesText(a?.d ?? 0)} per panel
-      {g.blank.kind === "tray" ? "; sides get half the depth allowance" : ""}
-      {g.blank.kind === "slotted" && g.blank.panels
-        ? `; flaps ${inchesText(g.blank.panels.flap)}`
-        : ""}
-      .
+      {dims.flute} flute allowances: length +{inchesText(a?.l ?? 0)}, width +{inchesText(a?.w ?? 0)}
+      , depth +{inchesText(a?.d ?? 0)} per panel
+      {blank.kind === "tray" ? "; sides get half the depth allowance" : ""}
+      {blank.kind === "slotted" && blank.panels ? `; flaps ${inchesText(blank.panels.flap)}` : ""}.
     </p>
   );
 }
 
-/** A box size typed one way round, shown the other: the outside size under an inside one. */
-export interface ConvertedSizes {
-  readonly word: "Inside" | "Outside";
-  readonly L: number;
-  readonly W: number;
-  readonly D: number;
-}
+const ByHand = (props: ComponentProps<"span">) => (
+  <span className="font-medium text-amber-700 dark:text-amber-400" {...props} />
+);
 
-/**
- * The sizes typed, the other way round: outside sizes when they are typed as inside (ID), inside
- * ones when typed as outside (OD). Null when the style has no allowances to convert with.
- */
-export const convertedSizes = (inputs: BoxesInputs, ctx: QuotingContext): ConvertedSizes | null => {
-  const g = boxGeometry(inputs, ratesFor(ctx), ctx.settings, "");
-  if (!g.dims) return null;
-  return inputs.dimsAre === "OD"
-    ? { word: "Inside", ...g.dims.id }
-    : { word: "Outside", ...g.dims.od };
-};
-
-/** A converted size in light italic under its input, lined up with the number typed. */
-export function ConvertedSize({
-  word,
-  dimension,
-  inches,
-}: {
-  readonly word: ConvertedSizes["word"];
-  readonly dimension: "length" | "width" | "depth";
-  readonly inches: number;
-}) {
-  return (
-    <span
-      className="block pr-6 text-right font-light italic tabular-nums"
-      title={`${word} ${dimension}`}
-    >
-      <span className="sr-only">
-        {word} {dimension}{" "}
-      </span>
-      {inchesText(inches)}
-    </span>
-  );
-}
-
-/**
- * The sheet to order (the blank) and its mill scores, as the calculation works them out for the
- * sheet order, or as set by hand in the score editor. "Blank" when the sheet ordered is another
- * size or several up. With `onChange`, "Edit scores…" opens the score editor, and a blank size
- * set by hand there has Reset to calculated.
- */
-export function SheetAndScores({
-  inputs,
-  ctx,
-  className,
-  onChange,
-}: {
-  readonly inputs: BoxesInputs;
-  readonly ctx: QuotingContext;
-  readonly className?: string | undefined;
-  readonly onChange?: ((next: BoxesInputs) => void) | undefined;
-}) {
-  const g = boxGeometry(inputs, ratesFor(ctx), ctx.settings, "");
+/** "Blank" when the sheet ordered is another size or several up. */
+export function SheetAndScores({ className, ...p }: BoxParts & { readonly className: string }) {
+  const { inputs, onChange, ctx } = p;
+  const g = boxGeometryOf(p);
   const sl = g.scores;
   const w = sl ? sl.width : g.blank.w;
   const l = sl ? sl.length : g.blank.l;
@@ -221,27 +135,15 @@ export function SheetAndScores({
         {g.blank.manual && (
           <>
             {" · "}
-            <span
-              className="font-medium text-amber-700 dark:text-amber-400"
-              data-testid="manual-sheet-size"
-            >
+            <ByHand data-testid="manual-sheet-size">
               Manual sheet size, calculated {inchesText(g.blank.manual.w)} ×{" "}
               {inchesText(g.blank.manual.l)}
-            </span>
-            {onChange && (
-              <>
-                {" · "}
-                <Button
-                  variant="link"
-                  size="sm"
-                  className="h-auto gap-1 p-0 text-xs leading-4 [&_svg:not([class*='size-'])]:size-3.5"
-                  onClick={() => onChange(withoutBlankOverride(inputs))}
-                >
-                  <RotateCcwIcon />
-                  Reset to calculated
-                </Button>
-              </>
-            )}
+            </ByHand>
+            {" · "}
+            <ScoresLink onClick={() => onChange(withOptional(inputs, "blankOverride", undefined))}>
+              <RotateCcwIcon />
+              Reset to calculated
+            </ScoresLink>
           </>
         )}
         {sl && (
@@ -254,27 +156,20 @@ export function SheetAndScores({
             {sl.manual && (
               <>
                 {" · "}
-                <span className="font-medium text-amber-700 dark:text-amber-400">Set by hand</span>
+                <ByHand>Set by hand</ByHand>
               </>
             )}
-            {onChange && (
+            {" · "}
+            <EditScoresButton inputs={inputs} onChange={onChange} ctx={ctx} />
+            {sl.manual && (
               <>
                 {" · "}
-                <EditScoresButton inputs={inputs} onChange={onChange} ctx={ctx} />
-                {sl.manual && (
-                  <>
-                    {" · "}
-                    <Button
-                      variant="link"
-                      size="sm"
-                      className="h-auto gap-1 p-0 text-xs leading-4 [&_svg:not([class*='size-'])]:size-3.5"
-                      onClick={() => onChange(withoutScoreOverride(inputs))}
-                    >
-                      <RotateCcwIcon />
-                      Use worked-out scores
-                    </Button>
-                  </>
-                )}
+                <ScoresLink
+                  onClick={() => onChange(withOptional(inputs, "scoreOverride", undefined))}
+                >
+                  <RotateCcwIcon />
+                  Use worked-out scores
+                </ScoresLink>
               </>
             )}
           </>
@@ -289,53 +184,74 @@ export function SheetAndScores({
   );
 }
 
-export function ScoreNote({
-  inputs,
-  set,
-  label,
-  placeholder,
-  className,
-}: {
-  readonly inputs: BoxesInputs;
-  readonly set: SetInputs;
-  readonly label: string;
-  readonly placeholder: string;
-  readonly className?: string | undefined;
-}) {
-  return (
-    <TextInput
-      label={label}
-      className={className}
-      value={inputs.scoreNote}
-      placeholder={placeholder}
-      onChange={(scoreNote) => set({ scoreNote })}
-    />
-  );
-}
-
-/** What the scores and score notes are for, for a section's help. */
 export const SCORES_HELP =
   "Edit scores… opens the score editor: change, add, reorder or reverse the scores worked out from the sizes, or unlock Change sheet size to set the blank's width and length by hand. Score notes go on the sheet order and the job, at no charge.";
 
-/** Board picker and the manual $/MSF. The price in use is beside the prices. */
-export function BoardSection({
-  inputs,
+export const useBoxStock = (
+  { inputs, R, readOnly, f }: BoxParts,
+  what?: string,
+  uses: (next: BoxesInputs) => Partial<BoxesInputs> = (next) => next,
+) =>
+  useStockSheetDialog({
+    board: inputs.board,
+    ...boxStockPieces(inputs, R),
+    readOnly,
+    ...(what ? { what } : {}),
+    onUse: (sheet) => {
+      const next = stockSheetOnBox(inputs, sheet, R);
+      if (next) f.set(uses(next));
+    },
+  });
+
+/** The sheet and number up typed by hand; `stock` takes the number's place on a stock sheet. */
+export function TypedSheet({
+  line,
   onChange,
-  set,
-  ctx,
-  result,
-  readOnly,
-}: BoxFormProps & { readonly set: SetInputs }) {
+  name = "Number up",
+  sizes,
+  count,
+  stock,
+}: {
+  readonly line: BoxOrderLine;
+  readonly onChange: (patch: Partial<BoxOrderLine>) => void;
+  readonly name?: string;
+  readonly sizes: 2 | 3;
+  readonly count: 2 | 3;
+  readonly stock?: ReactNode;
+}) {
+  const over = useOverLayout();
+  const f = fieldsOf(line, onChange);
+  return (
+    <>
+      <InchInput label="Sheet width" className={span(sizes)} {...f.of("sheetW")} />
+      <InchInput label="Sheet length" className={span(sizes)} {...f.of("sheetL")} />
+      {stock === undefined ? (
+        <NumberInput
+          label={name}
+          className={span(count)}
+          min={1}
+          value={line.up}
+          whole
+          onChange={(v) => onChange({ up: countOf(v) })}
+          hint={over.at("sheet", line.up)}
+        />
+      ) : (
+        stock
+      )}
+    </>
+  );
+}
+
+export function BoardSection({ inputs, onChange, f, R, ctx, result, readOnly }: BoxParts) {
   const first = result.columns.find((c) => c.key !== "small") ?? result.columns[0];
   // Pads and die cuts can be cut from hex: a box can't be folded from it.
-  const R = ratesFor(ctx);
-  const hex: HexOffer | undefined = BOX_STYLES[inputs.style].padSheet
+  const hex = BOX_STYLES[inputs.style].padSheet
     ? {
         ...boxStockPieces(inputs, R),
         what: inputs.style === "pad" ? "Pad" : "Die",
-        onUse: (sheet) => {
+        onUse: (sheet: Parameters<typeof stockSheetOnBox>[1]) => {
           const next = stockSheetOnBox(inputs, sheet, R);
-          if (next) set(next);
+          if (next) onChange(next);
         },
       }
     : undefined;
@@ -355,8 +271,7 @@ export function BoardSection({
           <SideTick
             label="Customer supplies the board"
             title="Customer supplies the board: it is not in the price, and the item names none"
-            checked={inputs.boardSupplied === true}
-            onChange={(on) => onChange(withFlag(inputs, "boardSupplied", on))}
+            {...flagTick(inputs, onChange, "boardSupplied")}
           >
             Customer's board
           </SideTick>
@@ -364,8 +279,7 @@ export function BoardSection({
             <SideTick
               label="Joined from two sheets"
               title="For a box too big for one sheet: two equal blanks, with two joints to glue"
-              checked={inputs.twoSheets === true}
-              onChange={(on) => onChange(withFlag(inputs, "twoSheets", on))}
+              {...flagTick(inputs, onChange, "twoSheets")}
             >
               Two sheets
             </SideTick>
@@ -374,62 +288,31 @@ export function BoardSection({
       }
     >
       <BoardAndPrice
-        price={
-          !inputs.board.custom && (
-            <NumberInput
-              label="Your $/MSF"
-              prefix="$"
-              allowBlank
-              min={0}
-              value={inputs.msfOverride}
-              placeholder={isHexBoard(inputs.board) ? "" : "book"}
-              onChange={(msfOverride) =>
-                set({ msfOverride: msfOverride && msfOverride > 0 ? msfOverride : null })
-              }
-            />
-          )
-        }
-      >
-        <BoardPicker
-          value={inputs.board}
-          onChange={(board) => set({ board })}
-          ctx={ctx}
-          msf={first?.msf ?? undefined}
-          sheet={first?.orderSheets[0]}
-          supplied={inputs.boardSupplied === true}
-          compact
-          readOnly={readOnly}
-          hex={hex}
-        />
-      </BoardAndPrice>
+        of={inputs}
+        onChange={f.set}
+        placeholder={isHexBoard(inputs.board) ? "" : "book"}
+        ctx={ctx}
+        msf={first?.msf ?? undefined}
+        sheet={first?.orderSheets[0]}
+        readOnly={readOnly}
+        hex={hex}
+      />
     </QuoteSection>
   );
 }
 
-/** Colours, coverage and plates, for a box printed on the Jumbo. */
-export function PrintSection({
-  inputs,
-  set,
-  ctx,
-}: {
-  readonly inputs: BoxesInputs;
-  readonly set: SetInputs;
-  readonly ctx: QuotingContext;
-}) {
-  const st = BOX_STYLES[inputs.style];
+export function PrintSection({ inputs, f, ctx }: BoxParts) {
   // A specialty quote saved before its printing could be priced keeps its price until someone
   // asks for it here.
   const unpriced = inputs.style === "specialty" && !pricesPrint(inputs);
-  if (st.dieCut || !(pricesPrint(inputs) || unpriced)) return null;
   return (
     <QuoteSection title="Printing" help={<PrintHelp ctx={ctx} />}>
-      {unpriced && (
-        <CheckChip checked={false} onChange={() => set({ pricedPrint: true })}>
+      {unpriced ? (
+        <CheckChip checked={false} onChange={() => f.set({ pricedPrint: true })}>
           Price the colours, ink and plates
         </CheckChip>
-      )}
-      {unpriced ? null : inputs.machines.jumboprint ? (
-        <PrintFields inputs={inputs} set={set} ctx={ctx} />
+      ) : inputs.machines.jumboprint ? (
+        <InkFields print={inputs.print} onChange={(print) => f.set({ print })} ctx={ctx} />
       ) : (
         <p className="text-muted-foreground py-1 text-[13px]">
           Plain. Tick Jumbo printing under Making it to print it.
@@ -442,52 +325,40 @@ export function PrintSection({
 /** Machine ticks and gluing difficulty; each one's cost shows on hover. */
 export function MachinesSection({
   inputs,
-  set,
+  f,
+  R,
   ctx,
-  exclude = [],
   children,
-}: {
-  readonly inputs: BoxesInputs;
-  readonly set: SetInputs;
-  readonly ctx: QuotingContext;
-  /** Machines picked elsewhere (the die cutter). */
-  readonly exclude?: ReadonlyArray<string>;
-  readonly children?: ReactNode;
-}) {
-  const R = ratesFor(ctx);
+}: BoxParts & { readonly children?: ReactNode }) {
   const st = BOX_STYLES[inputs.style];
-  const offered = R.machines.filter(
-    (m) =>
-      !exclude.includes(m.key) &&
-      (st.machineKeys === null || st.machineKeys.includes(m.key) || inputs.machines[m.key]),
-  );
+  const costs = R.machines
+    .filter(
+      (m) =>
+        !(st.dieCut && DIE_CUTTERS.includes(m.key as DieCutter)) &&
+        (st.machineKeys === null || st.machineKeys.includes(m.key) || inputs.machines[m.key]),
+    )
+    .map((m) => {
+      const c = boxMachineCost(m, ctx.settings);
+      return {
+        ...m,
+        rate:
+          c.hourly > 0 && m.pcsPerHr > 0
+            ? `${unitPriceText(c.perPc)}/${m.basis === "sheet" ? "sheet" : "pc"}`
+            : null,
+      };
+    });
   const [showAll, setShowAll] = useState(false);
   const lessUsed = (key: string) => st.lessUsedMachineKeys?.includes(key) ?? false;
   const tick = (key: string, on: boolean) => {
     // One just unticked stays where it was, to be ticked again.
     if (!on && lessUsed(key)) setShowAll(true);
-    set({ machines: { ...inputs.machines, [key]: on } });
+    f.set({ machines: { ...inputs.machines, [key]: on } });
   };
-  const costs = offered.map((m) => {
-    const c = boxMachineCost(m, ctx.settings);
-    return {
-      m,
-      rate:
-        c.hourly > 0 && m.pcsPerHr > 0
-          ? `${unitPriceText(c.perPc)}/${m.basis === "sheet" ? "sheet" : "pc"}`
-          : null,
-    };
-  });
-  const shown = costs.filter(({ m }) => showAll || !lessUsed(m.key) || inputs.machines[m.key]);
+  const shown = costs.filter((m) => showAll || !lessUsed(m.key) || inputs.machines[m.key]);
   const difficulty = inputs.machines.gluing && (
     <div className="flex items-center gap-2">
       <span className="text-muted-foreground text-xs font-medium">Gluing difficulty</span>
-      <Segmented
-        label="Gluing difficulty"
-        value={String(inputs.difficulty)}
-        options={["1", "2", "3", "4"].map((v) => ({ value: v, label: v }))}
-        onChange={(v) => set({ difficulty: Number(v) })}
-      />
+      <GluingDifficulty {...f.of("difficulty")} />
     </div>
   );
   return (
@@ -496,9 +367,9 @@ export function MachinesSection({
       hint="tick what the job runs on"
       help={
         <ul className="space-y-0.5 tabular-nums">
-          {costs.map(({ m, rate }) => (
+          {costs.map((m) => (
             <li key={m.key}>
-              {m.label}: {rate ?? "no rate"}
+              {m.label}: {m.rate ?? "no rate"}
             </li>
           ))}
           <li>Gluing difficulty multiplies the gluing cost.</li>
@@ -523,15 +394,15 @@ export function MachinesSection({
         difficulty
       ) : (
         <InlineField label="Machines">
-          {shown.map(({ m, rate }) => (
+          {shown.map((m) => (
             <CheckChip
               key={m.key}
               checked={!!inputs.machines[m.key]}
-              title={rate ?? undefined}
+              title={m.rate ?? undefined}
               onChange={(on) => tick(m.key, on)}
             >
               {m.label}
-              {rate === null && (
+              {m.rate === null && (
                 <span className="text-warning-ink text-xs font-normal">no rate</span>
               )}
             </CheckChip>
@@ -545,52 +416,35 @@ export function MachinesSection({
 }
 
 /**
- * The sheet bought from the supplier (the blank 1 up, or a size and number up typed in), its
- * overs, and the stock sheet small runs are cut from (rl-erp's "actual sheet").
+ * The sheet bought from the supplier, and the stock sheet small runs are cut from (rl-erp's
+ * "actual sheet").
  */
-export function OrderSheetSection({
-  inputs,
-  set,
-  ctx,
-  readOnly,
-  smallRuns = true,
-}: {
-  readonly inputs: BoxesInputs;
-  readonly set: SetInputs;
-  readonly ctx: QuotingContext;
-  readonly readOnly: boolean;
-  /** Offer the small-run sheet (every box but pads and die cut). */
-  readonly smallRuns?: boolean | undefined;
-}) {
-  const st = BOX_STYLES[inputs.style];
+export function OrderSheetSection(p: BoxParts) {
+  const { inputs, f, R, ctx, readOnly } = p;
+  // Pads and die cut are laid out on a sheet above, and have no small-run sheet.
+  const { padSheet } = BOX_STYLES[inputs.style];
+  const byLayout = padSheet && inputs.padSheet.mode !== "manual";
   const over = useOverLayout();
-  const line = inputs.orderSheets[0] ?? { auto: true, sheetW: 0, sheetL: 0, up: 1, oversPct: null };
-  const byLayout = st.padSheet && inputs.padSheet.mode !== "manual";
-  const setLine = (patch: Partial<typeof line>) =>
-    set({ orderSheets: [{ ...line, ...patch }, ...inputs.orderSheets.slice(1)] });
-  const [choosing, setChoosing] = useState(false);
-  const R = ratesFor(ctx);
-  const onStock = !st.padSheet && !line.auto && line.stock === true;
+  const stock = useBoxStock(p, undefined, ({ orderSheets }) => ({ orderSheets }));
+  const [line = { auto: true, sheetW: 0, sheetL: 0, up: 1, oversPct: null }, ...others] =
+    inputs.orderSheets;
+  const putLine = (next: BoxOrderLine) => f.set({ orderSheets: [next, ...others] });
+  const setLine = (patch: Partial<BoxOrderLine>) => putLine({ ...line, ...patch });
+  const onStock = !padSheet && !line.auto && line.stock === true;
   const { pieces, rotate } = boxStockPieces(inputs, R);
   const fit = stockSheetFit(line.sheetW, line.sheetL, pieces, rotate);
   const orderAs = (v: "blank" | "stock" | "custom") => {
     const { stock: _was, ...typed } = line;
-    const rest = inputs.orderSheets.slice(1);
-    if (v === "blank") return set({ orderSheets: [{ ...typed, auto: true, up: 1 }, ...rest] });
-    const b = boxGeometry(inputs, R, ctx.settings, "").blank;
-    set({
-      orderSheets: [
-        {
-          ...typed,
-          auto: false,
-          sheetW: line.sheetW > 0 ? line.sheetW : round16(b.w),
-          sheetL: line.sheetL > 0 ? line.sheetL : round16(b.l),
-          ...(v === "stock" ? { stock: true as const } : {}),
-        },
-        ...rest,
-      ],
+    if (v === "blank") return putLine({ ...typed, auto: true, up: 1 });
+    const { blank } = boxGeometryOf(p);
+    putLine({
+      ...typed,
+      auto: false,
+      sheetW: line.sheetW > 0 ? line.sheetW : round16(blank.w),
+      sheetL: line.sheetL > 0 ? line.sheetL : round16(blank.l),
+      ...(v === "stock" ? { stock: true as const } : {}),
     });
-    if (v === "stock") setChoosing(true);
+    if (v === "stock") stock.choose();
   };
   return (
     <QuoteSection
@@ -603,7 +457,7 @@ export function OrderSheetSection({
             sheets you order.
             {byLayout ? " The size and number up follow the sheet layout above." : ""}
           </p>
-          {smallRuns && (
+          {!padSheet && (
             <p>
               Small runs (under the small-run sq ft) are costed on the stock sheet you cut them
               from. Leave it blank to use the blank.
@@ -613,7 +467,7 @@ export function OrderSheetSection({
       }
     >
       <FieldRow>
-        {!st.padSheet && (
+        {!padSheet && (
           <SelectInput
             label="Order as"
             className={span(4)}
@@ -627,39 +481,17 @@ export function OrderSheetSection({
           />
         )}
         {!line.auto && !byLayout && (
-          <>
-            <InchInput
-              label="Sheet width"
-              className={span(3)}
-              value={line.sheetW}
-              onChange={(sheetW) => setLine({ sheetW })}
-            />
-            <InchInput
-              label="Sheet length"
-              className={span(3)}
-              value={line.sheetL}
-              onChange={(sheetL) => setLine({ sheetL })}
-            />
-            {onStock ? (
-              !readOnly && (
-                <div className={cn(span(3), "flex items-end")}>
-                  <Button variant="outline" size="sm" onClick={() => setChoosing(true)}>
-                    Choose from stock…
-                  </Button>
-                </div>
-              )
-            ) : (
-              <NumberInput
-                label="Number up"
-                className={span(2)}
-                min={1}
-                value={line.up}
-                whole
-                onChange={(v) => setLine({ up: Math.max(1, Math.round(v ?? 1)) })}
-                hint={over.at("sheet", line.up)}
-              />
-            )}
-          </>
+          <TypedSheet
+            line={line}
+            onChange={setLine}
+            sizes={3}
+            count={2}
+            stock={
+              onStock
+                ? !readOnly && <div className={cn(span(3), "flex items-end")}>{stock.button}</div>
+                : undefined
+            }
+          />
         )}
         <NumberInput
           label="Overs"
@@ -672,36 +504,27 @@ export function OrderSheetSection({
           placeholder={String(ctx.settings.oversPct)}
           onChange={(oversPct) => setLine({ oversPct })}
         />
-        {smallRuns && (
+        {!padSheet && (
           <>
             <NumberInput
               label="Small-run W"
               className={span(2)}
               suffix="in"
-              allowBlank
-              min={0}
-              value={inputs.actualW}
               placeholder="blank"
-              onChange={(actualW) => set({ actualW })}
+              {...f.orBlank("actualW")}
             />
             <NumberInput
               label="Small-run L"
               className={span(2)}
               suffix="in"
-              allowBlank
-              min={0}
-              value={inputs.actualL}
               placeholder="blank"
-              onChange={(actualL) => set({ actualL })}
+              {...f.orBlank("actualL")}
             />
             <NumberInput
               label="Small-run up"
               className={span(2)}
-              allowBlank
-              min={0}
-              value={inputs.perSheet}
-              onChange={(perSheet) => set({ perSheet })}
               hint={over.at("small", inputs.perSheet)}
+              {...f.orBlank("perSheet")}
             />
           </>
         )}
@@ -718,20 +541,7 @@ export function OrderSheetSection({
           )}
         </LiveLine>
       )}
-      {!st.padSheet && (
-        <StockSheetDialog
-          open={choosing}
-          onOpenChange={setChoosing}
-          board={inputs.board}
-          pieces={pieces}
-          rotate={rotate}
-          readOnly={readOnly}
-          onUse={(sheet) => {
-            const next = stockSheetOnBox(inputs, sheet, R);
-            if (next) set({ orderSheets: next.orderSheets });
-          }}
-        />
-      )}
+      {!padSheet && stock.dialog}
     </QuoteSection>
   );
 }
@@ -741,15 +551,12 @@ export function OrderSheetSection({
  * and die cut cut from that sheet (stock layout); other boxes order it at its number up.
  */
 export function BoxStockSheets({ inputs, onChange, ctx, readOnly }: BoxFormProps) {
-  const R = ratesFor(ctx);
-  const { pieces, rotate } = boxStockPieces(inputs, R);
-  // Off a roll there is no sheet to pick.
   if (inputs.rollStock) return null;
+  const R = boxesRatesOf(ctx);
   return (
     <StockSheetsCard
       board={inputs.board}
-      pieces={pieces}
-      rotate={rotate}
+      {...boxStockPieces(inputs, R)}
       readOnly={readOnly}
       what={inputs.style === "pad" ? "Pad" : "Blank"}
       onUse={(sheet) => {
@@ -760,18 +567,17 @@ export function BoxStockSheets({ inputs, onChange, ctx, readOnly }: BoxFormProps
   );
 }
 
-/** The quote's gross profit, taken by every break that has none of its own. */
 export function BoxPricing({ inputs, onChange, ctx }: BoxFormProps) {
   // New quotes start from the rate table's gross profit, a made-up one until it is set or imported.
-  const R = ratesFor(ctx);
-  const placeholderGp = R.gpPct === defaultBoxesRates().gpPct && inputs.gpPct === R.gpPct;
+  const { gpPct } = boxesRatesOf(ctx);
+  const madeUp = gpPct === defaultBoxesRates().gpPct && inputs.gpPct === gpPct;
   return (
     <GpField
       label="Gross profit, all breaks"
       value={inputs.gpPct}
       onChange={(gpPct) => onChange({ ...inputs, gpPct, gpByCol: {} })}
       note={
-        placeholderGp ? (
+        madeUp ? (
           <span className="text-warning-ink">
             The {inputs.gpPct}% RL One came with: enter your own on Quoting rates
           </span>
@@ -781,22 +587,17 @@ export function BoxPricing({ inputs, onChange, ctx }: BoxFormProps) {
   );
 }
 
-/** Truck freight, and how the job goes on pallets and trucks. */
-export function BoxShipping({ inputs, onChange, ctx, result, readOnly }: BoxFormProps) {
-  const set = useSet(inputs, onChange);
-  const freight = freightText(result);
-  const R = ratesFor(ctx);
+export function BoxShipping(props: BoxFormProps) {
+  const { inputs, result, readOnly } = props;
+  const { f, R } = boxParts(props);
+  const freight = within(f, "freight");
+  const { truck, perPallet } = inputs.freight;
+  const eachText = freightText(result);
   const st = BOX_STYLES[inputs.style];
   const pallet = result.pallet;
-  const worked = pallet?.worked ?? 0;
-  const typed = inputs.freight.perPallet > 0;
   // Bundles: blank takes the rates' default for how the piece ships (knocked down or flat).
-  const typedBundle = inputs.freight.bundleQty ?? null;
   const defaultBundle = (pallet?.folded ? R.bundleQtyFolded : R.bundleQtyFlat) || 0;
   const bundleQty = pallet?.bundleQty ?? 0;
-  const offBundles = typed && bundleQty > 0 && pallet !== undefined && pallet.bundles === null;
-  const setFreight = (patch: Partial<BoxesInputs["freight"]>) =>
-    set({ freight: { ...inputs.freight, ...patch } });
   return (
     <QuoteForm readOnly={readOnly}>
       <QuoteSection
@@ -814,24 +615,17 @@ export function BoxShipping({ inputs, onChange, ctx, result, readOnly }: BoxForm
             label="Truck freight"
             className={span(3)}
             prefix="$"
-            min={0}
-            value={inputs.freight.truck}
-            onChange={(v) => setFreight({ truck: v ?? 0 })}
+            {...freight.num("truck")}
           />
           <NumberInput
             label="Order qty (freight ÷)"
             className={span(3)}
-            allowBlank
-            min={0}
-            value={inputs.freight.orderQty}
             placeholder="each column's"
-            onChange={(orderQty) =>
-              setFreight({ orderQty: orderQty && orderQty > 0 ? orderQty : null })
-            }
+            {...freight.orAuto("orderQty")}
           />
-          {inputs.freight.truck > 0 && freight !== null && (
+          {truck > 0 && eachText !== null && (
             <p className="text-muted-foreground col-span-6 self-end pb-1 text-xs">
-              Freight {freight} ({formatMoney(inputs.freight.truck)} a truck).
+              Freight {eachText} ({formatMoney(truck)} a truck).
             </p>
           )}
         </FieldRow>
@@ -847,71 +641,37 @@ export function BoxShipping({ inputs, onChange, ctx, result, readOnly }: BoxForm
         }
       >
         <FieldRow>
-          <NumberInput
-            label="Qty per pallet"
+          <PerPalletInput
             className={span(3)}
-            allowBlank
-            min={0}
-            value={typed ? inputs.freight.perPallet : null}
-            placeholder={worked > 0 ? `auto ${intText(worked)}` : "auto"}
-            onChange={(v) => setFreight({ perPallet: v && v > 0 ? v : 0 })}
-            hint={
-              typed ? (
-                <Button
-                  variant="link"
-                  size="xs"
-                  className="h-auto p-0 text-[11px]"
-                  onClick={() => setFreight({ perPallet: 0 })}
-                >
-                  Use the worked-out {worked > 0 ? intText(worked) : "quantity"}
-                </Button>
-              ) : undefined
-            }
+            worked={pallet?.worked ?? 0}
+            {...freight.of("perPallet")}
           />
           <NumberInput
             label="Bundle qty"
             className={span(3)}
-            allowBlank
-            min={0}
-            value={typedBundle}
-            placeholder={defaultBundle > 0 ? String(defaultBundle) : "none"}
             whole
-            onChange={(v) =>
-              setFreight({ bundleQty: v === null ? null : Math.max(0, Math.round(v)) })
-            }
+            placeholder={defaultBundle > 0 ? String(defaultBundle) : "none"}
+            {...freight.orBlank("bundleQty")}
             hint={
               <fieldset
                 aria-label="Bundles of"
                 className="m-0 flex min-w-0 flex-wrap gap-x-2 border-0 p-0"
               >
-                {[15, 25].map((q) => (
-                  <Button
+                {[15, 25, 0].map((q) => (
+                  <HintLink
                     key={q}
-                    variant="link"
-                    size="xs"
-                    className="h-auto p-0 text-[11px]"
                     aria-pressed={bundleQty === q}
-                    onClick={() => setFreight({ bundleQty: q })}
+                    onClick={() => freight.set({ bundleQty: q })}
                   >
-                    {q}
-                  </Button>
+                    {q || "None"}
+                  </HintLink>
                 ))}
-                <Button
-                  variant="link"
-                  size="xs"
-                  className="h-auto p-0 text-[11px]"
-                  aria-pressed={bundleQty === 0}
-                  onClick={() => setFreight({ bundleQty: 0 })}
-                >
-                  None
-                </Button>
               </fieldset>
             }
           />
-          {offBundles && (
+          {perPallet > 0 && bundleQty > 0 && pallet?.bundles === null && (
             <p className="text-warning-ink col-span-6 self-end pb-1 text-xs">
-              {intText(inputs.freight.perPallet)} is not a whole number of bundles of{" "}
-              {intText(bundleQty)}.
+              {intText(perPallet)} is not a whole number of bundles of {intText(bundleQty)}.
             </p>
           )}
         </FieldRow>
@@ -920,31 +680,22 @@ export function BoxShipping({ inputs, onChange, ctx, result, readOnly }: BoxForm
             label="Pallet W"
             className={span(3)}
             suffix="in"
-            allowBlank
-            min={0}
-            value={inputs.freight.palletW}
             placeholder={String(R.palletWidthIn)}
-            onChange={(v) => setFreight({ palletW: v && v > 0 ? v : null })}
+            {...freight.orAuto("palletW")}
           />
           <NumberInput
             label="Pallet L"
             className={span(3)}
             suffix="in"
-            allowBlank
-            min={0}
-            value={inputs.freight.palletL}
             placeholder={String(R.palletLengthIn)}
-            onChange={(v) => setFreight({ palletL: v && v > 0 ? v : null })}
+            {...freight.orAuto("palletL")}
           />
           <NumberInput
             label="Max stack"
             className={span(3)}
             suffix="in"
-            allowBlank
-            min={0}
-            value={inputs.freight.loadHeight}
             placeholder={String(R.palletLoadHeightIn)}
-            onChange={(v) => setFreight({ loadHeight: v && v > 0 ? v : null })}
+            {...freight.orAuto("loadHeight")}
           />
         </FieldRow>
         {pallet && (

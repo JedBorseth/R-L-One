@@ -28,7 +28,6 @@ import { SheeterForm, SheeterPricing, SheeterRates } from "./sheeter-form.tsx";
 
 export type * from "./form-types.ts";
 
-/** What every box type shares beside its form. */
 const box = { Pricing: BoxPricing, Shipping: BoxShipping, StockSheets: BoxStockSheets };
 
 /** Each quote type's input form (the engine is `QUOTE_ENGINES` in @rl-one/domain/quoting). */
@@ -56,7 +55,6 @@ export const QUOTE_TYPE_UI: Readonly<Record<QuoteTypeId, QuoteTypeUi>> = {
   custom: { Form: CustomForm, Pricing: CustomPricing, Shipping: PiecesPerPallet },
 };
 
-/** The rates editor for each rates key (`QuoteEngine.ratesKey`). */
 export const RATES_EDITORS: Readonly<Record<string, RatesEditor>> = {
   boxes: BoxesRates,
   partition: PartitionRates,
