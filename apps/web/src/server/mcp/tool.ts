@@ -1,5 +1,6 @@
 import {
   canCall,
+  isSave,
   isWrite,
   NeedsConfirming,
   type Permission,
@@ -174,14 +175,38 @@ export const splitSaidYes = (tool: RpcTool, args: Readonly<Record<string, unknow
   return { args: rest, saidYesTo };
 };
 
+/** How a tool is described, before its hints and what every change's description ends with. */
 interface ToolSpec {
   readonly title: string;
   readonly description: string;
+  /**
+   * Whether it can overwrite or take away what is there (an update, a retire, a bulk price
+   * change), rather than only add: a change can, unless this says not.
+   */
+  readonly destructive?: boolean;
+  /**
+   * Whether calling it twice with the same arguments does no more than once: an upsert does, a
+   * "raise prices by 3%" doesn't. It does unless this says not.
+   */
+  readonly idempotent?: boolean;
+}
+
+/** What `spec` makes of a tool. One that saves asks the person first; a preview only `writes`. */
+const described = (spec: ToolSpec, writes: boolean, saves = writes) => ({
+  title: spec.title,
+  description: spec.description + (saves ? CONFIRM : ""),
+  annotations: {
+    title: spec.title,
+    readOnlyHint: !writes,
+    destructiveHint: spec.destructive ?? saves,
+    idempotentHint: spec.idempotent ?? true,
+    openWorldHint: false,
+  } as const,
+});
+
+interface RpcToolSpec extends ToolSpec, Partial<Pick<RpcTool, "defaults" | "fixed" | "fields">> {
   /** The tool's own name, when it isn't the RPC's. */
   readonly name?: string;
-  readonly defaults?: ToolArgs;
-  readonly fixed?: ToolArgs;
-  readonly fields?: Readonly<Record<string, Schema.Top>>;
   readonly only?: ReadonlyArray<string>;
   readonly trim?: (result: never) => unknown;
 }
@@ -191,64 +216,67 @@ interface ToolSpec {
  * out every RPC `isWrite` counts as a write, and this throws if one is forced through, so a
  * tool marked read-only can never change a record.
  */
-export const readTool = <const Name extends ReadRpcName>(rpc: Name, spec: ToolSpec): RpcTool => {
+export const readTool = (rpc: ReadRpcName, spec: RpcToolSpec): RpcTool => {
   if (isWrite(rpc) || rpcFor(rpc) === undefined) {
     throw new Error(`${rpc} is not a read-only RPC, so it can't be a read-only MCP tool`);
   }
-  return make(rpc, spec, false, { destructive: false, idempotent: true });
+  return make(rpc, spec);
 };
 
 /**
  * A tool that changes records through the RPC `rpc`, which must be a write. The backend still
  * checks the person's permission for it, as on screen; the MCP endpoint also wants the
  * connection's `WRITE_SCOPE`.
- *
- * `destructive`: it can overwrite or take away what is there (an update, a retire, a bulk
- * price change), rather than only add. `idempotent`: calling it twice with the same
- * arguments does no more than once (an upsert does; a "raise prices by 3%" doesn't).
  */
-export const writeTool = <const Name extends WriteRpcName>(
-  rpc: Name,
-  spec: ToolSpec & { readonly destructive: boolean; readonly idempotent: boolean },
-): RpcTool => {
+export const writeTool = (rpc: WriteRpcName, spec: RpcToolSpec): RpcTool => {
   if (!isWrite(rpc) || rpcFor(rpc) === undefined) {
     throw new Error(`${rpc} doesn't change anything: make it a readTool`);
   }
-  return make(rpc, spec, true, spec);
+  return make(rpc, spec);
 };
 
-/** A tool for `rpc`, unchecked: `readTool` and `writeTool` say which RPCs may be which. */
-export const make = (
-  rpc: RpcName,
-  spec: ToolSpec,
-  writes: boolean,
-  hints: { readonly destructive: boolean; readonly idempotent: boolean },
-): RpcTool => ({
-  name: spec.name ?? rpc,
-  rpc,
-  title: spec.title,
-  description: spec.description,
-  defaults: spec.defaults ?? {},
-  fixed: spec.fixed ?? {},
-  fields: spec.fields ?? {},
-  only: spec.only,
-  trim: spec.trim,
-  writes,
-  annotations: annotationsFor(spec.title, writes, hints),
-});
+/** A `writeTool` that only adds something, and adds it again each time it is called. */
+export const addTool = (rpc: WriteRpcName, spec: RpcToolSpec): RpcTool =>
+  writeTool(rpc, { ...spec, destructive: false, idempotent: false });
 
-/** A tool's hints to the client. */
-export const annotationsFor = (
-  title: string,
-  writes: boolean,
-  hints: { readonly destructive: boolean; readonly idempotent: boolean },
-): McpTool["annotations"] => ({
-  title,
-  readOnlyHint: !writes,
-  destructiveHint: hints.destructive,
-  idempotentHint: hints.idempotent,
-  openWorldHint: false,
-});
+/**
+ * A tool for `rpc`, unchecked: `readTool` and `writeTool` say which RPCs may be which. One that
+ * takes a limit gives a page's rows when Claude doesn't say.
+ */
+export const make = (rpc: RpcName, { defaults = {}, ...spec }: RpcToolSpec): RpcTool => {
+  const payload = rpcFor(rpc)!.payloadSchema as { readonly fields?: Record<string, unknown> };
+  const writes = isWrite(rpc);
+  return {
+    name: spec.name ?? rpc,
+    rpc,
+    ...described(spec, writes, isSave(rpc)),
+    defaults: (caller) => ({
+      ...("limit" in (payload.fields ?? {}) ? { limit: PAGE } : {}),
+      ...argsFor(defaults, caller),
+    }),
+    fixed: spec.fixed ?? {},
+    fields: spec.fields ?? {},
+    only: spec.only,
+    trim: spec.trim,
+    writes,
+  };
+};
+
+/** A tool that isn't one RPC: `run` takes what `input` decodes. */
+export const customTool = <Input extends Schema.Top>({
+  name,
+  writes,
+  offeredTo,
+  input,
+  run,
+  ...spec
+}: ToolSpec & {
+  readonly name: string;
+  readonly writes: boolean;
+  readonly offeredTo: CustomTool["offeredTo"];
+  readonly input: Input;
+  readonly run: (args: Input["Type"], context: ToolContext) => Effect.Effect<CallToolResult>;
+}): CustomTool => ({ name, writes, offeredTo, input, run, ...described(spec, writes) });
 
 /** The RPC's payload for a call with `args`: the tool's defaults under them, its fixed over. */
 export const toolPayload = (

@@ -11,14 +11,12 @@ import * as Schema from "effect/Schema";
 import apiReference from "../../../../../docs/api-phase-1.md?raw";
 import { jsonResult, text } from "./result.ts";
 import {
-  annotationsFor,
-  CONFIRM,
   type CustomTool,
+  customTool,
   inputSchema,
   isRpcTool,
   type McpTool,
   make,
-  PAGE,
   type RpcTool,
   rpcFor,
   type ToolContext,
@@ -239,20 +237,11 @@ const GIST = 240;
  */
 const asTool = (name: RpcName): RpcTool => {
   const payload = rpcFor(name)!.payloadSchema as { readonly fields?: Record<string, unknown> };
-  const fields = payload.fields ?? {};
-  return make(
-    name,
-    {
-      title: name,
-      description: "",
-      defaults: ({ today }) => ({
-        ...("limit" in fields ? { limit: PAGE } : {}),
-        ...("asOf" in fields ? { asOf: today } : {}),
-      }),
-    },
-    isSave(name),
-    { destructive: isSave(name), idempotent: !isSave(name) },
-  );
+  return make(name, {
+    title: name,
+    description: "",
+    defaults: ({ today }): object => ("asOf" in (payload.fields ?? {}) ? { asOf: today } : {}),
+  });
 };
 
 const FindInput = Schema.Struct({
@@ -318,7 +307,7 @@ export const actionTools = (own: ReadonlyArray<McpTool>): ReadonlyArray<CustomTo
   };
 
   return [
-    {
+    customTool({
       name: "findActions",
       title: "Find what else RL One can do",
       description:
@@ -330,13 +319,9 @@ export const actionTools = (own: ReadonlyArray<McpTool>): ReadonlyArray<CustomTo
         "run it with runLookup or runChange. hasTool names a tool that does the same: use that " +
         "instead. Only what the person's roles allow is listed.",
       writes: false,
-      annotations: annotationsFor("Find what else RL One can do", false, {
-        destructive: false,
-        idempotent: true,
-      }),
       offeredTo: signedIn,
       input: FindInput,
-      run: ({ search, names, only }: typeof FindInput.Type, { permissions }: ToolContext) => {
+      run: ({ search, names, only }, { permissions }) => {
         if (names !== undefined) {
           return Effect.succeed(
             jsonResult(
@@ -367,23 +352,19 @@ export const actionTools = (own: ReadonlyArray<McpTool>): ReadonlyArray<CustomTo
           }),
         );
       },
-    },
-    {
+    }),
+    customTool({
       name: "runLookup",
       title: "Look something else up",
       description:
         "Runs a lookup that has no tool of its own, by its name from findActions, with input as " +
         "its schema says. It changes nothing. Lists give 50 rows unless input has a limit.",
       writes: false,
-      annotations: annotationsFor("Look something else up", false, {
-        destructive: false,
-        idempotent: true,
-      }),
       offeredTo: signedIn,
       input: RunInput,
-      run: (args: typeof RunInput.Type, context: ToolContext) => runAction(args, context, false),
-    },
-    {
+      run: (args, context) => runAction(args, context, false),
+    }),
+    customTool({
       name: "runChange",
       title: "Make another change",
       description:
@@ -391,16 +372,12 @@ export const actionTools = (own: ReadonlyArray<McpTool>): ReadonlyArray<CustomTo
         "its schema says. Always read the action in full there first (names), and read the record " +
         "it changes. Where there is a preview for it, run that first. An update replaces what " +
         "a list or text field held, so send all of it. What is left out: deleting, sending to " +
-        "customers, issuing or crediting invoices, approvals and staff access." +
-        CONFIRM,
+        "customers, issuing or crediting invoices, approvals and staff access.",
       writes: true,
-      annotations: annotationsFor("Make another change", true, {
-        destructive: true,
-        idempotent: false,
-      }),
+      idempotent: false,
       offeredTo: signedIn,
       input: RunInput,
-      run: (args: typeof RunInput.Type, context: ToolContext) => runAction(args, context, true),
-    },
+      run: (args, context) => runAction(args, context, true),
+    }),
   ];
 };

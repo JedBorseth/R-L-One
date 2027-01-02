@@ -1,4 +1,4 @@
-import { CONFIRM, type McpTool, readTool, writeTool } from "../tool.ts";
+import { addTool, type McpTool, readTool, writeTool } from "../tool.ts";
 
 const KIND_AND_KEY =
   "kind and key are as for listRecordHistory (key of a quote is its quoteNo), but a part, die or " +
@@ -27,22 +27,17 @@ export const RECORD_TOOLS: ReadonlyArray<McpTool> = [
       "Changes a file by its id (from listAttachments): fileName, keeping its extension, or " +
       "note, which replaces the old one. For a drawing also drawing (cad, artwork or null for " +
       "neither), revision, and approved: true approves it, false takes that back; approve only " +
-      "when the person says they have checked it. What is left out stays." +
-      CONFIRM,
-    destructive: true,
-    idempotent: true,
+      "when the person says they have checked it. What is left out stays.",
   }),
   writeTool("copyAttachments", {
     title: "Copy files to another record",
     description:
       "Copies files (ids from listAttachments) onto another record, named by kind and key, with " +
       "their notes, revisions and approvals. The originals stay, and a file already copied there " +
-      "is skipped." +
-      CONFIRM,
+      "is skipped.",
     destructive: false,
-    idempotent: true,
   }),
-  writeTool("addComment", {
+  addTool("addComment", {
     title: "Comment on a record",
     description:
       `Adds a comment to a record, for staff only: customers never see it. ${KIND_AND_KEY}. ` +
@@ -50,28 +45,20 @@ export const RECORD_TOOLS: ReadonlyArray<McpTool> = [
       "watching the record is notified; notNotified names those mentioned who can't open it. Use " +
       "it for notes on any record; an order's own staff notes are addOrderNote, and a call or " +
       "visit is logCustomerActivity. Show the person the exact words first: it is posted under " +
-      "their name." +
-      CONFIRM,
-    destructive: false,
-    idempotent: false,
+      "their name.",
   }),
   writeTool("editComment", {
     title: "Change your own comment",
     description:
       "Changes a comment the signed-in person wrote, by its id (from listComments). body and " +
-      `mentions replace what was there. ${MENTIONS} Only people newly mentioned are notified.` +
-      CONFIRM,
-    destructive: true,
-    idempotent: true,
+      `mentions replace what was there. ${MENTIONS} Only people newly mentioned are notified.`,
   }),
   writeTool("setRecordWatch", {
     title: "Watch a record",
     description:
       "Watches a record for the signed-in person, so they are notified of its changes and " +
-      `comments (watching true), or stops (false). ${KIND_AND_KEY}.` +
-      CONFIRM,
+      `comments (watching true), or stops (false). ${KIND_AND_KEY}.`,
     destructive: false,
-    idempotent: true,
   }),
   readTool("listNotifications", {
     title: "Read my notifications",
@@ -86,9 +73,7 @@ export const RECORD_TOOLS: ReadonlyArray<McpTool> = [
     title: "Mark notifications read",
     description:
       "Marks the signed-in person's notifications read: those in ids, or all of them when ids is " +
-      "left out." +
-      CONFIRM,
+      "left out.",
     destructive: false,
-    idempotent: true,
   }),
 ];

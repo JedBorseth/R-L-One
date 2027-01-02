@@ -1,5 +1,5 @@
 import { addDays } from "../../../lib/format.ts";
-import { CONFIRM, type McpTool, PAGE, readTool, type ToolCaller, writeTool } from "../tool.ts";
+import { addTool, type McpTool, readTool, type ToolCaller, writeTool } from "../tool.ts";
 
 /** The day before today: `dueTo` is inclusive, and a line due today isn't late yet. */
 const yesterday = ({ today }: ToolCaller) => addDays(today, -1);
@@ -25,7 +25,6 @@ export const ORDER_TOOLS: ReadonlyArray<McpTool> = [
       "to production stages (waiting_materials, waiting_production, in_production, " +
       "ready_to_ship, part_shipped). Each row has its repCode and stage. If next isn't null " +
       "there are more: pass it as after.",
-    defaults: { limit: PAGE },
   }),
   readTool("getSalesOrder", {
     title: "Get a sales order",
@@ -46,7 +45,6 @@ export const ORDER_TOOLS: ReadonlyArray<McpTool> = [
       "for a line called off in instalments the first instalment not fully shipped. customerCode " +
       "or specNo narrows it. Rows give customerCode, not the name. If next isn't null there may be " +
       "more: pass it as after. For lines due today or later use listOrderLines.",
-    defaults: { limit: PAGE },
     fixed: (caller) => ({
       outstandingOnly: true,
       status: "open",
@@ -65,7 +63,6 @@ export const ORDER_TOOLS: ReadonlyArray<McpTool> = [
       "true keeps open lines with something left to ship; without it or status, complete and " +
       "cancelled lines come too, so give dates or a customer. If next isn't null there may be " +
       "more: pass it as after. limit above 80 can be too much to return.",
-    defaults: { limit: PAGE },
     fixed: { offset: 0 },
   }),
   readTool("outstandingOrdersReport", {
@@ -104,7 +101,6 @@ export const ORDER_TOOLS: ReadonlyArray<McpTool> = [
       "status pending is raised but not issued yet, issued is sent and waiting for accounting to " +
       "post it, posted is done, void is cancelled. Amounts on credit notes are positive. RL One " +
       "doesn't record customers' payments, so it can't say what is unpaid. Page with offset.",
-    defaults: { limit: PAGE },
   }),
   readTool("getInvoice", {
     title: "Get an invoice",
@@ -137,8 +133,6 @@ export const ORDER_TOOLS: ReadonlyArray<McpTool> = [
       "are the order's other lines for it that the new quantity would re-price, each with its price " +
       "now and then. It needs the same rights as the change " +
       "itself, and a connection allowed to make changes.",
-    destructive: false,
-    idempotent: true,
   }),
   writeTool("amendOrderLine", {
     title: "Change an order line",
@@ -174,10 +168,7 @@ export const ORDER_TOOLS: ReadonlyArray<McpTool> = [
       "When dueOn moves later, ask why and send dueReason: customer (they asked) and correction " +
       "(the date was wrong) make the new date the promise; board, machine, capacity, tooling, " +
       "outwork and other keep the day first promised for the on-time figures. customerTold says the customer " +
-      "knows. note is more on the reason, kept in the line's history." +
-      CONFIRM,
-    destructive: true,
-    idempotent: true,
+      "knows. note is more on the reason, kept in the line's history.",
   }),
   writeTool("updateSalesOrder", {
     title: "Change an order's PO, date, delivery or instructions",
@@ -192,10 +183,7 @@ export const ORDER_TOOLS: ReadonlyArray<McpTool> = [
       "orderDate corrects the date it was placed, until any of it ships; the prices stay unless " +
       "repriceLines true puts the open lines on the prices on file at that date (not those typed, " +
       "rolled back or awaiting approval): ask first. " +
-      "Not on a cancelled order. If the acknowledgement was sent it may need sending again." +
-      CONFIRM,
-    destructive: true,
-    idempotent: true,
+      "Not on a cancelled order. If the acknowledgement was sent it may need sending again.",
   }),
   writeTool("setCallOffs", {
     title: "Set a line's call-off schedule",
@@ -205,21 +193,15 @@ export const ORDER_TOOLS: ReadonlyArray<McpTool> = [
       "id, dueOn, quantity and reference: one left out is deleted, a reference left out is " +
       "cleared, and an empty list removes the schedule. Leave id out for a new instalment. " +
       "Together they can't exceed the line's quantity; one already shipped against can't be " +
-      "removed or cut below what was shipped. The job and the line's own due date don't change." +
-      CONFIRM,
-    destructive: true,
-    idempotent: true,
+      "removed or cut below what was shipped. The job and the line's own due date don't change.",
   }),
-  writeTool("addOrderNote", {
+  addTool("addOrderNote", {
     title: "Add a note to an order",
     description:
       "Adds a staff note to an order (orderNo), under the person's name, up to 2000 characters. " +
       "Whoever plans deliveries sees it beside the order's lines. It can't be changed or removed " +
       "afterwards. For instructions that belong to the order itself use updateSalesOrder " +
-      "(specialInstructions)." +
-      CONFIRM,
-    destructive: false,
-    idempotent: false,
+      "(specialInstructions).",
   }),
   writeTool("listOrderItems", {
     title: "Find what a customer can order",
@@ -228,9 +210,6 @@ export const ORDER_TOOLS: ReadonlyArray<McpTool> = [
       "quoted prices by quantity, usual delivery address, free finished stock and any one-off " +
       "charges due with a first order. search matches an item number, their part number or " +
       "reference, or the description. Use it to match what a customer's PO asks for.",
-    defaults: { limit: PAGE },
-    destructive: false,
-    idempotent: true,
   }),
   writeTool("previewOrderLine", {
     title: "Preview an order line's price",
@@ -243,10 +222,8 @@ export const ORDER_TOOLS: ReadonlyArray<McpTool> = [
       "last order of it, and itemHistory: past complaints, returns and redo jobs of the item and " +
       "its last job's notes, which the person should hear about. Use it for every line before enterSalesOrder, and compare the price with " +
       "the one on the customer's PO.",
-    destructive: false,
-    idempotent: true,
   }),
-  writeTool("enterSalesOrder", {
+  addTool("enterSalesOrder", {
     title: "Enter a sales order",
     description:
       "Enters a whole order: customerCode, customerPo, deliveryAddressId (from " +
@@ -261,10 +238,7 @@ export const ORDER_TOOLS: ReadonlyArray<McpTool> = [
       "has priceCut, the price is below the one on file: ask why and send it as priceReason, and say " +
       "when needsApproval means the line starts at the price on file until a quote approver agrees. orderBoard, " +
       "sendForBoardDecision and buy also set off purchasing: only when asked. Then keep the PO " +
-      "with createUploadLink or addFile (kind salesOrder)." +
-      CONFIRM,
-    destructive: false,
-    idempotent: false,
+      "with createUploadLink or addFile (kind salesOrder).",
   }),
   writeTool("addSalesOrderLines", {
     title: "Add lines to an order",
@@ -273,9 +247,7 @@ export const ORDER_TOOLS: ReadonlyArray<McpTool> = [
       "item with listOrderItems, price it with previewOrderLine (with this orderNo), and show the " +
       "person the lines first. Lines already there are not touched, unless repriceOtherLines is true: " +
       "then those the preview lists as otherLines (the same item, at another break now) are re-priced. " +
-      "Ask before sending it." +
-      CONFIRM,
-    destructive: true,
+      "Ask before sending it.",
     idempotent: false,
   }),
 ];

@@ -1,4 +1,4 @@
-import { CONFIRM, type McpTool, PAGE, readTool, type ToolCaller, writeTool } from "../tool.ts";
+import { addTool, type McpTool, readTool, type ToolCaller, writeTool } from "../tool.ts";
 
 /** Tasks are kept against lower-case emails and matched exactly, as `actorEmail` writes them. */
 const mine = ({ email }: ToolCaller) => ({ assignedTo: email.trim().toLowerCase() });
@@ -20,7 +20,6 @@ export const CUSTOMER_TOOLS: ReadonlyArray<McpTool> = [
       "Search customer and prospect accounts by code, name or postcode (contains, any case). " +
       "Returns each account's code, name, type, rep, credit status and status, newest first. " +
       "Use it to turn a customer's name into the account code the other tools take.",
-    defaults: { limit: PAGE },
   }),
   readTool("getCustomer", {
     title: "Get a customer",
@@ -36,7 +35,6 @@ export const CUSTOMER_TOOLS: ReadonlyArray<McpTool> = [
       "The people at one customer (customerCode), by last name: id, name, job title, phone, " +
       "mobile, email, notes and whether they are left out of mailshots. Use it for who to call, " +
       "and for the contact ids that logCustomerActivity and updateContact take.",
-    defaults: { limit: PAGE },
   }),
   readTool("listDeliveryAddresses", {
     title: "List a customer's delivery addresses",
@@ -45,7 +43,6 @@ export const CUSTOMER_TOOLS: ReadonlyArray<McpTool> = [
       "email, delivery restrictions, delivery and zone codes, and which is the default. Addresses no longer " +
       "used are left out unless includeInactive is true. The account's own address is in " +
       "getCustomer.",
-    defaults: { limit: PAGE },
   }),
   readTool("listCustomerActivities", {
     title: "Read a customer's contact log",
@@ -54,7 +51,6 @@ export const CUSTOMER_TOOLS: ReadonlyArray<McpTool> = [
       "logged, with its date, who they spoke to, outcome code, notes and who logged it. Use it " +
       'for "when did we last talk to them" and "what was said". What is still to be done is in ' +
       "listCrmTasks.",
-    defaults: { limit: PAGE },
   }),
   readTool("listCrmTasks", {
     name: "listMyCrmTasks",
@@ -64,7 +60,6 @@ export const CUSTOMER_TOOLS: ReadonlyArray<McpTool> = [
       `to the signed-in person. ${TASK_LIST}. For "what's on my plate today" or what they ` +
       "finished this week use operationsBrief, which gives their overdue, due today and " +
       "recently completed tasks in one call.",
-    defaults: { limit: PAGE },
     fixed: mine,
   }),
   readTool("listCrmTasks", {
@@ -73,7 +68,6 @@ export const CUSTOMER_TOOLS: ReadonlyArray<McpTool> = [
       "CRM tasks (follow-ups) for everyone, or for one customer (customerCode), item (specNo) " +
       "or member of staff (assignedTo: their email, lower case, from listStaffDirectory). " +
       `${TASK_LIST}. For the signed-in person's own tasks use listMyCrmTasks.`,
-    defaults: { limit: PAGE },
   }),
   readTool("listCustomerRequests", {
     title: "List customer requests",
@@ -93,17 +87,14 @@ export const CUSTOMER_TOOLS: ReadonlyArray<McpTool> = [
       "the order or BOL that used it. Filter by customerCode or status: open (not used yet), " +
       "used or cancelled. Giving one is done in RL One.",
   }),
-  writeTool("createCrmTask", {
+  addTool("createCrmTask", {
     title: "Add a CRM task",
     description:
       "Adds a follow-up for a customer, due on a date (dueOn). taskTypeCode is a code from " +
       "listReferenceCodes (kind crm_task_type). It is assigned to the signed-in person unless " +
       "assignedTo gives someone else's email (from listStaffDirectory) or null for nobody. " +
       "specNo ties it to one of that customer's items; ratingPct is the chance of winning, 0 to " +
-      "100. Look in listCrmTasks for the customer first, so the same follow-up isn't added twice." +
-      CONFIRM,
-    destructive: false,
-    idempotent: false,
+      "100. Look in listCrmTasks for the customer first, so the same follow-up isn't added twice.",
   }),
   writeTool("updateCrmTask", {
     title: "Change a CRM task",
@@ -112,10 +103,7 @@ export const CUSTOMER_TOOLS: ReadonlyArray<McpTool> = [
       "date, give it to someone else (assignedTo: a staff email, or null for nobody), or change " +
       "its type, notes or rating. Only the fields given change; notes replaces the whole text, " +
       "so include what should stay. A completed task can't be changed, and the customer and " +
-      "item can't be. To finish a task use completeCrmTask." +
-      CONFIRM,
-    destructive: true,
-    idempotent: true,
+      "item can't be. To finish a task use completeCrmTask.",
   }),
   writeTool("completeCrmTask", {
     title: "Complete a CRM task",
@@ -128,12 +116,9 @@ export const CUSTOMER_TOOLS: ReadonlyArray<McpTool> = [
       "for that: live puts its latest version live (it must be approved), dead marks it lost, " +
       "with lostReasonCode from listReferenceCodes (kind lost_reason). quoteStatus lost does the " +
       "same for the quote a task is about: the customer said no. Leave both out to only " +
-      "complete the task." +
-      CONFIRM,
-    destructive: true,
-    idempotent: true,
+      "complete the task.",
   }),
-  writeTool("logCustomerActivity", {
+  addTool("logCustomerActivity", {
     title: "Log a customer contact",
     description:
       "Adds an entry to a customer's contact log: a call, visit, email or meeting that has " +
@@ -141,22 +126,16 @@ export const CUSTOMER_TOOLS: ReadonlyArray<McpTool> = [
       "contactId who they spoke to (from listContacts), outcomeCode a code from " +
       "listReferenceCodes (kind outcome), notes what was said. followUp also adds a CRM task " +
       "for the next step (type code, due date, notes), assigned to the signed-in person unless " +
-      "assignedTo says otherwise. An entry can't be edited or deleted afterwards." +
-      CONFIRM,
+      "assignedTo says otherwise. An entry can't be edited or deleted afterwards.",
     defaults: ({ today }) => ({ occurredOn: today }),
-    destructive: false,
-    idempotent: false,
   }),
-  writeTool("createContact", {
+  addTool("createContact", {
     title: "Add a contact",
     description:
       "Adds a person to a customer (customerCode): surname is required; forename, job title, " +
       "phone, mobile, email and notes are optional. excludeFromMailshots true leaves them out " +
       "of marketing. getsInvoices, getsAcknowledgements, getsPickupNotices and getsPriceLetters true make them " +
-      "who staff are offered when they email that document. Check listContacts first, so nobody is added twice." +
-      CONFIRM,
-    destructive: false,
-    idempotent: false,
+      "who staff are offered when they email that document. Check listContacts first, so nobody is added twice.",
   }),
   writeTool("updateContact", {
     title: "Change a contact",
@@ -164,12 +143,9 @@ export const CUSTOMER_TOOLS: ReadonlyArray<McpTool> = [
       "Changes a customer's contact by its id (from listContacts): name, job title, phone, " +
       "mobile, email, notes, mailshot setting, or which documents they are offered " +
       "(getsInvoices, getsAcknowledgements, getsPickupNotices, getsPriceLetters). Only the fields given change, each replacing " +
-      "what was there; an empty string clears one (not the surname)." +
-      CONFIRM,
-    destructive: true,
-    idempotent: true,
+      "what was there; an empty string clears one (not the surname).",
   }),
-  writeTool("createCustomer", {
+  addTool("createCustomer", {
     title: "Add a customer or prospect",
     description:
       "Opens an account. code is new, up to 10 capital letters and digits, and hard to change " +
@@ -179,10 +155,7 @@ export const CUSTOMER_TOOLS: ReadonlyArray<McpTool> = [
       "email. shipTo adds a delivery address when goods go elsewhere, buyer the first contact. " +
       "repCode, taxCode, deliveryCode and other codes are from listReferenceCodes. Search " +
       "listCustomers by name first, so no account is opened twice. Leave credit limit, credit " +
-      "status and terms out unless the person gives them." +
-      CONFIRM,
-    destructive: false,
-    idempotent: false,
+      "status and terms out unless the person gives them.",
   }),
   writeTool("updateCustomer", {
     title: "Change a customer",
@@ -192,29 +165,20 @@ export const CUSTOMER_TOOLS: ReadonlyArray<McpTool> = [
       "fields given change, each replacing all that was there: to add to notes, read them with " +
       "getCustomer and send them back with the addition. null clears a code. moveFollowUps, " +
       "with a new repCode, gives the new rep the account's open follow-ups. creditStatus stops " +
-      "or frees every order of theirs: change it only when asked in so many words." +
-      CONFIRM,
-    destructive: true,
-    idempotent: true,
+      "or frees every order of theirs: change it only when asked in so many words.",
   }),
-  writeTool("createDeliveryAddress", {
+  addTool("createDeliveryAddress", {
     title: "Add a delivery address",
     description:
       "Adds a delivery address to a customer (customerCode), with the next free number: name (the " +
       "site or who receives it), addressLines, city, region (two letters: AB, WA), postcode, phone, contactName and " +
       "contactEmail. isDefault true makes it where new orders go, instead of the present one. " +
-      "taxCode overrides the account's for goods sent there. Check listDeliveryAddresses first." +
-      CONFIRM,
-    destructive: false,
-    idempotent: false,
+      "taxCode overrides the account's for goods sent there. Check listDeliveryAddresses first.",
   }),
   writeTool("updateDeliveryAddress", {
     title: "Change a delivery address",
     description:
       "Changes a delivery address by its id (from listDeliveryAddresses); only the fields given " +
-      "change. active false retires it. Orders already going there show the new address." +
-      CONFIRM,
-    destructive: true,
-    idempotent: true,
+      "change. active false retires it. Orders already going there show the new address.",
   }),
 ];

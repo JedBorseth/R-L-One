@@ -1,5 +1,4 @@
 import { businessDate, CALLER_HEADER, STAFF_USER_HEADER, type StaffUser } from "@rl-one/domain";
-import * as Cause from "effect/Cause";
 import * as Effect from "effect/Effect";
 import * as Exit from "effect/Exit";
 import * as Option from "effect/Option";
@@ -8,7 +7,7 @@ import { WRITE_SCOPE } from "../auth-options.ts";
 import { type BackendFetch, callBackend } from "./backend.ts";
 import { FILE_LINK_PATH, signFileLink } from "./file-links.ts";
 import { MCP_INSTRUCTIONS } from "./instructions.ts";
-import { describeFailure, jsonResult, text } from "./result.ts";
+import { callFailed, jsonResult, text } from "./result.ts";
 import {
   inputSchema,
   isOfferedTo,
@@ -166,9 +165,8 @@ const runRpcTool = (
       saidYesTo,
     );
     if (Exit.isFailure(exit)) {
-      const error = Cause.findErrorOption(exit.cause);
-      if (Option.isNone(error)) yield* Effect.logError("MCP tool call died", exit.cause);
-      return text(describeFailure(Option.getOrUndefined(error)), true);
+      if (!Exit.hasFails(exit)) yield* Effect.logError("MCP tool call died", exit.cause);
+      return callFailed(exit.cause);
     }
     const whole = yield* Schema.encodeUnknownEffect(successSchema)(exit.value).pipe(Effect.orDie);
     return jsonResult(tool.trim ? tool.trim(whole as never) : whole);

@@ -1,5 +1,5 @@
 import { MAX_RESULT_CHARS } from "../result.ts";
-import { type McpTool, PAGE, readTool } from "../tool.ts";
+import { type McpTool, readTool } from "../tool.ts";
 
 /**
  * Rows in each of the brief's lists unless Claude asks for more. The brief has nine lists, and
@@ -155,7 +155,6 @@ export const OVERVIEW_TOOLS: ReadonlyArray<McpTool> = [
       "changes pass nextBefore as before. Needs the permission that opens the record. What " +
       "Setup screens, the delivery board, week crews and daily tasks set is no one record's: read " +
       "its changes with listAreaHistory (findActions).",
-    defaults: { limit: PAGE },
   }),
   readTool("listComments", {
     title: "Read a record's comments",
