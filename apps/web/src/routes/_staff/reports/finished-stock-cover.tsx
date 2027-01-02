@@ -121,7 +121,7 @@ function FinishedStockCoverPage() {
               {
                 header: "",
                 value: () => null,
-                cell: (l) =>
+                cell: (l: FinishedCoverLine) =>
                   l.suggestedQty > 0 ? (
                     <Button
                       size="sm"
