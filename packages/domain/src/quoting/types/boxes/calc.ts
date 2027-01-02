@@ -23,6 +23,7 @@ import {
 } from "../../common.ts";
 import { largestSheet, sheetTooBig } from "../../machine-rates.ts";
 import { dieNotSaid, oneTimeAmountText, oneTimeCharge } from "../../one-time.ts";
+import { blankFitsSheet, sheetTooSmallText } from "../../over-layout.ts";
 import type { PalletFacts } from "../../pallet.ts";
 import type {
   Alternative,
@@ -579,8 +580,27 @@ export const calcBoxes = (
     warnings.push("Enter the sheet size to order: costing uses the blank until you do.");
   }
   const die = g.layout?.die;
+  const onStock = cutFromStock(inp);
+  const sheet = { w: oline.sheetW, l: oline.sheetL };
+  // A sheet laid out for a die is made to the die, or its own warning says it is too small.
+  const tooSmall = onStock
+    ? osqft > 0 && g.sqftBlank > 0 && blanksUp(blank, sheet.w, sheet.l) === 0
+    : custom && !die && !blankFitsSheet(blank, sheet, st.padSheet);
+  // A chosen stock sheet that none come off leaves the sheet to order as it was before. A custom one
+  // is then cut to the piece itself.
+  const { piece, stock: from } = g.layout ?? {};
+  const noneOut =
+    inp.padSheet.mode === "stock" &&
+    !die &&
+    g.layout?.up === 0 &&
+    piece &&
+    from &&
+    piece.w * piece.l * from.sheetW * from.sheetL > 0;
   // A typed finished size is a die whose pieces nest, so they need less than side by side.
-  if (custom && osqft > 0 && !die?.typed && sqftBox / blanks + 1e-9 < g.sqftBlank) {
+  if (noneOut) {
+    warnings.push(sheetTooSmallText(piece, { w: from.sheetW, l: from.sheetL }, true));
+  } else if (tooSmall) warnings.push(sheetTooSmallText(blank, sheet, onStock));
+  else if (custom && osqft > 0 && !die?.typed && sqftBox / blanks + 1e-9 < g.sqftBlank) {
     warnings.push(
       `The ordered sheet ÷ number up (${fixed(sqftBox / blanks, 2)} sq ft) is smaller than the blank (${fixed(g.sqftBlank, 2)} sq ft): check the sheet size and number up.`,
     );
@@ -601,17 +621,6 @@ export const calcBoxes = (
       bare
         ? `The stock sheet leaves less trim than the ${trimText(asked)} asked for: ${trimText(die ?? asked)} on a ${sizeText(oline.sheetW, oline.sheetL)} sheet.`
         : `The die (${sizeText(asked.finishedW, asked.finishedL)} finished size) doesn't fit on the ${sizeText(oline.sheetW, oline.sheetL)} stock sheet: cut fewer out or choose another sheet.`,
-    );
-  }
-  const onStock = cutFromStock(inp);
-  if (
-    onStock &&
-    osqft > 0 &&
-    g.sqftBlank > 0 &&
-    blanksUp(blank, oline.sheetW, oline.sheetL) === 0
-  ) {
-    warnings.push(
-      `The blank (${inchesText(blank.w)} × ${inchesText(blank.l)}) doesn't fit on the ${inchesText(oline.sheetW)} × ${inchesText(oline.sheetL)} stock sheet: choose another sheet.`,
     );
   }
   const actualSqft = g.actualSqft;

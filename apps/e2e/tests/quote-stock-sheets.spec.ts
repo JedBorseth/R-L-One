@@ -240,6 +240,9 @@ test("custom quotes: a board line is cut from a stock sheet", async ({ page, req
     quoteNo: quote.quoteNo,
     inputs: {
       ...(await quoteInputs(request, quote.quoteNo)),
+      style: "RSC",
+      dims: { L: 12, W: 10, D: 8 },
+      blank: { w: 18.375, l: 45.75 },
       board: [
         {
           desc: "Box",
@@ -259,10 +262,13 @@ test("custom quotes: a board line is cut from a stock sheet", async ({ page, req
   await page.getByRole("button", { name: "Choose from stock…" }).click();
   const dialog = page.getByRole("dialog", { name: "Choose a stock sheet" });
   await expect(sheetIn(dialog, sheet)).toContainText("60 on hand");
+  // Turned it would give 5, with the flutes round the box.
+  await expect(sheetIn(dialog, sheet)).toContainText("4 up");
   await dialog.getByRole("button", { name: "Use 48 × 96" }).click();
   await expect(dialog).toHaveCount(0);
   await expect(page.getByLabel("Sheet width")).toHaveValue("48");
   await expect(page.getByLabel("Sheet length")).toHaveValue("96");
+  await expect(page.getByLabel("Outs / sheet")).toHaveValue("4");
 });
 
 test("corrugated partitions: long and short pieces, and Use sets the stock sheet", async ({

@@ -267,7 +267,7 @@ describe("the quote types", () => {
       const { result, inputs } = runQuote("custom", raw, ctx);
       return QUOTE_ENGINES.custom.toSpec(inputs as never, result.columns[0]!, ctx);
     };
-    const used = stockSheetOnLine(line, { sheetW: 48, sheetL: 96 }, null);
+    const used = stockSheetOnLine(line, { sheetW: 48, sheetL: 96 }, null, true);
     expect(specOf(used).stockSheet).toEqual({ w: 48, l: 96 });
     expect(specOf({ ...line, sheetW: 48, sheetL: 96 }).stockSheet).toBeUndefined();
   });

@@ -361,6 +361,39 @@ layer(testLayer(RpcHandlers), { timeout: 60_000 })("a number that is probably a 
     }),
   );
 
+  it.effect("asks at convert about a sheet the blank doesn't fit on, of any type", () =>
+    Effect.gen(function* () {
+      const { client, customerCode } = yield* setup;
+      const { quoteNo, inputs } = yield* client
+        .createQuote({ quoteType: "slotted", customerCode })
+        .pipe(signedIn);
+      const save = (sheetW: number, sheetL: number) =>
+        client
+          .saveQuote({
+            quoteNo,
+            inputs: {
+              ...(inputs as Record<string, unknown>),
+              L: 20,
+              W: 15,
+              D: 12,
+              msfOverride: 100,
+              orderSheets: [{ auto: false, sheetW, sheetL, up: 1, oversPct: null }],
+              columns: { mode: "qty", values: [1000] },
+            },
+          })
+          .pipe(signedIn);
+      yield* save(27.375, 71.75);
+      const convert = client.convertQuote({ quoteNo });
+      expect(yield* question(convert)).toContain("doesn't fit on the 27.375 × 71.75 sheet");
+      // On one it fits it isn't asked, and goes on to the next thing: no ZZ board matches it.
+      yield* save(28, 73);
+      expect(yield* convert.pipe(signedIn, Effect.flip)).toMatchObject({
+        _tag: "ValidationFailed",
+        message: expect.stringContaining("Pick the board to buy"),
+      });
+    }),
+  );
+
   it.effect("asks at convert only about the quantity being made", () =>
     Effect.gen(function* () {
       const { client, customerCode } = yield* setup;

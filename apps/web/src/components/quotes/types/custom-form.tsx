@@ -15,6 +15,7 @@ import {
   type CustomTooling,
   type CustomWorkCentre,
   customBlankNow,
+  customBlankTurns,
   customDieCut,
   customDieLayout,
   customFluteListed,
@@ -463,6 +464,7 @@ function BoardSection({
           i={i}
           line={ln}
           blank={i === 0 ? inputs.blank : null}
+          turns={customBlankTurns(inputs)}
           die={i === 0 ? die : null}
           ctx={ctx}
           top={top}
@@ -497,6 +499,7 @@ function BoardLineRow({
   i,
   line,
   blank,
+  turns,
   die,
   ctx,
   top,
@@ -509,6 +512,8 @@ function BoardLineRow({
   readonly line: CustomBoardLine;
   /** The quote's blank, cut from its first line; null when the line has none. */
   readonly blank: CustomInputs["blank"];
+  /** That blank may lie either way round on a sheet. */
+  readonly turns: boolean;
   /** The die that sets its sheet size and outs; null when they are typed. */
   readonly die: DieSheetLayout | null;
   readonly ctx: QuoteFormProps["ctx"];
@@ -521,9 +526,8 @@ function BoardLineRow({
 }) {
   const over = useOverLayout();
   const [choosing, setChoosing] = useState(false);
-  const pieces = blank
-    ? [{ ...blank, trimW: line.dieSheet?.trimW ?? 0, trimL: line.dieSheet?.trimL ?? 0 }]
-    : [];
+  const trim = turns ? line.dieSheet : undefined;
+  const pieces = blank ? [{ ...blank, trimW: trim?.trimW ?? 0, trimL: trim?.trimL ?? 0 }] : [];
   const v = top?.values ?? {};
   const k = `board.${i}.`;
   const source = v[`${k}source`] as CustomCostSource | undefined;
@@ -622,10 +626,10 @@ function BoardLineRow({
           onOpenChange={setChoosing}
           board={line.board}
           pieces={pieces}
-          rotate
+          rotate={turns}
           what={die ? "Die" : "Blank"}
           readOnly={readOnly}
-          onUse={(sheet) => onChange(stockSheetOnLine(line, sheet, blank))}
+          onUse={(sheet) => onChange(stockSheetOnLine(line, sheet, blank, turns))}
         />
       )}
       {line.board && (
@@ -645,8 +649,8 @@ function BoardLineRow({
           readOnly={readOnly}
           hex={{
             pieces,
-            rotate: true,
-            onUse: (sheet) => onChange(stockSheetOnLine(line, sheet, blank)),
+            rotate: turns,
+            onUse: (sheet) => onChange(stockSheetOnLine(line, sheet, blank, turns)),
           }}
         />
       )}

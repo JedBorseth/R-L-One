@@ -778,6 +778,20 @@ export const partitionOverLayout = (
   });
 };
 
+/** Whether not one comes off a line's sheet, its size typed by hand. */
+const noneOnTyped = (
+  {
+    I,
+    R,
+    g,
+  }: { readonly I: PartitionInputs; readonly R: PartitionRates; readonly g: PartitionGeometry },
+  line: SheetLine,
+): boolean => {
+  if (!I.orderSheets.some((o) => o.key === line.key && !o.auto)) return false;
+  const part = line.key === PARTITION_SET_KEY ? null : g.parts.find((p) => p.key === line.key);
+  return part !== undefined && partitionMost(I, R, g, line, part, false) === 0;
+};
+
 const sizeText = (w: number, l: number) => (w > 0 && l > 0 ? `${inText(w)} × ${inText(l)}` : "—");
 const upText = (u: number) =>
   `${Math.abs(u - Math.round(u)) < 1e-9 ? String(Math.round(u)) : String(Math.round(u * 100) / 100)} up`;
@@ -1423,7 +1437,7 @@ const calcFull = (I: PartitionInputs, ctx: QuotingContext, nested: boolean): Ful
         ? "off the roll — check the roll width and longest sheet"
         : `on the ${inText(I.sheet.stockW)} × ${inText(I.sheet.stockL)} sheet — enter a larger stock sheet`;
     warnings.push(
-      typedSets > 0
+      typedSets > 1
         ? `${intText(typedSets)} whole partitions don’t fit ${where}, or type fewer a sheet.`
         : `A whole partition (${g.long} long and ${g.short} short pieces ${inText(g.H)} high) doesn’t fit ${where}.`,
     );
@@ -1445,6 +1459,10 @@ const calcFull = (I: PartitionInputs, ctx: QuotingContext, nested: boolean): Ful
   if (C.fromSheets || (C.sheetsUsed && g.mode === "manual")) {
     for (const l of lines) {
       if (!(l.sheetW * l.sheetL > 0)) warnings.push(`${l.label}: enter the sheet size to order.`);
+      else if (l.up <= 1 && noneOnTyped(C, l))
+        warnings.push(
+          `${l.label}: ${l.key === PARTITION_SET_KEY ? "a whole partition" : "the piece"} doesn’t fit on the ${sizeText(l.sheetW, l.sheetL)} sheet: choose another sheet.`,
+        );
       else if (num(l.pieceSqft) * l.up > (l.sheetW * l.sheetL) / 144 + 1e-9) {
         warnings.push(
           `${l.label}: ${l.up} up of a ${(num(l.pieceSqft) * 144).toFixed(1)} sq in piece does not fit on a ${sizeText(l.sheetW, l.sheetL)} sheet — check the number up.`,

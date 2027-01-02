@@ -9,17 +9,20 @@ import {
 } from "./one-time.ts";
 import { MAX_PRICE_EXTRAS, PRICE_EXTRA_LABEL_MAX } from "./price-extras.ts";
 import { HAND_HOLES_EXTRA, withExtraTick } from "./rate-extras.ts";
+import { blankInUse, blanksUp } from "./types/boxes/geometry.ts";
 import {
   BOX_STYLES,
+  type BoxStyleId,
   boxDefaults,
   boxesRatesOf,
   DIE_CUTTERS,
   type DieCutter,
   type FlapStyle,
+  normalizeBoxes,
   strippedByHand,
 } from "./types/boxes.ts";
 import type { CustomBoardLine, CustomInputs, CustomOp, CustomWorkCentre } from "./types/custom.ts";
-import { customDieLayout, customRatesInUse } from "./types/custom.ts";
+import { customDieLayout, customRatesInUse, customSheetIsBlank } from "./types/custom.ts";
 import { boxMachineOfCentre } from "./types/custom-centres.ts";
 import type { BaseInputs, OneTimeInput, PriceExtra, QuotingContext } from "./types.ts";
 
@@ -117,19 +120,66 @@ const msfOf = (ln: CustomBoardLine, lost: Array<string>, check: Array<string>): 
   return num(ln.msfOverride) > 0 ? num(ln.msfOverride) : null;
 };
 
-/** The sheet the first board line is cut from, as the new type keeps it. */
+/**
+ * The number out a kept sheet has on a box type, whose blank is a little other than the Custom one
+ * and never turns: as many as a stock sheet gives, or the number typed when the sheet gives that.
+ */
+const upOnBox = (
+  to: BoxStyleId,
+  ln: CustomBoardLine,
+  up: number,
+  raw: BaseInputs & Record<string, unknown>,
+  ctx: QuotingContext,
+  check: Array<string>,
+): number => {
+  const R = boxesRatesOf(ctx);
+  const box = normalizeBoxes(to, raw, R, ctx);
+  // The size is asked for when one is missing.
+  if (!(box.L > 0 && box.W > 0 && box.D > 0)) return up;
+  const gives = blanksUp(blankInUse(box, R), ln.sheetW, ln.sheetL);
+  const size = dimsText(ln.sheetW, ln.sheetL);
+  if (gives === 0) {
+    check.push(`The new type's blank doesn't fit on the ${size} sheet: choose another sheet.`);
+    return up;
+  }
+  const now = ln.stock ? gives : Math.min(up, gives);
+  if (now !== up) {
+    check.push(`The ${size} sheet is now ${intText(now)} out, not ${intText(up)}.`);
+  }
+  return now;
+};
+
+/** The sheet the first board line is cut from, as the new type keeps it; `raw` is the rest of it. */
 const sheetPart = (
   to: QuoteMoveType,
   I: CustomInputs,
   ln: CustomBoardLine | undefined,
   sizes: Sizes,
+  raw: BaseInputs & Record<string, unknown>,
   ctx: QuotingContext,
+  check: Array<string>,
 ): Readonly<Record<string, unknown>> => {
   if (!ln || !(ln.sheetW > 0 && ln.sheetL > 0)) return {};
+  // These work out a blank of their own, which a sheet made to the Custom one may be too small for.
+  const ownBlank = !BOX_STYLES[to].padSheet || sizes.dcShape === "rotray";
+  if (ownBlank && ln === I.board[0] && customSheetIsBlank(I)) {
+    check.push(
+      `The sheet was only the blank's size, ${dimsText(ln.sheetW, ln.sheetL)}: it is now the size the new type works out.`,
+    );
+    return {};
+  }
   const up = Math.max(1, Math.round(ln.outs) || 1);
   const sheet = { auto: false, sheetW: ln.sheetW, sheetL: ln.sheetL, up };
   if (!BOX_STYLES[to].padSheet) {
-    return { orderSheets: [{ ...sheet, ...(ln.stock ? { stock: true } : {}) }] };
+    return {
+      orderSheets: [
+        {
+          ...sheet,
+          up: upOnBox(to, ln, up, raw, ctx, check),
+          ...(ln.stock ? { stock: true } : {}),
+        },
+      ],
+    };
   }
   // The number out, finished size and trim, for flat work cut on the quote's own blank.
   const die = sizes.dcShape === "flat" && ln === I.board[0] ? customDieLayout(I) : null;
@@ -474,7 +524,6 @@ export const moveCustomQuote = (
     ...(to === "slotted" ? { flaps } : {}),
     board: picked,
     msfOverride,
-    ...sheetPart(to, I, first, sizes, ctx),
     machines,
     ...(prints ? { print: { colours: print.inks.length, inks: print.inks } } : {}),
     ...(to === "diecut" ? { dcMachine, dcPrinted, die: die ?? { cost: 0, number: "" } } : {}),
@@ -484,7 +533,7 @@ export const moveCustomQuote = (
   };
   // Each type keeps its ticked extras in its own place.
   const ticks = new Set([...(rateExtras ?? []), ...(handHoles ? [HAND_HOLES_EXTRA] : [])]);
-  let inputs = raw;
+  let inputs: typeof raw = { ...raw, ...sheetPart(to, I, first, sizes, raw, ctx, check) };
   for (const key of ticks) inputs = withExtraTick(to, inputs, key, true);
   if (
     ticks.has(HAND_HOLES_EXTRA) &&
