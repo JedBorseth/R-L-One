@@ -18,49 +18,38 @@ import {
   type Role,
   type SetFloorProblemRecipientsInput,
 } from "@rl-one/domain";
+import * as Arr from "effect/Array";
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as Schema from "effect/Schema";
 import * as SqlClient from "effect/sql/SqlClient";
+import type * as Statement from "effect/sql/Statement";
 import { excerptOf, NotificationRepo } from "../notifications/NotificationRepo.ts";
 import { canOpen, staffWhere } from "../notifications/recipients.ts";
 import { BOARD_KINDS } from "../production/rows.ts";
 import { actorId } from "../shared/Actor.ts";
 import { invalidState, notFound } from "../shared/refusals.ts";
 import { atomic, rowsAs, rowsOf } from "../shared/rows.ts";
+import { oneOr } from "../shared/sqlParts.ts";
 import { FloorRepo } from "./FloorRepo.ts";
+import { machineSwitch, nameOf, sentFromColumns, sentFromJoins } from "./machineSwitch.ts";
 
-const name = (alias: string) => `coalesce(nullif(${alias}.name, ''), ${alias}.email)`;
-
-/** Select list for a problem `f` as a `FloorProblem`. */
 const PROBLEM_SQL = `
   SELECT f.id, f.problem_type AS type, f.status, f.stopped,
-         f.machine_code AS "machineCode", m.description AS "machineDescription",
-         o.machine_code AS "stepMachineCode", f.job_operation_id AS "operationId",
-         f.wo_no AS "woNo", c.name AS "customerName", p.part_no AS "partNo",
-         CASE WHEN w.wo_no IS NOT NULL THEN
-           coalesce(nullif(l.description, ''), nullif(p.description, ''), v.description, '')
-         END AS description,
+         ${sentFromColumns("f")},
          f.operator_code AS "operatorCode",
          CASE WHEN f.operator_code IS NOT NULL THEN
            coalesce(nullif(op.description, ''), f.operator_code)
          END AS "operatorName",
          f.supplier_code AS "supplierCode", su.name AS "supplierName", f.po_no AS "poNo",
          f.tooling_number AS "toolingNumber", f.note, f.attachment_id AS "attachmentId",
-         coalesce(${name("ru")}, '') AS "reportedByName", f.reported_at AS "reportedAt",
-         ${name("seu")} AS "seenByName", f.seen_at AS "seenAt",
-         ${name("fu")} AS "fixedByName", f.fixed_at AS "fixedAt",
-         f.reply, ${name("rpu")} AS "repliedByName", f.alerted
+         coalesce(${nameOf("ru")}, '') AS "reportedByName", f.reported_at AS "reportedAt",
+         ${nameOf("seu")} AS "seenByName", f.seen_at AS "seenAt",
+         ${nameOf("fu")} AS "fixedByName", f.fixed_at AS "fixedAt",
+         f.reply, ${nameOf("rpu")} AS "repliedByName", f.alerted
   FROM floor_problems f
-  JOIN machines m ON m.code = f.machine_code
-  LEFT JOIN job_operations o ON o.id = f.job_operation_id
-  LEFT JOIN works_orders w ON w.wo_no = f.wo_no
-  LEFT JOIN parts p ON p.id = w.part_id
-  LEFT JOIN LATERAL job_design(p.spec_version_id, w.kept_design) v ON true
-  LEFT JOIN sales_order_lines l ON l.id = job_line_id(w.sales_order_line_id, w.split_from_wo_no)
-  LEFT JOIN sales_orders so ON so.order_no = l.order_no
-  LEFT JOIN customers c ON c.code = coalesce(so.customer_code, p.customer_code)
+  ${sentFromJoins("f")}
   LEFT JOIN reference_codes op ON op.kind = 'operator' AND op.code = f.operator_code
   LEFT JOIN suppliers su ON su.code = f.supplier_code
   LEFT JOIN auth_user ru ON ru.id = f.reported_by
@@ -68,14 +57,9 @@ const PROBLEM_SQL = `
   LEFT JOIN auth_user fu ON fu.id = f.fixed_by
   LEFT JOIN auth_user rpu ON rpu.id = f.replied_by`;
 
-/** Steps that are not a machine: issuing material and booking to stock. */
-const NOT_MACHINES = "('ISM', 'BTS')";
-
-/** How long the office list keeps fixed problems. */
 const FIXED_DAYS = 30;
 
 const readProblems = rowsAs(FloorProblem);
-const readMachines = rowsAs(FloorProblemMachine);
 const readRecipientRows = rowsOf({
   type: Schema.String,
   email: Schema.NullOr(Schema.String),
@@ -93,23 +77,24 @@ const readStep = rowsOf({
   poNo: Schema.NullOr(Schema.Int),
   supplierCode: Schema.NullOr(Schema.String),
 });
-const readState = rowsOf({ id: Schema.Int, status: Schema.String });
-const readUsers = rowsOf({ id: Schema.String, email: Schema.String });
 
 const isRole = (role: string): role is Role => (ROLES as ReadonlyArray<string>).includes(role);
 
-/**
- * Problems reported from the shop floor tablets (domain FloorProblem.ts): operators report from
- * the machine's tablet, the people set for each kind are alerted on the bell, the office answers
- * Seen or Fixed with a short reply, and managers turn it on line by line.
- */
+/** Problems reported from the shop floor tablets (domain FloorProblem.ts). */
 export class FloorProblems extends Context.Service<FloorProblems>()("rl-one/floor/FloorProblems", {
   make: Effect.gen(function* () {
     const sql = yield* SqlClient.SqlClient;
     const floor = yield* FloorRepo;
     const notifications = yield* NotificationRepo;
 
-    const problems = (where: ReturnType<typeof sql.and>, order: string) =>
+    const { isOn, machines, setOn } = machineSwitch(
+      sql,
+      floor,
+      "floor_problem_machines",
+      FloorProblemMachine,
+    );
+
+    const problems = (where: Statement.Fragment, order: string) =>
       sql`
           ${sql.literal(PROBLEM_SQL)}
           WHERE ${where}
@@ -117,17 +102,8 @@ export class FloorProblems extends Context.Service<FloorProblems>()("rl-one/floo
           LIMIT 500
         `.pipe(readProblems);
 
-    const one = Effect.fn("FloorProblems.one")(function* (id: number) {
-      const [row] = yield* problems(sql.and([sql`f.id = ${id}`]), "f.id");
-      if (!row) return yield* notFound("FloorProblem", id);
-      return row;
-    });
-
-    const isOn = (code: string) =>
-      sql`SELECT 1 AS one FROM floor_problem_machines WHERE machine_code = ${code}`.pipe(
-        Effect.map((rows) => rows.length > 0),
-        Effect.orDie,
-      );
+    const one = (id: number) =>
+      problems(sql`f.id = ${id}`, "f.id").pipe(oneOr(notFound("FloorProblem", id)));
 
     const forMachine = Effect.fn("FloorProblems.forMachine")(function* (machineCode: string) {
       const line = yield* floor.line(machineCode);
@@ -136,11 +112,9 @@ export class FloorProblems extends Context.Service<FloorProblems>()("rl-one/floo
         [
           isOn(line.code),
           problems(
-            sql.and([
-              sql`f.machine_code = ${line.code}`,
-              sql`(f.status <> 'fixed'
+            sql`f.machine_code = ${line.code}
+                AND (f.status <> 'fixed'
                      OR (f.fixed_at AT TIME ZONE ${BUSINESS_TIME_ZONE})::date = ${today}::date)`,
-            ]),
             "f.reported_at DESC, f.id DESC",
           ),
         ],
@@ -150,10 +124,9 @@ export class FloorProblems extends Context.Service<FloorProblems>()("rl-one/floo
     });
 
     /**
-     * Who a kind of problem alerts: the people set for it and everyone holding a role set for
-     * it, or whoever runs the plant (Admin, Manager and Production) when nobody is; never a disabled account or someone who can't open
-     * jobs. Whoever reported it is told too if they are set for it: a tablet's account is
-     * rarely set, and someone trying it out sees that it works.
+     * Whom a kind of problem alerts: whoever runs the plant when nobody is set for it. Whoever
+     * reported it is told too if they are set for it: a tablet's account rarely is, and someone
+     * trying it out sees that it works.
      */
     const recipientsOf = (type: FloorProblemType) =>
       Effect.gen(function* () {
@@ -181,7 +154,7 @@ export class FloorProblems extends Context.Service<FloorProblems>()("rl-one/floo
       if (!(yield* isOn(line.code))) {
         return yield* refuse(`${line.code} does not take problem reports yet`);
       }
-      const [step] = yield* sql`
+      const step = yield* sql`
           SELECT o.id AS "operationId", o.wo_no AS "woNo", o.machine_code AS "machineCode",
                  (SELECT t.id FROM tooling t
                   WHERE t.kind = 'die' AND t.condition <> 'retired' AND coalesce(v.die_cut, false)
@@ -212,10 +185,7 @@ export class FloorProblems extends Context.Service<FloorProblems>()("rl-one/floo
             LIMIT 1
           ) bp ON true
           WHERE o.id = ${input.operationId}
-        `.pipe(readStep);
-      if (!step) {
-        return yield* notFound("JobOperation", input.operationId);
-      }
+        `.pipe(readStep, oneOr(notFound("JobOperation", input.operationId)));
       if (!line.machines.some((m) => m.code === step.machineCode)) {
         return yield* refuse(`job ${step.woNo} does not run on ${line.code}`);
       }
@@ -287,23 +257,14 @@ export class FloorProblems extends Context.Service<FloorProblems>()("rl-one/floo
 
     const list = Effect.fn("FloorProblems.list")(function* (input: ListFloorProblemsInput) {
       if (input.woNo !== undefined) {
-        return yield* problems(
-          sql.and([sql`f.wo_no = ${input.woNo}`]),
-          "f.reported_at DESC, f.id DESC",
-        );
+        return yield* problems(sql`f.wo_no = ${input.woNo}`, "f.reported_at DESC, f.id DESC");
       }
-      return input.show === "fixed"
-        ? yield* problems(
-            sql.and([
-              sql`f.status = 'fixed'`,
-              sql`f.fixed_at > now() - make_interval(days => ${FIXED_DAYS})`,
-            ]),
+      return yield* input.show === "fixed"
+        ? problems(
+            sql`f.status = 'fixed' AND f.fixed_at > now() - make_interval(days => ${FIXED_DAYS})`,
             "f.fixed_at DESC, f.id DESC",
           )
-        : yield* problems(
-            sql.and([sql`f.status <> 'fixed'`]),
-            "f.stopped DESC, f.reported_at, f.id",
-          );
+        : problems(sql`f.status <> 'fixed'`, "f.stopped DESC, f.reported_at, f.id");
     });
 
     const answer = Effect.fn("FloorProblems.answer")(function* (input: AnswerFloorProblemInput) {
@@ -311,11 +272,10 @@ export class FloorProblems extends Context.Service<FloorProblems>()("rl-one/floo
       const id = input.problemId;
       const reply = input.reply?.trim() ?? "";
       yield* Effect.gen(function* () {
-        const [row] = yield* sql`
-            SELECT id, status FROM floor_problems WHERE id = ${id} FOR UPDATE
-          `.pipe(readState);
-        if (!row) return yield* notFound("FloorProblem", id);
-        if (row.status === "fixed") {
+        const { status } = yield* sql<{ status: string }>`
+            SELECT status FROM floor_problems WHERE id = ${id} FOR UPDATE
+          `.pipe(oneOr(notFound("FloorProblem", id)));
+        if (status === "fixed") {
           return yield* invalidState("FloorProblem", id, "the problem is already fixed");
         }
         yield* sql`
@@ -333,21 +293,11 @@ export class FloorProblems extends Context.Service<FloorProblems>()("rl-one/floo
     });
 
     const settings = Effect.gen(function* () {
-      const [machines, rows] = yield* Effect.all(
+      const [lines, rows] = yield* Effect.all(
         [
+          machines,
           sql`
-              SELECT m.code AS "machineCode", m.description,
-                     fm.machine_code IS NOT NULL AS "on",
-                     fm.turned_on_at AS "turnedOnAt", ${sql.literal(name("u"))} AS "turnedOnByName"
-              FROM machines m
-              LEFT JOIN floor_problem_machines fm ON fm.machine_code = m.code
-              LEFT JOIN auth_user u ON u.id = fm.turned_on_by
-              WHERE m.active AND m.code = coalesce(m.planning_resource_code, m.code)
-                AND m.code NOT IN ${sql.literal(NOT_MACHINES)}
-              ORDER BY m.planning_seq NULLS LAST, m.code
-            `.pipe(readMachines),
-          sql`
-              SELECT fr.problem_type AS type, u.email, ${sql.literal(name("u"))} AS name, fr.role
+              SELECT fr.problem_type AS type, u.email, ${sql.literal(nameOf("u"))} AS name, fr.role
               FROM floor_problem_recipients fr
               LEFT JOIN auth_user u ON u.id = fr.user_id
               ORDER BY coalesce(nullif(u.name, ''), u.email), fr.role
@@ -356,7 +306,7 @@ export class FloorProblems extends Context.Service<FloorProblems>()("rl-one/floo
         { concurrency: "unbounded" },
       );
       return new FloorProblemSettings({
-        machines,
+        machines: lines,
         recipients: FLOOR_PROBLEM_TYPES.map((type) => {
           const mine = rows.filter((r) => r.type === type);
           return new FloorProblemRecipients({
@@ -372,21 +322,6 @@ export class FloorProblems extends Context.Service<FloorProblems>()("rl-one/floo
       });
     }).pipe(Effect.withSpan("FloorProblems.settings"));
 
-    const setOn = Effect.fn("FloorProblems.setOn")(function* (machineCode: string, on: boolean) {
-      const line = yield* floor.line(machineCode);
-      const userId = yield* actorId;
-      yield* (
-        on
-          ? sql`
-                INSERT INTO floor_problem_machines (machine_code, turned_on_by)
-                VALUES (${line.code}, ${userId})
-                ON CONFLICT (machine_code) DO NOTHING
-              `
-          : sql`DELETE FROM floor_problem_machines WHERE machine_code = ${line.code}`
-      ).pipe(Effect.orDie);
-      return yield* settings;
-    });
-
     const setRecipients = Effect.fn("FloorProblems.setRecipients")(function* (
       input: SetFloorProblemRecipientsInput,
     ) {
@@ -394,9 +329,9 @@ export class FloorProblems extends Context.Service<FloorProblems>()("rl-one/floo
       const users =
         emails.length === 0
           ? []
-          : yield* sql`
+          : yield* sql<{ id: string; email: string }>`
                 SELECT id, lower(email) AS email FROM auth_user WHERE lower(email) IN ${sql.in(emails)}
-              `.pipe(readUsers);
+              `.pipe(Effect.orDie);
       const missing = emails.filter((e) => !users.some((u) => u.email === e));
       if (missing.length > 0) {
         return yield* invalidState(
@@ -406,21 +341,15 @@ export class FloorProblems extends Context.Service<FloorProblems>()("rl-one/floo
         );
       }
       const roles = [...new Set(input.roles)].filter(isRole);
+      const rows = [
+        ...users.map((u) => ({ user_id: u.id, role: null })),
+        ...roles.map((role) => ({ user_id: null, role })),
+      ].map((who): Record<string, unknown> => ({ problem_type: input.type, ...who }));
       yield* Effect.gen(function* () {
         yield* sql`DELETE FROM floor_problem_recipients WHERE problem_type = ${input.type}`;
-        for (const u of users) {
-          yield* sql`
-              INSERT INTO floor_problem_recipients (problem_type, user_id)
-              VALUES (${input.type}, ${u.id})
-            `;
-        }
-        for (const role of roles) {
-          yield* sql`
-              INSERT INTO floor_problem_recipients (problem_type, role)
-              VALUES (${input.type}, ${role})
-            `;
-        }
-      }).pipe(sql.withTransaction, Effect.orDie);
+        if (Arr.isReadonlyArrayNonEmpty(rows))
+          yield* sql`INSERT INTO floor_problem_recipients ${sql.insert(rows)}`;
+      }).pipe(atomic(sql));
       return yield* settings;
     });
 
@@ -430,7 +359,8 @@ export class FloorProblems extends Context.Service<FloorProblems>()("rl-one/floo
       list,
       answer,
       settings,
-      setOn,
+      setOn: (machineCode: string, on: boolean) =>
+        setOn(machineCode, on).pipe(Effect.andThen(settings)),
       setRecipients,
     };
   }),

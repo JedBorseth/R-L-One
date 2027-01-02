@@ -28,6 +28,7 @@ import { actorId } from "../shared/Actor.ts";
 import { References } from "../shared/References.ts";
 import { invalid, invalidState, notFound } from "../shared/refusals.ts";
 import { atomic, rowsAs, rowsOf } from "../shared/rows.ts";
+import { oneOr } from "../shared/sqlParts.ts";
 import { FloorRepo } from "./FloorRepo.ts";
 import { OperatorAccounts } from "./OperatorAccounts.ts";
 
@@ -45,15 +46,11 @@ const TimerRow = Schema.Struct({
   multiOp: Schema.Boolean,
   helperCodes: Schema.Array(Schema.String),
   held: Schema.Boolean,
-  /** When the pause going on began; null when it is not paused. */
   pausedAt: Schema.NullOr(Schema.Date),
-  /** When it was first paused; null when it never was. */
   firstPausedAt: Schema.NullOr(Schema.Date),
-  /** The database's clock, which started the timer. */
   now: Schema.Date,
 });
 type TimerRow = typeof TimerRow.Type;
-const readTimerRows = rowsAs(TimerRow);
 const readTimes = rowsOf({
   id: Schema.Int,
   kind: TimerKind,
@@ -79,8 +76,8 @@ const readSteps = rowsOf({
 });
 
 /**
- * Where a clock started at `startedAt` had counted `seconds`, its pauses (oldest first) left
- * out: `stoppedAt` when it had not counted that much by then.
+ * Where a clock started at `startedAt` had counted `seconds`, its pauses (oldest first) left out:
+ * `stoppedAt` when it never did.
  */
 export const countedUntil = (
   startedAt: Date,
@@ -127,12 +124,10 @@ const hoursText = (seconds: number) => Math.round(seconds / 3600).toLocaleString
 const hoursOf = (seconds: number) => Math.round(seconds / 36) / 100;
 
 /**
- * The timers on the shop floor. Starting one writes a record; stopping it books its hours
- * (and a run's quantities) through `BookingService`, in one transaction, so a refused booking
- * leaves the timer running and nothing is lost. A timer's hours are its time less its pauses,
- * by the database's clock, with the time held on its operation by its operator's timers stopped
- * for now that day. Time held by another operator, or on another day, is booked on its own, to
- * whoever ran it and when; so is the part of a clock that ran before midnight (`clockDays`).
+ * The timers on the shop floor. Stopping one books its hours in one transaction, so a refused
+ * booking leaves it running and nothing is lost. The time its operator's other timers hold on the
+ * operation that day is booked with it; anyone else's, another day's, and the part of a clock that
+ * ran before midnight (`clockDays`) are booked on their own, to whoever ran them and when.
  */
 export class TimerService extends Context.Service<TimerService>()("rl-one/floor/TimerService", {
   make: Effect.gen(function* () {
@@ -145,8 +140,8 @@ export class TimerService extends Context.Service<TimerService>()("rl-one/floor/
     const timerState = (id: number, message: string) =>
       invalidState("ProductionTimer", id, message);
 
-    const lockTimer = Effect.fn("TimerService.lockTimer")(function* (id: number) {
-      const [row] = yield* sql`
+    const lockTimer = (id: number) =>
+      sql`
           SELECT id, machine_code AS "machineCode", job_operation_id AS "operationId", kind,
                  operator_code AS "operatorCode", downtime_reason_code AS "downtimeReasonCode",
                  started_at AS "startedAt", stopped_at AS "stoppedAt", booking_id AS "bookingId",
@@ -158,18 +153,26 @@ export class TimerService extends Context.Service<TimerService>()("rl-one/floor/
                   WHERE p.timer_id = t.id) AS "firstPausedAt",
                  clock_timestamp() AS now
           FROM production_timers t WHERE id = ${id} FOR UPDATE OF t
-        `.pipe(readTimerRows);
-      if (!row) return yield* notFound("ProductionTimer", id);
-      return row;
-    });
+        `.pipe(rowsAs(TimerRow), oneOr(notFound("ProductionTimer", id)));
+
+    const alreadyStopped = (id: number) => timerState(id, "the timer has already been stopped");
 
     const lockRunning = Effect.fn("TimerService.lockRunning")(function* (id: number) {
       const row = yield* lockTimer(id);
-      if (row.stoppedAt !== null) {
-        return yield* timerState(id, "the timer has already been stopped");
-      }
-      return row;
+      return row.stoppedAt === null ? row : yield* alreadyStopped(id);
     });
+
+    /** `change` and all it writes, then the timer as it is now. */
+    const saving = <A, E, R>(
+      change: Effect.Effect<A, E, R>,
+      timer: number | { readonly timerId: number },
+    ) =>
+      change.pipe(
+        atomic(sql),
+        Effect.andThen(
+          Effect.orDie(floor.timer(typeof timer === "number" ? timer : timer.timerId)),
+        ),
+      );
 
     const requireDowntime = (kind: TimerKind, reason: string | null | undefined) =>
       reason != null && kind !== "down"
@@ -198,19 +201,14 @@ export class TimerService extends Context.Service<TimerService>()("rl-one/floor/
       return given;
     });
 
-    const insertTimer = Effect.fn("TimerService.insertTimer")(function* (timer: {
-      readonly machineCode: string;
-      readonly operationId: number;
-      readonly kind: TimerKind;
-      readonly operatorCode: string;
-      readonly downtimeReasonCode: string | undefined;
-      /** Now, unless it takes over from a timer that stopped earlier. */
-      readonly startedAt?: Date;
-      /** Its operation is multi-op: other multi-op timers may run beside it. */
-      readonly multiOp: boolean;
-      /** Who works it with the operator. */
-      readonly helperCodes?: ReadonlyArray<string>;
-    }) {
+    const insertTimer = Effect.fn("TimerService.insertTimer")(function* (
+      timer: Pick<TimerRow, "machineCode" | "operationId" | "kind" | "operatorCode" | "multiOp"> & {
+        readonly downtimeReasonCode: string | undefined;
+        /** Now, unless it takes over from a timer that stopped earlier. */
+        readonly startedAt?: Date;
+        readonly helperCodes?: ReadonlyArray<string>;
+      },
+    ) {
       const rows = yield* sql`
           INSERT INTO production_timers ${sql.insert({
             machine_code: timer.machineCode,
@@ -244,7 +242,6 @@ export class TimerService extends Context.Service<TimerService>()("rl-one/floor/
       return stoppedAt;
     });
 
-    /** The timers' pauses, oldest first. */
     const pausesOf = (timerIds: ReadonlyArray<number>) =>
       sql`
           SELECT timer_id AS "timerId", started_at AS "startedAt", ended_at AS "endedAt"
@@ -264,7 +261,7 @@ export class TimerService extends Context.Service<TimerService>()("rl-one/floor/
           );
     };
 
-    /** Takes a timer off the machine at `stoppedAt`, ending its pause there if it has one. */
+    /** Takes a timer off the machine at `stoppedAt`, ending a pause there. */
     const close = Effect.fn("TimerService.close")(function* (
       timer: TimerRow,
       stoppedAt: Date,
@@ -309,7 +306,7 @@ export class TimerService extends Context.Service<TimerService>()("rl-one/floor/
         yield* sql`SELECT code FROM machines WHERE code = ${line.code} FOR NO KEY UPDATE`;
         yield* bookings.requireBookable(input.operationId);
         yield* requireNotHeld(input.operationId);
-        const [step] = yield* sql`
+        const steps = yield* sql`
             SELECT o.wo_no AS "woNo", o.machine_code AS "machineCode",
                    EXISTS (SELECT 1 FROM kit_job_components k WHERE k.kit_wo_no = o.wo_no)
                      AS "kitJob",
@@ -319,6 +316,7 @@ export class TimerService extends Context.Service<TimerService>()("rl-one/floor/
                    o.operation_code AS "operationCode"
             FROM job_operations o WHERE o.id = ${input.operationId}
           `.pipe(readSteps);
+        const step = steps[0]!;
         // Several timers run on a machine only while every one is on a multi-op step.
         const running = yield* floor.runningOn(line);
         const same = running.find((t) => t.operationId === input.operationId);
@@ -329,57 +327,56 @@ export class TimerService extends Context.Service<TimerService>()("rl-one/floor/
             `a timer is already ${state(same)} on job ${same.woNo} (${same.operatorName})`,
           );
         }
-        const blocking = running.find((t) => !t.multiOp || !step!.multiOp);
+        const blocking = running.find((t) => !t.multiOp || !step.multiOp);
         if (blocking) {
           return yield* timerState(
             blocking.id,
             `a timer is already ${state(blocking)} on ${line.code} for job ${blocking.woNo} (${blocking.operatorName})${
-              blocking.multiOp && !step!.multiOp ? `; only multi-op steps are timed beside it` : ""
+              blocking.multiOp && !step.multiOp ? `; only multi-op steps are timed beside it` : ""
             }`,
           );
         }
-        if (!line.machines.some((m) => m.code === step!.machineCode)) {
+        if (!line.machines.some((m) => m.code === step.machineCode)) {
           return yield* invalidState(
             "JobOperation",
             input.operationId,
-            `that step runs on ${step!.machineCode}, not ${line.code}`,
+            `that step runs on ${step.machineCode}, not ${line.code}`,
           );
         }
-        if (step!.kitJob) {
+        if (step.kitJob) {
           return yield* invalidState(
             "WorksOrder",
-            step!.woNo,
+            step.woNo,
             "kits are assembled by a crew and booked on the job's page, not timed",
           );
         }
-        if (step!.handWork) {
+        if (step.handWork) {
           return yield* invalidState(
             "WorksOrder",
-            step!.woNo,
+            step.woNo,
             "hand work is booked by crew on the job's page, not timed",
           );
         }
-        if (step!.manualTime) {
+        if (step.manualTime) {
           return yield* invalidState(
             "JobOperation",
             input.operationId,
-            `time on ${step!.operationCode} operations is entered by hand on the job's page, not timed`,
+            `time on ${step.operationCode} operations is entered by hand on the job's page, not timed`,
           );
         }
         // Timed on the step's own machine, so its hours cost at that machine's rates.
         return yield* insertTimer({
-          machineCode: step!.machineCode,
+          machineCode: step.machineCode,
           operationId: input.operationId,
           kind: input.kind,
           operatorCode,
           downtimeReasonCode: input.downtimeReasonCode,
-          multiOp: step!.multiOp,
+          multiOp: step.multiOp,
         });
       }).pipe(atomic(sql));
       return yield* Effect.orDie(floor.timer(id));
     });
 
-    /** A booking by id, for a retried stop. */
     const bookingOf = (operationId: number, id: number | null) =>
       id === null
         ? Effect.succeed(null)
@@ -392,12 +389,9 @@ export class TimerService extends Context.Service<TimerService>()("rl-one/floor/
         const timer = yield* lockTimer(input.timerId);
         if (timer.stoppedAt !== null) {
           if (input.idempotencyKey === undefined || timer.stopKey !== input.idempotencyKey) {
-            return yield* timerState(timer.id, "the timer has already been stopped");
+            return yield* alreadyStopped(timer.id);
           }
-          const booking: ProductionBooking | null = yield* bookingOf(
-            timer.operationId,
-            timer.bookingId,
-          );
+          const booking = yield* bookingOf(timer.operationId, timer.bookingId);
           const running = yield* floor.runningOn(
             yield* Effect.orDie(floor.line(timer.machineCode)),
           );
@@ -474,8 +468,14 @@ export class TimerService extends Context.Service<TimerService>()("rl-one/floor/
           }));
         });
         yield* requireBelievable(pieces.filter((p) => p.timerId === timer.id));
-        const hoursIn = (rows: ReadonlyArray<Piece>, kind: TimerKind) =>
-          hoursOf(rows.reduce((sum, p) => (p.kind === kind ? sum + p.seconds : sum), 0));
+        const hoursIn = (rows: ReadonlyArray<Piece>) => {
+          const of = (kind: TimerKind) =>
+            hoursOf(rows.reduce((sum, p) => (p.kind === kind ? sum + p.seconds : sum), 0));
+          return { setup: of("setup"), run: of("run"), down: of("down") };
+        };
+        const reason = timer.downtimeReasonCode !== null && {
+          downtimeReasonCode: timer.downtimeReasonCode,
+        };
         const pointAt = (booking: number, rows: ReadonlyArray<Piece>) => {
           const ids = rows.flatMap((p) => (p.last ? [p.timerId] : []));
           return ids.length === 0
@@ -491,10 +491,8 @@ export class TimerService extends Context.Service<TimerService>()("rl-one/floor/
         let before: ProductionBooking | null = null;
         for (const key of others) {
           const shift = pieces.filter((p) => shiftOf(p) === key);
-          const setupHours = hoursIn(shift, "setup");
-          const runHours = hoursIn(shift, "run");
-          const downHours = hoursIn(shift, "down");
-          if (setupHours + runHours + downHours <= 0) {
+          const { setup, run, down } = hoursIn(shift);
+          if (setup + run + down <= 0) {
             // Too short to book by itself: it goes with this stop, as it always has.
             mine.push(...shift);
             continue;
@@ -507,13 +505,10 @@ export class TimerService extends Context.Service<TimerService>()("rl-one/floor/
               operationId: timer.operationId,
               operatorCode: end.operatorCode,
               goodQty: 0,
-              setupHours,
-              runHours,
-              ...(downHours > 0 ? { downHours } : {}),
+              setupHours: setup,
+              runHours: run,
               // Only this timer can be downtime: it is never kept for later.
-              ...(downHours > 0 && timer.downtimeReasonCode !== null
-                ? { downtimeReasonCode: timer.downtimeReasonCode }
-                : {}),
+              ...(down > 0 && { downHours: down, ...reason }),
               bookedAt: end.until,
               completeOperation: false,
               idempotencyKey: end.last ? `timer:${end.timerId}` : `timer:${end.timerId}:${end.day}`,
@@ -526,20 +521,14 @@ export class TimerService extends Context.Service<TimerService>()("rl-one/floor/
           if (ofThis) before = booked;
           yield* pointAt(booked.id, shift);
         }
-        const hours: Record<TimerKind, number> = {
-          setup: hoursIn(mine, "setup"),
-          run: hoursIn(mine, "run"),
-          down: hoursIn(mine, "down"),
-        };
+        const hours = hoursIn(mine);
         const hoursFor = (kind: TimerKind, key: string) =>
           timer.kind === kind || hours[kind] > 0 ? { [key]: hours[kind] } : {};
         const nothing =
-          hours.setup <= 0 &&
-          hours.run <= 0 &&
-          hours.down <= 0 &&
-          goodQty <= 0 &&
-          scrapQty <= 0 &&
+          Math.max(hours.setup, hours.run, hours.down, goodQty, scrapQty) <= 0 &&
           input.completeOperation !== true;
+        // Carrying on keeps the operation open even if its quantity is made.
+        const completeOperation = input.next ? false : input.completeOperation;
         const booking = nothing
           ? before
           : yield* bookings.book({
@@ -548,27 +537,18 @@ export class TimerService extends Context.Service<TimerService>()("rl-one/floor/
               goodQty,
               bookedAt: own.until,
               idempotencyKey: `timer:${timer.id}`,
-              ...(scrapQty > 0 ? { scrapQty } : {}),
-              ...(input.wasteReasonCode !== undefined
-                ? { wasteReasonCode: input.wasteReasonCode }
-                : {}),
+              ...(scrapQty > 0 && { scrapQty }),
+              ...(input.wasteReasonCode !== undefined && {
+                wasteReasonCode: input.wasteReasonCode,
+              }),
               ...hoursFor("setup", "setupHours"),
               ...hoursFor("run", "runHours"),
               ...hoursFor("down", "downHours"),
-              ...(timer.kind === "down" && hours.down > 0 && timer.downtimeReasonCode !== null
-                ? { downtimeReasonCode: timer.downtimeReasonCode }
-                : {}),
-              // Carrying on keeps the operation open even if its quantity is made.
-              ...(input.next
-                ? { completeOperation: false }
-                : input.completeOperation !== undefined
-                  ? { completeOperation: input.completeOperation }
-                  : {}),
-              ...(input.notes !== undefined ? { notes: input.notes } : {}),
+              ...(timer.kind === "down" && hours.down > 0 && reason),
+              ...(completeOperation !== undefined && { completeOperation }),
+              ...(input.notes !== undefined && { notes: input.notes }),
             });
-        if (booking !== null) {
-          yield* pointAt(booking.id, mine);
-        }
+        if (booking !== null) yield* pointAt(booking.id, mine);
         // Read again once its timers point at it: they hold who else worked it.
         const booked =
           booking === null || timer.helperCodes.length === 0
@@ -602,9 +582,9 @@ export class TimerService extends Context.Service<TimerService>()("rl-one/floor/
     });
 
     /**
-     * Moving a start back over time other clocks counted on the machine would book those hours
-     * twice: asked about once (`BookedTime`), since the other clock may be the wrong one. Steps
-     * that run side by side are meant to overlap. Hours typed in by hand have no times to check.
+     * Time other clocks counted on the machine would be booked twice. Asked about once
+     * (`BookedTime`), since the other clock may be the wrong one; steps that run side by side are
+     * meant to overlap.
      */
     const requireUnbooked = Effect.fn("TimerService.requireUnbooked")(function* (
       timer: TimerRow,
@@ -643,53 +623,37 @@ export class TimerService extends Context.Service<TimerService>()("rl-one/floor/
         ["operatorCode", "operator", input.operatorCode],
         ["downtimeReasonCode", "downtime_reason", input.downtimeReasonCode],
       ]);
-      yield* Effect.gen(function* () {
+      return yield* Effect.gen(function* () {
         const timer = yield* lockRunning(input.timerId);
         const kind = input.kind ?? timer.kind;
         yield* requireDowntime(kind, input.downtimeReasonCode);
-        if (input.startedAt !== undefined && input.startedAt > timer.now) {
-          return yield* invalid("a timer cannot start in the future");
-        }
-        if (input.startedAt !== undefined) {
-          const ago = (timer.now.getTime() - input.startedAt.getTime()) / 1000;
+        const { startedAt, downtimeReasonCode = timer.downtimeReasonCode } = input;
+        if (startedAt !== undefined) {
+          if (startedAt > timer.now) return yield* invalid("a timer cannot start in the future");
+          const ago = (timer.now.getTime() - startedAt.getTime()) / 1000;
           if (ago > LIMITS.hours * 3600) {
             return yield* invalid(
               `that start is ${hoursText(ago)} hours ago: check the date and the year`,
             );
           }
-        }
-        if (
-          input.startedAt !== undefined &&
-          timer.firstPausedAt !== null &&
-          input.startedAt > timer.firstPausedAt
-        ) {
-          return yield* invalid("the timer was paused before then, so it started earlier");
+          if (timer.firstPausedAt !== null && startedAt > timer.firstPausedAt) {
+            return yield* invalid("the timer was paused before then, so it started earlier");
+          }
         }
         if (kind === "down" && timer.pausedAt !== null) {
           return yield* timerState(timer.id, "resume the timer before making it downtime");
         }
-        if (
-          input.startedAt !== undefined &&
-          input.startedAt < timer.startedAt &&
-          input.overBooked !== true
-        ) {
-          yield* requireUnbooked(timer, input.startedAt);
+        if (startedAt !== undefined && startedAt < timer.startedAt && input.overBooked !== true) {
+          yield* requireUnbooked(timer, startedAt);
         }
-        const reason =
-          kind !== "down"
-            ? null
-            : input.downtimeReasonCode === undefined
-              ? timer.downtimeReasonCode
-              : input.downtimeReasonCode;
         yield* sql`
             UPDATE production_timers
             SET kind = ${kind}, operator_code = ${input.operatorCode ?? timer.operatorCode},
-                downtime_reason_code = ${reason},
-                started_at = ${input.startedAt ?? timer.startedAt}
+                downtime_reason_code = ${kind === "down" ? downtimeReasonCode : null},
+                started_at = ${startedAt ?? timer.startedAt}
             WHERE id = ${timer.id}
           `;
-      }).pipe(atomic(sql));
-      return yield* Effect.orDie(floor.timer(input.timerId));
+      }).pipe((change) => saving(change, input));
     });
 
     const setHelpers = Effect.fn("TimerService.setHelpers")(function* (
@@ -697,40 +661,35 @@ export class TimerService extends Context.Service<TimerService>()("rl-one/floor/
     ) {
       const codes = [...new Set(input.operatorCodes)];
       for (const code of codes) yield* references.check("operatorCode", "operator", code);
-      yield* Effect.gen(function* () {
+      return yield* Effect.gen(function* () {
         const timer = yield* lockRunning(input.timerId);
-        if (codes.some((code) => code === timer.operatorCode)) {
+        if (codes.includes(timer.operatorCode)) {
           return yield* invalid("the operator is already on this job");
         }
         yield* sql`
             UPDATE production_timers SET helper_codes = ${codes} WHERE id = ${timer.id}
           `;
-      }).pipe(atomic(sql));
-      return yield* Effect.orDie(floor.timer(input.timerId));
+      }).pipe((change) => saving(change, input));
     });
 
     const discard = Effect.fn("TimerService.discard")(function* (id: number) {
-      yield* Effect.gen(function* () {
-        const timer = yield* lockRunning(id);
-        yield* close(timer, timer.now, { held: false, key: undefined });
-        yield* sql`UPDATE production_timers SET discarded = true WHERE id = ${timer.id}`;
-      }).pipe(atomic(sql));
-      return yield* Effect.orDie(floor.timer(id));
-    });
+      const timer = yield* lockRunning(id);
+      yield* close(timer, timer.now, { held: false, key: undefined });
+      yield* sql`UPDATE production_timers SET discarded = true WHERE id = ${timer.id}`;
+    }, saving);
 
     const pause = Effect.fn("TimerService.pause")(function* (input: PauseTimerInput) {
-      yield* Effect.gen(function* () {
-        const timer = yield* lockRunning(input.timerId);
-        if (timer.kind === "down") {
-          return yield* timerState(
-            timer.id,
-            "downtime counts for as long as the machine is down; stop it instead",
-          );
-        }
-        if (timer.pausedAt !== null) {
-          return yield* timerState(timer.id, "the timer is already paused");
-        }
-        yield* sql`
+      const timer = yield* lockRunning(input.timerId);
+      if (timer.kind === "down") {
+        return yield* timerState(
+          timer.id,
+          "downtime counts for as long as the machine is down; stop it instead",
+        );
+      }
+      if (timer.pausedAt !== null) {
+        return yield* timerState(timer.id, "the timer is already paused");
+      }
+      yield* sql`
             INSERT INTO production_timer_pauses ${sql.insert({
               timer_id: timer.id,
               started_at: timer.now < timer.startedAt ? timer.startedAt : timer.now,
@@ -738,50 +697,42 @@ export class TimerService extends Context.Service<TimerService>()("rl-one/floor/
               paused_by: yield* actorId,
             })}
           `;
-      }).pipe(atomic(sql));
-      return yield* Effect.orDie(floor.timer(input.timerId));
-    });
+    }, saving);
 
     const resume = Effect.fn("TimerService.resume")(function* (id: number) {
-      yield* Effect.gen(function* () {
-        const timer = yield* lockRunning(id);
-        if (timer.pausedAt === null) return yield* timerState(id, "the timer is not paused");
-        yield* requireNotHeld(timer.operationId);
-        yield* sql`
+      const timer = yield* lockRunning(id);
+      if (timer.pausedAt === null) return yield* timerState(id, "the timer is not paused");
+      yield* requireNotHeld(timer.operationId);
+      yield* sql`
             UPDATE production_timer_pauses
             SET ended_at = greatest(${timer.now}, started_at), resumed_by = ${yield* actorId}
             WHERE timer_id = ${id} AND ended_at IS NULL
           `;
-      }).pipe(atomic(sql));
-      return yield* Effect.orDie(floor.timer(id));
-    });
+    }, saving);
 
     /** Stop for now: no booking; its time waits for the operation's next stopped timer. */
     const hold = Effect.fn("TimerService.hold")(function* (input: HoldTimerInput) {
-      yield* Effect.gen(function* () {
-        const timer = yield* lockTimer(input.timerId);
-        if (timer.stoppedAt !== null) {
-          // A retry of the same press is told it worked.
-          if (
-            timer.held &&
-            input.idempotencyKey !== undefined &&
-            timer.stopKey === input.idempotencyKey
-          ) {
-            return;
-          }
-          return yield* timerState(timer.id, "the timer has already been stopped");
+      const timer = yield* lockTimer(input.timerId);
+      if (timer.stoppedAt !== null) {
+        // A retry of the same press is told it worked.
+        if (
+          timer.held &&
+          input.idempotencyKey !== undefined &&
+          timer.stopKey === input.idempotencyKey
+        ) {
+          return;
         }
-        if (timer.kind === "down") {
-          return yield* timerState(timer.id, "downtime is stopped and booked, not kept for later");
-        }
-        const stoppedAt = yield* stopTime(timer, input.stoppedAt);
-        yield* requireBelievable(
-          clockDays({ ...timer, stoppedAt, pauses: yield* pausesOf([timer.id]) }),
-        );
-        yield* close(timer, stoppedAt, { held: true, key: input.idempotencyKey });
-      }).pipe(atomic(sql));
-      return yield* Effect.orDie(floor.timer(input.timerId));
-    });
+        return yield* alreadyStopped(timer.id);
+      }
+      if (timer.kind === "down") {
+        return yield* timerState(timer.id, "downtime is stopped and booked, not kept for later");
+      }
+      const stoppedAt = yield* stopTime(timer, input.stoppedAt);
+      yield* requireBelievable(
+        clockDays({ ...timer, stoppedAt, pauses: yield* pausesOf([timer.id]) }),
+      );
+      yield* close(timer, stoppedAt, { held: true, key: input.idempotencyKey });
+    }, saving);
 
     return { start, stop, update, setHelpers, discard, pause, resume, hold };
   }),

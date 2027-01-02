@@ -14,9 +14,8 @@ const readAccounts = rowsAs(OperatorAccount);
 const NOBODY = new FloorOperator({ operatorCode: null, operatorName: null });
 
 /**
- * Which operator each Microsoft 365 account is: one account per operator, one operator per
- * account. Operators link themselves the first time they use a tablet, or the office does it
- * on Setup > Code tables; only the office changes a link.
+ * Operators link their Microsoft 365 account themselves the first time they use a tablet, or the
+ * office does it on Setup > Code tables; only the office changes a link.
  */
 export class OperatorAccounts extends Context.Service<OperatorAccounts>()(
   "rl-one/floor/OperatorAccounts",
@@ -25,7 +24,6 @@ export class OperatorAccounts extends Context.Service<OperatorAccounts>()(
       const sql = yield* SqlClient.SqlClient;
       const references = yield* References;
 
-      /** The signed-in account's operator; nulls when it has none or the code is retired. */
       const mine = Effect.gen(function* () {
         const email = yield* actorEmail;
         const rows = yield* sql`
@@ -49,7 +47,6 @@ export class OperatorAccounts extends Context.Service<OperatorAccounts>()(
       const inUse = (operatorCode: string, message: string) =>
         invalidState("OperatorAccount", operatorCode, message);
 
-      /** Inserts the link unless the account or the operator already has one. */
       const insert = Effect.fn("OperatorAccounts.insert")(function* (
         operatorCode: string,
         email: string,

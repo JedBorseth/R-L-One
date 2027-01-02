@@ -4,7 +4,6 @@ import * as Layer from "effect/Layer";
 import { FloorProblems } from "./FloorProblems.ts";
 import { FloorRepo } from "./FloorRepo.ts";
 
-/** Problems reported from the shop floor tablets (domain FloorProblem.ts). */
 export const FloorProblemHandlers = FloorProblemRpcs.toLayer(
   Effect.gen(function* () {
     const service = yield* FloorProblems;

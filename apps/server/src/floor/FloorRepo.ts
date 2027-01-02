@@ -14,6 +14,7 @@ import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as Schema from "effect/Schema";
 import * as SqlClient from "effect/sql/SqlClient";
+import type * as Statement from "effect/sql/Statement";
 import { JOB_BOARD_JSON } from "../production/jobBoardSql.ts";
 import { MANUAL_TIME, MULTI_OP } from "../production/operationFlags.ts";
 import { IN_HOUSE, placeOf, WHOLE_ITEM_PO } from "../production/outworkSql.ts";
@@ -30,12 +31,11 @@ import { shippedOut } from "../production/shippedOut.ts";
 import { PREVIOUS_OPERATION_JOIN } from "../production/stepSql.ts";
 import { invalidState, notFound } from "../shared/refusals.ts";
 import { atomic, rowsAs, rowsOf } from "../shared/rows.ts";
+import { oneOr } from "../shared/sqlParts.ts";
 import { heldSecondsOn, netSecondsOf, pausedSecondsOf } from "./timerSql.ts";
 
 const readTimers = rowsAs(ProductionTimer);
-const decodeJobs = Schema.decodeUnknownEffect(Schema.Array(FloorJob));
-const readOutput = rowsAs(FloorOutput);
-const readNotices = rowsAs(FloorNotice);
+const readJobs = rowsAs(FloorJob);
 const readDay = rowsOf({
   id: Schema.Int,
   woNo: Schema.Int,
@@ -48,7 +48,6 @@ const readSteps = rowsOf({
   machineCode: Schema.String,
   complete: Schema.Boolean,
   jobStatus: Schema.String,
-  /** A supplier does the step. */
   outside: Schema.Boolean,
   wholeItemPoNo: Schema.NullOr(Schema.Int),
 });
@@ -57,30 +56,23 @@ const readSteps = rowsOf({
 export const SHOWING = `n.withdrawn_at IS NULL
   AND n.sent_at > now() - make_interval(days => ${FLOOR_NOTICE_DAYS})`;
 
-/** Select list for a floor notice `n` sent by `u` as a `FloorNotice`. */
 export const NOTICE_COLUMNS = `n.id, n.message, n.machine_codes AS "machineCodes",
   coalesce(nullif(u.name, ''), u.email, '') AS "sentBy", n.sent_at AS "sentAt"`;
 
 /**
- * The plant day of a timestamp column. The zone is a code constant written into the SQL, not a
- * bound parameter, so the expression matches the plant-day indexes on job operations and
- * bookings.
+ * The zone is written into the SQL, not a bound parameter, so the expression matches the plant-day
+ * indexes on job operations and bookings.
  */
 const plantDay = (column: string) => `(${column} AT TIME ZONE '${BUSINESS_TIME_ZONE}')::date`;
 
-/**
- * The jobs whose order has shipped in full after the rest: nobody waits for them, so none is the
- * machine's next job.
- */
+/** Nobody waits for a job whose order has shipped in full, so none is the machine's next one. */
 const shippedLast = (jobs: ReadonlyArray<FloorJob>) => [
   ...jobs.filter((j) => !j.shippedInFull),
   ...jobs.filter((j) => j.shippedInFull),
 ];
 
-/** How far ahead of today a machine's tablet shows planned work. */
 const UPCOMING_DAYS = 14;
 
-/** Select list for an operation `o` of job `w` as a `FloorJob`. */
 const FLOOR_JOB_COLUMNS = `
   o.id AS "operationId", o.wo_no AS "woNo", o.seq, o.machine_code AS "machineCode",
   o.operation_code AS "operationCode", o.planned_on::text AS "plannedOn",
@@ -115,23 +107,21 @@ const FLOOR_JOB_COLUMNS = `
   s.item_no AS "specNo", item_flag_ids(s.id) AS "flagIds"`;
 
 /**
- * The machines one tablet looks after: a planning line (the machine the board shows and the
- * ones it carries, such as the Jumbo's small, medium and large) is one machine on the floor.
+ * A planning line (the machine the board shows and the ones it carries, such as the Jumbo's small,
+ * medium and large) is one machine on the floor.
  */
 export interface FloorLine {
-  /** The line's own machine. */
   readonly code: string;
   readonly description: string;
-  /** Every machine on the line, the line's own first. */
   readonly machines: ReadonlyArray<{ readonly code: string; readonly description: string }>;
 }
 
-/** What the shop floor reads: a machine's jobs for the day and the days after, a scanned job, and the timers. */
+/** What the shop floor reads. */
 export class FloorRepo extends Context.Service<FloorRepo>()("rl-one/floor/FloorRepo", {
   make: Effect.gen(function* () {
     const sql = yield* SqlClient.SqlClient;
 
-    const timers = (where: ReturnType<typeof sql.and>) =>
+    const timers = (where: Statement.Fragment) =>
       sql`
           SELECT t.id, t.machine_code AS "machineCode", m.description AS "machineDescription",
                  o.id AS "operationId", o.wo_no AS "woNo", o.seq, p.part_no AS "partNo",
@@ -164,7 +154,7 @@ export class FloorRepo extends Context.Service<FloorRepo>()("rl-one/floor/FloorR
           ORDER BY t.started_at, t.id
         `.pipe(readTimers);
 
-    const jobs = (where: ReturnType<typeof sql.and>) =>
+    const jobs = (where: Statement.Fragment) =>
       sql`
           SELECT ${sql.literal(FLOOR_JOB_COLUMNS)}
           FROM job_operations o
@@ -174,14 +164,13 @@ export class FloorRepo extends Context.Service<FloorRepo>()("rl-one/floor/FloorR
           WHERE ${where}
           ORDER BY o.planned_on, o.sequence_on_day NULLS LAST, o.wo_no, o.seq
         `.pipe(
-        Effect.flatMap(decodeJobs),
+        readJobs,
         Effect.map((found) =>
           found.map((job) => new FloorJob({ ...job, jobNotes: shopFloorNotes(job.jobNotes) })),
         ),
-        Effect.orDie,
       );
 
-    /** The machines of a machine's planning line, its own first; NotFound for no machine. */
+    /** The machines of a machine's planning line, its own first. */
     const line = Effect.fn("FloorRepo.line")(function* (code: string) {
       // One level, as the planning board draws it: a machine is on its resource's line.
       const rows = yield* sql`
@@ -202,9 +191,8 @@ export class FloorRepo extends Context.Service<FloorRepo>()("rl-one/floor/FloorR
 
     const codesOf = (found: FloorLine) => sql.in(found.machines.map((m) => m.code));
 
-    /** The timers on the machines of one line, paused ones included, oldest first. */
     const runningOn = (found: FloorLine) =>
-      timers(sql.and([sql`t.stopped_at IS NULL`, sql`t.machine_code IN ${codesOf(found)}`]));
+      timers(sql`t.stopped_at IS NULL AND t.machine_code IN ${codesOf(found)}`);
 
     const machine = Effect.fn("FloorRepo.machine")(function* (code: string) {
       const today = businessDate();
@@ -214,23 +202,15 @@ export class FloorRepo extends Context.Service<FloorRepo>()("rl-one/floor/FloorR
       const [running, timed, planned, [output], notices] = yield* Effect.all(
         [
           runningOn(found),
-          jobs(
-            sql.and([
-              // Not `o.id IN (SELECT …)`: with this many joins Postgres then reads every job
-              // step there has ever been, where an array is looked up in the primary key.
-              sql`o.id = ANY(ARRAY(SELECT job_operation_id FROM production_timers
-                             WHERE machine_code IN ${codesOf(found)} AND stopped_at IS NULL))`,
-            ]),
-          ),
-          jobs(
-            sql.and([
-              sql`o.machine_code IN ${codesOf(found)}`,
-              sql`o.planned_on <= ${today}::date + ${UPCOMING_DAYS}::int`,
-              sql`o.completed_at IS NULL`,
-              sql`w.status IN ('open', 'in_progress')`,
-              sql.literal(IN_HOUSE),
-            ]),
-          ),
+          // Not `o.id IN (SELECT …)`: with this many joins Postgres then reads every job step
+          // there has ever been, where an array is looked up in the primary key.
+          jobs(sql`o.id = ANY(ARRAY(SELECT job_operation_id FROM production_timers
+                              WHERE machine_code IN ${codesOf(found)} AND stopped_at IS NULL))`),
+          jobs(sql`
+            o.machine_code IN ${codesOf(found)}
+            AND o.planned_on <= ${today}::date + ${UPCOMING_DAYS}::int
+            AND o.completed_at IS NULL AND w.status IN ('open', 'in_progress')
+            AND ${sql.literal(IN_HOUSE)}`),
           sql`
               WITH steps AS (
                 SELECT o.wo_no, sum(b.good_qty) AS good, sum(b.scrap_qty) AS scrap,
@@ -256,7 +236,7 @@ export class FloorRepo extends Context.Service<FloorRepo>()("rl-one/floor/FloorR
                         AND ${sql.literal(plantDay("f.completed_at"))} = ${today}::date
                      )::int AS finished
               FROM steps
-            `.pipe(readOutput),
+            `.pipe(rowsAs(FloorOutput)),
           sql`
               SELECT ${sql.literal(NOTICE_COLUMNS)}
               FROM floor_notices n
@@ -266,7 +246,7 @@ export class FloorRepo extends Context.Service<FloorRepo>()("rl-one/floor/FloorR
                 AND NOT EXISTS (SELECT 1 FROM floor_notice_reads r
                                 WHERE r.notice_id = n.id AND r.machine_code = ${found.code})
               ORDER BY n.sent_at, n.id
-            `.pipe(readNotices),
+            `.pipe(rowsAs(FloorNotice)),
         ],
         { concurrency: "unbounded" },
       );
@@ -290,7 +270,6 @@ export class FloorRepo extends Context.Service<FloorRepo>()("rl-one/floor/FloorR
       });
     });
 
-    /** A job by its number, as the step the machine has still to do on it. */
     const job = Effect.fn("FloorRepo.job")(function* (machineCode: string, woNo: number) {
       const found = yield* line(machineCode);
       const onLine = (code: string) => found.machines.some((m) => m.code === code);
@@ -317,7 +296,7 @@ export class FloorRepo extends Context.Service<FloorRepo>()("rl-one/floor/FloorR
       const ours = steps.filter((s) => !s.outside);
       const here = ours.filter((s) => onLine(s.machineCode));
       const next = here.find((s) => !s.complete);
-      if (next) return (yield* jobs(sql.and([sql`o.id = ${next.id}`])))[0]!;
+      if (next) return (yield* jobs(sql`o.id = ${next.id}`))[0]!;
       if (here.length > 0) return yield* refuse(`job ${woNo} is finished on ${name}`);
       if (steps.some((s) => s.outside && !s.complete && onLine(s.machineCode))) {
         return yield* refuse(`a supplier does that step of job ${woNo}`);
@@ -330,16 +309,10 @@ export class FloorRepo extends Context.Service<FloorRepo>()("rl-one/floor/FloorR
       );
     });
 
-    const timer = Effect.fn("FloorRepo.timer")(function* (id: number) {
-      const [row] = yield* timers(sql.and([sql`t.id = ${id}`]));
-      if (!row) return yield* notFound("ProductionTimer", id);
-      return row;
-    });
+    const timer = (id: number) =>
+      timers(sql`t.id = ${id}`).pipe(oneOr(notFound("ProductionTimer", id)));
 
-    /**
-     * The operator's run order for today: `operationIds` first, in that order, then the rest of
-     * the day's list as it was. The whole list is planned for today, behind ones included.
-     */
+    /** `operationIds` first, in that order, then the rest of the day's list as it was. */
     const reorder = Effect.fn("FloorRepo.reorder")(function* (
       machineCode: string,
       operationIds: ReadonlyArray<number>,
@@ -351,8 +324,7 @@ export class FloorRepo extends Context.Service<FloorRepo>()("rl-one/floor/FloorR
         return yield* refuse("a job is listed more than once");
       }
       yield* Effect.gen(function* () {
-        // Today's list as the tablet shows it: still to do, planned today or behind. Locked in
-        // id order, as planning locks steps, so neither holds what the other waits for.
+        // Locked in id order, as planning locks steps, so neither holds what the other waits for.
         const day = yield* sql`
             WITH locked AS (
               SELECT o.id, o.wo_no AS "woNo", o.seq, o.planned_on::text AS "plannedOn",
@@ -376,8 +348,8 @@ export class FloorRepo extends Context.Service<FloorRepo>()("rl-one/floor/FloorR
         }
         const given = new Set(operationIds);
         const order = [...operationIds, ...day.filter((r) => !given.has(r.id)).map((r) => r.id)];
-        // The list is sorted by day before its order, so the whole list is planned for today:
-        // otherwise a job left from an earlier day would jump back ahead of the order saved.
+        // The whole list is planned for today: otherwise a job left from an earlier day would jump
+        // back ahead of the order saved.
         const changed = order
           .map((id, i) => ({ id, place: i + 1, was: byId.get(id)! }))
           .filter((r) => r.was.plannedOn !== today || r.was.sequenceOnDay !== r.place);
@@ -396,8 +368,7 @@ export class FloorRepo extends Context.Service<FloorRepo>()("rl-one/floor/FloorR
       machine,
       job,
       timer,
-      /** Every timer on a machine, paused ones included, oldest first. */
-      running: timers(sql.and([sql`t.stopped_at IS NULL`])),
+      running: timers(sql`t.stopped_at IS NULL`),
       line,
       runningOn,
     };

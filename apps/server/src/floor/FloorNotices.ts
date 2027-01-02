@@ -4,18 +4,20 @@ import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as Schema from "effect/Schema";
 import * as SqlClient from "effect/sql/SqlClient";
+import type * as Statement from "effect/sql/Statement";
 import { actorId } from "../shared/Actor.ts";
 import { References } from "../shared/References.ts";
 import { notFound } from "../shared/refusals.ts";
 import { rowsAs, rowsOf } from "../shared/rows.ts";
+import { requireRecord } from "../shared/sqlParts.ts";
 import { FloorRepo, NOTICE_COLUMNS, SHOWING } from "./FloorRepo.ts";
 
 const readNotices = rowsAs(FloorNotice);
 const readReads = rowsOf({ noticeId: Schema.Int, ...FloorNoticeRead.fields });
 
 /**
- * Notices from planning to the shop floor. Each tablet shows a notice until it is closed
- * there by hand; a line (a machine and those it carries) closes it once for its tablet.
+ * Each tablet shows a notice until it is closed there by hand; a line closes it once for its
+ * tablet.
  */
 export class FloorNotices extends Context.Service<FloorNotices>()("rl-one/floor/FloorNotices", {
   make: Effect.gen(function* () {
@@ -23,9 +25,7 @@ export class FloorNotices extends Context.Service<FloorNotices>()("rl-one/floor/
     const floor = yield* FloorRepo;
     const references = yield* References;
 
-    const statuses = Effect.fn("FloorNotices.statuses")(function* (
-      where: ReturnType<typeof sql.and>,
-    ) {
+    const statuses = Effect.fn("FloorNotices.statuses")(function* (where: Statement.Fragment) {
       const notices = yield* sql`
           SELECT ${sql.literal(NOTICE_COLUMNS)}
           FROM floor_notices n
@@ -56,10 +56,8 @@ export class FloorNotices extends Context.Service<FloorNotices>()("rl-one/floor/
       );
     });
 
-    /** Notices still showing, newest first, with the lines that closed each. */
-    const list = statuses(sql.and([sql.literal(SHOWING)]));
+    const list = statuses(sql.literal(SHOWING));
 
-    /** To the lines of `machineCodes`, or to every tablet. */
     const send = Effect.fn("FloorNotices.send")(function* (
       message: string,
       machineCodes?: ReadonlyArray<string>,
@@ -75,7 +73,7 @@ export class FloorNotices extends Context.Service<FloorNotices>()("rl-one/floor/
           VALUES (${message}, ${lines}::text[], ${sentBy})
           RETURNING id
         `.pipe(Effect.orDie);
-      return (yield* statuses(sql.and([sql`n.id = ${row!.id}`])))[0]!;
+      return (yield* statuses(sql`n.id = ${row!.id}`))[0]!;
     });
 
     const withdraw = Effect.fn("FloorNotices.withdraw")(function* (noticeId: number) {
@@ -84,9 +82,7 @@ export class FloorNotices extends Context.Service<FloorNotices>()("rl-one/floor/
           UPDATE floor_notices SET withdrawn_at = now(), withdrawn_by = ${by}
           WHERE id = ${noticeId} AND withdrawn_at IS NULL RETURNING id
         `.pipe(Effect.orDie);
-      if (rows.length === 0) {
-        return yield* notFound("FloorNotice", noticeId);
-      }
+      if (rows.length === 0) return yield* notFound("FloorNotice", noticeId);
     });
 
     const close = Effect.fn("FloorNotices.close")(function* (input: {
@@ -97,12 +93,7 @@ export class FloorNotices extends Context.Service<FloorNotices>()("rl-one/floor/
       yield* references.check("operatorCode", "operator", input.operatorCode);
       const line = yield* floor.line(input.machineCode);
       const readBy = yield* actorId;
-      const [notice] = yield* sql`SELECT id FROM floor_notices WHERE id = ${input.noticeId}`.pipe(
-        Effect.orDie,
-      );
-      if (!notice) {
-        return yield* notFound("FloorNotice", input.noticeId);
-      }
+      yield* requireRecord(sql, "FloorNotice", ["floor_notices", "id"], input.noticeId);
       // Closing twice (two presses, or a retry) keeps the first.
       yield* sql`
           INSERT INTO floor_notice_reads ${sql.insert({

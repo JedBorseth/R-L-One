@@ -8,7 +8,6 @@ import { ItemRunNotes } from "./ItemRunNotes.ts";
 import { OperatorAccounts } from "./OperatorAccounts.ts";
 import { TimerService } from "./TimerService.ts";
 
-/** Shop-floor services; require a `SqlClient` and the shared services. */
 export const FloorLive = TimerService.layer.pipe(
   Layer.provideMerge(FloorNotices.layer),
   Layer.provideMerge(Layer.mergeAll(FloorRepo.layer, OperatorAccounts.layer, ItemRunNotes.layer)),
