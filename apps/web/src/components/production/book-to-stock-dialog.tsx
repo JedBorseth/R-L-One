@@ -405,7 +405,11 @@ export function StockBookingFields({
         {warehouses.length > 0 && (
           <Field className="w-48">
             <FieldLabel htmlFor="stock-warehouse">Warehouse</FieldLabel>
-            <Select value={stock.warehouseCode} onValueChange={stock.setWarehouseCode}>
+            <Select
+              none="Default warehouse"
+              value={stock.warehouseCode}
+              onValueChange={stock.setWarehouseCode}
+            >
               <SelectTrigger id="stock-warehouse" className="w-full">
                 <SelectValue placeholder="Default warehouse" />
               </SelectTrigger>
@@ -422,7 +426,11 @@ export function StockBookingFields({
         {locations.length > 0 && (
           <Field className="w-48">
             <FieldLabel htmlFor="stock-location">Stock location</FieldLabel>
-            <Select value={stock.locationCode} onValueChange={stock.setLocationCode}>
+            <Select
+              none="Main warehouse"
+              value={stock.locationCode}
+              onValueChange={stock.setLocationCode}
+            >
               <SelectTrigger id="stock-location" className="w-full">
                 <SelectValue placeholder="Main warehouse" />
               </SelectTrigger>

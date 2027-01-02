@@ -47,6 +47,7 @@ export function SupplierList({
           id={id}
           value=""
           placeholder={placeholder}
+          noneLabel="No other supplier"
           without={[...without, ...value]}
           onChange={(code) => onChange([...value, code])}
         />

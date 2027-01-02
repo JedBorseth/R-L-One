@@ -466,6 +466,7 @@ function AddPart({
     <div className="flex flex-wrap items-center gap-2">
       {drafts.length > 0 && (
         <Select
+          none="No other part"
           value=""
           onValueChange={(v) => {
             const picked = drafts.find((q) => String(q.quoteNo) === v);

@@ -1704,7 +1704,7 @@ function OrderPicker({
           </Button>
         </PopoverTrigger>
         <PopoverContent align="start" className="w-(--radix-popover-trigger-width) min-w-72 p-0">
-          <Command shouldFilter={false}>
+          <Command shouldFilter={false} picked={value === null ? undefined : String(value.orderNo)}>
             <CommandInput placeholder="Order number or PO" value={typed} onValueChange={setTyped} />
             <CommandList>
               {/* First in the list, so Enter would pick it over the order searched for. */}

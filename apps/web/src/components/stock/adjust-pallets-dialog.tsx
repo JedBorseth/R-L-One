@@ -308,7 +308,7 @@ function AdjustPalletsBody({
             {locations.length > 1 ? (
               <Field>
                 <FieldLabel htmlFor="add-location">Location</FieldLabel>
-                <Select value={addLocation} onValueChange={setAddLocation}>
+                <Select none="Main warehouse" value={addLocation} onValueChange={setAddLocation}>
                   <SelectTrigger id="add-location" className="w-full">
                     <SelectValue placeholder="Main warehouse" />
                   </SelectTrigger>
@@ -394,7 +394,7 @@ function AdjustPalletsBody({
           {reasons.length > 0 ? (
             <Field>
               <FieldLabel htmlFor="pallets-reason-code">Reason code</FieldLabel>
-              <Select value={reasonCode} onValueChange={setReasonCode}>
+              <Select none="None" value={reasonCode} onValueChange={setReasonCode}>
                 <SelectTrigger id="pallets-reason-code" className="w-full">
                   <SelectValue placeholder="None" />
                 </SelectTrigger>

@@ -623,7 +623,11 @@ function SupplierInks({
             {addable.length > 0 && (
               <div className="grid gap-1.5">
                 <Label htmlFor={`${id}-add`}>Add an ink</Label>
-                <Select value="" onValueChange={(v) => setAdded((prev) => [...prev, Number(v)])}>
+                <Select
+                  none="No other ink"
+                  value=""
+                  onValueChange={(v) => setAdded((prev) => [...prev, Number(v)])}
+                >
                   <SelectTrigger id={`${id}-add`} className="h-8 w-56">
                     <SelectValue placeholder="Top up with another ink" />
                   </SelectTrigger>

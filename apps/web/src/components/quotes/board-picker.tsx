@@ -727,6 +727,7 @@ function UpgradeSelect({
         Upgrades
       </label>
       <Select
+        none="No upgrade"
         value=""
         disabled={!options.length}
         onValueChange={(v) => {

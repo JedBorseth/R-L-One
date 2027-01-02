@@ -50,14 +50,15 @@ export function SupplierChoice({ supplier }: { readonly supplier: Supplier }) {
 
 /**
  * Picks one supplier still bought from, by typing part of the name or code. With `anyLabel`, the
- * first choice is "any supplier" and picking it gives "". `first` puts some suppliers
- * before the rest; `without` leaves some out.
+ * first choice is "any supplier" and picking it gives ""; `noneLabel` names that choice where the
+ * box itself says something else while it is empty. `first` puts some suppliers before the rest; `without` leaves some out.
  */
 export function SupplierSelect({
   id,
   value,
   onChange,
   anyLabel,
+  noneLabel = anyLabel,
   placeholder = "Choose a supplier",
   label,
   first,
@@ -68,6 +69,7 @@ export function SupplierSelect({
   readonly value: string;
   readonly onChange: (code: string) => void;
   readonly anyLabel?: string;
+  readonly noneLabel?: string | undefined;
   readonly placeholder?: string;
   /** Accessible name when no visible label points at `id`. */
   readonly label?: string;
@@ -85,7 +87,7 @@ export function SupplierSelect({
     );
   const picked = suppliers.find((s) => s.code === value);
   const pick = (code: string) => {
-    onChange(code);
+    if (code !== value) onChange(code);
     setOpen(false);
   };
   const tick = (on: boolean) => (
@@ -101,6 +103,7 @@ export function SupplierSelect({
           role="combobox"
           aria-expanded={open}
           aria-label={label}
+          data-optional={noneLabel === undefined ? undefined : ""}
           className={cn("h-(--control-h) w-full justify-between px-3 font-normal", className)}
         >
           <span className={cn("truncate", value === "" && !anyLabel && "text-muted-foreground")}>
@@ -114,17 +117,17 @@ export function SupplierSelect({
         </Button>
       </PopoverTrigger>
       <PopoverContent className="w-(--radix-popover-trigger-width) min-w-72 p-0" align="start">
-        <Command>
+        <Command picked={picked && supplierSearchText(picked)}>
           <CommandInput placeholder="Search supplier name or code…" />
           <CommandList>
             <CommandEmpty>
               {AsyncResult.isInitial(result) ? "Loading suppliers…" : "No suppliers match."}
             </CommandEmpty>
             <CommandGroup>
-              {anyLabel && (
-                <CommandItem value={`__any ${anyLabel}`} onSelect={() => pick("")}>
+              {noneLabel && (
+                <CommandItem value={`__any ${noneLabel}`} onSelect={() => pick("")}>
                   {tick(value === "")}
-                  {anyLabel}
+                  {noneLabel}
                 </CommandItem>
               )}
               {suppliers.map((s) => (
