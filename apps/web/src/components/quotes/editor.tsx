@@ -114,6 +114,7 @@ import {
   TakeBackDialog,
   waitsForApprover,
 } from "./approval-bar";
+import { useApprovedPrices } from "./approved-prices";
 import { useQuoteApprovers } from "./approvers";
 import { AskedFor } from "./asked-for";
 import { BoardCompareOff } from "./board-picker";
@@ -274,6 +275,7 @@ export function QuoteEditor({
   const { Form, Pricing, Shipping, StockSheets } = QUOTE_TYPE_UI[saved.quoteType];
   const canEdit = access.canCall("saveQuote");
   const seePrices = access.can("prices.view");
+  const approvedPrices = useApprovedPrices(saved);
   const seeCosts = access.can("costs.view");
   const seeMargins = seePrices && access.can("margins.view");
   const lockedForApproval = waitsForApprover(saved);
@@ -914,6 +916,10 @@ export function QuoteEditor({
         result={result}
         overrides={draft.priceOverrides}
         earlier={earlierPricesOf(saved)}
+        approved={approvedPrices}
+        onApprovedTaken={(taken) =>
+          edit((d) => taken.reduce((next, t) => setOverride(next, t.column, t.price), d))
+        }
         unsent={draft.unsent}
         modes={engine.columnModes}
         unit={engine.unit}

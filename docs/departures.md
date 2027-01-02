@@ -6520,7 +6520,11 @@ history and files stay. Asked for by the general manager, 2026-12-30. Decided wi
   switched one by one;
 - it is done one item at a time, because old items leave out things only a person can fill in.
 
-[quoting.md](quoting.md), "Rebuild an item from a quote"; `ItemRebuilds.ts`.
+A customer who only wants the prices needs no rebuild: **Print prices** prints an item's approved
+prices as a quotation. The old system printed what the spec's quotation held at any status; RL One
+prints approved prices only, and leaves the item's one-time charges off.
+
+[quoting.md](quoting.md), "Rebuild an item from a quote" and "Printing an item's prices"; `ItemRebuilds.ts`.
 
 ## A closed month's figures never change
 

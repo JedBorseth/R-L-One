@@ -210,7 +210,7 @@ function QuotePage({ data, look }: { readonly data: QuotePdfData; readonly look:
       fontSize={BASE * scale}
       lineHeight={s.page.lineHeight}
       footer={
-        <PageFooter label={`${data.items.length > 1 ? "Quotes" : "Quote"} ${data.reference}`} />
+        <PageFooter label={`${data.of}${data.items.length > 1 ? "s" : ""} ${data.reference}`} />
       }
     >
       <Letterhead data={data} s={s} />

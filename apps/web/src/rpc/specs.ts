@@ -1,10 +1,13 @@
-import type {
-  CustomerCode,
-  SpecSampleMaking,
-  SpecSampleStatus,
-  SpecStatus,
-  SpecSummary,
+import {
+  type CustomerCode,
+  orderedVersion,
+  type SpecSampleMaking,
+  type SpecSampleStatus,
+  type SpecStatus,
+  type SpecSummary,
 } from "@rl-one/domain";
+import * as AsyncResult from "effect/reactivity/AsyncResult";
+import * as Atom from "effect/reactivity/Atom";
 import { pagedQuery, wholeListAtom } from "@/lib/paged-list";
 import { RlOneClient } from "@/rpc-client";
 import { customerPricesKey } from "./customer-prices";
@@ -26,6 +29,17 @@ export const specQuery = (specNo: string, versionNo?: number) =>
   RlOneClient.query("getSpec", versionNo === undefined ? { specNo } : { specNo, versionNo }, {
     reactivityKeys: [specsKey, customerPricesKey, quotingSetupKey],
   });
+
+/** An item as the version orders use; its latest when none is approved. */
+export const orderedSpecAtom = Atom.family((specNo: string) =>
+  Atom.readable((get) => {
+    const latest = get(specQuery(specNo));
+    if (!AsyncResult.isSuccess(latest)) return latest;
+    const { versionNo, versions } = latest.value;
+    const used = orderedVersion(versions) ?? versionNo;
+    return used === versionNo ? latest : get(specQuery(latest.value.specNo, used));
+  }),
+);
 
 /**
  * Every order line of a spec, all versions: its order history. Fetched page by page, however

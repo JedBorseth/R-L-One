@@ -150,6 +150,7 @@ import { Route as StaffSetupUsersRouteImport } from './routes/_staff/setup/users
 import { Route as StaffSpecsIndexRouteImport } from './routes/_staff/specs/index'
 import { Route as StaffSpecsSpecNoRouteImport } from './routes/_staff/specs/$specNo'
 import { Route as StaffSpecsBySizeRouteImport } from './routes/_staff/specs/by-size'
+import { Route as StaffSpecsPrintRouteImport } from './routes/_staff/specs/print'
 import { Route as StaffSpecsRecostRouteImport } from './routes/_staff/specs/recost'
 import { Route as StaffStockIndexRouteImport } from './routes/_staff/stock/index'
 import { Route as StaffStockPartIdRouteImport } from './routes/_staff/stock/$partId'
@@ -956,6 +957,11 @@ const StaffSpecsBySizeRoute = StaffSpecsBySizeRouteImport.update({
   path: '/specs/by-size',
   getParentRoute: () => StaffRoute,
 } as any)
+const StaffSpecsPrintRoute = StaffSpecsPrintRouteImport.update({
+  id: '/specs/print',
+  path: '/specs/print',
+  getParentRoute: () => StaffRoute,
+} as any)
 const StaffSpecsRecostRoute = StaffSpecsRecostRouteImport.update({
   id: '/specs/recost',
   path: '/specs/recost',
@@ -1440,6 +1446,7 @@ export interface FileRoutesByFullPath {
   '/setup/users': typeof StaffSetupUsersRoute
   '/specs/$specNo': typeof StaffSpecsSpecNoRoute
   '/specs/by-size': typeof StaffSpecsBySizeRoute
+  '/specs/print': typeof StaffSpecsPrintRoute
   '/specs/recost': typeof StaffSpecsRecostRoute
   '/stock/$partId': typeof StaffStockPartIdRoute
   '/stock/board': typeof StaffStockBoardRoute
@@ -1649,6 +1656,7 @@ export interface FileRoutesByTo {
   '/setup/users': typeof StaffSetupUsersRoute
   '/specs/$specNo': typeof StaffSpecsSpecNoRoute
   '/specs/by-size': typeof StaffSpecsBySizeRoute
+  '/specs/print': typeof StaffSpecsPrintRoute
   '/specs/recost': typeof StaffSpecsRecostRoute
   '/stock/$partId': typeof StaffStockPartIdRoute
   '/stock/board': typeof StaffStockBoardRoute
@@ -1860,6 +1868,7 @@ export interface FileRoutesById {
   '/_staff/setup/users': typeof StaffSetupUsersRoute
   '/_staff/specs/$specNo': typeof StaffSpecsSpecNoRoute
   '/_staff/specs/by-size': typeof StaffSpecsBySizeRoute
+  '/_staff/specs/print': typeof StaffSpecsPrintRoute
   '/_staff/specs/recost': typeof StaffSpecsRecostRoute
   '/_staff/stock/$partId': typeof StaffStockPartIdRoute
   '/_staff/stock/board': typeof StaffStockBoardRoute
@@ -2071,6 +2080,7 @@ export interface FileRouteTypes {
     | '/setup/users'
     | '/specs/$specNo'
     | '/specs/by-size'
+    | '/specs/print'
     | '/specs/recost'
     | '/stock/$partId'
     | '/stock/board'
@@ -2280,6 +2290,7 @@ export interface FileRouteTypes {
     | '/setup/users'
     | '/specs/$specNo'
     | '/specs/by-size'
+    | '/specs/print'
     | '/specs/recost'
     | '/stock/$partId'
     | '/stock/board'
@@ -2490,6 +2501,7 @@ export interface FileRouteTypes {
     | '/_staff/setup/users'
     | '/_staff/specs/$specNo'
     | '/_staff/specs/by-size'
+    | '/_staff/specs/print'
     | '/_staff/specs/recost'
     | '/_staff/stock/$partId'
     | '/_staff/stock/board'
@@ -3588,6 +3600,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof StaffSpecsBySizeRouteImport
       parentRoute: typeof StaffRoute
     }
+    '/_staff/specs/print': {
+      id: '/_staff/specs/print'
+      path: '/specs/print'
+      fullPath: '/specs/print'
+      preLoaderRoute: typeof StaffSpecsPrintRouteImport
+      parentRoute: typeof StaffRoute
+    }
     '/_staff/specs/recost': {
       id: '/_staff/specs/recost'
       path: '/specs/recost'
@@ -4170,6 +4189,7 @@ interface StaffRouteChildren {
   StaffSetupUsersRoute: typeof StaffSetupUsersRoute
   StaffSpecsSpecNoRoute: typeof StaffSpecsSpecNoRoute
   StaffSpecsBySizeRoute: typeof StaffSpecsBySizeRoute
+  StaffSpecsPrintRoute: typeof StaffSpecsPrintRoute
   StaffSpecsRecostRoute: typeof StaffSpecsRecostRoute
   StaffStockPartIdRoute: typeof StaffStockPartIdRoute
   StaffStockBoardRoute: typeof StaffStockBoardRoute
@@ -4371,6 +4391,7 @@ const StaffRouteChildren: StaffRouteChildren = {
   StaffSetupUsersRoute: StaffSetupUsersRoute,
   StaffSpecsSpecNoRoute: StaffSpecsSpecNoRoute,
   StaffSpecsBySizeRoute: StaffSpecsBySizeRoute,
+  StaffSpecsPrintRoute: StaffSpecsPrintRoute,
   StaffSpecsRecostRoute: StaffSpecsRecostRoute,
   StaffStockPartIdRoute: StaffStockPartIdRoute,
   StaffStockBoardRoute: StaffStockBoardRoute,

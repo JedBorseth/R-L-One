@@ -231,12 +231,14 @@ export const quoteTermsExtra = (o: {
   readonly showUsd: boolean;
   readonly accountInUsd: boolean;
   readonly usdRateText: string;
+  /** Some US$ prices are the customer's price list's, not the Canadian price converted. */
+  readonly fromPriceList?: boolean;
 }): ReadonlyArray<string> => [
   ...(o.printValidUntil ? [`Prices are valid until ${date(o.validUntil)}.`] : []),
   ...(o.showUsd
     ? [
         o.accountInUsd
-          ? `Orders on your account are priced and invoiced at the US$ prices (the Canadian dollar price ÷ ${o.usdRateText}).`
+          ? `Orders on your account are priced and invoiced at the US$ prices${o.fromPriceList ? "" : ` (the Canadian dollar price ÷ ${o.usdRateText})`}.`
           : `US$ prices are for reference: the Canadian dollar price ÷ ${o.usdRateText}. Invoices follow your account's currency.`,
       ]
     : []),

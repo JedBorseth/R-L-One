@@ -31,6 +31,7 @@ import { ItemGapsNote } from "@/components/specs/item-gaps-note";
 import { MinOrderDialog } from "@/components/specs/min-order-dialog";
 import { MissingSteps } from "@/components/specs/missing-steps";
 import { PalletPriceDialog } from "@/components/specs/pallet-price-dialog";
+import { PrintPricesButton } from "@/components/specs/print-prices";
 import { RebuildFromQuote } from "@/components/specs/rebuild-from-quote";
 import { SpecAiConversion } from "@/components/specs/spec-ai-conversion";
 import { SpecCostingPanel } from "@/components/specs/spec-costing";
@@ -326,7 +327,8 @@ function SpecDetailPage({ spec }: { readonly spec: SpecDetail }) {
                 : "The quantities this item is priced at"
             }
             action={
-              <div className="flex gap-2">
+              <div className="flex flex-wrap items-start justify-end gap-2">
+                <PrintPricesButton spec={spec} />
                 {canEditBreaks && (
                   <EditButton label="Edit price breaks" onClick={() => setEditing("breaks")} />
                 )}
