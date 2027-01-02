@@ -2,23 +2,6 @@ import type { Page } from "@playwright/test";
 import { expect, type Rpc, test } from "./fixtures.ts";
 import { createTestMachine, testCode } from "./print-helpers.ts";
 
-interface SavedSpec {
-  readonly specNo: string;
-  readonly description: string;
-  readonly length16ths: number;
-  readonly blankWidth16ths: number;
-  readonly blankLength16ths: number;
-  readonly millScores16ths: ReadonlyArray<number>;
-  readonly crossScores16ths: ReadonlyArray<number>;
-  readonly qtyBreaks: ReadonlyArray<{ readonly quantity: number; readonly priceEach: number }>;
-  readonly route: ReadonlyArray<{
-    readonly seq: number;
-    readonly machineCode: string;
-    readonly operators: number;
-    readonly piece: string;
-  }>;
-}
-
 const getSpec = (rpc: Rpc, specNo: string) => rpc.getSpec({ specNo });
 
 /** A pending 12 x 10 x 8 item. */

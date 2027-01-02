@@ -13,8 +13,6 @@ import { restFollows } from "./shipping-helpers.ts";
 test.use({ viewport: { width: 1800, height: 1100 } });
 test.describe.configure({ timeout: 120_000 });
 
-type Ready = { salesOrderLineId: number; orderNo: number; lineNo: number };
-
 test("ships by carrier with the order's instructions and the carrier's details on the BOL", async ({
   page,
   rpc,

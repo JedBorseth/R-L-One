@@ -19,10 +19,6 @@ test.describe.configure({ timeout: 120_000 });
  * apps/server/test/quote-requotes.test.ts and order-price-cuts.test.ts. Made-up ZZ data only.
  */
 
-interface Setup {
-  readonly settings: { readonly approval: Record<string, unknown> };
-}
-
 /** The approval settings are shared: held for the test, and put back whatever happens. */
 let release: (() => void) | undefined;
 let before: Record<string, unknown> | undefined;

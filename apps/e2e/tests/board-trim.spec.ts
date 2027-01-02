@@ -13,11 +13,6 @@ test.describe.configure({ timeout: 150_000 });
  * and a finished pallet splits in two.
  */
 
-interface Po {
-  readonly poNo: number;
-  readonly lines: ReadonlyArray<{ readonly id: number }>;
-}
-
 /**
  * A ZZ 30" × 60" stock sheet with 300 sheets received on a board PO and 100 more of PO
  * unknown (an adjustment).

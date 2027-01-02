@@ -13,15 +13,6 @@ import { createTestMachine, testCode } from "./print-helpers.ts";
 test.use({ viewport: { width: 1600, height: 1000 } });
 test.describe.configure({ timeout: 120_000 });
 
-interface Created {
-  readonly order: { readonly orderNo: number };
-  readonly line: {
-    readonly id: number;
-    readonly partId: number;
-    readonly worksOrderNo: number | null;
-  };
-}
-
 /** A ZZ customer with an approved spec (`fields` added to it) and an order line for 1,000. */
 async function newOrder(rpc: Rpc, fields: Record<string, unknown> = {}, label = "Queue") {
   const code = testCode();

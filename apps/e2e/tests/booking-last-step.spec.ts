@@ -4,12 +4,6 @@ import { createTestMachine, newJob } from "./print-helpers.ts";
 // The job screen loads several RPCs; a cold dev server can take a while.
 test.describe.configure({ timeout: 120_000 });
 
-interface Job {
-  readonly status: string;
-  readonly bookedToStockQty: number;
-  readonly pallets: ReadonlyArray<{ readonly producedQty: number }>;
-}
-
 test("books the last step and its goods into stock in one go, on a two-line pallet breakdown", async ({
   page,
   rpc,

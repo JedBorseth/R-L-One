@@ -11,8 +11,6 @@ async function choose(page: Page, scope: Locator, label: string, option: string)
   await page.getByRole("option", { name: option, exact: true }).click();
 }
 
-type Ready = { salesOrderLineId: number; orderNo: number; lineNo: number };
-
 test("a customer's delivery terms go onto its shipment, which can go another way", async ({
   page,
   rpc,

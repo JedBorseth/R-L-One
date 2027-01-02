@@ -6,21 +6,6 @@ import { newJob, testCode } from "./print-helpers.ts";
 // The job screen loads several RPCs; a cold dev server can take a while.
 test.describe.configure({ timeout: 120_000 });
 
-interface Job {
-  readonly woNo: number;
-  readonly partId: number;
-  readonly partNo: string;
-  readonly status: string;
-  readonly operations: ReadonlyArray<{ readonly id: number }>;
-  readonly receipts: ReadonlyArray<{
-    readonly id: number;
-    readonly quantity: number;
-    readonly reason: string;
-    readonly palletIds: ReadonlyArray<number>;
-  }>;
-  readonly pallets: ReadonlyArray<{ readonly producedQty: number }>;
-}
-
 const getJob = (rpc: Rpc, woNo: number) => rpc.getWorksOrder({ woNo });
 
 /** An operator to book with. */

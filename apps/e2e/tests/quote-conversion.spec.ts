@@ -479,11 +479,6 @@ test.afterAll(async ({ rpc }) => {
   }
 });
 
-interface Priced {
-  readonly quoteDate: string;
-  readonly breaks: ReadonlyArray<{ readonly quantity: number; readonly unitPrice: number }>;
-}
-
 test("an old quote converts with the increase since, to its own Ship to, at the break chosen", async ({
   page,
   rpc,

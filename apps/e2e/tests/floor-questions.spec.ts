@@ -11,14 +11,6 @@ import { createTestMachine, newJob } from "./print-helpers.ts";
 test.use({ viewport: { width: 1180, height: 820 }, hasTouch: true });
 test.describe.configure({ timeout: 120_000 });
 
-interface Job {
-  readonly operations: ReadonlyArray<{ readonly id: number; readonly machineCode: string }>;
-  readonly bookings: ReadonlyArray<{
-    readonly goodQty: number;
-    readonly setupHours: number;
-    readonly notes: string;
-  }>;
-}
 const jobOf = (rpc: Rpc, woNo: number) => rpc.getWorksOrder({ woNo });
 
 /** A job for 1,000 over two machines, with an operator and a running clock on one of them. */

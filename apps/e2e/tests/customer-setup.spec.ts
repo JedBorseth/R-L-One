@@ -5,20 +5,6 @@ import { between, downloadPdf } from "./pdf-text.ts";
 import { newJob } from "./print-helpers.ts";
 import { newQuote, newTaxCode, openQuote, testCode } from "./quotes-helpers.ts";
 
-interface SavedOrder {
-  readonly deliveryAddressId: number | null;
-  readonly customerPo: string;
-}
-
-interface DeliveryAddressRow {
-  readonly id: number;
-  readonly name: string;
-  readonly city: string;
-  readonly isDefault: boolean;
-  readonly active: boolean;
-  readonly taxCode: string | null;
-}
-
 /** Picks `option` in the select labelled `label` within `scope`. */
 async function choose(
   page: Page,

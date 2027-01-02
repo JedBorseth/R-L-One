@@ -19,15 +19,6 @@ const shown = (at: Date) => {
   return `${mm}/${dd}/${yy} ${hour % 12 || 12}:${min} ${hour < 12 ? "a.m." : "p.m."}`;
 };
 
-interface Job {
-  readonly operations: ReadonlyArray<{ readonly id: number }>;
-  readonly bookings: ReadonlyArray<{
-    readonly bookedAt: string;
-    readonly goodQty: number;
-    readonly runHours: number;
-  }>;
-}
-
 test("a device in another time zone shows and takes the plant's times", async ({ page, rpc }) => {
   const { code, woNo, machineCode } = await newJob(rpc);
   const operatorCode = `ZZOP${code.slice(-4)}`;

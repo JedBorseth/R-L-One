@@ -4,7 +4,7 @@ import { newJob, testCode } from "./print-helpers.ts";
 
 test.describe.configure({ timeout: 120_000 });
 
-test("starts the stock location from the user's preferences", async ({ page, browser, rpc }) => {
+test("starts the stock location from the user's preferences", async ({ browser, rpc }) => {
   const location = testCode("L");
   await rpc.upsertReferenceCode({
     kind: "location",

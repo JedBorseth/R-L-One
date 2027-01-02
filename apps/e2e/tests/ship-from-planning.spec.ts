@@ -14,8 +14,6 @@ test.describe.configure({ timeout: 180_000 });
  * (Trello card uzbqB2qN). Every record is a made-up ZZ one.
  */
 
-type Ready = { salesOrderLineId: number; orderNo: number; lineNo: number; dueOn: string };
-
 /** A made-up customer's order line for 1,000, due in 10 days, with `stock` booked to stock. */
 async function readyLine(page: Page, stock: number) {
   const job = await newJob(rpcOf(page.request));

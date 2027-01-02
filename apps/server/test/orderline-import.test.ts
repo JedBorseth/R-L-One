@@ -16,6 +16,7 @@ import { expect, it } from "@effect/vitest";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as Schema from "effect/Schema";
+import type * as SqlClient from "effect/sql/SqlClient";
 import { CustomerHandlers } from "../src/customers/handlers.ts";
 import { DespatchHandlers } from "../src/despatch/handlers.ts";
 import { InvoiceHandlers } from "../src/invoicing/handlers.ts";

@@ -2,10 +2,6 @@ import { expect, test } from "./fixtures.ts";
 import { between, downloadPdf as customerCopy } from "./pdf-text.ts";
 import { newCustomer, newQuote, openMore, openQuote, sendTick } from "./quotes-helpers.ts";
 
-interface QuoteRead {
-  readonly breaks: ReadonlyArray<{ readonly quantity: number; readonly unitPrice: number }>;
-}
-
 /** A price row of the copy's table: the quantity, then its price. */
 const priceRow = (quantity: number) => new RegExp(`(^| )${quantity.toLocaleString("en-CA")} \\$`);
 

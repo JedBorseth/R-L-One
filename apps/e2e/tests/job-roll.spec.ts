@@ -8,13 +8,6 @@ import { createTestMachine, testCode } from "./print-helpers.ts";
  * with no separate entry on Roll stock. ZZ data only.
  */
 
-interface RollOnHand {
-  readonly palletId: number;
-  readonly grade: string;
-  readonly widthIn: number;
-  readonly linFt: number;
-}
-
 const rollsOf = async (rpc: Rpc, grade: string) =>
   (await rpc.rollStock(null)).rolls.filter((r) => r.grade === grade);
 

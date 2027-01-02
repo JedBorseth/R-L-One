@@ -12,11 +12,6 @@ test.describe.configure({ timeout: 120_000 });
  * UTLm009a, SOPs010). Every record is a made-up ZZ one.
  */
 
-interface Invoice {
-  readonly invoiceNo: number;
-  readonly total: number;
-}
-
 /** An issued manual invoice for a new ZZ customer: 100 at 2.00, zero-rated. */
 async function issuedInvoice(rpc: Rpc) {
   const code = testCode();
@@ -185,13 +180,6 @@ test("a credit override lets one order through for an account on stop", async ({
   await expect(row).toContainText("Used");
   await expect(row.getByRole("link", { name: String(created.order.orderNo) })).toBeVisible();
 });
-
-interface Period {
-  readonly yearNo: number;
-  readonly periodNo: number;
-  readonly startsOn: string;
-  readonly endsOn: string;
-}
 
 /** "April 2010": a calendar month's name, as the screen says it. */
 const monthName = (iso: string) =>

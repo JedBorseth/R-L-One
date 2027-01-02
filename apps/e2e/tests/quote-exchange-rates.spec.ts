@@ -18,12 +18,6 @@ interface Settings {
   readonly fxUSDCAD: number;
   readonly usdSell: number;
 }
-interface SavedQuote {
-  readonly fxUSDCAD: number | null;
-  readonly usdSell: number | null;
-  readonly inputs: Record<string, unknown>;
-  readonly breaks: ReadonlyArray<{ readonly quantity: number; readonly unitPrice: number }>;
-}
 
 let releaseLock: (() => void) | undefined;
 let restore: Settings | undefined;

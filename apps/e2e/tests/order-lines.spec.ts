@@ -29,12 +29,6 @@ async function approvedSpec(rpc: Rpc, customerCode: string, name: string) {
   return spec.specNo;
 }
 
-interface OrderLine {
-  readonly id: number;
-  readonly lineNo: number;
-  readonly worksOrderNo: number | null;
-}
-
 async function openDespatch(page: Page, orderNo: number) {
   await page.goto("/despatch");
   await expect(page.getByRole("heading", { name: "Shipping", level: 1 })).toBeVisible();

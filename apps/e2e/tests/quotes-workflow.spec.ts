@@ -19,9 +19,6 @@ interface Approval {
   readonly approvers: ReadonlyArray<string>;
   readonly autoApproveUnder: number;
 }
-interface Setup {
-  readonly settings: { readonly approval: Approval };
-}
 
 test("sends a quote with a log, keeps it as sent, loses it and requotes it", async ({
   page,

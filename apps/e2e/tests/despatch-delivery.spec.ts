@@ -12,8 +12,6 @@ const PIXEL_PNG = Buffer.from(
   "base64",
 );
 
-type Ready = { salesOrderLineId: number; orderNo: number; lineNo: number; maxQuantity: number };
-
 /** A made-up customer's order line for 1,000 with `stock` booked to stock against its job. */
 async function readyLine(page: Page, stock: number) {
   const { code, woNo } = await newJob(rpcOf(page.request));

@@ -18,13 +18,6 @@ const PIXEL_PNG = Buffer.from(
   "base64",
 );
 
-type Ready = {
-  salesOrderLineId: number;
-  orderNo: number;
-  lineNo: number;
-  palletsRequired: number | null;
-};
-
 /**
  * A made-up customer's order line for 1,000 at $1.50 (250 a pallet), due in 10 days, with
  * `stock` booked to stock.

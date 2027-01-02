@@ -11,11 +11,6 @@ test.describe.configure({ timeout: 120_000 });
  * return. Every record is a made-up ZZ one.
  */
 
-interface Despatchable {
-  readonly salesOrderLineId: number;
-  readonly outstanding: number;
-}
-
 const despatchable = (rpc: Rpc, customerCode: string) =>
   rpc.listDespatchableLines({ customerCode, includeWithoutStock: true });
 

@@ -13,13 +13,6 @@ test.describe.configure({ timeout: 180_000 });
  * customer (PCKt009). Every record is a made-up ZZ one.
  */
 
-type Ready = {
-  salesOrderLineId: number;
-  orderNo: number;
-  lineNo: number;
-  customerCode: string;
-};
-
 /** A made-up customer's order line for 1,000, due in 10 days, with `stock` booked to stock. */
 async function readyLine(page: Page, stock: number) {
   const job = await newJob(rpcOf(page.request));
@@ -107,9 +100,7 @@ test("saves a draft note, lists it as not confirmed, prints it and confirms it",
 
 test("ships the pallet that was loaded, not the one on the pick list", async ({ page, rpc }) => {
   const { line, ref } = await readyLine(page, 1000);
-  type Pallets = ReadonlyArray<{
-    pallets: ReadonlyArray<{ palletId: number; quantity: number }>;
-  }>;
+
   const linePallets = async () =>
     (await rpc.listLinePallets({ salesOrderLineIds: [line.salesOrderLineId] }))[0]!.pallets;
   const [picked] = await linePallets();

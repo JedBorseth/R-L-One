@@ -5,26 +5,6 @@ import { downloadPdf, squashed } from "./pdf-text.ts";
 import { createTestMachine } from "./print-helpers.ts";
 import { newTaxCode, testCode } from "./quotes-helpers.ts";
 
-interface SavedOrder {
-  readonly deliveryAddressId: number | null;
-  readonly customerPo: string;
-  readonly orderDate: string;
-  readonly charges: ReadonlyArray<{ readonly description: string; readonly value: number }>;
-  readonly lines: ReadonlyArray<{
-    readonly lineNo: number;
-    readonly partId: number;
-    readonly quantity: number;
-    readonly price: number;
-    readonly priceSource: string;
-    readonly dueOn: string;
-    readonly worksOrderNo: number | null;
-    readonly belowMinOrderValue: number | null;
-    readonly exactQty: boolean;
-    readonly disposablePallets: boolean;
-    readonly vOnFlats: boolean;
-  }>;
-}
-
 async function newAccount(rpc: Rpc, accountType = "customer") {
   const code = testCode();
   const name = `ZZ Entry ${code}`;

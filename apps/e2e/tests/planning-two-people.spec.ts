@@ -13,13 +13,6 @@ test.use({ viewport: { width: 1440, height: 900 } });
 /** Without Neon Realtime a screen asks every ten seconds whether anything changed. */
 const CATCH_UP = { timeout: 30_000 };
 
-interface Step {
-  readonly id: number;
-  readonly machineCode: string;
-  readonly plannedOn: string | null;
-  readonly setupMinutes: number;
-}
-
 const stepOf = async (rpc: Rpc, woNo: number) => (await rpc.getWorksOrder({ woNo })).operations[0]!;
 
 /** Two machines for the same work, with setups of their own. */

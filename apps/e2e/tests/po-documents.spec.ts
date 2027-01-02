@@ -12,11 +12,6 @@ import { testCode } from "./print-helpers.ts";
  * PO (WIPm007). ZZ data only.
  */
 
-interface Po {
-  readonly poNo: number;
-  readonly lines: ReadonlyArray<{ readonly id: number; readonly status: string }>;
-}
-
 async function newSupplier(rpc: Rpc) {
   const code = testCode("", 10);
   const name = `ZZ Mill ${code}`;

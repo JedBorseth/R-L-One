@@ -3,10 +3,6 @@ import { expect, type Rpc, test } from "./fixtures.ts";
 import { downloadPdf, squashed } from "./pdf-text.ts";
 import { testCode } from "./print-helpers.ts";
 
-interface Created {
-  readonly order: { readonly orderNo: number };
-}
-
 /** A ZZ customer with an address and terms, and an order for 2,000 at 0.75 with no PO. */
 async function newOrder(rpc: Rpc) {
   const code = testCode();

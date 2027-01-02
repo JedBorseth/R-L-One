@@ -4,13 +4,6 @@ import { newTaxCode } from "./quotes-helpers.ts";
 
 /** What goes wrong when invoices are corrected in a hurry, or by two people at once. */
 
-interface Invoice {
-  readonly invoiceNo: number;
-  readonly customerPo: string;
-  readonly narrative: string;
-  readonly lines: ReadonlyArray<{ readonly id: number; readonly price: number }>;
-}
-
 const getInvoice = (rpc: Rpc, invoiceNo: number) => rpc.getInvoice({ invoiceNo });
 
 /** A pending manual invoice for a new ZZ customer: 100 boxes at `price`, taxed at `ratePct`. */

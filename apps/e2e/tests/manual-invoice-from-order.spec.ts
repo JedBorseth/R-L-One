@@ -5,10 +5,6 @@ import { testCode } from "./print-helpers.ts";
 
 test.setTimeout(90_000);
 
-interface Created {
-  readonly order: { readonly orderNo: number };
-}
-
 /** A ZZ customer with an open order for 2,000 at 0.75 (PO ZZPO-…) and a 180.00 plate charge. */
 async function newOrder(rpc: Rpc) {
   const code = testCode();

@@ -11,10 +11,6 @@ import { stubPrint, testCode } from "./print-helpers.ts";
  * ZZ data only.
  */
 
-interface Po {
-  readonly poNo: number;
-}
-
 /**
  * A ZZ mill selling a ZZ grade at $100/MSF, a 48" x 96" stock sheet of it (32 ft², so 120
  * sheets are 3.84 MSF), and a job for a carton of that grade.

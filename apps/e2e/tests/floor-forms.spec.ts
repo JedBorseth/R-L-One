@@ -12,10 +12,6 @@ test.describe.configure({ timeout: 120_000 });
 
 const RPC = /\/rpc\/?(\?.*)?$/;
 
-interface Job {
-  readonly operations: ReadonlyArray<{ readonly id: number; readonly bookedQty: number }>;
-  readonly bookings: ReadonlyArray<{ readonly id: number; readonly goodQty: number }>;
-}
 const jobOf = (rpc: Rpc, woNo: number) => rpc.getWorksOrder({ woNo });
 
 /** A job for 1,000 with an operator to book it with. */

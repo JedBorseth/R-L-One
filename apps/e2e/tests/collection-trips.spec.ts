@@ -10,11 +10,6 @@ test.describe.configure({ timeout: 180_000 });
  * PCKe019) and collection trips (PCKm031). ZZ data only.
  */
 
-interface Po {
-  readonly poNo: number;
-  readonly lines: ReadonlyArray<{ readonly id: number; readonly lineNo: number }>;
-}
-
 async function setUp(rpc: Rpc) {
   const supplierCode = testCode(10);
   const supplierName = `ZZ Supplier ${supplierCode}`;

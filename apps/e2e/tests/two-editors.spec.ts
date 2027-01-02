@@ -35,11 +35,6 @@ async function newOrder(rpc: Rpc) {
   return { code, name, orderNo: order.orderNo };
 }
 
-interface SavedOrder {
-  readonly orderDate: string;
-  readonly specialInstructions: string;
-}
-
 async function openOrderEdit(page: Page, orderNo: number) {
   await page.goto(`/orders/${orderNo}`);
   return editOpenOrder(page);

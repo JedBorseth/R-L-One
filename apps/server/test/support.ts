@@ -539,7 +539,7 @@ export const refusedAs =
       return refusal as Extract<E, { readonly _tag: Tag }>;
     });
 
-type Test = Effect.Effect<unknown, unknown, any>;
+type Test = Effect.Effect<unknown, unknown, unknown>;
 
 /** Declares a test by its generator: `it("does this", function* () { … })`. */
 type Declare<R> = <Needs extends Effect.Effect<unknown, unknown, R | Scope.Scope>, A>(

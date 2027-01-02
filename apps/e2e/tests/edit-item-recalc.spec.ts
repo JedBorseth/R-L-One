@@ -4,18 +4,6 @@ import { expect, type Rpc, test } from "./fixtures.ts";
 import { testCode } from "./quotes-helpers.ts";
 import { fillScores, scoreField } from "./score-helpers.ts";
 
-interface SavedSpec {
-  readonly blankWidth16ths: number;
-  readonly blankLength16ths: number;
-  readonly millScores16ths: ReadonlyArray<number>;
-  readonly crossScores16ths: ReadonlyArray<number>;
-  readonly sheetDeckle16ths: number;
-  readonly sheetChop16ths: number;
-  readonly blankManual: boolean | null;
-  readonly scoresManual: boolean | null;
-  readonly sheetManual: boolean | null;
-}
-
 /** An RSC style the quote lays out, and an item of it 18 x 12 x 12 with a 1 5/8" glue flap. */
 async function rscItem(
   rpc: Rpc,

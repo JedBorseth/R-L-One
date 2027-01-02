@@ -11,11 +11,6 @@ import { testCode } from "./print-helpers.ts";
 test.use({ viewport: { width: 1600, height: 1000 } });
 test.describe.configure({ timeout: 120_000 });
 
-interface Created {
-  readonly order: { readonly orderNo: number };
-  readonly line: { readonly worksOrderNo: number | null };
-}
-
 test("a die flagged Needs repair warns on its order and job until it is repaired", async ({
   page,
   rpc,

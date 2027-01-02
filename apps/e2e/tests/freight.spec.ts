@@ -7,8 +7,6 @@ import { testCode } from "./test-codes.ts";
 
 test.describe.configure({ timeout: 120_000 });
 
-type Ready = { salesOrderLineId: number; orderNo: number; lineNo: number };
-
 /**
  * Freight (docs/transport.md, "Freight"). The method is one company-wide setting that starts
  * at "No automatic freight"; this test picks one and puts it back. Only a customer with a

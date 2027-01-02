@@ -11,11 +11,6 @@ test.describe.configure({ timeout: 180_000 });
  * forklift drivers (Shop floor) see the list but cannot change it. ZZ data only.
  */
 
-interface Po {
-  readonly poNo: number;
-  readonly lines: ReadonlyArray<{ readonly id: number; readonly lineNo: number }>;
-}
-
 test("changes ETAs one at a time and together, and keeps who changed them", async ({
   page,
   browser,

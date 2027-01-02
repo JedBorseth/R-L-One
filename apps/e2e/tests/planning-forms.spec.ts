@@ -9,9 +9,6 @@ import { newJob } from "./print-helpers.ts";
 test.use({ viewport: { width: 1400, height: 1000 } });
 test.describe.configure({ timeout: 120_000 });
 
-interface Kept {
-  readonly sheet: { readonly people: ReadonlyArray<{ readonly operator: string }> } | null;
-}
 const keptOn = (rpc: Rpc, day: string) => rpc.dailyTasks({ day });
 
 /** A sheet with one person on it, as another planner's screen would save it. */

@@ -2,16 +2,6 @@ import { businessDaysFromToday, businessToday } from "./dates.ts";
 import { expect, test } from "./fixtures.ts";
 import { newCustomer, newQuote, openQuote, openQuoteTab } from "./quotes-helpers.ts";
 
-interface Break {
-  readonly quantity: number;
-  readonly unitPrice: number;
-}
-interface QuoteRead {
-  readonly quoteNo: number;
-  readonly reference: string;
-  readonly breaks: ReadonlyArray<Break>;
-}
-
 /** A price each: 3 decimals. */
 const roundUnit = (v: number) => Math.round((v + Number.EPSILON) * 1000) / 1000;
 

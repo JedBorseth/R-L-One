@@ -14,11 +14,6 @@ import { testCode } from "./quotes-helpers.ts";
  * (PCKe009), and a PO delivered with no address (PCKt005). ZZ data only.
  */
 
-interface Po {
-  readonly poNo: number;
-  readonly lines: ReadonlyArray<{ readonly id: number; readonly lineNo: number }>;
-}
-
 async function newSupplier(rpc: Rpc) {
   const code = testCode(10);
   const name = `ZZ Supplier ${code}`;

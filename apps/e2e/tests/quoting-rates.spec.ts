@@ -9,14 +9,6 @@ import { acquireQuotingSettingsLock } from "./quotes-helpers.ts";
 // and restore everything in afterEach so even a timeout leaves the database clean.
 test.describe.configure({ mode: "serial" });
 
-interface Setup {
-  readonly settings: { readonly nearBreakPct: number; readonly minBreakValue: number } & Record<
-    string,
-    unknown
-  >;
-  readonly rates: Record<string, unknown>;
-}
-
 const getSetup = (rpc: Rpc) => rpc.getQuotingSetup(null);
 
 async function openRates(page: Page) {

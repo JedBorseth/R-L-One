@@ -10,10 +10,6 @@ import { testCode } from "./print-helpers.ts";
  * sheets get the plain number; and the full code finds the PO. ZZ data only.
  */
 
-interface Po {
-  readonly poNo: number;
-}
-
 /** First letter, the number, last letter: ZZQ1004 gives Z1004Q. */
 const codeOf = (itemNo: string) => {
   const [, letters = "", rest = ""] = /^([A-Z]+)(\d.*)$/.exec(itemNo) ?? [];

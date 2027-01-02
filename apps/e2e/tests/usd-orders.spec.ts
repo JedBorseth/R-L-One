@@ -5,12 +5,6 @@ import { newTaxCode, testCode } from "./quotes-helpers.ts";
 
 test.setTimeout(90_000);
 
-interface SavedOrder {
-  readonly orderNo: number;
-  readonly exchangeRate: number | null;
-  readonly lines: ReadonlyArray<{ readonly price: number | null }>;
-}
-
 test("a US$ customer's order is priced, shown and invoiced in US dollars", async ({
   page,
   rpc,

@@ -10,12 +10,6 @@ const PIXEL_PNG = Buffer.from(
   "base64",
 );
 
-interface Job {
-  readonly operations: ReadonlyArray<{ readonly id: number }>;
-  readonly boardIssuedQty: number;
-  readonly receipts: ReadonlyArray<{ readonly quantity: number; readonly reason: string }>;
-}
-
 const getJob = (rpc: Rpc, woNo: number) => rpc.getWorksOrder({ woNo });
 
 async function operator(rpc: Rpc, code: string) {

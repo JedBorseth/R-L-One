@@ -4,18 +4,6 @@ import { businessDaysFromToday } from "./dates.ts";
 import { expect, type Rpc, test } from "./fixtures.ts";
 import { testCode } from "./quotes-helpers.ts";
 
-interface SpecDetail {
-  readonly specNo: string;
-  readonly versionNo: number;
-  readonly status: string;
-  readonly supplierMaterialId: number | null;
-  readonly palletQty: number;
-  readonly depth16ths: number;
-  readonly route: ReadonlyArray<{ readonly machineCode: string }>;
-  readonly qtyBreaks: ReadonlyArray<{ readonly quantity: number; readonly priceEach: number }>;
-  readonly charges: ReadonlyArray<{ readonly description: string; readonly price: number }>;
-}
-
 async function newCustomer(rpc: Rpc) {
   const code = testCode();
   const name = `ZZ Item editor ${code}`;

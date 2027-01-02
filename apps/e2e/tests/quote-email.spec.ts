@@ -1,16 +1,6 @@
 import { expect, test } from "./fixtures.ts";
 import { newCustomer, newQuote, openQuote, openQuoteTab, sendButton } from "./quotes-helpers.ts";
 
-interface QuoteRead {
-  readonly status: string;
-  readonly sends: ReadonlyArray<unknown>;
-  readonly emails: ReadonlyArray<{
-    readonly outcome: string;
-    readonly subject: string;
-    readonly recipients: ReadonlyArray<string>;
-  }>;
-}
-
 // The browser tests run without the mail keys (docs/email.md), as `alchemy dev` does: the email
 // path is all there, but nothing goes out and nothing is recorded on the quote.
 test("emails a quote from orders@, and says so when email isn't set up here", async ({

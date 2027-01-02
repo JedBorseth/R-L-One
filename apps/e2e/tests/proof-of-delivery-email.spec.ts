@@ -7,12 +7,6 @@ test.describe.configure({ timeout: 180_000 });
 /** The first bytes of a JPEG: the server checks no more of a receipt. */
 const JPEG = Buffer.from([0xff, 0xd8, 0xff, 0xe0, 0, 16, 1, 2, 3, 4]).toString("base64");
 
-interface ProofEmailing {
-  readonly customerOn: boolean;
-  readonly hasCustomerCopy: boolean;
-  readonly emails: ReadonlyArray<{ readonly automatic: boolean; readonly outcome: string }>;
-}
-
 const emailingOf = async (rpc: Rpc, despatchNo: number) =>
   (await rpc.getDespatch({ despatchNo })).proofEmailing;
 

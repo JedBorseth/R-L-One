@@ -5,11 +5,6 @@ import { createTestMachine, newJob } from "./print-helpers.ts";
 
 test.describe.configure({ timeout: 120_000 });
 
-interface Job {
-  readonly status: string;
-  readonly operations: ReadonlyArray<{ readonly id: number; readonly bookedQty: number }>;
-  readonly bookings: ReadonlyArray<{ readonly goodQty: number; readonly runHours: number }>;
-}
 const jobOf = (rpc: Rpc, woNo: number) => rpc.getWorksOrder({ woNo });
 
 /** An operator to book with, named after the job's customer. */

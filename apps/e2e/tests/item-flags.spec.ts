@@ -4,8 +4,6 @@ import { testCode } from "./test-codes.ts";
 
 test.describe.configure({ timeout: 120_000 });
 
-type Setup = { flags: ReadonlyArray<{ id: number; name: string }> };
-
 /**
  * Item flags (Setup > Item flags; Trello card 70). The test adds its own ZZ flag, gives it to
  * one item and to the Kitted type, sees it next to the item, its order line and its job, and

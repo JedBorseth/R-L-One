@@ -11,12 +11,6 @@ test.describe.configure({ timeout: 120_000 });
  * details on the printed documents. Every record is a made-up ZZ one.
  */
 
-interface Despatchable {
-  readonly salesOrderLineId: number;
-  readonly orderNo: number;
-  readonly outstanding: number;
-}
-
 /** The lines of an invoice that print with a gap above them (none above the first). */
 const gapsAbove = async (rpc: Rpc, invoiceNo: number) => {
   const invoice = await rpc.getInvoice({ invoiceNo });

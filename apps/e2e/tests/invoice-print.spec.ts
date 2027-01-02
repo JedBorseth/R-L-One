@@ -3,12 +3,6 @@ import { between, downloadPdf } from "./pdf-text.ts";
 import { testCode } from "./print-helpers.ts";
 import { delivery, testDate } from "./transport-helpers.ts";
 
-interface Invoice {
-  readonly invoiceNo: number;
-  readonly status: string;
-  readonly lines: ReadonlyArray<{ readonly id: number }>;
-}
-
 /** A ZZ customer in BC on a made-up GST + PST code, with a manual invoice of two lines. */
 async function bcInvoice(rpc: Rpc) {
   const code = testCode();

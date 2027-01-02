@@ -14,13 +14,6 @@ import {
 // Each makes its own quotes first, and priced ones take three calls each.
 test.describe.configure({ timeout: 60_000 });
 
-interface SavedQuote {
-  readonly quoteNo: number;
-  readonly reference: string;
-  readonly inputs: Record<string, unknown>;
-  readonly breaks: ReadonlyArray<{ readonly quantity: number; readonly unitCost: number }>;
-}
-
 /** A quote priced at each quantity for the margin given (by hand, so the figures are known). */
 async function pricedQuote(
   rpc: Rpc,

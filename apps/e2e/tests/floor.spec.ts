@@ -43,12 +43,6 @@ async function floorJob(rpc: Rpc) {
   return { ...job, operationId, operator, operatorCode };
 }
 
-interface Timer {
-  readonly id: number;
-  readonly machineCode: string;
-  readonly kind: string;
-}
-
 /** Pretends the timer on a machine started `minutes` ago. */
 async function backdate(rpc: Rpc, machineCode: string, minutes: number) {
   const timers = await rpc.runningTimers(null);

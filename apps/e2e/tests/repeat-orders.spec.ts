@@ -13,15 +13,6 @@ import { newTaxCode, testCode } from "./quotes-helpers.ts";
 test.use({ viewport: { width: 1800, height: 1100 } });
 test.describe.configure({ timeout: 120_000 });
 
-interface SavedOrder {
-  readonly orderNo: number;
-  readonly lines: ReadonlyArray<{
-    readonly quantity: number;
-    readonly price: number;
-    readonly shipTo: { readonly deliveryAddressId: number | null } | null;
-  }>;
-}
-
 const line = (page: Page, n: number) =>
   page.getByRole("region", { name: `Line ${n}`, exact: true });
 

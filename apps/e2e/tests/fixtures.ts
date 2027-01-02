@@ -4,7 +4,8 @@ import { postRpc } from "./post-rpc.ts";
 
 export { expect };
 
-type Contracts = (typeof RlOneRpcs)["requests"] extends ReadonlyMap<string, infer One> ? One : never;
+type Contracts =
+  (typeof RlOneRpcs)["requests"] extends ReadonlyMap<string, infer One> ? One : never;
 
 /** Every RPC, as a browser calls it: JSON in, and the JSON of its success value out. */
 export type Rpc = {

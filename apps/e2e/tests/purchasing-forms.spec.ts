@@ -4,11 +4,6 @@ import { testCode } from "./test-codes.ts";
 
 test.setTimeout(120_000);
 
-interface Po {
-  readonly poNo: number;
-  readonly lines: ReadonlyArray<{ readonly id: number; readonly lineNo: number }>;
-}
-
 /** Another person's change reaches the page by polling every 10 seconds without a live feed. */
 const SEEN = { timeout: 30_000 };
 

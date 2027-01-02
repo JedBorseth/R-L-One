@@ -3,12 +3,6 @@ import { expect, type Rpc, test } from "./fixtures.ts";
 import { testCode } from "./quotes-helpers.ts";
 import { fillScores, scoreField } from "./score-helpers.ts";
 
-interface SpecDetail {
-  readonly specNo: string;
-  readonly crossScores16ths: ReadonlyArray<number>;
-  readonly palletQty: number;
-}
-
 async function newItem(rpc: Rpc) {
   const code = testCode();
   await rpc.createCustomer({ code, name: `ZZ Item fields ${code}` });
