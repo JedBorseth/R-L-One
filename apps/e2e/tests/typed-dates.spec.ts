@@ -112,6 +112,7 @@ test("a BOL's ship date typed short is right, and one in the wrong year is asked
   await question.getByRole("button", { name: "Go back and change it" }).click();
   await expect(question).toBeHidden();
   await expect(shipped).toHaveValue(shownDate(nextYear));
+  await expect(dialog.getByText("Not saved.")).toHaveCount(0);
 });
 
 test("Save as draft waits for a ship date left half typed", async ({ page }) => {
