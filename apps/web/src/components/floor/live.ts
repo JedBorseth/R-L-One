@@ -2,9 +2,8 @@ import { RegistryContext } from "@effect/atom-react";
 import type { ProductionTimer } from "@rl-one/domain";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
 import type * as Atom from "effect/reactivity/Atom";
-import { useContext, useEffect, useEffectEvent, useState } from "react";
+import { useContext, useEffect, useState } from "react";
 import { type CatchUpOptions, keepCaughtUp } from "@/lib/catch-up";
-import { scanBuffer } from "@/lib/scan";
 
 /**
  * For a screen left open all day: keeps `atom` right where live updates alone would leave it
@@ -109,31 +108,5 @@ export function useScreenAwake() {
       document.removeEventListener("visibilitychange", take);
       void lock?.release();
     };
-  }, []);
-}
-
-const isTextField = (target: EventTarget | null) =>
-  target instanceof HTMLElement &&
-  (target.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(target.tagName));
-
-/**
- * Calls `onScan` with what a keyboard barcode scanner types, wherever the focus is, unless it
- * is in a text field. The scanner's Enter is swallowed, so a scan never presses the button
- * that happens to have the focus.
- */
-export function useScanner(onScan: (text: string) => void) {
-  const handle = useEffectEvent(onScan);
-  useEffect(() => {
-    const feed = scanBuffer();
-    const onKeyDown = (event: KeyboardEvent) => {
-      if (isTextField(event.target) || event.ctrlKey || event.metaKey || event.altKey) return;
-      const scanned = feed(event.key, event.timeStamp);
-      if (scanned === null) return;
-      event.preventDefault();
-      event.stopPropagation();
-      handle(scanned);
-    };
-    window.addEventListener("keydown", onKeyDown, { capture: true });
-    return () => window.removeEventListener("keydown", onKeyDown, { capture: true });
   }, []);
 }

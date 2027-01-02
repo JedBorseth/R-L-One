@@ -3,28 +3,55 @@
  */
 
 /** Longest gap between two keys of one scan. People type slower than this. */
-const MAX_GAP_MS = 80;
-const MIN_LENGTH = 4;
+export const SCAN_GAP_MS = 80;
+/** The same in a box, where a quick typist gets close to it. */
+export const BOX_GAP_MS = 50;
+/** A location's label can be this short. Nobody types two keys and Enter within the gaps above. */
+const MIN_LENGTH = 2;
+
+export interface Scan {
+  readonly code: string;
+  /** The longest pause between two of its keys, Enter included. */
+  readonly widest: number;
+}
 
 /**
- * Collects key presses and gives the scanned text when Enter ends a burst. Feed it every key
- * pressed outside a text field; a pause starts over, so stray keys never build up into a scan.
- * Autofill fires key presses that have no key: those count as nothing typed.
+ * Tells a scan from typing by its timing: a burst of characters ended by Enter. Give it every key
+ * pressed and when; a pause starts over, so stray keys never build up into a scan.
  */
-export const scanBuffer = () => {
+export const scanBurst = () => {
   let text = "";
-  let last = 0;
-  return (key: string | undefined, at: number): string | null => {
-    const paused = at - last > MAX_GAP_MS;
-    last = at;
-    if (paused) text = "";
-    if (key === "Enter") {
-      const scanned = text.trim();
-      text = "";
-      return scanned.length >= MIN_LENGTH ? scanned : null;
-    }
-    if (key?.length === 1) text += key;
-    return null;
+  let last = Number.NEGATIVE_INFINITY;
+  let widest = 0;
+  const reset = () => {
+    text = "";
+    widest = 0;
+  };
+  return {
+    /** What was typed so far belongs to no scan. */
+    reset,
+    /** `began`: this key is the first of a burst. `scan`: it is the Enter that ends one. */
+    key: (key: string, at: number): { readonly began: boolean; readonly scan: Scan | null } => {
+      const typed = key.length === 1;
+      if (!typed && key !== "Enter") {
+        // A scanner holds Shift for its capitals.
+        if (key !== "Shift") reset();
+        return { began: false, scan: null };
+      }
+      const gap = at - last;
+      last = at;
+      if (gap > SCAN_GAP_MS) reset();
+      if (typed) {
+        const began = text === "";
+        if (!began) widest = Math.max(widest, gap);
+        text += key;
+        return { began, scan: null };
+      }
+      const code = text.trim();
+      const scan = code.length < MIN_LENGTH ? null : { code, widest: Math.max(widest, gap) };
+      reset();
+      return { began: false, scan };
+    },
   };
 };
 

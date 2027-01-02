@@ -109,7 +109,7 @@ const TestLive = testLayer(
 layer(TestLive)("kit RPCs", (it) => {
   it.effect("enters a kit's components on its item and costs components plus labour", () =>
     Effect.gen(function* () {
-      const { sql, box, partition, kit, kits } = yield* kitSpecs;
+      const { sql, box, partition, kit, kits, machine } = yield* kitSpecs;
       const entered = yield* kits.setSpecComponents({
         specNo: kit.specNo,
         components: [
@@ -129,6 +129,13 @@ layer(TestLive)("kit RPCs", (it) => {
         totalEach: 4.9,
         uncostedSpecNos: [],
       });
+      expect(entered.unratedMachines).toEqual([]);
+
+      // A machine with no labour rate is named, not passed off as free labour.
+      yield* sql`UPDATE machines SET labour_rate = 0, description = 'ZZ Labour' WHERE code = ${machine}`;
+      const unrated = yield* kits.getSpecKit({ specNo: kit.specNo });
+      expect(unrated.costs.find((c) => c.quantity === 500)?.labourEach).toBe(0);
+      expect(unrated.unratedMachines).toEqual(["ZZ Labour"]);
       const used = yield* kits.getSpecKit({ specNo: box.specNo });
       expect(used.components).toEqual([]);
       expect(used.usedIn.map((u) => [u.specNo, u.qtyPerKit])).toEqual([[kit.specNo, 1]]);

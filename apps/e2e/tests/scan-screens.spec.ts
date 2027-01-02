@@ -2,6 +2,7 @@ import { type APIRequestContext, expect, type Page, test } from "@playwright/tes
 import { STAFF_STATE } from "./auth.ts";
 import { businessToday } from "./dates.ts";
 import { newJob, rpc, testCode } from "./print-helpers.ts";
+import { handOver, scan, typeByHand } from "./scanner.ts";
 import { delivery, testDate } from "./transport-helpers.ts";
 
 /**
@@ -12,25 +13,20 @@ import { delivery, testDate } from "./transport-helpers.ts";
 test.use({ storageState: STAFF_STATE, viewport: { width: 1180, height: 820 }, hasTouch: true });
 test.describe.configure({ timeout: 120_000 });
 
-/** A code as a scanner sends it, wherever the focus is. */
-async function scan(page: Page, code: string | number) {
-  await page.keyboard.type(String(code));
-  await page.keyboard.press("Enter");
-}
-
-/** Keeps every `tag` sent from the page waiting until what this gives back is called. */
-async function holdBack(page: Page, tag: string) {
+/** Keeps every `tag` sent from the page (`about` this) waiting until what this gives back is called. */
+async function holdBack(page: Page, tag: string, about = "") {
   let release = () => {};
   const held = new Promise<void>((resolve) => {
     release = resolve;
   });
   let sent = 0;
   await page.route(/\/rpc\/?(\?.*)?$/, async (route) => {
-    if (route.request().postData()?.includes(`"tag":"${tag}"`)) {
+    const body = route.request().postData() ?? "";
+    if (body.includes(`"tag":"${tag}"`) && body.includes(about)) {
       sent += 1;
       await held;
     }
-    await route.continue();
+    await route.fallback();
   });
   return { release: () => release(), sent: () => sent };
 }
@@ -71,7 +67,7 @@ async function palletsAt(request: APIRequestContext, quantities: ReadonlyArray<n
         })
       ).map((p) => [p.id, p.locationCode]),
     );
-  return { from, to: await bay(), ids, whereabouts };
+  return { from, to: await bay(), ids, whereabouts, partId: part.id };
 }
 
 test("a job sheet scanned over Issue board changes nothing, before or while it saves", async ({
@@ -98,11 +94,14 @@ test("a job sheet scanned over Issue board changes nothing, before or while it s
   });
   const { woNo, machineCode } = await newJob(request, { stockBoardPartId: board.id });
 
+  // Scanned before the machine has loaded, the job opens once it has.
+  const loading = await holdBack(page, "floorMachine");
   await page.goto(`/floor?machine=${machineCode}`);
   await expect(page.getByRole("button", { name: "Search", exact: true })).toBeVisible({
     timeout: 30_000,
   });
   await scan(page, woNo);
+  loading.release();
   await expect(page.getByRole("article", { name: `Job ${woNo}` })).toBeVisible();
   await page.getByRole("button", { name: "Issue board" }).click();
   const issue = page.getByRole("dialog", { name: "Issue material" });
@@ -113,7 +112,13 @@ test("a job sheet scanned over Issue board changes nothing, before or while it s
   await expect(issue).toBeFocused();
   await scan(page, woNo);
   await scan(page, woNo);
-  await expect(issue.getByLabel("Extra percent")).toHaveValue("5");
+  const percent = issue.getByLabel("Extra percent");
+  await expect(percent).toHaveValue("5");
+  // Nor is it typed in the box that was tapped last.
+  await percent.click();
+  await scan(page, woNo);
+  await expect(page.getByText("That was a scan, not a count")).toBeVisible();
+  await expect(percent).toHaveValue("5");
   await expect(sheets).toHaveValue("1050");
 
   const held = await holdBack(page, "issueMaterial");
@@ -129,66 +134,182 @@ test("a job sheet scanned over Issue board changes nothing, before or while it s
   expect(materialIssues.map((i) => i.quantity)).toEqual([1050]);
 });
 
-test("pallets scanned while the last move saves wait their turn", async ({ page, request }) => {
-  const { from, to, ids, whereabouts } = await palletsAt(request, [11, 12, 13, 14]);
-  const [first, second, third, fourth] = ids as [number, number, number, number];
+test("no key starts or books anything on the tablet, and a scan is never a count", async ({
+  page,
+  request,
+}) => {
+  const { woNo, machineCode, code } = await newJob(request);
+  const operatorCode = `ZZOP${code.slice(-4)}`;
+  await rpc(request, "upsertReferenceCode", {
+    kind: "operator",
+    code: operatorCode,
+    description: `ZZ Operator ${code}`,
+  });
+  const job = () =>
+    rpc<{
+      operations: ReadonlyArray<{ id: number }>;
+      bookings: ReadonlyArray<{ goodQty: number; scrapQty: number }>;
+    }>(request, "getWorksOrder", { woNo });
+  await rpc(request, "startTimer", {
+    machineCode,
+    operationId: (await job()).operations[0]!.id,
+    kind: "run",
+    operatorCode,
+  });
+  await page.goto(`/floor?machine=${machineCode}`);
+  const clock = page.getByRole("region", { name: "Running timer" });
+  await expect(clock.getByRole("heading")).toHaveText("Run", { timeout: 30_000 });
+  const dialog = page.getByRole("dialog");
+  const said = page.getByText("That was a scan, not a count");
+
+  // A window of buttons only: nothing in it has the focus, for a scan or a stray Enter to press.
+  await page.getByRole("button", { name: "Downtime" }).click();
+  await expect(dialog).toBeFocused();
+  await page.keyboard.press("Enter");
+  await scan(page, "GL1", woNo, "7");
+  await page.keyboard.press("Space");
+  await expect(dialog).toBeVisible();
+  await dialog.getByRole("button", { name: "Close" }).click();
+  await expect(dialog).toBeHidden();
+  // Nor the button pressed last, which has the focus again.
+  await page.keyboard.press("Enter");
+  await expect(dialog).toBeHidden();
+  await expect(clock.getByRole("heading")).toHaveText("Run");
+
+  await page.getByRole("button", { name: "Stop" }).click();
+  const good = dialog.getByRole("textbox", { name: "Good" });
+  await expect(good).toBeFocused();
+  await scan(page, woNo);
+  await expect(said).toBeVisible();
+  await expect(good).toHaveValue("");
+  await good.fill("12");
+  await dialog.getByRole("textbox", { name: "Scrap" }).click();
+  await scan(page, `P${woNo}`, woNo);
+  await expect(dialog.getByRole("textbox", { name: "Scrap" })).toHaveValue("");
+  await expect(good).toHaveValue("12");
+  await expect(dialog).toBeVisible();
+  expect((await job()).bookings).toEqual([]);
+});
+
+test("five pallets are moved by ten scans, whatever still loads or saves", async ({
+  page,
+  request,
+}) => {
+  const { from, to, ids, whereabouts } = await palletsAt(request, [11, 12, 13, 14, 15]);
+  const other = await palletsAt(request, []);
+  // Tag, label, tag, label, with nothing touched in between.
+  const places = ids.map((_, i) => (i % 2 === 0 ? to : other.to));
+  const codes = ids.flatMap((id, i) => [id, places[i]!]);
+  const locations = await holdBack(page, "listReferenceCodes", '"kind":"location"');
+  const moves = await holdBack(page, "movePallets");
   await page.goto("/forklift");
   await page.getByRole("button", { name: "Move a pallet" }).click({ timeout: 30_000 });
-  const number = page.getByRole("dialog").getByLabel("Pallet number");
+  const dialog = page.getByRole("dialog");
+  await expect(dialog.getByLabel("Pallet number")).toBeFocused();
+  await scan(page, ...codes.slice(0, 4));
+  await expect(dialog).toContainText("Waiting for the locations to load");
+  locations.release();
+  await expect.poll(moves.sent).toBe(1);
+  await scan(page, ...codes.slice(4));
+  await expect(dialog.getByRole("status").filter({ hasText: "Saving" })).toContainText(
+    `#${ids[4]} to ${places[4]}`,
+  );
+  expect(await whereabouts()).toEqual(new Map(ids.map((id) => [id, from])));
+  moves.release();
+  await expect(dialog.getByRole("status")).toContainText(`#${ids[4]} is at ${places[4]}`);
+  // Each of them once.
+  expect(moves.sent()).toBe(5);
+  expect(await whereabouts()).toEqual(new Map(ids.map((id, i) => [id, places[i]!])));
+});
+
+test("a tag and a location's label are told apart in either box", async ({ page, request }) => {
+  const { from, to, ids, whereabouts } = await palletsAt(request, [11, 12, 13]);
+  const [first, second, third] = ids as [number, number, number];
+  const locations = await holdBack(page, "listReferenceCodes", '"kind":"location"');
+  await page.goto("/forklift");
+  await page.getByRole("button", { name: "Move a pallet" }).click({ timeout: 30_000 });
+  const dialog = page.getByRole("dialog");
+  const number = dialog.getByLabel("Pallet number");
+  const where = dialog.getByLabel("Where to");
   const moving = (id: number) => page.getByRole("dialog", { name: `Move pallet #${id}` });
-  await expect(number).toBeFocused();
 
-  // The wrong tag, then the right one: the second takes its place, and is not added to it.
-  await scan(page, second);
-  await scan(page, first);
+  await number.fill(String(first));
+  await number.press("Enter");
   await expect(moving(first)).toContainText(`Now at ${from}`);
+  await expect(dialog).toContainText("Loading the locations");
+  await expect(dialog.getByText("No location matches.")).toHaveCount(0);
+  locations.release();
+  await expect(dialog.getByRole("button", { name: to })).toBeVisible();
 
-  const held = await holdBack(page, "movePallets");
-  await moving(first).getByRole("button", { name: to }).click();
-  await expect.poll(held.sent).toBe(1);
+  // The next tag, scanned where the location goes: the one before stays, and is one press away.
+  await where.click();
   await scan(page, second);
-  await scan(page, third);
-  await expect(page.getByRole("status").filter({ hasText: `After #${first}` })).toContainText(
-    `${second}, ${third}`,
-  );
-  held.release();
-
-  // One after another, each once the one before has its place.
   await expect(moving(second)).toContainText(`Now at ${from}`);
-  await moving(second)
-    .getByRole("button", { name: `Put at ${to} again` })
-    .click();
-  await expect(moving(third)).toContainText(`Now at ${from}`);
-
-  // The location's own label, scanned where it goes, puts it there.
-  await moving(third).getByLabel("Where to").click();
+  await expect(number).toHaveValue(String(second));
+  // A location's label, scanned where the pallet goes.
+  await number.click();
   await scan(page, to);
-  await expect(
-    page
-      .getByRole("dialog")
-      .getByRole("status")
-      .filter({ hasText: `#${third}` }),
-  ).toContainText(`is at ${to}`);
-
-  // A tag scanned there by mistake is the next pallet, and one scanned with a button last pressed too.
-  await scan(page, third);
-  await expect(moving(third)).toBeVisible();
-  await moving(third).getByLabel("Where to").click();
-  await scan(page, fourth);
-  await expect(moving(fourth)).toContainText(`Now at ${from}`);
-  await expect(number).toBeFocused();
-  await moving(fourth).getByRole("button", { name: "Find" }).focus();
-  await scan(page, first);
-  await expect(moving(first)).toContainText(`Now at ${to}`);
-
-  expect(await whereabouts()).toEqual(
-    new Map([
-      [first, to],
-      [second, to],
-      [third, to],
-      [fourth, from],
-    ]),
+  await expect(dialog.getByRole("status").filter({ hasText: "is at" })).toContainText(
+    `#${second} is at ${to}`,
   );
+  await dialog.getByRole("button", { name: `#${first}`, exact: true }).click();
+  await expect(moving(first)).toContainText(`Now at ${from}`);
+  await dialog.getByRole("button", { name: `Put at ${to} again` }).click();
+  await expect(dialog.getByRole("status").filter({ hasText: "is at" })).toContainText(
+    `#${first} is at ${to}`,
+  );
+
+  // What is no pallet and no location is said, and the next ones still go.
+  await scan(page, "ZZ-NOT-ONE");
+  await expect(dialog.getByRole("alert")).toContainText("neither a pallet nor a location");
+  await scan(page, 999_999_999, to, third, to);
+  await expect(dialog.getByRole("alert")).toContainText("No pallet #999999999 in stock");
+  await expect(dialog.getByRole("status").filter({ hasText: "is at" })).toContainText(
+    `#${third} is at ${to}`,
+  );
+  expect(await whereabouts()).toEqual(new Map(ids.map((id) => [id, to])));
+});
+
+test("a transfer takes the load tag and the location's label with the cursor in Quantity", async ({
+  page,
+  request,
+}) => {
+  const { to, ids, partId } = await palletsAt(request, [11, 12]);
+  await page.goto(`/stock/${partId}`);
+  await page.getByRole("button", { name: "Transfer" }).click({ timeout: 30_000 });
+  const form = page.getByRole("dialog", { name: "Transfer stock" });
+  await expect(form.getByRole("combobox", { name: "From pallet" })).toContainText("Choose");
+  const quantity = form.getByLabel("Quantity");
+  await quantity.fill("3");
+  await expect(form.getByRole("combobox", { name: "To location" })).toBeVisible();
+  await scan(page, ids[1]!, to);
+  await expect(form.getByRole("combobox", { name: "From pallet" })).toContainText(`#${ids[1]}`);
+  await expect(form.getByRole("combobox", { name: "To location" })).toContainText(to);
+  await expect(quantity).toHaveValue("3");
+});
+
+test("a location's label scanned while receiving is where the goods go, and no quantity", async ({
+  page,
+  request,
+}) => {
+  const { to, partId } = await palletsAt(request, []);
+  const supplierCode = testCode("", 10);
+  await rpc(request, "createSupplier", { code: supplierCode, name: `ZZ Mill ${supplierCode}` });
+  const { poNo } = await rpc<{ poNo: number }>(request, "createPurchaseOrder", {
+    type: "sundry",
+    supplierCode,
+    lines: [{ partId, quantity: 40, price: 1 }],
+  });
+  await page.goto(`/purchasing/${poNo}`);
+  await page.getByRole("button", { name: "Receive goods" }).click({ timeout: 30_000 });
+  const receive = page.getByRole("dialog", { name: "Receive goods" });
+  const quantity = receive.getByLabel("Quantity received for line 1");
+  await expect(receive.getByRole("combobox", { name: "Put in" })).toBeVisible();
+  await quantity.fill("25");
+  await scan(page, to);
+  await expect(receive.getByRole("combobox", { name: "Put in" })).toContainText(to);
+  await expect(quantity).toHaveValue("25");
+  await expect(receive).toBeVisible();
 });
 
 test("the batch takes jobs scanned at once, Enter and Ctrl+Enter, and no typing while it saves", async ({
@@ -233,12 +354,13 @@ test("the batch takes jobs scanned at once, Enter and Ctrl+Enter, and no typing 
   await expect.poll(held.sent).toBe(1);
   await good(one.woNo).pressSequentially("7");
   await expect(good(one.woNo)).toHaveValue("1");
-  // The next sheet off the pile, scanned meanwhile.
-  await jobNo.focus();
+  // The next sheet off the pile, scanned meanwhile with the cursor still in a count.
+  await handOver(page);
   await scan(page, three.woNo);
   await expect(page.getByRole("status").filter({ hasText: "Next:" })).toContainText(
     String(three.woNo),
   );
+  await expect(good(one.woNo)).toHaveValue("1");
   held.release();
   await expect(good(one.woNo)).toBeHidden();
   await expect(good(three.woNo)).toBeVisible();
@@ -259,13 +381,28 @@ test("a stocktake takes two scans made while the first count saves", async ({ pa
   await page.goto(`/stock/stocktakes/${id}/count`);
   await expect(page.getByLabel("Part or pallet number")).toBeFocused({ timeout: 30_000 });
   const held = await holdBack(page, "recordStocktakeCount");
+  const [code, quantity] = [
+    page.getByLabel("Part or pallet number"),
+    page.getByLabel("Quantity counted"),
+  ];
   for (const [i, palletId] of ids.entries()) {
     await scan(page, `P${palletId}`);
-    await scan(page, 21 + i * 10);
+    await expect(quantity).toBeFocused();
+    await typeByHand(page, 21 + i * 10);
   }
   await expect.poll(held.sent).toBe(1);
   held.release();
   await expect(page.getByRole("status").filter({ hasText: "Counted 31 ×" })).toBeVisible();
+
+  // Scanned where the count goes, a pallet is the one to count, and never how many.
+  await scan(page, `P${ids[0]}`, `P${ids[1]}`);
+  await expect(code).toHaveValue(`P${ids[1]}`);
+  await expect(quantity).toHaveValue("");
+  await quantity.fill("5");
+  await scan(page, `P${ids[0]}`);
+  await expect(page.getByRole("alert")).toContainText("Add the count of 5");
+  await expect(code).toHaveValue(`P${ids[1]}`);
+  await expect(quantity).toHaveValue("5");
   const counts = await rpc<ReadonlyArray<{ scannedCode: string; quantity: number }>>(
     request,
     "listStocktakeCounts",

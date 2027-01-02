@@ -169,6 +169,35 @@ test("issues what stock there is when it is short of the overage, and says so", 
   ).toBeVisible();
 });
 
+test("replaces the sheets when typed as the stock arrives, and does not add to them", async ({
+  page,
+  request,
+}) => {
+  const code = testCode();
+  const own = await board(request, `${code}A`, [300]);
+  const { woNo } = await newJob(request, { stockBoardPartId: own.id, numberOutDeckle: 2 });
+  let arrive = () => {};
+  const stock = new Promise<void>((resolve) => {
+    arrive = resolve;
+  });
+  await page.route(/\/rpc\/?(\?.*)?$/, async (route) => {
+    if (route.request().postData()?.includes('"listPallets"')) await stock;
+    await route.continue();
+  });
+
+  await page.goto(`/production/${woNo}`);
+  await page.getByRole("button", { name: "Issue material" }).first().click({ timeout: 30_000 });
+  const issue = page.getByRole("dialog", { name: "Issue material" });
+  const sheets = issue.getByRole("spinbutton", { name: "Sheets 1" });
+  // All 525 to issue until the stock is known, then the 300 there are.
+  await expect(sheets).toHaveValue("525");
+  await sheets.selectText();
+  arrive();
+  await expect(sheets).toHaveValue("300");
+  await page.keyboard.type("200");
+  await expect(sheets).toHaveValue("200");
+});
+
 test("issues up to 10% more, and the job remembers the percent chosen", async ({
   page,
   request,

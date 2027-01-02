@@ -73,7 +73,7 @@ const VersionRow = Schema.Struct({
   versionId: Schema.Int,
   versionNo: Schema.Int,
   breakQuantities: Schema.Array(Schema.Number),
-  route: Schema.Array(LabourStepRow),
+  route: Schema.Array(Schema.Struct({ ...LabourStepRow.fields, machine: Schema.String })),
 });
 const readVersions = rowsAs(VersionRow);
 
@@ -209,7 +209,8 @@ export class KitRepo extends Context.Service<KitRepo>()("rl-one/kits/KitRepo", {
                        WHERE b.spec_version_id = v.id ORDER BY b.quantity) AS "breakQuantities",
                  coalesce((SELECT json_agg(json_build_object(
                              'setupMinutes', r.setup_minutes, 'runSpeed', r.run_speed::float8,
-                             'operators', r.operators, 'labourRate', m.labour_rate::float8)
+                             'operators', r.operators, 'labourRate', m.labour_rate::float8,
+                             'machine', coalesce(nullif(m.description, ''), m.code))
                              ORDER BY r.seq)
                            FROM spec_route_ops r JOIN machines m ON m.code = r.machine_code
                            WHERE r.spec_version_id = v.id), '[]'::json) AS route
@@ -308,6 +309,10 @@ export class KitRepo extends Context.Service<KitRepo>()("rl-one/kits/KitRepo", {
         versionNo: version.versionNo,
         components: rows.map(({ breaks: _, ...row }) => new SpecComponent(row)),
         costs,
+        unratedMachines:
+          rows.length === 0
+            ? []
+            : [...new Set(version.route.filter((s) => s.labourRate === 0).map((s) => s.machine))],
         usedIn,
       });
     });

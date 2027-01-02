@@ -779,6 +779,7 @@ function ReceiveGoodsBody({
                           min={0}
                           step="any"
                           aria-label={`Damaged quantity on line ${line.lineNo}`}
+                          data-optional
                           placeholder={isRoll(line) ? "Damaged lb" : "Damaged"}
                           value={field.state.value ?? ""}
                           onBlur={() => afterPress(field.handleBlur)}
@@ -795,6 +796,7 @@ function ReceiveGoodsBody({
                       {(field) => (
                         <Input
                           aria-label={`Damage note for line ${line.lineNo}`}
+                          data-optional
                           placeholder="What was damaged (flags the line to ask for credit)"
                           value={field.state.value}
                           onBlur={() => afterPress(field.handleBlur)}
@@ -810,6 +812,7 @@ function ReceiveGoodsBody({
                         {(field) => (
                           <Input
                             aria-label={`Not what was ordered on line ${line.lineNo}`}
+                            data-optional
                             placeholder="Wrong size or grade? Write what came: it is set aside until accepted"
                             value={field.state.value}
                             onBlur={() => afterPress(field.handleBlur)}

@@ -10,6 +10,7 @@ import { OrderingFields } from "@/components/quotes/ordering-fields";
 import { Button } from "@/components/ui/button";
 import { describeExit } from "@/lib/errors";
 import { formatInteger } from "@/lib/format";
+import { startHere } from "@/lib/long-form";
 import { salesOrdersKey } from "@/rpc/orders";
 import { setSpecOrderingMutation, specsKey } from "@/rpc/specs";
 
@@ -78,7 +79,7 @@ export function SpecOrdering({
           <dd className="text-right">{ordering.reorderFrequency || none}</dd>
         </dl>
       ) : (
-        <form className="grid gap-3" onSubmit={submits(() => submit(draft))}>
+        <form ref={startHere} className="grid gap-3" onSubmit={submits(() => submit(draft))}>
           <OrderingFields value={draft} onChange={setDraft} disabled={pending} />
           <div className="flex justify-end gap-2">
             <Button size="sm" variant="outline" onClick={() => setDraft(null)} disabled={pending}>

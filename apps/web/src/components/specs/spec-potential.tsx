@@ -11,6 +11,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { describeExit } from "@/lib/errors";
 import { formatMoney } from "@/lib/format";
+import { startHere } from "@/lib/long-form";
 import { crmTasksKey, customerKeys } from "@/rpc/customers";
 import { setSpecPotentialValueMutation, specsKey } from "@/rpc/specs";
 
@@ -75,7 +76,7 @@ export function SpecPotentialValue({
       }
     >
       {editing ? (
-        <form className="grid gap-3" onSubmit={submits(submit)}>
+        <form ref={startHere} className="grid gap-3" onSubmit={submits(submit)}>
           <Labelled tight id={inputId} label="Potential value a year (CAD)">
             <Input
               id={inputId}

@@ -44,7 +44,8 @@ The **Shop floor** dashboard: "The jobs behind, the board to issue and the work 
 - Customers, CRM and Setup aren't in your sidebar.
 - Need addresses to load a truck? Ask an admin for a second role
   ([Who sees prices, costs and contact details](prices-costs-and-contact-details.md)).
-- A barcode scanner works on the tablet without clicking into a box first.
+- A barcode scanner works on the tablet without clicking into a box first. It never fills in a count
+  or presses a button: tap those.
 
 ## Related
 

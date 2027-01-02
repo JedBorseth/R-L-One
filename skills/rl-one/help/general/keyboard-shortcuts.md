@@ -18,19 +18,28 @@ On Windows, use Ctrl wherever this page says ⌘.
 | Enter or Space | lists that open a side panel | Open the focused row |
 | ↑ ↓, Enter | pickers (staff, codes, customers) | Move through suggestions, pick one |
 | ⌘S | quote editor | Save the quote |
-| ⌘Enter | forms and dialogs | Save, from any box or drop-down. While a price is still being worked out, it waits a moment for it |
-| Enter | short forms | Save. Where it can't save yet, it goes on to the next box |
-| Enter | long forms (6 boxes or more, such as **New customer** and **New order**), forms with rows of boxes, such as **Price breaks** and **Batch bookings**, and **New purchase order** | Go on to the next box; from the last box, to the save button, where Enter saves. In a note of several lines or a search box it does what it always does there |
+| ⌘Enter | forms and dialogs | Save, from any box or drop-down. While a price is still being worked out it waits up to 5 seconds for it: the save button shows a spinner, and any other key or a click stops the wait. If something is missing it goes there instead |
+| Enter | short forms | Save, once the boxes after it are filled in. Until then it goes on to the next empty box, passing over the optional ones |
+| Enter | long forms (6 boxes or more, such as **New customer**, **New order** and the quote page), forms with rows of boxes, such as **Price breaks** and **Batch bookings**, and **New purchase order** | Go on to the next box; from the last box, to the save button, where Enter saves. In a note of several lines or a search box it does what it always does there |
 | Enter | drop-downs | Open the list, then pick from it. After a pick, Enter goes on to the next box |
 | Esc | dialogs and side panels | Close (asks first if you've typed something) |
 
 ## Good to know
 
 - While a form saves, its boxes take no typing, so nothing you type then is lost without a word.
+- If you close or reload the tab while something is still saving, the browser asks first. What was
+  already being saved is saved either way; stay to see whether it was refused.
+- A form or window opens with the cursor in its first box. After **Discard changes?**, **Keep
+  editing** puts the cursor back where it was.
+- **Something is still missing: show me** takes the cursor to the box that needs something.
 - Ctrl-click or middle-click a list row to open it in a new tab.
-- **Barcode scanners** that type like a keyboard work on the shop-floor tablet and stocktake
-  counts: scan with the cursor outside a text box and RL One picks the scan up. The scanner's
-  Enter doesn't press whatever button has focus.
+- **Barcode scanners** that type like a keyboard work on the shop-floor tablet, the Forklift screen,
+  stocktake counts, batch bookings, and where stock is moved, transferred or received. Scan without
+  tapping a box first, one code after another: RL One knows a scan from typing and takes it for what it
+  is. Scanned into a box for a number it says **That was a scan, not a count** and leaves the box as it
+  was.
+- On those touch screens a key presses no button unless you went to it with Tab or the arrows: tap
+  what you want.
 - On the shop-floor tablet, the Forklift screen, the driver's phone and the stocktake count, a window
   opens without the cursor in a box (a scan box, a note and the tablet's own keypad aside), so no
   keyboard covers the buttons. Tap a box to type in it.

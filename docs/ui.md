@@ -220,7 +220,9 @@ Keep `columns` at module scope. Show `DataTableSkeleton` while loading.
     the room the others leave.
   - `data-many-lines` on a `<table>` lets it off: only a sheet that is filled in or read like a
     page, such as a price grid. Phones wrap, since nothing there can be pointed at, and paper
-    prints the text in full.
+    prints the text in full. So does a touch screen (`useTouchScreen`): the forklift's jobs are
+    big rows of two or three lines, read at arm's length, with no tooltip for what would be cut.
+    A date or a number is never cut there either.
 - **Every heading sorts.** Give a plain table's or a report's column a `sort` only where what it
   shows is not what it should sort by; otherwise the table works it out. `sort: null` is for a column
   that has no order (buttons, boxes to type in). A table written by hand uses `useSortedRows`
@@ -420,34 +422,62 @@ sent the save (`holdForSave`, `lib/pressed-button.ts`). A form that empties its 
 for the next scan, is marked `data-next-at-once` and is not held. A page that saves with no `<form>`,
 or asks or uploads first, adds `{...useLongForm(saving)}` to what holds its boxes.
 
+Closing or reloading the tab before the answer asks first, whatever button sent the save
+(`holdPageForSave`). The server finishes what it has begun all the same
+([saves-once.md](saves-once.md), "When the browser goes away").
+
 **Enter in a form.** One rule for every form and dialog, on the window (`lib/long-form.ts`): a short
-form saves, as the browser does it. Where Enter would save a form half filled (6 boxes or more, or
+form saves, as the browser does it, once every box after this one has something in it; until then it
+goes on to the next that hasn't. A box that can stay empty says "optional" in its label or
+placeholder, or is marked `data-optional`, and is passed over. Where Enter would save a form half filled (6 boxes or more, or
 boxes in the rows of a table) or do nothing (the save button is greyed out, or there is no `<form>`),
 it goes on to the next box, as Tab does, and from the last to the button that saves. Ctrl+Enter
-(⌘+Enter) saves from any box; with the button greyed out while a price is looked up, it waits a moment
-for it. After a pick from a drop-down Enter goes on too, instead of opening it
-again. A note and a box that searches keep their own Enter. On a page with no `<form>`, put
-`useLongForm` on it and mark the button that saves with `data-save`; a form that is a page of its own
+(⌘+Enter) saves from any box; with the button greyed out while a price is looked up, it waits up to 5
+seconds for it, with the button showing that it is busy, and any other key or click takes it back.
+Greyed out with nothing being looked up, it goes to what is missing. After a pick from a drop-down
+Enter goes on too, instead of opening it again: `SelectContent` and `PopoverContent` give the focus
+back as the list closes, not once it has faded out (`lib/settle-focus.ts`), and no menu, list or
+dialog takes it back from where it has gone by then. A note and a box that searches keep their own Enter. On a page with no `<form>`, put
+`useLongForm` on it and mark the button that saves with `data-save` (one with no such button marks
+what comes next with `data-go-on`); a form that is a page of its own
 asks before it is left with `LeaveGuard`.
 
 **Where a dialog opens.** At its first box, not on a "?" or the corner × (`openAtFirstBox`). Give
-another box `autoFocus` when that is the one to start from. Not on a touch screen: see below.
+another box `autoFocus` when that is the one to start from. One with nothing in it yet but the × has
+the focus itself. After "Discard changes?" or another question, "Keep editing" puts the cursor back in
+the box it was in (`AlertDialogContent`). A page that is a form starts in its first box too:
+`useLongForm(saving, { starts: true })`, or `ref={startHere}` on a panel that opens to be edited. Not
+on a touch screen: see below.
 
 **Screens for a finger or a scanner.** The shop floor's tablet, the forklift's, the driver's phone and
 the stocktake count call `useTouchScreen` (`lib/touch-screen.ts`), and the two rules above differ there:
 
-- A dialog opens with the cursor in no box, so no keyboard covers what there is to press and a job
-  sheet scanned is not typed into a percent. One of buttons only starts at its main one, never the ×.
-  The one box that gets the cursor is the one scans go into, marked `{...scanTarget}`. `autoFocus`
-  still counts: keep it to a box that opens no keyboard (the tablet's own keypad), or that is all the
-  dialog was opened for (a note).
+- A dialog opens with the focus on the window itself, in no box and on no button: no keyboard covers
+  what there is to press, and a scanner's Enter presses nothing. The one box that gets the cursor is
+  the one scans go into, marked `{...scanTarget}`. `autoFocus` still counts: keep it to a box that
+  opens no keyboard (the tablet's own keypad), or that is all the dialog was opened for (a note).
+- Enter and the space bar press a button only when it was gone to by key (Tab, an arrow, Enter in the
+  box before it), never one that was tapped or that the screen put the focus on. Letters and digits
+  do nothing outside a box: no shortcut, no typing ahead in a list.
 - Enter in a scan target, on any screen, is the scan's own (look it up), never "on to the next box",
   and a save under way doesn't hold that box.
 
-A box that takes one code after another uses `useScans` (`lib/use-scans.ts`: Move a pallet, the jobs
-of a batch). Each Enter ends one code; one that comes while the last is looked up or saved waits its
-turn, so none is dropped or run into the next, and a scan made with the focus on a button lands in the
-box. The stocktake count keeps a queue of its own, since each code there has a quantity.
+**Scans.** A scan is taken for what it is, not for where the cursor is. `lib/scans.ts` tells one from
+typing by its timing (a burst of keys a few milliseconds apart, ended by Enter), puts the box it was
+typed in back as it was, and offers it to the screen:
+
+- `useTakesScans((code, into) => …)` says what a screen does with a code, or null when it is nothing it
+  knows. The dialog on top is asked, and nothing under it. Scanned into a box for words (`into` is
+  `"words"`), take only what can't have been meant for it: a location's label, not any number.
+- Scans come faster than saves. `useScanQueue({ take, busy })` does one after another, each once the
+  last is done, and drops none (the shop floor, a batch's jobs). Move a pallet has a queue of its own
+  (`components/stock/move-queue.ts`), since each pallet has a place, and so has the stocktake, since
+  each code has a count.
+- A scan nobody takes is said, and never typed into a box for a number or a date: "That was a scan,
+  not a count". That covers every such box on a touch screen, and on any screen that takes scans.
+
+In a browser test, send scans with `scan` (`apps/e2e/tests/scanner.ts`) and a count somebody types
+with `fill` or `typeByHand`: Playwright's own typing is as fast as a scanner.
 
 **Confirming destructive actions.** Deleting, cancelling, removing or replacing something
 goes through `ConfirmButton` (a button that opens the confirmation) or `ConfirmDialog` (when
