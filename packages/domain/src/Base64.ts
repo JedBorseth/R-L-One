@@ -1,3 +1,7 @@
+// In every browser, in Node and on the Workers; this package knows none of their types.
+declare const btoa: (binary: string) => string;
+declare const atob: (base64: string) => string;
+
 /** Base64 of `bytes`, in chunks so a large file doesn't overflow the call stack. */
 export const toBase64 = (bytes: Uint8Array): string => {
   let binary = "";

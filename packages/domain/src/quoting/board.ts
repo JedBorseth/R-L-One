@@ -25,6 +25,7 @@ import {
   makeBoard,
   wallLiners,
 } from "./liner-upgrades.ts";
+import { STOCK_FLUTES } from "./stock-grades.ts";
 
 /**
  * Board pricing from the supplier price books (docs/quoting.md, "Board").
@@ -251,7 +252,6 @@ export const ADDER_ON_OPTIONS: ReadonlyArray<{ readonly value: string; readonly 
   { value: "flute", label: "Flute upcharge" },
 ];
 
-const FLUTE_ORDER: ReadonlyArray<string> = ["A", "B", "C", "E", "F", "BC", "EB", "BE", "CC"];
 export const DEFAULT_BOARD_GRADE: Readonly<Record<Wall, string>> = { SW: "ECT32", DW: "ECT48" };
 export const DEFAULT_BOARD_FLUTE: Readonly<Record<Wall, string>> = { SW: "C", DW: "BC" };
 
@@ -272,7 +272,7 @@ export const unknownFlutes = (
   saved?: BookFlutes,
 ): ReadonlyArray<string> => {
   const known = new Set([
-    ...FLUTE_ORDER,
+    ...STOCK_FLUTES,
     ...inSetup.flatMap((f) => [f.code, ...f.boardFlutes, f.boardFlutes.join("")]),
     ...(saved === undefined ? [] : flutesOf(saved)),
   ]);
@@ -372,7 +372,7 @@ const compareGradeKeys = (a: string, b: string) => {
   return x[0] - y[0] || x[1] - y[1] || a.localeCompare(b);
 };
 const fluteRank = (f: string) => {
-  const i = FLUTE_ORDER.indexOf(f);
+  const i = STOCK_FLUTES.indexOf(f);
   return i < 0 ? 99 : i;
 };
 

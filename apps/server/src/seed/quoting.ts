@@ -5,7 +5,7 @@ import {
   type QuoteTypeId,
   type UpsertPriceBookInput,
 } from "@rl-one/domain";
-import { mergeRates, quoteEngines } from "@rl-one/domain/quoting";
+import { isRecord, mergeRates, quoteEngines } from "@rl-one/domain/quoting";
 import * as Effect from "effect/Effect";
 import { RpcTest } from "effect/rpc";
 import * as SqlClient from "effect/sql/SqlClient";
@@ -173,10 +173,8 @@ const RATE_MACHINES: Readonly<
   },
 };
 
-const isObject = (v: unknown): v is Record<string, unknown> =>
-  typeof v === "object" && v !== null && !Array.isArray(v);
 const codeOf = (v: unknown) =>
-  isObject(v) && typeof v.machineCode === "string" ? v.machineCode : null;
+  isRecord(v) && typeof v.machineCode === "string" ? v.machineCode : null;
 
 /**
  * Links every rate row the seed knows a machine for, and that names none, to that machine.
@@ -189,7 +187,7 @@ const linkRateMachines = Effect.gen(function* () {
   for (const [ratesKey, plan] of Object.entries(RATE_MACHINES)) {
     const engine = quoteEngines().find((e) => e.ratesKey === ratesKey);
     if (!engine) continue;
-    const saved: Record<string, unknown> = isObject(setup.rates[ratesKey])
+    const saved: Record<string, unknown> = isRecord(setup.rates[ratesKey])
       ? { ...(setup.rates[ratesKey] as Record<string, unknown>) }
       : {};
     const now = mergeRates(engine.defaultRates(), saved) as Record<string, unknown>;
@@ -198,9 +196,9 @@ const linkRateMachines = Effect.gen(function* () {
       const rows = Array.isArray(now[field]) ? (now[field] as Array<unknown>) : [];
       const out = Array.isArray(saved[field]) ? [...(saved[field] as Array<unknown>)] : [];
       for (const [key, machineCode] of Object.entries(byKey)) {
-        const row = rows.find((r) => isObject(r) && r.key === key);
+        const row = rows.find((r) => isRecord(r) && r.key === key);
         if (!row || codeOf(row) !== null) continue;
-        const i = out.findIndex((r) => isObject(r) && r.key === key);
+        const i = out.findIndex((r) => isRecord(r) && r.key === key);
         const entry = { ...(i >= 0 ? (out[i] as object) : {}), key, machineCode };
         if (i >= 0) out[i] = entry;
         else out.push(entry);
@@ -209,11 +207,11 @@ const linkRateMachines = Effect.gen(function* () {
       saved[field] = out;
     }
     for (const [field, byKey] of Object.entries(plan.objects ?? {})) {
-      const rows = isObject(now[field]) ? now[field] : {};
-      const out: Record<string, unknown> = isObject(saved[field]) ? { ...saved[field] } : {};
+      const rows = isRecord(now[field]) ? now[field] : {};
+      const out: Record<string, unknown> = isRecord(saved[field]) ? { ...saved[field] } : {};
       for (const [key, machineCode] of Object.entries(byKey)) {
         if (!(key in rows) || codeOf(rows[key]) !== null) continue;
-        out[key] = { ...(isObject(out[key]) ? out[key] : {}), machineCode };
+        out[key] = { ...(isRecord(out[key]) ? out[key] : {}), machineCode };
         changed += 1;
       }
       saved[field] = out;

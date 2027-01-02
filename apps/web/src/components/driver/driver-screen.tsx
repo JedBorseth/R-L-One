@@ -7,6 +7,7 @@ import {
   type DriverDay,
   deliveryTimeText,
   dialled,
+  fromBase64,
   type GeoPoint,
   type IsoDate,
   type MapStop,
@@ -25,6 +26,7 @@ import {
   type TripPickup,
   type TripStopOnTrip,
   telHref,
+  toBase64,
   tripLabel,
 } from "@rl-one/domain";
 import { Link } from "@tanstack/react-router";
@@ -100,15 +102,7 @@ import { driversAtom, transportSettingsAtom } from "@/rpc/transport";
 import { driverKey, recordNotDeliveredMutation, tripsKey } from "@/rpc/trips";
 import { RlOneClient } from "@/rpc-client";
 import { measureClock, officeNow } from "./clock";
-import {
-  cacheDay,
-  cachedDay,
-  fromBase64,
-  type QueuedDelivery,
-  readQueue,
-  toBase64,
-  writeQueue,
-} from "./device";
+import { cacheDay, cachedDay, type QueuedDelivery, readQueue, writeQueue } from "./device";
 import { saysOffTrip } from "./off-trip";
 import { drawReceipt, loadPhoto } from "./receipt";
 import { customerCopyLines, goodsLines, paperName, shownLines, stopName } from "./receipt-lines";

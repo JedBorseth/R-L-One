@@ -2,6 +2,7 @@ import {
   type AcceptPlanSuggestionsInput,
   businessDate,
   type IsoDate,
+  laterDate,
   PlanSuggestion,
   type PlanSuggestionsInput,
 } from "@rl-one/domain";
@@ -77,8 +78,6 @@ export const spanForward = (view: CalendarView, machine: string, start: IsoDate,
   return { end, days };
 };
 
-const later = (a: IsoDate, b: IsoDate): IsoDate => (a > b ? a : b);
-
 /**
  * Suggested days for a job's unplanned operations. Back from the due date: the last ends
  * `bufferDays` working days before it, each earlier one on its machine's working day before the
@@ -134,14 +133,14 @@ export function suggestJob(
   // Forwards: no earlier than today or the end of the operation ahead.
   const suggestions: Array<Omit<PlanSuggestion, "finishesAfterDue">> = [];
   const parts = (job.partsUntil ?? null) as IsoDate | null;
-  let earliest: IsoDate = parts === null ? today : later(today, parts);
+  let earliest: IsoDate = parts === null ? today : laterDate(today, parts);
   let after = parts !== null && parts >= today;
   let finish: IsoDate = today;
   for (const op of ops) {
     if (op.outside) {
       if (op.dueBackOn) {
-        earliest = later(earliest, op.dueBackOn as IsoDate);
-        finish = later(finish, op.dueBackOn as IsoDate);
+        earliest = laterDate(earliest, op.dueBackOn as IsoDate);
+        finish = laterDate(finish, op.dueBackOn as IsoDate);
         after = true;
       }
       continue;
@@ -154,11 +153,11 @@ export function suggestJob(
     }
     const latestStart = latest.get(op.id);
     if (latestStart === undefined) continue;
-    const first = later(
+    const first = laterDate(
       nextNormalDay(view, op.machineCode, earliest, after),
       nextNormalDay(view, op.machineCode, today),
     );
-    const suggestedOn = later(first, latestStart);
+    const suggestedOn = laterDate(first, latestStart);
     const run = spanForward(view, op.machineCode, suggestedOn, op.machineHours);
     finish = run.end;
     earliest = finish;
@@ -306,7 +305,7 @@ export class PlanSuggestions extends Context.Service<PlanSuggestions>()(
         const until = new Map<number, IsoDate>();
         for (const p of partSteps) {
           const { end } = spanForward(view, p.machineCode, p.plannedOn as IsoDate, p.machineHours);
-          until.set(p.woNo, later(until.get(p.woNo) ?? end, end));
+          until.set(p.woNo, laterDate(until.get(p.woNo) ?? end, end));
         }
         return [...jobs].flatMap(([woNo, operations]) =>
           suggestJob(

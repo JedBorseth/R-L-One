@@ -65,13 +65,9 @@ export const FLOOR_PROBLEM_QUICK_REPLIES = [
   "Run the next job",
 ] as const;
 
-export class FloorProblem extends Schema.Class<FloorProblem>("FloorProblem")({
-  id: RowId,
-  type: FloorProblemType,
-  status: FloorProblemStatus,
-  /** The machine; stopped ones are listed first. */
-  stopped: Schema.Boolean,
-  /** The planning line's own: the tablet that reported it. */
+/** The step on a planning line that its tablet says something about. */
+export const AT_LINE = {
+  /** The planning line's own: the tablet it came from. */
   machineCode: Schema.String,
   machineDescription: Schema.String,
   /** On a line of several (the Jumbo's sizes); else the line's. */
@@ -81,6 +77,23 @@ export class FloorProblem extends Schema.Class<FloorProblem>("FloorProblem")({
   customerName: Schema.NullOr(Schema.String),
   partNo: Schema.NullOr(Schema.String),
   description: Schema.NullOr(Schema.String),
+};
+/** Whether a line uses a feature of its tablet, and who turned it on. */
+export const LINE_SWITCH = {
+  machineCode: Schema.String,
+  description: Schema.String,
+  on: Schema.Boolean,
+  turnedOnAt: Schema.NullOr(Schema.Date),
+  turnedOnByName: Schema.NullOr(Schema.String),
+};
+
+export class FloorProblem extends Schema.Class<FloorProblem>("FloorProblem")({
+  id: RowId,
+  type: FloorProblemType,
+  status: FloorProblemStatus,
+  /** The machine; stopped ones are listed first. */
+  stopped: Schema.Boolean,
+  ...AT_LINE,
   /** Picked on the tablet, when one was. */
   operatorCode: Schema.NullOr(Schema.String),
   operatorName: Schema.NullOr(Schema.String),
@@ -117,13 +130,9 @@ export class MachineFloorProblems extends Schema.Class<MachineFloorProblems>(
   problems: Schema.Array(FloorProblem),
 }) {}
 
-export class FloorProblemMachine extends Schema.Class<FloorProblemMachine>("FloorProblemMachine")({
-  machineCode: Schema.String,
-  description: Schema.String,
-  on: Schema.Boolean,
-  turnedOnAt: Schema.NullOr(Schema.Date),
-  turnedOnByName: Schema.NullOr(Schema.String),
-}) {}
+export class FloorProblemMachine extends Schema.Class<FloorProblemMachine>("FloorProblemMachine")(
+  LINE_SWITCH,
+) {}
 
 export class FloorProblemPerson extends Schema.Class<FloorProblemPerson>("FloorProblemPerson")({
   email: Schema.String,

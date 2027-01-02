@@ -1,4 +1,9 @@
-import { attachmentUploadUrl, attachmentUrl, UploadAttachmentParams } from "@rl-one/domain";
+import {
+  attachmentUploadUrl,
+  attachmentUrl,
+  base64url,
+  UploadAttachmentParams,
+} from "@rl-one/domain";
 import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
 import type { Pool } from "pg";
@@ -35,15 +40,6 @@ const SignedJson = Schema.fromJsonString(Signed);
 const encodeSigned = Schema.encodeSync(SignedJson);
 const decodeSigned = Schema.decodeUnknownOption(SignedJson);
 
-export const toBase64 = (bytes: Uint8Array): string => {
-  let binary = "";
-  // In pieces: a call takes only so many arguments.
-  for (let i = 0; i < bytes.length; i += 0x8000) {
-    binary += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
-  }
-  return btoa(binary);
-};
-
 export const fromBase64 = (value: string): Uint8Array<ArrayBuffer> | undefined => {
   try {
     return Uint8Array.from(atob(value.replace(/\s+/g, "")), (c) => c.charCodeAt(0));
@@ -51,9 +47,6 @@ export const fromBase64 = (value: string): Uint8Array<ArrayBuffer> | undefined =
     return undefined;
   }
 };
-
-const toBase64url = (bytes: Uint8Array): string =>
-  toBase64(bytes).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
 
 const fromBase64url = (value: string) =>
   /^[A-Za-z0-9_-]+$/.test(value)
@@ -94,7 +87,7 @@ export const signFileLink = async (
     encodeSigned({ user, until: now + FILE_LINK_MINUTES * 60_000, claims }),
   );
   const signature = await crypto.subtle.sign("HMAC", await linkKey(secret), payload);
-  return `${toBase64url(payload)}.${toBase64url(new Uint8Array(signature))}`;
+  return `${base64url(payload)}.${base64url(new Uint8Array(signature))}`;
 };
 
 /** What `token` allows and whose it is, or undefined when it isn't ours or has run out. */

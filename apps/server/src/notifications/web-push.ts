@@ -4,7 +4,7 @@
  * the request is signed with RL One's VAPID key (RFC 8292).
  */
 
-import { base64url, fromBase64url } from "../shared/base64.ts";
+import { base64url, fromBase64url } from "@rl-one/domain";
 
 /** RL One's VAPID key pair: the public key as browsers take it, and the private key. */
 export interface VapidKeys {

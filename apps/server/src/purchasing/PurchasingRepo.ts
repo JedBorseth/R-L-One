@@ -6,6 +6,7 @@ import {
   businessDate,
   CurrentUser,
   convertPrice,
+  DEFAULT_PURCHASE_CATEGORY,
   describePartNo,
   disguisedItemCode,
   GoodsReceipt,
@@ -29,7 +30,6 @@ import {
   type PurchaseFollowUpReason,
   PurchaseOrder,
   PurchaseOrderBookLine,
-  type PurchaseOrderCategory,
   type PurchaseOrderChargeInput,
   PurchaseOrderLine,
   type PurchaseOrderSendMethod,
@@ -153,14 +153,6 @@ const poSortKeys: Record<
   supplier: [...wordKeys<PurchaseOrderSummary>("s.name", (o) => o.supplierName), poNoKey],
   type: [{ sql: "po.type", type: "text", value: (o) => o.type }, poNoKey],
   orderDate: [{ sql: "po.order_date", type: "date", value: (o) => o.orderDate }, poNoKey],
-};
-
-const defaultCategory: Record<PurchaseOrderType, PurchaseOrderCategory> = {
-  board: "raw_material",
-  sundry: "sundries",
-  stocked_product: "bought_in",
-  back_to_back: "bought_in",
-  tooling: "sundries",
 };
 
 /** Rolls are ordered and stocked in pounds and priced per ton. */
@@ -1601,7 +1593,7 @@ export class PurchasingRepo extends Context.Service<PurchasingRepo>()(
             INSERT INTO purchase_orders ${sql.insert({
               po_no: poNo,
               type: input.type,
-              category: input.category ?? defaultCategory[input.type],
+              category: input.category ?? DEFAULT_PURCHASE_CATEGORY[input.type],
               supplier_code: supplier.code,
               supplier_address_id: input.supplierAddressId ?? null,
               deliver_to: deliverTo,

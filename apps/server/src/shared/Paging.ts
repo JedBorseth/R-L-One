@@ -1,8 +1,7 @@
-import { MAX_PAGE_SIZE, type PageCursor } from "@rl-one/domain";
+import { base64url, fromBase64url, MAX_PAGE_SIZE, type PageCursor } from "@rl-one/domain";
 import * as Effect from "effect/Effect";
 import type * as SqlClient from "effect/sql/SqlClient";
 import type * as Statement from "effect/sql/Statement";
-import { base64url, fromBase64url } from "./base64.ts";
 
 /**
  * Paging for the `page*` RPCs, which list with no cap (`ListPage` in the domain).
