@@ -1,4 +1,4 @@
-import { num, numOr } from "../../common.ts";
+import { isRecord, num, numOr, round3 } from "../../common.ts";
 
 /**
  * Pads cut from a roll (docs/quoting.md, "Pads from a roll"): what the quote holds about the roll
@@ -20,9 +20,6 @@ export interface PadRollStock {
   /** Die cut: trim round the die, inches, both sides together; null = the boxes rates'. */
   readonly trim: number | null;
 }
-
-const isRecord = (v: unknown): v is Record<string, unknown> =>
-  typeof v === "object" && v !== null && !Array.isArray(v);
 
 /** Tolerant read of a stored roll stock; undefined on a pad cut from board. */
 export const readRollStock = (raw: unknown): PadRollStock | undefined => {
@@ -76,9 +73,6 @@ export interface PadRollLayout {
   readonly wastePct: number;
 }
 
-const r3 = (v: number) => Math.round(v * 1000) / 1000;
-const EPS = 1e-9;
-
 /**
  * The layout that takes least roll a pad, trying each width with the pad each way round; on a tie
  * the one with most pads a cut, then the narrower roll, then the pad not turned. Null when the
@@ -101,9 +95,8 @@ export const padRollLayout = (
   const trim = on.dieCut ? Math.max(0, on.trim) : 0;
   const gap = on.dieCut ? Math.max(0, on.gutter) : 0;
   const fit = (span: number, p: number) =>
-    Math.max(0, Math.floor((span - trim + gap) / (p + gap) + EPS));
-  const span = (n: number, p: number) => r3(n * p + (n - 1) * gap);
-  let best: PadRollLayout | null = null;
+    Math.max(0, Math.floor((span - trim + gap) / (p + gap) + 1e-9));
+  const span = (n: number, p: number) => round3(n * p + (n - 1) * gap);
   const area = (x: PadRollLayout) => (x.rollW * x.cutL) / x.out;
   const better = (a: PadRollLayout, b: PadRollLayout) => {
     if (Math.abs(area(a) - area(b)) > 1e-6) return area(a) < area(b);
@@ -111,6 +104,7 @@ export const padRollLayout = (
     if (a.rollW !== b.rollW) return a.rollW < b.rollW;
     return !a.turned && b.turned;
   };
+  let best: PadRollLayout | null = null;
   for (const rollW of on.widths) {
     for (const turned of [false, true]) {
       const [pw, pl] = turned ? [pad.l, pad.w] : [pad.w, pad.l];
@@ -129,7 +123,7 @@ export const padRollLayout = (
       for (const [across, along] of grids) {
         const finishedW = span(across, pw);
         const finishedL = span(along, pl);
-        const cutL = r3(finishedL + trim);
+        const cutL = round3(finishedL + trim);
         const out = across * along;
         const lay: PadRollLayout = {
           rollW,
@@ -140,7 +134,7 @@ export const padRollLayout = (
           cutL,
           finishedW,
           finishedL,
-          trimW: r3(rollW - finishedW),
+          trimW: round3(rollW - finishedW),
           wastePct: Math.max(0, (1 - (out * pad.w * pad.l) / (rollW * cutL)) * 100),
         };
         if (best === null || better(lay, best)) best = lay;

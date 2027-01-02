@@ -4,6 +4,7 @@ import {
   clamp,
   clone,
   DEFAULT_SETTINGS,
+  isRecord,
   normalizeColumns,
   normalizeGpByCol,
   num,
@@ -69,9 +70,6 @@ export interface BoxOrderLine {
    */
   readonly stock?: true;
 }
-
-const isRecord = (v: unknown): v is Record<string, unknown> =>
-  typeof v === "object" && v !== null && !Array.isArray(v);
 
 /**
  * A cutting die on a quote. The number names the die; the cost, "to be confirmed" and the status
@@ -210,16 +208,15 @@ export interface BoxesInputs {
   readonly priceExtras?: ReadonlyArray<PriceExtra>;
 }
 
-const QTY_COLUMNS: ColumnsInput = { mode: "qty", values: [500, 1000, 2500, 5000] };
-
 /**
  * A believable starting quote per style (rl-erp's per-style example inputs; made-up freight).
  * The gross profit is the boxes rate table's `gpPct`, so a new quote and a spec's costing
  * (both through here) start from the same margin.
  */
 export const boxDefaults = (style: BoxStyleId, ctx?: QuotingContext): BoxesInputs => {
+  const R = boxesRates(ctx?.savedRates(BOXES_RATES_KEY));
   const base: BoxesInputs = {
-    columns: QTY_COLUMNS,
+    columns: { mode: "qty", values: [500, 1000, 2500, 5000] },
     style,
     boxType: "sw-rsc",
     flaps: "RSC",
@@ -235,7 +232,7 @@ export const boxDefaults = (style: BoxStyleId, ctx?: QuotingContext): BoxesInput
     msfOverride: null,
     machines: { gluing: true, jumboprint: true },
     difficulty: 1,
-    gpPct: boxesRates(ctx?.savedRates(BOXES_RATES_KEY)).gpPct,
+    gpPct: R.gpPct,
     gpByCol: {},
     freight: {
       truck: 0,
@@ -259,74 +256,46 @@ export const boxDefaults = (style: BoxStyleId, ctx?: QuotingContext): BoxesInput
     stripDiff: 1,
     die: { cost: 0, number: "" },
   };
-  switch (style) {
-    case "slotted":
-      return base;
-    case "pad":
-      return {
-        ...base,
-        boxType: "pad",
-        L: 11,
-        W: 11,
-        D: 0,
-        glueTab: 0,
-        machines: { guillotine: true },
-        columns: { mode: "qty", values: [1000, 5000, 10000, 25000] },
-      };
-    case "tray":
-      return {
-        ...base,
-        boxType: "tray-staple",
-        L: 16,
-        W: 12,
-        D: 3,
-        glueTab: 0,
-        machines: { aopack: true },
-      };
-    case "wrap":
-      return {
-        ...base,
-        boxType: "5pw-sw",
-        L: 16,
-        W: 12,
-        D: 4,
-        glueTab: 0,
-        machines: { aopack: true },
-      };
-    case "specialty":
-      // rl-erp's Specialty starts from the jumbo.xlsm example: total sq ft brackets with a small-run column.
-      // Round 24: no actual small-run sheet (the example's priced every new quote's small runs,
-      // whatever the box); small runs use the blank until one is typed.
-      return {
-        ...base,
-        boxType: "two-piece",
-        L: 12.25,
-        W: 9,
-        D: 13.125,
-        glueTab: 2,
-        pricedPrint: true,
-        actualW: null,
-        actualL: null,
-        perSheet: 1,
-        columns: {
-          mode: "sqft",
-          values: (ctx?.settings.msfBands ?? DEFAULT_SETTINGS.msfBands).map((msf) => msf * 1000),
-          small: { show: true, qty: 20 },
-        },
-      };
-    case "diecut":
-      return {
-        ...base,
-        boxType: "diecut",
-        L: 20,
-        W: 12,
-        D: 3,
-        glueTab: 0,
-        machines: { rotary: true },
-        columns: { mode: "qty", values: [1000, 2500, 5000, 10000] },
-        dieSheet: newDieSheet(boxesRates(ctx?.savedRates(BOXES_RATES_KEY)).dcTrim),
-      };
-  }
+  const own: Record<BoxStyleId, Partial<BoxesInputs>> = {
+    slotted: {},
+    pad: {
+      boxType: "pad",
+      L: 11,
+      W: 11,
+      D: 0,
+      glueTab: 0,
+      machines: { guillotine: true },
+      columns: { mode: "qty", values: [1000, 5000, 10000, 25000] },
+    },
+    tray: { boxType: "tray-staple", L: 16, W: 12, D: 3, glueTab: 0, machines: { aopack: true } },
+    wrap: { boxType: "5pw-sw", L: 16, W: 12, D: 4, glueTab: 0, machines: { aopack: true } },
+    // The jumbo.xlsm example, but for its actual small-run sheet: that priced every new quote's
+    // small runs, whatever the box.
+    specialty: {
+      boxType: "two-piece",
+      L: 12.25,
+      W: 9,
+      D: 13.125,
+      glueTab: 2,
+      pricedPrint: true,
+      columns: {
+        mode: "sqft",
+        values: (ctx?.settings.msfBands ?? DEFAULT_SETTINGS.msfBands).map((msf) => msf * 1000),
+        small: { show: true, qty: 20 },
+      },
+    },
+    diecut: {
+      boxType: "diecut",
+      L: 20,
+      W: 12,
+      D: 3,
+      glueTab: 0,
+      machines: { rotary: true },
+      columns: { mode: "qty", values: [1000, 2500, 5000, 10000] },
+      dieSheet: newDieSheet(R.dcTrim),
+    },
+  };
+  return { ...base, ...own[style] };
 };
 
 const oneOf = <T extends string>(v: unknown, list: ReadonlyArray<T>, fallback: T): T =>
@@ -345,43 +314,28 @@ const positiveOrNull = (v: unknown): number | null => {
   return x !== null && x > 0 ? x : null;
 };
 
-/** A bundle quantity: null for the rates' default, else a whole number of pieces, 0 = none. */
-const bundleQtyOrNull = (v: unknown): number | null => {
-  const x = nullableNum(v, null);
-  return x === null ? null : Math.max(0, Math.round(x));
-};
+const flags = (v: unknown, fallback: Readonly<Record<string, boolean>>) =>
+  isRecord(v)
+    ? Object.fromEntries(Object.entries(v).map(([k, x]) => [k, x === true]))
+    : { ...fallback };
 
-const flags = (v: unknown, fallback: Readonly<Record<string, boolean>>) => {
-  if (!isRecord(v)) return { ...fallback };
-  const out: Record<string, boolean> = {};
-  for (const [k, x] of Object.entries(v)) out[k] = x === true;
-  return out;
-};
+const textOr = (v: unknown, fallback: string) => (typeof v === "string" && v !== "" ? v : fallback);
 
 const normalizeBoard = (v: unknown, fallback: BoardSpec): BoardSpec => {
   if (!isRecord(v)) return clone(fallback);
-  const wall = v.wall === "DW" ? "DW" : v.wall === "SW" ? "SW" : fallback.wall;
-  const liner = oneOf(v.liner, ["kraft", "white", "coated"] as const, fallback.liner);
-  const upgrades: Record<string, boolean | string> = {};
-  if (isRecord(v.upgrades)) {
-    for (const [k, x] of Object.entries(v.upgrades)) {
-      if (typeof x === "boolean" || typeof x === "string") upgrades[k] = x;
-    }
-  }
+  const upgrades = Object.entries(isRecord(v.upgrades) ? v.upgrades : {}).filter(
+    (e): e is [string, boolean | string] => typeof e[1] === "boolean" || typeof e[1] === "string",
+  );
   return {
-    wall,
+    wall: oneOf(v.wall, ["SW", "DW"], fallback.wall),
     flute:
-      typeof v.flute === "string" && v.flute !== ""
-        ? v.flute
-        : v.flute === null
-          ? null
-          : fallback.flute,
-    grade: typeof v.grade === "string" && v.grade !== "" ? v.grade : fallback.grade,
-    liner,
-    upgrades,
+      v.flute === null ? null : typeof v.flute === "string" && v.flute ? v.flute : fallback.flute,
+    grade: textOr(v.grade, fallback.grade),
+    liner: oneOf(v.liner, ["kraft", "white", "coated"], fallback.liner),
+    upgrades: Object.fromEntries(upgrades),
     ...(Array.isArray(v.extras) ? { extras: v.extras.filter((x) => typeof x === "string") } : {}),
     ...(typeof v.whiteTo === "string" ? { whiteTo: v.whiteTo } : {}),
-    supplier: typeof v.supplier === "string" && v.supplier !== "" ? v.supplier : "auto",
+    supplier: textOr(v.supplier, "auto"),
     ...customBoardPart(v),
   };
 };
@@ -400,58 +354,35 @@ export const applyStyle = (o: BoxesInputs, R: BoxesRates): BoxesInputs => {
     const die = o.rollStock.cut === "die" ? { [o.dcMachine]: true } : {};
     return { ...o, boxType: "pad", machines: { sheeter: true, ...die } };
   }
+  /** The first sheet changed, and the rest as they are. */
+  const withSheet = (x: BoxesInputs, line: BoxOrderLine): BoxesInputs => ({
+    ...x,
+    orderSheets: [line, ...x.orderSheets.slice(1)],
+  });
   let x = o;
   if (o.style === "slotted") {
-    const fs = FLAP_STYLES[o.flaps] ?? FLAP_STYLES.RSC;
-    x = { ...x, flaps: FLAP_STYLES[o.flaps] ? o.flaps : "RSC", boxType: isDw(o) ? fs.DW : fs.SW };
+    x = { ...x, boxType: FLAP_STYLES[o.flaps][isDw(o) ? "DW" : "SW"] };
   } else if (o.style === "wrap") {
     x = { ...x, boxType: isDw(o) ? "5pw-dw" : "5pw-sw" };
+  } else if (o.style === "diecut") {
+    const cutters = DIE_CUTTERS.map((k) => [k, k === o.dcMachine] as const);
+    x = {
+      ...x,
+      machines: { ...x.machines, jumboprint: false, ...Object.fromEntries(cutters) },
+      boxType: { flat: "diecut", mailer: "mailer", rotray: "tray-rollover" }[o.dcShape],
+    };
   } else if (!st.types.includes(o.boxType)) {
     x = { ...x, boxType: st.types[0] ?? o.boxType };
   }
-  if (st.dieCut) {
-    const machines: Record<string, boolean> = { ...x.machines, jumboprint: false };
-    for (const k of DIE_CUTTERS) machines[k] = k === x.dcMachine;
-    x = {
-      ...x,
-      machines,
-      boxType:
-        x.dcShape === "mailer" ? "mailer" : x.dcShape === "rotray" ? "tray-rollover" : "diecut",
-    };
-  }
+  const [first] = x.orderSheets;
+  if (!first) return x;
   if (st.padSheet && x.padSheet.mode !== "manual") {
-    const lay = padLayout(x, x.padSheet.mode, R);
-    const first = x.orderSheets[0];
-    if (lay.up > 0 && first) {
-      x = {
-        ...x,
-        orderSheets: [
-          { ...first, auto: false, sheetW: lay.sheetW, sheetL: lay.sheetL, up: lay.up },
-          ...x.orderSheets.slice(1),
-        ],
-      };
-    }
+    const { up, sheetW, sheetL } = padLayout(x, x.padSheet.mode, R);
+    return up > 0 ? withSheet(x, { ...first, auto: false, sheetW, sheetL, up }) : x;
   }
-  const line = x.orderSheets[0];
-  if (line && cutFromStock(x)) {
-    const up = blanksUp(blankInUse(x, R), line.sheetW, line.sheetL);
-    if (up > 0 && up !== line.up) {
-      x = { ...x, orderSheets: [{ ...line, up }, ...x.orderSheets.slice(1)] };
-    }
-  }
-  return x;
-};
-
-/** A saved score override, when it decodes; none otherwise (the scores follow the sizes). */
-const scoreOverrideOf = (raw: unknown): { readonly scoreOverride?: BoxScoreOverride } => {
-  const scoreOverride = readScoreOverride(raw);
-  return scoreOverride ? { scoreOverride } : {};
-};
-
-/** A saved blank size set by hand, when it decodes; none otherwise (the blank follows the sizes). */
-const blankOverrideOf = (raw: unknown): { readonly blankOverride?: BoxBlankOverride } => {
-  const blankOverride = readBlankOverride(raw);
-  return blankOverride ? { blankOverride } : {};
+  if (!cutFromStock(x)) return x;
+  const up = blanksUp(blankInUse(x, R), first.sheetW, first.sheetL);
+  return up > 0 ? withSheet(x, { ...first, up }) : x;
 };
 
 /**
@@ -478,30 +409,31 @@ export const normalizeBoxes = (
 ): BoxesInputs => {
   const d = boxDefaults(style, ctx);
   const o = isRecord(raw) ? raw : {};
-  const n = (v: unknown, fb: number) => numOr(v, fb);
-  const firstRaw =
-    Array.isArray(o.orderSheets) && isRecord(o.orderSheets[0]) ? o.orderSheets[0] : {};
-  const firstDef = d.orderSheets[0] as BoxOrderLine;
+  const above0 = (v: unknown, fallback: number) => Math.max(0, numOr(v, fallback));
+  const line = Array.isArray(o.orderSheets) && isRecord(o.orderSheets[0]) ? o.orderSheets[0] : {};
   const ps = isRecord(o.padSheet) ? o.padSheet : {};
   const sheetMode = oneOf(ps.mode, ["stock", "custom", "manual"] as const, d.padSheet.mode);
   const fr = isRecord(o.freight) ? o.freight : {};
-  // rl-erp round 9: a saved "ritesize" tick is AOpack.
+  // A saved "ritesize" tick is AOpack.
   const machinesRaw = isRecord(o.machines) ? { ...o.machines } : undefined;
   if (machinesRaw && "ritesize" in machinesRaw) {
     if (!("aopack" in machinesRaw)) machinesRaw.aopack = machinesRaw.ritesize;
     delete machinesRaw.ritesize;
   }
   const rollStock = style === "pad" ? readRollStock(o.rollStock) : undefined;
+  const scoreOverride = readScoreOverride(o.scoreOverride);
+  const blankOverride = readBlankOverride(o.blankOverride);
+  const bundleQty = nullableNum(fr.bundleQty, null);
   const inputs: BoxesInputs = {
     columns: normalizeColumns(o.columns, d.columns),
     style,
     boxType: typeof o.boxType === "string" ? o.boxType : d.boxType,
     flaps: oneOf(o.flaps, ["RSC", "HSC", "FOL", "SLEEVE"] as const, d.flaps),
     dimsAre: o.dimsAre === "OD" ? "OD" : "ID",
-    L: Math.max(0, n(o.L, d.L)),
-    W: Math.max(0, n(o.W, d.W)),
-    D: Math.max(0, n(o.D, d.D)),
-    glueTab: Math.max(0, n(o.glueTab, d.glueTab)),
+    L: above0(o.L, d.L),
+    W: above0(o.W, d.W),
+    D: above0(o.D, d.D),
+    glueTab: above0(o.glueTab, d.glueTab),
     actualW: nullableNum(o.actualW, d.actualW),
     actualL: nullableNum(o.actualL, d.actualL),
     perSheet: nullableNum(o.perSheet, d.perSheet),
@@ -511,45 +443,45 @@ export const normalizeBoxes = (
     ...(o.twoSheets === true ? { twoSheets: true as const } : {}),
     ...(o.pricedPrint === true && style === "specialty" ? { pricedPrint: true as const } : {}),
     machines: flags(machinesRaw, d.machines),
-    difficulty: clamp(Math.round(n(o.difficulty, d.difficulty)) || 1, 1, 4),
-    gpPct: clamp(n(o.gpPct ?? o.gp, d.gpPct), 0, 95),
+    difficulty: clamp(Math.round(numOr(o.difficulty, d.difficulty)) || 1, 1, 4),
+    gpPct: clamp(numOr(o.gpPct ?? o.gp, d.gpPct), 0, 95),
     gpByCol: normalizeGpByCol(o.gpByCol),
     freight: {
-      truck: Math.max(0, n(fr.truck, d.freight.truck)),
-      perPallet: Math.max(0, n(fr.perPallet, d.freight.perPallet)),
+      truck: above0(fr.truck, d.freight.truck),
+      perPallet: above0(fr.perPallet, d.freight.perPallet),
       orderQty: nullableNum(fr.orderQty, d.freight.orderQty),
       palletW: positiveOrNull(fr.palletW),
       palletL: positiveOrNull(fr.palletL),
       loadHeight: positiveOrNull(fr.loadHeight),
-      bundleQty: bundleQtyOrNull(fr.bundleQty),
+      bundleQty: bundleQty === null ? null : Math.max(0, Math.round(bundleQty)),
     },
     orderSheets: [
       {
-        auto: firstRaw.auto !== false,
-        sheetW: Math.max(0, n(firstRaw.sheetW, firstDef.sheetW)),
-        sheetL: Math.max(0, n(firstRaw.sheetL, firstDef.sheetL)),
-        up: Math.max(1, Math.round(n(firstRaw.up, 1)) || 1),
-        oversPct: nullableNum(firstRaw.oversPct, null),
-        ...(firstRaw.stock === true && firstRaw.auto === false ? { stock: true as const } : {}),
+        auto: line.auto !== false,
+        sheetW: above0(line.sheetW, 0),
+        sheetL: above0(line.sheetL, 0),
+        up: Math.max(1, Math.round(numOr(line.up, 1)) || 1),
+        oversPct: nullableNum(line.oversPct, null),
+        ...(line.stock === true && line.auto === false ? { stock: true as const } : {}),
       },
     ],
     print: normalizePrint(o.print, d.print),
     extras: flags(o.extras, d.extras),
     scoreNote: typeof o.scoreNote === "string" ? o.scoreNote : d.scoreNote,
-    ...scoreOverrideOf(o.scoreOverride),
-    ...blankOverrideOf(o.blankOverride),
+    ...(scoreOverride ? { scoreOverride } : {}),
+    ...(blankOverride ? { blankOverride } : {}),
     band: o.band === true,
     padSheet: {
       mode: sheetMode,
-      stockW: Math.max(0, n(ps.stockW, d.padSheet.stockW)),
-      stockL: Math.max(0, n(ps.stockL, d.padSheet.stockL)),
+      stockW: above0(ps.stockW, d.padSheet.stockW),
+      stockL: above0(ps.stockL, d.padSheet.stockL),
     },
     ...dieSheetOf(o, sheetMode, d),
     ...(rollStock ? { rollStock, ...setupFiguresPart(o) } : {}),
     dcMachine: oneOf(o.dcMachine, DIE_CUTTERS, d.dcMachine),
     dcShape: oneOf(o.dcShape, ["flat", "mailer", "rotray"] as const, d.dcShape),
     dcPrinted: o.dcPrinted === true,
-    stripDiff: clamp(Math.round(n(o.stripDiff, d.stripDiff)), 0, 4),
+    stripDiff: clamp(Math.round(numOr(o.stripDiff, d.stripDiff)), 0, 4),
     die: readDie(o.die),
   };
   return applyStyle(inputs, R);

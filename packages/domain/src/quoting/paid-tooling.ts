@@ -1,4 +1,4 @@
-import { r2 } from "./common.ts";
+import { isRecord, r2 } from "./common.ts";
 import { isFreeTooling, oneTimeKind, readPaidFrom, toolingStatusIf } from "./one-time.ts";
 import { dieProcessAt } from "./types/die-processes.ts";
 import type { CalcResult, OneTimeCharge, ToolingStatus } from "./types.ts";
@@ -18,9 +18,6 @@ import type { CalcResult, OneTimeCharge, ToolingStatus } from "./types.ts";
 
 type Kind = OneTimeCharge["kind"];
 type Json = Readonly<Record<string, unknown>>;
-
-const isRecord = (v: unknown): v is Json =>
-  typeof v === "object" && v !== null && !Array.isArray(v);
 
 /** One die, set of plates or piece of tooling on the inputs. */
 interface Tool {

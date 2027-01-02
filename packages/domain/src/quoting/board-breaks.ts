@@ -12,6 +12,7 @@ import {
   normalizeBoardSpec,
   withoutCustomBoard,
 } from "./board.ts";
+import { round3 } from "./common.ts";
 import type { CalcColumn, OrderSheet } from "./types.ts";
 
 /**
@@ -36,8 +37,6 @@ const num = (v: unknown): number => {
   const n = typeof v === "number" ? v : Number(v);
   return Number.isFinite(n) ? n : 0;
 };
-const r3 = (v: number) => Math.round(v * 1000) / 1000;
-
 /** The tier an order of `msf` lands in: the last whose minimum it reaches (else the first). */
 const tierIndexAt = (tiers: ReadonlyArray<BoardTier>, msf: number): number => {
   let idx = 0;
@@ -288,7 +287,7 @@ const sizedSpec = (spec: BoardSpec, line: OrderSheet | undefined, shortFirst: bo
   const l = num(line.sheetL);
   if (!(w > 0 && l > 0)) return spec;
   const [a, b] = shortFirst ? [Math.min(w, l), Math.max(w, l)] : [w, l];
-  return { ...spec, sheetW: r3(a), sheetL: r3(b) };
+  return { ...spec, sheetW: round3(a), sheetL: round3(b) };
 };
 
 /** `spec` with the size of the order's first sheet, for the ladder's small-sheet adders. */

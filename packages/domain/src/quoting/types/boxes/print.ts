@@ -1,4 +1,4 @@
-import { clamp, num, numOr } from "../../common.ts";
+import { clamp, isRecord, num, numOr } from "../../common.ts";
 import { toConfirmIf, toolingStatusIf } from "../../one-time.ts";
 import type { ToolingStatus } from "../../types.ts";
 
@@ -40,9 +40,6 @@ export interface BoxPrint {
    */
   readonly inks?: ReadonlyArray<PrintInk>;
 }
-
-const isRecord = (v: unknown): v is Record<string, unknown> =>
-  typeof v === "object" && v !== null && !Array.isArray(v);
 
 /**
  * The name as it prints and goes on the item. A comma separates colours everywhere they are

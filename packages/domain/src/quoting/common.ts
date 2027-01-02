@@ -163,6 +163,8 @@ export const unitPriceText = (v: number) =>
   `${v < 0 ? "-" : ""}$${unitPriceFormat.format(Math.abs(v))}`;
 /** Rounds up to the next 1/16". */
 export const ceil16 = (inches: number) => Math.ceil(inches * 16 - 1e-9) / 16;
+/** Nearest 0.001, for sizes; money takes `round`. */
+export const round3 = (v: number) => Math.round(v * 1000) / 1000;
 /** Nearest 1/16". */
 export const round16 = (inches: number) => Math.round(inches * 16) / 16;
 export const ceilInt = (v: number) => Math.ceil(v - 1e-9);
@@ -259,7 +261,7 @@ export const DEFAULT_SETTINGS: QuotingSettingsValue = {
 export const clone = <T>(v: T): T =>
   v === null || typeof v !== "object" ? v : (JSON.parse(JSON.stringify(v)) as T);
 
-const isRecord = (v: unknown): v is Record<string, unknown> =>
+export const isRecord = (v: unknown): v is Record<string, unknown> =>
   typeof v === "object" && v !== null && !Array.isArray(v);
 
 /**

@@ -1,4 +1,4 @@
-import { inchesText, num, numOr } from "../../common.ts";
+import { dimsText, inchesText, isRecord, num, numOr } from "../../common.ts";
 import { SHEET_SLACK_IN } from "../../over-layout.ts";
 
 /**
@@ -42,7 +42,7 @@ export interface DieSheetLayout {
 }
 
 /** The trim a die-cut sheet starts with, inches, both sides together. */
-export const DIE_TRIM_IN = 1;
+const DIE_TRIM_IN = 1;
 
 const MAX_OUT = 200;
 const r4 = (v: number) => Math.round(v * 10000) / 10000;
@@ -56,9 +56,6 @@ export const newDieSheet = (trim: number = DIE_TRIM_IN): DieSheet => ({
   trimW: trim,
   trimL: trim,
 });
-
-const isRecord = (v: unknown): v is Record<string, unknown> =>
-  typeof v === "object" && v !== null && !Array.isArray(v);
 
 const outOf = (v: unknown) => Math.min(MAX_OUT, Math.max(1, Math.round(numOr(v, 1)) || 1));
 
@@ -197,8 +194,6 @@ export const withSheetSize = (
   return trimW < 0 || trimL < 0 ? null : { ...sheet, trimW, trimL };
 };
 
-const sizeText = (w: number, l: number) => `${inchesText(w)} × ${inchesText(l)}`;
-
 /** `1"`, or `1" × 0.5"` when the two ways differ. */
 export const trimText = (lay: Pick<DieSheetLayout, "trimW" | "trimL">): string =>
   lay.trimW === lay.trimL
@@ -215,17 +210,17 @@ export const dieSheetSummary = (
 ): ReadonlyArray<{ readonly label: string; readonly value: string }> => [
   {
     label: "Finished size (die)",
-    value: `${sizeText(lay.finishedW, lay.finishedL)} in · ${outText(lay)}`,
+    value: `${dimsText(lay.finishedW, lay.finishedL)} in · ${outText(lay)}`,
   },
   {
     label: "Sheet size",
-    value: `${sizeText(lay.sheetW, lay.sheetL)} in · finished size + ${trimText(lay)} trim`,
+    value: `${dimsText(lay.sheetW, lay.sheetL)} in · finished size + ${trimText(lay)} trim`,
   },
 ];
 
 /** The job note: "Die 24 × 40 finished size, 4 out (2 × 2) · sheet size 25 × 41 (1" trim)". */
 export const dieSheetNote = (lay: DieSheetLayout): string =>
-  `Finished size (die) ${sizeText(lay.finishedW, lay.finishedL)} in, ${outText(lay)} · sheet size ${sizeText(lay.sheetW, lay.sheetL)} in (${trimText(lay)} trim)`;
+  `Finished size (die) ${dimsText(lay.finishedW, lay.finishedL)} in, ${outText(lay)} · sheet size ${dimsText(lay.sheetW, lay.sheetL)} in (${trimText(lay)} trim)`;
 
 /** The die and trim an item takes from its quote (`SpecDraft.dieSize`). */
 export const specDieSize = (lay: DieSheetLayout) =>

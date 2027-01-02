@@ -1,5 +1,5 @@
 import { hexThickness } from "../../board.ts";
-import { num, round16 } from "../../common.ts";
+import { num, round3, round16 } from "../../common.ts";
 import {
   type DieSheet,
   type DieSheetLayout,
@@ -14,13 +14,13 @@ import type { BoxesRates, FluteAllowance } from "./rates.ts";
 import { withBlankOverride } from "./score-override.ts";
 
 /**
- * Box geometry, ported from rl-erp legacy/js/templates/boxpad.js (current rounds 9-16): box
+ * Box geometry, ported from rl-erp legacy/js/templates/boxpad.js: box
  * types and their blank formulas, the quote-type styles, flute allowances with ID/OD, the
  * corrugator score and slotter panel layout for the order, and the number-up layout on a sheet.
  * Blank `w` is across the flaps (the corrugator direction), `l` is around the box.
  */
 
-export interface BoxType {
+interface BoxType {
   readonly key: string;
   readonly label: string;
   /** Free-text style for the spec. */
@@ -30,128 +30,80 @@ export interface BoxType {
   readonly f: (L: number, W: number, D: number, T: number) => { l: number; w: number };
 }
 
+const typeOf = (
+  key: string,
+  label: string,
+  style: string,
+  uses: BoxType["uses"],
+  f: BoxType["f"],
+): BoxType => ({ key, label, style, uses, f });
+
+/** The blank is the sizes typed. */
+const asTyped: BoxType["f"] = (L, W) => ({ l: L, w: W });
+
+/** All round the box with its glue tab and `extra`, by `across` the flaps. */
+const slotted = (
+  key: string,
+  label: string,
+  style: string,
+  extra: number,
+  across: (W: number, D: number) => number,
+): BoxType =>
+  typeOf(key, label, style, "LWDT", (L, W, D, T) => ({
+    l: (L + W) * 2 + extra + T,
+    w: across(W, D),
+  }));
+
 /** rl-erp BOX_TYPES (the jumbo.xlsm blank formulas), used where a style has no allowances. */
 export const BOX_TYPES: ReadonlyArray<BoxType> = [
-  { key: "pad", label: "Pad", style: "Pad", uses: "LW", f: (L, W) => ({ l: L, w: W }) },
-  { key: "diecut", label: "Die cut", style: "Die-cut", uses: "LW", f: (L, W) => ({ l: L, w: W }) },
-  {
-    key: "tray-staple",
-    label: "Tray",
-    style: "Tray",
-    uses: "LWD",
-    f: (L, W, D) => ({ l: L + D * 2 + 1, w: W + D * 2 + 1 }),
-  },
-  {
-    key: "tray-rollover",
-    label: "Roll-over tuck tray",
-    style: "Tray",
-    uses: "LWD",
-    f: (L, W, D) => ({ l: L + D * 4 + 0.5 + 1, w: W + D * 2 + 1 }),
-  },
-  {
-    key: "sw-rsc",
-    label: "SW RSC",
-    style: "RSC",
-    uses: "LWDT",
-    f: (L, W, D, T) => ({ l: (L + W) * 2 + 1 + T, w: W + D + 0.5 }),
-  },
-  {
-    key: "sw-hsc",
-    label: "SW HSC",
-    style: "HSC",
-    uses: "LWDT",
-    f: (L, W, D, T) => ({ l: (L + W) * 2 + 1 + T, w: W / 2 + D + 0.25 }),
-  },
-  {
-    key: "sw-fol",
-    label: "SW FOL",
-    style: "FOL",
-    uses: "LWDT",
-    f: (L, W, D, T) => ({ l: (L + W) * 2 + 1 + T, w: 2 * W + D + 0.5 }),
-  },
-  {
-    key: "dw-rsc",
-    label: "DW RSC",
-    style: "RSC",
-    uses: "LWDT",
-    f: (L, W, D, T) => ({ l: (L + W) * 2 + 1.25 + T, w: W + D + 1 }),
-  },
-  {
-    key: "dw-hsc",
-    label: "DW HSC",
-    style: "HSC",
-    uses: "LWDT",
-    f: (L, W, D, T) => ({ l: (L + W) * 2 + 1.25 + T, w: W / 2 + D + 0.5 }),
-  },
-  {
-    key: "dw-fol",
-    label: "DW FOL",
-    style: "FOL",
-    uses: "LWDT",
-    f: (L, W, D, T) => ({ l: (L + W) * 2 + 1.25 + T, w: 2 * W + D + 1 }),
-  },
-  {
-    key: "dw-fol-rsc",
-    label: "DW FOL top RSC bottom",
-    style: "FOL top RSC bottom",
-    uses: "LWDT",
-    f: (L, W, D, T) => ({ l: (L + W) * 2 + 1.25 + T, w: 1.5 * W + D + 0.5 }),
-  },
-  {
-    key: "two-piece",
-    label: "Two piece",
-    style: "Two piece",
-    uses: "LWD",
-    f: (L, W, D) => ({ l: (L + W) * 2 + 2.875 + 1.5, w: W + D + 0.5 }),
-  },
-  {
-    key: "manual",
-    label: "Manual",
-    style: "Manual blank",
-    uses: "LW",
-    f: (L, W) => ({ l: L, w: W }),
-  },
-  {
-    key: "mailer",
-    label: "Die-cut mailer",
-    style: "Die-cut mailer",
-    uses: "LWD",
-    f: (L, W, D) => ({ l: W * 2 + D * 3 + 1, w: L + (D * 4 + 1.5) }),
-  },
-  {
-    key: "5pw-sw",
-    label: "5PW SW",
-    style: "5-panel wrap",
-    uses: "LWD",
-    f: (L, W, D) => ({ l: D + W * 2 + 0.5, w: L * 2 + W * 3 + 1 }),
-  },
-  {
-    key: "5pw-dw",
-    label: "5PW DW",
-    style: "5-panel wrap",
-    uses: "LWD",
-    f: (L, W, D) => ({ l: D + W * 2 + 1, w: L * 2 + W * 3 + 2 }),
-  },
-  {
-    key: "sw-sleeve",
-    label: "SW SLEEVE",
-    style: "Sleeve",
-    uses: "LWDT",
-    f: (L, W, D, T) => ({ l: (L + W) * 2 + 1 + T, w: D }),
-  },
-  {
-    key: "dw-sleeve",
-    label: "DW SLEEVE",
-    style: "Sleeve",
-    uses: "LWDT",
-    f: (L, W, D, T) => ({ l: (L + W) * 2 + 1.25 + T, w: D }),
-  },
+  typeOf("pad", "Pad", "Pad", "LW", asTyped),
+  typeOf("diecut", "Die cut", "Die-cut", "LW", asTyped),
+  typeOf("tray-staple", "Tray", "Tray", "LWD", (L, W, D) => ({
+    l: L + D * 2 + 1,
+    w: W + D * 2 + 1,
+  })),
+  typeOf("tray-rollover", "Roll-over tuck tray", "Tray", "LWD", (L, W, D) => ({
+    l: L + D * 4 + 0.5 + 1,
+    w: W + D * 2 + 1,
+  })),
+  slotted("sw-rsc", "SW RSC", "RSC", 1, (W, D) => W + D + 0.5),
+  slotted("sw-hsc", "SW HSC", "HSC", 1, (W, D) => W / 2 + D + 0.25),
+  slotted("sw-fol", "SW FOL", "FOL", 1, (W, D) => 2 * W + D + 0.5),
+  slotted("dw-rsc", "DW RSC", "RSC", 1.25, (W, D) => W + D + 1),
+  slotted("dw-hsc", "DW HSC", "HSC", 1.25, (W, D) => W / 2 + D + 0.5),
+  slotted("dw-fol", "DW FOL", "FOL", 1.25, (W, D) => 2 * W + D + 1),
+  slotted(
+    "dw-fol-rsc",
+    "DW FOL top RSC bottom",
+    "FOL top RSC bottom",
+    1.25,
+    (W, D) => 1.5 * W + D + 0.5,
+  ),
+  typeOf("two-piece", "Two piece", "Two piece", "LWD", (L, W, D) => ({
+    l: (L + W) * 2 + 2.875 + 1.5,
+    w: W + D + 0.5,
+  })),
+  typeOf("manual", "Manual", "Manual blank", "LW", asTyped),
+  typeOf("mailer", "Die-cut mailer", "Die-cut mailer", "LWD", (L, W, D) => ({
+    l: W * 2 + D * 3 + 1,
+    w: L + (D * 4 + 1.5),
+  })),
+  typeOf("5pw-sw", "5PW SW", "5-panel wrap", "LWD", (L, W, D) => ({
+    l: D + W * 2 + 0.5,
+    w: L * 2 + W * 3 + 1,
+  })),
+  typeOf("5pw-dw", "5PW DW", "5-panel wrap", "LWD", (L, W, D) => ({
+    l: D + W * 2 + 1,
+    w: L * 2 + W * 3 + 2,
+  })),
+  slotted("sw-sleeve", "SW SLEEVE", "Sleeve", 1, (_W, D) => D),
+  slotted("dw-sleeve", "DW SLEEVE", "Sleeve", 1.25, (_W, D) => D),
 ];
 
 export const boxType = (key: string): BoxType =>
   BOX_TYPES.find((b) => b.key === key) ?? (BOX_TYPES[3] as BoxType);
 
-export interface FlapSpec {
+interface FlapSpec {
   readonly label: string;
   readonly SW: string;
   readonly DW: string;
@@ -165,7 +117,6 @@ export interface FlapSpec {
   readonly layers: number;
 }
 
-/** Slotted boxes: RSC, HSC, FOL and sleeves are "boxes with less or more flaps" (round 10). */
 export const FLAP_STYLES: Readonly<Record<FlapStyle, FlapSpec>> = {
   RSC: {
     label: "RSC",
@@ -221,24 +172,31 @@ export interface BoxStyle {
   readonly many: string;
 }
 
+/** What the made-up boxes share; the styles below say where they differ. */
+const MADE_UP = {
+  allowance: true,
+  print: true,
+  extras: true,
+  padSheet: false,
+  dieCut: false,
+  machineKeys: ["slitter", "guillotine", "aopack", "jumbo", "jumboprint", "stapling", "gluing"],
+  lessUsedMachineKeys: ["slitter", "guillotine", "stapling", "gluing"],
+};
+
 export const BOX_STYLES: Readonly<Record<BoxStyleId, BoxStyle>> = {
   slotted: {
+    ...MADE_UP,
     id: "slotted",
     title: "Slotted boxes",
+    one: "box",
     many: "boxes",
     types: ["sw-rsc", "dw-rsc", "sw-hsc", "dw-hsc", "sw-fol", "dw-fol", "sw-sleeve", "dw-sleeve"],
-    allowance: true,
-    print: true,
-    extras: true,
-    padSheet: false,
-    dieCut: false,
-    machineKeys: ["slitter", "guillotine", "aopack", "jumbo", "jumboprint", "stapling", "gluing"],
     lessUsedMachineKeys: ["slitter", "guillotine", "stapling"],
-    one: "box",
   },
   pad: {
     id: "pad",
     title: "Pads",
+    one: "pad",
     many: "pads",
     types: ["pad"],
     allowance: false,
@@ -248,39 +206,27 @@ export const BOX_STYLES: Readonly<Record<BoxStyleId, BoxStyle>> = {
     dieCut: false,
     machineKeys: ["guillotine", "slitter", "aopack", "sheeter", "jumbo", "jumboprint"],
     lessUsedMachineKeys: ["slitter", "jumbo"],
-    one: "pad",
   },
   tray: {
+    ...MADE_UP,
     id: "tray",
     title: "Trays",
+    one: "tray",
     many: "trays",
     types: ["tray-staple"],
-    allowance: true,
-    print: true,
-    extras: true,
-    padSheet: false,
-    dieCut: false,
-    machineKeys: ["slitter", "guillotine", "aopack", "jumbo", "jumboprint", "stapling", "gluing"],
-    lessUsedMachineKeys: ["slitter", "guillotine", "stapling", "gluing"],
-    one: "tray",
   },
   wrap: {
+    ...MADE_UP,
     id: "wrap",
     title: "5-panel wraps",
+    one: "wrap",
     many: "wraps",
     types: ["5pw-sw", "5pw-dw"],
-    allowance: true,
-    print: true,
-    extras: true,
-    padSheet: false,
-    dieCut: false,
-    machineKeys: ["slitter", "guillotine", "aopack", "jumbo", "jumboprint", "stapling", "gluing"],
-    lessUsedMachineKeys: ["slitter", "guillotine", "stapling", "gluing"],
-    one: "wrap",
   },
   specialty: {
     id: "specialty",
     title: "Specialty boxes",
+    one: "box",
     many: "boxes",
     types: ["two-piece", "dw-fol-rsc", "manual"],
     allowance: false,
@@ -289,11 +235,11 @@ export const BOX_STYLES: Readonly<Record<BoxStyleId, BoxStyle>> = {
     padSheet: false,
     dieCut: false,
     machineKeys: null,
-    one: "box",
   },
   diecut: {
     id: "diecut",
     title: "Die cut",
+    one: "piece",
     many: "pieces",
     types: ["diecut", "mailer", "tray-rollover"],
     allowance: true,
@@ -302,7 +248,6 @@ export const BOX_STYLES: Readonly<Record<BoxStyleId, BoxStyle>> = {
     padSheet: true,
     dieCut: true,
     machineKeys: ["gluing"],
-    one: "piece",
   },
 };
 
@@ -315,7 +260,7 @@ export const DIE_CUTTER_LABELS: Readonly<Record<DieCutter, string>> = {
   handfed: "Handfed",
 };
 
-/** The waste is stripped by hand, and it prints nothing: the flatbed and the handfed. */
+/** The waste is stripped by hand, and it prints nothing. */
 export const strippedByHand = (cutter: DieCutter): boolean =>
   cutter === "flatbed" || cutter === "handfed";
 
@@ -348,7 +293,6 @@ export const canBeTwoSheets = (inp: Pick<BoxesInputs, "style" | "padSheet">): bo
   inp.style === "specialty" ||
   (inp.style === "pad" && inp.padSheet.mode === "manual");
 
-/** Blanks one box takes: 1, or 2 when it is made of two sheets. */
 export const blanksPerBox = (inp: Pick<BoxesInputs, "style" | "padSheet" | "twoSheets">): 1 | 2 =>
   inp.twoSheets === true && canBeTwoSheets(inp) ? 2 : 1;
 
@@ -363,7 +307,7 @@ const allowanceRow = (inp: Pick<BoxesInputs, "board">, R: BoxesRates): string | 
 };
 
 /** The allowance row for the board's flute (else C, or BC on double wall: `fluteNotListed`). */
-export const fluteKey = (inp: Pick<BoxesInputs, "board">, R: BoxesRates): string =>
+const fluteKey = (inp: Pick<BoxesInputs, "board">, R: BoxesRates): string =>
   allowanceRow(inp, R) ?? (isDw(inp) ? "BC" : "C");
 
 /**
@@ -389,14 +333,10 @@ export const allowanceOf = (inp: Pick<BoxesInputs, "board">, R: BoxesRates): Flu
   return R.allow[fluteKey(inp, R)] ?? { l: 0, w: 0, d: 0, cal: 0 };
 };
 
-export const flapSpecOf = (inp: BoxesInputs): FlapSpec | null =>
-  inp.style === "slotted" ? (FLAP_STYLES[inp.flaps] ?? FLAP_STYLES.RSC) : null;
-
 /** Sizes are inside sizes plus flute allowances (die cut: only mailers and roll-over trays). */
 export const usesAllow = (inp: BoxesInputs): boolean => {
   const st = BOX_STYLES[inp.style];
-  if (st.dieCut && !(inp.dcShape === "mailer" || inp.dcShape === "rotray")) return false;
-  return st.allowance;
+  return st.allowance && !(st.dieCut && inp.dcShape === "flat");
 };
 
 export interface Dims {
@@ -415,22 +355,16 @@ export const missingBoxSize = (inputs: unknown): string | null => {
   const { boxType: key, L, W, D } = inputs as Readonly<Record<string, unknown>>;
   const type = BOX_TYPES.find((t) => t.key === key);
   if (type === undefined) return null;
-  const missing = [
-    ...(num(L) > 0 ? [] : ["length"]),
-    ...(num(W) > 0 ? [] : ["width"]),
-    ...(type.uses === "LW" || num(D) > 0 ? [] : ["depth"]),
-  ];
+  const needs = { length: L, width: W, ...(type.uses === "LW" ? {} : { depth: D }) };
+  const missing = Object.entries(needs).flatMap(([size, v]) => (num(v) > 0 ? [] : [size]));
   return missing.length === 0 ? null : missing.join(" and ");
 };
 
-/** Board layers under the depth: RSC 4, HSC 2, FOL 6, sleeve 0, tray 1, wrap 2, mailer 2, roll-over tray 1. */
-export const depthLayers = (inp: BoxesInputs): number => {
-  const fl = flapSpecOf(inp);
-  if (fl) return fl.layers;
-  if (inp.style === "tray") return 1;
-  if (inp.style === "wrap") return 2;
-  if (inp.style === "diecut") return inp.dcShape === "rotray" ? 1 : 2;
-  return 4;
+/** The scores on the depth panel and the board layers under it, for a style with allowances. */
+const depthOf = (inp: BoxesInputs): Pick<FlapSpec, "depthScores" | "layers"> => {
+  if (inp.style === "slotted") return FLAP_STYLES[inp.flaps];
+  if (inp.style === "wrap") return { depthScores: 2, layers: 2 };
+  return { depthScores: 1, layers: inp.style === "diecut" && inp.dcShape === "mailer" ? 2 : 1 };
 };
 
 /** Inside and outside sizes from what was typed (`dimsAre`). OD = ID + 2 calipers (L, W), + layers × caliper (D). */
@@ -438,16 +372,18 @@ export const dimsOf = (
   inp: BoxesInputs,
   R: BoxesRates,
 ): { readonly id: Dims; readonly od: Dims; readonly flute: string } => {
-  const c = num(allowanceOf(inp, R).cal);
-  const L = num(inp.L);
-  const W = num(inp.W);
-  const D = num(inp.D);
-  const dl = depthLayers(inp);
+  const typed = { L: num(inp.L), W: num(inp.W), D: num(inp.D) };
+  const { layers } = depthOf(inp);
+  const thicker = (cal: number): Dims => ({
+    L: typed.L + 2 * cal,
+    W: typed.W + 2 * cal,
+    D: typed.D + layers * cal,
+  });
+  const cal = num(allowanceOf(inp, R).cal);
   const flute = fluteKey(inp, R);
-  if (inp.dimsAre === "OD") {
-    return { id: { L: L - 2 * c, W: W - 2 * c, D: D - dl * c }, od: { L, W, D }, flute };
-  }
-  return { id: { L, W, D }, od: { L: L + 2 * c, W: W + 2 * c, D: D + dl * c }, flute };
+  return inp.dimsAre === "OD"
+    ? { id: thicker(-cal), od: typed, flute }
+    : { id: typed, od: thicker(cal), flute };
 };
 
 export interface Blank {
@@ -478,7 +414,7 @@ export interface Blank {
 }
 
 /** The parts of a scored box whose blank is a formula, inches. */
-export interface FormulaParts {
+interface FormulaParts {
   readonly corrugator: ReadonlyArray<number>;
   readonly panels: ReadonlyArray<number>;
   readonly panelsAre: string;
@@ -557,57 +493,34 @@ const wholeBlank = (inp: BoxesInputs, R: BoxesRates): Blank => {
     const b = boxType(inp.boxType).f(num(inp.L), num(inp.W), num(inp.D), num(inp.glueTab));
     return { w: b.w, l: b.l, panels: null, kind: "formula" };
   }
-  const d = dimsOf(inp, R);
+  const { id } = dimsOf(inp, R);
   const a = allowanceOf(inp, R);
+  const L = id.L + num(a.l);
+  const W = id.W + num(a.w);
+  // Each score on the depth takes half its allowance.
+  const D = id.D + (num(a.d) * depthOf(inp).depthScores) / 2;
+  const sized = (kind: Blank["kind"], l: number, w: number, flap = 0, closeShort = 0): Blank => ({
+    l,
+    w,
+    panels: { L, W, D, flap, closeShort },
+    kind,
+  });
   if (inp.style === "diecut") {
-    // Round 15: the old mailer / roll-over formulas fed with inside sizes plus allowances.
-    const Lp = d.id.L + num(a.l);
-    const Wp = d.id.W + num(a.w);
-    const Dp = d.id.D + num(a.d) / 2;
-    const panels = { L: Lp, W: Wp, D: Dp, flap: 0, closeShort: 0 };
-    if (inp.dcShape === "rotray") {
-      return { l: Lp + 4 * Dp + 1.5, w: Wp + 2 * Dp + 1, panels, kind: "dieCut" };
-    }
-    return { l: 2 * Wp + 3 * Dp + 1, w: Lp + 4 * Dp + 1.5, panels, kind: "dieCut" };
+    return inp.dcShape === "rotray"
+      ? sized("dieCut", L + 4 * D + 1.5, W + 2 * D + 1)
+      : sized("dieCut", 2 * W + 3 * D + 1, L + 4 * D + 1.5);
   }
-  if (inp.style === "tray") {
-    // Round 14: base L × W with a side of depth all round (one score each: half the depth allowance), no trim.
-    const Lb = d.id.L + num(a.l);
-    const Wb = d.id.W + num(a.w);
-    const Ds = d.id.D + num(a.d) / 2;
-    return {
-      l: Lb + 2 * Ds,
-      w: Wb + 2 * Ds,
-      panels: { L: Lb, W: Wb, D: Ds, flap: 0, closeShort: 0 },
-      kind: "tray",
-    };
-  }
-  if (inp.style === "wrap") {
-    // Round 14: W | L | W | L | W around, end flaps of W either side of the depth.
-    const Lp = d.id.L + num(a.l);
-    const Wp = d.id.W + num(a.w);
-    const Dp = d.id.D + num(a.d);
-    return {
-      l: 2 * Lp + 3 * Wp,
-      w: Dp + 2 * Wp,
-      panels: { L: Lp, W: Wp, D: Dp, flap: Wp, closeShort: 0 },
-      kind: "wrap",
-    };
-  }
-  const fl = flapSpecOf(inp) ?? FLAP_STYLES.RSC;
-  const Lp = d.id.L + num(a.l);
-  const Wp = d.id.W + num(a.w);
-  const Dp = d.id.D + (num(a.d) * fl.depthScores) / 2;
-  const flap = Wp * fl.flapW;
+  // Base L × W with a side of depth all round, no trim.
+  if (inp.style === "tray") return sized("tray", L + 2 * D, W + 2 * D);
+  // W | L | W | L | W around, end flaps of W either side of the depth.
+  if (inp.style === "wrap") return sized("wrap", 2 * L + 3 * W, D + 2 * W, W);
+  const { flaps, flapW } = FLAP_STYLES[inp.flaps];
+  const flap = W * flapW;
+  const tab = num(inp.glueTab);
   // The closing panel glues over the tab, so it is a board's thickness short (OrderlineBOX's
   // style formulas do the same: one end panel carries less allowance than the rest).
-  const closeShort = num(inp.glueTab) > 0 ? num(a.cal) : 0;
-  return {
-    l: num(inp.glueTab) + 2 * Lp + 2 * Wp - closeShort,
-    w: Dp + fl.flaps * flap,
-    panels: { L: Lp, W: Wp, D: Dp, flap, closeShort },
-    kind: "slotted",
-  };
+  const closeShort = tab > 0 ? num(a.cal) : 0;
+  return sized("slotted", tab + 2 * L + 2 * W - closeShort, D + flaps * flap, flap, closeShort);
 };
 
 /**
@@ -675,11 +588,11 @@ export interface ScoreLayout {
  * The blank is laid out from allowances, or is a scored box sized by formula (`FormulaParts`),
  * so its scores are worked out (and the quote's score editor can change them, and its size).
  */
-export const hasScoreLayout = (inp: BoxesInputs, blank: Blank): boolean =>
+const hasScoreLayout = (inp: BoxesInputs, blank: Blank): boolean =>
   blank.parts !== undefined || (usesAllow(inp) && blank.panels !== null && blank.kind !== "dieCut");
 
 /**
- * Round 11: where the corrugator scores and slotter panels go, for the order only (never the
+ * Where the corrugator scores and slotter panels go, for the order only (never the
  * quote). Positions are rounded on the running total to 1/16", so the parts add up to the blank.
  * Die cuts have none (the die makes the scores).
  */
@@ -696,69 +609,51 @@ export const scoreLayout = (inp: BoxesInputs, blank: Blank): ScoreLayout | null 
       return out;
     });
   };
-  const width = round16(blank.w);
-  const length = round16(blank.l);
-  const worked = { width, length, reverse: [], manual: false, blankManual: false } as const;
+  const layout = (
+    corrugator: ReadonlyArray<number>,
+    panels: ReadonlyArray<number>,
+    panelsAre: string,
+  ): ScoreLayout => ({
+    corrugator: parts(corrugator),
+    panels: parts(panels),
+    panelsAre,
+    width: round16(blank.w),
+    length: round16(blank.l),
+    reverse: [],
+    manual: false,
+    blankManual: false,
+  });
   if (blank.parts) {
-    return {
-      corrugator: parts(blank.parts.corrugator),
-      panels: parts(blank.parts.panels),
-      panelsAre: blank.parts.panelsAre,
-      ...worked,
-    };
+    return layout(blank.parts.corrugator, blank.parts.panels, blank.parts.panelsAre);
   }
-  const P = blank.panels;
-  if (P === null) return null;
-  if (blank.kind === "tray") {
-    return {
-      corrugator: parts([P.D, P.W, P.D]),
-      panels: parts([P.D, P.L, P.D]),
-      panelsAre: "side | L | side",
-      ...worked,
-    };
-  }
+  if (blank.panels === null) return null;
+  const { L, W, D, flap, closeShort } = blank.panels;
+  if (blank.kind === "tray") return layout([D, W, D], [D, L, D], "side | L | side");
   if (blank.kind === "wrap") {
-    return {
-      corrugator: parts([P.flap, P.D, P.flap]),
-      panels: parts([P.W, P.L, P.W, P.L, P.W]),
-      panelsAre: "W | L | W | L | W",
-      ...worked,
-    };
+    return layout([flap, D, flap], [W, L, W, L, W], "W | L | W | L | W");
   }
-  const fl = flapSpecOf(inp) ?? FLAP_STYLES.RSC;
-  const half = blanksPerBox(inp) === 2;
-  const corr = fl.flaps === 2 ? [P.flap, P.D, P.flap] : fl.flaps === 1 ? [P.D, P.flap] : [];
-  return {
-    corrugator: parts(corr),
-    // The glue tab joins the narrower width panel; the closing length panel is short.
-    panels: parts(
-      half
-        ? [num(inp.glueTab), P.W, P.L - P.closeShort]
-        : [num(inp.glueTab), P.W, P.L, P.W, P.L - P.closeShort],
-    ),
-    panelsAre: half ? "glue tab | W | L, two to a box" : "glue tab | W | L | W | L",
-    ...worked,
-  };
+  const { flaps } = FLAP_STYLES[inp.flaps];
+  const corrugator = flaps === 2 ? [flap, D, flap] : flaps === 1 ? [D, flap] : [];
+  const tab = num(inp.glueTab);
+  // The glue tab joins the narrower width panel; the closing length panel is short.
+  return blanksPerBox(inp) === 2
+    ? layout(corrugator, [tab, W, L - closeShort], "glue tab | W | L, two to a box")
+    : layout(corrugator, [tab, W, L, W, L - closeShort], "glue tab | W | L | W | L");
 };
 
 export interface SheetLayout {
   readonly up: number;
   readonly cols: number;
   readonly rows: number;
-  /** The piece is laid turned: its length (`piece.l`) runs across the sheet width. */
+  /** The piece is laid turned: its length runs across the sheet width. */
   readonly turned: boolean;
   /** The sheet for the mode asked: stock, or the no-trim custom size. */
   readonly sheetW: number;
   readonly sheetL: number;
-  readonly custom: { readonly sheetW: number; readonly sheetL: number };
-  readonly stock: { readonly sheetW: number; readonly sheetL: number };
-  readonly piece: { readonly w: number; readonly l: number };
   readonly trimPct: number;
   /** Die cut with a finished size and trim (`BoxesInputs.dieSheet`): which size is which. */
   readonly die?: DieSheetLayout;
 }
-
-const r3 = (v: number) => Math.round(v * 1000) / 1000;
 
 /** The die of a die-cut quote that has one, on the sheet it asks for; null on every other. */
 export const dieLayoutOf = (inp: BoxesInputs, R: BoxesRates): DieSheetLayout | null =>
@@ -766,37 +661,10 @@ export const dieLayoutOf = (inp: BoxesInputs, R: BoxesRates): DieSheetLayout | n
     ? dieSheetLayout(inp.dieSheet, blankOf(inp, R), num(R.dcGutter))
     : null;
 
-/** The die's own layout on a custom sheet (finished size + trim) or on the stock sheet picked. */
-const dieLayout = (
-  inp: BoxesInputs,
-  mode: "stock" | "custom",
-  asked: DieSheetLayout,
-  R: BoxesRates,
-): SheetLayout => {
-  const { w, l } = blankOf(inp, R);
-  const stock = { sheetW: num(inp.padSheet.stockW), sheetL: num(inp.padSheet.stockL) };
-  const custom = { sheetW: asked.sheetW, sheetL: asked.sheetL };
-  const sheet = mode === "custom" ? custom : stock;
-  const area = sheet.sheetW * sheet.sheetL;
-  const sized = asked.finishedW > 0 && asked.finishedL > 0 && area > 0;
-  return {
-    up: sized ? asked.out : 0,
-    cols: asked.across,
-    rows: asked.along,
-    turned: asked.turned,
-    ...sheet,
-    custom,
-    stock,
-    piece: { w, l },
-    trimPct: sized ? Math.max(0, (1 - (asked.out * w * l) / area) * 100) : 0,
-    die: mode === "custom" ? asked : dieOnSheet(asked, stock.sheetW, stock.sheetL),
-  };
-};
-
 /**
- * Rounds 12, 15, 16: lay the piece (a pad W × L, or the die-cut blank) on the stock sheet the
- * better way round. Die cut keeps `dcGutter` between blanks and `dcMargin` at the edges (both 0
- * by default: common-line cutting). 'custom' is the exact no-trim sheet for the same layout.
+ * Lay the piece (a pad W × L, or the die-cut blank) on the stock sheet the better way round. Die
+ * cut keeps `dcGutter` between blanks and `dcMargin` at the edges (both 0 by default: common-line
+ * cutting). 'custom' is the exact no-trim sheet for the same layout.
  *
  * A die-cut quote with a `dieSheet` cuts the number out it says instead, on its finished size
  * and trim (die-sheet.ts).
@@ -806,57 +674,52 @@ export const padLayout = (
   mode: "stock" | "custom",
   R: BoxesRates,
 ): SheetLayout => {
-  const die = dieLayoutOf(inp, R);
-  if (die) return dieLayout(inp, mode, die, R);
-  let pw = num(inp.W);
-  let pl = num(inp.L);
-  let g = 0;
-  let m = 0;
-  if (inp.style === "diecut") {
-    const b = blankOf(inp, R);
-    pw = b.w;
-    pl = b.l;
-    g = num(R.dcGutter);
-    m = num(R.dcMargin);
-  }
-  const SW = num(inp.padSheet.stockW);
-  const SL = num(inp.padSheet.stockL);
-  const stock = { sheetW: SW, sheetL: SL };
-  if (!(pw > 0 && pl > 0 && SW > 0 && SL > 0)) {
+  const dieCut = inp.style === "diecut";
+  const { w, l } = dieCut ? blankOf(inp, R) : { w: num(inp.W), l: num(inp.L) };
+  const stock = { sheetW: num(inp.padSheet.stockW), sheetL: num(inp.padSheet.stockL) };
+  const trimPct = (up: number, { sheetW, sheetL }: typeof stock) =>
+    Math.max(0, (1 - (up * w * l) / (sheetW * sheetL)) * 100);
+
+  const asked = dieLayoutOf(inp, R);
+  if (asked) {
+    const sheet = mode === "custom" ? { sheetW: asked.sheetW, sheetL: asked.sheetL } : stock;
+    const sized = asked.finishedW > 0 && asked.finishedL > 0 && sheet.sheetW * sheet.sheetL > 0;
     return {
-      up: 0,
-      cols: 0,
-      rows: 0,
-      turned: false,
-      sheetW: SW,
-      sheetL: SL,
-      custom: stock,
-      stock,
-      piece: { w: pw, l: pl },
-      trimPct: 0,
+      up: sized ? asked.out : 0,
+      cols: asked.across,
+      rows: asked.along,
+      turned: asked.turned,
+      ...sheet,
+      trimPct: sized ? trimPct(asked.out, sheet) : 0,
+      die: mode === "custom" ? asked : dieOnSheet(asked, stock.sheetW, stock.sheetL),
     };
   }
+
+  const none = { up: 0, cols: 0, rows: 0, turned: false, ...stock, trimPct: 0 };
+  if (!(w > 0 && l > 0 && stock.sheetW > 0 && stock.sheetL > 0)) return none;
+  const gutter = dieCut ? num(R.dcGutter) : 0;
+  const margin = dieCut ? num(R.dcMargin) : 0;
   const fit = (span: number, p: number) =>
-    Math.max(0, Math.floor((span - 2 * m + g) / (p + g) + 1e-9));
-  const a = { cols: fit(SW, pw), rows: fit(SL, pl), cw: pw, rl: pl };
-  const b = { cols: fit(SW, pl), rows: fit(SL, pw), cw: pl, rl: pw };
-  const best = b.cols * b.rows > a.cols * a.rows ? b : a;
-  const up = best.cols * best.rows;
-  const span = (n: number, p: number) => (n > 0 ? n * p + (n - 1) * g + 2 * m : 0);
-  const custom = { sheetW: r3(span(best.cols, best.cw)), sheetL: r3(span(best.rows, best.rl)) };
-  const sheet = mode === "custom" ? custom : stock;
-  const area = sheet.sheetW * sheet.sheetL;
+    Math.max(0, Math.floor((span - 2 * margin + gutter) / (p + gutter) + 1e-9));
+  const grid = (turned: boolean, across: number, along: number) => {
+    const cols = fit(stock.sheetW, across);
+    const rows = fit(stock.sheetL, along);
+    return { turned, across, along, cols, rows, up: cols * rows };
+  };
+  const straight = grid(false, w, l);
+  const turned = grid(true, l, w);
+  const best = turned.up > straight.up ? turned : straight;
+  const { up, cols, rows } = best;
+  const span = (n: number, p: number) => round3(n > 0 ? n * p + (n - 1) * gutter + 2 * margin : 0);
+  const sheet =
+    mode === "custom" ? { sheetW: span(cols, best.across), sheetL: span(rows, best.along) } : stock;
   return {
     up,
-    cols: best.cols,
-    rows: best.rows,
-    turned: best === b,
-    sheetW: sheet.sheetW,
-    sheetL: sheet.sheetL,
-    custom,
-    stock,
-    piece: { w: pw, l: pl },
-    trimPct: up > 0 && area > 0 ? Math.max(0, (1 - (up * pw * pl) / area) * 100) : 0,
+    cols,
+    rows,
+    turned: best.turned,
+    ...sheet,
+    trimPct: up > 0 && sheet.sheetW * sheet.sheetL > 0 ? trimPct(up, sheet) : 0,
   };
 };
 

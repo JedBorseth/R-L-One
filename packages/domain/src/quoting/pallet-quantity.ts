@@ -1,4 +1,4 @@
-import { intText, numOr } from "./common.ts";
+import { intText, isRecord, numOr } from "./common.ts";
 import type { BaseInputs, QuoteEngine } from "./types.ts";
 
 /**
@@ -17,9 +17,6 @@ export const TYPED_PALLET_TYPES: ReadonlySet<string> = new Set([
   "kitting",
   "custom",
 ]);
-
-const isRecord = (v: unknown): v is Record<string, unknown> =>
-  typeof v === "object" && v !== null && !Array.isArray(v);
 
 /**
  * Pieces per pallet as a result has it, worked out or typed; null when it says none. Reads

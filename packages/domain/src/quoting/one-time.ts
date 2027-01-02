@@ -1,4 +1,4 @@
-import { numOr, r2 } from "./common.ts";
+import { isRecord, numOr, r2 } from "./common.ts";
 import type {
   BaseInputs,
   OneTimeCharge,
@@ -17,9 +17,6 @@ import type {
 
 export const MAX_ONE_TIME_CHARGES = 6;
 export const ONE_TIME_LABEL_MAX = 60;
-
-const isRecord = (v: unknown): v is Record<string, unknown> =>
-  typeof v === "object" && v !== null && !Array.isArray(v);
 
 /** `{ toConfirm: true }` when a stored flag says so, else nothing. */
 export const toConfirmIf = (v: unknown): { readonly toConfirm?: true } =>

@@ -1,5 +1,13 @@
 import { LB_PER_TON, perTonToPerMsf } from "../../../Roll.ts";
-import { clamp, inchesText, intText, num, sheetOrder, unitPriceText } from "../../common.ts";
+import {
+  clamp,
+  inchesText,
+  intText,
+  num,
+  round3,
+  sheetOrder,
+  unitPriceText,
+} from "../../common.ts";
 import { refreshFigures } from "../../copied-rates.ts";
 import { dieNotSaid } from "../../one-time.ts";
 import { COUNT_AND_BAND } from "../../route-notes.ts";
@@ -101,8 +109,6 @@ const layoutText = (lay: PadRollLayout, dieCut: boolean): string =>
 const wasteText = (lay: PadRollLayout): string =>
   `${inchesText(lay.trimW)}" trim across the roll, ${fixed(lay.wastePct, 1)}% waste`;
 
-const r3 = (v: number) => Math.round(v * 1000) / 1000;
-
 /** The roll behind a quantity of pads: feet, MSF and weight, overs included. */
 const rollOrder = (
   inp: BoxesInputs,
@@ -133,10 +139,10 @@ const rollOrder = (
     sheetL: lay.cutL,
     sheets: cuts.sheets,
     linFt: Math.round((cuts.sheets * lay.cutL) / 12),
-    msf: r3(cuts.msf),
+    msf: round3(cuts.msf),
     lbPerMsf: stock.weightPerMSF,
     lbs: Math.round(lbs),
-    tons: r3(lbs / LB_PER_TON),
+    tons: round3(lbs / LB_PER_TON),
     perTon: stock.costPerTon,
   };
 };
@@ -360,7 +366,7 @@ export const rollPadToSpec = (
             widthIn: lay.finishedW,
             lengthIn: lay.finishedL,
             trimWidthIn: lay.trimW,
-            trimLengthIn: r3(lay.cutL - lay.finishedL),
+            trimLengthIn: round3(lay.cutL - lay.finishedL),
           },
         }
       : {}),

@@ -17,6 +17,7 @@ import {
   intText,
   marginOf,
   num,
+  round3,
   round16,
   type SheetLine,
   sheetOrder,
@@ -125,8 +126,6 @@ interface BoardPrice {
   readonly reason: string;
 }
 
-const r3 = (v: number) => Math.round(v * 1000) / 1000;
-
 /** Board $/MSF (CAD) for one column; the manual $/MSF wins when typed. */
 const boardPrice = (
   ctx: QuotingContext,
@@ -136,7 +135,7 @@ const boardPrice = (
   l: number,
   millScores?: ReadonlyArray<number>,
 ): BoardPrice => {
-  const sheet = { sheetW: r3(w), sheetL: r3(l), ...(millScores ? { millScores } : {}) };
+  const sheet = { sheetW: round3(w), sheetL: round3(l), ...(millScores ? { millScores } : {}) };
   let res: BoardResolution | null = null;
   let reason = "";
   try {
