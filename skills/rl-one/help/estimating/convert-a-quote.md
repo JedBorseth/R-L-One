@@ -120,7 +120,9 @@ Staff who can't enter orders get the same dialog without the order's details, an
   Their prices are pinned, so a later recost keeps them.
 - **Supply**: Make it here, Buy it in, receive into stock, or Buy it in, the supplier ships it. A
   bought-in item has no board or route and its order line goes to purchasing.
-- **Board**: the board the job is cut from. Matches for the quoted board are listed first.
+- **Board**: the board the job is cut from. Matches for the quoted board are listed first. Type a
+  grade, supplier, part number or size (**48x96**) and the best match goes to the top, whether or not
+  it matches the quote: Enter takes it.
 - **Roll grade** (chipboard partitions, sheeter quotes and pads on roll stock): the roll the job is
   cut from, matched to your [roll grades](../purchasing-stock/roll-grades.md) by name. The job then counts in roll demand
   and can have a roll planned. If the dialog says the grade is added when it converts, it goes on the

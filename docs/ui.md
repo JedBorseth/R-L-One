@@ -516,6 +516,12 @@ People type a whole name and Enter without looking, so Enter must never pick fro
 the one for what is typed: one the server searches shows no rows until they are for the words in the
 box, and one that is fetched whole passes `loading` to `Command` while rows are still coming.
 
+**A search over several groups.** cmdk takes the letters typed from anywhere in a row, and never moves a
+group: "ECT 44 C" took an ECT 32 C sheet 174 long from "Matches the quote" over the ECT 44 C boards
+under it. Where a list has groups of rows to pick from, pass `shouldFilter={false}` and, once something
+is typed, show one list from `bestFirst` (`lib/best-match.ts`) instead of the groups: what holds the
+words as typed, then what holds them in any order, and nothing else.
+
 **A long name in a picker** is cut short in its box: `Button` does it for every `role="combobox"`, so
 keep the name in the button's first child.
 
