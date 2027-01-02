@@ -23,6 +23,7 @@ import { holdNumbers } from "../shared/Sequences.ts";
 import { addRollPart, rollGradeNamed } from "../stock/rollGrades.ts";
 import { StockRepo } from "../stock/StockRepo.ts";
 import { supplierCurrency } from "./buyingRate.ts";
+import { orderNotes } from "./orderNotes.ts";
 import { PurchasingRepo } from "./PurchasingRepo.ts";
 
 export interface RollSourceInput {
@@ -278,12 +279,10 @@ export class RollPurchasing extends Context.Service<RollPurchasing>()(
           .createPurchaseOrder({
             type: "board",
             supplierCode: input.supplierCode,
-            notes: [
+            notes: orderNotes(
               `Chipboard rolls for ${source.filter(Boolean).join(", ")} (${intText(need.quantity)} off), for general stock.`,
-              input.notes?.trim(),
-            ]
-              .filter(Boolean)
-              .join("\n"),
+              input.notes,
+            ),
             lines,
           })
           // Only stocked-product lines check spec versions; a board PO never does.

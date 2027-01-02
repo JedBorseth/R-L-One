@@ -20,8 +20,9 @@ import * as Schema from "effect/Schema";
 import * as Struct from "effect/Struct";
 import * as SqlClient from "effect/sql/SqlClient";
 import { columnsOf } from "../customers/sqlHelpers.ts";
+import { countOf, orderNotes } from "../purchasing/orderNotes.ts";
 import { PurchasingRepo } from "../purchasing/PurchasingRepo.ts";
-import { requireAccount } from "../purchasing/sqlParts.ts";
+import { oneOr, requireAccount } from "../purchasing/sqlParts.ts";
 import { actorId } from "../shared/Actor.ts";
 import { takeOldestFirst } from "../shared/EmptyPalletUse.ts";
 import { invalid, invalidState, notFound } from "../shared/refusals.ts";
@@ -173,7 +174,7 @@ export class EmptyPalletRepo extends Context.Service<EmptyPalletRepo>()(
         `.pipe(readSizes);
 
       const lockStocked = Effect.fn("EmptyPalletRepo.lockStocked")(function* (code: string) {
-        const [row] = yield* sql`
+        const row = yield* sql`
           SELECT p.id AS "partId", p.part_no AS "partNo", p.active, spp.price::float8 AS price
           FROM empty_pallet_sizes e
           JOIN parts p ON p.id = e.part_id
@@ -182,8 +183,7 @@ export class EmptyPalletRepo extends Context.Service<EmptyPalletRepo>()(
             ON spp.part_id = e.part_id AND spp.supplier_code = e.supplier_code
           WHERE e.pallet_type_code = ${code} AND c.active
           FOR UPDATE OF e
-        `.pipe(readStocked);
-        if (!row) return yield* notFound("PalletSize", code);
+        `.pipe(readStocked, oneOr(notFound("PalletSize", code)));
         if (!row.active) {
           return yield* invalid(`Pallet size ${code} is not stocked: tick Stocked on it first`);
         }
@@ -423,10 +423,9 @@ export class EmptyPalletRepo extends Context.Service<EmptyPalletRepo>()(
       }, atomic(sql));
 
       const history = Effect.fn("EmptyPalletRepo.history")(function* (code: string, limit: number) {
-        const [size] = yield* sql`
+        const size = yield* sql`
           SELECT part_id AS id FROM empty_pallet_sizes WHERE pallet_type_code = ${code}
-        `.pipe(readIds);
-        if (!size) return yield* notFound("PalletSize", code);
+        `.pipe(readIds, oneOr(notFound("PalletSize", code)));
         // One row per change: a change over several lots is one save (one transaction).
         return yield* sql`
           SELECT m.occurred_at AS at, m.type, m.reference, max(m.reason_text) AS reason,
@@ -518,12 +517,10 @@ export class EmptyPalletRepo extends Context.Service<EmptyPalletRepo>()(
           .createPurchaseOrder({
             type: "sundry",
             supplierCode: input.supplierCode,
-            notes: [
-              `Pallet order: ${ids.length} ${ids.length === 1 ? "size" : "sizes"}, to stock.`,
-              input.notes?.trim(),
-            ]
-              .filter(Boolean)
-              .join("\n"),
+            notes: orderNotes(
+              `Pallet order: ${countOf(ids.length, "size")}, to stock.`,
+              input.notes,
+            ),
             lines: input.lines.map((line) => ({
               ...line,
               ...Struct.pick(input, ["dueOn"]),

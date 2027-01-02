@@ -29,7 +29,6 @@ import * as Schema from "effect/Schema";
 import * as SqlClient from "effect/sql/SqlClient";
 import { columnsOf } from "../customers/sqlHelpers.ts";
 import { stockPromises } from "../production/boardPromises.ts";
-
 import { QuotingSetupRepo } from "../quoting/QuotingSetupRepo.ts";
 import { invalid, invalidState, notFound } from "../shared/refusals.ts";
 import { atomic, rowsOf } from "../shared/rows.ts";
@@ -37,9 +36,11 @@ import { holdNumbers } from "../shared/Sequences.ts";
 import { readPartFigures, stockSheetListed } from "../stock/figures.ts";
 import { boardSuppliers, supplierTerms } from "./boardSuppliers.ts";
 import { buyingRates } from "./buyingRate.ts";
+import { orderNotes } from "./orderNotes.ts";
 import { PurchasingRepo } from "./PurchasingRepo.ts";
 import type { Payloads } from "./payload.ts";
 import { boardFt2OnOrder } from "./purchaseValues.ts";
+import { oneOr } from "./sqlParts.ts";
 
 type Sent = Payloads<typeof StockBoardRpcs>;
 
@@ -349,10 +350,10 @@ export class StockBoardPurchasing extends Context.Service<StockBoardPurchasing>(
 
         const orders: Array<PurchaseOrder> = [];
         for (const [supplierCode, lines] of groups) {
-          const notes = [
+          const notes = orderNotes(
             "Stock board, to bring sheet sizes back up to their minimum.",
-            ...(input.notes?.trim() ? [input.notes.trim()] : []),
-          ].join("\n");
+            input.notes,
+          );
           orders.push(
             yield* purchasing
               .createPurchaseOrder({ type: "board", supplierCode, notes, lines })
@@ -372,12 +373,11 @@ export class StockBoardPurchasing extends Context.Service<StockBoardPurchasing>(
         const otherFt2: Record<string, number> = {};
         let onPo: { supplierCode: string; currency: PriceCurrency } | undefined;
         if (input.poNo !== undefined) {
-          const [po] = yield* sql`
+          const po = yield* sql`
             SELECT po.supplier_code AS "supplierCode", po.currency_code AS "currencyCode",
                    po.exchange_rate::float8 AS "exchangeRate"
             FROM purchase_orders po WHERE po.po_no = ${input.poNo}
-          `.pipe(readPo);
-          if (!po) return yield* notFound("PurchaseOrder", input.poNo);
+          `.pipe(readPo, oneOr(notFound("PurchaseOrder", input.poNo)));
           const elsewhere = input.lines.find((l) => l.supplierCode !== po.supplierCode);
           if (elsewhere) {
             return yield* invalid(

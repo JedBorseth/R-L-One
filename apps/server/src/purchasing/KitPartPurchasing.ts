@@ -23,6 +23,7 @@ import { invalid, invalidState } from "../shared/refusals.ts";
 import { atomic, rowsOf } from "../shared/rows.ts";
 import { holdNumbers } from "../shared/Sequences.ts";
 import { buyingRates, supplierCurrency } from "./buyingRate.ts";
+import { orderNotes } from "./orderNotes.ts";
 import { PurchasingRepo } from "./PurchasingRepo.ts";
 
 export interface RaiseKitPartsInput {
@@ -207,13 +208,11 @@ export class KitPartPurchasing extends Context.Service<KitPartPurchasing>()(
                 type,
                 category: "bought_in",
                 supplierCode,
-                notes: [
+                notes: orderNotes(
                   `Parts for kit ${kits.length === 1 ? "job" : "jobs"} ${kits.join(", ")}.`,
                   ...setups,
-                  input.notes?.trim(),
-                ]
-                  .filter(Boolean)
-                  .join("\n"),
+                  input.notes,
+                ),
                 ...(salesOrders.size === 1 && salesOrderNo ? { salesOrderNo } : {}),
                 lines,
               })

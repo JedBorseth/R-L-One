@@ -22,7 +22,7 @@ import { invalid, invalidState, notFound } from "../shared/refusals.ts";
 import { atomic, rowsAs, rowsOf } from "../shared/rows.ts";
 import type { Payloads } from "./payload.ts";
 import { SupplierRequestNotices } from "./SupplierRequestNotices.ts";
-import { given } from "./sqlParts.ts";
+import { given, oneOr } from "./sqlParts.ts";
 
 const readRequests = rowsAs(SupplierRequest);
 const readSpecs = rowsOf({ id: Schema.Int, description: Schema.String });
@@ -141,23 +141,22 @@ export class SupplierRequests extends Context.Service<SupplierRequests>()(
       });
 
       const get = Effect.fn("SupplierRequests.get")(function* (requestNo: number) {
-        const [request] = yield* sql`${select} WHERE r.request_no = ${requestNo}`.pipe(
+        return yield* sql`${select} WHERE r.request_no = ${requestNo}`.pipe(
           readRequests,
+          oneOr(notFound("SupplierRequest", requestNo)),
         );
-        return request ?? (yield* notFound("SupplierRequest", requestNo));
       });
 
       /** Locks a request and says where it stands. */
       const lock = Effect.fn("SupplierRequests.lock")(function* (requestNo: number) {
-        const [row] = yield* sql`
+        return yield* sql`
           SELECT ${sql.literal(STATUS)} AS status,
                  (SELECT count(*)::int FROM supplier_request_items i
                   WHERE i.request_no = r.request_no) AS items,
                  ARRAY(SELECT b.seq FROM supplier_request_breaks b
                        WHERE b.request_no = r.request_no ORDER BY b.seq) AS seqs
           FROM supplier_requests r WHERE r.request_no = ${requestNo} FOR UPDATE
-        `.pipe(readState);
-        return row ?? (yield* notFound("SupplierRequest", requestNo));
+        `.pipe(readState, oneOr(notFound("SupplierRequest", requestNo)));
       });
 
       const refuse = (requestNo: number, message: string) =>
@@ -193,10 +192,9 @@ export class SupplierRequests extends Context.Service<SupplierRequests>()(
             if (spec) {
               return yield* invalid("Ask for an item or for board sheets on one line, not both");
             }
-            const [material] = yield* sql`
+            const material = yield* sql`
               SELECT grade FROM materials WHERE id = ${board.materialId}
-            `.pipe(readGrades);
-            if (!material) return yield* notFound("Material", board.materialId);
+            `.pipe(readGrades, oneOr(notFound("Material", board.materialId)));
             boardText = `${material.grade} sheets, ${inchesText(board.width16ths / 16)}″ × ${inchesText(board.length16ths / 16)}″`;
           }
           const description = (item.description ?? "").trim() || spec?.description || boardText;

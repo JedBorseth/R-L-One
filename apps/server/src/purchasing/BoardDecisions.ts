@@ -55,7 +55,7 @@ import { holdNumbers } from "../shared/Sequences.ts";
 import { BoardPurchasing } from "./BoardPurchasing.ts";
 import type { Payloads } from "./payload.ts";
 import { UNSENT_BOARD_PO } from "./sendState.ts";
-import { given } from "./sqlParts.ts";
+import { given, oneOr } from "./sqlParts.ts";
 
 type Sent = Payloads<typeof BoardDecisionRpcs>;
 
@@ -342,10 +342,9 @@ export class BoardDecisions extends Context.Service<BoardDecisions>()(
         allowed: ReadonlyArray<BoardDecisionStatus>,
         doing: string,
       ) {
-        const [row] = yield* sql`
+        const row = yield* sql`
           SELECT id, wo_no AS "woNo", status FROM board_decisions WHERE id = ${id} FOR UPDATE
-        `.pipe(readLock);
-        if (!row) return yield* notFound("BoardDecision", id);
+        `.pipe(readLock, oneOr(notFound("BoardDecision", id)));
         if (!allowed.includes(row.status)) {
           const now = {
             awaiting_decision: "is still waiting for a decision",

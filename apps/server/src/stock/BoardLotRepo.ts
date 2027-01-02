@@ -21,7 +21,8 @@ import * as Schema from "effect/Schema";
 import * as SqlClient from "effect/sql/SqlClient";
 import type * as Statement from "effect/sql/Statement";
 import { LEFTOVERS_FROM } from "../production/rows.ts";
-import { given } from "../purchasing/sqlParts.ts";
+import { countOf } from "../purchasing/orderNotes.ts";
+import { given, oneOr } from "../purchasing/sqlParts.ts";
 import { actorId } from "../shared/Actor.ts";
 import { atCustomerLocation } from "../shared/customerLocations.ts";
 import { invalid, invalidState, notFound } from "../shared/refusals.ts";
@@ -147,12 +148,11 @@ export class BoardLotRepo extends Context.Service<BoardLotRepo>()("rl-one/stock/
     });
 
     const partById = Effect.fn("BoardLotRepo.partById")(function* (id: number) {
-      const [part] = yield* sql`
+      return yield* sql`
           SELECT id, part_no AS "partNo", kind, is_trim AS "isTrim",
                  deckle_16ths AS "width16ths", chop_16ths AS "length16ths"
           FROM parts WHERE id = ${id}
-        `.pipe(readParts);
-      return part ?? (yield* notFound("Part", id));
+        `.pipe(readParts, oneOr(notFound("Part", id)));
     });
 
     /** A part's lots held for no job, from one PO (null: PO unknown) or any, locked. */
@@ -282,10 +282,9 @@ export class BoardLotRepo extends Context.Service<BoardLotRepo>()("rl-one/stock/
           `.pipe(Effect.orDie);
         return found.id;
       }
-      const [material] = yield* sql`
+      const material = yield* sql`
           SELECT id, grade FROM materials WHERE id = ${materialId}
-        `.pipe(readMaterial);
-      if (!material) return yield* notFound("Material", materialId);
+        `.pipe(readMaterial, oneOr(notFound("Material", materialId)));
       const base = `TRIM ${newBoardPartNo(material.grade.slice(0, 10), width16ths, length16ths)}`;
       const inches = (n: number) => String(Math.round((n / 16) * 1000) / 1000);
       for (const partNo of [base, `${base} T`, `${base} T${Date.now() % 100000}`]) {
@@ -442,7 +441,7 @@ export class BoardLotRepo extends Context.Service<BoardLotRepo>()("rl-one/stock/
           );
           if (input.quantity > most) {
             return yield* invalid(
-              `${fromQuantity} ${fromQuantity === 1 ? "sheet" : "sheets"} of ${size} can't make ${input.quantity} trimmed sheets of that size: at most ${most}`,
+              `${countOf(fromQuantity, "sheet")} of ${size} can't make ${input.quantity} trimmed sheets of that size: at most ${most}`,
             );
           }
         }

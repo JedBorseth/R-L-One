@@ -21,6 +21,7 @@ import {
   PRESS_PER_ORDER_SHEET,
   WORKS_ORDER_JOINS,
 } from "../production/rows.ts";
+import { oneOr } from "../purchasing/sqlParts.ts";
 import { invalid, invalidState, notFound } from "../shared/refusals.ts";
 import { atomic, rowsAs, rowsOf } from "../shared/rows.ts";
 
@@ -451,13 +452,12 @@ export const planJobRoll = Effect.fn("jobRolls.plan")(function* (
     yield* lockOpenJob(sql, woNo);
     const [facts] = yield* jobFacts(sql, [woNo]);
     if (!facts?.grade) return yield* jobState(woNo, "the job's board is not a roll grade");
-    const [pallet] = yield* sql`
+    const pallet = yield* sql`
       SELECT pl.id, p.kind, coalesce(p.roll_grade, '') AS grade, pl.quantity::float8 AS lbs,
              pl.works_order_no AS "worksOrderNo"
       FROM pallets pl JOIN parts p ON p.id = pl.part_id
       WHERE pl.id = ${palletId}
-    `.pipe(readPallets);
-    if (!pallet) return yield* notFound("Pallet", palletId);
+    `.pipe(readPallets, oneOr(notFound("Pallet", palletId)));
     if (pallet.kind !== "roll") return yield* invalid(`#${palletId} is not a roll`);
     if (!sameGrade(pallet.grade, facts.grade)) {
       return yield* invalid(

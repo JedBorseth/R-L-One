@@ -24,6 +24,7 @@ import * as Struct from "effect/Struct";
 import * as SqlClient from "effect/sql/SqlClient";
 import { columnsOf } from "../customers/sqlHelpers.ts";
 import { buyingRates, supplierCurrency } from "../purchasing/buyingRate.ts";
+import { countOf, orderNotes } from "../purchasing/orderNotes.ts";
 import { PurchasingRepo } from "../purchasing/PurchasingRepo.ts";
 import { requireAccount } from "../purchasing/sqlParts.ts";
 import { invalid, notFound } from "../shared/refusals.ts";
@@ -496,7 +497,7 @@ export class RollStockRepo extends Context.Service<RollStockRepo>()("rl-one/stoc
           quantity: Math.round(lbs),
           price: input.pricePerTon ?? lastPriceIn(part, currencyCode, rates) ?? 0,
           priceBasis: "per_ton" as const,
-          description: `${line.rolls} ${line.rolls === 1 ? "roll" : "rolls"} ${grade.code} ${widthText(line.widthIn)} wide: ${r3(f.tons)} t, ${intText(f.linFt)} lin ft`,
+          description: `${countOf(line.rolls, "roll")} ${grade.code} ${widthText(line.widthIn)} wide: ${r3(f.tons)} t, ${intText(f.linFt)} lin ft`,
           ...(input.dueOn === undefined ? {} : { dueOn: input.dueOn }),
         });
       }
@@ -504,12 +505,10 @@ export class RollStockRepo extends Context.Service<RollStockRepo>()("rl-one/stoc
         .createPurchaseOrder({
           type: "board",
           supplierCode: input.supplierCode,
-          notes: [
-            `Roll stock truck: ${totalRolls} ${totalRolls === 1 ? "roll" : "rolls"}, for general stock.`,
-            input.notes?.trim(),
-          ]
-            .filter(Boolean)
-            .join("\n"),
+          notes: orderNotes(
+            `Roll stock truck: ${countOf(totalRolls, "roll")}, for general stock.`,
+            input.notes,
+          ),
           lines,
         })
         .pipe(Effect.catchTag("NotLatestSpecVersion", Effect.die));

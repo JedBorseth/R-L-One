@@ -67,10 +67,11 @@ import { holdNumbers } from "../shared/Sequences.ts";
 import { StockLedger } from "../shared/StockLedger.ts";
 import { newBoardPartNo, StockRepo } from "../stock/StockRepo.ts";
 import { boardSuppliers } from "./boardSuppliers.ts";
+import { orderNotes } from "./orderNotes.ts";
 import { type PurchaseOrderLineToRaise, PurchasingRepo } from "./PurchasingRepo.ts";
 import type { Payloads } from "./payload.ts";
 import { UNSENT_BOARD_PO } from "./sendState.ts";
-import { given } from "./sqlParts.ts";
+import { given, oneOr } from "./sqlParts.ts";
 
 type Sent = Payloads<typeof PurchasingRpcs>;
 type DueRange = Sent["listJobBoardProposals"];
@@ -992,12 +993,11 @@ export class BoardPurchasing extends Context.Service<BoardPurchasing>()(
 
       /** Board PO `poNo`, locked, when its supplier has not been given it yet. */
       const unsentOrder = Effect.fn("BoardPurchasing.unsentOrder")(function* (poNo: number) {
-        const [order] = yield* sql`
+        const order = yield* sql`
           SELECT po.po_no AS "poNo", po.supplier_code AS "supplierCode",
                  (${sql.literal(UNSENT_BOARD_PO)}) AS unsent
           FROM purchase_orders po WHERE po.po_no = ${poNo} FOR UPDATE
-        `.pipe(readUnsent);
-        if (!order) return yield* notFound("PurchaseOrder", poNo);
+        `.pipe(readUnsent, oneOr(notFound("PurchaseOrder", poNo)));
         if (!order.unsent) {
           return yield* invalidState(
             "PurchaseOrder",
@@ -1028,7 +1028,6 @@ export class BoardPurchasing extends Context.Service<BoardPurchasing>()(
           {
             readonly tolerancePct: number;
             readonly lines: Array<PurchaseOrderLineToRaise>;
-            readonly jobs: Set<number>;
             readonly orders: Set<number | null>;
           }
         >();
@@ -1065,7 +1064,6 @@ export class BoardPurchasing extends Context.Service<BoardPurchasing>()(
           const group = groups.get(line.supplierCode) ?? {
             tolerancePct: option.tolerancePct,
             lines: [],
-            jobs: new Set(),
             orders: new Set(),
           };
           group.lines.push({
@@ -1079,7 +1077,6 @@ export class BoardPurchasing extends Context.Service<BoardPurchasing>()(
             millScores16ths: proposal.millScores16ths,
             withMillScores: line.withMillScores ?? true,
           });
-          group.jobs.add(line.worksOrderNo);
           group.orders.add(proposal.salesOrderNo);
           groups.set(line.supplierCode, group);
           // Free sheets of its size make up what is not ordered; ordering it all leaves them.
@@ -1098,15 +1095,15 @@ export class BoardPurchasing extends Context.Service<BoardPurchasing>()(
         const orders: Array<PurchaseOrder> = [];
         for (const [supplierCode, group] of groups) {
           const [salesOrderNo] = group.orders;
-          const boardFor = `Board for ${group.jobs.size === 1 ? "job" : "jobs"} ${[...group.jobs].join(", ")}`;
-          const typed = input.notes?.trim() ? [input.notes.trim()] : [];
+          const jobs = [...new Set(group.lines.map((line) => line.worksOrderNo))];
+          const boardFor = `Board for ${jobs.length === 1 ? "job" : "jobs"} ${jobs.join(", ")}`;
           if (open?.supplierCode === supplierCode) {
             for (const line of group.lines) {
               yield* purchasing
                 .addPurchaseOrderLine(open.poNo, line)
                 .pipe(Effect.catchTag("NotLatestSpecVersion", Effect.die));
             }
-            const added = [`${boardFor} added.`, ...typed].join("\n");
+            const added = orderNotes(`${boardFor} added.`, input.notes);
             // A PO for more than one sales order names none, as one raised for them together.
             yield* sql`
                 UPDATE purchase_orders
@@ -1121,11 +1118,11 @@ export class BoardPurchasing extends Context.Service<BoardPurchasing>()(
             continue;
           }
           const pct = group.tolerancePct;
-          const notes = [
+          const notes = orderNotes(
             `${boardFor}.`,
-            ...(pct > 0 ? [`Quantities are sheets needed; the supplier may ship ±${pct}%.`] : []),
-            ...typed,
-          ].join("\n");
+            pct > 0 && `Quantities are sheets needed; the supplier may ship ±${pct}%.`,
+            input.notes,
+          );
           orders.push(
             yield* purchasing
               .createPurchaseOrder({

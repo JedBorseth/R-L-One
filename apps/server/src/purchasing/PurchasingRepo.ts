@@ -93,13 +93,13 @@ import { BOARD_LINE_RUNS_ON } from "./boardRunsOn.ts";
 import { PRICE_BANDS } from "./boardSuppliers.ts";
 import { bandsIn, buyingRates } from "./buyingRate.ts";
 import { EXPECTED_ON } from "./expectedOn.ts";
-import { settleShortFollowUps, syncBilledAhead } from "./followUpSync.ts";
+import { refreshPoStatus, syncBilledAhead } from "./followUpSync.ts";
 import { palletEstimateSql } from "./palletEstimate.ts";
 import type { Payloads } from "./payload.ts";
 import { PRICE_BOOK_CODE, priceBookBands } from "./priceBookBands.ts";
 import { boardFt2OnOrder, purchaseValueSql } from "./purchaseValues.ts";
 import { PO_SEND_STATE } from "./sendState.ts";
-import { given, requireRecord } from "./sqlParts.ts";
+import { given, oneOr, requireRecord } from "./sqlParts.ts";
 
 type Sent = Payloads<typeof PurchasingRpcs>;
 export type ListPurchaseOrderLinesInput = Sent["listPurchaseOrderLines"] & {
@@ -545,7 +545,7 @@ export class PurchasingRepo extends Context.Service<PurchasingRepo>()(
        */
       const deliveredDirect = (id: number) =>
         sql`
-          SELECT coalesce(sum(dl.quantity), 0)::float8 AS quantity
+          SELECT coalesce(sum(dl.quantity), 0)::float8 AS value
           FROM purchase_order_lines l
           JOIN purchase_orders po ON po.po_no = l.po_no AND po.deliver_to = 'customer'
           LEFT JOIN works_orders w ON w.wo_no = l.works_order_no
@@ -555,18 +555,15 @@ export class PurchasingRepo extends Context.Service<PurchasingRepo>()(
           JOIN despatch_notes d ON d.despatch_no = dl.despatch_no AND d.status <> 'cancelled'
           WHERE l.id = ${id}
         `.pipe(
-          rowsOf({ quantity: Schema.Number }),
-          Effect.map(([row]) => row?.quantity ?? 0),
+          readNumbers,
+          Effect.map(([row]) => row?.value ?? 0),
         );
 
       const findLine = (id: number) =>
         sql`SELECT ${lineColumns} ${lineFrom} WHERE l.id = ${id}`.pipe(
           readLineRows,
-          Effect.flatMap(([line]) =>
-            line
-              ? Effect.succeed(new PurchaseOrderLine(line))
-              : Effect.fail(notFound("PurchaseOrderLine", id)),
-          ),
+          oneOr(notFound("PurchaseOrderLine", id)),
+          Effect.map((line) => new PurchaseOrderLine(line)),
         );
 
       /**
@@ -990,18 +987,7 @@ export class PurchasingRepo extends Context.Service<PurchasingRepo>()(
        * it shipped straight to the customer.
        */
       const refreshStatus = (poNo: number) =>
-        sql`
-          UPDATE purchase_orders po SET updated_at = now(), status = (
-            SELECT CASE
-              WHEN count(*) = 0 THEN 'open'
-              WHEN bool_and(l.status = 'cancelled') THEN 'cancelled'
-              WHEN bool_and(l.status IN ('complete', 'cancelled')) THEN 'complete'
-              ELSE 'open' END
-            FROM purchase_order_lines l WHERE l.po_no = po.po_no)
-          WHERE po.po_no = ${poNo}
-        `.pipe(
-          Effect.orDie,
-          Effect.andThen(settleShortFollowUps(sql, poNo)),
+        refreshPoStatus(sql, poNo).pipe(
           Effect.andThen(orderLinesOfPo(sql, poNo)),
           Effect.flatMap((lines) => billArrived(sql, invoices, lines)),
         );
@@ -1010,10 +996,9 @@ export class PurchasingRepo extends Context.Service<PurchasingRepo>()(
         woNo: number | null | undefined,
       ) {
         if (woNo === null || woNo === undefined) return;
-        const [job] = yield* sql`
+        const job = yield* sql`
           SELECT status = 'cancelled' AS cancelled FROM works_orders WHERE wo_no = ${woNo}
-        `.pipe(rowsOf({ cancelled: Schema.Boolean }));
-        if (!job) return yield* notFound("WorksOrder", woNo);
+        `.pipe(rowsOf({ cancelled: Schema.Boolean }), oneOr(notFound("WorksOrder", woNo)));
         if (job.cancelled) {
           return yield* invalid(`Job ${woNo} is cancelled`);
         }
@@ -1076,12 +1061,9 @@ export class PurchasingRepo extends Context.Service<PurchasingRepo>()(
           if (order) return null;
           return yield* invalid("Delivering to the customer needs the customer's delivery address");
         }
-        const [address] = yield* sql`
+        const address = yield* sql`
           SELECT customer_code AS value FROM delivery_addresses WHERE id = ${addressId}
-        `.pipe(readStrings);
-        if (!address) {
-          return yield* notFound("DeliveryAddress", addressId);
-        }
+        `.pipe(readStrings, oneOr(notFound("DeliveryAddress", addressId)));
         if (order && address.value !== order.value) {
           return yield* invalid(
             `That delivery address is not one of the customer's on order ${salesOrderNo}`,
@@ -1091,10 +1073,9 @@ export class PurchasingRepo extends Context.Service<PurchasingRepo>()(
       });
 
       const findSupplier = Effect.fn("PurchasingRepo.findSupplier")(function* (code: string) {
-        const [supplier] = yield* sql`
+        return yield* sql`
           SELECT code, currency_code AS "currencyCode", inactive FROM suppliers WHERE code = ${code}
-        `.pipe(readSuppliers);
-        return supplier ?? (yield* notFound("Supplier", code));
+        `.pipe(readSuppliers, oneOr(notFound("Supplier", code)));
       });
 
       const checkSupplierAddress = Effect.fn("PurchasingRepo.checkSupplierAddress")(function* (
@@ -1463,7 +1444,7 @@ export class PurchasingRepo extends Context.Service<PurchasingRepo>()(
         );
 
       const lockHeader = Effect.fn("PurchasingRepo.lockHeader")(function* (poNo: number) {
-        const [header] = yield* sql`
+        return yield* sql`
           SELECT po_no AS "poNo", type, supplier_code AS "supplierCode",
                  currency_code AS "currencyCode", exchange_rate::float8 AS "exchangeRate",
                  deliver_to AS "deliverTo",
@@ -1471,8 +1452,7 @@ export class PurchasingRepo extends Context.Service<PurchasingRepo>()(
                  sales_order_no AS "salesOrderNo", status, category,
                  to_char(printed_at, 'YYYY-MM-DD') AS "printedAt"
           FROM purchase_orders WHERE po_no = ${poNo} FOR UPDATE
-        `.pipe(readHeaderLocks);
-        return header ?? (yield* notFound("PurchaseOrder", poNo));
+        `.pipe(readHeaderLocks, oneOr(notFound("PurchaseOrder", poNo)));
       });
 
       const orderMoney = (currencyCode: string, exchangeRate: number | null) =>
@@ -2088,10 +2068,10 @@ export class PurchasingRepo extends Context.Service<PurchasingRepo>()(
       const getGoodsReceipt = Effect.fn("PurchasingRepo.getGoodsReceipt")(function* (
         grnNo: number,
       ) {
-        const [summary] = yield* sql`${receiptSelect} WHERE g.grn_no = ${grnNo}`.pipe(
+        const summary = yield* sql`${receiptSelect} WHERE g.grn_no = ${grnNo}`.pipe(
           readReceiptSummaries,
+          oneOr(notFound("GoodsReceipt", grnNo)),
         );
-        if (!summary) return yield* notFound("GoodsReceipt", grnNo);
         const lines = yield* sql`
           SELECT gl.id, gl.po_line_id AS "poLineId", l.line_no AS "lineNo",
                  l.part_id AS "partId", pt.part_no AS "partNo", l.description,
@@ -2544,9 +2524,7 @@ export class PurchasingRepo extends Context.Service<PurchasingRepo>()(
       const findFollowUp = (id: number) =>
         sql`${followUpSelect} WHERE f.id = ${id}`.pipe(
           readFollowUps,
-          Effect.flatMap(([row]) =>
-            row ? Effect.succeed(row) : Effect.fail(notFound("PurchaseFollowUp", id)),
-          ),
+          oneOr(notFound("PurchaseFollowUp", id)),
         );
 
       const listPurchaseFollowUps = Effect.fn("PurchasingRepo.listPurchaseFollowUps")(function* (
@@ -2588,10 +2566,9 @@ export class PurchasingRepo extends Context.Service<PurchasingRepo>()(
       const acceptReceivedBoard = Effect.fn("PurchasingRepo.acceptReceivedBoard")(
         function* (input: { readonly grnLineId: number; readonly note?: string }) {
           const key = String(input.grnLineId);
-          const [line] = yield* sql`
+          yield* sql`
             SELECT id FROM goods_receipt_lines WHERE id = ${input.grnLineId} FOR UPDATE
-          `.pipe(readIds);
-          if (!line) return yield* notFound("GoodsReceiptLine", key);
+          `.pipe(readIds, oneOr(notFound("GoodsReceiptLine", key)));
           const pallets = yield* sql`
             UPDATE pallets p SET not_as_ordered = NULL
             FROM pallets was
@@ -2686,7 +2663,7 @@ export class PurchasingRepo extends Context.Service<PurchasingRepo>()(
         const { grnNo } = input;
         const key = String(grnNo);
         const refuse = (message: string) => invalidState("GoodsReceipt", key, message);
-        const [grn] = yield* sql`
+        const grn = yield* sql`
             SELECT grn_no AS "grnNo", po_no AS "poNo", cancelled_at IS NOT NULL AS cancelled,
                    direct_to_customer AS "directToCustomer"
             FROM goods_receipts WHERE grn_no = ${grnNo} FOR UPDATE
@@ -2697,8 +2674,8 @@ export class PurchasingRepo extends Context.Service<PurchasingRepo>()(
             cancelled: Schema.Boolean,
             directToCustomer: Schema.Boolean,
           }),
+          oneOr(notFound("GoodsReceipt", key)),
         );
-        if (!grn) return yield* notFound("GoodsReceipt", key);
         if (grn.cancelled) return yield* refuse(`GRN ${grnNo} is already cancelled`);
         if (grn.directToCustomer && !input.reason?.trim()) {
           return yield* invalid("Say why this receipt is being cancelled");

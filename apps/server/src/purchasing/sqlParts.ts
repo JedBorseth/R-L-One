@@ -10,6 +10,14 @@ export const given = (
 ): ReadonlyArray<Statement.Fragment> =>
   conditions.filter((condition): condition is Statement.Fragment => Boolean(condition));
 
+/** The row of a query for one record, or `refusal` when there is none. */
+export const oneOr =
+  <X>(refusal: X) =>
+  <A, E, R>(rows: Effect.Effect<ReadonlyArray<A>, E, R>): Effect.Effect<A, E | X, R> =>
+    Effect.flatMap(rows, ([row]) =>
+      row === undefined ? Effect.fail(refusal) : Effect.succeed(row),
+    );
+
 /** Refuses a `key` that `table` has no row for; none named is fine. */
 export const requireRecord = Effect.fn("purchasing.requireRecord")(function* (
   sql: SqlClient.SqlClient,

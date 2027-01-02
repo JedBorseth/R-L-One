@@ -32,7 +32,7 @@ import * as SqlClient from "effect/sql/SqlClient";
 import { columnsOf, pageOf, partFound } from "../customers/sqlHelpers.ts";
 import { requireOpenDay } from "../finance/periods.ts";
 import type { Payloads } from "../purchasing/payload.ts";
-import { given } from "../purchasing/sqlParts.ts";
+import { given, oneOr } from "../purchasing/sqlParts.ts";
 import { BOARD_TO_ISSUE } from "../queues/boardSql.ts";
 import { holdsPart } from "../shared/customerLocations.ts";
 import { isHouseAccount } from "../shared/houseAccount.ts";
@@ -44,7 +44,13 @@ import { StockLedger } from "../shared/StockLedger.ts";
 import { specCostEach } from "../shared/specCost.ts";
 import { partPieceText, requireWhole } from "../shared/wholePieces.ts";
 import { OVERRUN_PALLET, PART_CATEGORY } from "./categories.ts";
-import { PALLET_TOTALS, PART_COLUMNS, partRangeWhere, readPartFigures } from "./figures.ts";
+import {
+  ON_ORDER,
+  PALLET_TOTALS,
+  PART_COLUMNS,
+  partRangeWhere,
+  readPartFigures,
+} from "./figures.ts";
 import { checkUnitChange } from "./unitChange.ts";
 import { datedLater, palletsAsAt } from "./valuationSql.ts";
 
@@ -126,13 +132,7 @@ export class StockRepo extends Context.Service<StockRepo>()("rl-one/stock/StockR
                  ) AS overrun_allocated
           FROM pallets pl WHERE pl.part_id = p.id AND pl.quantity > 0
         ) s
-        CROSS JOIN LATERAL (
-          SELECT coalesce(sum(greatest(ol.quantity - ol.received_qty, 0)), 0) AS on_order,
-                 coalesce(sum(greatest(ol.quantity - ol.received_qty, 0))
-                            FILTER (WHERE ol.works_order_no IS NULL), 0) AS on_order_stock
-          FROM purchase_order_lines ol
-          WHERE ol.part_id = p.id AND ol.status IN ('open', 'part_received')
-        ) o
+        ${sql.literal(ON_ORDER)}
       `;
     const partSelect = sql`
         SELECT p.id, p.part_no AS "partNo", p.kind, p.description,
@@ -180,30 +180,19 @@ export class StockRepo extends Context.Service<StockRepo>()("rl-one/stock/StockR
 
     /** A job stock can be allocated to: it exists and is neither complete nor cancelled. */
     const checkOpenJob = Effect.fn("StockRepo.checkOpenJob")(function* (worksOrderNo: number) {
-      const [job] = yield* sql`
+      const job = yield* sql`
             SELECT wo_no AS "woNo", status FROM works_orders WHERE wo_no = ${worksOrderNo}
-          `.pipe(readWorksOrders);
-      if (!job) return yield* notFound("WorksOrder", worksOrderNo);
+          `.pipe(readWorksOrders, oneOr(notFound("WorksOrder", worksOrderNo)));
       if (job.status === "complete" || job.status === "cancelled") {
         return yield* invalidState("WorksOrder", worksOrderNo, `The job is ${job.status}`);
       }
     });
 
     const findPart = (id: number) =>
-      sql`${partSelect} WHERE p.id = ${id}`.pipe(
-        readParts,
-        Effect.flatMap(([part]) =>
-          part ? Effect.succeed(part) : Effect.fail(notFound("Part", id)),
-        ),
-      );
+      sql`${partSelect} WHERE p.id = ${id}`.pipe(readParts, oneOr(notFound("Part", id)));
 
     const findPallet = (id: number) =>
-      sql`${palletSelect} WHERE pl.id = ${id}`.pipe(
-        readPallets,
-        Effect.flatMap(([pallet]) =>
-          pallet ? Effect.succeed(pallet) : Effect.fail(notFound("Pallet", id)),
-        ),
-      );
+      sql`${palletSelect} WHERE pl.id = ${id}`.pipe(readPallets, oneOr(notFound("Pallet", id)));
 
     /**
      * What a new pallet costs per unit when no cost is given: its item's costing at the break at or
@@ -268,10 +257,9 @@ export class StockRepo extends Context.Service<StockRepo>()("rl-one/stock/StockR
         if (input.materialId === undefined || !input.deckle16ths || !input.chop16ths) {
           return yield* invalid("A board part needs a material, a width and a length");
         }
-        const [material] = yield* sql`
+        const material = yield* sql`
             SELECT id, grade FROM materials WHERE id = ${input.materialId}
-          `.pipe(readMaterials);
-        if (!material) return yield* notFound("Material", input.materialId);
+          `.pipe(readMaterials, oneOr(notFound("Material", input.materialId)));
         if (partNo === "") {
           // One board part for a grade and size, whatever its number's form, and one trim
           // part: offcuts of a size are kept apart from full sheets of it.

@@ -22,6 +22,16 @@ export const PALLET_TOTALS = `count(*)::int AS pallets, sum(pl.quantity)::float8
   coalesce(sum(pl.quantity) FILTER (WHERE pl.works_order_no IS NOT NULL), 0)::float8 AS allocated,
   coalesce(sum(pl.quantity) FILTER (WHERE pl.works_order_no IS NULL), 0)::float8 AS free`;
 
+/** What is on open PO lines for part `p`, as `o`: `on_order`, and `on_order_stock` for no job. */
+export const ON_ORDER = `
+  CROSS JOIN LATERAL (
+    SELECT coalesce(sum(greatest(ol.quantity - ol.received_qty, 0)), 0) AS on_order,
+           coalesce(sum(greatest(ol.quantity - ol.received_qty, 0))
+                      FILTER (WHERE ol.works_order_no IS NULL), 0) AS on_order_stock
+    FROM purchase_order_lines ol
+    WHERE ol.part_id = p.id AND ol.status IN ('open', 'part_received')
+  ) o`;
+
 /** What each open kit job still needs of component `p`: its kits' worth, less what has gone in. */
 const KIT_NEEDS = `
   SELECT greatest(k.qty_per_kit * w.quantity - ${USED_QTY}::numeric, 0) AS need,
@@ -56,13 +66,7 @@ export const partFigures = (
            coalesce(sum(pl.quantity) FILTER (WHERE pl.not_as_ordered IS NOT NULL), 0) AS set_aside
     FROM pallets pl WHERE pl.part_id = p.id AND pl.quantity > 0
   ) s
-  CROSS JOIN LATERAL (
-    SELECT coalesce(sum(greatest(ol.quantity - ol.received_qty, 0)), 0) AS on_order,
-           coalesce(sum(greatest(ol.quantity - ol.received_qty, 0))
-                      FILTER (WHERE ol.works_order_no IS NULL), 0) AS on_order_stock
-    FROM purchase_order_lines ol
-    WHERE ol.part_id = p.id AND ol.status IN ('open', 'part_received')
-  ) o
+  ${sql.literal(ON_ORDER)}
   CROSS JOIN LATERAL (
     SELECT coalesce(sum(x.need), 0) AS required,
            coalesce(sum(greatest(x.need - x.covered, 0)) FILTER (WHERE NOT x.for_job), 0)

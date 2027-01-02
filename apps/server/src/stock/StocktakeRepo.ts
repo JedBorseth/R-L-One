@@ -30,7 +30,7 @@ import * as SqlClient from "effect/sql/SqlClient";
 import type * as Statement from "effect/sql/Statement";
 import { pageOf } from "../customers/sqlHelpers.ts";
 import type { Payloads } from "../purchasing/payload.ts";
-import { given, requireRecord } from "../purchasing/sqlParts.ts";
+import { given, oneOr, requireRecord } from "../purchasing/sqlParts.ts";
 import { actorId } from "../shared/Actor.ts";
 import { holdsPart } from "../shared/customerLocations.ts";
 import { References } from "../shared/References.ts";
@@ -363,8 +363,10 @@ export class StocktakeRepo extends Context.Service<StocktakeRepo>()("rl-one/stoc
       `;
 
     const get = Effect.fn("StocktakeRepo.get")(function* (id: number) {
-      const [header] = yield* sql`${headerSelect} WHERE s.id = ${id}`.pipe(readStocktakes);
-      if (!header) return yield* notFound("Stocktake", id);
+      const header = yield* sql`${headerSelect} WHERE s.id = ${id}`.pipe(
+        readStocktakes,
+        oneOr(notFound("Stocktake", id)),
+      );
       const lines = yield* sql`
           ${lineSelect} WHERE l.stocktake_id = ${id}
           ORDER BY l.sheet_no NULLS LAST, l.location_code, p.part_no
@@ -413,12 +415,11 @@ export class StocktakeRepo extends Context.Service<StocktakeRepo>()("rl-one/stoc
       id: number,
       mode: "SHARE" | "UPDATE",
     ) {
-      const [header] = yield* sql`
+      const header = yield* sql`
           SELECT id, status, scope, location_code AS "locationCode",
                  customer_code AS "customerCode"
           FROM stocktakes WHERE id = ${id} FOR ${sql.literal(mode)}
-        `.pipe(readHeader);
-      if (!header) return yield* notFound("Stocktake", id);
+        `.pipe(readHeader, oneOr(notFound("Stocktake", id)));
       if (header.status !== "counting") {
         return yield* invalidState("Stocktake", id, `Stocktake ${id} is ${header.status}`);
       }
@@ -948,15 +949,14 @@ ORDER BY id FOR NO KEY UPDATE
 
     /** Holds a count, and its stocktake as it is, while the count is changed or deleted. */
     const lockCount = Effect.fn("StocktakeRepo.lockCount")(function* (id: number) {
-      const [count] = yield* sql`
+      const count = yield* sql`
           SELECT sc.id, s.status, p.kind, p.part_no AS "partNo" FROM stocktake_counts sc
           JOIN stocktake_lines l ON l.id = sc.line_id
           JOIN parts p ON p.id = l.part_id
           JOIN stocktakes s ON s.id = l.stocktake_id
           WHERE sc.id = ${id}
           FOR UPDATE OF sc FOR SHARE OF s
-        `.pipe(readCountState);
-      if (!count) return yield* notFound("StocktakeCount", id);
+        `.pipe(readCountState, oneOr(notFound("StocktakeCount", id)));
       if (count.status !== "counting") {
         return yield* invalidState(
           "StocktakeCount",

@@ -17,14 +17,14 @@ import { atomic, rowsAs, rowsOf } from "../shared/rows.ts";
 import { StockLedger } from "../shared/StockLedger.ts";
 import { requireWhole } from "../shared/wholePieces.ts";
 import {
+  refreshPoStatus,
   reopenSettledByReturn,
-  settleShortFollowUps,
   settleWithReturn,
   syncBilledAhead,
 } from "./followUpSync.ts";
 import type { Payloads } from "./payload.ts";
 import { purchaseValueSql } from "./purchaseValues.ts";
-import { given } from "./sqlParts.ts";
+import { given, oneOr } from "./sqlParts.ts";
 
 type Sent = Payloads<typeof SupplierReturnRpcs>;
 
@@ -149,17 +149,6 @@ export class SupplierReturns extends Context.Service<SupplierReturns>()(
           Effect.map((rows) => rows[0]!),
         );
 
-      const refreshPoStatus = (poNo: number) =>
-        sql`
-          UPDATE purchase_orders po SET updated_at = now(), status = (
-            SELECT CASE
-              WHEN bool_and(l.status = 'cancelled') THEN 'cancelled'
-              WHEN bool_and(l.status IN ('complete', 'cancelled')) THEN 'complete'
-              ELSE 'open' END
-            FROM purchase_order_lines l WHERE l.po_no = po.po_no)
-          WHERE po.po_no = ${poNo}
-        `.pipe(Effect.orDie, Effect.andThen(settleShortFollowUps(sql, poNo)));
-
       const returnToSupplier = Effect.fn("SupplierReturns.returnToSupplier")(function* (
         input: Sent["returnToSupplier"],
       ) {
@@ -177,12 +166,11 @@ export class SupplierReturns extends Context.Service<SupplierReturns>()(
           );
         }
         // The PO first, as goods-in locks it, then the receipt line and its PO line.
-        const [owner] = yield* sql`
+        const owner = yield* sql`
             SELECT l.po_no AS id FROM goods_receipt_lines gl
             JOIN purchase_order_lines l ON l.id = gl.po_line_id
             WHERE gl.id = ${input.grnLineId}
-          `.pipe(readIds);
-        if (!owner) return yield* notFound("GoodsReceiptLine", key);
+          `.pipe(readIds, oneOr(notFound("GoodsReceiptLine", key)));
         yield* sql`SELECT po_no FROM purchase_orders WHERE po_no = ${owner.id} FOR UPDATE`;
         // In a later statement: summed in the locking one, an invoice matched while this waited
         // would be missed and no credit asked for its goods.
@@ -192,7 +180,7 @@ export class SupplierReturns extends Context.Service<SupplierReturns>()(
             WHERE gl.id = ${input.grnLineId}
             FOR UPDATE OF gl, l
           `;
-        const [line] = yield* sql`
+        const line = yield* sql`
             SELECT gl.grn_no AS "grnNo", l.po_no AS "poNo", gl.quantity::float8 AS quantity,
                    g.cancelled_at IS NOT NULL AS cancelled, l.id AS "poLineId",
                    l.line_no AS "lineNo", l.part_id AS "partId",
@@ -222,8 +210,7 @@ export class SupplierReturns extends Context.Service<SupplierReturns>()(
             JOIN purchase_order_lines l ON l.id = gl.po_line_id
             JOIN purchase_orders po ON po.po_no = l.po_no
             WHERE gl.id = ${input.grnLineId}
-          `.pipe(readReceiptLines);
-        if (!line) return yield* notFound("GoodsReceiptLine", key);
+          `.pipe(readReceiptLines, oneOr(notFound("GoodsReceiptLine", key)));
         const grn = `GRN ${line.grnNo}`;
         if (line.cancelled) return yield* refuse(`${grn} is cancelled: there is nothing to return`);
         if (line.outwork) {
@@ -316,7 +303,7 @@ export class SupplierReturns extends Context.Service<SupplierReturns>()(
                   completed_at = ${closed ? sql`coalesce(completed_at, now())` : null}
               WHERE id = ${line.poLineId}
             `;
-          yield* refreshPoStatus(line.poNo);
+          yield* refreshPoStatus(sql, line.poNo);
         }
         const credited = yield* settleWithReturn(sql, {
           returnId,
@@ -353,13 +340,12 @@ export class SupplierReturns extends Context.Service<SupplierReturns>()(
           return yield* invalid("Say why the return is cancelled");
         }
         // Locked in the order goods-in and a return lock them, then read in a later statement.
-        const [owner] = yield* sql`
+        const owner = yield* sql`
             SELECT l.po_no AS id FROM supplier_returns r
             JOIN goods_receipt_lines gl ON gl.id = r.grn_line_id
             JOIN purchase_order_lines l ON l.id = gl.po_line_id
             WHERE r.id = ${id}
-          `.pipe(readIds);
-        if (!owner) return yield* notFound("SupplierReturn", key);
+          `.pipe(readIds, oneOr(notFound("SupplierReturn", key)));
         yield* sql`SELECT po_no FROM purchase_orders WHERE po_no = ${owner.id} FOR UPDATE`;
         yield* sql`
             SELECT r.id FROM supplier_returns r
@@ -368,7 +354,7 @@ export class SupplierReturns extends Context.Service<SupplierReturns>()(
             WHERE r.id = ${id}
             FOR UPDATE OF r, gl, l
           `;
-        const [ret] = yield* sql`
+        const ret = yield* sql`
             SELECT gl.grn_no AS "grnNo", l.po_no AS "poNo", l.id AS "poLineId",
                    l.line_no AS "lineNo", r.quantity::float8 AS quantity,
                    r.retain_stock AS "retainStock", r.expect_replacement AS "expectReplacement",
@@ -390,8 +376,7 @@ export class SupplierReturns extends Context.Service<SupplierReturns>()(
             JOIN purchase_order_lines l ON l.id = gl.po_line_id
             LEFT JOIN purchase_follow_ups f ON f.supplier_return_id = r.id
             WHERE r.id = ${id}
-          `.pipe(readCancelRows);
-        if (!ret) return yield* notFound("SupplierReturn", key);
+          `.pipe(readCancelRows, oneOr(notFound("SupplierReturn", key)));
         if (ret.cancelled) return yield* refuse(`Return ${id} is already cancelled`);
         const start = yield* openPeriodStart(sql);
         if (start !== null && ret.returnedOn < start) {
@@ -448,7 +433,7 @@ export class SupplierReturns extends Context.Service<SupplierReturns>()(
                   completed_at = ${status === "part_received" ? null : sql`coalesce(completed_at, now())`}
               WHERE id = ${ret.poLineId}
             `;
-          yield* refreshPoStatus(ret.poNo);
+          yield* refreshPoStatus(sql, ret.poNo);
         }
         yield* sql`
             UPDATE purchase_follow_ups

@@ -45,7 +45,7 @@ import { atomic, rowsAs, rowsOf } from "../shared/rows.ts";
 import { syncBilledAhead } from "./followUpSync.ts";
 import type { Payloads } from "./payload.ts";
 import { purchaseValueSql } from "./purchaseValues.ts";
-import { given, requireRecord } from "./sqlParts.ts";
+import { given, oneOr, requireRecord } from "./sqlParts.ts";
 
 type Sent = Payloads<typeof PurchaseInvoiceRpcs>;
 type Taxes = NonNullable<Sent["allocatePurchaseInvoice"]["taxes"]>;
@@ -540,8 +540,10 @@ export class PurchaseInvoices extends Context.Service<PurchaseInvoices>()(
       });
 
       const get = Effect.fn("PurchaseInvoices.get")(function* (id: number) {
-        const [summary] = yield* sql`${summarySelect} WHERE pi.id = ${id}`.pipe(readSummaries);
-        if (!summary) return yield* notFound("PurchaseInvoice", id);
+        const summary = yield* sql`${summarySelect} WHERE pi.id = ${id}`.pipe(
+          readSummaries,
+          oneOr(notFound("PurchaseInvoice", id)),
+        );
         const [detail] = yield* sql`
           SELECT pi.credited_invoice_id AS "creditedInvoiceId",
                  (SELECT ci.invoice_no FROM purchase_invoices ci
@@ -650,11 +652,10 @@ export class PurchaseInvoices extends Context.Service<PurchaseInvoices>()(
       });
 
       const findSupplier = Effect.fn("PurchaseInvoices.findSupplier")(function* (code: string) {
-        const [supplier] = yield* sql`
+        return yield* sql`
           SELECT currency_code AS "currencyCode", payment_terms AS "paymentTerms"
           FROM suppliers WHERE code = ${code}
-        `.pipe(readSuppliers);
-        return supplier ?? (yield* notFound("Supplier", code));
+        `.pipe(readSuppliers, oneOr(notFound("Supplier", code)));
       });
 
       const refusePosted = (invoice: { id: number; status: string }, what = "The invoice") =>
@@ -1090,14 +1091,14 @@ export class PurchaseInvoices extends Context.Service<PurchaseInvoices>()(
         yield* openPeriodStart(sql);
         let currencyCode = supplier.currencyCode;
         if (input.creditedInvoiceId !== undefined) {
-          const [credited] = yield* sql`
+          const credited = yield* sql`
               SELECT id, type, status, supplier_code AS "supplierCode",
                      currency_code AS "currencyCode"
               FROM purchase_invoices WHERE id = ${input.creditedInvoiceId}
-            `.pipe(rowsOf({ ...invoiceLockFields, supplierCode: Schema.String }));
-          if (!credited) {
-            return yield* notFound("PurchaseInvoice", input.creditedInvoiceId);
-          }
+            `.pipe(
+            rowsOf({ ...invoiceLockFields, supplierCode: Schema.String }),
+            oneOr(notFound("PurchaseInvoice", input.creditedInvoiceId)),
+          );
           if (credited.type !== "invoice" || credited.supplierCode !== input.supplierCode) {
             return yield* invalid(`A credit note corrects an invoice from ${input.supplierCode}`);
           }
@@ -1194,15 +1195,12 @@ export class PurchaseInvoices extends Context.Service<PurchaseInvoices>()(
       const update = Effect.fn("PurchaseInvoices.update")(function* (
         input: Sent["updatePurchaseInvoice"],
       ) {
-        const [invoice] = yield* sql`
+        const invoice = yield* sql`
             SELECT id, type, status, supplier_code AS "supplierCode", invoice_no AS "invoiceNo",
                    invoice_date::text AS "invoiceDate", due_date::text AS "dueDate"
             FROM purchase_invoices WHERE id = ${input.id}
             FOR UPDATE
-          `.pipe(readHeaders);
-        if (!invoice) {
-          return yield* notFound("PurchaseInvoice", input.id);
-        }
+          `.pipe(readHeaders, oneOr(notFound("PurchaseInvoice", input.id)));
         yield* refusePosted(invoice);
         const invoiceNo = input.invoiceNo?.trim();
         if (invoiceNo === "") {
@@ -1258,13 +1256,12 @@ export class PurchaseInvoices extends Context.Service<PurchaseInvoices>()(
       }, atomic(sql));
 
       const removeLine = Effect.fn("PurchaseInvoices.removeLine")(function* (id: number) {
-        const [invoice] = yield* sql`
+        const invoice = yield* sql`
             SELECT pi.id, pi.type, pi.status, pi.currency_code AS "currencyCode"
             FROM purchase_invoices pi JOIN purchase_invoice_lines il ON il.invoice_id = pi.id
             WHERE il.id = ${id}
             FOR UPDATE OF pi
-          `.pipe(readInvoiceLocks);
-        if (!invoice) return yield* notFound("PurchaseInvoiceLine", id);
+          `.pipe(readInvoiceLocks, oneOr(notFound("PurchaseInvoiceLine", id)));
         yield* refusePosted(invoice);
         yield* openPeriodStart(sql);
         const day = yield* closedOn(invoice.id);

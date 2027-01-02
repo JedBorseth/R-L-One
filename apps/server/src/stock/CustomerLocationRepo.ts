@@ -12,7 +12,7 @@ import * as Schema from "effect/Schema";
 import * as SqlClient from "effect/sql/SqlClient";
 import { pageOf, partFound } from "../customers/sqlHelpers.ts";
 import type { Payloads } from "../purchasing/payload.ts";
-import { given, requireRecord } from "../purchasing/sqlParts.ts";
+import { given, oneOr, requireRecord } from "../purchasing/sqlParts.ts";
 import { References } from "../shared/References.ts";
 import { invalid, notFound } from "../shared/refusals.ts";
 import { atomic, rowsAs, rowsOf } from "../shared/rows.ts";
@@ -148,11 +148,10 @@ ${sql.literal(PALLET_TOTALS)},
               `${line.toLocationCode} is a location of customer ${owner}, not ${input.customerCode}`,
             );
           }
-          const [part] = yield* sql`
+          const part = yield* sql`
               SELECT id, part_no AS "partNo", kind, customer_code AS "customerCode"
               FROM parts WHERE id = ${line.partId}
-            `.pipe(readPart);
-          if (!part) return yield* notFound("Part", line.partId);
+            `.pipe(readPart, oneOr(notFound("Part", line.partId)));
           if (part.kind !== "finished" || part.customerCode !== input.customerCode) {
             return yield* refuse(
               `${part.partNo} is not a finished part of customer ${input.customerCode}`,

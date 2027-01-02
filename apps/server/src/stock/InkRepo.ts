@@ -27,8 +27,9 @@ import * as Schema from "effect/Schema";
 import * as Struct from "effect/Struct";
 import * as SqlClient from "effect/sql/SqlClient";
 import { columnsOf } from "../customers/sqlHelpers.ts";
+import { countOf, orderNotes } from "../purchasing/orderNotes.ts";
 import { PurchasingRepo } from "../purchasing/PurchasingRepo.ts";
-import { given, requireAccount } from "../purchasing/sqlParts.ts";
+import { given, oneOr, requireAccount } from "../purchasing/sqlParts.ts";
 import { actorId } from "../shared/Actor.ts";
 import { References } from "../shared/References.ts";
 import { invalid, invalidState, notFound } from "../shared/refusals.ts";
@@ -152,9 +153,7 @@ export class InkRepo extends Context.Service<InkRepo>()("rl-one/stock/InkRepo", 
     const inkById = (partId: number) =>
       sql`${sql.literal(INK_SELECT)} WHERE i.part_id = ${partId}`.pipe(
         readInks,
-        Effect.flatMap(([ink]) =>
-          ink ? Effect.succeed(ink) : Effect.fail(notFound("Ink", partId)),
-        ),
+        oneOr(notFound("Ink", partId)),
       );
     const upsert = Effect.fn("InkRepo.upsert")(function* (
       input: UpsertInkInput,
@@ -210,11 +209,10 @@ export class InkRepo extends Context.Service<InkRepo>()("rl-one/stock/InkRepo", 
               })}
             `;
       } else {
-        const [existing] = yield* sql`
+        yield* sql`
               SELECT p.id FROM parts p JOIN ink_parts i ON i.part_id = p.id
               WHERE p.id = ${partId} FOR UPDATE OF p
-            `.pipe(readIds);
-        if (!existing) return yield* notFound("Ink", partId);
+            `.pipe(readIds, oneOr(notFound("Ink", partId)));
         if (input.partNo !== undefined) {
           return yield* invalid("An ink's part number is set when it is added");
         }
@@ -282,10 +280,9 @@ export class InkRepo extends Context.Service<InkRepo>()("rl-one/stock/InkRepo", 
     }, atomic(sql));
 
     const plate = Effect.fn("InkRepo.plate")(function* (toolingId: number) {
-      const [row] = yield* sql`
+      const row = yield* sql`
           SELECT id, kind, number, colours FROM tooling WHERE id = ${toolingId}
-        `.pipe(readPlates);
-      if (!row) return yield* notFound("Tooling", toolingId);
+        `.pipe(readPlates, oneOr(notFound("Tooling", toolingId)));
       if (row.kind !== "plate") return yield* invalid("Only print plates have ink colours");
       return row;
     });
@@ -359,7 +356,7 @@ export class InkRepo extends Context.Service<InkRepo>()("rl-one/stock/InkRepo", 
 
     const jobInks = Effect.fn("InkRepo.jobInks")(function* (woNo: number, asOf?: IsoDate) {
       const today = asOf ?? businessDate();
-      const [job] = yield* sql`
+      const job = yield* sql`
           SELECT nullif(btrim(v.print_ref), '') AS "printRef",
                  t.id AS "toolingId", t.number AS "plateNumber", t.colours
           FROM works_orders w
@@ -368,8 +365,7 @@ export class InkRepo extends Context.Service<InkRepo>()("rl-one/stock/InkRepo", 
           LEFT JOIN tooling t ON t.kind = 'plate' AND t.condition <> 'retired'
             AND v.print_ref <> '' AND upper(t.number) = upper(btrim(v.print_ref))
           WHERE w.wo_no = ${woNo}
-        `.pipe(readJobPlates);
-      if (!job) return yield* notFound("WorksOrder", woNo);
+        `.pipe(readJobPlates, oneOr(notFound("WorksOrder", woNo)));
       if (job.toolingId === null) {
         return new JobInks({
           woNo,
@@ -500,12 +496,7 @@ export class InkRepo extends Context.Service<InkRepo>()("rl-one/stock/InkRepo", 
         .createPurchaseOrder({
           type: "sundry",
           supplierCode: input.supplierCode,
-          notes: [
-            `Ink order: ${lines.length} ${lines.length === 1 ? "ink" : "inks"}, to stock.`,
-            input.notes?.trim(),
-          ]
-            .filter(Boolean)
-            .join("\n"),
+          notes: orderNotes(`Ink order: ${countOf(lines.length, "ink")}, to stock.`, input.notes),
           lines,
         })
         .pipe(Effect.catchTag("NotLatestSpecVersion", Effect.die));
@@ -523,14 +514,13 @@ export class InkRepo extends Context.Service<InkRepo>()("rl-one/stock/InkRepo", 
      * paid. The count is kept in `ink_counts` even when it finds what was on hand.
      */
     const count = Effect.fn("InkRepo.count")(function* (input: CountInkInput) {
-      const [part] = yield* sql`
+      const part = yield* sql`
             SELECT ip.id AS "partId", ip.part_no AS "partNo", ip.unit_code AS "unitCode",
                    i.colour
             FROM ink_parts i JOIN parts ip ON ip.id = i.part_id
             WHERE i.part_id = ${input.partId}
             FOR UPDATE OF ip
-          `.pipe(readParts);
-      if (!part) return yield* notFound("Ink", input.partId);
+          `.pipe(readParts, oneOr(notFound("Ink", input.partId)));
       const counted = round2(input.quantity);
       // Locked in id order, the order every other stock change locks them in.
       const pallets = yield* sql`
