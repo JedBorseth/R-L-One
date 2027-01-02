@@ -10,6 +10,7 @@ import {
 } from "@/components/data-table/fit";
 import { TableFrame } from "@/components/data-table/frozen";
 import { MoreRowsToCome, useGrowingRows } from "@/components/data-table/growing";
+import { cellClass, headClass, LeftOut, tableClass } from "@/components/data-table/parts";
 import {
   clickableRowClass,
   clickableRowProps,
@@ -215,7 +216,18 @@ export function DataTable<T>({
   // With rows still to come a heading loads them first, where the view can.
   const canSort = !moreToCome || list.loadAll !== undefined;
   const ids = columnIds(all);
-  const idOf = (i: number) => ids[i] ?? String(i);
+  /** Every column is drawn; one left out to fit is hidden on screen, and printed (`fit.ts`). */
+  const shown = all.map((column, i) => ({
+    column,
+    id: ids[i] ?? "",
+    look: cn(
+      cellClass,
+      "h-(--row-h)",
+      column.numeric && "text-right tabular",
+      column.manyLines && "py-1 whitespace-normal",
+      column.className,
+    ),
+  }));
   const sortColumn = sorting && canSort ? all[ids.indexOf(sorting.column)] : undefined;
   const { loadAll } = list;
   const waiting = sortColumn !== undefined && moreToCome;
@@ -232,8 +244,6 @@ export function DataTable<T>({
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [given, sorting, sortColumn === undefined, moreToCome],
   );
-  const serverSortOf = (column: Column<T>) =>
-    sortColumn === undefined ? column.serverSort : undefined;
   // A table that is filled in keeps its order while somebody types, unless the page says what by.
   const canSortBy = (column: Column<T>) =>
     column.serverSort !== undefined ||
@@ -244,15 +254,16 @@ export function DataTable<T>({
           given.length > 1 &&
           typeof column.header === "string" &&
           column.header.trim() !== "")));
-  const sortedAs = (column: string) => (sortColumn === undefined ? undefined : sorts.by(column));
+  const sortedAs = (column: Column<T>, id: string) =>
+    sortColumn === undefined ? column.serverSort?.sorted : sorts.by(id);
   const instance = useRef({});
   const scroller = useRef<HTMLDivElement>(null);
   const fit = useFitColumns(instance.current);
   useFitToWidth(
     instance.current,
     scroller,
-    all.map((column, i) => ({
-      id: idOf(i),
+    shown.map(({ column, id }) => ({
+      id,
       priority: column.priority,
       numeric: column.numeric,
       keep:
@@ -263,8 +274,6 @@ export function DataTable<T>({
     })),
     rows.length > 0,
   );
-  /** Every column is drawn; one left out to fit is hidden on screen, and printed (`fit.ts`). */
-  const shown = all.map((column, i) => ({ column, id: idOf(i) }));
   const leftOut = shown.filter(({ id }) => fit.hidden.has(id));
   const growing = useGrowingRows(rows.length, {
     id: all.map((column) => (typeof column.header === "string" ? column.header : "")).join(),
@@ -290,25 +299,16 @@ export function DataTable<T>({
         scrollerRef={scroller}
         footer={
           leftOut.length > 0 && (
-            <p className="text-muted-foreground mt-2 flex flex-wrap items-center gap-x-2 text-xs print:hidden">
-              <span>
-                Left out to fit the screen:{" "}
-                {leftOut
-                  .map(({ column }) => column.header)
-                  .filter((header) => typeof header === "string")
-                  .join(", ")}
-              </span>
-              <Button variant="link" size="sm" className="h-auto p-0 text-xs" onClick={fit.keepAll}>
-                Show them
-              </Button>
-            </p>
+            <LeftOut
+              names={leftOut.flatMap(({ column: { header } }) =>
+                typeof header === "string" ? [header] : [],
+              )}
+              onShow={fit.keepAll}
+            />
           )
         }
       >
-        <table
-          aria-label={label}
-          className="w-full caption-bottom border-separate border-spacing-0 text-sm compact:text-[13px]"
-        >
+        <table aria-label={label} className={tableClass}>
           <thead>
             <tr>
               {expand && (
@@ -327,14 +327,10 @@ export function DataTable<T>({
                   data-col={id}
                   title={column.hint}
                   data-no-sort={column.sort === null || undefined}
-                  aria-sort={
-                    canSortBy(column)
-                      ? ariaSort(sortedAs(id) ?? serverSortOf(column)?.sorted)
-                      : undefined
-                  }
+                  aria-sort={canSortBy(column) ? ariaSort(sortedAs(column, id)) : undefined}
                   className={cn(
-                    "text-muted-foreground bg-muted/40 h-(--row-head-h) border-y px-(--row-px) text-left text-xs font-medium whitespace-nowrap first:rounded-l-md first:border-l first:pl-(--row-px-edge) last:rounded-r-md last:border-r last:pr-(--row-px-edge) compact:border-r compact:border-foreground/15 compact:bg-muted compact:text-foreground/75 compact:first:rounded-l-none compact:last:rounded-r-none",
-                    column.numeric && "text-right",
+                    headClass,
+                    column.numeric ? "text-right" : "text-left",
                     column.wrapHeading &&
                       "leading-tight whitespace-normal [&_button]:h-auto [&_button]:py-0.5 [&_button]:text-inherit",
                     column.className,
@@ -342,7 +338,7 @@ export function DataTable<T>({
                 >
                   {canSortBy(column) ? (
                     <SortHeading
-                      sorted={sortedAs(id) ?? serverSortOf(column)?.sorted}
+                      sorted={sortedAs(column, id)}
                       right={column.numeric}
                       waiting={waiting && sorting?.column === id}
                       onSort={() => {
@@ -421,17 +417,12 @@ export function DataTable<T>({
                           )}
                         </td>
                       )}
-                      {shown.map(({ column, id }) => (
+                      {shown.map(({ column, id, look }) => (
                         <td
                           key={id}
                           data-col={id}
                           data-many-lines={column.manyLines ? "" : undefined}
-                          className={cn(
-                            "border-border/70 h-(--row-h) border-b px-(--row-px) whitespace-nowrap first:pl-(--row-px-edge) last:pr-(--row-px-edge) compact:border-r compact:border-foreground/15 compact:first:border-l",
-                            column.numeric && "text-right tabular",
-                            column.manyLines && "py-1 whitespace-normal",
-                            column.className,
-                          )}
+                          className={look}
                         >
                           {column.cell(row)}
                         </td>

@@ -14,27 +14,33 @@ interface Sorting {
 /** An instant as a number, to sort by. */
 const sortable = (value: SortValue) => (value instanceof Date ? value.getTime() : value);
 
-const sortText = new Intl.Collator("en", { numeric: true, sensitivity: "base" });
+const inText = new Intl.Collator("en", { numeric: true, sensitivity: "base" });
+
+export const blank = (value: unknown) => value === null || value === undefined || value === "";
+
+/** Figures by size, words by letter and number, and nothing last. */
+export const inOrder = (a: unknown, b: unknown) => {
+  if (blank(a) || blank(b)) return Number(blank(a)) - Number(blank(b));
+  if (typeof a === "number" && typeof b === "number") return a - b;
+  return inText.compare(String(a), String(b));
+};
 
 /** The rows in the order of `by`, those with nothing in the column last. */
 export const sortRows = <T,>(
   rows: ReadonlyArray<T>,
   by: (row: T) => SortValue,
   desc: boolean,
-): ReadonlyArray<T> => {
-  const blank = (v: unknown) => v === null || v === undefined || v === "";
-  return rows
+): ReadonlyArray<T> =>
+  rows
     .map((row) => ({ row, value: sortable(by(row)) }))
     .sort((a, b) => {
-      if (blank(a.value) || blank(b.value)) return Number(blank(a.value)) - Number(blank(b.value));
-      const order =
-        typeof a.value === "number" && typeof b.value === "number"
-          ? a.value - b.value
-          : sortText.compare(String(a.value), String(b.value));
-      return desc ? -order : order;
+      const order = inOrder(a.value, b.value);
+      return desc && !blank(a.value) && !blank(b.value) ? -order : order;
     })
     .map(({ row }) => row);
-};
+
+export const sortIcon = (sorted: "asc" | "desc" | false | undefined) =>
+  sorted ? (sorted === "asc" ? ArrowUpIcon : ArrowDownIcon) : ChevronsUpDownIcon;
 
 /** A heading that sorts: up, then down, then back to the order the rows came in. */
 export function SortHeading({
@@ -51,13 +57,7 @@ export function SortHeading({
   readonly right: boolean | undefined;
   readonly onSort: () => void;
 }) {
-  const Icon = waiting
-    ? Loader2Icon
-    : sorted === "asc"
-      ? ArrowUpIcon
-      : sorted === "desc"
-        ? ArrowDownIcon
-        : ChevronsUpDownIcon;
+  const Icon = waiting ? Loader2Icon : sortIcon(sorted);
   return (
     <button
       type="button"
@@ -103,12 +103,8 @@ export const useSorting = () => {
 };
 
 /** `aria-sort` of a heading that sorts. */
-export const ariaSort = (sorted: "asc" | "desc" | undefined) =>
-  sorted === "asc"
-    ? ("ascending" as const)
-    : sorted === "desc"
-      ? ("descending" as const)
-      : ("none" as const);
+export const ariaSort = (sorted: "asc" | "desc" | false | undefined) =>
+  sorted ? (`${sorted}ending` as const) : "none";
 
 /**
  * Sorting for a table written out by hand: what each heading sorts by, by its name. `th` gives the

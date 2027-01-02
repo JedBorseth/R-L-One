@@ -12,7 +12,7 @@ export type GuardedProps = ComponentProps<typeof DialogPrimitive.Content> & {
 
 /** What `DialogContent` and `SheetContent` are: a window over the page that loses nothing typed. */
 export function GuardedContent({
-  part,
+  kind,
   corner,
   dirty = false,
   onOpenAutoFocus,
@@ -22,7 +22,7 @@ export function GuardedContent({
   children,
   ...props
 }: GuardedProps & {
-  readonly part: "dialog" | "sheet";
+  readonly kind: "dialog" | "sheet";
   /** The × in its corner: its own look, and the icon. Null for a window without one. */
   readonly corner: ComponentProps<typeof DialogPrimitive.Close> | null;
 }) {
@@ -31,11 +31,11 @@ export function GuardedContent({
   return (
     <DialogPrimitive.Portal>
       <DialogPrimitive.Overlay
-        data-slot={`${part}-overlay`}
+        data-slot={`${kind}-overlay`}
         className="fixed inset-0 z-50 bg-black/50 data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=open]:animate-in data-[state=open]:fade-in-0"
       />
       <DialogPrimitive.Content
-        data-slot={`${part}-content`}
+        data-slot={`${kind}-content`}
         {...props}
         {...guard.contentProps}
         onCloseAutoFocus={back.onCloseAutoFocus}

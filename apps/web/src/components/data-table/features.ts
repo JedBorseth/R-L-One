@@ -26,13 +26,14 @@ import {
 } from "@tanstack/react-table";
 import type { ComponentType } from "react";
 import type { FitPriority } from "./fit";
+import { blank, inOrder } from "./sort-heading";
 
 /**
  * Faceted filter for a column holding one value per row (a status, a customer code):
  * keep rows whose value is one of the selected options. TanStack's `arrIncludesSome`
  * only matches when the cell value is itself an array, so it is not registered here.
  */
-export const filterFn_oneOf = constructFilterFn({
+const filterFn_oneOf = constructFilterFn({
   filter: (dataValue: unknown, filterValue: ReadonlyArray<string>) =>
     filterValue.includes(String(dataValue ?? "")),
   autoRemove: (value: unknown) => !Array.isArray(value) || value.length === 0,
@@ -42,24 +43,14 @@ export const filterFn_oneOf = constructFilterFn({
  * The search box of a list: text anywhere in a row, whatever spaces were pasted around it, and a
  * size however it is typed ("48x96", "48 x 96", "48 1/2 X 96").
  */
-export const filterFn_searchText = constructFilterFn({
+const filterFn_searchText = constructFilterFn({
   filter: (dataValue: unknown, found: (text: string) => boolean) => found(String(dataValue ?? "")),
   resolveFilterValue: (value: unknown) => sizedFinder(String(value ?? "")),
   autoRemove: (value: unknown) => String(value ?? "").trim() === "",
 });
 
-const blank = (value: unknown) => value === null || value === undefined || value === "";
-
-const inText = new Intl.Collator("en", { numeric: true, sensitivity: "base" });
-
 /** How a column sorts unless it says otherwise: figures by size, words by letter and number. */
-export const sortFn_inOrder = constructSortFn({
-  sort: (a: unknown, b: unknown) => {
-    if (blank(a) || blank(b)) return Number(blank(a)) - Number(blank(b));
-    if (typeof a === "number" && typeof b === "number") return a - b;
-    return inText.compare(String(a), String(b));
-  },
-});
+export const sortFn_inOrder = constructSortFn({ sort: inOrder });
 
 /** Rows with nothing in the column they are sorted by come last, whichever way it is sorted. */
 const blanksLast =

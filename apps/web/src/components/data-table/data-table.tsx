@@ -17,15 +17,7 @@ import {
   useTable,
 } from "@tanstack/react-table";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
-import {
-  ArrowDownIcon,
-  ArrowUpIcon,
-  ChevronsUpDownIcon,
-  PlusCircleIcon,
-  SearchIcon,
-  Settings2Icon,
-  XIcon,
-} from "lucide-react";
+import { PlusCircleIcon, SearchIcon, Settings2Icon, XIcon } from "lucide-react";
 import { Fragment, type ReactNode, useEffect, useMemo, useRef, useState } from "react";
 import type { InfiniteList } from "@/lib/paged-list";
 import { preloadable } from "@/lib/preloadable";
@@ -57,7 +49,9 @@ import {
 import { actedOn, useFitColumns, useFitMenu, useFitToWidth } from "./fit";
 import { ListHead, scrollToListStart, TableFrame } from "./frozen";
 import { useGrowingRows } from "./growing";
+import { cellClass, headClass, LeftOut, tableClass } from "./parts";
 import { clickableRowClass, clickableRowProps, followLinkIn } from "./row-click";
+import { ariaSort, sortIcon } from "./sort-heading";
 import {
   decodeFilters,
   decodeSorting,
@@ -270,20 +264,28 @@ const fromSearch = (
   sorting: search.sort !== undefined ? decodeSorting(search.sort) : (initialState?.sorting ?? []),
 });
 
-/** A table's state as the URL would hold it: less what the list starts with. */
+/** The filters and sort a list starts with. */
+type Defaults = Readonly<Record<"f" | "sort", string>>;
+
+/** A state as the URL holds it: less what the list starts with. */
+const lessDefaults = ({ q, f, sort }: TableSearch, defaults: Defaults): TableSearch => ({
+  ...(q ? { q } : {}),
+  ...(f !== undefined && f !== defaults.f ? { f } : {}),
+  ...(sort !== undefined && sort !== defaults.sort ? { sort } : {}),
+});
+
 const tableSearchOf = <TData extends RowData>(
-  table: DataTableInstance<TData>,
-  defaults: { readonly f: string; readonly sort: string },
-): TableSearch => {
-  const q = (table.state.globalFilter as string | undefined) ?? "";
-  const f = encodeFilters(table.state.columnFilters);
-  const sort = encodeSorting(table.state.sorting);
-  return {
-    ...(q ? { q } : {}),
-    ...(f !== defaults.f ? { f } : {}),
-    ...(sort !== defaults.sort ? { sort } : {}),
-  };
-};
+  { state }: DataTableInstance<TData>,
+  defaults: Defaults,
+): TableSearch =>
+  lessDefaults(
+    {
+      q: state.globalFilter as string | undefined,
+      f: encodeFilters(state.columnFilters),
+      sort: encodeSorting(state.sorting),
+    },
+    defaults,
+  );
 
 /**
  * A URL write still waiting for the user to stop typing. Leaving the search box writes it at
@@ -303,15 +305,11 @@ function useUrlSync<TData extends RowData>(
   table: DataTableInstance<TData>,
   enabled: boolean,
   search: TableSearch,
-  defaults: { readonly f: string; readonly sort: string },
+  defaults: Defaults,
 ) {
   const navigate = useNavigate();
   const current = tableSearchOf(table, defaults);
-  const fromUrl: TableSearch = {
-    ...(search.q ? { q: search.q } : {}),
-    ...(search.f !== undefined && search.f !== defaults.f ? { f: search.f } : {}),
-    ...(search.sort !== undefined && search.sort !== defaults.sort ? { sort: search.sort } : {}),
-  };
+  const fromUrl = lessDefaults(search, defaults);
   const tableKey = stateKey(current);
   const urlKey = stateKey(fromUrl);
   // What the URL and the table last agreed on.
@@ -363,15 +361,8 @@ function useUrlSync<TData extends RowData>(
   }, [enabled, tableKey]);
 }
 
-/* -------------------------------------------------------------------------------------------- */
-/* Table body                                                                                    */
-/* -------------------------------------------------------------------------------------------- */
-
 const alignClass = (align: "left" | "right" | "center" | undefined) =>
   align === "right" ? "text-right" : align === "center" ? "text-center" : "text-left";
-
-const sortState = (sorted: false | "asc" | "desc") =>
-  sorted === "asc" ? "ascending" : sorted === "desc" ? "descending" : "none";
 
 /** A line under a row (`DataTable`'s `subRows`): its key and its cells by column id. */
 export interface SubRow {
@@ -379,9 +370,7 @@ export interface SubRow {
   readonly cells: Readonly<Record<string, ReactNode>>;
 }
 
-/** In compact view every cell is ruled off, like the grids staff used in OrderlineBOX. */
-const cellClass =
-  "border-b border-border/70 px-(--row-px) whitespace-nowrap first:pl-(--row-px-edge) last:pr-(--row-px-edge) compact:border-r compact:border-foreground/15 compact:first:border-l";
+const followRowLink = followLinkIn("a[data-row-link]");
 
 export function DataTable<TData extends RowData>({
   table,
@@ -392,7 +381,6 @@ export function DataTable<TData extends RowData>({
   rowProps,
   emptyState,
   compactEmpty,
-  className,
   dense,
   subRows,
 }: {
@@ -414,7 +402,6 @@ export function DataTable<TData extends RowData>({
   readonly emptyState?: ReactNode;
   /** Shows the empty state on one short line, for a table among others on a record's page. */
   readonly compactEmpty?: boolean;
-  readonly className?: string;
   readonly dense?: boolean;
   /**
    * Lines to show under a row, in the same columns (an open quote's other prices): what each
@@ -433,8 +420,6 @@ export function DataTable<TData extends RowData>({
         visibleColumns[0]
       )?.id
     : undefined;
-
-  const followRowLink = followLinkIn("a[data-row-link]");
 
   // Another search, filter or sort lists other rows: show the first of them.
   const frame = useRef<HTMLDivElement>(null);
@@ -475,29 +460,38 @@ export function DataTable<TData extends RowData>({
   const inParts = wholeLists.get(table.store) === true;
   const drawnRows = inParts ? rows.slice(0, growing.drawn) : rows;
 
+  /** How each column's cells look. */
+  const looks = new Map(
+    shownColumns.map(({ id, columnDef: { meta } }) => [
+      id,
+      cn(
+        cellClass,
+        dense ? "h-(--row-h-dense)" : "h-(--row-h)",
+        alignClass(meta?.align),
+        meta?.align === "right" && "tabular",
+        meta?.manyLines && "py-1 whitespace-normal",
+        meta?.cellClassName,
+      ),
+    ]),
+  );
+
   return (
     <TableFrame
       frameRef={frame}
       scrollerRef={scroller}
-      className={className}
       footer={
         <>
           {inParts && growing.foot}
           {leftOut.length > 0 && !fit.hasMenu && (
-            <p className="text-muted-foreground mt-2 flex flex-wrap items-center gap-x-2 text-xs print:hidden">
-              <span>
-                Left out to fit the screen:{" "}
-                {leftOut.map((c) => c.columnDef.meta?.label ?? c.id).join(", ")}
-              </span>
-              <Button variant="link" size="sm" className="h-auto p-0 text-xs" onClick={fit.keepAll}>
-                Show them
-              </Button>
-            </p>
+            <LeftOut
+              names={leftOut.map((c) => c.columnDef.meta?.label ?? c.id)}
+              onShow={fit.keepAll}
+            />
           )}
         </>
       }
     >
-      <table className="w-full caption-bottom border-separate border-spacing-0 text-sm compact:text-[13px]">
+      <table className={tableClass}>
         <thead>
           {table.getHeaderGroups().map((group) => (
             <tr key={group.id}>
@@ -507,17 +501,11 @@ export function DataTable<TData extends RowData>({
                   data-col={header.column.id}
                   colSpan={header.colSpan}
                   aria-sort={
-                    !header.isPlaceholder && header.column.getCanSort()
-                      ? sortState(header.column.getIsSorted())
-                      : undefined
+                    header.column.getCanSort() ? ariaSort(header.column.getIsSorted()) : undefined
                   }
-                  className={cn(
-                    "text-muted-foreground bg-muted/40 h-(--row-head-h) border-y px-(--row-px) text-xs font-medium whitespace-nowrap first:rounded-l-md first:border-l first:pl-(--row-px-edge) last:rounded-r-md last:border-r last:pr-(--row-px-edge) compact:border-r compact:border-foreground/15 compact:bg-muted compact:text-foreground/75 compact:first:rounded-l-none compact:last:rounded-r-none",
-                    alignClass(header.column.columnDef.meta?.align),
-                  )}
+                  className={cn(headClass, alignClass(header.column.columnDef.meta?.align))}
                 >
-                  {header.isPlaceholder ? null : typeof header.column.columnDef.header ===
-                    "string" ? (
+                  {typeof header.column.columnDef.header === "string" ? (
                     <DataTableColumnHeader
                       column={header.column}
                       title={header.column.columnDef.header}
@@ -580,14 +568,7 @@ export function DataTable<TData extends RowData>({
                       key={cell.id}
                       data-col={cell.column.id}
                       data-many-lines={cell.column.columnDef.meta?.manyLines ? "" : undefined}
-                      className={cn(
-                        cellClass,
-                        dense ? "h-(--row-h-dense)" : "h-(--row-h)",
-                        alignClass(cell.column.columnDef.meta?.align),
-                        cell.column.columnDef.meta?.align === "right" && "tabular",
-                        cell.column.columnDef.meta?.manyLines && "py-1 whitespace-normal",
-                        cell.column.columnDef.meta?.cellClassName,
-                      )}
+                      className={looks.get(cell.column.id)}
                     >
                       {link && cell.column.id === linkColumnId ? (
                         <Link
@@ -637,25 +618,16 @@ export function DataTable<TData extends RowData>({
   );
 }
 
-/** Placeholder rows while a list loads. */
-/* -------------------------------------------------------------------------------------------- */
-/* Column header with sorting                                                                   */
-/* -------------------------------------------------------------------------------------------- */
-
 export function DataTableColumnHeader<TData extends RowData, TValue>({
   column,
   title,
-  className,
 }: {
   readonly column: Column<DataTableFeatures, TData, TValue>;
   readonly title: string;
-  readonly className?: string;
 }) {
-  if (!column.getCanSort()) {
-    return <span className={className}>{title}</span>;
-  }
+  if (!column.getCanSort()) return <span>{title}</span>;
   const sorted = column.getIsSorted();
-  const right = column.columnDef.meta?.align === "right";
+  const Icon = sortIcon(sorted);
   return (
     <button
       type="button"
@@ -663,25 +635,14 @@ export function DataTableColumnHeader<TData extends RowData, TValue>({
       className={cn(
         "hover:text-foreground -mx-1.5 inline-flex h-7 compact:h-6 items-center gap-1 rounded px-1.5 transition-colors",
         sorted && "text-foreground",
-        right && "flex-row-reverse",
-        className,
+        column.columnDef.meta?.align === "right" && "flex-row-reverse",
       )}
     >
       {title}
-      {sorted === "asc" ? (
-        <ArrowUpIcon className="size-3.5" />
-      ) : sorted === "desc" ? (
-        <ArrowDownIcon className="size-3.5" />
-      ) : (
-        <ChevronsUpDownIcon className="size-3.5 opacity-40" />
-      )}
+      <Icon className={sorted ? "size-3.5" : "size-3.5 opacity-40"} />
     </button>
   );
 }
-
-/* -------------------------------------------------------------------------------------------- */
-/* Toolbar: search, faceted filters, view options                                                */
-/* -------------------------------------------------------------------------------------------- */
 
 export function DataTableToolbar<TData extends RowData>({
   table,
@@ -748,6 +709,13 @@ export function DataTableToolbar<TData extends RowData>({
   );
 }
 
+/** A few words on a toolbar button: what is picked, how many are hidden. */
+const Mark = ({ children }: { readonly children: ReactNode }) => (
+  <Badge variant="secondary" className="rounded-sm px-1 font-normal">
+    {children}
+  </Badge>
+);
+
 function DataTableFacetedFilter<TData extends RowData, TValue>({
   column,
   title,
@@ -797,21 +765,11 @@ function DataTableFacetedFilter<TData extends RowData, TValue>({
             <>
               <Separator orientation="vertical" className="mx-0.5 h-4" />
               {selected.size > 2 ? (
-                <Badge variant="secondary" className="rounded-sm px-1 font-normal">
-                  {selected.size} selected
-                </Badge>
+                <Mark>{selected.size} selected</Mark>
               ) : (
                 choices
                   .filter((o) => selected.has(o.value))
-                  .map((o) => (
-                    <Badge
-                      key={o.value}
-                      variant="secondary"
-                      className="rounded-sm px-1 font-normal"
-                    >
-                      {o.label}
-                    </Badge>
-                  ))
+                  .map((o) => <Mark key={o.value}>{o.label}</Mark>)
               )}
             </>
           )}
@@ -846,11 +804,7 @@ function DataTableViewOptions<TData extends RowData>({
         <Button variant="outline" size="sm" className="h-8">
           <Settings2Icon />
           View
-          {leftOut > 0 && (
-            <Badge variant="secondary" className="rounded-sm px-1 font-normal">
-              {leftOut} hidden
-            </Badge>
-          )}
+          {leftOut > 0 && <Mark>{leftOut} hidden</Mark>}
         </Button>
       </DropdownMenuTrigger>
       <DropdownMenuContent align="end" className="w-52">

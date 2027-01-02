@@ -1,5 +1,5 @@
 import type { ClassValue } from "clsx";
-import type { ComponentProps, ElementType, JSX } from "react";
+import type { ComponentProps, ElementType, FunctionComponent, JSX } from "react";
 import { cn } from "@/lib/utils";
 
 /**
@@ -21,11 +21,9 @@ export function slotted<Tag extends ElementType>(
     alone ??= cn(classes);
     return alone;
   };
-  const Part = classes
-    ? ({ className, ...props }: { readonly className?: string }) => (
-        <Tag {...own} className={classesWith(className)} {...props} />
-      )
-    : (props: object) => <Tag {...own} {...props} />;
+  const Part: FunctionComponent<{ readonly className?: string }> = classes
+    ? ({ className, ...props }) => <Tag {...own} className={classesWith(className)} {...props} />
+    : (props) => <Tag {...own} {...props} />;
   // What React DevTools calls it: "dialog-title" is DialogTitle.
   Part.displayName = slot.replace(/(?:^|-)(\w)/g, (_, first: string) => first.toUpperCase());
   return Part as (props: ComponentProps<Tag>) => JSX.Element;

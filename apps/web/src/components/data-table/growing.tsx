@@ -92,14 +92,8 @@ export function useGrowingRows(
     foot: !paged && count > ROWS && (
       <div className={cn("print:hidden", className)}>
         <ListFoot
-          count={
-            hasMore
-              ? `First ${formatInteger(drawn)} of ${counted(count, "rows")}`
-              : counted(count, "rows")
-          }
+          count={shownOf(drawn, count, "rows")}
           hasMore={hasMore}
-          loadingMore={false}
-          failedMore={false}
           loadMore={loadMore}
           auto={auto}
         />
@@ -112,15 +106,21 @@ export function useGrowingRows(
 export const counted = (count: number, noun: string) =>
   `${formatInteger(count)} ${count === 1 ? noun.replace(/s$/, "") : noun}`;
 
+/** How much of a list is on screen: "First 50 of 1,204 orders", or "20 orders" for all of it. */
+export const shownOf = (shown: number, count: number, noun: string) =>
+  `${shown < count ? `First ${formatInteger(shown)} of ` : ""}${counted(count, noun)}`;
+
 /** What the foot of a list shows, however its rows come. */
 export function ListFoot({
   count,
   hasMore,
-  loadingMore,
-  failedMore,
+  loadingMore = false,
+  failedMore = false,
   loadMore,
   auto = true,
-}: Pick<InfiniteList<unknown, unknown>, "hasMore" | "loadingMore" | "failedMore" | "loadMore"> & {
+}: Pick<InfiniteList<unknown, unknown>, "hasMore" | "loadMore"> & {
+  readonly loadingMore?: boolean;
+  readonly failedMore?: boolean;
   readonly count: string;
   readonly auto?: boolean;
 }) {
