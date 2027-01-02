@@ -2,6 +2,7 @@ import type { Page } from "@playwright/test";
 import { businessToday } from "./dates.ts";
 import { expect, rpcOf, test } from "./fixtures.ts";
 import { newTaxCode } from "./quotes-helpers.ts";
+import { addCode, closeWith, customerNamed } from "./records.ts";
 import { testCode } from "./test-codes.ts";
 
 /**
@@ -216,8 +217,7 @@ test("edits a customer and adds a contact", async ({ page }) => {
   await sheet.getByLabel("Payment terms").fill("Net 45");
   await sheet.getByLabel("City").fill("Zedton");
   await sheet.getByLabel("Province").fill("on");
-  await sheet.getByRole("button", { name: "Save" }).click();
-  await expect(sheet).toBeHidden();
+  await closeWith(sheet, "Save");
   await expect(page.getByRole("heading", { level: 1, name: "ZZ Edited Ltd" })).toBeVisible();
   await page.getByRole("tab", { name: "Details" }).click();
   await expect(page.getByRole("tabpanel", { name: "Details" })).toContainText("Net 45");
@@ -230,8 +230,7 @@ test("edits a customer and adds a contact", async ({ page }) => {
   await dialog.getByLabel("First name").fill("Zed");
   await dialog.getByLabel("Last name").fill("Zztester");
   await dialog.getByLabel("Job title").fill("Buyer");
-  await dialog.getByRole("button", { name: "Add contact" }).click();
-  await expect(dialog).toBeHidden();
+  await closeWith(dialog, "Add contact");
   await expect(page.getByRole("row").filter({ hasText: "Zed Zztester" })).toContainText("Buyer");
 });
 
@@ -250,8 +249,7 @@ test("edits and deletes a contact with a position and fax", async ({ page, rpc }
   await dialog.getByLabel("Salutation").fill("Dr");
   await dialog.getByLabel("Position").fill("Goods in");
   await dialog.getByLabel("Fax").fill("555-0177");
-  await dialog.getByRole("button", { name: "Save" }).click();
-  await expect(dialog).toBeHidden();
+  await closeWith(dialog, "Save");
   await expect(keep).toContainText("Dr Zzkeep");
   await expect(keep).toContainText("Goods in");
   await expect(keep).toContainText("Fax 555-0177");
@@ -280,8 +278,7 @@ test("flags an account as a cash account for export", async ({ page, rpc }) => {
   await page.getByRole("option", { name: "Export" }).click();
   await sheet.getByLabel("Cash account").check();
   await sheet.getByLabel("Apply delivery charge").check();
-  await sheet.getByRole("button", { name: "Save" }).click();
-  await expect(sheet).toBeHidden();
+  await closeWith(sheet, "Save");
 
   const header = page.locator("header").filter({ has: page.getByRole("heading", { level: 1 }) });
   await expect(header.getByText("Cash account")).toBeVisible();
@@ -294,16 +291,10 @@ test("sets an account's codes, email invoices and delivery restrictions", async 
   const codes = new Set<string>();
   while (codes.size < 3) codes.add(testCode());
   const [code, classification, lapsed] = [...codes] as [string, string, string];
-  await rpc.upsertReferenceCode({
-    kind: "lapsed_reason",
-    code: lapsed,
-    description: "ZZ Closed down",
-  });
-  await rpc.upsertReferenceCode({
-    kind: "classification",
-    code: classification,
-    description: "ZZ Cartons",
-    attributes: { marginFromPct: 20, marginToPct: 30 },
+  await addCode(rpc, "lapsed_reason", lapsed, "ZZ Closed down");
+  await addCode(rpc, "classification", classification, "ZZ Cartons", {
+    marginFromPct: 20,
+    marginToPct: 30,
   });
   await rpc.createCustomer({ code, name: "ZZ Coded Ltd" });
   await page.goto(`/customers/${code}?tab=details`);
@@ -320,8 +311,7 @@ test("sets an account's codes, email invoices and delivery restrictions", async 
   await sheet.getByLabel("Email invoices").check();
   await sheet.getByLabel("Tail lift").check();
   await sheet.getByLabel("24h booking").check();
-  await sheet.getByRole("button", { name: "Save" }).click();
-  await expect(sheet).toBeHidden();
+  await closeWith(sheet, "Save");
 
   const details = page.getByRole("tabpanel", { name: "Details" });
   await expect(details).toContainText("ZZ-ALT-9");
@@ -338,8 +328,7 @@ test("sets an account's codes, email invoices and delivery restrictions", async 
   await expect(sheet.getByLabel("Short vehicle")).not.toBeChecked();
   await sheet.getByRole("combobox", { name: "Classification" }).click();
   await page.getByRole("option", { name: "No classification" }).click();
-  await sheet.getByRole("button", { name: "Save" }).click();
-  await expect(sheet).toBeHidden();
+  await closeWith(sheet, "Save");
   await expect(details).not.toContainText(classification);
   // Contact is allowed again; the account is still lapsed.
   await expect(details).not.toContainText("No further contact");
@@ -357,7 +346,7 @@ test("sets a prospect's area, sector and enquiry source", async ({ page, rpc }) 
     { kind: "enquiry_source", code: source, description: "ZZ Trade show", label: "Enquiry source" },
   ];
   for (const { kind, code: refCode, description } of tables) {
-    await rpc.upsertReferenceCode({ kind, code: refCode, description });
+    await addCode(rpc, kind, refCode, description);
   }
   await rpc.createCustomer({ code, name: "ZZ Sourced Ltd", accountType: "prospect" });
   await page.goto(`/customers/${code}?tab=details`);
@@ -370,8 +359,7 @@ test("sets a prospect's area, sector and enquiry source", async ({ page, rpc }) 
     await sheet.getByRole("combobox", { name: label, exact: true }).click();
     await page.getByRole("option", { name: `${refCode} · ${description}`, exact: true }).click();
   }
-  await sheet.getByRole("button", { name: "Save" }).click();
-  await expect(sheet).toBeHidden();
+  await closeWith(sheet, "Save");
 
   // The record shows them, and the sheet opens on what was saved.
   const details = page.getByRole("tabpanel", { name: "Details" });
@@ -428,8 +416,7 @@ test("records the checks and converts a prospect under a new code", async ({ pag
     .click();
   const record = page.getByRole("dialog", { name: "New customer form received" });
   await record.getByLabel("Received on").fill(businessToday());
-  await record.getByRole("button", { name: "Record" }).click();
-  await expect(record).toBeHidden();
+  await closeWith(record, "Record");
   await expect(opening.getByRole("listitem", { name: "New customer form" })).toContainText(
     "zz-e2e",
   );
@@ -465,8 +452,7 @@ test("puts a prospect at a pipeline stage and finds it by stage on the list", as
   page,
   rpc,
 }) => {
-  const code = testCode();
-  await rpc.createCustomer({ code, name: `ZZ Pipeline ${code}`, accountType: "prospect" });
+  const code = await customerNamed(rpc, "ZZ Pipeline", { accountType: "prospect" });
   await page.goto(`/customers/${code}`);
   await expect(page.getByRole("heading", { level: 1, name: `ZZ Pipeline ${code}` })).toBeVisible();
 
@@ -474,8 +460,7 @@ test("puts a prospect at a pipeline stage and finds it by stage on the list", as
   const sheet = page.getByRole("dialog", { name: /Edit ZZ Pipeline/ });
   await sheet.getByRole("combobox", { name: "Stage" }).click();
   await page.getByRole("option", { name: "Quoted", exact: true }).click();
-  await sheet.getByRole("button", { name: "Save" }).click();
-  await expect(sheet).toBeHidden();
+  await closeWith(sheet, "Save");
   const header = page.locator("header").filter({ has: page.getByRole("heading", { level: 1 }) });
   await expect(header.getByText("Quoted", { exact: true })).toBeVisible();
 
@@ -557,7 +542,7 @@ test("filters customers by their analysis codes", async ({ page, rpc }) => {
   const codes = new Set<string>();
   while (codes.size < 3) codes.add(testCode());
   const [inArea, elsewhere, area] = [...codes] as [string, string, string];
-  await rpc.upsertReferenceCode({ kind: "area", code: area, description: `ZZ Area ${area}` });
+  await addCode(rpc, "area", area, `ZZ Area ${area}`);
   await rpc.createCustomer({ code: inArea, name: `ZZ Filed ${area}`, areaCode: area });
   await rpc.createCustomer({ code: elsewhere, name: `ZZ Filed ${area}` });
 

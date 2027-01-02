@@ -1,6 +1,7 @@
 import type { Page } from "@playwright/test";
 import { expect, type Rpc, test } from "./fixtures.ts";
 import { testCode } from "./quotes-helpers.ts";
+import { closeWith } from "./records.ts";
 
 test.describe.configure({ timeout: 150_000 });
 
@@ -113,8 +114,7 @@ test("works out the press sheet from the die, suggests an order sheet and checks
     await expect(order.getByTestId("sheet-limit-check")).toContainText(
       `Within ${longOnly.code}'s sheet limits.`,
     );
-    await sheet.getByRole("button", { name: "Save" }).click();
-    await expect(sheet).toBeHidden();
+    await closeWith(sheet, "Save");
 
     expect(await rpc.getSpec({ specNo })).toMatchObject({
       dieCut: true,
@@ -139,8 +139,7 @@ test("works out the press sheet from the die, suggests an order sheet and checks
     await row.getByRole("button", { name: `Edit ${longOnly.name}` }).click();
     const dialog = page.getByRole("dialog");
     await dialog.getByLabel("Min length (in)").fill("23");
-    await dialog.getByRole("button", { name: "Save" }).click();
-    await expect(dialog).toBeHidden();
+    await closeWith(dialog, "Save");
     await expect(row).toContainText("23″");
 
     await page.goto(`/specs/${specNo}`);
@@ -176,8 +175,7 @@ test("a box with die-cut hand holes runs on its blank, with no trim", async ({ p
   await expect(sheet.getByLabel("Width trim (in)")).toHaveValue("0");
   await expect(sheet.getByLabel("Length trim (in)")).toHaveValue("0");
   await expect(sheet.getByLabel("Finished size width (in)")).toBeHidden();
-  await sheet.getByRole("button", { name: "Save" }).click();
-  await expect(sheet).toBeHidden();
+  await closeWith(sheet, "Save");
   expect(await rpc.getSpec({ specNo: spec.specNo })).toMatchObject({
     dieCutType: "features",
     trimDeckle16ths: 0,

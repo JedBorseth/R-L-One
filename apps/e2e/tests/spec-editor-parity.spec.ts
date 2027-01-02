@@ -1,11 +1,11 @@
 import type { Page } from "@playwright/test";
 import { expect, type Rpc, test } from "./fixtures.ts";
 import { testCode } from "./quotes-helpers.ts";
+import { addCode, CARTON, closeWith, customerNamed } from "./records.ts";
 import { fillScores, scoreField } from "./score-helpers.ts";
 
 async function newItem(rpc: Rpc) {
-  const code = testCode();
-  await rpc.createCustomer({ code, name: `ZZ Item fields ${code}` });
+  const code = await customerNamed(rpc, "ZZ Item fields");
   await rpc.createDeliveryAddress({
     customerCode: code,
     name: `ZZ Dock ${code}`,
@@ -13,18 +13,14 @@ async function newItem(rpc: Rpc) {
   await rpc.createContact({ customerCode: code, forename: "Zed", surname: `ZZBuyer${code}` });
   // Nine characters, so it can never read as the eight-character customer code.
   const classification = `ZZC${code.slice(-6)}`;
-  await rpc.upsertReferenceCode({
-    kind: "classification",
-    code: classification,
-    description: "ZZ cartons",
-    attributes: { marginFromPct: 20, marginToPct: 30 },
+  await addCode(rpc, "classification", classification, "ZZ cartons", {
+    marginFromPct: 20,
+    marginToPct: 30,
   });
   const spec = await rpc.createSpec({
     customerCode: code,
     description: `ZZ RSC ${code}`,
-    length16ths: 293,
-    width16ths: 200,
-    depth16ths: 168,
+    ...CARTON,
     blankWidth16ths: 377,
     blankLength16ths: 1022,
   });
@@ -79,8 +75,7 @@ test("sets an item's delivery, codes, trims, scores, hand holes and packing on s
   await sheet.getByRole("button", { name: "Save" }).click();
   await expect(sheet.getByRole("alert")).toContainText("The mill scores add up to 23.625");
   await scoreField(sheet, "Mill scores", 3).fill("6 5/16");
-  await sheet.getByRole("button", { name: "Save" }).click();
-  await expect(sheet).toBeHidden();
+  await closeWith(sheet, "Save");
 
   await expect(page.getByText(/^Mill scores 6\.375 – 10\.875 – 6\.3125″/)).toBeVisible();
   await expect(page.getByText("Slits", { exact: true })).toBeVisible();
@@ -108,8 +103,7 @@ test("keeps a second component's blank and number out, and each component's scor
   rpc,
 }) => {
   test.setTimeout(60_000);
-  const code = testCode();
-  await rpc.createCustomer({ code, name: `ZZ Components ${code}` });
+  const code = await customerNamed(rpc, "ZZ Components");
   // A style of three pieces: a body, a lid and two pads.
   const suffix = testCode(6).slice(2);
   await rpc.upsertFlute({ code: `ZZ${suffix}`, description: "ZZ e2e flute" });
@@ -127,9 +121,7 @@ test("keeps a second component's blank and number out, and each component's scor
     customerCode: code,
     description: `ZZ box and lid ${code}`,
     styleId: style.id,
-    length16ths: 293,
-    width16ths: 200,
-    depth16ths: 168,
+    ...CARTON,
     blankWidth16ths: 377,
     blankLength16ths: 1022,
   });
@@ -150,8 +142,7 @@ test("keeps a second component's blank and number out, and each component's scor
   await sheet.getByRole("button", { name: "Save" }).click();
   await expect(sheet.getByRole("alert")).toContainText("Component 2's cross scores add up to 21");
   await scoreField(sheet, "Component 2 cross scores", 3).fill("2");
-  await sheet.getByRole("button", { name: "Save" }).click();
-  await expect(sheet).toBeHidden();
+  await closeWith(sheet, "Save");
 
   await expect(page.getByText("Component 2 blank 20″ × 14″ · 2 out")).toBeVisible();
   await expect(page.getByText(/^Component 2 cross scores 2 – 16 – 2″/)).toBeVisible();
@@ -177,8 +168,7 @@ test("charges an additional charge by quantity break", async ({ page, rpc }) => 
   await dialog.getByLabel("Charge 1 price").fill("0.08");
   await dialog.getByLabel("Charge 1 at 500").fill("0.06");
   await dialog.getByLabel("Charge 1 at 1,000").fill("0.05");
-  await dialog.getByRole("button", { name: "Save charges" }).click();
-  await expect(dialog).toBeHidden();
+  await closeWith(dialog, "Save charges");
 
   const charges = page.locator("section").filter({ hasText: "Additional charges" });
   await expect(charges).toContainText("ZZ packing");
@@ -190,8 +180,7 @@ test("costs a kit's bought-in part per break from its minimum order and set-up",
   rpc,
 }) => {
   test.setTimeout(60_000);
-  const code = testCode();
-  await rpc.createCustomer({ code, name: `ZZ Kit costs ${code}` });
+  const code = await customerNamed(rpc, "ZZ Kit costs");
   const kit = await rpc.createSpec({ customerCode: code, description: "ZZ insert kit" });
   await rpc.setSpecQtyBreaks({
     specNo: kit.specNo,
@@ -221,8 +210,7 @@ test("costs a kit's bought-in part per break from its minimum order and set-up",
   await dialog.getByRole("spinbutton", { name: "Component 1 cost each" }).fill("0.25");
   await dialog.getByRole("spinbutton", { name: "Component 1 minimum order" }).fill("500");
   await dialog.getByRole("spinbutton", { name: "Component 1 set-up" }).fill("20");
-  await dialog.getByRole("button", { name: "Save components" }).click();
-  await expect(dialog).toBeHidden();
+  await closeWith(dialog, "Save components");
 
   const row = panel.getByRole("group", { name: "Components", exact: true }).getByRole("row");
   const terms = row.filter({ hasText: partNo }).getByRole("cell");

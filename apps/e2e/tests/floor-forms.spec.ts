@@ -1,6 +1,7 @@
 import type { Page } from "@playwright/test";
 import { expect, type Rpc, test } from "./fixtures.ts";
 import { newJob } from "./print-helpers.ts";
+import { addCode, closeWith } from "./records.ts";
 
 /**
  * Counts typed on the shop floor and in the office are booked once and never lost: a dropped
@@ -19,7 +20,7 @@ async function jobToBook(rpc: Rpc) {
   const job = await newJob(rpc);
   const operatorCode = `ZZOP${job.code.slice(-4)}`;
   const operator = `ZZ Operator ${job.code}`;
-  await rpc.upsertReferenceCode({ kind: "operator", code: operatorCode, description: operator });
+  await addCode(rpc, "operator", operatorCode, operator);
   const operationId = (await jobOf(rpc, job.woNo)).operations[0]!.id;
   return { ...job, operationId, operatorCode, operator };
 }
@@ -125,8 +126,7 @@ test("a count being typed outlives another screen's change to the run", async ({
     timeout: 45_000,
   });
   await expect(good).toHaveValue("250");
-  await dialog.getByRole("button", { name: "Book and keep running" }).click();
-  await expect(dialog).toBeHidden();
+  await closeWith(dialog, "Book and keep running");
   expect((await jobOf(rpc, woNo)).operations[0]!.bookedQty).toBe(350);
 });
 

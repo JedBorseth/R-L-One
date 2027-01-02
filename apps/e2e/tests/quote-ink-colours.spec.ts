@@ -12,6 +12,7 @@ import {
   retirePriceBook,
   testCode,
 } from "./quotes-helpers.ts";
+import { addCode } from "./records.ts";
 
 /**
  * Which ink colours a quote prints (docs/quoting.md, "Ink colours"): named one by one on the
@@ -35,7 +36,7 @@ test("colours are named on the quote, and print on the customer's copy and the i
   // A stock ink of our own, suggested while typing.
   const ink = `ZZ Ink ${testCode()}`;
   const inkCode = testCode(12);
-  await rpc.upsertReferenceCode({ kind: "ink", code: inkCode, description: ink });
+  await addCode(rpc, "ink", inkCode, ink);
   try {
     const customer = await newCustomer(rpc);
     const quote = await newQuote(rpc, {

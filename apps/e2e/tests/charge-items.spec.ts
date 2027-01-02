@@ -4,6 +4,7 @@ import {
   openManualInvoice,
   pickInvoiceLineItem,
 } from "./invoice-helpers.ts";
+import { closeWith, customerNamed } from "./records.ts";
 import { testCode } from "./test-codes.ts";
 
 // Loads the invoice register (a year of invoices) on a shared dev stack.
@@ -70,10 +71,7 @@ test("bills a charge item on a manual invoice, charged to its income account", a
   await expect(chargeRow).toContainText("No commission");
 
   // Picking it on a manual invoice line fills the line and its account.
-  const customer = testCode();
-  await rpc.createCustomer({
-    code: customer,
-    name: `ZZ Charge Item ${customer}`,
+  const customer = await customerNamed(rpc, "ZZ Charge Item", {
     addressLines: ["1 Test Lane"],
     postcode: "Z0Z 0Z0",
   });
@@ -93,8 +91,7 @@ test("bills a charge item on a manual invoice, charged to its income account", a
   // The made-up customer has no tax code.
   await expect(dialog.getByTestId("manual-invoice-total")).toContainText("25.00");
 
-  await dialog.getByRole("button", { name: /^(Raise|Create) invoice$/ }).click();
-  await expect(dialog).toBeHidden();
+  await closeWith(dialog, /^(Raise|Create) invoice$/);
   const sheet = page.getByRole("dialog");
   await expect(sheet.getByRole("heading", { name: /^Manual invoice \d+/ })).toBeVisible();
   await expect(sheet.getByText("ZZ tariff charge")).toBeVisible();

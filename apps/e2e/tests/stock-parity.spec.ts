@@ -1,5 +1,6 @@
 import type { Page } from "@playwright/test";
 import { expect, type Rpc, test } from "./fixtures.ts";
+import { addCode, closeWith } from "./records.ts";
 import { testCode } from "./test-codes.ts";
 
 test.describe.configure({ timeout: 120_000 });
@@ -7,7 +8,7 @@ test.describe.configure({ timeout: 120_000 });
 /** A location of its own, so no other run's stock or stocktake shares it. */
 async function newLocation(rpc: Rpc, prefix: string) {
   const code = testCode(prefix, 10);
-  await rpc.upsertReferenceCode({ kind: "location", code, description: `ZZ e2e bay ${code}` });
+  await addCode(rpc, "location", code, `ZZ e2e bay ${code}`);
   return code;
 }
 
@@ -203,8 +204,7 @@ test("transfers stock onto a pallet at another location", async ({ page, rpc }) 
   await page.getByRole("option", { name: new RegExp(to.partNo) }).click();
   await form.getByRole("combobox", { name: "To location" }).click();
   await page.getByRole("option", { name: new RegExp(location) }).click();
-  await form.getByRole("button", { name: "Transfer" }).click();
-  await expect(form).toBeHidden();
+  await closeWith(form, "Transfer");
 
   const pallets = await rpc.listPallets({ partId: to.id });
   expect(pallets.map((p) => [p.locationCode, p.quantity])).toEqual([[location, 8]]);

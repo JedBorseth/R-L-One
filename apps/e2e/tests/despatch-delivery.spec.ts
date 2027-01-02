@@ -1,7 +1,7 @@
 import type { Page } from "@playwright/test";
-import { businessDaysFromToday } from "./dates.ts";
 import { expect, rpcOf, test } from "./fixtures.ts";
 import { newJob } from "./print-helpers.ts";
+import { closeWith, orderItem } from "./records.ts";
 import { restFollows } from "./shipping-helpers.ts";
 
 test.describe.configure({ timeout: 120_000 });
@@ -49,8 +49,7 @@ test("ships over the order quantity up to the over/under allowance, no further",
   await expect(dialog.getByRole("alert")).toContainText("over/under allowance");
 
   await quantity.fill(String(allowed));
-  await dialog.getByRole("button", { name: "Ship and invoice" }).click();
-  await expect(dialog).toBeHidden();
+  await closeWith(dialog, "Ship and invoice");
   const [despatch] = await rpc.listDespatches({ customerCode: code });
   expect(despatch?.totalQuantity).toBe(allowed);
 });
@@ -136,8 +135,7 @@ test("clears many missing proofs at once: scans matched by name, and copies kept
   await expect(dialog.getByLabel(/^BOL number for BOL/)).toHaveValue(String(named));
   await expect(dialog).toContainText("No BOL number in its name. Enter it.");
   await dialog.getByLabel("BOL number for zz-scan.png").fill(String(typed));
-  await dialog.getByRole("button", { name: "Save 2 files" }).click();
-  await expect(dialog).toBeHidden();
+  await closeWith(dialog, "Save 2 files");
 
   const row = (no: number) => page.getByRole("row").filter({ hasText: String(no) });
   await expect(row(named)).toHaveCount(0);
@@ -162,12 +160,10 @@ test("picks lines for one delivery address per shipment, and blind only to a nam
     addressLines: ["9 ZZ Yard"],
     city: "Othertown",
   });
-  const second = await rpc.createOrderFromSpec({
-    specNo,
-    quantity: 500,
+  const second = await orderItem(rpc, specNo, 500, {
     price: 1.5,
-    dueOn: businessDaysFromToday(10),
     customerPo: `PO-${code}-2`,
+    dueIn: 10,
   });
   await rpc.updateSalesOrder({ orderNo: second.order.orderNo, deliveryAddressId: site.id });
   await rpc.bookToStock({ woNo: second.line.worksOrderNo, quantity: 200 });
@@ -205,8 +201,7 @@ test("picks lines for one delivery address per shipment, and blind only to a nam
   await expect(dialog).toContainText("ZZ Site · Othertown");
   await dialog.getByRole("checkbox", { name: /Blind BOL/ }).check();
   await restFollows(dialog, awayRef);
-  await dialog.getByRole("button", { name: "Ship and invoice" }).click();
-  await expect(dialog).toBeHidden();
+  await closeWith(dialog, "Ship and invoice");
   const [despatch] = await rpc.listDespatches({ customerCode: code });
   expect(despatch?.blind).toBe(true);
 });

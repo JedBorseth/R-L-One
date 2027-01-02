@@ -4,20 +4,17 @@ import { expect, type Rpc, test } from "./fixtures.ts";
 import { pickCustomer } from "./pickers.ts";
 import { newJob } from "./print-helpers.ts";
 import { newCustomer, newQuote, openQuote, sendButton } from "./quotes-helpers.ts";
+import { closeWith, orderItem, priceAndApprove } from "./records.ts";
 
 test.setTimeout(120_000);
 
 /** An approved item quoted at 500 for 2.00 and 1,000 for 1.50 each. */
 async function approvedItem(rpc: Rpc, customerCode: string) {
   const { specNo } = await rpc.createSpec({ customerCode, description: "ZZ sales carton" });
-  await rpc.setSpecQtyBreaks({
-    specNo,
-    breaks: [
-      { quantity: 500, totalCostPer1000: 1300, priceEach: 2 },
-      { quantity: 1000, totalCostPer1000: 1000, priceEach: 1.5 },
-    ],
-  });
-  await rpc.setSpecStatus({ specNo, status: "approved" });
+  await priceAndApprove(rpc, specNo, [
+    { quantity: 500, totalCostPer1000: 1300, priceEach: 2 },
+    { quantity: 1000, totalCostPer1000: 1000, priceEach: 1.5 },
+  ]);
   return specNo;
 }
 
@@ -44,11 +41,9 @@ test("two people editing a customer and a contact keep each other's changes", as
   await other.getByRole("button", { name: "Edit", exact: true }).click();
   await theirs.getByLabel("Credit status").click();
   await other.getByRole("option", { name: "On stop" }).click();
-  await theirs.getByRole("button", { name: "Save" }).click();
-  await expect(theirs).toBeHidden();
+  await closeWith(theirs, "Save");
   await sheet.getByLabel("Phone").fill("555-0142");
-  await sheet.getByRole("button", { name: "Save" }).click();
-  await expect(sheet).toBeHidden();
+  await closeWith(sheet, "Save");
   await expect
     .poll(() => rpc.getCustomer({ code }))
     .toMatchObject({ creditStatus: "on_stop", phone: "555-0142" });
@@ -63,11 +58,9 @@ test("two people editing a customer and a contact keep each other's changes", as
   const mine = await edit(page);
   const hers = await edit(other);
   await hers.getByLabel("Email").fill("zz.shared@example.com");
-  await hers.getByRole("button", { name: "Save" }).click();
-  await expect(hers).toBeHidden();
+  await closeWith(hers, "Save");
   await mine.getByLabel("Mobile").fill("555-0188");
-  await mine.getByRole("button", { name: "Save" }).click();
-  await expect(mine).toBeHidden();
+  await closeWith(mine, "Save");
   const contacts = await rpc.listContacts({ customerCode: code });
   expect(contacts.find((c) => c.id === contact.id)).toMatchObject({
     email: "zz.shared@example.com",
@@ -92,8 +85,7 @@ test("a call-off schedule someone else has saved is not wiped, and ends with its
   await theirs.getByLabel("Due date, call-off 1").fill(businessDaysFromToday(20));
   await theirs.getByLabel("Quantity, call-off 1").fill("600");
   await theirs.getByLabel("Reference, call-off 1").fill("ZZREL-1");
-  await theirs.getByRole("button", { name: "Save schedule" }).click();
-  await expect(theirs).toBeHidden();
+  await closeWith(theirs, "Save schedule");
 
   await mine.getByLabel("Due date, call-off 1").fill(businessDaysFromToday(40));
   await mine.getByLabel("Quantity, call-off 1").fill("300");
@@ -116,7 +108,7 @@ test("a customer's quantities are read as they wrote them, or not at all", async
 }) => {
   const { code } = await newCustomer(rpc);
   const specNo = await approvedItem(rpc, code);
-  await rpc.createOrderFromSpec({ specNo, quantity: 1000, dueOn: businessDaysFromToday(15) });
+  await orderItem(rpc, specNo, 1000, { dueIn: 15 });
   await page.goto(`/customers/${code}?tab=details`);
   const panel = page
     .locator("section")
@@ -142,8 +134,7 @@ test("a customer's quantities are read as they wrote them, or not at all", async
     await quote.getByLabel("What is it?").fill("ZZ tray");
     await expect(quote.getByRole("button", { name: "Send quote request" })).toBeDisabled();
     await quantities.fill("2,500");
-    await quote.getByRole("button", { name: "Send quote request" }).click();
-    await expect(quote).toBeHidden();
+    await closeWith(quote, "Send quote request");
 
     await view.getByRole("button", { name: "Order again" }).click();
     const order = view.getByRole("form", { name: "Order again" });

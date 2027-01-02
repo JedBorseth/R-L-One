@@ -1,5 +1,6 @@
 import { pageAs, STAFF_STATE, signIn } from "./auth.ts";
 import { expect, SIGNED_OUT, test } from "./fixtures.ts";
+import { closeWith } from "./records.ts";
 
 test.use({ storageState: SIGNED_OUT });
 
@@ -30,8 +31,7 @@ test.describe("an admin", () => {
     const dialog = page.getByRole("dialog");
     await dialog.getByLabel("Read-only").check();
     await expect(dialog.getByTestId("granted-permissions")).toContainText("View customers and CRM");
-    await dialog.getByRole("button", { name: "Save roles" }).click();
-    await expect(dialog).toBeHidden();
+    await closeWith(dialog, "Save roles");
     const row = page.getByRole("row").filter({ hasText: email });
     await expect(row.getByText("Read-only")).toBeVisible();
 
@@ -68,8 +68,7 @@ test.describe("an admin", () => {
     }).toPass({ timeout: 20_000 });
     await dialog.getByLabel("Email", { exact: true }).fill(email);
     await dialog.getByLabel("Read-only").check();
-    await dialog.getByRole("button", { name: "Save roles" }).click();
-    await expect(dialog).toBeHidden();
+    await closeWith(dialog, "Save roles");
     const row = page.getByRole("row").filter({ hasText: email });
     await expect(row.getByText("Read-only")).toBeVisible();
 
@@ -113,8 +112,7 @@ test.describe("an admin", () => {
     await dialog.getByLabel("Restricted access hours").check();
     await dialog.getByLabel("From").fill(from);
     await dialog.getByLabel("Until").fill(until);
-    await dialog.getByRole("button", { name: "Save preferences" }).click();
-    await expect(dialog).toBeHidden();
+    await closeWith(dialog, "Save preferences");
 
     // Outside their hours they can't use RL One, and the backend refuses their calls.
     await workerPage.goto("/customers");
@@ -131,8 +129,7 @@ test.describe("an admin", () => {
     await expect(dialog.getByLabel("Print immediately")).toBeChecked();
     await expect(dialog.getByLabel("From")).toHaveValue(from);
     await dialog.getByLabel("Restricted access hours").uncheck();
-    await dialog.getByRole("button", { name: "Save preferences" }).click();
-    await expect(dialog).toBeHidden();
+    await closeWith(dialog, "Save preferences");
     await workerPage.goto("/customers");
     await expect(workerPage.getByRole("heading", { name: "Customers" })).toBeVisible();
     await worker.close();

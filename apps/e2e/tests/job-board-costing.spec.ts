@@ -1,6 +1,6 @@
-import { businessDaysFromToday } from "./dates.ts";
 import { expect, type Rpc, test } from "./fixtures.ts";
 import { boardName, testCode } from "./print-helpers.ts";
+import { CARTON, orderItem, priceAndApprove } from "./records.ts";
 
 // The job screen loads several RPCs; a cold dev server can take a while.
 test.describe.configure({ timeout: 120_000 });
@@ -39,25 +39,14 @@ test("costs a job's stock with the substitute board issued to it", async ({ page
   const spec = await rpc.createSpec({
     customerCode: code,
     description: "ZZ costing carton",
-    length16ths: 293,
-    width16ths: 200,
-    depth16ths: 168,
+    ...CARTON,
     stockBoardPartId: own.partId,
   });
   // One up, so a box takes a sheet; costed at 0.90 each.
-  await rpc.setSpecQtyBreaks({
-    specNo: spec.specNo,
-    breaks: [{ quantity: 100, totalCostPer1000: 900, priceEach: 1.5 }],
-  });
-  await rpc.setSpecStatus({ specNo: spec.specNo, status: "approved" });
-  const created = await rpc.createOrderFromSpec({
-    specNo: spec.specNo,
-    quantity: 100,
-    price: 1.5,
-    dueOn: businessDaysFromToday(10),
-  });
-  const woNo = created.line.worksOrderNo;
-  if (woNo === null) throw new Error("the order line raised no works order");
+  await priceAndApprove(rpc, spec.specNo, [
+    { quantity: 100, totalCostPer1000: 900, priceEach: 1.5 },
+  ]);
+  const { woNo } = await orderItem(rpc, spec.specNo, 100, { price: 1.5, dueIn: 10 });
   await rpc.issueMaterial({ woNo, palletId: own.palletId, quantity: 50 });
 
   await page.goto(`/production/${woNo}`);

@@ -1,6 +1,7 @@
 import { expect, type Rpc, test } from "./fixtures.ts";
-import { newStyle, testCode } from "./print-helpers.ts";
+import { newStyle } from "./print-helpers.ts";
 import { newQuote, openQuote } from "./quotes-helpers.ts";
+import { customerNamed } from "./records.ts";
 
 async function newItem(
   rpc: Rpc,
@@ -23,8 +24,7 @@ test("finds items within an inch of a size unless told otherwise, closest first"
   page,
   rpc,
 }) => {
-  const code = testCode();
-  await rpc.createCustomer({ code, name: `ZZ Sizes ${code}` });
+  const code = await customerNamed(rpc, "ZZ Sizes");
   // The farthest first, so the newest item isn't what puts the closest on top.
   const far = await newItem(rpc, code, `ZZ far ${code}`, [8, 8, 3]);
   const near = await newItem(rpc, code, `ZZ near ${code}`, [8, 6.75, 3]);
@@ -68,8 +68,7 @@ test("takes decimals or fractions, and shows the style and the board in their ow
   page,
   rpc,
 }) => {
-  const code = testCode();
-  await rpc.createCustomer({ code, name: `ZZ Sizes ${code}` });
+  const code = await customerNamed(rpc, "ZZ Sizes");
   // newStyle names the style and its flute alike.
   const style = await newStyle(rpc, []);
   const flute = style.styleNo;
@@ -111,8 +110,7 @@ test("lists an item's alternate reference, stock and date, and finds quotes not 
   page,
   rpc,
 }) => {
-  const code = testCode();
-  await rpc.createCustomer({ code, name: `ZZ Sizes ${code}` });
+  const code = await customerNamed(rpc, "ZZ Sizes");
   const item = await newItem(rpc, code, `ZZ on file ${code}`, [14, 9, 5], {
     altRef: `ZZ-ALT-${code}`,
   });
@@ -164,8 +162,7 @@ test("narrows to one style, and the quote editor names items of the size being q
   page,
   rpc,
 }) => {
-  const code = testCode();
-  await rpc.createCustomer({ code, name: `ZZ Sizes ${code}` });
+  const code = await customerNamed(rpc, "ZZ Sizes");
   const style = await newStyle(rpc, []);
   // A size of its own, so what earlier runs left behind doesn't match it.
   const side = () => 20 + Math.floor(Math.random() * 480) / 16;
@@ -204,8 +201,7 @@ test("a size no item has leads from the items search to sizes close to it", asyn
   page,
   rpc,
 }) => {
-  const code = testCode();
-  await rpc.createCustomer({ code, name: `ZZ Sizes ${code}` });
+  const code = await customerNamed(rpc, "ZZ Sizes");
   const near = await newItem(rpc, code, `ZZ near ${code}`, [71, 53, 37]);
   await page.goto(`/specs?q=${encodeURIComponent("71 x 53 x 37.0625")}`);
   await page.getByRole("link", { name: "Look for sizes close to it" }).click({ timeout: 30_000 });

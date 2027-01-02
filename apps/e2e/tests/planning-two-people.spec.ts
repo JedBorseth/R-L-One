@@ -2,6 +2,7 @@ import type { Page } from "@playwright/test";
 import { addDays, businessDaysFromToday, shownDate as shown } from "./dates.ts";
 import { expect, type Rpc, test } from "./fixtures.ts";
 import { createTestMachine, newJob, testCode } from "./print-helpers.ts";
+import { addCode } from "./records.ts";
 
 /**
  * Planning while somebody else works in the app: what comes in while a form is open is shown and
@@ -18,11 +19,7 @@ const stepOf = async (rpc: Rpc, woNo: number) => (await rpc.getWorksOrder({ woNo
 /** Two machines for the same work, with setups of their own. */
 async function twoMachines(rpc: Rpc) {
   const operationCode = testCode();
-  await rpc.upsertReferenceCode({
-    kind: "operation_code",
-    code: operationCode,
-    description: `ZZ Printing ${operationCode}`,
-  });
+  await addCode(rpc, "operation_code", operationCode, `ZZ Printing ${operationCode}`);
   const down = await createTestMachine(rpc, {
     description: "ZZ press that is down",
     operationCode,

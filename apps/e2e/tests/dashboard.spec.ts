@@ -2,7 +2,7 @@ import type { Page } from "@playwright/test";
 import { businessDaysFromToday } from "./dates.ts";
 import { expect, type Rpc, test } from "./fixtures.ts";
 import { pickCustomer } from "./pickers.ts";
-import { testCode } from "./test-codes.ts";
+import { CARTON, customerNamed, orderItem, priceAndApprove } from "./records.ts";
 
 /**
  * Open the dashboard and wait until its data has loaded. The panels render only in the
@@ -53,23 +53,14 @@ test("switches between light and dark", async ({ page }) => {
 
 /** An order taken today for a ZZ customer, due three days ago, with its works order. */
 async function lateOrderToday(rpc: Rpc) {
-  const code = testCode();
-  await rpc.createCustomer({ code, name: `ZZ Dashboard ${code}` });
+  const code = await customerNamed(rpc, "ZZ Dashboard");
   const spec = await rpc.createSpec({
     customerCode: code,
     description: "ZZ dashboard carton",
-    length16ths: 293,
-    width16ths: 200,
-    depth16ths: 168,
+    ...CARTON,
   });
-  await rpc.setSpecQtyBreaks({ specNo: spec.specNo, breaks: [{ quantity: 100, priceEach: 1.5 }] });
-  await rpc.setSpecStatus({ specNo: spec.specNo, status: "approved" });
-  const created = await rpc.createOrderFromSpec({
-    specNo: spec.specNo,
-    quantity: 100,
-    price: 1.5,
-    dueOn: businessDaysFromToday(-3),
-  });
+  await priceAndApprove(rpc, spec.specNo, [{ quantity: 100, priceEach: 1.5 }]);
+  const created = await orderItem(rpc, spec.specNo, 100, { price: 1.5, dueIn: -3 });
   return { code, orderNo: created.order.orderNo, woNo: created.line.worksOrderNo };
 }
 

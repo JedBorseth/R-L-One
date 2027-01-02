@@ -3,6 +3,7 @@ import { type Role, signIn } from "./auth.ts";
 import { businessDaysFromToday } from "./dates.ts";
 import { expect, type Rpc, rpcOf, test } from "./fixtures.ts";
 import { testCode } from "./quotes-helpers.ts";
+import { CARTON, customerNamed, orderItem, priceAndApprove } from "./records.ts";
 
 /**
  * The dashboard's Orders by stage and Supplier on-time panels, and a supplier's own on-time
@@ -52,23 +53,14 @@ test("Orders by stage writes out every stage and opens the list behind it", asyn
   rpc,
 }) => {
   // An open order with nothing in stock or started.
-  const customer = testCode();
-  await rpc.createCustomer({ code: customer, name: `ZZ Stages ${customer}` });
+  const customer = await customerNamed(rpc, "ZZ Stages");
   const spec = await rpc.createSpec({
     customerCode: customer,
     description: "ZZ stages carton",
-    length16ths: 293,
-    width16ths: 200,
-    depth16ths: 168,
+    ...CARTON,
   });
-  await rpc.setSpecQtyBreaks({ specNo: spec.specNo, breaks: [{ quantity: 100, priceEach: 1.5 }] });
-  await rpc.setSpecStatus({ specNo: spec.specNo, status: "approved" });
-  await rpc.createOrderFromSpec({
-    specNo: spec.specNo,
-    quantity: 100,
-    price: 1.5,
-    dueOn: businessDaysFromToday(10),
-  });
+  await priceAndApprove(rpc, spec.specNo, [{ quantity: 100, priceEach: 1.5 }]);
+  await orderItem(rpc, spec.specNo, 100, { price: 1.5, dueIn: 10 });
 
   const page = await someone(browser, "production", "production", "production");
   try {

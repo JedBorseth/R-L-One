@@ -1,5 +1,6 @@
 import { expect, type Rpc, test } from "./fixtures.ts";
 import { testCode } from "./print-helpers.ts";
+import { closeWith } from "./records.ts";
 import { delivery, testDate } from "./transport-helpers.ts";
 
 test.describe.configure({ timeout: 180_000 });
@@ -58,8 +59,7 @@ test("a customer switched on is emailed our driver's proof of delivery, by itsel
     await page.getByRole("button", { name: "Edit" }).click();
     const sheet = page.getByRole("dialog", { name: new RegExp(`Edit ${short.name}`) });
     await sheet.getByLabel("Email proof of delivery").check();
-    await sheet.getByRole("button", { name: "Save" }).click();
-    await expect(sheet).toBeHidden();
+    await closeWith(sheet, "Save");
     await expect(details).toContainText("Emailed when our driver delivers");
 
     // Short at the door: not emailed by itself.

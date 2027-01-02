@@ -5,6 +5,7 @@ import { businessDaysFromToday, shownDate } from "./dates.ts";
 import { expect, type Rpc, test } from "./fixtures.ts";
 import { between, downloadPdf } from "./pdf-text.ts";
 import { testCode } from "./quotes-helpers.ts";
+import { closeWith, orderItem, priceAndApprove } from "./records.ts";
 
 /**
  * Purchasing parity with OrderlineBOX: back-to-back orders and POs delivered to the customer's
@@ -51,15 +52,9 @@ async function boughtInItem(rpc: Rpc) {
     boughtIn: true,
     boughtInType: "receive_to_stock",
   });
-  await rpc.setSpecQtyBreaks({ specNo: spec.specNo, breaks: [{ quantity: 100, priceEach: 2 }] });
-  await rpc.setSpecStatus({ specNo: spec.specNo, status: "approved" });
+  await priceAndApprove(rpc, spec.specNo, [{ quantity: 100, priceEach: 2 }]);
   // The finished part is made with the spec's first order.
-  await rpc.createOrderFromSpec({
-    specNo: spec.specNo,
-    quantity: 100,
-    price: 2,
-    dueOn: businessDaysFromToday(15),
-  });
+  await orderItem(rpc, spec.specNo, 100, { price: 2, dueIn: 15 });
   return { customer, spec };
 }
 
@@ -115,8 +110,7 @@ test("enters a back-to-back order and its PO together, then sees it on the colle
   await dialog.getByLabel("Supplier part reference, line 1").fill("ZZ-MAILER-9");
   // Keyed after the event: the day the order was placed.
   await dialog.getByLabel("Order date").fill("2026-11-02");
-  await dialog.getByRole("button", { name: "Enter order and PO" }).click();
-  await expect(dialog).toBeHidden();
+  await closeWith(dialog, "Enter order and PO");
 
   // The PO opens: back-to-back, for the sales order, with the supplier's reference.
   await expect(page.getByRole("heading", { name: /^PO \d+/ })).toBeVisible();
@@ -170,8 +164,7 @@ test("enters a back-to-back order the supplier delivers to the customer, and the
   await dialog.getByLabel("Selling price, line 1").fill("2");
   await dialog.getByLabel("Customer due date, line 1").fill(businessDaysFromToday(20));
   await dialog.getByLabel("Supplier price, line 1").fill("0.8");
-  await dialog.getByRole("button", { name: "Enter order and PO" }).click();
-  await expect(dialog).toBeHidden();
+  await closeWith(dialog, "Enter order and PO");
 
   // The PO opens with the address it delivers to.
   await expect(page.getByRole("heading", { name: /^PO \d+/ })).toBeVisible();
@@ -188,8 +181,7 @@ test("enters a back-to-back order the supplier delivers to the customer, and the
     await page.getByRole("button", { name: "Edit", exact: true }).click();
     await edit.getByRole("combobox", { name: "Deliver to" }).click();
     await page.getByRole("option", { name: choice }).click();
-    await edit.getByRole("button", { name: "Save" }).click();
-    await expect(edit).toBeHidden();
+    await closeWith(edit, "Save");
   };
   await deliverTo("Our works");
   await expect(page.getByTestId("po-delivery-address")).toHaveCount(0);
@@ -197,8 +189,7 @@ test("enters a back-to-back order the supplier delivers to the customer, and the
   await edit.getByRole("combobox", { name: "Deliver to" }).click();
   await page.getByRole("option", { name: "Customer's delivery address" }).click();
   await expect(edit).toContainText(`wherever order ${po.salesOrderNo} goes`);
-  await edit.getByRole("button", { name: "Save" }).click();
-  await expect(edit).toBeHidden();
+  await closeWith(edit, "Save");
   await expect(page.getByTestId("po-delivery-address")).toContainText("ZZ Site");
 
   // The printed PO gives the supplier the address in full.
@@ -305,8 +296,7 @@ test("receives against a complete line once confirmed, and delivers a PO with no
   const edit = page.getByRole("dialog", { name: `Edit PO ${po.poNo}` });
   await edit.getByRole("combobox", { name: "Deliver to" }).click();
   await page.getByRole("option", { name: /^No address/ }).click();
-  await edit.getByRole("button", { name: "Save" }).click();
-  await expect(edit).toBeHidden();
+  await closeWith(edit, "Save");
   await expect(page.getByText("No address (arranged with the supplier)")).toBeVisible();
 });
 

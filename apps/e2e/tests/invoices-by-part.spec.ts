@@ -1,5 +1,6 @@
 import { expect, test } from "./fixtures.ts";
 import { testCode } from "./print-helpers.ts";
+import { customerNamed } from "./records.ts";
 
 test.describe.configure({ timeout: 120_000 });
 
@@ -8,8 +9,7 @@ test.describe.configure({ timeout: 120_000 });
  * by part. Every record is a made-up ZZ one.
  */
 test("a part's Invoices button lists the invoices with a line for it", async ({ page, rpc }) => {
-  const code = testCode();
-  await rpc.createCustomer({ code, name: `ZZ Part Buyer ${code}` });
+  const code = await customerNamed(rpc, "ZZ Part Buyer");
   const partNo = `ZZ-${testCode()}`;
   const part = await rpc.createPart({ kind: "other", partNo, description: "ZZ invoiced shipper" });
   const withPart = await rpc.createManualInvoice({

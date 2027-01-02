@@ -1,6 +1,7 @@
 import type { Locator, Page } from "@playwright/test";
 import { businessDaysFromToday } from "./dates.ts";
 import { expect, type Rpc, test } from "./fixtures.ts";
+import { closeWith } from "./records.ts";
 import { testCode } from "./test-codes.ts";
 
 async function newCustomer(rpc: Rpc) {
@@ -69,8 +70,7 @@ test("moves an item to another customer, then archives and restores it", async (
   await expect(dialog.getByRole("alert")).toHaveText("Choose the customer to move it to.");
   await pickCustomer(page, dialog, "New customer", other.code);
   await dialog.getByLabel("Reason").fill("ZZ account merged");
-  await dialog.getByRole("button", { name: "Move item" }).click();
-  await expect(dialog).toBeHidden();
+  await closeWith(dialog, "Move item");
 
   const header = page.locator("header").filter({ has: page.getByRole("heading", { level: 1 }) });
   await expect(header).toContainText(other.name);
@@ -113,8 +113,7 @@ test("archives old items after a preview and restores one from the archive", asy
   const list = dialog.getByRole("table", { name: "Items to archive" });
   await expect(list.getByRole("row").filter({ hasText: String(first) })).toContainText("Never");
   await expect(list.getByRole("row").filter({ hasText: String(second) })).toBeVisible();
-  await dialog.getByRole("button", { name: "Archive 2 items" }).click();
-  await expect(dialog).toBeHidden();
+  await closeWith(dialog, "Archive 2 items");
   await expect(page.getByText("Archived 2 items")).toBeVisible();
 
   await page.getByRole("textbox", { name: "Search" }).fill(customer.code);

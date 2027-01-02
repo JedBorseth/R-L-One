@@ -1,5 +1,6 @@
 import { expect, type Rpc, test } from "./fixtures.ts";
 import { newCustomer } from "./quotes-helpers.ts";
+import { closeWith } from "./records.ts";
 
 /** Five letters no customer uses yet ("ZZ" and three more), given to `customer`. */
 const claimLetters = async (rpc: Rpc, customer: string) => {
@@ -45,8 +46,7 @@ test("renumbers an item after its customer's letters change", async ({ page, rpc
   await field.fill(`${after.toLowerCase()}1000`);
   await expect(field).toHaveValue(`${after}1000`);
   await dialog.getByLabel("Reason").fill("ZZ letters changed");
-  await dialog.getByRole("button", { name: "Renumber item" }).click();
-  await expect(dialog).toBeHidden();
+  await closeWith(dialog, "Renumber item");
 
   await expect(page).toHaveURL(new RegExp(`/specs/${after}1000$`));
   const header = page.locator("header").filter({ has: page.getByRole("heading", { level: 1 }) });

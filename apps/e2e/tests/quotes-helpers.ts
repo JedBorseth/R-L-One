@@ -5,6 +5,7 @@ import * as path from "node:path";
 import { expect, type Page } from "@playwright/test";
 import { businessToday } from "./dates.ts";
 import type { Rpc } from "./fixtures.ts";
+import { addCode } from "./records.ts";
 import { testCode as newCode } from "./test-codes.ts";
 
 /** Helpers for the quoting browser tests (quotes*.spec.ts). Made-up ZZ data only. */
@@ -20,7 +21,7 @@ export const testCode = (length = 8) => newCode("", length);
 export async function newTaxCode(rpc: Rpc, ratePct = 5) {
   const code = `ZZTX${testCode(8).slice(-6)}`;
   const description = `ZZ tax ${ratePct}%`;
-  await rpc.upsertReferenceCode({ kind: "tax_code", code, description, attributes: { ratePct } });
+  await addCode(rpc, "tax_code", code, description, { ratePct });
   return { code, label: `${code} · ${description}` };
 }
 

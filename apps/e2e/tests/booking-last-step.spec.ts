@@ -1,5 +1,6 @@
 import { expect, test } from "./fixtures.ts";
 import { createTestMachine, newJob } from "./print-helpers.ts";
+import { addCode } from "./records.ts";
 
 // The job screen loads several RPCs; a cold dev server can take a while.
 test.describe.configure({ timeout: 120_000 });
@@ -11,19 +12,16 @@ test("books the last step and its goods into stock in one go, on a two-line pall
   // An order for 1,000 whose spec puts 250 on a pallet, on one machine.
   const { code, woNo } = await newJob(rpc);
   const operator = `ZZ Operator ${code}`;
-  await rpc.upsertReferenceCode({
-    kind: "operator",
-    code: `ZZOP${code.slice(-4)}`,
-    description: operator,
-  });
+  await addCode(rpc, "operator", `ZZOP${code.slice(-4)}`, operator);
   // Two warehouses, so the one chosen is not the default (the first warehouse there is
   // becomes the default, and a pallet in the default one is saved with none).
   for (const suffix of ["A", "B"]) {
-    await rpc.upsertReferenceCode({
-      kind: "warehouse",
-      code: `ZZW${code.slice(-4)}${suffix}`,
-      description: `ZZ Warehouse ${code} ${suffix}`,
-    });
+    await addCode(
+      rpc,
+      "warehouse",
+      `ZZW${code.slice(-4)}${suffix}`,
+      `ZZ Warehouse ${code} ${suffix}`,
+    );
   }
   const warehouseCode = `ZZW${code.slice(-4)}B`;
   const warehouse = `ZZ Warehouse ${code} B`;
@@ -95,11 +93,7 @@ test("books the steps run together with the last one in the same go", async ({ p
   const second = await createTestMachine(rpc, { description: "ZZ in-line gluer" });
   await rpc.addJobOperation({ woNo, seq: 20, machineCode: second });
   const operator = `ZZ Operator ${code}`;
-  await rpc.upsertReferenceCode({
-    kind: "operator",
-    code: `ZZOP${code.slice(-4)}`,
-    description: operator,
-  });
+  await addCode(rpc, "operator", `ZZOP${code.slice(-4)}`, operator);
   await page.goto(`/production/${woNo}`);
   await page.getByRole("button", { name: "Book production" }).first().click({ timeout: 30_000 });
   const book = page.getByRole("dialog", { name: "Book production" });

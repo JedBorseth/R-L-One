@@ -1,4 +1,5 @@
 import { expect, test } from "./fixtures.ts";
+import { closeWith } from "./records.ts";
 
 test("raises a document series after confirming, and never lowers one", async ({ page }) => {
   await page.goto("/setup/sequences");
@@ -26,8 +27,7 @@ test("raises a document series after confirming, and never lowers one", async ({
   await expect(dialog.getByLabel("New next number")).toBeVisible();
   await dialog.getByLabel("New next number").fill(String(next));
   await dialog.getByRole("button", { name: "Continue" }).click();
-  await dialog.getByRole("button", { name: `Raise to ${next}` }).click();
-  await expect(dialog).toBeHidden();
+  await closeWith(dialog, `Raise to ${next}`);
   await expect
     .poll(async () => Number(await row.locator("td").nth(1).textContent()))
     .toBeGreaterThanOrEqual(next);

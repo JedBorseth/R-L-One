@@ -1,8 +1,8 @@
 import { readFile } from "node:fs/promises";
-import { businessDaysFromToday } from "./dates.ts";
 import { expect, type Rpc, test } from "./fixtures.ts";
 import { cellUnder } from "./long-table.ts";
 import { testCode } from "./quotes-helpers.ts";
+import { CARTON, customerNamed, orderItem, priceAndApprove } from "./records.ts";
 
 /**
  * Board stock (OrderlineBOX `PCKm007` with the minimum stock rule): stock sheet sizes on their
@@ -91,24 +91,15 @@ test("a job that needs more stock sheets than there are is on the list to buy, a
   const { grade, mill, partId } = await sheetBelowMinimum(rpc);
   // No minimum: only the job's need can put it on the list.
   await rpc.updatePart({ id: partId, minStock: 0 });
-  const customer = testCode();
-  await rpc.createCustomer({ code: customer, name: `ZZ Sheets ${customer}` });
+  const customer = await customerNamed(rpc, "ZZ Sheets");
   const spec = await rpc.createSpec({
     customerCode: customer,
     description: "ZZ stock sheet carton",
-    length16ths: 293,
-    width16ths: 200,
-    depth16ths: 168,
+    ...CARTON,
     stockBoardPartId: partId,
   });
-  await rpc.setSpecQtyBreaks({ specNo: spec.specNo, breaks: [{ quantity: 200, priceEach: 1.5 }] });
-  await rpc.setSpecStatus({ specNo: spec.specNo, status: "approved" });
-  const { line } = await rpc.createOrderFromSpec({
-    specNo: spec.specNo,
-    quantity: 200,
-    price: 1.5,
-    dueOn: businessDaysFromToday(10),
-  });
+  await priceAndApprove(rpc, spec.specNo, [{ quantity: 200, priceEach: 1.5 }]);
+  const { line } = await orderItem(rpc, spec.specNo, 200, { price: 1.5, dueIn: 10 });
 
   // 30 on hand, 200 needed: what Board to order's own list of board says too.
   const [reported] = await rpc.materialStockList({ kind: "board", search: grade });

@@ -1,7 +1,7 @@
 import type { Page } from "@playwright/test";
 import { openCommandMenu } from "./command-menu.ts";
 import { expect, test } from "./fixtures.ts";
-import { testCode } from "./print-helpers.ts";
+import { customerNamed } from "./records.ts";
 
 /**
  * A tab left open across a deploy (docs/ci.md, "What browsers download after a deploy"): the
@@ -75,8 +75,7 @@ test("a form the old build no longer has reloads the page once, then says so", a
 });
 
 test("typed work stays when a form over it is missing", async ({ page, rpc }) => {
-  const code = testCode();
-  await rpc.createCustomer({ code, name: `ZZ Stale ${code}` });
+  const code = await customerNamed(rpc, "ZZ Stale");
   await page.goto(`/orders/new?customer=${code}`);
   const instructions = page.getByLabel("Special instructions");
   await expect(instructions).toBeVisible();

@@ -1,17 +1,14 @@
 import { pageAs } from "./auth.ts";
 import { expect, type Rpc, test } from "./fixtures.ts";
-import { testCode } from "./test-codes.ts";
+import { CARTON, customerNamed } from "./records.ts";
 
 /** An admin sets up a ZZ customer with a priced spec and a charge. */
 async function pricedSpec(rpc: Rpc) {
-  const code = testCode();
-  await rpc.createCustomer({ code, name: `ZZ Access ${code}` });
+  const code = await customerNamed(rpc, "ZZ Access");
   const spec = await rpc.createSpec({
     customerCode: code,
     description: `ZZ access item ${code}`,
-    length16ths: 293,
-    width16ths: 200,
-    depth16ths: 168,
+    ...CARTON,
   });
   await rpc.setSpecQtyBreaks({
     specNo: spec.specNo,

@@ -1,6 +1,7 @@
 import { addDays, nextMonday, shownDate } from "./dates.ts";
 import { expect, test } from "./fixtures.ts";
 import { createTestMachine } from "./print-helpers.ts";
+import { closeWith } from "./records.ts";
 
 const tuesday = addDays(nextMonday(), 1);
 const wednesday = addDays(tuesday, 1);
@@ -52,8 +53,7 @@ test("the trips board's day moves on at midnight, and not under a plan", async (
   // The page is hidden from roles while the dialog is open, so by its label.
   await expect(day).toHaveValue(shownDate(wednesday));
   expect(replanned.filter((body) => body.includes(wednesday))).toEqual([]);
-  await plan.getByRole("button", { name: "Cancel" }).click();
-  await expect(plan).toBeHidden();
+  await closeWith(plan, "Cancel");
   await expect(page.getByRole("button", { name: "Today", exact: true })).toHaveCount(0);
 });
 

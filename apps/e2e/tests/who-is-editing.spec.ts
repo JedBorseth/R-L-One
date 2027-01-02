@@ -2,6 +2,7 @@ import type { Page } from "@playwright/test";
 import { pageAs } from "./auth.ts";
 import { expect, test } from "./fixtures.ts";
 import { newCustomer } from "./quotes-helpers.ts";
+import { closeWith } from "./records.ts";
 
 test.describe.configure({ timeout: 120_000 });
 
@@ -42,8 +43,7 @@ test("shows who else is editing a record until they stop", async ({ page, browse
   await ours.getByLabel("City").fill("Zedville");
   await expect(label(sales)).toContainText("is editing…", HEARD);
 
-  await theirs.getByRole("button", { name: "Save" }).click();
-  await expect(theirs).toBeHidden();
+  await closeWith(theirs, "Save");
   await expect(label(page)).toHaveCount(0, HEARD);
 
   // Leaving the site altogether with a change unsaved ends it as well.

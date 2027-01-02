@@ -1,5 +1,6 @@
 import { readFile } from "node:fs/promises";
 import { expect, test } from "./fixtures.ts";
+import { closeWith } from "./records.ts";
 import { testCode } from "./test-codes.ts";
 
 const pdf = Buffer.from("%PDF-1.4\n% ZZ test drawing\n");
@@ -71,16 +72,14 @@ test("uploads, opens, downloads, renames and deletes files on a record", async (
   const form = page.getByRole("dialog", { name: "Rename or add a note" });
   await form.getByLabel("Name").fill("ZZ dieline rev B.pdf");
   await form.getByLabel("Note").fill("Approved by the customer");
-  await form.getByRole("button", { name: "Save" }).click();
-  await expect(form).toBeHidden();
+  await closeWith(form, "Save");
   const renamed = files.getByRole("listitem").filter({ hasText: "ZZ dieline rev B.pdf" });
   await expect(renamed).toContainText("Approved by the customer");
 
   // Delete asks first.
   await panel.getByRole("button", { name: "Delete ZZ dieline rev B.pdf" }).click();
   const confirm = page.getByRole("alertdialog", { name: "Delete ZZ dieline rev B.pdf?" });
-  await confirm.getByRole("button", { name: "Delete file" }).click();
-  await expect(confirm).toBeHidden();
+  await closeWith(confirm, "Delete file");
   await expect(files.getByRole("listitem")).toHaveCount(2);
   await expect(renamed).toHaveCount(0);
 

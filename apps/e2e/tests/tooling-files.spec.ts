@@ -1,6 +1,7 @@
 import type { Page } from "@playwright/test";
 import { expect, test } from "./fixtures.ts";
 import { testCode } from "./quotes-helpers.ts";
+import { CARTON, closeWith, customerNamed } from "./records.ts";
 
 /**
  * Die types on Setup (Trello card 88), and the files and items of a die (Trello card
@@ -33,8 +34,7 @@ test('die types: the die form offers 66" Rotary and Pioneer, and a type added, r
   await page.getByRole("button", { name: "New die type" }).click();
   const create = page.getByRole("dialog", { name: "New die type" });
   await create.getByLabel("Name").fill(name);
-  await create.getByRole("button", { name: "Add die type" }).click();
-  await expect(create).toBeHidden();
+  await closeWith(create, "Add die type");
   const row = page.getByRole("row").filter({ hasText: name });
   await expect(row).toContainText("Active");
 
@@ -52,8 +52,7 @@ test('die types: the die form offers 66" Rotary and Pioneer, and a type added, r
   await row.getByRole("button", { name: `Rename ${name}` }).click();
   const rename = page.getByRole("dialog", { name: `Rename ${name}` });
   await rename.getByLabel("Name").fill(renamed);
-  await rename.getByRole("button", { name: "Save" }).click();
-  await expect(rename).toBeHidden();
+  await closeWith(rename, "Save");
   const renamedRow = page.getByRole("row").filter({ hasText: renamed });
   await expect(renamedRow).toBeVisible();
 
@@ -99,14 +98,11 @@ test("a die keeps its CAD and PDF files, links to an item, and the item shows it
     dieType: "pioneer",
     location: "ZZ Shelf 2 C",
   });
-  const code = testCode();
-  await rpc.createCustomer({ code, name: `ZZ Die Files ${code}` });
+  const code = await customerNamed(rpc, "ZZ Die Files");
   const spec = await rpc.createSpec({
     customerCode: code,
     description: "ZZ die files carton",
-    length16ths: 293,
-    width16ths: 200,
-    depth16ths: 168,
+    ...CARTON,
   });
 
   try {

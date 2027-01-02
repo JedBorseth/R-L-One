@@ -1,8 +1,8 @@
-import { businessDaysFromToday } from "./dates.ts";
 import { expect, type Rpc, test } from "./fixtures.ts";
 import { chooseInvoiceCustomer, openManualInvoice } from "./invoice-helpers.ts";
 import { testCode } from "./print-helpers.ts";
 import { newTaxCode } from "./quotes-helpers.ts";
+import { closeWith, orderItem, priceAndApprove } from "./records.ts";
 
 test.setTimeout(90_000);
 
@@ -18,14 +18,11 @@ async function newOrder(rpc: Rpc) {
     taxCode,
   });
   const spec = await rpc.createSpec({ customerCode: code, description: "ZZ shipper" });
-  await rpc.setSpecQtyBreaks({ specNo: spec.specNo, breaks: [{ quantity: 1000, priceEach: 2 }] });
-  await rpc.setSpecStatus({ specNo: spec.specNo, status: "approved" });
-  const created = await rpc.createOrderFromSpec({
-    specNo: spec.specNo,
-    quantity: 1000,
+  await priceAndApprove(rpc, spec.specNo, [{ quantity: 1000, priceEach: 2 }]);
+  const created = await orderItem(rpc, spec.specNo, 1000, {
     price: 2,
-    dueOn: businessDaysFromToday(15),
     customerPo: `ZZPO-${code}`,
+    dueIn: 15,
   });
   return { code, orderNo: created.order.orderNo };
 }
@@ -40,8 +37,7 @@ test("a deposit is raised on an order, sent, and credited when the order is canc
   const dialog = page.getByRole("dialog", { name: `New deposit on order ${orderNo}` });
   await dialog.getByLabel("Percentage of the order").fill("30");
   await expect(dialog.getByTestId("deposit-amount")).toContainText("$600.00 of $2,000.00");
-  await dialog.getByRole("button", { name: "Raise deposit invoice" }).click();
-  await expect(dialog).toBeHidden();
+  await closeWith(dialog, "Raise deposit invoice");
   await expect(page.getByTestId("deposit-left")).toContainText("600.00");
 
   const { deposits } = await rpc.orderDeposits({ salesOrderNo: orderNo });
@@ -53,8 +49,7 @@ test("a deposit is raised on an order, sent, and credited when the order is canc
   await page.getByRole("button", { name: "Mark sent" }).click();
   const sent = page.getByRole("dialog", { name: `Mark manual invoice ${invoiceNo} sent?` });
   await sent.getByLabel("Sent to").fill("ap@example.com");
-  await sent.getByRole("button", { name: "Mark sent" }).click();
-  await expect(sent).toBeHidden();
+  await closeWith(sent, "Mark sent");
   await expect(page.locator("main")).toContainText("Email to ap@example.com");
 
   // Nothing will ship, so the customer is owed it back.
@@ -95,8 +90,7 @@ test("a new invoice shows the deposit it takes off, and says while that is still
   await expect(dialog.getByRole("note", { name: "Deposit warning" })).toContainText(
     String(deposit.invoiceNo),
   );
-  await dialog.getByRole("button", { name: "Create invoice" }).click();
-  await expect(dialog).toBeHidden();
+  await closeWith(dialog, "Create invoice");
 
   const [final] = await rpc
     .listInvoices({ salesOrderNo: orderNo, limit: 10 })

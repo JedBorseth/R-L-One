@@ -4,6 +4,7 @@ import { openCommandMenu } from "./command-menu.ts";
 import { addDays, businessDaysFromToday, shownDate } from "./dates.ts";
 import { expect, type Rpc, test } from "./fixtures.ts";
 import { newTaxCode, testCode } from "./quotes-helpers.ts";
+import { addCode, closeWith } from "./records.ts";
 
 /**
  * Supplier returns (PCKt001err and report PCKp062), supplier invoice matching (PCKt017), the
@@ -74,8 +75,7 @@ test("returns goods to the supplier from the receipt, and the PO line is expecte
   await dialog.getByLabel("Quantity returned").fill("4");
   await dialog.getByLabel("Reason").fill("ZZ wrong gauge");
   await dialog.getByRole("checkbox", { name: "The supplier sends them again" }).click();
-  await dialog.getByRole("button", { name: "Return goods" }).click();
-  await expect(dialog).toBeHidden();
+  await closeWith(dialog, "Return goods");
 
   const returned = page.getByRole("row").filter({ hasText: "ZZ wrong gauge" });
   await expect(returned).toBeVisible();
@@ -107,8 +107,7 @@ test("returns goods to the supplier from the receipt, and the PO line is expecte
   await returned.getByRole("button", { name: /^Cancel return \d+$/ }).click({ timeout: 30_000 });
   const cancel = page.getByRole("dialog", { name: /^Cancel return \d+\?$/ });
   await cancel.getByLabel("Reason").fill("ZZ wrong receipt");
-  await cancel.getByRole("button", { name: "Cancel return" }).click();
-  await expect(cancel).toBeHidden();
+  await closeWith(cancel, "Cancel return");
   await expect(page.getByRole("row").filter({ hasText: "ZZ wrong receipt" })).toContainText(
     "Cancelled",
   );
@@ -221,8 +220,7 @@ test("allocates a supplier invoice to part of a receipt with a delivery charge, 
   await page.getByRole("button", { name: "Undo posting" }).click();
   const undoDialog = page.getByRole("dialog", { name: `Undo posting invoice ${invoiceNo}?` });
   await undoDialog.getByLabel("Reason").fill("ZZ not in QuickBooks yet");
-  await undoDialog.getByRole("button", { name: "Undo posting" }).click();
-  await expect(undoDialog).toBeHidden();
+  await closeWith(undoDialog, "Undo posting");
   await expect(page.getByText(/ZZ not in QuickBooks yet/)).toBeVisible();
   await expect(page.getByRole("button", { name: /^Clear/ }).first()).toBeVisible();
 
@@ -250,11 +248,8 @@ test("keys a bill to its accounts, corrects it, and posts it with another by due
     paymentTerms: "Net 30",
   });
   const chargeCode = testCode(12);
-  await rpc.upsertReferenceCode({
-    kind: "supplier_charge",
-    code: chargeCode,
-    description: `ZZ freight ${chargeCode}`,
-    attributes: { nominal: "ZZ5400" },
+  await addCode(rpc, "supplier_charge", chargeCode, `ZZ freight ${chargeCode}`, {
+    nominal: "ZZ5400",
   });
 
   // The supplier is found by name.
@@ -295,8 +290,7 @@ test("keys a bill to its accounts, corrects it, and posts it with another by due
   await expect(edit).toBeVisible();
   await edit.getByLabel("Supplier invoice no.").fill(`${invoiceNo}A`);
   await edit.getByLabel("Expense account, line 1").fill("ZZ5100");
-  await edit.getByRole("button", { name: "Save" }).click();
-  await expect(edit).toBeHidden();
+  await closeWith(edit, "Save");
   await expect(page.getByRole("heading", { name: `Supplier invoice ${invoiceNo}A` })).toBeVisible();
 
   // Another bill, due later: only the first is due by the day asked for.
@@ -537,11 +531,8 @@ test("lists a supplier invoice changed since accounting had it, until QuickBooks
 test("puts a charge on a purchase order", async ({ page, rpc }) => {
   const r = await receivedPo(rpc);
   const chargeCode = testCode(12);
-  await rpc.upsertReferenceCode({
-    kind: "supplier_charge",
-    code: chargeCode,
-    description: `ZZ setup ${chargeCode}`,
-    attributes: { nominal: "ZZ5400" },
+  await addCode(rpc, "supplier_charge", chargeCode, `ZZ setup ${chargeCode}`, {
+    nominal: "ZZ5400",
   });
   await page.goto(`/purchasing/${r.poNo}`);
   const dialog = page.getByRole("dialog", { name: `Charges on PO ${r.poNo}` });
@@ -552,8 +543,7 @@ test("puts a charge on a purchase order", async ({ page, rpc }) => {
   await dialog.getByRole("combobox", { name: "Charge type, 1" }).click();
   await page.getByRole("option", { name: `ZZ setup ${chargeCode}` }).click();
   await dialog.getByLabel("Charge value, 1").fill("12.50");
-  await dialog.getByRole("button", { name: "Save charges" }).click();
-  await expect(dialog).toBeHidden();
+  await closeWith(dialog, "Save charges");
   await expect(page.getByTestId("po-charges")).toContainText("$12.50");
   // 25.00 of goods and the charge.
   await expect(page.getByText("$37.50").first()).toBeVisible();

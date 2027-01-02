@@ -2,7 +2,7 @@ import type { Page } from "@playwright/test";
 import { pageAs, signIn } from "./auth.ts";
 import { openCommandMenu } from "./command-menu.ts";
 import { expect, test } from "./fixtures.ts";
-import { testCode } from "./print-helpers.ts";
+import { customerNamed } from "./records.ts";
 
 /** Types `text` into a freshly opened menu and presses Enter on the highlighted `option`. */
 async function runFromMenu(page: Page, text: string, option: string) {
@@ -19,8 +19,7 @@ async function runFromMenu(page: Page, text: string, option: string) {
 }
 
 test("starts an item for the customer whose page is open", async ({ page, rpc }) => {
-  const code = testCode();
-  await rpc.createCustomer({ code, name: `ZZ Actions ${code}` });
+  const code = await customerNamed(rpc, "ZZ Actions");
   await page.goto(`/customers/${code}`);
 
   await runFromMenu(page, "new item", `New item for ${code}`);

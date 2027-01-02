@@ -1,6 +1,6 @@
 import type { Page } from "@playwright/test";
-import { businessDaysFromToday } from "./dates.ts";
 import { expect, type Rpc, test } from "./fixtures.ts";
+import { CARTON, closeWith, orderItem, priceAndApprove } from "./records.ts";
 import { testCode } from "./test-codes.ts";
 
 test.describe.configure({ timeout: 120_000 });
@@ -12,18 +12,10 @@ async function customerWithStock(rpc: Rpc) {
   const spec = await rpc.createSpec({
     customerCode: code,
     description: "ZZ customer site carton",
-    length16ths: 293,
-    width16ths: 200,
-    depth16ths: 168,
+    ...CARTON,
   });
-  await rpc.setSpecQtyBreaks({ specNo: spec.specNo, breaks: [{ quantity: 100, priceEach: 1.5 }] });
-  await rpc.setSpecStatus({ specNo: spec.specNo, status: "approved" });
-  const created = await rpc.createOrderFromSpec({
-    specNo: spec.specNo,
-    quantity: 500,
-    price: 1.5,
-    dueOn: businessDaysFromToday(10),
-  });
+  await priceAndApprove(rpc, spec.specNo, [{ quantity: 100, priceEach: 1.5 }]);
+  const created = await orderItem(rpc, spec.specNo, 500, { price: 1.5, dueIn: 10 });
   const { partId, partNo } = created.line;
   for (const quantity of [10, 20]) {
     await rpc.adjustStock({ partId, quantityDelta: quantity, reasonText: "ZZ e2e opening stock" });
@@ -69,8 +61,7 @@ test("sets up a customer site, moves the customer's stock there and lists it by 
   await page.getByRole("button", { name: "Transfer", exact: true }).click();
   const confirm = page.getByRole("alertdialog", { name: "Transfer stock?" });
   await expect(confirm).toContainText(`25 of ${partNo} from WHSE to ${site}`);
-  await confirm.getByRole("button", { name: "Transfer" }).click();
-  await expect(confirm).toBeHidden();
+  await closeWith(confirm, "Transfer");
 
   const siteRow = page.getByRole("row").filter({ hasText: site });
   await expect(siteRow).toContainText("At customer");

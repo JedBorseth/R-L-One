@@ -3,6 +3,7 @@ import { expect, type Rpc, test } from "./fixtures.ts";
 import { chooseInvoiceCustomer, openManualInvoice } from "./invoice-helpers.ts";
 import { loseFirstAnswer } from "./lost-answer.ts";
 import { newTaxCode, testCode } from "./quotes-helpers.ts";
+import { CARTON, closeWith, priceAndApprove } from "./records.ts";
 
 test.describe.configure({ timeout: 90_000 });
 
@@ -21,15 +22,9 @@ test("an order entered again after a lost connection is one order", async ({ pag
     customerCode: code,
     description: "ZZ once carton",
     priceUnitCode: "EAC",
-    length16ths: 293,
-    width16ths: 200,
-    depth16ths: 168,
+    ...CARTON,
   });
-  await rpc.setSpecQtyBreaks({
-    specNo,
-    breaks: [{ quantity: 500, totalCostPer1000: 1300, priceEach: 2 }],
-  });
-  await rpc.setSpecStatus({ specNo, status: "approved" });
+  await priceAndApprove(rpc, specNo, [{ quantity: 500, totalCostPer1000: 1300, priceEach: 2 }]);
   const calls = await loseFirstAnswer(page, "enterSalesOrder");
 
   await page.goto(`/specs/${specNo}`);
@@ -75,8 +70,7 @@ test("a manual invoice created again after a lost connection is one invoice", as
 
   await fillAndCreate();
   await expect(page.getByText(LOST).first()).toBeVisible();
-  await dialog.getByRole("button", { name: "Create invoice" }).click();
-  await expect(dialog).toBeHidden();
+  await closeWith(dialog, "Create invoice");
   expect(calls()).toBe(2);
   expect(await invoices()).toHaveLength(1);
 

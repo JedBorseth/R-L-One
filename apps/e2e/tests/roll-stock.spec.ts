@@ -1,6 +1,7 @@
 import type { Page } from "@playwright/test";
 import { expect, test } from "./fixtures.ts";
 import { testCode } from "./quotes-helpers.ts";
+import { closeWith } from "./records.ts";
 
 // Wide enough for every column: a narrower list leaves out its reference columns.
 test.use({ viewport: { width: 1920, height: 900 } });
@@ -54,8 +55,7 @@ test("sets up a roll grade, orders a full truck and shows the rolls in stock", a
   await dialog.getByLabel("Width 2 (in)").fill("42");
   await dialog.getByLabel("Width 2 min on hand (rolls)").fill("0");
   await dialog.getByLabel("Width 2 full roll (lb)").fill("2400");
-  await dialog.getByRole("button", { name: "Add grade" }).click();
-  await expect(dialog).toBeHidden();
+  await closeWith(dialog, "Add grade");
   const gradeRow = section(page, "Roll grades").getByRole("row").filter({ hasText: grade });
   await expect(gradeRow).toContainText('36" (min 1, 2,000 lb a roll)');
   await expect(gradeRow).toContainText("Either way");
@@ -67,8 +67,7 @@ test("sets up a roll grade, orders a full truck and shows the rolls in stock", a
   await ruleRow.click();
   const ruleDialog = page.getByRole("dialog", { name: `Roll truck: ${supplierName}` });
   await ruleDialog.getByLabel("Full truck (rolls)").fill("4");
-  await ruleDialog.getByRole("button", { name: "Save" }).click();
-  await expect(ruleDialog).toBeHidden();
+  await closeWith(ruleDialog, "Save");
   await expect(ruleRow).not.toContainText("(default)");
 
   // Roll stock to order: the 36" is a roll short; nothing is used yet, so the truck is shared
@@ -114,6 +113,5 @@ test("sets up a roll grade, orders a full truck and shows the rolls in stock", a
   await expect(use.getByTestId("use-roll-weight")).toHaveText(
     "Takes 44 lb (0.022 t) off the roll.",
   );
-  await use.getByRole("button", { name: "Cancel" }).click();
-  await expect(use).toBeHidden();
+  await closeWith(use, "Cancel");
 });

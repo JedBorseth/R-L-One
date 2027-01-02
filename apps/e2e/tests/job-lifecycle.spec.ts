@@ -1,6 +1,7 @@
 import type { Page } from "@playwright/test";
 import { businessDaysFromToday } from "./dates.ts";
 import { expect, type Rpc, test } from "./fixtures.ts";
+import { addCode, CARTON, closeWith, orderItem, priceAndApprove } from "./records.ts";
 import { testCode } from "./test-codes.ts";
 
 // The job screen loads several RPCs; a cold dev server can take a while.
@@ -33,30 +34,16 @@ async function boardJob(rpc: Rpc) {
   const spec = await rpc.createSpec({
     customerCode: code,
     description: "ZZ lifecycle carton",
-    length16ths: 293,
-    width16ths: 200,
-    depth16ths: 168,
+    ...CARTON,
     stockBoardPartId: sheet.id,
   });
-  await rpc.setSpecQtyBreaks({ specNo: spec.specNo, breaks: [{ quantity: 100, priceEach: 1.5 }] });
-  await rpc.setSpecStatus({ specNo: spec.specNo, status: "approved" });
-  const created = await rpc.createOrderFromSpec({
-    specNo: spec.specNo,
-    quantity: 100,
-    price: 1.5,
-    dueOn: businessDaysFromToday(10),
-  });
-  const woNo = created.line.worksOrderNo;
-  if (woNo === null) throw new Error("the order line raised no works order");
+  await priceAndApprove(rpc, spec.specNo, [{ quantity: 100, priceEach: 1.5 }]);
+  const { woNo } = await orderItem(rpc, spec.specNo, 100, { price: 1.5, dueIn: 10 });
   const machineCode = `ZZ${code.slice(-4)}`;
   await rpc.createMachine({ code: machineCode, description: "ZZ test press" });
   const operation = await rpc.addJobOperation({ woNo, seq: 10, machineCode });
   const operator = `ZZOP${code.slice(-4)}`;
-  await rpc.upsertReferenceCode({
-    kind: "operator",
-    code: operator,
-    description: `ZZ Operator ${code}`,
-  });
+  await addCode(rpc, "operator", operator, `ZZ Operator ${code}`);
   return {
     woNo,
     machineCode,
@@ -91,8 +78,7 @@ test("asks why before completing a job with no board issued, and reopens it", as
   await complete.getByRole("button", { name: "Complete job" }).click();
   await expect(complete.getByRole("alert")).toContainText("Say why the job is complete.");
   await complete.getByRole("textbox", { name: "Why is it complete?" }).fill("ZZ made on job 1");
-  await complete.getByRole("button", { name: "Complete job" }).click();
-  await expect(complete).toBeHidden();
+  await closeWith(complete, "Complete job");
   await expect(heading).toContainText("Complete");
   await expect(page.getByRole("status").filter({ hasText: "ZZ made on job 1" })).toBeVisible();
   await expect(page.getByRole("button", { name: "Issue material" })).toHaveCount(0);
@@ -101,8 +87,7 @@ test("asks why before completing a job with no board issued, and reopens it", as
   await page.getByRole("button", { name: "Reopen job" }).click();
   const reopen = page.getByRole("dialog");
   await expect(reopen).toContainText("It was completed because: “ZZ made on job 1”");
-  await reopen.getByRole("button", { name: "Reopen job" }).click();
-  await expect(reopen).toBeHidden();
+  await closeWith(reopen, "Reopen job");
   await expect(heading).toContainText("Open");
   await expect(page.getByRole("status").filter({ hasText: "ZZ made on job 1" })).toHaveCount(0);
   await rpc.issueMaterial({ woNo, palletId, quantity: 100 });
@@ -125,8 +110,7 @@ test("edits a booking, returns board to stock and edits the job", async ({ page,
   await expect(edit.getByRole("spinbutton", { name: "Good" })).toHaveValue("60");
   await edit.getByRole("spinbutton", { name: "Good" }).fill("50");
   await edit.getByRole("textbox", { name: "Why" }).fill("ZZ miscounted");
-  await edit.getByRole("button", { name: "Save correction" }).click();
-  await expect(edit).toBeHidden();
+  await closeWith(edit, "Save correction");
   const correction = page.getByRole("row").filter({ hasText: "ZZ miscounted" });
   await expect(correction).toContainText("-10");
   // A correction is edited through its booking: one Edit button still.
@@ -138,8 +122,7 @@ test("edits a booking, returns board to stock and edits the job", async ({ page,
   await expect(back.getByRole("heading", { name: "Return to stock" })).toBeVisible();
   await expect(back.getByRole("spinbutton", { name: "Sheets returned" })).toHaveValue("120");
   await back.getByRole("spinbutton", { name: "Sheets returned" }).fill("20");
-  await back.getByRole("button", { name: "Return to stock" }).click();
-  await expect(back).toBeHidden();
+  await closeWith(back, "Return to stock");
   const issues = page.getByRole("table").filter({ hasText: sheetNo });
   await expect(issues).toContainText("-20 returned");
 
@@ -152,8 +135,7 @@ test("edits a booking, returns board to stock and edits the job", async ({ page,
   await job.getByRole("spinbutton", { name: "Quantity" }).fill("120");
   await job.getByLabel("Due").fill(businessDaysFromToday(11));
   await job.getByRole("textbox", { name: "Job notes" }).fill("ZZ run 120 for the customer");
-  await job.getByRole("button", { name: "Save" }).click();
-  await expect(job).toBeHidden();
+  await closeWith(job, "Save");
   // The step not yet complete now plans for 120.
   const step = page
     .getByRole("table", { name: "Job status" })

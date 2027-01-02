@@ -5,6 +5,7 @@ import { expect, type Rpc, test } from "./fixtures.ts";
 import { drawnRow } from "./long-table.ts";
 import { downloadPdf, squashed } from "./pdf-text.ts";
 import { createTestMachine, newJob, stubPrint } from "./print-helpers.ts";
+import { addCode, closeWith } from "./records.ts";
 
 /**
  * Batch production bookings (PCKt033), amending a stock receipt (PCKt003), what-if and arrears
@@ -18,7 +19,7 @@ test.describe.configure({ timeout: 120_000 });
 async function operatorFor(rpc: Rpc, code: string) {
   const operatorCode = `ZZOP${code.slice(-4)}`;
   const operator = `ZZ Operator ${code}`;
-  await rpc.upsertReferenceCode({ kind: "operator", code: operatorCode, description: operator });
+  await addCode(rpc, "operator", operatorCode, operator);
   return { operatorCode, operator };
 }
 
@@ -117,8 +118,7 @@ test("amends a stock receipt, and its pallet with it", async ({ page, rpc }) => 
   const dialog = page.getByRole("dialog");
   await dialog.getByLabel("Quantity it should be").fill("940");
   await dialog.getByLabel("Reason").fill("ZZ recount on the pallet");
-  await dialog.getByRole("button", { name: "Amend receipt" }).click();
-  await expect(dialog).toBeHidden();
+  await closeWith(dialog, "Amend receipt");
   await expect(page.getByText("→ 940")).toBeVisible();
   await expect(page.getByText(/Amends #\d+/)).toBeVisible();
   // Amended, it is put right by amending again, not reversed.
@@ -142,8 +142,7 @@ test("lists a spec's documents and reminds the job sheet of them", async ({ page
   // Only web addresses and file shares are kept.
   await expect(dialog.getByRole("alert")).toContainText("the link must start with");
   await dialog.getByLabel("Link").fill("https://example.com/zz-artwork.pdf");
-  await dialog.getByRole("button", { name: "Add document" }).click();
-  await expect(dialog).toBeHidden();
+  await closeWith(dialog, "Add document");
   await expect(panel.getByRole("link", { name: "ZZ artwork v2" }).first()).toBeVisible();
   await expect(panel.getByRole("cell", { name: "job sheet" }).first()).toBeVisible();
 
@@ -170,8 +169,7 @@ test("keeps a machine's alternates in order with their sheet widths", async ({ p
   await page.getByRole("option", { name: `${alternate} · ZZ alternate slotter` }).click();
   await dialog.getByLabel("Alternate 1 width from").fill("20");
   await dialog.getByLabel("Alternate 1 width to").fill("60 1/2");
-  await dialog.getByRole("button", { name: "Save machine" }).click();
-  await expect(dialog).toBeHidden();
+  await closeWith(dialog, "Save machine");
 
   await row.getByRole("button", { name: `Edit ${machine}` }).click();
   await expect(dialog.getByRole("combobox", { name: "Alternate 1 machine" })).toContainText(
@@ -228,8 +226,7 @@ test("tries a move as a what-if, discards it, then saves it", async ({ page, rpc
   await expect(banner).toContainText("1 move shown, not saved.");
   await expect(card).toBeVisible();
 
-  await banner.getByRole("button", { name: "Discard" }).click();
-  await expect(banner).toBeHidden();
+  await closeWith(banner, "Discard");
   await expect(card).toHaveCount(0);
 
   await page.getByRole("button", { name: "What if" }).click();
@@ -273,8 +270,7 @@ test("moves a job's late step out of arrears", async ({ page, rpc }) => {
     await expect(every).toHaveAttribute("aria-checked", "false", { timeout: 1_000 });
   }).toPass();
   await dialog.getByRole("checkbox", { name: `Tick job ${woNo} step 10` }).click();
-  await dialog.getByRole("button", { name: /^Move 1 to/ }).click();
-  await expect(dialog).toBeHidden();
+  await closeWith(dialog, /^Move 1 to/);
   await expect(page.getByText(/^Moved 1 operation to/)).toBeVisible();
 
   const arrears = await rpc.planArrears({ before: today });

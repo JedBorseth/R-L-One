@@ -3,6 +3,7 @@ import { canSeedSql, sql } from "./db.ts";
 import { expect, type Rpc, rpcOf, test } from "./fixtures.ts";
 import { chooseInvoiceCustomer, openManualInvoice } from "./invoice-helpers.ts";
 import { newTaxCode } from "./quotes-helpers.ts";
+import { closeWith, customerNamed } from "./records.ts";
 import { testCode } from "./test-codes.ts";
 
 // Each test loads a year of invoices on a shared dev stack; allow for a busy server.
@@ -103,23 +104,20 @@ test("issues a batch, then marks it posted to QuickBooks", async ({ page, rpc })
 
   const confirm = page.getByRole("dialog");
   await expect(confirm.getByRole("heading", { name: "Issue 2 documents?" })).toBeVisible();
-  await confirm.getByRole("button", { name: "Issue" }).click();
-  await expect(confirm).toBeHidden();
+  await closeWith(confirm, "Issue");
   for (const no of invoiceNos) await expect(rowOf(page, no)).toContainText("Issued");
   await expect(bar).toBeHidden();
 
   for (const no of invoiceNos) await page.getByLabel(`Select invoice ${no}`).check();
   await bar.getByRole("button", { name: /Mark posted/ }).click();
   await confirm.getByLabel("QuickBooks reference").fill(`ZZ-${code}`);
-  await confirm.getByRole("button", { name: "Mark posted" }).click();
-  await expect(confirm).toBeHidden();
+  await closeWith(confirm, "Mark posted");
   for (const no of invoiceNos) await expect(rowOf(page, no)).toContainText("Posted");
 
   // Posted, but not yet sent to the customers: they can be picked once more, to mark them sent.
   for (const no of invoiceNos) await page.getByLabel(`Select invoice ${no}`).check();
   await bar.getByRole("button", { name: /Mark sent/ }).click();
-  await confirm.getByRole("button", { name: "Mark sent" }).click();
-  await expect(confirm).toBeHidden();
+  await closeWith(confirm, "Mark sent");
 
   // Posted documents have no next step: they can only be printed or emailed again.
   await page.getByLabel(`Select invoice ${invoiceNos[0]}`).check();
@@ -143,10 +141,7 @@ test("the status tabs filter the register", async ({ page, rpc }) => {
 });
 
 test("creates a manual invoice from the register", async ({ page, rpc }) => {
-  const code = testCode();
-  await rpc.createCustomer({
-    code,
-    name: `ZZ Manual Invoice ${code}`,
+  const code = await customerNamed(rpc, "ZZ Manual Invoice", {
     addressLines: ["1 Test Lane"],
     postcode: "Z0Z 0Z0",
   });
@@ -170,8 +165,7 @@ test("creates a manual invoice from the register", async ({ page, rpc }) => {
   // 125 + 2000 / 1000 x 40; the made-up account has no tax code.
   await expect(dialog.getByTestId("manual-invoice-total")).toContainText("205.00");
 
-  await dialog.getByRole("button", { name: "Create invoice" }).click();
-  await expect(dialog).toBeHidden();
+  await closeWith(dialog, "Create invoice");
   const sheet = page.getByRole("dialog");
   await expect(sheet.getByRole("heading", { name: /^Manual invoice \d+/ })).toBeVisible();
   await expect(sheet.getByText("ZZ cutting die")).toBeVisible();
@@ -218,10 +212,7 @@ test("names each tax code on a manual invoice and warns about one with no rate",
      VALUES ('tax_code', $1, '', '{}')`,
     [unrated],
   );
-  const code = testCode();
-  await rpcOf(request).createCustomer({
-    code,
-    name: `ZZ Tax Label ${code}`,
+  const code = await customerNamed(rpcOf(request), "ZZ Tax Label", {
     taxCode: unrated,
     addressLines: ["1 Test Lane"],
     postcode: "Z0Z 0Z0",
@@ -269,8 +260,7 @@ test("voids a pending manual invoice after asking for a reason", async ({ page, 
   await confirm.getByRole("button", { name: "Void manual invoice" }).click();
   await expect(confirm.getByRole("alert")).toContainText("Say why");
   await confirm.getByLabel("Reason").fill("ZZ raised against the wrong account");
-  await confirm.getByRole("button", { name: "Void manual invoice" }).click();
-  await expect(confirm).toBeHidden();
+  await closeWith(confirm, "Void manual invoice");
 
   await expect(sheet.getByText("Void: ZZ raised against the wrong account")).toBeVisible();
   await expect(sheet.getByRole("button", { name: "Void" })).toHaveCount(0);
@@ -325,7 +315,6 @@ test("raises credit notes against an issued invoice, never more than was invoice
   await expect(second.getByLabel("Quantity to credit on line 2")).toHaveValue("1");
   // 600 x 0.55 + 50 tooling.
   await expect(second.getByTestId("credit-total")).toContainText("380.00");
-  await second.getByRole("button", { name: "Raise credit note" }).click();
-  await expect(second).toBeHidden();
+  await closeWith(second, "Raise credit note");
   await expect(page.getByRole("heading", { name: /^Credit note 9\d{5}/ })).toBeVisible();
 });

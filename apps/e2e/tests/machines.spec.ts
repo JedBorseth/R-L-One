@@ -2,6 +2,7 @@ import { expect, test } from "./fixtures.ts";
 import { drawnRow } from "./long-table.ts";
 import { createTestMachine } from "./print-helpers.ts";
 import { testCode } from "./quotes-helpers.ts";
+import { closeWith } from "./records.ts";
 
 // Wide enough for every column: a narrower list leaves out its reference columns.
 test.use({ viewport: { width: 1920, height: 900 } });
@@ -24,8 +25,7 @@ test("adds a machine, changes it and retires it", async ({ page }) => {
   await dialog.getByLabel("Gluer").check();
   await dialog.getByLabel("Planned on").click();
   await page.getByRole("option", { name: "Its own line on the board" }).click();
-  await dialog.getByRole("button", { name: "Add machine" }).click();
-  await expect(dialog).toBeHidden();
+  await closeWith(dialog, "Add machine");
 
   const row = await drawnRow(page, code);
   await expect(row).toContainText("ZZ test gluer");
@@ -41,16 +41,14 @@ test("adds a machine, changes it and retires it", async ({ page }) => {
   await dialog.getByLabel("Width to", { exact: true }).fill("34");
   await dialog.getByLabel("Length from", { exact: true }).fill("35");
   await dialog.getByLabel("Length to", { exact: true }).fill("94 1/2");
-  await dialog.getByRole("button", { name: "Save machine" }).click();
-  await expect(dialog).toBeHidden();
+  await closeWith(dialog, "Save machine");
   await expect(row).toContainText("1,750");
   await expect(row).toContainText("45");
   await expect(row).toContainText('18–34" × 35–94.5"');
 
   await row.getByRole("button", { name: `Edit ${code}` }).click();
   await dialog.getByLabel("Active").uncheck();
-  await dialog.getByRole("button", { name: "Save machine" }).click();
-  await expect(dialog).toBeHidden();
+  await closeWith(dialog, "Save machine");
   await expect(row).toHaveCount(0);
 });
 
@@ -101,8 +99,7 @@ test("asks before a click outside throws away a half-filled machine", async ({ p
 
   // A click on the backdrop asks; discarding closes the dialog.
   await page.mouse.click(5, 5);
-  await discard.getByRole("button", { name: "Discard" }).click();
-  await expect(discard).toBeHidden();
+  await closeWith(discard, "Discard");
   await expect(page.getByRole("dialog")).toHaveCount(0);
 
   // The form's own Cancel button is a deliberate choice: it closes without asking.

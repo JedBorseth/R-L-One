@@ -1,9 +1,9 @@
 import { readFile } from "node:fs/promises";
 import type { Page } from "@playwright/test";
-import { businessDaysFromToday } from "./dates.ts";
 import { expect, type Rpc, test } from "./fixtures.ts";
 import { downloadPdf } from "./pdf-text.ts";
 import { testCode } from "./print-helpers.ts";
+import { addCode, CARTON, orderItem, priceAndApprove } from "./records.ts";
 
 test.describe.configure({ timeout: 120_000 });
 
@@ -21,11 +21,7 @@ async function downloadCsv(page: Page) {
 /** A ZZ "other" part with 8 on two pallets at a location of its own. */
 async function partInBay(rpc: Rpc) {
   const location = testCode("LR", 10);
-  await rpc.upsertReferenceCode({
-    kind: "location",
-    code: location,
-    description: `ZZ e2e bay ${location}`,
-  });
+  await addCode(rpc, "location", location, `ZZ e2e bay ${location}`);
   const partNo = testCode("LSR-", 14);
   const part = await rpc.createPart({
     kind: "other",
@@ -51,18 +47,10 @@ async function customerWithStock(rpc: Rpc) {
   const spec = await rpc.createSpec({
     customerCode: code,
     description: "ZZ customer site carton",
-    length16ths: 293,
-    width16ths: 200,
-    depth16ths: 168,
+    ...CARTON,
   });
-  await rpc.setSpecQtyBreaks({ specNo: spec.specNo, breaks: [{ quantity: 100, priceEach: 1.5 }] });
-  await rpc.setSpecStatus({ specNo: spec.specNo, status: "approved" });
-  const created = await rpc.createOrderFromSpec({
-    specNo: spec.specNo,
-    quantity: 500,
-    price: 1.5,
-    dueOn: businessDaysFromToday(10),
-  });
+  await priceAndApprove(rpc, spec.specNo, [{ quantity: 100, priceEach: 1.5 }]);
+  const created = await orderItem(rpc, spec.specNo, 500, { price: 1.5, dueIn: 10 });
   const { partId, partNo } = created.line;
   for (const quantity of [10, 20]) {
     await rpc.adjustStock({ partId, quantityDelta: quantity, reasonText: "ZZ e2e opening stock" });

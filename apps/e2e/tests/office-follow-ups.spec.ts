@@ -3,6 +3,7 @@ import { businessDaysFromToday, shownDate } from "./dates.ts";
 import { expect, type Rpc, test } from "./fixtures.ts";
 import { downloadPdf } from "./pdf-text.ts";
 import { newJob } from "./print-helpers.ts";
+import { closeWith } from "./records.ts";
 import { restFollows } from "./shipping-helpers.ts";
 import { boughtForOrder } from "./transport-helpers.ts";
 
@@ -58,8 +59,7 @@ test("a BOL's pallets, weight and notes are corrected without cancelling it", as
   await dialog.getByLabel("Pallets", { exact: true }).fill("3");
   await dialog.getByLabel("Gross weight (lb)").fill("642");
   await dialog.getByLabel("Notes on the BOL").fill("ZZ use dock 4");
-  await dialog.getByRole("button", { name: "Save" }).click();
-  await expect(dialog).toBeHidden();
+  await closeWith(dialog, "Save");
   await expect(page.getByText("642 lb")).toBeVisible(SEEN);
   await expect(page.getByText("ZZ use dock 4")).toBeVisible();
   // What was not touched stands, and the BOL is still the same one.
@@ -275,8 +275,7 @@ test("a supplier's new date takes a line off the overdue chase list", async ({ p
   const dialog = page.getByRole("dialog", { name: `Change ETA: PO ${poNo}/1` });
   await dialog.getByLabel("Expected on").fill(later);
   await dialog.getByLabel("Note").fill("ZZ mill down");
-  await dialog.getByRole("button", { name: "Save ETA" }).click();
-  await expect(dialog).toBeHidden();
+  await closeWith(dialog, "Save ETA");
   await expect(page.getByText(/^Nothing to chase/)).toBeVisible(SEEN);
 });
 
@@ -304,8 +303,7 @@ test("a late line with no job gets a next step and an owner on the At risk panel
   await row.getByRole("button", { name: `Next step for ${orderNo}/1` }).click();
   const dialog = page.getByRole("dialog", { name: "Next step" });
   await dialog.getByLabel("Next step").fill("ZZ ask for a firm date");
-  await dialog.getByRole("button", { name: "Save next step" }).click();
-  await expect(dialog).toBeHidden();
+  await closeWith(dialog, "Save next step");
   await expect(row).toContainText("ZZ ask for a firm date", SEEN);
 });
 

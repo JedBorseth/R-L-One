@@ -1,5 +1,6 @@
 import { expect, test } from "./fixtures.ts";
 import { testCode } from "./print-helpers.ts";
+import { addCode, closeWith, customerNamed } from "./records.ts";
 
 test.describe.configure({ timeout: 120_000 });
 
@@ -9,14 +10,8 @@ test.describe.configure({ timeout: 120_000 });
  */
 test("gives a customer a delivery code, and takes it off again", async ({ page, rpc }) => {
   const deliveryCode = testCode("D", 8);
-  await rpc.upsertReferenceCode({
-    kind: "delivery_code",
-    code: deliveryCode,
-    description: "ZZ north run",
-    attributes: { price: 25 },
-  });
-  const code = testCode();
-  await rpc.createCustomer({ code, name: `ZZ Coded Co ${code}` });
+  await addCode(rpc, "delivery_code", deliveryCode, "ZZ north run", { price: 25 });
+  const code = await customerNamed(rpc, "ZZ Coded Co");
 
   await page.goto(`/customers/${code}?tab=details`);
   await expect(page.getByRole("heading", { level: 1, name: `ZZ Coded Co ${code}` })).toBeVisible();
@@ -30,8 +25,7 @@ test("gives a customer a delivery code, and takes it off again", async ({ page, 
   await expect(field).toContainText("None");
   await field.click();
   await page.getByRole("option", { name: `${deliveryCode} · ZZ north run` }).click();
-  await sheet.getByRole("button", { name: "Save" }).click();
-  await expect(sheet).toBeHidden();
+  await closeWith(sheet, "Save");
   await expect(page.getByText(`${deliveryCode} · ZZ north run`)).toBeVisible();
 
   // A code retired on Setup > Codes stays on the account through an unrelated edit.
@@ -40,8 +34,7 @@ test("gives a customer a delivery code, and takes it off again", async ({ page, 
   await page.getByRole("button", { name: "Edit" }).click();
   await expect(field).toContainText(deliveryCode);
   await sheet.getByLabel("Phone").fill("555-0142");
-  await sheet.getByRole("button", { name: "Save" }).click();
-  await expect(sheet).toBeHidden();
+  await closeWith(sheet, "Save");
   await expect(page.getByText("555-0142").first()).toBeVisible();
   await expect(page.getByText(deliveryCode, { exact: true })).toBeVisible();
 
@@ -50,7 +43,6 @@ test("gives a customer a delivery code, and takes it off again", async ({ page, 
   await expect(field).toContainText(deliveryCode);
   await field.click();
   await page.getByRole("option", { name: "None", exact: true }).click();
-  await sheet.getByRole("button", { name: "Save" }).click();
-  await expect(sheet).toBeHidden();
+  await closeWith(sheet, "Save");
   await expect(page.getByText("Delivery code", { exact: true })).toHaveCount(0);
 });

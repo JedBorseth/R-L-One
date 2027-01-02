@@ -3,6 +3,7 @@ import { businessDaysFromToday, businessToday } from "./dates.ts";
 import { drop } from "./drag.ts";
 import { expect, type Rpc, test } from "./fixtures.ts";
 import { createTestMachine } from "./print-helpers.ts";
+import { addCode, CARTON, customerNamed, orderItem, priceAndApprove } from "./records.ts";
 import { testCode } from "./test-codes.ts";
 
 // Wide enough for the whole week and the drawer side by side.
@@ -13,25 +14,14 @@ test.use({ viewport: { width: 1800, height: 1000 } });
  * New jobs start unplanned, in the board's drawer.
  */
 async function newJob(rpc: Rpc, machineCode: string) {
-  const code = testCode();
-  await rpc.createCustomer({ code, name: `ZZ Planning ${code}` });
+  const code = await customerNamed(rpc, "ZZ Planning");
   const spec = await rpc.createSpec({
     customerCode: code,
     description: "ZZ planning carton",
-    length16ths: 293,
-    width16ths: 200,
-    depth16ths: 168,
+    ...CARTON,
   });
-  await rpc.setSpecQtyBreaks({ specNo: spec.specNo, breaks: [{ quantity: 100, priceEach: 1.5 }] });
-  await rpc.setSpecStatus({ specNo: spec.specNo, status: "approved" });
-  const created = await rpc.createOrderFromSpec({
-    specNo: spec.specNo,
-    quantity: 1000,
-    price: 1.5,
-    dueOn: businessDaysFromToday(14),
-  });
-  const woNo = created.line.worksOrderNo;
-  if (woNo === null) throw new Error("the order line raised no works order");
+  await priceAndApprove(rpc, spec.specNo, [{ quantity: 100, priceEach: 1.5 }]);
+  const { woNo } = await orderItem(rpc, spec.specNo, 1000, { price: 1.5, dueIn: 14 });
   await rpc.addJobOperation({ woNo, seq: 10, machineCode });
   return woNo;
 }
@@ -146,11 +136,7 @@ test("crews a machine for the week and copies it to the next", async ({ page, rp
   const machineCode = await newMachine(rpc);
   await newJob(rpc, machineCode);
   const operator = testCode();
-  await rpc.upsertReferenceCode({
-    kind: "operator",
-    code: operator,
-    description: `${operator} Tester`,
-  });
+  await addCode(rpc, "operator", operator, `${operator} Tester`);
 
   const week = nextMonday();
   await page.goto(`/planning?layout=calendar&week=${week}`);

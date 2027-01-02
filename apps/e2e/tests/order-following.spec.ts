@@ -3,6 +3,7 @@ import { type Role, signIn } from "./auth.ts";
 import { businessDaysFromToday } from "./dates.ts";
 import { expect, type Rpc, rpcOf, test } from "./fixtures.ts";
 import { newJob } from "./print-helpers.ts";
+import { addCode, closeWith, orderItem } from "./records.ts";
 import { testCode } from "./test-codes.ts";
 
 /**
@@ -33,7 +34,7 @@ async function someone(browser: Browser, role: Role = "sales", phone = false) {
 /** A made-up rep, with a customer of theirs who has an order and its job. */
 async function repWithOrder(rpc: Rpc) {
   const rep = testCode("R");
-  await rpc.upsertReferenceCode({ kind: "rep", code: rep, description: `ZZ Rep ${rep}` });
+  await addCode(rpc, "rep", rep, `ZZ Rep ${rep}`);
   const job = await newJob(rpc);
   await rpc.updateCustomer({ code: job.code, repCode: rep });
   return { rep, repName: `ZZ Rep ${rep}`, ...job };
@@ -48,8 +49,7 @@ async function linkRep(page: Page, email: string, repName: string) {
   const dialog = page.getByRole("dialog");
   await dialog.getByRole("combobox", { name: "Sales rep" }).click();
   await page.getByRole("option", { name: new RegExp(repName) }).click();
-  await dialog.getByRole("button", { name: "Save preferences" }).click();
-  await expect(dialog).toBeHidden();
+  await closeWith(dialog, "Save preferences");
 }
 
 test("a star on a list follows the order everywhere, and on the dashboard to delivery", async ({
@@ -219,12 +219,7 @@ test("a rep narrows production and shipping to their own customers", async ({
   );
   await auto.click();
   await saved;
-  const { order } = await rpc.createOrderFromSpec({
-    specNo: mine.specNo,
-    quantity: 1000,
-    price: 1.5,
-    dueOn: businessDaysFromToday(20),
-  });
+  const { order } = await orderItem(rpc, mine.specNo, 1000, { price: 1.5, dueIn: 20 });
   const stars = await rpcOf(page.request).listStars();
   expect(stars.orderNos).toContain(order.orderNo);
   await context.close();

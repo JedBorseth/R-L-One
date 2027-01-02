@@ -1,6 +1,7 @@
 import { fillMoment } from "./dates.ts";
 import { expect, test } from "./fixtures.ts";
 import { newJob } from "./print-helpers.ts";
+import { addCode, closeWith } from "./records.ts";
 
 /**
  * A tablet or office computer set to US Pacific time, an hour behind the plant in winter since
@@ -22,11 +23,7 @@ const shown = (at: Date) => {
 test("a device in another time zone shows and takes the plant's times", async ({ page, rpc }) => {
   const { code, woNo, machineCode } = await newJob(rpc);
   const operatorCode = `ZZOP${code.slice(-4)}`;
-  await rpc.upsertReferenceCode({
-    kind: "operator",
-    code: operatorCode,
-    description: `ZZ Operator ${code}`,
-  });
+  await addCode(rpc, "operator", operatorCode, `ZZ Operator ${code}`);
   const job = () => rpc.getWorksOrder({ woNo });
   const step = (await job()).operations[0]!;
   await rpc.startTimer({ machineCode, operationId: step.id, kind: "run", operatorCode });
@@ -49,8 +46,7 @@ test("a device in another time zone shows and takes the plant's times", async ({
   await fillMoment(dialog, "Stopped at", plant(stopped).slice(0, 16));
   // A part of the run, so the step is left open: a run stopped here completes it otherwise.
   await dialog.getByRole("checkbox", { name: "Operation complete" }).click();
-  await dialog.getByRole("button", { name: "Stop and book" }).click();
-  await expect(dialog).toBeHidden();
+  await closeWith(dialog, "Stop and book");
   // Started before the plant's midnight and stopped after it, each day has its own booking.
   const { bookings } = await job();
   const booking = bookings.find((b) => b.goodQty === 40);
@@ -70,8 +66,7 @@ test("a device in another time zone shows and takes the plant's times", async ({
       .click();
     await dialog.getByRole("spinbutton", { name: "Good" }).fill("0");
     await dialog.getByRole("spinbutton", { name: "Run hours" }).fill("0");
-    await dialog.getByRole("button", { name: "Save correction" }).click();
-    await expect(dialog).toBeHidden();
+    await closeWith(dialog, "Save correction");
   }
   await expect(
     page.getByRole("row").filter({ hasText: "Corrected by" }).filter({ hasText: "-40" }),

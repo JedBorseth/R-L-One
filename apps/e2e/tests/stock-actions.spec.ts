@@ -1,6 +1,14 @@
 import type { Page } from "@playwright/test";
 import { businessDaysFromToday } from "./dates.ts";
 import { expect, type Rpc, test } from "./fixtures.ts";
+import {
+  addCode,
+  CARTON,
+  closeWith,
+  customerNamed,
+  orderItem,
+  priceAndApprove,
+} from "./records.ts";
 import { testCode } from "./test-codes.ts";
 
 // Wide enough for every column of the tables: a narrower screen leaves some out to fit.
@@ -40,25 +48,14 @@ async function newPart(rpc: Rpc, onHand = 0) {
 
 /** A ZZ customer's approved spec ordered once, which raises an open job. */
 async function newJob(rpc: Rpc) {
-  const code = testCode();
-  await rpc.createCustomer({ code, name: `ZZ Stock ${code}` });
+  const code = await customerNamed(rpc, "ZZ Stock");
   const spec = await rpc.createSpec({
     customerCode: code,
     description: "ZZ stock allocation carton",
-    length16ths: 293,
-    width16ths: 200,
-    depth16ths: 168,
+    ...CARTON,
   });
-  await rpc.setSpecQtyBreaks({ specNo: spec.specNo, breaks: [{ quantity: 100, priceEach: 1.5 }] });
-  await rpc.setSpecStatus({ specNo: spec.specNo, status: "approved" });
-  const created = await rpc.createOrderFromSpec({
-    specNo: spec.specNo,
-    quantity: 500,
-    price: 1.5,
-    dueOn: businessDaysFromToday(10),
-  });
-  const woNo = created.line.worksOrderNo;
-  if (woNo === null) throw new Error("the order line raised no works order");
+  await priceAndApprove(rpc, spec.specNo, [{ quantity: 100, priceEach: 1.5 }]);
+  const { woNo } = await orderItem(rpc, spec.specNo, 500, { price: 1.5, dueIn: 10 });
   return { woNo, code };
 }
 
@@ -99,8 +96,7 @@ test("adds a stocked item and a board size", async ({ page, rpc }) => {
   await form.getByLabel("Part no.").fill(partNo);
   await form.getByLabel("Description").fill("ZZ e2e strapping");
   await form.getByLabel("Minimum stock").fill("25");
-  await form.getByRole("button", { name: "Add part" }).click();
-  await expect(form).toBeHidden();
+  await closeWith(form, "Add part");
   await expect(page.getByText(`Added ${partNo}`)).toBeVisible();
 
   // The new part opens in its sheet.
@@ -128,8 +124,7 @@ test("adds a stocked item and a board size", async ({ page, rpc }) => {
   await form.getByLabel("Width (in)").fill(inchText(deckle));
   await form.getByLabel("Length (in)").fill(inchText(chop));
   await expect(form.getByLabel("Stock sheet")).toBeChecked();
-  await form.getByRole("button", { name: "Add part" }).click();
-  await expect(form).toBeHidden();
+  await closeWith(form, "Add part");
   await expect(page.getByText(`Added ${boardPartNo}`)).toBeVisible();
   const board = await rpc.listParts({ search: boardPartNo, kind: "board" });
   expect(board.map((p) => [p.deckle16ths, p.isStockBoard])).toEqual([[deckle, true]]);
@@ -147,8 +142,7 @@ test("edits a part's description and stock levels", async ({ page, rpc }) => {
   await form.getByLabel("Unit cost").fill("2.5");
   await form.getByLabel("Minimum stock").fill("40");
   await form.getByLabel("Re-order level").fill("60");
-  await form.getByRole("button", { name: "Save part" }).click();
-  await expect(form).toBeHidden();
+  await closeWith(form, "Save part");
   await expect(page.getByText(`Saved ${partNo}`)).toBeVisible();
 
   await expect(page.getByText("ZZ e2e stocked item, renamed")).toBeVisible();
@@ -171,8 +165,7 @@ test("transfers free stock to another part", async ({ page, rpc }) => {
   await form.getByRole("combobox", { name: "To part" }).click();
   await page.getByPlaceholder("Search part no. or description…").fill(to.partNo);
   await page.getByRole("option", { name: new RegExp(to.partNo) }).click();
-  await form.getByRole("button", { name: "Transfer" }).click();
-  await expect(form).toBeHidden();
+  await closeWith(form, "Transfer");
   await expect(page.getByText(`Transferred 8 from ${from.partNo} to ${to.partNo}`)).toBeVisible();
 
   await expect(detail(page, "Physical")).toHaveText("12");
@@ -195,15 +188,14 @@ test("transfers free stock to another part", async ({ page, rpc }) => {
 test("moves a whole pallet to another location from the part's page", async ({ page, rpc }) => {
   const part = await newPart(rpc, 30);
   const bay = testCode();
-  await rpc.upsertReferenceCode({ kind: "location", code: bay, description: "ZZ e2e bay" });
+  await addCode(rpc, "location", bay, "ZZ e2e bay");
 
   await openPart(page, part.id, part.partNo);
   await page.getByRole("button", { name: `Move pallet ${part.palletId}` }).click();
   const form = page.getByRole("dialog", { name: `Move pallet #${part.palletId}` });
   await expect(form).toContainText("now at WHSE");
   await form.getByPlaceholder("Location code or name").fill(bay);
-  await form.getByRole("button", { name: bay }).click();
-  await expect(form).toBeHidden();
+  await closeWith(form, bay);
   const row = page.getByRole("row").filter({
     has: page.getByRole("button", { name: `Move pallet ${part.palletId}` }),
   });
@@ -227,8 +219,7 @@ test("allocates a pallet to a job and frees it", async ({ page, rpc }) => {
   await form.getByRole("combobox", { name: "Job" }).click();
   await page.getByPlaceholder("Search job no., part or customer…").fill(String(woNo));
   await page.getByRole("option").filter({ hasText: code }).click();
-  await form.getByRole("button", { name: "Allocate" }).click();
-  await expect(form).toBeHidden();
+  await closeWith(form, "Allocate");
   await expect(page.getByText(`Pallet #${part.palletId} allocated to job ${woNo}`)).toBeVisible();
   await expect(sheet.getByText(`Job ${woNo}`, { exact: true })).toBeVisible();
 
@@ -236,8 +227,7 @@ test("allocates a pallet to a job and frees it", async ({ page, rpc }) => {
   await expect(sheet.getByRole("button", { name: "Transfer" })).toBeDisabled();
   await sheet.getByRole("button", { name: "Allocate" }).click();
   await expect(form.getByText(`is allocated to job ${woNo}`)).toBeVisible();
-  await form.getByRole("button", { name: "Free pallet" }).click();
-  await expect(form).toBeHidden();
+  await closeWith(form, "Free pallet");
   await expect(page.getByText(`Pallet #${part.palletId} is free stock again`)).toBeVisible();
   await expect(sheet.getByText(`Job ${woNo}`, { exact: true })).toHaveCount(0);
 });
@@ -266,8 +256,7 @@ test("adjusts stock on the part's own page, reached from its sheet", async ({ pa
   await form.getByRole("button", { name: "Save adjustment" }).click();
   await expect(form.getByRole("alert")).toContainText("confirm adjusting shared stock");
   await form.getByLabel("Confirm shared stock adjustment").check();
-  await form.getByRole("button", { name: "Save adjustment" }).click();
-  await expect(form).toBeHidden();
+  await closeWith(form, "Save adjustment");
   await expect(page.getByText(`Adjusted ${part.partNo}`)).toBeVisible();
   await expect(page.getByRole("cell", { name: "ZZ E2E BAY" })).toHaveCount(2);
   const after = await rpc.getPart({ id: part.id });
@@ -282,26 +271,16 @@ test("adjusts stock on the part's own page, reached from its sheet", async ({ pa
  * its finished part exists.
  */
 async function costedItemPart(rpc: Rpc) {
-  const code = testCode();
-  await rpc.createCustomer({ code, name: `ZZ Stock ${code}` });
+  const code = await customerNamed(rpc, "ZZ Stock");
   const spec = await rpc.createSpec({
     customerCode: code,
     description: "ZZ costed stock carton",
-    length16ths: 293,
-    width16ths: 200,
-    depth16ths: 168,
+    ...CARTON,
   });
-  await rpc.setSpecQtyBreaks({
-    specNo: spec.specNo,
-    breaks: [{ quantity: 500, totalCostPer1000: 1200, priceEach: 2 }],
-  });
-  await rpc.setSpecStatus({ specNo: spec.specNo, status: "approved" });
-  const created = await rpc.createOrderFromSpec({
-    specNo: spec.specNo,
-    quantity: 500,
-    price: 2,
-    dueOn: businessDaysFromToday(10),
-  });
+  await priceAndApprove(rpc, spec.specNo, [
+    { quantity: 500, totalCostPer1000: 1200, priceEach: 2 },
+  ]);
+  const created = await orderItem(rpc, spec.specNo, 500, { price: 2, dueIn: 10 });
   return { id: created.line.partId, partNo: String(spec.specNo) };
 }
 
@@ -320,8 +299,7 @@ test("a new pallet of a finished part takes the item's cost unless one is typed"
   await pallets.getByLabel("Quantity on each", { exact: true }).fill("40");
   await pallets.getByLabel("Reference", { exact: true }).fill("ZZ E2E SHELF");
   await pallets.getByLabel("Reason", { exact: true }).fill("ZZ e2e turned up in a count");
-  await pallets.getByRole("button", { name: "Save adjustment" }).click();
-  await expect(pallets).toBeHidden();
+  await closeWith(pallets, "Save adjustment");
   // 40 is fewer than the item's smallest break, so the pallet takes that break's 1.20 each.
   const shelf = page
     .getByRole("row")
@@ -339,8 +317,7 @@ test("a new pallet of a finished part takes the item's cost unless one is typed"
   await one.getByLabel("Quantity").fill("10");
   await one.getByLabel("Cost per unit").fill("0.75");
   await one.getByLabel("Reason", { exact: true }).fill("ZZ e2e costed by hand");
-  await one.getByRole("button", { name: "Save adjustment" }).click();
-  await expect(one).toBeHidden();
+  await closeWith(one, "Save adjustment");
   await expect(page.getByText(`Added 10 × ${part.partNo}`)).toBeVisible();
 
   const after = await rpc.getPart({ id: part.id });
@@ -378,8 +355,7 @@ test("a new pallet takes the pallet type chosen on either Adjust stock form", as
   await typeOption.click();
   await pallets.getByLabel("Reason", { exact: true }).fill("ZZ e2e found on a typed pallet");
   await pallets.getByLabel("Confirm shared stock adjustment").check();
-  await pallets.getByRole("button", { name: "Save adjustment" }).click();
-  await expect(pallets).toBeHidden();
+  await closeWith(pallets, "Save adjustment");
   // The part's pallets show the type, and so does the form's own list of them.
   const typed = page
     .getByRole("row")
@@ -388,8 +364,7 @@ test("a new pallet takes the pallet type chosen on either Adjust stock form", as
   await page.getByRole("button", { name: "Adjust stock" }).click();
   await expect(pallets.getByRole("columnheader", { name: "Type", exact: true })).toBeVisible();
   await expect(pallets.getByRole("cell", { name: palletType, exact: true })).toHaveCount(1);
-  await pallets.getByRole("button", { name: "Cancel" }).click();
-  await expect(pallets).toBeHidden();
+  await closeWith(pallets, "Cancel");
 
   // The one-pallet adjustment asks for the type of a new pallet too.
   await openStock(page);
@@ -403,8 +378,7 @@ test("a new pallet takes the pallet type chosen on either Adjust stock form", as
   await typeOption.click();
   await one.getByLabel("Reason", { exact: true }).fill("ZZ e2e one typed pallet");
   await one.getByLabel("Confirm shared stock adjustment").check();
-  await one.getByRole("button", { name: "Save adjustment" }).click();
-  await expect(one).toBeHidden();
+  await closeWith(one, "Save adjustment");
   await expect(page.getByText(`Added 9 × ${part.partNo}`)).toBeVisible();
   // The part's sheet lists each pallet's type once a pallet has one.
   await expect(sheet.getByRole("columnheader", { name: "Type", exact: true })).toBeVisible();

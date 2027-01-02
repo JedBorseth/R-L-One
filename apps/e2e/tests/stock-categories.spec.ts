@@ -1,6 +1,6 @@
 import type { Page } from "@playwright/test";
-import { businessDaysFromToday } from "./dates.ts";
 import { expect, type Rpc, test } from "./fixtures.ts";
+import { CARTON, closeWith, orderItem, priceAndApprove } from "./records.ts";
 import { testCode } from "./test-codes.ts";
 
 // The stock list loads several RPCs; a cold dev server can take a while.
@@ -47,20 +47,10 @@ async function overrun(rpc: Rpc) {
   const spec = await rpc.createSpec({
     customerCode: code,
     description: "ZZ overrun carton",
-    length16ths: 293,
-    width16ths: 200,
-    depth16ths: 168,
+    ...CARTON,
   });
-  await rpc.setSpecQtyBreaks({ specNo: spec.specNo, breaks: [{ quantity: 100, priceEach: 1.5 }] });
-  await rpc.setSpecStatus({ specNo: spec.specNo, status: "approved" });
-  const created = await rpc.createOrderFromSpec({
-    specNo: spec.specNo,
-    quantity: 100,
-    price: 1.5,
-    dueOn: businessDaysFromToday(10),
-  });
-  const woNo = created.line.worksOrderNo;
-  if (woNo === null) throw new Error("the order line raised no works order");
+  await priceAndApprove(rpc, spec.specNo, [{ quantity: 100, priceEach: 1.5 }]);
+  const { woNo } = await orderItem(rpc, spec.specNo, 100, { price: 1.5, dueIn: 10 });
   const [part] = await rpc.listParts({ customerCode: code, kind: "finished" });
   await rpc.adjustStock({
     partId: part!.id,
@@ -138,15 +128,13 @@ test("splits stock into the stock team's tabs, each a link", async ({ page, rpc 
   await form.getByLabel("Width (in)").fill("24");
   await form.getByLabel("Length (in)").fill("30");
   await expect(form.getByLabel("Stock sheet")).toHaveCount(0);
-  await form.getByRole("button", { name: "Add part" }).click();
-  await expect(form).toBeHidden();
+  await closeWith(form, "Add part");
   const trimNo = `TRIM ${grade}-24x30`;
   await expect(page.getByText(`Added ${trimNo}`)).toBeVisible();
   // The new part opens in its sheet.
   const trimSheet = page.getByRole("dialog", { name: trimNo });
   await expect(trimSheet.getByText("No pallets on hand")).toBeVisible();
-  await trimSheet.getByRole("button", { name: "Close" }).click();
-  await expect(trimSheet).toBeHidden();
+  await closeWith(trimSheet, "Close");
   await tab(page, "Trim").click();
   await expect(await findRow(page, trimNo)).toHaveCount(1);
 });

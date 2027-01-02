@@ -3,12 +3,13 @@ import { TEST_EMAIL } from "./auth.ts";
 import { businessDaysFromToday } from "./dates.ts";
 import { expect, type Rpc, test } from "./fixtures.ts";
 import { newCustomer, testCode } from "./quotes-helpers.ts";
+import { addCode, closeWith } from "./records.ts";
 
 /** A made-up CRM task type; returns its code and the label the type pickers show. */
 async function newTaskType(rpc: Rpc) {
   const code = testCode();
   const description = `ZZ Call ${code}`;
-  await rpc.upsertReferenceCode({ kind: "crm_task_type", code, description });
+  await addCode(rpc, "crm_task_type", code, description);
   return { code, option: `${description} (${code})` };
 }
 
@@ -73,8 +74,7 @@ test("adds, edits and completes a task on the CRM screen", async ({ page, rpc })
   await choose(page, dialog, "Type", type.option);
   await expect(dialog.getByLabel("Assigned to")).toHaveValue(TEST_EMAIL);
   await dialog.getByLabel("Notes").fill(notes);
-  await dialog.getByRole("button", { name: "Add task" }).click();
-  await expect(dialog).toBeHidden();
+  await closeWith(dialog, "Add task");
 
   const row = page.getByRole("row").filter({ hasText: notes });
   await expect(row).toContainText(customer.code);
@@ -86,8 +86,7 @@ test("adds, edits and completes a task on the CRM screen", async ({ page, rpc })
   const edit = page.getByRole("dialog", { name: "Edit task" });
   await edit.getByLabel("Due").fill(due);
   await edit.getByLabel("Notes").fill(`${notes} (revised)`);
-  await edit.getByRole("button", { name: "Save task" }).click();
-  await expect(edit).toBeHidden();
+  await closeWith(edit, "Save task");
   const revised = page.getByRole("row").filter({ hasText: `${notes} (revised)` });
   await expect(revised).toBeVisible();
 
@@ -97,8 +96,7 @@ test("adds, edits and completes a task on the CRM screen", async ({ page, rpc })
   await complete.getByLabel("Outcome").fill("ZZ booked a visit");
   await complete.getByLabel("Raise a follow-up task").check();
   await complete.getByLabel("Follow-up notes").fill(`ZZ visit ${customer.code}`);
-  await complete.getByRole("button", { name: "Complete task" }).click();
-  await expect(complete).toBeHidden();
+  await closeWith(complete, "Complete task");
 
   // The open list drops the completed task and shows its follow-up.
   await expect(revised).toHaveCount(0);
@@ -132,11 +130,7 @@ test("manages tasks and logs activity on the customer record", async ({ page, rp
   const type = await newTaskType(rpc);
   const customer = await newCustomer(rpc);
   const outcome = testCode();
-  await rpc.upsertReferenceCode({
-    kind: "outcome",
-    code: outcome,
-    description: `ZZ Interested ${outcome}`,
-  });
+  await addCode(rpc, "outcome", outcome, `ZZ Interested ${outcome}`);
   await rpc.createContact({ customerCode: customer.code, forename: "Zed", surname: "Zzbuyer" });
 
   await page.goto(`/customers/${customer.code}`);
@@ -152,16 +146,14 @@ test("manages tasks and logs activity on the customer record", async ({ page, rp
   await expect(dialog.getByLabel("Customer", { exact: true })).toHaveCount(0);
   await choose(page, dialog, "Type", type.option);
   await dialog.getByLabel("Notes").fill("ZZ send board samples");
-  await dialog.getByRole("button", { name: "Add task" }).click();
-  await expect(dialog).toBeHidden();
+  await closeWith(dialog, "Add task");
 
   const row = tasks.getByRole("row").filter({ hasText: "ZZ send board samples" });
   await expect(row).toContainText("Open");
   await taskAction(page, row, "Complete");
   const complete = page.getByRole("dialog", { name: "Complete task" });
   await complete.getByLabel("Outcome").fill("ZZ samples posted");
-  await complete.getByRole("button", { name: "Complete task" }).click();
-  await expect(complete).toBeHidden();
+  await closeWith(complete, "Complete task");
   const done = tasks.getByRole("row").filter({ hasText: "ZZ samples posted" });
   await expect(done).toContainText("Done");
   await expect(done.getByRole("button", { name: "Task actions" })).toHaveCount(0);
@@ -177,8 +169,7 @@ test("manages tasks and logs activity on the customer record", async ({ page, rp
   await activity.getByLabel("Notes", { exact: true }).fill("ZZ called about spring volumes");
   await activity.getByLabel("Raise a follow-up task").check();
   await choose(page, activity, "Follow-up type", type.option);
-  await activity.getByRole("button", { name: "Log activity" }).click();
-  await expect(activity).toBeHidden();
+  await closeWith(activity, "Log activity");
 
   const entry = log.getByRole("row").filter({ hasText: "ZZ called about spring volumes" });
   await expect(entry).toContainText("Zed Zzbuyer");
@@ -201,11 +192,7 @@ test("My CRM lists my unapproved items, and completing a task can set its item d
   const type = await newTaskType(rpc);
   const customer = await newCustomer(rpc);
   const lostCode = testCode();
-  await rpc.upsertReferenceCode({
-    kind: "lost_reason",
-    code: lostCode,
-    description: `ZZ Lost ${lostCode}`,
-  });
+  await addCode(rpc, "lost_reason", lostCode, `ZZ Lost ${lostCode}`);
   const spec = await rpc.createSpec({
     customerCode: customer.code,
     description: `ZZ CRM carton ${customer.code}`,
@@ -239,8 +226,7 @@ test("My CRM lists my unapproved items, and completing a task can set its item d
   await complete.getByRole("button", { name: "Complete task" }).click();
   await expect(complete.getByRole("alert")).toHaveText("Choose why the item was lost");
   await choose(page, complete, "Lost reason", `ZZ Lost ${lostCode}`);
-  await complete.getByRole("button", { name: "Complete task" }).click();
-  await expect(complete).toBeHidden();
+  await closeWith(complete, "Complete task");
   await expect(page.getByText(`item ${spec.specNo} is now dead`)).toBeVisible();
   await expect(item).toHaveCount(0);
 });

@@ -2,6 +2,7 @@ import type { Page } from "@playwright/test";
 import { businessToday } from "./dates.ts";
 import { expect, type Rpc, test } from "./fixtures.ts";
 import { newJob, testCode } from "./print-helpers.ts";
+import { addCode, closeWith } from "./records.ts";
 import { handOver, scan, typeByHand } from "./scanner.ts";
 import { delivery, testDate } from "./transport-helpers.ts";
 
@@ -35,7 +36,7 @@ async function holdBack(page: Page, tag: string, about = "") {
 async function palletsAt(rpc: Rpc, quantities: ReadonlyArray<number>) {
   const bay = async () => {
     const code = testCode("SC", 10);
-    await rpc.upsertReferenceCode({ kind: "location", code, description: `ZZ e2e bay ${code}` });
+    await addCode(rpc, "location", code, `ZZ e2e bay ${code}`);
     return code;
   };
   const from = await bay();
@@ -249,11 +250,7 @@ test("no key starts or books anything on the tablet, and a scan is never a count
 }) => {
   const { woNo, machineCode, code } = await newJob(rpc);
   const operatorCode = `ZZOP${code.slice(-4)}`;
-  await rpc.upsertReferenceCode({
-    kind: "operator",
-    code: operatorCode,
-    description: `ZZ Operator ${code}`,
-  });
+  await addCode(rpc, "operator", operatorCode, `ZZ Operator ${code}`);
   const job = () => rpc.getWorksOrder({ woNo });
   await rpc.startTimer({
     machineCode,
@@ -274,8 +271,7 @@ test("no key starts or books anything on the tablet, and a scan is never a count
   await scan(page, "GL1", woNo, "7");
   await page.keyboard.press("Space");
   await expect(dialog).toBeVisible();
-  await dialog.getByRole("button", { name: "Close" }).click();
-  await expect(dialog).toBeHidden();
+  await closeWith(dialog, "Close");
   // Nor the button pressed last, which has the focus again.
   await page.keyboard.press("Enter");
   await expect(dialog).toBeHidden();
@@ -303,11 +299,7 @@ test("the tablet's keypad types as real keys do, over what is marked and at the 
 }) => {
   const { woNo, machineCode, code } = await newJob(rpc, { palletQty: 10 }, { quantity: 16 });
   const operatorCode = `ZZOP${code.slice(-4)}`;
-  await rpc.upsertReferenceCode({
-    kind: "operator",
-    code: operatorCode,
-    description: `ZZ Operator ${code}`,
-  });
+  await addCode(rpc, "operator", operatorCode, `ZZ Operator ${code}`);
   const job = () => rpc.getWorksOrder({ woNo });
   await rpc.startTimer({
     machineCode,
@@ -424,8 +416,7 @@ test("a load tag scanned on the Forklift screen opens Move a pallet on it", asyn
   await expect(dialog.getByRole("status").filter({ hasText: "is at" })).toContainText(
     `#${first} is at ${to}`,
   );
-  await dialog.getByRole("button", { name: "Close" }).click();
-  await expect(dialog).toBeHidden();
+  await closeWith(dialog, "Close");
   // A tag printed before the barcode said P.
   await scan(page, second);
   await expect(page.getByRole("dialog", { name: `Move pallet #${second}` })).toContainText(
@@ -436,8 +427,7 @@ test("a load tag scanned on the Forklift screen opens Move a pallet on it", asyn
     `#${second} is at ${to}`,
   );
   expect(await whereabouts()).toEqual(new Map(ids.map((id) => [id, to])));
-  await dialog.getByRole("button", { name: "Close" }).click();
-  await expect(dialog).toBeHidden();
+  await closeWith(dialog, "Close");
   // A label by itself moves nothing.
   await scan(page, to);
   await expect(page.getByText(`${to} was scanned, and not used`)).toBeVisible();
@@ -546,11 +536,7 @@ test("the batch takes jobs scanned at once, Enter and Ctrl+Enter, and no typing 
 }) => {
   const [one, two, three] = [await newJob(rpc), await newJob(rpc), await newJob(rpc)] as const;
   const operator = `ZZ Operator ${one.code}`;
-  await rpc.upsertReferenceCode({
-    kind: "operator",
-    code: `ZZOP${one.code.slice(-4)}`,
-    description: operator,
-  });
+  await addCode(rpc, "operator", `ZZOP${one.code.slice(-4)}`, operator);
   await page.goto("/bookings/batch");
   // The list of operators comes with the page's own code: once it opens, the page can be used.
   await expect(async () => {

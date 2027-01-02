@@ -2,6 +2,7 @@ import type { Page } from "@playwright/test";
 import { fillMoment } from "./dates.ts";
 import { expect, type Rpc, test } from "./fixtures.ts";
 import { createTestMachine, newJob } from "./print-helpers.ts";
+import { addCode, closeWith } from "./records.ts";
 
 /**
  * What the machine's tablet asks before it books something that can't be right: a count past
@@ -23,7 +24,7 @@ async function onTheClock(
   await rpc.addJobOperation({ woNo: job.woNo, seq: 20, machineCode: next });
   const operatorCode = `ZZOP${job.code.slice(-4)}`;
   const operator = `ZZ Operator ${job.code}`;
-  await rpc.upsertReferenceCode({ kind: "operator", code: operatorCode, description: operator });
+  await addCode(rpc, "operator", operatorCode, operator);
   const { operations } = await jobOf(rpc, job.woNo);
   const [first, last] = operations;
   if (second) {
@@ -66,8 +67,7 @@ test("a count above what came from the machine before is asked about, and booked
   await expect(dialog.getByRole("alert")).toBeInViewport();
   expect((await jobOf(rpc, woNo)).bookings).toHaveLength(1);
   await dialog.getByRole("button", { name: "The supervisor said yes" }).click();
-  await dialog.getByRole("button", { name: "Stop and book" }).click();
-  await expect(dialog).toBeHidden();
+  await closeWith(dialog, "Stop and book");
   const booked = (await jobOf(rpc, woNo)).bookings.find((b) => b.goodQty === 60);
   expect(booked?.notes).toContain("more than the 46");
   expect(booked?.notes).toContain("The supervisor said yes.");
@@ -107,8 +107,7 @@ test("a setup clock left running is asked about before its time is booked", asyn
   }
   await dialog.getByRole("textbox", { name: "Hours" }).tap();
   await dialog.getByRole("button", { name: "0", exact: true }).tap();
-  await dialog.getByRole("button", { name: "Book 45 min" }).click();
-  await expect(dialog).toBeHidden();
+  await closeWith(dialog, "Book 45 min");
   const panel = page.getByRole("region", { name: "Running timer" });
   await expect(panel.getByRole("heading")).toHaveText("Run");
   await expect(page.getByRole("timer")).toHaveText(/^00:\d\d$/);
@@ -199,8 +198,7 @@ test("the office is asked before a clock is made, or booked, far too long", asyn
   await expect(dialog.getByRole("status", { name: "Time on the clock" })).toContainText(
     /^Books 1 h/,
   );
-  await dialog.getByRole("button", { name: "Stop and book" }).click();
-  await expect(dialog).toBeHidden();
+  await closeWith(dialog, "Stop and book");
   const { bookings } = await jobOf(rpc, woNo);
   expect(bookings.reduce((sum, b) => sum + b.setupHours, 0)).toBeCloseTo(1, 1);
 });
@@ -224,8 +222,7 @@ test("a start put back over hours already booked there is asked about", async ({
   await expect(dialog.getByRole("alert")).toContainText(
     `counted after that start, on job ${woNo}: those hours would be booked twice.`,
   );
-  await dialog.getByRole("button", { name: "Yes, save it" }).click();
-  await expect(dialog).toBeHidden();
+  await closeWith(dialog, "Yes, save it");
   await expect(row.getByRole("timer")).toHaveText(/^1:3\d:\d\d$/);
 });
 
@@ -234,11 +231,7 @@ test("work made before its job was raised, or for more than a day, is asked abou
   rpc,
 }) => {
   const { woNo, code } = await newJob(rpc);
-  await rpc.upsertReferenceCode({
-    kind: "operator",
-    code: `ZZOP${code.slice(-4)}`,
-    description: `ZZ Operator ${code}`,
-  });
+  await addCode(rpc, "operator", `ZZOP${code.slice(-4)}`, `ZZ Operator ${code}`);
   await page.goto(`/production/${woNo}`);
   await page.getByRole("button", { name: "Book production" }).first().click({ timeout: 30_000 });
   const dialog = page.getByRole("dialog");
@@ -258,8 +251,7 @@ test("work made before its job was raised, or for more than a day, is asked abou
   await dialog.getByRole("button", { name: "Book", exact: true }).click();
   await expect(dialog.getByRole("alert")).toContainText("80 hours is more than a day.");
   expect((await jobOf(rpc, woNo)).bookings).toHaveLength(0);
-  await dialog.getByRole("button", { name: "Yes, save it" }).click();
-  await expect(dialog).toBeHidden();
+  await closeWith(dialog, "Yes, save it");
   expect((await jobOf(rpc, woNo)).bookings).toHaveLength(1);
 });
 
@@ -280,8 +272,7 @@ test("a clock on since yesterday has no time filled in, and what was booked is s
   await expect(dialog.getByRole("textbox", { name: "Minutes" })).toBeFocused();
   await page.keyboard.press("Enter");
   await dialog.getByRole("textbox", { name: "Good" }).fill("36");
-  await dialog.getByRole("button", { name: "Stop and book" }).click();
-  await expect(dialog).toBeHidden();
+  await closeWith(dialog, "Stop and book");
 
   for (const viewport of [
     { width: 1180, height: 820 },

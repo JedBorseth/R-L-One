@@ -1,6 +1,6 @@
-import { businessDaysFromToday } from "./dates.ts";
 import { expect, type Rpc, test } from "./fixtures.ts";
 import { createTestMachine, testCode } from "./print-helpers.ts";
+import { addCode, closeWith, orderItem, priceAndApprove } from "./records.ts";
 
 /**
  * Picking the roll when planning a job (Trello card 99): 1,000 sheets 24" x 30" off a 48" roll
@@ -71,23 +71,13 @@ test("picks the roll on a job with the linear feet filled in, and uses it when t
     numberOutChop: 1,
     supplierMaterialId: price.id,
   });
-  await rpc.setSpecQtyBreaks({ specNo: spec.specNo, breaks: [{ quantity: 1000, priceEach: 0.5 }] });
-  await rpc.setSpecStatus({ specNo: spec.specNo, status: "approved" });
-  const created = await rpc.createOrderFromSpec({
-    specNo: spec.specNo,
-    quantity: 1000,
-    price: 0.5,
-    dueOn: businessDaysFromToday(10),
-  });
+  await priceAndApprove(rpc, spec.specNo, [{ quantity: 1000, priceEach: 0.5 }]);
+  const created = await orderItem(rpc, spec.specNo, 1000, { price: 0.5, dueIn: 10 });
   const woNo = created.line.worksOrderNo!;
   const machineCode = await createTestMachine(rpc, { description: "ZZ test sheeter" });
   await rpc.addJobOperation({ woNo, seq: 10, machineCode });
   const operatorCode = `ZZOP${code.slice(-4)}`;
-  await rpc.upsertReferenceCode({
-    kind: "operator",
-    code: operatorCode,
-    description: `ZZ Operator ${code}`,
-  });
+  await addCode(rpc, "operator", operatorCode, `ZZ Operator ${code}`);
 
   // Planning the job: the 48" roll wastes least and the feet fill in at 1,250.
   await page.goto(`/production/${woNo}`);
@@ -102,8 +92,7 @@ test("picks the roll on a job with the linear feet filled in, and uses it when t
   await expect(pick.getByRole("radio", { name: `Roll #${roll48.palletId}` })).toBeChecked();
   await expect(pick.getByLabel("Linear feet")).toHaveValue("1250");
   await expect(pick.getByTestId("worked-feet")).toContainText("2 across, 500 cuts");
-  await pick.getByRole("button", { name: "Plan roll" }).click();
-  await expect(pick).toBeHidden();
+  await closeWith(pick, "Plan roll");
   const row = panel.getByRole("row").filter({ hasText: `roll #${roll48.palletId}` });
   await expect(row).toContainText("1,250 lin ft");
   await expect(row).toContainText("Held");
@@ -114,8 +103,7 @@ test("picks the roll on a job with the linear feet filled in, and uses it when t
     name: `Change roll #${roll48.palletId} for job ${woNo}`,
   });
   await change.getByLabel("Linear feet").fill("1300");
-  await change.getByRole("button", { name: "Save roll" }).click();
-  await expect(change).toBeHidden();
+  await closeWith(change, "Save roll");
   await expect(row).toContainText("1,300 lin ft");
   await expect(row).toContainText("typed");
 

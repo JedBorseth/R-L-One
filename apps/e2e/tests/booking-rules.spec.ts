@@ -1,6 +1,6 @@
 import type { Page } from "@playwright/test";
-import { businessDaysFromToday } from "./dates.ts";
 import { expect, type Rpc, test } from "./fixtures.ts";
+import { addCode, CARTON, closeWith, orderItem, priceAndApprove } from "./records.ts";
 import { testCode } from "./test-codes.ts";
 
 // The job screen loads several RPCs; a cold dev server can take a while.
@@ -33,30 +33,17 @@ async function boardJob(rpc: Rpc) {
   const spec = await rpc.createSpec({
     customerCode: code,
     description: "ZZ booking carton",
-    length16ths: 293,
-    width16ths: 200,
-    depth16ths: 168,
+    ...CARTON,
     stockBoardPartId: sheet.id,
   });
-  await rpc.setSpecQtyBreaks({ specNo: spec.specNo, breaks: [{ quantity: 100, priceEach: 1.5 }] });
-  await rpc.setSpecStatus({ specNo: spec.specNo, status: "approved" });
-  const created = await rpc.createOrderFromSpec({
-    specNo: spec.specNo,
-    quantity: 100,
-    price: 1.5,
-    dueOn: businessDaysFromToday(10),
-  });
-  const woNo = created.line.worksOrderNo;
-  if (woNo === null) throw new Error("the order line raised no works order");
+  await priceAndApprove(rpc, spec.specNo, [{ quantity: 100, priceEach: 1.5 }]);
+  const created = await orderItem(rpc, spec.specNo, 100, { price: 1.5, dueIn: 10 });
+  const { woNo } = created;
   const machineCode = `ZZ${code.slice(-4)}`;
   await rpc.createMachine({ code: machineCode, description: "ZZ test press" });
   await rpc.addJobOperation({ woNo, seq: 10, machineCode });
   const operator = `ZZOP${code.slice(-4)}`;
-  await rpc.upsertReferenceCode({
-    kind: "operator",
-    code: operator,
-    description: `ZZ Operator ${code}`,
-  });
+  await addCode(rpc, "operator", operator, `ZZ Operator ${code}`);
   return {
     code,
     woNo,
@@ -172,8 +159,7 @@ test("completing a job still open after its order shipped writes its overs off b
     "aria-checked",
     "true",
   );
-  await complete.getByRole("button", { name: "Complete job" }).click();
-  await expect(complete).toBeHidden();
+  await closeWith(complete, "Complete job");
   await expect(shipped).toBeHidden();
   await expect(page.getByRole("heading", { name: "Leftover stock" })).toBeVisible();
   await expect(page.getByText(/\$\d.*written off to waste, charged to the order/)).toBeVisible();

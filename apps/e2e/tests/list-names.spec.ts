@@ -3,6 +3,7 @@ import { businessDaysFromToday } from "./dates.ts";
 import { expect, test } from "./fixtures.ts";
 import { tableFaults } from "./one-line.ts";
 import { createTestMachine, newJob, testCode } from "./print-helpers.ts";
+import { addCode, CARTON, priceAndApprove } from "./records.ts";
 
 /**
  * The name in the row holding `text`: whether it can be read whole, in its column or, cut short, in
@@ -50,11 +51,7 @@ test("the delivery schedule shows who an order is for and where it goes, a line 
   // As wide as a row gets: the job has been on a machine, whose code is never cut.
   const machineCode = await createTestMachine(rpc, { description: "ZZ test press" });
   const operatorCode = `ZZOP${code.slice(-4)}`;
-  await rpc.upsertReferenceCode({
-    kind: "operator",
-    code: operatorCode,
-    description: `ZZ Operator ${code}`,
-  });
+  await addCode(rpc, "operator", operatorCode, `ZZ Operator ${code}`);
   const step = await rpc.addJobOperation({ woNo: line.worksOrderNo, seq: 10, machineCode });
   await rpc.bookProduction({
     operationId: step.id,
@@ -84,12 +81,9 @@ test("a customer's name reads in every list that shows it, on one line, and none
   const spec = await rpc.createSpec({
     customerCode: code,
     description: "ZZ regular slotted carton, one colour, with a divider",
-    length16ths: 293,
-    width16ths: 200,
-    depth16ths: 168,
+    ...CARTON,
   });
-  await rpc.setSpecQtyBreaks({ specNo: spec.specNo, breaks: [{ quantity: 100, priceEach: 1.5 }] });
-  await rpc.setSpecStatus({ specNo: spec.specNo, status: "approved" });
+  await priceAndApprove(rpc, spec.specNo, [{ quantity: 100, priceEach: 1.5 }]);
   await rpc.createOrderFromSpec({
     specNo: spec.specNo,
     quantity: 1000,

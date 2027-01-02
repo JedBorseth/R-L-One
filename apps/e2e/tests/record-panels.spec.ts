@@ -2,6 +2,7 @@ import { STAFF_STATE } from "./auth.ts";
 import { businessDaysFromToday } from "./dates.ts";
 import { expect, type Rpc, test } from "./fixtures.ts";
 import { newCustomer, testCode } from "./quotes-helpers.ts";
+import { addCode } from "./records.ts";
 
 /**
  * Files, comments and history on the records that came after orders and jobs: goods receipts,
@@ -95,11 +96,7 @@ test("opens a return's files and history from its row", async ({ page, rpc }) =>
 test("opens one CRM task from its link, with its comments and history", async ({ page, rpc }) => {
   const customer = await newCustomer(rpc);
   const taskTypeCode = testCode();
-  await rpc.upsertReferenceCode({
-    kind: "crm_task_type",
-    code: taskTypeCode,
-    description: `ZZ Call ${taskTypeCode}`,
-  });
+  await addCode(rpc, "crm_task_type", taskTypeCode, `ZZ Call ${taskTypeCode}`);
   const task = (notes: string) =>
     rpc.createCrmTask({
       customerCode: customer.code,

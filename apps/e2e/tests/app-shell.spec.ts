@@ -1,23 +1,15 @@
-import { businessDaysFromToday } from "./dates.ts";
 import { expect, type Rpc, test } from "./fixtures.ts";
-import { testCode } from "./print-helpers.ts";
+import { customerNamed, orderItem, priceAndApprove } from "./records.ts";
 
 /** A tab title for `trail`: it ends "RL One", or "RL One (Staging)" when run against staging. */
 const tabTitle = (trail: string) => new RegExp(`^${trail} · RL One( \\(Staging\\))?$`);
 
 /** A ZZ customer with an approved spec and an order on it. */
 async function newOrder(rpc: Rpc) {
-  const code = testCode();
-  await rpc.createCustomer({ code, name: `ZZ Shell ${code}` });
+  const code = await customerNamed(rpc, "ZZ Shell");
   const spec = await rpc.createSpec({ customerCode: code, description: "ZZ shell shipper" });
-  await rpc.setSpecQtyBreaks({ specNo: spec.specNo, breaks: [{ quantity: 1000, priceEach: 0.5 }] });
-  await rpc.setSpecStatus({ specNo: spec.specNo, status: "approved" });
-  const created = await rpc.createOrderFromSpec({
-    specNo: spec.specNo,
-    quantity: 1000,
-    price: 0.5,
-    dueOn: businessDaysFromToday(15),
-  });
+  await priceAndApprove(rpc, spec.specNo, [{ quantity: 1000, priceEach: 0.5 }]);
+  const created = await orderItem(rpc, spec.specNo, 1000, { price: 0.5, dueIn: 15 });
   return created.order.orderNo;
 }
 

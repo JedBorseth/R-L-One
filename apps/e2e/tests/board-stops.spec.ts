@@ -3,6 +3,7 @@ import { nextMonday, shownDate } from "./dates.ts";
 import { drop } from "./drag.ts";
 import { expect, test } from "./fixtures.ts";
 import { testCode } from "./print-helpers.ts";
+import { closeWith } from "./records.ts";
 
 test.use({ viewport: { width: 1800, height: 1100 } });
 
@@ -94,8 +95,7 @@ test("adds a quick pick-up, drags it onto a trip, and puts a PO on the trip for 
   await addStop.getByLabel("Address", { exact: true }).fill("12 ZZ Road\nZZ Town");
   await addStop.getByLabel("Ask for", { exact: true }).fill("ZZ Sam");
   await addStop.getByLabel("Pallets", { exact: true }).fill("6");
-  await addStop.getByRole("button", { name: "Add stop" }).click();
-  await expect(addStop).toBeHidden();
+  await closeWith(addStop, "Add stop");
   const stopCard = (lane: Locator) => lane.getByRole("button", { name: `Pick up: ${what}` });
   await expect(stopCard(hold)).toBeVisible();
   await expect(stopCard(hold)).toContainText("12 ZZ Road, ZZ Town");
@@ -116,8 +116,7 @@ test("adds a quick pick-up, drags it onto a trip, and puts a PO on the trip for 
   const poDialog = page.getByRole("dialog", { name: `Pick up a PO: ${dayText(day)}, ${label}` });
   await poDialog.getByRole("textbox", { name: "PO number" }).fill(String(po.poNo));
   await poDialog.getByRole("checkbox", { name: `Pick up PO ${po.poNo}/1` }).check();
-  await poDialog.getByRole("button", { name: "Add PO pickup" }).click();
-  await expect(poDialog).toBeHidden();
+  await closeWith(poDialog, "Add PO pickup");
   const poCard = onTrip.locator("[data-board-stop]").filter({ hasText: `PO ${po.poNo}/1` });
   await expect(poCard).toBeVisible();
   await expect(poCard).toContainText("PO pickup");

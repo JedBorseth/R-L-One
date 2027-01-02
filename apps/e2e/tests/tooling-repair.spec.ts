@@ -1,6 +1,6 @@
-import { businessDaysFromToday } from "./dates.ts";
 import { expect, test } from "./fixtures.ts";
 import { testCode } from "./print-helpers.ts";
+import { CARTON, closeWith, orderItem, priceAndApprove } from "./records.ts";
 
 /**
  * Dies needing repair (Trello card 105): a die flagged Needs repair on Tooling › Dies warns on
@@ -22,20 +22,12 @@ test("a die flagged Needs repair warns on its order and job until it is repaired
   const spec = await rpc.createSpec({
     customerCode: code,
     description: "ZZ die-cut tray",
-    length16ths: 293,
-    width16ths: 200,
-    depth16ths: 168,
+    ...CARTON,
     dieCut: true,
     dieRef: dieNumber,
   });
-  await rpc.setSpecQtyBreaks({ specNo: spec.specNo, breaks: [{ quantity: 100, priceEach: 1.5 }] });
-  await rpc.setSpecStatus({ specNo: spec.specNo, status: "approved" });
-  const { order, line } = await rpc.createOrderFromSpec({
-    specNo: spec.specNo,
-    quantity: 1000,
-    price: 1.5,
-    dueOn: businessDaysFromToday(10),
-  });
+  await priceAndApprove(rpc, spec.specNo, [{ quantity: 100, priceEach: 1.5 }]);
+  const { order, line } = await orderItem(rpc, spec.specNo, 1000, { price: 1.5, dueIn: 10 });
 
   // Flag it on Tooling › Dies.
   await page.goto("/tooling/dies");
@@ -47,8 +39,7 @@ test("a die flagged Needs repair warns on its order and job until it is repaired
   await page.getByRole("button", { name: `${dieNumber} needs repair` }).click();
   const flag = page.getByRole("dialog", { name: `Die ${dieNumber} needs repair` });
   await flag.getByLabel("What needs repairing").fill("Rule broken on the back panel");
-  await flag.getByRole("button", { name: "Flag for repair" }).click();
-  await expect(flag).toBeHidden();
+  await closeWith(flag, "Flag for repair");
   await expect(row.getByTestId("tooling-needs-repair")).toContainText(
     "Rule broken on the back panel",
   );
@@ -87,8 +78,7 @@ test("a die flagged Needs repair warns on its order and job until it is repaired
   await repair.getByRole("button", { name: `${dieNumber} repaired` }).click();
   const done = page.getByRole("dialog", { name: `Die ${dieNumber} repaired?` });
   await done.getByLabel("What was done").fill("Rule replaced in-house");
-  await done.getByRole("button", { name: "Repaired" }).click();
-  await expect(done).toBeHidden();
+  await closeWith(done, "Repaired");
   await expect(page.getByRole("row").filter({ hasText: dieNumber })).toHaveCount(0);
 
   await page.goto("/tooling/dies");

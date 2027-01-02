@@ -3,6 +3,7 @@ import { addDays, businessDaysFromToday } from "./dates.ts";
 import { expect, type Rpc, test } from "./fixtures.ts";
 import { testCode } from "./print-helpers.ts";
 import { newTaxCode } from "./quotes-helpers.ts";
+import { addCode, closeWith, customerNamed, priceAndApprove } from "./records.ts";
 
 test.describe.configure({ timeout: 120_000 });
 
@@ -39,8 +40,7 @@ test("amends an issued invoice with a reason and shows who changed what", async 
   await dialog.getByRole("button", { name: "Save amendment" }).click();
   await expect(dialog.getByRole("alert")).toContainText("Say why");
   await dialog.getByLabel("Reason for the amendment").fill("ZZ price agreed after issue");
-  await dialog.getByRole("button", { name: "Save amendment" }).click();
-  await expect(dialog).toBeHidden();
+  await closeWith(dialog, "Save amendment");
 
   await expect(page.getByText("Amendments", { exact: true })).toBeVisible();
   const priceRow = page.getByRole("row").filter({ hasText: "Price, line 1" });
@@ -90,8 +90,7 @@ test("an invoice posted by mistake is put back, with a reason that is kept", asy
   await dialog.getByRole("button", { name: "Undo posting" }).click();
   await expect(dialog.getByRole("alert")).toContainText("Say why");
   await dialog.getByLabel("Reason").fill("ZZ wrong batch");
-  await dialog.getByRole("button", { name: "Undo posting" }).click();
-  await expect(dialog).toBeHidden();
+  await closeWith(dialog, "Undo posting");
 
   // Issued again: it can be amended, and says what happened.
   await expect(page.getByRole("button", { name: "Amend", exact: true })).toBeVisible();
@@ -146,8 +145,7 @@ test("lists void numbers with why, for the auditor", async ({ page, rpc }) => {
 });
 
 test("a credit override lets one order through for an account on stop", async ({ page, rpc }) => {
-  const code = testCode();
-  await rpc.createCustomer({ code, name: `ZZ On stop ${code}` });
+  const code = await customerNamed(rpc, "ZZ On stop");
   const spec = await rpc.createSpec({
     customerCode: code,
     description: "ZZ override carton",
@@ -157,8 +155,7 @@ test("a credit override lets one order through for an account on stop", async ({
     blankWidth16ths: 293,
     blankLength16ths: 736,
   });
-  await rpc.setSpecQtyBreaks({ specNo: spec.specNo, breaks: [{ quantity: 500, priceEach: 2 }] });
-  await rpc.setSpecStatus({ specNo: spec.specNo, status: "approved" });
+  await priceAndApprove(rpc, spec.specNo, [{ quantity: 500, priceEach: 2 }]);
   await rpc.updateCustomer({ code, creditStatus: "on_stop" });
   const order = { specNo: spec.specNo, quantity: 500, price: 2, dueOn: businessDaysFromToday(10) };
 
@@ -168,8 +165,7 @@ test("a credit override lets one order through for an account on stop", async ({
   await page.getByRole("button", { name: "Add override" }).click();
   const dialog = page.getByRole("dialog", { name: "Add credit override" });
   await dialog.getByLabel("Reason").fill("ZZ cheque received");
-  await dialog.getByRole("button", { name: "Add override" }).click();
-  await expect(dialog).toBeHidden();
+  await closeWith(dialog, "Add override");
   const row = page.getByRole("row").filter({ hasText: "ZZ cheque received" });
   await expect(row).toContainText("Open");
   await expect(row).toContainText("One order");
@@ -224,8 +220,7 @@ test("makes the calendar, closes a period and opens it again", async ({ page, rp
     await dialog.getByRole("button", { name: "Save and close 2 periods" }).click();
     await expect(dialog.getByText("Type CLOSE to agree to closing")).toBeVisible();
     await dialog.getByLabel("Type CLOSE to agree").fill("close");
-    await dialog.getByRole("button", { name: "Save and close 2 periods" }).click();
-    await expect(dialog).toBeHidden();
+    await closeWith(dialog, "Save and close 2 periods");
     await expect(page.getByRole("heading", { name: "Account year 1011" })).toBeVisible();
     await expect(page.getByTestId("current-period")).toContainText("June 2010");
   }
@@ -237,8 +232,7 @@ test("makes the calendar, closes a period and opens it again", async ({ page, rp
     const ask = page.getByRole("alertdialog", { name: `Create account year ${next}?` });
     await create.click();
     await expect(ask).toContainText(/It runs from \d\d\/\d\d\/\d\d to \d\d\/\d\d\/\d\d/);
-    await ask.getByRole("button", { name: "Cancel" }).click();
-    await expect(ask).toBeHidden();
+    await closeWith(ask, "Cancel");
     await expect(page.getByRole("heading", { name: `Account year ${next}` })).toHaveCount(0);
     await create.click();
     // A double click makes one year, not two.
@@ -282,8 +276,7 @@ test("makes the calendar, closes a period and opens it again", async ({ page, rp
   await expect(confirm).toContainText(`Close ${monthName(open!.startsOn)}?`);
   // The pending invoice raised above would go into the next period: said before closing.
   await expect(confirm.getByTestId("pending-warning")).toContainText("still pending");
-  await confirm.getByRole("button", { name: "Close period" }).click();
-  await expect(confirm).toBeHidden();
+  await closeWith(confirm, "Close period");
   await expect(current.locator(".font-mono").first()).not.toHaveText(before);
   await expect(page.getByRole("row").filter({ hasText: before }).first()).toContainText("Closed");
 
@@ -355,8 +348,7 @@ test("makes the calendar, closes a period and opens it again", async ({ page, rp
   await expect(reopen.getByRole("alert")).toContainText("Say why");
   const why = `ZZ late freight bill ${customerCode}`;
   await reopen.getByLabel("Why it is opened again").fill(why);
-  await reopen.getByRole("button", { name: "Reopen period" }).click();
-  await expect(reopen).toBeHidden();
+  await closeWith(reopen, "Reopen period");
   await expect(current.locator(".font-mono").first()).toHaveText(label);
   await expect(page.getByRole("row").filter({ hasText: why })).toContainText("Reopened");
 });
@@ -387,7 +379,7 @@ test("shows what each rep sold and their commission, plates left out", async ({ 
   const code = testCode();
   const rep = `R${code.slice(-7)}`;
   const tax = await newTaxCode(rpc, 0);
-  await rpc.upsertReferenceCode({ kind: "rep", code: rep, description: `ZZ Rep ${rep}` });
+  await addCode(rpc, "rep", rep, `ZZ Rep ${rep}`);
   await rpc.createCustomer({ code, name: `ZZ Rep sales ${code}`, taxCode: tax.code, repCode: rep });
   const { invoiceNo } = await rpc.createManualInvoice({
     customerCode: code,

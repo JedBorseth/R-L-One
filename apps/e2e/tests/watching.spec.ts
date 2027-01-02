@@ -2,6 +2,7 @@ import type { Browser } from "@playwright/test";
 import { signIn } from "./auth.ts";
 import { expect, rpcOf, test } from "./fixtures.ts";
 import { newQuote } from "./quotes-helpers.ts";
+import { addCode } from "./records.ts";
 import { testCode } from "./test-codes.ts";
 
 /** A second person, with settings and watches of their own, in a browser of their own. */
@@ -41,11 +42,7 @@ test("watching a record tells you of its comments and key changes", async ({ bro
     mentions: [],
   });
   const reason = testCode();
-  await rpc.upsertReferenceCode({
-    kind: "lost_reason",
-    code: reason,
-    description: `ZZ Price ${reason}`,
-  });
+  await addCode(rpc, "lost_reason", reason, `ZZ Price ${reason}`);
   await rpc.setQuoteStatus({
     quoteNo: quote,
     status: "lost",

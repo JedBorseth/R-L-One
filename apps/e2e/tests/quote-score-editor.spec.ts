@@ -1,6 +1,7 @@
 import type { Page } from "@playwright/test";
 import { expect, test } from "./fixtures.ts";
 import { newQuote, openQuote } from "./quotes-helpers.ts";
+import { closeWith } from "./records.ts";
 import { scoreField } from "./score-helpers.ts";
 
 /** The mill score parts the Box section shows ("4.625 – 13.375 – 4.5625 in"). */
@@ -38,8 +39,7 @@ test("scores set in the quote's score editor show in the mill scores line and ar
   await expect(dialog.getByTestId("quote-mill-scores-total")).toContainText("adds up");
   await dialog.getByLabel(/^Line 2 at /).check();
   await dialog.getByLabel("Score notes").fill("ZZ crush the depth scores");
-  await dialog.getByRole("button", { name: "Save scores" }).click();
-  await expect(dialog).toBeHidden();
+  await closeWith(dialog, "Save scores");
 
   // The mill scores line shows them, set by hand, and the notes are in the form.
   expect(await millScores(page)).toEqual([first, shorter, last, "2"]);

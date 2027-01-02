@@ -3,6 +3,7 @@ import { businessDaysFromToday } from "./dates.ts";
 import { expect, type Rpc, test } from "./fixtures.ts";
 import { newJob, testCode } from "./print-helpers.ts";
 import { newTaxCode } from "./quotes-helpers.ts";
+import { priceAndApprove } from "./records.ts";
 
 test.describe.configure({ timeout: 120_000 });
 
@@ -26,8 +27,7 @@ async function dropShipOrder(rpc: Rpc) {
     boughtIn: true,
     boughtInType: "receive_to_stock",
   });
-  await rpc.setSpecQtyBreaks({ specNo, breaks: [{ quantity: 100, priceEach: 2 }] });
-  await rpc.setSpecStatus({ specNo, status: "approved" });
+  await priceAndApprove(rpc, specNo, [{ quantity: 100, priceEach: 2 }]);
   const order = await rpc.enterBackToBackOrder({
     customerCode: code,
     supplierCode,

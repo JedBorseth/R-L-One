@@ -3,6 +3,7 @@ import { signIn, TEST_EMAIL } from "./auth.ts";
 import { businessDaysFromToday } from "./dates.ts";
 import { expect, test } from "./fixtures.ts";
 import { newCustomer, testCode } from "./quotes-helpers.ts";
+import { addCode } from "./records.ts";
 
 /** Counts the browser's RPC requests that call `tag`. */
 function countCalls(page: Page, tag: string) {
@@ -43,11 +44,7 @@ test("hovering a sidebar link loads the page's data before the click", async ({ 
 test("hovering a record link loads the record before the click", async ({ page, rpc }) => {
   const customer = await newCustomer(rpc);
   const type = testCode();
-  await rpc.upsertReferenceCode({
-    kind: "crm_task_type",
-    code: type,
-    description: `ZZ Prefetch ${type}`,
-  });
+  await addCode(rpc, "crm_task_type", type, `ZZ Prefetch ${type}`);
   await rpc.createCrmTask({
     customerCode: customer.code,
     taskTypeCode: type,

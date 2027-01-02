@@ -1,6 +1,7 @@
 import type { Page } from "@playwright/test";
 import { expect, type Rpc, test } from "./fixtures.ts";
 import { testCode } from "./quotes-helpers.ts";
+import { closeWith, customerNamed } from "./records.ts";
 
 // Wide enough for every column: a narrower list leaves out its reference columns.
 test.use({ viewport: { width: 1920, height: 900 } });
@@ -9,8 +10,7 @@ test.describe.configure({ timeout: 120_000 });
 
 /** A made-up customer with a delivery address and one part with a default price. */
 async function customerWithDepot(rpc: Rpc) {
-  const code = testCode();
-  await rpc.createCustomer({ code, name: `ZZ Deliver-to ${code}` });
+  const code = await customerNamed(rpc, "ZZ Deliver-to");
   const depot = await rpc.createDeliveryAddress({
     customerCode: code,
     name: "ZZ Depot",
@@ -55,8 +55,7 @@ test("sets a deliver-to price from the price list and edits it from the address"
   await expect(dialog.getByRole("alert")).toContainText("Choose the delivery address");
   await dialog.getByRole("combobox", { name: "Deliver to" }).click();
   await page.getByRole("option", { name: new RegExp(`^${depotLabel}`) }).click();
-  await dialog.getByRole("button", { name: "Save prices" }).click();
-  await expect(dialog).toBeHidden();
+  await closeWith(dialog, "Save prices");
 
   const depotRow = listRow(page, partNo, depotLabel);
   await expect(depotRow).toContainText("$2.400 at any quantity");
@@ -76,8 +75,7 @@ test("sets a deliver-to price from the price list and edits it from the address"
   const edit = page.getByRole("dialog", { name: `Edit prices for ${partNo}` });
   await edit.getByLabel("Price each, band 1").fill("2.35");
   await edit.getByLabel("Reason").fill("ZZ depot review");
-  await edit.getByRole("button", { name: "Save prices" }).click();
-  await expect(edit).toBeHidden();
+  await closeWith(edit, "Save prices");
   await expect(row).toContainText("$2.350 at any quantity");
 });
 
@@ -102,8 +100,7 @@ test("sets and approves a deliver-to price from its margins (PCKt015a)", async (
   const margins = dialog.getByRole("table", { name: "Deliver-to margins" });
   await expect(margins.getByLabel("Price each from 0", { exact: true })).toHaveValue("2.5");
   await margins.getByLabel("Price each from 0", { exact: true }).fill("2.6");
-  await dialog.getByRole("button", { name: "Approve prices" }).click();
-  await expect(dialog).toBeHidden();
+  await closeWith(dialog, "Approve prices");
   await expect(depotRow).toContainText("$2.600 at any quantity");
 
   // The approval is kept with the list.

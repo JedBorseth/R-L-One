@@ -1,6 +1,7 @@
 import { signIn } from "./auth.ts";
 import { expect, test } from "./fixtures.ts";
 import { newQuote, openQuote, openQuoteTab } from "./quotes-helpers.ts";
+import { addCode } from "./records.ts";
 import { testCode } from "./test-codes.ts";
 
 test("comments on a record, mentions someone, and they are notified and reply", async ({
@@ -114,11 +115,7 @@ test("giving someone a follow-up tells them on the bell", async ({ browser, rpc 
   const code = testCode("F");
   await rpc.createCustomer({ code, name: "ZZ Follow-up Customer" });
   const taskType = testCode();
-  await rpc.upsertReferenceCode({
-    kind: "crm_task_type",
-    code: taskType,
-    description: `ZZ Call ${taskType}`,
-  });
+  await addCode(rpc, "crm_task_type", taskType, `ZZ Call ${taskType}`);
 
   const name = `zz-e2e-followup-${testCode("", 8).toLowerCase()}`;
   const email = `${name}@rlpackaging.ca`;

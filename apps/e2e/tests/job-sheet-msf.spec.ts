@@ -1,7 +1,7 @@
-import { businessDaysFromToday } from "./dates.ts";
 import { expect, type Rpc, test } from "./fixtures.ts";
 import { pdfSaying } from "./pdf-text.ts";
 import { testCode } from "./quotes-helpers.ts";
+import { CARTON, orderItem, priceAndApprove } from "./records.ts";
 
 /**
  * The MSF of a job's board, on its page and its printed job sheet, while its board is still to
@@ -44,25 +44,15 @@ async function jobOnMillBoard(rpc: Rpc) {
   const spec = await rpc.createSpec({
     customerCode: code,
     description: "ZZ MSF carton",
-    length16ths: 293,
-    width16ths: 200,
-    depth16ths: 168,
+    ...CARTON,
     blankWidth16ths: 293,
     blankLength16ths: 736,
     numberOutDeckle: 2,
     trimDeckle16ths: 16,
     supplierMaterialId: price.id,
   });
-  await rpc.setSpecQtyBreaks({ specNo: spec.specNo, breaks: [{ quantity: 100, priceEach: 1.5 }] });
-  await rpc.setSpecStatus({ specNo: spec.specNo, status: "approved" });
-  const created = await rpc.createOrderFromSpec({
-    specNo: spec.specNo,
-    quantity: 700,
-    price: 1.5,
-    dueOn: businessDaysFromToday(10),
-  });
-  const woNo = created.line.worksOrderNo;
-  if (woNo === null) throw new Error("the order line raised no works order");
+  await priceAndApprove(rpc, spec.specNo, [{ quantity: 100, priceEach: 1.5 }]);
+  const { woNo } = await orderItem(rpc, spec.specNo, 700, { price: 1.5, dueIn: 10 });
   return { woNo, stockPartId: stock.id };
 }
 

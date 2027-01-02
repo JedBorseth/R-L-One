@@ -1,5 +1,6 @@
 import { businessDaysFromToday } from "./dates.ts";
 import { expect, type Rpc, test } from "./fixtures.ts";
+import { closeWith } from "./records.ts";
 import { showEveryColumn } from "./table-helpers.ts";
 import { testCode } from "./test-codes.ts";
 
@@ -99,9 +100,7 @@ test("receives goods against a purchase order", async ({ page, rpc }) => {
   await expect(dialog.getByLabel("Quantity received for line 1")).toHaveValue("10");
   await dialog.getByLabel("Quantity received for line 2").fill("");
   await expect(dialog.getByText("1 of 2 lines on this receipt")).toBeVisible();
-  await dialog.getByRole("button", { name: "Book receipt" }).click();
-
-  await expect(dialog).toBeHidden();
+  await closeWith(dialog, "Book receipt");
   await expect(page.getByText(/Goods received · GRN \d+/)).toBeVisible();
   await showEveryColumn(page);
   await expect(page.getByRole("table", { name: "Receipts" })).toContainText("ZZ-ADV-E2E");
@@ -159,8 +158,7 @@ test("warns about over-receipts, refuses beyond 10% and flags follow-ups", async
   await dialog.getByLabel("Damaged quantity on line 2").fill("1");
   await dialog.getByLabel("Damage note for line 2").fill("ZZ torn labels");
   await expect(dialog.getByText(/Closing 2 pcs short/)).toBeVisible();
-  await dialog.getByRole("button", { name: "Book receipt" }).click();
-  await expect(dialog).toBeHidden();
+  await closeWith(dialog, "Book receipt");
 
   const sendRest = followUps.getByRole("row").filter({ hasText: /Short\s*2 pcs/ });
   await expect(sendRest).toContainText("Ask supplier to send the rest");
@@ -173,8 +171,7 @@ test("warns about over-receipts, refuses beyond 10% and flags follow-ups", async
   await sendRest.getByRole("button", { name: /^Clear/ }).click();
   const clear = page.getByRole("dialog", { name: "Clear follow-up" });
   await clear.getByLabel("How it was resolved").fill("ZZ rest arriving Friday");
-  await clear.getByRole("button", { name: "Clear follow-up" }).click();
-  await expect(clear).toBeHidden();
+  await closeWith(clear, "Clear follow-up");
   await expect(sendRest).toContainText(/\w on \d\d\/\d\d\/\d\d/);
   await expect(sendRest.getByRole("button", { name: /^Clear/ })).toHaveCount(0);
   await expect(sendRest).toContainText("ZZ rest arriving Friday");

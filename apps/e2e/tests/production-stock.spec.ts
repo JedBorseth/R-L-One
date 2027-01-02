@@ -2,6 +2,7 @@ import type { APIRequestContext, Page } from "@playwright/test";
 import { businessDaysFromToday, businessToday } from "./dates.ts";
 import { expect, type Rpc, rpcOf, test } from "./fixtures.ts";
 import { newJob, testCode } from "./print-helpers.ts";
+import { addCode, CARTON, closeWith, orderItem, priceAndApprove } from "./records.ts";
 
 // The job screen loads several RPCs; a cold dev server can take a while.
 test.describe.configure({ timeout: 120_000 });
@@ -12,7 +13,7 @@ const getJob = (rpc: Rpc, woNo: number) => rpc.getWorksOrder({ woNo });
 async function operator(rpc: Rpc, code: string) {
   const operatorCode = `ZZOP${code.slice(-4)}`;
   const name = `ZZ Operator ${code}`;
-  await rpc.upsertReferenceCode({ kind: "operator", code: operatorCode, description: name });
+  await addCode(rpc, "operator", operatorCode, name);
   return { operatorCode, name };
 }
 
@@ -125,8 +126,7 @@ test("lists a finished job to book to stock, prompts for it, and books uneven pa
   await expect(pallets(3)).toHaveValue("1");
   await expect(each(3)).toHaveValue("10");
   await expect(total).toContainText("600 of 600");
-  await stock.getByRole("button", { name: "Book to stock" }).click();
-  await expect(stock).toBeHidden();
+  await closeWith(stock, "Book to stock");
   await expect(waiting).toContainText("400 made");
 
   const job = await getJob(rpc, woNo);
@@ -145,8 +145,7 @@ test("asks why before booking more to stock than the job made", async ({ page, r
   await stock.getByRole("button", { name: "Book to stock" }).click();
   await expect(stock.getByRole("alert")).toContainText("Say why this stock is going in.");
   await stock.getByRole("textbox", { name: "Reason" }).fill("ZZ counted on the floor");
-  await stock.getByRole("button", { name: "Book to stock" }).click();
-  await expect(stock).toBeHidden();
+  await closeWith(stock, "Book to stock");
   const received = page.getByRole("table").filter({ hasText: "Reason given" });
   await expect(received).toContainText("ZZ counted on the floor");
   const [receipt] = (await getJob(rpc, woNo)).receipts;
@@ -175,8 +174,7 @@ test("reverses an untouched stock receipt, and refuses one whose pallet has move
   const reverse = page.getByRole("dialog");
   await expect(reverse.getByRole("heading", { name: "Reverse this receipt?" })).toBeVisible();
   await reverse.getByRole("textbox", { name: "Reason" }).fill("ZZ booked to the wrong job");
-  await reverse.getByRole("button", { name: "Reverse receipt" }).click();
-  await expect(reverse).toBeHidden();
+  await closeWith(reverse, "Reverse receipt");
   const received = page.getByRole("table").filter({ hasText: "Reversal" });
   await expect(received).toContainText("ZZ booked to the wrong job");
   await expect(received).toContainText("Reversed");
@@ -261,25 +259,12 @@ test.describe("at the tablet", () => {
     const spec = await rpcOf(request).createSpec({
       customerCode: code,
       description: "ZZ tablet carton",
-      length16ths: 293,
-      width16ths: 200,
-      depth16ths: 168,
+      ...CARTON,
       stockBoardPartId: sheet.id,
       palletQty: 60,
     });
-    await rpcOf(request).setSpecQtyBreaks({
-      specNo: spec.specNo,
-      breaks: [{ quantity: 100, priceEach: 1.5 }],
-    });
-    await rpcOf(request).setSpecStatus({ specNo: spec.specNo, status: "approved" });
-    const created = await rpcOf(request).createOrderFromSpec({
-      specNo: spec.specNo,
-      quantity: 100,
-      price: 1.5,
-      dueOn: businessDaysFromToday(10),
-    });
-    const woNo = created.line.worksOrderNo;
-    if (woNo === null) throw new Error("the order line raised no works order");
+    await priceAndApprove(rpcOf(request), spec.specNo, [{ quantity: 100, priceEach: 1.5 }]);
+    const { woNo } = await orderItem(rpcOf(request), spec.specNo, 100, { price: 1.5, dueIn: 10 });
     const machineCode = `ZZ${code.slice(-4)}`;
     await rpcOf(request).createMachine({ code: machineCode, description: "ZZ tablet press" });
     const operation = await rpcOf(request).addJobOperation({ woNo, seq: 10, machineCode });
@@ -328,8 +313,7 @@ test.describe("at the tablet", () => {
     await page.getByRole("button", { name: "Stop" }).click();
     const stop = page.getByRole("dialog");
     await stop.getByRole("textbox", { name: "Good" }).fill("100");
-    await stop.getByRole("button", { name: "Stop and book" }).click();
-    await expect(stop).toBeHidden();
+    await closeWith(stop, "Stop and book");
     const finished = page.getByRole("region", { name: `Job ${woNo} finished` });
     await expect(finished).toContainText("100 to book to stock");
     await finished.getByRole("button", { name: "Book to stock" }).click();
@@ -344,8 +328,7 @@ test.describe("at the tablet", () => {
     // The last of the job: the close-out checks ask for a reason when something is off.
     await expect(stock.getByRole("checkbox", { name: /The last of the job/ })).toBeChecked();
     await stock.getByRole("textbox", { name: "Reason" }).fill("ZZ checked on the floor");
-    await stock.getByRole("button", { name: "Book to stock" }).click();
-    await expect(stock).toBeHidden();
+    await closeWith(stock, "Book to stock");
     await expect(finished).toContainText("100 of 100 in stock");
 
     await finished.getByRole("link", { name: "Print labels" }).click();

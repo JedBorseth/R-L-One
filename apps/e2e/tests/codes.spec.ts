@@ -1,4 +1,5 @@
 import { expect, test } from "./fixtures.ts";
+import { addCode } from "./records.ts";
 import { testCode } from "./test-codes.ts";
 
 test("adds, renames, retires and restores a code", async ({ page }) => {
@@ -36,12 +37,7 @@ test("says what uses a tax code before retiring it, and won't add one over it", 
   rpc,
 }) => {
   const code = testCode();
-  await rpc.upsertReferenceCode({
-    kind: "tax_code",
-    code,
-    description: "ZZ tax in use",
-    attributes: { ratePct: 5 },
-  });
+  await addCode(rpc, "tax_code", code, "ZZ tax in use", { ratePct: 5 });
   await rpc.createCustomer({
     code: testCode(),
     name: "ZZ Taxed",
@@ -264,7 +260,7 @@ test("keeps one default warehouse and a cost centre's details", async ({ page, r
   await secondRow.getByRole("button", { name: "Retire" }).click();
 
   const location = testCode("L");
-  await rpc.upsertReferenceCode({ kind: "location", code: location, description: "ZZ test bay" });
+  await addCode(rpc, "location", location, "ZZ test bay");
   const centre = testCode("C");
   await page.goto("/setup/codes?kind=cost_centre");
   await expect(page.locator('[aria-busy="true"]')).toHaveCount(0);
@@ -287,11 +283,7 @@ test("keeps an outside process's expense codes and the suppliers who do it", asy
   rpc,
 }) => {
   const process = testCode("X");
-  await rpc.upsertReferenceCode({
-    kind: "outside_process",
-    code: process,
-    description: `ZZ varnish ${process}`,
-  });
+  await addCode(rpc, "outside_process", process, `ZZ varnish ${process}`);
   const supplier = testCode("S");
   await rpc.createSupplier({ code: supplier, name: `ZZ Varnishers ${supplier}` });
 

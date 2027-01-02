@@ -1,6 +1,7 @@
 import { businessDaysFromToday } from "./dates.ts";
 import { expect, type Rpc, test } from "./fixtures.ts";
 import { testCode } from "./quotes-helpers.ts";
+import { closeWith } from "./records.ts";
 
 test.describe.configure({ timeout: 90_000 });
 
@@ -62,8 +63,7 @@ test("sends back goods already credited without asking for the credit twice", as
   const dialog = page.getByRole("dialog", { name: "Return to supplier" });
   await dialog.getByLabel("Quantity returned").fill("4");
   await dialog.getByLabel("Reason").fill("ZZ wet, credited");
-  await dialog.getByRole("button", { name: "Return goods" }).click();
-  await expect(dialog).toBeHidden();
+  await closeWith(dialog, "Return goods");
   const returned = page.getByRole("row").filter({ hasText: "ZZ wet, credited" });
   await expect(returned).toBeVisible();
   await expect(returned.getByRole("button", { name: /^Record the credit note/ })).toHaveCount(0);

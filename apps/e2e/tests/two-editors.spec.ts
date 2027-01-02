@@ -10,6 +10,7 @@ import {
   retirePriceBook,
   testCode,
 } from "./quotes-helpers.ts";
+import { orderItem, priceAndApprove } from "./records.ts";
 
 test.setTimeout(120_000);
 
@@ -22,16 +23,8 @@ test.afterEach(async ({ rpc }) => {
 async function newOrder(rpc: Rpc) {
   const { code, name } = await newCustomer(rpc);
   const { specNo } = await rpc.createSpec({ customerCode: code, description: "ZZ shared carton" });
-  await rpc.setSpecQtyBreaks({
-    specNo,
-    breaks: [{ quantity: 1000, priceEach: 1.5 }],
-  });
-  await rpc.setSpecStatus({ specNo, status: "approved" });
-  const { order } = await rpc.createOrderFromSpec({
-    specNo,
-    quantity: 1000,
-    dueOn: businessDaysFromToday(15),
-  });
+  await priceAndApprove(rpc, specNo, [{ quantity: 1000, priceEach: 1.5 }]);
+  const { order } = await orderItem(rpc, specNo, 1000, { dueIn: 15 });
   return { code, name, orderNo: order.orderNo };
 }
 

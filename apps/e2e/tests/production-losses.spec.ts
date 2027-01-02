@@ -1,8 +1,7 @@
 import type { Page } from "@playwright/test";
 import { pageAs } from "./auth.ts";
-import { businessDaysFromToday } from "./dates.ts";
 import { expect, type Rpc, test } from "./fixtures.ts";
-import { testCode } from "./test-codes.ts";
+import { addCode, CARTON, customerNamed, orderItem, priceAndApprove } from "./records.ts";
 
 /**
  * A job for a ZZ customer on a made-up machine (crew 2, 1000 an hour, labour 80 an hour),
@@ -10,25 +9,14 @@ import { testCode } from "./test-codes.ts";
  * run, and half an hour down for machine issues.
  */
 async function bookedLosses(rpc: Rpc) {
-  const code = testCode();
-  await rpc.createCustomer({ code, name: `ZZ Losses ${code}` });
+  const code = await customerNamed(rpc, "ZZ Losses");
   const spec = await rpc.createSpec({
     customerCode: code,
     description: "ZZ losses carton",
-    length16ths: 293,
-    width16ths: 200,
-    depth16ths: 168,
+    ...CARTON,
   });
-  await rpc.setSpecQtyBreaks({ specNo: spec.specNo, breaks: [{ quantity: 100, priceEach: 1.5 }] });
-  await rpc.setSpecStatus({ specNo: spec.specNo, status: "approved" });
-  const created = await rpc.createOrderFromSpec({
-    specNo: spec.specNo,
-    quantity: 1000,
-    price: 1.5,
-    dueOn: businessDaysFromToday(10),
-  });
-  const woNo = created.line.worksOrderNo;
-  if (woNo === null) throw new Error("the order line raised no works order");
+  await priceAndApprove(rpc, spec.specNo, [{ quantity: 100, priceEach: 1.5 }]);
+  const { woNo } = await orderItem(rpc, spec.specNo, 1000, { price: 1.5, dueIn: 10 });
   const machineCode = `ZZ${code.slice(-4)}`;
   await rpc.createMachine({
     code: machineCode,
@@ -40,11 +28,7 @@ async function bookedLosses(rpc: Rpc) {
   });
   const operation = await rpc.addJobOperation({ woNo, seq: 10, machineCode });
   const operatorCode = `ZZOP${code.slice(-4)}`;
-  await rpc.upsertReferenceCode({
-    kind: "operator",
-    code: operatorCode,
-    description: `ZZ Operator ${code}`,
-  });
+  await addCode(rpc, "operator", operatorCode, `ZZ Operator ${code}`);
   await rpc.bookProduction({
     operationId: operation.id,
     operatorCode,

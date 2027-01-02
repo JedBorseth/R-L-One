@@ -1,6 +1,7 @@
 import type { Page } from "@playwright/test";
 import { expect, test } from "./fixtures.ts";
 import { newQuote, openQuote } from "./quotes-helpers.ts";
+import { closeWith } from "./records.ts";
 
 /** The sheet size the Box section shows ("Sheet 22.5625 × 44.25 in"), as [width, length]. */
 async function sheetSize(page: Page) {
@@ -42,8 +43,7 @@ test("the sheet size is locked until unlocked, saves as manual, and resets", asy
   await expect(dialog.getByTestId("calc-Blank")).toContainText(
     `Manual sheet size, calculated ${width} × ${length}`,
   );
-  await dialog.getByRole("button", { name: "Save scores" }).click();
-  await expect(dialog).toBeHidden();
+  await closeWith(dialog, "Save scores");
 
   // The Box section orders the new size, marked manual, and warns about the scores.
   expect(await sheetSize(page)).toEqual([wider, length]);

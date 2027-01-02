@@ -1,7 +1,6 @@
 import { pageAs } from "./auth.ts";
-import { businessDaysFromToday } from "./dates.ts";
 import { expect, type Rpc, test } from "./fixtures.ts";
-import { testCode } from "./print-helpers.ts";
+import { customerNamed, orderItem, priceAndApprove } from "./records.ts";
 
 // Wide enough for every column of the history: a narrower screen leaves some out.
 const WIDE = { width: 1920, height: 900 };
@@ -14,21 +13,13 @@ test.use({ viewport: WIDE });
  * house-account.spec.ts, since only one account is the house account.
  */
 async function itemWithOrder(rpc: Rpc) {
-  const code = testCode();
-  await rpc.createCustomer({ code, name: `ZZ History ${code}` });
+  const code = await customerNamed(rpc, "ZZ History");
   const spec = await rpc.createSpec({ customerCode: code, description: "ZZ history carton" });
   // 1,000 cost 1,200 per thousand, sold at 1.50 each.
-  await rpc.setSpecQtyBreaks({
-    specNo: spec.specNo,
-    breaks: [{ quantity: 1000, totalCostPer1000: 1200, priceEach: 1.5 }],
-  });
-  await rpc.setSpecStatus({ specNo: spec.specNo, status: "approved" });
-  await rpc.createOrderFromSpec({
-    specNo: spec.specNo,
-    quantity: 1000,
-    price: 1.5,
-    dueOn: businessDaysFromToday(10),
-  });
+  await priceAndApprove(rpc, spec.specNo, [
+    { quantity: 1000, totalCostPer1000: 1200, priceEach: 1.5 },
+  ]);
+  await orderItem(rpc, spec.specNo, 1000, { price: 1.5, dueIn: 10 });
   return spec.specNo;
 }
 

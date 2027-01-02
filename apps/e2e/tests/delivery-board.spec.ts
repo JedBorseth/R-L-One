@@ -3,6 +3,7 @@ import { businessDaysFromToday, nextMonday, shownDate } from "./dates.ts";
 import { drop } from "./drag.ts";
 import { expect, type Rpc, test } from "./fixtures.ts";
 import { stubPrint, testCode } from "./print-helpers.ts";
+import { CARTON, customerNamed, priceAndApprove } from "./records.ts";
 
 test.use({ viewport: { width: 1800, height: 1100 } });
 
@@ -26,17 +27,13 @@ async function newOrder(rpc: Rpc, dueOn: string) {
 
 /** The same, with its line's id; `stocked`: free stock of its part covers it. */
 async function newOrderLine(rpc: Rpc, dueOn: string, stocked = false) {
-  const code = testCode();
-  await rpc.createCustomer({ code, name: `ZZ Delivery ${code}` });
+  const code = await customerNamed(rpc, "ZZ Delivery");
   const spec = await rpc.createSpec({
     customerCode: code,
     description: "ZZ delivery carton",
-    length16ths: 293,
-    width16ths: 200,
-    depth16ths: 168,
+    ...CARTON,
   });
-  await rpc.setSpecQtyBreaks({ specNo: spec.specNo, breaks: [{ quantity: 100, priceEach: 1.5 }] });
-  await rpc.setSpecStatus({ specNo: spec.specNo, status: "approved" });
+  await priceAndApprove(rpc, spec.specNo, [{ quantity: 100, priceEach: 1.5 }]);
   const created = await rpc.createOrderFromSpec({
     specNo: spec.specNo,
     quantity: 1000,

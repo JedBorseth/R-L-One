@@ -2,6 +2,7 @@ import { businessDaysFromToday } from "./dates.ts";
 import { expect, test } from "./fixtures.ts";
 import { chooseInvoiceCustomer, openManualInvoice } from "./invoice-helpers.ts";
 import { newTaxCode, testCode } from "./quotes-helpers.ts";
+import { closeWith, orderItem, priceAndApprove } from "./records.ts";
 
 test.setTimeout(90_000);
 
@@ -23,11 +24,7 @@ test("a US$ customer's order is priced, shown and invoiced in US dollars", async
     currencyCode: "USD",
   });
   const { specNo } = await rpc.createSpec({ customerCode: code, description: "ZZ export shipper" });
-  await rpc.setSpecQtyBreaks({
-    specNo,
-    breaks: [{ quantity: 1000, totalCostPer1000: 1000, priceEach: 1.5 }],
-  });
-  await rpc.setSpecStatus({ specNo, status: "approved" });
+  await priceAndApprove(rpc, specNo, [{ quantity: 1000, totalCostPer1000: 1000, priceEach: 1.5 }]);
 
   // The item page shows the break in both currencies.
   await page.goto(`/specs/${specNo}`);
@@ -42,12 +39,7 @@ test("a US$ customer's order is priced, shown and invoiced in US dollars", async
   const usd = Number(((await priceIn("USD").textContent()) ?? "").replace("$", ""));
   expect(usd).toBeLessThan(1.5);
 
-  const created = await rpc.createOrderFromSpec({
-    specNo,
-    quantity: 1000,
-    dueOn: businessDaysFromToday(15),
-    customerPo: `ZZPO-${code}`,
-  });
+  const created = await orderItem(rpc, specNo, 1000, { customerPo: `ZZPO-${code}`, dueIn: 15 });
   const order = created.order;
   // The US dollar price shown is the one the order got.
   expect(order.lines.map((line) => line.price)).toEqual([usd]);
@@ -68,8 +60,7 @@ test("a US$ customer's order is priced, shown and invoiced in US dollars", async
   await expect(option).toContainText("USD");
   await option.click();
   await expect(dialog.getByLabel("Quantity, line 1")).toHaveValue("1000");
-  await dialog.getByRole("button", { name: /invoice$/ }).click();
-  await expect(dialog).toBeHidden();
+  await closeWith(dialog, /invoice$/);
 
   const invoices = await rpc.listInvoices({ customerCode: code, salesOrderNo: order.orderNo });
   expect(invoices).toHaveLength(1);
@@ -169,8 +160,7 @@ test("a US$ order's pallet price is seen and set in US dollars, at entry and onc
   const dialog = page.getByRole("dialog", { name: `Pallet price on order ${orderNo}` });
   await dialog.getByLabel("Line 1, price per pallet ($ USD)").fill("12.50");
   await expect(dialog).toContainText("About 4 pallets, $50.00 USD");
-  await dialog.getByRole("button", { name: "Save" }).click();
-  await expect(dialog).toBeHidden();
+  await closeWith(dialog, "Save");
   await expect(row).toContainText("4 pallets × $12.50 USD");
   await expect(row).toContainText(/\$50\.00 USD \(\$[\d.]+ CAD\)/);
 });

@@ -3,6 +3,7 @@ import { pageAs, signIn } from "./auth.ts";
 import { businessToday } from "./dates.ts";
 import { expect, type Rpc, rpcOf, test } from "./fixtures.ts";
 import { newJob } from "./print-helpers.ts";
+import { addCode, closeWith } from "./records.ts";
 import { scan } from "./scanner.ts";
 
 /**
@@ -39,7 +40,7 @@ async function floorJob(rpc: Rpc) {
   await planToday(rpc, operationId);
   const operatorCode = `ZZOP${job.code.slice(-4)}`;
   const operator = `ZZ Operator ${job.code}`;
-  await rpc.upsertReferenceCode({ kind: "operator", code: operatorCode, description: operator });
+  await addCode(rpc, "operator", operatorCode, operator);
   return { ...job, operationId, operator, operatorCode };
 }
 
@@ -155,8 +156,7 @@ test("times setup, run and downtime on a tablet and books them", async ({ page, 
   await expect(stop.getByRole("radio", { name: /^Done/ })).toBeChecked();
   await stop.getByRole("textbox", { name: "Scrap" }).fill("12");
   await stop.getByRole("button", { name: "Set-up" }).click();
-  await stop.getByRole("button", { name: "Stop and book" }).click();
-  await expect(stop).toBeHidden();
+  await closeWith(stop, "Stop and book");
   // Nothing is left to run here: the tablet offers the job's stock instead.
   const finished = page.getByRole("region", { name: `Job ${woNo} finished` });
   await expect(finished).toBeVisible();
@@ -190,7 +190,7 @@ test("hands the clock over at a shift change, and stops with nothing more to cou
   const { woNo, machineCode, operationId, operatorCode } = job;
   const night = `ZZ Night ${job.code}`;
   const nightCode = `ZZNI${job.code.slice(-4)}`;
-  await rpc.upsertReferenceCode({ kind: "operator", code: nightCode, description: night });
+  await addCode(rpc, "operator", nightCode, night);
   await rpc.startTimer({ machineCode, operationId, kind: "run", operatorCode });
   await backdate(rpc, machineCode, 60);
   await page.goto(`/floor?machine=${machineCode}`);
@@ -201,16 +201,14 @@ test("hands the clock over at a shift change, and stops with nothing more to cou
   await panel.getByRole("button", { name: "Add person" }).click();
   const helpers = page.getByRole("dialog", { name: "Who else is on this job?" });
   await helpers.getByRole("button", { name: night }).click();
-  await helpers.getByRole("button", { name: "Save" }).click();
-  await expect(helpers).toBeHidden();
+  await closeWith(helpers, "Save");
   await expect(panel).toContainText(`${job.operator} + ${night}`);
 
   // Two presses: Hand over, and the name.
   await page.getByRole("button", { name: "Hand over" }).click();
   const taking = page.getByRole("dialog", { name: "Who is taking over?" });
   await expect(taking.getByRole("button", { name: job.operator })).toHaveCount(0);
-  await taking.getByRole("button", { name: night }).click();
-  await expect(taking).toBeHidden();
+  await closeWith(taking, night);
   await expect(panel).not.toContainText(job.operator);
   await expect(panel).toContainText(night);
   await expect(panel.getByRole("heading")).toHaveText("Run");
@@ -221,8 +219,7 @@ test("hands the clock over at a shift change, and stops with nothing more to cou
   const stop = page.getByRole("dialog");
   await stop.getByRole("button", { name: "Stop and book" }).click();
   await expect(stop.getByRole("alert")).toContainText("press again to stop with 0 good");
-  await stop.getByRole("button", { name: "Stop and book" }).click();
-  await expect(stop).toBeHidden();
+  await closeWith(stop, "Stop and book");
   const { bookings } = await bookingsOf(rpc, woNo);
   const hours = (code: string) =>
     bookings.filter((b) => b.operatorCode === code).reduce((sum, b) => sum + b.runHours, 0);
@@ -296,8 +293,7 @@ test("books counts while the run keeps going, and looks ahead at another job", a
   await page.mouse.click(5, 5);
   await page.getByRole("button", { name: "Keep editing" }).click();
   await expect(dialog.getByRole("textbox", { name: "Good" })).toHaveValue("250");
-  await dialog.getByRole("button", { name: "Book and keep running" }).click();
-  await expect(dialog).toBeHidden();
+  await closeWith(dialog, "Book and keep running");
   await expect(panel.getByRole("heading")).toHaveText("Run");
   await expect(panel).toContainText("250 of 1,000 booked");
   await expect(page.getByRole("timer")).toHaveText(/^00:\d\d$/);
@@ -416,11 +412,7 @@ test("the office sees a running timer, corrects it and stops it", async ({ page,
   test.slow();
   const { code, woNo, machineCode, operationId, operator, operatorCode } = await floorJob(rpc);
   const colleague = `ZZ Colleague ${code}`;
-  await rpc.upsertReferenceCode({
-    kind: "operator",
-    code: `ZZCO${code.slice(-4)}`,
-    description: colleague,
-  });
+  await addCode(rpc, "operator", `ZZCO${code.slice(-4)}`, colleague);
   await rpc.startTimer({ machineCode, operationId, kind: "run", operatorCode });
   await backdate(rpc, machineCode, 90);
 
@@ -437,8 +429,7 @@ test("the office sees a running timer, corrects it and stops it", async ({ page,
   const correct = page.getByRole("dialog");
   await correct.getByRole("combobox", { name: "Operator" }).click();
   await page.getByRole("option", { name: colleague }).click();
-  await correct.getByRole("button", { name: "Save" }).click();
-  await expect(correct).toBeHidden();
+  await closeWith(correct, "Save");
   await expect(row).toContainText(colleague);
 
   await row.getByRole("button", { name: "Stop" }).click();
@@ -449,8 +440,7 @@ test("the office sees a running timer, corrects it and stops it", async ({ page,
   await expect(stop.getByText("750 short of the 1,000 planned.")).toBeVisible();
   // A partial run: the rest is run later.
   await complete.click();
-  await stop.getByRole("button", { name: "Stop and book" }).click();
-  await expect(stop).toBeHidden();
+  await closeWith(stop, "Stop and book");
   await expect(row).toHaveCount(0);
   const { bookings, status } = await bookingsOf(rpc, woNo);
   expect(status).toBe("in_progress");
@@ -482,8 +472,7 @@ test("stopping a run in the office completes the step, stopping a setup does not
   const complete = stop.getByRole("checkbox", { name: "Operation complete" });
   await row.getByRole("button", { name: "Stop" }).click({ timeout: 30_000 });
   await expect(complete).not.toBeChecked();
-  await stop.getByRole("button", { name: "Stop and book" }).click();
-  await expect(stop).toBeHidden();
+  await closeWith(stop, "Stop and book");
   await expect(row).toHaveCount(0);
   expect((await bookingsOf(rpc, woNo)).status).toBe("in_progress");
 
@@ -494,8 +483,7 @@ test("stopping a run in the office completes the step, stopping a setup does not
   await stop.getByRole("spinbutton", { name: "Good" }).fill("980");
   await expect(complete).toBeChecked();
   await expect(stop.getByText("20 short of the 1,000 planned.")).toBeVisible();
-  await stop.getByRole("button", { name: "Stop and book" }).click();
-  await expect(stop).toBeHidden();
+  await closeWith(stop, "Stop and book");
   await expect(row).toHaveCount(0);
   expect((await bookingsOf(rpc, woNo)).status).toBe("complete");
 });
@@ -540,8 +528,7 @@ test.describe("an operator's own account", () => {
     await page.getByRole("button", { name: "Who is running it?" }).click();
     const dialog = page.getByRole("dialog");
     await dialog.getByRole("checkbox", { name: /my own account/ }).click();
-    await dialog.getByRole("button", { name: operator }).click();
-    await expect(dialog).toBeHidden();
+    await closeWith(dialog, operator);
 
     // From now on the timers are theirs without asking.
     await page.reload();
@@ -569,12 +556,7 @@ test("leaves a step whose time is entered by hand to the office", async ({ page,
   const { code, woNo, machineCode, operationId } = await floorJob(rpc);
   // An operation code whose time is entered by hand (WIPm003), on the job's only step.
   const operationCode = `ZZMT${code.slice(-4)}`;
-  await rpc.upsertReferenceCode({
-    kind: "operation_code",
-    code: operationCode,
-    description: `ZZ Manual ${code}`,
-    attributes: { manualTime: true },
-  });
+  await addCode(rpc, "operation_code", operationCode, `ZZ Manual ${code}`, { manualTime: true });
   await rpc.updateJobOperation({ operationId, operationCode });
 
   await page.goto(`/floor?machine=${machineCode}`);
@@ -614,12 +596,7 @@ test("times multi-op steps beside each other on one machine", async ({ page, rpc
   const second = await floorJob(rpc);
   // Both jobs' steps carry a multi-op operation code (WIPm003) on the first job's machine.
   const operationCode = `ZZMO${first.code.slice(-4)}`;
-  await rpc.upsertReferenceCode({
-    kind: "operation_code",
-    code: operationCode,
-    description: `ZZ Multi ${first.code}`,
-    attributes: { multiOp: true },
-  });
+  await addCode(rpc, "operation_code", operationCode, `ZZ Multi ${first.code}`, { multiOp: true });
   await rpc.updateJobOperation({
     operationId: first.operationId,
     operationCode,
@@ -723,8 +700,7 @@ test("planning's notice pops up on the tablet until it is closed there", async (
   await page.keyboard.press("Escape");
   await page.mouse.click(5, 5);
   await expect(notice).toBeVisible();
-  await notice.getByRole("button", { name: "Got it" }).click();
-  await expect(notice).toBeHidden();
+  await closeWith(notice, "Got it");
   await page.reload();
   await expect(page.getByRole("heading", { level: 1 })).toHaveText(machineCode);
   await expect(page.getByRole("alertdialog")).toHaveCount(0);
@@ -761,8 +737,7 @@ test("the tablet opens the CAD, finds dies, and shows the closed days", async ({
   await files.getByRole("button", { name: new RegExp(`${code}-cad.pdf`) }).click();
   const viewer = page.getByRole("dialog");
   await expect(viewer.locator("iframe")).toHaveAttribute("src", /\/files\/attachments\/\d+$/);
-  await viewer.getByRole("button", { name: "Close" }).click();
-  await expect(viewer).toBeHidden();
+  await closeWith(viewer, "Close");
 
   // A die: where it is kept.
   await page.keyboard.press("Control+k");

@@ -1,6 +1,7 @@
 import type { Page } from "@playwright/test";
 import { expect, type Rpc, test } from "./fixtures.ts";
 import { boardName, newJob, testCode } from "./print-helpers.ts";
+import { addCode, closeWith } from "./records.ts";
 
 // The job screen loads several RPCs; a cold dev server can take a while.
 test.describe.configure({ timeout: 120_000 });
@@ -14,11 +15,7 @@ const getJob = (rpc: Rpc, woNo: number) => rpc.getWorksOrder({ woNo });
 
 async function operator(rpc: Rpc, code: string) {
   const operatorCode = `ZZOP${code.slice(-4)}`;
-  await rpc.upsertReferenceCode({
-    kind: "operator",
-    code: operatorCode,
-    description: `ZZ Operator ${code}`,
-  });
+  await addCode(rpc, "operator", operatorCode, `ZZ Operator ${code}`);
   return operatorCode;
 }
 
@@ -62,8 +59,7 @@ test("checks the booking that finishes a job: last-off, photo, and a reason", as
   });
   await expect(stock.getByText("Photo kept in the job's Documents").first()).toBeVisible();
   await expect(checks).toBeHidden();
-  await stock.getByRole("button", { name: "Book to stock" }).click();
-  await expect(stock).toBeHidden();
+  await closeWith(stock, "Book to stock");
   const [receipt] = (await getJob(rpc, woNo)).receipts;
   expect(receipt).toMatchObject({ quantity: 1000 });
 });
@@ -88,8 +84,7 @@ test("asks why before a short last booking goes to stock", async ({ page, rpc })
   await stock.getByRole("button", { name: "Book to stock" }).click();
   await expect(stock.getByRole("alert")).toContainText("Say why this stock is going in.");
   await stock.getByRole("textbox", { name: "Reason" }).fill("ZZ rest to follow on a rerun");
-  await stock.getByRole("button", { name: "Book to stock" }).click();
-  await expect(stock).toBeHidden();
+  await closeWith(stock, "Book to stock");
   const [receipt] = (await getJob(rpc, woNo)).receipts;
   expect(receipt).toMatchObject({ quantity: 800, reason: "ZZ rest to follow on a rerun" });
 });
@@ -151,8 +146,7 @@ test("reconciles a job: returns unused sheets and corrects the stock count", asy
   await dialog.getByRole("button", { name: "Save reconciliation" }).click();
   await expect(dialog.getByRole("alert")).toContainText("Say why");
   await dialog.getByRole("textbox", { name: "Reason" }).fill("ZZ recount at the end of the shift");
-  await dialog.getByRole("button", { name: "Save reconciliation" }).click();
-  await expect(dialog).toBeHidden();
+  await closeWith(dialog, "Save reconciliation");
 
   const panel = page
     .locator("section")

@@ -1,13 +1,13 @@
 import type { Page } from "@playwright/test";
 import { expect, type Rpc, test } from "./fixtures.ts";
 import { createTestMachine, testCode } from "./print-helpers.ts";
+import { closeWith, customerNamed } from "./records.ts";
 
 const getSpec = (rpc: Rpc, specNo: string) => rpc.getSpec({ specNo });
 
 /** A pending 12 x 10 x 8 item. */
 async function newItem(rpc: Rpc, design: Record<string, unknown> = {}) {
-  const code = testCode();
-  await rpc.createCustomer({ code, name: `ZZ Item forms ${code}` });
+  const code = await customerNamed(rpc, "ZZ Item forms");
   const { specNo } = await rpc.createSpec({
     customerCode: code,
     description: `ZZ carton ${code}`,
@@ -51,8 +51,7 @@ test("an item saved by a colleague while it is open keeps their change and mine"
   // Their length comes into the form beside what was typed.
   await expect(sheet.getByLabel("Length (in)", { exact: true })).toHaveValue("14");
   await expect(sheet.getByLabel("Description")).toHaveValue("ZZ carton, my words");
-  await sheet.getByRole("button", { name: "Save" }).click();
-  await expect(sheet).toBeHidden();
+  await closeWith(sheet, "Save");
   expect(await getSpec(rpc, specNo)).toMatchObject({
     length16ths: 224,
     description: "ZZ carton, my words",
@@ -225,8 +224,7 @@ test("an item changed from a box to a pad loses the box's blank and scores", asy
   await sheet.getByLabel("Style and flute").click();
   await page.getByRole("option", { name: new RegExp(`ZZP${suffix}`) }).click();
   await expect(sheet.getByLabel("Blank width (in)", { exact: true })).toHaveValue(/^1[02]$/);
-  await sheet.getByRole("button", { name: "Save" }).click();
-  await expect(sheet).toBeHidden();
+  await closeWith(sheet, "Save");
 
   const saved = await getSpec(rpc, specNo);
   expect([saved.blankWidth16ths, saved.blankLength16ths].sort()).toEqual([160, 192]);

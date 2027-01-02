@@ -4,6 +4,7 @@ import { drop } from "./drag.ts";
 import { expect, type Rpc, test } from "./fixtures.ts";
 import { downloadPdf } from "./pdf-text.ts";
 import { newJob } from "./print-helpers.ts";
+import { addCode, closeWith } from "./records.ts";
 import { testCode } from "./test-codes.ts";
 
 /**
@@ -31,7 +32,7 @@ async function crewedJob(rpc: Rpc) {
   if (!day) throw new Error("the operation was not planned");
   const operatorCode = `ZZOP${job.code.slice(-4)}`;
   const operator = `ZZ Morning ${job.code}`;
-  await rpc.upsertReferenceCode({ kind: "operator", code: operatorCode, description: operator });
+  await addCode(rpc, "operator", operatorCode, operator);
   await rpc.setMachineCrew({
     weekOf: mondayOf(day),
     machineCode: job.machineCode,
@@ -194,8 +195,7 @@ test("plans the day from the crew and run order, keeps it, and starts the next f
   await page.goto(`/planning/morning?day=${job.day}`);
   await page.getByRole("button", { name: "Start again" }).click();
   const ask = page.getByRole("alertdialog");
-  await ask.getByRole("button", { name: "Start again" }).click();
-  await expect(ask).toBeHidden();
+  await closeWith(ask, "Start again");
   await expect(helperRows).toHaveCount(0);
   await expect(person.getByRole("combobox", { name: "Machine" })).toHaveValue(job.machineCode);
 });

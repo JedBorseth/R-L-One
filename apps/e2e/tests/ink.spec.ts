@@ -1,6 +1,7 @@
 import type { Page } from "@playwright/test";
 import { expect, test } from "./fixtures.ts";
 import { newJob, testCode } from "./print-helpers.ts";
+import { closeWith } from "./records.ts";
 
 // Wide enough for every column of the tables: a narrower screen leaves some out to fit.
 test.use({ viewport: { width: 1920, height: 1000 } });
@@ -59,8 +60,7 @@ test("stocks an ink, links it to a plate, orders it for a job and books it used"
   await choose(page, "Supplier", `${supplierName} (${supplierCode})`);
   await dialog.getByLabel("Price per litre").fill("4.50");
   await dialog.getByLabel("Used per job (litres)").fill("30");
-  await dialog.getByRole("button", { name: "Add ink" }).click();
-  await expect(dialog).toBeHidden();
+  await closeWith(dialog, "Add ink");
   const inkRow = page.getByRole("row").filter({ hasText: colour });
   await expect(inkRow).toContainText("Customer ink");
   await expect(inkRow).toContainText("0 litres");
@@ -76,8 +76,7 @@ test("stocks an ink, links it to a plate, orders it for a job and books it used"
     await expect(inks).toBeVisible({ timeout: 2_000 });
   }).toPass({ timeout: 30_000 });
   await expect(inks.getByRole("combobox", { name: `Ink for ${colour}` })).toContainText(colour);
-  await inks.getByRole("button", { name: "Save inks" }).click();
-  await expect(inks).toBeHidden();
+  await closeWith(inks, "Save inks");
 
   // An order for an item on the plate makes a job that needs the ink, and there is none.
   const { woNo } = await newJob(rpc, {
@@ -137,8 +136,7 @@ test("stocks an ink, links it to a plate, orders it for a job and books it used"
     await expect(book).toBeVisible({ timeout: 2_000 });
   }).toPass({ timeout: 30_000 });
   await book.getByLabel("Used (litres)").fill("6");
-  await book.getByRole("button", { name: "Book ink" }).click();
-  await expect(book).toBeHidden();
+  await closeWith(book, "Book ink");
   await expect(row).toContainText("6 litres used");
 });
 
@@ -192,8 +190,7 @@ test("counts ink on hand on Ink to order, and creates one PO from changed sugges
     }).toPass({ timeout: 30_000 });
     await form.getByLabel("Full pails").fill(full);
     if (part) await choose(page, "Part pail", part);
-    await form.getByRole("button", { name: "Save count" }).click();
-    await expect(form).toBeHidden();
+    await closeWith(form, "Save count");
   };
 
   // Black counted at 2 full pails: 40 L is above its minimum, so it drops off the order.

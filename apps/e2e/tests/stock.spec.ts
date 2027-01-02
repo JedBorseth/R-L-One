@@ -1,5 +1,6 @@
 import type { Page } from "@playwright/test";
 import { expect, test } from "./fixtures.ts";
+import { closeWith } from "./records.ts";
 import { testCode } from "./test-codes.ts";
 
 // The lists load several RPCs; a busy dev server can take a while.
@@ -46,8 +47,7 @@ test("adjusts stock and explains a shortfall", async ({ page, rpc }) => {
   await form.getByRole("button", { name: "Save adjustment" }).click();
   await expect(form.getByRole("alert")).toContainText("confirm adjusting shared stock");
   await form.getByLabel("Confirm shared stock adjustment").check();
-  await form.getByRole("button", { name: "Save adjustment" }).click();
-  await expect(form).toBeHidden();
+  await closeWith(form, "Save adjustment");
   await expect(page.getByText(`Added 12 × ${partNo}`)).toBeVisible();
   await expect(sheet.getByRole("cell", { name: "12", exact: true })).toBeVisible();
 

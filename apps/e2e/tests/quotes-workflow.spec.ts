@@ -13,6 +13,7 @@ import {
   sendButton,
   testCode,
 } from "./quotes-helpers.ts";
+import { addCode } from "./records.ts";
 
 interface Approval {
   readonly required: string;
@@ -24,7 +25,7 @@ test("sends a quote with a log, keeps it as sent, loses it and requotes it", asy
   page,
   rpc,
 }) => {
-  await rpc.upsertReferenceCode({ kind: "lost_reason", code: "ZZPRICE", description: "ZZ Price" });
+  await addCode(rpc, "lost_reason", "ZZPRICE", "ZZ Price");
   const customer = await newCustomer(rpc);
   const quote = await newQuote(rpc, { quoteType: "partition", customerCode: customer.code });
   await openQuote(page, quote);

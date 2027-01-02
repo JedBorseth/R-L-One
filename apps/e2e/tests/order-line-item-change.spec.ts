@@ -1,26 +1,12 @@
-import { businessDaysFromToday } from "./dates.ts";
 import { expect, type Rpc, test } from "./fixtures.ts";
-import { testCode } from "./test-codes.ts";
+import { CARTON, customerNamed, orderItem, priceAndApprove } from "./records.ts";
 
 /** A customer's approved box, ordered with a job: the box was drawn 18 5/16" long. */
 async function orderedBox(rpc: Rpc) {
-  const code = testCode();
-  await rpc.createCustomer({ code, name: `ZZ Item change ${code}` });
-  const spec = await rpc.createSpec({
-    customerCode: code,
-    description: "ZZ test RSC",
-    length16ths: 293,
-    width16ths: 200,
-    depth16ths: 168,
-  });
-  await rpc.setSpecQtyBreaks({ specNo: spec.specNo, breaks: [{ quantity: 100, priceEach: 1.5 }] });
-  await rpc.setSpecStatus({ specNo: spec.specNo, status: "approved" });
-  const created = await rpc.createOrderFromSpec({
-    specNo: spec.specNo,
-    quantity: 1000,
-    price: 1.5,
-    dueOn: businessDaysFromToday(10),
-  });
+  const code = await customerNamed(rpc, "ZZ Item change");
+  const spec = await rpc.createSpec({ customerCode: code, description: "ZZ test RSC", ...CARTON });
+  await priceAndApprove(rpc, spec.specNo, [{ quantity: 100, priceEach: 1.5 }]);
+  const created = await orderItem(rpc, spec.specNo, 1000, { price: 1.5, dueIn: 10 });
   return {
     code,
     specNo: spec.specNo,

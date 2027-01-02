@@ -1,7 +1,7 @@
 import { signIn } from "./auth.ts";
-import { businessDaysFromToday } from "./dates.ts";
 import { expect, type Rpc, rpcOf, test } from "./fixtures.ts";
 import { testCode } from "./quotes-helpers.ts";
+import { addCode, CARTON, closeWith, orderItem, priceAndApprove } from "./records.ts";
 
 /**
  * A sales rep's own orders: an admin says which rep someone is (Setup › Users and roles ›
@@ -22,18 +22,13 @@ async function orderDueSoon(rpc: Rpc, repCode?: string) {
   const spec = await rpc.createSpec({
     customerCode: code,
     description: "ZZ rep carton",
-    length16ths: 293,
-    width16ths: 200,
-    depth16ths: 168,
+    ...CARTON,
   });
-  await rpc.setSpecQtyBreaks({ specNo: spec.specNo, breaks: [{ quantity: 100, priceEach: 1.5 }] });
-  await rpc.setSpecStatus({ specNo: spec.specNo, status: "approved" });
-  const created = await rpc.createOrderFromSpec({
-    specNo: spec.specNo,
-    quantity: 1000,
+  await priceAndApprove(rpc, spec.specNo, [{ quantity: 100, priceEach: 1.5 }]);
+  const created = await orderItem(rpc, spec.specNo, 1000, {
     price: 1.5,
-    dueOn: businessDaysFromToday(2),
     customerPo: `ZZPO-${code}`,
+    dueIn: 2,
   });
   return { code, orderNo: created.order.orderNo };
 }
@@ -45,7 +40,7 @@ test("a sales rep sees their own orders and where production has got to, and eve
 }) => {
   const rep = testCode();
   const repName = `ZZ Rep ${rep}`;
-  await rpc.upsertReferenceCode({ kind: "rep", code: rep, description: repName });
+  await addCode(rpc, "rep", rep, repName);
   const mine = await orderDueSoon(rpc, rep);
   const other = await orderDueSoon(rpc);
 
@@ -67,8 +62,7 @@ test("a sales rep sees their own orders and where production has got to, and eve
     }).toPass({ timeout: 30_000 });
     await dialog.getByRole("combobox", { name: "Sales rep" }).click();
     await page.getByRole("option", { name: `${rep} · ${repName}` }).click();
-    await dialog.getByRole("button", { name: "Save preferences" }).click();
-    await expect(dialog).toBeHidden();
+    await closeWith(dialog, "Save preferences");
 
     // The order book opens on their customers' orders, with the rep and production stage.
     await user.goto("/orders?view=week");

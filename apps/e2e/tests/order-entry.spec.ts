@@ -4,6 +4,7 @@ import { expect, type Rpc, test } from "./fixtures.ts";
 import { downloadPdf, squashed } from "./pdf-text.ts";
 import { createTestMachine } from "./print-helpers.ts";
 import { newTaxCode, testCode } from "./quotes-helpers.ts";
+import { CARTON, orderItem, priceAndApprove } from "./records.ts";
 
 async function newAccount(rpc: Rpc, accountType = "customer") {
   const code = testCode();
@@ -22,22 +23,11 @@ async function approvedSpec(
   minOrderValue: number | null = null,
   priceUnitCode = "EAC",
 ) {
-  const { specNo } = await rpc.createSpec({
-    customerCode,
-    description,
-    priceUnitCode,
-    length16ths: 293,
-    width16ths: 200,
-    depth16ths: 168,
-  });
-  await rpc.setSpecQtyBreaks({
-    specNo,
-    breaks: [
-      { quantity: 500, totalCostPer1000: 1300, priceEach: 2, minOrderValue },
-      { quantity: 1000, totalCostPer1000: 1000, priceEach: 1.5 },
-    ],
-  });
-  await rpc.setSpecStatus({ specNo, status: "approved" });
+  const { specNo } = await rpc.createSpec({ customerCode, description, priceUnitCode, ...CARTON });
+  await priceAndApprove(rpc, specNo, [
+    { quantity: 500, totalCostPer1000: 1300, priceEach: 2, minOrderValue },
+    { quantity: 1000, totalCostPer1000: 1000, priceEach: 1.5 },
+  ]);
   return specNo;
 }
 
@@ -189,11 +179,7 @@ test("fills the price below the first break and says so, until one is typed", as
     priceUnitCode: "EAC",
   });
   // A price nobody filled in counts as none.
-  await rpc.setSpecQtyBreaks({
-    specNo: unpriced.specNo,
-    breaks: [{ quantity: 500, priceEach: 0 }],
-  });
-  await rpc.setSpecStatus({ specNo: unpriced.specNo, status: "approved" });
+  await priceAndApprove(rpc, unpriced.specNo, [{ quantity: 500, priceEach: 0 }]);
 
   // A new order starts with an empty line, ready to type in any order.
   await page.goto(`/orders/new?customer=${code}`);
@@ -242,7 +228,7 @@ test("prices a repeat at the break its quantity falls in, and offers the last pr
 }) => {
   const { code } = await newAccount(rpc);
   const specNo = await approvedSpec(rpc, code, "ZZ repeated carton");
-  await rpc.createOrderFromSpec({ specNo, quantity: 1000, dueOn: businessDaysFromToday(5) });
+  await orderItem(rpc, specNo, 1000, { dueIn: 5 });
 
   await page.goto(`/orders/new?customer=${code}&spec=${specNo}`);
   const price = line(page, 1).getByLabel("Price each");
@@ -273,11 +259,7 @@ test("prices a repeat at the break its quantity falls in, and offers the last pr
 test("prices a repeat order from the customer's bands", async ({ page, rpc }) => {
   const { code } = await newAccount(rpc);
   const specNo = await approvedSpec(rpc, code, "ZZ repeat carton");
-  const first = await rpc.createOrderFromSpec({
-    specNo,
-    quantity: 1000,
-    dueOn: businessDaysFromToday(5),
-  });
+  const first = await orderItem(rpc, specNo, 1000, { dueIn: 5 });
   await rpc.setCustomerPriceBands({
     customerCode: code,
     partId: first.line.partId,
@@ -362,11 +344,7 @@ test("prices an order for a delivery address from that address's list", async ({
   const { code } = await newAccount(rpc);
   const specNo = await approvedSpec(rpc, code, "ZZ depot carton");
   const depot = await rpc.createDeliveryAddress({ customerCode: code, name: "ZZ north depot" });
-  const first = await rpc.createOrderFromSpec({
-    specNo,
-    quantity: 1000,
-    dueOn: businessDaysFromToday(5),
-  });
+  const first = await orderItem(rpc, specNo, 1000, { dueIn: 5 });
   await rpc.setCustomerPriceBands({
     customerCode: code,
     partId: first.line.partId,
@@ -565,11 +543,7 @@ test("asks before an amendment takes a line below the minimum order value", asyn
 }) => {
   const { code } = await newAccount(rpc);
   const specNo = await approvedSpec(rpc, code, "ZZ amended box", 1000);
-  const { order } = await rpc.createOrderFromSpec({
-    specNo,
-    quantity: 1000,
-    dueOn: businessDaysFromToday(5),
-  });
+  const { order } = await orderItem(rpc, specNo, 1000, { dueIn: 5 });
 
   await page.goto(`/orders/${order.orderNo}`);
   await page.getByRole("button", { name: "Actions for line 1" }).click();
@@ -635,9 +609,7 @@ async function itemOnMillBoard(rpc: Rpc, pricePerMsf: number | null) {
   const { specNo } = await rpc.createSpec({
     customerCode: code,
     description: "ZZ board with order",
-    length16ths: 293,
-    width16ths: 200,
-    depth16ths: 168,
+    ...CARTON,
     blankWidth16ths: 293,
     blankLength16ths: 736,
     numberOutDeckle: 2,
@@ -645,8 +617,7 @@ async function itemOnMillBoard(rpc: Rpc, pricePerMsf: number | null) {
     supplierMaterialId: price.id,
   });
   // Priced at the quantity ordered: order entry never proposes the break below.
-  await rpc.setSpecQtyBreaks({ specNo, breaks: [{ quantity: 700, priceEach: 1.5 }] });
-  await rpc.setSpecStatus({ specNo, status: "approved" });
+  await priceAndApprove(rpc, specNo, [{ quantity: 700, priceEach: 1.5 }]);
   return { mill, code, specNo };
 }
 
@@ -829,9 +800,7 @@ test("sets up a match that isn't approved yet, which then goes on the order", as
     styleId: style.id,
     description,
     priceUnitCode: "EAC",
-    length16ths: 293,
-    width16ths: 200,
-    depth16ths: 168,
+    ...CARTON,
   });
 
   await page.goto(`/orders/new?customer=${code}`);
@@ -847,11 +816,7 @@ test("sets up a match that isn't approved yet, which then goes on the order", as
   await expect(page.getByRole("dialog").getByText(styleNo, { exact: true })).toBeVisible();
   await page.keyboard.press("Escape");
   // Approved by someone else while the order is open: it joins the order just the same.
-  await rpc.setSpecQtyBreaks({
-    specNo,
-    breaks: [{ quantity: 100, totalCostPer1000: 1000, priceEach: 3 }],
-  });
-  await rpc.setSpecStatus({ specNo, status: "approved" });
+  await priceAndApprove(rpc, specNo, [{ quantity: 100, totalCostPer1000: 1000, priceEach: 3 }]);
   await expect(line(page, 1)).toContainText(description);
 });
 
@@ -863,11 +828,7 @@ test("takes an item with Enter, and sells it from stock instead of making it", a
   const specNo = await approvedSpec(rpc, code, "ZZ stocked carton");
   await approvedSpec(rpc, code, "ZZ other carton");
   // Ordered before, with 1,000 made for stock since.
-  const { line: before } = await rpc.createOrderFromSpec({
-    specNo,
-    quantity: 1000,
-    dueOn: businessDaysFromToday(5),
-  });
+  const { line: before } = await orderItem(rpc, specNo, 1000, { dueIn: 5 });
   await rpc.adjustStock({
     partId: before.partId,
     quantityDelta: 1000,
@@ -917,9 +878,7 @@ test("warns of an item whose style is one flute and its board another, to the jo
   const { specNo } = await rpc.createSpec({
     customerCode: code,
     description: "ZZ two flute carton",
-    length16ths: 293,
-    width16ths: 200,
-    depth16ths: 168,
+    ...CARTON,
     styleId: style.id,
     supplierMaterialId: board.id,
   });

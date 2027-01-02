@@ -3,6 +3,7 @@ import { pageAs } from "./auth.ts";
 import { businessDaysFromToday } from "./dates.ts";
 import { expect, type Rpc, test } from "./fixtures.ts";
 import { testCode } from "./quotes-helpers.ts";
+import { CARTON, closeWith, orderItem, priceAndApprove } from "./records.ts";
 
 async function newCustomer(rpc: Rpc) {
   const code = testCode();
@@ -58,8 +59,7 @@ async function setBreaks(page: Page, breaks: ReadonlyArray<readonly [string, str
     await dialog.getByLabel(`Break ${i + 1} quantity`).fill(quantity);
     await dialog.getByLabel(`Break ${i + 1} price`).fill(price);
   }
-  await dialog.getByRole("button", { name: "Save breaks" }).click();
-  await expect(dialog).toBeHidden();
+  await closeWith(dialog, "Save breaks");
 }
 
 test("creates an item on screen, completes and approves it, and orders it", async ({
@@ -97,8 +97,7 @@ test("creates an item on screen, completes and approves it, and orders it", asyn
   await page.getByRole("option", { name: new RegExp(grade) }).click();
   await sheet.getByLabel("Quantity per pallet").fill("250");
   await sheet.getByLabel("Die number").fill("ZZ-DIE-1");
-  await sheet.getByRole("button", { name: "Save" }).click();
-  await expect(sheet).toBeHidden();
+  await closeWith(sheet, "Save");
   await expect(readiness(page)).toContainText("Board: done");
   await expect(readiness(page)).toContainText("Pallet quantity: done");
 
@@ -107,8 +106,7 @@ test("creates an item on screen, completes and approves it, and orders it", asyn
   const routeDialog = page.getByRole("dialog");
   await routeDialog.getByRole("button", { name: "Add step" }).click();
   await choose(page, "Step 1 machine", new RegExp(`^${machine}`));
-  await routeDialog.getByRole("button", { name: "Save route" }).click();
-  await expect(routeDialog).toBeHidden();
+  await closeWith(routeDialog, "Save route");
   await expect(readiness(page)).toContainText("Route: done");
 
   // Two price breaks, and a plate charge.
@@ -122,8 +120,7 @@ test("creates an item on screen, completes and approves it, and orders it", asyn
   await charges.getByRole("button", { name: "Add charge" }).click();
   await charges.getByLabel("Charge 1 description").fill("ZZ print plates");
   await charges.getByLabel("Charge 1 price").fill("150");
-  await charges.getByRole("button", { name: "Save charges" }).click();
-  await expect(charges).toBeHidden();
+  await closeWith(charges, "Save charges");
   await expect(page.getByText("Everything a job needs is on the item.")).toBeVisible();
 
   // Nothing missing: one click approves it.
@@ -174,20 +171,16 @@ test("raises a new version of an approved item and changes it", async ({ page, r
   const { specNo } = await rpc.createSpec({
     customerCode: code,
     description: `ZZ versioned carton ${code}`,
-    length16ths: 293,
-    width16ths: 200,
-    depth16ths: 168,
+    ...CARTON,
   });
-  await rpc.setSpecQtyBreaks({ specNo, breaks: [{ quantity: 1000, priceEach: 1.5 }] });
-  await rpc.setSpecStatus({ specNo, status: "approved" });
+  await priceAndApprove(rpc, specNo, [{ quantity: 1000, priceEach: 1.5 }]);
 
   await page.goto(`/specs/${specNo}`);
   await expect(page.getByRole("heading", { level: 1 })).toContainText("Approved");
   await page.getByRole("button", { name: "New version" }).click();
   const dialog = page.getByRole("dialog");
   await dialog.getByLabel("Reason").fill("ZZ customer wants it deeper");
-  await dialog.getByRole("button", { name: "Raise version" }).click();
-  await expect(dialog).toBeHidden();
+  await closeWith(dialog, "Raise version");
   const heading = page.getByRole("heading", { level: 1 });
   await expect(heading).toContainText(`${specNo}.1`);
   await expect(heading).toContainText("Pending");
@@ -195,8 +188,7 @@ test("raises a new version of an approved item and changes it", async ({ page, r
   await page.getByRole("button", { name: "Edit", exact: true }).click();
   const sheet = page.getByRole("dialog");
   await sheet.getByLabel("Depth (in)").fill("11");
-  await sheet.getByRole("button", { name: "Save" }).click();
-  await expect(sheet).toBeHidden();
+  await closeWith(sheet, "Save");
   await expect(page.getByText("18.3125″ × 12.5″ × 11″")).toBeVisible();
   await setBreaks(page, [["1000", "1.65"]]);
 
@@ -205,8 +197,7 @@ test("raises a new version of an approved item and changes it", async ({ page, r
   const approve = page.getByRole("dialog");
   await expect(approve).toContainText("Board.");
   await expect(approve).toContainText("Route.");
-  await approve.getByRole("button", { name: "Approve anyway" }).click();
-  await expect(approve).toBeHidden();
+  await closeWith(approve, "Approve anyway");
   await expect(heading).toContainText("Approved");
 
   // Version 1 kept what was approved.
@@ -225,21 +216,11 @@ test("edits an ordered item in place: packing at once, a new size with a reason"
   const { specNo } = await rpc.createSpec({
     customerCode: code,
     description: `ZZ carton in place ${code}`,
-    length16ths: 293,
-    width16ths: 200,
-    depth16ths: 168,
+    ...CARTON,
     palletQty: 250,
   });
-  await rpc.setSpecQtyBreaks({
-    specNo,
-    breaks: [{ quantity: 1000, totalCostPer1000: 1000, priceEach: 1.5 }],
-  });
-  await rpc.setSpecStatus({ specNo, status: "approved" });
-  const { line } = await rpc.createOrderFromSpec({
-    specNo,
-    quantity: 1000,
-    dueOn: businessDaysFromToday(15),
-  });
+  await priceAndApprove(rpc, specNo, [{ quantity: 1000, totalCostPer1000: 1000, priceEach: 1.5 }]);
+  const { line } = await orderItem(rpc, specNo, 1000, { dueIn: 15 });
   const woNo = line.worksOrderNo;
 
   // The pallet quantity changes from the Design panel with nothing more asked.

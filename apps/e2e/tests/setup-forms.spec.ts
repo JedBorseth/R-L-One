@@ -4,6 +4,7 @@ import { expect, test } from "./fixtures.ts";
 import { drawnRow } from "./long-table.ts";
 import { createTestMachine, testCode } from "./print-helpers.ts";
 import { newPriceBook, retirePriceBook } from "./quotes-helpers.ts";
+import { addCode, closeWith } from "./records.ts";
 
 /** The app's calls to the server, with or without the trailing slash. */
 const RPC = /\/rpc\/?(\?.*)?$/;
@@ -51,8 +52,7 @@ test("two people changing different fields of a setup record both keep their cha
     floorSpots: saved.floorSpots,
     maxWeightLb: 8000,
   });
-  await dialog.getByRole("button", { name: "Save" }).click();
-  await expect(dialog).toBeHidden();
+  await closeWith(dialog, "Save");
   expect(one(await rpc.listTrucks({}), (t: { code: string }) => t.code === truck)).toMatchObject({
     floorSpots: 10,
     maxWeightLb: 8000,
@@ -66,31 +66,20 @@ test("two people changing different fields of a setup record both keep their cha
   await pressRow.getByRole("button", { name: `Edit ${machine}` }).click();
   await dialog.getByLabel("Description").fill("ZZ press, renamed");
   await rpc.updateMachine({ code: machine, labourRate: 47 });
-  await dialog.getByRole("button", { name: "Save machine" }).click();
-  await expect(dialog).toBeHidden();
+  await closeWith(dialog, "Save machine");
   expect(
     one(await rpc.listMachines({}), (m: { code: string }) => m.code === machine),
   ).toMatchObject({ description: "ZZ press, renamed", labourRate: 47 });
 
   // A code's own fields.
   const unit = testCode();
-  await rpc.upsertReferenceCode({
-    kind: "unit",
-    code: unit,
-    description: "ZZ per thousand",
-    attributes: { unitType: "quantity", perValue: 1000 },
-  });
+  await addCode(rpc, "unit", unit, "ZZ per thousand", { unitType: "quantity", perValue: 1000 });
   await open(page, "/setup/codes?kind=unit");
   const row = page.getByRole("row").filter({ hasText: unit });
   await row.getByRole("button", { name: "Edit" }).click();
   await expect(page.getByLabel("Code", { exact: true })).toHaveValue(unit);
   await page.getByLabel("Description").fill("ZZ renamed unit");
-  await rpc.upsertReferenceCode({
-    kind: "unit",
-    code: unit,
-    description: "ZZ per thousand",
-    attributes: { unitType: "quantity", perValue: 500 },
-  });
+  await addCode(rpc, "unit", unit, "ZZ per thousand", { unitType: "quantity", perValue: 500 });
   await page.getByRole("button", { name: "Save" }).click();
   await expect(row).toContainText("ZZ renamed unit");
   await expect(row).toContainText("priced per 500");
@@ -146,7 +135,7 @@ test("adding a record that is already there says so and changes nothing", async 
 
   // A code that was retired says it is, and stays as it was.
   const area = testCode();
-  await rpc.upsertReferenceCode({ kind: "area", code: area, description: "ZZ First" });
+  await addCode(rpc, "area", area, "ZZ First");
   await rpc.setReferenceCodeActive({ kind: "area", code: area, active: false });
   await open(page, "/setup/codes?kind=area");
   await page.getByLabel("Code", { exact: true }).fill(area);
@@ -170,7 +159,7 @@ test("unsaved setup is not thrown away without asking, and deletes ask first", a
   test.slow();
   const zone = testCode("Z", 8);
   const postcode = testCode("", 6);
-  await rpc.upsertReferenceCode({ kind: "zone", code: zone, description: "ZZ zone" });
+  await addCode(rpc, "zone", zone, "ZZ zone");
   await rpc.saveDeliveryPostCode({ postcode, allCodes: true, zoneCode: zone });
   try {
     await open(page, "/setup/freight");
@@ -346,8 +335,7 @@ test("two admins giving one person a role both have it kept, and a removed role 
   await page.getByRole("button", { name: `Edit roles for ${email}` }).click();
   await dialog.getByLabel("Accounts").check();
   await rpc.setStaffRoles({ userId: member.id, roles: ["sales", "purchasing"] });
-  await dialog.getByRole("button", { name: "Save roles" }).click();
-  await expect(dialog).toBeHidden();
+  await closeWith(dialog, "Save roles");
   const roles = async () =>
     one(await rpc.listStaffMembers(), (m) => m.email === email).roles.toSorted();
   expect(await roles()).toEqual(["accounts", "purchasing", "sales"]);

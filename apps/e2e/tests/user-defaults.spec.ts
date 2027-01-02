@@ -1,16 +1,13 @@
 import { signIn } from "./auth.ts";
 import { expect, test } from "./fixtures.ts";
 import { newJob, testCode } from "./print-helpers.ts";
+import { addCode } from "./records.ts";
 
 test.describe.configure({ timeout: 120_000 });
 
 test("starts the stock location from the user's preferences", async ({ browser, rpc }) => {
   const location = testCode("L");
-  await rpc.upsertReferenceCode({
-    kind: "location",
-    code: location,
-    description: `ZZ Bay ${location}`,
-  });
+  await addCode(rpc, "location", location, `ZZ Bay ${location}`);
   const { woNo } = await newJob(rpc);
 
   // A user of their own, so no other test sees these preferences.
@@ -58,12 +55,7 @@ test("starts the stock location from the user's preferences", async ({ browser, 
 
 test("says what a BOL's empty pallets weigh beside its gross weight", async ({ page, rpc }) => {
   const palletType = testCode("P");
-  await rpc.upsertReferenceCode({
-    kind: "pallet_type",
-    code: palletType,
-    description: "ZZ e2e pallet",
-    attributes: { weightKg: 20 },
-  });
+  await addCode(rpc, "pallet_type", palletType, "ZZ e2e pallet", { weightKg: 20 });
   const job = await newJob(rpc, { palletTypeCode: palletType });
   await rpc.bookToStock({ woNo: job.woNo, quantity: 1000 });
   const [line] = await rpc.listDespatchableLines({ customerCode: job.code });

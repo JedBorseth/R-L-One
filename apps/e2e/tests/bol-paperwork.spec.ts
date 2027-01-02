@@ -2,6 +2,7 @@ import { businessDaysFromToday } from "./dates.ts";
 import { expect, test } from "./fixtures.ts";
 import { downloadPdf } from "./pdf-text.ts";
 import { newJob } from "./print-helpers.ts";
+import { closeWith, orderItem, priceAndApprove } from "./records.ts";
 import { restFollows } from "./shipping-helpers.ts";
 
 /**
@@ -41,8 +42,7 @@ test("ships by carrier with the order's instructions and the carrier's details o
   await dialog.getByLabel("Declared value ($)").fill("1250.50");
   await dialog.getByLabel("Bill freight to").fill("ZZ Freight Payers, 9 ZZ Audit Way");
   await restFollows(dialog, ref);
-  await dialog.getByRole("button", { name: "Ship and invoice" }).click();
-  await expect(dialog).toBeHidden();
+  await closeWith(dialog, "Ship and invoice");
 
   // The BOLs list finds it by the customer's PO; the carrier's PRO number comes at pickup.
   await page.goto(`/despatches?q=PO-${code}`);
@@ -53,8 +53,7 @@ test("ships by carrier with the order's instructions and the carrier's details o
   const change = page.getByRole("dialog", { name: /^Delivery for BOL/ });
   await expect(change.getByLabel("Freight class")).toHaveValue("70");
   await change.getByLabel("PRO number").fill("ZZ-PRO-4417");
-  await change.getByRole("button", { name: "Save" }).click();
-  await expect(change).toBeHidden();
+  await closeWith(change, "Save");
   await expect(page.getByText("ZZ-PRO-4417")).toBeVisible();
   await expect(page.getByText("ZZ before 10 am, tail lift")).toBeVisible();
 
@@ -91,8 +90,7 @@ test("starts a BOL blind for an address that always ships blind", async ({ page,
   await page.getByRole("menuitem", { name: "Edit" }).click();
   const edit = page.getByRole("dialog", { name: "Edit address 1" });
   await edit.getByLabel("Always ship blind").check();
-  await edit.getByRole("button", { name: "Save" }).click();
-  await expect(edit).toBeHidden();
+  await closeWith(edit, "Save");
   await expect(card).toContainText("Always blind");
 
   await page.goto("/despatch");
@@ -118,11 +116,7 @@ test("groups an order's lines on the delivery board and shows its instructions",
     width16ths: 160,
     depth16ths: 160,
   });
-  await rpc.setSpecQtyBreaks({
-    specNo: second.specNo,
-    breaks: [{ quantity: 100, priceEach: 1.5 }],
-  });
-  await rpc.setSpecStatus({ specNo: second.specNo, status: "approved" });
+  await priceAndApprove(rpc, second.specNo, [{ quantity: 100, priceEach: 1.5 }]);
   const { order } = await rpc.createOrderFromSpec({ specNo, quantity: 100, price: 1.5, dueOn });
   await rpc.createOrderFromSpec({
     specNo: second.specNo,
@@ -147,12 +141,7 @@ test("groups an order's lines on the delivery board and shows its instructions",
 test("says who ordered, on the order and its acknowledgement", async ({ page, rpc }) => {
   const { code, specNo } = await newJob(rpc);
   await rpc.createContact({ customerCode: code, forename: "ZZ Bea", surname: "Buyerson" });
-  const { order } = await rpc.createOrderFromSpec({
-    specNo,
-    quantity: 100,
-    price: 1.5,
-    dueOn: businessDaysFromToday(5),
-  });
+  const { order } = await orderItem(rpc, specNo, 100, { price: 1.5, dueIn: 5 });
   await page.goto(`/orders/${order.orderNo}`);
   await page.getByRole("button", { name: "Edit order date, delivery and instructions" }).click();
   await page.getByRole("combobox", { name: "Ordered by" }).click();

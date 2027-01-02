@@ -1,14 +1,11 @@
 import { businessDaysFromToday } from "./dates.ts";
 import { expect, type Rpc, test } from "./fixtures.ts";
 import { downloadPdf, squashed } from "./pdf-text.ts";
-import { testCode } from "./print-helpers.ts";
+import { customerNamed, orderItem, priceAndApprove } from "./records.ts";
 
 /** A ZZ customer with an address and terms, and an order for 2,000 at 0.75 with no PO. */
 async function newOrder(rpc: Rpc) {
-  const code = testCode();
-  await rpc.createCustomer({
-    code,
-    name: `ZZ Ack ${code}`,
+  const code = await customerNamed(rpc, "ZZ Ack", {
     email: "zz.office@example.com",
     addressLines: ["9 ZZ Box Lane"],
     city: "Testville",
@@ -17,11 +14,7 @@ async function newOrder(rpc: Rpc) {
     paymentTerms: "Net 30",
   });
   const spec = await rpc.createSpec({ customerCode: code, description: "ZZ shipper" });
-  await rpc.setSpecQtyBreaks({
-    specNo: spec.specNo,
-    breaks: [{ quantity: 2000, priceEach: 0.75 }],
-  });
-  await rpc.setSpecStatus({ specNo: spec.specNo, status: "approved" });
+  await priceAndApprove(rpc, spec.specNo, [{ quantity: 2000, priceEach: 0.75 }]);
   const dueOn = businessDaysFromToday(15);
   const created = await rpc.createOrderFromSpec({
     specNo: spec.specNo,
@@ -129,8 +122,7 @@ test("acknowledges an order: asks for the PO, then prints it and marks it sent",
 });
 
 test("an order from a quote names our quote on the acknowledgement", async ({ page, rpc }) => {
-  const code = testCode();
-  await rpc.createCustomer({ code, name: `ZZ Ack Quote ${code}` });
+  const code = await customerNamed(rpc, "ZZ Ack Quote");
   const quote = await rpc.createQuote({
     quoteType: "partition",
     customerCode: code,
@@ -193,12 +185,7 @@ test("emails the orders ticked in the order book, a cancelled one among them", a
   rpc,
 }) => {
   const { code, orderNo, specNo } = await newOrder(rpc);
-  const created = await rpc.createOrderFromSpec({
-    specNo,
-    quantity: 2000,
-    price: 0.75,
-    dueOn: businessDaysFromToday(15),
-  });
+  const created = await orderItem(rpc, specNo, 2000, { price: 0.75, dueIn: 15 });
   const cancelledNo = created.order.orderNo;
   await rpc.cancelSalesOrder({ orderNo: cancelledNo });
 

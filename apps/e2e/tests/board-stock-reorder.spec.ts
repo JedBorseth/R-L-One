@@ -1,8 +1,8 @@
 import type { Page } from "@playwright/test";
-import { businessDaysFromToday } from "./dates.ts";
 import { expect, type Rpc, test } from "./fixtures.ts";
 import { cellUnder } from "./long-table.ts";
 import { testCode } from "./quotes-helpers.ts";
+import { CARTON, closeWith, orderItem, priceAndApprove } from "./records.ts";
 
 /**
  * Re-ordering stock sheets with MSF, price breaks and a quantity suggested from usage, on Board
@@ -50,24 +50,13 @@ async function usedSheet(rpc: Rpc) {
   const spec = await rpc.createSpec({
     customerCode: code,
     description: "ZZ re-order carton",
-    length16ths: 293,
-    width16ths: 200,
-    depth16ths: 168,
+    ...CARTON,
     stockBoardPartId: sheet.id,
   });
-  await rpc.setSpecQtyBreaks({
-    specNo: spec.specNo,
-    breaks: [{ quantity: 200, totalCostPer1000: 900, priceEach: 1.5 }],
-  });
-  await rpc.setSpecStatus({ specNo: spec.specNo, status: "approved" });
-  const created = await rpc.createOrderFromSpec({
-    specNo: spec.specNo,
-    quantity: 200,
-    price: 1.5,
-    dueOn: businessDaysFromToday(10),
-  });
-  const woNo = created.line.worksOrderNo;
-  if (woNo === null) throw new Error("the order line raised no works order");
+  await priceAndApprove(rpc, spec.specNo, [
+    { quantity: 200, totalCostPer1000: 900, priceEach: 1.5 },
+  ]);
+  const { woNo } = await orderItem(rpc, spec.specNo, 200, { price: 1.5, dueIn: 10 });
   await rpc.issueMaterial({ woNo, palletId: pallet.id, quantity: 200 });
   return { grade, mill, partId: sheet.id, partNo: sheet.partNo };
 }
@@ -137,8 +126,7 @@ test("re-orders a stock sheet with its usage, price breaks and the supplier's mi
   const dialog = page.getByRole("dialog", { name: "Re-order settings" });
   await expect(dialog).toContainText("From usage: minimum");
   await dialog.getByLabel("Sheets per bundle").fill("50");
-  await dialog.getByRole("button", { name: "Save" }).click();
-  await expect(dialog).toBeHidden();
+  await closeWith(dialog, "Save");
   await expect
     .poll(
       async () =>
@@ -187,7 +175,6 @@ test("reviews a stock sheet line added to a board PO by hand", async ({ page, rp
   await expect(dialog.getByLabel("Sheets", { exact: true })).toHaveValue("187");
   await expect(review).toContainText("price tier 2 of 2");
 
-  await dialog.getByRole("button", { name: "Add line" }).click();
-  await expect(dialog).toBeHidden();
+  await closeWith(dialog, "Add line");
   await expect(page.getByRole("row").filter({ hasText: grade })).toContainText("187");
 });

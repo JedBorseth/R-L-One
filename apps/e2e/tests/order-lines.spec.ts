@@ -3,6 +3,7 @@ import { businessDaysFromToday, businessToday, shownDate } from "./dates.ts";
 import { expect, type Rpc, test } from "./fixtures.ts";
 import { createTestMachine } from "./print-helpers.ts";
 import { newTaxCode } from "./quotes-helpers.ts";
+import { CARTON, customerNamed, orderItem, priceAndApprove } from "./records.ts";
 import { restFollows } from "./shipping-helpers.ts";
 import { testCode } from "./test-codes.ts";
 
@@ -11,21 +12,11 @@ test.describe.configure({ timeout: 180_000 });
 
 /** An approved spec of the customer quoted at 2.00 for 500 and 1.50 for 1,000. */
 async function approvedSpec(rpc: Rpc, customerCode: string, name: string) {
-  const spec = await rpc.createSpec({
-    customerCode,
-    description: name,
-    length16ths: 293,
-    width16ths: 200,
-    depth16ths: 168,
-  });
-  await rpc.setSpecQtyBreaks({
-    specNo: spec.specNo,
-    breaks: [
-      { quantity: 500, priceEach: 2 },
-      { quantity: 1000, priceEach: 1.5 },
-    ],
-  });
-  await rpc.setSpecStatus({ specNo: spec.specNo, status: "approved" });
+  const spec = await rpc.createSpec({ customerCode, description: name, ...CARTON });
+  await priceAndApprove(rpc, spec.specNo, [
+    { quantity: 500, priceEach: 2 },
+    { quantity: 1000, priceEach: 1.5 },
+  ]);
   return spec.specNo;
 }
 
@@ -69,8 +60,7 @@ test("one order's lines are made, shipped and invoiced separately, on different 
   page,
   rpc,
 }) => {
-  const code = testCode();
-  await rpc.createCustomer({ code, name: `ZZ Lines ${code}` });
+  const code = await customerNamed(rpc, "ZZ Lines");
   const firstSpec = await approvedSpec(rpc, code, "ZZ outer carton");
   const secondSpec = await approvedSpec(rpc, code, "ZZ inner tray");
   const firstDue = businessDaysFromToday(-3);
@@ -132,8 +122,7 @@ test("amends a line's quantity and date, moving its job and re-pricing it", asyn
   page,
   rpc,
 }) => {
-  const code = testCode();
-  await rpc.createCustomer({ code, name: `ZZ Amend ${code}` });
+  const code = await customerNamed(rpc, "ZZ Amend");
   const specNo = await approvedSpec(rpc, code, "ZZ amended carton");
   const due = businessDaysFromToday(10);
   const newDue = businessDaysFromToday(17);
@@ -200,11 +189,7 @@ test("closes the job of a line cut to what has shipped", async ({ page, rpc }) =
   const tax = await newTaxCode(rpc, 0);
   await rpc.createCustomer({ code, name: `ZZ Cut ${code}`, taxCode: tax.code });
   const specNo = await approvedSpec(rpc, code, "ZZ cut carton");
-  const { order, line } = await rpc.createOrderFromSpec({
-    specNo,
-    quantity: 1000,
-    dueOn: businessDaysFromToday(10),
-  });
+  const { order, line } = await orderItem(rpc, specNo, 1000, { dueIn: 10 });
   const woNo = line.worksOrderNo;
   await rpc.bookToStock({ woNo, quantity: 450 });
   await rpc.createDespatch({
@@ -228,8 +213,7 @@ test("closes the job of a line cut to what has shipped", async ({ page, rpc }) =
 });
 
 test("lines for one item share its price break, and re-price together", async ({ page, rpc }) => {
-  const code = testCode();
-  await rpc.createCustomer({ code, name: `ZZ Depots ${code}` });
+  const code = await customerNamed(rpc, "ZZ Depots");
   const specNo = await approvedSpec(rpc, code, "ZZ depot carton");
   const due = businessDaysFromToday(10);
   const { order } = await rpc.createOrderFromSpec({ specNo, quantity: 500, dueOn: due });
@@ -266,14 +250,9 @@ test("lines for one item share its price break, and re-price together", async ({
 });
 
 test("opening a line's menu leaves the columns as they were", async ({ page, rpc }) => {
-  const code = testCode();
-  await rpc.createCustomer({ code, name: `ZZ Columns ${code}` });
+  const code = await customerNamed(rpc, "ZZ Columns");
   const specNo = await approvedSpec(rpc, code, "ZZ columns carton");
-  const { order } = await rpc.createOrderFromSpec({
-    specNo,
-    quantity: 1000,
-    dueOn: businessDaysFromToday(10),
-  });
+  const { order } = await orderItem(rpc, specNo, 1000, { dueIn: 10 });
 
   // Too narrow for every column: the least needed are left out until staff ask for them.
   await page.setViewportSize({ width: 1100, height: 800 });

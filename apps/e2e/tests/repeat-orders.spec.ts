@@ -4,6 +4,7 @@ import { expect, type Rpc, test } from "./fixtures.ts";
 import { downloadPdf } from "./pdf-text.ts";
 import { newJob } from "./print-helpers.ts";
 import { newTaxCode, testCode } from "./quotes-helpers.ts";
+import { CARTON, closeWith, priceAndApprove } from "./records.ts";
 
 /**
  * Repeating an order with several lines, a ship-to of its own on a line (one BOL per ship-to),
@@ -21,15 +22,9 @@ const orderableItem = async (rpc: Rpc, customerCode: string, what: string) => {
     customerCode,
     description: what,
     priceUnitCode: "EAC",
-    length16ths: 293,
-    width16ths: 200,
-    depth16ths: 168,
+    ...CARTON,
   });
-  await rpc.setSpecQtyBreaks({
-    specNo,
-    breaks: [{ quantity: 500, totalCostPer1000: 1300, priceEach: 2 }],
-  });
-  await rpc.setSpecStatus({ specNo, status: "approved" });
+  await priceAndApprove(rpc, specNo, [{ quantity: 500, totalCostPer1000: 1300, priceEach: 2 }]);
   return specNo;
 };
 
@@ -129,8 +124,7 @@ test("prints a commercial invoice with a BOL to the US", async ({ page, rpc }) =
   const details = page.getByRole("dialog", { name: /^Details of line/ });
   await details.getByRole("combobox", { name: "Ship to" }).click();
   await page.getByRole("option", { name: /ZZ Border Warehouse/ }).click();
-  await details.getByRole("button", { name: "Save" }).click();
-  await expect(details).toBeHidden();
+  await closeWith(details, "Save");
   await expect(page.getByText("Cross-border").first()).toBeVisible();
 
   const bol = await rpc.createDespatch({

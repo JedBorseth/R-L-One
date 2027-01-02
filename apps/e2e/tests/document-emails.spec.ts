@@ -1,5 +1,6 @@
 import { expect, test } from "./fixtures.ts";
 import { testCode } from "./print-helpers.ts";
+import { addCode, closeWith } from "./records.ts";
 
 /**
  * Emailing invoices and purchase orders from their pages and, several at once, from their lists,
@@ -15,12 +16,7 @@ test("emails an invoice to the contact marked for it, after a look at the PDF", 
 }) => {
   const code = testCode();
   const taxCode = `ZZE${code.slice(-5)}`;
-  await rpc.upsertReferenceCode({
-    kind: "tax_code",
-    code: taxCode,
-    description: "ZZ no tax",
-    attributes: { ratePct: 0 },
-  });
+  await addCode(rpc, "tax_code", taxCode, "ZZ no tax", { ratePct: 0 });
   await rpc.createCustomer({
     code,
     name: `ZZ Email ${code}`,
@@ -40,8 +36,7 @@ test("emails an invoice to the contact marked for it, after a look at the PDF", 
   await contact.getByLabel("Last name").fill("Zzpayable");
   await contact.getByLabel("Email", { exact: true }).fill("zz.payable@example.com");
   await contact.getByRole("checkbox", { name: "Invoices and credit notes" }).check();
-  await contact.getByRole("button", { name: "Add contact" }).click();
-  await expect(contact).toBeHidden();
+  await closeWith(contact, "Add contact");
   await page.getByRole("tab", { name: /Contacts/ }).click();
   await expect(page.getByRole("row").filter({ hasText: "Zzpayable" })).toContainText("Invoices");
 
@@ -75,8 +70,7 @@ test("emails an invoice to the contact marked for it, after a look at the PDF", 
   const notSent = email.getByRole("alert");
   await expect(notSent).toContainText("Not sent: email isn't set up here");
   await expect(notSent).toContainText("Nothing was recorded as sent");
-  await email.getByRole("button", { name: "Cancel" }).click();
-  await expect(email).toBeHidden();
+  await closeWith(email, "Cancel");
   await expect(page.getByRole("list", { name: "Emails" })).toContainText(
     "Email not sent: zz.payable@example.com",
   );
@@ -135,12 +129,7 @@ test("emails the invoices picked in the register, one email for each customer", 
 }) => {
   const code = testCode();
   const taxCode = `ZZE${code.slice(-5)}`;
-  await rpc.upsertReferenceCode({
-    kind: "tax_code",
-    code: taxCode,
-    description: "ZZ no tax",
-    attributes: { ratePct: 0 },
-  });
+  await addCode(rpc, "tax_code", taxCode, "ZZ no tax", { ratePct: 0 });
   const customers = [`${code}A`, `${code}B`] as const;
   const invoiceNos: Array<number> = [];
   for (const customerCode of customers) {
@@ -189,8 +178,7 @@ test("emails the invoices picked in the register, one email for each customer", 
   await expect(two.locator("iframe")).toBeVisible();
   await two.getByRole("button", { name: "Send email" }).click();
   await expect(two.getByRole("alert")).toContainText("Not sent: email isn't set up here");
-  await two.getByRole("button", { name: "Stop here" }).click();
-  await expect(two).toBeHidden();
+  await closeWith(two, "Stop here");
   await expect(page.getByText("0 of 2 emails sent, 2 not sent")).toBeVisible();
 
   // The attempt is on each of the customer's invoices.

@@ -1,8 +1,8 @@
 import type { Page } from "@playwright/test";
-import { businessDaysFromToday } from "./dates.ts";
 import { expect, type Rpc, test } from "./fixtures.ts";
 import { downloadPdf, squashed } from "./pdf-text.ts";
 import { newCustomer, newQuote, openQuote, testCode } from "./quotes-helpers.ts";
+import { CARTON, closeWith, customerNamed, orderItem } from "./records.ts";
 
 test.describe.configure({ timeout: 120_000 });
 
@@ -31,14 +31,11 @@ async function itemOnGrade(
     supplierCode: mill,
     bands: [{ fromFt2: 0, toFt2: 99999, pricePerMsf: 100 }],
   });
-  const customer = testCode();
-  await rpc.createCustomer({ code: customer, name: `ZZ Combo ${customer}` });
+  const customer = await customerNamed(rpc, "ZZ Combo");
   const spec = await rpc.createSpec({
     customerCode: customer,
     description: "ZZ combo carton",
-    length16ths: 293,
-    width16ths: 200,
-    depth16ths: 168,
+    ...CARTON,
     blankWidth16ths: 293,
     blankLength16ths: 736,
     numberOutDeckle: 2,
@@ -54,14 +51,7 @@ const approve = (rpc: Rpc, specNo: string) => rpc.setSpecStatus({ specNo, status
 
 /** An order for 700 of the item: the job that needs 350 sheets. */
 async function jobFor(rpc: Rpc, specNo: string) {
-  const created = await rpc.createOrderFromSpec({
-    specNo,
-    quantity: 700,
-    price: 1.5,
-    dueOn: businessDaysFromToday(10),
-  });
-  const woNo = created.line.worksOrderNo;
-  if (woNo === null) throw new Error("the order line raised no works order");
+  const { woNo } = await orderItem(rpc, specNo, 700, { price: 1.5, dueIn: 10 });
   return woNo;
 }
 
@@ -93,8 +83,7 @@ test("a grade's combination prints on the item, its Board to order PO and the jo
   await combo.getByLabel("Medium flute").fill("c");
   await combo.getByLabel("Inside liner weight").fill("42");
   await combo.getByLabel("Inside liner paper").selectOption("White");
-  await create.getByRole("button", { name: "Add grade" }).click();
-  await expect(create).toBeHidden();
+  await closeWith(create, "Add grade");
   await page.getByLabel("Search").fill(grade);
   const row = page.getByRole("row").filter({ hasText: grade });
   await expect(row).toContainText(GRADE_LINE);

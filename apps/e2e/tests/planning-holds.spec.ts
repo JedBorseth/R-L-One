@@ -2,6 +2,7 @@ import type { Page } from "@playwright/test";
 import { businessDaysFromToday } from "./dates.ts";
 import { expect, type Rpc, test } from "./fixtures.ts";
 import { createTestMachine, newJob, testCode } from "./print-helpers.ts";
+import { addCode } from "./records.ts";
 
 /**
  * What stops a job running, on the planning board: a hold with its reason, machines with no run
@@ -136,11 +137,7 @@ test("moves every step of one machine to another in one go", async ({ page, rpc 
   test.slow();
   // Work moves between machines that do the same operation.
   const operationCode = testCode();
-  await rpc.upsertReferenceCode({
-    kind: "operation_code",
-    code: operationCode,
-    description: `ZZ Printing ${operationCode}`,
-  });
+  await addCode(rpc, "operation_code", operationCode, `ZZ Printing ${operationCode}`);
   const broken = await createTestMachine(rpc, { description: "ZZ broken press", operationCode });
   const spare = await createTestMachine(rpc, { description: "ZZ spare press", operationCode });
   const first = await plannedJob(rpc, broken, operationCode);

@@ -3,6 +3,7 @@ import { businessDaysFromToday, businessToday } from "./dates.ts";
 import { expect, type Rpc, test } from "./fixtures.ts";
 import { createTestMachine } from "./print-helpers.ts";
 import { testCode } from "./quotes-helpers.ts";
+import { CARTON, customerNamed, orderItem, priceAndApprove } from "./records.ts";
 
 /**
  * Stock on order on the planning page: the "On order" view lists what hasn't come in with the
@@ -37,30 +38,19 @@ async function jobAheadOfItsBoard(rpc: Rpc) {
     supplierCode: mill,
     bands: [{ fromFt2: 0, toFt2: 99999, pricePerMsf: 100 }],
   });
-  const customer = testCode();
-  await rpc.createCustomer({ code: customer, name: `ZZ On order ${customer}` });
+  const customer = await customerNamed(rpc, "ZZ On order");
   const spec = await rpc.createSpec({
     customerCode: customer,
     description: "ZZ on order carton",
-    length16ths: 293,
-    width16ths: 200,
-    depth16ths: 168,
+    ...CARTON,
     blankWidth16ths: 293,
     blankLength16ths: 736,
     numberOutDeckle: 2,
     trimDeckle16ths: 16,
     supplierMaterialId: price.id,
   });
-  await rpc.setSpecQtyBreaks({ specNo: spec.specNo, breaks: [{ quantity: 100, priceEach: 1.5 }] });
-  await rpc.setSpecStatus({ specNo: spec.specNo, status: "approved" });
-  const created = await rpc.createOrderFromSpec({
-    specNo: spec.specNo,
-    quantity: 700,
-    price: 1.5,
-    dueOn: businessDaysFromToday(30),
-  });
-  const woNo = created.line.worksOrderNo;
-  if (woNo === null) throw new Error("the order line raised no works order");
+  await priceAndApprove(rpc, spec.specNo, [{ quantity: 100, priceEach: 1.5 }]);
+  const { woNo } = await orderItem(rpc, spec.specNo, 700, { price: 1.5, dueIn: 30 });
   const machineCode = await createTestMachine(rpc, { description: "ZZ on order press" });
   const operation = await rpc.addJobOperation({
     woNo,

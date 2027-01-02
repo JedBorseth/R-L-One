@@ -4,6 +4,7 @@ import { pageAs } from "./auth.ts";
 import { expect, type Rpc, test } from "./fixtures.ts";
 import { pickCustomer } from "./pickers.ts";
 import { testCode } from "./print-helpers.ts";
+import { customerNamed } from "./records.ts";
 
 test.describe.configure({ timeout: 120_000 });
 
@@ -45,8 +46,7 @@ async function customerWithContact(
 }
 
 test("PCKs011: exports items one row per quantity break", async ({ page, rpc }) => {
-  const code = testCode();
-  await rpc.createCustomer({ code, name: `ZZ Export Items ${code}` });
+  const code = await customerNamed(rpc, "ZZ Export Items");
   const spec = await rpc.createSpec({
     customerCode: code,
     description: "ZZ export carton",
@@ -129,8 +129,7 @@ test("PCKs027: exports marketing contacts by account type", async ({ page, rpc }
 });
 
 test("a staff list downloads the rows it shows as CSV", async ({ page, rpc }) => {
-  const code = testCode();
-  await rpc.createCustomer({ code, name: `ZZ Listed, Ltd ${code}` });
+  const code = await customerNamed(rpc, "ZZ Listed, Ltd");
   await page.goto(`/customers?q=${code}`);
   const row = page.getByRole("row").filter({ hasText: code });
   await expect(row).toBeVisible();
@@ -152,8 +151,7 @@ test("a list without its own toolbar exports what it shows, a cell with two fact
   page,
   rpc,
 }) => {
-  const code = testCode();
-  await rpc.createCustomer({ code, name: `ZZ Complains ${code}` });
+  const code = await customerNamed(rpc, "ZZ Complains");
   await rpc.createComplaint({
     customerCode: code,
     reasonCode: "QUALITY",

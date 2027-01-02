@@ -2,6 +2,7 @@ import { businessDaysFromToday } from "./dates.ts";
 import { expect, type Rpc, test } from "./fixtures.ts";
 import { newJob, stubPrint } from "./print-helpers.ts";
 import { newTaxCode } from "./quotes-helpers.ts";
+import { closeWith } from "./records.ts";
 
 test.describe.configure({ timeout: 120_000 });
 
@@ -51,8 +52,7 @@ test("records a return on a BOL, restocks it, reopens the line and credits it", 
   await page.getByRole("option", { name: "Damaged" }).click();
   await dialog.getByLabel("Notes").fill("ZZ crushed on the truck");
   await dialog.getByLabel("Ship them again").check();
-  await dialog.getByRole("button", { name: "Record return" }).click();
-  await expect(dialog).toBeHidden();
+  await closeWith(dialog, "Record return");
 
   // The return's page: restocked on a new pallet, the line reopened.
   await expect(page).toHaveURL(/\/returns\/\d+$/);
@@ -93,8 +93,7 @@ test("records a return on a BOL, restocks it, reopens the line and credits it", 
   await page.getByRole("button", { name: "Credit the return" }).click();
   const credit = page.getByRole("dialog", { name: `Credit return ${returnNo}` });
   await expect(credit).toContainText(`invoice ${invoiceNo}`);
-  await credit.getByRole("button", { name: "Raise credit note" }).click();
-  await expect(credit).toBeHidden();
+  await closeWith(credit, "Raise credit note");
   await expect(page.getByRole("button", { name: "Credit the return" })).toHaveCount(0);
   const found = await rpc.getCustomerReturn({ returnNo });
   expect(found.creditNoteNo).not.toBeNull();
@@ -214,8 +213,7 @@ test("scraps returned goods, and cancels the return recorded by mistake", async 
   await page.getByRole("option", { name: "Scrapped" }).click();
   await dialog.getByRole("combobox", { name: "Reason" }).click();
   await page.getByRole("option", { name: "Quality fault" }).click();
-  await dialog.getByRole("button", { name: "Record return" }).click();
-  await expect(dialog).toBeHidden();
+  await closeWith(dialog, "Record return");
 
   await expect(page).toHaveURL(/\/returns\/\d+$/);
   await expect(page.getByText("Nothing restocked")).toBeVisible();
@@ -229,8 +227,7 @@ test("scraps returned goods, and cancels the return recorded by mistake", async 
   await cancel.getByRole("button", { name: "Cancel return" }).click();
   await expect(cancel.getByRole("alert")).toContainText("Say why");
   await cancel.getByLabel("Reason").fill("ZZ wrong BOL");
-  await cancel.getByRole("button", { name: "Cancel return" }).click();
-  await expect(cancel).toBeHidden();
+  await closeWith(cancel, "Cancel return");
   await expect(
     page.getByText(/^Cancelled .*: ZZ wrong BOL\. It counts for nothing\.$/),
   ).toBeVisible();
@@ -286,8 +283,7 @@ test("raises a job to make scrapped goods again, with the return or after", asyn
   await again.click();
   const make = page.getByRole("dialog", { name: "Make the scrapped goods again" });
   await make.getByLabel("Job due").fill(dueOn);
-  await make.getByRole("button", { name: "Raise job" }).click();
-  await expect(make).toBeHidden();
+  await closeWith(make, "Raise job");
   await expect(page.getByText("No job yet")).toHaveCount(0);
 });
 
@@ -317,8 +313,7 @@ test("a load that came back whole is credited with its charges", async ({ page, 
   await form.getByRole("radio", { name: "Refused" }).click();
   await expect(form.getByLabel("Refused by (optional)")).toBeVisible();
   await form.getByLabel("What was wrong").fill("ZZ wrong size");
-  await form.getByRole("button", { name: "Save delivery" }).click();
-  await expect(form).toBeHidden();
+  await closeWith(form, "Save delivery");
   const record = page.getByRole("region", { name: "Delivery", exact: true });
   await expect(record).toContainText("recorded by");
   await expect(record).not.toContainText("Signed");
@@ -332,8 +327,7 @@ test("a load that came back whole is credited with its charges", async ({ page, 
   await page.getByRole("button", { name: "Credit the return" }).click({ timeout: 30_000 });
   const credit = page.getByRole("dialog", { name: `Credit return ${returnNo}` });
   await expect(credit.getByLabel(/^ZZ pallets/)).toHaveValue("2");
-  await credit.getByRole("button", { name: "Raise credit note" }).click();
-  await expect(credit).toBeHidden();
+  await closeWith(credit, "Raise credit note");
   const { creditNoteNo } = await rpc.getCustomerReturn({ returnNo });
   expect(await rpc.getInvoice({ invoiceNo: creditNoteNo })).toMatchObject({ goodsTotal: 320 });
 });
@@ -351,8 +345,7 @@ test("a credit for goods asks whether they came back, and records them scrapped"
   await dialog.getByRole("button", { name: "Raise credit note" }).click();
   await expect(dialog.getByRole("alert")).toContainText("Say whether the goods came back");
   await dialog.getByRole("radio", { name: "Returned and scrapped" }).click();
-  await dialog.getByRole("button", { name: "Raise credit note" }).click();
-  await expect(dialog).toBeHidden();
+  await closeWith(dialog, "Raise credit note");
   await expect(page.getByRole("heading", { name: /^Credit note 9\d{5}/ })).toBeVisible();
   await expect(page.getByText("Returned and scrapped", { exact: true })).toBeVisible();
 

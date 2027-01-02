@@ -2,6 +2,7 @@ import type { Page } from "@playwright/test";
 import { businessDaysFromToday } from "./dates.ts";
 import { expect, test } from "./fixtures.ts";
 import { newJob } from "./print-helpers.ts";
+import { addCode, closeWith } from "./records.ts";
 import { restFollows } from "./shipping-helpers.ts";
 import { testCode } from "./test-codes.ts";
 
@@ -20,18 +21,8 @@ test("proposes freight from the delivery code, and the shipper changes or remove
   const deliveryCode = testCode("D", 8);
   const zone = testCode("Z", 8);
   const postcode = testCode("", 6);
-  await rpc.upsertReferenceCode({
-    kind: "delivery_code",
-    code: deliveryCode,
-    description: "ZZ freight run",
-    attributes: { price: 25 },
-  });
-  await rpc.upsertReferenceCode({
-    kind: "zone",
-    code: zone,
-    description: "ZZ zone",
-    attributes: { price: 10 },
-  });
+  await addCode(rpc, "delivery_code", deliveryCode, "ZZ freight run", { price: 25 });
+  await addCode(rpc, "zone", zone, "ZZ zone", { price: 10 });
   const { code, woNo } = await newJob(rpc);
   await rpc.updateCustomer({
     code,
@@ -58,8 +49,7 @@ test("proposes freight from the delivery code, and the shipper changes or remove
     await dialog.getByLabel("Post code", { exact: true }).fill(postcode.toLowerCase());
     await dialog.getByRole("combobox", { name: "Zone" }).click();
     await page.getByRole("option", { name: `${zone} · ZZ zone` }).click();
-    await dialog.getByRole("button", { name: "Save post code" }).click();
-    await expect(dialog).toBeHidden();
+    await closeWith(dialog, "Save post code");
     const row = page.getByRole("row").filter({ hasText: postcode });
     await expect(row).toContainText(zone);
 
@@ -76,8 +66,7 @@ test("proposes freight from the delivery code, and the shipper changes or remove
     await freight.getByRole("button", { name: "Change freight" }).click();
     await create.getByLabel("Freight amount").fill("30");
     await restFollows(create, ref);
-    await create.getByRole("button", { name: "Ship and invoice" }).click();
-    await expect(create).toBeHidden();
+    await closeWith(create, "Ship and invoice");
 
     const [despatch] = await rpc.listDespatches({ customerCode: code });
     if (!despatch) throw new Error("the shipment was not made");
@@ -87,14 +76,12 @@ test("proposes freight from the delivery code, and the shipper changes or remove
     await expect(page.getByText("Freight: ZZ freight run · $30.00 (typed)")).toBeVisible();
     await page.getByRole("button", { name: "Change freight" }).click();
     let edit = page.getByRole("dialog", { name: `Freight on BOL ${despatch.despatchNo}` });
-    await edit.getByRole("button", { name: "Remove freight" }).click();
-    await expect(edit).toBeHidden();
+    await closeWith(edit, "Remove freight");
     await expect(page.getByText("Freight removed")).toBeVisible();
 
     await page.getByRole("button", { name: "Change freight" }).click();
     edit = page.getByRole("dialog", { name: `Freight on BOL ${despatch.despatchNo}` });
-    await edit.getByRole("button", { name: "Work out again" }).click();
-    await expect(edit).toBeHidden();
+    await closeWith(edit, "Work out again");
     await expect(page.getByText("Freight: ZZ freight run · $25.00", { exact: true })).toBeVisible();
   } finally {
     const settings = await rpc.getFreightSettings();
@@ -117,7 +104,7 @@ test("highlights a post code's rows on the delivery schedules", async ({ page, r
   await page.setViewportSize({ width: 1920, height: 1080 });
   const zone = testCode("Z", 8);
   const postcode = testCode("", 6);
-  await rpc.upsertReferenceCode({ kind: "zone", code: zone, description: "ZZ" });
+  await addCode(rpc, "zone", zone, "ZZ");
   const { code, orderNo } = await newJob(rpc);
   await rpc.updateCustomer({ code, postcode: `${postcode}7` });
   await rpc.saveDeliveryPostCode({ postcode, allCodes: true, zoneCode: zone, colour: "pink" });
@@ -151,8 +138,7 @@ const zoneOnCard = async (page: Page, zone: string, city: string) => {
   await dialog.getByLabel("From pallets, row 2").fill("4");
   await dialog.getByLabel("Standard, row 2").fill("30");
   await dialog.getByLabel("Cities").fill(city);
-  await dialog.getByRole("button", { name: "Save freight zone" }).click();
-  await expect(dialog).toBeHidden();
+  await closeWith(dialog, "Save freight zone");
 };
 
 /**
@@ -162,7 +148,7 @@ const zoneOnCard = async (page: Page, zone: string, city: string) => {
 test("proposes freight on a quote and an order from the zone rate card", async ({ page, rpc }) => {
   const zone = testCode("Z", 8);
   const city = `Zz${testCode("", 6).replace(/[^A-Z]/g, "")}ville`;
-  await rpc.upsertReferenceCode({ kind: "zone", code: zone, description: "ZZ north" });
+  await addCode(rpc, "zone", zone, "ZZ north");
   const { code, orderNo } = await newJob(rpc);
   await rpc.createDeliveryAddress({ customerCode: code, name: "ZZ Dock", city, isDefault: true });
   try {
@@ -209,8 +195,7 @@ test("proposes freight on a quote and an order from the zone rate card", async (
     await charges.getByRole("button", { name: "Add $120.00 freight" }).click();
     await expect(charges.getByLabel("Charge 1 description")).toHaveValue("Freight: ZZ north");
     await expect(charges.getByLabel("Charge 1 value")).toHaveValue("120");
-    await charges.getByRole("button", { name: "Save charges" }).click();
-    await expect(charges).toBeHidden();
+    await closeWith(charges, "Save charges");
     await expect(panel).toContainText("Freight: ZZ north");
   } finally {
     await rpc.deleteFreightZone({ zoneCode: zone }).catch(() => undefined);

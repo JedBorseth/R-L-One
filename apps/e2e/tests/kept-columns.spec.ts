@@ -1,9 +1,9 @@
 import { readFile } from "node:fs/promises";
 import type { Page } from "@playwright/test";
-import { businessDaysFromToday } from "./dates.ts";
 import { expect, type Rpc, test } from "./fixtures.ts";
 import { brokenWords } from "./one-line.ts";
 import { newJob, testCode } from "./print-helpers.ts";
+import { addCode, CARTON, orderItem, priceAndApprove } from "./records.ts";
 
 /**
  * What a table too wide for the screen does with its columns (`data-table/fit.ts`): Board to order
@@ -37,24 +37,19 @@ async function jobToBuyFor(rpc: Rpc) {
   const spec = await rpc.createSpec({
     customerCode: code,
     description: "ZZ regular slotted carton, one colour both sides",
-    length16ths: 293,
-    width16ths: 200,
-    depth16ths: 168,
+    ...CARTON,
     blankWidth16ths: 293,
     blankLength16ths: 736,
     numberOutDeckle: 2,
     trimDeckle16ths: 16,
     supplierMaterialId: price.id,
   });
-  await rpc.setSpecQtyBreaks({ specNo: spec.specNo, breaks: [{ quantity: 100, priceEach: 1.5 }] });
-  await rpc.setSpecStatus({ specNo: spec.specNo, status: "approved" });
+  await priceAndApprove(rpc, spec.specNo, [{ quantity: 100, priceEach: 1.5 }]);
   const customerPo = `PO-${code}`;
-  const { order, line } = await rpc.createOrderFromSpec({
-    specNo: spec.specNo,
-    quantity: 700,
+  const { order, line } = await orderItem(rpc, spec.specNo, 700, {
     price: 1.5,
-    dueOn: businessDaysFromToday(10),
     customerPo,
+    dueIn: 10,
   });
   return { code, name, mill, customerPo, orderNo: order.orderNo, woNo: line.worksOrderNo };
 }
@@ -197,11 +192,7 @@ test("the stock list's file has each board's size, and the bookings' has their n
   const { woNo } = await newJob(rpc);
   const { operations } = await rpc.getWorksOrder({ woNo });
   const operatorCode = `ZZOP${testCode().slice(-4)}`;
-  await rpc.upsertReferenceCode({
-    kind: "operator",
-    code: operatorCode,
-    description: "ZZ Operator",
-  });
+  await addCode(rpc, "operator", operatorCode, "ZZ Operator");
   await rpc.bookProduction({
     operationId: operations[0]?.id,
     goodQty: 500,

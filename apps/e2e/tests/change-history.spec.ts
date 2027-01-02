@@ -1,5 +1,6 @@
 import { expect, test } from "./fixtures.ts";
 import { newCustomer } from "./quotes-helpers.ts";
+import { closeWith } from "./records.ts";
 import { testCode } from "./test-codes.ts";
 
 /** The record of changes (docs/change-history.md): an edit shows in the record's History. */
@@ -12,8 +13,7 @@ test("shows who changed a customer, and the field before and after", async ({ pa
   const edit = page.getByRole("dialog", { name: new RegExp(`Edit ${name}`) });
   await edit.getByLabel("Name", { exact: true }).fill(`${name} Renamed`);
   await edit.getByLabel("Payment terms").fill("Net 45");
-  await edit.getByRole("button", { name: "Save" }).click();
-  await expect(edit).toBeHidden();
+  await closeWith(edit, "Save");
   await expect(page.getByRole("heading", { level: 1, name: `${name} Renamed` })).toBeVisible();
 
   await page.getByRole("tab", { name: "History", exact: true }).click();
@@ -39,8 +39,7 @@ test("shows what was changed and removed on a Setup screen", async ({ page, rpc 
   const add = page.getByRole("dialog", { name: "New flag" });
   await add.getByLabel("Name").fill(name);
   await add.getByRole("button", { name: "Teal" }).click();
-  await add.getByRole("button", { name: "Add flag" }).click();
-  await expect(add).toBeHidden();
+  await closeWith(add, "Add flag");
   // Taken away again, so other tests never see it: History still says it was there.
   const { flags } = await rpc.listItemFlags();
   await rpc.deleteItemFlag({ id: flags.find((f) => f.name === name)!.id });

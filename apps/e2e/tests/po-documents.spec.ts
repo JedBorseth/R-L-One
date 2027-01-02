@@ -3,6 +3,7 @@ import { businessDaysFromToday } from "./dates.ts";
 import { expect, type Rpc, test } from "./fixtures.ts";
 import { downloadPdf } from "./pdf-text.ts";
 import { testCode } from "./print-helpers.ts";
+import { CARTON, closeWith, customerNamed, orderItem, priceAndApprove } from "./records.ts";
 
 /**
  * Purchase order documents and housekeeping: board orders printed in a batch or by selection
@@ -105,8 +106,7 @@ test("prints a supplier's board orders in one run, locks them, and unlocks one",
   await expect(page.getByRole("button", { name: "Edit", exact: true })).toBeHidden();
   await locked.getByRole("button", { name: "Unlock" }).click();
   const dialog = page.getByRole("dialog", { name: `Unlock PO ${first.poNo}?` });
-  await dialog.getByRole("button", { name: "Unlock PO" }).click();
-  await expect(dialog).toBeHidden();
+  await closeWith(dialog, "Unlock PO");
   await expect(locked).toBeHidden();
   await expect(page.getByRole("button", { name: "Edit", exact: true })).toBeVisible();
 
@@ -136,8 +136,7 @@ test("changes a PO's supplier until it is sent, then says it changed since", asy
   await page.getByRole("option", { name: second.name }).click();
   await expect(edit).toContainText("The lines keep their prices");
   await expect(edit).toContainText("Printed on the supplier's copy of the PO.");
-  await edit.getByRole("button", { name: "Save" }).click();
-  await expect(edit).toBeHidden();
+  await closeWith(edit, "Save");
   await expect(page.getByRole("link", { name: second.name }).first()).toBeVisible();
 
   // The supplier reads units and prices as we do.
@@ -201,8 +200,7 @@ test("deletes old board orders nothing needs, keeping them on record", async ({ 
   await expect(row).toBeVisible();
   await page.getByRole("button", { name: /^Delete \d+ lines?$/ }).click();
   const dialog = page.getByRole("dialog");
-  await dialog.getByRole("button", { name: "Delete lines" }).click();
-  await expect(dialog).toBeHidden();
+  await closeWith(dialog, "Delete lines");
   await expect(page.getByText("No old board orders in this range")).toBeVisible();
   const after = await rpc.getPurchaseOrder({ poNo: old.poNo });
   expect(after.lines[0]?.status).toBe("cancelled");
@@ -238,8 +236,7 @@ test("asks a supplier for a quote, marks it sent and enters the prices back", as
   await page.getByRole("button", { name: "Mark as sent" }).click();
   const sent = page.getByRole("dialog", { name: /^Mark request \d+ as sent$/ });
   await expect(sent.getByLabel("To")).toHaveValue("orders@zz.example");
-  await sent.getByRole("button", { name: "Mark as sent" }).click();
-  await expect(sent).toBeHidden();
+  await closeWith(sent, "Mark as sent");
   await expect(page.getByText(/^Sent .* by email to orders@zz\.example/)).toBeVisible();
 
   const reply = page.getByRole("form", { name: "Supplier's reply" });
@@ -306,8 +303,7 @@ test("asks a supplier to price a kit list of items, each at its own quantities",
 
 test("finds a supplier's quote requests by an item they price", async ({ page, rpc }) => {
   const supplier = await newSupplier(rpc);
-  const customer = testCode();
-  await rpc.createCustomer({ code: customer, name: `ZZ Kit Buyer ${customer}` });
+  const customer = await customerNamed(rpc, "ZZ Kit Buyer");
   const spec = await rpc.createSpec({
     customerCode: customer,
     description: "ZZ kit insert",
@@ -367,20 +363,12 @@ test("calls a job's outwork off against the supplier's blanket PO", async ({ pag
   const spec = await rpc.createSpec({
     customerCode: code,
     description: "ZZ printed carton",
-    length16ths: 293,
-    width16ths: 200,
-    depth16ths: 168,
+    ...CARTON,
     route: [{ seq: 10, machineCode: press }],
   });
-  await rpc.setSpecQtyBreaks({ specNo: spec.specNo, breaks: [{ quantity: 1000, priceEach: 2 }] });
-  await rpc.setSpecStatus({ specNo: spec.specNo, status: "approved" });
+  await priceAndApprove(rpc, spec.specNo, [{ quantity: 1000, priceEach: 2 }]);
   const job = async () => {
-    const created = await rpc.createOrderFromSpec({
-      specNo: spec.specNo,
-      quantity: 1000,
-      price: 2,
-      dueOn: businessDaysFromToday(20),
-    });
+    const created = await orderItem(rpc, spec.specNo, 1000, { price: 2, dueIn: 20 });
     return created.line.worksOrderNo!;
   };
   const firstJob = await job();
@@ -416,8 +404,7 @@ test("calls a job's outwork off against the supplier's blanket PO", async ({ pag
   });
   await expect(callOff).toBeChecked();
   await raise.getByLabel("Due back").fill(businessDaysFromToday(6));
-  await raise.getByRole("button", { name: "Raise purchase order" }).click();
-  await expect(raise).toBeHidden();
+  await closeWith(raise, "Raise purchase order");
   await expect(page.getByText(`Called off on PO ${blanket.poNo}`)).toBeVisible();
   const after = await rpc.getPurchaseOrder({ poNo: blanket.poNo });
   expect(after.lines).toHaveLength(2);

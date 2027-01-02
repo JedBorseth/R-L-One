@@ -1,10 +1,10 @@
 import type { Page } from "@playwright/test";
-import { businessDaysFromToday } from "./dates.ts";
 import { expect, type Rpc, test } from "./fixtures.ts";
 import { chooseInvoiceCustomer, openManualInvoice } from "./invoice-helpers.ts";
 import { downloadPdf, textBeyond } from "./pdf-text.ts";
 import { testCode } from "./print-helpers.ts";
 import { newTaxCode } from "./quotes-helpers.ts";
+import { closeWith, orderItem, priceAndApprove } from "./records.ts";
 
 test.describe.configure({ timeout: 90_000 });
 
@@ -92,8 +92,7 @@ test("a manual invoice shows the total it will be saved with", async ({ page, rp
   await dialog.getByLabel("Quantity, line 1").fill("100000");
   await dialog.getByLabel("Price, line 1").fill("0.12345");
   await expect(dialog.getByTestId("manual-invoice-total")).toContainText("$13,776.00");
-  await dialog.getByRole("button", { name: "Create invoice" }).click();
-  await expect(dialog).toBeHidden();
+  await closeWith(dialog, "Create invoice");
   const [invoice] = await rpc.listInvoices({ customerCode: code });
   expect(invoice?.total).toBe(13776);
 });
@@ -115,8 +114,7 @@ test("a manual invoice reads $1,234.50, and refuses a fraction instead of runnin
   await expect(quantity).toBeFocused();
   await quantity.fill("1.5");
   await expect(total).toContainText("$1,851.75");
-  await dialog.getByRole("button", { name: "Create invoice" }).click();
-  await expect(dialog).toBeHidden();
+  await closeWith(dialog, "Create invoice");
 });
 
 test("a manual invoice for a US dollar order says US dollars, whatever the account is on now", async ({
@@ -125,14 +123,8 @@ test("a manual invoice for a US dollar order says US dollars, whatever the accou
 }) => {
   const { code } = await newCustomer(rpc, { currencyCode: "USD" });
   const { specNo } = await rpc.createSpec({ customerCode: code, description: "ZZ export carton" });
-  await rpc.setSpecQtyBreaks({ specNo, breaks: [{ quantity: 100, priceEach: 5 }] });
-  await rpc.setSpecStatus({ specNo, status: "approved" });
-  const { order } = await rpc.createOrderFromSpec({
-    specNo,
-    quantity: 100,
-    price: 5,
-    dueOn: businessDaysFromToday(15),
-  });
+  await priceAndApprove(rpc, specNo, [{ quantity: 100, priceEach: 5 }]);
+  const { order } = await orderItem(rpc, specNo, 100, { price: 5, dueIn: 15 });
   await rpc.updateCustomer({ code, currencyCode: "CAD" });
 
   const dialog = await newManualInvoice(page, code);
@@ -182,14 +174,8 @@ test("a credit override asks before dropping a reason, and links to the invoice 
 }) => {
   const { code, name } = await newCustomer(rpc);
   const { specNo } = await rpc.createSpec({ customerCode: code, description: "ZZ stopped carton" });
-  await rpc.setSpecQtyBreaks({ specNo, breaks: [{ quantity: 100, priceEach: 5 }] });
-  await rpc.setSpecStatus({ specNo, status: "approved" });
-  const { line } = await rpc.createOrderFromSpec({
-    specNo,
-    quantity: 100,
-    price: 5,
-    dueOn: businessDaysFromToday(15),
-  });
+  await priceAndApprove(rpc, specNo, [{ quantity: 100, priceEach: 5 }]);
+  const { line } = await orderItem(rpc, specNo, 100, { price: 5, dueIn: 15 });
   await rpc.adjustStock({ partId: line.partId, quantityDelta: 50, reasonText: "ZZ e2e stock" });
   await rpc.updateCustomer({ code, creditStatus: "on_stop" });
 
@@ -204,8 +190,7 @@ test("a credit override asks before dropping a reason, and links to the invoice 
   await page.keyboard.press("Escape");
   const discard = page.getByRole("alertdialog", { name: "Discard changes?" });
   await discard.getByRole("button", { name: "Keep editing" }).click();
-  await dialog.getByRole("button", { name: "Add override" }).click();
-  await expect(dialog).toBeHidden();
+  await closeWith(dialog, "Add override");
 
   // A manual invoice that ships the goods uses it up.
   const { invoiceNo } = await rpc.createManualInvoice({

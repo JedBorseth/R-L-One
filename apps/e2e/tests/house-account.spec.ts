@@ -1,6 +1,7 @@
 import { businessDaysFromToday } from "./dates.ts";
 import { expect, type Rpc, test } from "./fixtures.ts";
 import { newTaxCode, testCode } from "./quotes-helpers.ts";
+import { closeWith, orderItem, priceAndApprove } from "./records.ts";
 
 // The stock list loads several RPCs; a cold dev server can take a while.
 test.describe.configure({ timeout: 120_000 });
@@ -39,14 +40,10 @@ test("sells the house account's stock items to any customer, with their stock as
     width16ths: 160,
     depth16ths: 128,
   });
-  await rpc.setSpecQtyBreaks({
-    specNo,
-    breaks: [
-      { quantity: 500, totalCostPer1000: 1300, priceEach: 2 },
-      { quantity: 1000, totalCostPer1000: 1000, priceEach: 1.5 },
-    ],
-  });
-  await rpc.setSpecStatus({ specNo, status: "approved" });
+  await priceAndApprove(rpc, specNo, [
+    { quantity: 500, totalCostPer1000: 1300, priceEach: 2 },
+    { quantity: 1000, totalCostPer1000: 1000, priceEach: 1.5 },
+  ]);
 
   // Setup makes the account the house account on its edit sheet.
   await page.goto(`/customers/${house.code}`);
@@ -54,19 +51,16 @@ test("sells the house account's stock items to any customer, with their stock as
   await page.getByRole("button", { name: "Edit" }).click();
   const sheet = page.getByRole("dialog", { name: new RegExp(`Edit ${house.name}`) });
   await sheet.getByLabel("House account").check();
-  await sheet.getByRole("button", { name: "Save" }).click();
-  await expect(sheet).toBeHidden();
+  await closeWith(sheet, "Save");
   await expect(page.getByText("House account", { exact: true })).toBeVisible();
   // The house account does not order.
   await expect(page.getByRole("link", { name: "New order" })).toHaveCount(0);
 
   // Another customer's order makes the item's part; stock counted in is free stock.
-  const first = await rpc.createOrderFromSpec({
-    specNo,
+  const first = await orderItem(rpc, specNo, 500, {
     customerCode: other.code,
-    quantity: 500,
     orderType: "sales_only",
-    dueOn: businessDaysFromToday(10),
+    dueIn: 10,
   });
   await rpc.adjustStock({
     confirmSharedStock: true,
@@ -142,7 +136,6 @@ test("sells the house account's stock items to any customer, with their stock as
   await change.getByRole("combobox", { name: "New customer" }).click();
   await page.getByPlaceholder("Search customer name or code…").fill(other.code);
   await page.getByRole("option", { name: other.name }).click();
-  await change.getByRole("button", { name: "Change customer" }).click();
-  await expect(change).toBeHidden();
+  await closeWith(change, "Change customer");
   await expect(page.getByRole("link", { name: other.name }).first()).toBeVisible();
 });

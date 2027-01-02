@@ -7,6 +7,7 @@ import { test as base, expect, type Rpc, rpcOf } from "./fixtures.ts";
 import { chooseInvoiceCustomer, openManualInvoice } from "./invoice-helpers.ts";
 import { tableFaults } from "./one-line.ts";
 import { createTestMachine, testCode } from "./print-helpers.ts";
+import { addCode, CARTON, orderItem, priceAndApprove } from "./records.ts";
 
 /**
  * The sideways-scroll guard's shared parts. Nothing on a staff screen scrolls sideways at the
@@ -104,22 +105,16 @@ async function seed(rpc: Rpc): Promise<Seed> {
   const spec = await rpc.createSpec({
     customerCode: code,
     description: `ZZ ${LONG.item}`,
-    length16ths: 293,
-    width16ths: 200,
-    depth16ths: 168,
+    ...CARTON,
     palletQty: 250,
   });
-  await rpc.setSpecQtyBreaks({ specNo: spec.specNo, breaks: [{ quantity: 100, priceEach: 1.5 }] });
-  await rpc.setSpecStatus({ specNo: spec.specNo, status: "approved" });
-  const created = await rpc.createOrderFromSpec({
-    specNo: spec.specNo,
-    quantity: 1000,
+  await priceAndApprove(rpc, spec.specNo, [{ quantity: 100, priceEach: 1.5 }]);
+  const created = await orderItem(rpc, spec.specNo, 1000, {
     price: 1.5,
-    dueOn: businessDaysFromToday(10),
     customerPo: `ZZ-PO-${code}-SPRING-DISPLAYS`,
+    dueIn: 10,
   });
-  const woNo = created.line.worksOrderNo;
-  if (woNo === null) throw new Error("the order line raised no works order");
+  const { woNo } = created;
   const machineCode = await createTestMachine(rpc, {
     description: "ZZ sweep flexo folder gluer, four colour",
   });
@@ -131,11 +126,7 @@ async function seed(rpc: Rpc): Promise<Seed> {
     title: `ZZ sweep ${job.code} ${LONG.item}`,
   });
   const taskType = testCode();
-  await rpc.upsertReferenceCode({
-    kind: "crm_task_type",
-    code: taskType,
-    description: `ZZ follow up ${taskType}`,
-  });
+  await addCode(rpc, "crm_task_type", taskType, `ZZ follow up ${taskType}`);
   await rpc.createCrmTask({
     customerCode: job.code,
     taskTypeCode: taskType,

@@ -1,4 +1,3 @@
-import { businessDaysFromToday } from "./dates.ts";
 import { expect, type Rpc, test } from "./fixtures.ts";
 import {
   chooseInvoiceCustomer,
@@ -8,6 +7,7 @@ import {
 import { downloadPdf } from "./pdf-text.ts";
 import { testCode } from "./print-helpers.ts";
 import { newTaxCode } from "./quotes-helpers.ts";
+import { closeWith, orderItem, priceAndApprove } from "./records.ts";
 
 test.describe.configure({ timeout: 120_000 });
 
@@ -28,14 +28,8 @@ async function customerWithPart(rpc: Rpc, blank = { blankWidth16ths: 293, blankL
     depth16ths: 128,
     ...blank,
   });
-  await rpc.setSpecQtyBreaks({ specNo: spec.specNo, breaks: [{ quantity: 500, priceEach: 2.25 }] });
-  await rpc.setSpecStatus({ specNo: spec.specNo, status: "approved" });
-  const created = await rpc.createOrderFromSpec({
-    specNo: spec.specNo,
-    quantity: 1000,
-    price: 2.5,
-    dueOn: businessDaysFromToday(10),
-  });
+  await priceAndApprove(rpc, spec.specNo, [{ quantity: 500, priceEach: 2.25 }]);
+  const created = await orderItem(rpc, spec.specNo, 1000, { price: 2.5, dueIn: 10 });
   return { code, partNo: spec.specNo, partId: created.line.partId };
 }
 
@@ -66,8 +60,7 @@ test("raises a manual invoice from a part at its item price, then reprints it as
   await expect(dialog.getByRole("alert")).toContainText("no cost price");
   await dialog.getByLabel("Cost, line 1").fill("1.1");
   await dialog.getByRole("textbox", { name: "Carrier", exact: true }).fill("ZZ Freight");
-  await dialog.getByRole("button", { name: "Create invoice" }).click();
-  await expect(dialog).toBeHidden();
+  await closeWith(dialog, "Create invoice");
 
   const sheet = page.getByRole("dialog");
   const heading = sheet.getByRole("heading", { name: /^Manual invoice \d+/ });
@@ -128,8 +121,7 @@ test("a price per 1,000 ft² is billed by the item's size, not as pieces", async
   await page.getByRole("option", { name: "Per MSF" }).click();
   await expect(dialog.getByTestId("saved-price-0")).toHaveText("$1,600.00 per 1,000");
   await expect(dialog.getByTestId("manual-invoice-total")).toContainText("$1,600.00");
-  await dialog.getByRole("button", { name: "Create invoice" }).click();
-  await expect(dialog).toBeHidden();
+  await closeWith(dialog, "Create invoice");
   const [invoice] = await rpc.listInvoices({ customerCode: code });
   expect(invoice?.total).toBe(1600);
 });
@@ -155,8 +147,7 @@ test("a manual invoice that is not invoice-only issues the part's stock from its
   // Unticked 'Invoice only': the 500 come off the part's free pallet.
   await expect(dialog.getByLabel("Invoice only")).toBeChecked();
   await dialog.getByLabel("Invoice only").uncheck();
-  await dialog.getByRole("button", { name: "Create invoice" }).click();
-  await expect(dialog).toBeHidden();
+  await closeWith(dialog, "Create invoice");
 
   const sheet = page.getByRole("dialog");
   const heading = sheet.getByRole("heading", { name: /^Manual invoice \d+/ });

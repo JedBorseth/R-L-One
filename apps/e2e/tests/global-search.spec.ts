@@ -3,6 +3,7 @@ import { openCommandMenu } from "./command-menu.ts";
 import { businessDaysFromToday, businessToday, shownDate } from "./dates.ts";
 import { expect, type Rpc, test } from "./fixtures.ts";
 import { testCode } from "./print-helpers.ts";
+import { orderItem, priceAndApprove } from "./records.ts";
 
 async function newCustomer(rpc: Rpc, name: string) {
   const code = testCode();
@@ -14,16 +15,9 @@ async function newCustomer(rpc: Rpc, name: string) {
 async function newOrder(rpc: Rpc) {
   const { code, name } = await newCustomer(rpc, "ZZ Search");
   const spec = await rpc.createSpec({ customerCode: code, description: "ZZ search shipper" });
-  await rpc.setSpecQtyBreaks({ specNo: spec.specNo, breaks: [{ quantity: 1000, priceEach: 0.5 }] });
-  await rpc.setSpecStatus({ specNo: spec.specNo, status: "approved" });
+  await priceAndApprove(rpc, spec.specNo, [{ quantity: 1000, priceEach: 0.5 }]);
   const customerPo = `ZZPO${code}`;
-  const created = await rpc.createOrderFromSpec({
-    specNo: spec.specNo,
-    quantity: 1000,
-    price: 0.5,
-    dueOn: businessDaysFromToday(15),
-    customerPo,
-  });
+  const created = await orderItem(rpc, spec.specNo, 1000, { price: 0.5, customerPo, dueIn: 15 });
   return { code, name, customerPo, orderNo: created.order.orderNo };
 }
 

@@ -1,5 +1,5 @@
-import { businessDaysFromToday } from "./dates.ts";
 import { expect, type Rpc, test } from "./fixtures.ts";
+import { CARTON, closeWith, orderItem, priceAndApprove } from "./records.ts";
 import { testCode } from "./test-codes.ts";
 
 /**
@@ -15,23 +15,9 @@ test.describe.configure({ timeout: 120_000 });
 async function orderedItem(rpc: Rpc) {
   const customerCode = testCode("C");
   await rpc.createCustomer({ code: customerCode, name: `ZZ Cover ${customerCode}` });
-  const spec = await rpc.createSpec({
-    customerCode,
-    description: "ZZ hand work only",
-    length16ths: 293,
-    width16ths: 200,
-    depth16ths: 168,
-  });
-  await rpc.setSpecQtyBreaks({ specNo: spec.specNo, breaks: [{ quantity: 100, priceEach: 1.5 }] });
-  await rpc.setSpecStatus({ specNo: spec.specNo, status: "approved" });
-  const created = await rpc.createOrderFromSpec({
-    specNo: spec.specNo,
-    quantity: 100,
-    price: 1.5,
-    dueOn: businessDaysFromToday(10),
-  });
-  const woNo = created.line.worksOrderNo;
-  if (woNo === null) throw new Error("the order line raised no job");
+  const spec = await rpc.createSpec({ customerCode, description: "ZZ hand work only", ...CARTON });
+  await priceAndApprove(rpc, spec.specNo, [{ quantity: 100, priceEach: 1.5 }]);
+  const { woNo } = await orderItem(rpc, spec.specNo, 100, { price: 1.5, dueIn: 10 });
   const [part] = await rpc.listParts({ customerCode, kind: "finished" });
   if (part === undefined) throw new Error("the order made no finished part");
   return { customerCode, woNo, part };
@@ -46,8 +32,7 @@ test("receives the customer's own sheets on a labour-only job", async ({ page, r
   await expect(dialog.getByRole("alert")).toContainText("whole number above 0");
   await dialog.getByLabel("Sheets", { exact: true }).fill("250");
   await dialog.getByLabel("Customer's slip (optional)").fill("ZZ slip 7");
-  await dialog.getByRole("button", { name: "Receive sheets" }).click();
-  await expect(dialog).toBeHidden();
+  await closeWith(dialog, "Receive sheets");
 
   const received = page.getByRole("list", { name: "Customer's sheets received" });
   await expect(received).toContainText("ZZ slip 7");
@@ -68,8 +53,7 @@ test("reviews finished stock against its levels and raises a stock job", async (
   await edit.getByRole("button", { name: "Save part" }).click();
   await expect(edit).toContainText("must be at least the minimum");
   await edit.getByLabel("Maximum stock").fill("500");
-  await edit.getByRole("button", { name: "Save part" }).click();
-  await expect(edit).toBeHidden();
+  await closeWith(edit, "Save part");
 
   await page.goto(`/reports/finished-stock-cover?customer=${customerCode}`);
   const row = page.getByRole("row").filter({ hasText: part.partNo });

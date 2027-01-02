@@ -1,6 +1,7 @@
 import { businessDaysFromToday } from "./dates.ts";
 import { expect, test } from "./fixtures.ts";
-import { createTestMachine, millBoard, testCode } from "./print-helpers.ts";
+import { createTestMachine, millBoard } from "./print-helpers.ts";
+import { CARTON, customerNamed } from "./records.ts";
 
 // The job screen loads several RPCs; a cold dev server can take a while.
 test.describe.configure({ timeout: 120_000 });
@@ -15,15 +16,12 @@ test("issues a sample's board from a stock sheet chosen as Board decisions choos
   page,
   rpc,
 }) => {
-  const code = testCode();
-  await rpc.createCustomer({ code, name: `ZZ Sample board ${code}` });
+  const code = await customerNamed(rpc, "ZZ Sample board");
   // The item's board is a mill grade, ordered for its jobs; its blank is 23.5 x 63.875 in.
   const spec = await rpc.createSpec({
     customerCode: code,
     description: "ZZ sample carton",
-    length16ths: 293,
-    width16ths: 200,
-    depth16ths: 168,
+    ...CARTON,
     blankWidth16ths: 376,
     blankLength16ths: 1022,
     supplierMaterialId: await millBoard(rpc),

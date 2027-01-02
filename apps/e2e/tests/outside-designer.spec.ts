@@ -2,6 +2,7 @@ import type { Page } from "@playwright/test";
 import { pageAs, signIn } from "./auth.ts";
 import { expect, test } from "./fixtures.ts";
 import { testCode } from "./print-helpers.ts";
+import { closeWith } from "./records.ts";
 
 /** Whatever on the page is wider than its box and scrolls sideways, by its classes. */
 const sidewaysScrollers = (page: Page) =>
@@ -45,8 +46,7 @@ test("an admin adds an outside address with the outside role, and it signs in to
     // An address that isn't the company's is offered the outside role alone.
     await expect(dialog.getByRole("checkbox")).toHaveCount(1);
     await dialog.getByLabel("Outside designer").check();
-    await dialog.getByRole("button", { name: "Save roles" }).click();
-    await expect(dialog).toBeHidden();
+    await closeWith(dialog, "Save roles");
     await expect(
       page.getByRole("row").filter({ hasText: email }).getByText("Outside designer"),
     ).toBeVisible();

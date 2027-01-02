@@ -1,6 +1,7 @@
 import type { Locator, Page } from "@playwright/test";
 import { expect, test } from "./fixtures.ts";
 import { testCode } from "./print-helpers.ts";
+import { closeWith } from "./records.ts";
 
 test.describe.configure({ timeout: 120_000 });
 
@@ -24,8 +25,7 @@ test("adds a driver and a truck that starts its trips with that driver", async (
   await driver.getByLabel("Work email").fill("someone@example.com");
   await expect(driver.getByText("Their @rlpackaging.ca email, or leave it empty")).toBeVisible();
   await driver.getByLabel("Work email").fill(`${driverCode.toLowerCase()}@rlpackaging.ca`);
-  await driver.getByRole("button", { name: "Save" }).click();
-  await expect(driver).toBeHidden();
+  await closeWith(driver, "Save");
   await expect(page.getByRole("row").filter({ hasText: driverCode })).toContainText("555-0100");
 
   await page.getByRole("button", { name: "New truck" }).click();
@@ -35,8 +35,7 @@ test("adds a driver and a truck that starts its trips with that driver", async (
   await truck.getByLabel("Floor spots").fill("12");
   await truck.getByLabel("Maximum weight (lb)").fill("10000");
   await choose(page, truck, "Usual driver", `ZZ Driver ${driverCode} (${driverCode})`);
-  await truck.getByRole("button", { name: "Save" }).click();
-  await expect(truck).toBeHidden();
+  await closeWith(truck, "Save");
   const row = page.getByRole("row").filter({ hasText: truckCode });
   await expect(row).toContainText("12");
   await expect(row).toContainText("10,000");
@@ -96,8 +95,7 @@ test("lets a delivery address be put on the map", async ({ page, rpc }) => {
   const dialog = page.getByRole("dialog", { name: "New delivery address" });
   await dialog.getByLabel("Name", { exact: true }).fill("ZZ Yard");
   await dialog.getByLabel("Location on the map").fill("49.2, -122.9");
-  await dialog.getByRole("button", { name: "Add address" }).click();
-  await expect(dialog).toBeHidden();
+  await closeWith(dialog, "Add address");
   const [address] = await rpc.listDeliveryAddresses({ customerCode: code });
   expect(address?.location).toEqual({ lat: 49.2, lng: -122.9 });
 });

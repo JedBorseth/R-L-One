@@ -2,6 +2,7 @@ import { signIn } from "./auth.ts";
 import { businessToday } from "./dates.ts";
 import { expect, type Rpc, test } from "./fixtures.ts";
 import { newJob, testCode } from "./print-helpers.ts";
+import { addCode } from "./records.ts";
 
 /**
  * Problems from the shop floor (Trello card 118): with a machine's problems off its tablet is
@@ -48,11 +49,7 @@ test("an operator reports a board problem with a photo and the buyer answers it"
   const operationId = details.operations.find((o) => o.machineCode === machineCode)!.id;
   await planToday(rpc, operationId);
   const operatorCode = `ZZOP${job.code.slice(-4)}`;
-  await rpc.upsertReferenceCode({
-    kind: "operator",
-    code: operatorCode,
-    description: `ZZ Operator ${job.code}`,
-  });
+  await addCode(rpc, "operator", operatorCode, `ZZ Operator ${job.code}`);
 
   // A buyer, signed in once so they can be picked.
   const buyerEmail = `zz-e2e-buyer-${testCode("", 8).toLowerCase()}@rlpackaging.ca`;

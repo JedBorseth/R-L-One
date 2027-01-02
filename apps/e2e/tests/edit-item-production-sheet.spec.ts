@@ -1,6 +1,6 @@
-import { businessDaysFromToday } from "./dates.ts";
 import { expect, type Rpc, test } from "./fixtures.ts";
 import { testCode } from "./quotes-helpers.ts";
+import { closeWith, orderItem } from "./records.ts";
 
 test.describe.configure({ timeout: 120_000 });
 
@@ -78,8 +78,7 @@ test("runs an item on a stock sheet size, and its jobs and Board to order use it
   await plan.getByRole("button", { name: "Lay out on this sheet" }).click();
   await expect(sheet.getByLabel("Number out along", { exact: true })).toHaveValue("2");
 
-  await sheet.getByRole("button", { name: "Save" }).click();
-  await expect(sheet).toBeHidden();
+  await closeWith(sheet, "Save");
   expect(await rpc.getSpec({ specNo })).toMatchObject({
     sheetDeckle16ths: 800,
     sheetChop16ths: 1312,
@@ -93,14 +92,7 @@ test("runs an item on a stock sheet size, and its jobs and Board to order use it
 
   // A job of 1,000 needs 250 of those sheets, on its screen and on Board to order.
   await rpc.setSpecStatus({ specNo, status: "approved" });
-  const created = await rpc.createOrderFromSpec({
-    specNo,
-    quantity: 1000,
-    price: 1.5,
-    dueOn: businessDaysFromToday(10),
-  });
-  const woNo = created.line.worksOrderNo;
-  if (woNo === null) throw new Error("the order line raised no works order");
+  const { woNo } = await orderItem(rpc, specNo, 1000, { price: 1.5, dueIn: 10 });
   await page.goto(`/production/${woNo}`);
   await expect(page.getByTestId("job-board-needed")).toContainText("250 sheets");
   await page.goto("/board-to-order");

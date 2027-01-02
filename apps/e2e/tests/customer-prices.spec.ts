@@ -2,6 +2,7 @@ import { readFile } from "node:fs/promises";
 import type { Page } from "@playwright/test";
 import { expect, type Rpc, test } from "./fixtures.ts";
 import { testCode } from "./quotes-helpers.ts";
+import { closeWith, customerNamed } from "./records.ts";
 
 // Wide enough for every column: a narrower list leaves out its reference columns.
 test.use({ viewport: { width: 1920, height: 900 } });
@@ -10,8 +11,7 @@ test.describe.configure({ timeout: 120_000 });
 
 /** A made-up customer with one part priced in two bands. */
 async function newPriceList(rpc: Rpc, unitCode = "EAC") {
-  const code = testCode();
-  await rpc.createCustomer({ code, name: `ZZ Prices ${code}` });
+  const code = await customerNamed(rpc, "ZZ Prices");
   const partNo = `ZZE2E-${testCode(8)}`;
   const part = await rpc.createPart({
     kind: "other",
@@ -72,8 +72,7 @@ test("edits a customer's price bands and records why in the history", async ({ p
   await dialog.getByLabel("From quantity, band 3").fill("5000");
   await expect(dialog.getByRole("alert")).toBeHidden();
   await dialog.getByLabel("Reason").fill("ZZ annual review");
-  await dialog.getByRole("button", { name: "Save prices" }).click();
-  await expect(dialog).toBeHidden();
+  await closeWith(dialog, "Save prices");
   await expect(page.getByText(`Prices saved for ${partNo}`)).toBeVisible();
 
   // The list shows the new bands at once.
@@ -117,8 +116,7 @@ test("edits prices from the customer's record", async ({ page, rpc }) => {
   await dialog.getByRole("button", { name: "Remove band 2" }).click();
   await dialog.getByLabel("Live").uncheck();
   await dialog.getByLabel("Reason").fill("ZZ single price");
-  await dialog.getByRole("button", { name: "Save prices" }).click();
-  await expect(dialog).toBeHidden();
+  await closeWith(dialog, "Save prices");
 
   // The tab lists inactive lists too.
   await expect(row).not.toContainText("from 1,000");
@@ -198,8 +196,7 @@ test("shows a lot's price per piece to 5 decimals and keeps it exact when anothe
   await expect(dialog.getByLabel("Price each, band 1")).toHaveValue("0.13333");
   await dialog.getByLabel("Price each, band 2").fill("0.11");
   await dialog.getByLabel("Reason").fill("ZZ larger lots");
-  await dialog.getByRole("button", { name: "Save prices" }).click();
-  await expect(dialog).toBeHidden();
+  await closeWith(dialog, "Save prices");
 
   // Only the band typed over changed.
   await expect(changes(page, "ZZ larger lots")).toHaveCount(1);

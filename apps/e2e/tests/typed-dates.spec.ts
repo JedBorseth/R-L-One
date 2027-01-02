@@ -3,6 +3,7 @@ import { businessDaysFromToday, businessToday, shownDate } from "./dates.ts";
 import { expect, test } from "./fixtures.ts";
 import { newJob } from "./print-helpers.ts";
 import { newCustomer } from "./quotes-helpers.ts";
+import { closeWith } from "./records.ts";
 import { testCode } from "./test-codes.ts";
 
 test.describe.configure({ timeout: 120_000 });
@@ -101,8 +102,7 @@ test("a BOL's ship date typed short is right, and one in the wrong year is asked
   await dialog.getByRole("button", { name: "Ship and invoice" }).click();
   const question = page.getByRole("alertdialog", { name: "Is that right?" });
   await expect(question).toContainText(`The ship date, ${shownDate(nextYear)}, is`);
-  await question.getByRole("button", { name: "Go back and change it" }).click();
-  await expect(question).toBeHidden();
+  await closeWith(question, "Go back and change it");
   await expect(shipped).toHaveValue(shownDate(nextYear));
   await expect(dialog.getByText("Not saved.")).toHaveCount(0);
 });

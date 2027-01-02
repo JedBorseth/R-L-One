@@ -2,6 +2,7 @@ import { openCommandMenu } from "./command-menu.ts";
 import { businessToday } from "./dates.ts";
 import { expect, test } from "./fixtures.ts";
 import { testCode } from "./print-helpers.ts";
+import { closeWith } from "./records.ts";
 import { delivery, dropShip, testDate } from "./transport-helpers.ts";
 
 test.describe.configure({ timeout: 180_000 });
@@ -47,8 +48,7 @@ test("plans the day's deliveries into a trip, morning stop first, and sends it o
   await expect(ours).toContainText("2 spots ·");
   await expect(plan.getByRole("region", { name: "Planned trip 2" })).toHaveCount(0);
   await expect(ours.getByRole("listitem").first()).toContainText(String(morning.despatchNo));
-  await plan.getByRole("button", { name: "Use this plan" }).click();
-  await expect(plan).toBeHidden();
+  await closeWith(plan, "Use this plan");
   await expect(page.getByRole("heading", { name: /Waiting for a trip/ })).toBeHidden();
 
   const trip = page.getByRole("article").filter({ hasText: String(morning.despatchNo) });
@@ -73,8 +73,7 @@ test("plans the day's deliveries into a trip, morning stop first, and sends it o
   await expect(plan.getByRole("region", { name: "Trips replaced" })).toContainText(
     `${label} · ZZ Truck ${truckCode} · ZZ Driver ${driverCode}`,
   );
-  await plan.getByRole("button", { name: "Cancel" }).click();
-  await expect(plan).toBeHidden();
+  await closeWith(plan, "Cancel");
 
   // It fits a phone.
   await page.setViewportSize({ width: 375, height: 800 });
@@ -214,8 +213,7 @@ test("an address that moves loses its old place on the map, and the trips board 
   const dialog = page.getByRole("dialog", { name: "Edit address 1" });
   await dialog.getByLabel("City", { exact: true }).fill("Othertown");
   await expect(dialog.getByRole("status")).toContainText("saving clears it");
-  await dialog.getByRole("button", { name: "Save" }).click();
-  await expect(dialog).toBeHidden();
+  await closeWith(dialog, "Save");
   await expect(card).toContainText("Not on the map");
 
   // It is on the list whatever day is open, with what is to go there.
@@ -284,8 +282,7 @@ test("a truck that has left keeps the address and the place it was sent to", asy
   await expect(dialog).toContainText("One already out keeps where it was sent.");
   await dialog.getByLabel("City", { exact: true }).fill("Othertown");
   await dialog.getByLabel("Location on the map").fill("50.9, -119.5");
-  await dialog.getByRole("button", { name: "Save" }).click();
-  await expect(dialog).toBeHidden();
+  await closeWith(dialog, "Save");
 
   // The driver reads the old address, and the map goes there too.
   await page.goto(`/driver?driver=${driverCode}&date=${date}`);
@@ -340,8 +337,7 @@ test("one driver on two trucks at once is warned of, naming both trips", async (
   await expect(dialog.getByRole("combobox", { name: "Truck", exact: true })).toContainText(
     `ZZ Truck ${trucks[1]}: ${room}`,
   );
-  await dialog.getByRole("button", { name: "Save" }).click();
-  await expect(dialog).toBeHidden();
+  await closeWith(dialog, "Save");
   const warning = `${driverName} is on two trucks at once: RT-${second.tripNo} (ZZ Truck ${trucks[1]}) and RT-${first.tripNo} (ZZ Truck ${trucks[0]}`;
   await expect(card).toContainText(warning);
   await expect(page.getByRole("article", { name: `RT-${first.tripNo}` })).toContainText(
@@ -391,8 +387,7 @@ test("starts a trip by hand from a waiting despatch, with the truck's usual driv
   const dialog = page.getByRole("dialog", { name: "New trip" });
   await dialog.getByRole("combobox", { name: "Truck", exact: true }).click();
   await page.getByRole("option", { name: new RegExp(`ZZ Truck ${truckCode}`) }).click();
-  await dialog.getByRole("button", { name: "Save" }).click();
-  await expect(dialog).toBeHidden();
+  await closeWith(dialog, "Save");
 
   const trip = page.getByRole("article").filter({ hasText: `ZZ Truck ${truckCode}` });
   await expect(trip).toContainText(`ZZ Driver ${driverCode}`);

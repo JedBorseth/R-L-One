@@ -2,6 +2,7 @@ import type { Locator, Page } from "@playwright/test";
 import { expect, test } from "./fixtures.ts";
 import { downloadPdf } from "./pdf-text.ts";
 import { newJob } from "./print-helpers.ts";
+import { closeWith } from "./records.ts";
 import { restFollows } from "./shipping-helpers.ts";
 
 test.describe.configure({ timeout: 120_000 });
@@ -32,8 +33,7 @@ test("a customer's delivery terms go onto its shipment, which can go another way
   await sheet.getByLabel("Call ahead").check();
   await sheet.getByLabel("Call-ahead note").fill("Ring the ZZ dock 30 min out");
   await choose(page, sheet, "Freight terms", "Collect");
-  await sheet.getByRole("button", { name: "Save" }).click();
-  await expect(sheet).toBeHidden();
+  await closeWith(sheet, "Save");
   const details = page.getByRole("tabpanel", { name: "Details" });
   await expect(details).toContainText("Our truck · 07:00–11:30 · Freight collect");
   await expect(details).toContainText("Ring the ZZ dock 30 min out");
@@ -54,8 +54,7 @@ test("a customer's delivery terms go onto its shipment, which can go another way
   await dialog.getByRole("textbox", { name: "Carrier", exact: true }).fill("ZZ Freightways");
   await dialog.getByRole("spinbutton", { name: `Quantity to ship for line ${ref}` }).fill("400");
   await restFollows(dialog, ref);
-  await dialog.getByRole("button", { name: "Ship and invoice" }).click();
-  await expect(dialog).toBeHidden();
+  await closeWith(dialog, "Ship and invoice");
 
   const [despatch] = await rpc.listDespatches({ customerCode: code });
   expect(despatch).toMatchObject({ deliveryMethod: "carrier", deliveryWindow: "07:00-11:30" });
@@ -72,8 +71,7 @@ test("a customer's delivery terms go onto its shipment, which can go another way
   await expect(missing).toContainText("No carrier is named");
   await choose(page, change, "Delivery method", "Customer pickup");
   await expect(missing).toBeHidden();
-  await change.getByRole("button", { name: "Save" }).click();
-  await expect(change).toBeHidden();
+  await closeWith(change, "Save");
   await expect(page.getByText("Customer pickup")).toBeVisible();
 
   // The BOL prints how it goes, the freight terms and the call-ahead.

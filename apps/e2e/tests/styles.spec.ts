@@ -1,6 +1,7 @@
 import type { Page } from "@playwright/test";
 import { expect, test } from "./fixtures.ts";
 import { testCode } from "./quotes-helpers.ts";
+import { closeWith } from "./records.ts";
 
 test.describe.configure({ timeout: 90_000 });
 
@@ -49,8 +50,7 @@ test("adds a style, edits it and sets its standard route", async ({ page, rpc })
   await create.getByLabel("Description").fill("ZZ e2e tray");
   await create.getByLabel("Minimum job value").fill("75");
   await create.getByLabel("Flap required").click();
-  await create.getByRole("button", { name: "Add style" }).click();
-  await expect(create).toBeHidden();
+  await closeWith(create, "Add style");
   await expect(page).toHaveURL(/\/setup\/styles\/\d+$/);
   const styleId = Number(page.url().split("/").pop());
   cleanup.push(() => rpc.updateStyle({ id: styleId, live: false }));
@@ -65,8 +65,7 @@ test("adds a style, edits it and sets its standard route", async ({ page, rpc })
   await expect(edit.getByLabel("Description")).toHaveValue("ZZ e2e tray");
   await edit.getByLabel("Description").fill("ZZ e2e lidded tray");
   await edit.getByLabel("Two-dimensional").click();
-  await edit.getByRole("button", { name: "Save style" }).click();
-  await expect(edit).toBeHidden();
+  await closeWith(edit, "Save style");
   await expect(detail(page, "Description")).toContainText("ZZ e2e lidded tray");
   await expect(detail(page, "Two-dimensional")).toContainText("Yes");
 

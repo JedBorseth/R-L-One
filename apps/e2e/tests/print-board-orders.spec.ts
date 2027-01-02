@@ -1,8 +1,8 @@
 import type { Page } from "@playwright/test";
-import { businessDaysFromToday } from "./dates.ts";
 import { expect, type Rpc, test } from "./fixtures.ts";
 import { downloadPdf } from "./pdf-text.ts";
 import { stubPrint, testCode } from "./print-helpers.ts";
+import { CARTON, customerNamed, orderItem, priceAndApprove } from "./records.ts";
 
 /**
  * Print board orders (Trello cards 67 and 68; OrderlineBOX Board Orders, `PCKp005`): board
@@ -35,30 +35,19 @@ async function boardAndJob(rpc: Rpc) {
     chop16ths: 1536,
     isStockBoard: true,
   });
-  const customer = testCode();
-  await rpc.createCustomer({ code: customer, name: `ZZ Print ${customer}` });
+  const customer = await customerNamed(rpc, "ZZ Print");
   const spec = await rpc.createSpec({
     customerCode: customer,
     description: "ZZ board order carton",
-    length16ths: 293,
-    width16ths: 200,
-    depth16ths: 168,
+    ...CARTON,
     blankWidth16ths: 293,
     blankLength16ths: 736,
     numberOutDeckle: 2,
     trimDeckle16ths: 16,
     supplierMaterialId: price.id,
   });
-  await rpc.setSpecQtyBreaks({ specNo: spec.specNo, breaks: [{ quantity: 100, priceEach: 1.5 }] });
-  await rpc.setSpecStatus({ specNo: spec.specNo, status: "approved" });
-  const created = await rpc.createOrderFromSpec({
-    specNo: spec.specNo,
-    quantity: 700,
-    price: 1.5,
-    dueOn: businessDaysFromToday(10),
-  });
-  const woNo = created.line.worksOrderNo;
-  if (woNo === null) throw new Error("the order line raised no works order");
+  await priceAndApprove(rpc, spec.specNo, [{ quantity: 100, priceEach: 1.5 }]);
+  const { woNo } = await orderItem(rpc, spec.specNo, 700, { price: 1.5, dueIn: 10 });
   return { supplierCode, supplierName, sheet, woNo };
 }
 

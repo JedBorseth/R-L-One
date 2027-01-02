@@ -1,6 +1,7 @@
 import { businessDaysFromToday } from "./dates.ts";
 import { expect, type Rpc, test } from "./fixtures.ts";
 import { downloadPdf, squashed } from "./pdf-text.ts";
+import { addCode, CARTON, closeWith, customerNamed, priceAndApprove } from "./records.ts";
 import { testCode } from "./test-codes.ts";
 
 // Wide enough that neither samples table leaves out who asked, the job's progress or the reply.
@@ -8,15 +9,12 @@ test.use({ viewport: { width: 2200, height: 1000 } });
 
 /** A made-up customer with one spec. */
 async function newSpec(rpc: Rpc) {
-  const code = testCode();
-  await rpc.createCustomer({ code, name: `ZZ Samples ${code}` });
+  const code = await customerNamed(rpc, "ZZ Samples");
   const spec = await rpc.createSpec({
     customerCode: code,
     description: `ZZ sample item ${code}`,
     customerRef: `REF-${code}`,
-    length16ths: 293,
-    width16ths: 200,
-    depth16ths: 168,
+    ...CARTON,
   });
   return { code, specNo: spec.specNo };
 }
@@ -67,8 +65,7 @@ test("requests a sample from the samples list and records the customer's approva
   await dialog.getByRole("combobox", { name: "Requested by" }).fill("ZZ Rep");
   await dialog.getByLabel("Due").fill(due);
   await dialog.getByRole("textbox", { name: "Notes" }).fill("Two plain, one printed");
-  await dialog.getByRole("button", { name: "Request sample" }).click();
-  await expect(dialog).toBeHidden();
+  await closeWith(dialog, "Request sample");
 
   const row = page.getByRole("row").filter({ hasText: code });
   await expect(row).toHaveCount(1);
@@ -83,8 +80,7 @@ test("requests a sample from the samples list and records the customer's approva
   await reply.getByRole("radio", { name: "Approved" }).click();
   await reply.getByRole("combobox", { name: "Approved or rejected by" }).fill("ZZ Buyer");
   await reply.getByRole("textbox", { name: "Notes" }).fill("Good to go");
-  await reply.getByRole("button", { name: "Save reply" }).click();
-  await expect(reply).toBeHidden();
+  await closeWith(reply, "Save reply");
 
   await expect(row).toContainText("Approved");
   await expect(row).toContainText("ZZ Buyer");
@@ -98,11 +94,7 @@ test("picks an approved item for a sample only once approved items are included"
 }) => {
   const { code, specNo } = await newSpec(rpc);
   // An item needs a price on every quantity break before it is approved.
-  await rpc.setSpecQtyBreaks({
-    specNo,
-    breaks: [{ quantity: 100, priceEach: 1.5 }],
-  });
-  await rpc.setSpecStatus({ specNo, status: "approved" });
+  await priceAndApprove(rpc, specNo, [{ quantity: 100, priceEach: 1.5 }]);
 
   await page.goto(`/samples?customer=${code}`);
   await expect(page.getByText("No samples match.")).toBeVisible();
@@ -145,8 +137,7 @@ test("picks an approved item for a sample only once approved items are included"
   await option.click();
   await expect(item).toContainText(specNo);
   await dialog.getByRole("spinbutton", { name: "Quantity" }).fill("1");
-  await dialog.getByRole("button", { name: "Request sample" }).click();
-  await expect(dialog).toBeHidden();
+  await closeWith(dialog, "Request sample");
 
   const row = page.getByRole("row").filter({ hasText: code });
   await expect(row).toHaveCount(1);
@@ -178,8 +169,7 @@ test("requests a sample on the item page and records a rejection", async ({ page
   await expect(dialog).toContainText(`A sample of item ${specNo}`);
   await dialog.getByRole("spinbutton", { name: "Quantity" }).fill("2");
   await dialog.getByRole("combobox", { name: "Requested by" }).fill("ZZ Rep");
-  await dialog.getByRole("button", { name: "Request sample" }).click();
-  await expect(dialog).toBeHidden();
+  await closeWith(dialog, "Request sample");
 
   // The item's only sample, under the headings.
   const row = panel.getByRole("row").nth(1);
@@ -190,8 +180,7 @@ test("requests a sample on the item page and records a rejection", async ({ page
   await reply.getByRole("radio", { name: "Rejected" }).click();
   await reply.getByRole("combobox", { name: "Approved or rejected by" }).fill("ZZ Buyer");
   await reply.getByRole("textbox", { name: "Notes" }).fill("Flaps too short");
-  await reply.getByRole("button", { name: "Save reply" }).click();
-  await expect(reply).toBeHidden();
+  await closeWith(reply, "Save reply");
 
   await expect(row).toContainText("Rejected");
   await expect(row).toContainText("ZZ Buyer");
@@ -219,8 +208,7 @@ test("changes a pending sample request and shows the item's reference and size",
   await dialog.getByRole("spinbutton", { name: "Quantity" }).fill("6");
   await dialog.getByLabel("Due").fill(due);
   await dialog.getByRole("textbox", { name: "Notes" }).fill("ZZ six printed");
-  await dialog.getByRole("button", { name: "Save changes" }).click();
-  await expect(dialog).toBeHidden();
+  await closeWith(dialog, "Save changes");
   await expect(row.getByRole("cell").filter({ hasText: /^6$/ })).toHaveCount(1);
 
   // The item page's Samples tab shows the changed notes.
@@ -235,8 +223,7 @@ test("changes a pending sample request and shows the item's reference and size",
   await panelRow.getByRole("button", { name: /Record reply/ }).click();
   const reply = page.getByRole("dialog", { name: "Record reply" });
   await reply.getByRole("radio", { name: "Approved" }).click();
-  await reply.getByRole("button", { name: "Save reply" }).click();
-  await expect(reply).toBeHidden();
+  await closeWith(reply, "Save reply");
   await expect(panelRow).toContainText("Approved");
   await expect(panelRow.getByRole("button", { name: /^More for sample/ })).toHaveCount(0);
 });
@@ -267,11 +254,7 @@ test("makes a requested sample on a job of its own, and nothing goes into stock"
     reasonText: "ZZ e2e board",
   });
   await rpc.createMachine({ code: machineCode, description: "ZZ sample table" });
-  await rpc.upsertReferenceCode({
-    kind: "operator",
-    code: operator,
-    description: `ZZ Operator ${code}`,
-  });
+  await addCode(rpc, "operator", operator, `ZZ Operator ${code}`);
   const { specNo, code: customer } = await newSpec(rpc);
   await rpc.createSpecSample({
     specNo,
@@ -350,8 +333,7 @@ test("makes a requested sample on a job of its own, and nothing goes into stock"
   await send.getByRole("textbox", { name: "Ship to" }).fill("ZZ Buyer\n1 ZZ Road\nZZ Town BC");
   await send.getByRole("textbox", { name: "Sent by" }).fill("ZZ Courier");
   await send.getByRole("textbox", { name: "Tracking no." }).fill("ZZ-TRACK-1");
-  await send.getByRole("button", { name: "Mark as sent" }).click();
-  await expect(send).toBeHidden();
+  await closeWith(send, "Mark as sent");
   await expect(row.getByRole("button", { name: /^Mark sample 1/ })).toHaveCount(0);
 
   // The slip that goes in the parcel.

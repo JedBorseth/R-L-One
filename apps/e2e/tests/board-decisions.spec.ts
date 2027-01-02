@@ -4,6 +4,7 @@ import { expect, type Rpc, test } from "./fixtures.ts";
 import { downloadPdf, squashed } from "./pdf-text.ts";
 import { newStyle, stubPrint } from "./print-helpers.ts";
 import { testCode } from "./quotes-helpers.ts";
+import { CARTON, closeWith, orderItem, priceAndApprove } from "./records.ts";
 import { type Finding, finish, measureSizes } from "./sideways.ts";
 
 /**
@@ -54,9 +55,7 @@ async function twoJobsOnOneGrade(
   const spec = await rpc.createSpec({
     customerCode: code,
     description: "ZZ decision carton",
-    length16ths: 293,
-    width16ths: 200,
-    depth16ths: 168,
+    ...CARTON,
     blankWidth16ths: 293,
     blankLength16ths: 736,
     numberOutDeckle: 2,
@@ -64,17 +63,9 @@ async function twoJobsOnOneGrade(
     supplierMaterialId: price.id,
     ...design,
   });
-  await rpc.setSpecQtyBreaks({ specNo: spec.specNo, breaks: [{ quantity: 100, priceEach: 1.5 }] });
-  await rpc.setSpecStatus({ specNo: spec.specNo, status: "approved" });
+  await priceAndApprove(rpc, spec.specNo, [{ quantity: 100, priceEach: 1.5 }]);
   const job = async () => {
-    const created = await rpc.createOrderFromSpec({
-      specNo: spec.specNo,
-      quantity: 700,
-      price: 1.5,
-      dueOn: businessDaysFromToday(10),
-    });
-    const woNo = created.line.worksOrderNo;
-    if (woNo === null) throw new Error("the order line raised no works order");
+    const { woNo } = await orderItem(rpc, spec.specNo, 700, { price: 1.5, dueIn: 10 });
     return woNo;
   };
   return {
@@ -111,8 +102,7 @@ test("sends jobs for a board decision, decides stock and order, and processes bo
   await page.getByRole("button", { name: "Send for board decision" }).click();
   const send = page.getByRole("dialog", { name: `Send job ${stockJob} for a board decision?` });
   await send.getByLabel("Note for the decider (optional)").fill("Customer wants it Friday");
-  await send.getByRole("button", { name: "Send for decision" }).click();
-  await expect(send).toBeHidden();
+  await closeWith(send, "Send for decision");
   const onJob = decisionOnJob(page, stockJob);
   await expect(onJob).toContainText("Waiting for a decision");
   await expect(onJob).toContainText("Customer wants it Friday");
@@ -141,8 +131,7 @@ test("sends jobs for a board decision, decides stock and order, and processes bo
     `${stockSheet}: 4 up, 73.1% of the sheet used, 175 sheets`,
   );
   await expect(decide.getByLabel("Sheets to use")).toHaveValue("175");
-  await decide.getByRole("button", { name: "Use stock sheets" }).click();
-  await expect(decide).toBeHidden();
+  await closeWith(decide, "Use stock sheets");
 
   // An order for the second, from the mill, with a few sheets over.
   const second = decisionRow(page, orderJob);
@@ -153,8 +142,7 @@ test("sends jobs for a board decision, decides stock and order, and processes bo
   await expect(decide.getByLabel("Sheets", { exact: true })).toHaveValue("350");
   await decide.getByLabel("Sheets", { exact: true }).fill("360");
   await decide.getByLabel("Note for the office (optional)").fill("Ten spare for set-up");
-  await decide.getByRole("button", { name: "Order board" }).click();
-  await expect(decide).toBeHidden();
+  await closeWith(decide, "Order board");
 
   // The office processes both: the order raises the board PO.
   await page.goto("/board-decisions?view=process");
@@ -208,8 +196,7 @@ test("keeps what too few stock sheets leave short on Board to order", async ({ p
   await expect(dialog.getByTestId("stock-shortfall")).toHaveText(
     "35 sheets make 140 of the 700 blanks needed: 560 short. The rest stays on Board to order.",
   );
-  await dialog.getByRole("button", { name: "Use stock sheets" }).click();
-  await expect(dialog).toBeHidden();
+  await closeWith(dialog, "Use stock sheets");
 
   // Still listed, for the 280 sheets of its own board that make the other 560.
   await page.getByRole("button", { name: `Details for job ${stockJob}` }).click();
@@ -359,8 +346,7 @@ test("shows stock sheets promised to another job, and orders the second componen
   await expect(
     others.getByRole("checkbox", { name: "Order this too when the office processes it" }),
   ).toBeChecked();
-  await decide.getByRole("button", { name: "Order board" }).click();
-  await expect(decide).toBeHidden();
+  await closeWith(decide, "Order board");
 
   await page.goto("/board-decisions?view=process");
   const ordered = decisionRow(page, orderJob);
@@ -409,8 +395,7 @@ test("sends a job back with a question, the office answers it from the dashboard
   await back.getByRole("button", { name: "Send back" }).click();
   await expect(back.getByRole("alert")).toHaveText("Enter the question or reason.");
   await back.getByLabel("Question or reason").fill(question);
-  await back.getByRole("button", { name: "Send back" }).click();
-  await expect(back).toBeHidden();
+  await closeWith(back, "Send back");
   await expect(card).toHaveCount(0);
 
   // The office's dashboard lists it with the question and the customer's due date.
@@ -426,8 +411,7 @@ test("sends a job back with a question, the office answers it from the dashboard
   });
   await expect(answer).toContainText(question);
   await answer.getByLabel("Answer (optional)").fill("Yes, 44 ECT is fine");
-  await answer.getByRole("button", { name: "Send again" }).click();
-  await expect(answer).toBeHidden();
+  await closeWith(answer, "Send again");
   await expect(row).toHaveCount(0);
 
   // Back with the decider, the question and the answer together.
@@ -502,8 +486,7 @@ test("warns on the order of late board, and sets aside board of the wrong size u
   await receive.getByRole("button", { name: "Receive all" }).click();
   await expect(receive).toContainText("350 sheets");
   await receive.getByLabel("Not what was ordered on line 1").fill("ZZ came 36 x 46");
-  await receive.getByRole("button", { name: "Book receipt" }).click();
-  await expect(receive).toBeHidden();
+  await closeWith(receive, "Book receipt");
 
   await page.goto(`/production/${woNo}`);
   const notice = page.getByTestId("set-aside-board");
@@ -516,8 +499,7 @@ test("warns on the order of late board, and sets aside board of the wrong size u
   await page.keyboard.press("Escape");
   await notice.getByRole("button", { name: "Accept board" }).click();
   const accept = page.getByRole("dialog", { name: "Accept" });
-  await accept.getByRole("button", { name: "Accept board" }).click();
-  await expect(accept).toBeHidden();
+  await closeWith(accept, "Accept board");
   await expect(notice).toHaveCount(0);
 });
 
@@ -614,8 +596,7 @@ test("issues a job's board to it as it is received, when asked", async ({ page, 
   const issue = receive.getByRole("checkbox", { name: "Issue the board to its job now" });
   await expect(issue).not.toBeChecked();
   await issue.click();
-  await receive.getByRole("button", { name: "Book receipt" }).click();
-  await expect(receive).toBeHidden();
+  await closeWith(receive, "Book receipt");
   await expect(page.getByText(`350 sheets issued to job ${woNo}`)).toBeVisible();
   expect(await rpc.getWorksOrder({ woNo })).toMatchObject({ issuedQty: 350 });
 });

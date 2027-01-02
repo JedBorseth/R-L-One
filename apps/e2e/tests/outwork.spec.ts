@@ -1,5 +1,6 @@
 import { businessDaysFromToday } from "./dates.ts";
 import { expect, type Rpc, test } from "./fixtures.ts";
+import { addCode, CARTON, closeWith, orderItem, priceAndApprove } from "./records.ts";
 import { testCode } from "./test-codes.ts";
 
 /**
@@ -21,30 +22,18 @@ async function newOrder(rpc: Rpc) {
     labourRate: 40,
     capabilities: ["assembler"],
   });
-  await rpc.upsertReferenceCode({
-    kind: "operator",
-    code: operator,
-    description: `ZZ Lead ${code}`,
-  });
+  await addCode(rpc, "operator", operator, `ZZ Lead ${code}`);
   const spec = await rpc.createSpec({
     customerCode: code,
     description: "ZZ printed carton",
-    length16ths: 293,
-    width16ths: 200,
-    depth16ths: 168,
+    ...CARTON,
     route: [
       { seq: 10, machineCode: press },
       { seq: 20, machineCode: bench },
     ],
   });
-  await rpc.setSpecQtyBreaks({ specNo: spec.specNo, breaks: [{ quantity: 1000, priceEach: 2 }] });
-  await rpc.setSpecStatus({ specNo: spec.specNo, status: "approved" });
-  const created = await rpc.createOrderFromSpec({
-    specNo: spec.specNo,
-    quantity: 1000,
-    price: 2,
-    dueOn: businessDaysFromToday(20),
-  });
+  await priceAndApprove(rpc, spec.specNo, [{ quantity: 1000, priceEach: 2 }]);
+  const created = await orderItem(rpc, spec.specNo, 1000, { price: 2, dueIn: 20 });
   return {
     press,
     bench,
@@ -78,8 +67,7 @@ test("sends one step of a job to a supplier, and books its hand work by crew", a
   await expect(raise.getByText("Still needed: the day it is due back.")).toBeVisible();
   await raise.getByLabel("Due back").fill(businessDaysFromToday(5));
   await expect(raise.getByText(/^Still needed/)).toHaveCount(0);
-  await raise.getByRole("button", { name: "Raise purchase order" }).click();
-  await expect(raise).toBeHidden();
+  await closeWith(raise, "Raise purchase order");
 
   const outwork = page.locator("section").filter({ hasText: "Work suppliers do for this job" });
   const step = outwork.getByRole("row").filter({ hasText: "Step 10 · Printing" });
@@ -106,8 +94,7 @@ test("sends one step of a job to a supplier, and books its hand work by crew", a
   await page.getByRole("button", { name: "Receive goods" }).click();
   const receive = page.getByRole("dialog");
   await receive.getByRole("spinbutton").first().fill("1000");
-  await receive.getByRole("button", { name: "Book receipt" }).click();
-  await expect(receive).toBeHidden();
+  await closeWith(receive, "Book receipt");
   await page.getByRole("link", { name: `${woNo}, step 10` }).click();
   await expect(step).toContainText("Back");
   await expect(page.getByTestId("job-costs")).toContainText("$250.00");
@@ -144,8 +131,7 @@ test("adds a supplier's step to a job without asking for a machine of ours", asy
   await add.getByRole("combobox", { name: "Done by" }).click();
   await page.getByRole("option", { name: /Printing/ }).click();
   await expect(add.getByRole("combobox", { name: "Machine" })).toHaveCount(0);
-  await add.getByRole("button", { name: "Add to route" }).click();
-  await expect(add).toBeHidden();
+  await closeWith(add, "Add to route");
   const outwork = page.locator("section").filter({ hasText: "Work suppliers do for this job" });
   await expect(outwork.getByRole("row").filter({ hasText: "Printing" })).toContainText("No PO yet");
 });
@@ -164,8 +150,7 @@ test("buys an order line whole from a supplier and completes its job on receipt"
   await expect(buy.getByRole("spinbutton", { name: "Quantity" })).toHaveValue("1000");
   await buy.getByRole("spinbutton", { name: "Price" }).fill("1.10");
   await buy.getByLabel("Due back").fill(businessDaysFromToday(10));
-  await buy.getByRole("button", { name: "Raise purchase order" }).click();
-  await expect(buy).toBeHidden();
+  await closeWith(buy, "Raise purchase order");
   const row = page.getByRole("row").filter({ hasText: "Whole item" });
   await expect(row).toContainText("On order");
 
@@ -200,8 +185,7 @@ test("adds a sundry bought for a job to the job's cost", async ({ page, rpc }) =
   await line.getByLabel("Quantity", { exact: true }).fill("1");
   await line.getByLabel(/^Price/).fill("35");
   await line.getByLabel("Job", { exact: true }).fill(String(woNo));
-  await line.getByRole("button", { name: "Add line" }).click();
-  await expect(line).toBeHidden();
+  await closeWith(line, "Add line");
   const po = await rpc.getPurchaseOrder({ poNo });
   expect(po.lines[0]).toMatchObject({ worksOrderNo: woNo });
   await rpc.receiveGoods({
@@ -224,8 +208,7 @@ test("adds a sundry bought for a job to the job's cost", async ({ page, rpc }) =
   const change = page.getByRole("dialog", { name: "Job for line 1" });
   await expect(change.getByLabel("Job", { exact: true })).toHaveValue(String(woNo));
   await change.getByLabel("Job", { exact: true }).fill("");
-  await change.getByRole("button", { name: "Save" }).click();
-  await expect(change).toBeHidden();
+  await closeWith(change, "Save");
   await expect(page.getByRole("status", { name: "Locked" })).toBeVisible();
   await page.goto(`/production/${woNo}`);
   await expect(page.getByTestId("job-costs")).not.toContainText("$35.00");

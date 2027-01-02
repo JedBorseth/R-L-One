@@ -1,6 +1,7 @@
 import { expect, test } from "./fixtures.ts";
 import { downloadPdf } from "./pdf-text.ts";
 import { testCode } from "./print-helpers.ts";
+import { closeWith } from "./records.ts";
 import { delivery, testDate } from "./transport-helpers.ts";
 
 test.describe.configure({ timeout: 240_000 });
@@ -74,8 +75,7 @@ test("adds a collection stop between drops and the driver collects it on the pho
     await dialog.getByRole("combobox", { name: "Where on the trip" }).click();
     await page.getByRole("option", { name: `After drop 1, ${first.name}` }).click();
     await dialog.getByRole("checkbox", { name: `Collect PO ${po.poNo}/1` }).check();
-    await dialog.getByRole("button", { name: "Add collection stop" }).click();
-    await expect(dialog).toBeHidden();
+    await closeWith(dialog, "Add collection stop");
 
     // It sits between the drops, timed, marked as a pick-up.
     const stops = card.getByRole("list").first().locator(":scope > li");

@@ -1,5 +1,6 @@
 import { expect, type Rpc, test } from "./fixtures.ts";
 import { testCode } from "./quotes-helpers.ts";
+import { closeWith, priceAndApprove } from "./records.ts";
 
 /** A customer with one item sold per 1,000, pending, with `price` per 1,000 from 5,000 up. */
 async function newItemPerThousand(rpc: Rpc, price?: number) {
@@ -15,8 +16,7 @@ async function newItemPerThousand(rpc: Rpc, price?: number) {
     priceUnitCode: "THO",
   });
   if (price !== undefined) {
-    await rpc.setSpecQtyBreaks({ specNo, breaks: [{ quantity: 5000, priceEach: price / 1000 }] });
-    await rpc.setSpecStatus({ specNo, status: "approved" });
+    await priceAndApprove(rpc, specNo, [{ quantity: 5000, priceEach: price / 1000 }]);
   }
   return { code, name, specNo };
 }
@@ -41,8 +41,7 @@ test("a price per 1,000 is kept to the cent", async ({ page, rpc }) => {
   await dialog.getByRole("button", { name: "Add break" }).click();
   await dialog.getByLabel("Break 1 quantity").fill("10000");
   await dialog.getByLabel("Break 1 price").fill("45.67");
-  await dialog.getByRole("button", { name: "Save breaks" }).click();
-  await expect(dialog).toBeHidden();
+  await closeWith(dialog, "Save breaks");
   await expect(panel.getByRole("row").filter({ hasText: "10,000+" })).toContainText("$45.67");
 
   // Opened again, it is the price that was typed.
@@ -80,8 +79,7 @@ test("a price below cost is asked about before it is saved and before approval",
   const approve = page.getByRole("dialog", { name: /^Approve item/ });
   await expect(approve).toContainText("A price below its cost");
   await expect(approve).toContainText("500 sells at $2.250 each and costs $3.100.");
-  await approve.getByRole("button", { name: "Approve anyway" }).click();
-  await expect(approve).toBeHidden();
+  await closeWith(approve, "Approve anyway");
 });
 
 test("a draft increase someone else changed is not saved over, and leaving one asks", async ({

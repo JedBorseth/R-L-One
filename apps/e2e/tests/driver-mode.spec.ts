@@ -3,6 +3,7 @@ import { emailForRoles, pageAs } from "./auth.ts";
 import { businessDaysFromToday, shownDate } from "./dates.ts";
 import { expect, test } from "./fixtures.ts";
 import { testCode } from "./print-helpers.ts";
+import { closeWith } from "./records.ts";
 import { delivery, testDate } from "./transport-helpers.ts";
 
 test.describe.configure({ timeout: 180_000 });
@@ -402,8 +403,7 @@ test("a load that comes back goes on another trip, and what was recorded can be 
       name: `Change the delivery of BOL ${drop.despatchNo}`,
     });
     await change.getByLabel("Received by").fill("ZZ Right Name");
-    await change.getByRole("button", { name: "Save change" }).click();
-    await expect(change).toBeHidden();
+    await closeWith(change, "Save change");
     await expect(again).toContainText("signed by ZZ Right Name");
 
     // The office corrects how it went on the BOL, which keeps every record before.
@@ -412,8 +412,7 @@ test("a load that comes back goes on another trip, and what was recorded can be 
     await change.getByRole("radio", { name: "Short" }).click();
     await change.getByLabel("What was wrong").fill("ZZ one bundle short");
     await change.getByLabel("Why change it? (optional)").fill("ZZ customer phoned");
-    await change.getByRole("button", { name: "Save change" }).click();
-    await expect(change).toBeHidden();
+    await closeWith(change, "Save change");
     const record = page.getByRole("region", { name: "Delivery", exact: true });
     await expect(record).toContainText("ZZ one bundle short");
     const earlier = page.getByRole("region", { name: "Earlier delivery records" });

@@ -1,31 +1,21 @@
-import { businessDaysFromToday } from "./dates.ts";
 import { expect, type Rpc, test } from "./fixtures.ts";
 import { chooseInvoiceCustomer, openManualInvoice } from "./invoice-helpers.ts";
-import { testCode } from "./print-helpers.ts";
+import { closeWith, customerNamed, orderItem, priceAndApprove } from "./records.ts";
 
 test.setTimeout(90_000);
 
 /** A ZZ customer with an open order for 2,000 at 0.75 (PO ZZPO-…) and a 180.00 plate charge. */
 async function newOrder(rpc: Rpc) {
-  const code = testCode();
-  await rpc.createCustomer({
-    code,
-    name: `ZZ Bill Ahead ${code}`,
+  const code = await customerNamed(rpc, "ZZ Bill Ahead", {
     addressLines: ["9 ZZ Box Lane"],
     postcode: "V0V 0V0",
   });
   const spec = await rpc.createSpec({ customerCode: code, description: "ZZ shipper" });
-  await rpc.setSpecQtyBreaks({
-    specNo: spec.specNo,
-    breaks: [{ quantity: 2000, priceEach: 0.75 }],
-  });
-  await rpc.setSpecStatus({ specNo: spec.specNo, status: "approved" });
-  const created = await rpc.createOrderFromSpec({
-    specNo: spec.specNo,
-    quantity: 2000,
+  await priceAndApprove(rpc, spec.specNo, [{ quantity: 2000, priceEach: 0.75 }]);
+  const created = await orderItem(rpc, spec.specNo, 2000, {
     price: 0.75,
-    dueOn: businessDaysFromToday(15),
     customerPo: `ZZPO-${code}`,
+    dueIn: 15,
   });
   const orderNo = created.order.orderNo;
   await rpc.setOrderCharges({ orderNo, charges: [{ description: "ZZ print plates", value: 180 }] });
@@ -68,8 +58,7 @@ test("fills a manual invoice from an open order and bills its lines ahead of shi
   await dialog.getByLabel("Quantity, line 1").fill("800");
   await dialog.getByLabel("Slip no., line 1").fill(`ZZ-SLIP-${code}`);
   await expect(dialog.getByTestId("manual-invoice-total")).toContainText("780.00");
-  await dialog.getByRole("button", { name: /invoice$/ }).click();
-  await expect(dialog).toBeHidden();
+  await closeWith(dialog, /invoice$/);
   const sheet = page.getByRole("dialog");
   await expect(sheet.getByRole("heading", { name: /^Manual invoice \d+/ })).toBeVisible();
   await expect(sheet.getByText("ZZ print plates")).toBeVisible();

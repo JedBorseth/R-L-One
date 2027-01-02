@@ -8,7 +8,7 @@
 import { businessDaysFromToday } from "./dates.ts";
 import { expect, type Rpc, test } from "./fixtures.ts";
 import { createTestMachine } from "./print-helpers.ts";
-import { testCode } from "./test-codes.ts";
+import { CARTON, customerNamed, orderItem, priceAndApprove } from "./records.ts";
 
 // Wide enough for every column of the job status table: a narrower screen leaves some out.
 test.use({ viewport: { width: 1680, height: 900 } });
@@ -29,25 +29,14 @@ async function shortCodeMachine(rpc: Rpc) {
  * of them `onPress` when given.
  */
 async function newJob(rpc: Rpc, onPress?: string) {
-  const code = testCode();
-  await rpc.createCustomer({ code, name: `ZZ Job Status ${code}` });
+  const code = await customerNamed(rpc, "ZZ Job Status");
   const spec = await rpc.createSpec({
     customerCode: code,
     description: "ZZ job status carton",
-    length16ths: 293,
-    width16ths: 200,
-    depth16ths: 168,
+    ...CARTON,
   });
-  await rpc.setSpecQtyBreaks({ specNo: spec.specNo, breaks: [{ quantity: 100, priceEach: 1.5 }] });
-  await rpc.setSpecStatus({ specNo: spec.specNo, status: "approved" });
-  const created = await rpc.createOrderFromSpec({
-    specNo: spec.specNo,
-    quantity: 1000,
-    price: 1.5,
-    dueOn: businessDaysFromToday(10),
-  });
-  const woNo = created.line.worksOrderNo;
-  if (woNo === null) throw new Error("the order line raised no works order");
+  await priceAndApprove(rpc, spec.specNo, [{ quantity: 100, priceEach: 1.5 }]);
+  const { woNo } = await orderItem(rpc, spec.specNo, 1000, { price: 1.5, dueIn: 10 });
   const press = onPress ?? (await createTestMachine(rpc, { description: "ZZ status press" }));
   const gluer = await createTestMachine(rpc, { description: "ZZ status gluer" });
   await rpc.addJobOperation({ woNo, seq: 10, machineCode: press });

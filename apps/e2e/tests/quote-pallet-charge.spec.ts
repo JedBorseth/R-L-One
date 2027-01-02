@@ -11,6 +11,7 @@ import {
   pricePanel,
   testCode,
 } from "./quotes-helpers.ts";
+import { closeWith } from "./records.ts";
 
 test.describe.configure({ mode: "serial", timeout: 180_000 });
 
@@ -116,8 +117,7 @@ test("a pallet price goes from the quote to the copy, the item, the order and th
   await fact.getByRole("button", { name: "Edit price per pallet" }).click();
   const dialog = page.getByRole("dialog", { name: "Price per pallet" });
   await dialog.getByRole("textbox", { name: "Price per pallet ($)" }).fill("35");
-  await dialog.getByRole("button", { name: "Save" }).click();
-  await expect(dialog).toBeHidden();
+  await closeWith(dialog, "Save");
   await expect(fact).toContainText("$35.00 a pallet");
 
   // The order keeps the price it was entered at, as an estimate.
@@ -146,8 +146,7 @@ test("a pallet price goes from the quote to the copy, the item, the order and th
   const edit = page.getByRole("dialog", { name: `Edit invoice ${invoiceNo}` });
   await expect(edit.getByLabel("Quantity, line 1")).toHaveCount(0);
   await edit.getByLabel("Quantity, line 2").fill("3");
-  await edit.getByRole("button", { name: "Save invoice" }).click();
-  await expect(edit).toBeHidden();
+  await closeWith(edit, "Save invoice");
   await expect(billed).toContainText("$90.00");
 });
 
@@ -249,8 +248,7 @@ test("Apply to items says how many items each choice changes before it changes a
   await expect(dialog).toContainText(
     /No item will change\.|[\d,]+ items? will change to \$12\.00 a pallet\./,
   );
-  await dialog.getByRole("button", { name: "Cancel" }).click();
-  await expect(dialog).toBeHidden();
+  await closeWith(dialog, "Cancel");
 });
 
 test("free pallets read as included, and a quote with no default price starts with no pallet charge", async ({
@@ -306,8 +304,7 @@ test("plates and a die can be quoted to be confirmed, and converting asks for th
   await convert.getByRole("button", { name: "Change", exact: true }).click();
   await convert.getByRole("combobox", { name: "Supply" }).click();
   await page.getByRole("option", { name: "Buy it in, receive into stock" }).click();
-  await convert.getByRole("button", { name: "Create order" }).click();
-  await expect(convert).toBeHidden();
+  await closeWith(convert, "Create order");
   const won = await rpc.getQuote({ quoteNo: quote.quoteNo });
   const order = await rpc.getSalesOrder({ orderNo: won.salesOrderNo });
   expect(order.charges.map((c) => [c.description, c.value])).toEqual([

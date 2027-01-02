@@ -2,6 +2,7 @@ import type { APIRequestContext } from "@playwright/test";
 import { businessToday } from "./dates.ts";
 import { expect, type Rpc, rpcOf, test } from "./fixtures.ts";
 import { createTestMachine, newJob } from "./print-helpers.ts";
+import { addCode, closeWith } from "./records.ts";
 
 test.describe.configure({ timeout: 120_000 });
 
@@ -11,7 +12,7 @@ const jobOf = (rpc: Rpc, woNo: number) => rpc.getWorksOrder({ woNo });
 async function operatorFor(rpc: Rpc, code: string) {
   const operatorCode = `ZZOP${code.slice(-4)}`;
   const operator = `ZZ Operator ${code}`;
-  await rpc.upsertReferenceCode({ kind: "operator", code: operatorCode, description: operator });
+  await addCode(rpc, "operator", operatorCode, operator);
   return { operatorCode, operator };
 }
 
@@ -139,8 +140,7 @@ test.describe("the tablet", () => {
       "Job sheet not printed: book anyway?",
     );
     await stop.getByRole("textbox", { name: "Good" }).fill("250");
-    await stop.getByRole("button", { name: "Stop and book" }).click();
-    await expect(stop).toBeHidden();
+    await closeWith(stop, "Stop and book");
     const job = await jobOf(rpc, woNo);
     expect(job.operations[0]!.bookedQty).toBe(250);
   });

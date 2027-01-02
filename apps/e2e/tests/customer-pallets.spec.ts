@@ -1,5 +1,6 @@
 import { expect, test } from "./fixtures.ts";
 import { newJob, testCode } from "./print-helpers.ts";
+import { addCode, closeWith } from "./records.ts";
 
 test.describe.configure({ timeout: 120_000 });
 
@@ -14,11 +15,7 @@ test("accounts deals with the empty pallets collected on a BOL", async ({ page, 
     lines: [{ salesOrderLineId: line!.salesOrderLineId, quantity: 250 }],
   });
   const size = `${testCode()} x 48`;
-  await rpc.upsertReferenceCode({
-    kind: "pallet_type",
-    code: size,
-    description: size,
-  });
+  await addCode(rpc, "pallet_type", size, size);
   await rpc.recordDeliveryWithoutTrip({
     despatchNo,
     outcome: "delivered",
@@ -47,8 +44,7 @@ test("accounts deals with the empty pallets collected on a BOL", async ({ page, 
   await expect(due).toContainText("No credit for the other 1");
   await deal.getByLabel("No credit is due").check();
   await deal.getByLabel("Why no credit is due").fill("ZZ never charged for");
-  await deal.getByRole("button", { name: "Save" }).click();
-  await expect(deal).toBeHidden();
+  await closeWith(deal, "Save");
   await expect(page.getByText("No collected pallets are waiting.")).toBeVisible();
 
   await page.goto(`/finance/pallets?customer=${code}&show=done`);

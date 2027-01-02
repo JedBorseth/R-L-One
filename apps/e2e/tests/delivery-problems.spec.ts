@@ -1,6 +1,7 @@
 import { businessToday } from "./dates.ts";
 import { expect, test } from "./fixtures.ts";
 import { newJob, testCode } from "./print-helpers.ts";
+import { closeWith } from "./records.ts";
 import { testDate } from "./transport-helpers.ts";
 
 test.describe.configure({ timeout: 120_000 });
@@ -36,8 +37,7 @@ test("a pickup is marked ready, signed for short, and warned about until it is d
   await message.getByRole("button", { name: "Send email" }).click();
   // The browser tests have no mail keys (docs/email.md): the attempt is kept, and says so.
   await expect(message.getByRole("alert")).toContainText("Not sent: email isn't set up here");
-  await message.getByRole("button", { name: "Cancel" }).click();
-  await expect(message).toBeHidden();
+  await closeWith(message, "Cancel");
   await expect(pickup).toContainText("Ready for pickup since");
   await expect(pickup.getByRole("list", { name: "Emails" })).toContainText(
     "Email not sent: zz.dock@example.com",
@@ -61,8 +61,7 @@ test("a pickup is marked ready, signed for short, and warned about until it is d
   await page.mouse.move(box.x + 90, box.y + 30, { steps: 5 });
   await page.mouse.move(box.x + 160, box.y + box.height - 30, { steps: 5 });
   await page.mouse.up();
-  await form.getByRole("button", { name: "Save delivery" }).click();
-  await expect(form).toBeHidden();
+  await closeWith(form, "Save delivery");
   const record = page.getByRole("region", { name: "Delivery", exact: true });
   await expect(record).toContainText("Received by ZZ Picker");
   await expect(record).toContainText("200 of 250 arrived");
@@ -98,8 +97,7 @@ test("a pickup is marked ready, signed for short, and warned about until it is d
   await expect(edit.getByLabel("Why the quantity billed changed")).toHaveValue(
     /ZZ one bundle missing/,
   );
-  await edit.getByRole("button", { name: "Save invoice" }).click();
-  await expect(edit).toBeHidden();
+  await closeWith(edit, "Save invoice");
   await expect(warning).toBeHidden();
   await page.goto(`/despatches/${despatchNo}`);
   await expect(problem).toContainText("lowered");

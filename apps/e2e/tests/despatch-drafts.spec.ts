@@ -3,6 +3,7 @@ import { businessDaysFromToday, businessToday } from "./dates.ts";
 import { expect, rpcOf, test } from "./fixtures.ts";
 import { downloadPdf } from "./pdf-text.ts";
 import { newJob, testCode } from "./print-helpers.ts";
+import { addCode, closeWith, orderItem, priceAndApprove } from "./records.ts";
 import { restChoice, restFollows } from "./shipping-helpers.ts";
 
 test.describe.configure({ timeout: 180_000 });
@@ -107,7 +108,7 @@ test("ships the pallet that was loaded, not the one on the pick list", async ({ 
   if (!picked) throw new Error("the job's stock is on no pallet");
   // A second pallet of the box, in a rack of its own.
   const rack = testCode("R", 10);
-  await rpc.upsertReferenceCode({ kind: "location", code: rack, description: "ZZ e2e rack" });
+  await addCode(rpc, "location", rack, "ZZ e2e rack");
   const [stocked] = await rpc.listPallets({ palletId: picked.palletId });
   const other = await rpc.adjustStock({
     partId: stocked?.partId,
@@ -160,8 +161,7 @@ test("cancels a draft note", async ({ page, rpc }) => {
   await page.getByRole("button", { name: "Cancel draft" }).click();
   const dialog = page.getByRole("dialog", { name: `Cancel D${draft.draftNo}` });
   await dialog.getByLabel("Reason").fill("ZZ customer asked to wait");
-  await dialog.getByRole("button", { name: "Cancel draft" }).click();
-  await expect(dialog).toBeHidden();
+  await closeWith(dialog, "Cancel draft");
   await expect(page.getByText("ZZ customer asked to wait")).toBeVisible();
   await expect(page.getByRole("button", { name: "Confirm shipment…" })).toBeHidden();
 });
@@ -201,8 +201,7 @@ test("ships a trip's planned lines for one customer onto the trip", async ({ pag
     await expect(page.getByRole("checkbox", { name: `Select line ${ref}` })).toBeChecked();
     await page.getByRole("button", { name: "Create shipment…" }).click();
     const dialog = page.getByRole("dialog", { name: "Create BOL" });
-    await dialog.getByRole("button", { name: "Ship and invoice" }).click();
-    await expect(dialog).toBeHidden();
+    await closeWith(dialog, "Ship and invoice");
 
     const after = await rpc.getTrip({ tripNo: trip.tripNo });
     expect(after.stops).toHaveLength(1);
@@ -227,18 +226,9 @@ test("ships a back-to-back line straight from the supplier with no stock", async
     boughtIn: true,
     boughtInType: "receive_to_stock",
   });
-  await rpcOf(request).setSpecQtyBreaks({
-    specNo: spec.specNo,
-    breaks: [{ quantity: 100, priceEach: 2 }],
-  });
-  await rpcOf(request).setSpecStatus({ specNo: spec.specNo, status: "approved" });
+  await priceAndApprove(rpcOf(request), spec.specNo, [{ quantity: 100, priceEach: 2 }]);
   // The finished part is made with the spec's first order.
-  await rpcOf(request).createOrderFromSpec({
-    specNo: spec.specNo,
-    quantity: 100,
-    price: 2,
-    dueOn: businessDaysFromToday(15),
-  });
+  await orderItem(rpcOf(request), spec.specNo, 100, { price: 2, dueIn: 15 });
   const supplier = testCode("", 10);
   await rpcOf(request).createSupplier({ code: supplier, name: `ZZ Supplier ${supplier}` });
   const site = await rpcOf(request).createDeliveryAddress({
@@ -288,6 +278,5 @@ test("ships a back-to-back line straight from the supplier with no stock", async
     dialog.getByRole("spinbutton", { name: `Quantity to ship for line ${ref}` }),
   ).toHaveValue("250");
   await dialog.getByRole("checkbox", { name: "The supplier already has this order" }).check();
-  await dialog.getByRole("button", { name: "Ship and invoice" }).click();
-  await expect(dialog).toBeHidden();
+  await closeWith(dialog, "Ship and invoice");
 });

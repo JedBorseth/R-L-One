@@ -1,6 +1,7 @@
 import { businessDaysFromToday, shownDate } from "./dates.ts";
 import { expect, test } from "./fixtures.ts";
 import { boardOnFile, newCustomer, newQuote, retirePriceBook, testCode } from "./quotes-helpers.ts";
+import { closeWith, priceAndApprove } from "./records.ts";
 
 test.describe.configure({ timeout: 90_000 });
 
@@ -40,8 +41,7 @@ test("new board prices wait for their date, and show whose margin they take down
   const save = page.getByRole("dialog", { name: /^Save ZZ Convert/ });
   await expect(save).toContainText(`These prices wait until ${shownDate(starts)}`);
   await save.getByLabel("Reason").fill("ZZ mill letter");
-  await save.getByRole("button", { name: "Save prices" }).click();
-  await expect(save).toBeHidden();
+  await closeWith(save, "Save prices");
 
   // Quotes still price from today's list; the new one is listed under it.
   await expect(price).toHaveValue("150");
@@ -107,8 +107,7 @@ test("a customer increase leaves out the items picked", async ({ page, rpc }) =>
       width16ths: 160,
       depth16ths: 160,
     });
-    await rpc.setSpecQtyBreaks({ specNo, breaks: [{ quantity: 500, priceEach: 2 }] });
-    await rpc.setSpecStatus({ specNo, status: "approved" });
+    await priceAndApprove(rpc, specNo, [{ quantity: 500, priceEach: 2 }]);
     return specNo;
   };
   const left = await item();

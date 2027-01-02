@@ -1,7 +1,6 @@
 import type { Page } from "@playwright/test";
-import { businessDaysFromToday } from "./dates.ts";
 import { expect, type Rpc, test } from "./fixtures.ts";
-import { testCode } from "./print-helpers.ts";
+import { CARTON, customerNamed, orderItem, priceAndApprove } from "./records.ts";
 
 /**
  * A screen opened from the dashboard leads back to it (Trello card 61): "← Dashboard" by the
@@ -13,23 +12,14 @@ test.describe.configure({ timeout: 90_000 });
 
 /** A ZZ customer's order, never acknowledged, so "Orders to acknowledge" has one. */
 async function newOrder(rpc: Rpc) {
-  const code = testCode();
-  await rpc.createCustomer({ code, name: `ZZ Back ${code}` });
+  const code = await customerNamed(rpc, "ZZ Back");
   const spec = await rpc.createSpec({
     customerCode: code,
     description: "ZZ back-link carton",
-    length16ths: 293,
-    width16ths: 200,
-    depth16ths: 168,
+    ...CARTON,
   });
-  await rpc.setSpecQtyBreaks({ specNo: spec.specNo, breaks: [{ quantity: 100, priceEach: 1.5 }] });
-  await rpc.setSpecStatus({ specNo: spec.specNo, status: "approved" });
-  const created = await rpc.createOrderFromSpec({
-    specNo: spec.specNo,
-    quantity: 1000,
-    price: 1.5,
-    dueOn: businessDaysFromToday(10),
-  });
+  await priceAndApprove(rpc, spec.specNo, [{ quantity: 100, priceEach: 1.5 }]);
+  const created = await orderItem(rpc, spec.specNo, 1000, { price: 1.5, dueIn: 10 });
   return { code, orderNo: created.order.orderNo };
 }
 

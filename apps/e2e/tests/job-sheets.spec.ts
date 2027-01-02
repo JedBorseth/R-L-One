@@ -1,4 +1,3 @@
-import { businessDaysFromToday } from "./dates.ts";
 import { expect, test } from "./fixtures.ts";
 import { downloadPdf, pdfSaying, squashed } from "./pdf-text.ts";
 import {
@@ -9,6 +8,7 @@ import {
   printCount,
   stubPrint,
 } from "./print-helpers.ts";
+import { orderItem } from "./records.ts";
 
 test("prints a job sheet in inches and millimetres and records the print", async ({
   page,
@@ -377,12 +377,7 @@ test("a piece bought cut to size has nothing to run, on its sheet and its job", 
 }) => {
   const { specNo } = await newJob(rpc, { jobNotes: "Bought cut to size: no machine step" });
   // Its next job copies the item, which has no steps.
-  const { line } = await rpc.createOrderFromSpec({
-    specNo,
-    quantity: 500,
-    price: 1.5,
-    dueOn: businessDaysFromToday(10),
-  });
+  const { line } = await orderItem(rpc, specNo, 500, { price: 1.5, dueIn: 10 });
   const cut = "Nothing to run: it arrives cut to size.";
   await page.goto(`/production/${line.worksOrderNo}`);
   await expect(page.getByText(cut)).toBeVisible();

@@ -1,7 +1,7 @@
-import { businessDaysFromToday } from "./dates.ts";
 import { expect, type Rpc, test } from "./fixtures.ts";
 import { loseFirstAnswer } from "./lost-answer.ts";
 import { boardOnFile, newCustomer, testCode } from "./quotes-helpers.ts";
+import { orderItem, priceAndApprove } from "./records.ts";
 
 /**
  * "Rebuild from quote" on the item page: an old item is quoted again from what it has, and the
@@ -40,14 +40,8 @@ async function oldDieCut(rpc: Rpc) {
     supplierMaterialId,
     route: [{ seq: 10, machineCode }],
   });
-  await rpc.setSpecQtyBreaks({ specNo, breaks: [{ quantity: 1000, priceEach: 15 }] });
-  await rpc.setSpecStatus({ specNo, status: "approved" });
-  const { line } = await rpc.createOrderFromSpec({
-    specNo,
-    quantity: 1000,
-    price: 15,
-    dueOn: businessDaysFromToday(10),
-  });
+  await priceAndApprove(rpc, specNo, [{ quantity: 1000, priceEach: 15 }]);
+  const { line } = await orderItem(rpc, specNo, 1000, { price: 15, dueIn: 10 });
   await rpc.adjustStock({ partId: line.partId, quantityDelta: 500, reasonText: "ZZ overrun" });
   await rpc.raiseSpecVersion({ specNo, versionReason: "ZZ wrong size" });
   return {
@@ -179,8 +173,7 @@ test("an old slotted box whose style is keyed by hand stays that style", async (
       blankLength16ths: 1146,
       supplierMaterialId,
     });
-    await rpc.setSpecQtyBreaks({ specNo, breaks: [{ quantity: 1000, priceEach: 0.05 }] });
-    await rpc.setSpecStatus({ specNo, status: "approved" });
+    await priceAndApprove(rpc, specNo, [{ quantity: 1000, priceEach: 0.05 }]);
 
     await page.goto(`/specs/${specNo}`);
     await page.getByRole("button", { name: "Rebuild from quote" }).click({ timeout: 15_000 });

@@ -2,6 +2,7 @@ import type { Page } from "@playwright/test";
 import { expect, type Rpc, test } from "./fixtures.ts";
 import { downloadPdf } from "./pdf-text.ts";
 import { retirePriceBook, testCode } from "./quotes-helpers.ts";
+import { closeWith, priceAndApprove } from "./records.ts";
 
 const booksToRetire: Array<string> = [];
 const increasesToUndo: Array<number> = [];
@@ -63,14 +64,10 @@ async function newCustomerWithSpec(rpc: Rpc, accountType: "customer" | "prospect
     width16ths: 160,
     depth16ths: 160,
   });
-  await rpc.setSpecQtyBreaks({
-    specNo: spec.specNo,
-    breaks: [
-      { quantity: 500, priceEach: 2 },
-      { quantity: 2000, priceEach: 1.5 },
-    ],
-  });
-  await rpc.setSpecStatus({ specNo: spec.specNo, status: "approved" });
+  await priceAndApprove(rpc, spec.specNo, [
+    { quantity: 500, priceEach: 2 },
+    { quantity: 2000, priceEach: 1.5 },
+  ]);
   return { code, name, specNo: spec.specNo };
 }
 
@@ -112,8 +109,7 @@ test("a supplier increase raises a price book and undo puts it back", async ({ p
   await page.getByRole("button", { name: "Apply increase" }).click();
   const apply = page.getByRole("dialog", { name: `Apply "${book.name} 8%"?` });
   await expect(apply).toContainText("Set-up charges stay as they are.");
-  await apply.getByRole("button", { name: "Apply increase" }).click();
-  await expect(apply).toBeHidden();
+  await closeWith(apply, "Apply increase");
   await expect(page.getByText("Price increase applied")).toBeVisible();
   await expect(page.getByRole("button", { name: "Undo" })).toBeVisible();
 
@@ -127,8 +123,7 @@ test("a supplier increase raises a price book and undo puts it back", async ({ p
   await page.goto(url);
   await page.getByRole("button", { name: "Undo" }).click();
   const undo = page.getByRole("dialog", { name: `Undo "${book.name} 8%"?` });
-  await undo.getByRole("button", { name: "Undo increase" }).click();
-  await expect(undo).toBeHidden();
+  await closeWith(undo, "Undo increase");
   await expect(page.getByRole("button", { name: "Apply increase" })).toBeVisible();
 
   await expectBookPrices(page, book.code, "100", "10");
@@ -240,8 +235,7 @@ test("a customer increase raises a customer's item prices, prints letters, and u
   const apply = page.getByRole("dialog", { name: `Approve "${name}"?` });
   await expect(apply).toContainText("(1 items)");
   await expect(apply).toContainText("what ships before then bills the old prices");
-  await apply.getByRole("button", { name: "Approve increase" }).click();
-  await expect(apply).toBeHidden();
+  await closeWith(apply, "Approve increase");
   await expect(page.getByText(/Price increase approved; it takes effect/)).toBeVisible();
 
   await page.goto(`${url}/letters`);
@@ -280,8 +274,7 @@ test("a customer increase raises a customer's item prices, prints letters, and u
   await page.goto(url);
   await page.getByRole("button", { name: "Undo" }).click();
   const undo = page.getByRole("dialog", { name: `Undo "${name}"?` });
-  await undo.getByRole("button", { name: "Undo increase" }).click();
-  await expect(undo).toBeHidden();
+  await closeWith(undo, "Undo increase");
   await expect(page.getByRole("button", { name: "Approve increase" })).toBeVisible();
 });
 
@@ -470,8 +463,7 @@ test("a past increase recorded only shows on a reorder with the last order's pri
   await page.getByRole("button", { name: "Record increase" }).click();
   const record = page.getByRole("dialog", { name: `Record "${name}"?` });
   await expect(record).toContainText("No price changes and no letters.");
-  await record.getByRole("button", { name: "Record increase" }).click();
-  await expect(record).toBeHidden();
+  await closeWith(record, "Record increase");
   await expect(page.getByText("Increase recorded", { exact: true })).toBeVisible();
   await expect(page.getByText("Customer increase Recorded")).toBeVisible();
 
@@ -505,8 +497,7 @@ test("an item's breaks carry a minimum order value", async ({ page, rpc }) => {
   await page.getByRole("button", { name: "Minimums" }).click();
   const dialog = page.getByRole("dialog", { name: "Minimum order values" });
   await dialog.getByRole("textbox", { name: "Minimum order value at 500" }).fill("1200");
-  await dialog.getByRole("button", { name: "Save" }).click();
-  await expect(dialog).toBeHidden();
+  await closeWith(dialog, "Save");
   await expect(breaks.getByRole("row").filter({ hasText: "500+" })).toContainText("$1,200.00");
 });
 
@@ -580,8 +571,7 @@ test("a supplier increase raises only the grades picked, rounded up to the dolla
   const apply = page.getByRole("dialog", { name: `Apply "${name} 5%"?` });
   await expect(apply).toContainText("The prices of 1 grade");
   await expect(apply).toContainText("rounded up to the next dollar");
-  await apply.getByRole("button", { name: "Apply increase" }).click();
-  await expect(apply).toBeHidden();
+  await closeWith(apply, "Apply increase");
 
   // Only the picked grade moved; the other grade and the adder kept their prices.
   await expectBookPrices(page, code, "106", "10");

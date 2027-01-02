@@ -1,5 +1,6 @@
 import { expect, test } from "./fixtures.ts";
 import { testCode } from "./quotes-helpers.ts";
+import { closeWith } from "./records.ts";
 
 test("sets, changes and removes a machine's day", async ({ page, rpc }) => {
   // A ZZ machine and a day far ahead, so the plant's real calendar is never touched.
@@ -18,8 +19,7 @@ test("sets, changes and removes a machine's day", async ({ page, rpc }) => {
   await dialog.getByLabel("Day", { exact: true }).fill(day);
   await dialog.getByLabel("Hours").fill("0");
   await dialog.getByLabel("Note").fill("ZZ shutdown");
-  await dialog.getByRole("button", { name: "Save day" }).click();
-  await expect(dialog).toBeHidden();
+  await closeWith(dialog, "Save day");
 
   const row = page.getByRole("row").filter({ hasText: "ZZ shutdown" });
   await expect(row).toContainText(code);
@@ -33,8 +33,7 @@ test("sets, changes and removes a machine's day", async ({ page, rpc }) => {
   await row.getByRole("button", { name: "Change" }).click();
   await dialog.getByLabel("Hours").fill("4.5");
   await dialog.getByLabel("Note").fill("ZZ short day");
-  await dialog.getByRole("button", { name: "Save day" }).click();
-  await expect(dialog).toBeHidden();
+  await closeWith(dialog, "Save day");
   const changed = page.getByRole("row").filter({ hasText: "ZZ short day" });
   await expect(changed).toContainText("4.5");
   // Hours on a closed day make it a short day.
@@ -42,8 +41,7 @@ test("sets, changes and removes a machine's day", async ({ page, rpc }) => {
 
   await changed.getByRole("button", { name: "Remove" }).click();
   const confirm = page.getByRole("alertdialog", { name: /Remove the exception/ });
-  await confirm.getByRole("button", { name: "Remove" }).click();
-  await expect(confirm).toBeHidden();
+  await closeWith(confirm, "Remove");
   await expect(changed).toHaveCount(0);
 });
 
@@ -67,8 +65,7 @@ test("gives a machine its own Monday and marks a day as catch-up", async ({ page
   const dialog = page.getByRole("dialog");
   await expect(dialog.getByLabel("Catch-up day")).toBeChecked();
   await dialog.getByLabel("Hours").fill("10");
-  await dialog.getByRole("button", { name: "Save Monday" }).click();
-  await expect(dialog).toBeHidden();
+  await closeWith(dialog, "Save Monday");
   await expect(monday).toContainText("10");
   await expect(monday).toContainText(code);
 
@@ -82,8 +79,7 @@ test("gives a machine its own Monday and marks a day as catch-up", async ({ page
   await dialog.getByRole("combobox", { name: "Kind of day" }).click();
   await page.getByRole("option", { name: "Catch-up or overtime" }).click();
   await dialog.getByLabel("Note").fill("ZZ overtime");
-  await dialog.getByRole("button", { name: "Save day" }).click();
-  await expect(dialog).toBeHidden();
+  await closeWith(dialog, "Save day");
   await expect(page.getByRole("row").filter({ hasText: "ZZ overtime" })).toContainText("Catch-up");
 
   await expect(page.getByLabel("Buffer (working days before due)")).toBeVisible();
@@ -109,8 +105,7 @@ test("sets a range of days, clears it, and copies a machine's calendar to every 
   await dialog.getByLabel("Hours").fill("6");
   await expect(dialog.getByRole("combobox", { name: "Kind of day" })).toContainText("Short day");
   await dialog.getByLabel("Note").fill("ZZ short Friday");
-  await dialog.getByRole("button", { name: "Set days" }).click();
-  await expect(dialog).toBeHidden();
+  await closeWith(dialog, "Set days");
   await expect(page.getByText(/^\d day(s)? set for /)).toBeVisible();
   const rows = page.getByRole("row").filter({ hasText: "ZZ short Friday" });
   await expect(rows.first()).toContainText("Short day");
@@ -123,8 +118,7 @@ test("sets a range of days, clears it, and copies a machine's calendar to every 
   await dialog.getByRole("combobox", { name: "Kind of day" }).click();
   await page.getByRole("option", { name: "Holiday" }).click();
   await dialog.getByLabel("Note").fill("ZZ holiday");
-  await dialog.getByRole("button", { name: "Save day" }).click();
-  await expect(dialog).toBeHidden();
+  await closeWith(dialog, "Save day");
   await expect(page.getByRole("row").filter({ hasText: "ZZ holiday" })).toContainText("Holiday");
 
   // Copying the calendar to every machine asks first.
@@ -133,15 +127,13 @@ test("sets a range of days, clears it, and copies a machine's calendar to every 
     name: `Copy ${code}'s calendar to every machine?`,
   });
   await expect(confirm).toBeVisible();
-  await confirm.getByRole("button", { name: "Cancel" }).click();
-  await expect(confirm).toBeHidden();
+  await closeWith(confirm, "Cancel");
 
   // Clearing March puts the Fridays back on the working week.
   await page.getByRole("button", { name: "Set a range" }).click();
   await dialog.getByLabel("From", { exact: true }).fill(`${year}-03-01`);
   await dialog.getByLabel("To", { exact: true }).fill(`${year}-03-31`);
-  await dialog.getByRole("button", { name: "Clear these days" }).click();
-  await expect(dialog).toBeHidden();
+  await closeWith(dialog, "Clear these days");
   await expect(rows).toHaveCount(0);
   await expect(page.getByRole("row").filter({ hasText: "ZZ holiday" })).toHaveCount(1);
 });

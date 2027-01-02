@@ -1,6 +1,7 @@
 import type { Page } from "@playwright/test";
 import { expect, test } from "./fixtures.ts";
 import { newJob, testCode } from "./print-helpers.ts";
+import { closeWith } from "./records.ts";
 
 // Wide enough for every column of the tables: a narrower screen leaves some out to fit.
 test.use({ viewport: { width: 1920, height: 1000 } });
@@ -51,8 +52,7 @@ test("adds a pallet size, counts it, uses it on a booking and orders more", asyn
   await dialog.getByLabel("Cost per pallet").fill("12");
   await dialog.getByLabel("Minimum").fill("100");
   await dialog.getByLabel("Usual order").fill("50");
-  await dialog.getByRole("button", { name: "Add size" }).click();
-  await expect(dialog).toBeHidden();
+  await closeWith(dialog, "Add size");
   // The size's row on the list (Pallets to order below has a row for it too).
   const row = page.getByRole("row").filter({ has: page.getByLabel(`Count of ${size}`) });
   await expect(row).toContainText("Below minimum");
@@ -85,15 +85,13 @@ test("adds a pallet size, counts it, uses it on a booking and orders more", asyn
   const reuse = await open(page, "Add reused", "Add reused pallets");
   await choose(page, "Size", size);
   await reuse.getByLabel("Pallets").fill("10");
-  await reuse.getByRole("button", { name: "Add reused" }).click();
-  await expect(reuse).toBeHidden();
+  await closeWith(reuse, "Add reused");
   await expect(row.getByLabel(`Count of ${size}`)).toHaveValue("85");
   const takeOff = await open(page, "Take off", "Take pallets off");
   await choose(page, "Size", size);
   await takeOff.getByLabel("Pallets").fill("3");
   await takeOff.getByRole("button", { name: "Broken" }).click();
-  await takeOff.getByRole("button", { name: "Take off" }).click();
-  await expect(takeOff).toBeHidden();
+  await closeWith(takeOff, "Take off");
   await expect(row.getByLabel(`Count of ${size}`)).toHaveValue("82");
 
   // The history lists each change with the count before and after.

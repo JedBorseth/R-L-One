@@ -1,6 +1,5 @@
-import { businessDaysFromToday } from "./dates.ts";
 import { expect, type Rpc, test } from "./fixtures.ts";
-import { testCode } from "./quotes-helpers.ts";
+import { CARTON, closeWith, customerNamed, orderItem, priceAndApprove } from "./records.ts";
 
 // The stock list loads several RPCs; a cold dev server can take a while.
 test.describe.configure({ timeout: 120_000 });
@@ -13,23 +12,14 @@ test.describe.configure({ timeout: 120_000 });
 
 /** A ZZ customer's finished part with 100 free in stock. */
 async function boxInStock(rpc: Rpc) {
-  const code = testCode();
-  await rpc.createCustomer({ code, name: `ZZ Warehouse ${code}` });
+  const code = await customerNamed(rpc, "ZZ Warehouse");
   const spec = await rpc.createSpec({
     customerCode: code,
     description: "ZZ warehouse packing carton",
-    length16ths: 293,
-    width16ths: 200,
-    depth16ths: 168,
+    ...CARTON,
   });
-  await rpc.setSpecQtyBreaks({ specNo: spec.specNo, breaks: [{ quantity: 100, priceEach: 1.5 }] });
-  await rpc.setSpecStatus({ specNo: spec.specNo, status: "approved" });
-  const created = await rpc.createOrderFromSpec({
-    specNo: spec.specNo,
-    quantity: 100,
-    orderType: "sales_only",
-    dueOn: businessDaysFromToday(10),
-  });
+  await priceAndApprove(rpc, spec.specNo, [{ quantity: 100, priceEach: 1.5 }]);
+  const created = await orderItem(rpc, spec.specNo, 100, { orderType: "sales_only", dueIn: 10 });
   await rpc.adjustStock({
     partId: created.line.partId,
     quantityDelta: 100,
@@ -52,8 +42,7 @@ test("takes stock the warehouse used out as warehouse use, and lists the parts i
   await page.getByRole("button", { name: "Edit part" }).click();
   const form = page.getByRole("dialog", { name: "Edit part" });
   await form.getByLabel("Used in our warehouse").check();
-  await form.getByRole("button", { name: "Save part" }).click();
-  await expect(form).toBeHidden();
+  await closeWith(form, "Save part");
   await expect(page.getByText(`Saved ${partNo}`)).toBeVisible();
 
   // Take 12 out, with a note.
@@ -65,8 +54,7 @@ test("takes stock the warehouse used out as warehouse use, and lists the parts i
   await expect(dialog.getByRole("alert")).toContainText("Only 100 free in stock.");
   await dialog.getByLabel("Quantity used").fill("12");
   await dialog.getByLabel("Note (optional)").fill("ZZ packing bench");
-  await dialog.getByRole("button", { name: "Take out of stock" }).click();
-  await expect(dialog).toBeHidden();
+  await closeWith(dialog, "Take out of stock");
   await expect(page.getByText(`12 ${partNo} used in warehouse`)).toBeVisible();
 
   // The movement is warehouse use, not an adjustment, with the note and who made it.

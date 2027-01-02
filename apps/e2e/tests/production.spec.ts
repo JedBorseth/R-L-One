@@ -1,40 +1,31 @@
-import { businessDaysFromToday } from "./dates.ts";
 import { drop } from "./drag.ts";
 import { expect, type Rpc, test } from "./fixtures.ts";
 import { createTestMachine } from "./print-helpers.ts";
+import {
+  addCode,
+  CARTON,
+  closeWith,
+  customerNamed,
+  orderItem,
+  priceAndApprove,
+} from "./records.ts";
 import { showEveryColumn } from "./table-helpers.ts";
-import { testCode } from "./test-codes.ts";
 
 /** A ZZ customer with an approved spec and an order line, which raises a works order. */
 async function newJob(rpc: Rpc) {
-  const code = testCode();
-  await rpc.createCustomer({ code, name: `ZZ Production ${code}` });
+  const code = await customerNamed(rpc, "ZZ Production");
   const spec = await rpc.createSpec({
     customerCode: code,
     description: "ZZ production carton",
-    length16ths: 293,
-    width16ths: 200,
-    depth16ths: 168,
+    ...CARTON,
   });
-  await rpc.setSpecQtyBreaks({ specNo: spec.specNo, breaks: [{ quantity: 100, priceEach: 1.5 }] });
-  await rpc.setSpecStatus({ specNo: spec.specNo, status: "approved" });
-  const created = await rpc.createOrderFromSpec({
-    specNo: spec.specNo,
-    quantity: 1000,
-    price: 1.5,
-    dueOn: businessDaysFromToday(10),
-  });
-  const woNo = created.line.worksOrderNo;
-  if (woNo === null) throw new Error("the order line raised no works order");
+  await priceAndApprove(rpc, spec.specNo, [{ quantity: 100, priceEach: 1.5 }]);
+  const { woNo } = await orderItem(rpc, spec.specNo, 1000, { price: 1.5, dueIn: 10 });
   // A made-up machine for the job's one operation.
   const machineCode = await createTestMachine(rpc, { description: "ZZ test press" });
   await rpc.addJobOperation({ woNo, seq: 10, machineCode });
   // Every booking names an operator.
-  await rpc.upsertReferenceCode({
-    kind: "operator",
-    code: `ZZOP${code.slice(-4)}`,
-    description: `ZZ Operator ${code}`,
-  });
+  await addCode(rpc, "operator", `ZZOP${code.slice(-4)}`, `ZZ Operator ${code}`);
   return { code, woNo, machineCode };
 }
 
@@ -100,9 +91,7 @@ test("books production, then to stock, and marks the job sheet printed", async (
   await dialog.getByRole("spinbutton", { name: "Good" }).fill("0");
   await dialog.getByRole("spinbutton", { name: "Good" }).fill("250");
   await expect(complete).not.toBeChecked();
-  await dialog.getByRole("button", { name: "Book" }).click();
-
-  await expect(dialog).toBeHidden();
+  await closeWith(dialog, "Book");
   await expect(page.getByRole("heading", { name: `Job ${woNo}` })).toContainText("In progress");
   // The booking (half an hour's run) is listed, and the step shows it booked.
   await expect(
@@ -119,9 +108,7 @@ test("books production, then to stock, and marks the job sheet printed", async (
   const stock = page.getByRole("dialog");
   await expect(stock.getByRole("heading", { name: "Book to stock" })).toBeVisible();
   await expect(stock.getByRole("spinbutton", { name: "Quantity" })).toHaveValue("250");
-  await stock.getByRole("button", { name: "Book to stock" }).click();
-
-  await expect(stock).toBeHidden();
+  await closeWith(stock, "Book to stock");
   await expect(page.getByText("25%")).toBeVisible();
   await expect(page.getByText("No pallets yet")).toHaveCount(0);
   await expect(page.getByText("Nothing in stock yet")).toHaveCount(0);
@@ -151,8 +138,7 @@ test("a booking completes the operation by default, but not one for time only", 
   await dialog.getByRole("spinbutton", { name: "Good" }).fill("0");
   await dialog.getByRole("spinbutton", { name: "Setup hours" }).fill("0.5");
   await expect(complete).not.toBeChecked();
-  await dialog.getByRole("button", { name: "Book" }).click();
-  await expect(dialog).toBeHidden();
+  await closeWith(dialog, "Book");
   await expect(heading).toContainText("In progress");
 
   // A short run books as complete unless somebody says otherwise: the note does not block it.
@@ -188,8 +174,7 @@ test("routes a job to another machine: add, change and remove a step", async ({ 
   );
   await add.getByRole("combobox", { name: "Machine" }).click();
   await page.getByRole("option", { name: `${rotary} · ZZ test rotary` }).click();
-  await add.getByRole("button", { name: "Add to route" }).click();
-  await expect(add).toBeHidden();
+  await closeWith(add, "Add to route");
   await expect(page.getByText("Material in, 2 operations, stock out")).toBeVisible();
   await expect(route.getByText("ZZ test rotary")).toBeVisible();
 
@@ -199,16 +184,14 @@ test("routes a job to another machine: add, change and remove a step", async ({ 
   const move = page.getByRole("dialog");
   await move.getByRole("combobox", { name: "New machine" }).click();
   await page.getByRole("option", { name: new RegExp(`^${machineCode} · `) }).click();
-  await move.getByRole("button", { name: "Change machine" }).click();
-  await expect(move).toBeHidden();
+  await closeWith(move, "Change machine");
   await expect(route.getByText("ZZ test rotary")).toHaveCount(0);
 
   // And take it off the route.
   await route.getByRole("button", { name: `Change step 20 (${machineCode})` }).click();
   await page.getByRole("menuitem", { name: "Remove step" }).click();
   const remove = page.getByRole("dialog");
-  await remove.getByRole("button", { name: "Remove step" }).click();
-  await expect(remove).toBeHidden();
+  await closeWith(remove, "Remove step");
   await expect(page.getByText("Material in, 1 operation, stock out")).toBeVisible();
 });
 
@@ -217,11 +200,7 @@ test("changes a step's operation, setup, speed and crew on the job", async ({ pa
   await page.setViewportSize({ width: 1680, height: 900 });
   const { code, woNo, machineCode } = await newJob(rpc);
   const operationCode = `ZZST${code.slice(-4)}`;
-  await rpc.upsertReferenceCode({
-    kind: "operation_code",
-    code: operationCode,
-    description: "ZZ test operation",
-  });
+  await addCode(rpc, "operation_code", operationCode, "ZZ test operation");
   await page.goto(`/production/${woNo}`);
   const route = page.getByRole("table", { name: "Job status" });
   await expect(route).toContainText(machineCode);
@@ -235,8 +214,7 @@ test("changes a step's operation, setup, speed and crew on the job", async ({ pa
   await edit.getByRole("spinbutton", { name: "Setup (min)" }).fill("45");
   await edit.getByRole("spinbutton", { name: "Run speed (/h)" }).fill("500");
   await edit.getByRole("spinbutton", { name: "Crew" }).fill("3");
-  await edit.getByRole("button", { name: "Save step" }).click();
-  await expect(edit).toBeHidden();
+  await closeWith(edit, "Save step");
   // 45 min setup + 1,000 at 500/h x crew 3.
   const cell = (column: string) => route.locator(`tr[data-row="step"] td[data-col="${column}"]`);
   await expect(cell("operation")).toHaveText(operationCode);
@@ -291,8 +269,7 @@ test("puts a step added in the wrong place where it belongs", async ({ page, rpc
   const add = page.getByRole("dialog");
   await add.getByRole("combobox", { name: "Machine" }).click();
   await page.getByRole("option", { name: `${cutter} · ZZ test cutter` }).click();
-  await add.getByRole("button", { name: "Add to route" }).click();
-  await expect(add).toBeHidden();
+  await closeWith(add, "Add to route");
   await expect(step(cutter)).toBeVisible();
   await expect.poll(order).toEqual([machineCode, gluer, cutter]);
 

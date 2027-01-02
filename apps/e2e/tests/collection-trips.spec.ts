@@ -2,6 +2,7 @@ import { businessDaysFromToday } from "./dates.ts";
 import { expect, type Rpc, test } from "./fixtures.ts";
 import { downloadPdf } from "./pdf-text.ts";
 import { testCode } from "./quotes-helpers.ts";
+import { addCode, closeWith } from "./records.ts";
 
 test.describe.configure({ timeout: 180_000 });
 
@@ -120,7 +121,7 @@ test("zones and colours the schedule, and a driver collects on the phone", async
   // The supplier's post code maps to a zone in green (Setup > Freight, PCKm020).
   const zone = testCode(8);
   const postcode = testCode(6);
-  await rpc.upsertReferenceCode({ kind: "zone", code: zone, description: "ZZ zone" });
+  await addCode(rpc, "zone", zone, "ZZ zone");
   await rpc.updateSupplier({ code: supplierCode, postcode: `${postcode} 1` });
   await rpc.saveDeliveryPostCode({ postcode, allCodes: true, zoneCode: zone, colour: "green" });
   const trip = await rpc.createCollectionTrip({
@@ -191,12 +192,7 @@ test("collects part of a line with its pallets by type, and plans the rest on a 
   const line = po.lines[1]!; // 20 EAC
   const name = `PO ${po.poNo}/${line.lineNo}`;
   const palletType = testCode(8);
-  await rpc.upsertReferenceCode({
-    kind: "pallet_type",
-    code: palletType,
-    description: "ZZ e2e pallet",
-    attributes: { weightKg: 20 },
-  });
+  await addCode(rpc, "pallet_type", palletType, "ZZ e2e pallet", { weightKg: 20 });
   const first = await rpc.createCollectionTrip({ tripDate: date, truckCode, poLineIds: [line.id] });
   const second = await rpc.createCollectionTrip({ tripDate: date, truckCode });
   const tripQty = async (tripNo: number) =>
@@ -214,8 +210,7 @@ test("collects part of a line with its pallets by type, and plans the rest on a 
   const types = page.getByRole("dialog", { name: `Pallets for ${name}` });
   await types.getByRole("spinbutton", { name: `${palletType} pallets` }).fill("2");
   await expect(types.getByTestId("pallet-types-total")).toHaveText("2 pallets in all");
-  await types.getByRole("button", { name: "Save" }).click();
-  await expect(types).toBeHidden();
+  await closeWith(types, "Save");
   const collections = page.getByRole("list", { name: `Collections on RT-${first.tripNo}` });
   await expect(collections).toContainText(`2 × ${palletType}`);
   await expect(page.getByRole("spinbutton", { name: `Pallets for ${name}` })).toHaveValue("2");

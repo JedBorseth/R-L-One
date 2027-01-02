@@ -1,6 +1,7 @@
 import { expect, test } from "./fixtures.ts";
 import { chooseInvoiceCustomer, openManualInvoice } from "./invoice-helpers.ts";
 import { testCode } from "./quotes-helpers.ts";
+import { addCode, closeWith, customerNamed } from "./records.ts";
 
 // Prince Edward Island starts with no tax code in Setup, and no other test delivers there.
 test.afterEach(async ({ rpc }) => {
@@ -18,12 +19,7 @@ test("the tax code set for a province is the one goods delivered there take", as
     [home, 5],
     [island, 15],
   ] as const) {
-    await rpc.upsertReferenceCode({
-      kind: "tax_code",
-      code,
-      description: `ZZ tax ${ratePct}%`,
-      attributes: { ratePct },
-    });
+    await addCode(rpc, "tax_code", code, `ZZ tax ${ratePct}%`, { ratePct });
   }
 
   await page.goto("/setup/tax-by-province");
@@ -74,13 +70,7 @@ test("the tax code set for a province is the one goods delivered there take", as
   );
 
   // A new address there takes it with nothing chosen, and says so.
-  const customer = testCode();
-  await rpc.createCustomer({
-    code: customer,
-    name: `ZZ Provinces ${customer}`,
-    region: "AB",
-    taxCode: home,
-  });
+  const customer = await customerNamed(rpc, "ZZ Provinces", { region: "AB", taxCode: home });
   await page.goto(`/customers/${customer}`);
   await page.getByRole("tab", { name: /Delivery addresses/ }).click();
   await page.getByRole("button", { name: "Add address" }).first().click();
@@ -90,8 +80,7 @@ test("the tax code set for a province is the one goods delivered there take", as
   await expect(dialog).toContainText(
     `Taxed at ${island} · ZZ tax 15%, the code for Prince Edward Island.`,
   );
-  await dialog.getByRole("button", { name: "Add address" }).click();
-  await expect(dialog).toBeHidden();
+  await closeWith(dialog, "Add address");
 
   // An invoice for goods sent there is raised at it, with nothing to warn about.
   const [site] = await rpc.listDeliveryAddresses({ customerCode: customer });
@@ -111,10 +100,7 @@ test("an invoice says why each tax is charged, and what it will print without", 
   rpc,
 }) => {
   test.slow();
-  const code = testCode();
-  await rpc.createCustomer({
-    code,
-    name: `ZZ Border ${code}`,
+  const code = await customerNamed(rpc, "ZZ Border", {
     region: "WA",
     country: "US",
     taxCode: "GE",
@@ -172,12 +158,7 @@ test("a delivery address whose own tax code is retired says so wherever goods go
   const code = testCode();
   const taxCode = testCode();
   // Another tax than British Columbia's, which an address's own code may be.
-  await rpc.upsertReferenceCode({
-    kind: "tax_code",
-    code: taxCode,
-    description: "ZZ tax 5%",
-    attributes: { ratePct: 5 },
-  });
+  await addCode(rpc, "tax_code", taxCode, "ZZ tax 5%", { ratePct: 5 });
   await rpc.createCustomer({ code, name: `ZZ Retired tax ${code}`, region: "BC", taxCode: "GP" });
   const site = await rpc.createDeliveryAddress({
     customerCode: code,
@@ -234,8 +215,7 @@ test("a customer's tax code that isn't its province's warns wherever it would be
   rpc,
 }) => {
   test.slow();
-  const code = testCode();
-  await rpc.createCustomer({ code, name: `ZZ Ontario ${code}`, region: "ON", taxCode: "G" });
+  const code = await customerNamed(rpc, "ZZ Ontario", { region: "ON", taxCode: "G" });
   const warning = page.getByRole("note", { name: "Tax warning" });
   await page.goto(`/customers/${code}`);
   await expect(warning).toContainText("HST 13% ON for Ontario");

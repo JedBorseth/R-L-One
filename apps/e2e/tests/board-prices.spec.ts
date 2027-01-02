@@ -1,6 +1,7 @@
 import type { Page } from "@playwright/test";
 import { expect, test } from "./fixtures.ts";
 import { newPriceBook, retirePriceBook, testCode } from "./quotes-helpers.ts";
+import { closeWith } from "./records.ts";
 
 const booksToRetire: Array<string> = [];
 
@@ -44,8 +45,7 @@ test("creates a book, edits and pastes prices, restores a version and deactivate
   const create = page.getByRole("dialog", { name: "New price book" });
   await create.getByLabel("Code").fill(code);
   await create.getByLabel("Supplier name").fill(name);
-  await create.getByRole("button", { name: "Create book" }).click();
-  await expect(create).toBeHidden();
+  await closeWith(create, "Create book");
   await expect(page).toHaveURL(new RegExp(`book=${code}`));
   await expect(page.getByLabel("Supplier name")).toHaveValue(name);
   await expect(page.getByText("No grades yet.")).toBeVisible();
@@ -56,8 +56,7 @@ test("creates a book, edits and pastes prices, restores a version and deactivate
   await addGrade.getByLabel("Grade", { exact: true }).selectOption("_custom");
   await addGrade.getByLabel("Grade code").fill(grade);
   await addGrade.getByLabel("Name as on the price list").fill(gradeName);
-  await addGrade.getByRole("button", { name: "Add grade" }).click();
-  await expect(addGrade).toBeHidden();
+  await closeWith(addGrade, "Add grade");
   const price = page.getByRole("textbox", { name: `${gradeName} All orders` });
   await price.fill("100");
 
@@ -74,8 +73,7 @@ test("creates a book, edits and pastes prices, restores a version and deactivate
   await unsaved.getByRole("button", { name: "Save prices" }).click();
   const save = page.getByRole("dialog", { name: `Save ${name}` });
   await save.getByLabel("Reason").fill("ZZ first prices");
-  await save.getByRole("button", { name: "Save prices" }).click();
-  await expect(save).toBeHidden();
+  await closeWith(save, "Save prices");
   await expect(unsaved).toBeHidden();
 
   // The price check prices the new grade from the saved book.
@@ -91,8 +89,7 @@ test("creates a book, edits and pastes prices, restores a version and deactivate
   await paste.getByLabel("Paste from Excel").fill(`Grade\tAll orders\n${gradeName}\t$112.50`);
   await expect(paste).toContainText("1 price change");
   await expect(paste.getByRole("row").filter({ hasText: gradeName })).toContainText("+12.5%");
-  await paste.getByRole("button", { name: "Apply and save" }).click();
-  await expect(paste).toBeHidden();
+  await closeWith(paste, "Apply and save");
   await page.getByRole("tab", { name: "Base prices" }).click();
   await expect(price).toHaveValue("112.5");
   await expect(line).toContainText("$112.50/MSF");
@@ -111,8 +108,7 @@ test("creates a book, edits and pastes prices, restores a version and deactivate
   await expect(versions.nth(1)).toContainText("ZZ first prices");
   await versions.first().getByRole("button", { name: "Restore" }).click();
   const restore = page.getByRole("dialog", { name: /Restore version/ });
-  await restore.getByRole("button", { name: "Restore this version" }).click();
-  await expect(restore).toBeHidden();
+  await closeWith(restore, "Restore this version");
   await expect(versions).toHaveCount(3);
   await expect(versions.first()).toContainText("Before restoring version");
   await expect(line).toContainText("$100.00/MSF");
@@ -123,8 +119,7 @@ test("creates a book, edits and pastes prices, restores a version and deactivate
   await page.getByRole("button", { name: "Deactivate" }).click();
   const deactivate = page.getByRole("dialog", { name: `Deactivate ${name}?` });
   await expect(deactivate.getByLabel("Reason")).toHaveValue("Deactivated");
-  await deactivate.getByRole("button", { name: "Deactivate" }).click();
-  await expect(deactivate).toBeHidden();
+  await closeWith(deactivate, "Deactivate");
   await expect(page.getByRole("button", { name: "Activate" })).toBeVisible();
   await expect(
     page.getByRole("table", { name: "Price books" }).getByRole("row").filter({ hasText: code }),
@@ -143,8 +138,7 @@ test("creates a book, edits and pastes prices, restores a version and deactivate
   await page.getByRole("button", { name: "Activate" }).click();
   const activate = page.getByRole("dialog", { name: `Activate ${name}?` });
   await expect(activate.getByLabel("Reason")).toHaveValue("Activated");
-  await activate.getByRole("button", { name: "Cancel" }).click();
-  await expect(activate).toBeHidden();
+  await closeWith(activate, "Cancel");
 });
 
 test("refuses a book code that is taken", async ({ page, rpc }) => {
@@ -175,8 +169,7 @@ test("keeps a grade's sheet limits on the book (Adjust Material Prices)", async 
   await unsaved.getByRole("button", { name: "Save prices" }).click();
   const save = page.getByRole("dialog", { name: /^Save / });
   await save.getByLabel("Reason").fill("ZZ sheet limits");
-  await save.getByRole("button", { name: "Save prices" }).click();
-  await expect(save).toBeHidden();
+  await closeWith(save, "Save prices");
   await expect(unsaved).toBeHidden();
 
   const books = await rpc.listPriceBooks({});

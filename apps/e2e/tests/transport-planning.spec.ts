@@ -2,6 +2,7 @@ import { businessDaysFromToday } from "./dates.ts";
 import { expect, test } from "./fixtures.ts";
 import { downloadPdf } from "./pdf-text.ts";
 import { newJob, testCode } from "./print-helpers.ts";
+import { closeWith } from "./records.ts";
 
 test.describe.configure({ timeout: 180_000 });
 
@@ -28,8 +29,7 @@ test("keeps a truck's registration, tail lift and stacking", async ({ page, rpc 
     await dialog.getByLabel("Stacked high").fill("2");
     await expect(dialog).toContainText("Takes 24 pallets: 12 on the floor, 2 high.");
     await dialog.getByLabel("Tail lift").check();
-    await dialog.getByRole("button", { name: "Save" }).click();
-    await expect(dialog).toBeHidden();
+    await closeWith(dialog, "Save");
     const row = page.getByRole("row").filter({ hasText: truckCode });
     await expect(row).toContainText("ZZ 42 AB");
     await expect(row).toContainText("Straight truck");

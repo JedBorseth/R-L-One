@@ -1,21 +1,16 @@
 import { businessDaysFromToday, shownDate } from "./dates.ts";
 import { expect, type Rpc, test } from "./fixtures.ts";
-import { testCode } from "./print-helpers.ts";
+import { customerNamed, priceAndApprove } from "./records.ts";
 
 /** A ZZ customer and an order for 1,000 at 1.25 with a PO, due in three weeks. */
 async function newOrder(rpc: Rpc) {
-  const code = testCode();
-  await rpc.createCustomer({ code, name: `ZZ Status ${code}` });
+  const code = await customerNamed(rpc, "ZZ Status");
   const spec = await rpc.createSpec({
     customerCode: code,
     description: "ZZ status carton",
     customerRef: "ZZ-PART-77",
   });
-  await rpc.setSpecQtyBreaks({
-    specNo: spec.specNo,
-    breaks: [{ quantity: 1000, priceEach: 1.25 }],
-  });
-  await rpc.setSpecStatus({ specNo: spec.specNo, status: "approved" });
+  await priceAndApprove(rpc, spec.specNo, [{ quantity: 1000, priceEach: 1.25 }]);
   const dueOn = businessDaysFromToday(21);
   const created = await rpc.createOrderFromSpec({
     specNo: spec.specNo,

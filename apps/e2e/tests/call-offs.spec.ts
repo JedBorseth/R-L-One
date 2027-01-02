@@ -1,6 +1,7 @@
 import { businessDaysFromToday } from "./dates.ts";
 import { expect, test } from "./fixtures.ts";
 import { newJob } from "./print-helpers.ts";
+import { closeWith } from "./records.ts";
 
 // The order and despatch screens load several RPCs; a cold dev server can take a while.
 test.describe.configure({ timeout: 120_000 });
@@ -26,8 +27,7 @@ test("schedules call-offs on an order line and ships one instalment", async ({ p
   await expect(dialog.getByRole("alert")).toContainText("more than the 1,000 ordered");
   await dialog.getByLabel("Quantity, call-off 2").fill("400");
   await expect(dialog.getByText("800 of 1,000 scheduled")).toBeVisible();
-  await dialog.getByRole("button", { name: "Save schedule" }).click();
-  await expect(dialog).toBeHidden();
+  await closeWith(dialog, "Save schedule");
   await expect(page.getByText("Call-off schedule saved for line 1")).toBeVisible();
 
   // Numbered by date, with the line's balances.
@@ -100,8 +100,7 @@ test("completing a short job keeps its stock for the call-offs still to ship", a
   const dialog = page.getByRole("dialog");
   await expect(dialog).toContainText("still has 1,000 to ship, so it stays open and keeps 990");
   await expect(dialog.getByRole("radio", { name: "Write off to waste" })).toHaveCount(0);
-  await dialog.getByRole("button", { name: "Complete job" }).click();
-  await expect(dialog).toBeHidden();
+  await closeWith(dialog, "Complete job");
   await expect(page.getByRole("heading", { name: `Job ${woNo}` })).toContainText("Complete");
   await expect(page.getByRole("button", { name: "Close out" })).toHaveCount(0);
 
@@ -146,8 +145,7 @@ test("changes the releases still to come after one shipped over, and fills in th
   await dialog.getByLabel("First instalment's due date").fill(businessDaysFromToday(40));
   await dialog.getByRole("button", { name: "Fill in 2" }).click();
   await expect(dialog.getByLabel("Quantity, call-off 4")).toHaveValue("180");
-  await dialog.getByRole("button", { name: "Save schedule" }).click();
-  await expect(dialog).toBeHidden();
+  await closeWith(dialog, "Save schedule");
   await expect(panel).toContainText("Unscheduled0");
   const [saved] = await rpc.listCallOffs({ orderNo });
   expect(saved!.callOffs.map((c) => c.quantity)).toEqual([300, 300, 200, 180]);

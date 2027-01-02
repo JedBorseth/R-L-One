@@ -3,6 +3,7 @@ import { businessDaysFromToday } from "./dates.ts";
 import { expect, rpcOf, test } from "./fixtures.ts";
 import { between, downloadPdf } from "./pdf-text.ts";
 import { newJob } from "./print-helpers.ts";
+import { orderItem } from "./records.ts";
 import { restChoice, restFollows } from "./shipping-helpers.ts";
 
 test.describe.configure({ timeout: 180_000 });
@@ -29,12 +30,10 @@ async function readyJob(page: Page, stock: number) {
 
 /** Another order of the same item for the same customer, all of it in stock. */
 async function secondLine(page: Page, job: { code: string; specNo: string }, quantity: number) {
-  const made = await rpcOf(page.request).createOrderFromSpec({
-    specNo: job.specNo,
-    quantity,
+  const made = await orderItem(rpcOf(page.request), job.specNo, quantity, {
     price: 1.5,
-    dueOn: businessDaysFromToday(12),
     customerPo: `PO2-${job.code}`,
+    dueIn: 12,
   });
   await rpcOf(page.request).bookToStock({ woNo: made.line.worksOrderNo, quantity });
   const line = (await readyLines(page, job.code)).find((l) => l.orderNo === made.order.orderNo);
@@ -243,12 +242,10 @@ test("gives stock two orders want to the one due first, and never ships more tha
   rpc,
 }) => {
   const job = await newJob(rpc);
-  const second = await rpc.createOrderFromSpec({
-    specNo: job.specNo,
-    quantity: 1000,
+  const second = await orderItem(rpc, job.specNo, 1000, {
     price: 1.5,
-    dueOn: businessDaysFromToday(12),
     customerPo: `PO2-${job.code}`,
+    dueIn: 12,
   });
   // Free stock, for neither order's job: enough for part of one.
   await rpc.adjustStock({

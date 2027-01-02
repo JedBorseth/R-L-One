@@ -1,7 +1,7 @@
 import { pageAs } from "./auth.ts";
 import { canSeedSql, sql } from "./db.ts";
 import { expect, test } from "./fixtures.ts";
-import { testCode } from "./print-helpers.ts";
+import { customerNamed } from "./records.ts";
 
 /**
  * The item's quoted price history: rows the quote-letter importer writes straight into
@@ -14,8 +14,7 @@ test("the item shows its quoted price history and the increases since", async ({
   rpc,
 }) => {
   test.skip(!canSeedSql, "seeds with SQL: local stack only");
-  const code = testCode();
-  await rpc.createCustomer({ code, name: `ZZ Price History ${code}` });
+  const code = await customerNamed(rpc, "ZZ Price History");
   const spec = await rpc.createSpec({ customerCode: code, description: "ZZ quoted carton" });
   const bare = await rpc.createSpec({ customerCode: code, description: "ZZ never quoted" });
 

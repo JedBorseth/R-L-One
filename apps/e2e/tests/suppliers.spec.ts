@@ -1,5 +1,6 @@
 import type { Page } from "@playwright/test";
 import { expect, test } from "./fixtures.ts";
+import { addCode, closeWith } from "./records.ts";
 import { testCode } from "./test-codes.ts";
 
 /** Open the supplier list and wait for it to load (it renders only in the browser). */
@@ -55,8 +56,7 @@ test("creates a supplier, opens it and edits it", async ({ page }) => {
   if (size) await page.setViewportSize(size);
   await sheet.getByLabel("Name", { exact: true }).fill("ZZ Playwright Board Mill Ltd");
   await sheet.getByLabel("Notes", { exact: true }).fill("Delivers Tuesdays");
-  await sheet.getByRole("button", { name: "Save changes" }).click();
-  await expect(sheet).toBeHidden();
+  await closeWith(sheet, "Save changes");
   await expect(page.getByRole("heading", { name: "ZZ Playwright Board Mill Ltd" })).toBeVisible();
   await page.getByRole("tab", { name: "Notes, 1" }).click();
   await expect(page.getByText("Delivers Tuesdays")).toBeVisible();
@@ -88,7 +88,7 @@ test("maintains a supplier's contacts, addresses, buyer and terms on screen", as
 }) => {
   const code = testCode();
   const buyer = testCode("", 6);
-  await rpc.upsertReferenceCode({ kind: "buyer", code: buyer, description: "ZZ Test buyer" });
+  await addCode(rpc, "buyer", buyer, "ZZ Test buyer");
   await rpc.createSupplier({ code, name: "ZZ Details Test Co" });
   const other = testCode();
   await rpc.createSupplier({ code: other, name: "ZZ Other Buyer Co" });
@@ -114,8 +114,7 @@ test("maintains a supplier's contacts, addresses, buyer and terms on screen", as
   await dialog.getByLabel("Fax").fill("555-0142");
   await dialog.getByLabel("Contact code").fill("ZZRE1");
   await expect(dialog.getByLabel("Main contact")).toBeChecked();
-  await dialog.getByRole("button", { name: "Add contact" }).click();
-  await expect(dialog).toBeHidden();
+  await closeWith(dialog, "Add contact");
   const contactRow = (name: string) =>
     page.getByRole("table", { name: "Contacts" }).getByRole("row").filter({ hasText: name });
   const robin = contactRow("Robin Example");
@@ -129,8 +128,7 @@ test("maintains a supplier's contacts, addresses, buyer and terms on screen", as
   await dialog.getByLabel("First name").fill("Sam");
   await dialog.getByLabel("Last name").fill("Sample");
   await dialog.getByLabel("Main contact").check();
-  await dialog.getByRole("button", { name: "Add contact" }).click();
-  await expect(dialog).toBeHidden();
+  await closeWith(dialog, "Add contact");
   const sam = contactRow("Sam Sample");
   await expect(sam).toContainText("Main");
   await expect(robin).not.toContainText("Main");
@@ -141,8 +139,7 @@ test("maintains a supplier's contacts, addresses, buyer and terms on screen", as
   dialog = page.getByRole("dialog", { name: "Edit contact" });
   await dialog.getByLabel("Job title").fill("Order desk");
   await dialog.getByLabel("Remittances").check();
-  await dialog.getByRole("button", { name: "Save" }).click();
-  await expect(dialog).toBeHidden();
+  await closeWith(dialog, "Save");
   await expect(robin).toContainText("Order desk");
   await expect(robin).toContainText("Remittances");
   await page.getByRole("button", { name: "Actions for Robin Example" }).click();
@@ -160,16 +157,14 @@ test("maintains a supplier's contacts, addresses, buyer and terms on screen", as
   await dialog.getByLabel("City", { exact: true }).fill("ZZ Harbour");
   await dialog.getByLabel("Province", { exact: true }).fill("wa");
   await expect(dialog.getByLabel("Country", { exact: true })).toHaveValue("US");
-  await dialog.getByRole("button", { name: "Add address" }).click();
-  await expect(dialog).toBeHidden();
+  await closeWith(dialog, "Add address");
   await expect(page.getByText("ZZ Collection yard")).toBeVisible();
   await expect(page.locator("address").filter({ hasText: "ZZ Harbour WA" })).toContainText("US");
   await page.getByRole("button", { name: "Actions for address 1 · ZZ Collection yard" }).click();
   await page.getByRole("menuitem", { name: "Edit" }).click();
   dialog = page.getByRole("dialog", { name: "Edit address" });
   await dialog.getByLabel("Name", { exact: true }).fill("ZZ Back gate");
-  await dialog.getByRole("button", { name: "Save" }).click();
-  await expect(dialog).toBeHidden();
+  await closeWith(dialog, "Save");
   await expect(page.getByText("ZZ Back gate")).toBeVisible();
   await page.getByRole("button", { name: "Actions for address 1 · ZZ Back gate" }).click();
   await page.getByRole("menuitem", { name: "Delete" }).click();
@@ -198,8 +193,7 @@ test("maintains a supplier's contacts, addresses, buyer and terms on screen", as
   await expect(mismatch).toBeHidden();
   await sheet.getByLabel("Province", { exact: true }).fill("MI");
   await expect(sheet.getByLabel("Country", { exact: true })).toHaveValue("IT");
-  await sheet.getByRole("button", { name: "Save changes" }).click();
-  await expect(sheet).toBeHidden();
+  await closeWith(sheet, "Save changes");
   const details = page.locator("dl").first();
   await expect(details).toContainText("555-0143");
   await expect(page.locator("address").filter({ hasText: "ZZ Mill Town MI" })).toContainText("IT");

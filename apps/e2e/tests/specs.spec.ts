@@ -1,19 +1,15 @@
 import { pageAs } from "./auth.ts";
-import { businessDaysFromToday } from "./dates.ts";
 import { expect, type Rpc, test } from "./fixtures.ts";
-import { testCode } from "./test-codes.ts";
+import { CARTON, closeWith, customerNamed, orderItem } from "./records.ts";
 
 /** A customer with one spec: 18.3125" × 12.5" × 10.5", two price breaks. */
 async function newSpec(rpc: Rpc) {
-  const code = testCode();
-  await rpc.createCustomer({ code, name: `ZZ Items ${code}` });
+  const code = await customerNamed(rpc, "ZZ Items");
   const spec = await rpc.createSpec({
     customerCode: code,
     description: `ZZ item ${code}`,
     customerRef: `REF-${code}`,
-    length16ths: 293,
-    width16ths: 200,
-    depth16ths: 168,
+    ...CARTON,
   });
   await rpc.setSpecQtyBreaks({
     specNo: spec.specNo,
@@ -79,12 +75,7 @@ test("shows stock on hand and lists only items with stock when asked", async ({ 
     depth16ths: 160,
   });
   await rpc.setSpecStatus({ specNo, status: "approved" });
-  const created = await rpc.createOrderFromSpec({
-    specNo,
-    quantity: 500,
-    price: 1.25,
-    dueOn: businessDaysFromToday(10),
-  });
+  const created = await orderItem(rpc, specNo, 500, { price: 1.25, dueIn: 10 });
   await rpc.adjustStock({
     partId: created.line.partId,
     quantityDelta: 1200,
@@ -148,8 +139,7 @@ test("approves items one after another from the quick look", async ({ page, rpc 
     // No board, route or pallet quantity yet: it asks first.
     const approve = page.getByRole("dialog", { name: `Approve item ${itemNo}` });
     await expect(approve).toContainText("Pallet quantity");
-    await approve.getByRole("button", { name: "Approve anyway" }).click();
-    await expect(approve).toBeHidden();
+    await closeWith(approve, "Approve anyway");
     // Still open once approved, though it has left the list of those waiting.
     await expect(sheet.getByRole("link", { name: "New order" })).toBeVisible();
     await expect(sheet.getByRole("button", { name: "Approve", exact: true })).toHaveCount(0);

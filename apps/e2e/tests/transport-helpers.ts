@@ -1,6 +1,7 @@
 import { businessDaysFromToday } from "./dates.ts";
 import type { Rpc } from "./fixtures.ts";
 import { newJob, testCode } from "./print-helpers.ts";
+import { orderItem, priceAndApprove } from "./records.ts";
 
 /** A day of its own, far from any real one, so no other test's despatches land on it. */
 export const testDate = () => {
@@ -72,15 +73,9 @@ export async function boughtForOrder(
     boughtIn: true,
     boughtInType: "receive_to_stock",
   });
-  await rpc.setSpecQtyBreaks({ specNo: spec.specNo, breaks: [{ quantity: 100, priceEach: 2 }] });
-  await rpc.setSpecStatus({ specNo: spec.specNo, status: "approved" });
+  await priceAndApprove(rpc, spec.specNo, [{ quantity: 100, priceEach: 2 }]);
   // The finished part is made with the spec's first order.
-  await rpc.createOrderFromSpec({
-    specNo: spec.specNo,
-    quantity: 100,
-    price: 2,
-    dueOn: businessDaysFromToday(20),
-  });
+  await orderItem(rpc, spec.specNo, 100, { price: 2, dueIn: 20 });
   const order = await rpc.enterBackToBackOrder({
     customerCode: code,
     supplierCode,

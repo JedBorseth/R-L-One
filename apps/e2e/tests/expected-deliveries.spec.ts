@@ -2,6 +2,7 @@ import { pageAs } from "./auth.ts";
 import { businessDaysFromToday, shownDate } from "./dates.ts";
 import { expect, test } from "./fixtures.ts";
 import { testCode } from "./quotes-helpers.ts";
+import { closeWith } from "./records.ts";
 
 test.describe.configure({ timeout: 180_000 });
 
@@ -49,8 +50,7 @@ test("changes ETAs one at a time and together, and keeps who changed them", asyn
   await dialog.getByRole("radio", { name: "PM" }).click();
   await dialog.getByLabel("Supplier confirmed this ETA").check();
   await dialog.getByLabel("Note").fill("ZZ supplier called");
-  await dialog.getByRole("button", { name: "Save ETA" }).click();
-  await expect(dialog).toBeHidden();
+  await closeWith(dialog, "Save ETA");
   await expect(first).toContainText(`${shownDate(later)} PM`);
   await expect(first).toContainText("Confirmed");
 
@@ -62,8 +62,7 @@ test("changes ETAs one at a time and together, and keeps who changed them", asyn
   const move = page.getByRole("dialog", { name: "Move 2 lines" });
   await move.getByLabel("Expected on").fill(together);
   await move.getByLabel("Note").fill("ZZ truck rebooked");
-  await move.getByRole("button", { name: "Save ETA" }).click();
-  await expect(move).toBeHidden();
+  await closeWith(move, "Save ETA");
   await expect(page.getByRole("row").filter({ hasText: "ZZ ink 2" })).toContainText(
     shownDate(together),
   );

@@ -1,6 +1,5 @@
-import { businessDaysFromToday } from "./dates.ts";
 import { expect, type Rpc, test } from "./fixtures.ts";
-import { testCode } from "./print-helpers.ts";
+import { CARTON, customerNamed, orderItem, priceAndApprove } from "./records.ts";
 
 /**
  * The item page's Stock panel (the old system's stock and previous versions' stock on
@@ -10,23 +9,14 @@ import { testCode } from "./print-helpers.ts";
 
 /** An approved, ordered item with 500 free in stock on its first version. */
 async function stockedItem(rpc: Rpc) {
-  const code = testCode();
-  await rpc.createCustomer({ code, name: `ZZ Item stock ${code}` });
+  const code = await customerNamed(rpc, "ZZ Item stock");
   const { specNo } = await rpc.createSpec({
     customerCode: code,
     description: "ZZ stocked RSC",
-    length16ths: 293,
-    width16ths: 200,
-    depth16ths: 168,
+    ...CARTON,
   });
-  await rpc.setSpecQtyBreaks({ specNo, breaks: [{ quantity: 1000, priceEach: 1.5 }] });
-  await rpc.setSpecStatus({ specNo, status: "approved" });
-  const created = await rpc.createOrderFromSpec({
-    specNo,
-    quantity: 1000,
-    price: 1.5,
-    dueOn: businessDaysFromToday(10),
-  });
+  await priceAndApprove(rpc, specNo, [{ quantity: 1000, priceEach: 1.5 }]);
+  const created = await orderItem(rpc, specNo, 1000, { price: 1.5, dueIn: 10 });
   await rpc.adjustStock({
     partId: created.line.partId,
     quantityDelta: 500,

@@ -1,5 +1,6 @@
 import { expect, test } from "./fixtures.ts";
 import { newJob } from "./print-helpers.ts";
+import { closeWith } from "./records.ts";
 
 // The order, job and shipping screens load several RPCs; a cold dev server can take a while.
 test.describe.configure({ timeout: 120_000 });
@@ -37,8 +38,7 @@ test("ships an order from its job, with its lines already picked", async ({ page
     "href",
     /\/invoices\/\d+$/,
   );
-  await note.getByRole("button", { name: "Ship another" }).click();
-  await expect(note).toBeHidden();
+  await closeWith(note, "Ship another");
   await expect(page).toHaveURL(/\/despatch$/);
 
   // Nothing is left to ship, so the order's next step is its invoice.

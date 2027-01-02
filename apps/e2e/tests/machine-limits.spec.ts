@@ -3,6 +3,7 @@ import { expect, type Rpc, test } from "./fixtures.ts";
 import { drawnRow } from "./long-table.ts";
 import { createTestMachine } from "./print-helpers.ts";
 import { testCode } from "./quotes-helpers.ts";
+import { CARTON, closeWith, orderItem, priceAndApprove } from "./records.ts";
 
 /**
  * A ZZ customer's order line whose works order runs one step on `machineCode`. The spec is an
@@ -14,20 +15,10 @@ async function newJob(rpc: Rpc, machineCode: string) {
   const spec = await rpc.createSpec({
     customerCode: code,
     description: "ZZ limits carton",
-    length16ths: 293,
-    width16ths: 200,
-    depth16ths: 168,
+    ...CARTON,
   });
-  await rpc.setSpecQtyBreaks({ specNo: spec.specNo, breaks: [{ quantity: 100, priceEach: 1.5 }] });
-  await rpc.setSpecStatus({ specNo: spec.specNo, status: "approved" });
-  const created = await rpc.createOrderFromSpec({
-    specNo: spec.specNo,
-    quantity: 1000,
-    price: 1.5,
-    dueOn: businessDaysFromToday(15),
-  });
-  const woNo = created.line.worksOrderNo;
-  if (woNo === null) throw new Error("the order line raised no works order");
+  await priceAndApprove(rpc, spec.specNo, [{ quantity: 100, priceEach: 1.5 }]);
+  const { woNo } = await orderItem(rpc, spec.specNo, 1000, { price: 1.5, dueIn: 15 });
   await rpc.addJobOperation({ woNo, seq: 10, machineCode });
   return woNo;
 }
@@ -49,8 +40,7 @@ test("keeps a machine's panel limits, extra crew, day start and tooling", async 
   await dialog.getByLabel("Largest order quantity").fill("50000");
   await dialog.getByLabel("Slit scorer").check();
   await dialog.getByLabel("Update spec routes and open jobs").check();
-  await dialog.getByRole("button", { name: "Save machine" }).click();
-  await expect(dialog).toBeHidden();
+  await closeWith(dialog, "Save machine");
   await expect(page.getByText(`${code}'s standards carried over`)).toBeVisible();
 
   await row.getByRole("button", { name: `Edit ${code}` }).click();
@@ -96,8 +86,7 @@ test("checks a machine's limits when a step moves and offers one the job fits", 
   await check.getByRole("button", { name: `Use ${roomy}` }).click();
   await expect(move.getByRole("combobox", { name: "New machine" })).toContainText(roomy);
   await expect(check).toHaveCount(0);
-  await move.getByRole("button", { name: "Change machine" }).click();
-  await expect(move).toBeHidden();
+  await closeWith(move, "Change machine");
   await expect(route.getByText("ZZ roomy slotter")).toBeVisible();
 });
 
@@ -117,8 +106,7 @@ test("re-plans a job's dates and cancels it from the job screen", async ({ page,
   );
   await dialog.getByRole("radio", { name: /^Forward from a start day/ }).click();
   await dialog.getByLabel("Start on").fill(businessDaysFromToday(5));
-  await dialog.getByRole("button", { name: "Re-plan" }).click();
-  await expect(dialog).toBeHidden();
+  await closeWith(dialog, "Re-plan");
   await expect(page.getByText(`Job ${woNo} re-planned`)).toBeVisible();
   await expect(
     page
@@ -129,8 +117,7 @@ test("re-plans a job's dates and cancels it from the job screen", async ({ page,
   await page.getByRole("button", { name: "More actions" }).click();
   await page.getByRole("menuitem", { name: "Cancel job" }).click();
   const confirm = page.getByRole("dialog", { name: `Cancel job ${woNo}?` });
-  await confirm.getByRole("button", { name: "Cancel job" }).click();
-  await expect(confirm).toBeHidden();
+  await closeWith(confirm, "Cancel job");
   await expect(page.getByText(`Job ${woNo} cancelled`)).toBeVisible();
   // Nothing left to edit, re-plan, reconcile or cancel.
   await expect(page.getByRole("button", { name: "More actions" })).toHaveCount(0);

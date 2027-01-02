@@ -1,6 +1,6 @@
 import { expect, test } from "./fixtures.ts";
 import { chooseInvoiceCustomer, openManualInvoice } from "./invoice-helpers.ts";
-import { testCode } from "./print-helpers.ts";
+import { closeWith, customerNamed } from "./records.ts";
 
 test.describe.configure({ timeout: 120_000 });
 
@@ -12,10 +12,7 @@ test("adds a delivery address from the manual invoice, and invoices to it", asyn
   page,
   rpc,
 }) => {
-  const code = testCode();
-  await rpc.createCustomer({
-    code,
-    name: `ZZ Invoice Site ${code}`,
+  const code = await customerNamed(rpc, "ZZ Invoice Site", {
     addressLines: ["1 Test Lane"],
     postcode: "Z0Z 0Z0",
   });
@@ -31,16 +28,14 @@ test("adds a delivery address from the manual invoice, and invoices to it", asyn
   const address = page.getByRole("dialog", { name: "New delivery address" });
   await address.getByLabel("Name", { exact: true }).fill("ZZ North Site");
   await address.getByLabel("City").fill("Northzed");
-  await address.getByRole("button", { name: "Add address" }).click();
-  await expect(address).toBeHidden();
+  await closeWith(address, "Add address");
 
   // Back on the invoice, with the new address picked.
   await expect(deliveredTo).toContainText("ZZ North Site");
   await dialog.getByLabel("Description, line 1").fill("ZZ delivered pallets");
   await dialog.getByLabel("Quantity, line 1").fill("1");
   await dialog.getByLabel("Price, line 1").fill("50");
-  await dialog.getByRole("button", { name: "Create invoice" }).click();
-  await expect(dialog).toBeHidden();
+  await closeWith(dialog, "Create invoice");
   await expect(page).toHaveURL(/invoice=7\d{5}/);
 
   // The invoice went to the new address.

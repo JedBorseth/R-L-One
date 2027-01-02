@@ -3,7 +3,8 @@ import { pageAs } from "./auth.ts";
 import { businessDaysFromToday } from "./dates.ts";
 import { expect, test } from "./fixtures.ts";
 import { downloadPdf, squashed } from "./pdf-text.ts";
-import { millBoard, newJob, printCount, stubPrint, testCode } from "./print-helpers.ts";
+import { millBoard, newJob, printCount, stubPrint } from "./print-helpers.ts";
+import { customerNamed, priceAndApprove } from "./records.ts";
 
 // Wide enough for every column of the lines: a narrower screen leaves some out.
 const WIDE = { width: 1920, height: 900 };
@@ -103,8 +104,7 @@ test("an order's job sheets print together in line order, and its pallets print 
   page,
   rpc,
 }) => {
-  const code = testCode();
-  await rpc.createCustomer({ code, name: `ZZ Sheets ${code}` });
+  const code = await customerNamed(rpc, "ZZ Sheets");
   const item = async (description: string, design: Record<string, unknown> = {}) => {
     const { specNo } = await rpc.createSpec({
       customerCode: code,
@@ -112,11 +112,7 @@ test("an order's job sheets print together in line order, and its pallets print 
       palletQty: 250,
       ...design,
     });
-    await rpc.setSpecQtyBreaks({
-      specNo,
-      breaks: [{ quantity: 500, priceEach: 1.5 }],
-    });
-    await rpc.setSpecStatus({ specNo, status: "approved" });
+    await priceAndApprove(rpc, specNo, [{ quantity: 500, priceEach: 1.5 }]);
     return { specNo, quantity: 500, palletPrice: 12, dueOn: businessDaysFromToday(10) };
   };
   // The pad first: sheets picked elsewhere print grouped by docket type, boxes before pads.

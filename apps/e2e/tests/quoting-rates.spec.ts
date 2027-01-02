@@ -3,6 +3,7 @@ import { businessDaysFromToday, shownDate } from "./dates.ts";
 import { expect, type Rpc, test } from "./fixtures.ts";
 import { createTestMachine } from "./print-helpers.ts";
 import { acquireQuotingSettingsLock } from "./quotes-helpers.ts";
+import { closeWith } from "./records.ts";
 
 // The quoting settings and rate tables are shared by every test and quote: the tests here
 // run one after another, hold the shared settings lock against parallel specs (like approval),
@@ -212,8 +213,7 @@ test("a rate change waits for its date, and says whose margin it takes down", as
   await boxes.getByRole("button", { name: "Save for a date…" }).click();
   const dialog = page.getByRole("dialog", { name: /^Save the .* rates for a date$/ });
   await dialog.getByLabel("Start on").fill(starts);
-  await dialog.getByRole("button", { name: "Save for this date" }).click();
-  await expect(dialog).toBeHidden();
+  await closeWith(dialog, "Save for this date");
 
   // Today's rates stay; the change is listed, opens and goes.
   await expect(handling).toHaveValue(now);

@@ -1,6 +1,7 @@
 import { expect, type Rpc, test } from "./fixtures.ts";
 import { newJob } from "./print-helpers.ts";
 import { newTaxCode } from "./quotes-helpers.ts";
+import { closeWith } from "./records.ts";
 
 test.describe.configure({ timeout: 120_000 });
 
@@ -43,8 +44,7 @@ test("raises a complaint from a BOL, links the return and redo job, and closes i
   await raise.getByRole("combobox", { name: "Reason" }).click();
   await page.getByRole("option", { name: "Print fault" }).click();
   await raise.getByLabel("Notes").fill("ZZ logo too dark");
-  await raise.getByRole("button", { name: "Raise complaint" }).click();
-  await expect(raise).toBeHidden();
+  await closeWith(raise, "Raise complaint");
 
   await expect(page).toHaveURL(/\/complaints\/\d+$/);
   const complaintNo = page.url().split("/").pop()!;
@@ -102,8 +102,7 @@ test("raises a complaint from a BOL, links the return and redo job, and closes i
   await page.getByRole("button", { name: "Close complaint" }).click();
   const close = page.getByRole("dialog", { name: `Close complaint ${complaintNo}?` });
   await close.getByLabel("What was done about it").fill("ZZ remade and shipped");
-  await close.getByRole("button", { name: "Close complaint" }).click();
-  await expect(close).toBeHidden();
+  await closeWith(close, "Close complaint");
   await expect(page.getByText("ZZ remade and shipped")).toBeVisible();
   await expect(page.getByRole("button", { name: "Open again" })).toBeVisible();
   await page.goto(`/complaints?customer=${r.code}`);

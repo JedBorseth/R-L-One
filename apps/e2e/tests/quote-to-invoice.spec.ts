@@ -11,6 +11,7 @@ import {
   sendButton,
   testCode,
 } from "./quotes-helpers.ts";
+import { addCode, closeWith } from "./records.ts";
 
 /** The once-only setup: machines, board on file, a tax code and an operator. */
 async function companySetup(rpc: Rpc) {
@@ -66,11 +67,7 @@ async function companySetup(rpc: Rpc) {
   const tax = await newTaxCode(rpc, 5);
   const operatorCode = `ZZOP${tag}`;
   const operatorName = `ZZ Operator ${tag}`;
-  await rpc.upsertReferenceCode({
-    kind: "operator",
-    code: operatorCode,
-    description: operatorName,
-  });
+  await addCode(rpc, "operator", operatorCode, operatorName);
   return {
     printer,
     gluer,
@@ -154,8 +151,7 @@ test("takes a new job from quote to issued invoice on screen", async ({ page, rp
     await sheet.getByLabel("City", { exact: true }).fill("Zedton");
     await sheet.getByLabel("Province / state", { exact: true }).fill("BC");
     await sheet.getByLabel("Postcode", { exact: true }).fill("V0Z 0Z0");
-    await sheet.getByRole("button", { name: "Save" }).click();
-    await expect(sheet).toBeHidden();
+    await closeWith(sheet, "Save");
 
     await page.getByRole("tab", { name: /Delivery addresses/ }).click();
     const panel = page.getByRole("tabpanel");
@@ -166,8 +162,7 @@ test("takes a new job from quote to issued invoice on screen", async ({ page, rp
     await address.getByLabel("City").fill("Zedton");
     await address.getByLabel("Province").fill("BC");
     await address.getByLabel("Default address").check();
-    await address.getByRole("button", { name: "Add address" }).click();
-    await expect(address).toBeHidden();
+    await closeWith(address, "Add address");
     await expect(panel.getByRole("region", { name: "Address 1" })).toContainText("ZZ Chain Dock");
   });
 
@@ -316,16 +311,14 @@ test("takes a new job from quote to issued invoice on screen", async ({ page, rp
     await page.getByRole("button", { name: "Mark as sent" }).click();
     const sent = page.getByRole("dialog", { name: `Mark PO ${poNo} as sent` });
     await sent.getByLabel("To").fill("orders@zz.example");
-    await sent.getByRole("button", { name: "Mark as sent" }).click();
-    await expect(sent).toBeHidden();
+    await closeWith(sent, "Mark as sent");
 
     await page.goto(`/purchasing/${poNo}`);
     await page.getByRole("button", { name: "Receive goods" }).click({ timeout: 30_000 });
     const receive = page.getByRole("dialog", { name: "Receive goods" });
     await receive.getByRole("button", { name: "Receive all" }).click();
     await receive.getByLabel("Supplier advice note").fill(`ZZ-ADV-${code}`);
-    await receive.getByRole("button", { name: "Book receipt" }).click();
-    await expect(receive).toBeHidden();
+    await closeWith(receive, "Book receipt");
     await expect(page.getByText(/Goods received · GRN \d+/)).toBeVisible();
   });
 
@@ -382,8 +375,7 @@ test("takes a new job from quote to issued invoice on screen", async ({ page, rp
     );
     // A new item's last booking asks for the last-off check; a reason stands in for it here.
     await stock.getByRole("textbox", { name: "Reason" }).fill("ZZ checked by the supervisor");
-    await stock.getByRole("button", { name: "Book to stock" }).click();
-    await expect(stock).toBeHidden();
+    await closeWith(stock, "Book to stock");
     await expect(waiting).toBeHidden();
   });
 
@@ -400,8 +392,7 @@ test("takes a new job from quote to issued invoice on screen", async ({ page, rp
     const dialog = page.getByRole("dialog", { name: "Create BOL" });
     await expect(dialog.getByRole("spinbutton", { name: /Quantity to ship/ })).toHaveValue("1000");
     await dialog.getByRole("textbox", { name: "Carrier", exact: true }).fill("ZZ Haulage");
-    await dialog.getByRole("button", { name: "Ship and invoice" }).click();
-    await expect(dialog).toBeHidden();
+    await closeWith(dialog, "Ship and invoice");
     const created = page.getByText(/^BOL \d+ created$/);
     await expect(created).toBeVisible();
     despatchNo = Number(/\d+/.exec((await created.textContent()) ?? "")?.[0]);
@@ -449,8 +440,7 @@ test("takes a new job from quote to issued invoice on screen", async ({ page, rp
     const bar = page.getByRole("toolbar", { name: "Selected invoices" });
     await bar.getByRole("button", { name: /Issue/ }).click();
     const confirm = page.getByRole("dialog");
-    await confirm.getByRole("button", { name: "Issue" }).click();
-    await expect(confirm).toBeHidden();
+    await closeWith(confirm, "Issue");
     await expect(row).toContainText("Issued");
   });
 });

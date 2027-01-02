@@ -10,6 +10,7 @@ import {
   priceRow,
   testCode,
 } from "./quotes-helpers.ts";
+import { closeWith, priceAndApprove } from "./records.ts";
 
 test.describe.configure({ timeout: 120_000 });
 
@@ -170,11 +171,7 @@ test("a price cut on an order gives its reason, and waits for approval under the
   await rpc.createCustomer({ code, name: `ZZ Cuts ${code}`, taxCode: tax.code });
   const { specNo } = await rpc.createSpec({ customerCode: code, description: "ZZ cut carton" });
   // Costs $1.00 and sells at $2.00.
-  await rpc.setSpecQtyBreaks({
-    specNo,
-    breaks: [{ quantity: 500, totalCostPer1000: 1000, priceEach: 2 }],
-  });
-  await rpc.setSpecStatus({ specNo, status: "approved" });
+  await priceAndApprove(rpc, specNo, [{ quantity: 500, totalCostPer1000: 1000, priceEach: 2 }]);
 
   const rep = await pageAs(browser, ["sales"]);
   try {
@@ -215,8 +212,7 @@ test("a price cut on an order gives its reason, and waits for approval under the
     await amend.getByRole("radio", { name: "Another price" }).check();
     await amend.getByLabel("New price").fill("1.1");
     await amend.getByLabel(/^Why the price is below/).fill("ZZ one-off clearance");
-    await amend.getByRole("button", { name: "Save amendment" }).click();
-    await expect(amend).toBeHidden();
+    await closeWith(amend, "Save amendment");
     const waiting = rep.getByTestId("price-change-notice");
     await expect(waiting).toContainText("Line 1: price cut awaiting approval");
     await expect(waiting.getByRole("button")).toHaveCount(0);

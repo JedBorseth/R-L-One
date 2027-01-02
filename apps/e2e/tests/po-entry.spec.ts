@@ -1,7 +1,7 @@
 import type { Page } from "@playwright/test";
-import { businessDaysFromToday } from "./dates.ts";
 import { expect, test } from "./fixtures.ts";
 import { downloadPdf } from "./pdf-text.ts";
+import { addCode, closeWith, orderItem, priceAndApprove } from "./records.ts";
 import { testCode } from "./test-codes.ts";
 
 /** Opens "New PO" on the purchase orders page and raises the header. */
@@ -61,8 +61,7 @@ test("raises a sundry PO on screen, codes its lines and prices them locally", as
   await price.fill("4");
   await expect(inCad).toHaveValue("5.00");
   await dialog.getByLabel("Department").fill("PROD");
-  await dialog.getByRole("button", { name: "Add line" }).click();
-  await expect(dialog).toBeHidden();
+  await closeWith(dialog, "Add line");
   // Wide enough for every column of the PO's lines: a narrower screen leaves some out.
   await page.setViewportSize({ width: 2200, height: 900 });
   // Not its row in the supplier follow-ups, there once it is completed short.
@@ -78,8 +77,7 @@ test("raises a sundry PO on screen, codes its lines and prices them locally", as
   dialog = page.getByRole("dialog", { name: "Edit line 1" });
   await dialog.getByLabel("Quantity").fill("1,200");
   await dialog.getByLabel("Cost centre").fill("CC9");
-  await dialog.getByRole("button", { name: "Save" }).click();
-  await expect(dialog).toBeHidden();
+  await closeWith(dialog, "Save");
   await expect(row).toContainText("/ 1,200");
   await expect(row).toContainText("PROD / CC9 / 5100-ZZ");
   await expect(row).toContainText("$6,000.00 CAD");
@@ -103,14 +101,8 @@ test("ties a sundry PO to the sales order it is bought for", async ({ page, rpc 
     boughtIn: true,
     boughtInType: "receive_to_stock",
   });
-  await rpc.setSpecQtyBreaks({ specNo: spec.specNo, breaks: [{ quantity: 100, priceEach: 2 }] });
-  await rpc.setSpecStatus({ specNo: spec.specNo, status: "approved" });
-  const { order } = await rpc.createOrderFromSpec({
-    specNo: spec.specNo,
-    quantity: 100,
-    price: 2,
-    dueOn: businessDaysFromToday(15),
-  });
+  await priceAndApprove(rpc, spec.specNo, [{ quantity: 100, priceEach: 2 }]);
+  const { order } = await orderItem(rpc, spec.specNo, 100, { price: 2, dueIn: 15 });
   const supplier = testCode("S");
   const name = `ZZ Packing Supplies ${supplier}`;
   await rpc.createSupplier({ code: supplier, name });
@@ -127,8 +119,7 @@ test("ties a sundry PO to the sales order it is bought for", async ({ page, rpc 
   await line.getByLabel("Description").fill("ZZ corner protectors");
   await line.getByLabel("Quantity").fill("20");
   await line.getByLabel(/^Price/).fill("1.5");
-  await line.getByRole("button", { name: "Add line" }).click();
-  await expect(line).toBeHidden();
+  await closeWith(line, "Add line");
 
   // The order lists what was bought for it.
   await page.goto(`/orders/${order.orderNo}`);
@@ -145,8 +136,7 @@ test("ties a sundry PO to the sales order it is bought for", async ({ page, rpc 
   await edit.getByRole("button", { name: "Save" }).click();
   await expect(edit.getByRole("alert")).toContainText("999999999 was not found");
   await edit.getByLabel("Sales order").fill("");
-  await edit.getByRole("button", { name: "Save" }).click();
-  await expect(edit).toBeHidden();
+  await closeWith(edit, "Save");
   await expect(page.getByText("Sales order", { exact: true })).toHaveCount(0);
   await expect(orderLink).toHaveCount(0);
 });
@@ -161,16 +151,13 @@ test("puts standard notes on a new PO and an existing one, and prints them", asy
   await rpc.createSupplier({ code: supplier, name });
   const pallets = testCode("A");
   const partials = testCode("B");
-  await rpc.upsertReferenceCode({
-    kind: "standard_po_note",
-    code: pallets,
-    description: "ZZ deliver on 48 x 40 pallets\nZZ call before delivery",
-  });
-  await rpc.upsertReferenceCode({
-    kind: "standard_po_note",
-    code: partials,
-    description: "ZZ no partial shipments",
-  });
+  await addCode(
+    rpc,
+    "standard_po_note",
+    pallets,
+    "ZZ deliver on 48 x 40 pallets\nZZ call before delivery",
+  );
+  await addCode(rpc, "standard_po_note", partials, "ZZ no partial shipments");
   try {
     await page.goto("/purchasing");
     await expect(page.getByPlaceholder("Search PO, supplier, job, grade, size…")).toBeVisible();
@@ -197,8 +184,7 @@ test("puts standard notes on a new PO and an existing one, and prints them", asy
     await expect(edit.getByLabel("Notes")).toHaveValue(
       /ZZ call before delivery\nZZ no partial shipments$/,
     );
-    await edit.getByRole("button", { name: "Save" }).click();
-    await expect(edit).toBeHidden();
+    await closeWith(edit, "Save");
 
     // The PO keeps the text, and prints it.
     await page.goto(`/purchasing/${poNo}/print`);
@@ -229,15 +215,9 @@ test("prices a bought-in product for a supplier and orders it on a stocked-produ
     boughtIn: true,
     boughtInType: "receive_to_stock",
   });
-  await rpc.setSpecQtyBreaks({ specNo: spec.specNo, breaks: [{ quantity: 100, priceEach: 2 }] });
-  await rpc.setSpecStatus({ specNo: spec.specNo, status: "approved" });
+  await priceAndApprove(rpc, spec.specNo, [{ quantity: 100, priceEach: 2 }]);
   // The finished part is made with the spec's first order.
-  await rpc.createOrderFromSpec({
-    specNo: spec.specNo,
-    quantity: 100,
-    price: 2,
-    dueOn: businessDaysFromToday(15),
-  });
+  await orderItem(rpc, spec.specNo, 100, { price: 2, dueIn: 15 });
   const partNo = spec.specNo;
 
   const supplier = testCode("S");
@@ -254,8 +234,7 @@ test("prices a bought-in product for a supplier and orders it on a stocked-produ
   await dialog.getByLabel(/^Price/).fill("0.85");
   await dialog.getByLabel("Pack size").fill("25");
   await dialog.getByLabel("Supplier ref").fill("ZZ-TRAY-1");
-  await dialog.getByRole("button", { name: "Save price" }).click();
-  await expect(dialog).toBeHidden();
+  await closeWith(dialog, "Save price");
   await expect(page.getByRole("cell", { name: "ZZ-TRAY-1", exact: true })).toBeVisible();
 
   await raisePo(page, { type: /^Stocked products/, supplierName: name });
@@ -268,8 +247,7 @@ test("prices a bought-in product for a supplier and orders it on a stocked-produ
   await expect(dialog.getByLabel("Pack size")).toHaveValue("25");
   await expect(dialog.getByLabel("Supplier ref")).toHaveValue("ZZ-TRAY-1");
   await dialog.getByLabel("Quantity").fill("1000");
-  await dialog.getByRole("button", { name: "Add line" }).click();
-  await expect(dialog).toBeHidden();
+  await closeWith(dialog, "Add line");
   // Wide enough for every column of the PO's lines: a narrower screen leaves some out.
   await page.setViewportSize({ width: 2200, height: 900 });
   const row = page.getByRole("row").filter({ hasText: partNo });

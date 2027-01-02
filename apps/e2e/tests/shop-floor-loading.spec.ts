@@ -3,6 +3,7 @@ import { businessDaysFromToday } from "./dates.ts";
 import { expect, test } from "./fixtures.ts";
 import { downloadPdf, pdfSaying, squashed } from "./pdf-text.ts";
 import { newJob, printCount, stubPrint, testCode } from "./print-helpers.ts";
+import { addCode } from "./records.ts";
 
 // The job screen loads several RPCs; a cold dev server can take a while.
 test.describe.configure({ timeout: 120_000 });
@@ -125,17 +126,9 @@ test("issues board against what the job needs, on a chosen date, and books palle
     numberOutDeckle: 2,
   });
   const location = `ZZL${code.slice(-3)}`;
-  await rpc.upsertReferenceCode({
-    kind: "location",
-    code: location,
-    description: `ZZ Bay ${code}`,
-  });
+  await addCode(rpc, "location", location, `ZZ Bay ${code}`);
   const operator = `ZZOP${code.slice(-4)}`;
-  await rpc.upsertReferenceCode({
-    kind: "operator",
-    code: operator,
-    description: `ZZ Operator ${code}`,
-  });
+  await addCode(rpc, "operator", operator, `ZZ Operator ${code}`);
 
   await openJob(page, woNo);
   // 1,000 boxes two up: 500 sheets, no overs; stock board is issued with 5% more.

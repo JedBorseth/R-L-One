@@ -2,6 +2,7 @@ import type { Page } from "@playwright/test";
 import { businessToday } from "./dates.ts";
 import { expect, rpcOf, test } from "./fixtures.ts";
 import { newJob, testCode } from "./print-helpers.ts";
+import { closeWith } from "./records.ts";
 import { restFollows } from "./shipping-helpers.ts";
 
 test.use({ viewport: { width: 1600, height: 1000 } });
@@ -50,8 +51,7 @@ test("ships part of a trip's planned line from the trips day page, onto the trip
     const dialog = page.getByRole("dialog", { name: "Create BOL" });
     await dialog.getByRole("spinbutton", { name: `Quantity to ship for line ${ref}` }).fill("400");
     await restFollows(dialog, ref);
-    await dialog.getByRole("button", { name: "Ship and invoice" }).click();
-    await expect(dialog).toBeHidden();
+    await closeWith(dialog, "Ship and invoice");
 
     // Its BOL opens over the day, which stays where it was.
     const sheet = page.getByRole("dialog", { name: /^BOL \d+$/ });
@@ -98,8 +98,7 @@ test("warns before Truck has left while a trip has no stops or lines not shipped
     await expect(row).toContainText(code);
     await expect(row).toContainText("1,000");
     await expect(warning.getByRole("button", { name: "Truck has left anyway" })).toHaveCount(0);
-    await warning.getByRole("button", { name: "Go back" }).click();
-    await expect(warning).toBeHidden();
+    await closeWith(warning, "Go back");
     await expect(trip).toContainText("Planned");
 
     // Ship part of it from the warning: the BOL becomes the trip's stop.
@@ -109,8 +108,7 @@ test("warns before Truck has left while a trip has no stops or lines not shipped
     const dialog = page.getByRole("dialog", { name: "Create BOL" });
     await dialog.getByRole("spinbutton", { name: `Quantity to ship for line ${ref}` }).fill("400");
     await restFollows(dialog, ref);
-    await dialog.getByRole("button", { name: "Ship and invoice" }).click();
-    await expect(dialog).toBeHidden();
+    await closeWith(dialog, "Ship and invoice");
     await expect(page.getByRole("dialog", { name: /^BOL \d+$/ })).toBeVisible();
     await page.keyboard.press("Escape");
     await expect(trip.getByText("Shipped", { exact: true })).toBeVisible();
@@ -119,8 +117,7 @@ test("warns before Truck has left while a trip has no stops or lines not shipped
     await trip.getByRole("button", { name: "Truck has left" }).click();
     const rest = page.getByRole("alertdialog", { name: `RT-${tripNo} has lines not shipped` });
     await expect(rest.getByRole("row").filter({ hasText: ref })).toContainText("600");
-    await rest.getByRole("button", { name: "Truck has left anyway" }).click();
-    await expect(rest).toBeHidden();
+    await closeWith(rest, "Truck has left anyway");
     await expect(trip).toContainText("Out");
     await expect(trip.getByRole("button", { name: "Truck is back" })).toBeVisible();
   } finally {
@@ -138,8 +135,7 @@ test("ships from the delivery schedule table, prints the BOL and comes back", as
   await expect(
     dialog.getByRole("spinbutton", { name: `Quantity to ship for line ${ref}` }),
   ).toHaveValue("1000");
-  await dialog.getByRole("button", { name: "Ship and invoice" }).click();
-  await expect(dialog).toBeHidden();
+  await closeWith(dialog, "Ship and invoice");
 
   // Shipped in full, the line leaves the schedule; its BOL stays open over it.
   const sheet = page.getByRole("dialog", { name: /^BOL \d+$/ });
@@ -171,8 +167,7 @@ test("confirms a delivery board card's printed BOL from its Ship button", async 
 
   // On a printed BOL, Ship confirms that draft with what was loaded.
   const confirm = page.getByRole("dialog", { name: `Confirm D${draft.draftNo}` });
-  await confirm.getByRole("button", { name: "Ship and invoice" }).click();
-  await expect(confirm).toBeHidden();
+  await closeWith(confirm, "Ship and invoice");
   await expect(page.getByRole("dialog", { name: /^BOL \d+$/ })).toBeVisible();
   await expect(page).toHaveURL(/\/trips\/schedule\?view=board/);
   await expect(card).toHaveCount(0);

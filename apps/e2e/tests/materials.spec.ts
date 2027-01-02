@@ -1,6 +1,7 @@
 import type { Page } from "@playwright/test";
 import { expect, type Rpc, test } from "./fixtures.ts";
 import { testCode } from "./quotes-helpers.ts";
+import { closeWith } from "./records.ts";
 
 /**
  * The board grades screen and the supplier record's board prices: adding and changing grades
@@ -48,8 +49,7 @@ test("adds a board grade and edits it", async ({ page, rpc }) => {
   await create.getByLabel("Grade", { exact: true }).fill(grade);
   await create.getByLabel("Description").fill("ZZ e2e kraft");
   await create.getByLabel("Weight (lbs per 1000 ft²)").fill("95");
-  await create.getByRole("button", { name: "Add grade" }).click();
-  await expect(create).toBeHidden();
+  await closeWith(create, "Add grade");
 
   await page.getByLabel("Search").fill(grade);
   const row = page.getByRole("row").filter({ hasText: grade });
@@ -62,8 +62,7 @@ test("adds a board grade and edits it", async ({ page, rpc }) => {
   const edit = page.getByRole("dialog", { name: `Edit ${grade}` });
   await expect(edit.getByLabel("Grade", { exact: true })).toHaveValue(grade);
   await edit.getByLabel("Description").fill("ZZ e2e white top");
-  await edit.getByRole("button", { name: "Save grade" }).click();
-  await expect(edit).toBeHidden();
+  await closeWith(edit, "Save grade");
   await expect(row).toContainText("ZZ e2e white top");
 });
 
@@ -91,8 +90,7 @@ test("adds a supplier's price bands for a grade and changes them", async ({ page
   await add.getByLabel("Band 1 price per 1000 ft²").fill("650");
   await add.getByRole("button", { name: "Add band" }).click();
   await add.getByLabel("Band 2 price per 1000 ft²").fill("600");
-  await add.getByRole("button", { name: "Save prices" }).click();
-  await expect(add).toBeHidden();
+  await closeWith(add, "Save prices");
 
   const row = page.getByRole("row").filter({ hasText: supplier });
   await expect(row).toContainText("ZZ-REF-1");
@@ -108,8 +106,7 @@ test("adds a supplier's price bands for a grade and changes them", async ({ page
   await expect(edit.getByRole("alert")).toContainText("Band 2 must go above 4,999 ft²");
   await edit.getByLabel("Band 2 up to ft²").fill("");
   await edit.getByLabel("Band 2 price per 1000 ft²").fill("590");
-  await edit.getByRole("button", { name: "Save prices" }).click();
-  await expect(edit).toBeHidden();
+  await closeWith(edit, "Save prices");
   await expect(row).toContainText("5,000–9,999,999 ft²: $590.00");
 });
 
@@ -138,8 +135,7 @@ test("sets who a grade is bought from first, changes it and takes it off", async
   await add.getByRole("button", { name: "Save" }).click();
   await expect(add.getByRole("alert")).toContainText("The smallest width is more than the largest");
   await add.getByLabel("Width from (in)").fill("20 1/2");
-  await add.getByRole("button", { name: "Save" }).click();
-  await expect(add).toBeHidden();
+  await closeWith(add, "Save");
 
   const edit = page.getByRole("button", { name: `Edit the preferred supplier for ${grade}` });
   const row = page.getByRole("row").filter({ has: edit });
@@ -152,8 +148,7 @@ test("sets who a grade is bought from first, changes it and takes it off", async
   await page.getByRole("option", { name: second }).click();
   await change.getByLabel("Width from (in)").fill("");
   await change.getByLabel("Width to (in)").fill("");
-  await change.getByRole("button", { name: "Save" }).click();
-  await expect(change).toBeHidden();
+  await closeWith(change, "Save");
   await expect(row).toContainText(`ZZ Board Mill ${second}`);
   await expect(row).toContainText("Every size");
 
@@ -178,8 +173,7 @@ test("adds and edits a grade price from the supplier record", async ({ page, rpc
   await page.getByRole("option", { name: `${grade} · ZZ e2e board` }).click();
   // The last band left open goes on to any area.
   await add.getByLabel("Band 1 price per 1000 ft²").fill("700");
-  await add.getByRole("button", { name: "Save prices" }).click();
-  await expect(add).toBeHidden();
+  await closeWith(add, "Save prices");
 
   const row = page.getByRole("row").filter({ hasText: grade });
   // Each area band is a column.
@@ -190,8 +184,7 @@ test("adds and edits a grade price from the supplier record", async ({ page, rpc
   const edit = page.getByRole("dialog", { name: `${grade} from ${supplier}` });
   await edit.getByLabel("Transport cost").fill("12.5");
   await edit.getByLabel("Active").click();
-  await edit.getByRole("button", { name: "Save prices" }).click();
-  await expect(edit).toBeHidden();
+  await closeWith(edit, "Save prices");
   await expect(row).toContainText("12.50");
   await expect(row).toContainText("Inactive");
 });
@@ -216,23 +209,20 @@ test("sets a grade's board type and a supplier's contract prices, then deletes t
   const edit = page.getByRole("dialog", { name: `Edit ${grade}` });
   await edit.getByLabel("Board type").click();
   await page.getByRole("option", { name: "Double wall" }).click();
-  await edit.getByRole("button", { name: "Save grade" }).click();
-  await expect(edit).toBeHidden();
+  await closeWith(edit, "Save grade");
   await expect(gradeRow).toContainText("Double wall");
 
   const priceRow = page.getByRole("row").filter({ hasText: supplier });
   await priceRow.getByRole("button", { name: "Edit" }).click();
   const price = page.getByRole("dialog", { name: `${grade} from ${supplier}` });
   await price.getByLabel("Contract prices", { exact: true }).click();
-  await price.getByRole("button", { name: "Save prices" }).click();
-  await expect(price).toBeHidden();
+  await closeWith(price, "Save prices");
   await expect(priceRow).toContainText("Contract prices");
 
   await priceRow.getByRole("button", { name: "Edit" }).click();
   await price.getByRole("button", { name: "Delete" }).click();
   const confirm = page.getByRole("alertdialog", { name: `Delete ${grade} from ${supplier}?` });
-  await confirm.getByRole("button", { name: "Delete price" }).click();
-  await expect(confirm).toBeHidden();
+  await closeWith(confirm, "Delete price");
   await expect(price).toBeHidden();
   await expect(priceRow).toHaveCount(0);
 });
@@ -250,8 +240,7 @@ test("adds standard grades with their ECT and burst tests in a flute", async ({ 
     await expect(dialog).toContainText(`Double wall grades in ${flute} flute`);
     await dialog.getByRole("checkbox", { name: "51 ECT" }).check();
     await dialog.getByRole("checkbox", { name: "275# test" }).check();
-    await dialog.getByRole("button", { name: "Add grades" }).click();
-    await expect(dialog).toBeHidden();
+    await closeWith(dialog, "Add grades");
 
     const added = await rpc.listMaterials({ fluteCode: flute });
     for (const m of added) gradesToRetire.push(m.id);
@@ -270,8 +259,7 @@ test("adds standard grades with their ECT and burst tests in a flute", async ({ 
     const edit = page.getByRole("dialog", { name: `Edit ECT 51 ${flute}` });
     await expect(edit.getByLabel("ECT (lb/in)")).toHaveValue("51");
     await edit.getByLabel("ECT (lb/in)").fill("48");
-    await edit.getByRole("button", { name: "Save grade" }).click();
-    await expect(edit).toBeHidden();
+    await closeWith(edit, "Save grade");
     await expect(ect).toContainText("48 ECT");
   } finally {
     await rpc.upsertFlute({ code: flute, active: false });

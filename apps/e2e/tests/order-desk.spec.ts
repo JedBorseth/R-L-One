@@ -3,6 +3,7 @@ import { businessDaysFromToday } from "./dates.ts";
 import { expect, type Rpc, test } from "./fixtures.ts";
 import { testCode } from "./print-helpers.ts";
 import { newTaxCode } from "./quotes-helpers.ts";
+import { closeWith, priceAndApprove } from "./records.ts";
 
 /**
  * The order desk's checks: a PO entered twice, a required PO that never came, prices typed by
@@ -17,11 +18,7 @@ async function newItem(rpc: Rpc, customer: Record<string, unknown> = {}) {
   const tax = await newTaxCode(rpc);
   await rpc.createCustomer({ code, name, taxCode: tax.code, ...customer });
   const { specNo } = await rpc.createSpec({ customerCode: code, description: "ZZ desk carton" });
-  await rpc.setSpecQtyBreaks({
-    specNo,
-    breaks: [{ quantity: 1000, priceEach: 1.5 }],
-  });
-  await rpc.setSpecStatus({ specNo, status: "approved" });
+  await priceAndApprove(rpc, specNo, [{ quantity: 1000, priceEach: 1.5 }]);
   return { code, name, specNo };
 }
 
@@ -86,8 +83,7 @@ test("sales find a typed price in the order book and re-price the line from file
     await page.getByRole("menuitem", { name: "Amend quantity, date or price…" }).click();
     const dialog = page.getByRole("dialog", { name: "Amend line 1" });
     await dialog.getByRole("radio", { name: /Re-price to \$1\.500 ea/ }).check();
-    await dialog.getByRole("button", { name: "Save amendment" }).click();
-    await expect(dialog).toBeHidden();
+    await closeWith(dialog, "Save amendment");
     await expect(page.getByRole("row").filter({ hasText: "ZZ desk carton" })).toContainText(
       "$1,500.00",
     );
@@ -151,8 +147,7 @@ test("an invoice waits for its order's price hold and the PO its customer requir
   await expect(
     edit.getByRole("checkbox", { name: `Also put it on invoice ${invoiceNo}` }),
   ).toBeChecked();
-  await edit.getByRole("button", { name: "Save PO" }).click();
-  await expect(edit).toBeHidden();
+  await closeWith(edit, "Save PO");
 
   await page.goto(`/invoices?invoice=${invoiceNo}`);
   await issue.click();

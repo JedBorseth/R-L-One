@@ -13,6 +13,7 @@ import {
   pricePanel,
   testCode,
 } from "./quotes-helpers.ts";
+import { addCode, closeWith, priceAndApprove } from "./records.ts";
 
 /**
  * Converting a quote into a job that can be bought for and made (docs/quote-to-invoice-gaps.md
@@ -230,8 +231,7 @@ test("outside work on a quote is the job's first step, ordered at the quote's pr
   await expect(raise.getByRole("spinbutton", { name: "Shipping" })).toHaveValue("150");
   const backOn = businessDaysFromToday(15);
   await raise.getByLabel("Due back").fill(backOn);
-  await raise.getByRole("button", { name: "Raise purchase order" }).click();
-  await expect(raise).toBeHidden();
+  await closeWith(raise, "Raise purchase order");
   await expect(step).toContainText("On order");
   const listed = await rpc.listOutwork({ woNo });
   const po = await rpc.getPurchaseOrder({ poNo: listed.find((o) => o.poNo !== null)?.poNo });
@@ -290,11 +290,9 @@ test("a kitted quote converts to a kit of the components the dialog names (1.4)"
     customerCode: customer.code,
     description: "ZZ kit insert",
   });
-  await rpc.setSpecQtyBreaks({
-    specNo: componentNo,
-    breaks: [{ quantity: 1000, totalCostPer1000: 400, priceEach: 0.6 }],
-  });
-  await rpc.setSpecStatus({ specNo: componentNo, status: "approved" });
+  await priceAndApprove(rpc, componentNo, [
+    { quantity: 1000, totalCostPer1000: 400, priceEach: 0.6 },
+  ]);
   const quote = await newQuote(rpc, {
     quoteType: "kitting",
     customerCode: customer.code,
@@ -761,12 +759,7 @@ test("a custom quote's print, pallet and tooling go on its item, and its job to 
   const { grade, book } = await boardOnFile(rpc);
   const customer = await newCustomer(rpc);
   const palletType = testCode(8);
-  await rpc.upsertReferenceCode({
-    kind: "pallet_type",
-    code: palletType,
-    description: `ZZ pallet ${palletType}`,
-    attributes: {},
-  });
+  await addCode(rpc, "pallet_type", palletType, `ZZ pallet ${palletType}`, {});
   const quote = await newQuote(rpc, {
     quoteType: "custom",
     customerCode: customer.code,

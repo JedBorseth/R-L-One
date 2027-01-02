@@ -1,5 +1,6 @@
 import { expect, type Rpc, test } from "./fixtures.ts";
 import { testCode } from "./quotes-helpers.ts";
+import { closeWith } from "./records.ts";
 
 /**
  * Board stock's stock sheet re-order (Trello card 66): the quantity typed as sheets or MSF, the
@@ -66,8 +67,7 @@ test("orders a stock sheet by MSF or sheets, with its price and a standard order
   await expect(stdPrice).toContainText("$451.60");
   await dialog.getByLabel("Supplier", { exact: true }).click();
   await page.getByRole("option", { name: mill.name, exact: true }).click();
-  await dialog.getByRole("button", { name: "Save" }).click();
-  await expect(dialog).toBeHidden();
+  await closeWith(dialog, "Save");
   await expect(standard).toContainText("187 sh · 5.02 MSF");
   // Its value and supplier have a column each on a wide screen, and the tooltip on any.
   await expect(standard).toHaveAttribute("title", `$451.60 · ${mill.name}`);

@@ -4,31 +4,20 @@ import { drop } from "./drag.ts";
 import { expect, type Rpc, test } from "./fixtures.ts";
 import { downloadPdf } from "./pdf-text.ts";
 import { createTestMachine } from "./print-helpers.ts";
-import { testCode } from "./test-codes.ts";
+import { CARTON, customerNamed, orderItem, priceAndApprove } from "./records.ts";
 
 test.use({ viewport: { width: 1800, height: 1100 } });
 
 /** A ZZ customer's job with one step on `machineCode`, unplanned (in the drawer). */
 async function newJob(rpc: Rpc, machineCode: string) {
-  const code = testCode();
-  await rpc.createCustomer({ code, name: `ZZ Lanes ${code}` });
+  const code = await customerNamed(rpc, "ZZ Lanes");
   const spec = await rpc.createSpec({
     customerCode: code,
     description: "ZZ lanes carton",
-    length16ths: 293,
-    width16ths: 200,
-    depth16ths: 168,
+    ...CARTON,
   });
-  await rpc.setSpecQtyBreaks({ specNo: spec.specNo, breaks: [{ quantity: 100, priceEach: 1.5 }] });
-  await rpc.setSpecStatus({ specNo: spec.specNo, status: "approved" });
-  const created = await rpc.createOrderFromSpec({
-    specNo: spec.specNo,
-    quantity: 1000,
-    price: 1.5,
-    dueOn: businessDaysFromToday(20),
-  });
-  const woNo = created.line.worksOrderNo;
-  if (woNo === null) throw new Error("the order line raised no works order");
+  await priceAndApprove(rpc, spec.specNo, [{ quantity: 100, priceEach: 1.5 }]);
+  const { woNo } = await orderItem(rpc, spec.specNo, 1000, { price: 1.5, dueIn: 20 });
   await rpc.addJobOperation({ woNo, seq: 10, machineCode });
   return woNo;
 }

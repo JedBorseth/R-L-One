@@ -1,7 +1,13 @@
-import { businessDaysFromToday } from "./dates.ts";
 import { expect, type Rpc, test } from "./fixtures.ts";
 import { downloadPdf, squashed } from "./pdf-text.ts";
-import { testCode } from "./test-codes.ts";
+import {
+  addCode,
+  CARTON,
+  closeWith,
+  customerNamed,
+  orderItem,
+  priceAndApprove,
+} from "./records.ts";
 
 /** A made-up stock sheet with 500 on a pallet. */
 async function stockSheet(rpc: Rpc, code: string) {
@@ -32,16 +38,12 @@ async function componentSpec(
   const spec = await rpc.createSpec({
     customerCode: code,
     description,
-    length16ths: 293,
-    width16ths: 200,
-    depth16ths: 168,
+    ...CARTON,
     ...(stockBoardPartId === undefined ? {} : { stockBoardPartId }),
   });
-  await rpc.setSpecQtyBreaks({
-    specNo: spec.specNo,
-    breaks: [{ quantity: 500, totalCostPer1000: 1200, priceEach: 2 }],
-  });
-  await rpc.setSpecStatus({ specNo: spec.specNo, status: "approved" });
+  await priceAndApprove(rpc, spec.specNo, [
+    { quantity: 500, totalCostPer1000: 1200, priceEach: 2 },
+  ]);
   return spec.specNo;
 }
 
@@ -51,8 +53,7 @@ async function componentSpec(
  * made from a stock sheet; the pad needs no board.
  */
 async function newKit(rpc: Rpc) {
-  const code = testCode();
-  await rpc.createCustomer({ code, name: `ZZ Kits ${code}` });
+  const code = await customerNamed(rpc, "ZZ Kits");
   const board = await stockSheet(rpc, code);
   const box = await componentSpec(rpc, code, "ZZ kit box", board.partId);
   const pad = await componentSpec(rpc, code, "ZZ kit pad");
@@ -73,11 +74,7 @@ async function newKit(rpc: Rpc) {
   });
   await rpc.setSpecQtyBreaks({ specNo: kit.specNo, breaks: [{ quantity: 100, priceEach: 9 }] });
   const crewLead = `ZZ Crew lead ${code}`;
-  await rpc.upsertReferenceCode({
-    kind: "operator",
-    code: `ZZCL${code.slice(-4)}`,
-    description: crewLead,
-  });
+  await addCode(rpc, "operator", `ZZCL${code.slice(-4)}`, crewLead);
   return { code, box, pad, kit: kit.specNo, boardPalletId: board.palletId, crewLead };
 }
 
@@ -98,8 +95,7 @@ test("enters a kit's components on its item, orders it, and assembles it", async
   await dialog.getByRole("button", { name: "Add component" }).click();
   await dialog.getByRole("textbox", { name: "Component 2 item" }).fill(String(pad));
   await dialog.getByRole("spinbutton", { name: "Component 2 per kit" }).fill("2");
-  await dialog.getByRole("button", { name: "Save components" }).click();
-  await expect(dialog).toBeHidden();
+  await closeWith(dialog, "Save components");
   const components = panel.getByRole("group", { name: "Components", exact: true });
   await expect(components.getByRole("row").filter({ hasText: String(box) })).toBeVisible();
   await expect(components.getByRole("row").filter({ hasText: String(pad) })).toContainText("2");
@@ -113,12 +109,7 @@ test("enters a kit's components on its item, orders it, and assembles it", async
 
   // Ordering the kit raises the kit job and a job for each component.
   await rpc.setSpecStatus({ specNo: kit, status: "approved" });
-  const created = await rpc.createOrderFromSpec({
-    specNo: kit,
-    quantity: 100,
-    price: 9,
-    dueOn: businessDaysFromToday(10),
-  });
+  const created = await orderItem(rpc, kit, 100, { price: 9, dueIn: 10 });
   const kitWoNo = created.line.worksOrderNo!;
   const progress = await rpc.getKitProgress({ woNo: kitWoNo });
   const [boxJob, padJob] = progress!.components.map((c) => c.jobs[0]!.woNo);
@@ -211,20 +202,13 @@ test("buys a kit's bought-in part on a purchase order the buyer confirms", async
   await dialog.getByRole("spinbutton", { name: "Component 2 cost each" }).fill("0.25");
   await dialog.getByRole("combobox", { name: "Component 2 supplier" }).click();
   await page.getByRole("option", { name: supplierName }).click();
-  await dialog.getByRole("button", { name: "Save components" }).click();
-  await expect(dialog).toBeHidden();
+  await closeWith(dialog, "Save components");
   const foam = panel.getByRole("group", { name: "Components", exact: true }).getByRole("row");
   await expect(foam.filter({ hasText: partNo })).toContainText("Bought in");
   await expect(foam.filter({ hasText: partNo })).toContainText("$0.25");
 
   await rpc.setSpecStatus({ specNo: kit, status: "approved" });
-  const created = await rpc.createOrderFromSpec({
-    specNo: kit,
-    quantity: 100,
-    price: 9,
-    dueOn: businessDaysFromToday(10),
-    useComponentStock: false,
-  });
+  const created = await orderItem(rpc, kit, 100, { price: 9, useComponentStock: false, dueIn: 10 });
   const kitWoNo = created.line.worksOrderNo!;
 
   // Its shortfall is proposed to the buyer, who confirms the PO.
@@ -277,13 +261,7 @@ test("proposes a kit's bought-in part on its minimum order, overs and set-up", a
     ],
   });
   await rpc.setSpecStatus({ specNo: kit, status: "approved" });
-  const created = await rpc.createOrderFromSpec({
-    specNo: kit,
-    quantity: 100,
-    price: 9,
-    dueOn: businessDaysFromToday(10),
-    useComponentStock: false,
-  });
+  const created = await orderItem(rpc, kit, 100, { price: 9, useComponentStock: false, dueIn: 10 });
   const what = `${partNo} on job ${created.line.worksOrderNo}`;
 
   // Wide enough for the buying terms, which a narrower screen leaves out to fit.
@@ -317,12 +295,7 @@ test("amending a kit line changes its components and keeps it on the history", a
     ],
   });
   await rpc.setSpecStatus({ specNo: kit, status: "approved" });
-  const created = await rpc.createOrderFromSpec({
-    specNo: kit,
-    quantity: 100,
-    price: 9,
-    dueOn: businessDaysFromToday(10),
-  });
+  const created = await orderItem(rpc, kit, 100, { price: 9, dueIn: 10 });
 
   // The dialog lists what each component will do.
   await page.goto(`/orders/${created.order.orderNo}`);
@@ -337,8 +310,7 @@ test("amending a kit line changes its components and keeps it on the history", a
   await amend.getByRole("checkbox", { name: "Change the job quantity to 150" }).click();
   await expect(changes).toHaveCount(0);
   await amend.getByRole("checkbox", { name: "Change the job quantity to 150" }).click();
-  await amend.getByRole("button", { name: "Save amendment" }).click();
-  await expect(amend).toBeHidden();
+  await closeWith(amend, "Save amendment");
   const history = page.getByRole("list", { name: "Line changes" });
   await expect(history).toContainText("Qty 100 → 150");
   await expect(history).toContainText(`${partNo}: to order 200 → 300`);

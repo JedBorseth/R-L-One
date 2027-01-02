@@ -1,23 +1,19 @@
 import { expect, type Rpc, test } from "./fixtures.ts";
 import { between, downloadPdf } from "./pdf-text.ts";
 import { testCode } from "./print-helpers.ts";
+import { addCode, closeWith } from "./records.ts";
 import { delivery, testDate } from "./transport-helpers.ts";
 
 /** A ZZ customer in BC on a made-up GST + PST code, with a manual invoice of two lines. */
 async function bcInvoice(rpc: Rpc) {
   const code = testCode();
   const taxCode = `ZZGP${code.slice(-4)}`;
-  await rpc.upsertReferenceCode({
-    kind: "tax_code",
-    code: taxCode,
-    description: "ZZ GST + PST",
-    attributes: {
-      ratePct: 12,
-      components: [
-        { name: "GST", ratePct: 5, registrationNo: "ZZ0000 RT0001" },
-        { name: "PST", ratePct: 7, registrationNo: "ZZ-PST-0001" },
-      ],
-    },
+  await addCode(rpc, "tax_code", taxCode, "ZZ GST + PST", {
+    ratePct: 12,
+    components: [
+      { name: "GST", ratePct: 5, registrationNo: "ZZ0000 RT0001" },
+      { name: "PST", ratePct: 7, registrationNo: "ZZ-PST-0001" },
+    ],
   });
   await rpc.createCustomer({
     code,
@@ -124,12 +120,7 @@ test("holds an invoice for the signed BOL, then prints the two as one PDF", asyn
   test.setTimeout(120_000);
   const { code, despatchNo } = await delivery(rpc, testDate(), { lat: 49.1, lng: -122.3 });
   const taxCode = `ZZX${code.slice(-5)}`;
-  await rpc.upsertReferenceCode({
-    kind: "tax_code",
-    code: taxCode,
-    description: "ZZ no tax",
-    attributes: { ratePct: 0 },
-  });
+  await addCode(rpc, "tax_code", taxCode, "ZZ no tax", { ratePct: 0 });
   await rpc.updateCustomer({ code, taxCode });
   const { invoiceNo } = await rpc.getDespatch({ despatchNo });
 
@@ -137,8 +128,7 @@ test("holds an invoice for the signed BOL, then prints the two as one PDF", asyn
   await page.getByRole("button", { name: "Edit" }).click();
   const sheet = page.getByRole("dialog", { name: /^Edit ZZ Print/ });
   await sheet.getByLabel("Signed BOL required to invoice").check();
-  await sheet.getByRole("button", { name: "Save" }).click();
-  await expect(sheet).toBeHidden();
+  await closeWith(sheet, "Save");
 
   await page.goto(`/invoices/${invoiceNo}`);
   await expect(page.getByText(/wants the signed BOL with the invoice/)).toBeVisible();

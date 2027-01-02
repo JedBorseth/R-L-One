@@ -10,6 +10,7 @@ import {
   pricePanel,
   testCode,
 } from "./quotes-helpers.ts";
+import { closeWith, priceAndApprove } from "./records.ts";
 
 test.setTimeout(90_000);
 
@@ -54,11 +55,7 @@ test("adjusting stock asks about a quantity the stock doesn't explain", async ({
 test("an order asks once about a quantity its item never had", async ({ page, rpc }) => {
   const { code } = await newCustomer(rpc);
   const { specNo } = await rpc.createSpec({ customerCode: code, description: "ZZ slipped carton" });
-  await rpc.setSpecQtyBreaks({
-    specNo,
-    breaks: [{ quantity: 1000, totalCostPer1000: 1000, priceEach: 1.5 }],
-  });
-  await rpc.setSpecStatus({ specNo, status: "approved" });
+  await priceAndApprove(rpc, specNo, [{ quantity: 1000, totalCostPer1000: 1000, priceEach: 1.5 }]);
 
   await page.goto(`/orders/new?customer=${code}&spec=${specNo}`);
   const line = page.getByRole("region", { name: "Line 1", exact: true });
@@ -77,8 +74,7 @@ test("an order asks once about a quantity its item never had", async ({ page, rp
   await expect(question).toContainText("40,000 is 40 times the most ever ordered");
 
   // Going back saves nothing and keeps the form.
-  await question.getByRole("button", { name: "Go back and change it" }).click();
-  await expect(question).toBeHidden();
+  await closeWith(question, "Go back and change it");
   await expect(quantity).toHaveValue("40000");
   const orders = () => rpc.pageSalesOrders({ customerCode: code });
   expect((await orders()).rows).toHaveLength(0);
@@ -176,8 +172,7 @@ test("a board grade changed in another tab shows both values", async ({ page, rp
   const notice = dialog.getByRole("alert").filter({ hasText: "Someone else saved this" });
   await expect(notice).toContainText("Weight: theirs is 140");
   await notice.getByRole("button", { name: "Keep what I typed" }).click();
-  await dialog.getByRole("button", { name: "Save grade" }).click();
-  await expect(dialog).toBeHidden();
+  await closeWith(dialog, "Save grade");
   const now = await rpc.listMaterials({ search: grade });
   expect(now.find((m) => m.id === id)?.lbsPerMsf).toBe(120);
 });

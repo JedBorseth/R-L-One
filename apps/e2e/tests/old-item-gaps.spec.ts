@@ -1,7 +1,7 @@
-import { businessDaysFromToday } from "./dates.ts";
 import { expect, test } from "./fixtures.ts";
 import { downloadPdf, pdfSaying, squashed } from "./pdf-text.ts";
 import { millBoard, testCode } from "./print-helpers.ts";
+import { closeWith, orderItem, priceAndApprove } from "./records.ts";
 
 test("an old partition says it has no pieces, and is completed on its item page", async ({
   page,
@@ -23,11 +23,7 @@ test("an old partition says it has no pieces, and is completed on its item page"
     numberOutChop: 7,
     supplierMaterialId: await millBoard(rpc),
   });
-  await rpc.setSpecQtyBreaks({
-    specNo,
-    breaks: [{ quantity: 100, priceEach: 1.5 }],
-  });
-  await rpc.setSpecStatus({ specNo, status: "approved" });
+  await priceAndApprove(rpc, specNo, [{ quantity: 100, priceEach: 1.5 }]);
 
   await page.goto(`/orders/new?customer=${code}`);
   await page.getByRole("button", { name: "Add line" }).click();
@@ -42,12 +38,7 @@ test("an old partition says it has no pieces, and is completed on its item page"
     new RegExp(`/specs/${specNo}`),
   );
 
-  const { line } = await rpc.createOrderFromSpec({
-    specNo,
-    quantity: 1500,
-    price: 1.5,
-    dueOn: businessDaysFromToday(10),
-  });
+  const { line } = await orderItem(rpc, specNo, 1500, { price: 1.5, dueIn: 10 });
   await page.goto(`/production/${line.worksOrderNo}/print`);
   const before = squashed((await downloadPdf(page)).text);
   expect(before).toContain(squashed("This partition has no pieces on file"));
@@ -64,8 +55,7 @@ test("an old partition says it has no pieces, and is completed on its item page"
   await dialog.getByLabel("Sheet width (in)").fill("40");
   await dialog.getByLabel("Sheet length (in)").fill("24");
   await dialog.getByRole("textbox", { name: /reason/i }).fill("Pieces from the old card");
-  await dialog.getByRole("button", { name: "Save pieces" }).click();
-  await expect(dialog).toBeHidden();
+  await closeWith(dialog, "Save pieces");
   // Two long pieces with 3 slots, three short ones with 2.
   const pieces = page.getByTestId("partition-pieces");
   await expect(pieces.getByRole("row", { name: /Long pieces/ })).toContainText("8 × 12″");

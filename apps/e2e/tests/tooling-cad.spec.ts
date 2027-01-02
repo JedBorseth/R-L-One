@@ -2,6 +2,7 @@ import type { APIRequestContext } from "@playwright/test";
 import { canSeedSql, sql } from "./db.ts";
 import { expect, test } from "./fixtures.ts";
 import { testCode } from "./quotes-helpers.ts";
+import { closeWith } from "./records.ts";
 
 const dxf = (revision: string) =>
   Buffer.from(`0\nSECTION\n999\nZZ die revision ${revision}\n0\nEOF\n`);
@@ -105,8 +106,7 @@ test("the item's approved CAD goes on the die PO, is sent with it and follows th
   const send = page.getByRole("dialog", { name: `Mark PO ${poNo} as sent` });
   await expect(send.getByRole("link", { name: "ZZ die rev B.dxf" })).toBeVisible();
   await expect(send.getByRole("alert").filter({ hasText: "approved CAD" })).toHaveCount(0);
-  await send.getByRole("button", { name: "Mark as sent" }).click();
-  await expect(send).toBeHidden();
+  await closeWith(send, "Mark as sent");
   await expect(page.getByTestId("po-send-files")).toContainText("CAD rev B, line 1");
 
   // A die can't be received without its number, shelf and the CAD check.
@@ -118,8 +118,7 @@ test("the item's approved CAD goes on the die PO, is sent with it and follows th
   await receive.getByLabel("Die number").fill(dieNumber);
   await receive.getByLabel("Shelf location").fill("ZZ Shelf 9");
   await receive.getByRole("button", { name: "Line 1 matches the CAD" }).click();
-  await receive.getByRole("button", { name: "Book receipt" }).click();
-  await expect(receive).toBeHidden();
+  await closeWith(receive, "Book receipt");
 
   // The die record has its shelf, number up and the CAD, without retyping or uploading again.
   await page.goto("/tooling/dies");

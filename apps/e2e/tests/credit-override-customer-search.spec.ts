@@ -1,5 +1,6 @@
 import { expect, test } from "./fixtures.ts";
 import { testCode } from "./print-helpers.ts";
+import { closeWith } from "./records.ts";
 
 test.describe.configure({ timeout: 120_000 });
 
@@ -39,8 +40,7 @@ test("a credit override's customer is found by name, not typed as a code", async
   await expect(customer).toContainText(name);
   await expect(customer).toContainText(code);
 
-  await dialog.getByRole("button", { name: "Add override" }).click();
-  await expect(dialog).toBeHidden();
+  await closeWith(dialog, "Add override");
   const row = page.getByRole("row").filter({ hasText: `ZZ paid ${code}` });
   await expect(row).toContainText(name);
   await expect(row).toContainText("Open");

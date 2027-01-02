@@ -1,6 +1,6 @@
-import { businessDaysFromToday } from "./dates.ts";
 import { expect, type Rpc, test } from "./fixtures.ts";
 import { testCode } from "./quotes-helpers.ts";
+import { CARTON, orderItem, priceAndApprove } from "./records.ts";
 
 // Wide enough for the week and the drawer side by side.
 test.use({ viewport: { width: 1800, height: 1000 } });
@@ -29,22 +29,12 @@ async function newJob(rpc: Rpc, machineCode: string) {
   const spec = await rpc.createSpec({
     customerCode: code,
     description: "ZZ suggested carton",
-    length16ths: 293,
-    width16ths: 200,
-    depth16ths: 168,
+    ...CARTON,
     blankWidth16ths: 25 * 16,
     blankLength16ths: 50 * 16,
   });
-  await rpc.setSpecQtyBreaks({ specNo: spec.specNo, breaks: [{ quantity: 100, priceEach: 1.5 }] });
-  await rpc.setSpecStatus({ specNo: spec.specNo, status: "approved" });
-  const created = await rpc.createOrderFromSpec({
-    specNo: spec.specNo,
-    quantity: 1000,
-    price: 1.5,
-    dueOn: businessDaysFromToday(21),
-  });
-  const woNo = created.line.worksOrderNo;
-  if (woNo === null) throw new Error("the order line raised no works order");
+  await priceAndApprove(rpc, spec.specNo, [{ quantity: 100, priceEach: 1.5 }]);
+  const { woNo } = await orderItem(rpc, spec.specNo, 1000, { price: 1.5, dueIn: 21 });
   await rpc.addJobOperation({ woNo, seq: 10, machineCode });
   return woNo;
 }

@@ -1,7 +1,15 @@
 import type { Page } from "@playwright/test";
-import { businessDaysFromToday, businessToday, shownDate } from "./dates.ts";
+import { businessToday, shownDate } from "./dates.ts";
 import { expect, test } from "./fixtures.ts";
 import { testCode } from "./quotes-helpers.ts";
+import {
+  addCode,
+  CARTON,
+  closeWith,
+  customerNamed,
+  orderItem,
+  priceAndApprove,
+} from "./records.ts";
 
 /**
  * The tooling register (OrderlineBOX Forme List and Stereo List): adding, editing and retiring
@@ -44,8 +52,7 @@ test("adds a die, edits its location and condition, and retires it", async ({ pa
   await create.getByLabel("Finished size length (in)").fill("40");
   await create.getByLabel("Number up").fill("2");
   await create.getByLabel("Location").fill("ZZ Shelf 3 B");
-  await create.getByRole("button", { name: "Add die" }).click();
-  await expect(create).toBeHidden();
+  await closeWith(create, "Add die");
 
   await page.getByLabel("Search").fill(number);
   const row = page.getByRole("row").filter({ hasText: number });
@@ -62,8 +69,7 @@ test("adds a die, edits its location and condition, and retires it", async ({ pa
   await edit.getByLabel("Condition", { exact: true }).click();
   await page.getByRole("option", { name: "Worn" }).click();
   await edit.getByLabel("Condition note").fill("ZZ nicks on the rule");
-  await edit.getByRole("button", { name: "Save" }).click();
-  await expect(edit).toBeHidden();
+  await closeWith(edit, "Save");
   await expect(row).toContainText("ZZ Shelf 9 A");
   await expect(row).toContainText("Worn");
   await expect(row).toContainText("ZZ nicks on the rule");
@@ -71,8 +77,7 @@ test("adds a die, edits its location and condition, and retires it", async ({ pa
   await row.getByRole("button", { name: "Retire" }).click();
   const retire = page.getByRole("dialog", { name: `Retire ${number}` });
   await retire.getByLabel("Reason").fill("ZZ rule broken, scrapped");
-  await retire.getByRole("button", { name: "Retire die" }).click();
-  await expect(retire).toBeHidden();
+  await closeWith(retire, "Retire die");
   await expect(row).toHaveCount(0);
   await expect(page.getByText("No dies match.")).toBeVisible();
 
@@ -92,8 +97,7 @@ test("adds a printing plate with its colours and refuses a number in use", async
   await create.getByLabel("Plate number").fill(number);
   await create.getByLabel("Colours").fill("Black, ZZ Red");
   await create.getByLabel("Location").fill("ZZ Plate rack 2");
-  await create.getByRole("button", { name: "Add printing plate" }).click();
-  await expect(create).toBeHidden();
+  await closeWith(create, "Add printing plate");
 
   await page.getByLabel("Search").fill(number);
   const row = page.getByRole("row").filter({ hasText: number });
@@ -127,8 +131,7 @@ test("a click anywhere on a plate's row, or Enter on it, opens it for editing", 
   await row.getByRole("cell", { name: "ZZ Plate rack 4" }).click();
   await expect(edit.getByLabel("Plate number")).toHaveValue(number);
   await edit.getByLabel("Location").fill("ZZ Plate rack 5");
-  await edit.getByRole("button", { name: "Save" }).click();
-  await expect(edit).toBeHidden();
+  await closeWith(edit, "Save");
   await expect(row).toContainText("ZZ Plate rack 5");
 
   await row.focus();
@@ -150,15 +153,12 @@ test("shows the items using a die with their customer, and when a job last ran w
   const number = `${testCode(8)}-0`;
   added.push(number);
   await rpc.createTooling({ kind: "die", number, location: "ZZ Shelf 1 A" });
-  const code = testCode();
-  await rpc.createCustomer({ code, name: `ZZ Tooling ${code}` });
+  const code = await customerNamed(rpc, "ZZ Tooling");
   const spec = await rpc.createSpec({
     customerCode: code,
     description: "ZZ tooling carton",
     dieRef: number,
-    length16ths: 293,
-    width16ths: 200,
-    depth16ths: 168,
+    ...CARTON,
   });
 
   await openRegister(page, "/tooling/dies", "Dies");
@@ -172,16 +172,8 @@ test("shows the items using a die with their customer, and when a job last ran w
   await expect(row.getByRole("cell").nth(headings.indexOf("Last used"))).toHaveText("—");
 
   // A job of the item books production: the die was used today.
-  await rpc.setSpecQtyBreaks({ specNo: spec.specNo, breaks: [{ quantity: 100, priceEach: 1.5 }] });
-  await rpc.setSpecStatus({ specNo: spec.specNo, status: "approved" });
-  const created = await rpc.createOrderFromSpec({
-    specNo: spec.specNo,
-    quantity: 1000,
-    price: 1.5,
-    dueOn: businessDaysFromToday(10),
-  });
-  const woNo = created.line.worksOrderNo;
-  if (woNo === null) throw new Error("the order line raised no works order");
+  await priceAndApprove(rpc, spec.specNo, [{ quantity: 100, priceEach: 1.5 }]);
+  const { woNo } = await orderItem(rpc, spec.specNo, 1000, { price: 1.5, dueIn: 10 });
   const machineCode = `ZZ${code.slice(-4)}`;
   await rpc.createMachine({
     code: machineCode,
@@ -193,11 +185,7 @@ test("shows the items using a die with their customer, and when a job last ran w
   });
   const operation = await rpc.addJobOperation({ woNo, seq: 10, machineCode });
   const operatorCode = `ZZOP${code.slice(-4)}`;
-  await rpc.upsertReferenceCode({
-    kind: "operator",
-    code: operatorCode,
-    description: `ZZ Operator ${code}`,
-  });
+  await addCode(rpc, "operator", operatorCode, `ZZ Operator ${code}`);
   await rpc.bookProduction({
     operationId: operation.id,
     operatorCode,
@@ -216,15 +204,12 @@ test("shows the items using a die with their customer, and when a job last ran w
 
 test("says which dies items name that the list doesn't have", async ({ page, rpc }) => {
   const number = `${testCode(8)}-9`;
-  const code = testCode();
-  await rpc.createCustomer({ code, name: `ZZ Tooling ${code}` });
+  const code = await customerNamed(rpc, "ZZ Tooling");
   const spec = await rpc.createSpec({
     customerCode: code,
     description: "ZZ carton with no die",
     dieRef: number,
-    length16ths: 293,
-    width16ths: 200,
-    depth16ths: 168,
+    ...CARTON,
   });
   await openRegister(page, "/tooling/dies", "Dies");
   const note = page.getByRole("note", { name: "Missing from the list" });

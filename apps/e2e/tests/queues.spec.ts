@@ -3,6 +3,7 @@ import { pageAs } from "./auth.ts";
 import { businessDaysFromToday, businessToday } from "./dates.ts";
 import { expect, type Rpc, test } from "./fixtures.ts";
 import { createTestMachine, testCode } from "./print-helpers.ts";
+import { CARTON, closeWith, customerNamed, orderItem, priceAndApprove } from "./records.ts";
 
 /**
  * Whose turn it is (docs/quote-to-invoice-gaps.md, "Across every step", 2.6, 3.8, 4.1, 4.8,
@@ -20,19 +21,11 @@ async function newOrder(rpc: Rpc, fields: Record<string, unknown> = {}, label = 
   const spec = await rpc.createSpec({
     customerCode: code,
     description: `ZZ ${label.toLowerCase()} carton`,
-    length16ths: 293,
-    width16ths: 200,
-    depth16ths: 168,
+    ...CARTON,
     ...fields,
   });
-  await rpc.setSpecQtyBreaks({ specNo: spec.specNo, breaks: [{ quantity: 100, priceEach: 1.5 }] });
-  await rpc.setSpecStatus({ specNo: spec.specNo, status: "approved" });
-  const created = await rpc.createOrderFromSpec({
-    specNo: spec.specNo,
-    quantity: 1000,
-    price: 1.5,
-    dueOn: businessDaysFromToday(10),
-  });
+  await priceAndApprove(rpc, spec.specNo, [{ quantity: 100, priceEach: 1.5 }]);
+  const created = await orderItem(rpc, spec.specNo, 1000, { price: 1.5, dueIn: 10 });
   return { code, specNo: spec.specNo, ...created };
 }
 
@@ -152,27 +145,14 @@ test("each person sees only the queues they act on", async ({ browser }) => {
 });
 
 test("items waiting for approval open filtered", async ({ page, rpc }) => {
-  const code = testCode();
-  await rpc.createCustomer({ code, name: `ZZ Item Queue ${code}` });
-  await rpc.createSpec({
-    customerCode: code,
-    description: "ZZ pending carton",
-    length16ths: 293,
-    width16ths: 200,
-    depth16ths: 168,
-  });
+  const code = await customerNamed(rpc, "ZZ Item Queue");
+  await rpc.createSpec({ customerCode: code, description: "ZZ pending carton", ...CARTON });
   const approved = await rpc.createSpec({
     customerCode: code,
     description: "ZZ approved carton",
-    length16ths: 293,
-    width16ths: 200,
-    depth16ths: 168,
+    ...CARTON,
   });
-  await rpc.setSpecQtyBreaks({
-    specNo: approved.specNo,
-    breaks: [{ quantity: 100, priceEach: 1.5 }],
-  });
-  await rpc.setSpecStatus({ specNo: approved.specNo, status: "approved" });
+  await priceAndApprove(rpc, approved.specNo, [{ quantity: 100, priceEach: 1.5 }]);
 
   await openDashboard(page);
   await page.getByRole("link", { name: /^Items to approve: [1-9]/ }).click();
@@ -259,12 +239,7 @@ test("a job whose quoted step has no machine waits on the planning page for one"
 
 test("Planning gives a job with no route its steps, and its item too", async ({ browser, rpc }) => {
   const { code, specNo, line } = await newOrder(rpc, {}, "Steps");
-  const other = await rpc.createOrderFromSpec({
-    specNo,
-    quantity: 500,
-    price: 1.5,
-    dueOn: businessDaysFromToday(20),
-  });
+  const other = await orderItem(rpc, specNo, 500, { price: 1.5, dueIn: 20 });
   const first = await createTestMachine(rpc, { description: "ZZ steps press", runSpeed: 1000 });
   const second = await createTestMachine(rpc, { description: "ZZ steps gluer" });
   // As Production / Planning, who may not edit items: the route is theirs to set.
@@ -391,8 +366,7 @@ test("sundry POs not sent open from the dashboard and drop off once marked sent"
   );
   await page.getByRole("button", { name: "Mark as sent" }).click();
   const dialog = page.getByRole("dialog", { name: `Mark PO ${po.poNo} as sent` });
-  await dialog.getByRole("button", { name: "Mark as sent" }).click();
-  await expect(dialog).toBeHidden();
+  await closeWith(dialog, "Mark as sent");
   await expect(page.getByRole("heading", { name: new RegExp(`^PO ${po.poNo}`) })).toContainText(
     "Sent",
   );

@@ -3,6 +3,7 @@ import { businessToday } from "./dates.ts";
 import { expect, type Rpc, test } from "./fixtures.ts";
 import { downloadPdf, squashed } from "./pdf-text.ts";
 import { createTestMachine, newJob, printCount, stubPrint } from "./print-helpers.ts";
+import { closeWith } from "./records.ts";
 import { testCode } from "./test-codes.ts";
 
 /**
@@ -109,8 +110,7 @@ test("shows the job's details, its route, the CAD, the die, its flags and notes 
     await banner.getByRole("button", { name: "Open the CAD" }).click();
     const viewer = page.getByRole("dialog");
     await expect(viewer.locator("iframe")).toHaveAttribute("src", /\/files\/attachments\/\d+$/);
-    await viewer.getByRole("button", { name: "Close" }).click();
-    await expect(viewer).toBeHidden();
+    await closeWith(viewer, "Close");
 
     // The die and where it is kept; the plate's place is not recorded.
     const tooling = page.getByRole("region", { name: "Die and plates" });
@@ -126,8 +126,7 @@ test("shows the job's details, its route, the CAD, the die, its flags and notes 
     const dialog = page.getByRole("dialog");
     await dialog.getByRole("textbox", { name: "Note" }).fill("ZZ feed the sheets print side up");
     await dialog.getByRole("button", { name: `${machineCode} only` }).click();
-    await dialog.getByRole("button", { name: "Save note" }).click();
-    await expect(dialog).toBeHidden();
+    await closeWith(dialog, "Save note");
     await page.reload();
     await openJob(page, woNo);
     const note = page.getByTestId("run-note").filter({ hasText: "ZZ feed the sheets" });
@@ -193,8 +192,7 @@ test("the operator changes today's order, skips a job, and prints the job sheet 
   const bottom = top === first.woNo ? second.woNo : first.woNo;
   await arrange.getByRole("button", { name: `Move job ${bottom} up` }).click();
   await expect(rows.first()).toContainText(String(bottom));
-  await arrange.getByRole("button", { name: "Save order" }).click();
-  await expect(arrange).toBeHidden();
+  await closeWith(arrange, "Save order");
 
   // The office sees the new order: it is saved, not only on this tablet.
   const machine = await rpc.floorMachine({ machineCode });

@@ -2,6 +2,7 @@ import type { Page } from "@playwright/test";
 import { businessDaysFromToday, shownDate } from "./dates.ts";
 import { expect, rpcOf, test } from "./fixtures.ts";
 import { newJob } from "./print-helpers.ts";
+import { closeWith } from "./records.ts";
 import { restChoice, restFollows } from "./shipping-helpers.ts";
 
 test.describe.configure({ timeout: 120_000 });
@@ -187,8 +188,7 @@ test("reschedules delivery requirements and notes an order from the list", async
   const notes = page.getByRole("dialog", { name: `Notes on order ${orderNo}` });
   await expect(notes).toContainText("No notes yet.");
   await notes.getByLabel("Add a note").fill("ZZ customer asks for a morning drop");
-  await notes.getByRole("button", { name: "Add note" }).click();
-  await expect(notes).toBeHidden();
+  await closeWith(notes, "Add note");
   await expect(page.getByRole("button", { name: `Notes on order ${orderNo}` })).toContainText("1");
 
   // Reschedule the selected line.

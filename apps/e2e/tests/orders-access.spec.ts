@@ -1,30 +1,23 @@
 import { pageAs } from "./auth.ts";
-import { businessDaysFromToday } from "./dates.ts";
 import { expect, type Rpc, test } from "./fixtures.ts";
-import { testCode } from "./test-codes.ts";
+import { CARTON, customerNamed, orderItem, priceAndApprove } from "./records.ts";
 
 // The invoice register loads a year of invoices on a shared dev stack.
 test.setTimeout(60_000);
 
 /** An admin's ZZ order: 1,000 cartons at 1.50 ($1,500.00) with a $75.00 tooling charge. */
 async function newOrder(rpc: Rpc) {
-  const code = testCode();
-  await rpc.createCustomer({ code, name: `ZZ Access ${code}` });
+  const code = await customerNamed(rpc, "ZZ Access");
   const spec = await rpc.createSpec({
     customerCode: code,
     description: "ZZ access carton",
-    length16ths: 293,
-    width16ths: 200,
-    depth16ths: 168,
+    ...CARTON,
   });
-  await rpc.setSpecQtyBreaks({ specNo: spec.specNo, breaks: [{ quantity: 100, priceEach: 1.5 }] });
-  await rpc.setSpecStatus({ specNo: spec.specNo, status: "approved" });
-  const created = await rpc.createOrderFromSpec({
-    specNo: spec.specNo,
-    quantity: 1000,
+  await priceAndApprove(rpc, spec.specNo, [{ quantity: 100, priceEach: 1.5 }]);
+  const created = await orderItem(rpc, spec.specNo, 1000, {
     price: 1.5,
-    dueOn: businessDaysFromToday(10),
     customerPo: `ZZPO-${code}`,
+    dueIn: 10,
   });
   const { orderNo } = created.order;
   await rpc.setOrderCharges({ orderNo, charges: [{ description: "ZZ tooling", value: 75 }] });
@@ -101,8 +94,7 @@ test("read-only staff see invoices without amounts or accounting actions", async
   browser,
   rpc,
 }) => {
-  const code = testCode();
-  await rpc.createCustomer({ code, name: `ZZ Access ${code}` });
+  const code = await customerNamed(rpc, "ZZ Access");
   const invoice = await rpc.createManualInvoice({
     customerCode: code,
     lines: [{ description: "ZZ access sundry", quantity: 1000, price: 0.55 }],

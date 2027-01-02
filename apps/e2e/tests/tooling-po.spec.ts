@@ -1,6 +1,7 @@
 import { canSeedSql, sql } from "./db.ts";
 import { expect, test } from "./fixtures.ts";
 import { testCode } from "./quotes-helpers.ts";
+import { closeWith } from "./records.ts";
 
 /** A made-up customer's item, naming its die or not, and a proposal to buy one charged at 300. */
 async function dieToOrder(dieRef = "") {
@@ -64,8 +65,7 @@ test("raises a tooling PO for a die to order and receives it into the register",
   const edit = page.getByRole("dialog", { name: "Edit line 1" });
   await edit.getByLabel("Number", { exact: true }).fill(dieNumber);
   await edit.getByLabel(/^Price \(/).fill("250");
-  await edit.getByRole("button", { name: "Save" }).click();
-  await expect(edit).toBeHidden();
+  await closeWith(edit, "Save");
   await expect(line).toContainText(dieNumber);
   const costs = page.getByRole("table", { name: "Cost vs charge" });
   await expect(costs).toContainText("$250.00");
@@ -77,8 +77,7 @@ test("raises a tooling PO for a die to order and receives it into the register",
   // The receiver says where it goes and checks it against the CAD (Trello card 114).
   await receive.getByLabel("Shelf location").fill("ZZ Shelf 1");
   await receive.getByRole("button", { name: "Line 1 matches the CAD" }).click();
-  await receive.getByRole("button", { name: "Book receipt" }).click();
-  await expect(receive).toBeHidden();
+  await closeWith(receive, "Book receipt");
   await expect(page.getByText(/Goods received · GRN \d+/)).toBeVisible();
 
   // The die is in the register, on its item, bought on the PO.
@@ -132,8 +131,7 @@ test("creates a PO from one row with its supplier on file, and opens a blank too
   const blank = page.getByRole("dialog", { name: "New purchase order" });
   await expect(blank).toBeVisible();
   await expect(blank.getByLabel("Type")).toContainText("Tooling (steel dies and print plates)");
-  await blank.getByRole("button", { name: "Cancel" }).click();
-  await expect(blank).toBeHidden();
+  await closeWith(blank, "Cancel");
 
   await row.getByRole("button", { name: `Create PO for New cutting die for ${specNo}` }).click();
   const raise = page.getByRole("dialog", { name: "Raise tooling PO" });

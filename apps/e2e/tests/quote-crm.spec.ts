@@ -8,6 +8,7 @@ import {
   sendButton,
   testCode,
 } from "./quotes-helpers.ts";
+import { addCode } from "./records.ts";
 
 test("a sent quote raises a follow-up, carries a win chance and is reported by lost reason", async ({
   page,
@@ -113,7 +114,7 @@ test("a new rep is offered the account's open follow-ups", async ({ page, browse
   // A sales user of this test's own, who is the rep.
   const rep = testCode();
   const email = `zz-e2e-rep-${rep.toLowerCase()}@rlpackaging.ca`;
-  await rpc.upsertReferenceCode({ kind: "rep", code: rep, description: `ZZ Rep ${rep}` });
+  await addCode(rpc, "rep", rep, `ZZ Rep ${rep}`);
   const context = await browser.newContext({ storageState: { cookies: [], origins: [] } });
   await signIn(context.request, email, ["sales"]);
   await context.close();

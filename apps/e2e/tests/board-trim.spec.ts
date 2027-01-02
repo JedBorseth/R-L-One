@@ -1,6 +1,7 @@
 import type { Page } from "@playwright/test";
 import { expect, type Rpc, test } from "./fixtures.ts";
 import { newJob, testCode } from "./print-helpers.ts";
+import { closeWith } from "./records.ts";
 
 // The job and stock screens load several RPCs; a cold dev server can take a while.
 test.describe.configure({ timeout: 150_000 });
@@ -110,16 +111,14 @@ test("issues board by PO, traces the PO to the job, and moves leftovers to trim 
   await move.getByLabel("Trimmed sheets").fill("60");
   await move.getByLabel("Original PO").click();
   await page.getByRole("option", { name: `PO ${poNo}` }).click();
-  await move.getByRole("button", { name: "Move to trim" }).click();
-  await expect(move).toBeHidden();
+  await closeWith(move, "Move to trim");
   await expect(panel).toContainText(/60 × TRIM/);
 
   // Rack trim, with its PO: nothing is counted.
   await panel.getByRole("button", { name: "Used rack trim" }).click();
   const rack = page.getByRole("dialog", { name: "Used rack trim" });
   await rack.getByLabel("PO on the load tag").fill(`PO ${poNo}`);
-  await rack.getByRole("button", { name: "Mark used rack trim" }).click();
-  await expect(rack).toBeHidden();
+  await closeWith(rack, "Mark used rack trim");
   await expect(panel).toContainText("Used rack trim (not counted)");
 
   // The trim is on the Trim screen at $0, with its PO.
@@ -173,8 +172,7 @@ test("adds trim by hand with its PO, and names board by grade and inches to move
   await expect(move.getByRole("combobox", { name: "Stock board" })).toHaveText(
     `${grade.grade} · 30 × 60 in`,
   );
-  await move.getByRole("button", { name: "Cancel" }).click();
-  await expect(move).toBeHidden();
+  await closeWith(move, "Cancel");
 
   // Add trim: under the cut-off it warns, and goes in only once told to track it anyway.
   const po = testCode("P", 10);
@@ -193,8 +191,7 @@ test("adds trim by hand with its PO, and names board by grade and inches to move
   await add.getByRole("button", { name: "Add trim" }).click();
   await expect(add.getByRole("alert")).toContainText("Track it anyway");
   await add.getByLabel("Track it anyway").check();
-  await add.getByRole("button", { name: "Add trim" }).click();
-  await expect(add).toBeHidden();
+  await closeWith(add, "Add trim");
 
   // In stock with its PO, and in the history with where it came from and who added it.
   const rows = page.getByRole("row").filter({ hasText: `PO ${po}` });

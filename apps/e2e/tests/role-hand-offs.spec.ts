@@ -3,6 +3,7 @@ import { pageAs } from "./auth.ts";
 import { businessDaysFromToday, shownDate } from "./dates.ts";
 import { expect, type Rpc, test } from "./fixtures.ts";
 import { newJob, testCode } from "./print-helpers.ts";
+import { CARTON } from "./records.ts";
 
 test.describe.configure({ timeout: 120_000 });
 
@@ -16,9 +17,7 @@ async function pendingItem(rpc: Rpc) {
     customerCode: code,
     description,
     priceUnitCode: "EAC",
-    length16ths: 293,
-    width16ths: 200,
-    depth16ths: 168,
+    ...CARTON,
   });
   await rpc.setSpecQtyBreaks({
     specNo,

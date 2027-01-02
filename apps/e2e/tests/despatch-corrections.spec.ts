@@ -2,6 +2,7 @@ import { expect, type Rpc, test } from "./fixtures.ts";
 import { between, downloadPdf } from "./pdf-text.ts";
 import { newJob, stubPrint } from "./print-helpers.ts";
 import { newTaxCode, testCode } from "./quotes-helpers.ts";
+import { addCode, closeWith } from "./records.ts";
 
 test.describe.configure({ timeout: 120_000 });
 
@@ -51,8 +52,7 @@ test("cancels a shipment: stock back, line reopened, its pending invoice void", 
   await dialog.getByRole("button", { name: "Cancel BOL" }).click();
   await expect(dialog.getByRole("alert")).toContainText("Say why");
   await dialog.getByLabel("Reason").fill("ZZ truck did not come");
-  await dialog.getByRole("button", { name: "Cancel BOL" }).click();
-  await expect(dialog).toBeHidden();
+  await closeWith(dialog, "Cancel BOL");
 
   await expect(page.getByRole("heading", { level: 1 })).toContainText(/Cancelled/i);
   await expect(page.getByText("Cancelled: ZZ truck did not come")).toBeVisible();
@@ -81,12 +81,7 @@ test("explains that a shipment whose invoice is issued stands, and points to a c
 test("adds and corrects an order's charges without adding a line", async ({ page, rpc }) => {
   const { orderNo } = await newJob(rpc);
   const item = testCode(12);
-  await rpc.upsertReferenceCode({
-    kind: "charge_type",
-    code: item,
-    description: `ZZ die ${item}`,
-    attributes: { price: 85 },
-  });
+  await addCode(rpc, "charge_type", item, `ZZ die ${item}`, { price: 85 });
   await page.goto(`/orders/${orderNo}`);
   // A cold dev server compiles the order page on first load.
   await expect(page.getByRole("heading", { name: "Charges", exact: true })).toBeVisible();
@@ -106,8 +101,7 @@ test("adds and corrects an order's charges without adding a line", async ({ page
   await dialog.getByLabel("Charge 2 description").fill("ZZ pallets");
   await dialog.getByLabel("Charge 2 value").fill("15");
   await dialog.getByLabel("Charge 2 every shipment").check();
-  await dialog.getByRole("button", { name: "Save charges" }).click();
-  await expect(dialog).toBeHidden();
+  await closeWith(dialog, "Save charges");
   await expect(panel).toContainText("ZZ print plates");
   await expect(panel).toContainText("$120.00");
   await expect(panel.getByRole("listitem").filter({ hasText: "ZZ pallets" })).toContainText(
@@ -125,8 +119,7 @@ test("adds and corrects an order's charges without adding a line", async ({ page
   await page.getByRole("option", { name: `ZZ die ${item}` }).click();
   await expect(dialog.getByLabel("Charge 2 description")).toHaveValue(`ZZ die ${item}`);
   await expect(dialog.getByLabel("Charge 2 value")).toHaveValue("85");
-  await dialog.getByRole("button", { name: "Save charges" }).click();
-  await expect(dialog).toBeHidden();
+  await closeWith(dialog, "Save charges");
   await expect(panel).toContainText("$85.00");
   await expect(panel).toContainText("$135.50");
   await expect(panel).not.toContainText("ZZ pallets");
@@ -146,8 +139,7 @@ test("corrects a pending invoice's price, tax code, PO and notes, until it is is
   await dialog.getByLabel("PO, line 1").fill("ZZ-PO-LINE");
   await dialog.getByLabel("Customer PO").fill("ZZ-PO-HEAD");
   await dialog.getByLabel("Notes").fill("ZZ price agreed by phone");
-  await dialog.getByRole("button", { name: "Save invoice" }).click();
-  await expect(dialog).toBeHidden();
+  await closeWith(dialog, "Save invoice");
 
   await expect(page.getByText("ZZ price agreed by phone")).toBeVisible();
   const row = page.getByRole("row").filter({ hasText: "ZZ-PO-LINE" });
@@ -194,8 +186,7 @@ test("sets the charges apart from the goods with a gap staff can take out or add
   await expect(dialog.getByLabel("Gap above line 3")).not.toBeChecked();
   await dialog.getByLabel("Gap above line 2").uncheck();
   await dialog.getByLabel("Gap above line 3").check();
-  await dialog.getByRole("button", { name: "Save invoice" }).click();
-  await expect(dialog).toBeHidden();
+  await closeWith(dialog, "Save invoice");
 
   // Goods, die charge, the gap, then the delivery.
   await expect(gapsAbove(rpc, invoiceNo!)).resolves.toEqual(["ZZ delivery"]);

@@ -1,31 +1,21 @@
 import { pageAs } from "./auth.ts";
-import { businessDaysFromToday } from "./dates.ts";
 import { expect, type Rpc, test } from "./fixtures.ts";
-import { testCode } from "./test-codes.ts";
+import { CARTON, customerNamed, orderItem, priceAndApprove } from "./records.ts";
 
 /**
  * A customer's approved box ordered with a job whose sheet has been printed, then corrected
  * as version 2 (approved): longer, and dearer at the ordered quantity.
  */
 async function orderedThenCorrected(rpc: Rpc) {
-  const code = testCode();
-  await rpc.createCustomer({ code, name: `ZZ Version switch ${code}` });
+  const code = await customerNamed(rpc, "ZZ Version switch");
   const spec = await rpc.createSpec({
     customerCode: code,
     description: "ZZ switch RSC",
-    length16ths: 293,
-    width16ths: 200,
-    depth16ths: 168,
+    ...CARTON,
   });
   const specNo = spec.specNo;
-  await rpc.setSpecQtyBreaks({ specNo, breaks: [{ quantity: 1000, priceEach: 1.5 }] });
-  await rpc.setSpecStatus({ specNo, status: "approved" });
-  const created = await rpc.createOrderFromSpec({
-    specNo,
-    quantity: 1000,
-    price: 1.5,
-    dueOn: businessDaysFromToday(10),
-  });
+  await priceAndApprove(rpc, specNo, [{ quantity: 1000, priceEach: 1.5 }]);
+  const created = await orderItem(rpc, specNo, 1000, { price: 1.5, dueIn: 10 });
   const woNo = created.line.worksOrderNo!;
   await rpc.markJobSheetPrinted({ woNo });
 

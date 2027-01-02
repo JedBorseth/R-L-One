@@ -1,27 +1,20 @@
 import type { Page } from "@playwright/test";
-import { businessDaysFromToday } from "./dates.ts";
 import { expect, type Rpc, test } from "./fixtures.ts";
-import { testCode } from "./test-codes.ts";
+import { CARTON, customerNamed, orderItem, priceAndApprove } from "./records.ts";
 
 /** A customer with one approved spec and one open order line due a week ago. */
 async function lateOrder(rpc: Rpc, customerPo?: string) {
-  const code = testCode();
-  await rpc.createCustomer({ code, name: `ZZ Orders ${code}` });
+  const code = await customerNamed(rpc, "ZZ Orders");
   const spec = await rpc.createSpec({
     customerCode: code,
     description: "ZZ test carton",
-    length16ths: 293,
-    width16ths: 200,
-    depth16ths: 168,
+    ...CARTON,
   });
-  await rpc.setSpecQtyBreaks({ specNo: spec.specNo, breaks: [{ quantity: 100, priceEach: 1.5 }] });
-  await rpc.setSpecStatus({ specNo: spec.specNo, status: "approved" });
-  const created = await rpc.createOrderFromSpec({
-    specNo: spec.specNo,
-    quantity: 1000,
+  await priceAndApprove(rpc, spec.specNo, [{ quantity: 100, priceEach: 1.5 }]);
+  const created = await orderItem(rpc, spec.specNo, 1000, {
     price: 1.5,
-    dueOn: businessDaysFromToday(-7),
     customerPo: customerPo ?? `ZZPO-${code}`,
+    dueIn: -7,
   });
   return { code, specNo: spec.specNo, orderNo: created.order.orderNo };
 }
@@ -104,12 +97,7 @@ test("Orders this month opens the orders it counts, cancelled ones left out", as
   rpc,
 }) => {
   const { code, specNo, orderNo } = await lateOrder(rpc);
-  const cancelled = await rpc.createOrderFromSpec({
-    specNo,
-    quantity: 100,
-    price: 1.5,
-    dueOn: businessDaysFromToday(5),
-  });
+  const cancelled = await orderItem(rpc, specNo, 100, { price: 1.5, dueIn: 5 });
   await rpc.cancelSalesOrder({ orderNo: cancelled.order.orderNo });
   const row = (no: number) => page.getByRole("row").filter({ hasText: String(no) });
 
@@ -162,14 +150,7 @@ test("an order steps to the next and previous one in the list as it was searched
 }) => {
   const { code, specNo, orderNo } = await lateOrder(rpc);
   const again = async () =>
-    (
-      await rpc.createOrderFromSpec({
-        specNo,
-        quantity: 1000,
-        price: 1.5,
-        dueOn: businessDaysFromToday(5),
-      })
-    ).order.orderNo;
+    (await orderItem(rpc, specNo, 1000, { price: 1.5, dueIn: 5 })).order.orderNo;
   const second = await again();
   const third = await again();
 

@@ -1,13 +1,12 @@
 import type { Page } from "@playwright/test";
-import { businessDaysFromToday } from "./dates.ts";
 import { expect, type Rpc, test } from "./fixtures.ts";
 import { chooseInvoiceCustomer, openManualInvoice } from "./invoice-helpers.ts";
+import { closeWith, customerNamed, orderItem } from "./records.ts";
 import { typeByHand } from "./scanner.ts";
 import { testCode } from "./test-codes.ts";
 
 async function newItem(rpc: Rpc) {
-  const code = testCode();
-  await rpc.createCustomer({ code, name: `ZZ Keys ${code}` });
+  const code = await customerNamed(rpc, "ZZ Keys");
   const { specNo } = await rpc.createSpec({
     customerCode: code,
     description: "ZZ keyed carton",
@@ -26,11 +25,7 @@ async function newItem(rpc: Rpc) {
 async function newOrder(rpc: Rpc) {
   const specNo = await newItem(rpc);
   await rpc.setSpecStatus({ specNo, status: "approved" });
-  const { order } = await rpc.createOrderFromSpec({
-    specNo,
-    quantity: 1000,
-    dueOn: businessDaysFromToday(15),
-  });
+  const { order } = await orderItem(rpc, specNo, 1000, { dueIn: 15 });
   return order;
 }
 
@@ -50,11 +45,7 @@ async function holdBack(page: Page, tag: string) {
 test("nothing typed in a line's windows while they save is lost", async ({ page, rpc }) => {
   const specNo = await newItem(rpc);
   await rpc.setSpecStatus({ specNo, status: "approved" });
-  const { order } = await rpc.createOrderFromSpec({
-    specNo,
-    quantity: 1000,
-    dueOn: businessDaysFromToday(15),
-  });
+  const { order } = await orderItem(rpc, specNo, 1000, { dueIn: 15 });
   await page.goto(`/orders/${order.orderNo}`);
 
   // Neither window does anything about it itself: every form has it.
@@ -214,8 +205,7 @@ test("a save refused after its page was left says so, and stays until it is clos
   const message = page.locator("[data-sonner-toast]").filter({ hasText: "was not saved" });
   await expect(message).toContainText(`Order line (Order ${orderNo}) was not saved`);
   await expect(message).toContainText(/cancelled/i);
-  await message.getByRole("button", { name: /close/i }).click();
-  await expect(message).toBeHidden();
+  await closeWith(message, /close/i);
 });
 
 test("cancelling an order that is cancelled already is no error", async ({ page, rpc }) => {

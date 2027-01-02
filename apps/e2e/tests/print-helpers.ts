@@ -1,6 +1,6 @@
 import type { Page } from "@playwright/test";
-import { businessDaysFromToday } from "./dates.ts";
 import type { Rpc } from "./fixtures.ts";
+import { CARTON, customerNamed, orderItem } from "./records.ts";
 import { testCode } from "./test-codes.ts";
 
 /**
@@ -66,14 +66,11 @@ export async function newJob(
     quantity = 1000,
   }: { readonly palletPrice?: number; readonly quantity?: number } = {},
 ) {
-  const code = testCode();
-  await rpc.createCustomer({ code, name: `ZZ Print ${code}` });
+  const code = await customerNamed(rpc, "ZZ Print");
   const spec = await rpc.createSpec({
     customerCode: code,
     description: "ZZ printed carton",
-    length16ths: 293,
-    width16ths: 200,
-    depth16ths: 168,
+    ...CARTON,
     blankWidth16ths: 376,
     blankLength16ths: 1022,
     millScores16ths: [104, 168, 104],
@@ -87,15 +84,12 @@ export async function newJob(
   if (palletPrice !== undefined)
     await rpc.setSpecPalletPrice({ specNo: spec.specNo, versionNo: 1, palletPrice });
   await rpc.setSpecStatus({ specNo: spec.specNo, status: "approved" });
-  const created = await rpc.createOrderFromSpec({
-    specNo: spec.specNo,
-    quantity,
+  const created = await orderItem(rpc, spec.specNo, quantity, {
     price: 1.5,
-    dueOn: businessDaysFromToday(10),
     customerPo: `PO-${code}`,
+    dueIn: 10,
   });
-  const woNo = created.line.worksOrderNo;
-  if (woNo === null) throw new Error("the order line raised no works order");
+  const { woNo } = created;
   const machineCode = await createTestMachine(rpc, { description: "ZZ test press" });
   await rpc.addJobOperation({ woNo, seq: 10, machineCode });
   return { code, specNo: spec.specNo, orderNo: created.order.orderNo, woNo, machineCode };

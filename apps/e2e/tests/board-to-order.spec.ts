@@ -4,6 +4,7 @@ import { expect, type Rpc, test } from "./fixtures.ts";
 import { downloadPdf } from "./pdf-text.ts";
 import { newStyle } from "./print-helpers.ts";
 import { testCode } from "./quotes-helpers.ts";
+import { CARTON, closeWith, customerNamed, orderItem, priceAndApprove } from "./records.ts";
 import { showEveryColumn } from "./table-helpers.ts";
 
 // Wide enough for a line's price and due date to be on its row: a laptop puts them in its details.
@@ -51,14 +52,11 @@ async function jobNeedingBoard(
     supplierCode: millB.code,
     bands: [{ fromFt2: 0, toFt2: 99999, pricePerMsf: 95 }],
   });
-  const customer = testCode();
-  await rpc.createCustomer({ code: customer, name: `ZZ Board ${customer}` });
+  const customer = await customerNamed(rpc, "ZZ Board");
   const spec = await rpc.createSpec({
     customerCode: customer,
     description: "ZZ board carton",
-    length16ths: 293,
-    width16ths: 200,
-    depth16ths: 168,
+    ...CARTON,
     blankWidth16ths: 293,
     blankLength16ths: 736,
     numberOutDeckle: 2,
@@ -66,16 +64,8 @@ async function jobNeedingBoard(
     supplierMaterialId: priceA.id,
     ...design,
   });
-  await rpc.setSpecQtyBreaks({ specNo: spec.specNo, breaks: [{ quantity: 100, priceEach: 1.5 }] });
-  await rpc.setSpecStatus({ specNo: spec.specNo, status: "approved" });
-  const created = await rpc.createOrderFromSpec({
-    specNo: spec.specNo,
-    quantity: 700,
-    price: 1.5,
-    dueOn: businessDaysFromToday(10),
-  });
-  const woNo = created.line.worksOrderNo;
-  if (woNo === null) throw new Error("the order line raised no works order");
+  await priceAndApprove(rpc, spec.specNo, [{ quantity: 100, priceEach: 1.5 }]);
+  const { woNo } = await orderItem(rpc, spec.specNo, 700, { price: 1.5, dueIn: 10 });
   return { woNo, millA, millB, gradeId: grade.id };
 }
 
@@ -331,8 +321,7 @@ test("orders a job's sheets with the item's mill scores or plain, and the PO pri
   const tick = dialog.getByRole("checkbox", { name: `With mill scores (${scores})` });
   await expect(tick).not.toBeChecked();
   await tick.click();
-  await dialog.getByRole("button", { name: "Save" }).click();
-  await expect(dialog).toBeHidden();
+  await closeWith(dialog, "Save");
   await expect(page.getByTestId("line-mill-scores-1")).toHaveText(`Mill scores ${scores}`);
 
   // The printed PO shows the scores the supplier is to put on the sheets.
@@ -488,8 +477,7 @@ test("puts a job on stock board of another grade instead of ordering it", async 
   );
   await expect(dialog.getByLabel("Sheets to use")).toHaveValue("175");
   await dialog.getByLabel("Note for the office (optional)").fill("Use up the other flute");
-  await dialog.getByRole("button", { name: "Use stock sheets" }).click();
-  await expect(dialog).toBeHidden();
+  await closeWith(dialog, "Use stock sheets");
 
   // The job leaves Board to order at once, decided on the stock sheet for the office.
   await expect(proposal(page, woNo)).toHaveCount(0);
@@ -536,29 +524,20 @@ async function gradeWithStockSheets(rpc: Rpc) {
 
 /** A job for 1,000 boxes of `pieces` 40" x 40" blanks, one to a sheet. */
 async function jobOfPieces(rpc: Rpc, supplierMaterialId: number, pieces: number) {
-  const customerCode = testCode();
-  await rpc.createCustomer({ code: customerCode, name: `ZZ Board ${customerCode}` });
+  const customerCode = await customerNamed(rpc, "ZZ Board");
   const style = await newStyle(rpc, [{ description: "Half box", quantity: pieces }]);
   const spec = await rpc.createSpec({
     customerCode,
     styleId: style.id,
     description: `ZZ ${pieces}-piece carton`,
-    length16ths: 293,
-    width16ths: 200,
-    depth16ths: 168,
+    ...CARTON,
     blankWidth16ths: 640,
     blankLength16ths: 640,
     numberOutDeckle: 1,
     supplierMaterialId,
   });
-  await rpc.setSpecQtyBreaks({ specNo: spec.specNo, breaks: [{ quantity: 100, priceEach: 1.5 }] });
-  await rpc.setSpecStatus({ specNo: spec.specNo, status: "approved" });
-  const { line } = await rpc.createOrderFromSpec({
-    specNo: spec.specNo,
-    quantity: 1000,
-    price: 1.5,
-    dueOn: businessDaysFromToday(10),
-  });
+  await priceAndApprove(rpc, spec.specNo, [{ quantity: 100, priceEach: 1.5 }]);
+  const { line } = await orderItem(rpc, spec.specNo, 1000, { price: 1.5, dueIn: 10 });
   return line.worksOrderNo!;
 }
 
