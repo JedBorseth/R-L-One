@@ -1,14 +1,16 @@
 import type { IsoDate, LandedCost } from "@rl-one/domain";
 import { createFileRoute } from "@tanstack/react-router";
 import { SupplierFilter } from "@/components/account-filter";
-import { DateFilter, FilterBar } from "@/components/filters";
 import { PurchaseOrderLink } from "@/components/links";
 import { fillColumn, OneLine } from "@/components/one-line";
-import { PeriodFilter } from "@/components/period-filter";
-import { codeOf, OrderReportPage } from "@/components/report/order-report";
-import type { ReportColumn, ReportGrouping } from "@/components/report/report";
+import { codeOf } from "@/components/report/order-report";
+import type { ReportColumn } from "@/components/report/report";
+import { bySupplier, dateColumn, money } from "@/components/report/report-columns";
+import { DateRangeFilter, dayFilename } from "@/components/report/report-filters";
 import { noExchangeRateNotes } from "@/components/report/report-notes";
-import { addDays, date, formatMoney, todayIso } from "@/lib/format";
+import { ReportPage } from "@/components/report/report-page";
+import { useReportSearch } from "@/components/report/use-report-search";
+import { addDays, date, todayIso } from "@/lib/format";
 import { day, searchParams, string } from "@/lib/search-params";
 import { landedCostsAtom } from "@/rpc/supplier-invoices";
 
@@ -17,13 +19,7 @@ export const Route = createFileRoute("/_staff/reports/landed-costs")({
   component: LandedCostsPage,
 });
 
-const bySupplier: ReportGrouping<LandedCost> = {
-  key: (r) => r.supplierCode,
-  label: (rows) => `${rows[0]!.supplierCode} ${rows[0]!.supplierName}`,
-};
-
-const money = { numeric: true, format: formatMoney } as const;
-/** What it came to over the PO price, as a share of the goods; null while nothing has come in, or with no rate. */
+/** As a share of the goods; null while nothing has come in, or with no rate. */
 const addedPct = (r: LandedCost) =>
   r.goods !== null && r.goods > 0 && r.landed !== null
     ? Math.round(((r.landed - r.goods) / r.goods) * 1000) / 10
@@ -43,7 +39,7 @@ const chargesText = (r: LandedCost) =>
     .join("; ");
 
 const columns: ReadonlyArray<ReportColumn<LandedCost>> = [
-  { header: "Ordered", value: (r) => r.orderDate, cell: (r) => date(r.orderDate) },
+  dateColumn("Ordered", (r) => r.orderDate),
   { header: "PO", value: (r) => r.poNo, cell: (r) => <PurchaseOrderLink poNo={r.poNo} /> },
   {
     header: "Jobs",
@@ -60,65 +56,48 @@ const columns: ReadonlyArray<ReportColumn<LandedCost>> = [
     ),
     className: fillColumn,
   },
-  { header: "Goods received", value: (r) => r.goods ?? NO_RATE, ...money, total: "sum" },
-  {
-    header: "Price difference",
-    value: (r) => r.priceDifference ?? NO_RATE,
-    ...money,
-    total: "sum",
-  },
-  { header: "To be billed", value: (r) => r.expected ?? NO_RATE, ...money, total: "sum" },
-  { header: "Billed", value: (r) => r.billed, ...money, total: "sum" },
-  { header: "Landed", value: (r) => r.landed ?? NO_RATE, ...money, total: "sum" },
+  { header: "Goods received", value: (r) => r.goods ?? NO_RATE, ...money },
+  { header: "Price difference", value: (r) => r.priceDifference ?? NO_RATE, ...money },
+  { header: "To be billed", value: (r) => r.expected ?? NO_RATE, ...money },
+  { header: "Billed", value: (r) => r.billed, ...money },
+  { header: "Landed", value: (r) => r.landed ?? NO_RATE, ...money },
   { header: "Added", value: addedPct, numeric: true, format: (v) => `${v.toFixed(1)}%` },
 ];
 
-/** What the C$ totals leave out, and how to put it right. */
 const landedNotes = (rows: ReadonlyArray<LandedCost>) =>
   noExchangeRateNotes(rows.filter((r) => r.noRate).length, [
     "purchase order, or a charge on it,",
     "purchase orders, or charges on them,",
   ]);
 
-/** Purchase orders with freight, duty, a tariff or another charge, and what their goods landed at. */
 function LandedCostsPage() {
-  const search = Route.useSearch();
-  const navigate = Route.useNavigate();
-  const setSearch = (patch: Partial<typeof search>) =>
-    navigate({ search: (prev) => ({ ...prev, ...patch }), replace: true });
+  const { search, setSearch, field } = useReportSearch(Route);
   const from = (search.from ?? addDays(todayIso(), -90)) as IsoDate;
   const to = search.to as IsoDate | undefined;
   const supplierCode = codeOf(search.supplier);
-  const atom = landedCostsAtom({ supplierCode, orderedFrom: from, orderedTo: to });
   return (
-    <OrderReportPage
+    <ReportPage
       title="Landed costs"
       description="Purchase orders with charges beside the goods: on the PO itself, and freight, duty and brokerage on any supplier's invoice that names it. Goods count at what was billed, and at the PO price until they are. In Canadian dollars, before tax."
-      filename="landed-costs"
-      atom={atom}
-      notes={landedNotes}
-      columns={columns}
-      rowKey={(r) => String(r.poNo)}
-      groupBy={bySupplier}
+      filename={dayFilename("landed-costs")}
+      atom={landedCostsAtom({ supplierCode, orderedFrom: from, orderedTo: to })}
+      content={(rows) => ({
+        rows,
+        columns,
+        rowKey: (r: LandedCost) => String(r.poNo),
+        groupBy: bySupplier,
+        notes: landedNotes(rows),
+        empty: "No purchase order placed on these dates has a charge.",
+      })}
       parameters={[
         ["Ordered", `${date(from)} to ${to ? date(to) : "today"}`],
         ["Supplier", supplierCode ?? "All"],
       ]}
-      empty="No purchase order placed on these dates has a charge."
       filters={
-        <FilterBar>
-          <DateFilter
-            label="Ordered from"
-            value={from}
-            onChange={(next) => setSearch({ from: next })}
-          />
-          <DateFilter label="Ordered to" value={to} onChange={(next) => setSearch({ to: next })} />
-          <PeriodFilter from={from} to={to} onChange={setSearch} />
-          <SupplierFilter
-            value={search.supplier}
-            onChange={(supplier) => setSearch({ supplier })}
-          />
-        </FilterBar>
+        <>
+          <DateRangeFilter label="Ordered" range={{ from, to }} onChange={setSearch} />
+          <SupplierFilter {...field("supplier")} />
+        </>
       }
     />
   );

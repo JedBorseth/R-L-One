@@ -1,0 +1,130 @@
+import { useAtomValue } from "@effect/atom-react";
+import { ClientOnly } from "@tanstack/react-router";
+import * as AsyncResult from "effect/reactivity/AsyncResult";
+import * as Atom from "effect/reactivity/Atom";
+import type { ReactNode } from "react";
+import { Page, PageHeader, Panel } from "@/components/app/page";
+import { ListHead } from "@/components/data-table/frozen";
+import { FilterBar } from "@/components/filters";
+import { QueryView } from "@/components/query-view";
+import { ReportActions, type ReportColumn, ReportTable } from "./report";
+import type { ReportNote } from "./report-notes";
+import { printTable, type ReportPrintTable } from "./report-print";
+import { ReportNotes } from "./valuation-notes";
+
+type Query<A> = Atom.Atom<AsyncResult.AsyncResult<A, unknown>>;
+type Parameters = ReadonlyArray<readonly [string, string]>;
+
+interface ReportContent<T> extends ReportPrintTable<T> {
+  readonly csvColumns?: ReadonlyArray<ReportColumn<T>>;
+  readonly notes?: ReadonlyArray<ReportNote>;
+  /** A smaller table over the report's own, printed too. */
+  readonly first?: ReportPrintTable<unknown> | undefined;
+  readonly parameters?: Parameters;
+}
+
+interface ReportPageProps<A, T> {
+  readonly title: string;
+  readonly description: string;
+  readonly filename: string;
+  readonly atom: Query<A>;
+  readonly content: (data: A) => ReportContent<T>;
+  /** What the report was run for, as words: printed under its name. */
+  readonly parameters: Parameters;
+  readonly useMoreParameters?: () => Parameters;
+  readonly filters: ReactNode;
+  readonly summary?: ReactNode;
+  /** More notes, for a report whose rows don't say what is left out. */
+  readonly notesFrom?: Query<ReadonlyArray<ReportNote>>;
+  /** What the screen alone shows over the notes and the table, and under them. */
+  readonly above?: (data: A) => ReactNode;
+  readonly below?: (data: A) => ReactNode;
+  /** How to read the report: there before it has loaded. */
+  readonly footer?: ReactNode;
+  readonly roomy?: boolean;
+}
+
+const noNotes: Query<ReadonlyArray<ReportNote>> = Atom.make(AsyncResult.success([]));
+const noParameters = (): Parameters => [];
+
+/** A report's page. Screen, print and CSV all come from `content`, so they hold the same. */
+export function ReportPage<A, T>(props: ReportPageProps<A, T>) {
+  const { title, description, atom, content, notesFrom, above, below } = props;
+  return (
+    <Page>
+      <PageHeader
+        eyebrow="Reports"
+        title={title}
+        description={description}
+        actions={
+          <ClientOnly
+            fallback={<ReportActions filename="" columns={[]} rows={undefined} print={undefined} />}
+          >
+            <LoadedActions {...props} />
+          </ClientOnly>
+        }
+      />
+      <Panel contentClassName="space-y-4 print:p-0" className="print:shadow-none">
+        <ListHead className="print:hidden">
+          <FilterBar>{props.filters}</FilterBar>
+        </ListHead>
+        {props.summary}
+        {notesFrom && (
+          <QueryView atom={notesFrom} loading={null}>
+            {(notes) => <ReportNotes notes={notes} />}
+          </QueryView>
+        )}
+        <QueryView atom={atom}>
+          {(data) => {
+            const { first, notes = [], ...table } = content(data);
+            const body = (
+              <>
+                {above?.(data)}
+                {first && <ReportTable {...first} label={first.label ?? title} />}
+                <ReportNotes notes={notes} />
+                <ReportTable {...table} label={title} />
+                {below?.(data)}
+              </>
+            );
+            return props.roomy ? <div className="space-y-6">{body}</div> : body;
+          }}
+        </QueryView>
+        {props.footer}
+      </Panel>
+    </Page>
+  );
+}
+
+function LoadedActions<A, T>({
+  title,
+  description,
+  filename,
+  atom,
+  content,
+  parameters,
+  useMoreParameters = noParameters,
+  notesFrom = noNotes,
+}: ReportPageProps<A, T>) {
+  const result = useAtomValue(atom);
+  const more = useAtomValue(notesFrom);
+  const moreParameters = useMoreParameters();
+  // Not before its notes: a copy never leaves out what the figures are missing.
+  if (!AsyncResult.isSuccess(result) || !AsyncResult.isSuccess(more)) {
+    return <ReportActions filename={filename} columns={[]} rows={undefined} print={undefined} />;
+  }
+  const report = content(result.value);
+  return (
+    <ReportActions
+      filename={filename}
+      columns={report.csvColumns ?? report.columns}
+      rows={report.rows}
+      print={{
+        title,
+        description,
+        parameters: [...parameters, ...moreParameters, ...(report.parameters ?? [])],
+        notes: [...more.value, ...(report.notes ?? [])],
+        tables: [...(report.first ? [report.first] : []), printTable({ label: title, ...report })],
+      }}
+    />
+  );
+}

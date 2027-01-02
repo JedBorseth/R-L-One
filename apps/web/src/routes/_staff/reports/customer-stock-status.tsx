@@ -1,27 +1,23 @@
 import type { CustomerStockStatusLine } from "@rl-one/domain";
 import { createFileRoute } from "@tanstack/react-router";
 import { CustomerFilter } from "@/components/account-filter";
-import { CheckboxFilter, FilterBar } from "@/components/filters";
+import { CheckboxFilter } from "@/components/filters";
 import { CustomerLink, OrderLink, PartLink } from "@/components/links";
-import { QueryView } from "@/components/query-view";
+import type { ReportColumn } from "@/components/report/report";
+import { dateColumn, quantity } from "@/components/report/report-columns";
 import { accountCode } from "@/components/report/stock-filters";
-import {
-  type StockReportColumn,
-  StockReportPage,
-  StockReportResult,
-} from "@/components/report/stock-report";
+import { StockReport } from "@/components/report/stock-report";
+import { useReportSearch } from "@/components/report/use-report-search";
 import { boolean, searchParams, string } from "@/lib/search-params";
 import { stockKey } from "@/rpc/stock";
 import { RlOneClient } from "@/rpc-client";
 
-const reportSearch = searchParams({
-  customer: string,
-  ordered: boolean,
-  detail: boolean,
-});
-
 export const Route = createFileRoute("/_staff/reports/customer-stock-status")({
-  validateSearch: reportSearch,
+  validateSearch: searchParams({
+    customer: string,
+    ordered: boolean,
+    detail: boolean,
+  }),
   component: CustomerStockStatusPage,
 });
 
@@ -44,7 +40,7 @@ const rowsOf = (lines: ReadonlyArray<CustomerStockStatusLine>, detail: boolean) 
         : [{ key: String(line.partId), line, order: null }],
   );
 
-const partColumns: ReadonlyArray<StockReportColumn<Row>> = [
+const partColumns: ReadonlyArray<ReportColumn<Row>> = [
   {
     header: "Customer",
     value: (r) => r.line.customerCode,
@@ -62,19 +58,19 @@ const partColumns: ReadonlyArray<StockReportColumn<Row>> = [
     cell: (r) => <PartLink partId={r.line.partId}>{r.line.partNo}</PartLink>,
   },
   { header: "Description", value: (r) => r.line.description, className: "max-w-xs truncate" },
-  { header: "Stock", value: (r) => r.line.physical, format: "qty" },
-  { header: "Allocated", priority: "phone", value: (r) => r.line.allocated, format: "qty" },
-  { header: "Free", value: (r) => r.line.free, format: "qty" },
-  { header: "In production", priority: "phone", value: (r) => r.line.inProduction, format: "qty" },
-  { header: "Ordered", value: (r) => r.line.ordered, format: "qty" },
-  { header: "Balance", value: (r) => r.line.balance, format: "qty" },
+  { header: "Stock", value: (r) => r.line.physical, ...quantity },
+  { header: "Allocated", priority: "phone", value: (r) => r.line.allocated, ...quantity },
+  { header: "Free", value: (r) => r.line.free, ...quantity },
+  { header: "In production", priority: "phone", value: (r) => r.line.inProduction, ...quantity },
+  { header: "Ordered", value: (r) => r.line.ordered, ...quantity },
+  { header: "Balance", value: (r) => r.line.balance, ...quantity },
 ];
 
-const summaryColumns: ReadonlyArray<StockReportColumn<Row>> = [
-  { header: "Next due", value: (r) => r.line.nextDueOn, format: "date" },
+const summaryColumns: ReadonlyArray<ReportColumn<Row>> = [
+  dateColumn("Next due", (r) => r.line.nextDueOn),
 ];
 
-const orderColumns: ReadonlyArray<StockReportColumn<Row>> = [
+const orderColumns: ReadonlyArray<ReportColumn<Row>> = [
   { header: "Customer PO", value: (r) => r.order?.customerPo ?? null },
   {
     header: "Order",
@@ -88,15 +84,12 @@ const orderColumns: ReadonlyArray<StockReportColumn<Row>> = [
         "—"
       ),
   },
-  { header: "Due", value: (r) => r.order?.dueOn ?? null, format: "date" },
-  { header: "Outstanding", value: (r) => r.order?.outstanding ?? null, format: "qty" },
+  dateColumn("Due", (r) => r.order?.dueOn ?? null),
+  { header: "Outstanding", value: (r) => r.order?.outstanding ?? null, ...quantity },
 ];
 
 function CustomerStockStatusPage() {
-  const search = Route.useSearch();
-  const navigate = Route.useNavigate();
-  const setSearch = (patch: Partial<typeof search>) =>
-    navigate({ search: (prev) => ({ ...prev, ...patch }), replace: true });
+  const { search, setSearch, field, tick } = useReportSearch(Route);
 
   const customerCode = accountCode(search.customer);
   const detail = search.detail ?? false;
@@ -110,43 +103,32 @@ function CustomerStockStatusPage() {
   );
 
   return (
-    <StockReportPage
+    <StockReport
       title="Customer stock status"
       description="Each customer's finished stock against their open order lines. Balance = stock − ordered; below zero the orders need more than is in stock."
       filters={
-        <FilterBar>
-          <CustomerFilter
-            value={search.customer}
-            onChange={(value) => setSearch({ customer: value })}
-          />
-          <CheckboxFilter
-            label="Only parts on order"
-            checked={search.ordered ?? false}
-            onChange={(checked) => setSearch({ ordered: checked || undefined })}
-          />
+        <>
+          <CustomerFilter {...field("customer")} />
+          <CheckboxFilter label="Only parts on order" {...tick("ordered")} />
           <CheckboxFilter
             label="Show each order line"
             checked={detail}
             onChange={(checked) => setSearch({ detail: checked || undefined })}
           />
-        </FilterBar>
+        </>
       }
-    >
-      <QueryView atom={atom}>
-        {(lines) => (
-          <StockReportResult
-            name="customer-stock-status"
-            rows={rowsOf(lines, detail)}
-            columns={[...partColumns, ...(detail ? orderColumns : summaryColumns)]}
-            rowKey={(r) => r.key}
-            criteria={[
-              customerCode ? `Customer ${customerCode}` : "Every customer",
-              ...(search.ordered ? ["Parts on order only"] : []),
-            ]}
-            empty="No customer stock or open orders match."
-          />
-        )}
-      </QueryView>
-    </StockReportPage>
+      atom={atom}
+      result={(lines) => ({
+        name: "customer-stock-status",
+        rows: rowsOf(lines, detail),
+        columns: [...partColumns, ...(detail ? orderColumns : summaryColumns)],
+        rowKey: (r: Row) => r.key,
+        criteria: [
+          customerCode ? `Customer ${customerCode}` : "Every customer",
+          ...(search.ordered ? ["Parts on order only"] : []),
+        ],
+        empty: "No customer stock or open orders match.",
+      })}
+    />
   );
 }
