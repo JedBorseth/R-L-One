@@ -1,13 +1,7 @@
 import type { Page } from "@playwright/test";
-import { expect, type Rpc, test } from "./fixtures.ts";
+import { expect, type Rpc } from "./fixtures.ts";
 import { between, downloadPdf } from "./pdf-text.ts";
-import {
-  acquireQuotingSettingsLock,
-  customerQuote,
-  newCustomer,
-  newQuote,
-  testCode,
-} from "./quotes-helpers.ts";
+import { customerQuote, newCustomer, newQuote, test, testCode } from "./quotes-helpers.ts";
 import { contains, press } from "./screen.ts";
 
 /** Two quotes for one made-up customer and one for another, their titles sharing `tag`. */
@@ -27,8 +21,8 @@ async function quotesForTwoCustomers(rpc: Rpc) {
   };
 }
 
-/** The copy's text, page by page. */
-const copyPages = async (page: Page) => (await downloadPdf(page)).pages;
+const pick = (page: Page, reference: string) =>
+  page.getByRole("checkbox", { name: `Pick quote ${reference} to print together` });
 
 test("ticks quotes on the quotes list and prints one customer's together", async ({
   page,
@@ -36,20 +30,18 @@ test("ticks quotes on the quotes list and prints one customer's together", async
 }) => {
   const { tag, a, a1, a2, b1 } = await quotesForTwoCustomers(rpc);
   await page.goto(`/quotes?q=${tag}`);
-  const pick = (reference: string) =>
-    page.getByRole("checkbox", { name: `Pick quote ${reference} to print together` });
-  await expect(pick(a1.reference)).toBeVisible();
+  await expect(pick(page, a1.reference)).toBeVisible();
   await expect(page.getByText(/Tick quotes for one customer to print them together/)).toBeVisible();
 
   // Quotes for two customers can't share a copy: the bar says so and won't print.
-  await pick(a1.reference).check();
-  await pick(b1.reference).check();
+  await pick(page, a1.reference).check();
+  await pick(page, b1.reference).check();
   const bar = page.getByRole("region", { name: "Print together" });
   await expect(bar).toContainText("2 different customers");
   await expect(bar.getByRole("button", { name: "Print together" })).toBeDisabled();
 
-  await pick(b1.reference).uncheck();
-  await pick(a2.reference).check();
+  await pick(page, b1.reference).uncheck();
+  await pick(page, a2.reference).check();
   await expect(bar).toContainText(`2 quotes picked for ${a.name}`);
   await bar.getByRole("link", { name: "Print together" }).click();
   await expect(page).toHaveURL(
@@ -72,15 +64,10 @@ test("prints a customer's open quotes together from the customer record", async 
   await page.goto(`/customers/${a.code}`);
   await page.getByRole("tab", { name: /Quotes/ }).click();
   // Both open quotes start ticked.
-  for (const q of [a1, a2]) {
-    await expect(
-      page.getByRole("checkbox", { name: `Pick quote ${q.reference} to print together` }),
-    ).toBeChecked();
-  }
+  for (const q of [a1, a2]) await expect(pick(page, q.reference)).toBeChecked();
   await page.getByRole("link", { name: "Print 2 quotes together" }).click();
   await expect(page).toHaveURL(/\/quotes\/print\?nos=/);
-  const pages = await copyPages(page);
-  contains(pages.join(" "), a1.reference, a2.reference);
+  contains((await downloadPdf(page)).pages.join(" "), a1.reference, a2.reference);
 });
 
 test("a quote's copy offers the customer's other quotes", async ({ page, rpc }) => {
@@ -92,29 +79,11 @@ test("a quote's copy offers the customer's other quotes", async ({ page, rpc }) 
 });
 
 test.describe("quote terms", () => {
-  // The terms are shared settings: hold the settings lock and put them back afterwards.
-  test.describe.configure({ mode: "serial" });
-
-  let release: (() => void) | undefined;
-  let restore: { readonly terms: string; readonly closing: string } | undefined;
-
-  test.afterEach(async ({ rpc }) => {
-    try {
-      if (restore) {
-        const before = restore;
-        restore = undefined;
-        await rpc.updateQuotingSettings({ settings: before });
-      }
-    } finally {
-      release?.();
-      release = undefined;
-    }
-  });
-
-  test("edits the closing and terms and prints them line for line", async ({ page, rpc }) => {
-    release = await acquireQuotingSettingsLock(test.info().project.use.baseURL);
-    const setup = await rpc.getQuotingSetup();
-    restore = { terms: setup.settings.terms, closing: setup.settings.closing };
+  test("edits the closing and terms and prints them line for line", async ({
+    page,
+    rpc,
+    quotingSetup: _putBack,
+  }) => {
     const { quote } = await customerQuote(rpc, "partition", { title: "ZZ terms" });
 
     // From the copy, "Edit terms and closing" opens the editor at the terms.
@@ -137,7 +106,7 @@ test.describe("quote terms", () => {
     await expect(page.getByText("Quoting settings saved")).toBeVisible();
 
     await page.goto(`/quotes/${quote.quoteNo}/print`);
-    const text = (await copyPages(page)).join(" ");
+    const text = (await downloadPdf(page)).pages.join(" ");
     // The closing, then the terms, every line of them whole and in order.
     expect(between(text, "ZZ questions line.", lines[0] ?? "")).toMatch(
       /ZZ sign-off, ZZ Made-up Person/,

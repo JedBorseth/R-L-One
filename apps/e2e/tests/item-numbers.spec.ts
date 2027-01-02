@@ -6,10 +6,11 @@ import {
   newQuote,
   openConvert,
   openQuote,
+  referenceOf,
   saveQuote,
 } from "./quotes-helpers.ts";
 import { closeWith } from "./records.ts";
-import { openDialog, press, rowWith, says } from "./screen.ts";
+import { openDialog, press, rowWith, says, shows } from "./screen.ts";
 
 /**
  * Letters no other customer uses, for `customer`. Other tests' customers take codes
@@ -50,14 +51,10 @@ test("a customer's letters start its quote and item numbers", async ({ page, rpc
   await field.fill(code.toLowerCase());
   await expect(field).toHaveValue(code);
   await closeWith(sheet, "Save");
-  await expect(page.getByText("Customer saved")).toBeVisible();
+  await shows(page, "Customer saved");
 
   // Its first quote is the letters + 1000, whatever other customers are up to.
-  const quote = await newQuote(rpc, {
-    quoteType: "partition",
-    customerCode: customer.code,
-    title: "ZZ numbered",
-  });
+  const { quote } = await customerQuote(rpc, "partition", { customer, title: "ZZ numbered" });
   expect(quote.reference).toBe(`${code}1000`);
   await openQuote(page, quote);
 
@@ -70,36 +67,29 @@ test("a customer's letters start its quote and item numbers", async ({ page, rpc
   const other = await openDialog(page, "Edit", new RegExp(`Edit ${spare.name}`));
   await other.getByLabel("Item letters (2 to 5)").fill(code);
   await press(other, "Save");
-  await expect(
-    other.getByText(`${code} is already on ${customer.code}'s item numbers: pick other letters`),
-  ).toBeVisible();
+  await shows(other, `${code} is already on ${customer.code}'s item numbers: pick other letters`);
 });
 
 test("an item keeps its quote's number and gains a decimal for each version", async ({
   page,
   rpc,
 }) => {
-  const { quote } = await customerQuote(rpc, "partition", { title: "ZZ numbered item" });
   // A divider pad is one piece, so it converts to one item (a partition of long and short
   // pieces becomes a kit with an item per piece).
-  await rpc.saveQuote({ quoteNo: quote.quoteNo, inputs: { cellType: "PAD" } });
+  const { quote } = await customerQuote(rpc, "partition", { inputs: { cellType: "PAD" } });
   await openQuote(page, quote);
-  const dialog = await openConvert(page, quote);
-  await closeWith(dialog, "Create order");
+  await closeWith(await openConvert(page, quote), "Create order");
 
   // The item is the quote's number, at its own address.
-  const item = page
+  await page
     .getByText(`Converted to item ${quote.reference}`)
-    .getByRole("link", { name: quote.reference });
-  await item.click();
+    .getByRole("link", { name: quote.reference })
+    .click();
   await expect(page).toHaveURL(new RegExp(`/specs/${quote.reference}$`));
   const heading = page.getByRole("heading", { level: 1 });
   await expect(heading).toContainText(quote.reference);
 
-  await rpc.raiseSpecVersion({
-    specNo: quote.reference,
-    versionReason: "ZZ customer wants it deeper",
-  });
+  await rpc.raiseSpecVersion({ specNo: quote.reference, versionReason: "ZZ deeper" });
 
   // A version's number, as printed on paperwork, opens it.
   await page.goto(`/specs/${quote.reference}.1`);
@@ -116,5 +106,5 @@ test("a quote with no customer is XXX until one is picked", async ({ page, rpc }
   await saveQuote(page);
 
   const code = await rpc.suggestItemPrefix({ code: customer.code });
-  await expect(page.getByRole("heading", { level: 1, name: `Quote ${code}1000` })).toBeVisible();
+  expect(await referenceOf(page)).toBe(`${code}1000`);
 });

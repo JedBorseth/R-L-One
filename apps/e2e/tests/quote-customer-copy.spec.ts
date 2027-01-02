@@ -1,16 +1,16 @@
 import { expect, test } from "./fixtures.ts";
-import { between, downloadPdf as customerCopy } from "./pdf-text.ts";
+import { between, downloadPdf } from "./pdf-text.ts";
 import {
   customerQuote,
   newCustomer,
-  newQuote,
   openMore,
   openQuote,
+  quoteCopy,
   sendTick,
   typeIn,
 } from "./quotes-helpers.ts";
 import { closeWith } from "./records.ts";
-import { choose, contains, press, says } from "./screen.ts";
+import { choose, contains, press, says, shows } from "./screen.ts";
 
 /** A price row of the copy's table: the quantity, then its price. */
 const priceRow = (quantity: number) => new RegExp(`(^| )${quantity.toLocaleString("en-CA")} \\$`);
@@ -22,9 +22,7 @@ test("the customer's copy carries bill to, ship to, refs, and the chosen breaks 
   page,
   rpc,
 }) => {
-  const customer = await newCustomer(rpc);
-  await rpc.updateCustomer({
-    code: customer.code,
+  const customer = await newCustomer(rpc, "ZZ Quotes", {
     addressLines: ["1 ZZ Billing Road"],
     city: "Zedton",
     phone: "555-0100",
@@ -36,11 +34,7 @@ test("the customer's copy carries bill to, ship to, refs, and the chosen breaks 
     addressLines: ["9 ZZ Dock Lane"],
     city: "Zedport",
   });
-  const quote = await newQuote(rpc, {
-    quoteType: "partition",
-    customerCode: customer.code,
-    title: "ZZ copy",
-  });
+  const { quote } = await customerQuote(rpc, "partition", { customer, title: "ZZ copy" });
   const priced = await rpc.getQuote({ quoteNo: quote.quoteNo });
   const breaks = priced.breaks.filter((b) => b.quantity > 0);
   expect(breaks.length).toBeGreaterThan(1);
@@ -49,32 +43,33 @@ test("the customer's copy carries bill to, ship to, refs, and the chosen breaks 
   await openQuote(page, quote);
   // What the customer calls the item sits beside the title; it prints as "Your ref".
   await page.getByRole("textbox", { name: "Customer's name for it" }).fill("ZZ-PART-9");
-  await page.getByRole("combobox", { name: "Ship to" }).click();
+  const shipsTo = page.getByRole("combobox", { name: "Ship to" });
+  await shipsTo.click();
   // Each address shows where it is, so staff can tell which one they want.
   const warehouse = page.getByRole("option", { name: /ZZ Warehouse/ });
   await expect(warehouse).toContainText("9 ZZ Dock Lane, Zedport");
   await warehouse.click();
   // The closed field shows the address too, not only its name.
-  await expect(page.getByRole("combobox", { name: "Ship to" })).toContainText("9 ZZ Dock Lane");
+  await expect(shipsTo).toContainText("9 ZZ Dock Lane");
   const panel = await openMore(page, "Customer's copy");
-  await panel.getByRole("textbox", { name: "Our ref (item #)" }).fill("ZZ200200.001");
   await choose(panel, "Join", "Stitched", { exact: true });
-  await panel.getByRole("textbox", { name: "Printed" }).fill("2 colours");
   await choose(panel, "Price per", "per M (1,000)");
-  await panel.getByRole("textbox", { name: "Attention" }).fill("ZZ Pat Buyer");
-  // Customers send a PO: no approval line, so nothing to name on it (quote-pallet-charge.spec.ts).
-  await expect(panel.getByRole("textbox", { name: "Approved by" })).toHaveCount(0);
-  await sendTick(page, hidden!.quantity.toLocaleString("en-CA")).uncheck();
   await typeIn(panel, {
+    "Our ref (item #)": "ZZ200200.001",
+    Printed: "2 colours",
+    Attention: "ZZ Pat Buyer",
     "Note to the customer (top of the copy)": "ZZ thanks for the chance to quote",
     "Special instructions": "ZZ bundles of 25",
   });
+  // Customers send a PO: no approval line, so nothing to name on it (quote-pallet-charge.spec.ts).
+  await expect(panel.getByRole("textbox", { name: "Approved by" })).toHaveCount(0);
+  await sendTick(page, hidden!.quantity.toLocaleString("en-CA")).uncheck();
   await press(page, "Save");
-  await expect(page.getByText(`Quote ${quote.reference} saved`)).toBeVisible();
+  await shows(page, `Quote ${quote.reference} saved`);
 
   await press(page, "Print");
   await expect(page).toHaveURL(new RegExp(`/quotes/${quote.quoteNo}/print$`));
-  const { text } = await customerCopy(page);
+  const { text } = await downloadPdf(page);
   const billTo = between(text, "BILL TO", "SHIP TO");
   contains(billTo, "Attn: ZZ Pat Buyer", customer.name, "1 ZZ Billing Road");
   const shipTo = between(text, "SHIP TO", "Date");
@@ -107,9 +102,7 @@ test("downloading a draft asks if it went to the customer, and marks it sent", a
 }) => {
   const { quote } = await customerQuote(rpc, "partition");
   await page.goto(`/quotes/${quote.quoteNo}/print`);
-  const link = page.getByRole("link", { name: "Download PDF" });
-  await expect(link).toBeVisible();
-  await link.click();
+  await page.getByRole("link", { name: "Download PDF" }).click();
   const ask = page.getByRole("dialog", {
     name: `Did quote ${quote.reference} go to the customer?`,
   });
@@ -128,11 +121,9 @@ test("the copy's Printed column agrees with the description, and the size prints
   page,
   rpc,
 }) => {
-  const customer = await newCustomer(rpc);
   // A slotted box as it starts: 12 × 9 × 13 inside, printed one colour at 25% coverage.
-  const quote = await newQuote(rpc, { quoteType: "slotted", customerCode: customer.code });
-  await page.goto(`/quotes/${quote.quoteNo}/print`);
-  const { text } = await customerCopy(page);
+  const { quote } = await customerQuote(rpc, "slotted");
+  const text = await quoteCopy(page, quote);
   expect(text).toContain("Printed 1 colour, 25% coverage");
   // The Printed column says so too, not PLAIN.
   expect(text).toMatch(/1 colour(?!, 25%)/);
@@ -145,8 +136,7 @@ test("the copy's Printed column agrees with the description, and the size prints
 test("the copy prints our company details under the logo", async ({ page, rpc }) => {
   const { quote } = await customerQuote(rpc, "slotted");
   const company = await rpc.getCompanySettings();
-  await page.goto(`/quotes/${quote.quoteNo}/print`);
-  const { text } = await customerCopy(page);
+  const text = await quoteCopy(page, quote);
   // Under the logo, before the title.
   const from = between(text, "", "QUOTATION");
   expect(from).toContain(company.name);
