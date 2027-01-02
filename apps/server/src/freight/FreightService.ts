@@ -5,13 +5,13 @@ import {
   type FreightLineInput,
   type FreightLineMethod,
   type FreightMethod,
-  type FreightProposalResult,
   type FreightServiceLevel,
   FreightSettings,
   FreightTerms,
   FreightZone,
   freightZoneText,
   LB_PER_TON,
+  type NotFound,
   normaliseCity,
   normalisePostCode,
   othersPayFreight,
@@ -32,7 +32,7 @@ import { InvoiceStore } from "../invoicing/InvoiceStore.ts";
 import { amountIn, isForeign } from "../sales/currency.ts";
 import { References } from "../shared/References.ts";
 import { invalid, invalidState, notFound } from "../shared/refusals.ts";
-import { rowsAs, rowsOf } from "../shared/rows.ts";
+import { atomic, rowsAs, rowsOf } from "../shared/rows.ts";
 
 /**
  * Freight on a despatch (docs/transport.md, "Freight"): the freight method and default
@@ -41,8 +41,7 @@ import { rowsAs, rowsOf } from "../shared/rows.ts";
  * on a despatch's pending invoice.
  */
 
-const decodeSettings = Schema.decodeUnknownEffect(Schema.Array(FreightSettings));
-const decodePostCodes = Schema.decodeUnknownEffect(Schema.Array(DeliveryPostCode));
+const readPostCodes = rowsAs(DeliveryPostCode);
 
 const SETTINGS_SELECT = `
   SELECT method, single_wall_cost::float8 AS "singleWallCost",
@@ -59,7 +58,6 @@ const POST_CODE_SELECT = `
   FROM delivery_post_codes p
   LEFT JOIN reference_codes z ON z.kind = 'zone' AND z.code = p.zone_code`;
 
-const readZones = rowsAs(FreightZone);
 const ZONE_SELECT = `
   SELECT f.zone_code AS "zoneCode", coalesce(z.description, '') AS "zoneName",
          f.rate_per AS "ratePer", f.minimum::float8 AS minimum, f.cities,
@@ -82,26 +80,6 @@ const Shipment = Schema.Struct({
   postcode: Schema.String,
   city: Schema.String,
 });
-const readShipments = rowsAs(Shipment);
-
-const PricedCode = Schema.Struct({
-  code: Schema.String,
-  description: Schema.String,
-  price: Schema.NullOr(Schema.Number),
-  priceUnit: Schema.NullOr(Schema.String),
-});
-const decodePricedCodes = Schema.decodeUnknownEffect(Schema.Array(PricedCode));
-
-const Unit = Schema.Struct({
-  code: Schema.String,
-  description: Schema.String,
-  unitType: Schema.NullOr(Schema.String),
-  perValue: Schema.NullOr(Schema.Number),
-});
-const readUnits = rowsAs(Unit);
-
-const decodeIds = Schema.decodeUnknownEffect(Schema.Array(Schema.Struct({ id: Schema.Int })));
-const readWalls = rowsOf({ doubleWall: Schema.Boolean });
 
 const StoredDespatch = Schema.Struct({
   status: Schema.String,
@@ -127,11 +105,8 @@ const StoredDespatch = Schema.Struct({
     }),
   ),
 });
-const readStored = rowsAs(StoredDespatch);
 
 const roundCents = (value: number) => Math.round(value * 100) / 100;
-/** The currency and rate of the orders a despatch ships (`SaleCurrency`). */
-const readCurrencies = rowsOf({ code: Schema.String, rate: Schema.NullOr(Schema.Number) });
 const money = (value: number) => value.toFixed(2);
 const count = (value: number, one: string, many = `${one}s`) =>
   `${value.toLocaleString("en-CA")} ${value === 1 ? one : many}`;
@@ -157,7 +132,8 @@ const WEIGHT_UNITS: Readonly<Record<string, { readonly lb: number; readonly labe
 /** Litres in a cubic foot, which a BOL's volume is in. */
 const LITRES_PER_FT3 = 28.316_847;
 
-type Proposal = { readonly amount: number; readonly basis: string } | { readonly reason: string };
+/** What a load costs, or why it has no freight. */
+type Charge = { readonly amount: number; readonly basis: string } | string;
 
 /** What a despatch carries, for a price per unit. */
 interface Load {
@@ -177,15 +153,17 @@ export type ProposalInput = Omit<ProposeDespatchFreightPayload, "lines"> & {
   }>;
 };
 
+interface FreightLine {
+  readonly method: FreightLineMethod;
+  readonly description: string;
+  readonly amount: number;
+  readonly basis: string;
+}
+
 /** The freight worked out for a despatch, with its line method and invoice description. */
 export interface WorkedFreight {
   readonly method: FreightMethod;
-  readonly line: {
-    readonly method: FreightLineMethod;
-    readonly description: string;
-    readonly amount: number;
-    readonly basis: string;
-  } | null;
+  readonly line: FreightLine | null;
   readonly reason: string;
 }
 
@@ -198,9 +176,8 @@ export class FreightService extends Context.Service<FreightService>()(
       const invoices = yield* InvoiceStore;
 
       const settings = sql`${sql.literal(SETTINGS_SELECT)}`.pipe(
-        Effect.flatMap(decodeSettings),
+        rowsAs(FreightSettings),
         Effect.map((rows) => rows[0]!),
-        Effect.orDie,
         Effect.withSpan("FreightService.settings"),
       );
 
@@ -226,14 +203,12 @@ export class FreightService extends Context.Service<FreightService>()(
 
       const postCode = (postcode: string) =>
         sql`${sql.literal(POST_CODE_SELECT)} WHERE p.postcode = ${postcode}`.pipe(
-          Effect.flatMap(decodePostCodes),
+          readPostCodes,
           Effect.map((rows) => rows[0]),
-          Effect.orDie,
         );
 
       const listPostCodes = sql`${sql.literal(POST_CODE_SELECT)} ORDER BY p.postcode`.pipe(
-        Effect.flatMap(decodePostCodes),
-        Effect.orDie,
+        readPostCodes,
         Effect.withSpan("FreightService.listPostCodes"),
       );
 
@@ -245,22 +220,20 @@ export class FreightService extends Context.Service<FreightService>()(
           return yield* invalid("Give a post code of 1 to 10 letters");
         }
         const existing = yield* postCode(code);
-        const price = input.price === undefined ? (existing?.price ?? null) : input.price;
-        const priceUnit =
-          input.priceUnit === undefined ? (existing?.priceUnit ?? null) : input.priceUnit;
-        if ((price === null) !== (priceUnit === null)) {
+        const {
+          price = existing?.price ?? null,
+          priceUnit = existing?.priceUnit ?? null,
+          zoneCode = existing?.zoneCode,
+          allCodes = existing?.allCodes ?? false,
+          colour = existing?.colour ?? null,
+        } = input;
+        if ((price === null) !== (priceUnit === null))
           return yield* invalid("Give the price with the unit it is per, or neither");
-        }
-        const zoneCode = input.zoneCode ?? existing?.zoneCode;
-        if (zoneCode === undefined) {
-          return yield* invalid("Pick the zone");
-        }
+        if (zoneCode === undefined) return yield* invalid("Pick the zone");
         yield* references.checkAll([
           ["zoneCode", "zone", zoneCode],
           ["priceUnit", "unit", priceUnit],
         ]);
-        const allCodes = input.allCodes ?? existing?.allCodes ?? false;
-        const colour = input.colour === undefined ? (existing?.colour ?? null) : input.colour;
         const saved = yield* sql`
           INSERT INTO delivery_post_codes (postcode, all_codes, zone_code, price, price_unit,
                                            colour)
@@ -293,7 +266,7 @@ export class FreightService extends Context.Service<FreightService>()(
         }
       });
 
-      const zones = sql`${sql.literal(ZONE_SELECT)} ORDER BY f.zone_code`.pipe(readZones);
+      const zones = sql`${sql.literal(ZONE_SELECT)} ORDER BY f.zone_code`.pipe(rowsAs(FreightZone));
 
       const rateCard = Effect.gen(function* () {
         return { fuelPct: (yield* settings).fuelPct, zones: yield* zones };
@@ -314,13 +287,10 @@ export class FreightService extends Context.Service<FreightService>()(
           input.cities.map((c) => [normaliseCity(c), c.trim()] as const).filter(([key]) => key),
         );
         for (const other of yield* zones) {
-          const taken =
-            other.zoneCode === input.zoneCode
-              ? undefined
-              : other.cities.find((c) => cities.has(normaliseCity(c)));
-          if (taken !== undefined) {
+          if (other.zoneCode === input.zoneCode) continue;
+          const taken = other.cities.find((c) => cities.has(normaliseCity(c)));
+          if (taken !== undefined)
             return yield* invalid(`${taken} is already in zone ${other.zoneCode}`);
-          }
         }
         yield* Effect.gen(function* () {
           yield* sql`
@@ -342,7 +312,7 @@ export class FreightService extends Context.Service<FreightService>()(
               SET standard = EXCLUDED.standard, heavy = EXCLUDED.heavy, rush = EXCLUDED.rush
             `;
           }
-        }).pipe(sql.withTransaction, Effect.orDie);
+        }).pipe(atomic(sql));
         return (yield* zones).find((z) => z.zoneCode === input.zoneCode)!;
       });
 
@@ -359,9 +329,13 @@ export class FreightService extends Context.Service<FreightService>()(
                  attributes->>'priceUnit' AS "priceUnit"
           FROM reference_codes WHERE kind = ${kind} AND code = ${code}
         `.pipe(
-          Effect.flatMap(decodePricedCodes),
+          rowsOf({
+            code: Schema.String,
+            description: Schema.String,
+            price: Schema.NullOr(Schema.Number),
+            priceUnit: Schema.NullOr(Schema.String),
+          }),
           Effect.map((rows) => rows[0]),
-          Effect.orDie,
         );
 
       /**
@@ -372,14 +346,14 @@ export class FreightService extends Context.Service<FreightService>()(
         Effect.gen(function* () {
           const code = normalisePostCode(postcode);
           if (code === "") return undefined;
-          const rows = yield* sql`
+          const [entry] = yield* sql`
             ${sql.literal(POST_CODE_SELECT)}
             WHERE p.postcode = ${code}
                OR (p.all_codes AND ${code} LIKE p.postcode || '%')
             ORDER BY (p.postcode = ${code}) DESC, length(p.postcode) DESC
             LIMIT 1
-          `.pipe(Effect.flatMap(decodePostCodes), Effect.orDie);
-          return rows[0];
+          `.pipe(readPostCodes);
+          return entry;
         });
 
       /** A price per unit over the despatch's load. */
@@ -387,7 +361,7 @@ export class FreightService extends Context.Service<FreightService>()(
         price: number,
         unitCode: string | null,
         load: Load,
-      ) {
+      ): Effect.fn.Return<Charge> {
         const [unit] =
           unitCode === null
             ? []
@@ -395,21 +369,24 @@ export class FreightService extends Context.Service<FreightService>()(
                 SELECT code, description, attributes->>'unitType' AS "unitType",
                        unit_per(code)::float8 AS "perValue"
                 FROM reference_codes WHERE kind = 'unit' AND code = ${unitCode}
-              `.pipe(readUnits);
+              `.pipe(
+                rowsOf({
+                  code: Schema.String,
+                  description: Schema.String,
+                  unitType: Schema.NullOr(Schema.String),
+                  perValue: Schema.NullOr(Schema.Number),
+                }),
+              );
         const per = `${money(price)}${unit ? ` per ${unit.description || unit.code}` : ""}`;
         // No unit, a lot unit (per-value 0) or a unit we can't measure the load in: once per
         // despatch.
         const perValue = unit?.perValue ?? 0;
-        if (!unit || perValue === 0) {
-          return { amount: roundCents(price), basis: `${money(price)} per delivery` } as Proposal;
-        }
-        const measured = (amount: number | null, what: string, missing: string): Proposal =>
+        if (!unit || perValue === 0)
+          return { amount: roundCents(price), basis: `${money(price)} per delivery` };
+        const measured = (amount: number | null, what: string, missing: string) =>
           amount === null
-            ? { reason: missing }
-            : {
-                amount: roundCents((amount / perValue) * price),
-                basis: `${what} at ${per}`,
-              };
+            ? missing
+            : { amount: roundCents((amount / perValue) * price), basis: `${what} at ${per}` };
         const number = (value: number) =>
           value.toLocaleString("en-CA", { maximumFractionDigits: 2 });
         const weight = WEIGHT_UNITS[unit.code] ?? { lb: 1, label: "lb" };
@@ -440,7 +417,7 @@ export class FreightService extends Context.Service<FreightService>()(
           case "quantity":
             return measured(load.quantity, count(load.quantity, "unit"), "");
           default:
-            return { amount: roundCents(price), basis: `${per}, charged once` } as Proposal;
+            return { amount: roundCents(price), basis: `${per}, charged once` };
         }
       });
 
@@ -461,7 +438,7 @@ export class FreightService extends Context.Service<FreightService>()(
           FROM customers c
           LEFT JOIN delivery_addresses a ON a.id = ${addressId} AND a.customer_code = c.code
           WHERE c.code = ${customerCode}
-        `.pipe(readShipments);
+        `.pipe(rowsAs(Shipment));
         if (!shipment) return yield* notFound("Customer", customerCode);
         if (addressId !== null && !shipment.addressFound) {
           return yield* notFound("DeliveryAddress", addressId);
@@ -524,10 +501,10 @@ export class FreightService extends Context.Service<FreightService>()(
       ) {
         let addressId = input.deliveryAddressId;
         if (addressId === undefined) {
-          const [main] = yield* sql`
+          const [main] = yield* sql<{ id: number }>`
             SELECT id FROM delivery_addresses
             WHERE customer_code = ${input.customerCode} AND is_default AND active
-          `.pipe(Effect.flatMap(decodeIds), Effect.orDie);
+          `.pipe(Effect.orDie);
           addressId = main?.id ?? null;
         }
         const shipment = yield* shipmentTo(input.customerCode, addressId);
@@ -538,7 +515,7 @@ export class FreightService extends Context.Service<FreightService>()(
       const chargedOnOrder = (lineIds: ReadonlyArray<number>) =>
         lineIds.length === 0
           ? Effect.succeed(undefined)
-          : sql`
+          : sql<{ id: number }>`
               SELECT ch.order_no AS id FROM sales_order_charges ch
               WHERE (ch.description ~* '^freight\\M' OR ch.charge_type IN (
                   SELECT code FROM reference_codes
@@ -547,34 +524,23 @@ export class FreightService extends Context.Service<FreightService>()(
                 SELECT order_no FROM sales_order_lines WHERE id IN ${sql.in(lineIds)})
               ORDER BY ch.order_no LIMIT 1
             `.pipe(
-              Effect.flatMap(decodeIds),
-              Effect.map((rows) => rows[0]?.id),
               Effect.orDie,
+              Effect.map((rows) => rows[0]?.id),
             );
 
-      /** Freight as the settings work it out, in Canadian dollars. */
-      const proposeCad = Effect.fn("FreightService.proposeCad")(function* (input: ProposalInput) {
-        const current = yield* settings;
-        const result = (line: WorkedFreight["line"], reason = ""): WorkedFreight => ({
-          method: current.method,
-          line,
-          reason,
-        });
-        if (current.method === "none") {
-          return result(null, "No automatic freight: Setup > Freight sets how it is worked out.");
-        }
-        const addressId = input.deliveryAddressId ?? null;
-        const shipment = yield* shipmentTo(input.customerCode, addressId);
-        if (!shipment.applyDeliveryCharge) {
-          return result(
-            null,
-            `${shipment.customerName} does not have Apply Delivery Charge ticked, so no freight is added.`,
-          );
-        }
+      /** The freight line `method` gives, in Canadian dollars, or why there is none. */
+      const lineFor = Effect.fn("FreightService.lineFor")(function* (
+        current: FreightSettings,
+        input: ProposalInput,
+      ): Effect.fn.Return<FreightLine | string, NotFound> {
+        const { method } = current;
+        if (method === "none")
+          return "No automatic freight: Setup > Freight sets how it is worked out.";
+        const shipment = yield* shipmentTo(input.customerCode, input.deliveryAddressId ?? null);
+        if (!shipment.applyDeliveryCharge)
+          return `${shipment.customerName} does not have Apply Delivery Charge ticked, so no freight is added.`;
         // Pallets typed on some lines only are not the shipment's: the rest go on some too.
-        const linePallets = input.lines.flatMap((l) =>
-          l.palletCount == null ? [] : [l.palletCount],
-        );
+        const linePallets = input.lines.flatMap((l) => l.palletCount ?? []);
         const pallets =
           input.palletCount ??
           (linePallets.length > 0 && linePallets.length === input.lines.length
@@ -587,118 +553,90 @@ export class FreightService extends Context.Service<FreightService>()(
           grossWeight: input.grossWeight ?? null,
           volume: input.volume ?? null,
         };
-        const lineOf = (
-          method: FreightLineMethod,
-          description: string,
-          proposal: Proposal,
-          basisPrefix: string,
-        ) =>
-          "reason" in proposal
-            ? result(null, proposal.reason)
-            : result({
-                method,
-                description,
-                amount: proposal.amount,
-                basis: `${basisPrefix}: ${proposal.basis}`,
-              });
+        const priced = (price: number, unit: string | null, name: string, from: string) =>
+          Effect.map(charge(price, unit, load), (cost) =>
+            typeof cost === "string"
+              ? cost
+              : {
+                  method,
+                  description: `Freight: ${name}`,
+                  amount: cost.amount,
+                  basis: `${from}: ${cost.basis}`,
+                },
+          );
 
-        const charged = yield* chargedOnOrder(input.lines.map((l) => l.salesOrderLineId));
-        if (charged !== undefined) {
-          return result(null, `Order ${charged} already bills freight as a charge.`);
-        }
-        switch (current.method) {
+        const ids = input.lines.map((l) => l.salesOrderLineId);
+        const charged = yield* chargedOnOrder(ids);
+        if (charged !== undefined) return `Order ${charged} already bills freight as a charge.`;
+        switch (method) {
           case "rate_card": {
-            const worked = yield* fromRateCard(shipment, load.pallets, "standard");
-            return worked.amount === null
-              ? result(null, worked.reason)
-              : result({
-                  method: "rate_card",
-                  description: worked.description,
-                  amount: worked.amount,
-                  basis: worked.basis,
-                });
+            const { amount, description, basis, reason } = yield* fromRateCard(
+              shipment,
+              load.pallets,
+              "standard",
+            );
+            return amount === null ? reason : { method, description, amount, basis };
           }
           case "delivery_code": {
-            if (shipment.deliveryCode === null) {
-              return result(
-                null,
-                "Neither the delivery address nor the account has a delivery code.",
-              );
-            }
+            if (shipment.deliveryCode === null)
+              return "Neither the delivery address nor the account has a delivery code.";
             const code = yield* pricedCode("delivery_code", shipment.deliveryCode);
-            if (!code || code.price === null) {
-              return result(null, `Delivery code ${shipment.deliveryCode} has no delivery price.`);
-            }
-            return lineOf(
-              "delivery_code",
-              `Freight: ${code.description || code.code}`,
-              yield* charge(code.price, code.priceUnit, load),
+            if (!code || code.price === null)
+              return `Delivery code ${shipment.deliveryCode} has no delivery price.`;
+            return yield* priced(
+              code.price,
+              code.priceUnit,
+              code.description || code.code,
               `Delivery code ${code.code}`,
             );
           }
           case "zone": {
             const entry = yield* postCodeFor(shipment.postcode);
             const zoneCode = entry?.zoneCode ?? shipment.zoneCode;
-            if (zoneCode === null) {
-              return result(
-                null,
-                shipment.postcode.trim() === ""
-                  ? "The delivery address has no post code and no zone."
-                  : `Post code ${shipment.postcode} is in no zone (Setup > Freight), and the address has no zone.`,
-              );
-            }
+            if (zoneCode === null)
+              return shipment.postcode.trim() === ""
+                ? "The delivery address has no post code and no zone."
+                : `Post code ${shipment.postcode} is in no zone (Setup > Freight), and the address has no zone.`;
             const zone = yield* pricedCode("zone", zoneCode);
-            const where = entry
-              ? `Zone ${zoneCode} from post code ${entry.postcode}`
-              : `Zone ${zoneCode}`;
-            if (entry && entry.price !== null) {
-              return lineOf(
-                "zone",
-                `Freight: ${zone?.description || zoneCode}`,
-                yield* charge(entry.price, entry.priceUnit, load),
+            const name = zone?.description || zoneCode;
+            if (entry && entry.price !== null)
+              return yield* priced(
+                entry.price,
+                entry.priceUnit,
+                name,
                 `Post code ${entry.postcode} (zone ${zoneCode})`,
               );
-            }
-            if (!zone || zone.price === null) {
-              return result(null, `Zone ${zoneCode} has no delivery price.`);
-            }
-            return lineOf(
-              "zone",
-              `Freight: ${zone.description || zone.code}`,
-              yield* charge(zone.price, zone.priceUnit, load),
-              where,
+            if (!zone || zone.price === null) return `Zone ${zoneCode} has no delivery price.`;
+            return yield* priced(
+              zone.price,
+              zone.priceUnit,
+              name,
+              `Zone ${zoneCode}${entry ? ` from post code ${entry.postcode}` : ""}`,
             );
           }
           case "default_cost": {
-            if (load.pallets === null || load.pallets === 0) {
-              return result(
-                null,
-                `${palletsMissing(load, "the default delivery cost is per pallet")}.`,
-              );
-            }
-            const ids = input.lines.map((l) => l.salesOrderLineId);
+            if (load.pallets === null || load.pallets === 0)
+              return `${palletsMissing(load, "the default delivery cost is per pallet")}.`;
             const [wall] = yield* sql`
-              SELECT coalesce(bool_or(m.board_type IN ('double', 'triple')), false)
-                       AS "doubleWall"
+              SELECT coalesce(bool_or(m.board_type IN ('double', 'triple')), false) AS double
               FROM sales_order_lines sol
               JOIN parts p ON p.id = sol.part_id
               LEFT JOIN spec_versions v ON v.id = p.spec_version_id
               LEFT JOIN supplier_materials sm ON sm.id = v.supplier_material_id
               LEFT JOIN materials m ON m.id = sm.material_id
               WHERE sol.id IN ${sql.in(ids)}
-            `.pipe(readWalls);
-            const double = wall?.doubleWall ?? false;
-            const cost = double ? current.doubleWallCost : current.singleWallCost;
-            const label = double ? "double wall" : "single wall";
-            if (cost === null || cost === 0) {
-              return result(null, `No default delivery cost is set for a ${label} pallet.`);
-            }
-            return result({
-              method: "default_cost",
+            `.pipe(rowsOf({ double: Schema.Boolean }));
+            const [cost, label] = wall!.double
+              ? [current.doubleWallCost, "double wall"]
+              : [current.singleWallCost, "single wall"];
+            if (cost === null || cost === 0)
+              return `No default delivery cost is set for a ${label} pallet.`;
+            return {
+              method,
               description: "Freight",
               amount: roundCents(load.pallets * cost),
               basis: `Default delivery cost: ${count(load.pallets, "pallet")} of ${label} at ${money(cost)}`,
-            });
+            };
           }
         }
       });
@@ -707,25 +645,25 @@ export class FreightService extends Context.Service<FreightService>()(
        * The freight line in the currency of the orders shipped: the settings' Canadian dollar
        * amount ÷ the order's rate for a US dollar order (docs/sales.md, "Orders in US dollars").
        */
-      const propose = Effect.fn("FreightService.propose")(function* (input: ProposalInput) {
-        const worked = yield* proposeCad(input);
-        if (worked.line === null || input.lines.length === 0) return worked;
+      const propose = Effect.fn("FreightService.propose")(function* (
+        input: ProposalInput,
+      ): Effect.fn.Return<WorkedFreight, NotFound> {
+        const current = yield* settings;
+        const line = yield* lineFor(current, input);
+        const { method } = current;
+        if (typeof line === "string") return { method, line: null, reason: line };
+        const worked: WorkedFreight = { method, line, reason: "" };
+        if (input.lines.length === 0) return worked;
         const [currency] = yield* sql`
           SELECT so.currency_code AS code, so.exchange_rate::float8 AS rate
           FROM sales_order_lines sol JOIN sales_orders so ON so.order_no = sol.order_no
           WHERE sol.id IN ${sql.in(input.lines.map((l) => l.salesOrderLineId))}
           ORDER BY so.order_no DESC LIMIT 1
-        `.pipe(readCurrencies);
+        `.pipe(rowsOf({ code: Schema.String, rate: Schema.NullOr(Schema.Number) }));
         if (!isForeign(currency)) return worked;
-        const amount = amountIn(worked.line.amount, currency);
-        return {
-          ...worked,
-          line: {
-            ...worked.line,
-            amount,
-            basis: `${worked.line.basis} = C$${money(worked.line.amount)} ÷ ${currency.rate} = ${currency.code} ${money(amount)}`,
-          },
-        } satisfies WorkedFreight;
+        const amount = amountIn(line.amount, currency);
+        const basis = `${line.basis} = C$${money(line.amount)} ÷ ${currency.rate} = ${currency.code} ${money(amount)}`;
+        return { ...worked, line: { ...line, amount, basis } };
       });
 
       /**
@@ -761,7 +699,7 @@ export class FreightService extends Context.Service<FreightService>()(
                               AND i.status <> 'void'
           WHERE d.despatch_no = ${despatchNo}
           FOR UPDATE OF d
-        `.pipe(readStored);
+        `.pipe(rowsAs(StoredDespatch));
         if (!stored) return yield* notFound("Despatch", despatchNo);
         const refuse = (message: string) =>
           options.creating
@@ -779,34 +717,31 @@ export class FreightService extends Context.Service<FreightService>()(
             `Invoice ${stored.invoiceNo} is already issued: bill freight on a manual invoice or credit it`,
           );
         }
-        let line: { method: FreightLineMethod; description: string; amount: number } | null;
+        let line: Omit<FreightLine, "basis"> | null = null;
         const othersPay = othersPayFreight(stored.freightTerms);
         const reason = othersPay ? (options.reason?.trim() ?? "") || stored.freightReason : "";
-        if (freight === undefined) {
-          if (
-            stored.lines.length === 0 ||
-            (othersPay && reason === "" && stored.freightLineId === null)
-          ) {
-            line = null;
-          } else {
-            const worked = yield* propose({
-              customerCode: stored.customerCode as ProposalInput["customerCode"],
-              deliveryAddressId: stored.deliveryAddressId,
-              lines: stored.lines,
-              ...(stored.palletCount === null ? {} : { palletCount: stored.palletCount }),
-              ...(stored.grossWeight === null ? {} : { grossWeight: stored.grossWeight }),
-              ...(stored.volume === null ? {} : { volume: stored.volume }),
-            }).pipe(Effect.catchTag("NotFound", () => Effect.succeed(null)));
-            line = worked?.line ?? null;
-          }
-        } else if (freight === null) {
-          line = null;
-        } else {
+        if (freight)
           line = {
             method: "manual",
             description: freight.description.trim(),
             amount: freight.amount,
           };
+        else if (
+          freight === undefined &&
+          stored.lines.length > 0 &&
+          !(othersPay && reason === "" && stored.freightLineId === null)
+        ) {
+          const { customerCode, deliveryAddressId, lines, palletCount, grossWeight, volume } =
+            stored;
+          const worked = yield* propose({
+            customerCode: customerCode as ProposalInput["customerCode"],
+            deliveryAddressId,
+            lines,
+            ...(palletCount !== null && { palletCount }),
+            ...(grossWeight !== null && { grossWeight }),
+            ...(volume !== null && { volume }),
+          }).pipe(Effect.catchTag("NotFound", () => Effect.succeed(null)));
+          line = worked?.line ?? null;
         }
         if (freight && freight.amount > 0 && othersPay && reason === "") {
           return yield* invalid(
@@ -823,18 +758,13 @@ export class FreightService extends Context.Service<FreightService>()(
         }
         let lineId: number | null = null;
         if (line !== null) {
-          const [next] = yield* sql`
-            SELECT coalesce(max(line_no), 0)::int + 1 AS id FROM invoice_lines
+          const [next] = yield* sql<{ lineNo: number }>`
+            SELECT coalesce(max(line_no), 0)::int + 1 AS "lineNo" FROM invoice_lines
             WHERE invoice_id = ${stored.invoiceId}
-          `.pipe(
-            Effect.flatMap(
-              Schema.decodeUnknownEffect(Schema.Array(Schema.Struct({ id: Schema.Int }))),
-            ),
-            Effect.orDie,
-          );
+          `.pipe(Effect.orDie);
           lineId = yield* invoices.insertLine({
             invoiceId: stored.invoiceId,
-            lineNo: next!.id,
+            lineNo: next!.lineNo,
             salesOrderNo: stored.salesOrderNo,
             customerPo: stored.customerPo ?? "",
             description: line.description,
@@ -879,18 +809,3 @@ export class FreightService extends Context.Service<FreightService>()(
 ) {
   static readonly layer = Layer.effect(FreightService, FreightService.make);
 }
-
-/** The proposal as the RPC returns it, amounts blanked without `prices.view`. */
-export const proposalResult = (worked: WorkedFreight, prices: boolean): FreightProposalResult => ({
-  method: worked.method,
-  proposal:
-    worked.line === null
-      ? null
-      : {
-          method: worked.line.method,
-          description: worked.line.description,
-          amount: prices ? worked.line.amount : null,
-          basis: prices ? worked.line.basis : "",
-        },
-  reason: worked.reason,
-});
