@@ -102,7 +102,8 @@ checking.
    is missing, such as "The quote has no price for 2,000". If RL One refuses the conversion, the same
    box says why and nothing was saved.
    When somebody typed more pieces a sheet than the sheet can hold, it asks **Is that right?** first:
-   the floor is told that number, and the job would run short of sheets.
+   the floor is told that number, and the job would run short of sheets. It asks only about what the
+   quantity you order is made with.
 
 Staff who can't enter orders get the same dialog without the order's details, and **Create item**.
 

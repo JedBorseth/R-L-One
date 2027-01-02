@@ -12,9 +12,7 @@ import {
   type Supplier,
 } from "@rl-one/domain";
 import { useNavigate } from "@tanstack/react-router";
-import * as Cause from "effect/Cause";
 import * as Exit from "effect/Exit";
-import * as Option from "effect/Option";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
 import * as Schema from "effect/Schema";
 import { Loader2Icon, PlusIcon, Trash2Icon } from "lucide-react";
@@ -50,6 +48,7 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { useCadRates } from "@/lib/cad-rates";
+import { describeExit } from "@/lib/errors";
 import { formatMoneyIn, moneyUnit, todayIso } from "@/lib/format";
 import { cadTwin } from "@/lib/price-twin";
 import { createPurchaseOrderAtom, purchasingKey } from "@/rpc/purchasing";
@@ -184,10 +183,7 @@ function NewRollPoBody({ onDone }: { readonly onDone: () => void }) {
       onDone();
       void navigate({ to: "/purchasing/$poNo", params: { poNo: String(exit.value.poNo) } });
     } else {
-      const e = Option.getOrUndefined(Cause.findErrorOption(exit.cause)) as
-        | { readonly message?: string }
-        | undefined;
-      setError(e?.message ?? "Couldn't raise the roll PO. Try again.");
+      setError(describeExit(exit, { unknown: () => "Couldn't raise the roll PO. Try again." }));
     }
   };
 
