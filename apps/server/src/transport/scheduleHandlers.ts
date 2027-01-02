@@ -1,40 +1,27 @@
-import {
-  CurrentUser,
-  DeliveryScheduleRpcs,
-  type ScheduleRow,
-  type StaffUser,
-} from "@rl-one/domain";
+import { DeliveryScheduleRpcs, type ScheduleRow } from "@rl-one/domain";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
-import { seesContacts } from "../shared/Contacts.ts";
+import { withContacts } from "../shared/Contacts.ts";
 import { forViewer } from "../shared/followFilters.ts";
-import { offsetPage, onRows } from "../shared/Paging.ts";
+import { offsetPage } from "../shared/Paging.ts";
+import { eachOf, eachRowOf } from "../stock/redact.ts";
 import { ScheduleRepo } from "./ScheduleRepo.ts";
 
 /** Staff without `contacts.view` see who it goes to, not the town or post code. */
-const rowsFor = (user: StaffUser, rows: ReadonlyArray<ScheduleRow>): ReadonlyArray<ScheduleRow> =>
-  seesContacts(user) ? rows : rows.map((r) => ({ ...r, city: "", postcode: "" }));
+const hidePlace = (row: ScheduleRow): ScheduleRow => ({ ...row, city: "", postcode: "" });
 
 export const ScheduleHandlers = DeliveryScheduleRpcs.toLayer(
   Effect.gen(function* () {
     const repo = yield* ScheduleRepo;
     return {
       deliverySchedule: (input) =>
-        Effect.gen(function* () {
-          const user = yield* CurrentUser;
-          return rowsFor(user, yield* repo.schedule({ ...input, viewerId: user.id }));
-        }),
+        forViewer(input, repo.schedule).pipe(withContacts(eachOf(hidePlace))),
       pageDeliverySchedule: (input) =>
-        onRows(
-          forViewer(input, (mine) => offsetPage(repo.schedule, mine)),
-          (rows) => CurrentUser.use((user) => Effect.map(rows, (found) => rowsFor(user, found))),
+        forViewer(input, (mine) => offsetPage(repo.schedule, mine)).pipe(
+          withContacts(eachRowOf(hidePlace)),
         ),
       deliveryScheduleByDay: (input) =>
-        Effect.gen(function* () {
-          const user = yield* CurrentUser;
-          const days = yield* repo.byDay({ ...input, viewerId: user.id });
-          return days.map((d) => ({ ...d, rows: rowsFor(user, d.rows) }));
-        }),
+        forViewer(input, repo.byDay).pipe(withContacts(eachOf(eachRowOf(hidePlace)))),
     };
   }),
 ).pipe(Layer.provide(ScheduleRepo.layer));

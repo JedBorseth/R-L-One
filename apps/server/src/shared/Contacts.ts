@@ -1,10 +1,12 @@
 import {
+  CurrentUser,
   type DeliveryAppointment,
   type OrderInstructions,
   PrintedAddress,
   type StaffUser,
   type StopDelivery,
 } from "@rl-one/domain";
+import * as Effect from "effect/Effect";
 
 /**
  * Customer contact details as `user` may see them. Staff without `contacts.view` (the shop
@@ -13,6 +15,12 @@ import {
  * these to blank them, as they blank prices.
  */
 export const seesContacts = (user: StaffUser): boolean => user.can("contacts.view");
+
+/** What `effect` answers, through `hide` for staff without `contacts.view`. */
+export const withContacts =
+  <A>(hide: (value: A) => A) =>
+  <E, R>(effect: Effect.Effect<A, E, R>): Effect.Effect<A, E, R | CurrentUser> =>
+    CurrentUser.use((user) => (seesContacts(user) ? effect : Effect.map(effect, hide)));
 
 /** The address with only its name left: the name is what a pallet label prints. */
 export const nameOnly = (address: PrintedAddress): PrintedAddress =>
