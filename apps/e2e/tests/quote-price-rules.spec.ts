@@ -1,17 +1,15 @@
 import { TEST_EMAIL } from "./auth.ts";
 import { businessDaysFromToday } from "./dates.ts";
-import { expect, type Rpc, rpcOf, test } from "./fixtures.ts";
+import { expect, type Rpc, rpcOf } from "./fixtures.ts";
 import {
-  acquireQuotingSettingsLock,
   customerQuote,
   newCustomer,
-  newQuote,
   openQuote,
   priceRow,
   quantities,
-  testCode,
+  test,
 } from "./quotes-helpers.ts";
-import { closeWith, newTaxCode, priceAndApprove } from "./records.ts";
+import { approvedItem, closeWith, taxedCustomer } from "./records.ts";
 import { openDialog, pickAction, press, rowWith, says } from "./screen.ts";
 
 test.describe.configure({ timeout: 120_000 });
@@ -22,30 +20,13 @@ test.describe.configure({ timeout: 120_000 });
  * apps/server/test/quote-requotes.test.ts and order-price-cuts.test.ts. Made-up ZZ data only.
  */
 
-/** The approval settings are shared: held for the test, and put back whatever happens. */
-let release: (() => void) | undefined;
-let before: Record<string, unknown> | undefined;
-
 /** The test user alone approves, everything needs approval, and margins under `minMarginPct`. */
-async function approvalBy(rpc: Rpc, minMarginPct: number) {
-  if (!release) release = await acquireQuotingSettingsLock(test.info().project.use.baseURL);
-  before ??= (await rpc.getQuotingSetup()).settings.approval;
-  await rpc.updateQuotingSettings({
+const approvalBy = (rpc: Rpc, minMarginPct: number) =>
+  rpc.updateQuotingSettings({
     settings: {
       approval: { required: "all", approvers: [TEST_EMAIL], autoApproveUnder: 0, minMarginPct },
     },
   });
-}
-
-test.afterEach(async ({ rpc }) => {
-  try {
-    if (before) await rpc.updateQuotingSettings({ settings: { approval: before } });
-  } finally {
-    before = undefined;
-    release?.();
-    release = undefined;
-  }
-});
 
 /** A quote with a $400 die billed once, at a typed $90 each for 500, sent to the customer. */
 async function sentWithDie(rpc: Rpc, title: string) {
@@ -93,6 +74,7 @@ test("a requote at today's costs shows the old price, and doesn't bill a paid di
 test("a requote started before the original was ordered doesn't bill the die again", async ({
   page,
   rpc,
+  quotingSetup: _putBack,
 }) => {
   await approvalBy(rpc, 0);
   const quote = await sentWithDie(rpc, "ZZ early requote");
@@ -125,15 +107,13 @@ test("an approver is told a margin can't be worked out, and approves that knowin
   page,
   rpc,
   pageAs,
+  quotingSetup: _putBack,
 }) => {
   await approvalBy(rpc, 20);
   const rep = await pageAs(["sales"]);
-
-  const customer = await newCustomer(rpc);
   // A box quoted before anybody has priced its board.
-  const quote = await newQuote(rpcOf(rep.request), {
-    quoteType: "slotted",
-    customerCode: customer.code,
+  const { quote } = await customerQuote(rpcOf(rep.request), "slotted", {
+    customer: await newCustomer(rpc),
     title: "ZZ no board price",
   });
   await rpcOf(rep.request).submitQuote({ quoteNo: quote.quoteNo });
@@ -155,24 +135,23 @@ test("a price cut on an order gives its reason, and waits for approval under the
   page,
   rpc,
   pageAs,
+  quotingSetup: _putBack,
 }) => {
   await approvalBy(rpc, 0);
-  const code = testCode();
-  const tax = await newTaxCode(rpc);
-  await rpc.createCustomer({ code, name: `ZZ Cuts ${code}`, taxCode: tax.code });
-  const { specNo } = await rpc.createSpec({ customerCode: code, description: "ZZ cut carton" });
+  const { code } = await taxedCustomer(rpc, "ZZ Cuts");
   // Costs $1.00 and sells at $2.00.
-  await priceAndApprove(rpc, specNo, [{ quantity: 500, totalCostPer1000: 1000, priceEach: 2 }]);
-
+  const specNo = await approvedItem(rpc, code, "ZZ cut carton", {
+    breaks: [{ quantity: 500, totalCostPer1000: 1000, priceEach: 2 }],
+  });
   const rep = await pageAs(["sales"]);
-
   await rep.goto(`/orders/new?customer=${code}&spec=${specNo}`);
   const line = rep.getByRole("region", { name: "Line 1", exact: true });
   await line.getByLabel("Quantity", { exact: true }).fill("500", { timeout: 30_000 });
   await line.getByLabel("Due date", { exact: true }).fill(businessDaysFromToday(10));
-  await expect(line.getByLabel("Price each")).toHaveValue("2");
+  const price = line.getByLabel("Price each");
+  await expect(price).toHaveValue("2");
   await expect(line.getByLabel(/^Why the price is below/)).toHaveCount(0);
-  await line.getByLabel("Price each").fill("1.6");
+  await price.fill("1.6");
   const why = line.getByLabel(/^Why the price is below \$2\.00/);
   await expect(why).toBeVisible();
   await press(rep, "Enter order");

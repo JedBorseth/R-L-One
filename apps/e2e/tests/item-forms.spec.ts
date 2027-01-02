@@ -1,10 +1,9 @@
 import type { Page } from "@playwright/test";
 import { expect, type Rpc, test } from "./fixtures.ts";
+import { holdCalls } from "./lost-answer.ts";
 import { createTestMachine, testCode } from "./print-helpers.ts";
 import { closeWith, customerNamed } from "./records.ts";
 import { fillIn, openDialog, panelNamed, press, rowWith } from "./screen.ts";
-
-const getSpec = (rpc: Rpc, specNo: string) => rpc.getSpec({ specNo });
 
 /** A pending 12 x 10 x 8 item. */
 async function newItem(rpc: Rpc, design: Record<string, unknown> = {}) {
@@ -17,7 +16,7 @@ async function newItem(rpc: Rpc, design: Record<string, unknown> = {}) {
     depth16ths: 128,
     ...design,
   });
-  return { code, specNo };
+  return specNo;
 }
 
 async function newDie(rpc: Rpc, fields: Record<string, unknown> = {}) {
@@ -42,17 +41,18 @@ test("an item saved by a colleague while it is open keeps their change and mine"
   page,
   rpc,
 }) => {
-  const { specNo } = await newItem(rpc);
+  const specNo = await newItem(rpc);
   await rpc.setSpecQtyBreaks({ specNo, breaks: [{ quantity: 500, priceEach: 1 }] });
 
   const sheet = await openEdit(page, specNo);
-  await sheet.getByLabel("Description").fill("ZZ carton, my words");
+  const description = sheet.getByLabel("Description");
+  await description.fill("ZZ carton, my words");
   await rpc.updateSpecVersion({ specNo, length16ths: 224 });
   // Their length comes into the form beside what was typed.
   await expect(sheet.getByLabel("Length (in)", { exact: true })).toHaveValue("14");
-  await expect(sheet.getByLabel("Description")).toHaveValue("ZZ carton, my words");
+  await expect(description).toHaveValue("ZZ carton, my words");
   await closeWith(sheet, "Save");
-  expect(await getSpec(rpc, specNo)).toMatchObject({
+  expect(await rpc.getSpec({ specNo })).toMatchObject({
     length16ths: 224,
     description: "ZZ carton, my words",
   });
@@ -71,7 +71,7 @@ test("an item saved by a colleague while it is open keeps their change and mine"
   await expect(notice).toContainText("Price breaks: theirs is 500 at 1, 1000 at 0.5");
   await press(breaks, "Save breaks");
   await expect(breaks).toContainText("yours was not saved");
-  expect((await getSpec(rpc, specNo)).qtyBreaks).toHaveLength(2);
+  expect((await rpc.getSpec({ specNo })).qtyBreaks).toHaveLength(2);
   await expect(breaks.getByLabel("Break 1 price")).toHaveValue("2");
   await press(notice, "Use theirs");
   await expect(breaks.getByLabel("Break 2 price")).toHaveValue("0.5");
@@ -83,7 +83,7 @@ test("a laminated item's step still makes the sleeve after it moves, and its fig
 }) => {
   const outer = await createTestMachine(rpc, { description: "ZZ outer", runSpeed: 1000 });
   const sleeve = await createTestMachine(rpc, { description: "ZZ sleeve", runSpeed: 1000 });
-  const { specNo } = await newItem(rpc, { innerSleeve: true });
+  const specNo = await newItem(rpc, { innerSleeve: true });
   await rpc.setSpecRoute({
     specNo,
     route: [
@@ -105,10 +105,9 @@ test("a laminated item's step still makes the sleeve after it moves, and its fig
   await save.click();
   await expect(dialog).toContainText("the run speed is above 0");
   await dialog.getByLabel("Step 1 run speed").fill("900");
-  await save.click();
-  await expect(dialog).toBeHidden();
+  await closeWith(dialog, "Save route");
 
-  const { route } = await getSpec(rpc, specNo);
+  const { route } = await rpc.getSpec({ specNo });
   expect(route.map((op) => [op.machineCode, op.piece])).toEqual([
     [sleeve, "inner"],
     [outer, "outer"],
@@ -117,7 +116,7 @@ test("a laminated item's step still makes the sleeve after it moves, and its fig
 });
 
 test("an item's description can't be emptied", async ({ page, rpc }) => {
-  const { specNo } = await newItem(rpc);
+  const specNo = await newItem(rpc);
   const sheet = await openEdit(page, specNo);
   await sheet.getByLabel("Description").fill(" ");
   await press(sheet, "Save");
@@ -125,31 +124,20 @@ test("an item's description can't be emptied", async ({ page, rpc }) => {
 });
 
 test("an item's form stays open while it saves, so a refusal is seen", async ({ page, rpc }) => {
-  const { specNo } = await newItem(rpc);
+  const specNo = await newItem(rpc);
   const sheet = await openEdit(page, specNo);
 
   // The answer is held back: Escape does nothing until it comes, so a refusal is seen.
-  let answer = () => {};
-  const held = new Promise<void>((resolve) => {
-    answer = resolve;
-  });
-  let asked = false;
-  await page.route("**/rpc/**", async (route) => {
-    if (route.request().postData()?.includes('"updateSpecVersion"')) {
-      asked = true;
-      await held;
-    }
-    await route.continue();
-  });
+  const { release, calls } = await holdCalls(page, "updateSpecVersion");
   await sheet.getByLabel("Description").fill("ZZ carton, renamed");
   await press(sheet, "Save");
-  await expect.poll(() => asked).toBe(true);
+  await expect.poll(calls).toBe(1);
   // Someone else changes the design before the save arrives, so the save is refused.
   await rpc.updateSpecVersion({ specNo, altRef: "ZZ-THEIRS" });
   await page.keyboard.press("Escape");
   await expect(page.getByRole("alertdialog")).toHaveCount(0);
   await expect(sheet).toBeVisible();
-  answer();
+  release();
   await expect(sheet.getByRole("alert")).toBeVisible();
   await expect(sheet.getByLabel("Description")).toHaveValue("ZZ carton, renamed");
 });
@@ -162,7 +150,7 @@ test("a die number typed past another die's leaves that die's size behind", asyn
   const sized = await newDie(rpc, { width16ths: 288, length16ths: 360, numberUp: 4 });
   const longer = `${sized.number}2`;
   await rpc.createTooling({ kind: "die", number: longer, description: "ZZ no size" });
-  const { specNo } = await newItem(rpc, { dieCut: true });
+  const specNo = await newItem(rpc, { dieCut: true });
 
   const sheet = await openEdit(page, specNo);
   const number = sheet.getByLabel("Die number");
@@ -180,21 +168,14 @@ test("a die number typed before the die register has loaded still takes the die'
   rpc,
 }) => {
   const die = await newDie(rpc, { width16ths: 288, length16ths: 360, numberUp: 4 });
-  const { specNo } = await newItem(rpc, { dieCut: true });
-  let arrive = () => {};
-  const typed = new Promise<void>((resolve) => {
-    arrive = resolve;
-  });
-  await page.route(/\/rpc\/?(\?.*)?$/, async (route) => {
-    if (route.request().postData()?.includes('"listTooling"')) await typed;
-    await route.continue();
-  });
-
+  const specNo = await newItem(rpc, { dieCut: true });
+  const { release: arrive } = await holdCalls(page, "listTooling");
   const sheet = await openEdit(page, specNo);
+  const width = sheet.getByLabel("Finished size width (in)");
   await sheet.getByLabel("Die number").fill(die.number);
-  await expect(sheet.getByLabel("Finished size width (in)")).toHaveValue("");
+  await expect(width).toHaveValue("");
   arrive();
-  await expect(sheet.getByLabel("Finished size width (in)")).toHaveValue("18");
+  await expect(width).toHaveValue("18");
 });
 
 test("an item changed from a box to a pad loses the box's blank and scores", async ({
@@ -214,7 +195,7 @@ test("an item changed from a box to a pad loses the box's blank and scores", asy
     });
   const box = await style("B", "rsc");
   await style("P", "pad");
-  const { specNo } = await newItem(rpc, { styleId: box.id });
+  const specNo = await newItem(rpc, { styleId: box.id });
 
   const sheet = await openEdit(page, specNo);
   await expect(sheet.getByTestId("mill-scores-total")).toContainText("adds up");
@@ -223,7 +204,7 @@ test("an item changed from a box to a pad loses the box's blank and scores", asy
   await expect(sheet.getByLabel("Blank width (in)", { exact: true })).toHaveValue(/^1[02]$/);
   await closeWith(sheet, "Save");
 
-  const saved = await getSpec(rpc, specNo);
+  const saved = await rpc.getSpec({ specNo });
   expect([saved.blankWidth16ths, saved.blankLength16ths].sort()).toEqual([160, 192]);
   expect([...saved.millScores16ths, ...saved.crossScores16ths]).toEqual([]);
 });
@@ -237,13 +218,14 @@ test("a die retired while its form was open stays retired, and Needs repair asks
   await page.getByLabel("Search").fill(die.number);
   const row = rowWith(page, die.number);
   const dialog = await openDialog(row, "Edit", `Edit ${die.number}`, { timeout: 30_000 });
-  await dialog.getByLabel("Made by").fill("ZZ die maker");
+  const maker = dialog.getByLabel("Made by");
+  await maker.fill("ZZ die maker");
 
   await press(dialog, `${die.number} needs repair`);
   const discard = page.getByRole("alertdialog");
   await expect(discard).toContainText("Discard changes?");
   await press(discard, "Keep editing");
-  await expect(dialog.getByLabel("Made by")).toHaveValue("ZZ die maker");
+  await expect(maker).toHaveValue("ZZ die maker");
 
   await rpc.retireTooling({ id: die.id, note: "ZZ rule broken" });
   await press(dialog, "Save");
@@ -253,12 +235,13 @@ test("a die retired while its form was open stays retired, and Needs repair asks
 });
 
 test("an archived item offers no sample", async ({ page, rpc }) => {
-  const { specNo } = await newItem(rpc);
+  const specNo = await newItem(rpc);
   await page.goto(`/specs/${specNo}?tab=samples`);
   const panel = panelNamed(page, "Samples", { exact: true });
-  await expect(panel.getByRole("button", { name: "New sample" })).toBeVisible();
+  const add = panel.getByRole("button", { name: "New sample" });
+  await expect(add).toBeVisible();
   await rpc.archiveSpec({ specNo, archived: true });
   await page.reload();
   await expect(panel).toContainText("No samples.");
-  await expect(panel.getByRole("button", { name: "New sample" })).toHaveCount(0);
+  await expect(add).toHaveCount(0);
 });

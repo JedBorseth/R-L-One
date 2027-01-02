@@ -1,6 +1,7 @@
 import type { Page } from "@playwright/test";
 import { businessToday, shownDate } from "./dates.ts";
-import { expect, test } from "./fixtures.ts";
+import { test as base, expect } from "./fixtures.ts";
+import { createTestMachine } from "./print-helpers.ts";
 import { testCode } from "./quotes-helpers.ts";
 import {
   addCode,
@@ -17,30 +18,34 @@ import { fillIn, openDialog, openPage, press, rowWith, says, shows } from "./scr
  * dies and printing plates. Made-up ZZ numbers only; each test retires what it added.
  */
 
+const test = base.extend<{ number: string }>({
+  /** The number of the test's own die or plate, which is retired when the test ends. */
+  number: async ({ rpc }, use) => {
+    const number = `${testCode(8)}-0`;
+    await use(number);
+    for (const tool of await rpc.listTooling({ search: number })) {
+      if (tool.number === number) await rpc.retireTooling({ id: tool.id });
+    }
+  },
+});
+
 // Wide enough for every column: a narrower list leaves out its reference columns.
 test.use({ viewport: { width: 2400, height: 900 } });
 
-const added: Array<string> = [];
-
-test.afterEach(async ({ rpc }) => {
-  while (added.length > 0) {
-    const number = added.pop();
-    const tools = await rpc.listTooling({ search: number });
-    for (const tool of tools.filter((t) => t.number === number)) {
-      await rpc.retireTooling({ id: tool.id });
-    }
-  }
-});
-
-async function openRegister(page: Page, path: string, heading: string) {
-  await openPage(page, path, heading);
+/** Opens the list of dies or of plates. */
+async function openRegister(page: Page, kind: "dies" | "plates") {
+  await openPage(page, `/tooling/${kind}`, kind === "dies" ? "Dies" : "Printing plates");
   await expect(page.locator('[aria-busy="true"]')).toHaveCount(0);
 }
 
-test("adds a die, edits its location and condition, and retires it", async ({ page }) => {
-  const number = `${testCode(8)}-0`;
-  added.push(number);
-  await openRegister(page, "/tooling/dies", "Dies");
+/** Searches the list for a number; returns its row. */
+async function find(page: Page, number: string) {
+  await page.getByLabel("Search").fill(number);
+  return rowWith(page, number);
+}
+
+test("adds a die, edits its location and condition, and retires it", async ({ page, number }) => {
+  await openRegister(page, "dies");
 
   const create = await openDialog(page, "New die", "New die");
   await create.getByLabel("Die number").fill(number);
@@ -55,8 +60,7 @@ test("adds a die, edits its location and condition, and retires it", async ({ pa
   });
   await closeWith(create, "Add die");
 
-  await page.getByLabel("Search").fill(number);
-  const row = rowWith(page, number);
+  const row = await find(page, number);
   await says(row, "ZZ e2e RSC die", "Flatbed", "60.5″ × 40″", "ZZ Shelf 3 B", "Good");
 
   const edit = await openDialog(row, "Edit", `Edit ${number}`);
@@ -79,10 +83,11 @@ test("adds a die, edits its location and condition, and retires it", async ({ pa
   await expect(row.getByRole("button", { name: "Retire" })).toHaveCount(0);
 });
 
-test("adds a printing plate with its colours and refuses a number in use", async ({ page }) => {
-  const number = testCode(10);
-  added.push(number);
-  await openRegister(page, "/tooling/plates", "Printing plates");
+test("adds a printing plate with its colours and refuses a number in use", async ({
+  page,
+  number,
+}) => {
+  await openRegister(page, "plates");
 
   const create = await openDialog(page, "New printing plate", "New printing plate");
   await fillIn(create, {
@@ -92,8 +97,7 @@ test("adds a printing plate with its colours and refuses a number in use", async
   });
   await closeWith(create, "Add printing plate");
 
-  await page.getByLabel("Search").fill(number);
-  const row = rowWith(page, number);
+  const row = await find(page, number);
   await says(row, "Black, ZZ Red", "ZZ Plate rack 2");
 
   const again = await openDialog(page, "New printing plate", "New printing plate");
@@ -105,15 +109,13 @@ test("adds a printing plate with its colours and refuses a number in use", async
 test("a click anywhere on a plate's row, or Enter on it, opens it for editing", async ({
   page,
   rpc,
+  number,
 }) => {
-  const number = testCode(10);
-  added.push(number);
   await rpc.createTooling({ kind: "plate", number, location: "ZZ Plate rack 4" });
-  await openRegister(page, "/tooling/plates", "Printing plates");
-  await page.getByLabel("Search").fill(number);
+  await openRegister(page, "plates");
+  const row = await find(page, number);
   // The search lands a moment after the typing, and the list it loads takes the focus away.
   await expect(page).toHaveURL(new RegExp(`q=${number}`));
-  const row = rowWith(page, number);
   const edit = page.getByRole("dialog", { name: `Edit ${number}` });
 
   // Not only the Edit button at the far end: the location cell, mid-row.
@@ -138,9 +140,8 @@ test("a click anywhere on a plate's row, or Enter on it, opens it for editing", 
 test("shows the items using a die with their customer, and when a job last ran with it", async ({
   page,
   rpc,
+  number,
 }) => {
-  const number = `${testCode(8)}-0`;
-  added.push(number);
   await rpc.createTooling({ kind: "die", number, location: "ZZ Shelf 1 A" });
   const code = await customerNamed(rpc, "ZZ Tooling");
   const spec = await rpc.createSpec({
@@ -150,9 +151,8 @@ test("shows the items using a die with their customer, and when a job last ran w
     ...CARTON,
   });
 
-  await openRegister(page, "/tooling/dies", "Dies");
-  await page.getByLabel("Search").fill(number);
-  const row = rowWith(page, number);
+  await openRegister(page, "dies");
+  const row = await find(page, number);
   await expect(row.getByRole("link", { name: String(spec.specNo) })).toBeVisible();
   await expect(row).toContainText(`ZZ Tooling ${code}`);
   // Once the search has landed: the headings and the die.
@@ -162,10 +162,8 @@ test("shows the items using a die with their customer, and when a job last ran w
 
   // A job of the item books production: the die was used today.
   await priceAndApprove(rpc, spec.specNo, [{ quantity: 100, priceEach: 1.5 }]);
-  const { woNo } = await orderItem(rpc, spec.specNo, 1000, { price: 1.5, dueIn: 10 });
-  const machineCode = `ZZ${code.slice(-4)}`;
-  await rpc.createMachine({
-    code: machineCode,
+  const { woNo } = await orderItem(rpc, spec.specNo, 1000, { price: 1.5 });
+  const machineCode = await createTestMachine(rpc, {
     description: "ZZ tooling press",
     operators: 2,
     runSpeed: 1000,
@@ -200,20 +198,21 @@ test("says which dies items name that the list doesn't have", async ({ page, rpc
     dieRef: number,
     ...CARTON,
   });
-  await openRegister(page, "/tooling/dies", "Dies");
+  await openRegister(page, "dies");
   const note = page.getByRole("note", { name: "Missing from the list" });
   await note.getByText(/not on this list/).click();
   const missing = note.getByRole("listitem").filter({ hasText: number });
   await expect(missing.getByRole("link", { name: String(spec.specNo) })).toBeVisible();
 });
 
-test("finds a die by size, and leaves a new one off the not-used list", async ({ page, rpc }) => {
-  const number = `${testCode(8)}-0`;
-  added.push(number);
+test("finds a die by size, and leaves a new one off the not-used list", async ({
+  page,
+  rpc,
+  number,
+}) => {
   await rpc.createTooling({ kind: "die", number, width16ths: 60.5 * 16, length16ths: 40 * 16 });
-  await openRegister(page, "/tooling/dies", "Dies");
-  await page.getByLabel("Search").fill(number);
-  const row = rowWith(page, number);
+  await openRegister(page, "dies");
+  const row = await find(page, number);
   await expect(row).toBeVisible();
 
   const size = page.getByLabel("Size (in)");
