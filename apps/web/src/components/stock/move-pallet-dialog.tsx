@@ -252,11 +252,9 @@ function MoveByNumber({ startWith }: { readonly startWith: number | null }) {
   const move = useMovePallets();
   const look = useAtomSet(fetchPalletAtom, { mode: "promiseExit" });
   const locations = useLocations();
-  const [moves, step] = useReducer(nextMove, startWith, (palletId) =>
-    palletId === null ? noMoves : nextMove(noMoves, { tag: "pallet", palletId }),
-  );
+  const [moves, step] = useReducer(nextMove, noMoves);
   const { open, runs, last } = moves;
-  const [text, setText] = useState(startWith === null ? "" : String(startWith));
+  const [text, setText] = useState("");
   const box = useRef<HTMLInputElement>(null);
   /** The pallet asked about, as it is shown. */
   const seen = useRef<{ readonly palletId: number; readonly at: string } | null>(null);
@@ -269,11 +267,9 @@ function MoveByNumber({ startWith }: { readonly startWith: number | null }) {
     // Once it is drawn: the next one is typed over it.
     requestAnimationFrame(() => box.current?.select());
   };
-  // Opened on a pallet, the next one is typed over its number too.
-  useEffect(() => {
-    const frame = requestAnimationFrame(() => box.current?.select());
-    return () => cancelAnimationFrame(frame);
-  }, []);
+  // The tag scanned to open the window, as if it was scanned in it.
+  const askFirst = useEffectEvent(() => startWith !== null && ask(startWith));
+  useEffect(() => void askFirst(), []);
   const putAt = (to: string) => {
     step({ tag: "place", to, seen: seen.current });
     setText((now) => (palletNumber(now) === open ? "" : now));

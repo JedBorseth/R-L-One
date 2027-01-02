@@ -24,7 +24,7 @@ const sayWhatStopped = (event: Event) => {
   sayError(`Check ${stopped.box} first`, {
     id: BOX_STOPPED,
     description: stopped.why,
-    position: isTouchScreen() ? "top-center" : stopped.place,
+    position: isTouchScreen() ? "top-left" : stopped.place,
   });
 };
 
@@ -40,8 +40,9 @@ toast.error = (message, data) =>
   saysItAgain(message) || saysItAgain(data?.description) ? BOX_STOPPED : sayError(message, data);
 
 /**
- * On a touch screen messages come up at the top: what is pressed there (Stop, Book, Confirm delivery)
- * is at the bottom and down the side.
+ * On a touch screen messages come up at the top, over the screen's own name: what is pressed there
+ * (Stop, Book, Confirm delivery) is at the bottom and down the side, and a tablet's other buttons are
+ * at the top right, with the way back before the name.
  */
 const Toaster = ({ position = "bottom-right", ...props }: ToasterProps) => {
   const touch = useSyncExternalStore(onTouchScreen, isTouchScreen, () => false);
@@ -54,7 +55,8 @@ const Toaster = ({ position = "bottom-right", ...props }: ToasterProps) => {
   return (
     <Sonner
       theme={theme}
-      position={touch ? "top-center" : position}
+      position={touch ? "top-left" : position}
+      {...(touch && { offset: { top: 12, left: 88 }, mobileOffset: 8 })}
       className="toaster group"
       icons={{
         success: <CircleCheckIcon className="size-4" />,
