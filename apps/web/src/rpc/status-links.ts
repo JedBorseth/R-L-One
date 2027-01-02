@@ -1,12 +1,11 @@
 import type { StatusLinkScope } from "@rl-one/domain";
-import { RlOneClient } from "@/rpc-client";
+import { queriesOf, RlOneClient } from "@/rpc-client";
 
-/** Creating, replacing or revoking a link passes this key so the link lists refetch. */
 export const statusLinksKey = "statusLinks";
 
 /** An order's links, or a customer's links for all their open orders. */
 export const statusLinksQuery = (scope: StatusLinkScope) =>
-  RlOneClient.query("listStatusLinks", scope, { reactivityKeys: [statusLinksKey] });
+  queriesOf(statusLinksKey)("listStatusLinks", scope);
 
 export const createStatusLinkAtom = RlOneClient.mutation("createStatusLink");
 

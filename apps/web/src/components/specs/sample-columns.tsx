@@ -1,6 +1,7 @@
 import { type SpecSample, sampleSubject } from "@rl-one/domain";
 import { Link } from "@tanstack/react-router";
 import { MoreHorizontalIcon } from "lucide-react";
+import type { ComponentProps } from "react";
 import type { Column } from "@/components/data-table";
 import { JobLink, SpecLink } from "@/components/links";
 import { fillColumn, OneLine } from "@/components/one-line";
@@ -46,7 +47,6 @@ export const sampleOfColumn: SampleColumn = {
   sort: (s) => sampleSubject(s),
 };
 
-/** The customer's answer. */
 export const sampleStatusColumn: SampleColumn = {
   header: "Status",
   cell: (s) => <StatusBadge status={s.status} />,
@@ -54,35 +54,33 @@ export const sampleStatusColumn: SampleColumn = {
 };
 
 /** Where its making is: `priority` is how readily that is left out, before its job and progress. */
-export const sampleMakingColumns = (priority: 0 | 1): ReadonlyArray<SampleColumn> => {
-  return [
-    {
-      header: "Making",
-      priority,
-      cell: (s) => (s.making === null ? "—" : <SampleMakingBadge making={s.making} />),
-      sort: (s) => (s.making === null ? null : sampleMakingLabel[s.making]),
-    },
-    {
-      header: "Job",
-      priority: 1,
-      cell: (s) => (s.job === null ? "—" : <JobLink woNo={s.job.woNo} />),
-      sort: (s) => s.job?.woNo,
-    },
-    {
-      header: "Progress",
-      priority: 1,
-      cell: (s) =>
-        s.job === null ? (
-          "—"
-        ) : (
-          <span data-whole="" className="tabular">
-            {sampleProgress(s.job)}
-          </span>
-        ),
-      csv: (s) => (s.job === null ? null : sampleProgress(s.job)),
-    },
-  ];
-};
+export const sampleMakingColumns = (priority: 0 | 1): ReadonlyArray<SampleColumn> => [
+  {
+    header: "Making",
+    priority,
+    cell: (s) => (s.making === null ? "—" : <SampleMakingBadge making={s.making} />),
+    sort: (s) => (s.making === null ? null : sampleMakingLabel[s.making]),
+  },
+  {
+    header: "Job",
+    priority: 1,
+    cell: (s) => (s.job === null ? "—" : <JobLink woNo={s.job.woNo} />),
+    sort: (s) => s.job?.woNo,
+  },
+  {
+    header: "Progress",
+    priority: 1,
+    cell: (s) =>
+      s.job === null ? (
+        "—"
+      ) : (
+        <span data-whole="" className="tabular">
+          {sampleProgress(s.job)}
+        </span>
+      ),
+    csv: (s) => (s.job === null ? null : sampleProgress(s.job)),
+  },
+];
 
 // Who asked and who replied are blank for staff without contacts.view.
 export const sampleRequestedColumns = (priority: 2 | 3): ReadonlyArray<SampleColumn> => [
@@ -156,16 +154,25 @@ const repliedColumns: ReadonlyArray<SampleColumn> = [
   },
 ];
 
+type OnSample = ((sample: SpecSample) => void) | undefined;
+
 /** What the user may do with the samples listed: each left out when they may not. */
-export interface SampleActionsFor {
-  readonly onEdit: ((sample: SpecSample) => void) | undefined;
-  readonly onReply: ((sample: SpecSample) => void) | undefined;
-  readonly onSend: ((sample: SpecSample) => void) | undefined;
+interface SampleActionsFor {
+  readonly onEdit: OnSample;
+  readonly onReply: OnSample;
+  readonly onSend: OnSample;
   /** The user may raise the job that makes a sample. */
   readonly canMake: boolean;
 }
 
-const smallButton = "h-7 compact:h-6 compact:px-2 compact:text-xs";
+const SmallButton = (props: ComponentProps<typeof Button>) => (
+  <Button
+    variant="outline"
+    size="sm"
+    className="h-7 compact:h-6 compact:px-2 compact:text-xs"
+    {...props}
+  />
+);
 
 /** Nobody has raised its job yet, and this user may not: the row says who does. */
 const waitsForOffice = (s: SpecSample, canMake: boolean) =>
@@ -206,18 +213,12 @@ function SampleActions({
         </span>
       )}
       {maySend && !mayMake && (
-        <Button
-          variant="outline"
-          size="sm"
-          className={smallButton}
-          onClick={() => onSend(sample)}
-          aria-label={`Mark ${name} as sent`}
-        >
+        <SmallButton onClick={() => onSend(sample)} aria-label={`Mark ${name} as sent`}>
           Mark sent
-        </Button>
+        </SmallButton>
       )}
       {sample.sentOn !== null && (
-        <Button asChild variant="outline" size="sm" className={smallButton}>
+        <SmallButton asChild>
           <Link
             to="/samples/$id/packing-slip"
             params={{ id: String(sample.id) }}
@@ -225,18 +226,12 @@ function SampleActions({
           >
             Packing slip
           </Link>
-        </Button>
+        </SmallButton>
       )}
       {pending && onReply && (
-        <Button
-          variant="outline"
-          size="sm"
-          className={smallButton}
-          onClick={() => onReply(sample)}
-          aria-label={`Record reply to ${name}`}
-        >
+        <SmallButton onClick={() => onReply(sample)} aria-label={`Record reply to ${name}`}>
           Record reply
-        </Button>
+        </SmallButton>
       )}
       {(mayChange || mayCorrect || (maySend && mayMake)) && (
         <DropdownMenu>

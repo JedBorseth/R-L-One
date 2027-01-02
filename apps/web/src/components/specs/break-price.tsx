@@ -12,7 +12,6 @@ import {
   formatNumber,
 } from "@/lib/format";
 
-/** A break's price per piece as its item is sold: each, or per 1,000. */
 const breakPriceText = (priceEach: number | null, priceUnitCode: string) =>
   priceEach === null
     ? "—"
@@ -83,90 +82,70 @@ export function ForeignQtyBreaks({ spec }: { readonly spec: SpecDetail }) {
   const showPrices = can("prices.view");
   const unit = priceUnitCode === "THO" ? "/ 1,000" : "each";
   const usd = new Map(usdPrices?.breaks.map((b) => [b.seq, b]));
-  const notes = usdPrices?.breaks ?? [];
 
-  const columns: ReadonlyArray<Column<SpecQtyBreak>> = [
+  const columns: ReadonlyArray<Column<SpecQtyBreak> | false | null> = [
     { header: "Quantity", cell: (b) => `${formatInteger(b.quantity)}+` },
-    ...(showCosts
-      ? [
-          {
-            header: "Cost / 1,000 (CAD)",
-            cell: (b: SpecQtyBreak) => formatMoney(b.totalCostPer1000),
-            numeric: true,
-            priority: 1 as const,
-            className: "text-muted-foreground",
-          },
-        ]
-      : []),
-    ...(showMarkup
-      ? [
-          {
-            header: "Markup",
-            cell: (b: SpecQtyBreak) =>
-              b.markupPct === null ? "—" : `${formatNumber(b.markupPct)}%`,
-            numeric: true,
-            priority: 3 as const,
-            className: "text-muted-foreground",
-          },
-        ]
-      : []),
-    ...(showPrices
-      ? [
-          {
-            header: `Price ${unit} (CAD)`,
-            cell: (b: SpecQtyBreak) => <BreakPrice of={b} priceUnitCode={priceUnitCode} />,
-            numeric: true,
-          },
-        ]
-      : []),
-    ...(usdPrices
-      ? [
-          {
-            header: `Price ${unit} (USD)`,
-            cell: (b: SpecQtyBreak) => {
-              const price = usd.get(b.seq);
-              return (
-                <span className="font-medium">
-                  {breakPriceText(price?.priceEach ?? null, priceUnitCode)}
-                  {price?.from === "priceList" && (
-                    <span className="text-muted-foreground block text-xs font-normal">
-                      Price list
-                    </span>
-                  )}
-                  {price?.toCome && (
-                    <span className="text-muted-foreground block text-xs font-normal whitespace-nowrap">
-                      {breakPriceText(price.toCome.priceEach, priceUnitCode)} from{" "}
-                      {formatDate(price.toCome.from)}
-                    </span>
-                  )}
-                </span>
-              );
-            },
-            numeric: true,
-          },
-        ]
-      : []),
-    ...(showPrices
-      ? [
-          {
-            header: "Min. order (CAD)",
-            cell: (b: SpecQtyBreak) => formatMoney(b.minOrderValue),
-            numeric: true,
-            priority: 2 as const,
-            className: "text-muted-foreground",
-          },
-        ]
-      : []),
+    showCosts && {
+      header: "Cost / 1,000 (CAD)",
+      cell: (b) => formatMoney(b.totalCostPer1000),
+      numeric: true,
+      priority: 1,
+      className: "text-muted-foreground",
+    },
+    showMarkup && {
+      header: "Markup",
+      cell: (b) => (b.markupPct === null ? "—" : `${formatNumber(b.markupPct)}%`),
+      numeric: true,
+      priority: 3,
+      className: "text-muted-foreground",
+    },
+    showPrices && {
+      header: `Price ${unit} (CAD)`,
+      cell: (b) => <BreakPrice of={b} priceUnitCode={priceUnitCode} />,
+      numeric: true,
+    },
+    usdPrices && {
+      header: `Price ${unit} (USD)`,
+      cell: (b) => {
+        const price = usd.get(b.seq);
+        return (
+          <span className="font-medium">
+            {breakPriceText(price?.priceEach ?? null, priceUnitCode)}
+            {price?.from === "priceList" && (
+              <span className="text-muted-foreground block text-xs font-normal">Price list</span>
+            )}
+            {price?.toCome && (
+              <span className="text-muted-foreground block text-xs font-normal whitespace-nowrap">
+                {breakPriceText(price.toCome.priceEach, priceUnitCode)} from{" "}
+                {formatDate(price.toCome.from)}
+              </span>
+            )}
+          </span>
+        );
+      },
+      numeric: true,
+    },
+    showPrices && {
+      header: "Min. order (CAD)",
+      cell: (b) => formatMoney(b.minOrderValue),
+      numeric: true,
+      priority: 2,
+      className: "text-muted-foreground",
+    },
   ];
 
   return (
     <div className="space-y-2">
-      <DataTable rows={spec.qtyBreaks} columns={columns} rowKey={(b) => b.seq} />
+      <DataTable
+        rows={spec.qtyBreaks}
+        columns={columns.filter((column) => !!column)}
+        rowKey={(b) => b.seq}
+      />
       {usdPrices && (
         <p className="text-muted-foreground text-xs" data-testid="usd-price-note">
           USD is what an order for that quantity is priced at today: the CAD price ÷ the US$ selling
           divisor, {formatExchangeRate("USD", usdPrices.rate)}.
-          {notes.some((b) => b.from === "priceList") &&
+          {usdPrices.breaks.some((b) => b.from === "priceList") &&
             " Price list: from the customer's price list, which orders use before the break."}
         </p>
       )}

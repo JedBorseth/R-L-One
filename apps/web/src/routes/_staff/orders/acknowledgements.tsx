@@ -11,7 +11,7 @@ import { RangeBoxes, typedRange } from "@/components/invoices/range-boxes";
 import { EmailAcknowledgementsButton } from "@/components/orders/email-acknowledgement";
 import { acknowledgementsTitle } from "@/components/orders/pdf/make-acknowledgement-pdf";
 import { useAcknowledgementPdf } from "@/components/orders/pdf/use-acknowledgement-pdf";
-import { PdfView } from "@/components/pdf/document-view";
+import { PdfView } from "@/components/pdf/pdf-view";
 import { CustomerCopyOnly } from "@/components/print/customer-copy";
 import { DocumentSkeleton, PrintNotice, PrintShell } from "@/components/print/print-page";
 import { Button } from "@/components/ui/button";

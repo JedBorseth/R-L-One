@@ -32,7 +32,6 @@ import { nextMove, noMoves, type PalletRun } from "./move-queue";
 import { palletNumber } from "./pallet-columns";
 import { mutationErrorMessage } from "./rpc-errors";
 
-/** The pallet a row's Move button opens the dialog with. */
 export interface MovePalletTarget {
   readonly id: number;
   readonly partNo: string;
@@ -165,7 +164,6 @@ export function MovePalletDialog({
   );
 }
 
-/** The pallets a list's row or ticks opened it with. */
 function MoveChosen({
   pallets: opened,
   onDone,
@@ -410,7 +408,6 @@ function MoveByNumber({ startWith }: { readonly startWith: number | null }) {
   );
 }
 
-/** Why `pallet` can't be put at a location, or null when it can. */
 const cannotMove = (palletId: number, pallet: StockPallet | undefined) =>
   pallet === undefined
     ? `No pallet #${palletId} in stock.`

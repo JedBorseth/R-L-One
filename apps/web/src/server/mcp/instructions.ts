@@ -1,10 +1,7 @@
 /** Claude Code cuts a server's instructions off at this many characters. */
 export const INSTRUCTIONS_MAX = 4096;
 
-/**
- * The server `instructions` an MCP client gives the model when it connects: what RL One is
- * and how its data is written, so the model reads the tools' results right.
- */
+/** What an MCP client gives the model when it connects, so it reads the tools' results right. */
 export const MCP_INSTRUCTIONS = `RL One is the ERP of RL Packaging, a corrugated box manufacturer. You use it as the member of staff who connected it, with their roles: tools they may not use are not listed, or fail with Forbidden and the permission needed. Prices, costs and contact details they may not see come back null, and hidden money in summaries (dashboardSummary, orderBookSummary, invoiceSummary) as 0: say so rather than report them as real.
 
 Changes: tools that change records need the person's go-ahead every time. Say exactly what will change, wait for them to agree, call it, then report what changed. Preview first where there is a preview. If a change fails, say why before trying again.

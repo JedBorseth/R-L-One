@@ -1,18 +1,7 @@
 import type { ProofOfDeliveryFile } from "@rl-one/domain";
-import { registerBrowserPdfFonts } from "@/components/pdf/kit/fonts-browser";
 import type { InvoicePart, ProofPages } from "./append-proof";
-import { type InvoicePdfInput, invoicePdfFile } from "./invoice-pdf-file";
-
-/**
- * The browser's way in to the invoice PDF, loaded only when a page asks for one (`import()`),
- * so react-pdf stays out of every other page.
- */
-export const renderInvoicePdf = async (input: InvoicePdfInput, title?: string) => {
-  registerBrowserPdfFonts();
-  const file = await invoicePdfFile(input, title);
-  if (file === null) throw new Error("There is no invoice to print");
-  return { blob: file.blob, pageCount: file.pageCount, pagesEach: file.pagesEach };
-};
+import { invoicePdfFile } from "./invoice-pdf-file";
+import type { InvoicePrintInput } from "./make-invoice-pdf";
 
 /** Stands in for a photo the browser can't draw: `appendProofs` can't read it either. */
 const UNREADABLE: ProofPages = { contentType: "application/pdf", data: new Uint8Array() };
@@ -43,14 +32,12 @@ const uprightJpeg = async (proof: ProofOfDeliveryFile): Promise<ProofPages> => {
 };
 
 /**
- * The invoices with each shipment's signed BOL after its own invoice, as one PDF. `proofs` is by
- * BOL number. One that can't be read is left out and named.
+ * The invoices as one PDF, each shipment's signed BOL after its own invoice. One that can't be read
+ * is left out and named.
  */
-export const renderInvoicesWithProofs = async (
-  input: InvoicePdfInput,
-  proofs: ReadonlyMap<number, ProofOfDeliveryFile>,
-) => {
-  const file = await renderInvoicePdf(input);
+export const invoicePrintFile = async ({ proofs, ...input }: InvoicePrintInput) => {
+  const file = await invoicePdfFile(input);
+  if (file === null || proofs.size === 0) return file;
   // pdf-lib loads only here.
   const { appendProofs } = await import("./append-proof");
   const leftOut: Array<string> = [];
