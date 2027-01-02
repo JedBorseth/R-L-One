@@ -1,3 +1,4 @@
+import { toBase64 } from "@rl-one/domain";
 import * as Clock from "effect/Clock";
 import * as Config from "effect/Config";
 import * as Context from "effect/Context";
@@ -10,7 +11,6 @@ import * as Option from "effect/Option";
 import * as Redacted from "effect/Redacted";
 import * as Ref from "effect/Ref";
 import * as Schema from "effect/Schema";
-import { toBase64 } from "../shared/base64.ts";
 
 /**
  * The one address RL One sends email as (owner's rule: "Everything sends as

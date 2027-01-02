@@ -10,7 +10,8 @@ import {
 } from "@rl-one/domain";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
 import { CirclePauseIcon, PackagePlusIcon } from "lucide-react";
-import { type FocusEvent, type ReactNode, useRef, useState } from "react";
+import { type ComponentProps, type FocusEvent, type ReactNode, useRef, useState } from "react";
+import { submits } from "@/components/dialog-parts";
 import { bookingWarningText } from "@/components/production/booking-warning";
 import { Button } from "@/components/ui/button";
 import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group";
@@ -36,6 +37,17 @@ export interface RunQuantities {
   readonly wasteReasonCode: string | null;
   /** Why a count past what is possible is right, for the office; null when it needs none. */
   readonly note: string | null;
+}
+
+/** What every dialog about the machine's timer is given. */
+interface TimerDialog {
+  readonly timer: ProductionTimer;
+  readonly job: FloorJob | null;
+  readonly busy: boolean;
+  readonly error: string | null;
+  /** Another screen ended the timer: nothing more is booked on it here. */
+  readonly ended?: boolean;
+  readonly onClose: () => void;
 }
 
 /** Good and scrap typed on the tablet, with the second look at a count that looks wrong. */
@@ -84,6 +96,7 @@ const useQuantities = (timer: ProductionTimer, job: FloorJob | null) => {
     setWasteReason,
     goodQty,
     scrapQty,
+    sheet,
     typed: good !== "" || scrap !== "",
     quantities: {
       goodQty,
@@ -96,8 +109,7 @@ const useQuantities = (timer: ProductionTimer, job: FloorJob | null) => {
     why,
     setWhy: (code: string | null) => setGiven({ typed, why: code }),
     /**
-     * False the first time a quantity that looks wrong is sent, and until a count past what is
-     * possible has its reason.
+     * False the first time a quantity looks wrong, and until an impossible count has its reason.
      */
     check: () => {
       if (doubt !== null && confirmed !== typed) {
@@ -120,31 +132,62 @@ type Quantities = ReturnType<typeof useQuantities>;
 /** A question that came up under the numbers, on a small tablet below the fold of the dialog. */
 const intoView = (element: HTMLElement | null) => element?.scrollIntoView({ block: "nearest" });
 
-/**
- * Good and scrap beside a keypad, with the counts people actually book one press away: what is
- * left of the job, and one more full pallet.
- */
+/** Puts a number in the boxes beside it. */
+const Quick = (button: ComponentProps<typeof Button>) => (
+  <Button variant="secondary" className={cn(bigButton, "h-14 flex-1 px-4")} {...button} />
+);
+
+/** What is typed at the left, its keypad at the right. */
+const besideKeypad = "grid gap-5 sm:grid-cols-[minmax(0,1fr)_minmax(16rem,20rem)] sm:gap-6";
+
+/** The button that leaves, and the one that books what was typed. */
+function LeaveOrBook({
+  leave,
+  onLeave,
+  busy,
+  ...book
+}: {
+  readonly leave: string;
+  readonly onLeave: () => void;
+  readonly busy: boolean;
+} & ComponentProps<typeof Button>) {
+  return (
+    <div className="mt-auto grid grid-cols-2 gap-3">
+      <Button variant="outline" className={bigButton} disabled={busy} onClick={onLeave}>
+        {leave}
+      </Button>
+      <Button type="submit" className={bigButton} {...book} />
+    </div>
+  );
+}
+
+/** Good and scrap beside a keypad, with the counts people book most one press away. */
 function CountForm({
   timer,
   job,
   q,
+  note,
+  error,
+  onSubmit,
+  buttons,
   children,
-}: {
-  readonly timer: ProductionTimer;
-  readonly job: FloorJob | null;
+}: Pick<TimerDialog, "timer" | "job" | "error"> & {
   readonly q: Quantities;
-  /** Under the quantities: what happens next, and the buttons. */
-  readonly children: ReactNode;
+  /** Said under what the count itself is asked about. */
+  readonly note?: string | false;
+  readonly onSubmit: () => void;
+  readonly buttons: ReactNode;
+  /** Under the quantities: what happens next. */
+  readonly children?: ReactNode;
 }) {
   const wasteReasons = AsyncResult.getOrElse(useAtomValue(wasteReasonsAtom), () => []);
-  const sheet = lastKnown(useAtomValue(jobSheetQuery(timer.woNo)))?.value;
   const [field, setField] = useState<"good" | "scrap">("good");
-  const pallet = sheet?.palletQty ?? 0;
-  const { left, short } = toCount(timer, job, sheet ?? null);
+  const pallet = q.sheet?.palletQty ?? 0;
+  const { left, short } = toCount(timer, job, q.sheet);
   const goodBox = useRef<HTMLInputElement>(null);
   const scrapBox = useRef<HTMLInputElement>(null);
   return (
-    <div className="grid gap-5 sm:grid-cols-[minmax(0,1fr)_minmax(16rem,20rem)] sm:gap-6">
+    <form className={besideKeypad} onSubmit={submits(onSubmit)}>
       <div className="flex min-w-0 flex-col gap-4">
         <div className="grid grid-cols-2 gap-3">
           <NumberField
@@ -170,23 +213,17 @@ function CountForm({
         {(left > 0 || pallet > 0) && (
           <div className="flex flex-wrap gap-3">
             {left > 0 && (
-              <Button
-                variant="secondary"
-                className={cn(bigButton, "h-14 flex-1 px-4")}
-                onClick={() => putIn(goodBox, () => q.setGood(String(left)))}
-              >
+              <Quick onClick={() => putIn(goodBox, () => q.setGood(String(left)))}>
                 All {formatInteger(left)} {short ? "that came" : "left"}
-              </Button>
+              </Quick>
             )}
             {pallet > 0 && pallet !== left && (
-              <Button
-                variant="secondary"
-                className={cn(bigButton, "h-14 flex-1 px-4")}
+              <Quick
                 onClick={() => putIn(goodBox, () => q.setGood(String((q.goodQty || 0) + pallet)))}
               >
                 <PackagePlusIcon />
                 Pallet of {formatInteger(pallet)}
-              </Button>
+              </Quick>
             )}
           </div>
         )}
@@ -210,22 +247,23 @@ function CountForm({
           </div>
         )}
         {children}
+        {q.warning && <Alert>{q.warning}</Alert>}
+        {note && <Alert>{note}</Alert>}
+        {error && <Alert>{error}</Alert>}
+        {buttons}
       </div>
       <Keypad
         into={field === "good" ? goodBox : scrapBox}
         className="content-start not-sm:order-first"
       />
-    </div>
+    </form>
   );
 }
 
-/**
- * What a run can still make: what is planned less the good and the scrap booked, as the job
- * shows it, or less when the step before is finished and sent fewer.
- */
-const toCount = (timer: ProductionTimer, job: FloorJob | null, sheet: JobSheet | null) => {
+/** What is planned less what is booked, or less when the step before finished with fewer. */
+const toCount = (timer: ProductionTimer, job: FloorJob | null, sheet: JobSheet | undefined) => {
   const left = job?.remainingQty ?? Math.max(0, timer.plannedQty - timer.bookedQty);
-  const came = job === null ? null : shortArrival(job, sheet);
+  const came = job === null ? null : shortArrival(job, sheet ?? null);
   return came !== null && came.left < left
     ? { left: came.left, short: true }
     : { left, short: false };
@@ -236,27 +274,18 @@ const soFar = (timer: ProductionTimer, ended = false) =>
 
 /** Stopping a run: what it made, and whether the machine is finished with the job. */
 export function StopRunDialog({
-  timer,
-  job,
-  busy,
-  error,
   ended = false,
-  onClose,
   onStop,
-}: {
-  readonly timer: ProductionTimer;
-  readonly job: FloorJob | null;
-  readonly busy: boolean;
-  readonly error: string | null;
-  /** Another screen ended the run: nothing more is booked on it here. */
-  readonly ended?: boolean;
-  readonly onClose: () => void;
+  ...count
+}: TimerDialog & {
   readonly onStop: (quantities: RunQuantities, finished: boolean) => void;
 }) {
+  const { timer, job, busy, onClose } = count;
   const q = useQuantities(timer, job);
-  const sheet = lastKnown(useAtomValue(jobSheetQuery(timer.woNo)))?.value;
-  const next = sheet?.operations.find((o) => o.seq > timer.seq && o.completedAt === null);
-  const { left } = toCount(timer, job, sheet ?? null);
+  const next = q.sheet?.operations.find((o) => o.seq > timer.seq && o.completedAt === null);
+  const taker = next && (next.outsideProcess ? "outwork" : next.machineCode);
+  const last = job?.lastOperation === true;
+  const { left } = toCount(timer, job, q.sheet);
   // Asked once, so a blank count is never booked as nothing by a stray press.
   const [blankAsked, setBlankAsked] = useState(false);
   const blank = q.good === "";
@@ -287,67 +316,59 @@ export function StopRunDialog({
       dirty={q.typed && !ended}
       className="sm:max-w-4xl"
     >
-      <form
-        onSubmit={(event) => {
-          event.preventDefault();
+      <CountForm
+        {...count}
+        q={q}
+        onSubmit={() => {
           if (busy || ended) return;
           if (blank && !blankAsked) return setBlankAsked(true);
-          if (!q.check()) return;
-          onStop(q.quantities, finished);
+          if (q.check()) onStop(q.quantities, finished);
         }}
-      >
-        <CountForm timer={timer} job={job} q={q}>
-          <RadioGroup
-            aria-label="Is the machine finished with the job?"
-            value={finished ? "finished" : "more"}
-            onValueChange={(value) => setChosen(value === "finished")}
-            className="grid grid-cols-2 gap-3"
+        note={
+          blank && blankAsked && "No good count typed. Type it, or press again to stop with 0 good."
+        }
+        buttons={
+          <LeaveOrBook
+            leave={ended ? "Close" : "Keep running"}
+            onLeave={onClose}
+            busy={busy}
+            disabled={busy || ended}
           >
-            {/* Booking to the next machine (Trello card 102): said as where the work goes. */}
-            <Outcome
-              value="finished"
-              chosen={finished}
-              label={
-                job?.lastOperation
-                  ? "Done: the last step"
-                  : next
-                    ? `Done, send to ${next.outsideProcess ? "outwork" : next.machineCode}`
-                    : "Done here"
-              }
-              detail={
-                job?.lastOperation
-                  ? "Completes the job"
-                  : next
-                    ? `Off this machine's list; ${next.outsideProcess ?? next.machineCode} takes it on`
-                    : "Off this machine's list"
-              }
-            />
-            <Outcome
-              value="more"
-              chosen={!finished}
-              label="Part done"
-              detail={
-                next && !job?.lastOperation
-                  ? `More to run here; ${next.outsideProcess ? "outwork" : next.machineCode} can start on what's booked`
-                  : "More to run here; stays on the list"
-              }
-            />
-          </RadioGroup>
-          {q.warning && <Alert>{q.warning}</Alert>}
-          {blank && blankAsked && (
-            <Alert>No good count typed. Type it, or press again to stop with 0 good.</Alert>
-          )}
-          {error && <Alert>{error}</Alert>}
-          <div className="mt-auto grid grid-cols-2 gap-3">
-            <Button variant="outline" className={bigButton} disabled={busy} onClick={onClose}>
-              {ended ? "Close" : "Keep running"}
-            </Button>
-            <Button type="submit" className={bigButton} disabled={busy || ended}>
-              Stop and book
-            </Button>
-          </div>
-        </CountForm>
-      </form>
+            Stop and book
+          </LeaveOrBook>
+        }
+      >
+        <RadioGroup
+          aria-label="Is the machine finished with the job?"
+          value={finished ? "finished" : "more"}
+          onValueChange={(value) => setChosen(value === "finished")}
+          className="grid grid-cols-2 gap-3"
+        >
+          {/* Booking to the next machine (Trello card 102): said as where the work goes. */}
+          <Outcome
+            value="finished"
+            chosen={finished}
+            label={last ? "Done: the last step" : next ? `Done, send to ${taker}` : "Done here"}
+            detail={
+              last
+                ? "Completes the job"
+                : next
+                  ? `Off this machine's list; ${next.outsideProcess ?? next.machineCode} takes it on`
+                  : "Off this machine's list"
+            }
+          />
+          <Outcome
+            value="more"
+            chosen={!finished}
+            label="Part done"
+            detail={
+              next && !last
+                ? `More to run here; ${taker} can start on what's booked`
+                : "More to run here; stays on the list"
+            }
+          />
+        </RadioGroup>
+      </CountForm>
     </FloorDialog>
   );
 }
@@ -361,9 +382,8 @@ const typedMinutes = (hours: string, minutes: string): number | null => {
 };
 
 /**
- * Asked when a clock that looks forgotten is stopped (`longClock`), before anything is booked:
- * the time it is about to book, to accept or to put right. Longer than a shift is hardly ever
- * right, so then nothing is filled in: the time is typed, or the clock's picked on purpose.
+ * Asked when a clock that looks forgotten is stopped (`longClock`). Longer than a shift is hardly
+ * ever right, so then nothing is filled in.
  */
 export function ClockTimeDialog({
   timer,
@@ -375,17 +395,12 @@ export function ClockTimeDialog({
   ended,
   onClose,
   onAnswer,
-}: {
-  readonly timer: ProductionTimer;
+}: Omit<TimerDialog, "job"> & {
   /** What the clock had counted when the button was pressed. */
   readonly seconds: number;
   readonly plannedMinutes: number | null;
   /** Another question follows (the count, the reason): nothing is booked by this answer yet. */
   readonly goesOn: boolean;
-  readonly busy: boolean;
-  readonly error: string | null;
-  readonly ended: boolean;
-  readonly onClose: () => void;
   /** The minutes to book; null to book what the clock says, to the second. */
   readonly onAnswer: (minutes: number | null) => void;
 }) {
@@ -400,6 +415,7 @@ export function ClockTimeDialog({
   const typed = typedMinutes(hours, minutes);
   const what = kindLabel[timer.kind].toLowerCase();
   const tooLong = typed !== null && typed > counted;
+  const unready = busy || ended || typed === null || tooLong;
   // The clock's figure is there to be replaced: marked, the first key typed starts it over.
   const focus = (next: "hours" | "minutes") => (event: FocusEvent<HTMLInputElement>) => {
     setField(next);
@@ -423,12 +439,10 @@ export function ClockTimeDialog({
       className="sm:max-w-4xl"
     >
       <form
-        className="grid gap-5 sm:grid-cols-[minmax(0,1fr)_minmax(16rem,20rem)] sm:gap-6"
-        onSubmit={(event) => {
-          event.preventDefault();
-          if (busy || ended || typed === null || tooLong) return;
-          onAnswer(typed === counted ? null : typed);
-        }}
+        className={besideKeypad}
+        onSubmit={submits(() => {
+          if (!unready) onAnswer(typed === counted ? null : typed);
+        })}
         onKeyDown={(event) => {
           // From the hours to the minutes: what is typed next is them, not the count asked after.
           if (event.key !== "Enter" || event.ctrlKey || event.metaKey) return;
@@ -461,23 +475,13 @@ export function ClockTimeDialog({
           </div>
           <div className="flex flex-wrap gap-3">
             {plannedMinutes !== null && plannedMinutes < counted && (
-              <Button
-                variant="secondary"
-                className={cn(bigButton, "h-14 flex-1 px-4")}
-                onClick={() => put(plannedMinutes)}
-              >
+              <Quick onClick={() => put(plannedMinutes)}>
                 As planned: {minutesText(plannedMinutes)}
-              </Button>
+              </Quick>
             )}
             {/* Past this no booking can take it. */}
             {counted <= LIMITS.hours * 60 && (
-              <Button
-                variant="secondary"
-                className={cn(bigButton, "h-14 flex-1 px-4")}
-                onClick={() => put(counted)}
-              >
-                The clock: {minutesText(counted)}
-              </Button>
+              <Quick onClick={() => put(counted)}>The clock: {minutesText(counted)}</Quick>
             )}
           </div>
           {tooLong && (
@@ -486,20 +490,17 @@ export function ClockTimeDialog({
             </Alert>
           )}
           {error && <Alert>{error}</Alert>}
-          <div className="mt-auto grid grid-cols-2 gap-3">
-            <Button variant="outline" className={bigButton} disabled={busy} onClick={onClose}>
-              Keep running
-            </Button>
-            <Button
-              type="submit"
-              className={cn(bigButton, "h-auto min-h-16 whitespace-normal")}
-              disabled={busy || ended || typed === null || tooLong}
-            >
-              {typed === null || tooLong
-                ? "Book"
-                : `${goesOn ? "Next, with" : "Book"} ${minutesText(typed)}`}
-            </Button>
-          </div>
+          <LeaveOrBook
+            leave="Keep running"
+            onLeave={onClose}
+            busy={busy}
+            className={cn(bigButton, "h-auto min-h-16 whitespace-normal")}
+            disabled={unready}
+          >
+            {typed === null || tooLong
+              ? "Book"
+              : `${goesOn ? "Next, with" : "Book"} ${minutesText(typed)}`}
+          </LeaveOrBook>
         </div>
         <Keypad into={active} className="content-start not-sm:order-first" />
       </form>
@@ -538,25 +539,13 @@ function Outcome({
 
 /** Books what has come off so far, a pallet at a time, while the machine keeps running. */
 export function AddCountDialog({
-  timer,
-  job,
-  busy,
-  error,
   ended = false,
-  onClose,
   onAdd,
-}: {
-  readonly timer: ProductionTimer;
-  readonly job: FloorJob | null;
-  readonly busy: boolean;
-  readonly error: string | null;
-  /** Another screen ended the run: nothing more is booked on it here. */
-  readonly ended?: boolean;
-  readonly onClose: () => void;
-  readonly onAdd: (quantities: RunQuantities) => void;
-}) {
+  ...count
+}: TimerDialog & { readonly onAdd: (quantities: RunQuantities) => void }) {
+  const { timer, job, busy, onClose } = count;
   const q = useQuantities(timer, job);
-  const empty = q.goodQty + q.scrapQty === 0;
+  const unready = q.goodQty + q.scrapQty === 0 || busy || ended;
   return (
     <FloorDialog
       title="Add a count"
@@ -566,104 +555,43 @@ export function AddCountDialog({
       dirty={q.typed}
       className="sm:max-w-4xl"
     >
-      <form
-        onSubmit={(event) => {
-          event.preventDefault();
-          if (empty || busy || ended || !q.check()) return;
-          onAdd(q.quantities);
+      <CountForm
+        {...count}
+        q={q}
+        onSubmit={() => {
+          if (!unready && q.check()) onAdd(q.quantities);
         }}
-      >
-        <CountForm timer={timer} job={job} q={q}>
-          {q.warning && <Alert>{q.warning}</Alert>}
-          {error && <Alert>{error}</Alert>}
-          <div className="mt-auto grid grid-cols-2 gap-3">
-            <Button variant="outline" className={bigButton} disabled={busy} onClick={onClose}>
-              Cancel
-            </Button>
-            <Button type="submit" className={bigButton} disabled={empty || busy || ended}>
-              Book and keep running
-            </Button>
-          </div>
-        </CountForm>
-      </form>
+        buttons={
+          <LeaveOrBook leave="Cancel" onLeave={onClose} busy={busy} disabled={unready}>
+            Book and keep running
+          </LeaveOrBook>
+        }
+      />
     </FloorDialog>
   );
 }
 
-/**
- * Starting downtime: one press on the reason. From a run it can take the count so far first;
- * left out, everything is counted when the run stops.
- */
-export function DowntimeDialog({
-  timer,
-  job,
-  busy,
-  error,
-  reported = false,
-  ended = false,
-  onClose,
-  onStart,
-}: {
-  /** The timer it takes over from; null when the machine is idle. */
-  readonly timer: ProductionTimer | null;
-  readonly job: FloorJob | null;
-  readonly busy: boolean;
-  readonly error: string | null;
-  /** Asked because a problem was just reported with the machine stopped. */
-  readonly reported?: boolean;
-  /** Another screen ended the timer: nothing more is booked on it here. */
-  readonly ended?: boolean;
-  readonly onClose: () => void;
-  readonly onStart: (reason: string | null, quantities: RunQuantities | null) => void;
-}) {
-  return timer?.kind === "run" ? (
-    <FromRun
-      timer={timer}
-      job={job}
-      busy={busy}
-      error={error}
-      title="Why is the machine down?"
-      description={`${reported ? "The problem is sent. " : ""}Press the reason to start the downtime clock.`}
-      pressed="Downtime"
-      next="Next: the reason"
-      onClose={onClose}
-    >
-      {(quantities) => (
-        <Reasons busy={busy || ended} onPick={(reason) => onStart(reason, quantities)} />
-      )}
-    </FromRun>
-  ) : (
-    <FloorDialog
-      title="Why is the machine down?"
-      description={`${reported ? "The problem is sent. " : ""}Press the reason to start the downtime clock.`}
-      onClose={onClose}
-      busy={busy}
-    >
-      {error && <Alert>{error}</Alert>}
-      <Reasons busy={busy || ended} onPick={(reason) => onStart(reason, null)} />
-    </FloorDialog>
-  );
-}
-
-function Reasons({
+/** A reason, or none, with one press. */
+function ReasonButtons<T extends string>({
+  reasons,
   busy,
   onPick,
 }: {
+  readonly reasons: ReadonlyArray<readonly [code: T, label: string]>;
   readonly busy: boolean;
-  readonly onPick: (reason: string | null) => void;
+  readonly onPick: (reason: T | null) => void;
 }) {
-  const reasons = AsyncResult.getOrElse(useAtomValue(downtimeReasonsAtom), () => []);
   return (
     <div className="grid grid-cols-2 gap-3">
-      {reasons.map((r) => (
+      {reasons.map(([code, label]) => (
         <Button
-          key={r.code}
+          key={code}
           variant="outline"
           disabled={busy}
           className={cn(bigButton, "h-auto min-h-20 py-3 text-xl whitespace-normal")}
-          onClick={() => onPick(r.code)}
+          onClick={() => onPick(code)}
         >
-          {r.description || r.code}
+          {label}
         </Button>
       ))}
       <Button
@@ -678,155 +606,156 @@ function Reasons({
   );
 }
 
-/**
- * A question asked while a run is going, answered with one press; the count so far can be typed
- * first. Left out, everything is counted when the run stops.
- */
-function FromRun({
-  timer,
-  job,
-  busy,
-  error,
-  title,
-  description,
-  pressed,
-  next,
-  onClose,
-  children,
-}: {
-  readonly timer: ProductionTimer;
-  readonly job: FloorJob | null;
-  readonly busy: boolean;
-  readonly error: string | null;
+/** Starting downtime: one press on the reason, from a run with the count so far or without it. */
+export function DowntimeDialog({
+  reported = false,
+  ended = false,
+  onStart,
+  ...dialog
+}: Omit<TimerDialog, "timer"> & {
+  /** The timer it takes over from; null when the machine is idle. */
+  readonly timer: ProductionTimer | null;
+  /** Asked because a problem was just reported with the machine stopped. */
+  readonly reported?: boolean;
+  readonly onStart: (reason: string | null, quantities: RunQuantities | null) => void;
+}) {
+  const reasons = AsyncResult.getOrElse(useAtomValue(downtimeReasonsAtom), () => []);
+  return (
+    <TimerQuestion
+      {...dialog}
+      title="Why is the machine down?"
+      description={`${reported ? "The problem is sent. " : ""}Press the reason to start the downtime clock.`}
+      pressed="Downtime"
+      next="Next: the reason"
+    >
+      {(quantities) => (
+        <ReasonButtons
+          reasons={reasons.map((r) => [r.code, r.description || r.code])}
+          busy={dialog.busy || ended}
+          onPick={(reason) => onStart(reason, quantities)}
+        />
+      )}
+    </TimerQuestion>
+  );
+}
+
+interface Question extends Omit<TimerDialog, "ended"> {
   readonly title: string;
   readonly description: string;
   /** The button that stopped the clock. */
   readonly pressed: string;
   /** Where the count goes on to: "Next: the reason". */
   readonly next: string;
-  readonly onClose: () => void;
-  readonly children: (quantities: RunQuantities) => ReactNode;
-}) {
+  /** The answers, given the count so far; null where no run is going. */
+  readonly children: (quantities: RunQuantities | null) => ReactNode;
+}
+
+/** A question answered with one press; while a run is going, the count so far can come first. */
+function TimerQuestion({
+  timer,
+  ...question
+}: Omit<Question, "timer"> & { readonly timer: ProductionTimer | null }) {
+  if (timer?.kind === "run") return <RunQuestion timer={timer} {...question} />;
+  const { title, description, busy, error, onClose, children } = question;
+  return (
+    <FloorDialog {...{ title, description, busy, error, onClose }}>{children(null)}</FloorDialog>
+  );
+}
+
+/** The count left out, everything is counted when the run stops. */
+function RunQuestion({ title, description, pressed, next, children, ...question }: Question) {
+  const { timer, job, busy, error, onClose } = question;
   const q = useQuantities(timer, job);
   const [counting, setCounting] = useState(false);
-  const counted = q.goodQty + q.scrapQty > 0;
-  if (counting) {
-    return (
-      <FloorDialog
-        title="What has the run made so far?"
-        description={`${soFar(timer)}. The clock stopped when you pressed ${pressed}.`}
-        onClose={onClose}
-        busy={busy}
-        dirty={q.typed}
-        className="sm:max-w-4xl"
-      >
-        <form
-          onSubmit={(event) => {
-            event.preventDefault();
+  // One dialog for both, so that it stays open from the one to the other.
+  return (
+    <FloorDialog
+      title={counting ? "What has the run made so far?" : title}
+      description={
+        counting ? `${soFar(timer)}. The clock stopped when you pressed ${pressed}.` : description
+      }
+      onClose={onClose}
+      busy={busy}
+      error={counting ? null : error}
+      dirty={q.typed}
+      className={counting ? "sm:max-w-4xl" : undefined}
+    >
+      {counting ? (
+        <CountForm
+          {...question}
+          q={q}
+          onSubmit={() => {
             if (q.check()) setCounting(false);
           }}
-        >
-          <CountForm timer={timer} job={job} q={q}>
-            {q.warning && <Alert>{q.warning}</Alert>}
-            {error && <Alert>{error}</Alert>}
+          buttons={
             <Button type="submit" className={cn(bigButton, "mt-auto")}>
               {next}
             </Button>
-          </CountForm>
-        </form>
-      </FloorDialog>
-    );
-  }
-  return (
-    <FloorDialog
-      title={title}
-      description={description}
-      onClose={onClose}
-      busy={busy}
-      dirty={q.typed}
-    >
-      {error && <Alert>{error}</Alert>}
-      {children(q.quantities)}
-      <Button
-        variant="secondary"
-        className={cn(bigButton, "w-full")}
-        onClick={() => setCounting(true)}
-      >
-        <PackagePlusIcon />
-        {counted
-          ? `Booking ${formatInteger(q.goodQty)} good, ${formatInteger(q.scrapQty)} scrap`
-          : "Add the count so far first"}
-      </Button>
+          }
+        />
+      ) : (
+        <>
+          {children(q.quantities)}
+          <Button
+            variant="secondary"
+            className={cn(bigButton, "w-full")}
+            onClick={() => setCounting(true)}
+          >
+            <PackagePlusIcon />
+            {q.goodQty + q.scrapQty > 0
+              ? `Booking ${formatInteger(q.goodQty)} good, ${formatInteger(q.scrapQty)} scrap`
+              : "Add the count so far first"}
+          </Button>
+        </>
+      )}
     </FloorDialog>
   );
 }
 
-/**
- * Shift change (one press on the name): the time so far is booked to who ran it, and the clock
- * carries on under who takes over.
- */
+const nameButton = cn(bigButton, "h-auto min-h-16 px-3 py-2 whitespace-normal");
+
+/** Shift change: the time so far is booked to who ran it, and the clock carries on. */
 export function HandOverDialog({
-  timer,
-  job,
   operators,
-  busy,
-  error,
   ended = false,
-  onClose,
   onHandOver,
-}: {
-  readonly timer: ProductionTimer;
-  readonly job: FloorJob | null;
+  ...dialog
+}: TimerDialog & {
   /** Who can take over: everybody else, or only the operator the account is linked to. */
   readonly operators: ReadonlyArray<ReferenceCode>;
-  readonly busy: boolean;
-  readonly error: string | null;
-  readonly onClose: () => void;
-  /** Another screen ended the timer: nothing more is booked on it here. */
-  readonly ended?: boolean;
   readonly onHandOver: (operator: ReferenceCode, quantities: RunQuantities | null) => void;
 }) {
-  const title = "Who is taking over?";
-  const description = `Job ${timer.woNo}. The time so far is booked to ${timer.operatorName}, and the clock carries on for the person you press.`;
-  const names = (quantities: RunQuantities | null) =>
-    operators.length === 0 ? (
-      <p className="text-muted-foreground text-lg">
-        No other operators are set up. The office adds them under Setup, Code tables.
-      </p>
-    ) : (
-      <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
-        {operators.map((o) => (
-          <Button
-            key={o.code}
-            variant="outline"
-            disabled={busy || ended}
-            className={cn(bigButton, "h-auto min-h-16 px-3 py-2 whitespace-normal")}
-            onClick={() => onHandOver(o, quantities)}
-          >
-            {o.description || o.code}
-          </Button>
-        ))}
-      </div>
-    );
-  return timer.kind === "run" ? (
-    <FromRun
-      timer={timer}
-      job={job}
-      busy={busy}
-      error={error}
-      title={title}
-      description={description}
+  const { timer, busy } = dialog;
+  return (
+    <TimerQuestion
+      {...dialog}
+      title="Who is taking over?"
+      description={`Job ${timer.woNo}. The time so far is booked to ${timer.operatorName}, and the clock carries on for the person you press.`}
       pressed="Hand over"
       next="Next: who takes over"
-      onClose={onClose}
     >
-      {names}
-    </FromRun>
-  ) : (
-    <FloorDialog title={title} description={description} onClose={onClose} busy={busy}>
-      {error && <Alert>{error}</Alert>}
-      {names(null)}
-    </FloorDialog>
+      {(quantities) =>
+        operators.length === 0 ? (
+          <p className="text-muted-foreground text-lg">
+            No other operators are set up. The office adds them under Setup, Code tables.
+          </p>
+        ) : (
+          <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
+            {operators.map((o) => (
+              <Button
+                key={o.code}
+                variant="outline"
+                disabled={busy || ended}
+                className={nameButton}
+                onClick={() => onHandOver(o, quantities)}
+              >
+                {o.description || o.code}
+              </Button>
+            ))}
+          </div>
+        )
+      }
+    </TimerQuestion>
   );
 }
 
@@ -834,28 +763,21 @@ export function HandOverDialog({
 export function HelpersDialog({
   timer,
   operators,
-  busy,
-  error,
-  onClose,
   onSave,
-}: {
-  readonly timer: ProductionTimer;
+  ...dialog
+}: Omit<TimerDialog, "job" | "ended"> & {
   readonly operators: ReadonlyArray<ReferenceCode>;
-  readonly busy: boolean;
-  readonly error: string | null;
-  readonly onClose: () => void;
   readonly onSave: (codes: ReadonlyArray<ReferenceCode["code"]>) => void;
 }) {
+  const { busy } = dialog;
   const [on, setOn] = useState<ReadonlyArray<string>>(() => timer.helpers.map((h) => h.code));
   const chosen = operators.filter((o) => on.includes(o.code));
   return (
     <FloorDialog
+      {...dialog}
       title="Who else is on this job?"
       description={`Job ${timer.woNo}, with ${timer.operatorName}. Their names are kept with what is booked; the hours stay the machine's.`}
-      onClose={onClose}
-      busy={busy}
     >
-      {error && <Alert>{error}</Alert>}
       <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
         {operators.map((o) => {
           const picked = on.includes(o.code);
@@ -865,7 +787,7 @@ export function HelpersDialog({
               variant={picked ? "default" : "outline"}
               aria-pressed={picked}
               disabled={busy || (!picked && chosen.length >= MAX_TIMER_HELPERS)}
-              className={cn(bigButton, "h-auto min-h-16 px-3 py-2 whitespace-normal")}
+              className={nameButton}
               onClick={() => setOn(picked ? on.filter((code) => code !== o.code) : [...on, o.code])}
             >
               {o.description || o.code}
@@ -884,54 +806,28 @@ export function HelpersDialog({
   );
 }
 
-/**
- * Pausing: a reason (optional) pauses the clock, which waits on the machine to be resumed.
- * Stop for now instead frees the machine and keeps the time for the job, unbooked.
- */
+/** Pausing keeps the clock on the machine; Stop for now frees it and keeps the time, unbooked. */
 export function PauseDialog({
   timer,
-  busy,
-  error,
-  onClose,
   onPause,
   onHold,
-}: {
-  readonly timer: ProductionTimer;
-  readonly busy: boolean;
-  readonly error: string | null;
-  readonly onClose: () => void;
+  ...dialog
+}: Omit<TimerDialog, "job" | "ended"> & {
   readonly onPause: (reason: PauseReason | null) => void;
   readonly onHold: () => void;
 }) {
+  const { busy } = dialog;
   return (
     <FloorDialog
+      {...dialog}
       title="Pause the clock?"
       description="Paused time is not booked. Press Resume when you are back."
-      onClose={onClose}
-      busy={busy}
     >
-      {error && <Alert>{error}</Alert>}
-      <div className="grid grid-cols-2 gap-3">
-        {PauseReason.literals.map((reason) => (
-          <Button
-            key={reason}
-            variant="outline"
-            disabled={busy}
-            className={cn(bigButton, "h-auto min-h-20 py-3 text-xl whitespace-normal")}
-            onClick={() => onPause(reason)}
-          >
-            {pauseReasonLabel[reason]}
-          </Button>
-        ))}
-        <Button
-          variant="ghost"
-          disabled={busy}
-          className={cn(bigButton, "text-muted-foreground min-h-20 text-xl")}
-          onClick={() => onPause(null)}
-        >
-          No reason
-        </Button>
-      </div>
+      <ReasonButtons
+        reasons={PauseReason.literals.map((reason) => [reason, pauseReasonLabel[reason]])}
+        busy={busy}
+        onPick={onPause}
+      />
       <div className="space-y-2 border-t pt-4">
         <Button
           variant="secondary"

@@ -1,4 +1,5 @@
-import type { PageLayout } from "./layout";
+import type { ReactElement } from "react";
+import { type OnLayout, type PageLayout, pdfTag, type Rendered, renderPdf } from "./layout";
 
 /**
  * The page rule for customer documents (the owner, 2026-12-29), and the searches that apply it.
@@ -9,10 +10,11 @@ import type { PageLayout } from "./layout";
  *    at least `READABLE_PT` and never below `MIN_SCALE` (`shrinkFloor`).
  * 4. A short document (a few items) is always one page: it may shrink past that floor, down
  *    to `SHORT_FLOOR`.
- * 5. Else full size over several pages: every page but the last at least `MIN_FILL` full
- *    (`wellFilled`), and what may not break never broken. How a document parts across pages
- *    is its own business (the quote's is in quote-pdf-fit.tsx); `wellFilled` and `pageOf`
- *    judge the result.
+ * 5. Else full size over several pages, every page well filled (`wellFilled`), and what may not
+ *    break never broken. How a document parts is its own business: `fitTable` (fit-table.ts) for
+ *    a table of lines, quote-pdf-fit.ts for a quote.
+ *
+ * Floor paperwork (trip sheets, dockets, labels, tags) is always one page: `fitAlwaysOnePage`.
  *
  * react-pdf can't say how tall a document would be without setting it, so every step renders
  * and reads the pages (layout.ts).
@@ -32,12 +34,11 @@ export const FULL_SIZE: Fit = { scale: 1, tight: false };
 export const READABLE_PT = 6.5;
 /** The smallest scale a one-page shrink goes to (the owner's 70%). */
 export const MIN_SCALE = 0.7;
-/** How far a short document may shrink to stay on one page. */
-export const SHORT_FLOOR = 0.5;
+const SHORT_FLOOR = 0.5;
 /** How full every page but the last of a document over several pages must be. */
-export const MIN_FILL = 2 / 3;
+const MIN_FILL = 2 / 3;
 /** How full the last page must be: what goes over is never a scrap. */
-export const MIN_LAST_FILL = 1 / 4;
+const MIN_LAST_FILL = 1 / 4;
 
 /**
  * The smallest scale at which body text set at `smallestPt` (at full size) still prints at
@@ -46,25 +47,24 @@ export const MIN_LAST_FILL = 1 / 4;
 export const shrinkFloor = (smallestPt: number) =>
   Math.max(MIN_SCALE, Math.ceil((READABLE_PT / smallestPt) * 100) / 100);
 
+type Pages = ReadonlyArray<PageLayout>;
+
 /** One page, and nothing ran off it. */
-export const isOnePage = (pages: ReadonlyArray<PageLayout>) =>
-  pages.length === 1 && !pages.some((p) => p.overflow);
+export const isOnePage = (pages: Pages) => pages.length === 1 && !overflows(pages);
+
+export const overflows = (pages: Pages) => pages.some((p) => p.overflow);
 
 /** Every page but the last at least `MIN_FILL` full, the last more than a scrap, no overflow. */
-export const wellFilled = (pages: ReadonlyArray<PageLayout>) =>
+export const wellFilled = (pages: Pages) =>
   pages.every(
     (p, i) => !p.overflow && p.fill >= (i === pages.length - 1 ? MIN_LAST_FILL : MIN_FILL),
   );
 
 /** The page a block tagged `tag` (`pdfTag`) landed on, or -1. */
-export const pageOf = (pages: ReadonlyArray<PageLayout>, tag: string) =>
-  pages.findIndex((p) => p.tags.has(tag));
+export const pageOf = (pages: Pages, tag: string) => pages.findIndex((p) => p.tags.has(tag));
 
-/**
- * The largest scale in [lo, hi), to the hundredth, at which `fits`; null when it doesn't fit
- * even at `lo`.
- */
-export const largestScale = async (
+/** The largest scale in [lo, hi), to the hundredth, at which `fits`; null when not even `lo` does. */
+const largestScale = async (
   lo: number,
   hi: number,
   fits: (scale: number) => Promise<boolean>,
@@ -85,13 +85,9 @@ export const largestScale = async (
  * than the rule allows. `pagesAt` renders the document so, free to run onto more pages.
  */
 export const fitOnePage = async (
-  pagesAt: (fit: Fit) => Promise<ReadonlyArray<PageLayout>>,
-  options: {
-    /** `shrinkFloor` of the document's smallest body text. */
-    readonly floor: number;
-    /** A short document: may shrink to `SHORT_FLOOR` to stay on one page. */
-    readonly short: boolean;
-  },
+  pagesAt: (fit: Fit) => Promise<Pages>,
+  /** `shrinkFloor` of the document's smallest body text, and whether it is a short document. */
+  { floor, short = false }: { readonly floor: number; readonly short?: boolean },
 ): Promise<Fit | null> => {
   const fits = async (fit: Fit) => isOnePage(await pagesAt(fit));
   if (await fits(FULL_SIZE)) return FULL_SIZE;
@@ -99,7 +95,95 @@ export const fitOnePage = async (
   if (await fits(tight)) return tight;
   const shrunk = (scale: number) => fits({ scale, tight: true });
   const scale =
-    (await largestScale(options.floor, 1, shrunk)) ??
-    (options.short ? await largestScale(SHORT_FLOOR, options.floor, shrunk) : null);
+    (await largestScale(floor, 1, shrunk)) ??
+    (short ? await largestScale(SHORT_FLOOR, floor, shrunk) : null);
   return scale === null ? null : { scale, tight: true };
+};
+
+/**
+ * Floor paperwork prints on one page, always (the owner, 2026-12-29): past the readable floor if
+ * it must, down to `floor`, where nothing smaller could be read at all.
+ */
+export const fitAlwaysOnePage = async (
+  pagesAt: (fit: Fit) => Promise<Pages>,
+  floor = 0.2,
+): Promise<Fit> => (await fitOnePage(pagesAt, { floor })) ?? { scale: floor, tight: true };
+
+/** A fitted document: how it is set, how full each page came out, and the renders it took to find. */
+export type Fitted<F> = F & { readonly fills: ReadonlyArray<number>; readonly tries: number };
+
+/** One document being fitted: `pages` renders it so (once for each fit), `done` is the answer. */
+export interface Trial<F> {
+  readonly pages: (fit: F) => Promise<Pages>;
+  readonly done: (fit: F) => Promise<Fitted<F>>;
+}
+
+const fitted = <F>(fit: F, pages: Pages, tries: number): Fitted<F> => ({
+  ...fit,
+  fills: pages.map((p) => Math.round(p.fill * 100) / 100),
+  tries,
+});
+
+const trial = <F>(render: (fit: F) => Promise<Rendered>) => {
+  const seen = new Map<string, Rendered>();
+  const rendered = async (fit: F) => {
+    const key = JSON.stringify({ ...fit, fills: undefined, tries: undefined });
+    const made = seen.get(key) ?? (await render(fit));
+    seen.set(key, made);
+    return made;
+  };
+  const pages = async (fit: F) => (await rendered(fit)).pages;
+  const done = async (fit: F) => {
+    const laid = await pages(fit);
+    return fitted(fit, laid, seen.size);
+  };
+  return { pages, done, rendered };
+};
+
+/** One document of a PDF and how it is set. */
+export interface Fitting<D, F> {
+  readonly doc: D;
+  readonly fit: F;
+}
+
+/** `documentStart(index)`: spread it on the first block of each document `fitDocuments` tries at `full`. */
+export const documentStart = (index: number) => pdfTag(`document:${index}`);
+
+/** The pages of several documents, each starting a page with `documentStart`, document by document. */
+export const pagesByDocument = (pages: Pages, count: number): ReadonlyArray<Pages> => {
+  const starts = Array.from({ length: count }, (_, i) => pageOf(pages, `document:${i}`));
+  return starts.map((start, i) => pages.slice(start, starts[i + 1]));
+};
+
+/**
+ * `docs` as one PDF, each from a new page, each set as `fitOne` finds; null when there are none.
+ * With `full`, which most of them fit at, all are first rendered so at once, and only those that
+ * ran over are fitted.
+ */
+export const fitDocuments = async <D, F>(
+  docs: ReadonlyArray<D>,
+  document: (pages: ReadonlyArray<Fitting<D, F>>, onLayout: OnLayout) => ReactElement,
+  fitOne: (trial: Trial<F>, doc: D) => Promise<Fitted<F>>,
+  full?: F,
+): Promise<(Rendered & { readonly fits: ReadonlyArray<Fitted<F>> }) | null> => {
+  if (docs.length === 0) return null;
+  const render = (pages: ReadonlyArray<Fitting<D, F>>) =>
+    renderPdf((onLayout) => document(pages, onLayout));
+  const fits: Array<Fitted<F>> = [];
+  if (full !== undefined) {
+    const made = await render(docs.map((doc) => ({ doc, fit: full })));
+    for (const [i, pages] of pagesByDocument(made.pages, docs.length).entries())
+      if (isOnePage(pages)) fits[i] = fitted(full, pages, 1);
+    if (Object.keys(fits).length === docs.length) return { ...made, fits };
+  }
+  const pages: Array<Fitting<D, F>> = [];
+  // One at a time: each fit renders several times, and renders share react-pdf's font cache.
+  for (const [i, doc] of docs.entries()) {
+    const one = trial<F>((fit) => render([{ doc, fit }]));
+    const fit = fits[i] ?? (await fitOne(one, doc));
+    if (docs.length === 1) return { ...(await one.rendered(fit)), fits: [fit] };
+    fits[i] = fit;
+    pages.push({ doc, fit });
+  }
+  return { ...(await render(pages)), fits };
 };

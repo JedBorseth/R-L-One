@@ -1,24 +1,22 @@
-import { CallOffSchedule, type SetCallOffsInput } from "@rl-one/domain";
+import { CallOff, CallOffSchedule, type SetCallOffsInput } from "@rl-one/domain";
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as Schema from "effect/Schema";
+import * as Struct from "effect/Struct";
 import * as SqlClient from "effect/sql/SqlClient";
 import { actorId } from "../shared/Actor.ts";
 import { decodeJsonRows, jsonRows } from "../shared/JsonRows.ts";
 import { invalid, invalidState, notFound } from "../shared/refusals.ts";
-import { rowsAs } from "../shared/rows.ts";
+import { atomic, rowsOf } from "../shared/rows.ts";
+import { touchOrder } from "./lineSaves.ts";
 
-/**
- * What has been despatched against call-off `co`: its despatch lines on despatch notes that
- * are not cancelled. A cancelled despatch gives its quantity back to the instalment.
- */
+/** What `co`'s BOLs have despatched: a cancelled one gives its quantity back to the instalment. */
 export const CALL_OFF_DESPATCHED = `
   (SELECT coalesce(sum(dl.quantity), 0) FROM despatch_lines dl
    JOIN despatch_notes dn ON dn.despatch_no = dl.despatch_no
    WHERE dl.call_off_id = co.id AND dn.status <> 'cancelled')`;
 
-/** The instalments of order line `l`, as `CallOff` rows. */
 const CALL_OFF_SELECT = `
   SELECT co.id, co.seq, co.due_on::text AS "dueOn", co.quantity::float8 AS quantity,
          co.reference, d.qty::float8 AS "despatchedQty",
@@ -29,7 +27,6 @@ const CALL_OFF_SELECT = `
   CROSS JOIN LATERAL (SELECT ${CALL_OFF_DESPATCHED} AS qty) d
   WHERE co.sales_order_line_id = l.id`;
 
-/** An order line `l` with its call-off schedule and balances. */
 const SCHEDULE_SELECT = `
   SELECT l.id AS "salesOrderLineId", l.order_no AS "orderNo", l.line_no AS "lineNo",
          coalesce(nullif(l.customer_po, ''), so.customer_po, '') AS "customerPo",
@@ -52,65 +49,41 @@ const SCHEDULE_SELECT = `
 
 const decodeSchedules = decodeJsonRows(CallOffSchedule);
 
-const LockedLine = Schema.Struct({
+const readLockedLines = rowsOf({
   id: Schema.Int,
   orderNo: Schema.Int,
   lineNo: Schema.Int,
   status: Schema.String,
   quantity: Schema.Number,
 });
-const readLockedLines = rowsAs(LockedLine);
-
-const ExistingCallOff = Schema.Struct({
-  id: Schema.Int,
-  seq: Schema.Int,
-  dueOn: Schema.String,
-  quantity: Schema.Number,
-  reference: Schema.String,
-  despatchedQty: Schema.Number,
-});
-const readExisting = rowsAs(ExistingCallOff);
+const readExisting = rowsOf(Struct.omit(CallOff.fields, ["outstandingQty", "status"]));
 
 /** Quantities in integer hundredths (the columns are numeric(14, 2)). */
 const cents = (value: number) => Math.round(value * 100);
 
-/**
- * Call-off schedules (go-live questionnaire S6, 2026-12-14): the planned instalments of an
- * order line. The line's works order makes the whole quantity; each instalment is a delivery
- * date and quantity that the despatch due list shows on its date and a despatch delivers.
- */
+/** The planned instalments of an order line. Its works order makes the whole quantity. */
 export class CallOffRepo extends Context.Service<CallOffRepo>()("rl-one/sales/CallOffRepo", {
   make: Effect.gen(function* () {
     const sql = yield* SqlClient.SqlClient;
 
     const list = Effect.fn("CallOffRepo.list")(function* (orderNo: number) {
-      const rows = yield* sql`
+      return yield* sql`
           ${sql.literal(SCHEDULE_SELECT)}
           WHERE l.order_no = ${orderNo}
             AND EXISTS (SELECT 1 FROM sales_order_call_offs c WHERE c.sales_order_line_id = l.id)
           ORDER BY l.line_no
-        `.pipe(Effect.orDie);
-      return yield* decodeSchedules(rows);
+        `.pipe(Effect.orDie, Effect.flatMap(decodeSchedules));
     });
 
-    const schedule = (lineId: number) =>
-      sql`${sql.literal(SCHEDULE_SELECT)} WHERE l.id = ${lineId}`.pipe(
-        Effect.orDie,
-        Effect.flatMap(decodeSchedules),
-        Effect.map((rows) => rows[0]!),
-      );
-
-    const set = Effect.fn("CallOffRepo.set")(function* (input: SetCallOffsInput) {
-      yield* Effect.gen(function* () {
+    const set = Effect.fn("CallOffRepo.set")(
+      function* (input: SetCallOffsInput) {
         const [line] = yield* sql`
-            SELECT id, order_no AS "orderNo", line_no AS "lineNo", status,
-                   quantity::float8 AS quantity
-            FROM sales_order_lines WHERE id = ${input.lineId}
-            FOR UPDATE
-          `.pipe(readLockedLines);
-        if (!line) {
-          return yield* notFound("SalesOrderLine", input.lineId);
-        }
+          SELECT id, order_no AS "orderNo", line_no AS "lineNo", status,
+                 quantity::float8 AS quantity
+          FROM sales_order_lines WHERE id = ${input.lineId}
+          FOR UPDATE
+        `.pipe(readLockedLines);
+        if (!line) return yield* notFound("SalesOrderLine", input.lineId);
         if (line.status !== "open") {
           return yield* invalidState("SalesOrderLine", line.id, `line is ${line.status}`);
         }
@@ -121,19 +94,19 @@ export class CallOffRepo extends Context.Service<CallOffRepo>()("rl-one/sales/Ca
             `Order line ${ref}: the call-offs add up to ${total / 100}, more than the ${line.quantity} ordered`,
           );
         }
-        const ids = input.callOffs.flatMap((c) => (c.id === undefined ? [] : [c.id]));
+        const ids = input.callOffs.map((c) => c.id).filter((id) => id !== undefined);
         if (new Set(ids).size !== ids.length) {
           return yield* invalid("A call-off is listed more than once");
         }
 
         const existing = yield* sql`
-            SELECT co.id, co.seq, co.due_on::text AS "dueOn", co.quantity::float8 AS quantity,
-                   co.reference, ${sql.literal(CALL_OFF_DESPATCHED)}::float8 AS "despatchedQty"
-            FROM sales_order_call_offs co
-            WHERE co.sales_order_line_id = ${line.id}
-            ORDER BY co.seq
-            FOR UPDATE OF co
-          `.pipe(readExisting);
+          SELECT co.id, co.seq, co.due_on::text AS "dueOn", co.quantity::float8 AS quantity,
+                 co.reference, ${sql.literal(CALL_OFF_DESPATCHED)}::float8 AS "despatchedQty"
+          FROM sales_order_call_offs co
+          WHERE co.sales_order_line_id = ${line.id}
+          ORDER BY co.seq
+          FOR UPDATE OF co
+        `.pipe(readExisting);
         const byId = new Map(existing.map((c) => [c.id, c]));
         const { seen } = input;
         const asSeen =
@@ -158,9 +131,7 @@ export class CallOffRepo extends Context.Service<CallOffRepo>()("rl-one/sales/Ca
         for (const callOff of input.callOffs) {
           if (callOff.id === undefined) continue;
           const current = byId.get(callOff.id);
-          if (!current) {
-            return yield* invalid(`Call-off ${callOff.id} is not on order line ${ref}`);
-          }
+          if (!current) return yield* invalid(`Call-off ${callOff.id} is not on order line ${ref}`);
           // One that shipped over stays as it was: only lowering it is refused.
           if (
             cents(callOff.quantity) < cents(current.despatchedQty) &&
@@ -171,8 +142,7 @@ export class CallOffRepo extends Context.Service<CallOffRepo>()("rl-one/sales/Ca
             );
           }
         }
-        const kept = new Set(ids);
-        const removed = existing.filter((c) => !kept.has(c.id));
+        const removed = existing.filter((c) => !ids.includes(c.id));
         const shipped = removed.find((c) => c.despatchedQty > 0);
         if (shipped) {
           return yield* invalidState(
@@ -183,16 +153,14 @@ export class CallOffRepo extends Context.Service<CallOffRepo>()("rl-one/sales/Ca
         }
         if (removed.length > 0) {
           yield* sql`
-              DELETE FROM sales_order_call_offs WHERE id IN ${sql.in(removed.map((c) => c.id))}
-            `.pipe(Effect.orDie);
+            DELETE FROM sales_order_call_offs WHERE id IN ${sql.in(removed.map((c) => c.id))}
+          `.pipe(Effect.orDie);
         }
 
         // Numbered in delivery date order; ties keep the order given.
-        const ordered = input.callOffs
-          .map((callOff, index) => ({ callOff, index }))
-          .sort((a, b) => a.callOff.dueOn.localeCompare(b.callOff.dueOn) || a.index - b.index);
+        const ordered = input.callOffs.toSorted((a, b) => a.dueOn.localeCompare(b.dueOn));
         const createdBy = yield* actorId;
-        for (const [i, { callOff }] of ordered.entries()) {
+        for (const [i, callOff] of ordered.entries()) {
           const values = {
             seq: i + 1,
             due_on: callOff.dueOn,
@@ -201,28 +169,34 @@ export class CallOffRepo extends Context.Service<CallOffRepo>()("rl-one/sales/Ca
           };
           if (callOff.id === undefined) {
             yield* sql`
-                INSERT INTO sales_order_call_offs ${sql.insert({
-                  sales_order_line_id: line.id,
-                  ...values,
-                  created_by: createdBy,
-                })}
-              `.pipe(Effect.orDie);
+              INSERT INTO sales_order_call_offs ${sql.insert({
+                sales_order_line_id: line.id,
+                ...values,
+                created_by: createdBy,
+              })}
+            `.pipe(Effect.orDie);
           } else {
             // The schedule is the customer's releases: a date changed here is a new promise.
             yield* sql`
-                UPDATE sales_order_call_offs
-                SET ${sql.update(values)},
-                    promised_on = CASE WHEN due_on = ${callOff.dueOn}::date THEN promised_on END
-                WHERE id = ${callOff.id}
-              `.pipe(Effect.orDie);
+              UPDATE sales_order_call_offs
+              SET ${sql.update(values)},
+                  promised_on = CASE WHEN due_on = ${callOff.dueOn}::date THEN promised_on END
+              WHERE id = ${callOff.id}
+            `.pipe(Effect.orDie);
           }
         }
-        yield* sql`UPDATE sales_orders SET updated_at = now() WHERE order_no = ${line.orderNo}`.pipe(
+        yield* touchOrder(sql, line.orderNo);
+        return line.id;
+      },
+      atomic(sql),
+      Effect.flatMap((lineId) =>
+        sql`${sql.literal(SCHEDULE_SELECT)} WHERE l.id = ${lineId}`.pipe(
           Effect.orDie,
-        );
-      }).pipe(sql.withTransaction, Effect.catchTag("SqlError", Effect.die));
-      return yield* schedule(input.lineId);
-    });
+          Effect.flatMap(decodeSchedules),
+          Effect.map(([schedule]) => schedule!),
+        ),
+      ),
+    );
 
     return { list, set };
   }),

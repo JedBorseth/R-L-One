@@ -1,9 +1,9 @@
 import { MAX_RESULT_CHARS } from "../result.ts";
-import { type McpTool, PAGE, readTool } from "../tool.ts";
+import { type McpTool, readTool } from "../tool.ts";
 
 /**
- * Rows in each of the brief's lists unless Claude asks for more. The brief has nine lists, and
- * a full one of 50 rows each would pass the largest result a tool may return.
+ * Rows in each of the brief's nine lists unless Claude asks for more: 50 each would pass the
+ * largest result a tool may return.
  */
 const BRIEF_PAGE = 15;
 
@@ -15,7 +15,6 @@ interface BriefList {
 const isBriefList = (value: unknown): value is BriefList =>
   typeof value === "object" && value !== null && "count" in value && "rows" in value;
 
-/** The brief with at most `most` rows in each list. */
 const withRows = (value: unknown, most: number): unknown =>
   isBriefList(value)
     ? { ...value, rows: value.rows.slice(0, most) }
@@ -39,8 +38,8 @@ const shortLists = (
       : [];
 
 /**
- * The brief, never too large to return: when it would be, every list keeps its same number of
- * most urgent rows, as many as fit. `notShown` names each list that holds more than its rows.
+ * The brief, never too large to return: when it would be, every list keeps as many of its most
+ * urgent rows as fit. `notShown` names each list that holds more.
  */
 export const trimBrief = (brief: object, limit = MAX_RESULT_CHARS): object => {
   const longest = (value: unknown): number =>
@@ -56,7 +55,6 @@ export const trimBrief = (brief: object, limit = MAX_RESULT_CHARS): object => {
   }
 };
 
-/** The day at a glance: the brief, what waits on whom, the dashboard figures, search, colleagues. */
 export const OVERVIEW_TOOLS: ReadonlyArray<McpTool> = [
   readTool("operationsBrief", {
     title: "Run the operations brief",
@@ -155,7 +153,6 @@ export const OVERVIEW_TOOLS: ReadonlyArray<McpTool> = [
       "changes pass nextBefore as before. Needs the permission that opens the record. What " +
       "Setup screens, the delivery board, week crews and daily tasks set is no one record's: read " +
       "its changes with listAreaHistory (findActions).",
-    defaults: { limit: PAGE },
   }),
   readTool("listComments", {
     title: "Read a record's comments",

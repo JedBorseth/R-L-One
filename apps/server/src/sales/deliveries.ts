@@ -1,20 +1,12 @@
 import { CALL_OFF_DESPATCHED } from "./CallOffRepo.ts";
 
-/**
- * What a sales order line still has to deliver, and by when. One rule, shared by the despatch
- * due list, the overview's late lines, the order screens and the customer's status page
- * (docs/sales.md, "Call-offs").
- */
+/** What a line still has to deliver, and by when (docs/sales.md, "Call-offs"). */
 
 /**
- * The deliveries line `l` (an alias of `sales_order_lines`) still owes, as rows of
- * `call_off_id, seq, reference, due_on, quantity`, for use as a subquery:
- *
- * - without a call-off schedule, one row: what is outstanding, on the line's due date;
- * - with one, a row per instalment not fully shipped, on its date. Together they never exceed
- *   what the line has left, so if earlier deliveries shipped over, the last instalments shrink;
- * - then the quantity no instalment calls off (`call_off_id` null). It follows the schedule:
- *   due on the last instalment's date, or the line's if that is later.
+ * What line `l` still owes, as rows of `call_off_id, seq, reference, due_on, quantity`: one without
+ * a schedule, else one per instalment not fully shipped. If earlier ones shipped over, the last
+ * shrink: together they never exceed what is left. The quantity no instalment calls off
+ * (`call_off_id` null) follows the schedule.
  */
 export const outstandingDeliveries = (l: string) => `
   SELECT d.call_off_id, d.seq, d.reference, d.due_on, d.quantity
@@ -43,40 +35,32 @@ export const outstandingDeliveries = (l: string) => `
   WHERE d.quantity > 0`;
 
 /**
- * The day line `l`'s next delivery is due: its earliest instalment not fully shipped, else its
- * due date. A line is late when this day has passed, not when its own due date has.
+ * Its earliest instalment not fully shipped, else its due date. A line is late once this has
+ * passed.
  */
 export const nextDueOn = (l: string) => `
   coalesce((SELECT min(nd.due_on) FROM (${outstandingDeliveries(l)}) nd), ${l}.due_on)`;
 
 /**
- * The day a shipment of line `l` was due: that of the instalment it delivered (`co`, its
- * `sales_order_call_offs` row or nulls), else, for quantity no instalment calls off, the last
- * instalment's or the line's if that is later. A line with no schedule keeps its own date.
+ * The day of the instalment it delivered (`co`), else for quantity none calls off the last one's,
+ * or the line's if that is later.
  */
 export const shipmentDueOn = (l: string, co: string) => `
   coalesce(${co}.due_on,
            greatest(${l}.due_on, (SELECT max(sd.due_on) FROM sales_order_call_offs sd
                                   WHERE sd.sales_order_line_id = ${l}.id)))`;
 
-/**
- * The day a shipment of line `l` was first promised: `shipmentDueOn` before we moved it
- * (docs/sales.md, "Moved dates"). On-time shipping is measured against it.
- */
+/** `shipmentDueOn` before we moved it: on-time shipping is measured against it. */
 export const shipmentPromisedOn = (l: string, co: string) => `
   coalesce(${co}.promised_on, ${co}.due_on,
            greatest(coalesce(${l}.promised_on, ${l}.due_on),
                     (SELECT max(coalesce(sd.promised_on, sd.due_on)) FROM sales_order_call_offs sd
                      WHERE sd.sales_order_line_id = ${l}.id)))`;
 
-/** Whether line `l` has a call-off schedule. */
 export const hasSchedule = (l: string) => `
   EXISTS (SELECT 1 FROM sales_order_call_offs sc WHERE sc.sales_order_line_id = ${l}.id)`;
 
-/**
- * The day job `w` is needed: the next instalment of an open line called off in instalments, else
- * the job's own due date. A job is late once it has passed.
- */
+/** The next instalment of an open line with a schedule, else the job's own due date. */
 export const JOB_NEEDED_BY = `
   coalesce((SELECT ${nextDueOn("nl")} FROM sales_order_lines nl
             WHERE nl.id = job_line_id(w.sales_order_line_id, w.split_from_wo_no)

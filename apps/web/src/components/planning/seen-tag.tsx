@@ -1,6 +1,5 @@
 import type { SeenAs } from "./seen-steps";
 
-/** On a step that came into an open list, or was moved, while someone was ticking it. */
 export function SeenTag({ as }: { readonly as: SeenAs }) {
   if (as === "seen") return null;
   return (

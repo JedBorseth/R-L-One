@@ -65,6 +65,15 @@ export type PurchaseOrderType = typeof PurchaseOrderType.Type;
 export const PurchaseOrderCategory = Schema.Literals(purchaseOrderCategories);
 export type PurchaseOrderCategory = typeof PurchaseOrderCategory.Type;
 
+/** What each type gets unless the order says otherwise. */
+export const DEFAULT_PURCHASE_CATEGORY: Record<PurchaseOrderType, PurchaseOrderCategory> = {
+  board: "raw_material",
+  sundry: "sundries",
+  stocked_product: "bought_in",
+  back_to_back: "bought_in",
+  tooling: "sundries",
+};
+
 /** `complete` once every line is complete or cancelled. */
 export const PurchaseOrderStatus = Schema.Literals(["open", "complete", "cancelled"]);
 export type PurchaseOrderStatus = typeof PurchaseOrderStatus.Type;

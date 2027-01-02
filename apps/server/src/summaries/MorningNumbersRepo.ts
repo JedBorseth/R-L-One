@@ -16,16 +16,11 @@ import * as SqlClient from "effect/sql/SqlClient";
 import { carriedOverCount, countedTo, onTimeDeliveries } from "../despatch/onTimeDeliveries.ts";
 import { WHY_NOT_ON_TIME } from "../despatch/whyNotOnTime.ts";
 import { addDays } from "../production/Calendar.ts";
-import { ProductionReportRepo } from "../production/ProductionReportRepo.ts";
+import { ProductionReportRepo, round } from "../production/ProductionReportRepo.ts";
 import { wonBetween } from "../quoting/wonSql.ts";
 import { atOnce } from "../shared/atOnce.ts";
 import { rowAs, rowsAs } from "../shared/rows.ts";
 import { monthOf, weekStart } from "./SummaryRepo.ts";
-
-const round = (value: number, places: number) => {
-  const factor = 10 ** places;
-  return Math.round(value * factor) / factor;
-};
 
 /** The share with the most hours, first by code on a tie; null when none has any. */
 const largest = (

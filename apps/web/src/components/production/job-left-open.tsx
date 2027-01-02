@@ -16,17 +16,15 @@ const CancelJobDialog = openedLater(() =>
   import("./job-plan-dialogs").then((m) => m.CancelJobDialog),
 );
 
-/*
- * An order line set to be made can ship from stock instead. Its job then has nothing to make, but
- * stays open, on the planning board, with its board bought or not, until somebody cancels it. These
- * say so as it ships and afterwards, and offer to cancel it; nothing is cancelled by itself,
- * as the goods may still be wanted for stock.
+/**
+ * An order line set to be made can ship from stock instead, which leaves its job open with nothing
+ * to make. These say so and offer to cancel it; nothing is cancelled by itself, as the goods may
+ * still be wanted for stock.
  */
 
 /** Nobody has started it: nothing is booked, issued or received on it. */
 const untouched = (job: OrderLineJob) => job.status === "open";
 
-/** What becomes of its board while it stays open; null when it needs none. */
 const boardLeft = (job: OrderLineJob): string | null => {
   switch (job.boardState) {
     case "to_order":

@@ -1,9 +1,9 @@
 import { useState } from "react";
 
 /**
- * Which steps a planner has ticked in a list that other people keep adding to and moving. A step
- * that comes in, or is moved, while the list is open is shown unticked and marked: nobody has
- * looked at it, so nothing moves it until somebody ticks it.
+ * Which steps are ticked in a list that other people keep adding to and moving. One that comes in,
+ * or is moved, while the list is open is shown unticked and marked: nobody has looked at it, so
+ * nothing moves it until somebody ticks it.
  */
 
 export interface ListedStep {
@@ -21,9 +21,7 @@ interface Span {
 }
 
 export interface SeenSteps {
-  /** The days looked at so far. */
   readonly spans: ReadonlyArray<Span>;
-  /** Where each step was when it was first shown. */
   readonly steps: ReadonlyMap<number, string>;
 }
 

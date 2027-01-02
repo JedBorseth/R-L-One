@@ -10,22 +10,24 @@ export interface ShortArrival {
   readonly left: number;
 }
 
+/** The step whose work comes to step `seq`, of the same piece (outer box or sleeve). */
+export const stepBefore = <S extends { readonly seq: number; readonly piece?: string }>(
+  route: ReadonlyArray<S>,
+  seq: number,
+): S | undefined => {
+  const piece = route.find((o) => o.seq === seq)?.piece;
+  return route.filter((o) => o.seq < seq && o.piece === piece).sort((a, b) => b.seq - a.seq)[0];
+};
+
 /**
- * The step before is finished and made fewer than this step is planned for, so no more is
- * coming: 235 of 240. Null while it still runs, when it made enough, or when its count can't be
- * compared (it counts sheets and this step counts boxes, or it was finished without a count).
+ * The step before finished with fewer than this step is planned for: 235 of 240. Null when the
+ * counts can't be compared (sheets against boxes, or no count).
  */
 export const shortArrival = (
   job: Pick<FloorJob, "seq" | "plannedQty" | "bookedQty" | "scrappedQty">,
   sheet: Pick<JobSheet, "operations"> | null,
 ): ShortArrival | null => {
-  const piece = sheet?.operations.find((o) => o.seq === job.seq)?.piece;
-  const before = sheet?.operations
-    .filter((o) => o.seq < job.seq && o.piece === piece)
-    .reduce<JobSheet["operations"][number] | null>(
-      (last, o) => (last === null || o.seq > last.seq ? o : last),
-      null,
-    );
+  const before = stepBefore(sheet?.operations ?? [], job.seq);
   if (!before || before.completedAt === null) return null;
   if (before.plannedQty !== job.plannedQty) return null;
   if (before.bookedQty <= 0 || before.bookedQty >= job.plannedQty) return null;

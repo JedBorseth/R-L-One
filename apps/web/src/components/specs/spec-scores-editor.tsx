@@ -1,6 +1,5 @@
 import {
   DndContext,
-  type DragEndEvent,
   KeyboardSensor,
   PointerSensor,
   useDraggable,
@@ -18,11 +17,10 @@ import {
   Trash2Icon,
 } from "lucide-react";
 import type { ReactNode } from "react";
+import { TickBox } from "@/components/tick-box";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { Checkbox } from "@/components/ui/checkbox";
 import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
 import { cn } from "@/lib/utils";
 import { formatSixteenths, parseSixteenths, sixteenthsText } from "./spec-format";
 
@@ -36,11 +34,9 @@ export const parseScoreRows = (rows: ReadonlyArray<string>): Array<number> | und
   return scores.every((s): s is number => s !== undefined && s > 0) ? scores : undefined;
 };
 
-/** Stored score parts as rows to type over. */
 export const scoreRows = (scores: ReadonlyArray<number>): ReadonlyArray<string> =>
   scores.map(sixteenthsText);
 
-/** The form's check of one way's score rows. */
 export const scoreRowsError = (rows: ReadonlyArray<string>): string | undefined => {
   if (parseScoreRows(rows) === undefined) return "Enter each score in inches, e.g. 2.125";
   return rows.filter((r) => r.trim()).length > MAX_SCORES
@@ -64,7 +60,6 @@ export function ScoreListEditor({
   blank16ths,
   blankLabel,
   error,
-  disabled,
   dense = false,
 }: {
   /** Unique on the page: the rows' ids and accessible names hang off it. */
@@ -75,10 +70,8 @@ export function ScoreListEditor({
   readonly onChange: (rows: Array<string>) => void;
   /** The blank the parts add up to; 0 when it has none. */
   readonly blank16ths: number;
-  /** "blank width", "blank length". */
   readonly blankLabel: string;
   readonly error?: string | undefined;
-  readonly disabled?: boolean;
   /** Tighter rows, so two lists fit side by side in a narrow column. */
   readonly dense?: boolean;
 }) {
@@ -87,21 +80,12 @@ export function ScoreListEditor({
     useSensor(KeyboardSensor),
   );
   const parts = rows.map((r) => (r.trim() === "" ? 0 : (parseSixteenths(r) ?? Number.NaN)));
-  const valid = parts.every((p) => Number.isFinite(p));
-  const total = valid ? sum(parts) : null;
-  const set = (i: number, value: string) => onChange(rows.map((r, j) => (j === i ? value : r)));
-  const remove = (i: number) => onChange(rows.filter((_, j) => j !== i));
-  const add = () => onChange([...rows, ""]);
+  const total = parts.every((p) => Number.isFinite(p)) ? sum(parts) : null;
   const move = (from: number, to: number) => {
     if (from === to || to < 0 || to >= rows.length) return;
     const next = [...rows];
-    const [row] = next.splice(from, 1);
-    next.splice(to, 0, row ?? "");
+    next.splice(to, 0, ...next.splice(from, 1));
     onChange(next);
-  };
-  const onDragEnd = ({ active, over }: DragEndEvent) => {
-    if (!over) return;
-    move(Number(active.id), Number(over.id));
   };
   let at = 0;
   return (
@@ -120,7 +104,10 @@ export function ScoreListEditor({
       {rows.length === 0 ? (
         <p className="text-muted-foreground text-sm">No scores.</p>
       ) : (
-        <DndContext sensors={sensors} onDragEnd={onDragEnd}>
+        <DndContext
+          sensors={sensors}
+          onDragEnd={({ active, over }) => over && move(Number(active.id), Number(over.id))}
+        >
           <ol className={cn("grid", dense ? "gap-1" : "gap-1.5")}>
             {rows.map((row, i) => {
               const part = parts[i] ?? 0;
@@ -135,9 +122,8 @@ export function ScoreListEditor({
                   value={row}
                   at={at}
                   invalid={!Number.isFinite(part) || (row.trim() !== "" && part <= 0)}
-                  disabled={disabled}
-                  onChange={(v) => set(i, v)}
-                  onRemove={() => remove(i)}
+                  onChange={(v) => onChange(rows.map((r, j) => (j === i ? v : r)))}
+                  onRemove={() => onChange(rows.filter((_, j) => j !== i))}
                   onMove={(to) => move(i, to)}
                   last={i === rows.length - 1}
                   dense={dense}
@@ -151,8 +137,8 @@ export function ScoreListEditor({
         <Button
           variant="outline"
           size="sm"
-          onClick={add}
-          disabled={disabled || rows.length >= MAX_SCORES}
+          onClick={() => onChange([...rows, ""])}
+          disabled={rows.length >= MAX_SCORES}
           aria-label={`Add score to ${label}`}
         >
           <PlusIcon />
@@ -189,24 +175,15 @@ export function ReverseScorePicker({
   rows,
   lines,
   onChange,
-  disabled,
 }: {
   readonly id: string;
-  /** The cross score parts as typed. */
   readonly rows: ReadonlyArray<string>;
   readonly lines: ReadonlyArray<number>;
   readonly onChange: (lines: Array<number>) => void;
-  readonly disabled?: boolean;
 }) {
   const parts = rows.filter((r) => r.trim()).map((r) => parseSixteenths(r) ?? Number.NaN);
   const count = Math.max(0, parts.length - 1);
   const picked = new Set(reverseLinesWithin(lines, rows));
-  const toggle = (line: number, on: boolean) => {
-    const next = new Set(picked);
-    if (on) next.add(line);
-    else next.delete(line);
-    onChange([...next].sort((a, b) => a - b));
-  };
   let at = 0;
   return (
     <fieldset className="grid gap-2" aria-labelledby={`${id}-label`}>
@@ -224,17 +201,19 @@ export function ReverseScorePicker({
             at += parts[i] ?? 0;
             const where = Number.isFinite(at) && at > 0 ? ` at ${formatSixteenths(at)}` : "";
             return (
-              <div key={line} className="flex items-center gap-2">
-                <Checkbox
-                  id={`${id}-${line}`}
-                  checked={picked.has(line)}
-                  disabled={disabled}
-                  onCheckedChange={(v) => toggle(line, v === true)}
-                />
-                <Label htmlFor={`${id}-${line}`} className="font-normal">
-                  {`Line ${line}${where}`}
-                </Label>
-              </div>
+              <TickBox
+                key={line}
+                label={`Line ${line}${where}`}
+                id={`${id}-${line}`}
+                checked={picked.has(line)}
+                onChange={(on) =>
+                  onChange(
+                    [...(on ? [...picked, line] : [...picked].filter((l) => l !== line))].sort(
+                      (a, b) => a - b,
+                    ),
+                  )
+                }
+              />
             );
           })}
         </div>
@@ -289,7 +268,6 @@ function ScoreRow({
   value,
   at,
   invalid,
-  disabled,
   last,
   dense,
   onChange,
@@ -303,18 +281,14 @@ function ScoreRow({
   /** Where the score line falls from the start of the blank, sixteenths. */
   readonly at: number;
   readonly invalid: boolean;
-  readonly disabled?: boolean | undefined;
   readonly last: boolean;
   readonly dense: boolean;
   readonly onChange: (value: string) => void;
   readonly onRemove: () => void;
   readonly onMove: (to: number) => void;
 }) {
-  const drag = useDraggable({ id: String(index), disabled: !!disabled });
+  const drag = useDraggable({ id: String(index) });
   const drop = useDroppable({ id: String(index) });
-  const style = drag.transform
-    ? { transform: `translate3d(0, ${drag.transform.y}px, 0)`, zIndex: 10 }
-    : undefined;
   const n = index + 1;
   return (
     <li
@@ -322,7 +296,11 @@ function ScoreRow({
         drag.setNodeRef(el);
         drop.setNodeRef(el);
       }}
-      style={style}
+      style={
+        drag.transform
+          ? { transform: `translate3d(0, ${drag.transform.y}px, 0)`, zIndex: 10 }
+          : undefined
+      }
       data-testid={`${id}-row`}
       className={cn(
         "bg-background flex items-center rounded-md",
@@ -340,13 +318,10 @@ function ScoreRow({
         aria-label={`Drag score ${n} of ${label}`}
         onKeyDown={(e) => {
           // Alt + arrow moves the row without the drag keyboard mode.
-          if (e.altKey && e.key === "ArrowUp") {
-            e.preventDefault();
-            onMove(index - 1);
-          } else if (e.altKey && e.key === "ArrowDown" && !last) {
-            e.preventDefault();
-            onMove(index + 1);
-          }
+          const by = e.key === "ArrowUp" ? -1 : e.key === "ArrowDown" && !last ? 1 : 0;
+          if (!e.altKey || by === 0) return;
+          e.preventDefault();
+          onMove(index + by);
         }}
         {...drag.attributes}
         {...drag.listeners}
@@ -369,7 +344,6 @@ function ScoreRow({
         className={dense ? "h-7 max-w-24 px-2" : "h-8 max-w-32"}
         aria-label={`${label}, score ${n} (in)`}
         aria-invalid={invalid || undefined}
-        disabled={disabled}
         onChange={(e) => onChange(e.target.value)}
       />
       <span
@@ -382,7 +356,6 @@ function ScoreRow({
         size="icon"
         className={cn("ml-auto", dense ? "size-6" : "size-8")}
         aria-label={`Delete score ${n} of ${label}`}
-        disabled={disabled}
         onClick={onRemove}
       >
         <Trash2Icon />
@@ -416,7 +389,7 @@ export function CalcState({
   if (!available) {
     return (
       <p className="text-muted-foreground text-xs" data-testid={`calc-${what}`}>
-        {note ?? "Keyed: the style does not work this out."}
+        {note}
       </p>
     );
   }
@@ -559,17 +532,27 @@ export function BlankDrawing({
   const scale = (W - 2 * pad) / length16ths;
   const h = Math.max(40, width16ths * scale);
   const H = h + 2 * pad;
+  /** Where the score lines fall, from the start. */
   const lines = (parts: ReadonlyArray<number>, total: number) => {
-    const out: Array<number> = [];
     let at = 0;
-    for (const p of parts.slice(0, -1)) {
-      at += p;
-      if (at > 0 && at < total) out.push(at);
-    }
-    return out;
+    return parts.slice(0, -1).flatMap((part) => {
+      at += part;
+      return at > 0 && at < total ? [at] : [];
+    });
   };
+  const score = (key: string, x1: number, y1: number, x2: number, y2: number) => (
+    <line
+      key={key}
+      x1={x1}
+      x2={x2}
+      y1={y1}
+      y2={y2}
+      className="stroke-current"
+      strokeDasharray="5 4"
+      strokeWidth={1}
+    />
+  );
   const crossAt = lines(cross, length16ths);
-  const millAt = lines(mill, width16ths);
   const crossEdges = [0, ...crossAt, length16ths];
   return (
     <figure className="grid gap-1">
@@ -588,30 +571,10 @@ export function BlankDrawing({
           className="fill-muted stroke-current"
           strokeWidth={1.5}
         />
-        {crossAt.map((x) => (
-          <line
-            key={`c${x}`}
-            x1={pad + x * scale}
-            x2={pad + x * scale}
-            y1={pad}
-            y2={pad + h}
-            className="stroke-current"
-            strokeDasharray="5 4"
-            strokeWidth={1}
-          />
-        ))}
-        {millAt.map((y) => (
-          <line
-            key={`m${y}`}
-            x1={pad}
-            x2={pad + length16ths * scale}
-            y1={pad + y * scale}
-            y2={pad + y * scale}
-            className="stroke-current"
-            strokeDasharray="5 4"
-            strokeWidth={1}
-          />
-        ))}
+        {crossAt.map((x) => score(`c${x}`, pad + x * scale, pad, pad + x * scale, pad + h))}
+        {lines(mill, width16ths).map((y) =>
+          score(`m${y}`, pad, pad + y * scale, pad + length16ths * scale, pad + y * scale),
+        )}
         {crossEdges.slice(1).map((end, i) => {
           const start = crossEdges[i] ?? 0;
           const span = (end - start) * scale;
@@ -655,7 +618,7 @@ export function BlankDrawing({
   );
 }
 
-/** Scores as rows that add up to `total`, for laying the drawing out while typing. */
+/** Score rows as sixteenths; none while one is not a size yet. */
 export const partsOf = (rows: ReadonlyArray<string>) => parseScoreRows(rows) ?? [];
 
 export const scoresTotal = sum;

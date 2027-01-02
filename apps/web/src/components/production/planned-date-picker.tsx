@@ -39,9 +39,8 @@ export const laterSteps = (ops: ReadonlyArray<JobOperation>, op: JobOperation, d
 };
 
 /**
- * A step's Planned cell on the job page: the date, which opens a small calendar for staff who
- * can plan. Pick or type a day, lock it, or clear it; it saves through `planOperation` and
- * `unplanOperation`, the same as the planning board, so both show the change at once.
+ * A step's Planned cell on the job page. It saves as the planning board does, so both show the
+ * change at once.
  */
 export function PlannedDateCell({
   job,

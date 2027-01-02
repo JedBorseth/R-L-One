@@ -3,21 +3,13 @@ import type { CustomerCode, Quote } from "@rl-one/domain";
 import type { QuotingContext } from "@rl-one/domain/quoting";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
 import * as Atom from "effect/reactivity/Atom";
-import { useEffect, useMemo, useState } from "react";
+import { useMemo } from "react";
+import { pdfMaker } from "@/components/pdf/kit/maker";
 import { describeQuote } from "@/components/quotes/pdf/describe-quote";
 import { useAccess } from "@/lib/access";
 import { contactsAtom, customerAtom, deliveryAddressesAtom, repCodesAtom } from "@/rpc/customers";
 import { companySettingsAtom } from "@/rpc/invoices";
 import type { QuotePdfInput } from "./quote-pdf-data";
-
-/**
- * The customer's copy PDF in the browser: what it needs loaded (`useQuotePdfInput`), and the
- * PDF made from it (`useQuotePdf`, `makeQuotePdf`). This module stays light: react-pdf and the
- * fonts load only when a PDF is made (render-quote-pdf.ts, `import()`ed here).
- */
-
-/** Loads react-pdf and the quote PDF, once. */
-const loadRenderer = () => import("./render-quote-pdf");
 
 /**
  * Everything the PDF of `quotes` prints, once it has all loaded; null until then. The customer,
@@ -82,61 +74,12 @@ export function useQuotePdfInput({
   }, [loaded, items, ctx, usd, seesContacts]);
 }
 
-/** A made PDF: its bytes and how many pages it took. */
-export interface QuotePdfMade {
-  readonly blob: Blob;
-  readonly pageCount: number;
-}
-
-/**
- * The PDF of `input` (made in the browser, no server involved), titled `title`. Throws when
- * there is nothing to print.
- */
-export const makeQuotePdf = async (input: QuotePdfInput, title?: string): Promise<QuotePdfMade> => {
-  const { renderQuotePdf } = await loadRenderer();
-  const file = await renderQuotePdf(input, title);
-  if (file === null) throw new Error("There is no quote to print");
-  return { blob: file.blob, pageCount: file.pageCount };
-};
-
-export type QuotePdfState =
-  | { readonly status: "making" }
-  | ({ readonly status: "ready"; readonly url: string } & QuotePdfMade)
-  | { readonly status: "failed"; readonly message: string };
-
-/**
- * The PDF of `input`, made again whenever it changes, with a `blob:` URL to show, print and
- * download it; the URL is let go when a newer PDF replaces it or the page closes.
- */
-export function useQuotePdf(input: QuotePdfInput | null, title?: string): QuotePdfState {
-  const [state, setState] = useState<QuotePdfState>({ status: "making" });
-  useEffect(() => {
-    if (input === null) return;
-    let live = true;
-    let url: string | null = null;
-    setState({ status: "making" });
-    makeQuotePdf(input, title).then(
-      (made) => {
-        if (!live) return;
-        url = URL.createObjectURL(made.blob);
-        setState({ status: "ready", url, ...made });
-      },
-      (error: unknown) => {
-        if (live) {
-          setState({
-            status: "failed",
-            message: error instanceof Error ? error.message : String(error),
-          });
-        }
-      },
-    );
-    return () => {
-      live = false;
-      if (url !== null) URL.revokeObjectURL(url);
-    };
-  }, [input, title]);
-  return input === null ? { status: "making" } : state;
-}
+/** The PDF of `input`, titled `title`, made in the browser. */
+export const makeQuotePdf = pdfMaker(
+  () => import("./quote-pdf-file"),
+  (m) => m.quotePdfFile,
+  "There is no quote to print",
+);
 
 /** A blob's bytes. */
 export const blobBytes = async (blob: Blob) => new Uint8Array(await blob.arrayBuffer());

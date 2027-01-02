@@ -1,4 +1,4 @@
-import { useAtomSet, useAtomValue } from "@effect/atom-react";
+import { useAtomValue } from "@effect/atom-react";
 import {
   type Ink,
   type JobInk,
@@ -7,7 +7,6 @@ import {
   unitCount,
   type WorksOrderStatus,
 } from "@rl-one/domain";
-import * as Exit from "effect/Exit";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
 import { DropletIcon } from "lucide-react";
 import { useId, useState } from "react";
@@ -15,28 +14,27 @@ import { toast } from "sonner";
 import { Panel, StatusBadge, type Tone } from "@/components/app/page";
 import { Choice } from "@/components/choice";
 import { condensedTable } from "@/components/data-table/condensed";
-import { DialogButtons, DialogHead, submits } from "@/components/dialog-parts";
+import { DialogButtons, DialogHead, type DialogProps, submits } from "@/components/dialog-parts";
 import { Labelled } from "@/components/field-box";
 import { bigButton, card } from "@/components/floor/touch";
 import { PurchaseOrderLink } from "@/components/links";
 import { isOutstanding } from "@/components/production/status";
 import { Refusal } from "@/components/refusal";
 import { Button } from "@/components/ui/button";
-import { Dialog, DialogContent } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { useAccess } from "@/lib/access";
-import { describeExit } from "@/lib/errors";
 import { formatDate, formatNumber } from "@/lib/format";
 import { useToday } from "@/lib/today";
+import { useSave } from "@/lib/use-save";
 import { cn } from "@/lib/utils";
+import { queryIf } from "@/rpc/allowed";
 import { inkKeys, inksAtom, jobInksAtom } from "@/rpc/ink";
 import { issueMaterialAtom } from "@/rpc/production";
+import { FormDialog } from "./job-dialog";
 
 /**
- * A job's inks (docs/ink.md): the inks its item's plate prints with, whether each is in, on
- * order or to order, and what has been booked against the job, with "Book ink used", which
- * takes the ink out of stock as a material issue so it shows in the job's cost. Nothing for a
- * job whose item names no plate.
+ * A job's inks (docs/ink.md). "Book ink used" takes the ink out of stock as a material issue, so
+ * it shows in the job's cost. Nothing for a job whose item names no plate.
  */
 
 export const jobInkTone: Record<JobInkState, Tone> = {
@@ -72,27 +70,14 @@ export function JobInksPanel({
   /** The tablet: bigger type and buttons. */
   readonly floor?: boolean;
 }) {
-  const allowed = useAccess().canCall("jobInks");
-  if (!allowed) return null;
-  return <LoadedJobInks woNo={woNo} status={status} floor={floor} />;
-}
-
-function LoadedJobInks({
-  woNo,
-  status,
-  floor,
-}: {
-  readonly woNo: number;
-  readonly status: WorksOrderStatus;
-  readonly floor: boolean;
-}) {
-  const result = useAtomValue(jobInksAtom(woNo, useToday()));
-  const canBook = useAccess().canCall("issueMaterial") && isOutstanding(status);
-  const seesPos = useAccess().canCall("getPurchaseOrder");
+  const { canCall } = useAccess();
+  const today = useToday();
+  const result = useAtomValue(queryIf(canCall("jobInks"), () => jobInksAtom(woNo, today)));
+  const canBook = canCall("issueMaterial") && isOutstanding(status);
+  const seesPos = canCall("getPurchaseOrder");
   const [booking, setBooking] = useState(false);
-  if (!AsyncResult.isSuccess(result)) return null;
-  const job = result.value;
-  if (!job.plateFound) return null;
+  const job = AsyncResult.isSuccess(result) ? result.value : null;
+  if (!job?.plateFound) return null;
   const onPo = seesPos && job.inks.some((ink) => ink.poNo !== null);
   const bookButton = canBook && (
     <Button
@@ -171,71 +156,41 @@ function LoadedJobInks({
   );
 }
 
-/** Book ink used on the job: it comes out of stock and is costed to the job. */
-export function BookInkDialog({
-  job,
-  open,
-  onOpenChange,
-}: {
-  readonly job: JobInks;
-  readonly open: boolean;
-  readonly onOpenChange: (open: boolean) => void;
-}) {
-  return (
-    <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="sm:max-w-md">
-        {open && <BookInkForm job={job} onDone={() => onOpenChange(false)} />}
-      </DialogContent>
-    </Dialog>
-  );
-}
+export const BookInkDialog = ({ job, ...dialog }: DialogProps & { readonly job: JobInks }) => (
+  <FormDialog {...dialog} className="sm:max-w-md">
+    {(close) => <BookInkForm job={job} onDone={close} />}
+  </FormDialog>
+);
 
 function BookInkForm({ job, onDone }: { readonly job: JobInks; readonly onDone: () => void }) {
   const id = useId();
   const others = AsyncResult.getOrElse(useAtomValue(inksAtom()), () => [] as ReadonlyArray<Ink>);
-  const issue = useAtomSet(issueMaterialAtom, { mode: "promiseExit" });
+  const issue = useSave(issueMaterialAtom, inkKeys);
   const [partId, setPartId] = useState(job.inks[0] ? String(job.inks[0].partId) : "");
   const [quantity, setQuantity] = useState("");
   const [notes, setNotes] = useState("");
   const [key] = useState(() => crypto.randomUUID());
-  const [error, setError] = useState<string | null>(null);
-  const [busy, setBusy] = useState(false);
   const jobIds = new Set(job.inks.map((i) => i.partId));
-  const choices = [
-    ...job.inks.map((i) => ({ partId: i.partId, label: i.colour, unitCode: i.unitCode })),
-    ...others
-      .filter((i) => !jobIds.has(i.partId))
-      .map((i) => ({ partId: i.partId, label: i.colour, unitCode: i.unitCode })),
-  ];
+  const choices = [...job.inks, ...others.filter((i) => !jobIds.has(i.partId))];
   const picked = choices.find((c) => String(c.partId) === partId);
 
   const save = async () => {
-    setError(null);
-    if (!picked) return setError("Choose the ink");
+    if (!picked) return issue.refuse("Choose the ink");
     const amount = Number(quantity.replace(/,/g, ""));
-    if (!(Number.isFinite(amount) && amount > 0)) {
-      return setError(`Enter how much was used, in ${unitCount(picked.unitCode)}`);
-    }
-    setBusy(true);
-    const exit = await issue({
-      payload: {
-        woNo: job.woNo,
-        partId: picked.partId,
-        quantity: Math.round(amount * 100) / 100,
-        idempotencyKey: key,
-        ...(notes.trim() ? { notes: notes.trim() } : {}),
-      },
-      reactivityKeys: inkKeys,
+    if (!(Number.isFinite(amount) && amount > 0))
+      return issue.refuse(`Enter how much was used, in ${unitCount(picked.unitCode)}`);
+    const issued = await issue.run({
+      woNo: job.woNo,
+      partId: picked.partId,
+      quantity: Math.round(amount * 100) / 100,
+      idempotencyKey: key,
+      ...(notes.trim() ? { notes: notes.trim() } : {}),
     });
-    setBusy(false);
-    if (Exit.isSuccess(exit)) {
-      toast.success(
-        `${formatNumber(amount)} ${unitCount(picked.unitCode, amount)} of ${picked.label} booked to job ${job.woNo}`,
-      );
-      onDone();
-    } else {
-      setError(describeExit(exit));
-    }
+    if (!issued) return;
+    toast.success(
+      `${formatNumber(amount)} ${unitCount(picked.unitCode, amount)} of ${picked.colour} booked to job ${job.woNo}`,
+    );
+    onDone();
   };
 
   return (
@@ -248,7 +203,7 @@ function BookInkForm({ job, onDone }: { readonly job: JobInks; readonly onDone: 
         <Choice
           value={partId}
           onChange={setPartId}
-          options={choices.map((c) => [String(c.partId), c.label])}
+          options={choices.map((c) => [String(c.partId), c.colour])}
           placeholder="Choose the ink"
           id={`${id}-ink`}
           className="w-full"
@@ -272,8 +227,8 @@ function BookInkForm({ job, onDone }: { readonly job: JobInks; readonly onDone: 
           onChange={(e) => setNotes(e.target.value)}
         />
       </Labelled>
-      <Refusal message={error} />
-      <DialogButtons onCancel={onDone} save="Book ink" disabled={busy} />
+      <Refusal message={issue.error} />
+      <DialogButtons onCancel={onDone} save="Book ink" disabled={issue.busy} />
     </form>
   );
 }

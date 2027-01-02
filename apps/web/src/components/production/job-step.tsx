@@ -34,10 +34,7 @@ export function StepIcon({
   );
 }
 
-/**
- * Which of the job's steps this is and whether it is the one to run, on one line: "▶ 1/3
- * Current step", "2/3 After step 1, JLP". Nothing for a job of one step.
- */
+/** "▶ 1/3 Current step", "2/3 After step 1, JLP". Nothing for a job of one step. */
 export function StepLine({
   step,
   detail,
@@ -48,7 +45,6 @@ export function StepLine({
   readonly step: JobStep | undefined;
   /** Said after the step it waits for, such as when that is planned. */
   readonly detail?: string | undefined;
-  /** Where no tooltip of its own says it in full. */
   readonly title?: string;
   /** In a narrow column: "Current", "After JLP", on two lines rather than cut. Give it a `title`. */
   readonly short?: boolean;

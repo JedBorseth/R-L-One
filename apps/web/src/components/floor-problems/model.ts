@@ -6,10 +6,7 @@ import {
 import type { Tone } from "@/components/app/page";
 import { timeText } from "@/components/forklift/model";
 
-/**
- * What the tablet, the office list and the job page say about a problem reported from the shop
- * floor, so all three say it the same way (docs/floor-problems.md).
- */
+/** What the tablet, the office list and the job page all say about a problem. */
 
 export const PROBLEM_STATUS_TONES: Record<FloorProblemStatus, Tone> = {
   sent: "critical",

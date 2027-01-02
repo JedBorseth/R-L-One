@@ -7,8 +7,8 @@ export type SessionUser = AuthSessionUser & {
   /** Whether this is the staging deploy, which leaves out connecting Claude (docs/mcp.md). */
   readonly staging: boolean;
   /**
-   * The PostHog project key when this deploy records usage (production only,
-   * docs/analytics.md); absent elsewhere, and then the browser loads no analytics at all.
+   * Set when this deploy records usage (production only, docs/analytics.md); without it the browser
+   * loads no analytics at all.
    */
   readonly analyticsKey?: string;
 };
@@ -27,7 +27,6 @@ export const getSessionUser = createServerFn({ method: "GET" }).handler(
   },
 );
 
-/** Which sign-in buttons the sign-in page shows. */
 export const getSignInOptions = createServerFn({ method: "GET" }).handler(async () => ({
   microsoft: microsoftConfig() !== undefined,
   devSignIn: env.AUTH_DEV_SIGN_IN === "true",

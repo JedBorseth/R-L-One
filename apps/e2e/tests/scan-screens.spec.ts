@@ -401,10 +401,21 @@ test("the tablet's keypad types as real keys do, over what is marked and at the 
   await press("1", "2");
   await expect(good).toHaveValue("12");
 
-  // A scan is still no count, and what was typed is booked.
+  // A scan is still no count, and the box keeps its mark, or its cursor where it was.
+  await scrap.tap();
+  await good.tap();
   await scan(page, woNo);
   await expect(page.getByText("That was a scan, not a count")).toBeVisible();
   await expect(good).toHaveValue("12");
+  await press("4", "0");
+  await expect(good).toHaveValue("40");
+  await good.evaluate((box: HTMLInputElement) => box.setSelectionRange(1, 1));
+  await scan(page, woNo);
+  await expect(good).toHaveValue("40");
+  await press("2");
+  await expect(good).toHaveValue("420");
+  // What was typed is booked.
+  await press("Clear", "1", "2");
   await dialog.getByRole("button", { name: "Book and keep running" }).tap();
   await expect(dialog).toBeHidden();
   expect((await job()).bookings).toMatchObject([{ goodQty: 12, scrapQty: 0 }]);

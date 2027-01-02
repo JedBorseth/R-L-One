@@ -3,7 +3,7 @@ import {
   emailedAcknowledgementsName,
   type OrderAcknowledgement,
 } from "@rl-one/domain";
-import type { MadePdf } from "@/components/pdf/document-view";
+import { pdfMaker } from "@/components/pdf/kit/maker";
 
 /** What a run of acknowledgements prints: each one's, and who they are from. */
 export interface AcknowledgementPdfInput {
@@ -12,15 +12,20 @@ export interface AcknowledgementPdfInput {
   readonly company: CompanySettings | null;
 }
 
-/**
- * The order acknowledgement PDF from a page (use-acknowledgement-pdf.ts). This
- * module stays light: react-pdf and the fonts load only when a PDF is made
- * (render-acknowledgement-pdf.ts, `import()`ed here).
- */
-export const makeAcknowledgementPdf = async (input: AcknowledgementPdfInput): Promise<MadePdf> => {
-  const { renderAcknowledgementPdf } = await import("./render-acknowledgement-pdf");
-  return renderAcknowledgementPdf(input);
-};
+export const makeAcknowledgementPdf = pdfMaker(
+  async () => {
+    const [document, { registerBrowserPdfItalic }] = await Promise.all([
+      import("./acknowledgement-pdf-file"),
+      import("@/components/pdf/kit/fonts-italic-browser"),
+    ]);
+    registerBrowserPdfItalic();
+    return document;
+  },
+  (m) =>
+    ({ acks, company }: AcknowledgementPdfInput) =>
+      m.acknowledgementPdfFile(acks, company),
+  "There is no acknowledgement to print",
+);
 
 /** The PDF's title and file name, downloaded or emailed: "Order acknowledgement 1234". */
 export const acknowledgementsTitle = (acks: ReadonlyArray<OrderAcknowledgement>) =>

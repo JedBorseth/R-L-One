@@ -30,9 +30,9 @@ const JobStepsDialog = openedLater(() =>
 );
 
 /**
- * Outstanding jobs with no operations, so on no machine's plan (docs/quote-to-invoice-gaps.md
- * 4.1), and those with quoted steps nobody chose a machine for. A job with none is given its
- * steps here, and its item with it, so every repeat has them. Hidden while there are none.
+ * Outstanding jobs on no machine's plan (docs/quote-to-invoice-gaps.md 4.1), and those with quoted
+ * steps nobody chose a machine for. Steps given to a job here go on its item too, so every repeat
+ * has them.
  */
 export function JobsWithoutRoute() {
   if (!useAccess().canCall("listJobsWithoutRoute")) return null;
@@ -79,9 +79,7 @@ function JobsOffThePlan({
   readonly name: string;
   readonly description: string;
   readonly jobs: ReadonlyArray<JobWithoutRoute>;
-  /** Opens the steps of a job that has none. */
   readonly onSet: (job: JobWithoutRoute) => void;
-  /** Whether to say which steps wait for a machine. */
   readonly steps?: boolean;
 }) {
   const today = useToday();

@@ -2,10 +2,9 @@ import { useAtomValue } from "@effect/atom-react";
 import type { IsoDate, PlanShift } from "@rl-one/domain";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
 import { useState } from "react";
-import { DialogButtons, DialogHead } from "@/components/dialog-parts";
+import { DialogButtons, DialogFor, DialogHead, submits } from "@/components/dialog-parts";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
-import { Dialog, DialogContent } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { useSettled } from "@/hooks/use-settled";
@@ -14,24 +13,20 @@ import { addDays, formatDate } from "@/lib/format";
 import { cn } from "@/lib/utils";
 import { queryIf } from "@/rpc/allowed";
 import { planMovesPreviewQuery } from "@/rpc/production";
-import { hours, weekdayOf } from "./board";
-import { type LaneDay, landsOn, type PlanItem } from "./model";
+import { weekdayOf } from "./board";
+import { hours } from "./board-context";
+import { isDay, type LaneDay, landsOn, type PlanItem } from "./model";
 import { hasLaterSteps, ShiftList } from "./plan-shifts";
 
 /** A job dropped somewhere a day can't be read from: which machine, and the day suggested. */
 export interface DayRequest {
   readonly item: PlanItem;
-  /** The planning line (lane) it goes on. */
   readonly lane: string;
-  /** The machine it will run on there. */
   readonly machineCode: string;
-  /** The day suggested: the day of the cards where it was dropped. */
   readonly suggested: string;
-  /** Load per day on the line, for the quick picks. */
   readonly days: ReadonlyMap<string, LaneDay>;
 }
 
-/** What goes with the day picked: the job's later steps that move too. */
 export interface DayChoice {
   /** Have the later steps follow on from it, even where that is sooner than now. */
   readonly bringLater: boolean;
@@ -40,7 +35,7 @@ export interface DayChoice {
 
 const QUICK_PICKS = 10;
 
-/** Whether the planner last had later steps come forward too: the box stays as they left it. */
+/** The box stays as the planner last left it. */
 const BRING_KEY = "rl-one.planning.bring-later";
 const bringsLater = () => {
   try {
@@ -57,67 +52,53 @@ const rememberBringsLater = (on: boolean) => {
   }
 };
 
-/**
- * Asks which day a job goes on. Offers the line's next open days with their load, and says
- * when the day is closed, after the job's due date, or over the line's hours.
- */
-export function DayDialog({
-  request,
-  now,
-  onRebase,
-  today,
-  whatIf,
-  onCancel,
-  onConfirm,
-}: {
-  readonly request: DayRequest | null;
-  /** The step as the plan has it now; null when it is on it no more. */
+interface DayFormProps {
+  readonly request: DayRequest;
+  /** Null when it is off the plan by now. */
   readonly now: PlanItem | null | undefined;
-  /** Go on with the day picked, knowing where the step is now. */
   readonly onRebase: (item: PlanItem) => void;
   readonly today: string;
   /** Trying moves without saving: the board itself shows what follows. */
   readonly whatIf: boolean;
   readonly onCancel: () => void;
   readonly onConfirm: (day: string, choice: DayChoice) => void;
-}) {
+}
+
+export function DayDialog({
+  request,
+  ...form
+}: Omit<DayFormProps, "request"> & { readonly request: DayRequest | null }) {
   return (
-    <Dialog open={request !== null} onOpenChange={(open) => !open && onCancel()}>
-      <DialogContent className="sm:max-w-md">
-        {request && (
-          <DayForm
-            // A new drop starts from its own suggestion.
-            key={`${request.item.operationId}|${request.lane}|${request.suggested}`}
-            request={request}
-            now={now}
-            onRebase={onRebase}
-            today={today}
-            whatIf={whatIf}
-            onCancel={onCancel}
-            onConfirm={onConfirm}
-          />
-        )}
-      </DialogContent>
-    </Dialog>
+    <DialogFor on={request} onClose={form.onCancel} className="sm:max-w-md">
+      {(request) => (
+        <DayForm
+          // A new drop starts from its own suggestion.
+          key={`${request.item.operationId}|${request.lane}|${request.suggested}`}
+          request={request}
+          {...form}
+        />
+      )}
+    </DialogFor>
   );
 }
 
 /**
- * The job's later steps the move would take with it (`pushed`), and, moving a step to an
- * earlier day, the ones that could come forward behind it (`forward`).
+ * The later steps the move would push (`pushed`), and, moving a step to an earlier day, the ones
+ * that could come forward behind it (`forward`).
  */
 function useFollowers(request: DayRequest, day: string | null, off: boolean) {
   const { item, machineCode } = request;
   const { canCall } = useAccess();
   const asked = useSettled(day, 200);
-  const wanted =
-    !off && asked !== null && hasLaterSteps(item) && asked !== item.plannedOn
-      ? {
-          operationId: item.operationId,
-          plannedOn: asked as IsoDate,
-          ...(machineCode === item.machineCode ? {} : { machineCode }),
-        }
-      : null;
+  const moves = (to: string | null) =>
+    !off && to !== null && hasLaterSteps(item) && to !== item.plannedOn;
+  const wanted = moves(asked)
+    ? {
+        operationId: item.operationId,
+        plannedOn: asked as IsoDate,
+        ...(machineCode === item.machineCode ? {} : { machineCode }),
+      }
+    : null;
   const earlier = wanted !== null && item.plannedOn !== null && wanted.plannedOn < item.plannedOn;
   const allowed = canCall("previewPlanMoves");
   const pushed = useAtomValue(
@@ -131,11 +112,8 @@ function useFollowers(request: DayRequest, day: string | null, off: boolean) {
   return {
     /** The day has changed since the steps were worked out, or they are being worked out. */
     pending:
-      !off &&
       allowed &&
-      hasLaterSteps(item) &&
-      day !== null &&
-      day !== item.plannedOn &&
+      moves(day) &&
       (day !== asked ||
         AsyncResult.isInitial(pushed) ||
         (earlier && AsyncResult.isInitial(forward))),
@@ -144,23 +122,7 @@ function useFollowers(request: DayRequest, day: string | null, off: boolean) {
   };
 }
 
-function DayForm({
-  request,
-  now,
-  onRebase,
-  today,
-  whatIf,
-  onCancel,
-  onConfirm,
-}: {
-  readonly request: DayRequest;
-  readonly now: PlanItem | null | undefined;
-  readonly onRebase: (item: PlanItem) => void;
-  readonly today: string;
-  readonly whatIf: boolean;
-  readonly onCancel: () => void;
-  readonly onConfirm: (day: string, choice: DayChoice) => void;
-}) {
+function DayForm({ request, now, onRebase, today, whatIf, onCancel, onConfirm }: DayFormProps) {
   const { item, lane, machineCode, days } = request;
   const [picked, setDay] = useState(request.suggested);
   const [bring, setBring] = useState(bringsLater);
@@ -168,9 +130,9 @@ function DayForm({
     now === null ||
     (now !== undefined &&
       (now.plannedOn !== item.plannedOn || now.machineCode !== item.machineCode));
-  const valid = /^\d{4}-\d{2}-\d{2}$/.test(picked);
-  // The day it goes on, which is the next working day when the one picked is closed: what is
-  // said below, and what the button does, is for that day.
+  const valid = isDay(picked);
+  // What is said below, and what the button does, is for the day it really goes on: the next
+  // working day when the one picked is closed.
   const day = (valid ? landsOn(days, picked) : null) ?? picked;
   const { pending, pushed, forward } = useFollowers(request, valid ? day : null, whatIf);
   const bringLater = bring && forward.length > 0;
@@ -180,67 +142,49 @@ function DayForm({
     valid && !whatIf && hasLaterSteps(item) && item.plannedOn !== null && day < item.plannedOn;
   const load = valid ? days.get(day) : undefined;
   const sameDay = item.plannedOn === day && item.machineCode === machineCode;
-  const after = !valid
-    ? undefined
-    : sameDay
-      ? load?.plannedHours
-      : (load?.plannedHours ?? 0) + item.estimatedHours;
+  const after = (load?.plannedHours ?? 0) + (sameDay ? 0 : item.estimatedHours);
 
   // The line's next open days, from today (or the suggestion, if earlier).
-  const picks: Array<string> = [];
   const start = request.suggested < today ? request.suggested : today;
-  for (let i = 0; picks.length < QUICK_PICKS && i < 60; i++) {
-    const d = addDays(start, i);
-    const hoursThatDay = days.get(d)?.capacityHours;
-    if (hoursThatDay !== undefined && hoursThatDay > 0) picks.push(d);
-  }
+  const picks = Array.from({ length: 60 }, (_, i) => addDays(start, i))
+    .flatMap((d) => {
+      const { capacityHours = 0, plannedHours = 0 } = days.get(d) ?? {};
+      return capacityHours > 0 ? [{ day: d, capacityHours, plannedHours }] : [];
+    })
+    .slice(0, QUICK_PICKS);
 
-  const notes: Array<{ readonly tone: "warn" | "info"; readonly text: string }> = [];
-  if (valid) {
-    if (day !== picked) {
-      notes.push({
-        tone: "warn",
-        text: `${lane} is closed on ${weekdayOf(picked)} ${formatDate(picked)}: the job goes to ${weekdayOf(day)} ${formatDate(day)}.`,
-      });
-    } else if (load?.capacityHours === 0) {
-      notes.push({
-        tone: "warn",
-        text: `${lane} is closed on ${formatDate(day)}: the job goes on its next working day.`,
-      });
-    }
-    if (day < today) notes.push({ tone: "warn", text: "That day has passed." });
-    if (day > item.jobDueOn) {
-      notes.push({
-        tone: "warn",
-        text: `That is after the job is due (${formatDate(item.jobDueOn)}).`,
-      });
-    }
-    if (load?.capacityHours !== undefined && load.capacityHours > 0 && after !== undefined) {
-      notes.push({
-        tone: after > load.capacityHours ? "warn" : "info",
-        text: `${lane} would have ${hours(after)} of ${hours(load.capacityHours)} hours planned that day.`,
-      });
-    }
-    if (machineCode !== item.machineCode) {
-      notes.push({ tone: "info", text: `It moves from ${item.machineCode} to ${machineCode}.` });
-    }
-  }
+  const open = load?.capacityHours ?? 0;
+  const said: ReadonlyArray<false | readonly [text: string, mild?: boolean]> = valid
+    ? [
+        day !== picked
+          ? [
+              `${lane} is closed on ${weekdayOf(picked)} ${formatDate(picked)}: the job goes to ${weekdayOf(day)} ${formatDate(day)}.`,
+            ]
+          : load?.capacityHours === 0 && [
+              `${lane} is closed on ${formatDate(day)}: the job goes on its next working day.`,
+            ],
+        day < today && ["That day has passed."],
+        day > item.jobDueOn && [`That is after the job is due (${formatDate(item.jobDueOn)}).`],
+        open > 0 && [
+          `${lane} would have ${hours(after)} of ${hours(open)} hours planned that day.`,
+          after <= open,
+        ],
+        machineCode !== item.machineCode && [
+          `It moves from ${item.machineCode} to ${machineCode}.`,
+          true,
+        ],
+      ]
+    : [];
+  const notes = said.filter((note) => note !== false);
 
   return (
     <form
-      onSubmit={(e) => {
-        e.preventDefault();
+      onSubmit={submits(() => {
         if (valid && !pending && !movedSince) onConfirm(day, { bringLater, followed });
-      }}
+      })}
       className="flex flex-col gap-4"
     >
-      <DialogHead
-        title={
-          <>
-            Plan job {item.woNo} on {lane}
-          </>
-        }
-      >
+      <DialogHead title={`Plan job ${item.woNo} on ${lane}`}>
         {item.customerName ?? "Stock job"}
         {item.customerPo ? ` · PO ${item.customerPo}` : ""} · due {formatDate(item.jobDueOn)}
         {item.plannedOn ? ` · now ${item.machineCode} ${formatDate(item.plannedOn)}` : ""}
@@ -288,11 +232,8 @@ function DayForm({
         <div className="flex flex-col gap-1.5">
           <span className="text-muted-foreground text-xs font-medium">Next days on {lane}</span>
           <div className="flex flex-wrap gap-1.5">
-            {picks.map((d) => {
-              const l = days.get(d);
-              const capacity = l?.capacityHours ?? 0;
-              const planned = l?.plannedHours ?? 0;
-              const full = capacity > 0 && planned >= capacity;
+            {picks.map(({ day: d, capacityHours, plannedHours }) => {
+              const full = plannedHours >= capacityHours;
               return (
                 <button
                   key={d}
@@ -314,7 +255,7 @@ function DayForm({
                       d > item.jobDueOn && !full && "text-warning-ink",
                     )}
                   >
-                    {hours(planned)}/{hours(capacity)}h
+                    {hours(plannedHours)}/{hours(capacityHours)}h
                   </span>
                 </button>
               );
@@ -324,14 +265,12 @@ function DayForm({
       )}
       {notes.length > 0 && (
         <ul className="flex flex-col gap-1 text-xs">
-          {notes.map((n) => (
+          {notes.map(([text, mild]) => (
             <li
-              key={n.text}
-              className={
-                n.tone === "warn" ? "text-warning-ink font-medium" : "text-muted-foreground"
-              }
+              key={text}
+              className={mild ? "text-muted-foreground" : "text-warning-ink font-medium"}
             >
-              {n.text}
+              {text}
             </li>
           ))}
         </ul>

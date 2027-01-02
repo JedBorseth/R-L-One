@@ -73,8 +73,8 @@ import { TransportSetupHandlers } from "./transport/setupHandlers.ts";
 import { TripHandlers } from "./transport/tripHandlers.ts";
 import { WatchHandlers } from "./watching/handlers.ts";
 
-/** One layer per group of `RlOneRpcs`, plus the middleware the contract declares. */
-export const RpcHandlers = Layer.mergeAll(
+/** One layer per group of `RlOneRpcs`. */
+export const AllHandlers = Layer.mergeAll(
   ChangeHistoryHandlers,
   CommentHandlers,
   StaffAskHandlers,
@@ -153,4 +153,7 @@ export const RpcHandlers = Layer.mergeAll(
   ItemFlagHandlers,
   SheetSizeHandlers,
   BoardSupplierRuleHandlers,
-).pipe(Layer.provide(SharedLive), Layer.merge(AuthenticationLive));
+).pipe(Layer.provide(SharedLive));
+
+/** With the middleware the contract declares. */
+export const RpcHandlers = Layer.merge(AllHandlers, AuthenticationLive);

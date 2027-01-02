@@ -1,9 +1,9 @@
 import type { JobOperation } from "@rl-one/domain";
 
 /**
- * The machine hours a job's steps were planned to take against those booked on them: each step's
- * setup plus its planned quantity at its run speed. Down time is not in either. `noSpeed` names
- * the machines whose run can't be worked out, so their steps are planned at their setup only.
+ * The machine hours a job's steps were planned to take against those booked; down time is in
+ * neither. `noSpeed` names the machines whose run can't be worked out, so their steps are planned
+ * at their setup only.
  */
 export const plannedAndBookedHours = (
   steps: ReadonlyArray<

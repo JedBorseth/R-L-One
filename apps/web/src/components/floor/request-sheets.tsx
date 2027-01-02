@@ -1,4 +1,4 @@
-import { useAtomSet, useAtomValue } from "@effect/atom-react";
+import { useAtomValue } from "@effect/atom-react";
 import {
   boardName,
   type FloorJob,
@@ -8,7 +8,6 @@ import {
   type SheetRequestLead,
   sheetsToBring,
 } from "@rl-one/domain";
-import * as Exit from "effect/Exit";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
 import { ForkliftIcon, PackageIcon, Trash2Icon, TruckIcon } from "lucide-react";
 import { useState } from "react";
@@ -18,6 +17,7 @@ import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { useAccess } from "@/lib/access";
 import { formatInteger } from "@/lib/format";
+import { useSave } from "@/lib/use-save";
 import { cn } from "@/lib/utils";
 import { jobSheetQuery } from "@/rpc/production";
 import {
@@ -27,7 +27,7 @@ import {
   sheetRequestKeys,
 } from "@/rpc/sheet-requests";
 import { lastKnown } from "./live";
-import { Alert, bigButton, card, Flag, FloorDialog } from "./touch";
+import { bigButton, card, Flag, FloorDialog } from "./touch";
 
 /** Steps that are not a machine: issuing material and booking to stock. */
 const NOT_MACHINES = new Set(["ISM", "BTS"]);
@@ -45,11 +45,8 @@ const OTHER_TRIPS = [
 ] as const;
 
 /**
- * Request sheets (Trello card 1mJYpwWj): one tap asks the forklift driver for the job's next
- * load, now or in 15 or 30 minutes, with the sheet size, grade and quantity taken from the job.
- * A later step asks for the work of the machine before instead. Shows each request's status
- * (Requested, On the way, Delivered) and lets the operator cancel it. Nothing shows while the
- * line is not switched on for requests (Setup › Machines), so the tablet is unchanged.
+ * Asks the forklift driver for the job's next load; a later step asks for the work of the machine
+ * before. Nothing shows while the line is not switched on for requests (Setup › Machines).
  */
 export function RequestSheetsButton({ job }: { readonly job: FloorJob }) {
   const { canCall } = useAccess();
@@ -144,24 +141,15 @@ function RequestDialog({
   readonly waiting: boolean;
   readonly onClose: () => void;
 }) {
-  const request = useAtomSet(requestSheetsAtom, { mode: "promiseExit" });
-  const [busy, setBusy] = useState<string | null>(null);
-  const [error, setError] = useState<string | null>(null);
-
-  const send = async (
-    what: RequestSheetsInput["what"],
-    inMinutes: SheetRequestLead,
-    key: string,
-  ) => {
-    setBusy(key);
-    setError(null);
-    const exit = await request({
-      payload: { machineCode: job.machineCode, what, operationId: job.operationId, inMinutes },
-      reactivityKeys: sheetRequestKeys,
+  const { run, busy, error } = useSave(requestSheetsAtom, sheetRequestKeys, describeFailure);
+  const send = async (what: RequestSheetsInput["what"], inMinutes: SheetRequestLead) => {
+    const sent = await run({
+      machineCode: job.machineCode,
+      what,
+      operationId: job.operationId,
+      inMinutes,
     });
-    setBusy(null);
-    if (Exit.isSuccess(exit)) onClose();
-    else setError(describeFailure(exit));
+    if (sent) onClose();
   };
 
   return (
@@ -174,8 +162,8 @@ function RequestDialog({
         </>
       }
       onClose={onClose}
+      error={error}
     >
-      {error && <Alert>{error}</Alert>}
       {loadText !== null &&
         (waiting ? (
           <p className="bg-warning-soft text-warning-ink rounded-xl px-4 py-3 text-lg font-medium">
@@ -190,8 +178,8 @@ function RequestDialog({
                   key={lead.minutes}
                   className={cn(bigButton, "h-20 text-xl")}
                   variant={lead.minutes === 0 ? "default" : "outline"}
-                  disabled={busy !== null}
-                  onClick={() => send("load", lead.minutes, `load-${lead.minutes}`)}
+                  disabled={busy}
+                  onClick={() => send("load", lead.minutes)}
                 >
                   {lead.label}
                 </Button>
@@ -209,8 +197,8 @@ function RequestDialog({
               key={trip.what}
               variant="outline"
               className={cn(bigButton, "h-auto min-h-16 px-3 whitespace-normal")}
-              disabled={busy !== null}
-              onClick={() => send(trip.what, 0, trip.what)}
+              disabled={busy}
+              onClick={() => send(trip.what, 0)}
             >
               <trip.icon />
               {trip.label}
@@ -224,9 +212,7 @@ function RequestDialog({
 
 /** One request: what, its status and who has it, and Cancel while it is open. */
 function RequestRow({ request: r }: { readonly request: SheetRequest }) {
-  const cancel = useAtomSet(cancelSheetRequestAtom, { mode: "promiseExit" });
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+  const { run, busy, error } = useSave(cancelSheetRequestAtom, sheetRequestKeys, describeFailure);
   const detail =
     r.status === "delivered" && r.deliveredAt
       ? `Delivered ${timeText(r.deliveredAt)}${r.deliveredByName ? ` by ${r.deliveredByName}` : ""}`
@@ -252,16 +238,7 @@ function RequestRow({ request: r }: { readonly request: SheetRequest }) {
           variant="outline"
           className={cn(bigButton, "h-14 px-5")}
           disabled={busy}
-          onClick={async () => {
-            setBusy(true);
-            setError(null);
-            const exit = await cancel({
-              payload: { requestId: r.id },
-              reactivityKeys: sheetRequestKeys,
-            });
-            setBusy(false);
-            if (!Exit.isSuccess(exit)) setError(describeFailure(exit));
-          }}
+          onClick={() => void run({ requestId: r.id })}
         >
           Cancel
         </Button>

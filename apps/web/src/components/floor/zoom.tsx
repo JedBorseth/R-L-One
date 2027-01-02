@@ -9,10 +9,8 @@ const STEP = 1.5;
 const clamp = (zoom: number) => Math.min(MAX, Math.max(MIN, zoom));
 
 /**
- * A drawing that zooms (Trello card 102): the + and − buttons, or two fingers apart and
- * together; one finger moves it about once it is bigger than its box. The browser's own pinch
- * would zoom the whole tablet screen, so touches are handled here instead: at the normal size
- * the page scrolls under a finger as usual.
+ * Zooms by button or two fingers. The browser's own pinch would zoom the whole tablet screen, so
+ * touches are handled here; at the normal size the page scrolls under a finger as usual.
  */
 export function ZoomPane({
   label,

@@ -13,7 +13,6 @@ import { RECORD_TOOLS } from "./tools/records.ts";
 import { SETUP_TOOLS } from "./tools/setup.ts";
 import { STOCK_TOOLS } from "./tools/stock.ts";
 
-/** The tools for everyday work, area by area. An area's file holds its tools. */
 const NAMED_TOOLS: ReadonlyArray<McpTool> = [
   ...OVERVIEW_TOOLS,
   ...RECORD_TOOLS,
@@ -29,8 +28,5 @@ const NAMED_TOOLS: ReadonlyArray<McpTool> = [
   ...SETUP_TOOLS,
 ];
 
-/**
- * Every tool RL One offers (docs/mcp.md, "Tools"): the named ones, and those that find and run
- * everything else (`actions.ts`). `tool.ts` holds what a tool is.
- */
+/** Every tool RL One offers (docs/mcp.md, "Tools"). */
 export const MCP_TOOLS: ReadonlyArray<McpTool> = [...NAMED_TOOLS, ...actionTools(NAMED_TOOLS)];
