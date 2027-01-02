@@ -6,7 +6,6 @@ import { StatusLinkRepo } from "./StatusLinkRepo.ts";
 
 const StatusLinkRepoLive = StatusLinkRepo.layer.pipe(Layer.provide(ProductionCalendar.layer));
 
-/** Staff manage order-status links (behind `Authentication`). */
 export const StatusLinkHandlers = StatusLinkRpcs.toLayer(
   Effect.gen(function* () {
     const links = yield* StatusLinkRepo;

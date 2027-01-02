@@ -28,16 +28,15 @@ import {
   useRepName,
 } from "@/components/watching/follow-filters";
 import { addDays, date, formatInteger } from "@/lib/format";
+import { given } from "@/lib/given";
 import { everyRow } from "@/lib/paged-list";
 import { code, day, followSearch, literal, number, searchParams } from "@/lib/search-params";
 import { useToday } from "@/lib/today";
 import { productionPlanQuery } from "@/rpc/production-plan";
 
 /**
- * The Production Plan (OrderlineBOX PCKe026, Planning > Production Planning): every job due
- * by a date with its order line, route and board. "Board in stock" and "Board short" are the
- * material availability view: the jobs that can run now, and those waiting for board. Customer
- * and Sales order narrow it to one account or one order (its `custcode` and `FindOrder`).
+ * The Production Plan (OrderlineBOX PCKe026, Planning > Production Planning): every job due by a
+ * date. "Board in stock" and "Board short" are its material availability view.
  */
 
 const boardFilters = ["in_stock", "short"] as const;
@@ -50,7 +49,6 @@ const planSearch = searchParams({
   board: literal(boardFilters),
   /** Only this customer's jobs; an account code that is all digits arrives as a number. */
   customer: code,
-  /** Only the jobs made for this sales order. */
   order: number,
   /** Only jobs whose current machine is this one ("outwork": at a supplier); may be all digits. */
   machine: code,
@@ -121,7 +119,6 @@ const columns: ReadonlyArray<ReportColumn<Row>> = [
         "—"
       ),
   },
-  // The board column's flag says it too.
   {
     header: "Board in",
     priority: 2,
@@ -192,11 +189,13 @@ function ProductionPlanPage() {
   const orderNo = search.order === undefined ? undefined : positive(String(search.order));
   const atom = productionPlanQuery({
     dueTo: to,
-    ...(search.from ? { dueFrom: search.from as IsoDate } : {}),
-    ...(customerCode ? { customerCode } : {}),
-    ...(orderNo ? { orderNo } : {}),
-    ...(search.board ? { board: search.board } : {}),
-    ...(search.machine ? { currentMachineCode: search.machine } : {}),
+    ...given({
+      dueFrom: (search.from || undefined) as IsoDate | undefined,
+      customerCode: customerCode || undefined,
+      orderNo: orderNo || undefined,
+      board: search.board,
+      currentMachineCode: search.machine || undefined,
+    }),
     ...followPayload(search),
   });
 
@@ -245,11 +244,7 @@ function ProductionPlanPage() {
             />
             <DateFilter label="Due by" value={to} onChange={(value) => setSearch({ to: value })} />
             <PeriodFilter from={search.from} to={to} onChange={setSearch} />
-            <ClientOnly
-              fallback={
-                <SelectFilter label="Customer" value={undefined} options={[]} onChange={() => {}} />
-              }
-            >
+            <ClientOnly fallback={<NoChoices label="Customer" />}>
               <CustomerFilter
                 value={search.customer}
                 onChange={(customer) => setSearch({ customer })}
@@ -273,16 +268,7 @@ function ProductionPlanPage() {
               allLabel="All jobs"
               onChange={(board) => setSearch({ board })}
             />
-            <ClientOnly
-              fallback={
-                <SelectFilter
-                  label="Current machine"
-                  value={undefined}
-                  options={[]}
-                  onChange={() => {}}
-                />
-              }
-            >
+            <ClientOnly fallback={<NoChoices label="Current machine" />}>
               <CurrentMachineFilter
                 value={search.machine}
                 onChange={(machine) => setSearch({ machine })}
@@ -309,6 +295,11 @@ function ProductionPlanPage() {
     </Page>
   );
 }
+
+/** A filter on the server, which has nothing to choose from yet. */
+const NoChoices = ({ label }: { readonly label: string }) => (
+  <SelectFilter label={label} value={undefined} options={[]} onChange={() => {}} />
+);
 
 function CurrentMachineFilter({
   value,

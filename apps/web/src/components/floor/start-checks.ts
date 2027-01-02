@@ -3,10 +3,8 @@ import { bookingWarning } from "@/components/production/booking-warning";
 import { formatDate } from "@/lib/format";
 
 /**
- * Why a job can't be started, or should not be yet, each in the operator's words with who
- * puts it right (Trello card 102: "Board not in, due 12/28/26. See purchasing."). `stops`
- * reasons keep the Start buttons away; the others warn, and the job can still be started (the
- * old system refused some of them: docs/departures.md, "Booking rules").
+ * Why a job can't or should not start yet, with who puts it right. `stops` keeps the Start buttons
+ * away; the others only warn (docs/departures.md, "Booking rules").
  */
 export interface StartProblem {
   readonly key: string;
@@ -18,6 +16,20 @@ export interface StartProblem {
   /** Its board is in and only has to be issued, which this person may do. */
   readonly issues: boolean;
 }
+
+interface Supply {
+  readonly state: string;
+  readonly dueOn: string | null;
+}
+
+const dueText = (supply: Pick<Supply, "dueOn"> | undefined) =>
+  supply?.dueOn ? `, due ${formatDate(supply.dueOn)}` : "";
+
+/** Where something bought for the job stands. */
+const supplyText = (what: string, supply: Supply) =>
+  supply.state === "to_order"
+    ? `${what} hasn't been ordered yet.`
+    : `${what} ${supply.state === "late" ? "is late" : "is on order"}${dueText(supply)}.`;
 
 /** The previous step, as an operator names it. */
 const placeName = (code: string | null | undefined) =>
@@ -47,26 +59,14 @@ export const startProblems = (
     );
   }
   if (job.kitJob) {
-    add(
-      "kit",
-      "Kits are put together by a crew, not timed here.",
-      "The office books them on the job's page.",
-      true,
-    );
+    const who = "The office books them on the job's page.";
+    add("kit", "Kits are put together by a crew, not timed here.", who, true);
   } else if (job.handWork) {
-    add(
-      "hand",
-      "Hand work is not timed here.",
-      "The office books the crew on the job's page.",
-      true,
-    );
+    const who = "The office books the crew on the job's page.";
+    add("hand", "Hand work is not timed here.", who, true);
   } else if (job.manualTime) {
-    add(
-      "manual",
-      "Time on this step is entered by hand, not timed.",
-      "The office books it on the job's page.",
-      true,
-    );
+    const who = "The office books it on the job's page.";
+    add("manual", "Time on this step is entered by hand, not timed.", who, true);
   }
   if (job.hold) {
     add("hold", `This job is on hold: ${job.hold.reason}.`, "See planning.", true);
@@ -85,7 +85,7 @@ export const startProblems = (
       state === "to_order"
         ? "The board for this job hasn't been ordered yet."
         : state === "ordered" || state === "late"
-          ? `The board for this job is not in yet${board?.dueOn ? `, due ${formatDate(board.dueOn)}` : ""}${state === "late" ? " (late)" : ""}.`
+          ? `The board for this job is not in yet${dueText(board)}${state === "late" ? " (late)" : ""}.`
           : "The board for this job has not been issued to it.";
     const waits = state === "to_order" || state === "ordered" || state === "late";
     const who = waits
@@ -116,28 +116,12 @@ export const startProblems = (
       false,
     );
   }
-  for (const [i, t] of (board?.tooling ?? []).entries()) {
-    const what = t.kind === "die" ? "die" : "print plates";
-    const due = t.dueOn ? `, due ${formatDate(t.dueOn)}` : "";
-    add(
-      `tool-${i}`,
-      t.state === "to_order"
-        ? `The ${what} for this job hasn't been ordered yet.`
-        : `The ${what} for this job ${t.state === "late" ? "is late" : "is on order"}${due}.`,
-      "See purchasing.",
-      false,
-    );
-  }
-  for (const [i, ink] of (board?.ink ?? []).entries()) {
-    const due = ink.dueOn ? `, due ${formatDate(ink.dueOn)}` : "";
-    add(
-      `ink-${i}`,
-      ink.state === "to_order"
-        ? `${ink.colour} ink hasn't been ordered yet.`
-        : `${ink.colour} ink ${ink.state === "late" ? "is late" : "is on order"}${due}.`,
-      "See purchasing.",
-      false,
-    );
-  }
+  board?.tooling.forEach((t, i) => {
+    const what = `The ${t.kind === "die" ? "die" : "print plates"} for this job`;
+    add(`tool-${i}`, supplyText(what, t), "See purchasing.", false);
+  });
+  board?.ink.forEach((ink, i) => {
+    add(`ink-${i}`, supplyText(`${ink.colour} ink`, ink), "See purchasing.", false);
+  });
   return problems;
 };

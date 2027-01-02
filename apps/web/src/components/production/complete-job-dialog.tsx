@@ -1,24 +1,23 @@
-import { useAtomSet } from "@effect/atom-react";
 import type { LeftoverDisposition, WorksOrder } from "@rl-one/domain";
-import * as Exit from "effect/Exit";
 import { TriangleAlertIcon } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
 import { DialogButtons, DialogHead } from "@/components/dialog-parts";
 import { Refusal } from "@/components/refusal";
-import { Dialog, DialogContent } from "@/components/ui/dialog";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
 import { formatInteger } from "@/lib/format";
 import { orderText } from "@/lib/order-ref";
+import { useSave } from "@/lib/use-save";
 import { completeWorksOrderAtom, productionKey } from "@/rpc/production";
+import { FormDialog, type JobDialogProps, JobLine } from "./job-dialog";
 import { shippedInFull } from "./job-rules";
 import { describeFailure } from "./status";
 
 /**
- * Why completing an outstanding job is probably a slip: the server then asks for a reason. A
- * job completed before its board is issued could take no board or stock after.
+ * Why completing a job is probably a slip: the server then asks for a reason. A job completed
+ * before its board is issued could take no board or stock after.
  */
 export const completionProblems = (job: WorksOrder): ReadonlyArray<string> =>
   job.status === "complete" || job.status === "cancelled"
@@ -29,23 +28,11 @@ export const completionProblems = (job: WorksOrder): ReadonlyArray<string> =>
       ];
 
 /** "Complete job", or on a complete job with stock left, "Close out". */
-export function CompleteJobDialog({
-  job,
-  open,
-  onOpenChange,
-}: {
-  readonly job: WorksOrder;
-  readonly open: boolean;
-  readonly onOpenChange: (open: boolean) => void;
-}) {
-  return (
-    <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="sm:max-w-[500px]">
-        {open && <CompleteJobForm job={job} onDone={() => onOpenChange(false)} />}
-      </DialogContent>
-    </Dialog>
-  );
-}
+export const CompleteJobDialog = ({ job, ...dialog }: JobDialogProps) => (
+  <FormDialog {...dialog} className="sm:max-w-[500px]">
+    {(close) => <CompleteJobForm job={job} onDone={close} />}
+  </FormDialog>
+);
 
 function CompleteJobForm({
   job,
@@ -54,13 +41,11 @@ function CompleteJobForm({
   readonly job: WorksOrder;
   readonly onDone: () => void;
 }) {
-  const complete = useAtomSet(completeWorksOrderAtom, { mode: "promiseExit" });
+  const complete = useSave(completeWorksOrderAtom, [productionKey], describeFailure);
   const [leftover, setLeftover] = useState<LeftoverDisposition>("waste");
   const [reason, setReason] = useState("");
   // Shipped in full says it all: the goods came from stock, so there is no slip to ask about.
   const problems = shippedInFull(job) ? [] : completionProblems(job);
-  const [busy, setBusy] = useState(false);
-  const [serverError, setServerError] = useState<string | null>(null);
   const hasLeftover = job.leftoverQty > 0;
   const owed = job.orderLineOutstandingQty;
   const alreadyComplete = job.status === "complete";
@@ -68,36 +53,27 @@ function CompleteJobForm({
 
   const onConfirm = async () => {
     if (problems.length > 0 && reason.trim() === "") {
-      setServerError("Say why the job is complete.");
+      complete.refuse("Say why the job is complete.");
       return;
     }
-    setBusy(true);
-    setServerError(null);
-    const exit = await complete({
-      payload: {
-        woNo: job.woNo,
-        ...(hasLeftover ? { leftover } : {}),
-        ...(problems.length > 0 ? { reason: reason.trim() } : {}),
-      },
-      reactivityKeys: [productionKey],
+    const completed = await complete.run({
+      woNo: job.woNo,
+      ...(hasLeftover ? { leftover } : {}),
+      ...(problems.length > 0 ? { reason: reason.trim() } : {}),
     });
-    setBusy(false);
-    if (Exit.isSuccess(exit)) {
-      toast.success(alreadyComplete ? `Job ${job.woNo} closed out` : `Job ${job.woNo} complete`, {
-        description: hasLeftover
-          ? `${formatInteger(job.leftoverQty)} ${leftover === "waste" ? "written off" : "put to stock"}`
-          : undefined,
-      });
-      onDone();
-    } else {
-      setServerError(describeFailure(exit));
-    }
+    if (!completed) return;
+    toast.success(alreadyComplete ? `Job ${job.woNo} closed out` : `Job ${job.woNo} complete`, {
+      description: hasLeftover
+        ? `${formatInteger(job.leftoverQty)} ${leftover === "waste" ? "written off" : "put to stock"}`
+        : undefined,
+    });
+    onDone();
   };
 
   return (
     <div className="grid gap-5">
       <DialogHead title={alreadyComplete ? "Close out job" : "Complete job"}>
-        Job {job.woNo} · {job.customerName ?? "Stock job"} · {job.partNo}
+        <JobLine job={job} />
       </DialogHead>
 
       <div className="grid gap-4 text-sm">
@@ -189,12 +165,12 @@ function CompleteJobForm({
         )}
       </div>
 
-      <Refusal message={serverError} />
+      <Refusal message={complete.error} />
 
       <DialogButtons
         onCancel={onDone}
         save={alreadyComplete ? "Close out" : "Complete job"}
-        busy={busy}
+        busy={complete.busy}
         onSave={onConfirm}
       />
     </div>

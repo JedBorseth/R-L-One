@@ -18,10 +18,7 @@ export const paperName = (stop: Pick<TripStop, "blind" | "despatchNo">) =>
 export const stopName = (stop: Pick<TripStop, "blind" | "customerName" | "deliverTo">) =>
   stop.blind ? stop.deliverTo.name : stop.customerName;
 
-/**
- * The goods as the paper with them names them: a blind packing slip has the description and not
- * our item number.
- */
+/** The goods as the paper names them: a blind packing slip has no item number of ours. */
 export const shownLines = (stop: Pick<TripStop, "blind" | "lines">): ReadonlyArray<StopLine> =>
   (stop.lines ?? []).map((line) =>
     stop.blind && line.description !== ""
@@ -50,8 +47,8 @@ const CUSTOMER_OUTCOMES: Record<SignedOutcome, string> = {
 };
 
 /**
- * The customer's copy: where it went, the goods and how it went, when and who signed. Never the
- * photo, the location, the note or who drove ("Emailing the proof of delivery").
+ * The customer's copy. Never the photo, the location, the note or who drove ("Emailing the proof of
+ * delivery").
  */
 export const customerCopyLines = (
   stop: Pick<TripStop, "blind" | "customerPos" | "deliverTo" | "lines">,

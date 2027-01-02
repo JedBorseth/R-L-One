@@ -3,7 +3,6 @@ import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import { CallOffRepo } from "./CallOffRepo.ts";
 
-/** Call-off schedules of order lines; requires a `SqlClient`. */
 export const CallOffHandlers = CallOffRpcs.toLayer(
   Effect.gen(function* () {
     const callOffs = yield* CallOffRepo;

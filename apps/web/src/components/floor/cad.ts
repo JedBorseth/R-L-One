@@ -1,21 +1,16 @@
 import type { Attachment } from "@rl-one/domain";
 import { formatDate } from "@/lib/format";
 
-/**
- * Which of a job's files are CAD drawings, and whether the item's CAD is the one for the item
- * version the job makes (Trello card 102: "if it doesn't match the job, tell the operator to
- * stop and ask, so an old CAD isn't followed").
- */
+/** Which files are CAD drawings, and whether the item's CAD is for the version the job makes. */
 
-const extension = (fileName: string) => fileName.split(".").pop()?.toUpperCase() ?? "";
+export const extension = (fileName: string) => fileName.split(".").pop()?.toUpperCase() ?? "";
 
 /** Extensions that are CAD drawings whatever they are called. */
 const CAD_EXTENSIONS = new Set(["DXF", "DWG", "ARD", "ACD", "CF2"]);
 
 /**
- * A CAD drawing: one marked as a CAD (Trello card 114), or, for a file not marked as a drawing,
- * a CAD file type or a file whose name or note says CAD (a PDF of the CAD, "ZZ100 CAD.pdf"), or
- * dieline. Artwork is not a CAD.
+ * Marked as a CAD or, for a file marked as nothing, a CAD file type or a name or note that says CAD
+ * or dieline.
  */
 export const isCad = (
   file: Pick<Attachment, "fileName" | "note"> & Partial<Pick<Attachment, "drawing">>,
@@ -45,12 +40,8 @@ export const cadMismatch = (
       : `It says revision ${revision}, but this job makes version ${item.versionNo} of the item.`;
   }
   if (item.versionCreatedAt !== null && file.uploadedAt < item.versionCreatedAt) {
-    return `It was added ${formatDate(file.uploadedAt)}, before version ${
-      item.versionNo ?? ""
-    } of the item was made (${formatDate(item.versionCreatedAt)}).`.replace(
-      "version  ",
-      "version ",
-    );
+    const version = item.versionNo === null ? "version" : `version ${item.versionNo}`;
+    return `It was added ${formatDate(file.uploadedAt)}, before ${version} of the item was made (${formatDate(item.versionCreatedAt)}).`;
   }
   return null;
 };

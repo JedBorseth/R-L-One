@@ -2,45 +2,33 @@ import { useAtomValue } from "@effect/atom-react";
 import type { IsoDate } from "@rl-one/domain";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
 import { ChevronLeftIcon, ChevronRightIcon } from "lucide-react";
-import { useMemo, useState } from "react";
+import { type ComponentProps, useMemo, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { describeCause } from "@/lib/errors";
+import { monthKey } from "@/lib/format";
 import { cn } from "@/lib/utils";
 import { productionKey } from "@/rpc/production";
 import { calendarKey, machinesKey } from "@/rpc/setup";
 import { RlOneClient } from "@/rpc-client";
+import { jobsText } from "./job-queue";
 import { lastKnown } from "./live";
 import { Alert, FloorDialog } from "./touch";
 
 const WEEKDAYS = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
 
-const monthName = new Intl.DateTimeFormat("en-CA", {
-  month: "long",
-  year: "numeric",
-  timeZone: "UTC",
-});
+const utc = (format: Intl.DateTimeFormatOptions) =>
+  new Intl.DateTimeFormat("en-CA", { ...format, timeZone: "UTC" });
+const monthName = utc({ month: "long", year: "numeric" });
+const weekdayName = utc({ weekday: "long", month: "long", day: "numeric" });
 
-const weekdayName = new Intl.DateTimeFormat("en-CA", {
-  weekday: "long",
-  month: "long",
-  day: "numeric",
-  timeZone: "UTC",
-});
-
-const iso = (date: Date) => date.toISOString().slice(0, 10) as IsoDate;
-
-/** The first of the month `offset` months from `today`'s. */
-const monthStart = (today: string, offset: number) => {
-  const date = new Date(`${today.slice(0, 7)}-01T00:00:00Z`);
-  date.setUTCMonth(date.getUTCMonth() + offset);
-  return date;
-};
+const MonthButton = (props: ComponentProps<typeof Button>) => (
+  <Button variant="outline" className="size-14 rounded-xl" {...props} />
+);
 
 /**
- * A month of the machine's calendar, for the day of the week of a date and which days the
- * plant is closed: those are greyed out. Working days say how many jobs are planned on the
- * line, for the two weeks the tablet lists.
+ * A month with the days the plant is closed greyed out, and how many jobs are planned on the line
+ * in the two weeks the tablet lists.
  */
 export function FloorCalendar({
   machineCode,
@@ -56,12 +44,13 @@ export function FloorCalendar({
   readonly onClose: () => void;
 }) {
   const [offset, setOffset] = useState(0);
-  const first = monthStart(today, offset);
-  const last = new Date(first);
-  last.setUTCMonth(last.getUTCMonth() + 1);
-  last.setUTCDate(0);
-  const from = iso(first);
-  const to = iso(last);
+  const month = monthKey(today, offset);
+  const first = new Date(`${month}-01T00:00:00Z`);
+  const length = new Date(
+    Date.UTC(first.getUTCFullYear(), first.getUTCMonth() + 1, 0),
+  ).getUTCDate();
+  const from = `${month}-01` as IsoDate;
+  const to = `${month}-${length}` as IsoDate;
   const atom = useMemo(
     () =>
       RlOneClient.query(
@@ -82,10 +71,7 @@ export function FloorCalendar({
   const lead = (first.getUTCDay() + 6) % 7;
   const cells: Array<string | null> = [
     ...Array.from({ length: lead }, () => null),
-    ...Array.from(
-      { length: last.getUTCDate() },
-      (_, i) => `${from.slice(0, 8)}${String(i + 1).padStart(2, "0")}`,
-    ),
+    ...Array.from({ length }, (_, i) => `${month}-${String(i + 1).padStart(2, "0")}`),
   ];
 
   return (
@@ -96,25 +82,15 @@ export function FloorCalendar({
       className="sm:max-w-3xl"
     >
       <div className="flex items-center justify-between gap-3">
-        <Button
-          variant="outline"
-          className="size-14 rounded-xl"
-          aria-label="Previous month"
-          onClick={() => setOffset((o) => o - 1)}
-        >
+        <MonthButton aria-label="Previous month" onClick={() => setOffset((o) => o - 1)}>
           <ChevronLeftIcon className="size-7" />
-        </Button>
+        </MonthButton>
         <h3 className="text-2xl font-semibold" aria-live="polite">
           {monthName.format(first)}
         </h3>
-        <Button
-          variant="outline"
-          className="size-14 rounded-xl"
-          aria-label="Next month"
-          onClick={() => setOffset((o) => o + 1)}
-        >
+        <MonthButton aria-label="Next month" onClick={() => setOffset((o) => o + 1)}>
           <ChevronRightIcon className="size-7" />
-        </Button>
+        </MonthButton>
       </div>
       {AsyncResult.isFailure(result) && days === null ? (
         <Alert>Couldn't load the calendar. {describeCause(result.cause)}</Alert>
@@ -151,7 +127,7 @@ export function FloorCalendar({
                 >
                   <span className="text-xl font-semibold tabular">{Number(day.slice(8))}</span>
                   <span className="text-sm leading-tight">
-                    {closed ? "Closed" : jobs > 0 ? `${jobs} ${jobs === 1 ? "job" : "jobs"}` : ""}
+                    {closed ? "Closed" : jobs > 0 ? jobsText(jobs) : ""}
                   </span>
                 </li>
               );

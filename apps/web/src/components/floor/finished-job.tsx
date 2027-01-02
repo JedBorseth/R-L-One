@@ -1,13 +1,11 @@
 import { useAtomValue } from "@effect/atom-react";
 import type { JobSheet } from "@rl-one/domain";
-import { ArrowLeftIcon } from "lucide-react";
-import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 import { jobSheetQuery } from "@/rpc/production";
 import { FloorJobActions } from "./job-actions";
 import { PrintTagButton, type TagStep } from "./job-print";
 import { lastKnown } from "./live";
-import { card } from "./touch";
+import { AllJobsButton, card } from "./touch";
 
 /** The last step of the job finished on these machines: what its production tags are for. */
 export const finishedStep = (
@@ -30,10 +28,7 @@ export const finishedStep = (
   };
 };
 
-/**
- * A job with nothing to run on this machine: print the tags for the pallets it made, book its
- * stock and print its labels.
- */
+/** A job with nothing to run here: its pallets' tags, its stock and its labels. */
 export function FinishedJob({
   woNo,
   reason,
@@ -58,14 +53,7 @@ export function FinishedJob({
       className="space-y-4"
     >
       <header className={cn(card, "flex items-start gap-4 p-5")}>
-        <Button
-          variant="outline"
-          className="size-16 shrink-0 rounded-xl"
-          aria-label="All jobs"
-          onClick={onBack}
-        >
-          <ArrowLeftIcon className="size-7" />
-        </Button>
+        <AllJobsButton onClick={onBack} />
         <div className="min-w-0 flex-1">
           <h2 className="text-3xl font-semibold tracking-[-0.02em]">
             Job <span className="font-mono">{woNo}</span>

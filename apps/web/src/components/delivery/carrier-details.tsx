@@ -4,11 +4,9 @@ import { Labelled } from "@/components/field-box";
 import { useFieldContext } from "@/components/form";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
+import { numberTyped } from "@/lib/number-typed";
 
-/**
- * What a carrier's BOL asks for beside the delivery terms (docs/transport.md, "Carrier BOLs"):
- * its PRO number, who it bills, the freight class and the declared value. All optional.
- */
+/** What a carrier's BOL asks for beside the delivery terms (docs/transport.md, "Carrier BOLs"). */
 export interface CarrierDraft {
   readonly proNumber: string;
   readonly freightBillTo: string;
@@ -49,20 +47,6 @@ export const carrierDetailsOf = (d: CarrierDraft) => ({
   declaredValue: d.declaredValue ?? null,
 });
 
-/**
- * Only what was changed: staff without `contacts.view` see "Bill freight to" with its phone
- * numbers and emails hidden, which must not be saved back over them.
- */
-export const carrierChanges = (draft: CarrierDraft, saved: CarrierDetails) => {
-  const next = carrierDetailsOf(draft);
-  return {
-    ...(next.proNumber === saved.proNumber ? {} : { proNumber: next.proNumber }),
-    ...(next.freightBillTo === saved.freightBillTo ? {} : { freightBillTo: next.freightBillTo }),
-    ...(next.freightClass === saved.freightClass ? {} : { freightClass: next.freightClass }),
-    ...(next.declaredValue === saved.declaredValue ? {} : { declaredValue: next.declaredValue }),
-  };
-};
-
 /** What was typed of a new BOL's carrier details; the server fills in the usual ones for the rest. */
 export const typedCarrierDetails = (typed: Partial<CarrierDraft>) => {
   const all = carrierDetailsOf({ ...NO_CARRIER_DETAILS, ...typed });
@@ -85,30 +69,25 @@ export function CarrierDetailsField({
   const value: CarrierDraft = { ...NO_CARRIER_DETAILS, ...usual, ...typed };
   const set = (change: Partial<CarrierDraft>) => field.handleChange({ ...typed, ...change });
   const id = (name: string) => `${field.name}-${name}`;
+  const box = (key: "proNumber" | "freightClass", name: string, label: string) => (
+    <Labelled id={id(name)} label={label}>
+      <Input
+        id={id(name)}
+        maxLength={50}
+        autoComplete="off"
+        value={value[key]}
+        onChange={(e) => set({ [key]: e.target.value })}
+      />
+    </Labelled>
+  );
   return (
     <fieldset className="grid gap-3 rounded-lg border px-3.5 py-3">
       <legend className="text-muted-foreground px-1 text-xs">
         For the carrier's BOL (optional)
       </legend>
       <div className="grid gap-3 sm:grid-cols-3">
-        <Labelled id={id("pro")} label="PRO number">
-          <Input
-            id={id("pro")}
-            maxLength={50}
-            autoComplete="off"
-            value={value.proNumber}
-            onChange={(e) => set({ proNumber: e.target.value })}
-          />
-        </Labelled>
-        <Labelled id={id("class")} label="Freight class">
-          <Input
-            id={id("class")}
-            maxLength={50}
-            autoComplete="off"
-            value={value.freightClass}
-            onChange={(e) => set({ freightClass: e.target.value })}
-          />
-        </Labelled>
+        {box("proNumber", "pro", "PRO number")}
+        {box("freightClass", "class", "Freight class")}
         <Labelled id={id("value")} label="Declared value ($)">
           <Input
             id={id("value")}
@@ -118,9 +97,7 @@ export function CarrierDetailsField({
             min={0}
             step="any"
             value={value.declaredValue ?? ""}
-            onChange={(e) =>
-              set({ declaredValue: e.target.value === "" ? undefined : e.target.valueAsNumber })
-            }
+            onChange={numberTyped((declaredValue) => set({ declaredValue }))}
           />
         </Labelled>
       </div>

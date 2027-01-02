@@ -3,7 +3,7 @@ import { formatDate } from "@/lib/format";
 
 /**
  * "Corrected by ZZ Office on 01/02/27". A correction counts on the day of the booking it puts
- * right, so the day it was made is only said here; left out when it was that same day.
+ * right, so the day it was made is only said here, unless it was that same day.
  */
 export const correctedText = (
   b: Pick<ProductionBooking, "correctedBy" | "bookedAt" | "createdAt">,
@@ -13,8 +13,8 @@ export const correctedText = (
 };
 
 /**
- * Who ran it, and whoever worked it with them, though the hours are the operator's. A correction
- * has no operator of its own: it says who made it.
+ * The hours are the operator's alone. A correction has no operator of its own: it says who made
+ * it.
  */
 export const bookedBy = (
   b: Pick<

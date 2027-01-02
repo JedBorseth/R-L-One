@@ -8,11 +8,7 @@ import { SpecDeletionRepo } from "./SpecDeletionRepo.ts";
 import { SpecRecostRepo } from "./SpecRecostRepo.ts";
 import { SupplierPriceChangeRepo } from "./SupplierPriceChangeRepo.ts";
 
-/**
- * Spec recosts and supplier price changes (docs/departures.md, "Bulk price changes
- * and recosts"). Every RPC here needs `costs.view` or an edit permission, so nothing is
- * redacted.
- */
+/** Every RPC here needs `costs.view` or an edit permission, so nothing is redacted. */
 export const PriceChangeHandlers = PriceChangeRpcs.toLayer(
   Effect.gen(function* () {
     const recosts = yield* SpecRecostRepo;
@@ -42,7 +38,6 @@ export const PriceChangeHandlers = PriceChangeRpcs.toLayer(
   ),
 );
 
-/** Deleting specs for good (OrderlineBOX PCKs004). */
 export const SpecDeletionHandlers = SpecDeletionRpcs.toLayer(
   Effect.gen(function* () {
     const deletions = yield* SpecDeletionRepo;

@@ -11,8 +11,8 @@ import { useAccess } from "@/lib/access";
 import { jobSheetQuery } from "@/rpc/production";
 
 /**
- * What the item and its job sheet say two ways, with the way to where it is put right. Beside
- * the sheet to be printed it also says that the job has no steps. Nothing when all is well.
+ * With the way to where each is put right. Beside the sheet to be printed it also says that the
+ * job has no steps.
  */
 export function SheetGapsNotice({
   sheet,
@@ -71,7 +71,6 @@ export function SheetGapsNotice({
   );
 }
 
-/** The same on the job's page. */
 export function JobSheetGaps({ woNo }: { readonly woNo: number }) {
   const result = useAtomValue(jobSheetQuery(woNo));
   return AsyncResult.isSuccess(result) ? <SheetGapsNotice sheet={result.value} /> : null;

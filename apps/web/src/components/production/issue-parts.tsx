@@ -9,9 +9,8 @@ import { formatInteger, formatNumber } from "@/lib/format";
 import { cn } from "@/lib/utils";
 
 /**
- * What issuing board to a job asks for, wherever it is done: "Issue material" on the job, and
- * processing a board decision (docs/departures.md, "Stock board is issued with an overage" and
- * "Board is tracked by the sheet, by PO").
+ * Issuing board to a job, from the job or a board decision (docs/departures.md, "Stock board is
+ * issued with an overage" and "Board is tracked by the sheet, by PO").
  */
 
 /** The overage typed, percent to two places; null when it is not 0 to 10. */
@@ -21,7 +20,6 @@ export const parseOverage = (text: string): number | null => {
   return value >= 0 && value <= MAX_BOARD_OVERAGE_PCT ? Math.round(value * 100) / 100 : null;
 };
 
-/** The extra sheets: none, the company's standard, the most there may be, or a percent typed. */
 export function OverageField({
   standardPct,
   text,
@@ -31,15 +29,11 @@ export function OverageField({
   fromStock = false,
   onChange,
 }: {
-  /** The company's standard, percent. */
   readonly standardPct: number;
-  /** What is typed. */
   readonly text: string;
   /** The last percent typed that is one. */
   readonly overagePct: number;
-  /** Sheets the job needs, without the extra. */
   readonly needed: number;
-  /** With it. */
   readonly required: number;
   /** They are only the job's stock sheets: the rest is its own board, ordered with no extra. */
   readonly fromStock?: boolean;
@@ -107,7 +101,6 @@ export interface PoSheets {
   /** The PO on the load tag; null = PO unknown. */
   readonly poRef: string | null;
   readonly sheets: number;
-  /** Of those, held for the job. */
   readonly held: number;
 }
 
@@ -130,8 +123,8 @@ export const sheetsByPo = (
 };
 
 /**
- * The POs `quantity` sheets come from, as the server takes them: with no PO chosen, those held
- * for the job, then the oldest PO first.
+ * The POs `quantity` sheets come from, as the server takes them: with no PO chosen, those held for
+ * the job, then the oldest first.
  */
 export const takenFrom = (
   pos: ReadonlyArray<PoSheets>,

@@ -14,9 +14,8 @@ import { useSortedRows } from "@/components/data-table/sort-heading";
 import { JobLink, OrderLink, PurchaseOrderLink } from "@/components/links";
 import { fillColumn, OneLine } from "@/components/one-line";
 import type { DatedLine } from "@/components/orders/new-date";
-import { MovedLines } from "@/components/production/moved-lines";
+import { MovedLines, ShowAll } from "@/components/production/moved-lines";
 import { RushTag } from "@/components/rush";
-import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import {
   Table,
@@ -29,7 +28,6 @@ import {
 import { useAccess } from "@/lib/access";
 import { formatDate, formatInteger, todayIso } from "@/lib/format";
 import { openedLater } from "@/lib/preloadable";
-import { cn } from "@/lib/utils";
 import { queryIf } from "@/rpc/allowed";
 import { jobsAtRiskQuery } from "@/rpc/production";
 
@@ -37,15 +35,8 @@ const NewDateDialog = openedLater(() =>
   import("@/components/orders/new-date-dialog").then((m) => m.NewDateDialog),
 );
 
-/** The customer takes the room the other columns leave: the panel is half a laptop's screen. */
-const customerWidth = "max-w-40 min-w-16";
-
-/** How many rows a list shows before "Show all". */
 const SHOWN = 5;
 
-const days = (n: number) => `${formatInteger(n)} day${n === 1 ? "" : "s"}`;
-
-/** A late job, or a late order line nobody is making, as both lists show it. */
 interface RiskRow {
   readonly key: string;
   readonly link: ReactNode;
@@ -130,7 +121,6 @@ const lineRow = (line: BriefLateLine): RiskRow => ({
   daysLate: line.daysLate,
 });
 
-/** Jobs and lines in one list, latest first, and how many there are of both. */
 const listOf = (
   jobs: { readonly count: number },
   jobRows: ReadonlyArray<RiskRow>,
@@ -141,12 +131,10 @@ const listOf = (
 });
 
 /**
- * Jobs that will be late as planned, while there is time to do something, and those that already
- * are, each with the order lines nobody is making (bought, or made and not shipped), then every
- * job planned to run before its board or outside work is in, then every
- * order line due later than promised, made here or not: the operations brief's own lists
- * (`jobsAtRisk`), so the screen and Claude agree.
- * `quiet` shows nothing while there are none (Planning).
+ * Jobs that will be late as planned, or are; jobs planned to run before their board or outside
+ * work is in; and order lines due later than promised: the operations brief's own lists
+ * (`jobsAtRisk`), so the screen and Claude agree. `quiet` shows nothing while there are none
+ * (Planning).
  */
 export function AtRiskPanel({
   today = todayIso(),
@@ -194,16 +182,7 @@ export function AtRiskPanel({
       jobRow(job, arrivalWhere(job), job.expectedOn, job.daysLate),
     ),
   };
-  if (
-    quiet &&
-    (willBeLate?.count ?? 0) +
-      (overdue?.count ?? 0) +
-      (arrivesLate?.count ?? 0) +
-      (moved?.count ?? 0) ===
-      0
-  ) {
-    return null;
-  }
+  if (quiet && [willBeLate, overdue, arrivesLate, moved].every((list) => !list?.count)) return null;
   return (
     <Panel
       title="At risk"
@@ -253,7 +232,6 @@ function RiskList({
   readonly title: string;
   readonly empty: string;
   readonly list: { readonly count: number; readonly rows: ReadonlyArray<RiskRow> };
-  /** What the column that says where the job or order is holds. */
   readonly heading: string;
 }) {
   const [all, setAll] = useState(false);
@@ -292,7 +270,7 @@ function RiskList({
                 <TableCell className="pl-0">{row.link}</TableCell>
                 <TableCell>
                   <span className="flex items-center gap-1.5">
-                    <OneLine fill className={cn(customerWidth, "flex-1")}>
+                    <OneLine fill className="max-w-40 min-w-16 flex-1">
                       {row.customerName}
                     </OneLine>
                     <RushTag rush={row.rush} />
@@ -323,7 +301,7 @@ function RiskList({
                   {row.where}
                 </TableCell>
                 <TableCell className="text-critical-ink pr-0 text-right tabular">
-                  {days(row.daysLate)}
+                  {formatInteger(row.daysLate)} day{row.daysLate === 1 ? "" : "s"}
                 </TableCell>
               </TableRow>
             ))}
@@ -331,20 +309,7 @@ function RiskList({
         </Table>
       )}
       <NewDateDialog line={dating} onClose={() => setDating(null)} />
-      {list.rows.length > SHOWN && (
-        <Button
-          variant="ghost"
-          size="sm"
-          className="text-muted-foreground -ml-2 h-7 px-2"
-          onClick={() => setAll(!all)}
-        >
-          {all
-            ? "Show fewer"
-            : list.count > list.rows.length
-              ? `Show the first ${list.rows.length}`
-              : `Show all ${list.count}`}
-        </Button>
-      )}
+      <ShowAll list={list} shown={SHOWN} all={all} onAll={setAll} />
     </section>
   );
 }

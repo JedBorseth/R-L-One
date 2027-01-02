@@ -19,87 +19,64 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { formatDate } from "@/lib/format";
 import { cn } from "@/lib/utils";
 import { attachmentsQuery } from "@/rpc/attachments";
-import { cadMismatch, isCad } from "./cad";
+import { cadMismatch, extension, isCad } from "./cad";
 import { lastKnown } from "./live";
 import { card, pressCard } from "./touch";
 import { ZoomPane } from "./zoom";
 
-const extension = (fileName: string) => fileName.split(".").pop()?.toUpperCase() ?? "";
-
 /** Where a file hangs: the item, the job, the die or the plate set. */
-type Source = "item" | "job" | "die" | "plate";
-const SOURCE_LABEL: Record<Source, string> = {
+const SOURCE_LABEL = {
   item: "Item file",
   job: "Job file",
   die: "Die file",
   plate: "Plate file",
-};
+} as const;
+
+interface JobFile {
+  readonly file: Attachment;
+  readonly source: keyof typeof SOURCE_LABEL;
+}
 
 /**
- * The CAD and other drawings for the job (Trello card 102): the files on its item, on the job,
- * and on its die and plate set. A CAD is said loud at the top: it is followed above all else.
- * An item CAD older than the item version the job makes, or naming another revision, tells the
- * operator to stop and ask, so an old CAD isn't followed. A PDF or a picture opens over the
- * whole screen; other files (DXF, ArtiosCAD) can't be shown on a tablet, so they only download.
- * Nothing shows while there is no file.
+ * The CAD is followed above all else, so it comes first, and one that is older than the item
+ * version the job makes, or names another revision, tells the operator to stop and ask.
  */
 export function JobFiles({
   woNo,
   specNo,
-  versionNo = null,
-  versionCreatedAt = null,
-  dieToolingId = null,
-  plateToolingId = null,
+  versionNo,
+  versionCreatedAt,
+  dieToolingId,
+  plateToolingId,
 }: {
   readonly woNo: number;
   readonly specNo: string | null;
-  readonly versionNo?: number | null;
-  readonly versionCreatedAt?: Date | null;
-  readonly dieToolingId?: number | null;
-  readonly plateToolingId?: number | null;
+  readonly versionNo: number | null;
+  readonly versionCreatedAt: Date | null;
+  readonly dieToolingId: number | null;
+  readonly plateToolingId: number | null;
 }) {
-  const specAtom = useMemo(
-    () => (specNo === null ? null : attachmentsQuery("spec", specNo)),
-    [specNo],
-  );
-  const jobAtom = useMemo(() => attachmentsQuery("job", String(woNo)), [woNo]);
-  const dieAtom = useMemo(
-    () => (dieToolingId === null ? null : attachmentsQuery("tooling", String(dieToolingId))),
-    [dieToolingId],
-  );
-  const plateAtom = useMemo(
-    () => (plateToolingId === null ? null : attachmentsQuery("tooling", String(plateToolingId))),
-    [plateToolingId],
-  );
-  const specFiles = useFiles(specAtom);
-  const jobFiles = useFiles(jobAtom);
-  const dieFiles = useFiles(dieAtom);
-  const plateFiles = useFiles(plateAtom);
+  const specFiles = useFiles("spec", specNo);
+  const jobFiles = useFiles("job", woNo);
+  const dieFiles = useFiles("tooling", dieToolingId);
+  const plateFiles = useFiles("tooling", plateToolingId);
   const [viewing, setViewing] = useState<Attachment | null>(null);
-  if (
-    specFiles === undefined ||
-    jobFiles === undefined ||
-    dieFiles === undefined ||
-    plateFiles === undefined
-  ) {
+  if (!specFiles || !jobFiles || !dieFiles || !plateFiles) {
     return <Skeleton className="h-28 rounded-2xl" />;
   }
-  const tagged = (files: ReadonlyArray<Attachment>, source: Source) =>
+  const tagged = (files: ReadonlyArray<Attachment>, source: JobFile["source"]) =>
     files.map((file) => ({ file, source }));
-  // CADs first, then drawings the browser shows, then the rest.
-  // The approved CAD first, old revisions last.
+  // The approved CAD first, then the other CADs, drawings the browser shows, the rest, and old
+  // revisions last.
   const rank = (file: Attachment) =>
     file.drawingStatus === "old"
       ? -1
-      : (file.drawingStatus === "current" && isCad(file) ? 4 : 0) +
-        (isCad(file) ? 2 : 0) +
+      : (isCad(file) ? (file.drawingStatus === "current" ? 6 : 2) : 0) +
         (attachmentPreview(file.contentType) !== null ? 1 : 0);
-  const files = [
-    // An item's original quote files are for the office, not the machine (Trello card 115).
-    ...tagged(
-      specFiles.filter((f) => !f.originalQuote),
-      "item",
-    ),
+  // An item's original quote files are for the office, not the machine (Trello card 115).
+  const itemFiles = specFiles.filter((f) => !f.originalQuote);
+  const files: ReadonlyArray<JobFile> = [
+    ...tagged(itemFiles, "item"),
     // A photo of a problem shows under the problem: it is nothing to run the job from.
     ...tagged(
       jobFiles.filter((f) => !f.problemPhoto),
@@ -119,10 +96,10 @@ export function JobFiles({
     .filter((f) => f.source === "item" && f.file.drawingStatus !== "current")
     .map((f) => ({ ...f, why: cadMismatch(f.file, item) }))
     .filter((f) => f.why !== null);
+  const stop = mismatched.length > 0;
   // The banner opens the current, approved CAD: the die's first, then the item's.
-  const approved = [...cads]
-    .filter((f) => f.file.drawingStatus === "current")
-    .sort((a, b) => (a.source === "die" ? 0 : 1) - (b.source === "die" ? 0 : 1))[0];
+  const current = cads.filter((f) => f.file.drawingStatus === "current");
+  const approved = current.find((f) => f.source === "die") ?? current[0];
   const openable = approved ?? cads.find((f) => attachmentPreview(f.file.contentType) !== null);
   return (
     <section aria-label="CAD and drawings" className={cn(card, "space-y-4 p-5")}>
@@ -132,12 +109,10 @@ export function JobFiles({
           data-testid="cad-banner"
           className={cn(
             "flex flex-wrap items-center gap-4 rounded-xl p-4",
-            mismatched.length > 0
-              ? "bg-critical-soft text-critical-ink"
-              : "bg-info-soft text-info-ink",
+            stop ? "bg-critical-soft text-critical-ink" : "bg-info-soft text-info-ink",
           )}
         >
-          {mismatched.length > 0 ? (
+          {stop ? (
             <OctagonAlertIcon className="size-9 shrink-0" />
           ) : (
             <RulerIcon className="size-9 shrink-0" />
@@ -146,7 +121,7 @@ export function JobFiles({
             <p className="text-2xl font-semibold">
               This job has a CAD. Follow the CAD above all else.
             </p>
-            {mismatched.length > 0 ? (
+            {stop ? (
               mismatched.map((f) => (
                 <p key={f.file.id} className="text-lg font-medium">
                   Stop and ask the office before you run: {f.file.fileName} may be an old CAD.{" "}
@@ -157,8 +132,8 @@ export function JobFiles({
               <p className="text-lg" data-testid="cad-banner-approved">
                 Approved {drawingLabel(approved.file)}: {approved.file.fileName} (
                 {SOURCE_LABEL[approved.source].toLowerCase()}
-                {approved.file.approvedBy ? `, approved by ${approved.file.approvedBy}` : ""}
-                {approved.file.approvedAt ? ` ${formatDate(approved.file.approvedAt)}` : ""})
+                {approved.file.approvedBy && `, approved by ${approved.file.approvedBy}`}
+                {approved.file.approvedAt && ` ${formatDate(approved.file.approvedAt)}`})
                 {itemNo !== null && ` · Item ${itemNo}`}
               </p>
             ) : (
@@ -193,77 +168,11 @@ export function JobFiles({
       <div>
         <h3 className="mb-3 text-xl font-semibold">CAD and drawings</h3>
         <ul className="grid gap-2 sm:grid-cols-2">
-          {files.map(({ file, source }) => {
-            const preview = attachmentPreview(file.contentType);
-            const old = file.drawingStatus === "old";
-            const cad = isCad(file) && !old;
-            const Icon =
-              preview === "image" ? FileImageIcon : preview === "pdf" ? FileTextIcon : FileIcon;
-            const detail = [
-              old
-                ? `Old revision, don't use · ${SOURCE_LABEL[source].toLowerCase()}`
-                : cad
-                  ? `${drawingLabel(file) ?? "CAD"} · ${SOURCE_LABEL[source].toLowerCase()}`
-                  : SOURCE_LABEL[source],
-              file.note,
-              `added ${formatDate(file.uploadedAt)}`,
-            ]
-              .filter(Boolean)
-              .join(" · ");
-            return (
-              <li key={file.id}>
-                {preview !== null ? (
-                  <button
-                    type="button"
-                    onClick={() => setViewing(file)}
-                    className={cn(
-                      pressCard,
-                      "bg-info-soft flex w-full items-center gap-3 p-4",
-                      cad && "ring-info-ink ring-2",
-                    )}
-                  >
-                    <Icon className="text-info-ink size-8 shrink-0" />
-                    <span className="min-w-0 flex-1">
-                      <span
-                        className={cn(
-                          "block truncate text-lg font-semibold",
-                          old && "text-muted-foreground line-through",
-                        )}
-                      >
-                        {file.fileName}
-                      </span>
-                      <span className="text-muted-foreground block truncate text-base">
-                        {detail} · press to open
-                      </span>
-                    </span>
-                  </button>
-                ) : (
-                  <a
-                    href={attachmentUrl(file.id, { download: true })}
-                    download={file.fileName}
-                    className={cn(pressCard, "flex w-full items-center gap-3 p-4")}
-                  >
-                    <Icon className="text-muted-foreground size-8 shrink-0" />
-                    <span className="min-w-0 flex-1">
-                      <span
-                        className={cn(
-                          "block truncate text-lg font-semibold",
-                          old && "text-muted-foreground line-through",
-                        )}
-                      >
-                        {file.fileName}
-                      </span>
-                      <span className="text-muted-foreground block text-base">
-                        {detail}. {extension(file.fileName)} can't be shown here: download, or open
-                        on a PC
-                      </span>
-                    </span>
-                    <DownloadIcon className="text-muted-foreground size-6 shrink-0" />
-                  </a>
-                )}
-              </li>
-            );
-          })}
+          {files.map((f) => (
+            <li key={f.file.id}>
+              <FileButton {...f} onView={() => setViewing(f.file)} />
+            </li>
+          ))}
         </ul>
       </div>
       {viewing && <FileScreen file={viewing} onClose={() => setViewing(null)} />}
@@ -271,17 +180,83 @@ export function JobFiles({
   );
 }
 
-/** A record's files, `[]` for none, `undefined` until they first arrive. */
-const useFiles = (atom: ReturnType<typeof attachmentsQuery> | null) => {
-  const result = useAtomValue(atom ?? noFiles);
-  if (atom === null) return [];
-  const known = lastKnown(result);
-  if (known) return known.value;
-  // A file list that won't load leaves the rest of the job to read.
-  return AsyncResult.isFailure(result) ? [] : undefined;
-};
+/** A file to open, or to download where the tablet can't show it. */
+function FileButton({ file, source, onView }: JobFile & { readonly onView: () => void }) {
+  const preview = attachmentPreview(file.contentType);
+  const old = file.drawingStatus === "old";
+  const cad = isCad(file) && !old;
+  const Icon = preview === "image" ? FileImageIcon : preview === "pdf" ? FileTextIcon : FileIcon;
+  const from = SOURCE_LABEL[source].toLowerCase();
+  const detail = [
+    old
+      ? `Old revision, don't use · ${from}`
+      : cad
+        ? `${drawingLabel(file) ?? "CAD"} · ${from}`
+        : SOURCE_LABEL[source],
+    file.note,
+    `added ${formatDate(file.uploadedAt)}`,
+  ]
+    .filter(Boolean)
+    .join(" · ");
+  const what = (
+    <>
+      <Icon
+        className={cn("size-8 shrink-0", preview ? "text-info-ink" : "text-muted-foreground")}
+      />
+      <span className="min-w-0 flex-1">
+        <span
+          className={cn(
+            "block truncate text-lg font-semibold",
+            old && "text-muted-foreground line-through",
+          )}
+        >
+          {file.fileName}
+        </span>
+        <span className={cn("text-muted-foreground block text-base", preview && "truncate")}>
+          {preview
+            ? `${detail} · press to open`
+            : `${detail}. ${extension(file.fileName)} can't be shown here: download, or open on a PC`}
+        </span>
+      </span>
+    </>
+  );
+  return preview ? (
+    <button
+      type="button"
+      onClick={onView}
+      className={cn(
+        pressCard,
+        "bg-info-soft flex w-full items-center gap-3 p-4",
+        cad && "ring-info-ink ring-2",
+      )}
+    >
+      {what}
+    </button>
+  ) : (
+    <a
+      href={attachmentUrl(file.id, { download: true })}
+      download={file.fileName}
+      className={cn(pressCard, "flex w-full items-center gap-3 p-4")}
+    >
+      {what}
+      <DownloadIcon className="text-muted-foreground size-6 shrink-0" />
+    </a>
+  );
+}
 
 const noFiles = attachmentsQuery("job", "0");
+
+/** A record's files, `[]` for none, `undefined` until they first arrive. */
+const useFiles = (kind: "spec" | "job" | "tooling", key: string | number | null) => {
+  const atom = useMemo(
+    () => (key === null ? noFiles : attachmentsQuery(kind, String(key))),
+    [kind, key],
+  );
+  const result = useAtomValue(atom);
+  if (key === null) return [];
+  // A file list that won't load leaves the rest of the job to read.
+  return lastKnown(result)?.value ?? (AsyncResult.isFailure(result) ? [] : undefined);
+};
 
 /** A PDF or picture over the whole screen, to read at the machine, zoomed as far as needed. */
 function FileScreen({

@@ -1,7 +1,6 @@
 import * as Effect from "effect/Effect";
 import type * as SqlClient from "effect/sql/SqlClient";
 
-/** What a style is besides its number, flute and name. */
 const COPIED =
   "flap_required, two_dimensional, manual_dimensions, non_corrugated, min_job_value, dims_mode, " +
   "blank_layout, flat_pct, print_scores, multi_depth, divisions, buffers, pads, slits, " +
@@ -12,9 +11,8 @@ const ROUTE =
   "die_cut, case_maker";
 
 /**
- * A copy of style row `from` under another number and flute: its settings, components and
- * standard route. Answers its id; null when that number and flute are taken. The flute must
- * exist. Joins the caller's transaction.
+ * Answers the copy's id, null when that number and flute are taken. The flute must exist. Joins the
+ * caller's transaction.
  */
 export const copyStyle = Effect.fn("copyStyle")(function* (
   sql: SqlClient.SqlClient,

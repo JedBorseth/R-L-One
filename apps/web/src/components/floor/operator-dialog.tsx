@@ -1,11 +1,11 @@
-import { useAtomSet, useAtomValue } from "@effect/atom-react";
+import { useAtomValue } from "@effect/atom-react";
 import type { ReferenceCode } from "@rl-one/domain";
-import * as Exit from "effect/Exit";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
 import { useState } from "react";
 import { describeFailure } from "@/components/production/status";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
+import { useSave } from "@/lib/use-save";
 import { cn } from "@/lib/utils";
 import { linkMyOperatorAtom, operatorAccountKeys } from "@/rpc/floor";
 import { operatorsAtom } from "@/rpc/production";
@@ -22,28 +22,14 @@ export function OperatorDialog({
   readonly onPicked: (operator: ReferenceCode) => void;
 }) {
   const operators = AsyncResult.getOrElse(useAtomValue(operatorsAtom), () => []);
-  const link = useAtomSet(linkMyOperatorAtom, { mode: "promiseExit" });
+  const link = useSave(linkMyOperatorAtom, operatorAccountKeys, describeFailure);
   // Off until asked for: on a tablet several people share, the first one to pick a name
   // would otherwise have everybody's work booked to it.
   const [mine, setMine] = useState(false);
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<string | null>(null);
 
   const pick = async (operator: ReferenceCode) => {
-    setError(null);
-    if (mine) {
-      setBusy(true);
-      const exit = await link({
-        payload: { operatorCode: operator.code },
-        reactivityKeys: operatorAccountKeys,
-      });
-      setBusy(false);
-      if (Exit.isFailure(exit)) {
-        setError(describeFailure(exit));
-        return;
-      }
-    }
-    onPicked(operator);
+    link.refuse(null);
+    if (!mine || (await link.run({ operatorCode: operator.code }))) onPicked(operator);
   };
 
   if (!open) return null;
@@ -66,7 +52,7 @@ export function OperatorDialog({
         />
         I'm signed in with my own account: always use my name
       </label>
-      {error && <Alert>{error}</Alert>}
+      {link.error && <Alert>{link.error}</Alert>}
       {operators.length === 0 ? (
         <p className="text-muted-foreground text-base">
           No operators are set up. The office adds them under Setup, Code tables.
@@ -77,7 +63,7 @@ export function OperatorDialog({
             <Button
               key={o.code}
               variant="outline"
-              disabled={busy}
+              disabled={link.busy}
               className={cn(bigButton, "px-3 whitespace-normal")}
               onClick={() => pick(o)}
             >
