@@ -3,6 +3,7 @@ import {
   CompleteCrmTaskInput,
   CreateCrmTaskInput,
   type CrmTask,
+  type Customer,
   type CustomerCode,
   STAFF_EMAIL_DOMAIN,
   UpdateCrmTaskInput,
@@ -197,10 +198,7 @@ const decodeCreate = Schema.decodeUnknownSync(CreateCrmTaskInput);
 const decodeUpdate = Schema.decodeUnknownSync(UpdateCrmTaskInput);
 const decodeComplete = Schema.decodeUnknownSync(CompleteCrmTaskInput);
 
-interface TaskCustomer {
-  readonly code: CustomerCode;
-  readonly name: string;
-}
+type TaskCustomer = Pick<Customer, "code" | "name">;
 
 export function NewCrmTaskButton({ customer }: { readonly customer?: TaskCustomer | undefined }) {
   return <NewCrmTaskDialog customer={customer} trigger={openButton(PlusIcon, "New task")} />;

@@ -2,6 +2,7 @@ import { useAtomValue } from "@effect/atom-react";
 import type { PurchaseOrderBookLine, PurchaseOrderSummary, Supplier } from "@rl-one/domain";
 import { ClientOnly, createFileRoute, useNavigate } from "@tanstack/react-router";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
+import * as Struct from "effect/Struct";
 import { ClipboardListIcon, PlusIcon, TruckIcon, WalletIcon } from "lucide-react";
 import { useMemo, useState } from "react";
 import {
@@ -76,14 +77,9 @@ const buildRows = (
     );
   }
   return suppliers.map((s) => ({
-    code: s.code,
-    name: s.name,
+    ...Struct.pick(s, ["code", "name", "phone", "email", "currencyCode", "postcode"]),
     kind: s.isOutworker ? "Outworker" : "Supplier",
-    phone: s.phone,
-    email: s.email,
-    currencyCode: s.currencyCode,
     status: s.inactive ? "Inactive" : "Active",
-    postcode: s.postcode,
     openPos: openPos.get(s.code) ?? 0,
     onOrder: onOrder.has(s.code) ? (onOrder.get(s.code) ?? null) : 0,
   }));

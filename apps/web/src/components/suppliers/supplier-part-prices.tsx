@@ -186,12 +186,7 @@ export function SupplierPartPrices({
   );
 }
 
-interface PriceValues {
-  readonly amount: string;
-  readonly unitCode: string;
-  readonly packSize: string;
-  readonly supplierRef: string;
-}
+type PriceValues = Readonly<Record<"amount" | "unitCode" | "packSize" | "supplierRef", string>>;
 
 type PriceRecord = Pick<SupplierPartPrice, keyof SupplierPartPrice>;
 

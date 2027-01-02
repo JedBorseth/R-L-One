@@ -276,7 +276,17 @@ function CustomerView({ customer }: { readonly customer: Customer }) {
           tabs={tabs}
           notes={{
             count: customer.notes.trim() ? 1 : 0,
-            content: <NotesPanel customer={customer} />,
+            content: (
+              <Panel title="Account notes">
+                {customer.notes.trim() ? (
+                  <p className="text-[13px] leading-relaxed whitespace-pre-line">
+                    {customer.notes}
+                  </p>
+                ) : (
+                  <p className="text-muted-foreground text-sm">No notes on this account.</p>
+                )}
+              </Panel>
+            ),
           }}
         />
       </div>
@@ -455,17 +465,10 @@ function Highlight({
   );
 }
 
-function NotesPanel({ customer: c }: { readonly customer: Customer }) {
-  return (
-    <Panel title="Account notes">
-      {c.notes.trim() ? (
-        <p className="text-[13px] leading-relaxed whitespace-pre-line">{c.notes}</p>
-      ) : (
-        <p className="text-muted-foreground text-sm">No notes on this account.</p>
-      )}
-    </Panel>
-  );
-}
+const placeLines = (at: Customer | DeliveryAddress) => [
+  ...at.addressLines.filter((line) => line.trim()),
+  ...formatPlace(at),
+];
 
 /**
  * Goods go to the default delivery address when there is one, as order entry, quote printouts and
@@ -480,7 +483,7 @@ function AddressesPanel({
   readonly addresses: AsyncResult.AsyncResult<ReadonlyArray<DeliveryAddress>, unknown>;
   readonly onShowAddresses: () => void;
 }) {
-  const billing = [...c.addressLines.filter((l) => l.trim()), ...formatPlace(c)];
+  const billing = placeLines(c);
   const list = AsyncResult.isSuccess(addresses) ? addresses.value : undefined;
   const shipTo = list?.find((a) => a.isDefault && a.active);
   const others = list?.filter((a) => a.active && a !== shipTo).length ?? 0;
@@ -510,9 +513,7 @@ function AddressesPanel({
               <div className="text-[13px] font-medium">
                 {shipTo.name || `Address ${shipTo.number}`}
               </div>
-              <AddressLinesOrNone
-                lines={[...shipTo.addressLines.filter((l) => l.trim()), ...formatPlace(shipTo)]}
-              />
+              <AddressLinesOrNone lines={placeLines(shipTo)} />
             </>
           ) : (
             <>
