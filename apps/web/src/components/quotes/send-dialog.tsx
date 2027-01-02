@@ -44,12 +44,8 @@ import {
   sentTo,
   useSentHow,
 } from "./sent-how";
-import {
-  LoadQuotes,
-  quoteFileName,
-  useCanPrintQuotes,
-  useQuotingContext,
-} from "./workflow/print-page";
+import { LoadQuotes, useQuotingContext } from "./workflow/print-page";
+import { quoteFileName, useCanPrintQuotes } from "./workflow/print-rules";
 
 /**
  * Send the quote and record the send: how it went, who to, a note, and (kept by the server) the

@@ -219,7 +219,7 @@ export const partitionSheetPlan = (
   };
 };
 
-/** As `blanksOnSheet` answers for a blank. */
+/** What a sheet gives, in the shape `blanksOnSheet` answers in. */
 interface PartitionsOnSheet {
   readonly up: number;
   readonly across: number;
@@ -272,8 +272,9 @@ const onSheet = (
 };
 
 /**
- * For a partition cut together; null for any other item, whose blank says how many fit. Its blank
- * is one long piece, which says nothing about how many whole partitions a sheet carries.
+ * Partitions on a sheet for a partition cut together, as `blanksOnSheet` answers for a blank;
+ * null for any other item, whose blank says how many fit. Its blank is one long piece, which
+ * says nothing about how many whole partitions a sheet carries.
  */
 export const partitionsOnSheet = (
   p: SpecPartition | null | undefined,
@@ -282,8 +283,8 @@ export const partitionsOnSheet = (
 ): PartitionsOnSheet | null => (p && cutTogether(p) ? onSheet(p, "set", widthIn, lengthIn) : null);
 
 /**
- * Of what the item's number out counts: whole partitions when they are cut together, else its
- * first kind of piece.
+ * What an item's own sheet gives of what its number out counts: whole partitions when they are cut
+ * together, else its first kind of piece.
  */
 export const partitionFirstOnSheet = (
   p: SpecPartition,

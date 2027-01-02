@@ -68,8 +68,9 @@ export const surprising = (
 const SPARE_SHEETS = 50;
 
 /**
- * `needs` is what the job is to be issued, the overage included. Both are in the job's own sheets,
- * which `converted` says when the sheets issued are of another size.
+ * What to ask when a job would have far more sheets than it is to be issued (`needs`, the overage
+ * included): over twice as many, and over 50 more. Both in the job's own sheets, which `converted` says
+ * when the sheets issued are of another size. Null when it wouldn't.
  */
 export const tooManySheets = (
   woNo: number,

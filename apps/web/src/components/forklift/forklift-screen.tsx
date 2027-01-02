@@ -124,7 +124,7 @@ export function ForkliftScreen() {
       <MovePalletDialog
         open={moving !== null}
         onOpenChange={(open) => !open && setMoving(null)}
-        startWith={moving?.palletId ?? null}
+        startWith={moving?.palletId ?? undefined}
         touch
       />
       {board === null ? (

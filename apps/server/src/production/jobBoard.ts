@@ -3,30 +3,27 @@ import {
   type CancelLineBoardPo,
   CurrentUser,
   Forbidden,
-  type IsoDate,
+  IsoDate,
 } from "@rl-one/domain";
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 import type * as SqlClient from "effect/sql/SqlClient";
-import { rowsAs, rowsOf } from "../shared/rows.ts";
+import { rowsOf } from "../shared/rows.ts";
 import type { StockLedger } from "../shared/StockLedger.ts";
-import { BOARD_KINDS } from "./rows.ts";
+import { BOARD_KINDS, readIds } from "./rows.ts";
 
-const BoardLine = Schema.Struct({
+const readBoardLines = rowsOf({
   id: Schema.Int,
   poNo: Schema.Int,
   lineNo: Schema.Int,
   quantity: Schema.Number,
   receivedQty: Schema.Number,
-  printedOn: Schema.NullOr(Schema.String),
+  printedOn: Schema.NullOr(IsoDate),
 });
-const readBoardLines = rowsAs(BoardLine);
-const readIds = rowsOf({ id: Schema.Int });
 
 /**
- * Board and roll pallets held for job `woNo` (bought or received for it, or returned to its
- * pallet) go back to free stock, each with an allocation on its history. Joins the caller's
- * transaction.
+ * Held for job `woNo`: bought or received for it, or returned to its pallet. Each gets an
+ * allocation on its history. Joins the caller's transaction.
  */
 export const freeHeldBoard = Effect.fn("freeHeldBoard")(function* (
   sql: SqlClient.SqlClient,
@@ -47,16 +44,15 @@ export const freeHeldBoard = Effect.fn("freeHeldBoard")(function* (
 });
 
 /**
- * Settles the board of a job that is being cancelled (quote-to-invoice: cancelling a job left
- * its board allocated to it). Board PO lines still to come for the job are refused with
- * `BoardOnOrder` until the caller says what to do with them:
+ * Settles the board of a job being cancelled. PO lines still to come for it are refused with
+ * `BoardOnOrder` until the caller says:
  *
- * - `cancel` (needs `purchasing.edit`) cancels each line nothing has been received on, on a PO
- *   that is not printed and locked;
- * - `keep`, and every line `cancel` leaves (part received, or on a locked PO), stays on order
- *   unlinked from the job, so its board comes in as free stock.
+ * - `cancel` (needs `purchasing.edit`): cancels each line with nothing received, on a PO not
+ *   printed and locked;
+ * - `keep`, and every line `cancel` leaves: stays on order unlinked, so its board comes in as free
+ *   stock.
  *
- * Board held for the job goes back to free stock. Joins the caller's transaction.
+ * Board held for the job is freed. Joins the caller's transaction.
  */
 export const settleJobBoard = Effect.fn("settleJobBoard")(function* (
   sql: SqlClient.SqlClient,
@@ -80,18 +76,17 @@ export const settleJobBoard = Effect.fn("settleJobBoard")(function* (
   `.pipe(readBoardLines);
   const cancel =
     boardPo === "cancel" ? open.filter((l) => l.receivedQty === 0 && l.printedOn === null) : [];
+  const ids = (lines: typeof open) =>
+    sql.in(
+      "id",
+      lines.map((l) => l.id),
+    );
   if (open.length > 0) {
     const named = open.map((l) => `PO ${l.poNo} line ${l.lineNo}`).join(", ");
     if (boardPo === undefined) {
       return yield* new BoardOnOrder({
         worksOrderNo: woNo,
-        lines: open.map((l) => ({
-          poNo: l.poNo,
-          lineNo: l.lineNo,
-          quantity: l.quantity,
-          receivedQty: l.receivedQty,
-          printedOn: l.printedOn as IsoDate | null,
-        })),
+        lines: open,
         message: `board for job ${woNo} is on order on ${named}: cancel it or keep it as free stock`,
       });
     }
@@ -102,12 +97,9 @@ export const settleJobBoard = Effect.fn("settleJobBoard")(function* (
     if (cancel.length > 0) {
       yield* sql`
         UPDATE purchase_order_lines SET status = 'cancelled', completed_at = now()
-        WHERE ${sql.in(
-          "id",
-          cancel.map((l) => l.id),
-        )}
+        WHERE ${ids(cancel)}
       `.pipe(Effect.orDie);
-      // A PO whose lines are all cancelled or complete is too (as PurchasingRepo keeps it).
+      // As PurchasingRepo keeps it.
       yield* sql`
         UPDATE purchase_orders po SET updated_at = now(), status = (
           SELECT CASE
@@ -121,20 +113,14 @@ export const settleJobBoard = Effect.fn("settleJobBoard")(function* (
     if (unlink.length > 0) {
       yield* sql`
         UPDATE purchase_order_lines SET works_order_no = NULL
-        WHERE ${sql.in(
-          "id",
-          unlink.map((l) => l.id),
-        )}
+        WHERE ${ids(unlink)}
       `.pipe(Effect.orDie);
     }
   }
   yield* freeHeldBoard(sql, ledger, woNo, input.reference);
 });
 
-/**
- * A job cancelled without anyone being asked (a kit's component job nobody started): its
- * board on order stays on order and comes in as free stock, and board held for it is freed.
- */
+/** For a job cancelled without anyone being asked: a kit's component job nobody started. */
 export const releaseJobBoard = (
   sql: SqlClient.SqlClient,
   ledger: StockLedger["Service"],

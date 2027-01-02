@@ -10,10 +10,13 @@ import { quotingSettings } from "@rl-one/domain/quoting";
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 import type * as SqlClient from "effect/sql/SqlClient";
+import { rowsOf } from "../shared/rows.ts";
 import { PIECES_PER_BOX } from "./pieces.ts";
 import {
   BOARD_LAYOUT_JSON,
   BOARD_REQUIRED,
+  BOOKED_TO_STOCK,
+  DESIGN_JOINS,
   JOB_BOARD_PART,
   LEFTOVERS_FROM,
   MADE_QTY,
@@ -29,7 +32,7 @@ const IssuedBoard = Schema.Struct({
   sheets: Schema.Number,
 });
 
-const FactsRow = Schema.Struct({
+const readFacts = rowsOf({
   woNo: Schema.Int,
   tolerancePct: Schema.NullOr(Schema.Number),
   jobQty: Schema.Number,
@@ -58,12 +61,8 @@ const FactsRow = Schema.Struct({
   lastStepUnbooked: Schema.Boolean,
   boards: Schema.Array(IssuedBoard),
 });
-const decodeFacts = Schema.decodeUnknownEffect(Schema.Array(FactsRow));
-const decodeQuoting = Schema.decodeUnknownEffect(
-  Schema.Array(Schema.Struct({ value: Schema.Unknown })),
-);
+const readQuoting = rowsOf({ value: Schema.Unknown });
 
-/** A board part as the checks need it: its sheet and grade. */
 export interface BoardPartFacts {
   readonly id: number;
   readonly width16ths: number | null;
@@ -71,19 +70,19 @@ export interface BoardPartFacts {
   readonly materialId: number | null;
 }
 
-/** What a job's own board is: its stock sheet, or the mill grade bought for it. */
+/** Its stock sheet, or the mill grade bought for it. */
 export interface OwnBoard {
   readonly partId: number | null;
   readonly materialId: number | null;
 }
 
-/** The part is the job's own board (`issueMaterial` issues anything else as a substitute). */
+/** `issueMaterial` issues anything else as a substitute. */
 export const isOwnBoard = (own: OwnBoard, part: Pick<BoardPartFacts, "id" | "materialId">) =>
   part.id === own.partId || (own.materialId !== null && part.materialId === own.materialId);
 
 /**
- * Blanks the job gets out of a sheet of `part`: its own board's number up, else what the
- * part's size gives (`boardUse`); null when that can't be worked out.
+ * Its own board's number up, else what the part's size gives (`boardUse`); null when that can't be
+ * worked out.
  */
 export const numberUpOf = (
   facts: Pick<JobCheckFacts, "layout" | "plannedSheets" | "plannedNumberUp">,
@@ -92,17 +91,12 @@ export const numberUpOf = (
 ): number | null => {
   if (own) return facts.plannedNumberUp;
   if (facts.layout === null) return null;
-  return boardUse(
-    facts.layout,
-    facts.plannedSheets ?? 0,
-    { width16ths: part.width16ths, length16ths: part.length16ths },
-    false,
-  ).up;
+  return boardUse(facts.layout, facts.plannedSheets ?? 0, part, false).up;
 };
 
 /**
- * What job `woNo`'s close-out checks read (domain `JobCheckFacts`), and its own board. Joins the
- * caller's transaction. Undefined when there is no such job.
+ * Domain `JobCheckFacts`, and the job's own board. Joins the caller's transaction. Undefined when
+ * there is no such job.
  */
 export const readJobCheckFacts = (sql: SqlClient.SqlClient, woNo: number) =>
   Effect.gen(function* () {
@@ -137,8 +131,7 @@ export const readJobCheckFacts = (sql: SqlClient.SqlClient, woNo: number) =>
         ${sql.literal(MADE_QTY)} AS "madeQty",
         coalesce((SELECT sum(o.scrapped_qty) FROM job_operations o WHERE o.wo_no = w.wo_no), 0)
           ::float8 AS "scrapQty",
-        coalesce((SELECT sum(r.quantity) FROM job_receipts r WHERE r.wo_no = w.wo_no), 0)::float8
-          AS "bookedToStockQty",
+        ${sql.literal(BOOKED_TO_STOCK)}::float8 AS "bookedToStockQty",
         (SELECT count(*) FROM pallets pl JOIN job_receipts r ON r.id = pl.source_job_receipt_id
          WHERE r.wo_no = w.wo_no
            AND NOT EXISTS (SELECT 1 FROM job_receipts rr WHERE rr.reversal_of = r.id))::int
@@ -184,64 +177,32 @@ export const readJobCheckFacts = (sql: SqlClient.SqlClient, woNo: number) =>
           JOIN parts ip ON ip.id = t.part_id
           WHERE ip.kind = 'board' AND t.sheets > 0), '[]'::json) AS boards
       FROM works_orders w
-      JOIN parts p ON p.id = w.part_id
-      LEFT JOIN LATERAL job_design(p.spec_version_id, w.kept_design) v ON true
+      ${sql.literal(DESIGN_JOINS)}
       LEFT JOIN sales_order_lines l ON l.id = job_line_id(w.sales_order_line_id, w.split_from_wo_no)
       WHERE w.wo_no = ${woNo}
-    `.pipe(Effect.flatMap(decodeFacts));
+    `.pipe(readFacts);
     if (!row) return undefined;
-    const [quoting] = yield* sql`SELECT value FROM quoting_settings WHERE id = 1`.pipe(
-      Effect.flatMap(decodeQuoting),
-    );
-    const overUnderPct = row.exactQty ? 0 : quotingSettings(quoting?.value ?? {}).overUnderPct;
+    const [quoting] = yield* sql`SELECT value FROM quoting_settings WHERE id = 1`.pipe(readQuoting);
     const own: OwnBoard = { partId: row.plannedBoardPartId, materialId: row.millMaterialId };
     const plannedNumberUp = row.layout?.numberUp ?? 1;
-    const base = {
-      layout: row.layout,
-      plannedSheets: row.plannedSheets,
-      plannedNumberUp,
-    };
     const facts = new JobCheckFacts({
-      woNo: row.woNo,
+      ...row,
       tolerancePct: row.tolerancePct ?? DEFAULT_YIELD_TOLERANCE_PCT,
-      jobQty: row.jobQty,
-      orderQty: row.orderQty,
-      overUnderPct,
+      overUnderPct: row.exactQty ? 0 : quotingSettings(quoting?.value ?? {}).overUnderPct,
       noOverruns: row.exactQty || saysNoOverruns(row.instructions),
-      sample: row.sample,
-      newItem: row.newItem,
-      photoOnFile: row.photoOnFile,
-      needsBoard: row.needsBoard,
-      plannedBoardPartId: row.plannedBoardPartId,
       plannedMaterialId: row.millMaterialId,
       plannedBoardText:
         row.plannedBoardPartNo ??
         (row.millGrade === null ? null : `${row.millGrade}, bought for the job`),
-      plannedSheets: row.plannedSheets,
       plannedNumberUp,
-      layout: row.layout,
-      piecesPerBox: row.piecesPerBox,
       boards: row.boards.map((b) => {
         const isOwn = isOwnBoard(own, { id: b.partId, materialId: b.materialId });
         return new CheckBoard({
-          partId: b.partId,
-          partNo: b.partNo,
-          width16ths: b.width16ths,
-          length16ths: b.length16ths,
+          ...b,
           own: isOwn,
-          sheets: b.sheets,
-          numberUp: numberUpOf(base, isOwn, b),
+          numberUp: numberUpOf({ ...row, plannedNumberUp }, isOwn, b),
         });
       }),
-      madeQty: row.madeQty,
-      scrapQty: row.scrapQty,
-      bookedToStockQty: row.bookedToStockQty,
-      palletsBooked: row.palletsBooked,
-      lastStepDone: row.lastStepDone,
-      palletQty: row.palletQty,
-      bundleQty: row.bundleQty,
-      lastOffInitials: row.lastOffInitials,
-      lastStepUnbooked: row.lastStepUnbooked,
     });
     return { facts, own };
   });

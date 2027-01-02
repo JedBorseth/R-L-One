@@ -28,12 +28,12 @@ import {
   PrintPickContext,
 } from "@/components/quotes/list-cells";
 import { minBreak, PriceCount, priceCells, useMinMarginPct } from "@/components/quotes/list-prices";
+import { MAX_PRINT_QUOTES } from "@/components/quotes/workflow/print-limit";
 import {
-  MAX_PRINT_QUOTES,
   printableAlone,
   printBlockers,
   useCanPrintQuotes,
-} from "@/components/quotes/workflow/print-page";
+} from "@/components/quotes/workflow/print-rules";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { useAccess } from "@/lib/access";

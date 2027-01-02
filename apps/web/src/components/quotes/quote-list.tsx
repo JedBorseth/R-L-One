@@ -67,7 +67,7 @@ import {
 import { LowMarginFlag, minBreak, PriceCount, priceCells, useMinMarginPct } from "./list-prices";
 import { QuoteStatusCell, QuoteStatusHost } from "./quote-status-dialogs";
 import { type QuoteTab, quoteTabs } from "./quote-tabs";
-import { printBlockers, useCanPrintQuotes } from "./workflow/print-page";
+import { printBlockers, useCanPrintQuotes } from "./workflow/print-rules";
 
 const ChangeQuoteTypeDialog = openedLater(() =>
   import("./change-type-dialog").then((m) => m.ChangeQuoteTypeDialog),

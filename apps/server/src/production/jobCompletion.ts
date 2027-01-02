@@ -1,24 +1,25 @@
 import * as Effect from "effect/Effect";
 import type * as SqlClient from "effect/sql/SqlClient";
 
-/** Puts an open job in progress. Joins the caller's transaction. */
+/** Joins the caller's transaction. */
 export const startJob = (sql: SqlClient.SqlClient, woNo: number) =>
   sql`UPDATE works_orders SET status = 'in_progress' WHERE wo_no = ${woNo} AND status = 'open'`;
 
 /**
- * Completes a job and ticks every operation (its order line is left to staff). `auto` marks a
- * job that completed itself because its last operation's good quantity reached the planned
- * quantity: a correction that takes it back below reopens it. Joins the caller's transaction.
+ * Completes a job and ticks every operation; its order line is left to staff. `auto`: it completed
+ * itself as its last operation reached the planned quantity, so a correction back below reopens it.
+ * `reason`: why it was completed with something missing. Joins the caller's transaction.
  */
 export const completeJob = (
   sql: SqlClient.SqlClient,
   woNo: number,
-  options: { readonly auto?: boolean } = {},
+  options: { readonly auto?: boolean; readonly reason?: string } = {},
 ) =>
   Effect.all([
     sql`
       UPDATE works_orders
-      SET status = 'complete', completed_at = now(), auto_completed = ${options.auto ?? false}
+      SET status = 'complete', completed_at = now(), auto_completed = ${options.auto ?? false},
+          completion_reason = coalesce(${options.reason ?? null}, completion_reason)
       WHERE wo_no = ${woNo} AND status IN ('open', 'in_progress')
     `,
     sql`
@@ -28,11 +29,9 @@ export const completeJob = (
   ]);
 
 /**
- * Puts a complete job back to work: in progress, or open when nothing was ever done on it.
- * The operations its completion ticked are unticked, and always its last one, so more can be
- * booked; steps finished before the job was completed stay ticked. Its completion reason is
- * cleared, and so is a hold it was completed under. Joins the caller's transaction, which must
- * hold the job's lock.
+ * In progress, or open when nothing was ever done on it. The operations its completion ticked are
+ * unticked, and always the last, so more can be booked. Its completion reason and hold are cleared.
+ * Joins the caller's transaction, which must hold the job's lock.
  */
 export const reopenJob = (sql: SqlClient.SqlClient, woNo: number) =>
   Effect.all([
