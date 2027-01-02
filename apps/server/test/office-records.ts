@@ -9,7 +9,7 @@ import {
   type MailMessage,
 } from "../src/mail/Mailer.ts";
 import { deliveryAddress, newItem, purchaseOrder, salesOrder } from "./records.ts";
-import { type Columns, fixtures, insert } from "./support.ts";
+import { type Columns, fixtures, insert, rpc } from "./support.ts";
 
 /** What tests of invoices, emails and the office's lists need first, as `records.ts` is for the rest. */
 
@@ -97,3 +97,10 @@ export const boughtFor = (
     );
     return { poNo, poLineId: lineId, supplierCode };
   });
+
+/** Receives so many of a PO's first line, in one delivery. */
+export const receive = (
+  po: { readonly poNo: number; readonly lines: ReadonlyArray<{ readonly id: number }> },
+  quantity: number,
+  more: Partial<Parameters<typeof rpc.receiveGoods>[0]["lines"][number]> = {},
+) => rpc.receiveGoods({ poNo: po.poNo, lines: [{ poLineId: po.lines[0]!.id, quantity, ...more }] });
