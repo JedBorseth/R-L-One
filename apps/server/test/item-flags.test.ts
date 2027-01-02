@@ -69,8 +69,7 @@ suite("item flags", (it) => {
   });
 
   test("takes an item without a costing or quote as its style's layout", function* () {
-    const customerCode = yield* fixtures.customer(zz("C"));
-    const spec = yield* fixtures.spec(customerCode);
+    const spec = yield* fixtures.spec(yield* fixtures.customer(zz("C")));
     expect((yield* rpc.getSpecFlags({ specNo: spec.specNo })).itemType).toBeNull();
     const flute = zz("").slice(0, 6);
     yield* sql`INSERT INTO flutes (code, description) VALUES (${flute}, 'ZZ flute')`;

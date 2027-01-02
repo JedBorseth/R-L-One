@@ -196,9 +196,7 @@ suite("supplier returns and invoices", (it) => {
   it("refuses to return stock that is no longer on the receipt's pallets", function* () {
     const r = yield* receivedPo;
     // The stock is used elsewhere (emptied by hand here).
-    yield* sql`
-      UPDATE pallets SET quantity = 0 WHERE source_grn_line_id = ${r.grnLineId}
-    `;
+    yield* sql`UPDATE pallets SET quantity = 0 WHERE source_grn_line_id = ${r.grnLineId}`;
     const refused = yield* rpc
       .returnToSupplier({ grnLineId: r.grnLineId, quantity: 1, reason: "ZZ" })
       .pipe(Effect.exit);
@@ -685,9 +683,7 @@ suite("supplier returns and invoices", (it) => {
     expect(made.lines.map((l) => l.nominal)).toEqual(["ZZ5000", "ZZ5400", ""]);
 
     // The PO line's own account comes before the supplier's; a due date given is kept.
-    yield* sql`
-      UPDATE purchase_order_lines SET expense_nominal = 'ZZ5100' WHERE id = ${r.poLineId}
-    `;
+    yield* sql`UPDATE purchase_order_lines SET expense_nominal = 'ZZ5100' WHERE id = ${r.poLineId}`;
     const second = yield* rpc.allocatePurchaseInvoice({
       ...bill,
       invoiceNo: zz("SI"),

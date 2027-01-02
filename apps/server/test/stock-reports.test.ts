@@ -34,9 +34,7 @@ suite("stock reports", (it) => {
 
     // An order's job holds its 40 for the order line.
     const orderNo = yield* (yield* Sequences).next("sales_order");
-    yield* sql`
-      INSERT INTO sales_orders (order_no, customer_code) VALUES (${orderNo}, ${customer})
-    `;
+    yield* sql`INSERT INTO sales_orders (order_no, customer_code) VALUES (${orderNo}, ${customer})`;
     const [line] = yield* sql<{ id: number }>`
       INSERT INTO sales_order_lines (order_no, line_no, part_id, order_type, quantity, price,
                                      due_on)
@@ -84,9 +82,7 @@ suite("stock reports", (it) => {
         .pipe(Effect.map((lines) => lines.find((l) => l.partId === partId)));
 
     const orderNo = yield* (yield* Sequences).next("sales_order");
-    yield* sql`
-      INSERT INTO sales_orders (order_no, customer_code) VALUES (${orderNo}, ${customer})
-    `;
+    yield* sql`INSERT INTO sales_orders (order_no, customer_code) VALUES (${orderNo}, ${customer})`;
     const [orderLine] = yield* sql<{ id: number }>`
       INSERT INTO sales_order_lines (order_no, line_no, part_id, order_type, quantity, price,
                                      due_on)
@@ -161,8 +157,7 @@ suite("stock reports", (it) => {
       UPDATE spec_versions SET stock_board_part_id = ${boardId}, number_out_chop = 2
       WHERE id = ${specVersionId}
     `;
-    const finished = yield* fixtures.finishedPart(specVersionId, customer);
-    yield* worksOrder(finished, 1000);
+    yield* worksOrder(yield* fixtures.finishedPart(specVersionId, customer), 1000);
 
     const [line] = yield* rpc.materialStockList({ search: board.partNo });
     expect(line).toMatchObject({
@@ -267,9 +262,7 @@ suite("stock reports", (it) => {
       SET occurred_at = now() - interval '10 days', moved_on = current_date - 10
       WHERE pallet_id = ${palletId}
     `;
-    const [day] = yield* sql<{ asAt: IsoDate }>`
-      SELECT (current_date - 5)::text AS "asAt"
-    `;
+    const [day] = yield* sql<{ asAt: IsoDate }>`SELECT (current_date - 5)::text AS "asAt"`;
     const values = (asAt?: IsoDate) =>
       Effect.gen(function* () {
         const at = (locationCode?: string) =>
@@ -330,9 +323,7 @@ suite("stock reports", (it) => {
     });
 
     // A pallet booked 200 days ago is retained stock; today's is not (default 90 days).
-    yield* sql`
-      UPDATE pallets SET created_at = now() - interval '200 days' WHERE id = ${old.id}
-    `;
+    yield* sql`UPDATE pallets SET created_at = now() - interval '200 days' WHERE id = ${old.id}`;
     yield* rpc.adjustStock({
       confirmSharedStock: true,
       partId,

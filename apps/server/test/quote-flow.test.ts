@@ -9,6 +9,7 @@ import { DuePrices } from "../src/quoting/DuePrices.ts";
 import {
   decideQuote,
   duplicateQuote,
+  getQuote,
   markQuote,
   newQuote,
   requoteQuote,
@@ -149,7 +150,7 @@ layer(testLayer(Layer.mergeAll(RpcHandlers, DuePrices.live, QuoteRequestNotices.
     const customerCode = (yield* fixtures.customer()) as CustomerCode;
     const { quoteNo, breaks } = yield* newQuote("partition", { customerCode }).pipe(as(rep));
     const margins = breaks.map((b) => b.marginPct ?? 0);
-    const needs = rpc.getQuote({ quoteNo }).pipe(Effect.map((q) => q.needsApproval));
+    const needs = getQuote(quoteNo).pipe(Effect.map((q) => q.needsApproval));
     expect(yield* needs).toBe(false);
     yield* rules(Math.min(...margins));
     expect(yield* needs).toBe(false);
@@ -166,7 +167,7 @@ layer(testLayer(Layer.mergeAll(RpcHandlers, DuePrices.live, QuoteRequestNotices.
     expect(sent.approvalStatus).toBe("submitted");
     // A lower minimum takes it out of approval again.
     yield* rules(0);
-    expect((yield* rpc.getQuote({ quoteNo })).approvalStatus).toBe("none");
+    expect((yield* getQuote(quoteNo)).approvalStatus).toBe("none");
     expect(yield* ready).toBe(1);
   });
 
@@ -174,9 +175,9 @@ layer(testLayer(Layer.mergeAll(RpcHandlers, DuePrices.live, QuoteRequestNotices.
     const customerCode = (yield* fixtures.customer()) as CustomerCode;
     const word = zz("W");
     const [contact] = yield* sql<{ id: number }>`
-        INSERT INTO contacts (customer_code, forename, surname)
-        VALUES (${customerCode}, 'Robin', ${`Q${word}`}) RETURNING id
-      `;
+      INSERT INTO contacts (customer_code, forename, surname)
+      VALUES (${customerCode}, 'Robin', ${`Q${word}`}) RETURNING id
+    `;
     // A second one, so neither is picked for the quotes that name nobody.
     yield* sql`INSERT INTO contacts (customer_code, surname) VALUES (${customerCode}, 'Other')`;
     const byContact = yield* newQuote("slotted", { customerCode, contactId: contact!.id });

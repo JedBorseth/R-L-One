@@ -32,6 +32,7 @@ import { RollStockHandlers } from "../src/stock/rollStockHandlers.ts";
 import {
   convertQuote,
   duplicateQuote,
+  getQuote,
   markQuote,
   newQuote,
   requoteQuote,
@@ -884,8 +885,7 @@ export const quoteConversionSuite = () =>
 
     test("cuts a slotted box from the stock sheet it was quoted on", function* () {
       const ect = 100000 + Math.floor(Math.random() * 899999);
-      const mill = yield* fixtures.supplier();
-      yield* material(`ECT ${ect} C KRAFT`, [mill]);
+      yield* material(`ECT ${ect} C KRAFT`, [yield* fixtures.supplier()]);
       const sheet = yield* fixtures.boardPart(`ECT ${ect} C`, 768, 1536);
       const { quote } = yield* quoteFor("slotted", (d) => ({
         ...(d as object),
@@ -907,8 +907,7 @@ export const quoteConversionSuite = () =>
 
     test("cuts a hex pad from the hex stock sheet the quote was priced from", function* () {
       const thickness = 100000 + Math.floor(Math.random() * 899999);
-      const mill = yield* fixtures.supplier();
-      yield* material(`HEX ${thickness}.0 KRAFT`, [mill]);
+      yield* material(`HEX ${thickness}.0 KRAFT`, [yield* fixtures.supplier()]);
       const sheet = yield* fixtures.boardPart(`HEX ${thickness} Kraft`, 768, 1536);
       const { quote } = yield* quoteFor("pad", (d) => ({
         ...(d as object),
@@ -1163,9 +1162,9 @@ export const quoteConversionSuite = () =>
       });
       const quoteId = yield* firstId(sql`SELECT id FROM quotes WHERE quote_no = ${quote.quoteNo}`);
       yield* sql`
-          INSERT INTO spec_price_history (quote_id, priced_on, quantity, price)
-          VALUES (${quoteId}, '2026-05-06', 500, 1.2345)
-        `;
+        INSERT INTO spec_price_history (quote_id, priced_on, quantity, price)
+        VALUES (${quoteId}, '2026-05-06', 500, 1.2345)
+      `;
       yield* sql`
           INSERT INTO attachments (quote_id, file_name, content_type, size_bytes, content,
                                    original_quote, source_path)
@@ -1186,10 +1185,10 @@ export const quoteConversionSuite = () =>
         ["2026-05-06", 500, 1.2345],
       ]);
       const files = yield* sql<{ name: string; originalQuote: boolean }>`
-          SELECT a.file_name AS name, a.original_quote AS "originalQuote"
-          FROM attachments a JOIN specs s ON s.id = a.spec_id WHERE s.item_no = ${specNo}
-          ORDER BY a.file_name COLLATE "C"
-        `;
+        SELECT a.file_name AS name, a.original_quote AS "originalQuote"
+        FROM attachments a JOIN specs s ON s.id = a.spec_id WHERE s.item_no = ${specNo}
+        ORDER BY a.file_name COLLATE "C"
+      `;
       // Artwork is the shop floor's too; a letter or an email can show prices.
       expect(files).toEqual([
         { name: "ZZ artwork.png", originalQuote: false },
@@ -1197,14 +1196,13 @@ export const quoteConversionSuite = () =>
         { name: "ZZ1 Docket.xlsx", originalQuote: true },
       ]);
       // The quote keeps its own.
-      const after = yield* rpc.getQuote({ quoteNo: quote.quoteNo });
+      const after = yield* getQuote(quote);
       expect(after.priceHistory).toHaveLength(1);
     }, 60_000);
 
     test("a bought-in product gets a bought-in item and an order line with no job", function* () {
       const grade = freshGrade();
-      const mill = yield* fixtures.supplier();
-      const book = yield* priceBook(grade, mill);
+      const book = yield* priceBook(grade, yield* fixtures.supplier());
       const { quote } = yield* quoteFor("slotted", (d) => ({
         ...(d as object),
         board: quoteBoard(grade, book),
@@ -1223,12 +1221,11 @@ export const quoteConversionSuite = () =>
 
     test("a US$ account's order is priced at the quote's US$ price, at the quote's own divisor", function* () {
       const grade = freshGrade();
-      const mill = yield* fixtures.supplier();
-      const book = yield* priceBook(grade, mill);
+      const book = yield* priceBook(grade, yield* fixtures.supplier());
       // The quote is priced, and keeps its rates, while Setup's divisor is 1.25.
       yield* sql`
-          UPDATE quoting_settings SET value = value || '{"usdSell": 1.25}'::jsonb WHERE id = 1
-        `;
+        UPDATE quoting_settings SET value = value || '{"usdSell": 1.25}'::jsonb WHERE id = 1
+      `;
       const { quote, customerCode } = yield* quoteFor("slotted", (d) => ({
         ...(d as object),
         board: quoteBoard(grade, book),
@@ -1236,8 +1233,8 @@ export const quoteConversionSuite = () =>
       yield* sql`UPDATE customers SET currency_code = 'USD' WHERE code = ${customerCode}`;
       // Setup's divisor moves before the order: the order still takes the quote's.
       yield* sql`
-          UPDATE quoting_settings SET value = value || '{"usdSell": 1.4}'::jsonb WHERE id = 1
-        `;
+        UPDATE quoting_settings SET value = value || '{"usdSell": 1.4}'::jsonb WHERE id = 1
+      `;
       const result = yield* convertQuote(quote, {
         boughtIn: "receive_to_stock",
         order: { breakSeq: 1 },
@@ -1283,9 +1280,9 @@ export const quoteConversionSuite = () =>
       const grade = freshGrade();
       const book = yield* priceBook(grade, yield* fixtures.supplier());
       yield* sql`
-          UPDATE quoting_settings
-          SET value = value || '{"usdSell": 1.32, "minBreakValue": 1000001}'::jsonb WHERE id = 1
-        `;
+        UPDATE quoting_settings
+        SET value = value || '{"usdSell": 1.32, "minBreakValue": 1000001}'::jsonb WHERE id = 1
+      `;
       // 4 decimals each would leave 160,000 dollars out, so they are one lot.
       for (const [currencyCode, amount, breakSeq, priceUnitCode] of [
         ["CAD", 1_000_001, 1, "EAC"],
@@ -1303,8 +1300,8 @@ export const quoteConversionSuite = () =>
           [1_000_001, true],
         ]);
         yield* sql`
-            UPDATE customers SET currency_code = ${currencyCode} WHERE code = ${customerCode}
-          `;
+          UPDATE customers SET currency_code = ${currencyCode} WHERE code = ${customerCode}
+        `;
         const { salesOrderNo } = yield* convertQuote(quote, {
           boughtIn: "receive_to_stock",
           order: { breakSeq },
@@ -1366,9 +1363,9 @@ export const quoteConversionSuite = () =>
       const box = yield* fixtures.spec(customerCode);
       const supplier = yield* fixtures.supplier();
       const partId = yield* firstId(sql`
-          INSERT INTO parts (part_no, kind, description)
-          VALUES (${zz("P")}, 'other', 'ZZ foam insert') RETURNING id
-        `);
+        INSERT INTO parts (part_no, kind, description)
+        VALUES (${zz("P")}, 'other', 'ZZ foam insert') RETURNING id
+      `);
       const result = yield* convertQuote(quote, {
         components: [
           { componentSpecNo: box.specNo, qtyPerKit: 1 },
@@ -1550,13 +1547,13 @@ export const quoteConversionSuite = () =>
             '{otherPrice,addByQty,2000}', to_jsonb(${add}::float8))
           WHERE quote_no = ${quoteNo}
         `;
-      const stored = yield* rpc.getQuote({ quoteNo });
+      const stored = yield* getQuote(quoteNo);
       expect(otherUnitPrice(storedOtherPrice(stored.results)!, 2000, own)).toBe(flat);
       // A set's prices are worked out in SQL.
       const [row] = yield* sql<{ price: number }>`
-          SELECT ${sql.literal(SECOND_PRICE("q", "b"))}::float8 AS price
-          FROM quotes q JOIN quote_breaks b ON b.quote_id = q.id WHERE q.quote_no = ${quoteNo}
-        `;
+        SELECT ${sql.literal(SECOND_PRICE("q", "b"))}::float8 AS price
+        FROM quotes q JOIN quote_breaks b ON b.quote_id = q.id WHERE q.quote_no = ${quoteNo}
+      `;
       expect(row?.price).toBe(flat);
       const sent = yield* sendQuote(quoteNo, [], { method: "phone" });
       expect(sent.sends[0]?.prices).toMatchObject([{ quantity: 2000, unitPrice: flat }]);
@@ -1662,17 +1659,17 @@ export const quoteConversionSuite = () =>
       const sheetOf = (orderNo: number | null) =>
         Effect.gen(function* () {
           const [job] = yield* sql<{ woNo: number }>`
-              SELECT w.wo_no AS "woNo" FROM works_orders w
-              JOIN sales_order_lines l ON l.id = w.sales_order_line_id
-              WHERE l.order_no = ${orderNo} ORDER BY w.wo_no LIMIT 1
-            `;
+            SELECT w.wo_no AS "woNo" FROM works_orders w
+            JOIN sales_order_lines l ON l.id = w.sales_order_line_id
+            WHERE l.order_no = ${orderNo} ORDER BY w.wo_no LIMIT 1
+          `;
           return yield* rpc.getJobSheet({ woNo: job!.woNo });
         });
       const address = (customerCode: string, number: number) =>
         firstId(sql`
-              INSERT INTO delivery_addresses (customer_code, number, name, is_default)
-              VALUES (${customerCode}, ${number}, ${`ZZ Dock ${number}`}, false) RETURNING id
-            `);
+          INSERT INTO delivery_addresses (customer_code, number, name, is_default)
+          VALUES (${customerCode}, ${number}, ${`ZZ Dock ${number}`}, false) RETURNING id
+        `);
 
       // Chipboard with no roll grade set up, but on the board list under its own name.
       const name = zz("G");
@@ -1705,12 +1702,12 @@ export const quoteConversionSuite = () =>
       expect(order.deliveryAddressId).toBe(only);
       // Twelve working days, as the customer was told: more than two weeks on.
       const [due] = yield* sql<{ day: string }>`
-          SELECT max(day)::text AS day FROM (
-            SELECT day::date FROM generate_series(${businessDate()}::date + 1,
-                                                  ${businessDate()}::date + 90, '1 day') day
-            WHERE plant_open_day(day::date) = day::date ORDER BY day LIMIT 12
-          ) worked
-        `;
+        SELECT max(day)::text AS day FROM (
+          SELECT day::date FROM generate_series(${businessDate()}::date + 1,
+                                                ${businessDate()}::date + 90, '1 day') day
+          WHERE plant_open_day(day::date) = day::date ORDER BY day LIMIT 12
+        ) worked
+      `;
       expect(order.lines[0]!.dueOn).toBe(due!.day);
       const sheet = yield* sheetOf(divided.salesOrderNo);
       expect(sheet.fluteCode).toBeNull();
@@ -1805,12 +1802,12 @@ export const quoteConversionSuite = () =>
         ...(d as object),
         columns: { mode: "qty", values: [500, 1000] },
       }));
-      const address = (number, isDefault: boolean) =>
+      const address = (number: number, isDefault: boolean) =>
         firstId(sql`
-              INSERT INTO delivery_addresses (customer_code, number, name, is_default)
-              VALUES (${customerCode}, ${number}, ${`ZZ Dock ${number}`}, ${isDefault})
-              RETURNING id
-            `);
+          INSERT INTO delivery_addresses (customer_code, number, name, is_default)
+          VALUES (${customerCode}, ${number}, ${`ZZ Dock ${number}`}, ${isDefault})
+          RETURNING id
+        `);
       yield* address(1, true);
       const shipTo = yield* address(2, false);
       yield* saveQuote(quote, {
@@ -1821,20 +1818,20 @@ export const quoteConversionSuite = () =>
       yield* convertQuote(quote, { withIncrease: true }).pipe(refusedAs("InvalidState"));
 
       const increaseId = yield* firstId(sql`
-          INSERT INTO price_increases (kind, name, status, effective_date, default_pct)
-          VALUES ('customer', 'ZZ spring increase', 'applied', '2026-03-01', 0) RETURNING id
-        `);
+        INSERT INTO price_increases (kind, name, status, effective_date, default_pct)
+        VALUES ('customer', 'ZZ spring increase', 'applied', '2026-03-01', 0) RETURNING id
+      `);
       yield* sql`
-          INSERT INTO price_increase_customers (increase_id, customer_code, pct)
-          VALUES (${increaseId}, ${customerCode}, 10)
-        `;
+        INSERT INTO price_increase_customers (increase_id, customer_code, pct)
+        VALUES (${increaseId}, ${customerCode}, 10)
+      `;
       // A draft of ours is priced at today's costs; one read in from an old letter is not.
-      expect((yield* rpc.getQuote({ quoteNo: quote.quoteNo })).priceIncreaseSince).toBeNull();
+      expect((yield* getQuote(quote)).priceIncreaseSince).toBeNull();
       yield* sql`
           UPDATE quotes SET ai_source_file = 'ZZ letter.pdf', ai_converted_at = now(),
             ai_confidence = 'high', ai_reviewed_at = now() WHERE quote_no = ${quote.quoteNo}
         `;
-      const old = yield* rpc.getQuote({ quoteNo: quote.quoteNo });
+      const old = yield* getQuote(quote);
       expect(old.priceIncreaseSince?.pct).toBeCloseTo(10, 9);
 
       // Each price raised once, to 3 decimals, on the item's breaks and on the order.
@@ -1891,8 +1888,8 @@ export const quoteConversionSuite = () =>
       });
       const { quote } = yield* sheeter(quoted);
       const materials = sql<{ n: number }>`
-          SELECT count(*)::int AS n FROM materials WHERE grade = ${code}
-        `.pipe(Effect.map((r) => r[0]!.n));
+        SELECT count(*)::int AS n FROM materials WHERE grade = ${code}
+      `.pipe(Effect.map((r) => r[0]!.n));
       const first = yield* rpc.previewQuoteConversion({ quoteNo: quote.quoteNo });
       expect(first.rollGrade).toEqual({ quoted, code, supplierCode, adds: true });
       expect(yield* materials).toBe(0);
@@ -1902,10 +1899,10 @@ export const quoteConversionSuite = () =>
 
       // A laminated piece is two sheets: 2,000 of 20 × 30.
       const [job] = yield* sql<{ woNo: number }>`
-          SELECT w.wo_no AS "woNo" FROM works_orders w
-          JOIN sales_order_lines l ON l.id = w.sales_order_line_id
-          WHERE l.order_no = ${result.salesOrderNo}
-        `;
+        SELECT w.wo_no AS "woNo" FROM works_orders w
+        JOIN sales_order_lines l ON l.id = w.sales_order_line_id
+        WHERE l.order_no = ${result.salesOrderNo}
+      `;
       const rolls = yield* rpc.jobRolls({ woNo: job!.woNo });
       expect([rolls.grade, rolls.sheets]).toEqual([code, 2000]);
       // The rolls to buy are of that grade, at its weight.
@@ -1939,9 +1936,9 @@ export const quoteConversionSuite = () =>
         lbPerMsf: 120,
       });
       const palletId = yield* firstId(sql`
-          INSERT INTO pallets (part_id, quantity, unit_cost)
-          VALUES (${roll.id}, 2000, 0.5) RETURNING id
-        `);
+        INSERT INTO pallets (part_id, quantity, unit_cost)
+        VALUES (${roll.id}, 2000, 0.5) RETURNING id
+      `);
       yield* rpc.planJobRoll({ woNo: job!.woNo, palletId });
       expect(yield* listed()).toBe(false);
     }, 60_000);
@@ -1974,10 +1971,10 @@ export const quoteConversionSuite = () =>
         expect(spec.supplierMaterialId).not.toBeNull();
         expect(spec.numberOutDeckle * spec.numberOutChop).toBe(up);
         const [job] = yield* sql<{ woNo: number }>`
-            SELECT w.wo_no AS "woNo" FROM works_orders w
-            JOIN sales_order_lines l ON l.id = w.sales_order_line_id
-            WHERE l.order_no = ${result.salesOrderNo}
-          `;
+          SELECT w.wo_no AS "woNo" FROM works_orders w
+          JOIN sales_order_lines l ON l.id = w.sales_order_line_id
+          WHERE l.order_no = ${result.salesOrderNo}
+        `;
         const rolls = yield* rpc.jobRolls({ woNo: job!.woNo });
         expect([rolls.grade, rolls.sheets]).toEqual([code, sheets]);
         const needs = yield* rpc.rollNeeds({ quoteNo: quote.quoteNo });
@@ -2677,14 +2674,14 @@ export const quoteConversionSuite = () =>
       // A machine sent for a step whose rate has one by now wins, for that item only: with its
       // gluing off the route again, the item takes the hand bench and the rate keeps the gluer.
       const [other] = yield* sql<{ id: number }>`
-          SELECT v.id FROM spec_versions v JOIN specs s ON s.id = v.spec_id
-          WHERE s.item_no = ${specNo} AND v.version_no = 1
-        `;
+        SELECT v.id FROM spec_versions v JOIN specs s ON s.id = v.spec_id
+        WHERE s.item_no = ${specNo} AND v.version_no = 1
+      `;
       const note = `Not on the route (no RL One machine): ${gluing}`;
       yield* sql`UPDATE spec_versions SET job_notes = ${note} WHERE id = ${other!.id}`;
       yield* sql`
-          DELETE FROM spec_route_ops WHERE spec_version_id = ${other!.id} AND machine_code <> ${print}
-        `;
+        DELETE FROM spec_route_ops WHERE spec_version_id = ${other!.id} AND machine_code <> ${print}
+      `;
       const known = yield* rpc.getMissingRouteSteps({ specNo, versionNo: 1 });
       expect(known.steps.map((st) => [st.machineCode, st.problem])).toEqual([[glue, null]]);
       yield* rpc.addMissingRouteSteps({

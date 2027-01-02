@@ -25,8 +25,7 @@ const itemIn = (currency: "CAD" | "USD") =>
   Effect.gen(function* () {
     const customerCode = yield* fixtures.customer(zz("C"), { name: "ZZ Dollars" });
     yield* sql`UPDATE customers SET currency_code = ${currency} WHERE code = ${customerCode}`;
-    const machine = yield* fixtures.machine();
-    const spec = yield* fixtures.spec(customerCode, { machines: [machine] });
+    const spec = yield* fixtures.spec(customerCode, { machines: [yield* fixtures.machine()] });
     return { customerCode, ...spec };
   }).pipe(Effect.orDie);
 

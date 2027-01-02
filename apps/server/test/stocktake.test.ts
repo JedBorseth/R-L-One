@@ -54,8 +54,7 @@ suite("stocktake RPCs", (it) => {
 
   it("freezes a count list, takes counts from scans and posts the variances", function* () {
     const where = yield* location();
-    const board = yield* fixtures.boardPart();
-    const a = board.partId;
+    const a = (yield* fixtures.boardPart()).partId;
     const big = yield* rpc.adjustStock({
       confirmSharedStock: true,
       partId: a,

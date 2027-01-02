@@ -75,9 +75,7 @@ suite("board price breaks", (it) => {
   it("a line added by hand takes the price for the PO's total when breaks count the whole order", function* () {
     yield* fixtures.referenceCode("location", "WHSE");
     const supplierCode = yield* fixtures.supplier();
-    yield* sql`
-      UPDATE suppliers SET board_breaks_per_order = true WHERE code = ${supplierCode}
-    `;
+    yield* sql`UPDATE suppliers SET board_breaks_per_order = true WHERE code = ${supplierCode}`;
     // Two 48" x 96" sizes (32 ft2).
     const sheet = Effect.gen(function* () {
       const { materialId, partId } = yield* fixtures.boardPart(zz("G"), 768, 1536);

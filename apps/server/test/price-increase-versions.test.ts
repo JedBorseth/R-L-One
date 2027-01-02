@@ -185,9 +185,9 @@ suite("customer price increases and item versions", (it) => {
     yield* rpc.raiseSpecVersion({ specNo, versionReason: "ZZ new print" });
     // As a won requote's version is, or one raised before versions kept their increases.
     yield* sql`
-        DELETE FROM price_increase_changes WHERE spec_version_id =
-          (SELECT id FROM spec_versions WHERE spec_id = ${specId} AND version_no = 2)
-      `;
+      DELETE FROM price_increase_changes WHERE spec_version_id =
+        (SELECT id FROM spec_versions WHERE spec_id = ${specId} AND version_no = 2)
+    `;
     yield* rpc.undoPriceIncrease({ id: increase }).pipe(refusedAs("InvalidState"));
     expect(yield* breaksOf(specNo, 1)).toEqual(RAISED);
   });

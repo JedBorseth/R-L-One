@@ -15,8 +15,7 @@ const rows = <A extends object>(query: Effect.Effect<ReadonlyArray<A>, unknown, 
 /** An approved item ordered with a job whose sheet has been printed, and a corrected v2. */
 const ordered = Effect.gen(function* () {
   const customerCode = yield* fixtures.customer();
-  const machine = yield* fixtures.machine();
-  const spec = yield* fixtures.spec(customerCode, { machines: [machine] });
+  const spec = yield* fixtures.spec(customerCode, { machines: [yield* fixtures.machine()] });
   const { line } = yield* rpc.createOrderFromSpec({
     specNo: spec.specNo,
     quantity: 1000,

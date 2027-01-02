@@ -135,10 +135,10 @@ layer(
     const schedule = yield* RatesSchedule;
     const code = zz("").slice(0, 6).toUpperCase();
     yield* sql`
-        INSERT INTO machines (code, description, operators, run_speed, setup_minutes,
-                              labour_rate, variable_rate, fixed_rate)
-        VALUES (${code}, 'ZZ bench', 2, 90, 15, 30, 5, 5)
-      `;
+      INSERT INTO machines (code, description, operators, run_speed, setup_minutes,
+                            labour_rate, variable_rate, fixed_rate)
+      VALUES (${code}, 'ZZ bench', 2, 90, 15, 30, 5, 5)
+    `;
     yield* sql`DELETE FROM quoting_rates WHERE rates_key = 'kitting'`;
     const table = { ratePerPerson: 20, marginPct: 31, machineCode: code };
     yield* setup.setRates("kitting", table);

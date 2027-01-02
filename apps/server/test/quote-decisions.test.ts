@@ -7,6 +7,7 @@ import { SupplierRequestNotices } from "../src/purchasing/SupplierRequestNotices
 import {
   convertQuote,
   decideQuote,
+  getQuote,
   markQuote,
   newQuote,
   requoteQuote,
@@ -135,7 +136,7 @@ layer(testLayer(Layer.mergeAll(RpcHandlers, SupplierRequestNotices.layer)), { ti
       const send = sendQuote(box, [], { method: "phone" });
       expect((yield* send.pipe(Effect.flip)).message).toContain("part B");
       const statuses = Effect.forEach([box.quoteNo, lid.quoteNo], (quoteNo) =>
-        Effect.map(rpc.getQuote({ quoteNo }), (q) => q.status),
+        Effect.map(getQuote(quoteNo), (q) => q.status),
       );
       expect(yield* statuses).toEqual(["draft", "draft"]);
 
@@ -145,12 +146,12 @@ layer(testLayer(Layer.mergeAll(RpcHandlers, SupplierRequestNotices.layer)), { ti
       // As the customer has it; a requote takes the part's place.
       yield* save([part(lid.quoteNo), part(box.quoteNo)], id).pipe(refusedAs("InvalidState"));
       const next = yield* requoteQuote(lid, "pricing", { prices: "today" });
-      const { set } = yield* rpc.getQuote({ quoteNo: box.quoteNo });
+      const { set } = yield* getQuote(box);
       expect(set?.parts.map((p) => [p.seq, p.quoteNo, p.includedIn])).toEqual([
         [1, box.quoteNo, null],
         [2, next.quoteNo, 1],
       ]);
-      const hidden = yield* rpc.getQuote({ quoteNo: box.quoteNo }).pipe(asRoles(["production"]));
+      const hidden = yield* getQuote(box).pipe(asRoles(["production"]));
       expect(hidden.set?.parts.flatMap((p) => p.prices.map((b) => b.unitPrice))).toEqual(
         (hidden.set?.parts ?? []).flatMap((p) => p.prices.map(() => null)),
       );
@@ -212,9 +213,7 @@ layer(testLayer(Layer.mergeAll(RpcHandlers, SupplierRequestNotices.layer)), { ti
           Effect.map((q) => (q.inputs as { gpPct?: number }).gpPct),
         );
       const usual = yield* marginOf("slotted");
-      yield* sql`
-          UPDATE customers SET classification_code = ${type} WHERE code = ${customerCode}
-        `;
+      yield* sql`UPDATE customers SET classification_code = ${type} WHERE code = ${customerCode}`;
       expect(usual).not.toBe(27);
       expect([yield* marginOf("slotted"), yield* marginOf("tray")]).toEqual([27, 31]);
 

@@ -20,6 +20,8 @@ export const newQuote = (
   more: Omit<Payload<typeof rpc.createQuote>, "quoteType"> = {},
 ) => rpc.createQuote({ quoteType, ...more });
 
+export const getQuote = (quote: Which) => rpc.getQuote(on(quote));
+
 export const saveQuote = (quote: Which, changes: More<typeof rpc.saveQuote>) =>
   rpc.saveQuote({ ...on(quote), ...changes });
 

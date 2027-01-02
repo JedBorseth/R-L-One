@@ -193,8 +193,7 @@ suite("item RPCs", (it) => {
 
   it("refuses design fields that do not fit", function* () {
     const customerCode = yield* fixtures.customer();
-    const otherCustomer = yield* fixtures.customer();
-    const otherAddress = yield* deliveryAddress(otherCustomer);
+    const otherAddress = yield* deliveryAddress(yield* fixtures.customer());
     const { partId } = yield* fixtures.boardPart();
     const spec = yield* fixtures.spec(customerCode, { status: "pending" });
     const ordered = yield* fixtures.spec(customerCode);
@@ -297,8 +296,7 @@ suite("item RPCs", (it) => {
   });
 
   it("keeps whether the blank, scores and sheet were typed over, into a new version", function* () {
-    const customerCode = yield* fixtures.customer();
-    const spec = yield* fixtures.spec(customerCode, { status: "pending" });
+    const spec = yield* fixtures.spec(yield* fixtures.customer(), { status: "pending" });
 
     // Saved before RL One kept it: neither calculated nor manual.
     const before = yield* rpc.getSpec({ specNo: spec.specNo });
@@ -417,8 +415,7 @@ suite("item RPCs", (it) => {
   });
 
   it("prices breaks from a markup or a price", function* () {
-    const customerCode = yield* fixtures.customer();
-    const spec = yield* fixtures.spec(customerCode, { status: "pending" });
+    const spec = yield* fixtures.spec(yield* fixtures.customer(), { status: "pending" });
 
     const priced = yield* rpc.setSpecQtyBreaks({
       specNo: spec.specNo,
@@ -507,8 +504,7 @@ suite("item RPCs", (it) => {
   it("moves status only along the allowed transitions", function* () {
     const customerCode = yield* fixtures.customer();
     const lost = yield* fixtures.referenceCode("lost_reason", "ZZPRICE");
-    const spec = yield* fixtures.spec(customerCode, { status: "pending" });
-    const specNo = spec.specNo;
+    const specNo = (yield* fixtures.spec(customerCode, { status: "pending" })).specNo;
 
     yield* rpc.setSpecStatus({ specNo, status: "live" }).pipe(refusedAs("InvalidState"));
 
@@ -558,8 +554,7 @@ suite("item RPCs", (it) => {
   });
 
   it("approves prices only for users who may approve (quotes.approve)", function* () {
-    const customerCode = yield* fixtures.customer();
-    const spec = yield* fixtures.spec(customerCode, { status: "unapproved" });
+    const spec = yield* fixtures.spec(yield* fixtures.customer(), { status: "unapproved" });
     const specNo = spec.specNo;
 
     // Sales may set a spec's status but not approve its prices.
@@ -883,8 +878,7 @@ suite("item RPCs", (it) => {
   });
 
   it("keeps a description once an item has one", function* () {
-    const customerCode = yield* fixtures.customer();
-    const { specNo } = yield* rpc.createSpec({ customerCode });
+    const { specNo } = yield* rpc.createSpec({ customerCode: yield* fixtures.customer() });
     // An item from an old file may have none: its other fields still save.
     yield* rpc.updateSpecVersion({ specNo, description: "", palletQty: 100 });
     yield* rpc.updateSpecVersion({ specNo, description: "ZZ carton" });
@@ -1045,8 +1039,7 @@ suite("item RPCs", (it) => {
     const customerCode = yield* fixtures.customer();
     const otherCustomer = yield* fixtures.customer();
     const spec = yield* fixtures.spec(customerCode, { status: "live" });
-    const partId = yield* fixtures.finishedPart(spec.specVersionId, customerCode);
-    yield* stockOf(partId, 100);
+    yield* stockOf(yield* fixtures.finishedPart(spec.specVersionId, customerCode), 100);
 
     const copy = yield* rpc.cloneSpec({ specNo: spec.specNo, customerCode: otherCustomer });
     expect(copy).toMatchObject({ customerCode: otherCustomer, status: "pending" });
@@ -1164,9 +1157,9 @@ suite("item RPCs", (it) => {
     // The old number still opens the item, and search finds it by either.
     expect((yield* rpc.getSpec({ specNo: spec.specNo })).specNo).toBe(newNo);
     const [doc] = yield* sql<{ subtitle: string; findsOld: boolean }>`
-        SELECT subtitle, haystack LIKE search_text(${`%${spec.specNo}%`}) AS "findsOld"
-        FROM search_documents WHERE kind = 'spec' AND key = ${newNo}
-      `;
+      SELECT subtitle, haystack LIKE search_text(${`%${spec.specNo}%`}) AS "findsOld"
+      FROM search_documents WHERE kind = 'spec' AND key = ${newNo}
+    `;
     expect(doc).toEqual({
       subtitle: `Test Customer · ZZ tray pad · was ${spec.specNo}`,
       findsOld: true,
@@ -1240,8 +1233,7 @@ suite("item RPCs", (it) => {
     yield* orderFor(customerCode, oldPart, "2021-06-15");
     const recentPart = yield* fixtures.finishedPart(orderedLately.specVersionId, customerCode);
     yield* orderFor(customerCode, recentPart, "2024-03-01");
-    const stockPart = yield* fixtures.finishedPart(inStock.specVersionId, customerCode);
-    yield* stockOf(stockPart, 40);
+    yield* stockOf(yield* fixtures.finishedPart(inStock.specVersionId, customerCode), 40);
 
     const cutOff = { notOrderedSince: "2023-01-01" as IsoDate, customerCode };
     const preview = yield* rpc.previewSpecArchive(cutOff);
@@ -1341,8 +1333,7 @@ suite("item RPCs", (it) => {
   });
 
   it("archives and restores an item", function* () {
-    const customerCode = yield* fixtures.customer();
-    const spec = yield* fixtures.spec(customerCode);
+    const spec = yield* fixtures.spec(yield* fixtures.customer());
     const archived = yield* rpc.archiveSpec({ specNo: spec.specNo, archived: true });
     expect(archived.archived).toBe(true);
     yield* rpc

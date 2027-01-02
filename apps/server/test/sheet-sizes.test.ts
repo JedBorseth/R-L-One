@@ -108,8 +108,7 @@ suite("die-cut sheet sizes", (it) => {
   });
 
   it("keeps an item's die-cut type, die size and order sheet; a die size is whole", function* () {
-    const customerCode = yield* fixtures.customer();
-    const spec = yield* fixtures.spec(customerCode, { status: "pending" });
+    const spec = yield* fixtures.spec(yield* fixtures.customer(), { status: "pending" });
 
     const saved = yield* rpc.updateSpecVersion({
       specNo: spec.specNo,
@@ -151,9 +150,9 @@ suite("die-cut sheet sizes", (it) => {
   it("orders 625 sheets of 38 x 47 for 10,000 on a nested 4-up die, 2 x 2 a sheet", function* () {
     const supplierCode = yield* fixtures.supplier();
     const materialId = yield* firstId(sql`
-        INSERT INTO materials (grade, flute_code, description)
-        VALUES (${`${zz("G")} ECT 32 C`}, NULL, 'ZZ test board') RETURNING id
-      `);
+      INSERT INTO materials (grade, flute_code, description)
+      VALUES (${`${zz("G")} ECT 32 C`}, NULL, 'ZZ test board') RETURNING id
+    `);
     const supplierMaterialId = yield* firstId(sql`
       INSERT INTO supplier_materials (material_id, supplier_code)
       VALUES (${materialId}, ${supplierCode}) RETURNING id

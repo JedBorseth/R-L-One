@@ -192,9 +192,9 @@ suite("bulk price changes, recosts and spec deletion", (it) => {
     const setChip = (prices: ReadonlyArray<number>) => {
       const value = JSON.stringify({ chip: { label: "ZZ chip", prices } });
       return sql`
-          INSERT INTO quoting_rates (rates_key, value) VALUES ('partition', ${value}::jsonb)
-          ON CONFLICT (rates_key) DO UPDATE SET value = excluded.value
-        `;
+        INSERT INTO quoting_rates (rates_key, value) VALUES ('partition', ${value}::jsonb)
+        ON CONFLICT (rates_key) DO UPDATE SET value = excluded.value
+      `;
     };
     const chips = [100, 90, 80, 70, 60];
     yield* setChip(chips);
@@ -206,10 +206,10 @@ suite("bulk price changes, recosts and spec deletion", (it) => {
       setupFigures: Object.fromEntries(chips.map((p, i) => [`chip${i}`, p])),
     });
     yield* sql`
-        UPDATE spec_costings c SET quote_type = 'partition', inputs = ${inputs}::jsonb
-        FROM spec_versions v JOIN specs s ON s.id = v.spec_id
-        WHERE v.id = c.spec_version_id AND s.item_no = ${spec.specNo}
-      `;
+      UPDATE spec_costings c SET quote_type = 'partition', inputs = ${inputs}::jsonb
+      FROM spec_versions v JOIN specs s ON s.id = v.spec_id
+      WHERE v.id = c.spec_version_id AND s.item_no = ${spec.specNo}
+    `;
     const costAt = rpc
       .previewSpecRecost({ machineCode: machine })
       .pipe(Effect.map((p) => p.items[0]!.breaks[0]!.newCostPer1000!));

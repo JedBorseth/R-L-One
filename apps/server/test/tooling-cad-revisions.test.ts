@@ -28,8 +28,7 @@ const itemCad = (specId: number, revision: string, approvedDaysAgo: number | nul
 suite("tooling CAD revisions", (it) => {
   it("the item's current CAD goes on the PO and the die; the send and the receipt record it", function* () {
     const supplier = yield* fixtures.supplier();
-    const customer = yield* fixtures.customer();
-    const spec = yield* fixtures.spec(customer);
+    const spec = yield* fixtures.spec(yield* fixtures.customer());
     yield* sql`
       UPDATE spec_versions SET number_out_deckle = 2, number_out_chop = 3,
              die_width_16ths = 640, die_length_16ths = 768

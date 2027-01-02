@@ -183,8 +183,7 @@ suite("production list, stock jobs and stock receipts", (it) => {
     yield* sql`INSERT INTO auth_user (id, name, email, email_verified)
                  VALUES (${IMPORT_USER.id}, ${IMPORT_USER.name}, ${IMPORT_USER.email}, false)
                  ON CONFLICT (id) DO NOTHING`;
-    yield* sql`UPDATE works_orders SET created_by = ${IMPORT_USER.id}
-                 WHERE wo_no = ${broughtOver}`;
+    yield* sql`UPDATE works_orders SET created_by = ${IMPORT_USER.id} WHERE wo_no = ${broughtOver}`;
 
     const toBook = rpc
       .listWorksOrders({ search: customerCode, toBookToStock: true })

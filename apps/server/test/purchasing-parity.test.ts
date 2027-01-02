@@ -31,8 +31,7 @@ const boughtInItem = (customerCode: string) =>
   Effect.gen(function* () {
     const spec = yield* fixtures.spec(customerCode, { boughtIn: true });
     yield* sql`UPDATE spec_versions SET pallet_qty = 100 WHERE id = ${spec.specVersionId}`;
-    const partId = yield* fixtures.finishedPart(spec.specVersionId, customerCode);
-    return { ...spec, partId };
+    return { ...spec, partId: yield* fixtures.finishedPart(spec.specVersionId, customerCode) };
   });
 
 suite("purchasing parity", (it) => {

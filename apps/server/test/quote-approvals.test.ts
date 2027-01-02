@@ -3,7 +3,7 @@ import type { CustomerCode, StaffUser } from "@rl-one/domain";
 import * as Effect from "effect/Effect";
 import { IMPORT_USER } from "../src/quote-import/importUser.ts";
 import { ApprovalNotices } from "../src/quoting/ApprovalNotices.ts";
-import { decideQuote, markQuote, newQuote, saveQuote } from "./quoting-records.ts";
+import { decideQuote, getQuote, markQuote, newQuote, saveQuote } from "./quoting-records.ts";
 import { as, fixtures, rpc, sql, staffNamed, suite, zz } from "./support.ts";
 
 /**
@@ -92,9 +92,9 @@ suite("quote approvals", (it) => {
     // Older than anything another run left waiting in this database, so these are named first.
     for (const [i, { quoteNo }] of quotes.slice(0, 2).entries()) {
       yield* sql`
-          UPDATE quote_events SET created_at = ${`2001-01-0${i + 1} 12:00-08`}::timestamptz
-          WHERE action = 'submitted' AND quote_id = (SELECT id FROM quotes WHERE quote_no = ${quoteNo})
-        `;
+        UPDATE quote_events SET created_at = ${`2001-01-0${i + 1} 12:00-08`}::timestamptz
+        WHERE action = 'submitted' AND quote_id = (SELECT id FROM quotes WHERE quote_no = ${quoteNo})
+      `;
     }
     const reminders = (user: StaffUser) =>
       Effect.map(t.bell(user), (all) => all.filter((n) => n.actorName === null));
@@ -123,7 +123,7 @@ suite("quote approvals", (it) => {
     const t = yield* setUp;
     const { quoteNo } = yield* t.make;
     const canApprove = (user: StaffUser) =>
-      rpc.getQuote({ quoteNo }).pipe(
+      getQuote(quoteNo).pipe(
         as(user),
         Effect.map((q) => q.canApprove),
       );
@@ -146,10 +146,10 @@ suite("quote approvals", (it) => {
     yield* rpc.submitQuote({ quoteNo }).pipe(as(t.rep));
     // Another approver in their place: it still waits.
     yield* t.name([t.manager]);
-    expect((yield* rpc.getQuote({ quoteNo })).approvalStatus).toBe("submitted");
+    expect((yield* getQuote(quoteNo)).approvalStatus).toBe("submitted");
 
     yield* t.name([]);
-    const freed = yield* rpc.getQuote({ quoteNo });
+    const freed = yield* getQuote(quoteNo);
     expect(freed).toMatchObject({ approvalStatus: "none", needsApproval: false });
     expect(freed.events.at(-1)).toMatchObject({
       action: "withdrawn",

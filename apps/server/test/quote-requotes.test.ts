@@ -6,6 +6,7 @@ import {
   convertQuote,
   decideQuote,
   duplicateQuote,
+  getQuote,
   markQuote,
   newQuote,
   requoteQuote,
@@ -152,7 +153,7 @@ suite("requotes and approvals", (it) => {
     yield* sendQuote(requote, [], { method: "phone" });
 
     yield* rpc.cancelSalesOrder({ orderNo });
-    const opened = yield* rpc.getQuote({ quoteNo: requote.quoteNo });
+    const opened = yield* getQuote(requote);
     expect(oneTime(opened)).toEqual([
       ["die", 400, undefined],
       ["plates", 150, undefined],
@@ -195,7 +196,7 @@ suite("requotes and approvals", (it) => {
     ]);
     const sold = yield* rpc.getSalesOrder({ orderNo: second.salesOrderNo! });
     expect(sold.charges).toEqual([]);
-    expect(oneTime(yield* rpc.getQuote({ quoteNo: requote.quoteNo }))).toEqual([
+    expect(oneTime(yield* getQuote(requote))).toEqual([
       ["die", 0, "paid"],
       ["plates", 0, "paid"],
     ]);
@@ -218,7 +219,7 @@ suite("requotes and approvals", (it) => {
     yield* convertQuote(quoteNo, {
       order: { breakSeq: quote.breaks.find((b) => b.quantity === 500)!.seq },
     });
-    const opened = yield* rpc.getQuote({ quoteNo: requote.quoteNo });
+    const opened = yield* getQuote(requote);
     const inputs = opened.inputs as { tooling: ReadonlyArray<{ status?: string }> };
     yield* saveQuote(requote, {
       inputs: {
@@ -229,9 +230,7 @@ suite("requotes and approvals", (it) => {
       },
     });
     yield* sendQuote(requote, [], { method: "phone" });
-    expect(
-      oneTime(yield* rpc.getQuote({ quoteNo: requote.quoteNo })).map(([, amount]) => amount),
-    ).toEqual([400, 0]);
+    expect(oneTime(yield* getQuote(requote)).map(([, amount]) => amount)).toEqual([400, 0]);
   });
 
   test("never approves a quote with no board price without saying its margin is unknown", function* () {
@@ -303,7 +302,7 @@ suite("requotes and approvals", (it) => {
       ),
     );
     // Priced, once: submitting it takes nothing back and says nothing twice.
-    const { inputs } = yield* rpc.getQuote({ quoteNo });
+    const { inputs } = yield* getQuote(quoteNo);
     yield* saveQuote(quoteNo, { inputs, priceOverrides: { "1000": 2 } }).pipe(as(pricer));
     const priced = ["request", "ZZ Pricer", "Not sent yet"];
     expect(yield* heard).toEqual([priced]);

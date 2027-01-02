@@ -8,8 +8,7 @@ import { asRoles, fixtures, refusedAs, rpc, suite } from "./support.ts";
  */
 suite("item packing and charges per break", (it) => {
   it("keeps hand holes and packing, and carries them to a new version", function* () {
-    const customerCode = yield* fixtures.customer();
-    const spec = yield* fixtures.spec(customerCode, { status: "pending" });
+    const spec = yield* fixtures.spec(yield* fixtures.customer(), { status: "pending" });
     const packing = {
       handHoles: "cut_and_creased",
       palletQty: 400,

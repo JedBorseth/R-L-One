@@ -325,9 +325,7 @@ suite("stock on order", (it) => {
     expect(line(undated.poNo)?.dueOn).toBeNull();
 
     // Late, and planned for today: it can't have come.
-    yield* sql`
-      UPDATE job_operations SET planned_on = ${today} WHERE wo_no = ${late.woNo}
-    `;
+    yield* sql`UPDATE job_operations SET planned_on = ${today} WHERE wo_no = ${late.woNo}`;
     expect((yield* look(overdue.poNo)).line?.job?.runsBeforeStock).toBe(true);
   });
 

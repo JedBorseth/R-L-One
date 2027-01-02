@@ -408,32 +408,32 @@ suite("supplier charges, tax and credits", (it) => {
     const board = yield* fixtures.boardPart();
     const woNo = yield* newJob;
     const [finished] = yield* sql`
-        SELECT part_id AS id FROM works_orders WHERE wo_no = ${woNo}
-      `.pipe(Effect.flatMap(decodeIds));
+      SELECT part_id AS id FROM works_orders WHERE wo_no = ${woNo}
+    `.pipe(Effect.flatMap(decodeIds));
     // Before any other test's stock: 100 sheets and 50 boxes, 40 sheets' worth on the job.
     const on = "2001-05-01 10:00";
     yield* sql`
-        WITH stock (part_id, quantity, unit_cost) AS (
-          VALUES (${board.partId}::integer, 100, 2), (${finished!.id}::integer, 50, 3)
-        ), made AS (
-          INSERT INTO pallets (part_id, quantity, unit_cost)
-          SELECT part_id, quantity, unit_cost FROM stock RETURNING id, part_id
-        )
-        INSERT INTO stock_movements (part_id, pallet_id, type, quantity_delta, unit_cost,
-                                     stock_after, reference, occurred_at)
-        SELECT s.part_id, m.id, 'adjustment', s.quantity, s.unit_cost, s.quantity, 'test',
-               ${on}::timestamptz
-        FROM stock s JOIN made m USING (part_id)
-      `;
+      WITH stock (part_id, quantity, unit_cost) AS (
+        VALUES (${board.partId}::integer, 100, 2), (${finished!.id}::integer, 50, 3)
+      ), made AS (
+        INSERT INTO pallets (part_id, quantity, unit_cost)
+        SELECT part_id, quantity, unit_cost FROM stock RETURNING id, part_id
+      )
+      INSERT INTO stock_movements (part_id, pallet_id, type, quantity_delta, unit_cost,
+                                   stock_after, reference, occurred_at)
+      SELECT s.part_id, m.id, 'adjustment', s.quantity, s.unit_cost, s.quantity, 'test',
+             ${on}::timestamptz
+      FROM stock s JOIN made m USING (part_id)
+    `;
     yield* sql`
-        INSERT INTO material_issues (wo_no, pallet_id, part_id, quantity, unit_cost, issued_at)
-        SELECT ${woNo}, id, part_id, 40, 2, ${on}::timestamptz
-        FROM pallets WHERE part_id = ${board.partId}
-      `;
+      INSERT INTO material_issues (wo_no, pallet_id, part_id, quantity, unit_cost, issued_at)
+      SELECT ${woNo}, id, part_id, 40, 2, ${on}::timestamptz
+      FROM pallets WHERE part_id = ${board.partId}
+    `;
     yield* sql`
-        INSERT INTO job_receipts (wo_no, quantity, unit_cost, received_at)
-        VALUES (${woNo}, 250, 1, ${on}::timestamptz)
-      `;
+      INSERT INTO job_receipts (wo_no, quantity, unit_cost, received_at)
+      VALUES (${woNo}, 250, 1, ${on}::timestamptz)
+    `;
     yield* rpc.setIncomeAccountRule({ appliesTo: "board", assetAccount: "ZZ-1520" });
     yield* rpc.setItemAccounts({
       partId: finished!.id,

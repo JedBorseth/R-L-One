@@ -122,8 +122,7 @@ suite("tooling purchase orders", (it) => {
 
   it("a replacement renews the die it names; plates carry their colours", function* () {
     const supplier = yield* fixtures.supplier();
-    const customer = yield* fixtures.customer();
-    const spec = yield* fixtures.spec(customer);
+    const spec = yield* fixtures.spec(yield* fixtures.customer());
     const old = yield* rpc.createTooling({ kind: "die", number: zz("D") });
     yield* rpc.updateTooling({ id: old.id, condition: "worn", conditionNote: "Dull rule" });
 

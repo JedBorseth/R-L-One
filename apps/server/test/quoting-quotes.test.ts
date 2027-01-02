@@ -48,10 +48,12 @@ import {
   type BankRate,
 } from "../src/quoting/BankOfCanada.ts";
 import { placeOnSheet } from "../src/quoting/ConvertQuote.ts";
-import { todo } from "../src/quoting/handler-types.ts";
+import { IncreasesLive, increasesHandlers } from "../src/quoting/increases-handlers.ts";
+import { PriceBooksLive, priceBooksHandlers } from "../src/quoting/price-books-handlers.ts";
 import { QuoteEngines } from "../src/quoting/QuoteEngines.ts";
 import { QuotesServices, quotesHandlers } from "../src/quoting/quotes-handlers.ts";
 import { redactQuote, redactQuoteListSummary } from "../src/quoting/redact.ts";
+import { StockSheetsLive, stockSheetsHandlers } from "../src/quoting/stock-sheets-handlers.ts";
 import { SalesOrderHandlers } from "../src/sales/handlers.ts";
 import { SharedLive } from "../src/shared/index.ts";
 import { SpecHandlers } from "../src/specs/handlers.ts";
@@ -63,6 +65,7 @@ import {
   convertQuote,
   decideQuote,
   duplicateQuote,
+  getQuote,
   markQuote,
   newQuote,
   requoteQuote,
@@ -246,35 +249,17 @@ const registry = { ...QUOTE_ENGINES, custom: fakeEngine };
 // ---------------------------------------------------------------------------------------
 // Users: the author (testUser), a sales rep and an approver. Calls run as `actingAs`.
 
-const rep = staffUserWithRoles(
-  {
-    id: "zz-quote-rep",
-    email: "zz-quote-rep@rlpackaging.ca",
-    name: "ZZ Rep",
-  },
-  ["admin"],
-);
-const approver = staffUserWithRoles(
-  {
-    id: "zz-quote-approver",
-    email: "zz-quote-approver@rlpackaging.ca",
-    name: "ZZ Approver",
-  },
-  ["admin"],
-);
-
-/** `testUser` holding only `roles`, for checking what each role sees. */
-const withRoles = (roles: ReadonlyArray<Role>) =>
-  staffUserWithRoles({ id: testUser.id, email: testUser.email, name: testUser.name }, roles);
+const someone = (id: string, name: string, role: Role) =>
+  staffUserWithRoles({ id, email: `${id}@rlpackaging.ca`, name }, [role]);
+const rep = someone("zz-quote-rep", "ZZ Rep", "admin");
+const approver = someone("zz-quote-approver", "ZZ Approver", "admin");
 /** Named approvers in the settings: one without `quotes.approve`, one with it. */
-const salesApprover = staffUserWithRoles(
-  { id: "zz-quote-sales-approver", email: "zz-sales-approver@rlpackaging.ca", name: "ZZ Sales" },
-  ["sales"],
-);
-const estimatingApprover = staffUserWithRoles(
-  { id: "zz-quote-est-approver", email: "zz-est-approver@rlpackaging.ca", name: "ZZ Estimator" },
-  ["estimating"],
-);
+const salesApprover = someone("zz-quote-sales-approver", "ZZ Sales", "sales");
+const estimatingApprover = someone("zz-quote-est-approver", "ZZ Estimator", "estimating");
+
+/** `testUser` holding only `role`, for checking what each role sees. */
+const only = (role: Role) =>
+  staffUserWithRoles({ id: testUser.id, email: testUser.email, name: testUser.name }, [role]);
 
 let actingAs: StaffUser = testUser;
 
@@ -333,34 +318,18 @@ const TestMailer = Layer.succeed(Mailer, {
   send: (message: MailMessage) => Effect.suspend(() => mailer.send(message)),
 });
 
+// As `QuoteHandlers`, with the made-up engine and bank.
 const QuoteTestHandlers = QuoteRpcs.toLayer(
-  Effect.map(quotesHandlers, (h) => ({
-    ...h,
-    listPriceBooks: todo("listPriceBooks"),
-    addBoard: todo("addBoard"),
-    upsertPriceBook: todo("upsertPriceBook"),
-    listPriceBookHistory: todo("listPriceBookHistory"),
-    restorePriceBook: todo("restorePriceBook"),
-    listScheduledPriceBooks: todo("listScheduledPriceBooks"),
-    cancelScheduledPriceBook: todo("cancelScheduledPriceBook"),
-    priceBookImpact: todo("priceBookImpact"),
-    listScheduledQuotingRates: todo("listScheduledQuotingRates"),
-    cancelScheduledQuotingRates: todo("cancelScheduledQuotingRates"),
-    quotingRatesImpact: todo("quotingRatesImpact"),
-    listPriceIncreases: todo("listPriceIncreases"),
-    savePriceIncrease: todo("savePriceIncrease"),
-    deletePriceIncrease: todo("deletePriceIncrease"),
-    priceIncreaseLetters: todo("priceIncreaseLetters"),
-    priceIncreaseImpact: todo("priceIncreaseImpact"),
-    listStockSheets: todo("listStockSheets"),
-    applyPriceIncrease: todo("applyPriceIncrease"),
-    undoPriceIncrease: todo("undoPriceIncrease"),
-    listIncreaseOrderLines: todo("listIncreaseOrderLines"),
-    raiseOrderLinePrices: todo("raiseOrderLinePrices"),
-    keepOrderLinePrices: todo("keepOrderLinePrices"),
-  })),
+  Effect.gen(function* () {
+    return {
+      ...(yield* quotesHandlers),
+      ...(yield* priceBooksHandlers),
+      ...(yield* increasesHandlers),
+      ...(yield* stockSheetsHandlers),
+    };
+  }),
 ).pipe(
-  Layer.provide(QuotesServices),
+  Layer.provide(Layer.mergeAll(QuotesServices, PriceBooksLive, IncreasesLive, StockSheetsLive)),
   Layer.provide(QuoteEngines.layerFrom(registry)),
   Layer.provide(BankOfCanada.layerTest(Effect.suspend(() => bankAnswer))),
 );
@@ -409,6 +378,9 @@ const customerWithLetters = (code: string, name = "Test Customer") =>
     return customerCode;
   }).pipe(Effect.orDie);
 
+const storeSettings = (value: object) =>
+  sql`UPDATE quoting_settings SET value = ${JSON.stringify(value)}::jsonb WHERE id = 1`;
+
 /**
  * Runs `effect` with only these settings stored, the rest at their defaults, and clears them
  * afterwards. The settings row is shared by everything on this database and starts empty: a run
@@ -416,19 +388,31 @@ const customerWithLetters = (code: string, name = "Test Customer") =>
  * found there is not put back.
  */
 const withSettings =
-  (patch: Record<string, unknown>) =>
+  (patch: object) =>
   <A, E, R>(effect: Effect.Effect<A, E, R>) =>
     Effect.acquireUseRelease(
-      sql`
-        UPDATE quoting_settings SET value = ${JSON.stringify(patch)}::jsonb WHERE id = 1
-      `,
+      storeSettings(patch),
       () => effect,
-      () => sql`UPDATE quoting_settings SET value = '{}'::jsonb WHERE id = 1`,
+      () => storeSettings({}),
     );
+
+/** Changes settings as staff do, and gives them all. */
+const changeSettings = (settings: Record<string, unknown>) =>
+  Effect.map(rpc.updateQuotingSettings({ settings }), (setup) => setup.settings);
 
 const APPROVAL_OFF = {
   approval: { required: "off", approvers: [], autoApproveUnder: 0, minMarginPct: 0 },
 };
+/** One follow-up, three weekdays after a quote goes. */
+const FOLLOWED_UP = {
+  ...APPROVAL_OFF,
+  followUpDays: 3,
+  secondFollowUpDays: 0,
+  followUpTaskType: "T1",
+};
+/** Without approval, and undone when the test ends. */
+const undone = <A, E, R>(test: Effect.Effect<A, E, R>) =>
+  test.pipe(withSettings(APPROVAL_OFF), rolledBack);
 const approvalBy = (approvers: ReadonlyArray<string>, autoApproveUnder = 0) => ({
   approval: { required: "all", approvers, autoApproveUnder, minMarginPct: 0 },
 });
@@ -441,7 +425,17 @@ const contact = (customerCode: string) =>
     return rows[0]!.id;
   }).pipe(Effect.orDie);
 
-const prices = (q: Quote) => q.breaks.map((b) => [b.quantity, b.unitPrice, b.total]);
+type Priced = Pick<Quote["breaks"][number], "quantity" | "unitPrice" | "total">;
+const priced = (rows: ReadonlyArray<Priced>) => rows.map((b) => [b.quantity, b.unitPrice, b.total]);
+const prices = (q: Quote) => priced(q.breaks);
+
+const numbersOf = (quotes: ReadonlyArray<{ readonly quoteNo: number }>) =>
+  quotes.map((q) => q.quoteNo);
+/** What the made-up engine prices: these quantities. */
+const at = (values: ReadonlyArray<number>) => ({ columns: { mode: "qty", values } });
+
+/** The numbers of the quotes a filter lists. */
+const listed = (filter: QuoteFilter) => Effect.map(rpc.listQuotes(filter), numbersOf);
 
 /** Opens a quote, and says which SQL statements that ran. */
 const openCounting = (quoteNo: number) =>
@@ -454,7 +448,7 @@ const openCounting = (quoteNo: number) =>
         return span;
       },
     });
-    const quote = yield* rpc.getQuote({ quoteNo }).pipe(Effect.withTracer(tracer));
+    const quote = yield* getQuote(quoteNo).pipe(Effect.withTracer(tracer));
     const statements = spans.flatMap((s) => s.attributes.get("db.query.text") ?? []);
     return { quote, statements };
   });
@@ -473,52 +467,6 @@ const addWeekdays = (day: string, n: number) => {
 layer(TestLayer)("quote RPCs", (it) => {
   const test = it.within(withSettings(APPROVAL_OFF));
 
-  it.rolledBack("reads the settings merged over the defaults and validates changes", function* () {
-    yield* sql`UPDATE quoting_settings SET value = '{"oversPct": 4}'::jsonb WHERE id = 1`;
-
-    const setup = yield* rpc.getQuotingSetup();
-    expect(setup.settings).toMatchObject({ oversPct: 4, defaultValidDays: 30 });
-    expect(setup.settings.approval.required).toBe("all");
-
-    const updated = yield* rpc.updateQuotingSettings({
-      settings: {
-        fxAuto: false,
-        fxUSDCAD: 1.5,
-        approval: { approvers: [approver.email, approver.email] },
-      },
-    });
-    expect(updated.settings).toMatchObject({ fxUSDCAD: 1.5, oversPct: 4 });
-    // An object setting takes the keys given over its current value.
-    expect(updated.settings.approval).toEqual({
-      required: "all",
-      approvers: [approver.email],
-      autoApproveUnder: 0,
-      minMarginPct: 0,
-    });
-    const [stamp] = yield* sql<{ updatedBy: string; value: Record<string, unknown> }>`
-      SELECT updated_by AS "updatedBy", value FROM quoting_settings WHERE id = 1
-    `;
-    expect(stamp!.updatedBy).toBe(testUser.id);
-    expect(Object.keys(stamp!.value).sort()).toEqual([
-      "approval",
-      "fxAuto",
-      "fxUSDCAD",
-      "oversPct",
-    ]);
-
-    for (const settings of [
-      { nope: 1 },
-      { fxUSDCAD: -1 },
-      { oversPct: -1 },
-      { benefits: { cpp: -0.01 } },
-      { approval: { approvers: ["someone@example.com"] } },
-    ]) {
-      yield* rpc.updateQuotingSettings({ settings }).pipe(refusedAs("ValidationFailed"));
-    }
-    expect((yield* rpc.getQuotingSetup()).settings.fxUSDCAD).toBe(1.5);
-    // Rolled back: the roll-purchasing tests price partitions with the shared overs %.
-  });
-
   it("saves rate tables only for keys an engine uses", function* () {
     const setup = yield* rpc.setQuotingRates({ ratesKey: "zzfake", value: { wage: 20 } });
     expect(setup.rates.zzfake).toEqual({ wage: 20 });
@@ -527,242 +475,15 @@ layer(TestLayer)("quote RPCs", (it) => {
     `;
     expect(row!.updatedBy).toBe(testUser.id);
 
-    yield* rpc.setQuotingRates({ ratesKey: "nope", value: {} }).pipe(refusedAs("ValidationFailed"));
-    yield* rpc
-      .setQuotingRates({ ratesKey: "zzfake", value: 3 })
-      .pipe(refusedAs("ValidationFailed"));
-    yield* rpc
-      .setQuotingRates({ ratesKey: "zzfake", value: [] })
-      .pipe(refusedAs("ValidationFailed"));
+    for (const [ratesKey, value] of [
+      ["nope", {}],
+      ["zzfake", 3],
+      ["zzfake", []],
+    ] as const) {
+      yield* rpc.setQuotingRates({ ratesKey, value }).pipe(refusedAs("ValidationFailed"));
+    }
     yield* sql`DELETE FROM quoting_rates WHERE rates_key = 'zzfake'`;
   });
-
-  it.rolledBack("follows the Bank of Canada's USD/CAD rate while fxAuto is on", function* () {
-    yield* sql`DELETE FROM fx_rates`;
-    yield* sql`
-      UPDATE quoting_settings SET value = '{"fxUSDCAD": 1.2, "usdSell": 1.3}'::jsonb
-      WHERE id = 1
-    `;
-    expect(yield* rpc.latestFxRate()).toBeNull();
-    expect((yield* rpc.getQuotingSetup()).fx).toBeNull();
-
-    bankSays("2026-12-15", 1.447);
-    const fetched = yield* rpc.refreshFxRate();
-    expect(fetched.fx).toMatchObject({ rateDate: "2026-12-15", rate: 1.447 });
-    expect(fetched.settings).toMatchObject({ fxAuto: true, fxUSDCAD: 1.447 });
-    // The selling divisor is always typed by hand.
-    expect(fetched.settings.usdSell).toBe(1.3);
-    const [stamp] = yield* sql<{ updatedBy: string | null }>`
-      SELECT updated_by AS "updatedBy" FROM quoting_settings WHERE id = 1
-    `;
-    expect(stamp!.updatedBy).toBe(testUser.id);
-    expect(yield* rpc.latestFxRate()).toMatchObject({ rateDate: "2026-12-15", rate: 1.447 });
-
-    // The same day fetched again keeps the new read, in the one row.
-    bankSays("2026-12-15", 1.45);
-    expect((yield* rpc.refreshFxRate()).settings.fxUSDCAD).toBe(1.45);
-    const rows = yield* sql<{ rate: number }>`SELECT rate::float8 AS rate FROM fx_rates`;
-    expect(rows).toEqual([{ rate: 1.45 }]);
-
-    // A rate typed in while the bank's is followed is ignored; the rest of the patch saves.
-    const patched = yield* rpc.updateQuotingSettings({
-      settings: { fxUSDCAD: 1.6, usdSell: 1.31 },
-    });
-    expect(patched.settings).toMatchObject({ fxUSDCAD: 1.45, usdSell: 1.31 });
-
-    // A move of more than 10% in a day is a bad read: refused, nothing saved.
-    bankSays("2026-12-16", 1.7);
-    yield* rpc.refreshFxRate().pipe(refusedAs("ValidationFailed", "more than 10%"));
-    expect(yield* rpc.latestFxRate()).toMatchObject({ rateDate: "2026-12-15", rate: 1.45 });
-    expect((yield* rpc.getQuotingSetup()).settings.fxUSDCAD).toBe(1.45);
-
-    // The bank out of reach: a plain message, nothing changed.
-    bankAnswer = new BankOfCanadaUnavailable({
-      message: "Couldn't reach the Bank of Canada: timed out",
-    });
-    yield* rpc
-      .refreshFxRate()
-      .pipe(
-        refusedAs("ValidationFailed", { message: "Couldn't reach the Bank of Canada: timed out" }),
-      );
-
-    // A later business day within 10% is followed.
-    bankSays("2026-12-16", 1.44);
-    const next = yield* rpc.refreshFxRate();
-    expect(next.fx).toMatchObject({ rateDate: "2026-12-16", rate: 1.44 });
-    expect(next.settings).toMatchObject({ fxUSDCAD: 1.44, usdSell: 1.31 });
-
-    // After a long gap the dollar may really have moved that far: followed.
-    bankSays("2027-02-01", 1.6);
-    expect((yield* rpc.refreshFxRate()).settings.fxUSDCAD).toBe(1.6);
-  });
-
-  it.rolledBack(
-    "leaves the buying FX to staff while fxAuto is off, and applies the bank's when on",
-    function* () {
-      yield* sql`DELETE FROM fx_rates`;
-      yield* sql`
-        UPDATE quoting_settings
-        SET value = '{"fxAuto": false, "fxUSDCAD": 1.2, "usdSell": 1.3}'::jsonb
-        WHERE id = 1
-      `;
-      // Turning it on before the first fetch keeps the rate there is.
-      const early = yield* rpc.updateQuotingSettings({ settings: { fxAuto: true } });
-      expect(early.settings).toMatchObject({ fxAuto: true, fxUSDCAD: 1.2 });
-      yield* rpc.updateQuotingSettings({ settings: { fxAuto: false } });
-
-      bankSays("2026-12-15", 1.44);
-      const fetched = yield* rpc.refreshFxRate();
-      expect(fetched.fx?.rate).toBe(1.44);
-      expect(fetched.settings).toMatchObject({ fxAuto: false, fxUSDCAD: 1.2, usdSell: 1.3 });
-
-      const typed = yield* rpc.updateQuotingSettings({ settings: { fxUSDCAD: 1.25 } });
-      expect(typed.settings.fxUSDCAD).toBe(1.25);
-
-      // Switched on: the latest saved rate at once, whatever the form sent.
-      const on = yield* rpc.updateQuotingSettings({ settings: { fxAuto: true, fxUSDCAD: 1.3 } });
-      expect(on.settings).toMatchObject({ fxAuto: true, fxUSDCAD: 1.44, usdSell: 1.3 });
-
-      // Staff who don't see costs get no bank rate in the setup, but may still read it.
-      const shopfloor = withRoles(["shopfloor"]);
-      expect((yield* rpc.getQuotingSetup().pipe(as(shopfloor))).fx).toBeNull();
-      expect((yield* rpc.latestFxRate().pipe(as(shopfloor)))?.rate).toBe(1.44);
-      // Setup's buying rate, as the bank's is over a week old; none of it for the shop floor.
-      yield* sql`UPDATE fx_rates SET rate_date = current_date - 30`;
-      const now = (yield* rpc.getQuotingSetup()).settings;
-      expect(yield* rpc.getExchangeRates()).toMatchObject({
-        buying: now.fxUSDCAD,
-        selling: now.usdSell,
-        usdPalletPrice: null,
-      });
-      yield* rpc.updateQuotingSettings({ settings: { usdPalletPrice: 15 } });
-      expect((yield* rpc.getExchangeRates()).usdPalletPrice).toBe(15);
-      yield* sql`UPDATE fx_rates SET rate_date = current_date`;
-      expect((yield* rpc.getExchangeRates()).buying).toBe(1.44);
-      expect(yield* rpc.getExchangeRates().pipe(as(shopfloor))).toMatchObject({
-        buying: null,
-        selling: null,
-        usdPalletPrice: null,
-      });
-      expect((yield* rpc.getQuotingSetup().pipe(as(withRoles(["estimating"])))).fx?.rate).toBe(
-        1.44,
-      );
-    },
-  );
-
-  it.rolledBack(
-    "adds Setup's buffer to the Bank of Canada's rate while fxAuto is on",
-    function* () {
-      yield* sql`DELETE FROM fx_rates`;
-      yield* sql`
-        UPDATE quoting_settings
-        SET value = '{"fxUSDCAD": 1.2, "usdSell": 1.3, "fxBufferPct": 2}'::jsonb
-        WHERE id = 1
-      `;
-      // The daily update: the bank's 1.4449 plus 2% is 1.4738; the bank's own rate is kept.
-      bankSays("2026-12-15", 1.4449);
-      const fetched = yield* rpc.refreshFxRate();
-      expect(fetched.fx?.rate).toBe(1.4449);
-      expect(fetched.settings).toMatchObject({
-        fxAuto: true,
-        fxBufferPct: 2,
-        fxUSDCAD: 1.4738,
-        usdSell: 1.3,
-      });
-
-      // A new buffer applies at once; none follows the bank's rate exactly.
-      const three = yield* rpc.updateQuotingSettings({ settings: { fxBufferPct: 3 } });
-      expect(three.settings.fxUSDCAD).toBe(1.4882);
-      const none = yield* rpc.updateQuotingSettings({ settings: { fxBufferPct: 0 } });
-      expect(none.settings.fxUSDCAD).toBe(1.4449);
-
-      // Off: the typed rate stands whatever the buffer; on again: the bank's plus the buffer.
-      yield* rpc.updateQuotingSettings({ settings: { fxAuto: false, fxUSDCAD: 1.5 } });
-      const typed = yield* rpc.updateQuotingSettings({ settings: { fxBufferPct: 2 } });
-      expect(typed.settings).toMatchObject({ fxAuto: false, fxBufferPct: 2, fxUSDCAD: 1.5 });
-      bankSays("2026-12-16", 1.45);
-      expect((yield* rpc.refreshFxRate()).settings.fxUSDCAD).toBe(1.5);
-      const on = yield* rpc.updateQuotingSettings({ settings: { fxAuto: true } });
-      expect(on.settings.fxUSDCAD).toBe(1.479);
-
-      // A buffer out of range is refused.
-      for (const fxBufferPct of [-1, 25]) {
-        yield* rpc
-          .updateQuotingSettings({ settings: { fxBufferPct } })
-          .pipe(refusedAs("ValidationFailed"));
-      }
-    },
-  );
-
-  it.effect("prices a quote at its own exchange rates, saved with it", () =>
-    Effect.gen(function* () {
-      const setRates = (fxUSDCAD: number, usdSell: number) =>
-        sql`
-          UPDATE quoting_settings
-          SET value = value || ${JSON.stringify({ fxAuto: false, fxUSDCAD, usdSell })}::jsonb
-          WHERE id = 1
-        `;
-      yield* setRates(1.4, 1.25);
-      const customerCode = yield* fixtures.customer();
-      // $1 of our own costs plus US$1 of board a piece, at 50% margin.
-      const inputs = {
-        columns: { mode: "qty", values: [1000] },
-        unitCost: 1,
-        gpPct: 50,
-        usdBoard: 1,
-      };
-      const usdOf = (q: Quote) => (q.results as CalcResult).columns[0]!.values.usd;
-
-      // A new quote starts with Setup's rates and keeps them.
-      const quote = yield* newQuote("custom", { customerCode, inputs });
-      expect(quote).toMatchObject({ fxUSDCAD: 1.4, usdSell: 1.25 });
-      expect(prices(quote)).toEqual([[1000, 4.8, 4800]]);
-      expect(usdOf(quote)).toBeCloseTo(4.8 / 1.25, 6);
-
-      // The quoter's own buying rate costs the board at it; their divisor moves the US$ price.
-      const own = yield* saveQuote(quote, { fxUSDCAD: 1.5 });
-      expect(own).toMatchObject({ fxUSDCAD: 1.5, usdSell: 1.25 });
-      expect(prices(own)).toEqual([[1000, 5, 5000]]);
-      const sell = yield* saveQuote(quote, { usdSell: 1.35 });
-      expect(sell).toMatchObject({ fxUSDCAD: 1.5, usdSell: 1.35 });
-      expect(prices(sell)).toEqual([[1000, 5, 5000]]);
-      expect(usdOf(sell)).toBeCloseTo(5 / 1.35, 6);
-
-      // Setup's rates move: the quote, saved again for something else, prices as before.
-      yield* setRates(1.6, 1.3);
-      const later = yield* saveQuote(quote, { title: "ZZ later" });
-      expect(later).toMatchObject({ fxUSDCAD: 1.5, usdSell: 1.35 });
-      expect(prices(later)).toEqual([[1000, 5, 5000]]);
-      expect(usdOf(later)).toBeCloseTo(5 / 1.35, 6);
-
-      // Sent, it keeps them; a requote takes Setup's now unless the quoter keeps the quote's.
-      const sent = yield* sendQuote(quote, ["zz@example.com"]);
-      yield* saveQuote(sent, { usdSell: 1.4 }).pipe(refusedAs("InvalidState"));
-      const fresh = yield* requoteQuote(sent, "pricing", { prices: "today" });
-      expect(fresh).toMatchObject({ fxUSDCAD: 1.6, usdSell: 1.3 });
-      expect(prices(fresh)).toEqual([[1000, 5.2, 5200]]);
-      const copy = yield* duplicateQuote(sent);
-      expect(copy).toMatchObject({ fxUSDCAD: 1.6, usdSell: 1.3 });
-      const kept = yield* duplicateQuote(sent, { keepRates: true });
-      expect(kept).toMatchObject({ fxUSDCAD: 1.5, usdSell: 1.35 });
-      expect(prices(kept)).toEqual([[1000, 5, 5000]]);
-
-      // A quote from before quotes kept their rates follows Setup's until one is typed.
-      yield* sql`UPDATE quotes SET fx_usdcad = NULL, usd_sell = NULL WHERE quote_no = ${copy.quoteNo}`;
-      const old = yield* saveQuote(copy, { title: "ZZ old" });
-      expect(old).toMatchObject({ fxUSDCAD: null, usdSell: null });
-      expect(prices(old)).toEqual([[1000, 5.2, 5200]]);
-      const typed = yield* saveQuote(copy, { usdSell: 1.28 });
-      expect(typed).toMatchObject({ fxUSDCAD: 1.6, usdSell: 1.28 });
-
-      // The buying rate goes with the workings, the divisor with the prices.
-      expect(redactQuote(withRoles(["shopfloor"]), later)).toMatchObject({
-        fxUSDCAD: null,
-        usdSell: null,
-      });
-      expect(redactQuote(withRoles(["sales"]), later).usdSell).toBe(1.35);
-    }).pipe(withSettings(APPROVAL_OFF), rolledBack),
-  );
 
   test("creates a quote priced by the engine, checking customer and contact", function* () {
     const customerCode = yield* fixtures.customer();
@@ -771,6 +492,7 @@ layer(TestLayer)("quote RPCs", (it) => {
     const otherContact = yield* contact(other);
 
     const blank = yield* newQuote("custom");
+    // No customer yet, so no item number: XXX and the quote's key, at least four digits.
     expect(blank).toMatchObject({
       reference: `XXX${String(blank.quoteNo).padStart(4, "0")}`,
       status: "draft",
@@ -794,15 +516,15 @@ layer(TestLayer)("quote RPCs", (it) => {
       ["created", testUser.name],
     ]);
     const [dates] = yield* sql<{ until: string }>`
-        SELECT (quote_date + 30)::text AS until FROM quotes WHERE quote_no = ${blank.quoteNo}
-      `;
+      SELECT (quote_date + 30)::text AS until FROM quotes WHERE quote_no = ${blank.quoteNo}
+    `;
     expect(blank.validUntil).toBe(dates!.until);
 
     const quote = yield* newQuote("custom", {
       customerCode,
       contactId,
       title: "ZZ shipper",
-      inputs: { columns: { mode: "qty", values: [100] }, unitCost: 3, gpPct: 25 },
+      inputs: { ...at([100]), unitCost: 3, gpPct: 25 },
     });
     expect(quote).toMatchObject({ customerCode, contactId, title: "ZZ shipper" });
     expect(quote.customerName).toBe("Test Customer");
@@ -828,7 +550,7 @@ layer(TestLayer)("quote RPCs", (it) => {
     const quote = yield* newQuote("custom", { customerCode, contactId });
 
     const saved = yield* saveQuote(quote, {
-      inputs: { columns: { mode: "qty", values: [1000, 2500] }, unitCost: 1, gpPct: 50 },
+      inputs: { ...at([1000, 2500]), unitCost: 1, gpPct: 50 },
       priceOverrides: { "1000": 1.5 },
       title: "ZZ resaved",
       validDays: 45,
@@ -853,7 +575,7 @@ layer(TestLayer)("quote RPCs", (it) => {
 
     // The override follows quantity 1000 to its new column.
     const moved = yield* saveQuote(quote, {
-      inputs: { columns: { mode: "qty", values: [250, 1000] }, unitCost: 2, gpPct: 50 },
+      inputs: { ...at([250, 1000]), unitCost: 2, gpPct: 50 },
     });
     expect(moved.breaks.map((b) => [b.seq, b.quantity, b.unitPrice, b.priceOverride])).toEqual([
       [1, 250, 4, false],
@@ -867,7 +589,7 @@ layer(TestLayer)("quote RPCs", (it) => {
 
     // An extreme low override on a high-cost quote does not overflow quote_breaks.margin_pct.
     const extreme = yield* saveQuote(quote, {
-      inputs: { columns: { mode: "qty", values: [100] }, unitCost: 100, gpPct: 50 },
+      inputs: { ...at([100]), unitCost: 100, gpPct: 50 },
       priceOverrides: { "100": 0.001 },
     });
     expect(extreme.breaks[0]!.marginPct).toBe(-999999.99);
@@ -887,10 +609,7 @@ layer(TestLayer)("quote RPCs", (it) => {
       "12.25*10",
     ]) {
       const found = yield* rpc.listQuotes({ customerCode, search });
-      expect(
-        found.map((q) => q.quoteNo),
-        search,
-      ).toEqual([now.quoteNo, old.quoteNo]);
+      expect(numbersOf(found), search).toEqual([now.quoteNo, old.quoteNo]);
     }
     expect(yield* rpc.listQuotes({ customerCode, search: "12.5" })).toEqual([]);
     const saved = yield* saveQuote(old, { customerNotes: "ZZ 5/8 gap" });
@@ -927,9 +646,9 @@ layer(TestLayer)("quote RPCs", (it) => {
       depth16ths: 48,
     });
     const only = yield* rpc.searchQuotesBySize({ ...at, tolerance16ths: 0 });
-    expect(only.map((m) => m.quoteNo)).toEqual([exact.quoteNo]);
+    expect(numbersOf(only)).toEqual([exact.quoteNo]);
     const wide = yield* rpc.searchQuotesBySize({ ...at, tolerance16ths: 32 });
-    expect(wide.map((m) => m.quoteNo)).toEqual([exact.quoteNo, near.quoteNo, far.quoteNo]);
+    expect(numbersOf(wide)).toEqual([exact.quoteNo, near.quoteNo, far.quoteNo]);
     // Another customer's search doesn't see them.
     const other = yield* fixtures.customer();
     expect(yield* rpc.searchQuotesBySize({ ...at, customerCode: other })).toEqual([]);
@@ -950,11 +669,11 @@ layer(TestLayer)("quote RPCs", (it) => {
     const first = yield* newQuote("custom", {
       customerCode,
       title: "ZZ size search",
-      inputs: { columns: { mode: "qty", values: [500] }, unitCost: 1, gpPct: 50 },
+      inputs: { ...at([500]), unitCost: 1, gpPct: 50 },
     });
     const sent = yield* sendQuote(first, ["zz@example.com"]);
     const again = yield* requoteQuote(sent, "pricing", { prices: "today" });
-    const found = Effect.map(rpc.searchQuotesBySize(big), (all) => all.map((m) => m.quoteNo));
+    const found = Effect.map(rpc.searchQuotesBySize(big), (all) => numbersOf(all));
     // Until the new version goes out, the customer holds the first: both are live.
     expect(yield* found).toEqual([again.quoteNo, first.quoteNo]);
     yield* sendQuote(again, ["zz@example.com"]);
@@ -973,25 +692,16 @@ layer(TestLayer)("quote RPCs", (it) => {
     yield* markQuote(b, "sent");
 
     const all = yield* rpc.listQuotes({ customerCode });
-    expect(all.map((q) => q.quoteNo)).toEqual([b.quoteNo, a.quoteNo]);
+    expect(numbersOf(all)).toEqual([b.quoteNo, a.quoteNo]);
     expect(all[0]).toMatchObject({ createdByName: rep.name, status: "sent", topTotal: 2000 });
     expect(all[0]!.breaks).toHaveLength(2);
-    expect(
-      (yield* rpc.listQuotes({ customerCode, status: "draft" })).map((q) => q.quoteNo),
-    ).toEqual([a.quoteNo]);
+    expect(yield* listed({ customerCode, status: "draft" })).toEqual([a.quoteNo]);
     expect((yield* rpc.listQuotes({ customerCode, quoteType: "slotted" })).length).toBe(0);
     const mine = yield* rpc.listQuotes({ customerCode, mine: true }).pipe(as(rep));
-    expect(mine.map((q) => q.quoteNo)).toEqual([b.quoteNo]);
-    expect((yield* rpc.listQuotes({ search: title })).map((q) => q.quoteNo)).toEqual([
-      b.quoteNo,
-      a.quoteNo,
-    ]);
-    expect((yield* rpc.listQuotes({ search: `${title} b` })).map((q) => q.quoteNo)).toEqual([
-      b.quoteNo,
-    ]);
-    expect(
-      (yield* rpc.listQuotes({ customerCode, search: "listing co" })).map((q) => q.quoteNo),
-    ).toEqual([b.quoteNo, a.quoteNo]);
+    expect(numbersOf(mine)).toEqual([b.quoteNo]);
+    expect(yield* listed({ search: title })).toEqual([b.quoteNo, a.quoteNo]);
+    expect(yield* listed({ search: `${title} b` })).toEqual([b.quoteNo]);
+    expect(yield* listed({ customerCode, search: "listing co" })).toEqual([b.quoteNo, a.quoteNo]);
     // A quote number as typed: the exact quote comes first.
     expect((yield* rpc.listQuotes({ search: a.reference }))[0]!.quoteNo).toBe(a.quoteNo);
     expect((yield* rpc.listQuotes({ search: a.reference.toLowerCase() }))[0]!.quoteNo).toBe(
@@ -1019,13 +729,13 @@ layer(TestLayer)("quote RPCs", (it) => {
     const seenUpdatedAt = opened.updatedAt;
     yield* saveQuote(opened, {
       seenUpdatedAt,
-      inputs: { columns: { mode: "qty", values: [1000] }, unitCost: 2, gpPct: 50 },
+      inputs: { ...at([1000]), unitCost: 2, gpPct: 50 },
     });
     yield* saveQuote(opened, { seenUpdatedAt, title: "ZZ over it" }).pipe(
       as(rep),
       refusedAs("InvalidState", "Someone else saved this quote"),
     );
-    const now = yield* rpc.getQuote({ quoteNo: opened.quoteNo });
+    const now = yield* getQuote(opened);
     expect(now.title).toBe("ZZ two editors");
     expect(now.inputs).toMatchObject({ unitCost: 2 });
   });
@@ -1033,7 +743,7 @@ layer(TestLayer)("quote RPCs", (it) => {
   it("a save that changes no price leaves the saved ones, whatever costs have done", function* () {
     const quote = yield* newQuote("custom", {
       title: "ZZ saved price",
-      inputs: { columns: { mode: "qty", values: [1000] }, unitCost: 1, gpPct: 50 },
+      inputs: { ...at([1000]), unitCost: 1, gpPct: 50 },
     });
     expect(quote.breaks[0]!.unitPrice).toBe(2);
     // As it was saved before costs went up.
@@ -1061,7 +771,7 @@ layer(TestLayer)("quote RPCs", (it) => {
         const q = yield* newQuote("custom", {
           customerCode: code,
           title: `${tag} ${title}`,
-          inputs: { columns: { mode: "qty", values }, unitCost: 1, gpPct: 50 },
+          inputs: { ...at(values), unitCost: 1, gpPct: 50 },
         });
         return yield* saveQuote(q, { priceOverrides: overrides });
       });
@@ -1088,14 +798,14 @@ layer(TestLayer)("quote RPCs", (it) => {
           rows.push(...page.rows);
           after = page.next ?? undefined;
         } while (after !== undefined);
-        return rows.map((q) => q.quoteNo);
+        return numbersOf(rows);
       });
-    const nos = (...quotes: ReadonlyArray<{ quoteNo: number }>) => quotes.map((q) => q.quoteNo);
+    const nos = (...quotes: ReadonlyArray<{ quoteNo: number }>) => numbersOf(quotes);
 
     // Newest first, every quote once, as `listQuotes` has them.
     const newest = nos(unpriced, d, c, b, a);
     expect(yield* pages({})).toEqual(newest);
-    expect((yield* rpc.listQuotes({ search: tag })).map((q) => q.quoteNo)).toEqual(newest);
+    expect(yield* listed({ search: tag })).toEqual(newest);
 
     // Each sort, up and down. The prices are the ones at the smallest quantity, where a has
     // $4.00 at 250 (75%), b $1.25 at 1,000 (20%), c $1.60 at 250 (37.5%) and d $2.00 at
@@ -1158,8 +868,7 @@ layer(TestLayer)("quote RPCs", (it) => {
     const options = yield* rpc.listQuoteFilterOptions();
     expect(options.customers).toContainEqual({ code: other, name: "ZZ Paging A" });
     expect(options.authors).toContainEqual({ id: rep.id, name: rep.name });
-    const quoteless = yield* fixtures.customer();
-    expect(options.customers.map((o) => o.code)).not.toContain(quoteless);
+    expect(options.customers.map((o) => o.code)).not.toContain(yield* fixtures.customer());
   });
 
   test("filters quotes by the customer's rep, and to the ones that have expired", function* () {
@@ -1176,9 +885,9 @@ layer(TestLayer)("quote RPCs", (it) => {
     const lost = yield* make(ours);
     yield* markQuote(lost, "lost", { lostReasonCode: "OTHER" });
     yield* sql`
-        UPDATE quotes SET quote_date = quote_date - 400
-        WHERE quote_no IN ${sql.in([old.quoteNo, lost.quoteNo])}
-      `;
+      UPDATE quotes SET quote_date = quote_date - 400
+      WHERE quote_no IN ${sql.in([old.quoteNo, lost.quoteNo])}
+    `;
     const page = (input: PageQuotesInput) =>
       rpc
         .pageQuotes({ search: tag, ...input })
@@ -1199,7 +908,7 @@ layer(TestLayer)("quote RPCs", (it) => {
       Effect.gen(function* () {
         const { quoteNo } = yield* newQuote("custom", {
           customerCode,
-          inputs: { columns: { mode: "qty", values: [1000, 500] } },
+          inputs: at([1000, 500]),
         });
         yield* saveQuote(quoteNo, { priceOverrides: { "500": price } });
         return quoteNo;
@@ -1208,31 +917,31 @@ layer(TestLayer)("quote RPCs", (it) => {
     const cheap = yield* make(1.2);
     const middle = yield* make(2);
     const newest = [middle, cheap, dear];
-    const sorted = (by: QuoteSort, roles: ReadonlyArray<Role>) =>
+    const sorted = (by: QuoteSort, role: Role) =>
       Effect.gen(function* () {
         const page = yield* rpc
           .pageQuotes({ customerCode, sort: { by, desc: false }, limit: 2 })
-          .pipe(as(withRoles(roles)));
+          .pipe(as(only(role)));
         const rest = yield* rpc
           .pageQuotes({ customerCode, sort: { by, desc: false }, limit: 2, after: page.next! })
-          .pipe(as(withRoles(roles)));
+          .pipe(as(only(role)));
         return { page, order: [...page.rows, ...rest.rows].map((q) => q.quoteNo) };
       });
     for (const by of ["unitPrice", "margin", "total"] as const) {
-      expect((yield* sorted(by, ["estimating"])).order, by).toEqual([cheap, middle, dear]);
+      expect((yield* sorted(by, "estimating")).order, by).toEqual([cheap, middle, dear]);
     }
 
     // Sales see margins too, not the costs behind them.
-    const sales = yield* sorted("margin", ["sales"]);
+    const sales = yield* sorted("margin", "sales");
     expect(sales.order).toEqual([cheap, middle, dear]);
     expect(sales.page.rows[0]!.minMarginPct).toBe(16.67);
     expect(sales.page.rows.flatMap((q) => q.breaks).every((b) => b.unitCost === null)).toBe(true);
 
     // Read-only staff see neither: the sort is dropped, and nothing sent tells them.
-    const blind = yield* sorted("margin", ["readonly"]);
+    const blind = yield* sorted("margin", "readonly");
     expect(Buffer.from(blind.page.next!, "base64url").toString()).not.toContain("16.67");
     for (const by of ["unitPrice", "margin", "total"] as const) {
-      const { page, order } = yield* sorted(by, ["readonly"]);
+      const { page, order } = yield* sorted(by, "readonly");
       expect(order, by).toEqual(newest);
       expect(page.rows[0]).toMatchObject({ topTotal: null, minMarginPct: null });
       expect(page.rows[0]!.breaks.map((b) => [b.quantity, b.unitPrice, b.total])).toEqual([
@@ -1241,8 +950,8 @@ layer(TestLayer)("quote RPCs", (it) => {
       ]);
     }
     // Purchasing see costs but not prices, so no margins either.
-    expect((yield* sorted("margin", ["purchasing"])).order).toEqual(newest);
-    expect((yield* sorted("minQty", ["readonly"])).order).toEqual([dear, cheap, middle]);
+    expect((yield* sorted("margin", "purchasing")).order).toEqual(newest);
+    expect((yield* sorted("minQty", "readonly")).order).toEqual([dear, cheap, middle]);
   });
 
   it.within(withSettings(approvalBy([approver.email], 500)))(
@@ -1252,7 +961,7 @@ layer(TestLayer)("quote RPCs", (it) => {
       const make = (user: StaffUser, quantity: number) =>
         newQuote("custom", {
           customerCode,
-          inputs: { columns: { mode: "qty", values: [quantity] } },
+          inputs: at([quantity]),
         }).pipe(as(user));
       const waiting = yield* make(rep, 1000);
       const needs = yield* make(rep, 1000);
@@ -1271,7 +980,7 @@ layer(TestLayer)("quote RPCs", (it) => {
       const list = (input: QuoteFilter, user: StaffUser = approver) =>
         rpc.listQuotes({ customerCode, ...input }).pipe(
           as(user),
-          Effect.map((rows) => rows.map((q) => q.quoteNo)),
+          Effect.map((rows) => numbersOf(rows)),
         );
       expect(yield* page({ awaitingMyApproval: true })).toEqual([waiting.quoteNo]);
       expect(yield* page({ awaitingMyApproval: true }, rep)).toEqual([]);
@@ -1337,10 +1046,10 @@ layer(TestLayer)("quote RPCs", (it) => {
     // Quotes from before item numbers keep what was sent to the customer.
     const big = 900_000_000 + Math.floor(Math.random() * 99_999_999);
     const shown = yield* sql<{ reference: string }>`
-        INSERT INTO quotes (quote_no, quote_type, quote_code)
-        VALUES (${big}, 'custom', ${a!}), (${big + 1}, 'custom', NULL)
-        RETURNING reference
-      `;
+      INSERT INTO quotes (quote_no, quote_type, quote_code)
+      VALUES (${big}, 'custom', ${a!}), (${big + 1}, 'custom', NULL)
+      RETURNING reference
+    `;
     expect(shown.map((r) => r.reference)).toEqual([`${a}${big}`, String(big + 1)]);
     yield* sql`DELETE FROM quotes WHERE quote_no IN (${big}, ${big + 1})`;
 
@@ -1353,7 +1062,7 @@ layer(TestLayer)("quote RPCs", (it) => {
     const customerCode = yield* fixtures.customer();
     const quote = yield* newQuote("slotted", { customerCode, inputs: { L: 0, W: 9, D: 13 } });
     yield* sendQuote(quote, ["zz@example.com"]).pipe(refusedAs("InvalidState"));
-    expect((yield* rpc.getQuote({ quoteNo: quote.quoteNo })).status).toBe("draft");
+    expect((yield* getQuote(quote)).status).toBe("draft");
   });
 
   test("a draft's number follows its customer; sent, won and lost quotes keep theirs", function* () {
@@ -1384,7 +1093,7 @@ layer(TestLayer)("quote RPCs", (it) => {
 
     // New letters for the customer: its drafts take them at once, the others keep theirs.
     yield* rpc.updateCustomer({ code: ca, itemPrefix: c! });
-    const refOf = (quoteNo: number) => Effect.map(rpc.getQuote({ quoteNo }), (q) => q.reference);
+    const refOf = (quoteNo: number) => Effect.map(getQuote(quoteNo), (q) => q.reference);
     expect(yield* refOf(draftA.quoteNo)).toBe(`${c}1001`);
     for (const q of [sent, won, lost, old]) expect(yield* refOf(q.quoteNo)).toBe(q.reference);
     // The customer has seen a sent quote's number, so it stays when the quote is reopened.
@@ -1515,7 +1224,7 @@ layer(TestLayer)("quote RPCs", (it) => {
     const customerCode = yield* fixtures.customer();
     const draft = yield* newQuote("custom");
     yield* rpc.deleteQuote({ quoteNo: draft.quoteNo });
-    yield* rpc.getQuote({ quoteNo: draft.quoteNo }).pipe(refusedAs("NotFound"));
+    yield* getQuote(draft).pipe(refusedAs("NotFound"));
 
     const sent = yield* newQuote("custom", { customerCode });
     yield* markQuote(sent, "sent");
@@ -1582,329 +1291,6 @@ layer(TestLayer)("quote RPCs", (it) => {
     expect(won.events[2]!.note).toBe("Test lost_reason: Cheaper elsewhere");
   });
 
-  it.within(withSettings(approvalBy([approver.email])))(
-    "needs an approver's approval before the quote reaches the customer",
-    function* () {
-      const customerCode = yield* fixtures.customer();
-
-      const quote = yield* newQuote("custom", { customerCode }).pipe(as(rep));
-      expect(quote).toMatchObject({
-        needsApproval: true,
-        canApprove: false,
-        approvalStatus: "none",
-      });
-      expect((yield* rpc.getQuote({ quoteNo: quote.quoteNo }).pipe(as(approver))).canApprove).toBe(
-        true,
-      );
-      const q = { quoteNo: quote.quoteNo };
-
-      // Gated until approved.
-      for (const status of ["sent", "won"] as const) {
-        yield* markQuote(q, status).pipe(as(rep), refusedAs("InvalidState"));
-      }
-      yield* rpc.convertQuote(q).pipe(as(rep), refusedAs("InvalidState"));
-      yield* decideQuote(q, "approved").pipe(as(rep), refusedAs("InvalidState"));
-
-      // Submitted: only an approver may edit or delete.
-      const submitted = yield* rpc.submitQuote({ ...q, note: "Target $2" }).pipe(as(rep));
-      expect(submitted.approvalStatus).toBe("submitted");
-      yield* rpc.submitQuote(q).pipe(as(rep), refusedAs("InvalidState"));
-      yield* saveQuote(q, { title: "x" }).pipe(as(rep), refusedAs("InvalidState"));
-      yield* rpc.deleteQuote(q).pipe(as(rep), refusedAs("InvalidState"));
-      const byApprover = yield* saveQuote(q, { title: "Checked" }).pipe(as(approver));
-      expect(byApprover).toMatchObject({ title: "Checked", approvalStatus: "submitted" });
-
-      const waiting = yield* rpc.listQuotes({ awaitingMyApproval: true }).pipe(as(approver));
-      expect(waiting.map((w) => w.quoteNo)).toContain(quote.quoteNo);
-      expect((yield* rpc.listQuotes({ awaitingMyApproval: true }).pipe(as(rep))).length).toBe(0);
-
-      // Sent back and rejected need a comment.
-      yield* decideQuote(q, "changes").pipe(as(approver), refusedAs("InvalidState"));
-      const changes = yield* decideQuote(q, "changes", { note: "Raise the margin" }).pipe(
-        as(approver),
-      );
-      expect(changes).toMatchObject({ approvalStatus: "changes", needsApproval: true });
-      yield* rpc.submitQuote(q).pipe(as(rep));
-      const rejected = yield* decideQuote(q, "rejected", { note: "Not for us" }).pipe(as(approver));
-      expect(rejected.approvalStatus).toBe("rejected");
-      yield* rpc.submitQuote(q).pipe(as(rep));
-      const approved = yield* decideQuote(q, "approved").pipe(as(approver));
-      expect(approved).toMatchObject({
-        approvalStatus: "approved",
-        needsApproval: false,
-        canApprove: false,
-      });
-      yield* decideQuote(q, "approved").pipe(as(approver), refusedAs("InvalidState"));
-
-      // Notes don't need approval again; prices or customer changes do.
-      const otherCustomer = yield* fixtures.customer();
-      const notes = yield* saveQuote(q, { customerNotes: "Ships flat" }).pipe(as(rep));
-      expect(notes.approvalStatus).toBe("approved");
-      const repriced = yield* saveQuote(q, { priceOverrides: { "500": 1.9 } }).pipe(as(rep));
-      expect(repriced).toMatchObject({ approvalStatus: "none", needsApproval: true });
-      yield* decideQuote(q, "approved").pipe(as(approver));
-      const switchedCustomer = yield* saveQuote(q, { customerCode: otherCustomer }).pipe(as(rep));
-      expect(switchedCustomer).toMatchObject({ approvalStatus: "none", needsApproval: true });
-      yield* decideQuote(q, "approved").pipe(as(approver));
-      const approverEdit = yield* saveQuote(q, { inputs: { ...FAKE_DEFAULTS, gpPct: 40 } }).pipe(
-        as(approver),
-      );
-      expect(approverEdit.approvalStatus).toBe("approved");
-
-      const sent = yield* markQuote(q, "sent").pipe(as(rep));
-      expect(sent.status).toBe("sent");
-      expect(sent.events.map((e) => [e.action, e.createdByName])).toEqual([
-        ["created", rep.name],
-        ["submitted", rep.name],
-        ["changes", approver.name],
-        ["submitted", rep.name],
-        ["rejected", approver.name],
-        ["submitted", rep.name],
-        ["approved", approver.name],
-        ["edited_after_approval", rep.name],
-        ["approved", approver.name],
-        ["edited_after_approval", rep.name],
-        ["approved", approver.name],
-        ["sent", rep.name],
-      ]);
-      expect(sent.events[1]!.note).toBe("Target $2");
-    },
-  );
-
-  it.within(withSettings(approvalBy([approver.email])))(
-    "holds a quote converted by AI back until someone checks it",
-    function* () {
-      const customerCode = yield* fixtures.customer();
-      const quote = yield* newQuote("custom", {
-        customerCode,
-        title: "ZZ read by AI",
-        aiConversion: { sourceFile: "ZZ Quotes/ZZ2 Pads.pdf", confidence: "medium" },
-      }).pipe(as(rep));
-      expect(quote.aiUnreviewed).toBe(true);
-      expect(quote.aiConversion).toMatchObject({
-        sourceFile: "ZZ Quotes/ZZ2 Pads.pdf",
-        confidence: "medium",
-        notes: "",
-        reviewedAt: null,
-      });
-      const q = { quoteNo: quote.quoteNo };
-      const refusal = <A, E extends { readonly _tag: string }, R>(effect: Effect.Effect<A, E, R>) =>
-        effect.pipe(as(rep), Effect.flip);
-
-      // Nothing takes it anywhere: approval, the customer or an item.
-      const refused = [
-        yield* refusal(rpc.submitQuote(q)),
-        yield* refusal(markQuote(q, "sent")),
-        yield* refusal(markQuote(q, "won")),
-        yield* refusal(sendQuote(q, [])),
-        yield* refusal(rpc.convertQuote(q)),
-        yield* decideQuote(q, "approved").pipe(as(approver), Effect.flip),
-      ];
-      for (const error of refused) {
-        expect(error).toMatchObject({ _tag: "InvalidState" });
-        expect((error as { message: string }).message).toContain("converted by AI");
-      }
-
-      // A copy is no more checked than the quote it copies.
-      const copy = yield* rpc.duplicateQuote(q).pipe(as(rep));
-      expect(copy.aiConversion?.sourceFile).toBe("ZZ Quotes/ZZ2 Pads.pdf");
-      expect(copy.aiUnreviewed).toBe(true);
-      const waiting = yield* rpc.listQuotes({ customerCode, aiUnreviewed: true });
-      expect(waiting.map((w) => w.quoteNo).sort()).toEqual([q.quoteNo, copy.quoteNo].sort());
-
-      const checked = yield* rpc.markQuoteAiReviewed(q).pipe(as(rep));
-      expect(checked.aiUnreviewed).toBe(false);
-      expect(checked.aiConversion).toMatchObject({
-        sourceFile: "ZZ Quotes/ZZ2 Pads.pdf",
-        reviewedByName: rep.name,
-      });
-      expect(checked.aiConversion?.reviewedAt).toBeInstanceOf(Date);
-      expect(checked.events.at(-1)).toMatchObject({
-        action: "ai_reviewed",
-        note: "Checked against ZZ Quotes/ZZ2 Pads.pdf",
-        createdByName: rep.name,
-      });
-      expect((yield* refusal(rpc.markQuoteAiReviewed(q)))._tag).toBe("InvalidState");
-      expect(
-        (yield* rpc.listQuotes({ customerCode, aiUnreviewed: true })).map((w) => w.quoteNo),
-      ).toEqual([copy.quoteNo]);
-
-      // Checked, it goes through approval as any other quote.
-      yield* rpc.submitQuote(q).pipe(as(rep));
-      yield* decideQuote(q, "approved").pipe(as(approver));
-      expect(yield* markQuote(q, "sent").pipe(as(rep))).toMatchObject({ status: "sent" });
-      // A copy of a checked quote copies clean.
-      expect((yield* rpc.duplicateQuote(q).pipe(as(rep))).aiConversion).toBeNull();
-
-      // A quote a person made has nothing to check.
-      const made = yield* newQuote("custom", { customerCode }).pipe(as(rep));
-      expect(made).toMatchObject({ aiConversion: null, aiUnreviewed: false });
-      const nothing = yield* refusal(rpc.markQuoteAiReviewed({ quoteNo: made.quoteNo }));
-      expect(nothing._tag).toBe("InvalidState");
-    },
-  );
-
-  it.within(withSettings(approvalBy([approver.email])))(
-    "goes by whoever last changed the prices, not who made the quote",
-    function* () {
-      const customerCode = yield* fixtures.customer();
-      const make = newQuote("custom", { customerCode }).pipe(as(approver));
-      // The list's condition in SQL answers as the quote itself does.
-      const needs = (quoteNo: number) =>
-        Effect.gen(function* () {
-          const quote = yield* rpc.getQuote({ quoteNo });
-          const page = (input: PageQuotesInput) =>
-            rpc.pageQuotes({ customerCode, ...input }).pipe(
-              as(approver),
-              Effect.map((p) => p.rows.some((r) => r.quoteNo === quoteNo)),
-            );
-          const waiting = quote.approvalStatus === "submitted" ? "submitted" : "needs";
-          expect(yield* page({ approvals: [waiting] })).toBe(quote.needsApproval);
-          expect(yield* page({ readyToSend: true })).toBe(!quote.needsApproval);
-          return quote.needsApproval;
-        });
-
-      // An approver's own quote, and one a rep changed only the notes of.
-      const { quoteNo } = yield* make;
-      const q = { quoteNo };
-      yield* saveQuote(q, { title: "ZZ notes", customerNotes: "Flat" }).pipe(as(rep));
-      expect(yield* needs(quoteNo)).toBe(false);
-
-      // Each kind of change to what it charges makes the prices the rep's.
-      const otherCustomer = yield* fixtures.customer();
-      for (const change of [
-        { priceOverrides: { "500": 1.9 } },
-        { inputs: { ...FAKE_DEFAULTS, gpPct: 10 } },
-        { usdSell: 0.9 },
-        { customerCode: otherCustomer },
-      ]) {
-        const made = yield* make;
-        const saved = yield* saveQuote(made, change).pipe(as(rep));
-        expect(saved, JSON.stringify(change)).toMatchObject({
-          needsApproval: true,
-          pricedBy: rep.id,
-          createdBy: approver.id,
-        });
-      }
-
-      yield* saveQuote(q, { priceOverrides: { "500": 1.9 } }).pipe(as(rep));
-      expect(yield* needs(quoteNo)).toBe(true);
-      const refused = [
-        yield* markQuote(q, "sent").pipe(as(rep), Effect.flip),
-        yield* sendQuote(q, []).pipe(as(rep), Effect.flip),
-        yield* rpc.convertQuote(q).pipe(as(rep), Effect.flip),
-      ];
-      expect(refused.map((e) => e._tag)).toEqual(refused.map(() => "InvalidState"));
-
-      // The rep submits it, and can take it back; someone else can't.
-      yield* rpc.submitQuote(q).pipe(as(rep));
-      expect(yield* needs(quoteNo)).toBe(true);
-      yield* rpc.withdrawQuote(q).pipe(refusedAs("InvalidState"));
-      yield* rpc.withdrawQuote(q).pipe(as(rep));
-      yield* rpc.submitQuote(q).pipe(as(rep));
-
-      // An approver's change while it waits doesn't stand for approving it.
-      const nudged = yield* saveQuote(q, { priceOverrides: { "500": 2.1 } }).pipe(as(approver));
-      expect(nudged).toMatchObject({ needsApproval: true, canApprove: true, pricedBy: rep.id });
-      const approved = yield* decideQuote(q, "approved").pipe(as(approver));
-      expect(approved).toMatchObject({ approvalStatus: "approved", needsApproval: false });
-
-      // The rep's next change needs approval again.
-      const again = yield* saveQuote(q, { priceOverrides: { "500": 1.5 } }).pipe(as(rep));
-      expect(again).toMatchObject({ approvalStatus: "none", needsApproval: true });
-      yield* decideQuote(q, "approved").pipe(as(approver));
-      expect((yield* markQuote(q, "sent").pipe(as(rep))).status).toBe("sent");
-    },
-  );
-
-  it.within(withSettings(approvalBy([approver.email])))(
-    "lets the author or an approver withdraw a submitted quote",
-    function* () {
-      const customerCode = yield* fixtures.customer();
-      const quote = yield* newQuote("custom", { customerCode }).pipe(as(rep));
-      const q = { quoteNo: quote.quoteNo };
-
-      // Nothing to withdraw before it is submitted.
-      yield* rpc.withdrawQuote(q).pipe(as(rep), refusedAs("InvalidState"));
-
-      yield* rpc.submitQuote(q).pipe(as(rep));
-      // Someone who is neither the author nor an approver cannot.
-      yield* rpc.withdrawQuote(q).pipe(refusedAs("InvalidState"));
-
-      const byAuthor = yield* rpc.withdrawQuote({ ...q, note: "Wrong board" }).pipe(as(rep));
-      expect(byAuthor).toMatchObject({ approvalStatus: "none", needsApproval: true });
-      // Editable again by its author.
-      const edited = yield* saveQuote(q, { title: "Fixed" }).pipe(as(rep));
-      expect(edited.title).toBe("Fixed");
-
-      yield* rpc.submitQuote(q).pipe(as(rep));
-      const byApprover = yield* rpc.withdrawQuote(q).pipe(as(approver));
-      expect(byApprover.approvalStatus).toBe("none");
-
-      // Marking a submitted quote lost clears its pending approval so reopening starts fresh.
-      yield* rpc.submitQuote(q).pipe(as(rep));
-      const lostWhileSubmitted = yield* markQuote(q, "lost", {
-        lostReasonCode: "OTHER",
-        note: "Cancelled",
-      }).pipe(as(approver));
-      expect(lostWhileSubmitted).toMatchObject({ status: "lost", approvalStatus: "none" });
-      yield* rpc.withdrawQuote(q).pipe(as(approver), refusedAs("InvalidState"));
-      const reopened = yield* markQuote(q, "draft").pipe(as(rep));
-      expect(reopened).toMatchObject({ status: "draft", approvalStatus: "none" });
-
-      expect(byApprover.events.map((e) => [e.action, e.createdByName, e.note])).toEqual([
-        ["created", rep.name, ""],
-        ["submitted", rep.name, ""],
-        ["withdrawn", rep.name, "Wrong board"],
-        ["submitted", rep.name, ""],
-        ["withdrawn", approver.name, ""],
-      ]);
-    },
-  );
-
-  it.within(withSettings(approvalBy([approver.email])))(
-    "exempts approvers' own quotes, small quotes, and everything when nobody approves",
-    function* () {
-      const customerCode = yield* fixtures.customer();
-
-      const own = yield* newQuote("custom", { customerCode }).pipe(as(approver));
-      expect(own).toMatchObject({ needsApproval: false, canApprove: false });
-      yield* markQuote(own, "sent");
-
-      const big = yield* newQuote("custom", { customerCode }).pipe(as(rep));
-      expect(big.needsApproval).toBe(true);
-
-      // Under the auto-approve limit (largest break total 2,000).
-      const small = yield* withSettings(approvalBy([approver.email], 2500))(
-        rpc.getQuote({ quoteNo: big.quoteNo }),
-      );
-      expect(small.needsApproval).toBe(false);
-      const atLimit = yield* withSettings(approvalBy([approver.email], 2000))(
-        rpc.getQuote({ quoteNo: big.quoteNo }),
-      );
-      expect(atLimit.needsApproval).toBe(true);
-
-      const nobody = yield* withSettings(approvalBy([]))(rpc.getQuote({ quoteNo: big.quoteNo }));
-      expect(nobody.needsApproval).toBe(false);
-      const off = yield* withSettings({
-        approval: { ...approvalBy([approver.email]).approval, required: "off" },
-      })(rpc.getQuote({ quoteNo: big.quoteNo }));
-      expect(off.needsApproval).toBe(false);
-      // Off, or with nobody named, there is no one to submit it to.
-      for (const approval of [
-        approvalBy([]).approval,
-        { ...approvalBy([approver.email]).approval, required: "off" as const },
-      ]) {
-        const refused = yield* withSettings({ approval })(
-          rpc.submitQuote({ quoteNo: big.quoteNo }).pipe(as(rep), Effect.flip),
-        );
-        expect(refused._tag).toBe("InvalidState");
-      }
-      const sentWhenOff = yield* withSettings(approvalBy([]))(markQuote(big, "sent").pipe(as(rep)));
-      expect(sentWhenOff.status).toBe("sent");
-    },
-  );
-
   test("converts a quote into an item and an order", function* () {
     const customerCode = yield* fixtures.customer();
     const contactId = yield* contact(customerCode);
@@ -1918,7 +1304,7 @@ layer(TestLayer)("quote RPCs", (it) => {
       contactId,
       title: "ZZ convert",
       inputs: {
-        columns: { mode: "qty", values: [500, 1000, 2500] },
+        ...at([500, 1000, 2500]),
         unitCost: 1,
         gpPct: 50,
         die: 150,
@@ -2007,7 +1393,7 @@ layer(TestLayer)("quote RPCs", (it) => {
       customerCode,
       inputs: {
         ...FAKE_DEFAULTS,
-        columns: { mode: "qty", values: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11] },
+        ...at([1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11]),
       },
     });
     yield* convertQuote(many).pipe(refusedAs("ValidationFailed"));
@@ -2021,7 +1407,7 @@ layer(TestLayer)("quote RPCs", (it) => {
     const customerCode = yield* fixtures.customer();
     // A stock board part of another size: the ordered sheet still sets the docket's sheet.
     const board = yield* fixtures.boardPart(zz("QSL"), 800, 1600);
-    const priced = { msfOverride: 500, columns: { mode: "qty", values: [1000] } };
+    const priced = { msfOverride: 500, ...at([1000]) };
 
     /** Converts a quote with an order for its first break; its spec and job sheet. */
     const convert = (quoteType: "pad" | "diecut" | "slotted", inputs: object) =>
@@ -2179,7 +1565,7 @@ layer(TestLayer)("quote RPCs", (it) => {
       customerCode,
       inputs: {
         msfOverride: 500,
-        columns: { mode: "qty", values: [1000] },
+        ...at([1000]),
         scoreOverride: {
           mill: [4.625, 6.6875, 6.6875, 4.5625],
           cross: [1.625, 9.1875, 12.1875, 9.1875, 12.0625],
@@ -2198,7 +1584,7 @@ layer(TestLayer)("quote RPCs", (it) => {
   test("a box quote's sheet size set by hand is in its history and goes to the item as Manual", function* () {
     const customerCode = yield* fixtures.customer();
     const board = yield* fixtures.boardPart(zz("QSB"), 800, 1600);
-    const inputs = { msfOverride: 500, columns: { mode: "qty", values: [1000] } };
+    const inputs = { msfOverride: 500, ...at([1000]) };
     const quote = yield* newQuote("slotted", { customerCode, inputs });
 
     // Set by hand (worked out 22.5625 × 44.25), changed, then reset: each in its history.
@@ -2337,11 +1723,10 @@ layer(TestLayer)("quote RPCs", (it) => {
   );
 
   test("logs each send and keeps a sent quote as sent", function* () {
-    const customerCode = yield* fixtures.customer();
-    const quote = yield* newQuote("custom", { customerCode });
+    const quote = yield* newQuote("custom", { customerCode: yield* fixtures.customer() });
 
     yield* sendQuote(quote, ["zz-buyer@"]).pipe(refusedAs("ValidationFailed"));
-    expect((yield* rpc.getQuote({ quoteNo: quote.quoteNo })).status).toBe("draft");
+    expect((yield* getQuote(quote)).status).toBe("draft");
 
     const sent = yield* sendQuote(
       quote,
@@ -2355,9 +1740,7 @@ layer(TestLayer)("quote RPCs", (it) => {
       note: "ZZ first send",
       sentByName: expect.any(String),
     });
-    expect(sent.sends[0]!.prices.map((p) => [p.quantity, p.unitPrice, p.total])).toEqual(
-      prices(sent),
-    );
+    expect(priced(sent.sends[0]!.prices)).toEqual(prices(sent));
     expect(sent.events.at(-1)).toMatchObject({ action: "sent" });
 
     // Who it went to are customer emails, and the prices it went out at are selling prices.
@@ -2396,58 +1779,9 @@ layer(TestLayer)("quote RPCs", (it) => {
     yield* sendQuote(quote, ["zz@example.com"]).pipe(refusedAs("InvalidState"));
   });
 
-  it.within(
-    withSettings({
-      ...APPROVAL_OFF,
-      followUpDays: 3,
-      secondFollowUpDays: 0,
-      followUpTaskType: "T1",
-    }),
-  )("records a quote given by hand, and one only marked sent, as every other send", function* () {
-    const customerCode = yield* fixtures.customer(undefined, { name: "ZZ Prospect" });
-    const code = customerCode;
-    yield* rpc.updateCustomer({ code, pipelineStage: "lead" });
-    const byHand = yield* newQuote("custom", { customerCode });
-
-    // To a person, not an address: the log says who and how, and the lead is now Quoted.
-    const given = yield* sendQuote(byHand, ["ZZ Pat Buyer"], {
-      method: "in_person",
-      note: "ZZ left at the dock",
-    });
-    expect(given.status).toBe("sent");
-    expect(given.sends).toMatchObject([
-      { method: "in_person", recipients: ["ZZ Pat Buyer"], note: "ZZ left at the dock" },
-    ]);
-    expect((yield* rpc.getCustomer({ code })).pipelineStage).toBe("quoted");
-
-    // Marked sent without saying how: the same row, contact log entry and follow-up.
-    const marked = yield* newQuote("custom", { customerCode });
-    const sent = yield* markQuote(marked, "sent");
-    expect(sent.sends).toMatchObject([{ method: "other", recipients: [] }]);
-    expect(sent.sends[0]!.prices.map((p) => p.quantity)).toEqual([500, 1000]);
-    expect(sent.followUp).not.toBeNull();
-
-    // Emailed: the contact log is open to staff who see no addresses, so it names none.
-    const emailed = yield* newQuote("custom", { customerCode });
-    yield* rpc.updateCustomer({ code, pipelineStage: "follow_up" });
-    yield* sendQuote(emailed, ["zz@example.com"]);
-    const log = yield* rpc.listCustomerActivities({ customerCode: code });
-    expect(log.map((a) => a.notes).sort()).toEqual(
-      [
-        `Quote ${given.reference} sent in person to ZZ Pat Buyer: ZZ left at the dock`,
-        `Quote ${sent.reference} sent`,
-        `Quote ${emailed.reference} sent by email`,
-      ].sort(),
-    );
-    expect(log.every((a) => a.occurredOn === businessDate())).toBe(true);
-    // A stage further on stays.
-    expect((yield* rpc.getCustomer({ code })).pipelineStage).toBe("follow_up");
-  });
-
   it.effect("emails a quote from orders@ and records the send only once it has gone", () =>
     Effect.gen(function* () {
-      const customerCode = yield* fixtures.customer();
-      const quote = yield* newQuote("custom", { customerCode });
+      const quote = yield* newQuote("custom", { customerCode: yield* fixtures.customer() });
       const email = (recipients: ReadonlyArray<string>, note?: string, pdf?: Uint8Array) =>
         rpc.emailQuote({
           quoteNo: quote.quoteNo,
@@ -2510,9 +1844,7 @@ layer(TestLayer)("quote RPCs", (it) => {
         recipients: ["zz.buyer@example.com"],
         note: "ZZ emailed",
       });
-      expect(ok.quote.sends[0]!.prices.map((p) => [p.quantity, p.unitPrice, p.total])).toEqual(
-        prices(ok.quote),
-      );
+      expect(priced(ok.quote.sends[0]!.prices)).toEqual(prices(ok.quote));
       expect(ok.quote.events.at(-1)).toMatchObject({ action: "sent" });
       expect(ok.email).toMatchObject({ outcome: "sent", sendId: ok.quote.sends[0]!.id });
       expect(ok.quote.emails.map((e) => e.outcome)).toEqual(["logged", "failed", "sent"]);
@@ -2539,14 +1871,14 @@ layer(TestLayer)("quote RPCs", (it) => {
       });
 
       // Who it was addressed to are customer emails.
-      const blind = redactQuote(withRoles(["shopfloor"]), again.quote);
+      const blind = redactQuote(only("shopfloor"), again.quote);
       expect(blind.emails.flatMap((e) => [...e.recipients, ...e.cc, ...e.withheld])).toEqual([]);
 
       // A quote that can't be sent is refused before anything is emailed.
       yield* markQuote(quote, "lost", { lostReasonCode: "OTHER" });
       yield* email(["zz.buyer@example.com"]).pipe(refusedAs("InvalidState"));
       expect(sent).toHaveLength(1);
-      expect((yield* rpc.getQuote({ quoteNo: quote.quoteNo })).emails).toHaveLength(4);
+      expect((yield* getQuote(quote)).emails).toHaveLength(4);
     }).pipe(
       Effect.ensuring(
         Effect.sync(() => {
@@ -2606,7 +1938,7 @@ layer(TestLayer)("quote RPCs", (it) => {
     expect(v2.versions[1]!.reason).toContain("ZZ wants it sharper");
 
     // The original stays as sent, and is what the customer holds until the new one goes out.
-    const original = yield* rpc.getQuote({ quoteNo: sent.quoteNo });
+    const original = yield* getQuote(sent);
     expect(original).toMatchObject({
       status: "sent",
       versionNo: 1,
@@ -2630,119 +1962,14 @@ layer(TestLayer)("quote RPCs", (it) => {
     expect(v3.versions[1]!.status).toBe("sent");
   });
 
-  it.effect(
-    "requotes with the customer's price increases since, only those applied and in effect",
-    () =>
-      Effect.gen(function* () {
-        const customerCode = yield* fixtures.customer();
-        const otherCode = yield* fixtures.customer();
-        const day = (offset: number) =>
-          sql<{ d: string }>`SELECT (${businessDate()}::date + ${offset}::int)::text AS d`.pipe(
-            Effect.map((r) => r[0]!.d),
-          );
-        const increase = (
-          name: string,
-          effective: number,
-          status: "applied" | "draft",
-          pcts: ReadonlyArray<readonly [string, number]>,
-        ) =>
-          Effect.gen(function* () {
-            const [row] = yield* sql<{ id: number }>`
-              INSERT INTO price_increases (kind, name, status, effective_date, default_pct)
-              VALUES ('customer', ${name}, ${status}, ${yield* day(effective)}::date, 0)
-              RETURNING id
-            `;
-            for (const [code, pct] of pcts) {
-              yield* sql`
-                INSERT INTO price_increase_customers (increase_id, customer_code, pct)
-                VALUES (${row!.id}, ${code}, ${pct})
-              `;
-            }
-            return row!.id;
-          });
-
-        // 1.37 a piece at 50% GP sells at 2.74.
-        const draft = yield* newQuote("custom", { customerCode });
-        yield* saveQuote(draft, {
-          title: "ZZ cartons",
-          inputs: { columns: { mode: "qty", values: [500] }, unitCost: 1.37, gpPct: 50 },
-        });
-        expect((yield* rpc.getQuote({ quoteNo: draft.quoteNo })).priceIncreaseSince).toBeNull();
-        const sent = yield* sendQuote(draft, []);
-        expect(prices(sent)).toEqual([[500, 2.74, 1370]]);
-        expect(sent.priceIncreaseSince).toBeNull();
-        yield* requoteQuote(sent, "price_increase", { prices: "with_increase" }).pipe(
-          refusedAs("InvalidState"),
-        );
-
-        // Quoted 60 days ago. Counted: two approved increases dated after it and by today.
-        // Not counted: one dated before the quote, one not yet in effect, an undone one (a
-        // draft again), and another customer's.
-        yield* sql`UPDATE quotes SET quote_date = ${yield* day(-60)}::date WHERE quote_no = ${sent.quoteNo}`;
-        const first = yield* increase("ZZ spring increase", -40, "applied", [[customerCode, 10]]);
-        const second = yield* increase("ZZ fall increase", 0, "applied", [
-          [customerCode, 5],
-          [otherCode, 30],
-        ]);
-        yield* increase("ZZ older increase", -90, "applied", [[customerCode, 7]]);
-        yield* increase("ZZ next increase", 10, "applied", [[customerCode, 20]]);
-        yield* increase("ZZ undone increase", -20, "draft", [[customerCode, 50]]);
-        yield* increase("ZZ other increase", -20, "applied", [[otherCode, 15]]);
-
-        const since = (yield* rpc.getQuote({ quoteNo: sent.quoteNo })).priceIncreaseSince;
-        expect(since?.increases.map((i) => [i.id, i.pct])).toEqual([
-          [first, 10],
-          [second, 5],
-        ]);
-        expect(since?.factor).toBeCloseTo(1.155, 9);
-        expect(since?.pct).toBeCloseTo(15.5, 9);
-
-        // The prices sent, raised once by the compound increase and rounded as a unit price:
-        // 2.74 × 1.155 = 3.1647 → 3.165.
-        const v2 = yield* requoteQuote(sent, "price_increase", { prices: "with_increase" });
-        expect(prices(v2)).toEqual([[500, 3.165, 1582.5]]);
-        expect(v2.breaks[0]!.priceOverride).toBe(true);
-        expect(v2.priceIncreaseSince).toBeNull();
-        expect(v2.versions[1]!.reason).toBe("Price increase");
-
-        // The version the customer approves carries the date it was won; won with no order, no
-        // quantity. Staff without prices.view get no version or send prices.
-        yield* sendQuote(v2, []);
-        yield* markQuote(v2, "won");
-        const won = yield* rpc.getQuote({ quoteNo: sent.quoteNo });
-        expect(won.versions.map((v) => [v.status, v.wonAt !== null, v.wonQuantity])).toEqual([
-          ["sent", false, null],
-          ["won", true, null],
-        ]);
-        expect(won.versions[1]!.prices).toEqual([
-          { quantity: 500, unitPrice: 3.165, total: 1582.5 },
-        ]);
-        const blind = yield* rpc
-          .getQuote({ quoteNo: sent.quoteNo })
-          .pipe(as(withRoles(["readonly"])));
-        expect(blind.versions.map((v) => v.prices)).toEqual([[], []]);
-        expect(blind.sends.map((x) => x.prices)).toEqual([[]]);
-      }).pipe(rolledBack, withSettings(APPROVAL_OFF)),
-  );
-
-  it.rolledBack(
-    "keeps whole and decimal quantities off the customer's copy together",
-    function* () {
-      const customerCode = yield* fixtures.customer();
-      const draft = yield* newQuote("custom", { customerCode });
-      const saved = yield* saveQuote(draft, { copy: { hiddenQuantities: [500, 262.5] } });
-      expect(saved.copy.hiddenQuantities).toEqual([262.5, 500]);
-    },
-  );
-
   test("stores the customer's copy fields, keeps them as sent and carries them on", function* () {
     const customerCode = yield* fixtures.customer();
     const otherCode = yield* fixtures.customer();
     const address = (code: string, n: number) =>
       sql<{ id: number }>`
-          INSERT INTO delivery_addresses (customer_code, number, name)
-          VALUES (${code}, ${n}, ${`ZZ dock ${n}`}) RETURNING id
-        `.pipe(Effect.map((r) => r[0]!.id));
+        INSERT INTO delivery_addresses (customer_code, number, name)
+        VALUES (${code}, ${n}, ${`ZZ dock ${n}`}) RETURNING id
+      `.pipe(Effect.map((r) => r[0]!.id));
     const dock = yield* address(customerCode, 1);
     const elsewhere = yield* address(otherCode, 1);
 
@@ -2750,7 +1977,7 @@ layer(TestLayer)("quote RPCs", (it) => {
     // 1.37 at 50% GP is 2.74; with 0.0456 freight a piece, 2.7856 → 2.786 delivered.
     const saved = yield* saveQuote(draft, {
       inputs: {
-        columns: { mode: "qty", values: [500, 1000] },
+        ...at([500, 1000]),
         unitCost: 1.37,
         gpPct: 50,
         freightPc: 0.0456,
@@ -2803,7 +2030,7 @@ layer(TestLayer)("quote RPCs", (it) => {
     );
 
     // Without prices.view the delivered price goes the way of the other prices.
-    const blind = yield* rpc.getQuote({ quoteNo: draft.quoteNo }).pipe(as(withRoles(["readonly"])));
+    const blind = yield* getQuote(draft).pipe(as(only("readonly")));
     expect(blind.breaks.map((b) => b.deliveredUnitPrice)).toEqual([null, null]);
 
     // Ship to and attention are contact details: blank without contacts.view (the shop
@@ -2811,12 +2038,7 @@ layer(TestLayer)("quote RPCs", (it) => {
     const withContact = yield* saveQuote(draft, {
       copy: { note: "ZZ call 604-555-0100", specialInstructions: "ZZ mail zz@example.com" },
     });
-    const floor = redactQuote(
-      staffUserWithRoles({ id: testUser.id, email: testUser.email, name: testUser.name }, [
-        "shopfloor",
-      ]),
-      withContact,
-    );
+    const floor = redactQuote(only("shopfloor"), withContact);
     expect(floor.copy).toMatchObject({
       shipToAddressId: null,
       attention: "",
@@ -2824,12 +2046,7 @@ layer(TestLayer)("quote RPCs", (it) => {
       specialInstructions: "ZZ mail [contact hidden]",
       ourRef: "ZZ200200.001",
     });
-    const sales = redactQuote(
-      staffUserWithRoles({ id: testUser.id, email: testUser.email, name: testUser.name }, [
-        "sales",
-      ]),
-      withContact,
-    );
+    const sales = redactQuote(only("sales"), withContact);
     expect(sales.copy).toMatchObject({ shipToAddressId: dock, attention: "ZZ Buyer" });
     yield* saveQuote(draft, {
       copy: { note: "ZZ thanks for the chance to quote", specialInstructions: "ZZ bundles of 25" },
@@ -2914,9 +2131,9 @@ layer(TestLayer)("quote RPCs", (it) => {
     const item = yield* rpc.getSpec({ specNo: won.specNo });
     expect(item.versions.map((v) => v.versionNo)).toEqual([2]);
     const parts = yield* sql<{ partNo: string }>`
-        SELECT p.part_no AS "partNo" FROM parts p JOIN spec_versions v ON v.id = p.spec_version_id
-        JOIN specs s ON s.id = v.spec_id WHERE s.item_no = ${won.specNo}
-      `;
+      SELECT p.part_no AS "partNo" FROM parts p JOIN spec_versions v ON v.id = p.spec_version_id
+      JOIN specs s ON s.id = v.spec_id WHERE s.item_no = ${won.specNo}
+    `;
     expect(parts.map((p) => p.partNo)).toEqual([second.reference]);
 
     // A new version raised on the item carries on from the quotes' decimals.
@@ -2925,63 +2142,6 @@ layer(TestLayer)("quote RPCs", (it) => {
       versionReason: "ZZ new size",
     });
     expect(raised.versionNo).toBe(3);
-  });
-
-  it.within(
-    withSettings({
-      ...APPROVAL_OFF,
-      followUpDays: 3,
-      secondFollowUpDays: 0,
-      followUpTaskType: "T1",
-    }),
-  )("raises one follow-up task per sent quote and closes it when won or lost", function* () {
-    const customerCode = yield* fixtures.customer();
-    const tasksFor = () => rpc.listCrmTasks({ customerCode: customerCode, status: "all" });
-
-    const quote = yield* newQuote("custom", { customerCode });
-    yield* saveQuote(quote, { title: "ZZ mailers" });
-    const sent = yield* sendQuote(quote, []);
-    const [task] = yield* tasksFor();
-    expect(task).toMatchObject({
-      id: sent.followUp!.taskId,
-      taskTypeCode: "T1",
-      quoteNo: sent.quoteNo,
-      quoteReference: sent.reference,
-      notes: `Follow up quote ${sent.reference}: ZZ mailers`,
-      completedAt: null,
-      ratingPct: null,
-    });
-
-    // Sending again keeps the one open task; the rating follows the quote.
-    yield* sendQuote(quote, []);
-    const rated = yield* rpc.rateQuote({ quoteNo: quote.quoteNo, winRatingPct: 75 });
-    expect(rated.winRatingPct).toBe(75);
-    expect(yield* tasksFor()).toMatchObject([{ id: task!.id, ratingPct: 75 }]);
-
-    // A requote takes the rating, and once sent takes over the open task.
-    const v2 = yield* requoteQuote(quote, "pricing", { prices: "as_sent" });
-    expect(v2).toMatchObject({ winRatingPct: 75, followUp: null });
-    const v2sent = yield* sendQuote(v2, []);
-    expect(v2sent.followUp?.taskId).toBe(task!.id);
-    expect((yield* rpc.getQuote({ quoteNo: quote.quoteNo })).followUp).toBeNull();
-    expect(yield* tasksFor()).toMatchObject([{ id: task!.id, quoteNo: v2.quoteNo }]);
-
-    // Lost closes it, saying why; a lost quote is no longer rated.
-    const lost = yield* markQuote(v2, "lost", { lostReasonCode: "PRICE" });
-    expect(lost).toMatchObject({ followUp: null, lostReasonCode: "PRICE", lostReason: "Price" });
-    yield* rpc.rateQuote({ quoteNo: v2.quoteNo, winRatingPct: 50 }).pipe(refusedAs("InvalidState"));
-
-    // Won closes the follow-up of every version.
-    const other = yield* newQuote("custom", { customerCode });
-    yield* sendQuote(other, []);
-    const otherV2 = yield* requoteQuote(other, "expired", { prices: "today" });
-    yield* markQuote(otherV2, "won");
-    const all = yield* tasksFor();
-    expect(all).toHaveLength(2);
-    expect(all.every((t) => t.completedAt !== null)).toBe(true);
-    expect(all.find((t) => t.quoteNo === other.quoteNo)?.completionNote).toBe(
-      `Quote ${otherV2.reference} won`,
-    );
   });
 
   it.effect("follows a quote up with the task type marked Initial default task (PCKm022)", () =>
@@ -3015,14 +2175,7 @@ layer(TestLayer)("quote RPCs", (it) => {
         });
         expect(tasks.find((t) => t.quoteNo === other.quoteNo)?.taskTypeCode).toBe("T1");
       }),
-    ).pipe(
-      withSettings({
-        ...APPROVAL_OFF,
-        followUpDays: 3,
-        secondFollowUpDays: 0,
-        followUpTaskType: "T1",
-      }),
-    ),
+    ).pipe(withSettings(FOLLOWED_UP)),
   );
 
   it.within(withSettings({ ...APPROVAL_OFF, followUpDays: 3, secondFollowUpDays: 6 }))(
@@ -3062,249 +2215,12 @@ layer(TestLayer)("quote RPCs", (it) => {
     },
   );
 
-  it.within(
-    withSettings({
-      ...APPROVAL_OFF,
-      followUpDays: 3,
-      secondFollowUpDays: 0,
-      followUpTaskType: "T1",
-    }),
-  )("gives the follow-up to the account's rep, and names the author on the quote", function* () {
-    const staff = (name: string) =>
-      Effect.gen(function* () {
-        const id = `zz-${zz("U").toLowerCase()}`;
-        const repCode = yield* fixtures.referenceCode("rep", zz("R"), { phone: "555-0101" });
-        yield* sql`
-            INSERT INTO auth_user (id, name, email, email_verified)
-            VALUES (${id}, ${name}, ${`${id}@rlpackaging.ca`}, true)
-          `;
-        yield* sql`INSERT INTO staff_roles (user_id, role) VALUES (${id}, 'sales')`;
-        yield* sql`INSERT INTO staff_preferences (user_id, rep_code) VALUES (${id}, ${repCode})`;
-        return { id, repCode, email: `${id}@rlpackaging.ca` };
-      });
-    const first = yield* staff("ZZ First Rep");
-    const next = yield* staff("ZZ Next Rep");
-    const customerCode = yield* fixtures.customer();
-    const code = customerCode;
-    yield* rpc.updateCustomer({ code, repCode: first.repCode });
-
-    const quote = yield* newQuote("custom", { customerCode });
-    expect(quote.author).toMatchObject({ name: testUser.name, email: testUser.email });
-    const sent = yield* sendQuote(quote, []);
-    expect(sent.followUp?.assignedTo).toBe(first.email);
-    const theirs = yield* newQuote("custom", { customerCode }).pipe(
-      as(staffUserWithRoles({ id: first.id, email: first.email, name: "ZZ First Rep" }, ["sales"])),
-    );
-    expect((yield* rpc.getQuote({ quoteNo: theirs.quoteNo })).author).toMatchObject({
-      repCode: first.repCode,
-      phone: "555-0101",
-    });
-
-    // A new rep: the open follow-ups stay put unless they are moved too.
-    const [taskType] = yield* sql<{ code: string }>`
-      SELECT code FROM reference_codes WHERE kind = 'crm_task_type' ORDER BY code LIMIT 1
-    `;
-    const add = (assignedTo: string) =>
-      rpc.createCrmTask({
-        customerCode: code,
-        taskTypeCode: taskType!.code,
-        dueOn: "2027-01-10" as IsoDate,
-        assignedTo,
-      });
-    const visit = yield* add(first.email);
-    const other = yield* add(testUser.email);
-    const holders = Effect.map(rpc.listCrmTasks({ customerCode: code }), (tasks) =>
-      Object.fromEntries(tasks.map((t) => [t.id, t.assignedTo])),
-    );
-    yield* rpc.updateCustomer({ code, repCode: next.repCode });
-    expect((yield* holders)[visit.id]).toBe(first.email);
-    yield* rpc.updateCustomer({ code, repCode: first.repCode });
-    yield* rpc.updateCustomer({ code, repCode: next.repCode, moveFollowUps: true });
-    // The quote's follow-up and what the old rep held; not somebody else's task.
-    expect(yield* holders).toEqual({
-      [sent.followUp!.taskId]: next.email,
-      [visit.id]: next.email,
-      [other.id]: testUser.email,
-    });
-
-    // Nobody is the rep it goes to: refused, and the account keeps the rep it had.
-    const nobody = yield* fixtures.referenceCode("rep", zz("R"));
-    yield* rpc
-      .updateCustomer({ code, repCode: nobody, moveFollowUps: true })
-      .pipe(refusedAs("ValidationFailed"));
-    expect((yield* rpc.getCustomer({ code })).repCode).toBe(next.repCode);
-  });
-
-  it.within(
-    withSettings({
-      ...APPROVAL_OFF,
-      followUpDays: 3,
-      secondFollowUpDays: 0,
-      followUpTaskType: "T1",
-    }),
-  )("completing a quote's follow-up can mark the quote lost", function* () {
-    const customerCode = yield* fixtures.customer();
-    const quote = yield* newQuote("custom", { customerCode });
-    const sent = yield* sendQuote(quote, []);
-    const task = { id: sent.followUp!.taskId };
-
-    // A lost reason is needed as everywhere else; refused, the task stays open.
-    yield* rpc.completeCrmTask({ ...task, quoteStatus: "lost" }).pipe(refusedAs("InvalidState"));
-    expect((yield* rpc.getQuote({ quoteNo: quote.quoteNo })).followUp?.taskId).toBe(task.id);
-
-    const done = yield* rpc.completeCrmTask({
-      ...task,
-      completionNote: "ZZ went elsewhere",
-      quoteStatus: "lost",
-      lostReasonCode: "PRICE",
-    });
-    expect(done).toMatchObject({ quoteStatus: "lost", specStatus: null });
-    // The task keeps what was typed on it.
-    expect(done.completed.completionNote).toBe("ZZ went elsewhere");
-    expect(yield* rpc.getQuote({ quoteNo: quote.quoteNo })).toMatchObject({
-      status: "lost",
-      lostReasonCode: "PRICE",
-      followUp: null,
-    });
-
-    // A task about no quote has none to lose.
-    const plain = yield* rpc.createCrmTask({
-      customerCode,
-      taskTypeCode: "T1",
-      dueOn: "2027-01-10" as IsoDate,
-    });
-    yield* rpc
-      .completeCrmTask({ id: plain.id, quoteStatus: "lost", lostReasonCode: "PRICE" })
-      .pipe(refusedAs("ValidationFailed"));
-  });
-
   it.within(withSettings({ ...APPROVAL_OFF, followUpDays: 0, secondFollowUpDays: 0 }))(
     "raises no follow-up when the setting is 0",
     function* () {
-      const customerCode = yield* fixtures.customer();
-      const quote = yield* newQuote("custom", { customerCode });
+      const quote = yield* newQuote("custom", { customerCode: yield* fixtures.customer() });
       expect(yield* sendQuote(quote, [])).toMatchObject({ followUp: null });
     },
-  );
-
-  it.effect("opens with every version, send and the next follow-up, in one statement", () =>
-    Effect.gen(function* () {
-      const customerCode = yield* fixtures.customer();
-      const first = yield* newQuote("custom", { customerCode });
-      yield* sendQuote(first, ["zz@example.com"]);
-      const requote = (quoteNo: number) => requoteQuote(quoteNo, "pricing", { prices: "as_sent" });
-      const second = yield* requote(first.quoteNo);
-      yield* sendQuote(second, []);
-      const third = yield* requote(second.quoteNo);
-      // Another customer's quote, whose prices, sends and follow-ups must stay its own.
-      const stranger = yield* newQuote("custom", { customerCode: yield* fixtures.customer() });
-      yield* sendQuote(stranger, ["zz-other@example.com"]);
-
-      const idOf = (quoteNo: number) =>
-        sql<{ id: number }>`SELECT id FROM quotes WHERE quote_no = ${quoteNo}`.pipe(
-          Effect.map((rows) => rows[0]!.id),
-        );
-      const firstId = yield* idOf(first.quoteNo);
-      const secondId = yield* idOf(second.quoteNo);
-      // Each version its own prices, to the last digit stored, saved out of order, with its
-      // own quantities left off the customer's copy.
-      for (const id of [firstId, secondId]) {
-        yield* sql`DELETE FROM quote_breaks WHERE quote_id = ${id}`;
-      }
-      yield* sql`
-        INSERT INTO quote_breaks (quote_id, seq, quantity, unit_price, total, delivered_unit_price)
-        VALUES (${firstId}, 3, 1000, 0.1001, 100.1, NULL),
-               (${firstId}, 1, 262.5, 1234567.8901, 324074071.15, 1234567.8999),
-               (${firstId}, 2, 500, 3.165, 1582.5, NULL),
-               (${secondId}, 2, 500, 2.9999, 1499.95, NULL),
-               (${secondId}, 1, 262.5, 3.0001, 787.53, NULL)
-      `;
-      yield* sql`
-        UPDATE quotes SET copy_hidden_quantities = '{500}', sent_at = '2031-02-03 04:05:06.789012+00'
-        WHERE id = ${firstId}
-      `;
-      yield* sql`
-        UPDATE quotes SET copy_hidden_quantities = '{262.5}', sent_at = NULL WHERE id = ${secondId}
-      `;
-      yield* sql`DELETE FROM quote_sends WHERE quote_id = ${firstId}`;
-      yield* sql`
-        INSERT INTO quote_sends (quote_id, recipients, note, prices, sent_at, sent_by)
-        VALUES (${firstId}, '{zz@example.com,zz-two@example.com}', 'ZZ "first" send',
-                '[{"quantity": 262.5, "unitPrice": 1234567.8901, "total": 324074071.15}]',
-                '2031-02-03 04:05:06.789012+00', ${testUser.id}),
-               (${firstId}, '{}', '', '[]', '2031-02-02 23:59:59.999999-05', NULL)
-      `;
-      // Two follow-ups open, the later one saved first, and one done that was due before both.
-      yield* sql`DELETE FROM crm_tasks WHERE quote_id = ${firstId}`;
-      yield* sql`
-        INSERT INTO crm_tasks (customer_code, task_type_code, assigned_to, due_on, quote_id,
-                               quote_follow_up, completed_at)
-        SELECT ${customerCode}, 'T1', x.who, x.due::date, ${firstId}, x.round, x.done::timestamptz
-        FROM (VALUES (1, 'zz-late@rlpackaging.ca', '2031-03-09', 2, NULL),
-                     (2, 'zz-next@rlpackaging.ca', '2031-03-04', 1, NULL),
-                     (3, 'zz-done@rlpackaging.ca', '2031-03-01', 1, '2031-03-01 12:00+00'))
-          AS x(n, who, due, round, done)
-        ORDER BY x.n
-      `;
-
-      const { quote: opened, statements } = yield* openCounting(first.quoteNo);
-      expect(opened.versions).toMatchObject([
-        {
-          quoteNo: first.quoteNo,
-          status: "sent",
-          reason: "",
-          sentAt: new Date("2031-02-03T04:05:06.789Z"),
-          prices: [
-            { quantity: 262.5, unitPrice: 1234567.8901, total: 324074071.15 },
-            { quantity: 1000, unitPrice: 0.1001, total: 100.1 },
-          ],
-          specNo: null,
-          wonAt: null,
-          wonQuantity: null,
-        },
-        {
-          quoteNo: second.quoteNo,
-          status: "sent",
-          sentAt: null,
-          prices: [{ quantity: 500, unitPrice: 2.9999, total: 1499.95 }],
-        },
-        { quoteNo: third.quoteNo, status: "draft", sentAt: null },
-      ]);
-      expect(opened.sends).toMatchObject([
-        {
-          recipients: ["zz@example.com", "zz-two@example.com"],
-          note: 'ZZ "first" send',
-          prices: [{ quantity: 262.5, unitPrice: 1234567.8901, total: 324074071.15 }],
-          sentAt: new Date("2031-02-03T04:05:06.789Z"),
-          sentByName: testUser.name,
-        },
-        {
-          recipients: [],
-          note: "",
-          prices: [],
-          sentAt: new Date("2031-02-03T04:59:59.999Z"),
-          sentByName: null,
-        },
-      ]);
-      expect(opened.followUp).toMatchObject({
-        assignedTo: "zz-next@rlpackaging.ca",
-        dueOn: "2031-03-04",
-      });
-
-      // The database is a long trip from the Worker, and this read runs on every open and
-      // save: one statement.
-      expect(statements).toHaveLength(1);
-      const draft = yield* openCounting(third.quoteNo);
-      expect(draft.statements).toHaveLength(1);
-      expect(draft.quote).toMatchObject({ sends: [], followUp: null });
-      expect(draft.quote.versions).toEqual(opened.versions);
-      const alone = yield* openCounting(stranger.quoteNo);
-      expect(alone.quote.versions.map((v) => v.quoteNo)).toEqual([stranger.quoteNo]);
-      expect(alone.quote.sends.map((s) => s.recipients)).toEqual([["zz-other@example.com"]]);
-      expect(
-        alone.quote.versions[0]!.prices.map((p) => [p.quantity, p.unitPrice, p.total]),
-      ).toEqual(prices(alone.quote));
-    }).pipe(rolledBack, withSettings(APPROVAL_OFF)),
   );
 
   it.within(
@@ -3383,13 +2299,11 @@ layer(TestLayer)("quote RPCs", (it) => {
   it.within(withSettings({}))(
     "keeps the second follow-up after the first in the settings",
     function* () {
-      yield* rpc
-        .updateQuotingSettings({ settings: { followUpDays: 5, secondFollowUpDays: 5 } })
-        .pipe(refusedAs("ValidationFailed"));
-      const off = yield* rpc.updateQuotingSettings({
-        settings: { followUpDays: 5, secondFollowUpDays: 0 },
-      });
-      expect(off.settings).toMatchObject({ followUpDays: 5, secondFollowUpDays: 0 });
+      yield* changeSettings({ followUpDays: 5, secondFollowUpDays: 5 }).pipe(
+        refusedAs("ValidationFailed"),
+      );
+      const off = { followUpDays: 5, secondFollowUpDays: 0 };
+      expect(yield* changeSettings(off)).toMatchObject(off);
     },
   );
 
@@ -3398,9 +2312,7 @@ layer(TestLayer)("quote RPCs", (it) => {
     function* () {
       const customerCode = yield* fixtures.customer();
       const ready = () =>
-        rpc
-          .listQuotes({ readyToSend: true, customerCode })
-          .pipe(Effect.map((qs) => qs.map((q) => q.quoteNo)));
+        rpc.listQuotes({ readyToSend: true, customerCode }).pipe(Effect.map((qs) => numbersOf(qs)));
       const priced = yield* newQuote("custom", { customerCode });
       const { quoteNo } = priced;
       expect(priced.topTotal).toBeGreaterThan(0);
@@ -3408,25 +2320,6 @@ layer(TestLayer)("quote RPCs", (it) => {
       // Once sent it is no longer waiting to go.
       yield* sendQuote(quoteNo, []);
       expect(yield* ready()).toEqual([]);
-    },
-  );
-
-  it.within(withSettings(approvalBy([approver.email])))(
-    "lists a quote needing approval as ready to send once it is approved",
-    function* () {
-      const customerCode = yield* fixtures.customer();
-      const ready = () =>
-        rpc.listQuotes({ readyToSend: true, customerCode }).pipe(
-          as(rep),
-          Effect.map((qs) => qs.map((q) => q.quoteNo)),
-        );
-      const quote = yield* newQuote("custom", { customerCode }).pipe(as(rep));
-      expect(quote.needsApproval).toBe(true);
-      expect(yield* ready()).toEqual([]);
-      yield* rpc.submitQuote({ quoteNo: quote.quoteNo }).pipe(as(rep));
-      expect(yield* ready()).toEqual([]);
-      yield* decideQuote(quote, "approved").pipe(as(approver));
-      expect(yield* ready()).toEqual([quote.quoteNo]);
     },
   );
 
@@ -3467,9 +2360,7 @@ layer(TestLayer)("quote RPCs", (it) => {
     ]);
 
     const byReason = yield* rpc.listQuotes({ customerCode, lostReasonCode: "PRICE" });
-    expect(byReason.map((q) => q.quoteNo).sort()).toEqual(
-      [lostPrice.quoteNo, lostPrice2.quoteNo].sort(),
-    );
+    expect(numbersOf(byReason).sort()).toEqual([lostPrice.quoteNo, lostPrice2.quoteNo].sort());
     expect(byReason[0]).toMatchObject({ status: "lost", lostReason: "Price" });
     const listed = yield* rpc.listQuotes({ customerCode, status: "sent" });
     expect(listed.find((q) => q.quoteNo === a.quoteNo)?.winRatingPct).toBe(50);
@@ -3479,9 +2370,7 @@ layer(TestLayer)("quote RPCs", (it) => {
 
     // Without `prices.view` the pipeline keeps its counts but not its values.
     const blind = redactQuoteListSummary(
-      staffUserWithRoles({ id: testUser.id, email: testUser.email, name: testUser.name }, [
-        "readonly",
-      ]),
+      only("readonly"),
       yield* rpc.summarizeQuotes({ customerCode }),
     );
     expect(blind).toMatchObject({ openCount: 3, openValue: 0, weightedValue: 0, lostCount: 3 });
@@ -3526,12 +2415,7 @@ layer(TestLayer)("quote RPCs", (it) => {
     expect(sent.topTotal).toBeGreaterThan(0);
     expect(summary.sentValue).toBeCloseTo((sent.topTotal ?? 0) * 4, 2);
 
-    const blind = redactQuoteListSummary(
-      staffUserWithRoles({ id: testUser.id, email: testUser.email, name: testUser.name }, [
-        "readonly",
-      ]),
-      summary,
-    );
+    const blind = redactQuoteListSummary(only("readonly"), summary);
     expect(blind).toMatchObject({ sentCount: 4, sentValue: 0 });
   });
 
@@ -3540,12 +2424,12 @@ layer(TestLayer)("quote RPCs", (it) => {
     yield* sql`UPDATE customers SET credit_status = 'on_stop' WHERE code = ${customerCode}`;
     const quote = yield* newQuote("custom", { customerCode });
     yield* convertQuote(quote, { order: { breakSeq: 1 } }).pipe(refusedAs("InvalidState"));
-    const after = yield* rpc.getQuote({ quoteNo: quote.quoteNo });
+    const after = yield* getQuote(quote);
     expect(after).toMatchObject({ status: "draft", specNo: null });
     const specRows = yield* sql`
-        SELECT 1 FROM specs s JOIN spec_versions v ON v.spec_id = s.id
-        WHERE s.customer_code = ${customerCode}
-      `;
+      SELECT 1 FROM specs s JOIN spec_versions v ON v.spec_id = s.id
+      WHERE s.customer_code = ${customerCode}
+    `;
     expect(specRows.length).toBe(0);
   });
 
@@ -3557,7 +2441,7 @@ layer(TestLayer)("quote RPCs", (it) => {
     yield* rpc.setQuotingRates({ ratesKey: "zzfake", value: { wage: 21 } });
 
     // Read-only: no prices, costs, margins, inputs, results or manual prices.
-    const readonly = yield* rpc.getQuote(q).pipe(as(withRoles(["readonly"])));
+    const readonly = yield* rpc.getQuote(q).pipe(as(only("readonly")));
     expect(readonly.breaks.map((b) => [b.quantity, b.unitPrice, b.total, b.unitCost])).toEqual([
       [500, null, null, null],
       [1000, null, null, null],
@@ -3572,18 +2456,18 @@ layer(TestLayer)("quote RPCs", (it) => {
     expect(readonly.breaks.every((b) => b.marginPct === null && b.calcUnitPrice === null)).toBe(
       true,
     );
-    const listed = yield* rpc.listQuotes({ customerCode }).pipe(as(withRoles(["readonly"])));
+    const listed = yield* rpc.listQuotes({ customerCode }).pipe(as(only("readonly")));
     expect(listed.map((l) => [l.topTotal, l.minMarginPct, l.breaks[0]?.unitPrice])).toEqual([
       [null, null, null],
     ]);
     // No rate tables or books, and the defaults for the costing settings.
-    const roSetup = yield* rpc.getQuotingSetup().pipe(as(withRoles(["shopfloor"])));
+    const roSetup = yield* rpc.getQuotingSetup().pipe(as(only("shopfloor")));
     expect(roSetup.rates).toEqual({});
     expect(roSetup.books).toEqual([]);
     expect(roSetup.settings.benefits).toEqual(DEFAULT_SETTINGS.benefits);
 
     // Sales: selling prices, margins and the workings (to build quotes), no costs.
-    const sales = yield* rpc.getQuote(q).pipe(as(withRoles(["sales"])));
+    const sales = yield* rpc.getQuote(q).pipe(as(only("sales")));
     expect(sales.breaks.map((b) => [b.quantity, b.unitPrice, b.total, b.unitCost])).toEqual([
       [500, 1.9, 950, null],
       [1000, 2, 2000, null],
@@ -3596,22 +2480,22 @@ layer(TestLayer)("quote RPCs", (it) => {
     expect(sales.breaks.map((b) => b.marginPct)).toEqual([47.37, 50]);
     expect(sales.inputs).toEqual(created.inputs);
     expect(sales.results).toEqual({ oneTime: [] });
-    const salesSetup = yield* rpc.getQuotingSetup().pipe(as(withRoles(["sales"])));
+    const salesSetup = yield* rpc.getQuotingSetup().pipe(as(only("sales")));
     expect(salesSetup.rates.zzfake).toEqual({ wage: 21 });
 
     // Purchasing sees costs (and the rate tables) but not selling prices or the workings.
-    const purchasing = yield* rpc.getQuote(q).pipe(as(withRoles(["purchasing"])));
+    const purchasing = yield* rpc.getQuote(q).pipe(as(only("purchasing")));
     expect(purchasing.breaks.map((b) => [b.unitPrice, b.unitCost, b.marginPct])).toEqual([
       [null, 1, null],
       [null, 1, null],
     ]);
     expect(purchasing).toMatchObject({ inputs: null, results: null });
-    expect((yield* rpc.getQuotingSetup().pipe(as(withRoles(["purchasing"])))).rates.zzfake).toEqual(
-      { wage: 21 },
-    );
+    expect((yield* rpc.getQuotingSetup().pipe(as(only("purchasing")))).rates.zzfake).toEqual({
+      wage: 21,
+    });
 
     // Estimating sees everything.
-    const estimating = yield* rpc.getQuote(q).pipe(as(withRoles(["estimating"])));
+    const estimating = yield* rpc.getQuote(q).pipe(as(only("estimating")));
     expect(estimating.breaks.map((b) => [b.unitPrice, b.unitCost, b.marginPct])).toEqual([
       [1.9, 1, 47.37],
       [2, 1, 50],
@@ -3632,7 +2516,7 @@ layer(TestLayer)("quote RPCs", (it) => {
 
     // Raising the order with the spec needs orders.edit.
     yield* convertQuote(q, { order: { breakSeq: 1 } }).pipe(
-      as(withRoles(["estimating"])),
+      as(only("estimating")),
       refusedAs("Forbidden", { permission: "orders.edit" }),
     );
     yield* sql`DELETE FROM quoting_rates WHERE rates_key = 'zzfake'`;
@@ -3641,8 +2525,7 @@ layer(TestLayer)("quote RPCs", (it) => {
   it.within(withSettings(approvalBy([salesApprover.email, estimatingApprover.email])))(
     "lets only approvers holding quotes.approve decide",
     function* () {
-      const customerCode = yield* fixtures.customer();
-      const quote = yield* newQuote("custom", { customerCode });
+      const quote = yield* newQuote("custom", { customerCode: yield* fixtures.customer() });
       const q = { quoteNo: quote.quoteNo };
       expect((yield* rpc.getQuote(q).pipe(as(salesApprover))).canApprove).toBe(false);
       expect((yield* rpc.getQuote(q).pipe(as(estimatingApprover))).canApprove).toBe(true);
@@ -3653,11 +2536,11 @@ layer(TestLayer)("quote RPCs", (it) => {
       const salesQueue = yield* rpc
         .listQuotes({ awaitingMyApproval: true })
         .pipe(as(salesApprover));
-      expect(salesQueue.map((w) => w.quoteNo)).not.toContain(quote.quoteNo);
+      expect(numbersOf(salesQueue)).not.toContain(quote.quoteNo);
       const estQueue = yield* rpc
         .listQuotes({ awaitingMyApproval: true })
         .pipe(as(estimatingApprover));
-      expect(estQueue.map((w) => w.quoteNo)).toContain(quote.quoteNo);
+      expect(numbersOf(estQueue)).toContain(quote.quoteNo);
       yield* saveQuote(q, { title: "ZZ edited" }).pipe(
         as(salesApprover),
         refusedAs("InvalidState"),
@@ -3665,6 +2548,964 @@ layer(TestLayer)("quote RPCs", (it) => {
       yield* rpc.withdrawQuote(q).pipe(as(salesApprover), refusedAs("InvalidState"));
     },
   );
+});
+
+layer(TestLayer)("quotes among other records", (it) => {
+  const test = it.within(undone);
+
+  test("prices a quote at its own exchange rates, saved with it", function* () {
+    const setRates = (fxUSDCAD: number, usdSell: number) =>
+      storeSettings({ ...APPROVAL_OFF, fxAuto: false, fxUSDCAD, usdSell });
+    yield* setRates(1.4, 1.25);
+    const customerCode = yield* fixtures.customer();
+    // $1 of our own costs plus US$1 of board a piece, at 50% margin.
+    const inputs = { ...at([1000]), unitCost: 1, gpPct: 50, usdBoard: 1 };
+    /** Its rates, its prices, and its US$ price. */
+    const usdOf = (q: Quote) => (q.results as CalcResult).columns[0]!.values.usd;
+
+    // A new quote starts with Setup's rates and keeps them.
+    const quote = yield* newQuote("custom", { customerCode, inputs });
+    expect(quote).toMatchObject({ fxUSDCAD: 1.4, usdSell: 1.25 });
+    expect(prices(quote)).toEqual([[1000, 4.8, 4800]]);
+    expect(usdOf(quote)).toBeCloseTo(4.8 / 1.25, 6);
+
+    // The quoter's own buying rate costs the board at it; their divisor moves the US$ price.
+    const own = yield* saveQuote(quote, { fxUSDCAD: 1.5 });
+    expect(own).toMatchObject({ fxUSDCAD: 1.5, usdSell: 1.25 });
+    expect(prices(own)).toEqual([[1000, 5, 5000]]);
+    const sell = yield* saveQuote(quote, { usdSell: 1.35 });
+    expect(sell).toMatchObject({ fxUSDCAD: 1.5, usdSell: 1.35 });
+    expect(prices(sell)).toEqual([[1000, 5, 5000]]);
+    expect(usdOf(sell)).toBeCloseTo(5 / 1.35, 6);
+
+    // Setup's rates move: the quote, saved again for something else, prices as before.
+    yield* setRates(1.6, 1.3);
+    const later = yield* saveQuote(quote, { title: "ZZ later" });
+    expect(later).toMatchObject({ fxUSDCAD: 1.5, usdSell: 1.35 });
+    expect(prices(later)).toEqual([[1000, 5, 5000]]);
+    expect(usdOf(later)).toBeCloseTo(5 / 1.35, 6);
+
+    // Sent, it keeps them; a requote takes Setup's now unless the quoter keeps the quote's.
+    const sent = yield* sendQuote(quote, ["zz@example.com"]);
+    yield* saveQuote(sent, { usdSell: 1.4 }).pipe(refusedAs("InvalidState"));
+    const fresh = yield* requoteQuote(sent, "pricing", { prices: "today" });
+    expect(fresh).toMatchObject({ fxUSDCAD: 1.6, usdSell: 1.3 });
+    expect(prices(fresh)).toEqual([[1000, 5.2, 5200]]);
+    const copy = yield* duplicateQuote(sent);
+    expect(copy).toMatchObject({ fxUSDCAD: 1.6, usdSell: 1.3 });
+    const kept = yield* duplicateQuote(sent, { keepRates: true });
+    expect(kept).toMatchObject({ fxUSDCAD: 1.5, usdSell: 1.35 });
+    expect(prices(kept)).toEqual([[1000, 5, 5000]]);
+
+    // A quote from before quotes kept their rates follows Setup's until one is typed.
+    yield* sql`UPDATE quotes SET fx_usdcad = NULL, usd_sell = NULL WHERE quote_no = ${copy.quoteNo}`;
+    const old = yield* saveQuote(copy, { title: "ZZ old" });
+    expect(old).toMatchObject({ fxUSDCAD: null, usdSell: null });
+    expect(prices(old)).toEqual([[1000, 5.2, 5200]]);
+    const typed = yield* saveQuote(copy, { usdSell: 1.28 });
+    expect(typed).toMatchObject({ fxUSDCAD: 1.6, usdSell: 1.28 });
+
+    // The buying rate goes with the workings, the divisor with the prices.
+    expect(redactQuote(only("shopfloor"), later)).toMatchObject({
+      fxUSDCAD: null,
+      usdSell: null,
+    });
+    expect(redactQuote(only("sales"), later).usdSell).toBe(1.35);
+  });
+
+  test("requotes with the customer's price increases since, only those applied and in effect", function* () {
+    const customerCode = yield* fixtures.customer();
+    const otherCode = yield* fixtures.customer();
+    const day = (offset: number) =>
+      sql<{ d: string }>`SELECT (${businessDate()}::date + ${offset}::int)::text AS d`.pipe(
+        Effect.map((r) => r[0]!.d),
+      );
+    const increase = (
+      name: string,
+      effective: number,
+      status: "applied" | "draft",
+      pcts: ReadonlyArray<readonly [string, number]>,
+    ) =>
+      Effect.gen(function* () {
+        const [row] = yield* sql<{ id: number }>`
+          INSERT INTO price_increases (kind, name, status, effective_date, default_pct)
+          VALUES ('customer', ${name}, ${status}, ${yield* day(effective)}::date, 0)
+          RETURNING id
+        `;
+        for (const [code, pct] of pcts) {
+          yield* sql`
+            INSERT INTO price_increase_customers (increase_id, customer_code, pct)
+            VALUES (${row!.id}, ${code}, ${pct})
+          `;
+        }
+        return row!.id;
+      });
+
+    // 1.37 a piece at 50% GP sells at 2.74.
+    const draft = yield* newQuote("custom", { customerCode });
+    yield* saveQuote(draft, {
+      title: "ZZ cartons",
+      inputs: { ...at([500]), unitCost: 1.37, gpPct: 50 },
+    });
+    expect((yield* getQuote(draft)).priceIncreaseSince).toBeNull();
+    const sent = yield* sendQuote(draft, []);
+    expect(prices(sent)).toEqual([[500, 2.74, 1370]]);
+    expect(sent.priceIncreaseSince).toBeNull();
+    yield* requoteQuote(sent, "price_increase", { prices: "with_increase" }).pipe(
+      refusedAs("InvalidState"),
+    );
+
+    // Quoted 60 days ago. Counted: two approved increases dated after it and by today.
+    // Not counted: one dated before the quote, one not yet in effect, an undone one (a
+    // draft again), and another customer's.
+    yield* sql`UPDATE quotes SET quote_date = ${yield* day(-60)}::date WHERE quote_no = ${sent.quoteNo}`;
+    const first = yield* increase("ZZ spring increase", -40, "applied", [[customerCode, 10]]);
+    const second = yield* increase("ZZ fall increase", 0, "applied", [
+      [customerCode, 5],
+      [otherCode, 30],
+    ]);
+    yield* increase("ZZ older increase", -90, "applied", [[customerCode, 7]]);
+    yield* increase("ZZ next increase", 10, "applied", [[customerCode, 20]]);
+    yield* increase("ZZ undone increase", -20, "draft", [[customerCode, 50]]);
+    yield* increase("ZZ other increase", -20, "applied", [[otherCode, 15]]);
+
+    const since = (yield* getQuote(sent)).priceIncreaseSince;
+    expect(since?.increases.map((i) => [i.id, i.pct])).toEqual([
+      [first, 10],
+      [second, 5],
+    ]);
+    expect(since?.factor).toBeCloseTo(1.155, 9);
+    expect(since?.pct).toBeCloseTo(15.5, 9);
+
+    // The prices sent, raised once by the compound increase and rounded as a unit price:
+    // 2.74 × 1.155 = 3.1647 → 3.165.
+    const v2 = yield* requoteQuote(sent, "price_increase", { prices: "with_increase" });
+    expect(prices(v2)).toEqual([[500, 3.165, 1582.5]]);
+    expect(v2.breaks[0]!.priceOverride).toBe(true);
+    expect(v2.priceIncreaseSince).toBeNull();
+    expect(v2.versions[1]!.reason).toBe("Price increase");
+
+    // The version the customer approves carries the date it was won; won with no order, no
+    // quantity. Staff without prices.view get no version or send prices.
+    yield* sendQuote(v2, []);
+    yield* markQuote(v2, "won");
+    const won = yield* getQuote(sent);
+    expect(won.versions.map((v) => [v.status, v.wonAt !== null, v.wonQuantity])).toEqual([
+      ["sent", false, null],
+      ["won", true, null],
+    ]);
+    expect(won.versions[1]!.prices).toEqual([{ quantity: 500, unitPrice: 3.165, total: 1582.5 }]);
+    const blind = yield* getQuote(sent).pipe(as(only("readonly")));
+    expect(blind.versions.map((v) => v.prices)).toEqual([[], []]);
+    expect(blind.sends.map((x) => x.prices)).toEqual([[]]);
+  });
+
+  test("opens with every version, send and the next follow-up, in one statement", function* () {
+    const customerCode = yield* fixtures.customer();
+    const first = yield* newQuote("custom", { customerCode });
+    yield* sendQuote(first, ["zz@example.com"]);
+    const requote = (quoteNo: number) => requoteQuote(quoteNo, "pricing", { prices: "as_sent" });
+    const second = yield* requote(first.quoteNo);
+    yield* sendQuote(second, []);
+    const third = yield* requote(second.quoteNo);
+    // Another customer's quote, whose prices, sends and follow-ups must stay its own.
+    const stranger = yield* newQuote("custom", { customerCode: yield* fixtures.customer() });
+    yield* sendQuote(stranger, ["zz-other@example.com"]);
+
+    const idOf = (quoteNo: number) =>
+      sql<{ id: number }>`SELECT id FROM quotes WHERE quote_no = ${quoteNo}`.pipe(
+        Effect.map((rows) => rows[0]!.id),
+      );
+    const firstId = yield* idOf(first.quoteNo);
+    const secondId = yield* idOf(second.quoteNo);
+    // Each version its own prices, to the last digit stored, saved out of order, with its
+    // own quantities left off the customer's copy.
+    for (const id of [firstId, secondId]) {
+      yield* sql`DELETE FROM quote_breaks WHERE quote_id = ${id}`;
+    }
+    yield* sql`
+      INSERT INTO quote_breaks (quote_id, seq, quantity, unit_price, total, delivered_unit_price)
+      VALUES (${firstId}, 3, 1000, 0.1001, 100.1, NULL),
+             (${firstId}, 1, 262.5, 1234567.8901, 324074071.15, 1234567.8999),
+             (${firstId}, 2, 500, 3.165, 1582.5, NULL),
+             (${secondId}, 2, 500, 2.9999, 1499.95, NULL),
+             (${secondId}, 1, 262.5, 3.0001, 787.53, NULL)
+    `;
+    yield* sql`
+      UPDATE quotes SET copy_hidden_quantities = '{500}', sent_at = '2031-02-03 04:05:06.789012+00'
+      WHERE id = ${firstId}
+    `;
+    yield* sql`
+      UPDATE quotes SET copy_hidden_quantities = '{262.5}', sent_at = NULL WHERE id = ${secondId}
+    `;
+    yield* sql`DELETE FROM quote_sends WHERE quote_id = ${firstId}`;
+    yield* sql`
+        INSERT INTO quote_sends (quote_id, recipients, note, prices, sent_at, sent_by)
+        VALUES (${firstId}, '{zz@example.com,zz-two@example.com}', 'ZZ "first" send',
+                '[{"quantity": 262.5, "unitPrice": 1234567.8901, "total": 324074071.15}]',
+                '2031-02-03 04:05:06.789012+00', ${testUser.id}),
+               (${firstId}, '{}', '', '[]', '2031-02-02 23:59:59.999999-05', NULL)
+      `;
+    // Two follow-ups open, the later one saved first, and one done that was due before both.
+    yield* sql`DELETE FROM crm_tasks WHERE quote_id = ${firstId}`;
+    yield* sql`
+        INSERT INTO crm_tasks (customer_code, task_type_code, assigned_to, due_on, quote_id,
+                               quote_follow_up, completed_at)
+        SELECT ${customerCode}, 'T1', x.who, x.due::date, ${firstId}, x.round, x.done::timestamptz
+        FROM (VALUES (1, 'zz-late@rlpackaging.ca', '2031-03-09', 2, NULL),
+                     (2, 'zz-next@rlpackaging.ca', '2031-03-04', 1, NULL),
+                     (3, 'zz-done@rlpackaging.ca', '2031-03-01', 1, '2031-03-01 12:00+00'))
+          AS x(n, who, due, round, done)
+        ORDER BY x.n
+      `;
+
+    const { quote: opened, statements } = yield* openCounting(first.quoteNo);
+    expect(opened.versions).toMatchObject([
+      {
+        quoteNo: first.quoteNo,
+        status: "sent",
+        reason: "",
+        sentAt: new Date("2031-02-03T04:05:06.789Z"),
+        prices: [
+          { quantity: 262.5, unitPrice: 1234567.8901, total: 324074071.15 },
+          { quantity: 1000, unitPrice: 0.1001, total: 100.1 },
+        ],
+        specNo: null,
+        wonAt: null,
+        wonQuantity: null,
+      },
+      {
+        quoteNo: second.quoteNo,
+        status: "sent",
+        sentAt: null,
+        prices: [{ quantity: 500, unitPrice: 2.9999, total: 1499.95 }],
+      },
+      { quoteNo: third.quoteNo, status: "draft", sentAt: null },
+    ]);
+    expect(opened.sends).toMatchObject([
+      {
+        recipients: ["zz@example.com", "zz-two@example.com"],
+        note: 'ZZ "first" send',
+        prices: [{ quantity: 262.5, unitPrice: 1234567.8901, total: 324074071.15 }],
+        sentAt: new Date("2031-02-03T04:05:06.789Z"),
+        sentByName: testUser.name,
+      },
+      {
+        recipients: [],
+        note: "",
+        prices: [],
+        sentAt: new Date("2031-02-03T04:59:59.999Z"),
+        sentByName: null,
+      },
+    ]);
+    expect(opened.followUp).toMatchObject({
+      assignedTo: "zz-next@rlpackaging.ca",
+      dueOn: "2031-03-04",
+    });
+
+    // The database is a long trip from the Worker, and this read runs on every open and
+    // save: one statement.
+    expect(statements).toHaveLength(1);
+    const draft = yield* openCounting(third.quoteNo);
+    expect(draft.statements).toHaveLength(1);
+    expect(draft.quote).toMatchObject({ sends: [], followUp: null });
+    expect(draft.quote.versions).toEqual(opened.versions);
+    const alone = yield* openCounting(stranger.quoteNo);
+    expect(alone.quote.versions.map((v) => v.quoteNo)).toEqual([stranger.quoteNo]);
+    expect(alone.quote.sends.map((s) => s.recipients)).toEqual([["zz-other@example.com"]]);
+    expect(priced(alone.quote.versions[0]!.prices)).toEqual(prices(alone.quote));
+  });
+});
+
+layer(TestLayer)("quoting settings", (it) => {
+  const test = it.rolledBack;
+
+  test("reads the settings merged over the defaults and validates changes", function* () {
+    yield* storeSettings({ oversPct: 4 });
+
+    const setup = yield* rpc.getQuotingSetup();
+    expect(setup.settings).toMatchObject({ oversPct: 4, defaultValidDays: 30 });
+    expect(setup.settings.approval.required).toBe("all");
+
+    const updated = yield* changeSettings({
+      fxAuto: false,
+      fxUSDCAD: 1.5,
+      approval: { approvers: [approver.email, approver.email] },
+    });
+    expect(updated).toMatchObject({ fxUSDCAD: 1.5, oversPct: 4 });
+    // An object setting takes the keys given over its current value.
+    expect(updated.approval).toEqual({
+      required: "all",
+      approvers: [approver.email],
+      autoApproveUnder: 0,
+      minMarginPct: 0,
+    });
+    const [stamp] = yield* sql<{ updatedBy: string; value: Record<string, unknown> }>`
+      SELECT updated_by AS "updatedBy", value FROM quoting_settings WHERE id = 1
+    `;
+    expect(stamp!.updatedBy).toBe(testUser.id);
+    const stored = ["approval", "fxAuto", "fxUSDCAD", "oversPct"];
+    expect(Object.keys(stamp!.value).sort()).toEqual(stored);
+
+    for (const settings of [
+      { nope: 1 },
+      { fxUSDCAD: -1 },
+      { oversPct: -1 },
+      { benefits: { cpp: -0.01 } },
+      { approval: { approvers: ["someone@example.com"] } },
+    ]) {
+      yield* changeSettings(settings).pipe(refusedAs("ValidationFailed"));
+    }
+    expect((yield* rpc.getQuotingSetup()).settings.fxUSDCAD).toBe(1.5);
+    // Rolled back: the roll-purchasing tests price partitions with the shared overs %.
+  });
+
+  test("follows the Bank of Canada's USD/CAD rate while fxAuto is on", function* () {
+    yield* sql`DELETE FROM fx_rates`;
+    yield* storeSettings({ fxUSDCAD: 1.2, usdSell: 1.3 });
+    expect(yield* rpc.latestFxRate()).toBeNull();
+    expect((yield* rpc.getQuotingSetup()).fx).toBeNull();
+
+    bankSays("2026-12-15", 1.447);
+    const fetched = yield* rpc.refreshFxRate();
+    expect(fetched.fx).toMatchObject({ rateDate: "2026-12-15", rate: 1.447 });
+    // The selling divisor is always typed by hand.
+    expect(fetched.settings).toMatchObject({ fxAuto: true, fxUSDCAD: 1.447, usdSell: 1.3 });
+    const [stamp] = yield* sql<{ updatedBy: string | null }>`
+      SELECT updated_by AS "updatedBy" FROM quoting_settings WHERE id = 1
+    `;
+    expect(stamp!.updatedBy).toBe(testUser.id);
+    expect(yield* rpc.latestFxRate()).toMatchObject({ rateDate: "2026-12-15", rate: 1.447 });
+
+    // The same day fetched again keeps the new read, in the one row.
+    bankSays("2026-12-15", 1.45);
+    expect((yield* rpc.refreshFxRate()).settings.fxUSDCAD).toBe(1.45);
+    const rows = yield* sql<{ rate: number }>`SELECT rate::float8 AS rate FROM fx_rates`;
+    expect(rows).toEqual([{ rate: 1.45 }]);
+
+    // A rate typed in while the bank's is followed is ignored; the rest of the patch saves.
+    const patched = yield* changeSettings({ fxUSDCAD: 1.6, usdSell: 1.31 });
+    expect(patched).toMatchObject({ fxUSDCAD: 1.45, usdSell: 1.31 });
+
+    // A move of more than 10% in a day is a bad read: refused, nothing saved.
+    bankSays("2026-12-16", 1.7);
+    yield* rpc.refreshFxRate().pipe(refusedAs("ValidationFailed", "more than 10%"));
+    expect(yield* rpc.latestFxRate()).toMatchObject({ rateDate: "2026-12-15", rate: 1.45 });
+    expect((yield* rpc.getQuotingSetup()).settings.fxUSDCAD).toBe(1.45);
+
+    // The bank out of reach: a plain message, nothing changed.
+    const message = "Couldn't reach the Bank of Canada: timed out";
+    bankAnswer = new BankOfCanadaUnavailable({ message });
+    yield* rpc.refreshFxRate().pipe(refusedAs("ValidationFailed", { message }));
+
+    // A later business day within 10% is followed.
+    bankSays("2026-12-16", 1.44);
+    const next = yield* rpc.refreshFxRate();
+    expect(next.fx).toMatchObject({ rateDate: "2026-12-16", rate: 1.44 });
+    expect(next.settings).toMatchObject({ fxUSDCAD: 1.44, usdSell: 1.31 });
+
+    // After a long gap the dollar may really have moved that far: followed.
+    bankSays("2027-02-01", 1.6);
+    expect((yield* rpc.refreshFxRate()).settings.fxUSDCAD).toBe(1.6);
+  });
+
+  test("leaves the buying FX to staff while fxAuto is off, and applies the bank's when on", function* () {
+    yield* sql`DELETE FROM fx_rates`;
+    yield* storeSettings({ fxAuto: false, fxUSDCAD: 1.2, usdSell: 1.3 });
+    // Turning it on before the first fetch keeps the rate there is.
+    const early = yield* changeSettings({ fxAuto: true });
+    expect(early).toMatchObject({ fxAuto: true, fxUSDCAD: 1.2 });
+    yield* changeSettings({ fxAuto: false });
+
+    bankSays("2026-12-15", 1.44);
+    const fetched = yield* rpc.refreshFxRate();
+    expect(fetched.fx?.rate).toBe(1.44);
+    expect(fetched.settings).toMatchObject({ fxAuto: false, fxUSDCAD: 1.2, usdSell: 1.3 });
+
+    expect(yield* changeSettings({ fxUSDCAD: 1.25 })).toMatchObject({ fxUSDCAD: 1.25 });
+
+    // Switched on: the latest saved rate at once, whatever the form sent.
+    const on = yield* changeSettings({ fxAuto: true, fxUSDCAD: 1.3 });
+    expect(on).toMatchObject({ fxAuto: true, fxUSDCAD: 1.44, usdSell: 1.3 });
+
+    // Staff who don't see costs get no bank rate in the setup, but may still read it.
+    const shopfloor = only("shopfloor");
+    expect((yield* rpc.getQuotingSetup().pipe(as(shopfloor))).fx).toBeNull();
+    expect((yield* rpc.latestFxRate().pipe(as(shopfloor)))?.rate).toBe(1.44);
+    // Setup's buying rate, as the bank's is over a week old; none of it for the shop floor.
+    yield* sql`UPDATE fx_rates SET rate_date = current_date - 30`;
+    const now = (yield* rpc.getQuotingSetup()).settings;
+    expect(yield* rpc.getExchangeRates()).toMatchObject({
+      buying: now.fxUSDCAD,
+      selling: now.usdSell,
+      usdPalletPrice: null,
+    });
+    yield* changeSettings({ usdPalletPrice: 15 });
+    expect((yield* rpc.getExchangeRates()).usdPalletPrice).toBe(15);
+    yield* sql`UPDATE fx_rates SET rate_date = current_date`;
+    expect((yield* rpc.getExchangeRates()).buying).toBe(1.44);
+    expect(yield* rpc.getExchangeRates().pipe(as(shopfloor))).toMatchObject({
+      buying: null,
+      selling: null,
+      usdPalletPrice: null,
+    });
+    expect((yield* rpc.getQuotingSetup().pipe(as(only("estimating")))).fx?.rate).toBe(1.44);
+  });
+
+  test("adds Setup's buffer to the Bank of Canada's rate while fxAuto is on", function* () {
+    yield* sql`DELETE FROM fx_rates`;
+    yield* storeSettings({ fxUSDCAD: 1.2, usdSell: 1.3, fxBufferPct: 2 });
+    // The daily update: the bank's 1.4449 plus 2% is 1.4738; the bank's own rate is kept.
+    bankSays("2026-12-15", 1.4449);
+    const fetched = yield* rpc.refreshFxRate();
+    expect(fetched.fx?.rate).toBe(1.4449);
+    expect(fetched.settings).toMatchObject({
+      fxAuto: true,
+      fxBufferPct: 2,
+      fxUSDCAD: 1.4738,
+      usdSell: 1.3,
+    });
+
+    // A new buffer applies at once; none follows the bank's rate exactly.
+    expect(yield* changeSettings({ fxBufferPct: 3 })).toMatchObject({ fxUSDCAD: 1.4882 });
+    expect(yield* changeSettings({ fxBufferPct: 0 })).toMatchObject({ fxUSDCAD: 1.4449 });
+
+    // Off: the typed rate stands whatever the buffer; on again: the bank's plus the buffer.
+    yield* changeSettings({ fxAuto: false, fxUSDCAD: 1.5 });
+    const typed = yield* changeSettings({ fxBufferPct: 2 });
+    expect(typed).toMatchObject({ fxAuto: false, fxBufferPct: 2, fxUSDCAD: 1.5 });
+    bankSays("2026-12-16", 1.45);
+    expect((yield* rpc.refreshFxRate()).settings.fxUSDCAD).toBe(1.5);
+    expect(yield* changeSettings({ fxAuto: true })).toMatchObject({ fxUSDCAD: 1.479 });
+
+    // A buffer out of range is refused.
+    for (const fxBufferPct of [-1, 25]) {
+      yield* changeSettings({ fxBufferPct }).pipe(refusedAs("ValidationFailed"));
+    }
+  });
+
+  test("keeps whole and decimal quantities off the customer's copy together", function* () {
+    const draft = yield* newQuote("custom", { customerCode: yield* fixtures.customer() });
+    const saved = yield* saveQuote(draft, { copy: { hiddenQuantities: [500, 262.5] } });
+    expect(saved.copy.hiddenQuantities).toEqual([262.5, 500]);
+  });
+});
+
+layer(TestLayer)("quotes an approver has to approve", (it) => {
+  const test = it.within(withSettings(approvalBy([approver.email])));
+
+  test("needs an approver's approval before the quote reaches the customer", function* () {
+    const customerCode = yield* fixtures.customer();
+
+    const quote = yield* newQuote("custom", { customerCode }).pipe(as(rep));
+    expect(quote).toMatchObject({
+      needsApproval: true,
+      canApprove: false,
+      approvalStatus: "none",
+    });
+    expect((yield* getQuote(quote).pipe(as(approver))).canApprove).toBe(true);
+    const q = { quoteNo: quote.quoteNo };
+
+    // Gated until approved.
+    for (const status of ["sent", "won"] as const) {
+      yield* markQuote(q, status).pipe(as(rep), refusedAs("InvalidState"));
+    }
+    yield* rpc.convertQuote(q).pipe(as(rep), refusedAs("InvalidState"));
+    yield* decideQuote(q, "approved").pipe(as(rep), refusedAs("InvalidState"));
+
+    // Submitted: only an approver may edit or delete.
+    const submitted = yield* rpc.submitQuote({ ...q, note: "Target $2" }).pipe(as(rep));
+    expect(submitted.approvalStatus).toBe("submitted");
+    yield* rpc.submitQuote(q).pipe(as(rep), refusedAs("InvalidState"));
+    yield* saveQuote(q, { title: "x" }).pipe(as(rep), refusedAs("InvalidState"));
+    yield* rpc.deleteQuote(q).pipe(as(rep), refusedAs("InvalidState"));
+    const byApprover = yield* saveQuote(q, { title: "Checked" }).pipe(as(approver));
+    expect(byApprover).toMatchObject({ title: "Checked", approvalStatus: "submitted" });
+
+    const waiting = yield* rpc.listQuotes({ awaitingMyApproval: true }).pipe(as(approver));
+    expect(numbersOf(waiting)).toContain(quote.quoteNo);
+    expect((yield* rpc.listQuotes({ awaitingMyApproval: true }).pipe(as(rep))).length).toBe(0);
+
+    // Sent back and rejected need a comment.
+    yield* decideQuote(q, "changes").pipe(as(approver), refusedAs("InvalidState"));
+    const changes = yield* decideQuote(q, "changes", { note: "Raise the margin" }).pipe(
+      as(approver),
+    );
+    expect(changes).toMatchObject({ approvalStatus: "changes", needsApproval: true });
+    yield* rpc.submitQuote(q).pipe(as(rep));
+    const rejected = yield* decideQuote(q, "rejected", { note: "Not for us" }).pipe(as(approver));
+    expect(rejected.approvalStatus).toBe("rejected");
+    yield* rpc.submitQuote(q).pipe(as(rep));
+    const approved = yield* decideQuote(q, "approved").pipe(as(approver));
+    expect(approved).toMatchObject({
+      approvalStatus: "approved",
+      needsApproval: false,
+      canApprove: false,
+    });
+    yield* decideQuote(q, "approved").pipe(as(approver), refusedAs("InvalidState"));
+
+    // Notes don't need approval again; prices or customer changes do.
+    const otherCustomer = yield* fixtures.customer();
+    const notes = yield* saveQuote(q, { customerNotes: "Ships flat" }).pipe(as(rep));
+    expect(notes.approvalStatus).toBe("approved");
+    const repriced = yield* saveQuote(q, { priceOverrides: { "500": 1.9 } }).pipe(as(rep));
+    expect(repriced).toMatchObject({ approvalStatus: "none", needsApproval: true });
+    yield* decideQuote(q, "approved").pipe(as(approver));
+    const switchedCustomer = yield* saveQuote(q, { customerCode: otherCustomer }).pipe(as(rep));
+    expect(switchedCustomer).toMatchObject({ approvalStatus: "none", needsApproval: true });
+    yield* decideQuote(q, "approved").pipe(as(approver));
+    const approverEdit = yield* saveQuote(q, { inputs: { ...FAKE_DEFAULTS, gpPct: 40 } }).pipe(
+      as(approver),
+    );
+    expect(approverEdit.approvalStatus).toBe("approved");
+
+    const sent = yield* markQuote(q, "sent").pipe(as(rep));
+    expect(sent.status).toBe("sent");
+    expect(sent.events.map((e) => [e.action, e.createdByName])).toEqual([
+      ["created", rep.name],
+      ["submitted", rep.name],
+      ["changes", approver.name],
+      ["submitted", rep.name],
+      ["rejected", approver.name],
+      ["submitted", rep.name],
+      ["approved", approver.name],
+      ["edited_after_approval", rep.name],
+      ["approved", approver.name],
+      ["edited_after_approval", rep.name],
+      ["approved", approver.name],
+      ["sent", rep.name],
+    ]);
+    expect(sent.events[1]!.note).toBe("Target $2");
+  });
+
+  test("holds a quote converted by AI back until someone checks it", function* () {
+    const customerCode = yield* fixtures.customer();
+    const quote = yield* newQuote("custom", {
+      customerCode,
+      title: "ZZ read by AI",
+      aiConversion: { sourceFile: "ZZ Quotes/ZZ2 Pads.pdf", confidence: "medium" },
+    }).pipe(as(rep));
+    expect(quote.aiUnreviewed).toBe(true);
+    expect(quote.aiConversion).toMatchObject({
+      sourceFile: "ZZ Quotes/ZZ2 Pads.pdf",
+      confidence: "medium",
+      notes: "",
+      reviewedAt: null,
+    });
+    const q = { quoteNo: quote.quoteNo };
+    const refusal = <A, E extends { readonly _tag: string }, R>(effect: Effect.Effect<A, E, R>) =>
+      effect.pipe(as(rep), Effect.flip);
+
+    // Nothing takes it anywhere: approval, the customer or an item.
+    const refused = [
+      yield* refusal(rpc.submitQuote(q)),
+      yield* refusal(markQuote(q, "sent")),
+      yield* refusal(markQuote(q, "won")),
+      yield* refusal(sendQuote(q, [])),
+      yield* refusal(rpc.convertQuote(q)),
+      yield* decideQuote(q, "approved").pipe(as(approver), Effect.flip),
+    ];
+    for (const error of refused) {
+      expect(error).toMatchObject({ _tag: "InvalidState" });
+      expect((error as { message: string }).message).toContain("converted by AI");
+    }
+
+    // A copy is no more checked than the quote it copies.
+    const copy = yield* rpc.duplicateQuote(q).pipe(as(rep));
+    expect(copy.aiConversion?.sourceFile).toBe("ZZ Quotes/ZZ2 Pads.pdf");
+    expect(copy.aiUnreviewed).toBe(true);
+    const waiting = yield* rpc.listQuotes({ customerCode, aiUnreviewed: true });
+    expect(numbersOf(waiting).sort()).toEqual([q.quoteNo, copy.quoteNo].sort());
+
+    const checked = yield* rpc.markQuoteAiReviewed(q).pipe(as(rep));
+    expect(checked.aiUnreviewed).toBe(false);
+    expect(checked.aiConversion).toMatchObject({
+      sourceFile: "ZZ Quotes/ZZ2 Pads.pdf",
+      reviewedByName: rep.name,
+    });
+    expect(checked.aiConversion?.reviewedAt).toBeInstanceOf(Date);
+    expect(checked.events.at(-1)).toMatchObject({
+      action: "ai_reviewed",
+      note: "Checked against ZZ Quotes/ZZ2 Pads.pdf",
+      createdByName: rep.name,
+    });
+    expect((yield* refusal(rpc.markQuoteAiReviewed(q)))._tag).toBe("InvalidState");
+    expect(yield* listed({ customerCode, aiUnreviewed: true })).toEqual([copy.quoteNo]);
+
+    // Checked, it goes through approval as any other quote.
+    yield* rpc.submitQuote(q).pipe(as(rep));
+    yield* decideQuote(q, "approved").pipe(as(approver));
+    expect(yield* markQuote(q, "sent").pipe(as(rep))).toMatchObject({ status: "sent" });
+    // A copy of a checked quote copies clean.
+    expect((yield* rpc.duplicateQuote(q).pipe(as(rep))).aiConversion).toBeNull();
+
+    // A quote a person made has nothing to check.
+    const made = yield* newQuote("custom", { customerCode }).pipe(as(rep));
+    expect(made).toMatchObject({ aiConversion: null, aiUnreviewed: false });
+    const nothing = yield* refusal(rpc.markQuoteAiReviewed({ quoteNo: made.quoteNo }));
+    expect(nothing._tag).toBe("InvalidState");
+  });
+
+  test("goes by whoever last changed the prices, not who made the quote", function* () {
+    const customerCode = yield* fixtures.customer();
+    const make = newQuote("custom", { customerCode }).pipe(as(approver));
+    // The list's condition in SQL answers as the quote itself does.
+    const needs = (quoteNo: number) =>
+      Effect.gen(function* () {
+        const quote = yield* getQuote(quoteNo);
+        const page = (input: PageQuotesInput) =>
+          rpc.pageQuotes({ customerCode, ...input }).pipe(
+            as(approver),
+            Effect.map((p) => p.rows.some((r) => r.quoteNo === quoteNo)),
+          );
+        const waiting = quote.approvalStatus === "submitted" ? "submitted" : "needs";
+        expect(yield* page({ approvals: [waiting] })).toBe(quote.needsApproval);
+        expect(yield* page({ readyToSend: true })).toBe(!quote.needsApproval);
+        return quote.needsApproval;
+      });
+
+    // An approver's own quote, and one a rep changed only the notes of.
+    const { quoteNo } = yield* make;
+    const q = { quoteNo };
+    yield* saveQuote(q, { title: "ZZ notes", customerNotes: "Flat" }).pipe(as(rep));
+    expect(yield* needs(quoteNo)).toBe(false);
+
+    // Each kind of change to what it charges makes the prices the rep's.
+    const otherCustomer = yield* fixtures.customer();
+    for (const change of [
+      { priceOverrides: { "500": 1.9 } },
+      { inputs: { ...FAKE_DEFAULTS, gpPct: 10 } },
+      { usdSell: 0.9 },
+      { customerCode: otherCustomer },
+    ]) {
+      const made = yield* make;
+      const saved = yield* saveQuote(made, change).pipe(as(rep));
+      expect(saved, JSON.stringify(change)).toMatchObject({
+        needsApproval: true,
+        pricedBy: rep.id,
+        createdBy: approver.id,
+      });
+    }
+
+    yield* saveQuote(q, { priceOverrides: { "500": 1.9 } }).pipe(as(rep));
+    expect(yield* needs(quoteNo)).toBe(true);
+    const refused = [
+      yield* markQuote(q, "sent").pipe(as(rep), Effect.flip),
+      yield* sendQuote(q, []).pipe(as(rep), Effect.flip),
+      yield* rpc.convertQuote(q).pipe(as(rep), Effect.flip),
+    ];
+    expect(refused.map((e) => e._tag)).toEqual(refused.map(() => "InvalidState"));
+
+    // The rep submits it, and can take it back; someone else can't.
+    yield* rpc.submitQuote(q).pipe(as(rep));
+    expect(yield* needs(quoteNo)).toBe(true);
+    yield* rpc.withdrawQuote(q).pipe(refusedAs("InvalidState"));
+    yield* rpc.withdrawQuote(q).pipe(as(rep));
+    yield* rpc.submitQuote(q).pipe(as(rep));
+
+    // An approver's change while it waits doesn't stand for approving it.
+    const nudged = yield* saveQuote(q, { priceOverrides: { "500": 2.1 } }).pipe(as(approver));
+    expect(nudged).toMatchObject({ needsApproval: true, canApprove: true, pricedBy: rep.id });
+    const approved = yield* decideQuote(q, "approved").pipe(as(approver));
+    expect(approved).toMatchObject({ approvalStatus: "approved", needsApproval: false });
+
+    // The rep's next change needs approval again.
+    const again = yield* saveQuote(q, { priceOverrides: { "500": 1.5 } }).pipe(as(rep));
+    expect(again).toMatchObject({ approvalStatus: "none", needsApproval: true });
+    yield* decideQuote(q, "approved").pipe(as(approver));
+    expect((yield* markQuote(q, "sent").pipe(as(rep))).status).toBe("sent");
+  });
+
+  test("lets the author or an approver withdraw a submitted quote", function* () {
+    const customerCode = yield* fixtures.customer();
+    const quote = yield* newQuote("custom", { customerCode }).pipe(as(rep));
+    const q = { quoteNo: quote.quoteNo };
+
+    // Nothing to withdraw before it is submitted.
+    yield* rpc.withdrawQuote(q).pipe(as(rep), refusedAs("InvalidState"));
+
+    yield* rpc.submitQuote(q).pipe(as(rep));
+    // Someone who is neither the author nor an approver cannot.
+    yield* rpc.withdrawQuote(q).pipe(refusedAs("InvalidState"));
+
+    const byAuthor = yield* rpc.withdrawQuote({ ...q, note: "Wrong board" }).pipe(as(rep));
+    expect(byAuthor).toMatchObject({ approvalStatus: "none", needsApproval: true });
+    // Editable again by its author.
+    const edited = yield* saveQuote(q, { title: "Fixed" }).pipe(as(rep));
+    expect(edited.title).toBe("Fixed");
+
+    yield* rpc.submitQuote(q).pipe(as(rep));
+    const byApprover = yield* rpc.withdrawQuote(q).pipe(as(approver));
+    expect(byApprover.approvalStatus).toBe("none");
+
+    // Marking a submitted quote lost clears its pending approval so reopening starts fresh.
+    yield* rpc.submitQuote(q).pipe(as(rep));
+    const lostWhileSubmitted = yield* markQuote(q, "lost", {
+      lostReasonCode: "OTHER",
+      note: "Cancelled",
+    }).pipe(as(approver));
+    expect(lostWhileSubmitted).toMatchObject({ status: "lost", approvalStatus: "none" });
+    yield* rpc.withdrawQuote(q).pipe(as(approver), refusedAs("InvalidState"));
+    const reopened = yield* markQuote(q, "draft").pipe(as(rep));
+    expect(reopened).toMatchObject({ status: "draft", approvalStatus: "none" });
+
+    expect(byApprover.events.map((e) => [e.action, e.createdByName, e.note])).toEqual([
+      ["created", rep.name, ""],
+      ["submitted", rep.name, ""],
+      ["withdrawn", rep.name, "Wrong board"],
+      ["submitted", rep.name, ""],
+      ["withdrawn", approver.name, ""],
+    ]);
+  });
+
+  test("exempts approvers' own quotes, small quotes, and everything when nobody approves", function* () {
+    const customerCode = yield* fixtures.customer();
+
+    const own = yield* newQuote("custom", { customerCode }).pipe(as(approver));
+    expect(own).toMatchObject({ needsApproval: false, canApprove: false });
+    yield* markQuote(own, "sent");
+
+    const big = yield* newQuote("custom", { customerCode }).pipe(as(rep));
+    expect(big.needsApproval).toBe(true);
+
+    // Under the auto-approve limit (largest break total 2,000).
+    const small = yield* withSettings(approvalBy([approver.email], 2500))(getQuote(big));
+    expect(small.needsApproval).toBe(false);
+    const atLimit = yield* withSettings(approvalBy([approver.email], 2000))(getQuote(big));
+    expect(atLimit.needsApproval).toBe(true);
+
+    const nobody = yield* withSettings(approvalBy([]))(getQuote(big));
+    expect(nobody.needsApproval).toBe(false);
+    const off = yield* withSettings({
+      approval: { ...approvalBy([approver.email]).approval, required: "off" },
+    })(getQuote(big));
+    expect(off.needsApproval).toBe(false);
+    // Off, or with nobody named, there is no one to submit it to.
+    for (const approval of [
+      approvalBy([]).approval,
+      { ...approvalBy([approver.email]).approval, required: "off" as const },
+    ]) {
+      const refused = yield* withSettings({ approval })(
+        rpc.submitQuote({ quoteNo: big.quoteNo }).pipe(as(rep), Effect.flip),
+      );
+      expect(refused._tag).toBe("InvalidState");
+    }
+    const sentWhenOff = yield* withSettings(approvalBy([]))(markQuote(big, "sent").pipe(as(rep)));
+    expect(sentWhenOff.status).toBe("sent");
+  });
+
+  test("lists a quote needing approval as ready to send once it is approved", function* () {
+    const customerCode = yield* fixtures.customer();
+    const ready = () =>
+      rpc.listQuotes({ readyToSend: true, customerCode }).pipe(
+        as(rep),
+        Effect.map((qs) => numbersOf(qs)),
+      );
+    const quote = yield* newQuote("custom", { customerCode }).pipe(as(rep));
+    expect(quote.needsApproval).toBe(true);
+    expect(yield* ready()).toEqual([]);
+    yield* rpc.submitQuote({ quoteNo: quote.quoteNo }).pipe(as(rep));
+    expect(yield* ready()).toEqual([]);
+    yield* decideQuote(quote, "approved").pipe(as(approver));
+    expect(yield* ready()).toEqual([quote.quoteNo]);
+  });
+});
+
+layer(TestLayer)("quotes that are followed up", (it) => {
+  const test = it.within(withSettings(FOLLOWED_UP));
+
+  test("records a quote given by hand, and one only marked sent, as every other send", function* () {
+    const customerCode = yield* fixtures.customer(undefined, { name: "ZZ Prospect" });
+    const code = customerCode;
+    yield* rpc.updateCustomer({ code, pipelineStage: "lead" });
+    const byHand = yield* newQuote("custom", { customerCode });
+
+    // To a person, not an address: the log says who and how, and the lead is now Quoted.
+    const given = yield* sendQuote(byHand, ["ZZ Pat Buyer"], {
+      method: "in_person",
+      note: "ZZ left at the dock",
+    });
+    expect(given.status).toBe("sent");
+    expect(given.sends).toMatchObject([
+      { method: "in_person", recipients: ["ZZ Pat Buyer"], note: "ZZ left at the dock" },
+    ]);
+    expect((yield* rpc.getCustomer({ code })).pipelineStage).toBe("quoted");
+
+    // Marked sent without saying how: the same row, contact log entry and follow-up.
+    const marked = yield* newQuote("custom", { customerCode });
+    const sent = yield* markQuote(marked, "sent");
+    expect(sent.sends).toMatchObject([{ method: "other", recipients: [] }]);
+    expect(sent.sends[0]!.prices.map((p) => p.quantity)).toEqual([500, 1000]);
+    expect(sent.followUp).not.toBeNull();
+
+    // Emailed: the contact log is open to staff who see no addresses, so it names none.
+    const emailed = yield* newQuote("custom", { customerCode });
+    yield* rpc.updateCustomer({ code, pipelineStage: "follow_up" });
+    yield* sendQuote(emailed, ["zz@example.com"]);
+    const log = yield* rpc.listCustomerActivities({ customerCode: code });
+    expect(log.map((a) => a.notes).sort()).toEqual(
+      [
+        `Quote ${given.reference} sent in person to ZZ Pat Buyer: ZZ left at the dock`,
+        `Quote ${sent.reference} sent`,
+        `Quote ${emailed.reference} sent by email`,
+      ].sort(),
+    );
+    expect(log.every((a) => a.occurredOn === businessDate())).toBe(true);
+    // A stage further on stays.
+    expect((yield* rpc.getCustomer({ code })).pipelineStage).toBe("follow_up");
+  });
+
+  test("raises one follow-up task per sent quote and closes it when won or lost", function* () {
+    const customerCode = yield* fixtures.customer();
+    const tasksFor = () => rpc.listCrmTasks({ customerCode: customerCode, status: "all" });
+
+    const quote = yield* newQuote("custom", { customerCode });
+    yield* saveQuote(quote, { title: "ZZ mailers" });
+    const sent = yield* sendQuote(quote, []);
+    const [task] = yield* tasksFor();
+    expect(task).toMatchObject({
+      id: sent.followUp!.taskId,
+      taskTypeCode: "T1",
+      quoteNo: sent.quoteNo,
+      quoteReference: sent.reference,
+      notes: `Follow up quote ${sent.reference}: ZZ mailers`,
+      completedAt: null,
+      ratingPct: null,
+    });
+
+    // Sending again keeps the one open task; the rating follows the quote.
+    yield* sendQuote(quote, []);
+    const rated = yield* rpc.rateQuote({ quoteNo: quote.quoteNo, winRatingPct: 75 });
+    expect(rated.winRatingPct).toBe(75);
+    expect(yield* tasksFor()).toMatchObject([{ id: task!.id, ratingPct: 75 }]);
+
+    // A requote takes the rating, and once sent takes over the open task.
+    const v2 = yield* requoteQuote(quote, "pricing", { prices: "as_sent" });
+    expect(v2).toMatchObject({ winRatingPct: 75, followUp: null });
+    const v2sent = yield* sendQuote(v2, []);
+    expect(v2sent.followUp?.taskId).toBe(task!.id);
+    expect((yield* getQuote(quote)).followUp).toBeNull();
+    expect(yield* tasksFor()).toMatchObject([{ id: task!.id, quoteNo: v2.quoteNo }]);
+
+    // Lost closes it, saying why; a lost quote is no longer rated.
+    const lost = yield* markQuote(v2, "lost", { lostReasonCode: "PRICE" });
+    expect(lost).toMatchObject({ followUp: null, lostReasonCode: "PRICE", lostReason: "Price" });
+    yield* rpc.rateQuote({ quoteNo: v2.quoteNo, winRatingPct: 50 }).pipe(refusedAs("InvalidState"));
+
+    // Won closes the follow-up of every version.
+    const other = yield* newQuote("custom", { customerCode });
+    yield* sendQuote(other, []);
+    const otherV2 = yield* requoteQuote(other, "expired", { prices: "today" });
+    yield* markQuote(otherV2, "won");
+    const all = yield* tasksFor();
+    expect(all).toHaveLength(2);
+    expect(all.every((t) => t.completedAt !== null)).toBe(true);
+    expect(all.find((t) => t.quoteNo === other.quoteNo)?.completionNote).toBe(
+      `Quote ${otherV2.reference} won`,
+    );
+  });
+
+  test("gives the follow-up to the account's rep, and names the author on the quote", function* () {
+    const staff = (name: string) =>
+      Effect.gen(function* () {
+        const id = `zz-${zz("U").toLowerCase()}`;
+        const repCode = yield* fixtures.referenceCode("rep", zz("R"), { phone: "555-0101" });
+        yield* sql`
+          INSERT INTO auth_user (id, name, email, email_verified)
+          VALUES (${id}, ${name}, ${`${id}@rlpackaging.ca`}, true)
+        `;
+        yield* sql`INSERT INTO staff_roles (user_id, role) VALUES (${id}, 'sales')`;
+        yield* sql`INSERT INTO staff_preferences (user_id, rep_code) VALUES (${id}, ${repCode})`;
+        return { id, repCode, email: `${id}@rlpackaging.ca` };
+      });
+    const first = yield* staff("ZZ First Rep");
+    const next = yield* staff("ZZ Next Rep");
+    const customerCode = yield* fixtures.customer();
+    const code = customerCode;
+    yield* rpc.updateCustomer({ code, repCode: first.repCode });
+
+    const quote = yield* newQuote("custom", { customerCode });
+    expect(quote.author).toMatchObject({ name: testUser.name, email: testUser.email });
+    const sent = yield* sendQuote(quote, []);
+    expect(sent.followUp?.assignedTo).toBe(first.email);
+    const theirs = yield* newQuote("custom", { customerCode }).pipe(
+      as(staffUserWithRoles({ id: first.id, email: first.email, name: "ZZ First Rep" }, ["sales"])),
+    );
+    expect((yield* getQuote(theirs)).author).toMatchObject({
+      repCode: first.repCode,
+      phone: "555-0101",
+    });
+
+    // A new rep: the open follow-ups stay put unless they are moved too.
+    const [taskType] = yield* sql<{ code: string }>`
+      SELECT code FROM reference_codes WHERE kind = 'crm_task_type' ORDER BY code LIMIT 1
+    `;
+    const add = (assignedTo: string) =>
+      rpc.createCrmTask({
+        customerCode: code,
+        taskTypeCode: taskType!.code,
+        dueOn: "2027-01-10" as IsoDate,
+        assignedTo,
+      });
+    const visit = yield* add(first.email);
+    const other = yield* add(testUser.email);
+    const holders = Effect.map(rpc.listCrmTasks({ customerCode: code }), (tasks) =>
+      Object.fromEntries(tasks.map((t) => [t.id, t.assignedTo])),
+    );
+    yield* rpc.updateCustomer({ code, repCode: next.repCode });
+    expect((yield* holders)[visit.id]).toBe(first.email);
+    yield* rpc.updateCustomer({ code, repCode: first.repCode });
+    yield* rpc.updateCustomer({ code, repCode: next.repCode, moveFollowUps: true });
+    // The quote's follow-up and what the old rep held; not somebody else's task.
+    expect(yield* holders).toEqual({
+      [sent.followUp!.taskId]: next.email,
+      [visit.id]: next.email,
+      [other.id]: testUser.email,
+    });
+
+    // Nobody is the rep it goes to: refused, and the account keeps the rep it had.
+    const nobody = yield* fixtures.referenceCode("rep", zz("R"));
+    yield* rpc
+      .updateCustomer({ code, repCode: nobody, moveFollowUps: true })
+      .pipe(refusedAs("ValidationFailed"));
+    expect((yield* rpc.getCustomer({ code })).repCode).toBe(next.repCode);
+  });
+
+  test("completing a quote's follow-up can mark the quote lost", function* () {
+    const customerCode = yield* fixtures.customer();
+    const quote = yield* newQuote("custom", { customerCode });
+    const sent = yield* sendQuote(quote, []);
+    const task = { id: sent.followUp!.taskId };
+
+    // A lost reason is needed as everywhere else; refused, the task stays open.
+    yield* rpc.completeCrmTask({ ...task, quoteStatus: "lost" }).pipe(refusedAs("InvalidState"));
+    expect((yield* getQuote(quote)).followUp?.taskId).toBe(task.id);
+
+    const done = yield* rpc.completeCrmTask({
+      ...task,
+      completionNote: "ZZ went elsewhere",
+      quoteStatus: "lost",
+      lostReasonCode: "PRICE",
+    });
+    expect(done).toMatchObject({ quoteStatus: "lost", specStatus: null });
+    // The task keeps what was typed on it.
+    expect(done.completed.completionNote).toBe("ZZ went elsewhere");
+    expect(yield* getQuote(quote)).toMatchObject({
+      status: "lost",
+      lostReasonCode: "PRICE",
+      followUp: null,
+    });
+
+    // A task about no quote has none to lose.
+    const plain = yield* rpc.createCrmTask({
+      customerCode,
+      taskTypeCode: "T1",
+      dueOn: "2027-01-10" as IsoDate,
+    });
+    yield* rpc
+      .completeCrmTask({ id: plain.id, quoteStatus: "lost", lostReasonCode: "PRICE" })
+      .pipe(refusedAs("ValidationFailed"));
+  });
 });
 
 // Converting each quote type with the real engines: run here, after the tests above, because

@@ -161,9 +161,9 @@ layer(testLayer(Layer.merge(RpcHandlers, DuePrices.live)), { timeout: 30_000 })(
       yield* rpc.upsertPriceBook(book(code));
       yield* rpc.upsertPriceBook(book(code, { body: body(120), effectiveDate: inDays(5) }));
       yield* sql`
-          UPDATE board_price_book_scheduled SET effective_date = ${businessDate()}
-          WHERE book_code = ${code}
-        `;
+        UPDATE board_price_book_scheduled SET effective_date = ${businessDate()}
+        WHERE book_code = ${code}
+      `;
       const setup = yield* rpc.getQuotingSetup();
       expect(setup.books.find((b) => b.code === code)!.body.grades[0]!.prices).toEqual([120]);
     });

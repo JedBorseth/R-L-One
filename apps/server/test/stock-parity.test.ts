@@ -130,8 +130,7 @@ suite("stock parity", (it) => {
   });
 
   it("sums stock per part per location and tells finished from material", function* () {
-    const customer = yield* fixtures.customer(zz("C"));
-    const { partId } = yield* finished(customer);
+    const { partId } = yield* finished(yield* fixtures.customer(zz("C")));
     const bay = yield* fixtures.referenceCode("location", zz("L"));
     const job = yield* worksOrder(partId);
     yield* rpc.adjustStock({ partId, quantityDelta: 10, reasonText: "found" });
@@ -163,8 +162,7 @@ suite("stock parity", (it) => {
 
   it("adjusts several pallets and adds pallets in one step, confirmed for shared stock", function* () {
     const { partId } = yield* fixtures.boardPart();
-    const customer = yield* fixtures.customer(zz("C"));
-    const { partId: boxId } = yield* finished(customer);
+    const { partId: boxId } = yield* finished(yield* fixtures.customer(zz("C")));
     const job = yield* worksOrder(boxId);
 
     // Board is shared stock: refused until confirmed.

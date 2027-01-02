@@ -128,17 +128,17 @@ suite("board stock", (it) => {
     const customer = yield* fixtures.customer();
     const { specVersionId } = yield* fixtures.spec(customer);
     yield* sql`
-        UPDATE spec_versions SET stock_board_part_id = ${partId} WHERE id = ${specVersionId}
-      `;
+      UPDATE spec_versions SET stock_board_part_id = ${partId} WHERE id = ${specVersionId}
+    `;
     const finished = yield* fixtures.finishedPart(specVersionId, customer);
     const jobs: Array<number> = [];
     for (const quantity of [221, 525]) {
       jobs.push(
         yield* firstId(sql`
-            INSERT INTO works_orders (wo_no, part_id, quantity, due_on)
-            VALUES (next_number('sales_order'), ${finished}, ${quantity}, current_date + 14)
-            RETURNING wo_no AS id
-          `),
+          INSERT INTO works_orders (wo_no, part_id, quantity, due_on)
+          VALUES (next_number('sales_order'), ${finished}, ${quantity}, current_date + 14)
+          RETURNING wo_no AS id
+        `),
       );
     }
     const short = { onHand: 434, onOrder: 0, required: 746, available: -312 };
@@ -185,15 +185,15 @@ suite("board stock", (it) => {
     const customer = yield* fixtures.customer();
     const { specVersionId } = yield* fixtures.spec(customer);
     yield* sql`
-        UPDATE spec_versions SET supplier_material_id = ${supplierMaterialId}
-        WHERE id = ${specVersionId}
-      `;
+      UPDATE spec_versions SET supplier_material_id = ${supplierMaterialId}
+      WHERE id = ${specVersionId}
+    `;
     const finished = yield* fixtures.finishedPart(specVersionId, customer);
     const woNo = yield* firstId(sql`
-        INSERT INTO works_orders (wo_no, part_id, quantity, due_on)
-        VALUES (next_number('sales_order'), ${finished}, 1000, current_date + 14)
-        RETURNING wo_no AS id
-      `);
+      INSERT INTO works_orders (wo_no, part_id, quantity, due_on)
+      VALUES (next_number('sales_order'), ${finished}, 1000, current_date + 14)
+      RETURNING wo_no AS id
+    `);
     /** The size on both: Board inventory with custom sheets, and the list on Board to order. */
     const both = Effect.gen(function* () {
       const line = (yield* rpc.listStockBoard({ includeJobBoard: true })).find(
@@ -230,9 +230,9 @@ suite("board stock", (it) => {
 
     // 400 in for the job and 50 left over from another: the same on both again.
     yield* sql`
-        INSERT INTO pallets (part_id, quantity, works_order_no)
-        VALUES (${partId}, 400, ${woNo}), (${partId}, 50, NULL)
-      `;
+      INSERT INTO pallets (part_id, quantity, works_order_no)
+      VALUES (${partId}, 400, ${woNo}), (${partId}, 50, NULL)
+    `;
     expect(yield* both).toMatchObject({ onHand: 450, required: 1000, available: -550 });
   });
 

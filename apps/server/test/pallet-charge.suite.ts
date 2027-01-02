@@ -7,6 +7,7 @@ import { StockLedger } from "../src/shared/index.ts";
 import {
   convertQuote,
   duplicateQuote,
+  getQuote,
   newQuote,
   requoteQuote,
   saveQuote,
@@ -156,7 +157,7 @@ export const palletChargeSuite = () =>
       expect(copy.copy).toMatchObject({ palletPrice: 17.5, palletSize: "48 × 48" });
 
       // It is a price: staff without prices.view get neither it nor the list.
-      const hidden = yield* rpc.getQuote({ quoteNo: typed.quoteNo }).pipe(asRoles(["production"]));
+      const hidden = yield* getQuote(typed).pipe(asRoles(["production"]));
       expect(hidden.copy.palletPrice).toBeNull();
       const setup = yield* rpc.getQuotingSetup().pipe(asRoles(["production"]));
       expect(setup.settings.palletPrices.map((p) => [p.name, p.price])).toEqual([

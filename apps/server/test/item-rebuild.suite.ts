@@ -1,7 +1,7 @@
 import { expect } from "@effect/vitest";
 import * as Effect from "effect/Effect";
 import { freshGrade, material, priceBook, withQuoting } from "./quote-conversion.suite.ts";
-import { convertQuote, saveQuote } from "./quoting-records.ts";
+import { convertQuote, getQuote, saveQuote } from "./quoting-records.ts";
 import { asRoles, firstId, fixtures, refusedAs, rpc, sql, suite, zz } from "./support.ts";
 
 /**
@@ -37,8 +37,7 @@ const oldDieCut = Effect.gen(function* () {
   const [guillotine, rotary, sheeter] = [yield* machine, yield* machine, yield* machine];
   yield* machinesAre({ guillotine, rotary, sheeter });
   yield* sql`UPDATE machines SET description = 'ZZ Guillotine' WHERE code = ${guillotine}`;
-  const customerCode = yield* fixtures.customer();
-  const item = yield* fixtures.spec(customerCode, { machines: [guillotine] });
+  const item = yield* fixtures.spec(yield* fixtures.customer(), { machines: [guillotine] });
   yield* sql`
     UPDATE spec_versions SET
       description = 'ZZ old tray', joint = 'none', die_cut = true, die_ref = 'ZZ-D7',
@@ -56,9 +55,7 @@ const oldDieCut = Effect.gen(function* () {
   const partId = yield* firstId(sql`
     SELECT id FROM parts WHERE spec_version_id = ${item.specVersionId} AND kind = 'finished'
   `);
-  yield* sql`
-    INSERT INTO pallets (part_id, quantity, unit_cost) VALUES (${partId}, 400, 0.5)
-  `;
+  yield* sql`INSERT INTO pallets (part_id, quantity, unit_cost) VALUES (${partId}, 400, 0.5)`;
   return {
     ...item,
     specNo: item.specNo,
@@ -204,17 +201,16 @@ export const itemRebuildSuite = () =>
       const mill = yield* fixtures.supplier();
       const book = yield* priceBook(grade, mill);
       const board = yield* material(`${grade} C`, [mill]);
-      const customerCode = yield* fixtures.customer();
-      const { specNo: made, specVersionId } = yield* fixtures.spec(customerCode);
+      const { specNo: made, specVersionId } = yield* fixtures.spec(yield* fixtures.customer());
       const specNo = made;
       // One small square, one out of a sheet: a job for 1,000 asks for 1,000 small squares.
       yield* sql`
-          UPDATE spec_versions SET
-            description = 'ZZ 12 cell partition', length_16ths = 48, width_16ths = 48,
-            depth_16ths = 160, blank_width_16ths = 48, blank_length_16ths = 48,
-            supplier_material_id = ${board.supplierMaterialIds[0]!}
-          WHERE id = ${specVersionId}
-        `;
+        UPDATE spec_versions SET
+          description = 'ZZ 12 cell partition', length_16ths = 48, width_16ths = 48,
+          depth_16ths = 160, blank_width_16ths = 48, blank_length_16ths = 48,
+          supplier_material_id = ${board.supplierMaterialIds[0]!}
+        WHERE id = ${specVersionId}
+      `;
       expect(yield* rpc.getItemRebuild({ specNo })).toMatchObject({ quoteType: "partition" });
       const quote = yield* rpc.startItemRebuild({ specNo, versionNo: 1, quoteType: "partition" });
       expect(quote.rebuild!.notes.join(" ")).toContain("is one cell");
@@ -256,7 +252,7 @@ export const itemRebuildSuite = () =>
         ["short", 3],
       ]);
       // The quote's prices were asked for.
-      const saved = yield* rpc.getQuote({ quoteNo: quote.quoteNo });
+      const saved = yield* getQuote(quote);
       expect(now.qtyBreaks.map((b) => b.priceEach)).toEqual(saved.breaks.map((b) => b.unitPrice));
 
       const { line } = yield* rpc.createOrderFromSpec({
@@ -327,21 +323,21 @@ export const itemRebuildSuite = () =>
         // As Setup has them: no layout, sizes entered by hand. Not live, so no other test
         // picks it.
         const styleId = yield* firstId(sql`
-            INSERT INTO styles (style_no, flute_code, description, dims_mode, manual_dimensions, live)
-            VALUES (${styleNo}, 'C', 'ZZ keyed', 'manual', true, false)
-            ON CONFLICT (style_no, flute_code) DO UPDATE SET description = styles.description
-            RETURNING id
-          `);
+          INSERT INTO styles (style_no, flute_code, description, dims_mode, manual_dimensions, live)
+          VALUES (${styleNo}, 'C', 'ZZ keyed', 'manual', true, false)
+          ON CONFLICT (style_no, flute_code) DO UPDATE SET description = styles.description
+          RETURNING id
+        `);
         const { specNo: made, specVersionId } = yield* fixtures.spec(customerCode);
         const specNo = made;
         yield* sql`
-            UPDATE spec_versions SET
-              description = 'ZZ old item', style_id = ${styleId}, joint = 'internal',
-              length_16ths = 320, width_16ths = 240, depth_16ths = ${depth},
-              blank_width_16ths = 400, blank_length_16ths = 1146,
-              supplier_material_id = ${board.supplierMaterialIds[0]!}
-            WHERE id = ${specVersionId}
-          `;
+          UPDATE spec_versions SET
+            description = 'ZZ old item', style_id = ${styleId}, joint = 'internal',
+            length_16ths = 320, width_16ths = 240, depth_16ths = ${depth},
+            blank_width_16ths = 400, blank_length_16ths = 1146,
+            supplier_material_id = ${board.supplierMaterialIds[0]!}
+          WHERE id = ${specVersionId}
+        `;
         expect((yield* rpc.getItemRebuild({ specNo })).quoteType).toBe(quoteType);
         const quote = yield* rpc.startItemRebuild({ specNo, versionNo: 1, quoteType });
         expect(quote.inputs).toMatchObject({ L: 20, W: 15 });
@@ -365,16 +361,16 @@ export const itemRebuildSuite = () =>
       // Bigger sheet and trim, and a step put first, from before an item said its costing was
       // out of date.
       const versionId = yield* firstId(sql`
-          UPDATE spec_versions v SET
-            sheet_deckle_16ths = sheet_deckle_16ths + 16, sheet_chop_16ths = sheet_chop_16ths + 16,
-            trim_deckle_16ths = trim_deckle_16ths + 16, trim_chop_16ths = trim_chop_16ths + 16
-          FROM specs s WHERE s.id = v.spec_id AND s.item_no = ${specNo} AND v.version_no = 2
-          RETURNING v.id
-        `);
+        UPDATE spec_versions v SET
+          sheet_deckle_16ths = sheet_deckle_16ths + 16, sheet_chop_16ths = sheet_chop_16ths + 16,
+          trim_deckle_16ths = trim_deckle_16ths + 16, trim_chop_16ths = trim_chop_16ths + 16
+        FROM specs s WHERE s.id = v.spec_id AND s.item_no = ${specNo} AND v.version_no = 2
+        RETURNING v.id
+      `);
       yield* sql`
-          INSERT INTO spec_route_ops (spec_version_id, seq, machine_code, setup_minutes, run_speed, operators)
-          VALUES (${versionId}, 5, ${guillotine}, 7, 900, 1)
-        `;
+        INSERT INTO spec_route_ops (spec_version_id, seq, machine_code, setup_minutes, run_speed, operators)
+        VALUES (${versionId}, 5, ${guillotine}, 7, 900, 1)
+      `;
       const old = yield* rpc.getSpec({ specNo });
 
       const quote = yield* rpc.startItemRebuild({ specNo, versionNo: 2, quoteType: "diecut" });

@@ -237,9 +237,7 @@ suite("Canadian costs on a US supplier's PO", (it) => {
           components: [{ componentPartId: part!.id, qtyPerKit: 1, supplierCode, unitCost: 1.38 }],
         });
         const each = costed.costs.find((c) => c.quantity === 1000)!.componentsEach;
-        yield* sql`
-          UPDATE spec_versions SET status = 'approved' WHERE id = ${kit.specVersionId}
-        `;
+        yield* sql`UPDATE spec_versions SET status = 'approved' WHERE id = ${kit.specVersionId}`;
         const { line } = yield* rpc.createOrderFromSpec({
           specNo: kit.specNo,
           quantity: 1000,

@@ -340,8 +340,7 @@ suite("job board proposals", (it) => {
       SELECT p.customer_code AS "customerCode" FROM works_orders w
       JOIN parts p ON p.id = w.part_id WHERE w.wo_no = ${woNo}
     `;
-    const stranger2 = yield* fixtures.customer();
-    yield* save(own, { customerCode: stranger2 as never });
+    yield* save(own, { customerCode: (yield* fixtures.customer()) as never });
     expect((yield* proposed).supplier).toBe(wide);
     const forThem = yield* save(own, { customerCode: job1!.customerCode as never });
     expect((yield* proposed).supplier).toBe(own);
@@ -440,9 +439,7 @@ suite("job board proposals", (it) => {
     `;
     expect(yield* proposalsOf(woNo)).toEqual([]);
     // Cancel the insert's line: it is proposed again, in full, the held box board apart.
-    yield* sql`
-      UPDATE purchase_order_lines SET status = 'cancelled' WHERE po_no = ${po!.poNo}
-    `;
+    yield* sql`UPDATE purchase_order_lines SET status = 'cancelled' WHERE po_no = ${po!.poNo}`;
     expect(yield* proposalsOf(woNo)).toEqual([[2, 234, 0, 0]]);
   });
 
@@ -648,9 +645,7 @@ suite("job board proposals", (it) => {
       VALUES (${zz("SB")}, 'board', ${materialId}, 768, 1536, true, 9)
       RETURNING id
     `);
-    yield* sql`
-      INSERT INTO pallets (part_id, quantity, unit_cost) VALUES (${stockPart}, 500, 0.5)
-    `;
+    yield* sql`INSERT INTO pallets (part_id, quantity, unit_cost) VALUES (${stockPart}, 500, 0.5)`;
 
     const p = yield* proposalFor(woNo);
     const stock = p!.hints.find((h) => h.kind === "stock_sheet");
@@ -675,9 +670,7 @@ suite("job board proposals", (it) => {
       VALUES (${zz("SB")}, 'board', ${materialId}, 768, 1536, true, 9)
       RETURNING id
     `);
-    yield* sql`
-      INSERT INTO pallets (part_id, quantity, unit_cost) VALUES (${stockPart}, 500, 0.5)
-    `;
+    yield* sql`INSERT INTO pallets (part_id, quantity, unit_cost) VALUES (${stockPart}, 500, 0.5)`;
     // 40" x 48" takes the 18 5/16" x 46" blank 2 up: 50 of the 80 sheets make the 100 boxes.
     const added = yield* rpc.addTrimLot({
       materialId,

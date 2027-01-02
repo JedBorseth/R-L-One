@@ -131,8 +131,7 @@ suite("estimating RPCs", (it) => {
       materialId: material.id,
       supplierCode: otherSupplier,
     });
-    const customerCode = yield* fixtures.customer();
-    const { specVersionId } = yield* fixtures.spec(customerCode);
+    const { specVersionId } = yield* fixtures.spec(yield* fixtures.customer());
     yield* sql`
       UPDATE spec_versions SET supplier_material_id = ${used.id} WHERE id = ${specVersionId}
     `;

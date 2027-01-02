@@ -63,9 +63,7 @@ const setup = Effect.gen(function* () {
     VALUES (${stockPartNo}, 'board', ${materialId}, 768, 1536, true, 9)
     RETURNING id
   `);
-  yield* sql`
-    INSERT INTO pallets (part_id, quantity, unit_cost) VALUES (${stockPartId}, 500, 0.5)
-  `;
+  yield* sql`INSERT INTO pallets (part_id, quantity, unit_cost) VALUES (${stockPartId}, 500, 0.5)`;
   return { supplier, customerCode, woNo, stockPartId, stockPartNo };
 });
 
@@ -407,18 +405,18 @@ suite("board sourcing decisions", (it) => {
     // Not on order yet: 3 working days before our step after it, Mondays not being one.
     expect(yield* wanted).toBe("2035-06-22");
     const [step] = yield* sql`
-        SELECT id FROM job_operations WHERE wo_no = ${s.woNo} AND seq = 10
-      `.pipe(Effect.flatMap(decodeIds), Effect.orDie);
+      SELECT id FROM job_operations WHERE wo_no = ${s.woNo} AND seq = 10
+    `.pipe(Effect.flatMap(decodeIds), Effect.orDie);
     const poNo = yield* firstId(sql`
-        INSERT INTO purchase_orders (po_no, type, category, supplier_code)
-        VALUES (next_number('purchase'), 'sundry', 'out_work', ${s.supplier})
-        RETURNING po_no AS id
-      `);
+      INSERT INTO purchase_orders (po_no, type, category, supplier_code)
+      VALUES (next_number('purchase'), 'sundry', 'out_work', ${s.supplier})
+      RETURNING po_no AS id
+    `);
     yield* sql`
-        INSERT INTO purchase_order_lines (po_no, line_no, quantity, works_order_no,
-                                          job_operation_id, due_on)
-        VALUES (${poNo}, 1, 700, ${s.woNo}, ${step!.id}, '2035-06-15')
-      `;
+      INSERT INTO purchase_order_lines (po_no, line_no, quantity, works_order_no,
+                                        job_operation_id, due_on)
+      VALUES (${poNo}, 1, 700, ${s.woNo}, ${step!.id}, '2035-06-15')
+    `;
     // On order for 06/15: 3 working days before that.
     expect(yield* wanted).toBe("2035-06-12");
   });
@@ -876,9 +874,9 @@ suite("board sourcing decisions", (it) => {
     // Another grade's stock sheet, 50" x 100": the 18 5/16" x 46" blank goes 2 across and
     // 2 down, 4 up, using 67.4% of the sheet.
     const otherMaterialId = yield* firstId(sql`
-        INSERT INTO materials (grade, flute_code, description)
-        VALUES (${`${zz("G")} ECT 44 B`}, NULL, 'Test board') RETURNING id
-      `);
+      INSERT INTO materials (grade, flute_code, description)
+      VALUES (${`${zz("G")} ECT 44 B`}, NULL, 'Test board') RETURNING id
+    `);
     const otherPartNo = zz("SB");
     const otherPartId = yield* firstId(sql`
       INSERT INTO parts (part_no, kind, material_id, deckle_16ths, chop_16ths, is_stock_board,
@@ -1042,9 +1040,7 @@ suite("board sourcing decisions", (it) => {
       );
     expect(yield* before("2035-06-15", 3)).toBe("2035-06-12");
     expect(yield* before("2035-06-15", 0)).toBe("2035-06-15");
-    yield* sql`
-      INSERT INTO calendar_days (machine_code, day, hours) VALUES (NULL, '2035-06-13', 0)
-    `;
+    yield* sql`INSERT INTO calendar_days (machine_code, day, hours) VALUES (NULL, '2035-06-13', 0)`;
     expect(yield* before("2035-06-15", 3)).toBe("2035-06-08");
     yield* sql`DELETE FROM calendar_days WHERE machine_code IS NULL AND day = '2035-06-13'`;
 
@@ -1072,9 +1068,7 @@ suite("board sourcing decisions", (it) => {
     expect(later?.boardRequiredOn).toBe("2035-06-14");
 
     // A board date on the order is no estimate, on both screens.
-    yield* sql`
-      UPDATE works_orders SET board_required_on = '2035-06-01' WHERE wo_no = ${s.woNo}
-    `;
+    yield* sql`UPDATE works_orders SET board_required_on = '2035-06-01' WHERE wo_no = ${s.woNo}`;
     const [dated] = yield* rpc.listBoardDecisions({ woNo: s.woNo });
     expect(dated).toMatchObject({ boardRequiredOn: "2035-06-01", boardRequiredEstimated: false });
     const options = yield* rpc.getBoardDecisionOptions({ id: sent.id });

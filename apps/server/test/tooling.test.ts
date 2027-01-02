@@ -132,10 +132,10 @@ suite("tooling RPCs", (it) => {
     const dieNumber = zz("D");
     const plateNumber = zz("P");
     yield* sql`
-        UPDATE spec_versions SET die_ref = ${` ${dieNumber.toLowerCase()} `},
-                                 print_ref = ${plateNumber}
-        WHERE id IN (${first.specVersionId}, ${second.specVersionId})
-      `;
+      UPDATE spec_versions SET die_ref = ${` ${dieNumber.toLowerCase()} `},
+                               print_ref = ${plateNumber}
+      WHERE id IN (${first.specVersionId}, ${second.specVersionId})
+    `;
     // An archived spec does not count.
     yield* sql`UPDATE specs SET archived = true WHERE id = ${second.specId}`;
 
@@ -272,9 +272,7 @@ suite("tooling RPCs", (it) => {
         .pipe(Effect.map((rows) => rows.map((t) => t.id)));
     // Never used, but only just added.
     expect(yield* listed(24)).toEqual([]);
-    yield* sql`
-      UPDATE tooling SET created_at = now() - interval '5 years' WHERE id = ${die.id}
-    `;
+    yield* sql`UPDATE tooling SET created_at = now() - interval '5 years' WHERE id = ${die.id}`;
     expect(yield* listed(24)).toEqual([die.id]);
 
     yield* sql`UPDATE spec_versions SET die_ref = ${number} WHERE id = ${spec.specVersionId}`;
@@ -310,10 +308,10 @@ suite("tooling RPCs", (it) => {
         `;
         const partId = yield* fixtures.finishedPart(spec.specVersionId, customer);
         yield* sql`
-            INSERT INTO works_orders (wo_no, part_id, quantity, due_on, status, completed_at)
-            VALUES (next_number('sales_order'), ${partId}, 1000, '2033-01-01', 'complete',
-                    ${`${day}T20:00:00Z`}::timestamptz)
-          `;
+          INSERT INTO works_orders (wo_no, part_id, quantity, due_on, status, completed_at)
+          VALUES (next_number('sales_order'), ${partId}, 1000, '2033-01-01', 'complete',
+                  ${`${day}T20:00:00Z`}::timestamptz)
+        `;
         return spec.specNo;
       }).pipe(Effect.orDie);
     const dieItem = yield* item(`  ${number.toLowerCase()} `, "", "2033-02-10");
@@ -366,8 +364,7 @@ suite("tooling RPCs", (it) => {
   });
 
   it("names a tool on an item and takes it off, and finds an item's tools", function* () {
-    const customer = yield* fixtures.customer();
-    const spec = yield* fixtures.spec(customer);
+    const spec = yield* fixtures.spec(yield* fixtures.customer());
     const die = yield* rpc.createTooling({ kind: "die", number: zz("D") });
     const plate = yield* rpc.createTooling({ kind: "plate", number: zz("P") });
 
