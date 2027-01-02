@@ -149,7 +149,7 @@ const Numbers = ({ of }: { readonly of: ReadonlyArray<number> }) => (
   </span>
 );
 
-type Fact = readonly [label: string, value: ReactNode];
+type Fact = readonly [name: string, value: ReactNode];
 
 const shown = (facts: ReadonlyArray<Fact | false>) => facts.filter((fact) => fact !== false);
 

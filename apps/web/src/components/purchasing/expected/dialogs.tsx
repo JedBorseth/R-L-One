@@ -66,7 +66,7 @@ export function EtaDialog({
   readonly day?: string | undefined;
   readonly onClose: () => void;
   /** After the ETA is saved (before `onClose`). */
-  readonly onSaved?: () => void;
+  readonly onSaved?: (() => void) | undefined;
 }) {
   return (
     <Dialog open={lines.length > 0} onOpenChange={(open) => !open && onClose()}>
