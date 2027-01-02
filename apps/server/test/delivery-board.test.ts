@@ -180,8 +180,12 @@ suite("delivery board RPCs", (it) => {
     expect(yield* linesOn(early.tripNo)).toEqual([]);
 
     // A courier trip is its day's; not both kinds of trip at once; only a day has trips.
-    yield* move({ lane: "day", date: wednesday, courierTripId }).pipe(refusedAs("ValidationFailed"));
-    yield* move({ ...onTuesday, tripNo: early.tripNo, courierTripId }).pipe(refusedAs("ValidationFailed"));
+    yield* move({ lane: "day", date: wednesday, courierTripId }).pipe(
+      refusedAs("ValidationFailed"),
+    );
+    yield* move({ ...onTuesday, tripNo: early.tripNo, courierTripId }).pipe(
+      refusedAs("ValidationFailed"),
+    );
     yield* move({ lane: "hold", courierTripId }).pipe(refusedAs("ValidationFailed"));
     yield* move({ ...onTuesday, courierTripId: 2_000_000_000 }).pipe(refusedAs("NotFound"));
 

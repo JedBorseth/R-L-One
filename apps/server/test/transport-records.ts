@@ -113,15 +113,14 @@ export const RECEIPT = new Uint8Array([0xff, 0xd8, 0xff, 0xe0, 1, 2, 3, 4]);
 
 const attempt = () => ({ location: null, capturedAt: new Date(), idempotencyKey: zz("K") });
 
+type Signed = Parameters<typeof rpc.recordDelivery>[0];
+
 /** What a phone sends of a stop that was delivered and signed for, unless `more` says otherwise. */
-export const signedFor = <More extends Partial<Parameters<typeof rpc.recordDelivery>[0]>>(
-  { tripNo, despatchNo }: Stop,
-  more: More,
-) => ({
+export const signedFor = ({ tripNo, despatchNo }: Stop, more: Partial<Signed> = {}): Signed => ({
   ...attempt(),
   tripNo,
   despatchNo,
-  outcome: "delivered" as const,
+  outcome: "delivered",
   receiverName: "ZZ Receiver",
   note: "",
   receipt: RECEIPT,
