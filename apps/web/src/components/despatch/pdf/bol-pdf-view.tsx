@@ -35,13 +35,14 @@ export function useBolsPdfInput(
 }
 
 const makeBols = pdfMaker(
-  () =>
-    import("./bol-pdf-file").then(
-      (m) => (input: BolsPdfInput) => m.bolPdfFile(input.despatches, input.company, input.customs),
-    ),
+  () => import("./bol-pdf-file"),
+  (m) => (input: BolsPdfInput) => m.bolPdfFile(input.despatches, input.company, input.customs),
   "There is no BOL to print",
 );
-const makeDraft = pdfMaker(() => import("./bol-pdf-file").then((m) => m.draftBolPdfFile));
+const makeDraft = pdfMaker(
+  () => import("./bol-pdf-file"),
+  (m) => m.draftBolPdfFile,
+);
 
 type ShellProps = Omit<ComponentProps<typeof PdfView>, "pdf" | "frameTitle">;
 

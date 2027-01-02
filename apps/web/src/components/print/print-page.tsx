@@ -162,10 +162,10 @@ export function PrintButton({
   readonly disabled?: boolean;
   /** What printing does: the page by default; a PDF shown on it prints its frame instead. */
   readonly print?: () => void;
-  readonly onPrint?: () => void | Promise<void>;
+  readonly onPrint?: (() => void | Promise<void>) | undefined;
   /** Once the browser's print dialog has closed (printed or not). */
   readonly onPrinted?: (() => void) | undefined;
-  readonly label?: string;
+  readonly label?: string | undefined;
   readonly printOnOpen?: boolean;
   /**
    * Press itself once enabled whatever the user's preference: the shop floor's one-tap print

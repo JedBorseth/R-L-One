@@ -12,14 +12,20 @@ export interface AcknowledgementPdfInput {
   readonly company: CompanySettings | null;
 }
 
-export const makeAcknowledgementPdf = pdfMaker(async () => {
-  const [{ acknowledgementPdfFile }, { registerBrowserPdfItalic }] = await Promise.all([
-    import("./acknowledgement-pdf-file"),
-    import("@/components/pdf/kit/fonts-italic-browser"),
-  ]);
-  registerBrowserPdfItalic();
-  return ({ acks, company }: AcknowledgementPdfInput) => acknowledgementPdfFile(acks, company);
-}, "There is no acknowledgement to print");
+export const makeAcknowledgementPdf = pdfMaker(
+  async () => {
+    const [document, { registerBrowserPdfItalic }] = await Promise.all([
+      import("./acknowledgement-pdf-file"),
+      import("@/components/pdf/kit/fonts-italic-browser"),
+    ]);
+    registerBrowserPdfItalic();
+    return document;
+  },
+  (m) =>
+    ({ acks, company }: AcknowledgementPdfInput) =>
+      m.acknowledgementPdfFile(acks, company),
+  "There is no acknowledgement to print",
+);
 
 /** The PDF's title and file name, downloaded or emailed: "Order acknowledgement 1234". */
 export const acknowledgementsTitle = (acks: ReadonlyArray<OrderAcknowledgement>) =>

@@ -8,6 +8,7 @@ export interface InvoicePrintInput extends InvoicePdfInput {
 }
 
 export const makeInvoicePdf = pdfMaker(
-  () => import("./render-invoice-pdf").then((m) => m.invoicePrintFile),
+  () => import("./render-invoice-pdf"),
+  (m) => m.invoicePrintFile,
   "There is no invoice to print",
 );

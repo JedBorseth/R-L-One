@@ -2,8 +2,16 @@ import { pdfMaker } from "@/components/pdf/kit/maker";
 import { useMadePdf } from "@/components/pdf/pdf-view";
 import type { TripPdf } from "./trip-pdf-doc";
 
-const makeTripPdf = pdfMaker(() => import("./trip-pdf-file").then((m) => m.tripPdfFile));
-const makeTripsPdf = pdfMaker(() => import("./trip-pdf-file").then((m) => m.tripsPdfFile));
+const makeTripPdf = pdfMaker(
+  () => import("./trip-pdf-file"),
+  (m) => m.tripPdfFile,
+);
+const makeTripsPdf = pdfMaker(
+  () => import("./trip-pdf-file"),
+  (m) =>
+    ({ title, docs }: TripsPdf) =>
+      m.tripsPdfFile(title, docs),
+);
 
 /** The PDF of `doc` (null while its data loads), made again whenever `doc` changes. */
 export const useTripPdf = (doc: TripPdf | null) => useMadePdf(doc, makeTripPdf);

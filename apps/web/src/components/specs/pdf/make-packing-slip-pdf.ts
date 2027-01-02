@@ -8,8 +8,9 @@ export interface PackingSlipInput {
   readonly company: CompanySettings | null;
 }
 
-export const makePackingSlipPdf = pdfMaker(() =>
-  import("./packing-slip-pdf").then((m) => m.packingSlipPdfFile),
+export const makePackingSlipPdf = pdfMaker(
+  () => import("./packing-slip-pdf"),
+  (m) => m.packingSlipPdfFile,
 );
 
 /** The PDF's title and file name: "Packing slip ZZ0001-1 sample 2". */

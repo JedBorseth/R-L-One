@@ -76,7 +76,8 @@ export function useQuotePdfInput({
 
 /** The PDF of `input`, titled `title`, made in the browser. */
 export const makeQuotePdf = pdfMaker(
-  () => import("./quote-pdf-file").then((m) => m.quotePdfFile),
+  () => import("./quote-pdf-file"),
+  (m) => m.quotePdfFile,
   "There is no quote to print",
 );
 

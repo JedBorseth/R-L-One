@@ -67,6 +67,7 @@ export function usePoPdfInputs(
 
 /** The PDF of the orders in `usePoPdfInputs`, made in the browser. */
 export const makePurchaseOrdersPdf = pdfMaker(
-  () => import("./po-pdf-file").then((m) => m.purchaseOrdersPdfFile),
+  () => import("./po-pdf-file"),
+  (m) => m.purchaseOrdersPdfFile,
   "There is no purchase order to print",
 );
