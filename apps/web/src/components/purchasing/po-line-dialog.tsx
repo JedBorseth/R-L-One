@@ -1102,8 +1102,9 @@ function BoardFigures({ figures }: { readonly figures: MaterialStockLine | undef
     </span>
   );
 }
+
 /** What is bought into stock (bought-in products, tape, wrap) by part number, description or supplier ref. */
-function PartPicker({
+export function PartPicker({
   supplierCode,
   selected,
   onPick,
@@ -1113,13 +1114,14 @@ function PartPicker({
   readonly onPick: (part: PurchasablePart) => void;
 }) {
   const [search, setSearch] = useState("");
+  const result = useAtomValue(purchasablePartsAtom(supplierCode, useSettled(search, 250)));
   return (
     <SearchPicker
       label="Product"
       placeholder="Search part number or description"
       search={search}
       onSearch={setSearch}
-      result={useAtomValue(purchasablePartsAtom(supplierCode, useSettled(search, 250)))}
+      result={result}
       failed="Couldn't search the products."
       none="Nothing stocked matches. A box must be an item bought in to receive to stock; tape, wrap and the like must be a part of the kind Other."
       keyOf={(p) => p.partId}

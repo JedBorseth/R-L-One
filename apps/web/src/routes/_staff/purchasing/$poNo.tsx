@@ -44,6 +44,7 @@ import { CustomerLink, JobLink, OrderLink, SpecLink } from "@/components/links";
 import { moneyIn } from "@/components/money-in";
 import { fillColumn, OneLine } from "@/components/one-line";
 import { AddressBlock } from "@/components/print/print-page";
+import { columnIf } from "@/components/purchasing/column-if";
 import { EmailPosButton } from "@/components/purchasing/email-po";
 import { FollowUpFlag, FollowUpList } from "@/components/purchasing/follow-ups";
 import { inToast } from "@/components/purchasing/in-toast";
@@ -807,9 +808,25 @@ function LinePart({ partNo }: { readonly partNo: string }) {
 const isSettled = (line: PurchaseOrderLine) =>
   line.status === "complete" || line.status === "cancelled";
 
-/** `column`, when it is `shown`. */
-const columnIf = <T,>(shown: boolean, column: Column<T>): ReadonlyArray<Column<T>> =>
-  shown ? [column] : [];
+/** What a line's price is for. */
+const perText = (line: PurchaseOrderLine) =>
+  line.priceBasis === "per_msf"
+    ? "/ MSF"
+    : line.priceBasis === "per_ton"
+      ? "/ t"
+      : `/ ${perWord(line.unitCode) || "unit"}`;
+
+/** A roll line's price per ton as a price per MSF; null for any other line. */
+const rollPricePerMsf = (line: PurchaseOrderLine) =>
+  line.priceBasis === "per_ton" && line.lbPerMsf && line.price !== null
+    ? perTonToPerMsf(line.price, line.lbPerMsf)
+    : null;
+
+/** The accounting codes a sundry line is charged to: "PROD / — / 5100"; "" with none. */
+const chargeToText = (line: PurchaseOrderLine) => {
+  const codes = [line.expenseDepartment, line.expenseCostCentre, line.expenseNominal];
+  return codes.some((c) => c) ? codes.map((c) => c || "—").join(" / ") : "";
+};
 
 const isThere = <V,>(value: V | null | undefined | false | ""): value is V =>
   value !== null && value !== undefined && value !== false && value !== "";
@@ -960,7 +977,9 @@ function LinesTable({
     ...some((l) => buyerOf(l)?.specNo, {
       header: "Item",
       priority: 3,
-      cell: (specNo, l) => <SpecLink specNo={specNo} versionNo={buyerOf(l)?.specVersionNo} />,
+      cell: (specNo, l) => (
+        <SpecLink specNo={specNo} versionNo={buyerOf(l)?.specVersionNo ?? null} />
+      ),
       sort: (l) => buyerOf(l)?.specNo,
     }),
     ...some(poLineItemCode, {

@@ -1,4 +1,4 @@
-import type { Attachment, AttachmentKind, RowId } from "@rl-one/domain";
+import type { Attachment, AttachmentKind } from "@rl-one/domain";
 import { useState } from "react";
 import { toast } from "sonner";
 import { useSave } from "@/lib/use-save";
@@ -7,7 +7,7 @@ import { inToast } from "./in-toast";
 
 /** Puts a file kept elsewhere on a record too: `name` is what that is called when it is done. */
 export function useCopyFile(
-  to: { readonly kind: AttachmentKind; readonly key: string; readonly poLineId?: RowId },
+  to: { readonly kind: AttachmentKind; readonly key: string; readonly poLineId?: number },
   name: string,
 ) {
   const copy = useSave(copyAttachmentsMutation, [attachmentsKey], inToast());

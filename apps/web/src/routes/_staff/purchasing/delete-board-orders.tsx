@@ -1,28 +1,26 @@
-import { useAtomSet, useAtomValue } from "@effect/atom-react";
+import { useAtomValue } from "@effect/atom-react";
 import type { IsoDate, PurchaseOrderBookLine } from "@rl-one/domain";
 import { ClientOnly, createFileRoute } from "@tanstack/react-router";
-import * as Exit from "effect/Exit";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
 import { SearchIcon, Trash2Icon } from "lucide-react";
-import { useId, useState } from "react";
+import { useState } from "react";
 import { toast } from "sonner";
 import { EmptyMessage, Page, PageHeader, Panel } from "@/components/app/page";
 import { type Column, DataTable } from "@/components/data-table";
 import { DialogButtons, DialogHead } from "@/components/dialog-parts";
-import { Labelled } from "@/components/field-box";
 import { CustomerLink, JobLink, PartLink, PurchaseOrderLink } from "@/components/links";
 import { fillColumn, OneLine } from "@/components/one-line";
 import { SupplierCell } from "@/components/purchasing/cells";
+import { LabelledInput } from "@/components/purchasing/labelled-input";
 import { Refusal } from "@/components/refusal";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent } from "@/components/ui/dialog";
-import { Input } from "@/components/ui/input";
 import { Skeleton } from "@/components/ui/skeleton";
 import { useAccess } from "@/lib/access";
-import { describeExit } from "@/lib/errors";
 import { addDays, date, qty, todayIso } from "@/lib/format";
 import { day, searchParams, string } from "@/lib/search-params";
 import { purchaseLineText, purchaseUnit } from "@/lib/units";
+import { useSave } from "@/lib/use-save";
 import {
   cancelPurchaseOrderLinesAtom,
   purchasingKey,
@@ -109,11 +107,7 @@ function DeleteBoardOrdersPage() {
       </Panel>
       {before && (
         <ClientOnly fallback={<Skeleton className="h-40 rounded-xl" />}>
-          <StaleLines
-            before={before}
-            {...(search.from ? { from: search.from } : {})}
-            {...(search.to ? { to: search.to } : {})}
-          />
+          <StaleLines before={before} from={search.from} to={search.to} />
         </ClientOnly>
       )}
     </Page>
@@ -122,7 +116,6 @@ function DeleteBoardOrdersPage() {
 
 function RangeForm({ search }: { readonly search: ReturnType<typeof deleteSearch> }) {
   const navigate = Route.useNavigate();
-  const id = useId();
   const [before, setBefore] = useState(search.before ?? addDays(todayIso(), -90));
   const [from, setFrom] = useState(search.from ?? "");
   const [to, setTo] = useState(search.to ?? "");
@@ -142,20 +135,9 @@ function RangeForm({ search }: { readonly search: ReturnType<typeof deleteSearch
         });
       }}
     >
-      <Labelled tight id={`${id}-from`} label="Customer from">
-        <Input id={`${id}-from`} value={from} onChange={(e) => setFrom(e.target.value)} />
-      </Labelled>
-      <Labelled tight id={`${id}-to`} label="Customer to">
-        <Input id={`${id}-to`} value={to} onChange={(e) => setTo(e.target.value)} />
-      </Labelled>
-      <Labelled tight id={`${id}-before`} label="Ordered before">
-        <Input
-          id={`${id}-before`}
-          type="date"
-          value={before}
-          onChange={(e) => setBefore(e.target.value)}
-        />
-      </Labelled>
+      <LabelledInput label="Customer from" value={from} onValue={setFrom} />
+      <LabelledInput label="Customer to" value={to} onValue={setTo} />
+      <LabelledInput label="Ordered before" type="date" value={before} onValue={setBefore} />
       <div className="flex items-end justify-end">
         <Button type="submit" disabled={!isDate(before)}>
           <SearchIcon />
@@ -172,8 +154,8 @@ function StaleLines({
   to,
 }: {
   readonly before: string;
-  readonly from?: string;
-  readonly to?: string;
+  readonly from: string | undefined;
+  readonly to: string | undefined;
 }) {
   const result = useAtomValue(
     staleBoardOrderLinesAtom({
@@ -236,29 +218,15 @@ function ConfirmDialog({
   readonly open: boolean;
   readonly onOpenChange: (open: boolean) => void;
 }) {
-  const cancel = useAtomSet(cancelPurchaseOrderLinesAtom, { mode: "promiseExit" });
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+  const cancel = useSave(cancelPurchaseOrderLinesAtom, [purchasingKey]);
   const run = async () => {
-    setBusy(true);
-    setError(null);
-    const ids = lines.map((l) => l.id);
     let deleted = 0;
-    for (let i = 0; i < ids.length; i += CANCEL_AT_ONCE) {
-      const [first, ...rest] = ids.slice(i, i + CANCEL_AT_ONCE);
-      if (first === undefined) break;
-      const exit = await cancel({
-        payload: { ids: [first, ...rest] },
-        reactivityKeys: [purchasingKey],
-      });
-      if (Exit.isFailure(exit)) {
-        setBusy(false);
-        setError(describeExit(exit));
-        return;
-      }
-      deleted += exit.value.cancelled;
+    for (let i = 0; i < lines.length; i += CANCEL_AT_ONCE) {
+      const [first, ...rest] = lines.slice(i, i + CANCEL_AT_ONCE).map((l) => l.id);
+      const done = await cancel.run({ ids: [first!, ...rest] });
+      if (!done) return;
+      deleted += done.value.cancelled;
     }
-    setBusy(false);
     toast.success(`${deleted} board order ${deleted === 1 ? "line" : "lines"} deleted`);
     onOpenChange(false);
   };
@@ -270,13 +238,13 @@ function ConfirmDialog({
           The lines on {poCount} {poCount === 1 ? "PO" : "POs"} are cancelled: nothing more is
           expected from the suppliers. They stay on record.
         </DialogHead>
-        <Refusal message={error} />
+        <Refusal message={cancel.error} />
         <DialogButtons
           onCancel={() => onOpenChange(false)}
           cancel="Keep them"
           save="Delete lines"
           destructive
-          busy={busy}
+          busy={cancel.busy}
           onSave={run}
         />
       </DialogContent>

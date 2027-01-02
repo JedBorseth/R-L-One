@@ -13,10 +13,11 @@ import { Labelled } from "@/components/field-box";
 import { GradePicker } from "@/components/stock/grade-picker";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
-import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { Textarea } from "@/components/ui/textarea";
 import { parseQuantityList } from "@/lib/quantity";
 import { inchText } from "@/lib/units";
+import { LabelledInput } from "./labelled-input";
 
 /**
  * A supplier quote request's kit list (OrderlineBOX `PCKt001dk`) as typed: each item an item
@@ -40,22 +41,20 @@ export interface ItemDraft {
   readonly length: string;
 }
 
+type Units = ReadonlyArray<readonly [string, string]>;
+const perMsf = ["MSF", "MSF (1,000 ft²)"] as const;
+const theLot = ["LOT", "The lot"] as const;
 /** What a price can be asked per. */
-const PRICE_UNITS: ReadonlyArray<readonly [string, string]> = [
+const PRICE_UNITS: Units = [
   ["EAC", "Each"],
   ["THO", "1,000"],
-  ["MSF", "MSF (1,000 ft²)"],
+  perMsf,
   ["LB", "Pound"],
   ["TON", "Ton"],
-  ["LOT", "The lot"],
+  theLot,
 ];
 /** Board is asked per area, or per sheet. */
-const BOARD_PRICE_UNITS: ReadonlyArray<readonly [string, string]> = [
-  ["MSF", "MSF (1,000 ft²)"],
-  ["EAC", "Sheet"],
-  ["THO", "1,000 sheets"],
-  ["LOT", "The lot"],
-];
+const BOARD_PRICE_UNITS: Units = [perMsf, ["EAC", "Sheet"], ["THO", "1,000 sheets"], theLot];
 
 /** Quantities are counted in pieces or sheets, unless the price is by area or weight. */
 const quantityUnit = (priceUnitCode: string, isBoard: boolean) =>
@@ -85,19 +84,20 @@ export const blankItem = (): ItemDraft => ({
 
 /** A saved request's items, to edit. */
 export const draftsOf = (request: SupplierRequest): Array<ItemDraft> =>
-  request.items.map((item) => {
-    const breaks = request.breaks.filter((b) => b.itemSeq === item.seq);
+  request.items.map(({ seq, specNo, description, board }) => {
+    const breaks = request.breaks.filter((b) => b.itemSeq === seq);
     return {
-      key: nextKey++,
-      specNo: item.specNo ?? "",
-      description: item.description,
+      ...blankItem(),
+      specNo: specNo ?? "",
+      description,
       quantities: breaks.map((b) => String(b.quantity)).join(", "),
-      unitCode: breaks[0]?.unitCode ?? "EAC",
-      priceUnitCode: breaks[0]?.priceUnitCode ?? "EAC",
-      isBoard: item.board !== null,
-      materialId: item.board === null ? "" : String(item.board.materialId),
-      width: item.board === null ? "" : inchText(item.board.width16ths),
-      length: item.board === null ? "" : inchText(item.board.length16ths),
+      ...(breaks[0] && { unitCode: breaks[0].unitCode, priceUnitCode: breaks[0].priceUnitCode }),
+      ...(board && {
+        isBoard: true,
+        materialId: String(board.materialId),
+        width: inchText(board.width16ths),
+        length: inchText(board.length16ths),
+      }),
     };
   });
 
@@ -241,56 +241,41 @@ export function RequestItemsEditor({
                     onChange={(materialId) => set(item.key, { materialId })}
                   />
                 </Labelled>
-                <Labelled tight id={`${field}-width`} label="Width (in)">
-                  <Input
+                {(["width", "length"] as const).map((side) => (
+                  <LabelledInput
+                    key={side}
+                    label={side === "width" ? "Width (in)" : "Length (in)"}
                     reads="text"
-                    id={`${field}-width`}
                     inputMode="decimal"
                     autoComplete="off"
-                    value={item.width}
-                    onChange={(e) => set(item.key, { width: e.target.value })}
+                    value={item[side]}
+                    onValue={(typed) => set(item.key, { [side]: typed })}
                   />
-                </Labelled>
-                <Labelled tight id={`${field}-length`} label="Length (in)">
-                  <Input
-                    reads="text"
-                    id={`${field}-length`}
-                    inputMode="decimal"
-                    autoComplete="off"
-                    value={item.length}
-                    onChange={(e) => set(item.key, { length: e.target.value })}
-                  />
-                </Labelled>
+                ))}
               </div>
             )}
             <div className={item.isBoard ? "grid gap-3" : "grid gap-3 sm:grid-cols-[10rem_1fr]"}>
               {!item.isBoard && (
-                <Labelled tight id={`${field}-spec`} label="Item number">
-                  <Input
-                    id={`${field}-spec`}
-                    placeholder="Optional"
-                    value={item.specNo}
-                    onChange={(e) => set(item.key, { specNo: e.target.value })}
-                  />
-                </Labelled>
-              )}
-              <Labelled tight id={`${field}-description`} label="Description">
-                <Input
-                  id={`${field}-description`}
-                  placeholder={
-                    item.isBoard
-                      ? "The grade and size, if left blank"
-                      : "The item's own, if left blank"
-                  }
-                  value={item.description}
-                  onChange={(e) => set(item.key, { description: e.target.value })}
+                <LabelledInput
+                  label="Item number"
+                  placeholder="Optional"
+                  value={item.specNo}
+                  onValue={(specNo) => set(item.key, { specNo })}
                 />
-              </Labelled>
+              )}
+              <LabelledInput
+                label="Description"
+                placeholder={
+                  item.isBoard
+                    ? "The grade and size, if left blank"
+                    : "The item's own, if left blank"
+                }
+                value={item.description}
+                onValue={(description) => set(item.key, { description })}
+              />
             </div>
             <div className="grid gap-3 sm:grid-cols-[1fr_11rem]">
-              <Labelled
-                tight
-                id={`${field}-quantities`}
+              <LabelledInput
                 label={
                   <>
                     Quantities
@@ -301,14 +286,10 @@ export function RequestItemsEditor({
                         : ""}
                   </>
                 }
-              >
-                <Input
-                  id={`${field}-quantities`}
-                  placeholder="1000, 5000, 10000"
-                  value={item.quantities}
-                  onChange={(e) => set(item.key, { quantities: e.target.value })}
-                />
-              </Labelled>
+                placeholder="1000, 5000, 10000"
+                value={item.quantities}
+                onValue={(quantities) => set(item.key, { quantities })}
+              />
               <Labelled tight id={`${field}-per`} label="Price per">
                 <Choice
                   value={item.priceUnitCode}
@@ -336,5 +317,34 @@ export function RequestItemsEditor({
         </div>
       )}
     </div>
+  );
+}
+
+/** When the answer is wanted by, and anything else to say. */
+export function RequestTerms({
+  replyBy,
+  onReplyBy,
+  notes,
+  onNotes,
+}: {
+  readonly replyBy: string;
+  readonly onReplyBy: (replyBy: string) => void;
+  readonly notes: string;
+  readonly onNotes: (notes: string) => void;
+}) {
+  const id = useId();
+  return (
+    <>
+      <LabelledInput
+        label="Reply by"
+        className="sm:w-40"
+        type="date"
+        value={replyBy}
+        onValue={onReplyBy}
+      />
+      <Labelled tight id={id} label="Notes for the supplier">
+        <Textarea id={id} rows={3} value={notes} onChange={(e) => onNotes(e.target.value)} />
+      </Labelled>
+    </>
   );
 }

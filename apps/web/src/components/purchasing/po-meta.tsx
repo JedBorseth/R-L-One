@@ -17,7 +17,7 @@ import * as Option from "effect/Option";
 import { StatusBadge, type Tone } from "@/components/app/page";
 import type { FacetOption } from "@/components/data-table/features";
 import { useAccess } from "@/lib/access";
-import { daysBetween, formatDue, todayIso } from "@/lib/format";
+import { daysBetween, formatDate, formatDue, todayIso } from "@/lib/format";
 import { cn } from "@/lib/utils";
 
 /** Labels, tones and small pieces shared by the purchasing and supplier screens. */
