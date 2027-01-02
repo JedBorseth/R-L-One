@@ -48,7 +48,6 @@ interface CardProps {
   readonly className?: string;
 }
 
-/** The customer's PO and the part, as much of them as the card shows. */
 const cardPart = (item: PlanItem) =>
   [item.customerPo && `PO ${item.customerPo}`, item.partNo].filter(Boolean).join(" · ");
 
@@ -57,7 +56,6 @@ const partLine = (item: PlanItem) =>
 
 const toMake = (item: PlanItem) => (item.remainingQty > 0 ? item.remainingQty : item.plannedQty);
 
-/** The edge's colour: red when something is wrong, blue once started, amber when planned. */
 const edge = (item: PlanItem, flags: ReadonlyArray<Flag>) =>
   flags.length > 0 ? "bg-critical" : item.bookedQty > 0 ? "bg-info" : "bg-brand/70";
 
@@ -78,7 +76,6 @@ function JobTags({ item }: { readonly item: PlanItem }) {
   );
 }
 
-/** What stands beside the job's number on a planned card. */
 function PlannedTags({ item, showMachine }: Omit<CardProps, "className">) {
   return (
     <>
@@ -98,7 +95,6 @@ function PlannedTags({ item, showMachine }: Omit<CardProps, "className">) {
   );
 }
 
-/** What holds the step back, or what it is ready for, a line each. */
 function StateLines({
   item,
   late,
@@ -145,7 +141,6 @@ function StateLines({
   );
 }
 
-/** How much is booked, along the card's foot. */
 function Progress({ item, className }: { readonly item: PlanItem; readonly className: string }) {
   if (item.plannedQty <= 0 || item.bookedQty <= 0) return null;
   return (
@@ -177,10 +172,6 @@ export function DoneCard({ item }: { readonly item: PlanItem }) {
   );
 }
 
-/**
- * An operation as a card on the board: job, quantity left, customer, which of the job's steps
- * it is, and what is wrong with where it sits.
- */
 export function BoardCard({ item, showMachine, className }: CardProps) {
   const { today } = useBoard();
   const flags = flagsOf(item, today);
@@ -235,10 +226,6 @@ export function BoardCard({ item, showMachine, className }: CardProps) {
   );
 }
 
-/**
- * What a lane card shows: customer and PO, the job and part, its day and due date, quantity
- * and hours, board grade and sheet size, its step, and what is wrong with where it sits.
- */
 export function LaneCard({ item, showMachine, className }: CardProps) {
   const { today } = useBoard();
   const flags = flagsOf(item, today);
@@ -251,7 +238,6 @@ export function LaneCard({ item, showMachine, className }: CardProps) {
         className,
       )}
     >
-      {/* Labels along the top, as on a Trello card. */}
       <span className="mb-1.5 flex flex-wrap gap-1" aria-hidden>
         <span className={cn("h-1.5 w-8 rounded-full", edge(item, flags))} />
         {item.sample && <span className="bg-info/60 h-1.5 w-6 rounded-full" />}
@@ -315,7 +301,6 @@ export function LaneCard({ item, showMachine, className }: CardProps) {
   );
 }
 
-/** An operation in the drawer: what it is, when it is due and what has to run first. */
 export function DrawerCard({ item, className }: Omit<CardProps, "showMachine">) {
   const { today } = useBoard();
   const late = item.jobDueOn < today;
@@ -393,7 +378,6 @@ export function DrawerCard({ item, className }: Omit<CardProps, "showMachine">) 
   );
 }
 
-/** The hover card on the board: everything about the operation in a few lines. */
 export function CardDetails({ item }: { readonly item: PlanItem }) {
   const { today } = useBoard();
   const flags = flagsOf(item, today);

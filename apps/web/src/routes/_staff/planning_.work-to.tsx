@@ -15,9 +15,7 @@ import { queryIf } from "@/rpc/allowed";
 import { machineScheduleQuery, machinesAtom, planArrearsQuery } from "@/rpc/production";
 
 /**
- * The work-to list for one day (OrderlineBOX's `WorkTo` on the Works Order Plan): each
- * planning resource's operations that day in run order, one sheet each, with the job, the
- * customer's PO and reference, what is left to make, and the job's board and where it is.
+ * OrderlineBOX's `WorkTo` on the Works Order Plan: a sheet per planning resource, in run order.
  * Steps planned before today and still to do come first, marked overdue: the paper is what the
  * machine runs from, and a job left off it is a job nobody runs. A past day's list is as it was.
  */
@@ -46,7 +44,6 @@ function WorkToPage() {
   );
 }
 
-/** The lists as one PDF, a sheet per machine, with Download PDF and Print. */
 function WorkToLists({
   day,
   machine,
@@ -81,7 +78,7 @@ function WorkToLists({
   const empty = print?.lists.length === 0;
   const pdf = useMadePdf(empty ? null : print, makeWorkToPdf);
   const page = { title, back: <BackToPlanning /> };
-  if ([schedule, arrears, machinesResult].some((load) => AsyncResult.isFailure(load))) {
+  if ([schedule, arrears, machinesResult].some((load) => load._tag === "Failure")) {
     return (
       <NoDocument {...page} heading="Couldn't load the plan" why="Reload the page to try again." />
     );

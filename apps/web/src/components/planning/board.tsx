@@ -63,7 +63,6 @@ export function NoMachines() {
   );
 }
 
-/** A planning line's code, and those of the machines planned on it too. */
 export function LineCode({
   line,
   title,
@@ -89,7 +88,6 @@ export function LineCode({
   );
 }
 
-/** What a line lacks: a machine's speed, its crew. `items` is every step it holds. */
 export function LineNeeds({
   line,
   items,
@@ -115,8 +113,8 @@ export function PlanningBoard({ board }: { readonly board: Board }) {
   const showBehind = board.showBehind && behindCount > 0;
 
   return (
-    // The board scrolls in its own box, sideways past a laptop's width and down past its height,
-    // so the day headings and the machines stay in view, also while a card is dragged.
+    // The board scrolls in its own box, so the day headings and the machines stay in view, also
+    // while a card is dragged.
     <div
       data-scroll-x="planning-board"
       className="relative -mx-5 max-h-[max(26rem,calc(100svh-9rem))] overflow-auto px-5 pb-1"
@@ -296,7 +294,6 @@ function DayCell({
 }: {
   readonly row: BoardRow;
   readonly cell: BoardCell;
-  /** The step being dragged can't be planned on the row. */
   readonly lineRefused: boolean;
 }) {
   const { today, focus } = useBoard();
@@ -352,7 +349,6 @@ function DayCell({
   );
 }
 
-/** Opens Move steps on a machine's day: for when it is down, or the day has to be cleared. */
 export function MoveDayButton({ line, day }: { readonly line: string; readonly day: string }) {
   const { onMoveDay } = useBoard();
   if (!onMoveDay) return null;
@@ -369,7 +365,6 @@ export function MoveDayButton({ line, day }: { readonly line: string; readonly d
   );
 }
 
-/** A cell's cards in run order, less the jobs left out, with a note of those. */
 function CellCards({
   items,
   row,
@@ -392,7 +387,6 @@ function CellCards({
   );
 }
 
-/** Says how many of the steps are left off the board, which jobs', and why. */
 export function HiddenSteps({
   items,
   className,
@@ -414,7 +408,6 @@ export function HiddenSteps({
   );
 }
 
-/** A button that is a step's card, to pick up and drag: `name` and the step's marks say which. */
 export const useCardButton = (item: PlanItem, name: string, place: "board" | "lane" | "drawer") => {
   const { canMove } = useBoard();
   const drag = useDraggable({
@@ -447,11 +440,7 @@ export const useCardButton = (item: PlanItem, name: string, place: "board" | "la
   };
 };
 
-/**
- * A card on the board, or in a lane (which asks for the day): drag it anywhere, drop another card
- * on it to run first, hover for details, and its menu opens the job, locks the date or sends it
- * back to the drawer.
- */
+/** A card on the board, or in a lane (which asks for the day). */
 export function DraggableCard({
   item,
   line,
@@ -512,10 +501,9 @@ export function DraggableCard({
 }
 
 /**
- * A planning card (`children`, its button) with its details on hover and its menu. The details lie
- * over the next card, so they go as soon as the pointer leaves the card, its menu opens or a card
- * is dragged, and a press goes through them (`styles.css`): left up, they swallowed the press that
- * should have picked the next card up.
+ * The details lie over the next card, so they go as soon as the pointer leaves the card, its menu
+ * opens or a card is dragged, and a press goes through them (`styles.css`): left up, they swallowed
+ * the press that should have picked the next card up.
  */
 function CardHover({
   item,
@@ -523,7 +511,6 @@ function CardHover({
   children,
 }: {
   readonly item: PlanItem;
-  /** Any card is being dragged. */
   readonly dragging: boolean;
   readonly children: ReactElement;
 }) {
@@ -617,7 +604,6 @@ function CardMenu({
   );
 }
 
-/** Planned against available hours for one machine-day: a hairline bar plus the numbers. */
 function CellLoad({ line, cell }: { readonly line: string; readonly cell: BoardCell }) {
   const { plannedHours: planned, capacityHours: capacity } = cell;
   const move = cell.items.length > 0 && <MoveDayButton line={line} day={cell.day} />;

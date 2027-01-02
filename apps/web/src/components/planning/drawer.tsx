@@ -20,18 +20,16 @@ import { addDays, formatDate, initials } from "@/lib/format";
 import { cn } from "@/lib/utils";
 import { focusRing, useCardButton } from "./board";
 import { useBoard, useDragged } from "./board-context";
-import { machinesByOperator, operatorName } from "./crew";
+import { machinesByOperator } from "./crew";
 import type { DragData, DropData } from "./dnd";
-import { type PlanItem, resourceOf } from "./model";
+import { operatorName, type PlanItem, resourceOf } from "./model";
 import { DrawerCard } from "./op-card";
 import { grabCard } from "./sensors";
 
 const ALL = "all";
 
 interface DrawerJobs {
-  /** Operations with no planned day, earliest due first. */
   readonly unplanned: ReadonlyArray<PlanItem>;
-  /** How many more are left out. */
   readonly hiddenCount: number;
   readonly suggestions: ReadonlyArray<PlanSuggestion>;
   /** Null when the user can't plan on suggestions (`acceptPlanSuggestions`). */
@@ -45,10 +43,7 @@ interface DrawerCrew {
   readonly onCopyCrew: (() => Promise<void>) | null;
 }
 
-/**
- * The side drawer: operations nobody has planned (drag one onto a day; drop a card here to
- * unschedule it) and the week's crew (drag an operator onto a machine).
- */
+/** Steps nobody has planned (drop a card here to unschedule it) and the week's crew. */
 export function PlanningDrawer({ weekOf, onCopyCrew, ...jobs }: DrawerJobs & DrawerCrew) {
   const { today } = useBoard();
   const { unplanned } = jobs;
@@ -238,7 +233,6 @@ function DraggableDrawerCard({
 }: {
   readonly item: PlanItem;
   readonly suggestion: PlanSuggestion | undefined;
-  /** Plans the job on its suggested days. */
   readonly onAccept: (() => void) | null;
   readonly accepting: boolean;
 }) {

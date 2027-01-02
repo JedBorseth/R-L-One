@@ -28,35 +28,25 @@ import { formatDate, formatInteger, formatNumber } from "@/lib/format";
 import { useToday } from "@/lib/today";
 import { stockOnOrderQuery } from "@/rpc/queues";
 
-/**
- * The planning page's "On order" view: stock bought that has not all arrived, the job each line
- * is for, and which jobs are planned to run before their stock is due. A line leaves it when it
- * is received in full, closed or cancelled.
- */
+/** Stock bought that has not all arrived, and which jobs are planned to run before it is due. */
 
 const unitOf = (line: StockOnOrderLine) =>
   line.kind === "board" ? "sheets" : line.kind === "roll" ? "lb" : unitCount(line.unitCode);
 
-/** How a line bears on the plan: what the Plan column says and the filter offers. */
-type Effect = "early" | "waiting" | "covered" | "stock";
-const effectOf = ({ job }: StockOnOrderLine): Effect =>
+const effects = {
+  early: "Runs before its stock",
+  waiting: "Waiting for stock",
+  covered: "Not held up",
+  stock: "For stock",
+};
+const effectOf = ({ job }: StockOnOrderLine): keyof typeof effects =>
   job === null ? "stock" : job.runsBeforeStock ? "early" : job.waiting ? "waiting" : "covered";
-const effectOptions: ReadonlyArray<{ readonly value: Effect; readonly label: string }> = [
-  { value: "early", label: "Runs before its stock" },
-  { value: "waiting", label: "Waiting for stock" },
-  { value: "covered", label: "Not held up" },
-  { value: "stock", label: "For stock" },
-];
-const effectLabel = (effect: Effect) => effectOptions.find((o) => o.value === effect)?.label ?? "";
-
-const dash = <span className="text-muted-foreground">—</span>;
 
 function PoCell({ line }: { readonly line: StockOnOrderLine }) {
   const canOpen = useAccess().canCall("getPurchaseOrder");
   return canOpen ? <PurchaseOrderLink poNo={line.poNo} /> : <Code>{line.poNo}</Code>;
 }
 
-/** The job the line is for, else the order, else stock. */
 function ForCell({ line }: { readonly line: StockOnOrderLine }) {
   const canOpen = useAccess().canCall("getSalesOrder");
   if (line.job !== null) return <JobLink woNo={line.job.woNo} />;
@@ -71,7 +61,6 @@ function ForCell({ line }: { readonly line: StockOnOrderLine }) {
   );
 }
 
-/** The board's grade and flute, or what any other item is. */
 const describe = (l: StockOnOrderLine) => boardName(l.grade, l.fluteCode) || l.description;
 
 const helper = createDataTableColumns<StockOnOrderLine>();
@@ -105,7 +94,7 @@ const columns = helper.columns([
       );
     },
   }),
-  helper.accessor((l) => describe(l), {
+  helper.accessor(describe, {
     id: "grade",
     ...titled("Grade", { label: "Grade or description", priority: 2 }),
     cell: (info) => <OneLine className="max-w-40">{info.getValue()}</OneLine>,
@@ -173,7 +162,7 @@ const columns = helper.columns([
     enableGlobalFilter: false,
     cell: ({ row: { original: l } }) => <NextStep line={l} />,
   }),
-  helper.accessor((l) => effectOf(l), {
+  helper.accessor(effectOf, {
     id: "plan",
     header: "Plan",
     enableGlobalFilter: false,
@@ -181,21 +170,23 @@ const columns = helper.columns([
     cell: (info) => {
       const effect = info.getValue();
       return effect === "early" ? (
-        <StatusBadge tone="critical">{effectLabel(effect)}</StatusBadge>
+        <StatusBadge tone="critical">{effects[effect]}</StatusBadge>
       ) : (
         <span data-whole="" className="text-muted-foreground">
-          {effectLabel(effect)}
+          {effects[effect]}
         </span>
       );
     },
-    meta: { label: "Plan", facet: { options: effectOptions } },
+    meta: {
+      label: "Plan",
+      facet: { options: Object.entries(effects).map(([value, label]) => ({ value, label })) },
+    },
   }),
 ]);
 
-/** The job's next step: its machine and the day it is planned. */
 function NextStep({ line }: { readonly line: StockOnOrderLine }) {
   const { job } = line;
-  if (job === null) return dash;
+  if (job === null) return <span className="text-muted-foreground">—</span>;
   if (job.nextMachineCode === null) {
     return <span className="text-muted-foreground">No step to run</span>;
   }
@@ -210,7 +201,6 @@ function NextStep({ line }: { readonly line: StockOnOrderLine }) {
   );
 }
 
-/** How many lines are on order, for the view's tab. */
 export function OnOrderCount() {
   const result = useAtomValue(stockOnOrderQuery(useToday()));
   if (!AsyncResult.isSuccess(result)) return null;

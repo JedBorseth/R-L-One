@@ -8,7 +8,6 @@ import { resourceOf, runOrder } from "./model";
 interface Row {
   readonly op: ScheduledOperation;
   readonly resource: string;
-  /** Null on a job of one step. */
   readonly step: ReturnType<typeof shownStep>;
 }
 
@@ -46,10 +45,7 @@ const COLUMNS: ReadonlyArray<CsvColumn<Row>> = [
   { header: "Step status", value: ({ step }) => step && stepStatus(step) },
 ];
 
-/**
- * The planning board as CSV (OrderlineBOX's Export on the Works Order Plan): every operation
- * still to do planned from `from` to `to`, by day, planning resource and run order.
- */
+/** OrderlineBOX's Export on the Works Order Plan: everything still to do from `from` to `to`. */
 export function boardCsv(
   schedule: MachineSchedule,
   machines: ReadonlyArray<Machine>,

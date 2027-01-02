@@ -1,5 +1,5 @@
 import { useAtomValue } from "@effect/atom-react";
-import { FLOOR_NOTICE_DAYS, type FloorNoticeStatus, type Machine } from "@rl-one/domain";
+import { FLOOR_NOTICE_DAYS, type FloorNoticeStatus } from "@rl-one/domain";
 import { isHandWork } from "@rl-one/domain/literals";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
 import { MegaphoneIcon } from "lucide-react";
@@ -29,10 +29,6 @@ const useFloorLines = () =>
     (m) => m.active && m.planningResourceCode === null && !isHandWork(m.capabilities),
   );
 
-/**
- * Tells every machine's tablet something at once: it pops up over the tablet until somebody
- * there closes it. Planning sees which tablets have.
- */
 export function FloorNoticesButton() {
   const { canCall } = useAccess();
   const [open, setOpen] = useState(false);
@@ -64,7 +60,6 @@ export function FloorNoticesButton() {
   );
 }
 
-/** One of the machines to send to, in when `on`. */
 const Target = ({
   on,
   ...button
@@ -148,7 +143,6 @@ function SendForm() {
 }
 
 function NoticeList({ notices }: { readonly notices: ReadonlyArray<FloorNoticeStatus> }) {
-  const lines = useFloorLines();
   if (notices.length === 0) {
     return <p className="text-muted-foreground text-sm">No notice is showing on the floor.</p>;
   }
@@ -157,21 +151,16 @@ function NoticeList({ notices }: { readonly notices: ReadonlyArray<FloorNoticeSt
       <h3 className="text-sm font-medium">Showing on the floor</h3>
       <ul className="max-h-[50vh] divide-y overflow-y-auto rounded-md border">
         {notices.map((notice) => (
-          <NoticeRow key={notice.id} notice={notice} lines={lines} />
+          <NoticeRow key={notice.id} notice={notice} />
         ))}
       </ul>
     </section>
   );
 }
 
-function NoticeRow({
-  notice,
-  lines,
-}: {
-  readonly notice: FloorNoticeStatus;
-  readonly lines: ReadonlyArray<Machine>;
-}) {
+function NoticeRow({ notice }: { readonly notice: FloorNoticeStatus }) {
   const { canCall } = useAccess();
+  const lines = useFloorLines();
   const withdraw = useSave(withdrawFloorNoticeAtom, [floorKey], toastRefusal);
   const closed = new Set(notice.reads.map((r) => r.machineCode));
   const waiting = lines.filter(

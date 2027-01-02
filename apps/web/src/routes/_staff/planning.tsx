@@ -83,13 +83,11 @@ import { stockOnOrderQuery } from "@/rpc/queues";
 const planningSearch = searchParams({
   /** The Monday of the week shown; omitted = this week. */
   week: day,
-  /** Every active machine gets a row. */
   all: boolean,
   /** Two weeks from `week`: ten working days on one screen (OrderlineBOX's Machine View). */
   ten: boolean,
   /** `on-order`: stock on order in place of the board. */
   view: literal(["on-order"]),
-  /** Jobs waiting for stock on order are left off the board. */
   hideWaiting: boolean,
   /** Only jobs ready to run: not held, board in stock, die, plates and ink in. */
   ready: boolean,
@@ -109,7 +107,6 @@ export const Route = createFileRoute("/_staff/planning")({
   component: PlanningPage,
 });
 
-/** Changes some of the filters kept in the address, in place. */
 const useSetSearch = () => {
   const navigate = Route.useNavigate();
   return (patch: ReturnType<typeof planningSearch>) =>
@@ -151,7 +148,6 @@ function PlanningPage() {
   );
 }
 
-/** The board, or what is on order, kept in the URL beside the week. */
 function PlanningTabs() {
   const view = Route.useSearch().view ?? "board";
   const setSearch = useSetSearch();
@@ -256,16 +252,16 @@ function PlanningView() {
       (byReadiness && !readyToRun(item, boardStatuses.byJob.get(item.woNo)));
   }, [waitingJobs, readyOnly, boardStatuses]);
   const noSpeed = useMemo(() => noSpeedWork(items), [items]);
-  // What-if (OrderlineBOX's What If): moves are kept here and the board shows the plan they
-  // would make, worked out by the server without saving, until they are saved or thrown away.
+  // What-if (OrderlineBOX's What If): the board shows the plan these moves would make, worked out
+  // by the server without saving, until they are saved or thrown away.
   const [whatIf, setWhatIf] = useState<ReadonlyArray<PlanMove> | null>(null);
   const bulkSaved = useBulkPlanSaved();
-  /** Move steps, open on a machine and day. */
   const [moveStart, setMoveStart] = useState<MoveStart | null>(null);
   /** Refused because somebody else moved a job meanwhile: the reason, and the next Save insists. */
   const [movedMeanwhile, setMovedMeanwhile] = useState<string | null>(null);
   const save = useSave(applyPlanMovesAtom, [productionKey], (exit) => {
-    if (movedMeanwhile === null && isTagged(Cause.squash(exit.cause), "InvalidState")) {
+    const why = Exit.isFailure(exit) ? Cause.squash(exit.cause) : undefined;
+    if (movedMeanwhile === null && isTagged(why, "InvalidState")) {
       setMovedMeanwhile(describeExit(exit));
     } else refusedToast("Couldn't save the what-if", exit);
     return null;
@@ -310,7 +306,7 @@ function PlanningView() {
   };
 
   const loads = [scheduleResult, machinesResult, unplannedResult] as const;
-  const failed = loads.find((load) => AsyncResult.isFailure(load));
+  const failed = loads.find((load) => load._tag === "Failure");
   if (failed) {
     return (
       <Panel>
@@ -646,7 +642,6 @@ const ToolbarButton = (props: ComponentProps<typeof Button>) => (
   <Button variant="outline" size="sm" className="h-8" {...props} />
 );
 
-/** A filter in the toolbar, in the address while it is on. */
 function FilterTick({
   filter,
   name,

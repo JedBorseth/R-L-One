@@ -38,10 +38,8 @@ import { StepTable } from "./step-table";
 
 /** The most days one schedule covers, from the first day asked for. */
 const DAYS_AHEAD = 91;
-/** The select's value for "leave each step on its machine". */
 const STAY = "stay";
 
-/** Where Move steps starts: a machine's day picked on the board, or nothing picked yet. */
 export interface MoveStart {
   readonly line: string;
   readonly day: string;
@@ -53,9 +51,8 @@ interface Plan {
 }
 
 /**
- * Move many steps at once, as when a machine is down for a day: the steps on a planning line on
- * the days picked, less the ones unticked, to another line, another day, or both. Saved in one
- * go (`applyPlanMoves`), so either all of them move or none do, and put back in one with Undo.
+ * Moves many steps at once, as when a machine is down for a day. Saved in one go
+ * (`applyPlanMoves`), so either all of them move or none do, and put back in one with Undo.
  */
 export function MoveStepsButton({
   disabled,
@@ -65,7 +62,6 @@ export function MoveStepsButton({
 }: Plan & {
   /** While a what-if is open: its moves come first. */
   readonly disabled: boolean;
-  /** Open, on this machine and day; null when shut. */
   readonly start: MoveStart | null;
   readonly onStart: (start: MoveStart | null) => void;
 }) {
@@ -90,20 +86,8 @@ export function MoveStepsButton({
   );
 }
 
-/** Which of a machine's days: the one from, its week, or as far ahead as the plan is read. */
-const spanEnds = (from: string) => ({
-  "That day only": from,
-  "To the end of its week": addDays(mondayOf(from), 6),
-  "Everything from then on": addDays(from, DAYS_AHEAD),
-});
-
 const lineOption = (line: Pick<BoardRow, "code" | "description">) =>
-  [
-    line.code,
-    <>
-      {line.code} · {line.description}
-    </>,
-  ] as const;
+  [line.code, `${line.code} · ${line.description}`] as const;
 
 const steps = (count: number) => `${formatInteger(count)} step${count === 1 ? "" : "s"}`;
 
@@ -149,7 +133,11 @@ function MoveStepsForm({
   const picked = items.filter(ticked);
   const pickable = items.filter((i) => checkOf(i).ok);
   const arrived = items.filter((i) => seen.seenAs(i) !== "seen").length;
-  const ends = spanEnds(from);
+  const ends = {
+    "That day only": from,
+    "To the end of its week": addDays(mondayOf(from), 6),
+    "Everything from then on": addDays(from, DAYS_AHEAD),
+  };
 
   const workingDays = Number(later);
   const bulkDay: BulkDay | null =
@@ -190,7 +178,6 @@ function MoveStepsForm({
     onDone();
   };
 
-  /** Where a step would run, or why it can't go. */
   const outcome = (item: PlanItem) => {
     const check = checkOf(item);
     if (!check.ok) return <span className="text-critical-ink">{check.reason}</span>;

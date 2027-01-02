@@ -21,17 +21,12 @@ import { hasLaterSteps, ShiftList } from "./plan-shifts";
 /** A job dropped somewhere a day can't be read from: which machine, and the day suggested. */
 export interface DayRequest {
   readonly item: PlanItem;
-  /** The planning line (lane) it goes on. */
   readonly lane: string;
-  /** The machine it will run on there. */
   readonly machineCode: string;
-  /** The day suggested: the day of the cards where it was dropped. */
   readonly suggested: string;
-  /** Load per day on the line, for the quick picks. */
   readonly days: ReadonlyMap<string, LaneDay>;
 }
 
-/** What goes with the day picked: the job's later steps that move too. */
 export interface DayChoice {
   /** Have the later steps follow on from it, even where that is sooner than now. */
   readonly bringLater: boolean;
@@ -40,7 +35,7 @@ export interface DayChoice {
 
 const QUICK_PICKS = 10;
 
-/** Whether the planner last had later steps come forward too: the box stays as they left it. */
+/** The box stays as the planner last left it. */
 const BRING_KEY = "rl-one.planning.bring-later";
 const bringsLater = () => {
   try {
@@ -59,9 +54,8 @@ const rememberBringsLater = (on: boolean) => {
 
 interface DayFormProps {
   readonly request: DayRequest;
-  /** The step as the plan has it now; null when it is on it no more. */
+  /** Null when it is off the plan by now. */
   readonly now: PlanItem | null | undefined;
-  /** Go on with the day picked, knowing where the step is now. */
   readonly onRebase: (item: PlanItem) => void;
   readonly today: string;
   /** Trying moves without saving: the board itself shows what follows. */
@@ -70,10 +64,6 @@ interface DayFormProps {
   readonly onConfirm: (day: string, choice: DayChoice) => void;
 }
 
-/**
- * Asks which day a job goes on. Offers the line's next open days with their load, and says
- * when the day is closed, after the job's due date, or over the line's hours.
- */
 export function DayDialog({
   request,
   ...form
@@ -93,8 +83,8 @@ export function DayDialog({
 }
 
 /**
- * The job's later steps the move would take with it (`pushed`), and, moving a step to an
- * earlier day, the ones that could come forward behind it (`forward`).
+ * The later steps the move would push (`pushed`), and, moving a step to an earlier day, the ones
+ * that could come forward behind it (`forward`).
  */
 function useFollowers(request: DayRequest, day: string | null, off: boolean) {
   const { item, machineCode } = request;
@@ -141,8 +131,8 @@ function DayForm({ request, now, onRebase, today, whatIf, onCancel, onConfirm }:
     (now !== undefined &&
       (now.plannedOn !== item.plannedOn || now.machineCode !== item.machineCode));
   const valid = isDay(picked);
-  // The day it goes on, which is the next working day when the one picked is closed: what is
-  // said below, and what the button does, is for that day.
+  // What is said below, and what the button does, is for the day it really goes on: the next
+  // working day when the one picked is closed.
   const day = (valid ? landsOn(days, picked) : null) ?? picked;
   const { pending, pushed, forward } = useFollowers(request, valid ? day : null, whatIf);
   const bringLater = bring && forward.length > 0;
@@ -194,13 +184,7 @@ function DayForm({ request, now, onRebase, today, whatIf, onCancel, onConfirm }:
       })}
       className="flex flex-col gap-4"
     >
-      <DialogHead
-        title={
-          <>
-            Plan job {item.woNo} on {lane}
-          </>
-        }
-      >
+      <DialogHead title={`Plan job ${item.woNo} on ${lane}`}>
         {item.customerName ?? "Stock job"}
         {item.customerPo ? ` · PO ${item.customerPo}` : ""} · due {formatDate(item.jobDueOn)}
         {item.plannedOn ? ` · now ${item.machineCode} ${formatDate(item.plannedOn)}` : ""}

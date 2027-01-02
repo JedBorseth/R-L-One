@@ -6,6 +6,7 @@ import {
   type Machine,
   type MachineSchedule,
   type PlanMove,
+  type ReferenceCode,
   type ScheduledOperation,
   type SheetMisfit,
   type SheetSize,
@@ -15,14 +16,14 @@ import {
 import { addDays, daysBetween, inches } from "@/lib/format";
 
 /**
- * The plan as plain data, for the board (a row per planning resource, a column per day) and the
- * lanes (a column per resource, its steps in order), with the drawer of steps nobody has planned.
- * A planning resource is a physical machine and the costing codes it carries: JSP carries JMP.
+ * The plan as plain data, for the board, the lanes and the drawer. A planning resource is a
+ * physical machine and the costing codes it carries: JSP carries JMP.
  */
+
+export const operatorName = (op: ReferenceCode) => op.description.trim() || op.code;
 
 type Dates = "jobDueOn" | "previousPlannedOn";
 
-/** An operation on the board or in the drawer. */
 export interface PlanItem
   extends Omit<UnplannedOperation, Dates | "jobSheetPrinted" | `sheet${string}16ths`>,
     Partial<Pick<ScheduledOperation, "wholeHours" | "customerRef" | "route">> {
@@ -36,7 +37,6 @@ export interface PlanItem
   readonly done?: boolean;
   /** The job's board sheet; null when the spec does not say. */
   readonly sheet: SheetSize | null;
-  /** How the sheet is outside its machine's limits; empty when it fits. */
   readonly misfits: ReadonlyArray<SheetMisfit>;
   /** Other machines for the same work that the sheet fits (when it does not fit its own). */
   readonly fitsOn: ReadonlyArray<string>;
@@ -45,7 +45,6 @@ export interface PlanItem
 export const sumOf = <A>(items: ReadonlyArray<A>, amount: (item: A) => number) =>
   items.reduce((sum, item) => sum + amount(item), 0);
 
-/** `items` by what `keyOf` says of each, in their own order. */
 export const grouped = <A>(items: Iterable<A>, keyOf: (item: A) => string) => {
   const groups = new Map<string, Array<A>>();
   for (const item of items) {
@@ -58,7 +57,7 @@ export const grouped = <A>(items: Iterable<A>, keyOf: (item: A) => string) => {
 
 /**
  * Machines that can take an operation off `machineCode` and that the sheet fits: its kept
- * alternates (WIPm002a) in their order, then those on its resource or with its operation code.
+ * alternates (WIPm002a), then those on its resource or with its operation code.
  */
 function fittingAlternatives(
   machineCode: string,
@@ -81,7 +80,6 @@ function fittingAlternatives(
   return [...codes].filter((code) => fits(byCode.get(code)));
 }
 
-/** An item's fit on its (possibly new) machine. */
 export function withFit(item: PlanItem, machines: ReadonlyArray<Machine>): PlanItem {
   const { machineCode, operationCode, sheet } = item;
   const machine = machines.find((m) => m.code === machineCode);
@@ -114,10 +112,8 @@ export const fromUnplanned = (op: UnplannedOperation): PlanItem => ({
   dateLocked: false,
 });
 
-/** A move the server has not confirmed yet, shown on the board straight away. */
 export interface PendingMove {
   readonly operationId: number;
-  /** The machine after the move (the same as before when it stays). */
   readonly machineCode: string;
   /** Null: back to the drawer. */
   readonly plannedOn: string | null;
@@ -130,7 +126,7 @@ export interface PendingMove {
 /**
  * Whether the lists just loaded know of a move that was saved. An answer asked for before the save
  * still has the step where it was, and the plan and the drawer come in one after the other, so for
- * a moment it can be in both or in neither. Until they agree the card stays where it was dropped.
+ * a moment it is in both or in neither: until they agree the card stays where it was dropped.
  */
 export function moveIsIn(
   move: PendingMove & { readonly item: PlanItem },
@@ -155,28 +151,21 @@ export const isDay = (text: string) => /^\d{4}-\d{2}-\d{2}$/.test(text);
 /** 0 on a Sunday. */
 const weekdayOf = (iso: string) => new Date(`${iso}T00:00:00Z`).getUTCDay();
 
-/** The Monday on or before `iso`. */
 export const mondayOf = (iso: string): string => addDays(iso, -((weekdayOf(iso) + 6) % 7));
 
 export const isMonday = (iso: string): boolean => isDay(iso) && weekdayOf(iso) === 1;
 
 const isWeekend = (iso: string) => weekdayOf(iso) % 6 === 0;
 
-/** What a row of the board and a lane both say of their planning resource. */
 interface PlanLine {
-  /** The machine it stands for. */
   readonly code: string;
   readonly description: string;
-  /** Machines planned on it: the resource first, then those it carries. */
   readonly machines: ReadonlyArray<Machine>;
-  /** Operators the resource needs (its crew size). */
   readonly crewNeeded: number;
   readonly plannedHours: number;
-  /** Operations of this resource waiting in the drawer. */
   readonly unplannedCount: number;
 }
 
-/** A resource's day: hours planned against its working hours. */
 export interface LaneDay {
   /** What is left to run that day, and the whole of what is finished. */
   readonly plannedHours: number;
@@ -189,13 +178,11 @@ export interface LaneDay {
 export interface BoardCell extends LaneDay {
   readonly day: string;
   readonly items: ReadonlyArray<PlanItem>;
-  /** Steps planned that day and finished since. */
   readonly done: ReadonlyArray<PlanItem>;
   readonly capacityHours: number;
 }
 
 export interface BoardRow extends PlanLine {
-  /** Operations planned before the first day shown and still not done. */
   readonly behind: ReadonlyArray<PlanItem>;
   readonly cells: ReadonlyArray<BoardCell>;
   /** Normal working hours this week (catch-up days left out). */
@@ -206,30 +193,17 @@ export interface Board {
   readonly weekOf: string;
   readonly days: ReadonlyArray<string>;
   readonly rows: ReadonlyArray<BoardRow>;
-  /** Whether the Behind column shows (the week holds today or is past). */
   readonly showBehind: boolean;
-  /** The drawer: operations with no planned day, earliest due first. */
   readonly unplanned: ReadonlyArray<PlanItem>;
 }
 
-/**
- * One planning resource as a lane on the lanes board (a Trello-style column): every step
- * planned on it, earliest day first and in each day's run order, with no calendar grid.
- */
 export interface Lane extends PlanLine {
-  /** Planned steps by day, then run order; days before today first (behind). */
   readonly items: ReadonlyArray<PlanItem>;
-  /** Finished steps the schedule holds: today's, on the lanes. */
   readonly done: ReadonlyArray<PlanItem>;
-  /** Load per day, for the days with work or fetched hours. */
   readonly days: ReadonlyMap<string, LaneDay>;
 }
 
-export interface Lanes {
-  readonly lanes: ReadonlyArray<Lane>;
-  /** The drawer: operations with no planned day, earliest due first. */
-  readonly unplanned: ReadonlyArray<PlanItem>;
-}
+export type Lanes = ReturnType<typeof buildLanes>;
 
 /** The planning resource a machine is planned on: its own code unless another carries it. */
 export const resourceOf = (machineCode: string, byCode: ReadonlyMap<string, Machine>): string =>
@@ -239,7 +213,6 @@ type Placed = Pick<PlanItem, "plannedOn" | "sequenceOnDay" | "woNo" | "seq">;
 
 const jobOrder = (a: Placed, b: Placed) => a.woNo - b.woNo || a.seq - b.seq;
 
-/** The order a day's steps run in. */
 export const runOrder = (a: Placed, b: Placed) =>
   (a.sequenceOnDay ?? Number.MAX_SAFE_INTEGER) - (b.sequenceOnDay ?? Number.MAX_SAFE_INTEGER) ||
   jobOrder(a, b);
@@ -247,7 +220,6 @@ export const runOrder = (a: Placed, b: Placed) =>
 const dayOrder = (a: Placed, b: Placed) =>
   (a.plannedOn ?? "").localeCompare(b.plannedOn ?? "") || runOrder(a, b);
 
-/** The steps still to do by planning resource, earliest day first and in each day's run order. */
 export const stepsToDo = (
   operations: ReadonlyArray<ScheduledOperation>,
   machines: ReadonlyArray<Machine>,
@@ -271,7 +243,6 @@ interface PlanInput {
   readonly showAllMachines: boolean;
 }
 
-/** Every operation not done, once, with pending moves applied and its fit on its machine. */
 function collectItems({ machines, schedule, unplanned, pending }: PlanInput) {
   const items = new Map<number, PlanItem>();
   for (const op of schedule.operations) {
@@ -290,7 +261,6 @@ function collectItems({ machines, schedule, unplanned, pending }: PlanInput) {
 const hoursOf = (items: ReadonlyArray<PlanItem>, done: ReadonlyArray<PlanItem> = []) =>
   sumOf(items, (i) => i.estimatedHours) + sumOf(done, (i) => i.wholeHours ?? i.estimatedHours);
 
-/** A day's items: the server's run order, with pending moves put where they were dropped. */
 function withPendingOrder(
   list: ReadonlyArray<PlanItem>,
   pending: ReadonlyMap<number, PendingMove>,
@@ -303,7 +273,6 @@ function withPendingOrder(
   return settled;
 }
 
-/** The rows or lanes to show: planning resources, machines with work, or every machine. */
 function resourcesShown(
   machines: ReadonlyArray<Machine>,
   busy: ReadonlySet<string>,
@@ -319,7 +288,6 @@ function resourcesShown(
   );
 }
 
-/** The machines a row or lane plans on: the resource first, then those it carries. */
 function machinesOf(code: string, machines: ReadonlyArray<Machine>): ReadonlyArray<Machine> {
   const carried = machines
     .filter((m) => m.planningResourceCode === code)
@@ -354,7 +322,6 @@ function sortOut(input: PlanInput, doneFrom: string) {
     unplanned,
     done,
     lineOf,
-    /** Every `resource|day` with work on it still to do. */
     cells: [...cells.keys()].sort(),
     dayOf: (code: string, day: string) => {
       const key = `${code}|${day}`;
@@ -369,7 +336,6 @@ function sortOut(input: PlanInput, doneFrom: string) {
         catchUp: load?.catchUp === true,
       };
     },
-    /** The resources to show, when these steps are on them. */
     linesWith: (steps: ReadonlyArray<PlanItem>) =>
       resourcesShown(machines, new Set(steps.map(lineOf)), input.showAllMachines).map((code) => ({
         code,
@@ -381,7 +347,6 @@ function sortOut(input: PlanInput, doneFrom: string) {
   };
 }
 
-/** The board of the `weeks` weeks (default 1) from the Monday `weekOf`. */
 export function buildBoard(
   input: PlanInput & { readonly weekOf: string; readonly weeks?: number },
 ): Board {
@@ -419,8 +384,7 @@ export function buildBoard(
   return { weekOf, days, rows, showBehind, unplanned: plan.unplanned };
 }
 
-/** The lanes: what there is to run, and what is finished since `today`. */
-export function buildLanes(input: PlanInput): Lanes {
+export function buildLanes(input: PlanInput) {
   const plan = sortOut(input, input.today);
   const doneOn = grouped(plan.done, plan.lineOf);
   // Each resource's days, found once rather than by searching every machine's for each lane.
@@ -461,7 +425,6 @@ export function landsOn(
   }
 }
 
-/** The cards on either side of where one was dropped in a lane, in front of `before` or at its end. */
 const droppedBetween = (
   lane: Pick<Lane, "items">,
   operationId: number,
@@ -474,9 +437,8 @@ const droppedBetween = (
 };
 
 /**
- * Where a card dropped into a lane goes in its day's run order, once a day is chosen: in front
- * of the card it was dropped on when that card is on the day, after the card above it when
- * that one is, else last. `before` is the card it was dropped on; null = the lane's end.
+ * In front of the card it was dropped on (`before`; null = the lane's end) when that is on the day
+ * chosen, after the card above it when that one is, else last.
  */
 export function lanePosition(
   lane: Pick<Lane, "items">,
@@ -491,8 +453,8 @@ export function lanePosition(
 }
 
 /**
- * The day a card dropped into a lane most likely belongs on: the day of the card it was
- * dropped on, else of the card above it, never before today; today in an empty lane.
+ * The day of the card it was dropped on, else of the card above it, never before today; today in an
+ * empty lane.
  */
 export function laneDropDay(
   lane: Pick<Lane, "items">,
@@ -509,16 +471,15 @@ export type DropCheck =
   | { readonly ok: true; readonly machineCode: string }
   | { readonly ok: false; readonly reason: string };
 
-/** "GUL (Guillotine)": a machine by the name people know it by. */
 const machineWords = (code: string, byCode: ReadonlyMap<string, Machine>) => {
   const description = byCode.get(code)?.description;
   return description ? `${code} (${description})` : code;
 };
 
 /**
- * Where an operation would run if dropped on a row: its own machine when the row carries it,
- * else the row's machine for the same operation (a die cut moves from ROT to PFB). Mirrors
- * the server's rule for `moveOperation`. With no row it stays on its machine.
+ * Its own machine when the row carries it, else the row's machine for the same operation (a die cut
+ * moves from ROT to PFB), as the server does for `moveOperation`. With no row it stays on its
+ * machine.
  */
 export function checkDrop(
   item: PlanItem,
@@ -547,14 +508,7 @@ export function checkDrop(
   return { ok: true, machineCode: same.code };
 }
 
-export type Flag =
-  | "behind"
-  | "overdue"
-  | "after-due"
-  | "board-late"
-  | "outwork-late"
-  | "before-previous"
-  | "no-fit";
+export type Flag = keyof typeof flagLabel;
 
 const isBefore = (day: string | null, other: string | null) =>
   day !== null && other !== null && day < other;
@@ -577,7 +531,7 @@ export function flagsOf(item: PlanItem, today: string): ReadonlyArray<Flag> {
   return flags;
 }
 
-export const flagLabel: Record<Flag, string> = {
+export const flagLabel = {
   behind: "Behind",
   overdue: "Overdue",
   "after-due": "After due",
@@ -587,7 +541,6 @@ export const flagLabel: Record<Flag, string> = {
   "no-fit": "Sheet doesn't fit",
 };
 
-/** "due in 3 days" / "due today" / "2 days late", for drawer cards. */
 export const dueIn = (dueOn: string, today: string): string => {
   const diff = daysBetween(today, dueOn);
   if (diff === 0) return "due today";
@@ -596,7 +549,6 @@ export const dueIn = (dueOn: string, today: string): string => {
   return diff === -1 ? "1 day late" : `${-diff} days late`;
 };
 
-/** A sheet as width × length in inches: `29.25" × 46"`. */
 export const sheetText = (sheet: SheetSize) =>
   `${inches(sheet.width16ths)} × ${inches(sheet.length16ths)}`;
 
@@ -605,13 +557,11 @@ const MISFIT_WORDS = {
   length: { max: "longer", min: "shorter" },
 };
 
-/** "wider than 34", shorter than 35"" for a sheet outside a machine's limits. */
 const misfitText = (misfits: ReadonlyArray<SheetMisfit>) =>
   misfits
     .map((m) => `${MISFIT_WORDS[m.dimension][m.limit]} than ${inches(m.limit16ths)}`)
     .join(", ");
 
-/** One sentence on why an operation's sheet does not fit its machine, and where it would. */
 export const fitWarning = (item: Pick<PlanItem, "machineCode" | "sheet" | "misfits" | "fitsOn">) =>
   item.misfits.length === 0 || item.sheet === null
     ? null
@@ -622,8 +572,8 @@ export const fitWarning = (item: Pick<PlanItem, "machineCode" | "sheet" | "misfi
       }`;
 
 /**
- * Whether a step's run counts no hours: machines brought over from the old system have no speed
- * until someone sets it. A step with nothing left to run is no worse for it.
+ * Machines brought over from the old system have no speed until someone sets it. A step with
+ * nothing left to run is no worse for it.
  */
 export const hasNoSpeed = (item: Pick<PlanItem, "runSpeed" | "remainingQty">): boolean =>
   item.runSpeed !== undefined && item.runSpeed <= 0 && item.remainingQty > 0;
@@ -649,10 +599,9 @@ export function noSpeedWork(
 }
 
 /**
- * Whether a step could run now, as far as RL One knows: every step before it is done, and its job
- * is not on hold, its board issued, held or free in stock (or it needs none), and no die, plates or ink
- * still to come or to repair. CAD not marked ready doesn't hold a job back: the card says when it is.
- * `status` is absent for a job with nothing to watch.
+ * Every step before it is done, its job is not on hold, its board issued, held or free in stock (or
+ * it needs none), and no die, plates or ink still to come or to repair. CAD not marked ready
+ * doesn't hold a job back. `status` is absent for a job with nothing to watch.
  */
 export const readyToRun = (
   job: Pick<PlanItem, "hold" | "board" | "step">,
@@ -663,7 +612,6 @@ export const readyToRun = (
   (job.board == null || job.board.inStock) &&
   (status === undefined || (status.tooling.length === 0 && status.ink.length === 0));
 
-/** The planning lines: machines that carry their own work, with those planned on them. */
 export const planningLines = (
   machines: ReadonlyArray<Machine>,
 ): ReadonlyArray<Pick<BoardRow, "code" | "description" | "machines">> =>
@@ -676,7 +624,6 @@ export const planningLines = (
       machines: machinesOf(m.code, machines),
     }));
 
-/** Steps still to do on a planning line from a day to another, in the order they run. */
 export const stepsOnLine = (
   schedule: MachineSchedule,
   line: string,
@@ -688,16 +635,12 @@ export const stepsOnLine = (
     .filter((op) => op.plannedOn >= from && op.plannedOn <= to)
     .map(fromScheduled);
 
-/** Which day each step goes to: as it is, all on one, or each so many working days later. */
 export type BulkDay =
   | { readonly kind: "keep" }
   | { readonly kind: "on"; readonly day: string }
   | { readonly kind: "later"; readonly workingDays: number };
 
-/**
- * `day` moved on by `count` of the line's normal working days (catch-up days left out). Past the
- * days the schedule holds, Monday to Friday count.
- */
+/** Catch-up days don't count; past the days the schedule holds, Monday to Friday do. */
 export function workingDaysLater(
   schedule: Pick<MachineSchedule, "days">,
   line: string,
@@ -719,9 +662,8 @@ export function workingDaysLater(
 }
 
 /**
- * The moves that put `items` on `line` (null: each stays on its machine) and on their new days,
- * in the order they run now, so they keep it at the end of each day. A step that would not move
- * is left out. Every item must pass `checkDrop` for the line.
+ * In the order the steps run now, so they keep it at the end of each day. A step that would not
+ * move is left out. Every item must pass `checkDrop` for the line.
  */
 export function bulkMoves(input: {
   readonly items: ReadonlyArray<PlanItem>;

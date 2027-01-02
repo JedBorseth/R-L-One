@@ -19,16 +19,14 @@ import type { Lane, Lanes } from "./model";
 import { DoneCard } from "./op-card";
 
 /**
- * The lanes board: one column per machine (its planning line, so the Jumbo's three sizes are one
- * lane), its jobs earliest day first and in each day's run order. Dropping a card in a lane asks
- * which day it goes on, since where it lands in the list doesn't say.
+ * One column per planning line. Dropping a card asks which day it goes on, since where it lands in
+ * the list doesn't say.
  */
 export function LanesBoard({ lanes }: { readonly lanes: Lanes }) {
   if (lanes.lanes.length === 0) return <NoMachines />;
   return (
-    // A lane per machine runs on past the screen, like the week board's days: the board's own
-    // sideways scroll (apps/e2e/tests/sideways.ts, "planning-board"). A lane grows as tall as its
-    // cards, with no scroll of its own: the page scrolls down instead.
+    // Sideways the board scrolls itself (apps/e2e/tests/sideways.ts, "planning-board"); a lane
+    // grows as tall as its cards, and the page scrolls down.
     <div data-scroll-x="planning-board" className="-mx-5 overflow-x-auto px-5 pb-2">
       <div className="flex min-w-max items-start gap-3">
         {lanes.lanes.map((lane) => (
@@ -124,7 +122,6 @@ function LaneView({ lane }: { readonly lane: Lane }) {
   );
 }
 
-/** Where a new day starts in a lane: the day and its load on the line. */
 function DayDivider({ lane, day }: { readonly lane: Lane; readonly day: string }) {
   const load = lane.days.get(day);
   const { today, onMoveDay } = useBoard();

@@ -37,15 +37,13 @@ const landings = (days: MachineDays, machines: ReadonlyArray<Machine>) => {
 
 interface Plan {
   readonly today: string;
-  /** Each machine's hours on the days ahead: which ones are closed. */
   readonly days: MachineDays;
   readonly machines: ReadonlyArray<Machine>;
 }
 
 /**
- * Overdue steps (OrderlineBOX's Reschedule Works Order Arrears, PCKt020c): operations still to do
- * that were planned before today. The button says how many; its dialog lists them and moves
- * the ones ticked to one day, each on its machine's working day, the jobs' later steps after.
+ * Overdue steps (OrderlineBOX's Reschedule Works Order Arrears, PCKt020c): the ones ticked move to
+ * one day, each on its machine's working day, the jobs' later steps after.
  */
 export function ArrearsButton({
   open,

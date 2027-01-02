@@ -90,10 +90,8 @@ const HoldJobDialog = openedLater(() =>
 );
 const DayDialog = openedLater(() => import("./day-dialog").then((m) => m.DayDialog));
 
-/** The step the legend shows: the first of two, running now. */
 const LEGEND_STEP = new JobStep({ no: 1, of: 2, state: "current", waitsFor: null });
 
-/** The calendar (machines by days), the lanes (a column per machine, jobs by day) or the hours. */
 export type PlanningLayout = "calendar" | "lanes" | "hours";
 
 const HOW_TO_DRAG = {
@@ -113,7 +111,6 @@ interface AskedDay extends DayRequest {
   readonly before: number | null | undefined;
 }
 
-/** A dropped card that would push its job's later steps, waiting for the planner's yes or no. */
 interface AskedFollowers {
   readonly item: PlanItem;
   readonly machineCode: string;
@@ -133,7 +130,6 @@ interface Pending extends PendingMove {
 /** The longest a saved move is held on screen without the plan showing it. */
 const HOLD_MOVE_MS = 6_000;
 
-/** How much `isHidden` leaves out of the weeks shown, Behind and the drawer. */
 export interface HiddenWork {
   readonly jobs: number;
   readonly steps: number;
@@ -166,23 +162,17 @@ export function PlanningWorkspace({
   readonly machines: ReadonlyArray<Machine>;
   readonly schedule: MachineSchedule;
   readonly unplanned: ReadonlyArray<UnplannedOperation>;
-  /** Suggested days for unplanned operations, offered in the drawer. */
   readonly suggestions: ReadonlyArray<PlanSuggestion>;
   readonly showAllMachines: boolean;
-  /** Weeks on the board: 1, or 2 for ten working days. */
   readonly weeks: number;
-  /** How the plan is laid out; the lanes show everything `schedule` holds. */
   readonly layout: PlanningLayout;
-  /** The schedule or the drawer is being fetched again. */
   readonly refreshing: boolean;
-  /** Week navigation and view switches, shown on the board panel. */
   readonly toolbar: ReactNode;
   /**
-   * What-if mode: drops become moves handed to `onMove` (the page works out the plan they
-   * make) instead of being saved. Null when the board saves each drop.
+   * Drops become moves handed to `onMove`, which works out the plan they make. Null when the board
+   * saves each drop.
    */
   readonly whatIf: { readonly onMove: (move: PlanMove) => void } | null;
-  /** Says above the board what is left out, given how much that is. */
   readonly notice: ((hidden: HiddenWork) => ReactNode) | undefined;
 } & Pick<
   BoardContextValue,
@@ -211,7 +201,6 @@ export function PlanningWorkspace({
   const [askedFollowers, setAskedFollowers] = useState<AskedFollowers | null>(null);
   const lookupMoves = useAtomSet(lookupPlanMovesAtom, { mode: "promiseExit" });
   const saved = usePlanSaved();
-  /** The job being put on hold: asks why. */
   const [holding, setHolding] = useState<PlanItem | null>(null);
   const releaseJob = useReleaseJob();
   const setCadReady = useSetCadReady();
@@ -261,15 +250,14 @@ export function PlanningWorkspace({
   const sensors = useCardSensors();
 
   /**
-   * Show a move at once, send it, and undo it on screen if the server refuses. `request` may
-   * answer null: the planner thought better of it, and the card goes back.
+   * Shows a move at once, sends it, and undoes it on screen if the server refuses. `request` may
+   * answer null: the planner thought better of it.
    */
   const send = async <A,>(
     item: PlanItem,
     to: Pick<PendingMove, "machineCode" | "plannedOn" | "position">,
     request: () => Promise<Exit.Exit<A, unknown> | null>,
     success: (plannedOn: string | null) => void,
-    /** The day the reply says the job is planned on, when it says. */
     landedOn?: (reply: A) => string | null | undefined,
   ) => {
     const { operationId } = item;
@@ -346,7 +334,6 @@ export function PlanningWorkspace({
     else toast.success(`Job ${item.woNo}'s date ${item.dateLocked ? "unlocked" : "locked"}`);
   };
 
-  /** A change to the crew, its refusal said in a toast. */
   const crewSave = async <A,>(save: Promise<Exit.Exit<A, unknown>>, refused: string) => {
     setCrewBusy(true);
     const exit = await save;
@@ -365,7 +352,6 @@ export function PlanningWorkspace({
     return Exit.isSuccess(await crewSave(save, `Couldn't change ${machineCode}'s crew`));
   };
 
-  /** The drawer's button asks first when there is a crew to replace. */
   const copyLastWeek = async () => {
     const payload = { fromWeek: addDays(weekOf, -7) as IsoDate, toWeek: weekOf as IsoDate };
     const save = copyCrew({ payload, reactivityKeys: [crewKey] });
@@ -379,7 +365,6 @@ export function PlanningWorkspace({
     );
   };
 
-  /** Plan operations on their suggested days. */
   const acceptSuggested = async ([first, ...rest]: ReadonlyArray<number>) => {
     if (first === undefined) return;
     const planned = (await accept.run({ operationIds: [first, ...rest] }))?.value;
@@ -443,7 +428,6 @@ export function PlanningWorkspace({
     planAt(item, row, cell.day, drop.kind === "before" ? Math.max(0, before) : undefined);
   };
 
-  /** The machine `item` would run on there; says why, when it can't. */
   const machineOn = (row: Pick<BoardRow, "code" | "machines">, item: PlanItem) => {
     const check = checkDrop(item, row, byCode);
     if (check.ok) return check.machineCode;
@@ -451,10 +435,7 @@ export function PlanningWorkspace({
     return null;
   };
 
-  /**
-   * Plans `item` on `row`'s line on `day`, at `position` in the day's run order (undefined:
-   * last). A card dropped where it already was is left alone.
-   */
+  /** `position` undefined: last. A card dropped where it already was is left alone. */
   const planAt = (
     item: PlanItem,
     row: Pick<BoardRow, "code" | "machines">,
@@ -491,7 +472,6 @@ export function PlanningWorkspace({
       was: placeOf(item),
     };
     let followed: ReadonlyArray<Shift> = told?.followed ?? [];
-    /** The job's later steps a dropped card would push: said, and agreed to, before it is saved. */
     const agreed = async () => {
       const later = item.plannedOn === null || day > item.plannedOn;
       if (told || !later || !hasLaterSteps(item) || !canCall("previewPlanMoves")) return true;
@@ -530,8 +510,7 @@ export function PlanningWorkspace({
   };
 
   /**
-   * Asks which day `item` goes on in `lane`: dropped in front of `before` (null: at the lane's
-   * end), or from its menu (undefined: no place in the lane).
+   * In front of `before` (null: at the lane's end), or from its menu (undefined: no place in it).
    */
   const askDay = (item: PlanItem, lane: Lane, before: number | null | undefined) => {
     const machineCode = machineOn(lane, item);
@@ -732,7 +711,6 @@ export function PlanningWorkspace({
         onCancel={() => setAskedDay(null)}
         onConfirm={confirmDay}
       />
-      {/* A card dropped later than its job's later steps: which move too, before it is saved. */}
       <DialogFor on={askedFollowers} onClose={() => answerFollowers(false)} className="sm:max-w-md">
         {({ item, machineCode, day, followed }) => (
           <>
@@ -866,7 +844,6 @@ function PlanningStats({ board, weeks }: { readonly board: Board; readonly weeks
   );
 }
 
-/** One figure on the line above the board: the board itself needs the height a tile would take. */
 function Figure({
   label,
   icon: Icon,
@@ -877,7 +854,6 @@ function Figure({
   readonly label: string;
   readonly icon: LucideIcon;
   readonly value: string;
-  /** What the children say of it needs seeing to. */
   readonly bad?: boolean;
   readonly children: ReactNode;
 }) {
@@ -893,7 +869,6 @@ function Figure({
   );
 }
 
-/** What a mark on the board means: `looks` is the mark itself. */
 const Mark = ({ looks, children }: { readonly looks: string; readonly children: ReactNode }) => (
   <span className="flex items-center gap-1.5">
     <span className={looks} /> {children}

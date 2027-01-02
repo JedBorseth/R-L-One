@@ -13,14 +13,13 @@ import type {
 } from "@rl-one/domain";
 import { dateText } from "@rl-one/domain";
 import { formatInteger } from "@/lib/format";
-import { grouped, resourceOf, stepsToDo } from "./model";
+import { grouped, operatorName, resourceOf, stepsToDo } from "./model";
 
 /**
- * The daily tasks sheet: who does what on a day (staff and temps), worked out from the week's
- * crew, each operator's usual machine and the day's plan, then changed freely on the sheet:
- * jobs due soon can be put on anyone's line. Under it: the jobs to keep on track and room to
- * write in. Nothing on it is saved to the plan or the crew. The sheet is kept, one per day,
- * and a new day's starts from the last one kept: whoever was taken off it stays off.
+ * The daily tasks sheet: who does what on a day, worked out from the week's crew, each operator's
+ * usual machine and the day's plan, then changed freely. Nothing on it is saved to the plan or the
+ * crew. One is kept per day, and a new day's starts from the last one kept: whoever was taken off
+ * it stays off.
  */
 
 export type { DailySheet };
@@ -31,10 +30,8 @@ export type People = ReadonlyArray<SheetPerson>;
 export type ListItem = DailyListItem;
 export type SheetJob = DailySheetJob;
 
-/** A job as the sheet shows it: job number, item, due date, route and quantity. */
 export type JobInfo = Omit<DailySheetJob, "id">;
 
-/** A machine's run order on the day, one line per job not yet done. */
 export type RunOrders = ReadonlyMap<string, ReadonlyArray<ScheduledOperation>>;
 
 let nextId = 0;
@@ -47,13 +44,11 @@ export const emptyLine = (machine = ""): SheetLine => ({
   note: "",
 });
 
-/** The day's operations still to do, by planning resource, in the board's run order. */
 export const runOrders: (
   operations: ReadonlyArray<ScheduledOperation>,
   machines: ReadonlyArray<Machine>,
 ) => RunOrders = stepsToDo;
 
-/** The planning resource a typed machine names, or undefined when it names none. */
 export const machineOf = (text: string, machines: ReadonlyArray<Machine>): Machine | undefined => {
   const byCode = new Map(machines.map((m) => [m.code.toUpperCase(), m]));
   const machine = byCode.get(text.trim().toUpperCase());
@@ -64,7 +59,6 @@ export const machineOf = (text: string, machines: ReadonlyArray<Machine>): Machi
 export const machineCodeOf = (text: string, machines: ReadonlyArray<Machine>): string =>
   machineOf(text, machines)?.code ?? text.trim().toUpperCase();
 
-/** A step of the day's plan as the sheet shows its job. */
 const jobOfOperation = (op: ScheduledOperation): JobInfo => ({
   woNo: op.woNo,
   partNo: op.partNo,
@@ -73,7 +67,6 @@ const jobOfOperation = (op: ScheduledOperation): JobInfo => ({
   quantity: op.plannedQty,
 });
 
-/** A job due soon, as a line keeps it once it is put there. */
 export const sheetJob = ({ woNo, partNo, dueOn, route, quantity }: UpcomingJob): SheetJob => ({
   id: rowId(),
   woNo,
@@ -95,10 +88,7 @@ export const jobText = (job: JobInfo): string =>
     .filter((part) => part !== "")
     .join(" · ");
 
-/**
- * The jobs a line's machine runs on the day, in run order; none once its order is typed over.
- * A typed machine follows its run order too.
- */
+/** In run order; none once the line's order is typed over. A typed machine has its own too. */
 export const runJobs = (
   line: SheetLine,
   machines: ReadonlyArray<Machine>,
@@ -108,7 +98,6 @@ export const runJobs = (
     ? []
     : (orders.get(machineCodeOf(line.machine, machines)) ?? []).map(jobOfOperation);
 
-/** What a line's order says as text: typed by hand, else its jobs a line each. */
 export const lineOrder = (
   line: SheetLine,
   machines: ReadonlyArray<Machine>,
@@ -117,9 +106,8 @@ export const lineOrder = (
   line.order ?? [...runJobs(line, machines, orders), ...(line.jobs ?? [])].map(jobText).join("\n");
 
 /**
- * Keep on track as the plan has it: every job with work still to do that is behind (planned
- * before the day), planned after its due date, or due by the day, soonest due first, as
- * "Job 10234 · MMP4C · due 12/09/26 · JLP GL1 · qty 2,000".
+ * Every job with work still to do that is behind (planned before the day), planned after its due
+ * date, or due by the day, soonest due first.
  */
 export const trackFromPlan = (
   day: string,
@@ -142,7 +130,6 @@ const tempNumber = (name: string) => Number(/^temp\s*(\d+)$/i.exec(name.trim())?
 export const nextTempName = (people: People) =>
   `Temp ${Math.max(0, ...people.map((p) => tempNumber(p.operator))) + 1}`;
 
-/** A new temp row, with one line and no machine yet. */
 export const newTemp = (people: People): SheetPerson => ({
   id: rowId(),
   operator: nextTempName(people),
@@ -150,13 +137,12 @@ export const newTemp = (people: People): SheetPerson => ({
   lines: [emptyLine()],
 });
 
-/** How many temps the sheet has on it. */
 export const tempCount = (people: People) => people.filter((p) => p.temp === true).length;
 
 /**
- * A sheet kept when temp labour was counted by machine ("Gluing: 2") with each temp as a row
- * of its own: "Temp 1", "Temp 2", … on that machine, the count's note on each. A count that is
- * not a whole number from 1 to 20 makes one row, the count in its note.
+ * Older sheets counted temps by machine ("Gluing: 2"): each becomes a row on that machine, "Temp
+ * 1", "Temp 2", … with the count's note. A count that is not a whole number from 1 to 20 makes one
+ * row, the count in its note.
  */
 export const withTempRows = (sheet: DailySheet): DailySheet => {
   if (sheet.temp.length === 0) return sheet;
@@ -178,7 +164,6 @@ export const withTempRows = (sheet: DailySheet): DailySheet => {
   return { ...sheet, people: [...sheet.people, ...rows], temp: [] };
 };
 
-/** The people with one of their lines changed. */
 export const changeLine = (
   people: People,
   lineId: string,
@@ -192,17 +177,13 @@ export const addJob = (people: People, lineId: string, job: SheetJob): People =>
     l.jobs?.some((j) => j.woNo === job.woNo) ? l : { ...l, jobs: [...(l.jobs ?? []), job] },
   );
 
-/** Takes a job put on a line by hand off it. */
 export const removeJob = (people: People, lineId: string, jobId: string): People =>
   changeLine(people, lineId, (l) => ({
     ...l,
     jobs: (l.jobs ?? []).filter((j) => j.id !== jobId),
   }));
 
-/**
- * The jobs due soon that are not on the day yet: neither in the day's run order nor put on a
- * line by hand. Soonest due first, as the server lists them.
- */
+/** Neither in the day's run order nor put on a line by hand. */
 export const jobsNotOnSheet = (
   upcoming: ReadonlyArray<UpcomingJob>,
   orders: RunOrders,
@@ -217,17 +198,14 @@ export const jobsNotOnSheet = (
   return upcoming.filter((j) => !taken.has(j.woNo));
 };
 
-const operatorLabel = (op: ReferenceCode) => op.description.trim() || op.code;
 const nameKey = (name: string) => name.trim().replace(/\s+/g, " ").toLowerCase();
 
 /**
- * The sheet as the plan has it. Who is on it: everyone on the last sheet kept (`previous`),
- * temps included, so whoever was taken off stays off, and anyone crewed this week; with no
- * sheet kept, every active operator. Each employee gets a line for every machine they are
- * crewed on this week, else the machines they had on the last sheet, else their usual machine,
- * else one line with no machine yet. A machine with work and nobody on it gets a line with no
- * employee. Employees come in board order of their first machine, those with no machine last.
- * Keep on track is the plan's (`track`); jobs put on lines by hand stay with their day.
+ * Who is on it: everyone on the last sheet kept (`previous`), temps included, and anyone crewed
+ * this week; with no sheet kept, every active operator. Each gets a line for every machine they are
+ * crewed on this week, else those they had on the last sheet, else their usual one, else a line
+ * with none. A machine with work and nobody on it gets a line with no employee. They come in board
+ * order of their first machine, those with none last.
  */
 export const sheetFromPlan = ({
   machines,
@@ -252,9 +230,8 @@ export const sheetFromPlan = ({
       ? Number.MAX_SAFE_INTEGER
       : (byCode.get(code)?.planningSeq ?? Number.MAX_SAFE_INTEGER - 1);
 
-  /** Operator codes by name, from the operator list and the crew. */
   const codeByName = new Map<string, string>();
-  for (const op of operators) codeByName.set(nameKey(operatorLabel(op)), op.code);
+  for (const op of operators) codeByName.set(nameKey(operatorName(op)), op.code);
   for (const c of crew)
     codeByName.set(nameKey(c.operatorName.trim() || c.operatorCode), c.operatorCode);
   const crewed = grouped(crew, (c) => c.operatorCode);
@@ -264,14 +241,13 @@ export const sheetFromPlan = ({
       .map((u) => [u.operatorCode, resourceOf(u.machineCode, byCode)]),
   );
 
-  // Who is on the sheet by the name they go by, and the machines they had last time.
   const roster = new Map<string, { name: string; last: ReadonlyArray<string>; temp: boolean }>();
   const enrol = (name: string, last: ReadonlyArray<string> = [], temp = false) => {
     const key = nameKey(name);
     if (key !== "" && !roster.has(key)) roster.set(key, { name: name.trim(), last, temp });
   };
   if (previous === null) {
-    for (const op of operators) if (op.active) enrol(operatorLabel(op));
+    for (const op of operators) if (op.active) enrol(operatorName(op));
   } else {
     for (const { operator, lines, temp } of withTempRows(previous).people) {
       // A typed machine as the board knows it, else as typed.
@@ -342,8 +318,7 @@ export const swapMachines = (people: People, fromId: string, toId: string): Peop
 };
 
 /**
- * A tone for a machine's stripe: machines doing the same kind of work (the same operation)
- * share one, as a printed sheet colours them.
+ * Machines doing the same kind of work (operation) share a tone, as a printed sheet colours them.
  */
 export const machineTone = (text: string, machines: ReadonlyArray<Machine>, tones: number) => {
   const machine = machineOf(text, machines);

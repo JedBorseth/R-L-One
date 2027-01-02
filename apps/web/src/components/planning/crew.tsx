@@ -1,4 +1,4 @@
-import type { CrewAssignment, ReferenceCode } from "@rl-one/domain";
+import type { CrewAssignment } from "@rl-one/domain";
 import { CheckIcon, UserPlusIcon, UsersIcon } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import {
@@ -14,12 +14,8 @@ import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip
 import { initials } from "@/lib/format";
 import { cn } from "@/lib/utils";
 import { useBoard } from "./board-context";
-import { grouped } from "./model";
+import { grouped, operatorName } from "./model";
 
-/** An operator's name for the board: the code's description, else the code. */
-export const operatorName = (op: ReferenceCode) => op.description.trim() || op.code;
-
-/** The machines each operator is on. */
 export const machinesByOperator = (crew: ReadonlyArray<CrewAssignment>) =>
   new Map(
     [...grouped(crew, (c) => c.operatorCode)].map(([code, on]) => [
@@ -28,10 +24,6 @@ export const machinesByOperator = (crew: ReadonlyArray<CrewAssignment>) =>
     ]),
   );
 
-/**
- * A machine's crew for the week in its row header: who is on it, against the crew the
- * machine needs, and a picker to change it (none for a user who may not).
- */
 export function CrewSummary({
   machineCode,
   crewNeeded,

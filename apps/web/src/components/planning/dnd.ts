@@ -10,32 +10,26 @@ import {
 import { columnUnder } from "@/components/trips/column-under";
 import type { PlanItem } from "./model";
 
-/** What is being dragged. */
 export type DragData =
   | { readonly kind: "op"; readonly item: PlanItem }
   | { readonly kind: "operator"; readonly code: string; readonly name: string };
 
-/** Where it can land. */
 export type DropData =
-  /** A machine (row) and day: last in the day's run order. */
+  /** Last in the day's run order. */
   | { readonly kind: "cell"; readonly row: string; readonly day: string }
-  /** In front of an operation already in a cell. */
   | {
       readonly kind: "before";
       readonly row: string;
       readonly day: string;
       readonly operationId: number;
     }
-  /** A lane on the lanes board: its end. A date is asked for. */
+  /** A lane's end. A date is asked for. */
   | { readonly kind: "lane"; readonly row: string }
-  /** In front of a card in a lane. A date is asked for. */
   | { readonly kind: "lane-before"; readonly row: string; readonly operationId: number }
   /** The drawer: take the operation off the plan. */
   | { readonly kind: "drawer" }
-  /** A machine's crew for the week. */
   | { readonly kind: "crew"; readonly row: string };
 
-/** What each can be dropped on. */
 const ACCEPTS: Record<DragData["kind"], ReadonlyArray<DropData["kind"] | undefined>> = {
   op: ["cell", "before", "lane", "lane-before", "drawer"],
   operator: ["crew", "cell", "lane"],
@@ -45,10 +39,9 @@ const rank = (drop: DropData["kind"] | undefined) =>
   drop === "before" || drop === "lane-before" ? 0 : 1;
 
 /**
- * The part of each target that shows. A lane or day scrolled out of the board's sideways strip,
- * or a card out of its lane's own list, is still measured at full size, under the drawer or past
- * the board's edge: it must not catch a card the person is holding over something else, nor start
- * the strip scrolling.
+ * The part of each target that shows. A lane or day scrolled out of the board's strip is still
+ * measured at full size, under the drawer or past the board's edge: it must not catch a card held
+ * over something else, nor start the strip scrolling.
  */
 export const shownRects = (
   rects: ReadonlyMap<UniqueIdentifier, ClientRect>,
@@ -85,9 +78,8 @@ export const shownRects = (
 type Box = Pick<ClientRect, "left" | "right" | "top" | "bottom">;
 
 /**
- * The lane a card is held below, on the board itself: lanes end at different heights, and below
- * a short one there is nothing to be over, so the board would stop sliding. Beside the board (the
- * drawer) or under it, none.
+ * The lane a card is held below: lanes end at different heights, and below a short one there is
+ * nothing to be over, so the board would stop sliding. None beside the board or under it.
  */
 export const laneUnder = <L extends { readonly box: Box }>(
   point: { readonly x: number; readonly y: number },
@@ -99,9 +91,8 @@ export const laneUnder = <L extends { readonly box: Box }>(
     : columnUnder(point, lanes);
 
 /**
- * Pointer first (what is under the cursor), the dragged card's box for the keyboard; only
- * targets that accept what is dragged and show on screen, and a card in a cell before the
- * cell itself. Below a short lane, that lane.
+ * Pointer first, the dragged card's box for the keyboard; only targets that accept what is dragged
+ * and show on screen, and a card in a cell before the cell itself.
  */
 export const planningCollisions: CollisionDetection = (args) => {
   const dragKind = (args.active.data.current as DragData | undefined)?.kind;

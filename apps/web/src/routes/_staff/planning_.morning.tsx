@@ -108,12 +108,8 @@ import {
 } from "@/rpc/production";
 
 /**
- * Daily tasks: the sheet of who does what on a day, as the planner hands it out. It starts
- * from the last sheet kept (whoever was taken off stays off), the week's crew, each
- * operator's usual machine and the day's run order; every line can be changed by hand
- * (machines dragged between lines, jobs due soon dragged onto a line, temps added, anything
- * typed over) without touching the plan or the crew. Under it: jobs to keep on track and room
- * to write things in by pen. Beside it on screen: the jobs due soon.
+ * Who does what on a day, as the planner hands it out (`morning.ts`). Every line can be changed by
+ * hand without touching the plan or the crew.
  */
 
 const dailySearch = searchParams({
@@ -133,7 +129,6 @@ const longDate = new Intl.DateTimeFormat("en-CA", {
   year: "numeric",
   timeZone: "UTC",
 });
-/** "Friday, December 18, 2026". */
 const dayTitle = (day: string) => longDate.format(new Date(`${day}T00:00:00Z`));
 
 /** "Tomorrow", or the day's name when the plant is shut until then (or it is a Monday). */
@@ -144,7 +139,6 @@ const nextDayLabel = (next: string, today: string) => {
     : weekday.toLocaleDateString("en-CA", { weekday: "long", timeZone: "UTC" });
 };
 
-/** The page: room for the sheet to spread out, with the jobs due soon beside it. */
 const Shell = (
   props: Pick<ComponentProps<typeof PrintShell>, "title" | "actions" | "children">,
 ) => <PrintShell back={<BackToPlanning />} className="max-w-[100rem]" {...props} />;
@@ -167,7 +161,6 @@ function DailyTasksPage() {
   );
 }
 
-/** A button that is only an icon, quieter than the row it is on. */
 function IconButton(props: ComponentProps<typeof Button>) {
   return <Button variant="ghost" size="icon" {...props} />;
 }
@@ -225,7 +218,7 @@ function DailyTasksLoader({ day, title }: { readonly day: string; readonly title
   const kept = useAtomValue(dailyTasksQuery(day as IsoDate));
   const loads = [schedule, arrears, machines, crew, operators, usual, kept] as const;
   const loaded = AsyncResult.all(loads);
-  const failed = loads.some((load) => AsyncResult.isFailure(load));
+  const failed = loads.some((load) => load._tag === "Failure");
   if (failed || !AsyncResult.isSuccess(loaded)) {
     return (
       <Shell title={title} actions={<DayPicker day={day} />}>
@@ -267,7 +260,6 @@ type SaveState = "idle" | "saving" | "saved" | "failed";
 /** Nothing can be dragged on a sheet that may only be read. */
 const noSensors: ReturnType<typeof useSensors> = [];
 
-/** What is being dragged: a line's machine, or a job due soon. */
 type DragData = { readonly kind: "machine" } | { readonly kind: "job"; readonly job: UpcomingJob };
 
 /** Drop where the pointer is; by keyboard, the nearest line. */
@@ -279,16 +271,13 @@ const sheetCollisions: CollisionDetection = (args) => {
 /** A line's jobs cell drops as `jobs:<line id>`; its machine cell as the line id. */
 const lineOfDrop = (id: string) => id.replace(/^jobs:/, "");
 
-/** What the sheet's rows and the jobs beside it need of the sheet. */
 interface Sheet {
   readonly day: string;
   readonly machines: ReadonlyArray<Machine>;
   readonly orders: RunOrders;
   readonly people: People;
   readonly setPeople: (next: (people: People) => People) => void;
-  /** Puts a job due soon on a line. */
   readonly putJob: (lineId: string, job: UpcomingJob) => void;
-  /** A job due soon is being dragged: the jobs cells show where it can go. */
   readonly dragging: boolean;
 }
 
@@ -300,7 +289,6 @@ const useSheet = () => {
   return sheet;
 };
 
-/** What a line's own cells take. */
 interface LineCell {
   readonly line: SheetLine;
   readonly who: string;
@@ -521,7 +509,6 @@ function DailyTasksEditor({
             fileName={`daily-tasks-${day}`}
             disabled={sheet.people.length === 0}
             make={async () => {
-              // A sheet that is printed is kept, as it was printed.
               await keepPrinted();
               const { renderMorningPdf } = await import("@/components/pdf/report/render");
               return renderMorningPdf({ day, sheet, machines, orders });
@@ -744,7 +731,6 @@ function SectionTitle({
   children,
 }: {
   readonly id: string;
-  /** The gradient under the title, as Tailwind `from-… via-… to-…`. */
   readonly rule: string;
   readonly children: ReactNode;
 }) {
@@ -758,7 +744,6 @@ function SectionTitle({
   );
 }
 
-/** A machine stripe's colour, by the kind of work it does. */
 const tones = [
   "border-l-sky-500",
   "border-l-rose-500",
@@ -773,11 +758,9 @@ const tones = [
 const cellInput =
   "h-8 border-transparent bg-transparent px-1.5 shadow-none hover:border-input focus-visible:border-ring dark:bg-transparent print:hidden";
 
-/** The columns of a job on a line, header and rows alike: job, item, due, routing, qty, tick. */
 const jobGrid =
   "grid grid-cols-[3.25rem_minmax(3.5rem,1fr)_4rem_minmax(3.5rem,1.3fr)_3.25rem_1rem] items-baseline gap-x-1.5 max-md:not-print:grid-cols-[3.25rem_minmax(0,1fr)_4rem_3.25rem_1rem]";
 
-/** An input on screen, its text in print. */
 function SheetField({
   label,
   value,
@@ -790,7 +773,6 @@ function SheetField({
   readonly label: string;
   readonly value: string;
   readonly onChange: (value: string) => void;
-  /** What is on paper, when it is not what is typed. */
   readonly printed?: string;
   readonly printClassName?: string;
 } & Pick<ComponentProps<typeof Input>, "placeholder" | "className" | "list">) {
@@ -977,7 +959,6 @@ function MachineCell({ line, who, setLine }: LineCell) {
   );
 }
 
-/** A job's route, the line's own machine picked out: "JLP **GL1** STR". */
 function RouteText({ route, machine }: { readonly route: string; readonly machine: string }) {
   const steps = route.split(/\s+/).filter((s) => s !== "");
   if (steps.length === 0) return <span className="text-muted-foreground">—</span>;
@@ -1000,7 +981,6 @@ function RouteText({ route, machine }: { readonly route: string; readonly machin
   );
 }
 
-/** One job on a line: job, item, due (overdue in red), routing and qty, then a tick box. */
 function JobRow({
   job,
   machine,
@@ -1052,7 +1032,6 @@ function JobsCell({
   run,
 }: LineCell & { readonly run: ReadonlyArray<JobInfo> }) {
   const { machines, setPeople, dragging } = useSheet();
-  /** As the board knows it, upper case; empty with none. */
   const machine = machineCodeOf(line.machine, machines);
   const drop = useDroppable({ id: `jobs:${line.id}` });
   const added = line.jobs ?? [];
@@ -1113,13 +1092,9 @@ function JobsCell({
   );
 }
 
-/** How far ahead the jobs due soon look, in days from the sheet's day. */
 const AHEAD = [7, 14, 30];
 
-/**
- * The jobs due soon that are not on the day yet, soonest first, overdue ones in red: drag one
- * onto a line, or pick the line from its menu.
- */
+/** Drag one onto a line, or pick the line from its menu. */
 function DueSoon() {
   const { day, orders, people } = useSheet();
   const [ahead, setAhead] = useState(7);
@@ -1298,7 +1273,6 @@ function UpcomingCardBody({
   );
 }
 
-/** A titled list of free-text lines, then ruled blank lines to write on. */
 function ItemList({
   id,
   title,

@@ -27,7 +27,6 @@ const add = (a: Figures, b: Figures): Figures => {
   return sum;
 };
 
-/** The week's figures by machine and day: the board's machines and hours, and what was booked. */
 export function hoursByLine(
   board: Pick<Board, "days" | "rows">,
   booked: ReadonlyArray<PlanHoursDay>,
@@ -68,7 +67,6 @@ export function hoursByLine(
   };
 }
 
-/** What the week's plan asked of each machine each day, and the hours booked on it that day. */
 export function HoursBoard({ board }: { readonly board: Board }) {
   const { today } = useBoard();
   // The whole weeks shown: a Saturday the board leaves out may have been worked.

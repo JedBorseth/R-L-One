@@ -43,7 +43,6 @@ export const Route = createFileRoute("/_staff/bookings")({
   component: BookingsPage,
 });
 
-/** Why the machine stood and why sheets were scrapped, as the job's page says them. */
 const reasonsOf = (b: ProductionBooking) =>
   [
     b.downtimeReasonCode && `Down: ${b.downtimeReasonCode}`,
@@ -166,9 +165,7 @@ const machineJobColumns = (today: string): ReadonlyArray<Column<MachineJob>> => 
 ];
 
 /**
- * Bookings By Machine / Jobs By Machine: what is still to run on one machine, planned on or
- * before a day, arrears included, in plan order. Print opens the list as a sheet and Export
- * CSV saves it (OrderlineBOX's `Print`).
+ * OrderlineBOX's Bookings By Machine: planned on or before a day, arrears included, in plan order.
  */
 function MachineJobs({
   machineCode,

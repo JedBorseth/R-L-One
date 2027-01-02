@@ -13,15 +13,13 @@ import { day, searchParams, string } from "@/lib/search-params";
 import { machineJobsQuery, machinesAtom } from "@/rpc/production";
 
 /**
- * One machine's outstanding jobs on paper (OrderlineBOX PCKt036, Jobs By Machine, `Print`):
- * every step planned on or before a day and not yet done, however far back, in plan order.
- * The work-to list (`/planning/work-to`) is one day only and leaves the overdue steps out.
+ * OrderlineBOX PCKt036, Jobs By Machine, `Print`: every step planned on or before a day and not yet
+ * done, however far back, in plan order.
  */
 
 const printSearch = searchParams({
-  /** The machine's code. */
   machine: string,
-  /** Steps planned on or before this day; omitted, today. */
+  /** Omitted, today. */
   through: day,
 });
 
@@ -63,7 +61,6 @@ function MachineJobsPrintPage() {
   );
 }
 
-/** The list as a PDF (landscape, headers on every page), with Download PDF and Print. */
 function MachineJobsDocument({
   machine,
   through,

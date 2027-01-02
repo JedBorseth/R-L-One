@@ -34,11 +34,8 @@ export function StepTable<T extends PlanItem | ScheduledOperation>({
   readonly tickAll: string;
   readonly steps: ReadonlyArray<T>;
   readonly seen: ReturnType<typeof useSeenSteps>;
-  /** The ones ticked. */
   readonly picked: ReadonlyArray<T>;
-  /** The ones that can be. */
   readonly pickable?: ReadonlyArray<T>;
-  /** Left out for overdue steps, which stay on their machine and say what they do instead. */
   readonly goesTo?: (step: T) => ReactNode;
 }) {
   return (

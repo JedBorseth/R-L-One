@@ -72,16 +72,14 @@ const HEADINGS = [
 ];
 
 /**
- * Batch production bookings (OrderlineBOX PCKt033): many bookings on one screen, any job and
- * machine. Lines are added from a machine's outstanding jobs or by job number; each line that
- * has a quantity or hours is booked on its own with every rule a single booking has, so a
- * refused line stays on the screen with the reason and the rest are booked.
+ * Batch production bookings (OrderlineBOX PCKt033). Each line with a quantity or hours is booked on
+ * its own with every rule a single booking has: a refused one stays on the screen with the reason
+ * and the rest are booked.
  */
 export const Route = createFileRoute("/_staff/bookings_/batch")({
   component: BatchBookingsPage,
 });
 
-/** What a line says of its operation, from a machine's list or the job's own page. */
 const stepOf = (
   job: Pick<MachineJob, "woNo" | "partNo" | "customerName" | "raisedOn">,
   op: Pick<MachineJob, "seq" | "machineCode" | "plannedQty" | "bookedQty">,
@@ -105,20 +103,15 @@ interface Step extends ReturnType<typeof stepOf> {
   readonly warning: BookingWarning | null;
 }
 
-/** One line of the batch: an operation and what to book on it. Numbers are as typed. */
-interface Line extends Step {
+type Typed = "good" | "scrap" | "setup" | "run" | "down";
+
+interface Line extends Step, Readonly<Record<Typed, string>> {
   /** One per line: booking it again after a dropped connection returns the first booking. */
   readonly idempotencyKey: string;
-  readonly good: string;
-  readonly scrap: string;
-  readonly setup: string;
-  readonly run: string;
-  readonly down: string;
   /** Empty: the batch's operator. */
   readonly operatorCode: string;
   /** Null until the box is set by hand: it follows the line's good quantity. */
   readonly complete: ChosenComplete;
-  /** Why the server refused it last time. */
   readonly error: string | null;
 }
 
@@ -157,7 +150,6 @@ const onEnter = (run: () => unknown) => (e: KeyboardEvent) => {
   if (!e.repeat) run();
 };
 
-/** A box of the first panel, with its name above. */
 function Box({
   label,
   boxClass,
@@ -203,7 +195,6 @@ function BatchBookingsPage() {
   const longForm = useLongForm<HTMLDivElement>(busy);
   const canBook = canCall("bookProductionBatch");
 
-  /** Adds lines for operations not already in the batch. */
   const addLines = (next: ReadonlyArray<Step>) => {
     const have = new Set(latest.current.map((l) => l.operationId));
     const fresh = next.filter((l) => !have.has(l.operationId));
@@ -320,7 +311,6 @@ function BatchBookingsPage() {
     if (!done) return;
     const results = done.value;
     const byOperation = new Map(results.map((r) => [filled[r.index]!.operationId, r] as const));
-    // Booked lines leave the batch; refused ones stay with the reason.
     setLines((rows) =>
       rows.flatMap((l) => {
         const result = byOperation.get(l.operationId);
@@ -516,7 +506,7 @@ function BatchBookingsPage() {
               const doubt = badNumber(l)
                 ? null
                 : countDoubt({ ...l, goodQty: good, scrapQty: numberOf(l.scrap) ?? 0 });
-              const cell = (field: "good" | "scrap" | "setup" | "run" | "down", what: string) => (
+              const cell = (field: Typed, what: string) => (
                 <TableCell>
                   <Input
                     aria-label={`${what}, ${name}`}
