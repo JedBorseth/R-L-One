@@ -1,18 +1,19 @@
 import { ClientOnly, createFileRoute } from "@tanstack/react-router";
 import { BackToInvoices, InvoicesPrint } from "@/components/invoices/invoice-print";
+import { ticked } from "@/components/invoices/print-search";
 import { CustomerCopyOnly } from "@/components/print/customer-copy";
 import { DocumentSkeleton, PrintNotice, PrintShell } from "@/components/print/print-page";
 import { recordNo } from "@/lib/record-no";
 import { onlyParams } from "@/lib/search-params";
 
-/** One invoice or credit note, ready to print, outside the invoice page's layout. */
-/** `?copy=1` marks it "Copy", for a reprint; `?signedBol=1` puts the signed BOL after it. */
+/**
+ * One invoice or credit note, ready to print, outside the invoice page's layout.
+ * `?copy=1` marks it "Copy", for a reprint; `?signedBol=1` puts the signed BOL after it.
+ */
 interface InvoicePrintSearch {
   readonly copy?: boolean;
   readonly signedBol?: boolean;
 }
-
-const ticked = (value: unknown) => value === true || value === "1" || value === 1;
 
 export const Route = createFileRoute("/_staff/invoices/$invoiceNo_/print")({
   validateSearch: onlyParams(

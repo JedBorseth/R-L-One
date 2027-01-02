@@ -57,76 +57,59 @@ export function BackToInvoices({ invoiceNo }: { readonly invoiceNo: number | nul
   );
 }
 
-/** The toolbar switch that marks every page "Copy". */
-export function CopyToggle({
-  copy,
-  onCopyChange,
-  disabled = false,
-}: {
-  readonly copy: boolean;
-  readonly onCopyChange: (copy: boolean) => void;
-  /** Until the documents have loaded: the PDF is made only then. */
-  readonly disabled?: boolean;
-}) {
-  return (
-    <div className="flex items-center gap-2">
-      <Checkbox
-        id="print-copy"
-        checked={copy}
-        disabled={disabled}
-        onCheckedChange={(checked) => onCopyChange(checked === true)}
-      />
-      <Label htmlFor="print-copy" className="text-sm font-normal">
-        Mark as copy
-      </Label>
-    </div>
-  );
-}
-
-/** The toolbar switch that puts each shipment's signed BOL after its invoice, in one PDF. */
-function SignedBolToggle({
-  several,
+/** A switch in the toolbar; locked until the documents have loaded, as the PDF is made only then. */
+const Toggle = ({
+  id,
+  label,
   on,
   onChange,
   disabled,
 }: {
-  readonly several: boolean;
+  readonly id: string;
+  readonly label: string;
   readonly on: boolean;
   readonly onChange: (on: boolean) => void;
   readonly disabled: boolean;
-}) {
-  return (
-    <div className="flex items-center gap-2">
-      <Checkbox
-        id="print-signed-bol"
-        checked={on}
-        disabled={disabled}
-        onCheckedChange={(checked) => onChange(checked === true)}
-      />
-      <Label htmlFor="print-signed-bol" className="text-sm font-normal">
-        {several ? "With signed BOLs" : "With signed BOL"}
-      </Label>
-    </div>
-  );
+}) => (
+  <div className="flex items-center gap-2">
+    <Checkbox
+      id={id}
+      checked={on}
+      disabled={disabled}
+      onCheckedChange={(checked) => onChange(checked === true)}
+    />
+    <Label htmlFor={id} className="text-sm font-normal">
+      {label}
+    </Label>
+  </div>
+);
+
+const Missing = ({ children }: { readonly children: ReactNode }) => (
+  <p role="alert" className="text-critical-ink text-sm">
+    {children}
+  </p>
+);
+
+export interface PrintMarks {
+  readonly copy: boolean;
+  readonly onCopyChange: (copy: boolean) => void;
+  /** Each invoice's signed BOL after it, when its shipment has one. */
+  readonly signedBol: boolean;
+  readonly onSignedBolChange: (signedBol: boolean) => void;
 }
 
 export function InvoicesPrint({
   invoiceNos,
-  copy = false,
+  copy,
   onCopyChange,
-  signedBol = false,
+  signedBol,
   onSignedBolChange,
   title: titleOverride,
   before,
   instead,
-}: {
+}: PrintMarks & {
   /** Null while they are still being looked up. */
   readonly invoiceNos: ReadonlyArray<number> | null;
-  readonly copy?: boolean;
-  readonly onCopyChange?: (copy: boolean) => void;
-  /** Each invoice's signed BOL after it, when its shipment has one. */
-  readonly signedBol?: boolean;
-  readonly onSignedBolChange?: (signedBol: boolean) => void;
   readonly title?: string;
   /** Shown above the documents on screen (the range form). */
   readonly before?: ReactNode;
@@ -218,46 +201,46 @@ export function InvoicesPrint({
       instead={notice}
       actions={
         <>
-          {onSignedBolChange && bolNos.length > 0 && (
-            <SignedBolToggle
-              several={single === null}
+          {bolNos.length > 0 && (
+            <Toggle
+              id="print-signed-bol"
+              label={single === null ? "With signed BOLs" : "With signed BOL"}
               on={signedBol}
               onChange={onSignedBolChange}
               disabled={input === null}
             />
           )}
-          {onCopyChange && (
-            <CopyToggle copy={copy} onCopyChange={onCopyChange} disabled={input === null} />
-          )}
+          <Toggle
+            id="print-copy"
+            label="Mark as copy"
+            on={copy}
+            onChange={onCopyChange}
+            disabled={input === null}
+          />
         </>
       }
     >
       {before}
       {proofsFailed && (
-        <p role="alert" className="text-critical-ink text-sm">
+        <Missing>
           The signed BOLs couldn't be loaded, so none are here. Reload the page to try again.
-        </p>
+        </Missing>
       )}
       {without.length > 0 &&
         (single !== null ? (
-          <p role="alert" className="text-critical-ink text-sm">
+          <Missing>
             There is no signed BOL to send with it, so this is the invoice alone. A delivery from an
             older driver's phone has only our own receipt, with the photo: upload the signed BOL on
             the BOL's page to print it here.
-          </p>
+          </Missing>
         ) : (
-          <p role="alert" className="text-critical-ink text-sm">
+          <Missing>
             No signed BOL to send with {without.length === 1 ? "invoice" : "invoices"}{" "}
             {without.map((i) => i.invoiceNo).join(", ")}: upload it on the BOL's page to print it
             here.
-          </p>
+          </Missing>
         ))}
-      {pdf.status === "ready" &&
-        pdf.leftOut?.map((text) => (
-          <p key={text} role="alert" className="text-critical-ink text-sm">
-            {text}
-          </p>
-        ))}
+      {pdf.status === "ready" && pdf.leftOut?.map((text) => <Missing key={text}>{text}</Missing>)}
       {drafts > 0 && (
         <p className="text-muted-foreground text-sm">
           {drafts === 1 && single !== null
