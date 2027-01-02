@@ -2,10 +2,9 @@ import { dateTime } from "@/lib/format";
 import { cn } from "@/lib/utils";
 
 /**
- * Who did something and when, in a table's cell: "Dana · 12/11/26 2:05 p.m.". Where there is no
- * room the name is cut short, and it is the last thing to go before a column does (`data-aside`);
- * the date never is. `lines` puts them under one another, in a cell of more than one line
- * (`manyLines`), where the time may go under the date.
+ * "Dana · 12/11/26 2:05 p.m." in a cell. Without room the name is cut short, and is the last thing
+ * to go before a column does (`data-aside`); the date never is. `lines` puts them under one another
+ * (`manyLines`).
  */
 export function ByAt({
   name,

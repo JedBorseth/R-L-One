@@ -29,8 +29,8 @@ const isStopped = (button: Element | null) =>
 const FILE = 'input[type="file"]';
 
 /**
- * Scrolls a refusal into sight with the button that saves: in a form whose buttons scroll with it,
- * the refusal pushes them down past what shows. A button too far off to show with it stays put.
+ * Into sight with the button that saves, which the refusal may push past what shows. One too far
+ * off stays put.
  */
 const showWithButtons = (note: HTMLElement) => {
   const place = note.closest('[role="dialog"], [role="alertdialog"]') ?? areaOf(note);
@@ -85,11 +85,10 @@ export const watchEdits = (area: Element, onEdit: () => void, onSave: () => void
 };
 
 /**
- * Why a form could not be saved, shown by its buttons. Every form shows its refusals with this:
- * one goes as soon as the form is edited, since it is about what was there before, and comes back
- * if the next save is refused too. Each time it scrolls itself and the buttons into view: on a long
- * form it can be past what shows, and the save would seem to do nothing. A save somebody went back
- * from, to change a number, was not refused: only other news in the message is said.
+ * Why a form could not be saved, by its buttons. It goes as soon as the form is edited, comes back
+ * if the next save is refused too, and scrolls itself and the buttons into view each time: on a
+ * long form the save would seem to do nothing. A save somebody went back from was not refused: only
+ * other news in the message is said.
  */
 export function Refusal({
   message,

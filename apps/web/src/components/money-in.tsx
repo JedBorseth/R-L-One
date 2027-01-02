@@ -2,14 +2,13 @@ import type { ReactNode } from "react";
 import { formatMoneyIn } from "@/lib/format";
 
 /**
- * `formatMoneyIn` for a table's cell: the same words on one line, with the Canadian figure the last
- * thing to go when the table is too wide for the screen (`data-aside`, `data-table/fit.ts`). It is
- * in the cell's tooltip then.
+ * `formatMoneyIn` for a table's cell: the Canadian figure is the last thing to go when there is no
+ * room (`data-aside`, `data-table/fit.ts`).
  */
 export const moneyIn = (...given: Parameters<typeof formatMoneyIn>): ReactNode =>
   moneyAside(formatMoneyIn(...given));
 
-/** Money already in words ("$1,234.50 USD ($1,703.61 CAD)", with "ea" after it or not), for a table's cell: see `moneyIn`. */
+/** `moneyIn` of money already in words. */
 export const moneyAside = (words: string): ReactNode => {
   const [, amount, inCad, unit] = /^(.*?) (\([^()]*\))( \S+)?$/.exec(words) ?? [];
   if (inCad === undefined) return words;

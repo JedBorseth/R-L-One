@@ -5,7 +5,7 @@ import { cn } from "@/lib/utils";
 /** A dialog, a sheet or a popover. */
 const OVER_PAGE = '[role="dialog"], [role="alertdialog"]';
 
-/** Whether `box` is behind something the page scrolls under, such as its header or a table's. */
+/** Behind something the page scrolls under, such as a header. */
 const isUnderStuck = (box: Element, rect: DOMRect): boolean => {
   const over = document.elementFromPoint(rect.left + rect.width / 2, rect.top + rect.height / 2);
   for (let at = over; at !== null && !at.contains(box); at = at.parentElement) {
@@ -15,11 +15,9 @@ const isUnderStuck = (box: Element, rect: DOMRect): boolean => {
 };
 
 /**
- * Why a number box refused what is in it, under the box. It floats, so it reads the same in a
- * table cell, a form or a row of boxes and moves nothing, and it takes no clicks. It shows only
- * while the box does: not for one in a tab that is not open, or scrolled out of view. It lies just
- * over what its box is in, so a dialog opened later covers it: the page's own is under every
- * dialog, and a dialog's comes right after that dialog on the page, before the next one.
+ * Why a box refused what is in it. It floats, so it moves nothing and takes no clicks, and shows
+ * only while the box does. It lies just over what its box is in, so a dialog opened later covers
+ * it.
  */
 export function NumberProblem({
   id,
@@ -49,7 +47,6 @@ export function NumberProblem({
   useLayoutEffect(() => {
     const node = box.current;
     if (node === null) return;
-    /** Whether most of it is inside the window and whatever it scrolls in. */
     let inView = true;
     const place = () => {
       const rect = node.getBoundingClientRect();
@@ -64,7 +61,7 @@ export function NumberProblem({
       );
     };
     place();
-    // Also tells when the box is hidden or shown again without a scroll, as a tab does.
+    // Also tells when a tab hides the box or shows it again.
     const view = new IntersectionObserver(
       (entries) => {
         inView = (entries.at(-1)?.intersectionRatio ?? 0) >= 0.5;

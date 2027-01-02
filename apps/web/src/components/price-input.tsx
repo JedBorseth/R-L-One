@@ -7,10 +7,10 @@ import { convertedPrice, currencySign, type PriceTwin, twinRateText } from "@/li
 import { cn } from "@/lib/utils";
 
 /**
- * A price box. With a `twin`, it is two linked boxes, one for each currency: typing in either
- * fills in the other at the rate, and only the first box's currency is kept. Leaving the second
- * shows what the kept price really comes to, so a rounded cent is seen. The second box types into
- * the first, so whatever the screen does with a typed price happens for both.
+ * A price box. With a `twin`, two: typing in either fills in the other at the rate, and only the
+ * first's currency is kept. Leaving the second shows what the kept price really comes to, so a
+ * rounded cent is seen. It types into the first, so whatever the screen does with a price happens
+ * for both.
  */
 export function PriceInput({
   twin,
@@ -21,17 +21,15 @@ export function PriceInput({
   ...props
 }: Omit<ComponentProps<typeof Input>, "ref" | "defaultValue"> & {
   readonly twin: PriceTwin | null;
-  /** The decimals the price is kept to. */
   readonly decimals?: number | undefined;
-  /** The decimals the second box always shows; left out, as many as cents need. */
+  /** Decimals the second box always shows; left out, as many as cents need. */
   readonly least?: number | undefined;
-  /** `data-cell` of the second box, for a table that moves between its boxes by it. */
+  /** The second box's `data-cell`, for a table that moves between boxes by it. */
   readonly twinCell?: string | undefined;
 }) {
   const own = useRef<HTMLInputElement>(null);
-  /** What is being typed in the second box; null when it is not being typed in. */
+  /** Null when the second box is not being typed in. */
   const [draft, setDraft] = useState<string | null>(null);
-  /** The second box is typing into the first, not somebody. */
   const crossing = useRef(false);
   if (twin === null) return <Input className={className} {...props} />;
 
@@ -39,7 +37,7 @@ export function PriceInput({
     own.current?.dispatchEvent(new FocusEvent(type, { bubbles: true }));
   const label = props["aria-label"];
   const other = currencySign(twin.other);
-  // A Canadian price beside a US one is worked out from it: 3 decimals say enough.
+  // Worked out from a US one: 3 decimals say enough.
   const beside = twin.other === HOME_CURRENCY ? Math.min(decimals, CAD_DECIMALS) : decimals;
   return (
     <span className="flex min-w-0 flex-wrap gap-1.5">
@@ -49,7 +47,7 @@ export function PriceInput({
           ref={own}
           className={cn(className, "min-w-30 pr-1.5 pl-8")}
           onChange={(e) => {
-            // Typed here: a price the second box could not read no longer stands.
+            // What the second box could not read no longer stands.
             if (!crossing.current) setDraft(null);
             props.onChange?.(e);
           }}
@@ -77,7 +75,7 @@ export function PriceInput({
             const text = e.target.value;
             setDraft(text);
             if (own.current === null) return;
-            // What is not a number goes across as typed, for the screen to refuse as it does.
+            // As typed when no number, for the screen to refuse.
             crossing.current = true;
             typeInto(
               own.current,
@@ -90,7 +88,7 @@ export function PriceInput({
             tell("focusout");
           }}
           onKeyDown={(e) => {
-            // A box that goes back to its saved price on Escape does so for both.
+            // Escape can put a box back to its saved price: both, then.
             if (e.key === "Escape") setDraft(null);
             props.onKeyDown?.(e);
           }}

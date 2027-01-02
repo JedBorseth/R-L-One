@@ -22,9 +22,7 @@ export function ReasonDialog({
   readonly description: ReactNode;
   readonly label: string;
   readonly placeholder?: string;
-  /** What to say when the reason is left blank. */
   readonly missing: string;
-  /** The button that saves. */
   readonly action: string;
   readonly maxLength?: number;
   readonly open: boolean;

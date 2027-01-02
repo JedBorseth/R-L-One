@@ -7,14 +7,12 @@ import { useAccess } from "@/lib/access";
 
 interface AccountFilterProps {
   readonly label?: string;
-  /** The account code the list is narrowed to. */
   readonly value: string | undefined;
   readonly onChange: (code: string | undefined) => void;
 }
 
 /**
- * One account's rows: picked by name (`children`) where the list of them may be read (`list`),
- * typed as an account code otherwise (the shop floor).
+ * Picked by name (`children`) where `list` may be read, typed as a code otherwise (the shop floor).
  */
 function AccountFilter({
   label,
@@ -64,7 +62,7 @@ export const SupplierFilter = ({
   noneLabel = "All suppliers",
   ...filter
 }: AccountFilterProps & {
-  /** The empty choice, for a page that shows nothing until a supplier is chosen. */
+  /** For a page that shows nothing until one is chosen. */
   readonly noneLabel?: string;
 }) => (
   <AccountFilter label={label} list="listSuppliers" {...filter}>
@@ -72,16 +70,13 @@ export const SupplierFilter = ({
   </AccountFilter>
 );
 
-/** A report's customers, first to last by account code, as kept in the page's search params. */
+/** First to last by account code. */
 interface CustomerRange {
   readonly customerFrom?: string | undefined;
   readonly customerTo?: string | undefined;
 }
 
-/**
- * "Customer from" and "Customer to". Choosing the first fills the last while that is empty, so
- * one choice shows one customer.
- */
+/** Choosing the first fills an empty last, so one choice shows one customer. */
 export function CustomerRangeFilter({
   value,
   onChange,

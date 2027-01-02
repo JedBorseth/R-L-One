@@ -11,25 +11,18 @@ import type { DataTableInstance } from "./data-table";
 type Columns<Row> = ReadonlyArray<CsvColumn<Row>>;
 
 interface ExportProps<Row> {
-  /**
-   * The columns, or what gives them for the rows saved: as many prices as any has, or a list's
-   * columns from `components/exports`, loaded when somebody asks for the file.
-   */
+  /** The columns, or what gives them for the rows saved, loaded when somebody asks for the file. */
   readonly columns:
     | Columns<Row>
     | ((rows: ReadonlyArray<Row>) => Columns<Row> | Promise<Columns<Row>>);
-  /** The file's name without date or extension: "customers" saves customers-2026-12-15.csv. */
+  /** Without date or extension. */
   readonly filename: string;
-  /** Every row that matches, for a list the server pages: see `ExportCsvButton`. */
   readonly fetchAll?: FetchAll<Row> | undefined;
 }
 
 /**
- * Export CSV for a list that is not a `useDataTable`: saves `rows`, or what `fetchAll` brings.
- * A plain `DataTable` puts it above itself when given `exportAs`.
- *
- * A list long enough to take more than one request says how many rows it has so far while it
- * fetches, so a slow export is seen to be working.
+ * Export CSV for a list that is not a `useDataTable`, of `rows` or what `fetchAll` brings. One that
+ * takes more than one request says how far it is, so it is seen to be working.
  */
 export function ExportRowsButton<Row>({
   rows,
@@ -39,7 +32,7 @@ export function ExportRowsButton<Row>({
   loading = false,
 }: ExportProps<Row> & {
   readonly rows: ReadonlyArray<Row>;
-  /** Later rows are still on their way, and `rows` is not the whole list yet. */
+  /** `rows` is not the whole list yet. */
   readonly loading?: boolean;
 }) {
   const [busy, setBusy] = useState(false);
@@ -72,13 +65,9 @@ export function ExportRowsButton<Row>({
 }
 
 /**
- * Downloads a list as a CSV file Excel opens: the rows the table shows after its search,
- * filters and sort, on every page, with every column in `columns` (hidden ones included).
- * The rows are the ones the server sends, blanked as the user may see them, so an export
- * never shows more than the screen does. Put it in the list's `DataTableToolbar`.
- *
- * A list the server pages (`useInfiniteList`) passes its `fetchAll`, so the file holds every
- * row that matches, not only the pages scrolled to.
+ * Saves the rows a table shows after its search, filters and sort, with every column in `columns`;
+ * of a list the server pages, `fetchAll` brings them all. The server blanks what the user may not
+ * see, so an export never shows more than the screen.
  */
 export function ExportCsvButton<TData extends RowData>({
   table,

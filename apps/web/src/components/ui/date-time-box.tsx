@@ -7,9 +7,8 @@ const join = ({ day, time }: { readonly day: string; readonly time: string }) =>
   day === "" || time === "" ? "" : `${day}T${time}`;
 
 /**
- * A moment: `<Input type="datetime-local">`, as a date box and a time box, because the date in the
- * browser's own one misreads what is typed as its date box does (`date-box.tsx`). The label is the
- * date's. The screen hears "2027-01-15T14:05", or "" while either half is empty.
+ * `<Input type="datetime-local">`: a date box (`date-box.tsx` says why) and a time box. The label
+ * is the date's. The screen hears "2027-01-15T14:05", or "" while either half is empty.
  */
 export function DateTimeBox({
   value,

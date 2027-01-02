@@ -1,11 +1,10 @@
 import type { ReactNode } from "react";
 
-/** A Customer filter's value as the server's code, or "" when it is empty. */
 export const typedCustomerCode = (text: string | undefined) => (text ?? "").trim().toUpperCase();
 
 /**
- * A list filtered by a customer code from the address or the code box. Text that can't be a code (a name, a dash) is not
- * asked for: the server would refuse it, and the list would say something broke.
+ * Text that can't be a code is not asked for: the server would refuse it, and the list say
+ * something broke.
  */
 export function CustomerCodeQuery({
   customer,

@@ -13,14 +13,12 @@ import { Field, FieldDescription, FieldError, FieldLabel } from "@/components/ui
 import { Input } from "@/components/ui/input";
 import { afterPress } from "@/lib/after-press";
 
-/** What `regionCheck` reads of the form its field is in. */
 interface RegionFieldApi {
   readonly form: { readonly getFieldValue: (name: never) => unknown };
 }
 
 /**
- * The province field's own check, against the form's country field (or none, where the address
- * has no country to pick). Put it on the field beside `RegionField`.
+ * The province field's check, against the form's country field (null where the address has none).
  */
 export const regionCheck = (countryField: string | null) => {
   const check = ({
@@ -38,30 +36,29 @@ export const regionCheck = (countryField: string | null) => {
 };
 
 /**
- * An address's province or state: type its name or its two letters, or pick it from the list.
- * It is kept as the two letters, and says in full which one it took, because "AL" typed for
- * Alberta is Alabama. In Canada and the US the country follows it (`onCountry`).
+ * A province or state, typed by name or letters or picked. Kept as two letters, it says in full
+ * which it took: "AL" typed for Alberta is Alabama. In Canada and the US the country follows it.
  */
 export function RegionField({
   country = "",
   onCountry,
   postcode = "",
 }: {
-  /** The address's country as it stands; "" where the address has no country field. */
+  /** "" where the address has no country field. */
   readonly country?: string;
   readonly onCountry?: (country: string) => void;
-  /** The address's postcode, to doubt a state picked for a Canadian one. */
+  /** To doubt a state picked for a Canadian postcode. */
   readonly postcode?: string;
 }) {
   const field = useFieldContext<string>();
   const listId = useId();
   const [typing, setTyping] = useState(false);
-  /** The country before this typing moved it: "Alberta" starts with Alabama's two letters. */
+  /** The country before this typing moved it: "Alberta" starts as Alabama. */
   const before = useRef<string | null>(null);
   const text = field.state.value ?? "";
   const known = knowsRegionsOf(country);
   const problem = regionProblem(text, country);
-  // Half a name is not a mistake until the person has moved on, unless nothing starts with it.
+  // Half a name is no mistake until the box is left, unless nothing starts with it.
   const start = text.trim().toLowerCase();
   const starts = regionChoices.some(({ name, code }) =>
     [name, code].some((known) => known.toLowerCase().startsWith(start)),

@@ -60,7 +60,7 @@ import {
   type TableSearch,
 } from "./url-state";
 
-// cmdk loads when a faceted filter is first pointed at or opened, not with every table.
+// cmdk loads when a faceted filter is pointed at or opened, not with every table.
 const FacetedFilterMenu = preloadable(
   () => import("./faceted-filter-menu").then((m) => m.default),
   () => (
@@ -86,45 +86,32 @@ type DataTableColumns<TData extends RowData> = ReadonlyArray<
 
 const emptyRows: never[] = [];
 
-/** What the search box holds, ready to look for. */
 interface TextSearch {
   readonly asTyped: (text: string) => boolean;
   readonly anyOrder: (text: string) => boolean;
 }
 
-/** Rows a list shows at a time when the user has no "Rows to load at a time" preference. */
 const DEFAULT_ROWS = 50;
 
 /**
- * How many rows a list held in the browser shows at first, and adds each time the user nears
- * its end: their "Rows to load at a time" (Setup › Users and roles, OrderlineBOX "Max Search
- * Results").
+ * Rows a list held in the browser shows at first, and adds near its end: the user's own setting.
  */
 export const useRowsAtATime = (): number =>
   AsyncResult.getOrElse(useAtomValue(myPreferencesAtom), () => undefined)?.listPageSize ??
   DEFAULT_ROWS;
 
-/**
- * How many rows each list last showed, by its address, search, filters and sort: kept while
- * the app is open, so Back returns to as long a list as was left, scrolled where it was.
- */
+/** How many rows each list last showed, so Back returns to one as long, scrolled where it was. */
 const rowsShown = new Map<string, number>();
 
-/** A column definition's id, as TanStack Table works it out. */
 const columnId = (column: object): string => {
   const def = column as { readonly id?: string; readonly accessorKey?: string };
   return def.id ?? def.accessorKey ?? "";
 };
 
 /**
- * A client-side table over already-loaded rows. Pass module-scope `columns` and a stable
- * `data` array (the AtomRpc result is stable between renders). It shows its first rows;
- * `DataTableScrollRows` under it shows more as the user scrolls. `pageSize` sets how many it
- * starts with, for a table that is not a screen's list.
- *
- * With `urlState`, the search box, faceted filters and sort live in the route's search params
- * (see `url-state.ts`; the route declares them with `tableSearch`), so they survive opening a
- * record and pressing Back. Keep it to one such table per page.
+ * A table over rows already loaded, with module-scope `columns` and a stable `data`. It shows its
+ * first rows, and `DataTableScrollRows` under it more. With `urlState` the search, filters and sort
+ * live in the URL (`url-state.ts`), so Back brings them back: one such table a page.
  */
 export function useDataTable<TData extends RowData>({
   data,
@@ -142,17 +129,12 @@ export function useDataTable<TData extends RowData>({
   readonly initialState?: Partial<TableState<DataTableFeatures>>;
   readonly getRowId?: (row: TData) => string;
   readonly urlState?: boolean;
-  /**
-   * All a row can be found by. The search box then also finds a row that has the words typed in
-   * any order, wherever in this text each is; without it, they must stand as typed in one column.
-   */
+  /** All a row can be found by, its words in any order; without it, as typed in one column. */
   readonly searchText?: (row: TData) => string;
   /**
-   * The server searches, filters and sorts the list and sends it a page at a time
-   * (`useInfiniteList`): the table shows every row loaded, in the order they came, and its
-   * search box, faceted filters and sort only say what to ask for (`useServerListQuery`).
-   * `sorts` names the columns the server can sort by. The others are sorted here, once `list` has
-   * loaded every row; without it they can't be.
+   * The server searches, filters and sorts the list (`useInfiniteList`); the table only says what
+   * to ask for (`useServerListQuery`). `sorts` names the columns it can sort by: the others are
+   * sorted here, once `list` has loaded every row.
    */
   readonly server?: {
     readonly sorts: ReadonlyArray<string>;
@@ -168,7 +150,6 @@ export function useDataTable<TData extends RowData>({
         ...column,
         ...(everySort || server?.sorts.includes(columnId(column)) ? {} : { enableSorting: false }),
       })),
-    // eslint-disable-next-line react-hooks/exhaustive-deps
     [allColumns, sortKey, everySort],
   );
   const rows = (data ?? emptyRows) as Array<TData>;
@@ -181,8 +162,7 @@ export function useDataTable<TData extends RowData>({
       f: encodeFilters(initialState?.columnFilters ?? []),
       sort: encodeSorting(initialState?.sorting ?? []),
     }),
-    // Initial state is read once by the table; later changes are deliberately ignored.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
+    // Read once by the table; later changes are deliberately ignored.
     [],
   );
   const pathname = useRouterState({ select: (s) => s.location.pathname });
@@ -196,7 +176,6 @@ export function useDataTable<TData extends RowData>({
         pageSize: (urlState ? rowsShown.get(shownKey(search)) : undefined) ?? firstRows,
       },
     }),
-    // eslint-disable-next-line react-hooks/exhaustive-deps
     [],
   );
   const byWords = useMemo(() => {
@@ -234,8 +213,8 @@ export function useDataTable<TData extends RowData>({
   }, [wantsAll, list?.hasMore, loadAll]);
   if (list) wholeLists.set(table.store, list.whole);
   useUrlSync(table, urlState, search, defaults);
-  // Another search, filter or sort starts again from the first rows. So does the preference
-  // when it arrives after the table first rendered.
+  // Another search, filter or sort starts from the first rows, as does a preference that arrives
+  // late.
   const listed = stateKey(tableSearchOf(table, defaults));
   const started = useRef(`${listed} ${firstRows}`);
   useEffect(() => {
@@ -243,17 +222,14 @@ export function useDataTable<TData extends RowData>({
     if (start === started.current) return;
     started.current = start;
     table.setPageSize(firstRows);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [listed, firstRows]);
   const shown = table.state.pagination.pageSize;
   useEffect(() => {
     if (urlState) rowsShown.set(`${pathname} ${listed}`, shown);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [urlState, listed, shown]);
   return table;
 }
 
-/** The table state a URL asks for, over the list's own initial state. */
 const fromSearch = (
   search: TableSearch,
   initialState: Partial<TableState<DataTableFeatures>> | undefined,
@@ -264,7 +240,6 @@ const fromSearch = (
   sorting: search.sort !== undefined ? decodeSorting(search.sort) : (initialState?.sorting ?? []),
 });
 
-/** The filters and sort a list starts with. */
 type Defaults = Readonly<Record<"f" | "sort", string>>;
 
 /** A state as the URL holds it: less what the list starts with. */
@@ -288,17 +263,15 @@ const tableSearchOf = <TData extends RowData>(
   );
 
 /**
- * A URL write still waiting for the user to stop typing. Leaving the search box writes it at
- * once, so clicking a row straight after typing keeps the search for Back. Kept under the
- * table's store: `useTable` hands out a new table each time the page renders, as it does when
- * rows arrive between the typing and the click.
+ * A URL write still waiting for the typing to stop. Leaving the search box writes it at once, so
+ * clicking a row straight after typing keeps the search for Back. Kept under the table's store:
+ * `useTable` hands out a new table each render.
  */
 const pendingWrites = new WeakMap<object, () => void>();
 
 /** The server-paged lists that have every row on screen: their tables draw them as they scroll. */
 const wholeLists = new WeakMap<object, boolean>();
 
-/** One string per state, so two can be compared. */
 const stateKey = (s: TableSearch) => JSON.stringify([s.q, s.f, s.sort]);
 
 function useUrlSync<TData extends RowData>(
@@ -312,7 +285,6 @@ function useUrlSync<TData extends RowData>(
   const fromUrl = lessDefaults(search, defaults);
   const tableKey = stateKey(current);
   const urlKey = stateKey(fromUrl);
-  // What the URL and the table last agreed on.
   const synced = useRef(urlKey);
 
   // The URL changed under the table (a link to the bare list, Back within the page): follow it.
@@ -323,18 +295,16 @@ function useUrlSync<TData extends RowData>(
     table.setGlobalFilter(fromUrl.q ?? "");
     table.setColumnFilters(decodeFilters(fromUrl.f ?? defaults.f));
     table.setSorting(decodeSorting(fromUrl.sort ?? defaults.sort));
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [enabled, urlKey]);
 
-  // The user changed the table: write the URL (replacing the entry, so Back still leaves the
-  // list). Typing waits for a pause.
+  // The user changed the table: write the URL, replacing the entry, so Back still leaves the list.
   useEffect(() => {
     if (!enabled || tableKey === synced.current) return;
-    // Only the search text changed since the URL was last written: the user is typing.
+    // Only the search text changed: the user is typing.
     const [wasQ, ...was] = JSON.parse(synced.current) as Array<unknown>;
     const [isQ, ...is] = JSON.parse(tableKey) as Array<unknown>;
     const typing = wasQ !== isQ && JSON.stringify(was) === JSON.stringify(is);
-    // The page this state belongs to: once the user has left it, the write is dropped.
+    // Once the user has left this page, the write is dropped.
     const page = window.location.pathname;
     const write = () => {
       clearTimeout(timer);
@@ -357,14 +327,13 @@ function useUrlSync<TData extends RowData>(
       clearTimeout(timer);
       if (pendingWrites.get(table.store) === write) pendingWrites.delete(table.store);
     };
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [enabled, tableKey]);
 }
 
 const alignClass = (align: "left" | "right" | "center" | undefined) =>
   align === "right" ? "text-right" : align === "center" ? "text-center" : "text-left";
 
-/** A line under a row (`DataTable`'s `subRows`): its key and its cells by column id. */
+/** A line under a row: its key, and its cells by column id. */
 export interface SubRow {
   readonly key: string | number;
   readonly cells: Readonly<Record<string, ReactNode>>;
@@ -386,26 +355,23 @@ export function DataTable<TData extends RowData>({
 }: {
   readonly table: DataTableInstance<TData>;
   /**
-   * Where a row goes. Its first data column renders as a real link (keyboard, Ctrl-click,
-   * middle-click and "open in new tab" all work) and a click anywhere else on the row
-   * follows it. Prefer this whenever the row opens a page or a sheet kept in the URL.
+   * Where a row goes: its first data column is a real link, and a click elsewhere follows it.
+   * Prefer it to `onRowClick` whenever what opens has an address.
    */
   readonly getRowLink?: (row: TData) => LinkProps;
   /** The column that carries the link, when the first one does not name the row. */
   readonly linkColumn?: string;
-  /** For rows that open something not in the URL (a side sheet): Enter and Space open it too. */
+  /** For rows that open something not in the URL; Enter and Space open it too. */
   readonly onRowClick?: ((row: Row<DataTableFeatures, TData>) => void) | undefined;
   /** Which rows `onRowClick` opens, when not every one does. */
   readonly canClickRow?: ((row: TData) => boolean) | undefined;
-  /** Extra props for a row: a highlight, a data attribute. */
   readonly rowProps?: ((row: TData) => { readonly className?: string }) | undefined;
   readonly emptyState?: ReactNode;
-  /** Shows the empty state on one short line, for a table among others on a record's page. */
+  /** The empty state on one short line, for a table among others. */
   readonly compactEmpty?: boolean;
   readonly dense?: boolean;
   /**
-   * Lines to show under a row, in the same columns (an open quote's other prices): what each
-   * holds by column id. A row with any is marked open; return none for a closed one.
+   * Lines under a row, in the same columns. A row with any is marked open; none for a closed one.
    */
   readonly subRows?: (row: TData) => ReadonlyArray<SubRow>;
 }) {
@@ -413,7 +379,7 @@ export function DataTable<TData extends RowData>({
   const fit = useFitColumns(table);
   const shownColumns = table.getVisibleLeafColumns();
   const visibleColumns = shownColumns.filter((c) => !fit.hidden.has(c.id));
-  // Display columns (a checkbox, row actions) hold no value to link from.
+  // Display columns (a tick box, row actions) hold no value to link from.
   const linkColumnId = getRowLink
     ? (
         visibleColumns.find((c) => (linkColumn ? c.id === linkColumn : c.accessorFn)) ??
@@ -421,7 +387,6 @@ export function DataTable<TData extends RowData>({
       )?.id
     : undefined;
 
-  // Another search, filter or sort lists other rows: show the first of them.
   const frame = useRef<HTMLDivElement>(null);
   const scroller = useRef<HTMLDivElement>(null);
   useFitToWidth(
@@ -460,7 +425,6 @@ export function DataTable<TData extends RowData>({
   const inParts = wholeLists.get(table.store) === true;
   const drawnRows = inParts ? rows.slice(0, growing.drawn) : rows;
 
-  /** How each column's cells look. */
   const looks = new Map(
     shownColumns.map(({ id, columnDef: { meta } }) => [
       id,
@@ -585,7 +549,7 @@ export function DataTable<TData extends RowData>({
                   ))}
                 </tr>
               );
-              // Always in the fragment, so opening and closing keeps the row, and the focus in it.
+              // Always in the fragment, so opening and closing keeps the row and its focus.
               return (
                 <Fragment key={row.id}>
                   {main}
@@ -655,8 +619,7 @@ export function DataTableToolbar<TData extends RowData>({
 }) {
   const globalFilter = (table.state.globalFilter as string | undefined) ?? "";
   const server = table.options.manualFiltering === true;
-  // A list the server filters offers only facets with fixed options: the rest would list
-  // only the values of the rows loaded so far.
+  // Where the server filters, only fixed options: the rows loaded don't hold every value.
   const facetColumns = table
     .getAllLeafColumns()
     .filter((c) => c.columnDef.meta?.facet && (!server || c.columnDef.meta.facet.options));
@@ -709,7 +672,6 @@ export function DataTableToolbar<TData extends RowData>({
   );
 }
 
-/** A few words on a toolbar button: what is picked, how many are hidden. */
 const Mark = ({ children }: { readonly children: ReactNode }) => (
   <Badge variant="secondary" className="rounded-sm px-1 font-normal">
     {children}
@@ -725,7 +687,7 @@ function DataTableFacetedFilter<TData extends RowData, TValue>({
   readonly column: Column<DataTableFeatures, TData, TValue>;
   readonly title: string;
   readonly options: ReadonlyArray<FacetOption> | undefined;
-  /** Show how many rows hold each option (not for a list the server filters). */
+  /** How many rows hold each option: not for a list the server filters. */
   readonly counted: boolean;
 }) {
   const facets = column.getFacetedUniqueValues();

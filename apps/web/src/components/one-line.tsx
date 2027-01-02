@@ -2,15 +2,10 @@ import type { ReactNode } from "react";
 import { cn } from "@/lib/utils";
 
 /**
- * Text that keeps its table row on one line: cut short to its room, with all of it in the tooltip
- * (docs/ui.md, "One record, one line"). It takes what its words need, up to 12rem unless
- * `className` says otherwise.
- *
- * With `fill` it takes the room the other columns leave instead, and its own length doesn't widen
- * the table (`contain`): for the one long column of a table, whose `className` is `fillColumn`.
- *
- * A table too wide for the screen cuts it further (`data-table/fit.ts`). On paper, where nothing
- * can be hovered, it is written out whole.
+ * Text cut short to one line, all of it in the tooltip (docs/ui.md, "One record, one line"): up to
+ * 12rem, unless `className` says otherwise. With `fill` it takes what the other columns leave and
+ * never widens the table: for its one long column, whose `className` is `fillColumn`.
+ * `data-table/fit.ts` may cut it further. Paper has it whole.
  */
 export function OneLine({
   children,
@@ -18,9 +13,8 @@ export function OneLine({
   fill = false,
   className,
 }: {
-  /** What to show: the text itself, or a link when `text` has the words. Nothing is a dash. */
+  /** The text, or a link when `text` has the words. Nothing is a dash. */
   readonly children?: ReactNode;
-  /** The whole text, when `children` is not simply that. */
   readonly text?: string | null | undefined;
   readonly fill?: boolean;
   readonly className?: string | undefined;
@@ -43,20 +37,18 @@ export function OneLine({
   );
 }
 
-/** Words pasted in with spaces that never break a line ("Example\u00a0Ltd."), with ones that do. */
+/** Words pasted with spaces that never break a line, with ones that do. */
 export const breakable = (text: string) => text.replaceAll("\u00a0", " ");
 
-/** Cut short on screen, written out on paper. */
 export const cutShort =
   "truncate print:max-w-none print:overflow-visible print:whitespace-normal! print:[contain:none]";
 
-/** The class of a reference that can be any length (a customer's PO), on one line and cut short. */
+/** For a reference of any length (a customer's PO). */
 export const oneLineRoom = `block max-w-44 ${cutShort}`;
 
-/** The `className` of the column that holds a `OneLine fill`. */
 export const fillColumn = "w-full";
 
-/** An email address that may go onto a second line on a phone, before its @. */
+/** May go onto a second line on a phone, before its @. */
 export const emailText = (email: string): ReactNode => {
   const at = email.lastIndexOf("@");
   return at < 1 ? (

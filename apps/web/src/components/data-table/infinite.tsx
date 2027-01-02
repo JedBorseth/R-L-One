@@ -13,21 +13,19 @@ import {
   type TableSearch,
 } from "./url-state";
 
-/** What a server-paged list's search box, faceted filters and sort ask the server for. */
 interface ServerListQuery {
-  /** The search box, trimmed, once the user stops typing; undefined when empty. */
+  /** Trimmed; undefined when empty. */
   readonly search: string | undefined;
-  /** The faceted filters by column id: the values picked. */
+  /** By column id. */
   readonly filters: Readonly<Record<string, ReadonlyArray<string>>>;
-  /** The column sorted by, if any; the server's own order otherwise. */
+  /** Undefined for the server's own order. */
   readonly sort: { readonly by: string; readonly desc: boolean } | undefined;
 }
 
 /**
- * The query a server-paged table (`useDataTable({ server, urlState: true })`) stands for, read
- * from the URL it keeps its state in: turn it into the paged RPC's payload. The table writes
- * the search box to the URL once typing pauses, so each key press is not a request. Pass the
- * table's own `initialState` filters and sort: the URL leaves them out.
+ * What a server-paged table (`useDataTable({ server, urlState: true })`) asks for, read from the
+ * URL, which has the search once typing pauses. Pass the table's own `initialState`: the URL leaves
+ * it out.
  */
 export function useServerListQuery(
   initialState: Pick<Partial<TableState<DataTableFeatures>>, "columnFilters" | "sorting"> = {},
@@ -51,8 +49,8 @@ export function useServerListQuery(
 }
 
 /**
- * The foot of a server-paged list: how many rows are loaded and whether there are more. The
- * next page loads when this comes near the bottom of the screen, or with Load more.
+ * How much of a server-paged list is loaded. More comes near the bottom of the screen, or with Load
+ * more.
  */
 export function DataTableLoadMore({
   list,
@@ -62,7 +60,7 @@ export function DataTableLoadMore({
   readonly list: InfiniteList<unknown, unknown>;
   /** What the rows are, plural ending in "s" ("orders"); one row drops the "s". */
   readonly noun: string;
-  /** False where the page goes on under the table: more rows only with Load more. */
+  /** False where the page goes on under it: more rows only with Load more. */
   readonly auto?: boolean;
 }) {
   const loaded = list.rows?.length ?? 0;
@@ -71,10 +69,8 @@ export function DataTableLoadMore({
 }
 
 /**
- * The foot of a list held in the browser: the table shows its first rows, and more as the
- * user scrolls (the table's page size is how many), until it shows every one that matches.
- * How many at a time is the user's "Rows to load at a time" (Setup › Users and roles) unless
- * the list has a `step`.
+ * The foot of a list held in the browser, which shows more as the user scrolls: `step` at a time,
+ * or the user's own "Rows to load at a time".
  */
 export function DataTableScrollRows<TData extends RowData>({
   table,

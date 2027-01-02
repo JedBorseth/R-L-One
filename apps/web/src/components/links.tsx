@@ -6,8 +6,8 @@ import { type OrderRefParts, orderNumber } from "@/lib/order-ref";
 import { prefetchOn } from "@/lib/prefetch-routes";
 
 /**
- * Links to one record's page, so every list can jump to the record a row names. Each takes
- * the record's key and renders it (or `children`) as the link text.
+ * One component a kind of record, so every list can jump to what a row names, shown by its key or
+ * `children`.
  */
 
 const linkClass = "font-mono text-primary underline-offset-4 hover:underline";
@@ -120,10 +120,7 @@ export const InvoiceLink = ({ invoiceNo, children }: { invoiceNo: Key; children?
 export const StyleLink = ({ styleId, children }: { styleId: Key; children: ReactNode }) =>
   recordLink("/setup/styles/$styleId", { styleId: String(styleId) }, children);
 
-/**
- * An item by its spec, at the version given, when the part has one; else the part's stock
- * page. Record numbers for items go to the item page, never the stock page.
- */
+/** An item's own page when it has a spec, else its stock page. */
 export function ItemLink({
   specNo,
   versionNo,
@@ -146,10 +143,7 @@ export function ItemLink({
   return <span className="font-mono">{children}</span>;
 }
 
-/**
- * A delivery trip (RT-104): its day on the trips board, with the trip picked out. Trips have
- * no page of their own; the day board is where one is planned and sent.
- */
+/** RT-104: its day on the trips board, with it picked out. Trips have no page of their own. */
 export function TripLink({
   tripNo,
   tripDate,
@@ -170,7 +164,7 @@ export function TripLink({
   );
 }
 
-/** A cutting die or print plate by its reference: the tooling list searched for it. */
+/** The tooling list searched for it. */
 export function ToolingLink({
   kind,
   toolRef,

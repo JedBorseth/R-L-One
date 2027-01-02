@@ -5,9 +5,8 @@ import { useReportEditing } from "@/lib/editing";
 import { useHoldLiveUpdates } from "@/lib/live-updates";
 
 /**
- * What a form that stays on its page (a settings form) starts from. `opened` is the form's
- * `defaultValues`, and what a save is compared with (`changedFields`); give the form `accept`
- * with the values the server answered. `SavedFormGuard` keeps it up to date.
+ * What a settings form starts from: `opened` is its `defaultValues`, and what a save is compared
+ * with (`changedFields`). Give `accept` what the server answered.
  */
 export function useSavedValues<T>(saved: T) {
   const key = JSON.stringify(saved);
@@ -15,7 +14,6 @@ export function useSavedValues<T>(saved: T) {
   return {
     opened: at.opened,
     saved,
-    /** The record has changed since the form last took it. */
     behind: at.key !== key,
     accept: (form: { reset(values: T): void }, values: T) => {
       setAt({ opened: values, key });
@@ -25,8 +23,8 @@ export function useSavedValues<T>(saved: T) {
 }
 
 /**
- * Follows a change saved elsewhere while nothing is being typed in the form, holds live updates
- * while something is, and asks before leaving the page with it unsaved.
+ * Follows a change saved elsewhere unless something is being typed, and asks before leaving the
+ * page with it unsaved.
  */
 export function SavedFormGuard<T>({
   form,
@@ -38,7 +36,7 @@ export function SavedFormGuard<T>({
     readonly state: { readonly isDirty: boolean; readonly isDefaultValue: boolean };
   };
   readonly values: ReturnType<typeof useSavedValues<T>>;
-  /** What is unsaved, in words: "The company details have". */
+  /** As in "The company details have". */
   readonly what: string;
 }) {
   const dirty = useFormDirty(form);

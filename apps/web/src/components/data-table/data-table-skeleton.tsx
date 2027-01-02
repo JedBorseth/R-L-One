@@ -2,8 +2,8 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { cn } from "@/lib/utils";
 
 /**
- * A table's loading state. On its own, without the table library, because the router's
- * pending fallback (in the entry chunk every page loads) draws one.
+ * Without the table library: the router's pending fallback, in the chunk every page loads, draws
+ * one.
  */
 export function DataTableSkeleton({ rows = 8, columns = 5 }: { rows?: number; columns?: number }) {
   return (

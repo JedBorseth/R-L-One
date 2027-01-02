@@ -28,8 +28,7 @@ import { cn } from "@/lib/utils";
 
 const WEEK_SECONDS = 60 * 60 * 24 * 7;
 
-// Not wider: staff screens are laid out to fit a 1440px screen beside it. A menu name too long
-// for its row wraps instead (`wrap` on the menu buttons).
+// Not wider: staff screens fit a 1440px screen beside it. A name too long wraps (`wrap`).
 const WIDTHS = { "--sidebar-width": "15rem", "--sidebar-width-icon": "3rem" } as CSSProperties;
 const MOBILE_WIDTH = { "--sidebar-width": "18rem" } as CSSProperties;
 
@@ -129,7 +128,7 @@ export function Sidebar({
       data-side="left"
       data-slot="sidebar"
     >
-      {/* The room the page leaves for it, which itself stays put as the page scrolls. */}
+      {/* The room the page leaves for it. */}
       <div
         data-slot="sidebar-gap"
         className="relative w-(--sidebar-width) bg-transparent transition-[width] duration-200 ease-linear group-data-[collapsible=offcanvas]:w-0 group-data-[side=right]:rotate-180 group-data-[collapsible=icon]:w-[calc(var(--sidebar-width-icon)+(--spacing(4)))]"
@@ -173,7 +172,6 @@ export const SidebarInset = slotted("main", "sidebar-inset", [
   "md:peer-data-[variant=inset]:m-2 md:peer-data-[variant=inset]:ml-0 md:peer-data-[variant=inset]:rounded-xl md:peer-data-[variant=inset]:shadow-panel md:peer-data-[variant=inset]:peer-data-[state=collapsed]:ml-2",
 ]);
 
-/** A part of the sidebar: one element, named by its `data-sidebar` too. */
 const part = <Tag extends ElementType>(tag: Tag, name: string, classes: ClassValue) =>
   slotted(tag, `sidebar-${name}`, classes, { "data-sidebar": name });
 
@@ -186,7 +184,6 @@ const Rail = part("button", "rail", [
   "[[data-side=right][data-collapsible=offcanvas]_&]:-left-2",
 ]);
 
-/** The edge of the sidebar, which folds and opens it. */
 export function SidebarRail() {
   const { toggleSidebar } = useSidebar();
   return (
@@ -248,9 +245,8 @@ export function SidebarMenuButton({
   isActive?: boolean;
   size?: "default" | "lg";
   /**
-   * A label too long for the row wraps onto a second line and the row grows, instead of
-   * being cut off with dots. One line still fills the usual height: the padding plus an
-   * 18px line make it. The icons stay level with the first line.
+   * A long label wraps, and the row grows. One line fills the usual height (padding and an 18px
+   * line), and the icons stay level with the first.
    */
   wrap?: boolean;
   tooltip?: string;
@@ -288,7 +284,7 @@ export function SidebarMenuButton({
 
 export const SidebarMenuAction = part("button", "menu-action", [
   "absolute top-1.5 right-1 flex aspect-square w-5 items-center justify-center rounded-md p-0 text-sidebar-foreground ring-sidebar-ring outline-hidden transition-transform peer-hover/menu-button:text-sidebar-accent-foreground hover:bg-sidebar-accent hover:text-sidebar-accent-foreground focus-visible:ring-2 [&>svg]:size-4 [&>svg]:shrink-0",
-  // Increases the hit area of the button on mobile.
+  // A bigger target on a phone.
   "after:absolute after:-inset-2 md:after:hidden",
   "peer-data-[size=sm]/menu-button:top-1",
   "peer-data-[size=default]/menu-button:top-1.5",
@@ -312,7 +308,6 @@ export function SidebarMenuSubButton({
 }: ComponentProps<"a"> & {
   asChild?: boolean;
   isActive?: boolean;
-  /** As on `SidebarMenuButton`. */
   wrap?: boolean;
 }) {
   const Comp = asChild ? Slot.Root : "a";

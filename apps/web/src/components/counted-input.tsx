@@ -6,9 +6,8 @@ import { cn } from "@/lib/utils";
 const NEAR = 50;
 
 /**
- * A text field with a limit that says so: how many characters are used once it is nearly full, and
- * a warning when it is full, since the browser cuts what is typed or pasted past `maxLength`
- * without a word. For text that prints for a customer or the plant.
+ * Says how much room is left once nearly full, and warns when full, as the browser cuts what is
+ * past `maxLength` without a word. For text that prints for a customer or the plant.
  */
 export function CountedInput({
   value,

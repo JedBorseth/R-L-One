@@ -9,12 +9,8 @@ import { cn } from "@/lib/utils";
 import { staffDirectoryAtom } from "@/rpc/access";
 
 /**
- * A text input for one of our own people. It suggests everyone who has signed in to RL One,
- * by name or email, and picking one fills in their `fill`. Anything else can still be typed:
- * a colleague who hasn't signed in yet, or somebody at the customer.
- *
- * Use it wherever a field asks for a member of staff; in a form, `<field.StaffField />`. Not
- * for a customer's or supplier's own contacts.
+ * A box for one of our own people: suggests everyone who has signed in, and picking one fills in
+ * their `fill`. Anything else can still be typed. In a form, `<field.StaffField />`.
  */
 export function StaffInput({
   fill,
@@ -24,11 +20,11 @@ export function StaffInput({
   onKeyDown,
   ...input
 }: {
-  /** What picking someone puts in the field. Typed emails are lower-cased. */
+  /** Typed emails are lower-cased. */
   readonly fill: "email" | "name";
   readonly value: string;
   readonly onChange: (value: string) => void;
-  /** Emails (lower case) not to suggest, e.g. those already chosen. */
+  /** Emails (lower case) not to suggest. */
   readonly exclude?: ReadonlyArray<string> | undefined;
 } & Omit<
   ComponentProps<typeof Input>,
@@ -40,7 +36,7 @@ export function StaffInput({
   const inputRef = useRef<HTMLInputElement>(null);
   const activeRef = useRef<HTMLDivElement>(null);
   const [opened, setOpened] = useState(false);
-  // Opening the list on a filled field shows everyone, to change who it is; typing narrows it.
+  // Opening a filled box shows everyone, to change who it is; typing narrows it.
   const [query, setQuery] = useState("");
   const [active, setActive] = useState(-1);
 
@@ -65,8 +61,8 @@ export function StaffInput({
     const next = fill === "email" ? text.toLowerCase() : text;
     onChange(next);
     setQuery(next);
-    // Enter takes the first match of a part-typed email, which is no use as it stands. A name
-    // may be somebody not on the list, so there a match is only taken when chosen.
+    // Enter takes the first match of a part-typed email, no use as it stands. A name may be
+    // somebody not on the list, so there only one that is chosen.
     setActive(fill === "email" && next.trim() !== "" && !next.includes("@") ? 0 : -1);
     setOpened(true);
   };
@@ -118,13 +114,12 @@ export function StaffInput({
         aria-label="Staff"
         align="start"
         className="max-h-64 w-(--radix-popover-trigger-width) min-w-64 overflow-y-auto p-1"
-        // The input keeps the focus: the list is worked from it.
         onOpenAutoFocus={(e) => e.preventDefault()}
         onCloseAutoFocus={(e) => e.preventDefault()}
         onInteractOutside={(e) => {
           if (inputRef.current?.contains(e.target as Node)) e.preventDefault();
         }}
-        // A dialog blocks the wheel outside itself, and this list is drawn outside it.
+        // A dialog blocks the wheel outside itself, where this list is drawn.
         onWheel={(e) => e.stopPropagation()}
         onTouchMove={(e) => e.stopPropagation()}
       >

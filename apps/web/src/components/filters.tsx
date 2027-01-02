@@ -11,8 +11,8 @@ import { Input } from "@/components/ui/input";
 import { label as labelOf } from "@/lib/format";
 
 /**
- * The row of filter controls above a list. It stays in view as the list scrolls
- * (`data-table/frozen.tsx`) unless `frozen` is false: for controls that are not a list's.
+ * The filters above a list, in view as it scrolls; `frozen` is false for controls that are not a
+ * list's.
  */
 export function FilterBar({
   children,
@@ -21,7 +21,7 @@ export function FilterBar({
 }: {
   children: ReactNode;
   frozen?: boolean;
-  /** On a phone, a filter under the other instead of one row that scrolls: for one or two. */
+  /** On a phone, one under the other, not a row that scrolls: for one or two. */
   stackOnPhone?: boolean;
 }) {
   const row = (
@@ -36,7 +36,7 @@ export function FilterBar({
   return frozen ? <ListHead>{row}</ListHead> : row;
 }
 
-/** A text filter that reports its value after typing pauses, so each keystroke isn't a query. */
+/** Reports its value once typing pauses, so each key isn't a query. */
 export function SearchFilter({
   label,
   value,
@@ -53,7 +53,7 @@ export function SearchFilter({
   const id = useId();
   const [draft, setDraft] = useState(value);
   const [last, setLast] = useState(value);
-  /** What this box has just reported: it coming back is no news, and more may be typed by then. */
+  /** Just reported: it coming back is no news, and more may be typed by then. */
   const [reported, setReported] = useState<string | null>(null);
   if (value !== last) {
     setLast(value);
@@ -83,8 +83,8 @@ export function SearchFilter({
 const isStaffEmail = Schema.is(StaffEmail);
 
 /**
- * A filter on a member of staff by email, suggesting the staff who have signed in. Typing
- * part of a name only narrows the suggestions: the list filters on a whole email, or none.
+ * A member of staff by email. Part of a name only narrows the suggestions: the list filters on a
+ * whole email, or none.
  */
 export function StaffFilter({
   label,
@@ -116,7 +116,7 @@ export function StaffFilter({
   );
 }
 
-/** A filter on one of a fixed set of values; "All" clears it. */
+/** "All" clears it. */
 export function SelectFilter<T extends string>({
   label,
   value,
@@ -147,12 +147,10 @@ export function SelectFilter<T extends string>({
   );
 }
 
-/** A yes/no filter as a checkbox. */
 export const CheckboxFilter = (
   props: Required<Pick<ComponentProps<typeof TickBox>, "label" | "checked" | "onChange">>,
 ) => <TickBox className="h-(--control-h)" {...props} />;
 
-/** A date filter. */
 export function DateFilter({
   label,
   value,

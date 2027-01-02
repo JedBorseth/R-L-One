@@ -26,13 +26,11 @@ import { cn } from "@/lib/utils";
 const hasMouse = () => window.matchMedia("(pointer: fine)").matches;
 
 /**
- * A date box: `<Input type="date">`. It is a text box that reads dates the ways staff write them
- * (`lib/typed-date.ts`), with the browser's calendar to pick from, because the browser's own
- * date box drops the "/" and takes 1/15/27 for November 5.
- *
- * The screen hears only of whole dates (ISO) and of a box emptied. While typing on could still
- * make it another date ("1/1" on the way to "1/15") it waits until the box is left or Enter is
- * pressed. What can't be read stays in the box, marked, and stops the save as a number does.
+ * `<Input type="date">`: a text box that reads dates the ways staff write them
+ * (`lib/typed-date.ts`), with the browser's calendar to pick from. The browser's own box drops the
+ * "/" and takes 1/15/27 for November 5. The screen hears only of whole dates (ISO) and of a box
+ * emptied: "1/1", on the way to "1/15", waits until the box is left or Enter is pressed. What can't
+ * be read stays, marked, and stops the save.
  */
 export function DateBox({
   className,
@@ -68,7 +66,7 @@ export function DateBox({
   const limit = off || iso === "" ? null : dateLimitProblem(iso, { min, max });
   const { box, setBox, leave, say } = useProblem({ ref, problem, limit, onProblem });
 
-  /** Puts a date in the box as if it had been typed whole, so the screen hears of it. */
+  /** As if typed whole, so the screen hears of it. */
   const put = (next: string) => {
     if (box.current === null) return;
     typeInto(box.current, next === "" ? "" : wholeDate(next));
@@ -77,7 +75,7 @@ export function DateBox({
     else setDraft({ typed: shownDate(next), given: next, held });
   };
 
-  /** The typing is done: the screen hears of a date held back, and the box shows it whole. */
+  /** The screen hears of a date held back, and the box shows it whole. */
   const finish = () => {
     if (problem === null) typedIn.current = false;
     if (!live) return;
@@ -86,9 +84,9 @@ export function DateBox({
     else setDraft(controlled ? null : { typed: shownDate(iso), given: iso, held });
   };
 
-  /** Whether the date has been typed in since it was last whole: typing on then goes on with it. */
+  /** Typed in since it was last whole: typing on goes on with it. */
   const typedIn = React.useRef(false);
-  /** Whether the box has been clicked or typed in since it was entered. */
+  /** Clicked or typed in since it was entered. */
   const settledIn = React.useRef(false);
 
   const [picking, setPicking] = React.useState(false);
@@ -120,8 +118,8 @@ export function DateBox({
     node.setSelectionRange(start, end);
   };
 
-  // These listen on the box itself, so that what the screen does on Enter, on leaving the box, or
-  // in a shortcut of the page already has the date: React calls its handlers only after them.
+  // On the box itself, so what the screen does on Enter, on leaving or in a shortcut already has
+  // the date: React calls its handlers only after these.
   const keys = (event: KeyboardEvent) => {
     const node = box.current;
     if (node === null || event.isComposing) return;
@@ -162,8 +160,8 @@ export function DateBox({
   }, [box]);
 
   /**
-   * The first click in the box selects the date, so typing replaces it, also when the box was
-   * entered before the click, as a dialog does on opening. The next one places the cursor.
+   * The first click selects the date, so typing replaces it, also when a dialog entered the box on
+   * opening. The next places the cursor.
    */
   const entering = React.useRef(false);
 
@@ -214,9 +212,8 @@ export function DateBox({
             onMouseDown={(event) => {
               const focused = document.activeElement === event.currentTarget;
               entering.current = !focused || !settledIn.current;
-              // Pressed on a date that is all selected, the browser puts the cursor there after the
-              // click is over. Told not to, it leaves it selected. A finger's press is let be, as it
-              // also brings the keyboard back, and the date is selected after it.
+              // On a date all selected, the browser puts the cursor there after the click; told not
+              // to, it leaves it. A finger's press is let be, as it brings the keyboard back.
               if (
                 focused &&
                 entering.current &&
@@ -277,7 +274,7 @@ export function DateBox({
           <CalendarIcon className="size-3.5" />
         </button>
         {picking && (
-          // Only its calendar is used. It belongs to no form, so it never stops one being sent.
+          // Only its calendar is used. In no form, so it never stops one.
           <input
             ref={calendar}
             type="date"

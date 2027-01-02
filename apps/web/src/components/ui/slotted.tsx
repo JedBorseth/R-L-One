@@ -3,8 +3,8 @@ import type { ComponentProps, ElementType, FunctionComponent, JSX } from "react"
 import { cn } from "@/lib/utils";
 
 /**
- * A part that is one element: `tag` with its `data-slot`, its `classes`, to which a `className`
- * adds, and any `fixed` props, which those it is given replace.
+ * One element: `tag` with its `data-slot`, its `classes` and any `fixed` props, which those given
+ * replace.
  */
 export function slotted<Tag extends ElementType>(
   tag: Tag,
@@ -14,7 +14,7 @@ export function slotted<Tag extends ElementType>(
 ): (props: ComponentProps<Tag>) => JSX.Element {
   const Tag: ElementType = tag;
   const own = { "data-slot": slot, ...fixed };
-  /** The classes alone, worked out once: a long table draws thousands of cells that add none. */
+  /** Worked out once: a long table draws thousands of cells that add none. */
   let alone: string | undefined;
   const classesWith = (className: string | undefined) => {
     if (className) return cn(classes, className);

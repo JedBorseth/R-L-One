@@ -15,33 +15,25 @@ import { formatInteger } from "@/lib/format";
 import type { InfiniteList } from "@/lib/paged-list";
 import { cn } from "@/lib/utils";
 
-/**
- * True inside `PagedView`, whose rows already come a page at a time as the user scrolls: a table
- * there draws every row it is given, and only the list's own foot loads more.
- */
+/** True inside `PagedView`, whose own foot loads more: a table there draws every row it has. */
 export const RowsComeInPages = createContext(false);
 
-/** True inside `PagedView` while the server has rows after those loaded: a sort would miss them. */
+/** The server has rows after those loaded: a sort would miss them. */
 export const MoreRowsToCome = createContext(false);
 
-/** How many rows a long table draws at first, and adds each time the user nears its end. */
 const ROWS = 100;
 
 /**
- * How many rows each long table last drew, by history entry and table: kept while the app is
- * open, so Back returns to as long a table as was left, scrolled where it was. By entry, not
- * address, so opening the screen afresh starts from its first rows.
+ * How many rows each long table last drew, so Back returns to one as long. By history entry, not
+ * address: opening the screen afresh starts again.
  */
 const rowsDrawn = new Map<string, number>();
 
 /**
- * Draws a long table's first rows, and more as the user scrolls, for a table that is given
- * every row and is not a `useDataTable` (that has `DataTableScrollRows`). Draw the first `drawn`
- * of the `count` rows and put `foot` under the table. A table of 100 rows or fewer is drawn
- * whole, with no foot.
- *
- * Totals, exports and tick-all must work from all the rows, not the ones drawn. Printing and
- * the browser's find (Ctrl+F) need every row on the page, so both draw them all first.
+ * A long table's first rows, and more as the user scrolls, for one that isn't a `useDataTable`:
+ * draw `drawn` of the `count` rows with `foot` under them. Totals, exports and tick-all must work
+ * from every row. Printing and the browser's find need them all on the page, so both draw the rest
+ * first.
  */
 export function useGrowingRows(
   count: number,
@@ -50,11 +42,10 @@ export function useGrowingRows(
     auto = true,
     className,
   }: {
-    /** Tells the table apart from others on its page. */
+    /** Tells it apart from others on its page. */
     readonly id: string;
-    /** False where the page goes on under the table: more rows only with Load more. */
+    /** False where the page goes on under it: more rows only with Load more. */
     readonly auto?: boolean;
-    /** Space around the foot. */
     readonly className?: string;
   },
 ): { readonly drawn: number; readonly foot: ReactNode } {
@@ -72,7 +63,7 @@ export function useGrowingRows(
   const hasMore = drawn < count;
   useEffect(() => {
     if (!hasMore) return;
-    // At once: the browser prints, or searches the page, as soon as the event is over.
+    // At once: the browser prints, or searches, as soon as the event is over.
     const drawAll = () => flushSync(() => setDrawn(Number.POSITIVE_INFINITY));
     const onKeyDown = (e: KeyboardEvent) => {
       const find = (e.ctrlKey || e.metaKey) && !e.altKey && e.key?.toLowerCase() === "f";
@@ -110,7 +101,6 @@ export const counted = (count: number, noun: string) =>
 export const shownOf = (shown: number, count: number, noun: string) =>
   `${shown < count ? `First ${formatInteger(shown)} of ` : ""}${counted(count, noun)}`;
 
-/** What the foot of a list shows, however its rows come. */
 export function ListFoot({
   count,
   hasMore,

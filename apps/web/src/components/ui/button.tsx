@@ -36,8 +36,7 @@ export const buttonVariants = cva(
 );
 
 /**
- * The box of a search-and-pick. One that fills its place in the form stays that wide, and a long name
- * picked in it is cut short rather than run over the box beside it.
+ * A search-and-pick's box: a long name picked in it is cut short, not run over the box beside it.
  */
 const PICKED =
   "[:where(&.w-full)]:min-w-0 [&.w-full]:shrink *:first:min-w-0 *:first:overflow-hidden *:first:text-ellipsis *:first:text-left";

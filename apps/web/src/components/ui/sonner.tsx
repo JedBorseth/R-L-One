@@ -12,11 +12,11 @@ import { useTheme } from "@/lib/theme";
 import { isTouchScreen, onTouchScreen } from "@/lib/touch-mark";
 import { BOX_STOPPED, type StoppedBy, stoppedText, whenPutRight } from "@/lib/unread-number";
 
-/** What the last message about a box said, in one line. */
+/** What was last said about a box, in one line. */
 let said: string | null = null;
 let stopLooking = () => {};
 
-/** One message at a time, however often the button is pressed; it goes once the box is right. */
+/** One at a time, however often the button is pressed, until the box is right. */
 const sayWhatStopped = (event: Event) => {
   const stopped = (event as CustomEvent<StoppedBy>).detail;
   said = stoppedText(stopped);
@@ -30,10 +30,9 @@ const sayWhatStopped = (event: Event) => {
 };
 
 /**
- * A screen whose save was stopped at a box (`lib/pressed-button.ts`) says that it failed, and why,
- * as for any other failure. The message about the box has said it already, and goes once the box is
- * right, so the screen's own isn't shown as well. Nor is what somebody went back from
- * (`lib/is-that-right.ts`), though other news in the same message is.
+ * A screen whose save was stopped at a box (`lib/pressed-button.ts`) says so as for any failure.
+ * The box has said it already, so the screen's own is left out, as is what somebody went back from
+ * (`lib/is-that-right.ts`).
  */
 const sayError = toast.error;
 const saysItAgain = (text: unknown) =>
@@ -46,9 +45,8 @@ toast.error = (message, data) => {
 };
 
 /**
- * On a touch screen messages come up at the top, over the screen's own name: what is pressed there
- * (Stop, Book, Confirm delivery) is at the bottom and down the side, and a tablet's other buttons are
- * at the top right, with the way back before the name.
+ * On a touch screen messages come up over the screen's name: what is pressed there is at the
+ * bottom, down the side and at the top right.
  */
 const Toaster = ({ position = "bottom-right", ...props }: ToasterProps) => {
   const touch = useSyncExternalStore(onTouchScreen, isTouchScreen, () => false);

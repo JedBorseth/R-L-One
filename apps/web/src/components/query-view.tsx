@@ -18,12 +18,9 @@ import { wholeListFirstPage } from "@/lib/paged-list";
 import { saysNothing } from "@/rpc-client";
 
 /**
- * Renders an AtomRpc query: a placeholder while it loads, the error with a Try again button if
- * it fails, otherwise `children` with the data. Queries run in the browser only (the server
- * render has no /rpc origin to call), so the whole view sits in `ClientOnly`.
- *
- * When the view is a whole page (its `loading` is a `DetailPageSkeleton`), a failure keeps the
- * page's title and offers a way back.
+ * Draws a query: a placeholder, what went wrong with Try again, or `children` with the data. Only
+ * in the browser, as the server has no /rpc to call. With a `DetailPageSkeleton` as `loading` it is
+ * a whole page, and a failure keeps the title and offers a way back.
  */
 export function QueryView<A, E>({ loading = <LoadingRows />, ...view }: View<A, E>) {
   return (
@@ -35,16 +32,13 @@ export function QueryView<A, E>({ loading = <LoadingRows />, ...view }: View<A, 
 
 interface View<A, E> {
   atom: Atom.Atom<AsyncResult.AsyncResult<A, E>>;
-  /** `loadingMore`: for a `wholeListAtom`, later pages are still on their way. */
+  /** `loadingMore`: a `wholeListAtom` has pages still on their way. */
   children: (data: A, loadingMore: boolean) => ReactNode;
-  /** Null for a small part of a page, which says a failure on one line. */
+  /** Null for a small part of a page: a failure is one line. */
   loading?: ReactNode;
-  /**
-   * For a screen people type on where the connection comes and goes: when it is fetched again
-   * and the server can't be reached, what it shows stays.
-   */
+  /** What it shows stays when a later fetch can't reach the server. */
   keepShown?: boolean;
-  /** A record's page: what it is and the list it is in, for a number nobody has given out. */
+  /** For a record's number nobody has given out. */
   notFound?: ComponentProps<typeof RecordNotFound>;
 }
 
@@ -78,7 +72,7 @@ function QueryResult<A, E>({ atom, children, loading, keepShown, notFound }: Vie
       return <LoadFailed message={message} onRetry={refresh} />;
     }
     case "Success":
-      // Only a list that loads page after page can be part of itself; any other is all there.
+      // Only a list that loads page after page can be part of itself.
       return wholeListFirstPage(atom) === undefined ? (
         children(result.value, result.waiting)
       ) : (
@@ -89,7 +83,6 @@ function QueryResult<A, E>({ atom, children, loading, keepShown, notFound }: Vie
   }
 }
 
-/** A failed load: what went wrong, Try again, and (for a whole page) Go back. */
 export function LoadFailed({
   message,
   onRetry,
@@ -126,7 +119,6 @@ export function LoadFailed({
   );
 }
 
-/** A one-line failure, for small places such as a filter's options. */
 export function ErrorMessage({ message, onRetry }: { message: string; onRetry?: () => void }) {
   return (
     <p role="alert" className="text-muted-foreground flex items-center gap-2 text-sm">
@@ -145,11 +137,7 @@ export const LoadingRows = ({ rows = 6, ...size }: ComponentProps<typeof DataTab
   <DataTableSkeleton rows={rows} {...size} />
 );
 
-/**
- * Structured page-level skeleton for detail screens that fetch their primary
- * record through `QueryView`. Renders inside `<Page>` so the heading and card
- * frame appear immediately on navigation.
- */
+/** A record's page while it loads: its heading and card come at once. Goes inside `<Page>`. */
 export function DetailPageSkeleton({ title, fields = 6 }: { title: ReactNode; fields?: number }) {
   return (
     <Page title={title}>

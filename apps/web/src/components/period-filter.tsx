@@ -7,9 +7,8 @@ import { useToday } from "@/lib/today";
 import { cn } from "@/lib/utils";
 
 /**
- * Sets a From and a To together: this week, this or last month, this or last year. It stands beside
- * the two date boxes of every report and list that has them, and names the period they are now.
- * `onClear` is for a list that can show every date, and adds that choice.
+ * Sets a From and a To together, and names the period they are now. `onClear` adds a choice for
+ * every date.
  */
 export function PeriodFilter({
   from,
@@ -24,17 +23,17 @@ export function PeriodFilter({
   readonly to: string | undefined;
   readonly onChange: (days: { readonly from: string; readonly to: string }) => void;
   readonly onClear?: () => void;
-  /** Says which dates, on a screen with two pairs. */
+  /** For a screen with two pairs of dates. */
   readonly label?: string;
-  /** False where nobody works by the week: a tax return. */
+  /** False where nobody works by the week. */
   readonly week?: boolean;
-  /** In a list's toolbar: small, its name read out only. */
+  /** For a toolbar: small, its name read out only. */
   readonly compact?: boolean;
 }) {
   const id = useId();
   const today = useToday();
-  // Which period the dates are can differ while the page is taken over from the server, as some
-  // screens start from this device's date. Until then the box is empty, as the server draws it.
+  // Some screens start from this device's date, so the period can differ from the server's: empty
+  // until the browser takes over.
   const hydrated = useHydrated();
   const all = onClear !== undefined && !from && !to;
   return (
@@ -49,7 +48,7 @@ export function PeriodFilter({
         placeholder="Other dates"
         value={!hydrated ? "unread" : all ? "all" : (periodOf(from, to, today) ?? "")}
         onChange={(next) => {
-          // The select itself reports "" when the dates stop being a period.
+          // The select reports "" when the dates stop being a period.
           if (next === "all") onClear?.();
           else if (next !== "") onChange(periodDays(next as Period));
         }}

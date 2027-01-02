@@ -12,12 +12,9 @@ import { slotted } from "@/components/ui/slotted";
 import { cn } from "@/lib/utils";
 
 /**
- * `picked` is the value of the row picked now: the list opens on it, so pressing Enter through the
- * form keeps the pick. With nothing picked it opens on the first row, which in a list that can stay
- * empty is the one that says so.
- *
- * `loading` says rows are still coming: until they have, Enter picks nothing for what is typed, as the
- * row it was typed for may not be there yet and another one highlighted.
+ * The list opens on `picked`, so pressing Enter through the form keeps it; with nothing picked, on
+ * its first row. While `loading`, Enter picks nothing for what is typed: its row may not be there
+ * yet, and another highlighted.
  */
 export function Command({
   className,
@@ -57,7 +54,7 @@ export function CommandDialog({
   title: string;
   description: string;
   className?: string;
-  /** Pass false when the caller filters and orders the items itself. */
+  /** False when the caller filters and orders the items. */
   shouldFilter: boolean;
 }) {
   return (
@@ -85,8 +82,8 @@ export function CommandInput({
 }: ComponentProps<typeof CommandPrimitive.Input>) {
   const highlighted = useCommandState((state) => state.value);
   const inputRef = useRef<HTMLInputElement>(null);
-  // cmdk 1.1.1 updates aria-activedescendant when the arrow keys move the highlight, but not
-  // when it highlights the first row itself, so a screen reader never heard which row that is.
+  // cmdk 1.1.1 doesn't update aria-activedescendant when it highlights the first row itself, so a
+  // screen reader never heard which that is.
   useEffect(() => {
     const input = inputRef.current;
     const row = input?.closest("[cmdk-root]")?.querySelector('[cmdk-item][aria-selected="true"]');

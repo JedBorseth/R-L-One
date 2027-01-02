@@ -15,8 +15,8 @@ const AlertDialogOverlay = slotted(
 );
 
 /**
- * A question asked over what someone was doing: answered, the cursor is back where it was, or at
- * `returnTo` when that is somewhere else (the × was pressed, and the box before it is meant).
+ * Answered, the cursor is back where it was, or at `returnTo` when that is elsewhere (× was
+ * pressed).
  */
 export function AlertDialogContent({
   className,

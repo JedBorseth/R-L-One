@@ -2,12 +2,9 @@ import { type ComponentProps, useEffect, useRef, useState } from "react";
 import { Input } from "@/components/ui/input";
 
 /**
- * A date box whose value lives in the page's address. The date typed is kept here, so the
- * address catching up never puts the old one back; `onChange` gets undefined once the box is
- * emptied. `wait` holds a typed date back that many milliseconds (or until Enter, or leaving the
- * box), for a page that starts afresh on each day.
- *
- * It only picks what the page shows, so left half typed it stops no save there
+ * A date box whose value is in the address. What is typed is kept here, so the address catching up
+ * never puts the old date back. `wait` holds a typed date back that long (or until Enter, or
+ * leaving), for a page that starts afresh on each day. Half typed it stops no save
  * (`lib/unread-number.ts`).
  */
 export function DateInput({
@@ -59,7 +56,7 @@ export function DateInput({
       }}
       onBlur={() => {
         flush();
-        // A page that is always on some day keeps it when the box is emptied.
+        // A page always on some day keeps it when the box is emptied.
         if (typed === "") setTyped(value ?? "");
       }}
       {...props}

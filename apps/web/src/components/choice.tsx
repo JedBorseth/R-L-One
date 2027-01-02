@@ -8,11 +8,11 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 
-/** A choice: its value and what it says, or the value alone when that is what it says. */
+/** A value and what it says, or the value alone. */
 export type Option<T extends string> = T | readonly [value: T, label: ReactNode];
 type Maybe<T> = T | false | null | undefined;
 
-/** A select with its choices: everything but these props goes to the trigger (id, size, aria-label). */
+/** Every other prop goes to the trigger. */
 export function Choice<T extends string>({
   value,
   onChange,
@@ -24,9 +24,8 @@ export function Choice<T extends string>({
 }: {
   readonly value: T | undefined;
   readonly onChange: (value: T) => void;
-  /** In order; a choice that is false or null is left out. */
+  /** One that is false or null is left out. */
   readonly options: ReadonlyArray<Maybe<Option<T>>>;
-  /** What nothing picked means, for a choice that may stay empty (`Select`). */
   readonly none?: string | undefined;
   readonly placeholder?: string | undefined;
 } & Omit<ComponentProps<typeof SelectTrigger>, "value" | "onChange" | "children">) {

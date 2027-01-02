@@ -29,9 +29,8 @@ import type { FitPriority } from "./fit";
 import { blank, inOrder } from "./sort-heading";
 
 /**
- * Faceted filter for a column holding one value per row (a status, a customer code):
- * keep rows whose value is one of the selected options. TanStack's `arrIncludesSome`
- * only matches when the cell value is itself an array, so it is not registered here.
+ * Keeps rows whose value is one of those picked. TanStack's `arrIncludesSome` only takes a cell
+ * that is itself an array.
  */
 const filterFn_oneOf = constructFilterFn({
   filter: (dataValue: unknown, filterValue: ReadonlyArray<string>) =>
@@ -39,20 +38,16 @@ const filterFn_oneOf = constructFilterFn({
   autoRemove: (value: unknown) => !Array.isArray(value) || value.length === 0,
 });
 
-/**
- * The search box of a list: text anywhere in a row, whatever spaces were pasted around it, and a
- * size however it is typed ("48x96", "48 x 96", "48 1/2 X 96").
- */
+/** Text anywhere in a row, whatever spaces were pasted round it, and a size however it is typed. */
 const filterFn_searchText = constructFilterFn({
   filter: (dataValue: unknown, found: (text: string) => boolean) => found(String(dataValue ?? "")),
   resolveFilterValue: (value: unknown) => sizedFinder(String(value ?? "")),
   autoRemove: (value: unknown) => String(value ?? "").trim() === "",
 });
 
-/** How a column sorts unless it says otherwise: figures by size, words by letter and number. */
 export const sortFn_inOrder = constructSortFn({ sort: inOrder });
 
-/** Rows with nothing in the column they are sorted by come last, whichever way it is sorted. */
+/** Nothing comes last, whichever way it is sorted. */
 const blanksLast =
   (sorted: ReturnType<typeof createSortedRowModel>): ReturnType<typeof createSortedRowModel> =>
   (table) => {
@@ -74,10 +69,8 @@ const blanksLast =
   };
 
 /**
- * The one feature set every staff list uses: client-side sorting, a global search box,
- * faceted column filters, column visibility and pagination. Lists load at most a few
- * hundred rows, so the browser does the processing; a longer list is paged on the server
- * (`useDataTable({ server })`), and these only say what to ask it for.
+ * What every staff list can do in the browser. A longer list is paged on the server, and these only
+ * say what to ask it for (`useDataTable({ server })`).
  */
 export const dataTableFeatures = tableFeatures({
   rowSortingFeature,
@@ -106,11 +99,10 @@ export const dataTableFeatures = tableFeatures({
 
 export type DataTableFeatures = typeof dataTableFeatures;
 
-/** A column helper bound to the shared feature set. Call it at module scope. */
+/** Call it at module scope. */
 export const createDataTableColumns = <TData extends RowData>() =>
   createColumnHelper<DataTableFeatures, TData>();
 
-/** One choice in a faceted filter (status, rep, ...). */
 export interface FacetOption {
   readonly value: string;
   readonly label: string;
@@ -123,21 +115,14 @@ declare module "@tanstack/react-table" {
     TData extends RowData,
     TValue extends CellData,
   > {
-    /** Name shown in the column toggle menu and filter buttons. Defaults to the id. */
+    /** Its name in the column menu and filter buttons; the id when left out. */
     label?: string;
-    /** Right-align numbers and money. */
     align?: "left" | "right" | "center";
-    /**
-     * How readily the column is left out when the list is too wide for the screen: 3 first,
-     * then 2, then 1, and 0 last of all (`fit.ts`). Staff bring it back from the View menu.
-     * Leave it out for a column the screen is no use without.
-     */
+    /** See `Column.priority` (`components/data-table.tsx`). */
     priority?: FitPriority;
-    /** Its cells may have two lines: see `Column.manyLines` (`components/data-table.tsx`). */
+    /** See `Column.manyLines`. */
     manyLines?: boolean;
-    /** Extra classes for this column's cells. */
     cellClassName?: string;
-    /** Offer a faceted filter for this column in the toolbar. */
     facet?: { readonly options?: ReadonlyArray<FacetOption> };
   }
 }

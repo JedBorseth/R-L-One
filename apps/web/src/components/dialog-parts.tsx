@@ -11,17 +11,15 @@ import {
 } from "@/components/ui/dialog";
 
 /**
- * The parts every dialog is made of. `framed` is for a dialog without padding of its own
- * (`DialogContent className="gap-0 p-0"`): its head and buttons are ruled off from what is between.
+ * What every dialog is made of. `framed` is for one without padding of its own (`DialogContent
+ * className="gap-0 p-0"`): its head and buttons are ruled off.
  */
 
-/** What opens and closes a dialog: its caller holds whether it is open. */
 export interface DialogProps {
   readonly open: boolean;
   readonly onOpenChange: (open: boolean) => void;
 }
 
-/** A dialog's name and the line under it. */
 export function DialogHead({
   title,
   framed = false,
@@ -29,7 +27,6 @@ export function DialogHead({
 }: {
   readonly title: ReactNode;
   readonly framed?: boolean;
-  /** What the dialog is for. */
   readonly children?: ReactNode;
 }) {
   return (
@@ -41,8 +38,8 @@ export function DialogHead({
 }
 
 /**
- * A dialog's buttons: `before`, one that leaves, then `children` (a button of another kind), then one that
- * saves the form it is in, or runs `onSave`.
+ * `before`, the one that leaves, `children`, then one that saves the form it is in or runs
+ * `onSave`.
  */
 export function DialogButtons({
   onCancel,
@@ -61,12 +58,9 @@ export function DialogButtons({
 }: {
   readonly onCancel: () => unknown;
   readonly cancel?: ReactNode;
-  /** The leaving button can't be pressed. */
   readonly locked?: boolean;
-  /** The leaving button has no border. */
   readonly quiet?: boolean;
   readonly save?: ReactNode;
-  /** The saving button spins, and can't be pressed again. */
   readonly busy?: boolean;
   readonly disabled?: boolean;
   readonly onSave?: (() => unknown) | undefined;
@@ -102,10 +96,7 @@ export function DialogButtons({
   );
 }
 
-/**
- * A dialog about one thing: open while `on` has a value, its content made new for each, so a form
- * inside starts from that value every time it opens.
- */
+/** Open while `on` has a value, its content made new for each. */
 export function DialogFor<T>({
   on,
   onClose,
@@ -142,8 +133,8 @@ const inDialog = <P extends { readonly onDone: () => void }>(
 };
 
 /**
- * The dialog a `Body` goes in: open while the prop `about` names isn't null. `Body` is made new
- * each time it opens, and closes it with `onDone`.
+ * The dialog a `Body` goes in, open while the prop `about` names isn't null. `Body` is new each
+ * time.
  */
 export const dialogAbout =
   <K extends string, P extends { readonly [Key in K]: unknown } & { readonly onDone: () => void }>(

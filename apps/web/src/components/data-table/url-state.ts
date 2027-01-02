@@ -1,15 +1,9 @@
 import type { ColumnFiltersState, SortingState } from "@tanstack/react-table";
 
 /**
- * A list's search box, faceted filters and sort as route search params, so they
- * survive opening a record and pressing Back, a reload, or a pasted link:
- *
- * - `q`: the search box text.
- * - `f`: faceted filters, `column:value,value;column:value` (`f=credit:on_stop`).
- * - `sort`: column ids, `-` for descending (`sort=-createdAt`).
- *
- * A key the list's defaults already give is left out of the URL; an empty `f` or `sort`
- * means the user cleared a filter or sort the list starts with.
+ * A list's search box (`q`), faceted filters (`f=credit:on_stop,open;rep:zz`) and sort
+ * (`sort=-createdAt`) in the address, so they survive Back, a reload or a pasted link. What the
+ * list starts with is left out; an empty `f` or `sort` means the user cleared it.
  */
 export interface TableSearch {
   readonly q?: string | undefined;
@@ -17,18 +11,15 @@ export interface TableSearch {
   readonly sort?: string | undefined;
 }
 
-/**
- * Validate the table keys of a route's search. Use it as `validateSearch: tableSearch`,
- * or spread it into a route's own validator: `({ ...tableSearch(search), ...rest })`.
- */
+/** A route's `validateSearch`, or spread into its own. */
 export const tableSearch = (search: Record<string, unknown>): TableSearch => {
-  // The router turns `?q=1042` into a number: a search for an order number is still text.
+  // The router turns `?q=1042` into a number.
   const text = (value: unknown) =>
     typeof value === "string" ? value : typeof value === "number" ? String(value) : undefined;
   const q = text(search.q);
   const f = text(search.f);
   const sort = text(search.sort);
-  // A key given but not kept is undefined: left out, the router would pass it on as typed.
+  // Undefined, not left out: the router would pass it on as typed.
   return {
     ...(q || "q" in search ? { q: q || undefined } : {}),
     ...(f !== undefined || "f" in search ? { f } : {}),
@@ -36,14 +27,13 @@ export const tableSearch = (search: Record<string, unknown>): TableSearch => {
   };
 };
 
-/** The table keys to keep when a list switches tab or range. */
 export const keepTableFilters = ({ q, f, sort }: TableSearch): TableSearch => ({
   ...(q ? { q } : {}),
   ...(f !== undefined ? { f } : {}),
   ...(sort !== undefined ? { sort } : {}),
 });
 
-// Separators stay readable in the URL; a value that holds one is escaped.
+// Separators stay readable; a value that holds one is escaped.
 const escapePart = (s: string) => s.replace(/[%,;:]/g, (c) => encodeURIComponent(c));
 const unescapePart = (s: string) => {
   try {
@@ -53,7 +43,7 @@ const unescapePart = (s: string) => {
   }
 };
 
-/** Faceted (`oneOf`) filters as `f`. Filters of any other shape are not kept. */
+/** Filters of any other shape than `oneOf` are not kept. */
 export const encodeFilters = (filters: ColumnFiltersState): string =>
   filters
     .filter((f) => Array.isArray(f.value) && f.value.length > 0)

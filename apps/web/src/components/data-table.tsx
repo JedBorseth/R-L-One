@@ -32,55 +32,43 @@ import { cn } from "@/lib/utils";
 export interface Column<T> {
   header: ReactNode;
   cell: (row: T) => ReactNode;
-  /** Right-align numbers. */
   numeric?: boolean;
   className?: string;
   /**
-   * How readily the column is left out when the table is too wide for the screen: 3 first,
-   * then 2, then 1, and 0 last of all. A note under the table names what was left out and shows
-   * it again. Leave it out for a column the screen is no use without.
+   * How readily it is left out when the table is too wide: 3 first, 0 last. A note under the table
+   * brings it back. Leave it out for a column the screen is no use without.
    */
   priority?: FitPriority;
-  /** Never left out, in a table that sets no priorities, which otherwise leaves out from the right. */
+  /** Never left out, in a table without priorities, which leaves out from the right. */
   keep?: boolean;
   /**
-   * Its cells may have more than one line, and are never cut short. For words the column is for (a
-   * machine, a flag, what a job waits for, a decision), which a table with no room would cut to
-   * "10016 · …": with a `min-w-…` that keeps them to two lines. And for Board to order, which is
-   * worked through line by line and has more on a row than any screen is wide. Names, descriptions
-   * and notes are cut instead (docs/ui.md, "One record, one line").
+   * Its cells may have more than one line, and are never cut short: for words the column is for (a
+   * machine, what a job waits for), with a `min-w-…` that keeps them to two. Names and notes are
+   * cut instead (docs/ui.md, "One record, one line").
    */
   manyLines?: boolean;
-  /** Only the heading wraps, onto two lines: for a narrow column of figures with a long name. */
+  /** Only the heading wraps: a narrow column of figures with a long name. */
   wrapHeading?: boolean;
-  /** What the column means, shown when the heading is pointed at. */
   hint?: string;
   /**
-   * What the column sorts by, when that is not what its cell says (`sortableWords`). Every heading
-   * with words sorts the rows; `null` is for the rare one that makes no sense to sort by. Empty
-   * values come last either way. With `groupBy` the rows sort within their groups. In `PagedView`
-   * the rows still to come are loaded first. An instant is given as it is, so the file of a table
-   * with `exportAs` has its date and time.
+   * What it sorts by, when not what its cell says (`sortableWords`); `null` for one that makes no
+   * sense to sort by. Nothing comes last either way. Give an instant as it is, so an exported file
+   * has its date and time.
    */
   sort?: ((row: T) => SortValue) | null;
-  /**
-   * For a column the server sorts the whole list by, so it can be sorted while there are more
-   * rows to come: how the rows are sorted now, and what its heading does.
-   */
+  /** Where the server sorts the whole list by it, so it works with more rows to come. */
   serverSort?: { readonly sorted: "asc" | "desc"; readonly onSort: () => void };
   /**
-   * What the column writes to the file of a table with `exportAs`, when that is not what it
-   * sorts by: a value, or columns of their own for a cell that shows several facts. A column
-   * with no `sort` needs it to be in the file at all.
+   * What it writes to the file of `exportAs`, when not what it sorts by: a value, or columns of
+   * their own. A column with no `sort` needs it to be in the file at all.
    */
   csv?: ((row: T) => CsvValue | undefined) | ReadonlyArray<CsvColumn<T>>;
 }
 
 /**
- * A name for each column that stays its own when others come and go (a page adds one once its
- * rows have something to put in it): the heading, or for one without words the place from the
- * nearer end. By place alone, a column added before the row's menu would start its cells again
- * and close the menu under the pointer.
+ * A name for each column that stays its own when others come and go: its heading, or its place from
+ * the nearer end. By place alone, a column added before the row's menu would close the menu under
+ * the pointer.
  */
 export const columnIds = (columns: ReadonlyArray<{ readonly header: ReactNode }>) => {
   const seen = new Map<string, number>();
@@ -98,7 +86,6 @@ export const columnIds = (columns: ReadonlyArray<{ readonly header: ReactNode }>
   });
 };
 
-/** What `column` sorts by: its own `sort`, else what it writes to a file, else what its cell says. */
 const sortOf = <T,>(column: Column<T>): ((row: T) => SortValue) => {
   if (column.sort) return column.sort;
   const { csv, cell, numeric } = column;
@@ -113,7 +100,7 @@ const sortOf = <T,>(column: Column<T>): ((row: T) => SortValue) => {
 
 const followFirstLink = followLinkIn("a[href]");
 
-/** Runs of rows with the same key, in order; one run of every row without a key. */
+/** Runs of rows with the same key; one of every row without a key. */
 const groups = <T,>(rows: ReadonlyArray<T>, key: ((row: T) => string) | undefined) => {
   if (!key) return [{ key: undefined, rows }];
   const runs: Array<{ key: string; rows: Array<T> }> = [];
@@ -127,12 +114,8 @@ const groups = <T,>(rows: ReadonlyArray<T>, key: ((row: T) => string) | undefine
 };
 
 /**
- * A table of rows. `limit` is the page size the list RPC was called with: when the result
- * fills it, a note says more rows exist than are shown. A long table draws its first rows, and
- * more as the user scrolls (`useGrowingRows`).
- *
- * A row with something to open (its edit dialog, a detail sheet) passes `onRowClick`, so a
- * click anywhere on the row opens it, not only the button at the far end of a wide table.
+ * A table of rows: the first of a long one, and more as the user scrolls (`useGrowingRows`). When
+ * the result fills `limit`, the page size asked for, a note says there are more.
  */
 export function DataTable<T>({
   rows: given,
@@ -153,70 +136,56 @@ export function DataTable<T>({
   rows: ReadonlyArray<T>;
   columns: ReadonlyArray<Column<T>>;
   rowKey: (row: T) => string | number;
-  /** The table's name for screen readers, where no heading names it. */
   label?: string;
   empty?: ReactNode;
   limit?: number;
-  /** Extra props for a row: a highlight, a name for screen readers, a data attribute. */
   rowProps?: (row: T) => {
     readonly className?: string;
     readonly "aria-label"?: string;
     readonly "data-testid"?: string;
   };
   /**
-   * What clicking a row opens (usually what its Edit button opens). Clicks on buttons, links
-   * and fields inside the row still do their own thing; Enter and Space open a focused row.
-   * Leave it out (or pass undefined, say for a user who cannot edit) and rows do nothing.
+   * What clicking a row opens, not only the button at its far end. Buttons, links and fields inside
+   * still do their own thing; Enter and Space open a focused row.
    */
   onRowClick?: ((row: T) => void) | undefined;
-  /**
-   * For a list of records whose first column links to the record: a click anywhere on a row
-   * follows that link (Ctrl- and middle-click open a new tab), as if the link were clicked.
-   */
+  /** A click anywhere on a row follows the link in its first column. */
   linkRows?: boolean;
-  /**
-   * Groups the rows, in the order given, under a heading row each time `key` changes: sort
-   * the rows by the same key first.
-   */
+  /** A heading row each time `key` changes: sort the rows by it first. */
   groupBy?: {
     readonly key: (row: T) => string;
     readonly label: (rows: ReadonlyArray<T>) => ReactNode;
   };
   /**
-   * Gives rows a line under them that a button at their start opens: what a row is too short
-   * for (its history, its lines, hints). It takes the table's whole width and never widens it.
+   * A line under a row that a button at its start opens, the table's whole width and never widening
+   * it.
    */
   expand?: {
-    /** Names the button for screen readers: "History of job 1". */
     readonly label: (row: T) => string;
-    /** Null for a row with nothing more to show, which gets no button. */
+    /** Null for a row with nothing more, which gets no button. */
     readonly detail: (row: T) => ReactNode;
-    /** Every row starts open, for a short list worked through line by line. */
     readonly startOpen?: boolean;
     readonly testId?: (row: T) => string;
   };
-  /** Draws every row at once, for a table that is filled in rather than read down. */
+  /** Every row at once, for a table that is filled in rather than read down. */
   drawAll?: boolean;
   /**
-   * Puts Export CSV above the table; this is the file's name without its date ("returns").
-   * The file has every row of the list and every column (its `csv`, else its `sort`), those
-   * left out to fit the screen too. For a table that shows its list's rows as they came: in a
-   * `PagedView` the rows not loaded yet are fetched for the file.
+   * Puts Export CSV above the table, saving under this name. The file has every row and column,
+   * those left out to fit and those a `PagedView` has still to load too.
    */
   exportAs?: string | undefined;
-  /** The file's columns, where the table shows its rows another way (one cell on a phone). */
+  /** The file's columns, where the table shows its rows another way. */
   exportColumns?: ReadonlyArray<Column<T>>;
 }) {
   const sorts = useSorting();
   const { sorting } = sorts;
-  /** Rows somebody opened, or closed where they start open. */
+  /** Rows opened, or closed where they start open. */
   const [toggled, setToggled] = useState<ReadonlySet<string | number>>(new Set());
   const moreToCome = useContext(MoreRowsToCome);
   const list = useContext(ListRows);
-  // With rows still to come a heading loads them first, where the view can.
   const canSort = !moreToCome || list.loadAll !== undefined;
   const ids = columnIds(all);
-  /** Every column is drawn; one left out to fit is hidden on screen, and printed (`fit.ts`). */
+  /** Every column is drawn; one left out to fit is hidden on screen only (`fit.ts`). */
   const shown = all.map((column, i) => ({
     column,
     id: ids[i] ?? "",
@@ -241,10 +210,9 @@ export function DataTable<T>({
       return groups(given, groupBy?.key).flatMap((g) => sortRows(g.rows, by, sorting.desc));
     },
     // The columns are often made anew each render: which one sorts is what counts.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
     [given, sorting, sortColumn === undefined, moreToCome],
   );
-  // A table that is filled in keeps its order while somebody types, unless the page says what by.
+  // A table that is filled in keeps its order while somebody types.
   const canSortBy = (column: Column<T>) =>
     column.serverSort !== undefined ||
     (canSort &&
@@ -321,8 +289,7 @@ export function DataTable<T>({
               )}
               {shown.map(({ column, id }) => (
                 <th
-                  // By the column's own name, so a column that stays keeps its cell (and what
-                  // is typed in it) when others are added, left out or brought back.
+                  // By name, so a column that stays keeps its cell, and what is typed in it.
                   key={id}
                   data-col={id}
                   title={column.hint}
@@ -344,7 +311,7 @@ export function DataTable<T>({
                       onSort={() => {
                         if (column.serverSort === undefined) return sorts.next(id);
                         sorts.clear();
-                        // Sorted by another column, this one first goes back to the list's order.
+                        // Sorted by another column, it goes back to the list's order first.
                         if (sortColumn === undefined) column.serverSort.onSort();
                       }}
                     >

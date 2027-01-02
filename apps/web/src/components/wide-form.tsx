@@ -10,21 +10,9 @@ import {
 import { cn } from "@/lib/utils";
 
 /**
- * The window a whole record is edited in (a customer, a supplier, an item): its fields in
- * titled groups, side by side in columns, so it shows with little or no scrolling. A form of a
- * few fields is an ordinary dialog.
- *
- * ```tsx
- * <WideFormContent>
- *   <WideFormHeader title="Edit ZZ Co">Account ZZ1</WideFormHeader>
- *   <form className={WIDE_FORM}>
- *     <WideFormBody>
- *       <FormColumn><FormSection title="Account" help={[["Status", "…"]]}>…</FormSection></FormColumn>
- *     </WideFormBody>
- *     <WideFormFooter error={error}>buttons</WideFormFooter>
- *   </form>
- * </WideFormContent>
- * ```
+ * The window a whole record is edited in, its fields in titled groups side by side: a
+ * `WideFormHeader`, then a `<form className={WIDE_FORM}>` of a `WideFormBody` (`FormColumn`s of
+ * `FormSection`s) and a `WideFormFooter`. A form of a few fields is an ordinary dialog.
  */
 export function WideFormContent({ className, ...props }: ComponentProps<typeof DialogContent>) {
   return (
@@ -43,7 +31,6 @@ export function WideFormHeader({
   children,
 }: {
   readonly title: ReactNode;
-  /** What the record is, beside the title. */
   readonly children: ReactNode;
 }) {
   return (
@@ -57,7 +44,6 @@ export function WideFormHeader({
 /** The `<form>`: its body scrolls when it must, its footer stays. */
 export const WIDE_FORM = "flex min-h-0 flex-1 flex-col";
 
-/** The columns: three, two on a tablet, one on a phone. */
 export function WideFormBody({ className, ...props }: ComponentProps<"div">) {
   return (
     <div
@@ -70,7 +56,6 @@ export function WideFormBody({ className, ...props }: ComponentProps<"div">) {
   );
 }
 
-/** The buttons, with what stopped the save beside them. */
 export function WideFormFooter({
   error,
   children,
@@ -104,10 +89,8 @@ export function FormColumn({ className, ...props }: ComponentProps<"div">) {
   );
 }
 
-/** What a group's fields do, a field a line. */
 export type FormHelp = ReadonlyArray<readonly [field: string, text: string]>;
 
-/** A titled group of fields. `help` opens from a "?" by the title. */
 export function FormSection({
   title,
   help,

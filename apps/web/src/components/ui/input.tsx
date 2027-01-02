@@ -26,12 +26,12 @@ import {
 type InputProps = React.ComponentProps<"input"> &
   Problems & {
     /**
-     * How a number box reads what is typed. By itself: `type="number"` and `inputMode="decimal"`
-     * or `"numeric"` take a number, whole when `step` is 1. A box for inches says `"size"`, so it
-     * takes "12 1/2" too. A box that reads its own text (a document number, a list) says `"text"`.
+     * By itself, `type="number"` and `inputMode="decimal"` or `"numeric"` read a number, whole when
+     * `step` is 1. `"size"` takes "12 1/2" too; `"text"` is for a box that reads its own (a
+     * document number).
      */
     readonly reads?: NumberKind | "text" | undefined;
-    /** For a number box: why it can't have that number ("Enter 0 to 95."), or null when it can. */
+    /** Why it can't have that number ("Enter 0 to 95."), or null. */
     readonly refuses?: ((value: number) => string | null) | undefined;
   };
 
@@ -54,7 +54,7 @@ export function Input(props: InputProps) {
   );
 }
 
-/** The event with the number its box holds, or something that is no number. */
+/** With the number its box holds, or something that is no number. */
 const asRead = <E extends React.SyntheticEvent<HTMLInputElement>>(
   event: E,
   read: TypedNumber | null,
@@ -65,18 +65,12 @@ const asRead = <E extends React.SyntheticEvent<HTMLInputElement>>(
   });
 
 /**
- * A number box. It shows what is typed as typed, and gives the screen the number: "1250" for
- * "1,250" and "$1,250". What it can't read it keeps on show, marks and explains, and gives the
- * screen something that is no number. It is a text box, because the browser's own number box
- * drops the characters it doesn't know ("1 1/2" became 112) and changes under the mouse wheel.
- *
- * It only refuses what somebody typed. Words the screen puts in the box ("no cost") are there to
- * be read, and stop nothing.
- *
- * The first tap of a finger marks the number, whoever put it there, so what is typed replaces it: 12
- * over a 9 is 12, never 912. Tapped again it gets the cursor, as the browser does it: Chrome leaves the
- * number marked on the second tap and puts the cursor in on the third. A mouse's click puts it there
- * at once on any page but a touch screen's, where a first one marks too (docs/ui.md).
+ * A number box: a text box, because the browser's own drops the characters it doesn't know ("1 1/2"
+ * became 112) and changes under the mouse wheel. It shows what is typed and gives the screen the
+ * number: "1250" for "$1,250". What it can't read stays, marked, and the screen gets something that
+ * is no number. Words the screen puts in itself ("no cost") stop nothing. A finger's first tap
+ * marks the number, so 12 over a 9 is 12, never 912; the next gives the cursor, as the browser does
+ * it. A mouse's click does at once, but on a touch screen's page (docs/ui.md).
  */
 function TypedNumberInput({
   kind,
@@ -110,7 +104,7 @@ function TypedNumberInput({
   });
 
   const refused = !live && typeof held === "string" && wasRefused(held);
-  /** Nobody typed it: the screen put it there. */
+  /** The screen put it there. */
   const given = !live && !refused;
   const shown = live
     ? live.typed
@@ -133,9 +127,8 @@ function TypedNumberInput({
       ? limitProblem(read.value, { min, max, step: kind === "size" ? "any" : step })
       : null;
   const { box, setBox, leave, say } = useProblem({ ref, problem, limit, onProblem });
-  /** Marked by a tap since the cursor came into it. */
   const tapped = React.useRef(false);
-  /** Pressed with a finger. Safari's click doesn't say what with. */
+  /** Safari's click doesn't say what with. */
   const byFinger = React.useRef(false);
 
   return (

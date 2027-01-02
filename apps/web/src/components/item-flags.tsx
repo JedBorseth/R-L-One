@@ -5,12 +5,11 @@ import { cn } from "@/lib/utils";
 import { itemFlagsAtom } from "@/rpc/item-flags";
 
 /**
- * Item flags (Setup > Item flags; Trello card 70): small coloured dots that say what kind of
- * product an item is (Box, Pad, Die Cut, ...), shown next to items, quotes, order lines and
- * jobs wherever they are listed. One component, so every screen shows them the same way.
+ * Item flags (Setup > Item flags): coloured dots that say what kind of product an item is, the same
+ * wherever it is listed.
  */
 
-/** The dot for each palette colour: a solid fill, ringed so it reads on light and dark. */
+/** Solid, ringed so it reads on light and dark. */
 export const ITEM_FLAG_DOT: Record<ItemFlagColour, string> = {
   yellow: "bg-yellow-400",
   orange: "bg-orange-500",
@@ -29,7 +28,6 @@ export const ITEM_FLAG_DOT: Record<ItemFlagColour, string> = {
 const dotClass =
   "inline-block size-2.5 shrink-0 rounded-full ring-1 ring-black/25 dark:ring-white/40";
 
-/** One flag's dot, with its name for a tooltip and screen readers. */
 export function ItemFlagDot({
   flag,
   className,
@@ -47,7 +45,7 @@ export function ItemFlagDot({
   );
 }
 
-/** The flags with these ids, in the setup's order; unknown ids (just deleted) are skipped. */
+/** In the setup's order; unknown ids (just deleted) are skipped. */
 function useItemFlags(ids: ReadonlyArray<number> | undefined): ReadonlyArray<ItemFlag> {
   const result = useAtomValue(itemFlagsAtom);
   if (!ids || ids.length === 0 || !AsyncResult.isSuccess(result)) return [];
@@ -55,23 +53,22 @@ function useItemFlags(ids: ReadonlyArray<number> | undefined): ReadonlyArray<Ite
   return result.value.flags.filter((f) => wanted.has(f.id));
 }
 
-/** How the flags are drawn: `box` round them all, `each` round a dot and its name, if it has one. */
+/** `box` is round them all, `each` round a dot and its name, if it has one. */
 const LOOKS = {
-  /** Dots only, the name on hover (lists in the office). */
+  /** The name on hover. */
   dots: { box: "shrink-0 items-center gap-0.5 align-middle", each: null, dot: undefined },
-  /** Dots with their names, small (item and job headings). */
   labelled: {
     box: "flex-wrap items-center gap-x-2 gap-y-1",
     each: "gap-1 text-muted-foreground text-xs",
     dot: undefined,
   },
-  /** Large chips, for a tablet with no mouse to hover with (the shop floor, the driver's screen). */
+  /** For a tablet, with no mouse to hover. */
   touch: {
     box: "flex-wrap items-center gap-2",
     each: "bg-card h-8 gap-2 rounded-lg border px-2.5 text-[0.95rem] font-medium",
     dot: "size-4",
   },
-  /** Names in black, for paper that may print in black and white, and flags that share a colour. */
+  /** For paper that may be black and white. */
   print: {
     box: "flex-wrap items-center gap-x-3 gap-y-0.5 [print-color-adjust:exact]",
     each: "gap-1 font-semibold",
@@ -79,11 +76,7 @@ const LOOKS = {
   },
 };
 
-/**
- * The flags on a row, side by side; nothing at all (no gap) when it has none. `ids` comes
- * from the row's `flagIds`. Changing a flag's colour or name in Setup changes it everywhere,
- * since only the ids travel with the row.
- */
+/** A row's flags, from its `flagIds`; nothing at all (no gap) when it has none. */
 export function ItemFlags({
   ids,
   labelled = false,
@@ -91,7 +84,6 @@ export function ItemFlags({
   className,
 }: {
   readonly ids: ReadonlyArray<number> | undefined;
-  /** Same as `variant="labelled"`. */
   readonly labelled?: boolean;
   readonly variant?: keyof typeof LOOKS;
   readonly className?: string;

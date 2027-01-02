@@ -4,19 +4,17 @@ import { dateTimeForCsv } from "@/lib/format";
 import type { FetchAll } from "@/lib/paged-list";
 
 /**
- * What an exporting `DataTable` (`exportAs`) needs to know of the view that loads its rows, so
- * the file holds the whole list: `PagedView` gives the way to fetch every row, and `QueryView`
- * says when a list it loads page after page is not all there yet.
+ * What a `DataTable` with `exportAs` needs of the view that loads its rows, so the file has the
+ * whole list: `PagedView` says how to fetch it, `QueryView` that it isn't all there yet.
  */
 export const ListRows = createContext<{
   // biome-ignore lint/suspicious/noExplicitAny: the rows of the table inside, whatever they are.
   readonly fetchAll?: FetchAll<any>;
   readonly loading?: boolean;
-  /** Loads every row, for a heading that sorts them here (`InfiniteList.loadAll`). */
+  /** Loads every row, for a heading that sorts them here. */
   readonly loadAll?: () => void;
 }>({});
 
-/** What a plain table's column writes to a CSV file. */
 interface ExportedColumn<T> {
   readonly header: unknown;
   readonly sort?: ((row: T) => CsvValue | Date | undefined) | null;
@@ -34,8 +32,8 @@ const asCsv = (value: CsvValue | Date | undefined): CsvValue =>
         : value;
 
 /**
- * A plain table's columns as a CSV file's: each column's `csv`, else what it sorts by, under its
- * heading. A column with neither (row buttons, a tick box) is not data and is left out.
+ * Each column's `csv`, else what it sorts by. One with neither (row buttons, a tick box) is not
+ * data.
  */
 export const csvColumnsOf = <T>(
   columns: ReadonlyArray<ExportedColumn<T>>,

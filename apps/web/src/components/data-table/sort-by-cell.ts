@@ -1,9 +1,6 @@
 import { Children, isValidElement, type ReactNode } from "react";
 
-/**
- * The words a cell shows, found in what it is made of: text, numbers, and the text inside its
- * elements. A cell component with no children (`<CustomerCell code name />`) says what it was given.
- */
+/** The words a cell shows, or for a component without children what it was given. */
 export const wordsIn = (node: ReactNode): string => {
   const words: Array<string> = [];
   const read = (part: ReactNode) => {
@@ -28,17 +25,13 @@ export const wordsIn = (node: ReactNode): string => {
   return words.join(" ");
 };
 
-/** Props that say how a thing looks or where it goes, not what it says. */
 const NOT_WORDS =
   /^(className|style|id|key|tone|variant|size|kind|to|href|type|role|title|label|aria-.*|data-.*)$/;
 
 const DATE = /^(\d{2})\/(\d{2})\/(\d{2})\b(.*)$/;
 const FIGURE = /^[-(]?\$?\s?-?(\d[\d,]*(?:\.\d+)?|\.\d+)/;
 
-/**
- * What a cell's words sort by: a date by year, month and day, a figure by its size ("$1,234.50"),
- * and a dash, which stands for nothing, as nothing.
- */
+/** A date sorts by year, month and day, a figure by its size, and a dash as nothing. */
 export const sortableWords = (words: string, numeric = false): string | number | null => {
   if (/^[—–-]?$/.test(words)) return null;
   const date = DATE.exec(words);

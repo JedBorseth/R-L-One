@@ -11,22 +11,14 @@ import { cn } from "@/lib/utils";
 import { useFitText } from "./fit";
 
 /**
- * The frozen part of a staff list: the view tabs, search box and filters (`ListHead`), and the
- * column headings of the table under them (`TableFrame`), stay under the top bar while the
- * rows scroll. `DataTableToolbar` and `FilterBar` are each a `ListHead`, and both `DataTable`s
- * and `ReportTable` a `TableFrame`, so a list gets this by putting one after the other.
- *
- * Which tables freeze comes from where they are, in `styles.css` ("Frozen list headers"): a
- * table after a `ListHead` in the same parent. So a small table on a record page stays as it
- * is, and so does anything in a dialog, which is outside the page's `<main>`.
- *
- * A table that fits its width has a plain sticky `<thead>`. One that scrolls sideways can't:
- * its scroll box would be what the headings stick to. `TableFrame` then shows a copy of the
- * headings over it once the real ones have scrolled away, at the same widths and scrolled
- * sideways with the rows.
+ * A list's tabs, search box and filters (`ListHead`) and its column headings (`TableFrame`) stay
+ * under the top bar while the rows scroll. `styles.css` ("Frozen list headers") decides which: a
+ * table after a `ListHead` in the same parent, so none in a dialog or a small one on a record. A
+ * table that fits has a sticky `<thead>`. One that scrolls sideways can't, as its headings would
+ * stick to its own box: `TableFrame` shows a copy of them over it.
  */
 
-/** The space kept above and below a frozen head: `--list-gap` in `styles.css`, less in compact view. */
+/** `--list-gap` in `styles.css`, less in compact view. */
 const headGap = (head: Element) =>
   Number.parseFloat(getComputedStyle(head).getPropertyValue("--list-gap")) || 0;
 
@@ -36,9 +28,8 @@ const LIST_TABLE =
 const InListHead = createContext(false);
 
 /**
- * What stays above a list as its rows scroll. Wrap the view tabs and the toolbar in one when a
- * list has both; inside it, a toolbar or filter bar is plain. Put it directly before the
- * table, or before whatever holds the table, in the same parent.
+ * What stays above a list. Wrap tabs and toolbar in one when there are both, and put it directly
+ * before the table, or before what holds it.
  */
 export function ListHead({
   children,
@@ -65,9 +56,8 @@ function FrozenHead({
 }) {
   const ref = useRef<HTMLDivElement>(null);
 
-  // The headings sit under this, so their place depends on its height, which changes as the
-  // filters wrap. One taller than half the window (a phone on its side) would leave no room
-  // for rows: it scrolls away, and the headings alone stay.
+  // The headings sit under this, whose height changes as the filters wrap. One taller than half the
+  // window (a phone on its side) leaves no room for rows: it scrolls away.
   useLayoutEffect(() => {
     const head = ref.current;
     const parent = head?.parentElement;
@@ -89,14 +79,14 @@ function FrozenHead({
     };
   }, []);
 
-  // A filter or tab used here that changes what the address lists starts the list again from
-  // its first row. Opening a side panel from a row changes the address too, and must not.
+  // A filter used here starts the list from its first row. Opening a side panel from a row changes
+  // the address too, and must not.
   const used = useRef(false);
   useEffect(() => {
     const elsewhere = () => {
       used.current = false;
     };
-    // On the window, so it runs before React hears the event below: React listens on the document.
+    // On the window, so it runs before React, which listens on the document.
     window.addEventListener("pointerdown", elsewhere, true);
     window.addEventListener("keydown", elsewhere, true);
     return () => {
@@ -111,7 +101,6 @@ function FrozenHead({
   useEffect(() => {
     if (used.current && ref.current) scrollToStart(ref.current);
     used.current = false;
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [searchStr]);
 
   return (
@@ -119,7 +108,7 @@ function FrozenHead({
       ref={ref}
       data-list-head=""
       className={className}
-      // React sends these for the menus the head opens too, though they sit elsewhere in the page.
+      // React sends these for the menus it opens too, wherever they are on the page.
       onPointerDownCapture={use}
       onKeyDownCapture={use}
     >
@@ -128,7 +117,6 @@ function FrozenHead({
   );
 }
 
-/** Bring a list's first row back under its frozen head, if it has scrolled away. */
 const scrollToStart = (head: Element) => {
   const list = head.nextElementSibling;
   if (!list) return;
@@ -137,7 +125,7 @@ const scrollToStart = (head: Element) => {
   if (past < 0) window.scrollBy({ top: past, behavior: "instant" });
 };
 
-/** The same, from the list's table: for a sort or a search the address does not carry. */
+/** For a sort or a search the address does not carry. */
 export const scrollToListStart = (table: Element | null) => {
   if (!table?.matches(LIST_TABLE)) return;
   for (let at: Element | null = table; at; at = at.parentElement) {
@@ -148,8 +136,8 @@ export const scrollToListStart = (table: Element | null) => {
 };
 
 /**
- * The box around a list's `<table>` (its only child): scrolls sideways when the table is wider
- * than the page, and keeps its headings in view in a list (see the top of this file).
+ * The box round a `<table>`, its only child: scrolls a wide one sideways and keeps its headings in
+ * view.
  */
 export function TableFrame({
   children,
@@ -162,14 +150,12 @@ export function TableFrame({
   readonly children: ReactNode;
   readonly className?: string | undefined;
   readonly frameRef?: React.RefObject<HTMLDivElement | null>;
-  /** The box that scrolls sideways when the table is too wide. */
   readonly scrollerRef?: React.RefObject<HTMLDivElement | null>;
   /**
-   * The table may scroll sideways on purpose (a wide report): its name on the list of such
-   * tables in apps/e2e/tests/sideways.ts. Its first column stays in view.
+   * May scroll sideways on purpose: its name on the list in apps/e2e/tests/sideways.ts. Its first
+   * column stays in view.
    */
   readonly scrollX?: string | undefined;
-  /** Under the table, outside the part that scrolls. */
   readonly footer?: ReactNode;
 }) {
   const own = useRef<HTMLDivElement>(null);
@@ -177,7 +163,7 @@ export function TableFrame({
   const pinned = useRef<HTMLDivElement>(null);
   const ownScroller = useRef<HTMLDivElement>(null);
   const scroller = scrollerRef ?? ownScroller;
-  // A table no list component fits (a hand-made one): its long text and headings wrap.
+  // A hand-made table: its long text and headings wrap.
   useFitText(scroller, scrollerRef === undefined && scrollX === undefined);
   useLayoutEffect(() => {
     if (!frame.current || !pinned.current || !scroller.current) return;
@@ -200,14 +186,13 @@ export function TableFrame({
   );
 }
 
-/** Keeps a table's headings in view; returns what stops it. */
+/** Gives back what stops it. */
 const keepHeadings = (pinned: HTMLElement, scroller: HTMLElement) => {
   const copy = document.createElement("div");
   copy.className = "w-full overflow-x-auto [scrollbar-width:none]";
   pinned.replaceChildren(copy);
   const table = () => scroller.querySelector("table");
 
-  /** The headings again, as wide as the real ones are now. */
   const redraw = () => {
     const real = table();
     const head = real?.tHead;
@@ -219,8 +204,7 @@ const keepHeadings = (pinned: HTMLElement, scroller: HTMLElement) => {
     clone.style.width = `${real.getBoundingClientRect().width}px`;
     clone.appendChild(head.cloneNode(true));
     const widths = document.createElement("colgroup");
-    // A column left out to fit (`fit.ts`) has no place among the others. Hidden, not taken away:
-    // a press finds its heading by its place.
+    // Hidden, not taken away: a press finds its heading by its place.
     const copied = clone.querySelectorAll<HTMLElement>("th");
     for (const [i, cell] of [...head.querySelectorAll("th")].entries()) {
       if (getComputedStyle(cell).display === "none")
@@ -237,7 +221,6 @@ const keepHeadings = (pinned: HTMLElement, scroller: HTMLElement) => {
       el.removeAttribute("id");
       if (el.matches("a, button, input")) el.tabIndex = -1;
     }
-    // Headings on two lines in the list are on two in the copy.
     for (const name of ["data-fit-tight", "data-fit-plain", "data-fit-asides"]) {
       const is = scroller.getAttribute(name);
       if (is === null) copy.removeAttribute(name);
@@ -247,11 +230,11 @@ const keepHeadings = (pinned: HTMLElement, scroller: HTMLElement) => {
     copy.scrollLeft = scroller.scrollLeft;
   };
 
-  /** Show the copy while the real headings are scrolled away and rows are still on screen. */
+  /** Shows the copy while the real headings are out of sight and rows are not. */
   const place = () => {
     if (scroller.hasAttribute("data-fits")) return;
     const head = table()?.tHead;
-    // A hidden copy has no place of its own: show it to see where it sticks.
+    // Only a copy that shows has a place.
     const was = pinned.hidden;
     pinned.hidden = false;
     const at = pinned.getBoundingClientRect().top;
@@ -273,7 +256,7 @@ const keepHeadings = (pinned: HTMLElement, scroller: HTMLElement) => {
     if (!pinned.hidden) redraw();
   };
 
-  // A press on a copied heading is a press on the real one (a sort, a tick-all box).
+  // A press on a copied heading is one on the real one.
   const press = (event: MouseEvent) => {
     const target = (event.target as Element).closest("a, button, input");
     const head = table()?.tHead;

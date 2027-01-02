@@ -25,14 +25,14 @@ import { afterPress } from "@/lib/after-press";
 import { firstBox, firstUnpicked } from "@/lib/long-form";
 
 /**
- * TanStack Form bound to the shadcn field components. Every staff form uses `useAppForm`
- * and `<form.AppField name="…">{(field) => <field.TextField label="…" />}</form.AppField>`.
- * Validate with an Effect Schema: `validators: { onChange: Schema.toStandardSchemaV1(S) }`.
+ * Every staff form: `useAppForm`, with `<form.AppField name="…">{(field) => <field.TextField
+ * label="…" />}</form.AppField>`. Validate with a Schema: `validators: { onChange:
+ * Schema.toStandardSchemaV1(S) }`.
  */
 export const { fieldContext, formContext, useFieldContext, useFormContext } =
   createFormHookContexts();
 
-/** Field errors are strings or Standard Schema issues; show the messages. */
+/** Strings or Standard Schema issues. */
 const errorMessages = (errors: ReadonlyArray<unknown>) =>
   errors
     .map((e) =>
@@ -44,7 +44,7 @@ const errorMessages = (errors: ReadonlyArray<unknown>) =>
     )
     .filter((m): m is string => !!m);
 
-/** Why what is in a number box can't be read, and whether to say so yet. */
+/** `say` is false while it is still being typed. */
 interface Unread {
   readonly problem: string;
   readonly say: boolean;
@@ -63,7 +63,7 @@ const messagesOf = (
       ? errorMessages(meta.errors)
       : [];
 
-/** What a box can't read, for a form that says so itself: the state, and the box's `onProblem`. */
+/** For a form that says itself what a box can't read: the state, and the box's `onProblem`. */
 export const useUnread = () => {
   const [unread, setUnread] = useState<Unread | null>(null);
   const onProblem = useCallback(
@@ -102,7 +102,6 @@ export function FieldShell({
 /** A field's own props: its name, and those of its box that the form doesn't keep. */
 type Boxed<Props> = Named & Omit<Props, "value" | "onChange" | "onBlur" | "id" | "name">;
 
-/** The field a component is in, and what every box that holds one is given. */
 const useBox = <T,>(unread: Unread | null = null) => {
   const field = useFieldContext<T>();
   const box = {
@@ -115,7 +114,6 @@ const useBox = <T,>(unread: Unread | null = null) => {
   return { field, box };
 };
 
-/** What a field that may be a price takes of `PriceInput`. */
 type Priced = Partial<Pick<ComponentProps<typeof PriceInput>, "twin" | "decimals">>;
 
 function TextField({
@@ -145,7 +143,6 @@ function TextField({
   );
 }
 
-/** A text field for one of our own people, suggesting the staff who have signed in. */
 function StaffField({
   label,
   description,
@@ -229,14 +226,13 @@ function SelectField({
   );
 }
 
-/** A yes/no setting: a checkbox with its label beside it. */
 function CheckboxField({
   label,
   description,
   className,
   unset = false,
 }: Named & {
-  /** How the box shows while its value is undefined: a default that follows other fields. */
+  /** How it shows while undefined: a default that follows other fields. */
   readonly unset?: boolean;
 }) {
   const field = useFieldContext<boolean | undefined>();
@@ -261,12 +257,12 @@ function CheckboxField({
   );
 }
 
-/** How a field that needs something says so: its box, or the `Field` round a picker of its own. */
+/** A box, or the `Field` round a picker of its own. */
 const WRONG = '[aria-invalid="true"], [data-invalid="true"]';
 
 /**
- * The box to start with, of a form with `count` fields that need something: the first that says so,
- * or a drop-down with nothing picked before it, when one of them can't say so itself.
+ * The first box that says it needs something, or a drop-down before it with nothing picked, when
+ * one of the `count` can't say so itself.
  */
 const firstWrong = (area: HTMLElement, count: number): HTMLElement | undefined => {
   const marked = [
@@ -280,14 +276,12 @@ const firstWrong = (area: HTMLElement, count: number): HTMLElement | undefined =
     : first;
 };
 
-/** The fields that need something. */
 const wrongIn = (fields: Record<string, AnyFieldMeta>) =>
   Object.values(fields).filter((f) => errorMessages(f.errors).length > 0);
 
 /**
- * Beside a greyed-out save button: what is still needed. A box left alone says nothing itself
- * yet, and one that does may be out of sight, so pressing this marks them all and goes to the
- * first.
+ * What a greyed-out save still needs. A box left alone says nothing yet, and one that does may be
+ * out of sight: pressing this marks them all and goes to the first.
  */
 function WhyNot() {
   const form = useFormContext();
@@ -307,7 +301,6 @@ function WhyNot() {
       onClick={(event) => {
         const area = event.currentTarget.closest("form") ?? document.body;
         const count = wrongIn(form.store.state.fieldMeta).length;
-        // Marks every box as visited, so each says what it wants.
         for (const name of Object.keys(form.store.state.fieldMeta)) {
           form.setFieldMeta(name as never, (meta) => ({ ...meta, isTouched: true }));
         }
@@ -359,10 +352,7 @@ export const { useAppForm, withForm } = createFormHook({
   formComponents: { SubmitButton },
 });
 
-/**
- * Whether the user has changed a form from its defaults: feed it to `DialogContent` or
- * `SheetContent`'s `dirty` prop so Escape or a click outside asks before discarding.
- */
+/** For the `dirty` of `DialogContent` or `SheetContent`. */
 export function useFormDirty<
   TState extends { readonly isDirty: boolean; readonly isDefaultValue: boolean },
 >(form: { readonly store: Parameters<typeof useStore<TState, boolean>>[0] }): boolean {

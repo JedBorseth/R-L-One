@@ -1,16 +1,15 @@
 import { createContext, type ReactNode, useContext, useEffect, useState } from "react";
 
-/** What to say on top of a box whose record moved on under it; null while all is well. */
+/** Null while all is well. */
 const MovedOn = createContext<string | null>(null);
 
 const SAID =
   "This record changed while you had it open, and this can no longer be done to it. What you typed is still here to copy.";
 
 /**
- * Shows a dialog while its action is allowed, and keeps it when that stops with the dialog open.
- * Somebody else issuing the invoice, or cancelling the order, used to take the box away with
- * everything typed in it. Now the box stays and says what happened. The server still refuses the
- * save.
+ * Shows a dialog while its action is allowed, and keeps it, saying what happened, when that stops:
+ * somebody else issuing the invoice took the box away with everything typed in it. The server still
+ * refuses the save.
  */
 export function KeepOpen({
   when,
@@ -18,10 +17,8 @@ export function KeepOpen({
   movedOn = SAID,
   children,
 }: {
-  /** Whether the record, as it is now, allows the action. */
   readonly when: boolean;
   readonly open: boolean;
-  /** What to say when it no longer does. */
   readonly movedOn?: string;
   readonly children: ReactNode;
 }) {
@@ -29,10 +26,7 @@ export function KeepOpen({
   return <MovedOn value={when ? null : movedOn}>{children}</MovedOn>;
 }
 
-/**
- * The notice itself, shown by `DialogContent`. It waits a moment: a person's own save also ends
- * the action, and the box closes by itself right after.
- */
+/** Waits a moment: a person's own save ends the action too, and the box closes right after. */
 export function MovedOnNotice() {
   const said = useContext(MovedOn);
   const [late, setLate] = useState(false);

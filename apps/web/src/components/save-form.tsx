@@ -3,10 +3,7 @@ import { DialogButtons, DialogHead } from "@/components/dialog-parts";
 import { Refusal } from "@/components/refusal";
 import type { Save } from "@/lib/use-save";
 
-/**
- * A dialog that is one form: its name, what is filled in, why the last save was refused, and its
- * buttons, whose words say when it is saving (`saving`).
- */
+/** A dialog that is one form. Its button says when it is saving (`saving`). */
 export function SaveForm({
   title,
   hint,
@@ -19,7 +16,6 @@ export function SaveForm({
 }: {
   readonly title?: ReactNode;
   readonly hint?: ReactNode;
-  /** The save it makes (`useSave`). */
   readonly state: Pick<Save<never, unknown>, "busy" | "error">;
   readonly onSave: () => unknown;
   readonly save: string;
