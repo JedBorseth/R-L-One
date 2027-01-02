@@ -1,4 +1,4 @@
-import { useAtomSet, useAtomValue } from "@effect/atom-react";
+import { useAtomValue } from "@effect/atom-react";
 import {
   boardUse,
   type CloseOutCheck,
@@ -12,14 +12,13 @@ import {
   trimBelowCutOff,
   type WorksOrder,
 } from "@rl-one/domain";
-import * as Exit from "effect/Exit";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
 import { ScaleIcon } from "lucide-react";
-import { type FormEvent, type ReactNode, useState } from "react";
+import { type ReactNode, useState } from "react";
 import { toast } from "sonner";
 import { Choice } from "@/components/choice";
 import { useDirtyDialog } from "@/components/confirm";
-import { DialogButtons, DialogHead } from "@/components/dialog-parts";
+import { DialogButtons, DialogHead, submits } from "@/components/dialog-parts";
 import { FieldBox, InputField } from "@/components/field-box";
 import { Refusal } from "@/components/refusal";
 import { PartPicker, type PickablePart } from "@/components/stock/part-picker";
@@ -39,31 +38,25 @@ import {
 } from "@/components/ui/table";
 import { useAccess } from "@/lib/access";
 import { formatInteger, formatNumber } from "@/lib/format";
+import { given } from "@/lib/given";
 import { describePart, describePartNo } from "@/lib/units";
+import { useSave } from "@/lib/use-save";
 import { cn } from "@/lib/utils";
 import { queryIf } from "@/rpc/allowed";
 import { closeOutJobAtom, jobCheckFactsQuery } from "@/rpc/close-out";
 import { operatorsAtom, productionKey } from "@/rpc/production";
 import { partsOfKindAtom, stockKey, trimSettingsAtom } from "@/rpc/stock";
+import type { JobDialogProps } from "./job-dialog";
 import { plannedAndBookedHours } from "./job-hours";
 import { jobBoardPos } from "./job-trim-panel";
 import { CheckWarnings, LastOffCheck } from "./last-off-check";
 import { describeFailure } from "./status";
 
 /**
- * Reconcile job (docs/departures.md, "Close-out checks"): the office puts what a job planned
- * against what really happened (board, number up, sheets, good, scrap, pallets) and saving makes
- * every move that puts stock and the job's cost right, in one step.
+ * Reconcile job (docs/departures.md, "Close-out checks"): what a job planned against what really
+ * happened. Saving makes every move that puts stock and the job's cost right, in one step.
  */
-export function ReconcileJobDialog({
-  job,
-  open,
-  onOpenChange,
-}: {
-  readonly job: WorksOrder;
-  readonly open: boolean;
-  readonly onOpenChange: (open: boolean) => void;
-}) {
+export function ReconcileJobDialog({ job, open, onOpenChange }: JobDialogProps) {
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent className="max-h-[90vh] overflow-y-auto sm:max-w-[720px]">
@@ -96,8 +89,8 @@ function ReconcileLoader({
 }
 
 /**
- * The hours the steps were planned to take against the hours booked. Only read here: an hour is put right on its booking. Hand work is booked by
- * crew, without hours, and a supplier's step has none, so both are left out.
+ * Only read here: an hour is put right on its booking. Hand work is booked by crew, without hours,
+ * and a supplier's step has none, so both are left out.
  */
 function HoursRow({ job }: { readonly job: WorksOrder }) {
   const steps = job.operations.filter((o) => !o.handWork && o.outsideProcessCode === null);
@@ -118,7 +111,6 @@ function HoursRow({ job }: { readonly job: WorksOrder }) {
   );
 }
 
-/** A board the job could have run on, with its sheet size and grade. */
 interface BoardOption extends PickablePart {
   readonly width16ths: number | null;
   readonly length16ths: number | null;
@@ -143,9 +135,8 @@ function ReconcileForm({
   const partsResult = useAtomValue(queryIf(canCall("pageParts"), () => partsOfKindAtom("board")));
   const stockParts = AsyncResult.getOrElse(partsResult, () => null) ?? [];
   const operators = AsyncResult.getOrElse(useAtomValue(operatorsAtom), () => []);
-  const closeOut = useAtomSet(closeOutJobAtom, { mode: "promiseExit" });
+  const save = useSave(closeOutJobAtom, [productionKey, stockKey], describeFailure);
 
-  // Board the job was issued, then board in stock to change to.
   const options: Array<BoardOption> = facts.boards.map((b) => ({
     id: b.partId,
     partNo: b.partNo,
@@ -185,52 +176,38 @@ function ReconcileForm({
     facts.boards.find((b) => b.own)?.partId ??
     facts.boards[0]?.partId ??
     null;
-  const [boardId, setBoardId] = useState<number | null>(facts.needsBoard ? defaultBoard : null);
-  const [changing, setChanging] = useState(false);
-  const [numberUpText, setNumberUpText] = useState("");
-  const [sheetsText, setSheetsText] = useState(String(issuedTotal));
+  const jobPos = jobBoardPos(job);
   const goodBefore = facts.sample ? facts.madeQty : facts.bookedToStockQty;
-  const [goodText, setGoodText] = useState(String(goodBefore));
-  const [scrapText, setScrapText] = useState(String(facts.scrapQty));
-  const [palletsText, setPalletsText] = useState(String(facts.palletsBooked));
-  const [initials, setInitials] = useState(facts.lastOffInitials);
-  const [operatorCode, setOperatorCode] = useState("");
-  const [reason, setReason] = useState("");
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+  const [typed, setTyped] = useState(() => ({
+    boardId: facts.needsBoard ? defaultBoard : null,
+    numberUp: "",
+    sheets: String(issuedTotal),
+    good: String(goodBefore),
+    scrap: String(facts.scrapQty),
+    pallets: String(facts.palletsBooked),
+    initials: facts.lastOffInitials,
+    operatorCode: "",
+    reason: "",
+    trimSheets: "",
+    trimWidth: "",
+    trimLength: "",
+    trimPo: jobPos[0] ?? UNKNOWN_PO,
+    trimAnyway: false,
+    usedRack: false,
+    rackPo: "",
+  }));
+  const set = (patch: Partial<typeof typed>) => setTyped((was) => ({ ...was, ...patch }));
+  const { boardId, initials, operatorCode, trimAnyway, usedRack } = typed;
+  const reason = typed.reason.trim();
+  const [changing, setChanging] = useState(false);
+  const filled = JSON.stringify(typed);
+  const [opened] = useState(filled);
+  useDirtyDialog(filled !== opened);
   // Leftovers moved to trim (not a return) and uncounted rack trim the job ran on.
   const trimSettings = AsyncResult.getOrElse(
     useAtomValue(trimSettingsAtom),
     () => new TrimSettings({ minSheets: 50, minWidth16ths: null, minLength16ths: null }),
   );
-  const jobPos = jobBoardPos(job);
-  const [trimText, setTrimText] = useState("");
-  const [trimWidth, setTrimWidth] = useState("");
-  const [trimLength, setTrimLength] = useState("");
-  const [trimPo, setTrimPo] = useState(jobPos[0] ?? UNKNOWN_PO);
-  const [trimAnyway, setTrimAnyway] = useState(false);
-  const [usedRack, setUsedRack] = useState(false);
-  const [rackPo, setRackPo] = useState("");
-  const filled = JSON.stringify([
-    boardId,
-    numberUpText,
-    sheetsText,
-    goodText,
-    scrapText,
-    palletsText,
-    initials,
-    operatorCode,
-    reason,
-    trimText,
-    trimWidth,
-    trimLength,
-    trimPo,
-    trimAnyway,
-    usedRack,
-    rackPo,
-  ]);
-  const [opened] = useState(filled);
-  useDirtyDialog(filled !== opened);
 
   const chosen = options.find((o) => o.id === boardId);
   const issuedBoard = facts.boards.find((b) => b.partId === boardId);
@@ -250,20 +227,21 @@ function ReconcileForm({
           (facts.layout !== null && chosen
             ? boardUse(facts.layout, facts.plannedSheets ?? 0, chosen, false).up
             : null));
-  const typedUp = toNumber(numberUpText);
-  const numberUp = numberUpText.trim() !== "" && typedUp > 0 ? typedUp : workedOut;
+  // Empty reads as NaN, which is above nothing.
+  const typedUp = toNumber(typed.numberUp);
+  const numberUp = typedUp > 0 ? typedUp : workedOut;
 
-  const sheets = toNumber(sheetsText);
-  const good = toNumber(goodText);
-  const scrap = toNumber(scrapText);
-  const pallets = toNumber(palletsText);
+  const sheets = toNumber(typed.sheets);
+  const good = toNumber(typed.good);
+  const scrap = toNumber(typed.scrap);
+  const pallets = toNumber(typed.pallets);
   const numbersOk =
     valid(sheets) &&
     valid(good) &&
     valid(scrap) &&
     valid(pallets) &&
     Number.isInteger(pallets) &&
-    (numberUpText.trim() === "" || typedUp > 0);
+    (typed.numberUp.trim() === "" || typedUp > 0);
 
   const check: CloseOutCheck = {
     boardPartId: boardId,
@@ -283,9 +261,9 @@ function ReconcileForm({
     numbersOk &&
     ((facts.sample ? good !== facts.madeQty : good > facts.madeQty) || scrap !== facts.scrapQty);
 
-  const trimSheets = trimText.trim() === "" ? 0 : Number(trimText);
-  const trimW = inchesTo16ths(trimWidth);
-  const trimL = inchesTo16ths(trimLength);
+  const trimSheets = typed.trimSheets.trim() === "" ? 0 : Number(typed.trimSheets);
+  const trimW = inchesTo16ths(typed.trimWidth);
+  const trimL = inchesTo16ths(typed.trimLength);
   const trimBelow =
     trimSheets > 0 && Number.isInteger(trimSheets) && trimW !== null && trimL !== null
       ? trimBelowCutOff(trimSettings, {
@@ -294,8 +272,8 @@ function ReconcileForm({
           length16ths: trimL,
         })
       : [];
-  const trimPoRef = trimPo === UNKNOWN_PO ? null : trimPo;
-  const rackPoRef = normalisePoRef(rackPo);
+  const trimPoRef = typed.trimPo === UNKNOWN_PO ? null : typed.trimPo;
+  const rackPoRef = normalisePoRef(typed.rackPo);
 
   const moves = numbersOk
     ? [...describeMoves(facts, { boardId, chosen, sheets, good, scrap, trimSheets })]
@@ -307,77 +285,55 @@ function ReconcileForm({
   }
   if (usedRack) moves.push(`Marks the job as run on rack trim (${poRefText(rackPoRef)})`);
 
-  const submit = async (event: FormEvent) => {
-    event.preventDefault();
-    if (!numbersOk) {
-      setError("Enter whole, non-negative figures.");
-      return;
+  const missing = (): string | null => {
+    if (!numbersOk) return "Enter whole, non-negative figures.";
+    if (facts.needsBoard && boardId === null && (sheets > 0 || facts.boards.length > 0))
+      return "Choose the board the job ran on.";
+    if (typed.trimSheets.trim() !== "") {
+      if (!Number.isInteger(trimSheets) || trimSheets <= 0)
+        return "Enter the leftover sheets moved to trim as a whole number.";
+      if (trimW === null || trimL === null)
+        return "Enter the trimmed sheets' Width and Length in inches.";
+      if (chosen?.materialId == null)
+        return "Choose the board the job ran on, so the trim gets its grade.";
+      if (trimBelow.length > 0 && !trimAnyway)
+        return "The trim is under the cut-off: tick Track it anyway, or leave it off.";
     }
-    if (facts.needsBoard && boardId === null && (sheets > 0 || facts.boards.length > 0)) {
-      setError("Choose the board the job ran on.");
-      return;
-    }
-    if (trimText.trim() !== "") {
-      if (!Number.isInteger(trimSheets) || trimSheets <= 0) {
-        setError("Enter the leftover sheets moved to trim as a whole number.");
-        return;
-      }
-      if (trimW === null || trimL === null) {
-        setError("Enter the trimmed sheets' Width and Length in inches.");
-        return;
-      }
-      if (chosen?.materialId == null) {
-        setError("Choose the board the job ran on, so the trim gets its grade.");
-        return;
-      }
-      if (trimBelow.length > 0 && !trimAnyway) {
-        setError("The trim is under the cut-off: tick Track it anyway, or leave it off.");
-        return;
-      }
-    }
-    if (needsOperator && operatorCode === "") {
-      setError("Nothing is booked on the last step yet: say who ran it.");
-      return;
-    }
-    if (warnings.length > 0 && reason.trim() === "") {
-      setError("Say why, or put the figures right.");
-      return;
-    }
-    setError(null);
-    setBusy(true);
-    const exit = await closeOut({
-      payload: {
-        woNo: job.woNo,
-        boardPartId: boardId,
-        sheets: boardId === null ? 0 : sheets,
-        ...(numberUpText.trim() !== "" && typedUp > 0 ? { numberUp: typedUp } : {}),
-        goodQty: good,
-        scrapQty: scrap,
-        pallets,
-        ...(initials.trim() ? { lastOffInitials: initials.trim() } : {}),
-        ...(needsOperator && operatorCode ? { operatorCode } : {}),
-        ...(reason.trim() ? { reason: reason.trim() } : {}),
-        ...(trimSheets > 0 && trimW !== null && trimL !== null && chosen?.materialId != null
-          ? {
-              toTrim: {
+    if (needsOperator && operatorCode === "")
+      return "Nothing is booked on the last step yet: say who ran it.";
+    return warnings.length > 0 && reason === "" ? "Say why, or put the figures right." : null;
+  };
+
+  const submit = async () => {
+    const why = missing();
+    if (why !== null) return save.refuse(why);
+    const saved = await save.run({
+      woNo: job.woNo,
+      boardPartId: boardId,
+      sheets: boardId === null ? 0 : sheets,
+      goodQty: good,
+      scrapQty: scrap,
+      pallets,
+      ...given({
+        numberUp: typedUp > 0 ? typedUp : undefined,
+        lastOffInitials: initials.trim() || undefined,
+        operatorCode: needsOperator && operatorCode ? operatorCode : undefined,
+        reason: reason || undefined,
+        toTrim:
+          trimSheets > 0 && trimW !== null && trimL !== null && chosen?.materialId != null
+            ? {
                 materialId: chosen.materialId,
                 width16ths: trimW,
                 length16ths: trimL,
                 quantity: trimSheets,
                 poRef: trimPoRef,
                 ...(trimBelow.length > 0 ? { acceptBelowCutOff: true } : {}),
-              },
-            }
-          : {}),
-        ...(usedRack ? { rackTrim: { poRef: rackPoRef } } : {}),
-      },
-      reactivityKeys: [productionKey, stockKey],
+              }
+            : undefined,
+        rackTrim: usedRack ? { poRef: rackPoRef } : undefined,
+      }),
     });
-    setBusy(false);
-    if (Exit.isFailure(exit)) {
-      setError(describeFailure(exit));
-      return;
-    }
+    if (!saved) return;
     toast.success(`Job ${job.woNo} reconciled`);
     onDone();
   };
@@ -385,8 +341,22 @@ function ReconcileForm({
   const plannedPallets = palletsFor(facts.jobQty, facts.palletQty);
   const dash = <span className="text-muted-foreground">—</span>;
 
+  const figure = (
+    name: "numberUp" | "sheets" | "good" | "scrap" | "pallets",
+    label: string,
+    placeholder?: string,
+  ) => (
+    <Input
+      aria-label={label}
+      inputMode={name === "numberUp" || name === "sheets" ? "decimal" : "numeric"}
+      placeholder={placeholder}
+      value={typed[name]}
+      onChange={(e) => set({ [name]: e.target.value })}
+    />
+  );
+
   return (
-    <form onSubmit={submit} className="grid gap-4">
+    <form onSubmit={submits(submit)} className="grid gap-4">
       <Table>
         <TableHeader>
           <TableRow>
@@ -419,8 +389,7 @@ function ReconcileForm({
                       parts={options}
                       value={boardId ?? 0}
                       onChange={(id) => {
-                        setBoardId(id);
-                        setNumberUpText("");
+                        set({ boardId: id, numberUp: "" });
                         setChanging(false);
                       }}
                       placeholder="Choose the board run…"
@@ -443,25 +412,18 @@ function ReconcileForm({
                 planned={formatNumber(facts.plannedNumberUp)}
                 sofar={issuedBoard?.numberUp != null ? formatNumber(issuedBoard.numberUp) : null}
               >
-                <Input
-                  aria-label="Number up"
-                  inputMode="decimal"
-                  placeholder={workedOut !== null ? formatNumber(workedOut) : "Out of a sheet"}
-                  value={numberUpText}
-                  onChange={(e) => setNumberUpText(e.target.value)}
-                />
+                {figure(
+                  "numberUp",
+                  "Number up",
+                  workedOut !== null ? formatNumber(workedOut) : "Out of a sheet",
+                )}
               </Row>
               <Row
                 label="Sheets"
                 planned={facts.plannedSheets !== null ? formatNumber(facts.plannedSheets) : dash}
                 sofar={`${formatNumber(issuedTotal)} issued`}
               >
-                <Input
-                  aria-label="Sheets used"
-                  inputMode="decimal"
-                  value={sheetsText}
-                  onChange={(e) => setSheetsText(e.target.value)}
-                />
+                {figure("sheets", "Sheets used")}
               </Row>
             </>
           )}
@@ -474,32 +436,17 @@ function ReconcileForm({
                 : `${formatInteger(facts.bookedToStockQty)} in stock`
             }
           >
-            <Input
-              aria-label="Good boxes"
-              inputMode="numeric"
-              value={goodText}
-              onChange={(e) => setGoodText(e.target.value)}
-            />
+            {figure("good", "Good boxes")}
           </Row>
           <Row label="Scrap" planned={dash} sofar={formatInteger(facts.scrapQty)}>
-            <Input
-              aria-label="Scrap"
-              inputMode="numeric"
-              value={scrapText}
-              onChange={(e) => setScrapText(e.target.value)}
-            />
+            {figure("scrap", "Scrap")}
           </Row>
           <Row
             label="Pallets"
             planned={plannedPallets !== null ? formatInteger(plannedPallets) : dash}
             sofar={formatInteger(facts.palletsBooked)}
           >
-            <Input
-              aria-label="Pallets"
-              inputMode="numeric"
-              value={palletsText}
-              onChange={(e) => setPalletsText(e.target.value)}
-            />
+            {figure("pallets", "Pallets")}
           </Row>
           <HoursRow job={job} />
           <Row label="Unaccounted" planned={dash} sofar={null}>
@@ -537,29 +484,29 @@ function ReconcileForm({
               label="Leftovers to trim"
               inputMode="numeric"
               placeholder="Sheets"
-              value={trimText}
-              onValue={setTrimText}
+              value={typed.trimSheets}
+              onValue={(trimSheets) => set({ trimSheets })}
             />
             <InputField
               id="reconcile-trim-width"
               label="Width (in)"
               reads="size"
-              value={trimWidth}
-              onValue={setTrimWidth}
+              value={typed.trimWidth}
+              onValue={(trimWidth) => set({ trimWidth })}
             />
             <InputField
               id="reconcile-trim-length"
               label="Length (in)"
               reads="size"
-              value={trimLength}
-              onValue={setTrimLength}
+              value={typed.trimLength}
+              onValue={(trimLength) => set({ trimLength })}
             />
           </div>
-          {trimText.trim() !== "" && jobPos.length > 1 && (
+          {typed.trimSheets.trim() !== "" && jobPos.length > 1 && (
             <FieldBox id="reconcile-trim-po" label="From PO">
               <Choice
-                value={trimPo}
-                onChange={setTrimPo}
+                value={typed.trimPo}
+                onChange={(trimPo) => set({ trimPo })}
                 options={jobPos.map((po) => [po ?? UNKNOWN_PO, poRefText(po)])}
                 id="reconcile-trim-po"
                 className="w-48"
@@ -573,7 +520,7 @@ function ReconcileForm({
                 <Checkbox
                   id="reconcile-trim-anyway"
                   checked={trimAnyway}
-                  onCheckedChange={(v) => setTrimAnyway(v === true)}
+                  onCheckedChange={(v) => set({ trimAnyway: v === true })}
                 />
                 <label htmlFor="reconcile-trim-anyway">Track it anyway</label>
               </div>
@@ -587,7 +534,7 @@ function ReconcileForm({
             <Checkbox
               id="reconcile-rack"
               checked={usedRack}
-              onCheckedChange={(v) => setUsedRack(v === true)}
+              onCheckedChange={(v) => set({ usedRack: v === true })}
             />
             <label htmlFor="reconcile-rack">Ran on rack trim</label>
             {usedRack && (
@@ -595,8 +542,8 @@ function ReconcileForm({
                 aria-label="Rack trim PO"
                 className="h-8 w-44"
                 placeholder="PO, blank if unknown"
-                value={rackPo}
-                onChange={(e) => setRackPo(e.target.value)}
+                value={typed.rackPo}
+                onChange={(e) => set({ rackPo: e.target.value })}
               />
             )}
           </div>
@@ -618,7 +565,7 @@ function ReconcileForm({
         <FieldBox id="reconcile-operator" label="Run by">
           <Choice
             value={operatorCode}
-            onChange={setOperatorCode}
+            onChange={(operatorCode) => set({ operatorCode })}
             options={operators.map((o) => [o.code, o.description || o.code])}
             placeholder="Who ran the last step"
             id="reconcile-operator"
@@ -631,19 +578,19 @@ function ReconcileForm({
       <LastOffCheck
         facts={facts}
         initials={initials}
-        onInitials={setInitials}
+        onInitials={(initials) => set({ initials })}
         idPrefix="reconcile"
       />
 
       <CheckWarnings
         warnings={warnings}
-        reason={reason}
-        onReason={setReason}
+        reason={typed.reason}
+        onReason={(reason) => set({ reason })}
         id="reconcile-reason"
         placeholder="Why the job came out as it did"
       />
 
-      <Refusal message={error} plain />
+      <Refusal message={save.error} plain />
 
       <DialogButtons
         onCancel={onDone}
@@ -653,7 +600,7 @@ function ReconcileForm({
             Save reconciliation
           </>
         }
-        disabled={busy}
+        disabled={save.busy}
       />
     </form>
   );

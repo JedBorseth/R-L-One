@@ -1,5 +1,5 @@
 import type { CommentKind } from "@rl-one/domain";
-import { RlOneClient } from "@/rpc-client";
+import { queriesOf } from "@/rpc-client";
 import { attachmentsKey } from "./attachments";
 import { commentsKey } from "./comments";
 import { salesOrdersKey } from "./orders";
@@ -11,15 +11,9 @@ const itemKeys = [specsKey, salesOrdersKey, productionKey, specSamplesKey];
 
 /** How many documents and comments a record has, and an item its lists, for its page's tabs. */
 export const recordTabCountsQuery = (kind: CommentKind, key: string) =>
-  RlOneClient.query(
-    "countRecordTabs",
-    { kind, key },
-    {
-      reactivityKeys: [
-        attachmentsKey,
-        commentsKey,
-        specDocumentsKey,
-        ...(kind === "spec" ? itemKeys : []),
-      ],
-    },
-  );
+  queriesOf(
+    attachmentsKey,
+    commentsKey,
+    specDocumentsKey,
+    ...(kind === "spec" ? itemKeys : []),
+  )("countRecordTabs", { kind, key });

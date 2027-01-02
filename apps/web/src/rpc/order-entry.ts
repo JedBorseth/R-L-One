@@ -6,30 +6,24 @@ import { productionKey } from "@/rpc/production";
 import { purchasingKey } from "@/rpc/purchasing";
 import { specsKey } from "@/rpc/specs";
 import { stockKey } from "@/rpc/stock";
-import { RlOneClient } from "@/rpc-client";
+import { queriesOf, RlOneClient } from "@/rpc-client";
 
 /** Order entry: what a customer can order, what a line would cost, and saving the order. */
 
 export const orderItemsQuery = (payload: ListOrderItemsInput) =>
-  RlOneClient.query("listOrderItems", payload, {
-    reactivityKeys: [specsKey, salesOrdersKey, customerPricesKey, stockKey],
-  });
+  queriesOf(specsKey, salesOrdersKey, customerPricesKey, stockKey)("listOrderItems", payload);
 
-/**
- * The customer's items that can't be ordered yet, because no version is approved, found by the
- * same text: "Add line" shows them so nobody hunts for one that is only waiting for approval.
- */
+/** Items no approved version lets them order yet: "Add line" shows them so nobody hunts for one. */
 export const unapprovedItemsQuery = (customerCode: string, search: string) =>
-  RlOneClient.query(
-    "pageSpecs",
-    { customerCode, search, statuses: ["pending", "unapproved"], limit: 10 },
-    { reactivityKeys: [specsKey] },
-  );
+  queriesOf(specsKey)("pageSpecs", {
+    customerCode,
+    search,
+    statuses: ["pending", "unapproved"],
+    limit: 10,
+  });
 
 export const orderLinePreviewQuery = (payload: PreviewOrderLineInput) =>
-  RlOneClient.query("previewOrderLine", payload, {
-    reactivityKeys: [specsKey, salesOrdersKey, customerPricesKey],
-  });
+  queriesOf(specsKey, salesOrdersKey, customerPricesKey)("previewOrderLine", payload);
 
 export const enterSalesOrderAtom = RlOneClient.mutation("enterSalesOrder");
 export const addSalesOrderLinesAtom = RlOneClient.mutation("addSalesOrderLines");

@@ -29,6 +29,7 @@ import { Button } from "@/components/ui/button";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { useAccess } from "@/lib/access";
+import { given } from "@/lib/given";
 import { cn } from "@/lib/utils";
 import { uploadAttachmentFile } from "@/rpc/attachments";
 import {
@@ -37,14 +38,11 @@ import {
   reportFloorProblemAtom,
 } from "@/rpc/floor-problems";
 import { lastKnown } from "./live";
-import { Alert, bigButton, card, Flag, FloorDialog } from "./touch";
+import { bigButton, card, Flag, FloorDialog } from "./touch";
 
 /**
- * The Problem button (Trello card 118): the operator tells the office something is wrong
- * without leaving the machine. They pick the kind, say whether the machine is still running,
- * and add a photo if it helps; the job, machine and operator are filled in. Below the button,
- * each problem on this job shows Sent, Seen (by whom) or Fixed, with the office's reply.
- * Nothing shows while the line is not switched on for problems (Setup › Machines).
+ * Tells the office something is wrong without leaving the machine. Nothing shows while the line is
+ * not switched on for problems (Setup › Machines).
  */
 export function ProblemButton({
   job,
@@ -115,6 +113,11 @@ function ProblemRow({ problem: p }: { readonly problem: FloorProblem }) {
   );
 }
 
+const ANSWERS = [
+  { stops: false, label: "Still running", icon: CirclePlayIcon, chosen: "default" },
+  { stops: true, label: "Stopped", icon: CirclePauseIcon, chosen: "destructive" },
+] as const;
+
 function ProblemDialog({
   job,
   operatorCode,
@@ -136,7 +139,6 @@ function ProblemDialog({
   const [error, setError] = useState<string | null>(null);
   const camera = useRef<HTMLInputElement>(null);
   const preview = usePreview(photo);
-  const canPhoto = canUploadAttachments("job", can);
 
   const send = async () => {
     if (type === null || stopped === null) return;
@@ -156,8 +158,7 @@ function ProblemDialog({
       );
       if (!uploaded.ok) {
         setBusy(null);
-        setError(`The photo didn't send: ${uploaded.message} Take it again, or remove it.`);
-        return;
+        return setError(`The photo didn't send: ${uploaded.message} Take it again, or remove it.`);
       }
       attachmentId = uploaded.attachment.id;
     }
@@ -168,9 +169,11 @@ function ProblemDialog({
         operationId: job.operationId,
         type,
         stopped,
-        ...(note.trim() ? { note: note.trim() } : {}),
-        ...(attachmentId === undefined ? {} : { attachmentId }),
-        ...(operatorCode ? { operatorCode } : {}),
+        ...given({
+          note: note.trim() || undefined,
+          attachmentId,
+          operatorCode: operatorCode || undefined,
+        }),
       },
       reactivityKeys: floorProblemKeys,
     });
@@ -190,8 +193,8 @@ function ProblemDialog({
       onClose={onClose}
       dirty={type !== null}
       busy={busy !== null}
+      error={error}
     >
-      {error && <Alert>{error}</Alert>}
       {type === null ? (
         <div className="grid grid-cols-2 gap-3">
           {FLOOR_PROBLEM_TYPES.map((t) => (
@@ -216,28 +219,22 @@ function ProblemDialog({
           <fieldset>
             <legend className="mb-2 text-base font-medium">Can you keep running?</legend>
             <div className="grid grid-cols-2 gap-3">
-              <Button
-                variant={stopped === false ? "default" : "outline"}
-                aria-pressed={stopped === false}
-                className={cn(bigButton, "h-20 text-xl")}
-                onClick={() => setStopped(false)}
-              >
-                <CirclePlayIcon className="size-7" />
-                Still running
-              </Button>
-              <Button
-                variant={stopped === true ? "destructive" : "outline"}
-                aria-pressed={stopped === true}
-                className={cn(bigButton, "h-20 text-xl")}
-                onClick={() => setStopped(true)}
-              >
-                <CirclePauseIcon className="size-7" />
-                Stopped
-              </Button>
+              {ANSWERS.map(({ stops, label, icon: Icon, chosen }) => (
+                <Button
+                  key={label}
+                  variant={stopped === stops ? chosen : "outline"}
+                  aria-pressed={stopped === stops}
+                  className={cn(bigButton, "h-20 text-xl")}
+                  onClick={() => setStopped(stops)}
+                >
+                  <Icon className="size-7" />
+                  {label}
+                </Button>
+              ))}
             </div>
           </fieldset>
 
-          {canPhoto && (
+          {canUploadAttachments("job", can) && (
             <div className="flex flex-wrap items-center gap-3">
               <input
                 ref={camera}
@@ -251,38 +248,25 @@ function ProblemDialog({
                   e.target.value = "";
                 }}
               />
-              {preview ? (
-                <>
-                  <img
-                    src={preview}
-                    alt="What will be sent"
-                    className="h-24 w-32 rounded-xl border object-cover"
-                  />
-                  <Button
-                    variant="outline"
-                    className={cn(bigButton, "h-16")}
-                    onClick={() => camera.current?.click()}
-                  >
-                    <CameraIcon />
-                    Take it again
-                  </Button>
-                  <Button
-                    variant="outline"
-                    className={cn(bigButton, "h-16")}
-                    onClick={() => setPhoto(null)}
-                  >
-                    <XIcon />
-                    Remove
-                  </Button>
-                </>
-              ) : (
-                <Button
-                  variant="outline"
-                  className={cn(bigButton, "h-16")}
-                  onClick={() => camera.current?.click()}
-                >
-                  <CameraIcon />
-                  Add a photo
+              {preview && (
+                <img
+                  src={preview}
+                  alt="What will be sent"
+                  className="h-24 w-32 rounded-xl border object-cover"
+                />
+              )}
+              <Button
+                variant="outline"
+                className={bigButton}
+                onClick={() => camera.current?.click()}
+              >
+                <CameraIcon />
+                {preview ? "Take it again" : "Add a photo"}
+              </Button>
+              {preview && (
+                <Button variant="outline" className={bigButton} onClick={() => setPhoto(null)}>
+                  <XIcon />
+                  Remove
                 </Button>
               )}
             </div>
@@ -332,10 +316,7 @@ function ProblemDialog({
 function usePreview(file: File | null) {
   const [url, setUrl] = useState<string | null>(null);
   useEffect(() => {
-    if (!file) {
-      setUrl(null);
-      return;
-    }
+    if (!file) return setUrl(null);
     const made = URL.createObjectURL(file);
     setUrl(made);
     return () => URL.revokeObjectURL(made);

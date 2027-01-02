@@ -1,6 +1,5 @@
 import { AlertCircleIcon } from "lucide-react";
 
-/** Why a stock form could not be saved, shown above its buttons. */
 export function FormAlert({ message }: { readonly message: string | null }) {
   if (!message) return null;
   return (

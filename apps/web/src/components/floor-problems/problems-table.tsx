@@ -1,4 +1,3 @@
-import { useAtomSet } from "@effect/atom-react";
 import {
   attachmentUrl,
   businessDate,
@@ -8,7 +7,6 @@ import {
   FLOOR_PROBLEM_TYPE_LABELS,
   type FloorProblem,
 } from "@rl-one/domain";
-import * as Exit from "effect/Exit";
 import { CameraIcon } from "lucide-react";
 import { useState } from "react";
 import { StatusBadge } from "@/components/app/page";
@@ -25,6 +23,7 @@ import { Dialog, DialogContent } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { useAccess } from "@/lib/access";
 import { dateTime, dateTimeForCsv, formatDate } from "@/lib/format";
+import { useSave } from "@/lib/use-save";
 import { cn } from "@/lib/utils";
 import { answerFloorProblemAtom, floorProblemKeys } from "@/rpc/floor-problems";
 import { PROBLEM_STATUS_TONES, problemFacts, problemTitle } from "./model";
@@ -36,6 +35,16 @@ const whenText = (at: Date, now: number) =>
     : `${formatDate(at)} ${timeText(at)}`;
 
 const dash = "—";
+
+const words = (
+  header: string,
+  priority: 2 | 3,
+  value: (p: FloorProblem) => string | null,
+): Column<FloorProblem> => ({
+  header,
+  priority,
+  cell: (p) => <OneLine>{value(p)}</OneLine>,
+});
 
 const columns = (
   now: number,
@@ -97,28 +106,14 @@ const columns = (
     cell: (p) => p.stepMachineCode ?? p.machineCode,
   },
   {
-    header: "Operator",
-    priority: 2,
+    ...words("Operator", 2, (p) => p.operatorName ?? p.reportedByName),
     sort: (p) => p.operatorName ?? p.reportedByName,
-    cell: (p) => <OneLine>{p.operatorName ?? p.reportedByName}</OneLine>,
   },
+  { ...words("Item", 3, (p) => p.partNo), sort: (p) => p.partNo },
+  { ...words("Customer", 3, (p) => p.customerName), sort: (p) => p.customerName },
   {
-    header: "Item",
-    priority: 3,
-    sort: (p) => p.partNo,
-    cell: (p) => <OneLine>{p.partNo}</OneLine>,
-  },
-  {
-    header: "Customer",
-    priority: 3,
-    sort: (p) => p.customerName,
-    cell: (p) => <OneLine>{p.customerName}</OneLine>,
-  },
-  {
-    header: "Supplier",
-    priority: 3,
+    ...words("Supplier", 3, (p) => p.supplierName ?? p.supplierCode),
     sort: (p) => p.supplierName ?? p.supplierCode,
-    cell: (p) => <OneLine>{p.supplierName ?? p.supplierCode}</OneLine>,
   },
   {
     header: "PO",
@@ -165,24 +160,9 @@ const columns = (
     cell: (p) => <OneLine fill>{p.reply && `“${p.reply}”`}</OneLine>,
     csv: (p) => p.reply,
   },
-  {
-    header: "Replied by",
-    priority: 3,
-    cell: (p) => <OneLine>{p.repliedByName}</OneLine>,
-    csv: (p) => p.repliedByName,
-  },
-  {
-    header: "Seen by",
-    priority: 3,
-    cell: (p) => <OneLine>{p.seenByName}</OneLine>,
-    csv: (p) => p.seenByName,
-  },
-  {
-    header: "Alerted",
-    priority: 3,
-    cell: (p) => <OneLine>{p.alerted.join(", ")}</OneLine>,
-    csv: (p) => p.alerted.join(", "),
-  },
+  { ...words("Replied by", 3, (p) => p.repliedByName), csv: (p) => p.repliedByName },
+  { ...words("Seen by", 3, (p) => p.seenByName), csv: (p) => p.seenByName },
+  { ...words("Alerted", 3, (p) => p.alerted.join(", ")), csv: (p) => p.alerted.join(", ") },
   ...(onAnswer
     ? [
         {
@@ -199,11 +179,8 @@ const columns = (
 ];
 
 /**
- * Problems reported from the shop floor tablets (docs/floor-problems.md), as a table: how long
- * each has waited, the kind and whether the machine is stopped, the job, machine and operator,
- * the board's supplier and PO or the die's or plate's number, the note and photo, and the reply,
- * a fact a column so each problem is one line.
- * Answer opens Seen or Fixed with a short reply, which the operator sees on the tablet.
+ * Problems reported from the shop floor tablets (docs/floor-problems.md), a fact a column so each
+ * is one line.
  */
 export function FloorProblemsTable({
   rows,
@@ -261,21 +238,11 @@ function AnswerForm({
   readonly problem: FloorProblem;
   readonly onDone: () => void;
 }) {
-  const answer = useAtomSet(answerFloorProblemAtom, { mode: "promiseExit" });
+  const { run, busy, error } = useSave(answerFloorProblemAtom, floorProblemKeys, describeFailure);
   const [reply, setReply] = useState("");
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-
   const send = async (status: "seen" | "fixed") => {
-    setBusy(true);
-    setError(null);
-    const exit = await answer({
-      payload: { problemId: p.id, status, ...(reply.trim() ? { reply: reply.trim() } : {}) },
-      reactivityKeys: floorProblemKeys,
-    });
-    setBusy(false);
-    if (Exit.isSuccess(exit)) onDone();
-    else setError(describeFailure(exit));
+    const note = reply.trim();
+    if (await run({ problemId: p.id, status, ...(note && { reply: note }) })) onDone();
   };
 
   return (

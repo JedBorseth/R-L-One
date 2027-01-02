@@ -4,13 +4,9 @@ import { Button } from "@/components/ui/button";
 export interface SignaturePadHandle {
   /** The signature as drawn, or null while the pad is empty. */
   readonly canvas: () => HTMLCanvasElement | null;
-  readonly clear: () => void;
 }
 
-/**
- * A pad to sign on with a finger or stylus. The canvas keeps its drawing at the device's
- * pixel ratio so the signature stays sharp on the receipt.
- */
+/** A pad to sign on. Drawn at the device's pixel ratio so it stays sharp on the receipt. */
 export function SignaturePad({
   ref,
   onInk,
@@ -46,6 +42,10 @@ export function SignaturePad({
     return { x: e.clientX - rect.left - clientLeft, y: e.clientY - rect.top - clientTop };
   };
 
+  const lift = () => {
+    drawing.current = false;
+  };
+
   const clear = () => {
     const canvas = canvasRef.current;
     const ctx = canvas?.getContext("2d");
@@ -59,10 +59,7 @@ export function SignaturePad({
     onInk(false);
   };
 
-  useImperativeHandle(ref, () => ({
-    canvas: () => (inked.current ? canvasRef.current : null),
-    clear,
-  }));
+  useImperativeHandle(ref, () => ({ canvas: () => (inked.current ? canvasRef.current : null) }));
 
   return (
     <div className="grid gap-2">
@@ -93,12 +90,8 @@ export function SignaturePad({
             onInk(true);
           }
         }}
-        onPointerUp={() => {
-          drawing.current = false;
-        }}
-        onPointerCancel={() => {
-          drawing.current = false;
-        }}
+        onPointerUp={lift}
+        onPointerCancel={lift}
       />
       <div>
         <Button variant="outline" size="sm" onClick={clear}>

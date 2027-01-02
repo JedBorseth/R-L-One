@@ -1,9 +1,8 @@
-import { useAtomValue } from "@effect/atom-react";
-import * as AsyncResult from "effect/reactivity/AsyncResult";
 import { Choice } from "@/components/choice";
 import { FieldBox } from "@/components/field-box";
 import { PartPicker } from "@/components/stock/part-picker";
 import { useAccess } from "@/lib/access";
+import { useLoaded } from "@/lib/use-loaded";
 import { queryIf } from "@/rpc/allowed";
 import { supplierMaterialsAtom } from "@/rpc/estimating";
 import { partsOfKindAtom } from "@/rpc/stock";
@@ -12,9 +11,7 @@ export type BoardSource = "none" | "mill" | "stock";
 
 export interface SpecBoard {
   readonly source: BoardSource;
-  /** A grade from one supplier (Setup › Board grades), when the source is a mill. */
   readonly supplierMaterialId: number | null;
-  /** A board part held in stock, when the source is stock. */
   readonly stockBoardPartId: number | null;
 }
 
@@ -31,19 +28,13 @@ export function SpecBoardPicker({
   readonly onChange: (next: SpecBoard) => void;
 }) {
   const { canCall } = useAccess();
-  const grades = AsyncResult.getOrElse(
-    useAtomValue(
-      queryIf(canCall("listSupplierMaterials") && value.source === "mill", () =>
-        supplierMaterialsAtom({}),
-      ),
+  const grades = useLoaded(
+    queryIf(canCall("listSupplierMaterials") && value.source === "mill", () =>
+      supplierMaterialsAtom({}),
     ),
-    () => null,
   );
-  const boards = AsyncResult.getOrElse(
-    useAtomValue(
-      queryIf(canCall("listParts") && value.source === "stock", () => partsOfKindAtom("board")),
-    ),
-    () => null,
+  const boards = useLoaded(
+    queryIf(canCall("listParts") && value.source === "stock", () => partsOfKindAtom("board")),
   );
 
   return (
@@ -51,7 +42,7 @@ export function SpecBoardPicker({
       <FieldBox id="board-source" label="Board from">
         <Choice
           value={value.source}
-          onChange={(source) => onChange({ ...value, source: source as BoardSource })}
+          onChange={(source) => onChange({ ...value, source })}
           options={[
             ["none", "No board yet"],
             ["mill", "A mill"],

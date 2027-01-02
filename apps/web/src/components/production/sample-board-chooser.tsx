@@ -20,14 +20,9 @@ import { jobBoardDecisionsAtom } from "@/rpc/board-decisions";
 import { jobSheetQuery } from "@/rpc/production";
 
 /**
- * Choosing the stock sheet a sample is cut from, laid out as Board decisions' Decide dialog
- * lays out a job going onto stock: the sheet the sample needs on top (its board, the item's
- * sheet and number up, the sheets it takes), and under it the same stock board picker, on the
- * same list (`listStockBoardSheets`), with its filters, number up, % used and free stock.
- *
- * A sample is nearly always cut from a sheet already in the building, not from board ordered
- * for it, so the picker is the way in. Null when the job's blank isn't known: the picker can't
- * lay it out, and the issue dialog's own board list is used instead.
+ * Choosing the stock sheet a sample is cut from, as Board decisions' Decide dialog lays it out. A
+ * sample is nearly always cut from a sheet already in the building, so the picker is the way in.
+ * Null when the job's blank isn't known: the issue dialog's own board list is used instead.
  */
 export function SampleBoardChooser({
   job,
@@ -37,12 +32,9 @@ export function SampleBoardChooser({
   footer,
 }: {
   readonly job: WorksOrder;
-  /** The chosen stock sheet's part id. */
   readonly value: number | null;
   readonly onChoose: (use: StockSheetUse) => void;
-  /** Sheets needed, issued and to issue (the issue dialog's own line). */
   readonly requirement: ReactNode;
-  /** Under the picker: the way to board that isn't in stock. */
   readonly footer?: ReactNode;
 }) {
   const layout = job.boardLayout;
@@ -118,8 +110,8 @@ export function SampleBoardChooser({
 }
 
 /**
- * Under a sample's stock sheet picker: the way to board that isn't in stock. The office sends
- * the job for a board decision, where purchasing orders it; anyone else is told to ask them.
+ * The office sends the job for a board decision, where purchasing orders it; anyone else is told
+ * to ask them.
  */
 export function SampleBoardNotInStock({ woNo }: { readonly woNo: number }) {
   const { user, canCall } = useAccess();

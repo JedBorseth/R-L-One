@@ -1,12 +1,9 @@
 import type { ListCollectionTripsPayload } from "@rl-one/domain";
 import { wholeListAtom } from "@/lib/paged-list";
 import { purchasingKey } from "@/rpc/purchasing";
-import { RlOneClient } from "@/rpc-client";
+import { queriesOf, RlOneClient } from "@/rpc-client";
 
-/**
- * Collection trips and the collection status of PO lines (docs/transport.md, "Collection
- * trips"). A change here also changes the collection schedule, which reads the purchasing key.
- */
+/** Collection trips (docs/transport.md). Their schedule also reads the purchasing key. */
 export const collectionTripsKey = "collection-trips";
 export const collectionKeys = [collectionTripsKey, purchasingKey];
 
@@ -17,7 +14,7 @@ export const collectionTripListAtom = (input: ListCollectionTripsPayload) =>
   });
 
 export const collectionTripAtom = (tripNo: number) =>
-  RlOneClient.query("getCollectionTrip", { tripNo }, { reactivityKeys: [collectionTripsKey] });
+  queriesOf(collectionTripsKey)("getCollectionTrip", { tripNo });
 
 export const createCollectionTripMutation = RlOneClient.mutation("createCollectionTrip");
 export const updateCollectionTripMutation = RlOneClient.mutation("updateCollectionTrip");

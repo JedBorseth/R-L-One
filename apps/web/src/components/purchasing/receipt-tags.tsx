@@ -4,7 +4,7 @@ import { Link } from "@tanstack/react-router";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
 import { ArrowLeftIcon } from "lucide-react";
 import { type ReactNode, useMemo, useState } from "react";
-import { DownloadPdf, PdfFrame, usePdf, usePdfFrame } from "@/components/pdf/kit/print-view";
+import { DownloadPdf, PdfFrame, usePdf, usePdfFrame } from "@/components/pdf/pdf-view";
 import {
   DocumentSkeleton,
   PrintButton,

@@ -21,7 +21,9 @@ test.describe.configure({ timeout: 120_000 });
 async function dueToday(
   rpc: Rpc,
   type: "sundry" | "board",
-  line: Record<string, unknown>,
+  line: Partial<Parameters<Rpc["createPurchaseOrder"]>[0]["lines"][number]> & {
+    readonly quantity: number;
+  },
   gradeId?: number,
 ) {
   const supplierCode = testCode("", 10);

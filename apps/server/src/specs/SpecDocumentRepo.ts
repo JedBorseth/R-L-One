@@ -10,15 +10,18 @@ import * as Schema from "effect/Schema";
 import * as SqlClient from "effect/sql/SqlClient";
 import { actorId } from "../shared/Actor.ts";
 import { invalid, notFound } from "../shared/refusals.ts";
-import { rowsAs, rowsOf } from "../shared/rows.ts";
+import { rowAs, rowsAs, rowsOf } from "../shared/rows.ts";
+import { oneOr, onlyGiven } from "../shared/sqlParts.ts";
 
 const readDocuments = rowsAs(SpecDocument);
 const readIds = rowsOf({ id: Schema.Int });
+const readId = rowAs(Schema.Struct({ id: Schema.Int }));
 
-const DOCUMENT_COLUMNS = `
-  d.id, s.item_no AS "specNo", d.reference, d.url, d.notes,
-  d.remind_on_job_sheet AS "remindOnJobSheet",
-  d.remind_on_acknowledgement AS "remindOnAcknowledgement", d.created_at AS "createdAt"`;
+const DOCUMENTS = `
+  SELECT d.id, s.item_no AS "specNo", d.reference, d.url, d.notes,
+         d.remind_on_job_sheet AS "remindOnJobSheet",
+         d.remind_on_acknowledgement AS "remindOnAcknowledgement", d.created_at AS "createdAt"
+  FROM spec_documents d JOIN specs s ON s.id = d.spec_id`;
 
 /** A link must say where it goes: a web address or a file share, not loose text. */
 const checkUrl = (url: string | undefined) =>
@@ -28,45 +31,37 @@ const checkUrl = (url: string | undefined) =>
         invalid("the link must start with http://, https://, file: or \\\\ (a file share)"),
       );
 
-/**
- * Documents attached to a spec (OrderlineBOX PCKt001g): a reference, a link to where the
- * document is kept, notes, and whether the job sheet and acknowledgement remind staff of it.
- * They belong to the spec, not one version, as OrderlineBOX keeps them.
- */
+/** Kept for the spec, not one version, as OrderlineBOX keeps them (PCKt001g). */
 export class SpecDocumentRepo extends Context.Service<SpecDocumentRepo>()(
   "rl-one/specs/SpecDocumentRepo",
   {
     make: Effect.gen(function* () {
       const sql = yield* SqlClient.SqlClient;
 
-      const specId = Effect.fn("SpecDocumentRepo.specId")(function* (specNo: string) {
-        const [row] = yield* sql`SELECT id FROM specs WHERE item_no = ${specNo}`.pipe(readIds);
-        if (!row) return yield* notFound("Spec", specNo);
-        return row.id;
-      });
+      const specId = (specNo: string) =>
+        sql`SELECT id FROM specs WHERE item_no = ${specNo}`.pipe(
+          readIds,
+          oneOr(notFound("Spec", specNo)),
+          Effect.map(({ id }) => id),
+        );
 
-      const read = Effect.fn("SpecDocumentRepo.read")(function* (id: number) {
-        const [row] = yield* sql`
-          SELECT ${sql.literal(DOCUMENT_COLUMNS)}
-          FROM spec_documents d JOIN specs s ON s.id = d.spec_id WHERE d.id = ${id}
-        `.pipe(readDocuments);
-        if (!row) return yield* notFound("SpecDocument", id);
-        return row;
-      });
+      const read = (id: number) =>
+        sql`${sql.literal(DOCUMENTS)} WHERE d.id = ${id}`.pipe(
+          readDocuments,
+          oneOr(notFound("SpecDocument", id)),
+        );
 
       const list = Effect.fn("SpecDocumentRepo.list")(function* (specNo: string) {
         const id = yield* specId(specNo);
         return yield* sql`
-          SELECT ${sql.literal(DOCUMENT_COLUMNS)}
-          FROM spec_documents d JOIN specs s ON s.id = d.spec_id
-          WHERE d.spec_id = ${id} ORDER BY d.id
+          ${sql.literal(DOCUMENTS)} WHERE d.spec_id = ${id} ORDER BY d.id
         `.pipe(readDocuments);
       });
 
       const add = Effect.fn("SpecDocumentRepo.add")(function* (input: AddSpecDocumentInput) {
         yield* checkUrl(input.url);
         const id = yield* specId(input.specNo);
-        const [row] = yield* sql`
+        const added = yield* sql`
           INSERT INTO spec_documents ${sql.insert({
             spec_id: id,
             reference: input.reference.trim(),
@@ -77,8 +72,8 @@ export class SpecDocumentRepo extends Context.Service<SpecDocumentRepo>()(
             created_by: yield* actorId,
           })}
           RETURNING id
-        `.pipe(readIds);
-        return yield* read(row!.id);
+        `.pipe(readId);
+        return yield* read(added.id);
       });
 
       const update = Effect.fn("SpecDocumentRepo.update")(function* (
@@ -86,16 +81,13 @@ export class SpecDocumentRepo extends Context.Service<SpecDocumentRepo>()(
       ) {
         yield* checkUrl(input.url);
         yield* read(input.id);
-        const patch: Record<string, unknown> = {};
-        if (input.reference !== undefined) patch.reference = input.reference.trim();
-        if (input.url !== undefined) patch.url = input.url.trim();
-        if (input.notes !== undefined) patch.notes = input.notes.trim();
-        if (input.remindOnJobSheet !== undefined) {
-          patch.remind_on_job_sheet = input.remindOnJobSheet;
-        }
-        if (input.remindOnAcknowledgement !== undefined) {
-          patch.remind_on_acknowledgement = input.remindOnAcknowledgement;
-        }
+        const patch = onlyGiven({
+          reference: input.reference?.trim(),
+          url: input.url?.trim(),
+          notes: input.notes?.trim(),
+          remind_on_job_sheet: input.remindOnJobSheet,
+          remind_on_acknowledgement: input.remindOnAcknowledgement,
+        });
         if (Object.keys(patch).length > 0) {
           yield* sql`UPDATE spec_documents SET ${sql.update(patch)} WHERE id = ${input.id}`.pipe(
             Effect.orDie,

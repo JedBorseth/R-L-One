@@ -7,12 +7,11 @@ import { cn } from "@/lib/utils";
 import { whoCan } from "@/lib/who-can";
 
 /**
- * Work whose run takes no time in the plan and costs no labour, because its machine came over
- * from the old system with no run speed. Only someone who knows the machine can give it one, so
- * these say so and lead to where it is set.
+ * Work whose run takes no time in the plan and costs no labour, because its machine came over from
+ * the old system with no run speed. Only someone who knows the machine can give it one, so these
+ * say so and lead to where it is set.
  */
 
-/** A machine's code, linked to its settings for staff who may change them. */
 export function MachineSetupLink({
   machineCode,
   className,
@@ -34,7 +33,6 @@ export function MachineSetupLink({
   );
 }
 
-/** "No speed set: JLP, JMP" on a machine's heading. Nothing when every machine has one. */
 export function NoSpeedFlag({ machines }: { readonly machines: ReadonlyArray<string> }) {
   if (machines.length === 0) return null;
   return (
@@ -55,7 +53,6 @@ export function NoSpeedFlag({ machines }: { readonly machines: ReadonlyArray<str
   );
 }
 
-/** Above the plan, or a job's steps: which machines, how many steps, and what to do about it. */
 export function NoSpeedNotice({
   work,
   className,

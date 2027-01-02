@@ -7,8 +7,8 @@ import type { FeedRow, LiveAnswer } from "@/lib/live-updates";
 const RENEW_EARLY_MS = 10_000;
 
 /**
- * The change feed: which transactions changed something lately. Everyone follows the same
- * query, and it holds transaction numbers only, so no business data reaches Neon's socket.
+ * Which transactions changed something lately. It holds transaction numbers only, so no business
+ * data reaches Neon's socket.
  */
 const feed = rawSql<FeedRow>("SELECT txid::text AS txid, editing FROM live_changes");
 

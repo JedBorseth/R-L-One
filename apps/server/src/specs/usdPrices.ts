@@ -5,11 +5,8 @@ import { isForeign, saleCurrencyFor } from "../sales/currency.ts";
 import type { OrderPricing } from "../sales/OrderPricing.ts";
 
 /**
- * What a new US dollar order for exactly each break of an item is priced at today
- * (`SpecDetail.usdPrices`). It asks `OrderPricing`, as order entry does, so the item page can't
- * show a price an order won't get: the customer's US$ price list first, else the break / the US$
- * selling divisor. The delivery address is the one order entry starts with. Null for a customer
- * not on US dollars, and while Setup has no divisor.
+ * Asks `OrderPricing`, as order entry does, so the item page can't show a price an order won't get.
+ * Null for a customer not on US dollars, and while Setup has no divisor.
  */
 export const usdPricesOf = Effect.fn("usdPricesOf")(function* (
   sql: SqlClient.SqlClient,

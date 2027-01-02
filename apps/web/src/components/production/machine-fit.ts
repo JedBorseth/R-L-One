@@ -11,28 +11,18 @@ import {
 import { resourceOf } from "@/components/planning/model";
 import { formatInteger, inches } from "@/lib/format";
 
-/**
- * A job against the machines' limits (OrderlineBOX's "outside machine tolerances"): its sheet,
- * a box's panels, its quantity and its board. Adding a step or moving one checks the machine
- * and offers the machines the job fits.
- */
+/** A job against the machines' limits (OrderlineBOX's "outside machine tolerances"). */
 
-/** What the machine limits read of a job. */
+/** A size, or null when a side of it isn't known. */
+const sized = (width16ths: number | null, length16ths: number | null): SheetSize | null =>
+  width16ths === null || length16ths === null ? null : { width16ths, length16ths };
+
 export const jobFitOf = (job: WorksOrder): JobFit => ({
-  sheet:
-    job.sheetWidth16ths === null || job.sheetLength16ths === null
-      ? null
-      : { width16ths: job.sheetWidth16ths, length16ths: job.sheetLength16ths },
-  panels:
-    job.panelLength16ths === null || job.panelWidth16ths === null
-      ? null
-      : { length16ths: job.panelLength16ths, width16ths: job.panelWidth16ths },
+  sheet: sized(job.sheetWidth16ths, job.sheetLength16ths),
+  panels: sized(job.panelWidth16ths, job.panelLength16ths),
   quantity: job.quantity,
   numberUp: job.numberUp,
-  blanks:
-    job.blanksWidth16ths === null || job.blanksLength16ths === null
-      ? null
-      : { width16ths: job.blanksWidth16ths, length16ths: job.blanksLength16ths },
+  blanks: sized(job.blanksWidth16ths, job.blanksLength16ths),
   tooling: {
     crossScoreLines: job.crossScoreLines,
     reverseScoreLines: job.reverseScoreLines,
@@ -40,10 +30,13 @@ export const jobFitOf = (job: WorksOrder): JobFit => ({
   },
 });
 
-/**
- * The ways a job is outside a machine's limits, in sentences: "The 25" × 50" sheet is wider
- * than 20" for JSP. Its panels are larger than 40" for JSP."
- */
+const toolNames = {
+  tools: "scoring tools",
+  reverseTools: "reverse scoring tools",
+  knives: "knives",
+};
+
+/** "The 25" × 50" sheet is wider than 20" for JSP. Its panels are larger than 40" for JSP." */
 export const misfitSentence = (
   machineCode: string,
   fit: JobFit,
@@ -54,21 +47,21 @@ export const misfitSentence = (
   const sheetWords: Array<string> = [];
   const others: Array<string> = [];
   for (const m of misfits) {
+    const than = (over: string, under: string) =>
+      `${"limit" in m && m.limit === "max" ? over : under} than`;
     switch (m.dimension) {
       case "width":
-        sheetWords.push(`${m.limit === "max" ? "wider" : "narrower"} than ${inches(m.limit16ths)}`);
+        sheetWords.push(`${than("wider", "narrower")} ${inches(m.limit16ths)}`);
         break;
       case "length":
-        sheetWords.push(`${m.limit === "max" ? "longer" : "shorter"} than ${inches(m.limit16ths)}`);
+        sheetWords.push(`${than("longer", "shorter")} ${inches(m.limit16ths)}`);
         break;
       case "chop":
-        sheetWords.push(
-          `${m.limit === "max" ? "longer" : "shorter"} than its ${inches(m.limit16ths)} cut length`,
-        );
+        sheetWords.push(`${than("longer", "shorter")} its ${inches(m.limit16ths)} cut length`);
         break;
       case "panel":
         others.push(
-          `Its panels are ${m.limit === "max" ? "larger" : "smaller"} than ${inches(m.limit16ths)} for ${machineCode}.`,
+          `Its panels are ${than("larger", "smaller")} ${inches(m.limit16ths)} for ${machineCode}.`,
         );
         break;
       case "quantity":
@@ -79,17 +72,10 @@ export const misfitSentence = (
           `It runs less board than ${machineCode}'s ${formatInteger(m.limitFt2)} ft² minimum.`,
         );
         break;
-      case "tools":
-        others.push(`It needs ${m.needed} scoring tools; ${machineCode} takes ${m.limitCount}.`);
-        break;
-      case "reverseTools":
+      default:
         others.push(
-          `It needs ${m.needed} reverse scoring tools; ${machineCode} takes ${m.limitCount}.`,
+          `It needs ${m.needed} ${toolNames[m.dimension]}; ${machineCode} takes ${m.limitCount}.`,
         );
-        break;
-      case "knives":
-        others.push(`It needs ${m.needed} knives; ${machineCode} takes ${m.limitCount}.`);
-        break;
     }
   }
   const size = (s: SheetSize) => `${inches(s.width16ths)} × ${inches(s.length16ths)}`;
@@ -107,8 +93,8 @@ export const misfitSentence = (
 };
 
 /**
- * Machines that could take a step off `machineCode` and that the job fits: active, on the
- * same planning resource or running the same operation code.
+ * Machines that could take a step off `machineCode`: active, on the same planning resource or
+ * running the same operation code.
  */
 export function fittingMachines(
   machineCode: string,
@@ -140,7 +126,6 @@ export function fittingMachines(
   return [...kept, ...worked];
 }
 
-/** How a job sits on a machine: what is outside its limits, and where else it fits. */
 export function machineCheck(
   machine: Machine | undefined,
   operationCode: string | null,

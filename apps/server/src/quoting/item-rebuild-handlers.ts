@@ -1,13 +1,9 @@
-import {
-  CurrentUser,
-  Forbidden,
-  ItemRebuildPreview,
-  ItemRebuildRpcs,
-  ItemRebuilt,
-} from "@rl-one/domain";
+import { CurrentUser, ItemRebuildPreview, ItemRebuildRpcs, ItemRebuilt } from "@rl-one/domain";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import { SalesOrderLive } from "../sales/handlers.ts";
+import { shownBy } from "../shared/Contacts.ts";
+import { needs } from "../shared/refusals.ts";
 import { SpecsLive } from "../specs/handlers.ts";
 import { ItemRebuilds } from "./ItemRebuilds.ts";
 import { QuotesLive } from "./quotes-handlers.ts";
@@ -19,10 +15,7 @@ export const ItemRebuildHandlers = ItemRebuildRpcs.toLayer(
     const rebuilds = yield* ItemRebuilds;
     return {
       getItemRebuild: rebuilds.get,
-      startItemRebuild: (input) =>
-        Effect.gen(function* () {
-          return redactQuote(yield* CurrentUser, yield* rebuilds.start(input));
-        }),
+      startItemRebuild: (input) => shownBy(redactQuote)(rebuilds.start(input)),
       previewItemRebuild: (input) =>
         Effect.gen(function* () {
           const user = yield* CurrentUser;
@@ -40,12 +33,8 @@ export const ItemRebuildHandlers = ItemRebuildRpcs.toLayer(
         Effect.gen(function* () {
           const user = yield* CurrentUser;
           // What approving an item and moving its stock need on the item page.
-          if (input.approve && !user.can("quotes.approve")) {
-            return yield* new Forbidden({ permission: "quotes.approve" });
-          }
-          if (input.moveStock && !user.can("stock.edit")) {
-            return yield* new Forbidden({ permission: "stock.edit" });
-          }
+          if (input.approve) yield* needs("quotes.approve");
+          if (input.moveStock) yield* needs("stock.edit");
           const { specNo, versionNo, quote, jobsToStart } = yield* rebuilds.apply(input);
           return new ItemRebuilt({
             specNo,

@@ -381,7 +381,26 @@ export interface SubRow {
 
 /** In compact view every cell is ruled off, like the grids staff used in OrderlineBOX. */
 const cellClass =
-  "border-b border-border/70 px-(--row-px) whitespace-nowrap first:pl-(--row-px-edge) last:pr-(--row-px-edge) compact:border-r compact:border-foreground/15 compact:first:border-l";
+  "border-b border-border/70 cell whitespace-nowrap compact:border-r compact:border-foreground/15 compact:first:border-l";
+
+/** Under a table that leaves columns out to fit: which, and the way to have them. */
+export function LeftOut({
+  columns,
+  onShow,
+}: {
+  readonly columns: ReadonlyArray<string>;
+  readonly onShow: () => void;
+}) {
+  if (columns.length === 0) return null;
+  return (
+    <p className="text-muted-foreground mt-2 flex flex-wrap items-center gap-x-2 text-xs print:hidden">
+      <span>Left out to fit the screen: {columns.join(", ")}</span>
+      <Button variant="link" size="sm" className="h-auto p-0 text-xs" onClick={onShow}>
+        Show them
+      </Button>
+    </p>
+  );
+}
 
 export function DataTable<TData extends RowData>({
   table,
@@ -483,16 +502,11 @@ export function DataTable<TData extends RowData>({
       footer={
         <>
           {inParts && growing.foot}
-          {leftOut.length > 0 && !fit.hasMenu && (
-            <p className="text-muted-foreground mt-2 flex flex-wrap items-center gap-x-2 text-xs print:hidden">
-              <span>
-                Left out to fit the screen:{" "}
-                {leftOut.map((c) => c.columnDef.meta?.label ?? c.id).join(", ")}
-              </span>
-              <Button variant="link" size="sm" className="h-auto p-0 text-xs" onClick={fit.keepAll}>
-                Show them
-              </Button>
-            </p>
+          {!fit.hasMenu && (
+            <LeftOut
+              columns={leftOut.map((c) => c.columnDef.meta?.label ?? c.id)}
+              onShow={fit.keepAll}
+            />
           )}
         </>
       }
@@ -512,7 +526,7 @@ export function DataTable<TData extends RowData>({
                       : undefined
                   }
                   className={cn(
-                    "text-muted-foreground bg-muted/40 h-(--row-head-h) border-y px-(--row-px) text-xs font-medium whitespace-nowrap first:rounded-l-md first:border-l first:pl-(--row-px-edge) last:rounded-r-md last:border-r last:pr-(--row-px-edge) compact:border-r compact:border-foreground/15 compact:bg-muted compact:text-foreground/75 compact:first:rounded-l-none compact:last:rounded-r-none",
+                    "text-muted-foreground bg-muted/40 h-(--row-head-h) border-y cell text-xs font-medium whitespace-nowrap first:rounded-l-md first:border-l last:rounded-r-md last:border-r compact:border-r compact:border-foreground/15 compact:bg-muted compact:text-foreground/75 compact:first:rounded-l-none compact:last:rounded-r-none",
                     alignClass(header.column.columnDef.meta?.align),
                   )}
                 >

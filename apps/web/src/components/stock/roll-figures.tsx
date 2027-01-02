@@ -28,7 +28,6 @@ export const formatLinFt = (linFt: number) => `${formatInteger(linFt)} lin ft`;
 /** 42" */
 export const formatRollWidth = (inches: number) => `${Math.round(inches * 10_000) / 10_000}"`;
 
-/** The roll properties a weight is converted with. */
 export interface RollSpec {
   readonly rollWidthIn: number;
   readonly lbPerMsf: number;
@@ -67,7 +66,6 @@ export function RollTons({ lbs, spec }: { readonly lbs: number; readonly spec: R
   return <span title={rollQuantityText(lbs, spec)}>{formatTons(lbs / LB_PER_TON)}</span>;
 }
 
-/** A weight of roll stock: tons on top, then pounds, MSF and linear feet. */
 export function RollQuantity({
   lbs,
   spec,

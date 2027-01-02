@@ -1,10 +1,9 @@
 import { floorKey } from "@/rpc/floor";
-import { RlOneClient } from "@/rpc-client";
+import { queriesOf, RlOneClient } from "@/rpc-client";
 
 /**
- * Sheet requests and the Forklift screen (docs/sheet-requests.md). The tablets and the forklift
- * change each other's requests, so the screens also listen to the floor's key: a timer started
- * or stopped changes what the forklift sees running.
+ * Sheet requests and the Forklift screen (docs/sheet-requests.md). They follow the floor too: a
+ * timer changes what the forklift sees running.
  */
 export const sheetRequestsKey = "sheet-requests";
 export const sheetRequestKeys = [sheetRequestsKey, floorKey];
@@ -17,9 +16,7 @@ export const machineSheetRequestsQuery = (machineCode: string) =>
 
 export const forkliftBoardAtom = RlOneClient.query("forkliftBoard", undefined, live);
 
-export const sheetRequestMachinesAtom = RlOneClient.query("sheetRequestMachines", undefined, {
-  reactivityKeys: [sheetRequestsKey],
-});
+export const sheetRequestMachinesAtom = queriesOf(sheetRequestsKey)("sheetRequestMachines");
 
 export const requestSheetsAtom = RlOneClient.mutation("requestSheets");
 export const cancelSheetRequestAtom = RlOneClient.mutation("cancelSheetRequest");

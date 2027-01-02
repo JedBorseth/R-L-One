@@ -333,7 +333,7 @@ export function DataTable<T>({
                       : undefined
                   }
                   className={cn(
-                    "text-muted-foreground bg-muted/40 h-(--row-head-h) border-y px-(--row-px) text-left text-xs font-medium whitespace-nowrap first:rounded-l-md first:border-l first:pl-(--row-px-edge) last:rounded-r-md last:border-r last:pr-(--row-px-edge) compact:border-r compact:border-foreground/15 compact:bg-muted compact:text-foreground/75 compact:first:rounded-l-none compact:last:rounded-r-none",
+                    "text-muted-foreground bg-muted/40 h-(--row-head-h) border-y cell text-left text-xs font-medium whitespace-nowrap first:rounded-l-md first:border-l last:rounded-r-md last:border-r compact:border-r compact:border-foreground/15 compact:bg-muted compact:text-foreground/75 compact:first:rounded-l-none compact:last:rounded-r-none",
                     column.numeric && "text-right",
                     column.wrapHeading &&
                       "leading-tight whitespace-normal [&_button]:h-auto [&_button]:py-0.5 [&_button]:text-inherit",
@@ -369,7 +369,7 @@ export function DataTable<T>({
                     <th
                       scope="rowgroup"
                       colSpan={shown.length + (expand ? 1 : 0)}
-                      className="border-border/70 bg-muted/30 h-(--row-h-dense) border-b px-(--row-px) text-left font-semibold first:pl-(--row-px-edge) compact:border-x compact:border-foreground/15"
+                      className="border-border/70 bg-muted/30 h-(--row-h-dense) border-b cell text-left font-semibold compact:border-x compact:border-foreground/15"
                     >
                       {groupBy.label(group.rows)}
                     </th>
@@ -427,7 +427,7 @@ export function DataTable<T>({
                           data-col={id}
                           data-many-lines={column.manyLines ? "" : undefined}
                           className={cn(
-                            "border-border/70 h-(--row-h) border-b px-(--row-px) whitespace-nowrap first:pl-(--row-px-edge) last:pr-(--row-px-edge) compact:border-r compact:border-foreground/15 compact:first:border-l",
+                            "border-border/70 h-(--row-h) border-b cell whitespace-nowrap compact:border-r compact:border-foreground/15 compact:first:border-l",
                             column.numeric && "text-right tabular",
                             column.manyLines && "py-1 whitespace-normal",
                             column.className,

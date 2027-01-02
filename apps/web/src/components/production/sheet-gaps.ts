@@ -2,9 +2,9 @@ import type { JobSheet } from "@rl-one/domain";
 import { formatInteger } from "@/lib/format";
 import { inchText } from "@/lib/units";
 
-/*
- * What the item or the job says two ways, for the job sheet and the job's page. What the item
- * has no record of at all is `ItemGap`, said by the drawing, the board and the route themselves.
+/**
+ * What the item or the job says two ways. What the item has no record of at all is `ItemGap`, said
+ * by the drawing, the board and the route themselves.
  */
 
 /** How far a die may be from whole blanks edge to edge and still be read as them, sixteenths. */
@@ -17,8 +17,8 @@ const times = (size: number, piece: number): number | null => {
 };
 
 /**
- * How many blanks the item's die is the size of, when that is a whole number of them side by
- * side and not what the item says it cuts. A nested die is no multiple of its blank, so is left.
+ * How many blanks the item's die is the size of, when that is a whole number side by side and not
+ * what the item says it cuts. A nested die is no multiple of its blank, so is left.
  */
 export const dieHolds = (sheet: JobSheet): number | null => {
   const { die, blankWidth16ths: w, blankLength16ths: l } = sheet;

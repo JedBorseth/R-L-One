@@ -6,10 +6,9 @@ import * as SqlClient from "effect/sql/SqlClient";
 const decode = Schema.decodeUnknownEffect(Schema.Array(KitPartCost));
 
 /**
- * What the items, bought-in parts and quoted parts of a kitted quote cost each
- * (`getKitPartCosts`): an item's own costing at each quantity it is priced at, from the version
- * orders use; a part's average cost in stock, else what a kit last said it costs; and a quote's
- * cost at each of its quantities, but for those whose material has no price.
+ * An item's own costing at each quantity it is priced at, from the version orders use; a part's
+ * average cost in stock, else what a kit last said it costs; a quote's cost at each of its
+ * quantities, but for those whose material has no price.
  */
 export const kitPartCosts = Effect.fn("kitPartCosts")(function* (
   itemNos: ReadonlyArray<string>,

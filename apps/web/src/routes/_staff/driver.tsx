@@ -18,9 +18,8 @@ const driverSearch = searchParams({
 });
 
 /**
- * Driver mode: the driver's phone, on the whole screen (docs/transport.md, "Driver mode").
- * The day and the deliveries waiting to send are kept on the device, so everything below
- * is rendered in the browser.
+ * Driver mode (docs/transport.md). The day and the queue are kept on the device, so everything
+ * below is rendered in the browser.
  */
 export const Route = createFileRoute("/_staff/driver")({
   validateSearch: driverSearch,

@@ -1,5 +1,6 @@
 import { boxesFromBoard, type JobCheckFacts } from "@rl-one/domain";
 import { formatInteger } from "@/lib/format";
+import { stepBefore } from "./arrived";
 
 /** More than this many times what is planned is asked about first, for a slipped digit. */
 const SUSPICIOUS = 1.5;
@@ -37,7 +38,7 @@ interface RouteStep {
   readonly bookedQty: number;
   readonly completedAt: Date | null;
   readonly outsideProcess: string | null;
-  /** The outer box or a laminated one's sleeve: only steps of the same piece feed each other. */
+  /** The outer box or a laminated one's sleeve (`stepBefore`). */
   readonly piece?: string;
 }
 
@@ -45,11 +46,9 @@ const EPS = 1e-6;
 const howMany = (n: number, one: string) => `${formatInteger(n)} ${one}${n === 1 ? "" : "s"}`;
 
 /**
- * Why a typed count can't be right, with the figures, or null when it can: more than the machine
- * before sent, more than the sheets issued make, or more than ordered on a job that is not to go
- * over. A sum that can't be worked out (sheets counted on one step and boxes on the next, board
- * of an unknown number up, nothing booked before) asks nothing. It only asks: whoever counts
- * says why it is right and books it.
+ * Why a typed count can't be right: more than the machine before sent, than the sheets issued make,
+ * or than was ordered. A sum that can't be worked out asks nothing, and whoever counts says why it
+ * is right and books it.
  */
 export const countOver = (count: {
   readonly step: {
@@ -75,12 +74,9 @@ export const countOver = (count: {
     used > good ? ", scrap included" : ""
   }, more than the`;
 
-  const own = route.find((o) => o.seq === step.seq);
-  const before = route
-    .filter((o) => o.seq < step.seq && o.piece === own?.piece)
-    .reduce<RouteStep | null>((last, o) => (last === null || o.seq > last.seq ? o : last), null);
+  const before = stepBefore(route, step.seq);
   const came =
-    before !== null && before.bookedQty > 0 && before.plannedQty === step.plannedQty
+    before !== undefined && before.bookedQty > 0 && before.plannedQty === step.plannedQty
       ? before.bookedQty
       : null;
 

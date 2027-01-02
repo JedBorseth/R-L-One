@@ -20,6 +20,8 @@ import {
 } from "lucide-react";
 import { type ReactNode, useEffect, useMemo, useRef, useState } from "react";
 import { StatusBadge } from "@/components/app/page";
+import { attempt } from "@/components/floor/device";
+import { lastKnown } from "@/components/floor/live";
 import { ItemFlags } from "@/components/item-flags";
 import { describeFailure } from "@/components/production/status";
 import { MovePalletDialog } from "@/components/stock/move-pallet-dialog";
@@ -49,20 +51,11 @@ import {
   whatText,
 } from "./model";
 
-/**
- * The Forklift screen (Trello card 1mJYpwWj): a tablet on the forklift, used while it is
- * stopped. The machines' requests at the top, most urgent first with how long each has waited,
- * then what each machine is running and what is next, the sheets to stage and the sheets not in
- * yet. Large text, a sound for a new request, no prices and no board locations.
- */
+/** A tablet on the forklift, used while it is stopped: large text, a sound for a new request. */
 export function ForkliftScreen() {
   useTouchScreen();
   const result = useAtomValue(forkliftBoardAtom);
-  const board = AsyncResult.isSuccess(result)
-    ? result.value
-    : AsyncResult.isFailure(result) && result.previousSuccess._tag === "Some"
-      ? result.previousSuccess.value.value
-      : null;
+  const board = lastKnown(result)?.value ?? null;
   const { can, canCall } = useAccess();
   /** Move a pallet is open: on the pallet whose tag was scanned, or asking for one. */
   const [moving, setMoving] = useState<{ readonly palletId: number | null } | null>(null);
@@ -165,15 +158,9 @@ function Section({
 
 /** The job in a line: number, customer, item and its flags. */
 function JobLine({
-  woNo,
-  customerName,
-  partNo,
-  flagIds,
+  job: { woNo, customerName, partNo, flagIds },
 }: {
-  readonly woNo: number | null;
-  readonly customerName: string | null;
-  readonly partNo: string | null;
-  readonly flagIds: ReadonlyArray<number>;
+  readonly job: Pick<SheetRequest, "woNo" | "customerName" | "partNo" | "flagIds">;
 }) {
   if (woNo === null) return null;
   return (
@@ -227,13 +214,12 @@ function RequestCard({
   const open = r.status === "requested" || r.status === "on_the_way";
   const canAct = canCall("takeSheetRequest");
   const late = open && r.neededAt.getTime() <= now;
-  const act = async (which: "take" | "deliver") => {
+  const act = async (call: typeof take | typeof deliver) => {
     setBusy(true);
     setError(null);
-    const call = which === "take" ? take : deliver;
     const exit = await call({ payload: { requestId: r.id }, reactivityKeys: sheetRequestKeys });
     setBusy(false);
-    if (!Exit.isSuccess(exit)) setError(describeFailure(exit));
+    if (Exit.isFailure(exit)) setError(describeFailure(exit));
   };
   return (
     <li
@@ -255,12 +241,7 @@ function RequestCard({
       </div>
       <div className="min-w-0 flex-1 space-y-1">
         <p className="text-2xl font-semibold">{whatText(r)}</p>
-        <JobLine
-          woNo={r.woNo}
-          customerName={r.customerName}
-          partNo={r.partNo}
-          flagIds={r.flagIds}
-        />
+        <JobLine job={r} />
         <p className="text-muted-foreground text-base">
           <StatusBadge tone={STATUS_TONES[r.status]} className="mr-2 align-middle text-sm">
             {SHEET_REQUEST_STATUS_LABELS[r.status]}
@@ -303,7 +284,7 @@ function RequestCard({
               variant="outline"
               className="h-16 rounded-xl px-6 text-xl font-semibold"
               disabled={busy}
-              onClick={() => act("take")}
+              onClick={() => act(take)}
             >
               Got it
             </Button>
@@ -311,7 +292,7 @@ function RequestCard({
           <Button
             className="bg-success hover:bg-success/90 h-16 rounded-xl px-6 text-xl font-semibold text-black"
             disabled={busy}
-            onClick={() => act("deliver")}
+            onClick={() => act(deliver)}
           >
             Delivered
           </Button>
@@ -381,12 +362,7 @@ function MachineCard({ machine: m }: { readonly machine: ForkliftMachine }) {
             <p className="text-base font-medium">
               {r.paused ? "Paused" : TIMER_LABELS[r.kind]} · {r.operatorName}
             </p>
-            <JobLine
-              woNo={r.job.woNo}
-              customerName={r.job.customerName}
-              partNo={r.job.partNo}
-              flagIds={r.job.flagIds}
-            />
+            <JobLine job={r.job} />
             <p className="text-xl font-semibold tabular">
               About {formatInteger(r.job.remainingQty)} left
               <span className="text-muted-foreground text-base font-normal">
@@ -404,12 +380,7 @@ function MachineCard({ machine: m }: { readonly machine: ForkliftMachine }) {
           <ol className="divide-border divide-y">
             {m.next.slice(0, 2).map((job) => (
               <li key={job.operationId} className="space-y-0.5 py-2">
-                <JobLine
-                  woNo={job.woNo}
-                  customerName={job.customerName}
-                  partNo={job.partNo}
-                  flagIds={job.flagIds}
-                />
+                <JobLine job={job} />
                 <p className="font-semibold">{loadText(job) || "No board"}</p>
               </li>
             ))}
@@ -458,10 +429,11 @@ function JobTable({
       <table className="w-full text-left max-sm:block">
         <thead className="bg-muted/50 text-muted-foreground text-base max-sm:hidden">
           <tr>
-            <th className="px-3 py-2 font-medium">Machine</th>
-            <th className="px-3 py-2 font-medium">Job</th>
-            <th className="px-3 py-2 font-medium">Sheets</th>
-            <th className="px-3 py-2 font-medium">{eta ? "Expected" : "Runs"}</th>
+            {["Machine", "Job", "Sheets", eta ? "Expected" : "Runs"].map((heading) => (
+              <th key={heading} className="px-3 py-2 font-medium">
+                {heading}
+              </th>
+            ))}
           </tr>
         </thead>
         <tbody className="max-sm:block">
@@ -472,12 +444,7 @@ function JobTable({
             >
               <td className="px-3 py-3 font-mono text-xl font-semibold">{machine}</td>
               <td className="px-3 py-3 max-sm:w-full max-sm:min-w-0">
-                <JobLine
-                  woNo={job.woNo}
-                  customerName={job.customerName}
-                  partNo={job.partNo}
-                  flagIds={job.flagIds}
-                />
+                <JobLine job={job} />
               </td>
               <td className="px-3 py-3 font-semibold">{loadText(job) || "—"}</td>
               <td className="px-3 py-3 whitespace-nowrap">
@@ -517,20 +484,12 @@ const SOUND_KEY = "rl-one.forklift.sound";
 
 /** Whether the tablet chimes for a new request, kept on the device. */
 function useSound(): [boolean, (on: boolean) => void] {
-  const [on, setOn] = useState(() => {
-    try {
-      return localStorage.getItem(SOUND_KEY) === "on";
-    } catch {
-      return false;
-    }
-  });
+  const [on, setOn] = useState(() => attempt(() => localStorage.getItem(SOUND_KEY)) === "on");
   return [
     on,
     (next) => {
       setOn(next);
-      try {
-        localStorage.setItem(SOUND_KEY, next ? "on" : "off");
-      } catch {}
+      attempt(() => localStorage.setItem(SOUND_KEY, next ? "on" : "off"));
       // A browser plays sound only after a tap: this one unlocks it.
       if (next) chime();
     },
