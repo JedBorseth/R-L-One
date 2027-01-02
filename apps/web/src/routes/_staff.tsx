@@ -12,7 +12,7 @@ import { AppHeader, CommandMenu, type CommandMenuHandle } from "@/components/app
 import { AppSidebar } from "@/components/app/app-sidebar";
 import { IsThatRight } from "@/components/app/is-that-right";
 import { useCountScreens } from "@/components/app/menu-usage";
-import { navItemFor } from "@/components/app/nav";
+import { mayOpen, navItemFor } from "@/components/app/nav";
 import { isOutsidePage, OutsideShell } from "@/components/app/outside-shell";
 import { PageEditing } from "@/components/app/page-editing";
 import { SignInAgain } from "@/components/app/sign-in-again";
@@ -131,11 +131,7 @@ function StaffShell() {
   const navItem = navItemFor(pathname);
   useAnalytics(user, sectionOf);
   const required = navItem?.requires;
-  // Driver mode is for drivers, and for despatch staff covering for one.
-  const allowed =
-    pathname === "/driver"
-      ? user.permissions.includes("deliveries.drive") || user.permissions.includes("despatch.edit")
-      : required === undefined || user.permissions.includes(required);
+  const allowed = mayOpen(user.permissions, pathname);
 
   if (user.status !== "active") return <NoAccessYet user={user} onSignOut={signOut} />;
 

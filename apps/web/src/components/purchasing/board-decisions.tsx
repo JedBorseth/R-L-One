@@ -40,7 +40,14 @@ import { Code, Panel, StatusBadge, type Tone } from "@/components/app/page";
 import { useDirtyDialog } from "@/components/confirm";
 import { type Column, DataTable } from "@/components/data-table";
 import { ByAt } from "@/components/data-table/by-at";
-import { CustomerLink, JobLink, OrderRef, PurchaseOrderLink, SpecLink } from "@/components/links";
+import {
+  CustomerLink,
+  JobLink,
+  OrderRef,
+  PurchaseOrderLink,
+  SpecLink,
+  WhenOpen,
+} from "@/components/links";
 import { fillColumn, OneLine } from "@/components/one-line";
 import { OrderJobSheetPanel } from "@/components/orders/line-jobs";
 import { PriceInput } from "@/components/price-input";
@@ -1754,9 +1761,11 @@ function JobDecisions({
       action={
         <div className="flex flex-wrap gap-1">
           {canSend && latest?.status === "processed" && <DecideAgainButton woNo={latest.woNo} />}
-          <Button variant="ghost" size="sm" className="h-7 text-xs" asChild>
-            <Link to="/board-decisions">All board decisions</Link>
-          </Button>
+          <WhenOpen to="/board-decisions">
+            <Button variant="ghost" size="sm" className="h-7 text-xs" asChild>
+              <Link to="/board-decisions">All board decisions</Link>
+            </Button>
+          </WhenOpen>
         </div>
       }
     >

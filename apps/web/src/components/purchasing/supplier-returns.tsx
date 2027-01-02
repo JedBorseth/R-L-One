@@ -10,7 +10,13 @@ import { RowRecordButtons } from "@/components/app/record-sheet";
 import { useCommentCounts } from "@/components/comments/comments-button";
 import { type Column, DataTable } from "@/components/data-table";
 import { ClosedDateNote } from "@/components/finance/closed-date";
-import { GoodsReceiptLink, PartLink, PurchaseOrderLink, SupplierLink } from "@/components/links";
+import {
+  GoodsReceiptLink,
+  PartLink,
+  PurchaseOrderLink,
+  SupplierLink,
+  WhenOpen,
+} from "@/components/links";
 import { moneyIn } from "@/components/money-in";
 import { fillColumn, OneLine } from "@/components/one-line";
 import { Refusal } from "@/components/refusal";
@@ -380,14 +386,19 @@ function BilledOn({ ret }: { readonly ret: SupplierReturn }) {
   return (
     <span className="inline-flex flex-wrap gap-x-1.5">
       {ret.billedOn.map((b) => (
-        <Link
+        <WhenOpen
           key={b.invoiceId}
           to="/supplier-invoices/$id"
-          params={{ id: String(b.invoiceId) }}
-          className="underline"
+          otherwise={<span>{b.invoiceNo}</span>}
         >
-          {b.invoiceNo}
-        </Link>
+          <Link
+            to="/supplier-invoices/$id"
+            params={{ id: String(b.invoiceId) }}
+            className="underline"
+          >
+            {b.invoiceNo}
+          </Link>
+        </WhenOpen>
       ))}
       <span
         className={ret.creditFollowUpId === null ? "text-muted-foreground" : "text-warning-ink"}

@@ -26,6 +26,7 @@ import { toast } from "sonner";
 import { StatusBadge as Badge, type Tone } from "@/components/app/page";
 import { ConfirmDialog, useDirtyDialog } from "@/components/confirm";
 import { type Column, DataTable } from "@/components/data-table";
+import { WhenOpen } from "@/components/links";
 import { Page, Section } from "@/components/page";
 import { QueryView } from "@/components/query-view";
 import { ReasonDialog } from "@/components/reason-dialog";
@@ -348,25 +349,35 @@ function MonthEndList({
         </li>
         {canCall("listPurchaseInvoices") && (
           <li>
-            <Link
+            <WhenOpen
               to="/supplier-invoices"
-              search={{ status: "entered", to: period.endsOn }}
-              className={link}
+              otherwise={counted(calendar.supplierUnpostedInCurrent, "supplier invoice")}
             >
-              {counted(calendar.supplierUnpostedInCurrent, "supplier invoice")}
-            </Link>{" "}
+              <Link
+                to="/supplier-invoices"
+                search={{ status: "entered", to: period.endsOn }}
+                className={link}
+              >
+                {counted(calendar.supplierUnpostedInCurrent, "supplier invoice")}
+              </Link>
+            </WhenOpen>{" "}
             dated up to {date(period.endsOn)} not marked posted.
           </li>
         )}
         {canCall("listUnallocatedReceipts") && (
           <li>
-            <Link
+            <WhenOpen
               to="/reports/unallocated-purchase-receipts"
-              search={{ asOf: period.endsOn }}
-              className={link}
+              otherwise="Goods received and not invoiced"
             >
-              Goods received and not invoiced
-            </Link>{" "}
+              <Link
+                to="/reports/unallocated-purchase-receipts"
+                search={{ asOf: period.endsOn }}
+                className={link}
+              >
+                Goods received and not invoiced
+              </Link>
+            </WhenOpen>{" "}
             at {date(period.endsOn)}, to accrue.
           </li>
         )}

@@ -283,7 +283,11 @@ How it is enforced:
    see margins.
 4. The web app hides what the user can't do: sidebar and command-menu entries need their
    `requires` permission (`components/app/nav.ts`), a screen the user can't open shows "no
-   access", and screens hide buttons with `useAccess().canCall(rpc)` (`lib/access.ts`).
+   access", and screens hide buttons with `useAccess().canCall(rpc)` (`lib/access.ts`). A link to a
+   record (`components/links.tsx`) is plain text for somebody who can't open its page; put any other
+   link to a screen that needs more than the page it is on in `WhenOpen`, from the same file. It asks
+   for the screen's permission, not its RPC's, which can be less: anyone with `purchasing.view` may
+   call `listPurchaseInvoices`, but Supplier invoices needs `costs.view`.
 
 ### Customer contact details
 

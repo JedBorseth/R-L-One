@@ -20,7 +20,7 @@ import { createDataTableColumns } from "@/components/data-table/features";
 import { DataTableScrollRows } from "@/components/data-table/infinite";
 import { KeepOpen } from "@/components/keep-open";
 import { SpecKitPanel } from "@/components/kits/spec-kit-panel";
-import { CustomerLink, OrderRef } from "@/components/links";
+import { CustomerLink, OrderRef, WhenOpen } from "@/components/links";
 import { moneyAside, moneyIn } from "@/components/money-in";
 import { OutdatedLinesPanel } from "@/components/orders/item-version-notices";
 import { LastOrderNote } from "@/components/orders/last-order-note";
@@ -254,13 +254,15 @@ function SpecDetailPage({ spec }: { readonly spec: SpecDetail }) {
               </>
             )}
             <span aria-hidden>·</span>
-            <Link
-              to="/customers/$code"
-              params={{ code: spec.customerCode }}
-              className="hover:text-foreground underline-offset-4 hover:underline"
-            >
-              {spec.customerName}
-            </Link>
+            <WhenOpen to="/customers/$code" otherwise={<span>{spec.customerName}</span>}>
+              <Link
+                to="/customers/$code"
+                params={{ code: spec.customerCode }}
+                className="hover:text-foreground underline-offset-4 hover:underline"
+              >
+                {spec.customerName}
+              </Link>
+            </WhenOpen>
             <Code className="text-muted-foreground">{spec.customerCode}</Code>
             {spec.legacySpecNo !== null && (
               <span className="text-muted-foreground">

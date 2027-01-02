@@ -2,6 +2,7 @@ import type { AccountingExport } from "@rl-one/domain";
 import { Link } from "@tanstack/react-router";
 import { Fragment } from "react";
 import { type Column, DataTable } from "@/components/data-table";
+import { WhenOpen } from "@/components/links";
 import { Section } from "@/components/page";
 import { QueryView } from "@/components/query-view";
 import { dateTime, dateTimeForCsv, formatInteger } from "@/lib/format";
@@ -60,13 +61,15 @@ const columns: ReadonlyArray<Column<AccountingExport>> = [
                   {d.documentNo}
                 </Link>
               ) : (
-                <Link
-                  to="/supplier-invoices/$id"
-                  params={{ id: String(d.id) }}
-                  className="underline"
-                >
-                  {d.documentNo}
-                </Link>
+                <WhenOpen to="/supplier-invoices/$id" otherwise={d.documentNo}>
+                  <Link
+                    to="/supplier-invoices/$id"
+                    params={{ id: String(d.id) }}
+                    className="underline"
+                  >
+                    {d.documentNo}
+                  </Link>
+                </WhenOpen>
               )}
             </Fragment>
           ))}

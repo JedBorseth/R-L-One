@@ -1,6 +1,12 @@
-import { PERMISSIONS } from "@rl-one/domain";
+import { PERMISSIONS, ROLE_DEFINITIONS, type Role } from "@rl-one/domain";
 import { describe, expect, it } from "vitest";
-import { navItemFor, navRows, navSections, visibleNavSections } from "../src/components/app/nav.ts";
+import {
+  mayOpen,
+  navItemFor,
+  navRows,
+  navSections,
+  visibleNavSections,
+} from "../src/components/app/nav.ts";
 import { sidebarActiveTo } from "../src/components/app/nav-pins.ts";
 
 describe("visibleNavSections", () => {
@@ -82,5 +88,29 @@ describe("navRows", () => {
       navSections.flatMap((s) => s.items.flatMap((i) => (i.group ? [i.group.label] : []))),
     );
     expect([...groups].filter((label) => names.has(label))).toEqual([]);
+  });
+});
+
+describe("whether a link leads anywhere for somebody", () => {
+  const opens = (role: Role, screen: string) => mayOpen(ROLE_DEFINITIONS[role].permissions, screen);
+
+  it("goes by the screen's own permission, which can be more than its data needs", () => {
+    for (const role of ["sales", "production", "readonly"] as const) {
+      expect(opens(role, "/supplier-invoices")).toBe(false);
+      expect(opens(role, "/board-to-order")).toBe(false);
+      expect(opens(role, "/customers/$code")).toBe(true);
+    }
+    for (const screen of ["/customers/$code", "/invoices/$invoiceNo", "/quotes/$quoteNo"]) {
+      expect(opens("warehouse", screen)).toBe(false);
+    }
+    expect(opens("warehouse", "/purchasing/$poNo")).toBe(true);
+    expect(opens("shopfloor", "/purchasing/$poNo")).toBe(false);
+    expect(opens("shopfloor", "/production/$woNo")).toBe(true);
+  });
+
+  it("opens driver mode to drivers and to who covers for one", () => {
+    expect(opens("driver", "/driver")).toBe(true);
+    expect(opens("warehouse", "/driver")).toBe(true);
+    expect(opens("sales", "/driver")).toBe(false);
   });
 });

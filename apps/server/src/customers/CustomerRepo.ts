@@ -257,9 +257,13 @@ export class CustomerRepo extends Context.Service<
                json_build_object(
                  'lastContactOn', (SELECT max(a.occurred_on)::text FROM customer_activities a
                                    WHERE a.customer_code = customers.code),
-                 'lastQuoteOn', (SELECT max(v.created_at)::date::text
-                                 FROM specs s JOIN spec_versions v ON v.spec_id = s.id
-                                 WHERE s.customer_code = customers.code),
+                 -- Not an import nobody has checked, nor an item filled in again that was never
+                 -- sent: neither is a quote somebody wrote for the customer.
+                 'lastQuoteOn', (SELECT max(q.quote_date)::text FROM quotes q
+                                 WHERE q.customer_code = customers.code
+                                   AND (q.ai_converted_at IS NULL OR q.ai_reviewed_at IS NOT NULL)
+                                   AND (q.rebuild_spec_version_id IS NULL OR EXISTS (
+                                     SELECT 1 FROM quote_sends qs WHERE qs.quote_id = q.id))),
                  'lastOrderOn', (SELECT max(o.order_date)::text FROM sales_orders o
                                  WHERE o.customer_code = customers.code),
                  'noFurtherContact', no_further_contact,

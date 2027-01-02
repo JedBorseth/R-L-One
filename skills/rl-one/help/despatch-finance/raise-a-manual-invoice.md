@@ -59,7 +59,8 @@ for you. To bill the order's goods or tooling before they ship:
 
 1. After the customer, open **Our order no.**. It lists the customer's open orders with
    something left to invoice: number, date, PO and, if you see prices, the value left. Type to
-   search by number or PO.
+   search by number or PO: Enter takes the best match. An order number that isn't listed can still
+   go on the invoice: pick **Use order … without filling the lines**, the last row.
 2. Pick the order. The **Customer PO** and **Delivered to** fill from it, and a line is added
    for each order line with something left to invoice (its part, price, per and cost; the
    quantity is what is left) and for each one-off charge not invoiced yet. Each says where it
