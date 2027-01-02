@@ -2,46 +2,42 @@ import { expect } from "@effect/vitest";
 import * as Effect from "effect/Effect";
 import * as SqlClient from "effect/sql/SqlClient";
 import { VERSION_NAMES_TOOL } from "../src/tooling/toolingSql.ts";
+import { forbidden } from "./quoting-records.ts";
 import { newSpec } from "./records.ts";
-import { asRoles, fixtures, insert, refusedAs, rpc, sql, suite, update, zz } from "./support.ts";
+import { fixtures, insert, refusedAs, rpc, sql, suite, update, zz } from "./support.ts";
 
 suite("tooling RPCs", (it) => {
   it("adds a die, edits it and finds it by search and condition", function* () {
     const number = `${zz("D")}-0`;
-    const die = yield* rpc.createTooling({
+    const typed = {
       kind: "die",
       number,
-      description: "  ZZ test RSC die ",
       dieType: "flatbed",
+      numberUp: 2,
+      location: "Shelf 3 B",
+    } as const;
+    const die = yield* rpc.createTooling({
+      ...typed,
+      description: "  ZZ test RSC die ",
       length16ths: 768,
       width16ths: 1280,
-      numberUp: 2,
-      location: "Shelf 3 B",
     });
     expect(die).toMatchObject({
-      kind: "die",
-      number,
+      ...typed,
       description: "ZZ test RSC die",
-      dieType: "flatbed",
       colours: [],
-      numberUp: 2,
-      location: "Shelf 3 B",
       condition: "good",
       retiredOn: null,
       specNos: [],
     });
 
-    const worn = yield* rpc.updateTooling({
-      id: die.id,
+    const given = {
       condition: "worn",
       conditionNote: "Nicks on the cutting rule",
       location: "Shelf 4 A",
-    });
-    expect(worn).toMatchObject({
-      condition: "worn",
-      conditionNote: "Nicks on the cutting rule",
-      location: "Shelf 4 A",
-    });
+    } as const;
+    const worn = yield* rpc.updateTooling({ ...given, id: die.id });
+    expect(worn).toMatchObject(given);
 
     const found = yield* rpc.listTooling({ kind: "die", search: number.toLowerCase() });
     expect(found.map((t) => t.id)).toEqual([die.id]);
@@ -249,9 +245,7 @@ suite("tooling RPCs", (it) => {
     "keeps dies two years after their last run until Setup says otherwise",
     function* () {
       expect(yield* rpc.getToolingSettings()).toMatchObject({ keepMonths: 24 });
-      yield* rpc
-        .setToolingSettings({ keepMonths: 36 })
-        .pipe(asRoles(["production"]), refusedAs("Forbidden", { permission: "setup.edit" }));
+      yield* rpc.setToolingSettings({ keepMonths: 36 }).pipe(forbidden("production", "setup.edit"));
       yield* rpc.setToolingSettings({ keepMonths: 36 });
       expect(yield* rpc.getToolingSettings()).toMatchObject({ keepMonths: 36 });
     },

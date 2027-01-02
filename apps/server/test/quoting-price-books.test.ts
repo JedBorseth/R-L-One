@@ -9,6 +9,7 @@ import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import { type QuoteHandlerFns, todo } from "../src/quoting/handler-types.ts";
 import { PriceBooksLive, priceBooksHandlers } from "../src/quoting/price-books-handlers.ts";
+import { forbidden } from "./quoting-records.ts";
 import {
   asRoles,
   day,
@@ -223,16 +224,14 @@ layer(testLayer(PriceBookHandlers))("price book RPCs", (it) => {
   it("shows price books only with costs.view and changes them only with setup.edit", function* () {
     const code = zz("PB");
     yield* rpc.upsertPriceBook(book(code));
-    yield* rpc
-      .listPriceBooks({})
-      .pipe(asRoles(["sales"]), refusedAs("Forbidden", { permission: "costs.view" }));
+    yield* rpc.listPriceBooks({}).pipe(forbidden("sales", "costs.view"));
     const seen = yield* rpc.listPriceBooks({}).pipe(asRoles(["estimating"]));
     expect(seen.map((b) => b.code)).toContain(code);
     // Quoting keeps the price books; a buyer sees them and changes nothing.
     yield* rpc.upsertPriceBook(book(code, { body: body(110) })).pipe(asRoles(["estimating"]));
     yield* rpc
       .upsertPriceBook(book(code, { body: body(120) }))
-      .pipe(asRoles(["purchasing"]), refusedAs("Forbidden", { permission: "rates.edit" }));
+      .pipe(forbidden("purchasing", "rates.edit"));
   });
 
   // "Also add it to the board list for everyone" (docs/quoting.md). Rolled back: a board and

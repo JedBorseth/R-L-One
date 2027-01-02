@@ -3,6 +3,7 @@ import { businessDate, type IsoDate } from "@rl-one/domain";
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 import { addDays } from "../src/production/Calendar.ts";
+import { forbidden } from "./quoting-records.ts";
 import { newSpec } from "./records.ts";
 import {
   as,
@@ -444,7 +445,7 @@ suite("board sourcing decisions", (it) => {
         id: decided.id,
         issue: { quantity: 175, wasDecidedAt: decided.decidedAt },
       })
-      .pipe(asRoles(["orderdesk"]), refusedAs("Forbidden", { permission: "production.book" }));
+      .pipe(forbidden("orderdesk", "production.book"));
 
     // Board issued from the job's page meanwhile is not issued again with the decision.
     yield* rpc.issueMaterial({
@@ -685,14 +686,13 @@ suite("board sourcing decisions", (it) => {
       })
       .pipe(refusedAs("ValidationFailed"));
 
+    const typed = { choice: "order", supplierCode: s.supplier, sheets: 360 } as const;
     const decided = yield* rpc.decideBoardSourcing({
+      ...typed,
       id: sent.id,
-      choice: "order",
-      supplierCode: s.supplier,
-      sheets: 360,
       dueOn: "2034-05-01" as never,
     });
-    expect(decided).toMatchObject({ choice: "order", supplierCode: s.supplier, sheets: 360 });
+    expect(decided).toMatchObject(typed);
     expect(decided.dueOn).toBe("2034-05-01");
 
     const { decision, purchaseOrder } = yield* rpc.processBoardDecision({
@@ -830,14 +830,12 @@ suite("board sourcing decisions", (it) => {
     yield* rpc
       .sendForBoardDecision({ woNo: s.woNo })
       .pipe(asRoles(["readonly"]), refusedAs("Forbidden"));
-    yield* rpc
-      .listBoardDecisions({})
-      .pipe(asRoles(["shopfloor"]), refusedAs("Forbidden", { permission: "purchasing.view" }));
+    yield* rpc.listBoardDecisions({}).pipe(forbidden("shopfloor", "purchasing.view"));
 
     const sent = yield* rpc.sendForBoardDecision({ woNo: s.woNo }).pipe(asRoles(["sales"]));
     yield* rpc
       .decideBoardSourcing({ id: sent.id, choice: "order", supplierCode: s.supplier, sheets: 350 })
-      .pipe(asRoles(["sales"]), refusedAs("Forbidden", { permission: "purchasing.decide" }));
+      .pipe(forbidden("sales", "purchasing.decide"));
 
     const decided = yield* rpc
       .decideBoardSourcing({
@@ -853,9 +851,7 @@ suite("board sourcing decisions", (it) => {
     const [seenBySales] = yield* rpc.listBoardDecisions({ woNo: s.woNo }).pipe(asRoles(["sales"]));
     expect(seenBySales?.pricePerMsf).toBeNull();
 
-    yield* rpc
-      .processBoardDecision({ id: sent.id })
-      .pipe(asRoles(["sales"]), refusedAs("Forbidden", { permission: "purchasing.edit" }));
+    yield* rpc.processBoardDecision({ id: sent.id }).pipe(forbidden("sales", "purchasing.edit"));
     const queues = yield* rpc.workQueues({ asOf: businessDate() }).pipe(asRoles(["sales"]));
     expect(queues.boardDecisionsAwaiting).toBeNull();
     expect(queues.boardDecisionsReturned).not.toBeNull();
@@ -901,7 +897,7 @@ suite("board sourcing decisions", (it) => {
     // Choosing stock is the decider's, wherever it is done.
     yield* rpc
       .useStockBoardForJob({ woNo: s.woNo, stockPartId: otherPartId, sheets: 175 })
-      .pipe(asRoles(["sales"]), refusedAs("Forbidden", { permission: "purchasing.decide" }));
+      .pipe(forbidden("sales", "purchasing.decide"));
     yield* rpc
       .useStockBoardForJob({ woNo: s.woNo, stockPartId: otherPartId, sheets: 301 })
       .pipe(refusedAs("ValidationFailed"));

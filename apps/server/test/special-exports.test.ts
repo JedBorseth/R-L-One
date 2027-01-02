@@ -1,6 +1,7 @@
 import { expect } from "@effect/vitest";
 import { type SpecStatus, StaffUser } from "@rl-one/domain";
 import * as Effect from "effect/Effect";
+import { forbidden } from "./quoting-records.ts";
 import { as, asRoles, fixtures, refusedAs, rpc, sql, suite, testUser, zz } from "./support.ts";
 
 /** RFC 4180 CSV back into rows of fields (quoted fields may hold commas, quotes, CRLF). */
@@ -97,7 +98,7 @@ suite("Special Routines exports", (it) => {
     expect(table(floor.csv).rows.map((r) => r["Price each"])).toEqual(["", ""]);
     yield* rpc
       .exportSpecifications({ customerCode: customer })
-      .pipe(asRoles(["driver"]), refusedAs("Forbidden", { permission: "estimating.view" }));
+      .pipe(forbidden("driver", "estimating.view"));
   });
 
   it("dates an item made in the evening on that day, by the plant's clock", function* () {
@@ -174,9 +175,7 @@ suite("Special Routines exports", (it) => {
     yield* rpc
       .exportCustomerContacts({})
       .pipe(as(salesWithoutContacts), refusedAs("Forbidden", { permission: "contacts.view" }));
-    yield* rpc
-      .exportCustomerContacts({})
-      .pipe(asRoles(["shopfloor"]), refusedAs("Forbidden", { permission: "sales.view" }));
+    yield* rpc.exportCustomerContacts({}).pipe(forbidden("shopfloor", "sales.view"));
   });
 
   it("exports marketing contacts by account type, sector and lapsed accounts", function* () {
@@ -242,8 +241,6 @@ suite("Special Routines exports", (it) => {
     expect(mine[0]!["Contact code"]).toBe('="007"');
 
     // Gated by the supplier list: the shop floor can't open it.
-    yield* rpc
-      .exportSupplierContacts({})
-      .pipe(asRoles(["shopfloor"]), refusedAs("Forbidden", { permission: "purchasing.view" }));
+    yield* rpc.exportSupplierContacts({}).pipe(forbidden("shopfloor", "purchasing.view"));
   });
 });

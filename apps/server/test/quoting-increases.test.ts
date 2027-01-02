@@ -4,6 +4,7 @@ import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import { type QuoteHandlerFns, todo } from "../src/quoting/handler-types.ts";
 import { IncreasesLive, increasesHandlers } from "../src/quoting/increases-handlers.ts";
+import { forbidden } from "./quoting-records.ts";
 import { newSpec } from "./records.ts";
 import {
   asRoles,
@@ -686,12 +687,8 @@ layer(testLayer(IncreaseHandlers))("price increase RPCs", (it) => {
     const estimating = yield* rpc.priceIncreaseImpact({ id: inc.id }).pipe(asRoles(["estimating"]));
     expect(estimating.boardCostIncrease).toEqual(expect.any(Number));
 
-    yield* rpc
-      .applyPriceIncrease({ id: inc.id })
-      .pipe(asRoles(["sales"]), refusedAs("Forbidden", { permission: "prices.edit" }));
-    yield* rpc
-      .listPriceIncreases({})
-      .pipe(asRoles(["readonly"]), refusedAs("Forbidden", { permission: "prices.view" }));
+    yield* rpc.applyPriceIncrease({ id: inc.id }).pipe(forbidden("sales", "prices.edit"));
+    yield* rpc.listPriceIncreases({}).pipe(forbidden("readonly", "prices.view"));
     yield* rpc.deletePriceIncrease({ id: inc.id });
   });
 

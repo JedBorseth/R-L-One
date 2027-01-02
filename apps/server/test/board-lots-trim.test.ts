@@ -191,16 +191,15 @@ suite("board by the sheet and trim", (it) => {
     yield* rpc.issueMaterial({ woNo: a.woNo, partId: board.partId, quantity: 520 });
     const before = yield* rpc.getWorksOrder({ woNo: a.woNo });
 
+    const typed = { source: "job", quantity: 80, poRef: po } as const;
     const move = yield* rpc.moveToTrim({
-      source: "job",
+      ...typed,
       woNo: a.woNo,
       materialId: board.materialId,
       width16ths: 480,
       length16ths: 640,
-      quantity: 80,
-      poRef: po,
     });
-    expect(move).toMatchObject({ source: "job", fromWoNo: a.woNo, quantity: 80, poRef: po });
+    expect(move).toMatchObject({ ...typed, fromWoNo: a.woNo });
     expect(move.writeOffValue).toBe(0);
     expect(move.partNo).toMatch(/^TRIM /);
     // The job keeps the board and its cost: leftovers moved to trim are not a return.

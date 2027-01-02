@@ -80,23 +80,18 @@ suite("board stops", (it) => {
       b.stops.find((s) => s.stopId === id);
 
     // In Hold: it shows whatever the week.
-    const added = yield* rpc.saveQuickStop({
+    const typed = {
       kind: "pickup",
       description: "ZZ 6 empty pallets",
       address: "12 ZZ Road\nZZ Town",
-      contact: "ZZ Sam",
-      phone: "555-0100",
       pallets: 6,
       lane: "hold",
-    });
+    } as const;
+    const added = yield* rpc.saveQuickStop({ ...typed, contact: "ZZ Sam", phone: "555-0100" });
     expect(added).toMatchObject({
-      kind: "pickup",
-      lane: "hold",
+      ...typed,
       plannedOn: null,
       tripNo: null,
-      description: "ZZ 6 empty pallets",
-      address: "12 ZZ Road\nZZ Town",
-      pallets: 6,
       doneAt: null,
       lines: [],
     });

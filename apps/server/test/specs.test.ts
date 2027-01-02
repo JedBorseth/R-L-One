@@ -5,6 +5,7 @@ import { ItemNumbers } from "../src/shared/index.ts";
 import {
   archiveSpec,
   cloneSpec,
+  forbidden,
   getSpec,
   raiseVersion,
   setBreaks,
@@ -14,7 +15,7 @@ import {
   specEvents,
   updateSpec,
 } from "./quoting-records.ts";
-import { newItem, newSpec } from "./records.ts";
+import { deliveryAddress, newItem, newSpec } from "./records.ts";
 import {
   asRoles,
   fixtures,
@@ -28,34 +29,26 @@ import {
   zz,
 } from "./support.ts";
 
-const one = <A>(rows: ReadonlyArray<A>) => rows[0]!;
-
 /** A flute, a style of it with a two-operation standard route on a fresh machine. */
 const styleWithRoute = Effect.gen(function* () {
   const machine = yield* fixtures.machine();
   const flute = zz().slice(0, 6);
   yield* sql`INSERT INTO flutes (code) VALUES (${flute})`;
-  const style = one(
-    yield* sql<{ id: number }>`
-      INSERT INTO styles (style_no, flute_code, description) VALUES ('201', ${flute}, 'RSC')
-      RETURNING id
-    `,
-  );
+  const styleId = yield* insert("styles", { styleNo: "201", fluteCode: flute, description: "RSC" });
   yield* sql`
     INSERT INTO style_route_ops (style_id, seq, machine_code, setup_minutes, run_speed, operators)
-    VALUES (${style.id}, 10, ${machine}, 15, 900, 1), (${style.id}, 20, ${machine}, 30, 1000, 2)
+    VALUES (${styleId}, 10, ${machine}, 15, 900, 1), (${styleId}, 20, ${machine}, 30, 1000, 2)
   `;
-  return { styleId: style.id, machine };
+  return { styleId, machine };
 }).pipe(Effect.orDie);
 
-const deliveryAddress = (customerCode: string) =>
-  Effect.gen(function* () {
-    const rows = yield* sql<{ id: number }>`
-      INSERT INTO delivery_addresses (customer_code, number, name) VALUES (${customerCode}, 1, 'Dock')
-      RETURNING id
-    `;
-    return one(rows).id;
-  }).pipe(Effect.orDie);
+const dock = (customerCode: string) => deliveryAddress(customerCode, 1, { name: "Dock" });
+
+/** The supplier's board of a grade, as an item names it. */
+const millBoard = Effect.gen(function* () {
+  const { materialId } = yield* fixtures.boardPart();
+  return yield* fixtures.supplies(yield* fixtures.supplier(), materialId);
+});
 
 /** An order for a spec version's part, dated `orderDate`, with one line of `status`. */
 const orderFor = (
@@ -80,10 +73,7 @@ const orderFor = (
   }).pipe(Effect.orDie);
 
 /** A free pallet of `quantity` of a part. */
-const stockOf = (partId: number, quantity: number) =>
-  Effect.gen(function* () {
-    yield* sql`INSERT INTO pallets (part_id, quantity) VALUES (${partId}, ${quantity})`;
-  }).pipe(Effect.orDie);
+const stockOf = (partId: number, quantity: number) => insert("pallets", { partId, quantity });
 
 /** Five capitals no other test has: item letters of its own (ZZ and three more). */
 const zzLetters = () =>
@@ -91,12 +81,6 @@ const zzLetters = () =>
     .replace(/[^A-Z]/g, "")
     .padEnd(10, "Q")
     .slice(0, 5);
-
-/** Backdates a spec's creation. */
-const createdOn = (specId: number, date: string) =>
-  Effect.gen(function* () {
-    yield* sql`UPDATE specs SET created_at = ${date}::date WHERE id = ${specId}`;
-  }).pipe(Effect.orDie);
 
 suite("item RPCs", (it) => {
   it("keeps each component's blank and scores, for a style that has the components", function* () {
@@ -107,7 +91,16 @@ suite("item RPCs", (it) => {
       INSERT INTO style_components (style_id, component_no, description, quantity)
       VALUES (${styleId}, 1, 'Body', 1), (${styleId}, 2, 'Lid', 1), (${styleId}, 3, 'Pad', 2)
     `;
+    const typed = {
+      blank2Width16ths: 224,
+      blank2Length16ths: 256,
+      numberOutDeckle2: 2,
+      numberOutChop2: 3,
+      component2MillScores16ths: [32, 160, 32],
+      component2CrossScores16ths: [32, 192, 32],
+    };
     const spec = yield* rpc.createSpec({
+      ...typed,
       customerCode,
       styleId,
       length16ths: 192,
@@ -117,20 +110,9 @@ suite("item RPCs", (it) => {
       blankLength16ths: 736,
       millScores16ths: [81, 132, 81],
       crossScores16ths: [26, 162, 194, 162, 192],
-      blank2Width16ths: 224,
-      blank2Length16ths: 256,
-      numberOutDeckle2: 2,
-      numberOutChop2: 3,
-      component2MillScores16ths: [32, 160, 32],
-      component2CrossScores16ths: [32, 192, 32],
     });
     expect(spec).toMatchObject({
-      blank2Width16ths: 224,
-      blank2Length16ths: 256,
-      numberOutDeckle2: 2,
-      numberOutChop2: 3,
-      component2MillScores16ths: [32, 160, 32],
-      component2CrossScores16ths: [32, 192, 32],
+      ...typed,
       component3MillScores16ths: [],
       component3CrossScores16ths: [],
     });
@@ -161,28 +143,23 @@ suite("item RPCs", (it) => {
   it("creates a pending item with the style's route", function* () {
     const customerCode = yield* fixtures.customer();
     const { styleId, machine } = yield* styleWithRoute;
-    const addressId = yield* deliveryAddress(customerCode);
+    const addressId = yield* dock(customerCode);
 
+    const typed = { customerCode, styleId, deliveryAddressId: addressId, colours: ["Black"] };
     const spec = yield* rpc.createSpec({
-      customerCode,
-      styleId,
-      deliveryAddressId: addressId,
+      ...typed,
       description: "Test RSC",
       length16ths: 192,
       width16ths: 160,
       depth16ths: 128,
-      colours: ["Black"],
     });
     expect(spec).toMatchObject({
+      ...typed,
       versionNo: 1,
       latestVersion: 1,
       status: "pending",
-      customerCode,
-      styleId,
-      deliveryAddressId: addressId,
       priceUnitCode: "EAC",
       joint: "internal",
-      colours: ["Black"],
     });
     // The customer's first item: its letters and 1000.
     expect(spec.specNo).toMatch(/^[A-Z]{2,5}1000$/);
@@ -213,37 +190,21 @@ suite("item RPCs", (it) => {
   });
 
   it("refuses design fields that do not fit", function* () {
-    const otherAddress = yield* deliveryAddress(yield* fixtures.customer());
+    const otherAddress = yield* dock(yield* fixtures.customer());
     const { partId } = yield* fixtures.boardPart();
     const { customerCode, ...spec } = yield* newSpec({ status: "pending" });
-    const ordered = yield* fixtures.spec(customerCode);
-    const finished = yield* fixtures.finishedPart(ordered.specVersionId, customerCode);
+    const { partId: finished } = yield* newItem({ customerCode });
 
-    yield* rpc
-      .createSpec({ customerCode, deliveryAddressId: otherAddress })
-      .pipe(refusedAs("ValidationFailed"));
-    yield* rpc
-      .createSpec({ customerCode, stockBoardPartId: finished })
-      .pipe(refusedAs("ValidationFailed"));
-    yield* rpc
-      .createSpec({ customerCode, styleId: 999_999_999 })
-      .pipe(refusedAs("NotFound", { entity: "Style" }));
-    yield* rpc
-      .createSpec({ customerCode: "ZZNOBODY" })
-      .pipe(refusedAs("NotFound", { entity: "Customer" }));
-    yield* rpc
-      .createSpec({ customerCode, priceUnitCode: "ZZNOPE" })
-      .pipe(refusedAs("UnknownReference", { field: "priceUnitCode" }));
+    const create = (fields: object) => rpc.createSpec({ customerCode, ...fields });
+    yield* create({ deliveryAddressId: otherAddress }).pipe(refusedAs("ValidationFailed"));
+    yield* create({ stockBoardPartId: finished }).pipe(refusedAs("ValidationFailed"));
+    yield* create({ styleId: 999_999_999 }).pipe(refusedAs("NotFound", { entity: "Style" }));
+    yield* create({ customerCode: "ZZNOBODY" }).pipe(refusedAs("NotFound", { entity: "Customer" }));
+    yield* create({ priceUnitCode: "ZZNOPE" }).pipe(
+      refusedAs("UnknownReference", { field: "priceUnitCode" }),
+    );
 
-    const sm = yield* Effect.gen(function* () {
-      const supplier = yield* fixtures.supplier();
-      const { materialId } = yield* fixtures.boardPart();
-      const rows = yield* sql<{ id: number }>`
-        INSERT INTO supplier_materials (material_id, supplier_code) VALUES (${materialId}, ${supplier})
-        RETURNING id
-      `;
-      return one(rows).id;
-    }).pipe(Effect.orDie);
+    const sm = yield* millBoard;
     const boarded = yield* updateSpec(spec, { stockBoardPartId: partId });
     expect(boarded.stockBoardPartId).toBe(partId);
     yield* updateSpec(spec, { supplierMaterialId: sm }).pipe(refusedAs("ValidationFailed"));
@@ -253,18 +214,17 @@ suite("item RPCs", (it) => {
 
   it("names the delivery address and contact, and keeps an ordered sheet whole", function* () {
     const customerCode = yield* fixtures.customer();
-    const addressId = yield* deliveryAddress(customerCode);
-    const contactId = one(
-      yield* sql<{ id: number }>`
-        INSERT INTO contacts (customer_code, forename, surname)
-        VALUES (${customerCode}, 'Zed', 'ZZBuyer') RETURNING id
-      `,
-    ).id;
+    const addressId = yield* dock(customerCode);
+    const contactId = yield* insert("contacts", {
+      customerCode,
+      forename: "Zed",
+      surname: "ZZBuyer",
+    });
     const spec = yield* fixtures.spec(customerCode, { status: "pending" });
 
     const before = yield* getSpec(spec);
     expect([before.deliveryAddressName, before.contactName]).toEqual([null, null]);
-    const saved = yield* updateSpec(spec, {
+    const typed = {
       deliveryAddressId: addressId,
       contactId,
       trimDeckle16ths: 8,
@@ -272,27 +232,18 @@ suite("item RPCs", (it) => {
       sheetDeckle16ths: 640,
       sheetChop16ths: 1056,
       sheetCustom: true,
-    });
+    };
+    const saved = yield* updateSpec(spec, typed);
     expect(saved).toMatchObject({
-      deliveryAddressId: addressId,
+      ...typed,
       deliveryAddressNumber: 1,
       deliveryAddressName: "Dock",
-      contactId,
       contactName: "Zed ZZBuyer",
-      trimDeckle16ths: 8,
-      trimChop16ths: 16,
-      sheetDeckle16ths: 640,
-      sheetChop16ths: 1056,
-      sheetCustom: true,
     });
 
     // The shop floor sees where it goes, not who the customer's buyer is.
     const shopfloor = yield* getSpec(spec).pipe(asRoles(["shopfloor"]));
-    expect([shopfloor.deliveryAddressName, shopfloor.contactId, shopfloor.contactName]).toEqual([
-      "Dock",
-      contactId,
-      null,
-    ]);
+    expect(shopfloor).toMatchObject({ deliveryAddressName: "Dock", contactId, contactName: null });
 
     yield* updateSpec(spec, { sheetChop16ths: 0 }).pipe(
       refusedAs("ValidationFailed", {
@@ -312,21 +263,10 @@ suite("item RPCs", (it) => {
 
     // Saved before RL One kept it: neither calculated nor manual.
     const before = yield* getSpec(spec);
-    expect([before.blankManual, before.scoresManual, before.sheetManual]).toEqual([
-      null,
-      null,
-      null,
-    ]);
-    const saved = yield* updateSpec(spec, {
-      blankManual: true,
-      scoresManual: false,
-      sheetManual: false,
-    });
-    expect([saved.blankManual, saved.scoresManual, saved.sheetManual]).toEqual([
-      true,
-      false,
-      false,
-    ]);
+    expect(before).toMatchObject({ blankManual: null, scoresManual: null, sheetManual: null });
+    const typed = { blankManual: true, scoresManual: false, sheetManual: false };
+    const saved = yield* updateSpec(spec, typed);
+    expect(saved).toMatchObject(typed);
     yield* setSpecStatus(spec, "approved");
     const next = yield* raiseVersion(spec, "ZZ");
     expect([next.versionNo, next.blankManual, next.scoresManual]).toEqual([2, true, false]);
@@ -335,15 +275,7 @@ suite("item RPCs", (it) => {
   it("keeps a laminated item's inner sleeve and its board, and copies them", function* () {
     const customerCode = yield* fixtures.customer();
     const { partId } = yield* fixtures.boardPart();
-    const sm = yield* Effect.gen(function* () {
-      const supplier = yield* fixtures.supplier();
-      const { materialId } = yield* fixtures.boardPart();
-      const rows = yield* sql<{ id: number }>`
-        INSERT INTO supplier_materials (material_id, supplier_code) VALUES (${materialId}, ${supplier})
-        RETURNING id
-      `;
-      return one(rows).id;
-    }).pipe(Effect.orDie);
+    const sm = yield* millBoard;
 
     // No inner board without a sleeve.
     yield* rpc
@@ -374,16 +306,13 @@ suite("item RPCs", (it) => {
       innerCrossScores16ths: [],
     });
     yield* updateSpec(created, { innerBlankWidth16ths: 112 }).pipe(refusedAs("ValidationFailed"));
-    const sized = yield* updateSpec(created, {
+    const typed = {
       innerBlankWidth16ths: 112,
       innerBlankLength16ths: 666,
       innerCrossScores16ths: [24, 144, 176, 144, 178],
-    });
-    expect(sized).toMatchObject({
-      innerBlankWidth16ths: 112,
-      innerBlankLength16ths: 666,
-      innerCrossScores16ths: [24, 144, 176, 144, 178],
-    });
+    };
+    const sized = yield* updateSpec(created, typed);
+    expect(sized).toMatchObject(typed);
 
     // A route step can make the sleeve; the next version keeps it all.
     const m1 = yield* fixtures.machine();
@@ -481,19 +410,13 @@ suite("item RPCs", (it) => {
     const after = yield* getSpec(spec);
     expect(view(after).breaks).toEqual([[1300, 100, 2.6]]);
 
-    yield* setSpecStatus(spec, "approved").pipe(
-      asRoles(["shopfloor"]),
-      refusedAs("Forbidden", { permission: "estimating.edit" }),
-    );
-    yield* rpc
-      .listCustomerPrices({ customerCode })
-      .pipe(asRoles(["readonly"]), refusedAs("Forbidden", { permission: "prices.view" }));
+    yield* setSpecStatus(spec, "approved").pipe(forbidden("shopfloor", "estimating.edit"));
+    yield* rpc.listCustomerPrices({ customerCode }).pipe(forbidden("readonly", "prices.view"));
   });
 
   it("moves status only along the allowed transitions", function* () {
-    const customerCode = yield* fixtures.customer();
+    const { customerCode, specNo } = yield* newSpec({ status: "pending" });
     const lost = yield* fixtures.referenceCode("lost_reason", "ZZPRICE");
-    const specNo = (yield* fixtures.spec(customerCode, { status: "pending" })).specNo;
 
     yield* setSpecStatus(specNo, "live").pipe(refusedAs("InvalidState"));
 
@@ -523,9 +446,8 @@ suite("item RPCs", (it) => {
   });
 
   it("lists stock and the blank size, and filters to specs with stock", function* () {
-    const { customerCode, ...stocked } = yield* newSpec({ status: "unapproved" });
+    const { customerCode, partId, ...stocked } = yield* newItem({ status: "unapproved" });
     const bare = yield* fixtures.spec(customerCode, { status: "unapproved" });
-    const partId = yield* fixtures.finishedPart(stocked.specVersionId, customerCode);
     yield* stockOf(partId, 300);
     yield* stockOf(partId, 200);
     yield* stockOf(partId, 0);
@@ -540,14 +462,10 @@ suite("item RPCs", (it) => {
   });
 
   it("approves prices only for users who may approve (quotes.approve)", function* () {
-    const spec = yield* newSpec({ status: "unapproved" });
-    const specNo = spec.specNo;
+    const { specNo } = yield* newSpec({ status: "unapproved" });
 
     // Sales may set a spec's status but not approve its prices.
-    yield* setSpecStatus(specNo, "approved").pipe(
-      asRoles(["sales"]),
-      refusedAs("Forbidden", { permission: "quotes.approve" }),
-    );
+    yield* setSpecStatus(specNo, "approved").pipe(forbidden("sales", "quotes.approve"));
     const moved = yield* setSpecStatus(specNo, "pending").pipe(asRoles(["sales"]));
     expect(moved.status).toBe("pending");
 
@@ -613,9 +531,7 @@ suite("item RPCs", (it) => {
         FROM specs WHERE item_no = ${specNo}`;
     expect(yield* noQuote()).toEqual([copy.specNo]);
 
-    yield* rpc
-      .markSpecAiReviewed({ specNo })
-      .pipe(asRoles(["shopfloor"]), refusedAs("Forbidden", { permission: "estimating.edit" }));
+    yield* rpc.markSpecAiReviewed({ specNo }).pipe(forbidden("shopfloor", "estimating.edit"));
     const checked = yield* rpc.markSpecAiReviewed({ specNo });
     expect(checked.aiConversion?.reviewedAt).toBeInstanceOf(Date);
     expect(checked.aiConversion?.sourceFile).toBe("ZZ Quotes/ZZ1 RSC 12x10x8.xlsx");
@@ -721,8 +637,7 @@ suite("item RPCs", (it) => {
     expect(reworked.description).toBe("Changed");
 
     // Ordered: every design edit and every way back to editable is refused.
-    const ordered = yield* fixtures.spec(customerCode, { status: "pending" });
-    yield* fixtures.finishedPart(ordered.specVersionId, customerCode);
+    const ordered = yield* newItem({ customerCode, status: "pending" });
     const edits = [
       updateSpec(ordered, { description: "x" }),
       setRoute(ordered, []),
@@ -737,8 +652,8 @@ suite("item RPCs", (it) => {
   });
 
   it("changes an approved or ordered version's prices in place, with prices.edit", function* () {
-    const { customerCode, specNo, specVersionId } = yield* newSpec();
-    yield* fixtures.finishedPart(specVersionId, customerCode);
+    // 500 at 2.00 and 1,000 at 1.50, approved and ordered.
+    const { customerCode, specNo, specVersionId } = yield* newItem();
     const breaks = [
       { quantity: 500, priceEach: 2.25 },
       { quantity: 1000, priceEach: 1.5 },
@@ -803,16 +718,16 @@ suite("item RPCs", (it) => {
     yield* setRoute(specNo, route, { seen: opened.revisions.route });
     yield* setCharges(specNo, charges, { seen: opened.revisions.charges });
 
-    const stale = [
-      yield* setBreaks(specNo, [], { seen: opened.revisions.breaks }).pipe(Effect.flip),
-      yield* updateSpec(specNo, { seen: opened.revisions.design, length16ths: 192 }).pipe(
-        Effect.flip,
-      ),
-      yield* setRoute(specNo, [], { seen: opened.revisions.route }).pipe(Effect.flip),
-      yield* setCharges(specNo, [], { seen: opened.revisions.charges }).pipe(Effect.flip),
-    ];
-    expect(stale.map((e) => e._tag)).toEqual(Array(4).fill("InvalidState"));
-    expect(String(stale[0]?.message)).toContain("Someone changed the price breaks");
+    yield* setBreaks(specNo, [], { seen: opened.revisions.breaks }).pipe(
+      refusedAs("InvalidState", "Someone changed the price breaks"),
+    );
+    for (const stale of [
+      updateSpec(specNo, { seen: opened.revisions.design, length16ths: 192 }),
+      setRoute(specNo, [], { seen: opened.revisions.route }),
+      setCharges(specNo, [], { seen: opened.revisions.charges }),
+    ]) {
+      yield* stale.pipe(refusedAs("InvalidState"));
+    }
     const now = yield* getSpec(specNo);
     expect(now).toMatchObject({ length16ths: 224 });
     expect(now.qtyBreaks.map((b) => b.quantity)).toEqual([500, 1000]);
@@ -868,7 +783,7 @@ suite("item RPCs", (it) => {
   it("clones an item for another customer", function* () {
     const customerCode = yield* fixtures.customer();
     const otherCustomer = yield* fixtures.customer();
-    const addressId = yield* deliveryAddress(customerCode);
+    const addressId = yield* dock(customerCode);
     const spec = yield* fixtures.spec(customerCode, { status: "pending" });
     yield* updateSpec(spec, { deliveryAddressId: addressId });
 
@@ -895,17 +810,14 @@ suite("item RPCs", (it) => {
     function* () {
       const customerCode = yield* fixtures.customer();
       const otherCustomer = yield* fixtures.customer();
-      const addressId = yield* deliveryAddress(customerCode);
-      const [contact] = yield* sql<{ id: number }>`
-        INSERT INTO contacts (customer_code, surname) VALUES (${customerCode}, 'ZZ Buyer')
-        RETURNING id
-      `;
+      const addressId = yield* dock(customerCode);
+      const contactId = yield* insert("contacts", { customerCode, surname: "ZZ Buyer" });
       const spec = yield* fixtures.spec(customerCode, { status: "pending" });
       const theirs = {
         customerRef: "ZZ-THEIR-REF",
         altRef: "ZZ-THEIR-ALT",
         deliveryAddressId: addressId,
-        contactId: contact!.id,
+        contactId,
         printRef: "ZZ-PLATE-1",
         specialRequirements: "ZZ their label on every pallet",
         internalNotes: "ZZ agreed with their buyer",
@@ -982,8 +894,8 @@ suite("item RPCs", (it) => {
 
   it("records a copy in both items' history", function* () {
     const otherCustomer = yield* fixtures.customer();
-    const { customerCode, ...spec } = yield* newSpec({ status: "live" });
-    yield* stockOf(yield* fixtures.finishedPart(spec.specVersionId, customerCode), 100);
+    const { partId, ...spec } = yield* newItem({ status: "live" });
+    yield* stockOf(partId, 100);
 
     const copy = yield* cloneSpec(spec, { customerCode: otherCustomer });
     expect(copy).toMatchObject({ customerCode: otherCustomer, status: "pending" });
@@ -1003,7 +915,7 @@ suite("item RPCs", (it) => {
   it("moves an item to another customer with its parts", function* () {
     const customerCode = yield* fixtures.customer();
     const otherCustomer = yield* fixtures.customer();
-    const addressId = yield* deliveryAddress(customerCode);
+    const addressId = yield* dock(customerCode);
     const spec = yield* fixtures.spec(customerCode);
     yield* update("spec_versions", { id: spec.specVersionId }, { deliveryAddressId: addressId });
     const partId = yield* fixtures.finishedPart(spec.specVersionId, customerCode);
@@ -1019,14 +931,11 @@ suite("item RPCs", (it) => {
       reason: "Account merged",
     });
     expect(moved).toMatchObject({ customerCode: otherCustomer, deliveryAddressId: null });
-    const [part] = yield* sql<{ customerCode: string }>`
-      SELECT customer_code AS "customerCode" FROM parts WHERE id = ${partId}
+    const [now] = yield* sql`
+      SELECT p.customer_code AS "customerCode", c.live
+      FROM parts p JOIN customer_prices c ON c.part_id = p.id WHERE c.id = ${priceId}
     `;
-    expect(part!.customerCode).toBe(otherCustomer);
-    const [list] = yield* sql<{ live: boolean }>`
-      SELECT live FROM customer_prices WHERE id = ${priceId}
-    `;
-    expect(list!.live).toBe(false);
+    expect(now).toEqual({ customerCode: otherCustomer, live: false });
     const [event] = yield* specEvents(spec);
     expect(event).toMatchObject({
       kind: "moved",
@@ -1041,34 +950,26 @@ suite("item RPCs", (it) => {
   it("renumbers an item and everything that names it", function* () {
     // The customer's letters change from ZZ…A to new ones; its count is past 1001.
     const letters = zzLetters();
-    const { customerCode, ...spec } = yield* newSpec();
-    yield* sql`UPDATE spec_versions SET customer_ref = 'ZZ tray pad' WHERE id = ${spec.specVersionId}`;
-    const partId = yield* fixtures.finishedPart(spec.specVersionId, customerCode);
+    const { customerCode, partId, ...spec } = yield* newItem({
+      version: { customerRef: "ZZ tray pad" },
+    });
     yield* stockOf(partId, 250);
     yield* orderFor(customerCode, partId, "2026-01-10", "open");
-    yield* sql`
-      INSERT INTO comments (record_kind, record_key, author_id, body)
-      VALUES ('spec', ${spec.specNo}, ${testUser.id}, 'ZZ note')
-    `;
-    yield* sql`
-      INSERT INTO record_watches (user_id, record_kind, record_key, watching)
-      VALUES (${testUser.id}, 'spec', ${spec.specNo}, true)
-    `;
+    const item = { recordKind: "spec", recordKey: spec.specNo };
+    yield* insert("comments", { ...item, authorId: testUser.id, body: "ZZ note" });
+    yield* insert("record_watches", { ...item, userId: testUser.id, watching: true });
     const newNo = `${letters}1000`;
 
     yield* rpc
       .renumberSpec({ specNo: spec.specNo, newSpecNo: newNo })
-      .pipe(asRoles(["estimating"]), refusedAs("Forbidden", { permission: "setup.edit" }));
+      .pipe(forbidden("estimating", "setup.edit"));
     yield* rpc
       .renumberSpec({ specNo: spec.specNo, newSpecNo: spec.specNo })
       .pipe(refusedAs("ValidationFailed"));
 
     // Open orders and stock don't stop it: they name the item's part by id.
-    const renumbered = yield* rpc.renumberSpec({
-      specNo: spec.specNo,
-      newSpecNo: newNo,
-      reason: "ZZ letters changed",
-    });
+    const reason = "ZZ letters changed";
+    const renumbered = yield* rpc.renumberSpec({ specNo: spec.specNo, newSpecNo: newNo, reason });
     expect(renumbered).toMatchObject({ specNo: newNo, formerItemNos: [spec.specNo] });
     const [part] = yield* sql<{ partNo: string; stock: number }>`
       SELECT part_no AS "partNo",
@@ -1088,7 +989,7 @@ suite("item RPCs", (it) => {
       kind: "renumbered",
       fromItemNo: spec.specNo,
       toItemNo: newNo,
-      note: "ZZ letters changed",
+      note: reason,
       byName: testUser.name,
     });
 
@@ -1141,28 +1042,25 @@ suite("item RPCs", (it) => {
 
     yield* sql`UPDATE sales_order_lines SET status = 'complete' WHERE order_no = ${orderNo}`;
     yield* stockOf(partId, 250);
-    const stocked = yield* rpc
+    yield* rpc
       .moveSpec({ specNo: spec.specNo, customerCode: otherCustomer })
-      .pipe(Effect.flip);
-    expect(stocked.message).toContain("250 in stock");
+      .pipe(refusedAs("InvalidState", "250 in stock"));
     expect((yield* getSpec(spec)).customerCode).toBe(customerCode);
     expect(yield* specEvents(spec)).toHaveLength(0);
   });
 
   it("archives items not ordered since a date, after a preview", function* () {
     const { customerCode, ...neverOrdered } = yield* newSpec({ status: "pending" });
-    const orderedLongAgo = yield* fixtures.spec(customerCode);
-    const orderedLately = yield* fixtures.spec(customerCode);
-    const inStock = yield* fixtures.spec(customerCode);
+    const orderedLongAgo = yield* newItem({ customerCode });
+    const orderedLately = yield* newItem({ customerCode });
+    const inStock = yield* newItem({ customerCode });
     const brandNew = yield* fixtures.spec(customerCode, { status: "pending" });
     for (const spec of [neverOrdered, orderedLongAgo, orderedLately, inStock]) {
-      yield* createdOn(spec.specId, "2020-03-01");
+      yield* update("specs", { id: spec.specId }, { createdAt: "2020-03-01" });
     }
-    const oldPart = yield* fixtures.finishedPart(orderedLongAgo.specVersionId, customerCode);
-    yield* orderFor(customerCode, oldPart, "2021-06-15");
-    const recentPart = yield* fixtures.finishedPart(orderedLately.specVersionId, customerCode);
-    yield* orderFor(customerCode, recentPart, "2024-03-01");
-    yield* stockOf(yield* fixtures.finishedPart(inStock.specVersionId, customerCode), 40);
+    yield* orderFor(customerCode, orderedLongAgo.partId, "2021-06-15");
+    yield* orderFor(customerCode, orderedLately.partId, "2024-03-01");
+    yield* stockOf(inStock.partId, 40);
 
     const cutOff = { notOrderedSince: "2023-01-01" as IsoDate, customerCode };
     const preview = yield* rpc.previewSpecArchive(cutOff);
@@ -1194,45 +1092,25 @@ suite("item RPCs", (it) => {
   });
 
   it("finds items by size, closest first", function* () {
+    // 192 × 160 × 128, and others with these sides instead.
     const { customerCode, ...exact } = yield* newSpec();
-    const near = yield* fixtures.spec(customerCode);
-    const edge = yield* fixtures.spec(customerCode);
-    const beyond = yield* fixtures.spec(customerCode);
-    const far = yield* fixtures.spec(customerCode);
-    yield* sql`UPDATE spec_versions SET length_16ths = 200 WHERE id = ${near.specVersionId}`;
+    const sized = (version: Record<string, number>) => fixtures.spec(customerCode, { version });
+    const near = yield* sized({ length16ths: 200 });
     // The tolerance is per side: 1" off on every side is in, 1 1/16" off on one is not.
-    yield* sql`UPDATE spec_versions
-                 SET length_16ths = 176, width_16ths = 176, depth_16ths = 144
-                 WHERE id = ${edge.specVersionId}`;
-    yield* sql`UPDATE spec_versions SET width_16ths = 177 WHERE id = ${beyond.specVersionId}`;
-    yield* sql`UPDATE spec_versions SET length_16ths = 300 WHERE id = ${far.specVersionId}`;
+    const edge = yield* sized({ length16ths: 176, width16ths: 176, depth16ths: 144 });
+    yield* sized({ width16ths: 177 });
+    const far = yield* sized({ length16ths: 300 });
 
-    const matches = yield* rpc.searchSpecsBySize({
-      customerCode,
-      length16ths: 192,
-      width16ths: 160,
-      depth16ths: 128,
-    });
+    const size = { customerCode, length16ths: 192, width16ths: 160, depth16ths: 128 };
+    const matches = yield* rpc.searchSpecsBySize(size);
     expect(matches.map((m) => [m.spec.specNo, m.difference16ths])).toEqual([
       [exact.specNo, 0],
       [near.specNo, 8],
       [edge.specNo, 48],
     ]);
-    const only = yield* rpc.searchSpecsBySize({
-      customerCode,
-      length16ths: 192,
-      width16ths: 160,
-      depth16ths: 128,
-      tolerance16ths: 0,
-    });
+    const only = yield* rpc.searchSpecsBySize({ ...size, tolerance16ths: 0 });
     expect(only.map((m) => m.spec.specNo)).toEqual([exact.specNo]);
-    const wide = yield* rpc.searchSpecsBySize({
-      customerCode,
-      length16ths: 192,
-      width16ths: 160,
-      depth16ths: 128,
-      tolerance16ths: 200,
-    });
+    const wide = yield* rpc.searchSpecsBySize({ ...size, tolerance16ths: 200 });
     expect(wide.map((m) => m.spec.specNo)).toContain(far.specNo);
 
     // A size typed in the items search finds it too, though no description says it.
@@ -1246,15 +1124,10 @@ suite("item RPCs", (it) => {
 
     // Only items of one style.
     const styleNo = zz("");
-    yield* sql`
-      UPDATE spec_versions SET style_id = (
-        SELECT id FROM styles ORDER BY id LIMIT 1) WHERE id = ${near.specVersionId}
+    const [style] = yield* sql<{ id: number; styleNo: string }>`
+      SELECT id, style_no AS "styleNo" FROM styles ORDER BY id LIMIT 1
     `;
-    const [style] = yield* sql<{ styleNo: string }>`
-      SELECT st.style_no AS "styleNo" FROM styles st
-      JOIN spec_versions v ON v.style_id = st.id WHERE v.id = ${near.specVersionId}
-    `;
-    const size = { customerCode, length16ths: 192, width16ths: 160, depth16ths: 128 };
+    yield* update("spec_versions", { id: near.specVersionId }, { styleId: style!.id });
     const styled = yield* rpc.searchSpecsBySize({ ...size, styleNo: style!.styleNo });
     expect(styled.map((m) => m.spec.specNo)).toEqual([near.specNo]);
     expect(yield* rpc.searchSpecsBySize({ ...size, styleNo })).toEqual([]);
@@ -1331,19 +1204,9 @@ suite("item RPCs", (it) => {
     expect(second.sampleNo).toBe(2);
 
     // A pending request can be changed; what is not given stays.
-    const changed = yield* rpc.updateSpecSample({
-      id: first.id,
-      dueOn: "2090-01-18" as IsoDate,
-      quantity: 7,
-      notes: "Two printed",
-    });
-    expect(changed).toMatchObject({
-      dueOn: "2090-01-18",
-      quantity: 7,
-      notes: "Two printed",
-      requestedBy: "Sales",
-      status: "pending",
-    });
+    const typed = { dueOn: "2090-01-18" as IsoDate, quantity: 7, notes: "Two printed" };
+    const changed = yield* rpc.updateSpecSample({ id: first.id, ...typed });
+    expect(changed).toMatchObject({ ...typed, requestedBy: "Sales", status: "pending" });
     const undated = yield* rpc.updateSpecSample({ id: first.id, dueOn: null });
     expect(undated).toMatchObject({ dueOn: null, quantity: 7 });
     yield* rpc.updateSpecSample({ id: 2_000_000_000, quantity: 1 }).pipe(refusedAs("NotFound"));
@@ -1366,39 +1229,33 @@ suite("item RPCs", (it) => {
     expect(yield* rpc.listSpecSamples({ customerCode })).toHaveLength(2);
 
     // Who asked and who replied are the customer's people: not for the shop floor.
-    const floor = yield* rpc
-      .listSpecSamples({ specNo: spec.specNo, status: "approved" })
-      .pipe(asRoles(["shopfloor"]));
+    const answered = rpc.listSpecSamples({ specNo: spec.specNo, status: "approved" });
+    const floor = yield* answered.pipe(asRoles(["shopfloor"]));
     expect(floor[0]).toMatchObject({ id: first.id, requestedBy: "", repliedBy: "" });
-    const office = yield* rpc
-      .listSpecSamples({ specNo: spec.specNo, status: "approved" })
-      .pipe(asRoles(["readonly"]));
+    const office = yield* answered.pipe(asRoles(["readonly"]));
     expect(office[0]).toMatchObject({ requestedBy: "Sales", repliedBy: "Customer" });
   });
 
   it("keeps customer price bands with a history of changes", function* () {
     const { customerCode, partId } = yield* newItem();
 
+    const typed = { customerCode, partId, customerPartNo: "CP-1" };
     const created = yield* rpc.setCustomerPriceBands({
-      customerCode,
-      partId,
-      customerPartNo: "CP-1",
+      ...typed,
       bands: [
         { fromQty: 1000, priceEach: 1.5 },
         { fromQty: 0, priceEach: 2 },
       ],
       reason: "First order",
     });
-    expect(created).toMatchObject({ customerCode, partId, customerPartNo: "CP-1", live: true });
+    expect(created).toMatchObject({ ...typed, live: true });
     expect(created.bands.map((b) => [b.fromQty, b.priceEach])).toEqual([
       [0, 2],
       [1000, 1.5],
     ]);
 
     const changed = yield* rpc.setCustomerPriceBands({
-      customerCode,
-      partId,
-      customerPartNo: "CP-1",
+      ...typed,
       description: "Shipper",
       bands: [
         { fromQty: 0, priceEach: 2 },

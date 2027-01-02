@@ -1,7 +1,8 @@
 import { expect } from "@effect/vitest";
 import type { IsoDate } from "@rl-one/domain";
 import * as Effect from "effect/Effect";
-import { asRoles, fixtures, insert, refusedAs, rpc, sql, suite, zz } from "./support.ts";
+import { forbidden } from "./quoting-records.ts";
+import { asRoles, fixtures, insert, rpc, sql, suite, zz } from "./support.ts";
 
 /**
  * Supplier on-time. Each test asks about suppliers of its own, as at 15 March of a year far
@@ -168,9 +169,7 @@ suite("supplier on-time", (it) => {
 
   it("needs the right to see purchasing", function* () {
     const asOf = "2100-03-15" as IsoDate;
-    yield* rpc
-      .supplierOnTime({ asOf })
-      .pipe(asRoles(["shopfloor"]), refusedAs("Forbidden", { permission: "purchasing.view" }));
+    yield* rpc.supplierOnTime({ asOf }).pipe(forbidden("shopfloor", "purchasing.view"));
     yield* rpc.supplierOnTime({ asOf }).pipe(asRoles(["readonly"]));
   });
 });

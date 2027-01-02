@@ -1,4 +1,6 @@
-import { rpc } from "./support.ts";
+import type { Permission, Role } from "@rl-one/domain";
+import type * as Effect from "effect/Effect";
+import { asRoles, refusedAs, rpc } from "./support.ts";
 
 /**
  * A quote or an item, and what staff do with it. Each call takes the quote or item itself, or its
@@ -109,3 +111,9 @@ export const archiveSpec = (spec: Item, archived = true) =>
   rpc.archiveSpec({ ...of(spec), archived });
 
 export const specEvents = (spec: Item) => rpc.listSpecEvents(of(spec));
+
+/** Somebody with only this role is refused, for want of this permission. */
+export const forbidden =
+  (role: Role, permission: Permission) =>
+  <A, E, R>(effect: Effect.Effect<A, E, R>) =>
+    effect.pipe(asRoles([role]), refusedAs("Forbidden", { permission }));

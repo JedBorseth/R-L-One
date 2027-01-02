@@ -88,12 +88,7 @@ suite("roll stock", (it) => {
       widthsIn: [36, 42, 48],
       directional: false,
     })!;
-    expect([turned.widthIn, turned.across, turned.turned, turned.linFt]).toEqual([
-      42,
-      2,
-      true,
-      125,
-    ]);
+    expect(turned).toMatchObject({ widthIn: 42, across: 2, turned: true, linFt: 125 });
     const directional = bestRollFit({
       sheetWidthIn: 30,
       sheetLengthIn: 20,
@@ -228,12 +223,7 @@ suite("roll stock", (it) => {
       [36, 2, 2000],
       [42, 1, 2400],
     ]);
-    expect([grade.caliperPt, grade.directional, grade.supplierCode, grade.rollParts]).toEqual([
-      18,
-      false,
-      supplierCode,
-      1,
-    ]);
+    expect(grade).toMatchObject({ caliperPt: 18, directional: false, supplierCode, rollParts: 1 });
     expect((yield* rpc.getPart({ id: part.id })).lbPerMsf).toBe(125);
 
     yield* rpc
@@ -255,12 +245,7 @@ suite("roll stock", (it) => {
     const before = (yield* rpc.listRollSupplierRules()).find(
       (r) => r.supplierCode === supplierCode,
     )!;
-    expect([before.minRolls, before.maxRolls, before.maxLbs, before.saved]).toEqual([
-      22,
-      null,
-      null,
-      false,
-    ]);
+    expect(before).toMatchObject({ minRolls: 22, maxRolls: null, maxLbs: null, saved: false });
     expect(before.widths).toEqual([`${code} 36"`, `${code} 42"`]);
     const rule = yield* rpc.setRollSupplierRule({ supplierCode, minRolls: 20, maxLbs: 44000 });
     expect([rule.minRolls, rule.maxLbs, rule.saved]).toEqual([20, 44000, true]);
@@ -397,13 +382,7 @@ suite("roll stock", (it) => {
       wasteLinFt: 0,
       rolls: [{ widthIn: 48, availableLinFt: 5000, linFt: null }],
     }).rolls;
-    expect([best!.across, best!.turned, best!.cuts, best!.cutIn, best!.trimIn]).toEqual([
-      2,
-      false,
-      500,
-      30,
-      0,
-    ]);
+    expect(best!).toMatchObject({ across: 2, turned: false, cuts: 500, cutIn: 30, trimIn: 0 });
     expect(best!.linFt).toBe(1250);
 
     // Set-up waste goes on the first roll; a roll too short gives what it has and the next roll
@@ -490,12 +469,7 @@ suite("roll stock", (it) => {
     const machine = yield* fixtures.machine();
     yield* insert("job_operations", { woNo, seq: 10, machineCode: machine, plannedQty: 1000 });
     const before = yield* rpc.jobRolls({ woNo });
-    expect([before.onRoll, before.grade, before.sheets, before.problem]).toEqual([
-      true,
-      code,
-      1000,
-      null,
-    ]);
+    expect(before).toMatchObject({ onRoll: true, grade: code, sheets: 1000, problem: null });
     expect(before.suggestedPalletId).toBe(big.palletId);
     expect(before.choices[0]!.linFt).toBe(1250);
 
@@ -529,9 +503,7 @@ suite("roll stock", (it) => {
       planId: plan!.id,
       linFt: 1400,
     });
-    expect([typed.plans[0]!.linFt, typed.plans[0]!.typed, typed.plans[0]!.calculatedLinFt]).toEqual(
-      [1400, true, 1550],
-    );
+    expect(typed.plans[0]!).toMatchObject({ linFt: 1400, typed: true, calculatedLinFt: 1550 });
     expect(typed.shortSheets).toBe(120);
     yield* sql`UPDATE works_orders SET quantity = 1000 WHERE wo_no = ${woNo}`;
     yield* rpc.planJobRoll({ woNo, palletId: big.palletId, planId: plan!.id, linFt: null });

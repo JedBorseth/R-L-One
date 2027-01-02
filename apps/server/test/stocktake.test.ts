@@ -1,6 +1,7 @@
 import { expect } from "@effect/vitest";
 import type { PartStocktake } from "@rl-one/domain";
 import * as Effect from "effect/Effect";
+import { forbidden } from "./quoting-records.ts";
 import { newItem, newSpec } from "./records.ts";
 import { asRoles, fixtures, refusedAs, rpc, sql, suite, zz } from "./support.ts";
 
@@ -882,9 +883,7 @@ suite("stocktake RPCs", (it) => {
         locationCode: where,
       })
       .pipe(readonly, refusedAs("Forbidden", { permission: "stock.edit" }));
-    yield* rpc
-      .postStocktake({ id: take.id })
-      .pipe(asRoles(["shopfloor"]), refusedAs("Forbidden", { permission: "stock.adjust" }));
+    yield* rpc.postStocktake({ id: take.id }).pipe(forbidden("shopfloor", "stock.adjust"));
     yield* rpc.cancelStocktake({ id: take.id });
   });
 
@@ -982,9 +981,7 @@ suite("stocktake RPCs", (it) => {
     expect(yield* rpc.listPartStocktakes({ partId: never.id })).toEqual([]);
     const seen = yield* rpc.listPartStocktakes({ partId: part.id }).pipe(asRoles(["readonly"]));
     expect(seen).toHaveLength(3);
-    yield* rpc
-      .listPartStocktakes({ partId: part.id })
-      .pipe(asRoles(["driver"]), refusedAs("Forbidden", { permission: "stock.view" }));
+    yield* rpc.listPartStocktakes({ partId: part.id }).pipe(forbidden("driver", "stock.view"));
   });
 
   it("counts a pallet found in another location by moving it there", function* () {

@@ -1,6 +1,7 @@
 import { expect } from "@effect/vitest";
 import type { Role } from "@rl-one/domain";
 import * as Effect from "effect/Effect";
+import { forbidden } from "./quoting-records.ts";
 import { asRoles, fixtures, refusedAs, rpc, sql, suite, testUser, zz } from "./support.ts";
 
 suite("supplier RPCs", (it) => {
@@ -17,9 +18,7 @@ suite("supplier RPCs", (it) => {
       .createSupplierContact({ supplierCode: code, surname: "Nope" })
       .pipe(readonly, refusedAs("Forbidden", { permission: "purchasing.edit" }));
 
-    yield* rpc
-      .listSuppliers({})
-      .pipe(asRoles(["shopfloor"]), refusedAs("Forbidden", { permission: "purchasing.view" }));
+    yield* rpc.listSuppliers({}).pipe(forbidden("shopfloor", "purchasing.view"));
   });
 
   it("sends what a small order costs only to staff who may see costs", function* () {
@@ -42,19 +41,18 @@ suite("supplier RPCs", (it) => {
     const tax = yield* fixtures.referenceCode("tax_code", zz("T"), { ratePct: 5 });
     const code = zz("S");
 
+    const typed = { fax: "555-0143", region: "WA", country: "US" };
     const created = yield* rpc.createSupplier({
+      ...typed,
       code,
       name: "Test Board Mill",
       addressLines: ["1", "2", "3", "4", "5", "6"],
       currencyCode: "USD",
       taxCode: tax,
       poEmail: "orders@example.test",
-      fax: "555-0143",
-      region: "WA",
-      country: "US",
     });
     // A supplier is in Canada unless it says otherwise.
-    expect(created).toMatchObject({ fax: "555-0143", region: "WA", country: "US" });
+    expect(created).toMatchObject(typed);
     expect((yield* rpc.getSupplier({ code: yield* fixtures.supplier() })).country).toBe("CA");
     expect(created.addressLines).toHaveLength(6);
     expect(created).toMatchObject({ currencyCode: "USD", taxCode: tax, isOutworker: false });
@@ -147,19 +145,14 @@ suite("supplier RPCs", (it) => {
 
     yield* rpc.createSupplier({ code, name: "ZZ Import Mill" });
 
-    const updated = yield* rpc.updateSupplier({
-      code,
+    const typed = {
       buyerCode: buyer,
       homeImport: "import",
       defaultNominal: "5000-ZZ",
       paymentTerms: "Net 30",
-    });
-    expect(updated).toMatchObject({
-      buyerCode: buyer,
-      homeImport: "import",
-      defaultNominal: "5000-ZZ",
-      paymentTerms: "Net 30",
-    });
+    } as const;
+    const updated = yield* rpc.updateSupplier({ ...typed, code });
+    expect(updated).toMatchObject(typed);
     const byBuyer = yield* rpc.listSuppliers({ buyerCode: buyer });
     expect(byBuyer.map((s) => s.code)).toEqual([code]);
 
@@ -173,15 +166,14 @@ suite("supplier RPCs", (it) => {
   it("keeps one main contact, with fax and contact code", function* () {
     const supplierCode = yield* fixtures.supplier();
 
+    const typed = { fax: "555-0101", contactCode: "ZZA1", isMain: true };
     const first = yield* rpc.createSupplierContact({
+      ...typed,
       supplierCode,
       surname: "Able",
       forename: "Ann",
-      fax: "555-0101",
-      contactCode: "ZZA1",
-      isMain: true,
     });
-    expect(first).toMatchObject({ fax: "555-0101", contactCode: "ZZA1", isMain: true });
+    expect(first).toMatchObject(typed);
     expect((yield* rpc.getSupplier({ code: supplierCode })).mainContactName).toBe("Ann Able");
 
     // A second main contact takes the mark from the first.

@@ -1,4 +1,5 @@
 import { expect } from "@effect/vitest";
+import { forbidden } from "./quoting-records.ts";
 import { newSpec } from "./records.ts";
 import { asRoles, day, fixtures, refusedAs, rpc, suite, update, zz } from "./support.ts";
 
@@ -15,17 +16,16 @@ suite("estimating RPCs", (it) => {
     const flute = code6();
     yield* rpc.upsertFlute({ code: flute });
     const machine = yield* fixtures.machine();
+    const typed = { styleNo: "201", fluteCode: flute, flapRequired: true };
     const style = yield* rpc.createStyle({
-      styleNo: "201",
-      fluteCode: flute,
+      ...typed,
       description: "RSC",
-      flapRequired: true,
       route: [
         { seq: 20, machineCode: machine },
         { seq: 10, machineCode: machine, runSpeed: 50 },
       ],
     });
-    expect(style).toMatchObject({ styleNo: "201", fluteCode: flute, flapRequired: true });
+    expect(style).toMatchObject(typed);
     expect(style.route.map((op) => [op.seq, op.runSpeed, op.setupMinutes, op.operators])).toEqual([
       [10, 50, 30, 2],
       [20, 1000, 30, 2],
@@ -150,21 +150,18 @@ suite("estimating RPCs", (it) => {
     const master = `${zz().slice(0, 5)}0`;
     const code = `${zz().slice(0, 5)}1`;
     yield* rpc.createMachine({ code: master, description: "Master", isPlanningResource: true });
+    const typed = { code, runSpeed: 500, planningResourceCode: master };
     const machine = yield* rpc.createMachine({
-      code,
+      ...typed,
       description: "Test gluer",
-      runSpeed: 500,
       operators: 3,
       labourRate: 70,
       capabilities: ["gluer", "gluer", "stitcher"],
-      planningResourceCode: master,
     });
     expect(machine).toMatchObject({
-      code,
-      runSpeed: 500,
+      ...typed,
       hoursPerDay: 8,
       capabilities: ["gluer", "stitcher"],
-      planningResourceCode: master,
     });
 
     yield* rpc.createMachine({ code }).pipe(refusedAs("AlreadyExists"));
@@ -177,18 +174,9 @@ suite("estimating RPCs", (it) => {
 
     // Sheet limits: null is no limit; the smallest cannot exceed the largest.
     expect(machine).toMatchObject({ minSheetWidth16ths: null, maxSheetLength16ths: null });
-    const limited = yield* rpc.updateMachine({
-      code,
-      minSheetWidth16ths: 288,
-      maxSheetWidth16ths: 544,
-      maxSheetLength16ths: 1504,
-    });
-    expect(limited).toMatchObject({
-      minSheetWidth16ths: 288,
-      maxSheetWidth16ths: 544,
-      minSheetLength16ths: null,
-      maxSheetLength16ths: 1504,
-    });
+    const given = { minSheetWidth16ths: 288, maxSheetWidth16ths: 544, maxSheetLength16ths: 1504 };
+    const limited = yield* rpc.updateMachine({ ...given, code });
+    expect(limited).toMatchObject({ ...given, minSheetLength16ths: null });
     yield* rpc
       .updateMachine({ code, minSheetLength16ths: 2000, maxSheetLength16ths: 1000 })
       .pipe(refusedAs("ValidationFailed"));
@@ -206,13 +194,9 @@ suite("estimating RPCs", (it) => {
   it("keeps plant and machine calendar days, one per day", function* () {
     const machine = yield* fixtures.machine();
     const holiday = futureDay();
-    const set = yield* rpc.setCalendarDay({
-      machineCode: machine,
-      day: holiday,
-      hours: 0,
-      note: "Shut",
-    });
-    expect(set).toMatchObject({ machineCode: machine, day: holiday, hours: 0, note: "Shut" });
+    const typed = { machineCode: machine, day: holiday, hours: 0, note: "Shut" };
+    const set = yield* rpc.setCalendarDay(typed);
+    expect(set).toMatchObject(typed);
     expect(set.catchUp).toBe(false);
     const overtime = yield* rpc.setCalendarDay({
       machineCode: machine,
@@ -301,16 +285,14 @@ suite("estimating RPCs", (it) => {
     const machine = yield* fixtures.machine();
     yield* rpc.listFlutes({}).pipe(asRoles(["readonly"]));
     yield* rpc.listSupplierMaterials({}).pipe(asRoles(["readonly"]));
-    yield* rpc
-      .upsertFlute({ code: code6() })
-      .pipe(asRoles(["readonly"]), refusedAs("Forbidden", { permission: "setup.edit" }));
+    yield* rpc.upsertFlute({ code: code6() }).pipe(forbidden("readonly", "setup.edit"));
     yield* rpc
       .updateMachine({ code: machine, labourRate: 1 })
-      .pipe(asRoles(["estimating"]), refusedAs("Forbidden", { permission: "machines.edit" }));
+      .pipe(forbidden("estimating", "machines.edit"));
     // The calendar is planning's: production.edit, not setup.edit.
     yield* rpc
       .setCalendarDay({ day: futureDay(), hours: 0 })
-      .pipe(asRoles(["readonly"]), refusedAs("Forbidden", { permission: "production.edit" }));
+      .pipe(forbidden("readonly", "production.edit"));
     const planned = yield* rpc
       .setCalendarDay({ machineCode: machine, day: futureDay(), hours: 6 })
       .pipe(asRoles(["production"]));

@@ -121,19 +121,9 @@ suite("expected deliveries", (it) => {
       .setExpectedDeliveryDetails({ poLineId: id, unloadSpot: "machine" })
       .pipe(refusedAs("InvalidState"));
 
-    const set = yield* rpc.setExpectedDeliveryDetails({
-      poLineId: id,
-      unloadSpot: "machine",
-      unloadMachineCode: machine,
-      pallets: 3,
-    });
-    expect(set).toMatchObject({
-      unloadSpot: "machine",
-      unloadMachineCode: machine,
-      pallets: 3,
-      palletsSet: true,
-      etaSet: false,
-    });
+    const typed = { unloadSpot: "machine", unloadMachineCode: machine, pallets: 3 } as const;
+    const set = yield* rpc.setExpectedDeliveryDetails({ ...typed, poLineId: id });
+    expect(set).toMatchObject({ ...typed, palletsSet: true, etaSet: false });
     const staged = yield* rpc.setExpectedDeliveryDetails({ poLineId: id, unloadSpot: "staging" });
     expect(staged).toMatchObject({ unloadSpot: "staging", unloadMachineCode: null, pallets: 3 });
   });

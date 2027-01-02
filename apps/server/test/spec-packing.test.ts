@@ -37,6 +37,7 @@ suite("item packing and charges per break", (it) => {
   });
 
   it("keeps a charge's amount per quantity break", function* () {
+    // Breaks at 500 and 1000.
     const spec = yield* newSpec({ status: "pending" });
     const saved = yield* setCharges(spec, [
       {

@@ -104,35 +104,33 @@ suite("die-cut sheet sizes", (it) => {
       targetLength16ths: s(40),
       dieTrim16ths: s(0.5),
     });
-    expect([saved.targetWidth16ths, saved.targetLength16ths, saved.dieTrim16ths]).toEqual([
-      768, 640, 8,
-    ]);
+    expect(saved).toMatchObject({ targetWidth16ths: 768, targetLength16ths: 640, dieTrim16ths: 8 });
   });
 
   it("keeps an item's die-cut type, die size and order sheet; a die size is whole", function* () {
     const spec = yield* newSpec({ status: "pending" });
 
-    const saved = yield* updateSpec(spec, {
-      dieCut: true,
+    const typed = {
       dieCutType: "partial",
+      trimDeckle16ths: 0,
+      orderAcross: 2,
+      orderAlong: 2,
+    } as const;
+    const saved = yield* updateSpec(spec, {
+      ...typed,
+      dieCut: true,
       dieWidth16ths: s(18),
       dieLength16ths: s(22.5),
-      trimDeckle16ths: 0,
       trimChop16ths: s(1),
       sheetDeckle16ths: s(18),
       sheetChop16ths: s(23.5),
-      orderAcross: 2,
-      orderAlong: 2,
       orderTrimWidth16ths: s(0.5),
     });
     expect(saved).toMatchObject({
-      dieCutType: "partial",
+      ...typed,
       dieWidth16ths: 288,
       dieLength16ths: 360,
-      trimDeckle16ths: 0,
       trimChop16ths: 16,
-      orderAcross: 2,
-      orderAlong: 2,
       orderTrimWidth16ths: 8,
       orderTrimLength16ths: 0,
     });

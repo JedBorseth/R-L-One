@@ -32,20 +32,14 @@ const serverContext = Effect.gen(function* () {
 suite("styles, flutes and spec costing", (it) => {
   it("keeps a flute's board flutes, take-up and end cell difference", function* () {
     const code = code6();
-    const flute = yield* rpc.upsertFlute({
-      code,
-      glueFlap16ths: 26,
+    const typed = {
       boardFlutes: ["B", "C"],
       takeUp: 1.43,
       cellDiffFrom16ths: 2,
       cellDiffTo16ths: 4,
-    });
-    expect(flute).toMatchObject({
-      boardFlutes: ["B", "C"],
-      takeUp: 1.43,
-      cellDiffFrom16ths: 2,
-      cellDiffTo16ths: 4,
-    });
+    };
+    const flute = yield* rpc.upsertFlute({ ...typed, code, glueFlap16ths: 26 });
+    expect(flute).toMatchObject(typed);
     const kept = yield* rpc.upsertFlute({ code, stackHeight: 150 });
     expect(kept).toMatchObject({ boardFlutes: ["B", "C"], takeUp: 1.43, stackHeight: 150 });
   });
@@ -55,21 +49,24 @@ suite("styles, flutes and spec costing", (it) => {
     yield* rpc.upsertFlute({ code: flute });
     const machine = yield* fixtures.machine();
     const centre = yield* fixtures.referenceCode("cost_centre", "ZZC");
-    const style = yield* rpc.createStyle({
-      styleNo: "2201",
-      fluteCode: flute,
-      description: "ZZ two-piece RSC",
+    const typed = {
       dimsMode: "manual_scores",
       blankLayout: "rsc",
       flatPct: 50,
       printScores: true,
+      reverseSlits: true,
+      stackFactorPct: 90,
+    } as const;
+    const style = yield* rpc.createStyle({
+      ...typed,
+      styleNo: "2201",
+      fluteCode: flute,
+      description: "ZZ two-piece RSC",
       multiDepth: true,
       divisions: true,
       buffers: true,
       pads: true,
       slits: true,
-      reverseSlits: true,
-      stackFactorPct: 90,
       components: [{ description: "Half box", quantity: 2 }],
       route: [
         { seq: 10, machineCode: machine, costCentreCode: centre },
@@ -87,13 +84,8 @@ suite("styles, flutes and spec costing", (it) => {
       ],
     });
     expect(style).toMatchObject({
-      dimsMode: "manual_scores",
+      ...typed,
       manualDimensions: false,
-      blankLayout: "rsc",
-      flatPct: 50,
-      printScores: true,
-      reverseSlits: true,
-      stackFactorPct: 90,
       components: [{ componentNo: 1, description: "Half box", quantity: 2 }],
     });
     expect(style.route[0]).toMatchObject({

@@ -523,13 +523,12 @@ layer(TestLayer)("quote RPCs", (it) => {
     `;
     expect(blank.validUntil).toBe(dates!.until);
 
+    const typed = { customerCode, contactId, title: "ZZ shipper" };
     const quote = yield* newQuote("custom", {
-      customerCode,
-      contactId,
-      title: "ZZ shipper",
+      ...typed,
       inputs: { ...at([100]), unitCost: 3, gpPct: 25 },
     });
-    expect(quote).toMatchObject({ customerCode, contactId, title: "ZZ shipper" });
+    expect(quote).toMatchObject(typed);
     expect(quote.customerName).toBe("Test Customer");
     expect(prices(quote)).toEqual([[100, 4, 400]]);
 
