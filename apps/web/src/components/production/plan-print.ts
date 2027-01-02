@@ -8,7 +8,6 @@ import { cn } from "@/lib/utils";
 
 type Row = ProductionPlanRow;
 
-/** What the job is for: the order with its customer PO, the sample, or stock. */
 export const orderText = (r: Row) =>
   r.orderNo === null
     ? (sampleText(r.sample) ?? "Stock")
@@ -18,7 +17,7 @@ export const orderText = (r: Row) =>
 
 const wraps = "whitespace-normal";
 
-/** Whose board it is and where: its PO and what is in inventory too, unless "where" says them. */
+/** Its PO and what is in inventory too, unless "where" says them. */
 const boardSupply = (board: NonNullable<Row["board"]>): ReadonlyArray<string> => {
   const where = boardWhereText(board);
   const inventory = board.heldQty + board.stockQty;

@@ -1,6 +1,6 @@
 import { useAtomValue } from "@effect/atom-react";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
-import { type ReactNode, useMemo, useState } from "react";
+import { type ComponentProps, type ReactNode, useMemo, useState } from "react";
 import { DownloadPdf, PdfFrame, usePdf, usePdfFrame } from "@/components/pdf/kit/print-view";
 import {
   DocumentSkeleton,
@@ -9,6 +9,7 @@ import {
   PrintShell,
 } from "@/components/print/print-page";
 import { PrinterReminder } from "@/components/print/printer-reminder";
+import { MAX_ON_PALLET, wholeUpTo } from "@/components/production/pallet-label-run";
 import { makeProductionTagsPdf } from "@/components/production/production-pdf";
 import { type TagRun, tagQuantities } from "@/components/production/production-tag-run";
 import { MAX_TAGS } from "@/components/production/tag-limit";
@@ -18,21 +19,29 @@ import { itemFlagsAtom } from "@/rpc/item-flags";
 import { jobSheetQuery } from "@/rpc/production";
 
 /**
- * Production tags (Trello card 103): a tag on each pallet of work in process, so it can be
- * followed from station to station. It is a label only: printing one makes no pallet and moves
- * no stock, and nobody scans it at each move (pallets are tracked only for finished boxes,
- * Trello card 71). It is drawn unlike the finished-goods pallet label, with a striped band
- * saying it is not for shipping, so work in process is never loaded by mistake, and it folds
- * over the product the way a pallet label does (pdf/production-tag-pdf.tsx). The tags are one
- * PDF made in the browser, one tag a letter page.
+ * Production tags (Trello card 103), so a pallet of work in process can be followed from station
+ * to station. A label only: printing one makes no pallet and moves no stock.
  */
 
-const whole = (text: string, max: number) => {
-  const n = Number(text.trim());
-  return Number.isInteger(n) && n > 0 && n <= max ? n : null;
-};
+function NumberBox({
+  label,
+  invalid,
+  ...input
+}: { readonly label: string; readonly invalid: boolean } & ComponentProps<typeof Input>) {
+  return (
+    <Label className="text-sm font-normal">
+      {label}
+      <Input
+        type="number"
+        inputMode="numeric"
+        min={1}
+        aria-invalid={invalid || undefined}
+        {...input}
+      />
+    </Label>
+  );
+}
 
-/** The print page: how many pallets and how many on each, then the tags, one to a page. */
 export function ProductionTagsPrint({
   woNo,
   run,
@@ -57,6 +66,11 @@ export function ProductionTagsPrint({
       else next.delete(field);
       return next;
     });
+  const quantityTyped = (field: "each" | "last", text: string) => {
+    const quantity = wholeUpTo(MAX_ON_PALLET, text);
+    mark(field, quantity === null && text !== "");
+    onRunChange({ ...run, [field]: quantity });
+  };
   const title = `Production tags for job ${woNo}`;
   const fileName = `Production tags ${woNo}`;
   const quantitiesKey = tagQuantities(run).join(",");
@@ -73,17 +87,14 @@ export function ProductionTagsPrint({
   }, [result, flagsResult, quantitiesKey, run.seq]);
   const pdf = usePdf(make);
   const view = usePdfFrame(pdf);
-  if (AsyncResult.isFailure(result)) {
-    return (
-      <PrintShell title={title} back={back}>
-        <PrintNotice title="Can't print" reasons={[`Job ${woNo} was not found.`]} />
-      </PrintShell>
-    );
-  }
   if (!AsyncResult.isSuccess(result)) {
     return (
       <PrintShell title={title} back={back}>
-        <DocumentSkeleton />
+        {AsyncResult.isFailure(result) ? (
+          <PrintNotice title="Can't print" reasons={[`Job ${woNo} was not found.`]} />
+        ) : (
+          <DocumentSkeleton />
+        )}
       </PrintShell>
     );
   }
@@ -94,60 +105,37 @@ export function ProductionTagsPrint({
       fileName={fileName}
       actions={
         <>
-          <Label className="text-sm font-normal">
-            Pallets
-            <Input
-              type="number"
-              inputMode="numeric"
-              min={1}
-              max={MAX_TAGS}
-              className="h-9 w-20"
-              aria-label="Pallets"
-              aria-invalid={bad.has("pallets") || undefined}
-              defaultValue={run.pallets}
-              onChange={(e) => {
-                const pallets = whole(e.target.value, MAX_TAGS);
-                mark("pallets", pallets === null);
-                if (pallets !== null) onRunChange({ ...run, pallets });
-              }}
-            />
-          </Label>
-          <Label className="text-sm font-normal">
-            On each
-            <Input
-              type="number"
-              inputMode="numeric"
-              min={1}
-              className="h-9 w-28"
-              aria-label="Quantity on each pallet"
-              aria-invalid={bad.has("each") || undefined}
-              placeholder="Write in"
-              defaultValue={run.each ?? ""}
-              onChange={(e) => {
-                const each = whole(e.target.value, 10_000_000);
-                mark("each", each === null && e.target.value !== "");
-                onRunChange({ ...run, each });
-              }}
-            />
-          </Label>
-          <Label className="text-sm font-normal">
-            On the last
-            <Input
-              type="number"
-              inputMode="numeric"
-              min={1}
-              className="h-9 w-28"
-              aria-label="Quantity on the last pallet"
-              aria-invalid={bad.has("last") || undefined}
-              placeholder="Same"
-              defaultValue={run.last ?? ""}
-              onChange={(e) => {
-                const last = whole(e.target.value, 10_000_000);
-                mark("last", last === null && e.target.value !== "");
-                onRunChange({ ...run, last });
-              }}
-            />
-          </Label>
+          <NumberBox
+            label="Pallets"
+            aria-label="Pallets"
+            invalid={bad.has("pallets")}
+            max={MAX_TAGS}
+            className="h-9 w-20"
+            defaultValue={run.pallets}
+            onChange={(e) => {
+              const pallets = wholeUpTo(MAX_TAGS, e.target.value);
+              mark("pallets", pallets === null);
+              if (pallets !== null) onRunChange({ ...run, pallets });
+            }}
+          />
+          <NumberBox
+            label="On each"
+            aria-label="Quantity on each pallet"
+            invalid={bad.has("each")}
+            className="h-9 w-28"
+            placeholder="Write in"
+            defaultValue={run.each ?? ""}
+            onChange={(e) => quantityTyped("each", e.target.value)}
+          />
+          <NumberBox
+            label="On the last"
+            aria-label="Quantity on the last pallet"
+            invalid={bad.has("last")}
+            className="h-9 w-28"
+            placeholder="Same"
+            defaultValue={run.last ?? ""}
+            onChange={(e) => quantityTyped("last", e.target.value)}
+          />
           <PrinterReminder use="tag" />
           <DownloadPdf url={view.url} fileName={fileName} />
           <PrintButton
