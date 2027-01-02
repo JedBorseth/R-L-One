@@ -1,18 +1,15 @@
 import { expect } from "@effect/vitest";
 import * as Effect from "effect/Effect";
-import { day, fixtures, refusedAs, rpc, sql, suite, zz } from "./support.ts";
+import { addDays } from "../src/production/Calendar.ts";
+import { marchOf, newOperator, newStockJob, newStyle } from "./records.ts";
+import { refusedAs, rpc, suite, update } from "./support.ts";
 
 /**
  * Reports cover every booking in the database, and tests never clean up, so each test books
- * on fresh machines in a year of its own and reports on those machines only.
+ * on fresh machines in a year of its own and reports on those machines only. A past year: a
+ * booking can't be dated in the future.
  */
 let year = 1950;
-/** A year no other test books in, and past: a booking can't be dated in the future. */
-const freshYear = () => String(year++);
-
-/** 10:00 on a business day (Vancouver, PST in March). */
-const at = (date: string, hour = 10) =>
-  new Date(`${date}T${String(hour).padStart(2, "0")}:00:00-08:00`);
 
 /** The test spec's blank: 293 x 736 sixteenths, in square feet. */
 const blankSqFt = (293 * 736) / (16 * 16 * 144);
@@ -25,28 +22,15 @@ const area = (qty: number) => Math.round(qty * blankSqFt * 10) / 10;
  * on Tuesday by another.
  */
 const bookedWeek = Effect.gen(function* () {
-  const y = freshYear();
-  const customerCode = yield* fixtures.customer();
-  const m1 = yield* fixtures.machine();
-  const m2 = yield* fixtures.machine();
-  const spec = yield* fixtures.spec(customerCode, { machines: [m1, m2] });
-  const partId = yield* fixtures.finishedPart(spec.specVersionId, customerCode);
-  const job = yield* rpc.createStockWorksOrder({
-    partId,
-    quantity: 1000,
-    dueOn: day(`${y}-03-31`),
-  });
-  const opId = job.operations.find((o) => o.machineCode === m1)!.id;
-  const alice = yield* fixtures.referenceCode("operator", zz("OA"));
-  const bob = yield* fixtures.referenceCode("operator", zz("OB"));
-  // Find the Monday of the second week of March.
-  let monday = 8;
-  while (new Date(Date.UTC(Number(y), 2, monday)).getUTCDay() !== 1) monday++;
-  const mon = `${y}-03-${String(monday).padStart(2, "0")}`;
-  const tue = `${y}-03-${String(monday + 1).padStart(2, "0")}`;
+  const week = marchOf(year++);
+  const { range, mon, tue, at } = week;
+  const job = yield* newStockJob({ dueOn: range.to });
+  const operationId = job.op(job.m1);
+  const alice = job.operatorCode;
+  const bob = yield* newOperator;
 
   const first = yield* rpc.bookProduction({
-    operationId: opId,
+    operationId,
     goodQty: 600,
     setupHours: 0.5,
     runHours: 0.75,
@@ -54,7 +38,7 @@ const bookedWeek = Effect.gen(function* () {
     bookedAt: at(mon, 9),
   });
   yield* rpc.bookProduction({
-    operationId: opId,
+    operationId,
     goodQty: 200,
     runHours: 0.25,
     operatorCode: alice,
@@ -62,7 +46,7 @@ const bookedWeek = Effect.gen(function* () {
   });
   // Booked late in the evening: still Tuesday in Vancouver, Wednesday in UTC.
   yield* rpc.bookProduction({
-    operationId: opId,
+    operationId,
     goodQty: 200,
     runHours: 0.3,
     downHours: 0.2,
@@ -72,17 +56,13 @@ const bookedWeek = Effect.gen(function* () {
   // Corrected today, long after the week: still counts on Monday under Alice.
   const correction = yield* rpc.correctBooking({ bookingId: first.id, goodQty: -100 });
   yield* rpc.correctBooking({ bookingId: correction.id, scrapQty: 5 });
-  return { y, m1, m2, job, alice, bob, mon, tue, customerCode };
+  return { ...job, ...week, range: { ...range, machineCode: job.m1 }, alice, bob };
 });
 
 suite("production report RPCs", (it) => {
   it("lists bookings by day, operator and job, corrections on their day", function* () {
-    const { y, m1, m2, job, alice, bob, mon, tue, customerCode } = yield* bookedWeek;
-    const lines = yield* rpc.productionReport({
-      from: day(`${y}-03-01`),
-      to: day(`${y}-03-31`),
-      machineCode: m1,
-    });
+    const { range, m1, m2, woNo, alice, bob, mon, tue, customerCode } = yield* bookedWeek;
+    const lines = yield* rpc.productionReport(range);
     expect(
       lines.map((l) => [
         l.day,
@@ -101,7 +81,7 @@ suite("production report RPCs", (it) => {
       machineCode: m1,
       machineDescription: "Test machine",
       operatorName: "Test operator",
-      woNo: job.woNo,
+      woNo,
       orderNo: null,
       customerCode,
       customerName: "Test Customer",
@@ -109,29 +89,18 @@ suite("production report RPCs", (it) => {
     });
 
     // Only the days asked for; the second machine booked nothing.
-    const monday = yield* rpc.productionReport({ from: day(mon), to: day(mon), machineCode: m1 });
+    const monday = yield* rpc.productionReport({ from: mon, to: mon, machineCode: m1 });
     expect(monday.map((l) => l.day)).toEqual([mon]);
-    const none = yield* rpc.productionReport({
-      from: day(`${y}-03-01`),
-      to: day(`${y}-03-31`),
-      machineCode: m2,
-    });
-    expect(none).toEqual([]);
+    expect(yield* rpc.productionReport({ ...range, machineCode: m2 })).toEqual([]);
 
     yield* rpc
-      .productionReport({ from: day(`${y}-01-01`), to: day(`${Number(y) + 1}-06-01`) })
+      .productionReport({ from: range.from, to: addDays(range.from, 516) })
       .pipe(refusedAs("ValidationFailed"));
   });
 
   it("sets standard time against booked time, with machine hours available", function* () {
-    const { y, m1, mon, tue } = yield* bookedWeek;
-    const from = `${y}-03-01`;
-    const to = `${y}-03-31`;
-    const report = yield* rpc.productionEfficiency({
-      from: day(from),
-      to: day(to),
-      machineCode: m1,
-    });
+    const { range, m1, mon, tue, workingDays } = yield* bookedWeek;
+    const report = yield* rpc.productionEfficiency(range);
     // Setup counts once, on the operation's first booking; run is good qty at 1000/h.
     expect(report.lines.map((l) => [l.day, l.stdSetupHours, l.stdRunHours])).toEqual([
       [mon, 0.5, 0.7],
@@ -139,15 +108,10 @@ suite("production report RPCs", (it) => {
     ]);
     // No calendar rows that year, so the company week applies: Tuesday to Friday at
     // 9.5 hours, and the 8-hour catch-up Monday only counts on the Monday it ran.
-    let normalDays = 0;
-    for (let d = 1; d <= 31; d++) {
-      const dow = new Date(Date.UTC(Number(y), 2, d)).getUTCDay();
-      if (dow >= 2 && dow <= 5) normalDays++;
-    }
     expect(report.machines).toEqual([
       {
         machineCode: m1,
-        availableHours: normalDays * 9.5 + 8,
+        availableHours: workingDays * 9.5 + 8,
         days: [
           { day: mon, hours: 8 },
           { day: tue, hours: 9.5 },
@@ -155,24 +119,18 @@ suite("production report RPCs", (it) => {
       },
     ]);
 
-    const otherCentre = yield* rpc.productionEfficiency({
-      from: day(from),
-      to: day(to),
-      machineCode: m1,
-      costCentreCode: "ZZNONE",
-    });
+    const otherCentre = yield* rpc.productionEfficiency({ ...range, costCentreCode: "ZZNONE" });
     expect(otherCentre).toEqual({ lines: [], machines: [] });
   });
 
   it("values production at standard labour and overhead", function* () {
-    const { y, m1, job } = yield* bookedWeek;
-    const range = { from: day(`${y}-03-01`), to: day(`${y}-03-31`), machineCode: m1 };
+    const { range, m1, woNo } = yield* bookedWeek;
     const [line, ...rest] = yield* rpc.productionValuation(range);
     expect(rest).toEqual([]);
     // 0.5 h setup + 0.9 h run; crew hours 0.5 x 1 + 0.9 x 2 at 80 an hour.
     expect(line).toMatchObject({
       machineCode: m1,
-      woNo: job.woNo,
+      woNo,
       goodQty: 900,
       stdMachineHours: 1.4,
       stdLabourHours: 2.3,
@@ -185,23 +143,14 @@ suite("production report RPCs", (it) => {
   });
 
   it("counts every blank in a box in the board area made and scrapped", function* () {
-    const { y, m1, job } = yield* bookedWeek;
-    const range = { from: day(`${y}-03-01`), to: day(`${y}-03-31`), machineCode: m1 };
+    const { range, specVersionId } = yield* bookedWeek;
     // Each box is two of its blank and one 24" x 12" second component.
-    yield* sql`INSERT INTO flutes (code) VALUES ('ZZF') ON CONFLICT (code) DO NOTHING`;
-    const [style] = yield* sql<{ id: number }>`
-      INSERT INTO styles (style_no, flute_code, description)
-      VALUES (${zz("H")}, 'ZZF', 'ZZ two-piece and lid') RETURNING id
-    `;
-    yield* sql`
-      INSERT INTO style_components (style_id, component_no, description, quantity)
-      VALUES (${style!.id}, 1, 'Half', 2), (${style!.id}, 2, 'Lid', 1)
-    `;
-    yield* sql`
-      UPDATE spec_versions v
-      SET style_id = ${style!.id}, blank2_width_16ths = 384, blank2_length_16ths = 192
-      FROM parts p WHERE p.spec_version_id = v.id AND p.id = ${job.partId}
-    `;
+    const styleId = yield* newStyle("ZZ two-piece and lid", [
+      { description: "Half", quantity: 2 },
+      { description: "Lid", quantity: 1 },
+    ]);
+    const lid = { blank2Width16ths: 384, blank2Length16ths: 192 };
+    yield* update("spec_versions", { id: specVersionId }, { styleId, ...lid });
     const boxes = (qty: number) => Math.round(qty * (2 * blankSqFt + 2) * 10) / 10;
     const made = yield* rpc.productionReport(range);
     expect(made.map((l) => l.areaSqFt)).toEqual([boxes(700), boxes(200)]);
@@ -212,10 +161,10 @@ suite("production report RPCs", (it) => {
   });
 
   it("counts setup on the first booking that stands, not one taken back", function* () {
-    const { y, m2, job, alice, bob, mon } = yield* bookedWeek;
+    const { range, m2, op, alice, bob, mon, at } = yield* bookedWeek;
     const book = (operatorCode: string) =>
       rpc.bookProduction({
-        operationId: job.operations.find((o) => o.machineCode === m2)!.id,
+        operationId: op(m2),
         goodQty: 500,
         setupHours: 0.5,
         runHours: 0.5,
@@ -230,11 +179,7 @@ suite("production report RPCs", (it) => {
       runHours: -0.5,
     });
     yield* book(bob);
-    const report = yield* rpc.productionEfficiency({
-      from: day(`${y}-03-01`),
-      to: day(`${y}-03-31`),
-      machineCode: m2,
-    });
+    const report = yield* rpc.productionEfficiency({ ...range, machineCode: m2 });
     expect(report.lines.map((l) => [l.operatorCode, l.stdSetupHours, l.stdRunHours])).toEqual([
       [bob, 0.5, 0.5],
     ]);

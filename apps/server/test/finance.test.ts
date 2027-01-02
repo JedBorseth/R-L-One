@@ -1,6 +1,7 @@
 import { expect } from "@effect/vitest";
 import { businessDate, type IssuedInvoiceLineChange, planPeriods } from "@rl-one/domain";
 import * as Effect from "effect/Effect";
+import { addDays } from "../src/production/Calendar.ts";
 import {
   creditLines,
   deliveryAddress,
@@ -29,18 +30,12 @@ import {
  * every test that makes one runs rolled back.
  */
 
-const plusDays = (iso: string, days: number) => {
-  const date = new Date(`${iso}T00:00:00Z`);
-  date.setUTCDate(date.getUTCDate() + days);
-  return date.toISOString().slice(0, 10);
-};
-
 /** 4-4-5 four times: 52 weeks. */
 const FOUR_FOUR_FIVE = [4, 4, 5, 4, 4, 5, 4, 4, 5, 4, 4, 5];
 
 /** A weeks year 2627 that began 20 days ago, so today is in its first period (28 days). */
 const thisYear = () => {
-  const beginsOn = day(plusDays(businessDate(), -20));
+  const beginsOn = addDays(businessDate(), -20);
   return { yearNo: 2627, structure: "weeks" as const, beginsOn, periodWeeks: FOUR_FOUR_FIVE };
 };
 
@@ -101,7 +96,7 @@ suite("finance", (it) => {
       const created = yield* rpc.createAccountingYear(year);
       expect(created.years).toHaveLength(1);
       expect(created.years[0]!.periods).toHaveLength(12);
-      expect(created.years[0]!.endsOn).toBe(plusDays(year.beginsOn, 52 * 7 - 1));
+      expect(created.years[0]!.endsOn).toBe(addDays(year.beginsOn, 52 * 7 - 1));
       // The first year makes the period today falls in the current one.
       expect(created.current).toMatchObject({ yearNo: 2627, periodNo: 1, status: "current" });
       expect(created.next).toMatchObject({ yearNo: 2627, periodNo: 2 });
@@ -109,14 +104,14 @@ suite("finance", (it) => {
 
       // A second year overlapping it, or numbered out of date order, is refused.
       yield* rpc
-        .createAccountingYear({ ...year, yearNo: 2728, beginsOn: day(plusDays(year.beginsOn, 7)) })
+        .createAccountingYear({ ...year, yearNo: 2728, beginsOn: addDays(year.beginsOn, 7) })
         .pipe(refusedAs("ValidationFailed"));
 
       // Update Accounting Calendar: the next year starts the day after, shaped the same.
       const both = yield* rpc.createNextAccountingYear({});
       const next = both.years[1]!;
       expect(next).toMatchObject({ yearNo: 2728, structure: "weeks" });
-      expect(next.beginsOn).toBe(plusDays(created.years[0]!.endsOn, 1));
+      expect(next.beginsOn).toBe(addDays(created.years[0]!.endsOn, 1));
       expect(next.periods.map((p) => p.weeks)).toEqual(FOUR_FOUR_FIVE);
 
       // Period end: only the current period, named, closes; the record says who.
@@ -153,8 +148,8 @@ suite("finance", (it) => {
       const named = weeks.nextYear!;
       expect(named).toEqual({
         yearNo: 2728,
-        beginsOn: plusDays(weeks.years[0]!.endsOn, 1),
-        endsOn: plusDays(weeks.years[0]!.endsOn, 52 * 7),
+        beginsOn: addDays(weeks.years[0]!.endsOn, 1),
+        endsOn: addDays(weeks.years[0]!.endsOn, 52 * 7),
       });
       // What is made is what was named.
       const made = yield* rpc.createNextAccountingYear({ yearNo: named.yearNo });
@@ -177,7 +172,7 @@ suite("finance", (it) => {
       const customerCode = yield* customer();
       // One year of two four-week periods; today is in the first.
       const { years } = yield* rpc.createAccountingYear({ ...thisYear(), periodWeeks: [4, 4] });
-      const after = day(plusDays(years[0]!.endsOn, 1));
+      const after = addDays(years[0]!.endsOn, 1);
       const noPeriod = { periodYearNo: null, periodNo: null };
       const find = (invoiceNo: number) => rpc.getInvoice({ invoiceNo });
 
@@ -933,7 +928,7 @@ suite("finance", (it) => {
       const amended = yield* rpc.amendIssuedInvoice({
         invoiceNo: invoice.invoiceNo,
         reason: "Dated for the next period, as agreed",
-        invoiceDate: day(plusDays(year.beginsOn, 30)),
+        invoiceDate: addDays(year.beginsOn, 30),
       });
       expect(amended).toMatchObject({ periodYearNo: 2627, periodNo: 2 });
     },

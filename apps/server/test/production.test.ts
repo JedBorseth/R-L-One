@@ -1,5 +1,6 @@
 import { expect } from "@effect/vitest";
 import * as Effect from "effect/Effect";
+import * as SqlClient from "effect/sql/SqlClient";
 import { docketTypeOf } from "../src/production/JobSheetRepo.ts";
 import { JOB_BOARD_JSON } from "../src/production/jobBoardSql.ts";
 import { WORKS_ORDER_JOINS } from "../src/production/rows.ts";

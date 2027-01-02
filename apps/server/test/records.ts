@@ -1,4 +1,5 @@
 import * as Effect from "effect/Effect";
+import { addDays } from "../src/production/Calendar.ts";
 import { Sequences, StockLedger } from "../src/shared/index.ts";
 import { type Columns, day, fixtures, insert, rpc, sql, update, zz } from "./support.ts";
 
@@ -337,6 +338,25 @@ export const planStep = (
   plannedOn: string | null,
   sequenceOnDay: number | null = null,
 ) => update("job_operations", { id }, { plannedOn, sequenceOnDay });
+
+const weekday = (date: string) => new Date(`${date}T00:00:00Z`).getUTCDay();
+
+/**
+ * March of a year, for what reports say of work booked in it: the whole month as their `range`, a
+ * Monday and the Tuesday after it, and how many days of the company week (Tuesday to Friday) it
+ * has. `at` is an hour of one of its days at the plant, which is on PST then.
+ */
+export const marchOf = (year: number) => {
+  const range = { from: day(`${year}-03-01`), to: day(`${year}-03-31`) };
+  const eighth = addDays(range.from, 7);
+  const mon = addDays(eighth, (8 - weekday(eighth)) % 7);
+  const workingDays = Array.from({ length: 31 }, (_, i) => weekday(addDays(range.from, i))).filter(
+    (d) => d >= 2 && d <= 5,
+  ).length;
+  const at = (date: string, hour = 10) =>
+    new Date(`${date}T${String(hour).padStart(2, "0")}:00:00-08:00`);
+  return { range, mon, tue: addDays(mon, 1), workingDays, at };
+};
 
 /** How much of a part is in stock, on all its pallets. */
 export const stockOf = (partId: number) =>

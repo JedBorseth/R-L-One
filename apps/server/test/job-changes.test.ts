@@ -1,37 +1,18 @@
 import { expect } from "@effect/vitest";
-import { type Role, staffUserWithRoles } from "@rl-one/domain";
 import * as Effect from "effect/Effect";
-import { as, day, fixtures, refusedAs, rpc, sql, suite, zz } from "./support.ts";
+import { newOrder, shipLines } from "./records.ts";
+import { as, day, refusedAs, rpc, staffNamed, suite, update } from "./support.ts";
 
 /**
  * What the office changes on an order reaching the floor (docs/notifications.md, "Jobs the
  * office changes"): printed job sheets void, Production told, jobs closed and jobs raised.
  */
 
-/** Made-up staff who can be told things. */
-const staff = (role: Role) =>
-  Effect.gen(function* () {
-    const id = `zz-${zz("U").toLowerCase()}`;
-    const user = { id, email: `${id}@rlpackaging.ca`, name: "ZZ Planner" };
-    yield* sql`
-      INSERT INTO auth_user (id, name, email, email_verified)
-      VALUES (${id}, ${user.name}, ${user.email}, true)
-    `;
-    yield* sql`INSERT INTO staff_roles (user_id, role) VALUES (${id}, ${role})`;
-    return staffUserWithRoles(user, [role]);
-  }).pipe(Effect.orDie);
-
 /** An order for 1,000 (2.00 from 500, 1.50 from 1,000) with a job whose sheet is printed. */
 const printed = Effect.gen(function* () {
-  const planner = yield* staff("production");
-  const customerCode = yield* fixtures.customer();
-  const { specNo } = yield* fixtures.spec(customerCode, { machines: [yield* fixtures.machine()] });
-  const { line, order } = yield* rpc.createOrderFromSpec({
-    specNo,
-    quantity: 1000,
-    dueOn: day("2033-05-02"),
-  });
-  const woNo = line.worksOrderNo!;
+  const planner = yield* staffNamed("ZZ Planner", ["production"]);
+  const ordered = yield* newOrder({ dueOn: day("2033-05-02") }, { machines: 1 });
+  const { customerCode, lineId, woNo } = ordered;
   yield* rpc.markJobSheetPrinted({ woNo });
   const job = rpc.getWorksOrder({ woNo });
   /** What the planner has been told of the job, newest first. */
@@ -46,21 +27,30 @@ const printed = Effect.gen(function* () {
   const ship = (quantity: number) =>
     Effect.gen(function* () {
       yield* rpc.bookToStock({ woNo, quantity });
-      return yield* rpc.createDespatch({
-        customerCode,
-        lines: [{ salesOrderLineId: line.id, quantity }],
-      });
+      return yield* shipLines(customerCode, [[lineId, quantity]]);
     });
-  return { planner, customerCode, line, order, woNo, job, told, ship };
+  return { ...ordered, planner, job, told, ship };
 });
+
+/** So many of a BOL's goods come back and are scrapped, to be made again on the same order line. */
+const scrappedReturn = (
+  { despatchNo, lines }: Effect.Success<ReturnType<typeof shipLines>>,
+  quantity: number,
+) =>
+  rpc.recordCustomerReturn({
+    despatchNo,
+    reason: "quality",
+    reopenLines: true,
+    lines: [{ despatchLineId: lines[0]!.id, quantity, disposition: "scrap" }],
+  });
 
 suite("jobs the office changes", (it) => {
   it("voids the printed sheet when a line's quantity or date moves its job", function* () {
-    const { line, woNo, job, told } = yield* printed;
-    const preview = yield* rpc.previewOrderLineAmendment({ lineId: line.id, quantity: 700 });
+    const { lineId, woNo, job, told } = yield* printed;
+    const preview = yield* rpc.previewOrderLineAmendment({ lineId, quantity: 700 });
     expect(preview.jobNotes).toContainEqual(expect.stringContaining("reprint it"));
 
-    yield* rpc.amendOrderLine({ lineId: line.id, quantity: 700 });
+    yield* rpc.amendOrderLine({ lineId, quantity: 700 });
     const cut = yield* job;
     expect(cut).toMatchObject({ quantity: 700, jobSheetPrintedAt: null });
     expect(cut.jobSheetVoidNote).toContain("is void: quantity changed from 1,000");
@@ -69,25 +59,25 @@ suite("jobs the office changes", (it) => {
     );
 
     // With no copy out there, nothing is void, and the old note still names the copy that was.
-    yield* rpc.amendOrderLine({ lineId: line.id, dueOn: day("2033-05-09") });
+    yield* rpc.amendOrderLine({ lineId, dueOn: day("2033-05-09") });
     expect((yield* job).jobSheetVoidNote).toBe(cut.jobSheetVoidNote);
     expect((yield* told)[0]).toMatch(/^Due .* → .*\.$/);
 
     yield* rpc.markJobSheetPrinted({ woNo });
-    yield* rpc.amendOrderLine({ lineId: line.id, dueOn: day("2033-05-16") });
+    yield* rpc.amendOrderLine({ lineId, dueOn: day("2033-05-16") });
     expect((yield* job).jobSheetVoidNote).toContain("due date changed from");
 
     // The order moved and the job was left: its sheet is right, and Production hears why.
     yield* rpc.markJobSheetPrinted({ woNo });
-    yield* rpc.amendOrderLine({ lineId: line.id, quantity: 800, adjustJobQuantity: false });
+    yield* rpc.amendOrderLine({ lineId, quantity: 800, adjustJobQuantity: false });
     expect((yield* job).jobSheetPrintedAt).not.toBeNull();
     expect((yield* told)[0]).toBe("The order is now for 800, was 700; the job still makes 700.");
   });
 
   it("warns of steps planned after a date brought forward, and tells Production", function* () {
-    const { line, woNo, told } = yield* printed;
-    yield* sql`UPDATE job_operations SET planned_on = '2033-04-28' WHERE wo_no = ${woNo}`;
-    const sooner = (dueOn: string) => ({ lineId: line.id, dueOn: day(dueOn) });
+    const { lineId, woNo, told } = yield* printed;
+    yield* update("job_operations", { woNo }, { plannedOn: "2033-04-28" });
+    const sooner = (dueOn: string) => ({ lineId, dueOn: day(dueOn) });
 
     const fits = yield* rpc.previewOrderLineAmendment(sooner("2033-04-28"));
     expect(fits.jobPlannedLate).toBeNull();
@@ -99,12 +89,12 @@ suite("jobs the office changes", (it) => {
   });
 
   it("voids it when an instruction printed on it changes, and only then", function* () {
-    const { line, woNo, job, told } = yield* printed;
-    yield* rpc.updateOrderLine({ lineId: line.id, exactQty: false, deliveryRef: "ZZ-1" });
+    const { lineId, woNo, job, told } = yield* printed;
+    yield* rpc.updateOrderLine({ lineId, exactQty: false, deliveryRef: "ZZ-1" });
     expect((yield* job).jobSheetPrintedAt).not.toBeNull();
     expect(yield* told).toEqual([]);
 
-    yield* rpc.updateOrderLine({ lineId: line.id, exactQty: true, vOnFlats: true });
+    yield* rpc.updateOrderLine({ lineId, exactQty: true, vOnFlats: true });
     expect((yield* job).jobSheetVoidNote).toContain("Exact quantity added, V on flats added");
     expect(yield* told).toHaveLength(1);
     expect(yield* rpc.getJobSheet({ woNo })).toMatchObject({
@@ -117,15 +107,15 @@ suite("jobs the office changes", (it) => {
   it("closes the job of a line cut to what has shipped, only when asked", function* () {
     const left = yield* printed;
     yield* left.ship(400);
-    yield* rpc.amendOrderLine({ lineId: left.line.id, quantity: 400, adjustJobQuantity: false });
+    yield* rpc.amendOrderLine({ lineId: left.lineId, quantity: 400, adjustJobQuantity: false });
     expect((yield* left.job).status).toBe("in_progress");
 
-    const { line, job, told, ship } = yield* printed;
+    const { lineId, woNo, job, told, ship } = yield* printed;
     yield* ship(400);
-    yield* rpc.bookToStock({ woNo: line.worksOrderNo!, quantity: 50 });
+    yield* rpc.bookToStock({ woNo, quantity: 50 });
     // Fifty it made did not ship: somebody says where they go.
-    const cut = { lineId: line.id, quantity: 400, closeJob: true };
-    expect((yield* Effect.flip(rpc.amendOrderLine(cut)))._tag).toBe("ValidationFailed");
+    const cut = { lineId, quantity: 400, closeJob: true };
+    yield* rpc.amendOrderLine(cut).pipe(refusedAs("ValidationFailed"));
     expect((yield* job).status).toBe("in_progress");
     const closed = yield* rpc.amendOrderLine({ ...cut, madeStock: "stock" });
     expect(closed.status).toBe("complete");
@@ -134,34 +124,30 @@ suite("jobs the office changes", (it) => {
   });
 
   it("cancels that job when nothing was done on it", function* () {
-    const { line, job } = yield* printed;
+    const { lineId, job } = yield* printed;
     // Shipped from stock, the job untouched.
-    yield* sql`UPDATE sales_order_lines SET despatched_qty = 600 WHERE id = ${line.id}`;
+    yield* update("sales_order_lines", { id: lineId }, { despatchedQty: 600 });
     // More than shipped leaves the line, and so its job, open.
-    yield* rpc.amendOrderLine({ lineId: line.id, quantity: 700, closeJob: true });
+    yield* rpc.amendOrderLine({ lineId, quantity: 700, closeJob: true });
     expect((yield* job).status).toBe("open");
-    yield* rpc.amendOrderLine({ lineId: line.id, quantity: 600, closeJob: true });
+    yield* rpc.amendOrderLine({ lineId, quantity: 600, closeJob: true });
     expect((yield* job).status).toBe("cancelled");
   });
 
   it("raises a job to make scrapped goods again, once, and tells Production", function* () {
-    const { planner, line, order, woNo, ship } = yield* printed;
-    const bol = yield* ship(1000);
-    const back = {
-      despatchNo: bol.despatchNo,
-      reason: "quality",
-      reopenLines: true,
-      lines: [{ despatchLineId: bol.lines[0]!.id, quantity: 150, disposition: "scrap" }],
-    } as const;
-    const ret = yield* rpc.recordCustomerReturn(back);
+    const { planner, lineId, orderNo, woNo, ship } = yield* printed;
+    const ret = yield* scrappedReturn(yield* ship(1000), 150);
     expect(ret.lines[0]).toMatchObject({ toReplace: 150, replacementWoNo: null });
+    const reread = rpc
+      .getCustomerReturn({ returnNo: ret.returnNo })
+      .pipe(Effect.map(({ lines }) => lines[0]!.toReplace));
 
     const dueOn = day("2033-06-01");
     const made = yield* rpc.makeReturnReplacements({ returnNo: ret.returnNo, dueOn });
     const remake = made.lines[0]!.replacementWoNo!;
     expect(made.lines[0]!.toReplace).toBe(0);
     const job = yield* rpc.getWorksOrder({ woNo: remake });
-    expect(job).toMatchObject({ quantity: 150, dueOn, splitFrom: woNo, orderNo: order.orderNo });
+    expect(job).toMatchObject({ quantity: 150, dueOn, splitFrom: woNo, orderNo });
     expect(job.jobNotes).toContain(`return ${ret.returnNo}`);
     const { notifications } = yield* rpc.listNotifications({}).pipe(as(planner));
     expect(notifications.find((n) => n.recordKey === String(remake))).toMatchObject({
@@ -173,46 +159,29 @@ suite("jobs the office changes", (it) => {
       .makeReturnReplacements({ returnNo: ret.returnNo, dueOn })
       .pipe(refusedAs("InvalidState"));
     // The return stands while a job makes its goods, and the job's cancelling offers it again.
-    const cancel = rpc.cancelCustomerReturn({ returnNo: ret.returnNo, reason: "ZZ wrong" });
-    expect(yield* Effect.flip(cancel)).toMatchObject({
-      _tag: "InvalidState",
-      message: expect.stringContaining(`Job ${remake}`),
-    });
+    yield* rpc
+      .cancelCustomerReturn({ returnNo: ret.returnNo, reason: "ZZ wrong" })
+      .pipe(refusedAs("InvalidState", `Job ${remake}`));
     yield* rpc.cancelWorksOrder({ woNo: remake });
-    expect((yield* rpc.getCustomerReturn({ returnNo: ret.returnNo })).lines[0]!.toReplace).toBe(
-      150,
-    );
+    expect(yield* reread).toBe(150);
     // Cut the line and there is nothing left to make.
-    yield* rpc.amendOrderLine({ lineId: line.id, quantity: 850, adjustJobQuantity: false });
-    expect((yield* rpc.getCustomerReturn({ returnNo: ret.returnNo })).lines[0]!.toReplace).toBe(0);
+    yield* rpc.amendOrderLine({ lineId, quantity: 850, adjustJobQuantity: false });
+    expect(yield* reread).toBe(0);
   });
 
   it("ships what the new job makes on the order line it came back from", function* () {
-    const { customerCode, line, order, ship } = yield* printed;
-    const bol = yield* ship(1000);
-    const ret = yield* rpc.recordCustomerReturn({
-      despatchNo: bol.despatchNo,
-      reason: "damaged",
-      reopenLines: true,
-      lines: [{ despatchLineId: bol.lines[0]!.id, quantity: 200, disposition: "scrap" }],
-    });
-    const made = yield* rpc.makeReturnReplacements({
-      returnNo: ret.returnNo,
-      dueOn: day("2033-06-01"),
-    });
+    const { customerCode, lineId, orderNo, ship } = yield* printed;
+    const { returnNo } = yield* scrappedReturn(yield* ship(1000), 200);
+    const made = yield* rpc.makeReturnReplacements({ returnNo, dueOn: day("2033-06-01") });
     yield* rpc.bookToStock({ woNo: made.lines[0]!.replacementWoNo!, quantity: 200 });
-    yield* rpc.createDespatch({
-      customerCode,
-      lines: [{ salesOrderLineId: line.id, quantity: 200 }],
-    });
-    expect((yield* rpc.getSalesOrder({ orderNo: order.orderNo })).status).toBe("complete");
+    yield* shipLines(customerCode, [[lineId, 200]]);
+    expect((yield* rpc.getSalesOrder({ orderNo })).status).toBe("complete");
   });
 });
 
 suite("an order's date and acknowledgement", (it) => {
   it("corrects the date until goods ship, re-pricing only when asked", function* () {
-    const { customerCode, line, order, ship } = yield* printed;
-    const { orderNo } = order;
+    const { customerCode, lineId, orderNo, ship } = yield* printed;
     const draft = yield* rpc.savePriceIncrease({
       kind: "customer",
       name: "ZZ increase 10%",
@@ -241,7 +210,7 @@ suite("an order's date and acknowledgement", (it) => {
 
     // A price agreed for the order stays.
     yield* rpc.amendOrderLine({
-      lineId: line.id,
+      lineId,
       priceOption: "set",
       price: 1.42,
       note: "ZZ agreed",
@@ -254,8 +223,9 @@ suite("an order's date and acknowledgement", (it) => {
     expect(agreed.lines[0]!.price).toBe(1.42);
 
     yield* ship(100);
-    const late = rpc.updateSalesOrder({ orderNo, orderDate: day("2032-12-21") });
-    expect((yield* Effect.flip(late))._tag).toBe("InvalidState");
+    yield* rpc
+      .updateSalesOrder({ orderNo, orderDate: day("2032-12-21") })
+      .pipe(refusedAs("InvalidState"));
     // The rest of the order can still change, the same date sent with it.
     yield* rpc.updateSalesOrder({
       orderNo,
@@ -265,15 +235,9 @@ suite("an order's date and acknowledgement", (it) => {
   });
 
   it("lists a cancelled order's lines, owing nothing, and only live lines before that", function* () {
-    const { order, line } = yield* printed;
-    const { orderNo } = order;
-    yield* rpc.addOrderLine({
-      orderNo,
-      partId: line.partId,
-      quantity: 500,
-      dueOn: day("2033-05-03"),
-    });
-    yield* rpc.updateOrderLine({ lineId: line.id, exactQty: true });
+    const { orderNo, lineId, partId } = yield* printed;
+    yield* rpc.addOrderLine({ orderNo, partId, quantity: 500, dueOn: day("2033-05-03") });
+    yield* rpc.updateOrderLine({ lineId, exactQty: true });
     const lineNos = rpc
       .getOrderAcknowledgement({ orderNo })
       .pipe(Effect.map((ack) => ack.lines.map((l) => [l.lineNo, l.exactQty])));
@@ -281,7 +245,7 @@ suite("an order's date and acknowledgement", (it) => {
       [1, true],
       [2, false],
     ]);
-    yield* rpc.cancelOrderLine({ lineId: line.id });
+    yield* rpc.cancelOrderLine({ lineId });
     expect(yield* lineNos).toEqual([[2, false]]);
     yield* rpc.cancelSalesOrder({ orderNo });
     expect(yield* lineNos).toEqual([

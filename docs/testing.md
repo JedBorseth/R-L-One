@@ -37,6 +37,11 @@ suite("complaints", (it) => {
 - `rpc` calls any RPC as `testUser`; `.pipe(as(someone))` and `.pipe(asRoles(["sales"]))` as somebody
   else. `refusedAs` expects a refusal with this tag, saying this. `sql` reads and sets up the database, and a
   statement that fails fails the test.
+- `fixtures` makes one record (a customer, a spec, a machine), and `insert` and `update` any row, its
+  columns named as the contract names them. What takes several is in `records.ts`: `newItem`,
+  `salesOrder` (by SQL) or `newOrder` (as staff enter it), `readyToShip`, `shipLines`, `purchaseOrder`,
+  `newStockJob`, `boardPallet`. Each makes new records, so no two tests share one. Give a builder what
+  the test checks, rather than check its default.
 
 A browser test (`apps/e2e/tests/fixtures.ts`) starts signed in as staff, and asks for `rpc` to set up
 through the server: `await rpc.createCustomer({ … })` knows the payload and the answer. `rpcOf(request)`

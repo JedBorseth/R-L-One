@@ -1,9 +1,12 @@
 import { expect } from "@effect/vitest";
-import { businessDate, type IsoDate } from "@rl-one/domain";
+import { businessDate } from "@rl-one/domain";
 import * as Effect from "effect/Effect";
-import * as SqlClient from "effect/sql/SqlClient";
 import { addDays } from "../src/production/Calendar.ts";
-import { asRoles, firstId, fixtures, refusedAs, rpc, sql, suite } from "./support.ts";
+import { boardIntoStock, boardPallet, jobWithoutSteps, newItem, salesOrder } from "./records.ts";
+import { asRoles, type Columns, fixtures, refusedAs, rpc, sql, suite, update } from "./support.ts";
+
+const today = businessDate();
+const dueTo = addDays(today, 30);
 
 /**
  * An open job for 1000, due in two weeks on an order line with a PO, for a spec 2 up with the
@@ -14,63 +17,29 @@ import { asRoles, firstId, fixtures, refusedAs, rpc, sql, suite } from "./suppor
 const boardJob = (options: {
   readonly stockSheet: boolean;
   readonly machines: number;
-  readonly spec?: Record<string, unknown>;
+  readonly spec?: Columns;
 }) =>
   Effect.gen(function* () {
-    const sql = yield* SqlClient.SqlClient;
-    const customerCode = yield* fixtures.customer();
-    const { specVersionId } = yield* fixtures.spec(customerCode);
     const board = yield* fixtures.boardPart();
     const supplierCode = yield* fixtures.supplier();
-    yield* sql`
-      UPDATE spec_versions SET customer_ref = 'ZZ-REF-1', number_out_deckle = 2, pallet_qty = 400,
-                               printed = true, closure = 'glue'
-      WHERE id = ${specVersionId}
-    `.pipe(Effect.orDie);
-    if (options.stockSheet) {
-      yield* sql`
-        UPDATE spec_versions SET stock_board_part_id = ${board.partId} WHERE id = ${specVersionId}
-      `.pipe(Effect.orDie);
-    } else {
-      const supplierMaterialId = yield* firstId(sql`
-        INSERT INTO supplier_materials (material_id, supplier_code)
-        VALUES (${board.materialId}, ${supplierCode}) RETURNING id
-      `);
-      yield* sql`
-        UPDATE spec_versions SET supplier_material_id = ${supplierMaterialId}
-        WHERE id = ${specVersionId}
-      `.pipe(Effect.orDie);
-    }
-    if (options.spec) {
-      yield* sql`
-        UPDATE spec_versions SET ${sql.update(options.spec)} WHERE id = ${specVersionId}
-      `.pipe(Effect.orDie);
-    }
-    const partId = yield* fixtures.finishedPart(specVersionId, customerCode);
-    const orderNo = yield* firstId(sql`
-      INSERT INTO sales_orders (order_no, customer_code, customer_po)
-      VALUES (next_number('sales_order'), ${customerCode}, 'ZZ-PO-7') RETURNING order_no AS id
-    `);
-    const lineId = yield* firstId(sql`
-      INSERT INTO sales_order_lines (order_no, line_no, part_id, order_type, quantity, price, due_on)
-      VALUES (${orderNo}, 1, ${partId}, 'sales_and_works', 1000, 2, current_date + 14)
-      RETURNING id
-    `);
-    const woNo = yield* firstId(sql`
-      INSERT INTO works_orders (wo_no, part_id, quantity, due_on, sales_order_line_id)
-      VALUES (next_number('sales_order'), ${partId}, 1000, current_date + 14, ${lineId})
-      RETURNING wo_no AS id
-    `);
-    const machines: Array<string> = [];
-    for (let i = 0; i < options.machines; i++) {
-      const machine = yield* fixtures.machine();
-      machines.push(machine);
-      yield* sql`
-        INSERT INTO job_operations (wo_no, seq, machine_code, planned_qty, planned_on)
-        VALUES (${woNo}, ${10 * (i + 1)}, ${machine}, 1000,
-                ${i === 0 ? sql`current_date` : sql`NULL`})
-      `.pipe(Effect.orDie);
-    }
+    const { partId, customerCode } = yield* newItem({
+      version: {
+        customerRef: "ZZ-REF-1",
+        numberOutDeckle: 2,
+        palletQty: 400,
+        printed: true,
+        closure: "glue",
+        ...(options.stockSheet
+          ? { stockBoardPartId: board.partId }
+          : { supplierMaterialId: yield* fixtures.supplies(supplierCode, board.materialId) }),
+        ...options.spec,
+      },
+    });
+    const machines = yield* Effect.replicateEffect(fixtures.machine(), options.machines);
+    const line = { partId, quantity: 1000, dueOn: addDays(today, 14), job: machines };
+    const { orderNo, woNo } = yield* salesOrder(customerCode, [line], { customerPo: "ZZ-PO-7" });
+    const first = { woNo, machineCode: machines[0] };
+    yield* update("job_operations", first, { plannedOn: today });
     return {
       woNo,
       orderNo,
@@ -82,36 +51,21 @@ const boardJob = (options: {
     };
   });
 
-const today = businessDate();
+type Plan = Partial<Parameters<typeof rpc.productionPlan>[0]>;
 
-/** The job's board on the plan. */
-const planBoard = (job: { readonly woNo: number; readonly customerCode: string }) =>
-  Effect.gen(function* () {
-    const [row] = yield* rpc.productionPlan({
-      dueTo: addDays(today, 30) as IsoDate,
-      customerCode: job.customerCode,
-    });
-    return row!.board;
-  });
-
-/** Board on hand, held for `woNo` when given. */
-const receiveBoard = (partId: number, quantity: number, woNo: number | null = null) =>
-  Effect.gen(function* () {
-    yield* sql`
-      INSERT INTO pallets (part_id, quantity, works_order_no) VALUES (${partId}, ${quantity}, ${woNo})
-    `;
-  }).pipe(Effect.orDie);
+/** The one job of this customer on the plan for the next 30 days. */
+const planOf = (job: { readonly customerCode: string }, more: Plan = {}) =>
+  Effect.map(
+    rpc.productionPlan({ dueTo, customerCode: job.customerCode, ...more }),
+    ([row]) => row!,
+  );
 
 suite("production plan", (it) => {
   it("narrows the plan to one customer or one sales order", function* () {
     const a = yield* boardJob({ stockSheet: true, machines: 1 });
     const b = yield* boardJob({ stockSheet: true, machines: 1 });
-    const dueTo = addDays(today, 30) as IsoDate;
-    const jobs = (filters: { customerCode?: string; orderNo?: number; dueTo?: IsoDate }) =>
-      rpc.productionPlan({ dueTo, ...filters }).pipe(
-        Effect.map((rows) => rows.map((r) => r.woNo)),
-        Effect.orDie,
-      );
+    const jobs = (filters: Plan) =>
+      Effect.map(rpc.productionPlan({ dueTo, ...filters }), (rows) => rows.map((r) => r.woNo));
 
     expect(yield* jobs({ customerCode: a.customerCode })).toEqual([a.woNo]);
     expect(yield* jobs({ orderNo: a.orderNo })).toEqual([a.woNo]);
@@ -121,11 +75,10 @@ suite("production plan", (it) => {
     expect(yield* jobs({ orderNo: a.orderNo, dueTo: today })).toEqual([]);
 
     // A kit's component job has no order line of its own: it is found under the kit's order.
-    const componentWoNo = yield* firstId(sql`
-      INSERT INTO works_orders (wo_no, part_id, quantity, due_on, kit_wo_no)
-      VALUES (next_number('sales_order'), ${a.partId}, 100, current_date + 14, ${a.woNo})
-      RETURNING wo_no AS id
-    `);
+    const componentWoNo = yield* jobWithoutSteps(a.partId, {
+      dueOn: addDays(today, 14),
+      kitWoNo: a.woNo,
+    });
     expect(yield* jobs({ orderNo: a.orderNo })).toEqual(
       [a.woNo, componentWoNo].sort((x, y) => x - y),
     );
@@ -134,23 +87,11 @@ suite("production plan", (it) => {
   it("shows each job's board, route, order line and the board in stock", function* () {
     const stockJob = yield* boardJob({ stockSheet: true, machines: 2 });
     const millJob = yield* boardJob({ stockSheet: false, machines: 1 });
-    const rowsFor = (
-      customerCode: string,
-      board: "all" | "in_stock" | "short" = "all",
-    ): Effect.Effect<ReadonlyArray<{ woNo: number }>> =>
-      rpc
-        .productionPlan({
-          dueTo: addDays(today, 30) as IsoDate,
-          customerCode,
-          board,
-        })
-        .pipe(Effect.orDie);
+    const { customerCode, boardPartId } = stockJob;
+    const rowsWith = (board: "in_stock" | "short") =>
+      rpc.productionPlan({ dueTo, customerCode, board });
 
-    const [row] = yield* rpc.productionPlan({
-      dueFrom: today,
-      dueTo: addDays(today, 30) as IsoDate,
-      customerCode: stockJob.customerCode,
-    });
+    const row = yield* planOf(stockJob, { dueFrom: today });
     expect(row).toMatchObject({
       woNo: stockJob.woNo,
       customerPo: "ZZ-PO-7",
@@ -162,37 +103,30 @@ suite("production plan", (it) => {
       closure: "glue",
       pallets: 3,
       jobSheetPrinted: false,
+      // 1000 at 2 up: 500 sheets, none in stock yet.
+      board: {
+        state: "from_stock",
+        source: "stock",
+        sheetsRequired: 500,
+        stockQty: 0,
+        locations: [],
+        inStock: false,
+        partNo: expect.stringMatching(/^ZZ/),
+      },
     });
-    // 1000 at 2 up: 500 sheets, none in stock yet.
-    expect(row?.board).toMatchObject({
-      state: "from_stock",
-      source: "stock",
-      sheetsRequired: 500,
-      stockQty: 0,
-      locations: [],
-      inStock: false,
-    });
-    expect(row?.board?.partNo).toMatch(/^ZZ/);
-    expect((yield* rowsFor(stockJob.customerCode, "short")).map((r) => r.woNo)).toEqual([
-      stockJob.woNo,
-    ]);
-    expect(yield* rowsFor(stockJob.customerCode, "in_stock")).toEqual([]);
+    expect(yield* rowsWith("short")).toMatchObject([{ woNo: stockJob.woNo }]);
+    expect(yield* rowsWith("in_stock")).toEqual([]);
 
     // Free stock of the sheet, enough for the job: in stock, and where it is.
-    yield* sql`
-      INSERT INTO pallets (part_id, quantity) VALUES (${stockJob.boardPartId}, 300),
-                                                    (${stockJob.boardPartId}, 250)
-    `;
-    const [inStock] = yield* rowsFor(stockJob.customerCode, "in_stock").pipe(
-      Effect.map((rows) => rows as ReadonlyArray<{ woNo: number; board: unknown }>),
-    );
-    expect(inStock).toMatchObject({
+    yield* boardIntoStock(boardPartId, 300);
+    yield* boardIntoStock(boardPartId, 250);
+    expect((yield* rowsWith("in_stock"))[0]).toMatchObject({
       woNo: stockJob.woNo,
       board: { stockQty: 550, locations: ["WHSE"], inStock: true },
     });
 
     // Mill board on order: the PO, its supplier and when it is due; short until it is in.
-    const dueOn = addDays(today, 5) as IsoDate;
+    const dueOn = addDays(today, 5);
     const po = yield* rpc.createPurchaseOrder({
       type: "board",
       supplierCode: millJob.supplierCode,
@@ -207,11 +141,8 @@ suite("production plan", (it) => {
         },
       ],
     });
-    const [mill] = yield* rpc.productionPlan({
-      dueTo: addDays(today, 30) as IsoDate,
-      customerCode: millJob.customerCode,
-    });
-    expect(mill?.board).toMatchObject({
+    const mill = yield* planOf(millJob);
+    expect(mill.board).toMatchObject({
       state: "ordered",
       source: "mill",
       poNo: po.poNo,
@@ -222,41 +153,27 @@ suite("production plan", (it) => {
     });
 
     // A step with no run speed is planned at no run hours: the plan names its machine.
-    expect(mill?.noSpeedMachines).toEqual([mill?.route]);
-    yield* sql`UPDATE job_operations SET run_speed = 1000 WHERE wo_no = ${millJob.woNo}`;
-    const [timed] = yield* rpc.productionPlan({
-      dueTo: addDays(today, 30) as IsoDate,
-      customerCode: millJob.customerCode,
-    });
-    expect(timed?.noSpeedMachines).toEqual([]);
+    expect(mill.noSpeedMachines).toEqual([mill.route]);
+    yield* update("job_operations", { woNo: millJob.woNo }, { runSpeed: 1000 });
+    expect((yield* planOf(millJob)).noSpeedMachines).toEqual([]);
 
     // Shop floor staff read it too; a range the wrong way round is refused.
     const floor = yield* rpc
-      .productionPlan({
-        dueTo: addDays(today, 30) as IsoDate,
-        customerCode: millJob.customerCode,
-      })
+      .productionPlan({ dueTo, customerCode: millJob.customerCode })
       .pipe(asRoles(["shopfloor"]));
     expect(floor).toHaveLength(1);
     yield* rpc
-      .productionPlan({ dueFrom: addDays(today, 2) as IsoDate, dueTo: today })
+      .productionPlan({ dueFrom: addDays(today, 2), dueTo: today })
       .pipe(refusedAs("ValidationFailed"));
   });
 
   it("puts the board on the machine schedule, the tablet and the job list", function* () {
     const job = yield* boardJob({ stockSheet: true, machines: 2 });
-    yield* sql`
-      INSERT INTO pallets (part_id, quantity) VALUES (${job.boardPartId}, 800)
-    `;
-    const machine = job.machines[0]!;
+    yield* boardIntoStock(job.boardPartId, 800);
+    const machineCode = job.machines[0]!;
 
-    const schedule = yield* rpc.machineSchedule({
-      machineCode: machine,
-      from: today,
-      to: today,
-    });
-    const [op] = schedule.operations;
-    expect(op).toMatchObject({
+    const schedule = yield* rpc.machineSchedule({ machineCode, from: today, to: today });
+    expect(schedule.operations[0]).toMatchObject({
       woNo: job.woNo,
       customerPo: "ZZ-PO-7",
       customerRef: "ZZ-REF-1",
@@ -264,7 +181,7 @@ suite("production plan", (it) => {
       board: { source: "stock", stockQty: 800, locations: ["WHSE"], inStock: true },
     });
 
-    const tablet = yield* rpc.floorMachine({ machineCode: machine });
+    const tablet = yield* rpc.floorMachine({ machineCode });
     const listed = tablet.jobs.find((j) => j.woNo === job.woNo);
     expect(listed?.board).toMatchObject({ stockQty: 800, locations: ["WHSE"], inStock: true });
 
@@ -277,32 +194,31 @@ suite("production plan", (it) => {
     const job = yield* boardJob({
       stockSheet: false,
       machines: 1,
-      spec: { order_across: 2, sheet_deckle_16ths: 320, sheet_chop_16ths: 640 },
+      spec: { orderAcross: 2, sheetDeckle16ths: 320, sheetChop16ths: 640 },
     });
-    yield* receiveBoard(job.boardPartId, 249, job.woNo);
-    expect((yield* planBoard(job))?.inStock).toBe(false);
-    yield* receiveBoard(job.boardPartId, 1, job.woNo);
-    const enough = {
+    const held = { worksOrderNo: job.woNo };
+    yield* boardIntoStock(job.boardPartId, 249, held);
+    expect((yield* planOf(job)).board?.inStock).toBe(false);
+    yield* boardIntoStock(job.boardPartId, 1, held);
+    expect((yield* planOf(job)).board).toMatchObject({
       sheetsRequired: 250,
       sheetWidth16ths: 640,
       sheetLength16ths: 640,
       heldQty: 250,
       inStock: true,
-    };
-    expect(yield* planBoard(job)).toMatchObject(enough);
+    });
   });
 
   it("still needs the lid's board when stock sheets are chosen for the tray", function* () {
     const job = yield* boardJob({
       stockSheet: false,
       machines: 1,
-      spec: { blank2_width_16ths: 200, blank2_length_16ths: 300 },
+      spec: { blank2Width16ths: 200, blank2Length16ths: 300 },
     });
-    const chosen = yield* fixtures.boardPart();
-    yield* receiveBoard(chosen.partId, 500);
+    const chosen = yield* boardPallet(500);
     yield* rpc.useStockBoardForJob({ woNo: job.woNo, stockPartId: chosen.partId, sheets: 500 });
     // 500 for the trays and 1,000 for the lids, of which none has come.
-    expect(yield* planBoard(job)).toMatchObject({ sheetsRequired: 1500, inStock: false });
+    expect((yield* planOf(job)).board).toMatchObject({ sheetsRequired: 1500, inStock: false });
   });
 
   it("does not take a laminated job's inner sleeves for its board", function* () {
@@ -311,8 +227,8 @@ suite("production plan", (it) => {
       stockSheet: false,
       machines: 1,
       spec: {
-        inner_sleeve: true,
-        inner_supplier_material_id: yield* fixtures.supplies(
+        innerSleeve: true,
+        innerSupplierMaterialId: yield* fixtures.supplies(
           yield* fixtures.supplier(),
           inner.materialId,
         ),
@@ -320,17 +236,18 @@ suite("production plan", (it) => {
     });
     const states = Effect.gen(function* () {
       const [status] = yield* rpc.jobBoardStatus({ asOf: today, woNo: job.woNo });
-      const board = yield* planBoard(job);
+      const { board } = yield* planOf(job);
       return [status?.state, board?.state, board?.inStock];
     });
-    yield* receiveBoard(inner.partId, 1000, job.woNo);
+    const held = { worksOrderNo: job.woNo };
+    yield* boardIntoStock(inner.partId, 1000, held);
     expect(yield* states).toEqual(["to_order", "to_order", false]);
     yield* sql`
       INSERT INTO material_issues (wo_no, pallet_id, part_id, quantity)
       SELECT works_order_no, id, part_id, quantity FROM pallets WHERE part_id = ${inner.partId}
     `;
     expect(yield* states).toEqual(["to_order", "to_order", false]);
-    yield* receiveBoard(job.boardPartId, 500, job.woNo);
+    yield* boardIntoStock(job.boardPartId, 500, held);
     expect(yield* states).toEqual(["received", "received", true]);
   });
 
@@ -339,10 +256,7 @@ suite("production plan", (it) => {
     const [first, second] = job.machines as [string, string];
     const planned = (currentMachineCode: string) =>
       rpc
-        .productionPlan({
-          dueTo: addDays(today, 30) as IsoDate,
-          currentMachineCode,
-        })
+        .productionPlan({ dueTo, currentMachineCode })
         .pipe(Effect.map((rows) => rows.map((r) => [r.woNo, r.nextMachineCode])));
     const listed = (currentMachineCode: string) =>
       rpc
@@ -356,17 +270,15 @@ suite("production plan", (it) => {
     expect(yield* listed(second)).toEqual([]);
 
     // The first step done: the job moves on to the second machine.
-    yield* sql`
-      UPDATE job_operations SET completed_at = now() WHERE wo_no = ${job.woNo} AND seq = 10
-    `;
+    const completed = { completedAt: new Date() };
+    const firstStep = { woNo: job.woNo, machineCode: first };
+    yield* update("job_operations", firstStep, completed);
     expect(yield* planned(second)).toEqual([[job.woNo, second]]);
     expect(yield* listed(second)).toEqual([[job.woNo, second]]);
     expect(yield* listed(first)).toEqual([]);
 
     // Every step done: no current machine.
-    yield* sql`
-      UPDATE job_operations SET completed_at = now() WHERE wo_no = ${job.woNo}
-    `;
+    yield* update("job_operations", { woNo: job.woNo }, completed);
     const [done] = yield* rpc.listWorksOrders({ customerCode: job.customerCode });
     expect(done?.nextMachineCode).toBeNull();
     expect(yield* listed(second)).toEqual([]);

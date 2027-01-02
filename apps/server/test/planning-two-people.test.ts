@@ -1,7 +1,19 @@
 import { expect } from "@effect/vitest";
-import { type IsoDate, staffUserWithRoles } from "@rl-one/domain";
+import type { IsoDate } from "@rl-one/domain";
 import * as Effect from "effect/Effect";
-import { as, day, fixtures, refusedAs, rpc, sql, suite, zz } from "./support.ts";
+import { newOperator, newOrder, planStep, purchaseOrder } from "./records.ts";
+import {
+  as,
+  day,
+  fixtures,
+  insert,
+  refusedAs,
+  rpc,
+  staffNamed,
+  suite,
+  update,
+  zz,
+} from "./support.ts";
 
 /**
  * Planning while other people work: nobody's change is written over unseen, a bulk move goes
@@ -15,49 +27,20 @@ const TUE = day("2034-06-06");
 const WED = day("2034-06-07");
 const THU = day("2034-06-08");
 
-const planner = Effect.gen(function* () {
-  const id = `zz-${zz("U").toLowerCase()}`;
-  const user = { id, email: `${id}@rlpackaging.ca`, name: "ZZ Planner" };
-  yield* sql`INSERT INTO auth_user (id, name, email, email_verified)
-             VALUES (${id}, ${user.name}, ${user.email}, true)`;
-  yield* sql`INSERT INTO staff_roles (user_id, role) VALUES (${id}, 'production')`;
-  return staffUserWithRoles(user, ["production"]);
-}).pipe(Effect.orDie);
-
 /** Two machines for the same work, with their own setup and speed. */
 const twins = Effect.gen(function* () {
   const operation = yield* fixtures.referenceCode("operation_code", "ZZTW");
-  const a = yield* fixtures.machine();
-  const b = yield* fixtures.machine();
-  yield* sql`UPDATE machines SET operation_code = ${operation}, setup_minutes = 30,
-               run_speed = 1000, operators = 2 WHERE code = ${a}`;
-  yield* sql`UPDATE machines SET operation_code = ${operation}, setup_minutes = 45,
-               run_speed = 500, operators = 1 WHERE code = ${b}`;
-  return { a, b };
+  const machine = (setupMinutes: number, runSpeed: number, operators: number) =>
+    fixtures.machineWith({ operationCode: operation, setupMinutes, runSpeed, operators });
+  return { a: yield* machine(30, 1000, 2), b: yield* machine(45, 500, 1) };
 });
 
 /** An order for 1,000 with a job over `machines`, due 2034-06-16. */
 const orderJob = (machines: ReadonlyArray<string>) =>
   Effect.gen(function* () {
-    const customerCode = yield* fixtures.customer();
-    const { specNo } = yield* fixtures.spec(customerCode, { machines });
-    const { line } = yield* rpc.createOrderFromSpec({
-      specNo,
-      quantity: 1000,
-      price: 2,
-      dueOn: day("2034-06-16"),
-    });
-    const woNo = line.worksOrderNo!;
+    const { lineId, woNo } = yield* newOrder({ dueOn: day("2034-06-16") }, { machines });
     const steps = rpc.getWorksOrder({ woNo }).pipe(Effect.map((job) => job.operations));
-    return { lineId: line.id, woNo, steps, ops: yield* steps };
-  });
-
-const plan = (steps: ReadonlyArray<readonly [number, IsoDate]>) =>
-  Effect.gen(function* () {
-    for (const [id, on] of steps) {
-      yield* sql`UPDATE job_operations SET planned_on = ${on}::date, sequence_on_day = NULL
-                 WHERE id = ${id}`;
-    }
+    return { lineId, woNo, steps, ops: yield* steps };
   });
 
 suite("planning with other people", (it) => {
@@ -68,10 +51,9 @@ suite("planning with other people", (it) => {
     const opened = { machineCode: a, setupMinutes: 30 };
     // Someone else moves the step while the form is open.
     yield* rpc.updateJobOperation({ operationId: step!.id, machineCode: b });
-    const refused = yield* rpc
+    yield* rpc
       .updateJobOperation({ operationId: step!.id, setupMinutes: 47, opened })
-      .pipe(refusedAs("InvalidState"));
-    expect(refused).toHaveProperty("message", expect.stringContaining("changed the machine"));
+      .pipe(refusedAs("InvalidState", "changed the machine"));
     expect((yield* steps)[0]).toMatchObject({ machineCode: b, setupMinutes: 45 });
 
     // Meant for the machine it is on now, it saves.
@@ -83,26 +65,19 @@ suite("planning with other people", (it) => {
     expect((yield* steps)[0]!.setupMinutes).toBe(47);
 
     yield* rpc.updateWorksOrder({ woNo, jobNotes: "ZZ theirs" });
-    const notes = yield* rpc
+    yield* rpc
       .updateWorksOrder({ woNo, jobNotes: "ZZ mine", opened: { jobNotes: "" } })
-      .pipe(Effect.flip);
-    expect(notes).toHaveProperty("message", expect.stringContaining("changed the job notes"));
-    const held = yield* rpc
-      .holdWorksOrder({ woNo, reason: "ZZ waiting for ink", opened: { reason: null } })
-      .pipe(
-        Effect.andThen(
-          rpc.holdWorksOrder({ woNo, reason: "ZZ no pallets", opened: { reason: null } }),
-        ),
-        Effect.flip,
-      );
-    expect(held).toHaveProperty("message", expect.stringContaining("changed the reason"));
+      .pipe(refusedAs("InvalidState", "changed the job notes"));
+    const hold = (reason: string) => rpc.holdWorksOrder({ woNo, reason, opened: { reason: null } });
+    yield* hold("ZZ waiting for ink");
+    yield* hold("ZZ no pallets").pipe(refusedAs("InvalidState", "changed the reason"));
   });
 
   it("refuses a day picked for a step someone else has moved", function* () {
     const { a } = yield* twins;
     const { ops, steps, woNo } = yield* orderJob([a]);
     const id = ops[0]!.id;
-    yield* plan([[id, TUE]]);
+    yield* planStep(id, TUE);
     const was = { plannedOn: MON, machineCode: a };
     const now = `job ${woNo} is now on ${a}, 06/06/34`;
     for (const change of [
@@ -111,8 +86,7 @@ suite("planning with other people", (it) => {
       rpc.unplanOperation({ operationId: id, was }),
       rpc.replanWorksOrder({ woNo, startOn: THU, was: [{ operationId: id, ...was }] }),
     ]) {
-      const refused = yield* Effect.flip(change);
-      expect(refused).toHaveProperty("message", expect.stringContaining(now));
+      yield* change.pipe(refusedAs("InvalidState", now));
     }
     expect((yield* steps)[0]!.plannedOn).toBe(TUE);
     yield* rpc.moveOperation({
@@ -122,12 +96,10 @@ suite("planning with other people", (it) => {
     });
     expect((yield* steps)[0]!.plannedOn).toBe(THU);
 
-    const one = yield* fixtures.referenceCode("operator", zz("P"));
-    const two = yield* fixtures.referenceCode("operator", zz("P"));
     const crew = (code: string) =>
       rpc.setMachineCrew({ weekOf: MON, machineCode: a, operatorCodes: [code], was: [] });
-    yield* crew(one);
-    yield* crew(two).pipe(refusedAs("InvalidState"));
+    yield* crew(yield* newOperator);
+    yield* crew(yield* newOperator).pipe(refusedAs("InvalidState"));
   });
 
   it("puts a bulk move back exactly: days, order, machine and its standards", function* () {
@@ -135,16 +107,12 @@ suite("planning with other people", (it) => {
     const next = yield* fixtures.machine();
     const first = yield* orderJob([a, next]);
     const second = yield* orderJob([a]);
-    yield* plan([
-      [first.ops[0]!.id, MON],
-      [first.ops[1]!.id, TUE],
-      [second.ops[0]!.id, MON],
-    ]);
+    yield* planStep(first.ops[0]!.id, MON, 2);
+    yield* planStep(first.ops[1]!.id, TUE);
+    yield* planStep(second.ops[0]!.id, MON, 1);
     // Set by hand on this job, so not the machine's own.
     yield* rpc.updateJobOperation({ operationId: first.ops[0]!.id, setupMinutes: 12 });
-    yield* sql`UPDATE job_operations SET sequence_on_day = 2, date_locked = true
-                 WHERE id = ${first.ops[0]!.id}`;
-    yield* sql`UPDATE job_operations SET sequence_on_day = 1 WHERE id = ${second.ops[0]!.id}`;
+    yield* update("job_operations", { id: first.ops[0]!.id }, { dateLocked: true });
     const kept = Effect.all([first.steps, second.steps]);
     const before = yield* kept;
 
@@ -167,7 +135,7 @@ suite("planning with other people", (it) => {
     const again = yield* rpc.applyPlanMoves({
       moves: [{ operationId: second.ops[0]!.id, plannedOn: TUE }],
     });
-    yield* plan([[second.ops[0]!.id, THU]]);
+    yield* planStep(second.ops[0]!.id, THU);
     yield* rpc
       .undoPlanMoves({ steps: [again.undo[0]!, ...again.undo.slice(1)] })
       .pipe(refusedAs("InvalidState"));
@@ -178,35 +146,30 @@ suite("planning with other people", (it) => {
     const { a } = yield* twins;
     const shipped = yield* orderJob([a]);
     const open = yield* orderJob([a]);
-    yield* plan([
-      [shipped.ops[0]!.id, day("2025-01-06")],
-      [open.ops[0]!.id, day("2025-01-06")],
-    ]);
+    const longAgo = day("2025-01-06");
+    yield* planStep(shipped.ops[0]!.id, longAgo);
+    yield* planStep(open.ops[0]!.id, longAgo);
     const seen = Effect.gen(function* () {
       const mine = (rows: ReadonlyArray<{ readonly woNo: number }>) =>
         rows.filter((r) => r.woNo === shipped.woNo || r.woNo === open.woNo).map((r) => r.woNo);
-      const schedule = yield* rpc.machineSchedule({
-        machineCode: a,
-        from: day("2025-01-06"),
-        to: day("2025-01-06"),
-      });
+      const schedule = yield* rpc.machineSchedule({ machineCode: a, from: longAgo, to: longAgo });
       return [mine(schedule.operations), mine(yield* rpc.planArrears({ before: MON }))];
     });
     const both = [shipped.woNo, open.woNo];
     expect(yield* seen).toEqual([both, both]);
-    yield* sql`UPDATE sales_order_lines SET despatched_qty = quantity WHERE id = ${shipped.lineId}`;
+    yield* update("sales_order_lines", { id: shipped.lineId }, { despatchedQty: 1000 });
     expect(yield* seen).toEqual([[open.woNo], [open.woNo]]);
     const list = yield* rpc.listWorksOrders({ shippedInFull: true });
     expect(list.map((w) => w.woNo)).toContain(shipped.woNo);
     expect(list.map((w) => w.woNo)).not.toContain(open.woNo);
 
     // One making goods again shipped the first time round: it stays.
-    const customerCode = yield* fixtures.customer();
-    const [complaint] = yield* sql<{ id: number }>`
-        INSERT INTO complaints (customer_code, reason_code, raised_on)
-        VALUES (${customerCode}, 'LATE', '2034-06-01') RETURNING id`;
-    yield* sql`INSERT INTO complaint_links (complaint_id, wo_no)
-                 VALUES (${complaint!.id}, ${shipped.woNo})`;
+    const complaintId = yield* insert("complaints", {
+      customerCode: yield* fixtures.customer(),
+      reasonCode: "LATE",
+      raisedOn: "2034-06-01",
+    });
+    yield* insert("complaint_links", { complaintId, woNo: shipped.woNo });
     expect(yield* seen).toEqual([both, both]);
   });
 
@@ -214,13 +177,16 @@ suite("planning with other people", (it) => {
     const { a } = yield* twins;
     const { ops } = yield* orderJob([a]);
     const id = ops[0]!.id;
-    yield* plan([[id, MON]]);
-    const operatorCode = yield* fixtures.referenceCode("operator", zz("P"));
-    yield* sql`
-        INSERT INTO production_bookings (job_operation_id, good_qty, setup_hours, run_hours,
-                                         operator_code, booked_at)
-        VALUES (${id}, 1000, 0.5, 1.5, ${operatorCode}, '2034-06-06 18:00Z')`;
-    yield* sql`UPDATE job_operations SET completed_at = now(), booked_qty = 1000 WHERE id = ${id}`;
+    yield* planStep(id, MON);
+    yield* insert("production_bookings", {
+      jobOperationId: id,
+      goodQty: 1000,
+      setupHours: 0.5,
+      runHours: 1.5,
+      operatorCode: yield* newOperator,
+      bookedAt: "2034-06-06 18:00Z",
+    });
+    yield* update("job_operations", { id }, { completedAt: new Date(), bookedQty: 1000 });
     const week = { machineCode: a, from: MON, to: THU };
     expect((yield* rpc.machineSchedule(week)).operations).toEqual([]);
     const { operations } = yield* rpc.machineSchedule({ ...week, doneFrom: MON });
@@ -236,23 +202,25 @@ suite("planning with other people", (it) => {
   });
 
   it("flags and tells the planner of outside work due back after the next step runs", function* () {
-    const user = yield* planner;
+    const user = yield* staffNamed("ZZ Planner", ["production"]);
     const { a } = yield* twins;
     const { ops, woNo } = yield* orderJob([yield* fixtures.machine(), a]);
     const process = yield* fixtures.referenceCode("outside_process", zz("X"));
     yield* rpc.updateJobOperation({ operationId: ops[0]!.id, outsideProcessCode: process });
-    yield* plan([[ops[1]!.id, WED]]);
-    const supplierCode = yield* fixtures.supplier();
-    const [po] = yield* sql<{ poNo: number }>`
-        INSERT INTO purchase_orders (po_no, supplier_code, type, category)
-        VALUES (${900_000_000 + ops[0]!.id}, ${supplierCode}, 'sundry', 'out_work')
-        RETURNING po_no AS "poNo"`;
-    const [line] = yield* sql<{ id: number }>`
-        INSERT INTO purchase_order_lines (po_no, line_no, description, quantity, price, unit_code,
-                                          due_on, works_order_no, job_operation_id)
-        VALUES (${po!.poNo}, 1, 'ZZ outside work', 1000, 1, 'EAC', ${TUE}::date, ${woNo},
-                ${ops[0]!.id})
-        RETURNING id`;
+    yield* planStep(ops[1]!.id, WED);
+    const outsideWork = {
+      description: "ZZ outside work",
+      quantity: 1000,
+      price: 1,
+      unitCode: "EAC",
+      dueOn: TUE,
+      worksOrderNo: woNo,
+      jobOperationId: ops[0]!.id,
+    };
+    const { poNo, lineId } = yield* purchaseOrder(yield* fixtures.supplier(), [outsideWork], {
+      type: "sundry",
+      category: "out_work",
+    });
     const atRisk = rpc
       .jobsAtRisk({ asOf: MON, limit: 50 })
       .pipe(Effect.map((r) => r.arrivesLate!.rows.filter((x) => x.woNo === woNo)));
@@ -267,7 +235,7 @@ suite("planning with other people", (it) => {
       ),
     );
     const eta = (etaOn: IsoDate) =>
-      rpc.setExpectedDeliveryEta({ poLineIds: [line!.id], etaOn, etaPart: null, note: "" });
+      rpc.setExpectedDeliveryEta({ poLineIds: [lineId], etaOn, etaPart: null, note: "" });
 
     // Due back on the very day is in time.
     yield* eta(WED);
@@ -278,7 +246,7 @@ suite("planning with other people", (it) => {
     expect(yield* atRisk).toMatchObject([
       {
         waitsFor: "outwork",
-        poNo: po!.poNo,
+        poNo,
         expectedOn: THU,
         plannedOn: WED,
         machineCode: a,
