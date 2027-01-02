@@ -1,6 +1,5 @@
 import { useAtomSet } from "@effect/atom-react";
 import { DELIVERY_OUTCOME_LABELS, type DespatchDetail, RECEIPT_NOTE_MAX } from "@rl-one/domain";
-import * as Exit from "effect/Exit";
 import { TriangleAlertIcon } from "lucide-react";
 import { Fragment, useState } from "react";
 import { toast } from "sonner";
@@ -21,8 +20,8 @@ const HANDLED = {
 } as const;
 
 /**
- * On a BOL whose delivery went wrong (docs/transport.md, "Deliveries with a problem"): what is
- * left to do about it, or how it was dealt with.
+ * What is left to do about a delivery that went wrong, or how it was dealt with (docs/transport.md,
+ * "Deliveries with a problem").
  */
 export function DeliveryProblemPanel({ despatch: d }: { readonly despatch: DespatchDetail }) {
   const { canCall } = useAccess();
@@ -42,7 +41,7 @@ export function DeliveryProblemPanel({ despatch: d }: { readonly despatch: Despa
       reactivityKeys: deliveryProblemKeys,
     });
     setBusy(false);
-    return Exit.isFailure(exit) ? (describeExit(exit) ?? "Could not save it") : null;
+    return describeExit(exit);
   };
 
   if (problem.handled !== null)

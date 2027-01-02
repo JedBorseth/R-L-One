@@ -2,8 +2,8 @@ import { TriangleAlertIcon } from "lucide-react";
 import { cn } from "@/lib/utils";
 
 /**
- * A warning under a box that stops nothing, read out as it appears. `inRow` is for a box in a
- * table's row, which stays one line: a mark beside the box, the words in its tooltip.
+ * It stops nothing, and is read out as it appears. `inRow` is for a table's row, which stays one
+ * line: a mark beside the box, the words in its tooltip.
  */
 export function FieldWarning({
   text,

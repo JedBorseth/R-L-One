@@ -1,21 +1,20 @@
 import type { SupplierReturn } from "@rl-one/domain";
+import type { DialogProps } from "@/components/dialog-parts";
 import { forPo, round2 } from "@/components/purchasing/supplier-invoice-parts";
 import { formatNumber } from "@/lib/format";
 import { returnUnit } from "@/lib/units";
 import { newLine, SupplierCreditDialog } from "./supplier-credit";
 
 /**
- * The credit note a supplier owes for goods returned that it had billed: filled in with what it
- * billed them at, ready for the number and date once its credit note comes.
+ * Filled in with what the supplier billed the goods at, ready for the number and date once its
+ * credit note comes.
  */
 export function ReturnCreditDialog({
   ret,
   open,
   onOpenChange,
-}: {
+}: DialogProps & {
   readonly ret: SupplierReturn;
-  readonly open: boolean;
-  readonly onOpenChange: (open: boolean) => void;
 }) {
   const [billed, ...others] = ret.billedOn;
   return (

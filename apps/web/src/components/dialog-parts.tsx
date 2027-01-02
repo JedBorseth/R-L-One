@@ -15,6 +15,12 @@ import {
  * (`DialogContent className="gap-0 p-0"`): its head and buttons are ruled off from what is between.
  */
 
+/** What opens and closes a dialog: its caller holds whether it is open. */
+export interface DialogProps {
+  readonly open: boolean;
+  readonly onOpenChange: (open: boolean) => void;
+}
+
 /** A dialog's name and the line under it. */
 export function DialogHead({
   title,

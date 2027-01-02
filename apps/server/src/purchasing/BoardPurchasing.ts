@@ -60,6 +60,7 @@ import {
 } from "../queues/boardSql.ts";
 import { QuoteEngines } from "../quoting/QuoteEngines.ts";
 import { QuotingSetupRepo } from "../quoting/QuotingSetupRepo.ts";
+import { atOnce } from "../shared/atOnce.ts";
 import { atCustomerLocation } from "../shared/customerLocations.ts";
 import type { Payloads } from "../shared/payload.ts";
 import { invalid, invalidState, notFound } from "../shared/refusals.ts";
@@ -622,7 +623,8 @@ export class BoardPurchasing extends Context.Service<BoardPurchasing>()(
         const firstOnStock = includeCovered
           ? sql`false`
           : sql`(${sql.literal(DECIDED_STOCK_PART)} IS NOT NULL)`;
-        const jobs = yield* sql`
+        const [jobs, stockRows] = yield* atOnce([
+          sql`
           SELECT ${sql.literal(JOB_COLUMNS)},
                  ${sql.literal(BOARD_NEEDED_BY)}::text AS "requiredBy",
                  ${sql.literal(BOARD_NEEDED_ESTIMATED)} AS "requiredByEstimated",
@@ -695,41 +697,8 @@ export class BoardPurchasing extends Context.Service<BoardPurchasing>()(
             -- Jobs named are proposed for even on rack trim or a roll.
             AND ${woNos === undefined ? sql.literal(BUYS_BOARD) : sql`w.wo_no IN ${sql.in(woNos)}`}
           ORDER BY "requiredBy", w.wo_no
-        `.pipe(readJobs);
-        if (jobs.length === 0) return [];
-        const materialIds = [
-          ...new Set(
-            jobs.flatMap((j) =>
-              [j.materialId, j.innerMaterialId].filter((id): id is number => id !== null),
-            ),
-          ),
-        ];
-
-        const selling = yield* boardSuppliers(sql, quotingSetup.get(), materialIds);
-
-        // Who each job's board was last bought from: more of it is asked of them first.
-        const supplying = yield* sql`
-          SELECT DISTINCT ON (ol.works_order_no, bp.material_id)
-                 ol.works_order_no AS "woNo", bp.material_id AS "materialId",
-                 po.supplier_code AS "supplierCode"
-          FROM purchase_order_lines ol
-          JOIN purchase_orders po ON po.po_no = ol.po_no
-          JOIN parts bp ON bp.id = ol.part_id AND bp.kind = 'board'
-          WHERE ol.works_order_no IN ${sql.in(jobs.map((j) => j.worksOrderNo))}
-            AND ol.job_operation_id IS NULL AND ol.status <> 'cancelled'
-            AND bp.material_id IN ${sql.in(materialIds)}
-          ORDER BY ol.works_order_no, bp.material_id, po.order_date DESC, po.po_no DESC
-        `.pipe(readSupplying);
-
-        const boardParts = yield* sql`
-          SELECT id, part_no AS "partNo", material_id AS "materialId",
-                 deckle_16ths AS "deckle16ths", chop_16ths AS "chop16ths"
-          FROM parts
-          WHERE kind = 'board' AND NOT is_trim AND material_id IN ${sql.in(materialIds)}
-          ORDER BY active DESC, is_stock_board, id
-        `.pipe(readBoardParts);
-
-        const stockRows = yield* sql`
+        `.pipe(readJobs),
+          sql`
           SELECT p.id AS "partId", p.part_no AS "partNo", m.id AS "materialId", m.grade,
                  m.flute_code AS "fluteCode", p.deckle_16ths AS "deckle16ths",
                  p.chop_16ths AS "chop16ths", f.free::float8 AS "onHand",
@@ -749,11 +718,42 @@ export class BoardPurchasing extends Context.Service<BoardPurchasing>()(
           WHERE p.kind = 'board' AND (p.is_stock_board OR p.trim_tracked) AND p.active
             AND f.free > 0
           ORDER BY p.trim_tracked DESC, p.part_no
-        `.pipe(readStock);
+        `.pipe(readStock),
+        ]);
+        if (jobs.length === 0) return [];
+        const materialIds = [
+          ...new Set(
+            jobs.flatMap((j) =>
+              [j.materialId, j.innerMaterialId].filter((id): id is number => id !== null),
+            ),
+          ),
+        ];
 
-        // Free sheets jobs left over, by grade and size: not stock sheets, which a board decision
-        // chooses, nor trim.
-        const ownSizeRows = yield* sql`
+        const [selling, supplying, boardParts, ownSizeRows] = yield* atOnce([
+          boardSuppliers(sql, quotingSetup.get(), materialIds),
+          // Who each job's board was last bought from: more of it is asked of them first.
+          sql`
+          SELECT DISTINCT ON (ol.works_order_no, bp.material_id)
+                 ol.works_order_no AS "woNo", bp.material_id AS "materialId",
+                 po.supplier_code AS "supplierCode"
+          FROM purchase_order_lines ol
+          JOIN purchase_orders po ON po.po_no = ol.po_no
+          JOIN parts bp ON bp.id = ol.part_id AND bp.kind = 'board'
+          WHERE ol.works_order_no IN ${sql.in(jobs.map((j) => j.worksOrderNo))}
+            AND ol.job_operation_id IS NULL AND ol.status <> 'cancelled'
+            AND bp.material_id IN ${sql.in(materialIds)}
+          ORDER BY ol.works_order_no, bp.material_id, po.order_date DESC, po.po_no DESC
+        `.pipe(readSupplying),
+          sql`
+          SELECT id, part_no AS "partNo", material_id AS "materialId",
+                 deckle_16ths AS "deckle16ths", chop_16ths AS "chop16ths"
+          FROM parts
+          WHERE kind = 'board' AND NOT is_trim AND material_id IN ${sql.in(materialIds)}
+          ORDER BY active DESC, is_stock_board, id
+        `.pipe(readBoardParts),
+          // Free sheets jobs left over, by grade and size: not stock sheets, which a board decision
+          // chooses, nor trim.
+          sql`
           SELECT p.id AS "partId", p.material_id AS "materialId", p.deckle_16ths AS "deckle16ths",
                  p.chop_16ths AS "chop16ths", sum(pl.quantity)::float8 AS free
           FROM parts p JOIN pallets pl ON pl.part_id = p.id
@@ -761,7 +761,8 @@ export class BoardPurchasing extends Context.Service<BoardPurchasing>()(
             AND p.deckle_16ths > 0 AND p.chop_16ths > 0
           GROUP BY p.id
           ORDER BY p.id
-        `.pipe(readOwnSize);
+        `.pipe(readOwnSize),
+        ]);
         const needs = jobs.map((job) => ({ job, components: componentsOf(job) }));
         const grades = needs.flatMap((n) => n.components);
         // Free sheets are free to a job less what other open jobs are promised of them.

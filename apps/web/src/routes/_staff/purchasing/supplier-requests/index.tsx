@@ -1,4 +1,4 @@
-import { useAtomSet, useAtomValue } from "@effect/atom-react";
+import { useAtomValue } from "@effect/atom-react";
 import {
   businessDate,
   type IsoDate,
@@ -8,7 +8,6 @@ import {
 } from "@rl-one/domain";
 import { isItemNo } from "@rl-one/domain/literals";
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
-import * as Exit from "effect/Exit";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
 import { PlusIcon } from "lucide-react";
 import { useId, useState } from "react";
@@ -30,18 +29,17 @@ import {
   type ItemDraft,
   itemsToSend,
   RequestItemsEditor,
+  RequestTerms,
 } from "@/components/purchasing/supplier-request-items";
 import { SupplierSelect } from "@/components/purchasing/supplier-select";
 import { Refusal } from "@/components/refusal";
 import { StatusBadge, statusText } from "@/components/status-badge";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent } from "@/components/ui/dialog";
-import { Input } from "@/components/ui/input";
-import { Textarea } from "@/components/ui/textarea";
 import { useAccess } from "@/lib/access";
-import { describeExit } from "@/lib/errors";
 import { date, qty } from "@/lib/format";
 import { boolean, number, searchParams, string } from "@/lib/search-params";
+import { useSave } from "@/lib/use-save";
 import { queryIf } from "@/rpc/allowed";
 import {
   createSupplierRequestAtom,
@@ -51,9 +49,8 @@ import {
 import { quoteQuery } from "@/rpc/quotes";
 
 /**
- * Supplier quote requests (OrderlineBOX Supplier Requests, `PCKp023`): asking a supplier to
- * price one item, or a kit list of several (`PCKt001dk`), at some quantities. Open requests (not sent, or waiting on the reply) first;
- * each opens to its printable request, where it is marked sent and the reply entered.
+ * Asking a supplier to price one item or a kit list, at some quantities (the old system's
+ * `PCKp023`). Open requests first; each opens to its printable request.
  */
 
 /** What is typed in the Item no. box. An item number that is all digits arrives as a number. */
@@ -63,7 +60,6 @@ const requestsSearch = searchParams({
   supplier: string,
   item: typedItem,
   closed: boolean,
-  /** Only what was asked for this quote; a new request is then for it too. */
   quote: number,
   /** Opens the new request at once: the way in from a quote. */
   ask: boolean,
@@ -161,8 +157,8 @@ function SupplierRequestsPage() {
   const { canCall } = useAccess();
   const canAsk = canCall("createSupplierRequest");
   const creating = search.ask === true && canAsk;
-  const setCreating = (ask: boolean) =>
-    navigate({ search: (prev) => ({ ...prev, ask: ask || undefined }), replace: true });
+  const show = (patch: Partial<typeof search>) =>
+    navigate({ search: (prev) => ({ ...prev, ...patch }), replace: true });
   const quoteNo = search.quote ?? 0;
   const quoteResult = useAtomValue(
     queryIf(quoteNo > 0 && canCall("getQuote"), () => quoteQuery(quoteNo)),
@@ -186,7 +182,7 @@ function SupplierRequestsPage() {
         description="Ask a supplier to price an item, or a list of items, at the quantities you need: print or copy the request, record how it went, and enter the prices that come back."
         actions={
           canAsk && (
-            <Button onClick={() => setCreating(true)}>
+            <Button onClick={() => show({ ask: true })}>
               <PlusIcon />
               New request
             </Button>
@@ -221,12 +217,7 @@ function SupplierRequestsPage() {
                 id="requests-supplier"
                 value={search.supplier ?? ""}
                 anyLabel="Every supplier"
-                onChange={(code) =>
-                  navigate({
-                    search: (prev) => ({ ...prev, supplier: code || undefined }),
-                    replace: true,
-                  })
-                }
+                onChange={(code) => show({ supplier: code || undefined })}
               />
             </Labelled>
             <SearchFilter
@@ -234,22 +225,12 @@ function SupplierRequestsPage() {
               placeholder="Whole item number"
               className="grid w-44 gap-1.5"
               value={search.item ?? ""}
-              onChange={(v) =>
-                navigate({
-                  search: (prev) => ({ ...prev, item: v.trim() || undefined }),
-                  replace: true,
-                })
-              }
+              onChange={(v) => show({ item: v.trim() || undefined })}
             />
             <CheckboxFilter
               label="Include replied and cancelled"
               checked={search.closed === true}
-              onChange={(checked) =>
-                navigate({
-                  search: (prev) => ({ ...prev, closed: checked || undefined }),
-                  replace: true,
-                })
-              }
+              onChange={(checked) => show({ closed: checked || undefined })}
             />
           </FilterBar>
           {partItem ? (
@@ -279,7 +260,7 @@ function SupplierRequestsPage() {
         </div>
       </Panel>
       {creating && (search.quote === undefined || quote) && (
-        <NewRequestDialog quote={quote} onClose={() => setCreating(false)} />
+        <NewRequestDialog quote={quote} onClose={() => show({ ask: undefined })} />
       )}
     </Page>
   );
@@ -289,13 +270,12 @@ function NewRequestDialog({
   quote,
   onClose,
 }: {
-  /** The quote the prices are for: it says what is wanted and at which quantities. */
   readonly quote: Quote | undefined;
   readonly onClose: () => void;
 }) {
   const id = useId();
   const navigate = useNavigate();
-  const create = useAtomSet(createSupplierRequestAtom, { mode: "promiseExit" });
+  const create = useSave(createSupplierRequestAtom, [supplierRequestsKey]);
   const [supplierCode, setSupplierCode] = useState("");
   const [others, setOthers] = useState<ReadonlyArray<string>>([]);
   const [items, setItems] = useState<Array<ItemDraft>>(() => [
@@ -312,48 +292,36 @@ function NewRequestDialog({
   ]);
   const [replyBy, setReplyBy] = useState("");
   const [notes, setNotes] = useState("");
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<string | null>(null);
   const submit = async () => {
-    if (!supplierCode) return setError("Choose the supplier.");
+    if (!supplierCode) return create.refuse("Choose the supplier.");
     const checked = itemsToSend(items);
-    if ("error" in checked) return setError(checked.error);
-    setBusy(true);
-    setError(null);
-    const exit = await create({
-      payload: {
-        supplierCode,
-        ...(others.length > 0 ? { otherSuppliers: [...others] } : {}),
-        ...(quote ? { quoteNo: quote.quoteNo } : {}),
-        items: checked.items,
-        ...(replyBy ? { replyBy: replyBy as IsoDate } : {}),
-        ...(notes.trim() ? { notes: notes.trim() } : {}),
-      },
-      reactivityKeys: [supplierRequestsKey],
+    if ("error" in checked) return create.refuse(checked.error);
+    const made = await create.run({
+      supplierCode,
+      ...(others.length > 0 ? { otherSuppliers: [...others] } : {}),
+      ...(quote ? { quoteNo: quote.quoteNo } : {}),
+      items: checked.items,
+      ...(replyBy ? { replyBy: replyBy as IsoDate } : {}),
+      ...(notes.trim() ? { notes: notes.trim() } : {}),
     });
-    setBusy(false);
-    if (Exit.isSuccess(exit)) {
-      toast.success(
-        others.length === 0
-          ? `Request ${exit.value.requestNo} made`
-          : `${others.length + 1} requests made`,
-        others.length === 0
-          ? undefined
-          : { description: "Each supplier has its own: open and send each one." },
-      );
-      onClose();
-      void navigate({
-        to: "/purchasing/supplier-requests/$requestNo",
-        params: { requestNo: String(exit.value.requestNo) },
+    if (!made) return;
+    const { requestNo } = made.value;
+    if (others.length === 0) toast.success(`Request ${requestNo} made`);
+    else {
+      toast.success(`${others.length + 1} requests made`, {
+        description: "Each supplier has its own: open and send each one.",
       });
-      return;
     }
-    setError(describeExit(exit));
+    onClose();
+    void navigate({
+      to: "/purchasing/supplier-requests/$requestNo",
+      params: { requestNo: String(requestNo) },
+    });
   };
   return (
     <Dialog open onOpenChange={(open) => !open && onClose()}>
       <DialogContent className="max-h-[90vh] overflow-y-auto sm:max-w-lg">
-        <KeepOpen while={busy} />
+        <KeepOpen while={create.busy} />
         <DialogHead title="New quote request">
           What the supplier is to price, and at which quantities. Ask several suppliers for the same
           things to compare their prices.
@@ -380,27 +348,12 @@ function NewRequestDialog({
             </Labelled>
           )}
           <RequestItemsEditor items={items} onChange={setItems} />
-          <Labelled tight id={`${id}-reply`} label="Reply by" className="sm:w-40">
-            <Input
-              id={`${id}-reply`}
-              type="date"
-              value={replyBy}
-              onChange={(e) => setReplyBy(e.target.value)}
-            />
-          </Labelled>
-          <Labelled tight id={`${id}-notes`} label="Notes for the supplier">
-            <Textarea
-              id={`${id}-notes`}
-              rows={3}
-              value={notes}
-              onChange={(e) => setNotes(e.target.value)}
-            />
-          </Labelled>
-          <Refusal message={error} />
+          <RequestTerms replyBy={replyBy} onReplyBy={setReplyBy} notes={notes} onNotes={setNotes} />
+          <Refusal message={create.error} />
           <DialogButtons
             onCancel={onClose}
             save={others.length === 0 ? "Make request" : `Make ${others.length + 1} requests`}
-            busy={busy}
+            busy={create.busy}
           />
         </form>
       </DialogContent>

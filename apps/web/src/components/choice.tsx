@@ -1,4 +1,5 @@
-import type { ComponentProps, ReactNode } from "react";
+import { type ComponentProps, type ReactNode, useId } from "react";
+import { FieldBox } from "@/components/field-box";
 import {
   Select,
   SelectContent,
@@ -51,5 +52,24 @@ export function Choice<T extends string>({
         })}
       </SelectContent>
     </Select>
+  );
+}
+
+/** `FieldBox` round a `Choice` of its width, which takes the other props. */
+export function ChoiceField<T extends string>({
+  label,
+  hint,
+  fieldClass,
+  ...choice
+}: {
+  readonly label: string;
+  readonly hint?: ReactNode;
+  readonly fieldClass?: string | undefined;
+} & Omit<ComponentProps<typeof Choice<T>>, "id">) {
+  const id = useId();
+  return (
+    <FieldBox id={id} label={label} hint={hint} className={fieldClass}>
+      <Choice id={id} className="w-full" {...choice} />
+    </FieldBox>
   );
 }

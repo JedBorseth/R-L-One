@@ -12,11 +12,9 @@ import {
   type SupplierRequest,
 } from "@rl-one/domain";
 import { ClientOnly, createFileRoute, Link } from "@tanstack/react-router";
-import * as Exit from "effect/Exit";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
 import * as Atom from "effect/reactivity/Atom";
 import {
-  ArrowLeftIcon,
   BanIcon,
   CalculatorIcon,
   ClipboardCopyIcon,
@@ -34,7 +32,7 @@ import { Panel } from "@/components/app/page";
 import { RecordFiles } from "@/components/app/record-files";
 import { Choice } from "@/components/choice";
 import { DataTable } from "@/components/data-table";
-import { DialogButtons, DialogHead } from "@/components/dialog-parts";
+import { DialogButtons, DialogHead, submits } from "@/components/dialog-parts";
 import { useMayEmail } from "@/components/email/email-access";
 import { EmailLog, useDocumentEmails } from "@/components/email/email-log";
 import { signOff } from "@/components/email/sign-off";
@@ -42,6 +40,7 @@ import { Labelled } from "@/components/field-box";
 import { HistoryButton } from "@/components/history/history-sheet";
 import { fillColumn, OneLine } from "@/components/one-line";
 import { PriceInput } from "@/components/price-input";
+import { BackLink } from "@/components/print/back-link";
 import {
   AddressBlock,
   DocumentSkeleton,
@@ -53,8 +52,9 @@ import {
   PrintShell,
   SectionHeading,
 } from "@/components/print/print-page";
-import { sendMethodLabels } from "@/components/purchasing/po-meta";
-import { filesToSend } from "@/components/purchasing/po-wording";
+import { LabelledInput } from "@/components/purchasing/labelled-input";
+import { sendMethodLabels, sendMethods } from "@/components/purchasing/po-meta";
+import { companyAddress, filesToSend } from "@/components/purchasing/po-wording";
 import { OrdersRaised, RequestComparison } from "@/components/purchasing/request-comparison";
 import {
   itemsWithBreaks,
@@ -70,26 +70,27 @@ import {
   type ItemDraft,
   itemsToSend,
   RequestItemsEditor,
+  RequestTerms,
 } from "@/components/purchasing/supplier-request-items";
+import { useCopyFile } from "@/components/purchasing/use-copy-file";
 import { Refusal } from "@/components/refusal";
 import { StatusBadge } from "@/components/status-badge";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Dialog, DialogContent } from "@/components/ui/dialog";
-import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { Textarea } from "@/components/ui/textarea";
 import { useAccess } from "@/lib/access";
 import { useSupplierCurrency } from "@/lib/cad-rates";
-import { describeExit } from "@/lib/errors";
 import { dateTime, formatDate, formatNumber, todayIso } from "@/lib/format";
+import { inToast } from "@/lib/in-toast";
 import { openedLater } from "@/lib/preloadable";
 import { cadTwin, currencySign } from "@/lib/price-twin";
 import { recordNo } from "@/lib/record-no";
 import { endOn } from "@/lib/sentence";
 import { pricedPerWords } from "@/lib/units";
+import { useSave } from "@/lib/use-save";
 import { queryIf } from "@/rpc/allowed";
-import { attachmentsKey, attachmentsQuery, copyAttachmentsMutation } from "@/rpc/attachments";
+import { attachmentsQuery } from "@/rpc/attachments";
 import { documentEmailKeys, emailSupplierRequestMutation } from "@/rpc/document-emails";
 import { companySettingsAtom } from "@/rpc/invoices";
 import {
@@ -114,25 +115,14 @@ const UsePricesDialog = openedLater(() =>
 );
 
 /**
- * One supplier quote request (OrderlineBOX `PCKp023`): the request as the supplier gets it,
- * ready to email from orders@, print, save as PDF or copy into an email; marking it sent; and
- * the supplier's prices once they reply.
+ * A request to a supplier for prices (the old system's `PCKp023`), as the supplier gets it, then
+ * the prices once they reply.
  */
 export const Route = createFileRoute("/_staff/purchasing/supplier-requests/$requestNo")({
   component: SupplierRequestPage,
 });
 
-function BackToRequests() {
-  return (
-    <Link
-      to="/purchasing/supplier-requests"
-      className="text-muted-foreground hover:text-foreground inline-flex items-center gap-1 text-sm"
-    >
-      <ArrowLeftIcon className="size-3.5" />
-      Quote requests
-    </Link>
-  );
-}
+const back = <BackLink to="/purchasing/supplier-requests">Quote requests</BackLink>;
 
 function SupplierRequestPage() {
   const { requestNo } = Route.useParams();
@@ -140,7 +130,7 @@ function SupplierRequestPage() {
   const title = `Quote request ${requestNo}`;
   if (!Number.isInteger(no) || no <= 0) {
     return (
-      <PrintShell title={title} back={<BackToRequests />}>
+      <PrintShell title={title} back={back}>
         <PrintNotice title="Not found" reasons={[`"${requestNo}" is not a request number.`]} />
       </PrintShell>
     );
@@ -148,7 +138,7 @@ function SupplierRequestPage() {
   return (
     <ClientOnly
       fallback={
-        <PrintShell title={title} back={<BackToRequests />}>
+        <PrintShell title={title} back={back}>
           <DocumentSkeleton />
         </PrintShell>
       }
@@ -171,39 +161,34 @@ function RequestView({ requestNo }: { readonly requestNo: number }) {
   const [dialog, setDialog] = useState<
     "sent" | "edit" | "cancel" | "use" | "keep" | "others" | null
   >(null);
-  /** The supplier's answer being bought at: this request's, or another's beside it. */
   const [ordering, setOrdering] = useState<SupplierRequest | null>(null);
   const groupNo = AsyncResult.isSuccess(result) ? result.value.groupNo : null;
   const grouped = useAtomValue(queryIf(groupNo !== null, () => requestGroupAtom(groupNo!)));
   const title = `Quote request ${requestNo}`;
-  const back = <BackToRequests />;
-  if (AsyncResult.isFailure(result)) {
-    return (
-      <PrintShell title={title} back={back}>
-        <PrintNotice title="Not found" reasons={[`Quote request ${requestNo} was not found.`]} />
-      </PrintShell>
-    );
-  }
   if (!AsyncResult.isSuccess(result)) {
     return (
       <PrintShell title={title} back={back}>
-        <DocumentSkeleton />
+        {AsyncResult.isFailure(result) ? (
+          <PrintNotice title="Not found" reasons={[`Quote request ${requestNo} was not found.`]} />
+        ) : (
+          <DocumentSkeleton />
+        )}
       </PrintShell>
     );
   }
   const request = result.value;
   const group = (AsyncResult.isSuccess(grouped) ? grouped.value : null) ?? [];
   const others = group.filter((r) => r.requestNo !== requestNo);
-  const priced = request.status !== "cancelled" && request.breaks.some((b) => b.price !== null);
-  const canOrder = canCall("raiseSupplierRequestOrder") && canCall("supplierRequestChoices");
-  const canKeep = canCall("keepSupplierRequestPrices") && canCall("supplierRequestChoices");
+  const live = request.status !== "cancelled";
+  // Without `costs.view` the prices come blank, so there is nothing to use.
+  const priced = request.breaks.some((b) => b.price !== null);
+  const choices = canCall("supplierRequestChoices");
+  const canOrder = choices && canCall("raiseSupplierRequestOrder");
+  const canKeep = choices && canCall("keepSupplierRequestPrices");
   const open = request.status === "draft" || request.status === "sent";
   const close = () => setDialog(null);
-  // Without `costs.view` the prices come blank, so there is nothing to use.
   const canUse =
-    request.breaks.some((b) => b.price !== null) &&
-    (canCall("saveQuote") || canCall("addBoard")) &&
-    canCall("getQuotingSetup");
+    priced && (canCall("saveQuote") || canCall("addBoard")) && canCall("getQuotingSetup");
   return (
     <PrintShell
       title={title}
@@ -211,7 +196,7 @@ function RequestView({ requestNo }: { readonly requestNo: number }) {
       actions={
         <>
           <HistoryButton kind="supplierRequest" recordKey={requestNo} title={title} />
-          {request.status !== "cancelled" && (
+          {live && (
             <>
               {request.status === "draft" && canCall("updateSupplierRequest") && (
                 <Button variant="outline" onClick={() => setDialog("edit")}>
@@ -292,17 +277,7 @@ function RequestView({ requestNo }: { readonly requestNo: number }) {
             request={request}
             company={company}
             files={files.map(fileName)}
-            supplierAddress={
-              supplier && {
-                name: supplier.name,
-                lines: supplier.addressLines,
-                city: supplier.city,
-                region: supplier.region,
-                postcode: supplier.postcode,
-                country: supplier.country,
-                phone: supplier.phone,
-              }
-            }
+            supplierAddress={supplier && { ...supplier, lines: supplier.addressLines }}
           />
         )}
       </SupplierDetails>
@@ -331,10 +306,7 @@ function RequestView({ requestNo }: { readonly requestNo: number }) {
   );
 }
 
-/**
- * Email the request to the supplier: the text itself, no PDF, with the request's files. Once it
- * has gone it is sent.
- */
+/** The text itself, no PDF, with the request's files. Once it has gone the request is sent. */
 function EmailRequestButton({
   request,
   files,
@@ -385,7 +357,6 @@ function EmailRequestButton({
   );
 }
 
-/** Who the request was emailed to. Hidden until someone has tried. */
 function RequestEmails({ requestNo }: { readonly requestNo: number }) {
   const emails = useDocumentEmails("supplier_request", requestNo);
   return emails.length === 0 ? null : (
@@ -405,7 +376,6 @@ function RequestFiles({
   others,
 }: {
   readonly request: SupplierRequest;
-  /** The same request to other suppliers. */
   readonly others: ReadonlyArray<SupplierRequest>;
 }) {
   const { can } = useAccess();
@@ -450,8 +420,7 @@ function FilesToTake({
     readonly key: string;
   }>;
 }) {
-  const copy = useAtomSet(copyAttachmentsMutation, { mode: "promiseExit" });
-  const [busy, setBusy] = useState<number | null>(null);
+  const copy = useCopyFile({ kind: "supplierRequest", key: requestKey }, "the request");
   const none = () => [] as ReadonlyArray<Attachment>;
   const places = from.map((f) => `${f.kind} ${f.key}`).join(", ");
   const elsewhere = useMemo(
@@ -474,16 +443,6 @@ function FilesToTake({
       !onRequest.some((r) => r.fileName === f.fileName && r.revision === f.revision),
   );
   if (left.length === 0) return null;
-  const add = async (file: Attachment) => {
-    setBusy(file.id);
-    const exit = await copy({
-      payload: { kind: "supplierRequest", key: requestKey, ids: [file.id] },
-      reactivityKeys: [attachmentsKey],
-    });
-    setBusy(null);
-    if (Exit.isSuccess(exit)) toast.success(`${file.fileName} added to the request`);
-    else toast.error(describeExit(exit));
-  };
   return (
     <Panel title={title} description="Add the ones the supplier needs.">
       <DataTable
@@ -503,11 +462,11 @@ function FilesToTake({
               <Button
                 variant="outline"
                 size="sm"
-                disabled={busy !== null}
+                disabled={copy.busy}
                 aria-label={`Add ${f.fileName} to the request`}
-                onClick={() => void add(f)}
+                onClick={() => void copy.add(f)}
               >
-                {busy === f.id ? "Adding…" : "Add"}
+                {copy.isAdding(f) ? "Adding…" : "Add"}
               </Button>
             ),
           },
@@ -528,15 +487,6 @@ function RequestDocument({
   readonly files: ReadonlyArray<string>;
   readonly supplierAddress: Parameters<typeof AddressBlock>[0]["address"];
 }) {
-  const from = {
-    name: company?.name || "RL Packaging",
-    lines: company?.addressLines ?? [],
-    city: company?.city ?? "",
-    region: company?.region ?? "",
-    postcode: company?.postcode ?? "",
-    country: company?.country ?? "CA",
-    phone: company?.phone ?? "",
-  };
   return (
     <PrintSheet
       label={`Quote request ${request.requestNo}`}
@@ -548,7 +498,7 @@ function RequestDocument({
         title="Request for quotation"
         from={
           <div className="text-muted-foreground text-[11px] leading-tight">
-            <AddressBlock address={from} />
+            <AddressBlock address={companyAddress(company)} />
             {company?.email && <div>{company.email}</div>}
           </div>
         }
@@ -635,7 +585,6 @@ function RequestDocument({
   );
 }
 
-/** Where the request stands, and the supplier's reply (screen only). */
 function RequestStatus({
   request,
   onCancel,
@@ -644,8 +593,9 @@ function RequestStatus({
   readonly onCancel: () => void;
 }) {
   const { canCall } = useAccess();
-  const canReply = request.status !== "cancelled" && canCall("recordSupplierRequestReply");
-  const canCancel = request.status !== "cancelled" && canCall("cancelSupplierRequest");
+  const live = request.status !== "cancelled";
+  const canReply = live && canCall("recordSupplierRequestReply");
+  const canCancel = live && canCall("cancelSupplierRequest");
   return (
     <div className="print:hidden">
       <Panel
@@ -688,19 +638,13 @@ function RequestStatus({
         {canReply ? (
           <ReplyForm request={request} />
         ) : request.repliedOn ? (
-          <ReplySummary request={request} />
+          <p className="text-sm">
+            Replied {formatDate(request.repliedOn)}
+            {request.replyNote ? `: ${request.replyNote}` : ""}
+          </p>
         ) : null}
       </Panel>
     </div>
-  );
-}
-
-function ReplySummary({ request }: { readonly request: SupplierRequest }) {
-  return (
-    <p className="text-sm">
-      Replied {request.repliedOn && formatDate(request.repliedOn)}
-      {request.replyNote ? `: ${request.replyNote}` : ""}
-    </p>
   );
 }
 
@@ -713,14 +657,17 @@ const typedPrice = (text: string): number | null => {
 
 function ReplyForm({ request }: { readonly request: SupplierRequest }) {
   const id = useId();
-  const reply = useAtomSet(recordSupplierRequestReplyAtom, { mode: "promiseExit" });
+  const reply = useSave(
+    recordSupplierRequestReplyAtom,
+    [supplierRequestsKey],
+    inToast("Couldn't save the reply"),
+  );
   const currency = useSupplierCurrency(request.supplierCode);
   const [prices, setPrices] = useState<Record<number, string>>(() =>
     Object.fromEntries(request.breaks.map((b) => [b.seq, b.price === null ? "" : String(b.price)])),
   );
   const [repliedOn, setRepliedOn] = useState(request.repliedOn ?? todayIso());
   const [note, setNote] = useState(request.replyNote);
-  const [busy, setBusy] = useState(false);
   const typed = request.breaks.flatMap((b) => {
     const text = (prices[b.seq] ?? "").trim();
     return text === "" ? [] : [{ quantity: b.quantity, seq: b.seq, price: typedPrice(text) }];
@@ -745,22 +692,13 @@ function ReplyForm({ request }: { readonly request: SupplierRequest }) {
           }
           entered.push({ seq, price });
         }
-        setBusy(true);
-        const exit = await reply({
-          payload: {
-            requestNo: request.requestNo,
-            prices: entered,
-            repliedOn: repliedOn as IsoDate,
-            ...(note.trim() ? { note: note.trim() } : {}),
-          },
-          reactivityKeys: [supplierRequestsKey],
+        const saved = await reply.run({
+          requestNo: request.requestNo,
+          prices: entered,
+          repliedOn: repliedOn as IsoDate,
+          ...(note.trim() ? { note: note.trim() } : {}),
         });
-        setBusy(false);
-        if (Exit.isSuccess(exit)) {
-          toast.success("Reply saved");
-          return;
-        }
-        toast.error("Couldn't save the reply", { description: describeExit(exit) });
+        if (saved) toast.success("Reply saved");
       }}
     >
       <div className="text-sm font-medium">
@@ -797,19 +735,10 @@ function ReplyForm({ request }: { readonly request: SupplierRequest }) {
         </fieldset>
       ))}
       <div className="grid gap-3 sm:grid-cols-[10rem_1fr_auto] sm:items-end">
-        <Labelled tight id={`${id}-on`} label="Replied on">
-          <Input
-            id={`${id}-on`}
-            type="date"
-            value={repliedOn}
-            onChange={(e) => setRepliedOn(e.target.value)}
-          />
-        </Labelled>
-        <Labelled tight id={`${id}-note`} label="Note">
-          <Input id={`${id}-note`} value={note} onChange={(e) => setNote(e.target.value)} />
-        </Labelled>
-        <Button type="submit" disabled={busy}>
-          {busy && <Loader2Icon className="animate-spin" />}
+        <LabelledInput label="Replied on" type="date" value={repliedOn} onValue={setRepliedOn} />
+        <LabelledInput label="Note" value={note} onValue={setNote} />
+        <Button type="submit" disabled={reply.busy}>
+          {reply.busy && <Loader2Icon className="animate-spin" />}
           Save reply
         </Button>
       </div>
@@ -848,11 +777,9 @@ function MarkSentDialog({
   readonly onClose: () => void;
 }) {
   const id = useId();
-  const mark = useAtomSet(recordSupplierRequestSentAtom, { mode: "promiseExit" });
+  const mark = useSave(recordSupplierRequestSentAtom, [supplierRequestsKey]);
   const [method, setMethod] = useState<PurchaseOrderSendMethod>("email");
   const [sentTo, setSentTo] = useState(request.supplierEmail);
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<string | null>(null);
   return (
     <DialogShell
       title={`Mark request ${request.requestNo} as sent`}
@@ -861,49 +788,34 @@ function MarkSentDialog({
     >
       <form
         className="grid gap-4"
-        onSubmit={async (e) => {
-          e.preventDefault();
-          setBusy(true);
-          const exit = await mark({
-            payload: {
-              requestNo: request.requestNo,
-              method,
-              ...(sentTo.trim() ? { sentTo: sentTo.trim() } : {}),
-            },
-            reactivityKeys: [supplierRequestsKey],
+        onSubmit={submits(async () => {
+          const marked = await mark.run({
+            requestNo: request.requestNo,
+            method,
+            ...(sentTo.trim() ? { sentTo: sentTo.trim() } : {}),
           });
-          setBusy(false);
-          if (Exit.isSuccess(exit)) {
-            toast.success(`Request ${request.requestNo} marked sent`);
-            onClose();
-            return;
-          }
-          setError(describeExit(exit));
-        }}
+          if (!marked) return;
+          toast.success(`Request ${request.requestNo} marked sent`);
+          onClose();
+        })}
       >
         <Labelled tight id={`${id}-method`} label="How">
           <Choice
             value={method}
-            onChange={(v) => setMethod(v as PurchaseOrderSendMethod)}
-            options={(Object.keys(sendMethodLabels) as Array<PurchaseOrderSendMethod>).map((m) => [
-              m,
-              sendMethodLabels[m],
-            ])}
+            onChange={setMethod}
+            options={sendMethods}
             id={`${id}-method`}
             className="w-full"
           />
         </Labelled>
-        <Labelled tight id={`${id}-to`} label="To">
-          <Input id={`${id}-to`} value={sentTo} onChange={(e) => setSentTo(e.target.value)} />
-        </Labelled>
-        <Refusal message={error} />
-        <DialogButtons onCancel={onClose} save="Mark as sent" busy={busy} />
+        <LabelledInput label="To" value={sentTo} onValue={setSentTo} />
+        <Refusal message={mark.error} />
+        <DialogButtons onCancel={onClose} save="Mark as sent" busy={mark.busy} />
       </form>
     </DialogShell>
   );
 }
 
-/** The same request to more suppliers, each a draft of its own to send. */
 function AskOthersDialog({
   request,
   asked,
@@ -914,11 +826,9 @@ function AskOthersDialog({
   readonly onClose: () => void;
 }) {
   const id = useId();
-  const ask = useAtomSet(askOtherSuppliersAtom, { mode: "promiseExit" });
+  const ask = useSave(askOtherSuppliersAtom, [supplierRequestsKey]);
   const without = asked.filter((r) => r.status !== "cancelled").map((r) => r.supplierCode);
   const [codes, setCodes] = useState<ReadonlyArray<string>>([]);
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<string | null>(null);
   return (
     <DialogShell
       title="Ask other suppliers"
@@ -927,25 +837,16 @@ function AskOthersDialog({
     >
       <form
         className="grid gap-4"
-        onSubmit={async (e) => {
-          e.preventDefault();
-          if (codes.length === 0) return setError("Choose at least one supplier.");
-          setBusy(true);
-          setError(null);
-          const exit = await ask({
-            payload: { requestNo: request.requestNo, supplierCodes: [...codes] },
-            reactivityKeys: [supplierRequestsKey],
+        onSubmit={submits(async () => {
+          if (codes.length === 0) return ask.refuse("Choose at least one supplier.");
+          const made = await ask.run({ requestNo: request.requestNo, supplierCodes: [...codes] });
+          if (!made) return;
+          const nos = made.value.map((r) => r.requestNo).join(", ");
+          toast.success(made.value.length === 1 ? `Request ${nos} made` : `Requests ${nos} made`, {
+            description: "Open each one to send it.",
           });
-          setBusy(false);
-          if (Exit.isFailure(exit)) return setError(describeExit(exit));
-          toast.success(
-            exit.value.length === 1
-              ? `Request ${exit.value[0]!.requestNo} made`
-              : `Requests ${exit.value.map((r) => r.requestNo).join(", ")} made`,
-            { description: "Open each one to send it." },
-          );
           onClose();
-        }}
+        })}
       >
         <Labelled tight id={`${id}-others`} label="Suppliers to ask">
           <SupplierList
@@ -957,11 +858,11 @@ function AskOthersDialog({
             placeholder={codes.length === 0 ? "Choose a supplier" : "Add another supplier"}
           />
         </Labelled>
-        <Refusal message={error} />
+        <Refusal message={ask.error} />
         <DialogButtons
           onCancel={onClose}
           save={<>Make {codes.length > 1 ? `${codes.length} requests` : "request"}</>}
-          busy={busy}
+          busy={ask.busy}
         />
       </form>
     </DialogShell>
@@ -979,13 +880,11 @@ function EditDialog({
   readonly onClose: () => void;
 }) {
   const id = useId();
-  const update = useAtomSet(updateSupplierRequestAtom, { mode: "promiseExit" });
+  const update = useSave(updateSupplierRequestAtom, [supplierRequestsKey]);
   const [items, setItems] = useState<Array<ItemDraft>>(() => draftsOf(request));
   const [replyBy, setReplyBy] = useState(request.replyBy ?? "");
   const [notes, setNotes] = useState(request.notes);
   const [changeOthers, setChangeOthers] = useState(true);
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<string | null>(null);
   return (
     <DialogShell
       title={`Edit request ${request.requestNo}`}
@@ -995,47 +894,23 @@ function EditDialog({
     >
       <form
         className="grid gap-4"
-        onSubmit={async (e) => {
-          e.preventDefault();
+        onSubmit={submits(async () => {
           const checked = itemsToSend(items);
-          if ("error" in checked) return setError(checked.error);
-          setBusy(true);
-          const exit = await update({
-            payload: {
-              requestNo: request.requestNo,
-              notes: notes.trim(),
-              replyBy: replyBy ? (replyBy as IsoDate) : null,
-              items: checked.items,
-              ...(otherDrafts > 0 && changeOthers ? { otherDrafts: true } : {}),
-            },
-            reactivityKeys: [supplierRequestsKey],
+          if ("error" in checked) return update.refuse(checked.error);
+          const saved = await update.run({
+            requestNo: request.requestNo,
+            notes: notes.trim(),
+            replyBy: replyBy ? (replyBy as IsoDate) : null,
+            items: checked.items,
+            ...(otherDrafts > 0 && changeOthers ? { otherDrafts: true } : {}),
           });
-          setBusy(false);
-          if (Exit.isSuccess(exit)) {
-            toast.success("Request saved");
-            onClose();
-            return;
-          }
-          setError(describeExit(exit));
-        }}
+          if (!saved) return;
+          toast.success("Request saved");
+          onClose();
+        })}
       >
         <RequestItemsEditor items={items} onChange={setItems} />
-        <Labelled tight id={`${id}-reply`} label="Reply by" className="sm:w-40">
-          <Input
-            id={`${id}-reply`}
-            type="date"
-            value={replyBy}
-            onChange={(e) => setReplyBy(e.target.value)}
-          />
-        </Labelled>
-        <Labelled tight id={`${id}-notes`} label="Notes for the supplier">
-          <Textarea
-            id={`${id}-notes`}
-            rows={3}
-            value={notes}
-            onChange={(e) => setNotes(e.target.value)}
-          />
-        </Labelled>
+        <RequestTerms replyBy={replyBy} onReplyBy={setReplyBy} notes={notes} onNotes={setNotes} />
         {otherDrafts > 0 && (
           <div className="flex items-center gap-2">
             <Checkbox
@@ -1052,8 +927,8 @@ function EditDialog({
             </Label>
           </div>
         )}
-        <Refusal message={error} />
-        <DialogButtons onCancel={onClose} save="Save" busy={busy} />
+        <Refusal message={update.error} />
+        <DialogButtons onCancel={onClose} save="Save" busy={update.busy} />
       </form>
     </DialogShell>
   );
@@ -1066,8 +941,11 @@ function CancelDialog({
   readonly request: SupplierRequest;
   readonly onClose: () => void;
 }) {
-  const cancel = useAtomSet(cancelSupplierRequestAtom, { mode: "promiseExit" });
-  const [busy, setBusy] = useState(false);
+  const cancel = useSave(
+    cancelSupplierRequestAtom,
+    [supplierRequestsKey],
+    inToast("Couldn't cancel it"),
+  );
   return (
     <DialogShell
       title={`Cancel request ${request.requestNo}?`}
@@ -1079,20 +957,11 @@ function CancelDialog({
         cancel="Keep request"
         save="Cancel request"
         destructive
-        disabled={busy}
+        disabled={cancel.busy}
         onSave={async () => {
-          setBusy(true);
-          const exit = await cancel({
-            payload: { requestNo: request.requestNo },
-            reactivityKeys: [supplierRequestsKey],
-          });
-          setBusy(false);
-          if (Exit.isSuccess(exit)) {
-            toast.success(`Request ${request.requestNo} cancelled`);
-            onClose();
-            return;
-          }
-          toast.error("Couldn't cancel it", { description: describeExit(exit) });
+          if (!(await cancel.run({ requestNo: request.requestNo }))) return;
+          toast.success(`Request ${request.requestNo} cancelled`);
+          onClose();
         }}
       />
     </DialogShell>
