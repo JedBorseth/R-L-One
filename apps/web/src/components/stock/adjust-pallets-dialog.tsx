@@ -4,7 +4,7 @@ import { toast } from "sonner";
 import { useDefaultLocation } from "@/components/app/use-my-defaults";
 import { Choice } from "@/components/choice";
 import { useListed } from "@/components/customers/code-choices";
-import { DialogFor } from "@/components/dialog-parts";
+import { dialogAbout } from "@/components/dialog-parts";
 import { FieldBox, InputField } from "@/components/field-box";
 import { useSure } from "@/components/sure";
 import { Checkbox } from "@/components/ui/checkbox";
@@ -47,21 +47,11 @@ const numberOf = (value: string) => {
  * one) and new pallets to add (number of pallets × quantity, with location, pallet type,
  * reference, job and cost), saved with one reason, all or nothing.
  */
-export function AdjustPalletsDialog({
-  part,
-  onOpenChange,
-}: {
-  /** The part to adjust; `null` closes the dialog. */
-  readonly part: StockPartDetail | null;
-  readonly onOpenChange: (open: boolean) => void;
-}) {
-  const close = () => onOpenChange(false);
-  return (
-    <DialogFor on={part} onClose={close} className="gap-0 p-0 sm:max-w-[720px]">
-      {(chosen) => <AdjustPalletsBody part={chosen} onDone={close} />}
-    </DialogFor>
-  );
-}
+export const AdjustPalletsDialog = dialogAbout(
+  "part",
+  "gap-0 p-0 sm:max-w-[720px]",
+  AdjustPalletsBody,
+);
 
 function AdjustPalletsBody({
   part,

@@ -6,7 +6,7 @@ import { toast } from "sonner";
 import { useDirtyDialog } from "@/components/confirm";
 import { useListed } from "@/components/customers/code-choices";
 import { boxesFor, useForm } from "@/components/customers/record-form";
-import { DialogFor } from "@/components/dialog-parts";
+import { dialogAbout } from "@/components/dialog-parts";
 import { useAppForm } from "@/components/form";
 import { useSharedForm } from "@/components/shared-edit";
 import { Field, FieldLabel } from "@/components/ui/field";
@@ -73,23 +73,7 @@ const KINDS = [
  * Adds a board size or a stocked item, or edits a part's description, unit, cost and stock
  * levels. Finished parts come from sales orders, so they are edited here but not added.
  */
-export function PartFormDialog({
-  mode,
-  onOpenChange,
-  onCreated,
-}: {
-  /** `null` closes the dialog. */
-  readonly mode: PartFormMode | null;
-  readonly onOpenChange: (open: boolean) => void;
-  readonly onCreated?: (part: StockPart) => void;
-}) {
-  const close = () => onOpenChange(false);
-  return (
-    <DialogFor on={mode} onClose={close} className="gap-0 p-0 sm:max-w-[520px]">
-      {(chosen) => <PartFormBody mode={chosen} onDone={close} onCreated={onCreated} />}
-    </DialogFor>
-  );
-}
+export const PartFormDialog = dialogAbout("mode", "gap-0 p-0 sm:max-w-[520px]", PartFormBody);
 
 function PartFormBody({
   mode,

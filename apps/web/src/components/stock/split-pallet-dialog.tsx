@@ -3,7 +3,7 @@ import { Link } from "@tanstack/react-router";
 import { PrinterIcon } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
-import { DialogButtons, DialogFor, DialogHead } from "@/components/dialog-parts";
+import { DialogButtons, DialogHead, dialogAbout } from "@/components/dialog-parts";
 import { InputField } from "@/components/field-box";
 import { Button } from "@/components/ui/button";
 import { formatNumber } from "@/lib/format";
@@ -27,21 +27,11 @@ export interface SplitPalletTarget {
  * Split a finished pallet: the boxes taken off go onto a new pallet with the same job, hold,
  * location and cost, and the rest stays on the original. Both then need a new load tag.
  */
-export function SplitPalletDialog({
-  pallet,
-  onOpenChange,
-}: {
-  /** `null` closes the dialog. */
-  readonly pallet: SplitPalletTarget | null;
-  readonly onOpenChange: (open: boolean) => void;
-}) {
-  const close = () => onOpenChange(false);
-  return (
-    <DialogFor on={pallet} onClose={close} className="gap-0 p-0 sm:max-w-[480px]">
-      {(chosen) => <SplitPalletBody pallet={chosen} onDone={close} />}
-    </DialogFor>
-  );
-}
+export const SplitPalletDialog = dialogAbout(
+  "pallet",
+  "gap-0 p-0 sm:max-w-[480px]",
+  SplitPalletBody,
+);
 
 function SplitPalletBody({
   pallet,

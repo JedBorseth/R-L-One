@@ -1,8 +1,7 @@
-import { useAtomRefresh, useAtomSet } from "@effect/atom-react";
+import { useAtomRefresh } from "@effect/atom-react";
 import type { CountedImportRow, StocktakeDetail } from "@rl-one/domain";
-import * as Exit from "effect/Exit";
 import { UploadIcon } from "lucide-react";
-import { useRef, useState } from "react";
+import { type ReactNode, useRef, useState } from "react";
 import { toast } from "sonner";
 import { DialogButtons, DialogHead } from "@/components/dialog-parts";
 import { Labelled } from "@/components/field-box";
@@ -12,9 +11,11 @@ import { Dialog, DialogContent } from "@/components/ui/dialog";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { dateTime, qty } from "@/lib/format";
+import { useSave } from "@/lib/use-save";
+import { cn } from "@/lib/utils";
 import { importCountsAtom, stocktakeAtom, stocktakeKey } from "@/rpc/stocktakes";
 import { type CountRow, leaveOutCounted, readCountFile, type SkippedRow } from "./count-rows";
-import { mutationErrorMessage } from "./rpc-errors";
+import { stockErrors } from "./rpc-errors";
 
 /** Rows as a file again, under the headings they had. */
 const asFile = (headings: string | null, rows: ReadonlyArray<{ readonly text: string }>) =>
@@ -50,19 +51,18 @@ export function ImportCountsDialog({
   readonly open: boolean;
   readonly onClose: () => void;
 }) {
-  const importCounts = useAtomSet(importCountsAtom, { mode: "promiseExit" });
+  const save = useSave(importCountsAtom, [stocktakeKey], stockErrors);
+  const importing = save.busy;
   const refresh = useAtomRefresh(stocktakeAtom(stocktake.id));
   const [input, setInput] = useState("");
-  const [error, setError] = useState<string | null>(null);
   const [outcome, setOutcome] = useState<Outcome | null>(null);
-  const [importing, setImporting] = useState(false);
   const running = useRef(false);
   const { rows, skipped, total, headings } = leaveOutCounted(readCountFile(input), stocktake.lines);
 
   const change = (next: string) => {
     setInput(next);
     setOutcome(null);
-    setError(null);
+    save.refuse(null);
   };
 
   /**
@@ -77,42 +77,24 @@ export function ImportCountsDialog({
     // Pressed twice, the same rows must not go in twice.
     if (running.current) return;
     running.current = true;
-    setError(null);
-    setImporting(true);
-    const exit = await importCounts({
-      payload: {
-        stocktakeId: stocktake.id,
-        rows: part.map((r, i) => {
-          const asked = choice?.asked[i]?.counted;
-          return asked ? { ...r.values, countsSeen: asked.earlier.map((c) => c.id) } : r.values;
-        }),
-        ...(choice ? { ifCounted: choice.ifCounted } : {}),
-      },
-      reactivityKeys: [stocktakeKey],
+    const saved = await save.run({
+      stocktakeId: stocktake.id,
+      rows: part.map((r, i) => {
+        const asked = choice?.asked[i]?.counted;
+        return asked ? { ...r.values, countsSeen: asked.earlier.map((c) => c.id) } : r.values;
+      }),
+      ...(choice && { ifCounted: choice.ifCounted }),
     });
     running.current = false;
-    setImporting(false);
-    if (Exit.isFailure(exit)) {
-      refresh();
-      setError(mutationErrorMessage(exit.cause));
-      return;
-    }
-    const recorded = before.recorded + exit.value.recorded;
-    const refused = exit.value.rejected.flatMap((r): ReadonlyArray<SkippedRow> => {
-      const row = part[r.row - 1];
-      return row === undefined
-        ? []
-        : [
-            {
-              row: row.row,
-              text: row.text,
-              code: row.values.code,
-              quantity: qty(row.values.quantity),
-              reason: r.message,
-            },
-          ];
+    if (!saved) return refresh();
+    const recorded = before.recorded + saved.value.recorded;
+    const refused = saved.value.rejected.flatMap((r): ReadonlyArray<SkippedRow> => {
+      const sent = part[r.row - 1];
+      if (sent === undefined) return [];
+      const { row, text, values } = sent;
+      return [{ row, text, code: values.code, quantity: qty(values.quantity), reason: r.message }];
     });
-    const waiting = exit.value.counted.flatMap((counted) => {
+    const waiting = saved.value.counted.flatMap((counted) => {
       const row = part[counted.row - 1];
       return row === undefined ? [] : [{ row, counted }];
     });
@@ -134,9 +116,9 @@ export function ImportCountsDialog({
       return;
     }
     // The others are counted: only these are left to correct and import again.
-    const rest = asFile(headings, left);
-    setInput(left.length === 0 ? "" : rest);
-    setOutcome({ recorded, total, left, waiting, input: left.length === 0 ? "" : rest });
+    const input = left.length === 0 ? "" : asFile(headings, left);
+    setInput(input);
+    setOutcome({ recorded, total, left, waiting, input });
   };
 
   // Closed without choosing, the rows for stock already counted are left out.
@@ -146,12 +128,9 @@ export function ImportCountsDialog({
   };
   const waiting = outcome?.waiting ?? [];
   const choose = (ifCounted: "replace" | "add") => {
-    if (outcome)
-      void send(
-        waiting.map((w) => w.row),
-        outcome,
-        { ifCounted, asked: waiting },
-      );
+    if (!outcome) return;
+    const rows = waiting.map((w) => w.row);
+    void send(rows, outcome, { ifCounted, asked: waiting });
   };
 
   return (
@@ -228,7 +207,7 @@ export function ImportCountsDialog({
             Saving the counts. Keep this open until it is done.
           </p>
         )}
-        <Refusal message={error} />
+        <Refusal message={save.error} />
         <DialogButtons onCancel={close} locked={importing} cancel="Close">
           {waiting.length === 0 && (
             <Button
@@ -282,42 +261,33 @@ function CountedRows({
             : `${qty(same)} of them ${same === 1 ? "is" : "are"} already in this stocktake with the same quantity, as if imported before.`}
         </p>
       )}
-      <div className="max-h-48 overflow-y-auto">
-        <table className="w-full text-left" aria-label="Rows already counted">
-          <thead>
-            <tr>
-              <th className="pr-3 font-medium">Row</th>
-              <th className="pr-3 font-medium">Part or pallet</th>
-              <th className="pr-3 font-medium">In the file</th>
-              <th className="font-medium">Already counted</th>
+      <RowsTable
+        label="Rows already counted"
+        headings={["Row", "Part or pallet", "In the file", "Already counted"]}
+      >
+        {rows.map(({ row, counted }) => {
+          const last = counted.earlier.at(-1);
+          const total = counted.earlier.reduce((sum, c) => sum + c.quantity, 0);
+          return (
+            <tr key={row.row} className="align-top">
+              <td className="pr-3 tabular-nums">{row.row}</td>
+              <td className="pr-3 break-all">
+                {counted.code}
+                {counted.code.toUpperCase() === counted.partNo.toUpperCase()
+                  ? ""
+                  : ` (${counted.partNo})`}
+              </td>
+              <td className="pr-3">{qty(counted.quantity)}</td>
+              <td>
+                {qty(total)}
+                {last?.countedBy ? ` by ${last.countedBy}` : ""}
+                {last ? `, ${dateTime(last.countedAt)}` : ""}
+                {counted.sameRow ? " · same row" : ""}
+              </td>
             </tr>
-          </thead>
-          <tbody>
-            {rows.map(({ row, counted }) => {
-              const last = counted.earlier.at(-1);
-              const total = counted.earlier.reduce((sum, c) => sum + c.quantity, 0);
-              return (
-                <tr key={row.row} className="align-top">
-                  <td className="pr-3 tabular-nums">{row.row}</td>
-                  <td className="pr-3 break-all">
-                    {counted.code}
-                    {counted.code.toUpperCase() === counted.partNo.toUpperCase()
-                      ? ""
-                      : ` (${counted.partNo})`}
-                  </td>
-                  <td className="pr-3">{qty(counted.quantity)}</td>
-                  <td>
-                    {qty(total)}
-                    {last?.countedBy ? ` by ${last.countedBy}` : ""}
-                    {last ? `, ${dateTime(last.countedAt)}` : ""}
-                    {counted.sameRow ? " · same row" : ""}
-                  </td>
-                </tr>
-              );
-            })}
-          </tbody>
-        </table>
-      </div>
+          );
+        })}
+      </RowsTable>
       <div className="text-foreground flex flex-wrap gap-2 pt-1">
         <Button size="sm" onClick={onLeave} disabled={busy}>
           Leave {rows.length === 1 ? "it" : "them"} out
@@ -338,6 +308,35 @@ const notImported = (count: number, one: string, many: string, verb = "") =>
     ? `1 row ${one} not ${verb ? `${verb} ` : ""}imported`
     : `${qty(count)} rows ${many} not ${verb ? `${verb} ` : ""}imported`;
 
+function RowsTable({
+  label,
+  headings,
+  className,
+  children,
+}: {
+  readonly label: string;
+  readonly headings: ReadonlyArray<string>;
+  readonly className?: string;
+  readonly children: ReactNode;
+}) {
+  return (
+    <div className={cn("max-h-48 overflow-y-auto", className)}>
+      <table className="w-full text-left" aria-label={label}>
+        <thead>
+          <tr>
+            {headings.map((heading, i) => (
+              <th key={heading} className={cn("font-medium", i < headings.length - 1 && "pr-3")}>
+                {heading}
+              </th>
+            ))}
+          </tr>
+        </thead>
+        <tbody>{children}</tbody>
+      </table>
+    </div>
+  );
+}
+
 /** Every row left out, with its number in the file and why. */
 function SkippedRows({
   title,
@@ -349,28 +348,20 @@ function SkippedRows({
   return (
     <div role="alert" className="bg-warning-soft text-warning-ink rounded-lg px-3 py-2.5 text-sm">
       <p className="font-medium">{title}</p>
-      <div className="mt-1 max-h-48 overflow-y-auto">
-        <table className="w-full text-left" aria-label="Rows not imported">
-          <thead>
-            <tr>
-              <th className="pr-3 font-medium">Row</th>
-              <th className="pr-3 font-medium">Part or pallet</th>
-              <th className="pr-3 font-medium">Count</th>
-              <th className="font-medium">Why</th>
-            </tr>
-          </thead>
-          <tbody>
-            {rows.map((r) => (
-              <tr key={r.row} className="align-top">
-                <td className="pr-3 tabular-nums">{r.row}</td>
-                <td className="pr-3 break-all">{r.code || "—"}</td>
-                <td className="pr-3">{r.quantity || "—"}</td>
-                <td>{r.reason}</td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
-      </div>
+      <RowsTable
+        label="Rows not imported"
+        headings={["Row", "Part or pallet", "Count", "Why"]}
+        className="mt-1"
+      >
+        {rows.map((r) => (
+          <tr key={r.row} className="align-top">
+            <td className="pr-3 tabular-nums">{r.row}</td>
+            <td className="pr-3 break-all">{r.code || "—"}</td>
+            <td className="pr-3">{r.quantity || "—"}</td>
+            <td>{r.reason}</td>
+          </tr>
+        ))}
+      </RowsTable>
     </div>
   );
 }

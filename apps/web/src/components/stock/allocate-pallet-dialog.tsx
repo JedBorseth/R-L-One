@@ -1,30 +1,19 @@
 import type { WorksOrderSummary } from "@rl-one/domain";
-import { CheckIcon, ChevronsUpDownIcon } from "lucide-react";
 import { useEffect, useMemo, useState } from "react";
 import { toast } from "sonner";
 import { Choice } from "@/components/choice";
 import { useListed } from "@/components/customers/code-choices";
-import { DialogFor } from "@/components/dialog-parts";
+import { dialogAbout } from "@/components/dialog-parts";
 import { FieldBox } from "@/components/field-box";
-import { Button } from "@/components/ui/button";
-import {
-  Command,
-  CommandEmpty,
-  CommandGroup,
-  CommandInput,
-  CommandItem,
-  CommandList,
-} from "@/components/ui/command";
 import { FieldDescription } from "@/components/ui/field";
-import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { useAccess } from "@/lib/access";
 import { formatDate, formatNumber } from "@/lib/format";
 import { useLoaded } from "@/lib/use-loaded";
 import { useSave } from "@/lib/use-save";
-import { cn } from "@/lib/utils";
 import { queryIf } from "@/rpc/allowed";
 import { productionKey } from "@/rpc/production";
 import { allocatableJobsAtom, allocatePalletAtom, partPalletsAtom, stockKey } from "@/rpc/stock";
+import { PickList } from "./pick-list";
 import { stockErrors } from "./rpc-errors";
 import { StockForm } from "./stock-form";
 
@@ -38,21 +27,11 @@ export interface AllocateTarget {
  * Reserves one of a part's pallets for a job, so it no longer counts as free stock, or frees
  * an allocated pallet again.
  */
-export function AllocatePalletDialog({
-  part,
-  onOpenChange,
-}: {
-  /** The part to allocate stock of; `null` closes the dialog. */
-  readonly part: AllocateTarget | null;
-  readonly onOpenChange: (open: boolean) => void;
-}) {
-  const close = () => onOpenChange(false);
-  return (
-    <DialogFor on={part} onClose={close} className="gap-0 p-0 sm:max-w-[480px]">
-      {(chosen) => <AllocateFormBody part={chosen} onDone={close} />}
-    </DialogFor>
-  );
-}
+export const AllocatePalletDialog = dialogAbout(
+  "part",
+  "gap-0 p-0 sm:max-w-[480px]",
+  AllocateFormBody,
+);
 
 function AllocateFormBody({
   part,
@@ -146,14 +125,39 @@ function AllocateFormBody({
         </p>
       ) : (
         <FieldBox id="allocate-job" label="Job">
-          <JobPicker
-            jobs={sortedJobs}
-            value={woNo}
-            onChange={(n) => {
-              setWoNo(n);
+          <PickList
+            id="allocate-job"
+            className="h-auto min-h-9 py-1.5"
+            rows={sortedJobs}
+            picked={jobs.find((j) => j.woNo === woNo)}
+            keyOf={(j) => j.woNo}
+            searchText={(j) =>
+              [j.woNo, j.partNo, j.customerName, j.customerCode].filter(Boolean).join(" ")
+            }
+            onPick={(j) => {
+              setWoNo(j.woNo);
               save.refuse(null);
             }}
-          />
+            chosen={(j) => (
+              <span className="flex min-w-0 items-baseline gap-2">
+                <span className="font-mono text-[12.5px] font-medium">{j.woNo}</span>
+                <span className="text-muted-foreground truncate text-sm">{jobFor(j)}</span>
+              </span>
+            )}
+            placeholder="Choose a job…"
+            searchPlaceholder="Search job no., part or customer…"
+            none="No jobs match."
+          >
+            {(j) => (
+              <>
+                <span className="font-mono text-[12.5px] font-medium">{j.woNo}</span>
+                <span className="text-muted-foreground truncate">{jobFor(j)}</span>
+                <span className="text-muted-foreground ml-auto text-xs whitespace-nowrap">
+                  Due {formatDate(j.dueOn)}
+                </span>
+              </>
+            )}
+          </PickList>
           {jobs.length === 0 && <FieldDescription>There are no open jobs.</FieldDescription>}
         </FieldBox>
       )}
@@ -161,75 +165,5 @@ function AllocateFormBody({
   );
 }
 
-/** What typing in the list of jobs looks through. */
-const jobSearchText = (j: WorksOrderSummary) =>
-  [j.woNo, j.partNo, j.customerName, j.customerCode].filter(Boolean).join(" ");
-
-function JobPicker({
-  jobs,
-  value,
-  onChange,
-}: {
-  readonly jobs: ReadonlyArray<WorksOrderSummary>;
-  readonly value: number;
-  readonly onChange: (woNo: number) => void;
-}) {
-  const [open, setOpen] = useState(false);
-  const selected = jobs.find((j) => j.woNo === value);
-  return (
-    <Popover open={open} onOpenChange={setOpen}>
-      <PopoverTrigger asChild>
-        <Button
-          id="allocate-job"
-          variant="outline"
-          role="combobox"
-          aria-expanded={open}
-          className="h-auto min-h-9 w-full justify-between px-3 py-1.5 font-normal"
-        >
-          {selected ? (
-            <span className="flex min-w-0 items-baseline gap-2">
-              <span className="font-mono text-[12.5px] font-medium">{selected.woNo}</span>
-              <span className="text-muted-foreground truncate text-sm">
-                {selected.partNo} · {selected.customerName ?? selected.customerCode ?? "Stock"}
-              </span>
-            </span>
-          ) : (
-            <span className="text-muted-foreground">Choose a job…</span>
-          )}
-          <ChevronsUpDownIcon className="text-muted-foreground size-4 shrink-0" />
-        </Button>
-      </PopoverTrigger>
-      <PopoverContent className="w-(--radix-popover-trigger-width) min-w-80 p-0" align="start">
-        <Command picked={selected && jobSearchText(selected)}>
-          <CommandInput placeholder="Search job no., part or customer…" />
-          <CommandList>
-            <CommandEmpty>No jobs match.</CommandEmpty>
-            <CommandGroup>
-              {jobs.map((j) => (
-                <CommandItem
-                  key={j.woNo}
-                  value={jobSearchText(j)}
-                  onSelect={() => {
-                    if (j.woNo !== value) onChange(j.woNo);
-                    setOpen(false);
-                  }}
-                >
-                  <CheckIcon
-                    className={cn("size-4", j.woNo === value ? "opacity-100" : "opacity-0")}
-                  />
-                  <span className="font-mono text-[12.5px] font-medium">{j.woNo}</span>
-                  <span className="text-muted-foreground truncate">
-                    {j.partNo} · {j.customerName ?? j.customerCode ?? "Stock"}
-                  </span>
-                  <span className="text-muted-foreground ml-auto text-xs whitespace-nowrap">
-                    Due {formatDate(j.dueOn)}
-                  </span>
-                </CommandItem>
-              ))}
-            </CommandGroup>
-          </CommandList>
-        </Command>
-      </PopoverContent>
-    </Popover>
-  );
-}
+const jobFor = (j: WorksOrderSummary) =>
+  `${j.partNo} · ${j.customerName ?? j.customerCode ?? "Stock"}`;

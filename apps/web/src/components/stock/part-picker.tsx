@@ -1,21 +1,10 @@
 import { isSizeSearched, sizeSearch } from "@rl-one/domain";
 import { defaultFilter } from "cmdk";
-import { CheckIcon, ChevronsUpDownIcon } from "lucide-react";
-import { useMemo, useState } from "react";
-import { Button } from "@/components/ui/button";
-import {
-  Command,
-  CommandEmpty,
-  CommandGroup,
-  CommandInput,
-  CommandItem,
-  CommandList,
-} from "@/components/ui/command";
-import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
+import { useMemo } from "react";
 import { formatNumber } from "@/lib/format";
 import { boardSheetOf, describePart, type NamedPart, parseBoardPartNo } from "@/lib/units";
-import { cn } from "@/lib/utils";
 import { PartNo } from "./part-no";
+import { PickList } from "./pick-list";
 
 /**
  * What the picker shows of a part. Board reads as its grade and sheet size in inches, not its
@@ -72,86 +61,62 @@ export function PartPicker({
   /** Opens with the cursor in its search: for a line just added, whose part is typed next. */
   readonly startOpen?: boolean;
 }) {
-  const [open, setOpen] = useState(startOpen);
-  const selected = parts.find((r) => r.id === value);
   const bySearchValue = useMemo(() => new Map(parts.map((p) => [searchValue(p), p])), [parts]);
   return (
-    <Popover open={open} onOpenChange={setOpen}>
-      <PopoverTrigger asChild>
-        <Button
-          id={id}
-          variant="outline"
-          role="combobox"
-          aria-expanded={open}
-          className="h-auto min-h-9 w-full justify-between px-3 py-1.5 font-normal"
-        >
-          {selected ? (
+    <PickList
+      id={id}
+      className="h-auto min-h-9 py-1.5"
+      startOpen={startOpen}
+      rows={parts}
+      picked={parts.find((p) => p.id === value)}
+      keyOf={(p) => p.id}
+      searchText={searchValue}
+      onPick={(p) => onChange(p.id)}
+      filter={(itemValue, search) => {
+        const part = bySearchValue.get(itemValue);
+        return part ? searchScore(part, search) : defaultFilter(itemValue, search);
+      }}
+      chosen={(p) => (
+        <span className="flex min-w-0 items-baseline gap-2">
+          <PartName part={p} />
+          <span
+            className="text-muted-foreground truncate text-sm"
+            title={descriptionOf(p) || undefined}
+          >
+            {descriptionOf(p)}
+          </span>
+        </span>
+      )}
+      placeholder={placeholder}
+      searchPlaceholder={searchPlaceholder}
+      none={emptyText}
+    >
+      {(p) => {
+        const description = (
+          <span className="text-muted-foreground truncate">{descriptionOf(p)}</span>
+        );
+        return p.detail === undefined ? (
+          <>
+            <PartName part={p} />
+            {description}
+            <PartAside part={p} />
+          </>
+        ) : (
+          <span className="grid min-w-0 flex-1 gap-0.5">
             <span className="flex min-w-0 items-baseline gap-2">
-              <PartName part={selected} />
-              <span
-                className="text-muted-foreground truncate text-sm"
-                title={descriptionOf(selected) || undefined}
-              >
-                {descriptionOf(selected)}
+              <span className="shrink-0 whitespace-nowrap">
+                <PartName part={p} />
               </span>
+              {description}
             </span>
-          ) : (
-            <span className="text-muted-foreground">{placeholder}</span>
-          )}
-          <ChevronsUpDownIcon className="text-muted-foreground size-4 shrink-0" />
-        </Button>
-      </PopoverTrigger>
-      <PopoverContent className="w-(--radix-popover-trigger-width) min-w-80 p-0" align="start">
-        <Command
-          picked={selected && searchValue(selected)}
-          filter={(itemValue, search) => {
-            const part = bySearchValue.get(itemValue);
-            return part ? searchScore(part, search) : defaultFilter(itemValue, search);
-          }}
-        >
-          <CommandInput placeholder={searchPlaceholder} />
-          <CommandList>
-            <CommandEmpty>{emptyText}</CommandEmpty>
-            <CommandGroup>
-              {parts.map((r) => (
-                <CommandItem
-                  key={r.id}
-                  value={searchValue(r)}
-                  onSelect={() => {
-                    if (r.id !== value) onChange(r.id);
-                    setOpen(false);
-                  }}
-                >
-                  <CheckIcon
-                    className={cn("size-4", r.id === value ? "opacity-100" : "opacity-0")}
-                  />
-                  {r.detail === undefined ? (
-                    <>
-                      <PartName part={r} />
-                      <span className="text-muted-foreground truncate">{descriptionOf(r)}</span>
-                      <PartAside part={r} />
-                    </>
-                  ) : (
-                    <span className="grid min-w-0 flex-1 gap-0.5">
-                      <span className="flex min-w-0 items-baseline gap-2">
-                        <span className="shrink-0 whitespace-nowrap">
-                          <PartName part={r} />
-                        </span>
-                        <span className="text-muted-foreground truncate">{descriptionOf(r)}</span>
-                      </span>
-                      <span className="flex items-baseline gap-2">
-                        <span className="text-muted-foreground text-xs tabular">{r.detail}</span>
-                        <PartAside part={r} />
-                      </span>
-                    </span>
-                  )}
-                </CommandItem>
-              ))}
-            </CommandGroup>
-          </CommandList>
-        </Command>
-      </PopoverContent>
-    </Popover>
+            <span className="flex items-baseline gap-2">
+              <span className="text-muted-foreground text-xs tabular">{p.detail}</span>
+              <PartAside part={p} />
+            </span>
+          </span>
+        );
+      }}
+    </PickList>
   );
 }
 

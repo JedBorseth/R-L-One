@@ -2,7 +2,7 @@ import { normalisePoRef, poRefText } from "@rl-one/domain";
 import { toast } from "sonner";
 import { useSavingDialog } from "@/components/confirm";
 import { useListed } from "@/components/customers/code-choices";
-import { FormDialog } from "@/components/customers/record-dialogs";
+import { dialogWhen } from "@/components/dialog-parts";
 import { FieldBox, InputField } from "@/components/field-box";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Input } from "@/components/ui/input";
@@ -21,23 +21,10 @@ const REASONS = ["Opening count", "Found on floor"];
  * the PO on their load tag and why. Nothing is taken from a job or stock board; sheets RL One
  * already has go through Move to trim, or they would be counted twice.
  */
-export function AddTrimDialog({
-  open,
-  onOpenChange,
-}: {
-  readonly open: boolean;
-  readonly onOpenChange: (open: boolean) => void;
-}) {
-  return (
-    <FormDialog
-      open={open}
-      onOpenChange={onOpenChange}
-      className="max-h-[90vh] gap-0 overflow-y-auto p-0 sm:max-w-[560px]"
-    >
-      {(close) => <AddTrimBody onDone={close} />}
-    </FormDialog>
-  );
-}
+export const AddTrimDialog = dialogWhen(
+  "max-h-[90vh] gap-0 overflow-y-auto p-0 sm:max-w-[560px]",
+  AddTrimBody,
+);
 
 function AddTrimBody({ onDone }: { readonly onDone: () => void }) {
   const save = useSave(addTrimLotAtom, [stockKey], stockErrors);

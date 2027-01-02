@@ -1,8 +1,7 @@
 import { type EmptyPalletSize, kgToLb, lbToKg } from "@rl-one/domain";
 import { toast } from "sonner";
 import { useSavingDialog } from "@/components/confirm";
-import { FormDialog } from "@/components/customers/record-dialogs";
-import { DialogButtons, DialogHead, submits } from "@/components/dialog-parts";
+import { DialogButtons, DialogHead, dialogWhen, submits } from "@/components/dialog-parts";
 import { PriceInput } from "@/components/price-input";
 import { SupplierSelect } from "@/components/purchasing/supplier-select";
 import { Refusal } from "@/components/refusal";
@@ -28,21 +27,7 @@ const codeFrom = (description: string) =>
  * Add a pallet size (`size` null) or change one: its size, whether RL stocks it, the supplier
  * and price on file, the minimum and the usual order quantity. Unticking In use retires it.
  */
-export function PalletSizeDialog({
-  open,
-  size,
-  onOpenChange,
-}: {
-  readonly open: boolean;
-  readonly size: EmptyPalletSize | null;
-  readonly onOpenChange: (open: boolean) => void;
-}) {
-  return (
-    <FormDialog open={open} onOpenChange={onOpenChange} className="sm:max-w-[560px]">
-      {(close) => <PalletSizeForm size={size} onDone={close} />}
-    </FormDialog>
-  );
-}
+export const PalletSizeDialog = dialogWhen("sm:max-w-[560px]", PalletSizeForm);
 
 function PalletSizeForm({
   size,

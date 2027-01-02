@@ -10,8 +10,7 @@ import { toast } from "sonner";
 import { Choice } from "@/components/choice";
 import { useSavingDialog } from "@/components/confirm";
 import { CustomerPicker } from "@/components/customers/customer-picker";
-import { FormDialog } from "@/components/customers/record-dialogs";
-import { DialogButtons, DialogHead, submits } from "@/components/dialog-parts";
+import { DialogButtons, DialogHead, dialogWhen, submits } from "@/components/dialog-parts";
 import { PriceInput } from "@/components/price-input";
 import { SupplierSelect } from "@/components/purchasing/supplier-select";
 import { Refusal } from "@/components/refusal";
@@ -29,21 +28,7 @@ import { amountOf, amountText, LabelTick, TightField, TightInput } from "./tight
  * supplier and price on file, the unit it is stocked in and its pail, its minimum and what a job
  * usually takes. A new ink starts as customer ink in litres, bought in 20 litre pails.
  */
-export function InkDialog({
-  open,
-  ink,
-  onOpenChange,
-}: {
-  readonly open: boolean;
-  readonly ink: Ink | null;
-  readonly onOpenChange: (open: boolean) => void;
-}) {
-  return (
-    <FormDialog open={open} onOpenChange={onOpenChange} className="sm:max-w-[620px]">
-      {(close) => <InkForm ink={ink} onDone={close} />}
-    </FormDialog>
-  );
-}
+export const InkDialog = dialogWhen("sm:max-w-[620px]", InkForm);
 
 function InkForm({ ink, onDone }: { readonly ink: Ink | null; readonly onDone: () => void }) {
   const seesCosts = useAccess().can("costs.view");

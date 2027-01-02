@@ -2,7 +2,7 @@ import { poRefText, type StockPartKind } from "@rl-one/domain";
 import { toast } from "sonner";
 import { Choice } from "@/components/choice";
 import { useListed } from "@/components/customers/code-choices";
-import { DialogFor } from "@/components/dialog-parts";
+import { dialogAbout } from "@/components/dialog-parts";
 import { FieldBox, InputField } from "@/components/field-box";
 import { formatNumber, todayIso } from "@/lib/format";
 import { useSave } from "@/lib/use-save";
@@ -28,21 +28,11 @@ const OLDEST = "oldest";
  * first or from a chosen pallet, with an optional note. It goes into the stock audit as
  * warehouse use, with who and when, apart from adjustments and shipments.
  */
-export function WarehouseUseDialog({
-  part,
-  onOpenChange,
-}: {
-  /** `null` closes the dialog. */
-  readonly part: WarehouseUsePart | null;
-  readonly onOpenChange: (open: boolean) => void;
-}) {
-  const close = () => onOpenChange(false);
-  return (
-    <DialogFor on={part} onClose={close} className="gap-0 p-0 sm:max-w-[480px]">
-      {(chosen) => <WarehouseUseBody part={chosen} onDone={close} />}
-    </DialogFor>
-  );
-}
+export const WarehouseUseDialog = dialogAbout(
+  "part",
+  "gap-0 p-0 sm:max-w-[480px]",
+  WarehouseUseBody,
+);
 
 function WarehouseUseBody({
   part,

@@ -3,7 +3,7 @@ import { PlusIcon, Trash2Icon } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
 import { useDirtyDialog, useSavingDialog } from "@/components/confirm";
-import { FormDialog } from "@/components/customers/record-dialogs";
+import { dialogWhen } from "@/components/dialog-parts";
 import { SupplierSelect } from "@/components/purchasing/supplier-select";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -41,21 +41,7 @@ const WIDTH_FIGURES = [
 ] as const;
 
 /** Add a roll grade (`grade` null) or change one, with the widths stocked. */
-export function RollGradeDialog({
-  open,
-  grade,
-  onOpenChange,
-}: {
-  readonly open: boolean;
-  readonly grade: RollGrade | null;
-  readonly onOpenChange: (open: boolean) => void;
-}) {
-  return (
-    <FormDialog open={open} onOpenChange={onOpenChange} className="gap-0 p-0 sm:max-w-2xl">
-      {(close) => <RollGradeForm grade={grade} onDone={close} />}
-    </FormDialog>
-  );
-}
+export const RollGradeDialog = dialogWhen("gap-0 p-0 sm:max-w-2xl", RollGradeForm);
 
 let nextKey = 1;
 
@@ -300,22 +286,7 @@ function RollGradeForm({
 }
 
 /** A roll supplier's truck: a full truck in rolls, and its maximum rolls and pounds. */
-export function RollSupplierRuleDialog({
-  open,
-  rule,
-  onOpenChange,
-}: {
-  readonly open: boolean;
-  /** Null: choose the supplier. */
-  readonly rule: RollSupplierRule | null;
-  readonly onOpenChange: (open: boolean) => void;
-}) {
-  return (
-    <FormDialog open={open} onOpenChange={onOpenChange} className="gap-0 p-0 sm:max-w-lg">
-      {(close) => <RuleForm rule={rule} onDone={close} />}
-    </FormDialog>
-  );
-}
+export const RollSupplierRuleDialog = dialogWhen("gap-0 p-0 sm:max-w-lg", RuleForm);
 
 function RuleForm({
   rule,

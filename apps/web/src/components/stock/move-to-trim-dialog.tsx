@@ -2,7 +2,7 @@ import { normalisePoRef, poRefText } from "@rl-one/domain";
 import { toast } from "sonner";
 import { Choice } from "@/components/choice";
 import { useListed } from "@/components/customers/code-choices";
-import { DialogFor } from "@/components/dialog-parts";
+import { dialogAbout } from "@/components/dialog-parts";
 import { FieldBox, InputField } from "@/components/field-box";
 import { FieldDescription } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
@@ -53,25 +53,11 @@ const UNKNOWN = "unknown";
  * Move to trim: sheets into trim stock at $0 by size and grade, with the PO they were first
  * bought on. Under the cut-off (Board inventory › Trim) it warns and asks to confirm.
  */
-export function MoveToTrimDialog({
-  from,
-  onOpenChange,
-}: {
-  /** `null` closes the dialog. */
-  readonly from: TrimFrom | null;
-  readonly onOpenChange: (open: boolean) => void;
-}) {
-  const close = () => onOpenChange(false);
-  return (
-    <DialogFor
-      on={from}
-      onClose={close}
-      className="max-h-[90vh] gap-0 overflow-y-auto p-0 sm:max-w-[560px]"
-    >
-      {(chosen) => <MoveToTrimBody from={chosen} onDone={close} />}
-    </DialogFor>
-  );
-}
+export const MoveToTrimDialog = dialogAbout(
+  "from",
+  "max-h-[90vh] gap-0 overflow-y-auto p-0 sm:max-w-[560px]",
+  MoveToTrimBody,
+);
 
 function MoveToTrimBody({
   from,

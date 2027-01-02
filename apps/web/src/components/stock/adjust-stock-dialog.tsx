@@ -6,8 +6,8 @@ import { useEffect } from "react";
 import { toast } from "sonner";
 import { useDefaultLocation } from "@/components/app/use-my-defaults";
 import { useListed } from "@/components/customers/code-choices";
-import { FormDialog } from "@/components/customers/record-dialogs";
 import { boxesFor, useForm } from "@/components/customers/record-form";
+import { dialogWhen } from "@/components/dialog-parts";
 import { FieldBox } from "@/components/field-box";
 import { ClosedDateNote } from "@/components/finance/closed-date";
 import { useAppForm } from "@/components/form";
@@ -76,23 +76,7 @@ const { Amount, Area, Select, Text, Tick } = boxesFor<AdjustStockValues>();
  * Add stock (onto a pallet or a new one) or take it off a pallet, with a reason that goes
  * into the stock audit. `part` preselects the part when opened from its sheet.
  */
-export function AdjustStockDialog({
-  open,
-  onOpenChange,
-  rows,
-  part,
-}: {
-  readonly open: boolean;
-  readonly onOpenChange: (open: boolean) => void;
-  readonly rows: ReadonlyArray<StockRow>;
-  readonly part: StockRow | null;
-}) {
-  return (
-    <FormDialog open={open} onOpenChange={onOpenChange} className="gap-0 p-0 sm:max-w-[480px]">
-      {(close) => <AdjustStockFormBody rows={rows} part={part} onDone={close} />}
-    </FormDialog>
-  );
-}
+export const AdjustStockDialog = dialogWhen("gap-0 p-0 sm:max-w-[480px]", AdjustStockFormBody);
 
 function AdjustStockFormBody({
   rows,

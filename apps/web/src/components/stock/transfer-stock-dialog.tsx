@@ -4,7 +4,7 @@ import { useEffect, useMemo } from "react";
 import { toast } from "sonner";
 import { useListed } from "@/components/customers/code-choices";
 import { boxesFor } from "@/components/customers/record-form";
-import { DialogFor } from "@/components/dialog-parts";
+import { dialogAbout } from "@/components/dialog-parts";
 import { FieldBox } from "@/components/field-box";
 import { useAppForm } from "@/components/form";
 import { FieldDescription } from "@/components/ui/field";
@@ -63,21 +63,11 @@ const { Amount, Select, Text } = boxesFor<TransferValues>();
  * Moves free stock off one of a part's pallets onto a new pallet of another part of the same
  * kind (a new spec version, or the same box under another customer's part number).
  */
-export function TransferStockDialog({
-  part,
-  onOpenChange,
-}: {
-  /** The part to transfer from; `null` closes the dialog. */
-  readonly part: TransferSource | null;
-  readonly onOpenChange: (open: boolean) => void;
-}) {
-  const close = () => onOpenChange(false);
-  return (
-    <DialogFor on={part} onClose={close} className="gap-0 p-0 sm:max-w-[480px]">
-      {(chosen) => <TransferFormBody part={chosen} onDone={close} />}
-    </DialogFor>
-  );
-}
+export const TransferStockDialog = dialogAbout(
+  "part",
+  "gap-0 p-0 sm:max-w-[480px]",
+  TransferFormBody,
+);
 
 function TransferFormBody({
   part,

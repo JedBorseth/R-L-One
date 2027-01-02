@@ -2,7 +2,7 @@ import { bandPrice, type StockBoardLine } from "@rl-one/domain";
 import { useId } from "react";
 import { toast } from "sonner";
 import { Choice } from "@/components/choice";
-import { DialogButtons, DialogFor, DialogHead } from "@/components/dialog-parts";
+import { DialogButtons, DialogHead, dialogAbout } from "@/components/dialog-parts";
 import { FieldBox, InputField } from "@/components/field-box";
 import { Refusal } from "@/components/refusal";
 import { Button } from "@/components/ui/button";
@@ -27,20 +27,11 @@ const blankOr = (v: string) => (v.trim() === "" ? null : Number(v));
  * A stock sheet size's re-order settings: minimum and re-order level (with the levels its usage
  * suggests), the weeks of cover to order and the most to hold, and sheets per bundle.
  */
-export function StockBoardSettingsDialog({
-  line,
-  onOpenChange,
-}: {
-  readonly line: StockBoardLine | null;
-  readonly onOpenChange: (open: boolean) => void;
-}) {
-  const close = () => onOpenChange(false);
-  return (
-    <DialogFor on={line} onClose={close} className="max-h-[90vh] overflow-y-auto sm:max-w-lg">
-      {(chosen) => <SettingsForm line={chosen} onDone={close} />}
-    </DialogFor>
-  );
-}
+export const StockBoardSettingsDialog = dialogAbout(
+  "line",
+  "max-h-[90vh] overflow-y-auto sm:max-w-lg",
+  SettingsForm,
+);
 
 function SettingsForm({
   line,
