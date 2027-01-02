@@ -9,6 +9,8 @@ import {
 import { TableFrame } from "@/components/data-table/frozen";
 import { useGrowingRows } from "@/components/data-table/growing";
 import { ariaSort, SortHeading, sortRows, useSorting } from "@/components/data-table/sort-heading";
+// Not `openedLater`: it draws the Print button too, which the server has to send with the page.
+import { PrintPdfDialog } from "@/components/pdf/report/viewer";
 import { Button } from "@/components/ui/button";
 import {
   TableBody,
@@ -21,14 +23,9 @@ import {
 import { type CsvValue, cents, downloadCsv, toCsv } from "@/lib/csv";
 import { firstRows } from "@/lib/first-rows";
 import { text } from "@/lib/format";
-import { openedLater } from "@/lib/preloadable";
 import { cn } from "@/lib/utils";
 import { noteText, type ReportNote } from "./report-notes";
 import type { ReportPrint } from "./report-print";
-
-const PrintPdfDialog = openedLater(() =>
-  import("@/components/pdf/report/viewer").then((m) => m.PrintPdfDialog),
-);
 
 const twoPlaces = new Intl.NumberFormat("en-CA", {
   minimumFractionDigits: 2,

@@ -77,15 +77,16 @@ export function ReportPage<A, T>(props: ReportPageProps<A, T>) {
         <QueryView atom={atom}>
           {(data) => {
             const { first, notes = [], ...table } = content(data);
-            return (
-              <div className={props.roomy ? "space-y-6" : "space-y-4"}>
+            const body = (
+              <>
                 {above?.(data)}
                 {first && <ReportTable {...first} label={first.label ?? title} />}
                 <ReportNotes notes={notes} />
                 <ReportTable {...table} label={title} />
                 {below?.(data)}
-              </div>
+              </>
             );
+            return props.roomy ? <div className="space-y-6">{body}</div> : body;
           }}
         </QueryView>
         {props.footer}
