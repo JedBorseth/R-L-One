@@ -1,5 +1,12 @@
 import type { Page } from "@playwright/test";
-import { boardJob, newSupplier, raisedPo, receivePo, stockBoard } from "./buying-records.ts";
+import {
+  boardJob,
+  newSupplier,
+  raisedNote,
+  raisedPo,
+  receivePo,
+  stockBoard,
+} from "./buying-records.ts";
 import { addDays, businessDaysFromToday, shownDate } from "./dates.ts";
 import { expect, type Rpc, test } from "./fixtures.ts";
 import { downloadPdf } from "./pdf-text.ts";
@@ -74,9 +81,9 @@ async function raiseFor(page: Page, woNo: number, mill: { name: string }) {
 
 /** Opens the PO just raised. Returns its number. */
 async function openRaised(page: Page) {
-  const raised = page.getByRole("status").filter({ hasText: "Raised:" });
-  await expect(raised).toBeVisible();
-  await raised.getByRole("link", { name: /^PO \d+$/ }).click();
+  await raisedNote(page)
+    .getByRole("link", { name: /^PO \d+$/ })
+    .click();
   return raisedPo(page);
 }
 
@@ -324,7 +331,7 @@ test("proposes a second component's sheet as its own line and orders it", async 
   await insert.getByRole("checkbox", { name: `Order board for ${name}`, exact: true }).click();
   await expect(page.getByText(`${millA.name}: 1 line`)).toBeVisible();
   await press(page, "Raise board PO");
-  await expect(page.getByRole("status").filter({ hasText: "Raised:" })).toBeVisible();
+  await expect(raisedNote(page)).toBeVisible();
   await expect(proposal(page, woNo, 2)).toHaveCount(0);
   await expect(page.getByTestId(`needs-${woNo}`)).toHaveText("350");
 });

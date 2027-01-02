@@ -1,22 +1,11 @@
-import type { Page } from "@playwright/test";
+import { openPartSheet, openStock, pickPart, stockedPart } from "./buying-records.ts";
 import { expect, test } from "./fixtures.ts";
 import { sees } from "./quotes-helpers.ts";
 import { closeWith } from "./records.ts";
-import { openDialog, openPage, press, rowWith, says } from "./screen.ts";
-import { testCode } from "./test-codes.ts";
+import { openDialog, press, says } from "./screen.ts";
 
 // The lists load several RPCs; a busy dev server can take a while.
 test.describe.configure({ timeout: 120_000 });
-
-/** A made-up part number (tests only use codes starting with ZZ). */
-const testPartNo = () => testCode("E2E-", 14);
-
-/** Open the stock page and wait for the parts list (it renders only in the browser). */
-async function openStock(page: Page) {
-  await openPage(page, "/stock", "Inventory");
-  // The first load in a cold dev server compiles the page, so allow it some time.
-  await expect(page.getByPlaceholder("Search parts…")).toBeVisible();
-}
 
 test("shows the stock overview", async ({ page }) => {
   await openStock(page);
@@ -28,14 +17,9 @@ test("shows the stock overview", async ({ page }) => {
 });
 
 test("adjusts stock and explains a shortfall", async ({ page, rpc }) => {
-  const partNo = testPartNo();
-  const part = await rpc.createPart({ kind: "other", partNo, description: "ZZ e2e widget" });
+  const { partId, partNo } = await stockedPart(rpc);
 
-  await openStock(page);
-  await page.getByPlaceholder("Search parts…").fill(partNo);
-  await rowWith(page, partNo).click();
-
-  const sheet = page.getByRole("dialog", { name: partNo });
+  const sheet = await openPartSheet(page, partNo);
   await expect(sheet.getByText("No pallets on hand")).toBeVisible();
 
   // Add 12 onto a new pallet.
@@ -61,33 +45,20 @@ test("adjusts stock and explains a shortfall", async ({ page, rpc }) => {
 
   // Remove stock pressed before the part is picked stays pressed, for another part too, and each
   // part offers its own pallets.
-  const otherNo = testPartNo();
-  const other = await rpc.createPart({
-    kind: "other",
-    partNo: otherNo,
-    description: "ZZ e2e other widget",
-  });
-  const otherPallet = await rpc.adjustStock({
-    confirmSharedStock: true,
-    partId: other.id,
-    quantityDelta: 30,
-    reasonText: "ZZ e2e opening stock",
-  });
+  const other = await stockedPart(rpc, { quantity: 30 });
   const held = async (partId: number) =>
     (await rpc.listPallets({ partId })).map((p) => ({ id: p.id, quantity: p.quantity }));
-  const [own] = await held(part.id);
+  const [own] = await held(partId);
   await openStock(page);
   await press(page, "Adjust stock");
   const remove = form.getByRole("radio", { name: "Remove stock" });
   const pallet = form.getByRole("combobox", { name: "Pallet", exact: true });
   await remove.click();
   for (const [no, id] of [
-    [otherNo, otherPallet.id],
+    [other.partNo, other.palletId],
     [partNo, own!.id],
   ] as const) {
-    await form.getByRole("combobox", { name: "Part", exact: true }).click();
-    await page.getByPlaceholder("Search part no. or description…").fill(no);
-    await page.getByRole("option", { name: no }).click();
+    await pickPart(form, "Part", no);
     await expect(remove).toBeChecked();
     await expect(pallet).toContainText(`#${id} ·`);
   }
@@ -99,6 +70,6 @@ test("adjusts stock and explains a shortfall", async ({ page, rpc }) => {
   await form.getByLabel("Confirm shared stock adjustment").check();
   await closeWith(form, "Save adjustment");
   await expect(page.getByText(`Removed 5 × ${partNo}`)).toBeVisible();
-  expect(await held(part.id)).toEqual([{ id: own!.id, quantity: 7 }]);
-  expect(await held(other.id)).toEqual([{ id: otherPallet.id, quantity: 30 }]);
+  expect(await held(partId)).toEqual([{ id: own!.id, quantity: 7 }]);
+  expect(await held(other.partId)).toEqual([{ id: other.palletId, quantity: 30 }]);
 });

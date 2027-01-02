@@ -1,8 +1,8 @@
 import type { Page } from "@playwright/test";
+import { openBoard, openPo, raisedNote, reorderOf, sheetToReorder } from "./buying-records.ts";
 import { expect, type Rpc, test } from "./fixtures.ts";
 import { cellUnder } from "./long-table.ts";
-import { testCode } from "./quotes-helpers.ts";
-import { CARTON, closeWith, orderItem, priceAndApprove } from "./records.ts";
+import { closeWith, orderedItem } from "./records.ts";
 import { openDialog, press, rowWith, says } from "./screen.ts";
 
 /**
@@ -13,53 +13,22 @@ import { openDialog, press, rowWith, says } from "./screen.ts";
 const escapeRegExp = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 
 /**
- * A ZZ grade a ZZ mill sells at $100/MSF under 5,000 ft² and $90/MSF from there (5 MSF minimum,
- * $40 under it), and a 48 × 80.5 in stock sheet (26.833 ft²) of it with a minimum of 100: 230
- * put in stock and 200 of them issued to a job, so it has usage and 30 left, 70 short.
+ * A stock sheet to re-order at $100/MSF under 5,000 ft² and $90/MSF from there (5 MSF minimum, $40
+ * under it): 230 put in stock and 200 of them issued to a job, so it has usage and 30 left, 70 short.
  */
 async function usedSheet(rpc: Rpc) {
-  const code = testCode(8);
-  const mill = { code: testCode(10), name: `ZZ Mill ${code}` };
-  await rpc.createSupplier({ code: mill.code, name: mill.name });
-  await rpc.updateSupplier({ code: mill.code, boardSmallOrderPremium: 40 });
-  const grade = `ZZ ${code} C`;
-  const material = await rpc.createMaterial({ grade, description: "ZZ e2e stock board", ect: 32 });
-  await rpc.upsertSupplierMaterial({
-    materialId: material.id,
-    supplierCode: mill.code,
-    bands: [
-      { fromFt2: 0, toFt2: 4999, pricePerMsf: 100 },
-      { fromFt2: 5000, toFt2: 999999, pricePerMsf: 90 },
-    ],
+  const bands = [
+    { fromFt2: 0, toFt2: 4999, pricePerMsf: 100 },
+    { fromFt2: 5000, toFt2: 999999, pricePerMsf: 90 },
+  ];
+  const sheet = await sheetToReorder(rpc, bands, 230);
+  await rpc.updateSupplier({ code: sheet.mill.code, boardSmallOrderPremium: 40 });
+  const { woNo } = await orderedItem(rpc, "ZZ Reorder", {
+    quantity: 200,
+    stockBoardPartId: sheet.partId,
   });
-  const sheet = await rpc.createPart({
-    kind: "board",
-    materialId: material.id,
-    deckle16ths: 768,
-    chop16ths: 1288,
-    isStockBoard: true,
-    sheetCost: 2.5,
-    minStock: 100,
-  });
-  const pallet = await rpc.adjustStock({
-    confirmSharedStock: true,
-    partId: sheet.id,
-    quantityDelta: 230,
-    reasonText: "ZZ e2e board stock",
-  });
-  await rpc.createCustomer({ code, name: `ZZ Reorder ${code}` });
-  const spec = await rpc.createSpec({
-    customerCode: code,
-    description: "ZZ re-order carton",
-    ...CARTON,
-    stockBoardPartId: sheet.id,
-  });
-  await priceAndApprove(rpc, spec.specNo, [
-    { quantity: 200, totalCostPer1000: 900, priceEach: 1.5 },
-  ]);
-  const { woNo } = await orderItem(rpc, spec.specNo, 200, { price: 1.5, dueIn: 10 });
-  await rpc.issueMaterial({ woNo, palletId: pallet.id, quantity: 200 });
-  return { grade, mill, partId: sheet.id, partNo: sheet.partNo };
+  await rpc.issueMaterial({ woNo, palletId: sheet.palletId, quantity: 200 });
+  return sheet;
 }
 
 /** The sheets a quantity button would order, from its accessible name. */
@@ -75,19 +44,16 @@ test("re-orders a stock sheet with its usage, price breaks and the supplier's mi
   rpc,
 }) => {
   test.setTimeout(120_000);
-  const { grade, mill, partId } = await usedSheet(rpc);
-  const label = `${grade} 48 × 80.5 in`;
+  const sheet = await usedSheet(rpc);
+  const { grade, mill, partId, label } = sheet;
 
-  await page.goto(`/stock/board?q=${encodeURIComponent(grade)}`);
-  const row = page.getByTestId(`board-${partId}`);
-  await expect(row).toBeVisible();
+  const row = await openBoard(page, sheet);
   // Usage and weeks of cover sit beside the minimum.
   await expect(await cellUnder(page, "Board inventory", row, "Use / week")).not.toHaveText("—");
   await expect(await cellUnder(page, "Board inventory", row, "Weeks cover")).not.toHaveText("—");
 
   await row.getByRole("checkbox", { name: `Order ${label}` }).check();
-  const size = page.getByTestId(`reorder-${partId}`);
-  const details = page.getByTestId(`reorder-${partId}-detail`);
+  const { size, details } = reorderOf(page, partId);
   const sheets = size.getByLabel(`Sheets of ${label}`);
   await expect(sheets).toHaveValue("70");
   // 70 sheets of 26.833 ft² = 1.878 MSF, in the first of the mill's two price tiers.
@@ -95,8 +61,9 @@ test("re-orders a stock sheet with its usage, price breaks and the supplier's mi
   await expect(details.getByTestId("sheet-price")).toContainText("$100.00 / MSF");
   const summary = details.getByLabel(`Summary of ${grade}`);
   await says(summary, "Held for jobs", "Weeks of cover", "1 of 2 · $100.00 / MSF", "Last ordered");
-  const notes = details.getByRole("list", { name: `Notes on ${label}` });
-  await says(notes, "reaches the next price break: saves $10.00 / MSF ($18.78 on this order)");
+  await expect(details.getByRole("list", { name: `Notes on ${label}` })).toContainText(
+    "reaches the next price break: saves $10.00 / MSF ($18.78 on this order)",
+  );
   // The PO is under the mill's 5 MSF minimum.
   const pos = page.getByRole("list", { name: "Board POs" });
   await says(
@@ -114,8 +81,9 @@ test("re-orders a stock sheet with its usage, price breaks and the supplier's mi
   await expect(pos).not.toContainText("under");
 
   // The quantity suggested from usage, beside the next break.
-  const suggested = await sheetsOf(page, new RegExp(`^Use suggested for ${escapeRegExp(label)}`));
-  await press(page, new RegExp(`^Use suggested for ${escapeRegExp(label)}`));
+  const useSuggested = new RegExp(`^Use suggested for ${escapeRegExp(label)}`);
+  const suggested = await sheetsOf(page, useSuggested);
+  await press(page, useSuggested);
   await expect(sheets).toHaveValue(String(suggested));
 
   // A bundle of 50: the suggestion rounds up to whole bundles.
@@ -123,12 +91,7 @@ test("re-orders a stock sheet with its usage, price breaks and the supplier's mi
   await expect(dialog).toContainText("From usage: minimum");
   await dialog.getByLabel("Sheets per bundle").fill("50");
   await closeWith(dialog, "Save");
-  await expect
-    .poll(
-      async () =>
-        (await sheetsOf(page, new RegExp(`^Use suggested for ${escapeRegExp(label)}`))) % 50,
-    )
-    .toBe(0);
+  await expect.poll(async () => (await sheetsOf(page, useSuggested)) % 50).toBe(0);
 
   // Back to the re-order level (under the break whatever the usage suggested), then up to it.
   await press(page, new RegExp(`^Use re-order level for ${escapeRegExp(label)}`));
@@ -136,8 +99,7 @@ test("re-orders a stock sheet with its usage, price breaks and the supplier's mi
   await press(page, /^Order to next break for/);
   await expect(summary).toContainText("2 of 2 · $90.00 / MSF");
   await press(page, "Raise board PO");
-  const raised = page.getByRole("status").filter({ hasText: "Raised:" });
-  await expect(raised).toContainText(mill.name);
+  await expect(raisedNote(page)).toContainText(mill.name);
 });
 
 test("reviews a stock sheet line added to a board PO by hand", async ({ page, rpc }) => {
@@ -145,8 +107,7 @@ test("reviews a stock sheet line added to a board PO by hand", async ({ page, rp
   const { grade, mill } = await usedSheet(rpc);
   const po = await rpc.createPurchaseOrder({ type: "board", supplierCode: mill.code });
 
-  await page.goto(`/purchasing/${po.poNo}`);
-  await expect(page.getByRole("heading", { name: /^PO \d+/ })).toBeVisible();
+  await openPo(page, po.poNo);
   const dialog = await openDialog(page, "Add line", "Add line");
   await dialog.getByPlaceholder("Search size, part number or grade").fill(`${grade} 48 x 80.5`);
   // Enter takes the only match, and goes on to the sheets.
@@ -154,19 +115,20 @@ test("reviews a stock sheet line added to a board PO by hand", async ({ page, rp
   await expect(match).toBeVisible();
   await page.keyboard.press("Enter");
   await expect(match).toHaveAttribute("aria-pressed", "true");
-  await expect(dialog.getByLabel("Sheets", { exact: true })).toBeFocused();
-  await dialog.getByLabel("Sheets", { exact: true }).fill("70");
+  const sheets = dialog.getByLabel("Sheets", { exact: true });
+  await expect(sheets).toBeFocused();
+  await sheets.fill("70");
   // The MSF follows the sheets, and typing MSF sets the sheets (rounded up).
   const msf = dialog.getByLabel("MSF", { exact: true });
   await expect(msf).toHaveValue("1.878");
   await msf.fill("1.9");
-  await expect(dialog.getByLabel("Sheets", { exact: true })).toHaveValue("71");
-  await dialog.getByLabel("Sheets", { exact: true }).fill("70");
+  await expect(sheets).toHaveValue("71");
+  await sheets.fill("70");
 
   const review = dialog.getByTestId("stock-sheet-review");
   await says(review, "1.88 MSF at $100.00 / MSF · price tier 1 of 2", "Use / week", "under");
   await press(review, `Order to next break for ${grade}: 187 sheets`);
-  await expect(dialog.getByLabel("Sheets", { exact: true })).toHaveValue("187");
+  await expect(sheets).toHaveValue("187");
   await expect(review).toContainText("price tier 2 of 2");
 
   await closeWith(dialog, "Add line");

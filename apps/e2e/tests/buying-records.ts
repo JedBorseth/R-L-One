@@ -113,6 +113,53 @@ export const stockBoard = (rpc: Rpc, materialId: number, sheet: Stocked = {}) =>
   });
 
 /**
+ * A 32 ECT grade a mill sells at `bands` (null: no price on file), and a stock sheet of it, 48 x 80.5
+ * in (26.833 ft²), with a minimum of 100 and `quantity` in stock. `label` is how re-orders name it.
+ */
+export async function sheetToReorder(
+  rpc: Rpc,
+  bands: NonNullable<Sent<"upsertSupplierMaterial">["bands"]> | null,
+  quantity = 0,
+) {
+  const mill = await newSupplier(rpc);
+  const grade = `ZZ ${testCode()} C`;
+  const { id: materialId } = await rpc.createMaterial({
+    grade,
+    description: "ZZ e2e stock board",
+    ect: 32,
+  });
+  await rpc.upsertSupplierMaterial({
+    materialId,
+    supplierCode: mill.code,
+    ...(bands && { bands }),
+  });
+  const sheet = await stockBoard(rpc, materialId, {
+    chop16ths: 80.5 * 16,
+    sheetCost: 2.5,
+    minStock: 100,
+    quantity,
+  });
+  return { ...sheet, mill, grade, materialId, label: `${grade} 48 × 80.5 in` };
+}
+
+/** Opens Board inventory at a grade. Returns the row of the sheet. */
+export async function openBoard(page: Page, { grade, partId }: { grade: string; partId: number }) {
+  await openPage(page, `/stock/board?q=${encodeURIComponent(grade)}`, "Board inventory");
+  const row = page.getByTestId(`board-${partId}`);
+  await expect(row).toBeVisible();
+  return row;
+}
+
+/** The re-order of a sheet ticked on Board inventory: its boxes, and the details under them. */
+export const reorderOf = (page: Page, partId: number) => ({
+  size: page.getByTestId(`reorder-${partId}`),
+  details: page.getByTestId(`reorder-${partId}-detail`),
+});
+
+/** Says which POs were raised. */
+export const raisedNote = (page: Page) => page.getByRole("status").filter({ hasText: "Raised:" });
+
+/**
  * A job for 700 of a new item cut two out of a 37 5/8 x 46 in sheet (`TWO_OUT`): 350 sheets of the
  * grade, or of no board when `supplierMaterialId` is null. `design` is more of the item.
  */

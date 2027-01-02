@@ -1,5 +1,5 @@
-import { expect, type Rpc, test } from "./fixtures.ts";
-import { testCode } from "./quotes-helpers.ts";
+import { openBoard, raisedNote, reorderOf, sheetToReorder } from "./buying-records.ts";
+import { expect, test } from "./fixtures.ts";
 import { closeWith } from "./records.ts";
 import { openDialog, press, says } from "./screen.ts";
 
@@ -10,50 +10,19 @@ import { openDialog, press, says } from "./screen.ts";
  * ZZ data only.
  */
 
-/**
- * A ZZ grade and a 48 × 80.5 in stock sheet of it (26.833 ft²) with a minimum of 100 and none
- * on hand, sold by a ZZ mill at `bands` (none: the mill has no price for it).
- */
-async function sheetSoldBy(
-  rpc: Rpc,
-  bands: ReadonlyArray<{ fromFt2: number; toFt2: number; pricePerMsf: number }> | null,
-) {
-  const code = testCode(8);
-  const mill = { code: testCode(10), name: `ZZ Mill ${code}` };
-  await rpc.createSupplier({ code: mill.code, name: mill.name });
-  const grade = `ZZ ${code} C`;
-  const material = await rpc.createMaterial({ grade, description: "ZZ e2e stock board", ect: 32 });
-  await rpc.upsertSupplierMaterial({
-    materialId: material.id,
-    supplierCode: mill.code,
-    ...(bands ? { bands } : {}),
-  });
-  const sheet = await rpc.createPart({
-    kind: "board",
-    materialId: material.id,
-    deckle16ths: 768,
-    chop16ths: 1288,
-    isStockBoard: true,
-    sheetCost: 2.5,
-    minStock: 100,
-  });
-  return { grade, mill, partId: sheet.id, label: `${grade} 48 × 80.5 in` };
-}
-
 test("orders a stock sheet by MSF or sheets, with its price and a standard order", async ({
   page,
   rpc,
 }) => {
   test.setTimeout(120_000);
   // $100/MSF under 5,000 ft², $90/MSF from there.
-  const { grade, mill, partId, label } = await sheetSoldBy(rpc, [
+  const sheet = await sheetToReorder(rpc, [
     { fromFt2: 0, toFt2: 4999, pricePerMsf: 100 },
     { fromFt2: 5000, toFt2: 999999, pricePerMsf: 90 },
   ]);
+  const { mill, partId, label } = sheet;
 
-  await page.goto(`/stock/board?q=${encodeURIComponent(grade)}`);
-  const row = page.getByTestId(`board-${partId}`);
-  await expect(row).toBeVisible();
+  const row = await openBoard(page, sheet);
   const standard = page.getByTestId(`standard-${partId}`);
   await expect(standard).toHaveText("—");
 
@@ -64,8 +33,7 @@ test("orders a stock sheet by MSF or sheets, with its price and a standard order
   await dialog.getByLabel("Standard order MSF").fill("5");
   await expect(dialog.getByLabel("Sheets", { exact: true })).toHaveValue("187");
   // 187 sheets = 5.018 MSF, in the mill's $90 break.
-  const stdPrice = dialog.getByTestId("standard-order-price");
-  await says(stdPrice, "$90.00 / MSF", "$451.60");
+  await says(dialog.getByTestId("standard-order-price"), "$90.00 / MSF", "$451.60");
   await dialog.getByLabel("Supplier", { exact: true }).click();
   await page.getByRole("option", { name: mill.name, exact: true }).click();
   await closeWith(dialog, "Save");
@@ -78,8 +46,7 @@ test("orders a stock sheet by MSF or sheets, with its price and a standard order
 
   // Re-ordering the size starts from its standard order.
   await row.getByRole("checkbox", { name: `Order ${label}` }).check();
-  const size = page.getByTestId(`reorder-${partId}`);
-  const details = page.getByTestId(`reorder-${partId}-detail`);
+  const { size, details } = reorderOf(page, partId);
   const sheets = size.getByLabel(`Sheets of ${label}`);
   const msf = size.getByLabel(`MSF of ${label}`);
   await expect(sheets).toHaveValue("187");
@@ -100,30 +67,30 @@ test("orders a stock sheet by MSF or sheets, with its price and a standard order
 
 test("says when a supplier has no price on file for a stock sheet", async ({ page, rpc }) => {
   test.setTimeout(120_000);
-  const { grade, partId, label } = await sheetSoldBy(rpc, null);
+  const sheet = await sheetToReorder(rpc, null);
+  const { partId, label } = sheet;
 
-  await page.goto(`/stock/board?q=${encodeURIComponent(grade)}`);
-  const row = page.getByTestId(`board-${partId}`);
-  await expect(row).toBeVisible();
+  const row = await openBoard(page, sheet);
   await row.getByRole("checkbox", { name: `Order ${label}` }).check();
-  const size = page.getByTestId(`reorder-${partId}`);
-  const details = page.getByTestId(`reorder-${partId}-detail`);
-  await expect(details.getByTestId("sheet-price")).toHaveText("No price on file");
+  const { size, details } = reorderOf(page, partId);
+  const price = details.getByTestId("sheet-price");
+  await expect(price).toHaveText("No price on file");
   await says(
     details.getByRole("list", { name: `Notes on ${label}` }),
     "has no price on file for this grade",
   );
   // A price typed over it prices the line.
-  await size.getByLabel(`Price per MSF for ${label}`).fill("120");
-  await expect(details.getByTestId("sheet-price")).toContainText("$120.00 / MSF");
+  const typed = size.getByLabel(`Price per MSF for ${label}`);
+  await typed.fill("120");
+  await expect(price).toContainText("$120.00 / MSF");
 
   // Once a PO has been raised at it, the next order starts from the last price paid.
   await size.getByLabel(`Sheets of ${label}`).fill("40");
   await press(page, "Raise board PO");
-  await expect(page.getByRole("status").filter({ hasText: "Raised:" })).toBeVisible();
+  await expect(raisedNote(page)).toBeVisible();
   await row.getByRole("checkbox", { name: `Order ${label}` }).check();
-  await says(details.getByTestId("sheet-price"), "$120.00 / MSF", "Last price paid");
-  await size.getByLabel(`Price per MSF for ${label}`).fill("125");
-  await expect(details.getByTestId("sheet-price")).toContainText("$125.00 / MSF");
-  await expect(details.getByTestId("sheet-price")).not.toContainText("Last price paid");
+  await says(price, "$120.00 / MSF", "Last price paid");
+  await typed.fill("125");
+  await expect(price).toContainText("$125.00 / MSF");
+  await expect(price).not.toContainText("Last price paid");
 });

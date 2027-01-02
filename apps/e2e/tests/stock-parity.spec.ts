@@ -1,39 +1,11 @@
 import type { Page } from "@playwright/test";
-import { expect, type Rpc, test } from "./fixtures.ts";
-import { addCode, closeWith } from "./records.ts";
+import { newLocation, pickPart, startStocktake, stockAt, stockedPart } from "./buying-records.ts";
+import { expect, test } from "./fixtures.ts";
+import { closeWith } from "./records.ts";
 import { choose, fillIn, openDialog, openPage, press, rowWith, says } from "./screen.ts";
 import { testCode } from "./test-codes.ts";
 
 test.describe.configure({ timeout: 120_000 });
-
-/** A location of its own, so no other run's stock or stocktake shares it. */
-async function newLocation(rpc: Rpc, prefix: string) {
-  const code = testCode(prefix, 10);
-  await addCode(rpc, "location", code, `ZZ e2e bay ${code}`);
-  return code;
-}
-
-/** A ZZ "other" part; returns its id and part number. */
-async function newPart(rpc: Rpc, partNo: string, fields: Record<string, unknown> = {}) {
-  const part = await rpc.createPart({
-    kind: "other",
-    partNo,
-    description: "ZZ e2e parity widget",
-    ...fields,
-  });
-  return { id: part.id, partNo };
-}
-
-/** Puts `quantity` of a part on a new pallet, at `locationCode` when given. */
-async function addStock(rpc: Rpc, partId: number, quantity: number, locationCode?: string) {
-  return rpc.adjustStock({
-    partId,
-    quantityDelta: quantity,
-    reasonText: "ZZ e2e opening stock",
-    confirmSharedStock: true,
-    ...(locationCode ? { locationCode } : {}),
-  });
-}
 
 /** Wait for a client-rendered list: nothing is busy any more. */
 async function settled(page: Page) {
@@ -44,16 +16,14 @@ test("sums stock per part per location, and tells finished stock from material",
   page,
   rpc,
 }) => {
-  const location = await newLocation(rpc, "LS");
-  const part = await newPart(rpc, testCode("LOC-", 14));
-  await addStock(rpc, part.id, 10);
-  await addStock(rpc, part.id, 5, location);
-  await addStock(rpc, part.id, 3, location);
+  const location = await newLocation(rpc);
+  const part = await stockedPart(rpc, { quantity: 10 });
+  await stockAt(rpc, part.partId, 5, location);
+  await stockAt(rpc, part.partId, 3, location);
 
   await openPage(page, `/stock/locations?q=${part.partNo}`, "Inventory by location");
   const bay = rowWith(page, location);
-  await expect(bay).toBeVisible();
-  await expect(bay).toContainText("ZZ e2e parity widget");
+  await expect(bay).toContainText("ZZ e2e stocked item");
   await expect(bay.getByRole("cell", { name: "8", exact: true }).first()).toBeVisible();
   await expect(rowWith(page, "WHSE")).toContainText("10");
 
@@ -68,24 +38,20 @@ test("sums stock per part per location, and tells finished stock from material",
   await expect(page.getByText("No stock matches.")).toBeVisible();
 
   // The pallets themselves carry the part's description and kind.
-  await page.goto(`/stock/pallets?part=${part.id}&stock=material`);
+  await page.goto(`/stock/pallets?part=${part.partId}&stock=material`);
   await settled(page);
   await expect(rowWith(page, location)).toHaveCount(2);
-  await says(rowWith(page, location).first(), "ZZ e2e parity widget");
+  await says(rowWith(page, location).first(), "ZZ e2e stocked item");
 });
 
 test("flags parts to re-order and limits the reports to a part range", async ({ page, rpc }) => {
-  const due = await newPart(rpc, testCode("RO-", 14), { reorderLevel: 20 });
-  const other = await newPart(rpc, testCode("RO-", 14), { minStock: 50 });
-  await addStock(rpc, due.id, 10);
-  await addStock(rpc, other.id, 10);
+  const due = await stockedPart(rpc, { quantity: 10, reorderLevel: 20 });
+  const other = await stockedPart(rpc, { quantity: 10, minStock: 50 });
 
   await openPage(page, "/reports/minimum-stock", "Minimum stock list");
   await settled(page);
   await fillIn(page, { "From part": due.partNo.toLowerCase(), "To part": due.partNo });
-  const row = rowWith(page, due.partNo);
-  await expect(row).toBeVisible();
-  await expect(row).toContainText("Re-order");
+  await expect(rowWith(page, due.partNo)).toContainText("Re-order");
   await expect(rowWith(page, other.partNo)).toHaveCount(0);
   await expect(page).toHaveURL(new RegExp(`from=${due.partNo}`));
   await expect(page.getByLabel("Style")).toBeVisible();
@@ -98,18 +64,15 @@ test("flags parts to re-order and limits the reports to a part range", async ({ 
 });
 
 test("splits a count list into numbered count sheets", async ({ page, rpc }) => {
-  const location = await newLocation(rpc, "SH");
+  const location = await newLocation(rpc);
   // Part numbers that sort A, B, C, so the sheets are known.
   for (const prefix of ["SA-", "SB-", "SC-"]) {
-    const part = await newPart(rpc, testCode(prefix, 14));
-    await addStock(rpc, part.id, 4, location);
+    const partNo = testCode(prefix, 14);
+    await stockedPart(rpc, { partNo, quantity: 4, locationCode: location });
   }
 
-  await page.goto("/stock/stocktakes");
-  await settled(page);
-  const dialog = await openDialog(page, "New stocktake", "New stocktake");
+  const dialog = await startStocktake(page, location);
   await dialog.getByRole("radio", { name: "Material" }).click();
-  await choose(dialog, "Location", new RegExp(location));
   await dialog.getByLabel("Lines per count sheet").fill("2");
   await press(dialog, "Freeze count list");
 
@@ -131,9 +94,8 @@ test("splits a count list into numbered count sheets", async ({ page, rpc }) => 
 });
 
 test("imports counts from a scanner file and says why a row was refused", async ({ page, rpc }) => {
-  const location = await newLocation(rpc, "IM");
-  const part = await newPart(rpc, testCode("IM-", 14));
-  await addStock(rpc, part.id, 20, location);
+  const location = await newLocation(rpc);
+  const part = await stockedPart(rpc, { quantity: 20, locationCode: location });
   const take = await rpc.createStocktake({ scope: "material", locationCode: location });
 
   await openPage(page, `/stock/stocktakes/${take.id}`, `Stocktake ${take.id}`);
@@ -152,8 +114,8 @@ test("imports counts from a scanner file and says why a row was refused", async 
   await dialog.getByRole("button", { name: "Close" }).first().click();
 
   // The count list (one location: one sheet), not the latest counts below it.
-  const row = rowWith(page.getByRole("region", { name: "Count sheet 1" }), part.partNo);
-  await says(row, "15", "-5");
+  const sheet = page.getByRole("region", { name: "Count sheet 1" });
+  await says(rowWith(sheet, part.partNo), "15", "-5");
 
   // The same file again: it says so, and counts nothing twice.
   await press(page, "Import counts");
@@ -169,20 +131,17 @@ test("imports counts from a scanner file and says why a row was refused", async 
 });
 
 test("transfers stock onto a pallet at another location", async ({ page, rpc }) => {
-  const location = await newLocation(rpc, "TR");
-  const from = await newPart(rpc, testCode("TF-", 14));
-  const to = await newPart(rpc, testCode("TT-", 14));
-  await addStock(rpc, from.id, 20);
+  const location = await newLocation(rpc);
+  const from = await stockedPart(rpc, { quantity: 20 });
+  const to = await stockedPart(rpc);
 
-  await openPage(page, `/stock/${from.id}`, from.partNo);
+  await openPage(page, `/stock/${from.partId}`, from.partNo);
   const form = await openDialog(page, "Transfer", "Transfer stock");
   await form.getByLabel("Quantity").fill("8");
-  await form.getByRole("combobox", { name: "To part" }).click();
-  await page.getByPlaceholder("Search part no. or description…").fill(to.partNo);
-  await page.getByRole("option", { name: new RegExp(to.partNo) }).click();
+  await pickPart(form, "To part", to.partNo);
   await choose(form, "To location", new RegExp(location));
   await closeWith(form, "Transfer");
 
-  const pallets = await rpc.listPallets({ partId: to.id });
+  const pallets = await rpc.listPallets({ partId: to.partId });
   expect(pallets.map((p) => [p.locationCode, p.quantity])).toEqual([[location, 8]]);
 });
