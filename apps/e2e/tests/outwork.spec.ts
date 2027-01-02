@@ -121,7 +121,8 @@ test("buys an order line whole from a supplier and completes its job on receipt"
   const buy = page.getByRole("dialog", { name: "Buy the whole item from a supplier" });
   await choose(buy, "Supplier", supplier);
   await expect(buy.getByRole("spinbutton", { name: "Quantity" })).toHaveValue("1000");
-  await fillIn(buy, { Price: "1.10", "Due back": businessDaysFromToday(10) });
+  await buy.getByRole("spinbutton", { name: "Price" }).fill("1.10");
+  await buy.getByLabel("Due back").fill(businessDaysFromToday(10));
   await closeWith(buy, "Raise purchase order");
   const row = rowWith(page, "Whole item");
   await expect(row).toContainText("On order");
