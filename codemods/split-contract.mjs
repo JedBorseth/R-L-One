@@ -12,7 +12,20 @@ const callsIn = new Map();
 const resolve = (from, to) => { const base = to.startsWith("@/") ? `apps/web/src/${to.slice(2)}` : to.startsWith(".") ? new URL(to, `file:///${from}`).pathname.slice(1) : null; return base && [`${base}.ts`, `${base}.tsx`].find((p) => callsIn.has(p)); };
 /** Whether `c` is a call to the server: `RlOneClient.query("x", …)`, `queriesOf(key)("x")`, or `query("x")` after `const query = queriesOf(key)`. */
 const CLIENT = /^(RlOneClient|rpc)\s*\.\s*(query|mutation|lookup)$/, OF = /^((RlOneClient|rpc)\s*\.\s*)?queriesOf\(/;
-const callers = (f) => { const names = new Set(); f.walk((n) => { if (ts.isVariableDeclaration(n) && ts.isIdentifier(n.name) && n.initializer && ts.isCallExpression(n.initializer) && OF.test(f.t(n.initializer)) && !ts.isCallExpression(n.initializer.expression)) names.add(n.name.text); }); return (c) => { const on = f.t(c.expression); return CLIENT.test(on) || (ts.isCallExpression(c.expression) && OF.test(on)) || (ts.isIdentifier(c.expression) && names.has(on)); }; };
+/** Also `increaseQuery(id)("x")` after `const increaseQuery = (id) => queriesOf(key, …)`. */
+const callers = (f) => {
+  const names = new Set(), makers = new Set();
+  f.walk((n) => {
+    if (!ts.isVariableDeclaration(n) || !ts.isIdentifier(n.name) || !n.initializer) return;
+    const i = n.initializer;
+    if (ts.isCallExpression(i) && OF.test(f.t(i)) && !ts.isCallExpression(i.expression)) names.add(n.name.text);
+    if (ts.isArrowFunction(i) && ts.isCallExpression(i.body) && OF.test(f.t(i.body)) && !ts.isCallExpression(i.body.expression)) makers.add(n.name.text);
+  });
+  return (c) => {
+    const e = c.expression, on = f.t(e);
+    return CLIENT.test(on) || (ts.isCallExpression(e) && (OF.test(on) || (ts.isIdentifier(e.expression) && makers.has(e.expression.text)))) || (ts.isIdentifier(e) && names.has(on));
+  };
+};
 for (const path of filesUnder(["apps/web/src/rpc"])) {
   const f = new File(path), calls = callers(f), groups = new Set();
   f.walk((n) => { const c = n.parent; if (ts.isStringLiteral(n) && groupOf.has(n.text) && ts.isCallExpression(c) && c.arguments[0] === n && calls(c)) groups.add(groupOf.get(n.text)); });
