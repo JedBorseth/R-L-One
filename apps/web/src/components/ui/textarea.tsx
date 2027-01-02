@@ -2,7 +2,7 @@ import type * as React from "react";
 import { sayCut } from "@/lib/cut-paste";
 import { cn } from "@/lib/utils";
 
-function Textarea({ className, onPaste, ...props }: React.ComponentProps<"textarea">) {
+export function Textarea({ className, onPaste, ...props }: React.ComponentProps<"textarea">) {
   return (
     <textarea
       data-slot="textarea"
@@ -18,5 +18,3 @@ function Textarea({ className, onPaste, ...props }: React.ComponentProps<"textar
     />
   );
 }
-
-export { Textarea };

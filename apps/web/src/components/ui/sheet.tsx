@@ -1,36 +1,36 @@
 import { XIcon } from "lucide-react";
 import { Dialog as SheetPrimitive } from "radix-ui";
-import type * as React from "react";
-import { EditingLabelOverDialog } from "@/components/app/editing-label";
-import { DirtyDialogProvider, useDirtyGuard } from "@/components/confirm";
-import { useGiveBack } from "@/lib/give-back";
+import { GuardedContent, type GuardedProps } from "@/components/ui/guarded-content";
+import { slotted } from "@/components/ui/slotted";
 import { cn } from "@/lib/utils";
 
-function Sheet({ ...props }: React.ComponentProps<typeof SheetPrimitive.Root>) {
-  return <SheetPrimitive.Root data-slot="sheet" {...props} />;
-}
+export const Sheet = SheetPrimitive.Root;
 
-function SheetTrigger({ ...props }: React.ComponentProps<typeof SheetPrimitive.Trigger>) {
-  return <SheetPrimitive.Trigger data-slot="sheet-trigger" {...props} />;
-}
+export const SheetTrigger = slotted(SheetPrimitive.Trigger, "sheet-trigger");
 
-function SheetClose({ ...props }: React.ComponentProps<typeof SheetPrimitive.Close>) {
-  return <SheetPrimitive.Close data-slot="sheet-close" {...props} />;
-}
+const sides = {
+  right:
+    "inset-y-0 right-0 h-full w-3/4 border-l data-[state=closed]:slide-out-to-right data-[state=open]:slide-in-from-right sm:max-w-sm",
+  left: "inset-y-0 left-0 h-full w-3/4 border-r data-[state=closed]:slide-out-to-left data-[state=open]:slide-in-from-left sm:max-w-sm",
+};
 
-function SheetPortal({ ...props }: React.ComponentProps<typeof SheetPrimitive.Portal>) {
-  return <SheetPrimitive.Portal data-slot="sheet-portal" {...props} />;
-}
+const corner = {
+  className: "data-[state=open]:bg-secondary",
+  children: <XIcon className="size-4" />,
+};
 
-function SheetOverlay({
+export function SheetContent({
   className,
+  side = "right",
   ...props
-}: React.ComponentProps<typeof SheetPrimitive.Overlay>) {
+}: GuardedProps & { readonly side?: keyof typeof sides }) {
   return (
-    <SheetPrimitive.Overlay
-      data-slot="sheet-overlay"
+    <GuardedContent
+      part="sheet"
+      corner={corner}
       className={cn(
-        "fixed inset-0 z-50 bg-black/50 data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=open]:animate-in data-[state=open]:fade-in-0",
+        "fixed z-50 flex flex-col gap-4 bg-background shadow-lg transition ease-in-out data-[state=closed]:animate-out data-[state=closed]:duration-300 data-[state=open]:animate-in data-[state=open]:duration-500",
+        sides[side],
         className,
       )}
       {...props}
@@ -38,119 +38,22 @@ function SheetOverlay({
   );
 }
 
-function SheetContent({
-  className,
-  children,
-  side = "right",
-  showCloseButton = true,
-  dirty = false,
-  onOpenAutoFocus,
-  onEscapeKeyDown,
-  onInteractOutside,
-  onCloseAutoFocus,
-  ...props
-}: React.ComponentProps<typeof SheetPrimitive.Content> & {
-  side?: "top" | "right" | "bottom" | "left";
-  showCloseButton?: boolean;
-  /** Unsaved changes: Escape, a click outside and × ask before closing (`useDirtyGuard`). */
-  dirty?: boolean;
-}) {
-  const back = useGiveBack(onCloseAutoFocus);
-  const guard = useDirtyGuard(dirty, { onOpenAutoFocus, onEscapeKeyDown, onInteractOutside });
-  return (
-    <SheetPortal>
-      <SheetOverlay />
-      <SheetPrimitive.Content
-        data-slot="sheet-content"
-        className={cn(
-          "fixed z-50 flex flex-col gap-4 bg-background shadow-lg transition ease-in-out data-[state=closed]:animate-out data-[state=closed]:duration-300 data-[state=open]:animate-in data-[state=open]:duration-500",
-          side === "right" &&
-            "inset-y-0 right-0 h-full w-3/4 border-l data-[state=closed]:slide-out-to-right data-[state=open]:slide-in-from-right sm:max-w-sm",
-          side === "left" &&
-            "inset-y-0 left-0 h-full w-3/4 border-r data-[state=closed]:slide-out-to-left data-[state=open]:slide-in-from-left sm:max-w-sm",
-          side === "top" &&
-            "inset-x-0 top-0 h-auto border-b data-[state=closed]:slide-out-to-top data-[state=open]:slide-in-from-top",
-          side === "bottom" &&
-            "inset-x-0 bottom-0 h-auto border-t data-[state=closed]:slide-out-to-bottom data-[state=open]:slide-in-from-bottom",
-          className,
-        )}
-        {...props}
-        {...guard.contentProps}
-        onCloseAutoFocus={back.onCloseAutoFocus}
-      >
-        <DirtyDialogProvider report={guard.report} reportSaving={guard.reportSaving}>
-          {children}
-        </DirtyDialogProvider>
-        <SheetPrimitive.Close ref={guard.closeRef} hidden tabIndex={-1} aria-hidden />
-        {back.mark}
-        {guard.reportEditing}
-        {guard.discardDialog}
-        {showCloseButton && (
-          <SheetPrimitive.Close
-            data-corner-close=""
-            onClick={guard.onCloseClick}
-            className="absolute top-4 right-4 rounded-xs opacity-70 ring-offset-background transition-opacity hover:opacity-100 focus:ring-2 focus:ring-ring focus:ring-offset-2 focus:outline-hidden disabled:pointer-events-none data-[state=open]:bg-secondary"
-          >
-            <XIcon className="size-4" />
-            <span className="sr-only">Close</span>
-          </SheetPrimitive.Close>
-        )}
-      </SheetPrimitive.Content>
-      <EditingLabelOverDialog />
-    </SheetPortal>
-  );
-}
+export const SheetHeader = slotted("div", "sheet-header", "flex flex-col gap-1.5 p-4");
 
-function SheetHeader({ className, ...props }: React.ComponentProps<"div">) {
-  return (
-    <div
-      data-slot="sheet-header"
-      className={cn("flex flex-col gap-1.5 p-4", className)}
-      {...props}
-    />
-  );
-}
+export const SheetFooter = slotted(
+  "div",
+  "sheet-footer",
+  "mt-auto scroll-my-4 flex flex-col gap-2 p-4",
+);
 
-function SheetFooter({ className, ...props }: React.ComponentProps<"div">) {
-  return (
-    <div
-      data-slot="sheet-footer"
-      className={cn("mt-auto scroll-my-4 flex flex-col gap-2 p-4", className)}
-      {...props}
-    />
-  );
-}
+export const SheetTitle = slotted(
+  SheetPrimitive.Title,
+  "sheet-title",
+  "font-semibold text-foreground",
+);
 
-function SheetTitle({ className, ...props }: React.ComponentProps<typeof SheetPrimitive.Title>) {
-  return (
-    <SheetPrimitive.Title
-      data-slot="sheet-title"
-      className={cn("font-semibold text-foreground", className)}
-      {...props}
-    />
-  );
-}
-
-function SheetDescription({
-  className,
-  ...props
-}: React.ComponentProps<typeof SheetPrimitive.Description>) {
-  return (
-    <SheetPrimitive.Description
-      data-slot="sheet-description"
-      className={cn("text-sm text-muted-foreground", className)}
-      {...props}
-    />
-  );
-}
-
-export {
-  Sheet,
-  SheetClose,
-  SheetContent,
-  SheetDescription,
-  SheetFooter,
-  SheetHeader,
-  SheetTitle,
-  SheetTrigger,
-};
+export const SheetDescription = slotted(
+  SheetPrimitive.Description,
+  "sheet-description",
+  "text-sm text-muted-foreground",
+);

@@ -1,8 +1,6 @@
-"use client";
-
 import { Command as CommandPrimitive, useCommandState } from "cmdk";
 import { SearchIcon } from "lucide-react";
-import * as React from "react";
+import { type ComponentProps, useEffect, useRef } from "react";
 import {
   Dialog,
   DialogContent,
@@ -10,6 +8,7 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
+import { slotted } from "@/components/ui/slotted";
 import { cn } from "@/lib/utils";
 
 /**
@@ -20,13 +19,12 @@ import { cn } from "@/lib/utils";
  * `loading` says rows are still coming: until they have, Enter picks nothing for what is typed, as the
  * row it was typed for may not be there yet and another one highlighted.
  */
-function Command({
+export function Command({
   className,
   picked,
   loading = false,
-  onKeyDown,
   ...props
-}: React.ComponentProps<typeof CommandPrimitive> & {
+}: ComponentProps<typeof CommandPrimitive> & {
   picked?: string | undefined;
   loading?: boolean | undefined;
 }) {
@@ -35,7 +33,6 @@ function Command({
       data-slot="command"
       {...(picked === undefined ? {} : { defaultValue: picked.trim() })}
       onKeyDown={(event) => {
-        onKeyDown?.(event);
         const { target } = event;
         const typed = target instanceof HTMLInputElement && target.value.trim() !== "";
         if (loading && typed && event.key === "Enter") event.preventDefault();
@@ -49,21 +46,19 @@ function Command({
   );
 }
 
-function CommandDialog({
-  title = "Command Palette",
-  description = "Search for a command to run...",
+export function CommandDialog({
+  title,
+  description,
   children,
   className,
-  showCloseButton = true,
-  shouldFilter = true,
+  shouldFilter,
   ...props
-}: React.ComponentProps<typeof Dialog> & {
-  title?: string;
-  description?: string;
+}: ComponentProps<typeof Dialog> & {
+  title: string;
+  description: string;
   className?: string;
-  showCloseButton?: boolean;
   /** Pass false when the caller filters and orders the items itself. */
-  shouldFilter?: boolean;
+  shouldFilter: boolean;
 }) {
   return (
     <Dialog {...props}>
@@ -71,10 +66,7 @@ function CommandDialog({
         <DialogTitle>{title}</DialogTitle>
         <DialogDescription>{description}</DialogDescription>
       </DialogHeader>
-      <DialogContent
-        className={cn("overflow-hidden p-0", className)}
-        showCloseButton={showCloseButton}
-      >
+      <DialogContent className={cn("overflow-hidden p-0", className)}>
         <Command
           label={title}
           shouldFilter={shouldFilter}
@@ -87,15 +79,15 @@ function CommandDialog({
   );
 }
 
-function CommandInput({
+export function CommandInput({
   className,
   ...props
-}: React.ComponentProps<typeof CommandPrimitive.Input>) {
+}: ComponentProps<typeof CommandPrimitive.Input>) {
   const highlighted = useCommandState((state) => state.value);
-  const inputRef = React.useRef<HTMLInputElement>(null);
+  const inputRef = useRef<HTMLInputElement>(null);
   // cmdk 1.1.1 updates aria-activedescendant when the arrow keys move the highlight, but not
   // when it highlights the first row itself, so a screen reader never heard which row that is.
-  React.useEffect(() => {
+  useEffect(() => {
     const input = inputRef.current;
     const row = input?.closest("[cmdk-root]")?.querySelector('[cmdk-item][aria-selected="true"]');
     if (row) input?.setAttribute("aria-activedescendant", row.id);
@@ -117,86 +109,37 @@ function CommandInput({
   );
 }
 
-function CommandList({ className, ...props }: React.ComponentProps<typeof CommandPrimitive.List>) {
-  return (
-    <CommandPrimitive.List
-      data-slot="command-list"
-      className={cn("max-h-[300px] scroll-py-1 overflow-x-hidden overflow-y-auto", className)}
-      {...props}
-    />
-  );
-}
+export const CommandList = slotted(
+  CommandPrimitive.List,
+  "command-list",
+  "max-h-[300px] scroll-py-1 overflow-x-hidden overflow-y-auto",
+);
 
-function CommandEmpty({ ...props }: React.ComponentProps<typeof CommandPrimitive.Empty>) {
-  return (
-    <CommandPrimitive.Empty
-      data-slot="command-empty"
-      className="py-6 text-center text-sm"
-      {...props}
-    />
-  );
-}
+/** A `className` replaces its classes, it doesn't add to them. */
+export const CommandEmpty = slotted(CommandPrimitive.Empty, "command-empty", undefined, {
+  className: "py-6 text-center text-sm",
+});
 
-function CommandGroup({
-  className,
-  ...props
-}: React.ComponentProps<typeof CommandPrimitive.Group>) {
-  return (
-    <CommandPrimitive.Group
-      data-slot="command-group"
-      className={cn(
-        "overflow-hidden p-1 text-foreground [&_[cmdk-group-heading]]:px-2 [&_[cmdk-group-heading]]:py-1.5 [&_[cmdk-group-heading]]:text-xs [&_[cmdk-group-heading]]:font-medium [&_[cmdk-group-heading]]:text-muted-foreground",
-        className,
-      )}
-      {...props}
-    />
-  );
-}
+export const CommandGroup = slotted(
+  CommandPrimitive.Group,
+  "command-group",
+  "overflow-hidden p-1 text-foreground [&_[cmdk-group-heading]]:px-2 [&_[cmdk-group-heading]]:py-1.5 [&_[cmdk-group-heading]]:text-xs [&_[cmdk-group-heading]]:font-medium [&_[cmdk-group-heading]]:text-muted-foreground",
+);
 
-function CommandSeparator({
-  className,
-  ...props
-}: React.ComponentProps<typeof CommandPrimitive.Separator>) {
-  return (
-    <CommandPrimitive.Separator
-      data-slot="command-separator"
-      className={cn("-mx-1 h-px bg-border", className)}
-      {...props}
-    />
-  );
-}
+export const CommandSeparator = slotted(
+  CommandPrimitive.Separator,
+  "command-separator",
+  "-mx-1 h-px bg-border",
+);
 
-function CommandItem({ className, ...props }: React.ComponentProps<typeof CommandPrimitive.Item>) {
-  return (
-    <CommandPrimitive.Item
-      data-slot="command-item"
-      className={cn(
-        "relative flex cursor-default items-center gap-2 rounded-sm px-2 py-1.5 text-sm outline-hidden select-none data-[disabled=true]:pointer-events-none data-[disabled=true]:opacity-50 data-[selected=true]:bg-accent data-[selected=true]:text-accent-foreground [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-4 [&_svg:not([class*='text-'])]:text-muted-foreground",
-        className,
-      )}
-      {...props}
-    />
-  );
-}
+export const CommandItem = slotted(
+  CommandPrimitive.Item,
+  "command-item",
+  "relative flex cursor-default items-center gap-2 rounded-sm px-2 py-1.5 text-sm outline-hidden select-none data-[disabled=true]:pointer-events-none data-[disabled=true]:opacity-50 data-[selected=true]:bg-accent data-[selected=true]:text-accent-foreground [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-4 [&_svg:not([class*='text-'])]:text-muted-foreground",
+);
 
-function CommandShortcut({ className, ...props }: React.ComponentProps<"span">) {
-  return (
-    <span
-      data-slot="command-shortcut"
-      className={cn("ml-auto text-xs tracking-widest text-muted-foreground", className)}
-      {...props}
-    />
-  );
-}
-
-export {
-  Command,
-  CommandDialog,
-  CommandEmpty,
-  CommandGroup,
-  CommandInput,
-  CommandItem,
-  CommandList,
-  CommandSeparator,
-  CommandShortcut,
-};
+export const CommandShortcut = slotted(
+  "span",
+  "command-shortcut",
+  "ml-auto text-xs tracking-widest text-muted-foreground",
+);

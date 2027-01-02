@@ -1,11 +1,12 @@
 import { CheckIcon, ChevronDownIcon, ChevronUpIcon } from "lucide-react";
 import { Select as SelectPrimitive } from "radix-ui";
-import * as React from "react";
+import { type ComponentProps, createContext, useContext } from "react";
+import { slotted } from "@/components/ui/slotted";
 import { NOTHING, pickedValue } from "@/lib/nothing-picked";
 import { keepWhereItWent, useSettledFocus } from "@/lib/settle-focus";
 import { cn } from "@/lib/utils";
 
-const NoneContext = React.createContext<string | undefined>(undefined);
+const NoneContext = createContext<string | undefined>(undefined);
 
 /**
  * A list to pick one thing from. One that can stay empty says what that means with `none` ("None",
@@ -13,11 +14,11 @@ const NoneContext = React.createContext<string | undefined>(undefined);
  * pressing Enter through the form picks nothing. Picking it gives "". Not for a list that adds what is
  * picked and is empty again: that one has `data-adds` on its `SelectTrigger` (`lib/long-form.ts`).
  */
-function Select({
+export function Select({
   none,
   onValueChange,
   ...props
-}: React.ComponentProps<typeof SelectPrimitive.Root> & { none?: string | undefined }) {
+}: ComponentProps<typeof SelectPrimitive.Root> & { none?: string | undefined }) {
   return (
     <NoneContext value={none}>
       <SelectPrimitive.Root
@@ -32,23 +33,19 @@ function Select({
   );
 }
 
-function SelectGroup({ ...props }: React.ComponentProps<typeof SelectPrimitive.Group>) {
-  return <SelectPrimitive.Group data-slot="select-group" {...props} />;
-}
+export const SelectGroup = slotted(SelectPrimitive.Group, "select-group");
 
-function SelectValue({ ...props }: React.ComponentProps<typeof SelectPrimitive.Value>) {
-  return <SelectPrimitive.Value data-slot="select-value" {...props} />;
-}
+export const SelectValue = slotted(SelectPrimitive.Value, "select-value");
 
-function SelectTrigger({
+export function SelectTrigger({
   className,
   size = "default",
   children,
   ...props
-}: React.ComponentProps<typeof SelectPrimitive.Trigger> & {
+}: ComponentProps<typeof SelectPrimitive.Trigger> & {
   size?: "sm" | "default";
 }) {
-  const none = React.useContext(NoneContext);
+  const none = useContext(NoneContext);
   return (
     <SelectPrimitive.Trigger
       data-slot="select-trigger"
@@ -70,17 +67,14 @@ function SelectTrigger({
   );
 }
 
-function SelectContent({
+export function SelectContent({
   className,
   children,
   position = "item-aligned",
-  align = "center",
-  onCloseAutoFocus,
-  onKeyDown,
   ...props
-}: Omit<React.ComponentProps<typeof SelectPrimitive.Content>, "ref">) {
+}: Omit<ComponentProps<typeof SelectPrimitive.Content>, "ref" | "onKeyDown" | "onCloseAutoFocus">) {
   const settled = useSettledFocus<HTMLDivElement>();
-  const none = React.useContext(NoneContext);
+  const none = useContext(NoneContext);
   return (
     <SelectPrimitive.Portal>
       <SelectPrimitive.Content
@@ -93,14 +87,13 @@ function SelectContent({
           className,
         )}
         position={position}
-        align={align}
+        align="center"
         {...props}
         onKeyDown={(event) => {
-          onKeyDown?.(event);
           // The Enter that picks would go on to press the box, which has the focus again by then.
           if (event.key === "Enter") event.preventDefault();
         }}
-        onCloseAutoFocus={keepWhereItWent(onCloseAutoFocus)}
+        onCloseAutoFocus={keepWhereItWent()}
       >
         <SelectScrollUpButton />
         <SelectPrimitive.Viewport
@@ -123,21 +116,17 @@ function SelectContent({
   );
 }
 
-function SelectLabel({ className, ...props }: React.ComponentProps<typeof SelectPrimitive.Label>) {
-  return (
-    <SelectPrimitive.Label
-      data-slot="select-label"
-      className={cn("px-2 py-1.5 text-xs text-muted-foreground", className)}
-      {...props}
-    />
-  );
-}
+export const SelectLabel = slotted(
+  SelectPrimitive.Label,
+  "select-label",
+  "px-2 py-1.5 text-xs text-muted-foreground",
+);
 
-function SelectItem({
+export function SelectItem({
   className,
   children,
   ...props
-}: React.ComponentProps<typeof SelectPrimitive.Item>) {
+}: ComponentProps<typeof SelectPrimitive.Item>) {
   return (
     <SelectPrimitive.Item
       data-slot="select-item"
@@ -160,58 +149,22 @@ function SelectItem({
   );
 }
 
-function SelectSeparator({
-  className,
-  ...props
-}: React.ComponentProps<typeof SelectPrimitive.Separator>) {
-  return (
-    <SelectPrimitive.Separator
-      data-slot="select-separator"
-      className={cn("pointer-events-none -mx-1 my-1 h-px bg-border", className)}
-      {...props}
-    />
-  );
-}
+export const SelectSeparator = slotted(
+  SelectPrimitive.Separator,
+  "select-separator",
+  "pointer-events-none -mx-1 my-1 h-px bg-border",
+);
 
-function SelectScrollUpButton({
-  className,
-  ...props
-}: React.ComponentProps<typeof SelectPrimitive.ScrollUpButton>) {
-  return (
-    <SelectPrimitive.ScrollUpButton
-      data-slot="select-scroll-up-button"
-      className={cn("flex cursor-default items-center justify-center py-1", className)}
-      {...props}
-    >
-      <ChevronUpIcon className="size-4" />
-    </SelectPrimitive.ScrollUpButton>
-  );
-}
+const SelectScrollUpButton = slotted(
+  SelectPrimitive.ScrollUpButton,
+  "select-scroll-up-button",
+  "flex cursor-default items-center justify-center py-1",
+  { children: <ChevronUpIcon className="size-4" /> },
+);
 
-function SelectScrollDownButton({
-  className,
-  ...props
-}: React.ComponentProps<typeof SelectPrimitive.ScrollDownButton>) {
-  return (
-    <SelectPrimitive.ScrollDownButton
-      data-slot="select-scroll-down-button"
-      className={cn("flex cursor-default items-center justify-center py-1", className)}
-      {...props}
-    >
-      <ChevronDownIcon className="size-4" />
-    </SelectPrimitive.ScrollDownButton>
-  );
-}
-
-export {
-  Select,
-  SelectContent,
-  SelectGroup,
-  SelectItem,
-  SelectLabel,
-  SelectScrollDownButton,
-  SelectScrollUpButton,
-  SelectSeparator,
-  SelectTrigger,
-  SelectValue,
-};
+const SelectScrollDownButton = slotted(
+  SelectPrimitive.ScrollDownButton,
+  "select-scroll-down-button",
+  "flex cursor-default items-center justify-center py-1",
+  { children: <ChevronDownIcon className="size-4" /> },
+);

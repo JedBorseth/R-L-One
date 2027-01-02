@@ -1,10 +1,9 @@
-"use client";
-
 import { ScrollArea as ScrollAreaPrimitive } from "radix-ui";
 import type * as React from "react";
+import { slotted } from "@/components/ui/slotted";
 import { cn } from "@/lib/utils";
 
-function ScrollArea({
+export function ScrollArea({
   className,
   children,
   ...props
@@ -27,29 +26,16 @@ function ScrollArea({
   );
 }
 
-function ScrollBar({
-  className,
-  orientation = "vertical",
-  ...props
-}: React.ComponentProps<typeof ScrollAreaPrimitive.ScrollAreaScrollbar>) {
-  return (
-    <ScrollAreaPrimitive.ScrollAreaScrollbar
-      data-slot="scroll-area-scrollbar"
-      orientation={orientation}
-      className={cn(
-        "flex touch-none p-px transition-colors select-none",
-        orientation === "vertical" && "h-full w-2.5 border-l border-l-transparent",
-        orientation === "horizontal" && "h-2.5 flex-col border-t border-t-transparent",
-        className,
-      )}
-      {...props}
-    >
+const ScrollBar = slotted(
+  ScrollAreaPrimitive.ScrollAreaScrollbar,
+  "scroll-area-scrollbar",
+  "flex touch-none p-px transition-colors select-none h-full w-2.5 border-l border-l-transparent",
+  {
+    children: (
       <ScrollAreaPrimitive.ScrollAreaThumb
         data-slot="scroll-area-thumb"
         className="relative flex-1 rounded-full bg-border"
       />
-    </ScrollAreaPrimitive.ScrollAreaScrollbar>
-  );
-}
-
-export { ScrollArea, ScrollBar };
+    ),
+  },
+);

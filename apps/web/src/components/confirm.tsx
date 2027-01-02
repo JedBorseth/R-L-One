@@ -391,38 +391,16 @@ export function useDirtyGuard<OutsideEvent extends Event>(
         returnTo={() => (lastBox.current?.isConnected ? lastBox.current : null)}
       />
     ),
-    /**
-     * Pass to `DirtyDialogProvider` around the content so `useDirtyDialog` and `useSavingDialog`
-     * can mark it dirty or saving.
-     */
+    /** What `DirtyContext` and `SavingContext` hold around the content. */
     report,
     reportSaving,
   };
 }
 
 type Report = (on: boolean) => void;
-const DirtyContext = createContext<Report | null>(null);
-const SavingContext = createContext<Report | null>(null);
-
-/**
- * Lets a form inside a dialog or sheet report unsaved changes (`useDirtyDialog`) and a save
- * under way (`useSavingDialog`).
- */
-export function DirtyDialogProvider({
-  report,
-  reportSaving,
-  children,
-}: {
-  readonly report: Report;
-  readonly reportSaving: Report;
-  readonly children: ReactNode;
-}) {
-  return (
-    <DirtyContext.Provider value={report}>
-      <SavingContext.Provider value={reportSaving}>{children}</SavingContext.Provider>
-    </DirtyContext.Provider>
-  );
-}
+/** How a form inside a dialog or sheet says it has unsaved changes, and that it is being saved. */
+export const DirtyContext = createContext<Report | null>(null);
+export const SavingContext = createContext<Report | null>(null);
 
 const useReport = (report: Report | null, on: boolean) => {
   // As it is drawn, not after: a box still held once a refusal shows would drop what is typed.
