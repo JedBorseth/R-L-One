@@ -2,6 +2,7 @@ import { isSave, RPC_PERMISSIONS, type RpcName } from "@rl-one/domain";
 import { describe, expect, it } from "vitest";
 import { allActions, whyNot } from "../src/server/mcp/actions.ts";
 import { READ_ONLY_CONNECTION } from "../src/server/mcp/server.ts";
+import { MCP_TOOLS } from "../src/server/mcp/tools.ts";
 import { callTool, handlerAs, staff, toolJson, zz } from "./support/mcp.ts";
 
 const RPC_NAMES = Object.keys(RPC_PERMISSIONS) as Array<RpcName>;
@@ -53,6 +54,26 @@ describe("the rest of RL One, through findActions", () => {
     expect((await callTool(readOnly, "getSupplier", { code: change.input.code })).text).toContain(
       "NotFound",
     );
+  });
+
+  it("offers as a lookup each one a tool's description sends Claude to", async () => {
+    const named = new Set(
+      MCP_TOOLS.flatMap((t) => [...t.description.matchAll(/(\w+) \(runLookup\)/g)]).map(
+        (m) => m[1],
+      ),
+    );
+    expect([...named]).toContain("listPurchaseOrdersSentToOldAddress");
+    for (const name of named) {
+      const [action] = await toolJson(admin, "findActions", { names: [name] });
+      expect(action, name).toMatchObject({ kind: "lookup" });
+    }
+
+    // Whoever moves an order or edits an address, on a connection that only reads too.
+    const sales = handlerAs(() => staff(["sales"], ["offline_access"]));
+    for (const input of [{ customerCode: zz() }, { orderNos: [1] }, { deliveryAddressId: 1 }]) {
+      const ran = { name: "listPurchaseOrdersSentToOldAddress", input };
+      expect(Array.isArray(await toolJson(sales, "runLookup", ran))).toBe(true);
+    }
   });
 
   it("leaves deletes and staff access to the screens, whatever is added later", () => {
