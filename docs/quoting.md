@@ -258,8 +258,8 @@ flute is available"; staff found both wrong, so neither is said. A supplier that
 for a flute has it as data: an adder with `on: "flute"` and `flutes` is added to every board in
 those flutes (not on a quoted row), any adder with `flutes` applies only to them, and a %
 surcharge can name flutes too. The picker has no "Any" flute and no wall toggle: every flute the books name
-is one button in a row, single wall's then double wall's (each in `FLUTE_ORDER`), and picking a
-flute sets `BoardSpec.wall` to the wall it was listed under (Trello card 55); a flute named in
+is one button in a row, single wall's then double wall's (each in the order of `STOCK_FLUTES`), and
+picking a flute sets `BoardSpec.wall` to the wall it was listed under (Trello card 55); a flute named in
 both walls shows as "C SW" / "C DW". A board starts in `DEFAULT_BOARD_FLUTE` (C single wall, BC
 double wall), or the first flute the books name for the wall; a spec stored with `flute: null` still prices, and the picker shows the default until the
 board is next changed.
@@ -462,7 +462,7 @@ the engine's `atTodaysRates`.
 **A flute the allowance table doesn't have** takes C's allowances (BC's on double wall) and warns on
 the quote, on every type sized from inside. A flute is added to the Boxes table on Quoting rates;
 double wall reads either way round (CB is BC). The Custom type's suggested blank has its own
-approximate list (`CUSTOM_FLUTE_ALLOW`) and says so when a flute is not on it.
+approximate list (`FLUTE_ALLOW` in `quoting/types/custom.ts`) and says so when a flute is not on it.
 
 **The buying FX follows the Bank of Canada.** `fxUSDCAD` (CA$ per US$, used to cost US$ price
 books) follows the bank's daily average rate (Valet series FXUSDCAD) plus a buffer while

@@ -2,9 +2,9 @@ import * as AsyncResult from "effect/reactivity/AsyncResult";
 import { useRef } from "react";
 
 /**
- * The plan and the drawer are two lists loaded apart, and a step moves from one to the other as
- * it is planned. With the new drawer and the old plan it is in neither, and its card would leave
- * the board, with any menu open on it, until the plan came in too.
+ * The plan and the drawer are two lists loaded apart, and a step moves from one to the other as it
+ * is planned. With the new drawer and the old plan it is in neither, and its card, with any menu
+ * open on it, would leave the board until the plan came in too.
  */
 
 type Loaded = AsyncResult.AsyncResult<unknown, unknown>;

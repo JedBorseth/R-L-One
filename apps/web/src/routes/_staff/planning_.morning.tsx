@@ -4,7 +4,6 @@ import {
   DndContext,
   type DragEndEvent,
   DragOverlay,
-  type DragStartEvent,
   KeyboardSensor,
   PointerSensor,
   pointerWithin,
@@ -15,12 +14,12 @@ import {
 } from "@dnd-kit/core";
 import { useAtomRefresh, useAtomSet, useAtomValue } from "@effect/atom-react";
 import type { DailyTasks, IsoDate, Machine, ReferenceCode, UpcomingJob } from "@rl-one/domain";
-import { ClientOnly, createFileRoute, Link } from "@tanstack/react-router";
+import { ClientOnly, createFileRoute } from "@tanstack/react-router";
 import * as Cause from "effect/Cause";
 import * as Exit from "effect/Exit";
+import { isTagged } from "effect/Predicate";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
 import {
-  ArrowLeftIcon,
   ChevronLeftIcon,
   ChevronRightIcon,
   GripVerticalIcon,
@@ -31,30 +30,41 @@ import {
   UserPlusIcon,
   XIcon,
 } from "lucide-react";
-import { type ReactNode, useEffect, useRef, useState } from "react";
+import {
+  type ComponentProps,
+  createContext,
+  type ReactNode,
+  useContext,
+  useEffect,
+  useRef,
+  useState,
+} from "react";
 import { toast } from "sonner";
 import { ConfirmButton } from "@/components/confirm";
 import { DateInput } from "@/components/date-input";
 import { AreaHistoryButton } from "@/components/history/history-sheet";
 import { PrintPdfDialog } from "@/components/pdf/report/viewer";
+import { BackToPlanning } from "@/components/planning/back-to-planning";
 import { mondayOf } from "@/components/planning/model";
 import {
   addJob,
+  changeLine,
   type DailySheet,
   emptyLine,
   type JobInfo,
   jobsNotOnSheet,
   jobText,
   type ListItem,
+  machineCodeOf,
   machineOf,
   machineTone,
   newTemp,
+  type People,
   type RunOrders,
   removeJob,
   rowId,
   runJobs,
   runOrders,
-  type SheetJob,
   type SheetLine,
   type SheetPerson,
   sheetFromPlan,
@@ -98,12 +108,8 @@ import {
 } from "@/rpc/production";
 
 /**
- * Daily tasks: the sheet of who does what on a day, as the planner hands it out. It starts
- * from the last sheet kept (whoever was taken off stays off), the week's crew, each
- * operator's usual machine and the day's run order; every line can be changed by hand
- * (machines dragged between lines, jobs due soon dragged onto a line, temps added, anything
- * typed over) without touching the plan or the crew. Under it: jobs to keep on track and room
- * to write things in by pen. Beside it on screen: the jobs due soon.
+ * Who does what on a day, as the planner hands it out (`morning.ts`). Every line can be changed by
+ * hand without touching the plan or the crew.
  */
 
 const dailySearch = searchParams({
@@ -116,9 +122,6 @@ export const Route = createFileRoute("/_staff/planning_/morning")({
   component: DailyTasksPage,
 });
 
-const isIsoDate = (value: string | undefined): value is string =>
-  value !== undefined && /^\d{4}-\d{2}-\d{2}$/.test(value);
-
 const longDate = new Intl.DateTimeFormat("en-CA", {
   weekday: "long",
   month: "long",
@@ -126,7 +129,6 @@ const longDate = new Intl.DateTimeFormat("en-CA", {
   year: "numeric",
   timeZone: "UTC",
 });
-/** "Friday, December 18, 2026". */
 const dayTitle = (day: string) => longDate.format(new Date(`${day}T00:00:00Z`));
 
 /** "Tomorrow", or the day's name when the plant is shut until then (or it is a Monday). */
@@ -137,36 +139,30 @@ const nextDayLabel = (next: string, today: string) => {
     : weekday.toLocaleDateString("en-CA", { weekday: "long", timeZone: "UTC" });
 };
 
-/** Room for the sheet to spread out, with the jobs due soon beside it. */
-const WIDE = "max-w-[100rem]";
-
-function BackToPlanning() {
-  return (
-    <Button variant="ghost" size="sm" className="-ml-2 h-7" asChild>
-      <Link to="/planning">
-        <ArrowLeftIcon />
-        Planning
-      </Link>
-    </Button>
-  );
-}
+const Shell = (
+  props: Pick<ComponentProps<typeof PrintShell>, "title" | "actions" | "children">,
+) => <PrintShell back={<BackToPlanning />} className="max-w-[100rem]" {...props} />;
 
 function DailyTasksPage() {
   const search = Route.useSearch();
   const today = useTodayOnce();
-  const day = isIsoDate(search.day) ? search.day : today;
+  const day = search.day ?? today;
   const title = `Daily tasks ${dayTitle(day)}`;
   return (
     <ClientOnly
       fallback={
-        <PrintShell title={title} back={<BackToPlanning />} className={WIDE}>
+        <Shell title={title}>
           <DocumentSkeleton />
-        </PrintShell>
+        </Shell>
       }
     >
       <DailyTasksLoader key={day} day={day} title={title} />
     </ClientOnly>
   );
+}
+
+function IconButton(props: ComponentProps<typeof Button>) {
+  return <Button variant="ghost" size="icon" {...props} />;
 }
 
 function DayPicker({ day }: { readonly day: string }) {
@@ -176,17 +172,20 @@ function DayPicker({ day }: { readonly day: string }) {
   const tomorrow = useProposedDueDate(addDays(today, 1), 0);
   const goTo = (next: string) =>
     navigate({ search: { day: next === today ? undefined : next }, replace: true });
+  const arrow = (label: string, by: number, icon: ReactNode) => (
+    <Button
+      variant="outline"
+      size="icon"
+      className="size-9"
+      aria-label={label}
+      onClick={() => goTo(addDays(day, by))}
+    >
+      {icon}
+    </Button>
+  );
   return (
     <div className="flex items-center gap-1">
-      <Button
-        variant="outline"
-        size="icon"
-        className="size-9"
-        aria-label="Previous day"
-        onClick={() => goTo(addDays(day, -1))}
-      >
-        <ChevronLeftIcon />
-      </Button>
+      {arrow("Previous day", -1, <ChevronLeftIcon />)}
       <DateInput
         aria-label="Day"
         className="h-9 w-40"
@@ -194,15 +193,7 @@ function DayPicker({ day }: { readonly day: string }) {
         wait={900}
         onChange={(next) => next !== undefined && goTo(next)}
       />
-      <Button
-        variant="outline"
-        size="icon"
-        className="size-9"
-        aria-label="Next day"
-        onClick={() => goTo(addDays(day, 1))}
-      >
-        <ChevronRightIcon />
-      </Button>
+      {arrow("Next day", 1, <ChevronRightIcon />)}
       {day !== today && (
         <Button variant="ghost" className="h-9" onClick={() => goTo(today)}>
           Today
@@ -225,58 +216,39 @@ function DailyTasksLoader({ day, title }: { readonly day: string; readonly title
   const operators = useAtomValue(operatorsAtom);
   const usual = useAtomValue(usualMachinesQuery(day as IsoDate));
   const kept = useAtomValue(dailyTasksQuery(day as IsoDate));
-  const shell = (body: ReactNode) => (
-    <PrintShell
-      title={title}
-      back={<BackToPlanning />}
-      actions={<DayPicker day={day} />}
-      className={WIDE}
-    >
-      {body}
-    </PrintShell>
-  );
-  if (
-    AsyncResult.isFailure(schedule) ||
-    AsyncResult.isFailure(arrears) ||
-    AsyncResult.isFailure(machines) ||
-    AsyncResult.isFailure(crew) ||
-    AsyncResult.isFailure(operators) ||
-    AsyncResult.isFailure(usual) ||
-    AsyncResult.isFailure(kept)
-  ) {
-    return shell(
-      <PrintNotice title="Couldn't load the plan" reasons={["Reload the page to try again."]} />,
+  const loads = [schedule, arrears, machines, crew, operators, usual, kept] as const;
+  const loaded = AsyncResult.all(loads);
+  const failed = loads.some((load) => load._tag === "Failure");
+  if (failed || !AsyncResult.isSuccess(loaded)) {
+    return (
+      <Shell title={title} actions={<DayPicker day={day} />}>
+        {failed ? (
+          <PrintNotice title="Couldn't load the plan" reasons={["Reload the page to try again."]} />
+        ) : (
+          <DocumentSkeleton />
+        )}
+      </Shell>
     );
   }
-  if (
-    !AsyncResult.isSuccess(schedule) ||
-    !AsyncResult.isSuccess(arrears) ||
-    !AsyncResult.isSuccess(machines) ||
-    !AsyncResult.isSuccess(crew) ||
-    !AsyncResult.isSuccess(operators) ||
-    !AsyncResult.isSuccess(usual) ||
-    !AsyncResult.isSuccess(kept)
-  ) {
-    return shell(<DocumentSkeleton />);
-  }
-  const orders = runOrders(schedule.value.operations, machines.value);
+  const [plan, behind, allMachines, week, staff, usually, sheet] = loaded.value;
+  const orders = runOrders(plan.operations, allMachines);
   return (
     <DailyTasksEditor
       day={day}
       title={title}
-      machines={machines.value}
-      operators={operators.value}
+      machines={allMachines}
+      operators={staff}
       orders={orders}
-      kept={kept.value}
+      kept={sheet}
       fromPlan={() =>
         sheetFromPlan({
-          machines: machines.value,
+          machines: allMachines,
           orders,
-          crew: crew.value.assignments,
-          operators: operators.value,
-          usual: usual.value,
-          track: trackFromPlan(day, [...arrears.value, ...schedule.value.operations]),
-          previous: kept.value.previous?.sheet ?? null,
+          crew: week.assignments,
+          operators: staff,
+          usual: usually,
+          track: trackFromPlan(day, [...behind, ...plan.operations]),
+          previous: sheet.previous?.sheet ?? null,
         })
       }
     />
@@ -288,17 +260,6 @@ type SaveState = "idle" | "saving" | "saved" | "failed";
 /** Nothing can be dragged on a sheet that may only be read. */
 const noSensors: ReturnType<typeof useSensors> = [];
 
-const isStale = (exit: Exit.Failure<unknown, unknown>) => {
-  const failure = Cause.squash(exit.cause);
-  return (
-    typeof failure === "object" &&
-    failure !== null &&
-    "_tag" in failure &&
-    failure._tag === "InvalidState"
-  );
-};
-
-/** What is being dragged: a line's machine, or a job due soon. */
 type DragData = { readonly kind: "machine" } | { readonly kind: "job"; readonly job: UpcomingJob };
 
 /** Drop where the pointer is; by keyboard, the nearest line. */
@@ -309,6 +270,30 @@ const sheetCollisions: CollisionDetection = (args) => {
 
 /** A line's jobs cell drops as `jobs:<line id>`; its machine cell as the line id. */
 const lineOfDrop = (id: string) => id.replace(/^jobs:/, "");
+
+interface Sheet {
+  readonly day: string;
+  readonly machines: ReadonlyArray<Machine>;
+  readonly orders: RunOrders;
+  readonly people: People;
+  readonly setPeople: (next: (people: People) => People) => void;
+  readonly putJob: (lineId: string, job: UpcomingJob) => void;
+  readonly dragging: boolean;
+}
+
+const SheetContext = createContext<Sheet | null>(null);
+
+const useSheet = () => {
+  const sheet = useContext(SheetContext);
+  if (!sheet) throw new Error("SheetContext is missing");
+  return sheet;
+};
+
+interface LineCell {
+  readonly line: SheetLine;
+  readonly who: string;
+  readonly setLine: (patch: Partial<SheetLine>) => void;
+}
 
 function DailyTasksEditor({
   day,
@@ -327,9 +312,8 @@ function DailyTasksEditor({
   readonly kept: DailyTasks;
   readonly fromPlan: () => DailySheet;
 }) {
-  const [sheet, setSheet] = useState<DailySheet>(() =>
-    kept.sheet === null ? fromPlan() : withTempRows(kept.sheet),
-  );
+  const startOf = () => (kept.sheet === null ? fromPlan() : withTempRows(kept.sheet));
+  const [sheet, setSheet] = useState(startOf);
   const [changed, setChanged] = useState(kept.sheet !== null);
   const [dirty, setDirty] = useState(false);
   const [saveState, setSaveState] = useState<SaveState>("idle");
@@ -349,14 +333,20 @@ function DailyTasksEditor({
   const version = useRef(kept.updatedAt);
   /** The newest kept sheet this screen knows of: a slow answer with an older one is ignored. */
   const newest = useRef(kept.updatedAt?.getTime() ?? 0);
-  const takeKept = () => {
-    version.current = kept.updatedAt;
-    newest.current = Math.max(newest.current, kept.updatedAt?.getTime() ?? 0);
-    setSheet(kept.sheet === null ? fromPlan() : withTempRows(kept.sheet));
-    setChanged(kept.sheet !== null);
-    setDirty(false);
+  const knowOf = (at: Date | null) => {
+    newest.current = Math.max(newest.current, at?.getTime() ?? 0);
+  };
+  const show = (next: DailySheet, isKept: boolean) => {
+    setSheet(next);
+    setChanged(isKept);
     setFailure(null);
     setSaveState("idle");
+  };
+  const takeKept = () => {
+    version.current = kept.updatedAt;
+    knowOf(kept.updatedAt);
+    show(startOf(), kept.sheet !== null);
+    setDirty(false);
   };
   const takingTheirs = useRef(false);
   // Another planner's change shows here while nothing typed here is waiting to be saved.
@@ -396,12 +386,13 @@ function DailyTasksEditor({
       });
       if (Exit.isFailure(exit)) {
         if (left.current) sayLost(exit);
-        setFailure({ message: describeExit(exit) ?? "Couldn't save", stale: isStale(exit) });
+        const stale = isTagged(Cause.squash(exit.cause), "InvalidState");
+        setFailure({ message: describeExit(exit) ?? "Couldn't save", stale });
         setSaveState("failed");
         return;
       }
       version.current = exit.value.updatedAt;
-      newest.current = Math.max(newest.current, exit.value.updatedAt.getTime());
+      knowOf(exit.value.updatedAt);
       setFailure(null);
       if (edits.current === sent) setSaveState("saved");
     });
@@ -409,10 +400,8 @@ function DailyTasksEditor({
   };
   /** A sheet that is printed is kept, unless it already is as it stands. */
   const keepPrinted = () => {
-    if (!canEdit || (version.current !== null && !dirty && saveState !== "failed")) {
-      return saves.current;
-    }
-    return saveNow();
+    const asItStands = version.current !== null && !dirty && saveState !== "failed";
+    return canEdit && !asItStands ? saveNow() : saves.current;
   };
   // Kept a moment after the last change, so typing is not a save a key.
   useEffect(() => {
@@ -448,28 +437,17 @@ function DailyTasksEditor({
     setSaveState("saving");
     edits.current += 1;
   };
-  const setPeople = (next: (people: ReadonlyArray<SheetPerson>) => ReadonlyArray<SheetPerson>) =>
-    update((s) => ({ ...s, people: next(s.people) }));
-  const setPerson = (id: string, patch: (p: SheetPerson) => SheetPerson) =>
-    setPeople((people) => people.map((p) => (p.id === id ? patch(p) : p)));
-  const setLine = (personId: string, lineId: string, patch: Partial<SheetLine>) =>
-    setPerson(personId, (p) => ({
-      ...p,
-      lines: p.lines.map((l) => (l.id === lineId ? { ...l, ...patch } : l)),
-    }));
-  const putJob = (lineId: string, job: UpcomingJob) =>
+  const setPeople: Sheet["setPeople"] = (next) => update((s) => ({ ...s, people: next(s.people) }));
+  const putJob: Sheet["putJob"] = (lineId, job) =>
     setPeople((people) => addJob(people, lineId, sheetJob(job)));
   const startAgain = async () => {
     setDirty(false);
     await saves.current;
     const exit = await clear({ payload: { day: day as IsoDate } });
     if (Exit.isFailure(exit)) return exit;
-    newest.current = Math.max(newest.current, kept.updatedAt?.getTime() ?? 0);
+    knowOf(kept.updatedAt);
     version.current = null;
-    setSheet(fromPlan());
-    setChanged(false);
-    setFailure(null);
-    setSaveState("idle");
+    show(fromPlan(), false);
     return exit;
   };
 
@@ -477,10 +455,6 @@ function DailyTasksEditor({
     useSensor(PointerSensor, { activationConstraint: { distance: 5 } }),
     useSensor(KeyboardSensor),
   );
-  const onDragStart = ({ active }: DragStartEvent) => {
-    const data = active.data.current as DragData | undefined;
-    setDragged(data?.kind === "job" ? data.job : null);
-  };
   const onDragEnd = ({ active, over }: DragEndEvent) => {
     setDragged(null);
     if (over === null) return;
@@ -490,20 +464,29 @@ function DailyTasksEditor({
     else setPeople((people) => swapMachines(people, String(active.id), lineId));
   };
 
+  const addRow = (name: string, icon: ReactNode, made: (people: People) => SheetPerson) => (
+    <Button
+      variant="outline"
+      size="sm"
+      onClick={() => setPeople((people) => [...people, made(people)])}
+    >
+      {icon}
+      {name}
+    </Button>
+  );
+
   const staffed = sheet.people.filter((p) => p.temp !== true && p.operator.trim() !== "").length;
   const machineCount = new Set(
     sheet.people
       .flatMap((p) => p.lines)
-      .map((l) => (machineOf(l.machine, machines)?.code ?? l.machine.trim()).toUpperCase())
+      .map((l) => machineCodeOf(l.machine, machines).toUpperCase())
       .filter(Boolean),
   ).size;
   const temps = tempCount(sheet.people);
 
   return (
-    <PrintShell
+    <Shell
       title={title}
-      back={<BackToPlanning />}
-      className={WIDE}
       actions={
         <>
           <DayPicker day={day} />
@@ -526,7 +509,6 @@ function DailyTasksEditor({
             fileName={`daily-tasks-${day}`}
             disabled={sheet.people.length === 0}
             make={async () => {
-              // A sheet that is printed is kept, as it was printed.
               await keepPrinted();
               const { renderMorningPdf } = await import("@/components/pdf/report/render");
               return renderMorningPdf({ day, sheet, machines, orders });
@@ -574,165 +556,132 @@ function DailyTasksEditor({
           <SaveStatus state={saveState} kept={kept} />
         )}
       </div>
-      <DndContext
-        sensors={canEdit ? sensors : noSensors}
-        collisionDetection={sheetCollisions}
-        onDragStart={onDragStart}
-        onDragEnd={onDragEnd}
-        onDragCancel={() => setDragged(null)}
+      <SheetContext
+        value={{
+          day,
+          machines,
+          orders,
+          people: sheet.people,
+          setPeople,
+          putJob,
+          dragging: dragged !== null,
+        }}
       >
-        <fieldset
-          disabled={!canEdit}
-          className="grid min-w-0 items-start gap-4 xl:grid-cols-[minmax(0,1fr)_13rem] min-[1440px]:grid-cols-[minmax(0,1fr)_15rem] print:block [&_input:disabled]:opacity-100 [&_textarea:disabled]:opacity-100"
+        <DndContext
+          sensors={canEdit ? sensors : noSensors}
+          collisionDetection={sheetCollisions}
+          onDragStart={({ active }) => {
+            const data = active.data.current as DragData | undefined;
+            setDragged(data?.kind === "job" ? data.job : null);
+          }}
+          onDragEnd={onDragEnd}
+          onDragCancel={() => setDragged(null)}
         >
-          <article
-            aria-label="Daily tasks"
-            className="print-document bg-card text-card-foreground shadow-card w-full min-w-0 space-y-5 rounded-xl p-4 text-sm leading-snug sm:p-6 xl:max-[1440px]:p-3 print:max-w-none print:space-y-3 print:rounded-none print:p-0 print:text-[11px] print:shadow-none"
+          <fieldset
+            disabled={!canEdit}
+            className="grid min-w-0 items-start gap-4 xl:grid-cols-[minmax(0,1fr)_13rem] min-[1440px]:grid-cols-[minmax(0,1fr)_15rem] print:block [&_input:disabled]:opacity-100 [&_textarea:disabled]:opacity-100"
           >
-            <header className="flex flex-wrap items-end justify-between gap-3">
-              <div>
-                <h2 className="text-3xl font-bold tracking-[-0.02em] print:text-2xl">
-                  Daily tasks
-                </h2>
-                <p className="text-muted-foreground mt-0.5 text-[15px] print:text-xs">
-                  {dayTitle(day)}
-                </p>
-              </div>
-              <dl className="flex gap-5 text-right">
-                <Stat label="People" value={staffed} />
-                <Stat label="Temps" value={temps} />
-                <Stat label="Machines" value={machineCount} />
-              </dl>
-            </header>
+            <article
+              aria-label="Daily tasks"
+              className="print-document bg-card text-card-foreground shadow-card w-full min-w-0 space-y-5 rounded-xl p-4 text-sm leading-snug sm:p-6 xl:max-[1440px]:p-3 print:max-w-none print:space-y-3 print:rounded-none print:p-0 print:text-[11px] print:shadow-none"
+            >
+              <header className="flex flex-wrap items-end justify-between gap-3">
+                <div>
+                  <h2 className="text-3xl font-bold tracking-[-0.02em] print:text-2xl">
+                    Daily tasks
+                  </h2>
+                  <p className="text-muted-foreground mt-0.5 text-[15px] print:text-xs">
+                    {dayTitle(day)}
+                  </p>
+                </div>
+                <dl className="flex gap-5 text-right">
+                  <Stat label="People" value={staffed} />
+                  <Stat label="Temps" value={temps} />
+                  <Stat label="Machines" value={machineCount} />
+                </dl>
+              </header>
 
-            <section aria-labelledby="who-does-what">
-              <SectionTitle id="who-does-what" rule="from-sky-500 via-indigo-500 to-violet-500">
-                Who does what
-              </SectionTitle>
-              <table
-                className={cn("w-full border-collapse", "max-md:not-print:block")}
-                aria-label="Who does what"
-              >
-                <thead className="max-md:not-print:hidden">
-                  <tr className="bg-muted/70 text-muted-foreground text-left text-xs font-semibold print:text-[10px]">
-                    <th className="w-[12.5rem] rounded-l-md px-2 py-1.5 xl:max-[1440px]:w-[11rem] print:w-[9rem]">
-                      Employee
-                    </th>
-                    <th className="w-[7.5rem] px-2 py-1.5 xl:max-[1440px]:w-[6.875rem] print:w-[6rem]">
-                      Machine
-                    </th>
-                    <th className="py-1.5 pr-1">
-                      <span className={cn(jobGrid, "px-1")}>
-                        <span>Job</span>
-                        <span>Item</span>
-                        <span>Due</span>
-                        <span>Routing</span>
-                        <span className="text-right">Qty</span>
-                        <span aria-hidden className="text-center">
-                          ✓
-                        </span>
-                      </span>
-                    </th>
-                    <th className="w-[4rem] rounded-r-md px-2 py-1.5 min-[1440px]:w-[5rem] 2xl:w-[16%] print:w-[16%]">
-                      Note
-                    </th>
-                    <th className="w-14 print:hidden">
-                      <span className="sr-only">Type or remove</span>
-                    </th>
-                  </tr>
-                </thead>
-                {sheet.people.map((person) => (
-                  <PersonRows
-                    key={person.id}
-                    day={day}
-                    person={person}
-                    machines={machines}
-                    orders={orders}
-                    dragging={dragged !== null}
-                    onOperator={(operator) => setPerson(person.id, (p) => ({ ...p, operator }))}
-                    onLine={(lineId, patch) => setLine(person.id, lineId, patch)}
-                    onRemoveJob={(lineId, jobId) =>
-                      setPeople((people) => removeJob(people, lineId, jobId))
-                    }
-                    onAddLine={() =>
-                      setPerson(person.id, (p) => ({ ...p, lines: [...p.lines, emptyLine()] }))
-                    }
-                    onRemoveLine={(lineId) =>
-                      setPeople((people) =>
-                        people.flatMap((p) => {
-                          if (p.id !== person.id) return [p];
-                          const lines = p.lines.filter((l) => l.id !== lineId);
-                          return lines.length === 0 ? [] : [{ ...p, lines }];
-                        }),
-                      )
-                    }
-                  />
-                ))}
-              </table>
-              <div className="mt-2 flex flex-wrap gap-2 print:hidden">
-                <Button
-                  variant="outline"
-                  size="sm"
-                  onClick={() =>
-                    setPeople((people) => [
-                      ...people,
-                      { id: rowId(), operator: "", lines: [emptyLine()] },
-                    ])
-                  }
-                >
-                  <PlusIcon />
-                  Add someone
-                </Button>
-                <Button
-                  variant="outline"
-                  size="sm"
-                  onClick={() => setPeople((people) => [...people, newTemp(people)])}
-                >
-                  <UserPlusIcon />
-                  Add temp
-                </Button>
-              </div>
-            </section>
-
-            <div className="grid gap-6 md:grid-cols-2 print:grid-cols-2 print:gap-4">
-              <section aria-labelledby="keep-on-track">
-                <SectionTitle id="keep-on-track" rule="from-rose-500 via-orange-400 to-amber-400">
-                  Keep on track
+              <section aria-labelledby="who-does-what">
+                <SectionTitle id="who-does-what" rule="from-sky-500 via-indigo-500 to-violet-500">
+                  Who does what
                 </SectionTitle>
+                <table
+                  className="w-full border-collapse max-md:not-print:block"
+                  aria-label="Who does what"
+                >
+                  <thead className="max-md:not-print:hidden">
+                    <tr className="bg-muted/70 text-muted-foreground text-left text-xs font-semibold print:text-[10px]">
+                      <th className="w-[12.5rem] rounded-l-md px-2 py-1.5 xl:max-[1440px]:w-[11rem] print:w-[9rem]">
+                        Employee
+                      </th>
+                      <th className="w-[7.5rem] px-2 py-1.5 xl:max-[1440px]:w-[6.875rem] print:w-[6rem]">
+                        Machine
+                      </th>
+                      <th className="py-1.5 pr-1">
+                        <span className={cn(jobGrid, "px-1")}>
+                          <span>Job</span>
+                          <span>Item</span>
+                          <span>Due</span>
+                          <span>Routing</span>
+                          <span className="text-right">Qty</span>
+                          <span aria-hidden className="text-center">
+                            ✓
+                          </span>
+                        </span>
+                      </th>
+                      <th className="w-[4rem] rounded-r-md px-2 py-1.5 min-[1440px]:w-[5rem] 2xl:w-[16%] print:w-[16%]">
+                        Note
+                      </th>
+                      <th className="w-14 print:hidden">
+                        <span className="sr-only">Type or remove</span>
+                      </th>
+                    </tr>
+                  </thead>
+                  {sheet.people.map((person) => (
+                    <PersonRows key={person.id} person={person} />
+                  ))}
+                </table>
+                <div className="mt-2 flex flex-wrap gap-2 print:hidden">
+                  {addRow("Add someone", <PlusIcon />, () => ({
+                    id: rowId(),
+                    operator: "",
+                    lines: [emptyLine()],
+                  }))}
+                  {addRow("Add temp", <UserPlusIcon />, newTemp)}
+                </div>
+              </section>
+
+              <div className="grid gap-6 md:grid-cols-2 print:grid-cols-2 print:gap-4">
                 <ItemList
-                  label="Keep on track"
+                  id="keep-on-track"
+                  title="Keep on track"
+                  rule="from-rose-500 via-orange-400 to-amber-400"
                   items={sheet.track}
                   placeholder="Something to watch"
                   addLabel="Add to keep on track"
                   blankLines={2}
                   onChange={(track) => update((s) => ({ ...s, track }))}
                 />
-              </section>
-
-              <section aria-labelledby="dont-forget">
-                <SectionTitle id="dont-forget" rule="from-violet-500 via-fuchsia-500 to-rose-500">
-                  Don't forget to do
-                </SectionTitle>
                 <ItemList
-                  label="Don't forget to do"
+                  id="dont-forget"
+                  title="Don't forget to do"
+                  rule="from-violet-500 via-fuchsia-500 to-rose-500"
                   items={sheet.reminders}
                   placeholder="Something not to forget"
                   addLabel="Add a reminder"
                   blankLines={Math.max(3, 6 - sheet.reminders.length)}
                   onChange={(reminders) => update((s) => ({ ...s, reminders }))}
                 />
-              </section>
-            </div>
-          </article>
+              </div>
+            </article>
 
-          <DueSoon day={day} orders={orders} people={sheet.people} onAdd={putJob} />
-        </fieldset>
-        <DragOverlay dropAnimation={null}>
-          {dragged !== null ? (
-            <UpcomingCardBody job={dragged} day={day} className="w-64 rotate-1 shadow-lg" />
-          ) : null}
-        </DragOverlay>
-      </DndContext>
+            <DueSoon />
+          </fieldset>
+          <DragOverlay dropAnimation={null}>
+            {dragged && <UpcomingCardBody job={dragged} className="w-64 rotate-1 shadow-lg" />}
+          </DragOverlay>
+        </DndContext>
+      </SheetContext>
       <datalist id="daily-machines">
         {machines
           .filter((m) => machineOf(m.code, machines)?.code === m.code)
@@ -749,24 +698,20 @@ function DailyTasksEditor({
             <option key={o.code} value={o.description.trim() || o.code} />
           ))}
       </datalist>
-    </PrintShell>
+    </Shell>
   );
 }
 
 function SaveStatus({ state, kept }: { readonly state: SaveState; readonly kept: DailyTasks }) {
-  if (state === "saving") return <span>Saving…</span>;
-  if (state === "saved") return <span className="text-success-ink">Saved</span>;
-  if (kept.updatedAt !== null) {
-    return (
-      <span>
-        Last changed {dateTime(kept.updatedAt)}
-        {kept.updatedBy ? ` by ${kept.updatedBy}` : ""}
-      </span>
-    );
-  }
-  if (kept.previous !== null)
-    return <span>Started from the sheet for {formatDate(kept.previous.day)}</span>;
-  return null;
+  const said =
+    state === "saving"
+      ? "Saving…"
+      : state === "saved"
+        ? "Saved"
+        : kept.updatedAt !== null
+          ? `Last changed ${dateTime(kept.updatedAt)}${kept.updatedBy ? ` by ${kept.updatedBy}` : ""}`
+          : kept.previous !== null && `Started from the sheet for ${formatDate(kept.previous.day)}`;
+  return said && <span className={state === "saved" ? "text-success-ink" : undefined}>{said}</span>;
 }
 
 function Stat({ label, value }: { readonly label: string; readonly value: number }) {
@@ -786,7 +731,6 @@ function SectionTitle({
   children,
 }: {
   readonly id: string;
-  /** The gradient under the title, as Tailwind `from-… via-… to-…`. */
   readonly rule: string;
   readonly children: ReactNode;
 }) {
@@ -800,7 +744,6 @@ function SectionTitle({
   );
 }
 
-/** A machine stripe's colour, by the kind of work it does. */
 const tones = [
   "border-l-sky-500",
   "border-l-rose-500",
@@ -815,68 +758,53 @@ const tones = [
 const cellInput =
   "h-8 border-transparent bg-transparent px-1.5 shadow-none hover:border-input focus-visible:border-ring dark:bg-transparent print:hidden";
 
-/** The columns of a job on a line, header and rows alike: job, item, due, routing, qty, tick. */
 const jobGrid =
   "grid grid-cols-[3.25rem_minmax(3.5rem,1fr)_4rem_minmax(3.5rem,1.3fr)_3.25rem_1rem] items-baseline gap-x-1.5 max-md:not-print:grid-cols-[3.25rem_minmax(0,1fr)_4rem_3.25rem_1rem]";
 
-/** An input on screen, its text in print. */
 function SheetField({
   label,
   value,
   onChange,
-  placeholder,
   className,
+  printed = value,
   printClassName,
-  list,
+  ...input
 }: {
   readonly label: string;
   readonly value: string;
   readonly onChange: (value: string) => void;
-  readonly placeholder?: string;
-  readonly className?: string;
+  readonly printed?: string;
   readonly printClassName?: string;
-  readonly list?: string;
-}) {
+} & Pick<ComponentProps<typeof Input>, "placeholder" | "className" | "list">) {
   return (
     <>
       <Input
         aria-label={label}
-        list={list}
         className={cn(cellInput, className)}
         value={value}
-        placeholder={placeholder}
+        {...input}
         onChange={(e) => onChange(e.target.value)}
       />
-      <span className={cn("hidden print:block", printClassName)}>{value}</span>
+      <span className={cn("hidden print:block", printClassName)}>{printed}</span>
     </>
   );
 }
 
-function PersonRows({
-  day,
-  person,
-  machines,
-  orders,
-  dragging,
-  onOperator,
-  onLine,
-  onRemoveJob,
-  onAddLine,
-  onRemoveLine,
-}: {
-  readonly day: string;
-  readonly person: SheetPerson;
-  readonly machines: ReadonlyArray<Machine>;
-  readonly orders: RunOrders;
-  /** A job due soon is being dragged: the jobs cells show where it can go. */
-  readonly dragging: boolean;
-  readonly onOperator: (operator: string) => void;
-  readonly onLine: (lineId: string, patch: Partial<SheetLine>) => void;
-  readonly onRemoveJob: (lineId: string, jobId: string) => void;
-  readonly onAddLine: () => void;
-  readonly onRemoveLine: (lineId: string) => void;
-}) {
+function PersonRows({ person }: { readonly person: SheetPerson }) {
+  const { setPeople, machines, orders } = useSheet();
+  const setPerson = (patch: (p: SheetPerson) => Partial<SheetPerson>) =>
+    setPeople((people) => people.map((p) => (p.id === person.id ? { ...p, ...patch(p) } : p)));
+  /** A person with no line left goes with the last. */
+  const removeLine = (lineId: string) =>
+    setPeople((people) =>
+      people
+        .map((p) =>
+          p.id === person.id ? { ...p, lines: p.lines.filter((l) => l.id !== lineId) } : p,
+        )
+        .filter((p) => p.id !== person.id || p.lines.length > 0),
+    );
   const who = person.operator.trim();
+  const whose = who || "this line";
   return (
     <tbody
       aria-label={who || "Nobody yet"}
@@ -884,6 +812,8 @@ function PersonRows({
     >
       {person.lines.map((line, i) => {
         const run = runJobs(line, machines, orders);
+        const setLine = (patch: Partial<SheetLine>) =>
+          setPeople((people) => changeLine(people, line.id, (l) => ({ ...l, ...patch })));
         return (
           <tr
             key={line.id}
@@ -909,19 +839,17 @@ function PersonRows({
                       list="daily-operators"
                       className="text-[13px] font-semibold md:text-[13px]"
                       printClassName="px-1.5 pt-0.5"
-                      onChange={onOperator}
+                      onChange={(operator) => setPerson(() => ({ operator }))}
                     />
                   </div>
-                  <Button
-                    variant="ghost"
-                    size="icon"
+                  <IconButton
                     className="text-muted-foreground bg-card absolute inset-y-0 right-0 my-auto size-7 opacity-0 group-focus-within:opacity-100 group-hover:opacity-100 pointer-coarse:opacity-100 print:hidden"
                     aria-label={`Add a machine for ${who || "this person"}`}
                     title="Add a machine"
-                    onClick={onAddLine}
+                    onClick={() => setPerson((p) => ({ lines: [...p.lines, emptyLine()] }))}
                   >
                     <PlusIcon className="size-3.5" />
-                  </Button>
+                  </IconButton>
                 </div>
                 {person.temp && (
                   <Badge variant="secondary" className="ml-1.5 h-4 px-1.5 text-[10px] font-medium">
@@ -930,22 +858,8 @@ function PersonRows({
                 )}
               </th>
             )}
-            <MachineCell
-              line={line}
-              machines={machines}
-              who={who || "this line"}
-              onChange={(machine) => onLine(line.id, { machine, order: null })}
-            />
-            <JobsCell
-              day={day}
-              line={line}
-              who={who || "this line"}
-              machine={machineOf(line.machine, machines)?.code ?? line.machine.trim().toUpperCase()}
-              run={run}
-              dragging={dragging}
-              onOrder={(order) => onLine(line.id, { order })}
-              onRemoveJob={(jobId) => onRemoveJob(line.id, jobId)}
-            />
+            <MachineCell line={line} who={whose} setLine={setLine} />
+            <JobsCell line={line} who={whose} setLine={setLine} run={run} />
             <td className="py-0.5 pr-1 max-md:not-print:col-span-2">
               <SheetField
                 label="Note"
@@ -953,32 +867,28 @@ function PersonRows({
                 placeholder="Note"
                 className="text-muted-foreground text-xs md:text-xs"
                 printClassName="px-1.5 pt-0.5 text-[10px]"
-                onChange={(note) => onLine(line.id, { note })}
+                onChange={(note) => setLine({ note })}
               />
             </td>
             <td className="py-0.5 max-md:not-print:col-start-2 max-md:not-print:row-start-2 print:hidden">
               <div className="flex items-center">
                 {line.order === null && (
-                  <Button
-                    variant="ghost"
-                    size="icon"
+                  <IconButton
                     className="text-muted-foreground size-7"
-                    aria-label={`Type the order for ${who || "this line"}`}
+                    aria-label={`Type the order for ${whose}`}
                     title="Type the order instead"
-                    onClick={() => onLine(line.id, { order: run.map(jobText).join("\n") })}
+                    onClick={() => setLine({ order: run.map(jobText).join("\n") })}
                   >
                     <PencilIcon className="size-3.5" />
-                  </Button>
+                  </IconButton>
                 )}
-                <Button
-                  variant="ghost"
-                  size="icon"
+                <IconButton
                   className="ml-auto size-7"
-                  aria-label={`Remove ${line.machine.trim() || "line"} from ${who || "this line"}`}
-                  onClick={() => onRemoveLine(line.id)}
+                  aria-label={`Remove ${line.machine.trim() || "line"} from ${whose}`}
+                  onClick={() => removeLine(line.id)}
                 >
                   <XIcon />
-                </Button>
+                </IconButton>
               </div>
             </td>
           </tr>
@@ -988,24 +898,16 @@ function PersonRows({
   );
 }
 
-function MachineCell({
-  line,
-  machines,
-  who,
-  onChange,
-}: {
-  readonly line: SheetLine;
-  readonly machines: ReadonlyArray<Machine>;
-  readonly who: string;
-  readonly onChange: (machine: string) => void;
-}) {
+function MachineCell({ line, who, setLine }: LineCell) {
+  const { machines } = useSheet();
   const drag = useDraggable({
     id: line.id,
     disabled: line.machine.trim() === "",
     data: { kind: "machine" } satisfies DragData,
   });
   const drop = useDroppable({ id: line.id });
-  const machine = machineOf(line.machine, machines);
+  const named = line.machine.trim();
+  const description = machineOf(line.machine, machines)?.description.trim();
   const tone = machineTone(line.machine, machines, tones.length);
   return (
     <td
@@ -1032,33 +934,31 @@ function MachineCell({
         <button
           type="button"
           className="text-muted-foreground hover:text-foreground shrink-0 cursor-grab disabled:cursor-default disabled:opacity-30 print:hidden"
-          aria-label={`Move ${line.machine.trim() || "machine"} from ${who}`}
-          disabled={line.machine.trim() === ""}
+          aria-label={`Move ${named || "machine"} from ${who}`}
+          disabled={named === ""}
           {...drag.listeners}
           {...drag.attributes}
         >
           <GripVerticalIcon className="size-4" />
         </button>
-        <div className="min-w-0 flex-1" title={machine?.description.trim() || undefined}>
-          <Input
-            aria-label="Machine"
+        <div className="min-w-0 flex-1" title={description || undefined}>
+          {/* Printed by name, as the floor says it; the code when it has none. */}
+          <SheetField
+            label="Machine"
             list="daily-machines"
-            className={cn(cellInput, "font-mono text-[13px] md:text-[13px]")}
             value={line.machine}
             placeholder="Machine"
-            onChange={(e) => onChange(e.target.value)}
+            className="font-mono text-[13px] md:text-[13px]"
+            printed={description || line.machine}
+            printClassName="px-1 pt-0.5 font-medium"
+            onChange={(machine) => setLine({ machine, order: null })}
           />
-          {/* Printed by name, as the floor says it; the code when it has none. */}
-          <span className="hidden px-1 pt-0.5 font-medium print:block">
-            {machine?.description.trim() || line.machine}
-          </span>
         </div>
       </div>
     </td>
   );
 }
 
-/** A job's route, the line's own machine picked out: "JLP **GL1** STR". */
 function RouteText({ route, machine }: { readonly route: string; readonly machine: string }) {
   const steps = route.split(/\s+/).filter((s) => s !== "");
   if (steps.length === 0) return <span className="text-muted-foreground">—</span>;
@@ -1067,11 +967,11 @@ function RouteText({ route, machine }: { readonly route: string; readonly machin
       {steps.map((step, i) => (
         <span
           key={`${step}-${i}`}
-          className={cn(
-            machine !== "" && step.toUpperCase() === machine
+          className={
+            step.toUpperCase() === machine
               ? "text-foreground font-semibold"
-              : "text-muted-foreground",
-          )}
+              : "text-muted-foreground"
+          }
         >
           {i > 0 && " "}
           {step}
@@ -1081,18 +981,16 @@ function RouteText({ route, machine }: { readonly route: string; readonly machin
   );
 }
 
-/** One job on a line: job, item, due (overdue in red), routing and qty, then a tick box. */
 function JobRow({
-  day,
   job,
   machine,
   onRemove,
 }: {
-  readonly day: string;
   readonly job: JobInfo;
   readonly machine: string;
-  readonly onRemove?: (() => void) | undefined;
+  readonly onRemove?: () => void;
 }) {
+  const { day } = useSheet();
   const overdue = job.dueOn < day;
   return (
     <li
@@ -1111,7 +1009,7 @@ function JobRow({
       </span>
       <span className="text-right">{formatInteger(job.quantity)}</span>
       <span className="flex justify-center">
-        {onRemove ? (
+        {onRemove && (
           <button
             type="button"
             className="text-muted-foreground hover:text-foreground print:hidden"
@@ -1120,7 +1018,7 @@ function JobRow({
           >
             <XIcon className="size-3.5" />
           </button>
-        ) : null}
+        )}
         <span className="border-foreground/60 mt-0.5 hidden size-3 shrink-0 rounded-[2px] border print:block" />
       </span>
     </li>
@@ -1128,29 +1026,16 @@ function JobRow({
 }
 
 function JobsCell({
-  day,
   line,
   who,
-  machine,
+  setLine,
   run,
-  dragging,
-  onOrder,
-  onRemoveJob,
-}: {
-  readonly day: string;
-  readonly line: SheetLine;
-  readonly who: string;
-  /** The line's machine as the board knows it, upper case; empty with none. */
-  readonly machine: string;
-  readonly run: ReadonlyArray<JobInfo>;
-  readonly dragging: boolean;
-  readonly onOrder: (order: string | null) => void;
-  readonly onRemoveJob: (jobId: string) => void;
-}) {
+}: LineCell & { readonly run: ReadonlyArray<JobInfo> }) {
+  const { machines, setPeople, dragging } = useSheet();
+  const machine = machineCodeOf(line.machine, machines);
   const drop = useDroppable({ id: `jobs:${line.id}` });
-  const added: ReadonlyArray<SheetJob> = line.jobs ?? [];
-  const typed = line.order !== null;
-  const empty = !typed && run.length === 0 && added.length === 0;
+  const added = line.jobs ?? [];
+  const jobs = run.length > 0 || added.length > 0;
   return (
     <td
       ref={drop.setNodeRef}
@@ -1161,47 +1046,44 @@ function JobsCell({
         drop.isOver && "bg-brand/10 ring-brand/40 ring-1 ring-inset print:bg-transparent",
       )}
     >
-      {typed && (
+      {line.order !== null && (
         <div className="flex items-start gap-0.5">
           <div className="min-w-0 flex-1">
             <Textarea
               aria-label="Order"
               className={cn(cellInput, "h-auto min-h-8 py-1")}
-              value={line.order ?? ""}
+              value={line.order}
               placeholder="Order"
-              onChange={(e) => onOrder(e.target.value)}
+              onChange={(e) => setLine({ order: e.target.value })}
             />
             <div className="hidden px-1.5 py-0.5 whitespace-pre-line print:block">{line.order}</div>
           </div>
-          <Button
-            variant="ghost"
-            size="icon"
+          <IconButton
             className="text-muted-foreground size-7 shrink-0 print:hidden"
             aria-label={`Use the run order for ${who}`}
             title="Use the run order"
-            onClick={() => onOrder(null)}
+            onClick={() => setLine({ order: null })}
           >
             <RotateCcwIcon className="size-3.5" />
-          </Button>
+          </IconButton>
         </div>
       )}
-      {(run.length > 0 || added.length > 0) && (
+      {jobs && (
         <ul className="divide-border/50 divide-y divide-dashed">
           {run.map((job, i) => (
-            <JobRow key={`run-${job.woNo}-${i}`} day={day} job={job} machine={machine} />
+            <JobRow key={`run-${job.woNo}-${i}`} job={job} machine={machine} />
           ))}
           {added.map((job) => (
             <JobRow
               key={job.id}
-              day={day}
               job={job}
               machine={machine}
-              onRemove={() => onRemoveJob(job.id)}
+              onRemove={() => setPeople((people) => removeJob(people, line.id, job.id))}
             />
           ))}
         </ul>
       )}
-      {empty && (
+      {line.order === null && !jobs && (
         <p className="text-muted-foreground flex min-h-7 items-center px-1.5 text-xs print:hidden">
           {line.machine.trim() ? "Nothing planned" : "Drag a job here"}
         </p>
@@ -1210,35 +1092,18 @@ function JobsCell({
   );
 }
 
-/** How far ahead the jobs due soon look, in days from the sheet's day. */
-const AHEAD = [7, 14, 30] as const;
+const AHEAD = [7, 14, 30];
 
-/**
- * The jobs due soon that are not on the day yet, soonest first, overdue ones in red: drag one
- * onto a line, or pick the line from its menu.
- */
-function DueSoon({
-  day,
-  orders,
-  people,
-  onAdd,
-}: {
-  readonly day: string;
-  readonly orders: RunOrders;
-  readonly people: ReadonlyArray<SheetPerson>;
-  readonly onAdd: (lineId: string, job: UpcomingJob) => void;
-}) {
-  const [ahead, setAhead] = useState<number>(7);
+/** Drag one onto a line, or pick the line from its menu. */
+function DueSoon() {
+  const { day, orders, people } = useSheet();
+  const [ahead, setAhead] = useState(7);
   const [find, setFind] = useState("");
   const result = useAtomValue(upcomingJobsQuery(addDays(day, ahead) as IsoDate));
   const wanted = find.trim().toUpperCase();
   const jobs = AsyncResult.isSuccess(result)
-    ? jobsNotOnSheet(result.value, orders, people).filter(
-        (j) =>
-          wanted === "" ||
-          String(j.woNo).includes(wanted) ||
-          j.partNo.toUpperCase().includes(wanted) ||
-          j.route.toUpperCase().includes(wanted),
+    ? jobsNotOnSheet(result.value, orders, people).filter((j) =>
+        [String(j.woNo), j.partNo, j.route].some((text) => text.toUpperCase().includes(wanted)),
       )
     : [];
   const lines = people.flatMap((p) =>
@@ -1301,13 +1166,7 @@ function DueSoon({
           className="-mx-1 min-h-0 flex-1 space-y-1.5 overflow-y-auto px-1 py-0.5"
         >
           {jobs.map((job) => (
-            <UpcomingCard
-              key={job.woNo}
-              job={job}
-              day={day}
-              lines={lines}
-              onAdd={(lineId) => onAdd(lineId, job)}
-            />
+            <UpcomingCard key={job.woNo} job={job} lines={lines} />
           ))}
         </ul>
       )}
@@ -1317,15 +1176,12 @@ function DueSoon({
 
 function UpcomingCard({
   job,
-  day,
   lines,
-  onAdd,
 }: {
   readonly job: UpcomingJob;
-  readonly day: string;
   readonly lines: ReadonlyArray<{ readonly id: string; readonly label: string }>;
-  readonly onAdd: (lineId: string) => void;
 }) {
+  const { putJob } = useSheet();
   const drag = useDraggable({
     id: `due:${job.woNo}`,
     data: { kind: "job", job } satisfies DragData,
@@ -1334,7 +1190,6 @@ function UpcomingCard({
     <li aria-label={`Job ${job.woNo}`} className={cn(drag.isDragging && "opacity-40")}>
       <UpcomingCardBody
         job={job}
-        day={day}
         handle={
           <button
             ref={drag.setNodeRef}
@@ -1350,20 +1205,18 @@ function UpcomingCard({
         action={
           <DropdownMenu>
             <DropdownMenuTrigger asChild>
-              <Button
-                variant="ghost"
-                size="icon"
+              <IconButton
                 className="text-muted-foreground size-6"
                 aria-label={`Add job ${job.woNo} to the plan`}
                 title="Add to plan"
               >
                 <PlusIcon className="size-3.5" />
-              </Button>
+              </IconButton>
             </DropdownMenuTrigger>
             <DropdownMenuContent align="end" className="max-h-80 w-60 overflow-y-auto">
               <DropdownMenuLabel>Add job {job.woNo} to…</DropdownMenuLabel>
               {lines.map((l) => (
-                <DropdownMenuItem key={l.id} onSelect={() => onAdd(l.id)}>
+                <DropdownMenuItem key={l.id} onSelect={() => putJob(l.id, job)}>
                   {l.label}
                 </DropdownMenuItem>
               ))}
@@ -1377,17 +1230,16 @@ function UpcomingCard({
 
 function UpcomingCardBody({
   job,
-  day,
   handle,
   action,
   className,
 }: {
   readonly job: UpcomingJob;
-  readonly day: string;
   readonly handle?: ReactNode;
   readonly action?: ReactNode;
   readonly className?: string;
 }) {
+  const { day } = useSheet();
   const overdue = job.dueOn < day;
   return (
     <div
@@ -1421,16 +1273,19 @@ function UpcomingCardBody({
   );
 }
 
-/** A list of free-text lines, then ruled blank lines to write on. */
 function ItemList({
-  label,
+  id,
+  title,
+  rule,
   items,
   placeholder,
   addLabel,
   blankLines,
   onChange,
 }: {
-  readonly label: string;
+  readonly id: string;
+  readonly title: string;
+  readonly rule: string;
   readonly items: ReadonlyArray<ListItem>;
   readonly placeholder: string;
   readonly addLabel: string;
@@ -1438,45 +1293,48 @@ function ItemList({
   readonly onChange: (items: ReadonlyArray<ListItem>) => void;
 }) {
   return (
-    <div>
-      <ul aria-label={label} className="divide-border/70 divide-y">
-        {items.map((item) => (
-          <li key={item.id} className="flex items-center gap-1 py-0.5">
-            <div className="min-w-0 flex-1">
-              <SheetField
-                label={label}
-                value={item.text}
-                placeholder={placeholder}
-                printClassName="px-1.5 py-1"
-                onChange={(text) =>
-                  onChange(items.map((i) => (i.id === item.id ? { ...i, text } : i)))
-                }
-              />
-            </div>
-            <Button
-              variant="ghost"
-              size="icon"
-              className="text-muted-foreground size-7 print:hidden"
-              aria-label={`Remove ${item.text.trim() || "line"}`}
-              onClick={() => onChange(items.filter((i) => i.id !== item.id))}
-            >
-              <XIcon />
-            </Button>
-          </li>
-        ))}
-        {Array.from({ length: blankLines }, (_, i) => (
-          <li key={`blank-${i}`} aria-hidden className="h-7 print:h-6" />
-        ))}
-      </ul>
-      <Button
-        variant="ghost"
-        size="sm"
-        className="text-muted-foreground mt-1 h-7 px-2 print:hidden"
-        onClick={() => onChange([...items, { id: rowId(), text: "" }])}
-      >
-        <PlusIcon />
-        {addLabel}
-      </Button>
-    </div>
+    <section aria-labelledby={id}>
+      <SectionTitle id={id} rule={rule}>
+        {title}
+      </SectionTitle>
+      <div>
+        <ul aria-label={title} className="divide-border/70 divide-y">
+          {items.map((item) => (
+            <li key={item.id} className="flex items-center gap-1 py-0.5">
+              <div className="min-w-0 flex-1">
+                <SheetField
+                  label={title}
+                  value={item.text}
+                  placeholder={placeholder}
+                  printClassName="px-1.5 py-1"
+                  onChange={(text) =>
+                    onChange(items.map((i) => (i.id === item.id ? { ...i, text } : i)))
+                  }
+                />
+              </div>
+              <IconButton
+                className="text-muted-foreground size-7 print:hidden"
+                aria-label={`Remove ${item.text.trim() || "line"}`}
+                onClick={() => onChange(items.filter((i) => i.id !== item.id))}
+              >
+                <XIcon />
+              </IconButton>
+            </li>
+          ))}
+          {Array.from({ length: blankLines }, (_, i) => (
+            <li key={`blank-${i}`} aria-hidden className="h-7 print:h-6" />
+          ))}
+        </ul>
+        <Button
+          variant="ghost"
+          size="sm"
+          className="text-muted-foreground mt-1 h-7 px-2 print:hidden"
+          onClick={() => onChange([...items, { id: rowId(), text: "" }])}
+        >
+          <PlusIcon />
+          {addLabel}
+        </Button>
+      </div>
+    </section>
   );
 }
