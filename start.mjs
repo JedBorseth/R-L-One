@@ -2,7 +2,8 @@
 // code before the trim and by yours, turn about: script and main-thread time, and when it is drawn. "first" is with nothing
 // cached (the first time after a deploy), "again" is a page opened before, as a new tab or a refresh. Then, for each page,
 // which files the script time of a first opening goes to. --functions format,index: of those files, by function, as a build
-// that keeps names tells them (NAMES=1 remote.sh start …), and nothing else is timed.
+// that keeps names tells them (NAMES=1 remote.sh start …), and nothing else is timed. --functions fits: how often each table
+// is fitted to its width while the page opens, and why.
 import { createRequire } from "node:module";
 const arg = (n, d) => { const i = process.argv.indexOf(`--${n}`); return i < 0 ? d : process.argv[i + 1]; };
 const { chromium } = createRequire(`${arg("checkout")}/apps/e2e/`)("@playwright/test");
@@ -33,6 +34,22 @@ const open = async (context, who, route, rate, profile) => {
 };
 const turns = function* (n) { for (let i = 0; i < n; i++) for (const who of i % 2 ? ["was", "yours"] : ["yours", "was"]) yield [i, who]; };
 const routes = arg("routes", "/").split(","), inFiles = arg("functions", "").split(",").filter(Boolean);
+if (inFiles[0] === "fits") {
+  for (const route of routes) for (const who of ["was", "yours"]) for (const how of ["first", "again"]) {
+    const c = await fresh(who);
+    await c.addInitScript(() => {
+      window.fits = []; const remove = Element.prototype.removeAttribute, set = Element.prototype.setAttribute; let effect = "";
+      const now = (box) => ({ at: Math.round(performance.now()), table: box.querySelector("table")?.getAttribute("aria-label") ?? box.querySelector("th")?.textContent, rows: box.querySelectorAll("tbody > tr").length, words: box.querySelector("tbody")?.textContent.length, heads: box.querySelectorAll("th").length, room: box.clientWidth, wide: box.scrollWidth, fonts: [...document.fonts].filter((f) => f.status === "loaded").length, name: box.dataset.fit });
+      Element.prototype.removeAttribute = function (k) { if (k === "data-fit-scrolls" && this.dataset?.fit) { const w = now(this), t = performance.now(); w.t = t; window.fits.push(w); queueMicrotask(() => { w.took = Math.round(performance.now() - t); }); } return remove.call(this, k); };
+    });
+    if (how === "again") { const r = await open(c, who, route, 1); void r; }
+    const page = await c.newPage(); await page.goto(sites[who] + route, { waitUntil: "commit" });
+    await page.waitForFunction(() => document.querySelector("h1") && !document.querySelector('[aria-busy="true"], [data-slot="skeleton"]'), null, { timeout: 60000, polling: 50 }).catch(() => {}); await page.waitForTimeout(3000);
+    console.log(`\n${route} ${who} ${how}:`); for (const f of await page.evaluate(() => window.fits)) console.log(`  ${String(f.at).padStart(6)} ms  ${f.name} ${String(f.table).slice(0, 30)}: ${f.rows} rows, ${f.words} letters, ${f.heads} headings, room ${f.room}, wide ${f.wide}, ${f.fonts} fonts${f.took ? `, till the next task ${f.took} ms` : ""}`);
+    await c.close();
+  }
+  await browser.close(); process.exit(0);
+}
 if (inFiles.length) {
   for (const route of routes) for (const file of inFiles) {
     const sums = { was: new Map(), yours: new Map() }, whole = { was: 0, yours: 0 }, n = runs;

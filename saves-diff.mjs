@@ -39,6 +39,9 @@ const read = (root) => {
     if (!ts.isCallExpression(n)) return;
     const where = `${p}:${sf.getLineAndCharacterOfPosition(n.getStart(sf)).line + 1}`;
     if (ts.isIdentifier(n.expression) && HOOKS.test(n.expression.text) && n.arguments.length >= 2) { const keys = n.arguments.find((a, i) => i > 0 && !ts.isArrowFunction(un(a)) && !ts.isStringLiteral(un(a)) && !ts.isObjectLiteralExpression(un(a))); for (const a of atomName(n.arguments[0]).split("|")) note(a, keysOf(keys), where); return; }
+    // queriesOf(...keys)("tag", payload, options), or through a const made by it
+    const made = un(ts.isIdentifier(n.expression) ? local(n, n.expression.text) : n.expression);
+    if (made && ts.isCallExpression(made) && made.expression.getText() === "queriesOf" && n.arguments.length && !n.arguments.some((a) => ts.isObjectLiteralExpression(a) && a.properties.some((x) => x.name?.getText(sf) === "reactivityKeys"))) { note(atomName(n.arguments[0]), made.arguments.flatMap((e) => ts.isSpreadElement(e) ? keysOf(e.expression, 1) : keyText(e, 0)), where); return; }
     const arg = n.arguments.find((a) => ts.isObjectLiteralExpression(a) && a.properties.some((x) => x.name?.getText(sf) === "payload" || x.name?.getText(sf) === "reactivityKeys"));
     if (!arg) return;
     const prop = arg.properties.find((x) => x.name?.getText(sf) === "reactivityKeys");

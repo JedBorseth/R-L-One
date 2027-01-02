@@ -40,9 +40,12 @@ const pixels = (f) => {
   return n;
 };
 const missing = [...A].filter((f) => !B.has(f)), added = [...B].filter((f) => !A.has(f));
+/** Renamed classes that say the same: a table cell's padding (styles.css, `.cell`). */
+const SAME = new Set(["px-(--row-px)", "first:pl-(--row-px-edge)", "last:pr-(--row-px-edge)", "cell", "condensed"]);
+const plain = (html) => html.replace(/class="([^"]*)"/g, (_, c) => `class="${c.split(/\s+/).filter((w) => !SAME.has(w)).join(" ")}"`); // renamed classes
 const dom = new Map(), look = [];
 for (const f of [...A].filter((x) => B.has(x))) {
-  const x = readFileSync(`${a}/${f}`, "utf8"), y = readFileSync(`${b}/${f}`, "utf8");
+  const [x, y] = [a, b].map((d) => plain(readFileSync(`${d}/${f}`, "utf8")));
   const px = pixels(f.replace(/html$/, "png"));
   if (px < 0 || px > 20) look.push([f.replace(/\.html$/, ""), px]);
   if (x !== y) { const d = lineDiff(x.split("\n"), y.split("\n")).map((l) => l.replace(/^([-+]) +/, "$1 ").slice(0, width)); const key = d.slice(0, 60).join("\n"); (dom.get(key) ?? dom.set(key, []).get(key)).push([f.replace(/\.html$/, ""), px]); }

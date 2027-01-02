@@ -10,14 +10,29 @@ for (const [name, g] of Object.entries(domain)) if (/Rpcs$/.test(name) && name !
 /** The groups a file's own calls are in, for the lists of the files that import it. */
 const callsIn = new Map();
 const resolve = (from, to) => { const base = to.startsWith("@/") ? `apps/web/src/${to.slice(2)}` : to.startsWith(".") ? new URL(to, `file:///${from}`).pathname.slice(1) : null; return base && [`${base}.ts`, `${base}.tsx`].find((p) => callsIn.has(p)); };
-for (const path of filesUnder(["apps/web/src/rpc"])) callsIn.set(path, new Set([...new File(path).text.matchAll(/\b(?:RlOneClient|rpc)\s*\.\s*(?:query|mutation|lookup)\(\s*"(\w+)"/g)].map((m) => groupOf.get(m[1])).filter(Boolean)));
+/** Whether `c` is a call to the server: `RlOneClient.query("x", …)`, `queriesOf(key)("x")`, or `query("x")` after `const query = queriesOf(key)`. */
+const CLIENT = /^(RlOneClient|rpc)\s*\.\s*(query|mutation|lookup)$/, OF = /^((RlOneClient|rpc)\s*\.\s*)?queriesOf\(/;
+const callers = (f) => { const names = new Set(); f.walk((n) => { if (ts.isVariableDeclaration(n) && ts.isIdentifier(n.name) && n.initializer && ts.isCallExpression(n.initializer) && OF.test(f.t(n.initializer)) && !ts.isCallExpression(n.initializer.expression)) names.add(n.name.text); }); return (c) => { const on = f.t(c.expression); return CLIENT.test(on) || (ts.isCallExpression(c.expression) && OF.test(on)) || (ts.isIdentifier(c.expression) && names.has(on)); }; };
+for (const path of filesUnder(["apps/web/src/rpc"])) {
+  const f = new File(path), calls = callers(f), groups = new Set();
+  f.walk((n) => { const c = n.parent; if (ts.isStringLiteral(n) && groupOf.has(n.text) && ts.isCallExpression(c) && c.arguments[0] === n && calls(c)) groups.add(groupOf.get(n.text)); });
+  callsIn.set(path, groups);
+}
 const count = {}; const did = (k, n = 1) => { count[k] = (count[k] ?? 0) + n; };
 const changed = [];
+for (const path of filesUnder(["apps/web/src"])) {
+  const g = new File(path), from = g.sf.statements.find((s) => ts.isImportDeclaration(s) && s.moduleSpecifier.text === "@/rpc-client" && s.importClause?.namedBindings && ts.isNamedImports(s.importClause.namedBindings));
+  const names = from?.importClause.namedBindings.elements.map((e) => g.t(e)) ?? [], moved = names.filter((x) => /^(codesQuery|editedCodesQuery)$/.test(x));
+  if (!moved.length) continue;
+  const kept = names.filter((x) => !moved.includes(x));
+  g.replace(from, `${kept.length ? `import { ${kept.join(", ")} } from "@/rpc-client";\n` : ""}import { ${moved.join(", ")} } from "@/rpc/codes";`); g.apply(); if (g.save()) { changed.push(path); did("codes"); }
+}
 for (const path of filesUnder(["apps/web/src"])) {
   // The client itself, and what runs on the worker, which has the whole contract.
   if (/\/(rpc-client|lib\/paged-list)\.ts$|apps\/web\/src\/server\//.test(path)) continue;
   const f = new File(path);
-  if (!/RlOneClient|callsOf|addCalls|"page[A-Z]/.test(f.text)) continue;
+  if (!/RlOneClient|callsOf|addCalls|queriesOf|odesQuery|"page[A-Z]/.test(f.text)) continue;
+  const calls = callers(f);
   // A file done before keeps its `rpc`.
   const old = f.sf.statements.find((s) => /^(const rpc = callsOf|callsOf|addCalls)\(/.test(f.t(s)));
   const brought = new Set(f.sf.statements.filter((s) => ts.isImportDeclaration(s) && !s.importClause?.isTypeOnly && !(s.importClause?.namedBindings?.elements ?? []).every((e) => e.isTypeOnly)).flatMap((s) => [...(callsIn.get(resolve(path, s.moduleSpecifier.text)) ?? [])]));
@@ -26,9 +41,10 @@ for (const path of filesUnder(["apps/web/src"])) {
     if (ts.isImportDeclaration(n)) return false;
     // `RlOneClient.query("x", …)`, and the name of a list that `lib/paged-list.ts` asks for.
     if (ts.isIdentifier(n) && n.text === "RlOneClient") { f.replace(n, "rpc"); direct = true; did("calls"); }
+    if (ts.isIdentifier(n) && n.text === "queriesOf" && !ts.isPropertyAccessExpression(n.parent)) { f.replace(n, "rpc.queriesOf"); direct = true; did("calls by key"); }
     if (ts.isStringLiteral(n) && groupOf.has(n.text)) {
       const c = n.parent, on = ts.isCallExpression(c) && c.arguments[0] === n ? f.t(c.expression) : "";
-      if (/^(RlOneClient|rpc)\s*\.\s*(query|mutation|lookup)$/.test(on) || (/^page[A-Z]/.test(n.text) && !/^canCall$|\.canCall$/.test(on) && !ts.isTypeNode(c))) groups.add(groupOf.get(n.text));
+      if ((ts.isCallExpression(c) && c.arguments[0] === n && calls(c)) || (/^page[A-Z]/.test(n.text) && !/^canCall$|\.canCall$/.test(on) && !ts.isTypeNode(c))) groups.add(groupOf.get(n.text));
     }
   });
   // A list's group that an `rpc/` file it imports names already.
@@ -49,7 +65,7 @@ for (const path of filesUnder(["apps/web/src"])) {
   f.apply();
   const made = direct ? "callsOf" : "addCalls";
   const client = f.sf.statements.find((s) => ts.isImportDeclaration(s) && s.moduleSpecifier.text === "@/rpc-client");
-  if (client) { const have = client.importClause.namedBindings.elements.map((e) => f.t(e)).filter((x) => !["RlOneClient", "callsOf", "addCalls"].includes(x)); f.replace(client, `import { ${[...have, made].join(", ")} } from "@/rpc-client";`); }
+  if (client) { const have = client.importClause.namedBindings.elements.map((e) => f.t(e)).filter((x) => !["RlOneClient", "queriesOf", "callsOf", "addCalls"].includes(x)); f.replace(client, `import { ${[...have, made].join(", ")} } from "@/rpc-client";`); }
   else f.cut(f.sf.statements[0].getStart(f.sf), f.sf.statements[0].getStart(f.sf), `import { ${made} } from "@/rpc-client";\n`);
   f.apply();
   if (f.save()) { changed.push(path); did("files"); if (names.length > 1) did("files of several groups"); if (!direct) did("lists"); }
