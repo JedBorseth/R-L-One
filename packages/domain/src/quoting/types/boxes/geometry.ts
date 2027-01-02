@@ -598,6 +598,7 @@ export interface SheetLayout {
   /** The stock sheet, or the no-trim custom size. */
   readonly sheetW: number;
   readonly sheetL: number;
+  readonly custom: { readonly sheetW: number; readonly sheetL: number };
   readonly trimPct: number;
   readonly die?: DieSheetLayout;
 }
@@ -626,7 +627,8 @@ export const padLayout = (
 
   const asked = dieLayoutOf(inp, R);
   if (asked) {
-    const sheet = mode === "custom" ? { sheetW: asked.sheetW, sheetL: asked.sheetL } : stock;
+    const custom = { sheetW: asked.sheetW, sheetL: asked.sheetL };
+    const sheet = mode === "custom" ? custom : stock;
     const sized = asked.finishedW > 0 && asked.finishedL > 0 && sheet.sheetW * sheet.sheetL > 0;
     return {
       up: sized ? asked.out : 0,
@@ -634,12 +636,13 @@ export const padLayout = (
       rows: asked.along,
       turned: asked.turned,
       ...sheet,
+      custom,
       trimPct: sized ? trimPct(asked.out, sheet) : 0,
       die: mode === "custom" ? asked : dieOnSheet(asked, stock.sheetW, stock.sheetL),
     };
   }
 
-  const none = { up: 0, cols: 0, rows: 0, turned: false, ...stock, trimPct: 0 };
+  const none = { up: 0, cols: 0, rows: 0, turned: false, ...stock, custom: stock, trimPct: 0 };
   if (!(w > 0 && l > 0 && stock.sheetW > 0 && stock.sheetL > 0)) return none;
   const gutter = dieCut ? num(R.dcGutter) : 0;
   const margin = dieCut ? num(R.dcMargin) : 0;
@@ -655,14 +658,15 @@ export const padLayout = (
   const best = turned.up > straight.up ? turned : straight;
   const { up, cols, rows } = best;
   const span = (n: number, p: number) => round3(n > 0 ? n * p + (n - 1) * gutter + 2 * margin : 0);
-  const sheet =
-    mode === "custom" ? { sheetW: span(cols, best.across), sheetL: span(rows, best.along) } : stock;
+  const custom = { sheetW: span(cols, best.across), sheetL: span(rows, best.along) };
+  const sheet = mode === "custom" ? custom : stock;
   return {
     up,
     cols,
     rows,
     turned: best.turned,
     ...sheet,
+    custom,
     trimPct: up > 0 && sheet.sheetW * sheet.sheetL > 0 ? trimPct(up, sheet) : 0,
   };
 };
