@@ -1,7 +1,6 @@
 import {
   BelowMinimumOrderValue,
   CurrentUser,
-  Forbidden,
   type NewOrderLineInput,
   OrderEntryRpcs,
   OrderLineItemChanged,
@@ -21,8 +20,10 @@ import { PurchasingRepo } from "../purchasing/PurchasingRepo.ts";
 import { BoughtInPurchasing } from "../queues/BoughtInPurchasing.ts";
 import { QueueRepo } from "../queues/QueueRepo.ts";
 import { askAboutOrder } from "../shared/AskFirst.ts";
+import { shownBy } from "../shared/Contacts.ts";
 import { forViewer } from "../shared/followFilters.ts";
 import { offsetPage } from "../shared/Paging.ts";
+import { needs } from "../shared/refusals.ts";
 import { StockRepo } from "../stock/StockRepo.ts";
 import { AcknowledgementRepo } from "./AcknowledgementRepo.ts";
 import { CallOffRepo } from "./CallOffRepo.ts";
@@ -44,7 +45,6 @@ import {
 } from "./redact.ts";
 import { SalesOrderRepo } from "./SalesOrderRepo.ts";
 
-/** Sales order services; require a `SqlClient` and the shared services. */
 export const SalesOrderLive = SalesOrderRepo.layer.pipe(
   Layer.provideMerge(OrderLineAmendments.layer),
   Layer.provideMerge(OrderPriceCuts.layer),
@@ -53,44 +53,41 @@ export const SalesOrderLive = SalesOrderRepo.layer.pipe(
   Layer.provide(JobFactory.layer),
 );
 
-/**
- * A below-minimum refusal without its values for staff without `prices.view`: they learn
- * the line is too small without the minimum or the line's worth.
- */
-const hideMinimum = <E>(user: StaffUser, error: E): E =>
-  error instanceof OrderLineRefused &&
-  error.reason === "BelowMinimumOrderValue" &&
-  !user.can("prices.view")
-    ? (new OrderLineRefused({
-        line: error.line,
-        reason: error.reason,
-        message: "the line is below its minimum order value",
+/** Staff without `prices.view` learn the line is too small, not the minimum or its worth. */
+const hideMinimum = <E>(user: StaffUser, error: E): E => {
+  if (user.can("prices.view")) return error;
+  if (error instanceof OrderLineRefused && error.reason === "BelowMinimumOrderValue") {
+    return new OrderLineRefused({
+      line: error.line,
+      reason: error.reason,
+      message: "the line is below its minimum order value",
+    }) as E;
+  }
+  return error instanceof BelowMinimumOrderValue
+    ? (new BelowMinimumOrderValue({
+        breakQuantity: error.breakQuantity,
+        minOrderValue: 0,
+        lineValue: 0,
+        message: `the line is below the minimum order value of the ${error.breakQuantity} break`,
       }) as E)
-    : error instanceof BelowMinimumOrderValue && !user.can("prices.view")
-      ? (new BelowMinimumOrderValue({
-          breakQuantity: error.breakQuantity,
-          minOrderValue: 0,
-          lineValue: 0,
-          message: `the line is below the minimum order value of the ${error.breakQuantity} break`,
-        }) as E)
-      : error;
+    : error;
+};
 
-/** Runs `effect` and blanks what the caller may not see with `redact`. */
 const visible =
   <A>(redact: (user: StaffUser, a: A) => A) =>
   <E, R>(effect: Effect.Effect<A, E, R>) =>
-    Effect.gen(function* () {
-      const user = yield* CurrentUser;
-      const result = yield* effect.pipe(Effect.mapError((e) => hideMinimum(user, e)));
-      return redact(user, result);
-    });
+    CurrentUser.use((user) =>
+      effect.pipe(
+        Effect.mapError((e) => hideMinimum(user, e)),
+        shownBy(redact),
+      ),
+    );
 
 const each =
   <A>(redact: (user: StaffUser, a: A) => A) =>
   (user: StaffUser, rows: ReadonlyArray<A>): ReadonlyArray<A> =>
     rows.map((row) => redact(user, row));
 
-/** `each` over the rows of one page of a paged list. */
 const eachRow =
   <A>(redact: (user: StaffUser, a: A) => A) =>
   <P extends { readonly rows: ReadonlyArray<A> }>(user: StaffUser, page: P): P => ({
@@ -114,15 +111,13 @@ export const SalesOrderHandlers = SalesOrderRpcs.toLayer(
         Effect.map(([line]) => line?.orderNo ?? null),
       );
     /**
-     * Whoever enters orders prices their lines, on amending as at entry (docs/departures.md,
-     * "One rule for pricing an order line"); a line whose new item's price awaits approval takes
+     * Whoever enters orders prices their lines. While a new item's price awaits approval, only
      * someone who could approve it.
      */
     const mayPrice = Effect.fn("SalesOrderHandlers.mayPrice")(function* (lineId: number) {
       const user = yield* CurrentUser;
-      if (user.can("prices.edit")) return;
-      if (yield* amendments.priceAwaitsApproval(lineId)) {
-        return yield* new Forbidden({ permission: "prices.edit" });
+      if (!user.can("prices.edit") && (yield* amendments.priceAwaitsApproval(lineId))) {
+        yield* needs("prices.edit");
       }
     });
     return {
@@ -153,10 +148,7 @@ export const SalesOrderHandlers = SalesOrderRpcs.toLayer(
       /** A price per pallet comes from Setup, not order entry: changing it needs `prices.edit`. */
       updateOrderLine: (input) =>
         Effect.gen(function* () {
-          const user = yield* CurrentUser;
-          if (input.palletPrice !== undefined && !user.can("prices.edit")) {
-            return yield* new Forbidden({ permission: "prices.edit" });
-          }
+          if (input.palletPrice !== undefined) yield* needs("prices.edit");
           if (input.price !== undefined) yield* mayPrice(input.lineId);
           return yield* ask(yield* orderOf(input.lineId), orders.updateLine(input), (line) => [
             line.orderNo,
@@ -172,19 +164,13 @@ export const SalesOrderHandlers = SalesOrderRpcs.toLayer(
             amendments.amend(input),
             (amended) => [amended],
           );
-          return yield* Effect.orDie(orders.get(orderNo));
+          return yield* orders.saved(orderNo);
         }).pipe(visible(redactOrder)),
       recordCustomerTold: ({ changeId }) => amendments.customerTold(changeId),
       setLateOrderStep: (input) => amendments.setLateStep(input),
-      cancelOrderLine: ({ lineId, boardPo, boughtInPo, madeStock, repriceOtherLines }) =>
-        orders
-          .cancelLine(lineId, boardPo, boughtInPo, madeStock, repriceOtherLines)
-          .pipe(visible(redactOrderLine)),
+      cancelOrderLine: (input) => orders.cancelLine(input).pipe(visible(redactOrderLine)),
       closeOrderLineShort: (input) =>
-        amendments.closeShort(input).pipe(
-          Effect.flatMap((orderNo) => Effect.orDie(orders.get(orderNo))),
-          visible(redactOrder),
-        ),
+        amendments.closeShort(input).pipe(Effect.flatMap(orders.saved), visible(redactOrder)),
       cancelSalesOrder: (input) => orders.cancelOrder(input).pipe(visible(redactOrder)),
       changeOrderCustomer: (input) => orders.changeCustomer(input).pipe(visible(redactOrder)),
       listOrdersWithPo: (input) => orders.withPo(input),
@@ -195,10 +181,7 @@ export const SalesOrderHandlers = SalesOrderRpcs.toLayer(
         orders.setPriceHold(orderNo, reason).pipe(visible(redactOrder)),
       /** Using the new item's price takes `prices.edit`; without it the price is asked for. */
       changeOrderLineItem: (input) =>
-        Effect.gen(function* () {
-          const user = yield* CurrentUser;
-          return yield* orders.changeItem(input, user.can("prices.edit"));
-        }).pipe(
+        CurrentUser.use((user) => orders.changeItem(input, user.can("prices.edit"))).pipe(
           visible(
             (user, changed) =>
               new OrderLineItemChanged({ ...changed, line: redactOrderLine(user, changed.line) }),
@@ -227,11 +210,6 @@ export const SalesOrderHandlers = SalesOrderRpcs.toLayer(
   }),
 ).pipe(Layer.provide(Layer.merge(SalesOrderLive, AcknowledgementRepo.layer)));
 
-/**
- * Order entry, with what it buys for the order (a job's board, a bought-in line's PO) and the
- * jobs it sends for a board decision; requires
- * what `SalesOrderLive` and `CallOffRepo` do.
- */
 export const OrderEntryLive = OrderEntry.layer.pipe(
   Layer.provide(
     Layer.mergeAll(BoardDecisions.layer, BoughtInPurchasing.layer).pipe(
@@ -243,26 +221,16 @@ export const OrderEntryLive = OrderEntry.layer.pipe(
   ),
 );
 
-/**
- * Rolling a price increase back, or setting a price per pallet, while entering a line needs
- * `prices.edit`, as later does; buying board or a bought-in line with the order needs `purchasing.edit`.
- */
+/** The same permissions doing these later takes. */
 const mayEnter = Effect.fn("OrderEntry.mayEnter")(function* (
   lines: ReadonlyArray<NewOrderLineInput>,
 ) {
-  const user = yield* CurrentUser;
-  if (
-    lines.some((l) => l.rollBackReason !== undefined || l.palletPrice !== undefined) &&
-    !user.can("prices.edit")
-  ) {
-    return yield* new Forbidden({ permission: "prices.edit" });
+  if (lines.some((l) => l.rollBackReason !== undefined || l.palletPrice !== undefined)) {
+    yield* needs("prices.edit");
   }
-  if (lines.some((l) => l.orderBoard || l.buy !== undefined) && !user.can("purchasing.edit")) {
-    return yield* new Forbidden({ permission: "purchasing.edit" });
-  }
+  if (lines.some((l) => l.orderBoard || l.buy !== undefined)) yield* needs("purchasing.edit");
 });
 
-/** Entering a whole order; requires what `SalesOrderLive` does. */
 export const OrderEntryHandlers = OrderEntryRpcs.toLayer(
   Effect.gen(function* () {
     const entry = yield* OrderEntry;
