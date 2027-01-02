@@ -1,5 +1,6 @@
-import type { SalesOrderLine } from "@rl-one/domain";
+import type { KitComponentChange, SalesOrder, SalesOrderLine } from "@rl-one/domain";
 import type { PriceUnits } from "@/hooks/use-price-units";
+import { formatDate, formatInteger } from "@/lib/format";
 import { isClosedShort, shippedOf, wholePercent } from "./order-status";
 
 /**
@@ -69,3 +70,33 @@ export const shippedText = (live: ReadonlyArray<SalesOrderLine>, shippedPct: num
   const closed = short.map((l) => `line ${l.lineNo} closed short at ${shippedOf(l)}`);
   return [`${wholePercent(shippedPct * 100)}% shipped`, ...closed].join(", ");
 };
+
+/**
+ * The lines a despatch can still bill, with the order's charges and their pallets: open, and not
+ * made without invoicing.
+ */
+export const billableLines = (order: SalesOrder) =>
+  order.lines.filter((l) => l.status === "open" && l.orderType !== "works_only");
+
+/** One thing an amendment does, or did, to a kit's component. */
+export function kitChangeText(c: KitComponentChange): string {
+  const qty = `${formatInteger(c.quantityFrom)} → ${formatInteger(c.quantityTo)}`;
+  switch (c.kind) {
+    case "job": {
+      if (c.quantityTo === 0) return `${c.partNo}: job ${c.worksOrderNo} cancelled`;
+      const changes = [
+        c.quantityFrom !== c.quantityTo ? `qty ${qty}` : null,
+        c.dueFrom !== null && c.dueTo !== null
+          ? `due ${formatDate(c.dueFrom)} → ${formatDate(c.dueTo)}`
+          : null,
+      ].filter((text) => text !== null);
+      return `${c.partNo}: job ${c.worksOrderNo} ${changes.join(", ")}`;
+    }
+    case "new_job":
+      return `${c.partNo}: new job${c.worksOrderNo === null ? "" : ` ${c.worksOrderNo}`} for ${formatInteger(c.quantityTo)}`;
+    case "stock":
+      return `${c.partNo}: held from stock ${qty}`;
+    case "to_order":
+      return `${c.partNo}: to order ${qty}`;
+  }
+}

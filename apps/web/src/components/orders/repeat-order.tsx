@@ -1,16 +1,24 @@
-import type { SalesOrder } from "@rl-one/domain";
+import type { SalesOrder, SalesOrderLine } from "@rl-one/domain";
 import { Link, useNavigate } from "@tanstack/react-router";
 import { RepeatIcon } from "lucide-react";
 import { useId, useState } from "react";
 import { Code } from "@/components/app/page";
 import { DialogButtons, DialogHead } from "@/components/dialog-parts";
-import { linesToRepeat } from "@/components/orders/entry/repeat-lines";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Dialog, DialogContent } from "@/components/ui/dialog";
 import { Label } from "@/components/ui/label";
 import { useAccess } from "@/lib/access";
 import { formatInteger } from "@/lib/format";
+
+/** The lines to repeat: those picked (`"1,3"`), else every line not cancelled. */
+export const linesToRepeat = (
+  order: Pick<SalesOrder, "lines">,
+  picked: string | undefined,
+): ReadonlyArray<SalesOrderLine> => {
+  const nos = new Set((picked ?? "").split(",").map(Number).filter(Boolean));
+  return order.lines.filter((l) => (nos.size > 0 ? nos.has(l.lineNo) : l.status !== "cancelled"));
+};
 
 /**
  * "Repeat order": a new order with this one's lines, at today's prices. One line goes straight

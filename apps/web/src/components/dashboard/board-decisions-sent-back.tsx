@@ -14,10 +14,14 @@ import {
 import { createDataTableColumns } from "@/components/data-table/features";
 import { CustomerLink, JobLink } from "@/components/links";
 import { OneLine } from "@/components/one-line";
-import { AnswerBoardDecisionDialog } from "@/components/purchasing/board-decisions";
 import { Button } from "@/components/ui/button";
 import { date, dateTime } from "@/lib/format";
+import { openedLater } from "@/lib/preloadable";
 import { boardDecisionsAtom } from "@/rpc/board-decisions";
+
+const AnswerBoardDecisionDialog = openedLater(() =>
+  import("@/components/purchasing/board-decisions").then((m) => m.AnswerBoardDecisionDialog),
+);
 
 /**
  * "Board decisions sent back" (Trello card 113): the jobs the decider sent back to the office

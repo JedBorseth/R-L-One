@@ -11,17 +11,22 @@ import { Code, Panel } from "@/components/app/page";
 import { type Column, DataTable } from "@/components/data-table";
 import { JobLink, OrderLink, SpecLink } from "@/components/links";
 import { fillColumn, OneLine } from "@/components/one-line";
-import { type ChangeableLine, ChangeItemDialog } from "@/components/orders/change-item-dialog";
+import type { ChangeableLine } from "@/components/orders/change-item-dialog";
 import { Button } from "@/components/ui/button";
 import { usePriceUnits } from "@/hooks/use-price-units";
 import { useAccess } from "@/lib/access";
 import { describeExit } from "@/lib/errors";
 import { formatDate, formatInteger } from "@/lib/format";
 import { palletPriceText } from "@/lib/pallet-charge";
+import { openedLater } from "@/lib/preloadable";
 import { decideOrderLinePriceChangeAtom, outdatedOrderLinesQuery } from "@/rpc/item-versions";
 import { changeOrderLineItemAtom, salesOrdersKey } from "@/rpc/orders";
 import { productionKey } from "@/rpc/production";
 import { specsKey } from "@/rpc/specs";
+
+const ChangeItemDialog = openedLater(() =>
+  import("@/components/orders/change-item-dialog").then((m) => m.ChangeItemDialog),
+);
 
 /**
  * Open lines on an older version of their item (Trello card 60): when a

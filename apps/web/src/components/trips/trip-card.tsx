@@ -2,7 +2,6 @@ import { useAtomSet } from "@effect/atom-react";
 import {
   deliveryTimeText,
   type GeoPoint,
-  type MapStop,
   minutesText,
   routeLinks,
   type Trip,
@@ -71,11 +70,6 @@ import {
   setTripStopsMutation,
   tripsKey,
 } from "@/rpc/trips";
-
-/** Where Google Maps should go for a stop: its pin, else its address. */
-export const mapStop = (stop: TripStop): MapStop | null =>
-  stop.location ??
-  ([...stop.deliverTo.lines, ...formatPlace(stop.deliverTo)].join(", ").trim() || null);
 
 /** The town a stop is in, for a one-line summary. */
 export const stopPlace = (stop: TripStop) => formatPlace(stop.deliverTo)[0] ?? "";

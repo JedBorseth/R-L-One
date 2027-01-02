@@ -7,6 +7,7 @@ import { toast } from "sonner";
 import { DialogButtons, DialogHead, submits } from "@/components/dialog-parts";
 import { palletsOfLines, RateCardFreight } from "@/components/freight/rate-card-freight";
 import { ChargeTypeSelect } from "@/components/orders/charge-type-select";
+import { billableLines } from "@/components/orders/order-figures";
 import { PriceInput } from "@/components/price-input";
 import { Refusal } from "@/components/refusal";
 import { mutationErrorMessage } from "@/components/stock/rpc-errors";
@@ -26,13 +27,6 @@ interface ChargeRow {
   value: string;
   recurring: boolean;
 }
-
-/**
- * Whether a despatch can still bill the order's charges: they go on despatch invoices, so the
- * order needs a line still open that is not make-only.
- */
-export const chargesBillable = (order: SalesOrder) =>
-  order.lines.some((l) => l.status === "open" && l.orderType !== "works_only");
 
 /**
  * Correct or add an order's extra charges (plates, dies, pallets, freight) without adding a
@@ -76,7 +70,7 @@ function ChargesForm({
   // What the form starts from: the save is refused if these change meanwhile (a despatch
   // invoices one), so a charge is never billed twice.
   const [basedOn] = useState(() => order.charges.filter((c) => !c.invoiced).map((c) => c.id));
-  const billable = chargesBillable(order);
+  const billable = billableLines(order).length > 0;
   const [rows, setRows] = useState<Array<ChargeRow>>(() =>
     order.charges
       .filter((c) => !c.invoiced)

@@ -1,14 +1,21 @@
 import { type ComponentType, type ReactNode, useEffect, useRef, useState } from "react";
 import { handleMissingChunk, isMissingChunk } from "./missing-chunk";
 
-/** Whether a dialog's props ask for it (`open`, or a `mode` that is null while closed). */
-const askedFor = (props: object): boolean =>
-  "open" in props ? Boolean(props.open) : "mode" in props ? props.mode !== null : true;
+interface DialogProps {
+  readonly open?: unknown;
+  readonly mode?: unknown;
+  readonly target?: unknown;
+  readonly onOpenChange?: (open: false) => void;
+  readonly onClose?: () => void;
+}
 
-const close = (props: object) => {
-  if ("onOpenChange" in props && typeof props.onOpenChange === "function") {
-    props.onOpenChange(false);
-  }
+/** Whether a dialog's props ask for it: `open`, or a `mode` or `target` that is null while closed. */
+const askedFor = (props: DialogProps): boolean =>
+  "open" in props ? Boolean(props.open) : props.mode !== null && props.target !== null;
+
+const close = (props: DialogProps) => {
+  props.onOpenChange?.(false);
+  props.onClose?.();
 };
 
 /**
@@ -79,4 +86,25 @@ export function preloadable<P extends object>(
   }
 
   return Object.assign(Preloadable, { preload });
+}
+
+/** Runs `task` once the browser has nothing better to do, and gives what calls it off. */
+export function whenIdle(task: () => void): () => void {
+  if (typeof window.requestIdleCallback === "function") {
+    const id = window.requestIdleCallback(task, { timeout: 5000 });
+    return () => window.cancelIdleCallback(id);
+  }
+  const id = window.setTimeout(task, 2000);
+  return () => window.clearTimeout(id);
+}
+
+/**
+ * A `preloadable` for what a page opens only when asked, such as a dialog with much behind it: the
+ * page draws without waiting for it, and it is fetched as soon as the browser is idle.
+ */
+export function openedLater<P extends object>(load: () => Promise<ComponentType<P>>) {
+  const component = preloadable(load);
+  // Opening it tries again, and shows the error if it fails then.
+  if (typeof window !== "undefined") whenIdle(() => void component.preload().catch(() => {}));
+  return component;
 }

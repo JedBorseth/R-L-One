@@ -1,12 +1,10 @@
 import { useAtomSet, useAtomValue } from "@effect/atom-react";
 import {
-  type MapStop,
   type PurchaseOrderBookLine,
   type SupplierAddress,
   TRIP_PICKUP_KIND_LABELS,
   type Trip,
   type TripPickup,
-  type TripPickupKind,
   tripLabel,
 } from "@rl-one/domain";
 import * as Exit from "effect/Exit";
@@ -41,6 +39,7 @@ import { purchasingKey } from "@/rpc/purchasing";
 import { supplierAddressesAtom } from "@/rpc/suppliers";
 import { removeTripPickupMutation, saveTripPickupMutation, tripsKey } from "@/rpc/trips";
 import { RlOneClient } from "@/rpc-client";
+import { PickupBadge } from "./pickup-badge";
 import { pickupItemText, pickupQtyText, type TripRow, weightText } from "./trip-rows";
 
 export { type TripRow, tripRows } from "./trip-rows";
@@ -49,21 +48,6 @@ export { type TripRow, tripRows } from "./trip-rows";
  * Collection stops on a delivery trip (docs/transport.md, "Collection stops"): a call at a
  * supplier among the drops to pick up purchase order lines on the way.
  */
-
-/** Where Google Maps should go for a collection stop: its pin, else its address. */
-export const mapPickup = (pickup: TripPickup): MapStop | null =>
-  pickup.location ??
-  ([...pickup.collectFrom.lines, ...formatPlace(pickup.collectFrom)].join(", ").trim() || null);
-
-/** "Collection stop" (or a quick stop's "Pick up" / "Drop off") as a badge, so it never reads as a delivery. */
-export function PickupBadge({ kind = "collect" }: { readonly kind?: TripPickupKind }) {
-  return (
-    <Badge variant="outline" className="border-primary text-primary gap-1">
-      <PackageOpenIcon className="size-3" />
-      {kind === "collect" ? "Collection stop" : TRIP_PICKUP_KIND_LABELS[kind]}
-    </Badge>
-  );
-}
 
 /** What the stop is called: its supplier, or a quick stop's description. */
 export const pickupName = (pickup: TripPickup) =>
