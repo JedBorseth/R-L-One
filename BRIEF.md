@@ -126,7 +126,9 @@ are free and don't slow anybody down; only quick ones run here. `H` below is `~/
 1. As you go, after each file or few: `bash H/tc.sh web` (or `server`, `domain`): the package's typecheck,
    seconds after the first run. And `pnpm exec biome check --write <files>`. Then commit: small commits on
    your branch, so nothing is lost if you are cut off. Changed something another package imports? Typecheck
-   that one too.
+   that one too. When `tc.sh` says it waits for a turn, use **`bash H/remote.sh types`** in the background
+   instead: lint and every package's typecheck on GitHub, about two minutes, no turn to wait for and no
+   limit on how many.
 2. `node H/same-js.mjs <paths>` lists the files whose JavaScript changed: a file where you only cut
    comments and types must not be in it.
 3. While you work on something, one or two test files at a time may run here:

@@ -13,7 +13,7 @@ env:
 jobs:
   types:
     name: types
-    if: ${{ contains(github.event.head_commit.message, '[check]') }}
+    if: ${{ contains(github.event.head_commit.message, '[check]') || contains(github.event.head_commit.message, '[types]') }}
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     steps:

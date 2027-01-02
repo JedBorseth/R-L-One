@@ -48,11 +48,11 @@ for (const f of [...A].filter((x) => B.has(x))) {
   if (x !== y) { const d = lineDiff(x.split("\n"), y.split("\n")).map((l) => l.replace(/^([-+]) +/, "$1 ").slice(0, width)); const key = d.slice(0, 60).join("\n"); (dom.get(key) ?? dom.set(key, []).get(key)).push([f.replace(/\.html$/, ""), px]); }
 }
 const rpc = [];
-/** A moment of this run says nothing. */
-const still = (s) => s.replace(/\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d(\.\d+)?Z/g, (t) => Math.abs(Date.now() - Date.parse(t)) < 7200e3 ? "now" : t);
+/** A moment of this run says nothing, and nor does an id a tab made up. */
+const still = (s) => s.replace(/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/g, "id").replace(/\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d(\.\d+)?Z/g, (t) => Math.abs(Date.now() - Date.parse(t)) < 7200e3 ? "now" : t);
 for (const f of files(a, ".rpc.json")) {
   if (!existsSync(`${b}/${f}`)) continue;
-  const x = JSON.parse(readFileSync(`${a}/${f}`, "utf8")), y = JSON.parse(readFileSync(`${b}/${f}`, "utf8"));
+  const [x, y] = [a, b].map((d) => Object.fromEntries(Object.entries(JSON.parse(readFileSync(`${d}/${f}`, "utf8"))).map(([k, v]) => [still(k), v])));
   for (const k of new Set([...Object.keys(x), ...Object.keys(y)])) {
     if (!(k in y)) rpc.push(`${f.replace(".rpc.json", "")}: no longer calls ${k.slice(0, width)}`);
     else if (!(k in x)) rpc.push(`${f.replace(".rpc.json", "")}: now also calls ${k.slice(0, width)}`);

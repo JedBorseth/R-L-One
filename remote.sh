@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
-# remote.sh check | look '<route regex>' | e2e  (any of them together): runs them on GitHub's machines, for what is
+# remote.sh types | check | look '<route regex>' | e2e  (any of them together): runs them on GitHub's machines, for what is
 # in your checkout now, committed or not, and prints only what failed or differs.
+#   remote.sh types                    lint and typecheck of every package only (2 minutes, no waiting for a turn)
 #   remote.sh check                    lint, typecheck of every package, every test, the demo data (about 8 minutes)
 #   remote.sh look '^/(orders|returns)'  the pages that match, drawn by your code and by the code before the trim
 #   remote.sh check look '^/orders'    both at once
@@ -10,9 +11,11 @@ set -uo pipefail
 harness="$(cd "$(dirname "$0")" && pwd -P)"; home="$(dirname "$harness")"
 cd "$(git rev-parse --show-toplevel)" || exit 1
 want=""; only="."; ALL="${ALL:-}"
-while [[ $# -gt 0 ]]; do case "$1" in check|e2e) want+="[$1]";; look|waves) [[ "$1$ALL" == look1 ]] && want+="[look-all]" || want+="[$1]"; shift; only="${1:?look needs a route regex}";; *) echo "what is '$1'?"; exit 2;; esac; shift; done
-[[ -n "$want" ]] || { sed -n 2,9p "$0"; exit 2; }
-name="$(git branch --show-current)"; name="${name#trim/}"; name="${NAME:-${name//\//-}}"; branch="look/$name"
+while [[ $# -gt 0 ]]; do case "$1" in types|check|e2e) want+="[$1]";; look|waves) [[ "$1$ALL" == look1 ]] && want+="[look-all]" || want+="[$1]"; shift; only="${1:?look needs a route regex}";; *) echo "what is '$1'?"; exit 2;; esac; shift; done
+[[ -n "$want" ]] || { sed -n 2,10p "$0"; exit 2; }
+name="$(git branch --show-current)"; name="${name#trim/}"; name="${NAME:-${name//\//-}}"; branch="look/$name"; every=15
+# Short, so it neither waits for the long ones nor stops one of the same branch.
+[[ "$want" == "[types]" ]] && { branch+="-types"; MAX_RUNS=99; every=5; }
 # The commit before the trim that your branch starts from: main as of the last merge of it.
 was="$(git merge-base HEAD origin/main)"
 tmp="$(mktemp -d)"; export GIT_INDEX_FILE="$tmp/index"
@@ -31,7 +34,7 @@ done
 git push -q --no-verify -f origin "$commit:refs/heads/$branch" 2>&1 | grep -v '^remote:' ; echo "remote: $want of $name pushed"
 id=""; for _ in $(seq 30); do id="$(gh run list --commit "$commit" --limit 1 --json databaseId --jq '.[0].databaseId' 2>/dev/null)"; [[ -n "$id" ]] && break; sleep 3; done
 [[ -n "$id" ]] || { echo "remote: GitHub started nothing for $commit"; exit 1; }
-until [[ "$(gh run view "$id" --json status --jq .status 2>/dev/null)" == completed ]]; do sleep 15; done
+until [[ "$(gh run view "$id" --json status --jq .status 2>/dev/null)" == completed ]]; do sleep "$every"; done
 bad=0
 while IFS=$'\t' read -r job title result; do
   [[ "$result" == skipped ]] && continue
