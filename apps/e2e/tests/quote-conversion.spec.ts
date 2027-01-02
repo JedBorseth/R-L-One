@@ -69,6 +69,40 @@ test("a quote converted again after a lost connection is one order", async ({ pa
   expect(orders).toHaveLength(1);
 });
 
+test("Tab from the quantity goes to the PO, past the quoted quantities, and keeps both", async ({
+  page,
+  rpc,
+}) => {
+  test.setTimeout(90_000);
+  const { grade, book } = await boardOnFile(rpc);
+  const customer = await newCustomer(rpc);
+  const quote = await slottedQuote(rpc, customer.code, book, grade);
+
+  await openQuote(page, quote);
+  await page.getByRole("button", { name: "Convert to order" }).click();
+  const dialog = page.getByRole("dialog", { name: `Convert quote ${quote.reference} to an order` });
+  const quantity = dialog.getByRole("textbox", { name: "Quantity", exact: true });
+  const po = dialog.getByRole("textbox", { name: "Customer PO / reference" });
+  await expect(quantity).toHaveValue("1000");
+
+  // By hand, without looking up: a stop on "1,000 @ …" lost the PO's letters, and its space pressed it.
+  await quantity.selectText();
+  await page.keyboard.type("2500", { delay: 120 });
+  await page.keyboard.press("Tab");
+  await page.keyboard.type("ZZ PO 88", { delay: 120 });
+  await expect(po).toHaveValue("ZZ PO 88");
+  await expect(quantity).toHaveValue("2500");
+
+  // The mouse still fills it in, and typing a quoted quantity shows it as picked.
+  await expect(dialog.getByRole("button", { name: /^2,500 @/ })).toHaveAttribute(
+    "aria-pressed",
+    "true",
+  );
+  await dialog.getByRole("button", { name: /^1,000 @/ }).click();
+  await expect(quantity).toHaveValue("1000");
+  await expect(po).toHaveValue("ZZ PO 88");
+});
+
 test("a converted slotted quote's job shows on Board to order, with its board, style and pallet on the item", async ({
   page,
   rpc,

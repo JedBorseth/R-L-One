@@ -89,7 +89,13 @@ test("adds a pallet size, counts it, uses it on a booking and orders more", asyn
   await expect(row.getByLabel(`Count of ${size}`)).toHaveValue("85");
   const takeOff = await open(page, "Take off", "Take pallets off");
   await choose(page, "Size", size);
-  await takeOff.getByLabel("Pallets").fill("3");
+  // Typed without the mouse: Tab goes past the ready-made reasons, so a space presses none of them.
+  await takeOff.getByLabel("Pallets").focus();
+  await page.keyboard.type("3", { delay: 120 });
+  await page.keyboard.press("Tab");
+  await page.keyboard.type("Left in the yard", { delay: 120 });
+  await expect(takeOff.getByLabel("Reason")).toHaveValue("Left in the yard");
+  await expect(takeOff.getByLabel("Pallets")).toHaveValue("3");
   await takeOff.getByRole("button", { name: "Broken" }).click();
   await closeWith(takeOff, "Take off");
   await expect(row.getByLabel(`Count of ${size}`)).toHaveValue("82");

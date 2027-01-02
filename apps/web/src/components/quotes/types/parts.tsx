@@ -1,6 +1,7 @@
 import { type CuttingDie, intText, type SheeterChip } from "@rl-one/domain/quoting";
 import type { ComponentProps, ReactNode, SVGProps } from "react";
 import { Button } from "@/components/ui/button";
+import { fillsBox } from "@/lib/fills-box";
 import { cn } from "@/lib/utils";
 import { NumberInput, Segmented } from "../fields.tsx";
 import { hasNoAmount, ToolingStateFields, withToolingState } from "../to-confirm.tsx";
@@ -101,7 +102,9 @@ export function RollStockButtons({
 }
 
 export function HintLink(props: ComponentProps<typeof Button>) {
-  return <Button variant="link" size="xs" className="h-auto p-0 text-[11px]" {...props} />;
+  return (
+    <Button variant="link" size="xs" className="h-auto p-0 text-[11px]" {...fillsBox} {...props} />
+  );
 }
 
 /** The quantity per pallet, and the way back to the worked-out one; 0 is none typed. */

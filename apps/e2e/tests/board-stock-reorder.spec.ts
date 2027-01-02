@@ -156,7 +156,12 @@ test("reviews a stock sheet line added to a board PO by hand", async ({ page, rp
   await page.getByRole("button", { name: "Add line" }).click();
   const dialog = page.getByRole("dialog", { name: "Add line" });
   await dialog.getByPlaceholder("Search size, part number or grade").fill(`${grade} 48 x 80.5`);
-  await dialog.getByRole("button", { name: `${grade} · 48 × 80.5 in` }).click();
+  // Enter takes the only match, and goes on to the sheets.
+  const match = dialog.getByRole("button", { name: `${grade} · 48 × 80.5 in` });
+  await expect(match).toBeVisible();
+  await page.keyboard.press("Enter");
+  await expect(match).toHaveAttribute("aria-pressed", "true");
+  await expect(dialog.getByLabel("Sheets", { exact: true })).toBeFocused();
   await dialog.getByLabel("Sheets", { exact: true }).fill("70");
   // The MSF follows the sheets, and typing MSF sets the sheets (rounded up).
   const msf = dialog.getByLabel("MSF", { exact: true });
