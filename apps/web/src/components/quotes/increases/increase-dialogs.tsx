@@ -5,6 +5,7 @@ import * as AsyncResult from "effect/reactivity/AsyncResult";
 import { useState } from "react";
 import { toast } from "sonner";
 import { useSavingDialog } from "@/components/confirm";
+import { DialogButtons, DialogHead } from "@/components/dialog-parts";
 import {
   CheckChip,
   ChipRow,
@@ -14,14 +15,7 @@ import {
   SelectInput,
 } from "@/components/quotes/fields";
 import { Button } from "@/components/ui/button";
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-} from "@/components/ui/dialog";
+import { Dialog, DialogContent } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { describeExit } from "@/lib/errors";
@@ -135,13 +129,10 @@ function SupplierIncreaseForm({
 
   return (
     <>
-      <DialogHeader>
-        <DialogTitle>{increase ? "Edit supplier increase" : "New supplier increase"}</DialogTitle>
-        <DialogDescription>
-          Raise a board supplier's price book by a percentage, or record an increase its list
-          already includes. Nothing changes until you apply it.
-        </DialogDescription>
-      </DialogHeader>
+      <DialogHead title={increase ? "Edit supplier increase" : "New supplier increase"}>
+        Raise a board supplier's price book by a percentage, or record an increase its list already
+        includes. Nothing changes until you apply it.
+      </DialogHead>
       <div className="space-y-4">
         <SelectInput
           label="Price book"
@@ -265,14 +256,14 @@ function SupplierIncreaseForm({
         </LabelledField>
         {error && <p className="text-critical-ink text-sm">{error}</p>}
       </div>
-      <DialogFooter>
-        <Button variant="ghost" onClick={onClose} disabled={busy}>
-          Cancel
-        </Button>
-        <Button onClick={submit} disabled={!valid || busy}>
-          {busy ? "Saving…" : increase ? "Save" : "Create draft"}
-        </Button>
-      </DialogFooter>
+      <DialogButtons
+        quiet
+        onCancel={onClose}
+        locked={busy}
+        save={busy ? "Saving…" : increase ? "Save" : "Create draft"}
+        disabled={!valid || busy}
+        onSave={submit}
+      />
     </>
   );
 }
@@ -342,13 +333,10 @@ function NewCustomerIncreaseForm({
 
   return (
     <>
-      <DialogHeader>
-        <DialogTitle>New customer increase</DialogTitle>
-        <DialogDescription>
-          Every customer you add gets the default %. You can then give any customer a different %,
-          with a reason.
-        </DialogDescription>
-      </DialogHeader>
+      <DialogHead title="New customer increase">
+        Every customer you add gets the default %. You can then give any customer a different %,
+        with a reason.
+      </DialogHead>
       <div className="space-y-4">
         <LabelledField label="Name">
           {(id) => (
@@ -389,14 +377,14 @@ function NewCustomerIncreaseForm({
         )}
         {error && <p className="text-critical-ink text-sm">{error}</p>}
       </div>
-      <DialogFooter>
-        <Button variant="ghost" onClick={onClose} disabled={busy}>
-          Cancel
-        </Button>
-        <Button onClick={submit} disabled={!valid || busy}>
-          {busy ? "Creating…" : "Create draft"}
-        </Button>
-      </DialogFooter>
+      <DialogButtons
+        quiet
+        onCancel={onClose}
+        locked={busy}
+        save={busy ? "Creating…" : "Create draft"}
+        disabled={!valid || busy}
+        onSave={submit}
+      />
     </>
   );
 }

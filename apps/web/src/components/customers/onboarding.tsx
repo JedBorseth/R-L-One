@@ -11,18 +11,11 @@ import { CircleCheckIcon, CircleDashedIcon, TriangleAlertIcon, UserCheckIcon } f
 import { useEffect, useState } from "react";
 import { toast } from "sonner";
 import { Panel, StatusBadge } from "@/components/app/page";
+import { DialogButtons, DialogHead, submits } from "@/components/dialog-parts";
 import { useAppForm } from "@/components/form";
 import { Refusal } from "@/components/refusal";
 import { Button } from "@/components/ui/button";
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-  DialogTrigger,
-} from "@/components/ui/dialog";
+import { Dialog, DialogContent, DialogTrigger } from "@/components/ui/dialog";
 import { useAccess } from "@/lib/access";
 import { formatDate, todayIso } from "@/lib/format";
 import { endOn } from "@/lib/sentence";
@@ -167,12 +160,9 @@ function RecordCheckDialog({
         </Button>
       </DialogTrigger>
       <DialogContent className="sm:max-w-sm">
-        <DialogHeader>
-          <DialogTitle>{label} received</DialogTitle>
-          <DialogDescription>
-            From {endOn(customer.name)} Your name is recorded with it.
-          </DialogDescription>
-        </DialogHeader>
+        <DialogHead title={<>{label} received</>}>
+          From {endOn(customer.name)} Your name is recorded with it.
+        </DialogHead>
         {open && (
           <RecordCheckFields customer={customer} check={check} onDone={() => setOpen(false)} />
         )}
@@ -210,26 +200,16 @@ function RecordCheckFields({
     },
   });
   return (
-    <form
-      noValidate
-      onSubmit={(e) => {
-        e.preventDefault();
-        form.handleSubmit();
-      }}
-      className="grid gap-5"
-    >
+    <form noValidate onSubmit={submits(() => form.handleSubmit())} className="grid gap-5">
       <form.AppField name="receivedOn">
         {(f) => <f.TextField label="Received on" type="date" max={todayIso()} />}
       </form.AppField>
       <Refusal message={formError} plain />
-      <DialogFooter>
-        <Button type="button" variant="outline" onClick={onDone}>
-          Cancel
-        </Button>
+      <DialogButtons onCancel={onDone}>
         <form.AppForm>
           <form.SubmitButton>Record</form.SubmitButton>
         </form.AppForm>
-      </DialogFooter>
+      </DialogButtons>
     </form>
   );
 }
@@ -264,13 +244,10 @@ export function ConvertProspectDialog({
         </Button>
       </DialogTrigger>
       <DialogContent className="sm:max-w-md">
-        <DialogHeader>
-          <DialogTitle>Convert to customer</DialogTitle>
-          <DialogDescription>
-            When {customer.name}'s first purchase order arrives. Contacts, items, quotes and
-            settings stay with the account.
-          </DialogDescription>
-        </DialogHeader>
+        <DialogHead title="Convert to customer">
+          When {customer.name}'s first purchase order arrives. Contacts, items, quotes and settings
+          stay with the account.
+        </DialogHead>
         {open && (
           <ConvertFields
             customer={customer}
@@ -454,10 +431,7 @@ function ConvertFields({
           );
         }}
       </form.Subscribe>
-      <DialogFooter>
-        <Button type="button" variant="outline" onClick={onDone}>
-          Cancel
-        </Button>
+      <DialogButtons onCancel={onDone}>
         <form.Subscribe selector={(s) => s.values.override}>
           {(override) => (
             <form.AppForm>
@@ -467,7 +441,7 @@ function ConvertFields({
             </form.AppForm>
           )}
         </form.Subscribe>
-      </DialogFooter>
+      </DialogButtons>
     </form>
   );
 }

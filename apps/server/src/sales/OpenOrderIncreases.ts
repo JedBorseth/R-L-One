@@ -1,14 +1,10 @@
 import {
   businessDate,
-  type CurrentUser,
   dateText,
   type IncreaseLineBasis,
   IncreaseOrderLine,
-  InvalidState,
   type KeepOrderLinePricesInput,
-  NotFound,
   type RaiseOrderLinePricesInput,
-  ValidationFailed,
 } from "@rl-one/domain";
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
@@ -19,6 +15,8 @@ import type * as Statement from "effect/sql/Statement";
 import { actorId } from "../shared/Actor.ts";
 import { LEFT_TO_INVOICE } from "../shared/BilledAhead.ts";
 import { LINE_SHIP_TO } from "../shared/lineShipTo.ts";
+import { invalid, invalidState, notFound } from "../shared/refusals.ts";
+import { rowsAs, rowsOf } from "../shared/rows.ts";
 import { isForeign, piecePriceIn, type SaleCurrency } from "./currency.ts";
 import { nextDueOn } from "./deliveries.ts";
 import { samePrice, toUnitPrice } from "./OrderPricing.ts";
@@ -65,11 +63,11 @@ const LineRow = Schema.Struct({
   increases: Schema.Array(Waiting),
 });
 type LineRow = typeof LineRow.Type;
-const decodeLines = Schema.decodeUnknownEffect(Schema.Array(LineRow));
+const readLines = rowsAs(LineRow);
 const decodeShown = Schema.decodeUnknownEffect(Schema.Array(IncreaseOrderLine));
 
 const CarriedRow = Schema.Struct({ id: Schema.Int, price: Schema.Number });
-const decodeCarried = Schema.decodeUnknownEffect(Schema.Array(CarriedRow));
+const readCarried = rowsAs(CarriedRow);
 
 /** An order line's price before a BOL raised it, and what the BOL raised it to. */
 const RaisedFrom = Schema.Struct({
@@ -80,9 +78,7 @@ const RaisedFrom = Schema.Struct({
   toPrice: Schema.Number,
   toIncreaseId: Schema.Int,
 });
-const decodeRaisedFrom = Schema.decodeUnknownEffect(
-  Schema.Array(Schema.Struct({ raisedFrom: RaisedFrom })),
-);
+const readRaisedFrom = rowsOf({ raisedFrom: RaisedFrom });
 
 /** What a despatch bills an order line at, and, when that raised the line, what it was at. */
 export interface ShipPrice {
@@ -96,7 +92,7 @@ const HeaderRow = Schema.Struct({
   name: Schema.String,
   effectiveDate: Schema.String,
 });
-const decodeHeaders = Schema.decodeUnknownEffect(Schema.Array(HeaderRow));
+const readHeaders = rowsAs(HeaderRow);
 
 const roundTo = (n: number, decimals: number) =>
   Math.round((n + Number.EPSILON) * 10 ** decimals) / 10 ** decimals;
@@ -179,60 +175,10 @@ const raise = (line: LineRow, unattended = false): Raised | null => {
  * before the increase (or before it was approved, when that came later), and its item is one
  * the increase raised a price of: what the increase leaves out, its lines leave out.
  */
-export class OpenOrderIncreases extends Context.Service<
-  OpenOrderIncreases,
+export class OpenOrderIncreases extends Context.Service<OpenOrderIncreases>()(
+  "rl-one/sales/OpenOrderIncreases",
   {
-    /** The lines still at the price before an increase; without one, every increase in effect. */
-    readonly list: (
-      increaseId?: number,
-    ) => Effect.Effect<ReadonlyArray<IncreaseOrderLine>, NotFound>;
-    /** Puts lines at the new price they were shown at; from the effective date only. */
-    readonly raise: (
-      input: RaiseOrderLinePricesInput,
-    ) => Effect.Effect<{ readonly lines: number }, NotFound | InvalidState>;
-    /**
-     * Leaves lines at their price, kept on the line as a roll-back is: who, when, why and the
-     * price they would have been. Any time after the approval, so exceptions agreed with a
-     * customer are in place before the date.
-     */
-    readonly keep: (
-      input: KeepOrderLinePricesInput,
-    ) => Effect.Effect<
-      { readonly lines: number },
-      NotFound | InvalidState | ValidationFailed,
-      CurrentUser
-    >;
-    /**
-     * The prices a despatch dated `shipDate` bills order lines at, for those not at the line's
-     * own: raised to every increase in effect by then, which the lines keep; or, for a
-     * despatch dated before the increase a line has been raised to, the price before it, which
-     * they do not. Joins the caller's transaction, with the lines locked. What a raised line was
-     * at goes on the BOL's line (`despatch_lines.raised_from`), for `unship`.
-     */
-    readonly ship: (
-      lineIds: ReadonlyArray<number>,
-      shipDate: string,
-    ) => Effect.Effect<ReadonlyMap<number, ShipPrice>>;
-    /**
-     * Puts back the prices cancelled BOL `despatchNo` raised order lines to: what they were at
-     * before it. Not one priced again since; and where a later BOL ships at the new price too, the
-     * line keeps it until that one is cancelled. Joins the caller's transaction, with the lines
-     * locked and the BOL cancelled.
-     */
-    readonly unship: (despatchNo: number) => Effect.Effect<void>;
-    /**
-     * The first increase to take effect after one of two ship dates and by the other that prices
-     * something BOL `despatchNo` shipped; null when both dates bill the same.
-     */
-    readonly between: (
-      despatchNo: number,
-      dates: readonly [string, string],
-    ) => Effect.Effect<{ readonly name: string; readonly effectiveDate: string } | null>;
-  }
->()("rl-one/sales/OpenOrderIncreases") {
-  static readonly layer = Layer.effect(
-    OpenOrderIncreases,
-    Effect.gen(function* () {
+    make: Effect.gen(function* () {
       const sql = yield* SqlClient.SqlClient;
 
       /** Whether line `l` of order `so` was entered at a price increase `i` came after. */
@@ -310,16 +256,16 @@ export class OpenOrderIncreases extends Context.Service<
             AND NOT (u.per = 0 AND l.despatched_qty > 0)
             AND ${lines}
           ORDER BY "nextDueOn", l.order_no, l.line_no
-        `.pipe(Effect.flatMap(decodeLines), Effect.orDie);
+        `.pipe(readLines);
 
       /** A customer increase; with `hold`, one an undo has to wait for until this has saved. */
       const header = Effect.fn("OpenOrderIncreases.header")(function* (id: number, hold = false) {
         const [row] = yield* sql`
           SELECT kind, status, name, effective_date::text AS "effectiveDate"
           FROM price_increases WHERE id = ${id} ${hold ? sql`FOR SHARE` : sql``}
-        `.pipe(Effect.flatMap(decodeHeaders), Effect.orDie);
+        `.pipe(readHeaders);
         if (row?.kind !== "customer") {
-          return yield* new NotFound({ entity: "PriceIncrease", key: String(id) });
+          return yield* notFound("PriceIncrease", id);
         }
         return row;
       });
@@ -329,6 +275,7 @@ export class OpenOrderIncreases extends Context.Service<
         sql`(i.effective_date, i.id) <= (SELECT o.effective_date, o.id FROM price_increases o
                                          WHERE o.id = ${id})`;
 
+      /** The lines still at the price before an increase; without one, every increase in effect. */
       const list = Effect.fn("OpenOrderIncreases.list")(function* (increaseId?: number) {
         if (increaseId !== undefined) yield* header(increaseId);
         const rows = yield* waiting(
@@ -369,11 +316,11 @@ export class OpenOrderIncreases extends Context.Service<
         for (const id of lineIds) {
           const row = found.get(id);
           if (!row || row.to === null || row.to.increase.id !== increaseId) {
-            return yield* new InvalidState({
-              entity: "SalesOrderLine",
-              key: String(id),
-              message: `${row ? `Order ${row.line.orderNo} line ${row.line.lineNo}` : "An order line"} no longer waits for this increase: it has shipped, been closed or been priced again. Look at the list again`,
-            });
+            return yield* invalidState(
+              "SalesOrderLine",
+              id,
+              `${row ? `Order ${row.line.orderNo} line ${row.line.lineNo}` : "An order line"} no longer waits for this increase: it has shipped, been closed or been priced again. Look at the list again`,
+            );
           }
           raised.push({ line: row.line, to: row.to });
         }
@@ -401,8 +348,7 @@ export class OpenOrderIncreases extends Context.Service<
             'beforePrice', was.pre_increase_price,
             'toPrice', l.price, 'toIncreaseId', l.price_increase_id) AS "raisedFrom"
         `.pipe(
-          Effect.flatMap(decodeRaisedFrom),
-          Effect.orDie,
+          readRaisedFrom,
           Effect.map(([row]) => row!.raisedFrom),
         );
 
@@ -410,21 +356,21 @@ export class OpenOrderIncreases extends Context.Service<
         function* (input: RaiseOrderLinePricesInput) {
           const increase = yield* header(input.increaseId, true);
           if (increase.effectiveDate > businessDate()) {
-            return yield* new InvalidState({
-              entity: "PriceIncrease",
-              key: String(input.increaseId),
-              message: `"${increase.name}" takes effect on ${dateText(increase.effectiveDate)}: orders keep their prices until then`,
-            });
+            return yield* invalidState(
+              "PriceIncrease",
+              input.increaseId,
+              `"${increase.name}" takes effect on ${dateText(increase.effectiveDate)}: orders keep their prices until then`,
+            );
           }
           const shown = new Map(input.lines.map((l) => [l.lineId, l.newPrice]));
           const raised = yield* lockRaised(input.increaseId, [...shown.keys()]);
           for (const { line, to } of raised) {
             if (!samePrice(to.price, shown.get(line.lineId)!)) {
-              return yield* new InvalidState({
-                entity: "SalesOrderLine",
-                key: String(line.lineId),
-                message: `The price of order ${line.orderNo} line ${line.lineNo} has changed since you opened the list. Look at it again`,
-              });
+              return yield* invalidState(
+                "SalesOrderLine",
+                line.lineId,
+                `The price of order ${line.orderNo} line ${line.lineNo} has changed since you opened the list. Look at it again`,
+              );
             }
             yield* setPrice(line.lineId, to);
           }
@@ -435,11 +381,16 @@ export class OpenOrderIncreases extends Context.Service<
         Effect.catchTag("SqlError", Effect.die),
       );
 
+      /**
+       * Leaves lines at their price, kept on the line as a roll-back is: who, when, why and the
+       * price they would have been. Any time after the approval, so exceptions agreed with a
+       * customer are in place before the date.
+       */
       const keep = Effect.fn("OpenOrderIncreases.keep")(
         function* (input: KeepOrderLinePricesInput) {
           const reason = input.reason.trim();
           if (reason === "") {
-            return yield* new ValidationFailed({ message: "Give the reason for the exception" });
+            return yield* invalid("Give the reason for the exception");
           }
           yield* header(input.increaseId, true);
           const by = yield* actorId;
@@ -461,6 +412,13 @@ export class OpenOrderIncreases extends Context.Service<
         Effect.catchTag("SqlError", Effect.die),
       );
 
+      /**
+       * The prices a despatch dated `shipDate` bills order lines at, for those not at the line's
+       * own: raised to every increase in effect by then, which the lines keep; or, for a
+       * despatch dated before the increase a line has been raised to, the price before it, which
+       * they do not. Joins the caller's transaction, with the lines locked. What a raised line was
+       * at goes on the BOL's line (`despatch_lines.raised_from`), for `unship`.
+       */
       const ship = Effect.fn("OpenOrderIncreases.ship")(function* (
         lineIds: ReadonlyArray<number>,
         shipDate: string,
@@ -476,7 +434,7 @@ export class OpenOrderIncreases extends Context.Service<
           JOIN price_increases i ON i.id = l.price_increase_id
           WHERE l.id IN ${sql.in(lineIds)} AND l.pre_increase_price IS NOT NULL
             AND i.effective_date > ${shipDate}::date AND ${enteredBefore}
-        `.pipe(Effect.flatMap(decodeCarried), Effect.orDie);
+        `.pipe(readCarried);
         for (const { id, price } of carried) prices.set(id, { price, raisedFrom: null });
         const rows = yield* waiting(
           sql`l.id IN ${sql.in(lineIds)}`,
@@ -491,6 +449,12 @@ export class OpenOrderIncreases extends Context.Service<
         return prices;
       });
 
+      /**
+       * Puts back the prices cancelled BOL `despatchNo` raised order lines to: what they were at
+       * before it. Not one priced again since; and where a later BOL ships at the new price too, the
+       * line keeps it until that one is cancelled. Joins the caller's transaction, with the lines
+       * locked and the BOL cancelled.
+       */
       const unship = Effect.fn("OpenOrderIncreases.unship")(function* (despatchNo: number) {
         // A later BOL that bills the new price too: it puts back what this one raised.
         yield* sql`
@@ -525,6 +489,10 @@ export class OpenOrderIncreases extends Context.Service<
         `.pipe(Effect.orDie);
       });
 
+      /**
+       * The first increase to take effect after one of two ship dates and by the other that prices
+       * something BOL `despatchNo` shipped; null when both dates bill the same.
+       */
       const between = Effect.fn("OpenOrderIncreases.between")(function* (
         despatchNo: number,
         [one, other]: readonly [string, string],
@@ -556,11 +524,20 @@ export class OpenOrderIncreases extends Context.Service<
                                  AND cp.customer_code = so.customer_code))
           ORDER BY i.effective_date, i.id
           LIMIT 1
-        `.pipe(Effect.flatMap(decodeHeaders), Effect.orDie);
+        `.pipe(readHeaders);
         return row ?? null;
       });
 
-      return OpenOrderIncreases.of({ list, raise: raiseLines, keep, ship, unship, between });
+      return {
+        list /** Puts lines at the new price they were shown at; from the effective date only. */,
+        raise: raiseLines,
+        keep,
+        ship,
+        unship,
+        between,
+      };
     }),
-  );
+  },
+) {
+  static readonly layer = Layer.effect(OpenOrderIncreases, OpenOrderIncreases.make);
 }

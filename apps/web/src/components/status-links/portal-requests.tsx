@@ -5,17 +5,11 @@ import * as Exit from "effect/Exit";
 import * as Option from "effect/Option";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
 import { type ReactNode, useId, useState } from "react";
+import { Choice } from "@/components/choice";
 import { Refusal } from "@/components/refusal";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@/components/ui/select";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Textarea } from "@/components/ui/textarea";
 import { date, formatDate, formatInteger, qty, todayIso } from "@/lib/format";
@@ -239,7 +233,7 @@ function FormShell({
         <Button type="submit" size="sm" disabled={pending || !ready}>
           {pending ? "Sending…" : submitLabel}
         </Button>
-        <Button type="button" size="sm" variant="ghost" onClick={onCancel} disabled={pending}>
+        <Button size="sm" variant="ghost" onClick={onCancel} disabled={pending}>
           Cancel
         </Button>
       </div>
@@ -488,19 +482,19 @@ function OrderForm({
       {contact.fields}
       <Field label="Item">
         {(id) => (
-          <Select value={specNo} onValueChange={setSpecNo}>
-            <SelectTrigger id={id} className="w-full">
-              <SelectValue />
-            </SelectTrigger>
-            <SelectContent>
-              {items.map((item) => (
-                <SelectItem key={item.specNo} value={item.specNo}>
-                  {item.specNo} · {item.description || "Item"}
-                  {item.customerRef && ` (${item.customerRef})`}
-                </SelectItem>
-              ))}
-            </SelectContent>
-          </Select>
+          <Choice
+            value={specNo}
+            onChange={setSpecNo}
+            options={items.map((item) => [
+              item.specNo,
+              <>
+                {item.specNo} · {item.description || "Item"}
+                {item.customerRef && ` (${item.customerRef})`}
+              </>,
+            ])}
+            id={id}
+            className="w-full"
+          />
         )}
       </Field>
       <div className="grid gap-3 sm:grid-cols-3">

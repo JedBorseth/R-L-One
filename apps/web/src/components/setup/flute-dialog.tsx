@@ -7,18 +7,11 @@ import * as Schema from "effect/Schema";
 import { useState } from "react";
 import { toast } from "sonner";
 import { useDirtyDialog } from "@/components/confirm";
+import { DialogButtons, DialogHead, submits } from "@/components/dialog-parts";
 import { useAppForm } from "@/components/form";
 import { Refusal } from "@/components/refusal";
 import { useSharedForm } from "@/components/shared-edit";
-import { Button } from "@/components/ui/button";
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-} from "@/components/ui/dialog";
+import { Dialog, DialogContent } from "@/components/ui/dialog";
 import { describeExit } from "@/lib/errors";
 import { flutesAtom, flutesKey, upsertFluteMutation } from "@/rpc/setup";
 
@@ -190,20 +183,11 @@ function FluteFormBody({
   useDirtyDialog(shared.dirty);
 
   return (
-    <form
-      noValidate
-      onSubmit={(e) => {
-        e.preventDefault();
-        void form.handleSubmit();
-      }}
-    >
-      <DialogHeader className="border-b px-6 pt-6 pb-4">
-        <DialogTitle>{isNew ? "New flute" : `Flute ${flute.code}`}</DialogTitle>
-        <DialogDescription>
-          The glue flap new items take, the board's thickness and flutes, how many blanks make one
-          stack, and the take-up and end cell difference partitions use.
-        </DialogDescription>
-      </DialogHeader>
+    <form noValidate onSubmit={submits(() => form.handleSubmit())}>
+      <DialogHead framed title={isNew ? "New flute" : `Flute ${flute.code}`}>
+        The glue flap new items take, the board's thickness and flutes, how many blanks make one
+        stack, and the take-up and end cell difference partitions use.
+      </DialogHead>
 
       <div className="grid gap-5 px-6 py-5">
         <div className="grid gap-4 sm:grid-cols-[8rem_1fr]">
@@ -297,14 +281,11 @@ function FluteFormBody({
         <Refusal message={serverError} />
       </div>
 
-      <DialogFooter className="bg-muted/30 border-t px-6 py-4">
-        <Button type="button" variant="ghost" onClick={onDone}>
-          Cancel
-        </Button>
+      <DialogButtons framed onCancel={onDone}>
         <form.AppForm>
           <form.SubmitButton>{isNew ? "Add flute" : "Save flute"}</form.SubmitButton>
         </form.AppForm>
-      </DialogFooter>
+      </DialogButtons>
     </form>
   );
 }

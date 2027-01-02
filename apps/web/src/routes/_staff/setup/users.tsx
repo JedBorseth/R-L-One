@@ -23,6 +23,8 @@ import { toast } from "sonner";
 import { useDirtyDialog, useSavingDialog } from "@/components/confirm";
 import { type Column, DataTable } from "@/components/data-table";
 import { MoreRowsToCome } from "@/components/data-table/growing";
+import { DialogButtons, DialogHead, submits } from "@/components/dialog-parts";
+import { InputField } from "@/components/field-box";
 import { FilterBar, SearchFilter } from "@/components/filters";
 import { fillColumn, OneLine } from "@/components/one-line";
 import { Page, Section } from "@/components/page";
@@ -33,16 +35,7 @@ import { StatusBadge } from "@/components/status-badge";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-} from "@/components/ui/dialog";
-import { Field, FieldDescription, FieldLabel } from "@/components/ui/field";
-import { Input } from "@/components/ui/input";
+import { Dialog, DialogContent, DialogFooter } from "@/components/ui/dialog";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { setPreviewRole, useAccess } from "@/lib/access";
 import { describeExit } from "@/lib/errors";
@@ -351,24 +344,14 @@ function RolesForm({
 
   return (
     <div>
-      <DialogHeader className="border-b px-6 pt-6 pb-4">
-        <DialogTitle>Roles for {member.name || member.email}</DialogTitle>
-        <DialogDescription>
-          Tick every role they need. With none, they're back to waiting for access.
-        </DialogDescription>
-      </DialogHeader>
+      <DialogHead framed title={<>Roles for {member.name || member.email}</>}>
+        Tick every role they need. With none, they're back to waiting for access.
+      </DialogHead>
       <div className="relative grid max-h-[60vh] gap-5 overflow-y-auto px-6 py-5">
         <RolePicker roles={roles} onChange={setRolesState} outside={!isStaffEmail(member.email)} />
         <Refusal message={error} />
       </div>
-      <DialogFooter className="bg-muted/30 border-t px-6 py-4">
-        <Button type="button" variant="ghost" onClick={onDone}>
-          Cancel
-        </Button>
-        <Button type="button" onClick={save} disabled={pending}>
-          Save roles
-        </Button>
-      </DialogFooter>
+      <DialogButtons framed onCancel={onDone} save="Save roles" disabled={pending} onSave={save} />
     </div>
   );
 }
@@ -561,36 +544,22 @@ function ExpectedStaffForm({
   };
 
   return (
-    <form
-      noValidate
-      onSubmit={(e) => {
-        e.preventDefault();
-        void save(roles);
-      }}
-    >
-      <DialogHeader className="border-b px-6 pt-6 pb-4">
-        <DialogTitle>{person ? `Roles for ${person.email}` : "Add someone"}</DialogTitle>
-        <DialogDescription>
-          They get these roles the first time they sign in with Microsoft 365.
-        </DialogDescription>
-      </DialogHeader>
+    <form noValidate onSubmit={submits(() => save(roles))}>
+      <DialogHead framed title={person ? `Roles for ${person.email}` : "Add someone"}>
+        They get these roles the first time they sign in with Microsoft 365.
+      </DialogHead>
       <div className="relative grid max-h-[60vh] gap-5 overflow-y-auto px-6 py-5">
         {person === null && (
-          <Field>
-            <FieldLabel htmlFor="expected-email">Email</FieldLabel>
-            <Input
-              id="expected-email"
-              type="email"
-              autoComplete="off"
-              placeholder={`name@${STAFF_EMAIL_DOMAIN}`}
-              value={email}
-              onChange={(e) => setEmail(e.target.value)}
-            />
-            <FieldDescription>
-              The address they sign in to Microsoft 365 with. Someone outside the company uses their
-              own address, and must first be invited as a guest in Microsoft 365.
-            </FieldDescription>
-          </Field>
+          <InputField
+            id="expected-email"
+            label="Email"
+            hint="The address they sign in to Microsoft 365 with. Someone outside the company uses their own address, and must first be invited as a guest in Microsoft 365."
+            type="email"
+            autoComplete="off"
+            placeholder={`name@${STAFF_EMAIL_DOMAIN}`}
+            value={email}
+            onValue={setEmail}
+          />
         )}
         <RolePicker
           roles={roles}
@@ -602,7 +571,6 @@ function ExpectedStaffForm({
       <DialogFooter className="bg-muted/30 border-t px-6 py-4">
         {person && (
           <Button
-            type="button"
             variant="ghost"
             className="sm:mr-auto"
             onClick={() => void save([])}
@@ -611,7 +579,7 @@ function ExpectedStaffForm({
             Remove
           </Button>
         )}
-        <Button type="button" variant="ghost" onClick={onDone}>
+        <Button variant="ghost" onClick={onDone}>
           Cancel
         </Button>
         <Button type="submit" disabled={pending || (person !== null && roles.length === 0)}>
@@ -663,27 +631,20 @@ function DisableDialog({
       }}
     >
       <DialogContent className="sm:max-w-md">
-        <DialogHeader>
-          <DialogTitle>{disabling ? `Disable ${who}?` : `Enable ${who}?`}</DialogTitle>
-          <DialogDescription>
-            {disabling
-              ? "They're signed out everywhere straight away and can't sign in again until you enable them. Their roles are kept."
-              : "They can sign in again with the roles they had."}
-          </DialogDescription>
-        </DialogHeader>
+        <DialogHead title={disabling ? `Disable ${who}?` : `Enable ${who}?`}>
+          {disabling
+            ? "They're signed out everywhere straight away and can't sign in again until you enable them. Their roles are kept."
+            : "They can sign in again with the roles they had."}
+        </DialogHead>
         <Refusal message={error} />
-        <DialogFooter>
-          <Button variant="ghost" onClick={onClose}>
-            Cancel
-          </Button>
-          <Button
-            variant={disabling ? "destructive" : "default"}
-            onClick={confirm}
-            disabled={pending}
-          >
-            {disabling ? "Disable" : "Enable"}
-          </Button>
-        </DialogFooter>
+        <DialogButtons
+          quiet
+          onCancel={onClose}
+          save={disabling ? "Disable" : "Enable"}
+          destructive={disabling}
+          disabled={pending}
+          onSave={confirm}
+        />
       </DialogContent>
     </Dialog>
   );

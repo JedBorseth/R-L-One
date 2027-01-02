@@ -2,10 +2,7 @@ import {
   type CreateCreditOverridePayload,
   CreditOverride,
   type CreditOverrideKind,
-  type CurrentUser,
-  InvalidState,
   type ListCreditOverridesPayload,
-  NotFound,
 } from "@rl-one/domain";
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
@@ -14,9 +11,11 @@ import * as Schema from "effect/Schema";
 import * as SqlClient from "effect/sql/SqlClient";
 import { actorId } from "../shared/Actor.ts";
 import type { PageBounds } from "../shared/Paging.ts";
+import { invalidState, notFound } from "../shared/refusals.ts";
+import { rowsAs } from "../shared/rows.ts";
 
 const decodeIds = Schema.decodeUnknownEffect(Schema.Array(Schema.Struct({ id: Schema.Int })));
-const decodeOverrides = Schema.decodeUnknownEffect(Schema.Array(CreditOverride));
+const readOverrides = rowsAs(CreditOverride);
 
 /**
  * For a customer on stop: the override that lets this order or despatch through, used up by
@@ -92,29 +91,15 @@ const SELECT = `
   LEFT JOIN auth_user xu ON xu.id = o.cancelled_by`;
 
 /** PCKs017 Override Credit Check: the list, adding one and cancelling an unused one. */
-export class CreditOverrides extends Context.Service<
-  CreditOverrides,
+export class CreditOverrides extends Context.Service<CreditOverrides>()(
+  "rl-one/finance/CreditOverrides",
   {
-    readonly list: (
-      input: ListCreditOverridesPayload & PageBounds,
-    ) => Effect.Effect<ReadonlyArray<typeof CreditOverride.Type>>;
-    readonly create: (
-      input: CreateCreditOverridePayload,
-    ) => Effect.Effect<typeof CreditOverride.Type, NotFound | InvalidState, CurrentUser>;
-    readonly cancel: (
-      id: number,
-    ) => Effect.Effect<typeof CreditOverride.Type, NotFound | InvalidState, CurrentUser>;
-  }
->()("rl-one/finance/CreditOverrides") {
-  static readonly layer = Layer.effect(
-    CreditOverrides,
-    Effect.gen(function* () {
+    make: Effect.gen(function* () {
       const sql = yield* SqlClient.SqlClient;
 
       const one = (id: number) =>
         sql`${sql.literal(SELECT)} WHERE o.id = ${id}`.pipe(
-          Effect.flatMap(decodeOverrides),
-          Effect.orDie,
+          readOverrides,
           Effect.map((rows) => rows[0]),
         );
 
@@ -135,11 +120,7 @@ export class CreditOverrides extends Context.Service<
           ])}
           ORDER BY o.created_at DESC, o.id DESC
           LIMIT ${input.limit ?? 500} OFFSET ${input.offset ?? 0}
-        `.pipe(
-          Effect.flatMap(decodeOverrides),
-          Effect.orDie,
-          Effect.withSpan("CreditOverrides.list"),
-        );
+        `.pipe(readOverrides, Effect.withSpan("CreditOverrides.list"));
 
       const create = Effect.fn("CreditOverrides.create")(
         function* (input: CreateCreditOverridePayload) {
@@ -149,7 +130,7 @@ export class CreditOverrides extends Context.Service<
                 SELECT 1 AS id FROM customers WHERE code = ${input.customerCode} FOR UPDATE
               `.pipe(Effect.flatMap(decodeIds), Effect.orDie);
               if (customers.length === 0) {
-                return yield* new NotFound({ entity: "Customer", key: input.customerCode });
+                return yield* notFound("Customer", input.customerCode);
               }
               const open = yield* sql`
                 SELECT id FROM credit_overrides
@@ -157,11 +138,11 @@ export class CreditOverrides extends Context.Service<
                   AND used_at IS NULL AND cancelled_at IS NULL
               `.pipe(Effect.flatMap(decodeIds), Effect.orDie);
               if (open.length > 0) {
-                return yield* new InvalidState({
-                  entity: "Customer",
-                  key: input.customerCode,
-                  message: `${input.customerCode} already has an unused ${input.kind} override`,
-                });
+                return yield* invalidState(
+                  "Customer",
+                  input.customerCode,
+                  `${input.customerCode} already has an unused ${input.kind} override`,
+                );
               }
               const [row] = yield* sql`
                 INSERT INTO credit_overrides (customer_code, kind, reason, created_by)
@@ -181,17 +162,15 @@ export class CreditOverrides extends Context.Service<
           yield* sql.withTransaction(
             Effect.gen(function* () {
               const current = yield* one(id);
-              if (!current)
-                return yield* new NotFound({ entity: "CreditOverride", key: String(id) });
+              if (!current) return yield* notFound("CreditOverride", id);
               if (current.status !== "open") {
-                return yield* new InvalidState({
-                  entity: "CreditOverride",
-                  key: String(id),
-                  message:
-                    current.status === "used"
-                      ? "This override has been used, so it stays on record"
-                      : "This override is already cancelled",
-                });
+                return yield* invalidState(
+                  "CreditOverride",
+                  id,
+                  current.status === "used"
+                    ? "This override has been used, so it stays on record"
+                    : "This override is already cancelled",
+                );
               }
               yield* sql`
                 UPDATE credit_overrides
@@ -205,7 +184,9 @@ export class CreditOverrides extends Context.Service<
         Effect.catchTag("SqlError", Effect.die),
       );
 
-      return CreditOverrides.of({ list, create, cancel });
+      return { list, create, cancel };
     }),
-  );
+  },
+) {
+  static readonly layer = Layer.effect(CreditOverrides, CreditOverrides.make);
 }

@@ -1,4 +1,4 @@
-import type { QuickBooksCompany, QuickBooksEnvironment, QuickBooksTaxCode } from "@rl-one/domain";
+import type { QuickBooksCompany, QuickBooksEnvironment } from "@rl-one/domain";
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
 import * as FetchHttpClient from "effect/http/FetchHttpClient";
@@ -94,178 +94,154 @@ export interface IntuitSession {
 }
 
 /** Intuit's OAuth endpoints and the few QuickBooks reads the connect screen needs. */
-export class Intuit extends Context.Service<
-  Intuit,
-  {
-    /** Trades the code Intuit sent back to the callback for tokens. */
-    readonly exchangeCode: (
-      keys: QuickBooksAppKeys,
-      code: string,
-      redirectUri: string,
-    ) => Effect.Effect<IntuitTokens, IntuitError>;
-    /** Renews the tokens. Intuit may hand back a new refresh token: keep whichever it sends. */
-    readonly refresh: (
-      keys: QuickBooksAppKeys,
-      refreshToken: string,
-    ) => Effect.Effect<IntuitTokens, IntuitError>;
-    /** Tells Intuit to drop the connection. */
-    readonly revoke: (keys: QuickBooksAppKeys, token: string) => Effect.Effect<void, IntuitError>;
-    readonly company: (session: IntuitSession) => Effect.Effect<QuickBooksCompany, IntuitError>;
-    readonly customerCount: (session: IntuitSession) => Effect.Effect<number, IntuitError>;
-    readonly taxCodes: (
-      session: IntuitSession,
-    ) => Effect.Effect<ReadonlyArray<QuickBooksTaxCode>, IntuitError>;
-  }
->()("rl-one/quickbooks/Intuit") {
-  /** Over any `HttpClient`. */
-  static readonly layer = Layer.effect(
-    Intuit,
-    Effect.gen(function* () {
-      const client = (yield* HttpClient.HttpClient).pipe(
-        HttpClient.mapRequest(HttpClientRequest.acceptJson),
+export class Intuit extends Context.Service<Intuit>()("rl-one/quickbooks/Intuit", {
+  make: Effect.gen(function* () {
+    const client = (yield* HttpClient.HttpClient).pipe(
+      HttpClient.mapRequest(HttpClientRequest.acceptJson),
+    );
+
+    /** Sends `request`; a non-2xx answer becomes an `IntuitError` with Intuit's reason. */
+    const send = <A, I>(
+      what: string,
+      request: HttpClientRequest.HttpClientRequest,
+      schema: Schema.Codec<A, I>,
+    ) =>
+      Effect.gen(function* () {
+        const response = yield* client.execute(request).pipe(
+          Effect.timeout("20 seconds"),
+          Effect.mapError(
+            (error) =>
+              new IntuitError({
+                message: `Couldn't reach QuickBooks to ${what}: ${error.message}`,
+                revoked: false,
+              }),
+          ),
+        );
+        if (response.status < 200 || response.status >= 300) {
+          const body = yield* response.text.pipe(Effect.orElseSucceed(() => ""));
+          const reason = body.match(
+            /"(?:error_description|error|Message|Detail)"\s*:\s*"([^"]+)"/,
+          )?.[1];
+          const revoked = body.includes("invalid_grant") || response.status === 401;
+          return yield* new IntuitError({
+            message: `QuickBooks refused to ${what} (${response.status}${reason ? `: ${reason}` : ""})`,
+            revoked,
+          });
+        }
+        return yield* HttpClientResponse.schemaBodyJson(schema)(response).pipe(
+          Effect.mapError(
+            (error) =>
+              new IntuitError({
+                message: `QuickBooks's answer to ${what} wasn't what RL One expected: ${error.message}`,
+                revoked: false,
+              }),
+          ),
+        );
+      });
+
+    const tokens = (what: string, keys: QuickBooksAppKeys, params: Record<string, string>) =>
+      send(
+        what,
+        HttpClientRequest.post(INTUIT_TOKEN_URL).pipe(
+          HttpClientRequest.basicAuth(keys.clientId, keys.clientSecret),
+          HttpClientRequest.bodyUrlParams(params),
+        ),
+        TokenResponse,
+      ).pipe(
+        Effect.map((t): IntuitTokens => {
+          const now = Date.now();
+          return {
+            accessToken: t.access_token,
+            accessTokenExpiresAt: new Date(now + t.expires_in * 1000),
+            refreshToken: t.refresh_token,
+            refreshTokenExpiresAt: new Date(now + t.x_refresh_token_expires_in * 1000),
+          };
+        }),
       );
 
-      /** Sends `request`; a non-2xx answer becomes an `IntuitError` with Intuit's reason. */
-      const send = <A, I>(
-        what: string,
-        request: HttpClientRequest.HttpClientRequest,
-        schema: Schema.Codec<A, I>,
-      ) =>
-        Effect.gen(function* () {
-          const response = yield* client.execute(request).pipe(
-            Effect.timeout("20 seconds"),
-            Effect.mapError(
-              (error) =>
-                new IntuitError({
-                  message: `Couldn't reach QuickBooks to ${what}: ${error.message}`,
-                  revoked: false,
-                }),
-            ),
-          );
-          if (response.status < 200 || response.status >= 300) {
-            const body = yield* response.text.pipe(Effect.orElseSucceed(() => ""));
-            const reason = body.match(
-              /"(?:error_description|error|Message|Detail)"\s*:\s*"([^"]+)"/,
-            )?.[1];
-            const revoked = body.includes("invalid_grant") || response.status === 401;
-            return yield* new IntuitError({
-              message: `QuickBooks refused to ${what} (${response.status}${reason ? `: ${reason}` : ""})`,
-              revoked,
-            });
-          }
-          return yield* HttpClientResponse.schemaBodyJson(schema)(response).pipe(
-            Effect.mapError(
-              (error) =>
-                new IntuitError({
-                  message: `QuickBooks's answer to ${what} wasn't what RL One expected: ${error.message}`,
-                  revoked: false,
-                }),
-            ),
-          );
-        });
+    const api = (session: IntuitSession, path: string, params: Record<string, string> = {}) =>
+      HttpClientRequest.get(
+        `${apiBaseUrl(session.environment)}/v3/company/${encodeURIComponent(session.realmId)}${path}`,
+      ).pipe(
+        HttpClientRequest.bearerToken(session.accessToken),
+        HttpClientRequest.setUrlParams({ ...params, minorversion: MINOR_VERSION }),
+      );
 
-      const tokens = (what: string, keys: QuickBooksAppKeys, params: Record<string, string>) =>
+    const query = (session: IntuitSession, statement: string) =>
+      api(session, "/query", { query: statement });
+
+    return {
+      /** Trades the code Intuit sent back to the callback for tokens. */
+      exchangeCode: (keys: QuickBooksAppKeys, code: string, redirectUri: string) =>
+        tokens("finish connecting", keys, {
+          grant_type: "authorization_code",
+          code,
+          redirect_uri: redirectUri,
+        }),
+      /** Renews the tokens. Intuit may hand back a new refresh token: keep whichever it sends. */
+      refresh: (keys: QuickBooksAppKeys, refreshToken: string) =>
+        tokens("renew the connection", keys, {
+          grant_type: "refresh_token",
+          refresh_token: refreshToken,
+        }),
+      /** Tells Intuit to drop the connection. */
+      revoke: (keys: QuickBooksAppKeys, token: string) =>
         send(
-          what,
-          HttpClientRequest.post(INTUIT_TOKEN_URL).pipe(
+          "disconnect",
+          HttpClientRequest.post(INTUIT_REVOKE_URL).pipe(
             HttpClientRequest.basicAuth(keys.clientId, keys.clientSecret),
-            HttpClientRequest.bodyUrlParams(params),
+            HttpClientRequest.bodyJsonUnsafe({ token }),
           ),
-          TokenResponse,
+          Schema.Unknown,
+        ).pipe(Effect.asVoid),
+      company: (session: IntuitSession) =>
+        Effect.all(
+          [
+            send(
+              "read the company",
+              api(session, `/companyinfo/${encodeURIComponent(session.realmId)}`),
+              CompanyInfoResponse,
+            ),
+            send("read the company's settings", api(session, "/preferences"), PreferencesResponse),
+          ],
+          { concurrency: 2 },
         ).pipe(
-          Effect.map((t): IntuitTokens => {
-            const now = Date.now();
-            return {
-              accessToken: t.access_token,
-              accessTokenExpiresAt: new Date(now + t.expires_in * 1000),
-              refreshToken: t.refresh_token,
-              refreshTokenExpiresAt: new Date(now + t.x_refresh_token_expires_in * 1000),
-            };
-          }),
-        );
-
-      const api = (session: IntuitSession, path: string, params: Record<string, string> = {}) =>
-        HttpClientRequest.get(
-          `${apiBaseUrl(session.environment)}/v3/company/${encodeURIComponent(session.realmId)}${path}`,
+          Effect.map(
+            ([info, prefs]): QuickBooksCompany => ({
+              realmId: session.realmId,
+              name: info.CompanyInfo.CompanyName,
+              country: info.CompanyInfo.Country ?? null,
+              homeCurrency: prefs.Preferences.CurrencyPrefs?.HomeCurrency?.value ?? null,
+              multiCurrency: prefs.Preferences.CurrencyPrefs?.MultiCurrencyEnabled ?? false,
+            }),
+          ),
+        ),
+      customerCount: (session: IntuitSession) =>
+        send(
+          "count customers",
+          query(session, "select count(*) from Customer"),
+          CountResponse,
+        ).pipe(Effect.map((r) => r.QueryResponse.totalCount ?? 0)),
+      taxCodes: (session: IntuitSession) =>
+        send(
+          "read tax codes",
+          query(session, "select * from TaxCode maxresults 1000"),
+          TaxCodeResponse,
         ).pipe(
-          HttpClientRequest.bearerToken(session.accessToken),
-          HttpClientRequest.setUrlParams({ ...params, minorversion: MINOR_VERSION }),
-        );
-
-      const query = (session: IntuitSession, statement: string) =>
-        api(session, "/query", { query: statement });
-
-      return Intuit.of({
-        exchangeCode: (keys, code, redirectUri) =>
-          tokens("finish connecting", keys, {
-            grant_type: "authorization_code",
-            code,
-            redirect_uri: redirectUri,
-          }),
-        refresh: (keys, refreshToken) =>
-          tokens("renew the connection", keys, {
-            grant_type: "refresh_token",
-            refresh_token: refreshToken,
-          }),
-        revoke: (keys, token) =>
-          send(
-            "disconnect",
-            HttpClientRequest.post(INTUIT_REVOKE_URL).pipe(
-              HttpClientRequest.basicAuth(keys.clientId, keys.clientSecret),
-              HttpClientRequest.bodyJsonUnsafe({ token }),
-            ),
-            Schema.Unknown,
-          ).pipe(Effect.asVoid),
-        company: (session) =>
-          Effect.all(
-            [
-              send(
-                "read the company",
-                api(session, `/companyinfo/${encodeURIComponent(session.realmId)}`),
-                CompanyInfoResponse,
-              ),
-              send(
-                "read the company's settings",
-                api(session, "/preferences"),
-                PreferencesResponse,
-              ),
-            ],
-            { concurrency: 2 },
-          ).pipe(
-            Effect.map(
-              ([info, prefs]): QuickBooksCompany => ({
-                realmId: session.realmId,
-                name: info.CompanyInfo.CompanyName,
-                country: info.CompanyInfo.Country ?? null,
-                homeCurrency: prefs.Preferences.CurrencyPrefs?.HomeCurrency?.value ?? null,
-                multiCurrency: prefs.Preferences.CurrencyPrefs?.MultiCurrencyEnabled ?? false,
-              }),
-            ),
+          Effect.map((r) =>
+            (r.QueryResponse.TaxCode ?? []).map((t) => ({
+              id: t.Id,
+              name: t.Name,
+              description: t.Description ?? "",
+              active: t.Active ?? true,
+            })),
           ),
-        customerCount: (session) =>
-          send(
-            "count customers",
-            query(session, "select count(*) from Customer"),
-            CountResponse,
-          ).pipe(Effect.map((r) => r.QueryResponse.totalCount ?? 0)),
-        taxCodes: (session) =>
-          send(
-            "read tax codes",
-            query(session, "select * from TaxCode maxresults 1000"),
-            TaxCodeResponse,
-          ).pipe(
-            Effect.map((r) =>
-              (r.QueryResponse.TaxCode ?? []).map((t) => ({
-                id: t.Id,
-                name: t.Name,
-                description: t.Description ?? "",
-                active: t.Active ?? true,
-              })),
-            ),
-          ),
-      });
-    }),
-  );
+        ),
+    };
+  }),
+}) {
+  /** Over any `HttpClient`. */
+  static readonly layer = Layer.effect(Intuit, Intuit.make);
 
   /** Over the runtime's `fetch` (Workers and Node alike). */
   static readonly layerLive = Intuit.layer.pipe(Layer.provide(FetchHttpClient.layer));

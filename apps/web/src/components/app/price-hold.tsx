@@ -3,16 +3,10 @@ import * as Exit from "effect/Exit";
 import { HandCoinsIcon } from "lucide-react";
 import { type ReactNode, useId, useState } from "react";
 import { toast } from "sonner";
+import { DialogButtons, DialogHead } from "@/components/dialog-parts";
+import { Labelled } from "@/components/field-box";
 import { Button } from "@/components/ui/button";
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-} from "@/components/ui/dialog";
-import { Label } from "@/components/ui/label";
+import { Dialog, DialogContent } from "@/components/ui/dialog";
 import { Textarea } from "@/components/ui/textarea";
 import { describeExit } from "@/lib/errors";
 import { dateTime } from "@/lib/format";
@@ -93,10 +87,7 @@ export function PriceHoldDialog<A, E>({
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent className="sm:max-w-md">
-        <DialogHeader>
-          <DialogTitle>{title}</DialogTitle>
-          <DialogDescription>{children}</DialogDescription>
-        </DialogHeader>
+        <DialogHead title={title}>{children}</DialogHead>
         {open && <HoldForm hold={hold} onDone={() => onOpenChange(false)} />}
       </DialogContent>
     </Dialog>
@@ -133,8 +124,7 @@ function HoldForm<A, E>({
         if (reason.trim() !== "" && !pending) void save();
       }}
     >
-      <div className="grid gap-2">
-        <Label htmlFor={id}>What is in dispute?</Label>
+      <Labelled id={id} label="What is in dispute?">
         <Textarea
           id={id}
           value={reason}
@@ -144,15 +134,13 @@ function HoldForm<A, E>({
           rows={3}
           autoFocus
         />
-      </div>
-      <DialogFooter>
-        <Button type="button" variant="outline" onClick={onDone} disabled={pending}>
-          Cancel
-        </Button>
-        <Button type="submit" disabled={pending || reason.trim() === ""}>
-          {pending ? "Holding…" : "Put on hold"}
-        </Button>
-      </DialogFooter>
+      </Labelled>
+      <DialogButtons
+        onCancel={onDone}
+        locked={pending}
+        save={pending ? "Holding…" : "Put on hold"}
+        disabled={pending || reason.trim() === ""}
+      />
     </form>
   );
 }

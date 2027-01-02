@@ -1,19 +1,14 @@
 import {
   type AiConversionInput,
-  type CurrentUser,
-  type InvalidState,
-  type NotFound,
   QuoteTypeId,
   SpecCosting,
   type SpecDesignPatch,
-  type SpecDetail,
   type SpecQtyBreakInput,
   type SpecRouteOpInput,
   StyleBlankLayout,
   StyleDimsMode,
   StyleRouteOp,
   styleRouteApplies,
-  ValidationFailed,
 } from "@rl-one/domain";
 import {
   atTodaysRates,
@@ -38,6 +33,7 @@ import { decodeRows } from "../estimating/sqlSupport.ts";
 import { QuoteEngines } from "../quoting/QuoteEngines.ts";
 import { QuotingSetupRepo } from "../quoting/QuotingSetupRepo.ts";
 import { actorId } from "../shared/Actor.ts";
+import { invalid } from "../shared/refusals.ts";
 import { SpecRepo, type SpecWithoutHistory } from "./SpecRepo.ts";
 
 type SpecRef = { readonly specNo: string; readonly versionNo?: number };
@@ -102,27 +98,10 @@ const inches = (sixteenths: number) => sixteenths / 16;
  * takes from its style: the glue flap from the flute, the blank and scores from the engine,
  * and the style's route filtered by its row conditions.
  */
-export class SpecCostingRepo extends Context.Service<
-  SpecCostingRepo,
+export class SpecCostingRepo extends Context.Service<SpecCostingRepo>()(
+  "rl-one/specs/SpecCostingRepo",
   {
-    /** `inPlace` (staff with `prices.edit`): `editable` once a change left the costing out of date. */
-    readonly get: (
-      ref: SpecRef & { readonly fresh?: boolean },
-      inPlace?: boolean,
-    ) => Effect.Effect<SpecCosting, NotFound>;
-    readonly cost: (
-      ref: SpecRef & { readonly quoteType: QuoteTypeId; readonly inputs: unknown },
-      inPlace?: boolean,
-    ) => Effect.Effect<SpecDetail, NotFound | InvalidState | ValidationFailed, CurrentUser>;
-    /** How an item reads as a quote to rebuild it from (docs/quoting.md, "Rebuild an item"). */
-    readonly rebuild: (spec: SpecWithoutHistory) => Effect.Effect<ItemAsQuote>;
-    /** Fills a new spec's glue flap, blank, scores and route from its style. */
-    readonly fillNew: (input: CreateSpecInput) => Effect.Effect<CreateSpecInput>;
-  }
->()("rl-one/specs/SpecCostingRepo") {
-  static readonly layer = Layer.effect(
-    SpecCostingRepo,
-    Effect.gen(function* () {
+    make: Effect.gen(function* () {
       const sql = yield* SqlClient.SqlClient;
       const specs = yield* SpecRepo;
       const setup = yield* QuotingSetupRepo;
@@ -232,6 +211,7 @@ export class SpecCostingRepo extends Context.Service<
 
       const context = Effect.map(setup.context(), ({ ctx }) => ctx);
 
+      /** `inPlace` (staff with `prices.edit`): `editable` once a change left the costing out of date. */
       const get = Effect.fn("SpecCostingRepo.get")(function* (
         ref: SpecRef & { readonly fresh?: boolean },
         inPlace = false,
@@ -278,10 +258,7 @@ export class SpecCostingRepo extends Context.Service<
       const run = (type: QuoteTypeId, raw: unknown, ctx: QuotingContext) =>
         Effect.try({
           try: () => runSpecCosting(registry[type], raw, ctx),
-          catch: (error) =>
-            new ValidationFailed({
-              message: `The engine could not cost this item: ${String(error)}`,
-            }),
+          catch: (error) => invalid(`The engine could not cost this item: ${String(error)}`),
         });
 
       const cost = Effect.fn("SpecCostingRepo.cost")(function* (
@@ -291,14 +268,14 @@ export class SpecCostingRepo extends Context.Service<
         const ctx = yield* context;
         const costing = yield* run(ref.quoteType, ref.inputs, ctx);
         if (costing.breaks.length === 0) {
-          return yield* new ValidationFailed({ message: "Give at least one quantity to cost" });
+          return yield* invalid("Give at least one quantity to cost");
         }
         if (costing.breaks.length > 10) {
-          return yield* new ValidationFailed({ message: "An item has at most 10 quantity breaks" });
+          return yield* invalid("An item has at most 10 quantity breaks");
         }
         // A price that leaves the board out never goes on an item.
         const unpriced = unpricedBoardMessage(costing.result);
-        if (unpriced !== null) return yield* new ValidationFailed({ message: unpriced });
+        if (unpriced !== null) return yield* invalid(unpriced);
         const inputs: BaseInputs = registry[ref.quoteType].normalize(ref.inputs, ctx);
         const by = yield* actorId;
         return yield* sql
@@ -317,9 +294,9 @@ export class SpecCostingRepo extends Context.Service<
               const saved = yield* versionCosting(spec);
               // An item is one of the other types only by coming from such a quote.
               if (!costingSetsBlank(ref.quoteType) && saved?.quoteType !== ref.quoteType) {
-                return yield* new ValidationFailed({
-                  message: `This item is costed as a box, not as a ${registry[ref.quoteType].title.toLowerCase()} quote`,
-                });
+                return yield* invalid(
+                  `This item is costed as a box, not as a ${registry[ref.quoteType].title.toLowerCase()} quote`,
+                );
               }
               const style = yield* styleOf(spec.styleId);
               const mode = style?.dimsMode ?? "manual";
@@ -378,6 +355,7 @@ export class SpecCostingRepo extends Context.Service<
           );
       });
 
+      /** How an item reads as a quote to rebuild it from (docs/quoting.md, "Rebuild an item"). */
       const rebuild = Effect.fn("SpecCostingRepo.rebuild")(function* (spec: SpecWithoutHistory) {
         const facts = yield* factsOf(spec, yield* styleOf(spec.styleId));
         const inner = yield* boardOf(spec.innerSupplierMaterialId, spec.innerStockBoardPartId);
@@ -451,6 +429,7 @@ export class SpecCostingRepo extends Context.Service<
         } satisfies ItemAsQuote;
       });
 
+      /** Fills a new spec's glue flap, blank, scores and route from its style. */
       const fillNew = Effect.fn("SpecCostingRepo.fillNew")(function* (input: CreateSpecInput) {
         const style = yield* styleOf(input.styleId);
         if (!style) return input;
@@ -545,9 +524,11 @@ export class SpecCostingRepo extends Context.Service<
         };
       });
 
-      return SpecCostingRepo.of({ get, cost, rebuild, fillNew });
+      return { get, cost, rebuild, fillNew };
     }),
-  );
+  },
+) {
+  static readonly layer = Layer.effect(SpecCostingRepo, SpecCostingRepo.make);
 
   /** With the quoting setup and engines it reads; needs `SpecRepo` and `SqlClient`. */
   static readonly live = SpecCostingRepo.layer.pipe(

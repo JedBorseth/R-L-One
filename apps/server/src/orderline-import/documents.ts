@@ -5,6 +5,7 @@
 import { businessDate } from "@rl-one/domain";
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
+import { rowsOf } from "../shared/rows.ts";
 import { deliveryAddressId, ensureCustomer } from "./accounts.ts";
 import {
   int,
@@ -62,16 +63,12 @@ const currencyOf = (run: Run, table: "customers" | "suppliers", code: string) =>
     Effect.map((rows) => rows[0]?.currency_code ?? "CAD"),
   );
 
-const decodeLines = Schema.decodeUnknownEffect(
-  Schema.Array(
-    Schema.Struct({
-      key: Schema.String,
-      id: Schema.Int,
-      part_id: Schema.Int,
-      quantity: Schema.Number,
-    }),
-  ),
-);
+const readLines = rowsOf({
+  key: Schema.String,
+  id: Schema.Int,
+  part_id: Schema.Int,
+  quantity: Schema.Number,
+});
 const decodeNumbers = Schema.decodeUnknownEffect(Schema.Array(Schema.Struct({ n: Schema.Number })));
 
 const numbers = (run: Run, query: string) =>
@@ -92,7 +89,7 @@ export const loadDocumentIds = (run: Run) =>
     const lines = yield* run.sql`
       SELECT order_no || '/' || line_no AS key, id, part_id, quantity::float8 AS quantity
       FROM sales_order_lines
-    `.pipe(Effect.flatMap(decodeLines), Effect.orDie);
+    `.pipe(readLines);
     for (const l of lines)
       run.ids.salesLines.set(l.key, { id: l.id, partId: l.part_id, quantity: l.quantity });
   });

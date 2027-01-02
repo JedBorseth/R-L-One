@@ -1,11 +1,8 @@
 import {
   businessDate,
-  type CurrentUser,
   CustomerRequest,
   type CustomerRequestFilter,
-  InvalidState,
   MAX_OPEN_PORTAL_REQUESTS,
-  NotFound,
   PortalItem,
   PortalRequestsView,
   PortalRequestView,
@@ -22,6 +19,8 @@ import * as SqlClient from "effect/sql/SqlClient";
 import { actorId } from "../shared/Actor.ts";
 import { runAfterCommit } from "../shared/afterCommit.ts";
 import type { PageBounds } from "../shared/Paging.ts";
+import { invalidState, notFound } from "../shared/refusals.ts";
+import { rowsAs, rowsOf } from "../shared/rows.ts";
 import { hashToken, isTokenShaped } from "../status-links/token.ts";
 import { RequestNotices } from "./RequestNotices.ts";
 
@@ -33,17 +32,13 @@ const MAX_LISTED = 100;
 const MAX_STAFF_LIST = 500;
 
 /** The link a token opens, if it is a live customer-wide link that takes requests. */
-const decodeGrant = Schema.decodeUnknownEffect(
-  Schema.Array(Schema.Struct({ id: Schema.Int, customerCode: Schema.String })),
-);
-const decodeItems = Schema.decodeUnknownEffect(Schema.Array(PortalItem));
-const decodeViews = Schema.decodeUnknownEffect(Schema.Array(PortalRequestView));
-const decodeRequests = Schema.decodeUnknownEffect(Schema.Array(CustomerRequest));
-const decodeIds = Schema.decodeUnknownEffect(Schema.Array(Schema.Struct({ id: Schema.Int })));
-const decodeCount = Schema.decodeUnknownEffect(Schema.Array(Schema.Struct({ n: Schema.Int })));
-const decodeLocked = Schema.decodeUnknownEffect(
-  Schema.Array(Schema.Struct({ status: Schema.String })),
-);
+const readGrant = rowsOf({ id: Schema.Int, customerCode: Schema.String });
+const readItems = rowsAs(PortalItem);
+const readViews = rowsAs(PortalRequestView);
+const readRequests = rowsAs(CustomerRequest);
+const readIds = rowsOf({ id: Schema.Int });
+const readCount = rowsOf({ n: Schema.Int });
+const readLocked = rowsOf({ status: Schema.String });
 
 /**
  * The customer's items they can ask to repeat (`s` specs of the customer): not archived, with
@@ -117,38 +112,10 @@ export interface Outcome {
  * through a live customer-wide status link that allows requests, and only ever for that link's
  * customer: every read and write is filtered by the customer the token resolves to.
  */
-export class PortalRequestRepo extends Context.Service<
-  PortalRequestRepo,
+export class PortalRequestRepo extends Context.Service<PortalRequestRepo>()(
+  "rl-one/portal-requests/PortalRequestRepo",
   {
-    readonly portal: (token: string) => Effect.Effect<PortalRequestsView, StatusLinkInvalid>;
-    readonly requestQuote: (
-      input: RequestQuoteInput,
-    ) => Effect.Effect<PortalRequestView, StatusLinkInvalid | ValidationFailed>;
-    readonly requestOrder: (
-      input: RequestOrderInput,
-    ) => Effect.Effect<PortalRequestView, StatusLinkInvalid | ValidationFailed>;
-    readonly list: (
-      filter: CustomerRequestFilter & PageBounds,
-    ) => Effect.Effect<ReadonlyArray<CustomerRequest>>;
-    readonly get: (id: number) => Effect.Effect<CustomerRequest, NotFound>;
-    /**
-     * Locks a new request for a decision (inside the caller's transaction), or fails: not
-     * found, or already decided.
-     */
-    readonly lockNew: (id: number) => Effect.Effect<CustomerRequest, NotFound | InvalidState>;
-    /** Records the decision on a request `lockNew` returned. */
-    readonly decide: (
-      id: number,
-      status: "accepted" | "declined",
-      outcome: Outcome,
-    ) => Effect.Effect<CustomerRequest, never, CurrentUser>;
-    /** Requests waiting for staff, for the dashboard. */
-    readonly countNew: () => Effect.Effect<number>;
-  }
->()("rl-one/portal-requests/PortalRequestRepo") {
-  static readonly layer = Layer.effect(
-    PortalRequestRepo,
-    Effect.gen(function* () {
+    make: Effect.gen(function* () {
       const sql = yield* SqlClient.SqlClient;
       const notices = yield* RequestNotices;
 
@@ -160,7 +127,7 @@ export class PortalRequestRepo extends Context.Service<
           SELECT id, customer_code AS "customerCode" FROM status_links
           WHERE token_hash = ${tokenHash} AND revoked_at IS NULL AND allow_requests
             AND order_no IS NULL AND (expires_on IS NULL OR expires_on >= current_date)
-        `.pipe(Effect.flatMap(decodeGrant), Effect.orDie);
+        `.pipe(readGrant);
         if (!link) return yield* invalid;
         return link;
       });
@@ -172,7 +139,7 @@ export class PortalRequestRepo extends Context.Service<
             ${id === undefined ? sql`` : sql`AND r.id = ${id}`}
           ORDER BY r.created_at DESC, r.id DESC
           LIMIT ${MAX_LISTED}
-        `.pipe(Effect.flatMap(decodeViews), Effect.orDie);
+        `.pipe(readViews);
 
       const portal = Effect.fn("PortalRequestRepo.portal")(function* (token: string) {
         const link = yield* grant(token);
@@ -186,7 +153,7 @@ export class PortalRequestRepo extends Context.Service<
                 AND o.ordered_on IS NOT NULL
               ORDER BY o.ordered_on DESC, s.item_no
               LIMIT ${MAX_ITEMS}
-            `.pipe(Effect.flatMap(decodeItems), Effect.orDie),
+            `.pipe(readItems),
             views(link.customerCode),
           ],
           { concurrency: "unbounded" },
@@ -199,7 +166,7 @@ export class PortalRequestRepo extends Context.Service<
         const [row] = yield* sql`
           SELECT count(*)::int AS n FROM portal_requests
           WHERE customer_code = ${customerCode} AND status = 'new'
-        `.pipe(Effect.flatMap(decodeCount), Effect.orDie);
+        `.pipe(readCount);
         if ((row?.n ?? 0) >= MAX_OPEN_PORTAL_REQUESTS) {
           return yield* new ValidationFailed({
             message:
@@ -244,7 +211,7 @@ export class PortalRequestRepo extends Context.Service<
                   ${clean(input.colours)}, ${clean(input.closure)},
                   ${[...input.quantities]}::integer[])
           RETURNING id
-        `.pipe(Effect.flatMap(decodeIds), Effect.orDie);
+        `.pipe(readIds);
         return yield* created(link.customerCode, row!.id);
       });
 
@@ -262,7 +229,7 @@ export class PortalRequestRepo extends Context.Service<
           SELECT s.id ${sql.literal(itemsFrom)}
           WHERE s.customer_code = ${link.customerCode} AND s.item_no = ${input.specNo}
             AND NOT s.archived AND o.ordered_on IS NOT NULL
-        `.pipe(Effect.flatMap(decodeIds), Effect.orDie);
+        `.pipe(readIds);
         if (!spec) {
           return yield* new ValidationFailed({ message: "That item can't be ordered here" });
         }
@@ -276,7 +243,7 @@ export class PortalRequestRepo extends Context.Service<
                   ${clean(input.notes)}, ${spec.id}, ${input.quantity},
                   ${clean(input.customerPo)}, ${input.wantedOn})
           RETURNING id
-        `.pipe(Effect.flatMap(decodeIds), Effect.orDie);
+        `.pipe(readIds);
         return yield* created(link.customerCode, row!.id);
       });
 
@@ -295,33 +262,37 @@ export class PortalRequestRepo extends Context.Service<
           ${where.length > 0 ? sql`WHERE ${sql.and(where)}` : sql``}
           ORDER BY r.created_at DESC, r.id DESC
           LIMIT ${filter.limit ?? MAX_STAFF_LIST} OFFSET ${filter.offset ?? 0}
-        `.pipe(Effect.flatMap(decodeRequests), Effect.orDie);
+        `.pipe(readRequests);
       });
 
       const get = Effect.fn("PortalRequestRepo.get")(function* (id: number) {
         const [request] = yield* sql`${sql.literal(requestSelect)} WHERE r.id = ${id}`.pipe(
-          Effect.flatMap(decodeRequests),
-          Effect.orDie,
+          readRequests,
         );
-        if (!request) return yield* new NotFound({ entity: "CustomerRequest", key: String(id) });
+        if (!request) return yield* notFound("CustomerRequest", id);
         return request;
       });
 
+      /**
+       * Locks a new request for a decision (inside the caller's transaction), or fails: not
+       * found, or already decided.
+       */
       const lockNew = Effect.fn("PortalRequestRepo.lockNew")(function* (id: number) {
         const [row] = yield* sql`
           SELECT status FROM portal_requests WHERE id = ${id} FOR UPDATE
-        `.pipe(Effect.flatMap(decodeLocked), Effect.orDie);
-        if (!row) return yield* new NotFound({ entity: "CustomerRequest", key: String(id) });
+        `.pipe(readLocked);
+        if (!row) return yield* notFound("CustomerRequest", id);
         if (row.status !== "new") {
-          return yield* new InvalidState({
-            entity: "CustomerRequest",
-            key: String(id),
-            message: `the request was already ${row.status}`,
-          });
+          return yield* invalidState(
+            "CustomerRequest",
+            id,
+            `the request was already ${row.status}`,
+          );
         }
         return yield* get(id);
       });
 
+      /** Records the decision on a request `lockNew` returned. */
       const decide = Effect.fn("PortalRequestRepo.decide")(function* (
         id: number,
         status: "accepted" | "declined",
@@ -339,10 +310,11 @@ export class PortalRequestRepo extends Context.Service<
         return yield* get(id).pipe(Effect.orDie);
       });
 
+      /** Requests waiting for staff, for the dashboard. */
       const countNew = Effect.fn("PortalRequestRepo.countNew")(function* () {
         const [row] = yield* sql`
           SELECT count(*)::int AS n FROM portal_requests WHERE status = 'new'
-        `.pipe(Effect.flatMap(decodeCount), Effect.orDie);
+        `.pipe(readCount);
         return row?.n ?? 0;
       });
 
@@ -350,16 +322,20 @@ export class PortalRequestRepo extends Context.Service<
       const saved = <A, E>(call: Effect.Effect<A, E>) =>
         call.pipe(sql.withTransaction, Effect.catchTag("SqlError", Effect.die), runAfterCommit);
 
-      return PortalRequestRepo.of({
+      return {
         portal,
-        requestQuote: (input) => saved(requestQuote(input)),
-        requestOrder: (input) => saved(requestOrder(input)),
+        requestQuote: (input: RequestQuoteInput) => saved(requestQuote(input)),
+        requestOrder: (input: RequestOrderInput) => saved(requestOrder(input)),
         list,
         get,
         lockNew,
         decide,
         countNew,
-      });
+      };
     }),
-  ).pipe(Layer.provide(RequestNotices.layer));
+  },
+) {
+  static readonly layer = Layer.effect(PortalRequestRepo, PortalRequestRepo.make).pipe(
+    Layer.provide(RequestNotices.layer),
+  );
 }

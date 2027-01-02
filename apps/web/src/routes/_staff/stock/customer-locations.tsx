@@ -6,6 +6,7 @@ import { ArrowRightLeftIcon } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
 import { CustomerFilter } from "@/components/account-filter";
+import { Choice } from "@/components/choice";
 import { ConfirmDialog } from "@/components/confirm";
 import { type Column, DataTable } from "@/components/data-table";
 import { ListHead } from "@/components/data-table/frozen";
@@ -21,13 +22,6 @@ import { FinishedStockTabs } from "@/components/stock/finished-stock-tabs";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@/components/ui/select";
 import { useAccess } from "@/lib/access";
 import { yesNo } from "@/lib/csv";
 import { formatNumber, qty } from "@/lib/format";
@@ -335,28 +329,27 @@ function TransferTable({
         const key = rowKey(l);
         const value = drafts[key]?.to ?? "";
         return (
-          <Select
+          <Choice
             value={value === "" ? NONE : value}
-            onValueChange={(next) => set(key, { to: next === NONE ? "" : next })}
-          >
-            <SelectTrigger
-              className="w-44"
-              aria-label={`Transfer ${l.partNo} from ${l.locationCode} to`}
-            >
-              <SelectValue />
-            </SelectTrigger>
-            <SelectContent>
-              <SelectItem value={NONE}>Leave here</SelectItem>
-              {targets
+            onChange={(next) => set(key, { to: next === NONE ? "" : next })}
+            options={[
+              [NONE, "Leave here"],
+              ...targets
                 .filter((t) => t.code !== l.locationCode)
-                .map((t) => (
-                  <SelectItem key={t.code} value={t.code}>
-                    {t.description ? `${t.code} · ${t.description}` : t.code}
-                    {ownerOf(t) !== null ? " (customer site)" : ""}
-                  </SelectItem>
-                ))}
-            </SelectContent>
-          </Select>
+                .map(
+                  (t) =>
+                    [
+                      t.code,
+                      <>
+                        {t.description ? `${t.code} · ${t.description}` : t.code}
+                        {ownerOf(t) !== null ? " (customer site)" : ""}
+                      </>,
+                    ] as const,
+                ),
+            ]}
+            className="w-44"
+            aria-label={`Transfer ${l.partNo} from ${l.locationCode} to`}
+          />
         );
       },
     },

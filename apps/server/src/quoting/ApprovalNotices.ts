@@ -57,43 +57,10 @@ const recordOf = (quote: NoticeQuote) => ({
  * priced or submitted it hears the answer. A quote that leaves approval, or gets an answer,
  * takes its unread notices back (`quote_approval_notices_follow`, in the database).
  */
-export class ApprovalNotices extends Context.Service<
-  ApprovalNotices,
+export class ApprovalNotices extends Context.Service<ApprovalNotices>()(
+  "rl-one/quoting/ApprovalNotices",
   {
-    /** Tells everyone who can approve `quote` that the signed-in user submitted it. */
-    readonly submitted: (
-      quote: NoticeQuote,
-      rules: ApprovalRules,
-      note: string,
-    ) => Effect.Effect<void, never, CurrentUser>;
-    /**
-     * Tells `people` (user ids; repeats and nulls are fine) what became of their quote's
-     * approval: "Approved by ZZ Mike". Not the signed-in user, nor anyone who can't open quotes.
-     */
-    readonly answered: (
-      quote: NoticeQuote,
-      people: ReadonlyArray<string | null>,
-      what: string,
-    ) => Effect.Effect<void, never, CurrentUser>;
-    /**
-     * Tells whoever logged the request `quote` answers that a colleague has priced it. News of
-     * its own, not of the approval: submitting or approving the quote doesn't take it back.
-     */
-    readonly priced: (
-      quote: NoticeQuote,
-      asker: string | null,
-      what: string,
-    ) => Effect.Effect<void, never, CurrentUser>;
-    /**
-     * Reminds each approver, once a day, of the quotes submitted before today that still wait:
-     * one notification for them all, in place of the last one they did not read.
-     */
-    readonly remindWaiting: Effect.Effect<{ readonly reminded: number }>;
-  }
->()("rl-one/quoting/ApprovalNotices") {
-  static readonly layer = Layer.effect(
-    ApprovalNotices,
-    Effect.gen(function* () {
+    make: Effect.gen(function* () {
       const sql = yield* SqlClient.SqlClient;
       const notifications = yield* NotificationRepo;
 
@@ -101,6 +68,7 @@ export class ApprovalNotices extends Context.Service<
       const waitedFor = (rules: ApprovalRules) =>
         rules.approvers.length === 0 ? Effect.succeed([]) : approversUnder(sql, rules);
 
+      /** Tells everyone who can approve `quote` that the signed-in user submitted it. */
       const submitted = Effect.fn("ApprovalNotices.submitted")(function* (
         quote: NoticeQuote,
         rules: ApprovalRules,
@@ -149,8 +117,16 @@ export class ApprovalNotices extends Context.Service<
         );
       });
 
+      /**
+       * Tells `people` (user ids; repeats and nulls are fine) what became of their quote's
+       * approval: "Approved by ZZ Mike". Not the signed-in user, nor anyone who can't open quotes.
+       */
       const answered = (quote: NoticeQuote, people: ReadonlyArray<string | null>, what: string) =>
         tell("approval", quote, people, what);
+      /**
+       * Tells whoever logged the request `quote` answers that a colleague has priced it. News of
+       * its own, not of the approval: submitting or approving the quote doesn't take it back.
+       */
       const priced = (quote: NoticeQuote, asker: string | null, what: string) =>
         tell("request", quote, [asker], what);
 
@@ -160,6 +136,10 @@ export class ApprovalNotices extends Context.Service<
       /** The reminders: nobody's doing, unlike a submission or an answer. */
       const reminders = sql`n.kind = 'approval' AND n.actor_id IS NULL`;
 
+      /**
+       * Reminds each approver, once a day, of the quotes submitted before today that still wait:
+       * one notification for them all, in place of the last one they did not read.
+       */
       const remindWaiting = Effect.gen(function* () {
         // One run at a time, so two at once can't both remind.
         yield* sql`SELECT pg_advisory_xact_lock(hashtext('quote_approval.reminders'))`;
@@ -231,5 +211,9 @@ export class ApprovalNotices extends Context.Service<
 
       return { submitted, answered, priced, remindWaiting };
     }),
-  ).pipe(Layer.provide(NotificationRepo.layer));
+  },
+) {
+  static readonly layer = Layer.effect(ApprovalNotices, ApprovalNotices.make).pipe(
+    Layer.provide(NotificationRepo.layer),
+  );
 }

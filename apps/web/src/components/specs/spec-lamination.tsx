@@ -13,27 +13,16 @@ import { Layers2Icon, PencilIcon } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
 import { Code, Panel } from "@/components/app/page";
+import { Choice } from "@/components/choice";
 import { useDirtyDialog, useSavingDialog } from "@/components/confirm";
+import { DialogButtons, DialogHead, submits } from "@/components/dialog-parts";
+import { Labelled } from "@/components/field-box";
 import { Refusal } from "@/components/refusal";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-} from "@/components/ui/dialog";
+import { Dialog, DialogContent } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@/components/ui/select";
 import { describeExit } from "@/lib/errors";
 import { noteLiveChange } from "@/lib/live-queries";
 import { scoresInches, sizeInches } from "@/lib/units";
@@ -276,21 +265,11 @@ function LaminationForm({
   };
 
   return (
-    <form
-      noValidate
-      onSubmit={(e) => {
-        e.preventDefault();
-        void save();
-      }}
-      className="grid gap-5"
-    >
-      <DialogHeader>
-        <DialogTitle>Lamination</DialogTitle>
-        <DialogDescription>
-          The inner sleeve is cut to this item's blank length and cross scores and is as tall as its
-          depth score, so it lines up with the outer, unless you give it a size of its own.
-        </DialogDescription>
-      </DialogHeader>
+    <form noValidate onSubmit={submits(save)} className="grid gap-5">
+      <DialogHead title="Lamination">
+        The inner sleeve is cut to this item's blank length and cross scores and is as tall as its
+        depth score, so it lines up with the outer, unless you give it a size of its own.
+      </DialogHead>
       <div className="flex items-start gap-2.5">
         <Checkbox id="inner-sleeve" checked={on} onCheckedChange={(c) => setOn(c === true)} />
         <Label htmlFor="inner-sleeve" className="font-normal">
@@ -319,8 +298,7 @@ function LaminationForm({
             </div>
             {own && (
               <div className="grid grid-cols-2 gap-3">
-                <div className="grid gap-1.5">
-                  <Label htmlFor="inner-height">Height (in)</Label>
+                <Labelled tight id="inner-height" label="Height (in)">
                   <Input
                     reads="size"
                     id="inner-height"
@@ -328,9 +306,8 @@ function LaminationForm({
                     value={height}
                     onChange={(e) => setHeight(e.target.value)}
                   />
-                </div>
-                <div className="grid gap-1.5">
-                  <Label htmlFor="inner-length">Length (in)</Label>
+                </Labelled>
+                <Labelled tight id="inner-length" label="Length (in)">
                   <Input
                     reads="size"
                     id="inner-length"
@@ -338,26 +315,23 @@ function LaminationForm({
                     value={length}
                     onChange={(e) => setLength(e.target.value)}
                   />
-                </div>
+                </Labelled>
               </div>
             )}
           </fieldset>
-          <div className="grid gap-2">
-            <Label htmlFor="inner-board">Sleeve board</Label>
-            <Select value={board} onValueChange={setBoard}>
-              <SelectTrigger id="inner-board" className="w-full">
-                <SelectValue placeholder="Choose the board" />
-              </SelectTrigger>
-              <SelectContent>
-                <SelectItem value="none">Not chosen yet</SelectItem>
-                {options.map((o) => (
-                  <SelectItem key={o.value} value={o.value}>
-                    {o.label}
-                  </SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
-          </div>
+          <Labelled id="inner-board" label="Sleeve board">
+            <Choice
+              value={board}
+              onChange={setBoard}
+              options={[
+                ["none", "Not chosen yet"],
+                ...options.map((o) => [o.value, o.label] as const),
+              ]}
+              placeholder="Choose the board"
+              id="inner-board"
+              className="w-full"
+            />
+          </Labelled>
           <fieldset className="grid gap-2">
             <legend className="mb-1 text-sm font-medium">Steps that make the sleeve</legend>
             {spec.route.length === 0 && (
@@ -390,8 +364,7 @@ function LaminationForm({
         </>
       )}
       {asks && (
-        <div className="grid gap-1.5">
-          <Label htmlFor="sleeve-reason">Reason</Label>
+        <Labelled tight id="sleeve-reason" label="Reason">
           <Input
             id="sleeve-reason"
             value={reason}
@@ -401,17 +374,10 @@ function LaminationForm({
           <p className="text-muted-foreground text-xs">
             This item has been ordered. {changeReaches(spec, changes)}
           </p>
-        </div>
+        </Labelled>
       )}
       <Refusal message={error} plain />
-      <DialogFooter>
-        <Button type="button" variant="ghost" onClick={onDone}>
-          Cancel
-        </Button>
-        <Button type="submit" disabled={saving}>
-          Save
-        </Button>
-      </DialogFooter>
+      <DialogButtons quiet onCancel={onDone} save="Save" disabled={saving} />
     </form>
   );
 }

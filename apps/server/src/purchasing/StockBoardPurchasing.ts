@@ -3,20 +3,16 @@ import {
   BoardSupplierOption,
   bandPrice,
   boardQuote,
-  type CurrentUser,
   cheapestInCad,
   coverSettings,
   describePartNo,
-  InvalidState,
   type IsoDate,
   type NewPurchaseOrderLine,
-  NotFound,
   type PriceCurrency,
   type PurchaseOrder,
   preferredBoardSupplier,
   reviewStockBoardOrder,
   StockBoardLine,
-  type StockBoardOrderReview,
   type StockBoardReorderLine,
   type StockBoardReviewLine,
   type StockOrderSupplierTerms,
@@ -27,9 +23,7 @@ import {
   stockBoardReorderSheets,
   suggestedLevels,
   suggestedOrderSheets,
-  type UnknownReference,
   USAGE_BASIS_WEEKS,
-  ValidationFailed,
   weeksOfCover,
 } from "@rl-one/domain";
 import * as Context from "effect/Context";
@@ -40,6 +34,8 @@ import * as SqlClient from "effect/sql/SqlClient";
 import { stockPromises } from "../production/boardPromises.ts";
 import { millBoardNeeds } from "../production/millBoardNeeds.ts";
 import { QuotingSetupRepo } from "../quoting/QuotingSetupRepo.ts";
+import { invalid, invalidState, notFound } from "../shared/refusals.ts";
+import { rowsAs } from "../shared/rows.ts";
 import { holdNumbers } from "../shared/Sequences.ts";
 import { partFigures, stockSheetListed } from "../stock/figures.ts";
 import { boardSupplierRules } from "./BoardSupplierRules.ts";
@@ -135,9 +131,9 @@ const SupplierRow = Schema.Struct({
   priceBookCode: Schema.NullOr(Schema.String),
   ...SupplierTermsRow.fields,
 });
-const decodeParts = Schema.decodeUnknownEffect(Schema.Array(PartRow));
-const decodeSuppliers = Schema.decodeUnknownEffect(Schema.Array(SupplierRow));
-const decodeTerms = Schema.decodeUnknownEffect(Schema.Array(SupplierTermsRow));
+const readParts = rowsAs(PartRow);
+const readSuppliers = rowsAs(SupplierRow);
+const readTerms = rowsAs(SupplierTermsRow);
 const Context0 = Schema.Struct({ companyLeadDays: Schema.Number, historyWeeks: Schema.Number });
 const decodeContext = Schema.decodeUnknownEffect(Schema.Array(Context0));
 const PoRow = Schema.Struct({
@@ -145,7 +141,7 @@ const PoRow = Schema.Struct({
   currencyCode: Schema.String,
   exchangeRate: Schema.NullOr(Schema.Number),
 });
-const decodePo = Schema.decodeUnknownEffect(Schema.Array(PoRow));
+const readPo = rowsAs(PoRow);
 
 /** The supplier columns the re-order terms come from, as `su`. */
 const TERMS = `su.code AS "supplierCode", su.name AS "supplierName",
@@ -170,30 +166,10 @@ const TERMS = `su.code AS "supplierCode", su.name AS "supplierName",
  * minimum set; unless it is a custom size they are to have bought for them (`toBuyForJobs`),
  * which Board to order does.
  */
-export class StockBoardPurchasing extends Context.Service<
-  StockBoardPurchasing,
+export class StockBoardPurchasing extends Context.Service<StockBoardPurchasing>()(
+  "rl-one/purchasing/StockBoardPurchasing",
   {
-    readonly list: (input: ListStockBoardInput) => Effect.Effect<ReadonlyArray<StockBoardLine>>;
-    readonly raise: (
-      input: RaiseStockBoardInput,
-    ) => Effect.Effect<
-      ReadonlyArray<PurchaseOrder>,
-      NotFound | UnknownReference | InvalidState | ValidationFailed,
-      CurrentUser
-    >;
-    /** Reviews sheets being ordered; orders nothing. Money only when `showMoney`. */
-    readonly review: (
-      input: ReviewStockBoardInput,
-      showMoney: boolean,
-    ) => Effect.Effect<StockBoardOrderReview, NotFound | ValidationFailed>;
-    readonly setSettings: (
-      input: StockBoardSettingsInput,
-    ) => Effect.Effect<StockBoardLine, NotFound | ValidationFailed>;
-  }
->()("rl-one/purchasing/StockBoardPurchasing") {
-  static readonly layer = Layer.effect(
-    StockBoardPurchasing,
-    Effect.gen(function* () {
+    make: Effect.gen(function* () {
       const sql = yield* SqlClient.SqlClient;
       const purchasing = yield* PurchasingRepo;
       const quotingSetup = yield* QuotingSetupRepo;
@@ -218,8 +194,7 @@ export class StockBoardPurchasing extends Context.Service<
         codes.length === 0
           ? Effect.succeed([] as ReadonlyArray<StockOrderSupplierTerms>)
           : sql`SELECT ${sql.literal(TERMS)} FROM suppliers su WHERE su.code IN ${sql.in(codes)}`.pipe(
-              Effect.flatMap(decodeTerms),
-              Effect.orDie,
+              readTerms,
             );
 
       const build = Effect.fn("StockBoardPurchasing.build")(function* (
@@ -298,7 +273,7 @@ export class StockBoardPurchasing extends Context.Service<
           ) u
           WHERE ${sql.and(where)}
           ORDER BY m.grade, p.deckle_16ths, p.chop_16ths, p.id
-        `.pipe(Effect.flatMap(decodeParts), Effect.orDie);
+        `.pipe(readParts);
         if (parts.length === 0) return [];
 
         const materialIds = [...new Set(parts.map((p) => p.materialId))];
@@ -315,7 +290,7 @@ export class StockBoardPurchasing extends Context.Service<
           FROM supplier_materials sm JOIN suppliers su ON su.code = sm.supplier_code
           WHERE sm.material_id IN ${sql.in(materialIds)} AND sm.active AND NOT su.inactive
           ORDER BY su.name
-        `.pipe(Effect.flatMap(decodeSuppliers), Effect.orDie);
+        `.pipe(readSuppliers);
         const rules = yield* boardSupplierRules(sql, materialIds);
         // The PO is in the supplier's currency, so its prices are read in it.
         const rates = yield* buyingRates(sql);
@@ -488,7 +463,7 @@ export class StockBoardPurchasing extends Context.Service<
           yield* holdNumbers(sql, "purchase");
           const partIds = input.lines.map((l) => l.partId);
           if (new Set(partIds).size !== partIds.length) {
-            return yield* new ValidationFailed({ message: "A sheet size appears on two lines" });
+            return yield* invalid("A sheet size appears on two lines");
           }
           // Lock the parts so two buyers raising at once see each other's orders.
           yield* sql`SELECT id FROM parts WHERE id IN ${sql.in(partIds)} FOR UPDATE`.pipe(
@@ -515,27 +490,27 @@ export class StockBoardPurchasing extends Context.Service<
           for (const line of input.lines) {
             const size = current.get(line.partId);
             if (!size) {
-              return yield* new InvalidState({
-                entity: "Part",
-                key: String(line.partId),
-                message: "Not a board sheet size: only board parts with a width and length",
-              });
+              return yield* invalidState(
+                "Part",
+                line.partId,
+                "Not a board sheet size: only board parts with a width and length",
+              );
             }
             // A custom size is bought here only when jobs cut from it are short.
             if ((!size.isStockBoard && stockBoardForStock(size) >= 0) || !size.active) {
-              return yield* new InvalidState({
-                entity: "Part",
-                key: size.partNo,
-                message: !size.active
+              return yield* invalidState(
+                "Part",
+                size.partNo,
+                !size.active
                   ? `${describePartNo(size.partNo)} is inactive`
                   : `${describePartNo(size.partNo)} is board bought for one job, not stock board: order it on Board to order`,
-              });
+              );
             }
             const option = size.suppliers.find((s) => s.supplierCode === line.supplierCode);
             if (!option) {
-              return yield* new ValidationFailed({
-                message: `${line.supplierCode} does not sell ${size.grade}: choose a supplier with a price for it`,
-              });
+              return yield* invalid(
+                `${line.supplierCode} does not sell ${size.grade}: choose a supplier with a price for it`,
+              );
             }
             // As the Re-order panel fills it in: the supplier's price, else the last one paid it.
             const pricePerMsf =
@@ -545,9 +520,9 @@ export class StockBoardPurchasing extends Context.Service<
                 : boardQuote(option, line.quantity, size.sheetFt2).pricePerMsf) ??
               option.lastPaid?.pricePerMsf;
             if (pricePerMsf === undefined) {
-              return yield* new ValidationFailed({
-                message: `${option.supplierName} has no price for ${size.grade}: enter a price per MSF`,
-              });
+              return yield* invalid(
+                `${option.supplierName} has no price for ${size.grade}: enter a price per MSF`,
+              );
             }
             const group = groups.get(line.supplierCode) ?? [];
             group.push({
@@ -579,6 +554,7 @@ export class StockBoardPurchasing extends Context.Service<
         Effect.catchTag("SqlError", Effect.die),
       );
 
+      /** Reviews sheets being ordered; orders nothing. Money only when `showMoney`. */
       const review = Effect.fn("StockBoardPurchasing.review")(function* (
         input: ReviewStockBoardInput,
         showMoney: boolean,
@@ -591,13 +567,13 @@ export class StockBoardPurchasing extends Context.Service<
             SELECT po.supplier_code AS "supplierCode", po.currency_code AS "currencyCode",
                    po.exchange_rate::float8 AS "exchangeRate"
             FROM purchase_orders po WHERE po.po_no = ${input.poNo}
-          `.pipe(Effect.flatMap(decodePo), Effect.orDie);
-          if (!po) return yield* new NotFound({ entity: "PurchaseOrder", key: String(input.poNo) });
+          `.pipe(readPo);
+          if (!po) return yield* notFound("PurchaseOrder", input.poNo);
           const elsewhere = input.lines.find((l) => l.supplierCode !== po.supplierCode);
           if (elsewhere) {
-            return yield* new ValidationFailed({
-              message: `PO ${input.poNo} is to ${po.supplierCode}, not ${elsewhere.supplierCode}`,
-            });
+            return yield* invalid(
+              `PO ${input.poNo} is to ${po.supplierCode}, not ${elsewhere.supplierCode}`,
+            );
           }
           otherFt2[po.supplierCode] = yield* boardFt2OnOrder(sql, input.poNo);
           const currency = (yield* buyingRates(sql))(po.currencyCode);
@@ -612,8 +588,7 @@ export class StockBoardPurchasing extends Context.Service<
           ),
         );
         for (const id of partIds) {
-          if (!sizes.has(id))
-            return yield* new NotFound({ entity: "Board sheet size", key: String(id) });
+          if (!sizes.has(id)) return yield* notFound("Board sheet size", id);
         }
         const codes = [...new Set(input.lines.map((l) => l.supplierCode))];
         const rates = yield* buyingRates(sql);
@@ -623,7 +598,7 @@ export class StockBoardPurchasing extends Context.Service<
         }));
         for (const code of codes) {
           if (!terms.some((t) => t.supplierCode === code)) {
-            return yield* new NotFound({ entity: "Supplier", key: code });
+            return yield* notFound("Supplier", code);
           }
         }
         const { companyLeadDays } = yield* loadContext;
@@ -674,7 +649,7 @@ export class StockBoardPurchasing extends Context.Service<
             FOR UPDATE
           `;
           if (!found) {
-            return yield* new NotFound({ entity: "Board sheet size", key: String(input.partId) });
+            return yield* notFound("Board sheet size", input.partId);
           }
           const supplierCode = input.standardOrderSupplierCode;
           if (supplierCode) {
@@ -685,9 +660,9 @@ export class StockBoardPurchasing extends Context.Service<
                 AND sm.active AND NOT su.inactive
             `;
             if (!sells) {
-              return yield* new ValidationFailed({
-                message: `${supplierCode} does not sell this grade: choose a supplier that does`,
-              });
+              return yield* invalid(
+                `${supplierCode} does not sell this grade: choose a supplier that does`,
+              );
             }
           }
           if (Object.keys(patch).length > 0) {
@@ -700,7 +675,9 @@ export class StockBoardPurchasing extends Context.Service<
         Effect.catchTag("SqlError", Effect.die),
       );
 
-      return StockBoardPurchasing.of({ list, raise, review, setSettings });
+      return { list, raise, review, setSettings };
     }),
-  );
+  },
+) {
+  static readonly layer = Layer.effect(StockBoardPurchasing, StockBoardPurchasing.make);
 }

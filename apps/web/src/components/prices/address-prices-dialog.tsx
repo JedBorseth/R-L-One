@@ -3,23 +3,11 @@ import type { CustomerPrice, DeliveryAddress } from "@rl-one/domain";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
 import { TagIcon } from "lucide-react";
 import { useState } from "react";
+import { Choice } from "@/components/choice";
+import { DialogHead } from "@/components/dialog-parts";
 import { QueryView } from "@/components/query-view";
 import { Button } from "@/components/ui/button";
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogHeader,
-  DialogTitle,
-  DialogTrigger,
-} from "@/components/ui/dialog";
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@/components/ui/select";
+import { Dialog, DialogContent, DialogTrigger } from "@/components/ui/dialog";
 import { customerPricesAtom } from "@/rpc/customer-prices";
 import { CustomerPriceTable } from "./customer-price-table";
 import { EditPricesFormBody } from "./edit-prices-dialog";
@@ -85,13 +73,10 @@ function AddressPricesBody({
 
   return (
     <>
-      <DialogHeader className="border-b px-6 pt-6 pb-4">
-        <DialogTitle>Deliver-to prices for {label}</DialogTitle>
-        <DialogDescription>
-          Orders delivered to this address take their price from these lists before the customer's
-          default prices.
-        </DialogDescription>
-      </DialogHeader>
+      <DialogHead framed title={<>Deliver-to prices for {label}</>}>
+        Orders delivered to this address take their price from these lists before the customer's
+        default prices.
+      </DialogHead>
       <div className="relative grid max-h-[70vh] gap-5 overflow-y-auto px-6 py-5">
         <QueryView atom={deliverTo}>
           {(rows) => <CustomerPriceTable rows={rows} showCustomer={false} />}
@@ -100,28 +85,24 @@ function AddressPricesBody({
           <span className="text-sm font-medium" id={`add-deliver-to-${address.id}`}>
             Add a deliver-to price
           </span>
-          <Select
+          <Choice
             value=""
-            onValueChange={(value) => {
+            onChange={(value) => {
               const price = addable.find((p) => String(p.id) === value);
               if (price) setAdding(price);
             }}
-          >
-            <SelectTrigger aria-labelledby={`add-deliver-to-${address.id}`} className="w-full">
-              <SelectValue
-                placeholder={addable.length ? "Choose a part" : "No other parts have prices"}
-              />
-            </SelectTrigger>
-            <SelectContent>
-              {addable.map((p) => (
-                <SelectItem key={p.id} value={String(p.id)}>
-                  {p.partNo}
-                  {p.customerPartNo ? ` · ${p.customerPartNo}` : ""}
-                  {p.description ? ` · ${p.description}` : ""}
-                </SelectItem>
-              ))}
-            </SelectContent>
-          </Select>
+            options={addable.map((p) => [
+              String(p.id),
+              <>
+                {p.partNo}
+                {p.customerPartNo ? ` · ${p.customerPartNo}` : ""}
+                {p.description ? ` · ${p.description}` : ""}
+              </>,
+            ])}
+            placeholder={addable.length ? "Choose a part" : "No other parts have prices"}
+            aria-labelledby={`add-deliver-to-${address.id}`}
+            className="w-full"
+          />
           <p className="text-muted-foreground text-xs">
             Starts from the part's default bands; change them before saving.
           </p>

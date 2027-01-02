@@ -7,17 +7,10 @@ import * as Schema from "effect/Schema";
 import { useState } from "react";
 import { toast } from "sonner";
 import { useDirtyDialog } from "@/components/confirm";
+import { DialogButtons, DialogHead, submits } from "@/components/dialog-parts";
 import { useAppForm, useFormDirty } from "@/components/form";
 import { Refusal } from "@/components/refusal";
-import { Button } from "@/components/ui/button";
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-} from "@/components/ui/dialog";
+import { Dialog, DialogContent } from "@/components/ui/dialog";
 import { describeExit } from "@/lib/errors";
 import { cloneStyleAtom, estimatingKey, flutesAtom, setStyleRouteAtom } from "@/rpc/estimating";
 import { costCentreCodesAtom } from "@/rpc/setup";
@@ -153,22 +146,17 @@ function StepForm({
   });
   useDirtyDialog(useFormDirty(form));
   return (
-    <form
-      className="grid gap-5"
-      onSubmit={(e) => {
-        e.preventDefault();
-        void form.handleSubmit();
-      }}
-    >
-      <DialogHeader>
-        <DialogTitle>
-          Step {step.seq} · {step.machineCode}
-        </DialogTitle>
-        <DialogDescription>
-          A new item of this style copies the step only when its design meets every condition. Items
-          record no hand holes or case maker yet, so a step that needs either is left out.
-        </DialogDescription>
-      </DialogHeader>
+    <form className="grid gap-5" onSubmit={submits(() => form.handleSubmit())}>
+      <DialogHead
+        title={
+          <>
+            Step {step.seq} · {step.machineCode}
+          </>
+        }
+      >
+        A new item of this style copies the step only when its design meets every condition. Items
+        record no hand holes or case maker yet, so a step that needs either is left out.
+      </DialogHead>
       <div className="grid gap-4 sm:grid-cols-2">
         <form.AppField name="costCentreCode">
           {(f) => (
@@ -220,14 +208,11 @@ function StepForm({
         </form.AppField>
       </div>
       <Refusal message={serverError} />
-      <DialogFooter>
-        <Button type="button" variant="outline" onClick={onDone}>
-          Cancel
-        </Button>
+      <DialogButtons onCancel={onDone}>
         <form.AppForm>
           <form.SubmitButton>Save step</form.SubmitButton>
         </form.AppForm>
-      </DialogFooter>
+      </DialogButtons>
     </form>
   );
 }
@@ -298,21 +283,16 @@ function CloneForm_({
   });
   useDirtyDialog(useFormDirty(form));
   return (
-    <form
-      className="grid gap-5"
-      onSubmit={(e) => {
-        e.preventDefault();
-        void form.handleSubmit();
-      }}
-    >
-      <DialogHeader>
-        <DialogTitle>
-          Copy style {style.styleNo} {style.fluteCode}
-        </DialogTitle>
-        <DialogDescription>
-          A new style with the same settings, components and standard route.
-        </DialogDescription>
-      </DialogHeader>
+    <form className="grid gap-5" onSubmit={submits(() => form.handleSubmit())}>
+      <DialogHead
+        title={
+          <>
+            Copy style {style.styleNo} {style.fluteCode}
+          </>
+        }
+      >
+        A new style with the same settings, components and standard route.
+      </DialogHead>
       <div className="grid gap-4 sm:grid-cols-2">
         <form.AppField name="styleNo">
           {(f) => (
@@ -337,14 +317,11 @@ function CloneForm_({
         {(f) => <f.TextField label="Description" autoComplete="off" />}
       </form.AppField>
       <Refusal message={serverError} />
-      <DialogFooter>
-        <Button type="button" variant="outline" onClick={onDone}>
-          Cancel
-        </Button>
+      <DialogButtons onCancel={onDone}>
         <form.AppForm>
           <form.SubmitButton>Copy style</form.SubmitButton>
         </form.AppForm>
-      </DialogFooter>
+      </DialogButtons>
     </form>
   );
 }

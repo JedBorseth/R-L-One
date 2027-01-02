@@ -4,25 +4,13 @@ import * as Exit from "effect/Exit";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
 import { useState } from "react";
 import { toast } from "sonner";
+import { Choice } from "@/components/choice";
+import { DialogButtons, DialogHead, submits } from "@/components/dialog-parts";
+import { Labelled } from "@/components/field-box";
 import { QueryView } from "@/components/query-view";
 import { Refusal } from "@/components/refusal";
 import { Button } from "@/components/ui/button";
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-} from "@/components/ui/dialog";
-import { Label } from "@/components/ui/label";
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@/components/ui/select";
+import { Dialog, DialogContent } from "@/components/ui/dialog";
 import { useAccess } from "@/lib/access";
 import { describeExit } from "@/lib/errors";
 import { inkKeys, inksAtom, plateInksAtom, setPlateInksAtom } from "@/rpc/ink";
@@ -46,23 +34,16 @@ export function PlateInksDialog({
       <DialogContent className="sm:max-w-[560px]">
         {plate && (
           <>
-            <DialogHeader>
-              <DialogTitle>Inks for plate {plate.number}</DialogTitle>
-              <DialogDescription>
-                Link each colour to the ink it prints with. Jobs for items on this plate then show
-                whether their ink is in, and ink to order proposes what they need.
-              </DialogDescription>
-            </DialogHeader>
+            <DialogHead title={<>Inks for plate {plate.number}</>}>
+              Link each colour to the ink it prints with. Jobs for items on this plate then show
+              whether their ink is in, and ink to order proposes what they need.
+            </DialogHead>
             {plate.colours.length === 0 ? (
               <>
                 <p className="text-muted-foreground text-sm">
                   This plate lists no colours. Edit the plate to add them first.
                 </p>
-                <DialogFooter>
-                  <Button variant="outline" onClick={() => onOpenChange(false)}>
-                    Close
-                  </Button>
-                </DialogFooter>
+                <DialogButtons onCancel={() => onOpenChange(false)} cancel="Close" />
               </>
             ) : (
               <QueryView atom={plateInksAtom(plate.id)}>
@@ -122,47 +103,49 @@ function PlateInksForm({
   };
 
   return (
-    <form
-      className="grid gap-4"
-      onSubmit={(e) => {
-        e.preventDefault();
-        void submit();
-      }}
-    >
+    <form className="grid gap-4" onSubmit={submits(submit)}>
       <div className="grid gap-3">
         {links.colours.map((c, index) => {
           const id = `plate-ink-${index}`;
           const value = pickedFor(c.colour, c.partId);
           const suggested = c.partId === null && chosen[c.colour] === undefined && value !== NO_INK;
           return (
-            <div key={c.colour} className="grid gap-1.5 sm:grid-cols-[10rem_1fr] sm:items-center">
-              <Label htmlFor={id}>{c.colour}</Label>
+            <Labelled
+              key={c.colour}
+              tight
+              id={id}
+              label={c.colour}
+              className="sm:grid-cols-[10rem_1fr] sm:items-center"
+            >
               <div>
-                <Select
+                <Choice
                   value={value}
+                  onChange={(v) => setChosen((prev) => ({ ...prev, [c.colour]: v }))}
+                  options={[
+                    [NO_INK, "Not linked"],
+                    ...inks.map(
+                      (i) =>
+                        [
+                          String(i.partId),
+                          <>
+                            {i.colour}
+                            {i.customerName ? ` (${i.customerName})` : ""}
+                          </>,
+                        ] as const,
+                    ),
+                  ]}
                   disabled={!canEdit}
-                  onValueChange={(v) => setChosen((prev) => ({ ...prev, [c.colour]: v }))}
-                >
-                  <SelectTrigger id={id} className="w-full" aria-label={`Ink for ${c.colour}`}>
-                    <SelectValue />
-                  </SelectTrigger>
-                  <SelectContent>
-                    <SelectItem value={NO_INK}>Not linked</SelectItem>
-                    {inks.map((i) => (
-                      <SelectItem key={i.partId} value={String(i.partId)}>
-                        {i.colour}
-                        {i.customerName ? ` (${i.customerName})` : ""}
-                      </SelectItem>
-                    ))}
-                  </SelectContent>
-                </Select>
+                  id={id}
+                  className="w-full"
+                  aria-label={`Ink for ${c.colour}`}
+                />
                 {suggested && (
                   <p className="text-muted-foreground mt-1 text-xs">
                     Suggested by name; saved when you save.
                   </p>
                 )}
               </div>
-            </div>
+            </Labelled>
           );
         })}
       </div>
@@ -170,16 +153,13 @@ function PlateInksForm({
         <p className="text-muted-foreground text-sm">No inks yet: add them on Stock, Ink first.</p>
       )}
       <Refusal message={error} />
-      <DialogFooter>
-        <Button type="button" variant="outline" onClick={onDone}>
-          {canEdit ? "Cancel" : "Close"}
-        </Button>
+      <DialogButtons onCancel={onDone} cancel={canEdit ? "Cancel" : "Close"}>
         {canEdit && (
           <Button type="submit" disabled={busy}>
             Save inks
           </Button>
         )}
-      </DialogFooter>
+      </DialogButtons>
     </form>
   );
 }

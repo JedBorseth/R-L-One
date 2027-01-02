@@ -6,9 +6,9 @@ import * as AsyncResult from "effect/reactivity/AsyncResult";
 import { Loader2Icon } from "lucide-react";
 import { useId, useState } from "react";
 import { toast } from "sonner";
+import { Labelled } from "@/components/field-box";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
 import { Skeleton } from "@/components/ui/skeleton";
 import { useAccess } from "@/lib/access";
 import { describeExit } from "@/lib/errors";
@@ -69,10 +69,9 @@ function Form({ settings }: { readonly settings: CommissionSettings }) {
         toast.error("Couldn't save the words", { description: describeExit(exit) });
       }}
     >
-      <div className="grid gap-1.5">
-        <Label htmlFor={id}>Charges that earn no commission</Label>
+      <Labelled tight id={id} label="Charges that earn no commission">
         <Input id={id} disabled={!canEdit} value={text} onChange={(e) => setText(e.target.value)} />
-      </div>
+      </Labelled>
       {canEdit && (
         <div>
           <Button type="submit" disabled={busy || text === saved}>

@@ -1,9 +1,10 @@
-import { ValidationFailed } from "@rl-one/domain";
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 import type * as SqlClient from "effect/sql/SqlClient";
 import { actorId } from "../shared/Actor.ts";
 import { AT_CUSTOMER_LOCATION } from "../shared/customerLocations.ts";
+import { invalid } from "../shared/refusals.ts";
+import { rowsAs, rowsOf } from "../shared/rows.ts";
 import type { StockLedger } from "../shared/StockLedger.ts";
 
 /**
@@ -24,7 +25,7 @@ const HeldPallet = Schema.Struct({
   unitCost: Schema.Number,
   made: Schema.Boolean,
 });
-const decodeHeld = Schema.decodeUnknownEffect(Schema.Array(HeldPallet));
+const readHeld = rowsAs(HeldPallet);
 
 /**
  * Clears the finished stock held for a job whose order line is being cancelled: stock it made
@@ -49,13 +50,13 @@ export const settleMadeStock = Effect.fn("settleMadeStock")(function* (
     WHERE pl.works_order_no = ${woNo} AND pl.part_id = w.part_id AND pl.quantity > 0
     ORDER BY pl.id
     FOR UPDATE OF pl
-  `.pipe(Effect.flatMap(decodeHeld), Effect.orDie);
+  `.pipe(readHeld);
   const made = held.filter((p) => p.made);
   if (made.length > 0 && disposition === undefined) {
     const total = made.reduce((sum, p) => sum + p.quantity, 0);
-    return yield* new ValidationFailed({
-      message: `job ${woNo} has made ${total.toLocaleString("en-CA")} that are still in stock: say whether they go to waste or stay in stock`,
-    });
+    return yield* invalid(
+      `job ${woNo} has made ${total.toLocaleString("en-CA")} that are still in stock: say whether they go to waste or stay in stock`,
+    );
   }
   const createdBy = made.length > 0 ? yield* actorId : null;
   for (const pallet of held) {
@@ -89,8 +90,8 @@ export const settleMadeStock = Effect.fn("settleMadeStock")(function* (
 });
 
 const OverPallet = Schema.Struct({ ...HeldPallet.fields, woNo: Schema.Int });
-const decodeOvers = Schema.decodeUnknownEffect(Schema.Array(OverPallet));
-const decodeIds = Schema.decodeUnknownEffect(Schema.Array(Schema.Struct({ id: Schema.Int })));
+const readOvers = rowsAs(OverPallet);
+const readIds = rowsOf({ id: Schema.Int });
 
 /**
  * Frees what a finished job still holds once its order line is done with: boxes made over the
@@ -127,7 +128,7 @@ export const freeOvers = Effect.fn("freeOvers")(function* (
       AND NOT ${sql.literal(AT_CUSTOMER_LOCATION("pl"))}
     ORDER BY pl.id
     FOR UPDATE OF pl
-  `.pipe(Effect.flatMap(decodeOvers), Effect.orDie);
+  `.pipe(readOvers);
   if (held.length === 0) return;
   const createdBy = yield* actorId;
   for (const pallet of held) {
@@ -179,7 +180,7 @@ export const holdOversAgain = Effect.fn("holdOversAgain")(function* (
                       AND m.type = 'allocation' AND m.reference = ${input.freedBy})
       ORDER BY pl.id
       FOR UPDATE OF pl
-    `.pipe(Effect.flatMap(decodeIds), Effect.orDie);
+    `.pipe(readIds);
     for (const { id } of freed) {
       yield* ledger.allocate(id, job.woNo, input.reference).pipe(Effect.orDie);
       yield* sql`

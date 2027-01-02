@@ -1,6 +1,6 @@
 import { useId } from "react";
+import { Labelled } from "@/components/field-box";
 import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
 
 /**
  * Asks why an order line's price is below the quoted or approved one (docs/sales.md, "A price
@@ -21,8 +21,12 @@ export function PriceCutReason({
 }) {
   const id = useId();
   return (
-    <div className="bg-warning-soft text-warning-ink grid gap-1.5 rounded-lg px-3 py-2.5">
-      <Label htmlFor={id}>Why the price is below {from}</Label>
+    <Labelled
+      tight
+      id={id}
+      label={<>Why the price is below {from}</>}
+      className="bg-warning-soft text-warning-ink rounded-lg px-3 py-2.5"
+    >
       <Input
         id={id}
         value={value}
@@ -38,6 +42,6 @@ export function PriceCutReason({
           : needsApproval !== null &&
             `One of them has to approve it first, because ${needsApproval}: until then the line is at ${from}.`}
       </p>
-    </div>
+    </Labelled>
   );
 }

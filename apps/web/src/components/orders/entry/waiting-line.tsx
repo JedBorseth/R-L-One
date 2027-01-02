@@ -107,7 +107,6 @@ export function WaitingLineRow({
       </div>
       <div className={cn(CELL, "-mr-1.5 lg:mr-0 lg:justify-end lg:px-0.5")}>
         <Button
-          type="button"
           variant="ghost"
           size="icon"
           className="text-muted-foreground size-(--control-h)"

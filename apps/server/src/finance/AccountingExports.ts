@@ -2,10 +2,10 @@ import { AccountingExport, type AccountingExportKind } from "@rl-one/domain";
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
-import * as Schema from "effect/Schema";
 import * as SqlClient from "effect/sql/SqlClient";
 import { CHANGED_SINCE_EXPORT } from "../invoicing/InvoiceStore.ts";
 import { actorId } from "../shared/Actor.ts";
+import { rowsAs } from "../shared/rows.ts";
 
 /**
  * SQL: accounting was given supplier invoice `pi` and what it keys of it has changed since. The
@@ -54,21 +54,13 @@ export const recordAccountingExport = Effect.fn("finance.recordAccountingExport"
   `.pipe(Effect.orDie);
 });
 
-const decodeExports = Schema.decodeUnknownEffect(Schema.Array(AccountingExport));
+const readExports = rowsAs(AccountingExport);
 
 /** What accounting was given, newest first, and what of it changed since. */
-export class AccountingExports extends Context.Service<
-  AccountingExports,
+export class AccountingExports extends Context.Service<AccountingExports>()(
+  "rl-one/finance/AccountingExports",
   {
-    readonly list: (input: {
-      readonly limit?: number;
-      readonly offset?: number;
-    }) => Effect.Effect<ReadonlyArray<AccountingExport>>;
-  }
->()("rl-one/finance/AccountingExports") {
-  static readonly layer = Layer.effect(
-    AccountingExports,
-    Effect.gen(function* () {
+    make: Effect.gen(function* () {
       const sql = yield* SqlClient.SqlClient;
       const list = Effect.fn("AccountingExports.list")(function* (input: {
         readonly limit?: number;
@@ -107,9 +99,11 @@ export class AccountingExports extends Context.Service<
             WHERE x.export_id = e.id
           ) d
           ORDER BY e.made_at DESC, e.id DESC
-        `.pipe(Effect.flatMap(decodeExports), Effect.orDie);
+        `.pipe(readExports);
       });
-      return AccountingExports.of({ list });
+      return { list };
     }),
-  );
+  },
+) {
+  static readonly layer = Layer.effect(AccountingExports, AccountingExports.make);
 }

@@ -106,7 +106,6 @@ export function OrderSheetPanel({
               return (
                 <Button
                   key={`${s.across}x${s.along}`}
-                  type="button"
                   size="sm"
                   variant={current ? "secondary" : "outline"}
                   className="h-7"

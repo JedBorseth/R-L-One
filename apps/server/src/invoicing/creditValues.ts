@@ -1,10 +1,12 @@
-import { dateText, roundCents, roundTo, toCents, ValidationFailed } from "@rl-one/domain";
+import { dateText, roundCents, roundTo, toCents } from "@rl-one/domain";
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 import type * as SqlClient from "effect/sql/SqlClient";
 import { loadTaxCodes } from "../finance/taxCodes.ts";
 import { DEPOSIT_USED, DEPOSIT_USED_TAX } from "../shared/DepositValue.ts";
 import { IS_LOT_UNIT, KEPT_QTY } from "../shared/LineValue.ts";
+import { invalid } from "../shared/refusals.ts";
+import { rowsAs, rowsOf } from "../shared/rows.ts";
 import { lineTaxParts, shareOut, type TaxPart } from "./taxBreakdown.ts";
 
 /*
@@ -16,16 +18,12 @@ import { lineTaxParts, shareOut, type TaxPart } from "./taxBreakdown.ts";
 export const creditTooEarly = (credit: string, invoiceNo: number, invoice: string) =>
   `Invoice ${invoiceNo} is dated ${dateText(invoice)}, so a credit against it can't be dated ${dateText(credit)}: it would count in a tax period before the sale`;
 
-const decodeEarlyCredits = Schema.decodeUnknownEffect(
-  Schema.Array(
-    Schema.Struct({
-      creditNo: Schema.Int,
-      creditDate: Schema.String,
-      invoiceNo: Schema.Int,
-      invoiceDate: Schema.String,
-    }),
-  ),
-);
+const readEarlyCredits = rowsOf({
+  creditNo: Schema.Int,
+  creditDate: Schema.String,
+  invoiceNo: Schema.Int,
+  invoiceDate: Schema.String,
+});
 
 /** The credit notes among the documents `ids`, or against them, dated before their invoice. */
 export const creditDatedEarly = (sql: SqlClient.SqlClient, ids: ReadonlyArray<number>) =>
@@ -36,7 +34,7 @@ export const creditDatedEarly = (sql: SqlClient.SqlClient, ids: ReadonlyArray<nu
     WHERE ${sql.or([sql.in("cn.id", ids), sql.in("inv.id", ids)])}
       AND cn.status <> 'void' AND cn.invoice_date < inv.invoice_date
     ORDER BY cn.invoice_no
-  `.pipe(Effect.flatMap(decodeEarlyCredits), Effect.orDie);
+  `.pipe(readEarlyCredits);
 
 /** Money and quantities in integer hundredths, to compare and split without float drift. */
 export const cents = toCents;
@@ -85,13 +83,9 @@ export interface CreditableLine extends Schema.Schema.Type<typeof CreditableLine
   /** A credit took tax alone, so what is left is no longer the tax code's share of the goods. */
   readonly taxAlone: boolean;
 }
-const decodeCreditable = Schema.decodeUnknownEffect(Schema.Array(CreditableLine));
-const decodeGoods = Schema.decodeUnknownEffect(
-  Schema.Array(Schema.Struct({ goods: Schema.Number })),
-);
-const decodeRebilled = Schema.decodeUnknownEffect(
-  Schema.Array(Schema.Struct({ orderNo: Schema.Int, lineNo: Schema.Int, invoiceNo: Schema.Int })),
-);
+const readCreditable = rowsAs(CreditableLine);
+const readGoods = rowsOf({ goods: Schema.Number });
+const readRebilled = rowsOf({ orderNo: Schema.Int, lineNo: Schema.Int, invoiceNo: Schema.Int });
 
 /**
  * The lines of an invoice with what credit notes have taken off each, by line id. What invoices
@@ -144,7 +138,7 @@ export const creditableLines = (
         AND ci.id IS DISTINCT FROM ${exceptCreditId}::int
     ) cr ON true
     WHERE l.invoice_id = ${invoiceId}
-  `.pipe(Effect.flatMap(decodeCreditable), Effect.orDie);
+  `.pipe(readCreditable);
     return new Map(
       lines.map((line): readonly [number, CreditableLine] => {
         const taken = new Map<string, number>();
@@ -204,8 +198,7 @@ const taxWith = (
  */
 export const taxCredit = (line: CreditableLine, value: number, taxName: string | undefined) =>
   Effect.gen(function* () {
-    const refuse = (message: string) =>
-      new ValidationFailed({ message: `Line ${line.lineNo}: ${message}` });
+    const refuse = (message: string) => invalid(`Line ${line.lineNo}: ${message}`);
     const tax = cents(value);
     if (tax === 0) return yield* refuse("the smallest tax to credit is 0.01");
     if (line.taxesLeft.length === 0) return yield* refuse("no tax was charged on it");
@@ -238,9 +231,9 @@ export const quantityCredit = (line: CreditableLine, creditQuantity: number) =>
     const quantity = cents(creditQuantity);
     const remaining = cents(line.quantity) - cents(line.creditedQty);
     if (quantity > remaining) {
-      return yield* new ValidationFailed({
-        message: `Line ${line.lineNo}: ${creditQuantity} is more than the ${remaining / 100} left to credit`,
-      });
+      return yield* invalid(
+        `Line ${line.lineNo}: ${creditQuantity} is more than the ${remaining / 100} left to credit`,
+      );
     }
     // The last credit of a line takes whatever value is left, so credits add up to the
     // invoiced value exactly; earlier ones are pro rata, never more than is left (a price
@@ -267,21 +260,21 @@ export const priceCredit = (
 ) =>
   Effect.gen(function* () {
     if (cents(quantity) > cents(line.quantity)) {
-      return yield* new ValidationFailed({
-        message: `Line ${line.lineNo}: ${quantity} is more than the ${line.quantity} invoiced`,
-      });
+      return yield* invalid(
+        `Line ${line.lineNo}: ${quantity} is more than the ${line.quantity} invoiced`,
+      );
     }
     const [priced] = yield* sql`
       SELECT round(priced_value(${quantity}::numeric, ${price}::numeric,
                                 ${line.priceUnitCode}), 2)::float8 AS goods
-    `.pipe(Effect.flatMap(decodeGoods), Effect.orDie);
+    `.pipe(readGoods);
     const goods = cents(priced!.goods);
     const goodsLeft = cents(line.goodsValue) - cents(line.creditedGoods);
     const taxLeft = cents(line.taxValue) - cents(line.creditedTax);
     if (goods > goodsLeft) {
-      return yield* new ValidationFailed({
-        message: `Line ${line.lineNo}: a credit of ${goods / 100} is more than the ${goodsLeft / 100} left to credit`,
-      });
+      return yield* invalid(
+        `Line ${line.lineNo}: a credit of ${goods / 100} is more than the ${goodsLeft / 100} left to credit`,
+      );
     }
     // The credit that takes the last of the goods takes the last of the tax, so cents lost
     // rounding the earlier ones don't stay owing.
@@ -303,12 +296,11 @@ export const percentCredit = (line: CreditableLine, percent: number) =>
     const taxLeft = cents(line.taxValue) - cents(line.creditedTax);
     const goods = Math.min(roundCents((cents(line.goodsValue) * percent) / 100), goodsLeft);
     if (goods <= 0) {
-      return yield* new ValidationFailed({
-        message:
-          goodsLeft <= 0
-            ? `Line ${line.lineNo} has nothing left to credit`
-            : `Line ${line.lineNo}: ${percent}% comes to 0.00`,
-      });
+      return yield* invalid(
+        goodsLeft <= 0
+          ? `Line ${line.lineNo} has nothing left to credit`
+          : `Line ${line.lineNo}: ${percent}% comes to 0.00`,
+      );
     }
     const tax =
       goods === goodsLeft
@@ -347,6 +339,6 @@ export const lotBilledAgain = (sql: SqlClient.SqlClient, creditId: number) =>
         AND NOT il.is_charge AND (i.type = 'invoice' OR il.bills_ahead) AND i.status <> 'void'
         AND il.goods_value > 0 AND ${sql.literal(KEPT_QTY("il"))} > 0
       ORDER BY i.invoice_no LIMIT 1
-    `.pipe(Effect.flatMap(decodeRebilled), Effect.orDie);
+    `.pipe(readRebilled);
     return rebilled;
   });

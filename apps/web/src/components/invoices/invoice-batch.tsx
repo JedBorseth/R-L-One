@@ -7,7 +7,6 @@ import * as Option from "effect/Option";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
 import {
   BookCheckIcon,
-  Loader2Icon,
   MailCheckIcon,
   MailIcon,
   PrinterIcon,
@@ -18,21 +17,16 @@ import {
 import { useState } from "react";
 import { toast } from "sonner";
 import { Code } from "@/components/app/page";
+import { DialogButtons, DialogHead } from "@/components/dialog-parts";
 import { useMayEmail } from "@/components/email/email-access";
+import { Labelled } from "@/components/field-box";
 import { ClosedDateNote, inClosedPeriod, NoPeriodNote } from "@/components/finance/closed-date";
 import { downloadInvoiceExport } from "@/components/finance/invoice-export";
 import { SetupGaps } from "@/components/finance/setup-gaps";
 import { Refusal } from "@/components/refusal";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-} from "@/components/ui/dialog";
+import { Dialog, DialogContent } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Separator } from "@/components/ui/separator";
@@ -389,18 +383,17 @@ export function ConfirmBatchDialog({
   return (
     <Dialog open={action !== null} onOpenChange={(open) => !open && close()}>
       <DialogContent className="sm:max-w-md">
-        <DialogHeader>
-          <DialogTitle>
-            {post
+        <DialogHead
+          title={
+            post
               ? `Mark ${plural(rows.length, "document")} posted to QuickBooks?`
-              : `Issue ${plural(rows.length, "document")}?`}
-          </DialogTitle>
-          <DialogDescription>
-            {post
-              ? "Record that accounting has posted these to QuickBooks. They leave the posting queue. One posted by mistake can be put back from its page, with a reason."
-              : "Record that accounting has issued these. They go to the QuickBooks posting queue; from now on a change needs an amendment with a reason, or a credit note."}
-          </DialogDescription>
-        </DialogHeader>
+              : `Issue ${plural(rows.length, "document")}?`
+          }
+        >
+          {post
+            ? "Record that accounting has posted these to QuickBooks. They leave the posting queue. One posted by mistake can be put back from its page, with a reason."
+            : "Record that accounting has issued these. They go to the QuickBooks posting queue; from now on a change needs an amendment with a reason, or a credit note."}
+        </DialogHead>
 
         <div className="bg-muted/40 divide-border/70 divide-y rounded-lg border text-sm">
           {shown.map((r) => (
@@ -455,8 +448,7 @@ export function ConfirmBatchDialog({
           </p>
         )}
         {poMissing.length > 0 && (
-          <div className="grid gap-2">
-            <Label htmlFor="issue-without-po">Why issue without the customer's PO?</Label>
+          <Labelled id="issue-without-po" label="Why issue without the customer's PO?">
             <Textarea
               id="issue-without-po"
               rows={2}
@@ -471,7 +463,7 @@ export function ConfirmBatchDialog({
                 : `Invoices ${poMissing.map((r) => r.invoiceNo).join(", ")} have no PO, and their customers ask for one on every order.`}{" "}
               Add it with Edit instead if you have it. The reason is kept on the invoice.
             </p>
-          </div>
+          </Labelled>
         )}
         <BatchDeliveryWarning rows={rows} />
         {action === "issue" && <NotDeliveredNote rows={rows} />}
@@ -487,8 +479,7 @@ export function ConfirmBatchDialog({
         )}
 
         {!post && (
-          <div className="grid gap-2">
-            <Label htmlFor="issue-invoice-date">Invoice date</Label>
+          <Labelled id="issue-invoice-date" label="Invoice date">
             <Input
               id="issue-invoice-date"
               type="date"
@@ -507,7 +498,7 @@ export function ConfirmBatchDialog({
               Leave blank to keep each one's own date (a shipment invoice is dated the day it
               shipped).
             </p>
-          </div>
+          </Labelled>
         )}
 
         {post && current !== null && (
@@ -545,8 +536,7 @@ export function ConfirmBatchDialog({
           </div>
         )}
         {post && (
-          <div className="grid gap-2">
-            <Label htmlFor="posting-ref">QuickBooks reference</Label>
+          <Labelled id="posting-ref" label="QuickBooks reference">
             <Input
               id="posting-ref"
               value={postingRef}
@@ -554,20 +544,19 @@ export function ConfirmBatchDialog({
               placeholder="Optional, e.g. the QuickBooks batch or journal number"
               autoComplete="off"
             />
-          </div>
+          </Labelled>
         )}
 
         <Refusal message={error} />
 
-        <DialogFooter>
-          <Button variant="outline" onClick={close} disabled={busy}>
-            Cancel
-          </Button>
-          <Button onClick={confirm} disabled={busy || rows.length === 0 || blocked}>
-            {busy && <Loader2Icon className="animate-spin" />}
-            {post ? "Mark posted" : "Issue"}
-          </Button>
-        </DialogFooter>
+        <DialogButtons
+          onCancel={close}
+          locked={busy}
+          save={post ? "Mark posted" : "Issue"}
+          busy={busy}
+          disabled={rows.length === 0 || blocked}
+          onSave={confirm}
+        />
       </DialogContent>
     </Dialog>
   );

@@ -2,10 +2,11 @@ import { useAtomSet } from "@effect/atom-react";
 import type { PalletBalance, PalletCollection, PalletCreditDue } from "@rl-one/domain";
 import { createFileRoute } from "@tanstack/react-router";
 import * as Exit from "effect/Exit";
-import { Loader2Icon } from "lucide-react";
 import { useId, useState } from "react";
 import { toast } from "sonner";
 import { type Column, DataTable } from "@/components/data-table";
+import { DialogButtons, DialogHead } from "@/components/dialog-parts";
+import { FieldBox, Labelled } from "@/components/field-box";
 import { FilterBar, SelectFilter } from "@/components/filters";
 import { CustomerLink, DespatchLink, InvoiceLink } from "@/components/links";
 import { OneLine } from "@/components/one-line";
@@ -15,17 +16,8 @@ import { QueryView } from "@/components/query-view";
 import { CustomerPicker } from "@/components/quotes/quote-header";
 import { Refusal } from "@/components/refusal";
 import { Button } from "@/components/ui/button";
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-} from "@/components/ui/dialog";
-import { Field, FieldLabel } from "@/components/ui/field";
+import { Dialog, DialogContent } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { useAccess } from "@/lib/access";
 import { describeExit } from "@/lib/errors";
@@ -171,8 +163,7 @@ function CustomerPalletsPage() {
       <Section title="Pallets collected">
         <div className="space-y-4">
           <FilterBar>
-            <div className="grid w-full gap-1.5 sm:w-64">
-              <Label htmlFor={customerId}>Customer</Label>
+            <Labelled tight id={customerId} label="Customer" className="w-full sm:w-64">
               <CustomerPicker
                 id={customerId}
                 value={customerCode ?? null}
@@ -180,7 +171,7 @@ function CustomerPalletsPage() {
                 placeholder="All customers"
                 noneLabel="All customers"
               />
-            </div>
+            </Labelled>
             <SelectFilter
               label="Show"
               value={search.show}
@@ -352,14 +343,15 @@ function SettleDialog({
         className="sm:max-w-md"
         dirty={creditNoteNo.trim() !== "" || reason !== suggested}
       >
-        <DialogHeader>
-          <DialogTitle>
-            {qty(c.quantity)} {c.quantity === 1 ? "pallet" : "pallets"} back on BOL {c.despatchNo}
-          </DialogTitle>
-          <DialogDescription>
-            {c.customerName}, {c.sizes.map((s) => `${s.quantity} × ${s.size}`).join(", ")}
-          </DialogDescription>
-        </DialogHeader>
+        <DialogHead
+          title={
+            <>
+              {qty(c.quantity)} {c.quantity === 1 ? "pallet" : "pallets"} back on BOL {c.despatchNo}
+            </>
+          }
+        >
+          {c.customerName}, {c.sizes.map((s) => `${s.quantity} × ${s.size}`).join(", ")}
+        </DialogHead>
         <div className="grid gap-4">
           <CreditDue collection={c} />
           <div className="grid gap-2 text-sm">
@@ -383,8 +375,7 @@ function SettleDialog({
             </label>
           </div>
           {mode === "credit" ? (
-            <Field>
-              <FieldLabel htmlFor={`${id}-credit`}>Credit note number</FieldLabel>
+            <FieldBox id={`${id}-credit`} label="Credit note number">
               <Input
                 reads="text"
                 id={`${id}-credit`}
@@ -398,10 +389,9 @@ function SettleDialog({
                   credit note's number here.
                 </p>
               )}
-            </Field>
+            </FieldBox>
           ) : (
-            <Field>
-              <FieldLabel htmlFor={`${id}-reason`}>Why no credit is due</FieldLabel>
+            <FieldBox id={`${id}-reason`} label="Why no credit is due">
               <Textarea
                 id={`${id}-reason`}
                 rows={2}
@@ -410,19 +400,11 @@ function SettleDialog({
                 value={reason}
                 onChange={(e) => setReason(e.target.value)}
               />
-            </Field>
+            </FieldBox>
           )}
         </div>
         <Refusal message={error} plain />
-        <DialogFooter>
-          <Button variant="outline" disabled={busy} onClick={onClose}>
-            Cancel
-          </Button>
-          <Button disabled={busy} onClick={run}>
-            {busy && <Loader2Icon className="animate-spin" />}
-            Save
-          </Button>
-        </DialogFooter>
+        <DialogButtons onCancel={onClose} locked={busy} save="Save" busy={busy} onSave={run} />
       </DialogContent>
     </Dialog>
   );

@@ -58,7 +58,7 @@ export function ChargesEditor({
           }
         : {})}
       action={
-        <Button type="button" variant="outline" size="sm" onClick={() => entry.addCharge()}>
+        <Button variant="outline" size="sm" onClick={() => entry.addCharge()}>
           <PlusIcon />
           Add charge
         </Button>
@@ -110,7 +110,6 @@ export function ChargesEditor({
                     </Label>
                   </span>
                   <Button
-                    type="button"
                     variant="ghost"
                     size="icon"
                     className="text-muted-foreground size-(--control-h)"

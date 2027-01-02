@@ -15,19 +15,12 @@ import * as Schema from "effect/Schema";
 import { PlusIcon } from "lucide-react";
 import { type ReactNode, useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
+import { DialogButtons, DialogHead, submits } from "@/components/dialog-parts";
 import { useAppForm } from "@/components/form";
 import { Refusal } from "@/components/refusal";
 import { RegionField, regionCheck } from "@/components/region-field";
 import { Button } from "@/components/ui/button";
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-  DialogTrigger,
-} from "@/components/ui/dialog";
+import { Dialog, DialogContent, DialogTrigger } from "@/components/ui/dialog";
 import { FieldDescription, FieldLegend, FieldSet } from "@/components/ui/field";
 import {
   createCustomerMutation,
@@ -178,12 +171,9 @@ export function NewCustomerDialog({
     <Dialog open={open} onOpenChange={onOpenChange}>
       {trigger && <DialogTrigger asChild>{trigger}</DialogTrigger>}
       <DialogContent className="sm:max-w-xl">
-        <DialogHeader>
-          <DialogTitle>New customer</DialogTitle>
-          <DialogDescription>
-            Open an account or a prospect. You can fill in the rest on its record.
-          </DialogDescription>
-        </DialogHeader>
+        <DialogHead title="New customer">
+          Open an account or a prospect. You can fill in the rest on its record.
+        </DialogHead>
         {open && (
           <NewCustomerFields
             onCancel={() => onOpenChange(false)}
@@ -434,14 +424,7 @@ function NewCustomerFields({
     form.setFieldMeta("buyerName", (meta) => ({ ...meta, isTouched: true }));
 
   return (
-    <form
-      noValidate
-      onSubmit={(e) => {
-        e.preventDefault();
-        form.handleSubmit();
-      }}
-      className="grid gap-5"
-    >
+    <form noValidate onSubmit={submits(() => form.handleSubmit())} className="grid gap-5">
       <div className="grid gap-4 sm:grid-cols-[9rem_1fr]">
         <form.AppField
           name="code"
@@ -633,14 +616,11 @@ function NewCustomerFields({
         }
       </form.Subscribe>
       <Refusal message={formError} plain />
-      <DialogFooter>
-        <Button type="button" variant="outline" onClick={onCancel}>
-          Cancel
-        </Button>
+      <DialogButtons onCancel={onCancel}>
         <form.AppForm>
           <form.SubmitButton>Add customer</form.SubmitButton>
         </form.AppForm>
-      </DialogFooter>
+      </DialogButtons>
     </form>
   );
 }

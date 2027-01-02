@@ -1,6 +1,5 @@
 import {
   CurrentUser,
-  NotFound,
   ROLES,
   type SendStaffAlertInput,
   STAFF_ALERT_IMAGES_MAX_BYTES,
@@ -9,7 +8,6 @@ import {
   type StaffUser,
   SYSTEM_SENDER,
   staffAlertRecipients,
-  ValidationFailed,
 } from "@rl-one/domain";
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
@@ -19,20 +17,18 @@ import * as SqlClient from "effect/sql/SqlClient";
 import type * as Statement from "effect/sql/Statement";
 import { forgetOnError, keepBytes, readBytes } from "../files/FileStorage.ts";
 import { looksLike } from "../files/fileTypes.ts";
+import { invalid, notFound } from "../shared/refusals.ts";
+import { rowsAs, rowsOf } from "../shared/rows.ts";
 import { NotificationRepo } from "./NotificationRepo.ts";
 import { staffWhere } from "./recipients.ts";
 
-const decodeAlerts = Schema.decodeUnknownEffect(Schema.Array(StaffAlert));
-const decodeImages = Schema.decodeUnknownEffect(
-  Schema.Array(
-    Schema.Struct({
-      fileName: Schema.String,
-      contentType: Schema.String,
-      storageKey: Schema.NullOr(Schema.String),
-      content: Schema.NullOr(Schema.Uint8Array),
-    }),
-  ),
-);
+const readAlerts = rowsAs(StaffAlert);
+const readImages = rowsOf({
+  fileName: Schema.String,
+  contentType: Schema.String,
+  storageKey: Schema.NullOr(Schema.String),
+  content: Schema.NullOr(Schema.Uint8Array),
+});
 
 /** How many alerts the list shows. */
 const LISTED = 100;
@@ -45,28 +41,10 @@ export interface StaffAlertImage {
 }
 
 /** Alerts an admin sends to everyone, or to some of them (docs/notifications.md, "Alerts"). */
-export class StaffAlerts extends Context.Service<
-  StaffAlerts,
+export class StaffAlerts extends Context.Service<StaffAlerts>()(
+  "rl-one/notifications/StaffAlerts",
   {
-    /** The latest alerts, newest first, with who each went to and who has yet to read it. */
-    readonly list: Effect.Effect<ReadonlyArray<StaffAlert>>;
-    /**
-     * To everyone with a staff role whose account isn't disabled, or to the roles and people
-     * picked (`staffAlertRecipients`). Whoever sends it gets it only when they are among them.
-     */
-    readonly send: (
-      input: SendStaffAlertInput,
-    ) => Effect.Effect<StaffAlert, ValidationFailed, CurrentUser>;
-    /**
-     * Picture `id` of an alert, for someone the alert was sent to or an admin
-     * (`users.manage`); for anyone else it isn't there.
-     */
-    readonly openImage: (id: number) => Effect.Effect<StaffAlertImage, NotFound, CurrentUser>;
-  }
->()("rl-one/notifications/StaffAlerts") {
-  static readonly layer = Layer.effect(
-    StaffAlerts,
-    Effect.gen(function* () {
+    make: Effect.gen(function* () {
       const sql = yield* SqlClient.SqlClient;
       const notifications = yield* NotificationRepo;
 
@@ -96,7 +74,7 @@ export class StaffAlerts extends Context.Service<
           WHERE ${where}
           ORDER BY a.id DESC
           LIMIT ${LISTED}
-        `.pipe(Effect.flatMap(decodeAlerts), Effect.orDie);
+        `.pipe(readAlerts);
 
       const senderName = (user: StaffUser, from: SendStaffAlertInput["from"]) =>
         from === "system" ? SYSTEM_SENDER : user.name || user.email;
@@ -107,19 +85,23 @@ export class StaffAlerts extends Context.Service<
       ) {
         for (const image of images) {
           if (image.data.byteLength === 0 || !looksLike(image.contentType, image.data)) {
-            return yield* new ValidationFailed({
-              message: `${image.fileName.trim() || "A picture"} is not the JPEG, PNG or WebP picture it says it is`,
-            });
+            return yield* invalid(
+              `${image.fileName.trim() || "A picture"} is not the JPEG, PNG or WebP picture it says it is`,
+            );
           }
         }
         const size = images.reduce((total, image) => total + image.data.byteLength, 0);
         if (size > STAFF_ALERT_IMAGES_MAX_BYTES) {
-          return yield* new ValidationFailed({
-            message: `The pictures are ${(size / 1024 / 1024).toFixed(1)} MB together; an alert can carry at most ${STAFF_ALERT_IMAGES_MAX_BYTES / 1024 / 1024} MB`,
-          });
+          return yield* invalid(
+            `The pictures are ${(size / 1024 / 1024).toFixed(1)} MB together; an alert can carry at most ${STAFF_ALERT_IMAGES_MAX_BYTES / 1024 / 1024} MB`,
+          );
         }
       });
 
+      /**
+       * To everyone with a staff role whose account isn't disabled, or to the roles and people
+       * picked (`staffAlertRecipients`). Whoever sends it gets it only when they are among them.
+       */
       const send = Effect.fn("StaffAlerts.send")(function* ({
         message,
         from,
@@ -134,9 +116,9 @@ export class StaffAlerts extends Context.Service<
         );
         const recipients = staffAlertRecipients(staff, to);
         if (recipients.length === 0) {
-          return yield* new ValidationFailed({
-            message: "Nobody would get this alert: pick a role somebody holds, or a person",
-          });
+          return yield* invalid(
+            "Nobody would get this alert: pick a role somebody holds, or a person",
+          );
         }
         // Kept as picked, in the order the roles are listed everywhere else.
         const toRoles = ROLES.filter((role) => to?.roles.includes(role));
@@ -182,6 +164,10 @@ export class StaffAlerts extends Context.Service<
         return (yield* load(sql`a.id = ${id}`))[0]!;
       });
 
+      /**
+       * Picture `id` of an alert, for someone the alert was sent to or an admin
+       * (`users.manage`); for anyone else it isn't there.
+       */
       const openImage = Effect.fn("StaffAlerts.openImage")(function* (id: number) {
         const user = yield* CurrentUser;
         const [image] = yield* sql`
@@ -192,10 +178,10 @@ export class StaffAlerts extends Context.Service<
             AND (${user.can("users.manage")}::boolean
                  OR EXISTS (SELECT 1 FROM staff_alert_recipients r
                             WHERE r.alert_id = i.alert_id AND r.user_id = ${user.id}))
-        `.pipe(Effect.flatMap(decodeImages), Effect.orDie);
+        `.pipe(readImages);
         const data = image ? yield* readBytes(image) : undefined;
         if (!image || !data) {
-          return yield* new NotFound({ entity: "AlertPicture", key: String(id) });
+          return yield* notFound("AlertPicture", id);
         }
         return {
           fileName: image.fileName,
@@ -204,7 +190,16 @@ export class StaffAlerts extends Context.Service<
         } satisfies StaffAlertImage;
       });
 
-      return { list: load(sql`true`), send, openImage };
+      return {
+        /** The latest alerts, newest first, with who each went to and who has yet to read it. */
+        list: load(sql`true`),
+        send,
+        openImage,
+      };
     }),
-  ).pipe(Layer.provide(NotificationRepo.layer));
+  },
+) {
+  static readonly layer = Layer.effect(StaffAlerts, StaffAlerts.make).pipe(
+    Layer.provide(NotificationRepo.layer),
+  );
 }

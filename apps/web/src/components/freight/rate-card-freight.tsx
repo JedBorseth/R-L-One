@@ -47,7 +47,7 @@ export function RateCardFreight(delivery: Delivery) {
   if (!AsyncResult.isSuccess(card) || card.value.zones.length === 0) return null;
   if (!open) {
     return (
-      <Button type="button" size="sm" variant="ghost" onClick={() => setOpen(true)}>
+      <Button size="sm" variant="ghost" onClick={() => setOpen(true)}>
         <TruckIcon />
         Work out freight
       </Button>
@@ -127,7 +127,6 @@ function FreightPanel({
           </select>
         </div>
         <Button
-          type="button"
           size="sm"
           disabled={freight === null || amount === null}
           onClick={() => {
@@ -140,7 +139,7 @@ function FreightPanel({
             ? "Add freight"
             : `Add ${formatMoneyIn(amount, { currencyCode, exchangeRate })} freight`}
         </Button>
-        <Button type="button" size="sm" variant="ghost" onClick={onClose}>
+        <Button size="sm" variant="ghost" onClick={onClose}>
           Cancel
         </Button>
       </div>

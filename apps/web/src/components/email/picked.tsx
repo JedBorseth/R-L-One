@@ -1,14 +1,9 @@
 import { MailIcon, XIcon } from "lucide-react";
 import { type ReactNode, useCallback, useState } from "react";
+import { DialogHead } from "@/components/dialog-parts";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogHeader,
-  DialogTitle,
-} from "@/components/ui/dialog";
+import { Dialog, DialogContent } from "@/components/ui/dialog";
 import { Separator } from "@/components/ui/separator";
 
 /**
@@ -150,10 +145,7 @@ export function PickedNotice({
   return (
     <Dialog open onOpenChange={(next) => !next && onClose()}>
       <DialogContent className="sm:max-w-md">
-        <DialogHeader>
-          <DialogTitle>{title}</DialogTitle>
-          <DialogDescription>{children}</DialogDescription>
-        </DialogHeader>
+        <DialogHead title={title}>{children}</DialogHead>
       </DialogContent>
     </Dialog>
   );

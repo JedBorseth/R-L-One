@@ -1,16 +1,11 @@
 import {
   type CreateDeliveryAddressInput,
   type CustomerCode,
-  type CustomerNotFound,
   countryOfRegion,
   DeliveryAddress,
-  type InvalidState,
-  NotFound,
   regionCountryMismatch,
   regionProblem,
-  type UnknownReference,
   type UpdateDeliveryAddressInput,
-  ValidationFailed,
 } from "@rl-one/domain";
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
@@ -20,13 +15,13 @@ import * as SqlClient from "effect/sql/SqlClient";
 import { withPin } from "../shared/addressPin.ts";
 import { References } from "../shared/index.ts";
 import { refuseChanged } from "../shared/openedWith.ts";
+import { invalid, notFound } from "../shared/refusals.ts";
+import { rowsOf } from "../shared/rows.ts";
 import { CustomerRepo } from "./CustomerRepo.ts";
 import { columnsOf, firstId, pageOf } from "./sqlHelpers.ts";
 
 const decodeAddresses = Schema.decodeUnknownEffect(Schema.Array(DeliveryAddress));
-const decodeNumbers = Schema.decodeUnknownEffect(
-  Schema.Array(Schema.Struct({ number: Schema.Int })),
-);
+const readNumbers = rowsOf({ number: Schema.Int });
 
 export interface ListDeliveryAddressesInput {
   readonly customerCode: CustomerCode;
@@ -39,26 +34,10 @@ export interface ListDeliveryAddressesInput {
  * Numbered delivery addresses of a customer. Number 0 is reserved for the account's own
  * address and never created here; new addresses take the next free number from 1.
  */
-export class DeliveryAddressRepo extends Context.Service<
-  DeliveryAddressRepo,
+export class DeliveryAddressRepo extends Context.Service<DeliveryAddressRepo>()(
+  "rl-one/DeliveryAddressRepo",
   {
-    readonly list: (
-      input: ListDeliveryAddressesInput,
-    ) => Effect.Effect<ReadonlyArray<DeliveryAddress>, CustomerNotFound>;
-    readonly create: (
-      input: CreateDeliveryAddressInput,
-    ) => Effect.Effect<DeliveryAddress, CustomerNotFound | UnknownReference | ValidationFailed>;
-    readonly update: (
-      input: UpdateDeliveryAddressInput,
-    ) => Effect.Effect<
-      DeliveryAddress,
-      InvalidState | NotFound | UnknownReference | ValidationFailed
-    >;
-  }
->()("rl-one/DeliveryAddressRepo") {
-  static readonly layer = Layer.effect(
-    DeliveryAddressRepo,
-    Effect.gen(function* () {
+    make: Effect.gen(function* () {
       const sql = yield* SqlClient.SqlClient;
       const references = yield* References;
       const customers = yield* CustomerRepo;
@@ -107,25 +86,22 @@ export class DeliveryAddressRepo extends Context.Service<
        */
       const placeCountry = (region: string | undefined, country: string | undefined) => {
         const unknown = regionProblem(region ?? "", country ?? "");
-        if (unknown !== null) return Effect.fail(new ValidationFailed({ message: unknown }));
+        if (unknown !== null) return Effect.fail(invalid(unknown));
         if (country === undefined) {
           const within = region === undefined ? null : countryOfRegion(region);
           return Effect.succeed(within === null ? {} : { country: within });
         }
         const mismatch = regionCountryMismatch(region ?? "", country);
-        return mismatch === null
-          ? Effect.succeed({})
-          : Effect.fail(new ValidationFailed({ message: mismatch }));
+        return mismatch === null ? Effect.succeed({}) : Effect.fail(invalid(mismatch));
       };
 
       /** A blind BOL prints the address's own name, never the customer's, so it needs one. */
       const checkBlind = (address: { readonly alwaysBlind: boolean; readonly name: string }) =>
         address.alwaysBlind && address.name.trim() === ""
           ? Effect.fail(
-              new ValidationFailed({
-                message:
-                  "An address that always ships blind needs a name: it is all a blind BOL prints",
-              }),
+              invalid(
+                "An address that always ships blind needs a name: it is all a blind BOL prints",
+              ),
             )
           : Effect.void;
 
@@ -159,7 +135,7 @@ export class DeliveryAddressRepo extends Context.Service<
           const [next] = yield* sql`
             SELECT coalesce(max(number), 0) + 1 AS number FROM delivery_addresses
             WHERE customer_code = ${input.customerCode}
-          `.pipe(Effect.flatMap(decodeNumbers), Effect.orDie);
+          `.pipe(readNumbers);
           const id = yield* firstId(sql`
             INSERT INTO delivery_addresses ${sql.insert({ ...columnsOf(input), ...place, number: next!.number })}
             RETURNING id
@@ -194,7 +170,7 @@ export class DeliveryAddressRepo extends Context.Service<
           }
           const address = yield* find(input.id);
           if (!address) {
-            return yield* new NotFound({ entity: "DeliveryAddress", key: String(input.id) });
+            return yield* notFound("DeliveryAddress", input.id);
           }
           if (input.alwaysBlind !== undefined || input.name !== undefined) {
             yield* checkBlind(address);
@@ -206,7 +182,9 @@ export class DeliveryAddressRepo extends Context.Service<
         Effect.catchTag("SqlError", Effect.die),
       );
 
-      return DeliveryAddressRepo.of({ list, create, update });
+      return { list, create, update };
     }),
-  );
+  },
+) {
+  static readonly layer = Layer.effect(DeliveryAddressRepo, DeliveryAddressRepo.make);
 }

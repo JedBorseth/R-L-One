@@ -13,22 +13,16 @@ import { CameraIcon } from "lucide-react";
 import { useState } from "react";
 import { StatusBadge } from "@/components/app/page";
 import { type Column, DataTable } from "@/components/data-table";
+import { DialogButtons, DialogHead } from "@/components/dialog-parts";
+import { Labelled } from "@/components/field-box";
 import { agoText, timeText, useNow } from "@/components/forklift/model";
 import { JobLink, PurchaseOrderLink } from "@/components/links";
 import { OneLine } from "@/components/one-line";
 import { describeFailure } from "@/components/production/status";
 import { Refusal } from "@/components/refusal";
 import { Button } from "@/components/ui/button";
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-} from "@/components/ui/dialog";
+import { Dialog, DialogContent } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
 import { useAccess } from "@/lib/access";
 import { dateTime, dateTimeForCsv, formatDate } from "@/lib/format";
 import { cn } from "@/lib/utils";
@@ -286,14 +280,11 @@ function AnswerForm({
 
   return (
     <>
-      <DialogHeader>
-        <DialogTitle>{problemTitle(p)}</DialogTitle>
-        <DialogDescription>
-          {p.woNo !== null && <>Job {p.woNo} · </>}
-          {p.stepMachineCode ?? p.machineCode}
-          {p.operatorName && <> · {p.operatorName}</>} · reported {timeText(p.reportedAt)}
-        </DialogDescription>
-      </DialogHeader>
+      <DialogHead title={problemTitle(p)}>
+        {p.woNo !== null && <>Job {p.woNo} · </>}
+        {p.stepMachineCode ?? p.machineCode}
+        {p.operatorName && <> · {p.operatorName}</>} · reported {timeText(p.reportedAt)}
+      </DialogHead>
       <Refusal message={error} plain />
       {(p.note || problemFacts(p)) && (
         <div className="space-y-1 text-sm">
@@ -310,8 +301,7 @@ function AnswerForm({
           />
         </a>
       )}
-      <div className="grid gap-2">
-        <Label htmlFor="problem-reply">Reply to the operator</Label>
+      <Labelled id="problem-reply" label="Reply to the operator">
         <div className="flex flex-wrap gap-2">
           {FLOOR_PROBLEM_QUICK_REPLIES.map((quick) => (
             <Button
@@ -332,15 +322,15 @@ function AnswerForm({
           onChange={(e) => setReply(e.target.value)}
         />
         <p className="text-muted-foreground text-xs">Shown on the machine's tablet.</p>
-      </div>
-      <DialogFooter>
-        <Button variant="outline" disabled={busy} onClick={() => send("seen")}>
-          {p.status === "seen" ? "Send reply" : "Seen"}
-        </Button>
-        <Button disabled={busy} onClick={() => send("fixed")}>
-          Fixed
-        </Button>
-      </DialogFooter>
+      </Labelled>
+      <DialogButtons
+        onCancel={() => send("seen")}
+        locked={busy}
+        cancel={p.status === "seen" ? "Send reply" : "Seen"}
+        save="Fixed"
+        disabled={busy}
+        onSave={() => send("fixed")}
+      />
     </>
   );
 }

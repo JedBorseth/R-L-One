@@ -1,6 +1,6 @@
-import { ValidationFailed } from "@rl-one/domain";
 import * as Effect from "effect/Effect";
 import type * as SqlClient from "effect/sql/SqlClient";
+import { invalid } from "./refusals.ts";
 
 /**
  * Whether a pallet is at a customer location: a stock location of a customer's own site (a `location`
@@ -30,8 +30,8 @@ export const holdsPart = Effect.fn("holdsPart")(function* (
   `.pipe(Effect.orDie);
   const customer = owner?.customerCode ?? null;
   if (customer !== null && (part.kind !== "finished" || part.customerCode !== customer)) {
-    return yield* new ValidationFailed({
-      message: `${locationCode} is a location of customer ${customer}: it holds only that customer's finished stock`,
-    });
+    return yield* invalid(
+      `${locationCode} is a location of customer ${customer}: it holds only that customer's finished stock`,
+    );
   }
 });

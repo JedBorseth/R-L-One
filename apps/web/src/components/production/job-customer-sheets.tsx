@@ -7,19 +7,12 @@ import { useState } from "react";
 import { toast } from "sonner";
 import { Panel } from "@/components/app/page";
 import { useDirtyDialog } from "@/components/confirm";
+import { DialogButtons, DialogHead, submits } from "@/components/dialog-parts";
+import { InputField } from "@/components/field-box";
 import { Refusal } from "@/components/refusal";
 import { mutationErrorMessage } from "@/components/stock/rpc-errors";
 import { Button } from "@/components/ui/button";
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-} from "@/components/ui/dialog";
-import { Field, FieldLabel } from "@/components/ui/field";
-import { Input } from "@/components/ui/input";
+import { Dialog, DialogContent } from "@/components/ui/dialog";
 import { useAccess } from "@/lib/access";
 import { date, formatInteger, todayIso } from "@/lib/format";
 import { queryIf } from "@/rpc/allowed";
@@ -151,80 +144,55 @@ function ReceiveForm({ woNo, onDone }: { readonly woNo: number; readonly onDone:
   };
 
   return (
-    <form
-      className="grid gap-5"
-      onSubmit={(e) => {
-        e.preventDefault();
-        void save();
-      }}
-    >
-      <DialogHeader>
-        <DialogTitle>Receive the customer's sheets</DialogTitle>
-        <DialogDescription>
-          Records that they are here for job {woNo}. Nothing is added to stock or to the job's cost.
-        </DialogDescription>
-      </DialogHeader>
+    <form className="grid gap-5" onSubmit={submits(save)}>
+      <DialogHead title="Receive the customer's sheets">
+        Records that they are here for job {woNo}. Nothing is added to stock or to the job's cost.
+      </DialogHead>
       <div className="grid grid-cols-2 gap-4">
-        <Field>
-          <FieldLabel htmlFor="customer-sheets">Sheets</FieldLabel>
-          <Input
-            id="customer-sheets"
-            type="number"
-            inputMode="numeric"
-            min={1}
-            step="1"
-            value={sheets}
-            onChange={(e) => setSheets(e.target.value)}
-          />
-        </Field>
-        <Field>
-          <FieldLabel htmlFor="customer-sheets-day">Received</FieldLabel>
-          <Input
-            id="customer-sheets-day"
-            type="date"
-            max={todayIso()}
-            value={receivedOn}
-            onChange={(e) => setReceivedOn(e.target.value)}
-          />
-        </Field>
-        <Field className="col-span-2">
-          <FieldLabel htmlFor="customer-sheets-what">What they are (optional)</FieldLabel>
-          <Input
-            id="customer-sheets-what"
-            placeholder="Grade, size, print"
-            maxLength={200}
-            value={description}
-            onChange={(e) => setDescription(e.target.value)}
-          />
-        </Field>
-        <Field>
-          <FieldLabel htmlFor="customer-sheets-slip">Customer's slip (optional)</FieldLabel>
-          <Input
-            id="customer-sheets-slip"
-            maxLength={60}
-            value={reference}
-            onChange={(e) => setReference(e.target.value)}
-          />
-        </Field>
-        <Field>
-          <FieldLabel htmlFor="customer-sheets-where">Location (optional)</FieldLabel>
-          <Input
-            id="customer-sheets-where"
-            placeholder="Code, e.g. WHSE"
-            value={location}
-            onChange={(e) => setLocation(e.target.value)}
-          />
-        </Field>
+        <InputField
+          id="customer-sheets"
+          label="Sheets"
+          type="number"
+          inputMode="numeric"
+          min={1}
+          step="1"
+          value={sheets}
+          onValue={setSheets}
+        />
+        <InputField
+          id="customer-sheets-day"
+          label="Received"
+          type="date"
+          max={todayIso()}
+          value={receivedOn}
+          onValue={setReceivedOn}
+        />
+        <InputField
+          id="customer-sheets-what"
+          label="What they are (optional)"
+          fieldClass="col-span-2"
+          placeholder="Grade, size, print"
+          maxLength={200}
+          value={description}
+          onValue={setDescription}
+        />
+        <InputField
+          id="customer-sheets-slip"
+          label="Customer's slip (optional)"
+          maxLength={60}
+          value={reference}
+          onValue={setReference}
+        />
+        <InputField
+          id="customer-sheets-where"
+          label="Location (optional)"
+          placeholder="Code, e.g. WHSE"
+          value={location}
+          onValue={setLocation}
+        />
       </div>
       <Refusal message={error} />
-      <DialogFooter>
-        <Button type="button" variant="outline" onClick={onDone}>
-          Cancel
-        </Button>
-        <Button type="submit" disabled={saving}>
-          Receive sheets
-        </Button>
-      </DialogFooter>
+      <DialogButtons onCancel={onDone} save="Receive sheets" disabled={saving} />
     </form>
   );
 }

@@ -4,24 +4,12 @@ import type { QuoteRates } from "@rl-one/domain/quoting";
 import * as Exit from "effect/Exit";
 import { useId, useState } from "react";
 import { toast } from "sonner";
-import { Button } from "@/components/ui/button";
+import { Choice } from "@/components/choice";
+import { DialogButtons, DialogHead, submits } from "@/components/dialog-parts";
+import { Labelled } from "@/components/field-box";
 import { Checkbox } from "@/components/ui/checkbox";
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-} from "@/components/ui/dialog";
+import { Dialog, DialogContent } from "@/components/ui/dialog";
 import { Label } from "@/components/ui/label";
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@/components/ui/select";
 import { Textarea } from "@/components/ui/textarea";
 import { describeExit } from "@/lib/errors";
 import { formatDate, formatInteger } from "@/lib/format";
@@ -68,13 +56,10 @@ export function RequoteDialog({
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent className="sm:max-w-md">
-        <DialogHeader>
-          <DialogTitle>Requote {quote.reference}</DialogTitle>
-          <DialogDescription>
-            Makes a new draft version to change and send. Quote {quote.reference} stays as the
-            customer got it, and can still be won or converted until the new version is sent.
-          </DialogDescription>
-        </DialogHeader>
+        <DialogHead title={<>Requote {quote.reference}</>}>
+          Makes a new draft version to change and send. Quote {quote.reference} stays as the
+          customer got it, and can still be won or converted until the new version is sent.
+        </DialogHead>
         {open && (
           <RequoteForm
             quote={quote}
@@ -142,28 +127,16 @@ function RequoteForm({
   };
 
   return (
-    <form
-      className="grid gap-4"
-      onSubmit={(e) => {
-        e.preventDefault();
-        void submit();
-      }}
-    >
-      <div className="grid gap-2">
-        <Label htmlFor={reasonId}>Why requote?</Label>
-        <Select value={reason} onValueChange={(v) => setReason(v as RequoteReason)}>
-          <SelectTrigger id={reasonId} className="w-full">
-            <SelectValue />
-          </SelectTrigger>
-          <SelectContent>
-            {REQUOTE_REASONS.map((r) => (
-              <SelectItem key={r.value} value={r.value}>
-                {r.label}
-              </SelectItem>
-            ))}
-          </SelectContent>
-        </Select>
-      </div>
+    <form className="grid gap-4" onSubmit={submits(submit)}>
+      <Labelled id={reasonId} label="Why requote?">
+        <Choice
+          value={reason}
+          onChange={setReason}
+          options={REQUOTE_REASONS.map((r) => [r.value, r.label])}
+          id={reasonId}
+          className="w-full"
+        />
+      </Labelled>
       <fieldset className="m-0 grid gap-2 border-0 p-0">
         <legend className="mb-2 text-sm font-medium">Start from</legend>
         <PriceChoice
@@ -218,10 +191,14 @@ function RequoteForm({
           </Label>
         </div>
       )}
-      <div className="grid gap-2">
-        <Label htmlFor={detailId}>
-          Detail <span className="text-muted-foreground font-normal">(optional)</span>
-        </Label>
+      <Labelled
+        id={detailId}
+        label={
+          <>
+            Detail <span className="text-muted-foreground font-normal">(optional)</span>
+          </>
+        }
+      >
         <Textarea
           id={detailId}
           rows={2}
@@ -229,15 +206,13 @@ function RequoteForm({
           onChange={(e) => setDetail(e.target.value)}
           placeholder="What they asked for, the competitor's price…"
         />
-      </div>
-      <DialogFooter>
-        <Button type="button" variant="outline" onClick={onCancel} disabled={pending}>
-          Cancel
-        </Button>
-        <Button type="submit" disabled={pending}>
-          {pending ? "Requoting…" : "Make new version"}
-        </Button>
-      </DialogFooter>
+      </Labelled>
+      <DialogButtons
+        onCancel={onCancel}
+        locked={pending}
+        save={pending ? "Requoting…" : "Make new version"}
+        disabled={pending}
+      />
     </form>
   );
 }

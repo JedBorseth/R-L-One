@@ -3,26 +3,20 @@ import type { IsoDate, PurchaseOrderBookLine } from "@rl-one/domain";
 import { ClientOnly, createFileRoute } from "@tanstack/react-router";
 import * as Exit from "effect/Exit";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
-import { Loader2Icon, SearchIcon, Trash2Icon } from "lucide-react";
+import { SearchIcon, Trash2Icon } from "lucide-react";
 import { useId, useState } from "react";
 import { toast } from "sonner";
 import { EmptyMessage, Page, PageHeader, Panel } from "@/components/app/page";
 import { type Column, DataTable } from "@/components/data-table";
+import { DialogButtons, DialogHead } from "@/components/dialog-parts";
+import { Labelled } from "@/components/field-box";
 import { CustomerLink, JobLink, PartLink, PurchaseOrderLink } from "@/components/links";
 import { fillColumn, OneLine } from "@/components/one-line";
 import { SupplierCell } from "@/components/purchasing/cells";
 import { Refusal } from "@/components/refusal";
 import { Button } from "@/components/ui/button";
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-} from "@/components/ui/dialog";
+import { Dialog, DialogContent } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
 import { Skeleton } from "@/components/ui/skeleton";
 import { useAccess } from "@/lib/access";
 import { describeExit } from "@/lib/errors";
@@ -148,23 +142,20 @@ function RangeForm({ search }: { readonly search: ReturnType<typeof deleteSearch
         });
       }}
     >
-      <div className="grid gap-1.5">
-        <Label htmlFor={`${id}-from`}>Customer from</Label>
+      <Labelled tight id={`${id}-from`} label="Customer from">
         <Input id={`${id}-from`} value={from} onChange={(e) => setFrom(e.target.value)} />
-      </div>
-      <div className="grid gap-1.5">
-        <Label htmlFor={`${id}-to`}>Customer to</Label>
+      </Labelled>
+      <Labelled tight id={`${id}-to`} label="Customer to">
         <Input id={`${id}-to`} value={to} onChange={(e) => setTo(e.target.value)} />
-      </div>
-      <div className="grid gap-1.5">
-        <Label htmlFor={`${id}-before`}>Ordered before</Label>
+      </Labelled>
+      <Labelled tight id={`${id}-before`} label="Ordered before">
         <Input
           id={`${id}-before`}
           type="date"
           value={before}
           onChange={(e) => setBefore(e.target.value)}
         />
-      </div>
+      </Labelled>
       <div className="flex items-end justify-end">
         <Button type="submit" disabled={!isDate(before)}>
           <SearchIcon />
@@ -275,23 +266,19 @@ function ConfirmDialog({
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent className="sm:max-w-sm">
-        <DialogHeader>
-          <DialogTitle>Delete {lines.length} board order lines?</DialogTitle>
-          <DialogDescription>
-            The lines on {poCount} {poCount === 1 ? "PO" : "POs"} are cancelled: nothing more is
-            expected from the suppliers. They stay on record.
-          </DialogDescription>
-        </DialogHeader>
+        <DialogHead title={<>Delete {lines.length} board order lines?</>}>
+          The lines on {poCount} {poCount === 1 ? "PO" : "POs"} are cancelled: nothing more is
+          expected from the suppliers. They stay on record.
+        </DialogHead>
         <Refusal message={error} />
-        <DialogFooter>
-          <Button type="button" variant="outline" onClick={() => onOpenChange(false)}>
-            Keep them
-          </Button>
-          <Button type="button" variant="destructive" disabled={busy} onClick={run}>
-            {busy && <Loader2Icon className="animate-spin" />}
-            Delete lines
-          </Button>
-        </DialogFooter>
+        <DialogButtons
+          onCancel={() => onOpenChange(false)}
+          cancel="Keep them"
+          save="Delete lines"
+          destructive
+          busy={busy}
+          onSave={run}
+        />
       </DialogContent>
     </Dialog>
   );

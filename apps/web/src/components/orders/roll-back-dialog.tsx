@@ -3,15 +3,8 @@ import type { SalesOrderLine } from "@rl-one/domain";
 import * as Exit from "effect/Exit";
 import { useId, useState } from "react";
 import { toast } from "sonner";
-import { Button } from "@/components/ui/button";
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-} from "@/components/ui/dialog";
+import { DialogButtons, DialogHead } from "@/components/dialog-parts";
+import { Dialog, DialogContent } from "@/components/ui/dialog";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { usePriceUnits } from "@/hooks/use-price-units";
@@ -80,16 +73,13 @@ export function RollBackDialog({
   return (
     <Dialog open={open} onOpenChange={close}>
       <DialogContent className="sm:max-w-lg">
-        <DialogHeader>
-          <DialogTitle>Roll back to the old price?</DialogTitle>
-          <DialogDescription>
-            {increases.length > 0
-              ? `Undoes "${increases.join('", "')}" on `
-              : "Undoes the increase on "}
-            {lines.length === 1 ? "this line" : `these ${formatInteger(lines.length)} lines`} only,
-            as an exception. The price list and other orders keep the new prices.
-          </DialogDescription>
-        </DialogHeader>
+        <DialogHead title="Roll back to the old price?">
+          {increases.length > 0
+            ? `Undoes "${increases.join('", "')}" on `
+            : "Undoes the increase on "}
+          {lines.length === 1 ? "this line" : `these ${formatInteger(lines.length)} lines`} only, as
+          an exception. The price list and other orders keep the new prices.
+        </DialogHead>
         <ul className="max-h-48 space-y-1 overflow-y-auto text-sm">
           {lines.map((l) => (
             <li key={l.id} className="flex justify-between gap-3">
@@ -118,17 +108,14 @@ export function RollBackDialog({
           />
         </div>
         {error && <p className="text-critical-ink text-sm">{error}</p>}
-        <DialogFooter>
-          <Button variant="ghost" onClick={() => close(false)} disabled={pending}>
-            Cancel
-          </Button>
-          <Button
-            onClick={confirm}
-            disabled={pending || reason.trim() === "" || lines.length === 0}
-          >
-            {pending ? "Rolling back…" : "Roll back"}
-          </Button>
-        </DialogFooter>
+        <DialogButtons
+          quiet
+          onCancel={() => close(false)}
+          locked={pending}
+          save={pending ? "Rolling back…" : "Roll back"}
+          disabled={pending || reason.trim() === "" || lines.length === 0}
+          onSave={confirm}
+        />
       </DialogContent>
     </Dialog>
   );

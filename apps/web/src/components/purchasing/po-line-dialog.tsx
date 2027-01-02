@@ -25,17 +25,13 @@ import * as Exit from "effect/Exit";
 import * as Option from "effect/Option";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
 import * as Schema from "effect/Schema";
-import {
-  BanIcon,
-  CheckCheckIcon,
-  EllipsisIcon,
-  Loader2Icon,
-  PencilIcon,
-  TriangleAlertIcon,
-} from "lucide-react";
+import { BanIcon, CheckCheckIcon, EllipsisIcon, PencilIcon, TriangleAlertIcon } from "lucide-react";
 import { useCallback, useEffect, useId, useState } from "react";
 import { toast } from "sonner";
+import { Choice } from "@/components/choice";
 import { useDirtyDialog, useSavingDialog } from "@/components/confirm";
+import { DialogButtons, DialogHead } from "@/components/dialog-parts";
+import { FieldBox, InputField } from "@/components/field-box";
 import { PriceInput } from "@/components/price-input";
 import { Refusal } from "@/components/refusal";
 import { useSharedEdit } from "@/components/shared-edit";
@@ -45,30 +41,16 @@ import { MsfInput, StockSheetLineReview } from "@/components/stock/stock-board-r
 import { useDieTypeOptions } from "@/components/tooling/die-types";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-} from "@/components/ui/dialog";
+import { Dialog, DialogContent } from "@/components/ui/dialog";
 import {
   DropdownMenu,
   DropdownMenuContent,
   DropdownMenuItem,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
-import { Field, FieldDescription, FieldLabel } from "@/components/ui/field";
+import { FieldDescription } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@/components/ui/select";
 import { useAccess } from "@/lib/access";
 import { useCadRates } from "@/lib/cad-rates";
 import { describeExit } from "@/lib/errors";
@@ -312,18 +294,15 @@ export function AddPoLineDialog({
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent className="sm:max-w-xl">
-        <DialogHeader>
-          <DialogTitle>Add line</DialogTitle>
-          <DialogDescription>
-            {order.type === "sundry"
-              ? "A non-stocked item, coded to the expense it is charged to."
-              : order.type === "tooling"
-                ? "A steel die or a set of print plates: new, or a replacement or spare for one in the register. When it comes in it goes in the register and onto its items."
-                : order.type === "board"
-                  ? "Board sheets, priced per MSF. Leave the price blank for the supplier's price for the grade and area."
-                  : "A bought-in product for stock. Its price comes from the supplier's price on file."}
-          </DialogDescription>
-        </DialogHeader>
+        <DialogHead title="Add line">
+          {order.type === "sundry"
+            ? "A non-stocked item, coded to the expense it is charged to."
+            : order.type === "tooling"
+              ? "A steel die or a set of print plates: new, or a replacement or spare for one in the register. When it comes in it goes in the register and onto its items."
+              : order.type === "board"
+                ? "Board sheets, priced per MSF. Leave the price blank for the supplier's price for the grade and area."
+                : "A bought-in product for stock. Its price comes from the supplier's price on file."}
+        </DialogHead>
         {open && <LineForm order={order} onDone={() => onOpenChange(false)} />}
       </DialogContent>
     </Dialog>
@@ -395,10 +374,9 @@ export function PoLineActions({
       </DropdownMenu>
       <Dialog open={dialog === "edit"} onOpenChange={close}>
         <DialogContent className="sm:max-w-xl">
-          <DialogHeader>
-            <DialogTitle>Edit line {line.lineNo}</DialogTitle>
-            <DialogDescription>{line.partNo ?? line.description}</DialogDescription>
-          </DialogHeader>
+          <DialogHead title={<>Edit line {line.lineNo}</>}>
+            {line.partNo ?? line.description}
+          </DialogHead>
           {dialog === "edit" && (
             <LineForm order={order} line={line} onDone={() => setDialog(null)} />
           )}
@@ -475,37 +453,22 @@ function JobOfLine({
         onDone();
       }}
     >
-      <DialogHeader>
-        <DialogTitle>Job for line {line.lineNo}</DialogTitle>
-        <DialogDescription>
-          The supplier doesn't see this, so the PO stays locked and needn't be sent again.
-        </DialogDescription>
-      </DialogHeader>
-      <Field>
-        <FieldLabel htmlFor={id}>Job</FieldLabel>
-        <Input
-          reads="text"
-          id={id}
-          inputMode="numeric"
-          autoComplete="off"
-          placeholder="None"
-          value={job}
-          onChange={(e) => setJob(e.target.value)}
-        />
-        <FieldDescription>
-          What is received on the line adds to this job's cost. Blank takes it off the job.
-        </FieldDescription>
-      </Field>
+      <DialogHead title={<>Job for line {line.lineNo}</>}>
+        The supplier doesn't see this, so the PO stays locked and needn't be sent again.
+      </DialogHead>
+      <InputField
+        id={id}
+        label="Job"
+        hint="What is received on the line adds to this job's cost. Blank takes it off the job."
+        reads="text"
+        inputMode="numeric"
+        autoComplete="off"
+        placeholder="None"
+        value={job}
+        onValue={setJob}
+      />
       <Refusal message={error} plain />
-      <DialogFooter>
-        <Button type="button" variant="outline" onClick={onDone}>
-          Back
-        </Button>
-        <Button type="submit" disabled={busy || !changed}>
-          {busy && <Loader2Icon className="animate-spin" />}
-          Save
-        </Button>
-      </DialogFooter>
+      <DialogButtons onCancel={onDone} cancel="Back" save="Save" busy={busy} disabled={!changed} />
     </form>
   );
 }
@@ -549,20 +512,21 @@ function CloseLine({
   };
   return (
     <>
-      <DialogHeader>
-        <DialogTitle>
-          {action === "complete" ? "Complete" : "Cancel"} line {line.lineNo}?
-        </DialogTitle>
-        <DialogDescription>
-          {action === "complete"
-            ? `Nothing more is expected on it; what is still outstanding is closed.${
-                toCustomer
-                  ? " If the supplier delivered it straight to the customer, use Receive goods instead: that closes the line and leaves a receipt for the supplier's invoice."
-                  : ""
-              }`
-            : "The line is struck off the order. Nothing has been received on it."}
-        </DialogDescription>
-      </DialogHeader>
+      <DialogHead
+        title={
+          <>
+            {action === "complete" ? "Complete" : "Cancel"} line {line.lineNo}?
+          </>
+        }
+      >
+        {action === "complete"
+          ? `Nothing more is expected on it; what is still outstanding is closed.${
+              toCustomer
+                ? " If the supplier delivered it straight to the customer, use Receive goods instead: that closes the line and leaves a receipt for the supplier's invoice."
+                : ""
+            }`
+          : "The line is struck off the order. Nothing has been received on it."}
+      </DialogHead>
       {isShort && (
         <div className="flex items-start gap-3">
           <Checkbox
@@ -586,19 +550,14 @@ function CloseLine({
         </div>
       )}
       <Refusal message={error} plain />
-      <DialogFooter>
-        <Button type="button" variant="outline" onClick={onDone}>
-          Back
-        </Button>
-        <Button
-          type="button"
-          variant={action === "cancel" ? "destructive" : "default"}
-          disabled={busy}
-          onClick={run}
-        >
-          {action === "complete" ? "Complete line" : "Cancel line"}
-        </Button>
-      </DialogFooter>
+      <DialogButtons
+        onCancel={onDone}
+        cancel="Back"
+        save={action === "complete" ? "Complete line" : "Cancel line"}
+        destructive={action === "cancel"}
+        disabled={busy}
+        onSave={run}
+      />
     </>
   );
 }
@@ -952,20 +911,18 @@ function LineForm({
       )}
       <div className="grid gap-4 sm:grid-cols-6">
         {coded && (
-          <Field className="sm:col-span-6">
-            <FieldLabel htmlFor={ids.description}>Description</FieldLabel>
-            <Input
-              id={ids.description}
-              autoComplete="off"
-              autoFocus={sundry}
-              placeholder={tooling ? "Blank: from what it buys" : undefined}
-              value={draft.description}
-              onChange={(e) => set({ description: e.target.value })}
-            />
-          </Field>
+          <InputField
+            id={ids.description}
+            label="Description"
+            fieldClass="sm:col-span-6"
+            autoComplete="off"
+            autoFocus={sundry}
+            placeholder={tooling ? "Blank: from what it buys" : undefined}
+            value={draft.description}
+            onValue={(value) => set({ description: value })}
+          />
         )}
-        <Field className="sm:col-span-2">
-          <FieldLabel htmlFor={ids.quantity}>{quantityLabel}</FieldLabel>
+        <FieldBox id={ids.quantity} label={quantityLabel} className="sm:col-span-2">
           <Input
             id={ids.quantity}
             inputMode="decimal"
@@ -976,7 +933,7 @@ function LineForm({
           {!fixedUnit && pricedByTheCount(draft.unitCode) && (
             <FieldDescription>In pieces.</FieldDescription>
           )}
-        </Field>
+        </FieldBox>
         {!line &&
           kind === "board" &&
           board &&
@@ -984,8 +941,12 @@ function LineForm({
           board.chop16ths !== null &&
           board.deckle16ths > 0 &&
           board.chop16ths > 0 && (
-            <Field className="sm:col-span-2">
-              <FieldLabel htmlFor={ids.msf}>MSF</FieldLabel>
+            <FieldBox
+              id={ids.msf}
+              label="MSF"
+              hint="Rounds up to whole sheets."
+              className="sm:col-span-2"
+            >
               <MsfInput
                 id={ids.msf}
                 sheets={
@@ -998,31 +959,29 @@ function LineForm({
                 onSheets={(sheets) => set({ quantity: sheets === undefined ? "" : String(sheets) })}
                 label="MSF"
               />
-              <FieldDescription>Rounds up to whole sheets.</FieldDescription>
-            </Field>
+            </FieldBox>
           )}
         {!fixedUnit && (
-          <Field className="sm:col-span-2">
-            <FieldLabel htmlFor={ids.unit}>Unit</FieldLabel>
-            <Select value={draft.unitCode} onValueChange={(v) => set({ unitCode: v })}>
-              <SelectTrigger id={ids.unit} className="w-full">
-                <SelectValue />
-              </SelectTrigger>
-              <SelectContent>
-                {unitOptions.map((u) => (
-                  <SelectItem key={u.code} value={u.code}>
-                    {unitChoice(u)}
-                  </SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
-          </Field>
+          <FieldBox id={ids.unit} label="Unit" className="sm:col-span-2">
+            <Choice
+              value={draft.unitCode}
+              onChange={(v) => set({ unitCode: v })}
+              options={unitOptions.map((u) => [u.code, unitChoice(u)])}
+              id={ids.unit}
+              className="w-full"
+            />
+          </FieldBox>
         )}
         {showCosts && (
-          <Field className="sm:col-span-2">
-            <FieldLabel htmlFor={ids.price}>
-              {priceLabel} ({order.currencyCode})
-            </FieldLabel>
+          <FieldBox
+            id={ids.price}
+            label={
+              <>
+                {priceLabel} ({order.currencyCode})
+              </>
+            }
+            className="sm:col-span-2"
+          >
             <PriceInput
               twin={cadTwin(currency)}
               id={ids.price}
@@ -1032,22 +991,20 @@ function LineForm({
               value={draft.price}
               onChange={(e) => set({ price: e.target.value })}
             />
-          </Field>
+          </FieldBox>
         )}
         {coded && (
-          <Field className="sm:col-span-2">
-            <FieldLabel htmlFor={ids.discount}>Discount %</FieldLabel>
-            <Input
-              id={ids.discount}
-              inputMode="decimal"
-              autoComplete="off"
-              value={draft.discountPct}
-              onChange={(e) => set({ discountPct: e.target.value })}
-            />
-          </Field>
+          <InputField
+            id={ids.discount}
+            label="Discount %"
+            fieldClass="sm:col-span-2"
+            inputMode="decimal"
+            autoComplete="off"
+            value={draft.discountPct}
+            onValue={(value) => set({ discountPct: value })}
+          />
         )}
-        <Field className="sm:col-span-2">
-          <FieldLabel htmlFor={ids.due}>Due</FieldLabel>
+        <FieldBox id={ids.due} label="Due" className="sm:col-span-2">
           <Input
             id={ids.due}
             type="date"
@@ -1055,71 +1012,65 @@ function LineForm({
             onChange={(e) => set({ dueOn: e.target.value })}
           />
           <FieldWarning text={afterRunText(draft.dueOn, runsOn)} />
-        </Field>
+        </FieldBox>
         {forJob && (
-          <Field className="sm:col-span-2">
-            <FieldLabel htmlFor={ids.job}>Job</FieldLabel>
-            <Input
-              reads="text"
-              id={ids.job}
-              inputMode="numeric"
-              autoComplete="off"
-              placeholder={sundry ? "None" : "Stock sheets"}
-              value={draft.job}
-              onChange={(e) => set({ job: e.target.value })}
-            />
-            <FieldDescription>
-              {sundry
+          <InputField
+            id={ids.job}
+            label="Job"
+            hint={
+              sundry
                 ? "The job it is bought for: what is received adds to that job's cost."
-                : "The job the sheets are for. Its item's code prints after the PO number."}
-            </FieldDescription>
-          </Field>
+                : "The job the sheets are for. Its item's code prints after the PO number."
+            }
+            fieldClass="sm:col-span-2"
+            reads="text"
+            inputMode="numeric"
+            autoComplete="off"
+            placeholder={sundry ? "None" : "Stock sheets"}
+            value={draft.job}
+            onValue={(value) => set({ job: value })}
+          />
         )}
         {product && (
           <>
-            <Field className="sm:col-span-2">
-              <FieldLabel htmlFor={ids.pack}>Pack size</FieldLabel>
-              <Input
-                id={ids.pack}
-                inputMode="decimal"
-                autoComplete="off"
-                value={draft.packSize}
-                onChange={(e) => set({ packSize: e.target.value })}
-              />
-            </Field>
-            <Field className="sm:col-span-4">
-              <FieldLabel htmlFor={ids.ref}>Supplier ref</FieldLabel>
-              <Input
-                id={ids.ref}
-                autoComplete="off"
-                value={draft.supplierRef}
-                onChange={(e) => set({ supplierRef: e.target.value })}
-              />
-            </Field>
+            <InputField
+              id={ids.pack}
+              label="Pack size"
+              fieldClass="sm:col-span-2"
+              inputMode="decimal"
+              autoComplete="off"
+              value={draft.packSize}
+              onValue={(value) => set({ packSize: value })}
+            />
+            <InputField
+              id={ids.ref}
+              label="Supplier ref"
+              fieldClass="sm:col-span-4"
+              autoComplete="off"
+              value={draft.supplierRef}
+              onValue={(value) => set({ supplierRef: value })}
+            />
           </>
         )}
         {coded && (
           <>
-            <Field className="sm:col-span-2">
-              <FieldLabel htmlFor={ids.dept}>Department</FieldLabel>
-              <Input
-                id={ids.dept}
-                autoComplete="off"
-                value={draft.expenseDepartment}
-                onChange={(e) => set({ expenseDepartment: e.target.value })}
-              />
-            </Field>
-            <Field className="sm:col-span-2">
-              <FieldLabel htmlFor={ids.cc}>Cost centre</FieldLabel>
-              <Input
-                id={ids.cc}
-                autoComplete="off"
-                value={draft.expenseCostCentre}
-                onChange={(e) => set({ expenseCostCentre: e.target.value })}
-              />
-            </Field>
-            <Field className="sm:col-span-2">
-              <FieldLabel htmlFor={ids.nominal}>Nominal</FieldLabel>
+            <InputField
+              id={ids.dept}
+              label="Department"
+              fieldClass="sm:col-span-2"
+              autoComplete="off"
+              value={draft.expenseDepartment}
+              onValue={(value) => set({ expenseDepartment: value })}
+            />
+            <InputField
+              id={ids.cc}
+              label="Cost centre"
+              fieldClass="sm:col-span-2"
+              autoComplete="off"
+              value={draft.expenseCostCentre}
+              onValue={(value) => set({ expenseCostCentre: value })}
+            />
+            <FieldBox id={ids.nominal} label="Nominal" className="sm:col-span-2">
               <Input
                 id={ids.nominal}
                 autoComplete="off"
@@ -1127,7 +1078,7 @@ function LineForm({
                 onChange={(e) => set({ expenseNominal: e.target.value })}
               />
               {!line && <FieldDescription>Blank: the supplier's default.</FieldDescription>}
-            </Field>
+            </FieldBox>
           </>
         )}
       </div>
@@ -1147,15 +1098,12 @@ function LineForm({
       )}
       {edit.notice}
       <Refusal message={error} />
-      <DialogFooter>
-        <Button type="button" variant="outline" onClick={onDone}>
-          Cancel
-        </Button>
-        <Button type="button" disabled={busy} onClick={submit}>
-          {busy && <Loader2Icon className="animate-spin" />}
-          {line ? "Save" : "Add line"}
-        </Button>
-      </DialogFooter>
+      <DialogButtons
+        onCancel={onDone}
+        save={line ? "Save" : "Add line"}
+        busy={busy}
+        onSave={submit}
+      />
     </div>
   );
 }
@@ -1215,98 +1163,83 @@ function ToolingFields({
   }
   return (
     <div className="grid gap-4 sm:grid-cols-6">
-      <Field className="sm:col-span-3">
-        <FieldLabel htmlFor={ids.tool}>What it buys</FieldLabel>
-        <Select
+      <FieldBox id={ids.tool} label="What it buys" className="sm:col-span-3">
+        <Choice
           value={draft.toolChoice}
-          onValueChange={(v) => set({ toolChoice: v as ToolChoice, toolingId: "" })}
-        >
-          <SelectTrigger id={ids.tool} className="w-full">
-            <SelectValue />
-          </SelectTrigger>
-          <SelectContent>
-            {(Object.keys(toolChoiceLabels) as Array<ToolChoice>).map((c) => (
-              <SelectItem key={c} value={c}>
-                {toolChoiceLabels[c]}
-              </SelectItem>
-            ))}
-          </SelectContent>
-        </Select>
-      </Field>
+          onChange={(v) => set({ toolChoice: v as ToolChoice, toolingId: "" })}
+          options={(Object.keys(toolChoiceLabels) as Array<ToolChoice>).map((c) => [
+            c,
+            toolChoiceLabels[c],
+          ])}
+          id={ids.tool}
+          className="w-full"
+        />
+      </FieldBox>
       {replacing ? (
-        <Field className="sm:col-span-3">
-          <FieldLabel htmlFor={ids.toolRecord}>{kind === "die" ? "Die" : "Plates"}</FieldLabel>
-          <Select value={draft.toolingId} onValueChange={(v) => set({ toolingId: v })}>
-            <SelectTrigger id={ids.toolRecord} className="w-full">
-              <SelectValue placeholder="Choose from the register" />
-            </SelectTrigger>
-            <SelectContent>
-              {tools.map((t) => (
-                <SelectItem key={t.id} value={String(t.id)}>
-                  {t.number}
-                  {t.description ? ` · ${t.description}` : ""}
-                </SelectItem>
-              ))}
-            </SelectContent>
-          </Select>
-        </Field>
-      ) : (
-        <Field className="sm:col-span-3">
-          <FieldLabel htmlFor={ids.toolNumber}>Number</FieldLabel>
-          <Input
-            id={ids.toolNumber}
-            autoComplete="off"
-            maxLength={30}
-            value={draft.toolNumber}
-            onChange={(e) => set({ toolNumber: e.target.value })}
+        <FieldBox
+          id={ids.toolRecord}
+          label={kind === "die" ? "Die" : "Plates"}
+          className="sm:col-span-3"
+        >
+          <Choice
+            value={draft.toolingId}
+            onChange={(v) => set({ toolingId: v })}
+            options={tools.map((t) => [
+              String(t.id),
+              <>
+                {t.number}
+                {t.description ? ` · ${t.description}` : ""}
+              </>,
+            ])}
+            placeholder="Choose from the register"
+            id={ids.toolRecord}
+            className="w-full"
           />
-          <FieldDescription>As it will be marked. Needed before it is received.</FieldDescription>
-        </Field>
+        </FieldBox>
+      ) : (
+        <InputField
+          id={ids.toolNumber}
+          label="Number"
+          hint="As it will be marked. Needed before it is received."
+          fieldClass="sm:col-span-3"
+          autoComplete="off"
+          maxLength={30}
+          value={draft.toolNumber}
+          onValue={(value) => set({ toolNumber: value })}
+        />
       )}
       {kind === "die" ? (
-        <Field className="sm:col-span-3">
-          <FieldLabel htmlFor={ids.dieType}>Die type</FieldLabel>
-          <Select
+        <FieldBox id={ids.dieType} label="Die type" className="sm:col-span-3">
+          <Choice
             value={draft.dieType === "" ? "none" : draft.dieType}
-            onValueChange={(v) => set({ dieType: v === "none" ? "" : v })}
-          >
-            <SelectTrigger id={ids.dieType} className="w-full">
-              <SelectValue />
-            </SelectTrigger>
-            <SelectContent>
-              <SelectItem value="none">Not set</SelectItem>
-              {dieTypes.map((t) => (
-                <SelectItem key={t.value} value={t.value}>
-                  {t.label}
-                </SelectItem>
-              ))}
-            </SelectContent>
-          </Select>
-        </Field>
-      ) : (
-        <Field className="sm:col-span-3">
-          <FieldLabel htmlFor={ids.colours}>Colours</FieldLabel>
-          <Input
-            id={ids.colours}
-            autoComplete="off"
-            placeholder="e.g. Black, PMS 186"
-            value={draft.colours}
-            onChange={(e) => set({ colours: e.target.value })}
+            onChange={(v) => set({ dieType: v === "none" ? "" : v })}
+            options={[["none", "Not set"], ...dieTypes.map((t) => [t.value, t.label] as const)]}
+            id={ids.dieType}
+            className="w-full"
           />
-          <FieldDescription>Up to six, separated by commas.</FieldDescription>
-        </Field>
-      )}
-      <Field className="sm:col-span-3">
-        <FieldLabel htmlFor={ids.items}>For items</FieldLabel>
-        <Input
-          id={ids.items}
+        </FieldBox>
+      ) : (
+        <InputField
+          id={ids.colours}
+          label="Colours"
+          hint="Up to six, separated by commas."
+          fieldClass="sm:col-span-3"
           autoComplete="off"
-          placeholder="e.g. ZZ0001"
-          value={draft.specNos}
-          onChange={(e) => set({ specNos: e.target.value })}
+          placeholder="e.g. Black, PMS 186"
+          value={draft.colours}
+          onValue={(value) => set({ colours: value })}
         />
-        <FieldDescription>Item numbers. Receiving names the tool on each.</FieldDescription>
-      </Field>
+      )}
+      <InputField
+        id={ids.items}
+        label="For items"
+        hint="Item numbers. Receiving names the tool on each."
+        fieldClass="sm:col-span-3"
+        autoComplete="off"
+        placeholder="e.g. ZZ0001"
+        value={draft.specNos}
+        onValue={(value) => set({ specNos: value })}
+      />
       {!draft.toolChoice.startsWith("repair") && (
         <MakerFields ids={ids} draft={draft} set={set} kind={kind} />
       )}
@@ -1338,47 +1271,44 @@ function MakerFields({
     label: string,
     key: "width" | "length" | "sheetWidth" | "sheetLength",
   ) => (
-    <Field className="sm:col-span-1">
-      <FieldLabel htmlFor={id}>{label}</FieldLabel>
-      <Input
-        reads="size"
-        id={id}
-        autoComplete="off"
-        inputMode="decimal"
-        placeholder="in"
-        value={draft[key]}
-        onChange={(e) => set({ [key]: e.target.value } as Partial<Draft>)}
-      />
-    </Field>
+    <InputField
+      id={id}
+      label={label}
+      fieldClass="sm:col-span-1"
+      reads="size"
+      autoComplete="off"
+      inputMode="decimal"
+      placeholder="in"
+      value={draft[key]}
+      onValue={(value) => set({ [key]: value } as Partial<Draft>)}
+    />
   );
   return kind === "die" ? (
     <>
-      <Field className="sm:col-span-2">
-        <FieldLabel htmlFor={ids.numberUp}>Number up</FieldLabel>
-        <Input
-          id={ids.numberUp}
-          autoComplete="off"
-          inputMode="numeric"
-          value={draft.numberUp}
-          onChange={(e) => set({ numberUp: e.target.value })}
-        />
-      </Field>
+      <InputField
+        id={ids.numberUp}
+        label="Number up"
+        fieldClass="sm:col-span-2"
+        autoComplete="off"
+        inputMode="numeric"
+        value={draft.numberUp}
+        onValue={(value) => set({ numberUp: value })}
+      />
       {inches(ids.width, "Die size width", "width")}
       {inches(ids.length, "Die size length", "length")}
       {inches(ids.sheetWidth, "Press sheet width", "sheetWidth")}
       {inches(ids.sheetLength, "Press sheet length", "sheetLength")}
-      <Field className="sm:col-span-6">
-        <FieldLabel htmlFor={ids.board}>Board grade and flute</FieldLabel>
-        <Input
-          id={ids.board}
-          autoComplete="off"
-          maxLength={60}
-          placeholder="e.g. 32ECT C"
-          value={draft.board}
-          onChange={(e) => set({ board: e.target.value })}
-        />
-        <FieldDescription>Printed on the PO for the die maker.</FieldDescription>
-      </Field>
+      <InputField
+        id={ids.board}
+        label="Board grade and flute"
+        hint="Printed on the PO for the die maker."
+        fieldClass="sm:col-span-6"
+        autoComplete="off"
+        maxLength={60}
+        placeholder="e.g. 32ECT C"
+        value={draft.board}
+        onValue={(value) => set({ board: value })}
+      />
     </>
   ) : (
     <>
@@ -1419,8 +1349,7 @@ function BoardPicker({
     );
   };
   return (
-    <Field>
-      <FieldLabel htmlFor={id}>Board</FieldLabel>
+    <FieldBox id={id} label="Board">
       <Input
         id={id}
         autoComplete="off"
@@ -1484,7 +1413,7 @@ function BoardPicker({
           })
           .render()}
       </div>
-    </Field>
+    </FieldBox>
   );
 }
 
@@ -1531,8 +1460,7 @@ export function PartPicker({
   }, [search]);
   const result = useAtomValue(purchasablePartsAtom(supplierCode, query));
   return (
-    <Field>
-      <FieldLabel htmlFor={id}>Product</FieldLabel>
+    <FieldBox id={id} label="Product">
       <Input
         id={id}
         autoComplete="off"
@@ -1584,6 +1512,6 @@ export function PartPicker({
           )
           .render()}
       </div>
-    </Field>
+    </FieldBox>
   );
 }

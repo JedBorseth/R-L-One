@@ -10,6 +10,7 @@ import { type ReactNode, useState } from "react";
 import { toast } from "sonner";
 import { Code, Panel, StatusBadge } from "@/components/app/page";
 import { type Column, DataTable } from "@/components/data-table";
+import { DialogButtons, DialogHead, submits } from "@/components/dialog-parts";
 import { useAppForm } from "@/components/form";
 import { OrderRef, PurchaseOrderLink } from "@/components/links";
 import { fillColumn, OneLine } from "@/components/one-line";
@@ -22,14 +23,7 @@ import {
 } from "@/components/production/status";
 import { Refusal } from "@/components/refusal";
 import { Button } from "@/components/ui/button";
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-} from "@/components/ui/dialog";
+import { Dialog, DialogContent } from "@/components/ui/dialog";
 import { useAccess } from "@/lib/access";
 import { formatDate, formatInteger, formatMoney, formatNumber } from "@/lib/format";
 import { assembleKitsAtom, kitsKey } from "@/rpc/kits";
@@ -404,19 +398,10 @@ function AssembleFields({
   const split = usePalletSplit(quantity, kit.palletQty);
 
   return (
-    <form
-      onSubmit={(e) => {
-        e.preventDefault();
-        form.handleSubmit();
-      }}
-      className="grid gap-5"
-    >
-      <DialogHeader>
-        <DialogTitle>Assemble kits</DialogTitle>
-        <DialogDescription>
-          Job {kit.woNo} · {kit.partNo}. The components go into the kits and the kits into stock.
-        </DialogDescription>
-      </DialogHeader>
+    <form onSubmit={submits(() => form.handleSubmit())} className="grid gap-5">
+      <DialogHead title="Assemble kits">
+        Job {kit.woNo} · {kit.partNo}. The components go into the kits and the kits into stock.
+      </DialogHead>
 
       <div className="bg-muted/60 text-muted-foreground flex flex-wrap gap-x-4 gap-y-1 rounded-lg px-3 py-2 text-xs">
         <span>
@@ -465,14 +450,11 @@ function AssembleFields({
 
       <Refusal message={serverError} />
 
-      <DialogFooter>
-        <Button type="button" variant="outline" onClick={onDone}>
-          Cancel
-        </Button>
+      <DialogButtons onCancel={onDone}>
         <form.AppForm>
           <form.SubmitButton>Assemble</form.SubmitButton>
         </form.AppForm>
-      </DialogFooter>
+      </DialogButtons>
     </form>
   );
 }

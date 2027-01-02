@@ -2,24 +2,18 @@ import {
   type AddReusedPalletsInput,
   AlreadyExists,
   type CountEmptyPalletsInput,
-  type CurrentUser,
   EmptyPalletChange,
   EmptyPalletSize,
-  type InsufficientStock,
-  InvalidState,
   type IsoDate,
-  NotFound,
   PalletCountChange,
   PalletOrderJob,
   PalletOrderLine,
   PalletOrderProposal,
-  type PurchaseOrder,
   palletsToOrderQty,
   type RaisePalletOrderInput,
   type TakeOffEmptyPalletsInput,
   UnknownReference,
   type UpsertPalletSizeInput,
-  ValidationFailed,
 } from "@rl-one/domain";
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
@@ -29,6 +23,8 @@ import * as SqlClient from "effect/sql/SqlClient";
 import { PurchasingRepo } from "../purchasing/PurchasingRepo.ts";
 import { actorId } from "../shared/Actor.ts";
 import { takeOldestFirst } from "../shared/EmptyPalletUse.ts";
+import { invalid, invalidState, notFound } from "../shared/refusals.ts";
+import { rowsAs, rowsOf } from "../shared/rows.ts";
 import { holdNumbers } from "../shared/Sequences.ts";
 import { StockLedger } from "../shared/StockLedger.ts";
 
@@ -136,7 +132,7 @@ const SizeRow = Schema.Struct({
   lastCountAfter: Schema.NullOr(Schema.Number),
 });
 type SizeRow = typeof SizeRow.Type;
-const decodeSizes = Schema.decodeUnknownEffect(Schema.Array(SizeRow));
+const readSizes = rowsAs(SizeRow);
 
 const StockedRow = Schema.Struct({
   partId: Schema.Int,
@@ -144,13 +140,11 @@ const StockedRow = Schema.Struct({
   active: Schema.Boolean,
   price: Schema.NullOr(Schema.Number),
 });
-const decodeStocked = Schema.decodeUnknownEffect(Schema.Array(StockedRow));
-const decodeCodes = Schema.decodeUnknownEffect(
-  Schema.Array(Schema.Struct({ code: Schema.String })),
-);
-const decodeIds = Schema.decodeUnknownEffect(Schema.Array(Schema.Struct({ id: Schema.Int })));
+const readStocked = rowsAs(StockedRow);
+const readCodes = rowsOf({ code: Schema.String });
+const readIds = rowsOf({ id: Schema.Int });
 const FiguresRow = Schema.Struct({ onHand: Schema.Number, onOrder: Schema.Number });
-const decodeFigures = Schema.decodeUnknownEffect(Schema.Array(FiguresRow));
+const readFigures = rowsAs(FiguresRow);
 const ChangeRow = Schema.Struct({
   at: Schema.Date,
   type: Schema.String,
@@ -160,7 +154,7 @@ const ChangeRow = Schema.Struct({
   before: Schema.Number,
   after: Schema.Number,
 });
-const decodeChanges = Schema.decodeUnknownEffect(Schema.Array(ChangeRow));
+const readChanges = rowsAs(ChangeRow);
 const OrderJobRow = Schema.Struct({
   code: Schema.String,
   woNo: Schema.Int,
@@ -169,9 +163,9 @@ const OrderJobRow = Schema.Struct({
   dueOn: Schema.String,
   pallets: Schema.Number,
 });
-const decodeOrderJobs = Schema.decodeUnknownEffect(Schema.Array(OrderJobRow));
+const readOrderJobs = rowsAs(OrderJobRow);
 const PartRow = Schema.Struct({ partId: Schema.Int, description: Schema.String });
-const decodeParts = Schema.decodeUnknownEffect(Schema.Array(PartRow));
+const readParts = rowsAs(PartRow);
 
 const toSize = (row: SizeRow, showCosts: boolean) =>
   new EmptyPalletSize({
@@ -216,59 +210,17 @@ export const palletPartNo = (description: string) =>
 
 type Costs = { readonly showCosts: boolean };
 
-export class EmptyPalletRepo extends Context.Service<
-  EmptyPalletRepo,
+export class EmptyPalletRepo extends Context.Service<EmptyPalletRepo>()(
+  "rl-one/stock/EmptyPalletRepo",
   {
-    readonly list: (
-      input: { readonly includeInactive?: boolean } & Costs,
-    ) => Effect.Effect<ReadonlyArray<EmptyPalletSize>>;
-    readonly upsert: (
-      input: UpsertPalletSizeInput & Costs,
-    ) => Effect.Effect<
-      EmptyPalletSize,
-      AlreadyExists | UnknownReference | InvalidState | ValidationFailed,
-      CurrentUser
-    >;
-    readonly count: (
-      input: CountEmptyPalletsInput & Costs,
-    ) => Effect.Effect<EmptyPalletSize, NotFound | InvalidState | ValidationFailed, CurrentUser>;
-    readonly addReused: (
-      input: AddReusedPalletsInput & Costs,
-    ) => Effect.Effect<EmptyPalletSize, NotFound | ValidationFailed, CurrentUser>;
-    readonly takeOff: (
-      input: TakeOffEmptyPalletsInput & Costs,
-    ) => Effect.Effect<
-      EmptyPalletSize,
-      NotFound | InsufficientStock | ValidationFailed,
-      CurrentUser
-    >;
-    readonly history: (
-      code: string,
-      limit: number,
-    ) => Effect.Effect<ReadonlyArray<EmptyPalletChange>, NotFound>;
-    readonly toOrder: (input: Costs) => Effect.Effect<ReadonlyArray<PalletOrderProposal>>;
-    /** How many sizes Pallets to order suggests ordering: the To order page's Empty pallets tab. */
-    readonly countToOrder: () => Effect.Effect<number>;
-    readonly raise: (
-      input: RaisePalletOrderInput,
-    ) => Effect.Effect<
-      PurchaseOrder,
-      NotFound | UnknownReference | InvalidState | ValidationFailed,
-      CurrentUser
-    >;
-  }
->()("rl-one/stock/EmptyPalletRepo") {
-  static readonly layer = Layer.effect(
-    EmptyPalletRepo,
-    Effect.gen(function* () {
+    make: Effect.gen(function* () {
       const sql = yield* SqlClient.SqlClient;
       const ledger = yield* StockLedger;
       const purchasing = yield* PurchasingRepo;
 
       const sizeByCode = (code: string, showCosts: boolean) =>
         sql`${sql.literal(SIZE_SELECT)} AND c.code = ${code}`.pipe(
-          Effect.flatMap(decodeSizes),
-          Effect.orDie,
+          readSizes,
           Effect.flatMap(([row]) =>
             row
               ? Effect.succeed(toSize(row, showCosts))
@@ -282,7 +234,7 @@ export class EmptyPalletRepo extends Context.Service<
         const rows = yield* sql`
           ${sql.literal(SIZE_SELECT)} ${input.includeInactive ? sql`` : sql`AND c.active`}
           ${sql.literal(SIZE_ORDER)}
-        `.pipe(Effect.flatMap(decodeSizes), Effect.orDie);
+        `.pipe(readSizes);
         return rows.map((r) => toSize(r, input.showCosts));
       });
 
@@ -297,12 +249,10 @@ export class EmptyPalletRepo extends Context.Service<
             ON spp.part_id = e.part_id AND spp.supplier_code = e.supplier_code
           WHERE e.pallet_type_code = ${code} AND c.active
           FOR UPDATE OF e
-        `.pipe(Effect.flatMap(decodeStocked), Effect.orDie);
-        if (!row) return yield* new NotFound({ entity: "PalletSize", key: code });
+        `.pipe(readStocked);
+        if (!row) return yield* notFound("PalletSize", code);
         if (!row.active) {
-          return yield* new ValidationFailed({
-            message: `Pallet size ${code} is not stocked: tick Stocked on it first`,
-          });
+          return yield* invalid(`Pallet size ${code} is not stocked: tick Stocked on it first`);
         }
         return row;
       });
@@ -311,16 +261,14 @@ export class EmptyPalletRepo extends Context.Service<
         function* (input: UpsertPalletSizeInput & Costs) {
           const code = input.code.trim();
           const description = input.description.trim();
-          if (code === "") return yield* new ValidationFailed({ message: "Give the size a code" });
+          if (code === "") return yield* invalid("Give the size a code");
           if (input.price !== undefined && input.price !== null && !input.showCosts) {
-            return yield* new ValidationFailed({
-              message: "Only staff who can see costs can set a pallet's price",
-            });
+            return yield* invalid("Only staff who can see costs can set a pallet's price");
           }
           if (input.supplierCode) {
             const found = yield* sql`
               SELECT code FROM suppliers WHERE code = ${input.supplierCode}
-            `.pipe(Effect.flatMap(decodeCodes), Effect.orDie);
+            `.pipe(readCodes);
             if (found.length === 0) {
               return yield* new UnknownReference({
                 field: "supplierCode",
@@ -334,14 +282,14 @@ export class EmptyPalletRepo extends Context.Service<
           );
           const [existing] = yield* sql`
             SELECT code FROM reference_codes WHERE kind = 'pallet_type' AND code = ${code}
-          `.pipe(Effect.flatMap(decodeCodes), Effect.orDie);
+          `.pipe(readCodes);
           // Another active code for the same size ("4048" beside "40 x 48") would split its stock.
           const twins = yield* sql`
             SELECT code FROM reference_codes
             WHERE kind = 'pallet_type' AND active AND code <> ${code}
               AND lower(regexp_replace(replace(description, '×', 'x'), '\\s+', '', 'g'))
                 = lower(regexp_replace(replace(${description}, '×', 'x'), '\\s+', '', 'g'))
-          `.pipe(Effect.flatMap(decodeCodes), Effect.orDie);
+          `.pipe(readCodes);
           if (twins[0] && input.active !== false) {
             return yield* new AlreadyExists({ entity: "PalletSize", key: twins[0].code });
           }
@@ -379,7 +327,7 @@ export class EmptyPalletRepo extends Context.Service<
           const [row] = yield* sql`
             SELECT e.part_id AS id FROM empty_pallet_sizes e
             WHERE e.pallet_type_code = ${code} FOR UPDATE
-          `.pipe(Effect.flatMap(decodeIds), Effect.orDie);
+          `.pipe(readIds);
           let partId = row?.id;
           if (partId !== undefined && !stocked) {
             // No longer stocked (or retired): only once nothing is on hand or on order.
@@ -390,27 +338,27 @@ export class EmptyPalletRepo extends Context.Service<
                                FROM purchase_order_lines
                                WHERE part_id = ${partId}
                                  AND status IN ('open', 'part_received')), 0)::float8 AS "onOrder"
-            `.pipe(Effect.flatMap(decodeFigures), Effect.orDie);
+            `.pipe(readFigures);
             if (figures && figures.onHand > 0) {
-              return yield* new InvalidState({
-                entity: "PalletSize",
-                key: code,
-                message: `${figures.onHand} are on hand: count them to 0 first`,
-              });
+              return yield* invalidState(
+                "PalletSize",
+                code,
+                `${figures.onHand} are on hand: count them to 0 first`,
+              );
             }
             if (figures && figures.onOrder > 0) {
-              return yield* new InvalidState({
-                entity: "PalletSize",
-                key: code,
-                message: `${figures.onOrder} are on order: receive or cancel the PO first`,
-              });
+              return yield* invalidState(
+                "PalletSize",
+                code,
+                `${figures.onOrder} are on order: receive or cancel the PO first`,
+              );
             }
           }
           if (partId === undefined && stocked) {
             const partNo = palletPartNo(description);
             const [clash] = yield* sql`
               SELECT id FROM parts WHERE upper(part_no) = upper(${partNo})
-            `.pipe(Effect.flatMap(decodeIds), Effect.orDie);
+            `.pipe(readIds);
             if (clash) return yield* new AlreadyExists({ entity: "Part", key: partNo });
             const [made] = yield* sql`
               INSERT INTO parts ${sql.insert({
@@ -421,7 +369,7 @@ export class EmptyPalletRepo extends Context.Service<
                 min_stock: input.minStock ?? 0,
               })}
               RETURNING id
-            `.pipe(Effect.flatMap(decodeIds), Effect.orDie);
+            `.pipe(readIds);
             partId = made!.id;
             yield* sql`
               INSERT INTO empty_pallet_sizes ${sql.insert({
@@ -455,12 +403,10 @@ export class EmptyPalletRepo extends Context.Service<
             const [supplier] = yield* sql`
               SELECT supplier_code AS code FROM empty_pallet_sizes
               WHERE part_id = ${partId} AND supplier_code IS NOT NULL
-            `.pipe(Effect.flatMap(decodeCodes), Effect.orDie);
+            `.pipe(readCodes);
             if (!supplier) {
               if (input.price !== null) {
-                return yield* new ValidationFailed({
-                  message: "Name the supplier before giving the pallet's price",
-                });
+                return yield* invalid("Name the supplier before giving the pallet's price");
               }
             } else if (input.price === null) {
               yield* sql`
@@ -494,14 +440,14 @@ export class EmptyPalletRepo extends Context.Service<
           const [figures] = yield* sql`
             SELECT coalesce(sum(quantity), 0)::float8 AS "onHand", 0::float8 AS "onOrder"
             FROM pallets WHERE part_id = ${size.partId} AND quantity > 0
-          `.pipe(Effect.flatMap(decodeFigures), Effect.orDie);
+          `.pipe(readFigures);
           const onHand = figures?.onHand ?? 0;
           if (input.was !== undefined && Math.abs(input.was - onHand) > 0.001) {
-            return yield* new InvalidState({
-              entity: "PalletSize",
-              key: input.code,
-              message: `${onHand} are on hand now, not ${input.was}: pallets were used or counted since. Check the count and type it again`,
-            });
+            return yield* invalidState(
+              "PalletSize",
+              input.code,
+              `${onHand} are on hand now, not ${input.was}: pallets were used or counted since. Check the count and type it again`,
+            );
           }
           const delta = input.count - onHand;
           const note = { reference: COUNT_REFERENCE, reasonText: "" };
@@ -550,7 +496,7 @@ export class EmptyPalletRepo extends Context.Service<
         function* (input: TakeOffEmptyPalletsInput & Costs) {
           const reason = input.reason.trim();
           if (reason === "") {
-            return yield* new ValidationFailed({ message: "Say why the pallets come off" });
+            return yield* invalid("Say why the pallets come off");
           }
           const size = yield* lockStocked(input.code);
           yield* takeOldestFirst(sql, ledger, {
@@ -571,8 +517,8 @@ export class EmptyPalletRepo extends Context.Service<
       const history = Effect.fn("EmptyPalletRepo.history")(function* (code: string, limit: number) {
         const [size] = yield* sql`
           SELECT part_id AS id FROM empty_pallet_sizes WHERE pallet_type_code = ${code}
-        `.pipe(Effect.flatMap(decodeIds), Effect.orDie);
-        if (!size) return yield* new NotFound({ entity: "PalletSize", key: code });
+        `.pipe(readIds);
+        if (!size) return yield* notFound("PalletSize", code);
         // One row per change: a change over several lots is one save (one transaction).
         const rows = yield* sql`
           SELECT m.occurred_at AS at, m.type, m.reference, max(m.reason_text) AS reason,
@@ -586,7 +532,7 @@ export class EmptyPalletRepo extends Context.Service<
           GROUP BY m.occurred_at, m.type, m.reference, m.created_by, u.name, m.via_ai
           ORDER BY m.occurred_at DESC, max(m.id) DESC
           LIMIT ${limit}
-        `.pipe(Effect.flatMap(decodeChanges), Effect.orDie);
+        `.pipe(readChanges);
         return rows.map(
           (r) =>
             new EmptyPalletChange({
@@ -602,8 +548,7 @@ export class EmptyPalletRepo extends Context.Service<
           ${sql.literal(SIZE_SELECT)} AND c.active AND p.active
           ${sql.literal(SIZE_ORDER)}
         `.pipe(
-          Effect.flatMap(decodeSizes),
-          Effect.orDie,
+          readSizes,
           Effect.map((rows) =>
             rows
               .map((row) => ({ row, quantity: palletsToOrderQty(row) }))
@@ -611,6 +556,7 @@ export class EmptyPalletRepo extends Context.Service<
           ),
         );
 
+      /** How many sizes Pallets to order suggests ordering: the To order page's Empty pallets tab. */
       const countToOrder = Effect.fn("EmptyPalletRepo.countToOrder")(function* () {
         return (yield* sizesToOrder()).length;
       });
@@ -626,7 +572,7 @@ export class EmptyPalletRepo extends Context.Service<
           LEFT JOIN customers jc ON jc.code = j.customer_code
           WHERE j.pallet_type_code IN ${sql.in(codes)}
           ORDER BY j.due_on, j.wo_no
-        `.pipe(Effect.flatMap(decodeOrderJobs), Effect.orDie);
+        `.pipe(readOrderJobs);
         const groups = new Map<
           string,
           { code: string | null; name: string | null; lines: PalletOrderLine[] }
@@ -689,7 +635,7 @@ export class EmptyPalletRepo extends Context.Service<
           yield* holdNumbers(sql, "purchase");
           const ids = input.lines.map((l) => l.partId);
           if (new Set(ids).size !== ids.length) {
-            return yield* new ValidationFailed({ message: "Each pallet size goes on one line" });
+            return yield* invalid("Each pallet size goes on one line");
           }
           const parts = yield* sql`
             SELECT p.id AS "partId", c.description
@@ -697,12 +643,12 @@ export class EmptyPalletRepo extends Context.Service<
             JOIN parts p ON p.id = e.part_id
             JOIN reference_codes c ON c.kind = 'pallet_type' AND c.code = e.pallet_type_code
             WHERE p.id IN ${sql.in(ids)} AND p.active
-          `.pipe(Effect.flatMap(decodeParts), Effect.orDie);
+          `.pipe(readParts);
           const lines = [];
           for (const line of input.lines) {
             const part = parts.find((p) => p.partId === line.partId);
             if (!part) {
-              return yield* new NotFound({ entity: "PalletSize", key: String(line.partId) });
+              return yield* notFound("PalletSize", line.partId);
             }
             lines.push({
               partId: part.partId,
@@ -729,7 +675,7 @@ export class EmptyPalletRepo extends Context.Service<
         Effect.catchTag("SqlError", Effect.die),
       );
 
-      return EmptyPalletRepo.of({
+      return {
         list,
         upsert,
         count,
@@ -739,7 +685,9 @@ export class EmptyPalletRepo extends Context.Service<
         toOrder,
         countToOrder,
         raise,
-      });
+      };
     }),
-  );
+  },
+) {
+  static readonly layer = Layer.effect(EmptyPalletRepo, EmptyPalletRepo.make);
 }

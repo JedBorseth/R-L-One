@@ -69,7 +69,6 @@ function Question({
         {asked.question} <span className="font-medium">Is that right?</span>
       </p>
       <Button
-        type="button"
         size="sm"
         variant="outline"
         onClick={(e) => {

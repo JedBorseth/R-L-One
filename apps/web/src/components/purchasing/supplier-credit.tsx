@@ -3,10 +3,12 @@ import type { IsoDate, PurchaseFollowUp, PurchaseInvoice, SupplierReturn } from 
 import { useNavigate } from "@tanstack/react-router";
 import * as Exit from "effect/Exit";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
-import { Loader2Icon, PlusIcon, ReceiptTextIcon, Trash2Icon, Undo2Icon } from "lucide-react";
+import { PlusIcon, ReceiptTextIcon, Trash2Icon, Undo2Icon } from "lucide-react";
 import { useId, useState } from "react";
 import { toast } from "sonner";
 import { useDirtyDialog } from "@/components/confirm";
+import { DialogButtons, DialogHead, submits } from "@/components/dialog-parts";
+import { FieldBox, InputField } from "@/components/field-box";
 import { ClosedDateNote, NoPeriodNote } from "@/components/finance/closed-date";
 import { PriceInput } from "@/components/price-input";
 import {
@@ -30,15 +32,7 @@ import {
 import { SupplierPicker } from "@/components/purchasing/supplier-picker";
 import { Refusal } from "@/components/refusal";
 import { Button } from "@/components/ui/button";
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-} from "@/components/ui/dialog";
-import { Field, FieldLabel } from "@/components/ui/field";
+import { Dialog, DialogContent } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { useAccess } from "@/lib/access";
 import { useCadRates } from "@/lib/cad-rates";
@@ -180,17 +174,18 @@ function SupplierCreditDialog({
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent className="max-h-[90vh] overflow-y-auto sm:max-w-4xl">
-        <DialogHeader>
-          <DialogTitle>
-            Record a supplier's credit note
-            {invoice ? ` against invoice ${invoice.invoiceNo}` : ""}
-          </DialogTitle>
-          <DialogDescription>
-            {intro ? `${intro} ` : ""}Key it as the supplier printed it, with amounts above 0. It
-            counts below zero in every total. Stock doesn't move
-            {start ? "" : ": return goods from their receipt"}.
-          </DialogDescription>
-        </DialogHeader>
+        <DialogHead
+          title={
+            <>
+              Record a supplier's credit note
+              {invoice ? ` against invoice ${invoice.invoiceNo}` : ""}
+            </>
+          }
+        >
+          {intro ? `${intro} ` : ""}Key it as the supplier printed it, with amounts above 0. It
+          counts below zero in every total. Stock doesn't move
+          {start ? "" : ": return goods from their receipt"}.
+        </DialogHead>
         <CreditForm
           startWith={supplierCode}
           invoice={invoice}
@@ -313,17 +308,9 @@ function CreditForm({
 
   const waiting = awaiting.filter((f) => !lines.some((l) => l.followUpId === f.id));
   return (
-    <form
-      noValidate
-      className="grid min-w-0 gap-5"
-      onSubmit={(e) => {
-        e.preventDefault();
-        void save();
-      }}
-    >
+    <form noValidate className="grid min-w-0 gap-5" onSubmit={submits(save)}>
       <div className="grid gap-4 sm:grid-cols-4">
-        <Field>
-          <FieldLabel htmlFor={`${id}-supplier`}>Supplier</FieldLabel>
+        <FieldBox id={`${id}-supplier`} label="Supplier">
           {invoice ? (
             <Input id={`${id}-supplier`} readOnly value={invoice.supplierCode} />
           ) : (
@@ -337,19 +324,16 @@ function CreditForm({
               }}
             />
           )}
-        </Field>
-        <Field>
-          <FieldLabel htmlFor={`${id}-no`}>Credit note no.</FieldLabel>
-          <Input
-            id={`${id}-no`}
-            autoComplete="off"
-            maxLength={40}
-            value={creditNo}
-            onChange={(e) => setCreditNo(e.target.value)}
-          />
-        </Field>
-        <Field>
-          <FieldLabel htmlFor={`${id}-date`}>Credit note date</FieldLabel>
+        </FieldBox>
+        <InputField
+          id={`${id}-no`}
+          label="Credit note no."
+          autoComplete="off"
+          maxLength={40}
+          value={creditNo}
+          onValue={setCreditNo}
+        />
+        <FieldBox id={`${id}-date`} label="Credit note date">
           <Input
             id={`${id}-date`}
             type="date"
@@ -358,16 +342,14 @@ function CreditForm({
           />
           <ClosedDateNote date={creditDate} supplier />
           <NoPeriodNote dates={[creditDate]} />
-        </Field>
-        <Field>
-          <FieldLabel htmlFor={`${id}-ref`}>Internal ref</FieldLabel>
-          <Input
-            id={`${id}-ref`}
-            autoComplete="off"
-            value={internalRef}
-            onChange={(e) => setInternalRef(e.target.value)}
-          />
-        </Field>
+        </FieldBox>
+        <InputField
+          id={`${id}-ref`}
+          label="Internal ref"
+          autoComplete="off"
+          value={internalRef}
+          onValue={setInternalRef}
+        />
       </div>
 
       {waiting.length > 0 && (
@@ -380,7 +362,6 @@ function CreditForm({
                   PO {f.poNo}/{f.lineNo} · {followUpText(f)}
                 </span>
                 <Button
-                  type="button"
                   size="sm"
                   variant="outline"
                   aria-label={`Credited, PO ${f.poNo} line ${f.lineNo}`}
@@ -433,7 +414,6 @@ function CreditForm({
               onChange={(value) => setLine(l.key, value)}
             />
             <Button
-              type="button"
               variant="ghost"
               size="icon"
               aria-label={`Remove credit ${i + 1}`}
@@ -445,7 +425,6 @@ function CreditForm({
         ))}
         <div>
           <Button
-            type="button"
             variant="outline"
             size="sm"
             onClick={() => setLines((prev) => [...prev, newLine()])}
@@ -471,15 +450,7 @@ function CreditForm({
         </span>
       </p>
       <Refusal message={error} />
-      <DialogFooter>
-        <Button type="button" variant="outline" disabled={busy} onClick={onDone}>
-          Cancel
-        </Button>
-        <Button type="submit" disabled={busy}>
-          {busy && <Loader2Icon className="animate-spin" />}
-          Record credit note
-        </Button>
-      </DialogFooter>
+      <DialogButtons onCancel={onDone} locked={busy} save="Record credit note" busy={busy} />
     </form>
   );
 }

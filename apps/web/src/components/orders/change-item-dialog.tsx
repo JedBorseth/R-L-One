@@ -12,27 +12,16 @@ import { PrinterIcon } from "lucide-react";
 import { type ReactNode, useId, useState } from "react";
 import { toast } from "sonner";
 import { Code } from "@/components/app/page";
+import { Choice } from "@/components/choice";
 import { condensedTable } from "@/components/data-table/condensed";
+import { DialogButtons, DialogHead } from "@/components/dialog-parts";
+import { Labelled } from "@/components/field-box";
 import { Refusal } from "@/components/refusal";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-} from "@/components/ui/dialog";
+import { Dialog, DialogContent, DialogFooter } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@/components/ui/select";
 import { Skeleton } from "@/components/ui/skeleton";
 import { usePriceUnits } from "@/hooks/use-price-units";
 import { useAccess } from "@/lib/access";
@@ -133,15 +122,12 @@ function ChangeItem({
 
   return (
     <>
-      <DialogHeader>
-        <DialogTitle>Change line {line.lineNo}'s item</DialogTitle>
-        <DialogDescription>
-          Line {line.lineNo} is for <Code>{line.partNo}</Code>. Put it on the corrected version of
-          the item, or on another of the customer's items. The quantity and dates stay, and the
-          price stays unless you choose the new one. Its job moves with it if nothing has been
-          booked on it yet.
-        </DialogDescription>
-      </DialogHeader>
+      <DialogHead title={<>Change line {line.lineNo}'s item</>}>
+        Line {line.lineNo} is for <Code>{line.partNo}</Code>. Put it on the corrected version of the
+        item, or on another of the customer's items. The quantity and dates stay, and the price
+        stays unless you choose the new one. Its job moves with it if nothing has been booked on it
+        yet.
+      </DialogHead>
       <form
         noValidate
         className="grid gap-5"
@@ -149,8 +135,7 @@ function ChangeItem({
           e.preventDefault();
         }}
       >
-        <div className="grid gap-2">
-          <Label htmlFor={`${id}-item`}>Item</Label>
+        <Labelled id={`${id}-item`} label="Item">
           <Input
             id={`${id}-item`}
             value={itemText}
@@ -162,7 +147,7 @@ function ChangeItem({
               setError(null);
             }}
           />
-        </div>
+        </Labelled>
         {isItemNo(itemNo) ? (
           <VersionPicker
             id={`${id}-version`}
@@ -179,14 +164,9 @@ function ChangeItem({
             onSave={save}
           />
         ) : (
-          <DialogFooter>
-            <Button type="button" variant="outline" onClick={onDone}>
-              Keep item
-            </Button>
-            <Button type="button" disabled>
-              Change item
-            </Button>
-          </DialogFooter>
+          <DialogButtons onCancel={onDone} cancel="Keep item">
+            <Button disabled>Change item</Button>
+          </DialogButtons>
         )}
       </form>
     </>
@@ -224,29 +204,25 @@ function VersionPicker({
   const previewing = detail !== null && versionNo !== null && !same;
   return (
     <>
-      <div className="grid gap-2">
-        <Label htmlFor={id}>Version</Label>
+      <Labelled id={id} label="Version">
         {detail === null ? (
           <p className="text-muted-foreground text-sm">
             {notFound ? `No item ${itemNo}.` : "Loading versions…"}
           </p>
         ) : (
-          <Select
+          <Choice
             value={versionNo === null ? "" : String(versionNo)}
-            onValueChange={(value) => onChoose(Number(value))}
-          >
-            <SelectTrigger id={id} className="w-full">
-              <SelectValue />
-            </SelectTrigger>
-            <SelectContent>
-              {versions.map((v) => (
-                <SelectItem key={v.versionNo} value={String(v.versionNo)}>
-                  {itemNumber(itemNo, v.versionNo)} · {statusLabel(v.status)}
-                  {itemNo === line.specNo && v.versionNo === line.versionNo ? " · on the line" : ""}
-                </SelectItem>
-              ))}
-            </SelectContent>
-          </Select>
+            onChange={(value) => onChoose(Number(value))}
+            options={versions.map((v) => [
+              String(v.versionNo),
+              <>
+                {itemNumber(itemNo, v.versionNo)} · {statusLabel(v.status)}
+                {itemNo === line.specNo && v.versionNo === line.versionNo ? " · on the line" : ""}
+              </>,
+            ])}
+            id={id}
+            className="w-full"
+          />
         )}
         {same && (
           <p className="text-muted-foreground text-sm">
@@ -254,7 +230,7 @@ function VersionPicker({
             on the item, approve it, then choose it here.
           </p>
         )}
-      </div>
+      </Labelled>
       {previewing ? (
         <ChangePreview
           id={id}
@@ -303,14 +279,11 @@ function Footer({
   return (
     <>
       <Refusal message={error} />
-      <DialogFooter>
-        <Button type="button" variant="outline" onClick={onCancel} disabled={pending}>
-          Keep item
-        </Button>
+      <DialogButtons onCancel={onCancel} locked={pending} cancel="Keep item">
         <Button type="submit" disabled={pending || disabled} onClick={onSave}>
           {pending ? "Changing…" : "Change item"}
         </Button>
-      </DialogFooter>
+      </DialogButtons>
     </>
   );
 }
@@ -464,19 +437,20 @@ function Changed({
   const woNo = changed.line.worksOrderNo;
   return (
     <>
-      <DialogHeader>
-        <DialogTitle>
-          Line {line.lineNo} is now for {changed.line.partNo}
-        </DialogTitle>
-        <DialogDescription>
-          {changed.jobFollowed
-            ? "Its job moved with it."
-            : "It has no open job to move; documents raised from now on show the new item."}
-          {changed.price === "changed" && " It is on the new item's price."}
-          {changed.price === "awaiting_approval" &&
-            " It keeps its price until someone who can change prices approves the new one."}
-        </DialogDescription>
-      </DialogHeader>
+      <DialogHead
+        title={
+          <>
+            Line {line.lineNo} is now for {changed.line.partNo}
+          </>
+        }
+      >
+        {changed.jobFollowed
+          ? "Its job moved with it."
+          : "It has no open job to move; documents raised from now on show the new item."}
+        {changed.price === "changed" && " It is on the new item's price."}
+        {changed.price === "awaiting_approval" &&
+          " It keeps its price until someone who can change prices approves the new one."}
+      </DialogHead>
       {changed.notes.length > 0 && (
         <ul className="bg-muted/40 grid list-disc gap-1 rounded-lg border py-3 pr-4 pl-8 text-sm">
           {changed.notes.map((note) => (

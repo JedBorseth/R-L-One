@@ -6,14 +6,11 @@ import {
   type DesignRequest,
   DesignRequest as DesignRequestSchema,
   dateText,
-  InvalidState,
   isDesignClosed,
   type ListDesignRequestsInput,
   type MoveDesignRequestInput,
-  NotFound,
   UnknownReference,
   type UpdateDesignRequestInput,
-  ValidationFailed,
 } from "@rl-one/domain";
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
@@ -22,10 +19,12 @@ import * as Schema from "effect/Schema";
 import * as SqlClient from "effect/sql/SqlClient";
 import { actorId } from "../shared/Actor.ts";
 import type { PageBounds } from "../shared/Paging.ts";
+import { invalid, invalidState, notFound } from "../shared/refusals.ts";
+import { atomic, rowsAs, rowsOf } from "../shared/rows.ts";
 import { DesignRequestNotices } from "./DesignRequestNotices.ts";
 
-const decodeRequests = Schema.decodeUnknownEffect(Schema.Array(DesignRequestSchema));
-const decodeIds = Schema.decodeUnknownEffect(Schema.Array(Schema.Struct({ id: Schema.Int })));
+const readRequests = rowsAs(DesignRequestSchema);
+const readIds = rowsOf({ id: Schema.Int });
 
 type Fields = Omit<UpdateDesignRequestInput, "requestNo">;
 
@@ -55,31 +54,10 @@ const wanted = (request: DesignRequest) =>
   }`;
 
 /** Design requests (domain DesignRequest.ts): what we ask the outside designer to draw. */
-export class DesignRequestRepo extends Context.Service<
-  DesignRequestRepo,
+export class DesignRequestRepo extends Context.Service<DesignRequestRepo>()(
+  "rl-one/design-requests/DesignRequestRepo",
   {
-    readonly create: (
-      input: CreateDesignRequestInput,
-    ) => Effect.Effect<DesignRequest, UnknownReference | ValidationFailed, CurrentUser>;
-    readonly update: (
-      input: UpdateDesignRequestInput,
-    ) => Effect.Effect<
-      DesignRequest,
-      NotFound | InvalidState | UnknownReference | ValidationFailed,
-      CurrentUser
-    >;
-    readonly move: (
-      input: MoveDesignRequestInput,
-    ) => Effect.Effect<DesignRequest, NotFound | InvalidState | ValidationFailed, CurrentUser>;
-    readonly list: (
-      input: ListDesignRequestsInput & PageBounds,
-    ) => Effect.Effect<ReadonlyArray<DesignRequest>>;
-    readonly get: (requestNo: number) => Effect.Effect<DesignRequest, NotFound>;
-  }
->()("rl-one/design-requests/DesignRequestRepo") {
-  static readonly layer = Layer.effect(
-    DesignRequestRepo,
-    Effect.gen(function* () {
+    make: Effect.gen(function* () {
       const sql = yield* SqlClient.SqlClient;
       const notices = yield* DesignRequestNotices;
 
@@ -126,15 +104,12 @@ export class DesignRequestRepo extends Context.Service<
           ORDER BY ${closed}, CASE WHEN ${closed} THEN r.moved_at END DESC, r.rush DESC,
                    r.due_on ASC NULLS LAST, r.id
           LIMIT ${input.limit ?? 100} OFFSET ${input.offset ?? 0}
-        `.pipe(Effect.flatMap(decodeRequests), Effect.orDie);
+        `.pipe(readRequests);
       });
 
       const get = Effect.fn("DesignRequestRepo.get")(function* (requestNo: number) {
-        const [found] = yield* sql`${select} WHERE r.id = ${requestNo}`.pipe(
-          Effect.flatMap(decodeRequests),
-          Effect.orDie,
-        );
-        if (!found) return yield* new NotFound({ entity: "DesignRequest", key: String(requestNo) });
+        const [found] = yield* sql`${select} WHERE r.id = ${requestNo}`.pipe(readRequests);
+        if (!found) return yield* notFound("DesignRequest", requestNo);
         return found;
       });
 
@@ -151,7 +126,7 @@ export class DesignRequestRepo extends Context.Service<
         if (input.title !== undefined) {
           set.title = input.title.trim();
           if (set.title === "") {
-            return yield* new ValidationFailed({ message: "Say what to draw" });
+            return yield* invalid("Say what to draw");
           }
         }
         if (input.customerCode !== undefined) {
@@ -173,12 +148,9 @@ export class DesignRequestRepo extends Context.Service<
           const itemNo = input.itemNo?.trim().toUpperCase() ?? "";
           if (itemNo === "") set.spec_id = null;
           else {
-            const [spec] = yield* sql`SELECT id FROM specs WHERE item_no = ${itemNo}`.pipe(
-              Effect.flatMap(decodeIds),
-              Effect.orDie,
-            );
+            const [spec] = yield* sql`SELECT id FROM specs WHERE item_no = ${itemNo}`.pipe(readIds);
             if (!spec) {
-              return yield* new ValidationFailed({ message: `There is no item ${itemNo}` });
+              return yield* invalid(`There is no item ${itemNo}`);
             }
             set.spec_id = spec.id;
           }
@@ -202,73 +174,76 @@ export class DesignRequestRepo extends Context.Service<
         return set;
       });
 
-      const create = Effect.fn("DesignRequestRepo.create")(
-        function* (input: CreateDesignRequestInput) {
-          const by = yield* actorId;
-          const set = yield* columns(input);
-          const [row] = yield* sql`
+      const create = Effect.fn("DesignRequestRepo.create")(function* (
+        input: CreateDesignRequestInput,
+      ) {
+        const by = yield* actorId;
+        const set = yield* columns(input);
+        const [row] = yield* sql`
             INSERT INTO design_requests ${sql.insert({ ...set, created_by: by, moved_by: by })}
             RETURNING id
-          `.pipe(Effect.flatMap(decodeIds), Effect.orDie);
-          const saved = yield* get(row!.id).pipe(Effect.orDie);
-          yield* notices.tellDesigners(saved, `New: ${wanted(saved)}`);
-          return saved;
-        },
-        (effect) => effect.pipe(sql.withTransaction, Effect.catchTag("SqlError", Effect.die)),
-      );
+          `.pipe(readIds);
+        const saved = yield* get(row!.id).pipe(Effect.orDie);
+        yield* notices.tellDesigners(saved, `New: ${wanted(saved)}`);
+        return saved;
+      }, atomic(sql));
 
-      const update = Effect.fn("DesignRequestRepo.update")(
-        function* ({ requestNo, ...input }: UpdateDesignRequestInput) {
-          const before = yield* lock(requestNo);
-          if (isDesignClosed(before.status)) {
-            return yield* new InvalidState({
-              entity: "DesignRequest",
-              key: String(requestNo),
-              message: `Design request ${requestNo} is ${DESIGN_REQUEST_STATUS_LABELS[
-                before.status
-              ].toLowerCase()}: open it again to change it`,
-            });
-          }
-          const set = yield* columns(input);
-          if (Object.keys(set).length === 0) return before;
-          yield* sql`
+      const update = Effect.fn("DesignRequestRepo.update")(function* ({
+        requestNo,
+        ...input
+      }: UpdateDesignRequestInput) {
+        const before = yield* lock(requestNo);
+        if (isDesignClosed(before.status)) {
+          return yield* invalidState(
+            "DesignRequest",
+            requestNo,
+            `Design request ${requestNo} is ${DESIGN_REQUEST_STATUS_LABELS[
+              before.status
+            ].toLowerCase()}: open it again to change it`,
+          );
+        }
+        const set = yield* columns(input);
+        if (Object.keys(set).length === 0) return before;
+        yield* sql`
             UPDATE design_requests SET ${sql.update({ ...set, updated_at: new Date() })}
             WHERE id = ${requestNo}
           `.pipe(Effect.orDie);
-          const saved = yield* get(requestNo);
-          const changed = new Set(
-            (Object.keys(FIELD_WORDS) as Array<keyof Fields>)
-              .filter((field) => saved[field] !== before[field])
-              .map((field) => FIELD_WORDS[field]),
-          );
-          if (changed.size > 0) {
-            yield* notices.tellDesigners(saved, `Changed: ${[...changed].join(", ")}`);
-          }
-          return saved;
-        },
-        (effect) => effect.pipe(sql.withTransaction, Effect.catchTag("SqlError", Effect.die)),
-      );
+        const saved = yield* get(requestNo);
+        const changed = new Set(
+          (Object.keys(FIELD_WORDS) as Array<keyof Fields>)
+            .filter((field) => saved[field] !== before[field])
+            .map((field) => FIELD_WORDS[field]),
+        );
+        if (changed.size > 0) {
+          yield* notices.tellDesigners(saved, `Changed: ${[...changed].join(", ")}`);
+        }
+        return saved;
+      }, atomic(sql));
 
-      const move = Effect.fn("DesignRequestRepo.move")(
-        function* ({ requestNo, status, note: typed, cadNo }: MoveDesignRequestInput) {
-          const user = yield* CurrentUser;
-          const before = yield* lock(requestNo);
-          // Somebody got there first, or the button was pressed twice.
-          if (before.status === status) return before;
-          const note = typed?.trim() ?? "";
-          if (!user.can("designs.edit")) {
-            if (isDesignClosed(before.status) || !DESIGNER_MOVES.includes(status)) {
-              return yield* new InvalidState({
-                entity: "DesignRequest",
-                key: String(requestNo),
-                message: "Only R&L Packaging can close a request or open it again",
-              });
-            }
-            if (status === "on_hold" && note === "") {
-              return yield* new ValidationFailed({ message: "Say what you need to know" });
-            }
+      const move = Effect.fn("DesignRequestRepo.move")(function* ({
+        requestNo,
+        status,
+        note: typed,
+        cadNo,
+      }: MoveDesignRequestInput) {
+        const user = yield* CurrentUser;
+        const before = yield* lock(requestNo);
+        // Somebody got there first, or the button was pressed twice.
+        if (before.status === status) return before;
+        const note = typed?.trim() ?? "";
+        if (!user.can("designs.edit")) {
+          if (isDesignClosed(before.status) || !DESIGNER_MOVES.includes(status)) {
+            return yield* invalidState(
+              "DesignRequest",
+              requestNo,
+              "Only R&L Packaging can close a request or open it again",
+            );
           }
-          yield* sql`
+          if (status === "on_hold" && note === "") {
+            return yield* invalid("Say what you need to know");
+          }
+        }
+        yield* sql`
             UPDATE design_requests SET ${sql.update({
               status,
               cad_no: cadNo?.trim() ?? before.cadNo,
@@ -277,24 +252,26 @@ export class DesignRequestRepo extends Context.Service<
               updated_at: new Date(),
             })} WHERE id = ${requestNo}
           `.pipe(Effect.orDie);
-          // Straight in, not through CommentRepo: the notice below already carries the note.
-          if (note !== "") {
-            yield* sql`
+        // Straight in, not through CommentRepo: the notice below already carries the note.
+        if (note !== "") {
+          yield* sql`
               INSERT INTO comments (record_kind, record_key, author_id, body)
               VALUES ('designRequest', ${String(requestNo)}, ${user.id}, ${note})
             `.pipe(Effect.orDie);
-          }
-          const saved = yield* get(requestNo);
-          yield* notices.tellAll(
-            saved,
-            `${DESIGN_REQUEST_STATUS_LABELS[status]}${note === "" ? "" : `: ${note}`}`,
-          );
-          return saved;
-        },
-        (effect) => effect.pipe(sql.withTransaction, Effect.catchTag("SqlError", Effect.die)),
-      );
+        }
+        const saved = yield* get(requestNo);
+        yield* notices.tellAll(
+          saved,
+          `${DESIGN_REQUEST_STATUS_LABELS[status]}${note === "" ? "" : `: ${note}`}`,
+        );
+        return saved;
+      }, atomic(sql));
 
       return { create, update, move, list, get };
     }),
-  ).pipe(Layer.provide(DesignRequestNotices.layer));
+  },
+) {
+  static readonly layer = Layer.effect(DesignRequestRepo, DesignRequestRepo.make).pipe(
+    Layer.provide(DesignRequestNotices.layer),
+  );
 }

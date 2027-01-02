@@ -6,6 +6,7 @@ import { itemNumber } from "@rl-one/domain";
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 import type { SqlError } from "effect/sql/SqlError";
+import { rowsOf } from "../shared/rows.ts";
 import { ensureCustomer } from "./accounts.ts";
 import {
   blankLayout,
@@ -62,38 +63,34 @@ import {
   StockBoardRow,
 } from "./Snapshot.ts";
 
-const decodeKeyed = Schema.decodeUnknownEffect(
-  Schema.Array(Schema.Struct({ key: Schema.String, id: Schema.Int })),
-);
+const readKeyed = rowsOf({ key: Schema.String, id: Schema.Int });
 
-const decodeSpecs = Schema.decodeUnknownEffect(
-  Schema.Array(Schema.Struct({ specNo: Schema.Int, itemNo: Schema.String, id: Schema.Int })),
-);
+const readSpecs = rowsOf({ specNo: Schema.Int, itemNo: Schema.String, id: Schema.Int });
 
 export const loadSpecIds = (run: Run) =>
   Effect.gen(function* () {
     const sql = run.sql;
     for (const r of yield* sql`
       SELECT spec_no AS "specNo", item_no AS "itemNo", id FROM specs WHERE spec_no IS NOT NULL
-    `.pipe(Effect.flatMap(decodeSpecs), Effect.orDie)) {
+    `.pipe(readSpecs)) {
       run.ids.specs.set(r.specNo, r.id);
       run.ids.itemNos.set(r.specNo, r.itemNo);
     }
     for (const r of yield* sql`
       SELECT s.spec_no || '/' || v.version_no AS key, v.id
       FROM spec_versions v JOIN specs s ON s.id = v.spec_id WHERE s.spec_no IS NOT NULL
-    `.pipe(Effect.flatMap(decodeKeyed), Effect.orDie))
+    `.pipe(readKeyed))
       run.ids.specVersions.set(r.key, r.id);
     for (const r of yield* sql`
       SELECT ${sql.literal(ORDERLINE_PART_NO)} AS key, t.id FROM parts t
       LEFT JOIN spec_versions v ON v.id = t.spec_version_id LEFT JOIN specs s ON s.id = v.spec_id
-    `.pipe(Effect.flatMap(decodeKeyed), Effect.orDie))
+    `.pipe(readKeyed))
       run.ids.parts.set(r.key, r.id);
     for (const r of yield* sql`
       SELECT m.grade || '|' || p.deckle_16ths || '|' || p.chop_16ths AS key, p.id
       FROM parts p JOIN materials m ON m.id = p.material_id
       WHERE p.kind = 'board' AND NOT p.is_trim
-    `.pipe(Effect.flatMap(decodeKeyed), Effect.orDie))
+    `.pipe(readKeyed))
       run.ids.boardParts.set(r.key, r.id);
   });
 

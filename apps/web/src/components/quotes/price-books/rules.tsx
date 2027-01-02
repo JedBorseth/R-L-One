@@ -35,7 +35,7 @@ function Block({
       <h3 className="text-sm font-semibold">{title}</h3>
       {children}
       <div className="flex flex-wrap items-center gap-3">
-        <Button type="button" variant="outline" size="sm" onClick={onAdd}>
+        <Button variant="outline" size="sm" onClick={onAdd}>
           <PlusIcon />
           {addLabel}
         </Button>

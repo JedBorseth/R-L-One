@@ -9,18 +9,15 @@ import { quotingSettings } from "@rl-one/domain/quoting";
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 import type * as SqlClient from "effect/sql/SqlClient";
+import { rowsOf } from "../shared/rows.ts";
 
 /**
  * The rate RL One buys at (docs/departures.md, "Buying in US dollars"): what a purchase order's
  * price is converted at when the price it starts from is in another currency than the order.
  */
 
-const decodeRates = Schema.decodeUnknownEffect(
-  Schema.Array(Schema.Struct({ daily: Schema.NullOr(Schema.Number), settings: Schema.Unknown })),
-);
-const decodeCurrencies = Schema.decodeUnknownEffect(
-  Schema.Array(Schema.Struct({ currencyCode: Schema.String })),
-);
+const readRates = rowsOf({ daily: Schema.NullOr(Schema.Number), settings: Schema.Unknown });
+const readCurrencies = rowsOf({ currencyCode: Schema.String });
 
 /**
  * A currency with today's buying rate: the Bank of Canada's rate a US$ PO is costed at when it
@@ -32,8 +29,7 @@ export const buyingRates = (sql: SqlClient.SqlClient) =>
             ORDER BY rate_date DESC LIMIT 1) AS daily,
            (SELECT value FROM quoting_settings WHERE id = 1) AS settings
   `.pipe(
-    Effect.flatMap(decodeRates),
-    Effect.orDie,
+    readRates,
     Effect.map(([row]) => {
       const usd = row?.daily ?? Number(quotingSettings(row?.settings ?? {}).fxUSDCAD);
       return (currencyCode: string): PriceCurrency => ({
@@ -51,7 +47,7 @@ export const supplierCurrency = Effect.fn("supplierCurrency")(function* (
 ) {
   const [supplier] = yield* sql`
     SELECT currency_code AS "currencyCode" FROM suppliers WHERE code = ${supplierCode}
-  `.pipe(Effect.flatMap(decodeCurrencies), Effect.orDie);
+  `.pipe(readCurrencies);
   return (yield* buyingRates(sql))(supplier?.currencyCode ?? HOME_CURRENCY);
 });
 

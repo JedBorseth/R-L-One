@@ -1,13 +1,8 @@
 import {
   type AcceptOrderRequestInput,
   type AcceptQuoteRequestInput,
-  type CurrentUser,
   type CustomerRequest,
   customerIntake,
-  type InvalidState,
-  type NotFound,
-  type OrderLineRefused,
-  ValidationFailed,
 } from "@rl-one/domain";
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
@@ -15,6 +10,7 @@ import * as Layer from "effect/Layer";
 import * as SqlClient from "effect/sql/SqlClient";
 import { QuoteRepo } from "../quoting/QuoteRepo.ts";
 import { OrderEntry } from "../sales/OrderEntry.ts";
+import { invalid } from "../shared/refusals.ts";
 import { PortalRequestRepo } from "./PortalRequestRepo.ts";
 
 /** The request's details, for the quote's internal notes. */
@@ -41,28 +37,10 @@ const quoteNotes = (r: CustomerRequest): string =>
  * refused as for any other), declining records the reply. Each runs in one transaction with
  * the request locked, so two people can't both accept it.
  */
-export class RequestDecisions extends Context.Service<
-  RequestDecisions,
+export class RequestDecisions extends Context.Service<RequestDecisions>()(
+  "rl-one/portal-requests/RequestDecisions",
   {
-    readonly acceptQuote: (
-      input: AcceptQuoteRequestInput,
-    ) => Effect.Effect<CustomerRequest, NotFound | InvalidState | ValidationFailed, CurrentUser>;
-    readonly acceptOrder: (
-      input: AcceptOrderRequestInput,
-    ) => Effect.Effect<
-      CustomerRequest,
-      NotFound | InvalidState | ValidationFailed | OrderLineRefused,
-      CurrentUser
-    >;
-    readonly decline: (
-      id: number,
-      reply: string,
-    ) => Effect.Effect<CustomerRequest, NotFound | InvalidState, CurrentUser>;
-  }
->()("rl-one/portal-requests/RequestDecisions") {
-  static readonly layer = Layer.effect(
-    RequestDecisions,
-    Effect.gen(function* () {
+    make: Effect.gen(function* () {
       const sql = yield* SqlClient.SqlClient;
       const requests = yield* PortalRequestRepo;
       const quotes = yield* QuoteRepo;
@@ -72,9 +50,7 @@ export class RequestDecisions extends Context.Service<
         sql.withTransaction(effect).pipe(Effect.catchTag("SqlError", Effect.die));
 
       const kindOf = (r: CustomerRequest, kind: CustomerRequest["kind"]) =>
-        r.kind === kind
-          ? Effect.void
-          : Effect.fail(new ValidationFailed({ message: `This is a ${r.kind} request` }));
+        r.kind === kind ? Effect.void : Effect.fail(invalid(`This is a ${r.kind} request`));
 
       const acceptQuote = Effect.fn("RequestDecisions.acceptQuote")(function* (
         input: AcceptQuoteRequestInput,
@@ -93,14 +69,10 @@ export class RequestDecisions extends Context.Service<
                 },
                 { intake: customerIntake(r), quantities: r.quantities },
               )
-              .pipe(
-                Effect.catchTag("UnknownReference", (e) =>
-                  Effect.fail(new ValidationFailed({ message: e.message })),
-                ),
-              );
+              .pipe(Effect.catchTag("UnknownReference", (e) => Effect.fail(invalid(e.message))));
             yield* quotes.save({ quoteNo: quote.quoteNo, internalNotes: quoteNotes(r) }).pipe(
               Effect.catchTags({
-                UnknownReference: (e) => Effect.fail(new ValidationFailed({ message: e.message })),
+                UnknownReference: (e) => Effect.fail(invalid(e.message)),
               }),
             );
             return yield* requests.decide(r.id, "accepted", {
@@ -150,7 +122,9 @@ export class RequestDecisions extends Context.Service<
         );
       });
 
-      return RequestDecisions.of({ acceptQuote, acceptOrder, decline });
+      return { acceptQuote, acceptOrder, decline };
     }),
-  );
+  },
+) {
+  static readonly layer = Layer.effect(RequestDecisions, RequestDecisions.make);
 }

@@ -4,6 +4,7 @@
  */
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
+import { rowsAs, rowsOf } from "../shared/rows.ts";
 import { type Run, warn } from "./Run.ts";
 
 /** Where each series' numbers live, and the part of that column the series owns. */
@@ -60,15 +61,12 @@ const SequenceRow = Schema.Struct({
   max_value: Schema.NullOr(Schema.Int),
 });
 export type SequenceRow = typeof SequenceRow.Type;
-const decodeSequences = Schema.decodeUnknownEffect(Schema.Array(SequenceRow));
-const decodeMax = Schema.decodeUnknownEffect(
-  Schema.Array(Schema.Struct({ n: Schema.NullOr(Schema.Int) })),
-);
+const decodeSequencesRows = rowsAs(SequenceRow);
+const readMax = rowsOf({ n: Schema.NullOr(Schema.Int) });
 
 export const readSequences = (run: Run) =>
   run.sql`SELECT name, next_value, max_value FROM number_sequences ORDER BY name`.pipe(
-    Effect.flatMap(decodeSequences),
-    Effect.orDie,
+    decodeSequencesRows,
   );
 
 /**
@@ -81,7 +79,7 @@ export const advanceSequences = Effect.fn("OrderlineImport.sequences")(function*
   for (const series of SERIES) {
     const row = before.find((r) => r.name === series.name);
     if (!row) continue;
-    const [max] = yield* run.sql.unsafe(series.query).pipe(Effect.flatMap(decodeMax), Effect.orDie);
+    const [max] = yield* run.sql.unsafe(series.query).pipe(readMax);
     const highest = max?.n ?? null;
     if (highest === null || highest < row.next_value) continue;
     let next = highest + 1;
@@ -95,7 +93,7 @@ export const advanceSequences = Effect.fn("OrderlineImport.sequences")(function*
     `.pipe(Effect.orDie);
   }
   for (const check of OUT_OF_RANGE) {
-    const rows = yield* run.sql.unsafe(check.query).pipe(Effect.flatMap(decodeMax), Effect.orDie);
+    const rows = yield* run.sql.unsafe(check.query).pipe(readMax);
     for (const r of rows.slice(0, 50))
       warn(run, "Numbers outside RL One's ranges", `${check.label} ${r.n}`);
   }
@@ -109,7 +107,7 @@ const Totals = Schema.Struct({
   value: Schema.Number,
 });
 export type Total = typeof Totals.Type;
-const decodeTotals = Schema.decodeUnknownEffect(Schema.Array(Totals));
+const readTotals = rowsAs(Totals);
 
 /**
  * Totals to compare with OrderlineBOX's own screens after a load: what is open, in stock,
@@ -141,4 +139,4 @@ export const reconciliationTotals = (run: Run) =>
       FROM invoices WHERE status = 'pending'
     UNION ALL SELECT 'Invoices issued, not posted', count(*)::float8
       FROM invoices WHERE status = 'issued'
-  `.pipe(Effect.flatMap(decodeTotals), Effect.orDie);
+  `.pipe(readTotals);

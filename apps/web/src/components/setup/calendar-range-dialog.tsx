@@ -5,18 +5,12 @@ import * as AsyncResult from "effect/reactivity/AsyncResult";
 import * as Schema from "effect/Schema";
 import { useState } from "react";
 import { toast } from "sonner";
+import { DialogButtons, DialogHead, submits } from "@/components/dialog-parts";
 import { useAppForm } from "@/components/form";
 import { Refusal } from "@/components/refusal";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-} from "@/components/ui/dialog";
+import { Dialog, DialogContent } from "@/components/ui/dialog";
 import { FieldLegend, FieldSet } from "@/components/ui/field";
 import { Label } from "@/components/ui/label";
 import { describeExit } from "@/lib/errors";
@@ -182,20 +176,11 @@ function RangeFormBody({
   ];
 
   return (
-    <form
-      noValidate
-      onSubmit={(e) => {
-        e.preventDefault();
-        void form.handleSubmit();
-      }}
-    >
-      <DialogHeader className="border-b px-6 pt-6 pb-4">
-        <DialogTitle>Set a range of days</DialogTitle>
-        <DialogDescription>
-          A shutdown, a year of short Fridays or Saturday shifts: every chosen weekday in the range,
-          up to a year. A machine's days override the plant's.
-        </DialogDescription>
-      </DialogHeader>
+    <form noValidate onSubmit={submits(() => form.handleSubmit())}>
+      <DialogHead framed title="Set a range of days">
+        A shutdown, a year of short Fridays or Saturday shifts: every chosen weekday in the range,
+        up to a year. A machine's days override the plant's.
+      </DialogHead>
 
       <div className="grid gap-5 px-6 py-5">
         <form.AppField name="machine">
@@ -206,7 +191,7 @@ function RangeFormBody({
             {(f) => <f.TextField label="From" type="date" />}
           </form.AppField>
           <form.AppField name="to">{(f) => <f.TextField label="To" type="date" />}</form.AppField>
-          <Button type="button" variant="outline" onClick={wholeYear}>
+          <Button variant="outline" onClick={wholeYear}>
             Whole year
           </Button>
         </div>
@@ -273,17 +258,14 @@ function RangeFormBody({
         <Refusal message={serverError} />
       </div>
 
-      <DialogFooter className="bg-muted/30 border-t px-6 py-4">
-        <Button type="button" variant="ghost" onClick={onDone}>
-          Cancel
-        </Button>
-        <Button type="button" variant="outline" onClick={onClear} disabled={clearing}>
+      <DialogButtons framed onCancel={onDone}>
+        <Button variant="outline" onClick={onClear} disabled={clearing}>
           Clear these days
         </Button>
         <form.AppForm>
           <form.SubmitButton>Set days</form.SubmitButton>
         </form.AppForm>
-      </DialogFooter>
+      </DialogButtons>
     </form>
   );
 }

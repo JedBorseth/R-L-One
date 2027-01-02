@@ -131,7 +131,6 @@ function Asking({
               </span>
             )}
             <Button
-              type="button"
               size="sm"
               variant="outline"
               disabled={busy}

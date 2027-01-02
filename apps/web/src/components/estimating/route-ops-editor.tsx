@@ -3,6 +3,7 @@ import type { Machine, SpecRouteOpInput, StyleRouteOp, StyleRouteOpInput } from 
 import * as AsyncResult from "effect/reactivity/AsyncResult";
 import { ArrowDownIcon, ArrowUpIcon, PlusIcon, Trash2Icon } from "lucide-react";
 import { type ReactNode, useMemo, useState } from "react";
+import { Choice } from "@/components/choice";
 import { useDirtyDialog, useSavingDialog } from "@/components/confirm";
 import { condensedTable } from "@/components/data-table/condensed";
 import { insertSeq } from "@/components/production/route-editor";
@@ -339,40 +340,25 @@ export function RouteOpsEditor<O extends RouteOp = RouteOp>({
                     </Select>
                   </TableCell>
                   <TableCell>
-                    <Select
+                    <Choice
                       value={row.operationCode}
-                      onValueChange={(operationCode) => change(row.key, { operationCode })}
-                    >
-                      <SelectTrigger className="w-full" aria-label={`${step} operation`}>
-                        <SelectValue />
-                      </SelectTrigger>
-                      <SelectContent>
-                        {operationOptions(row.operationCode).map((o) => (
-                          <SelectItem key={o.value} value={o.value}>
-                            {o.label}
-                          </SelectItem>
-                        ))}
-                      </SelectContent>
-                    </Select>
+                      onChange={(operationCode) => change(row.key, { operationCode })}
+                      options={operationOptions(row.operationCode).map((o) => [o.value, o.label])}
+                      className="w-full"
+                      aria-label={`${step} operation`}
+                    />
                   </TableCell>
                   <TableCell>
-                    <Select
+                    <Choice
                       value={row.outsideProcessCode}
-                      onValueChange={(outsideProcessCode) =>
-                        change(row.key, { outsideProcessCode })
-                      }
-                    >
-                      <SelectTrigger className="w-full" aria-label={`${step} done by`}>
-                        <SelectValue />
-                      </SelectTrigger>
-                      <SelectContent>
-                        {processOptions(row.outsideProcessCode).map((o) => (
-                          <SelectItem key={o.value} value={o.value}>
-                            {o.label}
-                          </SelectItem>
-                        ))}
-                      </SelectContent>
-                    </Select>
+                      onChange={(outsideProcessCode) => change(row.key, { outsideProcessCode })}
+                      options={processOptions(row.outsideProcessCode).map((o) => [
+                        o.value,
+                        o.label,
+                      ])}
+                      className="w-full"
+                      aria-label={`${step} done by`}
+                    />
                   </TableCell>
                   <TableCell>
                     <Input
@@ -417,7 +403,6 @@ export function RouteOpsEditor<O extends RouteOp = RouteOp>({
                   </TableCell>
                   <TableCell className="whitespace-nowrap">
                     <Button
-                      type="button"
                       variant="ghost"
                       size="icon"
                       aria-label={`Move step ${i + 1} up`}
@@ -427,7 +412,6 @@ export function RouteOpsEditor<O extends RouteOp = RouteOp>({
                       <ArrowUpIcon />
                     </Button>
                     <Button
-                      type="button"
                       variant="ghost"
                       size="icon"
                       aria-label={`Move step ${i + 1} down`}
@@ -437,7 +421,6 @@ export function RouteOpsEditor<O extends RouteOp = RouteOp>({
                       <ArrowDownIcon />
                     </Button>
                     <Button
-                      type="button"
                       variant="ghost"
                       size="icon"
                       aria-label={`Remove step ${i + 1}`}
@@ -456,7 +439,7 @@ export function RouteOpsEditor<O extends RouteOp = RouteOp>({
       <Refusal message={error} />
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div className="flex flex-wrap gap-2">
-          <Button type="button" variant="outline" size="sm" onClick={addStep}>
+          <Button variant="outline" size="sm" onClick={addStep}>
             <PlusIcon />
             Add step
           </Button>
@@ -471,10 +454,10 @@ export function RouteOpsEditor<O extends RouteOp = RouteOp>({
           )}
         </div>
         <div className="flex gap-2">
-          <Button type="button" variant="ghost" onClick={onDone} disabled={busy}>
+          <Button variant="ghost" onClick={onDone} disabled={busy}>
             Cancel
           </Button>
-          <Button type="button" onClick={save} disabled={busy}>
+          <Button onClick={save} disabled={busy}>
             Save route
           </Button>
         </div>

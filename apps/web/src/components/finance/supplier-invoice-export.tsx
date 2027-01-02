@@ -4,16 +4,10 @@ import * as Exit from "effect/Exit";
 import { DownloadIcon, Loader2Icon, RefreshCwIcon } from "lucide-react";
 import { useId, useState } from "react";
 import { toast } from "sonner";
+import { DialogHead } from "@/components/dialog-parts";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-} from "@/components/ui/dialog";
+import { Dialog, DialogContent, DialogFooter } from "@/components/ui/dialog";
 import { Label } from "@/components/ui/label";
 import { useAccess } from "@/lib/access";
 import { type CsvColumn, cents, csvOf, downloadCsv } from "@/lib/csv";
@@ -150,12 +144,9 @@ export function ExportSupplierInvoicesButton({
       </Button>
       <Dialog open={open} onOpenChange={setOpen}>
         <DialogContent className="sm:max-w-md">
-          <DialogHeader>
-            <DialogTitle>Export supplier invoices</DialogTitle>
-            <DialogDescription>
-              A CSV file of every line of the supplier invoices the filters match.
-            </DialogDescription>
-          </DialogHeader>
+          <DialogHead title="Export supplier invoices">
+            A CSV file of every line of the supplier invoices the filters match.
+          </DialogHead>
           <div className="flex items-start gap-2 text-sm">
             <Checkbox
               id={id}

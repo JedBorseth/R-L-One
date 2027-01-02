@@ -2,22 +2,16 @@ import { useAtomSet, useAtomValue } from "@effect/atom-react";
 import type { LeftoverDisposition, WorksOrderSummary } from "@rl-one/domain";
 import * as Exit from "effect/Exit";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
-import { Loader2Icon, TruckIcon } from "lucide-react";
+import { TruckIcon } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
 import { condensedTable } from "@/components/data-table/condensed";
+import { DialogButtons, DialogHead } from "@/components/dialog-parts";
 import { JobLink } from "@/components/links";
 import { OneLine } from "@/components/one-line";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-} from "@/components/ui/dialog";
+import { Dialog, DialogContent } from "@/components/ui/dialog";
 import { Field, FieldLabel } from "@/components/ui/field";
 import {
   Table,
@@ -122,13 +116,10 @@ function CompleteShippedForm({
 
   return (
     <div className="grid gap-5">
-      <DialogHeader>
-        <DialogTitle>Complete shipped jobs</DialogTitle>
-        <DialogDescription>
-          Their orders have nothing left to ship. Untick any still wanted for stock. A complete job
-          takes no more board or production until it is reopened.
-        </DialogDescription>
-      </DialogHeader>
+      <DialogHead title="Complete shipped jobs">
+        Their orders have nothing left to ship. Untick any still wanted for stock. A complete job
+        takes no more board or production until it is reopened.
+      </DialogHead>
       <div className="max-h-[45vh] overflow-y-auto">
         <Table aria-label="Shipped jobs" className={condensedTable}>
           <TableHeader>
@@ -207,17 +198,17 @@ function CompleteShippedForm({
           </ToggleGroup>
         </Field>
       </div>
-      <DialogFooter>
-        <Button type="button" variant="outline" onClick={onDone}>
-          Cancel
-        </Button>
-        <Button disabled={progress !== null || chosen.length === 0} onClick={() => void submit()}>
-          {progress !== null && <Loader2Icon className="animate-spin" />}
-          {progress === null
+      <DialogButtons
+        onCancel={onDone}
+        save={
+          progress === null
             ? `Complete ${jobsText(chosen.length)}`
-            : `Completing ${progress} of ${chosen.length}`}
-        </Button>
-      </DialogFooter>
+            : `Completing ${progress} of ${chosen.length}`
+        }
+        busy={progress !== null}
+        disabled={chosen.length === 0}
+        onSave={() => void submit()}
+      />
     </div>
   );
 }

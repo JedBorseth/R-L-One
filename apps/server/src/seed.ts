@@ -82,6 +82,7 @@ import { loadSeed, ORDER_CONCURRENCY } from "./seed/load.ts";
 import { seedQuoteRequests } from "./seed/quoteRequests.ts";
 import { countSeeded, resetSeeded } from "./seed/reset.ts";
 import { SharedLive } from "./shared/index.ts";
+import { rowsOf } from "./shared/rows.ts";
 import { SheetSizeHandlers } from "./sheet-sizes/handlers.ts";
 import { SpecialExportHandlers } from "./special-exports/handlers.ts";
 import { SpecCostingHandlers } from "./specs/costing-handlers.ts";
@@ -248,15 +249,12 @@ const TABLES = [
   "production_timers",
 ];
 
-const decodeCounts = Schema.decodeUnknownEffect(
-  Schema.Array(Schema.Struct({ name: Schema.String, n: Schema.Number })),
-);
+const readCounts = rowsOf({ name: Schema.String, n: Schema.Number });
 
 /** Row counts per table, and the breakdowns a dashboard reads. */
 const report = Effect.gen(function* () {
   const sql = yield* SqlClient.SqlClient;
-  const count = (query: string) =>
-    sql.unsafe(query).pipe(Effect.flatMap(decodeCounts), Effect.orDie);
+  const count = (query: string) => sql.unsafe(query).pipe(readCounts);
   const tables = yield* count(
     TABLES.map((t) => `SELECT '${t}' AS name, count(*)::float8 AS n FROM ${t}`).join(" UNION ALL "),
   );

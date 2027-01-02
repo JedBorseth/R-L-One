@@ -1,15 +1,10 @@
-import {
-  InvalidState,
-  NotFound,
-  type ToolingLineInput,
-  type ToolingReceiptInput,
-  ValidationFailed,
-} from "@rl-one/domain";
+import type { ToolingLineInput, ToolingReceiptInput } from "@rl-one/domain";
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 import type * as SqlClient from "effect/sql/SqlClient";
 import { copyFilesSql } from "../attachments/drawingSql.ts";
 import { boardNameSql } from "../shared/boardName.ts";
+import { invalid, invalidState, notFound } from "../shared/refusals.ts";
 import { checkDieType } from "./DieTypeRepo.ts";
 import { NEED_STATE } from "./toolingSql.ts";
 
@@ -75,7 +70,7 @@ const decodeLines = decode(
   }),
 );
 
-const refuse = (message: string) => Effect.fail(new ValidationFailed({ message }));
+const refuse = (message: string) => Effect.fail(invalid(message));
 
 const label = (kind: string) => (kind === "die" ? "die" : "plate set");
 
@@ -146,7 +141,7 @@ export const resolveToolingLine = Effect.fn("toolingLines.resolve")(function* (
     const [tool] = yield* sql`
       SELECT id, kind, number, condition FROM tooling WHERE id = ${toolingId}
     `.pipe(Effect.flatMap(decodeTools), Effect.orDie);
-    if (!tool) return yield* new NotFound({ entity: "Tooling", key: String(toolingId) });
+    if (!tool) return yield* notFound("Tooling", toolingId);
     if (tool.kind !== kind) {
       return yield* refuse(`${tool.number} is a ${label(tool.kind)}, not a ${label(kind)}`);
     }
@@ -189,7 +184,7 @@ export const resolveToolingLine = Effect.fn("toolingLines.resolve")(function* (
     `.pipe(Effect.flatMap(decodeNeeds), Effect.orDie);
     for (const id of needIds) {
       const need = needs.find((n) => n.id === id);
-      if (!need) return yield* new NotFound({ entity: "ToolingNeed", key: String(id) });
+      if (!need) return yield* notFound("ToolingNeed", id);
       if (need.kind !== kind) {
         return yield* refuse(
           `Tooling to order ${id} is a ${label(need.kind)}, not a ${label(kind)}`,
@@ -197,14 +192,13 @@ export const resolveToolingLine = Effect.fn("toolingLines.resolve")(function* (
       }
       const onThisLine = lineId !== null && need.poLineId === lineId;
       if (need.state !== "to_order" && !onThisLine) {
-        return yield* new InvalidState({
-          entity: "ToolingNeed",
-          key: String(id),
-          message:
-            need.state === "dismissed"
-              ? `Tooling to order ${id} was dismissed: restore it first`
-              : `Tooling to order ${id} is already on a PO`,
-        });
+        return yield* invalidState(
+          "ToolingNeed",
+          id,
+          need.state === "dismissed"
+            ? `Tooling to order ${id} was dismissed: restore it first`
+            : `Tooling to order ${id} is already on a PO`,
+        );
       }
       if (!specIds.includes(need.specId)) specIds.push(need.specId);
       for (const c of need.colours) if (!allColours.includes(c)) allColours.push(c);

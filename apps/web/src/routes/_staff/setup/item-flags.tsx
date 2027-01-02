@@ -16,22 +16,16 @@ import { useState } from "react";
 import { toast } from "sonner";
 import { ConfirmButton } from "@/components/confirm";
 import { type Column, DataTable } from "@/components/data-table";
+import { DialogHead, submits } from "@/components/dialog-parts";
+import { Labelled } from "@/components/field-box";
 import { ItemFlagDot } from "@/components/item-flags";
 import { Page, Section } from "@/components/page";
 import { QueryView } from "@/components/query-view";
 import { quoteTypeTitle } from "@/components/quotes/editor/badges";
 import { Refusal } from "@/components/refusal";
 import { Button } from "@/components/ui/button";
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-} from "@/components/ui/dialog";
+import { Dialog, DialogContent, DialogFooter } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
 import { useAccess } from "@/lib/access";
 import { describeExit } from "@/lib/errors";
 import { cn } from "@/lib/utils";
@@ -211,7 +205,6 @@ function TypeFlags({
               return (
                 <Button
                   key={f.id}
-                  type="button"
                   size="sm"
                   variant={pressed ? "secondary" : "ghost"}
                   aria-pressed={pressed}
@@ -292,20 +285,11 @@ function FlagForm({
   };
 
   return (
-    <form
-      noValidate
-      className="grid gap-4"
-      onSubmit={(e) => {
-        e.preventDefault();
-        void submit();
-      }}
-    >
-      <DialogHeader>
-        <DialogTitle>{flag ? `Edit ${flag.name}` : "New flag"}</DialogTitle>
-        <DialogDescription>A short name and a colour. Flags may share a colour.</DialogDescription>
-      </DialogHeader>
-      <div className="grid gap-2">
-        <Label htmlFor="item-flag-name">Name</Label>
+    <form noValidate className="grid gap-4" onSubmit={submits(submit)}>
+      <DialogHead title={flag ? `Edit ${flag.name}` : "New flag"}>
+        A short name and a colour. Flags may share a colour.
+      </DialogHead>
+      <Labelled id="item-flag-name" label="Name">
         <Input
           id="item-flag-name"
           value={name}
@@ -313,14 +297,13 @@ function FlagForm({
           autoFocus
           onChange={(e) => setName(e.target.value)}
         />
-      </div>
+      </Labelled>
       <fieldset className="grid gap-2">
         <legend className="mb-2 font-medium text-sm">Colour</legend>
         <div className="grid grid-cols-3 gap-1.5 sm:grid-cols-4">
           {ITEM_FLAG_COLOURS.map((c) => (
             <Button
               key={c}
-              type="button"
               size="sm"
               variant={colour === c ? "secondary" : "ghost"}
               aria-pressed={colour === c}

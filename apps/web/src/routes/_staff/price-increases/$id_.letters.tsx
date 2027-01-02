@@ -11,6 +11,7 @@ import * as AsyncResult from "effect/reactivity/AsyncResult";
 import { ArrowLeftIcon, CheckIcon, CopyIcon } from "lucide-react";
 import { type ReactNode, useMemo, useState } from "react";
 import { toast } from "sonner";
+import { Choice } from "@/components/choice";
 import { useMadePdf, usePdfViewer } from "@/components/pdf/kit/pdf-frame";
 import { useLetterhead } from "@/components/pdf/use-letterhead";
 import { DocumentSkeleton, PrintNotice, PrintShell } from "@/components/print/print-page";
@@ -18,13 +19,6 @@ import { EmailLettersButton, LetterEmails } from "@/components/quotes/increases/
 import { letterText } from "@/components/quotes/increases/letter-wording";
 import { makeLettersPdf } from "@/components/quotes/increases/pdf/use-letter-pdf";
 import { Button } from "@/components/ui/button";
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@/components/ui/select";
 import { todayIso } from "@/lib/format";
 import { recordNo } from "@/lib/record-no";
 import { onlyParams } from "@/lib/search-params";
@@ -156,24 +150,18 @@ function LettersPdf({
       actions={
         <>
           {all.length > 0 && (
-            <Select
+            <Choice
               value={customer ?? ALL}
-              onValueChange={(v) =>
+              onChange={(v) =>
                 navigate({ search: v === ALL ? {} : { customer: v }, replace: true })
               }
-            >
-              <SelectTrigger className="w-64" aria-label="Customer">
-                <SelectValue />
-              </SelectTrigger>
-              <SelectContent>
-                <SelectItem value={ALL}>Every customer ({all.length})</SelectItem>
-                {all.map((l) => (
-                  <SelectItem key={l.customerCode} value={l.customerCode}>
-                    {l.customerName}
-                  </SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
+              options={[
+                [ALL, <>Every customer ({all.length})</>],
+                ...all.map((l) => [l.customerCode, l.customerName] as const),
+              ]}
+              className="w-64"
+              aria-label="Customer"
+            />
           )}
           {one && <CopyLetterButton letter={one} signedBy={signedBy} />}
           <EmailLettersButton letters={shown} />

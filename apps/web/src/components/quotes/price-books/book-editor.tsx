@@ -247,12 +247,7 @@ export function BookEditor({
             then.
           </span>
           <span className="flex-1" />
-          <Button
-            type="button"
-            size="sm"
-            variant="outline"
-            onClick={() => discard(() => follow(book))}
-          >
+          <Button size="sm" variant="outline" onClick={() => discard(() => follow(book))}>
             {unsaved ? "Discard and show current prices" : "Show current prices"}
           </Button>
         </div>
@@ -281,7 +276,6 @@ export function BookEditor({
           </strong>
           <span className="flex-1" />
           <Button
-            type="button"
             size="sm"
             variant="ghost"
             className="text-background hover:bg-background/10 hover:text-background"
@@ -289,12 +283,7 @@ export function BookEditor({
           >
             Discard
           </Button>
-          <Button
-            type="button"
-            size="sm"
-            variant="secondary"
-            onClick={() => unread.stop() || setDialog("save")}
-          >
+          <Button size="sm" variant="secondary" onClick={() => unread.stop() || setDialog("save")}>
             Save prices
           </Button>
         </div>
@@ -428,22 +417,17 @@ export function BookEditor({
         <div className="mt-4 flex flex-wrap gap-2">
           {!readOnly && (
             <>
-              <Button type="button" onClick={() => setDialog("paste")}>
+              <Button onClick={() => setDialog("paste")}>
                 <ClipboardPasteIcon />
                 Paste new prices
               </Button>
-              <Button
-                type="button"
-                variant="outline"
-                onClick={() => unread.stop() || setDialog("grade")}
-              >
+              <Button variant="outline" onClick={() => unread.stop() || setDialog("grade")}>
                 <PlusIcon />
                 Add grade
               </Button>
             </>
           )}
           <Button
-            type="button"
             variant="outline"
             onClick={() =>
               navigator.clipboard
@@ -458,7 +442,6 @@ export function BookEditor({
           <span className="flex-1" />
           {!readOnly && waiting === null && (
             <Button
-              type="button"
               variant="ghost"
               disabled={unsaved}
               title={unsaved ? "Save or discard your changes first" : undefined}

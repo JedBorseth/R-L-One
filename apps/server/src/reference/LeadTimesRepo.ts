@@ -2,10 +2,10 @@ import { type IsoDate, LeadTimes, type ProposedDueDateInput } from "@rl-one/doma
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
-import * as Schema from "effect/Schema";
 import * as SqlClient from "effect/sql/SqlClient";
+import { rowsAs } from "../shared/rows.ts";
 
-const decodeRows = Schema.decodeUnknownEffect(Schema.Array(LeadTimes));
+const readRows = rowsAs(LeadTimes);
 
 /** The day `days` of the plant's working days after `from` (docs/sales.md, "Due dates"), as SQL. */
 export const workingDaysAfter = (sql: SqlClient.SqlClient, from: string, days: number) => sql`
@@ -19,26 +19,15 @@ export const workingDaysAfter = (sql: SqlClient.SqlClient, from: string, days: n
  * suggest: `plant_due_on` steps over the plant's closures and holidays. Purchasing reads the
  * purchase lead time itself when it proposes a line's due date.
  */
-export class LeadTimesRepo extends Context.Service<
-  LeadTimesRepo,
+export class LeadTimesRepo extends Context.Service<LeadTimesRepo>()(
+  "rl-one/reference/LeadTimesRepo",
   {
-    readonly get: Effect.Effect<LeadTimes>;
-    readonly set: (input: {
-      readonly salesDays: number;
-      readonly purchaseDays: number;
-    }) => Effect.Effect<LeadTimes>;
-    readonly proposedDueOn: (input: ProposedDueDateInput) => Effect.Effect<IsoDate>;
-  }
->()("rl-one/reference/LeadTimesRepo") {
-  static readonly layer = Layer.effect(
-    LeadTimesRepo,
-    Effect.gen(function* () {
+    make: Effect.gen(function* () {
       const sql = yield* SqlClient.SqlClient;
       const columns = sql`sales_lead_days AS "salesDays", purchase_lead_days AS "purchaseDays",
                           updated_at AS "updatedAt"`;
       const get = sql`SELECT ${columns} FROM system_parameters`.pipe(
-        Effect.flatMap(decodeRows),
-        Effect.orDie,
+        readRows,
         Effect.map((rows) => rows[0]!),
       );
       const set = Effect.fn("LeadTimesRepo.set")(function* (input: {
@@ -52,7 +41,7 @@ export class LeadTimesRepo extends Context.Service<
           SET sales_lead_days = excluded.sales_lead_days,
               purchase_lead_days = excluded.purchase_lead_days, updated_at = now()
           RETURNING ${columns}
-        `.pipe(Effect.flatMap(decodeRows), Effect.orDie);
+        `.pipe(readRows);
         return row!;
       });
       const proposedDueOn = Effect.fn("LeadTimesRepo.proposedDueOn")(function* (
@@ -71,7 +60,9 @@ export class LeadTimesRepo extends Context.Service<
         `.pipe(Effect.orDie);
         return row!.dueOn;
       });
-      return LeadTimesRepo.of({ get, set, proposedDueOn });
+      return { get, set, proposedDueOn };
     }),
-  );
+  },
+) {
+  static readonly layer = Layer.effect(LeadTimesRepo, LeadTimesRepo.make);
 }

@@ -6,7 +6,6 @@ import {
   CustomerRpcs,
   Forbidden,
   type StaffUser,
-  ValidationFailed,
 } from "@rl-one/domain";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
@@ -17,6 +16,7 @@ import { QuoteRepo } from "../quoting/QuoteRepo.ts";
 import { QuotingSetupRepo } from "../quoting/QuotingSetupRepo.ts";
 import { ItemNumbers } from "../shared/index.ts";
 import { offsetPage, onRows } from "../shared/Paging.ts";
+import { invalid } from "../shared/refusals.ts";
 import { SpecRepo } from "../specs/SpecRepo.ts";
 import { ActivityRepo } from "./ActivityRepo.ts";
 import { ContactRepo } from "./ContactRepo.ts";
@@ -96,9 +96,9 @@ export const CustomerHandlers = CustomerRpcs.toLayer(
       const { specStatus, quoteStatus, lostReasonCode } = input;
       if (specStatus === undefined && quoteStatus === undefined) {
         if (lostReasonCode !== undefined) {
-          return yield* new ValidationFailed({
-            message: "A lost reason is only given when the item is set dead or the quote is lost",
-          });
+          return yield* invalid(
+            "A lost reason is only given when the item is set dead or the quote is lost",
+          );
         }
         return yield* tasks.complete(input);
       }
@@ -110,9 +110,7 @@ export const CustomerHandlers = CustomerRpcs.toLayer(
         if (quoteStatus !== undefined) {
           const { quoteNo } = done.completed;
           if (quoteNo === null || specStatus !== undefined) {
-            return yield* new ValidationFailed({
-              message: "Only a quote's follow-up can mark its quote lost",
-            });
+            return yield* invalid("Only a quote's follow-up can mark its quote lost");
           }
           yield* quotes.setStatus({
             quoteNo,
@@ -124,9 +122,7 @@ export const CustomerHandlers = CustomerRpcs.toLayer(
         }
         const specNo = done.completed.specNo;
         if (specNo === null || specStatus === undefined) {
-          return yield* new ValidationFailed({
-            message: "Only a task on an item can set the item live or dead",
-          });
+          return yield* invalid("Only a task on an item can set the item live or dead");
         }
         const spec = yield* specs.setStatus({
           specNo,

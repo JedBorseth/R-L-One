@@ -17,15 +17,10 @@ import { StarIcon, XIcon } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
 import { useMyRepCode } from "@/components/customers/rep-label";
+import { DialogHead } from "@/components/dialog-parts";
 import { QueryView } from "@/components/query-view";
 import { Button } from "@/components/ui/button";
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogHeader,
-  DialogTitle,
-} from "@/components/ui/dialog";
+import { Dialog, DialogContent } from "@/components/ui/dialog";
 import { Switch } from "@/components/ui/switch";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { useAccess } from "@/lib/access";
@@ -111,10 +106,9 @@ export function NotificationSettingsDialog() {
   return (
     <Dialog open={tab !== null} onOpenChange={(open) => !open && showNotificationSettings(null)}>
       <DialogContent className="sm:max-w-xl">
-        <DialogHeader>
-          <DialogTitle>Notification settings</DialogTitle>
-          <DialogDescription>What RL One tells you about. Only you see these.</DialogDescription>
-        </DialogHeader>
+        <DialogHead title="Notification settings">
+          What RL One tells you about. Only you see these.
+        </DialogHead>
         {tab && (
           <Tabs
             value={tab}

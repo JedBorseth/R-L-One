@@ -6,21 +6,13 @@ import {
   type DesignRequestStatus,
 } from "@rl-one/domain";
 import * as Exit from "effect/Exit";
-import { Loader2Icon } from "lucide-react";
 import { useId, useState } from "react";
 import { toast } from "sonner";
+import { DialogButtons, DialogHead } from "@/components/dialog-parts";
+import { FieldBox, InputField } from "@/components/field-box";
 import { Refusal } from "@/components/refusal";
 import { Button } from "@/components/ui/button";
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-} from "@/components/ui/dialog";
-import { Field, FieldLabel } from "@/components/ui/field";
-import { Input } from "@/components/ui/input";
+import { Dialog, DialogContent } from "@/components/ui/dialog";
 import { Textarea } from "@/components/ui/textarea";
 import { describeExit } from "@/lib/errors";
 import { designRequestChanged, moveDesignRequestAtom } from "@/rpc/design-requests";
@@ -197,24 +189,18 @@ function MoveDialog({
   return (
     <Dialog open onOpenChange={(next) => !next && !busy && onClose()}>
       <DialogContent className="sm:max-w-md" dirty={note.trim() !== ""}>
-        <DialogHeader>
-          <DialogTitle>{move.label}</DialogTitle>
-          <DialogDescription>{move.says}</DialogDescription>
-        </DialogHeader>
+        <DialogHead title={move.label}>{move.says}</DialogHead>
         {move.cadNo && (
-          <Field>
-            <FieldLabel htmlFor={`${id}-cad`}>CAD number</FieldLabel>
-            <Input
-              id={`${id}-cad`}
-              value={cadNo}
-              maxLength={120}
-              placeholder="The number on the drawing"
-              onChange={(e) => setCadNo(e.target.value)}
-            />
-          </Field>
+          <InputField
+            id={`${id}-cad`}
+            label="CAD number"
+            value={cadNo}
+            maxLength={120}
+            placeholder="The number on the drawing"
+            onValue={setCadNo}
+          />
         )}
-        <Field>
-          <FieldLabel htmlFor={`${id}-note`}>{move.note}</FieldLabel>
+        <FieldBox id={`${id}-note`} label={move.note}>
           <Textarea
             id={`${id}-note`}
             rows={4}
@@ -223,17 +209,15 @@ function MoveDialog({
             placeholder={move.needsNote === undefined ? "Optional" : undefined}
             onChange={(e) => setNote(e.target.value)}
           />
-        </Field>
+        </FieldBox>
         <Refusal message={error} />
-        <DialogFooter>
-          <Button type="button" variant="outline" onClick={onClose}>
-            Close
-          </Button>
-          <Button type="button" disabled={busy} onClick={() => void run()}>
-            {busy && <Loader2Icon className="animate-spin" />}
-            {move.label}
-          </Button>
-        </DialogFooter>
+        <DialogButtons
+          onCancel={onClose}
+          cancel="Close"
+          save={move.label}
+          busy={busy}
+          onSave={() => void run()}
+        />
       </DialogContent>
     </Dialog>
   );

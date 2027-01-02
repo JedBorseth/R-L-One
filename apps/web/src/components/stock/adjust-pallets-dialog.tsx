@@ -5,28 +5,16 @@ import * as AsyncResult from "effect/reactivity/AsyncResult";
 import { useState } from "react";
 import { toast } from "sonner";
 import { useDefaultLocation } from "@/components/app/use-my-defaults";
+import { Choice } from "@/components/choice";
+import { DialogButtons, DialogHead, submits } from "@/components/dialog-parts";
+import { FieldBox, InputField } from "@/components/field-box";
 import { ClosedDateNote } from "@/components/finance/closed-date";
 import { Refusal } from "@/components/refusal";
 import { useSure } from "@/components/sure";
-import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-} from "@/components/ui/dialog";
+import { Dialog, DialogContent } from "@/components/ui/dialog";
 import { Field, FieldContent, FieldDescription, FieldLabel } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@/components/ui/select";
 import {
   Table,
   TableBody,
@@ -220,20 +208,12 @@ function AdjustPalletsBody({
   };
 
   return (
-    <form
-      onSubmit={(e) => {
-        e.preventDefault();
-        void save();
-      }}
-    >
-      <DialogHeader className="border-b px-6 pt-6 pb-4">
-        <DialogTitle>Adjust pallet stock</DialogTitle>
-        <DialogDescription>
-          Set each pallet of <span className="font-mono">{part.partNo}</span> to what is on it (0
-          empties it), and add new pallets. Every change goes into the stock audit with one reason,
-          all together or not at all.
-        </DialogDescription>
-      </DialogHeader>
+    <form onSubmit={submits(save)}>
+      <DialogHead framed title="Adjust pallet stock">
+        Set each pallet of <span className="font-mono">{part.partNo}</span> to what is on it (0
+        empties it), and add new pallets. Every change goes into the stock audit with one reason,
+        all together or not at all.
+      </DialogHead>
 
       <div className="relative grid max-h-[70vh] gap-5 overflow-y-auto px-6 py-5">
         {part.pallets.length > 0 ? (
@@ -285,99 +265,77 @@ function AdjustPalletsBody({
         <fieldset className="grid gap-4 rounded-lg border p-4">
           <legend className="px-1 text-sm font-medium">Add pallets</legend>
           <div className="grid gap-4 sm:grid-cols-3">
-            <Field>
-              <FieldLabel htmlFor="add-count">Pallets</FieldLabel>
-              <Input
-                id="add-count"
-                inputMode="numeric"
-                placeholder="0"
-                value={addCount}
-                onChange={(e) => setAddCount(e.target.value)}
-              />
-            </Field>
-            <Field>
-              <FieldLabel htmlFor="add-qty">Quantity on each</FieldLabel>
-              <Input
-                id="add-qty"
-                inputMode="decimal"
-                placeholder="0"
-                value={addQty}
-                onChange={(e) => setAddQty(e.target.value)}
-              />
-            </Field>
+            <InputField
+              id="add-count"
+              label="Pallets"
+              inputMode="numeric"
+              placeholder="0"
+              value={addCount}
+              onValue={setAddCount}
+            />
+            <InputField
+              id="add-qty"
+              label="Quantity on each"
+              inputMode="decimal"
+              placeholder="0"
+              value={addQty}
+              onValue={setAddQty}
+            />
             {locations.length > 1 ? (
-              <Field>
-                <FieldLabel htmlFor="add-location">Location</FieldLabel>
-                <Select value={addLocation} onValueChange={setAddLocation}>
-                  <SelectTrigger id="add-location" className="w-full">
-                    <SelectValue placeholder="Main warehouse" />
-                  </SelectTrigger>
-                  <SelectContent>
-                    {locations.map((l) => (
-                      <SelectItem key={l.code} value={l.code}>
-                        {l.description || l.code}
-                      </SelectItem>
-                    ))}
-                  </SelectContent>
-                </Select>
-              </Field>
+              <FieldBox id="add-location" label="Location">
+                <Choice
+                  value={addLocation}
+                  onChange={setAddLocation}
+                  options={locations.map((l) => [l.code, l.description || l.code])}
+                  placeholder="Main warehouse"
+                  id="add-location"
+                  className="w-full"
+                />
+              </FieldBox>
             ) : (
               <div />
             )}
-            <Field>
-              <FieldLabel htmlFor="add-reference">Reference</FieldLabel>
-              <Input
-                id="add-reference"
-                placeholder="Adjustment"
-                value={addReference}
-                onChange={(e) => setAddReference(e.target.value)}
-              />
-            </Field>
-            <Field>
-              <FieldLabel htmlFor="add-job">Allocate to job</FieldLabel>
-              <Input
-                reads="text"
-                id="add-job"
-                inputMode="numeric"
-                placeholder="Free stock"
-                value={addJob}
-                onChange={(e) => setAddJob(e.target.value)}
-              />
-            </Field>
+            <InputField
+              id="add-reference"
+              label="Reference"
+              placeholder="Adjustment"
+              value={addReference}
+              onValue={setAddReference}
+            />
+            <InputField
+              id="add-job"
+              label="Allocate to job"
+              reads="text"
+              inputMode="numeric"
+              placeholder="Free stock"
+              value={addJob}
+              onValue={setAddJob}
+            />
             {palletTypes.length > 0 && (
-              <Field>
-                <FieldLabel htmlFor="add-pallet-type">Pallet type</FieldLabel>
-                <Select value={addPalletType} onValueChange={setAddPalletType}>
-                  <SelectTrigger id="add-pallet-type" className="w-full">
-                    <SelectValue />
-                  </SelectTrigger>
-                  <SelectContent>
-                    {palletTypeOptions(palletTypes).map((o) => (
-                      <SelectItem key={o.value} value={o.value}>
-                        {o.label}
-                      </SelectItem>
-                    ))}
-                  </SelectContent>
-                </Select>
-              </Field>
+              <FieldBox id="add-pallet-type" label="Pallet type">
+                <Choice
+                  value={addPalletType}
+                  onChange={setAddPalletType}
+                  options={palletTypeOptions(palletTypes).map((o) => [o.value, o.label])}
+                  id="add-pallet-type"
+                  className="w-full"
+                />
+              </FieldBox>
             )}
             {showCosts && (
-              <Field>
-                <FieldLabel htmlFor="add-cost">Cost per unit</FieldLabel>
-                <Input
-                  id="add-cost"
-                  inputMode="decimal"
-                  placeholder={newPalletCostPlaceholder(part)}
-                  value={addCost}
-                  onChange={(e) => setAddCost(e.target.value)}
-                />
-              </Field>
+              <InputField
+                id="add-cost"
+                label="Cost per unit"
+                inputMode="decimal"
+                placeholder={newPalletCostPlaceholder(part)}
+                value={addCost}
+                onValue={setAddCost}
+              />
             )}
           </div>
         </fieldset>
 
-        <Field>
-          <FieldLabel htmlFor="pallets-date">Date</FieldLabel>
+        <FieldBox id="pallets-date" label="Date">
           <Input
             id="pallets-date"
             type="date"
@@ -388,28 +346,29 @@ function AdjustPalletsBody({
           />
           <ClosedDateNote date={movedOn} />
           <FieldDescription>{STOCK_DATE_HINT}</FieldDescription>
-        </Field>
+        </FieldBox>
 
         <div className="grid gap-4 sm:grid-cols-[12rem_1fr]">
           {reasons.length > 0 ? (
-            <Field>
-              <FieldLabel htmlFor="pallets-reason-code">Reason code</FieldLabel>
-              <Select value={reasonCode} onValueChange={setReasonCode}>
-                <SelectTrigger id="pallets-reason-code" className="w-full">
-                  <SelectValue placeholder="None" />
-                </SelectTrigger>
-                <SelectContent>
-                  {reasons.map((r) => (
-                    <SelectItem key={r.code} value={r.code}>
-                      {r.description ? `${r.code} · ${r.description}` : r.code}
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
-            </Field>
+            <FieldBox id="pallets-reason-code" label="Reason code">
+              <Choice
+                value={reasonCode}
+                onChange={setReasonCode}
+                options={reasons.map((r) => [
+                  r.code,
+                  r.description ? `${r.code} · ${r.description}` : r.code,
+                ])}
+                placeholder="None"
+                id="pallets-reason-code"
+                className="w-full"
+              />
+            </FieldBox>
           ) : null}
-          <Field className={reasons.length > 0 ? undefined : "sm:col-span-2"}>
-            <FieldLabel htmlFor="pallets-reason">Reason</FieldLabel>
+          <FieldBox
+            id="pallets-reason"
+            label="Reason"
+            className={reasons.length > 0 ? undefined : "sm:col-span-2"}
+          >
             <Textarea
               id="pallets-reason"
               rows={2}
@@ -417,7 +376,7 @@ function AdjustPalletsBody({
               value={reasonText}
               onChange={(e) => setReasonText(e.target.value)}
             />
-          </Field>
+          </FieldBox>
         </div>
 
         {shared && (
@@ -443,14 +402,7 @@ function AdjustPalletsBody({
         {sure.notice}
       </div>
 
-      <DialogFooter className="bg-muted/30 border-t px-6 py-4">
-        <Button type="button" variant="ghost" onClick={onDone}>
-          Cancel
-        </Button>
-        <Button type="submit" disabled={saving}>
-          Save adjustment
-        </Button>
-      </DialogFooter>
+      <DialogButtons framed onCancel={onDone} save="Save adjustment" disabled={saving} />
     </form>
   );
 }

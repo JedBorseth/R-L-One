@@ -34,8 +34,11 @@ import * as Atom from "effect/reactivity/Atom";
 import { CheckIcon, ChevronsUpDownIcon } from "lucide-react";
 import { useId, useState } from "react";
 import { toast } from "sonner";
+import { Choice } from "@/components/choice";
 import { CreditStatusBadge, creditStatusHint } from "@/components/customers/customer-meta";
 import { ConvertProspectDialog } from "@/components/customers/onboarding";
+import { DialogButtons, submits } from "@/components/dialog-parts";
+import { Labelled } from "@/components/field-box";
 import { useOpenCreditOverride } from "@/components/finance/use-credit-override";
 import {
   ClosedDayHint,
@@ -58,7 +61,6 @@ import {
   Dialog,
   DialogContent,
   DialogDescription,
-  DialogFooter,
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
@@ -581,7 +583,6 @@ function ConvertForm({
   /** Takes the price of the break below, for a quantity the quote did not price. */
   const offerBelow = withOrder && below && !priceBreak && (
     <Button
-      type="button"
       size="sm"
       variant="outline"
       className="justify-self-start"
@@ -768,11 +769,7 @@ function ConvertForm({
     return (
       <>
         <p className="bg-warning-soft text-warning-ink rounded-md px-3 py-2 text-sm">{blocked}</p>
-        <DialogFooter>
-          <Button variant="outline" onClick={onClose}>
-            Close
-          </Button>
-        </DialogFooter>
+        <DialogButtons onCancel={onClose} cancel="Close" />
       </>
     );
   }
@@ -810,11 +807,17 @@ function ConvertForm({
 
   // Each of these is asked for when the quote leaves it open, and is under Change otherwise.
   const boardField = making && preview !== null && pieces.length === 0 && (
-    <div className="grid gap-1.5 sm:col-span-2">
-      <Label htmlFor={ids.board}>
-        {roll ? "Roll grade" : "Board"}
-        {boardRequired ? "" : " (optional)"}
-      </Label>
+    <Labelled
+      tight
+      id={ids.board}
+      label={
+        <>
+          {roll ? "Roll grade" : "Board"}
+          {boardRequired ? "" : " (optional)"}
+        </>
+      }
+      className="sm:col-span-2"
+    >
       <BoardPicker
         id={ids.board}
         boards={preview.boards}
@@ -844,11 +847,10 @@ function ConvertForm({
       {boardMissing && preview.board && (
         <MissingBoard board={preview.board} named={preview.boardLabel} onAdded={setBoard} />
       )}
-    </div>
+    </Labelled>
   );
   const innerField = making && preview?.innerBoard != null && (
-    <div className="grid gap-1.5 sm:col-span-2">
-      <Label htmlFor={ids.inner}>Inner sleeve board</Label>
+    <Labelled tight id={ids.inner} label="Inner sleeve board" className="sm:col-span-2">
       <BoardPicker
         id={ids.inner}
         boards={preview.boards}
@@ -872,29 +874,22 @@ function ConvertForm({
           onAdded={setInner}
         />
       )}
-    </div>
+    </Labelled>
   );
   const palletTypeField = making && preview !== null && (
-    <div className="grid content-start gap-1.5">
-      <Label htmlFor={ids.palletType}>Pallet type</Label>
-      <Select
+    <Labelled tight id={ids.palletType} label="Pallet type" className="content-start">
+      <Choice
         value={palletType ?? "none"}
-        onValueChange={(v) => setPalletType(v === "none" ? null : v)}
-      >
-        <SelectTrigger id={ids.palletType} className="w-full">
-          <SelectValue />
-        </SelectTrigger>
-        <SelectContent>
-          <SelectItem value="none">Not set</SelectItem>
-          {palletTypes
+        onChange={(v) => setPalletType(v === "none" ? null : v)}
+        options={[
+          ["none", "Not set"],
+          ...palletTypes
             .filter((t) => t.active || t.code === palletType)
-            .map((t) => (
-              <SelectItem key={t.code} value={t.code}>
-                {t.description || t.code}
-              </SelectItem>
-            ))}
-        </SelectContent>
-      </Select>
+            .map((t) => [t.code, t.description || t.code] as const),
+        ]}
+        id={ids.palletType}
+        className="w-full"
+      />
       {palletType === null && (
         <p className="text-muted-foreground text-xs">
           {preview.palletSize !== "" && preview.suggestedPalletType === null
@@ -903,28 +898,20 @@ function ConvertForm({
           Without a type its jobs are left out of Pallets to order.
         </p>
       )}
-    </div>
+    </Labelled>
   );
   const supplyField = (
-    <div className="grid gap-1.5 sm:col-span-2">
-      <Label htmlFor={ids.supply}>Supply</Label>
-      <Select
+    <Labelled tight id={ids.supply} label="Supply" className="sm:col-span-2">
+      <Choice
         value={askSupply ? (supplyPicked ?? "") : supply}
-        onValueChange={(v) => {
+        onChange={(v) => {
           if (v !== "") setSupply(v as Supply);
         }}
-      >
-        <SelectTrigger id={ids.supply} className="w-full">
-          <SelectValue placeholder="Made here, or bought in?" />
-        </SelectTrigger>
-        <SelectContent>
-          {(Object.keys(supplyLabels) as Array<Supply>).map((k) => (
-            <SelectItem key={k} value={k}>
-              {supplyLabels[k]}
-            </SelectItem>
-          ))}
-        </SelectContent>
-      </Select>
+        options={(Object.keys(supplyLabels) as Array<Supply>).map((k) => [k, supplyLabels[k]])}
+        placeholder="Made here, or bought in?"
+        id={ids.supply}
+        className="w-full"
+      />
       {making ? (
         askSupply && (
           <p className="text-muted-foreground text-xs">
@@ -937,11 +924,10 @@ function ConvertForm({
           quoted on. It gets no board or route.
         </p>
       )}
-    </div>
+    </Labelled>
   );
   const addressField = AsyncResult.isSuccess(addressesResult) && (
-    <div className="grid gap-1.5">
-      <Label htmlFor={ids.address}>Delivery address</Label>
+    <Labelled tight id={ids.address} label="Delivery address">
       <Select
         value={
           askAddress && addressPicked === undefined
@@ -973,7 +959,7 @@ function ConvertForm({
           The customer has {addresses.length} delivery addresses and none is marked as the default.
         </p>
       )}
-    </div>
+    </Labelled>
   );
   const piecesField = pieces.length > 0 && preview !== null && (
     <div className="grid gap-3 rounded-md border p-3" data-testid="convert-pieces">
@@ -986,15 +972,21 @@ function ConvertForm({
         const id = `${ids.board}-${piece.key}`;
         const missing = piece.boardRequired && picked === null;
         return (
-          <div key={piece.key} className="grid gap-1.5">
-            <Label htmlFor={id}>
-              {piece.label}
-              <span className="text-muted-foreground font-normal">
-                {" "}
-                · {formatInteger(piece.perUnit)} a unit · {inchesText(piece.blankW)} ×{" "}
-                {inchesText(piece.blankL)} in
-              </span>
-            </Label>
+          <Labelled
+            key={piece.key}
+            tight
+            id={id}
+            label={
+              <>
+                {piece.label}
+                <span className="text-muted-foreground font-normal">
+                  {" "}
+                  · {formatInteger(piece.perUnit)} a unit · {inchesText(piece.blankW)} ×{" "}
+                  {inchesText(piece.blankL)} in
+                </span>
+              </>
+            }
+          >
             <BoardPicker
               id={id}
               boards={preview.boards}
@@ -1018,7 +1010,7 @@ function ConvertForm({
                 onAdded={(v) => setPiece((current) => ({ ...current, [piece.key]: v }))}
               />
             )}
-          </div>
+          </Labelled>
         );
       })}
     </div>
@@ -1029,10 +1021,7 @@ function ConvertForm({
       // A column, not a grid: a field that spans both columns under "Change" is asked for here too,
       // and in a grid it would make a second column of everything.
       className="flex flex-col gap-5"
-      onSubmit={(e) => {
-        e.preventDefault();
-        void go();
-      }}
+      onSubmit={submits(go)}
     >
       {quote.specNo !== null && (
         <p className="bg-info-soft text-info-ink rounded-md px-3 py-2 text-sm">
@@ -1169,24 +1158,21 @@ function ConvertForm({
       )}
 
       {twoPrices !== null && (
-        <div className="grid gap-1.5">
-          <Label htmlFor={ids.way}>Which price the customer took</Label>
-          <Select
+        <Labelled tight id={ids.way} label="Which price the customer took">
+          <Choice
             value={otherPrice ? "other" : "own"}
-            onValueChange={(v) => setOther(v === "other")}
-          >
-            <SelectTrigger id={ids.way} className="w-full sm:w-72">
-              <SelectValue />
-            </SelectTrigger>
-            <SelectContent>
-              <SelectItem value="own">{twoPrices.ownLabel}</SelectItem>
-              <SelectItem value="other">{twoPrices.label}</SelectItem>
-            </SelectContent>
-          </Select>
+            onChange={(v) => setOther(v === "other")}
+            options={[
+              ["own", twoPrices.ownLabel],
+              ["other", twoPrices.label],
+            ]}
+            id={ids.way}
+            className="w-full sm:w-72"
+          />
           <p className="text-muted-foreground text-xs">
             The item, its route and the order are made at this price.
           </p>
-        </div>
+        </Labelled>
       )}
 
       {customer && (
@@ -1217,8 +1203,7 @@ function ConvertForm({
 
       {withOrder ? (
         <div className="grid gap-4 sm:grid-cols-2">
-          <div className="grid content-start gap-1.5">
-            <Label htmlFor={ids.qty}>Quantity</Label>
+          <Labelled tight id={ids.qty} label="Quantity" className="content-start">
             <Input
               id={ids.qty}
               reads="quantity"
@@ -1234,7 +1219,6 @@ function ConvertForm({
               {breaks.map((b) => (
                 <Button
                   key={b.seq}
-                  type="button"
                   size="xs"
                   variant={qty === b.quantity ? "secondary" : "outline"}
                   aria-pressed={qty === b.quantity}
@@ -1253,13 +1237,11 @@ function ConvertForm({
               </p>
             )}
             {offerBelow}
-          </div>
-          <div className="grid content-start gap-1.5">
-            <Label htmlFor={ids.po}>Customer PO / reference</Label>
+          </Labelled>
+          <Labelled tight id={ids.po} label="Customer PO / reference" className="content-start">
             <Input id={ids.po} value={poRef} onChange={(e) => setPoRef(e.target.value)} />
-          </div>
-          <div className="grid content-start gap-1.5">
-            <Label htmlFor={ids.date}>Required by</Label>
+          </Labelled>
+          <Labelled tight id={ids.date} label="Required by" className="content-start">
             <Input
               id={ids.date}
               type="date"
@@ -1272,7 +1254,7 @@ function ConvertForm({
               </p>
             )}
             <ClosedDayHint dueOn={requiredDate} />
-          </div>
+          </Labelled>
           {quote.customerCode !== null && (
             <OrderPicker
               id={ids.addTo}
@@ -1337,7 +1319,7 @@ function ConvertForm({
         <div className="grid justify-items-start gap-2">
           <WaitsForApproval pieces={pieces.length} />
           {canOrder && !onStop && (
-            <Button type="button" size="sm" variant="outline" onClick={() => setWithOrder(true)}>
+            <Button size="sm" variant="outline" onClick={() => setWithOrder(true)}>
               Raise the order too
             </Button>
           )}
@@ -1394,8 +1376,7 @@ function ConvertForm({
           </p>
           <div className="grid gap-3 sm:grid-cols-2">
             {preview.unconfirmedCharges.map((c) => (
-              <div key={c.key} className="grid gap-1.5">
-                <Label htmlFor={`${ids.charge}-${c.key}`}>{c.label} ($)</Label>
+              <Labelled key={c.key} tight id={`${ids.charge}-${c.key}`} label={<>{c.label} ($)</>}>
                 <PriceInput
                   twin={foreignTwin(currency)}
                   decimals={2}
@@ -1409,7 +1390,7 @@ function ConvertForm({
                     setConfirmed((now) => ({ ...now, [c.key]: value }));
                   }}
                 />
-              </div>
+              </Labelled>
             ))}
           </div>
         </fieldset>
@@ -1450,7 +1431,6 @@ function ConvertForm({
               )}
           </div>
           <Button
-            type="button"
             size="sm"
             variant="outline"
             aria-expanded={changing}
@@ -1509,8 +1489,7 @@ function ConvertForm({
               {!asked.board && boardField}
               {!asked.inner && innerField}
               {preview !== null && (
-                <div className="grid gap-1.5">
-                  <Label htmlFor={ids.style}>Style</Label>
+                <Labelled tight id={ids.style} label="Style">
                   <StylePicker
                     id={ids.style}
                     styles={styles}
@@ -1525,11 +1504,10 @@ function ConvertForm({
                       converting adds it to Styles.
                     </p>
                   )}
-                </div>
+                </Labelled>
               )}
               {making && preview !== null && (
-                <div className="grid gap-1.5">
-                  <Label htmlFor={ids.pallet}>Pallet quantity</Label>
+                <Labelled tight id={ids.pallet} label="Pallet quantity">
                   <Input
                     id={ids.pallet}
                     reads="quantity"
@@ -1548,19 +1526,18 @@ function ConvertForm({
                       {itemPalletPriceText(quote.copy.palletPrice, currency)}.
                     </p>
                   )}
-                </div>
+                </Labelled>
               )}
               {!asked.palletType && palletTypeField}
               {making && preview?.dieCut && (
-                <div className="grid gap-1.5">
-                  <Label htmlFor={ids.die}>Die number</Label>
+                <Labelled tight id={ids.die} label="Die number">
                   <Input
                     id={ids.die}
                     placeholder="New die"
                     value={dieRef}
                     onChange={(e) => setDie(e.target.value)}
                   />
-                </div>
+                </Labelled>
               )}
               {preview !== null && preview.colours > 0 && making && (
                 <p className="text-muted-foreground text-xs sm:col-span-2">
@@ -1639,10 +1616,7 @@ function ConvertForm({
           {problem}
         </div>
       )}
-      <DialogFooter>
-        <Button type="button" variant="outline" onClick={onClose} disabled={pending}>
-          Cancel
-        </Button>
+      <DialogButtons onCancel={onClose} locked={pending}>
         <Button
           type="submit"
           // What the quote leaves open is known once it is read.
@@ -1657,7 +1631,7 @@ function ConvertForm({
                 ? "Create order"
                 : "Create item"}
         </Button>
-      </DialogFooter>
+      </DialogButtons>
     </form>
   );
 }
@@ -1685,13 +1659,11 @@ function OrderPicker({
     setOpen(false);
   };
   return (
-    <div className="grid content-start gap-1.5">
-      <Label htmlFor={id}>Order</Label>
+    <Labelled tight id={id} label="Order" className="content-start">
       <Popover open={open} onOpenChange={setOpen}>
         <PopoverTrigger asChild>
           <Button
             id={id}
-            type="button"
             variant="outline"
             role="combobox"
             aria-expanded={open}
@@ -1733,7 +1705,7 @@ function OrderPicker({
           It goes on as another line, and ships to order {value.orderNo}'s address.
         </p>
       )}
-    </div>
+    </Labelled>
   );
 }
 

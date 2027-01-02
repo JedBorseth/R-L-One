@@ -10,10 +10,8 @@ import {
   boardOrderHints,
   boardQuote,
   type ConfirmedBoardLine,
-  type CurrentUser,
   cheapestInCad,
   INNER_SLEEVE_COMPONENT,
-  InvalidState,
   type IsoDate,
   ItemNo,
   innerNumberOut,
@@ -21,7 +19,6 @@ import {
   isShortBeyondTolerance,
   JobWithoutBoard,
   NO_PIECES_TEXT,
-  NotFound,
   orderSheetOf,
   orderSheetsNeeded,
   type PurchaseOrder,
@@ -30,8 +27,6 @@ import {
   RECEIPT_TOLERANCE_PCT,
   SpecPartition,
   sheetFt2Of,
-  type UnknownReference,
-  ValidationFailed,
 } from "@rl-one/domain";
 import { parseStockGrade } from "@rl-one/domain/quoting";
 import * as Context from "effect/Context";
@@ -68,6 +63,8 @@ import {
 import { QuoteEngines } from "../quoting/QuoteEngines.ts";
 import { QuotingSetupRepo } from "../quoting/QuotingSetupRepo.ts";
 import { atCustomerLocation } from "../shared/customerLocations.ts";
+import { invalid, invalidState, notFound } from "../shared/refusals.ts";
+import { rowsAs, rowsOf } from "../shared/rows.ts";
 import { holdNumbers } from "../shared/Sequences.ts";
 import { StockLedger } from "../shared/StockLedger.ts";
 import { newBoardPartNo, StockRepo } from "../stock/StockRepo.ts";
@@ -94,16 +91,16 @@ export interface RaiseJobBoardInput {
   readonly addToPoNo?: number;
 }
 
-const decodeSupplying = Schema.decodeUnknownEffect(
-  Schema.Array(
-    Schema.Struct({ woNo: Schema.Int, materialId: Schema.Int, supplierCode: Schema.String }),
-  ),
-);
-const decodeUnsent = Schema.decodeUnknownEffect(
-  Schema.Array(
-    Schema.Struct({ poNo: Schema.Int, supplierCode: Schema.String, unsent: Schema.Boolean }),
-  ),
-);
+const readSupplying = rowsOf({
+  woNo: Schema.Int,
+  materialId: Schema.Int,
+  supplierCode: Schema.String,
+});
+const readUnsent = rowsOf({
+  poNo: Schema.Int,
+  supplierCode: Schema.String,
+  unsent: Schema.Boolean,
+});
 
 const JobRow = Schema.Struct({
   worksOrderNo: Schema.Int,
@@ -271,13 +268,13 @@ const FreeLotRow = Schema.Struct({
   palletTypeCode: Schema.NullOr(Schema.String),
   poRef: Schema.NullOr(Schema.String),
 });
-const decodeOwnSize = Schema.decodeUnknownEffect(Schema.Array(OwnSizeRow));
-const decodeFreeLots = Schema.decodeUnknownEffect(Schema.Array(FreeLotRow));
-const decodeJobs = Schema.decodeUnknownEffect(Schema.Array(JobRow));
-const decodeNoBoard = Schema.decodeUnknownEffect(Schema.Array(NoBoardRow));
-const decodeSuppliers = Schema.decodeUnknownEffect(Schema.Array(SupplierRow));
-const decodeBoardParts = Schema.decodeUnknownEffect(Schema.Array(BoardPartRow));
-const decodeStock = Schema.decodeUnknownEffect(Schema.Array(StockRow));
+const readOwnSize = rowsAs(OwnSizeRow);
+const readFreeLots = rowsAs(FreeLotRow);
+const readJobs = rowsAs(JobRow);
+const readNoBoard = rowsAs(NoBoardRow);
+const readSuppliers = rowsAs(SupplierRow);
+const readBoardParts = rowsAs(BoardPartRow);
+const readStock = rowsAs(StockRow);
 
 /** Sheets covering a component: still to come on PO lines, held for the job, issued to it. */
 interface Cover {
@@ -582,40 +579,10 @@ const sameBoard = (
  * raising it holds them for the job. A job they cover whole stays on the list, with nothing to
  * order, until they are held for it (`holdFree`), so they cannot go to another job unnoticed.
  */
-export class BoardPurchasing extends Context.Service<
-  BoardPurchasing,
+export class BoardPurchasing extends Context.Service<BoardPurchasing>()(
+  "rl-one/purchasing/BoardPurchasing",
   {
-    readonly proposals: (range?: DueRange) => Effect.Effect<ReadonlyArray<BoardProposal>>;
-    /** How many jobs `proposals` lists: the dashboard's "Jobs needing board" and the Board tab. */
-    readonly countToOrder: () => Effect.Effect<number>;
-    /** The proposals for the given jobs: none for a job that is not short of mill board. */
-    readonly forJobs: (woNos: ReadonlyArray<number>) => Effect.Effect<ReadonlyArray<BoardProposal>>;
-    /**
-     * The proposal for an open job on mill board even when its board is covered (then for 0
-     * sheets), for a board decision; null for a job on no mill board.
-     */
-    readonly forDecision: (woNo: number) => Effect.Effect<BoardProposal | null>;
-    /** The proposals for a job's components a board decision does not choose for: all but the first. */
-    readonly othersFor: (woNo: number) => Effect.Effect<ReadonlyArray<BoardProposal>>;
-    /** Holds the free sheets of a component's own size its proposal counts for the job. */
-    readonly holdFree: (input: {
-      readonly woNo: number;
-      readonly component?: BoardComponent;
-    }) => Effect.Effect<{ readonly sheets: number }, NotFound | InvalidState, CurrentUser>;
-    /** Open jobs on mill board whose spec names no board, so none can be proposed. */
-    readonly withoutBoard: (range?: DueRange) => Effect.Effect<ReadonlyArray<JobWithoutBoard>>;
-    readonly raise: (
-      input: RaiseJobBoardInput,
-    ) => Effect.Effect<
-      ReadonlyArray<PurchaseOrder>,
-      NotFound | UnknownReference | InvalidState | ValidationFailed,
-      CurrentUser
-    >;
-  }
->()("rl-one/purchasing/BoardPurchasing") {
-  static readonly layer = Layer.effect(
-    BoardPurchasing,
-    Effect.gen(function* () {
+    make: Effect.gen(function* () {
       const sql = yield* SqlClient.SqlClient;
       const stock = yield* StockRepo;
       const purchasing = yield* PurchasingRepo;
@@ -708,7 +675,7 @@ export class BoardPurchasing extends Context.Service<
             AND p.chop_16ths = ${proposal.sheetChop16ths}
           ORDER BY pl.created_at, pl.id
           FOR UPDATE OF pl
-        `.pipe(Effect.flatMap(decodeFreeLots), Effect.orDie);
+        `.pipe(readFreeLots);
         let held = 0;
         for (const lot of lots) {
           const quantity = Math.min(want - held, lot.quantity);
@@ -862,7 +829,7 @@ export class BoardPurchasing extends Context.Service<
             -- Nobody needs the board of an order that has gone.
             ${woNos === undefined ? sql`AND NOT ${sql.literal(ORDER_SHIPPED)}` : sql``}
           ORDER BY "requiredBy", w.wo_no
-        `.pipe(Effect.flatMap(decodeJobs), Effect.orDie);
+        `.pipe(readJobs);
         if (jobs.length === 0) return [];
         const materialIds = [
           ...new Set(
@@ -888,7 +855,7 @@ export class BoardPurchasing extends Context.Service<
           FROM supplier_materials sm JOIN suppliers su ON su.code = sm.supplier_code
           WHERE sm.material_id IN ${sql.in(materialIds)} AND sm.active AND NOT su.inactive
           ORDER BY su.name
-        `.pipe(Effect.flatMap(decodeSuppliers), Effect.orDie);
+        `.pipe(readSuppliers);
         const rules = yield* boardSupplierRules(sql, materialIds);
         // The PO is in the supplier's currency, so its prices are read in it.
         const rates = yield* buyingRates(sql);
@@ -933,7 +900,7 @@ export class BoardPurchasing extends Context.Service<
             AND ol.job_operation_id IS NULL AND ol.status <> 'cancelled'
             AND bp.material_id IN ${sql.in(materialIds)}
           ORDER BY ol.works_order_no, bp.material_id, po.order_date DESC, po.po_no DESC
-        `.pipe(Effect.flatMap(decodeSupplying), Effect.orDie);
+        `.pipe(readSupplying);
 
         const boardParts = yield* sql`
           SELECT id, part_no AS "partNo", material_id AS "materialId",
@@ -941,7 +908,7 @@ export class BoardPurchasing extends Context.Service<
           FROM parts
           WHERE kind = 'board' AND NOT is_trim AND material_id IN ${sql.in(materialIds)}
           ORDER BY active DESC, is_stock_board, id
-        `.pipe(Effect.flatMap(decodeBoardParts), Effect.orDie);
+        `.pipe(readBoardParts);
 
         // Stock sheets with free stock; matched to each job's grade below.
         const stockRows = yield* sql`
@@ -964,7 +931,7 @@ export class BoardPurchasing extends Context.Service<
           WHERE p.kind = 'board' AND (p.is_stock_board OR p.trim_tracked) AND p.active
             AND f.free > 0
           ORDER BY p.trim_tracked DESC, p.part_no
-        `.pipe(Effect.flatMap(decodeStock), Effect.orDie);
+        `.pipe(readStock);
 
         // Free sheets jobs left over, by grade and size: not stock sheets, which a board decision
         // chooses, nor trim.
@@ -976,7 +943,7 @@ export class BoardPurchasing extends Context.Service<
             AND p.deckle_16ths > 0 AND p.chop_16ths > 0
           GROUP BY p.id
           ORDER BY p.id
-        `.pipe(Effect.flatMap(decodeOwnSize), Effect.orDie);
+        `.pipe(readOwnSize);
         const needs = jobs.map((job) => ({ job, components: componentsOf(job) }));
         const grades = needs.flatMap((n) => n.components);
         // Free sheets are free to a job less what other open jobs are promised of them.
@@ -1216,10 +1183,12 @@ export class BoardPurchasing extends Context.Service<
         return yield* build(undefined, range);
       });
 
+      /** How many jobs `proposals` lists: the dashboard's "Jobs needing board" and the Board tab. */
       const countToOrder = Effect.fn("BoardPurchasing.countToOrder")(function* () {
         return new Set((yield* build()).map((p) => p.worksOrderNo)).size;
       });
 
+      /** Open jobs on mill board whose spec names no board, so none can be proposed. */
       const withoutBoard = Effect.fn("BoardPurchasing.withoutBoard")(function* (range?: DueRange) {
         const rows = yield* sql`
           SELECT w.wo_no AS "worksOrderNo", l.order_no AS "salesOrderNo", l.line_no AS "lineNo",
@@ -1250,7 +1219,7 @@ export class BoardPurchasing extends Context.Service<
             AND NOT ${sql.literal(ROLL_FOR_JOB)}
             AND NOT ${sql.literal(ORDER_SHIPPED)}
           ORDER BY w.due_on, w.wo_no
-        `.pipe(Effect.flatMap(decodeNoBoard), Effect.orDie);
+        `.pipe(readNoBoard);
         return rows.map((r) => new JobWithoutBoard({ ...r, jobDueOn: r.jobDueOn as IsoDate }));
       });
 
@@ -1260,7 +1229,7 @@ export class BoardPurchasing extends Context.Service<
         deckle16ths: Schema.NullOr(Schema.Int),
         chop16ths: Schema.NullOr(Schema.Int),
       });
-      const decodePartNos = Schema.decodeUnknownEffect(Schema.Array(PartNoRow));
+      const readPartNos = rowsAs(PartNoRow);
 
       /**
        * The board part of the proposal's grade and size, added when there is none. Its part
@@ -1281,7 +1250,7 @@ export class BoardPurchasing extends Context.Service<
             SELECT id, material_id AS "materialId", deckle_16ths AS "deckle16ths",
                    chop_16ths AS "chop16ths"
             FROM parts WHERE part_no = ${partNo}
-          `.pipe(Effect.flatMap(decodePartNos), Effect.orDie);
+          `.pipe(readPartNos);
           if (taken) {
             if (
               taken.materialId === proposal.materialId &&
@@ -1309,9 +1278,9 @@ export class BoardPurchasing extends Context.Service<
             );
           return part.id;
         }
-        return yield* new ValidationFailed({
-          message: `Board part ${newBoardPartNo(proposal.grade, deckle16ths, chop16ths)} already exists as another board: add the sheet size on the Stock screen`,
-        });
+        return yield* invalid(
+          `Board part ${newBoardPartNo(proposal.grade, deckle16ths, chop16ths)} already exists as another board: add the sheet size on the Stock screen`,
+        );
       });
 
       /** Board PO `poNo`, locked, when its supplier has not been given it yet. */
@@ -1320,14 +1289,14 @@ export class BoardPurchasing extends Context.Service<
           SELECT po.po_no AS "poNo", po.supplier_code AS "supplierCode",
                  (${sql.literal(UNSENT_BOARD_PO)}) AS unsent
           FROM purchase_orders po WHERE po.po_no = ${poNo} FOR UPDATE
-        `.pipe(Effect.flatMap(decodeUnsent), Effect.orDie);
-        if (!order) return yield* new NotFound({ entity: "PurchaseOrder", key: String(poNo) });
+        `.pipe(readUnsent);
+        if (!order) return yield* notFound("PurchaseOrder", poNo);
         if (!order.unsent) {
-          return yield* new InvalidState({
-            entity: "PurchaseOrder",
-            key: String(poNo),
-            message: `PO ${poNo} has been printed, sent or closed since: raise a new PO`,
-          });
+          return yield* invalidState(
+            "PurchaseOrder",
+            poNo,
+            `PO ${poNo} has been printed, sent or closed since: raise a new PO`,
+          );
         }
         return order;
       });
@@ -1337,7 +1306,7 @@ export class BoardPurchasing extends Context.Service<
           yield* holdNumbers(sql, "purchase");
           const keys = input.lines.map((l) => proposalKey(l.worksOrderNo, l.component ?? 1));
           if (new Set(keys).size !== keys.length) {
-            return yield* new ValidationFailed({ message: "A job appears on two lines" });
+            return yield* invalid("A job appears on two lines");
           }
           const woNos = [...new Set(input.lines.map((l) => l.worksOrderNo))];
           // Lock the jobs so two buyers confirming at once cannot order the same board twice.
@@ -1362,29 +1331,24 @@ export class BoardPurchasing extends Context.Service<
             const component = line.component ?? 1;
             const proposal = current.get(proposalKey(line.worksOrderNo, component));
             if (!proposal) {
-              return yield* new InvalidState({
-                entity: "WorksOrder",
-                key: String(line.worksOrderNo),
-                message:
-                  component === 2
-                    ? "The job's second component is no longer short of board: the job is closed, has that board ordered, issued or held, or its item has no second component"
-                    : component === INNER_SLEEVE_COMPONENT
-                      ? "The job's inner sleeve is no longer short of board: the job is closed, has the sleeve's board ordered, issued or held, or its item has no inner sleeve bought for it"
-                      : "The job is no longer short of board: it is closed, has its board ordered, issued or held, or takes stock board",
-              });
+              return yield* invalidState(
+                "WorksOrder",
+                line.worksOrderNo,
+                component === 2
+                  ? "The job's second component is no longer short of board: the job is closed, has that board ordered, issued or held, or its item has no second component"
+                  : component === INNER_SLEEVE_COMPONENT
+                    ? "The job's inner sleeve is no longer short of board: the job is closed, has the sleeve's board ordered, issued or held, or its item has no inner sleeve bought for it"
+                    : "The job is no longer short of board: it is closed, has its board ordered, issued or held, or takes stock board",
+              );
             }
             if (proposal.problem !== null) {
-              return yield* new InvalidState({
-                entity: "WorksOrder",
-                key: String(line.worksOrderNo),
-                message: proposal.problem,
-              });
+              return yield* invalidState("WorksOrder", line.worksOrderNo, proposal.problem);
             }
             const option = proposal.suppliers.find((s) => s.supplierCode === line.supplierCode);
             if (!option) {
-              return yield* new ValidationFailed({
-                message: `${line.supplierCode} does not sell ${proposal.grade}: choose a supplier with a price for it`,
-              });
+              return yield* invalid(
+                `${line.supplierCode} does not sell ${proposal.grade}: choose a supplier with a price for it`,
+              );
             }
             tolerance.set(option.supplierCode, option.tolerancePct);
             // As the Board to order screen fills it in, whoever raises it (order entry types none).
@@ -1423,9 +1387,7 @@ export class BoardPurchasing extends Context.Service<
 
           const open = input.addToPoNo === undefined ? null : yield* unsentOrder(input.addToPoNo);
           if (open !== null && !groups.has(open.supplierCode)) {
-            return yield* new ValidationFailed({
-              message: `PO ${open.poNo} is with another supplier: raise a new PO`,
-            });
+            return yield* invalid(`PO ${open.poNo} is with another supplier: raise a new PO`);
           }
           const orders: Array<PurchaseOrder> = [];
           for (const [supplierCode, group] of groups) {
@@ -1480,12 +1442,17 @@ export class BoardPurchasing extends Context.Service<
         Effect.catchTag("SqlError", Effect.die),
       );
 
+      /** The proposals for the given jobs: none for a job that is not short of mill board. */
       const forJobs = Effect.fn("BoardPurchasing.forJobs")(function* (
         woNos: ReadonlyArray<number>,
       ) {
         return woNos.length === 0 ? [] : yield* build(woNos);
       });
 
+      /**
+       * The proposal for an open job on mill board even when its board is covered (then for 0
+       * sheets), for a board decision; null for a job on no mill board.
+       */
       const forDecision = Effect.fn("BoardPurchasing.forDecision")(function* (woNo: number) {
         // The decision is the job's: its first component's sheet. A job whose outer is on a
         // stock sheet has none, even when its inner sleeve is bought for it.
@@ -1493,25 +1460,27 @@ export class BoardPurchasing extends Context.Service<
         return proposals.find((p) => p.component === 1) ?? null;
       });
 
+      /** The proposals for a job's components a board decision does not choose for: all but the first. */
       const othersFor = Effect.fn("BoardPurchasing.othersFor")(function* (woNo: number) {
         return (yield* build([woNo])).filter((p) => p.component !== 1);
       });
 
+      /** Holds the free sheets of a component's own size its proposal counts for the job. */
       const holdFree = Effect.fn("BoardPurchasing.holdFree")(
         function* (input: { readonly woNo: number; readonly component?: BoardComponent }) {
           const component = input.component ?? 1;
           const [job] = yield* sql`
             SELECT wo_no FROM works_orders WHERE wo_no = ${input.woNo} FOR UPDATE
           `.pipe(Effect.orDie);
-          if (!job) return yield* new NotFound({ entity: "WorksOrder", key: String(input.woNo) });
+          if (!job) return yield* notFound("WorksOrder", input.woNo);
           const proposal = (yield* build([input.woNo])).find((p) => p.component === component);
           const sheets = proposal ? yield* holdOwnSize(proposal, proposal.freeSheets) : 0;
           if (sheets <= 0) {
-            return yield* new InvalidState({
-              entity: "WorksOrder",
-              key: String(input.woNo),
-              message: `Job ${input.woNo} has no free sheets of its own size to hold: it has its board, or another job took them`,
-            });
+            return yield* invalidState(
+              "WorksOrder",
+              input.woNo,
+              `Job ${input.woNo} has no free sheets of its own size to hold: it has its board, or another job took them`,
+            );
           }
           return { sheets };
         },
@@ -1519,7 +1488,7 @@ export class BoardPurchasing extends Context.Service<
         Effect.catchTag("SqlError", Effect.die),
       );
 
-      return BoardPurchasing.of({
+      return {
         proposals,
         countToOrder,
         forJobs,
@@ -1528,9 +1497,11 @@ export class BoardPurchasing extends Context.Service<
         holdFree,
         withoutBoard,
         raise,
-      });
+      };
     }),
-  ).pipe(
+  },
+) {
+  static readonly layer = Layer.effect(BoardPurchasing, BoardPurchasing.make).pipe(
     Layer.provide(StockLedger.layer),
     Layer.provide(QuotingSetupRepo.layer.pipe(Layer.provide(QuoteEngines.layer))),
   );

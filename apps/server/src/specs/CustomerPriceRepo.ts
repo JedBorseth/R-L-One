@@ -1,12 +1,8 @@
 import {
   type ApproveDeliverToPricesInput,
-  type CurrentUser,
   CustomerPrice,
   CustomerPriceChange,
   DeliverToPricing,
-  NotFound,
-  type UnknownReference,
-  ValidationFailed,
 } from "@rl-one/domain";
 import * as Arr from "effect/Array";
 import * as Context from "effect/Context";
@@ -20,6 +16,7 @@ import { accountCurrency, isForeign } from "../sales/currency.ts";
 import { actorId } from "../shared/Actor.ts";
 import { References } from "../shared/index.ts";
 import { beforeIncreaseSql } from "../shared/PriceToCome.ts";
+import { invalid, notFound } from "../shared/refusals.ts";
 
 export interface CustomerPriceQuery {
   readonly customerCode?: string;
@@ -94,31 +91,10 @@ const PRICE_UNIT_PER = `unit_per(coalesce((SELECT uv.price_unit_code FROM spec_v
  * history row for every band that is added, changed or removed. A list with a delivery
  * address is that address's deliver-to price (go-live questionnaire S6, 2026-12-14).
  */
-export class CustomerPriceRepo extends Context.Service<
-  CustomerPriceRepo,
+export class CustomerPriceRepo extends Context.Service<CustomerPriceRepo>()(
+  "rl-one/specs/CustomerPriceRepo",
   {
-    readonly list: (query: CustomerPriceQuery) => Effect.Effect<ReadonlyArray<CustomerPrice>>;
-    readonly setBands: (
-      input: SetCustomerPriceBands,
-    ) => Effect.Effect<CustomerPrice, NotFound | UnknownReference | ValidationFailed, CurrentUser>;
-    readonly history: (
-      query: CustomerPriceHistoryQuery,
-    ) => Effect.Effect<ReadonlyArray<CustomerPriceChange>>;
-    readonly deliverToPricing: (
-      customerPriceId: number,
-    ) => Effect.Effect<DeliverToPricing, NotFound | ValidationFailed>;
-    readonly approveDeliverTo: (
-      input: ApproveDeliverToPricesInput,
-    ) => Effect.Effect<
-      DeliverToPricing,
-      NotFound | UnknownReference | ValidationFailed,
-      CurrentUser
-    >;
-  }
->()("rl-one/specs/CustomerPriceRepo") {
-  static readonly layer = Layer.effect(
-    CustomerPriceRepo,
-    Effect.gen(function* () {
+    make: Effect.gen(function* () {
       const sql = yield* SqlClient.SqlClient;
       const references = yield* References;
 
@@ -199,7 +175,7 @@ export class CustomerPriceRepo extends Context.Service<
       ) {
         const bands = [...input.bands].sort((a, b) => a.fromQty - b.fromQty);
         if (new Set(bands.map((b) => b.fromQty)).size !== bands.length) {
-          return yield* new ValidationFailed({ message: "Price band quantities must be unique" });
+          return yield* invalid("Price band quantities must be unique");
         }
         const id = yield* sql
           .withTransaction(
@@ -209,13 +185,13 @@ export class CustomerPriceRepo extends Context.Service<
                   Effect.orDie,
                 );
               if (customer.length === 0) {
-                return yield* new NotFound({ entity: "Customer", key: input.customerCode });
+                return yield* notFound("Customer", input.customerCode);
               }
               const part = yield* sql`SELECT 1 FROM parts WHERE id = ${input.partId}`.pipe(
                 Effect.orDie,
               );
               if (part.length === 0) {
-                return yield* new NotFound({ entity: "Part", key: String(input.partId) });
+                return yield* notFound("Part", input.partId);
               }
               yield* references.check("currencyCode", "currency", input.currencyCode);
               const deliveryAddressId = input.deliveryAddressId ?? null;
@@ -225,15 +201,12 @@ export class CustomerPriceRepo extends Context.Service<
                   WHERE id = ${deliveryAddressId}
                 `.pipe(Effect.orDie);
                 if (address.length === 0) {
-                  return yield* new NotFound({
-                    entity: "DeliveryAddress",
-                    key: String(deliveryAddressId),
-                  });
+                  return yield* notFound("DeliveryAddress", deliveryAddressId);
                 }
                 if (address[0]!.customerCode !== input.customerCode) {
-                  return yield* new ValidationFailed({
-                    message: `Delivery address ${deliveryAddressId} is not an address of ${input.customerCode}`,
-                  });
+                  return yield* invalid(
+                    `Delivery address ${deliveryAddressId} is not an address of ${input.customerCode}`,
+                  );
                 }
               }
 
@@ -382,12 +355,10 @@ export class CustomerPriceRepo extends Context.Service<
           WHERE cp.id = ${customerPriceId}
         `);
         if (!row) {
-          return yield* new NotFound({ entity: "CustomerPrice", key: String(customerPriceId) });
+          return yield* notFound("CustomerPrice", customerPriceId);
         }
         if (row.deliveryAddressNumber === null) {
-          return yield* new ValidationFailed({
-            message: "Only a deliver-to price list is priced against cost here",
-          });
+          return yield* invalid("Only a deliver-to price list is priced against cost here");
         }
         const bands = yield* decodePricingBands(row.bands).pipe(Effect.orDie);
         // Costs are kept in Canadian dollars; a margin needs both sides in the list's currency.
@@ -476,13 +447,15 @@ export class CustomerPriceRepo extends Context.Service<
         `);
       });
 
-      return CustomerPriceRepo.of({
+      return {
         deliverToPricing,
         approveDeliverTo,
         list,
         setBands,
         history,
-      });
+      };
     }),
-  );
+  },
+) {
+  static readonly layer = Layer.effect(CustomerPriceRepo, CustomerPriceRepo.make);
 }

@@ -13,18 +13,12 @@ import * as Schema from "effect/Schema";
 import { AlertCircleIcon, TriangleAlertIcon } from "lucide-react";
 import { type ReactNode, useMemo, useState } from "react";
 import { toast } from "sonner";
+import { DialogButtons, DialogHead, submits } from "@/components/dialog-parts";
 import { useAppForm } from "@/components/form";
 import { Refusal } from "@/components/refusal";
 import { useSharedEdit } from "@/components/shared-edit";
 import { Button } from "@/components/ui/button";
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-} from "@/components/ui/dialog";
+import { Dialog, DialogContent } from "@/components/ui/dialog";
 import { formatInteger } from "@/lib/format";
 import { operationCodesAtom } from "@/rpc/estimating";
 import { outsideProcessesAtom } from "@/rpc/outwork";
@@ -254,7 +248,6 @@ function ToleranceCheck({
           {fitsOn.map((m) => (
             <Button
               key={m.code}
-              type="button"
               size="sm"
               variant="outline"
               className="h-7"
@@ -352,19 +345,10 @@ function AddOperationForm({
   const canAdd = positions.length > 0 && machines.length > 0;
 
   return (
-    <form
-      onSubmit={(e) => {
-        e.preventDefault();
-        form.handleSubmit();
-      }}
-      className="grid gap-5"
-    >
-      <DialogHeader>
-        <DialogTitle>Add a step</DialogTitle>
-        <DialogDescription>
-          Job {job.woNo} · a step of ours takes the machine's standard setup, speed and crew.
-        </DialogDescription>
-      </DialogHeader>
+    <form onSubmit={submits(() => form.handleSubmit())} className="grid gap-5">
+      <DialogHead title="Add a step">
+        Job {job.woNo} · a step of ours takes the machine's standard setup, speed and crew.
+      </DialogHead>
 
       {positions.length === 0 ? (
         <p className="text-muted-foreground text-sm">
@@ -437,16 +421,13 @@ function AddOperationForm({
 
       <Refusal message={serverError} />
 
-      <DialogFooter>
-        <Button type="button" variant="outline" onClick={onDone}>
-          Cancel
-        </Button>
+      <DialogButtons onCancel={onDone}>
         {canAdd && (
           <form.AppForm>
             <form.SubmitButton>Add to route</form.SubmitButton>
           </form.AppForm>
         )}
-      </DialogFooter>
+      </DialogButtons>
     </form>
   );
 }
@@ -526,21 +507,12 @@ function ChangeMachineForm({
   });
 
   return (
-    <form
-      onSubmit={(e) => {
-        e.preventDefault();
-        form.handleSubmit();
-      }}
-      className="grid gap-5"
-    >
-      <DialogHeader>
-        <DialogTitle>Change machine</DialogTitle>
-        <DialogDescription>
-          Step {operation.seq} on job {job.woNo} runs on {operation.machineCode}. It takes the new
-          machine's standard setup, speed and crew; a planned date moves to a day the new machine
-          works.
-        </DialogDescription>
-      </DialogHeader>
+    <form onSubmit={submits(() => form.handleSubmit())} className="grid gap-5">
+      <DialogHead title="Change machine">
+        Step {operation.seq} on job {job.woNo} runs on {operation.machineCode}. It takes the new
+        machine's standard setup, speed and crew; a planned date moves to a day the new machine
+        works.
+      </DialogHead>
 
       {failed ? (
         <ServerError message="Couldn't load the machines. Reload to try again." />
@@ -582,10 +554,10 @@ function ChangeMachineForm({
 
       {nowOn !== null && (
         <SomeoneMovedIt from={opened.machineCode} to={nowOn}>
-          <Button type="button" size="sm" variant="outline" onClick={() => setOpened(operation)}>
+          <Button size="sm" variant="outline" onClick={() => setOpened(operation)}>
             Change it anyway
           </Button>
-          <Button type="button" size="sm" variant="outline" onClick={onDone}>
+          <Button size="sm" variant="outline" onClick={onDone}>
             Leave it on {nowOn}
           </Button>
         </SomeoneMovedIt>
@@ -593,16 +565,13 @@ function ChangeMachineForm({
 
       <Refusal message={serverError} />
 
-      <DialogFooter>
-        <Button type="button" variant="outline" onClick={onDone}>
-          Cancel
-        </Button>
+      <DialogButtons onCancel={onDone}>
         {others.length > 0 && nowOn === null && (
           <form.AppForm>
             <form.SubmitButton>Change machine</form.SubmitButton>
           </form.AppForm>
         )}
-      </DialogFooter>
+      </DialogButtons>
     </form>
   );
 }
@@ -846,20 +815,11 @@ function EditStepFields({
   });
 
   return (
-    <form
-      onSubmit={(e) => {
-        e.preventDefault();
-        form.handleSubmit();
-      }}
-      className="grid gap-5"
-    >
-      <DialogHeader>
-        <DialogTitle>Edit step {operation.seq}</DialogTitle>
-        <DialogDescription>
-          {operation.machineCode} on job {job.woNo}. Planned days stay as they are; the hours on the
-          plan follow the new figures.
-        </DialogDescription>
-      </DialogHeader>
+    <form onSubmit={submits(() => form.handleSubmit())} className="grid gap-5">
+      <DialogHead title={<>Edit step {operation.seq}</>}>
+        {operation.machineCode} on job {job.woNo}. Planned days stay as they are; the hours on the
+        plan follow the new figures.
+      </DialogHead>
 
       <div className="grid gap-4">
         <form.AppField name="operationCode">
@@ -886,11 +846,10 @@ function EditStepFields({
 
       {nowOn !== null ? (
         <SomeoneMovedIt from={machineOpened} to={nowOn}>
-          <Button type="button" size="sm" variant="outline" onClick={() => onRestart({})}>
+          <Button size="sm" variant="outline" onClick={() => onRestart({})}>
             Start again from {nowOn}'s figures
           </Button>
           <Button
-            type="button"
             size="sm"
             variant="outline"
             onClick={() => {
@@ -912,16 +871,13 @@ function EditStepFields({
       )}
       <Refusal message={serverError} />
 
-      <DialogFooter>
-        <Button type="button" variant="outline" onClick={onDone}>
-          Cancel
-        </Button>
+      <DialogButtons onCancel={onDone}>
         {nowOn === null && shared.notice === null && (
           <form.AppForm>
             <form.SubmitButton>Save step</form.SubmitButton>
           </form.AppForm>
         )}
-      </DialogFooter>
+      </DialogButtons>
     </form>
   );
 }
@@ -972,21 +928,17 @@ export function RemoveOperationDialog({
       <DialogContent className="sm:max-w-[440px]">
         {operation && (
           <div className="grid gap-5">
-            <DialogHeader>
-              <DialogTitle>Remove {operation.machineCode} from the route?</DialogTitle>
-              <DialogDescription>
-                Step {operation.seq} comes off job {job.woNo} and off the machine's schedule.
-              </DialogDescription>
-            </DialogHeader>
+            <DialogHead title={<>Remove {operation.machineCode} from the route?</>}>
+              Step {operation.seq} comes off job {job.woNo} and off the machine's schedule.
+            </DialogHead>
             <Refusal message={serverError} />
-            <DialogFooter>
-              <Button type="button" variant="outline" onClick={() => close(false)}>
-                Cancel
-              </Button>
-              <Button type="button" variant="destructive" onClick={onRemove} disabled={busy}>
-                Remove step
-              </Button>
-            </DialogFooter>
+            <DialogButtons
+              onCancel={() => close(false)}
+              save="Remove step"
+              destructive
+              disabled={busy}
+              onSave={onRemove}
+            />
           </div>
         )}
       </DialogContent>

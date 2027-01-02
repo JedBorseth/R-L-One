@@ -5,18 +5,11 @@ import * as Schema from "effect/Schema";
 import { useState } from "react";
 import { toast } from "sonner";
 import { useDirtyDialog } from "@/components/confirm";
+import { DialogButtons, DialogHead, submits } from "@/components/dialog-parts";
 import { useAppForm, useFormDirty } from "@/components/form";
 import { describeFailure } from "@/components/production/status";
 import { Refusal } from "@/components/refusal";
-import { Button } from "@/components/ui/button";
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-} from "@/components/ui/dialog";
+import { Dialog, DialogContent } from "@/components/ui/dialog";
 import { formatNumber, todayIso } from "@/lib/format";
 import { endOn } from "@/lib/sentence";
 import { outworkKeys, recordOutworkSendAtom } from "@/rpc/outwork";
@@ -106,22 +99,13 @@ function SendOutForm({
 
   useDirtyDialog(useFormDirty(form));
   return (
-    <form
-      onSubmit={(e) => {
-        e.preventDefault();
-        form.handleSubmit();
-      }}
-      className="grid gap-5"
-    >
-      <DialogHeader>
-        <DialogTitle>Send out</DialogTitle>
-        <DialogDescription>
-          PO {line.poNo} with {endOn(line.supplierName)}{" "}
-          {line.sentQty > 0
-            ? `${formatNumber(line.sentQty)} sent so far; a negative quantity corrects it.`
-            : "Nothing sent yet."}
-        </DialogDescription>
-      </DialogHeader>
+    <form onSubmit={submits(() => form.handleSubmit())} className="grid gap-5">
+      <DialogHead title="Send out">
+        PO {line.poNo} with {endOn(line.supplierName)}{" "}
+        {line.sentQty > 0
+          ? `${formatNumber(line.sentQty)} sent so far; a negative quantity corrects it.`
+          : "Nothing sent yet."}
+      </DialogHead>
       <div className="grid gap-4">
         <div className="grid grid-cols-2 gap-4">
           <form.AppField name="quantity">
@@ -138,14 +122,11 @@ function SendOutForm({
         </form.AppField>
       </div>
       <Refusal message={serverError} />
-      <DialogFooter>
-        <Button type="button" variant="outline" onClick={onDone}>
-          Cancel
-        </Button>
+      <DialogButtons onCancel={onDone}>
         <form.AppForm>
           <form.SubmitButton>Record</form.SubmitButton>
         </form.AppForm>
-      </DialogFooter>
+      </DialogButtons>
     </form>
   );
 }

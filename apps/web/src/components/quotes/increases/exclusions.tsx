@@ -91,7 +91,7 @@ function Excluded({
         {!readOnly && (
           <Popover open={open} onOpenChange={setOpen}>
             <PopoverTrigger asChild>
-              <Button type="button" size="sm" variant="outline" aria-label={`Add to ${label}`}>
+              <Button size="sm" variant="outline" aria-label={`Add to ${label}`}>
                 <PlusIcon />
                 Leave out
               </Button>

@@ -137,7 +137,6 @@ function ZoneFreight({
           <QuoteHint>
             {freightZoneText(picked)} has new rates since it was picked.{" "}
             <Button
-              type="button"
               variant="link"
               size="xs"
               className="h-auto p-0 text-xs"
@@ -195,7 +194,6 @@ function ShipToZone({
     <QuoteHint>
       The ship-to is in {freightZoneText(zone)}.{" "}
       <Button
-        type="button"
         variant="link"
         size="xs"
         className="h-auto p-0 text-xs"

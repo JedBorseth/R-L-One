@@ -2,10 +2,9 @@ import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 import type * as SqlClient from "effect/sql/SqlClient";
 import { actorId } from "../shared/Actor.ts";
+import { rowsOf } from "../shared/rows.ts";
 
-const decodeShort = Schema.decodeUnknownEffect(
-  Schema.Array(Schema.Struct({ ordered: Schema.Number, short: Schema.Number })),
-);
+const readShort = rowsOf({ ordered: Schema.Number, short: Schema.Number });
 
 const inCanada = (quantity: number) => quantity.toLocaleString("en-CA");
 
@@ -22,7 +21,7 @@ export const recordClosedShort = Effect.fn("recordClosedShort")(function* (
   const [line] = yield* sql`
     SELECT quantity::float8 AS ordered, (quantity - despatched_qty)::float8 AS short
     FROM sales_order_lines WHERE id = ${lineId}
-  `.pipe(Effect.flatMap(decodeShort), Effect.orDie);
+  `.pipe(readShort);
   if (!line || line.short <= 0) return;
   yield* sql`
     INSERT INTO sales_order_line_amendments (

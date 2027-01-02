@@ -1,16 +1,9 @@
 import type { CustomerCode, Quote } from "@rl-one/domain";
 import { useState } from "react";
 import { useSavingDialog } from "@/components/confirm";
-import { Button } from "@/components/ui/button";
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-} from "@/components/ui/dialog";
-import { Label } from "@/components/ui/label";
+import { DialogButtons, DialogHead } from "@/components/dialog-parts";
+import { Labelled } from "@/components/field-box";
+import { Dialog, DialogContent } from "@/components/ui/dialog";
 import { CustomerPicker } from "./quote-header";
 
 /** Asks which other customer a copy of the quote is for; `onPick` makes it. */
@@ -58,15 +51,11 @@ function CopyFor({
         void onPick(customerCode as CustomerCode).finally(() => setPending(false));
       }}
     >
-      <DialogHeader>
-        <DialogTitle>Duplicate quote {quote.reference} for another customer</DialogTitle>
-        <DialogDescription>
-          The copy keeps the design, quantities and title, priced afresh. Their references, contact,
-          ship-to, notes, special instructions, terms, pallet price and files stay with this quote.
-        </DialogDescription>
-      </DialogHeader>
-      <div className="grid gap-2">
-        <Label htmlFor="duplicate-quote-customer">Customer</Label>
+      <DialogHead title={<>Duplicate quote {quote.reference} for another customer</>}>
+        The copy keeps the design, quantities and title, priced afresh. Their references, contact,
+        ship-to, notes, special instructions, terms, pallet price and files stay with this quote.
+      </DialogHead>
+      <Labelled id="duplicate-quote-customer" label="Customer">
         <CustomerPicker
           id="duplicate-quote-customer"
           value={customerCode}
@@ -80,15 +69,13 @@ function CopyFor({
             The quote is already for this customer. Use Duplicate to copy it for them.
           </p>
         )}
-      </div>
-      <DialogFooter>
-        <Button type="button" variant="outline" onClick={onCancel} disabled={pending}>
-          Cancel
-        </Button>
-        <Button type="submit" disabled={pending || customerCode === null || same}>
-          {pending ? "Copying…" : "Duplicate"}
-        </Button>
-      </DialogFooter>
+      </Labelled>
+      <DialogButtons
+        onCancel={onCancel}
+        locked={pending}
+        save={pending ? "Copying…" : "Duplicate"}
+        disabled={pending || customerCode === null || same}
+      />
     </form>
   );
 }

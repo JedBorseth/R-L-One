@@ -15,7 +15,9 @@ import { Loader2Icon, PlusIcon, Trash2Icon } from "lucide-react";
 import { useEffect, useId, useRef, useState } from "react";
 import { toast } from "sonner";
 import { StatusBadge } from "@/components/app/page";
+import { Choice } from "@/components/choice";
 import { type Column, DataTable } from "@/components/data-table";
+import { FieldBox, InputField } from "@/components/field-box";
 import { FilterBar, SearchFilter } from "@/components/filters";
 import { ClosedDateNote, NoPeriodNote } from "@/components/finance/closed-date";
 import { GoodsReceiptLink, PartLink, PurchaseOrderLink } from "@/components/links";
@@ -48,16 +50,9 @@ import { Refusal } from "@/components/refusal";
 import { boardSize } from "@/components/stock/part-no";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
-import { Field, FieldDescription, FieldLabel } from "@/components/ui/field";
+import { FieldDescription } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@/components/ui/select";
 import { useCadRates } from "@/lib/cad-rates";
 import { describeExit } from "@/lib/errors";
 import { date, formatMoneyIn, price, qty, todayIso } from "@/lib/format";
@@ -591,34 +586,28 @@ function AllocateInvoicePage() {
       <div {...longForm} className="contents">
         <Section title="Invoice">
           <div className="grid gap-4 sm:grid-cols-3 lg:grid-cols-5">
-            <Field>
-              <FieldLabel htmlFor={`${id}-supplier`}>Supplier</FieldLabel>
+            <FieldBox id={`${id}-supplier`} label="Supplier">
               <SupplierPicker
                 id={`${id}-supplier`}
                 value={supplierCode ?? null}
                 onChange={(code) => setSupplier(code ?? undefined)}
               />
-            </Field>
-            <Field>
-              <FieldLabel htmlFor={`${id}-no`}>Supplier invoice no.</FieldLabel>
-              <Input
-                id={`${id}-no`}
-                autoComplete="off"
-                value={invoiceNo}
-                onChange={(e) => setInvoiceNo(e.target.value)}
-              />
-            </Field>
-            <Field>
-              <FieldLabel htmlFor={`${id}-ref`}>Internal ref</FieldLabel>
-              <Input
-                id={`${id}-ref`}
-                autoComplete="off"
-                value={internalRef}
-                onChange={(e) => setInternalRef(e.target.value)}
-              />
-            </Field>
-            <Field>
-              <FieldLabel htmlFor={`${id}-date`}>Invoice date</FieldLabel>
+            </FieldBox>
+            <InputField
+              id={`${id}-no`}
+              label="Supplier invoice no."
+              autoComplete="off"
+              value={invoiceNo}
+              onValue={setInvoiceNo}
+            />
+            <InputField
+              id={`${id}-ref`}
+              label="Internal ref"
+              autoComplete="off"
+              value={internalRef}
+              onValue={setInternalRef}
+            />
+            <FieldBox id={`${id}-date`} label="Invoice date">
               <Input
                 id={`${id}-date`}
                 type="date"
@@ -627,9 +616,8 @@ function AllocateInvoicePage() {
               />
               <ClosedDateNote date={invoiceDate} supplier />
               <NoPeriodNote dates={[invoiceDate]} />
-            </Field>
-            <Field>
-              <FieldLabel htmlFor={`${id}-due`}>Due date</FieldLabel>
+            </FieldBox>
+            <FieldBox id={`${id}-due`} label="Due date">
               <Input
                 id={`${id}-due`}
                 type="date"
@@ -639,7 +627,7 @@ function AllocateInvoicePage() {
               {typedDue === null && termsDue !== null && (
                 <FieldDescription>From the supplier's terms, {terms}</FieldDescription>
               )}
-            </Field>
+            </FieldBox>
           </div>
           {existing && <ExistingInvoiceNote invoice={existing} />}
         </Section>
@@ -826,24 +814,14 @@ function AllocateInvoicePage() {
                         {charges.map((c, i) => (
                           <div key={c.key} className="flex flex-wrap items-center gap-2">
                             {chargeTypes.length > 0 && !c.poCharge && (
-                              <Select
+                              <Choice
                                 value={c.type}
-                                onValueChange={(code) => setChargeType(c, code)}
-                              >
-                                <SelectTrigger
-                                  className="w-44"
-                                  aria-label={`Charge type, ${i + 1}`}
-                                >
-                                  <SelectValue placeholder="Type of charge" />
-                                </SelectTrigger>
-                                <SelectContent>
-                                  {chargeTypes.map((t) => (
-                                    <SelectItem key={t.code} value={t.code}>
-                                      {t.description || t.code}
-                                    </SelectItem>
-                                  ))}
-                                </SelectContent>
-                              </Select>
+                                onChange={(code) => setChargeType(c, code)}
+                                options={chargeTypes.map((t) => [t.code, t.description || t.code])}
+                                placeholder="Type of charge"
+                                className="w-44"
+                                aria-label={`Charge type, ${i + 1}`}
+                              />
                             )}
                             <Input
                               aria-label={`Charge description, ${i + 1}`}

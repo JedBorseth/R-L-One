@@ -4,15 +4,8 @@ import * as Exit from "effect/Exit";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
 import { useState } from "react";
 import { toast } from "sonner";
-import { Button } from "@/components/ui/button";
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-} from "@/components/ui/dialog";
+import { DialogButtons, DialogHead } from "@/components/dialog-parts";
+import { Dialog, DialogContent } from "@/components/ui/dialog";
 import { describeExit } from "@/lib/errors";
 import { formatInteger, todayIso } from "@/lib/format";
 import {
@@ -117,14 +110,11 @@ export function IncreaseActionDialog({
   return (
     <Dialog open={action !== null} onOpenChange={(open) => !open && close()}>
       <DialogContent className="sm:max-w-lg">
-        <DialogHeader>
-          <DialogTitle>{title}</DialogTitle>
-          <DialogDescription>
-            {action === "delete"
-              ? "The draft is removed. No prices change."
-              : "Read what this changes before you confirm."}
-          </DialogDescription>
-        </DialogHeader>
+        <DialogHead title={title}>
+          {action === "delete"
+            ? "The draft is removed. No prices change."
+            : "Read what this changes before you confirm."}
+        </DialogHead>
         {action === "apply" && increase.kind === "supplier" && (
           <SupplierApplyText increase={increase} />
         )}
@@ -133,24 +123,23 @@ export function IncreaseActionDialog({
         )}
         {action === "undo" && <UndoText increase={increase} />}
         {error && <p className="text-critical-ink text-sm">{error}</p>}
-        <DialogFooter>
-          <Button variant="ghost" onClick={close} disabled={busy}>
-            Cancel
-          </Button>
-          <Button
-            variant={action === "delete" ? "destructive" : "default"}
-            onClick={confirm}
-            disabled={busy}
-          >
-            {busy
+        <DialogButtons
+          quiet
+          onCancel={close}
+          locked={busy}
+          save={
+            busy
               ? "Working…"
               : action === "apply"
                 ? applyLabel(increase)
                 : action === "undo"
                   ? "Undo increase"
-                  : "Delete draft"}
-          </Button>
-        </DialogFooter>
+                  : "Delete draft"
+          }
+          destructive={action === "delete"}
+          disabled={busy}
+          onSave={confirm}
+        />
       </DialogContent>
     </Dialog>
   );

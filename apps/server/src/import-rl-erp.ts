@@ -50,6 +50,7 @@ import {
   rlErpSettingsPatch,
 } from "./import-rl-erp/rates.ts";
 import { PriceBookRepo } from "./quoting/PriceBookRepo.ts";
+import { rowsOf } from "./shared/rows.ts";
 
 const repoRoot = NodePath.resolve(import.meta.dirname, "../../..");
 const LOCAL_HOSTS = new Set(["localhost", "127.0.0.1", "::1", "[::1]"]);
@@ -227,12 +228,8 @@ export const rlErpBooks = (
 // ---------------------------------------------------------------------------------------
 // Rates and settings
 
-const decodeRateRows = Schema.decodeUnknownEffect(
-  Schema.Array(Schema.Struct({ ratesKey: Schema.String, value: Schema.Unknown })),
-);
-const decodeSettingsRows = Schema.decodeUnknownEffect(
-  Schema.Array(Schema.Struct({ value: Schema.Unknown })),
-);
+const readRateRows = rowsOf({ ratesKey: Schema.String, value: Schema.Unknown });
+const readSettingsRows = rowsOf({ value: Schema.Unknown });
 const decodeSettings = Schema.decodeUnknownEffect(QuotingSettingsValue);
 
 type Status = "new" | "same" | "updated";
@@ -243,7 +240,7 @@ const writeRates = (tables: ReadonlyArray<RatesImport>) =>
     const sql = yield* SqlClient.SqlClient;
     const rows = yield* sql`
       SELECT rates_key AS "ratesKey", value FROM quoting_rates
-    `.pipe(Effect.flatMap(decodeRateRows), Effect.orDie);
+    `.pipe(readRateRows);
     const stored = new Map(rows.map((r) => [r.ratesKey, r.value]));
     const out: Array<{ table: RatesImport; status: Status }> = [];
     for (const table of tables) {
@@ -268,8 +265,7 @@ const writeSettings = (patch: Readonly<Record<string, unknown>>) =>
   Effect.gen(function* () {
     const sql = yield* SqlClient.SqlClient;
     const [row] = yield* sql`SELECT value FROM quoting_settings WHERE id = 1`.pipe(
-      Effect.flatMap(decodeSettingsRows),
-      Effect.orDie,
+      readSettingsRows,
     );
     const stored = isRecord(row?.value) ? row.value : {};
     const next: Raw = { ...stored };

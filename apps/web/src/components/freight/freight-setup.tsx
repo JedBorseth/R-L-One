@@ -13,17 +13,11 @@ import * as AsyncResult from "effect/reactivity/AsyncResult";
 import { useState } from "react";
 import { toast } from "sonner";
 import { useDirtyDialog } from "@/components/confirm";
+import { DialogHead, submits } from "@/components/dialog-parts";
 import { useAppForm, useFormDirty } from "@/components/form";
 import { Refusal } from "@/components/refusal";
 import { SavedFormGuard, useSavedValues } from "@/components/saved-form";
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-} from "@/components/ui/dialog";
+import { Dialog, DialogContent, DialogFooter } from "@/components/ui/dialog";
 import { changedFields } from "@/lib/changed-fields";
 import { describeExit } from "@/lib/errors";
 import {
@@ -127,14 +121,7 @@ export function FreightSettingsForm({
     },
   });
   return (
-    <form
-      noValidate
-      className="grid max-w-2xl gap-4"
-      onSubmit={(e) => {
-        e.preventDefault();
-        void form.handleSubmit();
-      }}
-    >
+    <form noValidate className="grid max-w-2xl gap-4" onSubmit={submits(() => form.handleSubmit())}>
       <SavedFormGuard form={form} values={values} what="The freight settings have" />
       <fieldset disabled={!canEdit} className="grid gap-4">
         <form.AppField name="method">
@@ -224,14 +211,11 @@ export function PostCodeDialog({
   return (
     <Dialog open={target !== null} onOpenChange={onOpenChange}>
       <DialogContent className="sm:max-w-md">
-        <DialogHeader>
-          <DialogTitle>
-            {target?.kind === "edit" ? `Post code ${target.row.postcode}` : "New post code"}
-          </DialogTitle>
-          <DialogDescription>
-            Which zone a post code (or every post code starting with it) is in.
-          </DialogDescription>
-        </DialogHeader>
+        <DialogHead
+          title={target?.kind === "edit" ? `Post code ${target.row.postcode}` : "New post code"}
+        >
+          Which zone a post code (or every post code starting with it) is in.
+        </DialogHead>
         {target && (
           <PostCodeForm
             row={target.kind === "edit" ? target.row : null}
@@ -300,14 +284,7 @@ function PostCodeForm({
   });
   useDirtyDialog(useFormDirty(form));
   return (
-    <form
-      noValidate
-      className="grid gap-4"
-      onSubmit={(e) => {
-        e.preventDefault();
-        void form.handleSubmit();
-      }}
-    >
+    <form noValidate className="grid gap-4" onSubmit={submits(() => form.handleSubmit())}>
       <form.AppField name="postcode">
         {(f) => (
           <f.TextField label="Post code" placeholder="V5A or V5A 1A1" disabled={row !== null} />

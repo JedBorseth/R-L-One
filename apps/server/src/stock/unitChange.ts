@@ -1,18 +1,16 @@
-import { unitCount, ValidationFailed } from "@rl-one/domain";
+import { unitCount } from "@rl-one/domain";
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 import type * as SqlClient from "effect/sql/SqlClient";
+import { invalid } from "../shared/refusals.ts";
+import { rowsOf } from "../shared/rows.ts";
 
-const decodeUse = Schema.decodeUnknownEffect(
-  Schema.Array(
-    Schema.Struct({
-      partNo: Schema.String,
-      unitCode: Schema.String,
-      inStock: Schema.Boolean,
-      onOrder: Schema.Boolean,
-    }),
-  ),
-);
+const readUse = rowsOf({
+  partNo: Schema.String,
+  unitCode: Schema.String,
+  inStock: Schema.Boolean,
+  onOrder: Schema.Boolean,
+});
 
 /**
  * Refuses to change the unit a part is counted in while it has stock or an open PO line: only
@@ -30,11 +28,11 @@ export const checkUnitChange = Effect.fn("checkUnitChange")(function* (
            EXISTS (SELECT 1 FROM purchase_order_lines l
                    WHERE l.part_id = p.id AND l.status IN ('open', 'part_received')) AS "onOrder"
     FROM parts p WHERE p.id = ${partId}
-  `.pipe(Effect.flatMap(decodeUse), Effect.orDie);
+  `.pipe(readUse);
   if (!part || part.unitCode === unitCode || !(part.inStock || part.onOrder)) return;
-  return yield* new ValidationFailed({
-    message: `${part.partNo} is counted in ${unitCount(part.unitCode)} and ${
+  return yield* invalid(
+    `${part.partNo} is counted in ${unitCount(part.unitCode)} and ${
       part.inStock ? "has stock" : "is on order"
     }: take it to 0 first, or add a new one in ${unitCount(unitCode)}`,
-  });
+  );
 });

@@ -1,16 +1,10 @@
 import {
   type AmendIssuedInvoicePayload,
-  type CurrentUser,
   dateText,
-  InvalidState,
   InvoiceAmendment,
   type InvoiceAmendmentField,
-  type InvoiceDetail,
   type IssuedInvoiceLineChange,
-  NotFound,
   roundLinePrice,
-  type UnknownReference,
-  ValidationFailed,
 } from "@rl-one/domain";
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
@@ -32,6 +26,8 @@ import { InvoiceStore } from "../invoicing/InvoiceStore.ts";
 import { typedLinePrice } from "../sales/priceUnits.ts";
 import { actorId } from "../shared/Actor.ts";
 import { type ReferenceCheck, References } from "../shared/References.ts";
+import { invalid, invalidState, notFound } from "../shared/refusals.ts";
+import { rowsAs, rowsOf } from "../shared/rows.ts";
 import { assignPeriods, closedDay, closedMessage, openPeriodStart } from "./periods.ts";
 
 const HeaderRow = Schema.Struct({
@@ -82,14 +78,12 @@ const LineRow = Schema.Struct({
   /** On a credit note: its goods came back into stock with it. */
   restocked: Schema.Boolean,
 });
-const decodeHeaders = Schema.decodeUnknownEffect(Schema.Array(HeaderRow));
-const decodeAccounts = Schema.decodeUnknownEffect(Schema.Array(AccountRow));
-const decodeLines = Schema.decodeUnknownEffect(Schema.Array(LineRow));
-const decodeAmendments = Schema.decodeUnknownEffect(Schema.Array(InvoiceAmendment));
-const decodeIds = Schema.decodeUnknownEffect(Schema.Array(Schema.Struct({ id: Schema.Int })));
-const decodeCredited = Schema.decodeUnknownEffect(
-  Schema.Array(Schema.Struct({ id: Schema.Int, invoiceNo: Schema.Int })),
-);
+const readHeaders = rowsAs(HeaderRow);
+const readAccounts = rowsAs(AccountRow);
+const readLines = rowsAs(LineRow);
+const readAmendments = rowsAs(InvoiceAmendment);
+const readIds = rowsOf({ id: Schema.Int });
+const readCredited = rowsOf({ id: Schema.Int, invoiceNo: Schema.Int });
 
 interface Change {
   readonly lineId: number | null;
@@ -148,24 +142,10 @@ const creditRefusal = (
  * note in place, recording each changed value with who changed it and why. A changed quantity changes
  * what is billed only: the BOL, the order and stock keep theirs. docs/finance.md.
  */
-export class InvoiceAmendments extends Context.Service<
-  InvoiceAmendments,
+export class InvoiceAmendments extends Context.Service<InvoiceAmendments>()(
+  "rl-one/finance/InvoiceAmendments",
   {
-    readonly amend: (
-      input: AmendIssuedInvoicePayload,
-    ) => Effect.Effect<
-      InvoiceDetail,
-      NotFound | InvalidState | ValidationFailed | UnknownReference,
-      CurrentUser
-    >;
-    readonly list: (
-      invoiceNo: number,
-    ) => Effect.Effect<ReadonlyArray<typeof InvoiceAmendment.Type>, NotFound>;
-  }
->()("rl-one/finance/InvoiceAmendments") {
-  static readonly layer = Layer.effect(
-    InvoiceAmendments,
-    Effect.gen(function* () {
+    make: Effect.gen(function* () {
       const sql = yield* SqlClient.SqlClient;
       const store = yield* InvoiceStore;
       const references = yield* References;
@@ -213,8 +193,7 @@ export class InvoiceAmendments extends Context.Service<
                  payment_terms AS "paymentTerms", customer_tax_number AS "customerTaxNumber"
           FROM invoices WHERE id = ${id}
         `.pipe(
-          Effect.flatMap(decodeAccounts),
-          Effect.orDie,
+          readAccounts,
           Effect.map((rows) => rows[0]!),
         );
 
@@ -238,7 +217,7 @@ export class InvoiceAmendments extends Context.Service<
                 SELECT ci.id, ci.invoice_no AS "invoiceNo"
                 FROM invoices i JOIN invoices ci ON ci.id = i.credited_invoice_id
                 WHERE i.invoice_no = ${input.invoiceNo}
-              `.pipe(Effect.flatMap(decodeCredited), Effect.orDie);
+              `.pipe(readCredited);
               if (credits) {
                 yield* holdShipment(sql, credits.invoiceNo);
                 yield* store.lock(credits.invoiceNo);
@@ -254,13 +233,13 @@ export class InvoiceAmendments extends Context.Service<
                     : invoice.status === "posted"
                       ? `${document} ${key} is posted to accounting: ${credit ? "bill the amount back on a manual invoice" : "correct it with a credit note"}`
                       : `${document} ${key} is void`;
-                return yield* new InvalidState({ entity: "Invoice", key, message });
+                return yield* invalidState("Invoice", key, message);
               }
               const [header] = yield* sql`
                 SELECT customer_po AS "customerPo", narrative, invoice_date::text AS "invoiceDate",
                        goods_back AS "goodsBack"
                 FROM invoices WHERE id = ${invoice.id}
-              `.pipe(Effect.flatMap(decodeHeaders), Effect.orDie);
+              `.pipe(readHeaders);
               const lines = yield* sql`
                 SELECT l.id, l.line_no AS "lineNo", l.is_charge AS "isCharge",
                        l.quantity::float8 AS quantity,
@@ -280,7 +259,7 @@ export class InvoiceAmendments extends Context.Service<
                                WHERE ilp.invoice_line_id = l.id) AS restocked
                 FROM invoice_lines l LEFT JOIN parts p ON p.id = l.part_id
                 WHERE l.invoice_id = ${invoice.id}
-              `.pipe(Effect.flatMap(decodeLines), Effect.orDie);
+              `.pipe(readLines);
               const byId = new Map(lines.map((line) => [line.id, line]));
               /** An invoice that takes this one off, when this is a deposit. */
               const [depositOn] = yield* sql`
@@ -288,7 +267,7 @@ export class InvoiceAmendments extends Context.Service<
                 FROM invoice_lines ul JOIN invoices ui ON ui.id = ul.invoice_id
                 WHERE ul.deposit_invoice_id = ${invoice.id} AND ui.status <> 'void'
                 ORDER BY ui.invoice_no LIMIT 1
-              `.pipe(Effect.flatMap(decodeCredited), Effect.orDie);
+              `.pipe(readCredited);
               /** What each line of the invoice a credit note credits has left, without this one. */
               const creditable = credits
                 ? yield* creditableLines(sql, credits.id, invoice.id)
@@ -324,10 +303,10 @@ export class InvoiceAmendments extends Context.Service<
               // A closed period's sales and tax stay as they were when it closed.
               const closedOn = yield* closedDay(sql, invoice.id);
               const refuseClosed = (day: string) =>
-                new InvalidState({
-                  entity: "Invoice",
+                invalidState(
+                  "Invoice",
                   key,
-                  message: closedMessage(
+                  closedMessage(
                     `${document} ${key}`,
                     day,
                     `its date, quantities, prices and tax stay as they are. ${
@@ -336,16 +315,16 @@ export class InvoiceAmendments extends Context.Service<
                         : "Credit it and bill it again, dated in the open period"
                     }`,
                   ),
-                });
+                );
               if (changes.some((c) => c.field === "invoiceDate")) {
                 if (closedOn !== null) return yield* refuseClosed(closedOn);
                 const start = yield* openPeriodStart(sql);
                 if (start !== null && input.invoiceDate! < start) {
-                  return yield* new InvalidState({
-                    entity: "Invoice",
+                  return yield* invalidState(
+                    "Invoice",
                     key,
-                    message: `${dateText(input.invoiceDate!)} is in a closed accounting period: use ${dateText(start)} or later`,
-                  });
+                    `${dateText(input.invoiceDate!)} is in a closed accounting period: use ${dateText(start)} or later`,
+                  );
                 }
               }
 
@@ -355,14 +334,12 @@ export class InvoiceAmendments extends Context.Service<
               for (const given of lineChanges) {
                 const line = byId.get(given.invoiceLineId);
                 if (!line) {
-                  return yield* new ValidationFailed({
-                    message: `Invoice line ${given.invoiceLineId} is not on ${document.toLowerCase()} ${key}`,
-                  });
+                  return yield* invalid(
+                    `Invoice line ${given.invoiceLineId} is not on ${document.toLowerCase()} ${key}`,
+                  );
                 }
                 if (seen.has(line.id)) {
-                  return yield* new ValidationFailed({
-                    message: `Invoice line ${line.lineNo} is listed more than once`,
-                  });
+                  return yield* invalid(`Invoice line ${line.lineNo} is listed more than once`);
                 }
                 seen.add(line.id);
                 const credited = creditedOf(line);
@@ -387,39 +364,39 @@ export class InvoiceAmendments extends Context.Service<
                   if (after === undefined || after === before) continue;
                   const refusal = credited ? creditRefusal(line, credited, field) : null;
                   if (refusal !== null) {
-                    return yield* new InvalidState({ entity: "Invoice", key, message: refusal });
+                    return yield* invalidState("Invoice", key, refusal);
                   }
                   if (MONEY_FIELDS.has(field) && (line.takesDeposit || depositOn)) {
-                    return yield* new InvalidState({
-                      entity: "Invoice",
+                    return yield* invalidState(
+                      "Invoice",
                       key,
-                      message: line.takesDeposit
+                      line.takesDeposit
                         ? `Line ${line.lineNo} takes off a deposit, so its amount and tax stay as they are`
                         : `Invoice ${depositOn!.invoiceNo} takes this deposit off, so its amount and tax stay as they are`,
-                    });
+                    );
                   }
                   if (MONEY_FIELDS.has(field) && closedOn !== null) {
                     return yield* refuseClosed(closedOn);
                   }
                   if (line.isCharge && field === "priceUnit") {
-                    return yield* new ValidationFailed({
-                      message: `Line ${line.lineNo} is a charge: its quantity times its price, so it has no other unit`,
-                    });
+                    return yield* invalid(
+                      `Line ${line.lineNo} is a charge: its quantity times its price, so it has no other unit`,
+                    );
                   }
                   // Its order counts that quantity as invoiced, and despatches use it up.
                   if (line.billsAhead && field === "quantity") {
-                    return yield* new InvalidState({
-                      entity: "Invoice",
+                    return yield* invalidState(
+                      "Invoice",
                       key,
-                      message: `Line ${line.lineNo} bills an order line ahead of shipping, so its quantity stays as billed: credit it, or invoice more on another manual invoice`,
-                    });
+                      `Line ${line.lineNo} bills an order line ahead of shipping, so its quantity stays as billed: credit it, or invoice more on another manual invoice`,
+                    );
                   }
                   if (line.credited && MONEY_FIELDS.has(field)) {
-                    return yield* new InvalidState({
-                      entity: "Invoice",
+                    return yield* invalidState(
+                      "Invoice",
                       key,
-                      message: `Line ${line.lineNo} has been credited, so its quantity, price, unit and tax code stay as billed`,
-                    });
+                      `Line ${line.lineNo} has been credited, so its quantity, price, unit and tax code stay as billed`,
+                    );
                   }
                   changes.push({
                     lineId: line.id,
@@ -430,16 +407,16 @@ export class InvoiceAmendments extends Context.Service<
                 }
               }
               if (changes.length === 0) {
-                return yield* new ValidationFailed({ message: "Nothing was changed" });
+                return yield* invalid("Nothing was changed");
               }
               if (credits && changes.some((c) => c.field === "quantity")) {
                 const rebilled = yield* lotBilledAgain(sql, invoice.id);
                 if (rebilled) {
-                  return yield* new InvalidState({
-                    entity: "Invoice",
+                  return yield* invalidState(
+                    "Invoice",
                     key,
-                    message: `Order line ${rebilled.orderNo}/${rebilled.lineNo} has a lot price, billed again on invoice ${rebilled.invoiceNo} since this credit, so its quantities stay as credited`,
-                  });
+                    `Order line ${rebilled.orderNo}/${rebilled.lineNo} has a lot price, billed again on invoice ${rebilled.invoiceNo} since this credit, so its quantities stay as credited`,
+                  );
                 }
               }
 
@@ -542,9 +519,9 @@ export class InvoiceAmendments extends Context.Service<
                 // A credit is never dated before its invoice (`createCreditNote`).
                 const [early] = yield* creditDatedEarly(sql, [invoice.id]);
                 if (early) {
-                  return yield* new ValidationFailed({
-                    message: creditTooEarly(early.creditDate, early.invoiceNo, early.invoiceDate),
-                  });
+                  return yield* invalid(
+                    creditTooEarly(early.creditDate, early.invoiceNo, early.invoiceDate),
+                  );
                 }
                 yield* assignPeriods(sql, [invoice.id]);
               }
@@ -556,12 +533,11 @@ export class InvoiceAmendments extends Context.Service<
               if (lines.some((line) => line.takesDeposit)) {
                 const [short] = yield* sql`
                   SELECT id FROM invoices WHERE id = ${invoice.id} AND total < 0
-                `.pipe(Effect.flatMap(decodeIds), Effect.orDie);
+                `.pipe(readIds);
                 if (short) {
-                  return yield* new ValidationFailed({
-                    message:
-                      "That comes to less than the deposit already taken off: raise a credit note for the difference instead",
-                  });
+                  return yield* invalid(
+                    "That comes to less than the deposit already taken off: raise a credit note for the difference instead",
+                  );
                 }
               }
               if (invoice.type === "credit_note") {
@@ -569,11 +545,11 @@ export class InvoiceAmendments extends Context.Service<
                   SELECT id FROM invoice_lines
                   WHERE invoice_id = ${invoice.id} AND (quantity > 0 OR tax_credit)
                   LIMIT 1
-                `.pipe(Effect.flatMap(decodeIds), Effect.orDie);
+                `.pipe(readIds);
                 if (!left) {
-                  return yield* new ValidationFailed({
-                    message: "That leaves nothing credited: void the credit note instead",
-                  });
+                  return yield* invalid(
+                    "That leaves nothing credited: void the credit note instead",
+                  );
                 }
               }
               const amendedBy = yield* actorId;
@@ -597,10 +573,9 @@ export class InvoiceAmendments extends Context.Service<
 
       const list = Effect.fn("InvoiceAmendments.list")(function* (invoiceNo: number) {
         const [invoice] = yield* sql`SELECT id FROM invoices WHERE invoice_no = ${invoiceNo}`.pipe(
-          Effect.flatMap(decodeIds),
-          Effect.orDie,
+          readIds,
         );
-        if (!invoice) return yield* new NotFound({ entity: "Invoice", key: String(invoiceNo) });
+        if (!invoice) return yield* notFound("Invoice", invoiceNo);
         return yield* sql`
           SELECT a.id, a.invoice_line_id AS "invoiceLineId", l.line_no AS "lineNo", a.field,
                  a.old_value AS "oldValue", a.new_value AS "newValue", a.reason,
@@ -610,10 +585,12 @@ export class InvoiceAmendments extends Context.Service<
           LEFT JOIN auth_user u ON u.id = a.amended_by
           WHERE a.invoice_id = ${invoice.id}
           ORDER BY a.amended_at DESC, a.id
-        `.pipe(Effect.flatMap(decodeAmendments), Effect.orDie);
+        `.pipe(readAmendments);
       });
 
-      return InvoiceAmendments.of({ amend, list });
+      return { amend, list };
     }),
-  );
+  },
+) {
+  static readonly layer = Layer.effect(InvoiceAmendments, InvoiceAmendments.make);
 }

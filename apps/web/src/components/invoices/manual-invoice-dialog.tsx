@@ -36,11 +36,14 @@ import {
 } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
+import { Choice } from "@/components/choice";
 import { useDirtyDialog } from "@/components/confirm";
 import { CountedInput } from "@/components/counted-input";
 import { DeliveryAddressDialog } from "@/components/customers/delivery-address-dialog";
 import { TaxProblemNote, useShipToTax } from "@/components/customers/tax-warning";
 import { condensedTable } from "@/components/data-table/condensed";
+import { DialogButtons, DialogHead, submits } from "@/components/dialog-parts";
+import { FieldBox } from "@/components/field-box";
 import { ClosedDateNote, NoPeriodNote } from "@/components/finance/closed-date";
 import { useAppForm, useFormDirty } from "@/components/form";
 import { DepositNotIssuedNote } from "@/components/invoices/deposit-not-issued";
@@ -69,15 +72,7 @@ import {
   CommandItem,
   CommandList,
 } from "@/components/ui/command";
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-} from "@/components/ui/dialog";
-import { Field, FieldLabel } from "@/components/ui/field";
+import { Dialog, DialogContent } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
@@ -466,28 +461,18 @@ function ManualInvoiceBody({
 
   useDirtyDialog(useFormDirty(form));
   return (
-    <form
-      onChange={() => setError(null)}
-      onSubmit={(e) => {
-        e.preventDefault();
-        void form.handleSubmit();
-      }}
-    >
-      <DialogHeader className="border-b px-6 pt-6 pb-4">
-        <DialogTitle>{rebills ? "Bill another customer" : "New manual invoice"}</DialogTitle>
-        <DialogDescription>
-          {rebills
-            ? `A new invoice of what credit note ${rebills.creditNoteNo} credits. Choose the customer who should have been billed: their tax and terms apply. The credit note then names it, and it waits for accounting to issue.`
-            : "For anything not invoiced by a shipment, such as tooling, a one-off charge or goods sent another way. Pick a part or a charge item to fill the line. It waits for accounting to issue, like any other invoice."}
-        </DialogDescription>
-      </DialogHeader>
+    <form onChange={() => setError(null)} onSubmit={submits(() => form.handleSubmit())}>
+      <DialogHead framed title={rebills ? "Bill another customer" : "New manual invoice"}>
+        {rebills
+          ? `A new invoice of what credit note ${rebills.creditNoteNo} credits. Choose the customer who should have been billed: their tax and terms apply. The credit note then names it, and it waits for accounting to issue.`
+          : "For anything not invoiced by a shipment, such as tooling, a one-off charge or goods sent another way. Pick a part or a charge item to fill the line. It waits for accounting to issue, like any other invoice."}
+      </DialogHead>
 
       <div className="relative grid max-h-[70vh] grid-cols-1 gap-5 overflow-y-auto px-6 py-5">
         <div className="grid gap-5 sm:grid-cols-[2fr_1fr_1fr]">
           <form.Field name="customerCode">
             {(field) => (
-              <Field>
-                <FieldLabel htmlFor="manual-invoice-customer">Customer</FieldLabel>
+              <FieldBox id="manual-invoice-customer" label="Customer">
                 <CustomerPicker
                   id="manual-invoice-customer"
                   value={field.state.value || null}
@@ -505,7 +490,7 @@ function ManualInvoiceBody({
                     setError(null);
                   }}
                 />
-              </Field>
+              </FieldBox>
             )}
           </form.Field>
           <form.AppField name="invoiceDate">
@@ -536,12 +521,11 @@ function ManualInvoiceBody({
         </div>
 
         <div className="grid gap-5 sm:grid-cols-3">
-          <Field>
-            <FieldLabel htmlFor="manual-invoice-order">Our order no.</FieldLabel>
+          <FieldBox id="manual-invoice-order" label="Our order no.">
             <form.Subscribe selector={(s) => s.values.customerCode}>
               {(code) => <OrderPicker key={code} code={code} form={form} />}
             </form.Subscribe>
-          </Field>
+          </FieldBox>
           <form.AppField name="haulier">
             {(f) => (
               <f.TextField
@@ -620,14 +604,11 @@ function ManualInvoiceBody({
         <Refusal message={error} />
       </div>
 
-      <DialogFooter className="bg-muted/30 border-t px-6 py-4">
-        <Button type="button" variant="ghost" onClick={onCancel}>
-          Cancel
-        </Button>
+      <DialogButtons framed onCancel={onCancel}>
         <form.AppForm>
           <form.SubmitButton>Create invoice</form.SubmitButton>
         </form.AppForm>
-      </DialogFooter>
+      </DialogButtons>
     </form>
   );
 }
@@ -711,7 +692,6 @@ function OrderPicker({ code, form }: { readonly code: string; readonly form: Man
             <PopoverTrigger asChild>
               <Button
                 id="manual-invoice-order"
-                type="button"
                 variant="outline"
                 role="combobox"
                 aria-expanded={open}
@@ -845,7 +825,7 @@ function CustomerSection({
           <DeliveryAddressDialog
             customerCode={code}
             trigger={
-              <Button type="button" variant="outline" size="sm">
+              <Button variant="outline" size="sm">
                 <MapPinPlusIcon />
                 New address
               </Button>
@@ -1445,22 +1425,14 @@ function Lines({
                       <td>
                         <form.Field name={`lines[${i}].taxCode`}>
                           {(field) => (
-                            <Select value={field.state.value} onValueChange={field.handleChange}>
-                              <SelectTrigger
-                                size="sm"
-                                className="w-full"
-                                aria-label={`Tax code, line ${n}`}
-                              >
-                                <SelectValue />
-                              </SelectTrigger>
-                              <SelectContent>
-                                {taxOptions.map((t) => (
-                                  <SelectItem key={t.value} value={t.value}>
-                                    {t.label}
-                                  </SelectItem>
-                                ))}
-                              </SelectContent>
-                            </Select>
+                            <Choice
+                              value={field.state.value}
+                              onChange={field.handleChange}
+                              options={taxOptions.map((t) => [t.value, t.label])}
+                              size="sm"
+                              className="w-full"
+                              aria-label={`Tax code, line ${n}`}
+                            />
                           )}
                         </form.Field>
                       </td>
@@ -1494,7 +1466,6 @@ function Lines({
                       </td>
                       <td>
                         <Button
-                          type="button"
                           size="icon-sm"
                           variant="ghost"
                           aria-label={`Remove line ${n}`}
@@ -1511,7 +1482,6 @@ function Lines({
             </table>
           </div>
           <Button
-            type="button"
             size="sm"
             variant="ghost"
             className="mt-2"

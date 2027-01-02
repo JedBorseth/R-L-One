@@ -16,17 +16,12 @@ import { type ReactNode, useId, useState } from "react";
 import { toast } from "sonner";
 import { StatusBadge, type Tone } from "@/components/app/page";
 import { cellWithNote, condensedTable } from "@/components/data-table/condensed";
+import { DialogButtons, DialogHead, submits } from "@/components/dialog-parts";
+import { Labelled } from "@/components/field-box";
 import { formatBreakTotalIn } from "@/components/quotes/break-total";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-} from "@/components/ui/dialog";
+import { Dialog, DialogContent } from "@/components/ui/dialog";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { useAccess } from "@/lib/access";
@@ -398,14 +393,11 @@ export function SubmitDialog({
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent className="sm:max-w-lg">
-        <DialogHeader>
-          <DialogTitle>Submit quote {quote.reference} for approval</DialogTitle>
-          <DialogDescription>
-            {quote.needsApproval
-              ? "An approver checks the prices and margins, then approves it or sends it back with comments. You're notified of the answer."
-              : "This quote needs no approval. Submitted, it waits on Needs my approval and can't go to the customer until you or another approver approves it, or you withdraw it."}
-          </DialogDescription>
-        </DialogHeader>
+        <DialogHead title={<>Submit quote {quote.reference} for approval</>}>
+          {quote.needsApproval
+            ? "An approver checks the prices and margins, then approves it or sends it back with comments. You're notified of the answer."
+            : "This quote needs no approval. Submitted, it waits on Needs my approval and can't go to the customer until you or another approver approves it, or you withdraw it."}
+        </DialogHead>
         {open && (
           <SubmitForm
             quote={quote}
@@ -471,13 +463,7 @@ function SubmitForm({
   };
 
   return (
-    <form
-      className="grid gap-4"
-      onSubmit={(e) => {
-        e.preventDefault();
-        void go();
-      }}
-    >
+    <form className="grid gap-4" onSubmit={submits(go)}>
       {answered !== null && (
         <div
           role="note"
@@ -549,8 +535,7 @@ function SubmitForm({
         </p>
       )}
       <GoesTo />
-      <div className="grid gap-2">
-        <Label htmlFor={noteId}>Note to the approver</Label>
+      <Labelled id={noteId} label="Note to the approver">
         <Textarea
           id={noteId}
           rows={3}
@@ -558,15 +543,13 @@ function SubmitForm({
           onChange={(e) => setNote(e.target.value)}
           placeholder="Target price, competitor, rush, anything unusual…"
         />
-      </div>
-      <DialogFooter>
-        <Button type="button" variant="outline" onClick={onClose} disabled={pending}>
-          Cancel
-        </Button>
-        <Button type="submit" disabled={pending || noBreaks || noCustomer}>
-          {pending ? "Submitting…" : "Submit for approval"}
-        </Button>
-      </DialogFooter>
+      </Labelled>
+      <DialogButtons
+        onCancel={onClose}
+        locked={pending}
+        save={pending ? "Submitting…" : "Submit for approval"}
+        disabled={pending || noBreaks || noCustomer}
+      />
     </form>
   );
 }
@@ -748,35 +731,27 @@ export function TakeBackDialog({
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent className="sm:max-w-md">
-        <DialogHeader>
-          <DialogTitle>Take back approval of quote {quote.reference}</DialogTitle>
-          <DialogDescription>
-            It waits for approval again, and can't go to the customer until then.
-            {quote.status === "sent" && " The customer already has the prices sent."} Its author is
-            told.
-          </DialogDescription>
-        </DialogHeader>
-        <form
-          className="grid gap-4"
-          onSubmit={(e) => {
-            e.preventDefault();
-            void go();
-          }}
-        >
-          <div className="grid gap-2">
-            <Label htmlFor={noteId}>
-              Why <span className="text-muted-foreground font-normal">(optional)</span>
-            </Label>
+        <DialogHead title={<>Take back approval of quote {quote.reference}</>}>
+          It waits for approval again, and can't go to the customer until then.
+          {quote.status === "sent" && " The customer already has the prices sent."} Its author is
+          told.
+        </DialogHead>
+        <form className="grid gap-4" onSubmit={submits(go)}>
+          <Labelled
+            id={noteId}
+            label={
+              <>
+                Why <span className="text-muted-foreground font-normal">(optional)</span>
+              </>
+            }
+          >
             <Textarea id={noteId} rows={2} value={note} onChange={(e) => setNote(e.target.value)} />
-          </div>
-          <DialogFooter>
-            <Button type="button" variant="outline" onClick={() => onOpenChange(false)}>
-              Cancel
-            </Button>
-            <Button type="submit" disabled={pending}>
-              {pending ? "Saving…" : "Take back approval"}
-            </Button>
-          </DialogFooter>
+          </Labelled>
+          <DialogButtons
+            onCancel={() => onOpenChange(false)}
+            save={pending ? "Saving…" : "Take back approval"}
+            disabled={pending}
+          />
         </form>
       </DialogContent>
     </Dialog>
@@ -946,10 +921,10 @@ function ApproverPanel({
           <NotesEditor value={quote.notesDoc} onChange={() => {}} readOnly />
         </div>
       </details>
-      <div className="grid gap-2">
-        <Label htmlFor={commentId}>
-          Comment {submitted ? "(needed to send back or reject)" : "(optional)"}
-        </Label>
+      <Labelled
+        id={commentId}
+        label={<>Comment {submitted ? "(needed to send back or reject)" : "(optional)"}</>}
+      >
         <Textarea
           id={commentId}
           rows={2}
@@ -966,7 +941,7 @@ function ApproverPanel({
             Write what needs to change, or why it's rejected.
           </p>
         )}
-      </div>
+      </Labelled>
       <div className="flex flex-wrap gap-2">
         <Button onClick={() => void act("approved")} disabled={pending !== null}>
           <CheckIcon />

@@ -6,6 +6,8 @@ import { AlertCircleIcon, CalendarRangeIcon, PencilIcon } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
 import { Code, EmptyMessage, Panel, StatusBadge, type Tone } from "@/components/app/page";
+import { Choice } from "@/components/choice";
+import { DialogButtons, DialogHead, submits } from "@/components/dialog-parts";
 import {
   type CallOffRow,
   CallOffRows,
@@ -18,21 +20,7 @@ import {
 } from "@/components/orders/call-off-rows";
 import { Refusal } from "@/components/refusal";
 import { Button } from "@/components/ui/button";
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-} from "@/components/ui/dialog";
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@/components/ui/select";
+import { Dialog, DialogContent } from "@/components/ui/dialog";
 import { Skeleton } from "@/components/ui/skeleton";
 import {
   Table,
@@ -299,22 +287,16 @@ function ScheduleEditor({
   };
 
   return (
-    <form
-      noValidate
-      onSubmit={(e) => {
-        e.preventDefault();
-        void submit();
-      }}
-    >
-      <DialogHeader className="border-b px-6 pt-6 pb-4">
-        <DialogTitle>
-          {line && lines.length === 1 ? `Call-offs for line ${line.lineNo}` : "Schedule call-offs"}
-        </DialogTitle>
-        <DialogDescription>
-          Each instalment shows on the Shipping screen on its date and is shipped and invoiced on
-          its own. The job still makes the line's whole quantity.
-        </DialogDescription>
-      </DialogHeader>
+    <form noValidate onSubmit={submits(submit)}>
+      <DialogHead
+        framed
+        title={
+          line && lines.length === 1 ? `Call-offs for line ${line.lineNo}` : "Schedule call-offs"
+        }
+      >
+        Each instalment shows on the Shipping screen on its date and is shipped and invoiced on its
+        own. The job still makes the line's whole quantity.
+      </DialogHead>
 
       <div className="relative grid max-h-[70vh] gap-5 overflow-y-auto px-6 py-5">
         {lines.length > 1 && (
@@ -322,21 +304,19 @@ function ScheduleEditor({
             <span className="text-sm font-medium" id="call-off-line-label">
               Line
             </span>
-            <Select
+            <Choice
               value={lineId === undefined ? "" : String(lineId)}
-              onValueChange={(value) => setLineId(Number(value))}
-            >
-              <SelectTrigger aria-labelledby="call-off-line-label" className="w-full">
-                <SelectValue placeholder="Choose a line" />
-              </SelectTrigger>
-              <SelectContent>
-                {lines.map((l) => (
-                  <SelectItem key={l.id} value={String(l.id)}>
-                    Line {l.lineNo} · {l.partNo} · {formatInteger(l.quantity)}
-                  </SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
+              onChange={(value) => setLineId(Number(value))}
+              options={lines.map((l) => [
+                String(l.id),
+                <>
+                  Line {l.lineNo} · {l.partNo} · {formatInteger(l.quantity)}
+                </>,
+              ])}
+              placeholder="Choose a line"
+              aria-labelledby="call-off-line-label"
+              className="w-full"
+            />
           </div>
         )}
 
@@ -367,14 +347,12 @@ function ScheduleEditor({
         )}
       </div>
 
-      <DialogFooter className="bg-muted/30 border-t px-6 py-4">
-        <Button type="button" variant="ghost" onClick={onDone}>
-          Cancel
-        </Button>
-        <Button type="submit" disabled={pending}>
-          {pending ? "Saving…" : "Save schedule"}
-        </Button>
-      </DialogFooter>
+      <DialogButtons
+        framed
+        onCancel={onDone}
+        save={pending ? "Saving…" : "Save schedule"}
+        disabled={pending}
+      />
     </form>
   );
 }

@@ -1,10 +1,11 @@
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 import type * as SqlClient from "effect/sql/SqlClient";
+import { rowsOf } from "../shared/rows.ts";
 import type { StockLedger } from "../shared/StockLedger.ts";
 import { HELD_PALLETS } from "./kitRows.ts";
 
-const decodeIds = Schema.decodeUnknownEffect(Schema.Array(Schema.Struct({ id: Schema.Int })));
+const readIds = rowsOf({ id: Schema.Int });
 
 /**
  * Puts components still held for a finished or cancelled kit job (overs, or parts bought in
@@ -26,7 +27,7 @@ export const freeHeldComponents = Effect.fn("freeHeldComponents")(function* (
                  WHERE k.kit_wo_no = ${woNo})
     ORDER BY id
     FOR UPDATE
-  `.pipe(Effect.flatMap(decodeIds), Effect.orDie);
+  `.pipe(readIds);
   for (const pallet of pallets) {
     yield* ledger.allocate(pallet.id, null, reference).pipe(Effect.orDie);
   }

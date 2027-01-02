@@ -1,16 +1,11 @@
-import {
-  type AppliedItemPalletCharge,
-  defaultPalletPrice,
-  defaultPalletSize,
-  InvalidState,
-  type ItemPalletChargeCounts,
-  type ItemPalletChargeScope,
-} from "@rl-one/domain";
+import { defaultPalletPrice, defaultPalletSize, type ItemPalletChargeScope } from "@rl-one/domain";
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as Schema from "effect/Schema";
 import * as SqlClient from "effect/sql/SqlClient";
+import { invalidState } from "../shared/refusals.ts";
+import { rowsAs } from "../shared/rows.ts";
 import { settingsFrom } from "./QuotingSetupRepo.ts";
 
 const CountRow = Schema.Struct({
@@ -18,9 +13,9 @@ const CountRow = Schema.Struct({
   other: Schema.Number,
   standard: Schema.Number,
 });
-const decodeCounts = Schema.decodeUnknownEffect(Schema.Array(CountRow));
+const readCounts = rowsAs(CountRow);
 const UpdatedRow = Schema.Struct({ specId: Schema.Number });
-const decodeUpdated = Schema.decodeUnknownEffect(Schema.Array(UpdatedRow));
+const readUpdated = rowsAs(UpdatedRow);
 
 /** To the cent, as `numeric(12, 2)` keeps it. */
 const cents = (n: number) => Math.round(n * 100) / 100;
@@ -35,20 +30,10 @@ const cents = (n: number) => Math.round(n * 100) / 100;
  * what they billed. The `change_history` trigger records each version changed against the item,
  * by whoever applied it.
  */
-export class ItemPalletCharges extends Context.Service<
-  ItemPalletCharges,
+export class ItemPalletCharges extends Context.Service<ItemPalletCharges>()(
+  "rl-one/quoting/ItemPalletCharges",
   {
-    readonly counts: () => Effect.Effect<ItemPalletChargeCounts>;
-    readonly apply: (
-      scope: ItemPalletChargeScope,
-      /** The default price the caller was shown. */
-      price: number,
-    ) => Effect.Effect<AppliedItemPalletCharge, InvalidState>;
-  }
->()("rl-one/quoting/ItemPalletCharges") {
-  static readonly layer = Layer.effect(
-    ItemPalletCharges,
-    Effect.gen(function* () {
+    make: Effect.gen(function* () {
       const sql = yield* SqlClient.SqlClient;
 
       const transaction = <A, E, R>(effect: Effect.Effect<A, E, R>) =>
@@ -80,7 +65,7 @@ export class ItemPalletCharges extends Context.Service<
             WHERE NOT s.archived AND v.status <> 'dead'
             GROUP BY s.id
           ) items
-        `.pipe(Effect.flatMap(decodeCounts), Effect.orDie);
+        `.pipe(readCounts);
         return {
           price,
           size,
@@ -99,19 +84,18 @@ export class ItemPalletCharges extends Context.Service<
             // Shared, so the default can't change while the items take it.
             const { price } = yield* standard(true);
             if (price === null) {
-              return yield* new InvalidState({
-                entity: "QuotingSettings",
-                key: "palletPrices",
-                message:
-                  "The default pallet price has no price: type one under Pallet prices and save it first",
-              });
+              return yield* invalidState(
+                "QuotingSettings",
+                "palletPrices",
+                "The default pallet price has no price: type one under Pallet prices and save it first",
+              );
             }
             if (Math.abs(price - cents(shown)) >= 0.005) {
-              return yield* new InvalidState({
-                entity: "QuotingSettings",
-                key: "palletPrices",
-                message: `The default pallet price is now $${price.toFixed(2)}, so nothing was changed. Look at the counts again and apply it.`,
-              });
+              return yield* invalidState(
+                "QuotingSettings",
+                "palletPrices",
+                `The default pallet price is now $${price.toFixed(2)}, so nothing was changed. Look at the counts again and apply it.`,
+              );
             }
             const rows = yield* sql`
               UPDATE spec_versions v
@@ -124,7 +108,7 @@ export class ItemPalletCharges extends Context.Service<
                     : sql`v.pallet_price IS DISTINCT FROM ${price}::numeric`
                 }
               RETURNING v.spec_id AS "specId"
-            `.pipe(Effect.flatMap(decodeUpdated), Effect.orDie);
+            `.pipe(readUpdated);
             return {
               price,
               items: new Set(rows.map((r) => r.specId)).size,
@@ -134,7 +118,9 @@ export class ItemPalletCharges extends Context.Service<
         );
       });
 
-      return ItemPalletCharges.of({ counts, apply });
+      return { counts, apply };
     }),
-  );
+  },
+) {
+  static readonly layer = Layer.effect(ItemPalletCharges, ItemPalletCharges.make);
 }

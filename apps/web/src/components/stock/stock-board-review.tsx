@@ -14,29 +14,17 @@ import {
 } from "@rl-one/domain";
 import * as Exit from "effect/Exit";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
-import { InfoIcon, Loader2Icon, TrendingDownIcon, TriangleAlertIcon } from "lucide-react";
+import { InfoIcon, TrendingDownIcon, TriangleAlertIcon } from "lucide-react";
 import { useEffect, useId, useMemo, useRef, useState } from "react";
 import { toast } from "sonner";
+import { Choice } from "@/components/choice";
+import { DialogButtons, DialogHead } from "@/components/dialog-parts";
+import { FieldBox, InputField } from "@/components/field-box";
 import { PurchaseOrderLink } from "@/components/links";
 import { Refusal } from "@/components/refusal";
 import { Button } from "@/components/ui/button";
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-} from "@/components/ui/dialog";
-import { Field, FieldDescription, FieldLabel } from "@/components/ui/field";
+import { Dialog, DialogContent } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@/components/ui/select";
 import { useAccess } from "@/lib/access";
 import { useCadRates } from "@/lib/cad-rates";
 import { describeExit } from "@/lib/errors";
@@ -324,7 +312,6 @@ export function StockBoardLineReview({
           {review.options.map((o) => (
             <li key={o.kind} className="flex items-center gap-2 text-xs">
               <Button
-                type="button"
                 variant={o.kind === "next_break" ? "secondary" : "outline"}
                 size="sm"
                 className="h-7"
@@ -514,33 +501,26 @@ function SettingsForm({
 
   return (
     <>
-      <DialogHeader>
-        <DialogTitle>Re-order settings</DialogTitle>
-        <DialogDescription>
-          {line.grade} · {line.partNo}. Uses {formatNumber(line.usage.weeklySheets)} sheets a week
-          over the last 13 weeks.
-        </DialogDescription>
-      </DialogHeader>
+      <DialogHead title="Re-order settings">
+        {line.grade} · {line.partNo}. Uses {formatNumber(line.usage.weeklySheets)} sheets a week
+        over the last 13 weeks.
+      </DialogHead>
       <div className="grid gap-4">
         <div className="grid gap-4 sm:grid-cols-2">
-          <Field>
-            <FieldLabel htmlFor={`${id}-min`}>Minimum (sheets)</FieldLabel>
-            <Input
-              id={`${id}-min`}
-              inputMode="numeric"
-              value={min}
-              onChange={(e) => setMin(e.target.value)}
-            />
-          </Field>
-          <Field>
-            <FieldLabel htmlFor={`${id}-reorder`}>Re-order level (sheets)</FieldLabel>
-            <Input
-              id={`${id}-reorder`}
-              inputMode="numeric"
-              value={reorder}
-              onChange={(e) => setReorder(e.target.value)}
-            />
-          </Field>
+          <InputField
+            id={`${id}-min`}
+            label="Minimum (sheets)"
+            inputMode="numeric"
+            value={min}
+            onValue={setMin}
+          />
+          <InputField
+            id={`${id}-reorder`}
+            label="Re-order level (sheets)"
+            inputMode="numeric"
+            value={reorder}
+            onValue={setReorder}
+          />
         </div>
         {suggested ? (
           <div className="bg-muted/50 flex flex-wrap items-center justify-between gap-2 rounded-lg px-3 py-2 text-sm">
@@ -549,7 +529,6 @@ function SettingsForm({
               {formatNumber(line.suggestedReorderLevel!)}
             </span>
             <Button
-              type="button"
               variant="outline"
               size="sm"
               onClick={() => {
@@ -567,39 +546,33 @@ function SettingsForm({
           </p>
         )}
         <div className="grid gap-4 sm:grid-cols-3">
-          <Field>
-            <FieldLabel htmlFor={`${id}-cover`}>Weeks to order</FieldLabel>
-            <Input
-              id={`${id}-cover`}
-              inputMode="decimal"
-              placeholder={formatNumber(line.coverWeeks)}
-              value={cover}
-              onChange={(e) => setCover(e.target.value)}
-            />
-            <FieldDescription>On top of the lead time; blank for the supplier's.</FieldDescription>
-          </Field>
-          <Field>
-            <FieldLabel htmlFor={`${id}-max`}>Most weeks of cover</FieldLabel>
-            <Input
-              id={`${id}-max`}
-              inputMode="decimal"
-              placeholder={formatNumber(line.maxCoverWeeks)}
-              value={max}
-              onChange={(e) => setMax(e.target.value)}
-            />
-            <FieldDescription>An order past it is flagged.</FieldDescription>
-          </Field>
-          <Field>
-            <FieldLabel htmlFor={`${id}-bundle`}>Sheets per bundle</FieldLabel>
-            <Input
-              id={`${id}-bundle`}
-              inputMode="numeric"
-              placeholder="None"
-              value={multiple}
-              onChange={(e) => setMultiple(e.target.value)}
-            />
-            <FieldDescription>Suggestions round up to it.</FieldDescription>
-          </Field>
+          <InputField
+            id={`${id}-cover`}
+            label="Weeks to order"
+            hint="On top of the lead time; blank for the supplier's."
+            inputMode="decimal"
+            placeholder={formatNumber(line.coverWeeks)}
+            value={cover}
+            onValue={setCover}
+          />
+          <InputField
+            id={`${id}-max`}
+            label="Most weeks of cover"
+            hint="An order past it is flagged."
+            inputMode="decimal"
+            placeholder={formatNumber(line.maxCoverWeeks)}
+            value={max}
+            onValue={setMax}
+          />
+          <InputField
+            id={`${id}-bundle`}
+            label="Sheets per bundle"
+            hint="Suggestions round up to it."
+            inputMode="numeric"
+            placeholder="None"
+            value={multiple}
+            onValue={setMultiple}
+          />
         </div>
         <fieldset className="grid gap-3 border-t pt-4" aria-label="Standard order">
           <legend className="text-sm font-medium">Standard order</legend>
@@ -607,8 +580,7 @@ function SettingsForm({
             What is usually ordered of this size. Re-ordering it starts from this; blank for none.
           </p>
           <div className="grid gap-4 sm:grid-cols-3">
-            <Field>
-              <FieldLabel htmlFor={`${id}-std-sheets`}>Sheets</FieldLabel>
+            <FieldBox id={`${id}-std-sheets`} label="Sheets">
               <Input
                 id={`${id}-std-sheets`}
                 type="number"
@@ -622,9 +594,8 @@ function SettingsForm({
                   setStandardSheets(e.target.value === "" ? undefined : e.target.valueAsNumber)
                 }
               />
-            </Field>
-            <Field>
-              <FieldLabel htmlFor={`${id}-std-msf`}>MSF</FieldLabel>
+            </FieldBox>
+            <FieldBox id={`${id}-std-msf`} label="MSF">
               <MsfInput
                 id={`${id}-std-msf`}
                 sheets={standardSheets}
@@ -633,29 +604,22 @@ function SettingsForm({
                 onSheets={setStandardSheets}
                 label="Standard order MSF"
               />
-            </Field>
-            <Field>
-              <FieldLabel htmlFor={`${id}-std-supplier`}>Supplier</FieldLabel>
-              <Select value={standardSupplier} onValueChange={setStandardSupplier}>
-                <SelectTrigger id={`${id}-std-supplier`} className="w-full">
-                  <SelectValue />
-                </SelectTrigger>
-                <SelectContent>
-                  <SelectItem value={USUAL}>
-                    Usual{usual ? ` (${usual.supplierName})` : ""}
-                  </SelectItem>
-                  {line.suppliers.map((s) => (
-                    <SelectItem key={s.supplierCode} value={s.supplierCode}>
-                      {s.supplierName}
-                    </SelectItem>
-                  ))}
-                  {standardSupplier !== USUAL &&
-                    !line.suppliers.some((s) => s.supplierCode === standardSupplier) && (
-                      <SelectItem value={standardSupplier}>{standardSupplier}</SelectItem>
-                    )}
-                </SelectContent>
-              </Select>
-            </Field>
+            </FieldBox>
+            <FieldBox id={`${id}-std-supplier`} label="Supplier">
+              <Choice
+                value={standardSupplier}
+                onChange={setStandardSupplier}
+                options={[
+                  [USUAL, <>Usual{usual ? ` (${usual.supplierName})` : ""}</>],
+                  ...line.suppliers.map((s) => [s.supplierCode, s.supplierName] as const),
+                  standardSupplier !== USUAL &&
+                    !line.suppliers.some((s) => s.supplierCode === standardSupplier) &&
+                    standardSupplier,
+                ]}
+                id={`${id}-std-supplier`}
+                className="w-full"
+              />
+            </FieldBox>
           </div>
           {showMoney && standardSheets !== undefined && standardSheets > 0 && (
             <div className="bg-muted/50 rounded-lg px-3 py-2" data-testid="standard-order-price">
@@ -675,15 +639,7 @@ function SettingsForm({
         </fieldset>
         <Refusal message={error} plain />
       </div>
-      <DialogFooter>
-        <Button variant="outline" onClick={onDone} disabled={busy}>
-          Cancel
-        </Button>
-        <Button onClick={submit} disabled={busy}>
-          {busy && <Loader2Icon className="animate-spin" />}
-          Save
-        </Button>
-      </DialogFooter>
+      <DialogButtons onCancel={onDone} locked={busy} save="Save" busy={busy} onSave={submit} />
     </>
   );
 }

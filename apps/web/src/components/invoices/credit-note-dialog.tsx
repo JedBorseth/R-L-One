@@ -20,6 +20,7 @@ import { toast } from "sonner";
 import { Code } from "@/components/app/page";
 import { useDirtyDialog } from "@/components/confirm";
 import { condensedTable } from "@/components/data-table/condensed";
+import { DialogButtons, DialogHead, submits } from "@/components/dialog-parts";
 import { ClosedDateNote, NoPeriodNote } from "@/components/finance/closed-date";
 import { useAppForm, useFormDirty } from "@/components/form";
 import { CustomerReturnLink } from "@/components/links";
@@ -28,14 +29,7 @@ import { PriceInput } from "@/components/price-input";
 import { Refusal } from "@/components/refusal";
 import { mutationErrorMessage } from "@/components/stock/rpc-errors";
 import { Button } from "@/components/ui/button";
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-} from "@/components/ui/dialog";
+import { Dialog, DialogContent } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group";
@@ -799,24 +793,15 @@ function CreditNoteBody({
 
   useDirtyDialog(useFormDirty(form));
   return (
-    <form
-      onChange={() => setServerError(null)}
-      onSubmit={(e) => {
-        e.preventDefault();
-        void form.handleSubmit();
-      }}
-    >
-      <DialogHeader className="border-b px-6 pt-6 pb-4">
-        <DialogTitle>Raise credit note</DialogTitle>
-        <DialogDescription>
-          Against {typeMeta[invoice.type].label.toLowerCase()} <Code>{invoice.invoiceNo}</Code> for{" "}
-          <span className="text-foreground font-medium">{invoice.customerName}</span>. Lines are
-          credited at the price they were invoiced at. For a price mistake, type what to take off
-          each price, not the right price (billed at 2.50, should be 2.25: take off 0.25): the
-          quantity stays available to credit. Credit a percentage for an allowance, and tax only for
-          tax charged by mistake: the goods stay billed.
-        </DialogDescription>
-      </DialogHeader>
+    <form onChange={() => setServerError(null)} onSubmit={submits(() => form.handleSubmit())}>
+      <DialogHead framed title="Raise credit note">
+        Against {typeMeta[invoice.type].label.toLowerCase()} <Code>{invoice.invoiceNo}</Code> for{" "}
+        <span className="text-foreground font-medium">{invoice.customerName}</span>. Lines are
+        credited at the price they were invoiced at. For a price mistake, type what to take off each
+        price, not the right price (billed at 2.50, should be 2.25: take off 0.25): the quantity
+        stays available to credit. Credit a percentage for an allowance, and tax only for tax
+        charged by mistake: the goods stay billed.
+      </DialogHead>
 
       <div className="relative grid max-h-[65vh] grid-cols-1 gap-5 overflow-y-auto px-6 py-5">
         <div className="flex flex-wrap items-center gap-3">
@@ -911,7 +896,6 @@ function CreditNoteBody({
               {(shown) =>
                 shown && (
                   <Button
-                    type="button"
                     size="xs"
                     variant="ghost"
                     onClick={fillAll}
@@ -1082,10 +1066,7 @@ function CreditNoteBody({
         <Refusal message={serverError} />
       </div>
 
-      <DialogFooter className="bg-muted/30 border-t px-6 py-4">
-        <Button type="button" variant="ghost" onClick={onCancel}>
-          Cancel
-        </Button>
+      <DialogButtons framed onCancel={onCancel}>
         {!nothingLeft && (
           <form.AppForm>
             <form.Subscribe selector={(s) => s.values}>
@@ -1102,7 +1083,7 @@ function CreditNoteBody({
             </form.Subscribe>
           </form.AppForm>
         )}
-      </DialogFooter>
+      </DialogButtons>
     </form>
   );
 }

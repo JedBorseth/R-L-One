@@ -1,5 +1,4 @@
 import type { CancelLineBoardPo, CancelLineMadeStock } from "@rl-one/domain";
-import { InvalidState } from "@rl-one/domain";
 import * as Effect from "effect/Effect";
 import type * as SqlClient from "effect/sql/SqlClient";
 import type { JobFactory } from "../production/JobFactory.ts";
@@ -10,6 +9,7 @@ import { liveSplits } from "../production/jobSplitSql.ts";
 import type { KitJobs } from "../production/KitJobs.ts";
 import { settleMadeStock } from "../production/madeStock.ts";
 import { requireNoTimer } from "../production/runningTimers.ts";
+import { invalidState } from "../shared/refusals.ts";
 import type { StockLedger } from "../shared/StockLedger.ts";
 
 /**
@@ -37,8 +37,7 @@ export const closeLineJob = Effect.fn("closeLineJob")(function* (
 ) {
   const { sql, ledger, jobs, kits } = services;
   const { boardPo, madeStock } = input;
-  const refuse = (message: string) =>
-    new InvalidState({ entity: "SalesOrderLine", key: String(input.lineId), message });
+  const refuse = (message: string) => invalidState("SalesOrderLine", input.lineId, message);
   // Bookings, issues, receipts and timers lock the job row, not the line: this locks it too, and
   // counts what was done after, so whatever its holder committed meanwhile is counted.
   const own = yield* jobs.progressOfLine(input.lineId);

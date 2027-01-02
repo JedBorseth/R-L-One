@@ -21,6 +21,7 @@ import {
   locationText,
   movedPin,
 } from "@/components/delivery/location-field";
+import { submits } from "@/components/dialog-parts";
 import { useAppForm, useFormDirty, withForm } from "@/components/form";
 import { Refusal } from "@/components/refusal";
 import { RegionField, regionCheck } from "@/components/region-field";
@@ -689,10 +690,7 @@ function NewSupplierForm({ onDone }: { readonly onDone: (supplier: Supplier) => 
   return (
     <form
       noValidate
-      onSubmit={(e) => {
-        e.preventDefault();
-        form.handleSubmit();
-      }}
+      onSubmit={submits(() => form.handleSubmit())}
       onChange={() => serverError && setServerError(null)}
       className={WIDE_FORM}
     >
@@ -702,9 +700,7 @@ function NewSupplierForm({ onDone }: { readonly onDone: (supplier: Supplier) => 
       <SupplierFields form={form} mode="create" />
       <WideFormFooter error={serverError && <Refusal message={serverError} />}>
         <DialogClose asChild>
-          <Button type="button" variant="outline">
-            Cancel
-          </Button>
+          <Button variant="outline">Cancel</Button>
         </DialogClose>
         <form.AppForm>
           <form.SubmitButton>Create supplier</form.SubmitButton>
@@ -754,10 +750,7 @@ function EditSupplierForm({
   return (
     <form
       noValidate
-      onSubmit={(e) => {
-        e.preventDefault();
-        form.handleSubmit();
-      }}
+      onSubmit={submits(() => form.handleSubmit())}
       onChange={() => serverError && setServerError(null)}
       className={WIDE_FORM}
     >
@@ -776,9 +769,7 @@ function EditSupplierForm({
         }
       >
         <DialogClose asChild>
-          <Button type="button" variant="outline">
-            Cancel
-          </Button>
+          <Button variant="outline">Cancel</Button>
         </DialogClose>
         <form.AppForm>
           <form.SubmitButton>Save changes</form.SubmitButton>

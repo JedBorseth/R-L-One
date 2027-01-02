@@ -439,13 +439,12 @@ function ClearProofs({
   return (
     <div className="flex flex-wrap items-center gap-2">
       {mayUpload && (
-        <Button type="button" variant="outline" size="sm" onClick={() => setUploading(true)}>
+        <Button variant="outline" size="sm" onClick={() => setUploading(true)}>
           <FilesIcon />
           Upload signed BOLs…
         </Button>
       )}
       <Button
-        type="button"
         variant="outline"
         size="sm"
         disabled={busy || ticked.length === 0 || many}

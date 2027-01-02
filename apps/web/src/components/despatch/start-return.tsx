@@ -4,16 +4,11 @@ import * as AsyncResult from "effect/reactivity/AsyncResult";
 import { PackageOpenIcon } from "lucide-react";
 import { useId, useState } from "react";
 import { RecordReturnDialog } from "@/components/despatch/customer-returns";
+import { DialogHead } from "@/components/dialog-parts";
+import { FieldBox } from "@/components/field-box";
 import { BolPicker } from "@/components/orders/number-pickers";
 import { Button } from "@/components/ui/button";
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogHeader,
-  DialogTitle,
-} from "@/components/ui/dialog";
-import { Field, FieldLabel } from "@/components/ui/field";
+import { Dialog, DialogContent } from "@/components/ui/dialog";
 import { useAccess } from "@/lib/access";
 import { customerReturnsAtom } from "@/rpc/customer-returns";
 import { despatchAtom } from "@/rpc/despatch";
@@ -64,14 +59,10 @@ export function StartReturnButton({
       </Button>
       <Dialog open={open && bol === null} onOpenChange={(next) => !next && close()}>
         <DialogContent className="sm:max-w-md">
-          <DialogHeader>
-            <DialogTitle>Record a return</DialogTitle>
-            <DialogDescription>
-              A return is recorded against the BOL the goods shipped on.
-            </DialogDescription>
-          </DialogHeader>
-          <Field>
-            <FieldLabel htmlFor={id}>BOL</FieldLabel>
+          <DialogHead title="Record a return">
+            A return is recorded against the BOL the goods shipped on.
+          </DialogHead>
+          <FieldBox id={id} label="BOL">
             <BolPicker
               id={id}
               customerCode={customerCode}
@@ -79,7 +70,7 @@ export function StartReturnButton({
               value={null}
               onChange={setPicked}
             />
-          </Field>
+          </FieldBox>
         </DialogContent>
       </Dialog>
       {open && bol !== null && (
@@ -116,12 +107,9 @@ function ReturnOnBol({
   return (
     <Dialog open onOpenChange={(next) => !next && onClose()}>
       <DialogContent className="sm:max-w-md">
-        <DialogHeader>
-          <DialogTitle>Record a return on BOL {despatchNo}</DialogTitle>
-          <DialogDescription>
-            {failed ? "The BOL couldn't be loaded. Close this and try again." : "Loading the BOL…"}
-          </DialogDescription>
-        </DialogHeader>
+        <DialogHead title={<>Record a return on BOL {despatchNo}</>}>
+          {failed ? "The BOL couldn't be loaded. Close this and try again." : "Loading the BOL…"}
+        </DialogHead>
       </DialogContent>
     </Dialog>
   );

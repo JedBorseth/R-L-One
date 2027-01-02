@@ -6,18 +6,12 @@ import * as AsyncResult from "effect/reactivity/AsyncResult";
 import { type FormEvent, useEffect, useId, useState } from "react";
 import { toast } from "sonner";
 import { useDirtyDialog, useSavingDialog } from "@/components/confirm";
+import { DialogButtons, DialogHead } from "@/components/dialog-parts";
+import { FieldBox, InputField } from "@/components/field-box";
 import { MAX_JOB_QUANTITY } from "@/components/production/job-lifecycle-dialogs";
 import { Refusal } from "@/components/refusal";
-import { Button } from "@/components/ui/button";
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-} from "@/components/ui/dialog";
-import { Field, FieldDescription, FieldLabel } from "@/components/ui/field";
+import { Dialog, DialogContent } from "@/components/ui/dialog";
+import { FieldDescription } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { formatInteger, todayIso } from "@/lib/format";
@@ -125,40 +119,26 @@ function NewStockJobFields({
 
   return (
     <form onSubmit={submit} className="grid gap-5">
-      <DialogHeader>
-        <DialogTitle>New stock job</DialogTitle>
-        <DialogDescription>
-          Make a part for stock, with no order. The job takes the item's route, and its stock goes
-          in at the item's cost.
-        </DialogDescription>
-      </DialogHeader>
+      <DialogHead title="New stock job">
+        Make a part for stock, with no order. The job takes the item's route, and its stock goes in
+        at the item's cost.
+      </DialogHead>
       <FinishedPartSearch selected={part} onPick={setPart} />
       <div className="grid grid-cols-2 gap-4">
-        <Field>
-          <FieldLabel htmlFor="stock-job-quantity">Quantity</FieldLabel>
-          <Input
-            id="stock-job-quantity"
-            type="number"
-            inputMode="numeric"
-            min={1}
-            step="1"
-            className="tabular"
-            value={quantity}
-            onChange={(e) => setQuantity(e.target.value)}
-          />
-        </Field>
-        <Field>
-          <FieldLabel htmlFor="stock-job-due">Due</FieldLabel>
-          <Input
-            id="stock-job-due"
-            type="date"
-            value={dueOn}
-            onChange={(e) => setDueOn(e.target.value)}
-          />
-        </Field>
+        <InputField
+          id="stock-job-quantity"
+          label="Quantity"
+          type="number"
+          inputMode="numeric"
+          min={1}
+          step="1"
+          className="tabular"
+          value={quantity}
+          onValue={setQuantity}
+        />
+        <InputField id="stock-job-due" label="Due" type="date" value={dueOn} onValue={setDueOn} />
       </div>
-      <Field>
-        <FieldLabel htmlFor="stock-job-notes">Job notes</FieldLabel>
+      <FieldBox id="stock-job-notes" label="Job notes">
         <Textarea
           id="stock-job-notes"
           rows={2}
@@ -166,16 +146,9 @@ function NewStockJobFields({
           value={notes}
           onChange={(e) => setNotes(e.target.value)}
         />
-      </Field>
+      </FieldBox>
       <Refusal message={error} />
-      <DialogFooter>
-        <Button type="button" variant="outline" onClick={onDone}>
-          Cancel
-        </Button>
-        <Button type="submit" disabled={busy || (!ready && !tooMany)}>
-          Raise job
-        </Button>
-      </DialogFooter>
+      <DialogButtons onCancel={onDone} save="Raise job" disabled={busy || (!ready && !tooMany)} />
     </form>
   );
 }
@@ -197,8 +170,7 @@ function FinishedPartSearch({
   }, [search]);
   const result = useAtomValue(finishedPartsQuery(query));
   return (
-    <Field>
-      <FieldLabel htmlFor={id}>Part</FieldLabel>
+    <FieldBox id={id} label="Part">
       <Input
         id={id}
         autoComplete="off"
@@ -252,6 +224,6 @@ function FinishedPartSearch({
           {selected.description ? ` · ${selected.description}` : ""}
         </FieldDescription>
       )}
-    </Field>
+    </FieldBox>
   );
 }

@@ -5,18 +5,13 @@ import { PlusIcon, Trash2Icon } from "lucide-react";
 import { type ReactNode, useId, useState } from "react";
 import { toast } from "sonner";
 import { useDirtyDialog, useSavingDialog } from "@/components/confirm";
+import { DialogButtons, DialogHead, submits } from "@/components/dialog-parts";
+import { Labelled } from "@/components/field-box";
 import { SupplierSelect } from "@/components/purchasing/supplier-select";
 import { Refusal } from "@/components/refusal";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-} from "@/components/ui/dialog";
+import { Dialog, DialogContent, DialogFooter } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { changedFields } from "@/lib/changed-fields";
@@ -48,11 +43,10 @@ function Field({
   readonly children: ReactNode;
 }) {
   return (
-    <div className="grid gap-1.5">
-      <Label htmlFor={id}>{label}</Label>
+    <Labelled tight id={id} label={label}>
       {children}
       {hint && <p className="text-muted-foreground text-xs">{hint}</p>}
-    </div>
+    </Labelled>
   );
 }
 
@@ -200,20 +194,11 @@ function RollGradeForm({
   };
 
   return (
-    <form
-      noValidate
-      onSubmit={(e) => {
-        e.preventDefault();
-        void save();
-      }}
-    >
-      <DialogHeader className="border-b px-6 pt-6 pb-4">
-        <DialogTitle>{grade ? `Roll grade ${grade.code}` : "New roll grade"}</DialogTitle>
-        <DialogDescription>
-          The basis weight turns a roll's weight into square feet and linear feet everywhere in RL
-          One. Changing it changes every roll of the grade.
-        </DialogDescription>
-      </DialogHeader>
+    <form noValidate onSubmit={submits(save)}>
+      <DialogHead framed title={grade ? `Roll grade ${grade.code}` : "New roll grade"}>
+        The basis weight turns a roll's weight into square feet and linear feet everywhere in RL
+        One. Changing it changes every roll of the grade.
+      </DialogHead>
       <div className="grid gap-5 px-6 py-5">
         <div className="grid gap-4 sm:grid-cols-[10rem_1fr]">
           <Field
@@ -291,7 +276,6 @@ function RollGradeForm({
               </p>
             </div>
             <Button
-              type="button"
               variant="outline"
               size="sm"
               onClick={() =>
@@ -348,7 +332,6 @@ function RollGradeForm({
                     ))}
                     <td className="py-1 text-right">
                       <Button
-                        type="button"
                         variant="ghost"
                         size="icon"
                         aria-label={`Remove width ${i + 1}`}
@@ -368,7 +351,6 @@ function RollGradeForm({
       <DialogFooter className="bg-muted/30 border-t px-6 py-4">
         {grade && (
           <Button
-            type="button"
             variant={confirmRemove ? "destructive" : "ghost"}
             className="mr-auto"
             disabled={busy}
@@ -377,7 +359,7 @@ function RollGradeForm({
             {confirmRemove ? "Click again to remove" : "Remove grade"}
           </Button>
         )}
-        <Button type="button" variant="ghost" onClick={onDone}>
+        <Button variant="ghost" onClick={onDone}>
           Cancel
         </Button>
         <Button type="submit" disabled={busy}>
@@ -460,21 +442,13 @@ function RuleForm({
   };
 
   return (
-    <form
-      noValidate
-      onSubmit={(e) => {
-        e.preventDefault();
-        void save();
-      }}
-    >
-      <DialogHeader className="border-b px-6 pt-6 pb-4">
-        <DialogTitle>
-          {rule ? `Roll truck: ${rule.supplierName}` : "Roll truck rules for a supplier"}
-        </DialogTitle>
-        <DialogDescription>
-          Roll stock to order tops each truck up to a full truck, within its limits.
-        </DialogDescription>
-      </DialogHeader>
+    <form noValidate onSubmit={submits(save)}>
+      <DialogHead
+        framed
+        title={rule ? `Roll truck: ${rule.supplierName}` : "Roll truck rules for a supplier"}
+      >
+        Roll stock to order tops each truck up to a full truck, within its limits.
+      </DialogHead>
       <div className="grid gap-4 px-6 py-5">
         {!rule && (
           <Field id={`${id}-supplier`} label="Supplier">
@@ -512,14 +486,7 @@ function RuleForm({
         </div>
         <Refusal message={error} />
       </div>
-      <DialogFooter className="bg-muted/30 border-t px-6 py-4">
-        <Button type="button" variant="ghost" onClick={onDone}>
-          Cancel
-        </Button>
-        <Button type="submit" disabled={busy}>
-          Save
-        </Button>
-      </DialogFooter>
+      <DialogButtons framed onCancel={onDone} save="Save" disabled={busy} />
     </form>
   );
 }

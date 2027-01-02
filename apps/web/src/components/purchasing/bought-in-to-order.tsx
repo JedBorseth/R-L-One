@@ -12,6 +12,7 @@ import { Loader2Icon, PackageCheckIcon } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
 import { Code, Panel, StatusBadge } from "@/components/app/page";
+import { Choice } from "@/components/choice";
 import { type Column, DataTable } from "@/components/data-table";
 import { CustomerLink, OrderRef, PurchaseOrderLink } from "@/components/links";
 import { fillColumn, OneLine } from "@/components/one-line";
@@ -21,13 +22,6 @@ import { Refusal } from "@/components/refusal";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Input } from "@/components/ui/input";
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@/components/ui/select";
 import { useAccess } from "@/lib/access";
 import { useCadRates } from "@/lib/cad-rates";
 import { date, formatMoney, formatMoneyIn, qty } from "@/lib/format";
@@ -288,29 +282,28 @@ function BoughtInLinesList() {
         const priced = new Set(l.suppliers.map((s) => s.supplierCode));
         const others = suppliers.filter((s) => !priced.has(s.code));
         return (
-          <Select
+          <Choice
             value={draft(l).supplierCode}
-            onValueChange={(code) => setDraft(l, withSupplier(l, code))}
-          >
-            <SelectTrigger aria-label={`Supplier for ${what(l)}`} className="w-40 2xl:w-52">
-              <SelectValue placeholder="Choose a supplier" />
-            </SelectTrigger>
-            <SelectContent>
-              {l.suppliers.map((s) => (
-                <SelectItem key={s.supplierCode} value={s.supplierCode}>
-                  {s.supplierName}
-                  {s.price === null
-                    ? ""
-                    : ` · ${formatMoneyIn(s.price, s)} / ${perWord(s.unitCode)}`}
-                </SelectItem>
-              ))}
-              {others.map((s) => (
-                <SelectItem key={s.code} value={s.code}>
-                  {s.name}
-                </SelectItem>
-              ))}
-            </SelectContent>
-          </Select>
+            onChange={(code) => setDraft(l, withSupplier(l, code))}
+            options={[
+              ...l.suppliers.map(
+                (s) =>
+                  [
+                    s.supplierCode,
+                    <>
+                      {s.supplierName}
+                      {s.price === null
+                        ? ""
+                        : ` · ${formatMoneyIn(s.price, s)} / ${perWord(s.unitCode)}`}
+                    </>,
+                  ] as const,
+              ),
+              ...others.map((s) => [s.code, s.name] as const),
+            ]}
+            placeholder="Choose a supplier"
+            aria-label={`Supplier for ${what(l)}`}
+            className="w-40 2xl:w-52"
+          />
         );
       },
     },

@@ -15,27 +15,16 @@ import {
 import { useState } from "react";
 import { toast } from "sonner";
 import { Panel, StatusBadge, type Tone } from "@/components/app/page";
+import { Choice } from "@/components/choice";
 import { KeepOpen } from "@/components/confirm";
+import { DialogButtons, DialogHead } from "@/components/dialog-parts";
+import { Labelled } from "@/components/field-box";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-} from "@/components/ui/dialog";
+import { Dialog, DialogContent } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@/components/ui/select";
 import { Skeleton } from "@/components/ui/skeleton";
 import { useAccess } from "@/lib/access";
 import { describeCause } from "@/lib/errors";
@@ -277,33 +266,27 @@ function CreateLinkDialog({
         <KeepOpen while={pending} />
         {url === null ? (
           <>
-            <DialogHeader>
-              <DialogTitle>New customer status link</DialogTitle>
-              <DialogDescription>
-                Anyone with the link sees{" "}
-                {scope.orderNo !== undefined
-                  ? `order ${scope.orderNo}`
-                  : "this customer's open orders"}
-                : what was ordered, what has shipped and when the rest should ship. No prices.
-              </DialogDescription>
-            </DialogHeader>
-            <div className="grid gap-2">
-              <Label htmlFor="status-link-expiry">Stops working</Label>
-              <Select value={expiry} onValueChange={setExpiry}>
-                <SelectTrigger id="status-link-expiry" className="w-full">
-                  <SelectValue />
-                </SelectTrigger>
-                <SelectContent>
-                  {EXPIRY_CHOICES.map((c) => (
-                    <SelectItem key={c.value} value={c.value}>
-                      {c.days === null
-                        ? c.label
-                        : `After ${c.label} (${formatDate(addDays(todayIso(), c.days))})`}
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
-            </div>
+            <DialogHead title="New customer status link">
+              Anyone with the link sees{" "}
+              {scope.orderNo !== undefined
+                ? `order ${scope.orderNo}`
+                : "this customer's open orders"}
+              : what was ordered, what has shipped and when the rest should ship. No prices.
+            </DialogHead>
+            <Labelled id="status-link-expiry" label="Stops working">
+              <Choice
+                value={expiry}
+                onChange={setExpiry}
+                options={EXPIRY_CHOICES.map((c) => [
+                  c.value,
+                  c.days === null
+                    ? c.label
+                    : `After ${c.label} (${formatDate(addDays(todayIso(), c.days))})`,
+                ])}
+                id="status-link-expiry"
+                className="w-full"
+              />
+            </Labelled>
             {scope.customerCode !== undefined && (
               <div className="flex items-start gap-2.5">
                 <Checkbox
@@ -322,14 +305,13 @@ function CreateLinkDialog({
                 </div>
               </div>
             )}
-            <DialogFooter>
-              <Button variant="outline" onClick={() => close(false)} disabled={pending}>
-                Cancel
-              </Button>
-              <Button onClick={submit} disabled={pending}>
-                {pending ? "Creating…" : "Create link"}
-              </Button>
-            </DialogFooter>
+            <DialogButtons
+              onCancel={() => close(false)}
+              locked={pending}
+              save={pending ? "Creating…" : "Create link"}
+              disabled={pending}
+              onSave={submit}
+            />
           </>
         ) : (
           <NewLinkToCopy url={url} onDone={() => close(false)} />
@@ -364,14 +346,11 @@ function NewLinkToCopy({
   };
   return (
     <>
-      <DialogHeader>
-        <DialogTitle>Copy the link now</DialogTitle>
-        <DialogDescription>
-          {replaced
-            ? "The old link has stopped working. Paste this new one into your email to the customer."
-            : "Paste it into your email to the customer."}
-        </DialogDescription>
-      </DialogHeader>
+      <DialogHead title="Copy the link now">
+        {replaced
+          ? "The old link has stopped working. Paste this new one into your email to the customer."
+          : "Paste it into your email to the customer."}
+      </DialogHead>
       <Alert role="note">
         <TriangleAlertIcon />
         <AlertTitle>This is the only time the full link is shown</AlertTitle>
@@ -393,11 +372,7 @@ function NewLinkToCopy({
           {copied ? "Copied" : "Copy link"}
         </Button>
       </div>
-      <DialogFooter>
-        <Button variant="outline" onClick={onDone}>
-          Done
-        </Button>
-      </DialogFooter>
+      <DialogButtons onCancel={onDone} cancel="Done" />
     </>
   );
 }
@@ -442,26 +417,23 @@ function ReplaceDialog({
       <DialogContent className="sm:max-w-lg">
         {url === null ? (
           <>
-            <DialogHeader>
-              <DialogTitle>Replace this link?</DialogTitle>
-              <DialogDescription>
-                The old link, <span className="font-mono">/s/{link.tokenHint}…</span>, stops working
-                straight away: anyone who opens it, the customer included, will see that it is no
-                longer valid. You get a new link to copy and send them, which{" "}
-                {link.expiresOn
-                  ? `works until the same last day (${formatDate(link.expiresOn)})`
-                  : "never expires, like the old one"}
-                {link.allowRequests ? " and still takes requests" : ""}.
-              </DialogDescription>
-            </DialogHeader>
-            <DialogFooter>
-              <Button variant="outline" onClick={() => close(false)} disabled={pending}>
-                Keep link
-              </Button>
-              <Button onClick={confirm} disabled={pending}>
-                {pending ? "Replacing…" : "Replace link"}
-              </Button>
-            </DialogFooter>
+            <DialogHead title="Replace this link?">
+              The old link, <span className="font-mono">/s/{link.tokenHint}…</span>, stops working
+              straight away: anyone who opens it, the customer included, will see that it is no
+              longer valid. You get a new link to copy and send them, which{" "}
+              {link.expiresOn
+                ? `works until the same last day (${formatDate(link.expiresOn)})`
+                : "never expires, like the old one"}
+              {link.allowRequests ? " and still takes requests" : ""}.
+            </DialogHead>
+            <DialogButtons
+              onCancel={() => close(false)}
+              locked={pending}
+              cancel="Keep link"
+              save={pending ? "Replacing…" : "Replace link"}
+              disabled={pending}
+              onSave={confirm}
+            />
           </>
         ) : (
           <NewLinkToCopy url={url} replaced onDone={() => close(false)} />
@@ -496,22 +468,20 @@ function RevokeDialog({
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent className="sm:max-w-md">
-        <DialogHeader>
-          <DialogTitle>Revoke this link?</DialogTitle>
-          <DialogDescription>
-            Anyone who opens <span className="font-mono">/s/{link.tokenHint}…</span> will see that
-            it is no longer valid. This can't be undone. If the customer still needs a link, use
-            Replace link instead.
-          </DialogDescription>
-        </DialogHeader>
-        <DialogFooter>
-          <Button variant="outline" onClick={() => onOpenChange(false)} disabled={pending}>
-            Keep link
-          </Button>
-          <Button variant="destructive" onClick={confirm} disabled={pending}>
-            {pending ? "Revoking…" : "Revoke link"}
-          </Button>
-        </DialogFooter>
+        <DialogHead title="Revoke this link?">
+          Anyone who opens <span className="font-mono">/s/{link.tokenHint}…</span> will see that it
+          is no longer valid. This can't be undone. If the customer still needs a link, use Replace
+          link instead.
+        </DialogHead>
+        <DialogButtons
+          onCancel={() => onOpenChange(false)}
+          locked={pending}
+          cancel="Keep link"
+          save={pending ? "Revoking…" : "Revoke link"}
+          destructive
+          disabled={pending}
+          onSave={confirm}
+        />
       </DialogContent>
     </Dialog>
   );

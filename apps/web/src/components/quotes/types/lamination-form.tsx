@@ -210,7 +210,7 @@ function PieceSection({
           Customer supplies the board
         </CheckChip>
         {inner && innerOwn && !readOnly && (
-          <Button type="button" size="sm" variant="outline" onClick={sameAsOuter}>
+          <Button size="sm" variant="outline" onClick={sameAsOuter}>
             Same as the outer
           </Button>
         )}

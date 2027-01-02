@@ -1,23 +1,16 @@
 import { useAtomSet } from "@effect/atom-react";
 import type { PurchaseInvoiceSummary } from "@rl-one/domain";
 import * as Exit from "effect/Exit";
-import { BookCheckIcon, Loader2Icon, XIcon } from "lucide-react";
+import { BookCheckIcon, XIcon } from "lucide-react";
 import { useId, useState } from "react";
 import { toast } from "sonner";
+import { DialogButtons, DialogHead, submits } from "@/components/dialog-parts";
+import { InputField } from "@/components/field-box";
 import { downloadSupplierInvoiceLines } from "@/components/finance/supplier-invoice-export";
 import { Refusal } from "@/components/refusal";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-} from "@/components/ui/dialog";
-import { Field, FieldLabel } from "@/components/ui/field";
-import { Input } from "@/components/ui/input";
+import { Dialog, DialogContent } from "@/components/ui/dialog";
 import { Label } from "@/components/ui/label";
 import { Separator } from "@/components/ui/separator";
 import { describeExit } from "@/lib/errors";
@@ -136,21 +129,11 @@ function PostBatchForm({
   };
 
   return (
-    <form
-      noValidate
-      className="grid gap-4"
-      onSubmit={(e) => {
-        e.preventDefault();
-        void run();
-      }}
-    >
-      <DialogHeader>
-        <DialogTitle>Mark {count(rows.length)} posted?</DialogTitle>
-        <DialogDescription>
-          Once accounting has keyed them. Nothing is sent from here; a posted invoice no longer
-          changes.
-        </DialogDescription>
-      </DialogHeader>
+    <form noValidate className="grid gap-4" onSubmit={submits(run)}>
+      <DialogHead title={<>Mark {count(rows.length)} posted?</>}>
+        Once accounting has keyed them. Nothing is sent from here; a posted invoice no longer
+        changes.
+      </DialogHead>
       <div className="bg-muted/40 divide-border/70 divide-y rounded-lg border text-sm">
         {shown.map((r) => (
           <div key={r.id} className="flex items-center gap-3 px-3 py-2">
@@ -169,16 +152,14 @@ function PostBatchForm({
           <span className="tabular">{batchValue(rows)}</span>
         </div>
       </div>
-      <Field>
-        <FieldLabel htmlFor={`${id}-ref`}>Accounting reference</FieldLabel>
-        <Input
-          id={`${id}-ref`}
-          autoComplete="off"
-          placeholder="Optional, kept on every one of them"
-          value={postingRef}
-          onChange={(e) => setPostingRef(e.target.value)}
-        />
-      </Field>
+      <InputField
+        id={`${id}-ref`}
+        label="Accounting reference"
+        autoComplete="off"
+        placeholder="Optional, kept on every one of them"
+        value={postingRef}
+        onValue={setPostingRef}
+      />
       <div className="flex items-center gap-2 text-sm">
         <Checkbox
           id={`${id}-file`}
@@ -190,15 +171,13 @@ function PostBatchForm({
         </Label>
       </div>
       <Refusal message={error} />
-      <DialogFooter>
-        <Button type="button" variant="outline" disabled={busy} onClick={onClose}>
-          Not yet
-        </Button>
-        <Button type="submit" disabled={busy}>
-          {busy && <Loader2Icon className="animate-spin" />}
-          Mark posted
-        </Button>
-      </DialogFooter>
+      <DialogButtons
+        onCancel={onClose}
+        locked={busy}
+        cancel="Not yet"
+        save="Mark posted"
+        busy={busy}
+      />
     </form>
   );
 }

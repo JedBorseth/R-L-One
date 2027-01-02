@@ -10,19 +10,12 @@ import * as Schema from "effect/Schema";
 import { EllipsisIcon, PencilIcon, Trash2Icon, UserPlusIcon } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
+import { DialogButtons, DialogHead, submits } from "@/components/dialog-parts";
 import { useAppForm } from "@/components/form";
 import { Refusal } from "@/components/refusal";
 import { useSharedForm } from "@/components/shared-edit";
 import { Button } from "@/components/ui/button";
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-  DialogTrigger,
-} from "@/components/ui/dialog";
+import { Dialog, DialogContent, DialogTrigger } from "@/components/ui/dialog";
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -87,10 +80,7 @@ export function AddContactDialog({
         )}
       </DialogTrigger>
       <DialogContent className="sm:max-w-lg">
-        <DialogHeader>
-          <DialogTitle>Add contact</DialogTitle>
-          <DialogDescription>A person at {endOn(customerName)}</DialogDescription>
-        </DialogHeader>
+        <DialogHead title="Add contact">A person at {endOn(customerName)}</DialogHead>
         {open && <ContactFields customerCode={customerCode} onDone={() => setOpen(false)} />}
       </DialogContent>
     </Dialog>
@@ -131,10 +121,7 @@ export function ContactActions({ contact }: { readonly contact: Contact }) {
       </DropdownMenu>
       <Dialog open={dialog === "edit"} onOpenChange={setOpen("edit")}>
         <DialogContent className="sm:max-w-lg">
-          <DialogHeader>
-            <DialogTitle>Edit contact</DialogTitle>
-            <DialogDescription>{name}</DialogDescription>
-          </DialogHeader>
+          <DialogHead title="Edit contact">{name}</DialogHead>
           {dialog === "edit" && (
             <ContactFields
               customerCode={contact.customerCode}
@@ -146,12 +133,9 @@ export function ContactActions({ contact }: { readonly contact: Contact }) {
       </Dialog>
       <Dialog open={dialog === "delete"} onOpenChange={setOpen("delete")}>
         <DialogContent className="sm:max-w-sm">
-          <DialogHeader>
-            <DialogTitle>Delete {name}?</DialogTitle>
-            <DialogDescription>
-              The contact is removed from the account. A contact named on an item can't be deleted.
-            </DialogDescription>
-          </DialogHeader>
+          <DialogHead title={<>Delete {name}?</>}>
+            The contact is removed from the account. A contact named on an item can't be deleted.
+          </DialogHead>
           {dialog === "delete" && (
             <DeleteContactFields contact={contact} onDone={() => setDialog(null)} />
           )}
@@ -189,14 +173,7 @@ function DeleteContactFields({
   return (
     <div className="grid gap-5">
       <Refusal message={formError} plain />
-      <DialogFooter>
-        <Button type="button" variant="outline" onClick={onDone}>
-          Cancel
-        </Button>
-        <Button type="button" variant="destructive" disabled={busy} onClick={remove}>
-          Delete
-        </Button>
-      </DialogFooter>
+      <DialogButtons onCancel={onDone} save="Delete" destructive disabled={busy} onSave={remove} />
     </div>
   );
 }
@@ -271,14 +248,7 @@ function ContactFields({
   });
 
   return (
-    <form
-      noValidate
-      onSubmit={(e) => {
-        e.preventDefault();
-        form.handleSubmit();
-      }}
-      className="grid gap-5"
-    >
+    <form noValidate onSubmit={submits(() => form.handleSubmit())} className="grid gap-5">
       <div className="grid gap-4 sm:grid-cols-2">
         <form.AppField name="forename">
           {(f) => <f.TextField label="First name" autoFocus autoComplete="off" />}
@@ -333,14 +303,11 @@ function ContactFields({
       </div>
       {shared.notice}
       <Refusal message={formError} plain />
-      <DialogFooter>
-        <Button type="button" variant="outline" onClick={onDone}>
-          Cancel
-        </Button>
+      <DialogButtons onCancel={onDone}>
         <form.AppForm>
           <form.SubmitButton>{contact ? "Save" : "Add contact"}</form.SubmitButton>
         </form.AppForm>
-      </DialogFooter>
+      </DialogButtons>
     </form>
   );
 }

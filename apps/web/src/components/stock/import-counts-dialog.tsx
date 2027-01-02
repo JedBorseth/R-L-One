@@ -4,16 +4,11 @@ import * as Exit from "effect/Exit";
 import { UploadIcon } from "lucide-react";
 import { useRef, useState } from "react";
 import { toast } from "sonner";
+import { DialogButtons, DialogHead } from "@/components/dialog-parts";
+import { Labelled } from "@/components/field-box";
 import { Refusal } from "@/components/refusal";
 import { Button } from "@/components/ui/button";
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-} from "@/components/ui/dialog";
+import { Dialog, DialogContent } from "@/components/ui/dialog";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { dateTime, qty } from "@/lib/format";
@@ -165,17 +160,13 @@ export function ImportCountsDialog({
         className="sm:max-w-[640px]"
         dirty={waiting.length > 0 || (input.trim() !== "" && input !== outcome?.input)}
       >
-        <DialogHeader>
-          <DialogTitle>Import counts</DialogTitle>
-          <DialogDescription>
-            Paste counts from a scanner file or spreadsheet, one per row: part or pallet number,
-            quantity, and optionally the location. Or load this count list's own CSV export with its
-            Counted column filled in. Rows for the same part in one file add up; it asks about stock
-            that is already counted.
-          </DialogDescription>
-        </DialogHeader>
-        <div className="grid min-w-0 gap-1.5">
-          <Label htmlFor="import-counts">Counts</Label>
+        <DialogHead title="Import counts">
+          Paste counts from a scanner file or spreadsheet, one per row: part or pallet number,
+          quantity, and optionally the location. Or load this count list's own CSV export with its
+          Counted column filled in. Rows for the same part in one file add up; it asks about stock
+          that is already counted.
+        </DialogHead>
+        <Labelled tight id="import-counts" label="Counts" className="min-w-0">
           <Textarea
             id="import-counts"
             rows={8}
@@ -208,7 +199,7 @@ export function ImportCountsDialog({
               />
             </Label>
           </div>
-        </div>
+        </Labelled>
         {waiting.length > 0 && (
           <CountedRows
             rows={waiting}
@@ -238,10 +229,7 @@ export function ImportCountsDialog({
           </p>
         )}
         <Refusal message={error} />
-        <DialogFooter>
-          <Button variant="outline" onClick={close} disabled={importing}>
-            Close
-          </Button>
+        <DialogButtons onCancel={close} locked={importing} cancel="Close">
           {waiting.length === 0 && (
             <Button
               onClick={() => void send(rows, { recorded: 0, total, left: skipped })}
@@ -253,7 +241,7 @@ export function ImportCountsDialog({
                 : `Import ${qty(rows.length)} ${rows.length === 1 ? "count" : "counts"}`}
             </Button>
           )}
-        </DialogFooter>
+        </DialogButtons>
       </DialogContent>
     </Dialog>
   );

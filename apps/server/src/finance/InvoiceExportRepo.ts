@@ -3,8 +3,6 @@ import {
   type InvoiceExportPayload,
   InvoiceExportRow,
   PostingException,
-  type PostingTotals,
-  ValidationFailed,
 } from "@rl-one/domain";
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
@@ -15,6 +13,8 @@ import { dueDate } from "../invoicing/dueDate.ts";
 import { CHANGED_SINCE_EXPORT } from "../invoicing/InvoiceStore.ts";
 import { type TaxCodeInfo, taxBreakdown } from "../invoicing/taxBreakdown.ts";
 import { HOME_CURRENCY } from "../sales/currency.ts";
+import { invalid } from "../shared/refusals.ts";
+import { rowsAs } from "../shared/rows.ts";
 import { postingTotals } from "./postingTotals.ts";
 import { loadTaxCodes } from "./taxCodes.ts";
 
@@ -32,8 +32,8 @@ const QueriedRow = Schema.Struct({
   invoiceTax: Schema.Number,
   invoiceTotal: Schema.Number,
 });
-const decodeExceptions = Schema.decodeUnknownEffect(Schema.Array(PostingException));
-const decodeRows = Schema.decodeUnknownEffect(Schema.Array(QueriedRow));
+const readExceptions = rowsAs(PostingException);
+const readRows = rowsAs(QueriedRow);
 const StoredTax = Schema.Struct({ name: Schema.String, taxValue: Schema.Number });
 type QueriedRow = typeof QueriedRow.Type;
 type StoredRow = Omit<QueriedRow, "taxSplit"> & {
@@ -90,32 +90,21 @@ export const EXPORT_ROW_LIMIT = 50_000;
  * line with the header's values. Credit notes count negative (quantity and money), so a
  * file's columns add up to what was billed.
  */
-export class InvoiceExportRepo extends Context.Service<
-  InvoiceExportRepo,
+export class InvoiceExportRepo extends Context.Service<InvoiceExportRepo>()(
+  "rl-one/finance/InvoiceExportRepo",
   {
-    readonly rows: (
-      input: InvoiceExportPayload,
-    ) => Effect.Effect<ReadonlyArray<StoredRow>, ValidationFailed>;
-    /** What those rows come to, and the documents among them to look at first. */
-    readonly totals: (
-      input: InvoiceExportPayload,
-    ) => Effect.Effect<PostingTotals, ValidationFailed>;
-  }
->()("rl-one/finance/InvoiceExportRepo") {
-  static readonly layer = Layer.effect(
-    InvoiceExportRepo,
-    Effect.gen(function* () {
+    make: Effect.gen(function* () {
       const sql = yield* SqlClient.SqlClient;
 
       const rows = Effect.fn("InvoiceExportRepo.rows")(function* (input: InvoiceExportPayload) {
         const byNumber = input.invoiceNos !== undefined;
         if (!byNumber && (input.from === undefined || input.to === undefined)) {
-          return yield* new ValidationFailed({
-            message: "Give a date range (from and to), or the invoice numbers to export",
-          });
+          return yield* invalid(
+            "Give a date range (from and to), or the invoice numbers to export",
+          );
         }
         if (!byNumber && input.from! > input.to!) {
-          return yield* new ValidationFailed({ message: "The from date is after the to date" });
+          return yield* invalid("The from date is after the to date");
         }
         const postedOn = sql.literal(`(i.posted_at AT TIME ZONE '${BUSINESS_TIME_ZONE}')::date`);
         const filters = byNumber
@@ -172,11 +161,11 @@ export class InvoiceExportRepo extends Context.Service<
           WHERE i.status IN ('issued', 'posted') AND ${sql.and(filters)}
           ORDER BY i.invoice_no, l.line_no
           LIMIT ${EXPORT_ROW_LIMIT + 1}
-        `.pipe(Effect.flatMap(decodeRows), Effect.orDie);
+        `.pipe(readRows);
         if (found.length > EXPORT_ROW_LIMIT) {
-          return yield* new ValidationFailed({
-            message: `More than ${EXPORT_ROW_LIMIT.toLocaleString("en-CA")} lines: export a shorter date range`,
-          });
+          return yield* invalid(
+            `More than ${EXPORT_ROW_LIMIT.toLocaleString("en-CA")} lines: export a shorter date range`,
+          );
         }
         const codes = yield* loadTaxCodes(sql);
         const taxes = invoiceTaxes(found, codes);
@@ -187,6 +176,7 @@ export class InvoiceExportRepo extends Context.Service<
         }));
       });
 
+      /** What those rows come to, and the documents among them to look at first. */
       const totals = Effect.fn("InvoiceExportRepo.totals")(function* (input: InvoiceExportPayload) {
         const found = yield* rows(input);
         const numbers = [...new Set(found.map((row) => row.invoiceNo))];
@@ -207,7 +197,7 @@ export class InvoiceExportRepo extends Context.Service<
                 WHERE i.invoice_no IN ${sql.in(numbers)} AND a.field <> 'status'
                   AND ${sql.literal(CHANGED_SINCE_EXPORT)}
                 GROUP BY i.id, c.name
-              `.pipe(Effect.flatMap(decodeExceptions), Effect.orDie);
+              `.pipe(readExceptions);
         const cents = (value: number) => Math.round(value * 100);
         const sums = new Map<number, { row: StoredRow; goods: number; tax: number }>();
         for (const row of found) {
@@ -253,7 +243,9 @@ export class InvoiceExportRepo extends Context.Service<
         );
       });
 
-      return InvoiceExportRepo.of({ rows, totals });
+      return { rows, totals };
     }),
-  );
+  },
+) {
+  static readonly layer = Layer.effect(InvoiceExportRepo, InvoiceExportRepo.make);
 }

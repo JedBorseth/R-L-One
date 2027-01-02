@@ -30,6 +30,8 @@ import { Page, PageHeader, Panel } from "@/components/app/page";
 import { RecordFiles } from "@/components/app/record-files";
 import { type Column, DataTable } from "@/components/data-table";
 import { condensedTable } from "@/components/data-table/condensed";
+import { DialogButtons, DialogHead } from "@/components/dialog-parts";
+import { FieldBox, InputField } from "@/components/field-box";
 import {
   JobLink,
   OrderLink,
@@ -48,15 +50,8 @@ import { Refusal } from "@/components/refusal";
 import { RepairedDialog, type RepairTarget, toolName } from "@/components/tooling/tooling-repair";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-} from "@/components/ui/dialog";
-import { Field, FieldDescription, FieldLabel } from "@/components/ui/field";
+import { Dialog, DialogContent } from "@/components/ui/dialog";
+import { FieldDescription } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { useAccess } from "@/lib/access";
@@ -547,20 +542,16 @@ function RaiseBody({
   };
   return (
     <div className="grid min-w-0 gap-5">
-      <DialogHeader>
-        <DialogTitle>Raise tooling PO</DialogTitle>
-        <DialogDescription>
-          One line for each die or plate set. Prices are optional here; add them on the PO later if
-          the supplier has not quoted yet.
-        </DialogDescription>
-      </DialogHeader>
-      <Field>
-        <FieldLabel htmlFor={ids.supplier}>Supplier</FieldLabel>
+      <DialogHead title="Raise tooling PO">
+        One line for each die or plate set. Prices are optional here; add them on the PO later if
+        the supplier has not quoted yet.
+      </DialogHead>
+      <FieldBox id={ids.supplier} label="Supplier">
         <SupplierSelect id={ids.supplier} value={supplierCode} onChange={setSupplierCode} />
         {onFile !== null && (
           <FieldDescription>Last bought from {onFile}, as on file.</FieldDescription>
         )}
-      </Field>
+      </FieldBox>
       <table
         className={cn("w-full text-left text-sm [&_td]:py-1.5", condensedTable)}
         aria-label="Lines"
@@ -601,10 +592,7 @@ function RaiseBody({
           ))}
         </tbody>
       </table>
-      <Field>
-        <FieldLabel htmlFor={ids.due}>Due</FieldLabel>
-        <Input id={ids.due} type="date" value={dueOn} onChange={(e) => setDueOn(e.target.value)} />
-      </Field>
+      <InputField id={ids.due} label="Due" type="date" value={dueOn} onValue={setDueOn} />
       <section className="grid gap-3" aria-label="Files for the maker">
         <div>
           <h3 className="text-sm font-medium">Files for the maker</h3>
@@ -627,15 +615,7 @@ function RaiseBody({
         ))}
       </section>
       <Refusal message={error} />
-      <DialogFooter>
-        <Button type="button" variant="outline" onClick={() => onClose(false)}>
-          Cancel
-        </Button>
-        <Button type="button" disabled={busy} onClick={submit}>
-          {busy && <Loader2Icon className="animate-spin" />}
-          Raise PO
-        </Button>
-      </DialogFooter>
+      <DialogButtons onCancel={() => onClose(false)} save="Raise PO" busy={busy} onSave={submit} />
     </div>
   );
 }
@@ -670,32 +650,26 @@ function DismissDialog({
   return (
     <Dialog open={need !== null} onOpenChange={(open) => !open && onClose()}>
       <DialogContent className="sm:max-w-sm">
-        <DialogHeader>
-          <DialogTitle>Dismiss?</DialogTitle>
-          <DialogDescription>
-            {need ? `${whatOf(need)} for ${need.specNo}` : ""} comes off Tooling to order. Restore
-            it from the Dismissed tab.
-          </DialogDescription>
-        </DialogHeader>
-        <Field>
-          <FieldLabel htmlFor={id}>Why</FieldLabel>
-          <Input
-            id={id}
-            autoComplete="off"
-            placeholder="e.g. The old die will do"
-            value={note}
-            onChange={(e) => setNote(e.target.value)}
-          />
-        </Field>
+        <DialogHead title="Dismiss?">
+          {need ? `${whatOf(need)} for ${need.specNo}` : ""} comes off Tooling to order. Restore it
+          from the Dismissed tab.
+        </DialogHead>
+        <InputField
+          id={id}
+          label="Why"
+          autoComplete="off"
+          placeholder="e.g. The old die will do"
+          value={note}
+          onValue={setNote}
+        />
         <Refusal message={error} plain />
-        <DialogFooter>
-          <Button type="button" variant="outline" onClick={onClose}>
-            Back
-          </Button>
-          <Button type="button" disabled={busy} onClick={run}>
-            Dismiss
-          </Button>
-        </DialogFooter>
+        <DialogButtons
+          onCancel={onClose}
+          cancel="Back"
+          save="Dismiss"
+          disabled={busy}
+          onSave={run}
+        />
       </DialogContent>
     </Dialog>
   );
@@ -750,12 +724,9 @@ function UsesDialog({
       <DialogContent className="max-h-[90vh] overflow-y-auto sm:max-w-2xl">
         {need && (
           <>
-            <DialogHeader>
-              <DialogTitle>What needs {toolName(need)}</DialogTitle>
-              <DialogDescription>
-                Every open order and job waiting on it, soonest due first.
-              </DialogDescription>
-            </DialogHeader>
+            <DialogHead title={<>What needs {toolName(need)}</>}>
+              Every open order and job waiting on it, soonest due first.
+            </DialogHead>
             <DataTable
               rows={need.uses}
               columns={useColumns}
@@ -1009,25 +980,20 @@ function RepairPoBody({
   };
   return (
     <div className="grid min-w-0 gap-5">
-      <DialogHeader>
-        <DialogTitle>Repair PO for {toolName(need)}</DialogTitle>
-        <DialogDescription>
-          A tooling PO line to repair it{need.repair.note ? `: ${need.repair.note}` : ""}. When it
-          comes back and is received, its repair flag clears.
-        </DialogDescription>
-      </DialogHeader>
-      <Field>
-        <FieldLabel htmlFor={ids.supplier}>Supplier</FieldLabel>
+      <DialogHead title={<>Repair PO for {toolName(need)}</>}>
+        A tooling PO line to repair it{need.repair.note ? `: ${need.repair.note}` : ""}. When it
+        comes back and is received, its repair flag clears.
+      </DialogHead>
+      <FieldBox id={ids.supplier} label="Supplier">
         <SupplierSelect id={ids.supplier} value={supplierCode} onChange={setSupplierCode} />
         {need.suggestedSupplierName !== null && (
           <FieldDescription>
             Last bought from {need.suggestedSupplierName}, as on file.
           </FieldDescription>
         )}
-      </Field>
+      </FieldBox>
       <div className="grid gap-4 sm:grid-cols-2">
-        <Field>
-          <FieldLabel htmlFor={ids.price}>Price ({currency.currencyCode})</FieldLabel>
+        <FieldBox id={ids.price} label={<>Price ({currency.currencyCode})</>}>
           <PriceInput
             twin={cadTwin(currency)}
             id={ids.price}
@@ -1036,27 +1002,21 @@ function RepairPoBody({
             value={price}
             onChange={(e) => setPrice(e.target.value)}
           />
-        </Field>
-        <Field>
-          <FieldLabel htmlFor={ids.due}>Due back</FieldLabel>
-          <Input
-            id={ids.due}
-            type="date"
-            value={dueOn}
-            onChange={(e) => setDueOn(e.target.value)}
-          />
-        </Field>
+        </FieldBox>
+        <InputField id={ids.due} label="Due back" type="date" value={dueOn} onValue={setDueOn} />
       </div>
       <Refusal message={error} />
-      <DialogFooter>
-        <Button type="button" variant="outline" onClick={onClose}>
-          Cancel
-        </Button>
-        <Button type="button" disabled={busy} onClick={submit}>
-          {busy ? <Loader2Icon className="animate-spin" /> : <WrenchIcon />}
-          Raise repair PO
-        </Button>
-      </DialogFooter>
+      <DialogButtons
+        onCancel={onClose}
+        save={
+          <>
+            {busy ? <Loader2Icon className="animate-spin" /> : <WrenchIcon />}
+            Raise repair PO
+          </>
+        }
+        disabled={busy}
+        onSave={submit}
+      />
     </div>
   );
 }
@@ -1186,7 +1146,7 @@ function NeedFilePicker({
           aria-label={`Attach files for ${whatOf(need)} for ${need.specNo}`}
           onChange={(e) => add(Array.from(e.target.files ?? []))}
         />
-        <Button type="button" variant="outline" size="sm" onClick={() => input.current?.click()}>
+        <Button variant="outline" size="sm" onClick={() => input.current?.click()}>
           <PaperclipIcon />
           Attach files
         </Button>
@@ -1228,7 +1188,6 @@ function NeedFilePicker({
               <div className="flex items-center gap-2">
                 <span className="min-w-0 flex-1 truncate font-medium">{q.file.name}</span>
                 <Button
-                  type="button"
                   variant="ghost"
                   size="icon"
                   className="size-7"
@@ -1308,15 +1267,16 @@ function NeedFilesDialog({
       <DialogContent className="max-h-[90vh] overflow-y-auto sm:max-w-2xl">
         {need && (
           <div className="grid gap-4">
-            <DialogHeader>
-              <DialogTitle>
-                Files for {whatOf(need).toLowerCase()} for {need.specNo}
-              </DialogTitle>
-              <DialogDescription>
-                Add the {need.kind === "die" ? "CAD" : "artwork"} to the item, give its revision and
-                approve it. Raising the PO sends the current, approved one to the maker.
-              </DialogDescription>
-            </DialogHeader>
+            <DialogHead
+              title={
+                <>
+                  Files for {whatOf(need).toLowerCase()} for {need.specNo}
+                </>
+              }
+            >
+              Add the {need.kind === "die" ? "CAD" : "artwork"} to the item, give its revision and
+              approve it. Raising the PO sends the current, approved one to the maker.
+            </DialogHead>
             <RecordFiles
               kind="spec"
               recordKey={need.specNo}

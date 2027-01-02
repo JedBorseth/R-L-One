@@ -6,9 +6,9 @@ import * as AsyncResult from "effect/reactivity/AsyncResult";
 import { Loader2Icon } from "lucide-react";
 import { useId, useState } from "react";
 import { toast } from "sonner";
+import { Labelled } from "@/components/field-box";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
 import { Skeleton } from "@/components/ui/skeleton";
 import { useAccess } from "@/lib/access";
 import { describeExit } from "@/lib/errors";
@@ -74,8 +74,7 @@ function Form({ leadTimes }: { readonly leadTimes: LeadTimes }) {
         toast.error("Couldn't save the lead times", { description: describeExit(exit) });
       }}
     >
-      <div className="grid gap-1.5">
-        <Label htmlFor={`${id}-sales`}>Sales lead time (days)</Label>
+      <Labelled tight id={`${id}-sales`} label="Sales lead time (days)">
         <Input
           id={`${id}-sales`}
           inputMode="numeric"
@@ -83,9 +82,8 @@ function Form({ leadTimes }: { readonly leadTimes: LeadTimes }) {
           value={sales}
           onChange={(e) => setSales(e.target.value)}
         />
-      </div>
-      <div className="grid gap-1.5">
-        <Label htmlFor={`${id}-purchase`}>Purchase lead time (days)</Label>
+      </Labelled>
+      <Labelled tight id={`${id}-purchase`} label="Purchase lead time (days)">
         <Input
           id={`${id}-purchase`}
           inputMode="numeric"
@@ -93,7 +91,7 @@ function Form({ leadTimes }: { readonly leadTimes: LeadTimes }) {
           value={purchase}
           onChange={(e) => setPurchase(e.target.value)}
         />
-      </div>
+      </Labelled>
       {canEdit && (
         <div>
           <Button type="submit" disabled={busy || !changed}>

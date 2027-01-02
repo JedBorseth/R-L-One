@@ -4,7 +4,6 @@ import {
   CarrierDetails,
   type CorrectDespatchPayload,
   type CreateDespatchPayload,
-  type CurrentUser,
   CustomsLine,
   carrierDefaultsFor,
   DeliveryAppointment,
@@ -22,7 +21,6 @@ import {
   type FreightLineInput,
   FreightLineMethod,
   InsufficientStock,
-  InvalidState,
   type IsoDate,
   isWholeEnough,
   LinePallet,
@@ -30,9 +28,7 @@ import {
   type ListDespatchesPayload,
   laterDate,
   lotUnitValue,
-  NotFound,
   OrderInstructions,
-  type OrderLinePallets,
   OverShipment,
   originOf,
   othersPayFreight,
@@ -49,7 +45,6 @@ import {
   shippingRulesFor,
   shippingStop,
   supplierNotSentText,
-  ValidationFailed,
 } from "@rl-one/domain";
 import { quotingSettings } from "@rl-one/domain/quoting";
 import * as Cause from "effect/Cause";
@@ -95,7 +90,9 @@ import { IS_LOT_UNIT, KEPT_QTY, VALUE_TO_SHIP } from "../shared/LineValue.ts";
 import { ADDRESS_COUNTRY, LINE_SHIP_TO } from "../shared/lineShipTo.ts";
 import { refuseChanged } from "../shared/openedWith.ts";
 import { orderInstructionsSql, ordersOnBol } from "../shared/orderInstructions.ts";
-import { keysetPage, type ListPageOf, type SortKey } from "../shared/Paging.ts";
+import { keysetPage, type SortKey } from "../shared/Paging.ts";
+import { invalid, invalidState, notFound } from "../shared/refusals.ts";
+import { rowsAs, rowsOf } from "../shared/rows.ts";
 import { holdNumbers, Sequences } from "../shared/Sequences.ts";
 import { StockLedger } from "../shared/StockLedger.ts";
 import {
@@ -340,8 +337,8 @@ const LINE_SELECT = `
       AND (odn.status <> 'cancelled' OR odn.despatch_no = dl.despatch_no)
   ) other`;
 
-const decodeDespatchable = Schema.decodeUnknownEffect(
-  Schema.Array(DespatchableLine.mapFields(({ maxQuantity, overUnderPct, ...rest }) => rest)),
+const readDespatchable = rowsAs(
+  DespatchableLine.mapFields(({ maxQuantity, overUnderPct, ...rest }) => rest),
 );
 const decodeSummaries = Schema.decodeUnknownEffect(
   Schema.Array(
@@ -410,9 +407,7 @@ class PreviewUndone extends Data.TaggedError("PreviewUndone")<{
   readonly preview: DespatchInvoicePreview;
 }> {}
 
-const decodeNos = Schema.decodeUnknownEffect(
-  Schema.Array(Schema.Struct({ despatchNo: Schema.Int })),
-);
+const readNos = rowsOf({ despatchNo: Schema.Int });
 
 const CustomerRow = Schema.Struct({
   code: Schema.String,
@@ -423,7 +418,7 @@ const CustomerRow = Schema.Struct({
   ...CarrierDefaults.fields,
   ...ShippingRules.fields,
 });
-const decodeCustomers = Schema.decodeUnknownEffect(Schema.Array(CustomerRow));
+const readCustomers = rowsAs(CustomerRow);
 /** The description of the invoice line that bills a despatch's pallets. */
 const PALLETS_LINE = "Pallets";
 
@@ -438,44 +433,32 @@ const BillingLine = Schema.Struct({
   palletPrice: Schema.NullOr(Schema.Number),
   palletCount: Schema.NullOr(Schema.Int),
 });
-const decodeBillingLines = Schema.decodeUnknownEffect(Schema.Array(BillingLine));
-const decodeBilledPallets = Schema.decodeUnknownEffect(
-  Schema.Array(
-    Schema.Struct({
-      id: Schema.Int,
-      orderNo: Schema.NullOr(Schema.Int),
-      price: Schema.Number,
-      customerPo: Schema.String,
-    }),
-  ),
-);
-const decodeCorrectable = Schema.decodeUnknownEffect(
-  Schema.Array(
-    Schema.Struct({
-      status: Schema.String,
-      despatchDate: Schema.String,
-      narrative: Schema.String,
-      palletCount: Schema.NullOr(Schema.Int),
-      palletGroups: Schema.Array(PalletGroup),
-      freightMethod: Schema.NullOr(FreightLineMethod),
-      invoiceNo: Schema.NullOr(Schema.Int),
-      taxCode: Schema.NullOr(Schema.String),
-    }),
-  ),
-);
+const readBillingLines = rowsAs(BillingLine);
+const readBilledPallets = rowsOf({
+  id: Schema.Int,
+  orderNo: Schema.NullOr(Schema.Int),
+  price: Schema.Number,
+  customerPo: Schema.String,
+});
+const readCorrectable = rowsOf({
+  status: Schema.String,
+  despatchDate: Schema.String,
+  narrative: Schema.String,
+  palletCount: Schema.NullOr(Schema.Int),
+  palletGroups: Schema.Array(PalletGroup),
+  freightMethod: Schema.NullOr(FreightLineMethod),
+  invoiceNo: Schema.NullOr(Schema.Int),
+  taxCode: Schema.NullOr(Schema.String),
+});
 
-const decodeAddressOwners = Schema.decodeUnknownEffect(
-  Schema.Array(
-    Schema.Struct({
-      customerCode: Schema.String,
-      taxCode: Schema.NullOr(Schema.String),
-      name: Schema.String,
-      alwaysBlind: Schema.Boolean,
-      ...CarrierDefaults.fields,
-      ...ShippingRules.fields,
-    }),
-  ),
-);
+const readAddressOwners = rowsOf({
+  customerCode: Schema.String,
+  taxCode: Schema.NullOr(Schema.String),
+  name: Schema.String,
+  alwaysBlind: Schema.Boolean,
+  ...CarrierDefaults.fields,
+  ...ShippingRules.fields,
+});
 
 const OrderLineRow = Schema.Struct({
   id: Schema.Int,
@@ -508,7 +491,7 @@ const OrderLineRow = Schema.Struct({
   exchangeRate: Schema.NullOr(Schema.Number),
 });
 type OrderLineRow = typeof OrderLineRow.Type;
-const decodeOrderLines = Schema.decodeUnknownEffect(Schema.Array(OrderLineRow));
+const readOrderLines = rowsAs(OrderLineRow);
 
 const OpenCallOff = Schema.Struct({
   id: Schema.Int,
@@ -517,7 +500,7 @@ const OpenCallOff = Schema.Struct({
   reference: Schema.String,
   outstanding: Schema.Number,
 });
-const decodeOpenCallOffs = Schema.decodeUnknownEffect(Schema.Array(OpenCallOff));
+const readOpenCallOffs = rowsAs(OpenCallOff);
 
 /** A despatch line just written, with its order line and the call-off it delivers. */
 interface ShippedLine {
@@ -533,13 +516,9 @@ interface ShippedLine {
 
 const PalletCandidate = Schema.Struct({ id: Schema.Int, quantity: Schema.Number });
 /** What an order line could ship from: its job's pallets, and its item's free ones. */
-const decodeLineStock = Schema.decodeUnknownEffect(
-  Schema.Array(Schema.Struct({ id: Schema.Int, own: Schema.Number, free: Schema.Number })),
-);
-const decodeCandidates = Schema.decodeUnknownEffect(Schema.Array(PalletCandidate));
-const decodeLinePallets = Schema.decodeUnknownEffect(
-  Schema.Array(Schema.Struct({ salesOrderLineId: Schema.Int, ...LinePallet.fields })),
-);
+const readLineStock = rowsOf({ id: Schema.Int, own: Schema.Number, free: Schema.Number });
+const readCandidates = rowsAs(PalletCandidate);
+const readLinePallets = rowsOf({ salesOrderLineId: Schema.Int, ...LinePallet.fields });
 
 const ChargeRow = Schema.Struct({
   id: Schema.Int,
@@ -548,14 +527,14 @@ const ChargeRow = Schema.Struct({
   value: Schema.Number,
   recurring: Schema.Boolean,
 });
-const decodeCharges = Schema.decodeUnknownEffect(Schema.Array(ChargeRow));
+const readCharges = rowsAs(ChargeRow);
 
 const DespatchHead = Schema.Struct({
   despatchNo: Schema.Int,
   status: Schema.String,
   despatchDate: Schema.String,
 });
-const decodeHeads = Schema.decodeUnknownEffect(Schema.Array(DespatchHead));
+const readHeads = rowsAs(DespatchHead);
 
 const CancelLine = Schema.Struct({
   id: Schema.Int,
@@ -563,28 +542,18 @@ const CancelLine = Schema.Struct({
   orderNo: Schema.Int,
   quantity: Schema.Number,
 });
-const decodeCancelLines = Schema.decodeUnknownEffect(Schema.Array(CancelLine));
-const decodeUnpaidOrders = Schema.decodeUnknownEffect(
-  Schema.Array(Schema.Struct({ orderNo: Schema.Int, partPaid: Schema.Boolean })),
-);
-const decodeCancelPallets = Schema.decodeUnknownEffect(
-  Schema.Array(Schema.Struct({ palletId: Schema.Int, quantity: Schema.Number })),
-);
+const readCancelLines = rowsAs(CancelLine);
+const readUnpaidOrders = rowsOf({ orderNo: Schema.Int, partPaid: Schema.Boolean });
+const readCancelPallets = rowsOf({ palletId: Schema.Int, quantity: Schema.Number });
 
 /** Ends an invoice line whose lot price an earlier despatch of the order line billed. */
 const LOT_BILLED_NOTE = " (lot price already invoiced)";
 
-const decodeIds = Schema.decodeUnknownEffect(Schema.Array(Schema.Struct({ id: Schema.Int })));
-const decodeBilledAhead = Schema.decodeUnknownEffect(
-  Schema.Array(Schema.Struct({ id: Schema.Int, left: Schema.Number })),
-);
+const readIds = rowsOf({ id: Schema.Int });
+const readBilledAhead = rowsOf({ id: Schema.Int, left: Schema.Number });
 
-const decodeDropShip = Schema.decodeUnknownEffect(
-  Schema.Array(Schema.Struct({ id: Schema.Int, supply: Schema.NullOr(DropShipSupply) })),
-);
-const decodeTrips = Schema.decodeUnknownEffect(
-  Schema.Array(Schema.Struct({ status: Schema.String })),
-);
+const readDropShip = rowsOf({ id: Schema.Int, supply: Schema.NullOr(DropShipSupply) });
+const readTrips = rowsOf({ status: Schema.String });
 
 /**
  * The order a BOL takes pallets `pa` in for order line `sol` when nobody says which were loaded:
@@ -631,69 +600,10 @@ const oversFreedBy = (despatchNo: number) => `BOL ${despatchNo}: made over the o
 export const maxQuantityFor = (quantity: number, despatchedQty: number, overUnderPct: number) =>
   Math.max(0, shipLimitCents(quantity, overUnderPct) - cents(despatchedQty)) / 100;
 /** Despatch notes: stock off pallets, order lines closed, the invoice raised. */
-export class DespatchService extends Context.Service<
-  DespatchService,
+export class DespatchService extends Context.Service<DespatchService>()(
+  "rl-one/despatch/DespatchService",
   {
-    readonly listDespatchable: (
-      input: ListDespatchableLinesPayload & Followed,
-    ) => Effect.Effect<ReadonlyArray<DespatchableLine>>;
-    /**
-     * The pallets each of these order lines can ship from, in the order they are taken when
-     * nobody says which were loaded. `forDraft`: the draft asking, whose own pick list is not
-     * another's.
-     */
-    readonly linePallets: (
-      salesOrderLineIds: ReadonlyArray<number>,
-      forDraft?: number,
-    ) => Effect.Effect<ReadonlyArray<OrderLinePallets>>;
-    /**
-     * What the invoice of `create(input)` would come to, worked out by making the shipment and
-     * undoing it, so it is the figure the invoice will show. Null when it could not be made.
-     */
-    readonly previewInvoice: (
-      input: CreateDespatchPayload,
-    ) => Effect.Effect<DespatchInvoicePreview, never, CurrentUser>;
-    readonly create: (
-      input: CreateDespatchPayload,
-    ) => Effect.Effect<
-      DespatchDetail,
-      NotFound | InvalidState | ValidationFailed | InsufficientStock | OverShipment,
-      CurrentUser
-    >;
-    readonly cancel: (
-      despatchNo: number,
-      reason: string,
-    ) => Effect.Effect<DespatchDetail, NotFound | InvalidState, CurrentUser>;
-    readonly list: (input: ListDespatchesPayload) => Effect.Effect<ReadonlyArray<DespatchSummary>>;
-    readonly page: (input: PageDespatchesPayload) => Effect.Effect<ListPageOf<DespatchSummary>>;
-    readonly get: (despatchNo: number) => Effect.Effect<DespatchDetail, NotFound>;
-    readonly setBlind: (
-      despatchNo: number,
-      blind: boolean,
-    ) => Effect.Effect<DespatchDetail, NotFound | InvalidState>;
-    /** Fix a confirmed despatch's ship date, pallets, weights, volume or notes. */
-    readonly correct: (
-      input: CorrectDespatchPayload,
-    ) => Effect.Effect<DespatchDetail, NotFound | InvalidState | ValidationFailed>;
-    /** Change a confirmed despatch's delivery terms and carrier. */
-    readonly setDelivery: (
-      input: SetDespatchDeliveryPayload,
-    ) => Effect.Effect<DespatchDetail, NotFound | InvalidState | ValidationFailed>;
-    /**
-     * Change or remove the freight line on a despatch's pending invoice; undefined works it
-     * out again from the freight settings.
-     */
-    readonly setFreight: (
-      despatchNo: number,
-      freight: FreightLineInput | null | undefined,
-      opened?: Readonly<Record<string, unknown>>,
-      reason?: string,
-    ) => Effect.Effect<DespatchDetail, NotFound | InvalidState | ValidationFailed>;
-  }
->()("rl-one/despatch/DespatchService") {
-  static readonly layer = Layer.effect(
-    DespatchService,
-    Effect.gen(function* () {
+    make: Effect.gen(function* () {
       const sql = yield* SqlClient.SqlClient;
       const sequences = yield* Sequences;
       const ledger = yield* StockLedger;
@@ -829,8 +739,7 @@ export class DespatchService extends Context.Service<
           ORDER BY l."dueOn", l."orderNo", l."lineNo", l."callOffSeq"
           LIMIT ${Math.min(input.limit ?? 100, 500)} OFFSET ${input.offset ?? 0}
         `.pipe(
-          Effect.flatMap(decodeDespatchable),
-          Effect.orDie,
+          readDespatchable,
           Effect.zip(overUnderPct, { concurrent: true }),
           Effect.map(([lines, pct]) =>
             lines.map(
@@ -1003,7 +912,7 @@ export class DespatchService extends Context.Service<
           ${sql.literal(DELIVERY_JOIN)}
           WHERE d.despatch_no = ${despatchNo}
         `.pipe(Effect.orDie);
-        if (!row) return yield* new NotFound({ entity: "Despatch", key: String(despatchNo) });
+        if (!row) return yield* notFound("Despatch", despatchNo);
         const [summary] = yield* decodeSummaries([row]).pipe(Effect.orDie);
         const [printed] = yield* decodePrinted([row]).pipe(Effect.orDie);
         const lines = yield* decodeJsonLines(row.lines);
@@ -1099,7 +1008,7 @@ export class DespatchService extends Context.Service<
                              AND NOT ${atCustomerLocation(sql, "pa")}), 0)::float8 AS own
           FROM sales_order_lines sol
           WHERE sol.id IN ${sql.in(lines.map(({ line }) => line.id))}
-        `.pipe(Effect.flatMap(decodeLineStock), Effect.orDie);
+        `.pipe(readLineStock);
         const stockOf = new Map(stock.map((row) => [row.id, row]));
         const items = new Map<
           number,
@@ -1128,6 +1037,11 @@ export class DespatchService extends Context.Service<
         }
       });
 
+      /**
+       * The pallets each of these order lines can ship from, in the order they are taken when
+       * nobody says which were loaded. `forDraft`: the draft asking, whose own pick list is not
+       * another's.
+       */
       const linePallets = Effect.fn("DespatchService.linePallets")(function* (
         salesOrderLineIds: ReadonlyArray<number>,
         forDraft?: number,
@@ -1148,7 +1062,7 @@ export class DespatchService extends Context.Service<
           WHERE sol.id IN ${sql.in(salesOrderLineIds)} AND sol.status = 'open'
             AND NOT ${atCustomerLocation(sql, "pa")}
           ORDER BY sol.id, ${sql.literal(PICK_ORDER)}
-        `.pipe(Effect.flatMap(decodeLinePallets), Effect.orDie);
+        `.pipe(readLinePallets);
         return salesOrderLineIds.map((id) => ({
           salesOrderLineId: id,
           pallets: rows.flatMap(({ salesOrderLineId, ...pallet }) =>
@@ -1180,15 +1094,15 @@ export class DespatchService extends Context.Service<
         if (request.pallets !== undefined) {
           const ids = request.pallets.map((p) => p.palletId);
           if (new Set(ids).size !== ids.length) {
-            return yield* new ValidationFailed({
-              message: `Order line ${line.orderNo}/${line.lineNo}: a pallet is listed more than once`,
-            });
+            return yield* invalid(
+              `Order line ${line.orderNo}/${line.lineNo}: a pallet is listed more than once`,
+            );
           }
           const total = request.pallets.reduce((sum, p) => sum + cents(p.quantity), 0);
           if (total !== cents(request.quantity)) {
-            return yield* new ValidationFailed({
-              message: `Order line ${line.orderNo}/${line.lineNo}: pallet quantities add up to ${total / 100}, not ${request.quantity}`,
-            });
+            return yield* invalid(
+              `Order line ${line.orderNo}/${line.lineNo}: pallet quantities add up to ${total / 100}, not ${request.quantity}`,
+            );
           }
           const pallets = request.pallets;
           yield* ledger
@@ -1197,14 +1111,14 @@ export class DespatchService extends Context.Service<
               (pallet.worksOrderNo === null || pallet.worksOrderNo === line.worksOrderNo)
                 ? Effect.succeed({ ...note, type: "despatch_issue", take: pallets[i]!.quantity })
                 : Effect.fail(
-                    new ValidationFailed({
-                      message: `Pallet ${pallet.id} does not hold free or job stock of ${line.partNo} for order line ${line.orderNo}/${line.lineNo}`,
-                    }),
+                    invalid(
+                      `Pallet ${pallet.id} does not hold free or job stock of ${line.partNo} for order line ${line.orderNo}/${line.lineNo}`,
+                    ),
                   ),
             )
             .pipe(
               Effect.catchTag("NotFound", ({ key }) =>
-                Effect.fail(new ValidationFailed({ message: `Pallet ${key} does not exist` })),
+                Effect.fail(invalid(`Pallet ${key} does not exist`)),
               ),
             );
           yield* record(pallets);
@@ -1221,7 +1135,7 @@ export class DespatchService extends Context.Service<
             AND NOT ${atCustomerLocation(sql, "pa")}
           ORDER BY ${sql.literal(PICK_ORDER)}
           FOR UPDATE OF pa
-        `.pipe(Effect.flatMap(decodeCandidates), Effect.orDie);
+        `.pipe(readCandidates);
         const available = candidates.reduce((sum, p) => sum + cents(p.quantity), 0);
         let remaining = cents(request.quantity);
         if (available < remaining) {
@@ -1336,7 +1250,7 @@ export class DespatchService extends Context.Service<
           WHERE order_no IN ${sql.in(orderNos)} AND (recurring OR NOT invoiced)
           ORDER BY order_no, id
           FOR UPDATE
-        `.pipe(Effect.flatMap(decodeCharges), Effect.orDie);
+        `.pipe(readCharges);
         // The pallets go on the despatch's invoice even when a manual invoice billed the goods
         // ahead: it billed what was ordered, not what this load went on.
         const pallets = yield* palletCharges(input);
@@ -1448,19 +1362,17 @@ export class DespatchService extends Context.Service<
       ) {
         const [trip] = yield* sql`
           SELECT status FROM trips WHERE trip_no = ${tripNo} FOR UPDATE
-        `.pipe(Effect.flatMap(decodeTrips), Effect.orDie);
-        if (!trip) return yield* new NotFound({ entity: "Trip", key: String(tripNo) });
+        `.pipe(readTrips);
+        if (!trip) return yield* notFound("Trip", tripNo);
         if (trip.status !== "planned") {
-          return yield* new InvalidState({
-            entity: "Trip",
-            key: String(tripNo),
-            message: "The trip has left: ship without it and put the BOL on another trip",
-          });
+          return yield* invalidState(
+            "Trip",
+            tripNo,
+            "The trip has left: ship without it and put the BOL on another trip",
+          );
         }
         if (deliveryMethod !== "own_truck") {
-          return yield* new ValidationFailed({
-            message: "Only a shipment going on our own truck can go on a trip",
-          });
+          return yield* invalid("Only a shipment going on our own truck can go on a trip");
         }
         yield* sql`
           INSERT INTO trip_stops (trip_no, seq, despatch_no)
@@ -1476,17 +1388,17 @@ export class DespatchService extends Context.Service<
       const manualNumber = Effect.fn("DespatchService.manualNumber")(function* (no: number) {
         const [taken] = yield* sql`
           SELECT despatch_no AS "despatchNo" FROM despatch_notes WHERE despatch_no = ${no}
-        `.pipe(Effect.flatMap(decodeNos), Effect.orDie);
+        `.pipe(readNos);
         if (taken) {
-          return yield* new ValidationFailed({ message: `BOL ${no} is already used` });
+          return yield* invalid(`BOL ${no} is already used`);
         }
         const [series] = yield* sql`
           SELECT next_value AS "despatchNo" FROM number_sequences WHERE name = 'bol'
-        `.pipe(Effect.flatMap(decodeNos), Effect.orDie);
+        `.pipe(readNos);
         if (series && no >= series.despatchNo) {
-          return yield* new ValidationFailed({
-            message: `BOL numbers from ${series.despatchNo} on are given automatically: key a lower number or leave it blank`,
-          });
+          return yield* invalid(
+            `BOL numbers from ${series.despatchNo} on are given automatically: key a lower number or leave it blank`,
+          );
         }
         return no;
       });
@@ -1504,7 +1416,7 @@ export class DespatchService extends Context.Service<
                 const [existing] = yield* sql`
                   SELECT despatch_no AS "despatchNo" FROM despatch_notes
                   WHERE idempotency_key = ${input.idempotencyKey}
-                `.pipe(Effect.flatMap(decodeNos), Effect.orDie);
+                `.pipe(readNos);
                 if (existing) return existing.despatchNo;
               }
 
@@ -1523,26 +1435,24 @@ export class DespatchService extends Context.Service<
                        invoice_before_shipping AS "invoiceBeforeShipping",
                        driver_note AS "driverNote"
                 FROM customers WHERE code = ${input.customerCode}
-              `.pipe(Effect.flatMap(decodeCustomers), Effect.orDie);
+              `.pipe(readCustomers);
               if (!customer) {
-                return yield* new NotFound({ entity: "Customer", key: input.customerCode });
+                return yield* notFound("Customer", input.customerCode);
               }
               // On stop: only with a credit override (PCKs017), used up by this despatch.
               if (
                 customer.creditStatus === "on_stop" &&
                 !(yield* claimCreditOverride(sql, customer.code, "despatch"))
               ) {
-                return yield* new InvalidState({
-                  entity: "Customer",
-                  key: customer.code,
-                  message: "The account is on stop: nothing can be shipped to it",
-                });
+                return yield* invalidState(
+                  "Customer",
+                  customer.code,
+                  "The account is on stop: nothing can be shipped to it",
+                );
               }
               const ids = input.lines.map((line) => line.salesOrderLineId);
               if (new Set(ids).size !== ids.length) {
-                return yield* new ValidationFailed({
-                  message: "An order line is listed more than once",
-                });
+                return yield* invalid("An order line is listed more than once");
               }
               const orderLines = yield* sql`
                 SELECT sol.id, sol.order_no AS "orderNo", sol.line_no AS "lineNo",
@@ -1568,7 +1478,7 @@ export class DespatchService extends Context.Service<
                 WHERE sol.id IN ${sql.in(ids)}
                 ORDER BY sol.id
                 FOR UPDATE OF sol
-              `.pipe(Effect.flatMap(decodeOrderLines), Effect.orDie);
+              `.pipe(readOrderLines);
               const byId = new Map(orderLines.map((line) => [line.id, line]));
 
               // Paid for before it ships (docs/sales.md, "Prepayment").
@@ -1579,15 +1489,15 @@ export class DespatchService extends Context.Service<
                                       WHERE id IN ${sql.in(ids)})
                   AND ${sql.literal(PREPAYMENT_DUE("so"))}
                 ORDER BY so.order_no
-              `.pipe(Effect.flatMap(decodeUnpaidOrders), Effect.orDie);
+              `.pipe(readUnpaidOrders);
               if (unpaid) {
-                return yield* new InvalidState({
-                  entity: "SalesOrder",
-                  key: String(unpaid.orderNo),
-                  message: unpaid.partPaid
+                return yield* invalidState(
+                  "SalesOrder",
+                  unpaid.orderNo,
+                  unpaid.partPaid
                     ? `Order ${unpaid.orderNo} is only part paid, and the customer pays before it ships: nothing can go out until the rest is recorded on the order, or it is let go there with a reason`
                     : `The customer pays for order ${unpaid.orderNo} before it ships: nothing can go out until the payment is recorded on the order`,
-                });
+                );
               }
 
               // One despatch goes to one place: every line must deliver to the same
@@ -1598,17 +1508,15 @@ export class DespatchService extends Context.Service<
               const moving =
                 input.moveOrdersToAddress === true && input.deliveryAddressId !== undefined;
               if (input.moveOrdersToAddress === true && input.deliveryAddressId === undefined) {
-                return yield* new ValidationFailed({
-                  message: "Name the delivery address to move the orders to",
-                });
+                return yield* invalid("Name the delivery address to move the orders to");
               }
               if (lineAddresses.length > 1 && !moving) {
                 const [a, b] = lineAddresses.map(
                   (address) => orderLines.find((l) => l.deliveryAddressId === address)!,
                 );
-                return yield* new ValidationFailed({
-                  message: `Order lines ${a!.orderNo}/${a!.lineNo} and ${b!.orderNo}/${b!.lineNo} go to different delivery addresses: ship them separately`,
-                });
+                return yield* invalid(
+                  `Order lines ${a!.orderNo}/${a!.lineNo} and ${b!.orderNo}/${b!.lineNo} go to different delivery addresses: ship them separately`,
+                );
               }
               if (
                 !moving &&
@@ -1616,9 +1524,9 @@ export class DespatchService extends Context.Service<
                 lineAddress !== null &&
                 input.deliveryAddressId !== lineAddress
               ) {
-                return yield* new ValidationFailed({
-                  message: `The order lines go to delivery address ${lineAddress}, not ${input.deliveryAddressId}`,
-                });
+                return yield* invalid(
+                  `The order lines go to delivery address ${lineAddress}, not ${input.deliveryAddressId}`,
+                );
               }
               const deliveryAddressId = input.deliveryAddressId ?? lineAddress;
 
@@ -1629,9 +1537,9 @@ export class DespatchService extends Context.Service<
                 (code) => orderLines.find((l) => l.currencyCode === code)!,
               );
               if (first && other) {
-                return yield* new ValidationFailed({
-                  message: `Order lines ${first.orderNo}/${first.lineNo} (${first.currencyCode}) and ${other.orderNo}/${other.lineNo} (${other.currencyCode}) are in different currencies: ship them on separate BOLs`,
-                });
+                return yield* invalid(
+                  `Order lines ${first.orderNo}/${first.lineNo} (${first.currencyCode}) and ${other.orderNo}/${other.lineNo} (${other.currencyCode}) are in different currencies: ship them on separate BOLs`,
+                );
               }
               // The rate the invoice reports at: its latest order's.
               const latestOrder = orderLines.reduce<OrderLineRow | undefined>(
@@ -1657,11 +1565,11 @@ export class DespatchService extends Context.Service<
                          driver_note AS "driverNote"
                   FROM delivery_addresses
                   WHERE id = ${deliveryAddressId}
-                `.pipe(Effect.flatMap(decodeAddressOwners), Effect.orDie);
+                `.pipe(readAddressOwners);
                 if (address?.customerCode !== customer.code) {
-                  return yield* new ValidationFailed({
-                    message: `Delivery address ${deliveryAddressId} is not an address of ${customer.code}`,
-                  });
+                  return yield* invalid(
+                    `Delivery address ${deliveryAddressId} is not an address of ${customer.code}`,
+                  );
                 }
                 taxCode = address.taxCode;
                 addressName = address.name.trim();
@@ -1672,7 +1580,7 @@ export class DespatchService extends Context.Service<
               const rules = shippingRulesFor(customer, shipTo);
               const stop = shippingStop(rules, input);
               if (stop !== null) {
-                return yield* new ValidationFailed({ message: stop });
+                return yield* invalid(stop);
               }
               // Lines whose lot price (one sum for the line) an invoice not void has billed.
               // Read once the lines are locked, so two first despatches can't both bill it.
@@ -1688,7 +1596,7 @@ export class DespatchService extends Context.Service<
                   AND ${sql.literal(IS_LOT_UNIT("il.price_unit_code"))}
                 GROUP BY il.sales_order_line_id
                 HAVING sum(${sql.literal(KEPT_QTY("il"))}) > 0
-              `.pipe(Effect.flatMap(decodeIds), Effect.orDie);
+              `.pipe(readIds);
               const lotBilled = new Set(billed.map((line) => line.id));
               // What manual invoices billed ahead on each line and no despatch has shipped yet:
               // this despatch uses it up first and bills only the rest. Read, like the lots, once
@@ -1696,7 +1604,7 @@ export class DespatchService extends Context.Service<
               const ahead = yield* sql`
                 SELECT l.id, ${sql.literal(BILLED_AHEAD_LEFT("l.id"))}::float8 AS left
                 FROM sales_order_lines l WHERE l.id IN ${sql.in(ids)}
-              `.pipe(Effect.flatMap(decodeBilledAhead), Effect.orDie);
+              `.pipe(readBilledAhead);
               const aheadLeft = new Map(ahead.map((row) => [row.id, Math.max(cents(row.left), 0)]));
 
               // Call-off instalments still to deliver, earliest first, for the lines with a
@@ -1708,7 +1616,7 @@ export class DespatchService extends Context.Service<
                 WHERE co.sales_order_line_id IN ${sql.in(ids)}
                 ORDER BY co.sales_order_line_id, co.due_on, co.seq
                 FOR UPDATE OF co
-              `.pipe(Effect.flatMap(decodeOpenCallOffs), Effect.orDie);
+              `.pipe(readOpenCallOffs);
               const callOffFor = new Map<number, (typeof openCallOffs)[number] | null>();
               for (const request of input.lines) {
                 const ofLine = openCallOffs.filter((c) => c.lineId === request.salesOrderLineId);
@@ -1724,17 +1632,17 @@ export class DespatchService extends Context.Service<
                     ofLine.length > 0 &&
                     cents(line.quantity) - cents(line.despatchedQty) - owed <= 0
                   ) {
-                    return yield* new ValidationFailed({
-                      message: `Order line ${line.orderNo}/${line.lineNo}: its call-offs cover everything left, so name the one this delivers`,
-                    });
+                    return yield* invalid(
+                      `Order line ${line.orderNo}/${line.lineNo}: its call-offs cover everything left, so name the one this delivers`,
+                    );
                   }
                   callOffFor.set(request.salesOrderLineId, null);
                 } else if (request.callOffId !== undefined) {
                   const chosen = ofLine.find((c) => c.id === request.callOffId);
                   if (!chosen) {
-                    return yield* new ValidationFailed({
-                      message: `Call-off ${request.callOffId} is not on order line ${request.salesOrderLineId}`,
-                    });
+                    return yield* invalid(
+                      `Call-off ${request.callOffId} is not on order line ${request.salesOrderLineId}`,
+                    );
                   }
                   callOffFor.set(request.salesOrderLineId, chosen);
                 } else {
@@ -1760,21 +1668,21 @@ export class DespatchService extends Context.Service<
               for (const request of input.lines) {
                 const line = byId.get(request.salesOrderLineId);
                 if (!line || line.customerCode !== customer.code || line.status !== "open") {
-                  return yield* new ValidationFailed({
-                    message: notOpenMessage(line, {
+                  return yield* invalid(
+                    notOpenMessage(line, {
                       salesOrderLineId: request.salesOrderLineId,
                       customerCode: customer.code,
                     }),
-                  });
+                  );
                 }
                 // A line may ship over its order quantity by the over/under %, no further; an
                 // exact-quantity line not at all.
                 const linePct = line.exactQty ? 0 : pct;
                 const left = (cents(line.quantity) - cents(line.despatchedQty)) / 100;
                 if (!isWholeEnough(request.quantity, left)) {
-                  return yield* new ValidationFailed({
-                    message: partBoxText(`${line.orderNo}/${line.lineNo}`, request.quantity),
-                  });
+                  return yield* invalid(
+                    partBoxText(`${line.orderNo}/${line.lineNo}`, request.quantity),
+                  );
                 }
                 const allowed = maxQuantityFor(line.quantity, line.despatchedQty, linePct);
                 if (cents(request.quantity) > cents(allowed)) {
@@ -1809,9 +1717,9 @@ export class DespatchService extends Context.Service<
                   others.length > 0 &&
                   cents(line.despatchedQty) + cents(request.quantity) < cents(line.quantity)
                 ) {
-                  return yield* new ValidationFailed({
-                    message: `Order line ${line.orderNo}/${line.lineNo} has call-offs still to deliver: change them on the order before closing it short`,
-                  });
+                  return yield* invalid(
+                    `Order line ${line.orderNo}/${line.lineNo} has call-offs still to deliver: change them on the order before closing it short`,
+                  );
                 }
               }
 
@@ -1828,24 +1736,24 @@ export class DespatchService extends Context.Service<
                 const pos = yield* sql`
                   SELECT sol.id, ${sql.literal(DROP_SHIP_SUPPLY("sol.id"))} AS supply
                   FROM sales_order_lines sol WHERE sol.id IN ${sql.in(dropShipIds)}
-                `.pipe(Effect.flatMap(decodeDropShip), Effect.orDie);
+                `.pipe(readDropShip);
                 for (const request of input.lines.filter((l) => l.dropShip === true)) {
                   const line = byId.get(request.salesOrderLineId)!;
                   const supply = pos.find((p) => p.id === line.id)?.supply ?? null;
                   if (supply === null) {
-                    return yield* new ValidationFailed({
-                      message: `Order line ${line.orderNo}/${line.lineNo} is not on a back-to-back PO delivered to the customer, so the supplier can't ship it direct`,
-                    });
+                    return yield* invalid(
+                      `Order line ${line.orderNo}/${line.lineNo} is not on a back-to-back PO delivered to the customer, so the supplier can't ship it direct`,
+                    );
                   }
                   if (request.pallets !== undefined) {
-                    return yield* new ValidationFailed({
-                      message: `Order line ${line.orderNo}/${line.lineNo} ships direct from the supplier: it takes no pallets of ours`,
-                    });
+                    return yield* invalid(
+                      `Order line ${line.orderNo}/${line.lineNo} ships direct from the supplier: it takes no pallets of ours`,
+                    );
                   }
                   if (supply.notSent && input.supplierHasOrder !== true) {
-                    return yield* new ValidationFailed({
-                      message: `${supplierNotSentText(supply)}. Send the PO first, or say that the supplier has the order`,
-                    });
+                    return yield* invalid(
+                      `${supplierNotSentText(supply)}. Send the PO first, or say that the supplier has the order`,
+                    );
                   }
                   // The BOL and the invoice say what went: no more than the supplier delivered.
                   if (
@@ -1853,9 +1761,9 @@ export class DespatchService extends Context.Service<
                     supply.delivered > 0 &&
                     cents(request.quantity) > cents(supply.delivered)
                   ) {
-                    return yield* new ValidationFailed({
-                      message: `The supplier delivered ${supply.delivered} of order line ${line.orderNo}/${line.lineNo} on PO ${supply.poNo}, which is closed: ship ${supply.delivered}, not ${request.quantity}`,
-                    });
+                    return yield* invalid(
+                      `The supplier delivered ${supply.delivered} of order line ${line.orderNo}/${line.lineNo} on PO ${supply.poNo}, which is closed: ship ${supply.delivered}, not ${request.quantity}`,
+                    );
                   }
                 }
               }
@@ -1863,7 +1771,7 @@ export class DespatchService extends Context.Service<
               for (const request of input.lines) {
                 const line = byId.get(request.salesOrderLineId)!;
                 const wrong = linePalletsProblem(`${line.orderNo}/${line.lineNo}`, request);
-                if (wrong !== null) return yield* new ValidationFailed({ message: wrong });
+                if (wrong !== null) return yield* invalid(wrong);
               }
               /** A line's pallets: the count typed, else its breakdown's. */
               const palletsOf = (request: (typeof input.lines)[number]) =>
@@ -1879,21 +1787,21 @@ export class DespatchService extends Context.Service<
               if (groups.length > 0) {
                 const grouped = groups.reduce((sum, g) => sum + g.pallets * cents(g.quantity), 0);
                 if (grouped !== totalCents) {
-                  return yield* new ValidationFailed({
-                    message: `The pallet groups hold ${grouped / 100}, not the ${totalCents / 100} shipped`,
-                  });
+                  return yield* invalid(
+                    `The pallet groups hold ${grouped / 100}, not the ${totalCents / 100} shipped`,
+                  );
                 }
                 if (input.palletCount !== undefined && input.palletCount !== groupPallets) {
-                  return yield* new ValidationFailed({
-                    message: `The pallet groups make ${groupPallets} pallets, not ${input.palletCount}`,
-                  });
+                  return yield* invalid(
+                    `The pallet groups make ${groupPallets} pallets, not ${input.palletCount}`,
+                  );
                 }
               }
               // The consignment's own count, given for all of it. The lines' counts are not one:
               // a line left blank counts the stock pallets it is taken from, known below.
               const palletCount = input.palletCount ?? (groups.length > 0 ? groupPallets : null);
               const wrongTotal = totalPalletsProblem(palletCount, input.lines.map(palletsOf));
-              if (wrongTotal !== null) return yield* new ValidationFailed({ message: wrongTotal });
+              if (wrongTotal !== null) return yield* invalid(wrongTotal);
 
               const despatchNo =
                 input.despatchNo === undefined
@@ -1965,7 +1873,7 @@ export class DespatchService extends Context.Service<
                         ${appointmentJson(appointmentFor(plan, input.deliveryWindow))}::jsonb,
                         ARRAY(SELECT jsonb_array_elements_text(${JSON.stringify(plan.tags)}::jsonb)))
                 RETURNING despatch_no AS "despatchNo", status, despatch_date::text AS "despatchDate"
-              `.pipe(Effect.flatMap(decodeHeads), Effect.orDie);
+              `.pipe(readHeads);
               yield* bindCreditOverrides(sql, customer.code, "despatch", despatchNo);
 
               // A price is the one of the day the goods ship: an order entered before a customer
@@ -2099,6 +2007,10 @@ export class DespatchService extends Context.Service<
         Effect.catchTag("SqlError", Effect.die),
       );
 
+      /**
+       * What the invoice of `create(input)` would come to, worked out by making the shipment and
+       * undoing it, so it is the figure the invoice will show. Null when it could not be made.
+       */
       const previewInvoice = Effect.fn("DespatchService.previewInvoice")(
         function* (input: CreateDespatchPayload) {
           // Never waits behind a real shipment: with no answer, the screen shows no figure.
@@ -2174,7 +2086,7 @@ export class DespatchService extends Context.Service<
           ) m
           WHERE t.id = m.id
           RETURNING t.invoice_id AS id
-        `.pipe(Effect.flatMap(decodeIds), Effect.orDie);
+        `.pipe(readIds);
         for (const id of new Set(moved.map((m) => m.id))) yield* invoices.applyDeposits(id);
       });
 
@@ -2186,37 +2098,36 @@ export class DespatchService extends Context.Service<
                 SELECT despatch_no AS "despatchNo", status, despatch_date::text AS "despatchDate"
                 FROM despatch_notes WHERE despatch_no = ${despatchNo}
                 FOR UPDATE
-              `.pipe(Effect.flatMap(decodeHeads), Effect.orDie);
-              if (!head)
-                return yield* new NotFound({ entity: "Despatch", key: String(despatchNo) });
+              `.pipe(readHeads);
+              if (!head) return yield* notFound("Despatch", despatchNo);
               if (head.status === "cancelled") {
-                return yield* new InvalidState({
-                  entity: "Despatch",
-                  key: String(despatchNo),
-                  message: "The shipment is already cancelled",
-                });
+                return yield* invalidState(
+                  "Despatch",
+                  despatchNo,
+                  "The shipment is already cancelled",
+                );
               }
               const [returned] = yield* sql`
                 SELECT min(id) AS "despatchNo" FROM customer_returns
                 WHERE despatch_no = ${despatchNo} AND cancelled_at IS NULL HAVING count(*) > 0
-              `.pipe(Effect.flatMap(decodeNos), Effect.orDie);
+              `.pipe(readNos);
               if (returned) {
-                return yield* new InvalidState({
-                  entity: "Despatch",
-                  key: String(despatchNo),
-                  message: `Goods have come back against it (return ${returned.despatchNo}): credit the invoice instead, or cancel the return if it was recorded by mistake`,
-                });
+                return yield* invalidState(
+                  "Despatch",
+                  despatchNo,
+                  `Goods have come back against it (return ${returned.despatchNo}): credit the invoice instead, or cancel the return if it was recorded by mistake`,
+                );
               }
               const [invoice] = yield* sql`
                 SELECT invoice_no AS "despatchNo" FROM invoices WHERE despatch_no = ${despatchNo}
-              `.pipe(Effect.flatMap(decodeNos), Effect.orDie);
+              `.pipe(readNos);
               const locked = invoice ? yield* invoices.lock(invoice.despatchNo) : undefined;
               if (locked && locked.status !== "pending") {
-                return yield* new InvalidState({
-                  entity: "Despatch",
-                  key: String(despatchNo),
-                  message: `Invoice ${locked.invoiceNo} is ${locked.status}: raise a credit note instead`,
-                });
+                return yield* invalidState(
+                  "Despatch",
+                  despatchNo,
+                  `Invoice ${locked.invoiceNo} is ${locked.status}: raise a credit note instead`,
+                );
               }
 
               const reference = `Cancel BOL ${despatchNo}`;
@@ -2227,13 +2138,13 @@ export class DespatchService extends Context.Service<
                 WHERE dl.despatch_no = ${despatchNo}
                 ORDER BY sol.id, dl.id
                 FOR UPDATE OF sol
-              `.pipe(Effect.flatMap(decodeCancelLines), Effect.orDie);
+              `.pipe(readCancelLines);
               for (const line of lines) {
                 const pallets = yield* sql`
                   SELECT pallet_id AS "palletId", quantity::float8 AS quantity
                   FROM despatch_pallets WHERE despatch_line_id = ${line.id}
                   ORDER BY pallet_id
-                `.pipe(Effect.flatMap(decodeCancelPallets), Effect.orDie);
+                `.pipe(readCancelPallets);
                 for (const pallet of pallets) {
                   yield* ledger.addToPallet({
                     type: "adjustment",
@@ -2326,7 +2237,7 @@ export class DespatchService extends Context.Service<
               const direct = yield* sql`
                 SELECT DISTINCT sales_order_line_id AS id FROM despatch_lines
                 WHERE despatch_no = ${despatchNo} AND drop_ship
-              `.pipe(Effect.flatMap(decodeIds), Effect.orDie);
+              `.pipe(readIds);
               yield* billArrived(
                 sql,
                 invoices,
@@ -2349,40 +2260,36 @@ export class DespatchService extends Context.Service<
             SELECT d.despatch_no AS "despatchNo" FROM despatch_notes d
             JOIN delivery_addresses a ON a.id = d.delivery_address_id
             WHERE d.despatch_no = ${despatchNo} AND btrim(a.name) <> ''
-          `.pipe(Effect.flatMap(decodeNos), Effect.orDie);
+          `.pipe(readNos);
           if (!named) {
             const exists = yield* sql`
               SELECT despatch_no AS "despatchNo" FROM despatch_notes
               WHERE despatch_no = ${despatchNo}
-            `.pipe(Effect.flatMap(decodeNos), Effect.orDie);
+            `.pipe(readNos);
             if (exists.length === 0) {
-              return yield* new NotFound({ entity: "Despatch", key: String(despatchNo) });
+              return yield* notFound("Despatch", despatchNo);
             }
-            return yield* new InvalidState({
-              entity: "Despatch",
-              key: String(despatchNo),
-              message: BLIND_NEEDS_ADDRESS,
-            });
+            return yield* invalidState("Despatch", despatchNo, BLIND_NEEDS_ADDRESS);
           }
         }
         const [head] = yield* sql`
           UPDATE despatch_notes SET blind = ${blind}
           WHERE despatch_no = ${despatchNo} AND status = 'confirmed'
           RETURNING despatch_no AS "despatchNo", status, despatch_date::text AS "despatchDate"
-        `.pipe(Effect.flatMap(decodeHeads), Effect.orDie);
+        `.pipe(readHeads);
         if (!head) {
           const exists = yield* sql`
             SELECT despatch_no AS "despatchNo" FROM despatch_notes
             WHERE despatch_no = ${despatchNo}
-          `.pipe(Effect.flatMap(decodeNos), Effect.orDie);
+          `.pipe(readNos);
           if (exists.length === 0) {
-            return yield* new NotFound({ entity: "Despatch", key: String(despatchNo) });
+            return yield* notFound("Despatch", despatchNo);
           }
-          return yield* new InvalidState({
-            entity: "Despatch",
-            key: String(despatchNo),
-            message: "The shipment is cancelled: it has no note to print",
-          });
+          return yield* invalidState(
+            "Despatch",
+            despatchNo,
+            "The shipment is cancelled: it has no note to print",
+          );
         }
         return yield* get(despatchNo).pipe(Effect.orDie);
       });
@@ -2404,7 +2311,7 @@ export class DespatchService extends Context.Service<
                  dl.pallet_count AS "palletCount"
           FROM despatch_lines dl JOIN sales_order_lines sol ON sol.id = dl.sales_order_line_id
           WHERE dl.despatch_no = ${input.despatchNo} ORDER BY dl.id
-        `.pipe(Effect.flatMap(decodeBillingLines), Effect.orDie);
+        `.pipe(readBillingLines);
         const due = yield* palletCharges({
           shipped: lines.map(({ despatchLineId, palletCount, ...line }) => ({
             despatchLineId,
@@ -2419,7 +2326,7 @@ export class DespatchService extends Context.Service<
           FROM invoice_lines il
           WHERE il.invoice_id = ${input.invoiceId} AND ${sql.literal(IS_PALLETS_LINE)}
           ORDER BY il.line_no
-        `.pipe(Effect.flatMap(decodeBilledPallets), Effect.orDie);
+        `.pipe(readBilledPallets);
         const left = [...billed];
         const take = (index: number) => (index < 0 ? undefined : left.splice(index, 1)[0]);
         // A price the office changed on the invoice stays, when the order has only one.
@@ -2445,7 +2352,7 @@ export class DespatchService extends Context.Service<
           const [last] = yield* sql`
             SELECT coalesce(max(line_no), 0)::int AS id FROM invoice_lines
             WHERE invoice_id = ${input.invoiceId}
-          `.pipe(Effect.flatMap(decodeIds), Effect.orDie);
+          `.pipe(readIds);
           const [po] = yield* sql<{ customerPo: string }>`
             SELECT coalesce(nullif(so.customer_po, ''),
                             (SELECT max(o.customer_po) FROM invoice_lines o
@@ -2490,11 +2397,11 @@ export class DespatchService extends Context.Service<
         });
       });
 
+      /** Fix a confirmed despatch's ship date, pallets, weights, volume or notes. */
       const correct = Effect.fn("DespatchService.correct")(
         function* (input: CorrectDespatchPayload) {
           const { despatchNo } = input;
-          const refuse = (message: string) =>
-            new InvalidState({ entity: "Despatch", key: String(despatchNo), message });
+          const refuse = (message: string) => invalidState("Despatch", despatchNo, message);
           yield* sql.withTransaction(
             Effect.gen(function* () {
               const [head] = yield* sql`
@@ -2507,9 +2414,9 @@ export class DespatchService extends Context.Service<
                                     AND i.status <> 'void'
                 WHERE d.despatch_no = ${despatchNo}
                 FOR UPDATE OF d
-              `.pipe(Effect.flatMap(decodeCorrectable), Effect.orDie);
+              `.pipe(readCorrectable);
               if (!head) {
-                return yield* new NotFound({ entity: "Despatch", key: String(despatchNo) });
+                return yield* notFound("Despatch", despatchNo);
               }
               if (head.status !== "confirmed") return yield* refuse("The shipment is cancelled");
               yield* refuseDespatchChanged(despatchNo, input);
@@ -2559,13 +2466,11 @@ export class DespatchService extends Context.Service<
                 FROM despatch_lines dl
                 JOIN sales_order_lines sol ON sol.id = dl.sales_order_line_id
                 WHERE dl.despatch_no = ${despatchNo} ORDER BY dl.id
-              `.pipe(Effect.flatMap(decodeBillingLines), Effect.orDie);
+              `.pipe(readBillingLines);
               const typed = new Map(lineCounts.map((l) => [l.despatchLineId, l.palletCount]));
               for (const line of input.linePallets ?? []) {
                 if (!typed.has(line.despatchLineId)) {
-                  return yield* new ValidationFailed({
-                    message: `Line ${line.despatchLineId} is not on BOL ${despatchNo}`,
-                  });
+                  return yield* invalid(`Line ${line.despatchLineId} is not on BOL ${despatchNo}`);
                 }
                 typed.set(line.despatchLineId, line.palletCount);
               }
@@ -2584,7 +2489,7 @@ export class DespatchService extends Context.Service<
               if (input.palletCount !== undefined || input.linePallets !== undefined) {
                 const wrongTotal = totalPalletsProblem(palletCount, [...typed.values()]);
                 if (wrongTotal !== null) {
-                  return yield* new ValidationFailed({ message: wrongTotal });
+                  return yield* invalid(wrongTotal);
                 }
               }
               for (const line of lineCounts) {
@@ -2676,20 +2581,17 @@ export class DespatchService extends Context.Service<
         Effect.catchTag("SqlError", Effect.die),
       );
 
+      /** Change a confirmed despatch's delivery terms and carrier. */
       const setDelivery = Effect.fn("DespatchService.setDelivery")(
         function* (input: SetDespatchDeliveryPayload) {
           const { despatchNo, ...fields } = input;
           const [head] = yield* sql`
           SELECT despatch_no AS "despatchNo", status, despatch_date::text AS "despatchDate"
           FROM despatch_notes WHERE despatch_no = ${despatchNo} FOR UPDATE
-        `.pipe(Effect.flatMap(decodeHeads), Effect.orDie);
-          if (!head) return yield* new NotFound({ entity: "Despatch", key: String(despatchNo) });
+        `.pipe(readHeads);
+          if (!head) return yield* notFound("Despatch", despatchNo);
           if (head.status !== "confirmed") {
-            return yield* new InvalidState({
-              entity: "Despatch",
-              key: String(despatchNo),
-              message: "The shipment is cancelled",
-            });
+            return yield* invalidState("Despatch", despatchNo, "The shipment is cancelled");
           }
           yield* refuseDespatchChanged(despatchNo, input);
           const freightReason = fields.freightReason?.trim() ?? "";
@@ -2704,9 +2606,9 @@ export class DespatchService extends Context.Service<
                 AND freight_terms <> ${fields.freightTerms}
             `.pipe(Effect.orDie);
             if (billed.length > 0) {
-              return yield* new ValidationFailed({
-                message: `${othersPayFreightText(fields.freightTerms)}: remove its freight first, or say why it is billed`,
-              });
+              return yield* invalid(
+                `${othersPayFreightText(fields.freightTerms)}: remove its freight first, or say why it is billed`,
+              );
             }
           }
           const columns = {
@@ -2763,6 +2665,10 @@ export class DespatchService extends Context.Service<
         Effect.catchTag("SqlError", Effect.die),
       );
 
+      /**
+       * Change or remove the freight line on a despatch's pending invoice; undefined works it
+       * out again from the freight settings.
+       */
       const setFreight = (
         despatchNo: number,
         line: FreightLineInput | null | undefined,
@@ -2783,7 +2689,7 @@ export class DespatchService extends Context.Service<
           Effect.withSpan("DespatchService.setFreight"),
         );
 
-      return DespatchService.of({
+      return {
         listDespatchable,
         linePallets,
         create,
@@ -2796,7 +2702,9 @@ export class DespatchService extends Context.Service<
         correct,
         setDelivery,
         setFreight,
-      });
+      };
     }),
-  );
+  },
+) {
+  static readonly layer = Layer.effect(DespatchService, DespatchService.make);
 }

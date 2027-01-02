@@ -1,27 +1,20 @@
 import { useAtomSet } from "@effect/atom-react";
 import { type IsoDate, type OrderPayment, roundMoney, type SalesOrder } from "@rl-one/domain";
 import * as Exit from "effect/Exit";
-import { BanknoteIcon, Loader2Icon } from "lucide-react";
+import { BanknoteIcon } from "lucide-react";
 import { useId, useState } from "react";
 import { toast } from "sonner";
 import { Panel } from "@/components/app/page";
 import { type Column, DataTable } from "@/components/data-table";
+import { DialogButtons, DialogHead } from "@/components/dialog-parts";
+import { FieldBox, InputField } from "@/components/field-box";
 import { moneyIn } from "@/components/money-in";
 import { PriceInput } from "@/components/price-input";
 import { ReasonDialog } from "@/components/reason-dialog";
 import { Refusal } from "@/components/refusal";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-} from "@/components/ui/dialog";
-import { Field, FieldDescription, FieldLabel } from "@/components/ui/field";
-import { Input } from "@/components/ui/input";
+import { Dialog, DialogContent } from "@/components/ui/dialog";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { useAccess } from "@/lib/access";
@@ -230,18 +223,14 @@ function RecordPaymentDialog({
         className="sm:max-w-md"
         dirty={amount.trim() !== start || reference.trim() !== "" || note.trim() !== ""}
       >
-        <DialogHeader>
-          <DialogTitle>Record a payment on order {order.orderNo}</DialogTitle>
-          <DialogDescription>
-            {short === null
-              ? "It is not posted to QuickBooks."
-              : `${formatMoneyIn(short, order)} is due before the order ships, tax included. The payment is not posted to QuickBooks.`}
-          </DialogDescription>
-        </DialogHeader>
+        <DialogHead title={<>Record a payment on order {order.orderNo}</>}>
+          {short === null
+            ? "It is not posted to QuickBooks."
+            : `${formatMoneyIn(short, order)} is due before the order ships, tax included. The payment is not posted to QuickBooks.`}
+        </DialogHead>
         <div className="grid gap-4">
           <div className="grid gap-4 sm:grid-cols-2">
-            <Field>
-              <FieldLabel htmlFor={`${id}-amount`}>Amount ({order.currencyCode})</FieldLabel>
+            <FieldBox id={`${id}-amount`} label={<>Amount ({order.currencyCode})</>}>
               <PriceInput
                 twin={cadTwin(order)}
                 decimals={2}
@@ -250,30 +239,29 @@ function RecordPaymentDialog({
                 value={amount}
                 onChange={(e) => setAmount(e.target.value)}
               />
-            </Field>
-            <Field>
-              <FieldLabel htmlFor={`${id}-on`}>Received on</FieldLabel>
-              <Input
-                id={`${id}-on`}
-                type="date"
-                max={todayIso()}
-                value={receivedOn}
-                onChange={(e) => setReceivedOn(e.target.value)}
-              />
-            </Field>
-          </div>
-          <Field>
-            <FieldLabel htmlFor={`${id}-reference`}>Reference (optional)</FieldLabel>
-            <Input
-              id={`${id}-reference`}
-              maxLength={100}
-              placeholder="Cheque, transfer or card reference"
-              value={reference}
-              onChange={(e) => setReference(e.target.value)}
+            </FieldBox>
+            <InputField
+              id={`${id}-on`}
+              label="Received on"
+              type="date"
+              max={todayIso()}
+              value={receivedOn}
+              onValue={setReceivedOn}
             />
-          </Field>
-          <Field>
-            <FieldLabel htmlFor={`${id}-note`}>Note</FieldLabel>
+          </div>
+          <InputField
+            id={`${id}-reference`}
+            label="Reference (optional)"
+            maxLength={100}
+            placeholder="Cheque, transfer or card reference"
+            value={reference}
+            onValue={setReference}
+          />
+          <FieldBox
+            id={`${id}-note`}
+            label="Note"
+            hint="Needed when the order ships before it is all paid: why."
+          >
             <Textarea
               id={`${id}-note`}
               rows={2}
@@ -281,10 +269,7 @@ function RecordPaymentDialog({
               value={note}
               onChange={(e) => setNote(e.target.value)}
             />
-            <FieldDescription>
-              Needed when the order ships before it is all paid: why.
-            </FieldDescription>
-          </Field>
+          </FieldBox>
           {partOnly && (
             <div className="bg-warning-soft text-warning-ink grid gap-2 rounded-lg px-3 py-2.5 text-sm">
               <p>
@@ -304,15 +289,13 @@ function RecordPaymentDialog({
           )}
         </div>
         <Refusal message={error} plain />
-        <DialogFooter>
-          <Button variant="outline" disabled={busy} onClick={onClose}>
-            Cancel
-          </Button>
-          <Button disabled={busy} onClick={run}>
-            {busy && <Loader2Icon className="animate-spin" />}
-            {letGo ? "Record and let it ship" : "Record payment"}
-          </Button>
-        </DialogFooter>
+        <DialogButtons
+          onCancel={onClose}
+          locked={busy}
+          save={letGo ? "Record and let it ship" : "Record payment"}
+          busy={busy}
+          onSave={run}
+        />
       </DialogContent>
     </Dialog>
   );

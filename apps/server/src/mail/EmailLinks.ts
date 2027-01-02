@@ -7,7 +7,8 @@ import * as Layer from "effect/Layer";
 import * as Schema from "effect/Schema";
 import * as SqlClient from "effect/sql/SqlClient";
 import { fileResponse } from "../attachments/routes.ts";
-import { FileStorage, type KeptBytes, type StoredFile } from "../files/FileStorage.ts";
+import { FileStorage, type KeptBytes } from "../files/FileStorage.ts";
+import { rowsOf } from "../shared/rows.ts";
 import { hashToken, isTokenShaped, newToken } from "../status-links/token.ts";
 
 /**
@@ -62,54 +63,39 @@ export const keepLinks = Effect.fn("EmailLinks.keep")(function* (
   }
 });
 
-const decodeRows = Schema.decodeUnknownEffect(
-  Schema.Array(
-    Schema.Struct({
-      fileName: Schema.String,
-      contentType: Schema.String,
-      storageKey: Schema.NullOr(Schema.String),
-      content: Schema.NullOr(Schema.Uint8Array),
-    }),
-  ),
-);
+const readRows = rowsOf({
+  fileName: Schema.String,
+  contentType: Schema.String,
+  storageKey: Schema.NullOr(Schema.String),
+  content: Schema.NullOr(Schema.Uint8Array),
+});
 
-export class EmailLinks extends Context.Service<
-  EmailLinks,
-  {
+export class EmailLinks extends Context.Service<EmailLinks>()("rl-one/mail/EmailLinks", {
+  make: Effect.gen(function* () {
+    const sql = yield* SqlClient.SqlClient;
     /** The file `token` opens; undefined for any that opens nothing, whatever the reason. */
-    readonly open: (
-      token: string,
-    ) => Effect.Effect<
-      | { readonly fileName: string; readonly contentType: string; readonly content: StoredFile }
-      | undefined
-    >;
-  }
->()("rl-one/mail/EmailLinks") {
-  static readonly layer = Layer.effect(
-    EmailLinks,
-    Effect.gen(function* () {
-      const sql = yield* SqlClient.SqlClient;
-      const open = Effect.fn("EmailLinks.open")(function* (token: string) {
-        if (!isTokenShaped(token)) return undefined;
-        const [row] = yield* sql`
+    const open = Effect.fn("EmailLinks.open")(function* (token: string) {
+      if (!isTokenShaped(token)) return undefined;
+      const [row] = yield* sql`
           SELECT file_name AS "fileName", content_type AS "contentType",
                  storage_key AS "storageKey", content
           FROM email_links WHERE token_hash = ${yield* hashToken(token)} AND expires_at > now()
-        `.pipe(Effect.flatMap(decodeRows), Effect.orDie);
-        if (row === undefined) return undefined;
-        const { fileName, contentType, storageKey, content: bytes } = row;
-        if (bytes !== null) {
-          const body = new Blob([new Uint8Array(bytes)]).stream();
-          return { fileName, contentType, content: { size: bytes.byteLength, body } };
-        }
-        const storage = yield* Effect.serviceOption(FileStorage);
-        if (storage._tag === "None" || storageKey === null) return undefined;
-        const content = yield* storage.value.get(storageKey);
-        return content && { fileName, contentType, content };
-      });
-      return EmailLinks.of({ open });
-    }),
-  );
+        `.pipe(readRows);
+      if (row === undefined) return undefined;
+      const { fileName, contentType, storageKey, content: bytes } = row;
+      if (bytes !== null) {
+        const body = new Blob([new Uint8Array(bytes)]).stream();
+        return { fileName, contentType, content: { size: bytes.byteLength, body } };
+      }
+      const storage = yield* Effect.serviceOption(FileStorage);
+      if (storage._tag === "None" || storageKey === null) return undefined;
+      const content = yield* storage.value.get(storageKey);
+      return content && { fileName, contentType, content };
+    });
+    return { open };
+  }),
+}) {
+  static readonly layer = Layer.effect(EmailLinks, EmailLinks.make);
 }
 
 /**

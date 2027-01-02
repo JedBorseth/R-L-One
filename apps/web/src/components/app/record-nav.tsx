@@ -112,7 +112,7 @@ function Step({
 }) {
   if (to === undefined) {
     return (
-      <Button type="button" variant="ghost" size="icon-sm" disabled aria-label={label}>
+      <Button variant="ghost" size="icon-sm" disabled aria-label={label}>
         {children}
       </Button>
     );

@@ -12,17 +12,11 @@ import * as AsyncResult from "effect/reactivity/AsyncResult";
 import { useId, useState } from "react";
 import { toast } from "sonner";
 import { Code } from "@/components/app/page";
+import { DialogButtons, DialogHead } from "@/components/dialog-parts";
 import { OtherLines, repricedText } from "@/components/orders/other-lines";
 import { useCancelPurchases } from "@/components/orders/purchase-lines";
 import { Button } from "@/components/ui/button";
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-} from "@/components/ui/dialog";
+import { Dialog, DialogContent } from "@/components/ui/dialog";
 import { Label } from "@/components/ui/label";
 import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group";
 import { describeCause } from "@/lib/errors";
@@ -196,25 +190,22 @@ function CancelLine({
 
   return (
     <>
-      <DialogHeader>
-        <DialogTitle>Cancel line {line.lineNo}?</DialogTitle>
-        <DialogDescription>
-          {formatInteger(line.quantity)} × <Code>{line.partNo}</Code>{" "}
-          {line.description && <>({line.description}) </>}
-          will no longer be made or shipped.
-          {line.worksOrderNo !== null &&
-            (started ? (
-              <>
-                {" "}
-                Job {line.worksOrderNo} has started, so it is completed as it stands: what was
-                booked and issued stays on it, and board not yet used is freed.
-              </>
-            ) : (
-              <> Job {line.worksOrderNo} is cancelled with it and its board freed.</>
-            ))}{" "}
-          This can't be undone.
-        </DialogDescription>
-      </DialogHeader>
+      <DialogHead title={<>Cancel line {line.lineNo}?</>}>
+        {formatInteger(line.quantity)} × <Code>{line.partNo}</Code>{" "}
+        {line.description && <>({line.description}) </>}
+        will no longer be made or shipped.
+        {line.worksOrderNo !== null &&
+          (started ? (
+            <>
+              {" "}
+              Job {line.worksOrderNo} has started, so it is completed as it stands: what was booked
+              and issued stays on it, and board not yet used is freed.
+            </>
+          ) : (
+            <> Job {line.worksOrderNo} is cancelled with it and its board freed.</>
+          ))}{" "}
+        This can't be undone.
+      </DialogHead>
       {madeQty > 0 && (
         <MadeStockChoice
           title={`The ${formatInteger(madeQty)} job ${line.worksOrderNo} made`}
@@ -236,10 +227,7 @@ function CancelLine({
         </p>
       )}
       {onOrder && <BoardStaysNote onOrder={onOrder} what="line" />}
-      <DialogFooter>
-        <Button variant="outline" onClick={onDone} disabled={pending}>
-          Keep line
-        </Button>
+      <DialogButtons onCancel={onDone} locked={pending} cancel="Keep line">
         {onOrder ? (
           <Button
             variant="destructive"
@@ -263,7 +251,7 @@ function CancelLine({
                 : "Cancel line"}
           </Button>
         )}
-      </DialogFooter>
+      </DialogButtons>
     </>
   );
 }

@@ -6,6 +6,8 @@ import { ScissorsIcon, XIcon } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
 import { Panel } from "@/components/app/page";
+import { DialogButtons, DialogHead, submits } from "@/components/dialog-parts";
+import { FieldBox, InputField } from "@/components/field-box";
 import { Refusal } from "@/components/refusal";
 import {
   type JobTrimBoard,
@@ -15,15 +17,8 @@ import {
 import { mutationErrorMessage } from "@/components/stock/rpc-errors";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-} from "@/components/ui/dialog";
-import { Field, FieldDescription, FieldLabel } from "@/components/ui/field";
+import { Dialog, DialogContent } from "@/components/ui/dialog";
+import { FieldDescription } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
 import { useAccess } from "@/lib/access";
 import { formatDate, formatNumber } from "@/lib/format";
@@ -238,23 +233,14 @@ function RackTrimBody({
   };
 
   return (
-    <form
-      onSubmit={(e) => {
-        e.preventDefault();
-        void save();
-      }}
-    >
-      <DialogHeader className="border-b px-6 pt-6 pb-4">
-        <DialogTitle>Used rack trim</DialogTitle>
-        <DialogDescription>
-          The job ran (all or partly) on trim from the rack. Rack trim is never counted: no stock
-          moves and nothing is costed. The PO keeps recall tracing whole, and the job no longer
-          shows as waiting for board.
-        </DialogDescription>
-      </DialogHeader>
+    <form onSubmit={submits(save)}>
+      <DialogHead framed title="Used rack trim">
+        The job ran (all or partly) on trim from the rack. Rack trim is never counted: no stock
+        moves and nothing is costed. The PO keeps recall tracing whole, and the job no longer shows
+        as waiting for board.
+      </DialogHead>
       <div className="grid gap-5 px-6 py-5">
-        <Field>
-          <FieldLabel htmlFor="rack-po">PO on the load tag</FieldLabel>
+        <FieldBox id="rack-po" label="PO on the load tag">
           <Input
             id="rack-po"
             placeholder={pos[0] ? `e.g. ${pos[0]}` : "e.g. 70012"}
@@ -273,21 +259,11 @@ function RackTrimBody({
           <FieldDescription>
             Mark each PO separately if the trim came from more than one.
           </FieldDescription>
-        </Field>
-        <Field>
-          <FieldLabel htmlFor="rack-note">Note (optional)</FieldLabel>
-          <Input id="rack-note" value={note} onChange={(e) => setNote(e.target.value)} />
-        </Field>
+        </FieldBox>
+        <InputField id="rack-note" label="Note (optional)" value={note} onValue={setNote} />
         <Refusal message={error} />
       </div>
-      <DialogFooter className="bg-muted/30 border-t px-6 py-4">
-        <Button type="button" variant="ghost" onClick={onDone}>
-          Cancel
-        </Button>
-        <Button type="submit" disabled={saving}>
-          Mark used rack trim
-        </Button>
-      </DialogFooter>
+      <DialogButtons framed onCancel={onDone} save="Mark used rack trim" disabled={saving} />
     </form>
   );
 }

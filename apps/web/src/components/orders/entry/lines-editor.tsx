@@ -175,7 +175,6 @@ export function LinesEditor({
             onCreated={(specNo) => waitFor({ specNo, versionNo: 1 })}
           />
           <Button
-            type="button"
             variant="outline"
             size="sm"
             onClick={() => {
@@ -239,7 +238,7 @@ export function LinesEditor({
             {count + entry.waiting.length === 0 && !pending && !blocked && (
               <p className="text-muted-foreground text-sm">Add a line first.</p>
             )}
-            <Button type="button" variant="ghost" onClick={onCancel} disabled={pending}>
+            <Button variant="ghost" onClick={onCancel} disabled={pending}>
               Cancel
             </Button>
             <Button
@@ -293,7 +292,7 @@ function NewItemButton({
   if (!useAccess().canCall("createSpec")) return null;
   return (
     <>
-      <Button type="button" variant="outline" size="sm" onClick={() => setOpen(true)}>
+      <Button variant="outline" size="sm" onClick={() => setOpen(true)}>
         <PackagePlusIcon />
         New item
       </Button>

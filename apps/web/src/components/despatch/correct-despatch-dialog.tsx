@@ -5,21 +5,14 @@ import * as Exit from "effect/Exit";
 import * as Schema from "effect/Schema";
 import { useState } from "react";
 import { toast } from "sonner";
+import { DialogButtons, DialogHead, submits } from "@/components/dialog-parts";
 import { ClosedDateNote } from "@/components/finance/closed-date";
 import { useAppForm } from "@/components/form";
 import { Refusal } from "@/components/refusal";
 import { useSharedEdit } from "@/components/shared-edit";
 import { mutationErrorMessage } from "@/components/stock/rpc-errors";
-import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-} from "@/components/ui/dialog";
+import { Dialog, DialogContent } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { afterPress } from "@/lib/after-press";
@@ -71,12 +64,9 @@ export function CorrectDespatchDialog({
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent className="sm:max-w-lg">
-        <DialogHeader>
-          <DialogTitle>Correct BOL {despatch.despatchNo}</DialogTitle>
-          <DialogDescription>
-            Fix what was typed wrong. To change what shipped or where it went, cancel the BOL.
-          </DialogDescription>
-        </DialogHeader>
+        <DialogHead title={<>Correct BOL {despatch.despatchNo}</>}>
+          Fix what was typed wrong. To change what shipped or where it went, cancel the BOL.
+        </DialogHead>
         {open && <CorrectFields despatch={despatch} onDone={() => onOpenChange(false)} />}
       </DialogContent>
     </Dialog>
@@ -172,14 +162,7 @@ function CorrectFields({
     },
   });
   return (
-    <form
-      noValidate
-      className="grid gap-5"
-      onSubmit={(e) => {
-        e.preventDefault();
-        void form.handleSubmit();
-      }}
-    >
+    <form noValidate className="grid gap-5" onSubmit={submits(() => form.handleSubmit())}>
       <div className="grid gap-5 sm:grid-cols-2">
         <form.AppField name="despatchDate">
           {(f) => (
@@ -293,14 +276,11 @@ function CorrectFields({
       )}
       {edit.notice}
       <Refusal message={error} plain />
-      <DialogFooter>
-        <Button type="button" variant="outline" onClick={onDone}>
-          Cancel
-        </Button>
+      <DialogButtons onCancel={onDone}>
         <form.AppForm>
           <form.SubmitButton>Save</form.SubmitButton>
         </form.AppForm>
-      </DialogFooter>
+      </DialogButtons>
     </form>
   );
 }

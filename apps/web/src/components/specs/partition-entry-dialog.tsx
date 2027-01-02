@@ -13,18 +13,11 @@ import * as AsyncResult from "effect/reactivity/AsyncResult";
 import { useId, useState } from "react";
 import { toast } from "sonner";
 import { useDirtyDialog } from "@/components/confirm";
+import { DialogButtons, DialogHead, submits } from "@/components/dialog-parts";
+import { Labelled } from "@/components/field-box";
 import { Refusal } from "@/components/refusal";
-import { Button } from "@/components/ui/button";
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-} from "@/components/ui/dialog";
+import { Dialog, DialogContent } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
 import { useAccess } from "@/lib/access";
 import { describeExit } from "@/lib/errors";
 import { formatInteger } from "@/lib/format";
@@ -54,13 +47,10 @@ export function PartitionEntryDialog({
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent className="max-h-[92dvh] overflow-y-auto sm:max-w-2xl">
-        <DialogHeader>
-          <DialogTitle>Partition pieces</DialogTitle>
-          <DialogDescription>
-            What the job sheet draws and the board is worked out from. All the pieces of a partition
-            are cut from one sheet here; quote the item again when each piece has its own.
-          </DialogDescription>
-        </DialogHeader>
+        <DialogHead title="Partition pieces">
+          What the job sheet draws and the board is worked out from. All the pieces of a partition
+          are cut from one sheet here; quote the item again when each piece has its own.
+        </DialogHead>
         {open && <PartitionEntryForm spec={spec} onDone={() => onOpenChange(false)} />}
       </DialogContent>
     </Dialog>
@@ -255,8 +245,7 @@ function PartitionEntryForm({
     onChange: (v: string) => void,
     placeholder?: string,
   ) => (
-    <div className="grid content-start gap-1.5">
-      <Label htmlFor={`${id}-${key}`}>{label}</Label>
+    <Labelled tight id={`${id}-${key}`} label={label} className="content-start">
       <Input
         id={`${id}-${key}`}
         inputMode="decimal"
@@ -266,7 +255,7 @@ function PartitionEntryForm({
         value={value}
         onChange={(e) => onChange(e.target.value)}
       />
-    </div>
+    </Labelled>
   );
   const pieceSize = (l: number | null) =>
     H !== null && l !== null ? `${inchText(H)} × ${inchText(l)}″` : "—";
@@ -276,10 +265,7 @@ function PartitionEntryForm({
       noValidate
       className="grid gap-5"
       onInput={() => setTouched(true)}
-      onSubmit={(e) => {
-        e.preventDefault();
-        void submit();
-      }}
+      onSubmit={submits(submit)}
     >
       <div className="grid grid-cols-2 gap-x-3 gap-y-4 sm:grid-cols-5">
         {field("along", "Cells along", along, setAlong)}
@@ -364,14 +350,13 @@ function PartitionEntryForm({
         />
       )}
       <Refusal message={error} plain />
-      <DialogFooter>
-        <Button type="button" variant="ghost" onClick={onDone} disabled={pending}>
-          Cancel
-        </Button>
-        <Button type="submit" disabled={pending}>
-          {pending ? "Saving…" : "Save pieces"}
-        </Button>
-      </DialogFooter>
+      <DialogButtons
+        quiet
+        onCancel={onDone}
+        locked={pending}
+        save={pending ? "Saving…" : "Save pieces"}
+        disabled={pending}
+      />
     </form>
   );
 }

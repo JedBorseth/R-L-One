@@ -179,17 +179,10 @@ const noteFor = (
   return lines.length === 0 ? "" : `From the Notion CRM:\n${lines.join("\n")}`;
 };
 
-export class NotionImport extends Context.Service<
-  NotionImport,
+export class NotionImport extends Context.Service<NotionImport>()(
+  "rl-one/notion-import/NotionImport",
   {
-    readonly run: (
-      options: NotionImportOptions,
-    ) => Effect.Effect<NotionImportReport, NotionImportError, FileSystem | Path>;
-  }
->()("rl-one/notion-import/NotionImport") {
-  static readonly layer = Layer.effect(
-    NotionImport,
-    Effect.gen(function* () {
+    make: Effect.gen(function* () {
       const sql = yield* SqlClient.SqlClient;
 
       /** The export: every company and the page it has, if the export read it. */
@@ -674,7 +667,9 @@ export class NotionImport extends Context.Service<
         };
       });
 
-      return NotionImport.of({ run });
+      return { run };
     }),
-  );
+  },
+) {
+  static readonly layer = Layer.effect(NotionImport, NotionImport.make);
 }

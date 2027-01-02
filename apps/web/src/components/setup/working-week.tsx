@@ -6,22 +6,16 @@ import * as Schema from "effect/Schema";
 import { useState } from "react";
 import { toast } from "sonner";
 import { type Column, DataTable } from "@/components/data-table";
+import { DialogButtons, DialogHead, submits } from "@/components/dialog-parts";
+import { Labelled } from "@/components/field-box";
 import { useAppForm } from "@/components/form";
 import { Section } from "@/components/page";
 import { QueryView } from "@/components/query-view";
 import { Refusal } from "@/components/refusal";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-} from "@/components/ui/dialog";
+import { Dialog, DialogContent } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
 import { useAccess } from "@/lib/access";
 import { describeExit } from "@/lib/errors";
 import { qty } from "@/lib/format";
@@ -284,23 +278,19 @@ function WeekDayFormBody({
     },
   });
   return (
-    <form
-      noValidate
-      onSubmit={(e) => {
-        e.preventDefault();
-        void form.handleSubmit();
-      }}
-    >
-      <DialogHeader className="border-b px-6 pt-6 pb-4">
-        <DialogTitle>
-          {weekdayName(weekday)}s{machineCode ? ` on ${machineCode}` : ""}
-        </DialogTitle>
-        <DialogDescription>
-          {machineCode
-            ? `${machineCode}'s own hours every ${weekdayName(weekday)}, instead of the company's.`
-            : `The company's hours every ${weekdayName(weekday)}. Machines with their own hours keep them.`}
-        </DialogDescription>
-      </DialogHeader>
+    <form noValidate onSubmit={submits(() => form.handleSubmit())}>
+      <DialogHead
+        framed
+        title={
+          <>
+            {weekdayName(weekday)}s{machineCode ? ` on ${machineCode}` : ""}
+          </>
+        }
+      >
+        {machineCode
+          ? `${machineCode}'s own hours every ${weekdayName(weekday)}, instead of the company's.`
+          : `The company's hours every ${weekdayName(weekday)}. Machines with their own hours keep them.`}
+      </DialogHead>
       <div className="grid gap-5 px-6 py-5">
         <form.AppField name="hours">
           {(f) => (
@@ -323,14 +313,11 @@ function WeekDayFormBody({
         </form.AppField>
         <Refusal message={serverError} />
       </div>
-      <DialogFooter className="bg-muted/30 border-t px-6 py-4">
-        <Button type="button" variant="ghost" onClick={onDone}>
-          Cancel
-        </Button>
+      <DialogButtons framed onCancel={onDone}>
         <form.AppForm>
           <form.SubmitButton>Save {weekdayName(weekday)}</form.SubmitButton>
         </form.AppForm>
-      </DialogFooter>
+      </DialogButtons>
     </form>
   );
 }
@@ -376,8 +363,7 @@ function BufferForm({ current, canSave }: { readonly current: number; readonly c
         else toast.error(describeExit(exit) ?? "Couldn't save the buffer.");
       }}
     >
-      <div className="grid gap-1.5">
-        <Label htmlFor="planning-buffer">Buffer (working days before due)</Label>
+      <Labelled tight id="planning-buffer" label="Buffer (working days before due)">
         <Input
           id="planning-buffer"
           type="number"
@@ -390,7 +376,7 @@ function BufferForm({ current, canSave }: { readonly current: number; readonly c
           aria-invalid={!valid}
           onChange={(e) => setValue(e.target.value)}
         />
-      </div>
+      </Labelled>
       {canSave && (
         <Button type="submit" variant="outline" disabled={!valid || pending || parsed === current}>
           Save buffer
@@ -451,8 +437,7 @@ function BoardLeadForm({
         else toast.error(describeExit(exit) ?? "Couldn't save the board lead days.");
       }}
     >
-      <div className="grid gap-1.5">
-        <Label htmlFor="board-lead-days">Board lead (working days before customer due)</Label>
+      <Labelled tight id="board-lead-days" label="Board lead (working days before customer due)">
         <Input
           id="board-lead-days"
           type="number"
@@ -465,7 +450,7 @@ function BoardLeadForm({
           aria-invalid={!valid}
           onChange={(e) => setValue(e.target.value)}
         />
-      </div>
+      </Labelled>
       {canSave && (
         <Button type="submit" variant="outline" disabled={!valid || pending || parsed === current}>
           Save board lead

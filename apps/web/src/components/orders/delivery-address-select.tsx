@@ -2,13 +2,7 @@ import { useAtomValue } from "@effect/atom-react";
 import type { CustomerCode, DeliveryAddress, LineShipTo } from "@rl-one/domain";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
 import * as Atom from "effect/reactivity/Atom";
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@/components/ui/select";
+import { Choice } from "@/components/choice";
 import { useAccess } from "@/lib/access";
 import { customerAtom, deliveryAddressesAtom } from "@/rpc/customers";
 
@@ -104,25 +98,18 @@ function AddressSelect({
   const accountWhere = AsyncResult.isSuccess(customer) ? streetAndTown(customer.value) : "";
   const offered = (addresses ?? []).filter((a) => a.active || a.id === value);
   return (
-    <Select
+    <Choice
       value={value === undefined ? SAME : value === null ? ACCOUNT : String(value)}
-      onValueChange={(v) => onChange(v === SAME ? undefined : v === ACCOUNT ? null : Number(v))}
+      onChange={(v) => onChange(v === SAME ? undefined : v === ACCOUNT ? null : Number(v))}
+      options={[
+        sameAsOrder && [SAME, "Same as the order"],
+        [ACCOUNT, <>Account address{accountWhere ? `: ${accountWhere}` : ""}</>],
+        ...offered.map((a) => [String(a.id), addressOption(a)] as const),
+      ]}
+      placeholder="Loading…"
       disabled={addresses === undefined}
-    >
-      <SelectTrigger id={id} className="w-full min-w-0 [&>span]:truncate">
-        <SelectValue placeholder="Loading…" />
-      </SelectTrigger>
-      <SelectContent>
-        {sameAsOrder && <SelectItem value={SAME}>Same as the order</SelectItem>}
-        <SelectItem value={ACCOUNT}>
-          Account address{accountWhere ? `: ${accountWhere}` : ""}
-        </SelectItem>
-        {offered.map((a) => (
-          <SelectItem key={a.id} value={String(a.id)}>
-            {addressOption(a)}
-          </SelectItem>
-        ))}
-      </SelectContent>
-    </Select>
+      id={id}
+      className="w-full min-w-0 [&>span]:truncate"
+    />
   );
 }

@@ -127,7 +127,7 @@ export function EmptyPalletFields({
   if (!open)
     return (
       <div>
-        <Button type="button" variant="outline" onClick={() => setOpen(true)}>
+        <Button variant="outline" onClick={() => setOpen(true)}>
           Count empty pallets collected
         </Button>
       </div>

@@ -3,8 +3,9 @@ import { roundUnitPrice } from "@rl-one/domain/quoting";
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 import type * as SqlClient from "effect/sql/SqlClient";
+import { rowsAs } from "../shared/rows.ts";
 
-const decodeIncreases = Schema.decodeUnknownEffect(Schema.Array(IncreaseSince));
+const readIncreases = rowsAs(IncreaseSince);
 
 /**
  * The customer's price increases that took effect after `after` and on or before `upTo`
@@ -27,7 +28,7 @@ export const customerIncreasesSince = Effect.fn("customerIncreasesSince")(functi
       AND pi.effective_date > ${after}::date
       AND pi.effective_date <= ${upTo ?? businessDate()}::date
     ORDER BY pi.effective_date, pi.id
-  `.pipe(Effect.flatMap(decodeIncreases), Effect.orDie);
+  `.pipe(readIncreases);
   if (rows.length === 0) return null;
   const factor = rows.reduce((f, r) => f * (1 + r.pct / 100), 1);
   if (Math.abs(factor - 1) < 1e-9) return null;
@@ -46,7 +47,7 @@ const LastLineRow = Schema.Struct({
   currencyCode: Schema.String,
   exchangeRate: Schema.NullOr(Schema.Number),
 });
-const decodeLastLines = Schema.decodeUnknownEffect(Schema.Array(LastLineRow));
+const readLastLines = rowsAs(LastLineRow);
 
 /**
  * The spec's customer's last order of it, any version, dated on or before `asOf` (default
@@ -78,7 +79,7 @@ export const lastOrderOf = Effect.fn("lastOrderOf")(function* (
       AND l.status <> 'cancelled' AND so.order_date <= ${upTo}::date
     ORDER BY so.order_date DESC, l.order_no DESC, l.line_no DESC
     LIMIT 1
-  `.pipe(Effect.flatMap(decodeLastLines), Effect.orDie);
+  `.pipe(readLastLines);
   if (!line) return null;
   const since = yield* customerIncreasesSince(sql, line.customerCode, line.orderDate, upTo);
   return new LastOrder({

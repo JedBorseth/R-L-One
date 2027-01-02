@@ -11,6 +11,7 @@ import {
 } from "../notifications/NotificationRepo.ts";
 import { canOpen, type StaffRow, staffWhere } from "../notifications/recipients.ts";
 import { findRecords, RECORD_PAGES, type RecordRef } from "../shared/recordNames.ts";
+import { rowsOf } from "../shared/rows.ts";
 import { changedJobNotices, newJobNotices } from "./newJobs.ts";
 import { WatchRepo } from "./WatchRepo.ts";
 
@@ -144,15 +145,11 @@ interface Change {
   readonly about?: string;
 }
 
-const decodeNoted = Schema.decodeUnknownEffect(
-  Schema.Array(
-    Schema.Struct({
-      noted: Schema.NullOr(Schema.String),
-      jobs: Schema.NullOr(Schema.String),
-      changedJobs: Schema.NullOr(Schema.String),
-    }),
-  ),
-);
+const readNoted = rowsOf({
+  noted: Schema.NullOr(Schema.String),
+  jobs: Schema.NullOr(Schema.String),
+  changedJobs: Schema.NullOr(Schema.String),
+});
 /** The record, what changed, and for an order in the plant, the job or BOL it is about. */
 const decodeChange = Schema.decodeUnknownEffect(
   Schema.fromJsonString(
@@ -229,21 +226,10 @@ const describeChanges = (
  * database notes the changes as they are written; `Authentication.ts` calls `send` at the end
  * of every call that writes, inside its transaction, so one call is one notification each.
  */
-export class ChangeNotices extends Context.Service<
-  ChangeNotices,
+export class ChangeNotices extends Context.Service<ChangeNotices>()(
+  "rl-one/watching/ChangeNotices",
   {
-    /**
-     * Tells the watchers, other than `user`, of what this transaction changed, and Production
-     * staff of the jobs it raised (`JobFactory.create` notes them) or the office changed
-     * (`noteJobChange`). Never fails: a
-     * problem is logged, and the change is saved without telling anyone.
-     */
-    readonly send: (user: StaffUser) => Effect.Effect<void>;
-  }
->()("rl-one/watching/ChangeNotices") {
-  static readonly layer = Layer.effect(
-    ChangeNotices,
-    Effect.gen(function* () {
+    make: Effect.gen(function* () {
       const sql = yield* SqlClient.SqlClient;
       const notifications = yield* NotificationRepo;
       const watches = yield* WatchRepo;
@@ -359,12 +345,18 @@ export class ChangeNotices extends Context.Service<
         yield* notifications.notify(out);
       });
 
+      /**
+       * Tells the watchers, other than `user`, of what this transaction changed, and Production
+       * staff of the jobs it raised (`JobFactory.create` notes them) or the office changed
+       * (`noteJobChange`). Never fails: a
+       * problem is logged, and the change is saved without telling anyone.
+       */
       const send = Effect.fn("ChangeNotices.send")(function* (user: StaffUser) {
         const [row] = yield* sql`
           SELECT current_setting('rlone.record_changes', true) AS noted,
                  current_setting('rlone.new_jobs', true) AS jobs,
                  current_setting('rlone.changed_jobs', true) AS "changedJobs"
-        `.pipe(Effect.flatMap(decodeNoted), Effect.orDie);
+        `.pipe(readNoted);
         // Each in a savepoint, so a problem here leaves the save itself standing. Changed jobs
         // go first: they say more than a watcher's "Cancelled", which `tell` then leaves out.
         if (row?.changedJobs) {
@@ -393,5 +385,9 @@ export class ChangeNotices extends Context.Service<
 
       return { send };
     }),
-  ).pipe(Layer.provide([NotificationRepo.layer, WatchRepo.layer]));
+  },
+) {
+  static readonly layer = Layer.effect(ChangeNotices, ChangeNotices.make).pipe(
+    Layer.provide([NotificationRepo.layer, WatchRepo.layer]),
+  );
 }

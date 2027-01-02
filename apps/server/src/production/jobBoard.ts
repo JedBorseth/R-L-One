@@ -8,6 +8,7 @@ import {
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 import type * as SqlClient from "effect/sql/SqlClient";
+import { rowsAs, rowsOf } from "../shared/rows.ts";
 import type { StockLedger } from "../shared/StockLedger.ts";
 import { BOARD_KINDS } from "./rows.ts";
 
@@ -19,8 +20,8 @@ const BoardLine = Schema.Struct({
   receivedQty: Schema.Number,
   printedOn: Schema.NullOr(Schema.String),
 });
-const decodeBoardLines = Schema.decodeUnknownEffect(Schema.Array(BoardLine));
-const decodeIds = Schema.decodeUnknownEffect(Schema.Array(Schema.Struct({ id: Schema.Int })));
+const readBoardLines = rowsAs(BoardLine);
+const readIds = rowsOf({ id: Schema.Int });
 
 /**
  * Board and roll pallets held for job `woNo` (bought or received for it, or returned to its
@@ -38,7 +39,7 @@ export const freeHeldBoard = Effect.fn("freeHeldBoard")(function* (
     WHERE pl.works_order_no = ${woNo} AND pl.quantity > 0 AND bp.kind IN ${sql.literal(BOARD_KINDS)}
     ORDER BY pl.id
     FOR UPDATE OF pl
-  `.pipe(Effect.flatMap(decodeIds), Effect.orDie);
+  `.pipe(readIds);
   for (const pallet of pallets) {
     yield* ledger.allocate(pallet.id, null, reference).pipe(Effect.orDie);
   }
@@ -76,7 +77,7 @@ export const settleJobBoard = Effect.fn("settleJobBoard")(function* (
       AND l.status IN ('open', 'part_received')
     ORDER BY l.po_no, l.line_no
     FOR UPDATE OF l
-  `.pipe(Effect.flatMap(decodeBoardLines), Effect.orDie);
+  `.pipe(readBoardLines);
   const cancel =
     boardPo === "cancel" ? open.filter((l) => l.receivedQty === 0 && l.printedOn === null) : [];
   if (open.length > 0) {

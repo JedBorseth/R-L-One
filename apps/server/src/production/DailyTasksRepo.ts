@@ -1,8 +1,6 @@
 import {
-  type CurrentUser,
   DailyTasks,
   dateText,
-  InvalidState,
   type IsoDate,
   type SaveDailyTasksInput,
   UPCOMING_JOBS_LIMIT,
@@ -14,11 +12,13 @@ import * as Layer from "effect/Layer";
 import * as Schema from "effect/Schema";
 import * as SqlClient from "effect/sql/SqlClient";
 import { actorId } from "../shared/Actor.ts";
+import { invalidState } from "../shared/refusals.ts";
+import { rowsAs } from "../shared/rows.ts";
 import { ROUTE_TEXT } from "./jobBoardSql.ts";
 import { NEXT_PLACE } from "./stepSql.ts";
 
 const decodeDailyTasks = Schema.decodeUnknownEffect(DailyTasks);
-const decodeUpcoming = Schema.decodeUnknownEffect(Schema.Array(UpcomingJob));
+const readUpcoming = rowsAs(UpcomingJob);
 
 /** How far back a new day's sheet looks for the one to start from. */
 const LOOK_BACK_DAYS = 14;
@@ -27,28 +27,13 @@ const LOOK_BACK_DAYS = 14;
  * The daily tasks sheet, one per day, kept as the planner last left it. It is the planner's
  * own paper: nothing on it changes the plan or the crew.
  */
-export class DailyTasksRepo extends Context.Service<
-  DailyTasksRepo,
+export class DailyTasksRepo extends Context.Service<DailyTasksRepo>()(
+  "rl-one/production/DailyTasksRepo",
   {
-    /** The day's sheet if one was kept, and the latest kept in the two weeks before it. */
-    readonly get: (day: IsoDate) => Effect.Effect<DailyTasks>;
-    /** Keeps the day's sheet; refused when it was changed since `was`. Gives the new `updatedAt`. */
-    readonly save: (
-      input: SaveDailyTasksInput,
-    ) => Effect.Effect<{ readonly updatedAt: Date }, InvalidState, CurrentUser>;
-    readonly clear: (day: IsoDate) => Effect.Effect<void>;
-    /** Outstanding jobs due from `from` (any time before, without it) to `through`. */
-    readonly upcoming: (input: {
-      readonly from?: IsoDate;
-      readonly through: IsoDate;
-    }) => Effect.Effect<ReadonlyArray<UpcomingJob>>;
-  }
->()("rl-one/production/DailyTasksRepo") {
-  static readonly layer = Layer.effect(
-    DailyTasksRepo,
-    Effect.gen(function* () {
+    make: Effect.gen(function* () {
       const sql = yield* SqlClient.SqlClient;
 
+      /** The day's sheet if one was kept, and the latest kept in the two weeks before it. */
       const get = Effect.fn("DailyTasksRepo.get")(function* (day: IsoDate) {
         const [kept] = yield* sql<{
           sheet: unknown;
@@ -76,6 +61,7 @@ export class DailyTasksRepo extends Context.Service<
         }).pipe(Effect.orDie);
       });
 
+      /** Keeps the day's sheet; refused when it was changed since `was`. Gives the new `updatedAt`. */
       const save = Effect.fn("DailyTasksRepo.save")(function* (input: SaveDailyTasksInput) {
         const by = yield* actorId;
         return yield* Effect.gen(function* () {
@@ -90,13 +76,13 @@ export class DailyTasksRepo extends Context.Service<
               WHERE s.day = ${input.day}::date
             `;
             if ((now?.updatedAt.getTime() ?? null) !== (input.was?.getTime() ?? null)) {
-              return yield* new InvalidState({
-                entity: "DailyTasks",
-                key: input.day,
-                message: now
+              return yield* invalidState(
+                "DailyTasks",
+                input.day,
+                now
                   ? `${now.updatedBy ?? "Somebody else"} changed the sheet for ${dateText(input.day)} meanwhile`
                   : `Somebody else started the sheet for ${dateText(input.day)} again meanwhile`,
-              });
+              );
             }
           }
           const [saved] = yield* sql<{ updatedAt: Date }>`
@@ -115,6 +101,7 @@ export class DailyTasksRepo extends Context.Service<
         yield* sql`DELETE FROM daily_task_sheets WHERE day = ${day}::date`.pipe(Effect.orDie);
       });
 
+      /** Outstanding jobs due from `from` (any time before, without it) to `through`. */
       const upcoming = Effect.fn("DailyTasksRepo.upcoming")(function* ({
         from,
         through,
@@ -134,10 +121,12 @@ export class DailyTasksRepo extends Context.Service<
             AND ${from === undefined ? sql`true` : sql`w.due_on >= ${from}::date`}
           ORDER BY w.due_on, w.wo_no
           LIMIT ${UPCOMING_JOBS_LIMIT}
-        `.pipe(Effect.flatMap(decodeUpcoming), Effect.orDie);
+        `.pipe(readUpcoming);
       });
 
-      return DailyTasksRepo.of({ get, save, clear, upcoming });
+      return { get, save, clear, upcoming };
     }),
-  );
+  },
+) {
+  static readonly layer = Layer.effect(DailyTasksRepo, DailyTasksRepo.make);
 }

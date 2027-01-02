@@ -8,19 +8,13 @@ import { MinusIcon, PlusIcon } from "lucide-react";
 import { useEffect, useState } from "react";
 import { toast } from "sonner";
 import { useDefaultLocation } from "@/components/app/use-my-defaults";
+import { DialogButtons, DialogHead, submits } from "@/components/dialog-parts";
+import { FieldBox } from "@/components/field-box";
 import { ClosedDateNote } from "@/components/finance/closed-date";
 import { useAppForm } from "@/components/form";
 import { Refusal } from "@/components/refusal";
 import { useSure } from "@/components/sure";
-import { Button } from "@/components/ui/button";
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-} from "@/components/ui/dialog";
+import { Dialog, DialogContent } from "@/components/ui/dialog";
 import { Field, FieldLabel } from "@/components/ui/field";
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
 import { useAccess } from "@/lib/access";
@@ -218,25 +212,15 @@ function AdjustStockFormBody({
 
   return (
     // Never wider than the dialog, however long the part's description: it is cut, whole on hover.
-    <form
-      className="min-w-0"
-      onSubmit={(e) => {
-        e.preventDefault();
-        void form.handleSubmit();
-      }}
-    >
-      <DialogHeader className="border-b px-6 pt-6 pb-4">
-        <DialogTitle>Adjust stock</DialogTitle>
-        <DialogDescription>
-          Corrects the stock on a pallet. The change and its reason go into the stock audit.
-        </DialogDescription>
-      </DialogHeader>
+    <form className="min-w-0" onSubmit={submits(() => form.handleSubmit())}>
+      <DialogHead framed title="Adjust stock">
+        Corrects the stock on a pallet. The change and its reason go into the stock audit.
+      </DialogHead>
 
       <div className="grid grid-cols-1 gap-5 px-6 py-5">
         <form.Field name="partId">
           {(field) => (
-            <Field>
-              <FieldLabel htmlFor="adjust-part">Part</FieldLabel>
+            <FieldBox id="adjust-part" label="Part">
               <PartPicker
                 id="adjust-part"
                 parts={rows}
@@ -247,7 +231,7 @@ function AdjustStockFormBody({
                   form.setFieldValue("direction", "add");
                 }}
               />
-            </Field>
+            </FieldBox>
           )}
         </form.Field>
 
@@ -389,14 +373,11 @@ function AdjustStockFormBody({
         {sure.notice}
       </div>
 
-      <DialogFooter className="bg-muted/30 border-t px-6 py-4">
-        <Button type="button" variant="ghost" onClick={onDone}>
-          Cancel
-        </Button>
+      <DialogButtons framed onCancel={onDone}>
         <form.AppForm>
           <form.SubmitButton>Save adjustment</form.SubmitButton>
         </form.AppForm>
-      </DialogFooter>
+      </DialogButtons>
     </form>
   );
 }

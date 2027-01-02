@@ -8,6 +8,7 @@ import * as Arr from "effect/Array";
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 import type { SqlError } from "effect/sql/SqlError";
+import { rowsOf } from "../shared/rows.ts";
 import {
   accountCode,
   countryCode,
@@ -84,17 +85,11 @@ export const REFERENCE_NOT_IMPORTED = [
   "pallet-transport-costs",
 ];
 
-const decodeCodes = Schema.decodeUnknownEffect(
-  Schema.Array(Schema.Struct({ kind: Schema.String, code: Schema.String })),
-);
-const decodeOldUnits = Schema.decodeUnknownEffect(
-  Schema.Array(
-    Schema.Struct({
-      code: Schema.String,
-      attributes: Schema.Record(Schema.String, Schema.Unknown),
-    }),
-  ),
-);
+const readCodes = rowsOf({ kind: Schema.String, code: Schema.String });
+const readOldUnits = rowsOf({
+  code: Schema.String,
+  attributes: Schema.Record(Schema.String, Schema.Unknown),
+});
 const decodeTextKeys = Schema.decodeUnknownEffect(
   Schema.Array(Schema.Struct({ key: Schema.String })),
 );
@@ -166,8 +161,7 @@ export const ensureCode = (
  */
 export const oldPieceUnit = (run: Run, code: string): Effect.Effect<string, SqlError> =>
   run.sql`SELECT code, attributes FROM reference_codes WHERE kind = 'unit' AND code = ${code}`.pipe(
-    Effect.flatMap(decodeOldUnits),
-    Effect.orDie,
+    readOldUnits,
     Effect.map(([unit]) =>
       !unit || isPieceUnit(priceUnitOf(unit))
         ? code
@@ -185,10 +179,7 @@ export const mergePalletSizes = (run: Run): Effect.Effect<void, SqlError> =>
 
 export const loadReferenceCodes = (run: Run) =>
   Effect.gen(function* () {
-    const rows = yield* run.sql`SELECT kind, code FROM reference_codes`.pipe(
-      Effect.flatMap(decodeCodes),
-      Effect.orDie,
-    );
+    const rows = yield* run.sql`SELECT kind, code FROM reference_codes`.pipe(readCodes);
     for (const r of rows) run.ids.referenceCodes.add(`${r.kind}|${r.code}`);
   });
 
@@ -332,42 +323,25 @@ export const outsideProcessOf = (run: Run, machine: string) =>
 export const loadMasterIds = (run: Run) =>
   Effect.gen(function* () {
     const sql = run.sql;
-    const codes = Schema.decodeUnknownEffect(Schema.Array(Schema.Struct({ key: Schema.String })));
-    for (const r of yield* sql`SELECT code AS key FROM flutes`.pipe(
-      Effect.flatMap(codes),
-      Effect.orDie,
-    ))
+    const codesRows = rowsOf({ key: Schema.String });
+    for (const r of yield* sql`SELECT code AS key FROM flutes`.pipe(codesRows))
       run.ids.flutes.add(r.key);
-    for (const r of yield* sql`SELECT code AS key FROM machines`.pipe(
-      Effect.flatMap(codes),
-      Effect.orDie,
-    ))
+    for (const r of yield* sql`SELECT code AS key FROM machines`.pipe(codesRows))
       run.ids.machines.add(r.key);
-    for (const r of yield* sql`SELECT code AS key FROM suppliers`.pipe(
-      Effect.flatMap(codes),
-      Effect.orDie,
-    ))
+    for (const r of yield* sql`SELECT code AS key FROM suppliers`.pipe(codesRows))
       run.ids.suppliers.add(r.key);
-    for (const r of yield* sql`SELECT code AS key FROM customers`.pipe(
-      Effect.flatMap(codes),
-      Effect.orDie,
-    ))
+    for (const r of yield* sql`SELECT code AS key FROM customers`.pipe(codesRows))
       run.ids.customers.add(r.key);
-    const keyed = Schema.decodeUnknownEffect(
-      Schema.Array(Schema.Struct({ key: Schema.String, id: Schema.Int })),
-    );
+    const keyedRows = rowsOf({ key: Schema.String, id: Schema.Int });
     for (const r of yield* sql`
       SELECT style_no || '|' || flute_code AS key, id FROM styles
-    `.pipe(Effect.flatMap(keyed), Effect.orDie))
+    `.pipe(keyedRows))
       run.ids.styles.set(r.key, r.id);
-    for (const r of yield* sql`SELECT grade AS key, id FROM materials`.pipe(
-      Effect.flatMap(keyed),
-      Effect.orDie,
-    ))
+    for (const r of yield* sql`SELECT grade AS key, id FROM materials`.pipe(keyedRows))
       run.ids.materials.set(r.key, r.id);
     for (const r of yield* sql`
       SELECT material_id::text || '|' || supplier_code AS key, id FROM supplier_materials
-    `.pipe(Effect.flatMap(keyed), Effect.orDie))
+    `.pipe(keyedRows))
       run.ids.supplierMaterials.set(r.key, r.id);
   });
 

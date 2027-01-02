@@ -28,19 +28,13 @@ import {
 import { useState } from "react";
 import { toast } from "sonner";
 import { Code, Panel } from "@/components/app/page";
+import { DialogButtons, DialogHead, submits } from "@/components/dialog-parts";
+import { Labelled } from "@/components/field-box";
 import { CustomerPicker } from "@/components/quotes/quote-header";
 import { Refusal } from "@/components/refusal";
 import { Button } from "@/components/ui/button";
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-} from "@/components/ui/dialog";
+import { Dialog, DialogContent } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
 import {
   Table,
   TableBody,
@@ -205,23 +199,12 @@ function CopyForm({ spec, onDone }: { readonly spec: SpecDetail; readonly onDone
   };
 
   return (
-    <form
-      noValidate
-      className="grid gap-5"
-      onSubmit={(e) => {
-        e.preventDefault();
-        void submit();
-      }}
-    >
-      <DialogHeader>
-        <DialogTitle>Copy item {itemNumber(spec.specNo, spec.versionNo)}</DialogTitle>
-        <DialogDescription>
-          The copy gets a new item number and starts pending, with this version's design, route,
-          price breaks and charges. Customer prices, stock and orders stay with this item.
-        </DialogDescription>
-      </DialogHeader>
-      <div className="grid gap-2">
-        <Label htmlFor="copy-spec-customer">Customer</Label>
+    <form noValidate className="grid gap-5" onSubmit={submits(submit)}>
+      <DialogHead title={<>Copy item {itemNumber(spec.specNo, spec.versionNo)}</>}>
+        The copy gets a new item number and starts pending, with this version's design, route, price
+        breaks and charges. Customer prices, stock and orders stay with this item.
+      </DialogHead>
+      <Labelled id="copy-spec-customer" label="Customer">
         <CustomerPicker
           id="copy-spec-customer"
           value={customerCode}
@@ -237,16 +220,14 @@ function CopyForm({ spec, onDone }: { readonly spec: SpecDetail; readonly onDone
             ? "For another customer, what is this customer's is left blank: references, delivery address, contact, print plate, special requirements, notes, and fixed prices and pallet quantity. Check the description and job notes for anything else of theirs."
             : "Same customer: a variant of this design under a new number."}
         </p>
-      </div>
+      </Labelled>
       <Refusal message={error} />
-      <DialogFooter>
-        <Button type="button" variant="outline" onClick={onDone} disabled={pending}>
-          Cancel
-        </Button>
-        <Button type="submit" disabled={pending}>
-          {pending ? "Copying…" : "Copy item"}
-        </Button>
-      </DialogFooter>
+      <DialogButtons
+        onCancel={onDone}
+        locked={pending}
+        save={pending ? "Copying…" : "Copy item"}
+        disabled={pending}
+      />
     </form>
   );
 }
@@ -283,24 +264,13 @@ function MoveForm({ spec, onDone }: { readonly spec: SpecDetail; readonly onDone
   };
 
   return (
-    <form
-      noValidate
-      className="grid gap-5"
-      onSubmit={(e) => {
-        e.preventDefault();
-        void submit();
-      }}
-    >
-      <DialogHeader>
-        <DialogTitle>Move item {spec.specNo} to another customer</DialogTitle>
-        <DialogDescription>
-          Every version moves, keeping its number. Past orders stay with {spec.customerName};{" "}
-          {spec.customerName}'s prices for it stop being used, and the delivery address and contact
-          are cleared. An item with open orders, open jobs or stock can't be moved.
-        </DialogDescription>
-      </DialogHeader>
-      <div className="grid gap-2">
-        <Label htmlFor="move-spec-customer">New customer</Label>
+    <form noValidate className="grid gap-5" onSubmit={submits(submit)}>
+      <DialogHead title={<>Move item {spec.specNo} to another customer</>}>
+        Every version moves, keeping its number. Past orders stay with {spec.customerName};{" "}
+        {spec.customerName}'s prices for it stop being used, and the delivery address and contact
+        are cleared. An item with open orders, open jobs or stock can't be moved.
+      </DialogHead>
+      <Labelled id="move-spec-customer" label="New customer">
         <CustomerPicker
           id="move-spec-customer"
           value={customerCode}
@@ -312,9 +282,8 @@ function MoveForm({ spec, onDone }: { readonly spec: SpecDetail; readonly onDone
             setError(null);
           }}
         />
-      </div>
-      <div className="grid gap-2">
-        <Label htmlFor="move-spec-reason">Reason</Label>
+      </Labelled>
+      <Labelled id="move-spec-reason" label="Reason">
         <Input
           id="move-spec-reason"
           value={reason}
@@ -323,16 +292,14 @@ function MoveForm({ spec, onDone }: { readonly spec: SpecDetail; readonly onDone
           autoComplete="off"
           maxLength={200}
         />
-      </div>
+      </Labelled>
       <Refusal message={error} />
-      <DialogFooter>
-        <Button type="button" variant="outline" onClick={onDone} disabled={pending}>
-          Cancel
-        </Button>
-        <Button type="submit" disabled={pending}>
-          {pending ? "Moving…" : "Move item"}
-        </Button>
-      </DialogFooter>
+      <DialogButtons
+        onCancel={onDone}
+        locked={pending}
+        save={pending ? "Moving…" : "Move item"}
+        disabled={pending}
+      />
     </form>
   );
 }
@@ -387,24 +354,13 @@ function RenumberForm({
   };
 
   return (
-    <form
-      noValidate
-      className="grid gap-5"
-      onSubmit={(e) => {
-        e.preventDefault();
-        void submit();
-      }}
-    >
-      <DialogHeader>
-        <DialogTitle>Renumber item {spec.specNo}</DialogTitle>
-        <DialogDescription>
-          Every version takes the new number, and so do its stock, quotes, orders, jobs, purchase
-          orders, shipments and invoices. Search still finds it by {spec.specNo}, and its history
-          keeps the change. Labels and paperwork already printed keep the old number.
-        </DialogDescription>
-      </DialogHeader>
-      <div className="grid gap-2">
-        <Label htmlFor="renumber-spec-no">New item number</Label>
+    <form noValidate className="grid gap-5" onSubmit={submits(submit)}>
+      <DialogHead title={<>Renumber item {spec.specNo}</>}>
+        Every version takes the new number, and so do its stock, quotes, orders, jobs, purchase
+        orders, shipments and invoices. Search still finds it by {spec.specNo}, and its history
+        keeps the change. Labels and paperwork already printed keep the old number.
+      </DialogHead>
+      <Labelled id="renumber-spec-no" label="New item number">
         <Input
           id="renumber-spec-no"
           value={newNo}
@@ -417,9 +373,8 @@ function RenumberForm({
           maxLength={24}
           aria-invalid={error !== null}
         />
-      </div>
-      <div className="grid gap-2">
-        <Label htmlFor="renumber-spec-reason">Reason</Label>
+      </Labelled>
+      <Labelled id="renumber-spec-reason" label="Reason">
         <Input
           id="renumber-spec-reason"
           value={reason}
@@ -428,16 +383,14 @@ function RenumberForm({
           autoComplete="off"
           maxLength={200}
         />
-      </div>
+      </Labelled>
       <Refusal message={error} />
-      <DialogFooter>
-        <Button type="button" variant="outline" onClick={onDone} disabled={pending}>
-          Cancel
-        </Button>
-        <Button type="submit" disabled={pending}>
-          {pending ? "Renumbering…" : "Renumber item"}
-        </Button>
-      </DialogFooter>
+      <DialogButtons
+        onCancel={onDone}
+        locked={pending}
+        save={pending ? "Renumbering…" : "Renumber item"}
+        disabled={pending}
+      />
     </form>
   );
 }
@@ -465,22 +418,18 @@ function ArchiveForm({ spec, onDone }: { readonly spec: SpecDetail; readonly onD
 
   return (
     <div className="grid gap-5">
-      <DialogHeader>
-        <DialogTitle>Archive item {spec.specNo}?</DialogTitle>
-        <DialogDescription>
-          It leaves the current list and can't be changed while archived. It stays on file under
-          Archived and can be restored at any time.
-        </DialogDescription>
-      </DialogHeader>
+      <DialogHead title={<>Archive item {spec.specNo}?</>}>
+        It leaves the current list and can't be changed while archived. It stays on file under
+        Archived and can be restored at any time.
+      </DialogHead>
       <Refusal message={error} />
-      <DialogFooter>
-        <Button type="button" variant="outline" onClick={onDone} disabled={pending}>
-          Cancel
-        </Button>
-        <Button type="button" onClick={submit} disabled={pending}>
-          {pending ? "Archiving…" : "Archive item"}
-        </Button>
-      </DialogFooter>
+      <DialogButtons
+        onCancel={onDone}
+        locked={pending}
+        save={pending ? "Archiving…" : "Archive item"}
+        disabled={pending}
+        onSave={submit}
+      />
     </div>
   );
 }
@@ -714,22 +663,15 @@ function ArchiveOldSpecsForm({ onDone }: { readonly onDone: () => void }) {
     <form
       noValidate
       className="grid gap-5"
-      onSubmit={(e) => {
-        e.preventDefault();
-        void (preview ? runArchive() : runPreview());
-      }}
+      onSubmit={submits(() => (preview ? runArchive() : runPreview()))}
     >
-      <DialogHeader>
-        <DialogTitle>Archive old items</DialogTitle>
-        <DialogDescription>
-          Archives items created before the date that haven't been ordered since. Items with open
-          orders, open jobs or stock stay current. Archived items stay on file under Archived and
-          can be restored one by one.
-        </DialogDescription>
-      </DialogHeader>
+      <DialogHead title="Archive old items">
+        Archives items created before the date that haven't been ordered since. Items with open
+        orders, open jobs or stock stay current. Archived items stay on file under Archived and can
+        be restored one by one.
+      </DialogHead>
       <div className="grid gap-4 sm:grid-cols-2">
-        <div className="grid gap-2">
-          <Label htmlFor="archive-since">Not ordered since</Label>
+        <Labelled id="archive-since" label="Not ordered since">
           <Input
             id="archive-since"
             type="date"
@@ -739,9 +681,8 @@ function ArchiveOldSpecsForm({ onDone }: { readonly onDone: () => void }) {
               changed();
             }}
           />
-        </div>
-        <div className="grid gap-2">
-          <Label htmlFor="archive-customer">Customer</Label>
+        </Labelled>
+        <Labelled id="archive-customer" label="Customer">
           <CustomerPicker
             id="archive-customer"
             value={customerCode}
@@ -752,7 +693,7 @@ function ArchiveOldSpecsForm({ onDone }: { readonly onDone: () => void }) {
               changed();
             }}
           />
-        </div>
+        </Labelled>
       </div>
 
       {preview && (
@@ -816,10 +757,7 @@ function ArchiveOldSpecsForm({ onDone }: { readonly onDone: () => void }) {
       )}
 
       <Refusal message={error} />
-      <DialogFooter>
-        <Button type="button" variant="outline" onClick={onDone} disabled={pending}>
-          Cancel
-        </Button>
+      <DialogButtons onCancel={onDone} locked={pending}>
         {preview ? (
           <Button type="submit" variant="destructive" disabled={pending || count === 0}>
             {pending
@@ -831,7 +769,7 @@ function ArchiveOldSpecsForm({ onDone }: { readonly onDone: () => void }) {
             {pending ? "Checking…" : "Preview"}
           </Button>
         )}
-      </DialogFooter>
+      </DialogButtons>
     </form>
   );
 }
@@ -914,21 +852,14 @@ function DeleteSpecsForm({ onDone }: { readonly onDone: () => void }) {
     <form
       noValidate
       className="grid gap-5"
-      onSubmit={(e) => {
-        e.preventDefault();
-        void (checks ? runDelete() : runCheck());
-      }}
+      onSubmit={submits(() => (checks ? runDelete() : runCheck()))}
     >
-      <DialogHeader>
-        <DialogTitle>Delete items</DialogTitle>
-        <DialogDescription>
-          Deletes items for good, with every version. An item that has been ordered, made, bought or
-          stocked, has a price list, came from a quote, is part of a kit or had a price increase is
-          refused: archive it instead. Each deleted item is kept in the deletion log below.
-        </DialogDescription>
-      </DialogHeader>
-      <div className="grid gap-2">
-        <Label htmlFor="delete-spec-numbers">Item numbers</Label>
+      <DialogHead title="Delete items">
+        Deletes items for good, with every version. An item that has been ordered, made, bought or
+        stocked, has a price list, came from a quote, is part of a kit or had a price increase is
+        refused: archive it instead. Each deleted item is kept in the deletion log below.
+      </DialogHead>
+      <Labelled id="delete-spec-numbers" label="Item numbers">
         <Textarea
           id="delete-spec-numbers"
           rows={3}
@@ -940,7 +871,7 @@ function DeleteSpecsForm({ onDone }: { readonly onDone: () => void }) {
             setError(null);
           }}
         />
-      </div>
+      </Labelled>
       {checks && (
         <div className="max-h-64 overflow-y-auto rounded-md border">
           <Table aria-label="Items to delete">
@@ -974,8 +905,7 @@ function DeleteSpecsForm({ onDone }: { readonly onDone: () => void }) {
         </div>
       )}
       {checks && deletable.length > 0 && (
-        <div className="grid gap-2">
-          <Label htmlFor="delete-spec-reason">Reason</Label>
+        <Labelled id="delete-spec-reason" label="Reason">
           <Input
             id="delete-spec-reason"
             value={reason}
@@ -983,14 +913,11 @@ function DeleteSpecsForm({ onDone }: { readonly onDone: () => void }) {
             placeholder="Kept in the deletion log"
             onChange={(e) => setReason(e.target.value)}
           />
-        </div>
+        </Labelled>
       )}
       <Refusal message={error} />
       <RecentDeletions />
-      <DialogFooter>
-        <Button type="button" variant="outline" onClick={onDone} disabled={pending}>
-          Cancel
-        </Button>
+      <DialogButtons onCancel={onDone} locked={pending}>
         {checks ? (
           <Button type="submit" variant="destructive" disabled={pending || deletable.length === 0}>
             {pending
@@ -1002,7 +929,7 @@ function DeleteSpecsForm({ onDone }: { readonly onDone: () => void }) {
             {pending ? "Checking…" : "Check"}
           </Button>
         )}
-      </DialogFooter>
+      </DialogButtons>
     </form>
   );
 }

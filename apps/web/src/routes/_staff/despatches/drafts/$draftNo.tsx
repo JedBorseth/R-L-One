@@ -16,6 +16,8 @@ import { draftLabel } from "@/components/despatch/model";
 import { ShippingStopBadges } from "@/components/despatch/shipping-stops";
 import { draftedRest } from "@/components/despatch/short-choice";
 import { DetailList } from "@/components/detail-list";
+import { DialogButtons, DialogHead } from "@/components/dialog-parts";
+import { Labelled } from "@/components/field-box";
 import { ItemFlags } from "@/components/item-flags";
 import { CustomerLink, DespatchLink, OrderLink } from "@/components/links";
 import { OneLine } from "@/components/one-line";
@@ -25,15 +27,7 @@ import { Refusal } from "@/components/refusal";
 import { StatusBadge } from "@/components/status-badge";
 import { mutationErrorMessage } from "@/components/stock/rpc-errors";
 import { Button } from "@/components/ui/button";
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-} from "@/components/ui/dialog";
-import { Label } from "@/components/ui/label";
+import { Dialog, DialogContent } from "@/components/ui/dialog";
 import { Textarea } from "@/components/ui/textarea";
 import { useAccess } from "@/lib/access";
 import { date, dateTime, qty, text } from "@/lib/format";
@@ -326,31 +320,29 @@ function CancelDraftDialog({
   return (
     <Dialog open={open} onOpenChange={(next) => !busy && onOpenChange(next)}>
       <DialogContent>
-        <DialogHeader>
-          <DialogTitle>Cancel {draftLabel(draft.draftNo)}</DialogTitle>
-          <DialogDescription>
-            Nothing shipped on a draft, so cancelling moves no stock. Its lines can be drafted or
-            shipped again.
-          </DialogDescription>
-        </DialogHeader>
-        <div className="grid gap-2">
-          <Label htmlFor="draft-cancel-reason">Reason</Label>
+        <DialogHead title={<>Cancel {draftLabel(draft.draftNo)}</>}>
+          Nothing shipped on a draft, so cancelling moves no stock. Its lines can be drafted or
+          shipped again.
+        </DialogHead>
+        <Labelled id="draft-cancel-reason" label="Reason">
           <Textarea
             id="draft-cancel-reason"
             rows={2}
             value={reason}
             onChange={(e) => setReason(e.target.value)}
           />
-        </div>
+        </Labelled>
         <Refusal message={error} plain />
-        <DialogFooter>
-          <Button variant="ghost" onClick={() => onOpenChange(false)} disabled={busy}>
-            Back
-          </Button>
-          <Button variant="destructive" onClick={() => void submit()} disabled={busy}>
-            Cancel draft
-          </Button>
-        </DialogFooter>
+        <DialogButtons
+          quiet
+          onCancel={() => onOpenChange(false)}
+          locked={busy}
+          cancel="Back"
+          save="Cancel draft"
+          destructive
+          disabled={busy}
+          onSave={() => void submit()}
+        />
       </DialogContent>
     </Dialog>
   );

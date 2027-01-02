@@ -5,19 +5,13 @@ import { Loader2Icon, ReceiptTextIcon, TriangleAlertIcon } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
 import { Code } from "@/components/app/page";
+import { DialogButtons, DialogHead } from "@/components/dialog-parts";
+import { Labelled } from "@/components/field-box";
 import { InvoiceLink } from "@/components/links";
 import { Refusal } from "@/components/refusal";
 import { mutationErrorMessage } from "@/components/stock/rpc-errors";
 import { Button } from "@/components/ui/button";
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-} from "@/components/ui/dialog";
-import { Label } from "@/components/ui/label";
+import { Dialog, DialogContent } from "@/components/ui/dialog";
 import { Textarea } from "@/components/ui/textarea";
 import { formatNumber } from "@/lib/format";
 import { cancelDespatchAtom, despatchKey } from "@/rpc/despatch";
@@ -92,14 +86,11 @@ export function CancelDespatchDialog({
   return (
     <Dialog open={open} onOpenChange={(next) => !next && close()}>
       <DialogContent className="sm:max-w-md" dirty={reason.trim() !== ""}>
-        <DialogHeader>
-          <DialogTitle>Cancel BOL {d.despatchNo}?</DialogTitle>
-          <DialogDescription>
-            {allowed
-              ? "Use this when the goods did not go, or went on the wrong note. It cannot be undone."
-              : "This shipment can no longer be cancelled."}
-          </DialogDescription>
-        </DialogHeader>
+        <DialogHead title={<>Cancel BOL {d.despatchNo}?</>}>
+          {allowed
+            ? "Use this when the goods did not go, or went on the wrong note. It cannot be undone."
+            : "This shipment can no longer be cancelled."}
+        </DialogHead>
 
         <div className="bg-muted/40 flex items-center gap-3 rounded-lg border px-3 py-2 text-sm">
           <Code>{d.despatchNo}</Code>
@@ -138,8 +129,7 @@ export function CancelDespatchDialog({
                 </li>
               )}
             </ul>
-            <div className="grid gap-2">
-              <Label htmlFor="cancel-despatch-reason">Reason</Label>
+            <Labelled id="cancel-despatch-reason" label="Reason">
               <Textarea
                 id="cancel-despatch-reason"
                 value={reason}
@@ -147,7 +137,7 @@ export function CancelDespatchDialog({
                 placeholder="e.g. Truck did not turn up"
                 rows={2}
               />
-            </div>
+            </Labelled>
           </>
         ) : (
           <div className="bg-warning-soft text-warning-ink flex items-start gap-3 rounded-lg px-3.5 py-3 text-sm">
@@ -168,17 +158,14 @@ export function CancelDespatchDialog({
 
         <Refusal message={error} />
 
-        <DialogFooter>
-          <Button variant="outline" onClick={close} disabled={busy}>
-            {allowed ? "Keep shipment" : "Back"}
-          </Button>
+        <DialogButtons onCancel={close} locked={busy} cancel={allowed ? "Keep shipment" : "Back"}>
           {allowed && (
             <Button variant="destructive" onClick={confirm} disabled={busy}>
               {busy && <Loader2Icon className="animate-spin" />}
               Cancel BOL
             </Button>
           )}
-        </DialogFooter>
+        </DialogButtons>
       </DialogContent>
     </Dialog>
   );

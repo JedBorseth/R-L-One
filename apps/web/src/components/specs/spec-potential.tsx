@@ -5,9 +5,10 @@ import { PencilIcon } from "lucide-react";
 import { useId, useState } from "react";
 import { toast } from "sonner";
 import { Panel } from "@/components/app/page";
+import { submits } from "@/components/dialog-parts";
+import { Labelled } from "@/components/field-box";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
 import { describeExit } from "@/lib/errors";
 import { formatMoney } from "@/lib/format";
 import { startHere } from "@/lib/long-form";
@@ -75,16 +76,8 @@ export function SpecPotentialValue({
       }
     >
       {editing ? (
-        <form
-          ref={startHere}
-          className="grid gap-3"
-          onSubmit={(e) => {
-            e.preventDefault();
-            void submit();
-          }}
-        >
-          <div className="grid gap-1.5">
-            <Label htmlFor={inputId}>Potential value a year (CAD)</Label>
+        <form ref={startHere} className="grid gap-3" onSubmit={submits(submit)}>
+          <Labelled tight id={inputId} label="Potential value a year (CAD)">
             <Input
               id={inputId}
               inputMode="decimal"
@@ -93,10 +86,9 @@ export function SpecPotentialValue({
               onChange={(e) => setValue(e.target.value)}
               placeholder="Leave empty if unknown"
             />
-          </div>
+          </Labelled>
           <div className="flex justify-end gap-2">
             <Button
-              type="button"
               size="sm"
               variant="outline"
               onClick={() => setEditing(false)}

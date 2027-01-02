@@ -5,18 +5,12 @@ import * as AsyncResult from "effect/reactivity/AsyncResult";
 import * as Schema from "effect/Schema";
 import { useEffect, useMemo, useState } from "react";
 import { toast } from "sonner";
+import { DialogButtons, DialogHead, submits } from "@/components/dialog-parts";
+import { FieldBox } from "@/components/field-box";
 import { useAppForm } from "@/components/form";
 import { Refusal } from "@/components/refusal";
-import { Button } from "@/components/ui/button";
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-} from "@/components/ui/dialog";
-import { Field, FieldDescription, FieldLabel } from "@/components/ui/field";
+import { Dialog, DialogContent } from "@/components/ui/dialog";
+import { FieldDescription } from "@/components/ui/field";
 import { formatNumber } from "@/lib/format";
 import { useTakesScans } from "@/lib/scans";
 import {
@@ -179,19 +173,11 @@ function TransferFormBody({
   }, [onlyPallet, form]);
 
   return (
-    <form
-      onSubmit={(e) => {
-        e.preventDefault();
-        void form.handleSubmit();
-      }}
-    >
-      <DialogHeader className="border-b px-6 pt-6 pb-4">
-        <DialogTitle>Transfer stock</DialogTitle>
-        <DialogDescription>
-          Moves free stock of <span className="font-mono">{part.partNo}</span> onto a new pallet of
-          another part of its kind: {kindScopes[part.kind]}. Stock allocated to a job stays put.
-        </DialogDescription>
-      </DialogHeader>
+    <form onSubmit={submits(() => form.handleSubmit())}>
+      <DialogHead framed title="Transfer stock">
+        Moves free stock of <span className="font-mono">{part.partNo}</span> onto a new pallet of
+        another part of its kind: {kindScopes[part.kind]}. Stock allocated to a job stays put.
+      </DialogHead>
 
       <div className="grid gap-5 px-6 py-5">
         <form.AppField name="palletId">
@@ -237,8 +223,7 @@ function TransferFormBody({
 
         <form.Field name="toPartId">
           {(field) => (
-            <Field>
-              <FieldLabel htmlFor="transfer-to-part">To part</FieldLabel>
+            <FieldBox id="transfer-to-part" label="To part">
               <PartPicker
                 id="transfer-to-part"
                 parts={targets}
@@ -250,7 +235,7 @@ function TransferFormBody({
                   There is no other part of its kind ({kindScopes[part.kind]}) to move it to.
                 </FieldDescription>
               )}
-            </Field>
+            </FieldBox>
           )}
         </form.Field>
 
@@ -302,14 +287,11 @@ function TransferFormBody({
         <Refusal message={serverError} />
       </div>
 
-      <DialogFooter className="bg-muted/30 border-t px-6 py-4">
-        <Button type="button" variant="ghost" onClick={onDone}>
-          Cancel
-        </Button>
+      <DialogButtons framed onCancel={onDone}>
         <form.AppForm>
           <form.SubmitButton>Transfer</form.SubmitButton>
         </form.AppForm>
-      </DialogFooter>
+      </DialogButtons>
     </form>
   );
 }

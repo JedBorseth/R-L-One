@@ -51,6 +51,8 @@ function Button({
 
   return (
     <Comp
+      // Only a button that says so saves the form it is in.
+      type={asChild ? undefined : "button"}
       data-slot="button"
       data-variant={variant}
       data-size={size}

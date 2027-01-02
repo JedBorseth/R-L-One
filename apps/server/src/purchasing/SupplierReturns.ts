@@ -1,13 +1,4 @@
-import {
-  businessDate,
-  type CurrentUser,
-  InvalidState,
-  IsoDate,
-  NotFound,
-  StockPartKind,
-  SupplierReturn,
-  ValidationFailed,
-} from "@rl-one/domain";
+import { businessDate, IsoDate, StockPartKind, SupplierReturn } from "@rl-one/domain";
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
@@ -15,6 +6,8 @@ import * as Schema from "effect/Schema";
 import * as SqlClient from "effect/sql/SqlClient";
 import { closedMessage, openPeriodStart, requireOpenDay } from "../finance/periods.ts";
 import { actorId } from "../shared/Actor.ts";
+import { invalid, invalidState, notFound } from "../shared/refusals.ts";
+import { rowsAs } from "../shared/rows.ts";
 import { StockLedger } from "../shared/StockLedger.ts";
 import { requireWhole } from "../shared/wholePieces.ts";
 import {
@@ -89,13 +82,13 @@ const CancelRow = Schema.Struct({
   creditSettled: Schema.Boolean,
   creditNote: Schema.String,
 });
-const decodeCancelRows = Schema.decodeUnknownEffect(Schema.Array(CancelRow));
+const readCancelRows = rowsAs(CancelRow);
 const PalletRow = Schema.Struct({ id: Schema.Int, quantity: Schema.Number });
 const IdRow = Schema.Struct({ id: Schema.Int });
-const decodeReceiptLines = Schema.decodeUnknownEffect(Schema.Array(ReceiptLineRow));
-const decodePallets = Schema.decodeUnknownEffect(Schema.Array(PalletRow));
-const decodeIds = Schema.decodeUnknownEffect(Schema.Array(IdRow));
-const decodeReturns = Schema.decodeUnknownEffect(Schema.Array(SupplierReturn));
+const readReceiptLines = rowsAs(ReceiptLineRow);
+const readPallets = rowsAs(PalletRow);
+const readIds = rowsAs(IdRow);
+const readReturns = rowsAs(SupplierReturn);
 
 /** What the stock ledger calls a return's movements: cancelling it finds them by this. */
 const movementReference = (
@@ -118,24 +111,10 @@ const qty = (value: number) => Math.round(value * 100) / 100;
  * supplier has given already is not asked for again.
  * One recorded by mistake is cancelled, which reverses all of that.
  */
-export class SupplierReturns extends Context.Service<
-  SupplierReturns,
+export class SupplierReturns extends Context.Service<SupplierReturns>()(
+  "rl-one/purchasing/SupplierReturns",
   {
-    readonly returnToSupplier: (
-      input: ReturnToSupplierInput,
-    ) => Effect.Effect<SupplierReturn, NotFound | InvalidState | ValidationFailed, CurrentUser>;
-    readonly cancel: (
-      id: number,
-      reason: string,
-    ) => Effect.Effect<SupplierReturn, NotFound | InvalidState | ValidationFailed, CurrentUser>;
-    readonly list: (
-      input: ListSupplierReturnsInput,
-    ) => Effect.Effect<ReadonlyArray<SupplierReturn>>;
-  }
->()("rl-one/purchasing/SupplierReturns") {
-  static readonly layer = Layer.effect(
-    SupplierReturns,
-    Effect.gen(function* () {
+    make: Effect.gen(function* () {
       const sql = yield* SqlClient.SqlClient;
       const ledger = yield* StockLedger;
       const { worthOf } = purchaseValueSql(sql);
@@ -190,7 +169,7 @@ export class SupplierReturns extends Context.Service<
           ${select} WHERE ${sql.and(where)}
           ORDER BY r.returned_on DESC, r.id DESC
           LIMIT ${Math.min(input.limit ?? 500, 2000)} OFFSET ${input.offset ?? 0}
-        `.pipe(Effect.flatMap(decodeReturns), Effect.orDie);
+        `.pipe(readReturns);
       });
 
       const refreshPoStatus = (poNo: number) =>
@@ -208,25 +187,25 @@ export class SupplierReturns extends Context.Service<
         function* (input: ReturnToSupplierInput) {
           const key = String(input.grnLineId);
           const refuse = (message: string) =>
-            Effect.fail(new InvalidState({ entity: "GoodsReceiptLine", key, message }));
+            Effect.fail(invalidState("GoodsReceiptLine", key, message));
           const retain = input.retainStock === true;
           const replace = input.expectReplacement === true;
           const reason = input.reason.trim();
           if (reason === "") {
-            return yield* new ValidationFailed({ message: "Say why the goods are going back" });
+            return yield* invalid("Say why the goods are going back");
           }
           if (retain && replace) {
-            return yield* new ValidationFailed({
-              message: "Goods kept in stock cannot be sent again: choose one or the other",
-            });
+            return yield* invalid(
+              "Goods kept in stock cannot be sent again: choose one or the other",
+            );
           }
           // The PO first, as goods-in locks it, then the receipt line and its PO line.
           const [owner] = yield* sql`
             SELECT l.po_no AS id FROM goods_receipt_lines gl
             JOIN purchase_order_lines l ON l.id = gl.po_line_id
             WHERE gl.id = ${input.grnLineId}
-          `.pipe(Effect.flatMap(decodeIds), Effect.orDie);
-          if (!owner) return yield* new NotFound({ entity: "GoodsReceiptLine", key });
+          `.pipe(readIds);
+          if (!owner) return yield* notFound("GoodsReceiptLine", key);
           yield* sql`SELECT po_no FROM purchase_orders WHERE po_no = ${owner.id} FOR UPDATE`.pipe(
             Effect.orDie,
           );
@@ -268,8 +247,8 @@ export class SupplierReturns extends Context.Service<
             JOIN purchase_order_lines l ON l.id = gl.po_line_id
             JOIN purchase_orders po ON po.po_no = l.po_no
             WHERE gl.id = ${input.grnLineId}
-          `.pipe(Effect.flatMap(decodeReceiptLines), Effect.orDie);
-          if (!line) return yield* new NotFound({ entity: "GoodsReceiptLine", key });
+          `.pipe(readReceiptLines);
+          if (!line) return yield* notFound("GoodsReceiptLine", key);
           const grn = `GRN ${line.grnNo}`;
           if (line.cancelled)
             return yield* refuse(`${grn} is cancelled: there is nothing to return`);
@@ -315,7 +294,7 @@ export class SupplierReturns extends Context.Service<
             VALUES (${input.grnLineId}, ${quantity}, ${retain}, ${replace}, ${reason},
                     ${returnedOn}::date, ${yield* actorId}, ${billed})
             RETURNING id
-          `.pipe(Effect.flatMap(decodeIds), Effect.orDie);
+          `.pipe(readIds);
           const returnId = made!.id;
           const reference = movementReference(returnId, line);
 
@@ -327,7 +306,7 @@ export class SupplierReturns extends Context.Service<
                 WHERE source_grn_line_id = ${input.grnLineId} AND quantity > 0
                 ORDER BY (works_order_no IS NOT NULL), id
                 FOR UPDATE
-              `.pipe(Effect.flatMap(decodePallets), Effect.orDie);
+              `.pipe(readPallets);
               const onHand = qty(pallets.reduce((total, p) => total + p.quantity, 0));
               if (onHand < quantity) {
                 return yield* refuse(
@@ -397,10 +376,7 @@ export class SupplierReturns extends Context.Service<
             `.pipe(Effect.orDie);
           }
           yield* syncBilledAhead(sql, [line.poLineId]);
-          const [result] = yield* sql`${select} WHERE r.id = ${returnId}`.pipe(
-            Effect.flatMap(decodeReturns),
-            Effect.orDie,
-          );
+          const [result] = yield* sql`${select} WHERE r.id = ${returnId}`.pipe(readReturns);
           return result!;
         },
         sql.withTransaction,
@@ -411,10 +387,10 @@ export class SupplierReturns extends Context.Service<
         function* (id: number, reason: string) {
           const key = String(id);
           const refuse = (message: string) =>
-            Effect.fail(new InvalidState({ entity: "SupplierReturn", key, message }));
+            Effect.fail(invalidState("SupplierReturn", key, message));
           const why = reason.trim();
           if (why === "") {
-            return yield* new ValidationFailed({ message: "Say why the return is cancelled" });
+            return yield* invalid("Say why the return is cancelled");
           }
           // Locked in the order goods-in and a return lock them, then read in a later statement.
           const [owner] = yield* sql`
@@ -422,8 +398,8 @@ export class SupplierReturns extends Context.Service<
             JOIN goods_receipt_lines gl ON gl.id = r.grn_line_id
             JOIN purchase_order_lines l ON l.id = gl.po_line_id
             WHERE r.id = ${id}
-          `.pipe(Effect.flatMap(decodeIds), Effect.orDie);
-          if (!owner) return yield* new NotFound({ entity: "SupplierReturn", key });
+          `.pipe(readIds);
+          if (!owner) return yield* notFound("SupplierReturn", key);
           yield* sql`SELECT po_no FROM purchase_orders WHERE po_no = ${owner.id} FOR UPDATE`.pipe(
             Effect.orDie,
           );
@@ -456,8 +432,8 @@ export class SupplierReturns extends Context.Service<
             JOIN purchase_order_lines l ON l.id = gl.po_line_id
             LEFT JOIN purchase_follow_ups f ON f.supplier_return_id = r.id
             WHERE r.id = ${id}
-          `.pipe(Effect.flatMap(decodeCancelRows), Effect.orDie);
-          if (!ret) return yield* new NotFound({ entity: "SupplierReturn", key });
+          `.pipe(readCancelRows);
+          if (!ret) return yield* notFound("SupplierReturn", key);
           if (ret.cancelled) return yield* refuse(`Return ${id} is already cancelled`);
           const start = yield* openPeriodStart(sql);
           if (start !== null && ret.returnedOn < start) {
@@ -489,7 +465,7 @@ export class SupplierReturns extends Context.Service<
               FROM stock_movements
               WHERE type = 'supplier_return' AND reference = ${movementReference(id, ret)}
               GROUP BY pallet_id ORDER BY pallet_id
-            `.pipe(Effect.flatMap(decodePallets), Effect.orDie);
+            `.pipe(readPallets);
             for (const pallet of taken) {
               yield* ledger
                 .addToPallet({
@@ -530,17 +506,16 @@ export class SupplierReturns extends Context.Service<
           `.pipe(Effect.orDie);
           yield* reopenSettledByReturn(sql, id);
           yield* syncBilledAhead(sql, [ret.poLineId]);
-          const [result] = yield* sql`${select} WHERE r.id = ${id}`.pipe(
-            Effect.flatMap(decodeReturns),
-            Effect.orDie,
-          );
+          const [result] = yield* sql`${select} WHERE r.id = ${id}`.pipe(readReturns);
           return result!;
         },
         sql.withTransaction,
         Effect.catchTag("SqlError", Effect.die),
       );
 
-      return SupplierReturns.of({ returnToSupplier, cancel, list });
+      return { returnToSupplier, cancel, list };
     }),
-  );
+  },
+) {
+  static readonly layer = Layer.effect(SupplierReturns, SupplierReturns.make);
 }

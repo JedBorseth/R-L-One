@@ -4,23 +4,10 @@ import * as Exit from "effect/Exit";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
 import { useEffect, useId, useState } from "react";
 import { toast } from "sonner";
-import { Button } from "@/components/ui/button";
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-} from "@/components/ui/dialog";
-import { Label } from "@/components/ui/label";
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@/components/ui/select";
+import { Choice } from "@/components/choice";
+import { DialogButtons, DialogHead, submits } from "@/components/dialog-parts";
+import { Labelled } from "@/components/field-box";
+import { Dialog, DialogContent } from "@/components/ui/dialog";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Textarea } from "@/components/ui/textarea";
 import { describeExit } from "@/lib/errors";
@@ -38,12 +25,9 @@ export function LostQuoteDialog({ quote, open, onOpenChange, onDone }: LostQuote
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent className="sm:max-w-md">
-        <DialogHeader>
-          <DialogTitle>Mark quote {quote.reference} lost</DialogTitle>
-          <DialogDescription>
-            Say why, so the win/loss reports can tell price from lead time from no answer.
-          </DialogDescription>
-        </DialogHeader>
+        <DialogHead title={<>Mark quote {quote.reference} lost</>}>
+          Say why, so the win/loss reports can tell price from lead time from no answer.
+        </DialogHead>
         {open && (
           <LostForm
             quotes={[quote]}
@@ -74,15 +58,12 @@ export function LostQuotesDialog({
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent className="sm:max-w-md">
-        <DialogHeader>
-          <DialogTitle>
-            Mark {one ? `quote ${quotes[0]?.reference}` : `${quotes.length} quotes`} lost
-          </DialogTitle>
-          <DialogDescription>
-            {!one && `${quotes.map((q) => q.reference).join(", ")}. `}
-            {one ? "Its" : "Their"} open follow-ups close with {one ? "it" : "them"}.
-          </DialogDescription>
-        </DialogHeader>
+        <DialogHead
+          title={<>Mark {one ? `quote ${quotes[0]?.reference}` : `${quotes.length} quotes`} lost</>}
+        >
+          {!one && `${quotes.map((q) => q.reference).join(", ")}. `}
+          {one ? "Its" : "Their"} open follow-ups close with {one ? "it" : "them"}.
+        </DialogHead>
         {open && <LostForm quotes={quotes} onCancel={() => onOpenChange(false)} onDone={onDone} />}
       </DialogContent>
     </Dialog>
@@ -160,15 +141,8 @@ function LostForm({
   };
 
   return (
-    <form
-      className="grid gap-4"
-      onSubmit={(e) => {
-        e.preventDefault();
-        void submit();
-      }}
-    >
-      <div className="grid gap-2">
-        <Label htmlFor={reasonId}>Why did we lose it?</Label>
+    <form className="grid gap-4" onSubmit={submits(submit)}>
+      <Labelled id={reasonId} label="Why did we lose it?">
         {AsyncResult.builder(reasons)
           .onInitial(() => <Skeleton className="h-9 w-full" />)
           .onFailure(() => (
@@ -181,26 +155,27 @@ function LostForm({
                 the note.
               </p>
             ) : (
-              <Select value={reason} onValueChange={setReason}>
-                <SelectTrigger id={reasonId} className="w-full">
-                  <SelectValue placeholder="Pick a reason" />
-                </SelectTrigger>
-                <SelectContent>
-                  {list.map((c) => (
-                    <SelectItem key={c.code} value={c.code}>
-                      {c.description || c.code}
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
+              <Choice
+                value={reason}
+                onChange={setReason}
+                options={list.map((c) => [c.code, c.description || c.code])}
+                placeholder="Pick a reason"
+                id={reasonId}
+                className="w-full"
+              />
             ),
           )
           .render()}
-      </div>
-      <div className="grid gap-2">
-        <Label htmlFor={noteId}>
-          Note {needReason && <span className="text-muted-foreground font-normal">(optional)</span>}
-        </Label>
+      </Labelled>
+      <Labelled
+        id={noteId}
+        label={
+          <>
+            Note{" "}
+            {needReason && <span className="text-muted-foreground font-normal">(optional)</span>}
+          </>
+        }
+      >
         <Textarea
           id={noteId}
           rows={3}
@@ -208,7 +183,7 @@ function LostForm({
           onChange={(e) => setNote(e.target.value)}
           placeholder="Who they went with, their price, what would have won it…"
         />
-      </div>
+      </Labelled>
       {problems.length > 0 && (
         <div role="alert" className="text-critical-ink text-sm">
           <p>Couldn't mark {problems.length === 1 ? "this quote" : "these quotes"} lost:</p>
@@ -219,18 +194,13 @@ function LostForm({
           </ul>
         </div>
       )}
-      <DialogFooter>
-        <Button type="button" variant="outline" onClick={onCancel} disabled={pending}>
-          Cancel
-        </Button>
-        <Button
-          type="submit"
-          variant="destructive"
-          disabled={pending || AsyncResult.isInitial(reasons)}
-        >
-          {pending ? "Saving…" : "Mark lost"}
-        </Button>
-      </DialogFooter>
+      <DialogButtons
+        onCancel={onCancel}
+        locked={pending}
+        save={pending ? "Saving…" : "Mark lost"}
+        destructive
+        disabled={pending || AsyncResult.isInitial(reasons)}
+      />
     </form>
   );
 }

@@ -128,23 +128,11 @@ export function ExpiredNotice({
       </p>
       {canChange && (
         <div className="flex flex-wrap gap-2">
-          <Button
-            type="button"
-            size="sm"
-            variant="outline"
-            disabled={pending}
-            onClick={() => void run(false)}
-          >
+          <Button size="sm" variant="outline" disabled={pending} onClick={() => void run(false)}>
             {draft ? "Re-date to today" : "Requote from today"}
           </Button>
           {increase !== null && (
-            <Button
-              type="button"
-              size="sm"
-              variant="outline"
-              disabled={pending}
-              onClick={() => void run(true)}
-            >
+            <Button size="sm" variant="outline" disabled={pending} onClick={() => void run(true)}>
               {draft ? "Re-date" : "Requote"} with the increase ({increasePctText(increase.pct)})
             </Button>
           )}

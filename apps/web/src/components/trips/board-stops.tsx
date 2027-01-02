@@ -32,7 +32,10 @@ import {
 } from "lucide-react";
 import { type ReactNode, useState } from "react";
 import { toast } from "sonner";
+import { Choice } from "@/components/choice";
 import { useSavingDialog } from "@/components/confirm";
+import { DialogButtons, DialogHead, submits } from "@/components/dialog-parts";
+import { Labelled } from "@/components/field-box";
 import { grabCard } from "@/components/planning/sensors";
 import { poTypeLabels } from "@/components/purchasing/po-meta";
 import { SupplierSelect } from "@/components/purchasing/supplier-select";
@@ -41,14 +44,7 @@ import { Refusal } from "@/components/refusal";
 import { pickupItemText, pickupQtyText } from "@/components/trips/trip-rows";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-} from "@/components/ui/dialog";
+import { Dialog, DialogContent } from "@/components/ui/dialog";
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -361,7 +357,6 @@ export function AddStopButton({
     <DropdownMenu>
       <DropdownMenuTrigger asChild>
         <Button
-          type="button"
           variant="ghost"
           size="sm"
           aria-label={`Add stop: ${where}`}
@@ -497,20 +492,11 @@ function QuickStopForm({
   };
 
   return (
-    <form
-      className="flex flex-col gap-4"
-      onSubmit={(e) => {
-        e.preventDefault();
-        void submit();
-      }}
-    >
-      <DialogHeader>
-        <DialogTitle>{stop ? "Edit stop" : `Add a stop: ${request.where}`}</DialogTitle>
-        <DialogDescription>
-          A pick-up or drop-off that is not an order, such as empty pallets or a sample. On a trip
-          it is one of the driver's stops.
-        </DialogDescription>
-      </DialogHeader>
+    <form className="flex flex-col gap-4" onSubmit={submits(submit)}>
+      <DialogHead title={stop ? "Edit stop" : `Add a stop: ${request.where}`}>
+        A pick-up or drop-off that is not an order, such as empty pallets or a sample. On a trip it
+        is one of the driver's stops.
+      </DialogHead>
       <RadioGroup
         value={kind}
         onValueChange={(v) => setKind(v as QuickStopKind)}
@@ -526,8 +512,7 @@ function QuickStopForm({
           </div>
         ))}
       </RadioGroup>
-      <div className="grid gap-1.5">
-        <Label htmlFor="quick-stop-description">What</Label>
+      <Labelled tight id="quick-stop-description" label="What">
         <Input
           id="quick-stop-description"
           value={description}
@@ -536,24 +521,23 @@ function QuickStopForm({
           placeholder={kind === "pickup" ? "6 empty pallets" : "Sample to ZZ Co"}
           onChange={(e) => setDescription(e.target.value)}
         />
-      </div>
-      <div className="grid gap-1.5">
-        <Label htmlFor="quick-stop-source">Fill the address from</Label>
-        <Select value={source} onValueChange={(v) => setSource(v as Source)}>
-          <SelectTrigger id="quick-stop-source" className="w-full">
-            <SelectValue />
-          </SelectTrigger>
-          <SelectContent>
-            <SelectItem value="typed">Nothing: type it in</SelectItem>
-            <SelectItem value="customer">A customer's address</SelectItem>
-            <SelectItem value="supplier">A supplier's address</SelectItem>
-          </SelectContent>
-        </Select>
+      </Labelled>
+      <Labelled tight id="quick-stop-source" label="Fill the address from">
+        <Choice
+          value={source}
+          onChange={setSource}
+          options={[
+            ["typed", "Nothing: type it in"],
+            ["customer", "A customer's address"],
+            ["supplier", "A supplier's address"],
+          ]}
+          id="quick-stop-source"
+          className="w-full"
+        />
         {source === "customer" && <CustomerAddressPicker onPick={fill} />}
         {source === "supplier" && <SupplierAddressPicker onPick={fill} />}
-      </div>
-      <div className="grid gap-1.5">
-        <Label htmlFor="quick-stop-address">Address</Label>
+      </Labelled>
+      <Labelled tight id="quick-stop-address" label="Address">
         <Textarea
           id="quick-stop-address"
           value={address}
@@ -561,19 +545,17 @@ function QuickStopForm({
           rows={3}
           onChange={(e) => setAddress(e.target.value)}
         />
-      </div>
+      </Labelled>
       <div className="grid gap-3 sm:grid-cols-3">
-        <div className="grid gap-1.5">
-          <Label htmlFor="quick-stop-contact">Ask for</Label>
+        <Labelled tight id="quick-stop-contact" label="Ask for">
           <Input
             id="quick-stop-contact"
             value={contact}
             maxLength={100}
             onChange={(e) => setContact(e.target.value)}
           />
-        </div>
-        <div className="grid gap-1.5">
-          <Label htmlFor="quick-stop-phone">Phone</Label>
+        </Labelled>
+        <Labelled tight id="quick-stop-phone" label="Phone">
           <Input
             id="quick-stop-phone"
             type="tel"
@@ -581,19 +563,17 @@ function QuickStopForm({
             maxLength={40}
             onChange={(e) => setPhone(e.target.value)}
           />
-        </div>
-        <div className="grid gap-1.5">
-          <Label htmlFor="quick-stop-pallets">Pallets</Label>
+        </Labelled>
+        <Labelled tight id="quick-stop-pallets" label="Pallets">
           <Input
             id="quick-stop-pallets"
             inputMode="numeric"
             value={pallets}
             onChange={(e) => setPallets(e.target.value)}
           />
-        </div>
+        </Labelled>
       </div>
-      <div className="grid gap-1.5">
-        <Label htmlFor="quick-stop-notes">Notes for the driver</Label>
+      <Labelled tight id="quick-stop-notes" label="Notes for the driver">
         <Textarea
           id="quick-stop-notes"
           value={notes}
@@ -601,16 +581,9 @@ function QuickStopForm({
           rows={2}
           onChange={(e) => setNotes(e.target.value)}
         />
-      </div>
+      </Labelled>
       <Refusal message={error} plain />
-      <DialogFooter>
-        <Button type="button" variant="outline" onClick={onClose}>
-          Cancel
-        </Button>
-        <Button type="submit" disabled={saving}>
-          {stop ? "Save" : "Add stop"}
-        </Button>
-      </DialogFooter>
+      <DialogButtons onCancel={onClose} save={stop ? "Save" : "Add stop"} disabled={saving} />
     </form>
   );
 }
@@ -806,20 +779,11 @@ function PoPickupForm({
   };
 
   return (
-    <form
-      className="flex flex-col gap-4"
-      onSubmit={(e) => {
-        e.preventDefault();
-        void submit();
-      }}
-    >
-      <DialogHeader>
-        <DialogTitle>Pick up a PO: {request.where}</DialogTitle>
-        <DialogDescription>
-          PO lines to fetch from the supplier, such as a sundry or board PO. On a trip they are
-          collected and booked in as on a collection trip.
-        </DialogDescription>
-      </DialogHeader>
+    <form className="flex flex-col gap-4" onSubmit={submits(submit)}>
+      <DialogHead title={<>Pick up a PO: {request.where}</>}>
+        PO lines to fetch from the supplier, such as a sundry or board PO. On a trip they are
+        collected and booked in as on a collection trip.
+      </DialogHead>
       <RadioGroup
         value={by}
         onValueChange={(v) => {
@@ -843,8 +807,7 @@ function PoPickupForm({
         </div>
       </RadioGroup>
       {by === "po" ? (
-        <div className="grid gap-1.5">
-          <Label htmlFor="po-pickup-po">PO number</Label>
+        <Labelled tight id="po-pickup-po" label="PO number">
           <Input
             reads="text"
             id="po-pickup-po"
@@ -856,10 +819,9 @@ function PoPickupForm({
               setPicked([]);
             }}
           />
-        </div>
+        </Labelled>
       ) : (
-        <div className="grid gap-1.5">
-          <Label htmlFor="po-pickup-supplier">Supplier</Label>
+        <Labelled tight id="po-pickup-supplier" label="Supplier">
           <SupplierSelect
             id="po-pickup-supplier"
             value={supplierCode}
@@ -868,7 +830,7 @@ function PoPickupForm({
               setPicked([]);
             }}
           />
-        </div>
+        </Labelled>
       )}
       {by === "po" && poNo !== null && (
         <PoLinePicker filter={{ poNo }} picked={picked} onChange={setPicked} />
@@ -876,8 +838,7 @@ function PoPickupForm({
       {by === "supplier" && supplierCode !== "" && (
         <PoLinePicker filter={{ supplierCode }} picked={picked} onChange={setPicked} />
       )}
-      <div className="grid gap-1.5">
-        <Label htmlFor="po-pickup-notes">Notes for the driver</Label>
+      <Labelled tight id="po-pickup-notes" label="Notes for the driver">
         <Textarea
           id="po-pickup-notes"
           value={notes}
@@ -885,16 +846,13 @@ function PoPickupForm({
           rows={2}
           onChange={(e) => setNotes(e.target.value)}
         />
-      </div>
+      </Labelled>
       <Refusal message={error} plain />
-      <DialogFooter>
-        <Button type="button" variant="outline" onClick={onClose}>
-          Cancel
-        </Button>
-        <Button type="submit" disabled={saving || picked.length === 0}>
-          Add PO pickup
-        </Button>
-      </DialogFooter>
+      <DialogButtons
+        onCancel={onClose}
+        save="Add PO pickup"
+        disabled={saving || picked.length === 0}
+      />
     </form>
   );
 }

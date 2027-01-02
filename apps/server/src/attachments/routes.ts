@@ -10,7 +10,6 @@ import {
   StaffUser,
   Unauthorized,
   UploadAttachmentParams,
-  ValidationFailed,
 } from "@rl-one/domain";
 import * as Effect from "effect/Effect";
 import * as HttpServerRequest from "effect/http/HttpServerRequest";
@@ -19,6 +18,7 @@ import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
 import type { StoredFile } from "../files/FileStorage.ts";
 import { callerVia } from "../history/session.ts";
+import { invalid } from "../shared/refusals.ts";
 import { AttachmentStore } from "./AttachmentStore.ts";
 
 const decodeStaffUser = Schema.decodeUnknownOption(Schema.fromJsonString(StaffUser));
@@ -53,11 +53,11 @@ const upload = Effect.fn("AttachmentRoutes.upload")(function* (
 ) {
   const params = decodeParams(Object.fromEntries(url.searchParams));
   if (Option.isNone(params)) {
-    return refuse(new ValidationFailed({ message: "Say which record the file is for" }));
+    return refuse(invalid("Say which record the file is for"));
   }
   const size = Number(request.headers["content-length"] ?? Number.NaN);
   if (!Number.isSafeInteger(size) || size < 0) {
-    return refuse(new ValidationFailed({ message: "The upload did not say how big the file is" }));
+    return refuse(invalid("The upload did not say how big the file is"));
   }
   const web = yield* HttpServerRequest.toWeb(request).pipe(Effect.orDie);
   const store = yield* AttachmentStore;

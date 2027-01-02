@@ -4,29 +4,17 @@ import * as Exit from "effect/Exit";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
 import { ListChecksIcon, LockIcon } from "lucide-react";
 import { useMemo, useState } from "react";
+import { Choice } from "@/components/choice";
 import { condensedTable } from "@/components/data-table/condensed";
+import { DialogButtons, DialogHead } from "@/components/dialog-parts";
+import { FieldBox, InputField } from "@/components/field-box";
 import { JobLink } from "@/components/links";
 import { OneLine } from "@/components/one-line";
 import { Refusal } from "@/components/refusal";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-} from "@/components/ui/dialog";
-import { Field, FieldLabel } from "@/components/ui/field";
+import { Dialog, DialogContent } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@/components/ui/select";
 import { Skeleton } from "@/components/ui/skeleton";
 import {
   Table,
@@ -245,34 +233,29 @@ function MoveStepsForm({
 
   return (
     <div className="grid gap-5">
-      <DialogHeader>
-        <DialogTitle>Move steps</DialogTitle>
-        <DialogDescription>
-          One machine's steps on the days you pick: for a breakdown, or to make room. Untick the
-          ones that stay. They keep their order and go after what is already planned on the new day;
-          each job's later steps follow if they have to.
-        </DialogDescription>
-      </DialogHeader>
+      <DialogHead title="Move steps">
+        One machine's steps on the days you pick: for a breakdown, or to make room. Untick the ones
+        that stay. They keep their order and go after what is already planned on the new day; each
+        job's later steps follow if they have to.
+      </DialogHead>
       <div className="grid gap-4 sm:grid-cols-2">
-        <Field>
-          <FieldLabel htmlFor="move-line">On machine</FieldLabel>
-          <Select value={line} onValueChange={setLine}>
-            <SelectTrigger id="move-line">
-              <SelectValue placeholder="Pick a machine" />
-            </SelectTrigger>
-            <SelectContent>
-              {lines.map((l) => (
-                <SelectItem key={l.code} value={l.code}>
-                  {l.code} · {l.description}
-                </SelectItem>
-              ))}
-            </SelectContent>
-          </Select>
-        </Field>
+        <FieldBox id="move-line" label="On machine">
+          <Choice
+            value={line}
+            onChange={setLine}
+            options={lines.map((l) => [
+              l.code,
+              <>
+                {l.code} · {l.description}
+              </>,
+            ])}
+            placeholder="Pick a machine"
+            id="move-line"
+          />
+        </FieldBox>
         <div className="grid gap-1.5">
           <div className="flex gap-2">
-            <Field>
-              <FieldLabel htmlFor="move-from">Planned from</FieldLabel>
+            <FieldBox id="move-from" label="Planned from">
               <Input
                 id="move-from"
                 type="date"
@@ -286,27 +269,24 @@ function MoveStepsForm({
                   );
                 }}
               />
-            </Field>
-            <Field>
-              <FieldLabel htmlFor="move-until">to</FieldLabel>
-              <Input
-                id="move-until"
-                type="date"
-                min={from}
-                max={addDays(from, DAYS_AHEAD)}
-                value={until}
-                onChange={(e) => {
-                  const next = e.target.value;
-                  setUntil(isDay(next) && next >= from ? next : from);
-                }}
-              />
-            </Field>
+            </FieldBox>
+            <InputField
+              id="move-until"
+              label="to"
+              type="date"
+              min={from}
+              max={addDays(from, DAYS_AHEAD)}
+              value={until}
+              onValue={(value) => {
+                const next = value;
+                setUntil(isDay(next) && next >= from ? next : from);
+              }}
+            />
           </div>
           <div className="flex flex-wrap gap-1">
             {Object.entries(ends).map(([name, end]) => (
               <Button
                 key={name}
-                type="button"
                 size="sm"
                 variant={until === end ? "secondary" : "ghost"}
                 aria-pressed={until === end}
@@ -318,37 +298,40 @@ function MoveStepsForm({
             ))}
           </div>
         </div>
-        <Field>
-          <FieldLabel htmlFor="move-to">Move to machine</FieldLabel>
-          <Select value={to} onValueChange={setTo}>
-            <SelectTrigger id="move-to">
-              <SelectValue />
-            </SelectTrigger>
-            <SelectContent>
-              <SelectItem value={STAY}>Leave on its machine</SelectItem>
-              {lines
+        <FieldBox id="move-to" label="Move to machine">
+          <Choice
+            value={to}
+            onChange={setTo}
+            options={[
+              [STAY, "Leave on its machine"],
+              ...lines
                 .filter((l) => l.code !== line)
-                .map((l) => (
-                  <SelectItem key={l.code} value={l.code}>
-                    {l.code} · {l.description}
-                  </SelectItem>
-                ))}
-            </SelectContent>
-          </Select>
-        </Field>
-        <Field>
-          <FieldLabel htmlFor="move-day-kind">Day</FieldLabel>
+                .map(
+                  (l) =>
+                    [
+                      l.code,
+                      <>
+                        {l.code} · {l.description}
+                      </>,
+                    ] as const,
+                ),
+            ]}
+            id="move-to"
+          />
+        </FieldBox>
+        <FieldBox id="move-day-kind" label="Day">
           <div className="flex gap-2">
-            <Select value={dayKind} onValueChange={(v) => setDayKind(v as BulkDay["kind"])}>
-              <SelectTrigger id="move-day-kind" className="flex-1">
-                <SelectValue />
-              </SelectTrigger>
-              <SelectContent>
-                <SelectItem value="keep">Keep each step's day</SelectItem>
-                <SelectItem value="on">All on one day</SelectItem>
-                <SelectItem value="later">Later by working days</SelectItem>
-              </SelectContent>
-            </Select>
+            <Choice
+              value={dayKind}
+              onChange={setDayKind}
+              options={[
+                ["keep", "Keep each step's day"],
+                ["on", "All on one day"],
+                ["later", "Later by working days"],
+              ]}
+              id="move-day-kind"
+              className="flex-1"
+            />
             {dayKind === "on" && (
               <Input
                 type="date"
@@ -371,7 +354,7 @@ function MoveStepsForm({
               />
             )}
           </div>
-        </Field>
+        </FieldBox>
       </div>
       {line !== "" && (
         <div className="max-h-[42vh] overflow-y-auto">
@@ -496,16 +479,18 @@ function MoveStepsForm({
         </p>
       )}
       <Refusal message={error} />
-      <DialogFooter>
-        <Button type="button" variant="outline" onClick={onDone}>
-          Cancel
-        </Button>
-        <Button disabled={busy || moves.length === 0 || tooMany} onClick={() => void submit()}>
-          Move {formatInteger(moves.length)} step{moves.length === 1 ? "" : "s"}
-          {target && ` to ${target.code}`}
-          {bulkDay?.kind === "on" && ` on ${formatDate(bulkDay.day)}`}
-        </Button>
-      </DialogFooter>
+      <DialogButtons
+        onCancel={onDone}
+        save={
+          <>
+            Move {formatInteger(moves.length)} step{moves.length === 1 ? "" : "s"}
+            {target && ` to ${target.code}`}
+            {bulkDay?.kind === "on" && ` on ${formatDate(bulkDay.day)}`}
+          </>
+        }
+        disabled={busy || moves.length === 0 || tooMany}
+        onSave={() => void submit()}
+      />
     </div>
   );
 }

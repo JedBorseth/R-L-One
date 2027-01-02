@@ -4,26 +4,14 @@ import * as Exit from "effect/Exit";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
 import { useMemo, useState } from "react";
 import { toast } from "sonner";
+import { Choice } from "@/components/choice";
 import { useSavingDialog } from "@/components/confirm";
+import { DialogButtons, DialogHead } from "@/components/dialog-parts";
+import { Labelled } from "@/components/field-box";
 import { Refusal } from "@/components/refusal";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-} from "@/components/ui/dialog";
-import { Label } from "@/components/ui/label";
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@/components/ui/select";
+import { Dialog, DialogContent } from "@/components/ui/dialog";
 import { describeExit } from "@/lib/errors";
 import {
   addStandardMaterialsAtom,
@@ -100,35 +88,27 @@ function StandardGradesBody({ onDone }: { readonly onDone: () => void }) {
 
   return (
     <div className="grid gap-5">
-      <DialogHeader>
-        <DialogTitle>Add standard grades</DialogTitle>
-        <DialogDescription>
-          The ECT and burst grades RL quotes from, in one flute. Each is named the way RL has always
-          named grades and carries its test. Add what each supplier charges afterwards.
-        </DialogDescription>
-      </DialogHeader>
+      <DialogHead title="Add standard grades">
+        The ECT and burst grades RL quotes from, in one flute. Each is named the way RL has always
+        named grades and carries its test. Add what each supplier charges afterwards.
+      </DialogHead>
 
-      <div className="grid gap-1.5">
-        <Label htmlFor="standard-grades-flute">Flute</Label>
-        <Select
+      <Labelled tight id="standard-grades-flute" label="Flute">
+        <Choice
           value={flute}
-          onValueChange={(f) => {
+          onChange={(f) => {
             setFlute(f);
             setTicked(new Set());
           }}
-        >
-          <SelectTrigger id="standard-grades-flute" className="w-full">
-            <SelectValue placeholder="Choose a flute" />
-          </SelectTrigger>
-          <SelectContent>
-            {flutes.map((f) => (
-              <SelectItem key={f.code} value={f.code}>
-                {f.description ? `${f.code} · ${f.description}` : f.code}
-              </SelectItem>
-            ))}
-          </SelectContent>
-        </Select>
-      </div>
+          options={flutes.map((f) => [
+            f.code,
+            f.description ? `${f.code} · ${f.description}` : f.code,
+          ])}
+          placeholder="Choose a flute"
+          id="standard-grades-flute"
+          className="w-full"
+        />
+      </Labelled>
 
       {flute && (
         <fieldset className="grid gap-2">
@@ -164,7 +144,6 @@ function StandardGradesBody({ onDone }: { readonly onDone: () => void }) {
           </div>
           <div className="flex gap-2 pt-1">
             <Button
-              type="button"
               variant="outline"
               size="sm"
               onClick={() =>
@@ -179,14 +158,7 @@ function StandardGradesBody({ onDone }: { readonly onDone: () => void }) {
 
       <Refusal message={error} />
 
-      <DialogFooter>
-        <Button type="button" variant="outline" onClick={onDone}>
-          Cancel
-        </Button>
-        <Button type="button" onClick={submit} disabled={busy}>
-          Add grades
-        </Button>
-      </DialogFooter>
+      <DialogButtons onCancel={onDone} save="Add grades" disabled={busy} onSave={submit} />
     </div>
   );
 }

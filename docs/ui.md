@@ -139,6 +139,10 @@ by themselves.
 | Forms | TanStack Form via `components/form.tsx` (below) |
 | Destructive or hard-to-undo action | `ConfirmButton` / `ConfirmDialog` from `components/confirm.tsx` (below) |
 | Formatting | `lib/format.ts`: `formatMoney` ("$1,234.50"; `money` is the same), `formatMoneyCompact`, `formatDate`, `formatDue`, …; printed documents use the bare `amount` with the currency code on the total |
+| A button's or a form's save | `useSave(atom, keys)` from `lib/use-save.ts`: runs it, says it is busy, and keeps why it was refused for a `Refusal` |
+| A dialog's title and buttons | `DialogHead` and `DialogButtons` from `components/dialog-parts.tsx`; `DialogFor` is a whole dialog about one thing, open while there is one |
+| A select | `Choice` from `components/choice.tsx`, given its options as a list |
+| A box with its label | `Labelled`, `FieldBox` (with a hint) and `InputField` from `components/field-box.tsx` |
 | Server errors in words | `describeError` / `describeExit` in `lib/errors.ts` (every tagged error in the contract; pass overrides for screen-specific wording) |
 | Primitives | shadcn in `components/ui/` (Dialog, Sheet, Tabs, DropdownMenu, Select, Tooltip, …). Add more with `pnpm --filter @rl-one/web exec shadcn add <name>`; then replace any `from "cn"` import it writes with `from "@/lib/utils"` and run `pnpm format`. |
 

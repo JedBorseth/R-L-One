@@ -10,18 +10,12 @@ import { LinePrice } from "@/components/app/line-price";
 import { Panel } from "@/components/app/page";
 import { ConfirmButton } from "@/components/confirm";
 import { type Column, DataTable } from "@/components/data-table";
+import { DialogButtons, DialogHead } from "@/components/dialog-parts";
 import { CustomerLink, OrderRef, PartLink, SpecLink } from "@/components/links";
 import { fillColumn, OneLine } from "@/components/one-line";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-} from "@/components/ui/dialog";
+import { Dialog, DialogContent } from "@/components/ui/dialog";
 import { Label } from "@/components/ui/label";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Textarea } from "@/components/ui/textarea";
@@ -298,13 +292,10 @@ function KeepDialog({
   return (
     <Dialog open={open} onOpenChange={close}>
       <DialogContent className="sm:max-w-lg">
-        <DialogHeader>
-          <DialogTitle>Keep the old price?</DialogTitle>
-          <DialogDescription>
-            {lineWord(lines.length)} will ship at the price on the order, whatever the date, as an
-            exception to "{increase.name}". The price list and other orders keep the new prices.
-          </DialogDescription>
-        </DialogHeader>
+        <DialogHead title="Keep the old price?">
+          {lineWord(lines.length)} will ship at the price on the order, whatever the date, as an
+          exception to "{increase.name}". The price list and other orders keep the new prices.
+        </DialogHead>
         <div className="space-y-1.5">
           <Label htmlFor={reasonId}>Reason</Label>
           <Textarea
@@ -316,17 +307,14 @@ function KeepDialog({
           />
         </div>
         {error && <p className="text-critical-ink text-sm">{error}</p>}
-        <DialogFooter>
-          <Button variant="ghost" onClick={() => close(false)} disabled={pending}>
-            Cancel
-          </Button>
-          <Button
-            onClick={confirm}
-            disabled={pending || reason.trim() === "" || lines.length === 0}
-          >
-            {pending ? "Saving…" : "Keep the old price"}
-          </Button>
-        </DialogFooter>
+        <DialogButtons
+          quiet
+          onCancel={() => close(false)}
+          locked={pending}
+          save={pending ? "Saving…" : "Keep the old price"}
+          disabled={pending || reason.trim() === "" || lines.length === 0}
+          onSave={confirm}
+        />
       </DialogContent>
     </Dialog>
   );

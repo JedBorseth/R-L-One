@@ -1,15 +1,9 @@
 import type { CallOff, IsoDate } from "@rl-one/domain";
 import { CalendarPlusIcon, PlusIcon, Trash2Icon } from "lucide-react";
 import { useState } from "react";
+import { Choice } from "@/components/choice";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@/components/ui/select";
 import { addDays, formatNumber } from "@/lib/format";
 import { parseWholeQuantity } from "@/lib/quantity";
 
@@ -187,18 +181,14 @@ function FillInstalments({
         onChange={(e) => setEach(e.target.value)}
       />
       every
-      <Select value={step} onValueChange={(value) => setStep(value as CallOffStep)}>
-        <SelectTrigger size="sm" className="h-8 w-28" aria-label="How often">
-          <SelectValue />
-        </SelectTrigger>
-        <SelectContent>
-          {callOffSteps.map((s) => (
-            <SelectItem key={s} value={s}>
-              {STEP_LABELS[s]}
-            </SelectItem>
-          ))}
-        </SelectContent>
-      </Select>
+      <Choice
+        value={step}
+        onChange={setStep}
+        options={callOffSteps.map((s) => [s, STEP_LABELS[s]])}
+        size="sm"
+        className="h-8 w-28"
+        aria-label="How often"
+      />
       from
       <Input
         type="date"
@@ -208,7 +198,6 @@ function FillInstalments({
         onChange={(e) => setFrom(e.target.value)}
       />
       <Button
-        type="button"
         variant="outline"
         size="sm"
         disabled={filled === null}
@@ -280,7 +269,6 @@ export function CallOffRows({
             onChange={(e) => update(row.key, { reference: e.target.value })}
           />
           <Button
-            type="button"
             variant="ghost"
             size="icon"
             className="text-muted-foreground size-9"
@@ -295,7 +283,6 @@ export function CallOffRows({
       ))}
       <div className="flex flex-wrap items-center gap-2">
         <Button
-          type="button"
           variant="outline"
           size="sm"
           onClick={() => onChange([...rows, nextCallOff(rows, left)])}

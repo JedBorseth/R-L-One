@@ -6,6 +6,7 @@ import * as AsyncResult from "effect/reactivity/AsyncResult";
 import { ArrowLeftIcon, PrinterIcon, SendIcon } from "lucide-react";
 import { type ReactNode, useState } from "react";
 import { toast } from "sonner";
+import { Labelled } from "@/components/field-box";
 import { EmailAcknowledgementsButton } from "@/components/orders/email-acknowledgement";
 import { acknowledgementsTitle } from "@/components/orders/pdf/make-acknowledgement-pdf";
 import { useAcknowledgementPdf } from "@/components/orders/pdf/use-acknowledgement-pdf";
@@ -245,8 +246,7 @@ function RangeForm({ search }: { readonly search: AcknowledgementsSearch }) {
         });
       }}
     >
-      <div className="grid gap-1.5">
-        <Label htmlFor="ack-from-no">From order no.</Label>
+      <Labelled tight id="ack-from-no" label="From order no.">
         <Input
           reads="text"
           id="ack-from-no"
@@ -254,9 +254,8 @@ function RangeForm({ search }: { readonly search: AcknowledgementsSearch }) {
           value={fromNo}
           onChange={(e) => setFromNo(e.target.value)}
         />
-      </div>
-      <div className="grid gap-1.5">
-        <Label htmlFor="ack-to-no">To order no.</Label>
+      </Labelled>
+      <Labelled tight id="ack-to-no" label="To order no.">
         <Input
           reads="text"
           id="ack-to-no"
@@ -264,9 +263,8 @@ function RangeForm({ search }: { readonly search: AcknowledgementsSearch }) {
           value={toNo}
           onChange={(e) => setToNo(e.target.value)}
         />
-      </div>
-      <div className="grid gap-1.5">
-        <Label htmlFor="ack-from-date">Ordered from</Label>
+      </Labelled>
+      <Labelled tight id="ack-from-date" label="Ordered from">
         <Input
           id="ack-from-date"
           type="date"
@@ -274,9 +272,8 @@ function RangeForm({ search }: { readonly search: AcknowledgementsSearch }) {
           value={from}
           onChange={(e) => setFrom(e.target.value)}
         />
-      </div>
-      <div className="grid gap-1.5">
-        <Label htmlFor="ack-to-date">Ordered to</Label>
+      </Labelled>
+      <Labelled tight id="ack-to-date" label="Ordered to">
         <Input
           id="ack-to-date"
           type="date"
@@ -284,7 +281,7 @@ function RangeForm({ search }: { readonly search: AcknowledgementsSearch }) {
           value={to}
           onChange={(e) => setTo(e.target.value)}
         />
-      </div>
+      </Labelled>
       <div className="flex items-center gap-2 sm:col-span-3">
         <Checkbox
           id="ack-awaiting"

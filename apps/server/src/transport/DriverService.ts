@@ -1,22 +1,16 @@
 import {
   businessDate,
   type ChangeDeliveryPayload,
-  type CollectionTrip,
   CurrentUser,
   type Driver,
-  type DriverDay,
   Forbidden,
   type GetDriverDayPayload,
-  InvalidState,
   type MoveRestOfTripPayload,
-  NotFound,
   type RecordDeliveryPayload,
   type RecordDeliveryWithoutTripPayload,
   type RecordNotDeliveredPayload,
   receiverNeeded,
-  type Trip,
   tripLabel,
-  ValidationFailed,
 } from "@rl-one/domain";
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
@@ -28,42 +22,30 @@ import { forgetOnError, keepBytes } from "../files/FileStorage.ts";
 import { Mailer } from "../mail/Mailer.ts";
 import { afterCommit } from "../shared/afterCommit.ts";
 import { ON_OUR_TRUCK } from "../shared/ourTruck.ts";
+import { invalid, invalidState, notFound } from "../shared/refusals.ts";
+import { rowsOf } from "../shared/rows.ts";
 import { CollectionTripService } from "./CollectionTripService.ts";
 import { DeliveryRecords, receiptName } from "./DeliveryRecords.ts";
 import { STOP_DONE } from "./stopDeliveries.ts";
 import { TransportSetupRepo } from "./TransportSetupRepo.ts";
 import { TripService } from "./TripService.ts";
 
-const decodeTripHeads = Schema.decodeUnknownEffect(
-  Schema.Array(
-    Schema.Struct({
-      tripNo: Schema.Int,
-      status: Schema.String,
-      driverCode: Schema.NullOr(Schema.String),
-    }),
-  ),
-);
-const decodeNos = Schema.decodeUnknownEffect(
-  Schema.Array(Schema.Struct({ despatchNo: Schema.Int })),
-);
-const decodeCounts = Schema.decodeUnknownEffect(Schema.Array(Schema.Struct({ left: Schema.Int })));
-const decodeProofNames = Schema.decodeUnknownEffect(
-  Schema.Array(Schema.Struct({ fileName: Schema.String })),
-);
+const readTripHeads = rowsOf({
+  tripNo: Schema.Int,
+  status: Schema.String,
+  driverCode: Schema.NullOr(Schema.String),
+});
+const readNos = rowsOf({ despatchNo: Schema.Int });
+const readCounts = rowsOf({ left: Schema.Int });
+const readProofNames = rowsOf({ fileName: Schema.String });
 
-const decodeBols = Schema.decodeUnknownEffect(
-  Schema.Array(
-    Schema.Struct({
-      status: Schema.String,
-      onOurTruck: Schema.Boolean,
-      tripNo: Schema.NullOr(Schema.Int),
-      delivered: Schema.Boolean,
-    }),
-  ),
-);
-const decodeSizes = Schema.decodeUnknownEffect(
-  Schema.Array(Schema.Struct({ code: Schema.String, description: Schema.String })),
-);
+const readBols = rowsOf({
+  status: Schema.String,
+  onOurTruck: Schema.Boolean,
+  tripNo: Schema.NullOr(Schema.Int),
+  delivered: Schema.Boolean,
+});
+const readSizes = rowsOf({ code: Schema.String, description: Schema.String });
 
 /** How far ahead of RL One's clock an office computer's may run, in ms. */
 const CLOCK_SLACK = 5 * 60_000;
@@ -87,57 +69,10 @@ const isJpeg = (data: Uint8Array) => data[0] === 0xff && data[1] === 0xd8 && dat
  * Driver mode (docs/transport.md, "Driver mode"). A driver (`deliveries.drive`) reaches the
  * trips they drive, found by their work email; despatch staff (`despatch.edit`) reach any.
  */
-export class DriverService extends Context.Service<
-  DriverService,
+export class DriverService extends Context.Service<DriverService>()(
+  "rl-one/transport/DriverService",
   {
-    readonly day: (
-      input: GetDriverDayPayload,
-    ) => Effect.Effect<DriverDay, NotFound | Forbidden, CurrentUser>;
-    readonly record: (
-      input: RecordDeliveryPayload,
-    ) => Effect.Effect<Trip, NotFound | InvalidState | ValidationFailed | Forbidden, CurrentUser>;
-    /** The goods come back: the stop is done and the BOL is free for another trip. */
-    /** What a truck that is out has left goes on another trip (`MoveRestOfTripPayload`). */
-    readonly moveRest: (
-      input: MoveRestOfTripPayload,
-    ) => Effect.Effect<Trip, NotFound | InvalidState | ValidationFailed, CurrentUser>;
-    readonly recordNotDelivered: (
-      input: RecordNotDeliveredPayload,
-    ) => Effect.Effect<Trip, NotFound | InvalidState | ValidationFailed | Forbidden, CurrentUser>;
-    /** What became of a BOL that went on none of our trips, entered by despatch staff. */
-    readonly recordWithoutTrip: (
-      input: RecordDeliveryWithoutTripPayload,
-    ) => Effect.Effect<void, NotFound | InvalidState | ValidationFailed, CurrentUser>;
-    /** Despatch staff correct any delivery; a driver their own, soon after (`DeliveryRecords`). */
-    readonly changeDelivery: (
-      input: ChangeDeliveryPayload,
-    ) => Effect.Effect<void, NotFound | InvalidState | ValidationFailed | Forbidden, CurrentUser>;
-    readonly markCalled: (
-      tripNo: number,
-      despatchNo: number,
-      called: boolean,
-    ) => Effect.Effect<Trip, NotFound | Forbidden, CurrentUser>;
-    readonly confirmCollection: (
-      tripNo: number,
-      poLineId: number,
-      collected: boolean,
-      quantity?: number,
-    ) => Effect.Effect<CollectionTrip, NotFound | Forbidden | ValidationFailed, CurrentUser>;
-    /**
-     * A quick stop made (or not after all). The first puts a planned trip on the road, the
-     * last of the trip's stops brings it home; taking one back from a done trip puts it back
-     * on the road.
-     */
-    readonly markQuickStopDone: (
-      tripNo: number,
-      pickupId: number,
-      done: boolean,
-    ) => Effect.Effect<Trip, NotFound | Forbidden, CurrentUser>;
-  }
->()("rl-one/transport/DriverService") {
-  static readonly layer = Layer.effect(
-    DriverService,
-    Effect.gen(function* () {
+    make: Effect.gen(function* () {
       const sql = yield* SqlClient.SqlClient;
       const trips = yield* TripService;
       const collections = yield* CollectionTripService;
@@ -172,7 +107,7 @@ export class DriverService extends Context.Service<
         let driver: Driver | null;
         if (input.driverCode !== undefined) {
           const found = (yield* setup.listDrivers(true)).find((d) => d.code === input.driverCode);
-          if (!found) return yield* new NotFound({ entity: "Driver", key: input.driverCode });
+          if (!found) return yield* notFound("Driver", input.driverCode);
           yield* mayDrive(found.code);
           driver = found;
         } else {
@@ -187,7 +122,7 @@ export class DriverService extends Context.Service<
           JOIN reference_codes c ON c.kind = 'pallet_type' AND c.code = e.pallet_type_code
           WHERE c.active
           ORDER BY c.sort_order, c.code
-        `.pipe(Effect.flatMap(decodeSizes), Effect.orDie);
+        `.pipe(readSizes);
         return {
           date,
           now: new Date(),
@@ -207,8 +142,7 @@ export class DriverService extends Context.Service<
           FROM trips WHERE trip_no = ${tripNo}
           ${lock ? sql`FOR UPDATE` : sql``}
         `.pipe(
-          Effect.flatMap(decodeTripHeads),
-          Effect.orDie,
+          readTripHeads,
           Effect.map((rows) => rows[0]),
         );
 
@@ -220,8 +154,7 @@ export class DriverService extends Context.Service<
           WHERE ts.trip_no = ${tripNo} AND d.despatch_no = ${despatchNo}
           FOR UPDATE OF d
         `.pipe(
-          Effect.flatMap(decodeNos),
-          Effect.orDie,
+          readNos,
           Effect.map((rows) => rows.length > 0),
         );
 
@@ -233,14 +166,14 @@ export class DriverService extends Context.Service<
         const [now] = yield* sql`
           SELECT trip_no AS "tripNo", '' AS status, NULL AS "driverCode" FROM trip_stops
           WHERE despatch_no = ${despatchNo} AND not_delivered_id IS NULL
-        `.pipe(Effect.flatMap(decodeTripHeads), Effect.orDie);
+        `.pipe(readTripHeads);
         return yield* now
-          ? new InvalidState({
-              entity: "Despatch",
-              key: String(despatchNo),
-              message: `BOL ${despatchNo} is on ${tripLabel(now.tripNo)} now: record its delivery there`,
-            })
-          : new NotFound({ entity: "Trip stop", key: `${tripLabel(tripNo)} BOL ${despatchNo}` });
+          ? invalidState(
+              "Despatch",
+              despatchNo,
+              `BOL ${despatchNo} is on ${tripLabel(now.tripNo)} now: record its delivery there`,
+            )
+          : notFound("Trip stop", `${tripLabel(tripNo)} BOL ${despatchNo}`);
       });
 
       /**
@@ -256,7 +189,7 @@ export class DriverService extends Context.Service<
                   + (SELECT count(*) FROM trip_pickups qp
                      WHERE qp.trip_no = ${tripNo} AND qp.kind <> 'collect'
                        AND qp.done_at IS NULL))::int AS left
-        `.pipe(Effect.flatMap(decodeCounts), Effect.orDie);
+        `.pipe(readCounts);
         const allDone = count?.left === 0;
         yield* sql`
           UPDATE trips
@@ -281,7 +214,7 @@ export class DriverService extends Context.Service<
       ) {
         const [proof] = yield* sql`
           SELECT file_name AS "fileName" FROM despatch_proofs WHERE despatch_no = ${despatchNo}
-        `.pipe(Effect.flatMap(decodeProofNames), Effect.orDie);
+        `.pipe(readProofNames);
         if (proof && proof.fileName !== receiptName(despatchNo)) return;
         const kept = yield* keepBytes("proofs", receipt);
         yield* sql`
@@ -302,24 +235,20 @@ export class DriverService extends Context.Service<
         const receiverName = input.receiverName.trim();
         const note = input.note.trim();
         if (receiverNeeded(input.outcome) && receiverName === "")
-          return yield* new ValidationFailed({ message: "Enter who received the load" });
+          return yield* invalid("Enter who received the load");
         if (input.outcome !== "delivered" && note === "")
-          return yield* new ValidationFailed({ message: "Say what was wrong with the load" });
-        if (!isJpeg(input.receipt))
-          return yield* new ValidationFailed({ message: "The receipt is not a JPEG image" });
+          return yield* invalid("Say what was wrong with the load");
+        if (!isJpeg(input.receipt)) return yield* invalid("The receipt is not a JPEG image");
         const customerCopy = input.customerCopy;
         if (customerCopy !== undefined && !isJpeg(customerCopy))
-          return yield* new ValidationFailed({
-            message: "The customer's copy of the receipt is not a JPEG image",
-          });
+          return yield* invalid("The customer's copy of the receipt is not a JPEG image");
 
         // False for a delivery sent again from the phone's queue: it changes nothing.
         const recorded = yield* sql
           .withTransaction(
             Effect.gen(function* () {
               const trip = yield* head(input.tripNo, true);
-              if (!trip)
-                return yield* new NotFound({ entity: "Trip", key: tripLabel(input.tripNo) });
+              if (!trip) return yield* notFound("Trip", tripLabel(input.tripNo));
               yield* mayDrive(trip.driverCode);
               // A retry of a delivery already recorded changes nothing.
               if (yield* records.seen(input.idempotencyKey)) return false;
@@ -388,14 +317,12 @@ export class DriverService extends Context.Service<
       ) {
         const user = yield* CurrentUser;
         const reason = input.reason.trim();
-        if (reason === "")
-          return yield* new ValidationFailed({ message: "Say why it was not delivered" });
+        if (reason === "") return yield* invalid("Say why it was not delivered");
         yield* sql
           .withTransaction(
             Effect.gen(function* () {
               const trip = yield* head(input.tripNo, true);
-              if (!trip)
-                return yield* new NotFound({ entity: "Trip", key: tripLabel(input.tripNo) });
+              if (!trip) return yield* notFound("Trip", tripLabel(input.tripNo));
               yield* mayDrive(trip.driverCode);
               if (yield* records.seen(input.idempotencyKey)) return;
               if (!(yield* onTrip(input.tripNo, input.despatchNo)))
@@ -416,28 +343,27 @@ export class DriverService extends Context.Service<
         return yield* trips.get(input.tripNo).pipe(Effect.orDie);
       });
 
+      /** What a truck that is out has left goes on another trip (`MoveRestOfTripPayload`). */
       const moveRest = Effect.fn("DriverService.moveRest")(function* (
         input: MoveRestOfTripPayload,
       ) {
         const user = yield* CurrentUser;
         const reason = input.reason.trim();
-        if (reason === "")
-          return yield* new ValidationFailed({ message: "Say why it can't finish the trip" });
+        if (reason === "") return yield* invalid("Say why it can't finish the trip");
         return yield* sql
           .withTransaction(
             Effect.gen(function* () {
               const trip = yield* head(input.tripNo, true);
               const refuse = (message: string) =>
-                new InvalidState({ entity: "Trip", key: tripLabel(input.tripNo), message });
-              if (!trip)
-                return yield* new NotFound({ entity: "Trip", key: tripLabel(input.tripNo) });
+                invalidState("Trip", tripLabel(input.tripNo), message);
+              if (!trip) return yield* notFound("Trip", tripLabel(input.tripNo));
               if (trip.status !== "dispatched")
                 return yield* refuse("Only a truck that is out has a load to move to another");
               const left = yield* sql`
                 SELECT ts.despatch_no AS "despatchNo" FROM trip_stops ts
                 WHERE ts.trip_no = ${input.tripNo} AND NOT ${sql.literal(STOP_DONE)}
                 ORDER BY ts.seq
-              `.pipe(Effect.flatMap(decodeNos), Effect.orDie);
+              `.pipe(readNos);
               if (left.length === 0) return yield* refuse("Every delivery on it is recorded");
               const despatchNos = left.map((s) => s.despatchNo);
               const capturedAt = new Date();
@@ -469,14 +395,14 @@ export class DriverService extends Context.Service<
           .pipe(Effect.catchTag("SqlError", (e) => Effect.die(e)));
       });
 
+      /** What became of a BOL that went on none of our trips, entered by despatch staff. */
       const recordWithoutTrip = Effect.fn("DriverService.recordWithoutTrip")(
         function* (input: RecordDeliveryWithoutTripPayload) {
           const user = yield* CurrentUser;
           const { despatchNo, outcome, receipt, capturedAt } = input;
           const receiverName = input.receiverName.trim();
           const note = input.note.trim();
-          const refuse = (message: string) =>
-            new InvalidState({ entity: "Despatch", key: String(despatchNo), message });
+          const refuse = (message: string) => invalidState("Despatch", despatchNo, message);
           const [bol] = yield* sql`
             SELECT d.status, ${sql.literal(ON_OUR_TRUCK("d"))} AS "onOurTruck",
                    (SELECT ts.trip_no FROM trip_stops ts
@@ -486,8 +412,8 @@ export class DriverService extends Context.Service<
                      AS delivered
             FROM despatch_notes d WHERE d.despatch_no = ${despatchNo}
             FOR UPDATE
-          `.pipe(Effect.flatMap(decodeBols), Effect.orDie);
-          if (!bol) return yield* new NotFound({ entity: "Despatch", key: String(despatchNo) });
+          `.pipe(readBols);
+          if (!bol) return yield* notFound("Despatch", despatchNo);
           if (yield* records.seen(input.idempotencyKey)) return;
           if (bol.status !== "confirmed") return yield* refuse("The shipment is cancelled");
           if (bol.delivered)
@@ -503,10 +429,9 @@ export class DriverService extends Context.Service<
               `BOL ${despatchNo} goes on our own truck: put it on a trip, or change how it goes`,
             );
           if (capturedAt.getTime() > Date.now() + CLOCK_SLACK)
-            return yield* new ValidationFailed({ message: "The delivery can't be in the future" });
+            return yield* invalid("The delivery can't be in the future");
           if (outcome === "not_delivered") {
-            if (note === "")
-              return yield* new ValidationFailed({ message: "Say why it was not delivered" });
+            if (note === "") return yield* invalid("Say why it was not delivered");
             yield* records.fail({
               despatchNo,
               tripNo: null,
@@ -519,11 +444,11 @@ export class DriverService extends Context.Service<
             return;
           }
           if (receiverNeeded(outcome) && receiverName === "")
-            return yield* new ValidationFailed({ message: "Enter who received the load" });
+            return yield* invalid("Enter who received the load");
           if (outcome !== "delivered" && note === "")
-            return yield* new ValidationFailed({ message: "Say what was wrong with the load" });
+            return yield* invalid("Say what was wrong with the load");
           if (receipt !== undefined && !isJpeg(receipt))
-            return yield* new ValidationFailed({ message: "The receipt is not a JPEG image" });
+            return yield* invalid("The receipt is not a JPEG image");
           yield* records.sign({
             despatchNo,
             tripNo: null,
@@ -543,6 +468,7 @@ export class DriverService extends Context.Service<
         Effect.catchTag("SqlError", (e) => Effect.die(e)),
       );
 
+      /** Despatch staff correct any delivery; a driver their own, soon after (`DeliveryRecords`). */
       const changeDelivery = (input: ChangeDeliveryPayload) =>
         records.change(input, (tripNo) =>
           head(tripNo, false).pipe(Effect.flatMap((trip) => mayDrive(trip?.driverCode ?? null))),
@@ -554,7 +480,7 @@ export class DriverService extends Context.Service<
         called: boolean,
       ) {
         const trip = yield* head(tripNo, false);
-        if (!trip) return yield* new NotFound({ entity: "Trip", key: tripLabel(tripNo) });
+        if (!trip) return yield* notFound("Trip", tripLabel(tripNo));
         yield* mayDrive(trip.driverCode);
         return yield* trips.setCalled(tripNo, despatchNo, called);
       });
@@ -568,19 +494,24 @@ export class DriverService extends Context.Service<
         const [trip] = yield* sql`
           SELECT trip_no AS "tripNo", status, driver_code AS "driverCode"
           FROM trips WHERE trip_no = ${tripNo}
-        `.pipe(Effect.flatMap(decodeTripHeads), Effect.orDie);
-        if (!trip) return yield* new NotFound({ entity: "Trip", key: tripLabel(tripNo) });
+        `.pipe(readTripHeads);
+        if (!trip) return yield* notFound("Trip", tripLabel(tripNo));
         yield* mayDrive(trip.driverCode);
         return yield* collections.confirm(tripNo, poLineId, collected, quantity);
       });
 
+      /**
+       * A quick stop made (or not after all). The first puts a planned trip on the road, the
+       * last of the trip's stops brings it home; taking one back from a done trip puts it back
+       * on the road.
+       */
       const markQuickStopDone = Effect.fn("DriverService.markQuickStopDone")(function* (
         tripNo: number,
         pickupId: number,
         done: boolean,
       ) {
         const trip = yield* head(tripNo, false);
-        if (!trip) return yield* new NotFound({ entity: "Trip", key: tripLabel(tripNo) });
+        if (!trip) return yield* notFound("Trip", tripLabel(tripNo));
         yield* mayDrive(trip.driverCode);
         const user = yield* CurrentUser;
         yield* sql
@@ -596,10 +527,7 @@ export class DriverService extends Context.Service<
                 RETURNING id
               `.pipe(Effect.orDie);
               if (rows.length === 0)
-                return yield* new NotFound({
-                  entity: "Quick stop",
-                  key: `${tripLabel(tripNo)} ${pickupId}`,
-                });
+                return yield* notFound("Quick stop", `${tripLabel(tripNo)} ${pickupId}`);
               const [left] = yield* sql<{ n: number }>`
                 SELECT ((SELECT count(*) FROM trip_collections
                          WHERE trip_no = ${tripNo} AND collected_qty IS NULL)
@@ -624,7 +552,7 @@ export class DriverService extends Context.Service<
         return yield* trips.get(tripNo).pipe(Effect.orDie);
       });
 
-      return DriverService.of({
+      return {
         day,
         record,
         moveRest,
@@ -634,7 +562,9 @@ export class DriverService extends Context.Service<
         markCalled,
         confirmCollection,
         markQuickStopDone,
-      });
+      };
     }),
-  );
+  },
+) {
+  static readonly layer = Layer.effect(DriverService, DriverService.make);
 }

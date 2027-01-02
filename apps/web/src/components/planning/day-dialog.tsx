@@ -2,16 +2,10 @@ import { useAtomValue } from "@effect/atom-react";
 import type { IsoDate, PlanShift } from "@rl-one/domain";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
 import { useState } from "react";
+import { DialogButtons, DialogHead } from "@/components/dialog-parts";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-} from "@/components/ui/dialog";
+import { Dialog, DialogContent } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { useSettled } from "@/hooks/use-settled";
@@ -240,16 +234,17 @@ function DayForm({
       }}
       className="flex flex-col gap-4"
     >
-      <DialogHeader>
-        <DialogTitle>
-          Plan job {item.woNo} on {lane}
-        </DialogTitle>
-        <DialogDescription>
-          {item.customerName ?? "Stock job"}
-          {item.customerPo ? ` · PO ${item.customerPo}` : ""} · due {formatDate(item.jobDueOn)}
-          {item.plannedOn ? ` · now ${item.machineCode} ${formatDate(item.plannedOn)}` : ""}
-        </DialogDescription>
-      </DialogHeader>
+      <DialogHead
+        title={
+          <>
+            Plan job {item.woNo} on {lane}
+          </>
+        }
+      >
+        {item.customerName ?? "Stock job"}
+        {item.customerPo ? ` · PO ${item.customerPo}` : ""} · due {formatDate(item.jobDueOn)}
+        {item.plannedOn ? ` · now ${item.machineCode} ${formatDate(item.plannedOn)}` : ""}
+      </DialogHead>
       {movedSince && (
         <div
           role="alert"
@@ -262,10 +257,10 @@ function DayForm({
                 {now.plannedOn ? formatDate(now.plannedOn) : "with no day"}.
               </p>
               <div className="flex flex-wrap gap-2">
-                <Button type="button" size="sm" variant="outline" onClick={() => onRebase(now)}>
+                <Button size="sm" variant="outline" onClick={() => onRebase(now)}>
                   Keep what I picked
                 </Button>
-                <Button type="button" size="sm" variant="outline" onClick={onCancel}>
+                <Button size="sm" variant="outline" onClick={onCancel}>
                   Leave it there
                 </Button>
               </div>
@@ -375,14 +370,11 @@ function DayForm({
           </div>
         </div>
       )}
-      <DialogFooter>
-        <Button type="button" variant="outline" onClick={onCancel}>
-          Cancel
-        </Button>
-        <Button type="submit" disabled={!valid || pending || movedSince}>
-          {valid ? `Plan on ${weekdayOf(day)} ${formatDate(day)}` : "Plan"}
-        </Button>
-      </DialogFooter>
+      <DialogButtons
+        onCancel={onCancel}
+        save={valid ? `Plan on ${weekdayOf(day)} ${formatDate(day)}` : "Plan"}
+        disabled={!valid || pending || movedSince}
+      />
     </form>
   );
 }

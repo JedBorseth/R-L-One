@@ -25,6 +25,7 @@ import { BanIcon, PlusIcon, ReceiptTextIcon, Trash2Icon, TriangleAlertIcon } fro
 import { Fragment, useEffect, useMemo, useState } from "react";
 import { toast } from "sonner";
 import { Code } from "@/components/app/page";
+import { Choice } from "@/components/choice";
 import { useDirtyDialog, useSavingDialog } from "@/components/confirm";
 import { creditStatusMeta } from "@/components/customers/customer-meta";
 import { condensedTable } from "@/components/data-table/condensed";
@@ -45,6 +46,8 @@ import {
   termsOf,
 } from "@/components/delivery/delivery-terms";
 import { instructionsOf, OrderInstructionsText } from "@/components/delivery/order-instructions";
+import { DialogHead } from "@/components/dialog-parts";
+import { Labelled } from "@/components/field-box";
 import { ClosedDateNote } from "@/components/finance/closed-date";
 import { useOpenCreditOverride } from "@/components/finance/use-credit-override";
 import { useAppForm, useFormDirty } from "@/components/form";
@@ -61,23 +64,9 @@ import { Refusal } from "@/components/refusal";
 import { mutationErrorMessage } from "@/components/stock/rpc-errors";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-} from "@/components/ui/dialog";
+import { Dialog, DialogContent, DialogFooter } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@/components/ui/select";
 import { Textarea } from "@/components/ui/textarea";
 import { useIsMobile } from "@/hooks/use-mobile";
 import { useSettled } from "@/hooks/use-settled";
@@ -782,14 +771,11 @@ export function CreateDespatchBody({
   if (goneRefs.length === rows.length) {
     return (
       <div className="grid gap-5 p-6">
-        <DialogHeader>
-          <DialogTitle>Create BOL</DialogTitle>
-          <DialogDescription>Nothing here is left to ship. {goneText(goneRefs)}</DialogDescription>
-        </DialogHeader>
+        <DialogHead title="Create BOL">
+          Nothing here is left to ship. {goneText(goneRefs)}
+        </DialogHead>
         <DialogFooter>
-          <Button type="button" onClick={onCancel}>
-            Close
-          </Button>
+          <Button onClick={onCancel}>Close</Button>
         </DialogFooter>
       </div>
     );
@@ -803,15 +789,12 @@ export function CreateDespatchBody({
         void form.handleSubmit();
       }}
     >
-      <DialogHeader className="border-b px-6 pt-6 pb-4">
-        <DialogTitle>Create BOL</DialogTitle>
-        <DialogDescription>
-          {rows.length - goneCount} {rows.length - goneCount === 1 ? "line" : "lines"} for{" "}
-          <span className="text-foreground font-medium">{first?.customerName}</span>{" "}
-          <span className="font-mono text-xs">{first?.customerCode}</span>, to{" "}
-          <span className="text-foreground">{first?.deliverTo}</span>
-        </DialogDescription>
-      </DialogHeader>
+      <DialogHead framed title="Create BOL">
+        {rows.length - goneCount} {rows.length - goneCount === 1 ? "line" : "lines"} for{" "}
+        <span className="text-foreground font-medium">{first?.customerName}</span>{" "}
+        <span className="font-mono text-xs">{first?.customerCode}</span>, to{" "}
+        <span className="text-foreground">{first?.deliverTo}</span>
+      </DialogHead>
 
       <div className="relative grid max-h-[60vh] gap-5 overflow-y-auto px-6 py-5">
         {stopped && override !== null && (
@@ -1137,8 +1120,7 @@ export function CreateDespatchBody({
             {(delivery) => (
               <form.Field name="haulier">
                 {(field) => (
-                  <div className="grid content-start gap-2">
-                    <Label htmlFor={field.name}>Carrier</Label>
+                  <Labelled id={field.name} label="Carrier" className="content-start">
                     <Input
                       id={field.name}
                       name={field.name}
@@ -1149,7 +1131,7 @@ export function CreateDespatchBody({
                       onBlur={() => afterPress(field.handleBlur)}
                       onChange={(e) => field.handleChange(e.target.value)}
                     />
-                  </div>
+                  </Labelled>
                 )}
               </form.Field>
             )}
@@ -1188,31 +1170,30 @@ export function CreateDespatchBody({
           }
         </form.Subscribe>
         {addresses.length > 0 && (
-          <div className="grid gap-2">
-            <Label htmlFor="despatch-ship-to">Deliver to</Label>
-            <Select
+          <Labelled id="despatch-ship-to" label="Deliver to">
+            <Choice
               value={shipTo === null ? "account" : String(shipTo)}
-              onValueChange={(next) => {
+              onChange={(next) => {
                 setShipTo(next === "account" ? null : Number(next));
                 setMoveOrders(false);
               }}
-            >
-              <SelectTrigger id="despatch-ship-to" className="w-full">
-                <SelectValue />
-              </SelectTrigger>
-              <SelectContent>
-                {deliveryAddressId === null && (
-                  <SelectItem value="account">Account address</SelectItem>
-                )}
-                {addresses.map((a) => (
-                  <SelectItem key={a.id} value={String(a.id)}>
-                    {a.name.trim() || `Address ${a.number}`}
-                    {a.city ? ` · ${a.city}` : ""}
-                    {a.postcode ? ` · ${a.postcode}` : ""}
-                  </SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
+              options={[
+                deliveryAddressId === null && ["account", "Account address"],
+                ...addresses.map(
+                  (a) =>
+                    [
+                      String(a.id),
+                      <>
+                        {a.name.trim() || `Address ${a.number}`}
+                        {a.city ? ` · ${a.city}` : ""}
+                        {a.postcode ? ` · ${a.postcode}` : ""}
+                      </>,
+                    ] as const,
+                ),
+              ]}
+              id="despatch-ship-to"
+              className="w-full"
+            />
             {elsewhere && (
               <Label className="text-sm font-normal">
                 <Checkbox checked={moveOrders} onCheckedChange={(v) => setMoveOrders(v === true)} />
@@ -1220,7 +1201,7 @@ export function CreateDespatchBody({
                 to this address (now {first ? deliverToLabel(first.line) : ""})
               </Label>
             )}
-          </div>
+          </Labelled>
         )}
         <form.AppField name="delivery">
           {(f) =>
@@ -1251,7 +1232,6 @@ export function CreateDespatchBody({
                   )}
                 </div>
                 <Button
-                  type="button"
                   variant="outline"
                   size="sm"
                   disabled={customer === null}
@@ -1304,8 +1284,7 @@ export function CreateDespatchBody({
               return (
                 <form.Field name="grossWeight">
                   {(field) => (
-                    <div className="grid content-start gap-2">
-                      <Label htmlFor={field.name}>Gross weight (lb)</Label>
+                    <Labelled id={field.name} label="Gross weight (lb)" className="content-start">
                       <Input
                         id={field.name}
                         name={field.name}
@@ -1339,7 +1318,7 @@ export function CreateDespatchBody({
                               .filter(Boolean)
                               .join(" ") || null}
                       </p>
-                    </div>
+                    </Labelled>
                   )}
                 </form.Field>
               );
@@ -1358,7 +1337,6 @@ export function CreateDespatchBody({
               {(f) => <f.NumberField label="Pallets" placeholder="Optional" min={0} step={1} />}
             </form.AppField>
             <Button
-              type="button"
               variant="outline"
               size="sm"
               onClick={() =>
@@ -1417,36 +1395,26 @@ export function CreateDespatchBody({
                 }
               />
               {rows.length - goneCount > 1 && (
-                <Select
+                <Choice
                   value={group.line === "" ? "all" : group.line}
-                  onValueChange={(next) =>
+                  onChange={(next) =>
                     setPalletGroups((groups) =>
                       groups.map((g, i) =>
                         i === index ? { ...g, line: next === "all" ? "" : next } : g,
                       ),
                     )
                   }
-                >
-                  <SelectTrigger
-                    className="h-8 w-44"
-                    aria-label={`Line on the pallets in group ${index + 1}`}
-                  >
-                    <SelectValue />
-                  </SelectTrigger>
-                  <SelectContent>
-                    <SelectItem value="all">The whole shipment</SelectItem>
-                    {rows
+                  options={[
+                    ["all", "The whole shipment"],
+                    ...rows
                       .filter((r) => !gone.has(r.id))
-                      .map((r) => (
-                        <SelectItem key={r.id} value={r.id}>
-                          Line {r.orderRef}
-                        </SelectItem>
-                      ))}
-                  </SelectContent>
-                </Select>
+                      .map((r) => [r.id, <>Line {r.orderRef}</>] as const),
+                  ]}
+                  className="h-8 w-44"
+                  aria-label={`Line on the pallets in group ${index + 1}`}
+                />
               )}
               <Button
-                type="button"
                 variant="ghost"
                 size="icon"
                 className="size-8"
@@ -1542,8 +1510,7 @@ export function CreateDespatchBody({
         </form.AppField>
         <form.Field name="driverNote">
           {(field) => (
-            <div className="grid gap-2">
-              <Label htmlFor={field.name}>Driver only</Label>
+            <Labelled id={field.name} label="Driver only">
               <Textarea
                 id={field.name}
                 name={field.name}
@@ -1558,7 +1525,7 @@ export function CreateDespatchBody({
               <p id="driver-note-note" className="text-muted-foreground text-xs">
                 On the trip sheet and the driver's phone. Never on the BOL or the invoice.
               </p>
-            </div>
+            </Labelled>
           )}
         </form.Field>
         <div className="grid gap-1">
@@ -1632,16 +1599,11 @@ export function CreateDespatchBody({
             ) : null;
           }}
         </form.Subscribe>
-        <Button type="button" variant="ghost" disabled={busy} onClick={onCancel}>
+        <Button variant="ghost" disabled={busy} onClick={onCancel}>
           {cancelLabel}
         </Button>
         {canDraft && (
-          <Button
-            type="button"
-            variant="outline"
-            disabled={onStop || busy}
-            onClick={() => void saveDraft()}
-          >
+          <Button variant="outline" disabled={onStop || busy} onClick={() => void saveDraft()}>
             Save as draft
           </Button>
         )}

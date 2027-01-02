@@ -2,16 +2,16 @@ import {
   CurrentUser,
   dateText,
   Forbidden,
-  InvalidState,
   type IsoDate,
   LinkedPurchaseLine,
   type PurchaseLineChange,
   unitCount,
-  ValidationFailed,
 } from "@rl-one/domain";
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 import type * as SqlClient from "effect/sql/SqlClient";
+import { invalid, invalidState } from "../shared/refusals.ts";
+import { rowsAs } from "../shared/rows.ts";
 
 const LinkedRow = Schema.Struct({
   id: Schema.Int,
@@ -26,7 +26,7 @@ const LinkedRow = Schema.Struct({
   printedOn: Schema.NullOr(Schema.String),
 });
 export type LinkedRow = typeof LinkedRow.Type;
-const decodeLinked = Schema.decodeUnknownEffect(Schema.Array(LinkedRow));
+const readLinked = rowsAs(LinkedRow);
 
 /**
  * PO lines bought for order line `lineId` or the board of its job `woNo`, still to come or
@@ -57,7 +57,7 @@ export const linkedPurchaseLines = Effect.fn("linkedPurchaseLines")(function* (
             AND pl.status IN ('open', 'part_received')))
     ORDER BY (po.type = 'board'), pl.po_no, pl.line_no
     ${input.lock ? sql`FOR UPDATE OF pl` : sql``}
-  `.pipe(Effect.flatMap(decodeLinked), Effect.orDie);
+  `.pipe(readLinked);
 });
 
 const label = (line: LinkedRow) => `PO ${line.poNo} line ${line.lineNo}`;
@@ -161,17 +161,11 @@ export const changeLinkedLines = Effect.fn("changeLinkedLines")(function* (
   for (const change of changes) {
     const line = lines.find((l) => l.id === change.id);
     if (!line) {
-      return yield* new ValidationFailed({
-        message: `PO line ${change.id} was not bought for this order line`,
-      });
+      return yield* invalid(`PO line ${change.id} was not bought for this order line`);
     }
     const locked = whyLocked(line);
     if (locked !== null) {
-      return yield* new InvalidState({
-        entity: "PurchaseOrderLine",
-        key: String(line.id),
-        message: locked,
-      });
+      return yield* invalidState("PurchaseOrderLine", line.id, locked);
     }
     if (change.quantity !== line.quantity) changing.push({ line, quantity: change.quantity });
   }
@@ -201,8 +195,7 @@ export const cancelBoughtInLines = Effect.fn("cancelBoughtInLines")(function* (
 ) {
   const bought = lines.filter((l) => l.kind === "bought_in");
   if (bought.length === 0) return;
-  const refuse = (message: string) =>
-    new InvalidState({ entity: "SalesOrderLine", key: String(lineId), message });
+  const refuse = (message: string) => invalidState("SalesOrderLine", lineId, message);
   for (const line of bought) {
     const locked = whyLocked(line);
     if (locked !== null) return yield* refuse(`the item is bought in, and ${locked}`);

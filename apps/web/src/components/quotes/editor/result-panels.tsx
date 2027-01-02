@@ -164,7 +164,7 @@ export function NearBreaks({
               {nb.note && <span>: {nb.note}</span>}
             </span>
             {v !== null && !readOnly && (
-              <Button type="button" size="xs" variant="outline" onClick={() => onAdd(v)}>
+              <Button size="xs" variant="outline" onClick={() => onAdd(v)}>
                 <PlusIcon />
                 Add {intText(nb.qty)}
               </Button>
@@ -205,7 +205,7 @@ export function Alternatives({
             )}
           </span>
           {!readOnly && (
-            <Button type="button" size="xs" variant="outline" onClick={() => onUse(a)}>
+            <Button size="xs" variant="outline" onClick={() => onUse(a)}>
               Use
             </Button>
           )}

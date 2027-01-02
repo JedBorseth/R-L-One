@@ -9,8 +9,10 @@ import { referenceCodeKinds } from "@rl-one/domain/literals";
 import { createFileRoute } from "@tanstack/react-router";
 import * as Exit from "effect/Exit";
 import { type FormEvent, useState } from "react";
+import { Choice } from "@/components/choice";
 import { ConfirmDialog } from "@/components/confirm";
 import { type Column, DataTable } from "@/components/data-table";
+import { Labelled } from "@/components/field-box";
 import { CheckboxFilter, FilterBar } from "@/components/filters";
 import { OneLine } from "@/components/one-line";
 import { Page, Section } from "@/components/page";
@@ -30,14 +32,6 @@ import { StaffInput } from "@/components/staff-input";
 import { StatusBadge } from "@/components/status-badge";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@/components/ui/select";
 import { Textarea } from "@/components/ui/textarea";
 import { useAccess } from "@/lib/access";
 import { changedFields } from "@/lib/changed-fields";
@@ -212,27 +206,18 @@ function CodesPage() {
       description="The small code lists other records refer to. Codes are never deleted: retire them instead."
     >
       <FilterBar>
-        <div className="grid gap-1.5">
-          <Label htmlFor="code-kind">Code table</Label>
-          <Select
+        <Labelled tight id="code-kind" label="Code table">
+          <Choice
             value={kind}
-            onValueChange={(next) => {
+            onChange={(next) => {
               setDraft(emptyDraft);
               setSearch({ kind: next as Kind });
             }}
-          >
-            <SelectTrigger id="code-kind" className="w-56">
-              <SelectValue />
-            </SelectTrigger>
-            <SelectContent>
-              {kindOptions.map(([value, text]) => (
-                <SelectItem key={value} value={value}>
-                  {text}
-                </SelectItem>
-              ))}
-            </SelectContent>
-          </Select>
-        </div>
+            options={kindOptions}
+            id="code-kind"
+            className="w-56"
+          />
+        </Labelled>
         <CheckboxFilter
           label="Include retired"
           checked={search.retired ?? false}
@@ -411,19 +396,19 @@ function CodeForm({
     >
       <form onSubmit={submit} className="grid gap-4">
         <div className="flex flex-col gap-4 sm:flex-row sm:items-end">
-          <div className="grid gap-2 sm:w-40">
-            <Label htmlFor="code-code">Code</Label>
+          <Labelled id="code-code" label="Code" className="sm:w-40">
             <Input
               id="code-code"
               value={draft.code}
               disabled={editing}
               onChange={(e) => setDraft({ ...draft, code: e.target.value })}
             />
-          </div>
-          <div className="grid flex-1 gap-2">
-            <Label htmlFor="code-description">
-              {kind === NOTE_KIND ? "Note text" : "Description"}
-            </Label>
+          </Labelled>
+          <Labelled
+            id="code-description"
+            label={kind === NOTE_KIND ? "Note text" : "Description"}
+            className="flex-1"
+          >
             {kind === NOTE_KIND ? (
               <Textarea
                 id="code-description"
@@ -445,21 +430,20 @@ function CodeForm({
                 onChange={(e) => setDraft({ ...draft, description: e.target.value })}
               />
             )}
-          </div>
-          <div className="grid gap-2 sm:w-28">
-            <Label htmlFor="code-sort">Sort order</Label>
+          </Labelled>
+          <Labelled id="code-sort" label="Sort order" className="sm:w-28">
             <Input
               id="code-sort"
               inputMode="numeric"
               value={draft.sortOrder}
               onChange={(e) => setDraft({ ...draft, sortOrder: e.target.value })}
             />
-          </div>
+          </Labelled>
           <Button type="submit" disabled={pending}>
             Save
           </Button>
           {(draft.code || draft.description || draft.sortOrder) && (
-            <Button type="button" variant="ghost" onClick={() => setDraft(emptyDraft)}>
+            <Button variant="ghost" onClick={() => setDraft(emptyDraft)}>
               Clear
             </Button>
           )}

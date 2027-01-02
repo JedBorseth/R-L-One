@@ -5,19 +5,13 @@ import { useId, useState } from "react";
 import { toast } from "sonner";
 import { useDirtyDialog } from "@/components/confirm";
 import { CustomerContactSelect } from "@/components/customers/contact-select";
+import { DialogButtons, DialogHead } from "@/components/dialog-parts";
+import { Labelled } from "@/components/field-box";
 import { DeliveryAddressSelect } from "@/components/orders/delivery-address-select";
 import { FutureOrderDateWarning } from "@/components/orders/po-warnings";
 import { useSharedEdit } from "@/components/shared-edit";
-import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-} from "@/components/ui/dialog";
+import { Dialog, DialogContent } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
@@ -43,13 +37,10 @@ export function EditOrderDialog({
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent className="sm:max-w-md">
-        <DialogHeader>
-          <DialogTitle>Edit order {order.orderNo}</DialogTitle>
-          <DialogDescription>
-            The address and instructions are used for what ships from now on. The lines keep their
-            prices, even if the new address has its own price list.
-          </DialogDescription>
-        </DialogHeader>
+        <DialogHead title={<>Edit order {order.orderNo}</>}>
+          The address and instructions are used for what ships from now on. The lines keep their
+          prices, even if the new address has its own price list.
+        </DialogHead>
         {open && <OrderForm order={order} onDone={() => onOpenChange(false)} />}
       </DialogContent>
     </Dialog>
@@ -137,8 +128,7 @@ function OrderForm({ order, onDone }: { readonly order: SalesOrder; readonly onD
         if (dateValid) void save();
       }}
     >
-      <div className="grid gap-2">
-        <Label htmlFor={`${id}-date`}>Order date</Label>
+      <Labelled id={`${id}-date`} label="Order date">
         <Input
           id={`${id}-date`}
           type="date"
@@ -173,19 +163,17 @@ function OrderForm({ order, onDone }: { readonly order: SalesOrder; readonly onD
             </div>
           </div>
         )}
-      </div>
-      <div className="grid gap-2">
-        <Label htmlFor={`${id}-address`}>Deliver to</Label>
+      </Labelled>
+      <Labelled id={`${id}-address`} label="Deliver to">
         <DeliveryAddressSelect
           id={`${id}-address`}
           customerCode={order.customerCode}
           value={addressId}
           onChange={setAddressId}
         />
-      </div>
+      </Labelled>
       {seesContacts && (
-        <div className="grid gap-2">
-          <Label htmlFor={`${id}-contact`}>Ordered by</Label>
+        <Labelled id={`${id}-contact`} label="Ordered by">
           <CustomerContactSelect
             id={`${id}-contact`}
             label="Ordered by"
@@ -193,26 +181,23 @@ function OrderForm({ order, onDone }: { readonly order: SalesOrder; readonly onD
             value={contactId}
             onChange={setContactId}
           />
-        </div>
+        </Labelled>
       )}
-      <div className="grid gap-2">
-        <Label htmlFor={`${id}-instructions`}>Special instructions</Label>
+      <Labelled id={`${id}-instructions`} label="Special instructions">
         <Textarea
           id={`${id}-instructions`}
           rows={4}
           value={instructions}
           onChange={(e) => setInstructions(e.target.value)}
         />
-      </div>
+      </Labelled>
       {edit.notice}
-      <DialogFooter>
-        <Button type="button" variant="outline" onClick={onDone} disabled={pending}>
-          Cancel
-        </Button>
-        <Button type="submit" disabled={pending || !dateValid}>
-          {pending ? "Saving…" : "Save"}
-        </Button>
-      </DialogFooter>
+      <DialogButtons
+        onCancel={onDone}
+        locked={pending}
+        save={pending ? "Saving…" : "Save"}
+        disabled={pending || !dateValid}
+      />
     </form>
   );
 }

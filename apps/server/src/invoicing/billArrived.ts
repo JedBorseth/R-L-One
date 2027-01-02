@@ -3,26 +3,23 @@ import * as Schema from "effect/Schema";
 import type * as SqlClient from "effect/sql/SqlClient";
 import { settleReturnsTakenOff } from "../despatch/returnsToCredit.ts";
 import { actorId } from "../shared/Actor.ts";
+import { rowsOf } from "../shared/rows.ts";
 import type { InvoiceStore } from "./InvoiceStore.ts";
 import { RAISED_QUANTITY } from "./InvoiceStore.ts";
 
-const decodeBilled = Schema.decodeUnknownEffect(
-  Schema.Array(
-    Schema.Struct({
-      invoiceNo: Schema.Int,
-      lineId: Schema.Int,
-      quantity: Schema.Number,
-      raisedFor: Schema.Number,
-      /** What it bills was set here, by an earlier receipt, and nobody has changed it since. */
-      setByReceipt: Schema.Boolean,
-      poNo: Schema.NullOr(Schema.Int),
-      shipped: Schema.Number,
-      arrived: Schema.Number,
-      settled: Schema.Boolean,
-    }),
-  ),
-);
-const decodeLines = Schema.decodeUnknownEffect(Schema.Array(Schema.Struct({ id: Schema.Int })));
+const readBilled = rowsOf({
+  invoiceNo: Schema.Int,
+  lineId: Schema.Int,
+  quantity: Schema.Number,
+  raisedFor: Schema.Number,
+  /** What it bills was set here, by an earlier receipt, and nobody has changed it since. */
+  setByReceipt: Schema.Boolean,
+  poNo: Schema.NullOr(Schema.Int),
+  shipped: Schema.Number,
+  arrived: Schema.Number,
+  settled: Schema.Boolean,
+});
+const readLines = rowsOf({ id: Schema.Int });
 
 const round2 = (value: number) => Math.round(value * 100) / 100;
 
@@ -32,8 +29,7 @@ export const orderLinesOfPo = (sql: SqlClient.SqlClient, poNo: number) =>
     SELECT DISTINCT sales_order_line_id AS id FROM purchase_order_lines
     WHERE po_no = ${poNo} AND sales_order_line_id IS NOT NULL
   `.pipe(
-    Effect.flatMap(decodeLines),
-    Effect.orDie,
+    readLines,
     Effect.map((rows) => rows.map((row) => row.id)),
   );
 
@@ -70,7 +66,7 @@ export const billArrived = Effect.fn("invoicing.billArrived")(function* (
                                 AND dl.sales_order_line_id IN ${sql.in(orderLineIds)})
         AND ${invoiceNo === undefined ? sql`true` : sql`i.invoice_no = ${invoiceNo}`}
       ORDER BY i.invoice_no, il.id
-    `.pipe(Effect.flatMap(decodeBilled), Effect.orDie);
+    `.pipe(readBilled);
 
   for (const invoiceNo of new Set((yield* read()).map((row) => row.invoiceNo))) {
     const invoice = yield* invoices.lock(invoiceNo).pipe(Effect.orDie);

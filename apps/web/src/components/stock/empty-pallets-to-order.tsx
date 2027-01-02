@@ -8,6 +8,7 @@ import { toast } from "sonner";
 import { StatusBadge } from "@/components/app/page";
 import { condensedTable } from "@/components/data-table/condensed";
 import { useSortedRows } from "@/components/data-table/sort-heading";
+import { Labelled } from "@/components/field-box";
 import { JobLink } from "@/components/links";
 import { fillColumn, OneLine } from "@/components/one-line";
 import { Section } from "@/components/page";
@@ -17,7 +18,6 @@ import { Refusal } from "@/components/refusal";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
 import { useAccess } from "@/lib/access";
 import { useSupplierCurrency } from "@/lib/cad-rates";
 import { useReportEditing } from "@/lib/editing";
@@ -306,8 +306,7 @@ function SupplierPallets({ proposal }: { readonly proposal: PalletOrderProposal 
         </table>
         {canRaise && (
           <div className="flex flex-wrap items-end gap-3">
-            <div className="grid gap-1.5">
-              <Label htmlFor={`${id}-due`}>Due</Label>
+            <Labelled tight id={`${id}-due`} label="Due">
               <Input
                 id={`${id}-due`}
                 type="date"
@@ -315,14 +314,13 @@ function SupplierPallets({ proposal }: { readonly proposal: PalletOrderProposal 
                 value={dueOn}
                 onChange={(e) => setDueOn(e.target.value)}
               />
-            </div>
+            </Labelled>
             {dirty && (
-              <Button type="button" variant="ghost" size="sm" onClick={reset}>
+              <Button variant="ghost" size="sm" onClick={reset}>
                 Back to the proposal
               </Button>
             )}
             <Button
-              type="button"
               size="sm"
               className="ml-auto"
               disabled={busy || chosen.length === 0}

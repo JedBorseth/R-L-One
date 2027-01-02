@@ -2,6 +2,7 @@ import { type CollectedPallets, type CurrentUser, InsufficientStock } from "@rl-
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 import type * as SqlClient from "effect/sql/SqlClient";
+import { rowsAs } from "./rows.ts";
 import type { MovementNote, OutboundType, StockLedger } from "./StockLedger.ts";
 
 /**
@@ -13,22 +14,22 @@ import type { MovementNote, OutboundType, StockLedger } from "./StockLedger.ts";
 type Ledger = typeof StockLedger.Service;
 
 const LotRow = Schema.Struct({ id: Schema.Int, quantity: Schema.Number });
-const decodeLots = Schema.decodeUnknownEffect(Schema.Array(LotRow));
+const readLots = rowsAs(LotRow);
 const UseRow = Schema.Struct({ partId: Schema.Int, partNo: Schema.String, pallets: Schema.Number });
-const decodeUses = Schema.decodeUnknownEffect(Schema.Array(UseRow));
+const readUses = rowsAs(UseRow);
 const BackRow = Schema.Struct({
   partId: Schema.Int,
   quantity: Schema.Number,
   unitCost: Schema.Number,
 });
-const decodeBacks = Schema.decodeUnknownEffect(Schema.Array(BackRow));
+const readBacks = rowsAs(BackRow);
 
 const SizeRow = Schema.Struct({
   code: Schema.String,
   partId: Schema.Int,
   partNo: Schema.String,
 });
-const decodeSizes = Schema.decodeUnknownEffect(Schema.Array(SizeRow));
+const readSizes = rowsAs(SizeRow);
 
 const round2 = (n: number) => Math.round(n * 100) / 100;
 
@@ -55,7 +56,7 @@ export const takeOldestFirst = (
       WHERE part_id = ${input.partId} AND quantity > 0 AND works_order_no IS NULL
       ORDER BY created_at, id
       FOR UPDATE
-    `.pipe(Effect.flatMap(decodeLots), Effect.orDie);
+    `.pipe(readLots);
     const available = round2(lots.reduce((sum, lot) => sum + lot.quantity, 0));
     if (available < input.quantity && input.short === "fail") {
       return yield* new InsufficientStock({
@@ -111,7 +112,7 @@ export const useEmptyPallets = (
       WHERE pl.id IN ${sql.in(palletIds)}
       GROUP BY e.part_id, ep.part_no
       ORDER BY e.part_id
-    `.pipe(Effect.flatMap(decodeUses), Effect.orDie);
+    `.pipe(readUses);
     for (const use of uses) {
       yield* takeOldestFirst(sql, ledger, {
         type: "pallet_use",
@@ -144,7 +145,7 @@ export const returnEmptyPallets = (
       GROUP BY m.part_id
       HAVING sum(m.quantity_delta) < 0
       ORDER BY m.part_id
-    `.pipe(Effect.flatMap(decodeBacks), Effect.orDie);
+    `.pipe(readBacks);
     for (const back of backs) {
       yield* ledger.receive({
         type: "pallet_use",
@@ -181,7 +182,7 @@ export const collectEmptyPallets = (
       FROM empty_pallet_sizes e JOIN parts p ON p.id = e.part_id AND p.active
       WHERE e.pallet_type_code IN ${sql.in(codes)}
       ORDER BY e.part_id
-    `.pipe(Effect.flatMap(decodeSizes), Effect.orDie);
+    `.pipe(readSizes);
     const reference = `Collected on BOL ${despatchNo}`;
     for (const { code, partId, partNo } of sizes) {
       const by = change.get(code)!;

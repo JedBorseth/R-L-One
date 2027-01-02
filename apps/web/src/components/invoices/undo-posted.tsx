@@ -1,20 +1,14 @@
 import { useAtomSet } from "@effect/atom-react";
 import type { InvoiceSummary } from "@rl-one/domain";
 import * as Exit from "effect/Exit";
-import { Loader2Icon, Undo2Icon } from "lucide-react";
+import { Undo2Icon } from "lucide-react";
 import { useId, useState } from "react";
 import { toast } from "sonner";
+import { DialogButtons, DialogHead } from "@/components/dialog-parts";
+import { Labelled } from "@/components/field-box";
 import { Refusal } from "@/components/refusal";
 import { Button } from "@/components/ui/button";
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-} from "@/components/ui/dialog";
-import { Label } from "@/components/ui/label";
+import { Dialog, DialogContent } from "@/components/ui/dialog";
 import { Textarea } from "@/components/ui/textarea";
 import { useAccess } from "@/lib/access";
 import { describeExit } from "@/lib/errors";
@@ -63,16 +57,12 @@ export function UndoPostedButton({
       </Button>
       <Dialog open={open} onOpenChange={(next) => !busy && setOpen(next)}>
         <DialogContent className="sm:max-w-md">
-          <DialogHeader>
-            <DialogTitle>Undo posting {document}?</DialogTitle>
-            <DialogDescription>
-              It waits for posting again, and its posting reference is cleared. Nothing changes in
-              QuickBooks: if it was keyed there, take it out or correct it there too. Who undid it
-              and why is kept in its history.
-            </DialogDescription>
-          </DialogHeader>
-          <div className="grid gap-2">
-            <Label htmlFor={id}>Reason</Label>
+          <DialogHead title={<>Undo posting {document}?</>}>
+            It waits for posting again, and its posting reference is cleared. Nothing changes in
+            QuickBooks: if it was keyed there, take it out or correct it there too. Who undid it and
+            why is kept in its history.
+          </DialogHead>
+          <Labelled id={id} label="Reason">
             <Textarea
               id={id}
               rows={2}
@@ -81,17 +71,15 @@ export function UndoPostedButton({
               onChange={(e) => setReason(e.target.value)}
               placeholder="e.g. Marked posted by mistake; it is not in QuickBooks"
             />
-          </div>
+          </Labelled>
           <Refusal message={error} />
-          <DialogFooter>
-            <Button variant="outline" onClick={() => setOpen(false)} disabled={busy}>
-              Cancel
-            </Button>
-            <Button onClick={run} disabled={busy}>
-              {busy && <Loader2Icon className="animate-spin" />}
-              Undo posting
-            </Button>
-          </DialogFooter>
+          <DialogButtons
+            onCancel={() => setOpen(false)}
+            locked={busy}
+            save="Undo posting"
+            busy={busy}
+            onSave={run}
+          />
         </DialogContent>
       </Dialog>
     </>

@@ -6,6 +6,7 @@ import {
 } from "@rl-one/domain";
 import { useState } from "react";
 import { useDirtyDialog } from "@/components/confirm";
+import { DialogButtons, DialogHead } from "@/components/dialog-parts";
 import {
   expandRows,
   PalletQuantities,
@@ -15,14 +16,7 @@ import {
   palletsText,
 } from "@/components/production/pallet-quantities";
 import { Button } from "@/components/ui/button";
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-} from "@/components/ui/dialog";
+import { Dialog, DialogContent } from "@/components/ui/dialog";
 import { formatNumber } from "@/lib/format";
 
 /**
@@ -80,7 +74,6 @@ export function LinePallets({
   return (
     <>
       <Button
-        type="button"
         variant="link"
         size="sm"
         className={wrong ? "text-critical-ink h-auto p-0" : "h-auto p-0"}
@@ -92,15 +85,16 @@ export function LinePallets({
       </Button>
       <Dialog open={open} onOpenChange={setOpen}>
         <DialogContent className="sm:max-w-lg">
-          <DialogHeader>
-            <DialogTitle>
-              Pallets for PO {row.poNo} line {row.lineNo}
-            </DialogTitle>
-            <DialogDescription>
-              {formatNumber(quantity)} of {row.partNo ?? row.description}: how many pallets it came
-              on, and how many on each.
-            </DialogDescription>
-          </DialogHeader>
+          <DialogHead
+            title={
+              <>
+                Pallets for PO {row.poNo} line {row.lineNo}
+              </>
+            }
+          >
+            {formatNumber(quantity)} of {row.partNo ?? row.description}: how many pallets it came
+            on, and how many on each.
+          </DialogHead>
           {open && (
             <PalletsForm
               quantity={quantity}
@@ -141,14 +135,13 @@ function PalletsForm({
   return (
     <>
       <PalletQuantities autoFocus split={split} />
-      <DialogFooter>
-        <Button type="button" variant="outline" onClick={onCancel}>
-          Back
-        </Button>
-        <Button type="button" disabled={"problem" in result} onClick={() => onSave(draft)}>
-          Use these pallets
-        </Button>
-      </DialogFooter>
+      <DialogButtons
+        onCancel={onCancel}
+        cancel="Back"
+        save="Use these pallets"
+        disabled={"problem" in result}
+        onSave={() => onSave(draft)}
+      />
     </>
   );
 }

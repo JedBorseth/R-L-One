@@ -8,19 +8,12 @@ import { CylinderIcon, LayersIcon, PackageIcon, ScissorsIcon } from "lucide-reac
 import { useState } from "react";
 import { toast } from "sonner";
 import { useDirtyDialog } from "@/components/confirm";
+import { DialogButtons, DialogHead, submits } from "@/components/dialog-parts";
 import { useAppForm } from "@/components/form";
 import { Refusal } from "@/components/refusal";
 import { useSharedForm } from "@/components/shared-edit";
-import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-} from "@/components/ui/dialog";
+import { Dialog, DialogContent } from "@/components/ui/dialog";
 import { Field, FieldLabel } from "@/components/ui/field";
 import { Label } from "@/components/ui/label";
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
@@ -256,25 +249,17 @@ function PartFormBody({
   });
   useDirtyDialog(shared.dirty);
   return (
-    <form
-      onSubmit={(e) => {
-        e.preventDefault();
-        void form.handleSubmit();
-      }}
-    >
-      <DialogHeader className="border-b px-6 pt-6 pb-4">
-        <DialogTitle>{editing ? "Edit part" : "New part"}</DialogTitle>
-        <DialogDescription>
-          {editing ? (
-            <>
-              <span className="font-mono">{editing.partNo}</span>: description, unit, cost, the
-              stock levels that drive re-ordering, and whether our warehouse uses it.
-            </>
-          ) : (
-            "A board size, trim (offcuts kept to use again), a chipboard roll or a stocked item. Finished parts are added when their item is ordered."
-          )}
-        </DialogDescription>
-      </DialogHeader>
+    <form onSubmit={submits(() => form.handleSubmit())}>
+      <DialogHead framed title={editing ? "Edit part" : "New part"}>
+        {editing ? (
+          <>
+            <span className="font-mono">{editing.partNo}</span>: description, unit, cost, the stock
+            levels that drive re-ordering, and whether our warehouse uses it.
+          </>
+        ) : (
+          "A board size, trim (offcuts kept to use again), a chipboard roll or a stocked item. Finished parts are added when their item is ordered."
+        )}
+      </DialogHead>
 
       <div className="grid gap-5 px-6 py-5">
         {!editing && (
@@ -493,14 +478,11 @@ function PartFormBody({
         <Refusal message={serverError} />
       </div>
 
-      <DialogFooter className="bg-muted/30 border-t px-6 py-4">
-        <Button type="button" variant="ghost" onClick={onDone}>
-          Cancel
-        </Button>
+      <DialogButtons framed onCancel={onDone}>
         <form.AppForm>
           <form.SubmitButton>{editing ? "Save part" : "Add part"}</form.SubmitButton>
         </form.AppForm>
-      </DialogFooter>
+      </DialogButtons>
     </form>
   );
 }

@@ -22,19 +22,14 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { toast } from "sonner";
 import { ConfirmButton } from "@/components/confirm";
 import { type Column, DataTable } from "@/components/data-table";
+import { DialogHead } from "@/components/dialog-parts";
+import { FieldBox } from "@/components/field-box";
 import { Page, Section } from "@/components/page";
 import { QueryView } from "@/components/query-view";
 import { FloorAlertsNotice } from "@/components/setup/floor-alerts-notice";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogHeader,
-  DialogTitle,
-} from "@/components/ui/dialog";
-import { Field, FieldDescription, FieldLabel } from "@/components/ui/field";
+import { Dialog, DialogContent } from "@/components/ui/dialog";
 import { Label } from "@/components/ui/label";
 import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group";
 import { Textarea } from "@/components/ui/textarea";
@@ -195,8 +190,15 @@ function SendForm({ staff }: { readonly staff: ReadonlyArray<Staff> }) {
 
   return (
     <div className="grid max-w-2xl gap-5">
-      <Field>
-        <FieldLabel htmlFor="alert-message">Message</FieldLabel>
+      <FieldBox
+        id="alert-message"
+        label="Message"
+        hint={
+          <>
+            {formatInteger(message.length)} of {formatInteger(STAFF_ALERT_MAX_LENGTH)} characters
+          </>
+        }
+      >
         <Textarea
           id="alert-message"
           value={message}
@@ -205,10 +207,7 @@ function SendForm({ staff }: { readonly staff: ReadonlyArray<Staff> }) {
           placeholder="e.g. The office closes at noon on Friday."
           onChange={(event) => setMessage(event.target.value)}
         />
-        <FieldDescription>
-          {formatInteger(message.length)} of {formatInteger(STAFF_ALERT_MAX_LENGTH)} characters
-        </FieldDescription>
-      </Field>
+      </FieldBox>
 
       <div>
         <p className="mb-2 text-sm font-medium">Pictures</p>
@@ -222,7 +221,6 @@ function SendForm({ staff }: { readonly staff: ReadonlyArray<Staff> }) {
                   className="size-24 rounded-md border object-cover"
                 />
                 <Button
-                  type="button"
                   variant="secondary"
                   size="icon"
                   className="absolute top-1 right-1 size-6"
@@ -254,7 +252,6 @@ function SendForm({ staff }: { readonly staff: ReadonlyArray<Staff> }) {
           }}
         />
         <Button
-          type="button"
           variant="outline"
           size="sm"
           disabled={chosen.length >= STAFF_ALERT_MAX_IMAGES}
@@ -492,12 +489,9 @@ function SentTable({ alerts }: { readonly alerts: ReadonlyArray<StaffAlert> }) {
       <Dialog open={shown !== null} onOpenChange={(open) => !open && setShown(null)}>
         {shown && (
           <DialogContent>
-            <DialogHeader>
-              <DialogTitle>Who got it</DialogTitle>
-              <DialogDescription>
-                Sent {endOn(dateTime(shown.sentAt))} To: {audience(shown)} ({people(shown.sentTo)}).
-              </DialogDescription>
-            </DialogHeader>
+            <DialogHead title="Who got it">
+              Sent {endOn(dateTime(shown.sentAt))} To: {audience(shown)} ({people(shown.sentTo)}).
+            </DialogHead>
             <ul aria-label="Who got it" className="max-h-80 divide-y overflow-y-auto text-sm">
               {shown.recipients.map((person, index) => (
                 // Two people can share a name; the list never reorders while it is open.

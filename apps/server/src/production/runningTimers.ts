@@ -1,11 +1,10 @@
-import { InvalidState } from "@rl-one/domain";
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 import type * as SqlClient from "effect/sql/SqlClient";
+import { invalidState } from "../shared/refusals.ts";
+import { rowsOf } from "../shared/rows.ts";
 
-const decodeTimers = Schema.decodeUnknownEffect(
-  Schema.Array(Schema.Struct({ machineCode: Schema.String, operatorName: Schema.String })),
-);
+const readTimers = rowsOf({ machineCode: Schema.String, operatorName: Schema.String });
 
 /** A shop-floor timer is running on job `<job>` (works_orders). */
 export const timerRunsOn = (job: string) => `EXISTS (
@@ -24,11 +23,11 @@ export const timerIsRunning = (
   woNo: number,
   running: { readonly machineCode: string; readonly operatorName: string },
 ) =>
-  new InvalidState({
-    entity: "WorksOrder",
-    key: String(woNo),
-    message: `a timer is running on ${running.machineCode} for this job (${running.operatorName}); stop it first`,
-  });
+  invalidState(
+    "WorksOrder",
+    woNo,
+    `a timer is running on ${running.machineCode} for this job (${running.operatorName}); stop it first`,
+  );
 
 /**
  * Fails while a shop-floor timer runs on the job (or on just one of its operations):
@@ -47,6 +46,6 @@ export const requireNoTimer = (
       FROM ${sql.literal(RUNNING_TIMERS)} AND o.wo_no = ${on.woNo}
         AND ${on.operationId === undefined ? sql`true` : sql`o.id = ${on.operationId}`}
       ORDER BY t.started_at LIMIT 1
-    `.pipe(Effect.flatMap(decodeTimers), Effect.orDie);
+    `.pipe(readTimers);
     if (running) return yield* timerIsRunning(on.woNo, running);
   });

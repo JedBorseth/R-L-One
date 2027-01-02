@@ -7,6 +7,7 @@ import * as Atom from "effect/reactivity/Atom";
 import { ArrowLeftIcon } from "lucide-react";
 import { useMemo, useRef, useState } from "react";
 import { toast } from "sonner";
+import { Choice } from "@/components/choice";
 import { DownloadPdf, PdfFrame, usePdf, usePdfFrame } from "@/components/pdf/kit/print-view";
 import {
   DocumentSkeleton,
@@ -23,13 +24,6 @@ import { SheetGapsNotice } from "@/components/production/sheet-gaps-notice";
 import { describeFailure } from "@/components/production/status";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Label } from "@/components/ui/label";
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@/components/ui/select";
 import { useAccess } from "@/lib/access";
 import { itemFlagsAtom } from "@/rpc/item-flags";
 import { jobSheetQuery, markJobSheetsPrintedAtom, productionKey } from "@/rpc/production";
@@ -263,47 +257,45 @@ export function JobSheetsPrint({
         live.length > 0 && (
           <>
             {onOnlyChange && (groups.length > 1 || only !== undefined) && (
-              <Select
+              <Choice
                 value={only ?? "all"}
-                onValueChange={(v) => onOnlyChange(isDocketType(v) ? v : undefined)}
-              >
-                <SelectTrigger className="w-60" aria-label="Dockets to print">
-                  <SelectValue />
-                </SelectTrigger>
-                <SelectContent>
-                  <SelectItem value="all">
-                    {orderNo === undefined
+                onChange={(v) => onOnlyChange(isDocketType(v) ? v : undefined)}
+                options={[
+                  [
+                    "all",
+                    orderNo === undefined
                       ? "All dockets, grouped by type"
-                      : "All dockets, in line order"}
-                  </SelectItem>
-                  {groups.map((g) => (
-                    <SelectItem key={g.type} value={g.type}>
-                      {docketLabel[g.type]}s ({g.count})
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
+                      : "All dockets, in line order",
+                  ],
+                  ...groups.map(
+                    (g) =>
+                      [
+                        g.type,
+                        <>
+                          {docketLabel[g.type]}s ({g.count})
+                        </>,
+                      ] as const,
+                  ),
+                ]}
+                className="w-60"
+                aria-label="Dockets to print"
+              />
             )}
-            <Select
+            <Choice
               value={docket ?? "own"}
-              onValueChange={(v) => onDocketChange(isDocketType(v) ? v : undefined)}
-            >
-              <SelectTrigger className="w-56" aria-label="Docket layout">
-                <SelectValue />
-              </SelectTrigger>
-              <SelectContent>
-                <SelectItem value="own">
-                  {single !== null && sheets[0]
+              onChange={(v) => onDocketChange(isDocketType(v) ? v : undefined)}
+              options={[
+                [
+                  "own",
+                  single !== null && sheets[0]
                     ? `${docketLabel[sheets[0].docketType]} (from the item)`
-                    : "Each job's own docket"}
-                </SelectItem>
-                {docketTypes.map((t) => (
-                  <SelectItem key={t} value={t}>
-                    {docketLabel[t]}
-                  </SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
+                    : "Each job's own docket",
+                ],
+                ...docketTypes.map((t) => [t, docketLabel[t]] as const),
+              ]}
+              className="w-56"
+              aria-label="Docket layout"
+            />
             {drawsProduct && (
               <Label className="h-9 rounded-md border px-3 font-normal">
                 <Checkbox checked={seeCad} onCheckedChange={(v) => setSeeCad(v === true)} />

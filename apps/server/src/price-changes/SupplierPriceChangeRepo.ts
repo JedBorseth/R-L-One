@@ -1,9 +1,6 @@
 import {
   businessDate,
-  type CurrentUser,
-  InvalidState,
   IsoDate,
-  NotFound,
   type PriceIncreaseRounding,
   SupplierPriceChange,
   SupplierPriceChangeLine,
@@ -11,7 +8,6 @@ import {
   SupplierPriceChangePreview,
   type SupplierPriceChangeSeen,
   SupplierPriceHistoryEntry,
-  ValidationFailed,
 } from "@rl-one/domain";
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
@@ -22,6 +18,7 @@ import { containsPattern } from "../customers/sqlHelpers.ts";
 import { replaceBands } from "../estimating/priceHistory.ts";
 import { decodeRows } from "../estimating/sqlSupport.ts";
 import { actorId } from "../shared/Actor.ts";
+import { invalid, invalidState, notFound } from "../shared/refusals.ts";
 
 export interface SupplierPriceChangeInput {
   readonly supplierCode: string;
@@ -116,40 +113,10 @@ export const changedPrice = (
  * a % or an amount per MSF. The change and each material's old and new bands are kept. A change
  * dated ahead only waits; `applyDue` puts it in on its day, on the prices there are by then.
  */
-export class SupplierPriceChangeRepo extends Context.Service<
-  SupplierPriceChangeRepo,
+export class SupplierPriceChangeRepo extends Context.Service<SupplierPriceChangeRepo>()(
+  "rl-one/price-changes/SupplierPriceChangeRepo",
   {
-    readonly preview: (
-      input: SupplierPriceChangeInput,
-    ) => Effect.Effect<SupplierPriceChangePreview, NotFound | ValidationFailed>;
-    readonly apply: (
-      input: SupplierPriceChangeInput & {
-        readonly reason: string;
-        readonly seen?: ReadonlyArray<SupplierPriceChangeSeen>;
-        readonly effectiveDate?: string;
-      },
-    ) => Effect.Effect<
-      SupplierPriceChange,
-      NotFound | InvalidState | ValidationFailed,
-      CurrentUser
-    >;
-    /** Drops a change still waiting for its day. */
-    readonly cancel: (id: number) => Effect.Effect<void, NotFound | InvalidState>;
-    /** Puts in the changes whose day is `day` or earlier; how many went in. */
-    readonly applyDue: (day: string) => Effect.Effect<number>;
-    readonly list: (query: {
-      readonly supplierCode?: string;
-    }) => Effect.Effect<ReadonlyArray<SupplierPriceChange>>;
-    readonly history: (query: {
-      readonly supplierMaterialId?: number;
-      readonly supplierCode?: string;
-      readonly changeId?: number;
-    }) => Effect.Effect<ReadonlyArray<SupplierPriceHistoryEntry>>;
-  }
->()("rl-one/price-changes/SupplierPriceChangeRepo") {
-  static readonly layer = Layer.effect(
-    SupplierPriceChangeRepo,
-    Effect.gen(function* () {
+    make: Effect.gen(function* () {
       const sql = yield* SqlClient.SqlClient;
       const decodeMaterials = decodeRows(Material);
       const decodeChanges = decodeRows(ChangeRow);
@@ -160,7 +127,7 @@ export class SupplierPriceChangeRepo extends Context.Service<
         code: string,
       ) {
         const [row] = yield* decodeName(sql`SELECT name FROM suppliers WHERE code = ${code}`);
-        if (!row) return yield* new NotFound({ entity: "Supplier", key: code });
+        if (!row) return yield* notFound("Supplier", code);
         return row.name;
       });
 
@@ -168,10 +135,10 @@ export class SupplierPriceChangeRepo extends Context.Service<
         input: SupplierPriceChangeInput,
       ) {
         if (!Number.isFinite(input.value) || input.value === 0) {
-          return yield* new ValidationFailed({ message: "Give the change: a % or an amount" });
+          return yield* invalid("Give the change: a % or an amount");
         }
         if (input.method === "pct" && input.value <= -100) {
-          return yield* new ValidationFailed({ message: "A % decrease must be under 100%" });
+          return yield* invalid("A % decrease must be under 100%");
         }
         const filter = input.gradeFilter?.trim() ?? "";
         const flute = input.fluteCode?.trim() || null;
@@ -201,9 +168,7 @@ export class SupplierPriceChangeRepo extends Context.Service<
           }));
           const negative = newBands.find((b) => b.pricePerMsf < 0);
           if (negative) {
-            return yield* new ValidationFailed({
-              message: `${row.grade}: the change takes a price below zero`,
-            });
+            return yield* invalid(`${row.grade}: the change takes a price below zero`);
           }
           lines.push(
             new SupplierPriceChangeLine({
@@ -255,7 +220,7 @@ export class SupplierPriceChangeRepo extends Context.Service<
         const waits = effectiveDate > today;
         const reason = input.reason.trim();
         if (reason === "") {
-          return yield* new ValidationFailed({ message: "Give the reason for the change" });
+          return yield* invalid("Give the reason for the change");
         }
         yield* supplierName(input.supplierCode);
         const by = yield* actorId;
@@ -270,17 +235,14 @@ export class SupplierPriceChangeRepo extends Context.Service<
               `;
               const lines = yield* linesOf(input);
               if (input.seen !== undefined && priceKey(lines) !== priceKey(input.seen)) {
-                return yield* new InvalidState({
-                  entity: "Supplier",
-                  key: input.supplierCode,
-                  message:
-                    "These prices have changed since your preview, so nothing was changed now",
-                });
+                return yield* invalidState(
+                  "Supplier",
+                  input.supplierCode,
+                  "These prices have changed since your preview, so nothing was changed now",
+                );
               }
               if (lines.length === 0) {
-                return yield* new ValidationFailed({
-                  message: "No priced supplier material is in the range",
-                });
+                return yield* invalid("No priced supplier material is in the range");
               }
               const [row] = yield* decodeRows(Schema.Struct({ id: Schema.Int }))(sql`
                 INSERT INTO supplier_price_changes ${sql.insert({
@@ -315,18 +277,19 @@ export class SupplierPriceChangeRepo extends Context.Service<
         return new SupplierPriceChange(change!);
       });
 
+      /** Drops a change still waiting for its day. */
       const cancel = Effect.fn("SupplierPriceChangeRepo.cancel")(function* (id: number) {
         const gone = yield* sql`
           DELETE FROM supplier_price_changes WHERE id = ${id} AND applied_at IS NULL RETURNING id
         `.pipe(Effect.orDie);
         if (gone.length > 0) return;
         const [found] = yield* decodeChanges(sql`${changeSelect} WHERE ch.id = ${id}`);
-        if (!found) return yield* new NotFound({ entity: "SupplierPriceChange", key: String(id) });
-        return yield* new InvalidState({
-          entity: "SupplierPriceChange",
-          key: String(id),
-          message: "These prices are already in: make a change the other way to put them back",
-        });
+        if (!found) return yield* notFound("SupplierPriceChange", id);
+        return yield* invalidState(
+          "SupplierPriceChange",
+          id,
+          "These prices are already in: make a change the other way to put them back",
+        );
       });
 
       const decodeWaiting = decodeRows(
@@ -347,6 +310,7 @@ export class SupplierPriceChangeRepo extends Context.Service<
         }),
       );
 
+      /** Puts in the changes whose day is `day` or earlier; how many went in. */
       const applyDue = Effect.fn("SupplierPriceChangeRepo.applyDue")(
         function* (day: string) {
           const due = yield* decodeWaiting(sql`
@@ -441,7 +405,9 @@ export class SupplierPriceChangeRepo extends Context.Service<
         return rows.map((r) => new SupplierPriceHistoryEntry(r));
       });
 
-      return SupplierPriceChangeRepo.of({ preview, apply, cancel, applyDue, list, history });
+      return { preview, apply, cancel, applyDue, list, history };
     }),
-  );
+  },
+) {
+  static readonly layer = Layer.effect(SupplierPriceChangeRepo, SupplierPriceChangeRepo.make);
 }

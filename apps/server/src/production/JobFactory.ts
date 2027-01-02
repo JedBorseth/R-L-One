@@ -1,10 +1,4 @@
-import {
-  businessDate,
-  type CurrentUser,
-  dateText,
-  type IsoDate,
-  SpecRoutePiece,
-} from "@rl-one/domain";
+import { businessDate, dateText, type IsoDate, SpecRoutePiece } from "@rl-one/domain";
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
@@ -108,57 +102,14 @@ export interface NewWorksOrder {
  *
  * Joins the caller's transaction. Used by sales order entry, stock jobs and samples.
  */
-export class JobFactory extends Context.Service<
-  JobFactory,
-  {
-    readonly create: (input: NewWorksOrder) => Effect.Effect<void, never, CurrentUser>;
-    /** Plans a new kit after its parts' jobs, once they are made (`PlanSuggestions`). */
-    readonly planAfterParts: (kitWoNo: number) => Effect.Effect<void>;
-    /** The job of a sales order line, locked for the caller's transaction; none if it has none. */
-    readonly progressOfLine: (lineId: number) => Effect.Effect<JobProgress | undefined>;
-    /** Any one job, locked likewise. */
-    readonly progressOfJob: (woNo: number) => Effect.Effect<JobProgress | undefined>;
-    /** The job making a sample, locked likewise; a cancelled one does not count. */
-    readonly progressOfSample: (sampleId: number) => Effect.Effect<JobProgress | undefined>;
-    /**
-     * Moves a job with its sales order line: a new quantity (each operation's planned quantity
-     * scales with it) and a new due date. A copy of its job sheet already printed is void once
-     * the quantity changes, and once the due date does on a job not started yet; answers whether
-     * the job's own was. The caller checks `JobProgress` first.
-     */
-    readonly follow: (input: {
-      readonly woNo: number;
-      readonly quantity?: number | undefined;
-      readonly dueOn?: IsoDate | undefined;
-    }) => Effect.Effect<boolean>;
-    /**
-     * Puts a job nothing has been done on onto another part, with its sales order line: its
-     * job sheet prints the new item and is to be printed again, and notes copied from the old
-     * item are replaced by the new one's. Steps stay as planned when the new item's route has
-     * the same machines and operations in the same order; otherwise they are replaced by its
-     * route and planned on their suggested days. The caller checks `JobProgress` first.
-     */
-    readonly moveToPart: (input: {
-      readonly woNo: number;
-      readonly partId: number;
-      /** The new item's number, for the note that voids a printed sheet. */
-      readonly partNo: string;
-    }) => Effect.Effect<{
-      readonly stepsReplaced: boolean;
-      /** When the sheet now void was printed; null when it had not been. */
-      readonly sheetPrintedAt: Date | null;
-    }>;
-  }
->()("rl-one/production/JobFactory") {
-  static readonly layer = Layer.effect(
-    JobFactory,
-    Effect.gen(function* () {
-      const sql = yield* SqlClient.SqlClient;
-      const suggestions = yield* PlanSuggestions;
+export class JobFactory extends Context.Service<JobFactory>()("rl-one/production/JobFactory", {
+  make: Effect.gen(function* () {
+    const sql = yield* SqlClient.SqlClient;
+    const suggestions = yield* PlanSuggestions;
 
-      /** The machine steps of a part's spec route, in order. */
-      const routeOf = (partId: number) =>
-        sql`
+    /** The machine steps of a part's spec route, in order. */
+    const routeOf = (partId: number) =>
+      sql`
             SELECT r.seq, r.machine_code AS "machineCode",
                    -- A supplier's step with no operation is one put on a machine of ours that
                    -- does something else (the folder-gluer, for a coating): it stays without.
@@ -179,39 +130,35 @@ export class JobFactory extends Context.Service<
             ORDER BY r.seq
           `.pipe(Effect.flatMap(decodeRoute));
 
-      /** Job steps for `route`, each planned for the whole job. */
-      const stepRows = (
-        woNo: number,
-        quantity: number,
-        route: ReadonlyArray<typeof RouteOp.Type>,
-      ) =>
-        route.map((op) => ({
-          wo_no: woNo,
-          seq: op.seq,
-          machine_code: op.machineCode,
-          operation_code: op.operationCode,
-          setup_minutes: op.setupMinutes,
-          run_speed: op.runSpeed,
-          operators: op.operators,
-          outside_process_code: op.outsideProcessCode,
-          piece: op.piece,
-          planned_qty: quantity,
-        }));
+    /** Job steps for `route`, each planned for the whole job. */
+    const stepRows = (woNo: number, quantity: number, route: ReadonlyArray<typeof RouteOp.Type>) =>
+      route.map((op) => ({
+        wo_no: woNo,
+        seq: op.seq,
+        machine_code: op.machineCode,
+        operation_code: op.operationCode,
+        setup_minutes: op.setupMinutes,
+        run_speed: op.runSpeed,
+        operators: op.operators,
+        outside_process_code: op.outsideProcessCode,
+        piece: op.piece,
+        planned_qty: quantity,
+      }));
 
-      const create = Effect.fn("JobFactory.create")(function* (input: NewWorksOrder) {
-        const [route, notes] = yield* Effect.all(
-          [
-            routeOf(input.partId),
-            sql`
+    const create = Effect.fn("JobFactory.create")(function* (input: NewWorksOrder) {
+      const [route, notes] = yield* Effect.all(
+        [
+          routeOf(input.partId),
+          sql`
               SELECT v.job_notes AS "jobNotes", v.special_requirements AS "specialRequirements"
               FROM parts p JOIN spec_versions v ON v.id = p.spec_version_id
               WHERE p.id = ${input.partId}
             `.pipe(Effect.flatMap(decodeNotes)),
-          ],
-          { concurrency: "unbounded" },
-        );
+        ],
+        { concurrency: "unbounded" },
+      );
 
-        yield* sql`
+      yield* sql`
             INSERT INTO works_orders ${sql.insert({
               wo_no: input.woNo,
               sales_order_line_id: input.salesOrderLineId,
@@ -228,31 +175,31 @@ export class JobFactory extends Context.Service<
               created_by: yield* actorId,
             })}
           `;
-        // Noted for `ChangeNotices.send`, which tells Production staff as the call ends.
-        const noted = sql`
+      // Noted for `ChangeNotices.send`, which tells Production staff as the call ends.
+      const noted = sql`
           SELECT set_config('rlone.new_jobs',
                             concat_ws(',', nullif(current_setting('rlone.new_jobs', true), ''),
                                       ${String(input.woNo)}::text), true)
         `;
 
-        const rows = stepRows(input.woNo, input.quantity, route);
-        if (rows.length > 0) {
-          yield* sql`INSERT INTO job_operations ${sql.insert(rows as [(typeof rows)[0]])}`;
-          // Planned on its suggested days straight away (owner decision 2026-12-16).
-          yield* Effect.all([noted, suggestions.plan(input.woNo)], { concurrency: "unbounded" });
-        } else {
-          yield* noted;
-        }
-      }, Effect.orDie);
+      const rows = stepRows(input.woNo, input.quantity, route);
+      if (rows.length > 0) {
+        yield* sql`INSERT INTO job_operations ${sql.insert(rows as [(typeof rows)[0]])}`;
+        // Planned on its suggested days straight away (owner decision 2026-12-16).
+        yield* Effect.all([noted, suggestions.plan(input.woNo)], { concurrency: "unbounded" });
+      } else {
+        yield* noted;
+      }
+    }, Effect.orDie);
 
-      /** The job matching `where` (over `works_orders w`), at most one. */
-      const progressOf = Effect.fn("JobFactory.progressOf")(function* (
-        where: ReturnType<typeof sql.and>,
-      ) {
-        // Lock the job, then count what has been done on it: counted in the locking statement,
-        // a booking committed while it waited would be missed and a started job resized.
-        yield* sql`SELECT w.wo_no FROM works_orders w WHERE ${where} FOR UPDATE`;
-        const rows = yield* sql`
+    /** The job matching `where` (over `works_orders w`), at most one. */
+    const progressOf = Effect.fn("JobFactory.progressOf")(function* (
+      where: ReturnType<typeof sql.and>,
+    ) {
+      // Lock the job, then count what has been done on it: counted in the locking statement,
+      // a booking committed while it waited would be missed and a started job resized.
+      yield* sql`SELECT w.wo_no FROM works_orders w WHERE ${where} FOR UPDATE`;
+      const rows = yield* sql`
             SELECT w.wo_no AS "woNo", w.status, w.quantity::float8 AS quantity,
                    w.due_on::text AS "dueOn",
                    (SELECT count(*) FROM production_bookings b
@@ -264,60 +211,69 @@ export class JobFactory extends Context.Service<
             FROM works_orders w
             WHERE ${where}
           `.pipe(Effect.flatMap(decodeProgress));
-        const [row] = rows;
-        if (!row) return undefined;
-        const live = row.status === "open" || row.status === "in_progress";
-        const started = row.bookings + row.receipts + row.issues > 0;
-        const splits = yield* liveSplits(sql, row.woNo);
-        const notes: Array<string> = [];
-        if (!live) {
-          notes.push(`Job ${row.woNo} is ${row.status.replace("_", " ")}.`);
-        } else if (started) {
-          const done = [
-            row.bookings > 0 ? plural(row.bookings, "booking") : "",
-            row.receipts > 0 ? `${plural(row.receipts, "receipt")} to stock` : "",
-            row.issues > 0 ? plural(row.issues, "material issue") : "",
-          ].filter(Boolean);
-          notes.push(
-            `Job ${row.woNo} has started (${done.join(", ")}): change its quantity on the job if it must.`,
-          );
-        } else if (splits.length > 0) {
-          notes.push(
-            `Job ${row.woNo} is split (job ${splits.join(", ")}): change the quantities on the jobs, or merge them first.`,
-          );
-        }
-        if (live && row.outworkPoNos.length > 0) {
-          notes.push(
-            `Outside work is ordered for job ${row.woNo} on PO ${row.outworkPoNos.join(", ")}: check its quantity and date.`,
-          );
-        }
-        return {
-          ...row,
-          dueOn: row.dueOn as IsoDate,
-          splits,
-          quantityCanChange: live && !started && splits.length === 0,
-          dueCanMove: live,
-          notes,
-        } satisfies JobProgress;
-      }, Effect.orDie);
+      const [row] = rows;
+      if (!row) return undefined;
+      const live = row.status === "open" || row.status === "in_progress";
+      const started = row.bookings + row.receipts + row.issues > 0;
+      const splits = yield* liveSplits(sql, row.woNo);
+      const notes: Array<string> = [];
+      if (!live) {
+        notes.push(`Job ${row.woNo} is ${row.status.replace("_", " ")}.`);
+      } else if (started) {
+        const done = [
+          row.bookings > 0 ? plural(row.bookings, "booking") : "",
+          row.receipts > 0 ? `${plural(row.receipts, "receipt")} to stock` : "",
+          row.issues > 0 ? plural(row.issues, "material issue") : "",
+        ].filter(Boolean);
+        notes.push(
+          `Job ${row.woNo} has started (${done.join(", ")}): change its quantity on the job if it must.`,
+        );
+      } else if (splits.length > 0) {
+        notes.push(
+          `Job ${row.woNo} is split (job ${splits.join(", ")}): change the quantities on the jobs, or merge them first.`,
+        );
+      }
+      if (live && row.outworkPoNos.length > 0) {
+        notes.push(
+          `Outside work is ordered for job ${row.woNo} on PO ${row.outworkPoNos.join(", ")}: check its quantity and date.`,
+        );
+      }
+      return {
+        ...row,
+        dueOn: row.dueOn as IsoDate,
+        splits,
+        quantityCanChange: live && !started && splits.length === 0,
+        dueCanMove: live,
+        notes,
+      } satisfies JobProgress;
+    }, Effect.orDie);
 
-      const progressOfLine = (lineId: number) =>
-        progressOf(sql.and([sql`w.sales_order_line_id = ${lineId}`]));
-      const progressOfJob = (woNo: number) => progressOf(sql.and([sql`w.wo_no = ${woNo}`]));
-      const progressOfSample = (sampleId: number) =>
-        progressOf(sql.and([sql`w.spec_sample_id = ${sampleId}`, sql`w.status <> 'cancelled'`]));
+    /** The job of a sales order line, locked for the caller's transaction; none if it has none. */
+    const progressOfLine = (lineId: number) =>
+      progressOf(sql.and([sql`w.sales_order_line_id = ${lineId}`]));
+    /** Any one job, locked likewise. */
+    const progressOfJob = (woNo: number) => progressOf(sql.and([sql`w.wo_no = ${woNo}`]));
+    /** The job making a sample, locked likewise; a cancelled one does not count. */
+    const progressOfSample = (sampleId: number) =>
+      progressOf(sql.and([sql`w.spec_sample_id = ${sampleId}`, sql`w.status <> 'cancelled'`]));
 
-      const follow = Effect.fn("JobFactory.follow")(function* (input: {
-        readonly woNo: number;
-        readonly quantity?: number | undefined;
-        readonly dueOn?: IsoDate | undefined;
-      }) {
-        const jobs = yield* sql<{
-          woNo: number;
-          status: string;
-          quantity: number;
-          dueOn: string;
-        }>`
+    /**
+     * Moves a job with its sales order line: a new quantity (each operation's planned quantity
+     * scales with it) and a new due date. A copy of its job sheet already printed is void once
+     * the quantity changes, and once the due date does on a job not started yet; answers whether
+     * the job's own was. The caller checks `JobProgress` first.
+     */
+    const follow = Effect.fn("JobFactory.follow")(function* (input: {
+      readonly woNo: number;
+      readonly quantity?: number | undefined;
+      readonly dueOn?: IsoDate | undefined;
+    }) {
+      const jobs = yield* sql<{
+        woNo: number;
+        status: string;
+        quantity: number;
+        dueOn: string;
+      }>`
             SELECT w.wo_no AS "woNo", w.status, w.quantity::float8 AS quantity,
                    w.due_on::text AS "dueOn"
             FROM works_orders j
@@ -329,13 +285,13 @@ export class JobFactory extends Context.Service<
             WHERE j.wo_no = ${input.woNo}
             ORDER BY w.wo_no <> j.wo_no, w.wo_no
           `;
-        const [own, ...splits] = jobs;
-        if (own === undefined) return false;
-        const sheetVoided = yield* voidSheetFor(sql, own, input);
-        for (const split of splits) yield* voidSheetFor(sql, split, { dueOn: input.dueOn });
-        if (input.quantity !== undefined) {
-          // Operations keep their share of the job: a manually changed planned quantity scales.
-          yield* sql`
+      const [own, ...splits] = jobs;
+      if (own === undefined) return false;
+      const sheetVoided = yield* voidSheetFor(sql, own, input);
+      for (const split of splits) yield* voidSheetFor(sql, split, { dueOn: input.dueOn });
+      if (input.quantity !== undefined) {
+        // Operations keep their share of the job: a manually changed planned quantity scales.
+        yield* sql`
               UPDATE job_operations o
               SET planned_qty = CASE WHEN w.quantity > 0
                                      THEN round(o.planned_qty * ${input.quantity} / w.quantity)
@@ -343,50 +299,57 @@ export class JobFactory extends Context.Service<
               FROM works_orders w
               WHERE w.wo_no = o.wo_no AND o.wo_no = ${input.woNo}
             `;
-          yield* sql`UPDATE works_orders SET quantity = ${input.quantity} WHERE wo_no = ${input.woNo}`;
-        }
-        if (input.dueOn !== undefined) {
-          yield* sql`
+        yield* sql`UPDATE works_orders SET quantity = ${input.quantity} WHERE wo_no = ${input.woNo}`;
+      }
+      if (input.dueOn !== undefined) {
+        yield* sql`
               UPDATE works_orders SET due_on = ${input.dueOn}
               WHERE ${sql.in(
                 "wo_no",
                 jobs.map((job) => job.woNo),
               )}
             `;
-        }
-        return sheetVoided;
-      }, Effect.orDie);
+      }
+      return sheetVoided;
+    }, Effect.orDie);
 
-      const moveToPart = Effect.fn("JobFactory.moveToPart")(function* (input: {
-        readonly woNo: number;
-        readonly partId: number;
-        readonly partNo: string;
-      }) {
-        const [job] = yield* sql<{
-          quantity: number;
-          printedAt: Date | null;
-          steps: ReadonlyArray<string>;
-        }>`
+    /**
+     * Puts a job nothing has been done on onto another part, with its sales order line: its
+     * job sheet prints the new item and is to be printed again, and notes copied from the old
+     * item are replaced by the new one's. Steps stay as planned when the new item's route has
+     * the same machines and operations in the same order; otherwise they are replaced by its
+     * route and planned on their suggested days. The caller checks `JobProgress` first.
+     */
+    const moveToPart = Effect.fn("JobFactory.moveToPart")(function* (input: {
+      readonly woNo: number;
+      readonly partId: number;
+      readonly partNo: string;
+    }) {
+      const [job] = yield* sql<{
+        quantity: number;
+        printedAt: Date | null;
+        steps: ReadonlyArray<string>;
+      }>`
             SELECT w.quantity::float8 AS quantity, w.job_sheet_printed_at AS "printedAt",
                    ARRAY(SELECT o.machine_code || '/' || coalesce(o.operation_code, '')
                          FROM job_operations o WHERE o.wo_no = w.wo_no ORDER BY o.seq) AS steps
             FROM works_orders w WHERE w.wo_no = ${input.woNo}
           `;
-        const route = yield* routeOf(input.partId);
-        const steps = route.map((op) => `${op.machineCode}/${op.operationCode ?? ""}`);
-        const sameRoute =
-          job !== undefined &&
-          job.steps.length === steps.length &&
-          job.steps.every((step, i) => step === steps[i]);
-        // A copy printed for the old item is void: the floor and job page say so until the
-        // sheet is printed again, and the new sheet says which copy it replaces.
-        const printedAt = job?.printedAt == null ? null : new Date(job.printedAt);
-        const voidNote =
-          printedAt === null
-            ? null
-            : `Job sheet printed ${dateText(businessDate(printedAt))} is void: item changed to ${input.partNo}`;
-        // Notes copied from the old item follow the item; notes typed on the job stay.
-        yield* sql`
+      const route = yield* routeOf(input.partId);
+      const steps = route.map((op) => `${op.machineCode}/${op.operationCode ?? ""}`);
+      const sameRoute =
+        job !== undefined &&
+        job.steps.length === steps.length &&
+        job.steps.every((step, i) => step === steps[i]);
+      // A copy printed for the old item is void: the floor and job page say so until the
+      // sheet is printed again, and the new sheet says which copy it replaces.
+      const printedAt = job?.printedAt == null ? null : new Date(job.printedAt);
+      const voidNote =
+        printedAt === null
+          ? null
+          : `Job sheet printed ${dateText(businessDate(printedAt))} is void: item changed to ${input.partNo}`;
+      // Notes copied from the old item follow the item; notes typed on the job stay.
+      yield* sql`
             UPDATE works_orders w
             SET part_id = ${input.partId}, job_sheet_printed_at = NULL, kept_design = NULL,
                 -- The CAD marked ready was the old item's.
@@ -407,26 +370,31 @@ export class JobFactory extends Context.Service<
             LEFT JOIN spec_versions nv ON nv.id = np.spec_version_id
             WHERE w.wo_no = ${input.woNo} AND op.id = w.part_id AND np.id = ${input.partId}
           `;
-        if (!sameRoute) {
-          yield* sql`DELETE FROM job_operations WHERE wo_no = ${input.woNo}`;
-          const rows = stepRows(input.woNo, job?.quantity ?? 0, route);
-          if (rows.length > 0) {
-            yield* sql`INSERT INTO job_operations ${sql.insert(rows as [(typeof rows)[0]])}`;
-            yield* suggestions.plan(input.woNo);
-          }
+      if (!sameRoute) {
+        yield* sql`DELETE FROM job_operations WHERE wo_no = ${input.woNo}`;
+        const rows = stepRows(input.woNo, job?.quantity ?? 0, route);
+        if (rows.length > 0) {
+          yield* sql`INSERT INTO job_operations ${sql.insert(rows as [(typeof rows)[0]])}`;
+          yield* suggestions.plan(input.woNo);
         }
-        return { stepsReplaced: !sameRoute, sheetPrintedAt: printedAt };
-      }, Effect.orDie);
+      }
+      return { stepsReplaced: !sameRoute, sheetPrintedAt: printedAt };
+    }, Effect.orDie);
 
-      return JobFactory.of({
-        create,
-        planAfterParts: suggestions.planAfterParts,
-        progressOfLine,
-        progressOfJob,
-        progressOfSample,
-        follow,
-        moveToPart,
-      });
-    }),
-  ).pipe(Layer.provide(PlanSuggestions.layer), Layer.provide(ProductionCalendar.layer));
+    return {
+      create,
+      /** Plans a new kit after its parts' jobs, once they are made (`PlanSuggestions`). */
+      planAfterParts: suggestions.planAfterParts,
+      progressOfLine,
+      progressOfJob,
+      progressOfSample,
+      follow,
+      moveToPart,
+    };
+  }),
+}) {
+  static readonly layer = Layer.effect(JobFactory, JobFactory.make).pipe(
+    Layer.provide(PlanSuggestions.layer),
+    Layer.provide(ProductionCalendar.layer),
+  );
 }

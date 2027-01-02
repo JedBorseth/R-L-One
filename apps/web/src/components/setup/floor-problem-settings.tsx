@@ -14,6 +14,7 @@ import * as Exit from "effect/Exit";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
 import { XIcon } from "lucide-react";
 import { useState } from "react";
+import { DialogButtons, DialogHead } from "@/components/dialog-parts";
 import { Section } from "@/components/page";
 import { describeFailure } from "@/components/production/status";
 import { QueryView } from "@/components/query-view";
@@ -21,14 +22,7 @@ import { Refusal } from "@/components/refusal";
 import { StaffInput } from "@/components/staff-input";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-} from "@/components/ui/dialog";
+import { Dialog, DialogContent } from "@/components/ui/dialog";
 import { Label } from "@/components/ui/label";
 import { Switch } from "@/components/ui/switch";
 import {
@@ -241,13 +235,10 @@ function RecipientsForm({
 
   return (
     <>
-      <DialogHeader>
-        <DialogTitle>{label} problems</DialogTitle>
-        <DialogDescription>
-          Who is alerted when a tablet reports a {label.toLowerCase()} problem. With nobody set,
-          everyone with the Admin, Manager or Production / Planning role is.
-        </DialogDescription>
-      </DialogHeader>
+      <DialogHead title={<>{label} problems</>}>
+        Who is alerted when a tablet reports a {label.toLowerCase()} problem. With nobody set,
+        everyone with the Admin, Manager or Production / Planning role is.
+      </DialogHead>
       <Refusal message={error} plain />
       <fieldset className="grid gap-2">
         <legend className="mb-1 text-sm font-medium">People</legend>
@@ -316,14 +307,7 @@ function RecipientsForm({
           })}
         </div>
       </fieldset>
-      <DialogFooter>
-        <Button variant="outline" onClick={onDone} disabled={busy}>
-          Cancel
-        </Button>
-        <Button onClick={submit} disabled={busy}>
-          Save
-        </Button>
-      </DialogFooter>
+      <DialogButtons onCancel={onDone} locked={busy} save="Save" disabled={busy} onSave={submit} />
     </>
   );
 }

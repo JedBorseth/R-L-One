@@ -10,9 +10,10 @@ import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
 import * as SqlClient from "effect/sql/SqlClient";
+import { rowsAs } from "../shared/rows.ts";
 
 const SettingsRow = Schema.Struct({ userId: Schema.String, stored: Schema.Unknown });
-const decodeRows = Schema.decodeUnknownEffect(Schema.Array(SettingsRow));
+const readRows = rowsAs(SettingsRow);
 const decodeStored = Schema.decodeUnknownOption(NotificationSettingsPatch);
 
 /** The defaults with what someone changed; what no longer decodes counts as the defaults. */
@@ -25,25 +26,13 @@ const merged = (stored: unknown): NotificationSettings => ({
  * What each person is notified about (docs/notifications.md, "Settings"), kept in
  * `staff_preferences.notifications` as what differs from the defaults.
  */
-export class NotificationSettingsRepo extends Context.Service<
-  NotificationSettingsRepo,
+export class NotificationSettingsRepo extends Context.Service<NotificationSettingsRepo>()(
+  "rl-one/notifications/NotificationSettingsRepo",
   {
-    /** Each user's settings; the defaults for those who never changed any. */
-    readonly forUsers: (
-      userIds: ReadonlyArray<string>,
-    ) => Effect.Effect<(userId: string) => NotificationSettings>;
-    readonly get: (userId: string) => Effect.Effect<NotificationSettings>;
-    readonly set: (
-      userId: string,
-      patch: NotificationSettingsPatch,
-    ) => Effect.Effect<NotificationSettings>;
-  }
->()("rl-one/notifications/NotificationSettingsRepo") {
-  static readonly layer = Layer.effect(
-    NotificationSettingsRepo,
-    Effect.gen(function* () {
+    make: Effect.gen(function* () {
       const sql = yield* SqlClient.SqlClient;
 
+      /** Each user's settings; the defaults for those who never changed any. */
       const forUsers = Effect.fn("NotificationSettingsRepo.forUsers")(function* (
         userIds: ReadonlyArray<string>,
       ) {
@@ -53,7 +42,7 @@ export class NotificationSettingsRepo extends Context.Service<
             : yield* sql`
                 SELECT user_id AS "userId", notifications AS stored FROM staff_preferences
                 WHERE user_id IN ${sql.in(userIds)}
-              `.pipe(Effect.flatMap(decodeRows), Effect.orDie);
+              `.pipe(readRows);
         const settings = new Map(rows.map((row) => [row.userId, merged(row.stored)]));
         return (userId: string) => settings.get(userId) ?? DEFAULT_NOTIFICATION_SETTINGS;
       });
@@ -87,5 +76,7 @@ export class NotificationSettingsRepo extends Context.Service<
 
       return { forUsers, get, set };
     }),
-  );
+  },
+) {
+  static readonly layer = Layer.effect(NotificationSettingsRepo, NotificationSettingsRepo.make);
 }

@@ -13,6 +13,7 @@ import * as Atom from "effect/reactivity/Atom";
 import { type ReactNode, useMemo, useState } from "react";
 import { toast } from "sonner";
 import { Code } from "@/components/app/page";
+import { DialogButtons, DialogHead } from "@/components/dialog-parts";
 import { InvoiceLink } from "@/components/links";
 import {
   BoardStaysNote,
@@ -20,15 +21,7 @@ import {
   MadeStockChoice,
 } from "@/components/orders/cancel-line-dialog";
 import { useCancelPurchases } from "@/components/orders/purchase-lines";
-import { Button } from "@/components/ui/button";
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-} from "@/components/ui/dialog";
+import { Dialog, DialogContent } from "@/components/ui/dialog";
 import { useAccess } from "@/lib/access";
 import { describeExit } from "@/lib/errors";
 import { formatInteger, formatMoneyIn } from "@/lib/format";
@@ -184,19 +177,18 @@ function CancelOrder({
   const unanswered = madeQty > 0 && madeStock === null;
   return (
     <>
-      <DialogHeader>
-        <DialogTitle>
-          {kept.length > 0
+      <DialogHead
+        title={
+          kept.length > 0
             ? `Cancel what is left of order ${order.orderNo}?`
-            : `Cancel order ${order.orderNo}?`}
-        </DialogTitle>
-        <DialogDescription>
-          {lines.length === 1 ? "Its open line" : `All ${lines.length} open lines`} will no longer
-          be made or shipped, and {lines.length === 1 ? "its job is" : "their jobs are"} cancelled.
-          {kept.length > 0 && <> {lineList(kept)} already shipped, and stay as they are.</>} This
-          can't be undone.
-        </DialogDescription>
-      </DialogHeader>
+            : `Cancel order ${order.orderNo}?`
+        }
+      >
+        {lines.length === 1 ? "Its open line" : `All ${lines.length} open lines`} will no longer be
+        made or shipped, and {lines.length === 1 ? "its job is" : "their jobs are"} cancelled.
+        {kept.length > 0 && <> {lineList(kept)} already shipped, and stay as they are.</>} This
+        can't be undone.
+      </DialogHead>
       <ul className="divide-border/70 max-h-48 divide-y overflow-y-auto rounded-lg border text-sm">
         {lines.map((l) => (
           <li key={l.id} className="flex items-baseline gap-3 px-3 py-2">
@@ -241,26 +233,25 @@ function CancelOrder({
         </p>
       )}
       {onOrder && <BoardStaysNote onOrder={onOrder} what="order" />}
-      <DialogFooter>
-        <Button variant="outline" onClick={onDone} disabled={pending}>
-          Keep order
-        </Button>
-        <Button
-          variant="destructive"
-          onClick={() => confirm(onOrder ? "keep" : undefined)}
-          disabled={
-            pending || loading || unanswered || shipped.length > 0 || purchases.blocked !== null
-          }
-        >
-          {pending
+      <DialogButtons
+        onCancel={onDone}
+        locked={pending}
+        cancel="Keep order"
+        save={
+          pending
             ? "Cancelling…"
             : onOrder
               ? "Cancel order, keep board"
               : purchases.cancels.length > 0
                 ? "Cancel order and PO lines"
-                : "Cancel order"}
-        </Button>
-      </DialogFooter>
+                : "Cancel order"
+        }
+        destructive
+        disabled={
+          pending || loading || unanswered || shipped.length > 0 || purchases.blocked !== null
+        }
+        onSave={() => confirm(onOrder ? "keep" : undefined)}
+      />
     </>
   );
 }

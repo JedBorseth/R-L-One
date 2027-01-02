@@ -1,18 +1,14 @@
 import {
   Code,
-  type CurrentUser,
-  InvalidState,
   type IsoDate,
   inchesText,
   MAX_REQUEST_SUPPLIERS,
-  NotFound,
   type PurchaseOrderSendMethod,
   SupplierRequest,
   type SupplierRequestBreakInput,
   type SupplierRequestItemInput,
   type SupplierRequestStatus,
-  type UnknownReference,
-  ValidationFailed,
+  type ValidationFailed,
 } from "@rl-one/domain";
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
@@ -23,30 +19,20 @@ import { actorId } from "../shared/Actor.ts";
 import { runAfterCommit } from "../shared/afterCommit.ts";
 import type { PageBounds } from "../shared/Paging.ts";
 import { References } from "../shared/References.ts";
+import { invalid, invalidState, notFound } from "../shared/refusals.ts";
+import { rowsOf } from "../shared/rows.ts";
 import { SupplierRequestNotices } from "./SupplierRequestNotices.ts";
 
 const decodeRequests = Schema.decodeUnknownEffect(Schema.Array(SupplierRequest));
-const decodeSpecs = Schema.decodeUnknownEffect(
-  Schema.Array(Schema.Struct({ id: Schema.Int, description: Schema.String })),
-);
-const decodeGrades = Schema.decodeUnknownEffect(
-  Schema.Array(Schema.Struct({ grade: Schema.String })),
-);
-const decodeSuppliers = Schema.decodeUnknownEffect(
-  Schema.Array(Schema.Struct({ code: Schema.String, inactive: Schema.Boolean })),
-);
-const decodeRequestNos = Schema.decodeUnknownEffect(
-  Schema.Array(Schema.Struct({ requestNo: Schema.Int })),
-);
-const decodeState = Schema.decodeUnknownEffect(
-  Schema.Array(
-    Schema.Struct({
-      status: Schema.String,
-      items: Schema.Int,
-      seqs: Schema.Array(Schema.Int),
-    }),
-  ),
-);
+const readSpecs = rowsOf({ id: Schema.Int, description: Schema.String });
+const readGrades = rowsOf({ grade: Schema.String });
+const readSuppliers = rowsOf({ code: Schema.String, inactive: Schema.Boolean });
+const readRequestNos = rowsOf({ requestNo: Schema.Int });
+const readState = rowsOf({
+  status: Schema.String,
+  items: Schema.Int,
+  seqs: Schema.Array(Schema.Int),
+});
 
 export interface ListSupplierRequestsInput {
   readonly supplierCode?: string;
@@ -95,8 +81,6 @@ const priceUnitOf = (b: SupplierRequestBreakInput) =>
     ? null
     : b.priceUnitCode;
 
-type Errors = NotFound | UnknownReference | InvalidState | ValidationFailed;
-
 const STATUS = `(CASE WHEN r.cancelled_at IS NOT NULL THEN 'cancelled'
                       WHEN r.replied_on IS NOT NULL THEN 'replied'
                       WHEN r.sent_at IS NOT NULL THEN 'sent' ELSE 'draft' END)`;
@@ -107,43 +91,10 @@ const STATUS = `(CASE WHEN r.cancelled_at IS NOT NULL THEN 'cancelled'
  * recording how the request went and the prices that came back. The request row keeps its
  * first item's spec and description, so a request reads the same with one item or several.
  */
-export class SupplierRequests extends Context.Service<
-  SupplierRequests,
+export class SupplierRequests extends Context.Service<SupplierRequests>()(
+  "rl-one/purchasing/SupplierRequests",
   {
-    readonly list: (
-      input: ListSupplierRequestsInput & PageBounds,
-    ) => Effect.Effect<ReadonlyArray<SupplierRequest>>;
-    readonly get: (requestNo: number) => Effect.Effect<SupplierRequest, NotFound>;
-    readonly create: (
-      input: CreateSupplierRequestInput,
-    ) => Effect.Effect<SupplierRequest, Errors, CurrentUser>;
-    readonly update: (input: UpdateSupplierRequestInput) => Effect.Effect<SupplierRequest, Errors>;
-    /** Asks more suppliers for the same things: a draft for each, in the same group. */
-    readonly askOthers: (
-      requestNo: number,
-      supplierCodes: ReadonlyArray<string>,
-    ) => Effect.Effect<
-      ReadonlyArray<SupplierRequest>,
-      NotFound | InvalidState | ValidationFailed,
-      CurrentUser
-    >;
-    readonly recordSent: (input: {
-      readonly requestNo: number;
-      readonly method: PurchaseOrderSendMethod;
-      readonly sentTo?: string;
-    }) => Effect.Effect<SupplierRequest, NotFound | InvalidState, CurrentUser>;
-    readonly recordReply: (input: {
-      readonly requestNo: number;
-      readonly repliedOn?: IsoDate;
-      readonly prices: ReadonlyArray<{ readonly seq: number; readonly price: number }>;
-      readonly note?: string;
-    }) => Effect.Effect<SupplierRequest, NotFound | InvalidState | ValidationFailed, CurrentUser>;
-    readonly cancel: (requestNo: number) => Effect.Effect<SupplierRequest, NotFound | InvalidState>;
-  }
->()("rl-one/purchasing/SupplierRequests") {
-  static readonly layer = Layer.effect(
-    SupplierRequests,
-    Effect.gen(function* () {
+    make: Effect.gen(function* () {
       const sql = yield* SqlClient.SqlClient;
       const references = yield* References;
       const notices = yield* SupplierRequestNotices;
@@ -239,7 +190,7 @@ export class SupplierRequests extends Context.Service<
         const rows = yield* sql`${select} WHERE r.request_no = ${requestNo}`.pipe(Effect.orDie);
         const [request] = yield* decode(rows);
         if (!request) {
-          return yield* new NotFound({ entity: "SupplierRequest", key: String(requestNo) });
+          return yield* notFound("SupplierRequest", requestNo);
         }
         return request;
       });
@@ -253,14 +204,14 @@ export class SupplierRequests extends Context.Service<
                  ARRAY(SELECT b.seq FROM supplier_request_breaks b
                        WHERE b.request_no = r.request_no ORDER BY b.seq) AS seqs
           FROM supplier_requests r WHERE r.request_no = ${requestNo} FOR UPDATE
-        `.pipe(Effect.flatMap(decodeState), Effect.orDie);
+        `.pipe(readState);
         if (!row) {
-          return yield* new NotFound({ entity: "SupplierRequest", key: String(requestNo) });
+          return yield* notFound("SupplierRequest", requestNo);
         }
         return row;
       });
       const refuse = (requestNo: number, message: string) =>
-        new InvalidState({ entity: "SupplierRequest", key: String(requestNo), message });
+        invalidState("SupplierRequest", requestNo, message);
 
       /** Checks each item's spec and says what it is; the description defaults to the spec's. */
       const resolveItems = Effect.fn("SupplierRequests.resolveItems")(function* (
@@ -275,33 +226,30 @@ export class SupplierRequests extends Context.Service<
               FROM specs s
               LEFT JOIN spec_versions v ON v.spec_id = s.id AND v.version_no = s.latest_version
               WHERE s.item_no = ${item.specNo}
-            `.pipe(Effect.flatMap(decodeSpecs), Effect.orDie);
-            if (!spec) return yield* new NotFound({ entity: "Spec", key: item.specNo });
+            `.pipe(readSpecs);
+            if (!spec) return yield* notFound("Spec", item.specNo);
           }
           const { board } = item;
           let boardText = "";
           if (board !== undefined) {
             if (spec) {
-              return yield* new ValidationFailed({
-                message: "Ask for an item or for board sheets on one line, not both",
-              });
+              return yield* invalid("Ask for an item or for board sheets on one line, not both");
             }
             const [material] = yield* sql`
               SELECT grade FROM materials WHERE id = ${board.materialId}
-            `.pipe(Effect.flatMap(decodeGrades), Effect.orDie);
+            `.pipe(readGrades);
             if (!material) {
-              return yield* new NotFound({ entity: "Material", key: String(board.materialId) });
+              return yield* notFound("Material", board.materialId);
             }
             boardText = `${material.grade} sheets, ${inchesText(board.width16ths / 16)}″ × ${inchesText(board.length16ths / 16)}″`;
           }
           const description = (item.description ?? "").trim() || spec?.description || boardText;
           if (description === "") {
-            return yield* new ValidationFailed({
-              message:
-                items.length === 1
-                  ? "Say what the supplier is to price"
-                  : `Say what item ${index + 1} is: an item number or a description`,
-            });
+            return yield* invalid(
+              items.length === 1
+                ? "Say what the supplier is to price"
+                : `Say what item ${index + 1} is: an item number or a description`,
+            );
           }
           for (const b of item.breaks) {
             yield* references.check("unitCode", "unit", b.unitCode ?? "EAC");
@@ -377,15 +325,13 @@ export class SupplierRequests extends Context.Service<
             input.breaks !== undefined
           ) {
             return Effect.fail(
-              new ValidationFailed({
-                message: "Give the items to price, or one item's quantities, not both",
-              }),
+              invalid("Give the items to price, or one item's quantities, not both"),
             );
           }
           return Effect.succeed(input.items);
         }
         if (input.breaks === undefined) {
-          return Effect.fail(new ValidationFailed({ message: "Enter at least one quantity" }));
+          return Effect.fail(invalid("Enter at least one quantity"));
         }
         return Effect.succeed([
           {
@@ -402,20 +348,20 @@ export class SupplierRequests extends Context.Service<
       ) {
         const twice = codes.find((code, i) => codes.indexOf(code) !== i);
         if (twice !== undefined) {
-          return yield* new ValidationFailed({ message: `Supplier ${twice} is named twice` });
+          return yield* invalid(`Supplier ${twice} is named twice`);
         }
         const known = yield* sql`
           SELECT code, inactive FROM suppliers WHERE code IN ${sql.in(codes)}
-        `.pipe(Effect.flatMap(decodeSuppliers), Effect.orDie);
+        `.pipe(readSuppliers);
         for (const code of codes) {
           const supplier = known.find((k) => k.code === code);
-          if (!supplier) return yield* new NotFound({ entity: "Supplier", key: code });
+          if (!supplier) return yield* notFound("Supplier", code);
           if (supplier.inactive) {
-            return yield* new InvalidState({
-              entity: "Supplier",
-              key: code,
-              message: codes.length > 1 ? `${code} is inactive` : "The supplier is inactive",
-            });
+            return yield* invalidState(
+              "Supplier",
+              code,
+              codes.length > 1 ? `${code} is inactive` : "The supplier is inactive",
+            );
           }
         }
       });
@@ -426,11 +372,12 @@ export class SupplierRequests extends Context.Service<
       ) {
         const [made] = yield* sql`
           INSERT INTO supplier_requests ${sql.insert(row)} RETURNING request_no AS "requestNo"
-        `.pipe(Effect.flatMap(decodeRequestNos), Effect.orDie);
+        `.pipe(readRequestNos);
         yield* writeItems(made!.requestNo, items);
         return made!.requestNo;
       });
 
+      /** Asks more suppliers for the same things: a draft for each, in the same group. */
       const askOthers = Effect.fn("SupplierRequests.askOthers")(
         function* (requestNo: number, supplierCodes: ReadonlyArray<string>) {
           // The whole group, so two people adding to it don't ask a supplier twice.
@@ -446,15 +393,15 @@ export class SupplierRequests extends Context.Service<
             (r) => r.status !== "cancelled" && supplierCodes.includes(r.supplierCode),
           );
           if (again) {
-            return yield* new ValidationFailed({
-              message: `${again.supplierName} has already been asked, on request ${again.requestNo}`,
-            });
+            return yield* invalid(
+              `${again.supplierName} has already been asked, on request ${again.requestNo}`,
+            );
           }
           const open = asked.filter((r) => r.status !== "cancelled").length;
           if (open + supplierCodes.length > MAX_REQUEST_SUPPLIERS) {
-            return yield* new ValidationFailed({
-              message: `At most ${MAX_REQUEST_SUPPLIERS} suppliers can be asked for the same prices`,
-            });
+            return yield* invalid(
+              `At most ${MAX_REQUEST_SUPPLIERS} suppliers can be asked for the same prices`,
+            );
           }
           yield* sql`
             UPDATE supplier_requests SET group_no = ${groupNo} WHERE request_no = ${groupNo}
@@ -469,7 +416,7 @@ export class SupplierRequests extends Context.Service<
                      ${yield* actorId}, ${groupNo}
               FROM supplier_requests WHERE request_no = ${requestNo}
               RETURNING request_no AS "requestNo"
-            `.pipe(Effect.flatMap(decodeRequestNos), Effect.orDie);
+            `.pipe(readRequestNos);
             yield* sql`
               INSERT INTO supplier_request_items
                 (request_no, seq, spec_id, description, material_id, width_16ths, length_16ths)
@@ -506,7 +453,7 @@ export class SupplierRequests extends Context.Service<
                   Effect.orDie,
                 );
           if (quoteNo !== undefined && !quote) {
-            return yield* new NotFound({ entity: "Quote", key: String(quoteNo) });
+            return yield* notFound("Quote", quoteNo);
           }
           const items = yield* resolveItems(yield* itemsOf(input));
           const made: Array<number> = [];
@@ -549,17 +496,15 @@ export class SupplierRequests extends Context.Service<
         }
         const oneItem = input.description !== undefined || input.breaks !== undefined;
         if (input.items !== undefined && oneItem) {
-          return yield* new ValidationFailed({
-            message: "Give the items to price, or one item's changes, not both",
-          });
+          return yield* invalid("Give the items to price, or one item's changes, not both");
         }
         if (oneItem && state.items > 1) {
-          return yield* new ValidationFailed({
-            message: `Request ${input.requestNo} lists ${state.items} items: change the list of items`,
-          });
+          return yield* invalid(
+            `Request ${input.requestNo} lists ${state.items} items: change the list of items`,
+          );
         }
         if (input.description !== undefined && input.description.trim() === "") {
-          return yield* new ValidationFailed({ message: "Say what the supplier is to price" });
+          return yield* invalid("Say what the supplier is to price");
         }
         const patch: Record<string, unknown> = {};
         if (input.notes !== undefined) patch.notes = input.notes.trim();
@@ -657,14 +602,10 @@ export class SupplierRequests extends Context.Service<
           }
           const unknown = input.prices.find((p) => !state.seqs.includes(p.seq));
           if (unknown) {
-            return yield* new ValidationFailed({
-              message: `Request ${input.requestNo} has no quantity ${unknown.seq}`,
-            });
+            return yield* invalid(`Request ${input.requestNo} has no quantity ${unknown.seq}`);
           }
           if (input.prices.length === 0) {
-            return yield* new ValidationFailed({
-              message: "Enter a price for at least one quantity",
-            });
+            return yield* invalid("Enter a price for at least one quantity");
           }
           // Only those left out, so a price corrected shows in History from what it was.
           yield* sql`
@@ -708,7 +649,7 @@ export class SupplierRequests extends Context.Service<
         Effect.catchTag("SqlError", Effect.die),
       );
 
-      return SupplierRequests.of({
+      return {
         list,
         get,
         create,
@@ -717,7 +658,11 @@ export class SupplierRequests extends Context.Service<
         recordSent,
         recordReply,
         cancel,
-      });
+      };
     }),
-  ).pipe(Layer.provide(SupplierRequestNotices.layer));
+  },
+) {
+  static readonly layer = Layer.effect(SupplierRequests, SupplierRequests.make).pipe(
+    Layer.provide(SupplierRequestNotices.layer),
+  );
 }

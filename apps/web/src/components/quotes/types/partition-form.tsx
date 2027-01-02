@@ -620,7 +620,6 @@ export function PartitionForm({
             </span>
             {!readOnly && (
               <Button
-                type="button"
                 size="sm"
                 variant="outline"
                 onClick={() => onChange(partitionWithCutting(I, ctx))}
@@ -706,12 +705,7 @@ export function PartitionForm({
               />
               {!chip && sheetMode === "stock" && !readOnly && (
                 <div className="flex items-end">
-                  <Button
-                    type="button"
-                    variant="outline"
-                    size="sm"
-                    onClick={() => setChoosing(true)}
-                  >
+                  <Button variant="outline" size="sm" onClick={() => setChoosing(true)}>
                     Choose from stock…
                   </Button>
                 </div>
@@ -751,7 +745,6 @@ export function PartitionForm({
                   <>
                     {over.at(PARTITION_SET_KEY, I.sheet.sets)}{" "}
                     <Button
-                      type="button"
                       variant="link"
                       size="xs"
                       className="h-auto p-0 text-[11px]"
@@ -1053,7 +1046,6 @@ export function PartitionForm({
                   </span>
                   {!auto && (
                     <Button
-                      type="button"
                       size="sm"
                       variant="ghost"
                       className="ml-auto"
@@ -1240,7 +1232,7 @@ function Helpers({
             </b>{" "}
             ({s.cellsL * s.cellsW} cells)
           </Live>
-          <Button type="button" size="sm" variant="outline" onClick={() => onUse(L, W)}>
+          <Button size="sm" variant="outline" onClick={() => onUse(L, W)}>
             Use as length × width{metric ? " (mm)" : ""}
           </Button>
         </div>

@@ -1,9 +1,4 @@
-import {
-  type IsoDate,
-  STOCK_ON_ORDER_LIMIT,
-  type StockOnOrder,
-  StockOnOrderLine,
-} from "@rl-one/domain";
+import { type IsoDate, STOCK_ON_ORDER_LIMIT, StockOnOrderLine } from "@rl-one/domain";
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
@@ -25,6 +20,7 @@ import {
 } from "../production/rows.ts";
 import { EXPECTED_ON } from "../purchasing/expectedOn.ts";
 import { decodeJsonRows } from "../shared/JsonRows.ts";
+import { rowsOf } from "../shared/rows.ts";
 
 /**
  * Purchase order lines `l` (of order `po`) for stock still to come: not fully received, closed
@@ -110,28 +106,21 @@ const WAITING = `coalesce(w.status IN ('open', 'in_progress')
   AND l.received_qty < l.quantity * (1 - s.board_tolerance_pct / 100.0)
   AND (n.need IS NULL OR n.have < n.need), false)`;
 
-const decodeRow = Schema.decodeUnknownEffect(
-  Schema.Array(
-    Schema.Struct({
-      lines: Schema.Unknown,
-      total: Schema.Int,
-      waitingJobs: Schema.Array(Schema.Int),
-    }),
-  ),
-);
+const readRow = rowsOf({
+  lines: Schema.Unknown,
+  total: Schema.Int,
+  waitingJobs: Schema.Array(Schema.Int),
+});
 const decodeLines = decodeJsonRows(StockOnOrderLine);
 
 /**
  * The planning page's "On order" view: stock bought that has not arrived, the jobs it is for,
  * and which jobs cannot run until it does.
  */
-export class StockOnOrderRepo extends Context.Service<
-  StockOnOrderRepo,
-  { readonly list: (asOf: IsoDate) => Effect.Effect<StockOnOrder> }
->()("rl-one/queues/StockOnOrderRepo") {
-  static readonly layer = Layer.effect(
-    StockOnOrderRepo,
-    Effect.gen(function* () {
+export class StockOnOrderRepo extends Context.Service<StockOnOrderRepo>()(
+  "rl-one/queues/StockOnOrderRepo",
+  {
+    make: Effect.gen(function* () {
       const sql = yield* SqlClient.SqlClient;
 
       const list = Effect.fn("StockOnOrderRepo.list")(function* (asOf: IsoDate) {
@@ -217,7 +206,7 @@ export class StockOnOrderRepo extends Context.Service<
                    LEFT JOIN customers c
                      ON c.code = coalesce(so.customer_code, jp.customer_code)
                  ) r), '[]'::json) AS lines
-        `.pipe(Effect.flatMap(decodeRow), Effect.orDie);
+        `.pipe(readRow);
         return {
           lines: yield* decodeLines(row!.lines),
           total: row!.total,
@@ -225,7 +214,9 @@ export class StockOnOrderRepo extends Context.Service<
         };
       });
 
-      return StockOnOrderRepo.of({ list });
+      return { list };
     }),
-  );
+  },
+) {
+  static readonly layer = Layer.effect(StockOnOrderRepo, StockOnOrderRepo.make);
 }

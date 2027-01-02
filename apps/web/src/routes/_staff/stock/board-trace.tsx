@@ -4,6 +4,7 @@ import { SearchIcon } from "lucide-react";
 import { useState } from "react";
 import { Page, PageHeader, Panel } from "@/components/app/page";
 import { type Column, DataTable } from "@/components/data-table";
+import { submits } from "@/components/dialog-parts";
 import {
   CustomerLink,
   JobLink,
@@ -191,10 +192,9 @@ function BoardTracePage() {
       <Panel>
         <form
           className="flex flex-wrap items-end gap-2"
-          onSubmit={(e) => {
-            e.preventDefault();
-            void navigate({ search: { po: typed.trim() || undefined }, replace: true });
-          }}
+          onSubmit={submits(() =>
+            navigate({ search: { po: typed.trim() || undefined }, replace: true }),
+          )}
         >
           <label className="grid gap-1.5 text-sm" htmlFor="trace-po">
             Board PO

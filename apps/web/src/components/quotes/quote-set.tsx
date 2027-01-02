@@ -18,16 +18,10 @@ import { ArrowDownIcon, ArrowUpIcon, PlusIcon, XIcon } from "lucide-react";
 import { useEffect, useId, useRef, useState } from "react";
 import { toast } from "sonner";
 import { Panel } from "@/components/app/page";
+import { Choice } from "@/components/choice";
 import { ConfirmButton } from "@/components/confirm";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@/components/ui/select";
 import { useAccess } from "@/lib/access";
 import { describeExit } from "@/lib/errors";
 import { formatInteger } from "@/lib/format";
@@ -309,27 +303,23 @@ export function QuoteSetPanel({
                 }}
               />
               <QField label={`Price of part ${letter}`} htmlFor={`${id}-in-${p.seq}`}>
-                <Select
+                <Choice
                   value={p.includedIn === null ? OWN_PRICE : String(p.includedIn)}
-                  disabled={!open}
-                  onValueChange={(v) =>
+                  onChange={(v) =>
                     edit(p.quoteNo, { includedIn: v === OWN_PRICE ? null : Number(v) })
                   }
-                >
-                  <SelectTrigger id={`${id}-in-${p.seq}`} className="h-9 w-full">
-                    <SelectValue />
-                  </SelectTrigger>
-                  <SelectContent>
-                    <SelectItem value={OWN_PRICE}>Its own</SelectItem>
-                    {parts
+                  options={[
+                    [OWN_PRICE, "Its own"],
+                    ...parts
                       .filter((o) => o.seq !== p.seq && o.includedIn === null)
-                      .map((o) => (
-                        <SelectItem key={o.seq} value={String(o.seq)}>
-                          Included in part {partLetter(o.seq)}
-                        </SelectItem>
-                      ))}
-                  </SelectContent>
-                </Select>
+                      .map(
+                        (o) => [String(o.seq), <>Included in part {partLetter(o.seq)}</>] as const,
+                      ),
+                  ]}
+                  disabled={!open}
+                  id={`${id}-in-${p.seq}`}
+                  className="h-9 w-full"
+                />
               </QField>
               {open && (
                 <div className="flex gap-0.5">
@@ -465,24 +455,22 @@ function AddPart({
   return (
     <div className="flex flex-wrap items-center gap-2">
       {drafts.length > 0 && (
-        <Select
+        <Choice
           value=""
-          onValueChange={(v) => {
+          onChange={(v) => {
             const picked = drafts.find((q) => String(q.quoteNo) === v);
             if (picked) onAdd({ quoteNo: picked.quoteNo, reference: picked.reference });
           }}
-        >
-          <SelectTrigger className="w-full sm:w-80" aria-label="Add a part">
-            <SelectValue placeholder="Add one of their drafts as a part…" />
-          </SelectTrigger>
-          <SelectContent>
-            {drafts.map((q) => (
-              <SelectItem key={q.quoteNo} value={String(q.quoteNo)}>
-                {q.reference} · {q.title || q.description || "Untitled"}
-              </SelectItem>
-            ))}
-          </SelectContent>
-        </Select>
+          options={drafts.map((q) => [
+            String(q.quoteNo),
+            <>
+              {q.reference} · {q.title || q.description || "Untitled"}
+            </>,
+          ])}
+          placeholder="Add one of their drafts as a part…"
+          className="w-full sm:w-80"
+          aria-label="Add a part"
+        />
       )}
       <p className="text-muted-foreground text-xs">
         {drafts.length === 0

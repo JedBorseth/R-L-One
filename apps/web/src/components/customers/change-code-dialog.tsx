@@ -6,18 +6,11 @@ import { PencilIcon } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
 import { recodeCustomerRecents } from "@/components/app/recent-records";
+import { DialogButtons, DialogHead, submits } from "@/components/dialog-parts";
 import { useAppForm } from "@/components/form";
 import { Refusal } from "@/components/refusal";
 import { Button } from "@/components/ui/button";
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-  DialogTrigger,
-} from "@/components/ui/dialog";
+import { Dialog, DialogContent, DialogTrigger } from "@/components/ui/dialog";
 import { customersListKey, renameCustomerMutation } from "@/rpc/customers";
 import { describeCustomerError, failureOf } from "./customer-meta";
 
@@ -51,13 +44,10 @@ export function ChangeCodeDialog({ customer }: { readonly customer: Customer }) 
         </Button>
       </DialogTrigger>
       <DialogContent className="sm:max-w-md">
-        <DialogHeader>
-          <DialogTitle>Change account code</DialogTitle>
-          <DialogDescription>
-            For a code that was keyed wrong. {customer.name} keeps its contacts, items, quotes,
-            orders and invoices, and takes the new code everywhere.
-          </DialogDescription>
-        </DialogHeader>
+        <DialogHead title="Change account code">
+          For a code that was keyed wrong. {customer.name} keeps its contacts, items, quotes, orders
+          and invoices, and takes the new code everywhere.
+        </DialogHead>
         {open && <ChangeCodeFields customer={customer} onDone={() => setOpen(false)} />}
       </DialogContent>
     </Dialog>
@@ -101,14 +91,7 @@ function ChangeCodeFields({
   });
 
   return (
-    <form
-      noValidate
-      onSubmit={(e) => {
-        e.preventDefault();
-        form.handleSubmit();
-      }}
-      className="grid gap-5"
-    >
+    <form noValidate onSubmit={submits(() => form.handleSubmit())} className="grid gap-5">
       <form.AppField
         name="newCode"
         validators={{
@@ -129,14 +112,11 @@ function ChangeCodeFields({
         )}
       </form.AppField>
       <Refusal message={formError} plain />
-      <DialogFooter>
-        <Button type="button" variant="outline" onClick={onDone}>
-          Cancel
-        </Button>
+      <DialogButtons onCancel={onDone}>
         <form.AppForm>
           <form.SubmitButton>Change code</form.SubmitButton>
         </form.AppForm>
-      </DialogFooter>
+      </DialogButtons>
     </form>
   );
 }

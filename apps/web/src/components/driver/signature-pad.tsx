@@ -101,7 +101,7 @@ export function SignaturePad({
         }}
       />
       <div>
-        <Button type="button" variant="outline" size="sm" onClick={clear}>
+        <Button variant="outline" size="sm" onClick={clear}>
           Clear signature
         </Button>
       </div>

@@ -17,6 +17,7 @@ import * as Atom from "effect/reactivity/Atom";
 import { ChevronDownIcon, Trash2Icon, TriangleAlertIcon, Undo2Icon } from "lucide-react";
 import { type ReactNode, useEffect, useId, useRef, useState } from "react";
 import { Code, StatusBadge } from "@/components/app/page";
+import { Choice } from "@/components/choice";
 import { CountedInput } from "@/components/counted-input";
 import { CallOffRows, callOffTotal } from "@/components/orders/call-off-rows";
 import { LineShipToSelect } from "@/components/orders/delivery-address-select";
@@ -32,13 +33,6 @@ import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@/components/ui/select";
 import { type PriceUnits, usePriceUnits } from "@/hooks/use-price-units";
 import { useSettled } from "@/hooks/use-settled";
 import { useAccess } from "@/lib/access";
@@ -409,7 +403,6 @@ export function LineCard({
 
       <div className={cn(CELL, "-mr-1.5 lg:mr-0 lg:justify-end lg:px-0.5")}>
         <Button
-          type="button"
           variant="ghost"
           size="icon"
           className="text-muted-foreground relative size-(--control-h)"
@@ -428,7 +421,6 @@ export function LineCard({
           )}
         </Button>
         <Button
-          type="button"
           variant="ghost"
           size="icon"
           className="text-muted-foreground size-(--control-h)"
@@ -553,12 +545,7 @@ export function LineCard({
                 }
               />
             </div>
-            <Button
-              type="button"
-              variant="ghost"
-              size="sm"
-              onClick={() => change({ rollBack: null })}
-            >
+            <Button variant="ghost" size="sm" onClick={() => change({ rollBack: null })}>
               Keep the increase
             </Button>
           </div>
@@ -887,7 +874,6 @@ function FreeStockNote({
         </span>
       ) : (
         <Button
-          type="button"
           size="sm"
           variant="outline"
           onClick={() => onChange({ orderType: "sales_only", orderBoard: false })}
@@ -930,21 +916,13 @@ function LineOptions({
           </div>
         ) : (
           <Labelled label="Order type" id={`${id}-type`} className="w-44">
-            <Select
+            <Choice
               value={line.orderType}
-              onValueChange={(value) => onChange({ orderType: value as SalesOrderEntryType })}
-            >
-              <SelectTrigger id={`${id}-type`} className="w-full">
-                <SelectValue />
-              </SelectTrigger>
-              <SelectContent>
-                {types.map((type) => (
-                  <SelectItem key={type} value={type}>
-                    {orderTypeLabel[type]}
-                  </SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
+              onChange={(value) => onChange({ orderType: value as SalesOrderEntryType })}
+              options={types.map((type) => [type, orderTypeLabel[type]])}
+              id={`${id}-type`}
+              className="w-full"
+            />
           </Labelled>
         )}
         {makes && (

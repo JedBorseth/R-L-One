@@ -1,5 +1,6 @@
-import { isWholeEnough, type StockPartKind, ValidationFailed } from "@rl-one/domain";
+import { isWholeEnough, type StockPartKind, type ValidationFailed } from "@rl-one/domain";
 import * as Effect from "effect/Effect";
+import { invalid } from "./refusals.ts";
 
 /** What a kind of stock is counted in, when that is always whole: rolls and ink are weighed. */
 const COUNTED: Partial<Record<StockPartKind, string>> = { board: "Sheets", finished: "Boxes" };
@@ -26,5 +27,5 @@ export const requireWhole = (
   left = 0,
 ): Effect.Effect<void, ValidationFailed> => {
   const message = partPieceText(part, quantity, left);
-  return message === null ? Effect.void : Effect.fail(new ValidationFailed({ message }));
+  return message === null ? Effect.void : Effect.fail(invalid(message));
 };

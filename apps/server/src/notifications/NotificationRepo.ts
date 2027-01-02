@@ -8,7 +8,6 @@ import {
   PushSetup,
   READ_NOTIFICATION_DAYS,
   type SubscribePushInput,
-  ValidationFailed,
 } from "@rl-one/domain";
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
@@ -17,6 +16,8 @@ import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
 import * as SqlClient from "effect/sql/SqlClient";
 import { afterCommit } from "../shared/afterCommit.ts";
+import { invalid } from "../shared/refusals.ts";
+import { rowsAs } from "../shared/rows.ts";
 import { type PushOutcome, PushSender } from "./PushSender.ts";
 import { NotificationSettingsRepo } from "./SettingsRepo.ts";
 import { generateVapidKeys, type PushTarget, pushRequest, type VapidKeys } from "./web-push.ts";
@@ -136,54 +137,23 @@ const SubscriptionRow = Schema.Struct({
   p256dh: Schema.String,
   auth: Schema.String,
 });
-const decodeSubscriptions = Schema.decodeUnknownEffect(Schema.Array(SubscriptionRow));
+const readSubscriptions = rowsAs(SubscriptionRow);
 
 const KeysRow = Schema.Struct({
   publicKey: Schema.String,
   privateJwk: Schema.Record(Schema.String, Schema.Unknown),
 });
-const decodeKeys = Schema.decodeUnknownEffect(Schema.Array(KeysRow));
+const readKeys = rowsAs(KeysRow);
 
 /**
  * Each member of staff's notifications (the bell), the browsers they get them pushed to, and
  * sending: `notify` keeps the notifications and pushes them to every browser the recipient
  * turned notifications on in (docs/notifications.md).
  */
-export class NotificationRepo extends Context.Service<
-  NotificationRepo,
+export class NotificationRepo extends Context.Service<NotificationRepo>()(
+  "rl-one/notifications/NotificationRepo",
   {
-    readonly list: (
-      userId: string,
-      input: ListNotificationsInput,
-    ) => Effect.Effect<NotificationsPage>;
-    readonly markRead: (
-      userId: string,
-      ids: ReadonlyArray<number> | undefined,
-    ) => Effect.Effect<{ readonly unread: number }>;
-    readonly pushSetup: Effect.Effect<PushSetup>;
-    readonly subscribe: (userId: string, input: SubscribePushInput) => Effect.Effect<void>;
-    readonly unsubscribe: (userId: string, endpoint: string) => Effect.Effect<void>;
-    readonly sendTest: (
-      userId: string,
-      endpoint: string,
-    ) => Effect.Effect<{ readonly delivered: boolean }, ValidationFailed>;
-    /**
-     * Keeps `notifications` and pushes each to its recipient's browsers, once the call that
-     * sends them has saved; with `summary`, a person given more than one gets that single push
-     * for them all instead. Each recipient's settings decide what reaches their bell and their
-     * browsers.
-     */
-    readonly notify: (
-      notifications: ReadonlyArray<NewNotification>,
-      summary?: PushSummary,
-    ) => Effect.Effect<void>;
-    /** Takes back the notifications a comment sent (it was deleted, or changed). */
-    readonly withdraw: (commentId: number) => Effect.Effect<void>;
-  }
->()("rl-one/notifications/NotificationRepo") {
-  static readonly layer = Layer.effect(
-    NotificationRepo,
-    Effect.gen(function* () {
+    make: Effect.gen(function* () {
       const sql = yield* SqlClient.SqlClient;
       const settings = yield* NotificationSettingsRepo;
 
@@ -271,7 +241,7 @@ export class NotificationRepo extends Context.Service<
       const vapidKeys = Effect.gen(function* () {
         const existing = yield* sql`
           SELECT public_key AS "publicKey", private_jwk AS "privateJwk" FROM push_vapid_keys
-        `.pipe(Effect.flatMap(decodeKeys), Effect.orDie);
+        `.pipe(readKeys);
         if (existing[0] !== undefined) {
           return existing[0] as unknown as VapidKeys;
         }
@@ -284,7 +254,7 @@ export class NotificationRepo extends Context.Service<
         `.pipe(Effect.orDie);
         const stored = yield* sql`
           SELECT public_key AS "publicKey", private_jwk AS "privateJwk" FROM push_vapid_keys
-        `.pipe(Effect.flatMap(decodeKeys), Effect.orDie);
+        `.pipe(readKeys);
         return stored[0] as unknown as VapidKeys;
       });
 
@@ -348,12 +318,10 @@ export class NotificationRepo extends Context.Service<
         const rows = yield* sql`
           SELECT user_id AS "userId", endpoint, p256dh, auth FROM push_subscriptions
           WHERE endpoint = ${endpoint} AND user_id = ${userId}
-        `.pipe(Effect.flatMap(decodeSubscriptions), Effect.orDie);
+        `.pipe(readSubscriptions);
         const target = rows[0];
         if (target === undefined) {
-          return yield* new ValidationFailed({
-            message: "Notifications aren't on in this browser. Turn them on first.",
-          });
+          return yield* invalid("Notifications aren't on in this browser. Turn them on first.");
         }
         const outcome = yield* pushTo(
           yield* sender,
@@ -381,7 +349,7 @@ export class NotificationRepo extends Context.Service<
           const subscriptions = yield* sql`
             SELECT user_id AS "userId", endpoint, p256dh, auth FROM push_subscriptions
             WHERE user_id IN ${sql.in(userIds)}
-          `.pipe(Effect.flatMap(decodeSubscriptions), Effect.orDie);
+          `.pipe(readSubscriptions);
           if (subscriptions.length === 0) return;
 
           const keys = yield* vapidKeys;
@@ -411,6 +379,12 @@ export class NotificationRepo extends Context.Service<
           Effect.withSpan("NotificationRepo.pushAll"),
         );
 
+      /**
+       * Keeps `notifications` and pushes each to its recipient's browsers, once the call that
+       * sends them has saved; with `summary`, a person given more than one gets that single push
+       * for them all instead. Each recipient's settings decide what reaches their bell and their
+       * browsers.
+       */
       const notify = Effect.fn("NotificationRepo.notify")(function* (
         notifications: ReadonlyArray<NewNotification>,
         summary?: PushSummary,
@@ -439,6 +413,7 @@ export class NotificationRepo extends Context.Service<
         if (pushes.length > 0) yield* afterCommit(pushAll(yield* sender, pushes, summary));
       });
 
+      /** Takes back the notifications a comment sent (it was deleted, or changed). */
       const withdraw = Effect.fn("NotificationRepo.withdraw")(function* (commentId: number) {
         yield* sql`DELETE FROM notifications WHERE comment_id = ${commentId}`.pipe(Effect.orDie);
       });
@@ -454,5 +429,9 @@ export class NotificationRepo extends Context.Service<
         withdraw,
       };
     }),
-  ).pipe(Layer.provide(NotificationSettingsRepo.layer));
+  },
+) {
+  static readonly layer = Layer.effect(NotificationRepo, NotificationRepo.make).pipe(
+    Layer.provide(NotificationSettingsRepo.layer),
+  );
 }

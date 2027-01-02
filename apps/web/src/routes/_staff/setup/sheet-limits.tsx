@@ -6,8 +6,11 @@ import * as AsyncResult from "effect/reactivity/AsyncResult";
 import { Loader2Icon, PencilIcon, PlusIcon } from "lucide-react";
 import { useId, useState } from "react";
 import { toast } from "sonner";
+import { Choice } from "@/components/choice";
 import { ConfirmButton, useDirtyDialog } from "@/components/confirm";
 import { type Column, DataTable } from "@/components/data-table";
+import { DialogHead, submits } from "@/components/dialog-parts";
+import { Labelled } from "@/components/field-box";
 import { SupplierLink } from "@/components/links";
 import { OneLine } from "@/components/one-line";
 import { Page } from "@/components/page";
@@ -15,23 +18,8 @@ import { QueryView } from "@/components/query-view";
 import { Refusal } from "@/components/refusal";
 import { formatSixteenths, parseSixteenths, sixteenthsText } from "@/components/specs/spec-format";
 import { Button } from "@/components/ui/button";
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-} from "@/components/ui/dialog";
+import { Dialog, DialogContent, DialogFooter } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@/components/ui/select";
 import { useAccess } from "@/lib/access";
 import { describeExit } from "@/lib/errors";
 import { formatDate } from "@/lib/format";
@@ -343,8 +331,7 @@ function LimitForm({
   };
 
   const field = (key: keyof typeof sizes, label: string) => (
-    <div className="grid gap-2">
-      <Label htmlFor={`${ids}-${key}`}>{label}</Label>
+    <Labelled id={`${ids}-${key}`} label={label}>
       <Input
         reads="size"
         id={`${ids}-${key}`}
@@ -352,30 +339,19 @@ function LimitForm({
         value={sizes[key]}
         onChange={(e) => setSizes((s) => ({ ...s, [key]: e.target.value }))}
       />
-    </div>
+    </Labelled>
   );
 
   return (
-    <form
-      noValidate
-      className="grid gap-4"
-      onSubmit={(e) => {
-        e.preventDefault();
-        void submit();
-      }}
-    >
-      <DialogHeader>
-        <DialogTitle>
-          {limit ? `${limit.supplierName} sheet limits` : "Add a supplier's sheet limits"}
-        </DialogTitle>
-        <DialogDescription>
-          Inches. Width runs across the flutes' way and length along; they are never swapped to make
-          a sheet fit.
-        </DialogDescription>
-      </DialogHeader>
+    <form noValidate className="grid gap-4" onSubmit={submits(submit)}>
+      <DialogHead
+        title={limit ? `${limit.supplierName} sheet limits` : "Add a supplier's sheet limits"}
+      >
+        Inches. Width runs across the flutes' way and length along; they are never swapped to make a
+        sheet fit.
+      </DialogHead>
       {limit === null && (
-        <div className="grid gap-2">
-          <Label htmlFor={`${ids}-supplier`}>Supplier</Label>
+        <Labelled id={`${ids}-supplier`} label="Supplier">
           {suppliers === null ? (
             <Input
               id={`${ids}-supplier`}
@@ -384,20 +360,21 @@ function LimitForm({
               onChange={(e) => setSupplierCode(e.target.value.toUpperCase())}
             />
           ) : (
-            <Select value={supplierCode} onValueChange={setSupplierCode}>
-              <SelectTrigger id={`${ids}-supplier`} className="w-full">
-                <SelectValue placeholder="Choose a supplier" />
-              </SelectTrigger>
-              <SelectContent>
-                {choices.map((s) => (
-                  <SelectItem key={s.code} value={s.code}>
-                    {s.name} ({s.code})
-                  </SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
+            <Choice
+              value={supplierCode}
+              onChange={setSupplierCode}
+              options={choices.map((s) => [
+                s.code,
+                <>
+                  {s.name} ({s.code})
+                </>,
+              ])}
+              placeholder="Choose a supplier"
+              id={`${ids}-supplier`}
+              className="w-full"
+            />
           )}
-        </div>
+        </Labelled>
       )}
       <div className="grid grid-cols-2 gap-4">
         {field("minWidth", "Min width (in)")}
@@ -472,24 +449,13 @@ function TargetForm({
   };
 
   return (
-    <form
-      noValidate
-      className="grid gap-4"
-      onSubmit={(e) => {
-        e.preventDefault();
-        void submit();
-      }}
-    >
-      <DialogHeader>
-        <DialogTitle>Order sheet target and die trim</DialogTitle>
-        <DialogDescription>
-          Edit item suggests how many press sheets to put on one order sheet, aiming for this size
-          or the other way round.
-        </DialogDescription>
-      </DialogHeader>
+    <form noValidate className="grid gap-4" onSubmit={submits(submit)}>
+      <DialogHead title="Order sheet target and die trim">
+        Edit item suggests how many press sheets to put on one order sheet, aiming for this size or
+        the other way round.
+      </DialogHead>
       <div className="grid grid-cols-2 gap-4">
-        <div className="grid gap-2">
-          <Label htmlFor={`${ids}-w`}>Target width (in)</Label>
+        <Labelled id={`${ids}-w`} label="Target width (in)">
           <Input
             reads="size"
             id={`${ids}-w`}
@@ -497,9 +463,8 @@ function TargetForm({
             value={width}
             onChange={(e) => setWidth(e.target.value)}
           />
-        </div>
-        <div className="grid gap-2">
-          <Label htmlFor={`${ids}-l`}>Target length (in)</Label>
+        </Labelled>
+        <Labelled id={`${ids}-l`} label="Target length (in)">
           <Input
             reads="size"
             id={`${ids}-l`}
@@ -507,9 +472,8 @@ function TargetForm({
             value={length}
             onChange={(e) => setLength(e.target.value)}
           />
-        </div>
-        <div className="grid gap-2">
-          <Label htmlFor={`${ids}-t`}>Full die cut trim (in)</Label>
+        </Labelled>
+        <Labelled id={`${ids}-t`} label="Full die cut trim (in)">
           <Input
             reads="size"
             id={`${ids}-t`}
@@ -517,7 +481,7 @@ function TargetForm({
             value={trim}
             onChange={(e) => setTrim(e.target.value)}
           />
-        </div>
+        </Labelled>
       </div>
       <Refusal message={error} />
       <DialogFooter>

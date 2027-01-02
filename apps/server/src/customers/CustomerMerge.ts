@@ -1,10 +1,7 @@
 import {
-  type CurrentUser,
-  type Customer,
   type CustomerCode,
   CustomerMergePreview,
   CustomerNotFound,
-  InvalidState,
   type MergeCustomersInput,
 } from "@rl-one/domain";
 import * as Context from "effect/Context";
@@ -13,6 +10,8 @@ import * as Layer from "effect/Layer";
 import * as Schema from "effect/Schema";
 import * as SqlClient from "effect/sql/SqlClient";
 import { actorId } from "../shared/Actor.ts";
+import { invalidState } from "../shared/refusals.ts";
+import { rowsAs, rowsOf } from "../shared/rows.ts";
 import { CustomerRepo } from "./CustomerRepo.ts";
 
 /**
@@ -75,10 +74,10 @@ const AccountRow = Schema.Struct({
   address: Schema.String,
 });
 type AccountRow = typeof AccountRow.Type;
-const decodeAccounts = Schema.decodeUnknownEffect(Schema.Array(AccountRow));
+const readAccounts = rowsAs(AccountRow);
 const decodeCounts = Schema.decodeUnknownEffect(CustomerMergePreview.fields.moves);
-const decodeKept = Schema.decodeUnknownEffect(Schema.Array(Schema.Struct({ count: Schema.Int })));
-const decodeIds = Schema.decodeUnknownEffect(Schema.Array(Schema.Struct({ id: Schema.Int })));
+const readKept = rowsOf({ count: Schema.Int });
+const readIds = rowsOf({ id: Schema.Int });
 
 /** Why `from` can't be merged into `into`; empty when it can. */
 const refusals = (from: AccountRow, into: AccountRow): ReadonlyArray<string> => [
@@ -109,25 +108,14 @@ const refusals = (from: AccountRow, into: AccountRow): ReadonlyArray<string> => 
  * customers are merged"): every record moves in one transaction, and the duplicate stays on
  * file, inactive, saying where its records went. The survivor's own details stand.
  */
-export class CustomerMerge extends Context.Service<
-  CustomerMerge,
+export class CustomerMerge extends Context.Service<CustomerMerge>()(
+  "rl-one/customers/CustomerMerge",
   {
-    readonly preview: (
-      input: MergeCustomersInput,
-    ) => Effect.Effect<CustomerMergePreview, CustomerNotFound | InvalidState>;
-    readonly merge: (
-      input: MergeCustomersInput,
-    ) => Effect.Effect<Customer, CustomerNotFound | InvalidState, CurrentUser>;
-  }
->()("rl-one/customers/CustomerMerge") {
-  static readonly layer = Layer.effect(
-    CustomerMerge,
-    Effect.gen(function* () {
+    make: Effect.gen(function* () {
       const sql = yield* SqlClient.SqlClient;
       const customers = yield* CustomerRepo;
 
-      const refuse = (key: string, message: string) =>
-        new InvalidState({ entity: "Customer", key, message });
+      const refuse = (key: string, message: string) => invalidState("Customer", key, message);
 
       /** Both accounts, held until the transaction ends with `lock`. */
       const load = Effect.fn("CustomerMerge.load")(function* (
@@ -147,7 +135,7 @@ export class CustomerMerge extends Context.Service<
                    '[^a-z0-9]+', ' ', 'g') AS address
           FROM customers WHERE code IN (${code}, ${intoCode})
           ORDER BY code ${lock ? sql`FOR UPDATE` : sql``}
-        `.pipe(Effect.flatMap(decodeAccounts), Effect.orDie);
+        `.pipe(readAccounts);
         const from = rows.find((r) => r.code === code);
         const into = rows.find((r) => r.code === intoCode);
         if (!from) return yield* new CustomerNotFound({ code });
@@ -191,7 +179,7 @@ export class CustomerMerge extends Context.Service<
         const [kept] = yield* sql`
           SELECT count(*)::int AS count FROM customer_prices cp
           WHERE cp.live AND ${clashing(from.code, into.code)}
-        `.pipe(Effect.flatMap(decodeKept), Effect.orDie);
+        `.pipe(readKept);
         return new CustomerMergePreview({
           intoName: into.name,
           moves: moves.filter((m) => m.count > 0),
@@ -212,7 +200,7 @@ export class CustomerMerge extends Context.Service<
         const [usual] = yield* sql`
           SELECT id FROM delivery_addresses
           WHERE customer_code = ${from.code} AND is_default AND active LIMIT 1
-        `.pipe(Effect.flatMap(decodeIds), Effect.orDie);
+        `.pipe(readIds);
         // Goods shipped there are still taxed as they were: an address taxed by its province
         // still is, under either account.
         const keepsTax = from.taxCode !== null && from.taxCode !== into.taxCode;
@@ -244,7 +232,7 @@ export class CustomerMerge extends Context.Service<
                        ${keepsTax ? sql`tax_code` : sql`NULL`}, latitude, longitude
                 FROM customers WHERE code = ${from.code}
                 RETURNING id
-              `.pipe(Effect.flatMap(decodeIds), Effect.orDie);
+              `.pipe(readIds);
         if (own) {
           for (const table of ["sales_orders", "despatch_notes", "draft_despatches", "invoices"]) {
             yield* sql`
@@ -406,5 +394,7 @@ export class CustomerMerge extends Context.Service<
 
       return { preview, merge };
     }),
-  );
+  },
+) {
+  static readonly layer = Layer.effect(CustomerMerge, CustomerMerge.make);
 }

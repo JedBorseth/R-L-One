@@ -1,0 +1,47 @@
+import type { ComponentProps, ReactNode } from "react";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
+
+/** A choice: its value and what it says, or the value alone when that is what it says. */
+export type Option<T extends string> = T | readonly [value: T, label: ReactNode];
+type Maybe<T> = T | false | null | undefined;
+
+/** A select with its choices: everything but these props goes to the trigger (id, size, aria-label). */
+export function Choice<T extends string>({
+  value,
+  onChange,
+  options,
+  placeholder,
+  disabled,
+  ...trigger
+}: {
+  readonly value: T | undefined;
+  readonly onChange: (value: T) => void;
+  /** In order; a choice that is false or null is left out. */
+  readonly options: ReadonlyArray<Maybe<Option<T>>>;
+  readonly placeholder?: string | undefined;
+} & Omit<ComponentProps<typeof SelectTrigger>, "value" | "onChange" | "children">) {
+  return (
+    <Select value={value} disabled={disabled} onValueChange={(next) => onChange(next as T)}>
+      <SelectTrigger {...trigger}>
+        <SelectValue placeholder={placeholder} />
+      </SelectTrigger>
+      <SelectContent>
+        {options.map((option) => {
+          if (!option) return null;
+          const [key, label] = typeof option === "string" ? [option, option] : option;
+          return (
+            <SelectItem key={key} value={key}>
+              {label}
+            </SelectItem>
+          );
+        })}
+      </SelectContent>
+    </Select>
+  );
+}

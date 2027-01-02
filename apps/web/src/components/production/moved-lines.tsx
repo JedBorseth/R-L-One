@@ -5,21 +5,15 @@ import * as Schema from "effect/Schema";
 import { useId, useState } from "react";
 import { toast } from "sonner";
 import { condensedTable } from "@/components/data-table/condensed";
+import { DialogButtons, DialogHead, submits } from "@/components/dialog-parts";
+import { Labelled } from "@/components/field-box";
 import { JobLink, OrderLink } from "@/components/links";
 import { OneLine } from "@/components/one-line";
 import { CustomerTold, moveReasonText } from "@/components/orders/new-date";
 import { StaffInput } from "@/components/staff-input";
 import { Button } from "@/components/ui/button";
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-} from "@/components/ui/dialog";
+import { Dialog, DialogContent } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
 import {
   Table,
   TableBody,
@@ -240,24 +234,13 @@ function StepForm({
   };
 
   return (
-    <form
-      noValidate
-      className="grid gap-5"
-      onSubmit={(e) => {
-        e.preventDefault();
-        void submit();
-      }}
-    >
-      <DialogHeader>
-        <DialogTitle>Next step</DialogTitle>
-        <DialogDescription>
-          {line.orderNo}/{line.lineNo} for {line.customerName}: {line.description || line.partNo}.
-          Promised {formatDate(line.dateMove.promisedOn)}, now {formatDate(line.dateMove.dueOn)}.
-          {contact !== "" && ` Ordered by ${contact}.`}
-        </DialogDescription>
-      </DialogHeader>
-      <div className="grid gap-2">
-        <Label htmlFor={`${id}-step`}>Next step</Label>
+    <form noValidate className="grid gap-5" onSubmit={submits(submit)}>
+      <DialogHead title="Next step">
+        {line.orderNo}/{line.lineNo} for {line.customerName}: {line.description || line.partNo}.
+        Promised {formatDate(line.dateMove.promisedOn)}, now {formatDate(line.dateMove.dueOn)}.
+        {contact !== "" && ` Ordered by ${contact}.`}
+      </DialogHead>
+      <Labelled id={`${id}-step`} label="Next step">
         <Input
           id={`${id}-step`}
           value={nextStep}
@@ -265,9 +248,8 @@ function StepForm({
           placeholder="Call the supplier Friday for a firm date"
           onChange={(e) => setNextStep(e.target.value)}
         />
-      </div>
-      <div className="grid gap-2">
-        <Label htmlFor={`${id}-owner`}>Whose job</Label>
+      </Labelled>
+      <Labelled id={`${id}-owner`} label="Whose job">
         <StaffInput
           id={`${id}-owner`}
           fill="email"
@@ -279,15 +261,13 @@ function StepForm({
         {badOwner && (
           <p className="text-critical-ink text-sm">Pick a person, or type their work email.</p>
         )}
-      </div>
-      <DialogFooter>
-        <Button type="button" variant="outline" onClick={onDone} disabled={pending}>
-          Cancel
-        </Button>
-        <Button type="submit" disabled={badOwner || pending}>
-          {pending ? "Saving…" : "Save next step"}
-        </Button>
-      </DialogFooter>
+      </Labelled>
+      <DialogButtons
+        onCancel={onDone}
+        locked={pending}
+        save={pending ? "Saving…" : "Save next step"}
+        disabled={badOwner || pending}
+      />
     </form>
   );
 }

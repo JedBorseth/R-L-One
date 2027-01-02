@@ -4,17 +4,11 @@ import { layoutFitsText, mostInRows } from "@rl-one/domain/quoting";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
 import { LayoutGridIcon } from "lucide-react";
 import { useState } from "react";
+import { Choice } from "@/components/choice";
 import { Refusal } from "@/components/refusal";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@/components/ui/select";
 import { useAccess } from "@/lib/access";
 import { formatInteger } from "@/lib/format";
 import { stockBoardSheetsAtom } from "@/rpc/board-decisions";
@@ -188,7 +182,7 @@ export function ProductionSheetPlanner({
           />
         )}
         {known && blanks && (
-          <Button type="button" variant="outline" size="sm" onClick={layOut}>
+          <Button variant="outline" size="sm" onClick={layOut}>
             <LayoutGridIcon />
             Lay out on this sheet
           </Button>
@@ -251,26 +245,20 @@ function StockSheetPicker({
       <Label htmlFor="production-stock-sheet" className="text-xs">
         Run on a stock sheet size
       </Label>
-      <Select
+      <Choice
         value=""
-        onValueChange={(v) => {
+        onChange={(v) => {
           const o = options.find((x) => String(x.s.partId) === v);
           if (o?.layout) onPick(o.layout);
         }}
-      >
-        <SelectTrigger id="production-stock-sheet" className="h-8 w-full">
-          <SelectValue
-            placeholder={options.length === 0 ? "No stock sheet fits" : "Choose a stock sheet"}
-          />
-        </SelectTrigger>
-        <SelectContent>
-          {options.map(({ s, layout }) => (
-            <SelectItem key={s.partId} value={String(s.partId)}>
-              {`${s.sheetW}″ × ${s.sheetL}″ · ${s.grade} · ${(layout?.numberOutDeckle ?? 0) * (layout?.numberOutChop ?? 0)} up · ${formatInteger(s.free)} free`}
-            </SelectItem>
-          ))}
-        </SelectContent>
-      </Select>
+        options={options.map(({ s, layout }) => [
+          String(s.partId),
+          `${s.sheetW}″ × ${s.sheetL}″ · ${s.grade} · ${(layout?.numberOutDeckle ?? 0) * (layout?.numberOutChop ?? 0)} up · ${formatInteger(s.free)} free`,
+        ])}
+        placeholder={options.length === 0 ? "No stock sheet fits" : "Choose a stock sheet"}
+        id="production-stock-sheet"
+        className="h-8 w-full"
+      />
     </div>
   );
 }

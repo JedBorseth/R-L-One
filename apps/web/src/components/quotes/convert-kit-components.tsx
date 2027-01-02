@@ -279,7 +279,6 @@ export function KitComponentsField({
                 className="tabular"
               />
               <Button
-                type="button"
                 variant="ghost"
                 size="icon"
                 aria-label={`Remove component ${n}`}
@@ -292,16 +291,11 @@ export function KitComponentsField({
         );
       })}
       <div className="flex flex-wrap gap-2">
-        <Button type="button" variant="outline" size="sm" onClick={() => add(newComponentRow())}>
+        <Button variant="outline" size="sm" onClick={() => add(newComponentRow())}>
           <PlusIcon />
           Add item
         </Button>
-        <Button
-          type="button"
-          variant="outline"
-          size="sm"
-          onClick={() => add(newComponentRow("part"))}
-        >
+        <Button variant="outline" size="sm" onClick={() => add(newComponentRow("part"))}>
           <PlusIcon />
           Add bought-in part
         </Button>

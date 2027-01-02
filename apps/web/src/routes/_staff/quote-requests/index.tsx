@@ -2,6 +2,7 @@ import type { IsoDate, QuoteRequestStatus } from "@rl-one/domain";
 import { createFileRoute } from "@tanstack/react-router";
 import { PlusIcon } from "lucide-react";
 import { useId, useState } from "react";
+import { Labelled } from "@/components/field-box";
 import {
   CheckboxFilter,
   FilterBar,
@@ -15,7 +16,6 @@ import { QuoteRequestDialog } from "@/components/quote-requests/request-dialog";
 import { QuoteRequestTable } from "@/components/quote-requests/request-list";
 import { CustomerPicker } from "@/components/quotes/quote-header";
 import { Button } from "@/components/ui/button";
-import { Label } from "@/components/ui/label";
 import { useAccess } from "@/lib/access";
 import { todayIso } from "@/lib/format";
 import { boolean, literal, searchParams, string } from "@/lib/search-params";
@@ -99,8 +99,7 @@ function QuoteRequestsPage() {
               allLabel="To be priced"
               onChange={(status) => setSearch({ status })}
             />
-            <div className="grid w-full gap-1.5 sm:w-64">
-              <Label htmlFor={customerId}>Customer</Label>
+            <Labelled tight id={customerId} label="Customer" className="w-full sm:w-64">
               <CustomerPicker
                 id={customerId}
                 value={customerCode ?? null}
@@ -108,7 +107,7 @@ function QuoteRequestsPage() {
                 placeholder="All customers"
                 noneLabel="All customers"
               />
-            </div>
+            </Labelled>
             <StaffFilter
               label="Assigned to"
               value={search.assignedTo}

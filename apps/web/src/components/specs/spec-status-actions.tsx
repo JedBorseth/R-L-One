@@ -14,35 +14,22 @@ import {
 import { useState } from "react";
 import { toast } from "sonner";
 import { AskStaff } from "@/components/asks/ask-staff";
+import { Choice } from "@/components/choice";
 import { useSavingDialog } from "@/components/confirm";
+import { DialogButtons, DialogHead, submits } from "@/components/dialog-parts";
 import { NONE } from "@/components/estimating/dialog-parts";
+import { FieldBox, InputField } from "@/components/field-box";
 import { Refusal } from "@/components/refusal";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-} from "@/components/ui/dialog";
+import { Dialog, DialogContent } from "@/components/ui/dialog";
 import {
   DropdownMenu,
   DropdownMenuContent,
   DropdownMenuItem,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
-import { Field, FieldDescription, FieldLabel } from "@/components/ui/field";
-import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@/components/ui/select";
 import { useAccess } from "@/lib/access";
 import { describeExit } from "@/lib/errors";
 import { qty } from "@/lib/format";
@@ -260,16 +247,13 @@ function ApproveForm({
 
   return (
     <>
-      <DialogHeader>
-        <DialogTitle>Approve item {thisNo}?</DialogTitle>
-        <DialogDescription>
-          {missing.length === 0
-            ? `${carryNo}, the version it replaces, has stock.`
-            : blocked
-              ? "It can't be approved until these are done:"
-              : "It can be approved, but check these first:"}
-        </DialogDescription>
-      </DialogHeader>
+      <DialogHead title={<>Approve item {thisNo}?</>}>
+        {missing.length === 0
+          ? `${carryNo}, the version it replaces, has stock.`
+          : blocked
+            ? "It can't be approved until these are done:"
+            : "It can be approved, but check these first:"}
+      </DialogHead>
       <ul className="space-y-2">
         {missing.map((c) => (
           <li key={c.key} className="flex items-start gap-2 text-sm">
@@ -305,14 +289,14 @@ function ApproveForm({
         </div>
       )}
       <Refusal message={error} />
-      <DialogFooter>
-        <Button variant="ghost" onClick={onDone} disabled={pending}>
-          Cancel
-        </Button>
-        <Button onClick={approve} disabled={pending || blocked}>
-          {pending ? "Approving…" : missing.length === 0 ? "Approve" : "Approve anyway"}
-        </Button>
-      </DialogFooter>
+      <DialogButtons
+        quiet
+        onCancel={onDone}
+        locked={pending}
+        save={pending ? "Approving…" : missing.length === 0 ? "Approve" : "Approve anyway"}
+        disabled={pending || blocked}
+        onSave={approve}
+      />
     </>
   );
 }
@@ -361,32 +345,20 @@ function NewVersionForm({
   };
 
   return (
-    <form
-      noValidate
-      className="grid gap-5"
-      onSubmit={(e) => {
-        e.preventDefault();
-        void submit();
-      }}
-    >
-      <DialogHeader>
-        <DialogTitle>New version of item {spec.specNo}</DialogTitle>
-        <DialogDescription>
-          {itemNumber(spec.specNo, spec.versionNo)} stays as it was approved, with its orders. The
-          new version starts pending as a copy of it, ready to change and approve.
-        </DialogDescription>
-      </DialogHeader>
-      <Field>
-        <FieldLabel htmlFor="version-reason">Reason</FieldLabel>
-        <Input
-          id="version-reason"
-          autoFocus
-          value={reason}
-          onChange={(e) => setReason(e.target.value)}
-          placeholder="Customer asked for a deeper box"
-        />
-        <FieldDescription>Kept in the version list.</FieldDescription>
-      </Field>
+    <form noValidate className="grid gap-5" onSubmit={submits(submit)}>
+      <DialogHead title={<>New version of item {spec.specNo}</>}>
+        {itemNumber(spec.specNo, spec.versionNo)} stays as it was approved, with its orders. The new
+        version starts pending as a copy of it, ready to change and approve.
+      </DialogHead>
+      <InputField
+        id="version-reason"
+        label="Reason"
+        hint="Kept in the version list."
+        autoFocus
+        value={reason}
+        placeholder="Customer asked for a deeper box"
+        onValue={setReason}
+      />
       {current !== undefined && current.stock > 0 && (
         <p className="text-muted-foreground text-sm">
           The {qty(current.stock)} in stock stays on {itemNumber(spec.specNo, spec.versionNo)}.
@@ -398,14 +370,13 @@ function NewVersionForm({
         </p>
       )}
       <Refusal message={error} />
-      <DialogFooter>
-        <Button type="button" variant="ghost" onClick={onDone} disabled={pending}>
-          Cancel
-        </Button>
-        <Button type="submit" disabled={pending}>
-          {pending ? "Raising…" : "Raise version"}
-        </Button>
-      </DialogFooter>
+      <DialogButtons
+        quiet
+        onCancel={onDone}
+        locked={pending}
+        save={pending ? "Raising…" : "Raise version"}
+        disabled={pending}
+      />
     </form>
   );
 }
@@ -441,37 +412,31 @@ function DeadForm({ spec, onDone }: { readonly spec: SpecDetail; readonly onDone
 
   return (
     <>
-      <DialogHeader>
-        <DialogTitle>Mark item {itemNumber(spec.specNo, spec.versionNo)} dead?</DialogTitle>
-        <DialogDescription>
-          A dead item cannot be ordered. It can be revived as pending later.
-        </DialogDescription>
-      </DialogHeader>
-      <Field>
-        <FieldLabel htmlFor="lost-reason">Lost reason</FieldLabel>
-        <Select value={reason} onValueChange={setReason}>
-          <SelectTrigger id="lost-reason" className="w-full">
-            <SelectValue />
-          </SelectTrigger>
-          <SelectContent>
-            <SelectItem value={NONE}>No reason given</SelectItem>
-            {reasons.map((r) => (
-              <SelectItem key={r.code} value={r.code}>
-                {r.description || r.code}
-              </SelectItem>
-            ))}
-          </SelectContent>
-        </Select>
-      </Field>
+      <DialogHead title={<>Mark item {itemNumber(spec.specNo, spec.versionNo)} dead?</>}>
+        A dead item cannot be ordered. It can be revived as pending later.
+      </DialogHead>
+      <FieldBox id="lost-reason" label="Lost reason">
+        <Choice
+          value={reason}
+          onChange={setReason}
+          options={[
+            [NONE, "No reason given"],
+            ...reasons.map((r) => [r.code, r.description || r.code] as const),
+          ]}
+          id="lost-reason"
+          className="w-full"
+        />
+      </FieldBox>
       <Refusal message={error} />
-      <DialogFooter>
-        <Button variant="ghost" onClick={onDone} disabled={pending}>
-          Cancel
-        </Button>
-        <Button variant="destructive" onClick={submit} disabled={pending}>
-          {pending ? "Saving…" : "Mark dead"}
-        </Button>
-      </DialogFooter>
+      <DialogButtons
+        quiet
+        onCancel={onDone}
+        locked={pending}
+        save={pending ? "Saving…" : "Mark dead"}
+        destructive
+        disabled={pending}
+        onSave={submit}
+      />
     </>
   );
 }

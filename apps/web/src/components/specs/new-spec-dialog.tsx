@@ -6,28 +6,17 @@ import * as AsyncResult from "effect/reactivity/AsyncResult";
 import { PlusIcon } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
+import { Choice } from "@/components/choice";
 import { useDirtyDialog, useSavingDialog } from "@/components/confirm";
+import { DialogButtons, DialogHead } from "@/components/dialog-parts";
 import { NONE } from "@/components/estimating/dialog-parts";
+import { FieldBox, InputField } from "@/components/field-box";
 import { CustomerPicker } from "@/components/quotes/quote-header";
 import { Refusal } from "@/components/refusal";
 import { Button } from "@/components/ui/button";
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-} from "@/components/ui/dialog";
-import { Field, FieldDescription, FieldLabel } from "@/components/ui/field";
+import { Dialog, DialogContent } from "@/components/ui/dialog";
+import { Field, FieldLabel } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@/components/ui/select";
 import { useAccess } from "@/lib/access";
 import { CUSTOMER_REF_HINT, CUSTOMER_REF_LABEL } from "@/lib/customer-ref";
 import { describeExit } from "@/lib/errors";
@@ -159,16 +148,11 @@ function NewSpecForm({
         void submit();
       }}
     >
-      <DialogHeader>
-        <DialogTitle>New item</DialogTitle>
-        <DialogDescription>
-          The item starts pending. Add its board, route and prices on the item page, then approve
-          it.
-        </DialogDescription>
-      </DialogHeader>
+      <DialogHead title="New item">
+        The item starts pending. Add its board, route and prices on the item page, then approve it.
+      </DialogHead>
       {!fixedCustomer && (
-        <Field>
-          <FieldLabel htmlFor="new-spec-customer">Customer</FieldLabel>
+        <FieldBox id="new-spec-customer" label="Customer">
           <CustomerPicker
             id="new-spec-customer"
             value={customerCode}
@@ -177,48 +161,51 @@ function NewSpecForm({
             customersOnly
             placeholder="Choose a customer"
           />
-        </Field>
+        </FieldBox>
       )}
-      <Field>
-        <FieldLabel htmlFor="new-spec-description">Description</FieldLabel>
-        <Input
-          id="new-spec-description"
-          autoFocus={!!fixedCustomer}
-          value={description}
-          onChange={(e) => setDescription(e.target.value)}
-          placeholder="RSC shipper, 1 colour"
-        />
-      </Field>
-      <Field>
-        <FieldLabel htmlFor="new-spec-ref">{CUSTOMER_REF_LABEL}</FieldLabel>
-        <Input
-          id="new-spec-ref"
-          value={customerRef}
-          placeholder="e.g. BOX32"
-          onChange={(e) => setCustomerRef(e.target.value)}
-        />
-        <FieldDescription>{CUSTOMER_REF_HINT}</FieldDescription>
-      </Field>
-      <Field>
-        <FieldLabel htmlFor="new-spec-style">Style and flute</FieldLabel>
-        <Select value={styleId} onValueChange={setStyleId}>
-          <SelectTrigger id="new-spec-style" className="w-full">
-            <SelectValue />
-          </SelectTrigger>
-          <SelectContent>
-            <SelectItem value={NONE}>No style yet</SelectItem>
-            {styles
+      <InputField
+        id="new-spec-description"
+        label="Description"
+        autoFocus={!!fixedCustomer}
+        value={description}
+        placeholder="RSC shipper, 1 colour"
+        onValue={setDescription}
+      />
+      <InputField
+        id="new-spec-ref"
+        label={CUSTOMER_REF_LABEL}
+        hint={CUSTOMER_REF_HINT}
+        value={customerRef}
+        placeholder="e.g. BOX32"
+        onValue={setCustomerRef}
+      />
+      <FieldBox
+        id="new-spec-style"
+        label="Style and flute"
+        hint="A style brings its standard route."
+      >
+        <Choice
+          value={styleId}
+          onChange={setStyleId}
+          options={[
+            [NONE, "No style yet"],
+            ...styles
               .filter((s) => s.live)
-              .map((s) => (
-                <SelectItem key={s.id} value={String(s.id)}>
-                  {s.styleNo} {s.fluteCode}
-                  {s.description ? ` · ${s.description}` : ""}
-                </SelectItem>
-              ))}
-          </SelectContent>
-        </Select>
-        <FieldDescription>A style brings its standard route.</FieldDescription>
-      </Field>
+              .map(
+                (s) =>
+                  [
+                    String(s.id),
+                    <>
+                      {s.styleNo} {s.fluteCode}
+                      {s.description ? ` · ${s.description}` : ""}
+                    </>,
+                  ] as const,
+              ),
+          ]}
+          id="new-spec-style"
+          className="w-full"
+        />
+      </FieldBox>
       <div className="grid grid-cols-3 gap-3">
         {(["length", "width", "depth"] as const).map((dim) => (
           <Field key={dim}>
@@ -234,14 +221,13 @@ function NewSpecForm({
         ))}
       </div>
       <Refusal message={error} />
-      <DialogFooter>
-        <Button type="button" variant="ghost" onClick={onDone} disabled={pending}>
-          Cancel
-        </Button>
-        <Button type="submit" disabled={pending}>
-          {pending ? "Creating…" : "Create item"}
-        </Button>
-      </DialogFooter>
+      <DialogButtons
+        quiet
+        onCancel={onDone}
+        locked={pending}
+        save={pending ? "Creating…" : "Create item"}
+        disabled={pending}
+      />
     </form>
   );
 }

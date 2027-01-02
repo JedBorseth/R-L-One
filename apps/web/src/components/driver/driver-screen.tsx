@@ -45,6 +45,7 @@ import {
 } from "lucide-react";
 import { type ComponentProps, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { toast } from "sonner";
+import { Choice } from "@/components/choice";
 import { restrictionLabels } from "@/components/customers/delivery-restrictions";
 import {
   countLines,
@@ -60,6 +61,7 @@ import {
   receiverLabel,
 } from "@/components/delivery/delivery-record-dialogs";
 import { OrderInstructionsText } from "@/components/delivery/order-instructions";
+import { Labelled } from "@/components/field-box";
 import { lastKnown, useCatchUp } from "@/components/floor/live";
 import { LeaveGuard } from "@/components/quotes/editor/leave-guard";
 import { Refusal } from "@/components/refusal";
@@ -71,14 +73,6 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@/components/ui/select";
 import { Textarea } from "@/components/ui/textarea";
 import { keepDriverPage } from "@/lib/driver-page";
 import { describeCause, describeExit, wasAnswered } from "@/lib/errors";
@@ -572,19 +566,13 @@ function DriverPicker({
   const drivers = AsyncResult.getOrElse(useAtomValue(driversAtom(false)), () => []);
   const MINE = "__mine";
   return (
-    <Select value={value ?? MINE} onValueChange={(v) => onChange(v === MINE ? undefined : v)}>
-      <SelectTrigger className="h-9 w-48" aria-label="Driver">
-        <SelectValue />
-      </SelectTrigger>
-      <SelectContent>
-        <SelectItem value={MINE}>My own trips</SelectItem>
-        {drivers.map((d) => (
-          <SelectItem key={d.code} value={d.code}>
-            {d.name}
-          </SelectItem>
-        ))}
-      </SelectContent>
-    </Select>
+    <Choice
+      value={value ?? MINE}
+      onChange={(v) => onChange(v === MINE ? undefined : v)}
+      options={[[MINE, "My own trips"], ...drivers.map((d) => [d.code, d.name] as const)]}
+      className="h-9 w-48"
+      aria-label="Driver"
+    />
   );
 }
 
@@ -1388,7 +1376,6 @@ function CollectionLines({
                       Save
                     </Button>
                     <Button
-                      type="button"
                       variant="ghost"
                       size="lg"
                       className="h-12"
@@ -1584,11 +1571,15 @@ function DeliveryForm({
         <StopLines lines={lines} />
       </div>
       <div className="bg-card shadow-card grid gap-4 rounded-xl p-4">
-        <div className="grid gap-2">
-          <Label htmlFor="receiver">
-            {receiverLabel(outcome)}
-            {!receiverNeeded(outcome) && " (optional)"}
-          </Label>
+        <Labelled
+          id="receiver"
+          label={
+            <>
+              {receiverLabel(outcome)}
+              {!receiverNeeded(outcome) && " (optional)"}
+            </>
+          }
+        >
           <Input
             id="receiver"
             className="h-12 text-base"
@@ -1600,14 +1591,13 @@ function DeliveryForm({
             value={receiver}
             onChange={(e) => setReceiver(e.currentTarget.value)}
           />
-        </div>
+        </Labelled>
         <fieldset className="grid gap-2">
           <legend className="mb-2 text-sm font-medium">Anything wrong with the load?</legend>
           <div className="grid grid-cols-2 gap-2" role="radiogroup">
             {OUTCOMES.map((o) => (
               <Button
                 key={o}
-                type="button"
                 role="radio"
                 aria-checked={outcome === o}
                 variant={
@@ -1621,10 +1611,7 @@ function DeliveryForm({
             ))}
           </div>
         </fieldset>
-        <div className="grid gap-2">
-          <Label htmlFor="note">
-            {exception ? "What happened? (required)" : "Note (optional)"}
-          </Label>
+        <Labelled id="note" label={exception ? "What happened? (required)" : "Note (optional)"}>
           <Textarea
             id="note"
             rows={2}
@@ -1634,7 +1621,7 @@ function DeliveryForm({
             value={note}
             onChange={(e) => setNote(e.currentTarget.value)}
           />
-        </div>
+        </Labelled>
         {outcome === "short" && <ShortLineFields lines={lines} state={counting} />}
         <EmptyPalletFields sizes={palletSizes} state={counting} />
         <div className="grid gap-2">
@@ -1658,13 +1645,13 @@ function DeliveryForm({
             <div className="grid gap-2">
               <img src={photo.src} alt="Delivery" className="max-h-60 rounded-md object-contain" />
               <div>
-                <Button type="button" variant="outline" size="sm" onClick={() => setPhoto(null)}>
+                <Button variant="outline" size="sm" onClick={() => setPhoto(null)}>
                   Remove photo
                 </Button>
               </div>
             </div>
           ) : (
-            <Button type="button" variant="outline" size="lg" className="h-12" asChild>
+            <Button variant="outline" size="lg" className="h-12" asChild>
               <label>
                 <CameraIcon />
                 Take photo

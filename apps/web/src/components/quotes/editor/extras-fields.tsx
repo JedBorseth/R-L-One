@@ -136,7 +136,7 @@ export function ExtrasFields({
           {list.length < MAX_PRICE_EXTRAS && (
             <DropdownMenu>
               <DropdownMenuTrigger asChild>
-                <Button type="button" variant="outline" size="xs">
+                <Button variant="outline" size="xs">
                   <PlusIcon />
                   Add an extra
                   <ChevronDownIcon />
@@ -212,7 +212,6 @@ export function ExtrasFields({
                   ))}
                   {x.costs && (
                     <Button
-                      type="button"
                       variant="ghost"
                       size="xs"
                       title="Use the first cost at every quantity"
@@ -234,7 +233,6 @@ export function ExtrasFields({
                     onChange={(v) => change(i, { markup: v === "markup" })}
                   />
                   <Button
-                    type="button"
                     variant="ghost"
                     size="icon-xs"
                     className="text-muted-foreground"

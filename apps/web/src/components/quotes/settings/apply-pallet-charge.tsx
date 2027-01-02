@@ -5,15 +5,9 @@ import * as AsyncResult from "effect/reactivity/AsyncResult";
 import { PackageCheckIcon } from "lucide-react";
 import { type ReactNode, useId, useState } from "react";
 import { toast } from "sonner";
+import { DialogButtons, DialogHead, submits } from "@/components/dialog-parts";
 import { Button } from "@/components/ui/button";
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-} from "@/components/ui/dialog";
+import { Dialog, DialogContent } from "@/components/ui/dialog";
 import { Label } from "@/components/ui/label";
 import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -88,22 +82,12 @@ function ApplyPalletChargeForm({ onDone }: { readonly onDone: () => void }) {
   };
 
   return (
-    <form
-      noValidate
-      className="grid gap-5"
-      onSubmit={(e) => {
-        e.preventDefault();
-        void submit();
-      }}
-    >
-      <DialogHeader>
-        <DialogTitle>Apply the pallet charge to items</DialogTitle>
-        <DialogDescription>
-          Gives existing items the default pallet price, so new orders for them charge it. Order
-          lines already entered keep their price, invoices stay as they are, and archived items are
-          left alone. Each item's History records the change.
-        </DialogDescription>
-      </DialogHeader>
+    <form noValidate className="grid gap-5" onSubmit={submits(submit)}>
+      <DialogHead title="Apply the pallet charge to items">
+        Gives existing items the default pallet price, so new orders for them charge it. Order lines
+        already entered keep their price, invoices stay as they are, and archived items are left
+        alone. Each item's History records the change.
+      </DialogHead>
 
       {counts === null ? (
         countError === null ? (
@@ -167,14 +151,13 @@ function ApplyPalletChargeForm({ onDone }: { readonly onDone: () => void }) {
       )}
 
       {error && <p className="text-critical-ink text-sm">{error}</p>}
-      <DialogFooter>
-        <Button type="button" variant="ghost" onClick={onDone} disabled={pending}>
-          Cancel
-        </Button>
-        <Button type="submit" disabled={pending || price === null || changes === 0}>
-          {pending ? "Applying…" : changes > 0 ? `Change ${items(changes)}` : "Apply"}
-        </Button>
-      </DialogFooter>
+      <DialogButtons
+        quiet
+        onCancel={onDone}
+        locked={pending}
+        save={pending ? "Applying…" : changes > 0 ? `Change ${items(changes)}` : "Apply"}
+        disabled={pending || price === null || changes === 0}
+      />
     </form>
   );
 }

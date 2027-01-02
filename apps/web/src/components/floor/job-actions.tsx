@@ -4,6 +4,7 @@ import { Link } from "@tanstack/react-router";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
 import { PackageCheckIcon, PackageOpenIcon, TagIcon, Undo2Icon } from "lucide-react";
 import { useState } from "react";
+import { DialogHead } from "@/components/dialog-parts";
 import { BookToStockDialog } from "@/components/production/book-to-stock-dialog";
 import {
   BoardRequirement,
@@ -13,13 +14,7 @@ import { formatDateTime } from "@/components/production/job-detail-tables";
 import { ReturnIssueDialog } from "@/components/production/job-lifecycle-dialogs";
 import { isOutstanding } from "@/components/production/status";
 import { Button } from "@/components/ui/button";
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogHeader,
-  DialogTitle,
-} from "@/components/ui/dialog";
+import { Dialog, DialogContent } from "@/components/ui/dialog";
 import { Skeleton } from "@/components/ui/skeleton";
 import { useAccess } from "@/lib/access";
 import { formatInteger } from "@/lib/format";
@@ -184,10 +179,7 @@ function ReturnBoard({
   return (
     <Dialog open onOpenChange={(o) => !o && close()}>
       <DialogContent className="sm:max-w-lg">
-        <DialogHeader>
-          <DialogTitle>Return board</DialogTitle>
-          <DialogDescription>Which board is going back?</DialogDescription>
-        </DialogHeader>
+        <DialogHead title="Return board">Which board is going back?</DialogHead>
         <div className="grid gap-3">
           {issues.map((i) => (
             <Button

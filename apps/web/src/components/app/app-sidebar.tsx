@@ -171,7 +171,6 @@ export const AppSidebar = memo(function AppSidebar({
               <Tooltip>
                 <TooltipTrigger asChild>
                   <Button
-                    type="button"
                     variant="ghost"
                     size="icon"
                     aria-label={foldAllLabel}

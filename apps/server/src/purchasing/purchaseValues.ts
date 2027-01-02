@@ -3,6 +3,7 @@ import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 import type * as SqlClient from "effect/sql/SqlClient";
 import type * as Statement from "effect/sql/Statement";
+import { rowsOf } from "../shared/rows.ts";
 
 /**
  * SQL for a PO line's value, over `purchase_order_lines l`: per MSF of sheet area for board, per ton of
@@ -70,7 +71,7 @@ export const purchaseValueSql = (sql: SqlClient.SqlClient) => {
   return { lineValue, isLot, creditedQty, worthOf, receiptWorth, receivedValue, unitCost };
 };
 
-const decodeAreas = Schema.decodeUnknownEffect(Schema.Array(Schema.Struct({ ft2: Schema.Number })));
+const readAreas = rowsOf({ ft2: Schema.Number });
 
 /**
  * The board already on a PO, ft², for a supplier whose price breaks count the whole order. A
@@ -88,7 +89,6 @@ export const boardFt2OnOrder = (sql: SqlClient.SqlClient, poNo: number) =>
     ) own ON true
     WHERE l.po_no = ${poNo} AND l.price_basis = 'per_msf' AND l.status <> 'cancelled'
   `.pipe(
-    Effect.flatMap(decodeAreas),
-    Effect.orDie,
+    readAreas,
     Effect.map((rows) => rows[0]?.ft2 ?? 0),
   );

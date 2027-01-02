@@ -1,30 +1,17 @@
 import { useAtomSet, useAtomValue } from "@effect/atom-react";
 import type { EtaPart, ExpectedDelivery, IsoDate, UnloadSpot } from "@rl-one/domain";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
-import { Loader2Icon } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
+import { Choice } from "@/components/choice";
 import { condensedTable } from "@/components/data-table/condensed";
+import { DialogButtons, DialogHead, submits } from "@/components/dialog-parts";
+import { Labelled } from "@/components/field-box";
 import { Refusal } from "@/components/refusal";
-import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-} from "@/components/ui/dialog";
+import { Dialog, DialogContent } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@/components/ui/select";
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
 import { describeExit } from "@/lib/errors";
 import { date, dateTime } from "@/lib/format";
@@ -163,24 +150,14 @@ function EtaForm({
   };
 
   return (
-    <form
-      noValidate
-      className="grid gap-4"
-      onSubmit={(e) => {
-        e.preventDefault();
-        void save();
-      }}
-    >
-      <DialogHeader>
-        <DialogTitle>
-          {one ? `Change ETA: PO ${one.poNo}/${one.lineNo}` : `Move ${lines.length} lines`}
-        </DialogTitle>
-        <DialogDescription>
-          {one
-            ? `${one.supplierCode} · ${whatText(one)}. Now ${etaText(one)}; due ${date(one.dueOn)}.`
-            : "Each line keeps its own due date; only the ETA changes."}
-        </DialogDescription>
-      </DialogHeader>
+    <form noValidate className="grid gap-4" onSubmit={submits(save)}>
+      <DialogHead
+        title={one ? `Change ETA: PO ${one.poNo}/${one.lineNo}` : `Move ${lines.length} lines`}
+      >
+        {one
+          ? `${one.supplierCode} · ${whatText(one)}. Now ${etaText(one)}; due ${date(one.dueOn)}.`
+          : "Each line keeps its own due date; only the ETA changes."}
+      </DialogHead>
       {!one && (
         <ul className="text-muted-foreground max-h-32 overflow-y-auto text-sm">
           {lines.map((l) => (
@@ -191,8 +168,7 @@ function EtaForm({
         </ul>
       )}
       <div className="flex flex-wrap items-end gap-4">
-        <div className="grid gap-1.5">
-          <Label htmlFor="eta-on">Expected on</Label>
+        <Labelled tight id="eta-on" label="Expected on">
           <Input
             id="eta-on"
             type="date"
@@ -200,7 +176,7 @@ function EtaForm({
             value={etaOn}
             onChange={(e) => setEtaOn(e.target.value)}
           />
-        </div>
+        </Labelled>
         <div className="grid gap-1.5">
           <Label>Time of day</Label>
           <ToggleGroup
@@ -228,8 +204,7 @@ function EtaForm({
           {confirmed === undefined && !allConfirmed ? " (leave mixed to keep each line's)" : ""}
         </Label>
       </div>
-      <div className="grid gap-1.5">
-        <Label htmlFor="eta-note">Note</Label>
+      <Labelled tight id="eta-note" label="Note">
         <Input
           id="eta-note"
           maxLength={200}
@@ -237,17 +212,9 @@ function EtaForm({
           value={note}
           onChange={(e) => setNote(e.target.value)}
         />
-      </div>
+      </Labelled>
       <Refusal message={error} plain />
-      <DialogFooter>
-        <Button type="button" variant="outline" onClick={onCancel}>
-          Cancel
-        </Button>
-        <Button type="submit" disabled={busy}>
-          {busy && <Loader2Icon className="animate-spin" />}
-          Save ETA
-        </Button>
-      </DialogFooter>
+      <DialogButtons onCancel={onCancel} save="Save ETA" busy={busy} />
     </form>
   );
 }
@@ -265,15 +232,16 @@ export function EtaHistoryDialog({
       <DialogContent className="sm:max-w-2xl">
         {line && (
           <>
-            <DialogHeader>
-              <DialogTitle>
-                ETA history: PO {line.poNo}/{line.lineNo}
-              </DialogTitle>
-              <DialogDescription>
-                {line.supplierCode} · {whatText(line)}. Due {date(line.dueOn)}, expected{" "}
-                {etaText(line)}.
-              </DialogDescription>
-            </DialogHeader>
+            <DialogHead
+              title={
+                <>
+                  ETA history: PO {line.poNo}/{line.lineNo}
+                </>
+              }
+            >
+              {line.supplierCode} · {whatText(line)}. Due {date(line.dueOn)}, expected{" "}
+              {etaText(line)}.
+            </DialogHead>
             <EtaHistory poLineId={line.poLineId} />
           </>
         )}
@@ -392,43 +360,40 @@ function DetailsForm({
   };
 
   return (
-    <form
-      noValidate
-      className="grid gap-4"
-      onSubmit={(e) => {
-        e.preventDefault();
-        void save();
-      }}
-    >
-      <DialogHeader>
-        <DialogTitle>
-          Unload and pallets: PO {line.poNo}/{line.lineNo}
-        </DialogTitle>
-        <DialogDescription>
-          {line.supplierCode} · {whatText(line)}
-          {line.jobMachineCode ? `. The job's next machine is ${line.jobMachineCode}.` : "."}
-        </DialogDescription>
-      </DialogHeader>
-      <div className="grid gap-1.5">
-        <Label htmlFor="unload-spot">Unload to</Label>
-        <Select value={spot} onValueChange={setSpot}>
-          <SelectTrigger id="unload-spot" className="w-full">
-            <SelectValue />
-          </SelectTrigger>
-          <SelectContent>
-            <SelectItem value={NOT_SET}>Not set</SelectItem>
-            <SelectItem value={STAGING}>Staging area</SelectItem>
-            {machines.map((m) => (
-              <SelectItem key={m.code} value={m.code}>
-                Straight to {m.code}
-                {m.description ? ` · ${m.description}` : ""}
-              </SelectItem>
-            ))}
-          </SelectContent>
-        </Select>
-      </div>
-      <div className="grid gap-1.5">
-        <Label htmlFor="pallets">Pallets coming</Label>
+    <form noValidate className="grid gap-4" onSubmit={submits(save)}>
+      <DialogHead
+        title={
+          <>
+            Unload and pallets: PO {line.poNo}/{line.lineNo}
+          </>
+        }
+      >
+        {line.supplierCode} · {whatText(line)}
+        {line.jobMachineCode ? `. The job's next machine is ${line.jobMachineCode}.` : "."}
+      </DialogHead>
+      <Labelled tight id="unload-spot" label="Unload to">
+        <Choice
+          value={spot}
+          onChange={setSpot}
+          options={[
+            [NOT_SET, "Not set"],
+            [STAGING, "Staging area"],
+            ...machines.map(
+              (m) =>
+                [
+                  m.code,
+                  <>
+                    Straight to {m.code}
+                    {m.description ? ` · ${m.description}` : ""}
+                  </>,
+                ] as const,
+            ),
+          ]}
+          id="unload-spot"
+          className="w-full"
+        />
+      </Labelled>
+      <Labelled tight id="pallets" label="Pallets coming">
         <Input
           id="pallets"
           inputMode="numeric"
@@ -438,17 +403,9 @@ function DetailsForm({
           onChange={(e) => setPallets(e.target.value)}
         />
         <p className="text-muted-foreground text-xs">Leave blank to use the estimate.</p>
-      </div>
+      </Labelled>
       <Refusal message={error} plain />
-      <DialogFooter>
-        <Button type="button" variant="outline" onClick={onDone}>
-          Cancel
-        </Button>
-        <Button type="submit" disabled={busy}>
-          {busy && <Loader2Icon className="animate-spin" />}
-          Save
-        </Button>
-      </DialogFooter>
+      <DialogButtons onCancel={onDone} save="Save" busy={busy} />
     </form>
   );
 }

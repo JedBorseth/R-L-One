@@ -9,17 +9,12 @@ import { ClipboardCheckIcon } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
 import { KeepOpen } from "@/components/confirm";
+import { DialogButtons, DialogHead, submits } from "@/components/dialog-parts";
+import { Labelled } from "@/components/field-box";
 import { Refusal } from "@/components/refusal";
 import { accountCode, LocationFilter } from "@/components/report/stock-filters";
 import { Button } from "@/components/ui/button";
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-} from "@/components/ui/dialog";
+import { Dialog, DialogContent } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
@@ -100,20 +95,11 @@ export function NewStocktakeDialog({
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent className="sm:max-w-[480px]">
         <KeepOpen while={saving} />
-        <form
-          className="grid gap-4"
-          onSubmit={(event) => {
-            event.preventDefault();
-            void submit();
-          }}
-        >
-          <DialogHeader>
-            <DialogTitle>New stocktake</DialogTitle>
-            <DialogDescription>
-              Freezes the book stock of every part in scope, per location, as the count list. Avoid
-              moving that stock until the count is posted.
-            </DialogDescription>
-          </DialogHeader>
+        <form className="grid gap-4" onSubmit={submits(submit)}>
+          <DialogHead title="New stocktake">
+            Freezes the book stock of every part in scope, per location, as the count list. Avoid
+            moving that stock until the count is posted.
+          </DialogHead>
           <div className="grid gap-1.5">
             <Label>Count</Label>
             <ToggleGroup
@@ -137,8 +123,7 @@ export function NewStocktakeDialog({
           <div className="flex flex-wrap gap-3">
             <LocationFilter value={location} onChange={setLocation} />
             {scope !== "material" && (
-              <div className="grid gap-1.5">
-                <Label htmlFor="stocktake-customer">Customer</Label>
+              <Labelled tight id="stocktake-customer" label="Customer">
                 <Input
                   id="stocktake-customer"
                   className="w-40"
@@ -148,11 +133,10 @@ export function NewStocktakeDialog({
                     setCustomer(event.target.value.trim().toUpperCase() || undefined)
                   }
                 />
-              </div>
+              </Labelled>
             )}
           </div>
-          <div className="grid gap-1.5">
-            <Label htmlFor="stocktake-sheet-lines">Lines per count sheet</Label>
+          <Labelled tight id="stocktake-sheet-lines" label="Lines per count sheet">
             <Input
               id="stocktake-sheet-lines"
               className="w-40"
@@ -165,16 +149,15 @@ export function NewStocktakeDialog({
               Splits the count list into numbered sheets to hand out, each location starting a new
               one.
             </p>
-          </div>
-          <div className="grid gap-1.5">
-            <Label htmlFor="stocktake-description">Description</Label>
+          </Labelled>
+          <Labelled tight id="stocktake-description" label="Description">
             <Input
               id="stocktake-description"
               value={description}
               placeholder={`${scopeLabels[scope]} stocktake`}
               onChange={(event) => setDescription(event.target.value)}
             />
-          </div>
+          </Labelled>
           {overlap && (
             <OpenStocktakes
               overlap={overlap}
@@ -184,15 +167,16 @@ export function NewStocktakeDialog({
             />
           )}
           <Refusal message={error} />
-          <DialogFooter>
-            <Button type="button" variant="outline" onClick={() => onOpenChange(false)}>
-              Cancel
-            </Button>
-            <Button type="submit" disabled={saving}>
-              <ClipboardCheckIcon />
-              Freeze count list
-            </Button>
-          </DialogFooter>
+          <DialogButtons
+            onCancel={() => onOpenChange(false)}
+            save={
+              <>
+                <ClipboardCheckIcon />
+                Freeze count list
+              </>
+            }
+            disabled={saving}
+          />
         </form>
       </DialogContent>
     </Dialog>
@@ -242,7 +226,6 @@ function OpenStocktakes({
       </p>
       {rest > 0 && (
         <Button
-          type="button"
           variant="outline"
           className="text-foreground justify-self-start"
           disabled={saving}

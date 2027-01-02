@@ -1,13 +1,9 @@
 import {
-  type CurrentUser,
-  InvalidState,
   type ListPalletCollectionsInput,
-  NotFound,
   PalletBalance,
   PalletCollection,
   PalletCreditDue,
   PalletSettlement,
-  ValidationFailed,
 } from "@rl-one/domain";
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
@@ -17,32 +13,24 @@ import * as SqlClient from "effect/sql/SqlClient";
 import type * as Statement from "effect/sql/Statement";
 import { actorId } from "../shared/Actor.ts";
 import type { PageBounds } from "../shared/Paging.ts";
+import { invalid, invalidState, notFound } from "../shared/refusals.ts";
+import { rowsAs, rowsOf } from "../shared/rows.ts";
 
-const decodeCollections = Schema.decodeUnknownEffect(
-  Schema.Array(
-    PalletCollection.mapFields(({ creditDue: _, ...fields }) => ({
-      ...fields,
-      settled: Schema.NullOr(Schema.toCodecJson(PalletSettlement)),
-    })),
-  ),
+const readCollections = rowsAs(
+  PalletCollection.mapFields(({ creditDue: _, ...fields }) => ({
+    ...fields,
+    settled: Schema.NullOr(Schema.toCodecJson(PalletSettlement)),
+  })),
 );
-const decodeBalances = Schema.decodeUnknownEffect(Schema.Array(PalletBalance));
-const decodeDue = Schema.decodeUnknownEffect(
-  Schema.Array(Schema.Struct({ despatchNo: Schema.Int, ...PalletCreditDue.fields })),
-);
-const decodeStatuses = Schema.decodeUnknownEffect(
-  Schema.Array(Schema.Struct({ status: Schema.String })),
-);
-const decodeNotes = Schema.decodeUnknownEffect(
-  Schema.Array(
-    Schema.Struct({
-      id: Schema.Int,
-      type: Schema.String,
-      status: Schema.String,
-      customerCode: Schema.String,
-    }),
-  ),
-);
+const readBalances = rowsAs(PalletBalance);
+const readDue = rowsOf({ despatchNo: Schema.Int, ...PalletCreditDue.fields });
+const readStatuses = rowsOf({ status: Schema.String });
+const readNotes = rowsOf({
+  id: Schema.Int,
+  type: Schema.String,
+  status: Schema.String,
+  customerCode: Schema.String,
+});
 
 /**
  * Empty pallets counted on the delivery that stands of each BOL, as a FROM item `col`:
@@ -91,23 +79,10 @@ const PALLETS_CREDITED = `
     WHERE l.invoice_id = pc.credit_note_id AND NOT l.price_credit AND ${PALLET_CHARGE})`;
 
 /** Customers' pallets billed, collected and credited (docs/empty-pallets.md). */
-export class PalletBalances extends Context.Service<
-  PalletBalances,
+export class PalletBalances extends Context.Service<PalletBalances>()(
+  "rl-one/finance/PalletBalances",
   {
-    readonly collections: (
-      input: ListPalletCollectionsInput & PageBounds,
-    ) => Effect.Effect<ReadonlyArray<PalletCollection>>;
-    readonly balances: (customerCode?: string) => Effect.Effect<ReadonlyArray<PalletBalance>>;
-    readonly settle: (input: {
-      readonly despatchNo: number;
-      readonly creditNoteNo: number | null;
-      readonly reason: string | null;
-    }) => Effect.Effect<PalletCollection, NotFound | InvalidState | ValidationFailed, CurrentUser>;
-  }
->()("rl-one/finance/PalletBalances") {
-  static readonly layer = Layer.effect(
-    PalletBalances,
-    Effect.gen(function* () {
+    make: Effect.gen(function* () {
       const sql = yield* SqlClient.SqlClient;
 
       /**
@@ -158,7 +133,7 @@ export class PalletBalances extends Context.Service<
             SELECT least(p.upto, w.upto) - greatest(p.upto - p.qty, w.upto - w.qty) AS qty) d
           WHERE d.qty > 0
           ORDER BY w.despatch_no, p.upto
-        `.pipe(Effect.flatMap(decodeDue), Effect.orDie);
+        `.pipe(readDue);
 
       const select = Effect.fnUntraced(function* (
         where: ReadonlyArray<Statement.Fragment>,
@@ -186,7 +161,7 @@ export class PalletBalances extends Context.Service<
           WHERE ${sql.and(where)}
           ORDER BY col.captured_at DESC, col.despatch_no DESC
           LIMIT ${limit} OFFSET ${offset}
-        `.pipe(Effect.flatMap(decodeCollections), Effect.orDie);
+        `.pipe(readCollections);
         const customers = [
           ...new Set(rows.filter((r) => r.settled === null).map((r) => r.customerCode)),
         ];
@@ -243,7 +218,7 @@ export class PalletBalances extends Context.Service<
           ${customerCode === undefined ? sql`` : sql`WHERE c.code = ${customerCode}`}
           GROUP BY c.code, c.name
           ORDER BY coalesce(sum(m.billed), 0) - coalesce(sum(m.collected), 0) DESC, c.code
-        `.pipe(Effect.flatMap(decodeBalances), Effect.orDie),
+        `.pipe(readBalances),
       );
 
       const settle = Effect.fn("PalletBalances.settle")(
@@ -254,28 +229,28 @@ export class PalletBalances extends Context.Service<
         }) {
           const { despatchNo, creditNoteNo } = input;
           const key = String(despatchNo);
-          const fail = (message: string) => Effect.fail(new ValidationFailed({ message }));
+          const fail = (message: string) => Effect.fail(invalid(message));
           const why = input.reason?.trim() ?? "";
           const locked = yield* sql`
             SELECT status FROM despatch_notes WHERE despatch_no = ${despatchNo} FOR UPDATE
-          `.pipe(Effect.flatMap(decodeStatuses), Effect.orDie);
-          if (locked.length === 0) return yield* new NotFound({ entity: "Despatch", key });
+          `.pipe(readStatuses);
+          if (locked.length === 0) return yield* notFound("Despatch", key);
           const find = select([sql`col.despatch_no = ${despatchNo}`]);
           const [collection] = yield* find;
           if (!collection) {
-            return yield* new InvalidState({
-              entity: "Despatch",
+            return yield* invalidState(
+              "Despatch",
               key,
-              message: `No empty pallets were collected on BOL ${despatchNo}`,
-            });
+              `No empty pallets were collected on BOL ${despatchNo}`,
+            );
           }
           if (creditNoteNo === null && input.reason === null) {
             if (locked[0]!.status === "cancelled") {
-              return yield* new InvalidState({
-                entity: "Despatch",
+              return yield* invalidState(
+                "Despatch",
                 key,
-                message: `BOL ${despatchNo} is cancelled, so its pallets can't wait for a credit again`,
-              });
+                `BOL ${despatchNo} is cancelled, so its pallets can't wait for a credit again`,
+              );
             }
             yield* sql`DELETE FROM pallet_credits WHERE despatch_no = ${despatchNo}`.pipe(
               Effect.orDie,
@@ -293,8 +268,8 @@ export class PalletBalances extends Context.Service<
             const [note] = yield* sql`
               SELECT id, type, status, customer_code AS "customerCode"
               FROM invoices WHERE invoice_no = ${creditNoteNo}
-            `.pipe(Effect.flatMap(decodeNotes), Effect.orDie);
-            if (!note) return yield* new NotFound({ entity: "Invoice", key: String(creditNoteNo) });
+            `.pipe(readNotes);
+            if (!note) return yield* notFound("Invoice", creditNoteNo);
             if (note.type !== "credit_note") {
               return yield* fail(`${creditNoteNo} is an invoice, not a credit note`);
             }
@@ -319,7 +294,9 @@ export class PalletBalances extends Context.Service<
         Effect.catchTag("SqlError", Effect.die),
       );
 
-      return PalletBalances.of({ collections, balances, settle });
+      return { collections, balances, settle };
     }),
-  );
+  },
+) {
+  static readonly layer = Layer.effect(PalletBalances, PalletBalances.make);
 }

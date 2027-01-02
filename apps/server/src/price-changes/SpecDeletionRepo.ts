@@ -1,4 +1,4 @@
-import { type CurrentUser, SpecDeletion, SpecDeletionCheck, SpecStatus } from "@rl-one/domain";
+import { SpecDeletion, SpecDeletionCheck, SpecStatus } from "@rl-one/domain";
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
@@ -55,20 +55,10 @@ const refusalOf = (row: CheckRow): string | null => {
  * is refused while anything still uses it; a deleted one is kept in the deletion log with
  * every version's rows, who deleted it, when and why.
  */
-export class SpecDeletionRepo extends Context.Service<
-  SpecDeletionRepo,
+export class SpecDeletionRepo extends Context.Service<SpecDeletionRepo>()(
+  "rl-one/price-changes/SpecDeletionRepo",
   {
-    readonly check: (specNos: ReadonlyArray<string>) => Effect.Effect<Array<SpecDeletionCheck>>;
-    readonly remove: (input: {
-      readonly specNos: ReadonlyArray<string>;
-      readonly reason: string;
-    }) => Effect.Effect<Array<string>, never, CurrentUser>;
-    readonly list: () => Effect.Effect<ReadonlyArray<SpecDeletion>>;
-  }
->()("rl-one/price-changes/SpecDeletionRepo") {
-  static readonly layer = Layer.effect(
-    SpecDeletionRepo,
-    Effect.gen(function* () {
+    make: Effect.gen(function* () {
       const sql = yield* SqlClient.SqlClient;
       const decodeChecks = decodeRows(CheckRow);
       const decodeDeletions = decodeRows(DeletionRow);
@@ -222,7 +212,9 @@ export class SpecDeletionRepo extends Context.Service<
         return rows.map((r) => new SpecDeletion(r));
       });
 
-      return SpecDeletionRepo.of({ check, remove, list });
+      return { check, remove, list };
     }),
-  );
+  },
+) {
+  static readonly layer = Layer.effect(SpecDeletionRepo, SpecDeletionRepo.make);
 }

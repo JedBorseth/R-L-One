@@ -3,18 +3,12 @@ import type { QuotingRatesImpactInput, ScheduledQuotingRates } from "@rl-one/dom
 import * as Exit from "effect/Exit";
 import { useId, useState } from "react";
 import { toast } from "sonner";
+import { DialogButtons, DialogHead } from "@/components/dialog-parts";
+import { Labelled } from "@/components/field-box";
 import { MarginImpact } from "@/components/quotes/price-books/margin-impact";
 import { Button } from "@/components/ui/button";
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-} from "@/components/ui/dialog";
+import { Dialog, DialogContent } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
 import { describeExit } from "@/lib/errors";
 import { addDays, formatDate, todayIso } from "@/lib/format";
 import {
@@ -70,7 +64,6 @@ export function WaitingRates({
             </span>
             {opened !== w.id && (
               <Button
-                type="button"
                 size="sm"
                 variant="outline"
                 disabled={openDisabled}
@@ -83,7 +76,6 @@ export function WaitingRates({
             )}
             {!readOnly && (
               <Button
-                type="button"
                 size="sm"
                 variant="ghost"
                 disabled={removing !== null}
@@ -128,15 +120,11 @@ export function RatesDateDialog({
             if (date >= tomorrow) onSave(date);
           }}
         >
-          <DialogHeader>
-            <DialogTitle>Save the {title} rates for a date</DialogTitle>
-            <DialogDescription>
-              Quotes use today's rates until then and what you changed from that day. Nobody has to
-              do anything on the day.
-            </DialogDescription>
-          </DialogHeader>
-          <div className="grid gap-1.5">
-            <Label htmlFor={id}>Start on</Label>
+          <DialogHead title={<>Save the {title} rates for a date</>}>
+            Quotes use today's rates until then and what you changed from that day. Nobody has to do
+            anything on the day.
+          </DialogHead>
+          <Labelled tight id={id} label="Start on">
             <Input
               id={id}
               type="date"
@@ -145,15 +133,13 @@ export function RatesDateDialog({
               value={date}
               onChange={(e) => setDate(e.target.value)}
             />
-          </div>
-          <DialogFooter>
-            <Button type="button" variant="ghost" onClick={onClose}>
-              Cancel
-            </Button>
-            <Button type="submit" disabled={saving || date < tomorrow}>
-              {saving ? "Saving…" : "Save for this date"}
-            </Button>
-          </DialogFooter>
+          </Labelled>
+          <DialogButtons
+            quiet
+            onCancel={onClose}
+            save={saving ? "Saving…" : "Save for this date"}
+            disabled={saving || date < tomorrow}
+          />
         </form>
       </DialogContent>
     </Dialog>
@@ -175,13 +161,10 @@ export function RatesImpactDialog({
   return (
     <Dialog open onOpenChange={(open) => !open && onClose()}>
       <DialogContent className="max-h-[90dvh] overflow-y-auto sm:max-w-5xl">
-        <DialogHeader>
-          <DialogTitle>What the {title} rates affect</DialogTitle>
-          <DialogDescription>
-            Every item and open quote of these quote types is costed at both rates. Nothing is
-            changed.
-          </DialogDescription>
-        </DialogHeader>
+        <DialogHead title={<>What the {title} rates affect</>}>
+          Every item and open quote of these quote types is costed at both rates. Nothing is
+          changed.
+        </DialogHead>
         <MarginImpact
           of="rate"
           description={description}

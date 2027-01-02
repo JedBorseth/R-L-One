@@ -18,6 +18,8 @@ import { InfoIcon, TriangleAlertIcon } from "lucide-react";
 import { type ReactNode, useId, useState } from "react";
 import { toast } from "sonner";
 import { Code } from "@/components/app/page";
+import { DialogButtons, DialogHead } from "@/components/dialog-parts";
+import { Labelled } from "@/components/field-box";
 import { MadeStockChoice } from "@/components/orders/cancel-line-dialog";
 import { savedPriceText } from "@/components/orders/entry/line-draft";
 import { MinimumWarning } from "@/components/orders/minimum-warning";
@@ -27,16 +29,8 @@ import { ClosedDayHint, PastDueWarning } from "@/components/orders/po-warnings";
 import { PriceCutReason } from "@/components/orders/price-cut-reason";
 import { useCancelPurchases, usePurchaseLineChanges } from "@/components/orders/purchase-lines";
 import { PriceInput } from "@/components/price-input";
-import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-} from "@/components/ui/dialog";
+import { Dialog, DialogContent } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group";
@@ -140,13 +134,10 @@ export function AmendLineDialog({
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent className="sm:max-w-lg">
-        <DialogHeader>
-          <DialogTitle>Amend line {line.lineNo}</DialogTitle>
-          <DialogDescription>
-            <Code>{line.partNo}</Code> {line.description}
-            {line.despatchedQty > 0 && <> · {formatInteger(line.despatchedQty)} despatched</>}
-          </DialogDescription>
-        </DialogHeader>
+        <DialogHead title={<>Amend line {line.lineNo}</>}>
+          <Code>{line.partNo}</Code> {line.description}
+          {line.despatchedQty > 0 && <> · {formatInteger(line.despatchedQty)} despatched</>}
+        </DialogHead>
         {open && (
           <AmendForm line={line} priceAwaited={priceAwaited} onDone={() => onOpenChange(false)} />
         )}
@@ -383,8 +374,7 @@ function AmendForm({
       }}
     >
       <div className="grid grid-cols-2 gap-4">
-        <div className="grid gap-2">
-          <Label htmlFor={`${id}-qty`}>Quantity</Label>
+        <Labelled id={`${id}-qty`} label="Quantity">
           <Input
             reads="quantity"
             id={`${id}-qty`}
@@ -402,9 +392,8 @@ function AmendForm({
               Not below the {formatInteger(line.despatchedQty)} despatched.
             </p>
           )}
-        </div>
-        <div className="grid gap-2">
-          <Label htmlFor={`${id}-due`}>Due date</Label>
+        </Labelled>
+        <Labelled id={`${id}-due`} label="Due date">
           <Input
             id={`${id}-due`}
             type="date"
@@ -414,7 +403,7 @@ function AmendForm({
           />
           {dueChanged && <PastDueWarning dueOn={dueOn} />}
           {dueChanged && <ClosedDayHint dueOn={dueOn} />}
-        </div>
+        </Labelled>
       </div>
 
       {later && (
@@ -549,8 +538,7 @@ function AmendForm({
       )}
 
       {!priceCut && (
-        <div className="grid gap-2">
-          <Label htmlFor={`${id}-note`}>Reason</Label>
+        <Labelled id={`${id}-note`} label="Reason">
           <Input
             id={`${id}-note`}
             value={note}
@@ -558,18 +546,16 @@ function AmendForm({
             placeholder="Optional: kept on the line's history"
             maxLength={200}
           />
-        </div>
+        </Labelled>
       )}
 
       <WhyNotSaved missing={missing} />
-      <DialogFooter>
-        <Button type="button" variant="outline" onClick={onDone} disabled={pending}>
-          Cancel
-        </Button>
-        <Button type="submit" disabled={!canSave}>
-          {pending ? "Saving…" : "Save amendment"}
-        </Button>
-      </DialogFooter>
+      <DialogButtons
+        onCancel={onDone}
+        locked={pending}
+        save={pending ? "Saving…" : "Save amendment"}
+        disabled={!canSave}
+      />
     </form>
   );
 }

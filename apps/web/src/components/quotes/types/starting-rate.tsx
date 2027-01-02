@@ -64,7 +64,7 @@ export function StartingRates({
               : `${count} figures are still the ones RL One came with, not your own.`}{" "}
             Each is marked “starting figure”.
           </span>
-          <Button type="button" variant="outline" size="xs" onClick={next}>
+          <Button variant="outline" size="xs" onClick={next}>
             <ChevronDownIcon />
             Show the next one
           </Button>

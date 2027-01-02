@@ -2,30 +2,18 @@ import { useAtomSet, useAtomValue } from "@effect/atom-react";
 import { NOT_DELIVERED_REASONS, type Trip, tripLabel } from "@rl-one/domain";
 import * as Exit from "effect/Exit";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
-import { Loader2Icon, TruckIcon } from "lucide-react";
+import { TruckIcon } from "lucide-react";
 import { useId, useState } from "react";
 import { toast } from "sonner";
+import { Choice } from "@/components/choice";
+import { DialogButtons, DialogHead } from "@/components/dialog-parts";
+import { Labelled } from "@/components/field-box";
 import { Refusal } from "@/components/refusal";
 import { freeSpaces } from "@/components/trips/trip-rows";
 import { warnOfTrip } from "@/components/trips/warn-of-trip";
 import { Button } from "@/components/ui/button";
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-} from "@/components/ui/dialog";
+import { Dialog, DialogContent } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@/components/ui/select";
 import { describeExit } from "@/lib/errors";
 import { plantClock, todayIso } from "@/lib/format";
 import { driversAtom, trucksAtom } from "@/rpc/transport";
@@ -114,71 +102,60 @@ function MoveRestForm({
 
   return (
     <DialogContent className="sm:max-w-md">
-      <DialogHeader>
-        <DialogTitle>Move the rest of {tripLabel(trip.tripNo)}</DialogTitle>
-        <DialogDescription>
-          {goods} not recorded yet {left === 1 ? "goes" : "go"} on another trip. On this one{" "}
-          {left === 1 ? "it shows" : "they show"} as not delivered, with the reason.
-        </DialogDescription>
-      </DialogHeader>
-      <div className="grid gap-2">
-        <Label htmlFor={`${id}-to`}>Goes on</Label>
-        <Select
+      <DialogHead title={<>Move the rest of {tripLabel(trip.tripNo)}</>}>
+        {goods} not recorded yet {left === 1 ? "goes" : "go"} on another trip. On this one{" "}
+        {left === 1 ? "it shows" : "they show"} as not delivered, with the reason.
+      </DialogHead>
+      <Labelled id={`${id}-to`} label="Goes on">
+        <Choice
           value={to}
-          onValueChange={(next) => {
+          onChange={(next) => {
             setTo(next);
             const usual = trucks.find((t) => `truck:${t.code}` === next)?.usualDriverCode;
             setDriver(usual ?? NO_DRIVER);
           }}
-        >
-          <SelectTrigger id={`${id}-to`} className="w-full">
-            <SelectValue placeholder="Choose a truck" />
-          </SelectTrigger>
-          <SelectContent>
-            {planned.map((t) => (
-              <SelectItem key={t.tripNo} value={String(t.tripNo)}>
-                {tripLabel(t.tripNo)} · {t.truckName} · {freeSpaces(t)}
-              </SelectItem>
-            ))}
-            {trucks.map((t) => (
-              <SelectItem key={t.code} value={`truck:${t.code}`}>
-                New trip on {t.name}
-              </SelectItem>
-            ))}
-          </SelectContent>
-        </Select>
-      </div>
+          options={[
+            ...planned.map(
+              (t) =>
+                [
+                  String(t.tripNo),
+                  <>
+                    {tripLabel(t.tripNo)} · {t.truckName} · {freeSpaces(t)}
+                  </>,
+                ] as const,
+            ),
+            ...trucks.map((t) => [`truck:${t.code}`, <>New trip on {t.name}</>] as const),
+          ]}
+          placeholder="Choose a truck"
+          id={`${id}-to`}
+          className="w-full"
+        />
+      </Labelled>
       {truck !== null && (
         <div className="grid gap-4 sm:grid-cols-2">
-          <div className="grid gap-2">
-            <Label htmlFor={`${id}-driver`}>Driver</Label>
-            <Select value={driver} onValueChange={setDriver}>
-              <SelectTrigger id={`${id}-driver`} className="w-full">
-                <SelectValue />
-              </SelectTrigger>
-              <SelectContent>
-                <SelectItem value={NO_DRIVER}>No driver yet</SelectItem>
-                {drivers.map((d) => (
-                  <SelectItem key={d.code} value={d.code}>
-                    {d.name}
-                  </SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
-          </div>
-          <div className="grid gap-2">
-            <Label htmlFor={`${id}-leaves`}>Leaves at</Label>
+          <Labelled id={`${id}-driver`} label="Driver">
+            <Choice
+              value={driver}
+              onChange={setDriver}
+              options={[
+                [NO_DRIVER, "No driver yet"],
+                ...drivers.map((d) => [d.code, d.name] as const),
+              ]}
+              id={`${id}-driver`}
+              className="w-full"
+            />
+          </Labelled>
+          <Labelled id={`${id}-leaves`} label="Leaves at">
             <Input
               id={`${id}-leaves`}
               type="time"
               value={departAt}
               onChange={(e) => setDepartAt(e.currentTarget.value)}
             />
-          </div>
+          </Labelled>
         </div>
       )}
-      <div className="grid gap-2">
-        <Label htmlFor={`${id}-reason`}>Why it can't finish</Label>
+      <Labelled id={`${id}-reason`} label="Why it can't finish">
         <Input
           id={`${id}-reason`}
           list={`${id}-reasons`}
@@ -191,17 +168,15 @@ function MoveRestForm({
             <option key={r} value={r} />
           ))}
         </datalist>
-      </div>
+      </Labelled>
       <Refusal message={error} plain />
-      <DialogFooter>
-        <Button variant="outline" disabled={busy} onClick={onDone}>
-          Cancel
-        </Button>
-        <Button disabled={busy} onClick={() => void save()}>
-          {busy && <Loader2Icon className="animate-spin" />}
-          Move them
-        </Button>
-      </DialogFooter>
+      <DialogButtons
+        onCancel={onDone}
+        locked={busy}
+        save="Move them"
+        busy={busy}
+        onSave={() => void save()}
+      />
     </DialogContent>
   );
 }

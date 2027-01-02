@@ -6,24 +6,20 @@ import {
   type BookToStockInput,
   businessDate,
   type CorrectBookingInput,
-  type CurrentUser,
   describePartNo,
   InsufficientStock,
-  InvalidState,
+  type InvalidState,
   type IssueMaterialInput,
-  type JobReceipt,
   type ListBookingsInput,
-  type MaterialIssue,
-  NotFound,
+  type NotFound,
   normalisePoRef,
-  type ProductionBooking,
   ProductionToStock,
   poRefText,
   type ReverseMaterialIssueInput,
   StockPartKind,
   stockBookingWarnings,
   type UnknownReference,
-  ValidationFailed,
+  type ValidationFailed,
 } from "@rl-one/domain";
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
@@ -36,6 +32,8 @@ import { actorId } from "../shared/Actor.ts";
 import { atCustomerLocation } from "../shared/customerLocations.ts";
 import { useEmptyPallets } from "../shared/EmptyPalletUse.ts";
 import { References } from "../shared/References.ts";
+import { invalid, invalidState, notFound } from "../shared/refusals.ts";
+import { rowsAs } from "../shared/rows.ts";
 import { StockLedger } from "../shared/StockLedger.ts";
 import { requireWhole } from "../shared/wholePieces.ts";
 import { markRollUsed, rollsToUse } from "../stock/jobRolls.ts";
@@ -123,7 +121,7 @@ const BookingTarget = Schema.Struct({
   wholeItemPoNo: Schema.NullOr(Schema.Int),
   handWork: Schema.Boolean,
 });
-const decodeTargets = Schema.decodeUnknownEffect(Schema.Array(BookingTarget));
+const readTargets = rowsAs(BookingTarget);
 
 const JobRow = Schema.Struct({ woNo: Schema.Int, status: Schema.String });
 const decodeJobs = Schema.decodeUnknownEffect(Schema.Array(JobRow));
@@ -197,87 +195,10 @@ export const FUTURE_SLACK_MS = 5 * 60_000;
  * Issues and receipts are their own records, not operations on the route
  * (docs/departures.md, "Routing holds machine steps only").
  */
-export class BookingService extends Context.Service<
-  BookingService,
+export class BookingService extends Context.Service<BookingService>()(
+  "rl-one/production/BookingService",
   {
-    readonly book: (
-      input: BookProductionInput,
-      /** The clock it is an earlier day's part of. */
-      options?: { readonly timerId?: number },
-    ) => Effect.Effect<
-      ProductionBooking,
-      NotFound | InvalidState | ValidationFailed | UnknownReference,
-      CurrentUser
-    >;
-    /**
-     * Batch bookings (PCKt033): each line booked on its own, as `book` books one, so a refused
-     * line says why and the others still book.
-     */
-    readonly bookBatch: (
-      input: BookProductionBatchInput,
-    ) => Effect.Effect<ReadonlyArray<BatchBookingResult>, never, CurrentUser>;
-    /**
-     * Locks the operation and its job, and fails when production could not be booked on it:
-     * the job or operation is closed, or its board has not been issued. For the shop-floor
-     * timers, which must not start on work they could not book. Call inside a transaction.
-     */
-    readonly requireBookable: (operationId: number) => Effect.Effect<void, NotFound | InvalidState>;
-    readonly correct: (
-      input: CorrectBookingInput,
-    ) => Effect.Effect<ProductionBooking, NotFound | InvalidState | ValidationFailed, CurrentUser>;
-    readonly list: (input: ListBookingsInput) => Effect.Effect<ReadonlyArray<ProductionBooking>>;
-    readonly issue: (
-      input: IssueMaterialInput,
-      options?: IssueOptions,
-    ) => Effect.Effect<
-      ReadonlyArray<MaterialIssue>,
-      NotFound | InvalidState | InsufficientStock | ValidationFailed,
-      CurrentUser
-    >;
-    readonly reverseIssue: (
-      input: ReverseMaterialIssueInput,
-    ) => Effect.Effect<MaterialIssue, NotFound | InvalidState | ValidationFailed, CurrentUser>;
-    readonly bookToStock: (
-      input: BookToStockInput,
-    ) => Effect.Effect<
-      JobReceipt,
-      NotFound | InvalidState | ValidationFailed | UnknownReference,
-      CurrentUser
-    >;
-    /**
-     * `book` and then `bookToStock`, in one transaction: a refused stock booking takes the
-     * production booking back with it.
-     */
-    readonly bookAndStock: (
-      input: BookProductionToStockInput,
-    ) => Effect.Effect<
-      ProductionToStock,
-      NotFound | InvalidState | ValidationFailed | UnknownReference,
-      CurrentUser
-    >;
-    /**
-     * Books a change of good and scrap on an operation without a run behind it: what reconciling
-     * a job finds (`JobCloseOut`). No operator, no hours; it never completes or reopens the
-     * job. Refused when it would take the operation's totals below zero. Call inside a
-     * transaction.
-     */
-    readonly adjustOperation: (input: {
-      readonly operationId: number;
-      readonly goodQty: number;
-      readonly scrapQty: number;
-      readonly notes: string;
-      /** Who ran it: needed when nothing is booked on the step yet. */
-      readonly operatorCode?: string | undefined;
-    }) => Effect.Effect<
-      ProductionBooking,
-      NotFound | InvalidState | ValidationFailed | UnknownReference,
-      CurrentUser
-    >;
-  }
->()("rl-one/production/BookingService") {
-  static readonly layer = Layer.effect(
-    BookingService,
-    Effect.gen(function* () {
+    make: Effect.gen(function* () {
       const sql = yield* SqlClient.SqlClient;
       const references = yield* References;
       const ledger = yield* StockLedger;
@@ -326,16 +247,14 @@ export class BookingService extends Context.Service<
           FROM job_operations o JOIN works_orders w ON w.wo_no = o.wo_no
           WHERE o.id = ${operationId}
           FOR UPDATE OF w, o
-        `.pipe(Effect.flatMap(decodeTargets), Effect.orDie);
+        `.pipe(readTargets);
         const [row] = rows;
-        if (!row) return yield* new NotFound({ entity: "JobOperation", key: String(operationId) });
+        if (!row) return yield* notFound("JobOperation", operationId);
         return row;
       });
 
-      const jobState = (woNo: number, message: string) =>
-        new InvalidState({ entity: "WorksOrder", key: String(woNo), message });
-      const opState = (id: number, message: string) =>
-        new InvalidState({ entity: "JobOperation", key: String(id), message });
+      const jobState = (woNo: number, message: string) => invalidState("WorksOrder", woNo, message);
+      const opState = (id: number, message: string) => invalidState("JobOperation", id, message);
 
       const markStarted = (woNo: number) => startJob(sql, woNo);
 
@@ -411,6 +330,11 @@ export class BookingService extends Context.Service<
         }
       });
 
+      /**
+       * Locks the operation and its job, and fails when production could not be booked on it:
+       * the job or operation is closed, or its board has not been issued. For the shop-floor
+       * timers, which must not start on work they could not book. Call inside a transaction.
+       */
       const requireBookable = Effect.fn("BookingService.requireBookable")(function* (
         operationId: number,
       ) {
@@ -446,9 +370,7 @@ export class BookingService extends Context.Service<
             input.bookedAt !== undefined &&
             businessDate(input.bookedAt) > businessDate(new Date())
           ) {
-            return yield* new ValidationFailed({
-              message: "the day it was made cannot be in the future",
-            });
+            return yield* invalid("the day it was made cannot be in the future");
           }
 
           const scrapQty = input.scrapQty ?? 0;
@@ -457,37 +379,31 @@ export class BookingService extends Context.Service<
           const downHours = input.downHours ?? 0;
           if (input.crewSize !== undefined) {
             if (!op.handWork) {
-              return yield* new ValidationFailed({
-                message: "only hand work is booked by crew; book this machine's hours",
-              });
+              return yield* invalid("only hand work is booked by crew; book this machine's hours");
             }
             // The crew is not timed (P10): its hours come from the standard rate.
             if (setupHours + runHours + downHours > 0) {
-              return yield* new ValidationFailed({ message: "a crew booking takes no hours" });
+              return yield* invalid("a crew booking takes no hours");
             }
           }
           if (input.goodQty + scrapQty + setupHours + runHours + downHours <= 0) {
-            return yield* new ValidationFailed({ message: "a booking needs a quantity or hours" });
+            return yield* invalid("a booking needs a quantity or hours");
           }
           if (input.downtimeReasonCode !== undefined && downHours <= 0) {
-            return yield* new ValidationFailed({
-              message: "a downtime reason needs down hours",
-            });
+            return yield* invalid("a downtime reason needs down hours");
           }
           if (input.wasteReasonCode !== undefined && scrapQty <= 0) {
-            return yield* new ValidationFailed({
-              message: "a waste reason needs a scrap quantity",
-            });
+            return yield* invalid("a waste reason needs a scrap quantity");
           }
           // The rolls planned for the job (card 99) come off as the run is booked, at the feet
           // booked or else the feet planned: no separate entry on Roll stock.
           for (const roll of yield* rollsToUse(sql, op.woNo, input.rollUsed ?? [])) {
             if (roll.rollLbs <= EPSILON) {
-              return yield* new InvalidState({
-                entity: "Pallet",
-                key: String(roll.palletId),
-                message: `${roll.label} has nothing left; change the job's roll`,
-              });
+              return yield* invalidState(
+                "Pallet",
+                roll.palletId,
+                `${roll.label} has nothing left; change the job's roll`,
+              );
             }
             yield* issue({
               woNo: op.woNo,
@@ -497,11 +413,7 @@ export class BookingService extends Context.Service<
               ...(input.bookedAt !== undefined ? { issuedAt: input.bookedAt } : {}),
             }).pipe(
               Effect.catchTag("InsufficientStock", (e) =>
-                Effect.fail(
-                  new ValidationFailed({
-                    message: `${roll.label} holds less than ${e.requested} lb`,
-                  }),
-                ),
+                Effect.fail(invalid(`${roll.label} holds less than ${e.requested} lb`)),
               ),
             );
           }
@@ -576,6 +488,10 @@ export class BookingService extends Context.Service<
         return yield* readBooking(id);
       });
 
+      /**
+       * Batch bookings (PCKt033): each line booked on its own, as `book` books one, so a refused
+       * line says why and the others still book.
+       */
       const bookBatch = Effect.fn("BookingService.bookBatch")(function* (
         input: BookProductionBatchInput,
       ) {
@@ -615,10 +531,7 @@ export class BookingService extends Context.Service<
           `.pipe(Effect.flatMap(decodeCorrected));
           const [booking] = found;
           if (!booking) {
-            return yield* new NotFound({
-              entity: "ProductionBooking",
-              key: String(input.bookingId),
-            });
+            return yield* notFound("ProductionBooking", input.bookingId);
           }
           const op = yield* lockTarget(booking.id);
           // Read once the step is locked: a retry waits for the first try, then finds it.
@@ -645,11 +558,11 @@ export class BookingService extends Context.Service<
               (figure) => Math.abs(was[figure] - now![figure]) > EPSILON,
             );
             if (moved) {
-              return yield* new InvalidState({
-                entity: "ProductionBooking",
-                key: String(input.bookingId),
-                message: `Somebody else corrected this booking meanwhile: it now stands at ${now!.goodQty} good and ${now!.scrapQty} scrap. Close this and open it again`,
-              });
+              return yield* invalidState(
+                "ProductionBooking",
+                input.bookingId,
+                `Somebody else corrected this booking meanwhile: it now stands at ${now!.goodQty} good and ${now!.scrapQty} scrap. Close this and open it again`,
+              );
             }
           }
           const delta = {
@@ -663,10 +576,10 @@ export class BookingService extends Context.Service<
             booking.crewSize !== null &&
             (delta.setup !== 0 || delta.run !== 0 || delta.down !== 0)
           ) {
-            return yield* new ValidationFailed({ message: "a crew booking takes no hours" });
+            return yield* invalid("a crew booking takes no hours");
           }
           if (Object.values(delta).every((d) => d === 0)) {
-            return yield* new ValidationFailed({ message: "a correction needs a change" });
+            return yield* invalid("a correction needs a change");
           }
           const totals = [
             ["booked quantity", op.bookedQty + delta.good],
@@ -677,9 +590,7 @@ export class BookingService extends Context.Service<
           ] as const;
           for (const [name, total] of totals) {
             if (total < -EPSILON) {
-              return yield* new ValidationFailed({
-                message: `the correction would take the operation's ${name} below zero`,
-              });
+              return yield* invalid(`the correction would take the operation's ${name} below zero`);
             }
           }
           // A correction may take a fraction off, never leave one.
@@ -688,9 +599,9 @@ export class BookingService extends Context.Service<
             [delta.scrap, totals[1][1]],
           ] as const) {
             if (change !== 0 && cents(total) % 100 !== 0) {
-              return yield* new ValidationFailed({
-                message: `Good and scrap are counted whole: this would leave the step at ${cents(total) / 100}`,
-              });
+              return yield* invalid(
+                `Good and scrap are counted whole: this would leave the step at ${cents(total) / 100}`,
+              );
             }
           }
           const inserted = yield* sql`
@@ -775,15 +686,13 @@ export class BookingService extends Context.Service<
             if (existing.length > 0) return existing.map((r) => r.id);
           }
           if ((input.partId === undefined) === (input.palletId === undefined)) {
-            return yield* new ValidationFailed({
-              message: "issue either a part from its stock or one pallet",
-            });
+            return yield* invalid("issue either a part from its stock or one pallet");
           }
           const jobs = yield* sql`
             SELECT wo_no AS "woNo", status FROM works_orders WHERE wo_no = ${input.woNo} FOR UPDATE
           `.pipe(Effect.flatMap(decodeJobs));
           const [job] = jobs;
-          if (!job) return yield* new NotFound({ entity: "WorksOrder", key: String(input.woNo) });
+          if (!job) return yield* notFound("WorksOrder", input.woNo);
           if (
             job.status === "cancelled" ||
             (job.status === "complete" && options.closingOut !== true)
@@ -794,14 +703,10 @@ export class BookingService extends Context.Service<
             input.issuedAt !== undefined &&
             input.issuedAt.getTime() > Date.now() + FUTURE_SLACK_MS
           ) {
-            return yield* new ValidationFailed({
-              message: "the issue date cannot be in the future",
-            });
+            return yield* invalid("the issue date cannot be in the future");
           }
           if ((input.damagedQty ?? 0) > input.quantity + EPSILON) {
-            return yield* new ValidationFailed({
-              message: "damaged sheets cannot be more than the quantity issued",
-            });
+            return yield* invalid("damaged sheets cannot be more than the quantity issued");
           }
 
           // The pallets to take from, and how much off each.
@@ -812,22 +717,22 @@ export class BookingService extends Context.Service<
           if (input.palletId !== undefined) {
             const pallet = yield* ledger.lockPallet(input.palletId);
             if (pallet.worksOrderNo !== null && pallet.worksOrderNo !== job.woNo) {
-              return yield* new InvalidState({
-                entity: "Pallet",
-                key: String(pallet.id),
-                message: `pallet is allocated to job ${pallet.worksOrderNo}`,
-              });
+              return yield* invalidState(
+                "Pallet",
+                pallet.id,
+                `pallet is allocated to job ${pallet.worksOrderNo}`,
+              );
             }
             const [aside] = yield* sql`
               SELECT not_as_ordered AS note FROM pallets
               WHERE id = ${pallet.id} AND not_as_ordered IS NOT NULL
             `.pipe(Effect.flatMap(decodeNotes));
             if (aside) {
-              return yield* new InvalidState({
-                entity: "Pallet",
-                key: String(pallet.id),
-                message: `these sheets are not what was ordered (${aside.note}): accept them on the job before issuing them`,
-              });
+              return yield* invalidState(
+                "Pallet",
+                pallet.id,
+                `these sheets are not what was ordered (${aside.note}): accept them on the job before issuing them`,
+              );
             }
             partId = pallet.partId;
             held = [pallet.quantity];
@@ -865,7 +770,7 @@ export class BookingService extends Context.Service<
               const [named] = yield* sql`
                 SELECT part_no AS "partNo" FROM parts WHERE id = ${partId}
               `.pipe(Effect.flatMap(decodePartNos));
-              if (!named) return yield* new NotFound({ entity: "Part", key: String(partId) });
+              if (!named) return yield* notFound("Part", partId);
               return yield* new InsufficientStock({
                 partNo:
                   input.fromPoRef === undefined
@@ -882,7 +787,7 @@ export class BookingService extends Context.Service<
             SELECT kind, material_id AS "materialId", part_no AS "partNo"
             FROM parts WHERE id = ${partId}
           `.pipe(Effect.flatMap(decodePalletParts));
-          if (!part) return yield* new NotFound({ entity: "Part", key: String(partId) });
+          if (!part) return yield* notFound("Part", partId);
           yield* requireWhole(
             part,
             input.quantity,
@@ -895,11 +800,11 @@ export class BookingService extends Context.Service<
             partId !== board.boardPartId &&
             (board.millMaterialId === null || part.materialId !== board.millMaterialId);
           if (substitute && input.substitute !== true) {
-            return yield* new InvalidState({
-              entity: input.palletId !== undefined ? "Pallet" : "Part",
-              key: String(input.palletId ?? partId),
-              message: `${describePartNo(part.partNo)} is not the job's board; issue it as a substitute`,
-            });
+            return yield* invalidState(
+              input.palletId !== undefined ? "Pallet" : "Part",
+              input.palletId ?? partId,
+              `${describePartNo(part.partNo)} is not the job's board; issue it as a substitute`,
+            );
           }
 
           // A pallet with no cost of its own is charged to the job at what the part costs, as the
@@ -987,7 +892,7 @@ export class BookingService extends Context.Service<
           `.pipe(Effect.flatMap(decodeIssueRows));
           const [original] = rows;
           if (!original) {
-            return yield* new NotFound({ entity: "MaterialIssue", key: String(input.issueId) });
+            return yield* notFound("MaterialIssue", input.issueId);
           }
           // Read once the issue is locked: a retry waits for the first try, then finds it.
           if (input.idempotencyKey !== undefined) {
@@ -997,7 +902,7 @@ export class BookingService extends Context.Service<
             if (existing) return existing.id;
           }
           if (original.reversalOf !== null) {
-            return yield* new ValidationFailed({ message: "a return cannot itself be reversed" });
+            return yield* invalid("a return cannot itself be reversed");
           }
           // What is left to return, read once the lock is held: read in the locking statement, a
           // return committed while it waited would be missed and the board put back twice.
@@ -1008,17 +913,15 @@ export class BookingService extends Context.Service<
           `.pipe(Effect.flatMap(decodeReturnable));
           const returnable = left?.returnable ?? 0;
           if (returnable <= EPSILON) {
-            return yield* new InvalidState({
-              entity: "MaterialIssue",
-              key: String(original.id),
-              message: "the issue has already been returned in full",
-            });
+            return yield* invalidState(
+              "MaterialIssue",
+              original.id,
+              "the issue has already been returned in full",
+            );
           }
           const quantity = input.quantity ?? returnable;
           if (quantity > returnable + EPSILON) {
-            return yield* new ValidationFailed({
-              message: `at most ${returnable} can be returned`,
-            });
+            return yield* invalid(`at most ${returnable} can be returned`);
           }
           yield* requireWhole(original, quantity, returnable);
           yield* ledger.addToPallet({
@@ -1089,7 +992,7 @@ export class BookingService extends Context.Service<
             FOR UPDATE OF w
           `.pipe(Effect.flatMap(decodeReceivingJobs));
           const [job] = jobs;
-          if (!job) return yield* new NotFound({ entity: "WorksOrder", key: String(input.woNo) });
+          if (!job) return yield* notFound("WorksOrder", input.woNo);
           // A complete job still takes stock: booking its last operation completed it.
           if (job.status === "cancelled") {
             return yield* jobState(job.woNo, "job is cancelled");
@@ -1124,9 +1027,9 @@ export class BookingService extends Context.Service<
           ]);
           const total = pallets.reduce((sum, pallet) => sum + pallet.quantity, 0);
           if (Math.abs(total - input.quantity) > EPSILON) {
-            return yield* new ValidationFailed({
-              message: `pallet quantities add up to ${total}, not the quantity ${input.quantity}`,
-            });
+            return yield* invalid(
+              `pallet quantities add up to ${total}, not the quantity ${input.quantity}`,
+            );
           }
           // Close-out checks: only warnings, but each needs a reason (docs/departures.md).
           let warnings: ReadonlyArray<string> = [];
@@ -1141,9 +1044,7 @@ export class BookingService extends Context.Service<
               }).map((w) => w.message);
             }
             if (warnings.length > 0 && (input.reason?.trim() ?? "") === "") {
-              return yield* new ValidationFailed({
-                message: `Say why, or put it right: ${warnings.join(" ")}`,
-              });
+              return yield* invalid(`Say why, or put it right: ${warnings.join(" ")}`);
             }
           }
 
@@ -1199,21 +1100,31 @@ export class BookingService extends Context.Service<
         return yield* readReceipt(id);
       });
 
+      /**
+       * `book` and then `bookToStock`, in one transaction: a refused stock booking takes the
+       * production booking back with it.
+       */
       const bookAndStock = Effect.fn("BookingService.bookAndStock")(function* (
         input: BookProductionToStockInput,
       ) {
         return yield* Effect.gen(function* () {
           const booking = yield* book(input.booking);
           if (booking.woNo !== input.stock.woNo) {
-            return yield* new ValidationFailed({
-              message: `the booking is on job ${booking.woNo}, not job ${input.stock.woNo}`,
-            });
+            return yield* invalid(
+              `the booking is on job ${booking.woNo}, not job ${input.stock.woNo}`,
+            );
           }
           const receipt = yield* bookToStock(input.stock);
           return new ProductionToStock({ booking, receipt });
         }).pipe(sql.withTransaction, Effect.catchTag("SqlError", Effect.die));
       });
 
+      /**
+       * Books a change of good and scrap on an operation without a run behind it: what reconciling
+       * a job finds (`JobCloseOut`). No operator, no hours; it never completes or reopens the
+       * job. Refused when it would take the operation's totals below zero. Call inside a
+       * transaction.
+       */
       const adjustOperation = Effect.fn("BookingService.adjustOperation")(function* (input: {
         readonly operationId: number;
         readonly goodQty: number;
@@ -1227,17 +1138,13 @@ export class BookingService extends Context.Service<
           return yield* jobState(op.woNo, "a kit job's steps are booked with assembleKits");
         }
         if (Math.abs(input.goodQty) <= EPSILON && Math.abs(input.scrapQty) <= EPSILON) {
-          return yield* new ValidationFailed({ message: "an adjustment needs a change" });
+          return yield* invalid("an adjustment needs a change");
         }
         if (op.bookedQty + input.goodQty < -EPSILON) {
-          return yield* new ValidationFailed({
-            message: `the step has only ${op.bookedQty} good booked to take off`,
-          });
+          return yield* invalid(`the step has only ${op.bookedQty} good booked to take off`);
         }
         if (op.scrappedQty + input.scrapQty < -EPSILON) {
-          return yield* new ValidationFailed({
-            message: `the step has only ${op.scrappedQty} scrap booked to take off`,
-          });
+          return yield* invalid(`the step has only ${op.scrappedQty} scrap booked to take off`);
         }
         const [latest] = yield* sql`
           SELECT id, crew_size AS "crewSize", booked_at AS "bookedAt" FROM production_bookings
@@ -1246,9 +1153,7 @@ export class BookingService extends Context.Service<
         `.pipe(Effect.flatMap(decodeCorrected), Effect.orDie);
         // Every booking names who ran it (P5); one adjusting a booking carries its operator.
         if (!latest && input.operatorCode === undefined) {
-          return yield* new ValidationFailed({
-            message: "nothing is booked on the step yet: say who ran it",
-          });
+          return yield* invalid("nothing is booked on the step yet: say who ran it");
         }
         if (input.operatorCode !== undefined) {
           yield* references.check("operatorCode", "operator", input.operatorCode);
@@ -1279,7 +1184,7 @@ export class BookingService extends Context.Service<
         return yield* readBooking(inserted[0]!.id);
       });
 
-      return BookingService.of({
+      return {
         adjustOperation,
         book,
         bookBatch,
@@ -1290,9 +1195,11 @@ export class BookingService extends Context.Service<
         reverseIssue,
         bookToStock,
         bookAndStock,
-      });
+      };
     }),
-  );
+  },
+) {
+  static readonly layer = Layer.effect(BookingService, BookingService.make);
 }
 
 const entityWords: Record<string, string> = {

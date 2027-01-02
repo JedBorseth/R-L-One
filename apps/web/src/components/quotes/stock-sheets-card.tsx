@@ -14,15 +14,9 @@ import {
 import { Link } from "@tanstack/react-router";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
 import { Fragment, useMemo } from "react";
+import { DialogButtons, DialogHead } from "@/components/dialog-parts";
 import { Button } from "@/components/ui/button";
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-} from "@/components/ui/dialog";
+import { Dialog, DialogContent } from "@/components/ui/dialog";
 import { Skeleton } from "@/components/ui/skeleton";
 import { formatMoney } from "@/lib/format";
 import { stockSheetsAtom } from "@/rpc/stock-sheets";
@@ -153,7 +147,6 @@ function StockSheetList({
               </div>
               {(s.fit.fits || pieces.length === 0) && !readOnly && (
                 <Button
-                  type="button"
                   size="sm"
                   variant="outline"
                   aria-label={`Use ${size}`}
@@ -212,15 +205,12 @@ export function StockSheetDialog({
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent className="sm:max-w-lg">
-        <DialogHeader>
-          <DialogTitle>Choose a stock sheet</DialogTitle>
-          <DialogDescription>
-            Full sheets on hand of {stockBoardText(stockBoardQuery(props.board))}
-            {props.pieces.length > 0
-              ? ", least trim first, with the share of each sheet the job uses."
-              : ", most on hand first."}
-          </DialogDescription>
-        </DialogHeader>
+        <DialogHead title="Choose a stock sheet">
+          Full sheets on hand of {stockBoardText(stockBoardQuery(props.board))}
+          {props.pieces.length > 0
+            ? ", least trim first, with the share of each sheet the job uses."
+            : ", most on hand first."}
+        </DialogHead>
         <div className="-mx-1 max-h-[60vh] overflow-y-auto px-1">
           <StockSheetList
             {...props}
@@ -230,11 +220,7 @@ export function StockSheetDialog({
             }}
           />
         </div>
-        <DialogFooter>
-          <Button type="button" variant="ghost" onClick={() => onOpenChange(false)}>
-            {closeLabel}
-          </Button>
-        </DialogFooter>
+        <DialogButtons quiet onCancel={() => onOpenChange(false)} cancel={closeLabel} />
       </DialogContent>
     </Dialog>
   );

@@ -10,12 +10,14 @@ import { isItemNo } from "@rl-one/domain/literals";
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
 import * as Exit from "effect/Exit";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
-import { Loader2Icon, PlusIcon } from "lucide-react";
+import { PlusIcon } from "lucide-react";
 import { useId, useState } from "react";
 import { toast } from "sonner";
 import { Page, PageHeader, Panel } from "@/components/app/page";
 import { KeepOpen } from "@/components/confirm";
 import { type Column, DataTable } from "@/components/data-table";
+import { DialogButtons, DialogHead, submits } from "@/components/dialog-parts";
+import { Labelled } from "@/components/field-box";
 import { CheckboxFilter, FilterBar, SearchFilter } from "@/components/filters";
 import { SpecLink } from "@/components/links";
 import { fillColumn, OneLine } from "@/components/one-line";
@@ -33,16 +35,8 @@ import { SupplierSelect } from "@/components/purchasing/supplier-select";
 import { Refusal } from "@/components/refusal";
 import { StatusBadge, statusText } from "@/components/status-badge";
 import { Button } from "@/components/ui/button";
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-} from "@/components/ui/dialog";
+import { Dialog, DialogContent } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { useAccess } from "@/lib/access";
 import { describeExit } from "@/lib/errors";
@@ -222,8 +216,7 @@ function SupplierRequestsPage() {
       >
         <div className="space-y-4">
           <FilterBar>
-            <div className="grid w-72 gap-1.5">
-              <Label htmlFor="requests-supplier">Supplier</Label>
+            <Labelled tight id="requests-supplier" label="Supplier" className="w-72">
               <SupplierSelect
                 id="requests-supplier"
                 value={search.supplier ?? ""}
@@ -235,7 +228,7 @@ function SupplierRequestsPage() {
                   })
                 }
               />
-            </div>
+            </Labelled>
             <SearchFilter
               label="Item no."
               placeholder="Whole item number"
@@ -361,32 +354,21 @@ function NewRequestDialog({
     <Dialog open onOpenChange={(open) => !open && onClose()}>
       <DialogContent className="max-h-[90vh] overflow-y-auto sm:max-w-lg">
         <KeepOpen while={busy} />
-        <DialogHeader>
-          <DialogTitle>New quote request</DialogTitle>
-          <DialogDescription>
-            What the supplier is to price, and at which quantities. Ask several suppliers for the
-            same things to compare their prices.
-          </DialogDescription>
-        </DialogHeader>
-        <form
-          className="grid gap-4"
-          onSubmit={(e) => {
-            e.preventDefault();
-            void submit();
-          }}
-        >
-          <div className="grid gap-1.5">
-            <Label htmlFor={`${id}-supplier`}>Supplier</Label>
+        <DialogHead title="New quote request">
+          What the supplier is to price, and at which quantities. Ask several suppliers for the same
+          things to compare their prices.
+        </DialogHead>
+        <form className="grid gap-4" onSubmit={submits(submit)}>
+          <Labelled tight id={`${id}-supplier`} label="Supplier">
             <SupplierSelect
               id={`${id}-supplier`}
               value={supplierCode}
               without={others}
               onChange={setSupplierCode}
             />
-          </div>
+          </Labelled>
           {supplierCode !== "" && (
-            <div className="grid gap-1.5">
-              <Label htmlFor={`${id}-others`}>Ask others too</Label>
+            <Labelled tight id={`${id}-others`} label="Ask others too">
               <SupplierList
                 id={`${id}-others`}
                 value={others}
@@ -395,37 +377,31 @@ function NewRequestDialog({
                 most={MAX_REQUEST_SUPPLIERS - 1}
                 placeholder="Add a supplier to compare"
               />
-            </div>
+            </Labelled>
           )}
           <RequestItemsEditor items={items} onChange={setItems} />
-          <div className="grid gap-1.5 sm:w-40">
-            <Label htmlFor={`${id}-reply`}>Reply by</Label>
+          <Labelled tight id={`${id}-reply`} label="Reply by" className="sm:w-40">
             <Input
               id={`${id}-reply`}
               type="date"
               value={replyBy}
               onChange={(e) => setReplyBy(e.target.value)}
             />
-          </div>
-          <div className="grid gap-1.5">
-            <Label htmlFor={`${id}-notes`}>Notes for the supplier</Label>
+          </Labelled>
+          <Labelled tight id={`${id}-notes`} label="Notes for the supplier">
             <Textarea
               id={`${id}-notes`}
               rows={3}
               value={notes}
               onChange={(e) => setNotes(e.target.value)}
             />
-          </div>
+          </Labelled>
           <Refusal message={error} />
-          <DialogFooter>
-            <Button type="button" variant="outline" onClick={onClose}>
-              Cancel
-            </Button>
-            <Button type="submit" disabled={busy}>
-              {busy && <Loader2Icon className="animate-spin" />}
-              {others.length === 0 ? "Make request" : `Make ${others.length + 1} requests`}
-            </Button>
-          </DialogFooter>
+          <DialogButtons
+            onCancel={onClose}
+            save={others.length === 0 ? "Make request" : `Make ${others.length + 1} requests`}
+            busy={busy}
+          />
         </form>
       </DialogContent>
     </Dialog>

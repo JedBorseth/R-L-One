@@ -3,6 +3,7 @@ import * as Effect from "effect/Effect";
 import { RpcTest } from "effect/rpc";
 import * as Schema from "effect/Schema";
 import * as SqlClient from "effect/sql/SqlClient";
+import { rowsOf } from "../shared/rows.ts";
 import {
   addDays,
   addWorkingDays,
@@ -35,16 +36,10 @@ const round2 = (n: number) => Math.round(n * 100) / 100;
 const round3 = (n: number) => Math.round(n * 1000) / 1000;
 const earlier = (a: string, b: string) => (a < b ? a : b);
 
-const decodeOrders = Schema.decodeUnknownEffect(
-  Schema.Array(Schema.Struct({ orderNo: Schema.Int, customerCode: Schema.String })),
-);
-const decodeIds = Schema.decodeUnknownEffect(Schema.Array(Schema.Struct({ id: Schema.Int })));
-const decodeDespatches = Schema.decodeUnknownEffect(
-  Schema.Array(Schema.Struct({ despatchNo: Schema.Int, despatchDate: Schema.String })),
-);
-const decodeQuotes = Schema.decodeUnknownEffect(
-  Schema.Array(Schema.Struct({ quoteNo: Schema.Int })),
-);
+const readOrders = rowsOf({ orderNo: Schema.Int, customerCode: Schema.String });
+const readIds = rowsOf({ id: Schema.Int });
+const readDespatches = rowsOf({ despatchNo: Schema.Int, despatchDate: Schema.String });
+const readQuotes = rowsOf({ quoteNo: Schema.Int });
 
 export interface FeatureContext {
   readonly random: Random;
@@ -639,12 +634,12 @@ export const seedOrderFeatures = Effect.fn("seed.orderFeatures")(function* (ctx:
     FROM sales_order_lines l JOIN sales_orders o ON o.order_no = l.order_no
     WHERE l.price_increase_id = ${ctx.increaseId} AND l.status = 'open' AND o.status = 'open'
     ORDER BY o.order_date DESC, o.customer_po DESC, l.order_no DESC LIMIT 1
-  `.pipe(Effect.flatMap(decodeOrders), Effect.orDie);
+  `.pipe(readOrders);
   if (increased[0]) {
     const lines = yield* sql`
       SELECT id FROM sales_order_lines
       WHERE order_no = ${increased[0].orderNo} AND price_increase_id = ${ctx.increaseId}
-    `.pipe(Effect.flatMap(decodeIds), Effect.orDie);
+    `.pipe(readIds);
     const [first, ...rest] = lines.map((l) => l.id);
     yield* client.rollBackOrderLinePrices({
       lineIds: [first!, ...rest],
@@ -675,7 +670,7 @@ export const seedOrderFeatures = Effect.fn("seed.orderFeatures")(function* (ctx:
     SELECT DISTINCT ON (customer_code) order_no AS "orderNo", customer_code AS "customerCode"
     FROM sales_orders WHERE customer_code IN ${seeded} AND status = 'open'
     ORDER BY customer_code, order_date DESC, customer_po DESC, order_no DESC
-  `.pipe(Effect.flatMap(decodeOrders), Effect.orDie);
+  `.pipe(readOrders);
   const links: Array<{ id: number; daysAgo: number }> = [];
   for (const [i, order] of open.slice(0, 4).entries()) {
     const created = yield* client.createStatusLink({
@@ -723,7 +718,7 @@ export const seedOrderFeatures = Effect.fn("seed.orderFeatures")(function* (ctx:
               WHERE dl.despatch_no = despatch_notes.despatch_no),
              despatch_no DESC
     LIMIT 8
-  `.pipe(Effect.flatMap(decodeDespatches), Effect.orDie);
+  `.pipe(readDespatches);
   for (const note of delivered) {
     yield* client.uploadProofOfDelivery({
       despatchNo: note.despatchNo,
@@ -841,7 +836,7 @@ export const seedLateFeatures = Effect.fn("seed.lateFeatures")(function* (ctx: F
   const sent = yield* sql`
     SELECT quote_no AS "quoteNo" FROM quotes
     WHERE customer_code IN ${seeded} AND status = 'sent' ORDER BY quote_no
-  `.pipe(Effect.flatMap(decodeQuotes), Effect.orDie);
+  `.pipe(readQuotes);
   for (const [i, quote] of sent.entries()) {
     yield* client.rateQuote({
       quoteNo: quote.quoteNo,
@@ -852,7 +847,7 @@ export const seedLateFeatures = Effect.fn("seed.lateFeatures")(function* (ctx: F
     SELECT id FROM crm_tasks
     WHERE customer_code IN ${seeded} AND quote_id IS NOT NULL AND completed_at IS NULL
     ORDER BY id LIMIT 1
-  `.pipe(Effect.flatMap(decodeIds), Effect.orDie);
+  `.pipe(readIds);
   for (const task of followUps) {
     yield* client.completeCrmTask({
       id: task.id,
@@ -898,7 +893,7 @@ export const seedLateFeatures = Effect.fn("seed.lateFeatures")(function* (ctx: F
       WHERE part_no IN ${sql.in(sundryPartNos)}
          OR (kind = 'board' AND material_id IN (SELECT id FROM materials
                                                WHERE grade IN ${sql.in(materialGrades)}))
-    `.pipe(Effect.flatMap(decodeIds), Effect.orDie)).map((row) => row.id),
+    `.pipe(readIds)).map((row) => row.id),
   );
   const sundryLines = stores.lines.filter((l) => seedMaterials.has(l.partId));
   for (const line of sundryLines) {
@@ -967,7 +962,7 @@ export const seedLateFeatures = Effect.fn("seed.lateFeatures")(function* (ctx: F
       AND NOT EXISTS (SELECT 1 FROM trip_stops t WHERE t.despatch_no = d.despatch_no)
       AND NOT EXISTS (SELECT 1 FROM stop_deliveries s WHERE s.despatch_no = d.despatch_no)
     ORDER BY despatch_date DESC, despatch_no DESC LIMIT 3
-  `.pipe(Effect.flatMap(decodeDespatches), Effect.orDie);
+  `.pipe(readDespatches);
   for (const [i, bol] of shipped.slice(0, 2).entries()) {
     yield* sql`
       UPDATE despatch_notes SET delivery_method = 'pickup' WHERE despatch_no = ${bol.despatchNo}

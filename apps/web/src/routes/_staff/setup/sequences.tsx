@@ -8,6 +8,7 @@ import { TriangleAlertIcon } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
 import { type Column, DataTable } from "@/components/data-table";
+import { DialogButtons, DialogHead, submits } from "@/components/dialog-parts";
 import { useAppForm } from "@/components/form";
 import { Page, Section } from "@/components/page";
 import { QueryView } from "@/components/query-view";
@@ -16,14 +17,7 @@ import { CommissionSettingsForm } from "@/components/setup/commission-settings";
 import { LeadTimesForm } from "@/components/setup/lead-times";
 import { OrderEntrySettingsForm } from "@/components/setup/order-entry-settings";
 import { Button } from "@/components/ui/button";
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-} from "@/components/ui/dialog";
+import { Dialog, DialogContent } from "@/components/ui/dialog";
 import { useAccess } from "@/lib/access";
 import { describeError } from "@/lib/errors";
 import { label } from "@/lib/format";
@@ -206,12 +200,16 @@ function RaiseForm({
     const skipped = confirming - sequence.nextValue;
     return (
       <div>
-        <DialogHeader className="border-b px-6 pt-6 pb-4">
-          <DialogTitle>
-            Raise {name} to {plain(confirming)}?
-          </DialogTitle>
-          <DialogDescription>The next one will be number {plain(confirming)}.</DialogDescription>
-        </DialogHeader>
+        <DialogHead
+          framed
+          title={
+            <>
+              Raise {name} to {plain(confirming)}?
+            </>
+          }
+        >
+          The next one will be number {plain(confirming)}.
+        </DialogHead>
         <div className="grid gap-4 px-6 py-5">
           <div className="bg-warning-soft text-warning-ink flex items-start gap-2 rounded-lg px-3 py-2.5 text-sm">
             <TriangleAlertIcon className="mt-0.5 size-4 shrink-0" />
@@ -224,46 +222,34 @@ function RaiseForm({
           </div>
           <Refusal message={serverError} />
         </div>
-        <DialogFooter className="bg-muted/30 border-t px-6 py-4">
-          <Button type="button" variant="ghost" onClick={() => setConfirming(null)}>
-            Back
-          </Button>
-          <Button type="button" onClick={() => save(confirming)} disabled={pending}>
-            Raise to {plain(confirming)}
-          </Button>
-        </DialogFooter>
+        <DialogButtons
+          framed
+          onCancel={() => setConfirming(null)}
+          cancel="Back"
+          save={<>Raise to {plain(confirming)}</>}
+          disabled={pending}
+          onSave={() => save(confirming)}
+        />
       </div>
     );
   }
 
   return (
-    <form
-      noValidate
-      onSubmit={(e) => {
-        e.preventDefault();
-        void form.handleSubmit();
-      }}
-    >
-      <DialogHeader className="border-b px-6 pt-6 pb-4">
-        <DialogTitle>Raise {name}</DialogTitle>
-        <DialogDescription>
-          The next number is {plain(sequence.nextValue)}. Raise it to carry on from numbers already
-          used elsewhere.
-        </DialogDescription>
-      </DialogHeader>
+    <form noValidate onSubmit={submits(() => form.handleSubmit())}>
+      <DialogHead framed title={<>Raise {name}</>}>
+        The next number is {plain(sequence.nextValue)}. Raise it to carry on from numbers already
+        used elsewhere.
+      </DialogHead>
       <div className="grid gap-5 px-6 py-5">
         <form.AppField name="nextValue">
           {(f) => <f.NumberField label="New next number" autoFocus step={1} />}
         </form.AppField>
       </div>
-      <DialogFooter className="bg-muted/30 border-t px-6 py-4">
-        <Button type="button" variant="ghost" onClick={onDone}>
-          Cancel
-        </Button>
+      <DialogButtons framed onCancel={onDone}>
         <form.AppForm>
           <form.SubmitButton>Continue</form.SubmitButton>
         </form.AppForm>
-      </DialogFooter>
+      </DialogButtons>
     </form>
   );
 }

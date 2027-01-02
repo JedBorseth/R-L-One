@@ -1,16 +1,9 @@
 import {
   type CloseOutJobInput,
-  type CurrentUser,
   closeOutFigures,
   closeOutWarnings,
-  type InsufficientStock,
-  InvalidState,
-  type JobCheckFacts,
   JobCloseOut,
-  NotFound,
   palletsFor,
-  type UnknownReference,
-  ValidationFailed,
 } from "@rl-one/domain";
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
@@ -19,6 +12,8 @@ import * as Schema from "effect/Schema";
 import * as SqlClient from "effect/sql/SqlClient";
 import { actorId } from "../shared/Actor.ts";
 import { ON_LIVE_BOL } from "../shared/cancelledShipments.ts";
+import { invalid, invalidState, notFound } from "../shared/refusals.ts";
+import { rowsAs } from "../shared/rows.ts";
 import { BoardLotRepo } from "../stock/BoardLotRepo.ts";
 import { BookingService } from "./BookingService.ts";
 import { isOwnBoard, numberUpOf, readJobCheckFacts } from "./checkFacts.ts";
@@ -45,7 +40,7 @@ const BoardPart = Schema.Struct({
 const decodeParts = Schema.decodeUnknownEffect(Schema.Array(BoardPart));
 
 const Returnable = Schema.Struct({ id: Schema.Int, returnable: Schema.Number });
-const decodeReturnable = Schema.decodeUnknownEffect(Schema.Array(Returnable));
+const readReturnable = rowsAs(Returnable);
 
 const Step = Schema.Struct({ id: Schema.Int, scrapped: Schema.Number });
 const decodeSteps = Schema.decodeUnknownEffect(Schema.Array(Step));
@@ -107,23 +102,10 @@ export const splitPallets = (quantity: number, count: number, palletQty: number)
  * agree with what really happened, all in one transaction made of the same issues, returns,
  * bookings and receipt amendments staff make by hand (docs/departures.md, "Close-out checks").
  */
-export class JobCloseOutService extends Context.Service<
-  JobCloseOutService,
+export class JobCloseOutService extends Context.Service<JobCloseOutService>()(
+  "rl-one/production/JobCloseOut",
   {
-    readonly facts: (woNo: number) => Effect.Effect<JobCheckFacts, NotFound>;
-    readonly list: (woNo: number) => Effect.Effect<ReadonlyArray<JobCloseOut>>;
-    readonly save: (
-      input: CloseOutJobInput,
-    ) => Effect.Effect<
-      JobCloseOut,
-      NotFound | InvalidState | ValidationFailed | InsufficientStock | UnknownReference,
-      CurrentUser
-    >;
-  }
->()("rl-one/production/JobCloseOut") {
-  static readonly layer = Layer.effect(
-    JobCloseOutService,
-    Effect.gen(function* () {
+    make: Effect.gen(function* () {
       const sql = yield* SqlClient.SqlClient;
       const bookings = yield* BookingService;
       const receipts = yield* StockReceipts;
@@ -131,7 +113,7 @@ export class JobCloseOutService extends Context.Service<
 
       const facts = Effect.fn("JobCloseOut.facts")(function* (woNo: number) {
         const read = yield* readJobCheckFacts(sql, woNo).pipe(Effect.orDie);
-        if (!read) return yield* new NotFound({ entity: "WorksOrder", key: String(woNo) });
+        if (!read) return yield* notFound("WorksOrder", woNo);
         return read.facts;
       });
 
@@ -170,7 +152,7 @@ export class JobCloseOutService extends Context.Service<
           FROM material_issues i
           WHERE i.wo_no = ${woNo} AND i.part_id = ${partId} AND i.reversal_of IS NULL
           ORDER BY i.issued_at DESC, i.id DESC
-        `.pipe(Effect.flatMap(decodeReturnable), Effect.orDie);
+        `.pipe(readReturnable);
         let left = round2(quantity);
         for (const issue of issues) {
           if (left <= EPSILON) break;
@@ -194,15 +176,14 @@ export class JobCloseOutService extends Context.Service<
             WHERE w.wo_no = ${input.woNo}
             FOR UPDATE OF w
           `.pipe(Effect.flatMap(decodeJobs));
-          if (!job) return yield* new NotFound({ entity: "WorksOrder", key: String(input.woNo) });
-          const refuse = (message: string) =>
-            new InvalidState({ entity: "WorksOrder", key: String(job.woNo), message });
+          if (!job) return yield* notFound("WorksOrder", input.woNo);
+          const refuse = (message: string) => invalidState("WorksOrder", job.woNo, message);
           if (job.status === "cancelled") return yield* refuse("job is cancelled");
           if (job.isKit) {
             return yield* refuse("a kit job's kits go to stock with assembleKits");
           }
           const read = yield* readJobCheckFacts(sql, job.woNo);
-          if (!read) return yield* new NotFound({ entity: "WorksOrder", key: String(job.woNo) });
+          if (!read) return yield* notFound("WorksOrder", job.woNo);
           const { facts, own } = read;
 
           // The board really run, and what a sheet of it gives.
@@ -211,26 +192,25 @@ export class JobCloseOutService extends Context.Service<
           let numberUp: number | null = null;
           if (input.boardPartId !== null) {
             if (!facts.needsBoard) {
-              return yield* new ValidationFailed({ message: "the job's item names no board" });
+              return yield* invalid("the job's item names no board");
             }
             const [part] = yield* sql`
               SELECT id, kind, part_no AS "partNo", nullif(deckle_16ths, 0) AS "width16ths",
                      nullif(chop_16ths, 0) AS "length16ths", material_id AS "materialId"
               FROM parts WHERE id = ${input.boardPartId}
             `.pipe(Effect.flatMap(decodeParts));
-            if (!part)
-              return yield* new NotFound({ entity: "Part", key: String(input.boardPartId) });
+            if (!part) return yield* notFound("Part", input.boardPartId);
             if (part.kind !== "board") {
-              return yield* new ValidationFailed({ message: `${part.partNo} is not board` });
+              return yield* invalid(`${part.partNo} is not board`);
             }
             board = part;
             const isOwn = isOwnBoard(own, part);
             switched = !isOwn;
             numberUp = input.numberUp ?? numberUpOf(facts, isOwn, part);
           } else if (facts.needsBoard && (input.sheets > 0 || facts.boards.length > 0)) {
-            return yield* new ValidationFailed({ message: "choose the board the job ran on" });
+            return yield* invalid("choose the board the job ran on");
           } else if (input.sheets > 0) {
-            return yield* new ValidationFailed({ message: "the job's item names no board" });
+            return yield* invalid("the job's item names no board");
           }
 
           const goodBefore = facts.sample ? facts.madeQty : facts.bookedToStockQty;
@@ -248,9 +228,7 @@ export class JobCloseOutService extends Context.Service<
           const warnings = closeOutWarnings(facts, check).map((w) => w.message);
           const reason = input.reason?.trim() ?? "";
           if (warnings.length > 0 && reason === "") {
-            return yield* new ValidationFailed({
-              message: `Say why, or put it right: ${warnings.join(" ")}`,
-            });
+            return yield* invalid(`Say why, or put it right: ${warnings.join(" ")}`);
           }
           const note = reason === "" ? "Reconciled" : `Reconciled: ${reason}`;
 
@@ -325,9 +303,7 @@ export class JobCloseOutService extends Context.Service<
             const [last] = steps;
             if (!last) {
               if (Math.abs(scrapDelta) > EPSILON || facts.sample) {
-                return yield* new ValidationFailed({
-                  message: "the job has no steps to book scrap or good on",
-                });
+                return yield* invalid("the job has no steps to book scrap or good on");
               }
             } else {
               // Less scrap comes off the steps that have it, from the last back.
@@ -466,7 +442,9 @@ export class JobCloseOutService extends Context.Service<
         return row!;
       });
 
-      return JobCloseOutService.of({ facts, list, save });
+      return { facts, list, save };
     }),
-  );
+  },
+) {
+  static readonly layer = Layer.effect(JobCloseOutService, JobCloseOutService.make);
 }

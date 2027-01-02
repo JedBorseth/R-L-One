@@ -141,7 +141,6 @@ export function StarButton({
   };
   return (
     <Button
-      type="button"
       variant="ghost"
       size="icon"
       aria-pressed={on}

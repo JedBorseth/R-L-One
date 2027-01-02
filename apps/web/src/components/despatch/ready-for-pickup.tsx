@@ -5,19 +5,13 @@ import * as AsyncResult from "effect/reactivity/AsyncResult";
 import { ClipboardCopyIcon, Loader2Icon, PackageCheckIcon } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
+import { DialogHead } from "@/components/dialog-parts";
 import { DocumentEmailDialog } from "@/components/email/document-email-dialog";
 import { useMayEmail } from "@/components/email/email-access";
 import { EmailLog, useDocumentEmails } from "@/components/email/email-log";
+import { Labelled } from "@/components/field-box";
 import { Button } from "@/components/ui/button";
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-} from "@/components/ui/dialog";
-import { Label } from "@/components/ui/label";
+import { Dialog, DialogContent, DialogFooter } from "@/components/ui/dialog";
 import { Textarea } from "@/components/ui/textarea";
 import { useAccess } from "@/lib/access";
 import { describeExit } from "@/lib/errors";
@@ -176,22 +170,18 @@ function PickupMessage({ despatch: d }: { readonly despatch: DespatchDetail }) {
   const message = typed ?? pickupMessage(d, company);
   return (
     <DialogContent className="sm:max-w-lg" dirty={typed !== null}>
-      <DialogHeader>
-        <DialogTitle>Tell {d.customerName} it is ready</DialogTitle>
-        <DialogDescription>
-          Your role can't email the customer from here. Copy this and send it, or phone them.
-        </DialogDescription>
-      </DialogHeader>
+      <DialogHead title={<>Tell {d.customerName} it is ready</>}>
+        Your role can't email the customer from here. Copy this and send it, or phone them.
+      </DialogHead>
       <p className="text-sm">{pickupContact(d)}</p>
-      <div className="grid gap-2">
-        <Label htmlFor="pickup-message">Message</Label>
+      <Labelled id="pickup-message" label="Message">
         <Textarea
           id="pickup-message"
           rows={12}
           value={message}
           onChange={(e) => setTyped(e.currentTarget.value)}
         />
-      </div>
+      </Labelled>
       <DialogFooter>
         <Button
           onClick={async () => {

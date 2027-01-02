@@ -6,6 +6,7 @@ import * as Schema from "effect/Schema";
 import * as SqlClient from "effect/sql/SqlClient";
 import { BOARD_ORDER_IS_JOB } from "../purchasing/boardOrderKind.ts";
 import { PO_SEND_STATE } from "../purchasing/sendState.ts";
+import { rowsAs, rowsOf } from "../shared/rows.ts";
 import { STOCK_BOARD_TO_REORDER_COUNT } from "../stock/figures.ts";
 import { INK_BELOW_MIN, INK_SHORT_FOR_JOBS, INKS_FROM } from "../stock/inkSql.ts";
 import { TOOLS_TO_REPAIR_COUNT } from "../tooling/toolingSql.ts";
@@ -39,17 +40,13 @@ export const PO_KIND = `(CASE
 const INK_TAB_COUNT = `(SELECT count(*)::int FROM ${INKS_FROM}
   WHERE ip.active AND (${INK_SHORT_FOR_JOBS} OR ${INK_BELOW_MIN}))`;
 
-const decodeCounts = Schema.decodeUnknownEffect(
-  Schema.Array(
-    Schema.Struct({
-      stockSheets: Schema.Int,
-      ink: Schema.Int,
-      tooling: Schema.Int,
-      notSent: Schema.Int,
-    }),
-  ),
-);
-const decodeNotSent = Schema.decodeUnknownEffect(Schema.Array(PurchaseOrderNotSent));
+const readCounts = rowsOf({
+  stockSheets: Schema.Int,
+  ink: Schema.Int,
+  tooling: Schema.Int,
+  notSent: Schema.Int,
+});
+const readNotSent = rowsAs(PurchaseOrderNotSent);
 
 /**
  * Every tab's count but Board, Rolls and Empty pallets, which `BoardPurchasing.countToOrder`,
@@ -62,32 +59,24 @@ export interface ToOrderSqlCounts {
   readonly notSent: number;
 }
 
-export class ToOrderRepo extends Context.Service<
-  ToOrderRepo,
-  {
-    readonly counts: () => Effect.Effect<ToOrderSqlCounts>;
-    readonly notSent: () => Effect.Effect<ReadonlyArray<PurchaseOrderNotSent>>;
-  }
->()("rl-one/queues/ToOrderRepo") {
-  static readonly layer = Layer.effect(
-    ToOrderRepo,
-    Effect.gen(function* () {
-      const sql = yield* SqlClient.SqlClient;
+export class ToOrderRepo extends Context.Service<ToOrderRepo>()("rl-one/queues/ToOrderRepo", {
+  make: Effect.gen(function* () {
+    const sql = yield* SqlClient.SqlClient;
 
-      const counts = Effect.fn("ToOrderRepo.counts")(function* () {
-        const [row] = yield* sql`
+    const counts = Effect.fn("ToOrderRepo.counts")(function* () {
+      const [row] = yield* sql`
           SELECT ${sql.literal(STOCK_BOARD_TO_REORDER_COUNT)} AS "stockSheets",
                  ${sql.literal(INK_TAB_COUNT)} AS ink,
                  (${sql.literal(TOOLING_TO_ORDER_COUNT)} + ${sql.literal(TOOLS_TO_REPAIR_COUNT)})
                    AS tooling,
                  (SELECT count(*)::int FROM purchase_orders po
                   WHERE ${sql.literal(PO_NOT_SENT_WHERE)}) AS "notSent"
-        `.pipe(Effect.flatMap(decodeCounts), Effect.orDie);
-        return row!;
-      });
+        `.pipe(readCounts);
+      return row!;
+    });
 
-      const notSent = Effect.fn("ToOrderRepo.notSent")(function* () {
-        return yield* sql`
+    const notSent = Effect.fn("ToOrderRepo.notSent")(function* () {
+      return yield* sql`
           SELECT po.po_no AS "poNo", ${sql.literal(PO_KIND)} AS kind, po.type,
                  po.supplier_code AS "supplierCode", s.name AS "supplierName",
                  po.order_date::text AS "orderDate",
@@ -103,10 +92,11 @@ export class ToOrderRepo extends Context.Service<
           WHERE ${sql.literal(PO_NOT_SENT_WHERE)}
           ORDER BY po.order_date, po.po_no
           LIMIT 1000
-        `.pipe(Effect.flatMap(decodeNotSent), Effect.orDie);
-      });
+        `.pipe(readNotSent);
+    });
 
-      return ToOrderRepo.of({ counts, notSent });
-    }),
-  );
+    return { counts, notSent };
+  }),
+}) {
+  static readonly layer = Layer.effect(ToOrderRepo, ToOrderRepo.make);
 }

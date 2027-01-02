@@ -18,20 +18,13 @@ import * as Schema from "effect/Schema";
 import { useEffect, useState } from "react";
 import { toast } from "sonner";
 import { restrictionLabels } from "@/components/customers/delivery-restrictions";
+import { DialogButtons, DialogHead, submits } from "@/components/dialog-parts";
+import { Labelled } from "@/components/field-box";
 import { useAppForm } from "@/components/form";
 import { Refusal } from "@/components/refusal";
-import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-} from "@/components/ui/dialog";
+import { Dialog, DialogContent } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
 import { describeExit } from "@/lib/errors";
 import { qty } from "@/lib/format";
 import { driversAtom, transportSettingsAtom, trucksAtom } from "@/rpc/transport";
@@ -69,14 +62,11 @@ export function TripDialog({
   return (
     <Dialog open={target !== null} onOpenChange={onOpenChange}>
       <DialogContent className="sm:max-w-md">
-        <DialogHeader>
-          <DialogTitle>
-            {target?.kind === "edit" ? `Edit ${tripLabel(target.trip.tripNo)}` : "New trip"}
-          </DialogTitle>
-          <DialogDescription>
-            The truck sets how much it can carry; a new trip starts with its usual driver.
-          </DialogDescription>
-        </DialogHeader>
+        <DialogHead
+          title={target?.kind === "edit" ? `Edit ${tripLabel(target.trip.tripNo)}` : "New trip"}
+        >
+          The truck sets how much it can carry; a new trip starts with its usual driver.
+        </DialogHead>
         {target && <TripFields target={target} onDone={() => onOpenChange(false)} />}
       </DialogContent>
     </Dialog>
@@ -158,14 +148,7 @@ function TripFields({
       : []),
   ];
   return (
-    <form
-      noValidate
-      className="grid gap-4"
-      onSubmit={(e) => {
-        e.preventDefault();
-        void form.handleSubmit();
-      }}
-    >
+    <form noValidate className="grid gap-4" onSubmit={submits(() => form.handleSubmit())}>
       <form.AppField name="truckCode">
         {(f) => <f.SelectField label="Truck" options={truckOptions} placeholder="Choose a truck" />}
       </form.AppField>
@@ -185,14 +168,11 @@ function TripFields({
         {(f) => <f.TextareaField label="Notes" rows={2} />}
       </form.AppField>
       <Refusal message={error} plain />
-      <DialogFooter>
-        <Button type="button" variant="outline" onClick={onDone}>
-          Cancel
-        </Button>
+      <DialogButtons onCancel={onDone}>
         <form.AppForm>
           <form.SubmitButton>Save</form.SubmitButton>
         </form.AppForm>
-      </DialogFooter>
+      </DialogButtons>
     </form>
   );
 }
@@ -434,13 +414,10 @@ export function PlanDialog({
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent className="max-h-[90dvh] overflow-y-auto sm:max-w-lg">
-        <DialogHeader>
-          <DialogTitle>Plan the day</DialogTitle>
-          <DialogDescription>
-            The fewest trips that carry everything, each in driving order. Trips already out stay,
-            and so do planned trips with order lines or a pick-up on them.
-          </DialogDescription>
-        </DialogHeader>
+        <DialogHead title="Plan the day">
+          The fewest trips that carry everything, each in driving order. Trips already out stay, and
+          so do planned trips with order lines or a pick-up on them.
+        </DialogHead>
         {trucks.length > 0 && (
           <fieldset className="grid gap-1.5 text-sm">
             <legend className="mb-1 font-medium">Trucks running</legend>
@@ -472,24 +449,22 @@ export function PlanDialog({
           </fieldset>
         )}
         <div className="grid grid-cols-2 gap-4">
-          <div className="grid gap-1.5">
-            <Label htmlFor="plan-leaves">First trucks leave</Label>
+          <Labelled tight id="plan-leaves" label="First trucks leave">
             <Input
               id="plan-leaves"
               type="time"
               value={leaves ?? settings?.departAt ?? ""}
               onChange={(e) => setLeaves(e.currentTarget.value)}
             />
-          </div>
-          <div className="grid gap-1.5">
-            <Label htmlFor="plan-ends">Trucks back by</Label>
+          </Labelled>
+          <Labelled tight id="plan-ends" label="Trucks back by">
             <Input
               id="plan-ends"
               type="time"
               value={ends ?? settings?.dayEndsAt ?? ""}
               onChange={(e) => setEnds(e.currentTarget.value)}
             />
-          </div>
+          </Labelled>
           <p className="text-muted-foreground col-span-2 text-xs">For this plan only.</p>
         </div>
         <PlanRules dayEndsAt={dayEndsAt ?? settings?.dayEndsAt ?? "the end of the day"} />
@@ -595,17 +570,12 @@ export function PlanDialog({
             )}
           </div>
         )}
-        <DialogFooter>
-          <Button variant="outline" onClick={() => onOpenChange(false)}>
-            Cancel
-          </Button>
-          <Button
-            disabled={!result || result.trips.length === 0 || busy}
-            onClick={() => void apply()}
-          >
-            Use this plan
-          </Button>
-        </DialogFooter>
+        <DialogButtons
+          onCancel={() => onOpenChange(false)}
+          save="Use this plan"
+          disabled={!result || result.trips.length === 0 || busy}
+          onSave={() => void apply()}
+        />
       </DialogContent>
     </Dialog>
   );

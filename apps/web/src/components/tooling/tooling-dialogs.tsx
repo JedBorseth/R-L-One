@@ -7,19 +7,13 @@ import { WrenchIcon } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
 import { DiscardChangesDialog, useDirtyDialog, useSavingDialog } from "@/components/confirm";
+import { DialogButtons, DialogHead, submits } from "@/components/dialog-parts";
 import { NONE } from "@/components/estimating/dialog-parts";
+import { Labelled } from "@/components/field-box";
 import { useAppForm, useFormDirty } from "@/components/form";
 import { Refusal } from "@/components/refusal";
 import { Button } from "@/components/ui/button";
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-} from "@/components/ui/dialog";
-import { Label } from "@/components/ui/label";
+import { Dialog, DialogContent, DialogFooter } from "@/components/ui/dialog";
 import { Textarea } from "@/components/ui/textarea";
 import { describeExit } from "@/lib/errors";
 import { createToolingAtom, retireToolingAtom, toolingKey, updateToolingAtom } from "@/rpc/tooling";
@@ -202,25 +196,16 @@ function ToolingFormBody({
   };
 
   return (
-    <form
-      onSubmit={(e) => {
-        e.preventDefault();
-        void form.handleSubmit();
-      }}
-      className="grid gap-5"
-    >
-      <DialogHeader>
-        <DialogTitle>{tool ? `Edit ${tool.number}` : `New ${name}`}</DialogTitle>
-        <DialogDescription>
-          {tool
-            ? tool.condition === RETIRED
-              ? `Retired. Pick a condition to put this ${name} back in use.`
-              : `Where this ${name} is and the state it is in.`
-            : isDie
-              ? "A cutting die you keep. Items name it by number in their die reference."
-              : "A printing plate set you keep. Items name it by number in their print reference."}
-        </DialogDescription>
-      </DialogHeader>
+    <form onSubmit={submits(() => form.handleSubmit())} className="grid gap-5">
+      <DialogHead title={tool ? `Edit ${tool.number}` : `New ${name}`}>
+        {tool
+          ? tool.condition === RETIRED
+            ? `Retired. Pick a condition to put this ${name} back in use.`
+            : `Where this ${name} is and the state it is in.`
+          : isDie
+            ? "A cutting die you keep. Items name it by number in their die reference."
+            : "A printing plate set you keep. Items name it by number in their print reference."}
+      </DialogHead>
 
       <div className="grid gap-4">
         <div className="grid gap-4 sm:grid-cols-2">
@@ -328,7 +313,6 @@ function ToolingFormBody({
       <DialogFooter>
         {tool && onFlagRepair && tool.condition !== RETIRED && tool.repair === null && (
           <Button
-            type="button"
             variant="ghost"
             className="sm:mr-auto"
             aria-label={`${tool.number} needs repair`}
@@ -338,7 +322,7 @@ function ToolingFormBody({
             Needs repair
           </Button>
         )}
-        <Button type="button" variant="outline" onClick={onDone}>
+        <Button variant="outline" onClick={onDone}>
           Cancel
         </Button>
         <form.AppForm>
@@ -392,24 +376,13 @@ function RetireBody({ tool, onDone }: { readonly tool: Tooling; readonly onDone:
   };
 
   return (
-    <form
-      onSubmit={(e) => {
-        e.preventDefault();
-        void submit();
-      }}
-      className="grid gap-5"
-    >
-      <DialogHeader>
-        <DialogTitle>Retire {tool.number}</DialogTitle>
-        <DialogDescription>
-          The {name} stays on record but leaves the list, and its number can be used for a new{" "}
-          {name}.
-          {tool.specNos.length > 0 &&
-            ` ${tool.specNos.length === 1 ? "1 item still names" : `${tool.specNos.length} items still name`} it.`}
-        </DialogDescription>
-      </DialogHeader>
-      <div className="grid gap-2">
-        <Label htmlFor="retire-reason">Reason</Label>
+    <form onSubmit={submits(submit)} className="grid gap-5">
+      <DialogHead title={<>Retire {tool.number}</>}>
+        The {name} stays on record but leaves the list, and its number can be used for a new {name}.
+        {tool.specNos.length > 0 &&
+          ` ${tool.specNos.length === 1 ? "1 item still names" : `${tool.specNos.length} items still name`} it.`}
+      </DialogHead>
+      <Labelled id="retire-reason" label="Reason">
         <Textarea
           id="retire-reason"
           rows={2}
@@ -417,16 +390,9 @@ function RetireBody({ tool, onDone }: { readonly tool: Tooling; readonly onDone:
           placeholder="e.g. Rule broken, scrapped"
           onChange={(e) => setReason(e.target.value)}
         />
-      </div>
+      </Labelled>
       <Refusal message={serverError} />
-      <DialogFooter>
-        <Button type="button" variant="outline" onClick={onDone}>
-          Cancel
-        </Button>
-        <Button type="submit" variant="destructive" disabled={busy}>
-          Retire {name}
-        </Button>
-      </DialogFooter>
+      <DialogButtons onCancel={onDone} save={<>Retire {name}</>} destructive disabled={busy} />
     </form>
   );
 }

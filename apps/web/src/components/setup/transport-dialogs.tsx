@@ -12,18 +12,11 @@ import {
   locationOf,
   locationText,
 } from "@/components/delivery/location-field";
+import { DialogButtons, DialogHead, submits } from "@/components/dialog-parts";
 import { useAppForm, useFormDirty } from "@/components/form";
 import { Refusal } from "@/components/refusal";
 import { SavedFormGuard, useSavedValues } from "@/components/saved-form";
-import { Button } from "@/components/ui/button";
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-} from "@/components/ui/dialog";
+import { Dialog, DialogContent } from "@/components/ui/dialog";
 import { changedFields } from "@/lib/changed-fields";
 import { describeExit } from "@/lib/errors";
 import {
@@ -67,14 +60,11 @@ export function DriverDialog({
   return (
     <Dialog open={target !== null} onOpenChange={onOpenChange}>
       <DialogContent className="sm:max-w-md">
-        <DialogHeader>
-          <DialogTitle>
-            {target?.kind === "edit" ? `Edit driver ${target.row.code}` : "New driver"}
-          </DialogTitle>
-          <DialogDescription>
-            A driver signs in to driver mode with their work email.
-          </DialogDescription>
-        </DialogHeader>
+        <DialogHead
+          title={target?.kind === "edit" ? `Edit driver ${target.row.code}` : "New driver"}
+        >
+          A driver signs in to driver mode with their work email.
+        </DialogHead>
         {target && <DriverFields target={target} onDone={() => onOpenChange(false)} />}
       </DialogContent>
     </Dialog>
@@ -123,14 +113,7 @@ function DriverFields({
   });
   useDirtyDialog(useFormDirty(form));
   return (
-    <form
-      noValidate
-      className="grid gap-4"
-      onSubmit={(e) => {
-        e.preventDefault();
-        void form.handleSubmit();
-      }}
-    >
+    <form noValidate className="grid gap-4" onSubmit={submits(() => form.handleSubmit())}>
       <div className="grid gap-4 sm:grid-cols-[8rem_1fr]">
         <form.AppField name="code">
           {(f) => (
@@ -153,14 +136,11 @@ function DriverFields({
         )}
       </form.AppField>
       <Refusal message={error} plain />
-      <DialogFooter>
-        <Button type="button" variant="outline" onClick={onDone}>
-          Cancel
-        </Button>
+      <DialogButtons onCancel={onDone}>
         <form.AppForm>
           <form.SubmitButton>Save</form.SubmitButton>
         </form.AppForm>
-      </DialogFooter>
+      </DialogButtons>
     </form>
   );
 }
@@ -226,14 +206,9 @@ export function TruckDialog({
   return (
     <Dialog open={target !== null} onOpenChange={onOpenChange}>
       <DialogContent className="max-h-[90vh] overflow-y-auto sm:max-w-lg">
-        <DialogHeader>
-          <DialogTitle>
-            {target?.kind === "edit" ? `Edit truck ${target.row.code}` : "New truck"}
-          </DialogTitle>
-          <DialogDescription>
-            Trips are loaded up to its floor spots and weight, and start with its usual driver.
-          </DialogDescription>
-        </DialogHeader>
+        <DialogHead title={target?.kind === "edit" ? `Edit truck ${target.row.code}` : "New truck"}>
+          Trips are loaded up to its floor spots and weight, and start with its usual driver.
+        </DialogHead>
         {target && <TruckFields target={target} onDone={() => onOpenChange(false)} />}
       </DialogContent>
     </Dialog>
@@ -334,14 +309,7 @@ function TruckFields({
       : []),
   ];
   return (
-    <form
-      noValidate
-      className="grid gap-4"
-      onSubmit={(e) => {
-        e.preventDefault();
-        void form.handleSubmit();
-      }}
-    >
+    <form noValidate className="grid gap-4" onSubmit={submits(() => form.handleSubmit())}>
       <div className="grid gap-4 sm:grid-cols-[8rem_1fr]">
         <form.AppField name="code">
           {(f) => (
@@ -432,14 +400,11 @@ function TruckFields({
         {(f) => <f.TextareaField label="Notes" rows={2} />}
       </form.AppField>
       <Refusal message={error} plain />
-      <DialogFooter>
-        <Button type="button" variant="outline" onClick={onDone}>
-          Cancel
-        </Button>
+      <DialogButtons onCancel={onDone}>
         <form.AppForm>
           <form.SubmitButton>Save</form.SubmitButton>
         </form.AppForm>
-      </DialogFooter>
+      </DialogButtons>
     </form>
   );
 }
@@ -522,14 +487,7 @@ export function TransportSettingsForm({
     },
   });
   return (
-    <form
-      noValidate
-      className="grid max-w-2xl gap-4"
-      onSubmit={(e) => {
-        e.preventDefault();
-        void form.handleSubmit();
-      }}
-    >
+    <form noValidate className="grid max-w-2xl gap-4" onSubmit={submits(() => form.handleSubmit())}>
       <SavedFormGuard form={form} values={values} what="The trip settings have" />
       <fieldset disabled={!canEdit} className="grid gap-4">
         <form.AppField name="plant">

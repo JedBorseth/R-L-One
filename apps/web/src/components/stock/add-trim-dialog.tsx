@@ -5,18 +5,11 @@ import * as AsyncResult from "effect/reactivity/AsyncResult";
 import { useState } from "react";
 import { toast } from "sonner";
 import { useSavingDialog } from "@/components/confirm";
+import { DialogButtons, DialogHead, submits } from "@/components/dialog-parts";
+import { FieldBox, InputField } from "@/components/field-box";
 import { Refusal } from "@/components/refusal";
-import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-} from "@/components/ui/dialog";
-import { Field, FieldLabel } from "@/components/ui/field";
+import { Dialog, DialogContent } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { formatNumber } from "@/lib/format";
 import { describeSheets, sheetSizeText } from "@/lib/units";
@@ -115,20 +108,12 @@ function AddTrimBody({ onDone }: { readonly onDone: () => void }) {
   };
 
   return (
-    <form
-      onSubmit={(e) => {
-        e.preventDefault();
-        void save();
-      }}
-    >
-      <DialogHeader className="border-b px-6 pt-6 pb-4">
-        <DialogTitle>Add trim</DialogTitle>
-        <DialogDescription>
-          For trim that was never on a job or in stock in RL One. It goes into trim stock at $0;
-          nothing is taken from a job or stock board. Lots under {formatNumber(settings.minSheets)}{" "}
-          sheets go on the trim rack, uncounted.
-        </DialogDescription>
-      </DialogHeader>
+    <form onSubmit={submits(save)}>
+      <DialogHead framed title="Add trim">
+        For trim that was never on a job or in stock in RL One. It goes into trim stock at $0;
+        nothing is taken from a job or stock board. Lots under {formatNumber(settings.minSheets)}{" "}
+        sheets go on the trim rack, uncounted.
+      </DialogHead>
       <div className="grid gap-5 px-6 py-5">
         <p className="bg-muted/40 rounded-md px-3 py-2 text-sm">
           Sheets RL One still has in stock or on a job go through <strong>Move to trim</strong>{" "}
@@ -151,18 +136,15 @@ function AddTrimBody({ onDone }: { readonly onDone: () => void }) {
               {grade} · {sheetSizeText(width16ths, length16ths)}
             </p>
           )}
-          <Field>
-            <FieldLabel htmlFor="add-trim-quantity">Sheets</FieldLabel>
-            <Input
-              id="add-trim-quantity"
-              inputMode="numeric"
-              placeholder="0"
-              value={quantity}
-              onChange={(e) => setQuantity(e.target.value)}
-            />
-          </Field>
-          <Field>
-            <FieldLabel htmlFor="add-trim-po">PO on the load tag</FieldLabel>
+          <InputField
+            id="add-trim-quantity"
+            label="Sheets"
+            inputMode="numeric"
+            placeholder="0"
+            value={quantity}
+            onValue={setQuantity}
+          />
+          <FieldBox id="add-trim-po" label="PO on the load tag">
             <Input
               id="add-trim-po"
               placeholder={unknown ? "Unknown" : "e.g. 70012"}
@@ -179,9 +161,8 @@ function AddTrimBody({ onDone }: { readonly onDone: () => void }) {
               />
               <label htmlFor="add-trim-po-unknown">PO unknown</label>
             </div>
-          </Field>
-          <Field className="sm:col-span-2">
-            <FieldLabel htmlFor="add-trim-reason">Reason</FieldLabel>
+          </FieldBox>
+          <FieldBox id="add-trim-reason" label="Reason" className="sm:col-span-2">
             <Input
               id="add-trim-reason"
               list="add-trim-reasons"
@@ -196,19 +177,12 @@ function AddTrimBody({ onDone }: { readonly onDone: () => void }) {
                 <option key={r} value={r} />
               ))}
             </datalist>
-          </Field>
+          </FieldBox>
         </div>
         <CutOffWarning below={below} anyway={anyway} onAnyway={setAnyway} />
         <Refusal message={error} />
       </div>
-      <DialogFooter className="bg-muted/30 border-t px-6 py-4">
-        <Button type="button" variant="ghost" onClick={onDone}>
-          Cancel
-        </Button>
-        <Button type="submit" disabled={saving}>
-          Add trim
-        </Button>
-      </DialogFooter>
+      <DialogButtons framed onCancel={onDone} save="Add trim" disabled={saving} />
     </form>
   );
 }

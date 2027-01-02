@@ -1,16 +1,12 @@
-import {
-  type ProductionPlanInput,
-  ProductionPlanRow,
-  ProductionPlanRpcs,
-  ValidationFailed,
-} from "@rl-one/domain";
+import { type ProductionPlanInput, ProductionPlanRow, ProductionPlanRpcs } from "@rl-one/domain";
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
-import * as Schema from "effect/Schema";
 import * as SqlClient from "effect/sql/SqlClient";
 import { type Followed, followFilters, forViewer } from "../shared/followFilters.ts";
 import { offsetPage } from "../shared/Paging.ts";
+import { invalid } from "../shared/refusals.ts";
+import { rowsAs } from "../shared/rows.ts";
 import { JOB_BOARD_JSON, ROUTE_TEXT } from "./jobBoardSql.ts";
 import { JOB_ORDER_NO, JOB_SAMPLE_JSON, WORKS_ORDER_FROM } from "./rows.ts";
 import { NEXT_PLACE } from "./stepSql.ts";
@@ -20,29 +16,22 @@ import { NEXT_PLACE } from "./stepSql.ts";
  * route and board. Filtering on the board is the material availability view.
  */
 
-const decodeRows = Schema.decodeUnknownEffect(Schema.Array(ProductionPlanRow));
+const readRows = rowsAs(ProductionPlanRow);
 
 /** Rows on one call; the plan is a working list, not a report over years. */
 const MAX_ROWS = 500;
 
-export class ProductionPlanRepo extends Context.Service<
-  ProductionPlanRepo,
+export class ProductionPlanRepo extends Context.Service<ProductionPlanRepo>()(
+  "rl-one/production/ProductionPlanRepo",
   {
-    readonly plan: (
-      input: ProductionPlanInput & Followed,
-    ) => Effect.Effect<ReadonlyArray<ProductionPlanRow>, ValidationFailed>;
-  }
->()("rl-one/production/ProductionPlanRepo") {
-  static readonly layer = Layer.effect(
-    ProductionPlanRepo,
-    Effect.gen(function* () {
+    make: Effect.gen(function* () {
       const sql = yield* SqlClient.SqlClient;
 
       const plan = Effect.fn("ProductionPlanRepo.plan")(function* (
         input: ProductionPlanInput & Followed,
       ) {
         if (input.dueFrom !== undefined && input.dueFrom > input.dueTo) {
-          return yield* new ValidationFailed({ message: "`dueTo` is before `dueFrom`" });
+          return yield* invalid("`dueTo` is before `dueFrom`");
         }
         const where = [
           sql`w.due_on <= ${input.dueTo}::date`,
@@ -109,12 +98,14 @@ export class ProductionPlanRepo extends Context.Service<
           WHERE ${boardWhere}
           ORDER BY j."dueOn", j."woNo"
           LIMIT ${Math.min(input.limit ?? MAX_ROWS, MAX_ROWS)} OFFSET ${input.offset ?? 0}
-        `.pipe(Effect.flatMap(decodeRows), Effect.orDie);
+        `.pipe(readRows);
       });
 
       return { plan };
     }),
-  );
+  },
+) {
+  static readonly layer = Layer.effect(ProductionPlanRepo, ProductionPlanRepo.make);
 }
 
 export const ProductionPlanHandlers = ProductionPlanRpcs.toLayer(

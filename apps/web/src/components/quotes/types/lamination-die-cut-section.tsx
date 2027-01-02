@@ -133,7 +133,6 @@ export function LaminationDieCutSection({
                 Quoted with each piece laminated on its own board, with no sheet or trim.
               </span>
               <Button
-                type="button"
                 size="sm"
                 variant="outline"
                 onClick={() =>

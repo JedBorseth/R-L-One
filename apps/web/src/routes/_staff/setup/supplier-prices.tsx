@@ -16,6 +16,7 @@ import { useState } from "react";
 import { toast } from "sonner";
 import { DataTable } from "@/components/data-table";
 import { MoreRowsToCome } from "@/components/data-table/growing";
+import { Labelled } from "@/components/field-box";
 import { SelectFilter } from "@/components/filters";
 import { SupplierLink } from "@/components/links";
 import { OneLine } from "@/components/one-line";
@@ -25,7 +26,6 @@ import { QueryView } from "@/components/query-view";
 import { Refusal } from "@/components/refusal";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
 import { useAccess } from "@/lib/access";
 import { useCadRates } from "@/lib/cad-rates";
 import { describeExit } from "@/lib/errors";
@@ -235,8 +235,7 @@ function ChangeForm() {
               changed();
             }}
           />
-          <div className="grid gap-1.5">
-            <Label htmlFor="price-change-value">{method === "pct" ? "%" : "Per MSF"}</Label>
+          <Labelled tight id="price-change-value" label={method === "pct" ? "%" : "Per MSF"}>
             <PriceInput
               twin={method === "pct" ? null : cadTwin(currency)}
               id="price-change-value"
@@ -249,7 +248,7 @@ function ChangeForm() {
                 changed();
               }}
             />
-          </div>
+          </Labelled>
           <SelectFilter
             label="Rounding"
             value={rounding}
@@ -260,8 +259,7 @@ function ChangeForm() {
               changed();
             }}
           />
-          <div className="grid gap-1.5">
-            <Label htmlFor="price-change-grades">Grades containing</Label>
+          <Labelled tight id="price-change-grades" label="Grades containing">
             <Input
               id="price-change-grades"
               className="w-40"
@@ -272,7 +270,7 @@ function ChangeForm() {
                 changed();
               }}
             />
-          </div>
+          </Labelled>
           <Button data-save onClick={() => void runPreview()} disabled={pending}>
             {pending && !preview ? "Checking…" : "Preview"}
           </Button>
@@ -308,8 +306,7 @@ function ChangeForm() {
             )}
             {access.canCall("applySupplierPriceChange") && preview.lines.length > 0 && (
               <div className="flex flex-wrap items-end gap-3">
-                <div className="grid flex-1 gap-1.5">
-                  <Label htmlFor="price-change-reason">Reason</Label>
+                <Labelled tight id="price-change-reason" label="Reason" className="flex-1">
                   <Input
                     id="price-change-reason"
                     value={reason}
@@ -317,9 +314,8 @@ function ChangeForm() {
                     placeholder="Kept with the old and new prices"
                     onChange={(e) => setReason(e.target.value)}
                   />
-                </div>
-                <div className="grid gap-1.5">
-                  <Label htmlFor="price-change-starts">Starts on</Label>
+                </Labelled>
+                <Labelled tight id="price-change-starts" label="Starts on">
                   <Input
                     id="price-change-starts"
                     type="date"
@@ -328,7 +324,7 @@ function ChangeForm() {
                     title="Blank: now"
                     onChange={(e) => setStartsOn(e.target.value)}
                   />
-                </div>
+                </Labelled>
                 <Button
                   data-save
                   variant="destructive"

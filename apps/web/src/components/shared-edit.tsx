@@ -114,11 +114,10 @@ export function useSharedEdit<R extends object, V extends object>({
           </div>
         </div>
         <div className="flex flex-wrap gap-2 pl-6">
-          <Button type="button" size="sm" variant="outline" onClick={() => put(merged.values)}>
+          <Button size="sm" variant="outline" onClick={() => put(merged.values)}>
             Keep what I typed
           </Button>
           <Button
-            type="button"
             size="sm"
             variant="outline"
             onClick={() => {

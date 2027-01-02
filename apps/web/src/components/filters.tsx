@@ -3,6 +3,7 @@ import * as Schema from "effect/Schema";
 import { type ReactNode, useEffect, useId, useState } from "react";
 import { ListHead } from "@/components/data-table/frozen";
 import { DateInput } from "@/components/date-input";
+import { Labelled } from "@/components/field-box";
 import { StaffInput } from "@/components/staff-input";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Input } from "@/components/ui/input";
@@ -106,8 +107,7 @@ export function StaffFilter({
   const [draft, setDraft] = useState(value ?? "");
   useEffect(() => setDraft(value ?? ""), [value]);
   return (
-    <div className="grid w-full gap-1.5 sm:w-64">
-      <Label htmlFor={id}>{label}</Label>
+    <Labelled tight id={id} label={label} className="w-full sm:w-64">
       <StaffInput
         id={id}
         fill="email"
@@ -120,7 +120,7 @@ export function StaffFilter({
           else if (isStaffEmail(email)) onChange(email);
         }}
       />
-    </div>
+    </Labelled>
   );
 }
 
@@ -140,8 +140,7 @@ export function SelectFilter<T extends string>({
 }) {
   const id = useId();
   return (
-    <div className="grid gap-1.5">
-      <Label htmlFor={id}>{label}</Label>
+    <Labelled tight id={id} label={label}>
       <Select
         value={value ?? "__all"}
         onValueChange={(next) => onChange(next === "__all" ? undefined : (next as T))}
@@ -162,7 +161,7 @@ export function SelectFilter<T extends string>({
           })}
         </SelectContent>
       </Select>
-    </div>
+    </Labelled>
   );
 }
 
@@ -199,9 +198,8 @@ export function DateFilter({
 }) {
   const id = useId();
   return (
-    <div className="grid gap-1.5">
-      <Label htmlFor={id}>{label}</Label>
+    <Labelled tight id={id} label={label}>
       <DateInput id={id} className="w-40" value={value} onChange={onChange} />
-    </div>
+    </Labelled>
   );
 }

@@ -582,7 +582,7 @@ function NotesEditable({
           heading · <kbd className="font-mono">-</kbd> list · <kbd className="font-mono">[]</kbd>{" "}
           to-do
         </p>
-        <Button type="button" variant="outline" size="sm" onClick={insertTemplate}>
+        <Button variant="outline" size="sm" onClick={insertTemplate}>
           <ClipboardListIcon />
           Customer requirements template
         </Button>
@@ -640,13 +640,7 @@ function NotesEditable({
           </div>
         ))}
       </div>
-      <Button
-        type="button"
-        variant="ghost"
-        size="sm"
-        className="text-muted-foreground"
-        onClick={addAtEnd}
-      >
+      <Button variant="ghost" size="sm" className="text-muted-foreground" onClick={addAtEnd}>
         <PlusIcon />
         Add a block
       </Button>

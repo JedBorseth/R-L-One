@@ -1,11 +1,9 @@
 import {
-  type CurrentUser,
   QUICKBOOKS_CALLBACK_PATH,
   type QuickBooksCheck,
   QuickBooksCompany,
   QuickBooksEnvironment,
   type QuickBooksStatus,
-  ValidationFailed,
 } from "@rl-one/domain";
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
@@ -13,6 +11,8 @@ import * as Layer from "effect/Layer";
 import * as Schema from "effect/Schema";
 import * as SqlClient from "effect/sql/SqlClient";
 import { actorId } from "../shared/Actor.ts";
+import { invalid } from "../shared/refusals.ts";
+import { rowsAs } from "../shared/rows.ts";
 import {
   authorizeUrl,
   Intuit,
@@ -47,11 +47,10 @@ const ConnectionRow = Schema.Struct({
   lastUsedAt: Schema.NullOr(Schema.Date),
   lastError: Schema.NullOr(Schema.String),
 });
-type ConnectionRow = typeof ConnectionRow.Type;
 const decodeConnection = Schema.decodeUnknownEffect(Schema.Array(ConnectionRow));
 
 const StateRow = Schema.Struct({ redirectUri: Schema.String });
-const decodeState = Schema.decodeUnknownEffect(Schema.Array(StateRow));
+const readState = rowsAs(StateRow);
 
 const SELECT_CONNECTION = `
   SELECT c.realm_id AS "realmId", c.environment, c.company,
@@ -77,31 +76,10 @@ export interface QuickBooksCallback {
  * The QuickBooks Online connection (`quickbooks_connection`, docs/quickbooks.md): connecting
  * through Intuit's approval page, keeping the tokens fresh, and reaching the company with them.
  */
-export class QuickBooksRepo extends Context.Service<
-  QuickBooksRepo,
+export class QuickBooksRepo extends Context.Service<QuickBooksRepo>()(
+  "rl-one/quickbooks/QuickBooksRepo",
   {
-    readonly status: Effect.Effect<QuickBooksStatus>;
-    /** Opens an approval for the signed-in admin; the browser goes to the address returned. */
-    readonly start: (origin: string) => Effect.Effect<string, ValidationFailed, CurrentUser>;
-    /** Finishes the approval Intuit sent back, replacing any connection there was. */
-    readonly complete: (
-      callback: QuickBooksCallback,
-    ) => Effect.Effect<void, ValidationFailed, CurrentUser>;
-    /** Reads the company, its customers and tax codes now, renewing the tokens if they need it. */
-    readonly check: Effect.Effect<QuickBooksCheck, ValidationFailed>;
-    /** Drops the connection here and at Intuit. */
-    readonly disconnect: Effect.Effect<void>;
-    /**
-     * Renews the tokens whatever their age, so the connection never reaches Intuit's 100 days
-     * unused (the backend's daily job). Does nothing when not connected; a failure is kept in
-     * `last_error` and logged.
-     */
-    readonly keepAlive: Effect.Effect<void>;
-  }
->()("rl-one/quickbooks/QuickBooksRepo") {
-  static readonly layer = Layer.effect(
-    QuickBooksRepo,
-    Effect.gen(function* () {
+    make: Effect.gen(function* () {
       const sql = yield* SqlClient.SqlClient;
       const intuit = yield* Intuit;
 
@@ -110,7 +88,7 @@ export class QuickBooksRepo extends Context.Service<
       });
       const requireKeys = Effect.gen(function* () {
         const keys = yield* appKeys;
-        if (keys === null) return yield* new ValidationFailed({ message: NOT_SET_UP });
+        if (keys === null) return yield* invalid(NOT_SET_UP);
         return keys;
       });
 
@@ -149,7 +127,7 @@ export class QuickBooksRepo extends Context.Service<
           .withTransaction(
             Effect.gen(function* () {
               const row = yield* connection(true);
-              if (row === null) return yield* new ValidationFailed({ message: NOT_CONNECTED });
+              if (row === null) return yield* invalid(NOT_CONNECTED);
               const base = { environment: row.environment, realmId: row.realmId };
               if (
                 !force &&
@@ -175,11 +153,7 @@ export class QuickBooksRepo extends Context.Service<
             Effect.catchTag("SqlError", Effect.die),
             Effect.catchTag("IntuitError", (error) =>
               recordError(error.revoked ? `${RECONNECT} (${error.message})` : error.message).pipe(
-                Effect.andThen(
-                  Effect.fail(
-                    new ValidationFailed({ message: error.revoked ? RECONNECT : error.message }),
-                  ),
-                ),
+                Effect.andThen(Effect.fail(invalid(error.revoked ? RECONNECT : error.message))),
               ),
             ),
           );
@@ -205,6 +179,7 @@ export class QuickBooksRepo extends Context.Service<
         } satisfies QuickBooksStatus;
       }).pipe(Effect.withSpan("QuickBooksRepo.status"));
 
+      /** Opens an approval for the signed-in admin; the browser goes to the address returned. */
       const start = Effect.fn("QuickBooksRepo.start")(function* (origin: string) {
         const keys = yield* requireKeys;
         const by = yield* actorId;
@@ -221,6 +196,7 @@ export class QuickBooksRepo extends Context.Service<
         return authorizeUrl(keys, state, redirectUri);
       });
 
+      /** Finishes the approval Intuit sent back, replacing any connection there was. */
       const complete = Effect.fn("QuickBooksRepo.complete")(function* (
         callback: QuickBooksCallback,
       ) {
@@ -231,14 +207,13 @@ export class QuickBooksRepo extends Context.Service<
           WHERE state = ${callback.state} AND created_by = ${by}
             AND created_at >= now() - make_interval(mins => ${STATE_MINUTES})
           RETURNING redirect_uri AS "redirectUri"
-        `.pipe(Effect.flatMap(decodeState), Effect.orDie);
+        `.pipe(readState);
         if (opened === undefined) {
-          return yield* new ValidationFailed({
-            message:
-              "That QuickBooks approval has expired or was started by someone else. Press Connect again.",
-          });
+          return yield* invalid(
+            "That QuickBooks approval has expired or was started by someone else. Press Connect again.",
+          );
         }
-        const failed = (error: IntuitError) => new ValidationFailed({ message: error.message });
+        const failed = (error: IntuitError) => invalid(error.message);
         const tokens = yield* intuit
           .exchangeCode(keys, callback.code, opened.redirectUri)
           .pipe(Effect.mapError(failed));
@@ -271,6 +246,7 @@ export class QuickBooksRepo extends Context.Service<
         yield* Effect.logInfo(`QuickBooks company ${company.name} (${keys.environment}) connected`);
       });
 
+      /** Reads the company, its customers and tax codes now, renewing the tokens if they need it. */
       const check = Effect.gen(function* () {
         const keys = yield* requireKeys;
         const current = yield* session(keys, false);
@@ -280,9 +256,7 @@ export class QuickBooksRepo extends Context.Service<
         );
         const [company, customerCount, taxCodes] = yield* read.pipe(
           Effect.catchTag("IntuitError", (error) =>
-            recordError(error.message).pipe(
-              Effect.andThen(Effect.fail(new ValidationFailed({ message: error.message }))),
-            ),
+            recordError(error.message).pipe(Effect.andThen(Effect.fail(invalid(error.message)))),
           ),
         );
         yield* sql`
@@ -298,6 +272,7 @@ export class QuickBooksRepo extends Context.Service<
         } satisfies QuickBooksCheck;
       }).pipe(Effect.withSpan("QuickBooksRepo.check"));
 
+      /** Drops the connection here and at Intuit. */
       const disconnect = Effect.gen(function* () {
         const row = yield* connection(false);
         if (row === null) return;
@@ -321,6 +296,11 @@ export class QuickBooksRepo extends Context.Service<
         yield* Effect.logInfo(`QuickBooks company ${row.company.name} disconnected`);
       }).pipe(Effect.withSpan("QuickBooksRepo.disconnect"));
 
+      /**
+       * Renews the tokens whatever their age, so the connection never reaches Intuit's 100 days
+       * unused (the backend's daily job). Does nothing when not connected; a failure is kept in
+       * `last_error` and logged.
+       */
       const keepAlive = Effect.gen(function* () {
         const keys = yield* appKeys;
         if (keys === null || (yield* connection(false)) === null) return;
@@ -331,9 +311,11 @@ export class QuickBooksRepo extends Context.Service<
         );
       }).pipe(Effect.withSpan("QuickBooksRepo.keepAlive"));
 
-      return QuickBooksRepo.of({ status, start, complete, check, disconnect, keepAlive });
+      return { status, start, complete, check, disconnect, keepAlive };
     }),
-  );
+  },
+) {
+  static readonly layer = Layer.effect(QuickBooksRepo, QuickBooksRepo.make);
 
   /** Over the live Intuit. */
   static readonly layerLive = QuickBooksRepo.layer.pipe(Layer.provide(Intuit.layerLive));

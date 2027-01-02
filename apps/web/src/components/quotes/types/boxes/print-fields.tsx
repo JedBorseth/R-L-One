@@ -156,7 +156,6 @@ export function InkFields({
               </span>
               {inks.length > 1 && (
                 <Button
-                  type="button"
                   variant="ghost"
                   size="icon"
                   className="text-muted-foreground col-start-4 row-start-1 size-8 @md:col-start-5 compact:size-7"
@@ -183,7 +182,6 @@ export function InkFields({
         <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1">
           <Button
             id={addId}
-            type="button"
             variant="link"
             size="sm"
             className="h-8 px-0 has-[>svg]:px-0 @md:absolute @md:top-0 @md:right-0 @md:h-4 @md:gap-1 @md:text-xs compact:h-7 compact:@md:h-4"

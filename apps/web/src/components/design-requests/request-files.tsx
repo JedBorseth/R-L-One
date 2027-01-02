@@ -161,7 +161,6 @@ export function ChosenFiles({
                   {c.name}
                 </p>
                 <Button
-                  type="button"
                   variant="secondary"
                   size="icon"
                   className="absolute top-1 right-1 size-6 shadow-sm"
@@ -175,13 +174,12 @@ export function ChosenFiles({
           </ul>
         )}
         <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
-          <Button type="button" variant="outline" size="sm" onClick={() => input.current?.click()}>
+          <Button variant="outline" size="sm" onClick={() => input.current?.click()}>
             <ImagePlusIcon />
             Add pictures or files
           </Button>
           {/* A phone or tablet: straight to the camera. */}
           <Button
-            type="button"
             variant="outline"
             size="sm"
             className="hidden pointer-coarse:inline-flex"

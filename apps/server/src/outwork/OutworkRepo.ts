@@ -1,9 +1,6 @@
 import {
-  type CurrentUser,
-  InvalidState,
   inchesText,
   type ListOutworkInput,
-  NotFound,
   OutworkItem,
   OutworkSend,
   type PurchaseOrder,
@@ -11,8 +8,6 @@ import {
   type RaiseLineOrderInput,
   type RaiseOutworkOrderInput,
   type RecordOutworkSendInput,
-  type UnknownReference,
-  ValidationFailed,
 } from "@rl-one/domain";
 import { costAt } from "@rl-one/domain/quoting";
 import * as Context from "effect/Context";
@@ -34,9 +29,11 @@ import { actorId } from "../shared/Actor.ts";
 import { boardNameSql } from "../shared/boardName.ts";
 import { jsonRows } from "../shared/JsonRows.ts";
 import { References } from "../shared/References.ts";
+import { invalid, invalidState, notFound } from "../shared/refusals.ts";
+import { rowsAs, rowsOf } from "../shared/rows.ts";
 import { holdNumbers } from "../shared/Sequences.ts";
 
-const decodeSends = Schema.decodeUnknownEffect(Schema.Array(OutworkSend));
+const readSends = rowsAs(OutworkSend);
 const SendRow = Schema.Struct({
   ...OutworkSend.fields,
   createdAt: Schema.DateFromString,
@@ -61,7 +58,7 @@ const ItemRow = Schema.Struct({
   quotedWork: Schema.NullOr(QuotedWork),
   jobQty: Schema.NullOr(Schema.Number),
 });
-const decodeItems = Schema.decodeUnknownEffect(Schema.Array(ItemRow));
+const readItems = rowsAs(ItemRow);
 
 const StepRow = Schema.Struct({
   id: Schema.Int,
@@ -84,7 +81,7 @@ const StepRow = Schema.Struct({
   colours: Schema.Array(Schema.String),
   quotedLabel: Schema.NullOr(Schema.String),
 });
-const decodeSteps = Schema.decodeUnknownEffect(Schema.Array(StepRow));
+const readSteps = rowsAs(StepRow);
 
 const LineRow = Schema.Struct({
   id: Schema.Int,
@@ -98,7 +95,7 @@ const LineRow = Schema.Struct({
   /** Live purchase orders for the job: its board, or steps done outside. */
   jobPoNos: Schema.Array(Schema.Int),
 });
-const decodeLines = Schema.decodeUnknownEffect(Schema.Array(LineRow));
+const readLines = rowsAs(LineRow);
 
 const PoLineRow = Schema.Struct({
   id: Schema.Int,
@@ -106,11 +103,9 @@ const PoLineRow = Schema.Struct({
   outwork: Schema.Boolean,
   woNo: Schema.NullOr(Schema.Int),
 });
-const decodePoLines = Schema.decodeUnknownEffect(Schema.Array(PoLineRow));
-const decodeSent = Schema.decodeUnknownEffect(Schema.Array(Schema.Struct({ qty: Schema.Number })));
-const decodeText = Schema.decodeUnknownEffect(
-  Schema.Array(Schema.Struct({ description: Schema.String })),
-);
+const readPoLines = rowsAs(PoLineRow);
+const readSent = rowsOf({ qty: Schema.Number });
+const readText = rowsOf({ description: Schema.String });
 
 const SEND_COLUMNS = `
   os.id, os.po_line_id AS "poLineId", os.quantity::float8 AS quantity,
@@ -177,43 +172,19 @@ const JOB_JOINS = `
  * themselves, and goods coming back on them, are `PurchasingRepo`'s; `returns.ts` passes a
  * return on to the job.
  */
-export class OutworkRepo extends Context.Service<
-  OutworkRepo,
-  {
-    readonly list: (input: ListOutworkInput) => Effect.Effect<ReadonlyArray<OutworkItem>>;
-    readonly raiseStep: (
-      input: RaiseOutworkOrderInput,
-    ) => Effect.Effect<
-      PurchaseOrder,
-      NotFound | UnknownReference | InvalidState | ValidationFailed,
-      CurrentUser
-    >;
-    readonly raiseLine: (
-      input: RaiseLineOrderInput,
-    ) => Effect.Effect<
-      PurchaseOrder,
-      NotFound | UnknownReference | InvalidState | ValidationFailed,
-      CurrentUser
-    >;
-    readonly send: (
-      input: RecordOutworkSendInput,
-    ) => Effect.Effect<OutworkSend, NotFound | InvalidState | ValidationFailed, CurrentUser>;
-  }
->()("rl-one/outwork/OutworkRepo") {
-  static readonly layer = Layer.effect(
-    OutworkRepo,
-    Effect.gen(function* () {
-      const sql = yield* SqlClient.SqlClient;
-      const references = yield* References;
-      const purchasing = yield* PurchasingRepo;
+export class OutworkRepo extends Context.Service<OutworkRepo>()("rl-one/outwork/OutworkRepo", {
+  make: Effect.gen(function* () {
+    const sql = yield* SqlClient.SqlClient;
+    const references = yield* References;
+    const purchasing = yield* PurchasingRepo;
 
-      const list = Effect.fn("OutworkRepo.list")(function* (input: ListOutworkInput) {
-        const jobFilters = [
-          ...(input.woNo === undefined ? [] : [sql`w.wo_no = ${input.woNo}`]),
-          ...(input.orderNo === undefined ? [] : [sql`l.order_no = ${input.orderNo}`]),
-        ];
-        const openLine = input.openOnly ? [sql`pol.status IN ('open', 'part_received')`] : [];
-        const rows = yield* sql`
+    const list = Effect.fn("OutworkRepo.list")(function* (input: ListOutworkInput) {
+      const jobFilters = [
+        ...(input.woNo === undefined ? [] : [sql`w.wo_no = ${input.woNo}`]),
+        ...(input.orderNo === undefined ? [] : [sql`l.order_no = ${input.orderNo}`]),
+      ];
+      const openLine = input.openOnly ? [sql`pol.status IN ('open', 'part_received')`] : [];
+      const rows = yield* sql`
           SELECT * FROM (
             -- Steps on a purchase order.
             SELECT 'step' AS kind, ${sql.literal(PO_COLUMNS)}, ${sql.literal(JOB_COLUMNS)},
@@ -262,33 +233,31 @@ export class OutworkRepo extends Context.Service<
           ORDER BY (x.status = 'back'), (x.status <> 'to_order'),
                    coalesce(x."dueBackOn", x."jobDueOn"), x."poNo", x."woNo", x.seq
           LIMIT 500
-        `.pipe(Effect.flatMap(decodeItems), Effect.orDie);
-        return rows.map(
-          ({ quotedWork, jobQty, ...row }) =>
-            new OutworkItem({
-              ...row,
-              sends: row.sends.map((send) => new OutworkSend(send)),
-              quoted: quotedWork === null ? null : quotedAt(quotedWork, jobQty ?? 0),
-            }),
-        );
-      });
+        `.pipe(readItems);
+      return rows.map(
+        ({ quotedWork, jobQty, ...row }) =>
+          new OutworkItem({
+            ...row,
+            sends: row.sends.map((send) => new OutworkSend(send)),
+            quoted: quotedWork === null ? null : quotedAt(quotedWork, jobQty ?? 0),
+          }),
+      );
+    });
 
-      const jobState = (woNo: number, message: string) =>
-        new InvalidState({ entity: "WorksOrder", key: String(woNo), message });
-      const opState = (id: number, message: string) =>
-        new InvalidState({ entity: "JobOperation", key: String(id), message });
+    const jobState = (woNo: number, message: string) => invalidState("WorksOrder", woNo, message);
+    const opState = (id: number, message: string) => invalidState("JobOperation", id, message);
 
-      const raiseStep = Effect.fn("OutworkRepo.raiseStep")(
-        function* (input: RaiseOutworkOrderInput) {
-          yield* holdNumbers(sql, "purchase");
-          // Locked first, then read: read in the locking statement, a PO raised for the step
-          // while this waited would be missed and two requests could both raise one.
-          yield* sql`
+    const raiseStep = Effect.fn("OutworkRepo.raiseStep")(
+      function* (input: RaiseOutworkOrderInput) {
+        yield* holdNumbers(sql, "purchase");
+        // Locked first, then read: read in the locking statement, a PO raised for the step
+        // while this waited would be missed and two requests could both raise one.
+        yield* sql`
             SELECT o.id FROM job_operations o JOIN works_orders w ON w.wo_no = o.wo_no
             WHERE o.id = ${input.operationId}
             FOR UPDATE OF w, o
           `.pipe(Effect.orDie);
-          const [step] = yield* sql`
+        const [step] = yield* sql`
             SELECT o.id, o.wo_no AS "woNo", w.status AS "jobStatus",
                    o.completed_at IS NOT NULL AS complete, o.outside_process_code AS "processCode",
                    (SELECT count(*) FROM production_bookings b
@@ -315,147 +284,139 @@ export class OutworkRepo extends Context.Service<
             LEFT JOIN LATERAL job_design(p.spec_version_id, w.kept_design) v ON true
             WHERE o.id = ${input.operationId}
             FOR UPDATE OF w, o
-          `.pipe(Effect.flatMap(decodeSteps), Effect.orDie);
-          if (!step) {
-            return yield* new NotFound({
-              entity: "JobOperation",
-              key: String(input.operationId),
-            });
-          }
-          if (step.jobStatus === "complete" || step.jobStatus === "cancelled") {
-            return yield* jobState(step.woNo, `job is ${step.jobStatus}`);
-          }
-          if (step.complete) return yield* opState(step.id, "operation is complete");
-          if (step.wholeItemPoNo !== null) {
-            return yield* jobState(
-              step.woNo,
-              `the whole item is being bought on PO ${step.wholeItemPoNo}`,
-            );
-          }
-          if (step.openPoNos.length > 0) {
-            return yield* opState(step.id, `the step is on PO ${step.openPoNos.join(", ")}`);
-          }
-          const processCode = input.outsideProcessCode ?? step.processCode;
-          if (processCode === null) {
-            return yield* new ValidationFailed({ message: "say what the supplier is to do" });
-          }
-          yield* references.check("outsideProcessCode", "outside_process", processCode);
-          if (step.processCode === null && step.bookings > 0) {
-            return yield* opState(
-              step.id,
-              "part of the step is booked in-house; add a step for the part that goes out",
-            );
-          }
-          if (processCode !== step.processCode) {
-            yield* requireNoTimer(sql, { woNo: step.woNo, operationId: step.id });
-            // The step leaves the plan: a supplier's due date takes its place.
-            yield* sql`
+          `.pipe(readSteps);
+        if (!step) {
+          return yield* notFound("JobOperation", input.operationId);
+        }
+        if (step.jobStatus === "complete" || step.jobStatus === "cancelled") {
+          return yield* jobState(step.woNo, `job is ${step.jobStatus}`);
+        }
+        if (step.complete) return yield* opState(step.id, "operation is complete");
+        if (step.wholeItemPoNo !== null) {
+          return yield* jobState(
+            step.woNo,
+            `the whole item is being bought on PO ${step.wholeItemPoNo}`,
+          );
+        }
+        if (step.openPoNos.length > 0) {
+          return yield* opState(step.id, `the step is on PO ${step.openPoNos.join(", ")}`);
+        }
+        const processCode = input.outsideProcessCode ?? step.processCode;
+        if (processCode === null) {
+          return yield* invalid("say what the supplier is to do");
+        }
+        yield* references.check("outsideProcessCode", "outside_process", processCode);
+        if (step.processCode === null && step.bookings > 0) {
+          return yield* opState(
+            step.id,
+            "part of the step is booked in-house; add a step for the part that goes out",
+          );
+        }
+        if (processCode !== step.processCode) {
+          yield* requireNoTimer(sql, { woNo: step.woNo, operationId: step.id });
+          // The step leaves the plan: a supplier's due date takes its place.
+          yield* sql`
               UPDATE job_operations
               SET outside_process_code = ${processCode}, planned_on = NULL, sequence_on_day = NULL,
                   date_locked = false
               WHERE id = ${step.id}
             `.pipe(Effect.orDie);
-          }
-          const [process] = yield* sql`
+        }
+        const [process] = yield* sql`
             SELECT coalesce(nullif(description, ''), code) AS description FROM reference_codes
             WHERE kind = 'outside_process' AND code = ${processCode}
-          `.pipe(Effect.flatMap(decodeText), Effect.orDie);
-          // The line covers what is left of the step, whatever it is counted in: sheets that
-          // make two boxes each, or one LOT.
-          const covers = step.remainingQty > 0 ? step.remainingQty : step.plannedQty;
-          const sheets = [
-            input.onSheets === undefined ? "" : `on ${input.onSheets.toLocaleString("en-CA")}`,
-            step.sheetWidth16ths && step.sheetLength16ths
-              ? `sheets ${inchesText(step.sheetWidth16ths / 16)} × ${inchesText(step.sheetLength16ths / 16)} in`
-              : "sheets",
-            step.board,
-            step.numberUp > 1 ? `${step.numberUp} up` : "",
-          ].filter(Boolean);
-          const processName = process?.description ?? processCode;
-          // A printer is told what to print; whoever else, what the quote called the work.
-          const colours = step.colours.map((c) => c.trim()).filter(Boolean);
-          const detail = [
-            step.quotedLabel !== null &&
-            step.quotedLabel.toLowerCase() !== processName.toLowerCase()
-              ? step.quotedLabel
-              : "",
-            /print/i.test(`${processCode} ${processName}`) && colours.length > 0
-              ? `prints ${colours.join(", ")}`
-              : "",
-          ].filter(Boolean);
-          const line = {
-            description:
-              input.description?.trim() ||
-              `${processName}${detail.length > 0 ? ` (${detail.join("; ")})` : ""}: ${step.item}${
-                input.inSheets || input.onSheets !== undefined
-                  ? ` (${sheets.join(", ").replace(/^(on [\d,]+), sheets/, "$1 sheets")})`
-                  : ""
-              }`,
-            quantity: input.quantity,
-            unitCode: input.unitCode ?? "EAC",
-            price: input.price,
-            dueOn: input.dueOn,
-            worksOrderNo: step.woNo,
-            jobOperation: {
-              id: step.id,
-              qtyEach: covers > 0 ? covers / input.quantity : 1,
-              inSheets: input.inSheets ?? false,
-            },
-          };
-          const withShipping = Effect.fnUntraced(function* (order: PurchaseOrder) {
-            if (!input.shipping) return order;
-            return yield* purchasing.setPurchaseOrderCharges(order.poNo, [
-              ...order.charges.map((c) => ({
-                id: c.id,
-                ...(c.chargeType === null ? {} : { chargeType: c.chargeType }),
-                description: c.description,
-                value: c.value ?? 0,
-              })),
-              { description: `Shipping, job ${step.woNo}`, value: input.shipping },
-            ]);
-          });
-          // Called off against the supplier's blanket PO: a new line on it (WIPm007).
-          if (input.blanketPoNo !== undefined) {
-            const called = yield* purchasing.addCallOffLine({
-              poNo: input.blanketPoNo,
-              supplierCode: input.supplierCode,
-              line,
-            });
-            return yield* withShipping(called);
-          }
-          const raised = yield* purchasing.createPurchaseOrder({
-            type: "sundry",
-            category: "out_work",
+          `.pipe(readText);
+        // The line covers what is left of the step, whatever it is counted in: sheets that
+        // make two boxes each, or one LOT.
+        const covers = step.remainingQty > 0 ? step.remainingQty : step.plannedQty;
+        const sheets = [
+          input.onSheets === undefined ? "" : `on ${input.onSheets.toLocaleString("en-CA")}`,
+          step.sheetWidth16ths && step.sheetLength16ths
+            ? `sheets ${inchesText(step.sheetWidth16ths / 16)} × ${inchesText(step.sheetLength16ths / 16)} in`
+            : "sheets",
+          step.board,
+          step.numberUp > 1 ? `${step.numberUp} up` : "",
+        ].filter(Boolean);
+        const processName = process?.description ?? processCode;
+        // A printer is told what to print; whoever else, what the quote called the work.
+        const colours = step.colours.map((c) => c.trim()).filter(Boolean);
+        const detail = [
+          step.quotedLabel !== null && step.quotedLabel.toLowerCase() !== processName.toLowerCase()
+            ? step.quotedLabel
+            : "",
+          /print/i.test(`${processCode} ${processName}`) && colours.length > 0
+            ? `prints ${colours.join(", ")}`
+            : "",
+        ].filter(Boolean);
+        const line = {
+          description:
+            input.description?.trim() ||
+            `${processName}${detail.length > 0 ? ` (${detail.join("; ")})` : ""}: ${step.item}${
+              input.inSheets || input.onSheets !== undefined
+                ? ` (${sheets.join(", ").replace(/^(on [\d,]+), sheets/, "$1 sheets")})`
+                : ""
+            }`,
+          quantity: input.quantity,
+          unitCode: input.unitCode ?? "EAC",
+          price: input.price,
+          dueOn: input.dueOn,
+          worksOrderNo: step.woNo,
+          jobOperation: {
+            id: step.id,
+            qtyEach: covers > 0 ? covers / input.quantity : 1,
+            inSheets: input.inSheets ?? false,
+          },
+        };
+        const withShipping = Effect.fnUntraced(function* (order: PurchaseOrder) {
+          if (!input.shipping) return order;
+          return yield* purchasing.setPurchaseOrderCharges(order.poNo, [
+            ...order.charges.map((c) => ({
+              id: c.id,
+              ...(c.chargeType === null ? {} : { chargeType: c.chargeType }),
+              description: c.description,
+              value: c.value ?? 0,
+            })),
+            { description: `Shipping, job ${step.woNo}`, value: input.shipping },
+          ]);
+        });
+        // Called off against the supplier's blanket PO: a new line on it (WIPm007).
+        if (input.blanketPoNo !== undefined) {
+          const called = yield* purchasing.addCallOffLine({
+            poNo: input.blanketPoNo,
             supplierCode: input.supplierCode,
-            ...(input.notes === undefined ? {} : { notes: input.notes }),
-            lines: [line],
+            line,
           });
-          return yield* withShipping(raised);
-        },
-        sql.withTransaction,
-        // Only stocked-product lines are checked for their spec's latest version.
-        Effect.catchTag(["SqlError", "NotLatestSpecVersion"], Effect.die),
-      );
+          return yield* withShipping(called);
+        }
+        const raised = yield* purchasing.createPurchaseOrder({
+          type: "sundry",
+          category: "out_work",
+          supplierCode: input.supplierCode,
+          ...(input.notes === undefined ? {} : { notes: input.notes }),
+          lines: [line],
+        });
+        return yield* withShipping(raised);
+      },
+      sql.withTransaction,
+      // Only stocked-product lines are checked for their spec's latest version.
+      Effect.catchTag(["SqlError", "NotLatestSpecVersion"], Effect.die),
+    );
 
-      const raiseLine = Effect.fn("OutworkRepo.raiseLine")(
-        function* (input: RaiseLineOrderInput) {
-          yield* holdNumbers(sql, "purchase");
-          const lineState = (message: string) =>
-            new InvalidState({
-              entity: "SalesOrderLine",
-              key: String(input.salesOrderLineId),
-              message,
-            });
-          yield* sql`
+    const raiseLine = Effect.fn("OutworkRepo.raiseLine")(
+      function* (input: RaiseLineOrderInput) {
+        yield* holdNumbers(sql, "purchase");
+        const lineState = (message: string) =>
+          invalidState("SalesOrderLine", input.salesOrderLineId, message);
+        yield* sql`
             SELECT wo_no FROM works_orders WHERE sales_order_line_id = ${input.salesOrderLineId}
             FOR UPDATE
           `.pipe(Effect.orDie);
-          // The line too, before it is read: a line with no job has no job row to lock, and a
-          // PO raised for it while this waited would be missed by the read below.
-          yield* sql`
+        // The line too, before it is read: a line with no job has no job row to lock, and a
+        // PO raised for it while this waited would be missed by the read below.
+        yield* sql`
             SELECT id FROM sales_order_lines WHERE id = ${input.salesOrderLineId} FOR UPDATE
           `.pipe(Effect.orDie);
-          const [line] = yield* sql`
+        const [line] = yield* sql`
             SELECT l.id, l.status, w.wo_no AS "woNo", w.status AS "jobStatus",
                    EXISTS (SELECT 1 FROM kit_job_components k WHERE k.kit_wo_no = w.wo_no) AS "isKit",
                    (EXISTS (SELECT 1 FROM production_bookings b
@@ -481,111 +442,96 @@ export class OutworkRepo extends Context.Service<
             LEFT JOIN works_orders w ON w.sales_order_line_id = l.id
             WHERE l.id = ${input.salesOrderLineId}
             FOR UPDATE OF l
-          `.pipe(Effect.flatMap(decodeLines), Effect.orDie);
-          if (!line) {
-            return yield* new NotFound({
-              entity: "SalesOrderLine",
-              key: String(input.salesOrderLineId),
-            });
-          }
-          if (line.status !== "open") return yield* lineState(`line is ${line.status}`);
-          if (line.buyingPoNos.length > 0) {
-            return yield* lineState(`the line is on PO ${line.buyingPoNos.join(", ")}`);
-          }
-          const hasJob = line.woNo !== null && line.jobStatus !== "cancelled";
-          if (hasJob && line.jobStatus === "complete") {
-            return yield* lineState(`job ${line.woNo} has already made it`);
-          }
-          if (hasJob && line.isKit) {
-            return yield* lineState("a kit is assembled from its components, not bought whole");
-          }
-          if (hasJob && line.started) {
-            return yield* lineState(
-              `job ${line.woNo} has started: send its remaining steps out instead`,
-            );
-          }
-          if (hasJob && line.woNo !== null) yield* requireNoTimer(sql, { woNo: line.woNo });
-          if (hasJob && line.jobPoNos.length > 0) {
-            return yield* lineState(
-              `job ${line.woNo} has material or a step on PO ${line.jobPoNos.join(", ")}: cancel those lines on the PO first`,
-            );
-          }
-          return yield* purchasing.createPurchaseOrder({
-            type: "back_to_back",
-            supplierCode: input.supplierCode,
-            ...(input.notes === undefined ? {} : { notes: input.notes }),
-            lines: [
-              {
-                salesOrderLineId: line.id,
-                quantity: input.quantity,
-                unitCode: input.unitCode ?? "EAC",
-                price: input.price,
-                dueOn: input.dueOn,
-                ...(input.description?.trim() ? { description: input.description.trim() } : {}),
-                ...(input.supplierRef?.trim() ? { supplierRef: input.supplierRef.trim() } : {}),
-                ...(hasJob && line.woNo !== null ? { worksOrderNo: line.woNo } : {}),
-              },
-            ],
-          });
-        },
-        sql.withTransaction,
-        Effect.catchTag(["SqlError", "NotLatestSpecVersion"], Effect.die),
-      );
+          `.pipe(readLines);
+        if (!line) {
+          return yield* notFound("SalesOrderLine", input.salesOrderLineId);
+        }
+        if (line.status !== "open") return yield* lineState(`line is ${line.status}`);
+        if (line.buyingPoNos.length > 0) {
+          return yield* lineState(`the line is on PO ${line.buyingPoNos.join(", ")}`);
+        }
+        const hasJob = line.woNo !== null && line.jobStatus !== "cancelled";
+        if (hasJob && line.jobStatus === "complete") {
+          return yield* lineState(`job ${line.woNo} has already made it`);
+        }
+        if (hasJob && line.isKit) {
+          return yield* lineState("a kit is assembled from its components, not bought whole");
+        }
+        if (hasJob && line.started) {
+          return yield* lineState(
+            `job ${line.woNo} has started: send its remaining steps out instead`,
+          );
+        }
+        if (hasJob && line.woNo !== null) yield* requireNoTimer(sql, { woNo: line.woNo });
+        if (hasJob && line.jobPoNos.length > 0) {
+          return yield* lineState(
+            `job ${line.woNo} has material or a step on PO ${line.jobPoNos.join(", ")}: cancel those lines on the PO first`,
+          );
+        }
+        return yield* purchasing.createPurchaseOrder({
+          type: "back_to_back",
+          supplierCode: input.supplierCode,
+          ...(input.notes === undefined ? {} : { notes: input.notes }),
+          lines: [
+            {
+              salesOrderLineId: line.id,
+              quantity: input.quantity,
+              unitCode: input.unitCode ?? "EAC",
+              price: input.price,
+              dueOn: input.dueOn,
+              ...(input.description?.trim() ? { description: input.description.trim() } : {}),
+              ...(input.supplierRef?.trim() ? { supplierRef: input.supplierRef.trim() } : {}),
+              ...(hasJob && line.woNo !== null ? { worksOrderNo: line.woNo } : {}),
+            },
+          ],
+        });
+      },
+      sql.withTransaction,
+      Effect.catchTag(["SqlError", "NotLatestSpecVersion"], Effect.die),
+    );
 
-      const send = Effect.fn("OutworkRepo.send")(
-        function* (input: RecordOutworkSendInput) {
-          const read = (where: ReturnType<typeof sql.and>) =>
-            sql`SELECT ${sql.literal(SEND_COLUMNS)} FROM outwork_sends os WHERE ${where}`.pipe(
-              Effect.flatMap(decodeSends),
-              Effect.orDie,
-            );
-          const [line] = yield* sql`
+    const send = Effect.fn("OutworkRepo.send")(
+      function* (input: RecordOutworkSendInput) {
+        const read = (where: ReturnType<typeof sql.and>) =>
+          sql`SELECT ${sql.literal(SEND_COLUMNS)} FROM outwork_sends os WHERE ${where}`.pipe(
+            readSends,
+          );
+        const [line] = yield* sql`
             SELECT pol.id, pol.status, pol.works_order_no AS "woNo",
                    (pol.job_operation_id IS NOT NULL OR po.type = 'back_to_back') AS outwork
             FROM purchase_order_lines pol JOIN purchase_orders po ON po.po_no = pol.po_no
             WHERE pol.id = ${input.poLineId}
             FOR UPDATE OF pol
-          `.pipe(Effect.flatMap(decodePoLines), Effect.orDie);
-          if (!line) {
-            return yield* new NotFound({
-              entity: "PurchaseOrderLine",
-              key: String(input.poLineId),
-            });
-          }
-          if (input.idempotencyKey !== undefined) {
-            const [existing] = yield* read(
-              sql.and([sql`os.idempotency_key = ${input.idempotencyKey}`]),
-            );
-            if (existing) return existing;
-          }
-          if (!line.outwork) {
-            return yield* new ValidationFailed({
-              message: "nothing is sent out against this line: it is not outwork",
-            });
-          }
-          if (line.status === "complete" || line.status === "cancelled") {
-            return yield* new InvalidState({
-              entity: "PurchaseOrderLine",
-              key: String(line.id),
-              message: `The line is ${line.status}`,
-            });
-          }
-          if (input.quantity === 0) {
-            return yield* new ValidationFailed({ message: "enter the quantity sent" });
-          }
-          // Summed after the lock: summed in the locking statement, a take-back committed while
-          // it waited would be missed and two could take back more than was sent.
-          const [sent] = yield* sql`
+          `.pipe(readPoLines);
+        if (!line) {
+          return yield* notFound("PurchaseOrderLine", input.poLineId);
+        }
+        if (input.idempotencyKey !== undefined) {
+          const [existing] = yield* read(
+            sql.and([sql`os.idempotency_key = ${input.idempotencyKey}`]),
+          );
+          if (existing) return existing;
+        }
+        if (!line.outwork) {
+          return yield* invalid("nothing is sent out against this line: it is not outwork");
+        }
+        if (line.status === "complete" || line.status === "cancelled") {
+          return yield* invalidState("PurchaseOrderLine", line.id, `The line is ${line.status}`);
+        }
+        if (input.quantity === 0) {
+          return yield* invalid("enter the quantity sent");
+        }
+        // Summed after the lock: summed in the locking statement, a take-back committed while
+        // it waited would be missed and two could take back more than was sent.
+        const [sent] = yield* sql`
             SELECT coalesce(sum(quantity), 0)::float8 AS qty FROM outwork_sends
             WHERE po_line_id = ${line.id}
-          `.pipe(Effect.flatMap(decodeSent), Effect.orDie);
-          const sentQty = sent?.qty ?? 0;
-          if (sentQty + input.quantity < 0) {
-            return yield* new ValidationFailed({
-              message: `only ${sentQty} was sent, so no more than that can be taken back`,
-            });
-          }
-          const inserted = yield* sql<{ id: number }>`
+          `.pipe(readSent);
+        const sentQty = sent?.qty ?? 0;
+        if (sentQty + input.quantity < 0) {
+          return yield* invalid(`only ${sentQty} was sent, so no more than that can be taken back`);
+        }
+        const inserted = yield* sql<{ id: number }>`
             INSERT INTO outwork_sends (po_line_id, quantity, sent_on, notes, idempotency_key,
                                        created_by)
             VALUES (${line.id}, ${input.quantity},
@@ -594,15 +540,16 @@ export class OutworkRepo extends Context.Service<
                     ${yield* actorId})
             RETURNING id
           `;
-          if (line.woNo !== null && input.quantity > 0) yield* startJob(sql, line.woNo);
-          const [row] = yield* read(sql.and([sql`os.id = ${inserted[0]!.id}`]));
-          return row!;
-        },
-        sql.withTransaction,
-        Effect.catchTag("SqlError", Effect.die),
-      );
+        if (line.woNo !== null && input.quantity > 0) yield* startJob(sql, line.woNo);
+        const [row] = yield* read(sql.and([sql`os.id = ${inserted[0]!.id}`]));
+        return row!;
+      },
+      sql.withTransaction,
+      Effect.catchTag("SqlError", Effect.die),
+    );
 
-      return OutworkRepo.of({ list, raiseStep, raiseLine, send });
-    }),
-  );
+    return { list, raiseStep, raiseLine, send };
+  }),
+}) {
+  static readonly layer = Layer.effect(OutworkRepo, OutworkRepo.make);
 }

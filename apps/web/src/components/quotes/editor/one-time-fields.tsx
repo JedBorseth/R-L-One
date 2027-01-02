@@ -105,7 +105,6 @@ export function OneTimeFields({
                     onChange={(state) => change(i, withToolingState(c, state))}
                   />
                   <Button
-                    type="button"
                     variant="ghost"
                     size="icon-xs"
                     className="text-muted-foreground"
@@ -124,7 +123,6 @@ export function OneTimeFields({
             {offers.map((label) => (
               <Button
                 key={label}
-                type="button"
                 variant="outline"
                 size="xs"
                 onClick={() => set([...list, { label, amount: 0 }])}

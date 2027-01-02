@@ -1,29 +1,18 @@
 import { useAtomSet } from "@effect/atom-react";
 import type { InvoiceDetail, InvoiceSend, InvoiceSendMethod, InvoiceSummary } from "@rl-one/domain";
 import * as Exit from "effect/Exit";
-import { Loader2Icon, MailCheckIcon } from "lucide-react";
+import { MailCheckIcon } from "lucide-react";
 import { useId, useState } from "react";
 import { toast } from "sonner";
+import { Choice } from "@/components/choice";
+import { DialogButtons, DialogHead } from "@/components/dialog-parts";
+import { Labelled } from "@/components/field-box";
 import { Refusal } from "@/components/refusal";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-} from "@/components/ui/dialog";
+import { Dialog, DialogContent } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@/components/ui/select";
 import { useAccess } from "@/lib/access";
 import { describeExit } from "@/lib/errors";
 import { dateTime } from "@/lib/format";
@@ -108,32 +97,22 @@ function MarkSentBody({
 
   return (
     <>
-      <DialogHeader>
-        <DialogTitle>Mark {document} sent?</DialogTitle>
-        <DialogDescription>
-          Records that {only ? "it" : "they"} went to the customer, today, by you. For what you sent
-          yourself: an invoice emailed from RL One is marked by itself.
-        </DialogDescription>
-      </DialogHeader>
+      <DialogHead title={<>Mark {document} sent?</>}>
+        Records that {only ? "it" : "they"} went to the customer, today, by you. For what you sent
+        yourself: an invoice emailed from RL One is marked by itself.
+      </DialogHead>
       <div className="grid gap-4">
-        <div className="grid gap-2">
-          <Label htmlFor={`${id}-method`}>Sent by</Label>
-          <Select value={method} onValueChange={(v) => setMethod(v as InvoiceSendMethod)}>
-            <SelectTrigger id={`${id}-method`} className="w-full">
-              <SelectValue />
-            </SelectTrigger>
-            <SelectContent>
-              {Object.entries(sendMethodLabel).map(([value, label]) => (
-                <SelectItem key={value} value={value}>
-                  {label}
-                </SelectItem>
-              ))}
-            </SelectContent>
-          </Select>
-        </div>
+        <Labelled id={`${id}-method`} label="Sent by">
+          <Choice
+            value={method}
+            onChange={(v) => setMethod(v as InvoiceSendMethod)}
+            options={Object.entries(sendMethodLabel)}
+            id={`${id}-method`}
+            className="w-full"
+          />
+        </Labelled>
         {only && (
-          <div className="grid gap-2">
-            <Label htmlFor={`${id}-to`}>Sent to</Label>
+          <Labelled id={`${id}-to`} label="Sent to">
             <Input
               id={`${id}-to`}
               value={sentTo}
@@ -142,7 +121,7 @@ function MarkSentBody({
               placeholder="Optional, e.g. an email address"
               autoComplete="off"
             />
-          </div>
+          </Labelled>
         )}
         <div className="flex items-center gap-2">
           <Checkbox
@@ -164,15 +143,13 @@ function MarkSentBody({
         )}
       </div>
       <Refusal message={error} />
-      <DialogFooter>
-        <Button variant="outline" onClick={() => onOpenChange(false)} disabled={busy}>
-          Cancel
-        </Button>
-        <Button onClick={() => void save()} disabled={busy}>
-          {busy && <Loader2Icon className="animate-spin" />}
-          Mark sent
-        </Button>
-      </DialogFooter>
+      <DialogButtons
+        onCancel={() => onOpenChange(false)}
+        locked={busy}
+        save="Mark sent"
+        busy={busy}
+        onSave={() => void save()}
+      />
     </>
   );
 }

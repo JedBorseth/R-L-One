@@ -6,18 +6,12 @@ import { MapPinIcon, PencilIcon } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
 import { Panel } from "@/components/app/page";
+import { DialogButtons, DialogHead, submits } from "@/components/dialog-parts";
 import { useAppForm } from "@/components/form";
 import { ToolingLink } from "@/components/links";
 import { Refusal } from "@/components/refusal";
 import { Button } from "@/components/ui/button";
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-} from "@/components/ui/dialog";
+import { Dialog, DialogContent } from "@/components/ui/dialog";
 import { describeExit } from "@/lib/errors";
 import { productionKey } from "@/rpc/production";
 import { setToolLocationMutation, specsKey } from "@/rpc/specs";
@@ -154,21 +148,11 @@ function LocationForm({
     },
   });
   return (
-    <form
-      noValidate
-      onSubmit={(e) => {
-        e.preventDefault();
-        void form.handleSubmit();
-      }}
-      className="grid gap-5"
-    >
-      <DialogHeader>
-        <DialogTitle>Where is {toolRef} kept?</DialogTitle>
-        <DialogDescription>
-          {label} {toolRef}. Every item using it shows this place, and its job sheets print it.
-          Leave it empty to clear it.
-        </DialogDescription>
-      </DialogHeader>
+    <form noValidate onSubmit={submits(() => form.handleSubmit())} className="grid gap-5">
+      <DialogHead title={<>Where is {toolRef} kept?</>}>
+        {label} {toolRef}. Every item using it shows this place, and its job sheets print it. Leave
+        it empty to clear it.
+      </DialogHead>
       <form.AppField name="location">
         {(f) => (
           <f.TextField
@@ -180,14 +164,11 @@ function LocationForm({
         )}
       </form.AppField>
       <Refusal message={serverError} plain />
-      <DialogFooter>
-        <Button type="button" variant="ghost" onClick={onDone}>
-          Cancel
-        </Button>
+      <DialogButtons quiet onCancel={onDone}>
         <form.AppForm>
           <form.SubmitButton>Save location</form.SubmitButton>
         </form.AppForm>
-      </DialogFooter>
+      </DialogButtons>
     </form>
   );
 }

@@ -3,25 +3,22 @@ import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 import type * as SqlClient from "effect/sql/SqlClient";
 import { loadTaxCodes } from "../finance/taxCodes.ts";
+import { rowsOf } from "../shared/rows.ts";
 import { cents, creditableLines } from "./creditValues.ts";
 
-const decodeLines = Schema.decodeUnknownEffect(
-  Schema.Array(
-    Schema.Struct({
-      id: Schema.Int,
-      taxCode: Schema.NullOr(Schema.String),
-      ratePct: Schema.Number,
-      goods: Schema.Number,
-      tax: Schema.Number,
-      takesDeposit: Schema.Boolean,
-      /** Tax alone, or a tax recorded by tax: it is no share of the goods. */
-      byItself: Schema.Boolean,
-      credited: Schema.Boolean,
-      creditedLineId: Schema.NullOr(Schema.Int),
-      creditedInvoiceId: Schema.NullOr(Schema.Int),
-    }),
-  ),
-);
+const readLines = rowsOf({
+  id: Schema.Int,
+  taxCode: Schema.NullOr(Schema.String),
+  ratePct: Schema.Number,
+  goods: Schema.Number,
+  tax: Schema.Number,
+  takesDeposit: Schema.Boolean,
+  /** Tax alone, or a tax recorded by tax: it is no share of the goods. */
+  byItself: Schema.Boolean,
+  credited: Schema.Boolean,
+  creditedLineId: Schema.NullOr(Schema.Int),
+  creditedInvoiceId: Schema.NullOr(Schema.Int),
+});
 
 /**
  * Works an invoice's or credit note's tax out for each tax on the total it is charged on, as
@@ -47,7 +44,7 @@ export const settleTax = Effect.fn("settleTax")(function* (
     FROM invoice_lines l JOIN invoices i ON i.id = l.invoice_id
     WHERE l.invoice_id = ${invoiceId}
     ORDER BY l.line_no
-  `.pipe(Effect.flatMap(decodeLines), Effect.orDie);
+  `.pipe(readLines);
   if (!all.some((line) => line.ratePct !== 0)) return;
   const creditedInvoiceId = all[0]!.creditedInvoiceId;
   const creditable =

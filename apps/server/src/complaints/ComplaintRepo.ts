@@ -5,14 +5,9 @@ import {
   type ComplaintLinkKind,
   Complaint as ComplaintSchema,
   type CreateComplaintInput,
-  type CurrentUser,
-  InvalidState,
   type LinkComplaintInput,
   type ListComplaintsInput,
-  NotFound,
-  type UnknownReference,
   type UpdateComplaintInput,
-  ValidationFailed,
 } from "@rl-one/domain";
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
@@ -24,11 +19,13 @@ import { actorId } from "../shared/Actor.ts";
 import { refuseChanged } from "../shared/openedWith.ts";
 import type { PageBounds } from "../shared/Paging.ts";
 import { References } from "../shared/References.ts";
+import { invalid, invalidState, notFound } from "../shared/refusals.ts";
+import { atomic, rowsAs, rowsOf } from "../shared/rows.ts";
 
 const HeadRow = ComplaintSchema.mapFields(({ links, ...rest }) => rest);
-const decodeHeads = Schema.decodeUnknownEffect(Schema.Array(HeadRow));
+const readHeads = rowsAs(HeadRow);
 const LinkRow = Schema.Struct({ ...ComplaintLink.fields, complaintId: Schema.Int });
-const decodeLinks = Schema.decodeUnknownEffect(Schema.Array(LinkRow));
+const readLinks = rowsAs(LinkRow);
 
 /** What a complaint is about, as checks and saves need it. */
 const AboutRow = Schema.Struct({
@@ -37,7 +34,7 @@ const AboutRow = Schema.Struct({
   despatchNo: Schema.NullOr(Schema.Int),
 });
 type About = typeof AboutRow.Type;
-const decodeAbout = Schema.decodeUnknownEffect(Schema.Array(AboutRow));
+const readAbout = rowsAs(AboutRow);
 
 /** A record a complaint may name: whose it is, and whether it still counts. */
 const TargetRow = Schema.Struct({
@@ -47,8 +44,8 @@ const TargetRow = Schema.Struct({
   type: Schema.String,
   despatchNo: Schema.NullOr(Schema.Int),
 });
-const decodeTargets = Schema.decodeUnknownEffect(Schema.Array(TargetRow));
-const decodeIds = Schema.decodeUnknownEffect(Schema.Array(Schema.Struct({ id: Schema.Int })));
+const readTargets = rowsAs(TargetRow);
+const readIds = rowsOf({ id: Schema.Int });
 
 const LINKS: {
   readonly [Kind in ComplaintLinkKind]: {
@@ -67,36 +64,10 @@ const LINKS: {
  * Complaints and what is linked to them (domain Complaint.ts). A complaint only points at the
  * return, redo order or job and credit note: it changes none of them.
  */
-export class ComplaintRepo extends Context.Service<
-  ComplaintRepo,
+export class ComplaintRepo extends Context.Service<ComplaintRepo>()(
+  "rl-one/complaints/ComplaintRepo",
   {
-    readonly create: (
-      input: CreateComplaintInput,
-    ) => Effect.Effect<
-      Complaint,
-      NotFound | InvalidState | ValidationFailed | UnknownReference,
-      CurrentUser
-    >;
-    readonly update: (
-      input: UpdateComplaintInput,
-    ) => Effect.Effect<
-      Complaint,
-      NotFound | InvalidState | ValidationFailed | UnknownReference,
-      CurrentUser
-    >;
-    readonly list: (
-      input: ListComplaintsInput & PageBounds,
-    ) => Effect.Effect<ReadonlyArray<Complaint>>;
-    readonly get: (complaintNo: number) => Effect.Effect<Complaint, NotFound>;
-    readonly link: (
-      input: LinkComplaintInput,
-    ) => Effect.Effect<Complaint, NotFound | InvalidState | ValidationFailed, CurrentUser>;
-    readonly unlink: (complaintNo: number, linkId: number) => Effect.Effect<Complaint, NotFound>;
-  }
->()("rl-one/complaints/ComplaintRepo") {
-  static readonly layer = Layer.effect(
-    ComplaintRepo,
-    Effect.gen(function* () {
+    make: Effect.gen(function* () {
       const sql = yield* SqlClient.SqlClient;
       const references = yield* References;
 
@@ -154,7 +125,7 @@ export class ComplaintRepo extends Context.Service<
                               WHERE o."complaintId" = l."complaintId"
                                 AND o.credit_note_no = i.invoice_no)
             ORDER BY "complaintId", seq, no
-          `.pipe(Effect.flatMap(decodeLinks), Effect.orDie);
+          `.pipe(readLinks);
           return heads.map(
             (head): Complaint => ({
               ...head,
@@ -202,17 +173,14 @@ export class ComplaintRepo extends Context.Service<
           ${select} WHERE ${sql.and(where)}
           ORDER BY k.raised_on DESC, k.id DESC
           LIMIT ${input.limit ?? 100} OFFSET ${input.offset ?? 0}
-        `.pipe(Effect.flatMap(decodeHeads), Effect.orDie);
+        `.pipe(readHeads);
         return yield* withLinks(heads);
       });
 
       const get = Effect.fn("ComplaintRepo.get")(function* (complaintNo: number) {
-        const heads = yield* sql`${select} WHERE k.id = ${complaintNo}`.pipe(
-          Effect.flatMap(decodeHeads),
-          Effect.orDie,
-        );
+        const heads = yield* sql`${select} WHERE k.id = ${complaintNo}`.pipe(readHeads);
         const [found] = yield* withLinks(heads);
-        if (!found) return yield* new NotFound({ entity: "Complaint", key: String(complaintNo) });
+        if (!found) return yield* notFound("Complaint", complaintNo);
         return found;
       });
 
@@ -246,15 +214,13 @@ export class ComplaintRepo extends Context.Service<
         }[kind];
         const { entity, name } =
           kind === "despatch" ? { entity: "Despatch", name: "BOL" } : LINKS[kind];
-        const [row] = yield* rows.pipe(Effect.flatMap(decodeTargets), Effect.orDie);
-        if (!row) return yield* new NotFound({ entity, key: String(no) });
+        const [row] = yield* rows.pipe(readTargets);
+        if (!row) return yield* notFound(entity, no);
         if (kind === "creditNote" && row.type !== "credit_note") {
-          return yield* new ValidationFailed({ message: `Invoice ${no} is not a credit note` });
+          return yield* invalid(`Invoice ${no} is not a credit note`);
         }
         if (row.customerCode !== null && row.customerCode !== customerCode) {
-          return yield* new ValidationFailed({
-            message: `${name} ${no} is for ${row.customerCode}, not ${customerCode}`,
-          });
+          return yield* invalid(`${name} ${no} is for ${row.customerCode}, not ${customerCode}`);
         }
         return row;
       });
@@ -269,19 +235,15 @@ export class ComplaintRepo extends Context.Service<
           SELECT dl.id FROM despatch_lines dl
           JOIN sales_order_lines s ON s.id = dl.sales_order_line_id
           WHERE dl.despatch_no = ${despatchNo} AND s.order_no = ${orderNo} LIMIT 1
-        `.pipe(Effect.flatMap(decodeIds), Effect.orDie);
+        `.pipe(readIds);
         if (shipped.length === 0) {
-          return yield* new ValidationFailed({
-            message: `BOL ${despatchNo} did not ship order ${orderNo}`,
-          });
+          return yield* invalid(`BOL ${despatchNo} did not ship order ${orderNo}`);
         }
       });
 
       const checkRaisedOn = (raisedOn: string | undefined) =>
         raisedOn !== undefined && raisedOn > businessDate()
-          ? Effect.fail(
-              new ValidationFailed({ message: "The complaint date can't be in the future" }),
-            )
+          ? Effect.fail(invalid("The complaint date can't be in the future"))
           : Effect.void;
 
       /** Links a record to a complaint `about` something. Linking it again changes nothing. */
@@ -292,16 +254,16 @@ export class ComplaintRepo extends Context.Service<
         const { column, entity, name } = LINKS[kind];
         const found = yield* target(kind, no, about.customerCode);
         if (kind === "order" && no === about.orderNo) {
-          return yield* new ValidationFailed({
-            message: `Order ${no} is the one complained about: link the order that makes it again`,
-          });
+          return yield* invalid(
+            `Order ${no} is the one complained about: link the order that makes it again`,
+          );
         }
         if (found.status === "cancelled" || found.status === "void") {
-          return yield* new InvalidState({
+          return yield* invalidState(
             entity,
-            key: String(no),
-            message: `${name} ${no} is ${found.status}: there is nothing to link`,
-          });
+            no,
+            `${name} ${no} is ${found.status}: there is nothing to link`,
+          );
         }
         const by = yield* actorId;
         yield* sql`
@@ -316,34 +278,30 @@ export class ComplaintRepo extends Context.Service<
           SELECT customer_code AS "customerCode", order_no AS "orderNo",
                  despatch_no AS "despatchNo"
           FROM complaints WHERE id = ${complaintNo} FOR UPDATE
-        `.pipe(Effect.flatMap(decodeAbout), Effect.orDie);
-        if (!row) return yield* new NotFound({ entity: "Complaint", key: String(complaintNo) });
+        `.pipe(readAbout);
+        if (!row) return yield* notFound("Complaint", complaintNo);
         return row;
       });
 
-      const create = Effect.fn("ComplaintRepo.create")(
-        function* (input: CreateComplaintInput) {
-          yield* references.check("reasonCode", "complaint_reason", input.reasonCode);
-          yield* checkRaisedOn(input.raisedOn);
-          const { customerCode, returnNo } = input;
-          const customers =
-            yield* sql`SELECT 1 AS id FROM customers WHERE code = ${customerCode}`.pipe(
-              Effect.flatMap(decodeIds),
-              Effect.orDie,
-            );
-          if (customers.length === 0) {
-            return yield* new NotFound({ entity: "Customer", key: customerCode });
-          }
-          const returned =
-            returnNo === undefined ? null : yield* target("return", returnNo, customerCode);
-          const about: About = {
-            customerCode,
-            orderNo: input.orderNo ?? null,
-            despatchNo: input.despatchNo ?? returned?.despatchNo ?? null,
-          };
-          yield* checkAbout(about);
-          const by = yield* actorId;
-          const [row] = yield* sql`
+      const create = Effect.fn("ComplaintRepo.create")(function* (input: CreateComplaintInput) {
+        yield* references.check("reasonCode", "complaint_reason", input.reasonCode);
+        yield* checkRaisedOn(input.raisedOn);
+        const { customerCode, returnNo } = input;
+        const customers =
+          yield* sql`SELECT 1 AS id FROM customers WHERE code = ${customerCode}`.pipe(readIds);
+        if (customers.length === 0) {
+          return yield* notFound("Customer", customerCode);
+        }
+        const returned =
+          returnNo === undefined ? null : yield* target("return", returnNo, customerCode);
+        const about: About = {
+          customerCode,
+          orderNo: input.orderNo ?? null,
+          despatchNo: input.despatchNo ?? returned?.despatchNo ?? null,
+        };
+        yield* checkAbout(about);
+        const by = yield* actorId;
+        const [row] = yield* sql`
             INSERT INTO complaints ${sql.insert({
               customer_code: customerCode,
               order_no: about.orderNo,
@@ -353,48 +311,43 @@ export class ComplaintRepo extends Context.Service<
               raised_on: input.raisedOn ?? businessDate(),
               created_by: by,
             })} RETURNING id
-          `.pipe(Effect.flatMap(decodeIds), Effect.orDie);
-          const complaintNo = row!.id;
-          if (returnNo !== undefined) {
-            yield* addLink({ complaintNo, kind: "return", no: returnNo }, about);
-          }
-          return yield* get(complaintNo);
-        },
-        (effect) => effect.pipe(sql.withTransaction, Effect.catchTag("SqlError", Effect.die)),
-      );
+          `.pipe(readIds);
+        const complaintNo = row!.id;
+        if (returnNo !== undefined) {
+          yield* addLink({ complaintNo, kind: "return", no: returnNo }, about);
+        }
+        return yield* get(complaintNo);
+      }, atomic(sql));
 
-      const update = Effect.fn("ComplaintRepo.update")(
-        function* (input: UpdateComplaintInput) {
-          const { complaintNo, status } = input;
-          const now = yield* lock(complaintNo);
-          const before = yield* get(complaintNo);
-          yield* refuseChanged({ entity: "Complaint", key: String(complaintNo) }, input, before);
-          // A retired reason stays on the complaints that have it.
-          if (input.reasonCode !== undefined && input.reasonCode !== before.reasonCode) {
-            yield* references.check("reasonCode", "complaint_reason", input.reasonCode);
+      const update = Effect.fn("ComplaintRepo.update")(function* (input: UpdateComplaintInput) {
+        const { complaintNo, status } = input;
+        const now = yield* lock(complaintNo);
+        const before = yield* get(complaintNo);
+        yield* refuseChanged({ entity: "Complaint", key: String(complaintNo) }, input, before);
+        // A retired reason stays on the complaints that have it.
+        if (input.reasonCode !== undefined && input.reasonCode !== before.reasonCode) {
+          yield* references.check("reasonCode", "complaint_reason", input.reasonCode);
+        }
+        yield* checkRaisedOn(input.raisedOn);
+        const about: About = {
+          customerCode: now.customerCode,
+          orderNo: input.orderNo === undefined ? now.orderNo : input.orderNo,
+          despatchNo: input.despatchNo === undefined ? now.despatchNo : input.despatchNo,
+        };
+        if (about.orderNo !== now.orderNo || about.despatchNo !== now.despatchNo) {
+          yield* checkAbout(about);
+          if (before.links.some((l) => l.kind === "order" && l.no === about.orderNo)) {
+            return yield* invalid(`Order ${about.orderNo} is linked as the redo: unlink it first`);
           }
-          yield* checkRaisedOn(input.raisedOn);
-          const about: About = {
-            customerCode: now.customerCode,
-            orderNo: input.orderNo === undefined ? now.orderNo : input.orderNo,
-            despatchNo: input.despatchNo === undefined ? now.despatchNo : input.despatchNo,
-          };
-          if (about.orderNo !== now.orderNo || about.despatchNo !== now.despatchNo) {
-            yield* checkAbout(about);
-            if (before.links.some((l) => l.kind === "order" && l.no === about.orderNo)) {
-              return yield* new ValidationFailed({
-                message: `Order ${about.orderNo} is linked as the redo: unlink it first`,
-              });
-            }
-          }
-          const by = yield* actorId;
-          const statusChange =
-            status === undefined || status === before.status
-              ? {}
-              : status === "closed"
-                ? { status, closed_at: new Date(), closed_by: by }
-                : { status, closed_at: null, closed_by: null };
-          yield* sql`
+        }
+        const by = yield* actorId;
+        const statusChange =
+          status === undefined || status === before.status
+            ? {}
+            : status === "closed"
+              ? { status, closed_at: new Date(), closed_by: by }
+              : { status, closed_at: null, closed_by: null };
+        yield* sql`
             UPDATE complaints SET ${sql.update({
               order_no: about.orderNo,
               despatch_no: about.despatchNo,
@@ -406,18 +359,13 @@ export class ComplaintRepo extends Context.Service<
               ...statusChange,
             })} WHERE id = ${complaintNo}
           `.pipe(Effect.orDie);
-          return yield* get(complaintNo);
-        },
-        (effect) => effect.pipe(sql.withTransaction, Effect.catchTag("SqlError", Effect.die)),
-      );
+        return yield* get(complaintNo);
+      }, atomic(sql));
 
-      const link = Effect.fn("ComplaintRepo.link")(
-        function* (input: LinkComplaintInput) {
-          yield* addLink(input, yield* lock(input.complaintNo));
-          return yield* get(input.complaintNo);
-        },
-        (effect) => effect.pipe(sql.withTransaction, Effect.catchTag("SqlError", Effect.die)),
-      );
+      const link = Effect.fn("ComplaintRepo.link")(function* (input: LinkComplaintInput) {
+        yield* addLink(input, yield* lock(input.complaintNo));
+        return yield* get(input.complaintNo);
+      }, atomic(sql));
 
       const unlink = Effect.fn("ComplaintRepo.unlink")(function* (
         complaintNo: number,
@@ -429,7 +377,9 @@ export class ComplaintRepo extends Context.Service<
         return yield* get(complaintNo);
       });
 
-      return ComplaintRepo.of({ create, update, list, get, link, unlink });
+      return { create, update, list, get, link, unlink };
     }),
-  );
+  },
+) {
+  static readonly layer = Layer.effect(ComplaintRepo, ComplaintRepo.make);
 }

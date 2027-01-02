@@ -1,27 +1,18 @@
-import { useAtomSet } from "@effect/atom-react";
 import type { StockTransferResult } from "@rl-one/domain";
 import { Link } from "@tanstack/react-router";
-import * as Exit from "effect/Exit";
 import { PrinterIcon } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
+import { DialogButtons, DialogFor, DialogHead, submits } from "@/components/dialog-parts";
+import { InputField } from "@/components/field-box";
 import { Refusal } from "@/components/refusal";
 import { Button } from "@/components/ui/button";
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-} from "@/components/ui/dialog";
-import { Field, FieldDescription, FieldLabel } from "@/components/ui/field";
-import { Input } from "@/components/ui/input";
 import { formatNumber } from "@/lib/format";
+import { useSave } from "@/lib/use-save";
 import { productionKey } from "@/rpc/production";
 import { splitPalletAtom, stockKey } from "@/rpc/stock";
 import { LoadTagLink } from "./load-tag-link";
-import { mutationErrorMessage } from "./rpc-errors";
+import { stockErrors } from "./rpc-errors";
 
 /** The finished pallet being split. */
 export interface SplitPalletTarget {
@@ -34,8 +25,7 @@ export interface SplitPalletTarget {
 
 /**
  * Split a finished pallet: the boxes taken off go onto a new pallet with the same job, hold,
- * location and cost, and the rest stays on the original. Both then need a new load tag, which
- * the dialog offers to print.
+ * location and cost, and the rest stays on the original. Both then need a new load tag.
  */
 export function SplitPalletDialog({
   pallet,
@@ -45,12 +35,11 @@ export function SplitPalletDialog({
   readonly pallet: SplitPalletTarget | null;
   readonly onOpenChange: (open: boolean) => void;
 }) {
+  const close = () => onOpenChange(false);
   return (
-    <Dialog open={pallet !== null} onOpenChange={onOpenChange}>
-      <DialogContent className="gap-0 p-0 sm:max-w-[480px]">
-        {pallet && <SplitPalletBody pallet={pallet} onDone={() => onOpenChange(false)} />}
-      </DialogContent>
-    </Dialog>
+    <DialogFor on={pallet} onClose={close} className="gap-0 p-0 sm:max-w-[480px]">
+      {(chosen) => <SplitPalletBody pallet={chosen} onDone={close} />}
+    </DialogFor>
   );
 }
 
@@ -61,55 +50,39 @@ function SplitPalletBody({
   readonly pallet: SplitPalletTarget;
   readonly onDone: () => void;
 }) {
-  const split = useAtomSet(splitPalletAtom, { mode: "promiseExit" });
+  const save = useSave(splitPalletAtom, [stockKey, productionKey], stockErrors);
   const [quantity, setQuantity] = useState("");
-  const [error, setError] = useState<string | null>(null);
-  const [saving, setSaving] = useState(false);
   const [done, setDone] = useState<StockTransferResult | null>(null);
 
-  const save = async () => {
-    setError(null);
+  const split = async () => {
     const amount = Number(quantity.trim());
-    if (quantity.trim() === "" || !Number.isFinite(amount) || amount <= 0) {
-      setError("Enter how many boxes come off the pallet.");
-      return;
+    if (!(Number.isFinite(amount) && amount > 0)) {
+      return save.refuse("Enter how many boxes come off the pallet.");
     }
     if (amount >= pallet.quantity) {
-      setError(`The pallet has ${formatNumber(pallet.quantity)}: split off fewer than that.`);
-      return;
+      return save.refuse(
+        `The pallet has ${formatNumber(pallet.quantity)}: split off fewer than that.`,
+      );
     }
-    setSaving(true);
-    const exit = await split({
-      payload: { palletId: pallet.id, quantity: amount },
-      reactivityKeys: [stockKey, productionKey],
+    const saved = await save.run({ palletId: pallet.id, quantity: amount });
+    if (!saved) return;
+    const { from, to } = saved.value;
+    toast.success(`Pallet #${pallet.id} split`, {
+      description: `${formatNumber(from.quantity)} stay on #${from.id}; ${formatNumber(to.quantity)} on new pallet #${to.id}.`,
     });
-    setSaving(false);
-    if (Exit.isSuccess(exit)) {
-      toast.success(`Pallet #${pallet.id} split`, {
-        description: `${formatNumber(exit.value.from.quantity)} stay on #${exit.value.from.id}; ${formatNumber(exit.value.to.quantity)} on new pallet #${exit.value.to.id}.`,
-      });
-      setDone(exit.value);
-    } else {
-      setError(mutationErrorMessage(exit.cause));
-    }
+    setDone(saved.value);
   };
 
   if (done) {
     const jobNo = done.from.jobNo ?? pallet.jobNo;
     return (
       <div>
-        <DialogHeader className="border-b px-6 pt-6 pb-4">
-          <DialogTitle>Pallet split</DialogTitle>
-          <DialogDescription>
-            {formatNumber(done.from.quantity)} stay on pallet #{done.from.id} and{" "}
-            {formatNumber(done.to.quantity)} are on new pallet #{done.to.id}. Print a new load tag
-            for each, so the counts on the tags are right.
-          </DialogDescription>
-        </DialogHeader>
-        <DialogFooter className="bg-muted/30 border-t px-6 py-4">
-          <Button type="button" variant="ghost" onClick={onDone}>
-            Close
-          </Button>
+        <DialogHead framed title="Pallet split">
+          {formatNumber(done.from.quantity)} stay on pallet #{done.from.id} and{" "}
+          {formatNumber(done.to.quantity)} are on new pallet #{done.to.id}. Print a new load tag for
+          each, so the counts on the tags are right.
+        </DialogHead>
+        <DialogButtons framed onCancel={onDone} cancel="Close">
           {jobNo === null ? (
             <LoadTagLink palletIds={[done.from.id, done.to.id]}>Print both load tags</LoadTagLink>
           ) : (
@@ -124,51 +97,30 @@ function SplitPalletBody({
               </Link>
             </Button>
           )}
-        </DialogFooter>
+        </DialogButtons>
       </div>
     );
   }
 
   return (
-    <form
-      onSubmit={(e) => {
-        e.preventDefault();
-        void save();
-      }}
-    >
-      <DialogHeader className="border-b px-6 pt-6 pb-4">
-        <DialogTitle>Split pallet #{pallet.id}</DialogTitle>
-        <DialogDescription>
-          <span className="font-mono">{pallet.partNo}</span>: {formatNumber(pallet.quantity)} on the
-          pallet. Enter how many come off onto a new pallet; the rest stays on this one.
-        </DialogDescription>
-      </DialogHeader>
+    <form onSubmit={submits(split)}>
+      <DialogHead framed title={`Split pallet #${pallet.id}`}>
+        <span className="font-mono">{pallet.partNo}</span>: {formatNumber(pallet.quantity)} on the
+        pallet. Enter how many come off onto a new pallet; the rest stays on this one.
+      </DialogHead>
       <div className="grid gap-5 px-6 py-5">
-        <Field>
-          <FieldLabel htmlFor="split-quantity">Boxes coming off</FieldLabel>
-          <Input
-            id="split-quantity"
-            inputMode="decimal"
-            autoFocus
-            placeholder="0"
-            value={quantity}
-            onChange={(e) => setQuantity(e.target.value)}
-          />
-          <FieldDescription>
-            Both pallets keep the same job, customer hold and location. To ship part of a pallet you
-            don't need to split it first: the BOL takes what ships and the rest stays on it.
-          </FieldDescription>
-        </Field>
-        <Refusal message={error} />
+        <InputField
+          label="Boxes coming off"
+          hint="Both pallets keep the same job, customer hold and location. To ship part of a pallet you don't need to split it first: the BOL takes what ships and the rest stays on it."
+          inputMode="decimal"
+          autoFocus
+          placeholder="0"
+          value={quantity}
+          onValue={setQuantity}
+        />
+        <Refusal message={save.error} />
       </div>
-      <DialogFooter className="bg-muted/30 border-t px-6 py-4">
-        <Button type="button" variant="ghost" onClick={onDone}>
-          Cancel
-        </Button>
-        <Button type="submit" disabled={saving}>
-          Split pallet
-        </Button>
-      </DialogFooter>
+      <DialogButtons framed onCancel={onDone} save="Split pallet" busy={save.busy} />
     </form>
   );
 }

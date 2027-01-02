@@ -2,8 +2,8 @@ import { useAtomValue } from "@effect/atom-react";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
 import { XIcon } from "lucide-react";
 import { useId } from "react";
+import { Labelled } from "@/components/field-box";
 import { Button } from "@/components/ui/button";
-import { Label } from "@/components/ui/label";
 import { queryIf } from "@/rpc/allowed";
 import { partDetailAtom, stockPartsAtom } from "@/rpc/stock";
 import { PartPicker, type PickablePart } from "./part-picker";
@@ -29,8 +29,7 @@ export function PartFilter({
   const found = AsyncResult.isSuccess(extra) ? extra.value : null;
   const parts: ReadonlyArray<PickablePart> = found ? [found, ...listed] : listed;
   return (
-    <div className="grid w-full gap-1.5 sm:w-72">
-      <Label htmlFor={id}>{label}</Label>
+    <Labelled tight id={id} label={label} className="w-full sm:w-72">
       <div className="flex gap-1">
         <PartPicker
           id={id}
@@ -41,7 +40,6 @@ export function PartFilter({
         />
         {value !== undefined && (
           <Button
-            type="button"
             variant="ghost"
             size="icon"
             aria-label={`Clear the ${label.toLowerCase()} filter`}
@@ -51,6 +49,6 @@ export function PartFilter({
           </Button>
         )}
       </div>
-    </div>
+    </Labelled>
   );
 }

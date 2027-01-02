@@ -2,12 +2,9 @@ import type {
   CreateCreditNotePayload,
   CreateCreditOnAccountPayload,
   CreateManualInvoicePayload,
-  CurrentUser,
   InvoiceableOrder,
   InvoiceableOrdersPayload,
-  InvoiceDetail,
   InvoiceStatus,
-  InvoiceSummary,
   IsoDate,
   ManualInvoiceLineDefaults,
   ManualInvoiceLineDefaultsPayload,
@@ -19,15 +16,13 @@ import {
   ChargeTypeAttributes,
   dateText,
   InsufficientStock,
-  InvalidState,
+  type InvalidState,
   isWholeEnough,
   laterDate,
-  NotFound,
   OverInvoiced,
   roundLinePrice,
   tooMuchForOneLine,
   UnknownReference,
-  ValidationFailed,
 } from "@rl-one/domain";
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
@@ -61,6 +56,8 @@ import { isHouseAccount } from "../shared/houseAccount.ts";
 import { decodeJsonRows, jsonRows } from "../shared/JsonRows.ts";
 import { IS_LOT_UNIT } from "../shared/LineValue.ts";
 import { type ReferenceCheck, References } from "../shared/References.ts";
+import { invalid, invalidState, notFound } from "../shared/refusals.ts";
+import { rowsAs, rowsOf } from "../shared/rows.ts";
 import { holdNumbers, Sequences } from "../shared/Sequences.ts";
 import { StockLedger } from "../shared/StockLedger.ts";
 import { specCostEach } from "../shared/specCost.ts";
@@ -83,22 +80,14 @@ import {
   RAISED_QUANTITY,
 } from "./InvoiceStore.ts";
 
-const decodeDated = Schema.decodeUnknownEffect(
-  Schema.Array(Schema.Struct({ invoiceDate: Schema.String, usual: Schema.String })),
-);
-const decodeFreePallets = Schema.decodeUnknownEffect(
-  Schema.Array(Schema.Struct({ id: Schema.Int, quantity: Schema.Number })),
-);
-const decodeLinePallets = Schema.decodeUnknownEffect(
-  Schema.Array(
-    Schema.Struct({
-      palletId: Schema.Int,
-      quantity: Schema.Number,
-      lineNo: Schema.Int,
-      partNo: Schema.String,
-    }),
-  ),
-);
+const readDated = rowsOf({ invoiceDate: Schema.String, usual: Schema.String });
+const readFreePallets = rowsOf({ id: Schema.Int, quantity: Schema.Number });
+const readLinePallets = rowsOf({
+  palletId: Schema.Int,
+  quantity: Schema.Number,
+  lineNo: Schema.Int,
+  partNo: Schema.String,
+});
 
 const CustomerRow = Schema.Struct({
   code: Schema.String,
@@ -106,7 +95,7 @@ const CustomerRow = Schema.Struct({
   currencyCode: Schema.String,
   creditStatus: Schema.String,
 });
-const decodeCustomers = Schema.decodeUnknownEffect(Schema.Array(CustomerRow));
+const readCustomers = rowsAs(CustomerRow);
 const PartRow = Schema.Struct({
   id: Schema.Int,
   partNo: Schema.String,
@@ -119,48 +108,33 @@ const PartRow = Schema.Struct({
   /** Owned by the house account: a stock item any customer may buy. */
   house: Schema.Boolean,
 });
-const decodePartRows = Schema.decodeUnknownEffect(Schema.Array(PartRow));
-const decodeOrders = Schema.decodeUnknownEffect(
-  Schema.Array(
-    Schema.Struct({
-      customerCode: Schema.String,
-      currencyCode: Schema.String,
-      exchangeRate: Schema.NullOr(Schema.Number),
-    }),
-  ),
-);
-const decodeAddressRows = Schema.decodeUnknownEffect(
-  Schema.Array(
-    Schema.Struct({ customerCode: Schema.String, taxCode: Schema.NullOr(Schema.String) }),
-  ),
-);
+const readPartRows = rowsAs(PartRow);
+const readOrders = rowsOf({
+  customerCode: Schema.String,
+  currencyCode: Schema.String,
+  exchangeRate: Schema.NullOr(Schema.Number),
+});
+const readAddressRows = rowsOf({
+  customerCode: Schema.String,
+  taxCode: Schema.NullOr(Schema.String),
+});
 /** A charge item (`charge_type` code); attributes it does not know are ignored. */
-const decodeChargeItems = Schema.decodeUnknownEffect(
-  Schema.Array(Schema.Struct({ description: Schema.String, attributes: ChargeTypeAttributes })),
-);
-const decodeEditableLines = Schema.decodeUnknownEffect(
-  Schema.Array(
-    Schema.Struct({
-      id: Schema.Int,
-      lineNo: Schema.Int,
-      isCharge: Schema.Boolean,
-      /** Goods shipped on a BOL, whose quantity can be lowered to what arrived. */
-      shipped: Schema.Boolean,
-      quantity: Schema.Number,
-      /** How many the line billed when the invoice was raised, before anyone changed it. */
-      raisedFor: Schema.Number,
-      taxCode: Schema.NullOr(Schema.String),
-      addedByHand: Schema.Boolean,
-      takesDeposit: Schema.Boolean,
-    }),
-  ),
-);
-const decodeLastLine = Schema.decodeUnknownEffect(
-  Schema.Array(Schema.Struct({ lineNo: Schema.Int })),
-);
-const decodeTaxDefaults = Schema.decodeUnknownEffect(
-  Schema.Array(Schema.Struct({ taxCode: Schema.NullOr(Schema.String) })),
-);
+const readChargeItems = rowsOf({ description: Schema.String, attributes: ChargeTypeAttributes });
+const readEditableLines = rowsOf({
+  id: Schema.Int,
+  lineNo: Schema.Int,
+  isCharge: Schema.Boolean,
+  /** Goods shipped on a BOL, whose quantity can be lowered to what arrived. */
+  shipped: Schema.Boolean,
+  quantity: Schema.Number,
+  /** How many the line billed when the invoice was raised, before anyone changed it. */
+  raisedFor: Schema.Number,
+  taxCode: Schema.NullOr(Schema.String),
+  addedByHand: Schema.Boolean,
+  takesDeposit: Schema.Boolean,
+});
+const readLastLine = rowsOf({ lineNo: Schema.Int });
+const readTaxDefaults = rowsOf({ taxCode: Schema.NullOr(Schema.String) });
 
 /** An order line a manual invoice line names, with what it defaults to. */
 const LinkedOrderLine = Schema.Struct({
@@ -178,7 +152,7 @@ const LinkedOrderLine = Schema.Struct({
   status: Schema.String,
   customerPo: Schema.String,
 });
-const decodeLinkedLines = Schema.decodeUnknownEffect(Schema.Array(LinkedOrderLine));
+const readLinkedLines = rowsAs(LinkedOrderLine);
 const LinkedCharge = Schema.Struct({
   id: Schema.Int,
   orderNo: Schema.Int,
@@ -187,39 +161,25 @@ const LinkedCharge = Schema.Struct({
   recurring: Schema.Boolean,
   invoiced: Schema.Boolean,
 });
-const decodeLinkedCharges = Schema.decodeUnknownEffect(Schema.Array(LinkedCharge));
+const readLinkedCharges = rowsAs(LinkedCharge);
 /** An order line's room to bill, read once it is locked. */
-const decodeRoom = Schema.decodeUnknownEffect(
-  Schema.Array(
-    Schema.Struct({
-      id: Schema.Int,
-      left: Schema.Number,
-      aheadLeft: Schema.Number,
-      lot: Schema.Boolean,
-      lotBilled: Schema.Boolean,
-    }),
-  ),
-);
+const readRoom = rowsOf({
+  id: Schema.Int,
+  left: Schema.Number,
+  aheadLeft: Schema.Number,
+  lot: Schema.Boolean,
+  lotBilled: Schema.Boolean,
+});
 /** A billed-ahead line of an invoice being voided, or a credit line that gave some back. */
-const decodeAheadLines = Schema.decodeUnknownEffect(
-  Schema.Array(
-    Schema.Struct({
-      salesOrderLineId: Schema.Int,
-      orderNo: Schema.Int,
-      lineNo: Schema.Int,
-      quantity: Schema.Number,
-    }),
-  ),
-);
-const decodeInvoiceNos = Schema.decodeUnknownEffect(
-  Schema.Array(Schema.Struct({ invoiceNo: Schema.Int })),
-);
-const decodeLineNos = Schema.decodeUnknownEffect(
-  Schema.Array(Schema.Struct({ lineNo: Schema.Int })),
-);
-const decodeAheadLeft = Schema.decodeUnknownEffect(
-  Schema.Array(Schema.Struct({ id: Schema.Int, left: Schema.Number })),
-);
+const readAheadLines = rowsOf({
+  salesOrderLineId: Schema.Int,
+  orderNo: Schema.Int,
+  lineNo: Schema.Int,
+  quantity: Schema.Number,
+});
+const readInvoiceNos = rowsOf({ invoiceNo: Schema.Int });
+const readLineNos = rowsOf({ lineNo: Schema.Int });
+const readAheadLeft = rowsOf({ id: Schema.Int, left: Schema.Number });
 
 const InvoiceableOrderRow = Schema.Struct({
   orderNo: Schema.Int,
@@ -232,7 +192,7 @@ const InvoiceableOrderRow = Schema.Struct({
   lines: Schema.Unknown,
   charges: Schema.Unknown,
 });
-const decodeInvoiceableOrders = Schema.decodeUnknownEffect(Schema.Array(InvoiceableOrderRow));
+const readInvoiceableOrders = rowsAs(InvoiceableOrderRow);
 const InvoiceableLineRow = Schema.Struct({
   salesOrderLineId: Schema.Int,
   lineNo: Schema.Int,
@@ -254,18 +214,12 @@ const InvoiceableChargeRow = Schema.Struct({
   value: Schema.Number,
 });
 
-const decodePeriods = Schema.decodeUnknownEffect(
-  Schema.Array(Schema.Struct({ yearNo: Schema.Int, periodNo: Schema.Int })),
-);
-const decodeInvoicePeriods = Schema.decodeUnknownEffect(
-  Schema.Array(
-    Schema.Struct({
-      invoiceNo: Schema.Int,
-      yearNo: Schema.NullOr(Schema.Int),
-      periodNo: Schema.NullOr(Schema.Int),
-    }),
-  ),
-);
+const readPeriods = rowsOf({ yearNo: Schema.Int, periodNo: Schema.Int });
+const readInvoicePeriods = rowsOf({
+  invoiceNo: Schema.Int,
+  yearNo: Schema.NullOr(Schema.Int),
+  periodNo: Schema.NullOr(Schema.Int),
+});
 
 /** A price typed on an invoice, to the 3 decimals prices are entered at; null when none was. */
 const newPrice = (price: number | undefined) =>
@@ -287,9 +241,7 @@ const refuseHuge = (
     lines,
     ({ quantity, price = 0 }, index) => {
       const why = tooMuchForOneLine(quantity, price);
-      return why === null
-        ? Effect.void
-        : new ValidationFailed({ message: `${what} ${index + 1}: ${why}` });
+      return why === null ? Effect.void : invalid(`${what} ${index + 1}: ${why}`);
     },
     { discard: true },
   );
@@ -300,90 +252,10 @@ const refuseHuge = (
  * `posted` once it is in the ledger (docs/departures.md, "Invoices are issued,
  * not printed").
  */
-export class InvoiceService extends Context.Service<
-  InvoiceService,
+export class InvoiceService extends Context.Service<InvoiceService>()(
+  "rl-one/invoicing/InvoiceService",
   {
-    /** What a manual invoice line for a part starts from: description, price, unit, cost. */
-    readonly lineDefaults: (
-      input: ManualInvoiceLineDefaultsPayload,
-    ) => Effect.Effect<ManualInvoiceLineDefaults, NotFound | ValidationFailed>;
-    /**
-     * The customer's open orders with something a manual invoice can still bill: lines with
-     * quantity left to invoice, one-off charges not invoiced. Prices and costs unredacted.
-     */
-    readonly invoiceableOrders: (
-      input: InvoiceableOrdersPayload,
-    ) => Effect.Effect<ReadonlyArray<InvoiceableOrder>>;
-    readonly createManualInvoice: (
-      input: CreateManualInvoicePayload,
-    ) => Effect.Effect<
-      InvoiceDetail,
-      | NotFound
-      | InvalidState
-      | ValidationFailed
-      | UnknownReference
-      | InsufficientStock
-      | OverInvoiced,
-      CurrentUser
-    >;
-    readonly createCreditNote: (
-      input: CreateCreditNotePayload,
-      /** Raised from a customer return, which says what became of the goods and moved them. */
-      options?: { readonly onReturn: boolean },
-    ) => Effect.Effect<
-      InvoiceDetail,
-      NotFound | InvalidState | ValidationFailed | UnknownReference,
-      CurrentUser
-    >;
-    /** A credit note for a customer, against no invoice in RL One (docs/departures.md). */
-    readonly createCreditOnAccount: (
-      input: CreateCreditOnAccountPayload,
-    ) => Effect.Effect<
-      InvoiceDetail,
-      NotFound | InvalidState | ValidationFailed | UnknownReference,
-      CurrentUser
-    >;
-    readonly issue: (
-      invoiceNos: ReadonlyArray<number>,
-      invoiceDate?: string,
-      withoutPoReason?: string,
-    ) => Effect.Effect<ReadonlyArray<InvoiceSummary>, NotFound | InvalidState, CurrentUser>;
-    readonly markPosted: (
-      invoiceNos: ReadonlyArray<number>,
-      postingRef: string,
-      currentPeriodOnly?: boolean,
-    ) => Effect.Effect<ReadonlyArray<InvoiceSummary>, NotFound | InvalidState, CurrentUser>;
-    /** Posted ones wait for posting again; why is kept with their amendments. */
-    readonly undoPosted: (
-      invoiceNos: ReadonlyArray<number>,
-      reason: string,
-    ) => Effect.Effect<ReadonlyArray<InvoiceSummary>, NotFound | InvalidState, CurrentUser>;
-    /** Accounting has them as they are now: in a file, or corrected in QuickBooks. */
-    readonly markExported: (
-      invoiceNos: ReadonlyArray<number>,
-      corrected: boolean,
-    ) => Effect.Effect<ReadonlyArray<InvoiceSummary>, NotFound | InvalidState, CurrentUser>;
-    readonly voidInvoice: (
-      invoiceNo: number,
-      reason: string,
-    ) => Effect.Effect<InvoiceDetail, NotFound | InvalidState, CurrentUser>;
-    /** Sets or, with null, clears a pending invoice's price-dispute hold. */
-    readonly setPriceHold: (
-      invoiceNo: number,
-      reason: string | null,
-    ) => Effect.Effect<InvoiceDetail, NotFound | InvalidState, CurrentUser>;
-    readonly updatePending: (
-      input: UpdatePendingInvoicePayload,
-    ) => Effect.Effect<
-      InvoiceDetail,
-      NotFound | InvalidState | ValidationFailed | UnknownReference,
-      CurrentUser
-    >;
-  }
->()("rl-one/invoicing/InvoiceService") {
-  static readonly layer = Layer.effect(
-    InvoiceService,
-    Effect.gen(function* () {
+    make: Effect.gen(function* () {
       const sql = yield* SqlClient.SqlClient;
       const store = yield* InvoiceStore;
       const references = yield* References;
@@ -420,29 +292,27 @@ export class InvoiceService extends Context.Service<
         if (line.pallets !== undefined) {
           const named = line.pallets.reduce((sum, p) => sum + cents(p.quantity), 0);
           if (named !== cents(line.quantity)) {
-            return yield* new ValidationFailed({
-              message: `Line ${line.lineNo}: the pallets add up to ${named / 100}, not the ${line.quantity} invoiced`,
-            });
+            return yield* invalid(
+              `Line ${line.lineNo}: the pallets add up to ${named / 100}, not the ${line.quantity} invoiced`,
+            );
           }
           for (const pick of line.pallets) {
             const pallet = yield* ledger
               .lockPallet(pick.palletId)
               .pipe(
                 Effect.catchTag("NotFound", () =>
-                  Effect.fail(
-                    new ValidationFailed({ message: `Pallet ${pick.palletId} does not exist` }),
-                  ),
+                  Effect.fail(invalid(`Pallet ${pick.palletId} does not exist`)),
                 ),
               );
             if (pallet.partId !== line.partId) {
-              return yield* new ValidationFailed({
-                message: `Line ${line.lineNo}: pallet ${pallet.id} holds ${pallet.partNo}, not ${line.partNo}`,
-              });
+              return yield* invalid(
+                `Line ${line.lineNo}: pallet ${pallet.id} holds ${pallet.partNo}, not ${line.partNo}`,
+              );
             }
             if (pallet.worksOrderNo !== null) {
-              return yield* new ValidationFailed({
-                message: `Line ${line.lineNo}: pallet ${pallet.id} is allocated to job ${pallet.worksOrderNo}`,
-              });
+              return yield* invalid(
+                `Line ${line.lineNo}: pallet ${pallet.id} is allocated to job ${pallet.worksOrderNo}`,
+              );
             }
           }
           picks = line.pallets;
@@ -453,7 +323,7 @@ export class InvoiceService extends Context.Service<
               AND NOT ${atCustomerLocation(sql, "pallets")}
             ORDER BY created_at, id
             FOR UPDATE
-          `.pipe(Effect.flatMap(decodeFreePallets), Effect.orDie);
+          `.pipe(readFreePallets);
           const chosen: Array<{ palletId: number; quantity: number }> = [];
           let left = cents(line.quantity);
           for (const pallet of free) {
@@ -494,7 +364,7 @@ export class InvoiceService extends Context.Service<
           LEFT JOIN parts p ON p.id = l.part_id
           WHERE l.invoice_id = ${invoiceId}
           ORDER BY ilp.id
-        `.pipe(Effect.flatMap(decodeLinePallets), Effect.orDie);
+        `.pipe(readLinePallets);
 
       /** The invoices not void that take a deposit off. None for an invoice that is not one. */
       const depositUses = (invoiceId: number) =>
@@ -503,7 +373,7 @@ export class InvoiceService extends Context.Service<
           FROM invoice_lines ul JOIN invoices ui ON ui.id = ul.invoice_id
           WHERE ul.deposit_invoice_id = ${invoiceId} AND ui.status <> 'void'
           ORDER BY ui.invoice_no
-        `.pipe(Effect.flatMap(decodeInvoiceNos), Effect.orDie);
+        `.pipe(readInvoiceNos);
 
       const findPart = Effect.fn("InvoiceService.findPart")(function* (
         partId: number,
@@ -517,14 +387,12 @@ export class InvoiceService extends Context.Service<
                  ${sql.literal(isHouseAccount("p.customer_code"))} AS house
           FROM parts p LEFT JOIN spec_versions sv ON sv.id = p.spec_version_id
           WHERE p.id = ${partId}
-        `.pipe(Effect.flatMap(decodePartRows), Effect.orDie);
-        if (!part) return yield* new NotFound({ entity: "Part", key: String(partId) });
+        `.pipe(readPartRows);
+        if (!part) return yield* notFound("Part", partId);
         // Board and other stocked parts belong to nobody; a finished part to its customer,
         // except a stock item (the house account's), which any customer may buy.
         if (part.customerCode !== null && part.customerCode !== customerCode && !part.house) {
-          return yield* new ValidationFailed({
-            message: `Part ${part.partNo} belongs to another customer`,
-          });
+          return yield* invalid(`Part ${part.partNo} belongs to another customer`);
         }
         return part;
       });
@@ -581,6 +449,7 @@ export class InvoiceService extends Context.Service<
         return defaults;
       });
 
+      /** What a manual invoice line for a part starts from: description, price, unit, cost. */
       const lineDefaults = Effect.fn("InvoiceService.lineDefaults")(function* (
         input: ManualInvoiceLineDefaultsPayload,
       ) {
@@ -588,8 +457,8 @@ export class InvoiceService extends Context.Service<
           SELECT code, tax_code AS "taxCode", currency_code AS "currencyCode",
                  credit_status AS "creditStatus"
           FROM customers WHERE code = ${input.customerCode}
-        `.pipe(Effect.flatMap(decodeCustomers), Effect.orDie);
-        if (!customer) return yield* new NotFound({ entity: "Customer", key: input.customerCode });
+        `.pipe(readCustomers);
+        if (!customer) return yield* notFound("Customer", input.customerCode);
         const part = yield* findPart(input.partId, customer.code);
         return yield* defaultsFor(
           part,
@@ -605,6 +474,10 @@ export class InvoiceService extends Context.Service<
 
       const decodeInvoiceableLines = decodeJsonRows(InvoiceableLineRow);
       const decodeInvoiceableCharges = decodeJsonRows(InvoiceableChargeRow);
+      /**
+       * The customer's open orders with something a manual invoice can still bill: lines with
+       * quantity left to invoice, one-off charges not invoiced. Prices and costs unredacted.
+       */
       const invoiceableOrders = Effect.fn("InvoiceService.invoiceableOrders")(function* (
         input: InvoiceableOrdersPayload,
       ) {
@@ -646,7 +519,7 @@ export class InvoiceService extends Context.Service<
                                    AND NOT ch.recurring)))
           ORDER BY so.order_no DESC
           LIMIT 200
-        `.pipe(Effect.flatMap(decodeInvoiceableOrders), Effect.orDie);
+        `.pipe(readInvoiceableOrders);
         const orders: Array<InvoiceableOrder> = [];
         for (const row of rows) {
           const lines = yield* decodeInvoiceableLines(row.lines);
@@ -674,9 +547,9 @@ export class InvoiceService extends Context.Service<
             SELECT code, tax_code AS "taxCode", currency_code AS "currencyCode",
                    credit_status AS "creditStatus"
             FROM customers WHERE code = ${input.customerCode}
-          `.pipe(Effect.flatMap(decodeCustomers), Effect.orDie);
+          `.pipe(readCustomers);
           if (!customer) {
-            return yield* new NotFound({ entity: "Customer", key: input.customerCode });
+            return yield* notFound("Customer", input.customerCode);
           }
           // Tax follows where the goods go: a line's own code, else the delivery
           // address's or its province's, else the customer's.
@@ -686,11 +559,11 @@ export class InvoiceService extends Context.Service<
               SELECT customer_code AS "customerCode", ship_to_tax_code(customer_code, id) AS "taxCode"
               FROM delivery_addresses
               WHERE id = ${input.deliveryAddressId}
-            `.pipe(Effect.flatMap(decodeAddressRows), Effect.orDie);
+            `.pipe(readAddressRows);
             if (address?.customerCode !== customer.code) {
-              return yield* new ValidationFailed({
-                message: `Delivery address ${input.deliveryAddressId} is not an address of ${customer.code}`,
-              });
+              return yield* invalid(
+                `Delivery address ${input.deliveryAddressId} is not an address of ${customer.code}`,
+              );
             }
             defaultTaxCode = address.taxCode;
           }
@@ -703,17 +576,14 @@ export class InvoiceService extends Context.Service<
                      exchange_rate::float8 AS "exchangeRate"
               FROM sales_orders
               WHERE order_no = ${input.salesOrderNo}
-            `.pipe(Effect.flatMap(decodeOrders), Effect.orDie);
+            `.pipe(readOrders);
             if (!order) {
-              return yield* new NotFound({
-                entity: "SalesOrder",
-                key: String(input.salesOrderNo),
-              });
+              return yield* notFound("SalesOrder", input.salesOrderNo);
             }
             if (order.customerCode !== customer.code) {
-              return yield* new ValidationFailed({
-                message: `Sales order ${input.salesOrderNo} is not an order of ${customer.code}`,
-              });
+              return yield* invalid(
+                `Sales order ${input.salesOrderNo} is not an order of ${customer.code}`,
+              );
             }
             currency = { code: order.currencyCode, rate: order.exchangeRate };
           }
@@ -729,19 +599,13 @@ export class InvoiceService extends Context.Service<
             l.salesOrderChargeId === undefined ? [] : [l.salesOrderChargeId],
           );
           if ((lineIds.length > 0 || chargeIds.length > 0) && input.salesOrderNo === undefined) {
-            return yield* new ValidationFailed({
-              message: "Give our order number to bill its lines or charges",
-            });
+            return yield* invalid("Give our order number to bill its lines or charges");
           }
           if (new Set(lineIds).size !== lineIds.length) {
-            return yield* new ValidationFailed({
-              message: "An order line is on the invoice more than once",
-            });
+            return yield* invalid("An order line is on the invoice more than once");
           }
           if (new Set(chargeIds).size !== chargeIds.length) {
-            return yield* new ValidationFailed({
-              message: "An order charge is on the invoice more than once",
-            });
+            return yield* invalid("An order charge is on the invoice more than once");
           }
           const orderLines =
             lineIds.length === 0
@@ -759,7 +623,7 @@ export class InvoiceService extends Context.Service<
                   JOIN sales_orders so ON so.order_no = l.order_no
                   JOIN parts p ON p.id = l.part_id
                   WHERE l.id IN ${sql.in(lineIds)}
-                `.pipe(Effect.flatMap(decodeLinkedLines), Effect.orDie);
+                `.pipe(readLinkedLines);
           const orderLineById = new Map(orderLines.map((l) => [l.id, l]));
           const orderCharges =
             chargeIds.length === 0
@@ -768,7 +632,7 @@ export class InvoiceService extends Context.Service<
                   SELECT id, order_no AS "orderNo", description, value::float8 AS value,
                          recurring, invoiced
                   FROM sales_order_charges WHERE id IN ${sql.in(chargeIds)}
-                `.pipe(Effect.flatMap(decodeLinkedCharges), Effect.orDie);
+                `.pipe(readLinkedCharges);
           const chargeById = new Map(orderCharges.map((c) => [c.id, c]));
           /** Order lines billed ahead, by input index, for the checks once they are locked. */
           const ahead: Array<{
@@ -808,23 +672,21 @@ export class InvoiceService extends Context.Service<
               line.chargeType !== undefined &&
               (line.salesOrderLineId !== undefined || line.salesOrderChargeId !== undefined)
             ) {
-              return yield* new ValidationFailed({
-                message: `Line ${index + 1} bills a charge item or an order line, not both`,
-              });
+              return yield* invalid(
+                `Line ${index + 1} bills a charge item or an order line, not both`,
+              );
             }
             let lineTaxCode = line.taxCode;
             let incomeAccount = line.incomeAccount;
             if (line.chargeType !== undefined) {
               if (line.partId !== undefined) {
-                return yield* new ValidationFailed({
-                  message: `Line ${index + 1} bills a part or a charge item, not both`,
-                });
+                return yield* invalid(`Line ${index + 1} bills a part or a charge item, not both`);
               }
               // A charge item fills what the line leaves out (QuickBooks' service items).
               const [charge] = yield* sql`
                 SELECT description, attributes FROM reference_codes
                 WHERE kind = 'charge_type' AND code = ${line.chargeType} AND active
-              `.pipe(Effect.flatMap(decodeChargeItems), Effect.orDie);
+              `.pipe(readChargeItems);
               if (!charge) {
                 return yield* new UnknownReference({
                   field: `lines[${index}].chargeType`,
@@ -860,31 +722,25 @@ export class InvoiceService extends Context.Service<
             const slip =
               line.deliveryRef === undefined ? {} : { deliveryRef: line.deliveryRef.trim() };
             if (line.salesOrderLineId !== undefined && line.salesOrderChargeId !== undefined) {
-              return yield* new ValidationFailed({
-                message: `Line ${n} bills an order line or an order charge, not both`,
-              });
+              return yield* invalid(`Line ${n} bills an order line or an order charge, not both`);
             }
             if (line.salesOrderChargeId !== undefined) {
               const charge = chargeById.get(line.salesOrderChargeId);
               if (!charge || charge.orderNo !== input.salesOrderNo) {
-                return yield* new ValidationFailed({
-                  message: `Line ${n}: charge ${line.salesOrderChargeId} is not a charge of order ${input.salesOrderNo}`,
-                });
+                return yield* invalid(
+                  `Line ${n}: charge ${line.salesOrderChargeId} is not a charge of order ${input.salesOrderNo}`,
+                );
               }
               if (charge.recurring) {
-                return yield* new ValidationFailed({
-                  message: `Line ${n}: "${charge.description}" is charged on every shipment, so it is not billed ahead`,
-                });
+                return yield* invalid(
+                  `Line ${n}: "${charge.description}" is charged on every shipment, so it is not billed ahead`,
+                );
               }
               if (line.partId !== undefined || line.pallets !== undefined) {
-                return yield* new ValidationFailed({
-                  message: `Line ${n} bills an order charge: it takes no part`,
-                });
+                return yield* invalid(`Line ${n} bills an order charge: it takes no part`);
               }
               if (cents(line.quantity) !== 100) {
-                return yield* new ValidationFailed({
-                  message: `Line ${n} bills an order charge: its quantity is 1`,
-                });
+                return yield* invalid(`Line ${n} bills an order charge: its quantity is 1`);
               }
               const taxCode = lineTaxCode ?? defaultTaxCode;
               lines.push({
@@ -908,36 +764,30 @@ export class InvoiceService extends Context.Service<
             if (line.salesOrderLineId !== undefined) {
               const orderLine = orderLineById.get(line.salesOrderLineId);
               if (!orderLine || orderLine.orderNo !== input.salesOrderNo) {
-                return yield* new ValidationFailed({
-                  message: `Line ${n}: order line ${line.salesOrderLineId} is not on order ${input.salesOrderNo}`,
-                });
+                return yield* invalid(
+                  `Line ${n}: order line ${line.salesOrderLineId} is not on order ${input.salesOrderNo}`,
+                );
               }
               const ref = `${orderLine.orderNo}/${orderLine.lineNo}`;
               if (orderLine.orderType === "works_only") {
-                return yield* new ValidationFailed({
-                  message: `Line ${n}: order line ${ref} is made without invoicing`,
-                });
+                return yield* invalid(`Line ${n}: order line ${ref} is made without invoicing`);
               }
               if (orderLine.status === "cancelled") {
-                return yield* new ValidationFailed({
-                  message: `Line ${n}: order line ${ref} is cancelled`,
-                });
+                return yield* invalid(`Line ${n}: order line ${ref} is cancelled`);
               }
               // Goods for an order ship on a BOL, which bills what this did not.
               if (!invoiceOnly) {
-                return yield* new ValidationFailed({
-                  message: `Line ${n} bills order line ${ref} ahead of its shipment: tick Invoice only, and ship the goods on a BOL`,
-                });
+                return yield* invalid(
+                  `Line ${n} bills order line ${ref} ahead of its shipment: tick Invoice only, and ship the goods on a BOL`,
+                );
               }
               if (line.partId !== undefined && line.partId !== orderLine.partId) {
-                return yield* new ValidationFailed({
-                  message: `Line ${n}: order line ${ref} is for another part`,
-                });
+                return yield* invalid(`Line ${n}: order line ${ref} is for another part`);
               }
               if (!isWholeEnough(line.quantity, orderLine.quantity)) {
-                return yield* new ValidationFailed({
-                  message: `Line ${n}: enter a whole number for order line ${ref}, not ${line.quantity}`,
-                });
+                return yield* invalid(
+                  `Line ${n}: enter a whole number for order line ${ref}, not ${line.quantity}`,
+                );
               }
               const taxCode = lineTaxCode ?? defaultTaxCode;
               // Without a price of its own the line takes the order's, with the order's unit.
@@ -969,16 +819,16 @@ export class InvoiceService extends Context.Service<
               continue;
             }
             if (line.pallets !== undefined && (invoiceOnly || line.partId === undefined)) {
-              return yield* new ValidationFailed({
-                message: `Line ${index + 1}: pallets are only named for a part on an invoice that also ships`,
-              });
+              return yield* invalid(
+                `Line ${index + 1}: pallets are only named for a part on an invoice that also ships`,
+              );
             }
             if (line.partId !== undefined) {
               const part = yield* findPart(line.partId, customer.code);
               if (part.specVersionId !== null && !Number.isInteger(line.quantity)) {
-                return yield* new ValidationFailed({
-                  message: `Line ${n}: enter a whole number of ${part.partNo}, not ${line.quantity}`,
-                });
+                return yield* invalid(
+                  `Line ${n}: enter a whole number of ${part.partNo}, not ${line.quantity}`,
+                );
               }
               if (!invoiceOnly) {
                 stock.push({
@@ -1006,24 +856,22 @@ export class InvoiceService extends Context.Service<
               priceUnitCode = own?.priceUnitCode ?? defaults.priceUnitCode;
               const cost = line.costPrice ?? defaults.costPrice;
               if (cost === null) {
-                return yield* new ValidationFailed({
-                  message: `Line ${index + 1}: part ${part.partNo} has no cost price; enter one`,
-                });
+                return yield* invalid(
+                  `Line ${index + 1}: part ${part.partNo} has no cost price; enter one`,
+                );
               }
               costPrice = cost;
               if (price === undefined) {
-                return yield* new ValidationFailed({
-                  message: `Line ${index + 1}: part ${part.partNo} has no price for ${line.quantity}; enter one`,
-                });
+                return yield* invalid(
+                  `Line ${index + 1}: part ${part.partNo} has no price for ${line.quantity}; enter one`,
+                );
               }
             }
             if (description === "") {
-              return yield* new ValidationFailed({
-                message: `Line ${index + 1} needs a description or a part`,
-              });
+              return yield* invalid(`Line ${index + 1} needs a description or a part`);
             }
             if (price === undefined) {
-              return yield* new ValidationFailed({ message: `Line ${index + 1} needs a price` });
+              return yield* invalid(`Line ${index + 1} needs a price`);
             }
             // Without a part nobody knows what one piece comes to: a unit that needs it is refused.
             if (line.partId === undefined) {
@@ -1072,7 +920,7 @@ export class InvoiceService extends Context.Service<
                          ${sql.literal(IS_LOT_UNIT("l.price_unit_code"))} AS lot,
                          ${sql.literal(LOT_BILLED)} AS "lotBilled"
                   FROM sales_order_lines l WHERE l.id IN ${sql.in(ids)}
-                `.pipe(Effect.flatMap(decodeRoom), Effect.orDie);
+                `.pipe(readRoom);
                 const roomById = new Map(room.map((r) => [r.id, r]));
                 for (const { index, line, quantity } of ahead) {
                   const r = roomById.get(line.id)!;
@@ -1087,9 +935,9 @@ export class InvoiceService extends Context.Service<
                   // A lot price is billed once; whoever billed it first, a despatch or
                   // another manual invoice, billed it all.
                   if (r.lot && r.lotBilled && lines[index]!.price > 0) {
-                    return yield* new ValidationFailed({
-                      message: `Line ${index + 1}: order line ${line.orderNo}/${line.lineNo} has a lot price that is already invoiced`,
-                    });
+                    return yield* invalid(
+                      `Line ${index + 1}: order line ${line.orderNo}/${line.lineNo} has a lot price that is already invoiced`,
+                    );
                   }
                 }
               }
@@ -1099,14 +947,14 @@ export class InvoiceService extends Context.Service<
                          recurring, invoiced
                   FROM sales_order_charges WHERE id IN ${sql.in([...chargeIds].sort((a, b) => a - b))}
                   ORDER BY id FOR UPDATE
-                `.pipe(Effect.flatMap(decodeLinkedCharges), Effect.orDie);
+                `.pipe(readLinkedCharges);
                 const billed = locked.find((c) => c.invoiced);
                 if (billed) {
-                  return yield* new InvalidState({
-                    entity: "SalesOrder",
-                    key: String(billed.orderNo),
-                    message: `"${billed.description}" on order ${billed.orderNo} is already invoiced`,
-                  });
+                  return yield* invalidState(
+                    "SalesOrder",
+                    billed.orderNo,
+                    `"${billed.description}" on order ${billed.orderNo} is already invoiced`,
+                  );
                 }
                 // Billed now: no despatch bills it again (a void hands it back).
                 yield* sql`
@@ -1121,12 +969,11 @@ export class InvoiceService extends Context.Service<
                 customer.creditStatus === "on_stop" &&
                 !(yield* claimCreditOverride(sql, customer.code, "despatch"))
               ) {
-                return yield* new InvalidState({
-                  entity: "Customer",
-                  key: customer.code,
-                  message:
-                    "The account is on stop: nothing can be shipped to it. Invoice only, or add a shipment credit override first",
-                });
+                return yield* invalidState(
+                  "Customer",
+                  customer.code,
+                  "The account is on stop: nothing can be shipped to it. Invoice only, or add a shipment credit override first",
+                );
               }
               yield* requireOpenDay(sql, input.invoiceDate, "The invoice", {
                 entity: "Customer",
@@ -1180,11 +1027,9 @@ export class InvoiceService extends Context.Service<
           SELECT invoice_date::text AS "invoiceDate",
                  greatest(invoice_date, current_date)::text AS usual
           FROM invoices WHERE id = ${invoice.id}
-        `.pipe(Effect.flatMap(decodeDated), Effect.orDie);
+        `.pipe(readDated);
         if (given !== undefined && given < dated!.invoiceDate) {
-          return yield* new ValidationFailed({
-            message: creditTooEarly(given, invoice.invoiceNo, dated!.invoiceDate),
-          });
+          return yield* invalid(creditTooEarly(given, invoice.invoiceNo, dated!.invoiceDate));
         }
         yield* requireOpenDay(sql, given, "The credit", {
           entity: "Invoice",
@@ -1200,9 +1045,7 @@ export class InvoiceService extends Context.Service<
         ) {
           const restock = input.goodsBack === "restocked";
           if (input.returnLocationCode !== undefined && !restock) {
-            return yield* new ValidationFailed({
-              message: "A location is only given for goods put back in stock",
-            });
+            return yield* invalid("A location is only given for goods put back in stock");
           }
           yield* references.check("returnLocationCode", "location", input.returnLocationCode);
           const creditNoteNo = yield* sql.withTransaction(
@@ -1212,26 +1055,21 @@ export class InvoiceService extends Context.Service<
               if (cameBack) yield* holdShipment(sql, input.invoiceNo);
               const invoice = yield* store.lock(input.invoiceNo);
               if (invoice.type === "credit_note") {
-                return yield* new InvalidState({
-                  entity: "Invoice",
-                  key: String(invoice.invoiceNo),
-                  message: "A credit note cannot be credited",
-                });
+                return yield* invalidState(
+                  "Invoice",
+                  invoice.invoiceNo,
+                  "A credit note cannot be credited",
+                );
               }
               if (invoice.status === "pending") {
-                return yield* new InvalidState({
-                  entity: "Invoice",
-                  key: String(invoice.invoiceNo),
-                  message:
-                    "Not issued yet: void the manual invoice or cancel the shipment instead of crediting it",
-                });
+                return yield* invalidState(
+                  "Invoice",
+                  invoice.invoiceNo,
+                  "Not issued yet: void the manual invoice or cancel the shipment instead of crediting it",
+                );
               }
               if (invoice.status === "void") {
-                return yield* new InvalidState({
-                  entity: "Invoice",
-                  key: String(invoice.invoiceNo),
-                  message: "The invoice is void",
-                });
+                return yield* invalidState("Invoice", invoice.invoiceNo, "The invoice is void");
               }
 
               // Dated before its invoice, a credit would land in an earlier tax period than the sale.
@@ -1251,25 +1089,23 @@ export class InvoiceService extends Context.Service<
               for (const request of input.lines) {
                 const line = byId.get(request.invoiceLineId);
                 if (!line) {
-                  return yield* new ValidationFailed({
-                    message: `Invoice line ${request.invoiceLineId} is not on invoice ${invoice.invoiceNo}`,
-                  });
+                  return yield* invalid(
+                    `Invoice line ${request.invoiceLineId} is not on invoice ${invoice.invoiceNo}`,
+                  );
                 }
                 if (seen.has(line.id)) {
-                  return yield* new ValidationFailed({
-                    message: `Invoice line ${line.lineNo} is listed more than once`,
-                  });
+                  return yield* invalid(`Invoice line ${line.lineNo} is listed more than once`);
                 }
                 seen.add(line.id);
                 if (line.takesDeposit) {
-                  return yield* new ValidationFailed({
-                    message: `Line ${line.lineNo} takes off a deposit, so it is not credited: credit the goods, and what is left of the deposit on its own invoice`,
-                  });
+                  return yield* invalid(
+                    `Line ${line.lineNo} takes off a deposit, so it is not credited: credit the goods, and what is left of the deposit on its own invoice`,
+                  );
                 }
                 if (line.isDeposit && cents(line.creditedGoods) >= cents(line.goodsValue)) {
-                  return yield* new ValidationFailed({
-                    message: `Nothing is left of the deposit on invoice ${invoice.invoiceNo}: credit the invoices that took it off`,
-                  });
+                  return yield* invalid(
+                    `Nothing is left of the deposit on invoice ${invoice.invoiceNo}: credit the invoices that took it off`,
+                  );
                 }
                 if ("percent" in request) {
                   creditLines.push({
@@ -1319,9 +1155,9 @@ export class InvoiceService extends Context.Service<
                   continue;
                 }
                 if (cents(request.quantity) === 0) {
-                  return yield* new ValidationFailed({
-                    message: `Line ${line.lineNo}: the smallest quantity to credit is 0.01`,
-                  });
+                  return yield* invalid(
+                    `Line ${line.lineNo}: the smallest quantity to credit is 0.01`,
+                  );
                 }
                 if (request.price !== undefined) {
                   // A price credit: `quantity` at its own price, up to the value left.
@@ -1393,7 +1229,7 @@ export class InvoiceService extends Context.Service<
                 const left = yield* sql`
                   SELECT l.id, greatest(${sql.literal(BILLED_AHEAD_LEFT("l.id"))}, 0)::float8 AS left
                   FROM sales_order_lines l WHERE l.id IN ${sql.in(aheadIds)}
-                `.pipe(Effect.flatMap(decodeAheadLeft), Effect.orDie);
+                `.pipe(readAheadLeft);
                 for (const row of left) released.set(row.id, cents(row.left));
               }
               // Quantity credited of goods that went out: did they come back?
@@ -1402,24 +1238,23 @@ export class InvoiceService extends Context.Service<
               );
               const parts = goods.filter((l) => l.partId !== null);
               if (!onReturn && parts.length > 0 && input.goodsBack === undefined) {
-                return yield* new ValidationFailed({
-                  message:
-                    "Say what became of the goods: not returned, back in stock, or returned and scrapped",
-                });
+                return yield* invalid(
+                  "Say what became of the goods: not returned, back in stock, or returned and scrapped",
+                );
               }
               if (cameBack) {
                 const shippedLater = creditLines.find((l) => l.billsAhead && !l.priceCredit);
                 if (shippedLater) {
-                  return yield* new ValidationFailed({
-                    message: `"${shippedLater.description}" was billed ahead of its shipment, so no goods went with this invoice: record goods that come back as a return on their BOL`,
-                  });
+                  return yield* invalid(
+                    `"${shippedLater.description}" was billed ahead of its shipment, so no goods went with this invoice: record goods that come back as a return on their BOL`,
+                  );
                 }
                 if (goods.length === 0 || (restock && parts.length === 0)) {
-                  return yield* new ValidationFailed({
-                    message: restock
+                  return yield* invalid(
+                    restock
                       ? "No item is credited by quantity, so nothing goes back in stock"
                       : "No goods are credited by quantity, so none came back",
-                  });
+                  );
                 }
               }
               const costs = yield* goodsOnCredit(
@@ -1502,9 +1337,9 @@ export class InvoiceService extends Context.Service<
             SELECT code, tax_code AS "taxCode", currency_code AS "currencyCode",
                    credit_status AS "creditStatus"
             FROM customers WHERE code = ${input.customerCode}
-          `.pipe(Effect.flatMap(decodeCustomers), Effect.orDie);
+          `.pipe(readCustomers);
           if (!customer) {
-            return yield* new NotFound({ entity: "Customer", key: input.customerCode });
+            return yield* notFound("Customer", input.customerCode);
           }
           yield* references.checkAll(
             input.lines.flatMap(
@@ -1521,11 +1356,11 @@ export class InvoiceService extends Context.Service<
             SELECT invoice_no AS "invoiceNo" FROM invoices
             WHERE invoice_no::text = ${oldInvoiceNo} AND customer_code = ${customer.code}
               AND type <> 'credit_note' AND status IN ('issued', 'posted')
-          `.pipe(Effect.flatMap(decodeInvoiceNos), Effect.orDie);
+          `.pipe(readInvoiceNos);
           if (known) {
-            return yield* new ValidationFailed({
-              message: `Invoice ${known.invoiceNo} is in RL One: raise the credit note from that invoice, so it is checked against what is left to credit`,
-            });
+            return yield* invalid(
+              `Invoice ${known.invoiceNo} is in RL One: raise the credit note from that invoice, so it is checked against what is left to credit`,
+            );
           }
           yield* requireOpenDay(sql, input.creditDate, "The credit", {
             entity: "Invoice",
@@ -1582,11 +1417,11 @@ export class InvoiceService extends Context.Service<
               const [empty] = yield* sql`
                 SELECT line_no AS "lineNo" FROM invoice_lines
                 WHERE invoice_id = ${creditId} AND goods_value = 0 ORDER BY line_no LIMIT 1
-              `.pipe(Effect.flatMap(decodeLineNos), Effect.orDie);
+              `.pipe(readLineNos);
               if (empty) {
-                return yield* new ValidationFailed({
-                  message: `Line ${empty.lineNo} comes to 0.00: check its quantity and price`,
-                });
+                return yield* invalid(
+                  `Line ${empty.lineNo} comes to 0.00: check its quantity and price`,
+                );
               }
               yield* store.refreshTotals(creditId);
               return creditNoteNo;
@@ -1611,13 +1446,13 @@ export class InvoiceService extends Context.Service<
               const found = new Map(locked.map((row) => [row.invoiceNo, row]));
               for (const invoiceNo of unique) {
                 const row = found.get(invoiceNo);
-                if (!row) return yield* new NotFound({ entity: "Invoice", key: String(invoiceNo) });
+                if (!row) return yield* notFound("Invoice", invoiceNo);
                 if (row.status !== from) {
-                  return yield* new InvalidState({
-                    entity: "Invoice",
-                    key: String(invoiceNo),
-                    message: `Invoice ${invoiceNo} is ${statusLabel[row.status]}, not ${statusLabel[from]}`,
-                  });
+                  return yield* invalidState(
+                    "Invoice",
+                    invoiceNo,
+                    `Invoice ${invoiceNo} is ${statusLabel[row.status]}, not ${statusLabel[from]}`,
+                  );
                 }
               }
               yield* apply(locked);
@@ -1644,7 +1479,7 @@ export class InvoiceService extends Context.Service<
           Effect.gen(function* () {
             const checks = yield* store.summaries(locked.map((row) => row.invoiceNo));
             const refuse = (invoiceNo: number, message: string) =>
-              new InvalidState({ entity: "Invoice", key: String(invoiceNo), message });
+              invalidState("Invoice", invoiceNo, message);
             for (const { invoiceNo, priceHold, heldOrderNos } of checks) {
               if (priceHold !== null) {
                 return yield* refuse(
@@ -1736,14 +1571,13 @@ export class InvoiceService extends Context.Service<
               const [current] = yield* sql`
                 SELECT year_no AS "yearNo", period_no AS "periodNo"
                 FROM accounting_current_period
-              `.pipe(Effect.flatMap(decodePeriods), Effect.orDie);
+              `.pipe(readPeriods);
               if (!current) {
-                return yield* new InvalidState({
-                  entity: "AccountingPeriod",
-                  key: "current",
-                  message:
-                    "There is no accounting calendar, so no current period to match: set one up or post without matching the period",
-                });
+                return yield* invalidState(
+                  "AccountingPeriod",
+                  "current",
+                  "There is no accounting calendar, so no current period to match: set one up or post without matching the period",
+                );
               }
               const [other] = yield* sql`
                 SELECT invoice_no AS "invoiceNo", period_year_no AS "yearNo",
@@ -1753,17 +1587,17 @@ export class InvoiceService extends Context.Service<
                   AND (period_year_no IS DISTINCT FROM ${current.yearNo}
                        OR period_no IS DISTINCT FROM ${current.periodNo})
                 ORDER BY invoice_no LIMIT 1
-              `.pipe(Effect.flatMap(decodeInvoicePeriods), Effect.orDie);
+              `.pipe(readInvoicePeriods);
               if (other) {
                 const where =
                   other.yearNo === null || other.periodNo === null
                     ? "has no accounting period"
                     : `is in period ${periodLabel(other.yearNo, other.periodNo)}`;
-                return yield* new InvalidState({
-                  entity: "Invoice",
-                  key: String(other.invoiceNo),
-                  message: `Invoice ${other.invoiceNo} ${where}, not the current period ${periodLabel(current.yearNo, current.periodNo)}`,
-                });
+                return yield* invalidState(
+                  "Invoice",
+                  other.invoiceNo,
+                  `Invoice ${other.invoiceNo} ${where}, not the current period ${periodLabel(current.yearNo, current.periodNo)}`,
+                );
               }
             }
             yield* sql`
@@ -1780,6 +1614,7 @@ export class InvoiceService extends Context.Service<
           }),
         ).pipe(Effect.withSpan("InvoiceService.markPosted"));
 
+      /** Posted ones wait for posting again; why is kept with their amendments. */
       const undoPosted = (invoiceNos: ReadonlyArray<number>, reason: string) =>
         advance(invoiceNos, "posted", (locked) =>
           Effect.gen(function* () {
@@ -1798,6 +1633,7 @@ export class InvoiceService extends Context.Service<
           }),
         ).pipe(Effect.withSpan("InvoiceService.undoPosted"));
 
+      /** Accounting has them as they are now: in a file, or corrected in QuickBooks. */
       const markExported = Effect.fn("InvoiceService.markExported")(
         function* (invoiceNos: ReadonlyArray<number>, corrected: boolean) {
           const unique = [...new Set(invoiceNos)];
@@ -1807,13 +1643,13 @@ export class InvoiceService extends Context.Service<
               const found = new Map(locked.map((row) => [row.invoiceNo, row]));
               for (const invoiceNo of unique) {
                 const row = found.get(invoiceNo);
-                if (!row) return yield* new NotFound({ entity: "Invoice", key: String(invoiceNo) });
+                if (!row) return yield* notFound("Invoice", invoiceNo);
                 if (row.status === "pending") {
-                  return yield* new InvalidState({
-                    entity: "Invoice",
-                    key: String(invoiceNo),
-                    message: `Invoice ${invoiceNo} is not issued yet, so accounting doesn't get it`,
-                  });
+                  return yield* invalidState(
+                    "Invoice",
+                    invoiceNo,
+                    `Invoice ${invoiceNo} is not issued yet, so accounting doesn't get it`,
+                  );
                 }
               }
               // A void one accounting never had stays that way. Another file keeps the time of
@@ -1855,7 +1691,7 @@ export class InvoiceService extends Context.Service<
           FROM invoice_lines l JOIN sales_order_lines sol ON sol.id = l.sales_order_line_id
           WHERE l.invoice_id = ${invoice.id}
             AND ${credit ? sql`l.prebill_released_qty > 0` : sql`l.bills_ahead`}
-        `.pipe(Effect.flatMap(decodeAheadLines), Effect.orDie);
+        `.pipe(readAheadLines);
         if (rows.length > 0) {
           const ids = [...new Set(rows.map((r) => r.salesOrderLineId))].sort((a, b) => a - b);
           yield* sql`
@@ -1864,19 +1700,19 @@ export class InvoiceService extends Context.Service<
           const left = yield* sql`
             SELECT l.id, ${sql.literal(BILLED_AHEAD_LEFT("l.id"))}::float8 AS left
             FROM sales_order_lines l WHERE l.id IN ${sql.in(ids)}
-          `.pipe(Effect.flatMap(decodeAheadLeft), Effect.orDie);
+          `.pipe(readAheadLeft);
           const room = new Map(left.map((r) => [r.id, cents(r.left)]));
           for (const row of rows) {
             const after = (room.get(row.salesOrderLineId) ?? 0) - cents(row.quantity);
             room.set(row.salesOrderLineId, after);
             if (after < 0) {
-              return yield* new InvalidState({
-                entity: "Invoice",
-                key: String(invoice.invoiceNo),
-                message: credit
+              return yield* invalidState(
+                "Invoice",
+                invoice.invoiceNo,
+                credit
                   ? `Order line ${row.orderNo}/${row.lineNo} has shipped and been invoiced since this credit gave its quantity back, so voiding it would bill those goods twice`
                   : `Order line ${row.orderNo}/${row.lineNo} has shipped goods this invoice billed ahead, so voiding it would leave them unbilled: cancel that shipment first, or issue this invoice and credit what did not ship`,
-              });
+              );
             }
           }
         }
@@ -1896,56 +1732,56 @@ export class InvoiceService extends Context.Service<
             Effect.gen(function* () {
               const invoice = yield* store.lock(invoiceNo);
               if (invoice.type === "invoice") {
-                return yield* new InvalidState({
-                  entity: "Invoice",
-                  key: String(invoiceNo),
-                  message: "A shipment invoice is voided by cancelling its shipment",
-                });
+                return yield* invalidState(
+                  "Invoice",
+                  invoiceNo,
+                  "A shipment invoice is voided by cancelling its shipment",
+                );
               }
               // A credit note can still be voided once issued, until accounting has posted it:
               // the same window an issued invoice is amended in (docs/finance.md).
               const credit = invoice.type === "credit_note";
               if (invoice.status !== "pending" && !(credit && invoice.status === "issued")) {
-                return yield* new InvalidState({
-                  entity: "Invoice",
-                  key: String(invoiceNo),
-                  message: credit
+                return yield* invalidState(
+                  "Invoice",
+                  invoiceNo,
+                  credit
                     ? invoice.status === "posted"
                       ? `Credit note ${invoiceNo} is posted to accounting: bill the amount back on a manual invoice`
                       : `Credit note ${invoiceNo} is already void`
                     : `Only a pending invoice can be voided; this one is ${statusLabel[invoice.status]}`,
-                });
+                );
               }
               if (invoice.status === "issued") {
                 const day = yield* closedDay(sql, invoice.id);
                 if (day !== null) {
-                  return yield* new InvalidState({
-                    entity: "Invoice",
-                    key: String(invoiceNo),
-                    message: closedMessage(
+                  return yield* invalidState(
+                    "Invoice",
+                    invoiceNo,
+                    closedMessage(
                       `Credit note ${invoiceNo}`,
                       day,
                       "bill the amount back on a manual invoice instead of voiding it",
                     ),
-                  });
+                  );
                 }
               }
               const [taken] = credit ? [] : yield* depositUses(invoice.id);
               if (taken) {
-                return yield* new InvalidState({
-                  entity: "Invoice",
-                  key: String(invoiceNo),
-                  message: `Invoice ${taken.invoiceNo} takes this deposit off, so voiding it would bill that invoice short: cancel or void that one first, or issue the deposit and credit what is left of it`,
-                });
+                return yield* invalidState(
+                  "Invoice",
+                  invoiceNo,
+                  `Invoice ${taken.invoiceNo} takes this deposit off, so voiding it would bill that invoice short: cancel or void that one first, or issue the deposit and credit what is left of it`,
+                );
               }
               yield* releaseOnVoid(invoice);
               const rebilled = credit ? yield* lotBilledAgain(sql, invoice.id) : undefined;
               if (rebilled) {
-                return yield* new InvalidState({
-                  entity: "Invoice",
-                  key: String(invoiceNo),
-                  message: `Order line ${rebilled.orderNo}/${rebilled.lineNo} has a lot price, billed again on invoice ${rebilled.invoiceNo} since this credit, so voiding it would bill the lot twice`,
-                });
+                return yield* invalidState(
+                  "Invoice",
+                  invoiceNo,
+                  `Order line ${rebilled.orderNo}/${rebilled.lineNo} has a lot price, billed again on invoice ${rebilled.invoiceNo} since this credit, so voiding it would bill the lot twice`,
+                );
               }
               // Stock the invoice moved goes back: a manual invoice's issued stock returns to
               // its pallets; a credit note's returned goods come off theirs again.
@@ -1964,11 +1800,11 @@ export class InvoiceService extends Context.Service<
                       Effect.catchTag("NotFound", Effect.die),
                       Effect.catchTag("InsufficientStock", () =>
                         Effect.fail(
-                          new InvalidState({
-                            entity: "Invoice",
-                            key: String(invoiceNo),
-                            message: `Line ${row.lineNo}: the ${row.quantity} ${row.partNo} returned to pallet ${row.palletId} is no longer all there`,
-                          }),
+                          invalidState(
+                            "Invoice",
+                            invoiceNo,
+                            `Line ${row.lineNo}: the ${row.quantity} ${row.partNo} returned to pallet ${row.palletId} is no longer all there`,
+                          ),
                         ),
                       ),
                     );
@@ -2016,14 +1852,13 @@ export class InvoiceService extends Context.Service<
                 reason !== null &&
                 (invoice.status !== "pending" || invoice.type === "credit_note")
               ) {
-                return yield* new InvalidState({
-                  entity: "Invoice",
-                  key: String(invoiceNo),
-                  message:
-                    invoice.type === "credit_note"
-                      ? "A credit note is not held: it settles a dispute"
-                      : `Invoice ${invoiceNo} is ${statusLabel[invoice.status]}: only one not issued yet can be held`,
-                });
+                return yield* invalidState(
+                  "Invoice",
+                  invoiceNo,
+                  invoice.type === "credit_note"
+                    ? "A credit note is not held: it settles a dispute"
+                    : `Invoice ${invoiceNo} is ${statusLabel[invoice.status]}: only one not issued yet can be held`,
+                );
               }
               yield* sql`
                 UPDATE invoices
@@ -2050,18 +1885,16 @@ export class InvoiceService extends Context.Service<
         const [account] = yield* sql`
           SELECT ship_to_tax_code(c.code, ${invoice.deliveryAddressId}) AS "taxCode"
           FROM customers c WHERE c.code = ${invoice.customerCode}
-        `.pipe(Effect.flatMap(decodeTaxDefaults), Effect.orDie);
+        `.pipe(readTaxDefaults);
         const [last] = yield* sql`
           SELECT coalesce(max(line_no), 0)::int AS "lineNo" FROM invoice_lines
           WHERE invoice_id = ${invoice.id}
-        `.pipe(Effect.flatMap(decodeLastLine), Effect.orDie);
+        `.pipe(readLastLine);
         for (const [index, line] of added.entries()) {
           const charge = line.chargeType === undefined ? null : yield* chargeItem(index, line);
           const description = line.description?.trim() || charge?.description || "";
           if (description === "") {
-            return yield* new ValidationFailed({
-              message: `New line ${index + 1} needs a description or a charge item`,
-            });
+            return yield* invalid(`New line ${index + 1} needs a description or a charge item`);
           }
           // A charge item's price is set up in Canadian dollars.
           const usual = charge?.attributes.price;
@@ -2071,7 +1904,7 @@ export class InvoiceService extends Context.Service<
               ? null
               : amountIn(usual, { code: invoice.currencyCode, rate: invoice.exchangeRate }));
           if (price === null) {
-            return yield* new ValidationFailed({ message: `New line ${index + 1} needs a price` });
+            return yield* invalid(`New line ${index + 1} needs a price`);
           }
           const taxCode = line.taxCode ?? charge?.attributes.taxCode ?? account?.taxCode ?? null;
           const incomeAccount = line.incomeAccount ?? charge?.attributes.incomeAccount;
@@ -2106,7 +1939,7 @@ export class InvoiceService extends Context.Service<
         const [charge] = yield* sql`
           SELECT description, attributes FROM reference_codes
           WHERE kind = 'charge_type' AND code = ${line.chargeType ?? null} AND active
-        `.pipe(Effect.flatMap(decodeChargeItems), Effect.orDie);
+        `.pipe(readChargeItems);
         if (!charge) {
           return yield* new UnknownReference({
             field: `addLines[${index}].chargeType`,
@@ -2141,21 +1974,20 @@ export class InvoiceService extends Context.Service<
             Effect.gen(function* () {
               const invoice = yield* store.lock(input.invoiceNo);
               if (invoice.type === "credit_note") {
-                return yield* new InvalidState({
-                  entity: "Invoice",
-                  key: String(invoice.invoiceNo),
-                  message: "A credit note cannot be changed: void it and raise another",
-                });
+                return yield* invalidState(
+                  "Invoice",
+                  invoice.invoiceNo,
+                  "A credit note cannot be changed: void it and raise another",
+                );
               }
               if (invoice.status !== "pending") {
-                return yield* new InvalidState({
-                  entity: "Invoice",
-                  key: String(invoice.invoiceNo),
-                  message:
-                    invoice.status === "issued"
-                      ? `Invoice ${invoice.invoiceNo} has been issued since: amend it instead, with a reason`
-                      : `Invoice ${invoice.invoiceNo} is ${statusLabel[invoice.status]}: correct it with a credit note`,
-                });
+                return yield* invalidState(
+                  "Invoice",
+                  invoice.invoiceNo,
+                  invoice.status === "issued"
+                    ? `Invoice ${invoice.invoiceNo} has been issued since: amend it instead, with a reason`
+                    : `Invoice ${invoice.invoiceNo} is ${statusLabel[invoice.status]}: correct it with a credit note`,
+                );
               }
               const lines = yield* sql`
                 SELECT id, line_no AS "lineNo", is_charge AS "isCharge", tax_code AS "taxCode",
@@ -2165,7 +1997,7 @@ export class InvoiceService extends Context.Service<
                        added_by_hand AS "addedByHand",
                        deposit_invoice_id IS NOT NULL AS "takesDeposit"
                 FROM invoice_lines WHERE invoice_id = ${invoice.id}
-              `.pipe(Effect.flatMap(decodeEditableLines), Effect.orDie);
+              `.pipe(readEditableLines);
               const byId = new Map(lines.map((line) => [line.id, line]));
               const [taken] = yield* depositUses(invoice.id);
               const seen = new Set<number>();
@@ -2173,30 +2005,28 @@ export class InvoiceService extends Context.Service<
               for (const change of changes) {
                 const line = byId.get(change.invoiceLineId);
                 if (!line) {
-                  return yield* new ValidationFailed({
-                    message: `Invoice line ${change.invoiceLineId} is not on invoice ${invoice.invoiceNo}`,
-                  });
+                  return yield* invalid(
+                    `Invoice line ${change.invoiceLineId} is not on invoice ${invoice.invoiceNo}`,
+                  );
                 }
                 if (seen.has(line.id)) {
-                  return yield* new ValidationFailed({
-                    message: `Invoice line ${line.lineNo} is listed more than once`,
-                  });
+                  return yield* invalid(`Invoice line ${line.lineNo} is listed more than once`);
                 }
                 seen.add(line.id);
                 if (line.takesDeposit) {
-                  return yield* new ValidationFailed({
-                    message: `Line ${line.lineNo} takes off a deposit: it is worked out from the other lines`,
-                  });
+                  return yield* invalid(
+                    `Line ${line.lineNo} takes off a deposit: it is worked out from the other lines`,
+                  );
                 }
                 if (
                   taken &&
                   (change.quantity ?? change.price ?? change.taxCode ?? undefined) !== undefined
                 ) {
-                  return yield* new InvalidState({
-                    entity: "Invoice",
-                    key: String(invoice.invoiceNo),
-                    message: `Invoice ${taken.invoiceNo} takes this deposit off, so its amount and tax stay as they are`,
-                  });
+                  return yield* invalidState(
+                    "Invoice",
+                    invoice.invoiceNo,
+                    `Invoice ${taken.invoiceNo} takes this deposit off, so its amount and tax stay as they are`,
+                  );
                 }
                 const quantity =
                   change.quantity === undefined
@@ -2204,19 +2034,19 @@ export class InvoiceService extends Context.Service<
                     : Math.round(change.quantity * 100) / 100;
                 if (quantity !== undefined && !line.isCharge && quantity !== line.quantity) {
                   if (!line.shipped) {
-                    return yield* new ValidationFailed({
-                      message: `Line ${line.lineNo} is on no BOL, so its quantity stays: void the invoice and raise another`,
-                    });
+                    return yield* invalid(
+                      `Line ${line.lineNo} is on no BOL, so its quantity stays: void the invoice and raise another`,
+                    );
                   }
                   if (quantity > line.raisedFor) {
-                    return yield* new ValidationFailed({
-                      message: `Line ${line.lineNo} was shipped as ${line.raisedFor}: it can bill fewer, not more`,
-                    });
+                    return yield* invalid(
+                      `Line ${line.lineNo} was shipped as ${line.raisedFor}: it can bill fewer, not more`,
+                    );
                   }
                   if (input.quantityReason === undefined) {
-                    return yield* new ValidationFailed({
-                      message: `Say why line ${line.lineNo} bills ${quantity} and not ${line.quantity}`,
-                    });
+                    return yield* invalid(
+                      `Say why line ${line.lineNo} bills ${quantity} and not ${line.quantity}`,
+                    );
                   }
                   yield* sql`
                     INSERT INTO invoice_amendments (invoice_id, invoice_line_id, field, old_value,
@@ -2281,14 +2111,14 @@ export class InvoiceService extends Context.Service<
               for (const id of removed) {
                 const line = byId.get(id);
                 if (!line) {
-                  return yield* new ValidationFailed({
-                    message: `Invoice line ${id} is not on invoice ${invoice.invoiceNo}`,
-                  });
+                  return yield* invalid(
+                    `Invoice line ${id} is not on invoice ${invoice.invoiceNo}`,
+                  );
                 }
                 if (!line.addedByHand) {
-                  return yield* new ValidationFailed({
-                    message: `Line ${line.lineNo} was raised with the invoice, so it stays: set its price to 0 to bill nothing for it`,
-                  });
+                  return yield* invalid(
+                    `Line ${line.lineNo} was raised with the invoice, so it stays: set its price to 0 to bill nothing for it`,
+                  );
                 }
               }
               if (removed.length > 0) {
@@ -2299,11 +2129,11 @@ export class InvoiceService extends Context.Service<
               const newLines = input.addLines ?? [];
               // All of a deposit's invoice comes off the order's later ones: a charge would too.
               if (newLines.length > 0 && invoice.depositOrderNo !== null) {
-                return yield* new InvalidState({
-                  entity: "Invoice",
-                  key: String(invoice.invoiceNo),
-                  message: `Invoice ${invoice.invoiceNo} is a deposit, which comes off what order ${invoice.depositOrderNo} is billed later: put the charge on another invoice`,
-                });
+                return yield* invalidState(
+                  "Invoice",
+                  invoice.invoiceNo,
+                  `Invoice ${invoice.invoiceNo} is a deposit, which comes off what order ${invoice.depositOrderNo} is billed later: put the charge on another invoice`,
+                );
               }
               yield* addPendingLines(invoice, newLines);
               yield* sql`
@@ -2320,7 +2150,7 @@ export class InvoiceService extends Context.Service<
         Effect.catchTag("SqlError", Effect.die),
       );
 
-      return InvoiceService.of({
+      return {
         invoiceableOrders,
         updatePending,
         setPriceHold,
@@ -2333,7 +2163,9 @@ export class InvoiceService extends Context.Service<
         undoPosted,
         markExported,
         voidInvoice,
-      });
+      };
     }),
-  );
+  },
+) {
+  static readonly layer = Layer.effect(InvoiceService, InvoiceService.make);
 }

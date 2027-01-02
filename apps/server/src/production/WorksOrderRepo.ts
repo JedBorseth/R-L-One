@@ -2,19 +2,14 @@ import {
   type AddJobOperationInput,
   AlreadyExists,
   type ApplyPlanMovesInput,
-  type ArrearsMoved,
-  type BoardOnOrder,
   BUSINESS_TIME_ZONE,
   businessDate,
   type CancelLineBoardPo,
   type CompleteOperationInput,
   type CompleteWorksOrderInput,
   type CreateStockWorksOrderInput,
-  type CurrentUser,
   dateText,
-  type Forbidden,
   type HoldWorksOrderInput,
-  InvalidState,
   type IsoDate,
   JobLeftover,
   JobOperation,
@@ -27,12 +22,10 @@ import {
   type MachineScheduleInput,
   MaterialIssue,
   type MoveOperationInput,
-  NotFound,
   type PlanArrearsInput,
   PlanHoursDay,
   type PlanHoursInput,
   type PlanMove,
-  type PlanMoved,
   type PlannedAt,
   type PlanOperationInput,
   PlanShift,
@@ -52,15 +45,12 @@ import {
   SpecRoutePiece,
   standardCrew,
   type UndoPlanMovesInput,
-  type UnknownReference,
   UnplannedOperation,
   type UpdateJobOperationInput,
   type UpdateWorksOrderInput,
-  ValidationFailed,
   WorksOrder,
   WorksOrderCounts,
   WorksOrderPallet,
-  type WorksOrderSummary,
 } from "@rl-one/domain";
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
@@ -76,6 +66,8 @@ import { type Followed, followFilters } from "../shared/followFilters.ts";
 import { decodeJsonRows, jsonRows } from "../shared/JsonRows.ts";
 import { refuseChanged } from "../shared/openedWith.ts";
 import { References } from "../shared/References.ts";
+import { invalid, invalidState, notFound } from "../shared/refusals.ts";
+import { rowsAs } from "../shared/rows.ts";
 import { Sequences } from "../shared/Sequences.ts";
 import { StockLedger } from "../shared/StockLedger.ts";
 import { SAMPLE_ONLY_PART } from "../shared/sampleParts.ts";
@@ -302,7 +294,7 @@ const DETAIL_LISTS = `
     'board', ${JOB_BOARD_COSTING_JSON}) AS costs,
   ${JOB_MARGIN_JSON} AS margin`;
 const decodeSchedule = Schema.decodeUnknownEffect(MachineSchedule);
-const decodePlanHours = Schema.decodeUnknownEffect(Schema.Array(PlanHoursDay));
+const readPlanHours = rowsAs(PlanHoursDay);
 const decodeUndoRows = Schema.decodeUnknownEffect(
   Schema.Array(Schema.Struct({ id: Schema.Int, ...PlanUndoStep.fields.before.fields })),
 );
@@ -316,9 +308,9 @@ class WhatIfDone {
     this.result = result;
   }
 }
-const decodeMachineJobs = Schema.decodeUnknownEffect(Schema.Array(MachineJob));
+const readMachineJobs = rowsAs(MachineJob);
 const decodeIds = Schema.decodeUnknownEffect(Schema.Array(Schema.Struct({ id: Schema.Int })));
-const decodeUnplanned = Schema.decodeUnknownEffect(Schema.Array(UnplannedOperation));
+const readUnplanned = rowsAs(UnplannedOperation);
 
 const JobRow = Schema.Struct({
   woNo: Schema.Int,
@@ -328,7 +320,7 @@ const JobRow = Schema.Struct({
   partId: Schema.Int,
   salesOrderLineId: Schema.NullOr(Schema.Int),
 });
-const decodeJobRows = Schema.decodeUnknownEffect(Schema.Array(JobRow));
+const readJobRows = rowsAs(JobRow);
 
 const OperationLockRow = Schema.Struct({
   id: Schema.Int,
@@ -352,7 +344,7 @@ const OperationLockRow = Schema.Struct({
   /** The job assembles a kit from its components. */
   isKit: Schema.Boolean,
 });
-const decodeOperationLocks = Schema.decodeUnknownEffect(Schema.Array(OperationLockRow));
+const readOperationLocks = rowsAs(OperationLockRow);
 
 const MachineRow = Schema.Struct({
   code: Schema.String,
@@ -596,7 +588,7 @@ const CompletionCheckRow = Schema.Struct({
   boardMissing: Schema.Boolean,
   nothingBooked: Schema.Boolean,
 });
-const decodeCompletionChecks = Schema.decodeUnknownEffect(Schema.Array(CompletionCheckRow));
+const readCompletionChecks = rowsAs(CompletionCheckRow);
 
 const OrderLineLockRow = Schema.Struct({
   status: Schema.String,
@@ -659,142 +651,16 @@ export const TO_BOOK_TO_STOCK = `
 /** `%text%` for ILIKE, with the wildcards in `text` taken literally. */
 const containing = (text: string) => `%${text.replace(/[\\%_]/g, (c) => `\\${c}`)}%`;
 
-const decodeCounts = Schema.decodeUnknownEffect(Schema.Array(WorksOrderCounts));
+const readCounts = rowsAs(WorksOrderCounts);
 
 /**
  * Works orders: reading jobs, editing their routing, manual planning and closing them out.
  * Bookings and material issues live in `BookingService`.
  */
-export class WorksOrderRepo extends Context.Service<
-  WorksOrderRepo,
+export class WorksOrderRepo extends Context.Service<WorksOrderRepo>()(
+  "rl-one/production/WorksOrderRepo",
   {
-    readonly list: (
-      input: ListWorksOrdersInput & Followed,
-    ) => Effect.Effect<ReadonlyArray<WorksOrderSummary>>;
-    readonly counts: (asOf: IsoDate) => Effect.Effect<WorksOrderCounts>;
-    readonly get: (woNo: number) => Effect.Effect<WorksOrder, NotFound>;
-    readonly operation: (id: number) => Effect.Effect<JobOperation, NotFound>;
-    readonly createStock: (
-      input: CreateStockWorksOrderInput,
-    ) => Effect.Effect<WorksOrder, NotFound | ValidationFailed, CurrentUser>;
-    readonly update: (
-      input: UpdateWorksOrderInput,
-    ) => Effect.Effect<WorksOrder, NotFound | InvalidState>;
-    readonly markPrinted: (woNo: number) => Effect.Effect<WorksOrder, NotFound | InvalidState>;
-    /** `markPrinted` for several, in one save; those it can't be done for are named. */
-    readonly markManyPrinted: (woNos: ReadonlyArray<number>) => Effect.Effect<{
-      readonly refused: ReadonlyArray<{ readonly woNo: number; readonly message: string }>;
-    }>;
-    /** Puts an open job on hold, or changes why it is: no timer is started on it. */
-    readonly hold: (
-      input: HoldWorksOrderInput,
-    ) => Effect.Effect<WorksOrder, NotFound | InvalidState, CurrentUser>;
-    readonly release: (woNo: number) => Effect.Effect<WorksOrder, NotFound | InvalidState>;
-    /** Marks a job's CAD as ready, or not. It stops nothing. */
-    readonly setCadReady: (
-      input: SetJobCadReadyInput,
-    ) => Effect.Effect<WorksOrder, NotFound | InvalidState, CurrentUser>;
-    readonly addOperation: (
-      input: AddJobOperationInput,
-    ) => Effect.Effect<
-      JobOperation,
-      NotFound | InvalidState | ValidationFailed | AlreadyExists | UnknownReference
-    >;
-    /** The item version the jobs make; refused when they are of more than one. */
-    readonly itemOf: (
-      woNos: ReadonlyArray<number>,
-    ) => Effect.Effect<
-      { readonly specNo: string; readonly versionNo: number },
-      NotFound | ValidationFailed
-    >;
-    /** The whole route of jobs with no steps yet, planned on their suggested days. */
-    readonly setSteps: (
-      input: Pick<SetJobStepsInput, "woNos" | "steps">,
-    ) => Effect.Effect<void, NotFound | InvalidState | ValidationFailed | UnknownReference>;
-    readonly updateOperation: (
-      input: UpdateJobOperationInput,
-    ) => Effect.Effect<JobOperation, NotFound | InvalidState | ValidationFailed | UnknownReference>;
-    readonly deleteOperation: (id: number) => Effect.Effect<void, NotFound | InvalidState>;
-    /** Puts the job's steps in another order (`reorderJobOperations`). */
-    readonly reorder: (
-      input: ReorderJobOperationsInput,
-    ) => Effect.Effect<
-      ReadonlyArray<JobOperation>,
-      NotFound | InvalidState | ValidationFailed | JobRouteChanged
-    >;
-    readonly plan: (
-      input: PlanOperationInput,
-    ) => Effect.Effect<ReadonlyArray<JobOperation>, NotFound | InvalidState>;
-    /** The planning board's drag and drop: machine, day and place in the day's run order. */
-    readonly move: (
-      input: MoveOperationInput,
-    ) => Effect.Effect<ReadonlyArray<JobOperation>, NotFound | InvalidState | ValidationFailed>;
-    /** Takes an operation off the plan (back to the board's drawer). */
-    readonly unplan: (
-      id: number,
-      was?: PlannedAt,
-    ) => Effect.Effect<ReadonlyArray<JobOperation>, NotFound | InvalidState>;
-    readonly unplanned: () => Effect.Effect<ReadonlyArray<UnplannedOperation>>;
-    readonly schedule: (
-      input: MachineScheduleInput,
-    ) => Effect.Effect<MachineSchedule, ValidationFailed>;
-    /** A machine's outstanding operations planned on or before a day, arrears included. */
-    readonly machineJobs: (
-      input: MachineJobsInput,
-    ) => Effect.Effect<ReadonlyArray<MachineJob>, NotFound>;
-    readonly completeOperation: (
-      input: CompleteOperationInput,
-    ) => Effect.Effect<JobOperation, NotFound | InvalidState, CurrentUser>;
-    readonly complete: (
-      input: CompleteWorksOrderInput,
-    ) => Effect.Effect<WorksOrder, NotFound | InvalidState | ValidationFailed, CurrentUser>;
-    readonly reopen: (woNo: number) => Effect.Effect<WorksOrder, NotFound | InvalidState>;
-    /**
-     * Cancels a job nothing was done on, freeing its board; board still on order for it is
-     * refused with `BoardOnOrder` unless `boardPo` says what to do with it (`settleJobBoard`).
-     */
-    readonly cancel: (
-      woNo: number,
-      boardPo?: CancelLineBoardPo,
-    ) => Effect.Effect<WorksOrder, NotFound | InvalidState | BoardOnOrder | Forbidden, CurrentUser>;
-    /** The plan after some moves, none of them saved. */
-    readonly whatIf: (
-      input: PlanWhatIfInput,
-    ) => Effect.Effect<PlanWhatIf, NotFound | InvalidState | ValidationFailed>;
-    /** The steps whose day moves would change; none of them saved. */
-    readonly previewMoves: (
-      input: PreviewPlanMovesInput,
-    ) => Effect.Effect<ReadonlyArray<PlanShift>, NotFound | InvalidState | ValidationFailed>;
-    /** The steps whose day `replan` would change; nothing saved. */
-    readonly previewReplan: (
-      input: ReplanWorksOrderInput,
-    ) => Effect.Effect<ReadonlyArray<PlanShift>, NotFound | InvalidState>;
-    /** Puts a bulk move back as it was, all or none; how many steps. */
-    readonly undoMoves: (
-      input: UndoPlanMovesInput,
-    ) => Effect.Effect<number, NotFound | InvalidState>;
-    /** Hours planned against hours booked, by planning line and day. */
-    readonly planHours: (
-      input: PlanHoursInput,
-    ) => Effect.Effect<ReadonlyArray<PlanHoursDay>, ValidationFailed>;
-    /** Saves moves, all or none; how many, and what puts them back. */
-    readonly applyMoves: (
-      input: ApplyPlanMovesInput,
-    ) => Effect.Effect<PlanMoved, NotFound | InvalidState | ValidationFailed>;
-    /** Operations still to do planned before a day. */
-    readonly arrears: (input: PlanArrearsInput) => Effect.Effect<ReadonlyArray<ScheduledOperation>>;
-    readonly rescheduleArrears: (
-      input: RescheduleArrearsInput,
-    ) => Effect.Effect<ArrearsMoved, ValidationFailed>;
-    /** Re-plans the job's dates (`replanWorksOrder`). */
-    readonly replan: (
-      input: ReplanWorksOrderInput,
-    ) => Effect.Effect<ReadonlyArray<JobOperation>, NotFound | InvalidState>;
-  }
->()("rl-one/production/WorksOrderRepo") {
-  static readonly layer = Layer.effect(
-    WorksOrderRepo,
-    Effect.gen(function* () {
+    make: Effect.gen(function* () {
       const sql = yield* SqlClient.SqlClient;
       const sequences = yield* Sequences;
       const references = yield* References;
@@ -814,7 +680,7 @@ export class WorksOrderRepo extends Context.Service<
           SELECT ${sql.literal(OPERATION_COLUMNS)} FROM job_operations o WHERE o.id = ${id}
         `.pipe(Effect.flatMap(decodeOperations), Effect.orDie);
         const [row] = rows;
-        if (!row) return yield* new NotFound({ entity: "JobOperation", key: String(id) });
+        if (!row) return yield* notFound("JobOperation", id);
         return row;
       });
 
@@ -840,7 +706,7 @@ export class WorksOrderRepo extends Context.Service<
           FROM ${sql.literal(WORKS_ORDER_FROM)}
           WHERE w.wo_no = ${woNo}
         `.pipe(Effect.orDie);
-        if (!row) return yield* new NotFound({ entity: "WorksOrder", key: String(woNo) });
+        if (!row) return yield* notFound("WorksOrder", woNo);
         const [operations, bookings, materialIssues, receipts, pallets, leftovers] =
           yield* Effect.all([
             decodeJsonOperations(row.operations),
@@ -936,7 +802,7 @@ export class WorksOrderRepo extends Context.Service<
             FROM works_orders w
             WHERE w.status IN ('open', 'in_progress')
           ) t
-        `.pipe(Effect.flatMap(decodeCounts), Effect.orDie);
+        `.pipe(readCounts);
         return rows[0]!;
       });
 
@@ -946,21 +812,15 @@ export class WorksOrderRepo extends Context.Service<
           SELECT wo_no AS "woNo", status, quantity::float8 AS quantity, part_id AS "partId",
                  due_on::text AS "dueOn", sales_order_line_id AS "salesOrderLineId"
           FROM works_orders WHERE wo_no = ${woNo} FOR UPDATE
-        `.pipe(Effect.flatMap(decodeJobRows), Effect.orDie);
+        `.pipe(readJobRows);
         const [row] = rows;
-        if (!row) return yield* new NotFound({ entity: "WorksOrder", key: String(woNo) });
+        if (!row) return yield* notFound("WorksOrder", woNo);
         return row;
       });
 
       const requireOpen = (job: { woNo: number; status: string }) =>
         closed(job.status)
-          ? Effect.fail(
-              new InvalidState({
-                entity: "WorksOrder",
-                key: String(job.woNo),
-                message: `job is ${job.status}`,
-              }),
-            )
+          ? Effect.fail(invalidState("WorksOrder", job.woNo, `job is ${job.status}`))
           : Effect.void;
 
       /** Lock an operation and its job for a write: the job first, as every plan write does. */
@@ -987,14 +847,13 @@ export class WorksOrderRepo extends Context.Service<
           FROM job_operations o JOIN works_orders w ON w.wo_no = o.wo_no
           WHERE o.id = ${id}
           FOR UPDATE OF w, o
-        `.pipe(Effect.flatMap(decodeOperationLocks), Effect.orDie);
+        `.pipe(readOperationLocks);
         const [row] = rows;
-        if (!row) return yield* new NotFound({ entity: "JobOperation", key: String(id) });
+        if (!row) return yield* notFound("JobOperation", id);
         return row;
       });
 
-      const opState = (id: number, message: string) =>
-        new InvalidState({ entity: "JobOperation", key: String(id), message });
+      const opState = (id: number, message: string) => invalidState("JobOperation", id, message);
 
       /** A step done outside is ordered, not planned on a machine. */
       const requireInHouse = (op: { readonly id: number; readonly outside: boolean }) =>
@@ -1035,7 +894,7 @@ export class WorksOrderRepo extends Context.Service<
 
       const machineDefaults = Effect.fn("WorksOrderRepo.machineDefaults")(function* (code: string) {
         const row = yield* findMachine(code);
-        if (!row) return yield* new NotFound({ entity: "Machine", key: code });
+        if (!row) return yield* notFound("Machine", code);
         return row;
       });
 
@@ -1068,17 +927,13 @@ export class WorksOrderRepo extends Context.Service<
             WHERE p.id = ${input.partId}
           `;
           const [part] = parts;
-          if (!part) return yield* new NotFound({ entity: "Part", key: String(input.partId) });
+          if (!part) return yield* notFound("Part", input.partId);
           if (part.kind !== "finished") {
-            return yield* new ValidationFailed({
-              message: "a job needs a finished part (an item version)",
-            });
+            return yield* invalid("a job needs a finished part (an item version)");
           }
           if (part.sampleOnly) {
             // Its part is there only because a sample of it was made.
-            return yield* new ValidationFailed({
-              message: "the item is not approved yet: only a sample of it can be made",
-            });
+            return yield* invalid("the item is not approved yet: only a sample of it can be made");
           }
           const woNo = yield* sequences.next("job");
           yield* jobs.create({
@@ -1176,6 +1031,7 @@ export class WorksOrderRepo extends Context.Service<
         return yield* Effect.orDie(get(woNo));
       });
 
+      /** `markPrinted` for several, in one save; those it can't be done for are named. */
       const markManyPrinted = Effect.fn("WorksOrderRepo.markManyPrinted")(function* (
         woNos: ReadonlyArray<number>,
       ) {
@@ -1202,6 +1058,7 @@ export class WorksOrderRepo extends Context.Service<
         }).pipe(sql.withTransaction, Effect.orDie);
       });
 
+      /** Puts an open job on hold, or changes why it is: no timer is started on it. */
       const hold = Effect.fn("WorksOrderRepo.hold")(function* (input: HoldWorksOrderInput) {
         yield* Effect.gen(function* () {
           yield* requireOpen(yield* lockJob(input.woNo));
@@ -1228,6 +1085,7 @@ export class WorksOrderRepo extends Context.Service<
         return yield* Effect.orDie(get(woNo));
       });
 
+      /** Marks a job's CAD as ready, or not. It stops nothing. */
       const setCadReady = Effect.fn("WorksOrderRepo.setCadReady")(function* (
         input: SetJobCadReadyInput,
       ) {
@@ -1259,7 +1117,7 @@ export class WorksOrderRepo extends Context.Service<
             : null;
         const machineCode = step.machineCode ?? stand?.code;
         if (machineCode === undefined) {
-          return yield* new ValidationFailed({ message: "choose the machine the step runs on" });
+          return yield* invalid("choose the machine the step runs on");
         }
         const machine = yield* machineDefaults(machineCode);
         yield* references.check("operationCode", "operation_code", step.operationCode);
@@ -1289,6 +1147,7 @@ export class WorksOrderRepo extends Context.Service<
         };
       });
 
+      /** The item version the jobs make; refused when they are of more than one. */
       const itemOf = Effect.fn("WorksOrderRepo.itemOf")(function* (woNos: ReadonlyArray<number>) {
         const rows = yield* sql<{ woNo: number; specNo: string | null; versionNo: number | null }>`
           SELECT w.wo_no AS "woNo", s.item_no AS "specNo", v.version_no AS "versionNo"
@@ -1300,38 +1159,37 @@ export class WorksOrderRepo extends Context.Service<
         `.pipe(Effect.orDie);
         const missing = woNos.find((woNo) => !rows.some((r) => r.woNo === woNo));
         if (missing !== undefined) {
-          return yield* new NotFound({ entity: "WorksOrder", key: String(missing) });
+          return yield* notFound("WorksOrder", missing);
         }
         const first = rows[0]!;
         const { specNo, versionNo } = first;
         if (specNo === null || versionNo === null) {
-          return yield* new ValidationFailed({ message: `job ${first.woNo} is not for an item` });
+          return yield* invalid(`job ${first.woNo} is not for an item`);
         }
         const other = rows.find((r) => r.specNo !== specNo || r.versionNo !== versionNo);
         if (other) {
-          return yield* new ValidationFailed({
-            message: `jobs ${first.woNo} and ${other.woNo} are not for the same item`,
-          });
+          return yield* invalid(`jobs ${first.woNo} and ${other.woNo} are not for the same item`);
         }
         return { specNo, versionNo };
       });
 
+      /** The whole route of jobs with no steps yet, planned on their suggested days. */
       const setSteps = Effect.fn("WorksOrderRepo.setSteps")(function* (
         input: Pick<SetJobStepsInput, "woNos" | "steps">,
       ) {
         if (new Set(input.steps.map((s) => s.seq)).size !== input.steps.length) {
-          return yield* new ValidationFailed({ message: "two steps have the same sequence" });
+          return yield* invalid("two steps have the same sequence");
         }
         yield* Effect.gen(function* () {
           for (const woNo of [...new Set(input.woNos)].sort((a, b) => a - b)) {
             const job = yield* lockJob(woNo);
             yield* requireOpen(job);
             if ((yield* operationsOf(woNo)).length > 0) {
-              return yield* new InvalidState({
-                entity: "WorksOrder",
-                key: String(woNo),
-                message: "the job has steps already: change them on the job",
-              });
+              return yield* invalidState(
+                "WorksOrder",
+                woNo,
+                "the job has steps already: change them on the job",
+              );
             }
             const sheet = yield* sheetOf(woNo);
             for (const step of input.steps) {
@@ -1356,9 +1214,7 @@ export class WorksOrderRepo extends Context.Service<
           const step = yield* stepRow(job.woNo, input, yield* sheetOf(job.woNo));
           const outside = step.outside_process_code;
           if (outside !== null && input.plannedOn !== undefined) {
-            return yield* new ValidationFailed({
-              message: "a step done outside is not planned on a machine",
-            });
+            return yield* invalid("a step done outside is not planned on a machine");
           }
           const ops = yield* operationsOf(job.woNo);
           if (ops.some((o) => o.seq === input.seq)) {
@@ -1368,11 +1224,11 @@ export class WorksOrderRepo extends Context.Service<
             });
           }
           if (ops.some((o) => o.seq > input.seq && o.bookingCount > 0)) {
-            return yield* new InvalidState({
-              entity: "WorksOrder",
-              key: String(job.woNo),
-              message: "a later operation already has bookings",
-            });
+            return yield* invalidState(
+              "WorksOrder",
+              job.woNo,
+              "a later operation already has bookings",
+            );
           }
           const plannedOn =
             input.plannedOn === undefined
@@ -1506,9 +1362,9 @@ export class WorksOrderRepo extends Context.Service<
               (patch.machine_code ?? op.machineCode) as string,
             );
             if (flags.outsideProcess) {
-              return yield* new ValidationFailed({
-                message: `${operationCode} operations are done by a supplier; change the step's operation to bring it in-house`,
-              });
+              return yield* invalid(
+                `${operationCode} operations are done by a supplier; change the step's operation to bring it in-house`,
+              );
             }
           }
           if (Object.keys(patch).length > 0) {
@@ -1583,14 +1439,11 @@ export class WorksOrderRepo extends Context.Service<
           const byId = new Map(before.map((s) => [s.id, s]));
           const after = input.to.flatMap((id) => byId.get(id) ?? []);
           if (input.to.length !== ids.length || new Set(after).size !== ids.length) {
-            return yield* new ValidationFailed({
-              message: "the new order needs each of the job's steps once",
-            });
+            return yield* invalid("the new order needs each of the job's steps once");
           }
           if (same(input.to, ids)) return;
 
-          const refuse = (message: string) =>
-            new InvalidState({ entity: "WorksOrder", key: String(job.woNo), message });
+          const refuse = (message: string) => invalidState("WorksOrder", job.woNo, message);
           const name = (s: { readonly seq: number; readonly machineCode: string }) =>
             `step ${s.seq} (${s.machineCode})`;
           // Work has begun up to here: these stay, and nothing goes ahead of them.
@@ -1680,16 +1533,16 @@ export class WorksOrderRepo extends Context.Service<
         (was.plannedOn !== now.plannedOn || was.machineCode !== now.machineCode);
 
       const movedMeanwhile = (moved: ReadonlyArray<Placed>) =>
-        new InvalidState({
-          entity: "JobOperation",
-          key: String(moved[0]!.id),
-          message: `Somebody else changed the plan meanwhile: ${moved
+        invalidState(
+          "JobOperation",
+          moved[0]!.id,
+          `Somebody else changed the plan meanwhile: ${moved
             .map(
               (o) =>
                 `job ${o.woNo} is now ${o.plannedOn ? `on ${o.machineCode}, ${dateText(o.plannedOn as IsoDate)}` : "off the plan"}`,
             )
             .join("; ")}`,
-        });
+        );
 
       const refuseMoved = (was: PlannedAt | undefined, now: Placed) =>
         movedSince(was, now) ? Effect.fail(movedMeanwhile([now])) : Effect.void;
@@ -1774,11 +1627,7 @@ export class WorksOrderRepo extends Context.Service<
           if (now) yield* refuseMoved(was, { ...now, woNo: job.woNo });
         }
         if (steps.length === 0) {
-          return yield* new InvalidState({
-            entity: "WorksOrder",
-            key: String(job.woNo),
-            message: "the job has no steps left to plan",
-          });
+          return yield* invalidState("WorksOrder", job.woNo, "the job has no steps left to plan");
         }
         if (input.startOn === undefined) {
           const days = new Map(
@@ -1804,6 +1653,7 @@ export class WorksOrderRepo extends Context.Service<
         return planned;
       });
 
+      /** Re-plans the job's dates (`replanWorksOrder`). */
       const replan = Effect.fn("WorksOrderRepo.replan")(function* (input: ReplanWorksOrderInput) {
         yield* Effect.gen(function* () {
           for (const { step, day } of yield* replanDays(input)) {
@@ -1829,6 +1679,7 @@ export class WorksOrderRepo extends Context.Service<
         return new Map(rows.map((r) => [r.woNo, r.dueOn]));
       });
 
+      /** The steps whose day `replan` would change; nothing saved. */
       const previewReplan = Effect.fn("WorksOrderRepo.previewReplan")(function* (
         input: ReplanWorksOrderInput,
       ) {
@@ -1994,7 +1845,7 @@ export class WorksOrderRepo extends Context.Service<
           const op = board.step(m.operationId);
           const fact = moved.get(m.operationId);
           if (!op || !fact) {
-            return yield* new NotFound({ entity: "JobOperation", key: String(m.operationId) });
+            return yield* notFound("JobOperation", m.operationId);
           }
           yield* requireOpen({ woNo: op.woNo, status: jobStatus.get(op.woNo)! });
           if (op.complete) return yield* opState(op.id, "operation is complete");
@@ -2012,10 +1863,10 @@ export class WorksOrderRepo extends Context.Service<
             if (running) return yield* timerIsRunning(op.woNo, running);
             const target = machines.get(m.machineCode);
             if (!target) {
-              return yield* new ValidationFailed({ message: `unknown machine ${m.machineCode}` });
+              return yield* invalid(`unknown machine ${m.machineCode}`);
             }
             if (!target.active) {
-              return yield* new ValidationFailed({ message: `${target.code} is not in use` });
+              return yield* invalid(`${target.code} is not in use`);
             }
             const sameResource = target.resourceCode === op.resourceCode;
             const sameOperation =
@@ -2025,14 +1876,14 @@ export class WorksOrderRepo extends Context.Service<
               (a) => a.machineCode === op.machineCode && a.alternateCode === target.code,
             );
             if (!sameResource && !sameOperation && !kept) {
-              return yield* new ValidationFailed({
-                message: `${target.code} does not do the work of ${op.machineCode}. To run the step on it anyway, open the job and press Change machine`,
-              });
+              return yield* invalid(
+                `${target.code} does not do the work of ${op.machineCode}. To run the step on it anyway, open the job and press Change machine`,
+              );
             }
             if (target.outsideProcess) {
-              return yield* new ValidationFailed({
-                message: `${target.code} runs ${target.operationCode} operations, which a supplier does; send the step out from the job`,
-              });
+              return yield* invalid(
+                `${target.code} runs ${target.operationCode} operations, which a supplier does; send the step out from the job`,
+              );
             }
             machine = {
               machineCode: target.code,
@@ -2055,6 +1906,7 @@ export class WorksOrderRepo extends Context.Service<
         return board;
       });
 
+      /** The planning board's drag and drop: machine, day and place in the day's run order. */
       const move = Effect.fn("WorksOrderRepo.move")(function* (input: MoveOperationInput) {
         const woNo = yield* Effect.gen(function* () {
           const board = yield* makeMoves([input], { refuseMovedMeanwhile: true });
@@ -2068,6 +1920,7 @@ export class WorksOrderRepo extends Context.Service<
         return yield* operationsOf(woNo);
       });
 
+      /** Takes an operation off the plan (back to the board's drawer). */
       const unplan = Effect.fn("WorksOrderRepo.unplan")(function* (id: number, was?: PlannedAt) {
         const woNo = yield* Effect.gen(function* () {
           const op = yield* lockOperation(id);
@@ -2102,7 +1955,7 @@ export class WorksOrderRepo extends Context.Service<
           WHERE o.planned_on IS NULL AND o.completed_at IS NULL
             AND ${sql.literal(ON_PLAN)} AND ${sql.literal(IN_HOUSE)}
           ORDER BY w.due_on, o.wo_no, o.seq
-        `.pipe(Effect.flatMap(decodeUnplanned), Effect.orDie);
+        `.pipe(readUnplanned);
       });
 
       /** Planned operations as the schedule lists them, by machine, day and run order. */
@@ -2133,12 +1986,9 @@ export class WorksOrderRepo extends Context.Service<
         input: MachineScheduleInput,
       ) {
         const span = daysBetween(input.from, input.to);
-        if (span < 0)
-          return yield* new ValidationFailed({ message: "The first date is after the last date" });
+        if (span < 0) return yield* invalid("The first date is after the last date");
         if (span > MAX_SCHEDULE_DAYS) {
-          return yield* new ValidationFailed({
-            message: `a schedule covers at most ${MAX_SCHEDULE_DAYS} days`,
-          });
+          return yield* invalid(`a schedule covers at most ${MAX_SCHEDULE_DAYS} days`);
         }
         if (input.machineCode !== undefined) {
           const found =
@@ -2147,7 +1997,7 @@ export class WorksOrderRepo extends Context.Service<
               Effect.orDie,
             );
           if (found.length === 0) {
-            return yield* new ValidationFailed({ message: `unknown machine ${input.machineCode}` });
+            return yield* invalid(`unknown machine ${input.machineCode}`);
           }
         }
         const where = [
@@ -2254,6 +2104,7 @@ export class WorksOrderRepo extends Context.Service<
         );
       });
 
+      /** The steps whose day moves would change; none of them saved. */
       const previewMoves = Effect.fn("WorksOrderRepo.previewMoves")(function* (
         input: PreviewPlanMovesInput,
       ) {
@@ -2304,6 +2155,7 @@ export class WorksOrderRepo extends Context.Service<
         });
       });
 
+      /** Saves moves, all or none; how many, and what puts them back. */
       const applyMoves = Effect.fn("WorksOrderRepo.applyMoves")(function* (
         input: ApplyPlanMovesInput,
       ) {
@@ -2319,6 +2171,7 @@ export class WorksOrderRepo extends Context.Service<
         );
       });
 
+      /** Puts a bulk move back as it was, all or none; how many steps. */
       const undoMoves = Effect.fn("WorksOrderRepo.undoMoves")(function* (
         input: UndoPlanMovesInput,
       ) {
@@ -2348,7 +2201,7 @@ export class WorksOrderRepo extends Context.Service<
           for (const step of input.steps) {
             const op = byId.get(step.operationId);
             if (!op) {
-              return yield* new NotFound({ entity: "JobOperation", key: String(step.operationId) });
+              return yield* notFound("JobOperation", step.operationId);
             }
             yield* requireOpen({ woNo: op.woNo, status: status.get(op.woNo)! });
             if (op.complete) return yield* opState(op.id, `job ${op.woNo}'s step is done since`);
@@ -2374,12 +2227,13 @@ export class WorksOrderRepo extends Context.Service<
         return input.steps.length;
       });
 
+      /** Hours planned against hours booked, by planning line and day. */
       const planHours = Effect.fn("WorksOrderRepo.planHours")(function* (input: PlanHoursInput) {
         const span = daysBetween(input.from, input.to);
         if (span < 0) {
-          return yield* new ValidationFailed({ message: "The first date is after the last date" });
+          return yield* invalid("The first date is after the last date");
         }
-        if (span > 31) return yield* new ValidationFailed({ message: "at most 31 days at once" });
+        if (span > 31) return yield* invalid("at most 31 days at once");
         return yield* sql`
           WITH planned AS (
             SELECT coalesce(m.planning_resource_code, m.code) AS code, o.planned_on AS day,
@@ -2410,7 +2264,7 @@ export class WorksOrderRepo extends Context.Service<
                  coalesce(k.down, 0)::float8 AS "downHours"
           FROM planned p FULL JOIN booked k ON k.code = p.code AND k.day = p.day
           ORDER BY 1, 2
-        `.pipe(Effect.flatMap(decodePlanHours), Effect.orDie);
+        `.pipe(readPlanHours);
       });
 
       /** In-house steps of open jobs still to do, planned before a day. */
@@ -2421,6 +2275,7 @@ export class WorksOrderRepo extends Context.Service<
         sql.literal(IN_HOUSE),
       ];
 
+      /** Operations still to do planned before a day. */
       const arrears = Effect.fn("WorksOrderRepo.arrears")(function* (input: PlanArrearsInput) {
         const rows = yield* scheduledRows(arrearsWhere(input.before));
         const decoded = yield* decodeScheduled(rows).pipe(Effect.orDie);
@@ -2439,9 +2294,7 @@ export class WorksOrderRepo extends Context.Service<
         input: RescheduleArrearsInput,
       ) {
         if (input.to < input.before) {
-          return yield* new ValidationFailed({
-            message: "move the arrears to the plan date or later",
-          });
+          return yield* invalid("move the arrears to the plan date or later");
         }
         const moved = yield* Effect.gen(function* () {
           const where = arrearsWhere(input.before);
@@ -2490,6 +2343,7 @@ export class WorksOrderRepo extends Context.Service<
         return { moved: yield* decodeScheduled(rows).pipe(Effect.orDie), undo: moved.undo };
       });
 
+      /** A machine's outstanding operations planned on or before a day, arrears included. */
       const machineJobs = Effect.fn("WorksOrderRepo.machineJobs")(function* (
         input: MachineJobsInput,
       ) {
@@ -2498,7 +2352,7 @@ export class WorksOrderRepo extends Context.Service<
           Effect.orDie,
         );
         if (found.length === 0) {
-          return yield* new NotFound({ entity: "Machine", key: input.machineCode });
+          return yield* notFound("Machine", input.machineCode);
         }
         // Not ticked and not fully booked, planned on or before the day: arrears stay on it.
         return yield* sql`
@@ -2532,7 +2386,7 @@ export class WorksOrderRepo extends Context.Service<
             AND o.completed_at IS NULL AND o.booked_qty < o.planned_qty
             AND w.status IN ('open', 'in_progress') AND ${sql.literal(IN_HOUSE)}
           ORDER BY o.planned_on, o.sequence_on_day NULLS LAST, o.wo_no, o.seq
-        `.pipe(Effect.flatMap(decodeMachineJobs), Effect.orDie);
+        `.pipe(readMachineJobs);
       });
 
       /**
@@ -2552,7 +2406,7 @@ export class WorksOrderRepo extends Context.Service<
           JOIN parts p ON p.id = w.part_id
           LEFT JOIN LATERAL job_design(p.spec_version_id, w.kept_design) v ON true
           WHERE w.wo_no = ${woNo}
-        `.pipe(Effect.flatMap(decodeCompletionChecks), Effect.orDie);
+        `.pipe(readCompletionChecks);
         return row ?? { boardMissing: false, nothingBooked: false };
       });
 
@@ -2648,9 +2502,9 @@ export class WorksOrderRepo extends Context.Service<
                 ? "Its order line was closed short"
                 : "Its order shipped in full");
           if (problems.length > 0 && reason === "") {
-            return yield* new ValidationFailed({
-              message: `job ${woNo} cannot be completed yet: ${problems.join(" and ")}. Give a reason to complete it anyway`,
-            });
+            return yield* invalid(
+              `job ${woNo} cannot be completed yet: ${problems.join(" and ")}. Give a reason to complete it anyway`,
+            );
           }
           // A stock job's stock is what it was for: it stays.
           const onHand =
@@ -2671,9 +2525,9 @@ export class WorksOrderRepo extends Context.Service<
             onHand.reduce((sum, p) => sum + cents(p.quantity), 0) - cents(line?.outstanding ?? 0);
           if (leftover > 0) {
             if (input.leftover === undefined) {
-              return yield* new ValidationFailed({
-                message: `job ${woNo} has ${leftover / 100} on hand that its order does not need: say whether it goes to waste or to stock`,
-              });
+              return yield* invalid(
+                `job ${woNo} has ${leftover / 100} on hand that its order does not need: say whether it goes to waste or to stock`,
+              );
             }
             const createdBy = yield* actorId;
             for (const pallet of onHand) {
@@ -2777,17 +2631,21 @@ export class WorksOrderRepo extends Context.Service<
         yield* Effect.gen(function* () {
           const job = yield* lockJob(woNo);
           if (job.status !== "complete") {
-            return yield* new InvalidState({
-              entity: "WorksOrder",
-              key: String(woNo),
-              message: job.status === "cancelled" ? "job is cancelled" : "job is not complete",
-            });
+            return yield* invalidState(
+              "WorksOrder",
+              woNo,
+              job.status === "cancelled" ? "job is cancelled" : "job is not complete",
+            );
           }
           yield* reopenJob(sql, woNo);
         }).pipe(sql.withTransaction, Effect.catchTag("SqlError", Effect.die));
         return yield* Effect.orDie(get(woNo));
       });
 
+      /**
+       * Cancels a job nothing was done on, freeing its board; board still on order for it is
+       * refused with `BoardOnOrder` unless `boardPo` says what to do with it (`settleJobBoard`).
+       */
       const cancel = Effect.fn("WorksOrderRepo.cancel")(function* (
         woNo: number,
         boardPo?: CancelLineBoardPo,
@@ -2800,11 +2658,11 @@ export class WorksOrderRepo extends Context.Service<
           // The jobs split from it hold what they make for the line under this job's number.
           const splits = yield* liveSplits(sql, woNo);
           if (splits.length > 0 && job.salesOrderLineId !== null) {
-            return yield* new InvalidState({
-              entity: "WorksOrder",
-              key: String(woNo),
-              message: `job ${splits.join(", ")} was split from it: merge or cancel that first`,
-            });
+            return yield* invalidState(
+              "WorksOrder",
+              woNo,
+              `job ${splits.join(", ")} was split from it: merge or cancel that first`,
+            );
           }
           const counts = yield* sql`
             SELECT ((SELECT count(*) FROM production_bookings b
@@ -2815,19 +2673,19 @@ export class WorksOrderRepo extends Context.Service<
             FROM works_orders w WHERE w.wo_no = ${woNo}
           `.pipe(Effect.flatMap(decodeCount));
           if ((counts[0]?.n ?? 0) > 0) {
-            return yield* new InvalidState({
-              entity: "WorksOrder",
-              key: String(woNo),
-              message: "a job with bookings, material issued or stock received cannot be cancelled",
-            });
+            return yield* invalidState(
+              "WorksOrder",
+              woNo,
+              "a job with bookings, material issued or stock received cannot be cancelled",
+            );
           }
           const outwork = counts[0]?.outworkPoNos ?? [];
           if (outwork.length > 0) {
-            return yield* new InvalidState({
-              entity: "WorksOrder",
-              key: String(woNo),
-              message: `the job is with a supplier on PO ${outwork.join(", ")}: cancel its line on the PO first`,
-            });
+            return yield* invalidState(
+              "WorksOrder",
+              woNo,
+              `the job is with a supplier on PO ${outwork.join(", ")}: cancel its line on the PO first`,
+            );
           }
           // Board held for the job goes back to free stock; board on order is cancelled or kept.
           yield* settleJobBoard(sql, ledger, {
@@ -2844,7 +2702,7 @@ export class WorksOrderRepo extends Context.Service<
         return yield* Effect.orDie(get(woNo));
       });
 
-      return WorksOrderRepo.of({
+      return {
         list,
         counts,
         get,
@@ -2881,7 +2739,11 @@ export class WorksOrderRepo extends Context.Service<
         applyMoves,
         arrears,
         rescheduleArrears,
-      });
+      };
     }),
-  ).pipe(Layer.provide(PlanSuggestions.layer));
+  },
+) {
+  static readonly layer = Layer.effect(WorksOrderRepo, WorksOrderRepo.make).pipe(
+    Layer.provide(PlanSuggestions.layer),
+  );
 }

@@ -14,20 +14,14 @@ import { useEffect, useMemo, useState } from "react";
 import { toast } from "sonner";
 import { NeedsRole } from "@/components/app/needs-role";
 import { invoiceIn } from "@/components/despatch/model";
+import { DialogHead } from "@/components/dialog-parts";
+import { Labelled } from "@/components/field-box";
 import { PriceInput } from "@/components/price-input";
 import { Refusal } from "@/components/refusal";
 import { useSharedEdit } from "@/components/shared-edit";
 import { Button } from "@/components/ui/button";
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-} from "@/components/ui/dialog";
+import { Dialog, DialogContent, DialogFooter } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
 import { describeExit } from "@/lib/errors";
 import { formatMoneyIn } from "@/lib/format";
 import { cadTwin } from "@/lib/price-twin";
@@ -166,7 +160,6 @@ export function DespatchFreightField({
           <div className="flex gap-2">
             {value.kind !== "custom" && (
               <Button
-                type="button"
                 variant="outline"
                 size="sm"
                 onClick={() =>
@@ -182,18 +175,12 @@ export function DespatchFreightField({
               </Button>
             )}
             {value.kind === "proposed" && proposal && (
-              <Button
-                type="button"
-                variant="ghost"
-                size="sm"
-                onClick={() => onChange({ kind: "none" })}
-              >
+              <Button variant="ghost" size="sm" onClick={() => onChange({ kind: "none" })}>
                 Remove freight
               </Button>
             )}
             {value.kind !== "proposed" && (proposal || value.kind === "custom") && (
               <Button
-                type="button"
                 variant="ghost"
                 size="sm"
                 onClick={() => onChange({ kind: proposal ? "proposed" : "none" })}
@@ -241,17 +228,15 @@ function FreightInputs({
         currency.currencyCode === HOME_CURRENCY && "sm:grid-cols-[1fr_9rem]",
       )}
     >
-      <div className="grid gap-1.5">
-        <Label htmlFor="freight-description">Freight description</Label>
+      <Labelled tight id="freight-description" label="Freight description">
         <Input
           id="freight-description"
           value={description}
           maxLength={200}
           onChange={(e) => onChange(e.target.value, amount)}
         />
-      </div>
-      <div className="grid gap-1.5">
-        <Label htmlFor="freight-amount">Freight amount</Label>
+      </Labelled>
+      <Labelled tight id="freight-amount" label="Freight amount">
         <PriceInput
           twin={cadTwin(currency)}
           decimals={2}
@@ -267,7 +252,7 @@ function FreightInputs({
             onChange(description, e.target.value === "" ? undefined : e.target.valueAsNumber)
           }
         />
-      </div>
+      </Labelled>
     </div>
   );
 }
@@ -288,12 +273,9 @@ export function DespatchFreightDialog({
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent className="sm:max-w-md">
-        <DialogHeader>
-          <DialogTitle>Freight on BOL {despatch.despatchNo}</DialogTitle>
-          <DialogDescription>
-            The freight line on invoice {despatch.invoiceNo}, while it is still pending.
-          </DialogDescription>
-        </DialogHeader>
+        <DialogHead title={<>Freight on BOL {despatch.despatchNo}</>}>
+          The freight line on invoice {despatch.invoiceNo}, while it is still pending.
+        </DialogHead>
         {open && <FreightForm despatch={despatch} onDone={() => onOpenChange(false)} />}
       </DialogContent>
     </Dialog>
@@ -390,7 +372,6 @@ function FreightForm({
       <DialogFooter className="flex-wrap gap-2 sm:justify-between">
         <div className="flex gap-2">
           <Button
-            type="button"
             variant="ghost"
             disabled={busy}
             onClick={() => void send(undefined, "Freight worked out again")}
@@ -399,7 +380,6 @@ function FreightForm({
           </Button>
           {despatch.freight && (
             <Button
-              type="button"
               variant="ghost"
               disabled={busy}
               onClick={() => void send(null, "Freight removed")}
@@ -409,7 +389,6 @@ function FreightForm({
           )}
         </div>
         <Button
-          type="button"
           disabled={
             busy ||
             amount === undefined ||

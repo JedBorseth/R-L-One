@@ -7,17 +7,12 @@ import * as AsyncResult from "effect/reactivity/AsyncResult";
 import { Loader2Icon } from "lucide-react";
 import { useId, useState } from "react";
 import { toast } from "sonner";
+import { DialogButtons, DialogHead } from "@/components/dialog-parts";
+import { Labelled } from "@/components/field-box";
 import { ShiftList, shiftsOf, usePlanSaved } from "@/components/planning/plan-shifts";
 import { Refusal } from "@/components/refusal";
 import { Button } from "@/components/ui/button";
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-} from "@/components/ui/dialog";
+import { Dialog, DialogContent } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group";
@@ -142,12 +137,9 @@ function ReplanForm({ job, onDone }: { readonly job: WorksOrder; readonly onDone
       }}
       className="grid gap-5"
     >
-      <DialogHeader>
-        <DialogTitle>Re-plan dates</DialogTitle>
-        <DialogDescription>
-          Job {job.woNo} · due {formatDate(job.dueOn)}
-        </DialogDescription>
-      </DialogHeader>
+      <DialogHead title="Re-plan dates">
+        Job {job.woNo} · due {formatDate(job.dueOn)}
+      </DialogHead>
       <div className="grid gap-3 text-sm">
         <RadioGroup value={from} onValueChange={(v) => setFrom(v as "due" | "start")}>
           <div className="flex items-start gap-2.5">
@@ -172,8 +164,7 @@ function ReplanForm({ job, onDone }: { readonly job: WorksOrder; readonly onDone
           </div>
         </RadioGroup>
         {from === "start" && (
-          <div className="grid gap-1.5 pl-6">
-            <Label htmlFor={`${id}-on`}>Start on</Label>
+          <Labelled tight id={`${id}-on`} label="Start on" className="pl-6">
             <Input
               id={`${id}-on`}
               type="date"
@@ -185,7 +176,7 @@ function ReplanForm({ job, onDone }: { readonly job: WorksOrder; readonly onDone
             {startValid && startOn < today && (
               <p className="text-warning-ink text-xs font-medium">That day has passed.</p>
             )}
-          </div>
+          </Labelled>
         )}
         {locked > 0 && (
           <p className="text-muted-foreground">
@@ -208,10 +199,10 @@ function ReplanForm({ job, onDone }: { readonly job: WorksOrder; readonly onDone
               . What moves from there is below.
             </p>
             <div className="flex flex-wrap gap-2">
-              <Button type="button" size="sm" variant="outline" onClick={() => setSeen(places)}>
+              <Button size="sm" variant="outline" onClick={() => setSeen(places)}>
                 Re-plan from there
               </Button>
-              <Button type="button" size="sm" variant="outline" onClick={onDone}>
+              <Button size="sm" variant="outline" onClick={onDone}>
                 Leave them there
               </Button>
             </div>
@@ -242,15 +233,12 @@ function ReplanForm({ job, onDone }: { readonly job: WorksOrder; readonly onDone
         </div>
       </div>
       <Refusal message={serverError} />
-      <DialogFooter>
-        <Button type="button" variant="outline" onClick={onDone}>
-          Cancel
-        </Button>
+      <DialogButtons onCancel={onDone}>
         <Button type="submit" disabled={!shifts || shifts.length === 0 || busy || movedSince}>
           {busy && <Loader2Icon className="animate-spin" />}
           Re-plan
         </Button>
-      </DialogFooter>
+      </DialogButtons>
     </form>
   );
 }
@@ -314,12 +302,9 @@ export function CancelJobDialog({
       }}
     >
       <DialogContent className="sm:max-w-[460px]">
-        <DialogHeader>
-          <DialogTitle>Cancel job {job.woNo}?</DialogTitle>
-          <DialogDescription>
-            {job.customerName ?? "Stock job"} · {job.partNo}
-          </DialogDescription>
-        </DialogHeader>
+        <DialogHead title={<>Cancel job {job.woNo}?</>}>
+          {job.customerName ?? "Stock job"} · {job.partNo}
+        </DialogHead>
         <p className="text-sm">
           The job comes off production and the planning board, and can't be reopened. Nothing has
           been booked, issued or received on it.
@@ -361,39 +346,26 @@ export function CancelJobDialog({
           </div>
         )}
         <Refusal message={serverError} />
-        <DialogFooter>
-          <Button type="button" variant="outline" onClick={() => onOpenChange(false)}>
-            Keep job
-          </Button>
+        <DialogButtons onCancel={() => onOpenChange(false)} cancel="Keep job">
           {onOrder ? (
             <>
-              <Button
-                type="button"
-                variant="outline"
-                onClick={() => onConfirm("keep")}
-                disabled={busy}
-              >
+              <Button variant="outline" onClick={() => onConfirm("keep")} disabled={busy}>
                 Cancel job, keep board
               </Button>
               {mayCancelBoard && cancellable && cancellable.length > 0 && (
-                <Button
-                  type="button"
-                  variant="destructive"
-                  onClick={() => onConfirm("cancel")}
-                  disabled={busy}
-                >
+                <Button variant="destructive" onClick={() => onConfirm("cancel")} disabled={busy}>
                   {busy && <Loader2Icon className="animate-spin" />}
                   Cancel job and board
                 </Button>
               )}
             </>
           ) : (
-            <Button type="button" variant="destructive" onClick={() => onConfirm()} disabled={busy}>
+            <Button variant="destructive" onClick={() => onConfirm()} disabled={busy}>
               {busy && <Loader2Icon className="animate-spin" />}
               Cancel job
             </Button>
           )}
-        </DialogFooter>
+        </DialogButtons>
       </DialogContent>
     </Dialog>
   );

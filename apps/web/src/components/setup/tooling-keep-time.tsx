@@ -6,9 +6,9 @@ import * as AsyncResult from "effect/reactivity/AsyncResult";
 import { Loader2Icon } from "lucide-react";
 import { useId, useState } from "react";
 import { toast } from "sonner";
+import { Labelled } from "@/components/field-box";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
 import { Skeleton } from "@/components/ui/skeleton";
 import { useAccess } from "@/lib/access";
 import { describeExit } from "@/lib/errors";
@@ -60,8 +60,7 @@ function Form({ settings }: { readonly settings: ToolingSettings }) {
         else toast.error("Couldn't save the keep time", { description: describeExit(exit) });
       }}
     >
-      <div className="grid w-48 gap-1.5">
-        <Label htmlFor={id}>Keep after last run (months)</Label>
+      <Labelled tight id={id} label="Keep after last run (months)" className="w-48">
         <Input
           id={id}
           inputMode="numeric"
@@ -69,7 +68,7 @@ function Form({ settings }: { readonly settings: ToolingSettings }) {
           value={typed}
           onChange={(e) => setTyped(e.target.value)}
         />
-      </div>
+      </Labelled>
       {canEdit && (
         <Button type="submit" disabled={busy || keepMonths === settings.keepMonths}>
           {busy && <Loader2Icon className="animate-spin" />}

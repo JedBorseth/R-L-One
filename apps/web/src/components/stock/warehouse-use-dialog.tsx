@@ -4,26 +4,14 @@ import * as Exit from "effect/Exit";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
 import { useState } from "react";
 import { toast } from "sonner";
+import { Choice } from "@/components/choice";
+import { DialogButtons, DialogHead, submits } from "@/components/dialog-parts";
+import { FieldBox, InputField } from "@/components/field-box";
 import { ClosedDateNote } from "@/components/finance/closed-date";
 import { Refusal } from "@/components/refusal";
-import { Button } from "@/components/ui/button";
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-} from "@/components/ui/dialog";
-import { Field, FieldDescription, FieldLabel } from "@/components/ui/field";
+import { Dialog, DialogContent } from "@/components/ui/dialog";
+import { FieldDescription } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@/components/ui/select";
 import { Textarea } from "@/components/ui/textarea";
 import { formatNumber, todayIso } from "@/lib/format";
 import { partPalletsAtom, recordWarehouseUseAtom, stockKey } from "@/rpc/stock";
@@ -135,58 +123,50 @@ function WarehouseUseBody({
   };
 
   return (
-    <form
-      onSubmit={(e) => {
-        e.preventDefault();
-        void save();
-      }}
-    >
-      <DialogHeader className="border-b px-6 pt-6 pb-4">
-        <DialogTitle>Used in warehouse</DialogTitle>
-        <DialogDescription>
-          Take <span className="font-mono">{part.partNo}</span> out of stock for our own warehouse
-          team. It is recorded as warehouse use, not as an adjustment or a shipment.{" "}
-          {formatNumber(part.free)} free.
-        </DialogDescription>
-      </DialogHeader>
+    <form onSubmit={submits(save)}>
+      <DialogHead framed title="Used in warehouse">
+        Take <span className="font-mono">{part.partNo}</span> out of stock for our own warehouse
+        team. It is recorded as warehouse use, not as an adjustment or a shipment.{" "}
+        {formatNumber(part.free)} free.
+      </DialogHead>
 
       <div className="grid gap-5 px-6 py-5">
-        <Field>
-          <FieldLabel htmlFor="warehouse-use-quantity">Quantity used</FieldLabel>
-          <Input
-            id="warehouse-use-quantity"
-            inputMode="decimal"
-            autoFocus
-            placeholder="0"
-            value={quantity}
-            onChange={(e) => setQuantity(e.target.value)}
-          />
-        </Field>
+        <InputField
+          id="warehouse-use-quantity"
+          label="Quantity used"
+          inputMode="decimal"
+          autoFocus
+          placeholder="0"
+          value={quantity}
+          onValue={setQuantity}
+        />
         {free.length > 1 && (
-          <Field>
-            <FieldLabel htmlFor="warehouse-use-pallet">Take from</FieldLabel>
-            <Select value={palletId} onValueChange={setPalletId}>
-              <SelectTrigger id="warehouse-use-pallet" className="w-full">
-                <SelectValue />
-              </SelectTrigger>
-              <SelectContent>
-                <SelectItem value={OLDEST}>
-                  {part.kind === "board" ? "Oldest PO first" : "Oldest pallets first"}
-                </SelectItem>
-                {free.map((p) => (
-                  <SelectItem key={p.id} value={String(p.id)}>
-                    {part.kind === "board"
-                      ? `${poRefText(p.poRef)} · ${formatNumber(p.quantity)} sheets`
-                      : `Pallet #${p.id} · ${p.locationCode} · ${formatNumber(p.quantity)}`}
-                  </SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
-            <FieldDescription>Stock held for a job is never taken.</FieldDescription>
-          </Field>
+          <FieldBox
+            id="warehouse-use-pallet"
+            label="Take from"
+            hint="Stock held for a job is never taken."
+          >
+            <Choice
+              value={palletId}
+              onChange={setPalletId}
+              options={[
+                [OLDEST, part.kind === "board" ? "Oldest PO first" : "Oldest pallets first"],
+                ...free.map(
+                  (p) =>
+                    [
+                      String(p.id),
+                      part.kind === "board"
+                        ? `${poRefText(p.poRef)} · ${formatNumber(p.quantity)} sheets`
+                        : `Pallet #${p.id} · ${p.locationCode} · ${formatNumber(p.quantity)}`,
+                    ] as const,
+                ),
+              ]}
+              id="warehouse-use-pallet"
+              className="w-full"
+            />
+          </FieldBox>
         )}
-        <Field>
-          <FieldLabel htmlFor="warehouse-use-date">Date</FieldLabel>
+        <FieldBox id="warehouse-use-date" label="Date">
           <Input
             id="warehouse-use-date"
             type="date"
@@ -197,9 +177,8 @@ function WarehouseUseBody({
           />
           <ClosedDateNote date={movedOn} />
           <FieldDescription>{STOCK_DATE_HINT}</FieldDescription>
-        </Field>
-        <Field>
-          <FieldLabel htmlFor="warehouse-use-note">Note (optional)</FieldLabel>
+        </FieldBox>
+        <FieldBox id="warehouse-use-note" label="Note (optional)">
           <Textarea
             id="warehouse-use-note"
             rows={2}
@@ -207,18 +186,11 @@ function WarehouseUseBody({
             value={note}
             onChange={(e) => setNote(e.target.value)}
           />
-        </Field>
+        </FieldBox>
         <Refusal message={error} />
       </div>
 
-      <DialogFooter className="bg-muted/30 border-t px-6 py-4">
-        <Button type="button" variant="ghost" onClick={onDone}>
-          Cancel
-        </Button>
-        <Button type="submit" disabled={saving}>
-          Take out of stock
-        </Button>
-      </DialogFooter>
+      <DialogButtons framed onCancel={onDone} save="Take out of stock" disabled={saving} />
     </form>
   );
 }

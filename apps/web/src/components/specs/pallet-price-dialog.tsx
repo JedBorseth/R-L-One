@@ -3,17 +3,10 @@ import type { SpecDetail } from "@rl-one/domain";
 import * as Exit from "effect/Exit";
 import { useId, useState } from "react";
 import { toast } from "sonner";
+import { DialogButtons, DialogHead, submits } from "@/components/dialog-parts";
+import { Labelled } from "@/components/field-box";
 import { PriceInput } from "@/components/price-input";
-import { Button } from "@/components/ui/button";
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-} from "@/components/ui/dialog";
-import { Label } from "@/components/ui/label";
+import { Dialog, DialogContent } from "@/components/ui/dialog";
 import { useCustomerCurrency, useStandardUsdPallet } from "@/lib/customer-currency";
 import { describeExit } from "@/lib/errors";
 import { formatMoney } from "@/lib/format";
@@ -37,13 +30,10 @@ export function PalletPriceDialog({
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent className="sm:max-w-md">
-        <DialogHeader>
-          <DialogTitle>Price per pallet</DialogTitle>
-          <DialogDescription>
-            Charged on its own, not in the item's price. New orders take it; orders already entered
-            keep theirs. Each invoice bills the pallets that really shipped.
-          </DialogDescription>
-        </DialogHeader>
+        <DialogHead title="Price per pallet">
+          Charged on its own, not in the item's price. New orders take it; orders already entered
+          keep theirs. Each invoice bills the pallets that really shipped.
+        </DialogHead>
         {open && <PalletPriceForm spec={spec} onDone={() => onOpenChange(false)} />}
       </DialogContent>
     </Dialog>
@@ -82,16 +72,8 @@ function PalletPriceForm({
   };
 
   return (
-    <form
-      noValidate
-      className="grid gap-4"
-      onSubmit={(e) => {
-        e.preventDefault();
-        void submit();
-      }}
-    >
-      <div className="grid gap-2">
-        <Label htmlFor={id}>Price per pallet ($)</Label>
+    <form noValidate className="grid gap-4" onSubmit={submits(submit)}>
+      <Labelled id={id} label="Price per pallet ($)">
         <PriceInput
           twin={standard === null ? foreignTwin(currency) : null}
           decimals={2}
@@ -108,16 +90,15 @@ function PalletPriceForm({
           {standard !== null &&
             ` A US$ order charges the standard ${formatMoney(standard)} USD a pallet instead.`}
         </p>
-      </div>
+      </Labelled>
       {error && <p className="text-critical-ink text-sm">{error}</p>}
-      <DialogFooter>
-        <Button type="button" variant="ghost" onClick={onDone} disabled={pending}>
-          Cancel
-        </Button>
-        <Button type="submit" disabled={pending || palletPrice === undefined}>
-          {pending ? "Saving…" : "Save"}
-        </Button>
-      </DialogFooter>
+      <DialogButtons
+        quiet
+        onCancel={onDone}
+        locked={pending}
+        save={pending ? "Saving…" : "Save"}
+        disabled={pending || palletPrice === undefined}
+      />
     </form>
   );
 }

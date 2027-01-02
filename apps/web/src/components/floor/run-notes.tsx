@@ -233,7 +233,6 @@ function NoteDialog({
         <div className="grid grid-cols-2 gap-3">
           {note ? (
             <Button
-              type="button"
               variant="destructive"
               className={bigButton}
               disabled={busy}
@@ -245,7 +244,7 @@ function NoteDialog({
               Remove
             </Button>
           ) : (
-            <Button type="button" variant="outline" className={bigButton} onClick={onClose}>
+            <Button variant="outline" className={bigButton} onClick={onClose}>
               Cancel
             </Button>
           )}

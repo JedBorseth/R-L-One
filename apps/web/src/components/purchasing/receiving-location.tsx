@@ -3,16 +3,10 @@ import type { PurchaseOrderLine, PurchaseOrderType } from "@rl-one/domain";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
 import { useState } from "react";
 import { useDefaultLocation } from "@/components/app/use-my-defaults";
+import { Choice } from "@/components/choice";
+import { Labelled } from "@/components/field-box";
 import { takesPallets } from "@/components/purchasing/receipt-pallets";
 import { isRoll } from "@/components/stock/roll-figures";
-import { Label } from "@/components/ui/label";
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@/components/ui/select";
 import { useTakesScans } from "@/lib/scans";
 import { locationCodesAtom } from "@/rpc/stock";
 
@@ -56,25 +50,23 @@ export function ReceivingLocationField({
   });
   if (locations.length === 0) return null;
   return (
-    <div className="grid content-start gap-1.5">
-      <Label htmlFor={id}>Put in</Label>
-      <Select value={code} onValueChange={choose}>
-        <SelectTrigger id={id} className="w-full">
-          <SelectValue placeholder="Main warehouse" />
-        </SelectTrigger>
-        <SelectContent>
-          {locations.map((l) => (
-            <SelectItem key={l.code} value={l.code}>
-              {l.description && l.description !== l.code ? `${l.code}: ${l.description}` : l.code}
-            </SelectItem>
-          ))}
-        </SelectContent>
-      </Select>
+    <Labelled tight id={id} label="Put in" className="content-start">
+      <Choice
+        value={code}
+        onChange={choose}
+        options={locations.map((l) => [
+          l.code,
+          l.description && l.description !== l.code ? `${l.code}: ${l.description}` : l.code,
+        ])}
+        placeholder="Main warehouse"
+        id={id}
+        className="w-full"
+      />
       <p className="text-muted-foreground text-xs">
         The stock location every pallet goes to. Move any that belong elsewhere on Finished stock.
         {withBoard &&
           " Board is kept by the sheet, not by location: it stays at the main location."}
       </p>
-    </div>
+    </Labelled>
   );
 }

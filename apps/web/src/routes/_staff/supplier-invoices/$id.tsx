@@ -2,7 +2,7 @@ import { useAtomSet } from "@effect/atom-react";
 import type { PriceCurrency, PurchaseInvoice, PurchaseInvoiceLine } from "@rl-one/domain";
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
 import * as Exit from "effect/Exit";
-import { BookCheckIcon, Loader2Icon, XIcon } from "lucide-react";
+import { BookCheckIcon, XIcon } from "lucide-react";
 import { useId, useState } from "react";
 import { toast } from "sonner";
 import { CrumbLabel } from "@/components/app/breadcrumbs";
@@ -10,6 +10,8 @@ import { StatusBadge as ToneBadge } from "@/components/app/page";
 import { RecordTabs } from "@/components/app/record-tabs";
 import { type Column, DataTable } from "@/components/data-table";
 import { DetailList } from "@/components/detail-list";
+import { DialogButtons, DialogHead } from "@/components/dialog-parts";
+import { InputField } from "@/components/field-box";
 import { SupplierInvoiceChangedNote } from "@/components/finance/supplier-invoice-export";
 import { UndoPostedButton } from "@/components/invoices/undo-posted";
 import {
@@ -30,16 +32,7 @@ import { ReportWarning } from "@/components/report/valuation-notes";
 import { StatusBadge } from "@/components/status-badge";
 import { boardSize } from "@/components/stock/part-no";
 import { Button } from "@/components/ui/button";
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-} from "@/components/ui/dialog";
-import { Field, FieldLabel } from "@/components/ui/field";
-import { Input } from "@/components/ui/input";
+import { Dialog, DialogContent } from "@/components/ui/dialog";
 import { useAccess } from "@/lib/access";
 import { describeExit } from "@/lib/errors";
 import { date, dateTime, formatMoneyIn, qty, text } from "@/lib/format";
@@ -216,25 +209,19 @@ function ClearLineAction({
       </Button>
       <Dialog open={open} onOpenChange={setOpen}>
         <DialogContent className="sm:max-w-md">
-          <DialogHeader>
-            <DialogTitle>Clear from the invoice?</DialogTitle>
-            <DialogDescription>
-              Takes {name} off invoice {invoice.invoiceNo}.{" "}
-              {line.grnNo === null
-                ? ""
-                : "The receipt goes back on the list waiting for an invoice."}
-            </DialogDescription>
-          </DialogHeader>
+          <DialogHead title="Clear from the invoice?">
+            Takes {name} off invoice {invoice.invoiceNo}.{" "}
+            {line.grnNo === null ? "" : "The receipt goes back on the list waiting for an invoice."}
+          </DialogHead>
           <Refusal message={error} />
-          <DialogFooter>
-            <Button variant="outline" onClick={() => setOpen(false)}>
-              Keep it
-            </Button>
-            <Button variant="destructive" disabled={busy} onClick={run}>
-              {busy && <Loader2Icon className="animate-spin" />}
-              Clear
-            </Button>
-          </DialogFooter>
+          <DialogButtons
+            onCancel={() => setOpen(false)}
+            cancel="Keep it"
+            save="Clear"
+            destructive
+            busy={busy}
+            onSave={run}
+          />
         </DialogContent>
       </Dialog>
     </>
@@ -272,33 +259,26 @@ function MarkPostedAction({ invoice }: { readonly invoice: PurchaseInvoice }) {
       </Button>
       <Dialog open={open} onOpenChange={setOpen}>
         <DialogContent className="sm:max-w-md">
-          <DialogHeader>
-            <DialogTitle>Mark invoice {invoice.invoiceNo} posted?</DialogTitle>
-            <DialogDescription>
-              Once accounting has keyed it. Nothing is sent from here; a posted invoice changes only
-              if its posting is undone.
-            </DialogDescription>
-          </DialogHeader>
-          <Field>
-            <FieldLabel htmlFor={id}>Accounting reference</FieldLabel>
-            <Input
-              id={id}
-              autoComplete="off"
-              placeholder="Optional"
-              value={postingRef}
-              onChange={(e) => setPostingRef(e.target.value)}
-            />
-          </Field>
+          <DialogHead title={<>Mark invoice {invoice.invoiceNo} posted?</>}>
+            Once accounting has keyed it. Nothing is sent from here; a posted invoice changes only
+            if its posting is undone.
+          </DialogHead>
+          <InputField
+            id={id}
+            label="Accounting reference"
+            autoComplete="off"
+            placeholder="Optional"
+            value={postingRef}
+            onValue={setPostingRef}
+          />
           <Refusal message={error} />
-          <DialogFooter>
-            <Button variant="outline" onClick={() => setOpen(false)}>
-              Not yet
-            </Button>
-            <Button disabled={busy} onClick={run}>
-              {busy && <Loader2Icon className="animate-spin" />}
-              Mark posted
-            </Button>
-          </DialogFooter>
+          <DialogButtons
+            onCancel={() => setOpen(false)}
+            cancel="Not yet"
+            save="Mark posted"
+            busy={busy}
+            onSave={run}
+          />
         </DialogContent>
       </Dialog>
     </>

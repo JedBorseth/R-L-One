@@ -1,13 +1,7 @@
 import { useAtomValue } from "@effect/atom-react";
 import type { ReferenceCode } from "@rl-one/domain";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@/components/ui/select";
+import { Choice } from "@/components/choice";
 import { incomeAccountsAtom } from "@/rpc/invoices";
 
 /** Select value for a line with no account. */
@@ -69,22 +63,20 @@ export function IncomeAccountSelect({
 }) {
   const known = accounts.some((a) => a.code === value);
   return (
-    <Select
+    <Choice
       value={value === "" ? NO_ACCOUNT : value}
-      onValueChange={(next) => onChange(next === NO_ACCOUNT ? "" : next)}
-    >
-      <SelectTrigger size="sm" className={className} aria-label={label}>
-        <SelectValue placeholder="No account" />
-      </SelectTrigger>
-      <SelectContent>
-        {(allowNone || value === "") && <SelectItem value={NO_ACCOUNT}>{noneLabel}</SelectItem>}
-        {value !== "" && !known && <SelectItem value={value}>{value}</SelectItem>}
-        {accounts.map((a) => (
-          <SelectItem key={a.code} value={a.code}>
-            {a.description ? `${a.code} · ${a.description}` : a.code}
-          </SelectItem>
-        ))}
-      </SelectContent>
-    </Select>
+      onChange={(next) => onChange(next === NO_ACCOUNT ? "" : next)}
+      options={[
+        (allowNone || value === "") && [NO_ACCOUNT, noneLabel],
+        value !== "" && !known && value,
+        ...accounts.map(
+          (a) => [a.code, a.description ? `${a.code} · ${a.description}` : a.code] as const,
+        ),
+      ]}
+      placeholder="No account"
+      size="sm"
+      className={className}
+      aria-label={label}
+    />
   );
 }

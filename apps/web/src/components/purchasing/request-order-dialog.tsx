@@ -7,21 +7,14 @@ import type {
 } from "@rl-one/domain";
 import { useNavigate } from "@tanstack/react-router";
 import * as Exit from "effect/Exit";
-import { Loader2Icon } from "lucide-react";
 import { useId, useState } from "react";
 import { toast } from "sonner";
+import { DialogButtons, DialogHead, submits } from "@/components/dialog-parts";
+import { Labelled } from "@/components/field-box";
 import { QueryView } from "@/components/query-view";
 import { Refusal } from "@/components/refusal";
-import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-} from "@/components/ui/dialog";
+import { Dialog, DialogContent } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import {
@@ -74,18 +67,17 @@ export function RequestOrderDialog({
   return (
     <Dialog open onOpenChange={(open) => !open && onClose()}>
       <DialogContent className="max-h-[90vh] overflow-y-auto sm:max-w-2xl">
-        <DialogHeader>
-          <DialogTitle>
-            {mode === "order"
+        <DialogHead
+          title={
+            mode === "order"
               ? `Raise a PO to ${request.supplierName}`
-              : `Keep ${request.supplierName}'s prices`}
-          </DialogTitle>
-          <DialogDescription>
-            {mode === "order"
-              ? `At the prices on request ${request.requestNo}. Pick the quantity to order for each item.`
-              : `The prices on request ${request.requestNo} become the ones purchase orders and quotes start from. Pick one for each item.`}
-          </DialogDescription>
-        </DialogHeader>
+              : `Keep ${request.supplierName}'s prices`
+          }
+        >
+          {mode === "order"
+            ? `At the prices on request ${request.requestNo}. Pick the quantity to order for each item.`
+            : `The prices on request ${request.requestNo} become the ones purchase orders and quotes start from. Pick one for each item.`}
+        </DialogHead>
         <QueryView atom={supplierRequestChoicesAtom(request.requestNo)}>
           {(choices) => (
             <OrderForm request={request} choices={choices} mode={mode} onClose={onClose} />
@@ -191,13 +183,7 @@ function OrderForm({
   };
 
   return (
-    <form
-      className="grid gap-4"
-      onSubmit={(e) => {
-        e.preventDefault();
-        void submit();
-      }}
-    >
+    <form className="grid gap-4" onSubmit={submits(submit)}>
       {request.items.map((item) => {
         const answers = choices.filter((c) => c.itemSeq === item.seq);
         const pick = picks.get(item.seq);
@@ -213,8 +199,7 @@ function OrderForm({
             ) : (
               <>
                 <div className="grid gap-3 sm:grid-cols-[1fr_9rem]">
-                  <div className="grid min-w-0 gap-1.5">
-                    <Label htmlFor={`${field}-price`}>Price</Label>
+                  <Labelled tight id={`${field}-price`} label="Price" className="min-w-0">
                     <Select
                       value={pick?.seq == null ? "" : String(pick.seq)}
                       onValueChange={(v) =>
@@ -239,12 +224,13 @@ function OrderForm({
                         )}
                       </SelectContent>
                     </Select>
-                  </div>
+                  </Labelled>
                   {mode === "order" && priced && (
-                    <div className="grid gap-1.5">
-                      <Label htmlFor={`${field}-quantity`}>
-                        Order{item.board !== null ? " (sheets)" : ""}
-                      </Label>
+                    <Labelled
+                      tight
+                      id={`${field}-quantity`}
+                      label={<>Order{item.board !== null ? " (sheets)" : ""}</>}
+                    >
                       <Input
                         id={`${field}-quantity`}
                         inputMode="decimal"
@@ -255,7 +241,7 @@ function OrderForm({
                           setPick(item.seq, { seq: choice!.seq, quantity: e.target.value })
                         }
                       />
-                    </div>
+                    </Labelled>
                   )}
                 </div>
                 {mode === "order" && choice && pick?.quantity.trim() === "" && (
@@ -274,8 +260,7 @@ function OrderForm({
         );
       })}
       {mode === "order" && (
-        <div className="grid gap-1.5 sm:w-44">
-          <Label htmlFor={`${id}-due`}>Due</Label>
+        <Labelled tight id={`${id}-due`} label="Due" className="sm:w-44">
           <Input
             id={`${id}-due`}
             type="date"
@@ -283,7 +268,7 @@ function OrderForm({
             value={dueOn}
             onChange={(e) => setDueOn(e.target.value)}
           />
-        </div>
+        </Labelled>
       )}
       {mode === "order" &&
         keepable.length > 0 &&
@@ -307,15 +292,12 @@ function OrderForm({
           </p>
         ))}
       <Refusal message={error} />
-      <DialogFooter>
-        <Button type="button" variant="outline" onClick={onClose}>
-          Cancel
-        </Button>
-        <Button type="submit" disabled={busy || chosen.length === 0}>
-          {busy && <Loader2Icon className="animate-spin" />}
-          {mode === "order" ? "Raise PO" : "Keep prices"}
-        </Button>
-      </DialogFooter>
+      <DialogButtons
+        onCancel={onClose}
+        save={mode === "order" ? "Raise PO" : "Keep prices"}
+        busy={busy}
+        disabled={chosen.length === 0}
+      />
     </form>
   );
 }

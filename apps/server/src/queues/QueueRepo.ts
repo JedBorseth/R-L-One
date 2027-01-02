@@ -31,6 +31,7 @@ import { AWAITS_CONVERSION } from "../quoting/QuoteRepo.ts";
 import { ACK_CHANGED } from "../sales/ackChanged.ts";
 import { PREPAYMENT_DUE } from "../sales/prepayment.ts";
 import { BILLED_NOT_SHIPPED } from "../shared/BilledNotShipped.ts";
+import { rowsAs, rowsOf } from "../shared/rows.ts";
 import { SAMPLE_MAKING } from "../specs/sampleSql.ts";
 import { STOCK_BOARD_TO_REORDER_COUNT } from "../stock/figures.ts";
 import { INK_BELOW_MIN_COUNT, INK_TO_ORDER_COUNT, jobInk } from "../stock/inkSql.ts";
@@ -62,55 +63,51 @@ export type QueueCounts = Omit<
   "quotesToApprove" | "customerRequests" | "rollStockToOrder" | "jobsNeedingBoard"
 >;
 
-const decodeCounts = Schema.decodeUnknownEffect(
-  Schema.Array(
-    Schema.Struct({
-      quotesToConvert: Schema.Int,
-      specsToApprove: Schema.Int,
-      quoteRequestsToPrice: Schema.Int,
-      quoteRequestsLate: Schema.Int,
-      ordersToAcknowledge: Schema.Int,
-      boardDecisionsAwaiting: Schema.Int,
-      boardDecisionsToProcess: Schema.Int,
-      boardDecisionsReturned: Schema.Int,
-      boughtInToOrder: Schema.Int,
-      stockBoardToReorder: Schema.Int,
-      inkToOrder: Schema.Int,
-      inkBelowMinimum: Schema.Int,
-      stockBoardOrdersToPrint: Schema.Int,
-      jobBoardOrdersToPrint: Schema.Int,
-      latePurchaseOrderLines: Schema.Int,
-      boardToIssue: Schema.Int,
-      jobsToBookToStock: Schema.Int,
-      linesReadyToShip: Schema.Int,
-      despatchesMissingProof: Schema.Int,
-      deliveriesWithProblem: Schema.Int,
-      returnsToCredit: Schema.Int,
-      palletsToCredit: Schema.Int,
-      ordersToPrepay: Schema.Int,
-      pickupsWaiting: Schema.Int,
-      myCrmTasksDue: Schema.Int,
-      quotesAwaitingReply: Schema.Int,
-      samplesToMake: Schema.Int,
-      samplesToSend: Schema.Int,
-      samplesAwaitingReply: Schema.Int,
-      planArrears: Schema.Int,
-      jobsWithoutRoute: Schema.Int,
-      goodsDueToday: Schema.Int,
-      supplierFollowUps: Schema.Int,
-      tripsToday: Schema.Int,
-      invoicesToIssue: Schema.Int,
-      invoicesToPost: Schema.Int,
-      billedNotShipped: Schema.Int,
-      supplierInvoicesToPost: Schema.Int,
-      toolingToOrder: Schema.Int,
-      toolingPosNotSent: Schema.Int,
-      toolingToRepair: Schema.Int,
-      sundryPosNotSent: Schema.Int,
-      floorProblemsOpen: Schema.Int,
-    }),
-  ),
-);
+const readCounts = rowsOf({
+  quotesToConvert: Schema.Int,
+  specsToApprove: Schema.Int,
+  quoteRequestsToPrice: Schema.Int,
+  quoteRequestsLate: Schema.Int,
+  ordersToAcknowledge: Schema.Int,
+  boardDecisionsAwaiting: Schema.Int,
+  boardDecisionsToProcess: Schema.Int,
+  boardDecisionsReturned: Schema.Int,
+  boughtInToOrder: Schema.Int,
+  stockBoardToReorder: Schema.Int,
+  inkToOrder: Schema.Int,
+  inkBelowMinimum: Schema.Int,
+  stockBoardOrdersToPrint: Schema.Int,
+  jobBoardOrdersToPrint: Schema.Int,
+  latePurchaseOrderLines: Schema.Int,
+  boardToIssue: Schema.Int,
+  jobsToBookToStock: Schema.Int,
+  linesReadyToShip: Schema.Int,
+  despatchesMissingProof: Schema.Int,
+  deliveriesWithProblem: Schema.Int,
+  returnsToCredit: Schema.Int,
+  palletsToCredit: Schema.Int,
+  ordersToPrepay: Schema.Int,
+  pickupsWaiting: Schema.Int,
+  myCrmTasksDue: Schema.Int,
+  quotesAwaitingReply: Schema.Int,
+  samplesToMake: Schema.Int,
+  samplesToSend: Schema.Int,
+  samplesAwaitingReply: Schema.Int,
+  planArrears: Schema.Int,
+  jobsWithoutRoute: Schema.Int,
+  goodsDueToday: Schema.Int,
+  supplierFollowUps: Schema.Int,
+  tripsToday: Schema.Int,
+  invoicesToIssue: Schema.Int,
+  invoicesToPost: Schema.Int,
+  billedNotShipped: Schema.Int,
+  supplierInvoicesToPost: Schema.Int,
+  toolingToOrder: Schema.Int,
+  toolingPosNotSent: Schema.Int,
+  toolingToRepair: Schema.Int,
+  sundryPosNotSent: Schema.Int,
+  floorProblemsOpen: Schema.Int,
+});
 /**
  * Open or in-progress jobs `w` with no operations, so on no machine's plan. A job bought whole
  * from a supplier on a back-to-back PO has no steps of our own to plan, and neither has a piece
@@ -133,12 +130,12 @@ const NO_ROUTE_WHERE = `w.status IN ('open', 'in_progress')
 const OFF_THE_PLAN_WHERE = `((${NO_ROUTE_WHERE})
   OR (w.status = 'open' AND position('${UNROUTED}' IN w.job_notes) > 0))`;
 
-const decodeBoard = Schema.decodeUnknownEffect(Schema.Array(JobBoardStatus));
+const readBoard = rowsAs(JobBoardStatus);
 const { machineToChoose: _, ...noRouteFields } = JobWithoutRoute.fields;
 const decodeNoRoute = Schema.decodeUnknownEffect(
   Schema.Array(Schema.Struct({ ...noRouteFields, jobNotes: Schema.String })),
 );
-const decodeBoughtIn = Schema.decodeUnknownEffect(Schema.Array(BoughtInLineToOrder));
+const readBoughtIn = rowsAs(BoughtInLineToOrder);
 
 /**
  * Open bought-in order lines `l` (with order `so`) and what is left to order on each: the
@@ -167,28 +164,13 @@ const BOUGHT_IN_WHERE = `l.order_type = 'bought_in' AND l.status = 'open' AND so
  * each as small as the screen that shows it needs: counts for the dashboard, and the few lists
  * no other screen gives (a job's board, jobs with no route, bought-in lines to order).
  */
-export class QueueRepo extends Context.Service<
-  QueueRepo,
-  {
-    /** `email`: the signed-in user's, whose CRM tasks are counted. */
-    readonly counts: (asOf: IsoDate, email: string) => Effect.Effect<QueueCounts>;
-    readonly boardStatus: (
-      input: JobBoardStatusInput,
-    ) => Effect.Effect<ReadonlyArray<JobBoardStatus>>;
-    /** Jobs with no steps, and jobs with quoted steps nobody chose a machine for. */
-    readonly jobsWithoutRoute: () => Effect.Effect<ReadonlyArray<JobWithoutRoute>>;
-    readonly boughtInToOrder: (
-      salesOrderLineIds?: ReadonlyArray<number>,
-    ) => Effect.Effect<ReadonlyArray<BoughtInLineToOrder>>;
-  }
->()("rl-one/queues/QueueRepo") {
-  static readonly layer = Layer.effect(
-    QueueRepo,
-    Effect.gen(function* () {
-      const sql = yield* SqlClient.SqlClient;
+export class QueueRepo extends Context.Service<QueueRepo>()("rl-one/queues/QueueRepo", {
+  make: Effect.gen(function* () {
+    const sql = yield* SqlClient.SqlClient;
 
-      const counts = Effect.fn("QueueRepo.counts")(function* (asOf: IsoDate, email: string) {
-        const [row] = yield* sql`
+    /** `email`: the signed-in user's, whose CRM tasks are counted. */
+    const counts = Effect.fn("QueueRepo.counts")(function* (asOf: IsoDate, email: string) {
+      const [row] = yield* sql`
           SELECT
             (SELECT count(*)::int FROM specs s
              JOIN spec_versions v ON v.spec_id = s.id AND v.version_no = s.latest_version
@@ -299,14 +281,12 @@ export class QueueRepo extends Context.Service<
                   LEFT JOIN works_orders w ON w.spec_sample_id = sa.id AND w.status <> 'cancelled'
                   WHERE sa.status = 'pending') x
           ) sm
-        `.pipe(Effect.flatMap(decodeCounts), Effect.orDie);
-        return row!;
-      });
+        `.pipe(readCounts);
+      return row!;
+    });
 
-      const boardStatus = Effect.fn("QueueRepo.boardStatus")(function* (
-        input: JobBoardStatusInput,
-      ) {
-        return yield* sql`
+    const boardStatus = Effect.fn("QueueRepo.boardStatus")(function* (input: JobBoardStatusInput) {
+      return yield* sql`
           SELECT w.wo_no AS "woNo",
                  ${sql.literal(boardState("today.d"))} AS state,
                  CASE WHEN b.on_order > 0 THEN b.due_on::text END AS "dueOn",
@@ -326,11 +306,12 @@ export class QueueRepo extends Context.Service<
               : sql`w.wo_no = ${input.woNo}`
           }
           ORDER BY w.wo_no
-        `.pipe(Effect.flatMap(decodeBoard), Effect.orDie);
-      });
+        `.pipe(readBoard);
+    });
 
-      const jobsWithoutRoute = Effect.fn("QueueRepo.jobsWithoutRoute")(function* () {
-        return yield* sql`
+    /** Jobs with no steps, and jobs with quoted steps nobody chose a machine for. */
+    const jobsWithoutRoute = Effect.fn("QueueRepo.jobsWithoutRoute")(function* () {
+      return yield* sql`
           SELECT w.wo_no AS "woNo", w.status, c.code AS "customerCode",
                  c.name AS "customerName", p.part_no AS "partNo",
                  coalesce(nullif(l.description, ''), nullif(p.description, ''), v.description, '')
@@ -349,24 +330,24 @@ export class QueueRepo extends Context.Service<
           WHERE ${sql.literal(OFF_THE_PLAN_WHERE)}
           ORDER BY w.due_on, w.wo_no
         `.pipe(
-          Effect.flatMap(decodeNoRoute),
-          Effect.map((rows) =>
-            rows.map(({ jobNotes, ...job }) => ({
-              ...job,
-              machineToChoose: unroutedText(jobNotes) ?? "",
-            })),
-          ),
-          Effect.orDie,
-        );
-      });
+        Effect.flatMap(decodeNoRoute),
+        Effect.map((rows) =>
+          rows.map(({ jobNotes, ...job }) => ({
+            ...job,
+            machineToChoose: unroutedText(jobNotes) ?? "",
+          })),
+        ),
+        Effect.orDie,
+      );
+    });
 
-      const boughtInToOrder = Effect.fn("QueueRepo.boughtInToOrder")(function* (
-        salesOrderLineIds?: ReadonlyArray<number>,
-      ) {
-        // Cheapest for the goods to order, in Canadian dollars, whatever unit or currency each
-        // supplier prices in.
-        const usd = (yield* buyingRates(sql))("USD").exchangeRate;
-        return yield* sql`
+    const boughtInToOrder = Effect.fn("QueueRepo.boughtInToOrder")(function* (
+      salesOrderLineIds?: ReadonlyArray<number>,
+    ) {
+      // Cheapest for the goods to order, in Canadian dollars, whatever unit or currency each
+      // supplier prices in.
+      const usd = (yield* buyingRates(sql))("USD").exchangeRate;
+      return yield* sql`
           SELECT l.id AS "salesOrderLineId", l.order_no AS "orderNo", l.line_no AS "lineNo",
                  coalesce(nullif(l.customer_po, ''), so.customer_po, '') AS "customerPo",
                  so.customer_code AS "customerCode", c.name AS "customerName",
@@ -411,10 +392,11 @@ export class QueueRepo extends Context.Service<
                 : sql`AND l.id IN ${sql.in(salesOrderLineIds)}`
             }
           ORDER BY l.due_on, l.order_no, l.line_no
-        `.pipe(Effect.flatMap(decodeBoughtIn), Effect.orDie);
-      });
+        `.pipe(readBoughtIn);
+    });
 
-      return QueueRepo.of({ counts, boardStatus, jobsWithoutRoute, boughtInToOrder });
-    }),
-  );
+    return { counts, boardStatus, jobsWithoutRoute, boughtInToOrder };
+  }),
+}) {
+  static readonly layer = Layer.effect(QueueRepo, QueueRepo.make);
 }

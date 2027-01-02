@@ -1,17 +1,13 @@
 import {
   BoardSupplierPreference,
   businessDate,
-  type CurrentUser,
-  InvalidState,
-  type NotFound,
+  type InvalidState,
   PriceBook,
   QuotingMachine,
   QuotingSettingsValue,
   QuotingSetup,
   tooManyOvers,
-  ValidationFailed,
 } from "@rl-one/domain";
-import type { QuotingContext } from "@rl-one/domain/quoting";
 import {
   bufferedFxRate,
   DEFAULT_SETTINGS,
@@ -25,6 +21,8 @@ import * as Schema from "effect/Schema";
 import * as SqlClient from "effect/sql/SqlClient";
 import { actorId } from "../shared/Actor.ts";
 import { decodeJsonRows, jsonRows } from "../shared/JsonRows.ts";
+import { invalid, invalidState } from "../shared/refusals.ts";
+import { rowsAs } from "../shared/rows.ts";
 import { DuePrices } from "./DuePrices.ts";
 import { latestFxRate } from "./FxRateRepo.ts";
 import { QuoteEngines } from "./QuoteEngines.ts";
@@ -66,7 +64,7 @@ const decodeSettings = Schema.decodeUnknownEffect(QuotingSettingsValue);
 const RateRow = Schema.Struct({ ratesKey: Schema.String, value: Schema.Unknown });
 const decodeRateRows = decodeJsonRows(RateRow);
 const SettingsRow = Schema.Struct({ value: Schema.Unknown, today: Schema.String });
-const decodeSettingsRows = Schema.decodeUnknownEffect(Schema.Array(SettingsRow));
+const readSettingsRows = rowsAs(SettingsRow);
 const SetupRow = Schema.Struct({
   value: Schema.Unknown,
   today: Schema.NullOr(Schema.String),
@@ -76,7 +74,7 @@ const SetupRow = Schema.Struct({
   machines: Schema.Unknown,
   due: Schema.Boolean,
 });
-const decodeSetupRows = Schema.decodeUnknownEffect(Schema.Array(SetupRow));
+const readSetupRows = rowsAs(SetupRow);
 
 const RATES = jsonRows(`SELECT rates_key AS "ratesKey", value FROM quoting_rates`, `x."ratesKey"`);
 /** Whether a book's prices or a table's rates were to start by `today` and are still waiting. */
@@ -134,41 +132,10 @@ const RATES_KEY = /^[a-z][a-z0-9_]{0,31}$/;
  * price books: everything the engine reads besides a quote's inputs. Price-book writes
  * belong to the price-book repo; this only reads them.
  */
-export class QuotingSetupRepo extends Context.Service<
-  QuotingSetupRepo,
+export class QuotingSetupRepo extends Context.Service<QuotingSetupRepo>()(
+  "rl-one/quoting/QuotingSetupRepo",
   {
-    readonly get: () => Effect.Effect<QuotingSetup>;
-    /** Just the settings, merged over the defaults (no rate tables or books). */
-    readonly settings: () => Effect.Effect<QuotingSettingsValue>;
-    /** The engine's context for today's setup. */
-    readonly context: () => Effect.Effect<{ ctx: QuotingContext }>;
-    /** Two contexts for today's setup that differ in one book, to compare its prices. */
-    readonly compareBooks: (
-      before: PriceBook,
-      after: PriceBook,
-    ) => Effect.Effect<{ readonly before: QuotingContext; readonly after: QuotingContext }>;
-    /** Two contexts for today's setup that differ in one saved rate table. */
-    readonly compareRates: (
-      ratesKey: string,
-      before: unknown,
-      after: unknown,
-    ) => Effect.Effect<{ readonly before: QuotingContext; readonly after: QuotingContext }>;
-    readonly updateSettings: (
-      patch: Readonly<Record<string, unknown>>,
-    ) => Effect.Effect<QuotingSetup, ValidationFailed, CurrentUser>;
-    readonly setRates: (
-      ratesKey: string,
-      value: unknown,
-      /** The table saved when the edit started; null for none, undefined not to check. */
-      seen?: unknown,
-      /** Save it for this day, when it is to come, in place of the waiting changes named. */
-      when?: { readonly effectiveDate?: string; readonly scheduledId?: number },
-    ) => Effect.Effect<QuotingSetup, InvalidState | NotFound | ValidationFailed, CurrentUser>;
-  }
->()("rl-one/quoting/QuotingSetupRepo") {
-  static readonly layer = Layer.effect(
-    QuotingSetupRepo,
-    Effect.gen(function* () {
+    make: Effect.gen(function* () {
       const sql = yield* SqlClient.SqlClient;
       const engines = yield* QuoteEngines;
       const duePricesRepo = yield* DuePrices;
@@ -181,7 +148,7 @@ export class QuotingSetupRepo extends Context.Service<
         sql`
           SELECT value, current_date::text AS today FROM quoting_settings WHERE id = 1
           ${lock ? sql`FOR UPDATE` : sql``}
-        `.pipe(Effect.flatMap(decodeSettingsRows), Effect.orDie);
+        `.pipe(readSettingsRows);
 
       /** A book whose body does not read is left out (and logged), not fatal. */
       const readableBooks = Effect.fnUntraced(function* (rows: ReadonlyArray<typeof BookRow.Type>) {
@@ -207,7 +174,7 @@ export class QuotingSetupRepo extends Context.Service<
           FROM (SELECT 1) one
           LEFT JOIN (SELECT value, current_date::text AS today
                      FROM quoting_settings WHERE id = 1) s ON true
-        `.pipe(Effect.flatMap(decodeSetupRows), Effect.orDie);
+        `.pipe(readSetupRows);
         return row;
       });
 
@@ -239,6 +206,7 @@ export class QuotingSetupRepo extends Context.Service<
         } satisfies StoredSetup;
       });
 
+      /** Just the settings, merged over the defaults (no rate tables or books). */
       const settings = Effect.fn("QuotingSetupRepo.settings")(function* () {
         const [row] = yield* readSettings();
         return yield* settingsFrom(row?.value);
@@ -250,11 +218,13 @@ export class QuotingSetupRepo extends Context.Service<
         return new QuotingSetup({ settings, rates, books, fx, supplierRules, machines });
       });
 
+      /** The engine's context for today's setup. */
       const context = Effect.fn("QuotingSetupRepo.context")(function* () {
         const { rawSettings, today, ...setup } = yield* readSetup();
         return { ctx: makeQuotingContext({ ...setup, settings: rawSettings }, today) };
       });
 
+      /** Two contexts for today's setup that differ in one book, to compare its prices. */
       const compareBooks = Effect.fn("QuotingSetupRepo.compareBooks")(function* (
         before: PriceBook,
         after: PriceBook,
@@ -266,6 +236,7 @@ export class QuotingSetupRepo extends Context.Service<
         return { before: withBook(before), after: withBook(after) };
       });
 
+      /** Two contexts for today's setup that differ in one saved rate table. */
       const compareRates = Effect.fn("QuotingSetupRepo.compareRates")(function* (
         ratesKey: string,
         before: unknown,
@@ -302,9 +273,7 @@ export class QuotingSetupRepo extends Context.Service<
             for (const [key, value] of Object.entries(patch)) {
               const field = settingsFields[key];
               if (field === undefined || !(key in DEFAULT_SETTINGS)) {
-                return yield* new ValidationFailed({
-                  message: `Unknown quoting setting "${key}"`,
-                });
+                return yield* invalid(`Unknown quoting setting "${key}"`);
               }
               // Objects (benefits, approval) take the keys given over their current value.
               const next =
@@ -312,12 +281,10 @@ export class QuotingSetupRepo extends Context.Service<
                   ? { ...(merged[key] as Record<string, unknown>), ...value }
                   : value;
               const decoded = yield* Schema.decodeUnknownEffect(field)(next).pipe(
-                Effect.mapError(
-                  (error) => new ValidationFailed({ message: `Setting ${key}: ${error.message}` }),
-                ),
+                Effect.mapError((error) => invalid(`Setting ${key}: ${error.message}`)),
               );
               const tooMany = key === "oversPct" ? tooManyOvers(decoded as number) : null;
-              if (tooMany !== null) return yield* new ValidationFailed({ message: tooMany });
+              if (tooMany !== null) return yield* invalid(tooMany);
               const clean =
                 key === "approval"
                   ? (() => {
@@ -337,9 +304,9 @@ export class QuotingSetupRepo extends Context.Service<
               second > 0 &&
               second <= first
             ) {
-              return yield* new ValidationFailed({
-                message: `The second follow-up must come after the first: more than ${first} working days, or 0 for none`,
-              });
+              return yield* invalid(
+                `The second follow-up must come after the first: more than ${first} working days, or 0 for none`,
+              );
             }
             // While the buying FX follows the Bank of Canada, it is the latest saved rate plus
             // the buffer whatever the patch says (the settings form sends its whole draft), and
@@ -358,7 +325,7 @@ export class QuotingSetupRepo extends Context.Service<
               }
             }
             const next = yield* decodeSettings(merged).pipe(
-              Effect.mapError((error) => new ValidationFailed({ message: error.message })),
+              Effect.mapError((error) => invalid(error.message)),
             );
             // Every wording of the terms keeps its number, the one from before versions too.
             if ("terms" in patch || "closing" in patch || "printValidUntil" in patch) {
@@ -383,22 +350,17 @@ export class QuotingSetupRepo extends Context.Service<
         when: { readonly effectiveDate?: string; readonly scheduledId?: number } = {},
       ) {
         if (!RATES_KEY.test(ratesKey) || !engines.ratesKeys().has(ratesKey)) {
-          return yield* new ValidationFailed({
-            message: `No quote type uses a rate table called "${ratesKey}"`,
-          });
+          return yield* invalid(`No quote type uses a rate table called "${ratesKey}"`);
         }
         if (!isRecord(value)) {
-          return yield* new ValidationFailed({
-            message: `The ${ratesKey} rate table must be an object`,
-          });
+          return yield* invalid(`The ${ratesKey} rate table must be an object`);
         }
         const by = yield* actorId;
-        const stale = new InvalidState({
-          entity: "QuotingRates",
-          key: ratesKey,
-          message:
-            "Someone else saved these rates while you were editing them, so yours were not saved",
-        });
+        const stale = invalidState(
+          "QuotingRates",
+          ratesKey,
+          "Someone else saved these rates while you were editing them, so yours were not saved",
+        );
         const { effectiveDate, scheduledId } = when;
         if (effectiveDate !== undefined && effectiveDate > businessDate()) {
           // The table as it is saved, without the figures its rows read from Setup › Machines.
@@ -471,7 +433,7 @@ export class QuotingSetupRepo extends Context.Service<
         if (saved.length === 0) return yield* stale;
       });
 
-      return QuotingSetupRepo.of({
+      return {
         get,
         settings,
         context,
@@ -479,7 +441,11 @@ export class QuotingSetupRepo extends Context.Service<
         compareRates,
         updateSettings,
         setRates,
-      });
+      };
     }),
-  ).pipe(Layer.provide([DuePrices.live, RatesSchedule.layer]));
+  },
+) {
+  static readonly layer = Layer.effect(QuotingSetupRepo, QuotingSetupRepo.make).pipe(
+    Layer.provide([DuePrices.live, RatesSchedule.layer]),
+  );
 }

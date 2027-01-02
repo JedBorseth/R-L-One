@@ -6,13 +6,13 @@ import { MessageSquareWarningIcon } from "lucide-react";
 import { useId, useState } from "react";
 import { ComplaintDialog } from "@/components/complaints/complaint-dialog";
 import { ComplaintList } from "@/components/complaints/complaints";
+import { Labelled } from "@/components/field-box";
 import { DateFilter, FilterBar, SelectFilter } from "@/components/filters";
 import { Page, Section } from "@/components/page";
 import { PagedView } from "@/components/paged-view";
 import { PeriodFilter } from "@/components/period-filter";
 import { CustomerPicker } from "@/components/quotes/quote-header";
 import { Button } from "@/components/ui/button";
-import { Label } from "@/components/ui/label";
 import { useAccess } from "@/lib/access";
 import { code, day, literal, searchParams, string } from "@/lib/search-params";
 import { complaintReasonsAtom, complaintsList } from "@/rpc/complaints";
@@ -65,8 +65,7 @@ function ComplaintsPage() {
       <Section title="Complaints">
         <div className="space-y-4">
           <FilterBar>
-            <div className="grid w-full gap-1.5 sm:w-64">
-              <Label htmlFor={customerId}>Customer</Label>
+            <Labelled tight id={customerId} label="Customer" className="w-full sm:w-64">
               <CustomerPicker
                 id={customerId}
                 value={search.customer?.toUpperCase() ?? null}
@@ -74,7 +73,7 @@ function ComplaintsPage() {
                 placeholder="All customers"
                 noneLabel="All customers"
               />
-            </div>
+            </Labelled>
             <SelectFilter
               label="Status"
               value={search.status}

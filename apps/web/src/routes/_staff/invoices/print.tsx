@@ -4,6 +4,7 @@ import { ClientOnly, createFileRoute } from "@tanstack/react-router";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
 import { PrinterIcon } from "lucide-react";
 import { useState } from "react";
+import { Labelled } from "@/components/field-box";
 import {
   BackToInvoices,
   InvoicesPrint,
@@ -239,8 +240,7 @@ function RangeForm({ search }: { readonly search: InvoicesPrintSearch }) {
         });
       }}
     >
-      <div className="grid gap-1.5 sm:col-span-4">
-        <Label htmlFor="range-customer">Customer</Label>
+      <Labelled tight id="range-customer" label="Customer" className="sm:col-span-4">
         <CustomerPicker
           id="range-customer"
           className="sm:max-w-md"
@@ -249,9 +249,8 @@ function RangeForm({ search }: { readonly search: InvoicesPrintSearch }) {
           placeholder="All customers"
           noneLabel="All customers"
         />
-      </div>
-      <div className="grid gap-1.5">
-        <Label htmlFor="range-from-no">From invoice no.</Label>
+      </Labelled>
+      <Labelled tight id="range-from-no" label="From invoice no.">
         <Input
           reads="text"
           id="range-from-no"
@@ -259,9 +258,8 @@ function RangeForm({ search }: { readonly search: InvoicesPrintSearch }) {
           value={fromNo}
           onChange={(e) => setFromNo(e.target.value)}
         />
-      </div>
-      <div className="grid gap-1.5">
-        <Label htmlFor="range-to-no">To invoice no.</Label>
+      </Labelled>
+      <Labelled tight id="range-to-no" label="To invoice no.">
         <Input
           reads="text"
           id="range-to-no"
@@ -269,9 +267,8 @@ function RangeForm({ search }: { readonly search: InvoicesPrintSearch }) {
           value={toNo}
           onChange={(e) => setToNo(e.target.value)}
         />
-      </div>
-      <div className="grid gap-1.5">
-        <Label htmlFor="range-from-date">Dated from</Label>
+      </Labelled>
+      <Labelled tight id="range-from-date" label="Dated from">
         <Input
           id="range-from-date"
           type="date"
@@ -279,9 +276,8 @@ function RangeForm({ search }: { readonly search: InvoicesPrintSearch }) {
           value={from}
           onChange={(e) => setFrom(e.target.value)}
         />
-      </div>
-      <div className="grid gap-1.5">
-        <Label htmlFor="range-to-date">Dated to</Label>
+      </Labelled>
+      <Labelled tight id="range-to-date" label="Dated to">
         <Input
           id="range-to-date"
           type="date"
@@ -289,7 +285,7 @@ function RangeForm({ search }: { readonly search: InvoicesPrintSearch }) {
           value={to}
           onChange={(e) => setTo(e.target.value)}
         />
-      </div>
+      </Labelled>
       {error && (
         <div className="sm:col-span-4">
           <Refusal message={error} />

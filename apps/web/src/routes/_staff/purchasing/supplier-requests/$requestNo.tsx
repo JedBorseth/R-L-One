@@ -32,11 +32,14 @@ import { type ReactNode, useId, useMemo, useState } from "react";
 import { toast } from "sonner";
 import { Panel } from "@/components/app/page";
 import { RecordFiles } from "@/components/app/record-files";
+import { Choice } from "@/components/choice";
 import { DataTable } from "@/components/data-table";
+import { DialogButtons, DialogHead } from "@/components/dialog-parts";
 import { DocumentEmailDialog } from "@/components/email/document-email-dialog";
 import { useMayEmail } from "@/components/email/email-access";
 import { EmailLog, useDocumentEmails } from "@/components/email/email-log";
 import { signOff } from "@/components/email/sign-off";
+import { Labelled } from "@/components/field-box";
 import { HistoryButton } from "@/components/history/history-sheet";
 import { fillColumn, OneLine } from "@/components/one-line";
 import { PriceInput } from "@/components/price-input";
@@ -75,23 +78,9 @@ import { Refusal } from "@/components/refusal";
 import { StatusBadge } from "@/components/status-badge";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-} from "@/components/ui/dialog";
+import { Dialog, DialogContent } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@/components/ui/select";
 import { Textarea } from "@/components/ui/textarea";
 import { useAccess } from "@/lib/access";
 import { useSupplierCurrency } from "@/lib/cad-rates";
@@ -776,11 +765,17 @@ function ReplyForm({ request }: { readonly request: SupplierRequest }) {
           </legend>
           <div className="grid gap-3 sm:grid-cols-4">
             {breaks.map((b) => (
-              <div key={b.seq} className="grid gap-1.5">
-                <Label htmlFor={`${id}-${b.seq}`}>
-                  Price at {formatNumber(b.quantity)}, {currencySign(currency.currencyCode)}{" "}
-                  {pricedPerWords(b.priceUnitCode)}
-                </Label>
+              <Labelled
+                key={b.seq}
+                tight
+                id={`${id}-${b.seq}`}
+                label={
+                  <>
+                    Price at {formatNumber(b.quantity)}, {currencySign(currency.currencyCode)}{" "}
+                    {pricedPerWords(b.priceUnitCode)}
+                  </>
+                }
+              >
                 <PriceInput
                   twin={cadTwin(currency)}
                   id={`${id}-${b.seq}`}
@@ -788,25 +783,23 @@ function ReplyForm({ request }: { readonly request: SupplierRequest }) {
                   value={prices[b.seq] ?? ""}
                   onChange={(e) => setPrices((p) => ({ ...p, [b.seq]: e.target.value }))}
                 />
-              </div>
+              </Labelled>
             ))}
           </div>
         </fieldset>
       ))}
       <div className="grid gap-3 sm:grid-cols-[10rem_1fr_auto] sm:items-end">
-        <div className="grid gap-1.5">
-          <Label htmlFor={`${id}-on`}>Replied on</Label>
+        <Labelled tight id={`${id}-on`} label="Replied on">
           <Input
             id={`${id}-on`}
             type="date"
             value={repliedOn}
             onChange={(e) => setRepliedOn(e.target.value)}
           />
-        </div>
-        <div className="grid gap-1.5">
-          <Label htmlFor={`${id}-note`}>Note</Label>
+        </Labelled>
+        <Labelled tight id={`${id}-note`} label="Note">
           <Input id={`${id}-note`} value={note} onChange={(e) => setNote(e.target.value)} />
-        </div>
+        </Labelled>
         <Button type="submit" disabled={busy}>
           {busy && <Loader2Icon className="animate-spin" />}
           Save reply
@@ -832,10 +825,7 @@ function DialogShell({
   return (
     <Dialog open onOpenChange={(open) => !open && onClose()}>
       <DialogContent className={wide ? "max-h-[90vh] overflow-y-auto sm:max-w-lg" : "sm:max-w-md"}>
-        <DialogHeader>
-          <DialogTitle>{title}</DialogTitle>
-          <DialogDescription>{description}</DialogDescription>
-        </DialogHeader>
+        <DialogHead title={title}>{description}</DialogHead>
         {children}
       </DialogContent>
     </Dialog>
@@ -883,35 +873,23 @@ function MarkSentDialog({
           setError(describeExit(exit));
         }}
       >
-        <div className="grid gap-1.5">
-          <Label htmlFor={`${id}-method`}>How</Label>
-          <Select value={method} onValueChange={(v) => setMethod(v as PurchaseOrderSendMethod)}>
-            <SelectTrigger id={`${id}-method`} className="w-full">
-              <SelectValue />
-            </SelectTrigger>
-            <SelectContent>
-              {(Object.keys(sendMethodLabels) as Array<PurchaseOrderSendMethod>).map((m) => (
-                <SelectItem key={m} value={m}>
-                  {sendMethodLabels[m]}
-                </SelectItem>
-              ))}
-            </SelectContent>
-          </Select>
-        </div>
-        <div className="grid gap-1.5">
-          <Label htmlFor={`${id}-to`}>To</Label>
+        <Labelled tight id={`${id}-method`} label="How">
+          <Choice
+            value={method}
+            onChange={(v) => setMethod(v as PurchaseOrderSendMethod)}
+            options={(Object.keys(sendMethodLabels) as Array<PurchaseOrderSendMethod>).map((m) => [
+              m,
+              sendMethodLabels[m],
+            ])}
+            id={`${id}-method`}
+            className="w-full"
+          />
+        </Labelled>
+        <Labelled tight id={`${id}-to`} label="To">
           <Input id={`${id}-to`} value={sentTo} onChange={(e) => setSentTo(e.target.value)} />
-        </div>
+        </Labelled>
         <Refusal message={error} />
-        <DialogFooter>
-          <Button type="button" variant="outline" onClick={onClose}>
-            Cancel
-          </Button>
-          <Button type="submit" disabled={busy}>
-            {busy && <Loader2Icon className="animate-spin" />}
-            Mark as sent
-          </Button>
-        </DialogFooter>
+        <DialogButtons onCancel={onClose} save="Mark as sent" busy={busy} />
       </form>
     </DialogShell>
   );
@@ -961,8 +939,7 @@ function AskOthersDialog({
           onClose();
         }}
       >
-        <div className="grid gap-1.5">
-          <Label htmlFor={`${id}-others`}>Suppliers to ask</Label>
+        <Labelled tight id={`${id}-others`} label="Suppliers to ask">
           <SupplierList
             id={`${id}-others`}
             value={codes}
@@ -971,17 +948,13 @@ function AskOthersDialog({
             most={Math.max(MAX_REQUEST_SUPPLIERS - without.length, 0)}
             placeholder={codes.length === 0 ? "Choose a supplier" : "Add another supplier"}
           />
-        </div>
+        </Labelled>
         <Refusal message={error} />
-        <DialogFooter>
-          <Button type="button" variant="outline" onClick={onClose}>
-            Cancel
-          </Button>
-          <Button type="submit" disabled={busy}>
-            {busy && <Loader2Icon className="animate-spin" />}
-            Make {codes.length > 1 ? `${codes.length} requests` : "request"}
-          </Button>
-        </DialogFooter>
+        <DialogButtons
+          onCancel={onClose}
+          save={<>Make {codes.length > 1 ? `${codes.length} requests` : "request"}</>}
+          busy={busy}
+        />
       </form>
     </DialogShell>
   );
@@ -1039,24 +1012,22 @@ function EditDialog({
         }}
       >
         <RequestItemsEditor items={items} onChange={setItems} />
-        <div className="grid gap-1.5 sm:w-40">
-          <Label htmlFor={`${id}-reply`}>Reply by</Label>
+        <Labelled tight id={`${id}-reply`} label="Reply by" className="sm:w-40">
           <Input
             id={`${id}-reply`}
             type="date"
             value={replyBy}
             onChange={(e) => setReplyBy(e.target.value)}
           />
-        </div>
-        <div className="grid gap-1.5">
-          <Label htmlFor={`${id}-notes`}>Notes for the supplier</Label>
+        </Labelled>
+        <Labelled tight id={`${id}-notes`} label="Notes for the supplier">
           <Textarea
             id={`${id}-notes`}
             rows={3}
             value={notes}
             onChange={(e) => setNotes(e.target.value)}
           />
-        </div>
+        </Labelled>
         {otherDrafts > 0 && (
           <div className="flex items-center gap-2">
             <Checkbox
@@ -1074,15 +1045,7 @@ function EditDialog({
           </div>
         )}
         <Refusal message={error} />
-        <DialogFooter>
-          <Button type="button" variant="outline" onClick={onClose}>
-            Cancel
-          </Button>
-          <Button type="submit" disabled={busy}>
-            {busy && <Loader2Icon className="animate-spin" />}
-            Save
-          </Button>
-        </DialogFooter>
+        <DialogButtons onCancel={onClose} save="Save" busy={busy} />
       </form>
     </DialogShell>
   );
@@ -1103,32 +1066,27 @@ function CancelDialog({
       description="It is kept, marked cancelled. Tell the supplier if it has gone to them."
       onClose={onClose}
     >
-      <DialogFooter>
-        <Button type="button" variant="outline" onClick={onClose}>
-          Keep request
-        </Button>
-        <Button
-          type="button"
-          variant="destructive"
-          disabled={busy}
-          onClick={async () => {
-            setBusy(true);
-            const exit = await cancel({
-              payload: { requestNo: request.requestNo },
-              reactivityKeys: [supplierRequestsKey],
-            });
-            setBusy(false);
-            if (Exit.isSuccess(exit)) {
-              toast.success(`Request ${request.requestNo} cancelled`);
-              onClose();
-              return;
-            }
-            toast.error("Couldn't cancel it", { description: describeExit(exit) });
-          }}
-        >
-          Cancel request
-        </Button>
-      </DialogFooter>
+      <DialogButtons
+        onCancel={onClose}
+        cancel="Keep request"
+        save="Cancel request"
+        destructive
+        disabled={busy}
+        onSave={async () => {
+          setBusy(true);
+          const exit = await cancel({
+            payload: { requestNo: request.requestNo },
+            reactivityKeys: [supplierRequestsKey],
+          });
+          setBusy(false);
+          if (Exit.isSuccess(exit)) {
+            toast.success(`Request ${request.requestNo} cancelled`);
+            onClose();
+            return;
+          }
+          toast.error("Couldn't cancel it", { description: describeExit(exit) });
+        }}
+      />
     </DialogShell>
   );
 }

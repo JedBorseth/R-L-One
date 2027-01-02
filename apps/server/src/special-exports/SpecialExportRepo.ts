@@ -10,6 +10,7 @@ import * as Layer from "effect/Layer";
 import * as Schema from "effect/Schema";
 import * as SqlClient from "effect/sql/SqlClient";
 import { PIECES_PER_BOX, PIECES2_PER_BOX } from "../production/pieces.ts";
+import { rowsAs } from "../shared/rows.ts";
 
 /** One quantity break of an item's latest version (or the item alone when it has none). */
 export const SpecExportRow = Schema.Struct({
@@ -109,35 +110,19 @@ export const SupplierContactRow = Schema.Struct({
 });
 export type SupplierContactRow = typeof SupplierContactRow.Type;
 
-const decodeSpecs = Schema.decodeUnknownEffect(Schema.Array(SpecExportRow));
-const decodeCustomerContacts = Schema.decodeUnknownEffect(Schema.Array(CustomerContactRow));
-const decodeSupplierContacts = Schema.decodeUnknownEffect(Schema.Array(SupplierContactRow));
+const readSpecs = rowsAs(SpecExportRow);
+const readCustomerContacts = rowsAs(CustomerContactRow);
+const readSupplierContacts = rowsAs(SupplierContactRow);
 
 /**
  * The rows of the Special Routines exports (`SpecialExportRpcs`). Every matching row, no
  * paging: an export is the whole list. The handlers blank what the user may not see and
  * turn the rows into CSV.
  */
-export class SpecialExportRepo extends Context.Service<
-  SpecialExportRepo,
+export class SpecialExportRepo extends Context.Service<SpecialExportRepo>()(
+  "rl-one/special-exports/SpecialExportRepo",
   {
-    readonly specifications: (
-      input: ExportSpecificationsInput,
-    ) => Effect.Effect<ReadonlyArray<SpecExportRow>>;
-    readonly customerContacts: (
-      input: ExportCustomerContactsInput,
-    ) => Effect.Effect<ReadonlyArray<CustomerContactRow>>;
-    readonly marketingContacts: (
-      input: ExportMarketingContactsInput,
-    ) => Effect.Effect<ReadonlyArray<CustomerContactRow>>;
-    readonly supplierContacts: (
-      input: ExportSupplierContactsInput,
-    ) => Effect.Effect<ReadonlyArray<SupplierContactRow>>;
-  }
->()("rl-one/special-exports/SpecialExportRepo") {
-  static readonly layer = Layer.effect(
-    SpecialExportRepo,
-    Effect.gen(function* () {
+    make: Effect.gen(function* () {
       const sql = yield* SqlClient.SqlClient;
 
       const specifications = Effect.fn("SpecialExportRepo.specifications")(function* (
@@ -192,7 +177,7 @@ export class SpecialExportRepo extends Context.Service<
           LEFT JOIN spec_qty_breaks qb ON qb.spec_version_id = v.id
           WHERE ${where}
           ORDER BY s.customer_code, s.id, qb.seq
-        `.pipe(Effect.flatMap(decodeSpecs), Effect.orDie);
+        `.pipe(readSpecs);
       });
 
       /** Accounts left-joined to their contacts, by account code and contact name. */
@@ -212,7 +197,7 @@ export class SpecialExportRepo extends Context.Service<
           LEFT JOIN contacts ct ON ct.customer_code = a.code
           WHERE ${where}
           ORDER BY a.code, ct.surname, ct.forename, ct.id
-        `.pipe(Effect.flatMap(decodeCustomerContacts), Effect.orDie);
+        `.pipe(readCustomerContacts);
 
       const customerContacts = Effect.fn("SpecialExportRepo.customerContacts")(function* (
         input: ExportCustomerContactsInput,
@@ -256,10 +241,12 @@ export class SpecialExportRepo extends Context.Service<
           JOIN suppliers s ON s.code = c.supplier_code
           WHERE ${input.activeOnly ? sql`NOT s.inactive` : sql`true`}
           ORDER BY s.code, c.is_main DESC, c.surname, c.forename, c.id
-        `.pipe(Effect.flatMap(decodeSupplierContacts), Effect.orDie);
+        `.pipe(readSupplierContacts);
       });
 
       return { specifications, customerContacts, marketingContacts, supplierContacts };
     }),
-  );
+  },
+) {
+  static readonly layer = Layer.effect(SpecialExportRepo, SpecialExportRepo.make);
 }

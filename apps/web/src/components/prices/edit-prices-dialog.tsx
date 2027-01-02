@@ -12,29 +12,16 @@ import * as Schema from "effect/Schema";
 import { MapPinIcon, PencilIcon, PlusIcon, Trash2Icon } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
+import { Choice } from "@/components/choice";
+import { DialogButtons, DialogHead, submits } from "@/components/dialog-parts";
 import { useAppForm } from "@/components/form";
 import { PriceInput } from "@/components/price-input";
 import { Refusal } from "@/components/refusal";
 import { RaisedPricesNote } from "@/components/specs/break-price";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-  DialogTrigger,
-} from "@/components/ui/dialog";
+import { Dialog, DialogContent, DialogTrigger } from "@/components/ui/dialog";
 import { Field, FieldLabel } from "@/components/ui/field";
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@/components/ui/select";
 import { afterPress } from "@/lib/after-press";
 import { useCadRates } from "@/lib/cad-rates";
 import { describeExit } from "@/lib/errors";
@@ -258,31 +245,27 @@ export function EditPricesFormBody({
   ];
 
   return (
-    <form
-      noValidate
-      onSubmit={(e) => {
-        e.preventDefault();
-        void form.handleSubmit();
-      }}
-    >
-      <DialogHeader className="border-b px-6 pt-6 pb-4">
-        <DialogTitle>
-          {deliverTo ? "Deliver-to price" : "Edit prices"} for {price.partNo}
-        </DialogTitle>
-        <DialogDescription>
-          {price.customerCode}
-          {price.customerPartNo ? ` · Customer part ${price.customerPartNo}` : ""}
-          {!deliverTo && price.deliveryAddressId !== null
-            ? ` · Deliver to ${deliverToLabel(price)}`
-            : ""}
-          .{" "}
-          {deliverTo || price.deliveryAddressId !== null
-            ? "Orders delivered to this address take their price from these bands, before the customer's default prices."
-            : price.startedByOrder
-              ? "The first order's price, kept for reference: repeat orders take the item's quantity breaks. Save it to make it the price agreed with this customer, which goes before the breaks except at exactly a break's quantity."
-              : "Repeat orders take their price from these bands while the list is live, and every change is kept in the price history."}
-        </DialogDescription>
-      </DialogHeader>
+    <form noValidate onSubmit={submits(() => form.handleSubmit())}>
+      <DialogHead
+        framed
+        title={
+          <>
+            {deliverTo ? "Deliver-to price" : "Edit prices"} for {price.partNo}
+          </>
+        }
+      >
+        {price.customerCode}
+        {price.customerPartNo ? ` · Customer part ${price.customerPartNo}` : ""}
+        {!deliverTo && price.deliveryAddressId !== null
+          ? ` · Deliver to ${deliverToLabel(price)}`
+          : ""}
+        .{" "}
+        {deliverTo || price.deliveryAddressId !== null
+          ? "Orders delivered to this address take their price from these bands, before the customer's default prices."
+          : price.startedByOrder
+            ? "The first order's price, kept for reference: repeat orders take the item's quantity breaks. Save it to make it the price agreed with this customer, which goes before the breaks except at exactly a break's quantity."
+            : "Repeat orders take their price from these bands while the list is live, and every change is kept in the price history."}
+      </DialogHead>
 
       <div className="relative grid max-h-[70vh] gap-5 overflow-y-auto px-6 py-5">
         {deliverTo &&
@@ -295,24 +278,20 @@ export function EditPricesFormBody({
               <span className="text-sm font-medium" id="deliver-to-label">
                 Deliver to
               </span>
-              <Select
+              <Choice
                 value={addressId === undefined ? "" : String(addressId)}
-                onValueChange={(value) => setAddressId(Number(value))}
-              >
-                <SelectTrigger aria-labelledby="deliver-to-label" className="w-full">
-                  <SelectValue
-                    placeholder={addresses.length ? "Choose a delivery address" : "No addresses"}
-                  />
-                </SelectTrigger>
-                <SelectContent>
-                  {addresses.map((a) => (
-                    <SelectItem key={a.id} value={String(a.id)}>
-                      #{a.number} {a.name || "Unnamed address"}
-                      {a.postcode ? ` · ${a.postcode}` : ""}
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
+                onChange={(value) => setAddressId(Number(value))}
+                options={addresses.map((a) => [
+                  String(a.id),
+                  <>
+                    #{a.number} {a.name || "Unnamed address"}
+                    {a.postcode ? ` · ${a.postcode}` : ""}
+                  </>,
+                ])}
+                placeholder={addresses.length ? "Choose a delivery address" : "No addresses"}
+                aria-labelledby="deliver-to-label"
+                className="w-full"
+              />
             </div>
           ))}
         <form.Field name="bands" mode="array">
@@ -355,7 +334,6 @@ export function EditPricesFormBody({
                     )}
                   </form.Field>
                   <Button
-                    type="button"
                     variant="ghost"
                     size="icon"
                     className="text-muted-foreground size-9"
@@ -368,7 +346,6 @@ export function EditPricesFormBody({
               ))}
               <div>
                 <Button
-                  type="button"
                   variant="outline"
                   size="sm"
                   disabled={bandsField.state.value.length >= MAX_BANDS}
@@ -437,14 +414,11 @@ export function EditPricesFormBody({
         <Refusal message={serverError} />
       </div>
 
-      <DialogFooter className="bg-muted/30 border-t px-6 py-4">
-        <Button type="button" variant="ghost" onClick={onDone}>
-          Cancel
-        </Button>
+      <DialogButtons framed onCancel={onDone}>
         <form.AppForm>
           <form.SubmitButton>Save prices</form.SubmitButton>
         </form.AppForm>
-      </DialogFooter>
+      </DialogButtons>
     </form>
   );
 }

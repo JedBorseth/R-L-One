@@ -5,9 +5,7 @@ import {
   SCHEDULE_LIMIT,
   SCHEDULE_MAX_DAYS,
   SCHEDULE_WORKING_DAYS,
-  type ScheduleDay,
   ScheduleRow,
-  ValidationFailed,
 } from "@rl-one/domain";
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
@@ -24,9 +22,11 @@ import { type Followed, followFilters } from "../shared/followFilters.ts";
 import { DROP_SHIP_PO, FREE_STOCK, FREE_STOCK_CLAIMS } from "../shared/freeStock.ts";
 import { LINE_SHIP_TO } from "../shared/lineShipTo.ts";
 import type { PageBounds } from "../shared/Paging.ts";
+import { invalid } from "../shared/refusals.ts";
+import { rowsAs, rowsOf } from "../shared/rows.ts";
 import { estimatedPallets, estimatedWeight } from "./planningSql.ts";
 
-const decodeRows = Schema.decodeUnknownEffect(Schema.Array(ScheduleRow));
+const readRows = rowsAs(ScheduleRow);
 
 /** A delivery that may not go out, and why (`BriefDeliveryProblem`). */
 const AtRiskRow = Schema.Struct({
@@ -37,11 +37,9 @@ const AtRiskRow = Schema.Struct({
   total: Schema.Int,
 });
 export type AtRiskRow = typeof AtRiskRow.Type;
-const decodeAtRisk = Schema.decodeUnknownEffect(Schema.Array(AtRiskRow));
+const readAtRisk = rowsAs(AtRiskRow);
 
-const decodeDays = Schema.decodeUnknownEffect(
-  Schema.Array(Schema.Struct({ day: IsoDate, working: Schema.Boolean })),
-);
+const readDays = rowsOf({ day: IsoDate, working: Schema.Boolean });
 
 const daysBetween = (from: string, to: string) =>
   Math.round((Date.parse(`${to}T00:00:00Z`) - Date.parse(`${from}T00:00:00Z`)) / 86_400_000);
@@ -127,40 +125,19 @@ export const SCHEDULE_SELECT = (today: string) => `
 const CALLED_FOR = `(d.call_off_id IS NOT NULL OR NOT ${hasSchedule("sol")})`;
 
 /** The delivery schedule and the schedule by day (docs/transport.md, "Delivery schedule"). */
-export class ScheduleRepo extends Context.Service<
-  ScheduleRepo,
-  {
-    readonly schedule: (
-      input: DeliverySchedulePayload & Followed & PageBounds,
-    ) => Effect.Effect<ReadonlyArray<ScheduleRow>, ValidationFailed>;
-    readonly byDay: (
-      input: { readonly from: IsoDate; readonly overdue?: boolean | undefined } & Followed,
-    ) => Effect.Effect<ReadonlyArray<ScheduleDay>>;
-    /**
-     * Deliveries due between two dates that stock doesn't cover, or that go on our truck and
-     * are on no trip, soonest first; each row's `total` counts them all.
-     */
-    readonly atRisk: (input: {
-      readonly from: IsoDate;
-      readonly to: IsoDate;
-      readonly limit: number;
-    }) => Effect.Effect<ReadonlyArray<AtRiskRow>>;
-  }
->()("rl-one/transport/ScheduleRepo") {
-  static readonly layer = Layer.effect(
-    ScheduleRepo,
-    Effect.gen(function* () {
-      const sql = yield* SqlClient.SqlClient;
+export class ScheduleRepo extends Context.Service<ScheduleRepo>()("rl-one/transport/ScheduleRepo", {
+  make: Effect.gen(function* () {
+    const sql = yield* SqlClient.SqlClient;
 
-      const rows = (
-        from: string,
-        to: string,
-        filters: ReadonlyArray<Statement.Fragment>,
-        order: Statement.Fragment,
-        overdue: boolean,
-        page: PageBounds = {},
-      ) =>
-        sql`
+    const rows = (
+      from: string,
+      to: string,
+      filters: ReadonlyArray<Statement.Fragment>,
+      order: Statement.Fragment,
+      overdue: boolean,
+      page: PageBounds = {},
+    ) =>
+      sql`
           ${sql.literal(SCHEDULE_SELECT(`'${businessDate()}'::date`))}
             AND ${sql.literal(CALLED_FOR)}
             AND (d.due_on BETWEEN ${from}::date AND ${to}::date
@@ -169,48 +146,45 @@ export class ScheduleRepo extends Context.Service<
           WHERE ${sql.and(filters)}
           ORDER BY ${order}
           LIMIT ${page.limit ?? SCHEDULE_LIMIT} OFFSET ${page.offset ?? 0}
-        `.pipe(Effect.flatMap(decodeRows), Effect.orDie);
+        `.pipe(readRows);
 
-      const followed = (input: Followed) =>
-        followFilters(sql, input, { customer: 'l."customerCode"', order: 'l."orderNo"' });
+    const followed = (input: Followed) =>
+      followFilters(sql, input, { customer: 'l."customerCode"', order: 'l."orderNo"' });
 
-      const schedule = Effect.fn("ScheduleRepo.schedule")(function* (
-        input: DeliverySchedulePayload & Followed & PageBounds,
-      ) {
-        if (input.to < input.from)
-          return yield* new ValidationFailed({ message: "The last due date is before the first" });
-        if (daysBetween(input.from, input.to) >= SCHEDULE_MAX_DAYS)
-          return yield* new ValidationFailed({
-            message: `A schedule covers at most ${SCHEDULE_MAX_DAYS} days`,
-          });
-        const filters = [
-          ...followed(input),
-          ...(input.planned === "planned" ? [sql`l."tripNo" IS NOT NULL`] : []),
-          ...(input.planned === "unplanned" ? [sql`l."tripNo" IS NULL`] : []),
-          ...(input.stock === "sufficient" ? [sql`l.covered`] : []),
-          ...(input.stock === "insufficient" ? [sql`NOT l.covered`] : []),
-        ];
-        const then = sql`l."dueOn", l."customerCode", l."orderNo", l."lineNo", l."callOffSeq"`;
-        const order =
-          input.sortBy === "customer"
-            ? sql`l."customerCode", ${then}`
-            : input.sortBy === "zone"
-              ? sql`l."zoneCode" NULLS LAST, ${then}`
-              : input.sortBy === "trip"
-                ? sql`l."tripNo" NULLS LAST, ${then}`
-                : then;
-        return yield* rows(input.from, input.to, filters, order, input.overdue ?? false, input);
-      });
+    const schedule = Effect.fn("ScheduleRepo.schedule")(function* (
+      input: DeliverySchedulePayload & Followed & PageBounds,
+    ) {
+      if (input.to < input.from) return yield* invalid("The last due date is before the first");
+      if (daysBetween(input.from, input.to) >= SCHEDULE_MAX_DAYS)
+        return yield* invalid(`A schedule covers at most ${SCHEDULE_MAX_DAYS} days`);
+      const filters = [
+        ...followed(input),
+        ...(input.planned === "planned" ? [sql`l."tripNo" IS NOT NULL`] : []),
+        ...(input.planned === "unplanned" ? [sql`l."tripNo" IS NULL`] : []),
+        ...(input.stock === "sufficient" ? [sql`l.covered`] : []),
+        ...(input.stock === "insufficient" ? [sql`NOT l.covered`] : []),
+      ];
+      const then = sql`l."dueOn", l."customerCode", l."orderNo", l."lineNo", l."callOffSeq"`;
+      const order =
+        input.sortBy === "customer"
+          ? sql`l."customerCode", ${then}`
+          : input.sortBy === "zone"
+            ? sql`l."zoneCode" NULLS LAST, ${then}`
+            : input.sortBy === "trip"
+              ? sql`l."tripNo" NULLS LAST, ${then}`
+              : then;
+      return yield* rows(input.from, input.to, filters, order, input.overdue ?? false, input);
+    });
 
-      /**
-       * The plant's working days from `from`: a day works when the plant calendar gives it
-       * hours, else when the company's week does.
-       */
-      const byDay = Effect.fn("ScheduleRepo.byDay")(function* (
-        input: { readonly from: IsoDate; readonly overdue?: boolean | undefined } & Followed,
-      ) {
-        const { from } = input;
-        const calendar = yield* sql`
+    /**
+     * The plant's working days from `from`: a day works when the plant calendar gives it
+     * hours, else when the company's week does.
+     */
+    const byDay = Effect.fn("ScheduleRepo.byDay")(function* (
+      input: { readonly from: IsoDate; readonly overdue?: boolean | undefined } & Followed,
+    ) {
+      const { from } = input;
+      const calendar = yield* sql`
           SELECT g.day::date::text AS day,
                  CASE WHEN cd.hours IS NULL AND plant_machines_shut(g.day::date) THEN false
                       ELSE coalesce(cd.hours, ww.hours, 0) > 0 END AS working
@@ -219,43 +193,47 @@ export class ScheduleRepo extends Context.Service<
           LEFT JOIN working_week_days ww
             ON ww.machine_code IS NULL AND ww.weekday = extract(isodow FROM g.day)::int
           ORDER BY g.day
-        `.pipe(Effect.flatMap(decodeDays), Effect.orDie);
-        const working = calendar.filter((d) => d.working).map((d) => d.day);
-        const days = working.slice(0, SCHEDULE_WORKING_DAYS);
-        if (days.length === 0) return [];
-        // Up to the day before the next working day: a line due on a shut day shows on the
-        // working day before it.
-        const next = working[SCHEDULE_WORKING_DAYS];
-        const last = next
-          ? calendar[calendar.findIndex((d) => d.day === next) - 1]!.day
-          : calendar[calendar.length - 1]!.day;
-        const found = yield* rows(
-          from,
-          last,
-          followed(input),
-          sql`l."dueOn", l."customerCode", l."orderNo", l."lineNo", l."callOffSeq"`,
-          input.overdue ?? false,
-        );
-        const overdue = found.filter((r) => r.dueOn < from);
-        const due = found.filter((r) => r.dueOn >= from);
-        return [
-          ...(overdue.length > 0 ? [{ date: from, overdue: true, rows: overdue }] : []),
-          ...days.map((date, i) => ({
-            date,
-            rows: due.filter(
-              (r) =>
-                (i === 0 || r.dueOn >= date) && (i === days.length - 1 || r.dueOn < days[i + 1]!),
-            ),
-          })),
-        ];
-      });
+        `.pipe(readDays);
+      const working = calendar.filter((d) => d.working).map((d) => d.day);
+      const days = working.slice(0, SCHEDULE_WORKING_DAYS);
+      if (days.length === 0) return [];
+      // Up to the day before the next working day: a line due on a shut day shows on the
+      // working day before it.
+      const next = working[SCHEDULE_WORKING_DAYS];
+      const last = next
+        ? calendar[calendar.findIndex((d) => d.day === next) - 1]!.day
+        : calendar[calendar.length - 1]!.day;
+      const found = yield* rows(
+        from,
+        last,
+        followed(input),
+        sql`l."dueOn", l."customerCode", l."orderNo", l."lineNo", l."callOffSeq"`,
+        input.overdue ?? false,
+      );
+      const overdue = found.filter((r) => r.dueOn < from);
+      const due = found.filter((r) => r.dueOn >= from);
+      return [
+        ...(overdue.length > 0 ? [{ date: from, overdue: true, rows: overdue }] : []),
+        ...days.map((date, i) => ({
+          date,
+          rows: due.filter(
+            (r) =>
+              (i === 0 || r.dueOn >= date) && (i === days.length - 1 || r.dueOn < days[i + 1]!),
+          ),
+        })),
+      ];
+    });
 
-      const atRisk = Effect.fn("ScheduleRepo.atRisk")(function* (input: {
-        readonly from: IsoDate;
-        readonly to: IsoDate;
-        readonly limit: number;
-      }) {
-        return yield* sql`
+    /**
+     * Deliveries due between two dates that stock doesn't cover, or that go on our truck and
+     * are on no trip, soonest first; each row's `total` counts them all.
+     */
+    const atRisk = Effect.fn("ScheduleRepo.atRisk")(function* (input: {
+      readonly from: IsoDate;
+      readonly to: IsoDate;
+      readonly limit: number;
+    }) {
+      return yield* sql`
           SELECT r.*, count(*) OVER ()::int AS total FROM (
             ${sql.literal(SCHEDULE_SELECT(`'${businessDate()}'::date`))}
               AND ${sql.literal(CALLED_FOR)}
@@ -265,10 +243,11 @@ export class ScheduleRepo extends Context.Service<
           ) r
           ORDER BY r."dueOn", r."customerCode", r."orderNo", r."lineNo", r."callOffSeq"
           LIMIT ${input.limit}
-        `.pipe(Effect.flatMap(decodeAtRisk), Effect.orDie);
-      });
+        `.pipe(readAtRisk);
+    });
 
-      return ScheduleRepo.of({ schedule, byDay, atRisk });
-    }),
-  );
+    return { schedule, byDay, atRisk };
+  }),
+}) {
+  static readonly layer = Layer.effect(ScheduleRepo, ScheduleRepo.make);
 }

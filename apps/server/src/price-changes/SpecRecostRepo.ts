@@ -1,6 +1,4 @@
 import {
-  type CurrentUser,
-  NotFound,
   QuoteTypeId,
   SpecRecost,
   SpecRecostBreak,
@@ -8,7 +6,6 @@ import {
   SpecRecostPreview,
   SpecRecostSummary,
   SpecStatus,
-  ValidationFailed,
 } from "@rl-one/domain";
 import { type QuotingContext, runSpecCosting, unpricedBoardMessage } from "@rl-one/domain/quoting";
 import * as Arr from "effect/Array";
@@ -21,6 +18,7 @@ import { decodeRows } from "../estimating/sqlSupport.ts";
 import { QuoteEngines } from "../quoting/QuoteEngines.ts";
 import { QuotingSetupRepo } from "../quoting/QuotingSetupRepo.ts";
 import { actorId } from "../shared/Actor.ts";
+import { invalid, notFound } from "../shared/refusals.ts";
 import { VERSION_ORDERED } from "../shared/sampleParts.ts";
 import { SpecCostingRepo } from "../specs/SpecCostingRepo.ts";
 
@@ -98,23 +96,10 @@ const skipReasonOf = (c: Candidate): string | null => {
  * costs one (rates the inputs copied from Setup at today's too), and every break's old and new
  * cost and price is recorded with the reason.
  */
-export class SpecRecostRepo extends Context.Service<
-  SpecRecostRepo,
+export class SpecRecostRepo extends Context.Service<SpecRecostRepo>()(
+  "rl-one/price-changes/SpecRecostRepo",
   {
-    readonly preview: (scope: RecostScope) => Effect.Effect<SpecRecostPreview, NotFound>;
-    readonly apply: (
-      input: RecostScope & {
-        readonly specNos: ReadonlyArray<string>;
-        readonly reason: string;
-      },
-    ) => Effect.Effect<SpecRecost, NotFound | ValidationFailed, CurrentUser>;
-    readonly list: () => Effect.Effect<ReadonlyArray<SpecRecostSummary>>;
-    readonly get: (id: number) => Effect.Effect<SpecRecost, NotFound>;
-  }
->()("rl-one/price-changes/SpecRecostRepo") {
-  static readonly layer = Layer.effect(
-    SpecRecostRepo,
-    Effect.gen(function* () {
+    make: Effect.gen(function* () {
       const sql = yield* SqlClient.SqlClient;
       const costing = yield* SpecCostingRepo;
       const setup = yield* QuotingSetupRepo;
@@ -131,7 +116,7 @@ export class SpecRecostRepo extends Context.Service<
             SELECT code || CASE WHEN description = '' THEN '' ELSE ' ' || description END AS label
             FROM machines WHERE code = ${scope.machineCode}
           `);
-          if (!m) return yield* new NotFound({ entity: "Machine", key: scope.machineCode });
+          if (!m) return yield* notFound("Machine", scope.machineCode);
           parts.push(`run on ${m.label}`);
         }
         if (scope.stockBoardPartId !== undefined) {
@@ -140,7 +125,7 @@ export class SpecRecostRepo extends Context.Service<
             WHERE id = ${scope.stockBoardPartId} AND kind = 'board'
           `);
           if (!p) {
-            return yield* new NotFound({ entity: "Board", key: String(scope.stockBoardPartId) });
+            return yield* notFound("Board", scope.stockBoardPartId);
           }
           parts.push(`are made from board ${p.label}`);
         }
@@ -148,7 +133,7 @@ export class SpecRecostRepo extends Context.Service<
           const [c] = yield* decodeLabel(sql`
             SELECT code || ' ' || name AS label FROM customers WHERE code = ${scope.customerCode}
           `);
-          if (!c) return yield* new NotFound({ entity: "Customer", key: scope.customerCode });
+          if (!c) return yield* notFound("Customer", scope.customerCode);
           parts.push(`belong to ${c.label}`);
         }
         return parts.length === 0 ? "Every costed item" : `Items that ${parts.join(" and ")}`;
@@ -297,7 +282,7 @@ export class SpecRecostRepo extends Context.Service<
           FROM spec_recosts r LEFT JOIN auth_user u ON u.id = r.created_by
           WHERE r.id = ${id}
         `);
-        if (!run) return yield* new NotFound({ entity: "SpecRecost", key: String(id) });
+        if (!run) return yield* notFound("SpecRecost", id);
         const lines = yield* linesOf(id);
         const items: Array<SpecRecostItem> = [];
         for (const line of lines) {
@@ -346,10 +331,10 @@ export class SpecRecostRepo extends Context.Service<
       ) {
         const reason = input.reason.trim();
         if (reason === "") {
-          return yield* new ValidationFailed({ message: "Give the reason for the recost" });
+          return yield* invalid("Give the reason for the recost");
         }
         if (input.specNos.length === 0) {
-          return yield* new ValidationFailed({ message: "Choose at least one item to recost" });
+          return yield* invalid("Choose at least one item to recost");
         }
         const scope: RecostScope = {
           ...(input.machineCode === undefined ? {} : { machineCode: input.machineCode }),
@@ -411,9 +396,7 @@ export class SpecRecostRepo extends Context.Service<
                 }
               }
               if (done === 0) {
-                return yield* new ValidationFailed({
-                  message: "None of the chosen items can be recosted any more",
-                });
+                return yield* invalid("None of the chosen items can be recosted any more");
               }
               return recostId;
             }),
@@ -435,7 +418,9 @@ export class SpecRecostRepo extends Context.Service<
         return runs.map((r) => new SpecRecostSummary(r));
       });
 
-      return SpecRecostRepo.of({ preview, apply, list, get });
+      return { preview, apply, list, get };
     }),
-  );
+  },
+) {
+  static readonly layer = Layer.effect(SpecRecostRepo, SpecRecostRepo.make);
 }

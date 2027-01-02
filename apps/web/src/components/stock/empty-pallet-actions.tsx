@@ -3,29 +3,17 @@ import type { EmptyPalletChange, EmptyPalletSize } from "@rl-one/domain";
 import * as Exit from "effect/Exit";
 import { useId, useState } from "react";
 import { toast } from "sonner";
+import { Choice } from "@/components/choice";
 import { type Column, DataTable } from "@/components/data-table";
+import { DialogButtons, DialogHead, submits } from "@/components/dialog-parts";
+import { Labelled } from "@/components/field-box";
 import { fillColumn, OneLine } from "@/components/one-line";
 import { QueryView } from "@/components/query-view";
 import { Refusal } from "@/components/refusal";
 import { movementLabels } from "@/components/stock/model";
 import { Button } from "@/components/ui/button";
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-} from "@/components/ui/dialog";
+import { Dialog, DialogContent } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@/components/ui/select";
 import { describeExit } from "@/lib/errors";
 import { formatDate, formatInteger } from "@/lib/format";
 import {
@@ -129,45 +117,29 @@ function PalletActionForm({
   };
 
   return (
-    <form
-      noValidate
-      className="grid gap-5"
-      onSubmit={(e) => {
-        e.preventDefault();
-        void save();
-      }}
-    >
-      <DialogHeader>
-        <DialogTitle>{titles[action]}</DialogTitle>
-        <DialogDescription>
-          {action === "reuse"
-            ? "Pallets that board or other deliveries came on, kept to use again. They are added at no cost and need no PO."
-            : "Broken pallets, or pallets used for anything but finished goods. Booking goods onto pallets takes those off by itself."}
-        </DialogDescription>
-      </DialogHeader>
+    <form noValidate className="grid gap-5" onSubmit={submits(save)}>
+      <DialogHead title={titles[action]}>
+        {action === "reuse"
+          ? "Pallets that board or other deliveries came on, kept to use again. They are added at no cost and need no PO."
+          : "Broken pallets, or pallets used for anything but finished goods. Booking goods onto pallets takes those off by itself."}
+      </DialogHead>
       <div className="grid gap-4 sm:grid-cols-2">
-        <div className="grid gap-1.5">
-          <Label htmlFor={`${id}-size`}>Size</Label>
-          <Select value={code} onValueChange={setCode}>
-            <SelectTrigger id={`${id}-size`} className="w-full">
-              <SelectValue placeholder="Choose a size" />
-            </SelectTrigger>
-            <SelectContent>
-              {sizes.map((s) => (
-                <SelectItem key={s.code} value={s.code}>
-                  {s.description}
-                </SelectItem>
-              ))}
-            </SelectContent>
-          </Select>
+        <Labelled tight id={`${id}-size`} label="Size">
+          <Choice
+            value={code}
+            onChange={setCode}
+            options={sizes.map((s) => [s.code, s.description])}
+            placeholder="Choose a size"
+            id={`${id}-size`}
+            className="w-full"
+          />
           {size && (
             <p className="text-muted-foreground text-xs">
               {formatInteger(size.onHand)} on hand now.
             </p>
           )}
-        </div>
-        <div className="grid gap-1.5">
-          <Label htmlFor={`${id}-qty`}>Pallets</Label>
+        </Labelled>
+        <Labelled tight id={`${id}-qty`} label="Pallets">
           <Input
             id={`${id}-qty`}
             value={quantity}
@@ -176,16 +148,14 @@ function PalletActionForm({
             autoFocus
             onChange={(e) => setQuantity(e.target.value)}
           />
-        </div>
+        </Labelled>
       </div>
-      <div className="grid gap-1.5">
-        <Label htmlFor={`${id}-reason`}>{action === "reuse" ? "Note" : "Reason"}</Label>
+      <Labelled tight id={`${id}-reason`} label={action === "reuse" ? "Note" : "Reason"}>
         {action === "takeOff" && (
           <div className="flex flex-wrap gap-1.5">
             {TAKE_OFF_REASONS.map((r) => (
               <Button
                 key={r}
-                type="button"
                 size="sm"
                 variant={reason === r ? "default" : "outline"}
                 className="h-7"
@@ -203,16 +173,14 @@ function PalletActionForm({
           placeholder={action === "reuse" ? "Optional, e.g. the board delivery" : "Why"}
           onChange={(e) => setReason(e.target.value)}
         />
-      </div>
+      </Labelled>
       <Refusal message={error} />
-      <DialogFooter>
-        <Button type="button" variant="ghost" onClick={onDone}>
-          Cancel
-        </Button>
-        <Button type="submit" disabled={busy || sizes.length === 0}>
-          {action === "reuse" ? "Add reused" : "Take off"}
-        </Button>
-      </DialogFooter>
+      <DialogButtons
+        quiet
+        onCancel={onDone}
+        save={action === "reuse" ? "Add reused" : "Take off"}
+        disabled={busy || sizes.length === 0}
+      />
     </form>
   );
 }
@@ -246,12 +214,9 @@ export function PalletHistoryDialog({
       <DialogContent className="sm:max-w-[720px]">
         {size && (
           <div className="grid gap-4">
-            <DialogHeader>
-              <DialogTitle>{`History of ${size.description}`}</DialogTitle>
-              <DialogDescription>
-                Every change to the count, newest first: who, when, and what it was and is.
-              </DialogDescription>
-            </DialogHeader>
+            <DialogHead title={`History of ${size.description}`}>
+              Every change to the count, newest first: who, when, and what it was and is.
+            </DialogHead>
             <QueryView atom={emptyPalletHistoryAtom(size.code)}>
               {(changes) => (
                 <DataTable

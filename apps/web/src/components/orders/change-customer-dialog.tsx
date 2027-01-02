@@ -4,6 +4,8 @@ import * as Exit from "effect/Exit";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
 import { useId, useState } from "react";
 import { toast } from "sonner";
+import { DialogButtons, DialogHead } from "@/components/dialog-parts";
+import { Labelled } from "@/components/field-box";
 import {
   DeliveryAddressSelect,
   useDeliveryAddresses,
@@ -12,15 +14,7 @@ import { DuplicatePoWarning, RequiredPoWarning } from "@/components/orders/po-wa
 import { CustomerPicker } from "@/components/quotes/quote-header";
 import { Refusal } from "@/components/refusal";
 import { Button } from "@/components/ui/button";
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-} from "@/components/ui/dialog";
-import { Label } from "@/components/ui/label";
+import { Dialog, DialogContent } from "@/components/ui/dialog";
 import { describeExit } from "@/lib/errors";
 import { endOn } from "@/lib/sentence";
 import { customerAtom } from "@/rpc/customers";
@@ -44,13 +38,10 @@ export function ChangeCustomerDialog({
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent className="sm:max-w-lg">
-        <DialogHeader>
-          <DialogTitle>Change the customer on order {order.orderNo}</DialogTitle>
-          <DialogDescription>
-            Now for {endOn(order.customerName)} Every item must be the new customer's own or a stock
-            item. Lines priced from file take the new customer's prices; typed prices stay.
-          </DialogDescription>
-        </DialogHeader>
+        <DialogHead title={<>Change the customer on order {order.orderNo}</>}>
+          Now for {endOn(order.customerName)} Every item must be the new customer's own or a stock
+          item. Lines priced from file take the new customer's prices; typed prices stay.
+        </DialogHead>
         {open && <CustomerForm order={order} onDone={() => onOpenChange(false)} />}
       </DialogContent>
     </Dialog>
@@ -97,8 +88,7 @@ function CustomerForm({
 
   return (
     <div className="grid gap-5">
-      <div className="grid gap-2">
-        <Label htmlFor={`${id}-customer`}>New customer</Label>
+      <Labelled id={`${id}-customer`} label="New customer">
         <CustomerPicker
           id={`${id}-customer`}
           value={code}
@@ -112,14 +102,11 @@ function CustomerForm({
           placeholder="Pick a customer"
           disabled={pending}
         />
-      </div>
+      </Labelled>
       {code === null ? (
-        <DialogFooter>
-          <Button variant="outline" onClick={onDone}>
-            Keep {order.customerName}
-          </Button>
+        <DialogButtons onCancel={onDone} cancel={<>Keep {order.customerName}</>}>
           <Button disabled>Change customer</Button>
-        </DialogFooter>
+        </DialogButtons>
       ) : (
         <ForCustomer
           order={order}
@@ -167,15 +154,14 @@ function ForCustomer({
   const same = code === order.customerCode;
   return (
     <>
-      <div className="grid gap-2">
-        <Label htmlFor={addressFieldId}>Deliver to</Label>
+      <Labelled id={addressFieldId} label="Deliver to">
         <DeliveryAddressSelect
           id={addressFieldId}
           customerCode={code}
           value={address}
           onChange={onPick}
         />
-      </div>
+      </Labelled>
       <RequiredPoWarning customer={customer} customerPo={order.customerPo} />
       <DuplicatePoWarning
         customerCode={code}
@@ -189,17 +175,14 @@ function ForCustomer({
       </p>
       {same && <p className="text-muted-foreground text-sm">The order is already for them.</p>}
       <Refusal message={error} />
-      <DialogFooter>
-        <Button variant="outline" onClick={onCancel} disabled={pending}>
-          Keep {order.customerName}
-        </Button>
-        <Button
-          onClick={() => onSave(address)}
-          disabled={pending || same || addresses === undefined}
-        >
-          {pending ? "Changing…" : "Change customer"}
-        </Button>
-      </DialogFooter>
+      <DialogButtons
+        onCancel={onCancel}
+        locked={pending}
+        cancel={<>Keep {order.customerName}</>}
+        save={pending ? "Changing…" : "Change customer"}
+        disabled={pending || same || addresses === undefined}
+        onSave={() => onSave(address)}
+      />
     </>
   );
 }

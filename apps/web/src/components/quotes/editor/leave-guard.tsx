@@ -1,14 +1,8 @@
 import { useBlocker } from "@tanstack/react-router";
 import { useState } from "react";
+import { DialogButtons, DialogHead } from "@/components/dialog-parts";
 import { Button } from "@/components/ui/button";
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-} from "@/components/ui/dialog";
+import { Dialog, DialogContent } from "@/components/ui/dialog";
 
 /**
  * Asks before leaving a screen with unsaved changes: in the app ("Leave without saving?") and
@@ -45,14 +39,8 @@ export function LeaveGuard({
   return (
     <Dialog open={open} onOpenChange={(o) => !o && blocker.reset?.()}>
       <DialogContent>
-        <DialogHeader>
-          <DialogTitle>{title}</DialogTitle>
-          <DialogDescription>{description}</DialogDescription>
-        </DialogHeader>
-        <DialogFooter className="gap-2">
-          <Button variant="ghost" onClick={() => blocker.reset?.()}>
-            Stay
-          </Button>
+        <DialogHead title={title}>{description}</DialogHead>
+        <DialogButtons className="gap-2" quiet onCancel={() => blocker.reset?.()} cancel="Stay">
           <Button variant="outline" onClick={() => blocker.proceed?.()}>
             {leaveLabel}
           </Button>
@@ -70,7 +58,7 @@ export function LeaveGuard({
               {saving ? "Saving…" : "Save and leave"}
             </Button>
           )}
-        </DialogFooter>
+        </DialogButtons>
       </DialogContent>
     </Dialog>
   );

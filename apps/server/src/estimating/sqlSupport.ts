@@ -1,5 +1,6 @@
 import * as Effect from "effect/Effect";
-import * as Schema from "effect/Schema";
+import type * as Schema from "effect/Schema";
+import { rowsAs } from "../shared/rows.ts";
 
 /**
  * Small helpers shared by the estimating and spec services.
@@ -7,11 +8,10 @@ import * as Schema from "effect/Schema";
 
 /** Decode query rows with `schema`; a decode failure is a bug, so it becomes a defect. */
 export const decodeRows = <A>(schema: Schema.Decoder<A>) => {
-  const decode = Schema.decodeUnknownEffect(Schema.Array(schema));
+  const read = rowsAs(schema);
   return <E, R>(
     self: Effect.Effect<ReadonlyArray<unknown>, E, R>,
-  ): Effect.Effect<ReadonlyArray<A>, never, R> =>
-    self.pipe(Effect.orDie, Effect.flatMap(decode), Effect.orDie);
+  ): Effect.Effect<ReadonlyArray<A>, never, R> => self.pipe(Effect.orDie, read);
 };
 
 /** `limit` defaults to 100 and is capped at 500. */

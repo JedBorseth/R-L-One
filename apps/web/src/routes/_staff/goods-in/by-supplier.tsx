@@ -16,6 +16,8 @@ import { customerColumn } from "@/components/account-column";
 import { SupplierFilter } from "@/components/account-filter";
 import { NeedsRole } from "@/components/app/needs-role";
 import { type Column, DataTable } from "@/components/data-table";
+import { submits } from "@/components/dialog-parts";
+import { Labelled } from "@/components/field-box";
 import { DateFilter, FilterBar } from "@/components/filters";
 import { JobLink, OrderLink, PurchaseOrderLink } from "@/components/links";
 import { fillColumn, OneLine } from "@/components/one-line";
@@ -41,7 +43,6 @@ import { SheetPartLink } from "@/components/stock/sheet-part-link";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
 import { useAccess } from "@/lib/access";
 import { describeCause } from "@/lib/errors";
 import { date, formatNumber, todayIso } from "@/lib/format";
@@ -515,27 +516,18 @@ function DeliveryForm({
   ];
 
   return (
-    <form
-      noValidate
-      className="space-y-4"
-      onSubmit={(e) => {
-        e.preventDefault();
-        void book(false);
-      }}
-    >
+    <form noValidate className="space-y-4" onSubmit={submits(() => book(false))}>
       {canReceive && (
         <div className="grid max-w-xl gap-4 sm:grid-cols-2">
-          <div className="grid gap-1.5">
-            <Label htmlFor="delivery-note">Delivery note no.</Label>
+          <Labelled tight id="delivery-note" label="Delivery note no.">
             <Input
               id="delivery-note"
               autoComplete="off"
               value={adviceNo}
               onChange={(e) => setAdviceNo(e.target.value)}
             />
-          </div>
-          <div className="grid gap-1.5">
-            <Label htmlFor="received-on">Received on</Label>
+          </Labelled>
+          <Labelled tight id="received-on" label="Received on">
             <Input
               id="received-on"
               type="date"
@@ -543,7 +535,7 @@ function DeliveryForm({
               value={receivedOn}
               onChange={(e) => setReceivedOn(e.target.value)}
             />
-          </div>
+          </Labelled>
           {rows.some((row) => takesLocation(row.poType, row)) && (
             <ReceivingLocationField
               id="delivery-put-in"
@@ -557,7 +549,6 @@ function DeliveryForm({
       {canReceive && (
         <div className="flex justify-end">
           <Button
-            type="button"
             variant="outline"
             size="sm"
             disabled={busy || fillable.length === 0}
@@ -590,7 +581,7 @@ function DeliveryForm({
             </div>
           </div>
           <div className="flex justify-end">
-            <Button type="button" size="sm" disabled={busy} onClick={() => void book(true)}>
+            <Button size="sm" disabled={busy} onClick={() => void book(true)}>
               Receive the extra
             </Button>
           </div>

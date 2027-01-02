@@ -5,28 +5,16 @@ import * as AsyncResult from "effect/reactivity/AsyncResult";
 import { Trash2Icon } from "lucide-react";
 import { useId, useState } from "react";
 import { toast } from "sonner";
+import { Choice } from "@/components/choice";
 import { ConfirmButton, useDirtyDialog } from "@/components/confirm";
+import { DialogHead, submits } from "@/components/dialog-parts";
+import { Labelled } from "@/components/field-box";
 import { CustomerPicker } from "@/components/quotes/quote-header";
 import { Refusal } from "@/components/refusal";
 import { parseSixteenths, sixteenthsText } from "@/components/specs/spec-format";
 import { Button } from "@/components/ui/button";
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-} from "@/components/ui/dialog";
+import { Dialog, DialogContent, DialogFooter } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@/components/ui/select";
 import { useAccess } from "@/lib/access";
 import { describeExit } from "@/lib/errors";
 import { queryIf } from "@/rpc/allowed";
@@ -174,69 +162,45 @@ function RuleForm({
   };
 
   return (
-    <form
-      noValidate
-      className="grid gap-4"
-      onSubmit={(e) => {
-        e.preventDefault();
-        void submit();
-      }}
-    >
-      <DialogHeader>
-        <DialogTitle>
-          {rule ? `Preferred supplier for ${rule.grade}` : "Add a preferred supplier"}
-        </DialogTitle>
-        <DialogDescription>
-          Quotes and board orders both start at this supplier. Leave the customer, sizes and MSF
-          blank for every order. A rule for a customer goes first, then one with sizes, then one
-          with MSF, then the grade's rule for every order. Width and length are the order sheet's
-          and never swap.
-        </DialogDescription>
-      </DialogHeader>
-      <div className="grid gap-2">
-        <Label htmlFor={`${ids}-grade`}>Board grade</Label>
-        <Select value={form.grade} onValueChange={(g) => set({ grade: g, supplierCode: "" })}>
-          <SelectTrigger id={`${ids}-grade`} className="w-full">
-            <SelectValue placeholder="Choose a grade" />
-          </SelectTrigger>
-          <SelectContent>
-            {rule && !gradeKnown && form.grade === initial.grade && (
-              <SelectItem value={form.grade}>{rule.grade}</SelectItem>
-            )}
-            {materials.map((m) => (
-              <SelectItem key={m.id} value={String(m.id)}>
-                {materialOptionLabel(m)}
-              </SelectItem>
-            ))}
-          </SelectContent>
-        </Select>
-      </div>
-      <div className="grid gap-2">
-        <Label htmlFor={`${ids}-supplier`}>Buy from</Label>
-        <Select
+    <form noValidate className="grid gap-4" onSubmit={submits(submit)}>
+      <DialogHead
+        title={rule ? `Preferred supplier for ${rule.grade}` : "Add a preferred supplier"}
+      >
+        Quotes and board orders both start at this supplier. Leave the customer, sizes and MSF blank
+        for every order. A rule for a customer goes first, then one with sizes, then one with MSF,
+        then the grade's rule for every order. Width and length are the order sheet's and never
+        swap.
+      </DialogHead>
+      <Labelled id={`${ids}-grade`} label="Board grade">
+        <Choice
+          value={form.grade}
+          onChange={(g) => set({ grade: g, supplierCode: "" })}
+          options={[
+            rule && !gradeKnown && form.grade === initial.grade && [form.grade, rule.grade],
+            ...materials.map((m) => [String(m.id), materialOptionLabel(m)] as const),
+          ]}
+          placeholder="Choose a grade"
+          id={`${ids}-grade`}
+          className="w-full"
+        />
+      </Labelled>
+      <Labelled id={`${ids}-supplier`} label="Buy from">
+        <Choice
           value={form.supplierCode}
-          onValueChange={(supplierCode) => set({ supplierCode })}
+          onChange={(supplierCode) => set({ supplierCode })}
+          options={sellers.map((code) => [code, nameOf(code) ? `${nameOf(code)} (${code})` : code])}
+          placeholder="Choose a supplier"
           disabled={form.grade === ""}
-        >
-          <SelectTrigger id={`${ids}-supplier`} className="w-full">
-            <SelectValue placeholder="Choose a supplier" />
-          </SelectTrigger>
-          <SelectContent>
-            {sellers.map((code) => (
-              <SelectItem key={code} value={code}>
-                {nameOf(code) ? `${nameOf(code)} (${code})` : code}
-              </SelectItem>
-            ))}
-          </SelectContent>
-        </Select>
+          id={`${ids}-supplier`}
+          className="w-full"
+        />
         <p className="text-muted-foreground text-xs">
           Suppliers with a price for the grade. Add a supplier price first for any other.
         </p>
-      </div>
+      </Labelled>
       <div className="grid grid-cols-2 gap-4">
         {SIZES.map(([key, label]) => (
-          <div key={key} className="grid gap-2">
-            <Label htmlFor={`${ids}-${key}`}>{label}</Label>
+          <Labelled key={key} id={`${ids}-${key}`} label={label}>
             <Input
               reads="size"
               id={`${ids}-${key}`}
@@ -246,7 +210,7 @@ function RuleForm({
               value={form[key]}
               onChange={(e) => set({ [key]: e.target.value })}
             />
-          </div>
+          </Labelled>
         ))}
       </div>
       <div className="grid grid-cols-2 gap-4">
@@ -256,8 +220,7 @@ function RuleForm({
             ["maxMsf", "MSF up to"],
           ] as const
         ).map(([key, label]) => (
-          <div key={key} className="grid gap-2">
-            <Label htmlFor={`${ids}-${key}`}>{label}</Label>
+          <Labelled key={key} id={`${ids}-${key}`} label={label}>
             <Input
               id={`${ids}-${key}`}
               inputMode="decimal"
@@ -266,11 +229,10 @@ function RuleForm({
               value={form[key]}
               onChange={(e) => set({ [key]: e.target.value })}
             />
-          </div>
+          </Labelled>
         ))}
       </div>
-      <div className="grid gap-2">
-        <Label htmlFor={`${ids}-customer`}>Only for customer</Label>
+      <Labelled id={`${ids}-customer`} label="Only for customer">
         <CustomerPicker
           id={`${ids}-customer`}
           value={customerCode}
@@ -279,9 +241,8 @@ function RuleForm({
           placeholder="Every customer"
           noneLabel="Every customer"
         />
-      </div>
-      <div className="grid gap-2">
-        <Label htmlFor={`${ids}-notes`}>Notes</Label>
+      </Labelled>
+      <Labelled id={`${ids}-notes`} label="Notes">
         <Input
           id={`${ids}-notes`}
           maxLength={500}
@@ -289,7 +250,7 @@ function RuleForm({
           value={form.notes}
           onChange={(e) => set({ notes: e.target.value })}
         />
-      </div>
+      </Labelled>
       <Refusal message={error} />
       <DialogFooter>
         {rule && canCall("removeBoardSupplierRule") && (

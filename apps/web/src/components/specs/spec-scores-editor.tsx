@@ -149,7 +149,6 @@ export function ScoreListEditor({
       )}
       <div className="flex items-center justify-between gap-2">
         <Button
-          type="button"
           variant="outline"
           size="sm"
           onClick={add}
@@ -379,7 +378,6 @@ function ScoreRow({
         {at > 0 ? `to ${formatSixteenths(at)}` : ""}
       </span>
       <Button
-        type="button"
         variant="ghost"
         size="icon"
         className={cn("ml-auto", dense ? "size-6" : "size-8")}
@@ -441,7 +439,6 @@ export function CalcState({
       </span>
       {manual && (
         <Button
-          type="button"
           variant="outline"
           size="sm"
           className="h-7"
@@ -483,12 +480,12 @@ export function SheetSizeLock({
           : "Unlocked: type the blank width and length. The scores are checked against them."}
       </span>
       {locked ? (
-        <Button type="button" variant="outline" size="sm" className="h-7" onClick={onUnlock}>
+        <Button variant="outline" size="sm" className="h-7" onClick={onUnlock}>
           <LockOpenIcon />
           Change sheet size
         </Button>
       ) : (
-        <Button type="button" variant="ghost" size="sm" className="h-7" onClick={onLock}>
+        <Button variant="ghost" size="sm" className="h-7" onClick={onLock}>
           <LockIcon />
           Lock sheet size
         </Button>

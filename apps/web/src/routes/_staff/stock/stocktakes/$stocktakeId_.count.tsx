@@ -8,6 +8,7 @@ import {
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { ArrowLeftIcon, CheckIcon, Loader2Icon, ScanBarcodeIcon, WifiOffIcon } from "lucide-react";
 import { type ReactNode, useEffect, useRef, useState } from "react";
+import { submits } from "@/components/dialog-parts";
 import { useCatchUp } from "@/components/floor/live";
 import { DetailPageSkeleton, QueryView } from "@/components/query-view";
 import { Refusal } from "@/components/refusal";
@@ -385,7 +386,6 @@ function CountView({ stocktake }: { readonly stocktake: StocktakeDetail }) {
             {locations.map((value) => (
               <Button
                 key={value}
-                type="button"
                 size="lg"
                 variant={value === location ? "default" : "outline"}
                 aria-pressed={value === location}
@@ -411,10 +411,7 @@ function CountView({ stocktake }: { readonly stocktake: StocktakeDetail }) {
         // The next part is scanned while this count saves.
         data-next-at-once=""
         className="bg-card space-y-4 rounded-xl border p-4"
-        onSubmit={(event) => {
-          event.preventDefault();
-          submit();
-        }}
+        onSubmit={submits(submit)}
       >
         <div className="grid gap-2">
           <Label htmlFor="count-code" className="text-base">
@@ -471,7 +468,6 @@ function CountView({ stocktake }: { readonly stocktake: StocktakeDetail }) {
           </p>
           {match && match.counts > 0 && (
             <Button
-              type="button"
               variant="outline"
               className="h-11 justify-self-start"
               onClick={() => setShowCounts(true)}
@@ -517,7 +513,6 @@ function CountView({ stocktake }: { readonly stocktake: StocktakeDetail }) {
         <Refusal message={error} />
         {sure.notice}
         <Button
-          type="button"
           variant="outline"
           size="lg"
           className="h-11 w-full text-base"
@@ -540,12 +535,7 @@ function CountView({ stocktake }: { readonly stocktake: StocktakeDetail }) {
           {alike.length === 0 && lastPicked !== null && (
             <p className="text-muted-foreground flex flex-wrap items-center gap-x-2 text-sm">
               Going on from the line you counted last.
-              <Button
-                type="button"
-                variant="link"
-                className="h-11 px-1"
-                onClick={() => setLastPicked(null)}
-              >
+              <Button variant="link" className="h-11 px-1" onClick={() => setLastPicked(null)}>
                 Start from the top
               </Button>
             </p>
@@ -630,7 +620,6 @@ function NotSaved({
           <span className="font-semibold">Not saved: {named(count)}.</span> {count.state.why}
         </p>
         <Button
-          type="button"
           variant="outline"
           size="lg"
           className="text-foreground h-11 shrink-0"
@@ -683,13 +672,7 @@ function Sending({
         counts once: don't enter it again.
         {behind.length > 0 && ` Waiting behind it: ${list(behind)}.`} You can carry on counting.
       </p>
-      <Button
-        type="button"
-        variant="outline"
-        size="lg"
-        className="text-foreground h-11"
-        onClick={onRetry}
-      >
+      <Button variant="outline" size="lg" className="text-foreground h-11" onClick={onRetry}>
         Try now
       </Button>
     </section>
@@ -959,7 +942,6 @@ function Question({
         {answers.map(({ label, pick }) => (
           <Button
             key={label}
-            type="button"
             size="lg"
             variant="outline"
             disabled={!settled}
@@ -971,7 +953,6 @@ function Question({
         ))}
       </div>
       <Button
-        type="button"
         variant="ghost"
         size="lg"
         disabled={!settled}

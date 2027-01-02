@@ -24,30 +24,18 @@ import {
 import { useState } from "react";
 import { toast } from "sonner";
 import { StatusBadge as Badge, type Tone } from "@/components/app/page";
+import { Choice } from "@/components/choice";
 import { ConfirmDialog, useDirtyDialog } from "@/components/confirm";
 import { type Column, DataTable } from "@/components/data-table";
+import { DialogButtons, DialogHead, submits } from "@/components/dialog-parts";
+import { Labelled } from "@/components/field-box";
 import { Page, Section } from "@/components/page";
 import { QueryView } from "@/components/query-view";
 import { ReasonDialog } from "@/components/reason-dialog";
 import { Refusal } from "@/components/refusal";
 import { Button } from "@/components/ui/button";
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-} from "@/components/ui/dialog";
+import { Dialog, DialogContent } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@/components/ui/select";
 import { useAccess } from "@/lib/access";
 import { describeExit } from "@/lib/errors";
 import { date, dateTime, formatInteger, todayIso } from "@/lib/format";
@@ -487,8 +475,7 @@ function FirstPeriodNote({
           </p>
         </div>
       </div>
-      <div className="grid gap-1.5">
-        <Label htmlFor="year-agree">Type CLOSE to agree</Label>
+      <Labelled tight id="year-agree" label="Type CLOSE to agree">
         <Input
           reads="text"
           id="year-agree"
@@ -497,7 +484,7 @@ function FirstPeriodNote({
           value={agreed}
           onChange={(e) => setAgreed(e.target.value)}
         />
-      </div>
+      </Labelled>
     </div>
   );
 }
@@ -514,16 +501,15 @@ function YearDialog({
   return (
     <Dialog open={editing !== null} onOpenChange={(open) => !open && onClose()}>
       <DialogContent className="sm:max-w-lg">
-        <DialogHeader>
-          <DialogTitle>
-            {editing?.mode === "edit"
+        <DialogHead
+          title={
+            editing?.mode === "edit"
               ? `Edit account year ${editing.year.yearNo}`
-              : "New account year"}
-          </DialogTitle>
-          <DialogDescription>
-            Up to 13 periods of whole weeks (4-4-5, or 13 of 4), or twelve calendar months.
-          </DialogDescription>
-        </DialogHeader>
+              : "New account year"
+          }
+        >
+          Up to 13 periods of whole weeks (4-4-5, or 13 of 4), or twelve calendar months.
+        </DialogHead>
         {editing && <YearForm editing={editing} onDone={onClose} />}
       </DialogContent>
     </Dialog>
@@ -632,17 +618,9 @@ function YearForm({ editing, onDone }: { readonly editing: Editing; readonly onD
   };
 
   return (
-    <form
-      noValidate
-      className="grid gap-4"
-      onSubmit={(e) => {
-        e.preventDefault();
-        void submit();
-      }}
-    >
+    <form noValidate className="grid gap-4" onSubmit={submits(submit)}>
       <div className="grid gap-4 sm:grid-cols-2">
-        <div className="grid gap-2">
-          <Label htmlFor="year-no">Account year number</Label>
+        <Labelled id="year-no" label="Account year number">
           <Input
             id="year-no"
             inputMode="numeric"
@@ -650,95 +628,82 @@ function YearForm({ editing, onDone }: { readonly editing: Editing; readonly onD
             disabled={editing.mode === "edit"}
             onChange={(e) => setYearNo(e.target.value)}
           />
-        </div>
-        <div className="grid gap-2">
-          <Label htmlFor="year-structure">Periods</Label>
-          <Select value={structure} onValueChange={(v) => setStructure(v as AccountYearStructure)}>
-            <SelectTrigger id="year-structure" className="w-full">
-              <SelectValue />
-            </SelectTrigger>
-            <SelectContent>
-              <SelectItem value="months">Calendar months</SelectItem>
-              <SelectItem value="weeks">Weeks</SelectItem>
-            </SelectContent>
-          </Select>
-        </div>
-        <div className="grid gap-2">
-          <Label htmlFor="year-begins">Begins</Label>
+        </Labelled>
+        <Labelled id="year-structure" label="Periods">
+          <Choice
+            value={structure}
+            onChange={setStructure}
+            options={[
+              ["months", "Calendar months"],
+              ["weeks", "Weeks"],
+            ]}
+            id="year-structure"
+            className="w-full"
+          />
+        </Labelled>
+        <Labelled id="year-begins" label="Begins">
           <Input
             id="year-begins"
             type="date"
             value={beginsOn}
             onChange={(e) => setBeginsOn(e.target.value)}
           />
-        </div>
+        </Labelled>
         {opens !== undefined && (
-          <div className="grid gap-2">
-            <Label htmlFor="year-first-open">First open period</Label>
-            <Select
+          <Labelled id="year-first-open" label="First open period">
+            <Choice
               value={String(opens.periodNo)}
-              onValueChange={(v) => {
+              onChange={(v) => {
                 setFirstOpen(v);
                 setAgreed("");
               }}
-            >
-              <SelectTrigger id="year-first-open" className="w-full">
-                <SelectValue />
-              </SelectTrigger>
-              <SelectContent>
-                {periods.map((p) => (
-                  <SelectItem key={p.periodNo} value={String(p.periodNo)}>
-                    {periodName(p)}
-                  </SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
-          </div>
+              options={periods.map((p) => [String(p.periodNo), periodName(p)])}
+              id="year-first-open"
+              className="w-full"
+            />
+          </Labelled>
         )}
       </div>
       {structure === "weeks" && (
         <div className="grid gap-4 sm:grid-cols-3">
-          <div className="grid gap-2 sm:col-span-3">
-            <Label htmlFor="year-weeks">Weeks in each period</Label>
+          <Labelled id="year-weeks" label="Weeks in each period" className="sm:col-span-3">
             <Input id="year-weeks" value={weeks} onChange={(e) => setWeeks(e.target.value)} />
             <p className="text-muted-foreground text-xs">
               {periodWeeks.length} periods, {totalWeeks} weeks in the year.
             </p>
-          </div>
-          <div className="grid gap-2">
-            <Label htmlFor="year-week1-year">Week 1: calendar year</Label>
+          </Labelled>
+          <Labelled id="year-week1-year" label="Week 1: calendar year">
             <Input
               id="year-week1-year"
               inputMode="numeric"
               value={week1Year}
               onChange={(e) => setWeek1Year(e.target.value)}
             />
-          </div>
-          <div className="grid gap-2">
-            <Label htmlFor="year-week1-no">Week 1: week number</Label>
+          </Labelled>
+          <Labelled id="year-week1-no" label="Week 1: week number">
             <Input
               id="year-week1-no"
               inputMode="numeric"
               value={week1No}
               onChange={(e) => setWeek1No(e.target.value)}
             />
-          </div>
+          </Labelled>
         </div>
       )}
       {opens !== undefined && (
         <FirstPeriodNote opens={opens} closes={closes} agreed={agreed} setAgreed={setAgreed} />
       )}
       <Refusal message={error} />
-      <DialogFooter>
-        <Button type="button" variant="outline" onClick={onDone} disabled={busy}>
-          Cancel
-        </Button>
-        <Button type="submit" disabled={busy}>
-          {closes.length > 0
+      <DialogButtons
+        onCancel={onDone}
+        locked={busy}
+        save={
+          closes.length > 0
             ? `Save and close ${closes.length} period${closes.length === 1 ? "" : "s"}`
-            : "Save year"}
-        </Button>
-      </DialogFooter>
+            : "Save year"
+        }
+        disabled={busy}
+      />
     </form>
   );
 }

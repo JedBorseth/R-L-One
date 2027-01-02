@@ -1,4 +1,4 @@
-import { CurrentUser, roundLinePrice, ValidationFailed } from "@rl-one/domain";
+import { CurrentUser, roundLinePrice } from "@rl-one/domain";
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
@@ -12,6 +12,7 @@ import {
   approversUnder,
   readApprovalRules,
 } from "../quoting/approval.ts";
+import { invalid } from "../shared/refusals.ts";
 import { isForeign, type SaleCurrency } from "./currency.ts";
 import { type LinePricing, OrderPricing } from "./OrderPricing.ts";
 
@@ -43,37 +44,10 @@ export const isCut = (price: number, onFile: number | null): onFile is number =>
  * quoted one"): they take a reason, the people who approve quotes are told, and one under the
  * minimum margin waits for one of them, as a quote at that price would.
  */
-export class OrderPriceCuts extends Context.Service<
-  OrderPriceCuts,
+export class OrderPriceCuts extends Context.Service<OrderPriceCuts>()(
+  "rl-one/sales/OrderPriceCuts",
   {
-    /** The cut a typed price makes, for the signed-in user; null when it is none. */
-    readonly judge: (typed: TypedPrice) => Effect.Effect<PriceCut | null, never, CurrentUser>;
-    /** The reason given for a cut; refused without one. */
-    readonly reasonFor: (reason: string | undefined) => Effect.Effect<string, ValidationFailed>;
-    /**
-     * Keeps a line's cut with its reason, in the caller's transaction, and tells the people who
-     * approve quotes. One that needs approval waits, in place of any other the line had waiting.
-     */
-    readonly record: (
-      lineId: number,
-      cut: PriceCut,
-      reason: string,
-    ) => Effect.Effect<void, never, CurrentUser>;
-    /** Takes back the line's cut that still waits: its price was settled another way. */
-    readonly withdraw: (lineId: number) => Effect.Effect<void, never, CurrentUser>;
-    /** Whether the signed-in user may approve a cut: whoever may approve a quote. */
-    readonly mayDecide: Effect.Effect<boolean, never, CurrentUser>;
-    /** Tells whoever asked for a cut what became of it. */
-    readonly answered: (
-      line: { readonly orderNo: number; readonly lineNo: number },
-      askedBy: string | null,
-      approved: boolean,
-    ) => Effect.Effect<void, never, CurrentUser>;
-  }
->()("rl-one/sales/OrderPriceCuts") {
-  static readonly layer = Layer.effect(
-    OrderPriceCuts,
-    Effect.gen(function* () {
+    make: Effect.gen(function* () {
       const sql = yield* SqlClient.SqlClient;
       const prices = yield* OrderPricing;
       const notifications = yield* NotificationRepo;
@@ -102,6 +76,7 @@ export class OrderPriceCuts extends Context.Service<
           : null;
       });
 
+      /** The cut a typed price makes, for the signed-in user; null when it is none. */
       const judge = Effect.fn("OrderPriceCuts.judge")(function* (typed: TypedPrice) {
         const { pricing, onFile } = typed;
         // A price on file, a lower quantity's or the customer's list, was agreed.
@@ -113,14 +88,14 @@ export class OrderPriceCuts extends Context.Service<
         } satisfies PriceCut;
       });
 
+      /** The reason given for a cut; refused without one. */
       const reasonFor = (reason: string | undefined) => {
         const given = reason?.trim() ?? "";
         return given === ""
           ? Effect.fail(
-              new ValidationFailed({
-                message:
-                  "Say why the price is below the one on file: the reason is kept on the order",
-              }),
+              invalid(
+                "Say why the price is below the one on file: the reason is kept on the order",
+              ),
             )
           : Effect.succeed(given);
       };
@@ -140,6 +115,7 @@ export class OrderPriceCuts extends Context.Service<
           Effect.orDie,
         );
 
+      /** Takes back the line's cut that still waits: its price was settled another way. */
       const withdraw = Effect.fn("OrderPriceCuts.withdraw")(function* (lineId: number) {
         yield* sql`
           UPDATE order_line_price_changes
@@ -148,6 +124,10 @@ export class OrderPriceCuts extends Context.Service<
         `.pipe(Effect.orDie);
       });
 
+      /**
+       * Keeps a line's cut with its reason, in the caller's transaction, and tells the people who
+       * approve quotes. One that needs approval waits, in place of any other the line had waiting.
+       */
       const record = Effect.fn("OrderPriceCuts.record")(function* (
         lineId: number,
         cut: PriceCut,
@@ -206,6 +186,7 @@ export class OrderPriceCuts extends Context.Service<
         );
       });
 
+      /** Tells whoever asked for a cut what became of it. */
       const answered = Effect.fn("OrderPriceCuts.answered")(function* (
         line: { readonly orderNo: number; readonly lineNo: number },
         askedBy: string | null,
@@ -232,11 +213,16 @@ export class OrderPriceCuts extends Context.Service<
         );
       });
 
+      /** Whether the signed-in user may approve a cut: whoever may approve a quote. */
       const mayDecide = Effect.gen(function* () {
         return actsAsApprover(yield* readApprovalRules(sql), yield* CurrentUser);
       });
 
       return { judge, reasonFor, record, withdraw, mayDecide, answered };
     }),
-  ).pipe(Layer.provide(NotificationRepo.layer));
+  },
+) {
+  static readonly layer = Layer.effect(OrderPriceCuts, OrderPriceCuts.make).pipe(
+    Layer.provide(NotificationRepo.layer),
+  );
 }

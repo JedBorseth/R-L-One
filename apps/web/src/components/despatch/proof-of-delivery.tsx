@@ -38,17 +38,11 @@ import {
   receiverLabel,
 } from "@/components/delivery/delivery-record-dialogs";
 import { RecordDeliveryButton } from "@/components/delivery/record-delivery-dialog";
+import { DialogHead } from "@/components/dialog-parts";
 import { Refusal } from "@/components/refusal";
 import { mutationErrorMessage } from "@/components/stock/rpc-errors";
 import { Button } from "@/components/ui/button";
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-} from "@/components/ui/dialog";
+import { Dialog, DialogContent, DialogFooter } from "@/components/ui/dialog";
 import { Skeleton } from "@/components/ui/skeleton";
 import { useAccess } from "@/lib/access";
 import { dateTime, formatDate, todayIso } from "@/lib/format";
@@ -183,14 +177,13 @@ export function ProofOfDeliveryPanel({ despatch: d }: { readonly despatch: Despa
       )}
       <div className="flex flex-wrap gap-2">
         {proof && canView && (
-          <Button type="button" variant="outline" size="sm" onClick={() => setViewing(true)}>
+          <Button variant="outline" size="sm" onClick={() => setViewing(true)}>
             <EyeIcon />
             View proof of delivery
           </Button>
         )}
         {canUpload && (
           <Button
-            type="button"
             variant={proof ? "ghost" : "default"}
             size="sm"
             disabled={busy}
@@ -202,7 +195,6 @@ export function ProofOfDeliveryPanel({ despatch: d }: { readonly despatch: Despa
         )}
         {mayMark && !proof && (d.proofOnFile !== null || d.proofStatus === "missing") && (
           <Button
-            type="button"
             variant={d.proofOnFile ? "ghost" : "outline"}
             size="sm"
             disabled={busy}
@@ -309,7 +301,7 @@ function ProofEmails({ despatch: d }: { readonly despatch: DespatchDetail }) {
         </ul>
       )}
       {canSend && (
-        <Button type="button" variant="outline" size="sm" disabled={busy} onClick={onSend}>
+        <Button variant="outline" size="sm" disabled={busy} onClick={onSend}>
           {busy ? <Loader2Icon className="animate-spin" /> : <SendIcon />}
           Email proof of delivery
         </Button>
@@ -448,7 +440,7 @@ function DeliveryRecord({
         can("despatch.edit") &&
         (back === null || d.tripNo === null) && (
           <>
-            <Button type="button" variant="outline" size="sm" onClick={() => setChanging(true)}>
+            <Button variant="outline" size="sm" onClick={() => setChanging(true)}>
               <PencilIcon />
               Correct delivery record
             </Button>
@@ -490,7 +482,7 @@ function DeliveryRecord({
                   </p>
                 )}
                 {p.hasReceipt && can("contacts.view") && (
-                  <Button type="button" variant="ghost" size="sm" onClick={() => onView(p)}>
+                  <Button variant="ghost" size="sm" onClick={() => onView(p)}>
                     <EyeIcon />
                     View its receipt
                   </Button>
@@ -607,12 +599,11 @@ function ProofViewer({
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent className="sm:max-w-3xl">
-        <DialogHeader>
-          <DialogTitle>
-            {past ? `Receipt signed ${dateTime(past.capturedAt)}` : "Proof of delivery"}
-          </DialogTitle>
-          <DialogDescription>BOL {despatchNo}</DialogDescription>
-        </DialogHeader>
+        <DialogHead
+          title={past ? `Receipt signed ${dateTime(past.capturedAt)}` : "Proof of delivery"}
+        >
+          BOL {despatchNo}
+        </DialogHead>
         {open && <ProofFile despatchNo={despatchNo} past={past} />}
       </DialogContent>
     </Dialog>

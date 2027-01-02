@@ -1,12 +1,4 @@
-import {
-  type CurrentUser,
-  type InvalidState,
-  NotFound,
-  PurchasablePart,
-  SupplierPartPrice,
-  type UnknownReference,
-  ValidationFailed,
-} from "@rl-one/domain";
+import { PurchasablePart, SupplierPartPrice } from "@rl-one/domain";
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
@@ -16,13 +8,13 @@ import { partFound } from "../customers/sqlHelpers.ts";
 import { actorId } from "../shared/Actor.ts";
 import { refuseChanged } from "../shared/openedWith.ts";
 import { References } from "../shared/References.ts";
+import { invalid, notFound } from "../shared/refusals.ts";
+import { rowsAs, rowsOf } from "../shared/rows.ts";
 
-const decodePurchasable = Schema.decodeUnknownEffect(Schema.Array(PurchasablePart));
+const readPurchasable = rowsAs(PurchasablePart);
 const decodePrices = Schema.decodeUnknownEffect(Schema.Array(SupplierPartPrice));
-const decodeIds = Schema.decodeUnknownEffect(Schema.Array(Schema.Struct({ id: Schema.Int })));
-const decodeUnits = Schema.decodeUnknownEffect(
-  Schema.Array(Schema.Struct({ unitCode: Schema.String })),
-);
+const readIds = rowsOf({ id: Schema.Int });
+const readUnits = rowsOf({ unitCode: Schema.String });
 
 type Page = { readonly limit?: number; readonly offset?: number };
 const pageOf = (input: Page, fallback = 100) => ({
@@ -45,28 +37,10 @@ export interface UpsertSupplierPartPriceInput {
  * stocked "Other" parts: tape, wrap and the like) and what each supplier charges for them. A stocked-product PO line defaults its price,
  * unit, pack size and supplier ref from here.
  */
-export class SupplierPartPrices extends Context.Service<
-  SupplierPartPrices,
+export class SupplierPartPrices extends Context.Service<SupplierPartPrices>()(
+  "rl-one/purchasing/SupplierPartPrices",
   {
-    readonly purchasable: (
-      input: { readonly supplierCode: string; readonly search?: string } & Page,
-    ) => Effect.Effect<ReadonlyArray<PurchasablePart>, NotFound>;
-    readonly list: (
-      input: { readonly supplierCode?: string; readonly partId?: number } & Page,
-    ) => Effect.Effect<ReadonlyArray<SupplierPartPrice>>;
-    readonly upsert: (
-      input: UpsertSupplierPartPriceInput,
-    ) => Effect.Effect<
-      SupplierPartPrice,
-      NotFound | UnknownReference | ValidationFailed | InvalidState,
-      CurrentUser
-    >;
-    readonly remove: (id: number) => Effect.Effect<void, NotFound>;
-  }
->()("rl-one/purchasing/SupplierPartPrices") {
-  static readonly layer = Layer.effect(
-    SupplierPartPrices,
-    Effect.gen(function* () {
+    make: Effect.gen(function* () {
       const sql = yield* SqlClient.SqlClient;
       const references = yield* References;
 
@@ -95,7 +69,7 @@ export class SupplierPartPrices extends Context.Service<
         code: string,
       ) {
         const rows = yield* sql`SELECT code FROM suppliers WHERE code = ${code}`.pipe(Effect.orDie);
-        if (rows.length === 0) return yield* new NotFound({ entity: "Supplier", key: code });
+        if (rows.length === 0) return yield* notFound("Supplier", code);
       });
 
       const purchasable = Effect.fn("SupplierPartPrices.purchasable")(function* (
@@ -119,7 +93,7 @@ export class SupplierPartPrices extends Context.Service<
             AND ${search ? partFound(sql, search, ["spp.supplier_ref"]) : sql`true`}
           ORDER BY (spp.id IS NULL), p.part_no
           LIMIT ${limit} OFFSET ${offset}
-        `.pipe(Effect.flatMap(decodePurchasable), Effect.orDie);
+        `.pipe(readPurchasable);
       });
 
       const list = Effect.fn("SupplierPartPrices.list")(function* (
@@ -150,24 +124,23 @@ export class SupplierPartPrices extends Context.Service<
         const [part] = yield* sql`
           SELECT p.unit_code AS "unitCode" ${boughtInFrom}
           WHERE ${boughtInWhere} AND p.id = ${input.partId}
-        `.pipe(Effect.flatMap(decodeUnits), Effect.orDie);
+        `.pipe(readUnits);
         if (!part) {
           const exists = yield* sql`SELECT id FROM parts WHERE id = ${input.partId}`.pipe(
             Effect.orDie,
           );
           if (exists.length === 0) {
-            return yield* new NotFound({ entity: "Part", key: String(input.partId) });
+            return yield* notFound("Part", input.partId);
           }
-          return yield* new ValidationFailed({
-            message:
-              "Only bought-in products (bought in to receive to stock) and other stocked parts take a supplier price",
-          });
+          return yield* invalid(
+            "Only bought-in products (bought in to receive to stock) and other stocked parts take a supplier price",
+          );
         }
         if (input.opened !== undefined) {
           const [held] = yield* sql`
             SELECT id FROM supplier_part_prices
             WHERE supplier_code = ${input.supplierCode} AND part_id = ${input.partId} FOR UPDATE
-          `.pipe(Effect.flatMap(decodeIds), Effect.orDie);
+          `.pipe(readIds);
           const now = held && (yield* findPrice(held.id));
           if (now) {
             yield* refuseChanged({ entity: "SupplierPartPrice", key: now.partNo }, input, now);
@@ -190,7 +163,7 @@ export class SupplierPartPrices extends Context.Service<
           ON CONFLICT (supplier_code, part_id)
           DO UPDATE SET ${sql.update(changes)}, updated_at = now()
           RETURNING id
-        `.pipe(Effect.flatMap(decodeIds), Effect.orDie);
+        `.pipe(readIds);
         return (yield* findPrice(saved!.id))!;
       });
 
@@ -200,11 +173,13 @@ export class SupplierPartPrices extends Context.Service<
             Effect.orDie,
           );
         if (rows.length === 0) {
-          return yield* new NotFound({ entity: "SupplierPartPrice", key: String(id) });
+          return yield* notFound("SupplierPartPrice", id);
         }
       });
 
-      return SupplierPartPrices.of({ purchasable, list, upsert, remove });
+      return { purchasable, list, upsert, remove };
     }),
-  );
+  },
+) {
+  static readonly layer = Layer.effect(SupplierPartPrices, SupplierPartPrices.make);
 }

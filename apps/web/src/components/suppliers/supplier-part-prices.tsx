@@ -12,7 +12,6 @@ import * as AsyncResult from "effect/reactivity/AsyncResult";
 import {
   CircleAlertIcon,
   EllipsisIcon,
-  Loader2Icon,
   PackageIcon,
   PencilIcon,
   PlusIcon,
@@ -21,8 +20,11 @@ import {
 import { useId, useState } from "react";
 import { toast } from "sonner";
 import { EmptyMessage, Panel } from "@/components/app/page";
+import { Choice } from "@/components/choice";
 import { useSavingDialog } from "@/components/confirm";
 import { type Column, DataTable } from "@/components/data-table";
+import { DialogButtons, DialogHead } from "@/components/dialog-parts";
+import { FieldBox, InputField } from "@/components/field-box";
 import { PartLink } from "@/components/links";
 import { fillColumn, OneLine } from "@/components/one-line";
 import { PriceInput } from "@/components/price-input";
@@ -30,29 +32,13 @@ import { PartPicker } from "@/components/purchasing/po-line-dialog";
 import { Refusal } from "@/components/refusal";
 import { useSharedEdit } from "@/components/shared-edit";
 import { Button } from "@/components/ui/button";
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-} from "@/components/ui/dialog";
+import { Dialog, DialogContent } from "@/components/ui/dialog";
 import {
   DropdownMenu,
   DropdownMenuContent,
   DropdownMenuItem,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
-import { Field, FieldLabel } from "@/components/ui/field";
-import { Input } from "@/components/ui/input";
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@/components/ui/select";
 import { Skeleton } from "@/components/ui/skeleton";
 import { useAccess } from "@/lib/access";
 import { describeExit } from "@/lib/errors";
@@ -188,12 +174,9 @@ export function SupplierPartPrices({
         .render()}
       <Dialog open={adding} onOpenChange={setAdding}>
         <DialogContent className="sm:max-w-lg">
-          <DialogHeader>
-            <DialogTitle>Add product price</DialogTitle>
-            <DialogDescription>
-              What this supplier charges for a bought-in product.
-            </DialogDescription>
-          </DialogHeader>
+          <DialogHead title="Add product price">
+            What this supplier charges for a bought-in product.
+          </DialogHead>
           {adding && (
             <PriceForm
               supplierCode={supplierCode}
@@ -253,10 +236,7 @@ function PriceActions({
       </DropdownMenu>
       <Dialog open={dialog === "edit"} onOpenChange={close}>
         <DialogContent className="sm:max-w-lg">
-          <DialogHeader>
-            <DialogTitle>Edit price for {price.partNo}</DialogTitle>
-            <DialogDescription>{price.description}</DialogDescription>
-          </DialogHeader>
+          <DialogHead title={<>Edit price for {price.partNo}</>}>{price.description}</DialogHead>
           {dialog === "edit" && (
             <PriceForm
               supplierCode={supplierCode}
@@ -269,21 +249,16 @@ function PriceActions({
       </Dialog>
       <Dialog open={dialog === "delete"} onOpenChange={close}>
         <DialogContent className="sm:max-w-sm">
-          <DialogHeader>
-            <DialogTitle>Delete the price for {price.partNo}?</DialogTitle>
-            <DialogDescription>
-              New PO lines will start at 0.00. Existing lines keep theirs.
-            </DialogDescription>
-          </DialogHeader>
+          <DialogHead title={<>Delete the price for {price.partNo}?</>}>
+            New PO lines will start at 0.00. Existing lines keep theirs.
+          </DialogHead>
           <Refusal message={error} plain />
-          <DialogFooter>
-            <Button type="button" variant="outline" onClick={() => setDialog(null)}>
-              Cancel
-            </Button>
-            <Button type="button" variant="destructive" onClick={confirmDelete}>
-              Delete
-            </Button>
-          </DialogFooter>
+          <DialogButtons
+            onCancel={() => setDialog(null)}
+            save="Delete"
+            destructive
+            onSave={confirmDelete}
+          />
         </DialogContent>
       </Dialog>
     </>
@@ -401,8 +376,7 @@ function PriceForm({
     <div className="grid min-w-0 gap-5">
       {!price && <PartPicker supplierCode={supplierCode} selected={part} onPick={pick} />}
       <div className="grid gap-4 sm:grid-cols-2">
-        <Field>
-          <FieldLabel htmlFor={ids.price}>Price ({currency.currencyCode})</FieldLabel>
+        <FieldBox id={ids.price} label={<>Price ({currency.currencyCode})</>}>
           <PriceInput
             twin={cadTwin(currency)}
             id={ids.price}
@@ -411,53 +385,35 @@ function PriceForm({
             value={amount}
             onChange={(e) => set({ amount: e.target.value })}
           />
-        </Field>
-        <Field>
-          <FieldLabel htmlFor={ids.unit}>Per</FieldLabel>
-          <Select value={unitCode} onValueChange={(unit) => set({ unitCode: unit })}>
-            <SelectTrigger id={ids.unit} className="w-full">
-              <SelectValue />
-            </SelectTrigger>
-            <SelectContent>
-              {unitOptions.map((u) => (
-                <SelectItem key={u.code} value={u.code}>
-                  {unitChoice(u)}
-                </SelectItem>
-              ))}
-            </SelectContent>
-          </Select>
-        </Field>
-        <Field>
-          <FieldLabel htmlFor={ids.pack}>Pack size</FieldLabel>
-          <Input
-            id={ids.pack}
-            inputMode="decimal"
-            autoComplete="off"
-            value={packSize}
-            onChange={(e) => set({ packSize: e.target.value })}
+        </FieldBox>
+        <FieldBox id={ids.unit} label="Per">
+          <Choice
+            value={unitCode}
+            onChange={(unit) => set({ unitCode: unit })}
+            options={unitOptions.map((u) => [u.code, unitChoice(u)])}
+            id={ids.unit}
+            className="w-full"
           />
-        </Field>
-        <Field>
-          <FieldLabel htmlFor={ids.ref}>Supplier ref</FieldLabel>
-          <Input
-            id={ids.ref}
-            autoComplete="off"
-            value={supplierRef}
-            onChange={(e) => set({ supplierRef: e.target.value })}
-          />
-        </Field>
+        </FieldBox>
+        <InputField
+          id={ids.pack}
+          label="Pack size"
+          inputMode="decimal"
+          autoComplete="off"
+          value={packSize}
+          onValue={(value) => set({ packSize: value })}
+        />
+        <InputField
+          id={ids.ref}
+          label="Supplier ref"
+          autoComplete="off"
+          value={supplierRef}
+          onValue={(value) => set({ supplierRef: value })}
+        />
       </div>
       {shared.notice}
       <Refusal message={error} />
-      <DialogFooter>
-        <Button type="button" variant="outline" onClick={onDone}>
-          Cancel
-        </Button>
-        <Button type="button" disabled={busy} onClick={submit}>
-          {busy && <Loader2Icon className="animate-spin" />}
-          Save price
-        </Button>
-      </DialogFooter>
+      <DialogButtons onCancel={onDone} save="Save price" busy={busy} onSave={submit} />
     </div>
   );
 }

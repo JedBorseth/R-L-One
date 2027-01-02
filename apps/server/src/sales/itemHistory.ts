@@ -4,14 +4,15 @@ import * as Schema from "effect/Schema";
 import type * as SqlClient from "effect/sql/SqlClient";
 import { redoReason } from "../production/ProductionReportRepo.ts";
 import { REDO_JOBS } from "../production/redoSql.ts";
+import { rowsAs } from "../shared/rows.ts";
 
 const ProblemRow = Schema.Struct({
   ...ItemProblem.fields,
   source: Schema.String,
   total: Schema.Int,
 });
-const decodeProblems = Schema.decodeUnknownEffect(Schema.Array(ProblemRow));
-const decodeNotes = Schema.decodeUnknownEffect(Schema.Array(LastJobNote));
+const readProblems = rowsAs(ProblemRow);
+const readNotes = rowsAs(LastJobNote);
 
 /**
  * What went wrong with an item before, for `customerCode`: complaints about an order or BOL
@@ -73,14 +74,14 @@ export const itemHistoryOf = Effect.fn("itemHistoryOf")(function* (
     )
     SELECT kind, no, day::text AS on, reason, source, (count(*) OVER ())::int AS total
     FROM problems ORDER BY day DESC, no DESC LIMIT ${ITEM_PROBLEMS_SHOWN}
-  `.pipe(Effect.flatMap(decodeProblems), Effect.orDie);
+  `.pipe(readProblems);
   const [lastJobNote] = yield* sql`
     WITH ${lines}
     SELECT w.wo_no AS "woNo", w.job_notes AS note
     FROM lines JOIN works_orders w ON w.sales_order_line_id = lines.id
     WHERE w.status <> 'cancelled' AND trim(w.job_notes) <> ''
     ORDER BY w.created_at DESC, w.wo_no DESC LIMIT 1
-  `.pipe(Effect.flatMap(decodeNotes), Effect.orDie);
+  `.pipe(readNotes);
   return {
     problemCount: rows[0]?.total ?? 0,
     problems: rows.map(({ kind, no, on, reason, source }) => ({

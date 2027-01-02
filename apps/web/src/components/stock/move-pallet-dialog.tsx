@@ -9,17 +9,13 @@ import { toast } from "sonner";
 import { useSavingDialog } from "@/components/confirm";
 import { failureOf } from "@/components/customers/customer-meta";
 import type { Column } from "@/components/data-table";
+import { DialogHead, submits } from "@/components/dialog-parts";
+import { FieldBox } from "@/components/field-box";
 import { touchDialog } from "@/components/floor/touch";
 import { Refusal } from "@/components/refusal";
 import { Button } from "@/components/ui/button";
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogHeader,
-  DialogTitle,
-} from "@/components/ui/dialog";
-import { Field, FieldDescription, FieldLabel } from "@/components/ui/field";
+import { Dialog, DialogContent } from "@/components/ui/dialog";
+import { FieldDescription } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
 import { dateTime, formatInteger, formatNumber } from "@/lib/format";
 import { useScanQueue, useTakesScans } from "@/lib/scans";
@@ -221,16 +217,13 @@ function MoveChosen({
 
   return (
     <>
-      <DialogHeader>
-        <DialogTitle>
-          {only ? `Move pallet #${only.id}` : `Move ${formatInteger(seen.length)} pallets`}
-        </DialogTitle>
-        <DialogDescription>
-          {only
-            ? `${formatNumber(only.quantity)} of ${only.partNo}, now at ${only.locationCode}. Pick where it goes.`
-            : `${palletsNamed(seen.map((p) => p.id))}, now at ${places.slice(0, 4).join(", ")}${places.length > 4 ? ` and ${places.length - 4} more` : ""}. Pick where they all go.`}
-        </DialogDescription>
-      </DialogHeader>
+      <DialogHead
+        title={only ? `Move pallet #${only.id}` : `Move ${formatInteger(seen.length)} pallets`}
+      >
+        {only
+          ? `${formatNumber(only.quantity)} of ${only.partNo}, now at ${only.locationCode}. Pick where it goes.`
+          : `${palletsNamed(seen.map((p) => p.id))}, now at ${places.slice(0, 4).join(", ")}${places.length > 4 ? ` and ${places.length - 4} more` : ""}. Pick where they all go.`}
+      </DialogHead>
       <Refusal message={error} />
       <WhereTo
         disabled={saving}
@@ -329,13 +322,10 @@ function MoveByNumber() {
   const other = open !== null && text.trim() !== "" && palletNumber(text) !== open;
   return (
     <>
-      <DialogHeader>
-        <DialogTitle>{open === null ? "Move a pallet" : `Move pallet #${open}`}</DialogTitle>
-        <DialogDescription>
-          Scan its load tag, then the location's label, one pallet after another. Or type the pallet
-          number, press Find and pick where it goes.
-        </DialogDescription>
-      </DialogHeader>
+      <DialogHead title={open === null ? "Move a pallet" : `Move pallet #${open}`}>
+        Scan its load tag, then the location's label, one pallet after another. Or type the pallet
+        number, press Find and pick where it goes.
+      </DialogHead>
       {/* Not while others save: that is said below, and the window can't be closed yet. */}
       {last !== null && open === null && runs.length === 0 && (
         <p
@@ -345,14 +335,8 @@ function MoveByNumber() {
           Pallet #{last.palletId} is at {last.to}. Enter the next pallet, or close.
         </p>
       )}
-      <form
-        onSubmit={(e) => {
-          e.preventDefault();
-          enter();
-        }}
-      >
-        <Field>
-          <FieldLabel htmlFor="move-pallet-no">Pallet number</FieldLabel>
+      <form onSubmit={submits(enter)}>
+        <FieldBox id="move-pallet-no" label="Pallet number">
           <div className="flex gap-2">
             {/* It reads "#274" itself, as the app writes a pallet. */}
             <Input
@@ -370,7 +354,7 @@ function MoveByNumber() {
               Find
             </Button>
           </div>
-        </Field>
+        </FieldBox>
       </form>
       {runs.length > 0 && (
         <p role="status" className="text-sm">
@@ -386,7 +370,7 @@ function MoveByNumber() {
         <div role="status" className="flex flex-wrap items-center gap-2 text-sm">
           Still where they were:
           {moves.left.map((id) => (
-            <Button key={id} type="button" variant="outline" size="sm" onClick={() => ask(id)}>
+            <Button key={id} variant="outline" size="sm" onClick={() => ask(id)}>
               #{id}
             </Button>
           ))}
@@ -398,7 +382,6 @@ function MoveByNumber() {
           <FormAlert message={`#${palletId} was not moved. ${why}`} />
           {palletId !== open && (
             <Button
-              type="button"
               variant="outline"
               size="sm"
               aria-label={`OK, #${palletId} was not moved`}
@@ -493,7 +476,7 @@ function FoundPallet({
         </p>
       </div>
       {last !== null && last !== pallet.locationCode && (
-        <Button type="button" size="lg" className="h-12" onClick={() => onPick(last)}>
+        <Button size="lg" className="h-12" onClick={() => onPick(last)}>
           Put at {last} again
         </Button>
       )}
@@ -534,8 +517,7 @@ function WhereTo({
     if (to !== undefined && to.code !== at) onPick(to.code);
   };
   return (
-    <Field>
-      <FieldLabel htmlFor="move-pallet-filter">Where to</FieldLabel>
+    <FieldBox id="move-pallet-filter" label="Where to">
       <Input
         id="move-pallet-filter"
         {...scanTarget}
@@ -557,7 +539,6 @@ function WhereTo({
         {shown.map((l) => (
           <li key={l.code}>
             <Button
-              type="button"
               variant="outline"
               className="h-auto min-h-11 w-full flex-col items-start gap-0 whitespace-normal py-2 text-left"
               disabled={disabled || l.code === at}
@@ -578,7 +559,7 @@ function WhereTo({
       ) : (
         shown.length === 0 && <FieldDescription>No location matches.</FieldDescription>
       )}
-    </Field>
+    </FieldBox>
   );
 }
 

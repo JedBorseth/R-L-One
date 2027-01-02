@@ -10,15 +10,10 @@ import * as Exit from "effect/Exit";
 import { ClockIcon } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
+import { DialogButtons, DialogHead } from "@/components/dialog-parts";
+import { Labelled } from "@/components/field-box";
 import { Button } from "@/components/ui/button";
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-} from "@/components/ui/dialog";
+import { Dialog, DialogContent } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group";
@@ -67,7 +62,6 @@ export function AppointmentButton({ card }: { readonly card: DeliveryCard }) {
   return (
     <>
       <Button
-        type="button"
         variant="ghost"
         size="sm"
         aria-label={`Appointment: order ${orderText(card)}`}
@@ -153,14 +147,11 @@ function AppointmentForm({
       }}
       className="flex flex-col gap-4"
     >
-      <DialogHeader>
-        <DialogTitle>Appointment for order {orderText(card)}</DialogTitle>
-        <DialogDescription>
-          {endOn(card.customerName)} A delivery time or window the customer booked.
-          {card.deliveryWindow !== "any" &&
-            ` They usually take deliveries: ${deliveryWindowLabel(card.deliveryWindow)}.`}
-        </DialogDescription>
-      </DialogHeader>
+      <DialogHead title={<>Appointment for order {orderText(card)}</>}>
+        {endOn(card.customerName)} A delivery time or window the customer booked.
+        {card.deliveryWindow !== "any" &&
+          ` They usually take deliveries: ${deliveryWindowLabel(card.deliveryWindow)}.`}
+      </DialogHead>
       <RadioGroup
         value={kind}
         onValueChange={(v) => setKind(v as Kind)}
@@ -224,8 +215,7 @@ function AppointmentForm({
         <p className="text-critical-ink text-xs">The window must end after it starts.</p>
       )}
       {kind !== "none" && (
-        <div className="grid gap-1.5">
-          <Label htmlFor="appt-note">Note</Label>
+        <Labelled tight id="appt-note" label="Note">
           <Input
             id="appt-note"
             value={note}
@@ -233,16 +223,9 @@ function AppointmentForm({
             placeholder="Dock 4, ask for Sam"
             onChange={(e) => setNote(e.target.value)}
           />
-        </div>
+        </Labelled>
       )}
-      <DialogFooter>
-        <Button type="button" variant="outline" onClick={onDone}>
-          Cancel
-        </Button>
-        <Button type="submit" disabled={!ready || saving}>
-          Save appointment
-        </Button>
-      </DialogFooter>
+      <DialogButtons onCancel={onDone} save="Save appointment" disabled={!ready || saving} />
     </form>
   );
 }

@@ -8,6 +8,7 @@ import * as Schema from "effect/Schema";
 import type * as SqlClient from "effect/sql/SqlClient";
 import type { SqlError } from "effect/sql/SqlError";
 import type { ItemNumbers } from "../shared/ItemNumbers.ts";
+import { rowsAs } from "../shared/rows.ts";
 import { ORDER_IMPORT_USER_ID } from "./importUser.ts";
 import { accountCode, int, type OldItemNumbers, oldItemNumbers, text } from "./mapping.ts";
 import type { Snapshot } from "./Snapshot.ts";
@@ -39,7 +40,7 @@ const KeyRow = Schema.Struct({
   source_key: Schema.String,
   target_id: Schema.Int,
 });
-const decodeKeys = Schema.decodeUnknownEffect(Schema.Array(KeyRow));
+const readKeys = rowsAs(KeyRow);
 
 export type AccountKind = "customer" | "supplier";
 export const decodeFormerCodes = Schema.decodeUnknownEffect(
@@ -236,7 +237,7 @@ export const loadKeys = (run: Run) =>
   Effect.gen(function* () {
     const rows = yield* run.sql`
       SELECT entity, source_key, target_id FROM orderline_import_keys
-    `.pipe(Effect.flatMap(decodeKeys), Effect.orDie);
+    `.pipe(readKeys);
     for (const r of rows) run.keys.set(`${r.entity}|${r.source_key}`, r.target_id);
     const former = yield* run.sql`
       SELECT kind, former_code, code FROM account_former_codes

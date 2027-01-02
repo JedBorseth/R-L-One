@@ -2,10 +2,9 @@ import { StaffEmail } from "@rl-one/domain";
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 import type * as SqlClient from "effect/sql/SqlClient";
+import { rowsOf } from "./rows.ts";
 
-const decodeEmails = Schema.decodeUnknownEffect(
-  Schema.Array(Schema.Struct({ email: Schema.String })),
-);
+const readEmails = rowsOf({ email: Schema.String });
 const isStaffEmail = Schema.is(StaffEmail);
 
 /**
@@ -23,7 +22,6 @@ export const accountRepEmail = (sql: SqlClient.SqlClient, code: string, prefer =
       AND NOT EXISTS (SELECT 1 FROM staff_disabled d WHERE d.user_id = u.id)
     ORDER BY lower(u.email) = ${prefer.trim().toLowerCase()} DESC, u.name, u.id
   `.pipe(
-    Effect.flatMap(decodeEmails),
-    Effect.orDie,
+    readEmails,
     Effect.map((rows) => rows.map((r) => r.email).find((e) => isStaffEmail(e)) ?? null),
   );

@@ -12,6 +12,7 @@ import {
 import { activeWith, canOpen, type StaffRow, staffWhere } from "../notifications/recipients.ts";
 import { dayName } from "../notifications/TaskNotices.ts";
 import { runAfterCommit } from "../shared/afterCommit.ts";
+import { rowsOf } from "../shared/rows.ts";
 
 /** Where a request stands, from its quotes (domain QuoteRequest.ts); `r` is `quote_requests`. */
 export const QUOTE_REQUEST_STATUS = `(CASE
@@ -31,7 +32,7 @@ const NoticeRequest = Schema.Struct({
   createdBy: Schema.NullOr(Schema.String),
 });
 const decodeRequests = Schema.decodeUnknownEffect(Schema.Array(NoticeRequest));
-const decodeDay = Schema.decodeUnknownEffect(Schema.Array(Schema.Struct({ day: Schema.String })));
+const readDay = rowsOf({ day: Schema.String });
 
 const pathOf = (requestNo: number) => `/quote-requests/${requestNo}`;
 
@@ -52,34 +53,10 @@ const wanted = (request: Pick<QuoteRequest, "title" | "dueOn">) =>
  * everyone who quotes while nobody has it, hears of it; whoever logged it hears that it was
  * quoted or closed; and each working morning, whoever is to price it hears that it is due.
  */
-export class QuoteRequestNotices extends Context.Service<
-  QuoteRequestNotices,
+export class QuoteRequestNotices extends Context.Service<QuoteRequestNotices>()(
+  "rl-one/quote-requests/QuoteRequestNotices",
   {
-    /**
-     * Tells whoever has the request now, or the Quoting staff when nobody does, unless that is
-     * the signed-in user. Takes back what others have not read yet. Joins the transaction.
-     */
-    readonly waiting: (request: QuoteRequest) => Effect.Effect<void, never, CurrentUser>;
-    /** Tells whoever logged the request that a colleague closed it. */
-    readonly closed: (request: QuoteRequest) => Effect.Effect<void, never, CurrentUser>;
-    /** A quote was started from the request: it is no longer news to the others. */
-    readonly started: (requestNo: number) => Effect.Effect<void>;
-    /** Tells whoever logged the request that a colleague sent quote `reference` for it. */
-    readonly quoted: (
-      requestNo: number,
-      reference: string,
-    ) => Effect.Effect<void, never, CurrentUser>;
-    /**
-     * Reminds whoever is to price each request due by `today` (the business day, by default)
-     * that has no reminder yet: its estimator, or the Quoting staff. Each due date is reminded
-     * once; moving a request to another day reminds again.
-     */
-    readonly remindDue: (today?: string) => Effect.Effect<{ readonly reminded: number }>;
-  }
->()("rl-one/quote-requests/QuoteRequestNotices") {
-  static readonly layer = Layer.effect(
-    QuoteRequestNotices,
-    Effect.gen(function* () {
+    make: Effect.gen(function* () {
       const sql = yield* SqlClient.SqlClient;
       const notifications = yield* NotificationRepo;
 
@@ -111,6 +88,10 @@ export class QuoteRequestNotices extends Context.Service<
             AND read_at IS NULL
         `.pipe(Effect.orDie);
 
+      /**
+       * Tells whoever has the request now, or the Quoting staff when nobody does, unless that is
+       * the signed-in user. Takes back what others have not read yet. Joins the transaction.
+       */
       const waiting = Effect.fn("QuoteRequestNotices.waiting")(function* (request: QuoteRequest) {
         const user = yield* CurrentUser;
         yield* takeBack(request.requestNo);
@@ -171,6 +152,7 @@ export class QuoteRequestNotices extends Context.Service<
         );
       });
 
+      /** Tells whoever logged the request that a colleague closed it. */
       const closed = Effect.fn("QuoteRequestNotices.closed")(function* (request: QuoteRequest) {
         const user = yield* CurrentUser;
         yield* takeBack(request.requestNo);
@@ -188,6 +170,7 @@ export class QuoteRequestNotices extends Context.Service<
             AND n.kind IN ('request', 'due') AND n.user_id IS DISTINCT FROM r.created_by
         `.pipe(Effect.asVoid, Effect.orDie);
 
+      /** Tells whoever logged the request that a colleague sent quote `reference` for it. */
       const quoted = Effect.fn("QuoteRequestNotices.quoted")(function* (
         requestNo: number,
         reference: string,
@@ -197,15 +180,20 @@ export class QuoteRequestNotices extends Context.Service<
         yield* tellAsker(requestNo, `Quoted: ${user.name || user.email} sent quote ${reference}`);
       });
 
+      /**
+       * Reminds whoever is to price each request due by `today` (the business day, by default)
+       * that has no reminder yet: its estimator, or the Quoting staff. Each due date is reminded
+       * once; moving a request to another day reminds again.
+       */
       const remindDue = Effect.fn("QuoteRequestNotices.remindDue")(
-        function* (today?: string) {
+        function* (today: string | undefined) {
           const [{ day }] = (yield* sql`
             SELECT ${
               today === undefined
                 ? sql`(now() AT TIME ZONE ${BUSINESS_TIME_ZONE})::date`
                 : sql`${today}::date`
             }::text AS day
-          `.pipe(Effect.flatMap(decodeDay), Effect.orDie)) as [{ day: string }];
+          `.pipe(readDay)) as [{ day: string }];
           // Claimed first, so a second run (or a retried one) never reminds again.
           const due = yield* sql`
             WITH claimed AS (
@@ -254,7 +242,17 @@ export class QuoteRequestNotices extends Context.Service<
         runAfterCommit,
       );
 
-      return { waiting, closed, started, quoted, remindDue };
+      return {
+        waiting,
+        closed,
+        started,
+        quoted,
+        remindDue: (today?: string) => remindDue(today),
+      };
     }),
-  ).pipe(Layer.provide(NotificationRepo.layer));
+  },
+) {
+  static readonly layer = Layer.effect(QuoteRequestNotices, QuoteRequestNotices.make).pipe(
+    Layer.provide(NotificationRepo.layer),
+  );
 }

@@ -28,6 +28,7 @@ import {
   locationText,
   movedPin,
 } from "@/components/delivery/location-field";
+import { submits } from "@/components/dialog-parts";
 import { useAppForm } from "@/components/form";
 import { Refusal } from "@/components/refusal";
 import { RegionField, regionCheck } from "@/components/region-field";
@@ -549,14 +550,7 @@ function EditCustomerFields({
   });
 
   return (
-    <form
-      noValidate
-      onSubmit={(e) => {
-        e.preventDefault();
-        form.handleSubmit();
-      }}
-      className={WIDE_FORM}
-    >
+    <form noValidate onSubmit={submits(() => form.handleSubmit())} className={WIDE_FORM}>
       <WideFormBody>
         <FormColumn>
           <FormSection title="Account and contact" help={HELP.account}>
@@ -974,7 +968,7 @@ function EditCustomerFields({
           ) : null
         }
       >
-        <Button type="button" variant="outline" onClick={onDone}>
+        <Button variant="outline" onClick={onDone}>
           Cancel
         </Button>
         <form.AppForm>

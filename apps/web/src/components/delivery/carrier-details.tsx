@@ -1,8 +1,8 @@
 import type { CarrierDetails } from "@rl-one/domain";
 import * as Schema from "effect/Schema";
+import { Labelled } from "@/components/field-box";
 import { useFieldContext } from "@/components/form";
 import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 
 /**
@@ -91,8 +91,7 @@ export function CarrierDetailsField({
         For the carrier's BOL (optional)
       </legend>
       <div className="grid gap-3 sm:grid-cols-3">
-        <div className="grid gap-2">
-          <Label htmlFor={id("pro")}>PRO number</Label>
+        <Labelled id={id("pro")} label="PRO number">
           <Input
             id={id("pro")}
             maxLength={50}
@@ -100,9 +99,8 @@ export function CarrierDetailsField({
             value={value.proNumber}
             onChange={(e) => set({ proNumber: e.target.value })}
           />
-        </div>
-        <div className="grid gap-2">
-          <Label htmlFor={id("class")}>Freight class</Label>
+        </Labelled>
+        <Labelled id={id("class")} label="Freight class">
           <Input
             id={id("class")}
             maxLength={50}
@@ -110,9 +108,8 @@ export function CarrierDetailsField({
             value={value.freightClass}
             onChange={(e) => set({ freightClass: e.target.value })}
           />
-        </div>
-        <div className="grid gap-2">
-          <Label htmlFor={id("value")}>Declared value ($)</Label>
+        </Labelled>
+        <Labelled id={id("value")} label="Declared value ($)">
           <Input
             id={id("value")}
             type="number"
@@ -125,10 +122,9 @@ export function CarrierDetailsField({
               set({ declaredValue: e.target.value === "" ? undefined : e.target.valueAsNumber })
             }
           />
-        </div>
+        </Labelled>
       </div>
-      <div className="grid gap-2">
-        <Label htmlFor={id("bill-to")}>Bill freight to</Label>
+      <Labelled id={id("bill-to")} label="Bill freight to">
         <Textarea
           id={id("bill-to")}
           rows={2}
@@ -137,7 +133,7 @@ export function CarrierDetailsField({
           value={value.freightBillTo}
           onChange={(e) => set({ freightBillTo: e.target.value })}
         />
-      </div>
+      </Labelled>
       <p className="text-muted-foreground text-xs">
         A blind BOL leaves out who is billed and the declared value.
       </p>

@@ -2,9 +2,8 @@ import { useAtomValue } from "@effect/atom-react";
 import { TrimSettings } from "@rl-one/domain";
 import { parseInches } from "@rl-one/domain/quoting";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
+import { FieldBox, InputField } from "@/components/field-box";
 import { Checkbox } from "@/components/ui/checkbox";
-import { Field, FieldLabel } from "@/components/ui/field";
-import { Input } from "@/components/ui/input";
 import { trimSettingsAtom } from "@/rpc/stock";
 import { GradePicker } from "./grade-picker";
 
@@ -41,32 +40,27 @@ export function TrimSheetFields({
 }) {
   return (
     <>
-      <Field className="sm:col-span-2">
-        <FieldLabel htmlFor="trim-grade">Grade</FieldLabel>
+      <FieldBox id="trim-grade" label="Grade" className="sm:col-span-2">
         <GradePicker id="trim-grade" value={materialId} onChange={onMaterialId} />
-      </Field>
-      <Field>
-        <FieldLabel htmlFor="trim-width">Width (in)</FieldLabel>
-        <Input
-          reads="size"
-          id="trim-width"
-          inputMode="decimal"
-          placeholder="e.g. 40.5"
-          value={width}
-          onChange={(e) => onWidth(e.target.value)}
-        />
-      </Field>
-      <Field>
-        <FieldLabel htmlFor="trim-length">Length (in)</FieldLabel>
-        <Input
-          reads="size"
-          id="trim-length"
-          inputMode="decimal"
-          placeholder="e.g. 60"
-          value={length}
-          onChange={(e) => onLength(e.target.value)}
-        />
-      </Field>
+      </FieldBox>
+      <InputField
+        id="trim-width"
+        label="Width (in)"
+        reads="size"
+        inputMode="decimal"
+        placeholder="e.g. 40.5"
+        value={width}
+        onValue={onWidth}
+      />
+      <InputField
+        id="trim-length"
+        label="Length (in)"
+        reads="size"
+        inputMode="decimal"
+        placeholder="e.g. 60"
+        value={length}
+        onValue={onLength}
+      />
     </>
   );
 }

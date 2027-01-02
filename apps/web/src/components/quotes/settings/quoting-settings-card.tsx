@@ -30,6 +30,7 @@ import {
 import { useEffect, useId, useRef, useState } from "react";
 import { toast } from "sonner";
 import { Panel } from "@/components/app/page";
+import { Choice } from "@/components/choice";
 import { useQuoteApprovers } from "@/components/quotes/approvers";
 import { LeaveGuard } from "@/components/quotes/editor/leave-guard";
 import {
@@ -48,13 +49,6 @@ import { ApplyPalletChargeButton } from "@/components/quotes/settings/apply-pall
 import { StaffInput } from "@/components/staff-input";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@/components/ui/select";
 import { Switch } from "@/components/ui/switch";
 import { Textarea } from "@/components/ui/textarea";
 import { useAccess } from "@/lib/access";
@@ -775,49 +769,29 @@ function StartingMarginsSection({
         {value.map((m, i) => (
           // A row is its place in the list.
           <li key={i} className="flex flex-wrap items-center gap-2">
-            <Select
+            <Choice
               value={m.classificationCode}
-              onValueChange={(classificationCode) =>
+              onChange={(classificationCode) =>
                 change(i, { classificationCode: classificationCode as typeof m.classificationCode })
               }
-            >
-              <SelectTrigger
-                className="h-9 min-w-40 flex-1"
-                aria-label={`Customer type of starting margin ${i + 1}`}
-              >
-                <SelectValue />
-              </SelectTrigger>
-              <SelectContent>
-                {codes
-                  .filter((c) => c.active || c.code === m.classificationCode)
-                  .map((c) => (
-                    <SelectItem key={c.code} value={c.code}>
-                      {c.description || c.code}
-                    </SelectItem>
-                  ))}
-              </SelectContent>
-            </Select>
-            <Select
+              options={codes
+                .filter((c) => c.active || c.code === m.classificationCode)
+                .map((c) => [c.code, c.description || c.code])}
+              className="h-9 min-w-40 flex-1"
+              aria-label={`Customer type of starting margin ${i + 1}`}
+            />
+            <Choice
               value={m.quoteType ?? EVERY_TYPE}
-              onValueChange={(v) =>
+              onChange={(v) =>
                 change(i, { quoteType: v === EVERY_TYPE ? null : (v as typeof m.quoteType) })
               }
-            >
-              <SelectTrigger
-                className="h-9 min-w-40 flex-1"
-                aria-label={`Quote type of starting margin ${i + 1}`}
-              >
-                <SelectValue />
-              </SelectTrigger>
-              <SelectContent>
-                <SelectItem value={EVERY_TYPE}>Every quote type</SelectItem>
-                {QuoteTypeId.literals.map((type) => (
-                  <SelectItem key={type} value={type}>
-                    {quoteEngine(type).title}
-                  </SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
+              options={[
+                [EVERY_TYPE, "Every quote type"],
+                ...QuoteTypeId.literals.map((type) => [type, quoteEngine(type).title] as const),
+              ]}
+              className="h-9 min-w-40 flex-1"
+              aria-label={`Quote type of starting margin ${i + 1}`}
+            />
             <NumberInput
               aria-label={`Starting margin ${i + 1}`}
               suffix="%"
@@ -871,20 +845,25 @@ function FollowUpTaskType({
   const known = codes.some((c) => c.code === value);
   return (
     <QField label="Task type">
-      <Select value={value} onValueChange={onChange}>
-        <SelectTrigger className="h-9 w-full" aria-label="Follow-up task type">
-          <SelectValue />
-        </SelectTrigger>
-        <SelectContent>
-          {!known && <SelectItem value={value}>{value} (not set up)</SelectItem>}
-          {codes.map((c) => (
-            <SelectItem key={c.code} value={c.code}>
-              {c.code}
-              {c.description ? ` · ${c.description}` : ""}
-            </SelectItem>
-          ))}
-        </SelectContent>
-      </Select>
+      <Choice
+        value={value}
+        onChange={onChange}
+        options={[
+          !known && [value, <>{value} (not set up)</>],
+          ...codes.map(
+            (c) =>
+              [
+                c.code,
+                <>
+                  {c.code}
+                  {c.description ? ` · ${c.description}` : ""}
+                </>,
+              ] as const,
+          ),
+        ]}
+        className="h-9 w-full"
+        aria-label="Follow-up task type"
+      />
     </QField>
   );
 }

@@ -11,26 +11,15 @@ import * as Exit from "effect/Exit";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
 import { HammerIcon } from "lucide-react";
 import { useId, useState } from "react";
+import { Choice } from "@/components/choice";
+import { DialogButtons, DialogHead, submits } from "@/components/dialog-parts";
+import { Labelled } from "@/components/field-box";
 import { Refusal } from "@/components/refusal";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-} from "@/components/ui/dialog";
+import { Dialog, DialogContent } from "@/components/ui/dialog";
 import { Label } from "@/components/ui/label";
 import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group";
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@/components/ui/select";
 import { useAccess } from "@/lib/access";
 import { describeExit } from "@/lib/errors";
 import { itemRebuildQuery, startItemRebuildAtom } from "@/rpc/item-rebuild";
@@ -77,17 +66,20 @@ function RebuildButton({ spec, version }: Props) {
       </Button>
       <Dialog open={open} onOpenChange={setOpen}>
         <DialogContent>
-          <DialogHeader>
-            <DialogTitle>
-              Rebuild item{" "}
-              {start.newer.length === 0 ? itemNumber(start.specNo, start.versionNo) : start.specNo}
-            </DialogTitle>
-            <DialogDescription>
-              Starts a quote filled in from the item. Check it there, then apply it: the item gets a
-              new version with its board, sheet, machine steps and pieces, and keeps its number,
-              orders and stock.
-            </DialogDescription>
-          </DialogHeader>
+          <DialogHead
+            title={
+              <>
+                Rebuild item{" "}
+                {start.newer.length === 0
+                  ? itemNumber(start.specNo, start.versionNo)
+                  : start.specNo}
+              </>
+            }
+          >
+            Starts a quote filled in from the item. Check it there, then apply it: the item gets a
+            new version with its board, sheet, machine steps and pieces, and keeps its number,
+            orders and stock.
+          </DialogHead>
           {open && <StartForm spec={spec} start={start} onClose={() => setOpen(false)} />}
         </DialogContent>
       </Dialog>
@@ -142,13 +134,7 @@ function StartForm({
     setError(describeExit(exit) ?? "The server did not answer. Try again.");
   };
   return (
-    <form
-      className="grid gap-4"
-      onSubmit={(e) => {
-        e.preventDefault();
-        void go();
-      }}
-    >
+    <form className="grid gap-4" onSubmit={submits(go)}>
       {start.newer.length > 0 && (
         <LaterVersions
           spec={spec}
@@ -159,30 +145,21 @@ function StartForm({
           onDiscard={setDiscard}
         />
       )}
-      <div className="grid gap-1.5">
-        <Label htmlFor={id}>Quote it as</Label>
-        <Select value={type} onValueChange={(v) => setPicked(v as QuoteTypeId)}>
-          <SelectTrigger id={id} className="w-full">
-            <SelectValue />
-          </SelectTrigger>
-          <SelectContent>
-            {quoteEngines().map((e) => (
-              <SelectItem key={e.id} value={e.id}>
-                {e.title}
-              </SelectItem>
-            ))}
-          </SelectContent>
-        </Select>
-      </div>
+      <Labelled tight id={id} label="Quote it as">
+        <Choice
+          value={type}
+          onChange={setPicked}
+          options={quoteEngines().map((e) => [e.id, e.title])}
+          id={id}
+          className="w-full"
+        />
+      </Labelled>
       <Refusal message={error} />
-      <DialogFooter>
-        <Button type="button" variant="outline" onClick={onClose}>
-          Cancel
-        </Button>
-        <Button type="submit" disabled={pending || from === null}>
-          {pending ? "Starting…" : "Start the quote"}
-        </Button>
-      </DialogFooter>
+      <DialogButtons
+        onCancel={onClose}
+        save={pending ? "Starting…" : "Start the quote"}
+        disabled={pending || from === null}
+      />
     </form>
   );
 }

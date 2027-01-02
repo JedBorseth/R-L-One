@@ -5,6 +5,9 @@ import * as AsyncResult from "effect/reactivity/AsyncResult";
 import { CheckIcon, ChevronsUpDownIcon } from "lucide-react";
 import { useEffect, useMemo, useState } from "react";
 import { toast } from "sonner";
+import { Choice } from "@/components/choice";
+import { DialogButtons, DialogHead, submits } from "@/components/dialog-parts";
+import { FieldBox } from "@/components/field-box";
 import { Refusal } from "@/components/refusal";
 import { Button } from "@/components/ui/button";
 import {
@@ -15,23 +18,9 @@ import {
   CommandItem,
   CommandList,
 } from "@/components/ui/command";
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-} from "@/components/ui/dialog";
-import { Field, FieldDescription, FieldLabel } from "@/components/ui/field";
+import { Dialog, DialogContent } from "@/components/ui/dialog";
+import { FieldDescription } from "@/components/ui/field";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@/components/ui/select";
 import { useAccess } from "@/lib/access";
 import { formatDate, formatNumber } from "@/lib/format";
 import { cn } from "@/lib/utils";
@@ -134,48 +123,35 @@ function AllocateFormBody({
   };
 
   return (
-    <form
-      onSubmit={(e) => {
-        e.preventDefault();
-        void submit();
-      }}
-    >
-      <DialogHeader className="border-b px-6 pt-6 pb-4">
-        <DialogTitle>Allocate pallet</DialogTitle>
-        <DialogDescription>
-          Reserves a pallet of <span className="font-mono">{part.partNo}</span> for a job, so it no
-          longer counts as free stock.
-        </DialogDescription>
-      </DialogHeader>
+    <form onSubmit={submits(submit)}>
+      <DialogHead framed title="Allocate pallet">
+        Reserves a pallet of <span className="font-mono">{part.partNo}</span> for a job, so it no
+        longer counts as free stock.
+      </DialogHead>
 
       <div className="grid gap-5 px-6 py-5">
-        <Field>
-          <FieldLabel htmlFor="allocate-pallet">Pallet</FieldLabel>
-          <Select
+        <FieldBox id="allocate-pallet" label="Pallet">
+          <Choice
             value={palletId}
-            onValueChange={(v) => {
+            onChange={(v) => {
               setPalletId(v);
               setError(null);
             }}
-          >
-            <SelectTrigger id="allocate-pallet" className="w-full">
-              <SelectValue
-                placeholder={pallets.length === 0 ? "No pallets on hand" : "Choose a pallet"}
-              />
-            </SelectTrigger>
-            <SelectContent>
-              {pallets.map((p) => (
-                <SelectItem key={p.id} value={String(p.id)}>
-                  #{p.id} · {formatNumber(p.quantity)} ·{" "}
-                  {p.worksOrderNo === null ? "Free" : `Job ${p.worksOrderNo}`}
-                </SelectItem>
-              ))}
-            </SelectContent>
-          </Select>
+            options={pallets.map((p) => [
+              String(p.id),
+              <>
+                #{p.id} · {formatNumber(p.quantity)} ·{" "}
+                {p.worksOrderNo === null ? "Free" : `Job ${p.worksOrderNo}`}
+              </>,
+            ])}
+            placeholder={pallets.length === 0 ? "No pallets on hand" : "Choose a pallet"}
+            id="allocate-pallet"
+            className="w-full"
+          />
           {pallets.length === 0 && (
             <FieldDescription>This part has no stock to allocate.</FieldDescription>
           )}
-        </Field>
+        </FieldBox>
 
         {freeing ? (
           <p className="bg-muted/50 rounded-lg px-3 py-2.5 text-sm">
@@ -183,8 +159,7 @@ function AllocateFormBody({
             {formatNumber(pallet?.quantity ?? 0)} to free stock, or to allocate it to another job.
           </p>
         ) : (
-          <Field>
-            <FieldLabel htmlFor="allocate-job">Job</FieldLabel>
+          <FieldBox id="allocate-job" label="Job">
             <JobPicker
               jobs={sortedJobs}
               value={woNo}
@@ -194,20 +169,18 @@ function AllocateFormBody({
               }}
             />
             {jobs.length === 0 && <FieldDescription>There are no open jobs.</FieldDescription>}
-          </Field>
+          </FieldBox>
         )}
 
         <Refusal message={error} />
       </div>
 
-      <DialogFooter className="bg-muted/30 border-t px-6 py-4">
-        <Button type="button" variant="ghost" onClick={onDone}>
-          Cancel
-        </Button>
-        <Button type="submit" disabled={saving || !pallet}>
-          {freeing ? "Free pallet" : "Allocate"}
-        </Button>
-      </DialogFooter>
+      <DialogButtons
+        framed
+        onCancel={onDone}
+        save={freeing ? "Free pallet" : "Allocate"}
+        disabled={saving || !pallet}
+      />
     </form>
   );
 }
@@ -228,7 +201,6 @@ function JobPicker({
       <PopoverTrigger asChild>
         <Button
           id="allocate-job"
-          type="button"
           variant="outline"
           role="combobox"
           aria-expanded={open}

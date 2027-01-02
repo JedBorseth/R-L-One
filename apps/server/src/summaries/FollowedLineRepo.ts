@@ -3,7 +3,6 @@ import {
   COMMENT_KIND_PERMISSIONS,
   FOLLOWED_LINE_DAYS,
   FollowedLine,
-  type FollowedLines,
   type ListFollowedLinesInput,
   MAX_FOLLOWED_LINES,
   type StaffUser,
@@ -15,11 +14,10 @@ import * as Schema from "effect/Schema";
 import * as SqlClient from "effect/sql/SqlClient";
 import { nextDueOn } from "../sales/deliveries.ts";
 import { customersOfUser } from "../shared/followFilters.ts";
+import { rowsOf } from "../shared/rows.ts";
 import { LINE_STAGE_JOINS, UNSHIPPED_LINE_STAGE } from "./lineStageSql.ts";
 
-const decodeRows = Schema.decodeUnknownEffect(
-  Schema.Array(Schema.Struct({ ...FollowedLine.fields, total: Schema.Int })),
-);
+const readRows = rowsOf({ ...FollowedLine.fields, total: Schema.Int });
 
 /**
  * How many days back a shipped line is looked for: a driver may record a delivery some days
@@ -63,15 +61,10 @@ const SHIPPED = `
   ) d`;
 
 /** The order lines someone follows, from PO to delivery (docs/sales.md, "Following orders"). */
-export class FollowedLineRepo extends Context.Service<
-  FollowedLineRepo,
+export class FollowedLineRepo extends Context.Service<FollowedLineRepo>()(
+  "rl-one/summaries/FollowedLineRepo",
   {
-    readonly list: (user: StaffUser, input: ListFollowedLinesInput) => Effect.Effect<FollowedLines>;
-  }
->()("rl-one/summaries/FollowedLineRepo") {
-  static readonly layer = Layer.effect(
-    FollowedLineRepo,
-    Effect.gen(function* () {
+    make: Effect.gen(function* () {
       const sql = yield* SqlClient.SqlClient;
 
       /** Lines whose order, job (or a job making their components) or item `user` watches. */
@@ -174,14 +167,16 @@ export class FollowedLineRepo extends Context.Service<
           JOIN parts lp ON lp.id = l.part_id
           ${sql.literal(LINE_STAGE_JOINS)}
           ORDER BY ${order}
-        `.pipe(Effect.flatMap(decodeRows), Effect.orDie);
+        `.pipe(readRows);
         return {
           lines: rows.map(({ total: _, ...line }) => line),
           total: rows[0]?.total ?? 0,
         };
       });
 
-      return FollowedLineRepo.of({ list });
+      return { list };
     }),
-  );
+  },
+) {
+  static readonly layer = Layer.effect(FollowedLineRepo, FollowedLineRepo.make);
 }

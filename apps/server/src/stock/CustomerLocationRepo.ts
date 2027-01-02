@@ -1,14 +1,10 @@
 import {
-  type CurrentUser,
   CustomerLocationStockLine,
   type CustomerLocationTransferLine,
   InsufficientStock,
   LocatedStockLine,
-  NotFound,
   type StockClass,
   StockPartKind,
-  type UnknownReference,
-  ValidationFailed,
 } from "@rl-one/domain";
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
@@ -17,6 +13,8 @@ import * as Schema from "effect/Schema";
 import * as SqlClient from "effect/sql/SqlClient";
 import { partFound } from "../customers/sqlHelpers.ts";
 import { References } from "../shared/References.ts";
+import { invalid, notFound } from "../shared/refusals.ts";
+import { rowsAs, rowsOf } from "../shared/rows.ts";
 import { StockLedger } from "../shared/StockLedger.ts";
 import { requireWhole } from "../shared/wholePieces.ts";
 
@@ -46,35 +44,25 @@ export interface TransferCustomerLocationStockInput {
   readonly lines: ReadonlyArray<CustomerLocationTransferLine>;
 }
 
-const decodeCustomerLines = Schema.decodeUnknownEffect(Schema.Array(CustomerLocationStockLine));
-const decodeLocatedLines = Schema.decodeUnknownEffect(Schema.Array(LocatedStockLine));
-const decodePart = Schema.decodeUnknownEffect(
-  Schema.Array(
-    Schema.Struct({
-      id: Schema.Int,
-      partNo: Schema.String,
-      kind: StockPartKind,
-      customerCode: Schema.NullOr(Schema.String),
-    }),
-  ),
-);
-const decodeLocations = Schema.decodeUnknownEffect(
-  Schema.Array(Schema.Struct({ code: Schema.String, customerCode: Schema.NullOr(Schema.String) })),
-);
-const decodePallets = Schema.decodeUnknownEffect(
-  Schema.Array(
-    Schema.Struct({
-      id: Schema.Int,
-      quantity: Schema.Number,
-      unitCost: Schema.Number,
-      worksOrderNo: Schema.NullOr(Schema.Int),
-      warehouseCode: Schema.NullOr(Schema.String),
-      palletTypeCode: Schema.NullOr(Schema.String),
-      reference: Schema.String,
-      firstSplit: Schema.Int,
-    }),
-  ),
-);
+const readCustomerLines = rowsAs(CustomerLocationStockLine);
+const readLocatedLines = rowsAs(LocatedStockLine);
+const readPart = rowsOf({
+  id: Schema.Int,
+  partNo: Schema.String,
+  kind: StockPartKind,
+  customerCode: Schema.NullOr(Schema.String),
+});
+const readLocations = rowsOf({ code: Schema.String, customerCode: Schema.NullOr(Schema.String) });
+const readPallets = rowsOf({
+  id: Schema.Int,
+  quantity: Schema.Number,
+  unitCost: Schema.Number,
+  worksOrderNo: Schema.NullOr(Schema.Int),
+  warehouseCode: Schema.NullOr(Schema.String),
+  palletTypeCode: Schema.NullOr(Schema.String),
+  reference: Schema.String,
+  firstSplit: Schema.Int,
+});
 
 /** List paging: `limit` defaults to 100 and is capped at 500. */
 const pageOf = (input: { readonly limit?: number; readonly offset?: number }) => ({
@@ -91,27 +79,10 @@ const cents = (n: number) => Math.round(n * 100);
  * is a `location` code whose attributes name a customer: one stock system, with some locations
  * at customers' own sites.
  */
-export class CustomerLocationRepo extends Context.Service<
-  CustomerLocationRepo,
+export class CustomerLocationRepo extends Context.Service<CustomerLocationRepo>()(
+  "rl-one/stock/CustomerLocationRepo",
   {
-    readonly customerLocationStock: (
-      input: CustomerLocationStockInput,
-    ) => Effect.Effect<ReadonlyArray<CustomerLocationStockLine>>;
-    readonly locatedStock: (
-      input: LocatedStockInput,
-    ) => Effect.Effect<ReadonlyArray<LocatedStockLine>>;
-    readonly transfer: (
-      input: TransferCustomerLocationStockInput,
-    ) => Effect.Effect<
-      ReadonlyArray<CustomerLocationStockLine>,
-      NotFound | UnknownReference | ValidationFailed | InsufficientStock,
-      CurrentUser
-    >;
-  }
->()("rl-one/stock/CustomerLocationRepo") {
-  static readonly layer = Layer.effect(
-    CustomerLocationRepo,
-    Effect.gen(function* () {
+    make: Effect.gen(function* () {
       const sql = yield* SqlClient.SqlClient;
       const references = yield* References;
       const ledger = yield* StockLedger;
@@ -166,7 +137,7 @@ export class CustomerLocationRepo extends Context.Service<
                      l.description, l.attributes
             ORDER BY c.code, p.part_no, pl.location_code
             LIMIT ${limit} OFFSET ${offset}
-          `.pipe(Effect.flatMap(decodeCustomerLines), Effect.orDie);
+          `.pipe(readCustomerLines);
         },
       );
 
@@ -214,7 +185,7 @@ export class CustomerLocationRepo extends Context.Service<
           GROUP BY 1, pl.location_code, l.description, l.attributes, p.id, v.description
           ORDER BY 1 NULLS FIRST, pl.location_code, p.part_no
           LIMIT ${limit} OFFSET ${offset}
-        `.pipe(Effect.flatMap(decodeLocatedLines), Effect.orDie);
+        `.pipe(readLocatedLines);
       });
 
       const transfer = Effect.fn("CustomerLocationRepo.transfer")(
@@ -223,7 +194,7 @@ export class CustomerLocationRepo extends Context.Service<
             SELECT code FROM customers WHERE code = ${input.customerCode}
           `.pipe(Effect.orDie);
           if (!customer) {
-            return yield* new NotFound({ entity: "Customer", key: input.customerCode });
+            return yield* notFound("Customer", input.customerCode);
           }
           const codes = [
             ...new Set(input.lines.flatMap((l) => [l.fromLocationCode, l.toLocationCode])),
@@ -232,31 +203,29 @@ export class CustomerLocationRepo extends Context.Service<
           const locations = yield* sql`
             SELECT code, attributes ->> 'customerCode' AS "customerCode" FROM reference_codes
             WHERE kind = 'location' AND code IN ${sql.in(codes)}
-          `.pipe(Effect.flatMap(decodeLocations), Effect.orDie);
+          `.pipe(readLocations);
           const ownerOf = new Map(locations.map((l) => [l.code, l.customerCode]));
 
           for (const [index, line] of input.lines.entries()) {
             const row = `Line ${index + 1}`;
             if (line.fromLocationCode === line.toLocationCode) {
-              return yield* new ValidationFailed({
-                message: `${row}: the stock is already at ${line.toLocationCode}`,
-              });
+              return yield* invalid(`${row}: the stock is already at ${line.toLocationCode}`);
             }
             const owner = ownerOf.get(line.toLocationCode) ?? null;
             if (owner !== null && owner !== input.customerCode) {
-              return yield* new ValidationFailed({
-                message: `${row}: ${line.toLocationCode} is a location of customer ${owner}, not ${input.customerCode}`,
-              });
+              return yield* invalid(
+                `${row}: ${line.toLocationCode} is a location of customer ${owner}, not ${input.customerCode}`,
+              );
             }
             const [part] = yield* sql`
               SELECT id, part_no AS "partNo", kind, customer_code AS "customerCode"
               FROM parts WHERE id = ${line.partId}
-            `.pipe(Effect.flatMap(decodePart), Effect.orDie);
-            if (!part) return yield* new NotFound({ entity: "Part", key: String(line.partId) });
+            `.pipe(readPart);
+            if (!part) return yield* notFound("Part", line.partId);
             if (part.kind !== "finished" || part.customerCode !== input.customerCode) {
-              return yield* new ValidationFailed({
-                message: `${row}: ${part.partNo} is not a finished part of customer ${input.customerCode}`,
-              });
+              return yield* invalid(
+                `${row}: ${part.partNo} is not a finished part of customer ${input.customerCode}`,
+              );
             }
 
             // Free pallets first, then pallets held for a job; oldest first, a split pallet as
@@ -271,7 +240,7 @@ export class CustomerLocationRepo extends Context.Service<
                 AND pl.quantity > 0
               ORDER BY (pl.works_order_no IS NOT NULL), src.created_at, pl.id
               FOR UPDATE OF pl
-            `.pipe(Effect.flatMap(decodePallets), Effect.orDie);
+            `.pipe(readPallets);
             const available = pallets.reduce((sum, p) => sum + cents(p.quantity), 0);
             yield* requireWhole(part, line.quantity, available / 100);
             let remaining = cents(line.quantity);
@@ -329,7 +298,9 @@ export class CustomerLocationRepo extends Context.Service<
         Effect.catchTag("SqlError", Effect.die),
       );
 
-      return CustomerLocationRepo.of({ customerLocationStock, locatedStock, transfer });
+      return { customerLocationStock, locatedStock, transfer };
     }),
-  );
+  },
+) {
+  static readonly layer = Layer.effect(CustomerLocationRepo, CustomerLocationRepo.make);
 }

@@ -1,10 +1,7 @@
 import {
   type AddSpecDocumentInput,
-  type CurrentUser,
-  NotFound,
   SpecDocument,
   type UpdateSpecDocumentInput,
-  ValidationFailed,
 } from "@rl-one/domain";
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
@@ -12,9 +9,11 @@ import * as Layer from "effect/Layer";
 import * as Schema from "effect/Schema";
 import * as SqlClient from "effect/sql/SqlClient";
 import { actorId } from "../shared/Actor.ts";
+import { invalid, notFound } from "../shared/refusals.ts";
+import { rowsAs, rowsOf } from "../shared/rows.ts";
 
-const decodeDocuments = Schema.decodeUnknownEffect(Schema.Array(SpecDocument));
-const decodeIds = Schema.decodeUnknownEffect(Schema.Array(Schema.Struct({ id: Schema.Int })));
+const readDocuments = rowsAs(SpecDocument);
+const readIds = rowsOf({ id: Schema.Int });
 
 const DOCUMENT_COLUMNS = `
   d.id, s.item_no AS "specNo", d.reference, d.url, d.notes,
@@ -26,9 +25,7 @@ const checkUrl = (url: string | undefined) =>
   url === undefined || url.trim() === "" || /^(https?:\/\/|\\\\|file:)/i.test(url.trim())
     ? Effect.void
     : Effect.fail(
-        new ValidationFailed({
-          message: "the link must start with http://, https://, file: or \\\\ (a file share)",
-        }),
+        invalid("the link must start with http://, https://, file: or \\\\ (a file share)"),
       );
 
 /**
@@ -36,30 +33,15 @@ const checkUrl = (url: string | undefined) =>
  * document is kept, notes, and whether the job sheet and acknowledgement remind staff of it.
  * They belong to the spec, not one version, as OrderlineBOX keeps them.
  */
-export class SpecDocumentRepo extends Context.Service<
-  SpecDocumentRepo,
+export class SpecDocumentRepo extends Context.Service<SpecDocumentRepo>()(
+  "rl-one/specs/SpecDocumentRepo",
   {
-    readonly list: (specNo: string) => Effect.Effect<ReadonlyArray<SpecDocument>, NotFound>;
-    readonly add: (
-      input: AddSpecDocumentInput,
-    ) => Effect.Effect<SpecDocument, NotFound | ValidationFailed, CurrentUser>;
-    readonly update: (
-      input: UpdateSpecDocumentInput,
-    ) => Effect.Effect<SpecDocument, NotFound | ValidationFailed>;
-    readonly remove: (id: number) => Effect.Effect<void, NotFound>;
-  }
->()("rl-one/specs/SpecDocumentRepo") {
-  static readonly layer = Layer.effect(
-    SpecDocumentRepo,
-    Effect.gen(function* () {
+    make: Effect.gen(function* () {
       const sql = yield* SqlClient.SqlClient;
 
       const specId = Effect.fn("SpecDocumentRepo.specId")(function* (specNo: string) {
-        const [row] = yield* sql`SELECT id FROM specs WHERE item_no = ${specNo}`.pipe(
-          Effect.flatMap(decodeIds),
-          Effect.orDie,
-        );
-        if (!row) return yield* new NotFound({ entity: "Spec", key: specNo });
+        const [row] = yield* sql`SELECT id FROM specs WHERE item_no = ${specNo}`.pipe(readIds);
+        if (!row) return yield* notFound("Spec", specNo);
         return row.id;
       });
 
@@ -67,8 +49,8 @@ export class SpecDocumentRepo extends Context.Service<
         const [row] = yield* sql`
           SELECT ${sql.literal(DOCUMENT_COLUMNS)}
           FROM spec_documents d JOIN specs s ON s.id = d.spec_id WHERE d.id = ${id}
-        `.pipe(Effect.flatMap(decodeDocuments), Effect.orDie);
-        if (!row) return yield* new NotFound({ entity: "SpecDocument", key: String(id) });
+        `.pipe(readDocuments);
+        if (!row) return yield* notFound("SpecDocument", id);
         return row;
       });
 
@@ -78,7 +60,7 @@ export class SpecDocumentRepo extends Context.Service<
           SELECT ${sql.literal(DOCUMENT_COLUMNS)}
           FROM spec_documents d JOIN specs s ON s.id = d.spec_id
           WHERE d.spec_id = ${id} ORDER BY d.id
-        `.pipe(Effect.flatMap(decodeDocuments), Effect.orDie);
+        `.pipe(readDocuments);
       });
 
       const add = Effect.fn("SpecDocumentRepo.add")(function* (input: AddSpecDocumentInput) {
@@ -95,7 +77,7 @@ export class SpecDocumentRepo extends Context.Service<
             created_by: yield* actorId,
           })}
           RETURNING id
-        `.pipe(Effect.flatMap(decodeIds), Effect.orDie);
+        `.pipe(readIds);
         return yield* read(row!.id);
       });
 
@@ -127,11 +109,13 @@ export class SpecDocumentRepo extends Context.Service<
           Effect.orDie,
         );
         if (rows.length === 0) {
-          return yield* new NotFound({ entity: "SpecDocument", key: String(id) });
+          return yield* notFound("SpecDocument", id);
         }
       });
 
-      return SpecDocumentRepo.of({ list, add, update, remove });
+      return { list, add, update, remove };
     }),
-  );
+  },
+) {
+  static readonly layer = Layer.effect(SpecDocumentRepo, SpecDocumentRepo.make);
 }

@@ -13,27 +13,15 @@ import { PackageCheckIcon } from "lucide-react";
 import { type FormEvent, useEffect, useState } from "react";
 import { toast } from "sonner";
 import { useDefaultLocation } from "@/components/app/use-my-defaults";
+import { Choice } from "@/components/choice";
+import { DialogButtons, DialogHead } from "@/components/dialog-parts";
+import { FieldBox, InputField } from "@/components/field-box";
 import { Refusal } from "@/components/refusal";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-} from "@/components/ui/dialog";
-import { Field, FieldDescription, FieldLabel } from "@/components/ui/field";
-import { Input } from "@/components/ui/input";
+import { Dialog, DialogContent } from "@/components/ui/dialog";
+import { FieldDescription } from "@/components/ui/field";
 import { Label } from "@/components/ui/label";
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@/components/ui/select";
 import { Textarea } from "@/components/ui/textarea";
 import { useAccess } from "@/lib/access";
 import { formatInteger } from "@/lib/format";
@@ -361,20 +349,18 @@ export function StockBookingFields({
   const { facts } = stock;
   return (
     <>
-      <Field>
-        <FieldLabel htmlFor="stock-quantity">{quantityLabel}</FieldLabel>
-        <Input
-          id="stock-quantity"
-          type="number"
-          inputMode="numeric"
-          min={0}
-          step="1"
-          className="w-40 tabular"
-          autoFocus={autoFocus}
-          value={stock.quantityText}
-          onChange={(e) => stock.setQuantity(e.target.value)}
-        />
-      </Field>
+      <InputField
+        id="stock-quantity"
+        label={quantityLabel}
+        type="number"
+        inputMode="numeric"
+        min={0}
+        step="1"
+        className="w-40 tabular"
+        autoFocus={autoFocus}
+        value={stock.quantityText}
+        onValue={stock.setQuantity}
+      />
 
       {stock.qty > 0 && <PalletQuantities split={stock.split} />}
 
@@ -403,38 +389,28 @@ export function StockBookingFields({
 
       <div className="flex flex-wrap items-end gap-4">
         {warehouses.length > 0 && (
-          <Field className="w-48">
-            <FieldLabel htmlFor="stock-warehouse">Warehouse</FieldLabel>
-            <Select value={stock.warehouseCode} onValueChange={stock.setWarehouseCode}>
-              <SelectTrigger id="stock-warehouse" className="w-full">
-                <SelectValue placeholder="Default warehouse" />
-              </SelectTrigger>
-              <SelectContent>
-                {warehouses.map((w) => (
-                  <SelectItem key={w.code} value={w.code}>
-                    {w.description || w.code}
-                  </SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
-          </Field>
+          <FieldBox id="stock-warehouse" label="Warehouse" className="w-48">
+            <Choice
+              value={stock.warehouseCode}
+              onChange={stock.setWarehouseCode}
+              options={warehouses.map((w) => [w.code, w.description || w.code])}
+              placeholder="Default warehouse"
+              id="stock-warehouse"
+              className="w-full"
+            />
+          </FieldBox>
         )}
         {locations.length > 0 && (
-          <Field className="w-48">
-            <FieldLabel htmlFor="stock-location">Stock location</FieldLabel>
-            <Select value={stock.locationCode} onValueChange={stock.setLocationCode}>
-              <SelectTrigger id="stock-location" className="w-full">
-                <SelectValue placeholder="Main warehouse" />
-              </SelectTrigger>
-              <SelectContent>
-                {locations.map((l) => (
-                  <SelectItem key={l.code} value={l.code}>
-                    {l.description || l.code}
-                  </SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
-          </Field>
+          <FieldBox id="stock-location" label="Stock location" className="w-48">
+            <Choice
+              value={stock.locationCode}
+              onChange={stock.setLocationCode}
+              options={locations.map((l) => [l.code, l.description || l.code])}
+              placeholder="Main warehouse"
+              id="stock-location"
+              className="w-full"
+            />
+          </FieldBox>
         )}
         <Label className="pb-2 text-sm font-normal">
           <Checkbox
@@ -506,12 +482,9 @@ function BookToStockFields({
 
   return (
     <form onSubmit={submit} className="grid gap-5">
-      <DialogHeader>
-        <DialogTitle>Book to stock</DialogTitle>
-        <DialogDescription>
-          Job {job.woNo} · {job.customerName ?? "Stock job"} · {job.partNo}
-        </DialogDescription>
-      </DialogHeader>
+      <DialogHead title="Book to stock">
+        Job {job.woNo} · {job.customerName ?? "Stock job"} · {job.partNo}
+      </DialogHead>
 
       <div className="bg-muted/60 text-muted-foreground flex flex-wrap gap-x-4 gap-y-1 rounded-lg px-3 py-2 text-xs">
         <span>
@@ -540,8 +513,7 @@ function BookToStockFields({
 
       <StockBookingFields stock={stock} autoFocus={!floor} />
 
-      <Field>
-        <FieldLabel htmlFor="stock-notes">Notes</FieldLabel>
+      <FieldBox id="stock-notes" label="Notes">
         <Textarea
           id="stock-notes"
           rows={2}
@@ -549,18 +521,11 @@ function BookToStockFields({
           value={notes}
           onChange={(e) => setNotes(e.target.value)}
         />
-      </Field>
+      </FieldBox>
 
       <Refusal message={error} />
 
-      <DialogFooter>
-        <Button type="button" variant="outline" onClick={onDone}>
-          Cancel
-        </Button>
-        <Button type="submit" disabled={busy}>
-          Book to stock
-        </Button>
-      </DialogFooter>
+      <DialogButtons onCancel={onDone} save="Book to stock" disabled={busy} />
     </form>
   );
 }

@@ -263,7 +263,6 @@ export function CustomLaminationForm({ inputs, onChange, result, readOnly, ctx }
             />
           ))}
           <Button
-            type="button"
             size="sm"
             variant="outline"
             disabled={readOnly || layers.length >= CUSTOM_LAMINATION_MAX_LAYERS}

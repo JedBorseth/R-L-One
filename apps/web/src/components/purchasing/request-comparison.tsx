@@ -77,7 +77,6 @@ export function RequestComparison({
               <OrdersRaised orders={r.orders} />
             ) : (
               <Button
-                type="button"
                 size="sm"
                 variant="outline"
                 aria-label={`Raise PO to ${r.supplierName}`}

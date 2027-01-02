@@ -15,9 +15,12 @@ import * as AsyncResult from "effect/reactivity/AsyncResult";
 import { PlusIcon, Trash2Icon, TriangleAlertIcon } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
+import { Choice } from "@/components/choice";
 import { useDirtyDialog } from "@/components/confirm";
 import { CountedInput } from "@/components/counted-input";
 import { condensedTable } from "@/components/data-table/condensed";
+import { DialogButtons, DialogHead, submits } from "@/components/dialog-parts";
+import { FieldBox } from "@/components/field-box";
 import { ClosedDateNote, NoPeriodNote } from "@/components/finance/closed-date";
 import { useAppForm, useFormDirty } from "@/components/form";
 import { documentTotals } from "@/components/invoices/document-totals";
@@ -33,22 +36,7 @@ import { CustomerPicker } from "@/components/quotes/quote-header";
 import { Refusal } from "@/components/refusal";
 import { mutationErrorMessage } from "@/components/stock/rpc-errors";
 import { Button } from "@/components/ui/button";
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-} from "@/components/ui/dialog";
-import { Field, FieldLabel } from "@/components/ui/field";
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@/components/ui/select";
+import { Dialog, DialogContent } from "@/components/ui/dialog";
 import { afterPress } from "@/lib/after-press";
 import { useCadRates } from "@/lib/cad-rates";
 import { formatMoneyIn, todayIso } from "@/lib/format";
@@ -208,20 +196,11 @@ function CreditBody({
 
   useDirtyDialog(useFormDirty(form));
   return (
-    <form
-      onChange={() => setError(null)}
-      onSubmit={(e) => {
-        e.preventDefault();
-        void form.handleSubmit();
-      }}
-    >
-      <DialogHeader className="border-b px-6 pt-6 pb-4">
-        <DialogTitle>New credit on account</DialogTitle>
-        <DialogDescription>
-          Credits a customer without an invoice in RL One, such as for an invoice from the old
-          system or a goodwill credit. It waits for accounting to issue, like any credit note.
-        </DialogDescription>
-      </DialogHeader>
+    <form onChange={() => setError(null)} onSubmit={submits(() => form.handleSubmit())}>
+      <DialogHead framed title="New credit on account">
+        Credits a customer without an invoice in RL One, such as for an invoice from the old system
+        or a goodwill credit. It waits for accounting to issue, like any credit note.
+      </DialogHead>
 
       <div className="relative grid max-h-[70vh] gap-5 overflow-y-auto px-6 py-5">
         <div className="bg-warning-soft text-warning-ink flex items-start gap-2 rounded-lg px-3 py-2.5 text-sm">
@@ -232,8 +211,7 @@ function CreditBody({
         <div className="grid gap-5 sm:grid-cols-[2fr_1fr_1fr]">
           <form.Field name="customerCode">
             {(field) => (
-              <Field>
-                <FieldLabel htmlFor="credit-account-customer">Customer</FieldLabel>
+              <FieldBox id="credit-account-customer" label="Customer">
                 <CustomerPicker
                   id="credit-account-customer"
                   value={field.state.value || null}
@@ -246,7 +224,7 @@ function CreditBody({
                     setError(null);
                   }}
                 />
-              </Field>
+              </FieldBox>
             )}
           </form.Field>
           <form.AppField name="creditDate">
@@ -324,14 +302,11 @@ function CreditBody({
         <Refusal message={error} />
       </div>
 
-      <DialogFooter className="bg-muted/30 border-t px-6 py-4">
-        <Button type="button" variant="ghost" onClick={onCancel}>
-          Cancel
-        </Button>
+      <DialogButtons framed onCancel={onCancel}>
         <form.AppForm>
           <form.SubmitButton>Raise credit note</form.SubmitButton>
         </form.AppForm>
-      </DialogFooter>
+      </DialogButtons>
     </form>
   );
 }
@@ -440,44 +415,28 @@ function Lines({ code, form }: { readonly code: string; readonly form: CreditFor
                         <td>
                           <form.Field name={`lines[${i}].priceUnitCode`}>
                             {(field) => (
-                              <Select value={field.state.value} onValueChange={field.handleChange}>
-                                <SelectTrigger
-                                  size="sm"
-                                  className="w-full"
-                                  aria-label={`Price per, line ${n}`}
-                                >
-                                  <SelectValue />
-                                </SelectTrigger>
-                                <SelectContent>
-                                  {unitOptions.map((u) => (
-                                    <SelectItem key={u.code} value={u.code}>
-                                      {unitChoice(u)}
-                                    </SelectItem>
-                                  ))}
-                                </SelectContent>
-                              </Select>
+                              <Choice
+                                value={field.state.value}
+                                onChange={field.handleChange}
+                                options={unitOptions.map((u) => [u.code, unitChoice(u)])}
+                                size="sm"
+                                className="w-full"
+                                aria-label={`Price per, line ${n}`}
+                              />
                             )}
                           </form.Field>
                         </td>
                         <td>
                           <form.Field name={`lines[${i}].taxCode`}>
                             {(field) => (
-                              <Select value={field.state.value} onValueChange={field.handleChange}>
-                                <SelectTrigger
-                                  size="sm"
-                                  className="w-full"
-                                  aria-label={`Tax code, line ${n}`}
-                                >
-                                  <SelectValue />
-                                </SelectTrigger>
-                                <SelectContent>
-                                  {taxOptions.map((t) => (
-                                    <SelectItem key={t.value} value={t.value}>
-                                      {t.label}
-                                    </SelectItem>
-                                  ))}
-                                </SelectContent>
-                              </Select>
+                              <Choice
+                                value={field.state.value}
+                                onChange={field.handleChange}
+                                options={taxOptions.map((t) => [t.value, t.label])}
+                                size="sm"
+                                className="w-full"
+                                aria-label={`Tax code, line ${n}`}
+                              />
                             )}
                           </form.Field>
                         </td>
@@ -502,7 +461,6 @@ function Lines({ code, form }: { readonly code: string; readonly form: CreditFor
                         </td>
                         <td>
                           <Button
-                            type="button"
                             size="icon-sm"
                             variant="ghost"
                             aria-label={`Remove line ${n}`}
@@ -519,7 +477,6 @@ function Lines({ code, form }: { readonly code: string; readonly form: CreditFor
               </table>
             </div>
             <Button
-              type="button"
               size="sm"
               variant="ghost"
               className="mt-2"

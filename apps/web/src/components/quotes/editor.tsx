@@ -69,19 +69,13 @@ import { Code, Panel } from "@/components/app/page";
 import { PriceHistoryPanel } from "@/components/app/price-history";
 import { RecordNav } from "@/components/app/record-nav";
 import { RecordTabs, useOpenRecordTab } from "@/components/app/record-tabs";
+import { DialogButtons, DialogHead } from "@/components/dialog-parts";
 import { OrderLink, SpecLink } from "@/components/links";
 import { RollNeedsPanel } from "@/components/purchasing/roll-needs-panel";
 import { ConvertedSpecWaiting } from "@/components/quotes/converted-spec";
 import { QuoteCustomer } from "@/components/quotes/quote-customer";
 import { Button } from "@/components/ui/button";
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-} from "@/components/ui/dialog";
+import { Dialog, DialogContent } from "@/components/ui/dialog";
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -1608,20 +1602,19 @@ export function QuoteEditor({
       />
       <Dialog open={dialog === "delete"} onOpenChange={(o) => setDialog(o ? "delete" : null)}>
         <DialogContent>
-          <DialogHeader>
-            <DialogTitle>Delete quote {saved.reference}?</DialogTitle>
-            <DialogDescription>
-              The draft and its notes are removed for good. This cannot be undone.
-            </DialogDescription>
-          </DialogHeader>
-          <DialogFooter className="gap-2">
-            <Button variant="ghost" onClick={() => setDialog(null)}>
-              Keep it
-            </Button>
-            <Button variant="destructive" disabled={busy === "delete"} onClick={remove}>
-              {busy === "delete" ? "Deleting…" : "Delete quote"}
-            </Button>
-          </DialogFooter>
+          <DialogHead title={<>Delete quote {saved.reference}?</>}>
+            The draft and its notes are removed for good. This cannot be undone.
+          </DialogHead>
+          <DialogButtons
+            className="gap-2"
+            quiet
+            onCancel={() => setDialog(null)}
+            cancel="Keep it"
+            save={busy === "delete" ? "Deleting…" : "Delete quote"}
+            destructive
+            disabled={busy === "delete"}
+            onSave={remove}
+          />
         </DialogContent>
       </Dialog>
     </div>

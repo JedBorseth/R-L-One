@@ -208,7 +208,6 @@ function SampleActions({
       )}
       {maySend && !mayMake && (
         <Button
-          type="button"
           variant="outline"
           size="sm"
           className={smallButton}

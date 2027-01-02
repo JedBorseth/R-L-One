@@ -7,19 +7,14 @@ import { type FormEvent, useState } from "react";
 import { toast } from "sonner";
 import { RecordFiles } from "@/components/app/record-files";
 import { condensedTable } from "@/components/data-table/condensed";
+import { DialogHead } from "@/components/dialog-parts";
+import { InputField } from "@/components/field-box";
 import { HistoryButton } from "@/components/history/history-sheet";
 import { SpecLink } from "@/components/links";
 import { Refusal } from "@/components/refusal";
 import { Button } from "@/components/ui/button";
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogHeader,
-  DialogTitle,
-} from "@/components/ui/dialog";
-import { Field, FieldDescription, FieldLabel } from "@/components/ui/field";
-import { Input } from "@/components/ui/input";
+import { Dialog, DialogContent } from "@/components/ui/dialog";
+import { FieldDescription } from "@/components/ui/field";
 import { useAccess } from "@/lib/access";
 import { describeExit } from "@/lib/errors";
 import { cn } from "@/lib/utils";
@@ -83,14 +78,15 @@ function FilesBody({ tool }: { readonly tool: Tooling }) {
   const name = kindName(tool.kind);
   return (
     <div className="grid gap-5">
-      <DialogHeader>
-        <DialogTitle>
-          {tool.kind === "die" ? "Die" : "Plate"} {tool.number}
-        </DialogTitle>
-        <DialogDescription>
-          {tool.description || `The files kept with this ${name} and the items that use it.`}
-        </DialogDescription>
-      </DialogHeader>
+      <DialogHead
+        title={
+          <>
+            {tool.kind === "die" ? "Die" : "Plate"} {tool.number}
+          </>
+        }
+      >
+        {tool.description || `The files kept with this ${name} and the items that use it.`}
+      </DialogHead>
       <RecordFiles
         kind="tooling"
         recordKey={String(tool.id)}
@@ -198,16 +194,15 @@ function ToolingItems({ tool }: { readonly tool: Tooling }) {
       )}
       {canLink && tool.condition !== "retired" && (
         <form onSubmit={submit} className="flex flex-wrap items-end gap-2">
-          <Field className="w-48">
-            <FieldLabel htmlFor={`link-item-${tool.id}`}>Link an item</FieldLabel>
-            <Input
-              id={`link-item-${tool.id}`}
-              placeholder="Item number"
-              autoComplete="off"
-              value={specNo}
-              onChange={(e) => setSpecNo(e.target.value)}
-            />
-          </Field>
+          <InputField
+            id={`link-item-${tool.id}`}
+            label="Link an item"
+            fieldClass="w-48"
+            placeholder="Item number"
+            autoComplete="off"
+            value={specNo}
+            onValue={setSpecNo}
+          />
           <Button type="submit" variant="outline" disabled={busy !== null}>
             {busy !== null && busy === specNo.trim().toUpperCase() ? (
               <Loader2Icon className="animate-spin" />

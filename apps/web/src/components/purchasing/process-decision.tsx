@@ -11,6 +11,8 @@ import * as AsyncResult from "effect/reactivity/AsyncResult";
 import { Loader2Icon, PrinterIcon } from "lucide-react";
 import { useId, useState } from "react";
 import { toast } from "sonner";
+import { DialogButtons, DialogHead } from "@/components/dialog-parts";
+import { InputField } from "@/components/field-box";
 import { PurchaseOrderLink } from "@/components/links";
 import {
   OverageField,
@@ -22,16 +24,7 @@ import {
 import { describeFailure } from "@/components/production/status";
 import { Refusal } from "@/components/refusal";
 import { Button } from "@/components/ui/button";
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-} from "@/components/ui/dialog";
-import { Field, FieldLabel } from "@/components/ui/field";
-import { Input } from "@/components/ui/input";
+import { Dialog, DialogContent } from "@/components/ui/dialog";
 import { Skeleton } from "@/components/ui/skeleton";
 import { useAccess } from "@/lib/access";
 import { formatNumber, qty } from "@/lib/format";
@@ -136,24 +129,26 @@ function AddToOpenOrderDialog({
   return (
     <Dialog open onOpenChange={(next) => !next && onClose()}>
       <DialogContent className="sm:max-w-[520px]">
-        <DialogHeader>
-          <DialogTitle>Order board for job {d.woNo}</DialogTitle>
-          <DialogDescription>
-            PO <PurchaseOrderLink poNo={openPoNo} /> to {d.supplierName} has not been printed or
-            sent. Add the {qty(d.sheets)} sheets to it, so the supplier gets one order for both.
-          </DialogDescription>
-        </DialogHeader>
+        <DialogHead title={<>Order board for job {d.woNo}</>}>
+          PO <PurchaseOrderLink poNo={openPoNo} /> to {d.supplierName} has not been printed or sent.
+          Add the {qty(d.sheets)} sheets to it, so the supplier gets one order for both.
+        </DialogHead>
         <Refusal message={error} />
-        <DialogFooter>
-          <Button variant="outline" onClick={() => run("new")} disabled={busy !== null}>
-            {busy === "new" && <Loader2Icon className="animate-spin" />}
-            Raise a new PO
-          </Button>
+        <DialogButtons
+          onCancel={() => run("new")}
+          locked={busy !== null}
+          cancel={
+            <>
+              {busy === "new" && <Loader2Icon className="animate-spin" />}
+              Raise a new PO
+            </>
+          }
+        >
           <Button onClick={() => run("add")} disabled={busy !== null}>
             {busy === "add" && <Loader2Icon className="animate-spin" />}
             Add to PO {openPoNo}
           </Button>
-        </DialogFooter>
+        </DialogButtons>
       </DialogContent>
     </Dialog>
   );
@@ -185,16 +180,13 @@ export function ProcessDecisionDialog({
   return (
     <Dialog open onOpenChange={(next) => !next && onClose()}>
       <DialogContent className="max-h-[90vh] overflow-y-auto sm:max-w-[560px]">
-        <DialogHeader>
-          <DialogTitle>Process job {d.woNo}</DialogTitle>
-          <DialogDescription>
-            {qty(d.sheets)} stock sheets
-            {boardSizeOf(d.stockPartNo) !== null && d.stockPartNo !== null
-              ? `: ${describePartNo(d.stockPartNo)}`
-              : `${size ? ` of ${size}` : ""} (${d.stockPartNo})`}
-            {d.withOtherComponents ? ". The job's other components' board is ordered too." : ""}
-          </DialogDescription>
-        </DialogHeader>
+        <DialogHead title={<>Process job {d.woNo}</>}>
+          {qty(d.sheets)} stock sheets
+          {boardSizeOf(d.stockPartNo) !== null && d.stockPartNo !== null
+            ? `: ${describePartNo(d.stockPartNo)}`
+            : `${size ? ` of ${size}` : ""} (${d.stockPartNo})`}
+          {d.withOtherComponents ? ". The job's other components' board is ordered too." : ""}
+        </DialogHead>
         {changed && (
           <p
             role="status"
@@ -237,15 +229,19 @@ function AlreadyIssued({
         to this job, and print on its docket. To issue more, use Issue material on the job's page.
       </p>
       <Refusal message={error} />
-      <DialogFooter>
-        <Button variant="outline" onClick={onClose} disabled={busy}>
-          Back
-        </Button>
-        <Button onClick={print} disabled={busy}>
-          {busy ? <Loader2Icon className="animate-spin" /> : <PrinterIcon />}
-          Print docket
-        </Button>
-      </DialogFooter>
+      <DialogButtons
+        onCancel={onClose}
+        locked={busy}
+        cancel="Back"
+        save={
+          <>
+            {busy ? <Loader2Icon className="animate-spin" /> : <PrinterIcon />}
+            Print docket
+          </>
+        }
+        disabled={busy}
+        onSave={print}
+      />
     </div>
   );
 }
@@ -368,19 +364,18 @@ function IssueThenPrint({
               }}
             />
           )}
-          <Field className="max-w-40 gap-1.5">
-            <FieldLabel htmlFor={`${id}-sheets`}>Sheets to issue</FieldLabel>
-            <Input
-              id={`${id}-sheets`}
-              type="number"
-              inputMode="numeric"
-              min={1}
-              step={1}
-              className="tabular"
-              value={typedQuantity ?? String(quantity)}
-              onChange={(e) => setTypedQuantity(e.target.value)}
-            />
-          </Field>
+          <InputField
+            id={`${id}-sheets`}
+            label="Sheets to issue"
+            fieldClass="max-w-40 gap-1.5"
+            type="number"
+            inputMode="numeric"
+            min={1}
+            step={1}
+            className="tabular"
+            value={typedQuantity ?? String(quantity)}
+            onValue={setTypedQuantity}
+          />
           {pos !== null && pos.length > 0 && (
             <div className="grid gap-1.5 text-sm">
               <div className="flex flex-wrap items-center gap-2">
@@ -407,16 +402,8 @@ function IssueThenPrint({
         </>
       )}
       <Refusal message={error} />
-      <DialogFooter>
-        <Button type="button" variant="outline" onClick={onClose} disabled={busy !== null}>
-          Back
-        </Button>
-        <Button
-          type="button"
-          variant={none ? "default" : "outline"}
-          onClick={printOnly}
-          disabled={busy !== null}
-        >
+      <DialogButtons onCancel={onClose} locked={busy !== null} cancel="Back">
+        <Button variant={none ? "default" : "outline"} onClick={printOnly} disabled={busy !== null}>
           {busy === "print" && <Loader2Icon className="animate-spin" />}
           Print docket without issuing
         </Button>
@@ -426,7 +413,7 @@ function IssueThenPrint({
             Issue board and print docket
           </Button>
         )}
-      </DialogFooter>
+      </DialogButtons>
     </form>
   );
 }

@@ -412,7 +412,6 @@ export function DataTable<T>({
                         >
                           {detail !== null && (
                             <Button
-                              type="button"
                               variant="ghost"
                               size="icon-sm"
                               className="size-6"
