@@ -131,7 +131,7 @@ test("a quote opens at the prices it was saved at, and says what today's costs w
     effectiveDate: book.effectiveDate,
     body: {
       ...book.body,
-      grades: book.body.grades.map((g) => ({ ...g, prices: g.prices.map((p) => p * 4) })),
+      grades: book.body.grades.map((g) => ({ ...g, prices: g.prices.map((p) => p! * 4) })),
     },
   });
   await page.reload();

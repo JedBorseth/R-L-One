@@ -140,6 +140,6 @@ test("costs an item made without a quote on the quote engine", async ({ page, rp
   expect(costed.qtyBreaks.map((b) => b.quantity)).toEqual([500, 1000]);
   for (const b of costed.qtyBreaks) {
     expect(b.totalCostPer1000).toBeGreaterThan(0);
-    expect(b.priceEach).toBeGreaterThan(b.totalCostPer1000 / 1000);
+    expect(b.priceEach).toBeGreaterThan(b.totalCostPer1000! / 1000);
   }
 });

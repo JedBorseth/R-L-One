@@ -34,7 +34,7 @@ async function pricedQuote(
     priceOverrides: Object.fromEntries(
       costed.breaks.map((b) => [
         String(b.quantity),
-        b.unitCost / (1 - (margins[String(b.quantity)] ?? 0) / 100),
+        b.unitCost! / (1 - (margins[String(b.quantity)] ?? 0) / 100),
       ]),
     ),
   });

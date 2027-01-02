@@ -63,7 +63,7 @@ test("requotes a sent quote with the customer's price increase, and tags the ver
   const sentPrices = sent.breaks.filter((b) => b.quantity > 0);
   expect(sentPrices.length).toBeGreaterThan(0);
   expect(v2.breaks.filter((b) => b.quantity > 0).map((b) => b.unitPrice)).toEqual(
-    sentPrices.map((b) => roundUnit(b.unitPrice * 1.1)),
+    sentPrices.map((b) => roundUnit(b.unitPrice! * 1.1)),
   );
 
   // Once the customer approves v2, the history tints and tags it on every version.

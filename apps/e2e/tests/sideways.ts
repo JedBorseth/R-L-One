@@ -240,7 +240,7 @@ async function seed(rpc: Rpc): Promise<Seed> {
     machineCode: job.machineCode,
     poNo: po.poNo,
     despatchNo: despatch.despatchNo,
-    invoiceNo: despatch.invoiceNo,
+    invoiceNo: despatch.invoiceNo!,
     tripNo: trip.tripNo,
     today,
   };

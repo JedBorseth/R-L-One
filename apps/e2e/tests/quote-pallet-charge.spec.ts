@@ -14,21 +14,9 @@ import {
 
 test.describe.configure({ mode: "serial", timeout: 180_000 });
 
-interface Settings {
-  readonly palletPrices: ReadonlyArray<{
-    name: string;
-    size?: string;
-    price: number | null;
-    isDefault: boolean;
-  }>;
-  readonly printApprovalLine: boolean;
-  readonly printValidUntil: boolean;
-  readonly terms: string;
-}
-
 // The settings are shared: hold their lock for the whole file and put them back afterwards.
 let release: (() => void) | undefined;
-let before: Settings | undefined;
+let before: Record<string, unknown> | undefined;
 
 test.beforeEach(async ({ rpc }) => {
   release = await acquireQuotingSettingsLock(test.info().project.use.baseURL);

@@ -198,7 +198,7 @@ test("sets the charges apart from the goods with a gap staff can take out or add
   await expect(dialog).toBeHidden();
 
   // Goods, die charge, the gap, then the delivery.
-  await expect(gapsAbove(rpc, invoiceNo)).resolves.toEqual(["ZZ delivery"]);
+  await expect(gapsAbove(rpc, invoiceNo!)).resolves.toEqual(["ZZ delivery"]);
   await page.goto(`/invoices/${invoiceNo}/print`);
   const lines = (await downloadPdf(page)).text;
   expect(lines.indexOf("ZZ die charge")).toBeLessThan(lines.indexOf("ZZ delivery"));

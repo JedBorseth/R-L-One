@@ -89,7 +89,7 @@ test("the customer's copy carries bill to, ship to, refs, and the chosen breaks 
   expect(text).not.toMatch(priceRow(hidden!.quantity));
   for (const b of shown) {
     expect(text).toContain(
-      `${b.quantity.toLocaleString("en-CA")} ${per(b.unitPrice * 1000)} per M`,
+      `${b.quantity.toLocaleString("en-CA")} ${per(b.unitPrice! * 1000)} per M`,
     );
   }
   expect(text).toContain("ZZ bundles of 25");

@@ -121,7 +121,7 @@ test("enters a kit's components on its item, orders it, and assembles it", async
   });
   const kitWoNo = created.line.worksOrderNo!;
   const progress = await rpc.getKitProgress({ woNo: kitWoNo });
-  const [boxJob, padJob] = progress.components.map((c) => c.jobs[0]!.woNo);
+  const [boxJob, padJob] = progress!.components.map((c) => c.jobs[0]!.woNo);
 
   // The component jobs are made on their own and booked to stock, once board is issued.
   await page.goto(`/production/${boxJob}`);

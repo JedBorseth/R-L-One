@@ -201,7 +201,7 @@ test("a customer's US$ and C$ orders are added up in C$", async ({ page, rpc }) 
   await rpc.createOrderFromSpec({ specNo: first, quantity: 1000, dueOn });
   await rpc.updateCustomer({ code, currencyCode: "USD" });
   const { order } = await rpc.createOrderFromSpec({ specNo: second, quantity: 1000, dueOn });
-  const total = Math.round(1500 + order.lines[0]!.lineValue * order.exchangeRate);
+  const total = Math.round(1500 + order.lines[0]!.lineValue! * order.exchangeRate!);
   await openCustomer(page, code, name);
   await expect(page.getByText(`$${total.toLocaleString("en-CA")}`).first()).toBeVisible();
   await expect(

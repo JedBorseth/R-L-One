@@ -122,7 +122,7 @@ test("a quote prices at its own exchange rates and keeps them when Setup's chang
   const own = await rpc.getQuote({ quoteNo: quote.quoteNo });
   expect(own).toMatchObject({ fxUSDCAD: 1.6, usdSell: 1.5 });
   const ownPrice = own.breaks[0]!.unitPrice;
-  expect(ownPrice).toBeGreaterThan(setupPrice);
+  expect(ownPrice).toBeGreaterThan(setupPrice!);
 
   // Setup's rates move: the quote keeps its own, and its prices.
   await rpc.updateQuotingSettings({ settings: { fxUSDCAD: 1.45, usdSell: 1.3 } });
@@ -136,7 +136,7 @@ test("a quote prices at its own exchange rates and keeps them when Setup's chang
   await page.goto(`/quotes/${quote.quoteNo}/print`);
   await page.getByRole("checkbox", { name: "Show US$ prices" }).check();
   // Rounded as a unit price: 3 decimals. The PDF is made again with them.
-  const usd = ownPrice / 1.5;
+  const usd = ownPrice! / 1.5;
   const usdText = `US$${(Math.round((usd + Number.EPSILON) * 1000) / 1000).toFixed(3)}`;
   await expect
     .poll(async () => (await downloadPdf(page)).text, { timeout: 30_000 })

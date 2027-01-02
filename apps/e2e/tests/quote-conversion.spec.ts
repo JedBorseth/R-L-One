@@ -550,7 +550,7 @@ test("an old quote converts with the increase since, to its own Ship to, at the 
   const order = await rpc.getSalesOrder({ orderNo: won.salesOrderNo });
   const quoted = sent.breaks.find((b) => b.quantity === 1000)!.unitPrice;
   expect(order.lines.map((l) => [l.quantity, l.price])).toEqual([
-    [2000, Math.round((quoted * 1.1 + Number.EPSILON) * 1000) / 1000],
+    [2000, Math.round((quoted! * 1.1 + Number.EPSILON) * 1000) / 1000],
   ]);
   expect(order.deliveryAddressId).toBe(other.id);
 });

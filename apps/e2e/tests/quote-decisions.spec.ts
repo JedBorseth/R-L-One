@@ -151,7 +151,7 @@ test("keeps every change to the parts, made while the one before is still saving
   await expect
     .poll(async () => {
       const { set } = await rpc.getQuote({ quoteNo: box.quoteNo });
-      return [set.name, set.priceBy, ...set.parts.map((p) => p.perSet)];
+      return [set!.name, set!.priceBy, ...set!.parts.map((p) => p.perSet)];
     })
     .toEqual(["ZZ slow kit", "set", 3, 1]);
 });

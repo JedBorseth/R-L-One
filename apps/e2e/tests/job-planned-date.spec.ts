@@ -20,7 +20,8 @@ interface Op {
   readonly plannedOn: string | null;
 }
 
-const stepsOf = async (rpc: Rpc, woNo: number) => (await rpc.getWorksOrder({ woNo })).operations;
+const stepsOf = async (rpc: Rpc, woNo: number) =>
+  (await rpc.getWorksOrder({ woNo })).operations as Array<Op>;
 
 /** A job of two steps on made-up machines: step 1 not planned, step 2 two weeks out. */
 async function twoStepJob(rpc: Rpc) {

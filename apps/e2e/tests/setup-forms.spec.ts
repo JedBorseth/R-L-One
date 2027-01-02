@@ -1,6 +1,6 @@
 import type { Page } from "@playwright/test";
 import { signIn } from "./auth.ts";
-import { expect, type Rpc, test } from "./fixtures.ts";
+import { expect, test } from "./fixtures.ts";
 import { drawnRow } from "./long-table.ts";
 import { createTestMachine, testCode } from "./print-helpers.ts";
 import { newPriceBook, retirePriceBook } from "./quotes-helpers.ts";
@@ -20,12 +20,9 @@ async function choose(page: Page, label: string, option: string | RegExp) {
   await expect(page.getByRole("listbox")).toHaveCount(0);
 }
 
-/** The row of a list `is` matches; the staff lists take no payload, not an empty one. */
-const find = async <A>(rpc: Rpc, tag: keyof Rpc, is: (row: A) => boolean) => {
-  const list = rpc[tag] as (payload: unknown) => Promise<unknown>;
-  const rows = (await list(/Staff/.test(tag) ? null : {})) as ReadonlyArray<A>;
+const one = <A>(rows: ReadonlyArray<A>, is: (row: A) => boolean) => {
   const row = rows.find(is);
-  if (!row) throw new Error(`${tag} does not list it`);
+  if (!row) throw new Error("It is not listed");
   return row;
 };
 
@@ -47,7 +44,7 @@ test("two people changing different fields of a setup record both keep their cha
   await open(page, "/setup/transport");
   await page.getByRole("button", { name: `Edit ${truck}` }).click();
   await dialog.getByLabel("Floor spots").fill("10");
-  const saved = await find<Record<string, unknown>>(rpc, "listTrucks", (t) => t.code === truck);
+  const saved = one(await rpc.listTrucks({}), (t) => t.code === truck);
   await rpc.saveTruck({
     code: truck,
     name: saved.name,
@@ -56,7 +53,7 @@ test("two people changing different fields of a setup record both keep their cha
   });
   await dialog.getByRole("button", { name: "Save" }).click();
   await expect(dialog).toBeHidden();
-  expect(await find(rpc, "listTrucks", (t: { code: string }) => t.code === truck)).toMatchObject({
+  expect(one(await rpc.listTrucks({}), (t: { code: string }) => t.code === truck)).toMatchObject({
     floorSpots: 10,
     maxWeightLb: 8000,
   });
@@ -72,7 +69,7 @@ test("two people changing different fields of a setup record both keep their cha
   await dialog.getByRole("button", { name: "Save machine" }).click();
   await expect(dialog).toBeHidden();
   expect(
-    await find(rpc, "listMachines", (m: { code: string }) => m.code === machine),
+    one(await rpc.listMachines({}), (m: { code: string }) => m.code === machine),
   ).toMatchObject({ description: "ZZ press, renamed", labourRate: 47 });
 
   // A code's own fields.
@@ -241,11 +238,7 @@ test("a price book saved by a colleague is not put back, and wrong prices are re
     // They save the first tier while the second is being typed here.
     const second = page.getByRole("textbox", { name: "ZZ 32 10+ MSF" });
     await second.fill("111");
-    const theirs = await find<Record<string, unknown> & { body: { grades: Array<object> } }>(
-      rpc,
-      "listPriceBooks",
-      (b) => b.code === book.code,
-    );
+    const theirs = one(await rpc.listPriceBooks({}), (b) => b.code === book.code);
     const [grade] = theirs.body.grades;
     await rpc.upsertPriceBook({
       code: book.code,
@@ -347,11 +340,7 @@ test("two admins giving one person a role both have it kept, and a removed role 
   const worker = await browser.newContext({ storageState: { cookies: [], origins: [] } });
   const theirs = await worker.newPage();
   await signIn(theirs.request, email, ["sales"]);
-  const member = await find<{ id: string; email: string; roles: ReadonlyArray<string> }>(
-    rpc,
-    "listStaffMembers",
-    (m) => m.email === email,
-  );
+  const member = one(await rpc.listStaffMembers(), (m) => m.email === email);
   const dialog = page.getByRole("dialog");
   await open(page, "/setup/users");
   await page.getByRole("button", { name: `Edit roles for ${email}` }).click();
@@ -360,13 +349,7 @@ test("two admins giving one person a role both have it kept, and a removed role 
   await dialog.getByRole("button", { name: "Save roles" }).click();
   await expect(dialog).toBeHidden();
   const roles = async () =>
-    (
-      await find<{ email: string; roles: ReadonlyArray<string> }>(
-        rpc,
-        "listStaffMembers",
-        (m) => m.email === email,
-      )
-    ).roles.toSorted();
+    one(await rpc.listStaffMembers(), (m) => m.email === email).roles.toSorted();
   expect(await roles()).toEqual(["accounts", "purchasing", "sales"]);
 
   // Their open screen says they have no access, not that the server didn't answer.

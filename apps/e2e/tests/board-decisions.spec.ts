@@ -451,7 +451,7 @@ test("puts a second job's board on the supplier's open PO, and prints only the P
     return id;
   };
   const { purchaseOrder } = await rpc.processBoardDecision({ id: await decided(firstJob) });
-  const poNo = purchaseOrder.poNo;
+  const { poNo } = purchaseOrder!;
   await decided(secondJob);
 
   await page.goto("/board-decisions?view=process");

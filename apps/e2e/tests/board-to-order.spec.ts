@@ -559,7 +559,7 @@ async function jobOfPieces(rpc: Rpc, supplierMaterialId: number, pieces: number)
     price: 1.5,
     dueOn: businessDaysFromToday(10),
   });
-  return line.worksOrderNo;
+  return line.worksOrderNo!;
 }
 
 test("offers stock sheets for a job only when there are enough for all its pieces", async ({
