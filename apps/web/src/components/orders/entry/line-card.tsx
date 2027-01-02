@@ -43,6 +43,7 @@ import { type PriceUnits, usePriceUnits } from "@/hooks/use-price-units";
 import { useSettled } from "@/hooks/use-settled";
 import { useAccess } from "@/lib/access";
 import { describeCause } from "@/lib/errors";
+import { fillsBox } from "@/lib/fills-box";
 import {
   formatDate,
   formatExchangeRate,
@@ -717,6 +718,7 @@ function LastOrderCell({
         priceUnitCode === unit && (
           <button
             type="button"
+            {...fillsBox}
             onClick={() => onUsePrice(offered)}
             className="text-brand min-w-0 text-left underline-offset-4 hover:underline"
           >

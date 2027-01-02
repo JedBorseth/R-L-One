@@ -33,7 +33,7 @@ import {
   PencilIcon,
   TriangleAlertIcon,
 } from "lucide-react";
-import { useCallback, useEffect, useId, useState } from "react";
+import { type KeyboardEvent, useCallback, useEffect, useId, useState } from "react";
 import { toast } from "sonner";
 import { useDirtyDialog, useSavingDialog } from "@/components/confirm";
 import { PriceInput } from "@/components/price-input";
@@ -1388,6 +1388,19 @@ function MakerFields({
   );
 }
 
+/** Enter in a search takes the only match, and goes on to the next box as it does in any form. */
+const takeOnly = <Part,>(
+  event: KeyboardEvent,
+  search: string,
+  matches: ReadonlyArray<Part>,
+  onPick: (part: Part) => void,
+) => {
+  const [only, another] = matches;
+  if (event.key !== "Enter" || event.ctrlKey || event.metaKey || event.nativeEvent.isComposing)
+    return;
+  if (search.trim() !== "" && only !== undefined && another === undefined) onPick(only);
+};
+
 /** Board parts by size, grade or part number, stock sheets first. */
 function BoardPicker({
   selected,
@@ -1418,6 +1431,20 @@ function BoardPicker({
       sheet.grade.toLowerCase().includes(size.rest.toLowerCase())
     );
   };
+  const matches = AsyncResult.getOrElse(result, () => [] as ReadonlyArray<StockPart>)
+    .filter(
+      (p) =>
+        p.active &&
+        (ofSize(p) ||
+          found(p.partNo) ||
+          found(describePart(p)) ||
+          found(p.grade ?? "") ||
+          found(p.description)),
+    )
+    .toSorted(
+      (a, b) => Number(b.isStockBoard) - Number(a.isStockBoard) || a.partNo.localeCompare(b.partNo),
+    )
+    .slice(0, 30);
   return (
     <Field>
       <FieldLabel htmlFor={id}>Board</FieldLabel>
@@ -1428,6 +1455,7 @@ function BoardPicker({
         placeholder="Search size, part number or grade"
         value={search}
         onChange={(e) => setSearch(e.target.value)}
+        onKeyDown={(e) => takeOnly(e, search, AsyncResult.isWaiting(result) ? [] : matches, onPick)}
       />
       <div className="max-h-48 overflow-y-auto rounded-md border">
         {AsyncResult.builder(result)
@@ -1435,24 +1463,8 @@ function BoardPicker({
           .onFailure(() => (
             <p className="text-destructive px-3 py-2 text-sm">Couldn't load the board.</p>
           ))
-          .onSuccess((parts) => {
-            const matches = parts
-              .filter(
-                (p) =>
-                  p.active &&
-                  (ofSize(p) ||
-                    found(p.partNo) ||
-                    found(describePart(p)) ||
-                    found(p.grade ?? "") ||
-                    found(p.description)),
-              )
-              .toSorted(
-                (a, b) =>
-                  Number(b.isStockBoard) - Number(a.isStockBoard) ||
-                  a.partNo.localeCompare(b.partNo),
-              )
-              .slice(0, 30);
-            return matches.length === 0 ? (
+          .onSuccess(() =>
+            matches.length === 0 ? (
               <p className="text-muted-foreground px-3 py-2 text-sm">
                 No board matches. Add the sheet on the Inventory screen first.
               </p>
@@ -1480,8 +1492,8 @@ function BoardPicker({
                   </li>
                 ))}
               </ul>
-            );
-          })
+            ),
+          )
           .render()}
       </div>
     </Field>
@@ -1530,6 +1542,7 @@ export function PartPicker({
     return () => clearTimeout(timer);
   }, [search]);
   const result = useAtomValue(purchasablePartsAtom(supplierCode, query));
+  const found = AsyncResult.getOrElse(result, () => [] as ReadonlyArray<PurchasablePart>);
   return (
     <Field>
       <FieldLabel htmlFor={id}>Product</FieldLabel>
@@ -1540,6 +1553,8 @@ export function PartPicker({
         placeholder="Search part number or description"
         value={search}
         onChange={(e) => setSearch(e.target.value)}
+        // Not from the answer to fewer letters.
+        onKeyDown={(e) => takeOnly(e, search, query === search ? found : [], onPick)}
       />
       <div className="max-h-48 overflow-y-auto rounded-md border">
         {AsyncResult.builder(result)
