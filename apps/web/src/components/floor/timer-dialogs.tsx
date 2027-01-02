@@ -28,7 +28,7 @@ import { kindLabel, pauseReasonLabel } from "./kinds";
 import { lastKnown } from "./live";
 import { FORGOTTEN_SECONDS } from "./long-clock";
 import { minutesText } from "./pace";
-import { Alert, bigButton, ChoiceButtons, FloorDialog, Keypad, NumberField } from "./touch";
+import { Alert, bigButton, ChoiceButtons, FloorDialog, Keypad, NumberField, putIn } from "./touch";
 
 export interface RunQuantities {
   readonly goodQty: number;
@@ -141,14 +141,15 @@ function CountForm({
   const [field, setField] = useState<"good" | "scrap">("good");
   const pallet = sheet?.palletQty ?? 0;
   const { left, short } = toCount(timer, job, sheet ?? null);
-  const typing = field === "good" ? q.good : q.scrap;
-  const type = field === "good" ? q.setGood : q.setScrap;
+  const goodBox = useRef<HTMLInputElement>(null);
+  const scrapBox = useRef<HTMLInputElement>(null);
   return (
     <div className="grid gap-5 sm:grid-cols-[minmax(0,1fr)_minmax(16rem,20rem)] sm:gap-6">
       <div className="flex min-w-0 flex-col gap-4">
         <div className="grid grid-cols-2 gap-3">
           <NumberField
             id="floor-good"
+            ref={goodBox}
             label="Good"
             value={q.good}
             active={field === "good"}
@@ -158,6 +159,7 @@ function CountForm({
           />
           <NumberField
             id="floor-scrap"
+            ref={scrapBox}
             label="Scrap"
             value={q.scrap}
             active={field === "scrap"}
@@ -172,7 +174,7 @@ function CountForm({
                 type="button"
                 variant="secondary"
                 className={cn(bigButton, "h-14 flex-1 px-4")}
-                onClick={() => q.setGood(String(left))}
+                onClick={() => putIn(goodBox, () => q.setGood(String(left)))}
               >
                 All {formatInteger(left)} {short ? "that came" : "left"}
               </Button>
@@ -182,7 +184,7 @@ function CountForm({
                 type="button"
                 variant="secondary"
                 className={cn(bigButton, "h-14 flex-1 px-4")}
-                onClick={() => q.setGood(String((q.goodQty || 0) + pallet))}
+                onClick={() => putIn(goodBox, () => q.setGood(String((q.goodQty || 0) + pallet)))}
               >
                 <PackagePlusIcon />
                 Pallet of {formatInteger(pallet)}
@@ -211,7 +213,10 @@ function CountForm({
         )}
         {children}
       </div>
-      <Keypad value={typing} onChange={type} className="content-start not-sm:order-first" />
+      <Keypad
+        into={field === "good" ? goodBox : scrapBox}
+        className="content-start not-sm:order-first"
+      />
     </div>
   );
 }
@@ -399,27 +404,20 @@ export function ClockTimeDialog({
   const [field, setField] = useState<"hours" | "minutes">("hours");
   const hoursBox = useRef<HTMLInputElement>(null);
   const minutesBox = useRef<HTMLInputElement>(null);
-  // The first key pressed in a field starts it over: the clock's figure is there to be replaced.
-  const [fresh, setFresh] = useState(true);
+  const active = field === "hours" ? hoursBox : minutesBox;
   const typed = typedMinutes(hours, minutes);
   const what = kindLabel[timer.kind].toLowerCase();
   const tooLong = typed !== null && typed > counted;
+  // The clock's figure is there to be replaced: marked, the first key typed starts it over.
   const focus = (next: "hours" | "minutes") => (event: FocusEvent<HTMLInputElement>) => {
     setField(next);
-    setFresh(true);
     event.currentTarget.select();
   };
-  const type = (value: string) => {
-    const shown = field === "hours" ? hours : minutes;
-    const next = fresh && value.startsWith(shown) ? value.slice(shown.length) : value;
-    setFresh(false);
-    (field === "hours" ? setHours : setMinutes)(next);
-  };
-  const put = (total: number) => {
-    setHours(String(Math.floor(total / 60)));
-    setMinutes(String(total % 60));
-    setFresh(true);
-  };
+  const put = (total: number) =>
+    putIn(active, () => {
+      setHours(String(Math.floor(total / 60)));
+      setMinutes(String(total % 60));
+    });
   return (
     <FloorDialog
       title={`Did the ${what} really take ${minutesText(counted)}?`}
@@ -519,11 +517,7 @@ export function ClockTimeDialog({
             </Button>
           </div>
         </div>
-        <Keypad
-          value={field === "hours" ? hours : minutes}
-          onChange={type}
-          className="content-start not-sm:order-first"
-        />
+        <Keypad into={active} className="content-start not-sm:order-first" />
       </form>
     </FloorDialog>
   );

@@ -324,6 +324,92 @@ test("no key starts or books anything on the tablet, and a scan is never a count
   expect((await job()).bookings).toEqual([]);
 });
 
+test("the tablet's keypad types as real keys do, over what is marked and at the cursor", async ({
+  page,
+  request,
+}) => {
+  const { woNo, machineCode, code } = await newJob(request, { palletQty: 10 }, { quantity: 16 });
+  const operatorCode = `ZZOP${code.slice(-4)}`;
+  await rpc(request, "upsertReferenceCode", {
+    kind: "operator",
+    code: operatorCode,
+    description: `ZZ Operator ${code}`,
+  });
+  const job = () =>
+    rpc<{
+      operations: ReadonlyArray<{ id: number }>;
+      bookings: ReadonlyArray<{ goodQty: number; scrapQty: number }>;
+    }>(request, "getWorksOrder", { woNo });
+  await rpc(request, "startTimer", {
+    machineCode,
+    operationId: (await job()).operations[0]!.id,
+    kind: "run",
+    operatorCode,
+  });
+  await page.goto(`/floor?machine=${machineCode}`);
+  await page.getByRole("button", { name: "Add count" }).tap({ timeout: 30_000 });
+  const dialog = page.getByRole("dialog", { name: "Add a count" });
+  const good = dialog.getByRole("textbox", { name: "Good" });
+  const scrap = dialog.getByRole("textbox", { name: "Scrap" });
+  const keypad = dialog.getByRole("group", { name: "Keypad" });
+  const press = async (...keys: ReadonlyArray<string>) => {
+    for (const name of keys) await keypad.getByRole("button", { name, exact: true }).tap();
+  };
+  await expect(good).toBeFocused();
+  await press("3");
+  await expect(good).toHaveValue("3");
+
+  // Tapped, the 3 is marked: the first key replaces it and the next goes on from there.
+  await good.tap();
+  await press("4", "0");
+  await expect(good).toHaveValue("40");
+  // The digit it was already, which changes nothing in the box.
+  await scrap.tap();
+  await press("7");
+  await good.tap();
+  await scrap.tap();
+  await press("7", "5");
+  await expect(scrap).toHaveValue("75");
+  await good.tap();
+  await scrap.tap();
+  await press("Delete last digit");
+  await expect(scrap).toHaveValue("");
+  await expect(good).toHaveValue("40");
+
+  // A second tap puts the cursor somewhere: here it is moved between the 4 and the 0.
+  await good.tap();
+  await good.tap();
+  await good.evaluate((box: HTMLInputElement) => box.setSelectionRange(1, 1));
+  await press("2", "3");
+  await expect(good).toHaveValue("4230");
+  await press("Delete last digit");
+  await expect(good).toHaveValue("420");
+
+  // What a button fills in is there to be replaced, by either kind of key. Pallets still add up.
+  await dialog.getByRole("button", { name: "All 16 left" }).tap();
+  await expect(good).toHaveValue("16");
+  await press("1", "4");
+  await expect(good).toHaveValue("14");
+  await dialog.getByRole("button", { name: "All 16 left" }).tap();
+  await page.keyboard.type("5", { delay: 120 });
+  await expect(good).toHaveValue("5");
+  await press("Clear");
+  const pallet = dialog.getByRole("button", { name: "Pallet of 10" });
+  await pallet.tap();
+  await pallet.tap();
+  await expect(good).toHaveValue("20");
+  await press("1", "2");
+  await expect(good).toHaveValue("12");
+
+  // A scan is still no count, and what was typed is booked.
+  await scan(page, woNo);
+  await expect(page.getByText("That was a scan, not a count")).toBeVisible();
+  await expect(good).toHaveValue("12");
+  await dialog.getByRole("button", { name: "Book and keep running" }).tap();
+  await expect(dialog).toBeHidden();
+  expect((await job()).bookings).toMatchObject([{ goodQty: 12, scrapQty: 0 }]);
+});
+
 test("five pallets are moved by ten scans, whatever still loads or saves", async ({
   page,
   request,
