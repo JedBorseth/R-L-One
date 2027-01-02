@@ -5,11 +5,13 @@
 #   remote.sh check                    lint, typecheck of every package, every test, the demo data (about 8 minutes)
 #   remote.sh look '^/(orders|returns)'  the pages that match, drawn by your code and by the code before the trim
 #   remote.sh check look '^/orders'    both at once
+#   ROLES=sales remote.sh look .       the same pages signed in with that role (or roles: a,b), not as an admin
 #   remote.sh waves '^/orders/'        how many round trips those pages need, before the trim and now
 #   remote.sh e2e                      every browser test; FILES="a.spec.ts b.spec.ts" remote.sh e2e only those
 #   remote.sh start '/,/orders'        how long those pages take to open from nothing, before the trim and now
 #   NAMES=format,index remote.sh start /orders   of those script files, the time by function (unminified builds)
 #   remote.sh trips .                  how many trips to the database, one after another, each page's reads take (now)
+#   remote.sh seed                     do both servers save the same? the demo data, loaded through each one's handlers
 #   remote.sh size                     how much script each page loads, before the trim and now (5 minutes)
 #   remote.sh follow <commit>          reads the answer of a run pushed earlier, when its runner here was stopped or gave up
 # Run it in the background: it waits. Nothing in your checkout or on your branch changes.
@@ -17,14 +19,15 @@ set -uo pipefail
 harness="$(cd "$(dirname "$0")" && pwd -P)"; home="$(dirname "$harness")"
 cd "$(git rev-parse --show-toplevel)" || exit 1
 want=""; only="."; ALL="${ALL:-}"; follow=""; [[ "${1:-}" == follow ]] && { follow="$(git rev-parse "${2:?which commit}" 2>/dev/null || echo "$2")"; want="[follow]"; shift 2; }
-while [[ $# -gt 0 ]]; do case "$1" in types|check|e2e|size) want+="[$1]";; look|waves|start|trips) [[ "$1$ALL" == look1 ]] && want+="[look-all]" || want+="[$1]"; shift; only="${1:?look needs a route regex}";; *) echo "what is '$1'?"; exit 2;; esac; shift; done
-[[ -n "$want" ]] || { sed -n 2,14p "$0"; exit 2; }
+while [[ $# -gt 0 ]]; do case "$1" in types|check|e2e|size|seed) want+="[$1]";; look|waves|start|trips) [[ "$1$ALL" == look1 ]] && want+="[look-all]" || want+="[$1]"; shift; only="${1:?look needs a route regex}";; *) echo "what is '$1'?"; exit 2;; esac; shift; done
+[[ -n "$want" ]] || { sed -n 2,16p "$0"; exit 2; }
 name="$(git branch --show-current)"; name="${name#trim/}"; name="${NAME:-${name//\//-}}"; branch="look/$name"; every=15
 # Short, so it neither waits for the long ones nor stops one of the same branch.
 [[ "$want" == "[types]" ]] && { branch+="-types"; MAX_RUNS=99; every=5; }
 # A newer run of the same name stops the older one: the long browser suite goes by its own.
 [[ "$want" == "[e2e]" ]] && branch+="-e2e${FILES:+-few}"
 [[ "$want" == "[size]" ]] && { branch+="-size"; MAX_RUNS=99; }
+[[ "$want" == "[seed]" ]] && { branch+="-seed"; MAX_RUNS=99; }
 [[ "$want" == "[start]" ]] && branch+="-start${NAMES:+-names}"
 [[ "$want" == "[trips]" ]] && branch+="-trips"
 if [[ -z "$follow" ]]; then
@@ -36,6 +39,7 @@ put() { git update-index --add --cacheinfo "$1,$(git hash-object -w "$2"),$3"; }
 for f in "$harness"/*.mjs "$harness"/trips.ts "$harness"/*.sh; do put 100755 "$f" ".trim/harness/$(basename "$f")"; done
 printf %s "$only" >"$tmp/only"; printf %s "$was" >"$tmp/base"
 [[ -n "${FILES:-}" ]] && { printf %s "$FILES" >"$tmp/files"; put 100644 "$tmp/files" .trim/files; want+="[few]"; }
+[[ -n "${ROLES:-}" ]] && { printf %s "$ROLES" >"$tmp/roles"; put 100644 "$tmp/roles" .trim/roles; }
 [[ -n "${NAMES:-}" ]] && { printf %s "$NAMES" >"$tmp/names"; put 100644 "$tmp/names" .trim/names; }
 put 100644 "$tmp/only" .trim/only; put 100644 "$tmp/base" .trim/base; put 100644 "$harness/remote-workflow.yml" .github/workflows/trim-check.yml
 commit="$(git commit-tree "$(git write-tree)" -p HEAD -m "Checks: $name $want")" || exit 1
@@ -55,7 +59,7 @@ runs='repos/{owner}/{repo}/actions/workflows/trim-check.yml/runs?per_page=40'
 # At most MAX_RUNS long ones at a time, so the other pull requests' checks are not kept waiting.
 if [[ -z "$follow" ]] && (( ${MAX_RUNS:-4} < 99 )); then
   n=""; for _ in $(seq 60); do
-    ask "$runs" '[.workflow_runs[]|select(.status!="completed" and (.head_branch|test("-(types|size)$")|not))]|length'; n="${answer:-$n}"
+    ask "$runs" '[.workflow_runs[]|select(.status!="completed" and (.head_branch|test("-(types|size|seed)$")|not))]|length'; n="${answer:-$n}"
     (( ${n:-0} < ${MAX_RUNS:-4} )) && break; [[ -n "${said:-}" ]] || { echo "remote: $n runs are going, waiting for one to end"; said=1; }; sleep 30
   done
 fi

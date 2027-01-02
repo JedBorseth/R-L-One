@@ -1,6 +1,7 @@
 // crawl.mjs --checkout DIR --url URL --db DBURL --out DIR [--only REGEX] [--pages FILE] [--workers N] [--shallow] [--answers DIR]
 // --answers: what an earlier crawl was told. The server is still asked, and what it says now is written down, but the
 // page is given the earlier answer to the same question: so a clock or a job that moved on makes no page look different.
+// --roles sales,warehouse: signed in with those, not as an admin, who may see and do everything.
 // Opens every staff page (see routes.mjs) and, on each, every tab, button, menu and select it can
 // reach, and writes what is on screen: a text form of the DOM, a screenshot and the RPC traffic.
 // Nothing is ever saved: every write is answered with a failure before it reaches the server.
@@ -32,7 +33,7 @@ mkdirSync(out, { recursive: true });
 
 const browser = await chromium.launch({ args: ["--disable-lcd-text", "--font-render-hinting=none", "--force-color-profile=srgb", "--host-resolver-rules=MAP * ~NOTFOUND , EXCLUDE localhost , EXCLUDE 127.0.0.1"] });
 const signIn = await browser.newContext();
-const res = await signIn.request.post(`${url}/api/test/sign-in`, { data: { email: "zz-crawl@rlpackaging.ca", roles: ["admin"] } });
+const res = await signIn.request.post(`${url}/api/test/sign-in`, { data: { email: "zz-crawl@rlpackaging.ca", roles: String(arg("roles", "admin")).split(",") } });
 if (!res.ok()) throw new Error(`sign in: ${res.status()} ${await res.text()}`);
 const storageState = await signIn.storageState();
 await signIn.close();
