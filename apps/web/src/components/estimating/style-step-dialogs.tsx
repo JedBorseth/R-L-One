@@ -1,20 +1,18 @@
-import { useAtomSet, useAtomValue } from "@effect/atom-react";
+import { useAtomValue } from "@effect/atom-react";
 import type { RouteCondition, RouteJoinCondition, StyleDetail, StyleRouteOp } from "@rl-one/domain";
 import { useNavigate } from "@tanstack/react-router";
-import * as Exit from "effect/Exit";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
 import * as Schema from "effect/Schema";
 import { useState } from "react";
 import { toast } from "sonner";
 import { useDirtyDialog } from "@/components/confirm";
-import { DialogButtons, DialogHead, submits } from "@/components/dialog-parts";
+import { DialogFor, DialogHead } from "@/components/dialog-parts";
 import { useAppForm, useFormDirty } from "@/components/form";
-import { Refusal } from "@/components/refusal";
-import { Dialog, DialogContent } from "@/components/ui/dialog";
-import { describeExit } from "@/lib/errors";
+import { ChoiceBox, FormFrame, TextBox, TickBox } from "@/components/setup/form-parts";
+import { useSave } from "@/lib/use-save";
 import { cloneStyleAtom, estimatingKey, flutesAtom, setStyleRouteAtom } from "@/rpc/estimating";
 import { costCentreCodesAtom } from "@/rpc/setup";
-import { fluteOptions, NONE } from "./dialog-parts";
+import { codeOptions, NONE, StyleKey } from "./dialog-parts";
 import { JOINS } from "./style-labels";
 import { styleStepInput } from "./style-route-editor";
 
@@ -55,11 +53,9 @@ export function StyleStepDialog({
   readonly onClose: () => void;
 }) {
   return (
-    <Dialog open={step !== null} onOpenChange={(open) => !open && onClose()}>
-      <DialogContent className="sm:max-w-[560px]">
-        {step && <StepForm style={style} step={step} onDone={onClose} />}
-      </DialogContent>
-    </Dialog>
+    <DialogFor on={step} onClose={onClose} className="sm:max-w-[560px]">
+      {(on) => <StepForm style={style} step={on} onDone={onClose} />}
+    </DialogFor>
   );
 }
 
@@ -72,26 +68,24 @@ function StepForm({
   readonly step: StyleRouteOp;
   readonly onDone: () => void;
 }) {
-  const save = useAtomSet(setStyleRouteAtom, { mode: "promiseExit" });
+  const save = useSave(setStyleRouteAtom, [estimatingKey]);
   const centres = AsyncResult.getOrElse(useAtomValue(costCentreCodesAtom), () => []);
-  const [serverError, setServerError] = useState<string | null>(null);
   const components = Math.max(style.components.length, 1);
   // The route as this step was opened, not as somebody else has changed it since.
   const [opened] = useState(style.route);
   const form = useAppForm({
     defaultValues: {
       costCentreCode: step.costCentreCode ?? NONE,
-      joinCondition: step.joinCondition as string,
+      joinCondition: step.joinCondition,
       printColours: step.printColours === null ? NONE : String(step.printColours),
       handHoles: step.handHoles,
       componentNo: step.componentNo === null ? NONE : String(step.componentNo),
-      stockBoard: step.stockBoard as string,
-      dieCut: step.dieCut as string,
-      caseMaker: step.caseMaker as string,
-    },
+      stockBoard: step.stockBoard,
+      dieCut: step.dieCut,
+      caseMaker: step.caseMaker,
+    } as typeof ConditionsForm.Type,
     validators: { onChange: Schema.toStandardSchemaV1(ConditionsForm) },
     onSubmit: async ({ value }) => {
-      setServerError(null);
       const route = opened.map((op) =>
         op.seq !== step.seq
           ? styleStepInput(op)
@@ -107,98 +101,70 @@ function StepForm({
               caseMaker: value.caseMaker as RouteCondition,
             },
       );
-      const exit = await save({
-        payload: { id: style.id, route, seen: opened.map(styleStepInput) },
-        reactivityKeys: [estimatingKey],
+      const saved = await save.run({
+        id: style.id,
+        route,
+        seen: opened.map(styleStepInput),
       });
-      if (Exit.isSuccess(exit)) {
-        toast.success(`Saved step ${step.seq} of style ${style.styleNo} ${style.fluteCode}`);
-        onDone();
-      } else {
-        setServerError(describeExit(exit));
-      }
+      if (!saved) return;
+      toast.success(`Saved step ${step.seq} of style ${style.styleNo} ${style.fluteCode}`);
+      onDone();
     },
   });
   useDirtyDialog(useFormDirty(form));
   return (
-    <form className="grid gap-5" onSubmit={submits(() => form.handleSubmit())}>
-      <DialogHead
-        title={
-          <>
-            Step {step.seq} · {step.machineCode}
-          </>
-        }
-      >
-        A new item of this style copies the step only when its design meets every condition. Items
-        record no hand holes or case maker yet, so a step that needs either is left out.
-      </DialogHead>
+    <FormFrame
+      form={form}
+      className="grid gap-5"
+      head={
+        <DialogHead
+          title={
+            <>
+              Step {step.seq} · {step.machineCode}
+            </>
+          }
+        >
+          A new item of this style copies the step only when its design meets every condition. Items
+          record no hand holes or case maker yet, so a step that needs either is left out.
+        </DialogHead>
+      }
+      error={save.error}
+      onCancel={onDone}
+      save="Save step"
+    >
       <div className="grid gap-4 sm:grid-cols-2">
-        <form.AppField name="costCentreCode">
-          {(f) => (
-            <f.SelectField
-              label="Cost centre"
-              options={[
-                { value: NONE, label: "None" },
-                ...centres.map((c) => ({
-                  value: c.code,
-                  label: c.description ? `${c.code} · ${c.description}` : c.code,
-                })),
-              ]}
-            />
-          )}
-        </form.AppField>
-        <form.AppField name="joinCondition">
-          {(f) => <f.SelectField label="Join type" options={JOINS} />}
-        </form.AppField>
-        <form.AppField name="printColours">
-          {(f) => <f.SelectField label="Print type" options={PRINTS} />}
-        </form.AppField>
-        <form.AppField name="componentNo">
-          {(f) => (
-            <f.SelectField
-              label="Component"
-              options={[
-                { value: NONE, label: "Every component" },
-                ...Array.from({ length: components }, (_, i) => ({
-                  value: String(i + 1),
-                  label: style.components[i]?.description
-                    ? `${i + 1} · ${style.components[i]?.description}`
-                    : `Component ${i + 1}`,
-                })),
-              ]}
-            />
-          )}
-        </form.AppField>
-        <form.AppField name="stockBoard">
-          {(f) => <f.SelectField label="Stock board" options={YES_NO_ANY} />}
-        </form.AppField>
-        <form.AppField name="dieCut">
-          {(f) => <f.SelectField label="Die cut" options={YES_NO_ANY} />}
-        </form.AppField>
-        <form.AppField name="caseMaker">
-          {(f) => <f.SelectField label="Case maker" options={YES_NO_ANY} />}
-        </form.AppField>
-        <form.AppField name="handHoles">
-          {(f) => <f.CheckboxField label="Only with hand holes" />}
-        </form.AppField>
+        <ChoiceBox
+          of={form}
+          name="costCentreCode"
+          label="Cost centre"
+          options={[{ value: NONE, label: "None" }, ...codeOptions(centres)]}
+        />
+        <ChoiceBox of={form} name="joinCondition" label="Join type" options={JOINS} />
+        <ChoiceBox of={form} name="printColours" label="Print type" options={PRINTS} />
+        <ChoiceBox
+          of={form}
+          name="componentNo"
+          label="Component"
+          options={[
+            { value: NONE, label: "Every component" },
+            ...Array.from({ length: components }, (_, i) => ({
+              value: String(i + 1),
+              label: style.components[i]?.description
+                ? `${i + 1} · ${style.components[i]?.description}`
+                : `Component ${i + 1}`,
+            })),
+          ]}
+        />
+        <ChoiceBox of={form} name="stockBoard" label="Stock board" options={YES_NO_ANY} />
+        <ChoiceBox of={form} name="dieCut" label="Die cut" options={YES_NO_ANY} />
+        <ChoiceBox of={form} name="caseMaker" label="Case maker" options={YES_NO_ANY} />
+        <TickBox of={form} name="handHoles" label="Only with hand holes" />
       </div>
-      <Refusal message={serverError} />
-      <DialogButtons onCancel={onDone}>
-        <form.AppForm>
-          <form.SubmitButton>Save step</form.SubmitButton>
-        </form.AppForm>
-      </DialogButtons>
-    </form>
+    </FormFrame>
   );
 }
 
-const CloneForm = Schema.Struct({
-  styleNo: Schema.String.check(
-    Schema.isPattern(/^[A-Z0-9]{1,10}$/, { message: "Style numbers are 1–10 letters and digits" }),
-  ),
-  fluteCode: Schema.String.check(Schema.isMinLength(1, { message: "Choose a flute" })),
-  description: Schema.String,
-});
+const CloneForm = Schema.Struct({ ...StyleKey, description: Schema.String });
 
 /** Copies a style, its components and route, to a new style number or flute. */
 export function CloneStyleDialog({
@@ -211,11 +177,9 @@ export function CloneStyleDialog({
   readonly onOpenChange: (open: boolean) => void;
 }) {
   return (
-    <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="sm:max-w-[480px]">
-        {open && <CloneForm_ style={style} onDone={() => onOpenChange(false)} />}
-      </DialogContent>
-    </Dialog>
+    <DialogFor on={open || null} onClose={() => onOpenChange(false)} className="sm:max-w-[480px]">
+      {() => <CloneForm_ style={style} onDone={() => onOpenChange(false)} />}
+    </DialogFor>
   );
 }
 
@@ -226,77 +190,61 @@ function CloneForm_({
   readonly style: StyleDetail;
   readonly onDone: () => void;
 }) {
-  const clone = useAtomSet(cloneStyleAtom, { mode: "promiseExit" });
+  const save = useSave(cloneStyleAtom, [estimatingKey]);
   const flutes = AsyncResult.getOrElse(useAtomValue(flutesAtom), () => []);
   const navigate = useNavigate();
-  const [serverError, setServerError] = useState<string | null>(null);
   const form = useAppForm({
     defaultValues: { styleNo: style.styleNo, fluteCode: "", description: style.description },
     validators: { onChange: Schema.toStandardSchemaV1(CloneForm) },
     onSubmit: async ({ value }) => {
-      setServerError(null);
-      const exit = await clone({
-        payload: {
-          id: style.id,
-          styleNo: value.styleNo,
-          fluteCode: value.fluteCode,
-          description: value.description.trim(),
-        },
-        reactivityKeys: [estimatingKey],
+      const made = await save.run({
+        id: style.id,
+        ...value,
+        description: value.description.trim(),
       });
-      if (Exit.isSuccess(exit)) {
-        toast.success(`Copied to style ${exit.value.styleNo} ${exit.value.fluteCode}`);
-        onDone();
-        void navigate({
-          to: "/setup/styles/$styleId",
-          params: { styleId: String(exit.value.id) },
-        });
-      } else {
-        setServerError(describeExit(exit));
-      }
+      if (!made) return;
+      toast.success(`Copied to style ${made.value.styleNo} ${made.value.fluteCode}`);
+      onDone();
+      void navigate({ to: "/setup/styles/$styleId", params: { styleId: String(made.value.id) } });
     },
   });
   useDirtyDialog(useFormDirty(form));
   return (
-    <form className="grid gap-5" onSubmit={submits(() => form.handleSubmit())}>
-      <DialogHead
-        title={
-          <>
-            Copy style {style.styleNo} {style.fluteCode}
-          </>
-        }
-      >
-        A new style with the same settings, components and standard route.
-      </DialogHead>
+    <FormFrame
+      form={form}
+      className="grid gap-5"
+      head={
+        <DialogHead
+          title={
+            <>
+              Copy style {style.styleNo} {style.fluteCode}
+            </>
+          }
+        >
+          A new style with the same settings, components and standard route.
+        </DialogHead>
+      }
+      error={save.error}
+      onCancel={onDone}
+      save="Copy style"
+    >
       <div className="grid gap-4 sm:grid-cols-2">
-        <form.AppField name="styleNo">
-          {(f) => (
-            <f.TextField
-              label="New style number"
-              autoComplete="off"
-              transform={(v) => v.toUpperCase()}
-            />
-          )}
-        </form.AppField>
-        <form.AppField name="fluteCode">
-          {(f) => (
-            <f.SelectField
-              label="New flute"
-              placeholder="Choose a flute"
-              options={fluteOptions(flutes, null)}
-            />
-          )}
-        </form.AppField>
+        <TextBox
+          of={form}
+          name="styleNo"
+          label="New style number"
+          autoComplete="off"
+          transform={(v) => v.toUpperCase()}
+        />
+        <ChoiceBox
+          of={form}
+          name="fluteCode"
+          label="New flute"
+          placeholder="Choose a flute"
+          options={codeOptions(flutes)}
+        />
       </div>
-      <form.AppField name="description">
-        {(f) => <f.TextField label="Description" autoComplete="off" />}
-      </form.AppField>
-      <Refusal message={serverError} />
-      <DialogButtons onCancel={onDone}>
-        <form.AppForm>
-          <form.SubmitButton>Copy style</form.SubmitButton>
-        </form.AppForm>
-      </DialogButtons>
-    </form>
+      <TextBox of={form} name="description" label="Description" autoComplete="off" />
+    </FormFrame>
   );
 }

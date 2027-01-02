@@ -1,6 +1,5 @@
-import { useAtomSet, useAtomValue } from "@effect/atom-react";
+import { useAtomValue } from "@effect/atom-react";
 import { type BoardSupplierRule, materialOptionLabel } from "@rl-one/domain";
-import * as Exit from "effect/Exit";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
 import { Trash2Icon } from "lucide-react";
 import { useId, useState } from "react";
@@ -8,15 +7,15 @@ import { toast } from "sonner";
 import { Choice } from "@/components/choice";
 import { ConfirmButton, useDirtyDialog } from "@/components/confirm";
 import { CustomerPicker } from "@/components/customers/customer-picker";
-import { DialogHead, submits } from "@/components/dialog-parts";
+import { DialogFor, DialogHead, submits } from "@/components/dialog-parts";
 import { Labelled } from "@/components/field-box";
 import { Refusal } from "@/components/refusal";
+import { LabelledInput, useConfirmed } from "@/components/setup/setup-parts";
 import { parseSixteenths, sixteenthsText } from "@/components/specs/spec-format";
 import { Button } from "@/components/ui/button";
-import { Dialog, DialogContent, DialogFooter } from "@/components/ui/dialog";
-import { Input } from "@/components/ui/input";
+import { DialogFooter } from "@/components/ui/dialog";
 import { useAccess } from "@/lib/access";
-import { describeExit } from "@/lib/errors";
+import { useSave } from "@/lib/use-save";
 import { queryIf } from "@/rpc/allowed";
 import {
   estimatingKey,
@@ -44,13 +43,9 @@ export function BoardSupplierRuleDialog({
   readonly onOpenChange: (open: boolean) => void;
 }) {
   return (
-    <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="sm:max-w-md">
-        {open && (
-          <RuleForm rule={rule} materialId={materialId} onDone={() => onOpenChange(false)} />
-        )}
-      </DialogContent>
-    </Dialog>
+    <DialogFor on={open || null} onClose={() => onOpenChange(false)} className="sm:max-w-md">
+      {() => <RuleForm rule={rule} materialId={materialId} onDone={() => onOpenChange(false)} />}
+    </DialogFor>
   );
 }
 
@@ -59,6 +54,10 @@ const SIZES = [
   ["maxWidth", "Width to (in)"],
   ["minLength", "Length from (in)"],
   ["maxLength", "Length to (in)"],
+] as const;
+const MSFS = [
+  ["minMsf", "MSF from"],
+  ["maxMsf", "MSF up to"],
 ] as const;
 
 function RuleForm({
@@ -72,8 +71,8 @@ function RuleForm({
 }) {
   const ids = useId();
   const { canCall } = useAccess();
-  const save = useAtomSet(saveBoardSupplierRuleAtom, { mode: "promiseExit" });
-  const remove = useAtomSet(removeBoardSupplierRuleAtom, { mode: "promiseExit" });
+  const save = useSave(saveBoardSupplierRuleAtom, [estimatingKey]);
+  const remove = useConfirmed(removeBoardSupplierRuleAtom, [estimatingKey]);
   const initial = {
     grade: String(rule?.materialId ?? materialId ?? ""),
     supplierCode: rule?.supplierCode ?? "",
@@ -81,14 +80,12 @@ function RuleForm({
     maxWidth: sixteenthsText(rule?.maxWidth16ths ?? 0),
     minLength: sixteenthsText(rule?.minLength16ths ?? 0),
     maxLength: sixteenthsText(rule?.maxLength16ths ?? 0),
-    minMsf: rule?.minMsf == null ? "" : String(rule.minMsf),
-    maxMsf: rule?.maxMsf == null ? "" : String(rule.maxMsf),
+    minMsf: String(rule?.minMsf ?? ""),
+    maxMsf: String(rule?.maxMsf ?? ""),
     notes: rule?.notes ?? "",
   };
   const [customerCode, setCustomerCode] = useState<string | null>(rule?.customerCode ?? null);
   const [form, setForm] = useState(initial);
-  const [error, setError] = useState<string | null>(null);
-  const [pending, setPending] = useState(false);
   useDirtyDialog(
     JSON.stringify(form) !== JSON.stringify(initial) ||
       customerCode !== (rule?.customerCode ?? null),
@@ -118,11 +115,11 @@ function RuleForm({
   const gradeKnown = materials.some((m) => m.id === grade);
 
   const submit = async () => {
-    if (form.grade === "") return setError("Choose the grade");
-    if (form.supplierCode === "") return setError("Choose the supplier");
+    if (form.grade === "") return save.refuse("Choose the grade");
+    if (form.supplierCode === "") return save.refuse("Choose the supplier");
     const sizes = SIZES.map(([key]) => parseSixteenths(form[key]));
     if (sizes.some((s) => s === undefined)) {
-      return setError("Type each size in inches, like 22.5 or 22 1/2, or leave it blank");
+      return save.refuse("Type each size in inches, like 22.5 or 22 1/2, or leave it blank");
     }
     const [minWidth16ths, maxWidth16ths, minLength16ths, maxLength16ths] = sizes.map(
       (s) => s || null,
@@ -132,34 +129,39 @@ function RuleForm({
       return typed === "" ? null : Number(typed);
     }) as [number | null, number | null];
     if ([minMsf, maxMsf].some((v) => v !== null && !(v > 0))) {
-      return setError("Type each MSF as a number, like 5 or 12.5, or leave it blank");
+      return save.refuse("Type each MSF as a number, like 5 or 12.5, or leave it blank");
     }
-    setPending(true);
-    setError(null);
-    const exit = await save({
-      payload: {
-        ...(rule ? { id: rule.id } : {}),
-        materialId: grade,
-        supplierCode: form.supplierCode,
-        minWidth16ths,
-        maxWidth16ths,
-        minLength16ths,
-        maxLength16ths,
-        minMsf,
-        maxMsf,
-        customerCode: customerCode as BoardSupplierRule["customerCode"],
-        notes: form.notes.trim(),
-      },
-      reactivityKeys: [estimatingKey],
+    const saved = await save.run({
+      ...(rule ? { id: rule.id } : {}),
+      materialId: grade,
+      supplierCode: form.supplierCode,
+      minWidth16ths,
+      maxWidth16ths,
+      minLength16ths,
+      maxLength16ths,
+      minMsf,
+      maxMsf,
+      customerCode: customerCode as BoardSupplierRule["customerCode"],
+      notes: form.notes.trim(),
     });
-    setPending(false);
-    if (Exit.isSuccess(exit)) {
-      toast.success(`${exit.value.grade} is bought from ${exit.value.supplierName} first`);
-      onDone();
-    } else {
-      setError(describeExit(exit));
-    }
+    if (!saved) return;
+    toast.success(`${saved.value.grade} is bought from ${saved.value.supplierName} first`);
+    onDone();
   };
+
+  const box = (key: (typeof SIZES | typeof MSFS)[number][0], label: string, reads?: "size") => (
+    <LabelledInput
+      key={key}
+      reads={reads}
+      id={`${ids}-${key}`}
+      label={label}
+      inputMode="decimal"
+      autoComplete="off"
+      placeholder="Any"
+      value={form[key]}
+      onValue={(value) => set({ [key]: value })}
+    />
+  );
 
   return (
     <form noValidate className="grid gap-4" onSubmit={submits(submit)}>
@@ -199,39 +201,9 @@ function RuleForm({
         </p>
       </Labelled>
       <div className="grid grid-cols-2 gap-4">
-        {SIZES.map(([key, label]) => (
-          <Labelled key={key} id={`${ids}-${key}`} label={label}>
-            <Input
-              reads="size"
-              id={`${ids}-${key}`}
-              inputMode="decimal"
-              autoComplete="off"
-              placeholder="Any"
-              value={form[key]}
-              onChange={(e) => set({ [key]: e.target.value })}
-            />
-          </Labelled>
-        ))}
+        {SIZES.map(([key, label]) => box(key, label, "size"))}
       </div>
-      <div className="grid grid-cols-2 gap-4">
-        {(
-          [
-            ["minMsf", "MSF from"],
-            ["maxMsf", "MSF up to"],
-          ] as const
-        ).map(([key, label]) => (
-          <Labelled key={key} id={`${ids}-${key}`} label={label}>
-            <Input
-              id={`${ids}-${key}`}
-              inputMode="decimal"
-              autoComplete="off"
-              placeholder="Any"
-              value={form[key]}
-              onChange={(e) => set({ [key]: e.target.value })}
-            />
-          </Labelled>
-        ))}
-      </div>
+      <div className="grid grid-cols-2 gap-4">{MSFS.map(([key, label]) => box(key, label))}</div>
       <Labelled id={`${ids}-customer`} label="Only for customer">
         <CustomerPicker
           id={`${ids}-customer`}
@@ -242,16 +214,15 @@ function RuleForm({
           noneLabel="Every customer"
         />
       </Labelled>
-      <Labelled id={`${ids}-notes`} label="Notes">
-        <Input
-          id={`${ids}-notes`}
-          maxLength={500}
-          autoComplete="off"
-          value={form.notes}
-          onChange={(e) => set({ notes: e.target.value })}
-        />
-      </Labelled>
-      <Refusal message={error} />
+      <LabelledInput
+        id={`${ids}-notes`}
+        label="Notes"
+        maxLength={500}
+        autoComplete="off"
+        value={form.notes}
+        onValue={(notes) => set({ notes })}
+      />
+      <Refusal message={save.error} />
       <DialogFooter>
         {rule && canCall("removeBoardSupplierRule") && (
           <ConfirmButton
@@ -261,23 +232,15 @@ function RuleForm({
             title={`Remove the preferred supplier for ${rule.grade}?`}
             description="Board of this grade is proposed from the item's own supplier again."
             confirmLabel="Remove"
-            onConfirm={async () => {
-              const exit = await remove({
-                payload: { id: rule.id },
-                reactivityKeys: [estimatingKey],
-              });
-              if (Exit.isSuccess(exit)) {
-                toast.success(`Preferred supplier for ${rule.grade} removed`);
-                onDone();
-              }
-              return exit;
-            }}
+            onConfirm={() =>
+              remove({ id: rule.id }, `Preferred supplier for ${rule.grade} removed`, onDone)
+            }
           >
             <Trash2Icon />
             Remove
           </ConfirmButton>
         )}
-        <Button type="submit" disabled={pending}>
+        <Button type="submit" disabled={save.busy}>
           Save
         </Button>
       </DialogFooter>

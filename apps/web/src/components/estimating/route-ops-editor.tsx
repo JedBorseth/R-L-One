@@ -2,8 +2,8 @@ import { useAtomValue } from "@effect/atom-react";
 import type { Machine, SpecRouteOpInput, StyleRouteOp, StyleRouteOpInput } from "@rl-one/domain";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
 import { ArrowDownIcon, ArrowUpIcon, PlusIcon, Trash2Icon } from "lucide-react";
-import { type ReactNode, useMemo, useState } from "react";
-import { Choice } from "@/components/choice";
+import { type ComponentProps, type ReactNode, useMemo, useState } from "react";
+import { Choice, type Option } from "@/components/choice";
 import { useDirtyDialog, useSavingDialog } from "@/components/confirm";
 import { condensedTable } from "@/components/data-table/condensed";
 import { insertSeq } from "@/components/production/route-editor";
@@ -11,13 +11,6 @@ import { LeaveGuard } from "@/components/quotes/editor/leave-guard";
 import { Refusal } from "@/components/refusal";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@/components/ui/select";
 import {
   Table,
   TableBody,
@@ -30,7 +23,7 @@ import { formatNumber } from "@/lib/format";
 import { operationCodesAtom } from "@/rpc/estimating";
 import { outsideProcessesAtom } from "@/rpc/outwork";
 import { machinesAtom } from "@/rpc/production";
-import { NONE } from "./dialog-parts";
+import { codeName, NONE, refused } from "./dialog-parts";
 
 /** The step takes its machine's standard operation. */
 const MACHINE_DEFAULT = "_machine";
@@ -58,6 +51,14 @@ export type RouteOpExtras = Partial<StyleRouteOpInput> & Pick<SpecRouteOpInput, 
 export type RouteOpToSave = StyleRouteOpInput & Pick<SpecRouteOpInput, "piece">;
 
 let nextKey = 1;
+
+/** A step that takes its machine's own operation, setup, speed and crew. */
+const STANDARD = {
+  operationCode: MACHINE_DEFAULT,
+  setupMinutes: undefined,
+  runSpeed: undefined,
+  operators: undefined,
+};
 
 /** A saved step, as a style's or a spec's route returns it. */
 export type RouteOp = Pick<
@@ -104,26 +105,23 @@ export function routeToSave(
   for (const [i, row] of rows.entries()) {
     const label = `Step ${i + 1}`;
     if (row.seq === undefined || !Number.isInteger(row.seq) || row.seq <= 0) {
-      return { ok: false, message: `${label}: the sequence is a whole number above 0.` };
+      return refused(`${label}: the sequence is a whole number above 0.`);
     }
     if (seen.has(row.seq)) {
-      return { ok: false, message: `Two steps have sequence ${row.seq}.` };
+      return refused(`Two steps have sequence ${row.seq}.`);
     }
     seen.add(row.seq);
-    if (!row.machineCode) return { ok: false, message: `${label}: choose a machine.` };
+    if (!row.machineCode) return refused(`${label}: choose a machine.`);
     if (!wholeOrBlank(row.setupMinutes)) {
-      return { ok: false, message: `${label}: the set-up is whole minutes, 0 or more.` };
+      return refused(`${label}: the set-up is whole minutes, 0 or more.`);
     }
     if (!wholeOrBlank(row.operators)) {
-      return { ok: false, message: `${label}: operators is a whole number, 0 or more.` };
+      return refused(`${label}: operators is a whole number, 0 or more.`);
     }
     // A machine with no speed in Setup gives its steps 0, which saves as it is.
     const noSpeed = row.runSpeed === 0 && (speedOf(row.machineCode) ?? 0) > 0;
     if (row.runSpeed !== undefined && (!(row.runSpeed >= 0) || noSpeed)) {
-      return {
-        ok: false,
-        message: `${label}: the run speed is above 0, or blank for the machine's standard.`,
-      };
+      return refused(`${label}: the run speed is above 0, or blank for the machine's standard.`);
     }
     route.push({
       ...row.extra,
@@ -133,9 +131,9 @@ export function routeToSave(
         ? {}
         : { operationCode: row.operationCode === NONE ? null : row.operationCode }),
       outsideProcessCode: row.outsideProcessCode === NONE ? null : row.outsideProcessCode,
-      ...(row.setupMinutes !== undefined ? { setupMinutes: row.setupMinutes } : {}),
-      ...(row.runSpeed !== undefined ? { runSpeed: row.runSpeed } : {}),
-      ...(row.operators !== undefined ? { operators: row.operators } : {}),
+      ...(row.setupMinutes !== undefined && { setupMinutes: row.setupMinutes }),
+      ...(row.runSpeed !== undefined && { runSpeed: row.runSpeed }),
+      ...(row.operators !== undefined && { operators: row.operators }),
     });
   }
   return { ok: true, route: route.sort((a, b) => a.seq - b.seq) };
@@ -185,33 +183,19 @@ export function RouteOpsEditor<O extends RouteOp = RouteOp>({
   }, [machinesResult]);
   const byCode = useMemo(() => new Map(machines.map((m) => [m.code, m])), [machines]);
 
-  const machineOptions = (current: string) => [
-    ...(current && !byCode.has(current) ? [{ value: current, label: current }] : []),
-    ...machines.map((m) => ({
-      value: m.code,
-      label: m.description ? `${m.code} · ${m.description}` : m.code,
-    })),
-  ];
-  const operationOptions = (current: string) => [
-    { value: MACHINE_DEFAULT, label: "Machine's standard" },
-    { value: NONE, label: "None" },
-    ...(current !== MACHINE_DEFAULT &&
-    current !== NONE &&
-    !operationCodes.some((c) => c.code === current)
-      ? [{ value: current, label: current }]
-      : []),
-    ...operationCodes.map((c) => ({
-      value: c.code,
-      label: c.description ? `${c.code} · ${c.description}` : c.code,
-    })),
-  ];
-
-  const processOptions = (current: string) => [
-    { value: NONE, label: "Us" },
-    ...(current !== NONE && !processes.some((c) => c.code === current)
-      ? [{ value: current, label: current }]
-      : []),
-    ...processes.map((c) => ({ value: c.code, label: `Supplier: ${c.description || c.code}` })),
+  /** The codes to choose from after `first`, with the one a step has when it is no longer there. */
+  const choices = (
+    codes: ReadonlyArray<{ readonly code: string; readonly description: string }>,
+    current: string,
+    first: ReadonlyArray<readonly [value: string, label: string]> = [],
+    nameOf = codeName,
+  ): ReadonlyArray<Option<string> | false> => [
+    ...first,
+    current !== "" &&
+      !first.some(([value]) => value === current) &&
+      !codes.some((c) => c.code === current) &&
+      current,
+    ...codes.map((c) => [c.code, nameOf(c)] as const),
   ];
 
   const change = (key: number, patch: Partial<Row>) =>
@@ -229,11 +213,8 @@ export function RouteOpsEditor<O extends RouteOp = RouteOp>({
           key: nextKey++,
           seq: insertSeq(last, null) ?? undefined,
           machineCode: "",
-          operationCode: MACHINE_DEFAULT,
           outsideProcessCode: NONE,
-          setupMinutes: undefined,
-          runSpeed: undefined,
-          operators: undefined,
+          ...STANDARD,
         },
       ];
     });
@@ -253,10 +234,7 @@ export function RouteOpsEditor<O extends RouteOp = RouteOp>({
 
   const save = async () => {
     const checked = routeToSave(rows, (code) => byCode.get(code)?.runSpeed);
-    if (!checked.ok) {
-      setError(checked.message);
-      return;
-    }
+    if (!checked.ok) return setError(checked.message);
     setError(null);
     setBusy(true);
     const refusal = await onSave(checked.route);
@@ -298,52 +276,50 @@ export function RouteOpsEditor<O extends RouteOp = RouteOp>({
             {rows.map((row, i) => {
               const machine = byCode.get(row.machineCode);
               const step = `Step ${i + 1}`;
+              const numberBox = (
+                field: "seq" | "setupMinutes" | "runSpeed" | "operators",
+                name: string,
+                standard: number | undefined,
+                props: ComponentProps<typeof Input> = { inputMode: "numeric", min: 0, step: 1 },
+              ) => (
+                <TableCell>
+                  <Input
+                    type="number"
+                    className="tabular"
+                    aria-label={`${step} ${name}`}
+                    placeholder={standard === undefined ? undefined : formatNumber(standard)}
+                    value={row[field] ?? ""}
+                    onChange={(e) => change(row.key, { [field]: numberValue(e.target.value) })}
+                    {...props}
+                  />
+                </TableCell>
+              );
               return (
                 <TableRow key={row.key}>
+                  {numberBox("seq", "sequence", undefined, {
+                    inputMode: "numeric",
+                    min: 1,
+                    step: 1,
+                  })}
                   <TableCell>
-                    <Input
-                      type="number"
-                      inputMode="numeric"
-                      min={1}
-                      step={1}
-                      className="tabular"
-                      aria-label={`${step} sequence`}
-                      value={row.seq ?? ""}
-                      onChange={(e) => change(row.key, { seq: numberValue(e.target.value) })}
-                    />
-                  </TableCell>
-                  <TableCell>
-                    <Select
+                    <Choice
                       value={row.machineCode}
-                      onValueChange={(machineCode) =>
-                        // A different machine brings its own standard operation, setup, speed
-                        // and crew.
-                        change(row.key, {
-                          machineCode,
-                          operationCode: MACHINE_DEFAULT,
-                          setupMinutes: undefined,
-                          runSpeed: undefined,
-                          operators: undefined,
-                        })
-                      }
-                    >
-                      <SelectTrigger className="w-full" aria-label={`${step} machine`}>
-                        <SelectValue placeholder="Choose a machine" />
-                      </SelectTrigger>
-                      <SelectContent>
-                        {machineOptions(row.machineCode).map((o) => (
-                          <SelectItem key={o.value} value={o.value}>
-                            {o.label}
-                          </SelectItem>
-                        ))}
-                      </SelectContent>
-                    </Select>
+                      // A different machine brings its own standards.
+                      onChange={(machineCode) => change(row.key, { machineCode, ...STANDARD })}
+                      options={choices(machines, row.machineCode)}
+                      placeholder="Choose a machine"
+                      className="w-full"
+                      aria-label={`${step} machine`}
+                    />
                   </TableCell>
                   <TableCell>
                     <Choice
                       value={row.operationCode}
                       onChange={(operationCode) => change(row.key, { operationCode })}
-                      options={operationOptions(row.operationCode).map((o) => [o.value, o.label])}
+                      options={choices(operationCodes, row.operationCode, [
+                        [MACHINE_DEFAULT, "Machine's standard"],
+                        [NONE, "None"],
+                      ])}
                       className="w-full"
                       aria-label={`${step} operation`}
                     />
@@ -352,55 +328,23 @@ export function RouteOpsEditor<O extends RouteOp = RouteOp>({
                     <Choice
                       value={row.outsideProcessCode}
                       onChange={(outsideProcessCode) => change(row.key, { outsideProcessCode })}
-                      options={processOptions(row.outsideProcessCode).map((o) => [
-                        o.value,
-                        o.label,
-                      ])}
+                      options={choices(
+                        processes,
+                        row.outsideProcessCode,
+                        [[NONE, "Us"]],
+                        (c) => `Supplier: ${c.description || c.code}`,
+                      )}
                       className="w-full"
                       aria-label={`${step} done by`}
                     />
                   </TableCell>
-                  <TableCell>
-                    <Input
-                      type="number"
-                      inputMode="numeric"
-                      min={0}
-                      step={1}
-                      className="tabular"
-                      aria-label={`${step} setup minutes`}
-                      placeholder={machine ? formatNumber(machine.setupMinutes) : undefined}
-                      value={row.setupMinutes ?? ""}
-                      onChange={(e) =>
-                        change(row.key, { setupMinutes: numberValue(e.target.value) })
-                      }
-                    />
-                  </TableCell>
-                  <TableCell>
-                    <Input
-                      type="number"
-                      inputMode="decimal"
-                      min={0}
-                      step="any"
-                      className="tabular"
-                      aria-label={`${step} run speed`}
-                      placeholder={machine ? formatNumber(machine.runSpeed) : undefined}
-                      value={row.runSpeed ?? ""}
-                      onChange={(e) => change(row.key, { runSpeed: numberValue(e.target.value) })}
-                    />
-                  </TableCell>
-                  <TableCell>
-                    <Input
-                      type="number"
-                      inputMode="numeric"
-                      min={0}
-                      step={1}
-                      className="tabular"
-                      aria-label={`${step} operators`}
-                      placeholder={machine ? formatNumber(machine.operators) : undefined}
-                      value={row.operators ?? ""}
-                      onChange={(e) => change(row.key, { operators: numberValue(e.target.value) })}
-                    />
-                  </TableCell>
+                  {numberBox("setupMinutes", "setup minutes", machine?.setupMinutes)}
+                  {numberBox("runSpeed", "run speed", machine?.runSpeed, {
+                    inputMode: "decimal",
+                    min: 0,
+                    step: "any",
+                  })}
+                  {numberBox("operators", "operators", machine?.operators)}
                   <TableCell className="whitespace-nowrap">
                     <Button
                       variant="ghost"

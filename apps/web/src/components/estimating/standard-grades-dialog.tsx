@@ -1,24 +1,23 @@
-import { useAtomSet, useAtomValue } from "@effect/atom-react";
+import { useAtomValue } from "@effect/atom-react";
 import { boardGradeName, boardTestOptionLabel, boardTestsFor, wallOfFlute } from "@rl-one/domain";
-import * as Exit from "effect/Exit";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
 import { useMemo, useState } from "react";
 import { toast } from "sonner";
 import { Choice } from "@/components/choice";
 import { useSavingDialog } from "@/components/confirm";
-import { DialogButtons, DialogHead } from "@/components/dialog-parts";
+import { DialogButtons, DialogFor, DialogHead } from "@/components/dialog-parts";
 import { Labelled } from "@/components/field-box";
 import { Refusal } from "@/components/refusal";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
-import { Dialog, DialogContent } from "@/components/ui/dialog";
-import { describeExit } from "@/lib/errors";
+import { useSave } from "@/lib/use-save";
 import {
   addStandardMaterialsAtom,
   estimatingKey,
   flutesAtom,
   materialsAtom,
 } from "@/rpc/estimating";
+import { codeName } from "./dialog-parts";
 
 /**
  * Add the grades RL quotes from (rl-erp's price books: 20 to 62 ECT and 125# to 275# single
@@ -34,16 +33,14 @@ export function StandardGradesDialog({
   readonly onOpenChange: (open: boolean) => void;
 }) {
   return (
-    <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="sm:max-w-[560px]">
-        {open && <StandardGradesBody onDone={() => onOpenChange(false)} />}
-      </DialogContent>
-    </Dialog>
+    <DialogFor on={open || null} onClose={() => onOpenChange(false)} className="sm:max-w-[560px]">
+      {() => <StandardGradesBody onDone={() => onOpenChange(false)} />}
+    </DialogFor>
   );
 }
 
 function StandardGradesBody({ onDone }: { readonly onDone: () => void }) {
-  const add = useAtomSet(addStandardMaterialsAtom, { mode: "promiseExit" });
+  const save = useSave(addStandardMaterialsAtom, [estimatingKey]);
   const flutes = AsyncResult.getOrElse(useAtomValue(flutesAtom), () => []);
   const existing = AsyncResult.getOrElse(
     useAtomValue(materialsAtom({ includeInactive: true })),
@@ -51,39 +48,29 @@ function StandardGradesBody({ onDone }: { readonly onDone: () => void }) {
   );
   const [flute, setFlute] = useState("");
   const [ticked, setTicked] = useState<ReadonlySet<string>>(new Set());
-  const [busy, setBusy] = useState(false);
-  useSavingDialog(busy);
-  const [error, setError] = useState<string | null>(null);
+  useSavingDialog(save.busy);
 
   const names = useMemo(
     () => new Set(existing.map((m) => m.grade.trim().toUpperCase())),
     [existing],
   );
-  const tests = flute ? boardTestsFor(flute) : [];
-  const isSetUp = (key: string) => {
-    const test = tests.find((t) => t.key === key);
-    return test ? names.has(boardGradeName(test, flute).toUpperCase()) : false;
-  };
+  const tests = flute
+    ? boardTestsFor(flute).map((test) => ({
+        ...test,
+        setUp: names.has(boardGradeName(test, flute).toUpperCase()),
+      }))
+    : [];
   const wall = wallOfFlute(flute);
 
   const submit = async () => {
-    setError(null);
-    const keys = tests.filter((t) => ticked.has(t.key) && !isSetUp(t.key)).map((t) => t.key);
-    if (!flute) return setError("Choose the flute.");
-    if (keys.length === 0) return setError("Tick the grades to add.");
-    setBusy(true);
-    const exit = await add({
-      payload: { fluteCode: flute, keys },
-      reactivityKeys: [estimatingKey],
-    });
-    setBusy(false);
-    if (Exit.isSuccess(exit)) {
-      const n = exit.value.length;
-      toast.success(n === 1 ? "Added 1 board grade" : `Added ${n} board grades`);
-      onDone();
-    } else {
-      setError(describeExit(exit));
-    }
+    if (!flute) return save.refuse("Choose the flute.");
+    const keys = tests.filter((t) => ticked.has(t.key) && !t.setUp).map((t) => t.key);
+    if (keys.length === 0) return save.refuse("Tick the grades to add.");
+    const added = await save.run({ fluteCode: flute, keys });
+    if (!added) return;
+    const n = added.value.length;
+    toast.success(n === 1 ? "Added 1 board grade" : `Added ${n} board grades`);
+    onDone();
   };
 
   return (
@@ -100,10 +87,7 @@ function StandardGradesBody({ onDone }: { readonly onDone: () => void }) {
             setFlute(f);
             setTicked(new Set());
           }}
-          options={flutes.map((f) => [
-            f.code,
-            f.description ? `${f.code} · ${f.description}` : f.code,
-          ])}
+          options={flutes.map((f) => [f.code, codeName(f)])}
           placeholder="Choose a flute"
           id="standard-grades-flute"
           className="w-full"
@@ -117,7 +101,7 @@ function StandardGradesBody({ onDone }: { readonly onDone: () => void }) {
           </legend>
           <div className="grid grid-cols-2 gap-x-6 gap-y-2 sm:grid-cols-3">
             {tests.map((t) => {
-              const done = isSetUp(t.key);
+              const done = t.setUp;
               const id = `standard-grade-${t.key}`;
               return (
                 <div key={t.key} className="flex items-center gap-2 text-sm">
@@ -146,9 +130,7 @@ function StandardGradesBody({ onDone }: { readonly onDone: () => void }) {
             <Button
               variant="outline"
               size="sm"
-              onClick={() =>
-                setTicked(new Set(tests.filter((t) => !isSetUp(t.key)).map((t) => t.key)))
-              }
+              onClick={() => setTicked(new Set(tests.filter((t) => !t.setUp).map((t) => t.key)))}
             >
               Tick all
             </Button>
@@ -156,9 +138,9 @@ function StandardGradesBody({ onDone }: { readonly onDone: () => void }) {
         </fieldset>
       )}
 
-      <Refusal message={error} />
+      <Refusal message={save.error} />
 
-      <DialogButtons onCancel={onDone} save="Add grades" disabled={busy} onSave={submit} />
+      <DialogButtons onCancel={onDone} save="Add grades" disabled={save.busy} onSave={submit} />
     </div>
   );
 }
