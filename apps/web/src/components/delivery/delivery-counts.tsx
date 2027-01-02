@@ -1,9 +1,10 @@
 import type { CollectedPallets, ShortLine, StopDelivery, StopLine } from "@rl-one/domain";
-import { useState } from "react";
+import { type ComponentProps, type ReactNode, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { qty } from "@/lib/format";
+import { cn } from "@/lib/utils";
 
 /**
  * What is counted at the door (docs/transport.md, "Quantities and empty pallets"): how many of
@@ -64,6 +65,41 @@ export const readCounts = (
   return { shortLines, emptyPallets };
 };
 
+/** What a count is of, and its box. */
+function CountBox({
+  id,
+  labelClass,
+  label,
+  onType,
+  children,
+  ...box
+}: {
+  readonly id: string;
+  readonly labelClass: string;
+  readonly label: ReactNode;
+  readonly onType: (value: string) => void;
+  /** After the box. */
+  readonly children?: ReactNode;
+} & Omit<ComponentProps<typeof Input>, "id" | "onChange">) {
+  return (
+    <div className="flex items-center gap-3">
+      <Label htmlFor={id} className={cn("min-w-0 flex-1 font-normal", labelClass)}>
+        {label}
+      </Label>
+      <Input
+        id={id}
+        type="number"
+        inputMode="numeric"
+        min={0}
+        className="h-11 w-24 text-right text-base"
+        onChange={(e) => onType(e.currentTarget.value)}
+        {...box}
+      />
+      {children}
+    </div>
+  );
+}
+
 /** How many of each line arrived, on a short delivery. */
 export function ShortLineFields({
   lines,
@@ -79,32 +115,25 @@ export function ShortLineFields({
       <p className="text-muted-foreground text-xs">
         Leave a line blank if all of it came, or if nobody counted.
       </p>
-      {lines.map((line) => {
-        const id = `short-${line.despatchLineId}`;
-        return (
-          <div key={line.despatchLineId} className="flex items-center gap-3">
-            <Label htmlFor={id} className="grid min-w-0 flex-1 gap-0.5 font-normal">
-              <span className="truncate font-medium">{line.partNo}</span>
-              <span className="text-muted-foreground truncate text-xs">{line.description}</span>
-            </Label>
-            <Input
-              id={id}
-              type="number"
-              inputMode="numeric"
-              min={0}
-              max={line.quantity}
-              className="h-11 w-24 text-right text-base"
-              aria-label={`${line.partNo} delivered`}
-              value={state.lines[line.despatchLineId] ?? ""}
-              onChange={(e) => {
-                const { value } = e.currentTarget;
-                state.setLines((all) => ({ ...all, [line.despatchLineId]: value }));
-              }}
-            />
-            <span className="text-muted-foreground w-20 text-sm">of {qty(line.quantity)}</span>
-          </div>
-        );
-      })}
+      {lines.map(({ despatchLineId: id, partNo, description, quantity }) => (
+        <CountBox
+          key={id}
+          id={`short-${id}`}
+          labelClass="grid gap-0.5"
+          label={
+            <>
+              <span className="truncate font-medium">{partNo}</span>
+              <span className="text-muted-foreground truncate text-xs">{description}</span>
+            </>
+          }
+          aria-label={`${partNo} delivered`}
+          max={quantity}
+          value={state.lines[id] ?? ""}
+          onType={(value) => state.setLines((all) => ({ ...all, [id]: value }))}
+        >
+          <span className="text-muted-foreground w-20 text-sm">of {qty(quantity)}</span>
+        </CountBox>
+      ))}
     </fieldset>
   );
 }
@@ -135,31 +164,19 @@ export function EmptyPalletFields({
   return (
     <fieldset className="grid gap-2">
       <legend className="mb-1 text-sm font-medium">Empty pallets collected</legend>
-      {all.map((size) => {
-        const id = `pallets-${size.code}`;
-        return (
-          <div key={size.code} className="flex items-center gap-3">
-            <Label htmlFor={id} className="min-w-0 flex-1 truncate font-normal">
-              {size.description || size.code}
-            </Label>
-            <Input
-              id={id}
-              type="number"
-              inputMode="numeric"
-              min={0}
-              max={999}
-              placeholder="0"
-              className="h-11 w-24 text-right text-base"
-              aria-label={`Empty pallets ${size.description || size.code}`}
-              value={state.pallets[size.code] ?? ""}
-              onChange={(e) => {
-                const { value } = e.currentTarget;
-                state.setPallets((before) => ({ ...before, [size.code]: value }));
-              }}
-            />
-          </div>
-        );
-      })}
+      {all.map(({ code, description }) => (
+        <CountBox
+          key={code}
+          id={`pallets-${code}`}
+          labelClass="truncate"
+          label={description || code}
+          aria-label={`Empty pallets ${description || code}`}
+          max={999}
+          placeholder="0"
+          value={state.pallets[code] ?? ""}
+          onType={(value) => state.setPallets((before) => ({ ...before, [code]: value }))}
+        />
+      ))}
     </fieldset>
   );
 }
@@ -170,7 +187,9 @@ export const countLines = (
   bolLines: ReadonlyArray<StopLine>,
   sizes: ReadonlyArray<PalletSizeChoice>,
 ): ReadonlyArray<string> => {
-  const pallets = counts.emptyPallets ?? [];
+  const pallets = (counts.emptyPallets ?? []).map(
+    (p) => `${p.quantity} × ${sizes.find((s) => s.code === p.code)?.description || p.code}`,
+  );
   return [
     ...(counts.shortLines ?? []).map((short) => {
       const line = bolLines.find((l) => l.despatchLineId === short.despatchLineId);
@@ -178,16 +197,7 @@ export const countLines = (
         ? `${line.partNo}: ${qty(short.delivered)} of ${qty(line.quantity)} arrived`
         : `One line: ${qty(short.delivered)} arrived`;
     }),
-    ...(pallets.length === 0
-      ? []
-      : [
-          `Empty pallets collected: ${pallets
-            .map(
-              (p) =>
-                `${p.quantity} × ${sizes.find((s) => s.code === p.code)?.description || p.code}`,
-            )
-            .join(", ")}`,
-        ]),
+    ...(pallets.length === 0 ? [] : [`Empty pallets collected: ${pallets.join(", ")}`]),
   ];
 };
 
