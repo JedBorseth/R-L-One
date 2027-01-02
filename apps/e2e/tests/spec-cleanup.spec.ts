@@ -1,20 +1,29 @@
+import type { Page } from "@playwright/test";
 import { businessDaysFromToday } from "./dates.ts";
 import { expect, type Rpc, test } from "./fixtures.ts";
 import { chooseCustomer } from "./pickers.ts";
 import { newCustomer } from "./quotes-helpers.ts";
-import { closeWith } from "./records.ts";
-import { openDialog, press, rowWith, says } from "./screen.ts";
+import { CARTON, closeWith } from "./records.ts";
+import { openDialog, press, rowWith, says, shows } from "./screen.ts";
 
+/** A customer's pending item, 1,000 and up at 1.10. */
 async function newSpec(rpc: Rpc, customerCode: string) {
-  const spec = await rpc.createSpec({
+  const { specNo } = await rpc.createSpec({
     customerCode,
     description: `ZZ clean-up ${customerCode}`,
-    length16ths: 192,
-    width16ths: 160,
-    depth16ths: 128,
+    ...CARTON,
   });
-  await rpc.setSpecQtyBreaks({ specNo: spec.specNo, breaks: [{ quantity: 1000, priceEach: 1.1 }] });
-  return spec.specNo;
+  await rpc.setSpecQtyBreaks({ specNo, breaks: [{ quantity: 1000, priceEach: 1.1 }] });
+  return specNo;
+}
+
+const pageTop = (page: Page) =>
+  page.locator("header").filter({ has: page.getByRole("heading", { level: 1 }) });
+
+/** Opens an item's History tab; returns its entries. */
+async function itemHistory(page: Page) {
+  await page.getByRole("tab", { name: "History", exact: true }).click();
+  return page.getByRole("list", { name: "Item history" });
 }
 
 test("copies an item to another customer and opens the copy", async ({ page, rpc }) => {
@@ -31,17 +40,14 @@ test("copies an item to another customer and opens the copy", async ({ page, rpc
 
   await expect(page).not.toHaveURL(new RegExp(`/specs/${specNo}$`));
   await expect(page).toHaveURL(/\/specs\/[A-Z]{2,5}\d+$/);
-  const header = page.locator("header").filter({ has: page.getByRole("heading", { level: 1 }) });
-  await says(header, other.name, "Pending");
+  await says(pageTop(page), other.name, "Pending");
   await expect(rowWith(page, "1,000+")).toContainText("$1.10");
-  await page.getByRole("tab", { name: "History", exact: true }).click();
-  const history = page.getByRole("list", { name: "Item history" });
+  const history = await itemHistory(page);
   await expect(history).toContainText(`Copied from item ${specNo}`);
 
-  await history.getByRole("link", { name: String(specNo) }).click();
+  await history.getByRole("link", { name: specNo }).click();
   await expect(page).toHaveURL(new RegExp(`/specs/${specNo}$`));
-  await page.getByRole("tab", { name: "History", exact: true }).click();
-  await expect(page.getByRole("list", { name: "Item history" })).toContainText("Copied to item");
+  await expect(await itemHistory(page)).toContainText("Copied to item");
 });
 
 test("moves an item to another customer, then archives and restores it", async ({ page, rpc }) => {
@@ -57,20 +63,19 @@ test("moves an item to another customer, then archives and restores it", async (
   await dialog.getByLabel("Reason").fill("ZZ account merged");
   await closeWith(dialog, "Move item");
 
-  const header = page.locator("header").filter({ has: page.getByRole("heading", { level: 1 }) });
-  await expect(header).toContainText(other.name);
-  await page.getByRole("tab", { name: "History", exact: true }).click();
-  const history = page.getByRole("list", { name: "Item history" });
+  await expect(pageTop(page)).toContainText(other.name);
+  const history = await itemHistory(page);
   await says(history, `Moved from ${owner.code} to ${other.code}`, "ZZ account merged");
 
   await press(page, "Archive");
   await press(page.getByRole("dialog", { name: `Archive item ${specNo}?` }), "Archive item");
-  await expect(page.getByText("Specification · archived")).toBeVisible();
+  const archived = page.getByText("Specification · archived");
+  await expect(archived).toBeVisible();
   await expect(page.getByRole("button", { name: "Move" })).toHaveCount(0);
   await expect(history).toContainText("Archived");
 
   await press(page, "Restore");
-  await expect(page.getByText("Specification · archived")).toBeHidden();
+  await expect(archived).toBeHidden();
   await expect(history).toContainText("Restored");
 });
 
@@ -89,10 +94,10 @@ test("archives old items after a preview and restores one from the archive", asy
   await chooseCustomer(dialog, customer.code);
   await press(dialog, "Preview");
 
-  await expect(dialog.getByText("2 items will be archived.")).toBeVisible();
+  await shows(dialog, "2 items will be archived.");
   const list = dialog.getByRole("table", { name: "Items to archive" });
-  await expect(rowWith(list, String(first))).toContainText("Never");
-  await expect(rowWith(list, String(second))).toBeVisible();
+  await expect(rowWith(list, first)).toContainText("Never");
+  await expect(rowWith(list, second)).toBeVisible();
   await closeWith(dialog, "Archive 2 items");
   await expect(page.getByText("Archived 2 items")).toBeVisible();
 
@@ -101,13 +106,12 @@ test("archives old items after a preview and restores one from the archive", asy
 
   await page.getByRole("tab", { name: "Archived" }).click();
   await page.getByRole("textbox", { name: "Search" }).fill(customer.code);
-  const row = rowWith(page, String(first));
+  const row = rowWith(page, first);
   await expect(row).toBeVisible();
   await row.click();
-  const sheet = page.getByRole("dialog", { name: String(first) });
-  await press(sheet, "Restore");
+  await press(page.getByRole("dialog", { name: first }), "Restore");
   await expect(page.getByText(`Item ${first} restored`)).toBeVisible();
   await page.keyboard.press("Escape");
-  await expect(rowWith(page, String(first))).toHaveCount(0);
-  await expect(rowWith(page, String(second))).toBeVisible();
+  await expect(row).toHaveCount(0);
+  await expect(rowWith(page, second)).toBeVisible();
 });

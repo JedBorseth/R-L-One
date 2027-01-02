@@ -1,5 +1,6 @@
+import type { Page } from "@playwright/test";
 import { expect, type Rpc, test } from "./fixtures.ts";
-import { CARTON, customerNamed, orderItem, priceAndApprove } from "./records.ts";
+import { addStock, orderedItem } from "./records.ts";
 import { openDialog, press } from "./screen.ts";
 
 /**
@@ -10,21 +11,14 @@ import { openDialog, press } from "./screen.ts";
 
 /** An approved, ordered item with 500 free in stock on its first version. */
 async function stockedItem(rpc: Rpc) {
-  const code = await customerNamed(rpc, "ZZ Item stock");
-  const { specNo } = await rpc.createSpec({
-    customerCode: code,
-    description: "ZZ stocked RSC",
-    ...CARTON,
-  });
-  await priceAndApprove(rpc, specNo, [{ quantity: 1000, priceEach: 1.5 }]);
-  const created = await orderItem(rpc, specNo, 1000, { price: 1.5, dueIn: 10 });
-  await rpc.adjustStock({
-    partId: created.line.partId,
-    quantityDelta: 500,
-    reasonText: "ZZ overrun",
-  });
+  const breaks = [{ quantity: 1000, priceEach: 1.5 }];
+  const { specNo, partId } = await orderedItem(rpc, "ZZ Item stock", { breaks });
+  await addStock(rpc, partId, 500);
   return { specNo, next: `${specNo}.1` };
 }
+
+const panel = (page: Page, name: string) =>
+  page.locator('[data-slot="panel"]', { has: page.getByRole("heading", { name, exact: true }) });
 
 test("shows an item's stock and brings it to a new version when that is approved", async ({
   page,
@@ -33,15 +27,11 @@ test("shows an item's stock and brings it to a new version when that is approved
   const { specNo, next } = await stockedItem(rpc);
 
   await page.goto(`/specs/${specNo}`);
-  const stock = page.locator('[data-slot="panel"]', {
-    has: page.getByRole("heading", { name: "Stock", exact: true }),
-  });
-  await expect(stock.getByTestId("item-stock")).toHaveText("500");
+  const stock = panel(page, "Stock");
+  const onHand = stock.getByTestId("item-stock");
+  await expect(onHand).toHaveText("500");
   await expect(stock.getByRole("link", { name: "Pallets and history" })).toBeVisible();
-  const versions = page.locator('[data-slot="panel"]', {
-    has: page.getByRole("heading", { name: "Versions", exact: true }),
-  });
-  await expect(versions).toContainText("500 in stock");
+  await expect(panel(page, "Versions")).toContainText("500 in stock");
 
   // A new version starts with none: the stock stays on the version it was made to.
   const raise = await openDialog(page, "New version", `New version of item ${specNo}`);
@@ -49,7 +39,7 @@ test("shows an item's stock and brings it to a new version when that is approved
   await raise.getByLabel("Reason").fill("ZZ new print");
   await press(raise, "Raise version");
   await expect(page.getByRole("heading", { name: next })).toBeVisible();
-  await expect(stock.getByTestId("item-stock")).toHaveText("0");
+  await expect(onHand).toHaveText("0");
   await expect(stock).toContainText(`Stock can move to ${next} once it is approved.`);
   await expect(stock.getByRole("button", { name: /Move the stock/ })).toHaveCount(0);
 
@@ -60,7 +50,7 @@ test("shows an item's stock and brings it to a new version when that is approved
     .check();
   await press(approve, /^Approve( anyway)?$/);
   await expect(page.getByText(`Item ${next} is Approved`)).toBeVisible();
-  await expect(stock.getByTestId("item-stock")).toHaveText("500");
+  await expect(onHand).toHaveText("500");
 });
 
 test("moves an older version's stock to the approved version from the Stock panel", async ({
@@ -72,13 +62,12 @@ test("moves an older version's stock to the approved version from the Stock pane
   await rpc.setSpecStatus({ specNo, versionNo: 2, status: "approved" });
 
   await page.goto(`/specs/${specNo}`);
-  const stock = page.locator('[data-slot="panel"]', {
-    has: page.getByRole("heading", { name: "Stock", exact: true }),
-  });
-  await expect(stock.getByTestId("item-stock")).toHaveText("0");
+  const stock = panel(page, "Stock");
+  const onHand = stock.getByTestId("item-stock");
+  await expect(onHand).toHaveText("0");
   await press(stock, `Move the stock of ${specNo} to ${next}`);
   const confirm = page.getByRole("alertdialog", { name: `Move 500 from ${specNo} to ${next}?` });
   await press(confirm, "Move stock");
   await expect(page.getByText(`500 moved from ${specNo} to ${next}`)).toBeVisible();
-  await expect(stock.getByTestId("item-stock")).toHaveText("500");
+  await expect(onHand).toHaveText("500");
 });

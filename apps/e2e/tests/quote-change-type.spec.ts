@@ -1,22 +1,22 @@
 import { expect, type Rpc, test } from "./fixtures.ts";
 import {
-  newCustomer,
-  newQuote,
+  type Customer,
+  customerQuote,
   openQuote,
   openQuoteTab,
   priceOf,
   quantities,
   testCode,
 } from "./quotes-helpers.ts";
-import { openDialog, pickAction, press, says } from "./screen.ts";
+import { openDialog, pickAction, press, says, shows } from "./screen.ts";
 
 test.describe.configure({ timeout: 90_000 });
 
 /** A tray as an old quote was read in: the board only in words, two empty steps, typed prices. */
-async function customTray(rpc: Rpc, customerCode: string, title: string) {
-  const quote = await newQuote(rpc, { quoteType: "custom", customerCode, title });
-  await rpc.saveQuote({
-    quoteNo: quote.quoteNo,
+async function customTray(rpc: Rpc, title: string, given?: Customer) {
+  const { customer, quote } = await customerQuote(rpc, "custom", {
+    customer: given,
+    title,
     inputs: {
       style: "Tray",
       dims: { L: 16, W: 12, D: 3 },
@@ -27,19 +27,18 @@ async function customTray(rpc: Rpc, customerCode: string, title: string) {
     },
   });
   await rpc.saveQuote({ quoteNo: quote.quoteNo, priceOverrides: { "500": 3.217, "1000": 2.85 } });
-  return quote;
+  return { customer, quote };
 }
 
 test("a Custom quote's steps offer every machine, and one with no rate says so", async ({
   page,
   rpc,
 }) => {
-  const customer = await newCustomer(rpc);
   // Set up with no rate and no speed, as most of the real ones are.
   const code = testCode(6);
   const name = `ZZ saw ${code}`;
   await rpc.createMachine({ code, description: name });
-  const quote = await customTray(rpc, customer.code, `ZZ steps ${testCode()}`);
+  const { quote } = await customTray(rpc, "ZZ steps");
   await openQuote(page, quote);
 
   const centre = page.getByRole("combobox", { name: "Work centre" }).first();
@@ -56,8 +55,7 @@ test("a tray moves to Trays from its page, and says what it leaves behind", asyn
   page,
   rpc,
 }) => {
-  const customer = await newCustomer(rpc);
-  const quote = await customTray(rpc, customer.code, `ZZ tray ${testCode()}`);
+  const { quote } = await customTray(rpc, "ZZ tray");
   await openQuote(page, quote);
   await pickAction(page, "More actions", "Change quote type");
   const dialog = page.getByRole("dialog", { name: `Change the type of quote ${quote.reference}` });
@@ -69,7 +67,7 @@ test("a tray moves to Trays from its page, and says what it leaves behind", asyn
     "Typed prices stay: 500 at $3.217, 1,000 at $2.85",
   );
   await press(dialog, "Change type");
-  await expect(page.getByText(`Quote ${quote.reference} is now under Trays`)).toBeVisible();
+  await shows(page, `Quote ${quote.reference} is now under Trays`);
   await expect(dialog).toHaveCount(0);
 
   // The tray's own form, with the same prices.
@@ -89,10 +87,9 @@ test("several Custom trays are found under Trays and moved together from the lis
   page,
   rpc,
 }) => {
-  const customer = await newCustomer(rpc);
   const tag = `ZZ trays ${testCode()}`;
-  const a = await customTray(rpc, customer.code, `${tag} one`);
-  const b = await customTray(rpc, customer.code, `${tag} two`);
+  const { customer, quote: a } = await customTray(rpc, `${tag} one`);
+  const { quote: b } = await customTray(rpc, `${tag} two`, customer);
   await page.goto(`/quotes?q=${encodeURIComponent(tag)}`);
   for (const q of [a, b]) {
     await page

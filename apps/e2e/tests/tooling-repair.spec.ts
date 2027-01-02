@@ -1,6 +1,6 @@
 import { expect, test } from "./fixtures.ts";
 import { testCode } from "./print-helpers.ts";
-import { CARTON, closeWith, orderItem, priceAndApprove } from "./records.ts";
+import { closeWith, orderedItem } from "./records.ts";
 import { openDialog, openPage, press, rowWith, says } from "./screen.ts";
 
 /**
@@ -16,19 +16,12 @@ test("a die flagged Needs repair warns on its order and job until it is repaired
   page,
   rpc,
 }) => {
-  const code = testCode();
   const dieNumber = `ZZ-${testCode("", 6)}`;
-  await rpc.createCustomer({ code, name: `ZZ Repair ${code}` });
   await rpc.createTooling({ kind: "die", number: dieNumber, description: "ZZ tray die" });
-  const spec = await rpc.createSpec({
-    customerCode: code,
-    description: "ZZ die-cut tray",
-    ...CARTON,
+  const { orderNo, woNo } = await orderedItem(rpc, "ZZ Repair", {
     dieCut: true,
     dieRef: dieNumber,
   });
-  await priceAndApprove(rpc, spec.specNo, [{ quantity: 100, priceEach: 1.5 }]);
-  const { order, line } = await orderItem(rpc, spec.specNo, 1000, { price: 1.5, dueIn: 10 });
 
   // Flag it on Tooling › Dies.
   await openPage(page, "/tooling/dies", "Dies");
@@ -47,14 +40,13 @@ test("a die flagged Needs repair warns on its order and job until it is repaired
 
   // The order warns about it.
   const warning = `Die ${dieNumber} needs repair: Rule broken on the back panel`;
-  await page.goto(`/orders/${order.orderNo}`);
-  await expect(page.getByTestId("tooling-repair-notice")).toContainText(warning);
+  const notice = page.getByTestId("tooling-repair-notice");
+  await page.goto(`/orders/${orderNo}`);
+  await expect(notice).toContainText(warning);
 
   // So does its job, on its page and its badges.
-  if (line.worksOrderNo !== null) {
-    await page.goto(`/production/${line.worksOrderNo}`);
-    await expect(page.getByTestId("tooling-repair-notice")).toContainText(warning);
-  }
+  await page.goto(`/production/${woNo}`);
+  await expect(notice).toContainText(warning);
 
   // The dashboard counts it, and opens Tooling to order › Repairs.
   await rpc.setMyDashboard({ dashboard: "purchasing", panels: null });
@@ -64,22 +56,20 @@ test("a die flagged Needs repair warns on its order and job until it is repaired
     .getByRole("link", { name: /^Tooling to repair: [1-9]/ })
     .click({ timeout: 30_000 });
   await expect(page).toHaveURL(/\/tooling\/to-order\?state=repairs/);
-  const repair = rowWith(page, dieNumber);
-  await says(repair, "Rule broken on the back panel", String(order.orderNo));
+  await says(row, "Rule broken on the back panel", String(orderNo));
   await expect(
-    repair.getByRole("button", { name: `Create repair PO for Die ${dieNumber}` }),
+    row.getByRole("button", { name: `Create repair PO for Die ${dieNumber}` }),
   ).toBeVisible();
 
   // Repaired clears it.
-  const done = await openDialog(repair, `${dieNumber} repaired`, `Die ${dieNumber} repaired?`);
+  const done = await openDialog(row, `${dieNumber} repaired`, `Die ${dieNumber} repaired?`);
   await done.getByLabel("What was done").fill("Rule replaced in-house");
   await closeWith(done, "Repaired");
-  await expect(rowWith(page, dieNumber)).toHaveCount(0);
+  await expect(row).toHaveCount(0);
 
   await page.goto("/tooling/dies");
   await page.getByLabel("Search").fill(dieNumber);
-  const after = rowWith(page, dieNumber);
-  await expect(after).toContainText("Good");
-  await expect(after.getByTestId("tooling-needs-repair")).toHaveCount(0);
-  await expect(after.getByRole("button", { name: `${dieNumber} repaired` })).toHaveCount(0);
+  await expect(row).toContainText("Good");
+  await expect(row.getByTestId("tooling-needs-repair")).toHaveCount(0);
+  await expect(row.getByRole("button", { name: `${dieNumber} repaired` })).toHaveCount(0);
 });

@@ -47,6 +47,7 @@ test("lists an item with its size in inches and opens the quick look", async ({ 
   await findItems(page, code);
   await expect(page.getByRole("heading", { name: "Items" })).toBeVisible();
   const row = rowWith(page, specNo);
+  await expect(row).toBeVisible();
   await says(row, "18.3125″ × 12.5″ × 10.5″", `REF-${code}`, "Pending");
 
   await row.click();

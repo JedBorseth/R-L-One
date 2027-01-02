@@ -14,12 +14,8 @@ test("read-only staff see a quote's overview, without prices or edit buttons", a
   rpc,
   pageAs,
 }) => {
-  const { quote } = await customerQuote(rpc, "partition", {
-    title: `ZZ access ${testCode()}`,
-  });
-
+  const { quote } = await customerQuote(rpc, "partition");
   const page = await pageAs(["readonly"]);
-
   await openPage(page, "/quotes", "Quotes");
   await expect(page.locator('[aria-busy="true"]')).toHaveCount(0);
   await expect(page.getByRole("link", { name: "New quote" })).toHaveCount(0);
@@ -38,12 +34,8 @@ test("read-only staff see a quote's overview, without prices or edit buttons", a
 });
 
 test("sales price quotes by their margins, without seeing costs", async ({ rpc, pageAs }) => {
-  const { quote } = await customerQuote(rpc, "partition", {
-    title: `ZZ sales ${testCode()}`,
-  });
-
+  const { quote } = await customerQuote(rpc, "partition");
   const page = await pageAs(["sales"]);
-
   await openQuote(page, quote);
   await expect(page.getByRole("button", { name: /^Save/ })).toBeVisible();
   await expect(page.getByText("Prices are not shown for your role")).toHaveCount(0);
@@ -64,20 +56,16 @@ test("read-only staff see setup screens without edit buttons, rates or costs", a
   await rpc.createMachine({ code, description: "ZZ access gluer", labourRate: 70 });
 
   const page = await pageAs(["readonly"]);
-
-  await page.goto("/setup/machines");
-  await expect(page.getByRole("heading", { level: 1 })).toHaveText("Machines");
+  await openPage(page, "/setup/machines", "Machines");
   await expect(page.locator('[aria-busy="true"]')).toHaveCount(0);
   await expect(await drawnRow(page, code)).toContainText("ZZ access gluer");
   await hasNo(page, "button", "New machine", `Edit ${code}`);
   await expect(page.getByRole("columnheader", { name: "Labour /h" })).toHaveCount(0);
 
-  await page.goto("/setup/calendar");
-  await expect(page.getByRole("heading", { level: 1 })).toHaveText("Production calendar");
+  await openPage(page, "/setup/calendar", "Production calendar");
   await expect(page.getByRole("button", { name: "Set a day" })).toHaveCount(0);
 
-  await page.goto("/setup/flutes");
-  await expect(page.getByRole("heading", { level: 1 })).toHaveText("Flutes");
+  await openPage(page, "/setup/flutes", "Flutes");
   await expect(page.getByRole("button", { name: "New flute" })).toHaveCount(0);
 
   await page.goto("/setup/quoting-rates");
@@ -86,13 +74,11 @@ test("read-only staff see setup screens without edit buttons, rates or costs", a
 
 test("buyers see board prices but can't change them; quoting keeps them", async ({ pageAs }) => {
   const page = await pageAs(["purchasing"]);
-
   await openPage(page, "/setup/board-prices", "Board prices");
   await expect(page.locator('[aria-busy="true"]')).toHaveCount(0);
   await hasNo(page, "button", "New book", "Paste new prices");
 
   const quoting = await pageAs(["estimating"]);
-
   await quoting.goto("/setup/board-prices");
   await expect(quoting.getByRole("button", { name: "New book" })).toBeVisible();
 });

@@ -102,7 +102,9 @@ test("downloading a draft asks if it went to the customer, and marks it sent", a
 }) => {
   const { quote } = await customerQuote(rpc, "partition");
   await page.goto(`/quotes/${quote.quoteNo}/print`);
-  await page.getByRole("link", { name: "Download PDF" }).click();
+  const link = page.getByRole("link", { name: "Download PDF" });
+  await expect(link).toBeVisible();
+  await link.click();
   const ask = page.getByRole("dialog", {
     name: `Did quote ${quote.reference} go to the customer?`,
   });
