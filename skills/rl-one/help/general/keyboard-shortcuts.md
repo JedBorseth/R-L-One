@@ -36,8 +36,10 @@ On Windows, use Ctrl wherever this page says ⌘.
 - **Barcode scanners** that type like a keyboard work on the shop-floor tablet, the Forklift screen,
   stocktake counts, batch bookings, and where stock is moved, transferred or received. Scan without
   tapping a box first, one code after another: RL One knows a scan from typing and takes it for what it
-  is. Scanned into a box for a number it says **That was a scan, not a count** and leaves the box as it
-  was.
+  is. Scanned into a box for a number, it leaves the box as it was and says what it did instead
+  ("Going to A1"), or **That was a scan, not a count** when the screen has no use for it.
+- On those touch screens, tap a box with a number in it and type: the new number replaces the old one.
+  Tap it again to put the cursor between the digits. Messages come up at the top.
 - On those touch screens a key presses no button unless you went to it with Tab or the arrows: tap
   what you want.
 - On the shop-floor tablet, the Forklift screen, the driver's phone and the stocktake count, a window

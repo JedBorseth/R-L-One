@@ -64,10 +64,11 @@ it only when the forklift is stopped.
   not, and the PO), or **Not ordered**.
 - Each job shows its item's flags.
 - **Turn sound on** to chime when a new request comes in. The tablet remembers it.
-- **Move a pallet**: scan its load tag, then the location's label, and go on with the next pallet: tag,
+- **Move a pallet**: scan its load tag (on the Forklift screen itself is fine: the window opens on
+  that pallet), then the location's label, and go on with the next pallet: tag,
   label, tag, label, without touching the screen or waiting. It doesn't matter which box the cursor is
   in. Each pallet moves once, and the window says what is still **Saving**.
-  Without a scanner, type the pallet number (`274` or `#274`) and press
+  Without a scanner, type the pallet number (`274`, `#274` or `P274`) and press
   **Find**. It shows where the pallet is now and what is on it: press the location it goes to. The
   window stays open for the next pallet, with **Put at … again** for the same place, and **Undo**
   puts the last one back. If somebody has moved the pallet since you found it, nothing is moved: it
