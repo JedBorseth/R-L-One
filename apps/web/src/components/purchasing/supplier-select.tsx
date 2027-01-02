@@ -118,7 +118,10 @@ export function SupplierSelect({
         </Button>
       </PopoverTrigger>
       <PopoverContent className="w-(--radix-popover-trigger-width) min-w-72 p-0" align="start">
-        <Command picked={picked && supplierSearchText(picked)}>
+        <Command
+          picked={picked && supplierSearchText(picked)}
+          loading={AsyncResult.isWaiting(result)}
+        >
           <CommandInput placeholder="Search supplier name or code…" />
           <CommandList>
             <CommandEmpty>

@@ -196,7 +196,12 @@ test("a number tapped is typed over, and far too many sheets are asked about onc
   await sheets.tap();
   await page.keyboard.type("12");
   await issue.getByRole("button", { name: "Add board" }).tap();
-  await issue.getByRole("combobox", { name: "Board 2" }).tap();
+  // Letters are a scanner's here: on a list that is searched they open nothing.
+  const second = issue.getByRole("combobox", { name: "Board 2" });
+  await second.focus();
+  await page.keyboard.type("zz", { delay: 120 });
+  await expect(second).toHaveAttribute("aria-expanded", "false");
+  await second.tap();
   await page.getByRole("option", { name: new RegExp(other.grade) }).tap();
   await issue.getByRole("spinbutton", { name: "Sheets 2" }).tap();
   await page.keyboard.type("900");
