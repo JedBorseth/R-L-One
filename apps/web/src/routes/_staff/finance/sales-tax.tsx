@@ -40,7 +40,7 @@ const lineColumns: ReadonlyArray<Column<SalesTaxLine>> = [
   { header: "Code name", priority: 1, cell: (l) => l.taxCodeName, sort: (l) => l.taxCodeName },
   {
     header: "Invoiced before tax",
-    priority: 2,
+    priority: "phone",
     cell: (l) => formatMoney(l.invoicedGoods),
     numeric: true,
     sort: (l) => l.invoicedGoods,
@@ -48,7 +48,7 @@ const lineColumns: ReadonlyArray<Column<SalesTaxLine>> = [
   },
   {
     header: "Credited before tax",
-    priority: 2,
+    priority: "phone",
     cell: (l) => formatMoney(l.creditedGoods),
     numeric: true,
     sort: (l) => l.creditedGoods,
@@ -63,7 +63,7 @@ const lineColumns: ReadonlyArray<Column<SalesTaxLine>> = [
   },
   {
     header: "Tax invoiced",
-    priority: 1,
+    priority: "phone",
     cell: (l) => formatMoney(l.invoicedTax),
     numeric: true,
     sort: (l) => l.invoicedTax,
@@ -71,7 +71,7 @@ const lineColumns: ReadonlyArray<Column<SalesTaxLine>> = [
   },
   {
     header: "Tax credited",
-    priority: 1,
+    priority: "phone",
     cell: (l) => formatMoney(l.creditedTax),
     numeric: true,
     sort: (l) => l.creditedTax,

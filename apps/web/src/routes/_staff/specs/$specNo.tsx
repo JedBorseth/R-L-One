@@ -21,7 +21,7 @@ import { DataTableScrollRows } from "@/components/data-table/infinite";
 import { KeepOpen } from "@/components/keep-open";
 import { SpecKitPanel } from "@/components/kits/spec-kit-panel";
 import { CustomerLink, OrderRef } from "@/components/links";
-import { moneyIn } from "@/components/money-in";
+import { moneyAside, moneyIn } from "@/components/money-in";
 import { OutdatedLinesPanel } from "@/components/orders/item-version-notices";
 import { LastOrderNote } from "@/components/orders/last-order-note";
 import { isClosedShort, OrderStatusBadge, ShippedBar } from "@/components/orders/order-status";
@@ -530,7 +530,7 @@ const historyColumns = lineHelper.columns([
         <ShippedBar shipped={info.getValue()} total={info.row.original.quantity} />
       </div>
     ),
-    meta: { priority: 2, label: "Shipped", align: "right" },
+    meta: { priority: "phone", label: "Shipped", align: "right" },
   }),
   lineHelper.accessor("lineValue", {
     header: ({ column }) => <DataTableColumnHeader column={column} title="Value" />,
@@ -546,7 +546,7 @@ const historyColumns = lineHelper.columns([
     id: "lineCost",
     header: ({ column }) => <DataTableColumnHeader column={column} title="Cost" />,
     cell: (info) => formatMoney(info.getValue()),
-    meta: { priority: 1, label: "Cost", align: "right" },
+    meta: { priority: "phone", label: "Cost", align: "right" },
   }),
   lineHelper.accessor("costPrice", {
     header: ({ column }) => <DataTableColumnHeader column={column} title="Cost each" />,
@@ -554,7 +554,7 @@ const historyColumns = lineHelper.columns([
       const each = info.getValue();
       return each === null ? "—" : `$${formatEach(each)} ea`;
     },
-    meta: { priority: 2, label: "Cost each", align: "right" },
+    meta: { priority: "phone", label: "Cost each", align: "right" },
   }),
   lineHelper.accessor("status", {
     header: ({ column }) => <DataTableColumnHeader column={column} title="Status" />,
@@ -575,7 +575,7 @@ const lineCost = (l: SalesOrderLine) =>
 /** A line's selling price, in the unit it was priced in. */
 function LinePrice({ line }: { readonly line: SalesOrderLine }) {
   const { unitPrice } = usePriceUnits();
-  return <>{line.price === null ? "—" : unitPrice(line.price, line.priceUnitCode, line)}</>;
+  return line.price === null ? "—" : moneyAside(unitPrice(line.price, line.priceUnitCode, line));
 }
 
 /** Needs `orders.view`; values and prices show with `prices.view`, costs with `costs.view`. */

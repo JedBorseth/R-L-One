@@ -188,7 +188,7 @@ function EmptyPalletsPage() {
       header: "Counted",
       cell: (s) => formatDate(s.lastCount?.at),
       sort: (s) => s.lastCount?.at.toISOString(),
-      priority: 1,
+      priority: "phone",
     },
     {
       header: "Counted by",
@@ -209,7 +209,7 @@ function EmptyPalletsPage() {
             cell: (s: EmptyPalletSize) => (s.price === null ? "—" : formatMoney(s.price)),
             numeric: true,
             sort: (s: EmptyPalletSize) => s.price,
-            priority: 2 as const,
+            priority: "phone" as const,
           },
         ]
       : []),

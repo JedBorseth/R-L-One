@@ -245,6 +245,7 @@ export function StatusBadge({
   const t = toneClasses[tone];
   return (
     <span
+      data-slot={wrap ? undefined : "badge"}
       data-whole={wrap ? undefined : ""}
       className={cn(
         "inline-flex items-center gap-1.5 px-2 text-xs font-medium",

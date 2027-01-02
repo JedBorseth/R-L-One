@@ -71,15 +71,37 @@ export const decodeCursor = (after: string | undefined): Cursor | undefined => {
  * One column a keyset page is ordered by. `sql` is a trusted expression that is never null
  * (wrap a nullable column in `coalesce`), `type` the Postgres type its cursor value is cast
  * to, and `value` the same expression worked out from a returned row. The last key must make
- * the order unique (the primary key).
+ * the order unique (the primary key). Words go through `wordKeys` and anything a row may have
+ * none of through `blankLast`, so every list sorts as the lists sorted in the browser do.
  */
 export interface SortKey<Row> {
   readonly sql: string;
   readonly type: "int" | "bigint" | "numeric" | "text" | "date" | "timestamptz" | "boolean";
+  /** Compared in lower case; the database lowers the cursor's value too, so both agree. */
+  readonly anyCase?: boolean;
   readonly value: (row: Row) => KeyValue;
   /** Descending when the list is in its natural direction; `desc` on the request flips it. */
   readonly desc?: boolean;
+  /** Keeps its direction when the list is flipped. */
+  readonly fixed?: boolean;
 }
+
+/** Puts the rows `blank` is true of after all the others, whichever way the list is sorted. */
+export const blankLast = <Row>(blank: string, isBlank: (row: Row) => boolean): SortKey<Row> => ({
+  sql: `(${blank})`,
+  type: "boolean",
+  value: isBlank,
+  fixed: true,
+});
+
+/** Words in alphabetical order, capitals or not, with the blank ones last. */
+export const wordKeys = <Row>(
+  sql: string,
+  value: (row: Row) => string,
+): readonly [SortKey<Row>, SortKey<Row>] => [
+  blankLast(`${sql} = ''`, (row) => value(row) === ""),
+  { sql: `lower(${sql})`, type: "text", value, anyCase: true },
+];
 
 /**
  * Keyset paging over `keys`: `where` (undefined on the first page) goes with the list's own
@@ -97,10 +119,13 @@ export const keysetPage = <Row>(
 ) => {
   const size = pageLimit(request.limit);
   const flip = request.flip ?? false;
-  const descending = (key: SortKey<Row>) => (key.desc ?? false) !== flip;
+  const descending = (key: SortKey<Row>) => (key.desc ?? false) !== (flip && !key.fixed);
   const cursor = decodeCursor(request.after);
   const values = cursor && "k" in cursor && cursor.k.length === keys.length ? cursor.k : undefined;
-  const cast = (value: KeyValue, key: SortKey<Row>) => sql`${value}::${sql.literal(key.type)}`;
+  const cast = (value: KeyValue, key: SortKey<Row>) =>
+    key.anyCase
+      ? sql`lower(${value}::${sql.literal(key.type)})`
+      : sql`${value}::${sql.literal(key.type)}`;
   const where: Statement.Fragment | undefined =
     values === undefined
       ? undefined

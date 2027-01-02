@@ -504,7 +504,7 @@ const columns = columnHelper.columns([
   columnHelper.accessor("lineCount", {
     header: ({ column }) => <DataTableColumnHeader column={column} title="Lines" />,
     cell: (info) => <span className="text-muted-foreground">{info.getValue()}</span>,
-    meta: { priority: 3, label: "Lines", align: "right" },
+    meta: { priority: 2, label: "Lines", align: "right" },
   }),
   columnHelper.accessor("orderValue", {
     header: ({ column }) => <DataTableColumnHeader column={column} title="Value" />,
