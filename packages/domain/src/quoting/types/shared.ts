@@ -43,3 +43,12 @@ export const fit = (span: number, piece: number) =>
 
 /** A gross profit % as a fraction, 95% at most. */
 export const gpFraction = (pct: number) => Math.min(0.95, Math.max(0, pct / 100));
+
+/** The `keys` of `from` that say something: one that is missing, blank or 0 is left out. */
+export const pickSet = <T, K extends keyof T>(
+  from: T,
+  keys: ReadonlyArray<K>,
+): { readonly [P in K]?: NonNullable<T[P]> } =>
+  Object.fromEntries(keys.flatMap((key) => (from[key] ? [[key, from[key]]] : []))) as {
+    readonly [P in K]?: NonNullable<T[P]>;
+  };
