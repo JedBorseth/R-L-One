@@ -134,10 +134,7 @@ export interface PendingMove {
  */
 export function moveIsIn(
   move: PendingMove & { readonly item: PlanItem },
-  lists: {
-    readonly schedule: MachineSchedule;
-    readonly unplanned: ReadonlyArray<UnplannedOperation>;
-  },
+  lists: Pick<PlanInput, "schedule" | "unplanned">,
 ): boolean {
   const isIt = (o: { readonly operationId: number }) => o.operationId === move.operationId;
   const planned = lists.schedule.operations.find(isIt);
@@ -153,14 +150,15 @@ export function moveIsIn(
         planned.sequenceOnDay !== was.sequenceOnDay;
 }
 
+export const isDay = (text: string) => /^\d{4}-\d{2}-\d{2}$/.test(text);
+
 /** 0 on a Sunday. */
 const weekdayOf = (iso: string) => new Date(`${iso}T00:00:00Z`).getUTCDay();
 
 /** The Monday on or before `iso`. */
 export const mondayOf = (iso: string): string => addDays(iso, -((weekdayOf(iso) + 6) % 7));
 
-export const isMonday = (iso: string): boolean =>
-  /^\d{4}-\d{2}-\d{2}$/.test(iso) && weekdayOf(iso) === 1;
+export const isMonday = (iso: string): boolean => isDay(iso) && weekdayOf(iso) === 1;
 
 const isWeekend = (iso: string) => weekdayOf(iso) % 6 === 0;
 

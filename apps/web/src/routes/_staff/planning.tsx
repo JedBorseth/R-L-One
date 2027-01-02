@@ -349,23 +349,6 @@ function PlanningView() {
     return { was: { plannedOn, machineCode: step.machineCode } };
   };
 
-  /** A filter kept in the address while it is on. */
-  const tick = (
-    filter: "all" | "ten" | "hideWaiting" | "ready",
-    name: string,
-    checked: boolean,
-    label: string,
-    more?: Partial<ComponentProps<typeof ToolbarTick>>,
-  ) => (
-    <ToolbarTick
-      id={`planning-${name}`}
-      checked={checked}
-      onTick={(on) => setSearch({ [filter]: on || undefined })}
-      {...more}
-    >
-      {label}
-    </ToolbarTick>
-  );
   const arrow = (label: string, days: number, icon: ReactNode) => (
     <ToolbarButton
       size="icon"
@@ -395,17 +378,32 @@ function PlanningView() {
           </ToggleGroupItem>
         ))}
       </ToggleGroup>
-      {tick("all", "all-machines", showAll, "All machines")}
-      {tick("ten", "ten-days", weeks === 2, "Ten days", {
-        className: lanes ? "sm:hidden" : undefined,
-      })}
-      {canCall("stockOnOrder") &&
-        tick("hideWaiting", "hide-waiting", hideWaiting, "Hide jobs waiting for stock")}
-      {boardStatuses.state !== "off" &&
-        tick("ready", "ready", readyOnly, "Ready to run only", {
-          title:
-            "The job's next step, not on hold, board in stock or issued, and no die, plates or ink still to come. CAD ready is shown on the cards and hides nothing",
-        })}
+      <FilterTick filter="all" name="all-machines" checked={showAll}>
+        All machines
+      </FilterTick>
+      <FilterTick
+        filter="ten"
+        name="ten-days"
+        className={lanes ? "sm:hidden" : undefined}
+        checked={weeks === 2}
+      >
+        Ten days
+      </FilterTick>
+      {canCall("stockOnOrder") && (
+        <FilterTick filter="hideWaiting" name="hide-waiting" checked={hideWaiting}>
+          Hide jobs waiting for stock
+        </FilterTick>
+      )}
+      {boardStatuses.state !== "off" && (
+        <FilterTick
+          filter="ready"
+          name="ready"
+          title="The job's next step, not on hold, board in stock or issued, and no die, plates or ink still to come. CAD ready is shown on the cards and hides nothing"
+          checked={readyOnly}
+        >
+          Ready to run only
+        </FilterTick>
+      )}
       <ArrearsButton
         today={today}
         days={loaded(planLoaded, null)?.days ?? []}
@@ -488,11 +486,11 @@ function PlanningView() {
         >
           <span>
             <span className="font-semibold">Job {focus.woNo}</span> is picked out
-            {focus.machineCode !== null && focus.day !== null
-              ? ` on ${focus.machineCode}, ${formatDate(focus.day)}.`
-              : focus.machineCode !== null
-                ? ` (${focus.machineCode}).`
-                : "."}
+            {focus.machineCode !== null &&
+              (focus.day !== null
+                ? ` on ${focus.machineCode}, ${formatDate(focus.day)}`
+                : ` (${focus.machineCode})`)}
+            .
           </span>
           <span className="flex items-center gap-3 font-medium">
             <Link
@@ -648,21 +646,24 @@ const ToolbarButton = (props: ComponentProps<typeof Button>) => (
   <Button variant="outline" size="sm" className="h-8" {...props} />
 );
 
-function ToolbarTick({
-  id,
+/** A filter in the toolbar, in the address while it is on. */
+function FilterTick({
+  filter,
+  name,
   checked,
-  onTick,
   title,
   className,
   children,
 }: {
-  readonly id: string;
+  readonly filter: "all" | "ten" | "hideWaiting" | "ready";
+  readonly name: string;
   readonly checked: boolean;
-  readonly onTick: (on: boolean) => void;
   readonly title?: string;
   readonly className?: string | undefined;
   readonly children: string;
 }) {
+  const setSearch = useSetSearch();
+  const id = `planning-${name}`;
   return (
     <label
       htmlFor={id}
@@ -672,7 +673,11 @@ function ToolbarTick({
         className,
       )}
     >
-      <Checkbox id={id} checked={checked} onCheckedChange={(v) => onTick(v === true)} />
+      <Checkbox
+        id={id}
+        checked={checked}
+        onCheckedChange={(on) => setSearch({ [filter]: on === true || undefined })}
+      />
       {children}
     </label>
   );

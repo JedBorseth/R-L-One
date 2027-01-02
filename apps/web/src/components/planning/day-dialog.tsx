@@ -15,7 +15,7 @@ import { queryIf } from "@/rpc/allowed";
 import { planMovesPreviewQuery } from "@/rpc/production";
 import { weekdayOf } from "./board";
 import { hours } from "./board-context";
-import { type LaneDay, landsOn, type PlanItem } from "./model";
+import { isDay, type LaneDay, landsOn, type PlanItem } from "./model";
 import { hasLaterSteps, ShiftList } from "./plan-shifts";
 
 /** A job dropped somewhere a day can't be read from: which machine, and the day suggested. */
@@ -140,7 +140,7 @@ function DayForm({ request, now, onRebase, today, whatIf, onCancel, onConfirm }:
     now === null ||
     (now !== undefined &&
       (now.plannedOn !== item.plannedOn || now.machineCode !== item.machineCode));
-  const valid = /^\d{4}-\d{2}-\d{2}$/.test(picked);
+  const valid = isDay(picked);
   // The day it goes on, which is the next working day when the one picked is closed: what is
   // said below, and what the button does, is for that day.
   const day = (valid ? landsOn(days, picked) : null) ?? picked;

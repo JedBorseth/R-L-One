@@ -89,25 +89,16 @@ function MachineJobsDocument({
     [loading, machine, description, through, today, rows],
   );
   const pdf = useMadePdf(print, makeMachineJobsPdf);
-  if (AsyncResult.isFailure(jobs)) {
-    return (
-      <NoDocument
-        {...page}
-        heading="Couldn't load the list"
-        why={`Check that ${machine} is a machine's code, or reload the page to try again.`}
-      />
-    );
-  }
-  if (loading) return <NoDocument {...page} />;
-  if (print === null) {
-    return (
-      <NoDocument
-        {...page}
-        heading="Nothing to print"
-        why={`Nothing is outstanding on ${machine} through ${date(through)}.`}
-      />
-    );
-  }
+  const nothing = AsyncResult.isFailure(jobs)
+    ? {
+        heading: "Couldn't load the list",
+        why: `Check that ${machine} is a machine's code, or reload the page to try again.`,
+      }
+    : print === null && {
+        heading: "Nothing to print",
+        why: loading ? undefined : `Nothing is outstanding on ${machine} through ${date(through)}.`,
+      };
+  if (nothing) return <NoDocument {...page} {...nothing} />;
   return (
     <PdfPrintPage
       {...page}

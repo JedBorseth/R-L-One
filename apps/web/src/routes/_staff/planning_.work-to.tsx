@@ -86,15 +86,9 @@ function WorkToLists({
       <NoDocument {...page} heading="Couldn't load the plan" why="Reload the page to try again." />
     );
   }
-  if (print === null) return <NoDocument {...page} />;
-  if (empty) {
-    return (
-      <NoDocument
-        {...page}
-        heading="Nothing to print"
-        why={`No work is planned${machine ? ` on ${machine}` : ""} for ${date(day)}${day >= today ? ", and none is overdue" : ""}.`}
-      />
-    );
+  if (print === null || empty) {
+    const why = `No work is planned${machine ? ` on ${machine}` : ""} for ${date(day)}${day >= today ? ", and none is overdue" : ""}.`;
+    return <NoDocument {...page} heading="Nothing to print" why={empty ? why : undefined} />;
   }
   return (
     <PdfPrintPage {...page} pdf={pdf} fileName={`work-to-${day}`} frameTitle="Work-to list PDF" />

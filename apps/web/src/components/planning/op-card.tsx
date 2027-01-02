@@ -65,6 +65,9 @@ const edge = (item: PlanItem, flags: ReadonlyArray<Flag>) =>
 const laterCard = (item: PlanItem) =>
   shownStep(item.step)?.state === "later" && "bg-muted/50 border-dashed shadow-none";
 
+const plannedCard = (item: PlanItem) =>
+  cn(item.jobStatus === "in_progress" && "border-info/40", laterCard(item));
+
 function JobTags({ item }: { readonly item: PlanItem }) {
   return (
     <>
@@ -185,8 +188,7 @@ export function BoardCard({ item, showMachine, className }: CardProps) {
     <span
       className={cn(
         "bg-card relative block overflow-hidden rounded-md border py-1 pr-1.5 pl-2 text-left shadow-[0_1px_0_0_rgb(0_0_0/0.02)]",
-        item.jobStatus === "in_progress" && "border-info/40",
-        laterCard(item),
+        plannedCard(item),
         className,
       )}
     >
@@ -245,8 +247,7 @@ export function LaneCard({ item, showMachine, className }: CardProps) {
     <span
       className={cn(
         "bg-card relative block overflow-hidden rounded-lg border px-2.5 pt-2 pb-2 text-left shadow-[0_1px_0_0_rgb(0_0_0/0.04)]",
-        item.jobStatus === "in_progress" && "border-info/40",
-        laterCard(item),
+        plannedCard(item),
         className,
       )}
     >

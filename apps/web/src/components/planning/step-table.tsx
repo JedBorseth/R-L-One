@@ -1,3 +1,4 @@
+import type { ScheduledOperation } from "@rl-one/domain";
 import { LockIcon } from "lucide-react";
 import type { ReactNode } from "react";
 import { condensedTable } from "@/components/data-table/condensed";
@@ -19,22 +20,8 @@ import type { PlanItem } from "./model";
 import type { useSeenSteps } from "./seen-steps";
 import { SeenTag } from "./seen-tag";
 
-type Listed = Pick<
-  PlanItem,
-  | "operationId"
-  | "woNo"
-  | "seq"
-  | "plannedOn"
-  | "machineCode"
-  | "dateLocked"
-  | "customerName"
-  | "jobDueOn"
-  | "remainingQty"
-  | "step"
->;
-
 /** Steps to move, each with a tick: `goesTo` says where one would run, when they have a choice. */
-export function StepTable<T extends Listed>({
+export function StepTable<T extends PlanItem | ScheduledOperation>({
   name,
   tickAll,
   steps,

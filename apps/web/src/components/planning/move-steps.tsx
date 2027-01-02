@@ -26,6 +26,7 @@ import {
   type BulkDay,
   bulkMoves,
   checkDrop,
+  isDay,
   mondayOf,
   type PlanItem,
   planningLines,
@@ -39,8 +40,6 @@ import { StepTable } from "./step-table";
 const DAYS_AHEAD = 91;
 /** The select's value for "leave each step on its machine". */
 const STAY = "stay";
-
-const isDay = (value: string) => /^\d{4}-\d{2}-\d{2}$/.test(value);
 
 /** Where Move steps starts: a machine's day picked on the board, or nothing picked yet. */
 export interface MoveStart {

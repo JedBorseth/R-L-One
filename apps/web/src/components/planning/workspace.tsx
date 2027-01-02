@@ -443,6 +443,14 @@ export function PlanningWorkspace({
     planAt(item, row, cell.day, drop.kind === "before" ? Math.max(0, before) : undefined);
   };
 
+  /** The machine `item` would run on there; says why, when it can't. */
+  const machineOn = (row: Pick<BoardRow, "code" | "machines">, item: PlanItem) => {
+    const check = checkDrop(item, row, byCode);
+    if (check.ok) return check.machineCode;
+    toast.error("Can't plan it there", { description: check.reason });
+    return null;
+  };
+
   /**
    * Plans `item` on `row`'s line on `day`, at `position` in the day's run order (undefined:
    * last). A card dropped where it already was is left alone.
@@ -455,12 +463,8 @@ export function PlanningWorkspace({
     /** From the day dialog, which has already said what moves with it. */
     told?: DayChoice,
   ) => {
-    const check = checkDrop(item, row, byCode);
-    if (!check.ok) {
-      toast.error("Can't plan it there", { description: check.reason });
-      return;
-    }
-    const { machineCode } = check;
+    const machineCode = machineOn(row, item);
+    if (machineCode === null) return;
     if (item.plannedOn === day && machineCode === item.machineCode) {
       const line = lanes.lanes.find((l) => l.code === row.code);
       const order = (line?.items ?? [])
@@ -530,11 +534,8 @@ export function PlanningWorkspace({
    * end), or from its menu (undefined: no place in the lane).
    */
   const askDay = (item: PlanItem, lane: Lane, before: number | null | undefined) => {
-    const check = checkDrop(item, lane, byCode);
-    if (!check.ok) {
-      toast.error("Can't plan it there", { description: check.reason });
-      return;
-    }
+    const machineCode = machineOn(lane, item);
+    if (machineCode === null) return;
     const { plannedOn } = item;
     const suggested =
       before !== undefined
@@ -545,7 +546,7 @@ export function PlanningWorkspace({
     setAskedDay({
       item,
       lane: lane.code,
-      machineCode: check.machineCode,
+      machineCode,
       // A closed day is not suggested: the job would not stay on it.
       suggested: landsOn(lane.days, suggested) ?? suggested,
       days: lane.days,
