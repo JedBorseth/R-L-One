@@ -1,49 +1,26 @@
 import {
   CustomerLocationStockLine,
-  type CustomerLocationTransferLine,
   InsufficientStock,
   LocatedStockLine,
-  type StockClass,
   StockPartKind,
+  type StockRpcs,
 } from "@rl-one/domain";
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as Schema from "effect/Schema";
 import * as SqlClient from "effect/sql/SqlClient";
-import { partFound } from "../customers/sqlHelpers.ts";
+import { pageOf, partFound } from "../customers/sqlHelpers.ts";
+import type { Payloads } from "../purchasing/payload.ts";
+import { given, requireRecord } from "../purchasing/sqlParts.ts";
 import { References } from "../shared/References.ts";
 import { invalid, notFound } from "../shared/refusals.ts";
 import { atomic, rowsAs, rowsOf } from "../shared/rows.ts";
 import { StockLedger } from "../shared/StockLedger.ts";
 import { requireWhole } from "../shared/wholePieces.ts";
+import { PALLET_TOTALS, PART_COLUMNS, rangeWhere } from "./figures.ts";
 
-export interface CustomerLocationStockInput {
-  readonly customerCode?: string;
-  readonly areaFrom?: string;
-  readonly areaTo?: string;
-  readonly locationFrom?: string;
-  readonly locationTo?: string;
-  readonly customerLocationsOnly?: boolean;
-  readonly limit?: number;
-  readonly offset?: number;
-}
-
-export interface LocatedStockInput {
-  readonly stockClass?: StockClass;
-  readonly warehouseCode?: string;
-  readonly locationCode?: string;
-  readonly customerCode?: string;
-  readonly search?: string;
-  readonly limit?: number;
-  readonly offset?: number;
-}
-
-export interface TransferCustomerLocationStockInput {
-  readonly customerCode: string;
-  readonly lines: ReadonlyArray<CustomerLocationTransferLine>;
-}
-
+type Sent = Payloads<typeof StockRpcs>;
 const readCustomerLines = rowsAs(CustomerLocationStockLine);
 const readLocatedLines = rowsAs(LocatedStockLine);
 const readPart = rowsOf({
@@ -64,12 +41,6 @@ const readPallets = rowsOf({
   firstSplit: Schema.Int,
 });
 
-/** List paging: `limit` defaults to 100 and is capped at 500. */
-const pageOf = (input: { readonly limit?: number; readonly offset?: number }) => ({
-  limit: Math.min(input.limit ?? 100, 500),
-  offset: input.offset ?? 0,
-});
-
 /** Quantities are held to two decimals; compare them in hundredths. */
 const cents = (n: number) => Math.round(n * 100);
 
@@ -87,46 +58,24 @@ export class CustomerLocationRepo extends Context.Service<CustomerLocationRepo>(
       const references = yield* References;
       const ledger = yield* StockLedger;
 
-      /** A range on a text column: inclusive, case ignored, "to" taking codes it starts. */
-      const rangeWhere = (column: string, from?: string, to?: string) => {
-        const f = from?.trim().toUpperCase() ?? "";
-        const t = to?.trim().toUpperCase() ?? "";
-        const col = sql.literal(column);
-        return [
-          ...(f ? [sql`upper(${col}) COLLATE "C" >= ${f} COLLATE "C"`] : []),
-          ...(t ? [sql`left(upper(${col}), ${t.length}) COLLATE "C" <= ${t} COLLATE "C"`] : []),
-        ];
-      };
-
       const customerLocationStock = Effect.fn("CustomerLocationRepo.customerLocationStock")(
-        function* (input: CustomerLocationStockInput) {
+        function* (input: Sent["customerLocationStock"]) {
           const { limit, offset } = pageOf(input);
-          const where = [
+          const where = given(
             sql`pl.quantity > 0`,
             sql`p.kind = 'finished'`,
-            ...(input.customerCode ? [sql`c.code = ${input.customerCode}`] : []),
-            ...(input.areaFrom || input.areaTo
-              ? [
-                  sql`c.area_code IS NOT NULL`,
-                  ...rangeWhere("c.area_code", input.areaFrom, input.areaTo),
-                ]
-              : []),
-            ...rangeWhere("pl.location_code", input.locationFrom, input.locationTo),
-            ...(input.customerLocationsOnly ? [sql`l.attributes ? 'customerCode'`] : []),
-          ];
+            input.customerCode && sql`c.code = ${input.customerCode}`,
+            (input.areaFrom || input.areaTo) && sql`c.area_code IS NOT NULL`,
+            ...rangeWhere(sql, "c.area_code", input.areaFrom, input.areaTo),
+            ...rangeWhere(sql, "pl.location_code", input.locationFrom, input.locationTo),
+            input.customerLocationsOnly && sql`l.attributes ? 'customerCode'`,
+          );
           return yield* sql`
-            SELECT c.code AS "customerCode", c.name AS "customerName", c.area_code AS "areaCode",
-                   p.id AS "partId", p.part_no AS "partNo",
-                   coalesce(nullif(p.description, ''), v.description, '') AS description,
-                   coalesce(v.customer_ref, '') AS "customerRef", p.unit_code AS "unitCode",
-                   pl.location_code AS "locationCode",
+            SELECT ${sql.literal(PART_COLUMNS)}, c.area_code AS "areaCode",
+                   coalesce(v.customer_ref, '') AS "customerRef", pl.location_code AS "locationCode",
                    coalesce(l.description, '') AS "locationDescription",
                    l.attributes ->> 'customerCode' AS "locationCustomerCode",
-                   count(*)::int AS pallets, sum(pl.quantity)::float8 AS physical,
-                   coalesce(sum(pl.quantity) FILTER (WHERE pl.works_order_no IS NOT NULL), 0)::float8
-                     AS allocated,
-                   coalesce(sum(pl.quantity) FILTER (WHERE pl.works_order_no IS NULL), 0)::float8
-                     AS free
+${sql.literal(PALLET_TOTALS)}
             FROM pallets pl
             JOIN parts p ON p.id = pl.part_id
             JOIN customers c ON c.code = p.customer_code
@@ -142,39 +91,28 @@ export class CustomerLocationRepo extends Context.Service<CustomerLocationRepo>(
       );
 
       const locatedStock = Effect.fn("CustomerLocationRepo.locatedStock")(function* (
-        input: LocatedStockInput,
+        input: Sent["locatedStock"],
       ) {
         const { limit, offset } = pageOf(input);
         // Pallets with no warehouse are in the default one.
         const warehouse = sql`coalesce(pl.warehouse_code, (
           SELECT code FROM reference_codes
           WHERE kind = 'warehouse' AND attributes @> '{"isDefault": true}' LIMIT 1))`;
-        const where = [
+        const where = given(
           sql`pl.quantity > 0`,
-          ...(input.stockClass === "finished"
-            ? [sql`p.kind = 'finished'`]
-            : input.stockClass === "material"
-              ? [sql`p.kind <> 'finished'`]
-              : []),
-          ...(input.warehouseCode ? [sql`${warehouse} = ${input.warehouseCode}`] : []),
-          ...(input.locationCode ? [sql`pl.location_code = ${input.locationCode}`] : []),
-          ...(input.customerCode ? [sql`p.customer_code = ${input.customerCode}`] : []),
-          ...(input.search ? [partFound(sql, input.search, ["v.description"])] : []),
-        ];
+          input.stockClass === "finished" && sql`p.kind = 'finished'`,
+          input.stockClass === "material" && sql`p.kind <> 'finished'`,
+          input.warehouseCode && sql`${warehouse} = ${input.warehouseCode}`,
+          input.locationCode && sql`pl.location_code = ${input.locationCode}`,
+          input.customerCode && sql`p.customer_code = ${input.customerCode}`,
+          input.search && partFound(sql, input.search, ["v.description"]),
+        );
         return yield* sql`
           SELECT ${warehouse} AS "warehouseCode", pl.location_code AS "locationCode",
                  coalesce(l.description, '') AS "locationDescription",
                  l.attributes ->> 'customerCode' AS "locationCustomerCode",
-                 p.id AS "partId", p.part_no AS "partNo", p.kind,
-                 coalesce(nullif(p.description, ''), v.description, '') AS description,
-                 p.customer_code AS "customerCode",
-                 (SELECT cn.name FROM customers cn WHERE cn.code = p.customer_code) AS "customerName",
-                 p.unit_code AS "unitCode",
-                 count(*)::int AS pallets, sum(pl.quantity)::float8 AS physical,
-                 coalesce(sum(pl.quantity) FILTER (WHERE pl.works_order_no IS NOT NULL), 0)::float8
-                   AS allocated,
-                 coalesce(sum(pl.quantity) FILTER (WHERE pl.works_order_no IS NULL), 0)::float8
-                   AS free,
+${sql.literal(PART_COLUMNS)},
+${sql.literal(PALLET_TOTALS)},
                  min(src.created_at) AS "oldestPalletAt"
           FROM pallets pl
           JOIN pallets src ON src.id = coalesce(pl.split_from, pl.id)
@@ -189,14 +127,9 @@ export class CustomerLocationRepo extends Context.Service<CustomerLocationRepo>(
       });
 
       const transfer = Effect.fn("CustomerLocationRepo.transfer")(function* (
-        input: TransferCustomerLocationStockInput,
+        input: Sent["transferCustomerLocationStock"],
       ) {
-        const [customer] = yield* sql`
-            SELECT code FROM customers WHERE code = ${input.customerCode}
-          `;
-        if (!customer) {
-          return yield* notFound("Customer", input.customerCode);
-        }
+        yield* requireRecord(sql, "Customer", ["customers", "code"], input.customerCode);
         const codes = [
           ...new Set(input.lines.flatMap((l) => [l.fromLocationCode, l.toLocationCode])),
         ];
@@ -208,14 +141,14 @@ export class CustomerLocationRepo extends Context.Service<CustomerLocationRepo>(
         const ownerOf = new Map(locations.map((l) => [l.code, l.customerCode]));
 
         for (const [index, line] of input.lines.entries()) {
-          const row = `Line ${index + 1}`;
+          const refuse = (message: string) => invalid(`Line ${index + 1}: ${message}`);
           if (line.fromLocationCode === line.toLocationCode) {
-            return yield* invalid(`${row}: the stock is already at ${line.toLocationCode}`);
+            return yield* refuse(`the stock is already at ${line.toLocationCode}`);
           }
           const owner = ownerOf.get(line.toLocationCode) ?? null;
           if (owner !== null && owner !== input.customerCode) {
-            return yield* invalid(
-              `${row}: ${line.toLocationCode} is a location of customer ${owner}, not ${input.customerCode}`,
+            return yield* refuse(
+              `${line.toLocationCode} is a location of customer ${owner}, not ${input.customerCode}`,
             );
           }
           const [part] = yield* sql`
@@ -224,8 +157,8 @@ export class CustomerLocationRepo extends Context.Service<CustomerLocationRepo>(
             `.pipe(readPart);
           if (!part) return yield* notFound("Part", line.partId);
           if (part.kind !== "finished" || part.customerCode !== input.customerCode) {
-            return yield* invalid(
-              `${row}: ${part.partNo} is not a finished part of customer ${input.customerCode}`,
+            return yield* refuse(
+              `${part.partNo} is not a finished part of customer ${input.customerCode}`,
             );
           }
 
@@ -286,14 +219,11 @@ export class CustomerLocationRepo extends Context.Service<CustomerLocationRepo>(
             }
           }
         }
-        return yield* customerLocationStock({
+        const lines = yield* customerLocationStock({
           customerCode: input.customerCode,
           limit: 500,
-        }).pipe(
-          Effect.map((lines) =>
-            lines.filter((l) => input.lines.some((t) => t.partId === l.partId)),
-          ),
-        );
+        });
+        return lines.filter((l) => input.lines.some((t) => t.partId === l.partId));
       }, atomic(sql));
 
       return { customerLocationStock, locatedStock, transfer };

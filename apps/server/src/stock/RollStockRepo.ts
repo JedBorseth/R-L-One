@@ -29,10 +29,10 @@ import { invalid, notFound } from "../shared/refusals.ts";
 import { atomic, rowsAs } from "../shared/rows.ts";
 import { holdNumbers } from "../shared/Sequences.ts";
 import {
-  readGrades,
   GRADES_SQL,
   jobDemandOf,
   gradeWidthKey as keyOf,
+  readGrades,
   rollDemandJobs,
   rollGrades,
   rollHoldsByJob,

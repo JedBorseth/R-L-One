@@ -1,9 +1,26 @@
+import type { StockPartKind } from "@rl-one/domain";
+import * as Effect from "effect/Effect";
 import type * as SqlClient from "effect/sql/SqlClient";
 import { BOARD_NEEDS, coveredFor, JOB_STOCK_PARTS } from "../production/boardPromises.ts";
 import { HELD_QTY, ON_ORDER_QTY, TO_MAKE_QTY, USED_QTY } from "../production/kitRows.ts";
-import type { MillBoardNeed } from "../production/millBoardNeeds.ts";
+import { type MillBoardNeed, millBoardNeeds } from "../production/millBoardNeeds.ts";
+import { given } from "../purchasing/sqlParts.ts";
 import { INK_JOB_WHERE, INK_JOBS_FROM } from "./inkSql.ts";
-import type { RollNeed } from "./rollDemand.ts";
+import { type RollNeed, rollNeeds } from "./rollDemand.ts";
+
+/** Part `p`'s description, or its item version `v`'s when it has none of its own. */
+export const PART_DESCRIPTION = `coalesce(nullif(p.description, ''), v.description, '')`;
+
+/** Columns naming part `p`, its customer and its unit; `v` is its item's version. */
+export const PART_COLUMNS = `p.id AS "partId", p.part_no AS "partNo", p.kind,
+  ${PART_DESCRIPTION} AS description, p.customer_code AS "customerCode",
+  (SELECT cn.name FROM customers cn WHERE cn.code = p.customer_code) AS "customerName",
+  p.unit_code AS "unitCode"`;
+
+/** Columns adding up a group of pallets `pl`: held, held for jobs, and free. */
+export const PALLET_TOTALS = `count(*)::int AS pallets, sum(pl.quantity)::float8 AS physical,
+  coalesce(sum(pl.quantity) FILTER (WHERE pl.works_order_no IS NOT NULL), 0)::float8 AS allocated,
+  coalesce(sum(pl.quantity) FILTER (WHERE pl.works_order_no IS NULL), 0)::float8 AS free`;
 
 /**
  * What each open kit job still needs of component `p` (made or bought in): its kits' worth, less
@@ -103,6 +120,16 @@ export const partFigures = (
   ) av
 `;
 
+/** `partFigures` with what it needs read first: for one `kind` of part, only what that kind takes. */
+export const readPartFigures = Effect.fn("readPartFigures")(function* (
+  sql: SqlClient.SqlClient,
+  kind?: StockPartKind,
+) {
+  const rolls = kind === undefined || kind === "roll" ? yield* rollNeeds(sql) : [];
+  const mill = kind === undefined || kind === "board" ? yield* millBoardNeeds(sql) : [];
+  return partFigures(sql, rolls, mill);
+});
+
 /** `mill` as JSON, by grade and sheet as `partFigures` looks it up. */
 const millBySize = (mill: ReadonlyArray<MillBoardNeed>) => {
   const sizes: Record<string, Array<{ readonly wo_no: number; readonly sheets: number }>> = {};
@@ -152,23 +179,34 @@ export interface PartRangeInput {
 }
 
 /**
- * Conditions on part `p` for a report's part number range and style, as OrderlineBOX's reports
- * take them: from and to are inclusive and ignore case, and `partTo` also takes every part
- * number that starts with it ("ZZ1" takes "ZZ1-004"). Compared byte by byte, so punctuation
- * sorts the same as on screen. A style keeps finished parts whose spec is in that style.
+ * A range on text `column` as OrderlineBOX's reports take one: inclusive, case ignored, and `to`
+ * also takes every code that starts with it ("ZZ1" takes "ZZ1-004"). Compared byte by byte, so
+ * punctuation sorts the same as on screen.
  */
+export const rangeWhere = (
+  sql: SqlClient.SqlClient,
+  column: string,
+  from: string | undefined,
+  to: string | undefined,
+) => {
+  const first = from?.trim().toUpperCase();
+  const last = to?.trim().toUpperCase();
+  const code = sql.literal(`upper(${column})`);
+  return given(
+    first && sql`${code} COLLATE "C" >= ${first} COLLATE "C"`,
+    last && sql`left(${code}, ${last.length}) COLLATE "C" <= ${last} COLLATE "C"`,
+  );
+};
+
+/** Conditions on part `p` for a report's part number range, and its spec's style. */
 export const partRangeWhere = (sql: SqlClient.SqlClient, input: PartRangeInput) => {
-  const from = input.partFrom?.trim().toUpperCase() ?? "";
-  const to = input.partTo?.trim().toUpperCase() ?? "";
-  const style = input.styleNo?.trim().toUpperCase() ?? "";
+  const style = input.styleNo?.trim().toUpperCase();
   return [
-    ...(from ? [sql`upper(p.part_no) COLLATE "C" >= ${from} COLLATE "C"`] : []),
-    ...(to ? [sql`left(upper(p.part_no), ${to.length}) COLLATE "C" <= ${to} COLLATE "C"`] : []),
-    ...(style
-      ? [
-          sql`EXISTS (SELECT 1 FROM spec_versions sv JOIN styles st ON st.id = sv.style_id
+    ...rangeWhere(sql, "p.part_no", input.partFrom, input.partTo),
+    ...given(
+      style &&
+        sql`EXISTS (SELECT 1 FROM spec_versions sv JOIN styles st ON st.id = sv.style_id
                       WHERE sv.id = p.spec_version_id AND upper(st.style_no) = ${style})`,
-        ]
-      : []),
+    ),
   ];
 };

@@ -29,12 +29,12 @@ import * as Schema from "effect/Schema";
 import * as SqlClient from "effect/sql/SqlClient";
 import { columnsOf } from "../customers/sqlHelpers.ts";
 import { stockPromises } from "../production/boardPromises.ts";
-import { millBoardNeeds } from "../production/millBoardNeeds.ts";
+
 import { QuotingSetupRepo } from "../quoting/QuotingSetupRepo.ts";
 import { invalid, invalidState, notFound } from "../shared/refusals.ts";
 import { atomic, rowsOf } from "../shared/rows.ts";
 import { holdNumbers } from "../shared/Sequences.ts";
-import { partFigures, stockSheetListed } from "../stock/figures.ts";
+import { readPartFigures, stockSheetListed } from "../stock/figures.ts";
 import { boardSuppliers, supplierTerms } from "./boardSuppliers.ts";
 import { buyingRates } from "./buyingRate.ts";
 import { PurchasingRepo } from "./PurchasingRepo.ts";
@@ -136,7 +136,7 @@ export class StockBoardPurchasing extends Context.Service<StockBoardPurchasing>(
                  OR (NOT p.is_trim
                      ${input.includeJobBoard ? sql`` : sql`AND p.is_stock_board`}
                      ${input.includeInactive ? sql`` : sql`AND p.active`}))`;
-        const mill = yield* millBoardNeeds(sql);
+        const figures = yield* readPartFigures(sql, "board");
         const parts = yield* sql`
           SELECT p.id AS "partId", p.part_no AS "partNo", p.description,
                  p.is_stock_board AS "isStockBoard", p.active,
@@ -163,7 +163,7 @@ export class StockBoardPurchasing extends Context.Service<StockBoardPurchasing>(
                  p.standard_order_supplier_code AS "standardOrderSupplierCode"
           FROM parts p
           JOIN materials m ON m.id = p.material_id
-          ${partFigures(sql, [], mill)}
+          ${figures}
           -- The newest order's newest line. Aggregated, not ORDER BY … LIMIT 1: for that Postgres
           -- walks every purchase order, newest first, looking for one of this sheet's, and a
           -- sheet never ordered makes it read them all.
