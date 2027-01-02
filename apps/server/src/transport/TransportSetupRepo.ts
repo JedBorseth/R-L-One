@@ -30,7 +30,6 @@ const TRUCK_SELECT = `
          t.pallet_height_in AS "palletHeightIn", t.stack_high AS "stackHigh"
   FROM trucks t LEFT JOIN drivers d ON d.code = t.usual_driver_code`;
 
-/** Drivers, trucks and trip timings (docs/transport.md). */
 export class TransportSetupRepo extends Context.Service<TransportSetupRepo>()(
   "rl-one/transport/TransportSetupRepo",
   {
@@ -232,7 +231,6 @@ export class TransportSetupRepo extends Context.Service<TransportSetupRepo>()(
         return yield* settings;
       });
 
-      /** One a trip may be given: there, and not retired. */
       const activeTruck = Effect.fn("TransportSetupRepo.activeTruck")(function* (code: string) {
         const found = yield* truck(code);
         if (!found) return yield* notFound("Truck", code);

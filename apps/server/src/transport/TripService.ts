@@ -110,7 +110,6 @@ import {
 } from "./tripTimes.ts";
 
 const { delivery: _delivery, cameBack: _cameBack, ...stopFields } = TripStop.fields;
-/** What is read of a BOL and is no part of its `TripStop`. */
 const notOfStop = {
   ...DeliveryFields,
   tripNo: Schema.NullOr(Schema.Int),
@@ -141,11 +140,6 @@ const LineRow = Schema.Struct({
 const readLines = rowsAs(LineRow);
 const readSheetItems = rowsAs(TripSheetItem);
 
-/** The trip BOL `d` was taken off after it shipped, until it is delivered some other way. */
-const OFF_TRIP = `
-  (CASE WHEN ${offTripSql("d")} THEN d.off_trip_no END)`;
-
-/** What is on BOL `d`, for the driver to say which line came up short (`TripStop.lines`). */
 const STOP_LINES = `
   SELECT bl.id AS "despatchLineId", bp.part_no AS "partNo",
          coalesce(nullif(bs.description, ''), bp.description) AS description,
@@ -155,10 +149,7 @@ const STOP_LINES = `
   JOIN parts bp ON bp.id = bl.part_id
   WHERE bl.despatch_no = d.despatch_no`;
 
-/**
- * What BOL `d` should weigh, from its lines and its pallets (`p`, else the count recorded). The
- * empty pallets count when its items all go on one pallet type.
- */
+/** The empty pallets count when its items all go on one pallet type. */
 const BOL_WEIGHT = `
   (SELECT CASE WHEN bool_and(pm.weight_lb IS NOT NULL)
                THEN greatest(round(
@@ -171,13 +162,9 @@ const BOL_WEIGHT = `
    WHERE dl.despatch_no = d.despatch_no)::float8`;
 
 /**
- * A despatch as a stop. Its pallets are the count recorded on the BOL, else the stock pallets it was
- * taken from, each on a floor spot unless the trip says otherwise. With no gross weight recorded it
- * is weighed from its lines, unless one of them has no weight (docs/transport.md, "Estimated
- * weights").
- *
- * `stops` says which of its trip stops (`ts`) to join: `every` trip it went on, for reading a
- * trip; `open`, the one it is on now, leaving out those it came back from undelivered.
+ * Pallets: the count on the BOL, else the stock pallets it was taken from. With no gross weight
+ * recorded it is weighed from its lines. `every` joins each trip it went on, for reading a trip;
+ * `open` the one it is on now.
  */
 const stopSelect = (stops: "every" | "open") => `
   SELECT d.despatch_no AS "despatchNo", d.despatch_date::text AS "despatchDate",
@@ -192,7 +179,8 @@ const stopSelect = (stops: "every" | "open") => `
          ${STOP_SHIP_TO} AS "deliverTo", d.delivery_address_id AS "deliveryAddressId",
          ${STOP_LOCATION} AS location,
          d.delivery_window AS "deliveryWindow", d.appointment, d.board_tags AS tags,
-         ${OFF_TRIP} AS "offTripNo", d.call_ahead AS "callAhead",
+         (CASE WHEN ${offTripSql("d")} THEN d.off_trip_no END) AS "offTripNo",
+         d.call_ahead AS "callAhead",
          d.call_ahead_note AS "callAheadNote", c.delivery_instructions AS "deliveryInstructions",
          ${orderInstructionsSql(ordersOnBol("d.despatch_no"))} AS "orderInstructions",
          d.driver_note AS "driverNote",
@@ -233,7 +221,6 @@ const toStop = (row: StopRow): TripStop => ({
   cancelled: row.status === "cancelled",
 });
 
-/** What order line `sol` still owes. */
 const LINE_TO_SHIP = "sol.quantity - sol.despatched_qty";
 
 /** Open order lines planned onto trips (`tol`) that still have something to ship. */
@@ -274,7 +261,6 @@ const toLine = ({
   return { ...line, deliveryWindow, appointment, tags };
 };
 
-/** The stops and planned lines whose site restrictions the truck doesn't meet. */
 const restrictionProblems = (
   truck: { tailLift: boolean; shortVehicle: boolean },
   stops: ReadonlyArray<TripStop>,
@@ -307,11 +293,9 @@ const timingOf = ({ plantLocation: plant, ...settings }: TransportSettings) =>
 
 type OrderedStop = { readonly stop: TripStop; readonly seq: number };
 
-/** Pallets a stop that is not a drop picks up (or a quick drop-off drops off). */
 const pickupPallets = (p: TripPickupRow) =>
   p.kind === "collect" ? total(p.collections, (c) => c.pallets) : (p.quickPallets ?? 0);
 
-/** What a collection stop picks up, estimated; null when any of it is unknown. */
 const pickupWeight = ({ collections }: TripPickupRow) =>
   collections.length === 0 || collections.some((c) => c.weightLb === null)
     ? null
@@ -320,7 +304,7 @@ const pickupWeight = ({ collections }: TripPickupRow) =>
 const total = <A>(list: ReadonlyArray<A>, of: (item: A) => number) =>
   list.reduce((n, item) => n + of(item), 0);
 
-/** What `loads` weigh, those with no weight counting as nothing. */
+/** Those with no weight count as nothing. */
 const weightOf = (loads: ReadonlyArray<{ readonly weightLb: number | null }>) =>
   total(loads, (l) => l.weightLb ?? 0);
 
@@ -330,9 +314,8 @@ const samePlace = (a: GeoPoint | null | undefined, b: GeoPoint | null | undefine
   !!a && !!b && a.lat === b.lat && a.lng === b.lng;
 
 /**
- * The drops a trip's planned order lines make, as `tripRoute` puts them on the map: after its
- * last BOL, one drop for lines in a row to one place (the last BOL's, too). They have no BOL yet,
- * so no window and no arrival of their own. A truck that has left went without them.
+ * After its last BOL, one drop for lines in a row to one place. They have no BOL yet, so no window
+ * and no arrival of their own. A truck that has left went without them.
  */
 const plannedDrops = (
   row: TripRow,
@@ -349,9 +332,8 @@ const plannedDrops = (
 };
 
 /**
- * The trip with its stops in order, its load and, with the plant on the map, its clock.
- * Collection stops are on the clock when their supplier is on the map (else they add no time),
- * and on the load from where they pick up.
+ * Collection stops are on the clock when their supplier is on the map, and on the load from where
+ * they pick up.
  */
 const buildTrip = (
   row: TripRow,
@@ -467,7 +449,6 @@ const buildTrip = (
   };
 };
 
-/** Trips and the day's load plan (docs/transport.md, "Trips"). */
 export class TripService extends Context.Service<TripService>()("rl-one/transport/TripService", {
   make: Effect.gen(function* () {
     const sql = yield* SqlClient.SqlClient;
@@ -553,9 +534,8 @@ export class TripService extends Context.Service<TripService>()("rl-one/transpor
     });
 
     /**
-     * Own-truck despatches on no trip: those of the date, and on every day until they go again, any
-     * that came back undelivered by then (docs/transport.md, "Not delivered") and any taken off a
-     * trip once shipped ("Shipped, not on a trip"). One signed for since has arrived.
+     * Those of the date, and on every day until they go again, any that came back by then and any
+     * taken off a trip once shipped (docs/transport.md). One signed for since has arrived.
      */
     const waiting = (date: string) =>
       sql`
@@ -584,18 +564,12 @@ export class TripService extends Context.Service<TripService>()("rl-one/transpor
       return { date, trips, waiting: stops, left };
     });
 
-    /** The trips `driverCode` has to make on `date` (`tripsToDrive`). */
     const driverTrips = (date: IsoDate, driverCode: string) =>
       tripsWhere(sql`r.driver_code = ${driverCode} AND ${tripsToDrive(sql, date, businessDate())}`);
 
-    const get = Effect.fn("TripService.get")(function* (tripNo: number) {
-      const trip = yield* tripsWhere(sql`r.trip_no = ${tripNo}`).pipe(
-        oneOr(notFound("Trip", tripLabel(tripNo))),
-      );
-      return trip;
-    });
+    const get = (tripNo: number) =>
+      tripsWhere(sql`r.trip_no = ${tripNo}`).pipe(oneOr(notFound("Trip", tripLabel(tripNo))));
 
-    /** BOLs taken off trip `tripNo` once shipped wait for another, wherever they are looked for. */
     const noteOffTrip = (tripNo: number, despatchNos: ReadonlyArray<number>) =>
       despatchNos.length === 0
         ? Effect.void
@@ -619,7 +593,6 @@ export class TripService extends Context.Service<TripService>()("rl-one/transpor
         order.flatMap((o) => (o.kind === "stop" ? [o.despatchNo] : [])),
       );
 
-    /** The stops, numbered in order. A stop's `spots` are null while they are its pallet count. */
     const insertStops = Effect.fn("TripService.insertStops")(function* (
       tripNo: number,
       stops: ReadonlyArray<Pick<TripStop, "despatchNo" | "calledAt"> & { spots: number | null }>,
@@ -632,9 +605,8 @@ export class TripService extends Context.Service<TripService>()("rl-one/transpor
     });
 
     /**
-     * Replace the trip's stops, with its collection stops placed among them (`placed`, else
-     * after the stop each followed). Call-ahead ticks stay with their despatch. Runs inside
-     * the caller's transaction, with the trip locked.
+     * Each collection stop after the stop it followed, unless `placed`. Call-ahead ticks stay with
+     * their despatch. Inside the caller's transaction, with the trip locked.
      */
     const writeStops = Effect.fn("TripService.writeStops")(function* (
       tripNo: number,
@@ -701,7 +673,6 @@ export class TripService extends Context.Service<TripService>()("rl-one/transpor
       yield* backOnTrip(nos);
     });
 
-    /** `change` and all it writes, then the trip as it is now. */
     const saving =
       (tripNo: number) =>
       <E, R>(change: Effect.Effect<unknown, E, R>) =>
@@ -835,8 +806,7 @@ export class TripService extends Context.Service<TripService>()("rl-one/transpor
         yield* writeStatus(sql, row, status);
         if (status === "planned") yield* followAddressesAgain(tripNo);
         // The order lines planned on it that did not ship go back to unplanned, as OrderlineBOX's
-        // Complete releases items not despatched. What it was to collect, and its quick stops, are
-        // taken as done.
+        // Complete releases items not despatched.
         if (status === "done") {
           yield* sql`DELETE FROM trip_order_lines WHERE trip_no = ${tripNo}`;
           yield* collections.finishCollections(tripNo, by);
@@ -864,9 +834,8 @@ export class TripService extends Context.Service<TripService>()("rl-one/transpor
     });
 
     /**
-     * Before trip `tripNo` (on `date`) is deleted, the stops put on it from the delivery board go
-     * back to the day with no trip: a quick stop as it is, a PO pickup with its lines waiting on it
-     * (docs/transport.md, "Board stops"). Collection stops made on the trip go with it.
+     * To the day with no trip: a quick stop as it is, a PO pickup with its lines waiting on it.
+     * Collection stops made on the trip go with it.
      */
     const releaseBoardStops = (tripNo: number, date: string) =>
       Effect.gen(function* () {
@@ -894,10 +863,8 @@ export class TripService extends Context.Service<TripService>()("rl-one/transpor
       yield* sql`DELETE FROM trips WHERE trip_no = ${tripNo}`;
     }, atomic(sql));
 
-    /** The day's plan; with `apply`, saved inside the caller's transaction. */
     const planDay = Effect.fn("TripService.planDay")(function* (input: PlanTripsPayload) {
       const saved = yield* setup.settings;
-      // The dispatcher may give this plan times of its own.
       const settings = {
         ...saved,
         departAt: input.departAt ?? saved.departAt,
@@ -907,8 +874,7 @@ export class TripService extends Context.Service<TripService>()("rl-one/transpor
       const timing = timingOf(settings);
       if (!timing) return yield* invalid("Put the plant on the map in Setup > Transport first");
       const allTrucks = yield* setup.listTrucks(false);
-      // Trucks out on a collection trip that day and not back: they run no deliveries
-      // unless named (docs/transport.md, "Collection trips").
+      // They run no deliveries unless named (docs/transport.md, "Collection trips").
       const collectingRows = yield* collectionTripsWhere(sql`r.trip_date = ${input.date}::date`);
       const collecting = collectingRows.flatMap((r) => {
         const truck = allTrucks.find((t) => t.code === r.truckCode);
@@ -926,8 +892,7 @@ export class TripService extends Context.Service<TripService>()("rl-one/transpor
       if (fleet.length === 0) return yield* invalid("Add a truck in Setup > Transport first");
 
       const day = yield* board(input.date);
-      // A planned trip with order lines planned on it, or a stop that is not a drop, stays as
-      // it is: its truck goes on to the next trip when it is back, as one already out does.
+      // With lines planned on it, or a stop that is not a drop, a trip stays as it is.
       const stays = (t: Trip) => t.lines.length > 0 || t.pickups.length > 0;
       const kept = day.trips.filter((t) => t.status === "planned" && stays(t));
       const planned = day.trips.filter((t) => t.status === "planned" && !stays(t));
@@ -958,8 +923,7 @@ export class TripService extends Context.Service<TripService>()("rl-one/transpor
         freeAt,
       });
       const byNo = new Map(stops.map((s) => [s.despatchNo, s]));
-      // Who is on the road when, on the trips that stay and then on each one planned here: a
-      // truck's usual driver takes its trip only when they are on no other then.
+      // A truck's usual driver takes its trip only when they are on no other then.
       const staying = day.trips.filter((t) => !planned.includes(t)).map(timedTrip);
       const busy = [...staying, ...collectingRows].flatMap((t) =>
         t.driverCode === null || t.status === "done"
@@ -1084,8 +1048,8 @@ export class TripService extends Context.Service<TripService>()("rl-one/transpor
     });
 
     /**
-     * Used, the plan is worked out and saved in one transaction with the day's planned trips
-     * locked, so an order line planned onto one meanwhile is kept, not deleted with it.
+     * Worked out and saved with the day's planned trips locked, so an order line planned onto one
+     * meanwhile is kept, not deleted with it.
      */
     const plan = Effect.fn("TripService.plan")((input: PlanTripsPayload) =>
       input.apply === true
@@ -1105,8 +1069,7 @@ export class TripService extends Context.Service<TripService>()("rl-one/transpor
     );
 
     /**
-     * Where BOLs still to be delivered and open order lines of ours go that is not on the map. A
-     * BOL whose trip is done, or shipped long ago with nothing recorded, is taken as delivered.
+     * A BOL whose trip is done, or shipped long ago with nothing recorded, is taken as delivered.
      */
     const unmappedPlaces = sql`
         SELECT q."customerCode", c.name AS "customerName", q.address_id AS "deliveryAddressId",
@@ -1209,18 +1172,17 @@ export class TripService extends Context.Service<TripService>()("rl-one/transpor
     }, atomic(sql));
 
     /**
-     * The trip with its goods: each BOL's lines with the pallets they were despatched from,
-     * then each planned line with the pallets of its part to pick, its job's first, then free
-     * ones, oldest first, until they cover what it still owes. Stock already at the customer
-     * is not picked, as Despatch does not ship it.
+     * A planned line picks its job's pallets first, then free ones, oldest first. Stock already at
+     * the customer is not picked, as Despatch does not ship it.
      */
     const sheet = Effect.fn("TripService.sheet")(function* (tripNo: number) {
       const trip = yield* get(tripNo);
+      const sheetColumns = sql.literal(`sol.id AS "salesOrderLineId", sol.order_no AS "orderNo",
+        sol.line_no AS "lineNo", p.part_no AS "partNo",
+        coalesce(nullif(sol.description, ''), p.description) AS description`);
       const despatched = yield* sql`
           SELECT dl.despatch_no AS "despatchNo",
-                 sol.id AS "salesOrderLineId", sol.order_no AS "orderNo", sol.line_no AS "lineNo",
-                 p.part_no AS "partNo",
-                 coalesce(nullif(sol.description, ''), p.description) AS description,
+                 ${sheetColumns},
                  dl.quantity::float8 AS quantity,
                  coalesce((SELECT json_agg(json_build_object(
                              'palletId', pa.id, 'locationCode', pa.location_code,
@@ -1236,9 +1198,7 @@ export class TripService extends Context.Service<TripService>()("rl-one/transpor
         `.pipe(readSheetItems);
       const planned = yield* sql`
           SELECT NULL::int AS "despatchNo",
-                 sol.id AS "salesOrderLineId", sol.order_no AS "orderNo", sol.line_no AS "lineNo",
-                 p.part_no AS "partNo",
-                 coalesce(nullif(sol.description, ''), p.description) AS description,
+                 ${sheetColumns},
                  (sol.quantity - sol.despatched_qty)::float8 AS quantity,
                  coalesce((SELECT json_agg(json_build_object(
                              'palletId', pa.id, 'locationCode', pa.location_code,

@@ -29,7 +29,6 @@ import { QueueRepo } from "./QueueRepo.ts";
 import { StockOnOrderRepo } from "./StockOnOrderRepo.ts";
 import { ToOrderRepo } from "./ToOrderRepo.ts";
 
-/** Supplier prices are costs: blank without `costs.view`. */
 const blankBoughtIn = (line: BoughtInLineToOrder): BoughtInLineToOrder => ({
   ...line,
   suppliers: line.suppliers.map((s) => ({ ...s, price: null })),
@@ -81,7 +80,7 @@ export const QueueHandlers = QueueRpcs.toLayer(
           const mine = (tab: ToOrderTab) => user.can(TO_ORDER_TAB_PERMISSIONS[tab]);
           const ifMine = <E, R>(tab: ToOrderTab, count: Effect.Effect<number, E, R>) =>
             mine(tab) ? count : Effect.succeed(null);
-          // Two at a time, as `workQueues`: each takes its own connection.
+          // Each takes its own connection.
           const [counts, boardCount, rollCount, palletCount] = yield* Effect.all(
             [
               toOrder.counts(),

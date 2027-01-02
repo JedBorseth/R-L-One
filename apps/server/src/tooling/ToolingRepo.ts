@@ -35,13 +35,11 @@ import {
   VERSION_NAMES_TOOL,
 } from "./toolingSql.ts";
 
-// Their repair flags come as JSON, with their timestamps as ISO strings, so these two rows are read
-// with the JSON codec and every timestamp column is selected as text too.
+// Repair flags come as JSON with ISO timestamps, so every timestamp is selected as text too.
 const readTooling = rowsAs(Schema.toCodecJson(Tooling));
 const readRepairNeeds = rowsAs(Schema.toCodecJson(ToolingRepairNeed));
 const readNeeds = rowsAs(ToolingNeed);
 
-/** A repair flag `r` as `ToolingRepair` JSON. */
 const REPAIR_JSON = `json_build_object(
   'id', r.id, 'note', r.note, 'flaggedAt', r.flagged_at,
   'flaggedBy', (SELECT u.name FROM auth_user u WHERE u.id = r.flagged_by),
@@ -50,10 +48,7 @@ const REPAIR_JSON = `json_build_object(
   'repairedNote', r.repaired_note,
   'poNo', (SELECT rl.po_no FROM purchase_order_lines rl WHERE rl.id = r.po_line_id))`;
 
-/**
- * A tooling PO line `tl` (on PO `tpo`): its home-currency value, and what customers are charged
- * for what it buys (the proposals it fills).
- */
+/** In the home currency; and what customers are charged for what the line buys. */
 export const TOOLING_LINE_COST = `round(priced_value(tl.quantity, tl.price, tl.unit_code)
   * (1 - tl.discount_pct / 100) * coalesce(tpo.exchange_rate, 1), 2)`;
 export const TOOLING_LINE_CHARGE = `(SELECT sum(cn.charge) FROM tooling_needs cn
@@ -73,21 +68,14 @@ const toolingColumns = {
   conditionNote: "condition_note",
 };
 
-/** How staff call a kind of tool, in errors. */
 const entityOf = (kind: ToolingKind) => (kind === "die" ? "Die" : "Printing plate");
 
-/**
- * The tooling register: cutting dies and printing plates, where they are and their condition.
- */
 export class ToolingRepo extends Context.Service<ToolingRepo>()("rl-one/tooling/ToolingRepo", {
   make: Effect.gen(function* () {
     const sql = yield* SqlClient.SqlClient;
-    // Whether spec version `v` names tool `t`: its die or plate reference, trimmed and
-    // matched case-insensitively.
     const names = sql.literal(VERSION_NAMES_TOOL);
     const items = sql.literal(CURRENT_ITEMS);
 
-    // The specs whose current version names the tool, and when a job last ran with it.
     const toolingSelect = sql`
         SELECT t.id, t.kind, t.number, t.description, t.die_type AS "dieType",
                (SELECT d.name FROM die_types d WHERE d.code = t.die_type) AS "dieTypeName",
@@ -167,7 +155,6 @@ export class ToolingRepo extends Context.Service<ToolingRepo>()("rl-one/tooling/
         ) pu ON true
       `;
 
-    /** `column` within the size tolerance of `size`. */
     const near = (column: string, size: number) =>
       sql`${sql.literal(column)} BETWEEN ${size - SPEC_SIZE_TOLERANCE_16THS}::int
                                        AND ${size + SPEC_SIZE_TOLERANCE_16THS}::int`;
@@ -239,7 +226,6 @@ export class ToolingRepo extends Context.Service<ToolingRepo>()("rl-one/tooling/
       return tool;
     });
 
-    /** Dies have a type and no colours; plates the other way round. */
     const checkKindFields = (
       kind: ToolingKind,
       fields: { readonly dieType?: string | null; readonly colours?: ReadonlyArray<string> },
@@ -250,7 +236,6 @@ export class ToolingRepo extends Context.Service<ToolingRepo>()("rl-one/tooling/
           ? Effect.fail(invalid("A die has no colours."))
           : Effect.void;
 
-    /** Holds a number for a tool (`exceptId`, when it is in the register) that no other in use has. */
     const takeNumber = Effect.fnUntraced(function* (
       kind: ToolingKind,
       number: string,
@@ -267,7 +252,6 @@ export class ToolingRepo extends Context.Service<ToolingRepo>()("rl-one/tooling/
       }
     });
 
-    /** Refuses `doing` something with a retired tool. */
     const checkInUse = (tool: Tooling, doing: string) =>
       tool.condition === "retired"
         ? Effect.fail(
@@ -394,7 +378,6 @@ export class ToolingRepo extends Context.Service<ToolingRepo>()("rl-one/tooling/
       return yield* get(input.id).pipe(Effect.orDie);
     });
 
-    /** The supplier `sug` the PO lines `tl` that `which` picks were last bought from, `first` first. */
     const lastSupplier = (which: string, first = "") =>
       sql.literal(`LEFT JOIN LATERAL (
           SELECT su.code, su.name

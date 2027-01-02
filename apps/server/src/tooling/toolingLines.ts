@@ -11,18 +11,12 @@ import { oneOr } from "../shared/sqlParts.ts";
 import { checkDieType } from "./DieTypeRepo.ts";
 import { CURRENT_ITEMS, NEED_STATE } from "./toolingSql.ts";
 
-/**
- * Tooling PO lines (Trello card 69): checking what a line buys, tying it to the proposals on
- * Tooling to order, and putting what arrives in the tooling register.
- */
-
 const readTools = rowsOf({
   id: Schema.Int,
   kind: Schema.String,
   number: Schema.String,
 });
 
-/** The tool in use with this number, case ignored. */
 const toolNumbered = (sql: SqlClient.SqlClient, kind: string, number: string, lock = false) =>
   sql`
     SELECT id, kind, number FROM tooling
@@ -37,7 +31,6 @@ const refuse = (message: string) => Effect.fail(invalid(message));
 
 const label = (kind: string) => (kind === "die" ? "die" : "plate set");
 
-/** A tooling line's columns, the proposals it fills and the description it defaults to. */
 export interface ResolvedToolingLine {
   readonly columns: {
     readonly tooling_kind: "die" | "plate";
@@ -59,10 +52,8 @@ export interface ResolvedToolingLine {
 }
 
 /**
- * Checks a tooling line's die or plates: a replacement or spare names a tool in the register of
- * the same kind; a new tool's number is not one already in use; dies have no colours and plates
- * no die type; its items exist; the proposals it fills are of the same kind and still to order
- * (or already on `lineId`). The proposals' items and colours join the line's.
+ * The proposals it fills must still be to order, or already on `lineId`; their items and colours
+ * join the line's.
  */
 export const resolveToolingLine = Effect.fn("toolingLines.resolve")(function* (
   sql: SqlClient.SqlClient,
@@ -77,8 +68,8 @@ export const resolveToolingLine = Effect.fn("toolingLines.resolve")(function* (
   }
 
   const toolingId: number | null = input.toolingId ?? null;
-  // A line saved before its die type was retired may keep it, and one changed without saying
-  // whether it is a repair keeps what it was.
+  // One saved before its die type was retired may keep it, and one that doesn't say whether it is a
+  // repair keeps what it was.
   const typed = kind === "die" && !!input.dieType;
   const repairUnsaid = input.repair === undefined && toolingId !== null;
   const [saved] =
@@ -171,8 +162,8 @@ export const resolveToolingLine = Effect.fn("toolingLines.resolve")(function* (
   }
   if (allColours.length > 6) return yield* refuse("A plate set has at most six colours");
 
-  // A new die's number, when the item it is for (and so its quote and its row on Tooling to order)
-  // has one that no die in use has.
+  // The number its item (and so its quote and its row on Tooling to order) has, when no die in use
+  // has it.
   if (lineId === null && kind === "die" && toolingId === null && number === "" && needIds.length) {
     const named = yield* sql`
       SELECT DISTINCT upper(btrim(v.die_ref)) AS key, btrim(v.die_ref) AS number
@@ -186,8 +177,7 @@ export const resolveToolingLine = Effect.fn("toolingLines.resolve")(function* (
     if (new Set(named.map((n) => n.key)).size === 1) number = named[0]!.number;
   }
 
-  // What the maker needs to know (Trello card 114): as given; when a line is added, a die's
-  // from its first item where the item has it; when a line is changed, as it was.
+  // What the maker needs to know (Trello card 114): from a die's first item when a line is added.
   let facts = {};
   if (lineId === null && kind === "die" && !repair && specIds.length > 0) {
     const [item] = yield* sql`
@@ -254,10 +244,7 @@ export const resolveToolingLine = Effect.fn("toolingLines.resolve")(function* (
   } satisfies ResolvedToolingLine;
 });
 
-/**
- * Ties line `lineId` to the proposals it fills, and lets go of any it no longer does (they go
- * back to Tooling to order).
- */
+/** Any it no longer fills go back to Tooling to order. */
 export const attachNeeds = (
   sql: SqlClient.SqlClient,
   lineId: number,
@@ -277,12 +264,9 @@ export const attachNeeds = (
   }).pipe(Effect.orDie);
 
 /**
- * Holds a tool number (of one kind, case ignored) until the transaction ends, so two
- * transactions adding or renaming a tool to the same number take turns and the second finds the
- * first's tool instead of hitting `tooling_number_in_use_idx`. It locks only that number, never
- * the whole table: a table lock held by one transaction blocked every write to `tooling`, and a
- * transaction that took it and then a document number deadlocked against a goods receipt that
- * took the document number and then added a tool.
+ * Two transactions adding a tool under one number take turns, instead of hitting
+ * `tooling_number_in_use_idx`. Only that number: a lock on the whole table deadlocked against a
+ * goods receipt that took a document number first.
  */
 export const lockToolingNumber = (sql: SqlClient.SqlClient, kind: string, number: string) =>
   sql`
@@ -290,20 +274,10 @@ export const lockToolingNumber = (sql: SqlClient.SqlClient, kind: string, number
   `.pipe(Effect.asVoid, Effect.orDie);
 
 /**
- * A tooling line has arrived: its die or plates go in the register and onto their items. A new
- * tool is added under the line's number (or, when a tool in use already has that number, that
- * tool is renewed); a replacement or spare renews the tool it names: back in the condition the
- * receiver gives (good unless said), the supplier as its maker, and the line's die type or
- * colours, number up and size. Each item on the line then names the tool (its latest version's
- * die or plate reference). A new tool needs its number: the receiver's, else the line's; without
- * one the receipt is refused. A repair (Trello card 105) only puts the tool back in condition.
- * Whatever renews a tool clears its repair flag, recorded against the line and `userId`, who
- * received it.
- *
- * The receiver's check (Trello card 114) is kept on the line, and the shelf goes on the tool. A
- * tool that does not match its CAD or artwork is still received, but flagged as needing repair
- * with what is wrong, so the jobs that need it warn until it is sorted. The line's files (those
- * for the line, and those for the whole PO) are copied onto the tool, so its CAD stays with it.
+ * A new tool goes in the register under the receiver's number, else the line's, and onto its items;
+ * one that exists is renewed, or with a repair only put back in condition (Trello card 105). One
+ * that does not match its CAD or artwork is still received, but flagged for repair, so the jobs
+ * that need it warn (Trello card 114).
  */
 export const receiveToolingLine = Effect.fn("toolingLines.receive")(
   function* (
@@ -359,7 +333,6 @@ export const receiveToolingLine = Effect.fn("toolingLines.receive")(
     }
     const checkNote = check.note?.trim() ?? "";
     let number = line.number;
-    // The number marked on a new tool, as the receiver read it.
     if (line.toolingId === null && check.number !== undefined && check.number !== number) {
       const inUse = yield* toolNumbered(sql, line.kind, check.number);
       if (inUse && number.toUpperCase() !== check.number.toUpperCase()) {
@@ -412,7 +385,7 @@ export const receiveToolingLine = Effect.fn("toolingLines.receive")(
     `;
     }
 
-    // Renew the tool. A retired one comes back into use only if nothing else carries its number.
+    // A retired one comes back into use only if nothing else carries its number.
     const size = (value: number) => (!line.repair && value > 0 ? value : undefined);
     const patch = onlyGiven({
       // Whoever repairs a tool did not make it.
@@ -435,7 +408,6 @@ export const receiveToolingLine = Effect.fn("toolingLines.receive")(
                         AND o.condition <> 'retired' AND o.id <> t.id)
   `;
 
-    // Repaired, or replaced: it needs repair no more.
     yield* sql`
     UPDATE tooling_repairs
     SET repaired_at = now(), repaired_by = ${userId}, po_line_id = ${lineId},
@@ -452,7 +424,6 @@ export const receiveToolingLine = Effect.fn("toolingLines.receive")(
     `;
     }
 
-    // Its CAD and the other files sent with it stay with it.
     yield* sql.unsafe(
       copyFilesSql(
         "tooling_id",
@@ -462,7 +433,6 @@ export const receiveToolingLine = Effect.fn("toolingLines.receive")(
       [toolingId, null],
     );
 
-    // Name it on the line's items.
     if (line.specIds.length > 0) {
       const ref = sql.literal(line.kind === "die" ? "die_ref" : "print_ref");
       yield* sql`

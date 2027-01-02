@@ -54,10 +54,8 @@ import {
 } from "./boardSql.ts";
 
 /**
- * Every queue count but quotes to approve, which follow `QuoteRepo`'s approval rules,
- * customer requests, which `PortalRequestRepo` counts, and roll stock to order, which
- * `RollStockRepo` works out from each job's best roll width, and the jobs `BoardPurchasing`
- * proposes board for.
+ * The others are counted where their rules are: `QuoteRepo`, `PortalRequestRepo`, `RollStockRepo`
+ * and `BoardPurchasing`.
  */
 const readCounts = rowsOf(
   Struct.omit(WorkQueues.fields, [
@@ -69,9 +67,7 @@ const readCounts = rowsOf(
 );
 
 /**
- * Open or in-progress jobs `w` with no operations, so on no machine's plan. A job bought whole
- * from a supplier on a back-to-back PO has no steps of our own to plan, and neither has a piece
- * bought cut to size.
+ * A job bought whole has no steps of our own to plan, and neither has a piece bought cut to size.
  */
 const NO_ROUTE_WHERE = `w.status IN ('open', 'in_progress')
   AND NOT EXISTS (SELECT 1 FROM job_operations o WHERE o.wo_no = w.wo_no)
@@ -83,9 +79,8 @@ const NO_ROUTE_WHERE = `w.status IN ('open', 'in_progress')
       AND bl.status <> 'cancelled')`;
 
 /**
- * Jobs `w` with work on no machine's plan, which Planning lists and the dashboard counts: those
- * with no route, and those with quoted steps nobody chose a machine for. One that has started
- * keeps the steps it was started with.
+ * No route, or quoted steps nobody chose a machine for. One that has started keeps the steps it was
+ * started with.
  */
 const OFF_THE_PLAN_WHERE = `((${NO_ROUTE_WHERE})
   OR (w.status = 'open' AND position('${UNROUTED}' IN w.job_notes) > 0))`;
@@ -96,8 +91,7 @@ const readNoRoute = rowsOf({ ...noRouteFields, jobNotes: Schema.String });
 const readBoughtIn = rowsAs(BoughtInLineToOrder);
 
 /**
- * Open bought-in order lines `l` (with order `so`) and what is left to order on each: the
- * quantity less what is on PO lines for it (received or not) or has shipped, whichever is more.
+ * Left to order: the quantity less what is on PO lines for it or has shipped, whichever is more.
  */
 const BOUGHT_IN_FROM = `
   sales_order_lines l
@@ -110,18 +104,13 @@ const BOUGHT_IN_FROM = `
   CROSS JOIN LATERAL (
     SELECT greatest(l.quantity - greatest(po.ordered, l.despatched_qty), 0)::float8 AS to_order
   ) t`;
-/** New dies and plates won quotes need, with no tooling PO yet ("Tooling to order"). */
 export const TOOLING_TO_ORDER_COUNT = `(SELECT count(*)::int FROM tooling_needs n
   WHERE ${NEEDS_TO_ORDER_WHERE})`;
 
 const BOUGHT_IN_WHERE = `l.order_type = 'bought_in' AND l.status = 'open' AND so.status = 'open'
   AND t.to_order > 0`;
 
-/**
- * The queues behind "whose turn is it" (docs/quote-to-invoice-gaps.md, "Across every step"),
- * each as small as the screen that shows it needs: counts for the dashboard, and the few lists
- * no other screen gives (a job's board, jobs with no route, bought-in lines to order).
- */
+/** The queues behind "whose turn is it" (docs/quote-to-invoice-gaps.md, "Across every step"). */
 export class QueueRepo extends Context.Service<QueueRepo>()("rl-one/queues/QueueRepo", {
   make: Effect.gen(function* () {
     const sql = yield* SqlClient.SqlClient;
@@ -267,7 +256,6 @@ export class QueueRepo extends Context.Service<QueueRepo>()("rl-one/queues/Queue
         `.pipe(readBoard);
     });
 
-    /** Jobs with no steps, and jobs with quoted steps nobody chose a machine for. */
     const jobsWithoutRoute = Effect.fn("QueueRepo.jobsWithoutRoute")(function* () {
       return yield* sql`
           SELECT w.wo_no AS "woNo", w.status, c.code AS "customerCode",

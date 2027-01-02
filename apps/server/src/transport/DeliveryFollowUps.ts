@@ -29,7 +29,6 @@ const readProblems = rowsOf({
   handled: Schema.NullOr(ProblemHandled),
   returnsToCredit: Schema.Array(Schema.Int),
 });
-/** What deals with a problem already, when someone says nothing more is needed. */
 const DEALT_WITH_BY = {
   return: "A customer return",
   credit: "A credit note",
@@ -42,10 +41,7 @@ const readHeads = rowsOf({
   delivered: Schema.Boolean,
 });
 
-/**
- * What follows a BOL's delivery (docs/transport.md): who is told that one went wrong, marking a
- * problem as needing nothing more, and saying that a customer pickup is ready.
- */
+/** What follows a BOL's delivery (docs/transport.md): telling people, and closing a problem. */
 export class DeliveryFollowUps extends Context.Service<DeliveryFollowUps>()(
   "rl-one/transport/DeliveryFollowUps",
   {
@@ -61,7 +57,6 @@ export class DeliveryFollowUps extends Context.Service<DeliveryFollowUps>()(
           Effect.map((people) => people.filter((person) => canOpen("despatch", person))),
         );
 
-      /** The customer's rep and whoever entered the BOL's orders; and who watches either. */
       const peopleOf = Effect.fn("DeliveryFollowUps.peopleOf")(function* (despatchNo: number) {
         const orders = sql`
           SELECT DISTINCT l.order_no FROM despatch_lines dl
@@ -127,9 +122,8 @@ export class DeliveryFollowUps extends Context.Service<DeliveryFollowUps>()(
         );
 
       /**
-       * After a delivery is recorded: when it is a problem, tells the customer's rep and whoever
-       * entered its orders. Whoever watches the BOL or an order on it hears of it from
-       * `ChangeNotices` already. With none of them, the whole order desk is told.
+       * Watchers hear of it from `ChangeNotices` already. With no rep and no orderer, the whole
+       * order desk is told.
        */
       const tellOfProblem = Effect.fn("DeliveryFollowUps.tellOfProblem")(function* (
         despatchNo: number,
@@ -155,7 +149,6 @@ export class DeliveryFollowUps extends Context.Service<DeliveryFollowUps>()(
       const reopen = (despatchNo: number) =>
         sql`DELETE FROM delivery_problem_resolutions WHERE despatch_no = ${despatchNo}`;
 
-      /** The BOL, locked. */
       const head = Effect.fn("DeliveryFollowUps.head")(function* (despatchNo: number) {
         const [row] = yield* sql`
           SELECT d.status, d.delivery_method AS "deliveryMethod",
@@ -168,7 +161,6 @@ export class DeliveryFollowUps extends Context.Service<DeliveryFollowUps>()(
         return row ?? (yield* notFound("Despatch", despatchNo));
       });
 
-      /** `resolveDeliveryProblem`: nothing more is needed (`note`), or open again (null). */
       const resolve = Effect.fn("DeliveryFollowUps.resolve")(function* (
         despatchNo: number,
         note: string | null,
@@ -202,7 +194,7 @@ export class DeliveryFollowUps extends Context.Service<DeliveryFollowUps>()(
           `;
       }, atomic(sql));
 
-      /** `setReadyForPickup`: the first time it is ready, the people above and watchers are told. */
+      /** Only the first time it is ready are people told. */
       const setReady = Effect.fn("DeliveryFollowUps.setReady")(function* (
         despatchNo: number,
         ready: boolean,

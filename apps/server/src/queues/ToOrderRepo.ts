@@ -13,9 +13,8 @@ import { TOOLS_TO_REPAIR_COUNT } from "../tooling/toolingSql.ts";
 import { TOOLING_TO_ORDER_COUNT } from "./QueueRepo.ts";
 
 /**
- * The "To order" page (Trello card 117): its tab counts, each worked out with the SQL the
- * dashboard's queue for the same screen uses so the two agree, and the one list of POs of every
- * type that have not gone to the supplier.
+ * The "To order" page (Trello card 117). Each count uses the SQL of the dashboard's queue for the
+ * same screen, so the two agree.
  */
 
 /** Open POs `po` not printed or marked as sent, leaving out untouched old-system orders. */

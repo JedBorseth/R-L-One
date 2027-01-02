@@ -8,10 +8,7 @@ import {
 import * as Schema from "effect/Schema";
 import { decodeJsonRows, jsonRows } from "../shared/JsonRows.ts";
 
-/**
- * A despatch's delivery record (driver mode) as flat columns, for any read that joins
- * `stop_deliveries sd` and `auth_user sdu ON sdu.id = sd.recorded_by`.
- */
+/** For any read that joins `stop_deliveries sd` and `auth_user sdu ON sdu.id = sd.recorded_by`. */
 export const DELIVERY_COLUMNS = `
   sd.trip_no AS "deliveryTripNo", sd.outcome AS "deliveryOutcome",
   sd.receiver_name AS "deliveryReceiver", sd.note AS "deliveryNote",
@@ -24,10 +21,7 @@ export const DELIVERY_JOIN = `
   LEFT JOIN stop_deliveries sd ON sd.despatch_no = d.despatch_no
   LEFT JOIN auth_user sdu ON sdu.id = sd.recorded_by`;
 
-/**
- * As `DELIVERY_JOIN`, for a trip's stop `ts` (left joined): what happened on that trip. A stop
- * not delivered shows its attempt, whatever became of the BOL on a later trip.
- */
+/** What happened on that trip, whatever became of the BOL on a later one. */
 export const STOP_DELIVERY_JOIN = `
   LEFT JOIN LATERAL (
     SELECT h.trip_no, h.outcome, h.receiver_name, h.note, h.latitude, h.longitude, h.captured_at,
@@ -41,18 +35,11 @@ export const STOP_DELIVERY_JOIN = `
   ) sd ON true
   LEFT JOIN auth_user sdu ON sdu.id = sd.recorded_by`;
 
-/**
- * Whether trip stop `ts` has had its outcome: delivered, or came back. Left false, the trip
- * still has it to do.
- */
 export const STOP_DONE = `
   (ts.not_delivered_id IS NOT NULL
    OR EXISTS (SELECT 1 FROM stop_deliveries s WHERE s.despatch_no = ts.despatch_no))`;
 
-/**
- * The attempt BOL `no` came back from while no delivery of it stands, as a FROM item of at most
- * one row: `delivery_history`'s columns.
- */
+/** While no delivery of it stands: at most one row, `delivery_history`'s columns. */
 export const cameBackSql = (no: string) => `
   (SELECT h.* FROM delivery_history h
    WHERE h.despatch_no = ${no} AND h.replaced_at IS NULL
@@ -60,8 +47,8 @@ export const cameBackSql = (no: string) => `
    ORDER BY h.id DESC LIMIT 1)`;
 
 /**
- * When BOL `d` was first known to be signed for: a proof of delivery uploaded, or its signed copy
- * marked as on file. Null without one, and for one older than an attempt it came back from.
+ * A proof uploaded, or its signed copy on file. Null for one older than an attempt it came back
+ * from.
  */
 export const signedAtSql = (d: string) => `
   (SELECT min(sg.at)
@@ -72,10 +59,7 @@ export const signedAtSql = (d: string) => `
                            WHERE h.despatch_no = ${d}.despatch_no AND h.replaced_at IS NULL),
                           '-infinity'))`;
 
-/**
- * Whether BOL `d` waits for another trip after being taken off one: not delivered since, by a
- * driver or by a signed copy, uploaded or on file, nor come back (`cameBackSql` says that one).
- */
+/** Taken off a trip, and neither delivered since nor come back (`cameBackSql` says that one). */
 export const offTripSql = (d: string) => `
   (${d}.off_trip_no IS NOT NULL AND ${d}.proof_on_file_at IS NULL
    AND NOT EXISTS (SELECT 1 FROM stop_deliveries s WHERE s.despatch_no = ${d}.despatch_no)
@@ -120,7 +104,6 @@ export const deliveryOf = (row: DeliveryRow): StopDelivery | null =>
         emptyPallets: row.deliveryEmptyPallets ?? [],
       };
 
-/** `cameBackSql`'s row `cb` as a `StopDelivery` in JSON, null without one. */
 export const CAME_BACK_JSON = `
   CASE WHEN cb.id IS NOT NULL THEN json_build_object(
     'tripNo', cb.trip_no, 'outcome', cb.outcome, 'receiverName', '', 'note', cb.note,
@@ -131,7 +114,6 @@ export const CAME_BACK_JSON = `
     'recordedBy', (SELECT cbu.name FROM auth_user cbu WHERE cbu.id = cb.recorded_by),
     'recordedById', cb.recorded_by) END`;
 
-/** `TripStop.wentAgain` of BOL `d` on trip stop `ts`. */
 export const WENT_AGAIN = `
   CASE WHEN ts.not_delivered_id IS NOT NULL THEN coalesce(
     (SELECT json_build_object(

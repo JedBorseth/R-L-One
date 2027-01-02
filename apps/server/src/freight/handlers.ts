@@ -9,14 +9,8 @@ import {
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import { InvoiceStore } from "../invoicing/InvoiceStore.ts";
-import { eachOf } from "../stock/redact.ts";
+import { eachOf, withPrices } from "../stock/redact.ts";
 import { FreightService } from "./FreightService.ts";
-
-/** What `effect` answers, through `hide` for staff without `prices.view`. */
-const withPrices =
-  <A>(hide: (value: A) => A) =>
-  <E, R>(effect: Effect.Effect<A, E, R>) =>
-    CurrentUser.use((user) => (user.can("prices.view") ? effect : Effect.map(effect, hide)));
 
 const hideCosts = (settings: FreightSettings): FreightSettings => ({
   ...settings,

@@ -19,8 +19,6 @@ import { rowsAs, rowsOf } from "../shared/rows.ts";
 import type { Sequences } from "../shared/Sequences.ts";
 import { STOP_DONE } from "./stopDeliveries.ts";
 
-/** What delivery trips (`TripService`) and collection trips (`CollectionTripService`) share. */
-
 export const TripRow = Schema.Struct({
   tripNo: Schema.Int,
   kind: Schema.Literals(["delivery", "collection"]),
@@ -85,7 +83,7 @@ export const lockTrip = Effect.fn("lockTrip")(function* (
   return row ?? (yield* noTrip(kind, tripNo));
 });
 
-/** `lockTrip` for a change only a planned trip takes: `doing` says what, to word the refusal. */
+/** `doing` words the refusal. */
 export const lockPlanned = Effect.fn("lockPlanned")(function* (
   sql: SqlClient.SqlClient,
   kind: TripKind,
@@ -98,7 +96,6 @@ export const lockPlanned = Effect.fn("lockPlanned")(function* (
   return row;
 });
 
-/** The numbers of the trips `input` lists, latest first. */
 export const listedTripNos = (
   sql: SqlClient.SqlClient,
   kind: TripKind,
@@ -126,7 +123,7 @@ export const listedTripNos = (
     Effect.map((rows) => rows.map((r) => r.tripNo)),
   );
 
-/** A new trip, planned: the truck's usual driver drives it unless `trip` says who, or nobody. */
+/** The truck's usual driver drives it unless `trip` says who, or nobody. */
 export const insertTrip = Effect.fn("insertTrip")(function* (
   sql: SqlClient.SqlClient,
   sequences: Sequences["Service"],
@@ -145,7 +142,6 @@ export const insertTrip = Effect.fn("insertTrip")(function* (
   return tripNo;
 });
 
-/** Its truck, driver, leaving time and notes: those given. */
 export const updateTripHead = (sql: SqlClient.SqlClient, input: UpdateTripPayload) => {
   const columns = onlyGiven({
     truck_code: input.truckCode,
@@ -170,7 +166,6 @@ const MOVES: Record<TripStatus, ReadonlyArray<TripStatus>> = {
   done: ["dispatched"],
 };
 
-/** Refuses a status a trip can't go to from the one it has. */
 export const checkMove = (row: TripRow, status: TripStatus) =>
   MOVES[row.status].includes(status)
     ? Effect.void
@@ -190,8 +185,7 @@ export const writeStatus = (sql: SqlClient.SqlClient, row: TripRow, status: Trip
   `;
 
 /**
- * Something at one of the trip's stops was done, or undone. The first puts a planned trip on the
- * road; the last of its deliveries, collections and quick stops brings it home. A trip that is
+ * The first thing done puts a planned trip on the road; the last brings it home. A trip that is
  * done with something left goes back on the road only when `reopens`.
  */
 export const settleTrip = Effect.fn("settleTrip")(function* (

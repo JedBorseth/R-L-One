@@ -9,19 +9,14 @@ import { atomic, rowsAs, rowsOf } from "../shared/rows.ts";
 import { oneOr } from "../shared/sqlParts.ts";
 
 /**
- * Die types (Setup > Die types; Trello card 88): Flatbed, 66" Rotary, Pioneer and whatever
- * managers add. Dies and tooling PO lines name a type by its code, which never changes, so a
- * rename shows everywhere at once. A retired type stays on the dies that have it and can't be
- * picked again.
+ * Dies and tooling PO lines name a type by its code, which never changes, so a rename shows
+ * everywhere at once.
  */
 
 const readTypes = rowsAs(DieTypeSetup);
 const readRetired = rowsOf({ name: Schema.String, retired: Schema.Boolean });
 
-/**
- * Refuses a die type that can't be picked: one that doesn't exist, or a retired one. `current`
- * is what the die or line already has, which it may keep even once retired.
- */
+/** `current` is what the die or line already has, which it may keep even once retired. */
 export const checkDieType = Effect.fn("DieTypes.check")(function* (
   sql: SqlClient.SqlClient,
   code: string | null | undefined,

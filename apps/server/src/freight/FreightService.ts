@@ -36,10 +36,8 @@ import { atomic, rowsAs, rowsOf } from "../shared/rows.ts";
 import { oneOr } from "../shared/sqlParts.ts";
 
 /**
- * Freight on a despatch (docs/transport.md, "Freight"): the freight method and default
- * delivery costs (PCKm019), the post codes mapped to zones (PCKm020), the freight a despatch
- * would get from the delivery code (PCKm017) or zone (PCKm027) prices, and the freight line
- * on a despatch's pending invoice.
+ * Freight on a despatch (docs/transport.md, "Freight"): its settings (PCKm019), post codes
+ * (PCKm020), prices (PCKm017, PCKm027), and the line on the despatch's pending invoice.
  */
 
 const readPostCodes = rowsAs(DeliveryPostCode);
@@ -71,7 +69,6 @@ const ZONE_SELECT = `
   FROM freight_zones f
   LEFT JOIN reference_codes z ON z.kind = 'zone' AND z.code = f.zone_code`;
 
-/** Where a despatch goes and what it carries: what freight is worked out from. */
 const Shipment = Schema.Struct({
   applyDeliveryCharge: Schema.Boolean,
   customerName: Schema.String,
@@ -112,16 +109,12 @@ const money = (value: number) => value.toFixed(2);
 const count = (value: number, one: string, many = `${one}s`) =>
   `${value.toLocaleString("en-CA")} ${value === 1 ? one : many}`;
 
-/** Why there is no freight per pallet yet, when the pallets are not known. */
 const palletsMissing = (load: Load, priced: string) =>
   load.somePallets
     ? "Enter the pallets on every line, or for the whole shipment, to see the freight: a line left blank is counted from the stock pallets it ships on"
     : `Enter how many pallets the shipment goes on: ${priced}`;
 
-/**
- * Pounds in one of each weight unit: a BOL's gross weight is in pounds. A weight unit not here
- * is priced by the pound.
- */
+/** A weight unit not here is priced by the pound, which a BOL's gross weight is in. */
 const WEIGHT_UNITS: Readonly<Record<string, { readonly lb: number; readonly label: string }>> = {
   LB: { lb: 1, label: "lb" },
   LBS: { lb: 1, label: "lb" },
@@ -133,10 +126,8 @@ const WEIGHT_UNITS: Readonly<Record<string, { readonly lb: number; readonly labe
 /** Litres in a cubic foot, which a BOL's volume is in. */
 const LITRES_PER_FT3 = 28.316_847;
 
-/** What a load costs, or why it has no freight. */
 type Charge = { readonly amount: number; readonly basis: string } | string;
 
-/** What a despatch carries, for a price per unit. */
 interface Load {
   readonly quantity: number;
   /** Null when not known: none typed, or only some lines' (`somePallets`). */
@@ -161,7 +152,6 @@ interface FreightLine {
   readonly basis: string;
 }
 
-/** The freight worked out for a despatch, with its line method and invoice description. */
 export interface WorkedFreight {
   readonly method: FreightMethod;
   readonly line: FreightLine | null;
@@ -340,8 +330,8 @@ export class FreightService extends Context.Service<FreightService>()(
         );
 
       /**
-       * The post code entry for `postcode`: the one for exactly that post code, else the
-       * longest that covers every code starting with it.
+       * The entry for exactly that post code, else the longest that covers every code starting with
+       * it.
        */
       const postCodeFor = (postcode: string) =>
         Effect.gen(function* () {
@@ -357,7 +347,6 @@ export class FreightService extends Context.Service<FreightService>()(
           return entry;
         });
 
-      /** A price per unit over the despatch's load. */
       const charge = Effect.fn("FreightService.charge")(function* (
         price: number,
         unitCode: string | null,
@@ -447,8 +436,8 @@ export class FreightService extends Context.Service<FreightService>()(
       });
 
       /**
-       * The rate card's freight for a delivery: the zone of its post code, else the zone its
-       * city is listed in, else the zone on the address or account.
+       * The zone of its post code, else the one its city is listed in, else the address's or
+       * account's.
        */
       const fromRateCard = Effect.fn("FreightService.fromRateCard")(function* (
         shipment: typeof Shipment.Type,
@@ -495,7 +484,7 @@ export class FreightService extends Context.Service<FreightService>()(
             };
       });
 
-      /** The rate card's freight for a delivery to a customer, whatever the freight method. */
+      /** Whatever the freight method. */
       const estimate = Effect.fn("FreightService.estimate")(function* (
         input: ProposeFreightPayload,
       ) {
@@ -528,7 +517,7 @@ export class FreightService extends Context.Service<FreightService>()(
               Effect.map((rows) => rows[0]?.id),
             );
 
-      /** The freight line `method` gives, in Canadian dollars, or why there is none. */
+      /** In Canadian dollars. */
       const lineFor = Effect.fn("FreightService.lineFor")(function* (
         current: FreightSettings,
         input: ProposalInput,
@@ -641,10 +630,7 @@ export class FreightService extends Context.Service<FreightService>()(
         }
       });
 
-      /**
-       * The freight line in the currency of the orders shipped: the settings' Canadian dollar
-       * amount ÷ the order's rate for a US dollar order (docs/sales.md, "Orders in US dollars").
-       */
+      /** In the currency of the orders shipped (docs/sales.md, "Orders in US dollars"). */
       const propose = Effect.fn("FreightService.propose")(function* (
         input: ProposalInput,
       ): Effect.fn.Return<WorkedFreight, NotFound> {
@@ -667,11 +653,9 @@ export class FreightService extends Context.Service<FreightService>()(
       });
 
       /**
-       * Put a freight line on a despatch's pending invoice, replacing any it has: `freight` as
-       * given, null for none, undefined for what the settings give. On a new despatch
-       * (`creating`) a despatch without an invoice is skipped; otherwise it is refused. On a load
-       * whose freight somebody else pays (`othersPayFreight`) it needs a `reason`, and a new one gets
-       * none from the settings.
+       * `freight` as given, null for none, undefined for what the settings give. On a new despatch
+       * (`creating`) one without an invoice is skipped, else refused. A load whose freight somebody
+       * else pays needs a `reason`, and a new one gets none from the settings.
        */
       const applyToDespatch = Effect.fn("FreightService.applyToDespatch")(function* (
         despatchNo: number,
@@ -708,8 +692,7 @@ export class FreightService extends Context.Service<FreightService>()(
         if (stored.invoiceId === null) {
           return yield* refuse("The shipment raised no invoice, so it has no freight to bill");
         }
-        // Lock the invoice and read its status again: an issue committing meanwhile must not
-        // have freight added to (or taken off) an invoice already sent.
+        // An issue committing meanwhile must not have freight added to an invoice already sent.
         const invoice = yield* invoices.lock(stored.invoiceNo!).pipe(Effect.orDie);
         if (invoice.status !== "pending") {
           return yield* refuse(

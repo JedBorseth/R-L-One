@@ -37,6 +37,7 @@ import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as Schema from "effect/Schema";
+import * as Struct from "effect/Struct";
 import * as SqlClient from "effect/sql/SqlClient";
 import type * as Statement from "effect/sql/Statement";
 import { type Followed, followFilters } from "../shared/followFilters.ts";
@@ -60,29 +61,35 @@ import { TripService } from "./TripService.ts";
 import { nextSeq, notingTripOrder } from "./tripOrder.ts";
 import { lockTrip, noTrip, touchTrip, tripState } from "./tripRows.ts";
 
+const SHOWN_OF_TRIP = [
+  "tripNo",
+  "tripDate",
+  "status",
+  "truckCode",
+  "truckName",
+  "driverCode",
+  "driverName",
+  "departAt",
+  "spotsUsed",
+] as const;
+
 const readNotes = rowsAs(DeliveryNote);
 
-/** A note as the board shows it (Trello card 81). */
 const NOTE_COLUMNS = `id AS "noteId", lane, note_date::text AS "noteDate", trip_no AS "tripNo",
   courier_trip_id AS "courierTripId", sort_order AS position, colour, body,
   updated_at AS "updatedAt"`;
 
-/** The address of row `a` on one line. */
 const addressLine = (a: string) =>
   `concat_ws(', ', nullif(array_to_string(${a}.address_lines, ', '), ''),
              nullif(concat_ws(' ', nullif(${a}.city, ''), nullif(${a}.region, ''),
                               nullif(${a}.postcode, '')), ''),
              CASE WHEN ${a}.country <> 'CA' THEN nullif(${a}.country, '') END)`;
 
-/** One line of a supplier address `a` (`s` the supplier): street, town and post code. */
 const supplierLine = (a: string) =>
   `concat_ws(', ', nullif(array_to_string(${a}.address_lines, ', '), ''), nullif(${a}.city, ''),
              nullif(${a}.postcode, ''))`;
 
-/**
- * Stops that are not deliveries (docs/transport.md, "Board stops"), as the board shows them;
- * `lines` is filled in afterwards.
- */
+/** Stops that are not deliveries; `lines` is filled in afterwards. */
 const STOP_SELECT = `
   SELECT p.id AS "stopId", p.kind,
          CASE WHEN p.trip_no IS NOT NULL THEN 'day' ELSE p.lane END AS lane,
@@ -142,7 +149,6 @@ export const mondayOf = (iso: string): IsoDate => {
   return addDays(iso, weekday === 0 ? -6 : 1 - weekday);
 };
 
-/** The board's weekdays: Monday to Friday of `weekOf`'s week and the next. */
 export const boardDays = (weekOf: string): ReadonlyArray<IsoDate> => {
   const monday = mondayOf(weekOf);
   return Array.from({ length: DELIVERY_BOARD_DAYS }, (_, i) => addDays(monday, i < 5 ? i : i + 2));
@@ -152,10 +158,8 @@ export const boardDays = (weekOf: string): ReadonlyArray<IsoDate> => {
 const seqOf = (callOffSeq: number | null) => callOffSeq ?? 0;
 
 /**
- * New places for a lane's listed cards, given the places they hold now in the order wanted
- * (Trello card 75): the same places, low first, and past the lane's last (`laneMax`) for those
- * with none; each above the one before. Cards left off the list keep theirs, so they stay where
- * they were among the listed ones.
+ * The places the listed cards hold now, low first, each above the one before; past `laneMax` for
+ * those with none. Cards left off the list keep theirs (Trello card 75).
  */
 export const lanePositions = (
   current: ReadonlyArray<number | null>,
@@ -171,9 +175,8 @@ export const lanePositions = (
   return out;
 };
 
-/** A spot on the board, checked: its lane, its day (the day lane only) and trip. */
 interface Spot extends BoardPlace {
-  /** A courier trip on the day: a lane of its own, ordered like the day's no-trip cards. */
+  /** A lane of its own, ordered like the day's no-trip cards. */
   readonly courierTripId: number | null;
 }
 
@@ -195,7 +198,6 @@ const spotOf = (input: SpotInput): Effect.Effect<Spot, ValidationFailed> => {
   return Effect.succeed({ lane, date, tripNo, courierTripId });
 };
 
-/** Where a card, stop or note off our trips is now: with no row of its own, Unscheduled. */
 interface Place {
   readonly lane: string | null;
   readonly date: string | null;
@@ -207,7 +209,7 @@ const isIn = (spot: Spot, at: Place | undefined) =>
   (at?.date ?? null) === spot.date &&
   (at?.courierTripId ?? null) === spot.courierTripId;
 
-/** A card of a lane's order; `call` is a delivery's instalment (`seqOf`). */
+/** `call` is a delivery's instalment (`seqOf`). */
 interface Card {
   readonly kind: DeliveryBoardItem["kind"];
   readonly id: number;
@@ -221,7 +223,7 @@ const cardOf = (i: DeliveryBoardItem): Card =>
 
 const keyOf = (c: Card) => `${c.kind} ${c.id} ${c.call}`;
 
-/** A card and the place it holds in its lane; null for none yet. */
+/** `at` is null for a card with no place yet. */
 type Placed = Card & { readonly at: number | null };
 
 const hasLeft = (tripNo: number, doing: string) =>
@@ -236,7 +238,6 @@ export class DeliveryBoardService extends Context.Service<DeliveryBoardService>(
       const trips = yield* TripService;
       const collections = yield* CollectionTripService;
 
-      /** Stops matching `where`, each with its PO lines. */
       const stopsWhere = (where: Statement.Fragment) =>
         Effect.gen(function* () {
           const rows = yield* sql`
@@ -270,8 +271,7 @@ export class DeliveryBoardService extends Context.Service<DeliveryBoardService>(
           customer: 'b."customerCode"',
           order: 'b."orderNo"',
         });
-        // Due by the last day, or put somewhere on the board, or on a trip; with its tags,
-        // appointment, and the open draft note (BOL) it is on.
+        // Due by the last day, put somewhere on the board, or on a trip.
         const cards = yield* sql`
           SELECT b.*,
                  CASE WHEN b."tripNo" IS NOT NULL THEN 'day'
@@ -374,18 +374,10 @@ export class DeliveryBoardService extends Context.Service<DeliveryBoardService>(
               a.tripNo - b.tripNo,
           )
           .map((t, i, all) => ({
-            tripNo: t.tripNo,
-            tripDate: t.tripDate,
+            ...Struct.pick(t, SHOWN_OF_TRIP),
             // Its place in its day: the day's trips come together, in this order.
             dayNo: i + 1 - all.findIndex((o) => o.tripDate === t.tripDate),
-            status: t.status,
-            truckCode: t.truckCode,
-            truckName: t.truckName,
-            driverCode: t.driverCode,
-            driverName: t.driverName,
-            departAt: t.departAt,
             stops: t.stops.length,
-            spotsUsed: t.spotsUsed,
             spots: t.floorSpots * t.stackHigh,
             route: tripRoute(t),
             warnings: tripWarnings(t),
@@ -460,11 +452,13 @@ export class DeliveryBoardService extends Context.Service<DeliveryBoardService>(
         const shipped = dayTrips.flatMap((t) =>
           t.stops.map((s) => ({
             tripNo: t.tripNo,
-            despatchNo: s.despatchNo,
-            customerCode: s.customerCode,
-            customerName: s.customerName,
-            customerPos: s.customerPos,
-            pallets: s.pallets,
+            ...Struct.pick(s, [
+              "despatchNo",
+              "customerCode",
+              "customerName",
+              "customerPos",
+              "pallets",
+            ]),
             done: s.delivery !== null,
           })),
         );
@@ -485,24 +479,16 @@ export class DeliveryBoardService extends Context.Service<DeliveryBoardService>(
         };
       });
 
-      /** The line, locked, with whether it has anything left to ship. */
       const lockLine = (salesOrderLineId: number) =>
-        Effect.gen(function* () {
-          const [line] = yield* sql<{ orderNo: number; lineNo: number; open: boolean }>`
-            SELECT sol.order_no AS "orderNo", sol.line_no AS "lineNo",
-                   (sol.status = 'open' AND sol.quantity > sol.despatched_qty) AS open
-            FROM sales_order_lines sol
-            WHERE sol.id = ${salesOrderLineId}
-            FOR UPDATE
-          `;
-          return line ?? (yield* notFound("Order line", salesOrderLineId));
-        });
+        sql<{ orderNo: number; lineNo: number; open: boolean }>`
+          SELECT sol.order_no AS "orderNo", sol.line_no AS "lineNo",
+                 (sol.status = 'open' AND sol.quantity > sol.despatched_qty) AS open
+          FROM sales_order_lines sol
+          WHERE sol.id = ${salesOrderLineId}
+          FOR UPDATE
+        `.pipe(oneOr(notFound("Order line", salesOrderLineId)));
 
-      /**
-       * The last place taken in a lane (a day's: on no trip), 0 for none: its deliveries',
-       * its stops' (docs/transport.md, "Board stops") and its notes' (Trello card 81), which
-       * share the lane's order.
-       */
+      /** The last place taken, 0 for none: deliveries, stops and notes share a lane's order. */
       const laneMax = (spot: Spot) =>
         sql<{ max: number }>`
           SELECT greatest(
@@ -578,10 +564,8 @@ export class DeliveryBoardService extends Context.Service<DeliveryBoardService>(
             `;
 
       /**
-       * Lays out a lane's cards in the order given, in the places they hold (`lanePositions`):
-       * deliveries and stops that are not deliveries alike. On a trip that is the trip's order
-       * of its lines, which the trip, its sheet and the trips board follow; a trip's stops keep
-       * the trip's order of stops. Cards not in the spot are passed over.
+       * On a trip this is also the order of its lines, which its sheet and the trips board follow;
+       * its stops keep the trip's own. Cards not in the spot are passed over.
        */
       const arrange = Effect.fn("DeliveryBoardService.arrange")(function* (
         spot: Spot,
@@ -589,7 +573,6 @@ export class DeliveryBoardService extends Context.Service<DeliveryBoardService>(
         userId: string,
       ) {
         const { lane, date, tripNo, courierTripId } = spot;
-        // Each card once. A trip takes a whole line: its instalments are one card.
         const wanted = new Map(
           items
             .map(cardOf)
@@ -617,7 +600,6 @@ export class DeliveryBoardService extends Context.Service<DeliveryBoardService>(
             ? []
             : (yield* lockNotes(noteIds)).filter((note) => noteIsIn(spot, note));
         if (tripNo !== null) {
-          // A trip's order: its lines' and its notes' (Trello card 81), in one set of numbers.
           yield* lockPlannedTrip(tripNo, "change it");
           const lines = yield* sql<Placed & { at: number }>`
             SELECT 'delivery' AS kind, sales_order_line_id AS id, 0 AS call, seq AS at
@@ -642,7 +624,6 @@ export class DeliveryBoardService extends Context.Service<DeliveryBoardService>(
           return yield* placeNotes(placed("note"));
         }
         const lines = listed("delivery");
-        // Each listed delivery's place now; unknown lines drop out.
         const deliveries =
           lines.length === 0
             ? []
@@ -740,7 +721,6 @@ export class DeliveryBoardService extends Context.Service<DeliveryBoardService>(
                 courier_trip_id = excluded.courier_trip_id, sort_order = excluded.sort_order,
                 updated_by = excluded.updated_by, updated_at = now()
           `;
-          // Dropped among the lane's cards: where it was let go.
           if (input.order !== undefined) yield* arrange(spot, input.order, userId);
           // A place that says nothing (Unscheduled, in no order) is no place.
           yield* sql`
@@ -875,7 +855,6 @@ export class DeliveryBoardService extends Context.Service<DeliveryBoardService>(
         return tag ?? (yield* notFound("Tag", input.tagId));
       });
 
-      /** Deletes row `id` of `table`, `what` to staff. */
       const deleteFrom = (table: string, what: string) =>
         Effect.fn(`DeliveryBoardService.deleteFrom.${table}`)(function* (id: number) {
           const rows = yield* sql`DELETE FROM ${sql(table)} WHERE id = ${id} RETURNING id`.pipe(
@@ -894,10 +873,8 @@ export class DeliveryBoardService extends Context.Service<DeliveryBoardService>(
         return spot;
       });
 
-      const lockNote = Effect.fn("DeliveryBoardService.lockNote")(function* (noteId: number) {
-        const [note] = yield* lockNotes([noteId]);
-        return note ?? (yield* notFound("Delivery note", noteId));
-      });
+      const lockNote = (noteId: number) =>
+        lockNotes([noteId]).pipe(oneOr(notFound("Delivery note", noteId)));
 
       const oneNote = (noteId: number) =>
         sql`SELECT ${sql.literal(NOTE_COLUMNS)} FROM delivery_board_notes WHERE id = ${noteId}`.pipe(
@@ -939,7 +916,6 @@ export class DeliveryBoardService extends Context.Service<DeliveryBoardService>(
         }).pipe(atomic(sql));
       });
 
-      /** Put a note somewhere on the board, among the cards there (Trello card 81). */
       const moveNote = Effect.fn("DeliveryBoardService.moveNote")(function* (
         input: MoveDeliveryNotePayload,
         userId: string,
@@ -955,27 +931,19 @@ export class DeliveryBoardService extends Context.Service<DeliveryBoardService>(
                       updated_at = now()
                   WHERE id = ${input.noteId}
                 `;
-          // Dropped among the cards there: where it was let go.
           if (input.order !== undefined) yield* arrange(spot, input.order, userId);
         }).pipe(atomic(sql));
       });
 
-      /** The stop, locked: its kind, where it is and its trip. */
-      const lockStop = Effect.fn("DeliveryBoardService.lockStop")(function* (stopId: number) {
-        const [row] = yield* sql<{
-          kind: string;
-          tripNo: number | null;
-          tripStatus: string | null;
-        }>`
+      const lockStop = (stopId: number) =>
+        sql<{ kind: string; tripNo: number | null; tripStatus: string | null }>`
           SELECT p.kind, p.trip_no AS "tripNo", tr.status AS "tripStatus"
           FROM trip_pickups p LEFT JOIN trips tr ON tr.trip_no = p.trip_no
           WHERE p.id = ${stopId}
           FOR UPDATE OF p
-        `;
-        return row ?? (yield* notFound("Stop", stopId));
-      });
+        `.pipe(oneOr(notFound("Stop", stopId)));
 
-      /** Put quick stop `stopId` (on `from`) at `place`. Inside the caller's transaction. */
+      /** Inside the caller's transaction. */
       const placeQuick = Effect.fn("DeliveryBoardService.placeQuick")(function* (
         stopId: number,
         from: { readonly tripNo: number | null; readonly tripStatus: string | null },
@@ -1001,9 +969,8 @@ export class DeliveryBoardService extends Context.Service<DeliveryBoardService>(
       });
 
       /**
-       * Stops that just came to `spot`: last in its lane (Trello card 75), or, in Unscheduled,
-       * among the cards nobody has ordered; on a trip they keep its order of stops. Inside the
-       * caller's transaction.
+       * Last in the lane, or in Unscheduled among the cards nobody has ordered; on a trip they keep
+       * its order of stops. Inside the caller's transaction.
        */
       const toLaneEnd = (stopIds: ReadonlyArray<number>, spot: Spot) =>
         Effect.gen(function* () {
@@ -1113,7 +1080,6 @@ export class DeliveryBoardService extends Context.Service<DeliveryBoardService>(
           else yield* placeQuick(stopId, stop, spot);
           // A stop that stays in its lane keeps its place there; one that comes in goes last.
           if (comes || (tripNo === null && !isIn(spot, before))) yield* toLaneEnd([stopId], spot);
-          // Dropped among the lane's cards: where it was let go.
           if (input.order !== undefined && tripNo === null)
             yield* arrange(spot, input.order, userId);
         }).pipe(atomic(sql));
@@ -1143,7 +1109,7 @@ export class DeliveryBoardService extends Context.Service<DeliveryBoardService>(
           RETURNING id
         `.pipe(Effect.orDie);
         if (rows.length > 0) return;
-        const other = yield* sql`SELECT id FROM trip_pickups WHERE id = ${stopId}`.pipe(
+        yield* sql`SELECT id FROM trip_pickups WHERE id = ${stopId}`.pipe(
           Effect.orDie,
           oneOr(notFound("Stop", stopId)),
         );

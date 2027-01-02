@@ -15,10 +15,7 @@ import { DeliveryBoardService } from "./DeliveryBoardService.ts";
 import { TransportSetupRepo } from "./TransportSetupRepo.ts";
 import { TripService } from "./TripService.ts";
 
-/**
- * Staff without `contacts.view` see what a stop is and whose, not where it is or who to call
- * there, and no phone numbers or emails in its text.
- */
+/** What a stop is and whose, not where it is or who to call there. */
 const hideStop = (stop: BoardStop): BoardStop => ({
   ...stop,
   description: withoutContacts(stop.description),
@@ -34,10 +31,7 @@ const hideNote = (note: DeliveryNote): DeliveryNote => ({
   body: withoutContacts(note.body),
 });
 
-/**
- * Staff without `contacts.view` see who each delivery goes to, not its town, post code or
- * address: a trip's route, for Google Maps, is nothing but addresses, so it is empty.
- */
+/** A trip's route, for Google Maps, is nothing but addresses, so it is empty. */
 const hideBoard = (board: DeliveryBoard): DeliveryBoard => ({
   ...board,
   trips: board.trips.map((t) => ({ ...t, route: [] })),

@@ -7,7 +7,6 @@ import { offsetPage } from "../shared/Paging.ts";
 import { eachOf, eachRowOf } from "../stock/redact.ts";
 import { ScheduleRepo } from "./ScheduleRepo.ts";
 
-/** Staff without `contacts.view` see who it goes to, not the town or post code. */
 const hidePlace = (row: ScheduleRow): ScheduleRow => ({ ...row, city: "", postcode: "" });
 
 export const ScheduleHandlers = DeliveryScheduleRpcs.toLayer(

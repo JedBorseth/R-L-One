@@ -10,10 +10,9 @@ import { holdNumbers } from "../shared/Sequences.ts";
 import { QueueRepo } from "./QueueRepo.ts";
 
 /**
- * Buying for bought-in order lines (docs/quote-to-invoice-gaps.md 3.8): the buyer picks lines
- * from the to-order list (`QueueRepo.boughtInToOrder`), and each becomes a back-to-back PO line
- * for its order line, priced from the supplier's price on file unless the buyer typed one.
- * One PO per supplier and sales order, since a back-to-back PO belongs to one order.
+ * Each line becomes a back-to-back PO line for its order line, priced from the supplier's price on
+ * file unless the buyer typed one. One PO per supplier and sales order, since a back-to-back PO
+ * belongs to one order.
  */
 export class BoughtInPurchasing extends Context.Service<BoughtInPurchasing>()(
   "rl-one/queues/BoughtInPurchasing",

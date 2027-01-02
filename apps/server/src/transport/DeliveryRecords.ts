@@ -34,18 +34,16 @@ const Standing = Schema.Struct({
   recordedBy: Schema.NullOr(Schema.String),
   shortLines: Schema.Array(ShortLine),
   emptyPallets: Schema.Array(CollectedPallets),
-  /** It arrived within `DRIVER_CHANGE_MINUTES`. */
+  /** Within `DRIVER_CHANGE_MINUTES`. */
   recent: Schema.Boolean,
 });
 
-/** What was counted at the door, as it is kept: each line and each pallet size once, in order. */
 interface Counts {
   readonly shortLines: ReadonlyArray<ShortLine>;
   readonly emptyPallets: ReadonlyArray<CollectedPallets>;
 }
 const NOTHING_COUNTED: Counts = { shortLines: [], emptyPallets: [] };
 
-/** Refuses an outcome without who received the load or what went wrong, when it needs them. */
 export const checkRemarks = (outcome: DeliveryOutcome, receiverName: string, note: string) => {
   if (receiverNeeded(outcome) && receiverName === "")
     return Effect.fail(invalid("Enter who received the load"));
@@ -64,20 +62,19 @@ export const checkRemarks = (outcome: DeliveryOutcome, receiverName: string, not
 export const receiptName = (despatchNo: number) => `delivery-${despatchNo}.jpg`;
 
 /**
- * Proof `alias` is our driver's own receipt, not a file staff uploaded. It holds the photo and
- * the driver's note, so the customer never sees it: they get `delivery_customer_copies`.
+ * Our driver's own receipt holds the photo and the driver's note, so the customer never sees it:
+ * they get `delivery_customer_copies`.
  */
 export const IS_DRIVERS_RECEIPT = (alias: string) =>
   `${alias}.file_name = 'delivery-' || ${alias}.despatch_no || '.jpg'`;
 
-/** A delivery someone signed for. `tripNo` is null for one that went on no trip of ours. */
+/** `tripNo` is null for one that went on no trip of ours. */
 export interface SignedDelivery {
   readonly despatchNo: number;
   readonly tripNo: number | null;
   readonly outcome: SignedOutcome;
   readonly receiverName: string;
   readonly note: string;
-  /** What each short line got; only with the outcome `short`. */
   readonly shortLines?: ReadonlyArray<ShortLine> | undefined;
   /** Empty pallets handed back: they go into empty pallet stock. */
   readonly emptyPallets?: ReadonlyArray<CollectedPallets> | undefined;
@@ -87,7 +84,6 @@ export interface SignedDelivery {
   readonly idempotencyKey: string;
 }
 
-/** A load that came back. `tripNo` is null for one that went on no trip of ours. */
 export interface FailedDelivery {
   readonly despatchNo: number;
   readonly tripNo: number | null;
@@ -99,10 +95,9 @@ export interface FailedDelivery {
 }
 
 /**
- * What became of each BOL (docs/transport.md, "Not delivered" and "Changing a delivery"). The
- * delivery that stands is its `stop_deliveries` row; attempts that were not delivered, and
- * records as they were before a change, are kept in `delivery_history`. Neither needs a trip.
- * Every write but `change` runs inside the caller's transaction.
+ * The delivery that stands is a BOL's `stop_deliveries` row; attempts that were not delivered, and
+ * records as they were before a change, are in `delivery_history` (docs/transport.md). Every write
+ * but `change` runs inside the caller's transaction.
  */
 export class DeliveryRecords extends Context.Service<DeliveryRecords>()(
   "rl-one/transport/DeliveryRecords",
@@ -115,7 +110,6 @@ export class DeliveryRecords extends Context.Service<DeliveryRecords>()(
       const refuse = (despatchNo: number, message: string) =>
         invalidState("Despatch", despatchNo, message);
 
-      /** Whether a capture was recorded already, even if it was changed since. */
       const seen = (idempotencyKey: string) =>
         sql`
           SELECT 1 FROM stop_deliveries WHERE idempotency_key = ${idempotencyKey}
@@ -123,7 +117,6 @@ export class DeliveryRecords extends Context.Service<DeliveryRecords>()(
           SELECT 1 FROM delivery_history WHERE idempotency_key = ${idempotencyKey}
         `.pipe(Effect.map((rows) => rows.length > 0));
 
-      /** Copies the delivery that stands into the history, as it was before `by` changed it. */
       const keepStanding = (despatchNo: number, by: string, reason: string) =>
         sql<{ id: number }>`
           INSERT INTO delivery_history (despatch_no, trip_no, outcome, receiver_name, note,
@@ -235,10 +228,7 @@ export class DeliveryRecords extends Context.Service<DeliveryRecords>()(
         } satisfies Counts;
       });
 
-      /**
-       * Record a signed delivery. One that stood is kept in the history; an attempt that was not
-       * delivered on the same trip stays there, and its stop is the BOL's again.
-       */
+      /** One that stood is kept in the history; the stop is the BOL's again. */
       const sign = Effect.fn("DeliveryRecords.sign")(function* (d: SignedDelivery) {
         const counts = yield* checkCounts(d.despatchNo, d.outcome, {
           shortLines: d.shortLines ?? [],
@@ -279,7 +269,7 @@ export class DeliveryRecords extends Context.Service<DeliveryRecords>()(
         yield* followUps.tellOfProblem(d.despatchNo);
       });
 
-      /** Record that a load came back: its BOL is free for another trip. */
+      /** Its BOL is free for another trip. */
       const fail = Effect.fn("DeliveryRecords.fail")(function* (d: FailedDelivery) {
         const recorded = yield* sql`
           SELECT 1 FROM stop_deliveries WHERE despatch_no = ${d.despatchNo}
@@ -309,7 +299,6 @@ export class DeliveryRecords extends Context.Service<DeliveryRecords>()(
         yield* followUps.tellOfProblem(d.despatchNo);
       });
 
-      /** `changeDelivery`: correct what stands, keeping it as it was. */
       const change = Effect.fn("DeliveryRecords.change")(function* (
         input: ChangeDeliveryPayload,
         mayDrive: (tripNo: number) => Effect.Effect<void, Forbidden, CurrentUser>,
@@ -382,7 +371,6 @@ export class DeliveryRecords extends Context.Service<DeliveryRecords>()(
         }).pipe(atomic(sql));
       });
 
-      /** Writes the corrected record over what stood (`was`), which is kept in the history. */
       const rewrite = Effect.fn("DeliveryRecords.rewrite")(function* (
         was: typeof Standing.Type,
         input: ChangeDeliveryPayload & { readonly reason: string },
@@ -445,10 +433,7 @@ export class DeliveryRecords extends Context.Service<DeliveryRecords>()(
         `;
       });
 
-      /**
-       * The delivery kept as history row `id` never arrived, says `by`: an attempt that stands,
-       * with the same trip, place and times.
-       */
+      /** It never arrived: an attempt that stands, with the same trip, place and times. */
       const attemptFrom = (id: number, reason: string, by: string) =>
         Effect.gen(function* () {
           const [made] = yield* sql<{ id: number }>`

@@ -23,10 +23,7 @@ import { decodeJsonRows } from "../shared/JsonRows.ts";
 import { rowsOf } from "../shared/rows.ts";
 
 /**
- * Purchase order lines `l` (of order `po`) for stock still to come: not fully received, closed
- * or cancelled. Left out: lines that buy no stock (no part), sundries for no job, and work a
- * supplier does, exactly the lines `OutworkRepo.list` shows (a job's outside steps, items bought
- * whole for an order line).
+ * Left out: lines that buy no stock, sundries for no job, and the lines `OutworkRepo.list` shows.
  */
 const STOCK_LINES_WHERE = `l.status IN ('open', 'part_received') AND l.received_qty < l.quantity
   AND l.part_id IS NOT NULL
@@ -35,13 +32,12 @@ const STOCK_LINES_WHERE = `l.status IN ('open', 'part_received') AND l.received_
   AND po.category <> 'out_work'
   AND (po.category <> 'sundries' OR l.works_order_no IS NOT NULL)`;
 
-/** Board `alias` counts towards what line part `pt` is for: the same component's sheet. */
 const samePile = (alias: string) =>
   `(NOT b.two_sheets OR ${isSecondSheet(alias)} = ${isSecondSheet("pt")})`;
 
 /**
- * Sheets of the first component: pieces over the number up and the press sheets on each order
- * sheet, plus a laminated box's sleeves. Null for a partition with no pieces on file: nothing says.
+ * Pieces over the number up and the press sheets on each order sheet, plus a laminated box's
+ * sleeves. Null for a partition with no pieces on file: nothing says.
  */
 const FIRST_SHEETS = `((CASE WHEN NOT ${PARTITION_WITHOUT_PIECES} THEN
     ceil(w.quantity * ${PIECES_PER_BOX}
@@ -50,10 +46,9 @@ const FIRST_SHEETS = `((CASE WHEN NOT ${PARTITION_WITHOUT_PIECES} THEN
   + ${INNER_SLEEVE_SHEETS})`;
 
 /**
- * What job `w` needs of line part `pt` and what it has (issued to it, or held for it), as
- * `n.need` and `n.have`. `need` is null when nothing says how much the job needs (a part a buyer
- * put on the PO for it): then it waits until the line itself arrives. Board of its stock sheet
- * that is free, and not promised to a job before it, counts as had, as `JobBoard.inStock` has it.
+ * As `n.need` and `n.have`. `need` is null when nothing says how much the job needs: then it waits
+ * for the line itself. Free board of its stock sheet, not promised to a job before it, counts as
+ * had.
  */
 const NEED_JOINS = `
   LEFT JOIN kit_job_components k ON k.kit_wo_no = w.wo_no AND k.part_id = pt.id
@@ -98,10 +93,7 @@ const NEED_JOINS = `
            END AS have
   ) n ON w.wo_no IS NOT NULL`;
 
-/**
- * The job still needs the line. A line all but the supplier's tolerance of which is in does not
- * hold its job up, as Board to order counts a short delivery.
- */
+/** One with all but the supplier's tolerance in does not hold its job up. */
 const WAITING = `coalesce(w.status IN ('open', 'in_progress')
   AND l.received_qty < l.quantity * (1 - s.board_tolerance_pct / 100.0)
   AND (n.need IS NULL OR n.have < n.need), false)`;
@@ -113,10 +105,6 @@ const readRow = rowsOf({
 });
 const decodeLines = decodeJsonRows(StockOnOrderLine);
 
-/**
- * The planning page's "On order" view: stock bought that has not arrived, the jobs it is for,
- * and which jobs cannot run until it does.
- */
 export class StockOnOrderRepo extends Context.Service<StockOnOrderRepo>()(
   "rl-one/queues/StockOnOrderRepo",
   {

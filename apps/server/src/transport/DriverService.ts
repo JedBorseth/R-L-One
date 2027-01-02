@@ -37,9 +37,9 @@ const readNos = rowsOf({ despatchNo: Schema.Int });
 const CLOCK_SLACK = 5 * 60_000;
 
 /**
- * When something recorded at the door happened, on RL One's clock: as long ago as the phone says
- * it was when it sent it. A phone's clock may be wrong, but it still counts the minutes a delivery
- * waited for a signal. An older page doesn't say when it sent it: the phone's word is taken.
+ * By RL One's clock: as long ago as the phone says it was when it sent it. A phone's clock may be
+ * wrong, but it still counts the minutes waited for a signal. An older page doesn't say when it
+ * sent it.
  */
 export const happenedAt = (
   { capturedAt, sentAt }: { readonly capturedAt: Date; readonly sentAt?: Date | undefined },
@@ -52,8 +52,8 @@ export const happenedAt = (
 const isJpeg = (data: Uint8Array) => data[0] === 0xff && data[1] === 0xd8 && data[2] === 0xff;
 
 /**
- * Driver mode (docs/transport.md, "Driver mode"). A driver (`deliveries.drive`) reaches the
- * trips they drive, found by their work email; despatch staff (`despatch.edit`) reach any.
+ * A driver (`deliveries.drive`) reaches the trips they drive, found by their work email; despatch
+ * staff (`despatch.edit`) reach any (docs/transport.md, "Driver mode").
  */
 export class DriverService extends Context.Service<DriverService>()(
   "rl-one/transport/DriverService",
@@ -66,7 +66,6 @@ export class DriverService extends Context.Service<DriverService>()(
       const proofEmails = yield* ProofEmails;
       const records = yield* DeliveryRecords;
 
-      /** The driver who signs in with the user's email, if any. */
       const ownDriver = Effect.fn("DriverService.ownDriver")(function* () {
         const user = yield* CurrentUser;
         const email = user.email.trim().toLowerCase();
@@ -74,7 +73,6 @@ export class DriverService extends Context.Service<DriverService>()(
         return drivers.find((d) => d.email === email && d.active) ?? null;
       });
 
-      /** Despatch staff may act for any driver; a driver only on their own trips. */
       const mayDrive = Effect.fn("DriverService.mayDrive")(function* (driverCode: string | null) {
         const user = yield* CurrentUser;
         if (user.can("despatch.edit")) return;
@@ -130,7 +128,6 @@ export class DriverService extends Context.Service<DriverService>()(
           Effect.map((rows) => rows[0]),
         );
 
-      /** The trip is there, and the user may act on it. */
       const checkTrip = Effect.fn("DriverService.checkTrip")(function* (
         tripNo: number,
         lock = false,
@@ -140,7 +137,7 @@ export class DriverService extends Context.Service<DriverService>()(
         yield* mayDrive(trip.driverCode);
       });
 
-      /** Whether the BOL is a stop on the trip, with the BOL locked while its record is written. */
+      /** With the BOL locked while its record is written. */
       const onTrip = (tripNo: number, despatchNo: number) =>
         sql`
           SELECT d.despatch_no AS "despatchNo" FROM despatch_notes d
@@ -152,7 +149,6 @@ export class DriverService extends Context.Service<DriverService>()(
           Effect.map((rows) => rows.length > 0),
         );
 
-      /** Why a BOL that is no stop of the trip can't be recorded on it: where it is now, if known. */
       const notOnTrip = Effect.fn("DriverService.notOnTrip")(function* (
         tripNo: number,
         despatchNo: number,
@@ -170,10 +166,7 @@ export class DriverService extends Context.Service<DriverService>()(
           : notFound("Trip stop", `${tripLabel(tripNo)} BOL ${despatchNo}`);
       });
 
-      /**
-       * Locks the trip and its stop, to record what became of the BOL there; false when `key` was
-       * recorded already: a retry from the phone's queue changes nothing.
-       */
+      /** False when `key` was recorded already: a retry from the phone's queue changes nothing. */
       const atStop = Effect.fn("DriverService.atStop")(function* (input: {
         readonly tripNo: number;
         readonly despatchNo: number;
@@ -187,10 +180,7 @@ export class DriverService extends Context.Service<DriverService>()(
         );
       });
 
-      /**
-       * The receipt becomes the proof of delivery, unless one was uploaded by hand (a signed BOL
-       * scan beats a drawn receipt).
-       */
+      /** Unless one was uploaded by hand: a signed BOL scan beats a drawn receipt. */
       const keepProof = Effect.fn("DriverService.keepProof")(function* (
         despatchNo: number,
         receipt: Uint8Array,
@@ -235,9 +225,8 @@ export class DriverService extends Context.Service<DriverService>()(
           });
           yield* keepProof(input.despatchNo, input.receipt, user.id);
 
-          // The customer's copy (signature, no photo) is what the customer may be emailed. A
-          // delivery recorded again without one (from an older phone) leaves none, so an old
-          // signature is never sent for a new delivery.
+          // A delivery recorded again without one (an older phone) leaves none, so an old signature
+          // is never sent for a new delivery.
           if (customerCopy === undefined)
             yield* sql`
               DELETE FROM delivery_customer_copies WHERE despatch_no = ${input.despatchNo}
@@ -258,9 +247,7 @@ export class DriverService extends Context.Service<DriverService>()(
           yield* settleTrip(sql, input.tripNo, false);
           return true;
         }).pipe(atomic(sql));
-        // Once it is saved, and after the phone has its answer, the customer may be emailed
-        // their copy (an all-good delivery to a customer switched on). A mail that fails never
-        // undoes the delivery.
+        // After the phone has its answer: a mail that fails never undoes the delivery.
         if (recorded)
           yield* afterCommit(
             proofEmails.afterDelivery({
@@ -292,7 +279,6 @@ export class DriverService extends Context.Service<DriverService>()(
         return yield* trips.get(input.tripNo).pipe(Effect.orDie);
       });
 
-      /** What a truck that is out has left goes on another trip (`MoveRestOfTripPayload`). */
       const moveRest = Effect.fn("DriverService.moveRest")(function* (
         input: MoveRestOfTripPayload,
       ) {
@@ -342,7 +328,6 @@ export class DriverService extends Context.Service<DriverService>()(
         }).pipe(atomic(sql));
       });
 
-      /** What became of a BOL that went on none of our trips, entered by despatch staff. */
       const recordWithoutTrip = Effect.fn("DriverService.recordWithoutTrip")(function* (
         input: RecordDeliveryWithoutTripPayload,
       ) {
@@ -397,7 +382,6 @@ export class DriverService extends Context.Service<DriverService>()(
         if (receipt !== undefined) yield* keepProof(despatchNo, receipt, user.id);
       }, atomic(sql));
 
-      /** Despatch staff correct any delivery; a driver their own, soon after (`DeliveryRecords`). */
       const changeDelivery = (input: ChangeDeliveryPayload) =>
         records.change(input, (tripNo) =>
           head(tripNo).pipe(Effect.flatMap((trip) => mayDrive(trip?.driverCode ?? null))),
@@ -423,9 +407,8 @@ export class DriverService extends Context.Service<DriverService>()(
       });
 
       /**
-       * A quick stop made (or not after all). The first puts a planned trip on the road, the
-       * last of the trip's stops brings it home; taking one back from a done trip puts it back
-       * on the road.
+       * The first puts a planned trip on the road, the last brings it home; undone, it is back on
+       * the road.
        */
       const markQuickStopDone = Effect.fn("DriverService.markQuickStopDone")(function* (
         tripNo: number,

@@ -9,7 +9,6 @@ const readSteps = rowsOf({
   woNo: Schema.Int,
   jobOpen: Schema.Boolean,
   bookedQty: Schema.Number,
-  /** No operation of the job comes after this one. */
   last: Schema.Boolean,
   /** The job assembles a kit from its components. */
   isKit: Schema.Boolean,
@@ -22,15 +21,10 @@ const isOpen = (job: { readonly status: string }) =>
   job.status === "open" || job.status === "in_progress";
 
 /**
- * Books work back from a supplier onto its job step, in the step's own quantity. With its
- * purchase order line complete and no other one open, the step is done; like booking the last
- * operation complete, the last step done completes the job (go-live questionnaire P8, P9), unless
- * it is a kit job.
- *
- * A supplier's return is not an operator's booking, so it adds to the step's totals without a
- * `production_bookings` row: the goods receipt is its record. Joins the caller's transaction.
- *
- * Refused if it would complete the job while a shop-floor timer still runs on one of its steps.
+ * With its PO line complete and no other open, the step is done, and the last step done completes
+ * the job, unless it is a kit job (go-live questionnaire P8, P9). It adds to the step's totals
+ * without a `production_bookings` row: the goods receipt is its record. Joins the caller's
+ * transaction.
  */
 export const returnWork = Effect.fn("Outwork.returnWork")(
   function* (
@@ -77,10 +71,7 @@ export const returnWork = Effect.fn("Outwork.returnWork")(
   Effect.catchTag("SqlError", Effect.die),
 );
 
-/**
- * A job whose whole item was bought starts when the first of it arrives and is complete once
- * its purchase order line is. Joins the caller's transaction.
- */
+/** Starts when the first of it arrives. Joins the caller's transaction. */
 export const returnWholeItem = Effect.fn("Outwork.returnWholeItem")(function* (
   sql: SqlClient.SqlClient,
   input: { readonly woNo: number; readonly complete: boolean },
@@ -94,11 +85,9 @@ export const returnWholeItem = Effect.fn("Outwork.returnWholeItem")(function* (
 }, Effect.orDie);
 
 /**
- * Undoes `returnWork` for a goods receipt that is being cancelled: the work comes off the job
- * step's totals and the step is open again. Joins the caller's transaction.
- *
- * Returns the job's number and status when the job is no longer open (complete, closed or
- * cancelled) and nothing was changed: reopening a job is not the receipt's to do.
+ * For a goods receipt being cancelled. Answers the job's number and status when it is no longer
+ * open and nothing was changed: reopening a job is not the receipt's to do. Joins the caller's
+ * transaction.
  */
 export const takeBackWork = Effect.fn("Outwork.takeBackWork")(
   function* (
@@ -125,7 +114,6 @@ export const takeBackWork = Effect.fn("Outwork.takeBackWork")(
   Effect.catchTag("SqlError", Effect.die),
 );
 
-/** The job a whole-item (back-to-back) line buys, when it is no longer open. */
 export const closedWholeItemJob = Effect.fn("Outwork.closedWholeItemJob")(function* (
   sql: SqlClient.SqlClient,
   woNo: number,

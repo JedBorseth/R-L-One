@@ -42,7 +42,6 @@ const SendRow = Schema.Struct({
   createdAt: Schema.DateFromString,
 });
 const { quoted: _quoted, ...itemFields } = OutworkItem.fields;
-/** What conversion kept of a quote's outside work on the item (quoting `QuotedOutsideWork`). */
 const QuotedWork = Schema.Struct({
   process: Schema.String,
   label: Schema.String,
@@ -109,7 +108,6 @@ const SEND_COLUMNS = `
   os.id, os.po_line_id AS "poLineId", os.quantity::float8 AS quantity,
   os.sent_on::text AS "sentOn", os.notes, os.created_at AS "createdAt"`;
 
-/** The PO line columns of an outwork item, for a line `pol` of order `po` from supplier `su`. */
 const PO_COLUMNS = `
   (CASE WHEN pol.status = 'complete' THEN 'back'
         WHEN pol.received_qty > 0 THEN 'part_back'
@@ -141,7 +139,6 @@ const quotedAt = (work: typeof QuotedWork.Type, quantity: number): QuotedOutwork
   };
 };
 
-/** Who and what a step of job `w` is for, with `JOB_JOINS`. */
 const JOB_COLUMNS = `
   w.wo_no AS "woNo", l.order_no AS "orderNo", l.line_no AS "lineNo",
   coalesce(nullif(l.customer_po, ''), so.customer_po, '') AS "customerPo",
@@ -149,7 +146,6 @@ const JOB_COLUMNS = `
   coalesce(nullif(l.description, ''), nullif(p.description, ''), v.description, '')
     AS description,
   w.due_on::text AS "jobDueOn"`;
-/** What the quote priced outside step `o` of job `w` at, with `JOB_JOINS`. */
 const QUOTED_WORK = quotedWorkSql("p.spec_version_id");
 const STEP_COLUMNS = `
   o.id AS "operationId", o.seq, o.outside_process_code AS "processCode",
@@ -165,10 +161,8 @@ const JOB_JOINS = `
   LEFT JOIN customers c ON c.code = coalesce(so.customer_code, p.customer_code)`;
 
 /**
- * Work suppliers do for us (domain Outwork.ts): raising the purchase order for a job step or
- * a whole order line, recording what is sent out, and listing what is with whom. The orders
- * themselves, and goods coming back on them, are `PurchasingRepo`'s; `returns.ts` passes a
- * return on to the job.
+ * Work suppliers do for us (domain Outwork.ts). The orders themselves, and goods coming back on
+ * them, are `PurchasingRepo`'s; `returns.ts` passes a return on to the job.
  */
 export class OutworkRepo extends Context.Service<OutworkRepo>()("rl-one/outwork/OutworkRepo", {
   make: Effect.gen(function* () {
@@ -248,8 +242,7 @@ export class OutworkRepo extends Context.Service<OutworkRepo>()("rl-one/outwork/
     const raiseStep = Effect.fn("OutworkRepo.raiseStep")(
       function* (input: RaiseOutworkOrderInput) {
         yield* holdNumbers(sql, "purchase");
-        // Locked first, then read: read in the locking statement, a PO raised for the step
-        // while this waited would be missed and two requests could both raise one.
+        // Locked first, then read: in one statement, a PO raised while this waited would be missed.
         yield* sql`
             SELECT o.id FROM job_operations o JOIN works_orders w ON w.wo_no = o.wo_no
             WHERE o.id = ${input.operationId}
@@ -321,8 +314,8 @@ export class OutworkRepo extends Context.Service<OutworkRepo>()("rl-one/outwork/
             SELECT coalesce(nullif(description, ''), code) AS description FROM reference_codes
             WHERE kind = 'outside_process' AND code = ${processCode}
           `.pipe(rowsOf({ description: Schema.String }));
-        // The line covers what is left of the step, whatever it is counted in: sheets that
-        // make two boxes each, or one LOT.
+        // What is left of the step, whatever it is counted in: sheets that make two boxes each, or
+        // one LOT.
         const covers = step.remainingQty > 0 ? step.remainingQty : step.plannedQty;
         const sheets = [
           input.onSheets === undefined ? "" : `on ${input.onSheets.toLocaleString("en-CA")}`,
@@ -406,8 +399,7 @@ export class OutworkRepo extends Context.Service<OutworkRepo>()("rl-one/outwork/
             SELECT wo_no FROM works_orders WHERE sales_order_line_id = ${input.salesOrderLineId}
             FOR UPDATE
           `;
-        // The line too, before it is read: a line with no job has no job row to lock, and a
-        // PO raised for it while this waited would be missed by the read below.
+        // A line with no job has no job row to lock: a PO raised while this waited would be missed.
         yield* sql`
             SELECT id FROM sales_order_lines WHERE id = ${input.salesOrderLineId} FOR UPDATE
           `;
@@ -509,8 +501,8 @@ export class OutworkRepo extends Context.Service<OutworkRepo>()("rl-one/outwork/
       if (input.quantity === 0) {
         return yield* invalid("enter the quantity sent");
       }
-      // Summed after the lock: summed in the locking statement, a take-back committed while
-      // it waited would be missed and two could take back more than was sent.
+      // Summed after the lock: in one statement, a take-back committed while it waited would be
+      // missed.
       const [sent] = yield* sql`
             SELECT coalesce(sum(quantity), 0)::float8 AS qty FROM outwork_sends
             WHERE po_line_id = ${line.id}

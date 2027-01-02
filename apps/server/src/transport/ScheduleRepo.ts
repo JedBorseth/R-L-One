@@ -29,7 +29,6 @@ import { estimatedPallets, estimatedWeight } from "./planningSql.ts";
 
 const readRows = rowsAs(ScheduleRow);
 
-/** A delivery that may not go out, and why (`BriefDeliveryProblem`). */
 const AtRiskRow = Schema.Struct({
   ...ScheduleRow.fields,
   lineOutstandingQty: Schema.Number,
@@ -46,14 +45,10 @@ const daysBetween = (from: string, to: string) =>
   Math.round((Date.parse(`${to}T00:00:00Z`) - Date.parse(`${from}T00:00:00Z`)) / 86_400_000);
 
 /**
- * Open order lines due between two dates, one row per delivery still owed (a call-off line
- * has a row per instalment), with the stock that could cover the line, where its job and
- * board are, and the trip it is planned on. The stock rule is Delivery requirements' (the
- * job's pallets and the part's free pallets, none already at the customer), and the board's is
- * the board status's. Free pallets go to the part's open deliveries in due order, whichever dates
- * are asked for, so a row's free stock is what the orders due before it leave: two orders of 85
- * are not both covered by the same 93. Its zone is the delivery address's, else the zone its post code maps to
- * (PCKm020), else the account's; its colour is its post code's.
+ * A row per delivery still owed: a call-off line has one per instalment. Free pallets go to the
+ * part's open deliveries in due order, whichever dates are asked for, so two orders of 85 are not
+ * both covered by the same 93. The zone is the address's, else its post code's (PCKm020), else the
+ * account's.
  */
 export const SCHEDULE_SELECT = (today: string) => `
   SELECT * FROM (
@@ -119,13 +114,9 @@ export const SCHEDULE_SELECT = (today: string) => `
     ${BOARD_FIGURES}
     WHERE sol.status = 'open'`;
 
-/**
- * Row `d` of `SCHEDULE_SELECT` is a delivery someone asked for. What a line in instalments has
- * left to call off is not: nobody knows when it goes, so it is on Shipping and the order alone.
- */
+/** What a line in instalments has left to call off is not: nobody knows when it goes. */
 const CALLED_FOR = `(d.call_off_id IS NOT NULL OR NOT ${hasSchedule("sol")})`;
 
-/** The delivery schedule and the schedule by day (docs/transport.md, "Delivery schedule"). */
 export class ScheduleRepo extends Context.Service<ScheduleRepo>()("rl-one/transport/ScheduleRepo", {
   make: Effect.gen(function* () {
     const sql = yield* SqlClient.SqlClient;
@@ -176,10 +167,7 @@ export class ScheduleRepo extends Context.Service<ScheduleRepo>()("rl-one/transp
       return yield* rows(input.from, input.to, filters, input.overdue ?? false, first, input);
     });
 
-    /**
-     * The plant's working days from `from`: a day works when the plant calendar gives it
-     * hours, else when the company's week does.
-     */
+    /** A day works when the plant calendar gives it hours, else when the company's week does. */
     const byDay = Effect.fn("ScheduleRepo.byDay")(function* (
       input: { readonly from: IsoDate; readonly overdue?: boolean | undefined } & Followed,
     ) {
@@ -218,10 +206,7 @@ export class ScheduleRepo extends Context.Service<ScheduleRepo>()("rl-one/transp
       ];
     });
 
-    /**
-     * Deliveries due between two dates that stock doesn't cover, or that go on our truck and
-     * are on no trip, soonest first; each row's `total` counts them all.
-     */
+    /** Each row's `total` counts them all. */
     const atRisk = Effect.fn("ScheduleRepo.atRisk")(function* (input: {
       readonly from: IsoDate;
       readonly to: IsoDate;

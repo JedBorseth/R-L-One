@@ -15,11 +15,7 @@ import { CollectionTripService } from "./CollectionTripService.ts";
 import { TransportSetupRepo } from "./TransportSetupRepo.ts";
 import { TripService } from "./TripService.ts";
 
-/**
- * Staff without `contacts.view` see where a stop goes by name only: no street, phone or map
- * location (nor who signed for it, or where), and no phone numbers or emails in the notes. The
- * estimates stay.
- */
+/** Where a stop goes by name only; the estimates stay. */
 const hideStop = <S extends TripStop>(stop: S): S => ({
   ...stop,
   deliverTo: nameOnly(stop.deliverTo),
