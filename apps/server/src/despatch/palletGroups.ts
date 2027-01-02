@@ -1,48 +1,75 @@
 import type { PalletGroup } from "@rl-one/domain";
+import * as Effect from "effect/Effect";
+import { invalid } from "../shared/refusals.ts";
 
 /** Money and quantities are compared in hundredths, as the columns hold them. */
-const cents = (value: number) => Math.round(value * 100);
+export const cents = (value: number) => Math.round(value * 100);
 
 /** The pallets of a breakdown. */
-export const groupedPallets = (groups: ReadonlyArray<PalletGroup>): number =>
+const groupedPallets = (groups: ReadonlyArray<PalletGroup>) =>
   groups.reduce((sum, g) => sum + g.pallets, 0);
 
-/** What is wrong with a line's pallet breakdown, naming the line; null when it adds up. */
-export const linePalletsProblem = (
+/** What a breakdown holds, in hundredths. */
+const held = (groups: ReadonlyArray<PalletGroup>) =>
+  groups.reduce((sum, g) => sum + g.pallets * cents(g.quantity), 0);
+
+interface Counted {
+  readonly palletCount?: number | null | undefined;
+  readonly palletGroups?: ReadonlyArray<PalletGroup> | undefined;
+}
+
+/** The pallets typed: the count, else the breakdown's; null when nobody typed any. */
+export const typedPallets = ({ palletCount, palletGroups = [] }: Counted) =>
+  palletCount ?? (palletGroups.length > 0 ? groupedPallets(palletGroups) : null);
+
+/** Refuses a line's pallet breakdown that doesn't add up, naming the line. */
+export const checkLinePallets = Effect.fn("checkLinePallets")(function* (
   name: string,
-  line: {
-    readonly quantity: number;
-    readonly palletCount?: number | null | undefined;
-    readonly palletGroups?: ReadonlyArray<PalletGroup> | undefined;
-  },
-): string | null => {
-  const groups = line.palletGroups ?? [];
-  if (groups.length === 0) return null;
-  const held = groups.reduce((sum, g) => sum + g.pallets * cents(g.quantity), 0);
-  if (held !== cents(line.quantity)) {
-    return `Order line ${name}: its pallets hold ${held / 100}, not the ${line.quantity} shipped`;
+  { quantity, palletCount, palletGroups = [] }: Counted & { readonly quantity: number },
+) {
+  if (palletGroups.length === 0) return;
+  const holds = held(palletGroups);
+  if (holds !== cents(quantity)) {
+    return yield* invalid(`${name}: its pallets hold ${holds / 100}, not the ${quantity} shipped`);
   }
-  const pallets = groupedPallets(groups);
-  return line.palletCount !== undefined && line.palletCount !== null && line.palletCount !== pallets
-    ? `Order line ${name}: its breakdown makes ${pallets} pallets, not ${line.palletCount}`
-    : null;
-};
+  const pallets = groupedPallets(palletGroups);
+  if (palletCount !== undefined && palletCount !== null && palletCount !== pallets) {
+    return yield* invalid(`${name}: its breakdown makes ${pallets} pallets, not ${palletCount}`);
+  }
+});
+
+/** Refuses a shipment's pallet breakdown that doesn't hold what its lines do. */
+export const checkPalletGroups = Effect.fn("checkPalletGroups")(function* (
+  groups: ReadonlyArray<PalletGroup>,
+  lines: ReadonlyArray<{ readonly quantity: number }>,
+  done: "shipped" | "drafted",
+) {
+  const total = lines.reduce((sum, l) => sum + cents(l.quantity), 0);
+  if (groups.length > 0 && held(groups) !== total) {
+    return yield* invalid(
+      `The pallet groups hold ${held(groups) / 100}, not the ${total / 100} ${done}`,
+    );
+  }
+});
 
 /**
- * What is wrong with a BOL's pallets against its lines'; null when they agree. Lines may make more
- * than the BOL (two share a pallet), but when every line is counted and they make fewer, one of
- * the counts is wrong and the BOL's column would not add up to its total.
+ * Refuses a BOL's pallets that don't agree with its lines'. Lines may make more than the BOL (two
+ * share a pallet), but when every line is counted and they make fewer, one of the counts is wrong
+ * and the BOL's column would not add up to its total.
  */
-export const totalPalletsProblem = (
+export const checkTotalPallets = Effect.fn("checkTotalPallets")(function* (
   total: number | null,
   lines: ReadonlyArray<number | null>,
-): string | null => {
-  if (total === null || lines.length < 2 || lines.some((n) => n === null)) return null;
-  const sum = lines.reduce<number>((n, l) => n + (l ?? 0), 0);
-  return sum < total
-    ? `The lines go on ${sum} pallets, not the ${total} the BOL says: change the BOL's pallets or a line's`
-    : null;
-};
+) {
+  const counts = lines.filter((n) => n !== null);
+  if (total === null || lines.length < 2 || counts.length < lines.length) return;
+  const sum = counts.reduce((n, count) => n + count, 0);
+  if (sum < total) {
+    return yield* invalid(
+      `The lines go on ${sum} pallets, not the ${total} the BOL says: change the BOL's pallets or a line's`,
+    );
+  }
+});
 
 /** The stock pallets BOL line `dl` was taken from. */
 const STOCK_PALLETS = (dl: string) =>
