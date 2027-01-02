@@ -81,38 +81,37 @@ const tags = Effect.gen(function* () {
 }).pipe(Effect.orDie);
 
 suite("from the delivery board to the driver", (it) => {
-  it.rolledBack(
-    "ships a delivery tagged blind on a blind BOL, with its morning window",
-    function* () {
-      const { blind, morning, rush } = yield* tags;
-      const order = yield* orderLine("ZZ Consignee");
-      const lorry = yield* truck;
-      const trip = yield* rpc.createTrip({ tripDate: DAY, truckCode: lorry.code });
-      yield* rpc.planOrderLines({
-        tripNo: trip.tripNo,
-        salesOrderLineIds: [order.key.salesOrderLineId],
-      });
-      yield* rpc.setDeliveryCardTags({
-        ...order.key,
-        add: [blind.tagId, morning.tagId, rush.tagId],
-        remove: [],
-      });
+  const test = it.rolledBack;
 
-      // Planned, before its BOL: the printed trip has it already.
-      const [planned] = (yield* rpc.getTrip({ tripNo: trip.tripNo })).lines;
-      expect(planned).toMatchObject({ deliveryWindow: "am", appointment: null });
-      expect(planned!.tags).toEqual([blind.name, rush.name]);
+  test("ships a delivery tagged blind on a blind BOL, with its morning window", function* () {
+    const { blind, morning, rush } = yield* tags;
+    const order = yield* orderLine("ZZ Consignee");
+    const lorry = yield* truck;
+    const trip = yield* rpc.createTrip({ tripDate: DAY, truckCode: lorry.code });
+    yield* rpc.planOrderLines({
+      tripNo: trip.tripNo,
+      salesOrderLineIds: [order.key.salesOrderLineId],
+    });
+    yield* rpc.setDeliveryCardTags({
+      ...order.key,
+      add: [blind.tagId, morning.tagId, rush.tagId],
+      remove: [],
+    });
 
-      // Ship says nothing of blind or of the time: both come from the board.
-      const made = yield* rpc.createDespatch({ ...order.payload, tripNo: trip.tripNo });
-      expect(made).toMatchObject({ blind: true, deliveryWindow: "am" });
-      const [stop] = (yield* rpc.getTrip({ tripNo: trip.tripNo })).stops;
-      expect(stop).toMatchObject({ despatchNo: made.despatchNo, deliveryWindow: "am" });
-      expect(stop!.tags).toEqual([blind.name, rush.name]);
-    },
-  );
+    // Planned, before its BOL: the printed trip has it already.
+    const [planned] = (yield* rpc.getTrip({ tripNo: trip.tripNo })).lines;
+    expect(planned).toMatchObject({ deliveryWindow: "am", appointment: null });
+    expect(planned!.tags).toEqual([blind.name, rush.name]);
 
-  it.rolledBack("carries an appointment onto the BOL and the trip", function* () {
+    // Ship says nothing of blind or of the time: both come from the board.
+    const made = yield* rpc.createDespatch({ ...order.payload, tripNo: trip.tripNo });
+    expect(made).toMatchObject({ blind: true, deliveryWindow: "am" });
+    const [stop] = (yield* rpc.getTrip({ tripNo: trip.tripNo })).stops;
+    expect(stop).toMatchObject({ despatchNo: made.despatchNo, deliveryWindow: "am" });
+    expect(stop!.tags).toEqual([blind.name, rush.name]);
+  });
+
+  test("carries an appointment onto the BOL and the trip", function* () {
     const order = yield* orderLine("ZZ Consignee");
     const lorry = yield* truck;
     const appointment = { from: "13:00", to: "15:00", note: "dock 4" };
@@ -138,7 +137,7 @@ suite("from the delivery board to the driver", (it) => {
     expect(changed).toMatchObject({ deliveryWindow: "am", appointment: null });
   });
 
-  it.rolledBack("makes a printed draft blind when its delivery is tagged afterwards", function* () {
+  test("makes a printed draft blind when its delivery is tagged afterwards", function* () {
     const { blind } = yield* tags;
     const order = yield* orderLine("ZZ Consignee");
     const { deliveryMethod: _, ...payload } = order.payload;
@@ -150,25 +149,19 @@ suite("from the delivery board to the driver", (it) => {
     expect(made.blind).toBe(true);
   });
 
-  it.rolledBack(
-    "refuses a BOL under our name for a delivery tagged blind to an unnamed address",
-    function* () {
-      const { blind } = yield* tags;
-      const order = yield* orderLine("");
-      yield* rpc.setDeliveryCardTags({ ...order.key, add: [blind.tagId], remove: [] });
-      const { deliveryMethod: _, ...draft } = order.payload;
-      for (const refused of [
-        yield* rpc.createDespatch(order.payload).pipe(Effect.flip),
-        yield* rpc.createDraftDespatch(draft).pipe(Effect.flip),
-      ])
-        expect(refused).toMatchObject({
-          _tag: "ValidationFailed",
-          message: BLIND_TAG_NEEDS_ADDRESS,
-        });
-    },
-  );
+  test("refuses a BOL under our name for a delivery tagged blind to an unnamed address", function* () {
+    const { blind } = yield* tags;
+    const order = yield* orderLine("");
+    yield* rpc.setDeliveryCardTags({ ...order.key, add: [blind.tagId], remove: [] });
+    const { deliveryMethod: _, ...draft } = order.payload;
+    for (const refused of [
+      yield* rpc.createDespatch(order.payload).pipe(Effect.flip),
+      yield* rpc.createDraftDespatch(draft).pipe(Effect.flip),
+    ])
+      expect(refused).toMatchObject({ _tag: "ValidationFailed", message: BLIND_TAG_NEEDS_ADDRESS });
+  });
 
-  it.rolledBack("keeps a shipped BOL off its trip in sight, and puts it on another", function* () {
+  test("keeps a shipped BOL off its trip in sight, and puts it on another", function* () {
     const order = yield* orderLine("ZZ Consignee");
     const lorry = yield* truck;
     const { despatchNo } = yield* rpc.createDespatch(order.payload);

@@ -46,46 +46,45 @@ const setUp = Effect.gen(function* () {
 });
 
 suite("quote approvals", (it) => {
-  it.rolledBack(
-    "tells the approvers of a quote submitted, and its author of each answer",
-    function* () {
-      const t = yield* setUp;
-      const { quoteNo, reference } = yield* t.make;
-      yield* rpc.submitQuote({ quoteNo, note: "ZZ rush" }).pipe(as(t.rep));
-      expect(yield* t.bell(t.mike)).toMatchObject([
-        {
-          recordKind: "quote",
-          recordLabel: `Quote ${reference} · ZZ Approval Co`,
-          path: `/quotes/${quoteNo}`,
-          excerpt: "ZZ Rep submitted it for your approval: ZZ rush",
-        },
-      ]);
-      expect(yield* t.said(t.dana)).toHaveLength(1);
-      for (const person of [t.unable, t.manager, t.rep]) expect(yield* t.said(person)).toEqual([]);
+  const test = it.rolledBack;
 
-      // One answers: the other has nothing left to do, and the author hears each answer.
-      yield* rpc
-        .decideQuote({ quoteNo, decision: "changes", note: "ZZ more margin" })
-        .pipe(as(t.mike));
-      expect(yield* t.said(t.dana)).toEqual([]);
-      expect(yield* t.said(t.rep)).toEqual(["Sent back for changes by ZZ Mike: ZZ more margin"]);
+  test("tells the approvers of a quote submitted, and its author of each answer", function* () {
+    const t = yield* setUp;
+    const { quoteNo, reference } = yield* t.make;
+    yield* rpc.submitQuote({ quoteNo, note: "ZZ rush" }).pipe(as(t.rep));
+    expect(yield* t.bell(t.mike)).toMatchObject([
+      {
+        recordKind: "quote",
+        recordLabel: `Quote ${reference} · ZZ Approval Co`,
+        path: `/quotes/${quoteNo}`,
+        excerpt: "ZZ Rep submitted it for your approval: ZZ rush",
+      },
+    ]);
+    expect(yield* t.said(t.dana)).toHaveLength(1);
+    for (const person of [t.unable, t.manager, t.rep]) expect(yield* t.said(person)).toEqual([]);
 
-      // Submitted by a colleague, who may take it back and hears the answer too.
-      yield* rpc.submitQuote({ quoteNo }).pipe(as(t.other));
-      const withdrawn = yield* rpc.withdrawQuote({ quoteNo }).pipe(as(t.other));
-      expect(withdrawn.approvalStatus).toBe("none");
-      expect(yield* t.said(t.mike)).toEqual([]);
-      yield* rpc.submitQuote({ quoteNo }).pipe(as(t.other));
-      yield* rpc.decideQuote({ quoteNo, decision: "rejected", note: "ZZ no" }).pipe(as(t.dana));
-      for (const person of [t.rep, t.other]) {
-        expect(yield* t.said(person)).toEqual(["Rejected by ZZ Dana: ZZ no"]);
-      }
-      yield* rpc.decideQuote({ quoteNo, decision: "approved" }).pipe(as(t.mike));
-      expect(yield* t.said(t.rep)).toEqual(["Approved by ZZ Mike"]);
-    },
-  );
+    // One answers: the other has nothing left to do, and the author hears each answer.
+    yield* rpc
+      .decideQuote({ quoteNo, decision: "changes", note: "ZZ more margin" })
+      .pipe(as(t.mike));
+    expect(yield* t.said(t.dana)).toEqual([]);
+    expect(yield* t.said(t.rep)).toEqual(["Sent back for changes by ZZ Mike: ZZ more margin"]);
 
-  it.rolledBack("reminds each approver once a day of the quotes still waiting", function* () {
+    // Submitted by a colleague, who may take it back and hears the answer too.
+    yield* rpc.submitQuote({ quoteNo }).pipe(as(t.other));
+    const withdrawn = yield* rpc.withdrawQuote({ quoteNo }).pipe(as(t.other));
+    expect(withdrawn.approvalStatus).toBe("none");
+    expect(yield* t.said(t.mike)).toEqual([]);
+    yield* rpc.submitQuote({ quoteNo }).pipe(as(t.other));
+    yield* rpc.decideQuote({ quoteNo, decision: "rejected", note: "ZZ no" }).pipe(as(t.dana));
+    for (const person of [t.rep, t.other]) {
+      expect(yield* t.said(person)).toEqual(["Rejected by ZZ Dana: ZZ no"]);
+    }
+    yield* rpc.decideQuote({ quoteNo, decision: "approved" }).pipe(as(t.mike));
+    expect(yield* t.said(t.rep)).toEqual(["Approved by ZZ Mike"]);
+  });
+
+  test("reminds each approver once a day of the quotes still waiting", function* () {
     const t = yield* setUp;
     const { remindWaiting } = yield* ApprovalNotices.pipe(Effect.provide(ApprovalNotices.layer));
     const quotes = [yield* t.make, yield* t.make, yield* t.make];
@@ -121,7 +120,7 @@ suite("quote approvals", (it) => {
     expect(next[0]!.id).not.toBe(reminder!.id);
   });
 
-  it.rolledBack("lets anyone allowed to approve decide while nobody named can", function* () {
+  test("lets anyone allowed to approve decide while nobody named can", function* () {
     const t = yield* setUp;
     const { quoteNo } = yield* t.make;
     const canApprove = (user: StaffUser) =>
@@ -142,29 +141,26 @@ suite("quote approvals", (it) => {
     expect(approved.approvalStatus).toBe("approved");
   });
 
-  it.rolledBack(
-    "frees a submitted quote when the settings no longer ask for approval",
-    function* () {
-      const t = yield* setUp;
-      const { quoteNo } = yield* t.make;
-      yield* rpc.submitQuote({ quoteNo }).pipe(as(t.rep));
-      // Another approver in their place: it still waits.
-      yield* t.name([t.manager]);
-      expect((yield* rpc.getQuote({ quoteNo })).approvalStatus).toBe("submitted");
+  test("frees a submitted quote when the settings no longer ask for approval", function* () {
+    const t = yield* setUp;
+    const { quoteNo } = yield* t.make;
+    yield* rpc.submitQuote({ quoteNo }).pipe(as(t.rep));
+    // Another approver in their place: it still waits.
+    yield* t.name([t.manager]);
+    expect((yield* rpc.getQuote({ quoteNo })).approvalStatus).toBe("submitted");
 
-      yield* t.name([]);
-      const freed = yield* rpc.getQuote({ quoteNo });
-      expect(freed).toMatchObject({ approvalStatus: "none", needsApproval: false });
-      expect(freed.events.at(-1)).toMatchObject({
-        action: "withdrawn",
-        note: "It no longer needs approval",
-      });
-      expect(yield* t.said(t.rep)).toEqual(["It no longer needs approval"]);
-      expect(yield* t.said(t.mike)).toEqual([]);
-    },
-  );
+    yield* t.name([]);
+    const freed = yield* rpc.getQuote({ quoteNo });
+    expect(freed).toMatchObject({ approvalStatus: "none", needsApproval: false });
+    expect(freed.events.at(-1)).toMatchObject({
+      action: "withdrawn",
+      note: "It no longer needs approval",
+    });
+    expect(yield* t.said(t.rep)).toEqual(["It no longer needs approval"]);
+    expect(yield* t.said(t.mike)).toEqual([]);
+  });
 
-  it.rolledBack("holds an approver's own quote once they submit it", function* () {
+  test("holds an approver's own quote once they submit it", function* () {
     const t = yield* setUp;
     const { quoteNo } = yield* rpc
       .createQuote({ quoteType: "partition", customerCode: t.customerCode })
@@ -220,7 +216,7 @@ suite("quote approvals", (it) => {
     expect((yield* send).status).toBe("sent");
   });
 
-  it.rolledBack("gives an imported quote to whoever first works on it", function* () {
+  test("gives an imported quote to whoever first works on it", function* () {
     const t = yield* setUp;
     yield* sql`
       INSERT INTO auth_user (id, name, email, email_verified)

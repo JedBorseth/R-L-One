@@ -76,9 +76,7 @@ suite("roll stock", (it) => {
       directional: false,
     })!;
     expect([fit.widthIn, fit.across, fit.turned, fit.rows]).toEqual([42, 2, false, 50]);
-    expect(fit.linFt).toBe(125);
-    expect(fit.sqFt).toBe(437.5);
-    expect(fit.trimIn).toBe(2);
+    expect(fit).toMatchObject({ linFt: 125, sqFt: 437.5, trimIn: 2 });
     expect(fit.wastePct).toBeCloseTo(1 - (100 * 600) / 144 / 437.5, 9);
 
     // A 30" x 20" sheet is better turned (20" across, two up on 42") unless it is directional,
@@ -166,21 +164,17 @@ suite("roll stock", (it) => {
       ["B", 0, 1, 1],
       ["C", 1, 0, 1],
     ]);
-    expect(full.rolls).toBe(10);
-    expect(full.lbs).toBe(8 * 2000 + 2500 + 3000);
-    expect(full.warnings).toEqual([]);
+    expect(full).toMatchObject({ rolls: 10, lbs: 8 * 2000 + 2500 + 3000, warnings: [] });
 
     // A 20,000 lb truck stops topping up at 19,500 lb: short of a full truck.
     const heavy = proposeTruck(widths, { minRolls: 10, maxRolls: null, maxLbs: 20000 });
     expect(heavy.lines.map((l) => l.rolls)).toEqual([7, 1, 1]);
-    expect(heavy.lbs).toBe(19500);
-    expect(heavy.warnings).toEqual(["below_full_truck"]);
+    expect(heavy).toMatchObject({ lbs: 19500, warnings: ["below_full_truck"] });
 
     // Shortages are never cut: five rolls short on a four-roll truck says so.
     const small = proposeTruck(widths, { minRolls: 3, maxRolls: 4, maxLbs: null });
-    expect(small.rolls).toBe(5);
+    expect(small).toMatchObject({ rolls: 5, warnings: ["over_max_rolls"] });
     expect(small.lines.map((l) => l.topUpRolls)).toEqual([0, 0, 0]);
-    expect(small.warnings).toEqual(["over_max_rolls"]);
 
     // Nothing used anywhere: the top-up shares the truck out evenly.
     const even = proposeTruck(
@@ -587,8 +581,7 @@ suite("roll stock", (it) => {
     expect(after.used.map((u) => [u.palletId, u.usedLinFt])).toEqual([[big.palletId, 1280]]);
     const used = (yield* rpc.rollStock()).rolls.find((r) => r.palletId === big.palletId)!;
     expect(used.lbs).toBeCloseTo(2000 - linFtToLbs(1280, 48, 125), 2);
-    expect(used.linFt).toBe(4000 - 1280);
-    expect(used.heldLinFt).toBe(0);
+    expect(used).toMatchObject({ linFt: 4000 - 1280, heldLinFt: 0 });
     // A used roll can't be taken off the plan.
     yield* rpc.removeJobRoll({ planId: after.used[0]!.id }).pipe(refusedAs("InvalidState"));
   });

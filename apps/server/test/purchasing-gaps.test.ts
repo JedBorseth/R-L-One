@@ -221,8 +221,7 @@ suite("the buyer's part of a job", (it) => {
       supplierCode,
       lines: [{ description: "ZZ tape", quantity: 2 }],
     });
-    expect(po.createdByName).toBe(testUser.name);
-    expect(po.sends).toEqual([]);
+    expect(po).toMatchObject({ createdByName: testUser.name, sends: [] });
 
     const sent = yield* rpc.recordPurchaseOrderSent({
       poNo: po.poNo,
@@ -356,8 +355,7 @@ suite("the buyer's part of a job", (it) => {
 
     yield* rpc.cancelGoodsReceipt({ grnNo: grn.grnNo });
     const undone = (yield* rpc.getWorksOrder({ woNo: job.woNo })).operations[0]!;
-    expect(undone.bookedQty).toBe(0);
-    expect(undone.completedAt).toBeNull();
+    expect(undone).toMatchObject({ bookedQty: 0, completedAt: null });
     expect((yield* rpc.getPurchaseOrder({ poNo: first.poNo })).lines[0]!.status).toBe("open");
 
     // The last step back completes the job: reopening it is not the receipt's to do.

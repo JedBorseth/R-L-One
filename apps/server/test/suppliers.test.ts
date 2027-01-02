@@ -58,9 +58,7 @@ suite("supplier RPCs", (it) => {
     expect(created).toMatchObject({ fax: "555-0143", region: "WA", country: "US" });
     expect((yield* rpc.getSupplier({ code: yield* fixtures.supplier() })).country).toBe("CA");
     expect(created.addressLines).toHaveLength(6);
-    expect(created.currencyCode).toBe("USD");
-    expect(created.taxCode).toBe(tax);
-    expect(created.isOutworker).toBe(false);
+    expect(created).toMatchObject({ currencyCode: "USD", taxCode: tax, isOutworker: false });
 
     const fetched = yield* rpc.getSupplier({ code });
     expect(fetched.name).toBe("Test Board Mill");
@@ -74,8 +72,7 @@ suite("supplier RPCs", (it) => {
       taxCode: null,
       inactive: true,
     });
-    expect(updated.isOutworker).toBe(true);
-    expect(updated.taxCode).toBeNull();
+    expect(updated).toMatchObject({ isOutworker: true, taxCode: null });
     expect(updated.poEmail).toBe("orders@example.test");
     // What a change leaves out is kept.
     expect(updated).toMatchObject({ fax: "555-0143", country: "US" });
@@ -108,8 +105,7 @@ suite("supplier RPCs", (it) => {
       jobTitle: "Sales",
     });
     const renamed = yield* rpc.updateSupplierContact({ id: contact.id, surname: "Browne" });
-    expect(renamed.surname).toBe("Browne");
-    expect(renamed.jobTitle).toBe("Sales");
+    expect(renamed).toMatchObject({ surname: "Browne", jobTitle: "Sales" });
 
     const listed = yield* rpc.listSupplierContacts({ supplierCode });
     expect(listed.map((c) => c.id)).toEqual([contact.id]);

@@ -43,90 +43,79 @@ const priced = (customerCode: string, prices: Readonly<Record<number, number>>) 
 layer(testLayer(Layer.mergeAll(RpcHandlers, SupplierRequestNotices.layer)), { timeout: 30_000 })(
   "quote decisions",
   (it) => {
-    it.rolledBack(
-      "holds a won quote until it is converted, and gives its item the samples",
-      function* () {
-        yield* rpc.updateQuotingSettings({ settings: approval("off") });
-        const customerCode = (yield* fixtures.customer()) as CustomerCode;
-        const { quoteNo } = yield* priced(customerCode, { 500: 2 });
-        yield* rpc.saveQuote({
+    const test = it.rolledBack;
+
+    test("holds a won quote until it is converted, and gives its item the samples", function* () {
+      yield* rpc.updateQuotingSettings({ settings: approval("off") });
+      const customerCode = (yield* fixtures.customer()) as CustomerCode;
+      const { quoteNo } = yield* priced(customerCode, { 500: 2 });
+      yield* rpc.saveQuote({
+        quoteNo,
+        ordering: { minQty: 250, reorderFrequency: "Monthly", leadTimeDays: 10 },
+      });
+      const sample = yield* rpc.createSpecSample({ quoteNo, quantity: 3 });
+      expect(sample).toMatchObject({ specNo: null, quoteNo });
+      const waiting = rpc
+        .pageQuotes({ customerCode, awaitingConversion: true })
+        .pipe(Effect.map(({ rows }) => rows.map((r) => r.quoteNo)));
+      yield* rpc.setQuoteStatus({ quoteNo, status: "sent" });
+      expect(yield* waiting).toEqual([]);
+      yield* rpc.setQuoteStatus({ quoteNo, status: "won" });
+      expect(yield* waiting).toEqual([quoteNo]);
+
+      const { specNo } = yield* rpc.convertQuote({ quoteNo });
+      expect(yield* waiting).toEqual([]);
+      const linked = yield* rpc.listSpecSamples({ specNo });
+      expect(linked.map((s) => [s.id, s.quoteNo, s.versionNo])).toEqual([[sample.id, quoteNo, 1]]);
+      const spec = yield* rpc.getSpec({ specNo });
+      expect(spec.ordering).toEqual({ minQty: 250, reorderFrequency: "Monthly", leadTimeDays: 10 });
+    });
+
+    test("approves a quote price by price, and lets an approver take it back", function* () {
+      const rep = yield* staffNamed("ZZ Rep", ["sales"]);
+      const boss = yield* staffNamed("ZZ Boss", ["estimating"]);
+      yield* rpc.updateQuotingSettings({ settings: approval("all", [boss.email]) });
+      const { quoteNo } = yield* priced(yield* fixtures.customer(), { 500: 2, 1000: 1.8 });
+      yield* rpc.submitQuote({ quoteNo }).pipe(as(rep));
+      const decided = yield* rpc
+        .decideQuote({
           quoteNo,
-          ordering: { minQty: 250, reorderFrequency: "Monthly", leadTimeDays: 10 },
-        });
-        const sample = yield* rpc.createSpecSample({ quoteNo, quantity: 3 });
-        expect(sample).toMatchObject({ specNo: null, quoteNo });
-        const waiting = rpc
-          .pageQuotes({ customerCode, awaitingConversion: true })
-          .pipe(Effect.map(({ rows }) => rows.map((r) => r.quoteNo)));
-        yield* rpc.setQuoteStatus({ quoteNo, status: "sent" });
-        expect(yield* waiting).toEqual([]);
-        yield* rpc.setQuoteStatus({ quoteNo, status: "won" });
-        expect(yield* waiting).toEqual([quoteNo]);
+          decision: "approved",
+          prices: [
+            { quantity: 500, approved: true, minUnitPrice: 1.9 },
+            { quantity: 1000, approved: false },
+          ],
+        })
+        .pipe(as(boss));
+      expect(decided.approvalStatus).toBe("approved");
+      // The refused quantity comes off the customer's quote, and can't be put back on it.
+      expect(decided.copy.hiddenQuantities).toEqual([1000]);
+      yield* rpc.saveQuote({ quoteNo, copy: { hiddenQuantities: [] } }).pipe(as(rep));
+      const refused = yield* rpc
+        .sendQuote({ quoteNo, method: "phone", recipients: [] })
+        .pipe(as(rep), Effect.flip);
+      expect(refused.message).toContain("1,000");
 
-        const { specNo } = yield* rpc.convertQuote({ quoteNo });
-        expect(yield* waiting).toEqual([]);
-        const linked = yield* rpc.listSpecSamples({ specNo });
-        expect(linked.map((s) => [s.id, s.quoteNo, s.versionNo])).toEqual([
-          [sample.id, quoteNo, 1],
-        ]);
-        const spec = yield* rpc.getSpec({ specNo });
-        expect(spec.ordering).toEqual({
-          minQty: 250,
-          reorderFrequency: "Monthly",
-          leadTimeDays: 10,
-        });
-      },
-    );
+      const at = (p500: number) =>
+        rpc.saveQuote({ quoteNo, priceOverrides: { "500": p500, "1000": 1.8 } }).pipe(as(rep));
+      yield* rpc.saveQuote({ quoteNo, copy: { hiddenQuantities: [1000] } }).pipe(as(rep));
+      expect((yield* at(1.9)).approvalStatus).toBe("approved");
+      const back = yield* rpc.takeBackQuoteApproval({ quoteNo }).pipe(as(boss));
+      expect(back).toMatchObject({ needsApproval: true, priceApprovals: [] });
+      yield* rpc
+        .decideQuote({
+          quoteNo,
+          decision: "approved",
+          prices: [
+            { quantity: 500, approved: true, minUnitPrice: 1.9 },
+            { quantity: 1000, approved: false },
+          ],
+        })
+        .pipe(as(boss));
+      expect((yield* at(1.89)).needsApproval).toBe(true);
+    });
 
-    it.rolledBack(
-      "approves a quote price by price, and lets an approver take it back",
-      function* () {
-        const rep = yield* staffNamed("ZZ Rep", ["sales"]);
-        const boss = yield* staffNamed("ZZ Boss", ["estimating"]);
-        yield* rpc.updateQuotingSettings({ settings: approval("all", [boss.email]) });
-        const { quoteNo } = yield* priced(yield* fixtures.customer(), { 500: 2, 1000: 1.8 });
-        yield* rpc.submitQuote({ quoteNo }).pipe(as(rep));
-        const decided = yield* rpc
-          .decideQuote({
-            quoteNo,
-            decision: "approved",
-            prices: [
-              { quantity: 500, approved: true, minUnitPrice: 1.9 },
-              { quantity: 1000, approved: false },
-            ],
-          })
-          .pipe(as(boss));
-        expect(decided.approvalStatus).toBe("approved");
-        // The refused quantity comes off the customer's quote, and can't be put back on it.
-        expect(decided.copy.hiddenQuantities).toEqual([1000]);
-        yield* rpc.saveQuote({ quoteNo, copy: { hiddenQuantities: [] } }).pipe(as(rep));
-        const refused = yield* rpc
-          .sendQuote({ quoteNo, method: "phone", recipients: [] })
-          .pipe(as(rep), Effect.flip);
-        expect(refused.message).toContain("1,000");
-
-        const at = (p500: number) =>
-          rpc.saveQuote({ quoteNo, priceOverrides: { "500": p500, "1000": 1.8 } }).pipe(as(rep));
-        yield* rpc.saveQuote({ quoteNo, copy: { hiddenQuantities: [1000] } }).pipe(as(rep));
-        expect((yield* at(1.9)).approvalStatus).toBe("approved");
-        const back = yield* rpc.takeBackQuoteApproval({ quoteNo }).pipe(as(boss));
-        expect(back.needsApproval).toBe(true);
-        expect(back.priceApprovals).toEqual([]);
-        yield* rpc
-          .decideQuote({
-            quoteNo,
-            decision: "approved",
-            prices: [
-              { quantity: 500, approved: true, minUnitPrice: 1.9 },
-              { quantity: 1000, approved: false },
-            ],
-          })
-          .pipe(as(boss));
-        expect((yield* at(1.89)).needsApproval).toBe(true);
-      },
-    );
-
-    it.rolledBack("sends the parts of a multi-part quote together, or none of them", function* () {
+    test("sends the parts of a multi-part quote together, or none of them", function* () {
       yield* rpc.updateQuotingSettings({ settings: approval("off") });
       const customerCode = yield* fixtures.customer();
       const box = yield* priced(customerCode, { 500: 2 });
@@ -182,99 +171,93 @@ layer(testLayer(Layer.mergeAll(RpcHandlers, SupplierRequestNotices.layer)), { ti
       expect(yield* sql`SELECT 1 FROM quote_sets WHERE id = ${alone.id}`).toEqual([]);
     });
 
-    it.rolledBack(
-      "keeps the terms a quote was sent with, its own or Setup's of the day",
-      function* () {
-        const setup = (terms: string) =>
-          rpc.updateQuotingSettings({ settings: { ...approval("off"), terms } });
-        yield* setup("ZZ first terms");
-        const customerCode = yield* fixtures.customer();
-        const quotes = [
-          yield* priced(customerCode, { 500: 2 }),
-          yield* priced(customerCode, { 500: 2 }),
-        ];
-        const [plain, own] = quotes.map((q) => q.quoteNo) as [number, number];
-        yield* rpc.saveQuote({ quoteNo: own, ownTerms: "ZZ net 10" });
-        const sent = (quoteNo: number) =>
-          rpc.setQuoteStatus({ quoteNo, status: "sent" }).pipe(Effect.map((q) => q.sentTerms));
-        const first = yield* sent(plain);
-        expect(first).toMatchObject({ terms: "ZZ first terms", changed: false });
-        yield* setup("ZZ second terms");
-        expect(yield* sent(own)).toMatchObject({
-          terms: "ZZ net 10",
-          changed: true,
-          version: first!.version + 1,
-        });
-        // Sent, neither moves with Setup; the terms are fixed with the rest of it.
-        expect((yield* rpc.getQuote({ quoteNo: plain })).sentTerms).toEqual(first);
-        yield* rpc.saveQuote({ quoteNo: own, ownTerms: null }).pipe(refusedAs("InvalidState"));
-        // A draft again, it goes out with the terms of the day it is next sent.
-        yield* rpc.setQuoteStatus({ quoteNo: plain, status: "draft" });
-        expect(yield* sent(plain)).toMatchObject({ terms: "ZZ second terms" });
-      },
-    );
+    test("keeps the terms a quote was sent with, its own or Setup's of the day", function* () {
+      const setup = (terms: string) =>
+        rpc.updateQuotingSettings({ settings: { ...approval("off"), terms } });
+      yield* setup("ZZ first terms");
+      const customerCode = yield* fixtures.customer();
+      const quotes = [
+        yield* priced(customerCode, { 500: 2 }),
+        yield* priced(customerCode, { 500: 2 }),
+      ];
+      const [plain, own] = quotes.map((q) => q.quoteNo) as [number, number];
+      yield* rpc.saveQuote({ quoteNo: own, ownTerms: "ZZ net 10" });
+      const sent = (quoteNo: number) =>
+        rpc.setQuoteStatus({ quoteNo, status: "sent" }).pipe(Effect.map((q) => q.sentTerms));
+      const first = yield* sent(plain);
+      expect(first).toMatchObject({ terms: "ZZ first terms", changed: false });
+      yield* setup("ZZ second terms");
+      expect(yield* sent(own)).toMatchObject({
+        terms: "ZZ net 10",
+        changed: true,
+        version: first!.version + 1,
+      });
+      // Sent, neither moves with Setup; the terms are fixed with the rest of it.
+      expect((yield* rpc.getQuote({ quoteNo: plain })).sentTerms).toEqual(first);
+      yield* rpc.saveQuote({ quoteNo: own, ownTerms: null }).pipe(refusedAs("InvalidState"));
+      // A draft again, it goes out with the terms of the day it is next sent.
+      yield* rpc.setQuoteStatus({ quoteNo: plain, status: "draft" });
+      expect(yield* sent(plain)).toMatchObject({ terms: "ZZ second terms" });
+    });
 
-    it.rolledBack(
-      "starts a quote from what was asked for and the customer type's margin",
-      function* () {
-        const type = zz("K");
-        yield* rpc.upsertReferenceCode({
-          kind: "classification",
-          code: type as never,
-          description: "ZZ distributor",
-          attributes: { marginFromPct: 20, marginToPct: 40 },
-        });
-        const margin = (quoteType: "slotted" | null, marginPct: number) => ({
-          classificationCode: type as never,
-          quoteType,
-          marginPct,
-        });
-        yield* rpc.updateQuotingSettings({
-          settings: { startingMargins: [margin(null, 31), margin("slotted", 27)] },
-        });
-        const customerCode = (yield* fixtures.customer()) as CustomerCode;
-        const marginOf = (quoteType: "slotted" | "tray", code = customerCode) =>
-          rpc
-            .createQuote({ quoteType, customerCode: code })
-            .pipe(Effect.map((q) => (q.inputs as { gpPct?: number }).gpPct));
-        const usual = yield* marginOf("slotted");
-        yield* sql`
+    test("starts a quote from what was asked for and the customer type's margin", function* () {
+      const type = zz("K");
+      yield* rpc.upsertReferenceCode({
+        kind: "classification",
+        code: type as never,
+        description: "ZZ distributor",
+        attributes: { marginFromPct: 20, marginToPct: 40 },
+      });
+      const margin = (quoteType: "slotted" | null, marginPct: number) => ({
+        classificationCode: type as never,
+        quoteType,
+        marginPct,
+      });
+      yield* rpc.updateQuotingSettings({
+        settings: { startingMargins: [margin(null, 31), margin("slotted", 27)] },
+      });
+      const customerCode = (yield* fixtures.customer()) as CustomerCode;
+      const marginOf = (quoteType: "slotted" | "tray", code = customerCode) =>
+        rpc
+          .createQuote({ quoteType, customerCode: code })
+          .pipe(Effect.map((q) => (q.inputs as { gpPct?: number }).gpPct));
+      const usual = yield* marginOf("slotted");
+      yield* sql`
           UPDATE customers SET classification_code = ${type} WHERE code = ${customerCode}
         `;
-        expect(usual).not.toBe(27);
-        expect([yield* marginOf("slotted"), yield* marginOf("tray")]).toEqual([27, 31]);
+      expect(usual).not.toBe(27);
+      expect([yield* marginOf("slotted"), yield* marginOf("tray")]).toEqual([27, 31]);
 
-        const { requestNo, intake } = yield* rpc.createQuoteRequest({
-          title: "ZZ shipper",
-          customerCode,
-          intake: {
-            length: 12,
-            width: 10,
-            depth: 8,
-            firstQuantity: 750,
-            futureQuantity: 3000,
-            print: "ZZ 1 colour",
-            budget: "  ",
-            use: "ZZ jars",
-          },
-        });
-        expect(intake).not.toHaveProperty("budget");
-        const quote = yield* rpc.createQuote({ quoteType: "slotted", customerCode, requestNo });
-        expect(quote.inputs).toMatchObject({
-          L: 12,
-          W: 10,
-          D: 8,
-          gpPct: 27,
-          columns: { mode: "qty", values: [750, 3000] },
-        });
-        // Said to us, not to the customer: whoever prices it sees it beside the print they pick.
-        expect(quote.copy.printed).toBe("");
-        expect(quote.asked).toMatchObject({ print: "ZZ 1 colour" });
-        expect(quote.internalNotes).toContain("Used for: ZZ jars");
-      },
-    );
+      const { requestNo, intake } = yield* rpc.createQuoteRequest({
+        title: "ZZ shipper",
+        customerCode,
+        intake: {
+          length: 12,
+          width: 10,
+          depth: 8,
+          firstQuantity: 750,
+          futureQuantity: 3000,
+          print: "ZZ 1 colour",
+          budget: "  ",
+          use: "ZZ jars",
+        },
+      });
+      expect(intake).not.toHaveProperty("budget");
+      const quote = yield* rpc.createQuote({ quoteType: "slotted", customerCode, requestNo });
+      expect(quote.inputs).toMatchObject({
+        L: 12,
+        W: 10,
+        D: 8,
+        gpPct: 27,
+        columns: { mode: "qty", values: [750, 3000] },
+      });
+      // Said to us, not to the customer: whoever prices it sees it beside the print they pick.
+      expect(quote.copy.printed).toBe("");
+      expect(quote.asked).toMatchObject({ print: "ZZ 1 colour" });
+      expect(quote.internalNotes).toContain("Used for: ZZ jars");
+    });
 
-    it.rolledBack("says when a supplier's reply is due and when it has come in", function* () {
+    test("says when a supplier's reply is due and when it has come in", function* () {
       const notices = yield* SupplierRequestNotices;
       const buyer = yield* staffNamed("ZZ Buyer", ["purchasing"]);
       const estimator = yield* staffNamed("ZZ Estimator", ["estimating"]);

@@ -308,8 +308,7 @@ suite("board by the sheet and trim", (it) => {
       // Narrower than the minimum sheet both ways round.
       yield* move(120, 300).pipe(refusedAs("ValidationFailed"));
       const accepted = yield* move(80, 480, true);
-      expect(accepted.belowCutOff).toBe(true);
-      expect(accepted.poRef).toBeNull();
+      expect(accepted).toMatchObject({ belowCutOff: true, poRef: null });
 
       yield* rpc.setTrimSettings({ minSheets: 50, minWidth16ths: null, minLength16ths: null });
       const fine = yield* move(80, 300);

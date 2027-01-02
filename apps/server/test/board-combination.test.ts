@@ -128,8 +128,7 @@ suite("linerboard combinations", (it) => {
       specNo: s.specNo as never,
       versionReason: "Customer change",
     });
-    expect(raised.versionNo).toBe(2);
-    expect(raised.boardCombination).toBeNull();
+    expect(raised).toMatchObject({ versionNo: 2, boardCombination: null });
     const own = yield* rpc.updateSpecVersion({
       specNo: s.specNo as never,
       boardCombination: itemCombination,

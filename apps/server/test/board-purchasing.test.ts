@@ -174,8 +174,7 @@ suite("job board proposals", (it) => {
     const alone = boardOrderHints(base);
     const minimum = alone.find((h) => h.kind === "below_minimum");
     // 1 MSF: 400 more sheets reach 5 MSF ($500) against $100 + the $50 premium.
-    expect(minimum?.quantity).toBe(500);
-    expect(minimum?.saving).toBe(-350);
+    expect(minimum).toMatchObject({ quantity: 500, saving: -350 });
     expect(minimum?.message).toContain("$50.00 small-order premium");
     expect(boardOrderHints({ ...base, otherMsf: 4 }).map((h) => h.kind)).not.toContain(
       "below_minimum",
@@ -233,12 +232,9 @@ suite("job board proposals", (it) => {
     expect(p!.problem).toBeNull();
     expect([p!.sheetDeckle16ths, p!.sheetChop16ths, p!.numberUp]).toEqual([602, 736, 2]);
     // 700 off at 2 up: 350 sheets, no waste allowance.
-    expect(p!.sheets).toBe(350);
-    expect(p!.msf).toBe(Math.round(350 * SHEET_FT2) / 1000);
-    expect(p!.supplierCode).toBe(preferred);
-    expect(p!.pricePerMsf).toBe(100);
-    expect(p!.value).toBe(boardLineValue(350, SHEET_FT2, 100));
-    expect(p!.boardPartId).toBeNull();
+    expect(p).toMatchObject({ sheets: 350, msf: Math.round(350 * SHEET_FT2) / 1000 });
+    expect(p).toMatchObject({ supplierCode: preferred, pricePerMsf: 100 });
+    expect(p).toMatchObject({ value: boardLineValue(350, SHEET_FT2, 100), boardPartId: null });
     expect(
       p!.suppliers.map((s) => [s.supplierCode, s.preferred, s.minMsf, s.tolerancePct]),
     ).toEqual(
@@ -747,8 +743,7 @@ suite("job board proposals", (it) => {
     expect([l1!.worksOrderNo, l1!.quantity, l1!.priceBasis]).toEqual([first.woNo, 417, "per_msf"]);
     expect(l1!.sheetFt2).toBeCloseTo(SHEET_FT2, 4);
     // 417 sheets is 5,012 ft²: the $80 band.
-    expect(l1!.price).toBe(80);
-    expect(l1!.value).toBe(boardLineValue(417, SHEET_FT2, 80));
+    expect(l1).toMatchObject({ price: 80, value: boardLineValue(417, SHEET_FT2, 80) });
     expect(l2!.price).toBe(100);
     // One board part for the grade and size, not a stock sheet.
     expect(l2!.partId).toBe(l1!.partId);

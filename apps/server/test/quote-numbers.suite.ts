@@ -90,158 +90,144 @@ const priced = (quote: Quote) => {
 
 export const quoteNumbersSuite = () =>
   suite("a quote's numbers", (it) => {
-    it.rolledBack(
-      "total to the same cent as its order",
-      function* () {
-        yield* quoting();
-        // 25 × $1.005 is $25.125: half a cent, rounded up.
-        const quote = yield* quoted(
-          "sheeter",
-          (d) => ({ ...d, columns: { mode: "qty", values: [25] } }),
-          { "25": 1.005 },
-        );
-        const { salesOrderNo } = yield* rpc.convertQuote({
-          quoteNo: quote.quoteNo,
-          order: { breakSeq: 1 },
-        });
-        const order = yield* rpc.getSalesOrder({ orderNo: salesOrderNo! });
-        expect(order.lines[0]!.lineValue).toBe(25.13);
-        expect(quote.breaks[0]!.total).toBe(25.13);
-      },
-      60_000,
-    );
+    const test = it.rolledBack;
 
-    it.rolledBack(
-      "stay as sent on a requote at the prices sent, breaks at the minimum included",
-      function* () {
-        yield* quoting({ minimum: 2000 });
-        const { quoteNo } = yield* quoted("slotted", (d) => ({
-          ...d,
-          msfOverride: 100,
-          columns: { mode: "qty", values: [300, 700, 20000] },
-        }));
-        const sent = yield* rpc.setQuoteStatus({ quoteNo, status: "sent" });
-        const offer = (quote: Quote) => quote.breaks.map((b) => [b.quantity, b.unitPrice, b.total]);
-        expect(offer(sent).slice(0, 2)).toEqual([
-          [300, 6.6667, 2000],
-          [700, 2.8571, 2000],
-        ]);
+    test("total to the same cent as its order", function* () {
+      yield* quoting();
+      // 25 × $1.005 is $25.125: half a cent, rounded up.
+      const quote = yield* quoted(
+        "sheeter",
+        (d) => ({ ...d, columns: { mode: "qty", values: [25] } }),
+        { "25": 1.005 },
+      );
+      const { salesOrderNo } = yield* rpc.convertQuote({
+        quoteNo: quote.quoteNo,
+        order: { breakSeq: 1 },
+      });
+      const order = yield* rpc.getSalesOrder({ orderNo: salesOrderNo! });
+      expect(order.lines[0]!.lineValue).toBe(25.13);
+      expect(quote.breaks[0]!.total).toBe(25.13);
+    }, 60_000);
 
-        // Also when the minimum has changed since, and when the draft is saved again.
-        yield* quoting({ minimum: 2500 });
-        const requoted = yield* rpc.requoteQuote({
-          quoteNo,
-          reason: "other",
-          detail: "ZZ new delivery date",
-          prices: "as_sent",
-        });
-        expect(offer(requoted)).toEqual(offer(sent));
-        const saved = yield* rpc.saveQuote({
-          quoteNo: requoted.quoteNo,
-          title: "ZZ later",
-          priceOverrides: requoted.priceOverrides,
-        });
-        expect(offer(saved)).toEqual(offer(sent));
-      },
-      60_000,
-    );
+    test("stay as sent on a requote at the prices sent, breaks at the minimum included", function* () {
+      yield* quoting({ minimum: 2000 });
+      const { quoteNo } = yield* quoted("slotted", (d) => ({
+        ...d,
+        msfOverride: 100,
+        columns: { mode: "qty", values: [300, 700, 20000] },
+      }));
+      const sent = yield* rpc.setQuoteStatus({ quoteNo, status: "sent" });
+      const offer = (quote: Quote) => quote.breaks.map((b) => [b.quantity, b.unitPrice, b.total]);
+      expect(offer(sent).slice(0, 2)).toEqual([
+        [300, 6.6667, 2000],
+        [700, 2.8571, 2000],
+      ]);
 
-    it.rolledBack(
-      "reach the job of a product cut several to a unit: every piece's board and time",
-      function* () {
-        const machineCode = yield* unratedMachine;
-        yield* quoting({
-          rates: { custom: { workcenters: [{ key: "wc_slitter", machineCode }] }, partition: {} },
-        });
-        // 1,000 units of strips, 4 off a 40 × 48 sheet, slit at 500 sheets an hour.
-        const strips = (piecesPerUnit: number) =>
-          quoted("custom", (d) => ({
-            ...d,
-            columns: { mode: "qty", values: [1000] },
-            wastePct: 0,
-            board: [
-              {
-                desc: "Strips",
-                sheetW: 40,
-                sheetL: 48,
-                outs: 4,
-                piecesPerUnit,
-                costPerSheet: 1,
-                board: null,
-                msfOverride: null,
-              },
-            ],
-            ops: [
-              {
-                workcenterId: "wc_slitter",
-                desc: "Slit",
-                setupMin: 0,
-                runPerHr: 500,
-                basis: "sheets",
-                boardIdx: null,
-                crew: null,
-              },
-            ],
-          }));
-        for (const [each, sheets, hours] of [
-          [1, 250, 0.5],
-          [2, 500, 1],
-        ] as const) {
-          const quote = yield* strips(each);
-          expect(priced(quote), `${each} a unit`).toEqual({ sheets, hours });
-          expect(yield* ordered(quote), `${each} a unit`).toEqual({ sheets, hours: [hours] });
-        }
+      // Also when the minimum has changed since, and when the draft is saved again.
+      yield* quoting({ minimum: 2500 });
+      const requoted = yield* rpc.requoteQuote({
+        quoteNo,
+        reason: "other",
+        detail: "ZZ new delivery date",
+        prices: "as_sent",
+      });
+      expect(offer(requoted)).toEqual(offer(sent));
+      const saved = yield* rpc.saveQuote({
+        quoteNo: requoted.quoteNo,
+        title: "ZZ later",
+        priceOverrides: requoted.priceOverrides,
+      });
+      expect(offer(saved)).toEqual(offer(sent));
+    }, 60_000);
 
-        // Three long pieces a partition and no short ones, slotted separately (no trim): 32
-        // off a 48 × 80 sheet. A new quote starts die cut together (Trello card 121).
-        const partition = yield* quoted("partition", (d) => ({
+    test("reach the job of a product cut several to a unit: every piece's board and time", function* () {
+      const machineCode = yield* unratedMachine;
+      yield* quoting({
+        rates: { custom: { workcenters: [{ key: "wc_slitter", machineCode }] }, partition: {} },
+      });
+      // 1,000 units of strips, 4 off a 40 × 48 sheet, slit at 500 sheets an hour.
+      const strips = (piecesPerUnit: number) =>
+        quoted("custom", (d) => ({
           ...d,
           columns: { mode: "qty", values: [1000] },
-          material: "board",
-          msfOverride: 100,
-          cellType: "custom",
-          custom: { long: 3, short: 0, manual: 0 },
-          L: 12,
-          W: 10,
-          H: 10,
-          sheet: { ...(d.sheet as object), mode: "custom", layout: "pieces" },
-          cutting: { ...(d.cutting as object), method: "slotted", together: false },
-        }));
-        expect(priced(partition).sheets).toBe(94);
-        expect((yield* ordered(partition)).sheets).toBe(94);
-      },
-      60_000,
-    );
-
-    it.rolledBack(
-      "reach the job of laminated sheets: two sheets a piece through the sheeter",
-      function* () {
-        yield* quoting({
-          rates: {
-            sheeter: {
-              sheeterSetupHrs: 0.5,
-              sheeterRunPerHr: 800,
-              lamPcsHr: 400,
-              sheeterMachineCode: yield* unratedMachine,
-              laminatorMachineCode: yield* unratedMachine,
+          wastePct: 0,
+          board: [
+            {
+              desc: "Strips",
+              sheetW: 40,
+              sheetL: 48,
+              outs: 4,
+              piecesPerUnit,
+              costPerSheet: 1,
+              board: null,
+              msfOverride: null,
             },
-          },
-        });
-        const sheets = (laminate: boolean) =>
-          quoted("sheeter", (d) => ({
-            ...d,
-            columns: { mode: "qty", values: [2000] },
-            laminate,
+          ],
+          ops: [
+            {
+              workcenterId: "wc_slitter",
+              desc: "Slit",
+              setupMin: 0,
+              runPerHr: 500,
+              basis: "sheets",
+              boardIdx: null,
+              crew: null,
+            },
+          ],
+        }));
+      for (const [each, sheets, hours] of [
+        [1, 250, 0.5],
+        [2, 500, 1],
+      ] as const) {
+        const quote = yield* strips(each);
+        expect(priced(quote), `${each} a unit`).toEqual({ sheets, hours });
+        expect(yield* ordered(quote), `${each} a unit`).toEqual({ sheets, hours: [hours] });
+      }
+
+      // Three long pieces a partition and no short ones, slotted separately (no trim): 32
+      // off a 48 × 80 sheet. A new quote starts die cut together (Trello card 121).
+      const partition = yield* quoted("partition", (d) => ({
+        ...d,
+        columns: { mode: "qty", values: [1000] },
+        material: "board",
+        msfOverride: 100,
+        cellType: "custom",
+        custom: { long: 3, short: 0, manual: 0 },
+        L: 12,
+        W: 10,
+        H: 10,
+        sheet: { ...(d.sheet as object), mode: "custom", layout: "pieces" },
+        cutting: { ...(d.cutting as object), method: "slotted", together: false },
+      }));
+      expect(priced(partition).sheets).toBe(94);
+      expect((yield* ordered(partition)).sheets).toBe(94);
+    }, 60_000);
+
+    test("reach the job of laminated sheets: two sheets a piece through the sheeter", function* () {
+      yield* quoting({
+        rates: {
+          sheeter: {
+            sheeterSetupHrs: 0.5,
+            sheeterRunPerHr: 800,
             lamPcsHr: 400,
-          }));
-        // Set-up 0.5 h, then 2,000 or 4,000 sheets at 800 an hour; 2,000 pieces at 400.
-        const single = yield* sheets(false);
-        expect(priced(single).hours).toBe(3);
-        expect((yield* ordered(single)).hours).toEqual([3]);
-        const laminated = yield* sheets(true);
-        expect(priced(laminated).hours).toBe(10.5);
-        expect((yield* ordered(laminated)).hours).toEqual([5.5, 5]);
-      },
-      60_000,
-    );
+            sheeterMachineCode: yield* unratedMachine,
+            laminatorMachineCode: yield* unratedMachine,
+          },
+        },
+      });
+      const sheets = (laminate: boolean) =>
+        quoted("sheeter", (d) => ({
+          ...d,
+          columns: { mode: "qty", values: [2000] },
+          laminate,
+          lamPcsHr: 400,
+        }));
+      // Set-up 0.5 h, then 2,000 or 4,000 sheets at 800 an hour; 2,000 pieces at 400.
+      const single = yield* sheets(false);
+      expect(priced(single).hours).toBe(3);
+      expect((yield* ordered(single)).hours).toEqual([3]);
+      const laminated = yield* sheets(true);
+      expect(priced(laminated).hours).toBe(10.5);
+      expect((yield* ordered(laminated)).hours).toEqual([5.5, 5]);
+    }, 60_000);
   });

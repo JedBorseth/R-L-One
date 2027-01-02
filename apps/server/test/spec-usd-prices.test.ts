@@ -31,6 +31,8 @@ const itemIn = (currency: "CAD" | "USD") =>
   }).pipe(Effect.orDie);
 
 suite("an item's US$ prices", (it) => {
+  const test = it.rolledBack;
+
   /** What order entry proposes for each of `quantities`, per the item's price unit. */
   const proposed = (specNo: string, quantities: ReadonlyArray<number>) =>
     Effect.forEach(quantities, (quantity) =>
@@ -39,50 +41,47 @@ suite("an item's US$ prices", (it) => {
         .pipe(Effect.map((line) => line.proposed?.price ?? null)),
     );
 
-  it.rolledBack(
-    "are the break ÷ the selling divisor, then the customer's US$ price list",
-    function* () {
-      // C$2.00 and C$1.50 ÷ 1.32 = 1.51515 and 1.13636, to 3 decimals.
-      yield* setUsdSell(1.32);
-      const { customerCode, specNo } = yield* itemIn("USD");
-      const spec = yield* rpc.getSpec({ specNo });
-      expect(spec.currencyCode).toBe("USD");
-      // The item's own prices stay as they are held, in Canadian dollars.
-      expect(spec.qtyBreaks.map((b) => b.priceEach)).toEqual([2, 1.5]);
-      expect(spec.usdPrices).toEqual({
-        rate: 1.32,
-        breaks: [
-          { seq: 1, priceEach: 1.515, from: "break", toCome: null },
-          { seq: 2, priceEach: 1.136, from: "break", toCome: null },
-        ],
-      });
-      expect(yield* proposed(specNo, [500, 1000])).toEqual([1.515, 1.136]);
+  test("are the break ÷ the selling divisor, then the customer's US$ price list", function* () {
+    // C$2.00 and C$1.50 ÷ 1.32 = 1.51515 and 1.13636, to 3 decimals.
+    yield* setUsdSell(1.32);
+    const { customerCode, specNo } = yield* itemIn("USD");
+    const spec = yield* rpc.getSpec({ specNo });
+    expect(spec.currencyCode).toBe("USD");
+    // The item's own prices stay as they are held, in Canadian dollars.
+    expect(spec.qtyBreaks.map((b) => b.priceEach)).toEqual([2, 1.5]);
+    expect(spec.usdPrices).toEqual({
+      rate: 1.32,
+      breaks: [
+        { seq: 1, priceEach: 1.515, from: "break", toCome: null },
+        { seq: 2, priceEach: 1.136, from: "break", toCome: null },
+      ],
+    });
+    expect(yield* proposed(specNo, [500, 1000])).toEqual([1.515, 1.136]);
 
-      // What a first order paid is not an agreed price: the page and the next order follow the
-      // divisor. A US$ list staff agree goes before any break, whatever the divisor has become.
-      const order = yield* rpc.enterSalesOrder({
-        customerCode,
-        lines: [{ specNo, quantity: 500, dueOn: DUE }],
-      });
-      expect(order.lines.map((l) => l.price)).toEqual([1.515]);
-      yield* setUsdSell(1.5);
-      expect(yield* proposed(specNo, [500, 1000])).toEqual([1.333, 1]);
-      yield* rpc.setCustomerPriceBands({
-        customerCode,
-        partId: order.lines[0]!.partId!,
-        currencyCode: "USD",
-        bands: [{ fromQty: 0, priceEach: 1.515 }],
-        reason: "ZZ agreed in US$",
-      });
-      const listed = yield* rpc.getSpec({ specNo });
-      const orders = yield* proposed(specNo, [500, 1000]);
-      expect(listed.usdPrices?.rate).toBe(1.5);
-      expect(listed.usdPrices?.breaks.map((b) => b.priceEach)).toEqual(orders);
-      expect(listed.usdPrices?.breaks[0]).toMatchObject({ priceEach: 1.515, from: "priceList" });
-    },
-  );
+    // What a first order paid is not an agreed price: the page and the next order follow the
+    // divisor. A US$ list staff agree goes before any break, whatever the divisor has become.
+    const order = yield* rpc.enterSalesOrder({
+      customerCode,
+      lines: [{ specNo, quantity: 500, dueOn: DUE }],
+    });
+    expect(order.lines.map((l) => l.price)).toEqual([1.515]);
+    yield* setUsdSell(1.5);
+    expect(yield* proposed(specNo, [500, 1000])).toEqual([1.333, 1]);
+    yield* rpc.setCustomerPriceBands({
+      customerCode,
+      partId: order.lines[0]!.partId!,
+      currencyCode: "USD",
+      bands: [{ fromQty: 0, priceEach: 1.515 }],
+      reason: "ZZ agreed in US$",
+    });
+    const listed = yield* rpc.getSpec({ specNo });
+    const orders = yield* proposed(specNo, [500, 1000]);
+    expect(listed.usdPrices?.rate).toBe(1.5);
+    expect(listed.usdPrices?.breaks.map((b) => b.priceEach)).toEqual(orders);
+    expect(listed.usdPrices?.breaks[0]).toMatchObject({ priceEach: 1.515, from: "priceList" });
+  });
 
-  it.rolledBack("are per piece for an item sold per 1,000, as an order rounds them", function* () {
+  test("are per piece for an item sold per 1,000, as an order rounds them", function* () {
     yield* setUsdSell(1.32);
     const { specNo, specVersionId } = yield* itemIn("USD");
     yield* sql`UPDATE spec_versions SET price_unit_code = 'THO' WHERE id = ${specVersionId}`;
@@ -92,7 +91,7 @@ suite("an item's US$ prices", (it) => {
     expect(yield* proposed(specNo, [500, 1000])).toEqual(perThousand);
   });
 
-  it.rolledBack("are left out for a C$ customer, and for staff who don't see prices", function* () {
+  test("are left out for a C$ customer, and for staff who don't see prices", function* () {
     const cad = yield* rpc.getSpec({ specNo: (yield* itemIn("CAD")).specNo });
     expect(cad).toMatchObject({ currencyCode: "CAD", usdPrices: null });
     const { specNo } = yield* itemIn("USD");

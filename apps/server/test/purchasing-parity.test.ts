@@ -188,8 +188,7 @@ suite("purchasing parity", (it) => {
     });
     const poNo = made.purchaseOrder.poNo;
     expect(made.purchaseOrder).toMatchObject({ deliverTo: "company" });
-    expect(made.purchaseOrder.customerDeliveryAddress).toBeNull();
-    expect(made.purchaseOrder.customerPo).toBe("");
+    expect(made.purchaseOrder).toMatchObject({ customerDeliveryAddress: null, customerPo: "" });
     const switched = yield* rpc.updatePurchaseOrder({ poNo, deliverTo: "customer" });
     expect(switched.customerDeliveryAddressId).toBeNull();
     expect(switched.customerDeliveryAddress?.name).toBe("ZZ Site");

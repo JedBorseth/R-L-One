@@ -85,66 +85,65 @@ const bookNow = (code: string) =>
 layer(testLayer(Layer.merge(RpcHandlers, DuePrices.live)), { timeout: 30_000 })(
   "prices with a date to come",
   (it) => {
-    it.rolledBack(
-      "keeps a book's new list waiting until its day, then puts it in once",
-      function* () {
-        const due = yield* DuePrices;
-        const code = zz("PB");
-        yield* rpc.upsertPriceBook(book(code));
-        const [first, second] = [inDays(30), inDays(60)];
-        const answer = yield* rpc.upsertPriceBook(
-          book(code, { body: body(120), effectiveDate: first, reason: "ZZ letter" }),
-        );
-        // The book is as it was, with nothing in its history.
-        expect(answer.body.grades[0]!.prices).toEqual([100]);
-        expect(yield* bookNow(code)).toEqual({ price: 100, active: true, on: "2026-01-01" });
-        expect(yield* rpc.listPriceBookHistory({ code })).toEqual([]);
-        const [waiting] = yield* rpc.listScheduledPriceBooks({ code });
-        expect(waiting).toMatchObject({
-          bookCode: code,
-          effectiveDate: first,
-          reason: "ZZ letter",
-          createdBy: testUser.id,
-        });
+    const test = it.rolledBack;
 
-        // One list a day: another for the same day is refused, but the waiting one can change.
-        yield* rpc
-          .upsertPriceBook(book(code, { body: body(130), effectiveDate: first }))
-          .pipe(refusedAs("InvalidState"));
-        const edit = {
-          ...book(code, { body: body(125), effectiveDate: first }),
-          scheduledId: waiting!.id,
-          seenUpdatedAt: waiting!.updatedAt,
-        };
-        yield* rpc.upsertPriceBook(edit);
-        yield* rpc.upsertPriceBook(book(code, { body: body(140), effectiveDate: second }));
-        const both = yield* rpc.listScheduledPriceBooks({ code });
-        expect(both.map((w) => [w.effectiveDate, w.body.grades[0]!.prices[0]])).toEqual([
-          [first, 125],
-          [second, 140],
-        ]);
+    test("keeps a book's new list waiting until its day, then puts it in once", function* () {
+      const due = yield* DuePrices;
+      const code = zz("PB");
+      yield* rpc.upsertPriceBook(book(code));
+      const [first, second] = [inDays(30), inDays(60)];
+      const answer = yield* rpc.upsertPriceBook(
+        book(code, { body: body(120), effectiveDate: first, reason: "ZZ letter" }),
+      );
+      // The book is as it was, with nothing in its history.
+      expect(answer.body.grades[0]!.prices).toEqual([100]);
+      expect(yield* bookNow(code)).toEqual({ price: 100, active: true, on: "2026-01-01" });
+      expect(yield* rpc.listPriceBookHistory({ code })).toEqual([]);
+      const [waiting] = yield* rpc.listScheduledPriceBooks({ code });
+      expect(waiting).toMatchObject({
+        bookCode: code,
+        effectiveDate: first,
+        reason: "ZZ letter",
+        createdBy: testUser.id,
+      });
 
-        yield* due.apply(inDays(29));
-        expect((yield* bookNow(code)).price).toBe(100);
-        yield* due.apply(first);
-        yield* due.apply(first);
-        expect(yield* bookNow(code)).toEqual({ price: 125, active: true, on: first });
-        // What it replaced can still be restored.
-        const history = yield* rpc.listPriceBookHistory({ code });
-        expect(history.map((h) => h.body.grades[0]!.prices[0])).toEqual([100]);
+      // One list a day: another for the same day is refused, but the waiting one can change.
+      yield* rpc
+        .upsertPriceBook(book(code, { body: body(130), effectiveDate: first }))
+        .pipe(refusedAs("InvalidState"));
+      const edit = {
+        ...book(code, { body: body(125), effectiveDate: first }),
+        scheduledId: waiting!.id,
+        seenUpdatedAt: waiting!.updatedAt,
+      };
+      yield* rpc.upsertPriceBook(edit);
+      yield* rpc.upsertPriceBook(book(code, { body: body(140), effectiveDate: second }));
+      const both = yield* rpc.listScheduledPriceBooks({ code });
+      expect(both.map((w) => [w.effectiveDate, w.body.grades[0]!.prices[0]])).toEqual([
+        [first, 125],
+        [second, 140],
+      ]);
 
-        // An edit of prices that have since gone in is refused.
-        yield* rpc.upsertPriceBook(edit).pipe(refusedAs("InvalidState"));
+      yield* due.apply(inDays(29));
+      expect((yield* bookNow(code)).price).toBe(100);
+      yield* due.apply(first);
+      yield* due.apply(first);
+      expect(yield* bookNow(code)).toEqual({ price: 125, active: true, on: first });
+      // What it replaced can still be restored.
+      const history = yield* rpc.listPriceBookHistory({ code });
+      expect(history.map((h) => h.body.grades[0]!.prices[0])).toEqual([100]);
 
-        const [left] = yield* rpc.listScheduledPriceBooks({ code });
-        yield* rpc.cancelScheduledPriceBook({ id: left!.id });
-        yield* rpc.cancelScheduledPriceBook({ id: left!.id }).pipe(refusedAs("NotFound"));
-        yield* due.apply(second);
-        expect((yield* bookNow(code)).price).toBe(125);
-      },
-    );
+      // An edit of prices that have since gone in is refused.
+      yield* rpc.upsertPriceBook(edit).pipe(refusedAs("InvalidState"));
 
-    it.rolledBack("leaves a new book switched off until its first list starts", function* () {
+      const [left] = yield* rpc.listScheduledPriceBooks({ code });
+      yield* rpc.cancelScheduledPriceBook({ id: left!.id });
+      yield* rpc.cancelScheduledPriceBook({ id: left!.id }).pipe(refusedAs("NotFound"));
+      yield* due.apply(second);
+      expect((yield* bookNow(code)).price).toBe(125);
+    });
+
+    test("leaves a new book switched off until its first list starts", function* () {
       const code = zz("PB");
       const starts = inDays(10);
       const made = yield* rpc.upsertPriceBook(book(code, { effectiveDate: starts }));
@@ -156,107 +155,98 @@ layer(testLayer(Layer.merge(RpcHandlers, DuePrices.live)), { timeout: 30_000 })(
       expect(yield* bookNow(code)).toEqual({ price: 105, active: true, on: starts });
     });
 
-    it.rolledBack(
-      "puts in prices whose day has come when quoting reads them, if the run was missed",
-      function* () {
-        const code = zz("PB");
-        yield* rpc.upsertPriceBook(book(code));
-        yield* rpc.upsertPriceBook(book(code, { body: body(120), effectiveDate: inDays(5) }));
-        yield* sql`
+    test("puts in prices whose day has come when quoting reads them, if the run was missed", function* () {
+      const code = zz("PB");
+      yield* rpc.upsertPriceBook(book(code));
+      yield* rpc.upsertPriceBook(book(code, { body: body(120), effectiveDate: inDays(5) }));
+      yield* sql`
           UPDATE board_price_book_scheduled SET effective_date = ${businessDate()}
           WHERE book_code = ${code}
         `;
-        const setup = yield* rpc.getQuotingSetup();
-        expect(setup.books.find((b) => b.code === code)!.body.grades[0]!.prices).toEqual([120]);
-      },
-    );
+      const setup = yield* rpc.getQuotingSetup();
+      expect(setup.books.find((b) => b.code === code)!.body.grades[0]!.prices).toEqual([120]);
+    });
 
-    it.rolledBack(
-      "approves a supplier increase ahead and raises the book on its day",
-      function* () {
-        const due = yield* DuePrices;
-        const code = zz("PB");
-        yield* rpc.upsertPriceBook(book(code));
-        const starts = inDays(20);
-        const { id } = yield* rpc.savePriceIncrease({
-          kind: "supplier",
-          name: "ZZ mill 5%",
-          effectiveDate: starts,
-          defaultPct: 5,
-          bookCode: code,
-        });
-        expect(yield* rpc.applyPriceIncrease({ id })).toMatchObject({
-          status: "applied",
-          bookPending: true,
-        });
-        expect((yield* bookNow(code)).price).toBe(100);
-        // Undone while it waits, there is nothing to put back.
-        expect(yield* rpc.undoPriceIncrease({ id })).toMatchObject({
-          status: "draft",
-          bookPending: false,
-        });
-        yield* due.apply(starts);
-        expect((yield* bookNow(code)).price).toBe(100);
+    test("approves a supplier increase ahead and raises the book on its day", function* () {
+      const due = yield* DuePrices;
+      const code = zz("PB");
+      yield* rpc.upsertPriceBook(book(code));
+      const starts = inDays(20);
+      const { id } = yield* rpc.savePriceIncrease({
+        kind: "supplier",
+        name: "ZZ mill 5%",
+        effectiveDate: starts,
+        defaultPct: 5,
+        bookCode: code,
+      });
+      expect(yield* rpc.applyPriceIncrease({ id })).toMatchObject({
+        status: "applied",
+        bookPending: true,
+      });
+      expect((yield* bookNow(code)).price).toBe(100);
+      // Undone while it waits, there is nothing to put back.
+      expect(yield* rpc.undoPriceIncrease({ id })).toMatchObject({
+        status: "draft",
+        bookPending: false,
+      });
+      yield* due.apply(starts);
+      expect((yield* bookNow(code)).price).toBe(100);
 
-        // A new list that starts first is what the increase raises.
-        yield* rpc.applyPriceIncrease({ id });
-        yield* rpc.upsertPriceBook(book(code, { body: body(200), effectiveDate: inDays(10) }));
-        yield* due.apply(starts);
-        yield* due.apply(starts);
-        expect(yield* bookNow(code)).toEqual({ price: 210, active: true, on: starts });
-        yield* rpc.undoPriceIncrease({ id });
-        expect((yield* bookNow(code)).price).toBe(200);
-      },
-    );
+      // A new list that starts first is what the increase raises.
+      yield* rpc.applyPriceIncrease({ id });
+      yield* rpc.upsertPriceBook(book(code, { body: body(200), effectiveDate: inDays(10) }));
+      yield* due.apply(starts);
+      yield* due.apply(starts);
+      expect(yield* bookNow(code)).toEqual({ price: 210, active: true, on: starts });
+      yield* rpc.undoPriceIncrease({ id });
+      expect((yield* bookNow(code)).price).toBe(200);
+    });
 
-    it.rolledBack(
-      "dates a supplier price change, and works it out from the prices of the day",
-      function* () {
-        const due = yield* DuePrices;
-        const supplierCode = yield* fixtures.supplier();
-        const { materialId } = yield* fixtures.boardPart();
-        const priced = (pricePerMsf: number) =>
-          rpc.upsertSupplierMaterial({
-            supplierCode,
-            materialId,
-            bands: [{ fromFt2: 0, toFt2: 99999, pricePerMsf }],
-          });
-        const now = rpc
-          .listSupplierMaterials({ supplierCode })
-          .pipe(Effect.map((rows) => rows[0]!.bands.map((b) => b.pricePerMsf)));
-        const change = {
+    test("dates a supplier price change, and works it out from the prices of the day", function* () {
+      const due = yield* DuePrices;
+      const supplierCode = yield* fixtures.supplier();
+      const { materialId } = yield* fixtures.boardPart();
+      const priced = (pricePerMsf: number) =>
+        rpc.upsertSupplierMaterial({
           supplierCode,
-          method: "pct" as const,
-          value: 10,
-          rounding: "nearest" as const,
-          reason: "ZZ letter",
-          effectiveDate: inDays(15),
-        };
-        yield* priced(100);
-        const set = yield* rpc.applySupplierPriceChange(change);
-        expect(set).toMatchObject({ appliedAt: null, effectiveDate: inDays(15), materials: 0 });
-        expect(yield* now).toEqual([100]);
-        yield* priced(200);
-        yield* due.apply(inDays(14));
-        expect(yield* now).toEqual([200]);
-        yield* due.apply(inDays(15));
-        yield* due.apply(inDays(15));
-        expect(yield* now).toEqual([220]);
-        yield* rpc.cancelSupplierPriceChange({ id: set.id }).pipe(refusedAs("InvalidState"));
+          materialId,
+          bands: [{ fromFt2: 0, toFt2: 99999, pricePerMsf }],
+        });
+      const now = rpc
+        .listSupplierMaterials({ supplierCode })
+        .pipe(Effect.map((rows) => rows[0]!.bands.map((b) => b.pricePerMsf)));
+      const change = {
+        supplierCode,
+        method: "pct" as const,
+        value: 10,
+        rounding: "nearest" as const,
+        reason: "ZZ letter",
+        effectiveDate: inDays(15),
+      };
+      yield* priced(100);
+      const set = yield* rpc.applySupplierPriceChange(change);
+      expect(set).toMatchObject({ appliedAt: null, effectiveDate: inDays(15), materials: 0 });
+      expect(yield* now).toEqual([100]);
+      yield* priced(200);
+      yield* due.apply(inDays(14));
+      expect(yield* now).toEqual([200]);
+      yield* due.apply(inDays(15));
+      yield* due.apply(inDays(15));
+      expect(yield* now).toEqual([220]);
+      yield* rpc.cancelSupplierPriceChange({ id: set.id }).pipe(refusedAs("InvalidState"));
 
-        // One dropped before its day never goes in; one with nothing to change says so and waits.
-        const dropped = yield* rpc.applySupplierPriceChange(change);
-        yield* rpc.cancelSupplierPriceChange({ id: dropped.id });
-        const stuck = yield* rpc.applySupplierPriceChange(change);
-        yield* sql`DELETE FROM supplier_material_price_bands WHERE supplier_material_id IN (
+      // One dropped before its day never goes in; one with nothing to change says so and waits.
+      const dropped = yield* rpc.applySupplierPriceChange(change);
+      yield* rpc.cancelSupplierPriceChange({ id: dropped.id });
+      const stuck = yield* rpc.applySupplierPriceChange(change);
+      yield* sql`DELETE FROM supplier_material_price_bands WHERE supplier_material_id IN (
           SELECT id FROM supplier_materials WHERE supplier_code = ${supplierCode})`;
-        yield* due.apply(inDays(15));
-        const listed = yield* rpc.listSupplierPriceChanges({ supplierCode });
-        expect(listed.map((c) => c.id)).toEqual([stuck.id, set.id]);
-        expect(listed[0]).toMatchObject({ appliedAt: null });
-        expect(listed[0]!.problem).not.toBe("");
-      },
-    );
+      yield* due.apply(inDays(15));
+      const listed = yield* rpc.listSupplierPriceChanges({ supplierCode });
+      expect(listed.map((c) => c.id)).toEqual([stuck.id, set.id]);
+      expect(listed[0]).toMatchObject({ appliedAt: null });
+      expect(listed[0]!.problem).not.toBe("");
+    });
 
     it.within(inSnapshot)(
       "lists the items and open quotes a price change leaves under the target margin",

@@ -45,6 +45,8 @@ const newJob = Effect.gen(function* () {
 });
 
 suite("supplier charges, tax and credits", (it) => {
+  const test = it.rolledBack;
+
   it("puts charges on a PO, bills each once, and keeps what is billed", function* () {
     const { supplierCode, po, poNo } = yield* newPo;
     const tariff = yield* fixtures.referenceCode("supplier_charge", zz("TF"), {
@@ -291,7 +293,7 @@ suite("supplier charges, tax and credits", (it) => {
     expect((yield* rpc.getPurchaseOrder({ poNo })).followUps[0]!.clearedAt).toBeNull();
   });
 
-  it.rolledBack("adds the tax on suppliers' invoices to the sales tax summary", function* () {
+  test("adds the tax on suppliers' invoices to the sales tax summary", function* () {
     const { supplierCode, po } = yield* newPo;
     const grn = yield* receive(po);
     const both = yield* fixtures.referenceCode("tax_code", zz("TX"), {
@@ -359,7 +361,7 @@ suite("supplier charges, tax and credits", (it) => {
     expect(yield* onJob).toEqual([{ value: 30 }]);
   });
 
-  it.rolledBack("adds up stock adjustments by the account the stock is held in", function* () {
+  test("adds up stock adjustments by the account the stock is held in", function* () {
     const board = yield* fixtures.boardPart();
     yield* rpc.setIncomeAccountRule({ appliesTo: "board", assetAccount: "ZZ-1520" });
     const [pallet] = yield* sql`
@@ -402,17 +404,15 @@ suite("supplier charges, tax and credits", (it) => {
     ]);
   });
 
-  it.rolledBack(
-    "values raw, finished and work in progress, by the account stock is held in",
-    function* () {
-      const board = yield* fixtures.boardPart();
-      const woNo = yield* newJob;
-      const [finished] = yield* sql`
+  test("values raw, finished and work in progress, by the account stock is held in", function* () {
+    const board = yield* fixtures.boardPart();
+    const woNo = yield* newJob;
+    const [finished] = yield* sql`
         SELECT part_id AS id FROM works_orders WHERE wo_no = ${woNo}
       `.pipe(Effect.flatMap(decodeIds));
-      // Before any other test's stock: 100 sheets and 50 boxes, 40 sheets' worth on the job.
-      const on = "2001-05-01 10:00";
-      yield* sql`
+    // Before any other test's stock: 100 sheets and 50 boxes, 40 sheets' worth on the job.
+    const on = "2001-05-01 10:00";
+    yield* sql`
         WITH stock (part_id, quantity, unit_cost) AS (
           VALUES (${board.partId}::integer, 100, 2), (${finished!.id}::integer, 50, 3)
         ), made AS (
@@ -425,46 +425,45 @@ suite("supplier charges, tax and credits", (it) => {
                ${on}::timestamptz
         FROM stock s JOIN made m USING (part_id)
       `;
-      yield* sql`
+    yield* sql`
         INSERT INTO material_issues (wo_no, pallet_id, part_id, quantity, unit_cost, issued_at)
         SELECT ${woNo}, id, part_id, 40, 2, ${on}::timestamptz
         FROM pallets WHERE part_id = ${board.partId}
       `;
-      yield* sql`
+    yield* sql`
         INSERT INTO job_receipts (wo_no, quantity, unit_cost, received_at)
         VALUES (${woNo}, 250, 1, ${on}::timestamptz)
       `;
-      yield* rpc.setIncomeAccountRule({ appliesTo: "board", assetAccount: "ZZ-1520" });
-      yield* rpc.setItemAccounts({
-        partId: finished!.id,
-        incomeAccount: null,
-        assetAccount: "ZZ-1530",
-        costAccount: "",
-      });
+    yield* rpc.setIncomeAccountRule({ appliesTo: "board", assetAccount: "ZZ-1520" });
+    yield* rpc.setItemAccounts({
+      partId: finished!.id,
+      incomeAccount: null,
+      assetAccount: "ZZ-1530",
+      costAccount: "",
+    });
 
-      const value = yield* rpc.stockValuation({ asAt: day("2001-05-02") });
-      expect(value).toMatchObject({
-        totalValue: 350,
-        rawValue: 200,
-        finishedValue: 150,
-        // 80.00 of board on a job a quarter made.
-        workInProgress: { value: 60, jobs: 1 },
-        accounts: [
-          { assetAccount: "ZZ-1520", parts: 1, value: 200 },
-          { assetAccount: "ZZ-1530", parts: 1, value: 150 },
-        ],
-      });
-      expect(value.lines.map((l) => l.averageCost).sort()).toEqual([2, 3]);
-      const one = yield* rpc.stockValuation({
-        asAt: day("2001-05-02"),
-        partId: board.partId,
-      });
-      expect(one.workInProgress).toBeNull();
-      expect(yield* rpc.listItemAccounts()).toContainEqual(
-        expect.objectContaining({ partId: finished!.id, assetAccount: "ZZ-1530", differs: true }),
-      );
-    },
-  );
+    const value = yield* rpc.stockValuation({ asAt: day("2001-05-02") });
+    expect(value).toMatchObject({
+      totalValue: 350,
+      rawValue: 200,
+      finishedValue: 150,
+      // 80.00 of board on a job a quarter made.
+      workInProgress: { value: 60, jobs: 1 },
+      accounts: [
+        { assetAccount: "ZZ-1520", parts: 1, value: 200 },
+        { assetAccount: "ZZ-1530", parts: 1, value: 150 },
+      ],
+    });
+    expect(value.lines.map((l) => l.averageCost).sort()).toEqual([2, 3]);
+    const one = yield* rpc.stockValuation({
+      asAt: day("2001-05-02"),
+      partId: board.partId,
+    });
+    expect(one.workInProgress).toBeNull();
+    expect(yield* rpc.listItemAccounts()).toContainEqual(
+      expect.objectContaining({ partId: finished!.id, assetAccount: "ZZ-1530", differs: true }),
+    );
+  });
 
   it("counts a document once however many lines and tax codes it has", () => {
     const line = {

@@ -33,9 +33,7 @@ suite("chipboard rolls", (it) => {
       rollWidthIn: 42,
       lbPerMsf: 120,
     });
-    expect(roll.kind).toBe("roll");
-    expect(roll.partNo).toBe(`ROLL ${grade.toUpperCase()} 42"`);
-    expect(roll.grade).toBe(grade);
+    expect(roll).toMatchObject({ kind: "roll", partNo: `ROLL ${grade.toUpperCase()} 42"`, grade });
     expect([roll.rollWidthIn, roll.lbPerMsf, roll.unitCode]).toEqual([42, 120, "LB"]);
 
     yield* rpc
@@ -64,8 +62,7 @@ suite("chipboard rolls", (it) => {
       lines: [{ partId: roll.id, quantity: 3000, price: 800 }],
     });
     const [line] = po.lines;
-    expect(line!.priceBasis).toBe("per_ton");
-    expect(line!.unitCode).toBe("LB");
+    expect(line).toMatchObject({ priceBasis: "per_ton", unitCode: "LB" });
     expect([line!.rollWidthIn, line!.lbPerMsf]).toEqual([36, 100]);
     // 3,000 lb = 1.5 t at $800/t.
     expect(line!.value).toBe(1200);
@@ -106,9 +103,7 @@ suite("chipboard rolls", (it) => {
     expect(grn.lines[0]!.palletIds).toHaveLength(2);
 
     const part = yield* rpc.getPart({ id: roll.id });
-    expect(part.physical).toBe(2950);
-    expect(part.free).toBe(2950);
-    expect(part.onOrder).toBe(0);
+    expect(part).toMatchObject({ physical: 2950, free: 2950, onOrder: 0 });
     // Each roll is costed per lb: $800/t ÷ 2,000.
     expect(part.pallets.map((p) => [p.quantity, p.unitCost, p.worksOrderNo])).toEqual([
       [1480, 0.4, null],
@@ -169,8 +164,7 @@ suite("chipboard rolls", (it) => {
     expect(grn.lines[0]!.palletIds).toHaveLength(2);
 
     const order = yield* rpc.getPurchaseOrder({ poNo: po.poNo });
-    expect(order.lines[0]!.receivedQty).toBe(2950);
-    expect(order.lines[0]!.outstandingQty).toBe(0);
+    expect(order.lines[0]).toMatchObject({ receivedQty: 2950, outstandingQty: 0 });
     expect(order.lines[1]!.receivedQty).toBe(0);
     expect(order.followUps).toHaveLength(1);
     const [over] = order.followUps;
@@ -191,8 +185,7 @@ suite("chipboard rolls", (it) => {
     const quote = yield* wonPartitionQuote;
 
     const needs = yield* rpc.rollNeeds({ quoteNo: quote.quoteNo });
-    expect(needs.quoteReference).toBe(quote.reference);
-    expect(needs.breakSeq).toBe(1);
+    expect(needs).toMatchObject({ quoteReference: quote.reference, breakSeq: 1 });
     expect(needs.breaks.length).toBeGreaterThan(1);
     expect(needs.rolls.length).toBeGreaterThan(0);
     for (const roll of needs.rolls) {
@@ -215,11 +208,8 @@ suite("chipboard rolls", (it) => {
     expect(po.lines).toHaveLength(needs.rolls.length);
     for (const [i, roll] of needs.rolls.entries()) {
       const line = po.lines[i]!;
-      expect(line.priceBasis).toBe("per_ton");
-      expect(line.quantity).toBe(roll.lbs);
-      expect(line.price).toBe(1000);
-      expect(line.worksOrderNo).toBeNull();
-      expect(line.rollWidthIn).toBe(roll.rollWidthIn);
+      expect(line).toMatchObject({ priceBasis: "per_ton", quantity: roll.lbs, price: 1000 });
+      expect(line).toMatchObject({ worksOrderNo: null, rollWidthIn: roll.rollWidthIn });
     }
 
     // The roll parts now exist: the next look finds them and what is on order.
@@ -237,8 +227,7 @@ suite("chipboard rolls", (it) => {
     const quote = yield* wonPartitionQuote;
     const converted = yield* rpc.convertQuote({ quoteNo: quote.quoteNo });
     const bySpec = yield* rpc.rollNeeds({ specNo: converted.specNo });
-    expect(bySpec.quoteNo).toBe(quote.quoteNo);
-    expect(bySpec.specNo).toBe(converted.specNo);
+    expect(bySpec).toMatchObject({ quoteNo: quote.quoteNo, specNo: converted.specNo });
     expect(bySpec.rolls.length).toBeGreaterThan(0);
   });
 

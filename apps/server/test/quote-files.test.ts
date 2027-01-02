@@ -110,9 +110,7 @@ describe("planQuoteFiles", () => {
     const [first] = planQuoteFiles(items, files, new Set());
     const done = new Set(first!.attach.map((f) => attachedKey("ZZQ1", f.sourcePath)));
     const [again] = planQuoteFiles(items, files, done);
-    expect(again!.attach).toEqual([]);
-    expect(again!.alreadyAttached).toBe(2);
-    expect(again!.outcome).toBe("attached");
+    expect(again).toMatchObject({ attach: [], alreadyAttached: 2, outcome: "attached" });
   });
 });
 

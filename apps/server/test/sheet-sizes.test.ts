@@ -38,42 +38,41 @@ const fiveSuppliers = Effect.gen(function* () {
 });
 
 suite("die-cut sheet sizes", (it) => {
-  it.rolledBack(
-    "checks a 19 x 23.5 sheet against the limits, and a change in Setup clears B",
-    function* () {
-      const { rpc, codes } = yield* fiveSuppliers;
-      const setup = yield* rpc.getSheetSizeSetup();
-      const ours = setup.limits.filter((l) => Object.values(codes).includes(l.supplierCode));
-      expect(ours).toHaveLength(5);
-      // Records who changed it.
-      expect(ours[0]?.updatedAt).toMatch(/^\d{4}-\d{2}-\d{2}T/);
+  const test = it.rolledBack;
 
-      const sheet = { width16ths: s(19), length16ths: s(23.5) };
-      const check = checkSheet(sheet, ours, codes.B!);
-      expect(check.chosen?.misses).toEqual([{ side: "length", bound: "min", limit16ths: s(30) }]);
-      expect(check.cannotMake.map((l) => l.supplierCode).toSorted()).toEqual(
-        [codes.B!, codes.C!].toSorted(),
-      );
-      expect(check.canMake.map((l) => l.supplierCode).toSorted()).toEqual(
-        [codes.A!, codes.D!, codes.E!].toSorted(),
-      );
+  test("checks a 19 x 23.5 sheet against the limits, and a change in Setup clears B", function* () {
+    const { rpc, codes } = yield* fiveSuppliers;
+    const setup = yield* rpc.getSheetSizeSetup();
+    const ours = setup.limits.filter((l) => Object.values(codes).includes(l.supplierCode));
+    expect(ours).toHaveLength(5);
+    // Records who changed it.
+    expect(ours[0]?.updatedAt).toMatch(/^\d{4}-\d{2}-\d{2}T/);
 
-      // B's minimum length drops from 30 to 23 in Setup: no warning, no developer.
-      const changed = yield* rpc.saveSupplierSheetLimit({
-        supplierCode: codes.B!,
-        minWidth16ths: s(13),
-        minLength16ths: s(23),
-        maxWidth16ths: s(96),
-        maxLength16ths: s(200),
-      });
-      expect(checkSheet(sheet, changed.limits, codes.B!).chosen?.misses).toEqual([]);
+    const sheet = { width16ths: s(19), length16ths: s(23.5) };
+    const check = checkSheet(sheet, ours, codes.B!);
+    expect(check.chosen?.misses).toEqual([{ side: "length", bound: "min", limit16ths: s(30) }]);
+    expect(check.cannotMake.map((l) => l.supplierCode).toSorted()).toEqual(
+      [codes.B!, codes.C!].toSorted(),
+    );
+    expect(check.canMake.map((l) => l.supplierCode).toSorted()).toEqual(
+      [codes.A!, codes.D!, codes.E!].toSorted(),
+    );
 
-      // A supplier comes off.
-      const removed = yield* rpc.removeSupplierSheetLimit({ supplierCode: codes.E! });
-      expect(removed.limits.some((l) => l.supplierCode === codes.E)).toBe(false);
-      yield* rpc.removeSupplierSheetLimit({ supplierCode: codes.E! }).pipe(refusedAs("NotFound"));
-    },
-  );
+    // B's minimum length drops from 30 to 23 in Setup: no warning, no developer.
+    const changed = yield* rpc.saveSupplierSheetLimit({
+      supplierCode: codes.B!,
+      minWidth16ths: s(13),
+      minLength16ths: s(23),
+      maxWidth16ths: s(96),
+      maxLength16ths: s(200),
+    });
+    expect(checkSheet(sheet, changed.limits, codes.B!).chosen?.misses).toEqual([]);
+
+    // A supplier comes off.
+    const removed = yield* rpc.removeSupplierSheetLimit({ supplierCode: codes.E! });
+    expect(removed.limits.some((l) => l.supplierCode === codes.E)).toBe(false);
+    yield* rpc.removeSupplierSheetLimit({ supplierCode: codes.E! }).pipe(refusedAs("NotFound"));
+  });
 
   it("refuses a minimum over the maximum, and a supplier that does not exist", function* () {
     const code = yield* fixtures.supplier();
@@ -97,7 +96,7 @@ suite("die-cut sheet sizes", (it) => {
       .pipe(refusedAs("UnknownReference"));
   });
 
-  it.rolledBack("changes the target order sheet and the starting die trim", function* () {
+  test("changes the target order sheet and the starting die trim", function* () {
     const saved = yield* rpc.saveSheetSizeSettings({
       targetWidth16ths: s(48),
       targetLength16ths: s(40),

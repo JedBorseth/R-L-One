@@ -154,8 +154,7 @@ suite("Special Routines exports", (it) => {
     const mine = table(all.csv).rows.filter((r) => r["Account code"] === withContacts);
     expect(mine.map((r) => r.Surname)).toEqual(["Émile", "Nomail"]);
     // A note with quotes and a line break survives the round trip.
-    expect(mine[0]!.Notes).toBe('Says "call first"\nmornings');
-    expect(mine[0]!.Type).toBe("Customer");
+    expect(mine[0]).toMatchObject({ Notes: 'Says "call first"\nmornings', Type: "Customer" });
     expect(table(all.csv).rows.some((r) => r["Account code"] === without)).toBe(false);
 
     const emails = yield* rpc.exportCustomerContacts({ emailOnly: true });

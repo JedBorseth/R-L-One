@@ -56,13 +56,15 @@ layer(
     ),
   ),
 )("the quoting setup, read in one statement", (it) => {
+  const test = it.rolledBack;
+
   it("makes one trip for the engine's context, and one more for the exchange rate", function* () {
     const setup = yield* QuotingSetupRepo;
     expect((yield* countStatements(setup.context())).statements).toBe(1);
     expect((yield* countStatements(setup.get())).statements).toBe(2);
   });
 
-  it.rolledBack("keeps every digit, null and date of a price book", function* () {
+  test("keeps every digit, null and date of a price book", function* () {
     const setup = yield* QuotingSetupRepo;
     const supplier = yield* fixtures.supplier();
     const [plain, linked, inactive] = [zz("A"), zz("B"), zz("C")];
@@ -91,7 +93,7 @@ layer(
     expect(other.updatedAt).toEqual(new Date("2026-01-15T03:04:05.678Z"));
   });
 
-  it.rolledBack("keeps stored settings and rates as they were typed", function* () {
+  test("keeps stored settings and rates as they were typed", function* () {
     const setup = yield* QuotingSetupRepo;
     const stored = { fxUSDCAD: 1.3812345678901234, oversPct: 0 };
     const rates = { price: 0.1, tiny: 0.0000001, none: null, list: [1.005, null], text: "1.10" };
@@ -110,7 +112,7 @@ layer(
     expect((yield* setup.context()).ctx.today).toBe(day!.today);
   });
 
-  it.rolledBack("refuses rates edited from a table someone else has saved over", function* () {
+  test("refuses rates edited from a table someone else has saved over", function* () {
     const setup = yield* QuotingSetupRepo;
     const engines = yield* QuoteEngines;
     const key = [...engines.ratesKeys()][0]!;
@@ -128,51 +130,45 @@ layer(
     expect(rows).toEqual([{ value: { b: 0.7 } }]);
   });
 
-  it.rolledBack(
-    "costs a row on the machine it names, and saves the row's own figures ahead",
-    function* () {
-      const setup = yield* QuotingSetupRepo;
-      const schedule = yield* RatesSchedule;
-      const code = zz("").slice(0, 6).toUpperCase();
-      yield* sql`
+  test("costs a row on the machine it names, and saves the row's own figures ahead", function* () {
+    const setup = yield* QuotingSetupRepo;
+    const schedule = yield* RatesSchedule;
+    const code = zz("").slice(0, 6).toUpperCase();
+    yield* sql`
         INSERT INTO machines (code, description, operators, run_speed, setup_minutes,
                               labour_rate, variable_rate, fixed_rate)
         VALUES (${code}, 'ZZ bench', 2, 90, 15, 30, 5, 5)
       `;
-      yield* sql`DELETE FROM quoting_rates WHERE rates_key = 'kitting'`;
-      const table = { ratePerPerson: 20, marginPct: 31, machineCode: code };
-      yield* setup.setRates("kitting", table);
-      expect((yield* setup.get()).rates.kitting).toEqual(table);
-      expect((yield* setup.context()).ctx.savedRates("kitting")).toEqual({
-        ...table,
-        ratePerPerson: 35,
-      });
-      yield* setup.setRates("kitting", { ...table, marginPct: 40 }, undefined, {
-        effectiveDate: "2099-01-01",
-      });
-      const waiting = (yield* schedule.list()).find((w) => w.effectiveDate === "2099-01-01");
-      expect(waiting?.changes).toEqual({ marginPct: 40 });
-    },
-  );
+    yield* sql`DELETE FROM quoting_rates WHERE rates_key = 'kitting'`;
+    const table = { ratePerPerson: 20, marginPct: 31, machineCode: code };
+    yield* setup.setRates("kitting", table);
+    expect((yield* setup.get()).rates.kitting).toEqual(table);
+    expect((yield* setup.context()).ctx.savedRates("kitting")).toEqual({
+      ...table,
+      ratePerPerson: 35,
+    });
+    yield* setup.setRates("kitting", { ...table, marginPct: 40 }, undefined, {
+      effectiveDate: "2099-01-01",
+    });
+    const waiting = (yield* schedule.list()).find((w) => w.effectiveDate === "2099-01-01");
+    expect(waiting?.changes).toEqual({ marginPct: 40 });
+  });
 
-  it.rolledBack(
-    "reads the defaults, the rates and the books with no settings stored",
-    function* () {
-      const setup = yield* QuotingSetupRepo;
-      const code = zz("D");
-      yield* saveBook(code);
-      yield* sql`UPDATE quoting_settings SET value = '{}'::jsonb WHERE id = 1`;
-      const { machines: _before, books: _books, ...defaults } = yield* setup.get();
-      yield* sql`DELETE FROM quoting_settings WHERE id = 1`;
-      // Other tests save machines and price books while this one runs, between the two reads.
-      const { machines: _after, books, ...got } = yield* setup.get();
-      expect(got).toEqual(defaults);
-      expect(books.map((b) => b.code)).toContain(code);
-      expect((yield* setup.context()).ctx.today).toBe(businessDate());
-    },
-  );
+  test("reads the defaults, the rates and the books with no settings stored", function* () {
+    const setup = yield* QuotingSetupRepo;
+    const code = zz("D");
+    yield* saveBook(code);
+    yield* sql`UPDATE quoting_settings SET value = '{}'::jsonb WHERE id = 1`;
+    const { machines: _before, books: _books, ...defaults } = yield* setup.get();
+    yield* sql`DELETE FROM quoting_settings WHERE id = 1`;
+    // Other tests save machines and price books while this one runs, between the two reads.
+    const { machines: _after, books, ...got } = yield* setup.get();
+    expect(got).toEqual(defaults);
+    expect(books.map((b) => b.code)).toContain(code);
+    expect((yield* setup.context()).ctx.today).toBe(businessDate());
+  });
 
-  it.rolledBack("leaves out a book that does not read, and keeps the rest", function* () {
+  test("leaves out a book that does not read, and keeps the rest", function* () {
     const setup = yield* QuotingSetupRepo;
     const [bad, good] = [zz("E"), zz("F")];
     yield* saveBook(bad, { body: { tiers: "ZZ not a list" } });

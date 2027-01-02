@@ -70,6 +70,8 @@ const book = (code: string, over: Partial<UpsertPriceBookInput> = {}): UpsertPri
 });
 
 layer(testLayer(PriceBookHandlers))("price book RPCs", (it) => {
+  const test = it.rolledBack;
+
   it("creates, lists and updates a book, keeping the previous version", function* () {
     const code = zz("PB");
     const supplierCode = yield* fixtures.supplier();
@@ -275,45 +277,42 @@ layer(testLayer(PriceBookHandlers))("price book RPCs", (it) => {
       ...over,
     }) satisfies AddBoardInput;
 
-  it.rolledBack(
-    "adds a board for a supplier with no list: its grade, its price and a new book",
-    function* () {
-      const supplier = yield* fixtures.supplier();
-      const ect = yield* freeEct;
-      const added = yield* rpc.addBoard(boardOf(supplier, ect, { goodUntil: day("2027-01-16") }));
-      expect(added).toMatchObject({
-        bookCode: supplier,
-        grade: `ECT${ect}`,
-        materialGrade: `ECT ${ect} BC`,
-      });
-      const now = yield* listed(supplier);
-      expect(now.books).toHaveLength(1);
-      expect(now.books[0]).toMatchObject({ name: "Test Supplier", currency: "CAD" });
-      expect(now.books[0]?.body.grades).toMatchObject([
-        {
-          key: `ECT${ect}`,
-          wall: "DW",
-          flutes: ["BC"],
-          liner: "kraft",
-          prices: [238],
-          quoted: true,
-          goodUntil: "2027-01-16",
-        },
-      ]);
-      expect(now.prices).toMatchObject([
-        {
-          materialId: added.materialId,
-          grade: `ECT ${ect} BC`,
-          boardType: "double",
-          ect,
-          currency: "CAD",
-          bands: [{ from: 0, to: 9_999_999, price: 238 }],
-        },
-      ]);
-    },
-  );
+  test("adds a board for a supplier with no list: its grade, its price and a new book", function* () {
+    const supplier = yield* fixtures.supplier();
+    const ect = yield* freeEct;
+    const added = yield* rpc.addBoard(boardOf(supplier, ect, { goodUntil: day("2027-01-16") }));
+    expect(added).toMatchObject({
+      bookCode: supplier,
+      grade: `ECT${ect}`,
+      materialGrade: `ECT ${ect} BC`,
+    });
+    const now = yield* listed(supplier);
+    expect(now.books).toHaveLength(1);
+    expect(now.books[0]).toMatchObject({ name: "Test Supplier", currency: "CAD" });
+    expect(now.books[0]?.body.grades).toMatchObject([
+      {
+        key: `ECT${ect}`,
+        wall: "DW",
+        flutes: ["BC"],
+        liner: "kraft",
+        prices: [238],
+        quoted: true,
+        goodUntil: "2027-01-16",
+      },
+    ]);
+    expect(now.prices).toMatchObject([
+      {
+        materialId: added.materialId,
+        grade: `ECT ${ect} BC`,
+        boardType: "double",
+        ect,
+        currency: "CAD",
+        bands: [{ from: 0, to: 9_999_999, price: 238 }],
+      },
+    ]);
+  });
 
-  it.rolledBack("never adds the same board twice, and uses the records that exist", function* () {
+  test("never adds the same board twice, and uses the records that exist", function* () {
     const supplier = yield* fixtures.supplier();
     const ect = yield* freeEct;
     const first = yield* rpc.addBoard(boardOf(supplier, ect));
@@ -346,46 +345,41 @@ layer(testLayer(PriceBookHandlers))("price book RPCs", (it) => {
     expect(history[0]?.reason).toBe(`ECT ${ect} BC added from a quote`);
   });
 
-  it.rolledBack(
-    "gives a grade the board's linerboard combination, and never overwrites one",
-    function* () {
-      const ect = yield* freeEct;
-      const plies = (outside: number) => [
-        { weightLbs: outside, paper: "kraft" as const, flute: null },
-        { weightLbs: 23, paper: null, flute: "B" },
-        { weightLbs: 35, paper: null, flute: null },
-        { weightLbs: 23, paper: null, flute: "C" },
-        { weightLbs: 56, paper: "kraft" as const, flute: null },
-      ];
-      const combination = (outside: number) => ({
-        wall: "double" as const,
-        plies: plies(outside),
-        note: "",
-      });
-      const makeUp = (materialId: number) =>
-        sql<{ outside: number | null }>`
+  test("gives a grade the board's linerboard combination, and never overwrites one", function* () {
+    const ect = yield* freeEct;
+    const plies = (outside: number) => [
+      { weightLbs: outside, paper: "kraft" as const, flute: null },
+      { weightLbs: 23, paper: null, flute: "B" },
+      { weightLbs: 35, paper: null, flute: null },
+      { weightLbs: 23, paper: null, flute: "C" },
+      { weightLbs: 56, paper: "kraft" as const, flute: null },
+    ];
+    const combination = (outside: number) => ({
+      wall: "double" as const,
+      plies: plies(outside),
+      note: "",
+    });
+    const makeUp = (materialId: number) =>
+      sql<{ outside: number | null }>`
             SELECT (board_combination->'plies'->0->>'weightLbs')::int AS outside
             FROM materials WHERE id = ${materialId}`.pipe(
-          Effect.map((rows) => rows[0]?.outside ?? null),
-          Effect.orDie,
-        );
-      // A board without a make-up adds a grade without one; the next board with one gives it.
-      const first = yield* rpc.addBoard(boardOf(yield* fixtures.supplier(), ect));
-      expect(yield* makeUp(first.materialId)).toBeNull();
-      const second = yield* rpc.addBoard(
-        boardOf(yield* fixtures.supplier(), ect, { combination: combination(56) }),
+        Effect.map((rows) => rows[0]?.outside ?? null),
+        Effect.orDie,
       );
-      expect(second.materialId).toBe(first.materialId);
-      expect(yield* makeUp(first.materialId)).toBe(56);
-      // A third, with another make-up, leaves the grade's as it is.
-      yield* rpc.addBoard(
-        boardOf(yield* fixtures.supplier(), ect, { combination: combination(69) }),
-      );
-      expect(yield* makeUp(first.materialId)).toBe(56);
-    },
-  );
+    // A board without a make-up adds a grade without one; the next board with one gives it.
+    const first = yield* rpc.addBoard(boardOf(yield* fixtures.supplier(), ect));
+    expect(yield* makeUp(first.materialId)).toBeNull();
+    const second = yield* rpc.addBoard(
+      boardOf(yield* fixtures.supplier(), ect, { combination: combination(56) }),
+    );
+    expect(second.materialId).toBe(first.materialId);
+    expect(yield* makeUp(first.materialId)).toBe(56);
+    // A third, with another make-up, leaves the grade's as it is.
+    yield* rpc.addBoard(boardOf(yield* fixtures.supplier(), ect, { combination: combination(69) }));
+    expect(yield* makeUp(first.materialId)).toBe(56);
+  });
 
-  it.rolledBack("adds nothing at all when any part of it is refused", function* () {
+  test("adds nothing at all when any part of it is refused", function* () {
     const supplier = yield* fixtures.supplier();
     const ect = yield* freeEct;
     const added = yield* rpc.addBoard(boardOf(supplier, ect));

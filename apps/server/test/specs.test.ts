@@ -1500,8 +1500,7 @@ suite("item RPCs", (it) => {
       ],
       reason: "Annual review",
     });
-    expect(changed.id).toBe(created.id);
-    expect(changed.description).toBe("Shipper");
+    expect(changed).toMatchObject({ id: created.id, description: "Shipper" });
 
     const history = yield* rpc.listCustomerPriceHistory({ customerPriceId: created.id });
     const review = history

@@ -29,6 +29,8 @@ const costedSpec = (customerCode: string, machineCode: string) =>
   });
 
 suite("bulk price changes, recosts and spec deletion", (it) => {
+  const test = it.rolledBack;
+
   it("keeps a supplier material's price history and changes a supplier's prices", function* () {
     const supplierCode = yield* fixtures.supplier();
     const materialId = yield* material;
@@ -125,112 +127,106 @@ suite("bulk price changes, recosts and spec deletion", (it) => {
       .pipe(asRoles(["shopfloor"]), refusedAs("Forbidden"));
   });
 
-  it.rolledBack(
-    "recosts the specs on a machine from today's rates and records old and new",
-    function* () {
-      const customer = yield* fixtures.customer();
-      const machine = yield* fixtures.machine();
-      const open = yield* costedSpec(customer, machine);
-      const frozen = yield* costedSpec(customer, machine);
-      yield* rpc.setSpecStatus({ specNo: frozen.specNo, status: "approved" });
-      yield* fixtures.spec(customer, { machines: [machine], status: "pending" });
-      const before = yield* rpc.getSpec({ specNo: open.specNo });
+  test("recosts the specs on a machine from today's rates and records old and new", function* () {
+    const customer = yield* fixtures.customer();
+    const machine = yield* fixtures.machine();
+    const open = yield* costedSpec(customer, machine);
+    const frozen = yield* costedSpec(customer, machine);
+    yield* rpc.setSpecStatus({ specNo: frozen.specNo, status: "approved" });
+    yield* fixtures.spec(customer, { machines: [machine], status: "pending" });
+    const before = yield* rpc.getSpec({ specNo: open.specNo });
 
-      // More material waste in the boxes rates (rolled back with the test).
-      yield* sql`
+    // More material waste in the boxes rates (rolled back with the test).
+    yield* sql`
         INSERT INTO quoting_rates (rates_key, value) VALUES ('boxes', '{"wasteNormal": 2, "wasteSmall": 2.5}')
         ON CONFLICT (rates_key)
         DO UPDATE SET value = quoting_rates.value || '{"wasteNormal": 2, "wasteSmall": 2.5}'::jsonb
       `;
 
-      const preview = yield* rpc.previewSpecRecost({ machineCode: machine });
-      expect(preview.scopeLabel).toContain(machine);
-      expect(preview.notCosted).toBe(1);
-      expect(preview.items.map((i) => [i.specNo, i.recostable])).toEqual([
-        [open.specNo, true],
-        [frozen.specNo, false],
-      ]);
-      expect(preview.items[1]!.skipReason).toContain("Approved");
-      const [b500] = preview.items[0]!.breaks;
-      expect(b500!.oldCostPer1000).toBe(before.qtyBreaks[0]!.totalCostPer1000);
-      expect(b500!.newCostPer1000!).toBeGreaterThan(b500!.oldCostPer1000!);
-      expect(b500!.newPriceEach!).toBeGreaterThan(b500!.oldPriceEach!);
-      // A preview changes nothing.
-      const still = yield* rpc.getSpec({ specNo: open.specNo });
-      expect(still.qtyBreaks[0]!.totalCostPer1000).toBe(before.qtyBreaks[0]!.totalCostPer1000);
+    const preview = yield* rpc.previewSpecRecost({ machineCode: machine });
+    expect(preview.scopeLabel).toContain(machine);
+    expect(preview.notCosted).toBe(1);
+    expect(preview.items.map((i) => [i.specNo, i.recostable])).toEqual([
+      [open.specNo, true],
+      [frozen.specNo, false],
+    ]);
+    expect(preview.items[1]!.skipReason).toContain("Approved");
+    const [b500] = preview.items[0]!.breaks;
+    expect(b500!.oldCostPer1000).toBe(before.qtyBreaks[0]!.totalCostPer1000);
+    expect(b500!.newCostPer1000!).toBeGreaterThan(b500!.oldCostPer1000!);
+    expect(b500!.newPriceEach!).toBeGreaterThan(b500!.oldPriceEach!);
+    // A preview changes nothing.
+    const still = yield* rpc.getSpec({ specNo: open.specNo });
+    expect(still.qtyBreaks[0]!.totalCostPer1000).toBe(before.qtyBreaks[0]!.totalCostPer1000);
 
-      const applied = yield* rpc.applySpecRecost({
-        machineCode: machine,
-        specNos: [open.specNo, frozen.specNo],
-        reason: "ZZ rates changed",
-      });
-      expect(applied.items.map((i) => i.specNo)).toEqual([open.specNo]);
-      expect(applied).toMatchObject({ reason: "ZZ rates changed", createdBy: "ZZ Test" });
-      const after = yield* rpc.getSpec({ specNo: open.specNo });
-      expect(after.qtyBreaks[0]!.totalCostPer1000).toBe(b500!.newCostPer1000);
-      expect(after.qtyBreaks[0]!.priceEach).toBe(b500!.newPriceEach);
-      const kept = yield* rpc.getSpec({ specNo: frozen.specNo });
-      expect(kept.qtyBreaks[0]!.priceEach).not.toBe(b500!.newPriceEach);
+    const applied = yield* rpc.applySpecRecost({
+      machineCode: machine,
+      specNos: [open.specNo, frozen.specNo],
+      reason: "ZZ rates changed",
+    });
+    expect(applied.items.map((i) => i.specNo)).toEqual([open.specNo]);
+    expect(applied).toMatchObject({ reason: "ZZ rates changed", createdBy: "ZZ Test" });
+    const after = yield* rpc.getSpec({ specNo: open.specNo });
+    expect(after.qtyBreaks[0]!.totalCostPer1000).toBe(b500!.newCostPer1000);
+    expect(after.qtyBreaks[0]!.priceEach).toBe(b500!.newPriceEach);
+    const kept = yield* rpc.getSpec({ specNo: frozen.specNo });
+    expect(kept.qtyBreaks[0]!.priceEach).not.toBe(b500!.newPriceEach);
 
-      const again = yield* rpc.getSpecRecost({ id: applied.id });
-      expect(again.items[0]!.breaks[0]).toMatchObject({
-        quantity: 500,
-        oldCostPer1000: b500!.oldCostPer1000,
-        newCostPer1000: b500!.newCostPer1000,
-      });
-      const runs = yield* rpc.listSpecRecosts({});
-      expect(runs.find((r) => r.id === applied.id)).toMatchObject({ specCount: 1 });
+    const again = yield* rpc.getSpecRecost({ id: applied.id });
+    expect(again.items[0]!.breaks[0]).toMatchObject({
+      quantity: 500,
+      oldCostPer1000: b500!.oldCostPer1000,
+      newCostPer1000: b500!.newCostPer1000,
+    });
+    const runs = yield* rpc.listSpecRecosts({});
+    expect(runs.find((r) => r.id === applied.id)).toMatchObject({ specCount: 1 });
 
-      yield* rpc
-        .applySpecRecost({ machineCode: machine, specNos: [frozen.specNo], reason: "ZZ" })
-        .pipe(refusedAs("ValidationFailed"));
-    },
-  );
+    yield* rpc
+      .applySpecRecost({ machineCode: machine, specNos: [frozen.specNo], reason: "ZZ" })
+      .pipe(refusedAs("ValidationFailed"));
+  });
 
-  it.rolledBack(
-    "recosts an item at the rates its quote copied from Setup, as they are today",
-    function* () {
-      const machine = yield* fixtures.machine();
-      const spec = yield* costedSpec(yield* fixtures.customer(), machine);
-      const setChip = (prices: ReadonlyArray<number>) => {
-        const value = JSON.stringify({ chip: { label: "ZZ chip", prices } });
-        return sql`
+  test("recosts an item at the rates its quote copied from Setup, as they are today", function* () {
+    const machine = yield* fixtures.machine();
+    const spec = yield* costedSpec(yield* fixtures.customer(), machine);
+    const setChip = (prices: ReadonlyArray<number>) => {
+      const value = JSON.stringify({ chip: { label: "ZZ chip", prices } });
+      return sql`
           INSERT INTO quoting_rates (rates_key, value) VALUES ('partition', ${value}::jsonb)
           ON CONFLICT (rates_key) DO UPDATE SET value = excluded.value
         `;
-      };
-      const chips = [100, 90, 80, 70, 60];
-      yield* setChip(chips);
-      // As converted from a chipboard partition quote.
-      const inputs = JSON.stringify({
-        columns: { mode: "qty", values: [500, 1000] },
-        chipLabel: "ZZ chip",
-        chipPrices: chips,
-        setupFigures: Object.fromEntries(chips.map((p, i) => [`chip${i}`, p])),
-      });
-      yield* sql`
+    };
+    const chips = [100, 90, 80, 70, 60];
+    yield* setChip(chips);
+    // As converted from a chipboard partition quote.
+    const inputs = JSON.stringify({
+      columns: { mode: "qty", values: [500, 1000] },
+      chipLabel: "ZZ chip",
+      chipPrices: chips,
+      setupFigures: Object.fromEntries(chips.map((p, i) => [`chip${i}`, p])),
+    });
+    yield* sql`
         UPDATE spec_costings c SET quote_type = 'partition', inputs = ${inputs}::jsonb
         FROM spec_versions v JOIN specs s ON s.id = v.spec_id
         WHERE v.id = c.spec_version_id AND s.item_no = ${spec.specNo}
       `;
-      const costAt = rpc
-        .previewSpecRecost({ machineCode: machine })
-        .pipe(Effect.map((p) => p.items[0]!.breaks[0]!.newCostPer1000!));
-      const was = yield* costAt;
-      const today = chips.map((p) => p * 2);
-      yield* setChip(today);
-      const now = yield* costAt;
-      expect(now).toBeGreaterThan(was);
-      const applied = yield* rpc.applySpecRecost({
-        machineCode: machine,
-        specNos: [spec.specNo],
-        reason: "ZZ chipboard went up",
-      });
-      expect(applied.items[0]!.breaks[0]!.newCostPer1000).toBe(now);
-      const saved = yield* rpc.getSpecCosting({ specNo: spec.specNo });
-      expect(saved.inputs).toMatchObject({ chipPrices: today });
-    },
-  );
+    const costAt = rpc
+      .previewSpecRecost({ machineCode: machine })
+      .pipe(Effect.map((p) => p.items[0]!.breaks[0]!.newCostPer1000!));
+    const was = yield* costAt;
+    const today = chips.map((p) => p * 2);
+    yield* setChip(today);
+    const now = yield* costAt;
+    expect(now).toBeGreaterThan(was);
+    const applied = yield* rpc.applySpecRecost({
+      machineCode: machine,
+      specNos: [spec.specNo],
+      reason: "ZZ chipboard went up",
+    });
+    expect(applied.items[0]!.breaks[0]!.newCostPer1000).toBe(now);
+    const saved = yield* rpc.getSpecCosting({ specNo: spec.specNo });
+    expect(saved.inputs).toMatchObject({ chipPrices: today });
+  });
 
   it("deletes unused specs for good and refuses specs still in use", function* () {
     const customer = yield* fixtures.customer();

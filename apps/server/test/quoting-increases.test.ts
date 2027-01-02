@@ -166,6 +166,8 @@ const boardReceipt = (supplierCode: string, sheets: number, each: number) =>
   }).pipe(Effect.orDie);
 
 layer(testLayer(IncreaseHandlers))("price increase RPCs", (it) => {
+  const test = it.rolledBack;
+
   it("saves drafts and refuses what does not fit", function* () {
     const book = yield* priceBook();
     const a = yield* fixtures.customer(zz("C"), { name: "ZZ Alpha" });
@@ -630,7 +632,7 @@ layer(testLayer(IncreaseHandlers))("price increase RPCs", (it) => {
     yield* rpc.priceIncreaseImpact({ id: 999999999 }).pipe(refusedAs("NotFound"));
   });
 
-  it.rolledBack("counts only the sales of the items a limited increase raises", function* () {
+  test("counts only the sales of the items a limited increase raises", function* () {
     const a = yield* fixtures.customer();
     const flute = zz().slice(0, 6);
     const styleNo = zz("S");
@@ -669,7 +671,7 @@ layer(testLayer(IncreaseHandlers))("price increase RPCs", (it) => {
     expect(trays.totalRevenueIncrease).toBe(500);
   });
 
-  it.rolledBack("counts US dollar sales at the rate they were invoiced at", function* () {
+  test("counts US dollar sales at the rate they were invoiced at", function* () {
     const a = yield* fixtures.customer();
     yield* invoice(a, 10_000, 30, { usdRate: 1.25 });
     yield* invoice(a, 1000, 30, { usdRate: 1.3 });

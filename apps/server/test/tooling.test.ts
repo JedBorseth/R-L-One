@@ -79,8 +79,7 @@ suite("tooling RPCs", (it) => {
     const number = zz("D");
     const die = yield* rpc.createTooling({ kind: "die", number, conditionNote: "Fine" });
     const retired = yield* rpc.retireTooling({ id: die.id, note: "Rule broken, scrapped" });
-    expect(retired.condition).toBe("retired");
-    expect(retired.conditionNote).toBe("Rule broken, scrapped");
+    expect(retired).toMatchObject({ condition: "retired", conditionNote: "Rule broken, scrapped" });
     expect(retired.retiredOn).toMatch(/^\d{4}-\d{2}-\d{2}$/);
 
     expect(yield* rpc.listTooling({ search: number })).toEqual([]);

@@ -21,7 +21,9 @@ const costedSpec = (quoteType: string) =>
   });
 
 suite("item flags", (it) => {
-  it.rolledBack("adds, renames and deletes flags; names are unique ignoring case", function* () {
+  const test = it.rolledBack;
+
+  test("adds, renames and deletes flags; names are unique ignoring case", function* () {
     const name = zz("F");
     const added = yield* rpc.saveItemFlag({ name, colour: "teal" });
     expect(added).toMatchObject({ name, colour: "teal" });
@@ -39,37 +41,34 @@ suite("item flags", (it) => {
     yield* rpc.deleteItemFlag({ id: added.id }).pipe(refusedAs("NotFound"));
   });
 
-  it.rolledBack(
-    "flags an item with its type's flags and its own, on the catalogue too",
-    function* () {
-      const kit = yield* rpc.saveItemFlag({ name: zz("K"), colour: "orange" });
-      const extra = yield* rpc.saveItemFlag({ name: zz("E"), colour: "orange" });
-      yield* rpc.setItemTypeFlags({ itemType: "kitting", flagIds: [kit.id] });
-      const spec = yield* costedSpec("kitting");
+  test("flags an item with its type's flags and its own, on the catalogue too", function* () {
+    const kit = yield* rpc.saveItemFlag({ name: zz("K"), colour: "orange" });
+    const extra = yield* rpc.saveItemFlag({ name: zz("E"), colour: "orange" });
+    yield* rpc.setItemTypeFlags({ itemType: "kitting", flagIds: [kit.id] });
+    const spec = yield* costedSpec("kitting");
 
-      const before = yield* rpc.getSpecFlags({ specNo: spec.specNo });
-      expect(before).toEqual({ itemType: "kitting", typeFlagIds: [kit.id], extraFlagIds: [] });
+    const before = yield* rpc.getSpecFlags({ specNo: spec.specNo });
+    expect(before).toEqual({ itemType: "kitting", typeFlagIds: [kit.id], extraFlagIds: [] });
 
-      yield* rpc.setSpecFlags({ specNo: spec.specNo, flagIds: [extra.id, extra.id] });
-      const after = yield* rpc.getSpecFlags({ specNo: spec.specNo });
-      expect(after.extraFlagIds).toEqual([extra.id]);
+    yield* rpc.setSpecFlags({ specNo: spec.specNo, flagIds: [extra.id, extra.id] });
+    const after = yield* rpc.getSpecFlags({ specNo: spec.specNo });
+    expect(after.extraFlagIds).toEqual([extra.id]);
 
-      const [row] = yield* rpc.listSpecs({ customerCode: spec.customerCode });
-      expect(row?.flagIds).toEqual([kit.id, extra.id].sort((a, b) => a - b));
+    const [row] = yield* rpc.listSpecs({ customerCode: spec.customerCode });
+    expect(row?.flagIds).toEqual([kit.id, extra.id].sort((a, b) => a - b));
 
-      // Taking the flag off the type takes it off the item; its own flag stays.
-      yield* rpc.setItemTypeFlags({ itemType: "kitting", flagIds: [] });
-      const [again] = yield* rpc.listSpecs({ customerCode: spec.customerCode });
-      expect(again?.flagIds).toEqual([extra.id]);
+    // Taking the flag off the type takes it off the item; its own flag stays.
+    yield* rpc.setItemTypeFlags({ itemType: "kitting", flagIds: [] });
+    const [again] = yield* rpc.listSpecs({ customerCode: spec.customerCode });
+    expect(again?.flagIds).toEqual([extra.id]);
 
-      // Deleting a flag takes it off every item.
-      yield* rpc.deleteItemFlag({ id: extra.id });
-      const [last] = yield* rpc.listSpecs({ customerCode: spec.customerCode });
-      expect(last?.flagIds).toEqual([]);
-    },
-  );
+    // Deleting a flag takes it off every item.
+    yield* rpc.deleteItemFlag({ id: extra.id });
+    const [last] = yield* rpc.listSpecs({ customerCode: spec.customerCode });
+    expect(last?.flagIds).toEqual([]);
+  });
 
-  it.rolledBack("takes an item without a costing or quote as its style's layout", function* () {
+  test("takes an item without a costing or quote as its style's layout", function* () {
     const customerCode = yield* fixtures.customer(zz("C"));
     const spec = yield* fixtures.spec(customerCode);
     expect((yield* rpc.getSpecFlags({ specNo: spec.specNo })).itemType).toBeNull();
@@ -84,7 +83,7 @@ suite("item flags", (it) => {
     expect((yield* rpc.getSpecFlags({ specNo: spec.specNo })).itemType).toBe("pad");
   });
 
-  it.rolledBack("reads the same flags in SQL whichever way an item gets its type", function* () {
+  test("reads the same flags in SQL whichever way an item gets its type", function* () {
     const newFlag = () =>
       rpc.saveItemFlag({ name: zz("F"), colour: "grey" }).pipe(Effect.map((f) => f.id));
     const slotted = [yield* newFlag(), yield* newFlag()];
@@ -167,22 +166,19 @@ suite("item flags", (it) => {
     expect(yield* flagIds(costed.specId, "zz_no_such_type")).toEqual([own]);
   });
 
-  it.rolledBack(
-    "refuses unknown flags, and changes by staff without setup or item rights",
-    function* () {
-      const spec = yield* costedSpec("pad");
-      yield* rpc
-        .setItemTypeFlags({ itemType: "pad", flagIds: [2_000_000_000] })
-        .pipe(refusedAs("NotFound"));
-      // Anyone signed in reads the flags (every list shows them).
-      const setup = yield* rpc.listItemFlags().pipe(asRoles(["shopfloor"]));
-      expect(setup.flags.length).toBeGreaterThan(0);
-      yield* rpc
-        .saveItemFlag({ name: zz("F"), colour: "red" })
-        .pipe(asRoles(["shopfloor"]), refusedAs("Forbidden"));
-      yield* rpc
-        .setSpecFlags({ specNo: spec.specNo, flagIds: [] })
-        .pipe(asRoles(["shopfloor"]), refusedAs("Forbidden"));
-    },
-  );
+  test("refuses unknown flags, and changes by staff without setup or item rights", function* () {
+    const spec = yield* costedSpec("pad");
+    yield* rpc
+      .setItemTypeFlags({ itemType: "pad", flagIds: [2_000_000_000] })
+      .pipe(refusedAs("NotFound"));
+    // Anyone signed in reads the flags (every list shows them).
+    const setup = yield* rpc.listItemFlags().pipe(asRoles(["shopfloor"]));
+    expect(setup.flags.length).toBeGreaterThan(0);
+    yield* rpc
+      .saveItemFlag({ name: zz("F"), colour: "red" })
+      .pipe(asRoles(["shopfloor"]), refusedAs("Forbidden"));
+    yield* rpc
+      .setSpecFlags({ specNo: spec.specNo, flagIds: [] })
+      .pipe(asRoles(["shopfloor"]), refusedAs("Forbidden"));
+  });
 });

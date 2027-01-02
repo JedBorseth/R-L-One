@@ -212,8 +212,7 @@ suite("stocktake RPCs", (it) => {
     expect(before.varianceValue).toBeCloseTo(-10 * 3.22 + 5 * 2 + 12 * 1.5, 2);
 
     const posted = yield* rpc.postStocktake({ id: take.id });
-    expect(posted.status).toBe("posted");
-    expect(posted.postedBy).toBe("ZZ Test");
+    expect(posted).toMatchObject({ status: "posted", postedBy: "ZZ Test" });
     expect(posted.lines.find((l) => l.partId === a)?.postedDelta).toBe(-10);
 
     // The smallest free pallet gives up the shortfall; the surplus joins a free pallet.
@@ -877,8 +876,7 @@ suite("stocktake RPCs", (it) => {
 
     const readonly = asRoles(["readonly"]);
     const seen = yield* rpc.getStocktake({ id: take.id }).pipe(readonly);
-    expect(seen.bookValue).toBe(0);
-    expect(seen.varianceValue).toBe(0);
+    expect(seen).toMatchObject({ bookValue: 0, varianceValue: 0 });
     expect(seen.lines.map((l) => l.unitCost)).toEqual([0]);
     expect(seen.lines[0]?.bookQty).toBe(10);
 

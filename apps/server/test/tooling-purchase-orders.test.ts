@@ -52,8 +52,7 @@ suite("tooling purchase orders", (it) => {
       supplierCode: supplier as never,
       lines: [{ quantity: 1, price: 250, tooling: { kind: "die", needIds: [needId], number } }],
     });
-    expect(po.type).toBe("tooling");
-    expect(po.category).toBe("sundries");
+    expect(po).toMatchObject({ type: "tooling", category: "sundries" });
     const line = po.lines[0]!;
     expect(line.description).toBe(`New cutting die ${number}`);
     expect(line.tooling).toMatchObject({

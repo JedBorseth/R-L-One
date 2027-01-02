@@ -64,6 +64,8 @@ const lineOf = (partId: number) =>
   });
 
 suite("board stock", (it) => {
+  const test = it.within(inSnapshot);
+
   it("is below its minimum when free sheets plus sheets on order are under it", () => {
     expect(stockBoardLevel({ available: 99, minStock: 100, reorderLevel: 0 })).toBe("below_min");
     expect(stockBoardLevel({ available: 100, minStock: 100, reorderLevel: 0 })).toBe("ok");
@@ -109,136 +111,130 @@ suite("board stock", (it) => {
     ]);
   });
 
-  it.within(inSnapshot)(
-    "is short of a sheet open jobs need more of, on every screen, and can be bought",
-    function* () {
-      const today = new Date().toISOString().slice(0, 10) as never;
-      const toReorder = rpc
-        .workQueues({ asOf: today })
-        .pipe(Effect.map((q) => q.stockBoardToReorder));
-      const before = (yield* toReorder)!;
-      // 434 free sheets, no minimum: nothing to buy until jobs want them.
-      const { materialId, partId } = yield* fixtures.boardPart(zz("G"));
-      const supplierCode = yield* fixtures.supplier();
-      yield* fixtures.supplies(supplierCode, materialId);
-      yield* sql`INSERT INTO pallets (part_id, quantity) VALUES (${partId}, 434)`;
-      expect(yield* lineOf(partId)).toMatchObject({ available: 434, level: "ok", shortFor: [] });
-      expect(yield* toReorder).toBe(before);
+  test("is short of a sheet open jobs need more of, on every screen, and can be bought", function* () {
+    const today = new Date().toISOString().slice(0, 10) as never;
+    const toReorder = rpc
+      .workQueues({ asOf: today })
+      .pipe(Effect.map((q) => q.stockBoardToReorder));
+    const before = (yield* toReorder)!;
+    // 434 free sheets, no minimum: nothing to buy until jobs want them.
+    const { materialId, partId } = yield* fixtures.boardPart(zz("G"));
+    const supplierCode = yield* fixtures.supplier();
+    yield* fixtures.supplies(supplierCode, materialId);
+    yield* sql`INSERT INTO pallets (part_id, quantity) VALUES (${partId}, 434)`;
+    expect(yield* lineOf(partId)).toMatchObject({ available: 434, level: "ok", shortFor: [] });
+    expect(yield* toReorder).toBe(before);
 
-      const customer = yield* fixtures.customer();
-      const { specVersionId } = yield* fixtures.spec(customer);
-      yield* sql`
+    const customer = yield* fixtures.customer();
+    const { specVersionId } = yield* fixtures.spec(customer);
+    yield* sql`
         UPDATE spec_versions SET stock_board_part_id = ${partId} WHERE id = ${specVersionId}
       `;
-      const finished = yield* fixtures.finishedPart(specVersionId, customer);
-      const jobs: Array<number> = [];
-      for (const quantity of [221, 525]) {
-        jobs.push(
-          yield* firstId(sql`
+    const finished = yield* fixtures.finishedPart(specVersionId, customer);
+    const jobs: Array<number> = [];
+    for (const quantity of [221, 525]) {
+      jobs.push(
+        yield* firstId(sql`
             INSERT INTO works_orders (wo_no, part_id, quantity, due_on)
             VALUES (next_number('sales_order'), ${finished}, ${quantity}, current_date + 14)
             RETURNING wo_no AS id
           `),
-        );
-      }
-      const short = { onHand: 434, onOrder: 0, required: 746, available: -312 };
-      const line = yield* lineOf(partId);
-      expect(line).toMatchObject({
-        ...short,
-        level: "below_min",
-        reorderSheets: 312,
-        shortFor: [
-          { woNo: jobs[0], sheets: 221 },
-          { woNo: jobs[1], sheets: 525 },
-        ],
-      });
-      const report = (yield* rpc.materialStockList({ kind: "board" })).find(
-        (l) => l.partId === partId,
       );
-      expect(report).toMatchObject({ physical: 434, required: 746, available: -312 });
-      expect(yield* toReorder).toBe(before + 1);
+    }
+    const short = { onHand: 434, onOrder: 0, required: 746, available: -312 };
+    const line = yield* lineOf(partId);
+    expect(line).toMatchObject({
+      ...short,
+      level: "below_min",
+      reorderSheets: 312,
+      shortFor: [
+        { woNo: jobs[0], sheets: 221 },
+        { woNo: jobs[1], sheets: 525 },
+      ],
+    });
+    const report = (yield* rpc.materialStockList({ kind: "board" })).find(
+      (l) => l.partId === partId,
+    );
+    expect(report).toMatchObject({ physical: 434, required: 746, available: -312 });
+    expect(yield* toReorder).toBe(before + 1);
 
-      // A custom size jobs are cut from is on the same list while they are short of it, and is
-      // bought there; covered, it is off it, and refused.
-      yield* sql`UPDATE parts SET is_stock_board = false WHERE id = ${partId}`;
-      expect(yield* lineOf(partId)).toMatchObject({ ...short, isStockBoard: false });
-      expect(yield* toReorder).toBe(before + 1);
-      const order = {
-        lines: [{ partId, supplierCode, quantity: 312, pricePerMsf: 80 }],
-      };
-      yield* rpc.raiseStockBoardPurchaseOrders(order);
-      expect(yield* lineOf(partId)).toBeUndefined();
-      expect(yield* toReorder).toBe(before);
-      yield* rpc.raiseStockBoardPurchaseOrders(order).pipe(refusedAs("InvalidState"));
-    },
-  );
+    // A custom size jobs are cut from is on the same list while they are short of it, and is
+    // bought there; covered, it is off it, and refused.
+    yield* sql`UPDATE parts SET is_stock_board = false WHERE id = ${partId}`;
+    expect(yield* lineOf(partId)).toMatchObject({ ...short, isStockBoard: false });
+    expect(yield* toReorder).toBe(before + 1);
+    const order = {
+      lines: [{ partId, supplierCode, quantity: 312, pricePerMsf: 80 }],
+    };
+    yield* rpc.raiseStockBoardPurchaseOrders(order);
+    expect(yield* lineOf(partId)).toBeUndefined();
+    expect(yield* toReorder).toBe(before);
+    yield* rpc.raiseStockBoardPurchaseOrders(order).pipe(refusedAs("InvalidState"));
+  });
 
-  it.within(inSnapshot)(
-    "shows a custom sheet jobs have bought for them as Board to order does",
-    function* () {
-      const today = new Date().toISOString().slice(0, 10) as never;
-      const toReorder = rpc
-        .workQueues({ asOf: today })
-        .pipe(Effect.map((q) => q.stockBoardToReorder));
-      const before = (yield* toReorder)!;
-      const { materialId, partId } = yield* fixtures.boardPart(zz("G"), 293, 736);
-      yield* sql`UPDATE parts SET is_stock_board = false WHERE id = ${partId}`;
-      const supplierCode = yield* fixtures.supplier();
-      const supplierMaterialId = yield* fixtures.supplies(supplierCode, materialId);
-      const customer = yield* fixtures.customer();
-      const { specVersionId } = yield* fixtures.spec(customer);
-      yield* sql`
+  test("shows a custom sheet jobs have bought for them as Board to order does", function* () {
+    const today = new Date().toISOString().slice(0, 10) as never;
+    const toReorder = rpc
+      .workQueues({ asOf: today })
+      .pipe(Effect.map((q) => q.stockBoardToReorder));
+    const before = (yield* toReorder)!;
+    const { materialId, partId } = yield* fixtures.boardPart(zz("G"), 293, 736);
+    yield* sql`UPDATE parts SET is_stock_board = false WHERE id = ${partId}`;
+    const supplierCode = yield* fixtures.supplier();
+    const supplierMaterialId = yield* fixtures.supplies(supplierCode, materialId);
+    const customer = yield* fixtures.customer();
+    const { specVersionId } = yield* fixtures.spec(customer);
+    yield* sql`
         UPDATE spec_versions SET supplier_material_id = ${supplierMaterialId}
         WHERE id = ${specVersionId}
       `;
-      const finished = yield* fixtures.finishedPart(specVersionId, customer);
-      const woNo = yield* firstId(sql`
+    const finished = yield* fixtures.finishedPart(specVersionId, customer);
+    const woNo = yield* firstId(sql`
         INSERT INTO works_orders (wo_no, part_id, quantity, due_on)
         VALUES (next_number('sales_order'), ${finished}, 1000, current_date + 14)
         RETURNING wo_no AS id
       `);
-      /** The size on both: Board inventory with custom sheets, and the list on Board to order. */
-      const both = Effect.gen(function* () {
-        const line = (yield* rpc.listStockBoard({ includeJobBoard: true })).find(
-          (l) => l.partId === partId,
-        )!;
-        const listed = (yield* rpc.materialStockList({ kind: "board", show: "all" })).find(
-          (l) => l.partId === partId,
-        )!;
-        expect([line.onHand, line.onOrder, line.required, line.available]).toEqual([
-          listed.physical - listed.setAside,
-          listed.onOrder,
-          listed.required,
-          listed.available,
-        ]);
-        return line;
-      });
-      const short = yield* both;
-      // Bought for its job on Board to order, so it is no stock size to re-order.
-      expect(short).toMatchObject({
-        required: 1000,
-        available: -1000,
-        toBuyForJobs: 1000,
-        shortFor: [],
-        level: "ok",
-        reorderSheets: 0,
-      });
-      expect(yield* lineOf(partId)).toBeUndefined();
-      expect(yield* toReorder).toBe(before);
-      yield* rpc
-        .raiseStockBoardPurchaseOrders({
-          lines: [{ partId, supplierCode, quantity: 1000, pricePerMsf: 80 }],
-        })
-        .pipe(refusedAs("InvalidState"));
+    /** The size on both: Board inventory with custom sheets, and the list on Board to order. */
+    const both = Effect.gen(function* () {
+      const line = (yield* rpc.listStockBoard({ includeJobBoard: true })).find(
+        (l) => l.partId === partId,
+      )!;
+      const listed = (yield* rpc.materialStockList({ kind: "board", show: "all" })).find(
+        (l) => l.partId === partId,
+      )!;
+      expect([line.onHand, line.onOrder, line.required, line.available]).toEqual([
+        listed.physical - listed.setAside,
+        listed.onOrder,
+        listed.required,
+        listed.available,
+      ]);
+      return line;
+    });
+    const short = yield* both;
+    // Bought for its job on Board to order, so it is no stock size to re-order.
+    expect(short).toMatchObject({
+      required: 1000,
+      available: -1000,
+      toBuyForJobs: 1000,
+      shortFor: [],
+      level: "ok",
+      reorderSheets: 0,
+    });
+    expect(yield* lineOf(partId)).toBeUndefined();
+    expect(yield* toReorder).toBe(before);
+    yield* rpc
+      .raiseStockBoardPurchaseOrders({
+        lines: [{ partId, supplierCode, quantity: 1000, pricePerMsf: 80 }],
+      })
+      .pipe(refusedAs("InvalidState"));
 
-      // 400 in for the job and 50 left over from another: the same on both again.
-      yield* sql`
+    // 400 in for the job and 50 left over from another: the same on both again.
+    yield* sql`
         INSERT INTO pallets (part_id, quantity, works_order_no)
         VALUES (${partId}, 400, ${woNo}), (${partId}, 50, NULL)
       `;
-      expect(yield* both).toMatchObject({ onHand: 450, required: 1000, available: -550 });
-    },
-  );
+    expect(yield* both).toMatchObject({ onHand: 450, required: 1000, available: -550 });
+  });
 
   it("lists the board a two-piece item's second sheet needs", function* () {
     const grade = zz("TP");
@@ -320,9 +316,7 @@ suite("board stock", (it) => {
     const { partId } = yield* belowMinSheet;
     const lines = yield* rpc.listStockBoard({}).pipe(asRoles(["shopfloor"]));
     const line = lines.find((l) => l.partId === partId);
-    expect(line?.level).toBe("below_min");
-    expect(line?.sheetCost).toBeNull();
-    expect(line?.suppliers).toEqual([]);
+    expect(line).toMatchObject({ level: "below_min", sheetCost: null, suppliers: [] });
   });
 
   it("raises a board PO for the stock and counts it as on order", function* () {
@@ -359,19 +353,16 @@ suite("board stock", (it) => {
       .pipe(refusedAs("InvalidState"));
   });
 
-  it.within(inSnapshot)(
-    "counts stock board below its minimum on the purchasing queue",
-    function* () {
-      const today = new Date().toISOString().slice(0, 10) as never;
-      const before = (yield* rpc.workQueues({ asOf: today })).stockBoardToReorder!;
-      const { partId, supplierA } = yield* belowMinSheet;
-      expect((yield* rpc.workQueues({ asOf: today })).stockBoardToReorder).toBe(before + 1);
-      yield* rpc.raiseStockBoardPurchaseOrders({
-        lines: [{ partId, supplierCode: supplierA, quantity: 70 }],
-      });
-      expect((yield* rpc.workQueues({ asOf: today })).stockBoardToReorder).toBe(before);
-    },
-  );
+  test("counts stock board below its minimum on the purchasing queue", function* () {
+    const today = new Date().toISOString().slice(0, 10) as never;
+    const before = (yield* rpc.workQueues({ asOf: today })).stockBoardToReorder!;
+    const { partId, supplierA } = yield* belowMinSheet;
+    expect((yield* rpc.workQueues({ asOf: today })).stockBoardToReorder).toBe(before + 1);
+    yield* rpc.raiseStockBoardPurchaseOrders({
+      lines: [{ partId, supplierCode: supplierA, quantity: 70 }],
+    });
+    expect((yield* rpc.workQueues({ asOf: today })).stockBoardToReorder).toBe(before);
+  });
 });
 
 /**

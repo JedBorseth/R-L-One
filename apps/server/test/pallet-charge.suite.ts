@@ -97,81 +97,74 @@ const holdItems = Effect.gen(function* () {
 
 export const palletChargeSuite = () =>
   suite("the pallet charge", (it) => {
-    it.rolledBack(
-      "starts a new quote at the default price, and leaves older quotes without one",
-      function* () {
-        const customerCode = (yield* customer) as never;
+    const test = it.rolledBack;
 
-        // Shipped with no amounts: a new quote has no pallet charge until someone types one.
-        yield* settings([{ ...STANDARD, price: null }]);
-        const before = yield* rpc.createQuote({ quoteType: slotted, customerCode });
-        expect(before.copy.palletPrice).toBeNull();
+    test("starts a new quote at the default price, and leaves older quotes without one", function* () {
+      const customerCode = (yield* customer) as never;
 
-        // The shipped default is the standard pallet: 40 × 48 at $12 (Trello card 57).
-        expect(DEFAULT_SETTINGS.palletPrices.find((p) => p.isDefault)).toMatchObject({
-          size: STANDARD_PALLET.size,
-          price: STANDARD_PALLET.price,
-        });
+      // Shipped with no amounts: a new quote has no pallet charge until someone types one.
+      yield* settings([{ ...STANDARD, price: null }]);
+      const before = yield* rpc.createQuote({ quoteType: slotted, customerCode });
+      expect(before.copy.palletPrice).toBeNull();
 
-        yield* settings([{ ...STANDARD, size: "40 × 48" }, OVERSIZE]);
-        const created = yield* rpc.createQuote({ quoteType: slotted, customerCode });
-        expect(created.copy.palletPrice).toBe(11);
-        expect(created.copy.palletSize).toBe("40 × 48");
-        // Its board is priced by hand: left to the price books, the workings name every book on
-        // file, and other test files add some while this runs.
-        const quote = yield* rpc.saveQuote({
-          quoteNo: created.quoteNo,
-          inputs: { ...(created.inputs as object), msfOverride: 100 },
-        });
-        // Every quote type takes it: it sits on the quote, not in the engine.
-        const partition = yield* rpc.createQuote({ quoteType: "partition", customerCode });
-        expect([partition.copy.palletPrice, partition.copy.palletSize]).toEqual([11, "40 × 48"]);
-        const free = yield* rpc.saveQuote({ quoteNo: quote.quoteNo, copy: { palletPrice: 0 } });
-        expect(free.copy.palletPrice).toBe(0);
-        // A custom pallet: its own size and price.
-        const typed = yield* rpc.saveQuote({
-          quoteNo: quote.quoteNo,
-          copy: { palletPrice: 17.5, palletSize: " 48 × 48 " },
-        });
-        expect(typed.copy.palletPrice).toBe(17.5);
-        expect(typed.copy.palletSize).toBe("48 × 48");
-        // Never in the price: the breaks are what they were.
-        expect(typed.breaks).toEqual(quote.breaks);
-        expect(typed.results).toEqual(quote.results);
+      // The shipped default is the standard pallet: 40 × 48 at $12 (Trello card 57).
+      expect(DEFAULT_SETTINGS.palletPrices.find((p) => p.isDefault)).toMatchObject({
+        size: STANDARD_PALLET.size,
+        price: STANDARD_PALLET.price,
+      });
 
-        // A quote from before the charge: reopened, saved, sent and requoted, it gains none.
-        const old = yield* rpc.saveQuote({ quoteNo: before.quoteNo, title: "ZZ old" });
-        expect(old.copy.palletPrice).toBeNull();
-        expect(old.copy.palletSize).toBe("");
-        expect(old.breaks).toEqual(before.breaks);
-        yield* sql`UPDATE quotes SET status = 'sent', sent_at = now() WHERE quote_no = ${old.quoteNo}`;
-        const requoted = yield* rpc.requoteQuote({
-          quoteNo: old.quoteNo,
-          reason: "pricing",
-          prices: "as_sent",
-        });
-        expect(requoted.copy.palletPrice).toBeNull();
-        expect(requoted.breaks.map((b) => b.unitPrice)).toEqual(old.breaks.map((b) => b.unitPrice));
+      yield* settings([{ ...STANDARD, size: "40 × 48" }, OVERSIZE]);
+      const created = yield* rpc.createQuote({ quoteType: slotted, customerCode });
+      expect(created.copy).toMatchObject({ palletPrice: 11, palletSize: "40 × 48" });
+      // Its board is priced by hand: left to the price books, the workings name every book on
+      // file, and other test files add some while this runs.
+      const quote = yield* rpc.saveQuote({
+        quoteNo: created.quoteNo,
+        inputs: { ...(created.inputs as object), msfOverride: 100 },
+      });
+      // Every quote type takes it: it sits on the quote, not in the engine.
+      const partition = yield* rpc.createQuote({ quoteType: "partition", customerCode });
+      expect([partition.copy.palletPrice, partition.copy.palletSize]).toEqual([11, "40 × 48"]);
+      const free = yield* rpc.saveQuote({ quoteNo: quote.quoteNo, copy: { palletPrice: 0 } });
+      expect(free.copy.palletPrice).toBe(0);
+      // A custom pallet: its own size and price.
+      const typed = yield* rpc.saveQuote({
+        quoteNo: quote.quoteNo,
+        copy: { palletPrice: 17.5, palletSize: " 48 × 48 " },
+      });
+      expect(typed.copy).toMatchObject({ palletPrice: 17.5, palletSize: "48 × 48" });
+      // Never in the price: the breaks are what they were.
+      expect(typed.breaks).toEqual(quote.breaks);
+      expect(typed.results).toEqual(quote.results);
 
-        // A copy and a requote of one that has it start at its own price.
-        const copy = yield* rpc.duplicateQuote({ quoteNo: typed.quoteNo });
-        expect(copy.copy.palletPrice).toBe(17.5);
-        expect(copy.copy.palletSize).toBe("48 × 48");
+      // A quote from before the charge: reopened, saved, sent and requoted, it gains none.
+      const old = yield* rpc.saveQuote({ quoteNo: before.quoteNo, title: "ZZ old" });
+      expect(old.copy).toMatchObject({ palletPrice: null, palletSize: "" });
+      expect(old.breaks).toEqual(before.breaks);
+      yield* sql`UPDATE quotes SET status = 'sent', sent_at = now() WHERE quote_no = ${old.quoteNo}`;
+      const requoted = yield* rpc.requoteQuote({
+        quoteNo: old.quoteNo,
+        reason: "pricing",
+        prices: "as_sent",
+      });
+      expect(requoted.copy.palletPrice).toBeNull();
+      expect(requoted.breaks.map((b) => b.unitPrice)).toEqual(old.breaks.map((b) => b.unitPrice));
 
-        // It is a price: staff without prices.view get neither it nor the list.
-        const hidden = yield* rpc
-          .getQuote({ quoteNo: typed.quoteNo })
-          .pipe(asRoles(["production"]));
-        expect(hidden.copy.palletPrice).toBeNull();
-        const setup = yield* rpc.getQuotingSetup().pipe(asRoles(["production"]));
-        expect(setup.settings.palletPrices.map((p) => [p.name, p.price])).toEqual([
-          ["Standard", null],
-          ["Oversize", null],
-        ]);
-      },
-    );
+      // A copy and a requote of one that has it start at its own price.
+      const copy = yield* rpc.duplicateQuote({ quoteNo: typed.quoteNo });
+      expect(copy.copy).toMatchObject({ palletPrice: 17.5, palletSize: "48 × 48" });
 
-    it.rolledBack("refuses two defaults and two prices of one name", function* () {
+      // It is a price: staff without prices.view get neither it nor the list.
+      const hidden = yield* rpc.getQuote({ quoteNo: typed.quoteNo }).pipe(asRoles(["production"]));
+      expect(hidden.copy.palletPrice).toBeNull();
+      const setup = yield* rpc.getQuotingSetup().pipe(asRoles(["production"]));
+      expect(setup.settings.palletPrices.map((p) => [p.name, p.price])).toEqual([
+        ["Standard", null],
+        ["Oversize", null],
+      ]);
+    });
+
+    test("refuses two defaults and two prices of one name", function* () {
       for (const palletPrices of [
         [STANDARD, { ...OVERSIZE, isDefault: true }],
         [STANDARD, { ...OVERSIZE, name: "standard" }],
@@ -293,8 +286,7 @@ export const palletChargeSuite = () =>
         order: { breakSeq: 1, quantity: 1000, requiredDate: dueOn },
       });
       const spec = yield* rpc.getSpec({ specNo: won.specNo });
-      expect(spec.palletPrice).toBe(30);
-      expect(spec.palletQty).toBe(300);
+      expect(spec).toMatchObject({ palletPrice: 30, palletQty: 300 });
       // The plates were priced on converting; the tooling nobody priced is not charged.
       expect(spec.charges.map((c) => [c.description, c.price])).toEqual([
         ["Printing plates", 95],

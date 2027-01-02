@@ -107,12 +107,13 @@ const decodeTold = Schema.decodeUnknownEffect(
 const decodeDay = Schema.decodeUnknownEffect(Schema.Array(Schema.Struct({ day: Schema.String })));
 
 suite("board sourcing decisions", (it) => {
+  const test = it.rolledBack;
+
   it("sends a job, decides on stock sheets and puts them on the job sheet", function* () {
     const s = yield* setup;
 
     const sent = yield* rpc.sendForBoardDecision({ woNo: s.woNo, note: "Rush job" });
-    expect(sent.status).toBe("awaiting_decision");
-    expect(sent.sendNote).toBe("Rush job");
+    expect(sent).toMatchObject({ status: "awaiting_decision", sendNote: "Rush job" });
     yield* rpc.sendForBoardDecision({ woNo: s.woNo }).pipe(refusedAs("InvalidState"));
     const awaiting = yield* rpc.listBoardDecisions({ status: "awaiting_decision" });
     expect(awaiting.map((d) => d.woNo)).toContain(s.woNo);
@@ -245,51 +246,48 @@ suite("board sourcing decisions", (it) => {
     expect(yield* stateOf).toBe("issued");
   });
 
-  it.rolledBack(
-    "keeps what too few stock sheets leave short on Board to order and the job sheet",
-    function* () {
-      const s = yield* setup;
-      const proposalOf = Effect.map(rpc.listJobBoardProposals({}), (all) =>
-        all.find((p) => p.worksOrderNo === s.woNo),
-      );
-      // 35 sheets, 4 up, make 140 of 700: the other 560 take 280 of the item's sheets, 2 up.
-      yield* rpc.useStockBoardForJob({ woNo: s.woNo, stockPartId: s.stockPartId, sheets: 35 });
-      const rest = yield* proposalOf;
-      expect(rest).toMatchObject({
-        neededSheets: 280,
-        sheets: 280,
-        shortBlanks: 560,
-        stockDecided: { partNo: s.stockPartNo, sheets: 35, blanks: 140 },
-      });
-      const sheet = yield* rpc.getJobSheet({ woNo: s.woNo });
-      expect(sheet.board).toMatchObject({ sheetsRequired: 35, rest: { sheets: 280, numberUp: 2 } });
-      const [status] = yield* rpc.jobBoardStatus({ asOf: businessDate(), woNo: s.woNo });
-      expect(status?.state).toBe("to_order");
-      const job = yield* rpc.getWorksOrder({ woNo: s.woNo });
-      // 5% extra on the 35 from stock (37), none on the 280 ordered.
-      expect(job).toMatchObject({ boardRequiredQty: 315, boardRestQty: 280, boardTargetQty: 317 });
+  test("keeps what too few stock sheets leave short on Board to order and the job sheet", function* () {
+    const s = yield* setup;
+    const proposalOf = Effect.map(rpc.listJobBoardProposals({}), (all) =>
+      all.find((p) => p.worksOrderNo === s.woNo),
+    );
+    // 35 sheets, 4 up, make 140 of 700: the other 560 take 280 of the item's sheets, 2 up.
+    yield* rpc.useStockBoardForJob({ woNo: s.woNo, stockPartId: s.stockPartId, sheets: 35 });
+    const rest = yield* proposalOf;
+    expect(rest).toMatchObject({
+      neededSheets: 280,
+      sheets: 280,
+      shortBlanks: 560,
+      stockDecided: { partNo: s.stockPartNo, sheets: 35, blanks: 140 },
+    });
+    const sheet = yield* rpc.getJobSheet({ woNo: s.woNo });
+    expect(sheet.board).toMatchObject({ sheetsRequired: 35, rest: { sheets: 280, numberUp: 2 } });
+    const [status] = yield* rpc.jobBoardStatus({ asOf: businessDate(), woNo: s.woNo });
+    expect(status?.state).toBe("to_order");
+    const job = yield* rpc.getWorksOrder({ woNo: s.woNo });
+    // 5% extra on the 35 from stock (37), none on the 280 ordered.
+    expect(job).toMatchObject({ boardRequiredQty: 315, boardRestQty: 280, boardTargetQty: 317 });
 
-      // Issuing the stock sheets decided does not count twice against the rest.
-      yield* rpc.issueMaterial({
-        woNo: s.woNo,
-        partId: s.stockPartId,
-        quantity: 35,
-      });
-      expect((yield* proposalOf)?.sheets).toBe(280);
+    // Issuing the stock sheets decided does not count twice against the rest.
+    yield* rpc.issueMaterial({
+      woNo: s.woNo,
+      partId: s.stockPartId,
+      quantity: 35,
+    });
+    expect((yield* proposalOf)?.sheets).toBe(280);
 
-      // The rest ordered, the job is off the list.
-      yield* rpc.raiseJobBoardPurchaseOrders({
-        lines: [{ worksOrderNo: s.woNo, supplierCode: s.supplier, quantity: 280 }],
-      });
-      expect(yield* proposalOf).toBeUndefined();
+    // The rest ordered, the job is off the list.
+    yield* rpc.raiseJobBoardPurchaseOrders({
+      lines: [{ worksOrderNo: s.woNo, supplierCode: s.supplier, quantity: 280 }],
+    });
+    expect(yield* proposalOf).toBeUndefined();
 
-      // Enough of them, or as near as a delivery may be short, leaves nothing to order.
-      const near = yield* anotherJob(s.woNo);
-      yield* rpc.useStockBoardForJob({ woNo: near, stockPartId: s.stockPartId, sheets: 160 });
-      const left = yield* rpc.listJobBoardProposals({});
-      expect(left.map((p) => p.worksOrderNo)).not.toContain(near);
-    },
-  );
+    // Enough of them, or as near as a delivery may be short, leaves nothing to order.
+    const near = yield* anotherJob(s.woNo);
+    yield* rpc.useStockBoardForJob({ woNo: near, stockPartId: s.stockPartId, sheets: 160 });
+    const left = yield* rpc.listJobBoardProposals({});
+    expect(left.map((p) => p.worksOrderNo)).not.toContain(near);
+  });
 
   it("prints the flute of the board the job runs on, not its style's", function* () {
     const s = yield* setup;
@@ -395,40 +393,37 @@ suite("board sourcing decisions", (it) => {
     expect(kept?.events.at(-1)?.note).toBe("The job was completed.");
   });
 
-  it.rolledBack(
-    "wants the board before a supplier's step that comes first, not before our own",
-    function* () {
-      const s = yield* setup;
-      const m = yield* fixtures.machine();
-      yield* rpc.updatePlanningSettings({ boardLeadDays: 3 });
-      yield* sql`
+  test("wants the board before a supplier's step that comes first, not before our own", function* () {
+    const s = yield* setup;
+    const m = yield* fixtures.machine();
+    yield* rpc.updatePlanningSettings({ boardLeadDays: 3 });
+    yield* sql`
         INSERT INTO job_operations (wo_no, seq, machine_code, outside_process_code, planned_qty,
                                     planned_on)
         VALUES (${s.woNo}, 10, ${m}, 'PRINT', 700, NULL),
                (${s.woNo}, 20, ${m}, NULL, 700, '2035-06-28')
       `;
-      const wanted = rpc
-        .listJobBoardProposals({})
-        .pipe(Effect.map((all) => all.find((p) => p.worksOrderNo === s.woNo)?.requiredBy));
-      // Not on order yet: 3 working days before our step after it, Mondays not being one.
-      expect(yield* wanted).toBe("2035-06-22");
-      const [step] = yield* sql`
+    const wanted = rpc
+      .listJobBoardProposals({})
+      .pipe(Effect.map((all) => all.find((p) => p.worksOrderNo === s.woNo)?.requiredBy));
+    // Not on order yet: 3 working days before our step after it, Mondays not being one.
+    expect(yield* wanted).toBe("2035-06-22");
+    const [step] = yield* sql`
         SELECT id FROM job_operations WHERE wo_no = ${s.woNo} AND seq = 10
       `.pipe(Effect.flatMap(decodeIds), Effect.orDie);
-      const poNo = yield* firstId(sql`
+    const poNo = yield* firstId(sql`
         INSERT INTO purchase_orders (po_no, type, category, supplier_code)
         VALUES (next_number('purchase'), 'sundry', 'out_work', ${s.supplier})
         RETURNING po_no AS id
       `);
-      yield* sql`
+    yield* sql`
         INSERT INTO purchase_order_lines (po_no, line_no, quantity, works_order_no,
                                           job_operation_id, due_on)
         VALUES (${poNo}, 1, 700, ${s.woNo}, ${step!.id}, '2035-06-15')
       `;
-      // On order for 06/15: 3 working days before that.
-      expect(yield* wanted).toBe("2035-06-12");
-    },
-  );
+    // On order for 06/15: 3 working days before that.
+    expect(yield* wanted).toBe("2035-06-12");
+  });
 
   it("leaves a decision to process when its board can't be issued with it", function* () {
     const s = yield* setup;
@@ -946,14 +941,12 @@ suite("board sourcing decisions", (it) => {
       stockPartId: otherPartId,
       sheets: 180,
     });
-    expect(again.id).toBe(decided.id);
-    expect(again.sheets).toBe(180);
+    expect(again).toMatchObject({ id: decided.id, sheets: 180 });
 
     // The decided sheet is the job's own board: issued without being a substitute, and the
     // sheets it needs are those decided.
     const job = yield* rpc.getWorksOrder({ woNo: s.woNo });
-    expect(job.boardPartId).toBe(otherPartId);
-    expect(job.boardRequiredQty).toBe(180);
+    expect(job).toMatchObject({ boardPartId: otherPartId, boardRequiredQty: 180 });
     const [issued] = yield* rpc.issueMaterial({ woNo: s.woNo, partId: otherPartId, quantity: 180 });
     expect(issued?.substitute).toBe(false);
   });
@@ -965,9 +958,8 @@ suite("board sourcing decisions", (it) => {
     const [proposal] = (yield* rpc.listJobBoardProposals({})).filter(
       (p) => p.worksOrderNo === s.woNo,
     );
-    expect(before.board).toMatchObject({ source: "mill", sheetsRequired: 350 });
+    expect(before.board).toMatchObject({ source: "mill", sheetsRequired: 350, msf: proposal?.msf });
     expect(before.board?.msf).toBeGreaterThan(0);
-    expect(before.board?.msf).toBe(proposal?.msf);
 
     // Decided onto stock sheets: the 175 48" x 96" sheets (32 ft² each) chosen, 5.6 MSF.
     const sent = yield* rpc.sendForBoardDecision({ woNo: s.woNo });
@@ -1040,7 +1032,7 @@ suite("board sourcing decisions", (it) => {
     expect(stillBack.map((d) => d.id)).not.toContain(sent.id);
   });
 
-  it.rolledBack("works out when the board is needed the same way as Board to order", function* () {
+  test("works out when the board is needed the same way as Board to order", function* () {
     const s = yield* setup;
     // The plant's working days only: Monday is a catch-up day, weekends are closed, and so
     // is a day the company calendar closes. Fri 06/15/35 less 3: Thu, Wed, Tue.

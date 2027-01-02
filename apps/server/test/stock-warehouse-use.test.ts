@@ -41,8 +41,7 @@ suite("warehouse use", (it) => {
 
     // 40 empties the older pallet and takes 10 from the next; the job's stock is untouched.
     const after = yield* rpc.recordWarehouseUse({ partId, quantity: 40, note: "Packing" });
-    expect(after.physical).toBe(60);
-    expect(after.allocated).toBe(20);
+    expect(after).toMatchObject({ physical: 60, allocated: 20 });
     const left = Object.fromEntries(after.pallets.map((p) => [p.id, p.quantity]));
     expect(left[first.id]).toBeUndefined();
     expect(left[second.id]).toBe(40);

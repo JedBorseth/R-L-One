@@ -197,7 +197,6 @@ suite("item price history", (it) => {
   it("shows nothing for an item with no price history", function* () {
     const spec = yield* fixtures.spec(yield* fixtures.customer());
     const detail = yield* rpc.getSpec({ specNo: spec.specNo });
-    expect(detail.priceHistory).toEqual([]);
-    expect(detail.lastPriced).toBeNull();
+    expect(detail).toMatchObject({ priceHistory: [], lastPriced: null });
   });
 });

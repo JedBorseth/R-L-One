@@ -180,9 +180,7 @@ suite("tooling repairs", (it) => {
       lines: [{ poLineId: line.id, quantity: 1, tooling: { matches: true } }],
     });
     const back = yield* rpc.getTooling({ id: plate.id });
-    expect(back.repair).toBeNull();
-    expect(back.maker).toBe("ZZ Plate Maker");
-    expect(back.colours).toEqual(["Black"]);
+    expect(back).toMatchObject({ repair: null, maker: "ZZ Plate Maker", colours: ["Black"] });
     expect(back.conditionNote).toBe(`Repaired on PO ${po.poNo} line 1`);
     expect(back.repairs[0]).toMatchObject({
       poNo: po.poNo,

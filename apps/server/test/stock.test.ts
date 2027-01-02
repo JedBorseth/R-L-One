@@ -68,10 +68,8 @@ suite("stock RPCs", (it) => {
       chop16ths: 1280,
       sheetCost: 2.5,
     });
-    expect(part.partNo).toBe(`${grade}-48x80`);
-    expect(part.kind).toBe("board");
+    expect(part).toMatchObject({ partNo: `${grade}-48x80`, kind: "board", isStockBoard: true });
     expect(part.sheetFt2).toBeCloseTo(26.6667, 3);
-    expect(part.isStockBoard).toBe(true);
     expect(part.physical).toBe(0);
 
     yield* rpc
@@ -96,8 +94,7 @@ suite("stock RPCs", (it) => {
       .pipe(refusedAs("UnknownReference"));
 
     const updated = yield* rpc.updatePart({ id: other.id, minStock: 50, description: "Glue" });
-    expect(updated.minStock).toBe(50);
-    expect(updated.description).toBe("Glue");
+    expect(updated).toMatchObject({ minStock: 50, description: "Glue" });
 
     const listed = yield* rpc.listParts({ search: otherNo });
     expect(listed.map((p) => p.id)).toEqual([other.id]);
@@ -116,8 +113,7 @@ suite("stock RPCs", (it) => {
       quantityDelta: 400,
       reasonText: "found",
     });
-    expect(pallet.quantity).toBe(400);
-    expect(pallet.unitCost).toBe(3.22); // the part's sheet cost
+    expect(pallet).toMatchObject({ quantity: 400, unitCost: 3.22 }); // the part's sheet cost
     expect(pallet.worksOrderNo).toBeNull();
 
     yield* rpc
@@ -159,8 +155,7 @@ suite("stock RPCs", (it) => {
       reasonText: "new pallet",
     });
     const part = yield* rpc.getPart({ id: partId });
-    expect(part.physical).toBe(400);
-    expect(part.free).toBe(400);
+    expect(part).toMatchObject({ physical: 400, free: 400 });
     expect(part.pallets.map((p) => p.id)).toEqual([pallet.id, second.id]);
 
     const movements = yield* rpc.listStockMovements({ partId });
@@ -199,8 +194,7 @@ suite("stock RPCs", (it) => {
     const allocated = yield* rpc.allocatePallet({ palletId: pallet.id, worksOrderNo: woNo });
     expect(allocated.worksOrderNo).toBe(woNo);
     const part = yield* rpc.getPart({ id: partId });
-    expect(part.allocated).toBe(200);
-    expect(part.free).toBe(0);
+    expect(part).toMatchObject({ allocated: 200, free: 0 });
     const free = yield* rpc.listPallets({ partId, freeOnly: true });
     expect(free).toHaveLength(0);
 
@@ -213,9 +207,7 @@ suite("stock RPCs", (it) => {
     yield* rpc.allocatePallet({ palletId: pallet.id, worksOrderNo: null });
     const moved = yield* rpc.transferStock({ palletId: pallet.id, quantity: 50, toPartId });
     expect(moved.from.quantity).toBe(150);
-    expect(moved.to.quantity).toBe(50);
-    expect(moved.to.partId).toBe(toPartId);
-    expect(moved.to.unitCost).toBe(pallet.unitCost);
+    expect(moved.to).toMatchObject({ quantity: 50, partId: toPartId, unitCost: pallet.unitCost });
 
     const out = yield* rpc.listStockMovements({ partId, type: "transfer_out" });
     expect(out[0]!.quantityDelta).toBe(-50);
@@ -250,8 +242,7 @@ suite("stock RPCs", (it) => {
     const [listed] = yield* rpc.listParts({ search: partNo }).pipe(readonly);
     expect(listed?.sheetCost).toBeNull();
     const detail = yield* rpc.getPart({ id: part.id }).pipe(readonly);
-    expect(detail.sheetCost).toBeNull();
-    expect(detail.physical).toBe(100);
+    expect(detail).toMatchObject({ sheetCost: null, physical: 100 });
     expect(detail.pallets.map((p) => p.unitCost)).toEqual([null]);
     const pallets = yield* rpc.listPallets({ partId: part.id }).pipe(readonly);
     expect(pallets.map((p) => p.unitCost)).toEqual([null]);
@@ -272,8 +263,7 @@ suite("stock RPCs", (it) => {
     // Production edits parts without seeing costs; leaving the cost out keeps it.
     const production = asRoles(["production"]);
     const patched = yield* rpc.updatePart({ id: part.id, minStock: 20 }).pipe(production);
-    expect(patched.minStock).toBe(20);
-    expect(patched.sheetCost).toBeNull();
+    expect(patched).toMatchObject({ minStock: 20, sheetCost: null });
     const kept = yield* rpc.getPart({ id: part.id });
     expect(kept.sheetCost).toBe(1.25);
   });

@@ -79,129 +79,116 @@ const RAISED = [
 ];
 
 suite("customer price increases and item versions", (it) => {
-  it.rolledBack(
-    "keeps the old price on a new version until the approved increase takes effect",
-    function* () {
-      const { customerCode, specNo } = yield* setup;
-      const increase = yield* approveIncrease(customerCode);
-      yield* rpc.raiseSpecVersion({ specNo, versionReason: "ZZ new print" });
-      yield* rpc.setSpecStatus({ specNo, status: "approved" });
+  const test = it.rolledBack;
 
-      for (const versionNo of [1, 2]) {
-        expect(yield* pricesOn(specNo, versionNo, BEFORE)).toEqual([2, 1.5]);
-        expect(yield* pricesOn(specNo, versionNo, EFFECTIVE)).toEqual([2.2, 1.65]);
-      }
-      // 500 of the new version ordered today, before the increase: 500 x 2.00.
-      const { line } = yield* rpc.createOrderFromSpec({ specNo, quantity: 500, dueOn: DUE });
-      expect({ price: line.price, value: line.lineValue }).toEqual({ price: 2, value: 1000 });
+  test("keeps the old price on a new version until the approved increase takes effect", function* () {
+    const { customerCode, specNo } = yield* setup;
+    const increase = yield* approveIncrease(customerCode);
+    yield* rpc.raiseSpecVersion({ specNo, versionReason: "ZZ new print" });
+    yield* rpc.setSpecStatus({ specNo, status: "approved" });
 
-      // Undo puts both versions back.
-      yield* rpc.undoPriceIncrease({ id: increase });
-      expect(yield* breaksOf(specNo, 1)).toEqual(ORIGINAL);
-      expect(yield* breaksOf(specNo, 2)).toEqual(ORIGINAL);
-      expect(yield* pricesOn(specNo, 2, EFFECTIVE)).toEqual([2, 1.5]);
-    },
-  );
+    for (const versionNo of [1, 2]) {
+      expect(yield* pricesOn(specNo, versionNo, BEFORE)).toEqual([2, 1.5]);
+      expect(yield* pricesOn(specNo, versionNo, EFFECTIVE)).toEqual([2.2, 1.65]);
+    }
+    // 500 of the new version ordered today, before the increase: 500 x 2.00.
+    const { line } = yield* rpc.createOrderFromSpec({ specNo, quantity: 500, dueOn: DUE });
+    expect({ price: line.price, value: line.lineValue }).toEqual({ price: 2, value: 1000 });
 
-  it.rolledBack(
-    "keeps an approved increase on its breaks when the item's breaks change",
-    function* () {
-      const { customerCode, specNo } = yield* setup;
-      const increase = yield* approveIncrease(customerCode);
-      // A break of 250 goes in before the two raised ones, which move down a place.
-      const raised = [
-        { quantity: 500, totalCostPer1000: 1300, priceEach: 2.2 },
-        { quantity: 1000, totalCostPer1000: 1000, priceEach: 1.65 },
-      ];
-      yield* rpc.setSpecQtyBreaks({ specNo, breaks: [{ quantity: 250, priceEach: 3 }, ...raised] });
-      expect(yield* pricesOn(specNo, 1, BEFORE)).toEqual([2, 1.5]);
-      expect(yield* pricesOn(specNo, 1, EFFECTIVE)).toEqual([2.2, 1.65]);
+    // Undo puts both versions back.
+    yield* rpc.undoPriceIncrease({ id: increase });
+    expect(yield* breaksOf(specNo, 1)).toEqual(ORIGINAL);
+    expect(yield* breaksOf(specNo, 2)).toEqual(ORIGINAL);
+    expect(yield* pricesOn(specNo, 2, EFFECTIVE)).toEqual([2, 1.5]);
+  });
 
-      // With a raised break gone there is nothing to put its old price back on.
-      yield* rpc.setSpecQtyBreaks({ specNo, breaks: raised.slice(1) });
-      yield* rpc.undoPriceIncrease({ id: increase }).pipe(refusedAs("InvalidState"));
-    },
-  );
+  test("keeps an approved increase on its breaks when the item's breaks change", function* () {
+    const { customerCode, specNo } = yield* setup;
+    const increase = yield* approveIncrease(customerCode);
+    // A break of 250 goes in before the two raised ones, which move down a place.
+    const raised = [
+      { quantity: 500, totalCostPer1000: 1300, priceEach: 2.2 },
+      { quantity: 1000, totalCostPer1000: 1000, priceEach: 1.65 },
+    ];
+    yield* rpc.setSpecQtyBreaks({ specNo, breaks: [{ quantity: 250, priceEach: 3 }, ...raised] });
+    expect(yield* pricesOn(specNo, 1, BEFORE)).toEqual([2, 1.5]);
+    expect(yield* pricesOn(specNo, 1, EFFECTIVE)).toEqual([2.2, 1.65]);
 
-  it.rolledBack(
-    "prices a copy of an item as the item, and another customer's at today's price",
-    function* () {
-      const { customerCode, specNo } = yield* setup;
-      const increase = yield* approveIncrease(customerCode);
-      const copy = yield* rpc.cloneSpec({ specNo });
-      expect(yield* pricesOn(copy.specNo, 1, BEFORE)).toEqual([2, 1.5]);
-      expect(yield* pricesOn(copy.specNo, 1, EFFECTIVE)).toEqual([2.2, 1.65]);
+    // With a raised break gone there is nothing to put its old price back on.
+    yield* rpc.setSpecQtyBreaks({ specNo, breaks: raised.slice(1) });
+    yield* rpc.undoPriceIncrease({ id: increase }).pipe(refusedAs("InvalidState"));
+  });
 
-      // The increase is not the other customer's: they pay the old price on any date.
-      const other = yield* fixtures.customer(zz("C"), { name: "ZZ Other" });
-      const theirs = yield* rpc.cloneSpec({ specNo, customerCode: other });
-      expect(yield* breaksOf(theirs.specNo, 1)).toEqual(ORIGINAL);
-      expect(yield* pricesOn(theirs.specNo, 1, EFFECTIVE)).toEqual([2, 1.5]);
+  test("prices a copy of an item as the item, and another customer's at today's price", function* () {
+    const { customerCode, specNo } = yield* setup;
+    const increase = yield* approveIncrease(customerCode);
+    const copy = yield* rpc.cloneSpec({ specNo });
+    expect(yield* pricesOn(copy.specNo, 1, BEFORE)).toEqual([2, 1.5]);
+    expect(yield* pricesOn(copy.specNo, 1, EFFECTIVE)).toEqual([2.2, 1.65]);
 
-      // The letter says what the increase set when it was approved, not the copy.
-      const [letter] = yield* rpc.priceIncreaseLetters({ id: increase });
-      expect(letter!.items.map((i) => [i.partNo, i.oldPrice, i.newPrice])).toEqual([
-        [specNo, 2, 2.2],
-        [specNo, 1.5, 1.65],
-      ]);
+    // The increase is not the other customer's: they pay the old price on any date.
+    const other = yield* fixtures.customer(zz("C"), { name: "ZZ Other" });
+    const theirs = yield* rpc.cloneSpec({ specNo, customerCode: other });
+    expect(yield* breaksOf(theirs.specNo, 1)).toEqual(ORIGINAL);
+    expect(yield* pricesOn(theirs.specNo, 1, EFFECTIVE)).toEqual([2, 1.5]);
 
-      yield* rpc.undoPriceIncrease({ id: increase });
-      expect(yield* breaksOf(specNo, 1)).toEqual(ORIGINAL);
-      expect(yield* breaksOf(copy.specNo, 1)).toEqual(ORIGINAL);
-    },
-  );
+    // The letter says what the increase set when it was approved, not the copy.
+    const [letter] = yield* rpc.priceIncreaseLetters({ id: increase });
+    expect(letter!.items.map((i) => [i.partNo, i.oldPrice, i.newPrice])).toEqual([
+      [specNo, 2, 2.2],
+      [specNo, 1.5, 1.65],
+    ]);
 
-  it.rolledBack(
-    "raises the version on sale, and a newer draft's prices that nobody has changed",
-    function* () {
-      const { customerCode, specNo } = yield* setup;
-      // Version 2 is started: its 1,000 price is already set to 1.80, its 500 is as before.
-      yield* rpc.raiseSpecVersion({ specNo, versionReason: "ZZ new print" });
-      yield* rpc.setSpecQtyBreaks({
-        specNo,
-        breaks: [
-          { quantity: 500, totalCostPer1000: 1300, priceEach: 2 },
-          { quantity: 1000, totalCostPer1000: 1000, priceEach: 1.8 },
-        ],
-      });
-      const draft = yield* breaksOf(specNo, 2);
+    yield* rpc.undoPriceIncrease({ id: increase });
+    expect(yield* breaksOf(specNo, 1)).toEqual(ORIGINAL);
+    expect(yield* breaksOf(copy.specNo, 1)).toEqual(ORIGINAL);
+  });
 
-      const increase = yield* approveIncrease(customerCode);
-      const [item] = yield* rpc.listOrderItems({ customerCode });
-      expect(item).toMatchObject({ specNo, versionNo: 1, latestVersion: 2 });
-      expect(yield* pricesOn(specNo, 1, BEFORE)).toEqual([2, 1.5]);
-      expect(yield* pricesOn(specNo, 1, EFFECTIVE)).toEqual([2.2, 1.65]);
-      expect(yield* pricesOn(specNo, 2, BEFORE)).toEqual([2, 1.8]);
-      expect(yield* pricesOn(specNo, 2, EFFECTIVE)).toEqual([2.2, 1.8]);
+  test("raises the version on sale, and a newer draft's prices that nobody has changed", function* () {
+    const { customerCode, specNo } = yield* setup;
+    // Version 2 is started: its 1,000 price is already set to 1.80, its 500 is as before.
+    yield* rpc.raiseSpecVersion({ specNo, versionReason: "ZZ new print" });
+    yield* rpc.setSpecQtyBreaks({
+      specNo,
+      breaks: [
+        { quantity: 500, totalCostPer1000: 1300, priceEach: 2 },
+        { quantity: 1000, totalCostPer1000: 1000, priceEach: 1.8 },
+      ],
+    });
+    const draft = yield* breaksOf(specNo, 2);
 
-      // One item raised, and one set of prices in the letter: those of the version on sale.
-      const impact = yield* rpc.priceIncreaseImpact({ id: increase });
-      expect(impact.rows[0]!.specCount).toBe(1);
-      const [letter] = yield* rpc.priceIncreaseLetters({ id: increase });
-      expect(letter!.items.map((i) => [i.partNo, i.quantity, i.newPrice])).toEqual([
-        [specNo, 500, 2.2],
-        [specNo, 1000, 1.65],
-      ]);
+    const increase = yield* approveIncrease(customerCode);
+    const [item] = yield* rpc.listOrderItems({ customerCode });
+    expect(item).toMatchObject({ specNo, versionNo: 1, latestVersion: 2 });
+    expect(yield* pricesOn(specNo, 1, BEFORE)).toEqual([2, 1.5]);
+    expect(yield* pricesOn(specNo, 1, EFFECTIVE)).toEqual([2.2, 1.65]);
+    expect(yield* pricesOn(specNo, 2, BEFORE)).toEqual([2, 1.8]);
+    expect(yield* pricesOn(specNo, 2, EFFECTIVE)).toEqual([2.2, 1.8]);
 
-      yield* rpc.undoPriceIncrease({ id: increase });
-      expect(yield* breaksOf(specNo, 1)).toEqual(ORIGINAL);
-      expect(yield* breaksOf(specNo, 2)).toEqual(draft);
-    },
-  );
+    // One item raised, and one set of prices in the letter: those of the version on sale.
+    const impact = yield* rpc.priceIncreaseImpact({ id: increase });
+    expect(impact.rows[0]!.specCount).toBe(1);
+    const [letter] = yield* rpc.priceIncreaseLetters({ id: increase });
+    expect(letter!.items.map((i) => [i.partNo, i.quantity, i.newPrice])).toEqual([
+      [specNo, 500, 2.2],
+      [specNo, 1000, 1.65],
+    ]);
 
-  it.rolledBack(
-    "refuses to undo once a newer version has raised prices it cannot put back",
-    function* () {
-      const { customerCode, specId, specNo } = yield* setup;
-      const increase = yield* approveIncrease(customerCode);
-      yield* rpc.raiseSpecVersion({ specNo, versionReason: "ZZ new print" });
-      // As a won requote's version is, or one raised before versions kept their increases.
-      yield* sql`
+    yield* rpc.undoPriceIncrease({ id: increase });
+    expect(yield* breaksOf(specNo, 1)).toEqual(ORIGINAL);
+    expect(yield* breaksOf(specNo, 2)).toEqual(draft);
+  });
+
+  test("refuses to undo once a newer version has raised prices it cannot put back", function* () {
+    const { customerCode, specId, specNo } = yield* setup;
+    const increase = yield* approveIncrease(customerCode);
+    yield* rpc.raiseSpecVersion({ specNo, versionReason: "ZZ new print" });
+    // As a won requote's version is, or one raised before versions kept their increases.
+    yield* sql`
         DELETE FROM price_increase_changes WHERE spec_version_id =
           (SELECT id FROM spec_versions WHERE spec_id = ${specId} AND version_no = 2)
       `;
-      yield* rpc.undoPriceIncrease({ id: increase }).pipe(refusedAs("InvalidState"));
-      expect(yield* breaksOf(specNo, 1)).toEqual(RAISED);
-    },
-  );
+    yield* rpc.undoPriceIncrease({ id: increase }).pipe(refusedAs("InvalidState"));
+    expect(yield* breaksOf(specNo, 1)).toEqual(RAISED);
+  });
 });

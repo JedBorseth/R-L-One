@@ -367,9 +367,8 @@ suite("supplier returns and invoices", (it) => {
       invoiceDate: TODAY,
       receipts: [{ grnLineId: r.grnLineId }],
     });
-    expect(second.id).toBe(first.id);
+    expect(second).toMatchObject({ id: first.id, internalRef: "ZZREF" });
     expect(second.lines.filter((l) => l.grnLineId !== null).map((l) => l.quantity)).toEqual([4, 6]);
-    expect(second.internalRef).toBe("ZZREF");
     // The rest came at the PO price: nothing more to report.
     expect(yield* rpc.listPurchaseVariances({ supplierCode: r.supplierCode })).toHaveLength(2);
     expect(yield* rpc.listUnallocatedReceipts({ supplierCode: r.supplierCode })).toHaveLength(0);
@@ -657,9 +656,7 @@ suite("supplier returns and invoices", (it) => {
       receipts: [{ grnLineId: r.grnLineId }],
       charges: [{ description: "ZZ fuel surcharge", value: 20 }],
     });
-    expect(added.id).toBe(first.id);
-    expect(added.invoiceNo).toBe(invoiceNo);
-    expect(added).toMatchObject({ charges: 370, total: 395 });
+    expect(added).toMatchObject({ id: first.id, invoiceNo, charges: 370, total: 395 });
   });
 
   it("starts a line on the supplier's account and a bill's due date from its terms", function* () {

@@ -67,7 +67,9 @@ const rateOf = (po: PurchaseOrder) => (po.currencyCode === "CAD" ? 1 : (po.excha
 const inCad = (po: PurchaseOrder) => po.totalValue! * rateOf(po);
 
 suite("board POs in the price's own money", (it) => {
-  it.rolledBack("a US supplier's board for a job costs what its price on file says", function* () {
+  const test = it.rolledBack;
+
+  test("a US supplier's board for a job costs what its price on file says", function* () {
     yield* exchangeRate;
     const supplierCode = yield* supplierIn("USD");
     const { materialId } = yield* fixtures.boardPart(zz("G"));
@@ -90,117 +92,107 @@ suite("board POs in the price's own money", (it) => {
     expect(received!.homeValue).toBeCloseTo(10 * 80 * RATE, 0);
   });
 
-  it.rolledBack(
-    "a US$ price from a Canadian supplier is not ordered as Canadian dollars",
-    function* () {
-      yield* exchangeRate;
-      const { materialId, partId } = yield* fixtures.boardPart(zz("G"), 768, 1536);
-      // 48" x 96" = 32 ft2: 1,000 sheets are 32 MSF.
-      // US$100 is C$138.
-      const mixed = yield* supplierIn("CAD");
-      yield* priceOnFile(mixed, materialId, 100, "USD");
-      const [mixedPo] = yield* rpc.raiseStockBoardPurchaseOrders({
-        lines: [{ partId, supplierCode: mixed, quantity: 1000 }],
-      });
-      expect(inCad(mixedPo!)).toBeCloseTo(4416, 0);
-    },
-  );
+  test("a US$ price from a Canadian supplier is not ordered as Canadian dollars", function* () {
+    yield* exchangeRate;
+    const { materialId, partId } = yield* fixtures.boardPart(zz("G"), 768, 1536);
+    // 48" x 96" = 32 ft2: 1,000 sheets are 32 MSF.
+    // US$100 is C$138.
+    const mixed = yield* supplierIn("CAD");
+    yield* priceOnFile(mixed, materialId, 100, "USD");
+    const [mixedPo] = yield* rpc.raiseStockBoardPurchaseOrders({
+      lines: [{ partId, supplierCode: mixed, quantity: 1000 }],
+    });
+    expect(inCad(mixedPo!)).toBeCloseTo(4416, 0);
+  });
 
-  it.rolledBack(
-    "a hand-raised line with no price typed takes the price on file in its own money",
-    function* () {
-      yield* exchangeRate;
-      const { materialId, partId } = yield* fixtures.boardPart(zz("G"), 768, 1536);
-      const supplierCode = yield* supplierIn("USD");
-      yield* priceOnFile(supplierCode, materialId, 110.4, "CAD");
-      const po = yield* rpc.createPurchaseOrder({
-        type: "board",
-        supplierCode,
-        lines: [{ partId, quantity: 1000 }],
-      });
-      // C$110.40 a thousand ft2 (US$80), 32 MSF.
-      expect(po).toMatchObject({ currencyCode: "USD", totalValue: 2560 });
+  test("a hand-raised line with no price typed takes the price on file in its own money", function* () {
+    yield* exchangeRate;
+    const { materialId, partId } = yield* fixtures.boardPart(zz("G"), 768, 1536);
+    const supplierCode = yield* supplierIn("USD");
+    yield* priceOnFile(supplierCode, materialId, 110.4, "CAD");
+    const po = yield* rpc.createPurchaseOrder({
+      type: "board",
+      supplierCode,
+      lines: [{ partId, quantity: 1000 }],
+    });
+    // C$110.40 a thousand ft2 (US$80), 32 MSF.
+    expect(po).toMatchObject({ currencyCode: "USD", totalValue: 2560 });
 
-      // At the PO's own rate when the buyer typed one: US$92 at 1.20.
-      const typed = yield* rpc.createPurchaseOrder({
-        type: "board",
-        supplierCode,
-        exchangeRate: 1.2,
-        lines: [{ partId, quantity: 1000 }],
-      });
-      expect(typed).toMatchObject({ exchangeRate: 1.2, totalValue: 2944 });
-    },
-  );
+    // At the PO's own rate when the buyer typed one: US$92 at 1.20.
+    const typed = yield* rpc.createPurchaseOrder({
+      type: "board",
+      supplierCode,
+      exchangeRate: 1.2,
+      lines: [{ partId, quantity: 1000 }],
+    });
+    expect(typed).toMatchObject({ exchangeRate: 1.2, totalValue: 2944 });
+  });
 
-  it.rolledBack(
-    "a US supplier priced from its US$ price book is ordered at the book's price",
-    function* () {
-      yield* exchangeRate;
-      const ect = yield* freeEct;
-      const { materialId, partId } = yield* fixtures.boardPart(`ECT ${ect} C`, 768, 1536);
-      const supplierCode = yield* supplierIn("USD");
-      yield* rpc.upsertSupplierMaterial({ supplierCode, materialId });
-      const code = zz("PB");
-      yield* rpc.upsertPriceBook({
-        code,
-        name: `ZZ mill ${code}`,
-        supplierCode,
-        currency: "USD",
-        body: {
-          notes: "ZZ test list",
-          tiers: [{ key: "t1", label: "Any", minMsf: 0 }],
-          grades: [
-            {
-              id: "g1",
-              key: `ECT${ect}`,
-              label: `ZZ ${ect}`,
-              wall: "SW",
-              flutes: ["C"],
-              liner: "kraft",
-              top: "35",
-              mediums: 1,
-              prices: [100],
-            },
-          ],
-          adders: [],
-          surcharges: [],
-          sizeAdders: [],
-          setup: [],
-        },
-      });
-      const [po] = yield* rpc.raiseStockBoardPurchaseOrders({
-        lines: [{ partId, supplierCode, quantity: 1000 }],
-      });
-      // US$100/MSF for 32 MSF.
-      expect(inCad(po!) / RATE).toBeCloseTo(3200, 0);
-    },
-  );
+  test("a US supplier priced from its US$ price book is ordered at the book's price", function* () {
+    yield* exchangeRate;
+    const ect = yield* freeEct;
+    const { materialId, partId } = yield* fixtures.boardPart(`ECT ${ect} C`, 768, 1536);
+    const supplierCode = yield* supplierIn("USD");
+    yield* rpc.upsertSupplierMaterial({ supplierCode, materialId });
+    const code = zz("PB");
+    yield* rpc.upsertPriceBook({
+      code,
+      name: `ZZ mill ${code}`,
+      supplierCode,
+      currency: "USD",
+      body: {
+        notes: "ZZ test list",
+        tiers: [{ key: "t1", label: "Any", minMsf: 0 }],
+        grades: [
+          {
+            id: "g1",
+            key: `ECT${ect}`,
+            label: `ZZ ${ect}`,
+            wall: "SW",
+            flutes: ["C"],
+            liner: "kraft",
+            top: "35",
+            mediums: 1,
+            prices: [100],
+          },
+        ],
+        adders: [],
+        surcharges: [],
+        sizeAdders: [],
+        setup: [],
+      },
+    });
+    const [po] = yield* rpc.raiseStockBoardPurchaseOrders({
+      lines: [{ partId, supplierCode, quantity: 1000 }],
+    });
+    // US$100/MSF for 32 MSF.
+    expect(inCad(po!) / RATE).toBeCloseTo(3200, 0);
+  });
 });
 
 suite("the cheapest board supplier across currencies", (it) => {
-  it.rolledBack(
-    "stock sheets are proposed from the supplier that is cheapest in Canadian dollars",
-    function* () {
-      yield* exchangeRate;
-      const american = yield* supplierIn("USD");
-      const canadian = yield* supplierIn("CAD");
-      /** A size never ordered before, 1,000 short of its minimum, US$60 against C$`cad`. */
-      const proposedFrom = (cad: number) =>
-        Effect.gen(function* () {
-          const { materialId, partId } = yield* fixtures.boardPart(zz("G"));
-          yield* sql`UPDATE parts SET min_stock = 1000 WHERE id = ${partId}`;
-          yield* priceOnFile(american, materialId, 60, "USD");
-          yield* priceOnFile(canadian, materialId, cad, "CAD");
-          const line = (yield* rpc.listStockBoard({})).find((l) => l.partId === partId);
-          return line!.supplierCode;
-        });
-      // US$60 is C$82.80: dearer than C$75, cheaper than C$90.
-      expect(yield* proposedFrom(90)).toBe(american);
-      expect(yield* proposedFrom(75)).toBe(canadian);
-    },
-  );
+  const test = it.rolledBack;
 
-  it.rolledBack("Board to order does not call a dearer US supplier the cheaper one", function* () {
+  test("stock sheets are proposed from the supplier that is cheapest in Canadian dollars", function* () {
+    yield* exchangeRate;
+    const american = yield* supplierIn("USD");
+    const canadian = yield* supplierIn("CAD");
+    /** A size never ordered before, 1,000 short of its minimum, US$60 against C$`cad`. */
+    const proposedFrom = (cad: number) =>
+      Effect.gen(function* () {
+        const { materialId, partId } = yield* fixtures.boardPart(zz("G"));
+        yield* sql`UPDATE parts SET min_stock = 1000 WHERE id = ${partId}`;
+        yield* priceOnFile(american, materialId, 60, "USD");
+        yield* priceOnFile(canadian, materialId, cad, "CAD");
+        const line = (yield* rpc.listStockBoard({})).find((l) => l.partId === partId);
+        return line!.supplierCode;
+      });
+    // US$60 is C$82.80: dearer than C$75, cheaper than C$90.
+    expect(yield* proposedFrom(90)).toBe(american);
+    expect(yield* proposedFrom(75)).toBe(canadian);
+  });
+
+  test("Board to order does not call a dearer US supplier the cheaper one", function* () {
     yield* exchangeRate;
     const american = yield* supplierIn("USD");
     const canadian = yield* supplierIn("CAD");
@@ -227,7 +219,9 @@ suite("the cheapest board supplier across currencies", (it) => {
 });
 
 suite("Canadian costs on a US supplier's PO", (it) => {
-  it.rolledBack("a kit's bought-in part is ordered at what the kit is costed at", function* () {
+  const test = it.rolledBack;
+
+  test("a kit's bought-in part is ordered at what the kit is costed at", function* () {
     yield* exchangeRate;
     /** A kit of one $1.38 part, 1,000 ordered: what the kits are costed at, and the PO. */
     const buy = (supplierCode: string) =>
@@ -262,63 +256,57 @@ suite("Canadian costs on a US supplier's PO", (it) => {
     expect(american.poCost).toBeCloseTo(american.kitCost, 0);
   });
 
-  it.rolledBack(
-    "a won partition's chipboard rolls are ordered at the quote's price a ton",
-    function* () {
-      yield* exchangeRate;
-      yield* rpc.updateQuotingSettings({
-        settings: {
-          approval: { required: "off", approvers: [], autoApproveUnder: 0, minMarginPct: 0 },
-        },
-      });
-      yield* rpc.setQuotingRates({ ratesKey: "partition", value: { chipRoll: { perTon: 690 } } });
-      const quote = yield* rpc.createQuote({
-        quoteType: "partition",
-        customerCode: yield* fixtures.customer(),
-        title: `ZZ ${zz()}`,
-      });
-      yield* rpc.setQuoteStatus({ quoteNo: quote.quoteNo, status: "won" });
-      const perTonFrom = (supplierCode: string) =>
-        rpc
-          .raiseRollPurchaseOrder({ quoteNo: quote.quoteNo, supplierCode })
-          .pipe(Effect.map((po) => po.lines[0]!.price! * rateOf(po)));
-      expect(yield* perTonFrom(yield* supplierIn("CAD"))).toBe(690);
-      // US$500 a ton, not US$690.
-      expect(yield* perTonFrom(yield* supplierIn("USD"))).toBeCloseTo(690, 0);
-    },
-  );
+  test("a won partition's chipboard rolls are ordered at the quote's price a ton", function* () {
+    yield* exchangeRate;
+    yield* rpc.updateQuotingSettings({
+      settings: {
+        approval: { required: "off", approvers: [], autoApproveUnder: 0, minMarginPct: 0 },
+      },
+    });
+    yield* rpc.setQuotingRates({ ratesKey: "partition", value: { chipRoll: { perTon: 690 } } });
+    const quote = yield* rpc.createQuote({
+      quoteType: "partition",
+      customerCode: yield* fixtures.customer(),
+      title: `ZZ ${zz()}`,
+    });
+    yield* rpc.setQuoteStatus({ quoteNo: quote.quoteNo, status: "won" });
+    const perTonFrom = (supplierCode: string) =>
+      rpc
+        .raiseRollPurchaseOrder({ quoteNo: quote.quoteNo, supplierCode })
+        .pipe(Effect.map((po) => po.lines[0]!.price! * rateOf(po)));
+    expect(yield* perTonFrom(yield* supplierIn("CAD"))).toBe(690);
+    // US$500 a ton, not US$690.
+    expect(yield* perTonFrom(yield* supplierIn("USD"))).toBeCloseTo(690, 0);
+  });
 
-  it.rolledBack(
-    "a truck of rolls takes the last price paid in the money it was paid in",
-    function* () {
-      yield* exchangeRate;
-      const canadian = yield* supplierIn("CAD");
-      const grade = zz("G");
-      yield* rpc.upsertRollGrade({
-        code: grade,
-        lbPerMsf: 125,
+  test("a truck of rolls takes the last price paid in the money it was paid in", function* () {
+    yield* exchangeRate;
+    const canadian = yield* supplierIn("CAD");
+    const grade = zz("G");
+    yield* rpc.upsertRollGrade({
+      code: grade,
+      lbPerMsf: 125,
+      supplierCode: canadian,
+      widths: [{ widthIn: 42, minRolls: 0, rollLbs: 2000 }],
+    });
+    const truck = (pricePerTon?: number) =>
+      rpc.raiseRollStockOrder({
         supplierCode: canadian,
-        widths: [{ widthIn: 42, minRolls: 0, rollLbs: 2000 }],
+        lines: [{ grade, widthIn: 42, rolls: 1 }],
+        ...(pricePerTon === undefined ? {} : { pricePerTon }),
       });
-      const truck = (pricePerTon?: number) =>
-        rpc.raiseRollStockOrder({
-          supplierCode: canadian,
-          lines: [{ grade, widthIn: 42, rolls: 1 }],
-          ...(pricePerTon === undefined ? {} : { pricePerTon }),
-        });
-      const first = yield* truck(800);
-      const again = yield* truck();
-      expect(again.lines[0]!.price).toBe(800);
+    const first = yield* truck(800);
+    const again = yield* truck();
+    expect(again.lines[0]!.price).toBe(800);
 
-      // A roll bought from a US mill at US$600 a ton: C$828.
-      const american = yield* rpc.createPurchaseOrder({
-        type: "board",
-        supplierCode: yield* supplierIn("USD"),
-        lines: [{ partId: first.lines[0]!.partId!, quantity: 2000, price: 600 }],
-      });
-      expect(american).toMatchObject({ currencyCode: "USD", totalValue: 600 });
-      const po = yield* truck();
-      expect(po.lines[0]!.price! * rateOf(po)).toBeCloseTo(828, 0);
-    },
-  );
+    // A roll bought from a US mill at US$600 a ton: C$828.
+    const american = yield* rpc.createPurchaseOrder({
+      type: "board",
+      supplierCode: yield* supplierIn("USD"),
+      lines: [{ partId: first.lines[0]!.partId!, quantity: 2000, price: 600 }],
+    });
+    expect(american).toMatchObject({ currencyCode: "USD", totalValue: 600 });
+    const po = yield* truck();
+    expect(po.lines[0]!.price! * rateOf(po)).toBeCloseTo(828, 0);
+  });
 });

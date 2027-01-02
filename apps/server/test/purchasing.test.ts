@@ -58,9 +58,7 @@ suite("purchasing RPCs", (it) => {
     const [summary] = yield* rpc.listPurchaseOrders({ supplierCode }).pipe(readonly);
     expect(summary?.totalValue).toBeNull();
     const [line] = yield* rpc.listPurchaseOrderLines({ poNo: po.poNo }).pipe(readonly);
-    expect(line?.price).toBeNull();
-    expect(line?.value).toBeNull();
-    expect(line?.outstandingQty).toBe(10);
+    expect(line).toMatchObject({ price: null, value: null, outstandingQty: 10 });
 
     const purchasing = asRoles(["purchasing"]);
     const seen = yield* rpc.getPurchaseOrder({ poNo: po.poNo }).pipe(purchasing);
@@ -119,13 +117,11 @@ suite("purchasing RPCs", (it) => {
       ],
     });
     expect(po.poNo).toBeGreaterThanOrEqual(70000);
-    expect(po.category).toBe("raw_material");
-    expect(po.status).toBe("open");
+    expect(po).toMatchObject({ category: "raw_material", status: "open" });
     expect(po.lines.map((l) => l.lineNo)).toEqual([1, 2]);
     const [first, second] = po.lines;
-    expect(first!.priceBasis).toBe("per_msf");
+    expect(first).toMatchObject({ priceBasis: "per_msf", value: 32 });
     expect(first!.sheetFt2).toBeCloseTo(26.6667, 3);
-    expect(first!.value).toBe(32);
     expect(po.totalValue).toBeCloseTo(32 + 266.67, 2);
 
     const onOrder = yield* rpc.getPart({ id: jobBoard });
@@ -186,20 +182,16 @@ suite("purchasing RPCs", (it) => {
 
     const afterReceipt = yield* rpc.getPurchaseOrder({ poNo: po.poNo });
     expect(afterReceipt.lines.map((l) => l.status)).toEqual(["complete", "part_received"]);
-    expect(afterReceipt.lines[1]!.receivedQty).toBe(40);
-    expect(afterReceipt.lines[1]!.outstandingQty).toBe(60);
+    expect(afterReceipt.lines[1]).toMatchObject({ receivedQty: 40, outstandingQty: 60 });
     expect(afterReceipt.receipts.map((r) => r.grnNo)).toEqual([grn.grnNo]);
     expect(afterReceipt.status).toBe("open");
 
     const stockBoardPart = yield* rpc.getPart({ id: stockBoard });
-    expect(stockBoardPart.physical).toBe(12);
-    expect(stockBoardPart.free).toBe(12);
+    expect(stockBoardPart).toMatchObject({ physical: 12, free: 12 });
     expect(stockBoardPart.pallets.map((p) => p.unitCost)).toEqual([2.66666667]);
     expect(stockBoardPart.pallets.map((p) => p.poRef)).toEqual([String(po.poNo)]);
     const jobBoardPart = yield* rpc.getPart({ id: jobBoard });
-    expect(jobBoardPart.allocated).toBe(40);
-    expect(jobBoardPart.free).toBe(0);
-    expect(jobBoardPart.onOrder).toBe(60);
+    expect(jobBoardPart).toMatchObject({ allocated: 40, free: 0, onOrder: 60 });
     expect(jobBoardPart.pallets[0]!.worksOrderNo).toBe(woNo);
     const movements = yield* rpc.listStockMovements({ partId: stockBoard });
     expect(movements.every((m) => m.type === "goods_receipt")).toBe(true);
@@ -232,10 +224,9 @@ suite("purchasing RPCs", (it) => {
         { description: "Ink", quantity: 10, price: 4 },
       ],
     });
-    expect(po.category).toBe("out_work");
+    expect(po).toMatchObject({ category: "out_work", totalValue: 380 });
     expect(po.lines.map((l) => l.value)).toEqual([90, 250, 40]);
     expect(po.lines[0]!.partId).toBeNull();
-    expect(po.totalValue).toBe(380);
 
     const [labels, repair, ink] = po.lines;
     const grn = yield* rpc.receiveGoods({
@@ -251,8 +242,7 @@ suite("purchasing RPCs", (it) => {
       .pipe(refusedAs("ValidationFailed"));
 
     const completed = yield* rpc.completePurchaseOrderLine({ id: labels!.id });
-    expect(completed.status).toBe("complete");
-    expect(completed.outstandingQty).toBe(0);
+    expect(completed).toMatchObject({ status: "complete", outstandingQty: 0 });
 
     yield* rpc
       .updatePurchaseOrderLine({ id: labels!.id, quantity: 6000 })
@@ -268,8 +258,7 @@ suite("purchasing RPCs", (it) => {
       quantity: 6000,
       reopen: true,
     });
-    expect(reopened.status).toBe("part_received");
-    expect(reopened.outstandingQty).toBe(3000);
+    expect(reopened).toMatchObject({ status: "part_received", outstandingQty: 3000 });
     yield* rpc
       .updatePurchaseOrderLine({ id: labels!.id, quantity: 2000 })
       .pipe(refusedAs("ValidationFailed"));
@@ -281,8 +270,7 @@ suite("purchasing RPCs", (it) => {
     yield* rpc.completePurchaseOrderLine({ id: labels!.id });
     yield* rpc.completePurchaseOrderLine({ id: ink!.id });
     const closed = yield* rpc.getPurchaseOrder({ poNo: po.poNo });
-    expect(closed.status).toBe("complete");
-    expect(closed.totalValue).toBe(108 + 5); // 6000 labels after the reopen, plus the ink
+    expect(closed).toMatchObject({ status: "complete", totalValue: 108 + 5 }); // 6000 labels after the reopen, plus the ink
 
     yield* rpc.completePurchaseOrderLine({ id: repair!.id }).pipe(refusedAs("InvalidState"));
   });
@@ -346,16 +334,14 @@ suite("purchasing RPCs", (it) => {
       lines: [{ salesOrderLineId: order.salesOrderLineId, quantity: 500, price: 1.2 }],
     });
     expect(backToBack.salesOrderNo).toBe(order.orderNo);
-    expect(backToBack.lines[0]!.partId).toBe(order.partId);
-    expect(backToBack.lines[0]!.value).toBe(600);
+    expect(backToBack.lines[0]).toMatchObject({ partId: order.partId, value: 600 });
 
     const updated = yield* rpc.updatePurchaseOrder({
       poNo: backToBack.poNo,
       notes: "Ship direct",
       deliverTo: "company",
     });
-    expect(updated.notes).toBe("Ship direct");
-    expect(updated.deliverTo).toBe("company");
+    expect(updated).toMatchObject({ notes: "Ship direct", deliverTo: "company" });
 
     const listed = yield* rpc.listPurchaseOrders({ supplierCode, outstandingOnly: true });
     expect(listed.map((p) => p.poNo).sort()).toEqual([stocked.poNo, backToBack.poNo].sort());
@@ -562,9 +548,7 @@ suite("purchasing RPCs", (it) => {
       })
       .pipe(refusedAs("OverReceiptRefused"));
     if (refused._tag === "OverReceiptRefused") {
-      expect(refused.maxQuantity).toBe(110);
-      expect(refused.tolerancePct).toBe(10);
-      expect(refused.lineNo).toBe(1);
+      expect(refused).toMatchObject({ maxQuantity: 110, tolerancePct: 10, lineNo: 1 });
     }
     const nothingBooked = yield* rpc.getPurchaseOrder({ poNo: po.poNo });
     expect(nothingBooked.receipts).toEqual([]);
@@ -611,8 +595,7 @@ suite("purchasing RPCs", (it) => {
     yield* rpc.completePurchaseOrderLine({ id: closedLater!.id });
 
     const order = yield* rpc.getPurchaseOrder({ poNo: po.poNo });
-    expect(order.lines[0]!.receivedQty).toBe(108);
-    expect(order.lines[0]!.status).toBe("complete");
+    expect(order.lines[0]).toMatchObject({ receivedQty: 108, status: "complete" });
     expect(order.openFollowUps).toBe(4);
     const byLine = order.followUps
       .map((f) => [f.lineNo, f.reason, f.action, f.quantity, f.grnNo])
@@ -624,8 +607,7 @@ suite("purchasing RPCs", (it) => {
       [4, "short", "ask_to_send_rest", 10, null],
     ]);
     const damaged = order.followUps.find((f) => f.reason === "damaged")!;
-    expect(damaged.note).toBe("Crushed corners");
-    expect(damaged.raisedBy).toBe(testUser.name);
+    expect(damaged).toMatchObject({ note: "Crushed corners", raisedBy: testUser.name });
 
     // Clearing records who and when, once.
     const short = order.followUps.find((f) => f.reason === "short" && f.lineNo === 2)!;

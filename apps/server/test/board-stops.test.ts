@@ -73,7 +73,9 @@ const orderLine = (dueOn: string) =>
   }).pipe(Effect.orDie);
 
 suite("board stops", (it) => {
-  it.rolledBack("adds a quick stop and moves it between lanes, days and a trip", function* () {
+  const test = it.rolledBack;
+
+  test("adds a quick stop and moves it between lanes, days and a trip", function* () {
     const monday = testMonday();
     const tuesday = plusDays(monday, 1);
     const thursday = plusDays(monday, 3);
@@ -247,7 +249,7 @@ suite("board stops", (it) => {
       .pipe(asRoles(["shopfloor"]), refusedAs("Forbidden"));
   });
 
-  it.rolledBack("shows where a stop is and who to call to staff who see contacts", function* () {
+  test("shows where a stop is and who to call to staff who see contacts", function* () {
     const monday = testMonday();
     const lorry = yield* truck();
     const trip = yield* rpc.createTrip({
@@ -322,7 +324,7 @@ suite("board stops", (it) => {
     }
   });
 
-  it.rolledBack("puts PO lines on the board for pickup, and on a trip collects them", function* () {
+  test("puts PO lines on the board for pickup, and on a trip collects them", function* () {
     const monday = testMonday();
     const wednesday = plusDays(monday, 2);
     const mill = yield* poLines(2, wednesday);
@@ -436,7 +438,7 @@ suite("board stops", (it) => {
       .pipe(refusedAs("InvalidState"));
   });
 
-  it.rolledBack("puts stops in a lane's order among its deliveries (Trello card 75)", function* () {
+  test("puts stops in a lane's order among its deliveries (Trello card 75)", function* () {
     const monday = testMonday();
     const wednesday = plusDays(monday, 2);
     const [a, b] = yield* Effect.all([orderLine(wednesday), orderLine(wednesday)]);
