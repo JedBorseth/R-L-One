@@ -2,6 +2,7 @@ import { useAtomValue } from "@effect/atom-react";
 import type { PriceIncrease, PriceIncreaseImpact } from "@rl-one/domain";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
 import { CircleAlertIcon, FactoryIcon, ScaleIcon, TrendingUpIcon } from "lucide-react";
+import type { ReactNode } from "react";
 import { EmptyMessage, Panel, StatCard } from "@/components/app/page";
 import { CustomerLink } from "@/components/links";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -17,21 +18,16 @@ import {
 import { formatInteger, formatMoneyWhole } from "@/lib/format";
 import { cn } from "@/lib/utils";
 import { priceIncreaseImpactAtom } from "@/rpc/price-increases";
-import { limitsText, pctText } from "./increase-meta";
+import { limitsText } from "./increase-meta";
+import { pctText } from "./letter-wording";
 
-/**
- * The impact check (docs/quoting.md, "Price increases"): what a customer increase brings in
- * a year on last year's sales, against the board cost increase it has to answer. For a
- * supplier increase, the yearly board cost it adds. The board cost is null for users without
- * `costs.view`: its card and the net are left out.
- */
+/** What an increase brings or costs in a year. The board cost is null without `costs.view`. */
 export function ImpactPanel({
   increase,
-  stale,
+  stale = false,
 }: {
   readonly increase: PriceIncrease;
-  /** The editor has unsaved changes: the impact is of the saved draft. */
-  readonly stale?: boolean | undefined;
+  readonly stale?: boolean;
 }) {
   const result = useAtomValue(priceIncreaseImpactAtom(increase.id));
   return AsyncResult.builder(result)
@@ -45,11 +41,7 @@ export function ImpactPanel({
       increase.kind === "supplier" ? (
         <SupplierImpact impact={impact} increase={increase} />
       ) : (
-        <CustomerImpact
-          impact={impact}
-          limited={limitsText(increase) !== ""}
-          stale={stale ?? false}
-        />
+        <CustomerImpact impact={impact} limited={limitsText(increase) !== ""} stale={stale} />
       ),
     )
     .render();
@@ -134,13 +126,16 @@ function SupplierImpact({
 const priceText = (v: number) =>
   v.toLocaleString("en-CA", { minimumFractionDigits: 2, maximumFractionDigits: 4 });
 
+const Figure = ({ children }: { readonly children: ReactNode }) => (
+  <TableCell className="text-right tabular-nums">{children}</TableCell>
+);
+
 function CustomerImpact({
   impact,
   limited,
   stale,
 }: {
   readonly impact: PriceIncreaseImpact;
-  /** It raises only some items, and the sales are those items' alone. */
   readonly limited: boolean;
   readonly stale: boolean;
 }) {
@@ -219,16 +214,10 @@ function CustomerImpact({
                     <CustomerLink code={r.customerCode} />
                   </TableCell>
                   <TableCell className="font-medium">{r.customerName}</TableCell>
-                  <TableCell className="text-right tabular-nums">{pctText(r.pct)}</TableCell>
-                  <TableCell className="text-right tabular-nums">
-                    {formatMoneyWhole(r.annualSales)}
-                  </TableCell>
-                  <TableCell className="text-right tabular-nums">
-                    {formatMoneyWhole(r.revenueIncrease)}
-                  </TableCell>
-                  <TableCell className="text-right tabular-nums">
-                    {formatInteger(r.specCount)}
-                  </TableCell>
+                  <Figure>{pctText(r.pct)}</Figure>
+                  <Figure>{formatMoneyWhole(r.annualSales)}</Figure>
+                  <Figure>{formatMoneyWhole(r.revenueIncrease)}</Figure>
+                  <Figure>{formatInteger(r.specCount)}</Figure>
                 </TableRow>
               ))}
             </TableBody>
@@ -237,15 +226,15 @@ function CustomerImpact({
                 <TableCell className="font-medium" colSpan={2}>
                   Total
                 </TableCell>
-                <TableCell className="text-right tabular-nums">
+                <Figure>
                   {/* A blended % needs sales to weigh by; with none it would read 0%. */}
                   {sales > 0 ? pctText(blended) : "—"}
-                </TableCell>
-                <TableCell className="text-right tabular-nums">{formatMoneyWhole(sales)}</TableCell>
+                </Figure>
+                <Figure>{formatMoneyWhole(sales)}</Figure>
                 <TableCell className="text-right font-medium tabular-nums">
                   {formatMoneyWhole(impact.totalRevenueIncrease)}
                 </TableCell>
-                <TableCell className="text-right tabular-nums">{formatInteger(specs)}</TableCell>
+                <Figure>{formatInteger(specs)}</Figure>
               </TableRow>
             </TableFooter>
           </Table>

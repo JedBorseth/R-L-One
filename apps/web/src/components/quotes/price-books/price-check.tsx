@@ -10,7 +10,6 @@ import { quotingSetupAtom } from "@/rpc/quoting-setup";
 
 const NO_SETTINGS = {};
 
-/** Prices a board from the saved books, as a quote would, to check a list after editing it. */
 export function PriceCheck({
   books,
   today,

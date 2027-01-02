@@ -17,12 +17,8 @@ import { createDataTableColumns } from "@/components/data-table/features";
 import { DataTableScrollRows } from "@/components/data-table/infinite";
 import { tableSearch } from "@/components/data-table/url-state";
 import { AreaHistoryButton } from "@/components/history/history-sheet";
-
-import {
-  IncreaseStatusBadge,
-  kindLabel,
-  pctText,
-} from "@/components/quotes/increases/increase-meta";
+import { IncreaseStatusBadge, kindLabel } from "@/components/quotes/increases/increase-meta";
+import { pctText } from "@/components/quotes/increases/letter-wording";
 import { WaitingLinesNotice } from "@/components/quotes/increases/waiting-lines";
 import { Button } from "@/components/ui/button";
 import { useAccess } from "@/lib/access";
@@ -49,7 +45,6 @@ interface Row {
   readonly name: string;
   readonly effectiveDate: string;
   readonly defaultPct: number;
-  /** The book raised, or how many customers it covers. */
   readonly covers: string;
   readonly status: "Draft" | "Applied" | "Recorded";
   readonly increase: PriceIncrease;
@@ -173,12 +168,7 @@ function PriceIncreasesPage() {
   );
 }
 
-function PriceIncreasesContent({
-  onNew,
-}: {
-  /** Omitted for users who can't start an increase. */
-  readonly onNew: (() => void) | undefined;
-}) {
+function PriceIncreasesContent({ onNew }: { readonly onNew: (() => void) | undefined }) {
   const result = useAtomValue(priceIncreasesAtom);
   return AsyncResult.builder(result)
     .onInitial(() => (

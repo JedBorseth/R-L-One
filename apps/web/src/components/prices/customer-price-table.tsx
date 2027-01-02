@@ -13,17 +13,10 @@ import { yesNo } from "@/lib/csv";
 import { dateTime, formatDate, formatMoneyIn, priceEach, qty } from "@/lib/format";
 import { cn } from "@/lib/utils";
 import { DeliverToPricingButton } from "./deliver-to-pricing-dialog";
-import {
-  DeliverToPriceButton,
-  deliverToLabel,
-  EditPricesButton,
-  EditPricesDialog,
-} from "./edit-prices-dialog";
+import { deliverToLabel, EditPricesButton, EditPricesDialog } from "./edit-prices-dialog";
 
-/** One price from the first piece on: there is no quantity to say. */
 const anyQuantity = (p: CustomerPrice) => p.bands.length === 1 && p.bands[0]?.fromQty === 0;
 
-/** A price per piece in its list's currency, with what a US$ one is in Canadian dollars. */
 function EachPrice({
   value,
   list,
@@ -38,7 +31,6 @@ function EachPrice({
 /** A price stays on one line, but on a phone, where a long one breaks between its words. */
 const wholePrice = "tabular whitespace-nowrap max-md:whitespace-normal";
 
-/** What a band charges today and, while an approved increase waits, its new price and date. */
 function BandPrice({
   band,
   list,
@@ -46,7 +38,6 @@ function BandPrice({
 }: {
   readonly band: CustomerPrice["bands"][number];
   readonly list: CustomerPrice;
-  /** Say the quantity it starts at. */
   readonly from?: boolean;
 }) {
   const waiting = band.beforeIncrease;
@@ -71,8 +62,7 @@ function BandPrice({
 
 const bandsColumn: Column<CustomerPrice> = {
   header: "Bands",
-  // The column with the most to say, so it gets the room the others leave. A list with more
-  // bands than fit goes onto another line between two bands, never inside one.
+  // It gets the room the others leave, and breaks between two bands, never inside one.
   cell: (p) =>
     p.startedByOrder && p.bands[0] ? (
       <>
@@ -105,7 +95,7 @@ const bandsColumn: Column<CustomerPrice> = {
       .join(" / "),
 };
 
-/** On a phone the customer goes in the item's cell: a column of its own leaves the prices no room. */
+/** On a phone it goes in the item's cell: a column of its own leaves the prices no room. */
 function PhoneCustomer({
   of: { customerCode, customerName },
 }: {
@@ -118,7 +108,6 @@ function PhoneCustomer({
   );
 }
 
-/** On a phone, what the item is in one cell, its description first, so the prices fit beside it. */
 const phoneItemColumn = (showCustomer: boolean): Column<CustomerPrice> => ({
   header: "Item",
   cell: (p) => (
@@ -195,7 +184,7 @@ function PriceButtons({ price }: { readonly price: CustomerPrice }) {
     <>
       <EditPricesButton price={price} />
       {price.deliveryAddressId === null ? (
-        <DeliverToPriceButton price={price} />
+        <EditPricesButton price={price} deliverTo />
       ) : (
         <DeliverToPricingButton price={price} />
       )}
@@ -226,25 +215,17 @@ const phoneBandsColumn: Column<CustomerPrice> = {
   ),
 };
 
-const phoneColumns = (edit: boolean) => {
+const columnSets = (edit: boolean) => {
+  const wide = edit ? [...priceColumns, editColumn] : priceColumns;
   const bands = edit ? phoneBandsColumn : bandsColumn;
-  return { customer: [phoneItemColumn(true), bands], own: [phoneItemColumn(false), bands] };
+  return {
+    customer: { wide: [customerColumn, ...wide], phone: [phoneItemColumn(true), bands] },
+    own: { wide, phone: [phoneItemColumn(false), bands] },
+  };
 };
+const editSets = columnSets(true);
+const viewSets = columnSets(false);
 
-const columnSets = {
-  edit: {
-    customer: [customerColumn, ...priceColumns, editColumn],
-    own: [...priceColumns, editColumn],
-    phone: phoneColumns(true),
-  },
-  view: {
-    customer: [customerColumn, ...priceColumns],
-    own: priceColumns,
-    phone: phoneColumns(false),
-  },
-};
-
-/** Customer price lists, each with its Edit prices action for users who may change prices. */
 export function CustomerPriceTable({
   rows,
   showCustomer = true,
@@ -252,14 +233,11 @@ export function CustomerPriceTable({
 }: {
   readonly rows: ReadonlyArray<CustomerPrice>;
   readonly showCustomer?: boolean;
-  /** Export CSV above the table, under this file name (`DataTable`). */
   readonly exportAs?: string | undefined;
 }) {
   const canEdit = useAccess().canCall("setCustomerPriceBands");
-  const sets = canEdit ? columnSets.edit : columnSets.view;
-  const rowsOf = showCustomer ? "customer" : "own";
+  const columns = (canEdit ? editSets : viewSets)[showCustomer ? "customer" : "own"];
   const phone = useIsMobile();
-  // A click anywhere on a row opens its Edit prices, not only the button at the far end.
   const [editing, setEditing] = useState<CustomerPrice | null>(null);
   return (
     <>
@@ -267,8 +245,8 @@ export function CustomerPriceTable({
       <DataTable
         rows={rows}
         exportAs={exportAs}
-        columns={phone ? sets.phone[rowsOf] : sets[rowsOf]}
-        exportColumns={sets[rowsOf]}
+        columns={phone ? columns.phone : columns.wide}
+        exportColumns={columns.wide}
         rowKey={(p) => p.id}
         onRowClick={canEdit ? setEditing : undefined}
         empty="No customer prices."
@@ -343,7 +321,6 @@ const historyColumns: ReadonlyArray<Column<CustomerPriceChange>> = [
 
 const historyColumnsWithoutCustomer = historyColumns.filter((c) => c.header !== "Customer");
 
-/** On a phone a change is two cells: what and when, then the prices with their quantity and why. */
 const phoneHistoryColumns = (showCustomer: boolean): ReadonlyArray<Column<CustomerPriceChange>> => [
   {
     header: "Changed",
@@ -387,7 +364,6 @@ const phoneHistoryColumns = (showCustomer: boolean): ReadonlyArray<Column<Custom
 
 const phoneHistory = { customer: phoneHistoryColumns(true), own: phoneHistoryColumns(false) };
 
-/** Band changes, newest first: what each price was, what it became, and why. */
 export function CustomerPriceHistoryTable({
   rows,
   showCustomer = true,
@@ -395,7 +371,6 @@ export function CustomerPriceHistoryTable({
 }: {
   readonly rows: ReadonlyArray<CustomerPriceChange>;
   readonly showCustomer?: boolean;
-  /** Export CSV above the table, under this file name (`DataTable`). */
   readonly exportAs?: string | undefined;
 }) {
   const phone = useIsMobile();

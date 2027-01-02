@@ -11,17 +11,15 @@ import { Panel } from "@/components/app/page";
 import { ConfirmButton } from "@/components/confirm";
 import { type Column, DataTable } from "@/components/data-table";
 import { DialogButtons, DialogHead } from "@/components/dialog-parts";
-import { CustomerLink, OrderRef, PartLink, SpecLink } from "@/components/links";
-import { fillColumn, OneLine } from "@/components/one-line";
+import { OneLine } from "@/components/one-line";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Dialog, DialogContent } from "@/components/ui/dialog";
 import { Label } from "@/components/ui/label";
-import { Skeleton } from "@/components/ui/skeleton";
 import { Textarea } from "@/components/ui/textarea";
 import { useAccess } from "@/lib/access";
-import { describeExit } from "@/lib/errors";
 import { formatDate, formatInteger } from "@/lib/format";
+import { useSave } from "@/lib/use-save";
 import { queryIf } from "@/rpc/allowed";
 import { salesOrdersKey } from "@/rpc/orders";
 import {
@@ -31,7 +29,8 @@ import {
   raiseOrderLinePricesMutation,
   waitingLinesQuery,
 } from "@/rpc/price-increases";
-import { longDate } from "./increase-meta";
+import { longDate } from "./letter-wording";
+import { LinesLoaded, lineColumns } from "./line-columns";
 
 const lineWord = (n: number) => `${formatInteger(n)} ${n === 1 ? "line" : "lines"}`;
 
@@ -43,33 +42,7 @@ const basisText = (line: IncreaseOrderLine) =>
       : "Typed price: raise it only if agreed";
 
 const columns: ReadonlyArray<Column<IncreaseOrderLine>> = [
-  {
-    header: "Order",
-    cell: (l) => <OrderRef customerPo={l.customerPo} orderNo={l.orderNo} lineNo={l.lineNo} link />,
-    sort: (l) => l.customerPo || String(l.orderNo),
-  },
-  {
-    header: "Customer",
-    cell: (l) => <CustomerLink code={l.customerCode} />,
-    sort: (l) => l.customerCode,
-  },
-  {
-    header: "Item",
-    cell: (l) =>
-      l.specNo !== null ? (
-        <SpecLink specNo={l.specNo} versionNo={l.versionNo} />
-      ) : (
-        <PartLink partId={l.partId}>{l.partNo}</PartLink>
-      ),
-    sort: (l) => l.partNo,
-  },
-  {
-    header: "Description",
-    priority: 3,
-    cell: (l) => <OneLine fill>{l.description}</OneLine>,
-    className: fillColumn,
-    sort: (l) => l.description,
-  },
+  ...lineColumns(3),
   {
     header: "Ordered",
     priority: 2,
@@ -105,10 +78,9 @@ const columns: ReadonlyArray<Column<IncreaseOrderLine>> = [
 ];
 
 /**
- * Open order lines entered before a customer increase, with goods still to ship from its date
- * (docs/sales.md, "Increases on open orders"). Raise them, or keep some at the old price as an
- * exception. Lines priced from file start ticked, and go up when they ship even if nobody has
- * been through the list; a typed price goes up only from here, so it starts unticked.
+ * Open orders a customer increase has still to raise (docs/sales.md, "Increases on open orders").
+ * Lines priced from file go up when they ship anyway, so they start ticked; a typed price goes up
+ * only from here.
  */
 export function WaitingLinesPanel({ increase }: { readonly increase: PriceIncrease }) {
   const { canCall } = useAccess();
@@ -177,58 +149,50 @@ export function WaitingLinesPanel({ increase }: { readonly increase: PriceIncrea
         ) : undefined
       }
     >
-      {!AsyncResult.isSuccess(result) ? (
-        AsyncResult.isFailure(result) ? (
-          <p className="text-muted-foreground text-sm">Couldn't load the open orders.</p>
-        ) : (
-          <Skeleton className="h-20 w-full" />
-        )
-      ) : lines.length === 0 ? (
-        <p className="text-muted-foreground text-sm">No open order is waiting for this increase.</p>
-      ) : (
-        <>
-          {typed > 0 && (
-            <p className="text-muted-foreground mb-3 text-sm">
-              {typed === 1 ? "One line has a price" : `${formatInteger(typed)} lines have prices`}{" "}
-              typed on the order. {typed === 1 ? "It ships" : "They ship"} at the typed price unless
-              you tick and raise {typed === 1 ? "it" : "them"}.
-            </p>
-          )}
-          <DataTable
-            rows={lines}
-            rowKey={(l) => l.lineId}
-            columns={[
-              {
-                header: (
-                  <Checkbox
-                    aria-label="Select every line"
-                    disabled={!mayEdit}
-                    checked={
-                      chosen.length === lines.length || (chosen.length > 0 && "indeterminate")
-                    }
-                    onCheckedChange={(v) =>
-                      tick(
-                        lines.map((l) => l.lineId),
-                        v === true,
-                      )
-                    }
-                  />
-                ),
-                cell: (l) => (
-                  <Checkbox
-                    aria-label={`Select order ${l.orderNo} line ${l.lineNo}`}
-                    disabled={!mayEdit}
-                    checked={isTicked(l)}
-                    onCheckedChange={(v) => tick([l.lineId], v === true)}
-                  />
-                ),
-                className: "w-9 pr-0",
-              },
-              ...columns,
-            ]}
-          />
-        </>
-      )}
+      <LinesLoaded
+        result={result}
+        failed="Couldn't load the open orders."
+        none="No open order is waiting for this increase."
+      >
+        {typed > 0 && (
+          <p className="text-muted-foreground mb-3 text-sm">
+            {typed === 1 ? "One line has a price" : `${formatInteger(typed)} lines have prices`}{" "}
+            typed on the order. {typed === 1 ? "It ships" : "They ship"} at the typed price unless
+            you tick and raise {typed === 1 ? "it" : "them"}.
+          </p>
+        )}
+        <DataTable
+          rows={lines}
+          rowKey={(l) => l.lineId}
+          columns={[
+            {
+              header: (
+                <Checkbox
+                  aria-label="Select every line"
+                  disabled={!mayEdit}
+                  checked={chosen.length === lines.length || (chosen.length > 0 && "indeterminate")}
+                  onCheckedChange={(v) =>
+                    tick(
+                      lines.map((l) => l.lineId),
+                      v === true,
+                    )
+                  }
+                />
+              ),
+              cell: (l) => (
+                <Checkbox
+                  aria-label={`Select order ${l.orderNo} line ${l.lineNo}`}
+                  disabled={!mayEdit}
+                  checked={isTicked(l)}
+                  onCheckedChange={(v) => tick([l.lineId], v === true)}
+                />
+              ),
+              className: "w-9 pr-0",
+            },
+            ...columns,
+          ]}
+        />
+      </LinesLoaded>
       <KeepDialog
         increase={increase}
         lines={chosen}
@@ -240,7 +204,6 @@ export function WaitingLinesPanel({ increase }: { readonly increase: PriceIncrea
   );
 }
 
-/** Leaves lines out of an increase, with the reason, who and when kept on each. */
 function KeepDialog({
   increase,
   lines,
@@ -254,17 +217,15 @@ function KeepDialog({
   readonly onOpenChange: (open: boolean) => void;
   readonly onDone: () => void;
 }) {
-  const keep = useAtomSet(keepOrderLinePricesMutation, { mode: "promiseExit" });
+  const keep = useSave(keepOrderLinePricesMutation, [salesOrdersKey, priceIncreasesKey]);
   const [reason, setReason] = useState("");
-  const [pending, setPending] = useState(false);
-  const [error, setError] = useState<string | null>(null);
   const reasonId = useId();
 
   const close = (next: boolean) => {
-    if (pending) return;
+    if (keep.busy) return;
     if (!next) {
       setReason("");
-      setError(null);
+      keep.refuse(null);
     }
     onOpenChange(next);
   };
@@ -272,21 +233,16 @@ function KeepDialog({
   const confirm = async () => {
     const [first, ...rest] = lines.map((l) => l.lineId);
     if (first === undefined) return;
-    setPending(true);
-    setError(null);
-    const exit = await keep({
-      payload: { increaseId: increase.id, lineIds: [first, ...rest], reason: reason.trim() },
-      reactivityKeys: [salesOrdersKey, priceIncreasesKey],
+    const kept = await keep.run({
+      increaseId: increase.id,
+      lineIds: [first, ...rest],
+      reason: reason.trim(),
     });
-    setPending(false);
-    if (Exit.isSuccess(exit)) {
-      toast.success(`${lineWord(lines.length)} kept at the old price`);
-      setReason("");
-      onOpenChange(false);
-      onDone();
-      return;
-    }
-    setError(describeExit(exit));
+    if (!kept) return;
+    toast.success(`${lineWord(lines.length)} kept at the old price`);
+    setReason("");
+    onOpenChange(false);
+    onDone();
   };
 
   return (
@@ -306,13 +262,13 @@ function KeepDialog({
             rows={2}
           />
         </div>
-        {error && <p className="text-critical-ink text-sm">{error}</p>}
+        {keep.error && <p className="text-critical-ink text-sm">{keep.error}</p>}
         <DialogButtons
           quiet
           onCancel={() => close(false)}
-          locked={pending}
-          save={pending ? "Saving…" : "Keep the old price"}
-          disabled={pending || reason.trim() === "" || lines.length === 0}
+          locked={keep.busy}
+          save={keep.busy ? "Saving…" : "Keep the old price"}
+          disabled={keep.busy || reason.trim() === "" || lines.length === 0}
           onSave={confirm}
         />
       </DialogContent>
@@ -320,7 +276,6 @@ function KeepDialog({
   );
 }
 
-/** On the list of increases: which ones in effect still have open orders to go through. */
 export function WaitingLinesNotice({
   increases,
 }: {

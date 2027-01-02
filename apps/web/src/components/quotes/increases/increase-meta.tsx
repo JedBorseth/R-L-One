@@ -5,77 +5,67 @@ import type {
   PriceIncreaseRounding,
   PriceIncreaseSpecStatus,
 } from "@rl-one/domain";
-import { type ReactNode, useId } from "react";
+import { type ComponentProps, type ReactNode, useId } from "react";
 import { StatusBadge } from "@/components/app/page";
 import { QField } from "@/components/quotes/fields";
-
-export { longDate, pctText } from "./letter-wording";
-
-/**
- * Shared bits of the price increases screens (docs/quoting.md, "Price increases").
- */
+import { Input } from "@/components/ui/input";
 
 export const differs = (a: number, b: number) => Math.abs(a - b) > 1e-9;
 
-/** A customer at a % other than the default with no reason given. */
 export const needsReason = (c: PriceIncreaseCustomer, defaultPct: number) =>
   differs(c.pct, defaultPct) && c.reason.trim() === "";
 
-/** A supplier increase's rounding of the new grade prices (OrderlineBOX PCKs005). */
-export const roundingOptions: ReadonlyArray<{
-  readonly value: PriceIncreaseRounding;
-  readonly label: string;
-}> = [
+type Options<T> = ReadonlyArray<{ readonly value: T; readonly label: string }>;
+
+/** OrderlineBOX PCKs005. */
+export const roundingOptions: Options<PriceIncreaseRounding> = [
   { value: "none", label: "None" },
   { value: "nearest", label: "To the nearest dollar" },
   { value: "up", label: "Up to the next dollar" },
   { value: "down", label: "Down to the dollar" },
 ];
 
-export const productTypeOptions: ReadonlyArray<{
-  readonly value: PriceIncreaseProductType;
-  readonly label: string;
-}> = [
+export const productTypeOptions: Options<PriceIncreaseProductType> = [
   { value: "all", label: "All products" },
   { value: "corrugated", label: "Corrugated only" },
   { value: "non_corrugated", label: "Non-corrugated only" },
 ];
 
-export const specStatusOptions: ReadonlyArray<{
-  readonly value: PriceIncreaseSpecStatus;
-  readonly label: string;
-}> = [
+export const specStatusOptions: Options<PriceIncreaseSpecStatus> = [
   { value: "current", label: "Live and approved" },
   { value: "live", label: "Live only" },
   { value: "pending", label: "Pending only" },
 ];
 
-/** The customer increase's limits in words, e.g. "Style 201 · corrugated only"; "" for none. */
-export const limitsText = (i: {
-  readonly styleNo: string | null;
-  readonly productType: PriceIncreaseProductType;
-  readonly specStatus: PriceIncreaseSpecStatus;
-  readonly stockedOnly: boolean;
+export const labelIn = <T,>(options: Options<T>, value: T) =>
+  options.find((o) => o.value === value)!.label;
+
+/** With its dates as typed. */
+export type CustomerIncreaseDraft = Omit<PriceIncrease, "effectiveDate" | "raisedBefore"> & {
+  readonly effectiveDate: string;
   readonly raisedBefore: string | null;
-  readonly excludeItems: ReadonlyArray<string>;
-  readonly excludeGrades: ReadonlyArray<string>;
-}) =>
+};
+
+export interface DraftProps {
+  readonly draft: CustomerIncreaseDraft;
+  readonly set: <K extends keyof CustomerIncreaseDraft>(
+    key: K,
+    value: CustomerIncreaseDraft[K],
+  ) => void;
+  readonly readOnly: boolean;
+}
+
+export const limitsText = (i: CustomerIncreaseDraft) =>
   [
-    i.styleNo ? `style ${i.styleNo}` : null,
-    i.productType === "all"
-      ? null
-      : productTypeOptions.find((o) => o.value === i.productType)?.label.toLowerCase(),
-    i.specStatus === "current"
-      ? null
-      : specStatusOptions.find((o) => o.value === i.specStatus)?.label.toLowerCase(),
-    i.stockedOnly ? "with stock" : null,
-    i.raisedBefore ? `raised before ${i.raisedBefore}` : null,
-    i.excludeItems.length === 0
-      ? null
-      : i.excludeItems.length <= 3
-        ? `not ${i.excludeItems.join(", ")}`
-        : `not ${i.excludeItems.length} items left out`,
-    i.excludeGrades.length === 0 ? null : `not made from ${i.excludeGrades.join(", ")}`,
+    i.styleNo && `style ${i.styleNo}`,
+    i.productType !== "all" && labelIn(productTypeOptions, i.productType).toLowerCase(),
+    i.specStatus !== "current" && labelIn(specStatusOptions, i.specStatus).toLowerCase(),
+    i.stockedOnly && "with stock",
+    i.raisedBefore && `raised before ${i.raisedBefore}`,
+    i.excludeItems.length > 3
+      ? `not ${i.excludeItems.length} items left out`
+      : i.excludeItems.length > 0 && `not ${i.excludeItems.join(", ")}`,
+    i.excludeGrades.length > 0 && `not made from ${i.excludeGrades.join(", ")}`,
   ]
     .filter(Boolean)
     .join(" · ");
@@ -84,48 +74,47 @@ export const kindLabel = (kind: PriceIncrease["kind"]) =>
   kind === "supplier" ? "Supplier" : "Customer";
 
 export function IncreaseStatusBadge({ increase }: { readonly increase: PriceIncrease }) {
-  if (increase.status === "draft") return <StatusBadge tone="neutral">Draft</StatusBadge>;
-  if (increase.recordOnly) {
-    return <StatusBadge tone="info">Recorded</StatusBadge>;
-  }
-  if (increase.kind === "customer") {
-    // Approved ahead of its date: orders keep the old prices until it takes effect.
-    return increase.inEffect ? (
-      <StatusBadge tone="success">In effect</StatusBadge>
-    ) : (
-      <StatusBadge tone="info">Approved</StatusBadge>
-    );
-  }
-  // Applied ahead of its date: the book keeps its prices until then.
-  return increase.bookPending ? (
-    <StatusBadge tone="info">Waiting</StatusBadge>
-  ) : (
-    <StatusBadge tone="success">Applied</StatusBadge>
-  );
+  const { status, recordOnly, kind, inEffect, bookPending } = increase;
+  if (status === "draft") return <StatusBadge tone="neutral">Draft</StatusBadge>;
+  if (recordOnly) return <StatusBadge tone="info">Recorded</StatusBadge>;
+  const waits = kind === "customer" ? !inEffect : bookPending;
+  const [started, waiting] =
+    kind === "customer" ? ["In effect", "Approved"] : ["Applied", "Waiting"];
+  return <StatusBadge tone={waits ? "info" : "success"}>{waits ? waiting : started}</StatusBadge>;
 }
 
-/** What approving or applying is called: a customer increase is approved, then takes effect. */
-export const applyLabel = (increase: PriceIncrease) =>
-  increase.recordOnly
-    ? "Record increase"
-    : increase.kind === "customer"
-      ? "Approve increase"
-      : "Apply increase";
+export const applyVerb = ({ recordOnly, kind }: PriceIncrease) =>
+  recordOnly ? "Record" : kind === "customer" ? "Approve" : "Apply";
 
-/** A `QField` whose label names its input (`children` gets the input's id). */
 export function LabelledField({
-  label,
-  className,
   children,
-}: {
-  readonly label: string;
-  readonly className?: string | undefined;
+  ...field
+}: Omit<ComponentProps<typeof QField>, "htmlFor" | "children"> & {
   readonly children: (id: string) => ReactNode;
 }) {
   const id = useId();
   return (
-    <QField label={label} htmlFor={id} className={className}>
+    <QField {...field} htmlFor={id}>
       {children(id)}
     </QField>
+  );
+}
+
+export function LabelledInput({
+  label,
+  fieldClass,
+  onValue,
+  ...input
+}: {
+  readonly label: string;
+  readonly fieldClass?: string;
+  readonly onValue: (value: string) => void;
+} & Omit<ComponentProps<typeof Input>, "id" | "onChange" | "className">) {
+  return (
+    <LabelledField label={label} className={fieldClass}>
+      {(id) => (
+        <Input id={id} className="h-9" onChange={(e) => onValue(e.target.value)} {...input} />
+      )}
+    </LabelledField>
   );
 }
