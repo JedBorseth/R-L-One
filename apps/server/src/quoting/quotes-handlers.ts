@@ -205,7 +205,7 @@ export const quotesHandlers = Effect.gen(function* () {
       }),
     listMyQuoteFollowUps: () => quotes.followUps(),
     getQuote: ({ quoteNo }) => visible(quotes.get(quoteNo)),
-    rateQuote: ({ quoteNo, winRatingPct }) => visible(quotes.rate(quoteNo, winRatingPct)),
+    rateQuote: (input) => visible(quotes.rate(input)),
     createQuote: (input) => visible(quotes.create(input)),
     /**
      * A caller without `prices.view` never saw the manual prices or the quote's selling
@@ -229,9 +229,8 @@ export const quotesHandlers = Effect.gen(function* () {
         const changes = yield* quotes.previewTypeChange(quoteNos, to);
         return changes.map((change) => redactQuoteTypeChange(user, change));
       }),
-    changeQuoteType: ({ quoteNo, to }) => visible(quotes.changeType(quoteNo, to)),
-    duplicateQuote: ({ quoteNo, customerCode, keepRates, requestNo }) =>
-      visible(quotes.duplicate(quoteNo, customerCode, keepRates, requestNo)),
+    changeQuoteType: (input) => visible(quotes.changeType(input)),
+    duplicateQuote: (input) => visible(quotes.duplicate(input)),
     deleteQuote: ({ quoteNo }) => quotes.remove(quoteNo),
     sendQuote: (input) => visible(quotes.send(input)),
     /** The quote with the record of the email just sent or tried (docs/email.md). */
@@ -244,12 +243,11 @@ export const quotesHandlers = Effect.gen(function* () {
       }),
     requoteQuote: (input) => visible(quotes.requote(input)),
     setQuoteStatus: (input) => visible(quotes.setStatus(input)),
-    submitQuote: ({ quoteNo, note }) => visible(quotes.submit(quoteNo, note)),
-    withdrawQuote: ({ quoteNo, note }) => visible(quotes.withdraw(quoteNo, note)),
-    decideQuote: ({ quoteNo, decision, note, prices, acceptNoCost }) =>
-      visible(quotes.decide(quoteNo, decision, note, prices, acceptNoCost)),
-    takeBackQuoteApproval: ({ quoteNo, note }) => visible(quotes.takeBackApproval(quoteNo, note)),
-    markQuoteAiReviewed: ({ quoteNo }) => visible(quotes.markAiReviewed(quoteNo)),
+    submitQuote: (input) => visible(quotes.submit(input)),
+    withdrawQuote: (input) => visible(quotes.withdraw(input)),
+    decideQuote: (input) => visible(quotes.decide(input)),
+    takeBackQuoteApproval: (input) => visible(quotes.takeBackApproval(input)),
+    markQuoteAiReviewed: (input) => visible(quotes.markAiReviewed(input)),
     saveQuoteSet: (input) =>
       Effect.gen(function* () {
         const set = yield* sets.save(input);

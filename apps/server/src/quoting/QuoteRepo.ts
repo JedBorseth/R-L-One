@@ -6,7 +6,7 @@ import {
   CurrentUser,
   defaultPalletPrice,
   defaultPalletSize,
-  EmailOutcome,
+  IncreaseSince,
   type InvalidState,
   ItemNo,
   type ItemOrdering,
@@ -16,18 +16,25 @@ import {
   pricesStayApproved,
   QUOTE_LIST_LIMIT,
   Quote,
+  QuoteCopy,
   type QuoteCopyPatch,
   QuoteCopyPrices,
+  QuoteEmail,
+  QuoteEvent,
+  type QuoteEventAction,
   type QuoteFilter,
   QuoteFilterOptions,
+  QuoteFollowUp,
   QuoteFollowUpDue,
   QuoteFollowUps,
   type QuoteIntake,
   QuoteListSummary,
   type QuoteMoveType,
   type QuoteNoteBlock,
-  type QuotePriceDecision,
-  QuoteSendMethod,
+  QuotePriceApproval,
+  type QuoteRpcs,
+  QuoteSend,
+  type QuoteSendMethod,
   QuoteSet,
   QuoteSizeMatch,
   type QuoteSort,
@@ -37,10 +44,11 @@ import {
   QuoteTypeChange,
   QuoteTypeChangeBreak,
   type QuoteTypeId,
-  type RequotePrices,
+  QuoteVersion,
   type RequoteReason,
   type SaveQuoteInput,
   SPEC_SIZE_TOLERANCE_16THS,
+  SpecPriceHistoryRow,
   StaffEmail,
   type StaffUser,
   sameQuantity,
@@ -53,7 +61,6 @@ import {
 import {
   type BaseInputs,
   blankOverrideChange,
-  type CalcResult,
   type CustomInputs,
   carriedPrices,
   clamp,
@@ -90,6 +97,7 @@ import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as Schema from "effect/Schema";
+import * as Struct from "effect/Struct";
 import * as SqlClient from "effect/sql/SqlClient";
 import { copyFilesSql } from "../attachments/drawingSql.ts";
 import {
@@ -105,12 +113,8 @@ import { IMPORT_USER } from "../quote-import/importUser.ts";
 import type { OldQuoteShape } from "../quote-import/OldQuote.ts";
 import { QuoteRequestNotices } from "../quote-requests/QuoteRequestNotices.ts";
 import { requestForQuote } from "../quote-requests/QuoteRequestRepo.ts";
-import {
-  compoundedSince,
-  customerIncreasesSince,
-  increasesOf,
-  readIncreases,
-} from "../sales/lastOrder.ts";
+import { compoundedSince, customerIncreasesSince, increasesOf } from "../sales/lastOrder.ts";
+import { actorEmail, actorId } from "../shared/Actor.ts";
 import {
   AiRowFields,
   aiConversionOf,
@@ -120,26 +124,28 @@ import {
 } from "../shared/AiConversions.ts";
 import { atOnce } from "../shared/atOnce.ts";
 import { seesContacts } from "../shared/Contacts.ts";
+import { canonical } from "../shared/canonical.ts";
 import { ItemNumbers, References, Sequences } from "../shared/index.ts";
 import { decodeJsonRows, jsonRows } from "../shared/JsonRows.ts";
 import { blankLast, keysetPage, type SortKey, wordKeys } from "../shared/Paging.ts";
+import type { Payloads } from "../shared/payload.ts";
 import { invalid, invalidState, notFound } from "../shared/refusals.ts";
 import { accountRepEmail } from "../shared/reps.ts";
-import { rowsAs, rowsOf } from "../shared/rows.ts";
-import { decodeJsonPriceHistory, lastPricedOf, priceHistoryJson } from "../specs/priceHistory.ts";
+import { atomic, rowAs, rowsAs, rowsOf } from "../shared/rows.ts";
+import { given, oneOr, onlyGiven, requireAccount } from "../shared/sqlParts.ts";
+import { lastPricedOf, priceHistoryJson } from "../specs/priceHistory.ts";
 import { ApprovalNotices } from "./ApprovalNotices.ts";
 import {
-  APPROVER_ABLE,
   type ApprovalRules,
   actsAsApprover,
   approvalApplies,
   approvalOn,
   isApprover,
   needsApproval,
-  needsApprovalSql as needsApprovalUnder,
+  needsApprovalSql,
+  RULES_COLUMNS,
   readApprovalRules,
   rulesFrom,
-  SETTINGS_VALUE,
   topTotalSql,
   worthOf,
 } from "./approval.ts";
@@ -151,9 +157,6 @@ import { QuotingSetupRepo } from "./QuotingSetupRepo.ts";
 import { TYPE_CHANGE_LOST } from "./redact.ts";
 import { replacedSql, wentOutSql } from "./replaced.ts";
 import { wonBetween } from "./wonSql.ts";
-
-// ---------------------------------------------------------------------------------------
-// Rows
 
 const BreakRow = Schema.Struct({
   quoteId: Schema.Int,
@@ -170,65 +173,36 @@ const BreakRow = Schema.Struct({
 });
 type BreakRow = typeof BreakRow.Type;
 const readBreaks = rowsAs(BreakRow);
-const decodeJsonBreaks = decodeJsonRows(BreakRow);
-
+const BREAK_COLUMNS = `
+  qb.quote_id AS "quoteId", qb.seq, qb.quantity::float8 AS quantity,
+  qb.unit_cost::float8 AS "unitCost", qb.calc_unit_price::float8 AS "calcUnitPrice",
+  qb.unit_price::float8 AS "unitPrice", qb.price_override AS "priceOverride",
+  qb.total::float8 AS total, qb.margin_pct::float8 AS "marginPct",
+  qb.labour_hours::float8 AS "labourHours", qb.delivered_unit_price::float8 AS "deliveredUnitPrice"`;
 /** The breaks of the quote whose id is the SQL `quoteId`, as a JSON column. */
 const breaksJson = (quoteId: string) =>
-  jsonRows(
-    `SELECT qb.quote_id AS "quoteId", qb.seq, qb.quantity::float8 AS quantity,
-            qb.unit_cost::float8 AS "unitCost", qb.calc_unit_price::float8 AS "calcUnitPrice",
-            qb.unit_price::float8 AS "unitPrice", qb.price_override AS "priceOverride",
-            qb.total::float8 AS total, qb.margin_pct::float8 AS "marginPct",
-            qb.labour_hours::float8 AS "labourHours",
-            qb.delivered_unit_price::float8 AS "deliveredUnitPrice"
-     FROM quote_breaks qb WHERE qb.quote_id = ${quoteId}`,
-    "x.seq",
-  );
-/** A quote `q`'s breaks as a JSON column. */
-const BREAKS_JSON = breaksJson("q.id");
+  jsonRows(`SELECT ${BREAK_COLUMNS} FROM quote_breaks qb WHERE qb.quote_id = ${quoteId}`, "x.seq");
 
-const QuoteSummaryRowFields = {
+const SummaryRow = Schema.Struct({
+  ...Struct.omit(QuoteSummary.fields, [
+    "needsApproval",
+    "breaks",
+    "topTotal",
+    "minMarginPct",
+    "flagIds",
+  ]),
   id: Schema.Int,
-  quoteNo: Schema.Int,
   itemNo: Schema.NullOr(Schema.String),
   itemVersion: Schema.Int,
-  reference: Schema.String,
-  quoteType: Schema.String,
-  customerCode: Schema.NullOr(Schema.String),
-  customerName: Schema.NullOr(Schema.String),
-  repCode: Schema.NullOr(Schema.String),
-  title: Schema.String,
-  yourRef: Schema.String,
-  description: Schema.String,
-  quoteDate: Schema.String,
-  validUntil: Schema.String,
-  status: Schema.Literals(["draft", "sent", "won", "lost"]),
-  approvalStatus: Schema.Literals(["none", "submitted", "approved", "changes", "rejected"]),
   /** Submitted though the rules asked for no approval (`needsApproval`). */
   approvalAsked: Schema.Boolean,
-  specNo: Schema.NullOr(ItemNo),
-  salesOrderNo: Schema.NullOr(Schema.Int),
-  createdAt: Schema.Date,
-  createdBy: Schema.NullOr(Schema.String),
-  createdByName: Schema.NullOr(Schema.String),
   createdByEmail: Schema.NullOr(Schema.String),
   /** Who last changed its customer, inputs or prices, other than an approver (`save`). */
   pricedBy: Schema.NullOr(Schema.String),
   pricedByEmail: Schema.NullOr(Schema.String),
-  updatedAt: Schema.Date,
-  versionNo: Schema.Int,
-  versionCount: Schema.Int,
-  replacedBy: Schema.NullOr(Schema.String),
-  costMissing: Schema.Boolean,
-  winRatingPct: Schema.NullOr(Schema.Int),
-  lostReasonCode: Schema.NullOr(Schema.String),
-  lostReason: Schema.NullOr(Schema.String),
-  aiUnreviewed: Schema.Boolean,
-  rebuildsItem: Schema.Boolean,
-};
-const QuoteSummaryRowSchema = Schema.Struct(QuoteSummaryRowFields);
-type QuoteSummaryRow = typeof QuoteSummaryRowSchema.Type;
-const ListRow = Schema.Struct({ ...QuoteSummaryRowFields, breaks: Schema.Array(BreakRow) });
+});
+type SummaryRow = typeof SummaryRow.Type;
+const ListRow = Schema.Struct({ ...SummaryRow.fields, breaks: Schema.Array(BreakRow) });
 const decodeJsonListRows = decodeJsonRows(ListRow);
 /** A row of `page`, with what its order is worked out from besides its own columns. */
 const PageRow = Schema.Struct({
@@ -239,100 +213,79 @@ const PageRow = Schema.Struct({
 type PageRow = typeof PageRow.Type;
 const decodeJsonPageRows = decodeJsonRows(PageRow);
 
+/** What an order already pays for, and so is made. */
+interface PaidTooling {
+  readonly die: boolean;
+  readonly plates: boolean;
+}
+
 /** The new die or plates a quote needs, from its row. */
-const toolingOf = (row: {
-  readonly newDieNeeded: boolean;
-  readonly newPlateNeeded: boolean;
-  readonly newPlateColours: ReadonlyArray<string>;
-}): QuoteTooling => ({
+const toolingOf = (row: QuoteRow): QuoteTooling => ({
   newDie: row.newDieNeeded,
   newPlates: row.newPlateNeeded,
   plateColours: row.newPlateColours,
 });
-
-/** The same for its next version or copy: what an order already paid for is made. */
-const toolingToMake = (
-  row: Parameters<typeof toolingOf>[0],
-  paid: { readonly die: boolean; readonly plates: boolean },
-): QuoteTooling => {
-  const { newDie, newPlates, plateColours } = toolingOf(row);
-  return {
-    newDie: newDie && !paid.die,
-    newPlates: newPlates && !paid.plates,
-    plateColours,
-  };
-};
+const stillToMake = (tooling: QuoteTooling, paid: PaidTooling): QuoteTooling => ({
+  newDie: tooling.newDie && !paid.die,
+  newPlates: tooling.newPlates && !paid.plates,
+  plateColours: tooling.plateColours,
+});
 
 /** `row` with its tooling charges settled; a die or plates an order pays for is not made again. */
-const withSettled = (
-  row: QuoteRow,
-  settled: {
-    readonly inputs: unknown;
-    readonly results: unknown;
-    readonly die: boolean;
-    readonly plates: boolean;
-  },
-): QuoteRow => ({
+const withSettled = <R extends QuoteRow>(
+  row: R,
+  settled: PaidTooling & { readonly inputs: unknown; readonly results: unknown },
+): R => ({
   ...row,
-  inputs: settled.inputs as QuoteRow["inputs"],
-  results: settled.results as QuoteRow["results"],
+  inputs: settled.inputs,
+  results: settled.results,
   newDieNeeded: row.newDieNeeded && !settled.die,
   newPlateNeeded: row.newPlateNeeded && !settled.plates,
 });
 
 /** The columns that keep `tooling`. Colours are kept only with new plates. */
-const toolingColumns = (tooling: QuoteTooling) => {
-  const colours = tooling.plateColours.map((c) => c.trim()).filter((c) => c !== "");
-  return {
-    new_die_needed: tooling.newDie,
-    new_plate_needed: tooling.newPlates,
-    new_plate_colours: tooling.newPlates ? colours : [],
-  };
-};
+const toolingColumns = (tooling: QuoteTooling) => ({
+  new_die_needed: tooling.newDie,
+  new_plate_needed: tooling.newPlates,
+  new_plate_colours: tooling.newPlates
+    ? tooling.plateColours.map((c) => c.trim()).filter((c) => c !== "")
+    : [],
+});
 
 const QuoteRowSchema = Schema.Struct({
-  ...QuoteSummaryRowFields,
-  contactId: Schema.NullOr(Schema.Int),
-  validDays: Schema.Int,
-  lostNote: Schema.String,
-  sentAt: Schema.NullOr(Schema.Date),
-  inputs: Schema.Unknown,
-  results: Schema.Unknown,
+  ...SummaryRow.fields,
+  ...Struct.pick(Quote.fields, [
+    "contactId",
+    "validDays",
+    "lostNote",
+    "sentAt",
+    "inputs",
+    "results",
+    "fxUSDCAD",
+    "usdSell",
+    "customerCurrency",
+    "customerNotes",
+    "internalNotes",
+    "quoteRequestNo",
+    "approvedWithoutCost",
+    "updatedBy",
+    "requoteOf",
+    "ownTerms",
+  ]),
+  ...Struct.omit(QuoteCopy.fields, ["prices", "note"]),
+  copyPrices: QuoteCopyPrices,
+  copyNote: Schema.String,
   priceOverrides: Schema.Unknown,
-  fxUSDCAD: Schema.NullOr(Schema.Number),
-  usdSell: Schema.NullOr(Schema.Number),
-  customerCurrency: Schema.NullOr(Schema.String),
-  customerNotes: Schema.String,
-  internalNotes: Schema.String,
   notesDoc: Schema.Unknown,
   specId: Schema.NullOr(Schema.Int),
-  quoteRequestNo: Schema.NullOr(Schema.Int),
   newDieNeeded: Schema.Boolean,
   newPlateNeeded: Schema.Boolean,
   newPlateColours: Schema.Array(Schema.String),
-  approvedWithoutCost: Schema.Boolean,
   askedIntake: Schema.Unknown,
   authorRepCode: Schema.NullOr(Schema.String),
   authorPhone: Schema.String,
-  updatedBy: Schema.NullOr(Schema.String),
   familyId: Schema.NullOr(Schema.Int),
-  requoteOf: Schema.NullOr(Schema.String),
-  ourRef: Schema.String,
-  join: Schema.String,
-  printed: Schema.String,
-  priceUnit: Schema.Literals(["each", "per_m", "per_set"]),
-  shipToAddressId: Schema.NullOr(Schema.Int),
-  hiddenQuantities: Schema.Array(Schema.Number),
-  showDelivered: Schema.Boolean,
-  copyPrices: QuoteCopyPrices,
-  copyNote: Schema.String,
-  attention: Schema.String,
-  specialInstructions: Schema.String,
-  approvedBy: Schema.String,
-  palletPrice: Schema.NullOr(Schema.Number),
-  palletSize: Schema.String,
   classificationCode: Schema.NullOr(Schema.String),
-  ownTerms: Schema.NullOr(Schema.String),
   sentTerms: Schema.Unknown,
   minOrderQty: Schema.NullOr(Schema.Int),
   reorderFrequency: Schema.String,
@@ -346,37 +299,18 @@ const QuoteRowSchema = Schema.Struct({
 });
 /** A quote as stored, with its customer, spec number and author joined. */
 export type QuoteRow = typeof QuoteRowSchema.Type;
-const decodeQuoteRows = Schema.decodeUnknownEffect(Schema.Array(QuoteRowSchema));
+const readQuoteRows = rowsAs(QuoteRowSchema);
 
-const EventRow = Schema.Struct({
-  id: Schema.Int,
-  action: Schema.String,
-  note: Schema.String,
-  createdAt: Schema.Date,
-  createdBy: Schema.NullOr(Schema.String),
-  createdByName: Schema.NullOr(Schema.String),
-});
-const decodeJsonEvents = decodeJsonRows(EventRow);
 const VersionRow = Schema.Struct({
-  id: Schema.Int,
-  quoteNo: Schema.Int,
-  reference: Schema.String,
-  quoteDate: Schema.String,
-  sentAt: Schema.NullOr(Schema.Date),
-  status: Schema.String,
-  reason: Schema.String,
-  specNo: Schema.NullOr(ItemNo),
-  wonAt: Schema.NullOr(Schema.Date),
-  wonQuantity: Schema.NullOr(Schema.Number),
+  ...Struct.omit(QuoteVersion.fields, ["prices"]),
   hiddenQuantities: Schema.Array(Schema.Number),
   copyPrices: QuoteCopyPrices,
   results: Schema.Unknown,
   breaks: Schema.Array(BreakRow),
 });
-const decodeJsonVersions = decodeJsonRows(VersionRow);
 /** Every version of quote `q`, itself included, each with its breaks, as a JSON column. */
 const VERSIONS_JSON = jsonRows(
-  `SELECT f.id, f.quote_no AS "quoteNo", f.reference, f.quote_date::text AS "quoteDate",
+  `SELECT f.quote_no AS "quoteNo", f.reference, f.quote_date::text AS "quoteDate",
           f.sent_at AS "sentAt", f.status, f.requote_reason AS reason, fs.item_no AS "specNo",
           CASE WHEN f.status = 'won' THEN f.decided_at END AS "wonAt",
           CASE WHEN f.status = 'won' THEN
@@ -394,48 +328,13 @@ const VERSIONS_JSON = jsonRows(
    WHERE coalesce(f.family_id, f.id) = coalesce(q.family_id, q.id)`,
   `x."quoteNo"`,
 );
-const SendRow = Schema.Struct({
-  id: Schema.Int,
-  method: QuoteSendMethod,
-  recipients: Schema.Array(Schema.String),
-  note: Schema.String,
-  prices: Schema.Unknown,
-  sentAt: Schema.Date,
-  sentByName: Schema.NullOr(Schema.String),
-});
-const decodeJsonSends = decodeJsonRows(SendRow);
-/** Every time quote `q` was sent, as a JSON column. */
-const SENDS_JSON = jsonRows(
-  `SELECT qs.id, qs.method, qs.recipients, qs.note, qs.prices, qs.sent_at AS "sentAt",
-          su.name AS "sentByName"
-   FROM quote_sends qs LEFT JOIN auth_user su ON su.id = qs.sent_by
-   WHERE qs.quote_id = q.id`,
-  "x.id",
-);
-const EmailRow = Schema.Struct({
-  id: Schema.Int,
-  sendId: Schema.NullOr(Schema.Int),
-  recipients: Schema.Array(Schema.String),
-  cc: Schema.Array(Schema.String),
-  withheld: Schema.Array(Schema.String),
-  subject: Schema.String,
-  outcome: EmailOutcome,
-  detail: Schema.String,
-  sentAt: Schema.Date,
-  sentByName: Schema.NullOr(Schema.String),
-});
-const decodeJsonEmails = decodeJsonRows(EmailRow);
+
 /** An approver's answer to each price of quote `q` (`quote_price_approvals`), as a JSON column. */
 const PriceApprovalRow = Schema.Struct({
-  quantity: Schema.Number,
-  approved: Schema.Boolean,
+  ...QuotePriceApproval.fields,
   unitPrice: Schema.Number,
-  minUnitPrice: Schema.NullOr(Schema.Number),
-  decidedBy: Schema.NullOr(Schema.String),
-  decidedAt: Schema.Date,
 });
 type PriceApprovalRow = typeof PriceApprovalRow.Type;
-const decodeJsonPriceApprovals = decodeJsonRows(PriceApprovalRow);
 const PRICE_APPROVALS_JSON = jsonRows(
   `SELECT pa.quantity::float8 AS quantity, pa.approved, pa.unit_price::float8 AS "unitPrice",
           pa.min_unit_price::float8 AS "minUnitPrice", pu2.name AS "decidedBy",
@@ -445,14 +344,58 @@ const PRICE_APPROVALS_JSON = jsonRows(
   "x.quantity",
 );
 
-/** Every email of quote `q` from orders@, sent or tried, as a JSON column. */
-const EMAILS_JSON = jsonRows(
-  `SELECT es.id, es.send_id AS "sendId", es.recipients, es.cc, es.withheld, es.subject,
-          es.outcome, es.detail, es.sent_at AS "sentAt", eu.name AS "sentByName"
-   FROM email_sends es LEFT JOIN auth_user eu ON eu.id = es.sent_by
-   WHERE es.document_type = 'quote' AND es.document_id = q.id`,
-  "x.id",
-);
+const jsonList = <S extends Schema.Top>(row: S) => Schema.toCodecJson(Schema.Array(row));
+const readPriceApprovals = rowAs(Schema.Struct({ rows: jsonList(PriceApprovalRow) }));
+
+/** What `get` reads in one statement: the quote, its lists and its customer's price increases. */
+const readDetails = rowsOf({
+  ...QuoteRowSchema.fields,
+  settingsValue: Schema.Unknown,
+  approverAble: Schema.Unknown,
+  breaks: jsonList(BreakRow),
+  events: jsonList(QuoteEvent),
+  versions: jsonList(VersionRow),
+  sends: jsonList(QuoteSend),
+  emails: jsonList(QuoteEmail),
+  nextFollowUp: jsonList(QuoteFollowUp),
+  priceApprovals: jsonList(PriceApprovalRow),
+  set: Schema.Unknown,
+  priceHistory: jsonList(SpecPriceHistoryRow),
+  increases: jsonList(IncreaseSince),
+});
+const DETAIL_LISTS = `
+  ${breaksJson("q.id")} AS breaks,
+  ${jsonRows(
+    `SELECT e.id, e.action, e.note, e.created_at AS "createdAt", e.created_by AS "createdBy",
+            said_by(u.name, e.via_ai) AS "createdByName"
+     FROM quote_events e LEFT JOIN auth_user u ON u.id = e.created_by
+     WHERE e.quote_id = q.id`,
+    "x.id",
+  )} AS events,
+  ${VERSIONS_JSON} AS versions,
+  ${jsonRows(
+    `SELECT qs.id, qs.method, qs.recipients, qs.note, qs.prices, qs.sent_at AS "sentAt",
+            su.name AS "sentByName"
+     FROM quote_sends qs LEFT JOIN auth_user su ON su.id = qs.sent_by
+     WHERE qs.quote_id = q.id`,
+    "x.id",
+  )} AS sends,
+  ${jsonRows(
+    `SELECT es.id, es.send_id AS "sendId", es.recipients, es.cc, es.withheld, es.subject,
+            es.outcome, es.detail, es.sent_at AS "sentAt", eu.name AS "sentByName"
+     FROM email_sends es LEFT JOIN auth_user eu ON eu.id = es.sent_by
+     WHERE es.document_type = 'quote' AND es.document_id = q.id`,
+    "x.id",
+  )} AS emails,
+  ${jsonRows(
+    `SELECT t.id AS "taskId", t.assigned_to AS "assignedTo", t.due_on::text AS "dueOn"
+     FROM crm_tasks t WHERE t.quote_id = q.id AND t.completed_at IS NULL
+     ORDER BY t.due_on, t.id LIMIT 1`,
+    `x."taskId"`,
+  )} AS "nextFollowUp",
+  ${PRICE_APPROVALS_JSON} AS "priceApprovals",
+  ${QUOTE_SET_JSON} AS "set",
+  ${priceHistoryJson("q.id")} AS "priceHistory"`;
 
 /** What the history and the contact log say of each way a quote is sent. */
 const SENT_HOW: Record<QuoteSendMethod, string> = {
@@ -461,8 +404,6 @@ const SENT_HOW: Record<QuoteSendMethod, string> = {
   phone: "by phone",
   other: "another way",
 };
-
-const readReferences = rowsOf({ reference: Schema.String });
 
 /** What staff see for each requote reason. */
 const REQUOTE_REASON: Record<RequoteReason, string> = {
@@ -474,9 +415,31 @@ const REQUOTE_REASON: Record<RequoteReason, string> = {
 };
 
 const decodeQuote = Schema.decodeUnknownEffect(Quote);
+const decodeSummaries = Schema.decodeUnknownEffect(Schema.Array(QuoteSummary));
+const decodeSet = Schema.decodeUnknownEffect(QuoteSet);
+const readIds = rowsOf({ id: Schema.Int });
 const readCodeRows = rowsOf({ code: Schema.String });
-const decodeSummary = Schema.decodeUnknownEffect(QuoteSummary);
+const readReferences = rowsOf({ reference: Schema.String });
+const readDescriptions = rowsOf({ description: Schema.String });
+const readOwners = rowsOf({ customerCode: Schema.NullOr(Schema.String) });
+const readOpenFollowUps = rowsOf({ taskId: Schema.Int, quoteId: Schema.Int });
+const readFollowUpsDue = rowsAs(QuoteFollowUpDue);
 const readSizeMatches = rowsAs(QuoteSizeMatch);
+const readFilterOptions = rowAs(QuoteFilterOptions);
+const readSummaryRows = rowsOf({
+  kind: Schema.Literals(["open", "lost", "status"]),
+  code: Schema.NullOr(Schema.String),
+  description: Schema.String,
+  count: Schema.Int,
+  value: Schema.Number,
+  weighted: Schema.Number,
+  unrated: Schema.Int,
+  toConvert: Schema.Int,
+  expired: Schema.Int,
+  awaiting: Schema.Int,
+  ai: Schema.Int,
+});
+const isStaffEmail = Schema.is(StaffEmail);
 
 /** Past this a typed size is a slip of the keys, and is not kept as a size. */
 const MAX_SIZE_INCHES = 100_000;
@@ -499,44 +462,6 @@ const sizeColumns = (dims: QuoteDescription["dims"]) => {
   };
   return size.length > 0 && size.width > 0 ? size : none;
 };
-const decodeSet = Schema.decodeUnknownEffect(QuoteSet);
-const decodeIds = Schema.decodeUnknownEffect(Schema.Array(Schema.Struct({ id: Schema.Int })));
-const OwnerRow = Schema.Struct({ customerCode: Schema.NullOr(Schema.String) });
-const readOwners = rowsAs(OwnerRow);
-const readDescriptions = rowsOf({ description: Schema.String });
-const FollowUpRow = Schema.Struct({
-  taskId: Schema.Int,
-  quoteId: Schema.Int,
-  assignedTo: Schema.NullOr(Schema.String),
-  dueOn: Schema.String,
-});
-const readFollowUps = rowsAs(FollowUpRow);
-const decodeJsonFollowUps = decodeJsonRows(FollowUpRow);
-/** Quote `q`'s next open follow-up as a JSON column: a list of one, or none. */
-const NEXT_FOLLOW_UP_JSON = jsonRows(
-  `SELECT t.id AS "taskId", t.quote_id AS "quoteId", t.assigned_to AS "assignedTo",
-          t.due_on::text AS "dueOn"
-   FROM crm_tasks t WHERE t.quote_id = q.id AND t.completed_at IS NULL
-   ORDER BY t.due_on, t.id LIMIT 1`,
-  `x."taskId"`,
-);
-const readFollowUpsDue = rowsAs(QuoteFollowUpDue);
-const SummaryRow = Schema.Struct({
-  kind: Schema.Literals(["open", "lost", "status"]),
-  code: Schema.NullOr(Schema.String),
-  description: Schema.String,
-  count: Schema.Int,
-  value: Schema.Number,
-  weighted: Schema.Number,
-  unrated: Schema.Int,
-  toConvert: Schema.Int,
-  expired: Schema.Int,
-  awaiting: Schema.Int,
-  ai: Schema.Int,
-});
-const decodeFilterOptions = Schema.decodeUnknownEffect(QuoteFilterOptions);
-const readSummaryRows = rowsAs(SummaryRow);
-const isStaffEmail = Schema.is(StaffEmail);
 
 const QUOTE_SUMMARY_SELECT = `
   q.id, q.quote_no AS "quoteNo", q.item_no AS "itemNo", q.item_version AS "itemVersion", q.reference,
@@ -626,24 +551,21 @@ const marginOf = (row: PageRow) => {
   const min = minBreakOf(row);
   return min && min.unitPrice > 0 && !row.costMissing ? min.marginPct : null;
 };
-const winRatingOf = (row: PageRow) =>
-  row.status === "draft" || row.status === "sent" ? row.winRatingPct : null;
 const unpricedLast: SortKey<PageRow> = blankLast(
   "coalesce(mb.unit_price, 0) = 0",
   (r) => (minBreakOf(r)?.unitPrice ?? 0) === 0,
 );
 
 /**
- * How `page` orders each sort; the quote number makes every quote unique. `mb` is
- * `MIN_BREAK_JOIN`, `ask` what the request asks of the row (`page`).
+ * How `page` orders each sort, before the quote number. `mb` is `MIN_BREAK_JOIN`, `ask` what the
+ * request asks of the row (`page`).
  */
-const quoteNoKey: SortKey<PageRow> = { sql: "q.quote_no", type: "int", value: (r) => r.quoteNo };
 const quoteSortKeys: Record<QuoteSort, ReadonlyArray<SortKey<PageRow>>> = {
   // In the order they were raised, whichever customer's letters they start with.
-  reference: [quoteNoKey],
-  customer: [...wordKeys<PageRow>("coalesce(c.name, '')", (r) => r.customerName ?? ""), quoteNoKey],
-  title: [...wordKeys<PageRow>("q.title", (r) => r.title), quoteNoKey],
-  quoteType: [{ sql: "q.quote_type", type: "text", value: (r) => r.quoteType }, quoteNoKey],
+  reference: [],
+  customer: wordKeys("coalesce(c.name, '')", (r) => r.customerName ?? ""),
+  title: wordKeys("q.title", (r) => r.title),
+  quoteType: [{ sql: "q.quote_type", type: "text", value: (r) => r.quoteType }],
   minQty: [
     blankLast("mb.quantity IS NULL", (r) => minBreakOf(r) === undefined),
     {
@@ -651,7 +573,6 @@ const quoteSortKeys: Record<QuoteSort, ReadonlyArray<SortKey<PageRow>>> = {
       type: "numeric",
       value: (r) => minBreakOf(r)?.quantity ?? 0,
     },
-    quoteNoKey,
   ],
   unitPrice: [
     unpricedLast,
@@ -660,7 +581,6 @@ const quoteSortKeys: Record<QuoteSort, ReadonlyArray<SortKey<PageRow>>> = {
       type: "numeric",
       value: (r) => minBreakOf(r)?.unitPrice ?? 0,
     },
-    quoteNoKey,
   ],
   margin: [
     blankLast(`NOT coalesce(${HAS_MARGIN}, false)`, (r) => marginOf(r) === null),
@@ -669,83 +589,54 @@ const quoteSortKeys: Record<QuoteSort, ReadonlyArray<SortKey<PageRow>>> = {
       type: "numeric",
       value: (r) => marginOf(r) ?? 0,
     },
-    quoteNoKey,
   ],
   total: [
     unpricedLast,
     { sql: "coalesce(mb.total, 0)", type: "numeric", value: (r) => minBreakOf(r)?.total ?? 0 },
-    quoteNoKey,
   ],
   // Only an open quote shows one.
   winRating: [
     blankLast(
       "q.status NOT IN ('draft', 'sent') OR q.win_rating_pct IS NULL",
-      (r) => winRatingOf(r) === null,
+      (r) => !isOpen(r) || r.winRatingPct === null,
     ),
     { sql: "coalesce(q.win_rating_pct, 0)", type: "int", value: (r) => r.winRatingPct ?? 0 },
-    quoteNoKey,
   ],
-  status: [{ sql: "q.status", type: "text", value: (r) => r.status }, quoteNoKey],
+  status: [{ sql: "q.status", type: "text", value: (r) => r.status }],
   approval: [
     {
       sql: "CASE WHEN q.approval_status = 'none' AND ask.needs THEN 'needs' ELSE q.approval_status END",
       type: "text",
       value: (r) => (r.approvalStatus === "none" && r.needs ? "needs" : r.approvalStatus),
     },
-    quoteNoKey,
   ],
-  quoteDate: [{ sql: "q.quote_date", type: "date", value: (r) => r.quoteDate }, quoteNoKey],
-  author: [
-    ...wordKeys<PageRow>(
-      "coalesce(cu.name, q.created_by, '')",
-      (r) => r.createdByName ?? r.createdBy ?? "",
-    ),
-    quoteNoKey,
-  ],
+  quoteDate: [{ sql: "q.quote_date", type: "date", value: (r) => r.quoteDate }],
+  author: wordKeys(
+    "coalesce(cu.name, q.created_by, '')",
+    (r) => r.createdByName ?? r.createdBy ?? "",
+  ),
 };
-/** Newest first, after the quote whose number was typed. */
-const newestFirst: ReadonlyArray<SortKey<PageRow>> = [
-  { sql: "q.id", type: "int", value: (r) => r.id, desc: true },
-];
-const exactFirst: ReadonlyArray<SortKey<PageRow>> = [
-  { sql: "ask.exact", type: "boolean", value: (r) => r.exact, desc: true },
-  ...newestFirst,
-];
+const quoteNoKey: SortKey<PageRow> = { sql: "q.quote_no", type: "int", value: (r) => r.quoteNo };
+const exactFirst: SortKey<PageRow> = {
+  sql: "ask.exact",
+  type: "boolean",
+  value: (r) => r.exact,
+  desc: true,
+};
+const newestFirst: SortKey<PageRow> = { sql: "q.id", type: "int", value: (r) => r.id, desc: true };
 const MIN_BREAK_SORTS: ReadonlySet<QuoteSort> = new Set(["minQty", "unitPrice", "margin", "total"]);
 
 const isRecord = (v: unknown): v is Record<string, unknown> =>
   typeof v === "object" && v !== null && !Array.isArray(v);
 
-/** JSON with object keys sorted, to compare two values. */
-const stable = (v: unknown): string => {
-  if (Array.isArray(v)) return `[${v.map(stable).join(",")}]`;
-  if (isRecord(v)) {
-    return `{${Object.keys(v)
-      .sort()
-      .filter((k) => v[k] !== undefined)
-      .map((k) => `${JSON.stringify(k)}:${stable(v[k])}`)
-      .join(",")}}`;
-  }
-  return JSON.stringify(v === undefined ? null : v);
-};
+const isOpen = (quote: { readonly status: QuoteStatus }) =>
+  quote.status === "draft" || quote.status === "sent";
 
 /** The customer's copy fields of a stored quote. */
 const copyOf = (row: QuoteRow) => ({
-  ourRef: row.ourRef,
-  yourRef: row.yourRef,
-  join: row.join,
-  printed: row.printed,
-  priceUnit: row.priceUnit,
-  shipToAddressId: row.shipToAddressId,
-  hiddenQuantities: row.hiddenQuantities,
-  showDelivered: row.showDelivered,
+  ...Struct.pick(row, Struct.keys(Struct.omit(QuoteCopy.fields, ["prices", "note"]))),
   prices: row.copyPrices,
   note: row.copyNote,
-  attention: row.attention,
-  specialInstructions: row.specialInstructions,
-  approvedBy: row.approvedBy,
-  palletPrice: row.palletPrice,
-  palletSize: row.palletSize,
 });
 
 /** The parts of a customer's copy that are that customer's, blank for a copy to another. */
@@ -759,6 +650,12 @@ const NOBODYS = {
   approvedBy: "",
 } satisfies QuoteCopyPatch;
 
+/** The pallet charge a new quote starts with. */
+const defaultPallet = ({ settings }: QuotingContext) => ({
+  palletPrice: defaultPalletPrice(settings.palletPrices),
+  palletSize: defaultPalletSize(settings.palletPrices),
+});
+
 /** How often and in what quantity the item is ordered, as the quote has it. */
 const orderingOf = (row: QuoteRow): ItemOrdering => ({
   minQty: row.minOrderQty,
@@ -771,103 +668,72 @@ const orderingColumns = (o: ItemOrdering) => ({
   lead_time_days: o.leadTimeDays,
 });
 
+const notesDocOf = (row: QuoteRow): ReadonlyArray<QuoteNoteBlock> =>
+  Array.isArray(row.notesDoc) ? row.notesDoc : [];
+
 /** The item a quote rebuilds; null for any other quote. */
 export const rebuildOf = (row: QuoteRow): Quote["rebuild"] =>
   row.rebuildSpecNo === null || row.rebuildVersionNo === null
     ? null
     : { specNo: row.rebuildSpecNo, versionNo: row.rebuildVersionNo, notes: row.rebuildNotes };
 
-/** The AI conversion a copy of `row` carries: its own while nobody has checked it, else none. */
-const uncheckedAiOf = (row: QuoteRow): Record<string, unknown> =>
-  row.aiSourceFile === null || row.aiReviewedAt !== null
-    ? {}
-    : {
-        ai_source_file: row.aiSourceFile,
-        ai_converted_at: row.aiConvertedAt,
-        ai_confidence: row.aiConfidence,
-        ai_notes: row.aiNotes,
-      };
+/** Converted by AI, and nobody has compared it with its file. */
+const isUnchecked = (row: QuoteRow) => row.aiSourceFile !== null && row.aiReviewedAt === null;
 
 /** The `quotes` columns a copy patch sets (text trimmed; hidden quantities to the cent). */
-const copyColumns = (patch: QuoteCopyPatch): Record<string, unknown> => {
-  const out: Record<string, unknown> = {};
-  const text = (column: string, v: string | undefined) => {
-    if (v !== undefined) out[column] = v.trim();
-  };
-  text("our_ref", patch.ourRef);
-  text("your_ref", patch.yourRef);
-  text("join_type", patch.join);
-  text("printed", patch.printed);
-  text("copy_note", patch.note);
-  text("copy_attention", patch.attention);
-  text("copy_special_instructions", patch.specialInstructions);
-  text("copy_approved_by", patch.approvedBy);
-  text("pallet_size", patch.palletSize);
-  if (patch.palletPrice !== undefined) {
-    out.pallet_price = patch.palletPrice === null ? null : r2(patch.palletPrice);
+const copyColumns = (patch: QuoteCopyPatch) =>
+  onlyGiven({
+    our_ref: patch.ourRef?.trim(),
+    your_ref: patch.yourRef?.trim(),
+    join_type: patch.join?.trim(),
+    printed: patch.printed?.trim(),
+    copy_note: patch.note?.trim(),
+    copy_attention: patch.attention?.trim(),
+    copy_special_instructions: patch.specialInstructions?.trim(),
+    copy_approved_by: patch.approvedBy?.trim(),
     // No pallet charge names no pallet.
-    if (patch.palletPrice === null && patch.palletSize === undefined) out.pallet_size = "";
-  }
-  if (patch.priceUnit !== undefined) out.price_unit = patch.priceUnit;
-  if (patch.shipToAddressId !== undefined) out.ship_to_address_id = patch.shipToAddressId;
-  if (patch.showDelivered !== undefined) out.copy_show_delivered = patch.showDelivered;
-  if (patch.prices !== undefined) out.copy_prices = patch.prices;
-  if (patch.hiddenQuantities !== undefined) {
-    out.copy_hidden_quantities = [
-      ...new Set(patch.hiddenQuantities.map((q) => Math.round(q * 100) / 100)),
-    ]
-      .sort((a, b) => a - b)
-      // As strings: the client refuses an array that mixes whole and decimal numbers.
-      .map(String);
-  }
-  return out;
-};
+    pallet_size: patch.palletSize?.trim() ?? (patch.palletPrice === null ? "" : undefined),
+    pallet_price: patch.palletPrice == null ? patch.palletPrice : r2(patch.palletPrice),
+    price_unit: patch.priceUnit,
+    ship_to_address_id: patch.shipToAddressId,
+    copy_show_delivered: patch.showDelivered,
+    copy_prices: patch.prices,
+    copy_hidden_quantities:
+      patch.hiddenQuantities &&
+      [...new Set(patch.hiddenQuantities.map((q) => Math.round(q * 100) / 100))]
+        .sort((a, b) => a - b)
+        // As strings: the client refuses an array that mixes whole and decimal numbers.
+        .map(String),
+  });
 
-const overridesOf = (v: unknown): Record<string, number> => {
-  const out: Record<string, number> = {};
-  if (isRecord(v)) {
-    for (const [k, x] of Object.entries(v)) {
-      if (typeof x === "number" && Number.isFinite(x) && x > 0) out[k] = x;
-    }
-  }
-  return out;
-};
+const overridesOf = (v: unknown): Record<string, number> =>
+  Object.fromEntries(
+    Object.entries(isRecord(v) ? v : {}).filter(
+      (entry): entry is [string, number] =>
+        typeof entry[1] === "number" && Number.isFinite(entry[1]) && entry[1] > 0,
+    ),
+  );
 
-/** A stored break as the customer saw it. */
-const sentPrice = (b: {
-  readonly quantity: number;
-  readonly unitPrice: number;
-  readonly total: number;
-}) => ({
-  quantity: b.quantity,
-  unitPrice: b.unitPrice,
-  total: b.total,
-});
+/** The breaks that go to the customer: all but those left off the quote (its Send ticks). */
+const breaksSent = <B extends { readonly quantity: number }>(
+  breaks: ReadonlyArray<B>,
+  quote: { readonly hiddenQuantities: ReadonlyArray<number> },
+): ReadonlyArray<B> =>
+  breaks.filter((b) => !quote.hiddenQuantities.some((h) => sameQuantity(h, b.quantity)));
 
 /**
  * The prices as the customer's copy gives them: the quote's second ones when it gives only those
  * (a partition quoted the other way), else its own.
  */
-const pricesSent = <
-  B extends { readonly quantity: number; readonly unitPrice: number; readonly total: number },
->(
-  breaks: ReadonlyArray<B>,
-  quote: { readonly copyPrices: QuoteCopyPrices; readonly results: unknown },
-): ReadonlyArray<B> => {
+const pricesSent = (
+  breaks: ReadonlyArray<BreakRow>,
+  quote: Pick<QuoteRow, "copyPrices" | "hiddenQuantities" | "results">,
+) => {
   const other = quote.copyPrices === "other" ? storedOtherPrice(quote.results) : null;
-  return other === null ? breaks : breaks.map((b) => (otherWayBreak(other, b) as B | null) ?? b);
-};
-
-/**
- * The breaks that go to the customer: all but those left off the quote (its
- * `hiddenQuantities`, the Send ticks on the quote's prices).
- */
-const breaksSent = <B extends { readonly quantity: number }>(
-  breaks: ReadonlyArray<B>,
-  hiddenQuantities: ReadonlyArray<number>,
-): ReadonlyArray<B> => {
-  const hidden = new Set(hiddenQuantities.map((q) => Math.round(q * 100)));
-  return breaks.filter((b) => !hidden.has(Math.round(b.quantity * 100)));
+  return breaksSent(breaks, quote).map((b) => {
+    const { quantity, unitPrice, total } = (other && otherWayBreak(other, b)) ?? b;
+    return { quantity, unitPrice, total };
+  });
 };
 
 /** The board and print a request asked for, from its intake; null when it said neither. */
@@ -879,13 +745,10 @@ const askedOf = (intake: unknown) => {
 };
 
 /** Why the margin of the prices a quote sends can't be worked out; null when it can. */
-const missingCostOf = (
-  row: { readonly results: unknown; readonly hiddenQuantities: ReadonlyArray<number> },
-  breaks: ReadonlyArray<{ readonly quantity: number }>,
-) =>
+const missingCostOf = (row: QuoteRow, breaks: ReadonlyArray<{ readonly quantity: number }>) =>
   missingCostReason(
     row.results,
-    breaksSent(breaks, row.hiddenQuantities).map((b) => b.quantity),
+    breaksSent(breaks, row).map((b) => b.quantity),
   );
 
 /**
@@ -910,11 +773,9 @@ const typedPricesMoved = (
     )
     .map((b) => b.quantity);
 };
+const quantitiesText = (quantities: ReadonlyArray<number>) => quantities.map(intText).join(", ");
 const typedMovedMessage = (quantities: ReadonlyArray<number>) =>
-  `The price typed at ${quantities.map(intText).join(", ")} would change, so the quote stays as it is`;
-
-const topTotalOf = (breaks: ReadonlyArray<{ readonly total: number }>) =>
-  breaks.reduce((m, b) => Math.max(m, b.total), 0);
+  `The price typed at ${quantitiesText(quantities)} would change, so the quote stays as it is`;
 
 /** What a non-approver's save is compared on: inputs, manual prices, and the prices quoted. */
 const priceSignature = (
@@ -923,22 +784,22 @@ const priceSignature = (
   breaks: ReadonlyArray<{ readonly quantity: number; readonly unitPrice: number }>,
   rates: QuoteRates | null,
 ) =>
-  stable({
+  canonical({
     inputs,
     overrides: typedPrices(overrides),
     prices: breaks.map((b) => [b.quantity, b.unitPrice]),
     // The selling divisor moves the customer's US$ price without moving a CA$ one.
-    ...(rates === null ? {} : { rates }),
+    rates,
   });
 
 /** The size, print and quantities somebody asked to be quoted, filled in on the new quote. */
-export interface AskedFor {
+interface AskedFor {
   readonly intake: QuoteIntake;
   readonly quantities: ReadonlyArray<number>;
 }
 
 /** A quote's saved exchange rates, as stored (null on a quote from before quotes kept them). */
-export interface SavedRates {
+interface SavedRates {
   readonly fxUSDCAD: number | null;
   readonly usdSell: number | null;
   /** Whose quote it is, for the board supplier preferred for them. */
@@ -960,30 +821,8 @@ const transitions: Record<QuoteStatus, ReadonlyArray<QuoteStatus>> = {
   won: ["sent", "lost", "draft"],
 };
 
-type QuoteEventAction =
-  | "created"
-  | "submitted"
-  | "withdrawn"
-  | "approved"
-  | "changes"
-  | "rejected"
-  | "approval_taken_back"
-  | "edited_after_approval"
-  | "sent"
-  | "won"
-  | "lost"
-  | "reopened"
-  | "converted"
-  | "duplicated"
-  | "requoted"
-  | "ai_reviewed"
-  | "sheet_size"
-  | "type_changed"
-  | "tooling_paid"
-  | "tooling_billed_again";
-
 /** A quote read from an old quote letter (docs/quote-import.md), for `QuoteRepo.importOld`. */
-export interface OldQuoteInput {
+interface OldQuoteInput {
   /** The number its letter gave it, which it keeps, and so does the item it becomes. */
   readonly itemNo: string;
   readonly customerCode: string;
@@ -1000,7 +839,7 @@ export interface OldQuoteInput {
 }
 
 /** A quote filled in from an item (`ItemRebuilds.start`), for `QuoteRepo.createRebuild`. */
-export interface ItemRebuildDraft {
+interface ItemRebuildDraft {
   readonly itemNo: string;
   readonly specId: number;
   readonly versionId: number;
@@ -1021,12 +860,6 @@ export interface ItemRebuildDraft {
 /** Why a quote left approval with no answer: the settings or its total changed. */
 const NOT_NEEDED = "It no longer needs approval";
 
-const DECISIONS = {
-  approved: "Approved",
-  changes: "Sent back for changes",
-  rejected: "Rejected",
-} as const;
-
 /** "Approved by ZZ Mike: good margin". */
 const answerText = (
   what: string,
@@ -1034,8 +867,15 @@ const answerText = (
   note: string,
 ) => `${what} by ${by.name || by.email}${note ? `: ${note}` : ""}`;
 
+/** The parts that say something, joined: "Pricing missed the mark: too dear". */
+const saying = (parts: ReadonlyArray<string | null | undefined>, between = ": ") =>
+  parts.filter(Boolean).join(between);
+
+/** A refusal of the quote as it stands, by the number staff know it by. */
+const refused = (row: QuoteRow, message: string) => invalidState("Quote", row.reference, message);
+
 /** A quote locked for a write, with its stored breaks and the rules of the day. */
-export interface LockedQuote {
+interface LockedQuote {
   readonly row: QuoteRow;
   readonly breaks: ReadonlyArray<BreakRow>;
   readonly rules: ApprovalRules;
@@ -1044,10 +884,24 @@ export interface LockedQuote {
   readonly priceApprovals: ReadonlyArray<PriceApprovalRow>;
 }
 
+/** Whether `rules` hold a quote for approval, with the prices it has. */
+const isHeld = (rules: ApprovalRules, row: SummaryRow, breaks: ReadonlyArray<BreakRow>) =>
+  needsApproval(rules, { ...row, ...worthOf(breaks) });
+
 /** The quantities an approver did not approve the price of: not to be sent, won or converted. */
 export const refusedQuantities = (
   locked: Pick<LockedQuote, "priceApprovals">,
 ): ReadonlyArray<number> => locked.priceApprovals.filter((a) => !a.approved).map((a) => a.quantity);
+
+type Sent = Payloads<typeof QuoteRpcs>;
+
+/** A send as it is logged. */
+interface QuoteSending {
+  readonly quoteNo: number;
+  readonly method: QuoteSendMethod;
+  readonly recipients: ReadonlyArray<string>;
+  readonly note: string;
+}
 
 /**
  * Quotes: numbering, pricing on the server with the engine, price breaks, statuses, approval
@@ -1066,93 +920,51 @@ export class QuoteRepo extends Context.Service<QuoteRepo>()("rl-one/quoting/Quot
     const approvals = yield* ApprovalNotices;
     const requestNotices = yield* QuoteRequestNotices;
 
-    const transaction = <A, E, R>(effect: Effect.Effect<A, E, R>) =>
-      sql.withTransaction(effect).pipe(Effect.catchTag("SqlError", Effect.die));
-
-    const select = sql.literal(QUOTE_SELECT);
-    const summarySelect = sql.literal(QUOTE_SUMMARY_SELECT);
+    const selectRow = sql.literal(`SELECT ${QUOTE_SELECT}`);
+    const rowFrom = sql.literal(`FROM ${QUOTE_ROW_FROM}`);
     const from = sql.literal(QUOTE_FROM);
-    const rowFrom = sql.literal(QUOTE_ROW_FROM);
+    const summaryColumns = sql.literal(`${QUOTE_SUMMARY_SELECT}, ${breaksJson("q.id")} AS breaks`);
+    const rulesColumns = sql.literal(RULES_COLUMNS);
+    const unchecked = sql.literal(aiUnreviewedSql("q"));
 
     const rulesNow = readApprovalRules(sql);
-    const TOP_TOTAL = topTotalSql(sql);
-    const needsApprovalSql = (rules: ApprovalRules) => needsApprovalUnder(sql, rules);
+    const held = (rules: ApprovalRules) => needsApprovalSql(sql, rules);
 
-    // -- Reading ----------------------------------------------------------------------
+    // Reading
 
     const breaksOf = (ids: ReadonlyArray<number>) =>
-      ids.length === 0
-        ? Effect.succeed([] as ReadonlyArray<BreakRow>)
-        : sql`
-              SELECT quote_id AS "quoteId", seq, quantity::float8 AS quantity,
-                     unit_cost::float8 AS "unitCost", calc_unit_price::float8 AS "calcUnitPrice",
-                     unit_price::float8 AS "unitPrice", price_override AS "priceOverride",
-                     total::float8 AS total, margin_pct::float8 AS "marginPct",
-                     labour_hours::float8 AS "labourHours",
-                     delivered_unit_price::float8 AS "deliveredUnitPrice"
-              FROM quote_breaks WHERE ${sql.in("quote_id", ids)}
-              ORDER BY quote_id, seq
-            `.pipe(readBreaks);
+      sql`
+          SELECT ${sql.literal(BREAK_COLUMNS)} FROM quote_breaks qb
+          WHERE ${sql.in("quote_id", ids)} ORDER BY quote_id, seq
+        `.pipe(readBreaks);
 
     const summaryFields = (
-      row: QuoteSummaryRow,
+      row: SummaryRow,
       breaks: ReadonlyArray<BreakRow>,
       rules: ApprovalRules,
       /** The quantities whose margin is not known; every one when only the quote says so. */
       unknown: ReadonlyArray<number> | "all" = "all",
-    ) => {
-      const topTotal = topTotalOf(breaks);
-      const margin = (b: Pick<BreakRow, "quantity" | "marginPct">) =>
-        row.costMissing && (unknown === "all" || unknown.some((q) => sameQuantity(q, b.quantity)))
-          ? null
-          : b.marginPct;
-      return {
-        quoteNo: row.quoteNo,
-        reference: row.reference,
-        quoteType: row.quoteType,
-        customerCode: row.customerCode,
-        customerName: row.customerName,
-        repCode: row.repCode,
-        title: row.title,
-        yourRef: row.yourRef,
-        description: row.description,
-        quoteDate: row.quoteDate,
-        validUntil: row.validUntil,
-        status: row.status,
-        approvalStatus: row.approvalStatus,
-        needsApproval: needsApproval(rules, { ...row, ...worthOf(breaks) }),
-        rebuildsItem: row.rebuildsItem,
-        breaks: breaks.map(({ quoteId, ...b }) => ({ ...b, marginPct: margin(b) })),
-        topTotal,
-        minMarginPct:
-          breaks.length === 0 || row.costMissing
+    ) => ({
+      ...row,
+      needsApproval: isHeld(rules, row, breaks),
+      breaks: breaks.map((b) => ({
+        ...b,
+        marginPct:
+          row.costMissing && (unknown === "all" || unknown.some((q) => sameQuantity(q, b.quantity)))
             ? null
-            : Math.min(...breaks.map((b) => b.marginPct)),
-        costMissing: row.costMissing,
-        specNo: row.specNo,
-        salesOrderNo: row.salesOrderNo,
-        createdAt: row.createdAt,
-        createdBy: row.createdBy,
-        createdByName: row.createdByName,
-        updatedAt: row.updatedAt,
-        versionNo: Math.max(1, row.versionNo),
-        versionCount: Math.max(1, row.versionCount),
-        replacedBy: row.replacedBy,
-        winRatingPct: row.winRatingPct,
-        lostReasonCode: row.lostReasonCode,
-        lostReason: row.lostReason,
-        aiUnreviewed: row.aiUnreviewed,
-      };
-    };
-
-    const findRow = Effect.fn("QuoteRepo.findRow")(function* (quoteNo: number, lock = false) {
-      const [row] = yield* sql`
-          SELECT ${select} FROM ${rowFrom} WHERE q.quote_no = ${quoteNo}
-          ${lock ? sql`FOR UPDATE OF q` : sql``}
-        `.pipe(Effect.flatMap(decodeQuoteRows), Effect.orDie);
-      if (!row) return yield* notFound("Quote", quoteNo);
-      return row;
+            : b.marginPct,
+      })),
+      topTotal: Math.max(0, ...breaks.map((b) => b.total)),
+      minMarginPct:
+        breaks.length === 0 || row.costMissing ? null : Math.min(...breaks.map((b) => b.marginPct)),
     });
+
+    const findRow = (quoteNo: number, lock = false) =>
+      sql`${selectRow} ${rowFrom} WHERE q.quote_no = ${quoteNo} ${lock ? sql`FOR UPDATE OF q` : sql``}`.pipe(
+        readQuoteRows,
+        oneOr(notFound("Quote", quoteNo)),
+        Effect.withSpan("QuoteRepo.findRow"),
+      );
 
     /**
      * `row`, with the tooling an order pays for not billed, and the rest billed. It is decided
@@ -1195,146 +1007,68 @@ export class QuoteRepo extends Context.Service<QuoteRepo>()("rl-one/quoting/Quot
     });
 
     /**
-     * The customer's price increases since `quoteDate` (rl-erp's `incForQuote`), up to
-     * today. Null when there is none (or no customer).
-     */
-    const increaseSince = (customerCode: string | null, quoteDate: string) =>
-      customerCode === null
-        ? Effect.succeed(null)
-        : customerIncreasesSince(sql, customerCode, quoteDate);
-
-    /**
      * The quote with its breaks, events, versions, sends, next follow-up, today's approval rules
      * and its customer's price increases, in one statement.
      */
     const get = Effect.fn("QuoteRepo.get")(function* (quoteNo: number) {
       const user = yield* CurrentUser;
-      const [found] = yield* sql`
-          SELECT ${select}, ${sql.literal(SETTINGS_VALUE)} AS "settingsValue",
-                 ${sql.literal(APPROVER_ABLE)} AS "approverAble",
-                 ${sql.literal(BREAKS_JSON)} AS breaks,
-                 ${sql.literal(
-                   jsonRows(
-                     `SELECT e.id, e.action, e.note, e.created_at AS "createdAt",
-                             e.created_by AS "createdBy",
-                             said_by(u.name, e.via_ai) AS "createdByName"
-                      FROM quote_events e LEFT JOIN auth_user u ON u.id = e.created_by
-                      WHERE e.quote_id = q.id`,
-                     "x.id",
-                   ),
-                 )} AS events,
-                 ${sql.literal(VERSIONS_JSON)} AS versions,
-                 ${sql.literal(SENDS_JSON)} AS sends,
-                 ${sql.literal(EMAILS_JSON)} AS emails,
-                 ${sql.literal(NEXT_FOLLOW_UP_JSON)} AS "nextFollowUp",
-                 ${sql.literal(PRICE_APPROVALS_JSON)} AS "priceApprovals",
-                 ${sql.literal(QUOTE_SET_JSON)} AS "set",
-                 ${sql.literal(priceHistoryJson("q.id"))} AS "priceHistory",
+      const found = yield* sql`
+          ${selectRow}, ${rulesColumns}, ${sql.literal(DETAIL_LISTS)},
                  ${increasesOf(sql, sql`q.customer_code`)} AS increases
-          FROM ${rowFrom} WHERE q.quote_no = ${quoteNo}
-        `.pipe(Effect.orDie);
-      if (!found) return yield* notFound("Quote", quoteNo);
-      const [stored] = yield* decodeQuoteRows([found]).pipe(Effect.orDie);
+          ${rowFrom} WHERE q.quote_no = ${quoteNo}
+        `.pipe(readDetails, oneOr(notFound("Quote", quoteNo)));
       // What an order pays for now shows before anyone saves the quote (`lock`).
-      const settled = yield* toolingSettledNow(sql, stored!);
-      const row = settled === null ? stored : withSettled(stored!, settled);
-      const rules = yield* rulesFrom(found);
-      const breaks = yield* decodeJsonBreaks(found.breaks);
-      const events = yield* decodeJsonEvents(found.events);
-      const versions = yield* decodeJsonVersions(found.versions);
-      const sends = yield* decodeJsonSends(found.sends);
-      const emails = yield* decodeJsonEmails(found.emails);
-      const [followUp] = yield* decodeJsonFollowUps(found.nextFollowUp);
-      const priceApprovals = yield* decodeJsonPriceApprovals(found.priceApprovals);
+      const settled = yield* toolingSettledNow(sql, found);
+      const row = settled === null ? found : withSettled(found, settled);
+      const { breaks, increases, priceHistory } = row;
+      const rules = yield* rulesFrom(row);
+      const approver = actsAsApprover(rules, user);
+      const approved = row.approvalStatus === "approved";
       const summary = summaryFields(
-        row!,
+        row,
         breaks,
         rules,
-        unpricedColumns(row!.results).map((c) => c.qty),
+        unpricedColumns(row.results).map((c) => c.qty),
       );
-      const priceHistory = yield* decodeJsonPriceHistory(found.priceHistory);
-      const { increases } = yield* readIncreases(Effect.succeed([found]));
-      // A draft is priced at today's costs, except an old quote read in from its letter: it
-      // holds the letter's prices, so its customer's increases since still count.
-      const priceIncreaseSince =
-        row!.status === "draft" && row!.aiSourceFile === null
-          ? null
-          : compoundedSince(increases, row!.quoteDate);
       return yield* decodeQuote({
+        ...row,
         ...summary,
         breaks: summary.breaks.map((b) => ({
           ...b,
-          atMinimum: savedAtMinimum(row!.results, row!.priceOverrides, b),
+          atMinimum: savedAtMinimum(row.results, row.priceOverrides, b),
         })),
         // An imported quote nobody has taken on has no one to name.
         author:
-          row!.createdBy === null || row!.createdBy === IMPORT_USER.id
+          row.createdBy === null || row.createdBy === IMPORT_USER.id
             ? null
             : {
-                name: row!.createdByName ?? "",
-                email: row!.createdByEmail ?? "",
-                repCode: row!.authorRepCode,
-                phone: row!.authorPhone,
+                name: row.createdByName ?? "",
+                email: row.createdByEmail ?? "",
+                repCode: row.authorRepCode,
+                phone: row.authorPhone,
               },
-        costMissingWhy: missingCostOf(row!, breaks),
-        approvedWithoutCost: row!.approvedWithoutCost,
-        asked: askedOf(row!.askedIntake),
-        customerCurrency: row!.customerCurrency,
-        contactId: row!.contactId,
-        validDays: row!.validDays,
-        lostNote: row!.lostNote,
-        sentAt: row!.sentAt,
-        inputs: row!.inputs,
-        results: row!.results,
-        priceOverrides: overridesOf(row!.priceOverrides),
-        fxUSDCAD: row!.fxUSDCAD,
-        usdSell: row!.usdSell,
-        customerNotes: row!.customerNotes,
-        internalNotes: row!.internalNotes,
-        notesDoc: Array.isArray(row!.notesDoc) ? row!.notesDoc : [],
-        tooling: toolingOf(row!),
-        copy: copyOf(row!),
-        ownTerms: row!.ownTerms,
-        sentTerms: row!.status === "draft" ? null : row!.sentTerms,
-        ordering: orderingOf(row!),
-        set: found.set ?? null,
-        events,
-        rebuild: rebuildOf(row!),
-        requoteOf: row!.requoteOf,
-        versions: versions.map(
-          ({ id, hiddenQuantities, copyPrices, results, breaks: priced, ...v }) => ({
-            ...v,
-            prices: pricesSent(breaksSent(priced, hiddenQuantities), {
-              copyPrices,
-              results,
-            }).map(sentPrice),
-          }),
-        ),
-        sends,
-        emails,
-        priceIncreaseSince,
-        followUp: followUp
-          ? {
-              taskId: followUp.taskId,
-              assignedTo: followUp.assignedTo,
-              dueOn: followUp.dueOn,
-            }
-          : null,
-        quoteRequestNo: row!.quoteRequestNo,
-        priceApprovals: row!.approvalStatus === "approved" ? priceApprovals : [],
+        costMissingWhy: missingCostOf(row, breaks),
+        asked: askedOf(row.askedIntake),
+        priceOverrides: overridesOf(row.priceOverrides),
+        notesDoc: notesDocOf(row),
+        tooling: toolingOf(row),
+        copy: copyOf(row),
+        sentTerms: row.status === "draft" ? null : row.sentTerms,
+        ordering: orderingOf(row),
+        rebuild: rebuildOf(row),
+        versions: row.versions.map((v) => ({ ...v, prices: pricesSent(v.breaks, v) })),
+        // A draft is priced at today's costs, except an old quote read in from its letter: it
+        // holds the letter's prices, so its customer's increases since still count.
+        priceIncreaseSince:
+          row.status === "draft" && row.aiSourceFile === null
+            ? null
+            : compoundedSince(increases, row.quoteDate),
+        followUp: row.nextFollowUp[0] ?? null,
+        priceApprovals: approved ? row.priceApprovals : [],
         canTakeBackApproval:
-          row!.approvalStatus === "approved" &&
-          needsApproval(rules, {
-            ...row!,
-            ...worthOf(breaks),
-            approvalStatus: "submitted",
-          }) &&
-          actsAsApprover(rules, user),
-        canApprove: summary.needsApproval && actsAsApprover(rules, user),
-        pricedBy: row!.pricedBy,
-        updatedBy: row!.updatedBy,
-        aiConversion: aiConversionOf(row!),
-        priceHistory,
+          approved && isHeld(rules, { ...row, approvalStatus: "submitted" }, breaks) && approver,
+        canApprove: summary.needsApproval && approver,
+        aiConversion: aiConversionOf(row),
         lastPriced: lastPricedOf(priceHistory, increases),
       }).pipe(Effect.orDie);
     });
@@ -1367,7 +1101,7 @@ export class QuoteRepo extends Context.Service<QuoteRepo>()("rl-one/quoting/Quot
      * quoted as Custom is still found under trays until somebody moves it.
      */
     const ofTypes = (types: ReadonlyArray<QuoteTypeId> | undefined) => {
-      if (!types?.length) return sql`true`;
+      if (!types?.length) return undefined;
       const styles = types.flatMap(customStylesOf);
       return styles.length === 0
         ? sql`q.quote_type IN ${sql.in(types)}`
@@ -1389,59 +1123,42 @@ export class QuoteRepo extends Context.Service<QuoteRepo>()("rl-one/quoting/Quot
         : number[1]
           ? sql`upper(q.reference) = ${search!.toUpperCase()}`
           : sql`(q.reference ~ ${`^[A-Z]*0*${number[2]}${(number[3] ?? "").replace(".", "\\.")}$`})`;
-      const where = sql.and([
-        sql`true`,
-        filter.status === undefined ? sql`true` : sql`q.status = ${filter.status}`,
-        filter.approvalStatus === undefined
-          ? sql`true`
-          : sql`q.approval_status = ${filter.approvalStatus}`,
-        filter.customerCode === undefined
-          ? sql`true`
-          : sql`q.customer_code = ${filter.customerCode}`,
-        ofTypes(filter.quoteType === undefined ? undefined : [filter.quoteType]),
-        filter.mine
-          ? sql`(q.created_by = ${user.id}
+      const where = sql.and(
+        given(
+          filter.status !== undefined && sql`q.status = ${filter.status}`,
+          filter.approvalStatus !== undefined && sql`q.approval_status = ${filter.approvalStatus}`,
+          filter.customerCode !== undefined && sql`q.customer_code = ${filter.customerCode}`,
+          filter.quoteType !== undefined && ofTypes([filter.quoteType]),
+          filter.mine &&
+            sql`(q.created_by = ${user.id}
                    OR EXISTS (SELECT 1 FROM quotes f
                               JOIN quote_requests qr ON qr.id = f.quote_request_id
                               WHERE qr.created_by = ${user.id}
-                                AND coalesce(f.family_id, f.id) = coalesce(q.family_id, q.id)))`
-          : sql`true`,
-        filter.awaitingMyApproval
-          ? sql`q.approval_status = 'submitted' AND q.status IN ('draft', 'sent')`
-          : sql`true`,
-        filter.from === undefined ? sql`true` : sql`q.quote_date >= ${filter.from}::date`,
-        filter.to === undefined ? sql`true` : sql`q.quote_date <= ${filter.to}::date`,
-        filter.wonFrom === undefined && filter.wonTo === undefined
-          ? sql`true`
-          : wonBetween(sql, filter.wonFrom, filter.wonTo),
-        filter.expired
-          ? sql`q.status IN ('draft', 'sent')
-                  AND q.quote_date + q.valid_days < ${businessDate()}::date`
-          : sql`true`,
-        filter.lostReasonCode === undefined
-          ? sql`true`
-          : sql`q.status = 'lost' AND q.lost_reason_code = ${filter.lostReasonCode}`,
-        filter.specNo === undefined
-          ? sql`true`
-          : sql`q.spec_id = (SELECT id FROM specs WHERE item_no = ${filter.specNo})`,
-        filter.aiUnreviewed === undefined
-          ? sql`true`
-          : filter.aiUnreviewed
-            ? sql.literal(aiUnreviewedSql("q"))
-            : sql`NOT ${sql.literal(aiUnreviewedSql("q"))}`,
-        filter.readyToSend
-          ? sql`q.status = 'draft' AND q.approval_status IN ('none', 'approved')
-                  AND NOT ${sql.literal(aiUnreviewedSql("q"))}`
-          : sql`true`,
-        // Under today's rules: still waiting on an approver, and approved or not needing it.
-        rules && filter.awaitingMyApproval ? needsApprovalSql(rules) : sql`true`,
-        filter.awaitingConversion ? sql.literal(AWAITS_CONVERSION) : sql`true`,
-        rules && filter.readyToSend
-          ? sql`(NOT ${needsApprovalSql(rules)} AND ${TOP_TOTAL} > 0)`
-          : sql`true`,
-        !search
-          ? sql`true`
-          : sql`(${exact}
+                                AND coalesce(f.family_id, f.id) = coalesce(q.family_id, q.id)))`,
+          filter.awaitingMyApproval &&
+            sql`q.approval_status = 'submitted' AND q.status IN ('draft', 'sent')`,
+          filter.from !== undefined && sql`q.quote_date >= ${filter.from}::date`,
+          filter.to !== undefined && sql`q.quote_date <= ${filter.to}::date`,
+          (filter.wonFrom !== undefined || filter.wonTo !== undefined) &&
+            wonBetween(sql, filter.wonFrom, filter.wonTo),
+          filter.expired &&
+            sql`q.status IN ('draft', 'sent')
+                  AND q.quote_date + q.valid_days < ${businessDate()}::date`,
+          filter.lostReasonCode !== undefined &&
+            sql`q.status = 'lost' AND q.lost_reason_code = ${filter.lostReasonCode}`,
+          filter.specNo !== undefined &&
+            sql`q.spec_id = (SELECT id FROM specs WHERE item_no = ${filter.specNo})`,
+          filter.aiUnreviewed !== undefined &&
+            (filter.aiUnreviewed ? unchecked : sql`NOT ${unchecked}`),
+          filter.readyToSend &&
+            sql`q.status = 'draft' AND q.approval_status IN ('none', 'approved')
+                  AND NOT ${unchecked}`,
+          // Under today's rules: still waiting on an approver, and approved or not needing it.
+          rules && filter.awaitingMyApproval && held(rules),
+          filter.awaitingConversion && sql.literal(AWAITS_CONVERSION),
+          rules && filter.readyToSend && sql`(NOT ${held(rules)} AND ${topTotalSql(sql)} > 0)`,
+          search &&
+            sql`(${exact}
                    OR q.reference ILIKE ${`${search.replace(/[\\%_]/g, "\\$&")}%`}
                    OR ${containsSized(sql, "q.title", search)}
                    OR ${containsSized(sql, "q.description", search)}
@@ -1449,7 +1166,8 @@ export class QuoteRepo extends Context.Service<QuoteRepo>()("rl-one/quoting/Quot
                    OR q.your_ref ILIKE ${containsPattern(search)}
                    OR ${writtenOn(containsPattern(search), seesContacts(user))}
                    OR ${customerMatches(sql, "q.customer_code", containsPattern(search))})`,
-      ]);
+        ),
+      );
       return { where, number, exact };
     };
 
@@ -1459,11 +1177,9 @@ export class QuoteRepo extends Context.Service<QuoteRepo>()("rl-one/quoting/Quot
       const { where, number, exact } = filterWhere(filter, user);
       const order = sql`${number ? sql`${exact} DESC,` : sql``} q.id DESC`;
       const [found] = yield* sql`
-          SELECT ${sql.literal(SETTINGS_VALUE)} AS "settingsValue",
-                 ${sql.literal(APPROVER_ABLE)} AS "approverAble",
+          SELECT ${rulesColumns},
                  coalesce((SELECT json_agg(x ORDER BY x.ord) FROM (
-                   SELECT ${summarySelect}, ${sql.literal(BREAKS_JSON)} AS breaks,
-                          row_number() OVER (ORDER BY ${order}) AS ord
+                   SELECT ${summaryColumns}, row_number() OVER (ORDER BY ${order}) AS ord
                    FROM ${from} WHERE ${where}
                    ORDER BY ${order} LIMIT ${QUOTE_LIST_LIMIT}
                  ) x), '[]'::json) AS rows
@@ -1471,47 +1187,40 @@ export class QuoteRepo extends Context.Service<QuoteRepo>()("rl-one/quoting/Quot
       const rules = yield* rulesFrom(found!);
       if (filter.awaitingMyApproval && !actsAsApprover(rules, user)) return [];
       const rows = yield* decodeJsonListRows(found!.rows);
-      const out: Array<QuoteSummary> = [];
-      for (const row of rows) {
-        const fields = summaryFields(row, row.breaks, rules);
-        // Still waiting on an approver: approval must apply under today's rules.
-        if (filter.awaitingMyApproval && !fields.needsApproval) continue;
-        // Ready to send: priced, and approved or not needing approval.
-        if (filter.readyToSend && (fields.needsApproval || fields.topTotal <= 0)) continue;
-        out.push(yield* decodeSummary(fields).pipe(Effect.orDie));
-      }
-      return out;
+      return yield* decodeSummaries(
+        rows
+          .map((row) => summaryFields(row, row.breaks, rules))
+          .filter(
+            (q) =>
+              // Still waiting on an approver: approval must apply under today's rules.
+              (!filter.awaitingMyApproval || q.needsApproval) &&
+              // Ready to send: priced, and approved or not needing approval.
+              (!filter.readyToSend || (!q.needsApproval && q.topTotal > 0)),
+          ),
+      ).pipe(Effect.orDie);
     });
 
     /**
      * Quotes not yet made into items, each size within a tolerance of the one given, closest
      * first. A quote a requote replaced is left out.
      */
-    const searchBySize = Effect.fn("QuoteRepo.searchBySize")(function* (query: {
-      readonly length16ths: number;
-      readonly width16ths: number;
-      readonly depth16ths: number;
-      readonly tolerance16ths?: number;
-      readonly customerCode?: string;
-      readonly limit?: number;
-      readonly offset?: number;
-    }) {
+    const searchBySize = (query: Sent["searchQuotesBySize"]) => {
       const paging = pageOf(query);
       const tolerance = query.tolerance16ths ?? SPEC_SIZE_TOLERANCE_16THS;
       // Each size within the tolerance, as a range on the column so the index can serve it.
       const near = (column: string, size: number) =>
         sql`${sql.literal(column)} BETWEEN ${size}::int - ${tolerance}::int
                                        AND ${size}::int + ${tolerance}::int`;
-      const where = sql.and([
+      const where = given(
         near("q.length_16ths", query.length16ths),
         near("q.width_16ths", query.width16ths),
         near("q.depth_16ths", query.depth16ths),
         // Once it is an item, the items' search finds it.
         sql`q.spec_id IS NULL`,
         sql`NOT ${sql.literal(replacedSql("q"))}`,
-        query.customerCode === undefined ? sql`true` : sql`q.customer_code = ${query.customerCode}`,
-      ]);
-      return yield* sql`
+        query.customerCode !== undefined && sql`q.customer_code = ${query.customerCode}`,
+      );
+      return sql`
           SELECT q.quote_no AS "quoteNo", q.reference, q.quote_type AS "quoteType",
                  q.customer_code AS "customerCode", c.name AS "customerName",
                  q.title, q.your_ref AS "yourRef", q.description,
@@ -1523,16 +1232,16 @@ export class QuoteRepo extends Context.Service<QuoteRepo>()("rl-one/quoting/Quot
                   + abs(q.depth_16ths - ${query.depth16ths}::int)) AS "difference16ths"
           FROM quotes q
           LEFT JOIN customers c ON c.code = q.customer_code
-          WHERE ${where}
+          WHERE ${sql.and(where)}
           ORDER BY "difference16ths", q.id DESC
           LIMIT ${paging.limit} OFFSET ${paging.offset}
-        `.pipe(readSizeMatches);
-    });
+        `.pipe(readSizeMatches, Effect.withSpan("QuoteRepo.searchBySize"));
+    };
 
     /** One page of the quotes list, with no cap. The caller checks who may sort by what. */
     const page = Effect.fn("QuoteRepo.page")(function* (input: PageQuotesInput) {
       const user = yield* CurrentUser;
-      const { statuses, approvals, quoteTypes, customerCodes, repCodes, authors, sort } = input;
+      const { approvals, sort } = input;
       // Today's approval rules first, when which quotes are listed or their order turns on them.
       const rules =
         input.awaitingMyApproval ||
@@ -1548,16 +1257,20 @@ export class QuoteRepo extends Context.Service<QuoteRepo>()("rl-one/quoting/Quot
       // One that rebuilds an item may keep the item's prices, so it is held for nobody until
       // it is submitted (`quoteStanding` on the web).
       const needs = rules
-        ? sql`(${needsApprovalSql(rules)} AND q.rebuild_spec_version_id IS NULL)`
+        ? sql`(${held(rules)} AND q.rebuild_spec_version_id IS NULL)`
         : sql`false`;
-      const keys = sort ? quoteSortKeys[sort.by] : number ? exactFirst : newestFirst;
+      const keys = sort
+        ? [...quoteSortKeys[sort.by], quoteNoKey]
+        : number
+          ? [exactFirst, newestFirst]
+          : [newestFirst];
       const paging = keysetPage(sql, keys, {
         after: input.after,
         limit: input.limit,
         flip: sort?.desc ?? false,
       });
       const oneOf = (column: string, values: ReadonlyArray<string> | undefined) =>
-        values?.length ? sql`${sql.literal(column)} IN ${sql.in(values)}` : sql`true`;
+        values?.length && sql`${sql.literal(column)} IN ${sql.in(values)}`;
       const source = sql`${from}
           ${sort && MIN_BREAK_SORTS.has(sort.by) ? sql.literal(MIN_BREAK_JOIN) : sql``}
           CROSS JOIN LATERAL (SELECT ${exact} AS exact, ${needs} AS needs) ask`;
@@ -1566,41 +1279,38 @@ export class QuoteRepo extends Context.Service<QuoteRepo>()("rl-one/quoting/Quot
       const [found] = yield* sql`
           WITH listed AS MATERIALIZED (
             SELECT q.id FROM ${source}
-            WHERE ${sql.and([
-              where,
-              oneOf("q.status", statuses),
-              ofTypes(quoteTypes),
-              oneOf("coalesce(q.customer_code, '')", customerCodes),
-              oneOf("coalesce(c.rep_code, '')", repCodes),
-              oneOf("coalesce(q.created_by, '')", authors),
-              approvals?.length
-                ? sql`CASE WHEN q.approval_status = 'none' AND ${needs} THEN 'needs'
-                      ELSE q.approval_status END IN ${sql.in(approvals)}`
-                : sql`true`,
-              paging.where ?? sql`true`,
-            ])}
+            WHERE ${sql.and(
+              given(
+                where,
+                oneOf("q.status", input.statuses),
+                ofTypes(input.quoteTypes),
+                oneOf("coalesce(q.customer_code, '')", input.customerCodes),
+                oneOf("coalesce(c.rep_code, '')", input.repCodes),
+                oneOf("coalesce(q.created_by, '')", input.authors),
+                approvals?.length &&
+                  sql`CASE WHEN q.approval_status = 'none' AND ${needs} THEN 'needs'
+                      ELSE q.approval_status END IN ${sql.in(approvals)}`,
+                paging.where,
+              ),
+            )}
             ORDER BY ${paging.orderBy} LIMIT ${paging.limit}
           )
-          SELECT ${sql.literal(SETTINGS_VALUE)} AS "settingsValue",
-                 ${sql.literal(APPROVER_ABLE)} AS "approverAble",
+          SELECT ${rulesColumns},
                  coalesce((SELECT json_agg(x ORDER BY x.ord) FROM (
-                   SELECT ${summarySelect}, ${sql.literal(BREAKS_JSON)} AS breaks,
-                          ask.exact, ask.needs, row_number() OVER (ORDER BY ${paging.orderBy}) AS ord
+                   SELECT ${summaryColumns}, ask.exact, ask.needs,
+                          row_number() OVER (ORDER BY ${paging.orderBy}) AS ord
                    FROM ${source} WHERE q.id IN (SELECT id FROM listed)
                  ) x), '[]'::json) AS rows
         `.pipe(Effect.orDie);
       const today = yield* rulesFrom(found!);
       const { rows, next } = paging.page(yield* decodeJsonPageRows(found!.rows));
-      const out: Array<QuoteSummary> = [];
-      for (const row of rows) {
-        out.push(yield* decodeSummary(summaryFields(row, row.breaks, today)).pipe(Effect.orDie));
-      }
-      return { rows: out, next };
+      const shown = rows.map((row) => summaryFields(row, row.breaks, today));
+      return { rows: yield* decodeSummaries(shown).pipe(Effect.orDie), next };
     });
 
     /** The customers, their reps and the authors of every quote on file, for the list's filters. */
-    const filterOptions = Effect.fn("QuoteRepo.filterOptions")(function* () {
-      const [row] = yield* sql`
+    const filterOptions = () =>
+      sql`
           SELECT
             ${sql.literal(
               jsonRows(
@@ -1626,9 +1336,7 @@ export class QuoteRepo extends Context.Service<QuoteRepo>()("rl-one/quoting/Quot
                 "x.name, x.id",
               ),
             )} AS authors
-        `.pipe(Effect.orDie);
-      return yield* decodeFilterOptions(row).pipe(Effect.orDie);
-    });
+        `.pipe(readFilterOptions, Effect.withSpan("QuoteRepo.filterOptions"));
 
     /** Pipeline and lost-by-reason totals for every quote the filter matches. */
     const summarize = Effect.fn("QuoteRepo.summarize")(function* (filter: QuoteFilter) {
@@ -1642,7 +1350,7 @@ export class QuoteRepo extends Context.Service<QuoteRepo>()("rl-one/quoting/Quot
       const { where: matches } = filterWhere(filter, user, rules);
       const where = filter.awaitingMyApproval && !approver ? sql`false` : matches;
       const awaiting = approver
-        ? sql`(q.approval_status = 'submitted' AND ${needsApprovalSql(rules)})`
+        ? sql`(q.approval_status = 'submitted' AND ${held(rules)})`
         : sql`false`;
       // The pipeline: sent quotes not replaced by a requote, each worth its largest break.
       // The status counts take every quote; a quote expires after its valid-until date.
@@ -1655,7 +1363,7 @@ export class QuoteRepo extends Context.Service<QuoteRepo>()("rl-one/quoting/Quot
                    ${sql.literal(replacedSql("q"))} AS replaced,
                    ${sql.literal(AWAITS_CONVERSION)} AS convert,
                    q.quote_date + q.valid_days < ${businessDate()}::date AS expired,
-                   ${awaiting} AS awaiting, ${sql.literal(aiUnreviewedSql("q"))} AS ai
+                   ${awaiting} AS awaiting, ${unchecked} AS ai
             FROM ${from} WHERE ${where}
           )
           SELECT 'open' AS kind, NULL::text AS code, '' AS description, count(*)::int AS count,
@@ -1679,24 +1387,27 @@ export class QuoteRepo extends Context.Service<QuoteRepo>()("rl-one/quoting/Quot
         `.pipe(readSummaryRows);
       const byStatus = (status: QuoteStatus) =>
         rows.find((r) => r.kind === "status" && r.code === status);
-      const open = rows.find((r) => r.kind === "open");
+      // A count with no GROUP BY always gives its row.
+      const open = rows.find((r) => r.kind === "open")!;
       const lost = rows
         .filter((r) => r.kind === "lost")
         .sort((a, b) => b.count - a.count || a.description.localeCompare(b.description));
       // What AI read and nobody has checked is not yet a draft anyone is working on: it is
       // counted apart, as the list's tabs show it.
       const drafts = byStatus("draft");
+      const sent = byStatus("sent");
+      const won = byStatus("won");
       return new QuoteListSummary({
         draftCount: (drafts?.count ?? 0) - (drafts?.ai ?? 0),
-        sentCount: byStatus("sent")?.count ?? 0,
-        sentValue: byStatus("sent")?.value ?? 0,
-        expiredCount: byStatus("sent")?.expired ?? 0,
-        wonCount: byStatus("won")?.count ?? 0,
-        toConvertCount: byStatus("won")?.toConvert ?? 0,
-        openCount: open?.count ?? 0,
-        openValue: open?.value ?? 0,
-        weightedValue: open?.weighted ?? 0,
-        unratedCount: open?.unrated ?? 0,
+        sentCount: sent?.count ?? 0,
+        sentValue: sent?.value ?? 0,
+        expiredCount: sent?.expired ?? 0,
+        wonCount: won?.count ?? 0,
+        toConvertCount: won?.toConvert ?? 0,
+        openCount: open.count,
+        openValue: open.value,
+        weightedValue: open.weighted,
+        unratedCount: open.unrated,
         lostCount: lost.reduce((n, r) => n + r.count, 0),
         lostByReason: lost.map((r) => ({
           lostReasonCode: r.code,
@@ -1709,50 +1420,59 @@ export class QuoteRepo extends Context.Service<QuoteRepo>()("rl-one/quoting/Quot
       });
     });
 
-    // -- Writing helpers --------------------------------------------------------------
+    // Writing
+
+    /** A change to a quote, all of it or none, then the quote as it now is. */
+    const changing = <A, E, R>(
+      change: Effect.Effect<A, E, R>,
+      { quoteNo }: { readonly quoteNo: number },
+    ) => change.pipe(atomic(sql), Effect.andThen(get(quoteNo)));
+
+    /** Makes a quote, all of it or nothing, from what gives its number; then the quote. */
+    const making = <E, R>(make: Effect.Effect<number, E, R>) =>
+      make.pipe(
+        atomic(sql),
+        Effect.flatMap((quoteNo) => Effect.orDie(get(quoteNo))),
+      );
 
     const event = (quoteId: number, action: QuoteEventAction, note = "") =>
-      Effect.gen(function* () {
-        const user = yield* CurrentUser;
-        yield* sql`
+      Effect.flatMap(
+        actorId,
+        (user) => sql`
             INSERT INTO quote_events (quote_id, action, note, created_by)
-            VALUES (${quoteId}, ${action}, ${note}, ${user.id})
-          `.pipe(Effect.orDie);
-      });
+            VALUES (${quoteId}, ${action}, ${note}, ${user})
+          `,
+      ).pipe(Effect.orDie);
 
     const touch = (quoteId: number, patch: Record<string, unknown> = {}) =>
-      Effect.gen(function* () {
-        const user = yield* CurrentUser;
-        yield* sql`
-            UPDATE quotes SET ${sql.update({ ...patch, updated_by: user.id })}, updated_at = now()
+      Effect.flatMap(
+        actorId,
+        (user) => sql`
+            UPDATE quotes SET ${sql.update({ ...patch, updated_by: user })}, updated_at = now()
             WHERE id = ${quoteId}
-          `.pipe(Effect.orDie);
-      });
-
-    // -- Follow-ups (go-live questionnaire S4; docs/quoting.md, "CRM") -------------------
+          `,
+      ).pipe(Effect.orDie);
 
     /**
      * Raises the follow-up CRM tasks for a quote just sent, assigned to the member of staff
      * who is the customer's rep (else the quote's author, else the sender): the first due
-     * `followUpDays` working days on, the second `secondFollowUpDays` (either 0 raises none). Open follow-ups on any version of the quote move to this one
-     * instead, so a resend or a requote never adds more.
+     * `followUpDays` working days on, the second `secondFollowUpDays` (either 0 raises none).
+     * Open follow-ups on any version of the quote move to this one instead, so a resend or a
+     * requote never adds more.
      */
     const raiseFollowUp = Effect.fn("QuoteRepo.raiseFollowUp")(function* (row: QuoteRow) {
       const settings = yield* setup.settings();
-      const rounds = (
-        [
-          [1, settings.followUpDays],
-          [2, settings.secondFollowUpDays],
-        ] as const
-      ).filter(([, days]) => days > 0);
+      const rounds = [
+        { round: 1, days: settings.followUpDays },
+        { round: 2, days: settings.secondFollowUpDays },
+      ].filter(({ days }) => days > 0);
       if (rounds.length === 0 || row.customerCode === null) return;
       const open = yield* sql`
-          SELECT t.id AS "taskId", t.quote_id AS "quoteId", t.assigned_to AS "assignedTo",
-                 t.due_on::text AS "dueOn"
+          SELECT t.id AS "taskId", t.quote_id AS "quoteId"
           FROM crm_tasks t JOIN quotes f ON f.id = t.quote_id
           WHERE t.completed_at IS NULL
             AND coalesce(f.family_id, f.id) = ${row.familyId ?? row.id}
-        `.pipe(readFollowUps);
+        `.pipe(readOpenFollowUps);
       if (open.length > 0) {
         const moving = open.filter((t) => t.quoteId !== row.id).map((t) => t.taskId);
         if (moving.length > 0) {
@@ -1782,13 +1502,12 @@ export class QuoteRepo extends Context.Service<QuoteRepo>()("rl-one/quoting/Quot
       const author = row.createdByEmail?.trim().toLowerCase() ?? "";
       const sender = user.email.trim().toLowerCase();
       const rep = yield* accountRepEmail(sql, row.customerCode, author);
-      const assignedTo =
-        rep ?? (isStaffEmail(author) ? author : isStaffEmail(sender) ? sender : null);
+      const assignedTo = rep ?? [author, sender].find((email) => isStaffEmail(email)) ?? null;
       const about = `quote ${row.reference}${row.title ? `: ${row.title}` : ""}`;
       const raised: Array<number> = [];
-      for (const [round, days] of rounds) {
+      for (const { round, days } of rounds) {
         const notes = round === 1 ? `Follow up ${about}` : `Second follow-up on ${about}`;
-        const ids = yield* sql`
+        const [task] = yield* sql`
             INSERT INTO crm_tasks (customer_code, task_type_code, assigned_to, due_on, notes,
                                    rating_pct, created_by, quote_id, quote_follow_up)
             VALUES (
@@ -1801,8 +1520,8 @@ export class QuoteRepo extends Context.Service<QuoteRepo>()("rl-one/quoting/Quot
               ${notes}, ${row.winRatingPct}, ${user.id}, ${row.id}, ${round}
             )
             RETURNING id
-          `.pipe(Effect.flatMap(decodeIds), Effect.orDie);
-        raised.push(...ids.map((r) => r.id));
+          `.pipe(readIds);
+        raised.push(task!.id);
       }
       // A quote sent for someone else's account tells them of the first follow-up; the second is
       // reminded when it falls due.
@@ -1814,7 +1533,6 @@ export class QuoteRepo extends Context.Service<QuoteRepo>()("rl-one/quoting/Quot
      * quote is no longer out (won, lost) closed with it, so every one here is still sent.
      */
     const followUps = Effect.fn("QuoteRepo.followUps")(function* () {
-      const user = yield* CurrentUser;
       const dueTasks = sql`
           SELECT t.id AS "taskId", coalesce(t.quote_follow_up, 1) AS round,
                  t.due_on::text AS "dueOn", q.quote_no AS "quoteNo", q.reference, q.title,
@@ -1824,7 +1542,7 @@ export class QuoteRepo extends Context.Service<QuoteRepo>()("rl-one/quoting/Quot
           JOIN quotes q ON q.id = t.quote_id
           LEFT JOIN customers c ON c.code = q.customer_code
           WHERE t.completed_at IS NULL
-            AND lower(t.assigned_to) = ${user.email.trim().toLowerCase()}
+            AND lower(t.assigned_to) = ${yield* actorEmail}
             AND t.due_on <= ${businessDate()}::date
           ORDER BY q.sent_at DESC NULLS LAST, t.id DESC
           LIMIT 200
@@ -1847,66 +1565,53 @@ export class QuoteRepo extends Context.Service<QuoteRepo>()("rl-one/quoting/Quot
     /** Every version of a quote's family. */
     const familyIds = (row: QuoteRow) =>
       sql`SELECT id FROM quotes WHERE coalesce(family_id, id) = ${row.familyId ?? row.id}`.pipe(
-        Effect.flatMap(decodeIds),
+        readIds,
         Effect.map((rows) => rows.map((r) => r.id)),
-        Effect.orDie,
       );
 
     /** Winning any version ends the chase for the whole family. */
     const closeOnWin = (row: QuoteRow) =>
       Effect.flatMap(familyIds(row), (ids) => closeFollowUps(ids, `Quote ${row.reference} won`));
 
-    /** Sets or clears the win rating of a draft or sent quote (and its open follow-up). */
-    const rate = Effect.fn("QuoteRepo.rate")(function* (
-      quoteNo: number,
-      winRatingPct: number | null,
-    ) {
-      yield* transaction(
-        Effect.gen(function* () {
-          const row = yield* findRow(quoteNo, true);
-          if (row.status !== "draft" && row.status !== "sent") {
-            return yield* invalidState(
-              "Quote",
-              row.reference,
-              `The quote is ${row.status}; only a draft or sent quote is rated`,
-            );
-          }
-          yield* touch(row.id, { win_rating_pct: winRatingPct });
-          yield* sql`
-              UPDATE crm_tasks SET rating_pct = ${winRatingPct}
-              WHERE quote_id = ${row.id} AND completed_at IS NULL
-            `.pipe(Effect.orDie);
-        }),
+    /** When a quote was won or lost; NULL for one that is open again. */
+    const setDecidedAt = (row: QuoteRow, at: "now()" | "NULL") =>
+      sql`UPDATE quotes SET decided_at = ${sql.literal(at)} WHERE id = ${row.id}`.pipe(
+        Effect.orDie,
       );
-      return yield* get(quoteNo);
-    });
+
+    /** Sets or clears the win rating of a draft or sent quote (and its open follow-up). */
+    const rate = Effect.fn("QuoteRepo.rate")(function* (input: Sent["rateQuote"]) {
+      const { winRatingPct } = input;
+      const row = yield* findRow(input.quoteNo, true);
+      if (!isOpen(row)) {
+        return yield* refused(
+          row,
+          `The quote is ${row.status}; only a draft or sent quote is rated`,
+        );
+      }
+      yield* touch(row.id, { win_rating_pct: winRatingPct });
+      yield* sql`
+          UPDATE crm_tasks SET rating_pct = ${winRatingPct}
+          WHERE quote_id = ${row.id} AND completed_at IS NULL
+        `.pipe(Effect.orDie);
+    }, changing);
 
     /** Customer exists (UnknownReference), contact exists and is the customer's. */
     const checkParty = Effect.fn("QuoteRepo.checkParty")(function* (
       customerCode: string | null,
       contactId: number | null,
     ) {
-      if (customerCode !== null) {
-        const rows = yield* sql`SELECT 1 FROM customers WHERE code = ${customerCode}`.pipe(
-          Effect.orDie,
-        );
-        if (rows.length === 0) {
-          return yield* new UnknownReference({ field: "customerCode", value: customerCode });
-        }
-      }
-      if (contactId !== null) {
-        const [owner] = yield* sql`
-            SELECT customer_code AS "customerCode" FROM contacts WHERE id = ${contactId}
-          `.pipe(readOwners);
-        if (!owner) {
-          return yield* new UnknownReference({ field: "contactId", value: String(contactId) });
-        }
-        if (customerCode === null) {
-          return yield* invalid("Pick the customer before the contact");
-        }
-        if (owner.customerCode !== customerCode) {
-          return yield* invalid(`Contact ${contactId} is not one of ${customerCode}'s`);
-        }
+      yield* requireAccount(sql, "customerCode", customerCode);
+      if (contactId === null) return;
+      const owner = yield* sql`
+          SELECT customer_code AS "customerCode" FROM contacts WHERE id = ${contactId}
+        `.pipe(
+        readOwners,
+        oneOr(new UnknownReference({ field: "contactId", value: String(contactId) })),
+      );
+      if (customerCode === null) return yield* invalid("Pick the customer before the contact");
+      if (owner.customerCode !== customerCode) {
+        return yield* invalid(`Contact ${contactId} is not one of ${customerCode}'s`);
       }
     });
 
@@ -1914,27 +1619,21 @@ export class QuoteRepo extends Context.Service<QuoteRepo>()("rl-one/quoting/Quot
     const onlyContactOf = (customerCode: string | null) =>
       customerCode === null
         ? Effect.succeed(null)
-        : sql<{ readonly id: number }>`
-              SELECT id FROM contacts WHERE customer_code = ${customerCode} LIMIT 2
-            `.pipe(
+        : sql`SELECT id FROM contacts WHERE customer_code = ${customerCode} LIMIT 2`.pipe(
+            readIds,
             Effect.map((rows) => (rows.length === 1 ? rows[0]!.id : null)),
-            Effect.orDie,
           );
 
-    const contactBelongs = (contactId: number, customerCode: string | null) =>
-      customerCode === null
-        ? Effect.succeed(false)
-        : sql`SELECT 1 FROM contacts WHERE id = ${contactId} AND customer_code = ${customerCode}`.pipe(
-            Effect.map((rows) => rows.length > 0),
-            Effect.orDie,
-          );
-
-    const addressBelongs = (addressId: number, customerCode: string | null) =>
+    /** Whether a contact or delivery address is the customer's. */
+    const isTheirs = (
+      table: "contacts" | "delivery_addresses",
+      id: number,
+      customerCode: string | null,
+    ) =>
       customerCode === null
         ? Effect.succeed(false)
         : sql`
-              SELECT 1 FROM delivery_addresses
-              WHERE id = ${addressId} AND customer_code = ${customerCode}
+              SELECT 1 FROM ${sql(table)} WHERE id = ${id} AND customer_code = ${customerCode}
             `.pipe(
             Effect.map((rows) => rows.length > 0),
             Effect.orDie,
@@ -1943,26 +1642,27 @@ export class QuoteRepo extends Context.Service<QuoteRepo>()("rl-one/quoting/Quot
     /** Runs the engine and stores the inputs, results, description and breaks. */
     const price = Effect.fn("QuoteRepo.price")(function* (
       quoteId: number,
-      quoteType: QuoteTypeId,
-      rawInputs: unknown,
-      typed: Record<string, number>,
-      setupCtx: QuotingContext,
-      /** The quote's own exchange rates; null follows Setup's (a quote from before). */
-      rates: QuoteRates | null,
-      /** Whose quote it is: board may come from a supplier preferred for them alone. */
-      customerCode: string | null,
-      /** The quote as last saved: what its typed prices were typed against. */
-      last: Parameters<typeof withWorkedPrices>[2] = null,
+      input: {
+        readonly quoteType: QuoteTypeId;
+        readonly inputs: unknown;
+        /** Prices typed by hand. */
+        readonly typed?: Record<string, number>;
+        readonly ctx: QuotingContext;
+        /** The quote's own exchange rates: Setup's today when left out, null follows Setup's. */
+        readonly rates?: QuoteRates | null;
+        /** Whose quote it is: board may come from a supplier preferred for them alone. */
+        readonly customerCode: string | null;
+        /** The quote as last saved: what its typed prices were typed against. */
+        readonly last?: Parameters<typeof withWorkedPrices>[2];
+      },
     ) {
-      const ctx = withQuoteRates(forCustomer(setupCtx, customerCode), rates);
-      const run = engines.run(quoteType, rawInputs, ctx);
+      const { typed = {}, rates = setupRates(input.ctx.settings), last = null } = input;
+      const ctx = withQuoteRates(forCustomer(input.ctx, input.customerCode), rates);
+      const run = engines.run(input.quoteType, input.inputs, ctx);
       const breaks = priceBreaks(run.result, typed);
       const tooMuch = tooMuchOnQuote(breaks, run.result.oneTime);
       if (tooMuch !== null) return yield* invalid(tooMuch);
       const overrides = withWorkedPrices(typed, breaks, last);
-      const description = [run.description.title, run.description.boardLabel]
-        .filter((s): s is string => !!s)
-        .join(" · ");
       const size = sizeColumns(run.description.dims);
       yield* sql`
           UPDATE quotes
@@ -1971,14 +1671,14 @@ export class QuoteRepo extends Context.Service<QuoteRepo>()("rl-one/quoting/Quot
               price_overrides = ${JSON.stringify(overrides)}::jsonb,
               fx_usdcad = ${rates?.fxUSDCAD ?? null},
               usd_sell = ${rates?.usdSell ?? null},
-              description = ${description},
+              description = ${saying([run.description.title, run.description.boardLabel], " · ")},
               length_16ths = ${size.length},
               width_16ths = ${size.width},
               depth_16ths = ${size.depth}
           WHERE id = ${quoteId}
         `.pipe(Effect.orDie);
       yield* sql`DELETE FROM quote_breaks WHERE quote_id = ${quoteId}`.pipe(Effect.orDie);
-      const rows: Array<Record<string, unknown>> = breaks.map((b: PricedBreak) => ({
+      const rows: ReadonlyArray<Record<string, unknown>> = breaks.map((b) => ({
         quote_id: quoteId,
         seq: b.seq,
         quantity: b.quantity,
@@ -1994,7 +1694,7 @@ export class QuoteRepo extends Context.Service<QuoteRepo>()("rl-one/quoting/Quot
       if (Arr.isReadonlyArrayNonEmpty(rows)) {
         yield* sql`INSERT INTO quote_breaks ${sql.insert(rows)}`.pipe(Effect.orDie);
       }
-      return { inputs: run.inputs, result: run.result as CalcResult, breaks };
+      return { inputs: run.inputs, result: run.result, breaks };
     });
 
     /**
@@ -2041,21 +1741,24 @@ export class QuoteRepo extends Context.Service<QuoteRepo>()("rl-one/quoting/Quot
       /** The quote this one replaces: its next version, for the same customer. */
       readonly requoteOf?: QuoteRow;
       /** Read from an old file by AI. */
-      readonly aiConversion?: AiConversionInput;
+      readonly aiConversion?: AiConversionInput | undefined;
       /** A copy of this quote: a conversion nobody has checked comes too, still unchecked. */
       readonly copyOf?: QuoteRow;
       /** The number an old quote already has, in place of the customer's next one. */
       readonly itemNo?: string;
       /** The quote request it answers. */
-      readonly requestNo?: number | null;
+      readonly requestNo?: number | undefined;
       /** Terms typed for this quote alone. */
       readonly ownTerms?: string | null;
-      readonly ordering?: ItemOrdering;
+      readonly ordering?: ItemOrdering | undefined;
       /** The item version it rebuilds, whose number it takes the next version of. */
-      readonly rebuild?: { readonly itemNo: string; readonly versionId: number };
-      readonly rebuildNotes?: ReadonlyArray<string>;
+      readonly rebuild?: {
+        readonly itemNo: string;
+        readonly versionId: number;
+        readonly notes: ReadonlyArray<string>;
+      };
     }) {
-      const user = yield* CurrentUser;
+      const user = yield* actorId;
       // The quote's key, past any number a quote from before item numbers holds.
       let quoteNo = yield* sequences.next("quote");
       while (
@@ -2063,16 +1766,17 @@ export class QuoteRepo extends Context.Service<QuoteRepo>()("rl-one/quoting/Quot
       ) {
         quoteNo = yield* sequences.next("quote");
       }
+      const { rebuild, copyOf: copied } = fields;
       const [row] = yield* sql`
           INSERT INTO quotes ${sql.insert({
             quote_no: quoteNo,
-            ...(fields.rebuild !== undefined
+            ...(rebuild !== undefined
               ? {
-                  item_no: fields.rebuild.itemNo,
-                  item_version: yield* itemNumbers.nextVersion(fields.rebuild.itemNo),
+                  item_no: rebuild.itemNo,
+                  item_version: yield* itemNumbers.nextVersion(rebuild.itemNo),
                   quote_code: null,
-                  rebuild_spec_version_id: fields.rebuild.versionId,
-                  rebuild_notes: [...(fields.rebuildNotes ?? [])],
+                  rebuild_spec_version_id: rebuild.versionId,
+                  rebuild_notes: [...rebuild.notes],
                 }
               : fields.itemNo === undefined
                 ? yield* numberFor(fields.customerCode, fields.requoteOf)
@@ -2085,18 +1789,24 @@ export class QuoteRepo extends Context.Service<QuoteRepo>()("rl-one/quoting/Quot
             customer_notes: fields.customerNotes ?? "",
             internal_notes: fields.internalNotes ?? "",
             notes_doc: JSON.stringify(fields.notesDoc ?? []),
-            ...(fields.tooling === undefined ? {} : toolingColumns(fields.tooling)),
-            ...(fields.copy === undefined ? {} : copyColumns(fields.copy)),
+            ...(fields.tooling && toolingColumns(fields.tooling)),
+            ...(fields.copy && copyColumns(fields.copy)),
             ...aiInsertColumns(fields.aiConversion),
-            ...(fields.copyOf === undefined ? {} : uncheckedAiOf(fields.copyOf)),
+            ...(copied &&
+              isUnchecked(copied) && {
+                ai_source_file: copied.aiSourceFile,
+                ai_converted_at: copied.aiConvertedAt,
+                ai_confidence: copied.aiConfidence,
+                ai_notes: copied.aiNotes,
+              }),
             quote_request_id: fields.requestNo ?? fields.requoteOf?.quoteRequestNo ?? null,
             own_terms: fields.ownTerms ?? null,
-            ...(fields.ordering === undefined ? {} : orderingColumns(fields.ordering)),
-            created_by: user.id,
-            updated_by: user.id,
+            ...(fields.ordering && orderingColumns(fields.ordering)),
+            created_by: user,
+            updated_by: user,
           })}
           RETURNING id
-        `.pipe(Effect.flatMap(decodeIds), Effect.orDie);
+        `.pipe(readIds);
       return { id: row!.id, quoteNo };
     });
 
@@ -2118,113 +1828,85 @@ export class QuoteRepo extends Context.Service<QuoteRepo>()("rl-one/quoting/Quot
           ORDER BY a.uploaded_at, a.id
         `.pipe(Effect.orDie);
 
-    const quoteKey = (row: QuoteRow) => row.reference;
-
     /**
      * Refuses `doing` on a quote converted by AI that nobody has checked: it goes nowhere
      * (approval, the customer, an item) until someone has compared it with its file.
      */
     const refuseUnchecked = (row: QuoteRow, doing: string) =>
-      row.aiSourceFile !== null && row.aiReviewedAt === null
-        ? Effect.fail(
-            invalidState(
-              "Quote",
-              quoteKey(row),
-              `The quote was converted by AI and nobody has checked it; check it against its file and mark it checked before it is ${doing}`,
-            ),
+      isUnchecked(row)
+        ? refused(
+            row,
+            `The quote was converted by AI and nobody has checked it; check it against its file and mark it checked before it is ${doing}`,
           )
         : Effect.void;
 
     /**
-     * Refuses to quote a break whose board has no price (`CalcColumn.unpriced`): its cost
-     * leaves the board out. Only the breaks the customer's copy shows count.
+     * Refuses a quote that can't be sent or won as it is. Only the breaks the customer's copy
+     * shows count.
      */
-    const refuseUnpriced = (locked: LockedQuote, doing: string) => {
-      const shown = breaksSent(locked.breaks, locked.row.hiddenQuantities).map((b) => b.quantity);
-      const message = unpricedBoardMessage(locked.row.results, shown);
+    const refuseUnready = Effect.fnUntraced(function* (
+      locked: LockedQuote,
+      to: "sent" | "won",
+      doing: string,
+    ) {
+      const { row, rules } = locked;
+      const shown = breaksSent(locked.breaks, row).map((b) => b.quantity);
+      yield* refuseUnchecked(row, doing);
+      // "0 × 9 × 13" is no box.
+      const missing = to === "sent" ? missingQuoteSize(row.quoteType, row.inputs) : null;
+      if (missing !== null) {
+        return yield* refused(row, `${missing}. Enter it and save the quote before it is sent.`);
+      }
+      // The cost of a break whose board has no price (`CalcColumn.unpriced`) leaves the board out.
       // An approver who said yes to the missing cost lets it go.
-      return message === null || locked.row.approvedWithoutCost
-        ? Effect.void
-        : Effect.fail(
-            invalidState(
-              "Quote",
-              quoteKey(locked.row),
-              `${message} The quote cannot be ${doing} until then${
-                approvalOn(locked.rules)
-                  ? ", unless you submit it for approval and an approver accepts it without that cost"
-                  : ""
-              }.`,
-            ),
-          );
-    };
-
-    /** Refuses to send a quote with no size: "0 × 9 × 13" is no box. */
-    const refuseUnsized = (row: QuoteRow) => {
-      const missing = missingQuoteSize(row.quoteType as QuoteTypeId, row.inputs);
-      return missing === null
-        ? Effect.void
-        : Effect.fail(
-            invalidState(
-              "Quote",
-              quoteKey(row),
-              `${missing}. Enter it and save the quote before it is sent.`,
-            ),
-          );
-    };
-
-    /** Refuses to send a price an approver did not approve; it is off the quote until ticked. */
-    const refuseRefusedPrices = (locked: LockedQuote, doing: string) => {
-      const refused = breaksSent(locked.breaks, locked.row.hiddenQuantities).filter((b) =>
-        refusedQuantities(locked).some((q) => sameQuantity(q, b.quantity)),
-      );
-      return refused.length === 0
-        ? Effect.void
-        : Effect.fail(
-            invalidState(
-              "Quote",
-              quoteKey(locked.row),
-              `The price at ${refused.map((b) => intText(b.quantity)).join(", ")} was not approved: ${locked.row.status === "draft" ? "untick it" : "requote without it"}, or have it approved, before the quote is ${doing}`,
-            ),
-          );
-    };
+      const unpriced = unpricedBoardMessage(row.results, shown);
+      if (unpriced !== null && !row.approvedWithoutCost) {
+        return yield* refused(
+          row,
+          `${unpriced} The quote cannot be ${doing} until then${
+            approvalOn(rules)
+              ? ", unless you submit it for approval and an approver accepts it without that cost"
+              : ""
+          }.`,
+        );
+      }
+      // A price an approver did not approve is off the quote until ticked.
+      const not = shown.filter((q) => refusedQuantities(locked).some((r) => sameQuantity(r, q)));
+      if (not.length > 0) {
+        return yield* refused(
+          row,
+          `The price at ${quantitiesText(not)} was not approved: ${row.status === "draft" ? "untick it" : "requote without it"}, or have it approved, before the quote is ${doing}`,
+        );
+      }
+    });
 
     /** Reads and locks a quote with its breaks and today's approval rules. */
     const lock = Effect.fn("QuoteRepo.lock")(function* (quoteNo: number) {
       const row = yield* settleTooling(yield* findRow(quoteNo, true));
-      const [breaks, rules, [approvalRow]] = yield* atOnce([
+      const [breaks, rules, answers] = yield* atOnce([
         breaksOf([row.id]),
         rulesNow,
         sql`
             SELECT ${sql.literal(PRICE_APPROVALS_JSON)} AS rows FROM quotes q WHERE q.id = ${row.id}
-          `.pipe(Effect.orDie),
+          `.pipe(readPriceApprovals),
       ]);
       return {
         row,
         breaks,
         rules,
-        priceApprovals:
-          row.approvalStatus === "approved"
-            ? yield* decodeJsonPriceApprovals(approvalRow!.rows)
-            : [],
-        needsApproval: needsApproval(rules, { ...row, ...worthOf(breaks) }),
+        priceApprovals: row.approvalStatus === "approved" ? answers.rows : [],
+        needsApproval: isHeld(rules, row, breaks),
       } satisfies LockedQuote;
     });
 
     /** Refuses a change by anyone but an approver while the quote waits for approval. */
-    const refuseWhileSubmitted = (
-      locked: LockedQuote,
-      user: Parameters<typeof actsAsApprover>[1],
-      doing: string,
-    ) =>
+    const refuseWhileSubmitted = (locked: LockedQuote, user: StaffUser, doing: string) =>
       locked.row.approvalStatus === "submitted" &&
       locked.needsApproval &&
       !actsAsApprover(locked.rules, user)
-        ? Effect.fail(
-            invalidState(
-              "Quote",
-              quoteKey(locked.row),
-              `The quote is waiting for approval; only an approver can ${doing} it now`,
-            ),
+        ? refused(
+            locked.row,
+            `The quote is waiting for approval; only an approver can ${doing} it now`,
           )
         : Effect.void;
 
@@ -2243,27 +1925,16 @@ export class QuoteRepo extends Context.Service<QuoteRepo>()("rl-one/quoting/Quot
         createdBy: user.id,
         createdByName: user.name,
         createdByEmail: user.email,
-        ...(row.pricedBy === IMPORT_USER.id
-          ? { pricedBy: user.id, pricedByEmail: user.email }
-          : {}),
+        ...(row.pricedBy === IMPORT_USER.id && { pricedBy: user.id, pricedByEmail: user.email }),
       };
-      return {
-        ...locked,
-        row: mine,
-        needsApproval: needsApproval(locked.rules, {
-          ...mine,
-          ...worthOf(locked.breaks),
-        }),
-      } satisfies LockedQuote;
+      return { ...locked, row: mine, needsApproval: isHeld(locked.rules, mine, locked.breaks) };
     });
 
     /** The multi-part quote it is in; null on its own. */
     const setOf = (quoteId: number) =>
-      sql<{ setId: number }>`
-          SELECT set_id AS "setId" FROM quote_set_parts WHERE quote_id = ${quoteId}
-        `.pipe(
-        Effect.map((rows) => rows[0]?.setId ?? null),
-        Effect.orDie,
+      sql`SELECT set_id AS id FROM quote_set_parts WHERE quote_id = ${quoteId}`.pipe(
+        readIds,
+        Effect.map((rows) => rows[0]?.id ?? null),
       );
 
     const classificationOf = (customerCode: string | null) =>
@@ -2297,22 +1968,10 @@ export class QuoteRepo extends Context.Service<QuoteRepo>()("rl-one/quoting/Quot
         Effect.orDie,
       );
 
-    /** Tells the quote's author, whoever priced it and whoever submitted it what became of it. */
-    const tellOwners = (row: QuoteRow, what: string) =>
-      Effect.gen(function* () {
-        const submitter = yield* submitterOf(row.id);
-        const asker = yield* askerOf(row.id);
-        yield* approvals.answered(
-          row,
-          [row.createdBy, row.pricedBy, submitter, asker?.askedBy ?? null],
-          what,
-        );
-      });
-
     /** The request a quote, or a version before it, answers, and whoever logged it. */
     const askerOf = (quoteId: number) =>
-      sql<{ readonly requestNo: number; readonly askedBy: string | null }>`
-          SELECT qr.id AS "requestNo", qr.created_by AS "askedBy"
+      sql<{ readonly askedBy: string | null }>`
+          SELECT qr.created_by AS "askedBy"
           FROM quotes q
           JOIN quotes f ON coalesce(f.family_id, f.id) = coalesce(q.family_id, q.id)
           JOIN quote_requests qr ON qr.id = f.quote_request_id
@@ -2321,6 +1980,17 @@ export class QuoteRepo extends Context.Service<QuoteRepo>()("rl-one/quoting/Quot
         Effect.map((rows) => rows[0]),
         Effect.orDie,
       );
+
+    /** Tells the quote's author, whoever priced it and whoever submitted it what became of it. */
+    const tellOwners = Effect.fnUntraced(function* (row: QuoteRow, what: string) {
+      const submitter = yield* submitterOf(row.id);
+      const asker = yield* askerOf(row.id);
+      yield* approvals.answered(
+        row,
+        [row.createdBy, row.pricedBy, submitter, asker?.askedBy ?? null],
+        what,
+      );
+    });
 
     /**
      * Tells whoever logged the request that the quote has prices, once: they answer the
@@ -2336,169 +2006,135 @@ export class QuoteRepo extends Context.Service<QuoteRepo>()("rl-one/quoting/Quot
       if (told.length > 0) yield* approvals.priced(row, asked.askedBy, what);
     });
 
-    /**
-     * The engine's context for today's setup; given a quote, at the quote's own exchange rates
-     * (Setup's for a quote saved before quotes kept them).
-     */
-    const context = Effect.fn("QuoteRepo.context")(function* (quote?: SavedRates) {
-      const { ctx } = yield* setup.context();
-      return quote === undefined
-        ? ctx
-        : withQuoteRates(forCustomer(ctx, quote.customerCode ?? null), savedRatesOf(quote));
-    });
+    /** `ctx` at a quote's own exchange rates (Setup's for one saved before quotes kept them). */
+    const contextOf = (ctx: QuotingContext, quote: SavedRates) =>
+      withQuoteRates(forCustomer(ctx, quote.customerCode ?? null), savedRatesOf(quote));
 
-    // -- Writing ----------------------------------------------------------------------
+    /** The engine's context for today's setup; given a quote, at the quote's own rates. */
+    const context = (quote?: SavedRates) =>
+      setup.context().pipe(
+        Effect.map(({ ctx }) => (quote === undefined ? ctx : contextOf(ctx, quote))),
+        Effect.withSpan("QuoteRepo.context"),
+      );
+
+    /** A request open to be quoted, which the save then holds. */
+    const requestOf = (requestNo: number) =>
+      requestForQuote(requestNo).pipe(Effect.provideService(SqlClient.SqlClient, sql));
 
     const create = Effect.fn("QuoteRepo.create")(function* (
       input: CreateQuoteInput,
       asked?: AskedFor,
     ) {
-      const quoteNo = yield* transaction(
-        Effect.gen(function* () {
-          const request =
-            input.requestNo === undefined
-              ? null
-              : yield* requestForQuote(input.requestNo).pipe(
-                  Effect.provideService(SqlClient.SqlClient, sql),
-                );
-          const customerCode =
-            input.customerCode === undefined ? (request?.customerCode ?? null) : input.customerCode;
-          const asking =
-            input.contactId === undefined
-              ? // Its contact is its own customer's, not another's picked here.
-                customerCode === request?.customerCode
-                ? (request?.contactId ?? null)
-                : null
-              : input.contactId;
-          yield* checkParty(customerCode, asking);
-          // An old quote read from its letter names who it was for; nobody is added to it.
-          const contactId =
-            asking ??
-            (input.aiConversion === undefined ? yield* onlyContactOf(customerCode) : null);
-          const intake = request?.intake ?? asked?.intake;
-          const { ctx } = yield* setup.context();
-          const created = yield* insertQuote({
-            quoteType: input.quoteType,
-            customerCode,
-            contactId,
-            title: input.title ?? request?.title ?? "",
-            validDays: ctx.settings.defaultValidDays,
-            ...(request === null
-              ? {}
-              : {
-                  internalNotes: request.internalNotes,
-                  requestNo: input.requestNo,
-                  ordering: request.ordering,
-                }),
-            copy: {
-              ...(input.yourRef === undefined ? {} : { yourRef: input.yourRef }),
-              // A quote read from an old file keeps what was offered: no charge it never named.
-              ...(input.aiConversion === undefined
-                ? {
-                    palletPrice: defaultPalletPrice(ctx.settings.palletPrices),
-                    palletSize: defaultPalletSize(ctx.settings.palletPrices),
-                  }
-                : { palletPrice: null }),
-            },
-            ...(input.aiConversion === undefined ? {} : { aiConversion: input.aiConversion }),
-          });
-          const classification = yield* classificationOf(customerCode);
-          const raw =
-            input.inputs === undefined
-              ? (() => {
-                  try {
-                    const defaults = engines.engine(input.quoteType).defaults(ctx);
-                    return withStartingMargin(
-                      intake === undefined
-                        ? defaults
-                        : withIntake(
-                            defaults,
-                            intake,
-                            asked?.quantities,
-                            `${input.title ?? request?.title ?? ""} ${request?.internalNotes ?? ""}`,
-                          ),
-                      startingMarginFor(
-                        ctx.settings.startingMargins,
-                        classification,
-                        input.quoteType,
-                      ),
-                    );
-                  } catch {
-                    return undefined;
-                  }
-                })()
-              : input.inputs;
-          yield* price(
-            created.id,
-            input.quoteType,
-            raw,
-            {},
-            ctx,
-            setupRates(ctx.settings),
-            customerCode,
+      const { aiConversion, quoteType, requestNo } = input;
+      const request = requestNo === undefined ? null : yield* requestOf(requestNo);
+      const customerCode =
+        input.customerCode === undefined ? (request?.customerCode ?? null) : input.customerCode;
+      // The request's contact is its own customer's, not another's picked here.
+      const asking =
+        input.contactId === undefined
+          ? customerCode === request?.customerCode
+            ? (request?.contactId ?? null)
+            : null
+          : input.contactId;
+      yield* checkParty(customerCode, asking);
+      // An old quote read from its letter names who it was for; nobody is added to it.
+      const contactId =
+        asking ?? (aiConversion === undefined ? yield* onlyContactOf(customerCode) : null);
+      const intake = request?.intake ?? asked?.intake;
+      const title = input.title ?? request?.title ?? "";
+      const ctx = yield* context();
+      const created = yield* insertQuote({
+        quoteType,
+        customerCode,
+        contactId,
+        title,
+        validDays: ctx.settings.defaultValidDays,
+        internalNotes: request?.internalNotes ?? "",
+        requestNo,
+        ordering: request?.ordering,
+        copy: {
+          ...(input.yourRef === undefined ? {} : { yourRef: input.yourRef }),
+          // A quote read from an old file keeps what was offered: no charge it never named.
+          ...(aiConversion === undefined ? defaultPallet(ctx) : { palletPrice: null }),
+        },
+        aiConversion,
+      });
+      const classification = yield* classificationOf(customerCode);
+      const starting = () => {
+        try {
+          const defaults = engines.engine(quoteType).defaults(ctx);
+          return withStartingMargin(
+            intake === undefined
+              ? defaults
+              : withIntake(
+                  defaults,
+                  intake,
+                  asked?.quantities,
+                  `${title} ${request?.internalNotes ?? ""}`,
+                ),
+            startingMarginFor(ctx.settings.startingMargins, classification, quoteType),
           );
-          if (input.requestNo !== undefined) {
-            yield* requestNotices.started(input.requestNo);
-            // What was sent with the request comes too: drawings, samples, their email.
-            yield* sql
-              .unsafe(copyFilesSql("quote_id", "int", "a.quote_request_id = $3::int"), [
-                created.id,
-                null,
-                input.requestNo,
-              ])
-              .pipe(Effect.orDie);
-          }
-          yield* event(created.id, "created");
-          return created.quoteNo;
-        }),
-      );
-      return yield* get(quoteNo).pipe(Effect.orDie);
-    });
+        } catch {
+          return undefined;
+        }
+      };
+      yield* price(created.id, {
+        quoteType,
+        inputs: input.inputs === undefined ? starting() : input.inputs,
+        ctx,
+        customerCode,
+      });
+      if (requestNo !== undefined) {
+        yield* requestNotices.started(requestNo);
+        // What was sent with the request comes too: drawings, samples, their email.
+        yield* sql
+          .unsafe(copyFilesSql("quote_id", "int", "a.quote_request_id = $3::int"), [
+            created.id,
+            null,
+            requestNo,
+          ])
+          .pipe(Effect.orDie);
+      }
+      yield* event(created.id, "created");
+      return created.quoteNo;
+    }, making);
 
     /** Starts a draft that rebuilds an item, at the item number's next version. */
     const createRebuild = Effect.fn("QuoteRepo.createRebuild")(function* (input: ItemRebuildDraft) {
-      const quoteNo = yield* transaction(
-        Effect.gen(function* () {
-          const { ctx } = yield* setup.context();
-          const { inputs } = yield* paidToolingOf(sql, input.inputs, {
-            familyId: null,
-            specId: input.specId,
-          });
-          const created = yield* insertQuote({
-            quoteType: input.quoteType,
-            customerCode: input.customerCode,
-            contactId: input.contactId,
-            title: input.title,
-            validDays: ctx.settings.defaultValidDays,
-            copy: input.copy,
-            ordering: input.ordering,
-            rebuild: { itemNo: input.itemNo, versionId: input.versionId },
-            rebuildNotes: input.notes,
-          });
-          yield* price(
-            created.id,
-            input.quoteType,
-            input.newlyPriced
-              ? withStartingMargin(
-                  inputs,
-                  startingMarginFor(
-                    ctx.settings.startingMargins,
-                    yield* classificationOf(input.customerCode),
-                    input.quoteType,
-                  ),
-                )
-              : inputs,
-            {},
-            ctx,
-            setupRates(ctx.settings),
-            input.customerCode,
-          ).pipe(Effect.orDie);
-          yield* event(created.id, "created", `To rebuild item ${input.item}`);
-          return created.quoteNo;
-        }),
-      );
-      return yield* get(quoteNo).pipe(Effect.orDie);
-    });
+      const { quoteType, customerCode } = input;
+      const ctx = yield* context();
+      const { inputs } = yield* paidToolingOf(sql, input.inputs, {
+        familyId: null,
+        specId: input.specId,
+      });
+      const created = yield* insertQuote({
+        quoteType,
+        customerCode,
+        contactId: input.contactId,
+        title: input.title,
+        validDays: ctx.settings.defaultValidDays,
+        copy: input.copy,
+        ordering: input.ordering,
+        rebuild: { itemNo: input.itemNo, versionId: input.versionId, notes: input.notes },
+      });
+      yield* price(created.id, {
+        quoteType,
+        inputs: input.newlyPriced
+          ? withStartingMargin(
+              inputs,
+              startingMarginFor(
+                ctx.settings.startingMargins,
+                yield* classificationOf(customerCode),
+                quoteType,
+              ),
+            )
+          : inputs,
+        ctx,
+        customerCode,
+      }).pipe(Effect.orDie);
+      yield* event(created.id, "created", `To rebuild item ${input.item}`);
+      return created.quoteNo;
+    }, making);
 
     /**
      * Adds a quote read from an old letter, under the letter's own number, unchecked. The
@@ -2509,10 +2145,10 @@ export class QuoteRepo extends Context.Service<QuoteRepo>()("rl-one/quoting/Quot
       input: OldQuoteInput,
       ctx: QuotingContext,
     ) {
-      const { shape } = input;
+      const { shape, customerCode } = input;
       const created = yield* insertQuote({
         quoteType: shape.quoteType,
-        customerCode: input.customerCode,
+        customerCode,
         contactId: null,
         itemNo: input.itemNo,
         title: input.title,
@@ -2529,22 +2165,20 @@ export class QuoteRepo extends Context.Service<QuoteRepo>()("rl-one/quoting/Quot
               ai_converted_at = coalesce(${input.convertedAt ?? null}::timestamptz, ai_converted_at)
           WHERE id = ${created.id}
         `.pipe(Effect.orDie);
-      yield* price(
-        created.id,
-        shape.quoteType,
-        shape.inputs,
-        shape.priceOverrides,
+      yield* price(created.id, {
+        quoteType: shape.quoteType,
+        inputs: shape.inputs,
+        typed: shape.priceOverrides,
         ctx,
-        setupRates(ctx.settings),
-        input.customerCode,
-      ).pipe(Effect.orDie);
+        customerCode,
+      }).pipe(Effect.orDie);
       yield* event(created.id, "created", `Read from ${input.aiConversion.sourceFile}`);
       return created;
     });
 
     /** A Custom quote as another type: `to`, or where its style says when none is given. */
     const moveOf = (row: QuoteRow, to: QuoteMoveType | undefined, setupCtx: QuotingContext) => {
-      const ctx = withQuoteRates(forCustomer(setupCtx, row.customerCode), savedRatesOf(row));
+      const ctx = contextOf(setupCtx, row);
       const now = engines.run("custom", row.inputs, ctx);
       const inputs = now.inputs as unknown as CustomInputs;
       const target = to ?? suggestedMove(inputs, row.title);
@@ -2559,12 +2193,15 @@ export class QuoteRepo extends Context.Service<QuoteRepo>()("rl-one/quoting/Quot
       };
     };
 
+    const keptAsSent = (row: QuoteRow) =>
+      `The quote is ${row.status} and kept as sent; requote it to change it`;
+
     /** Why a quote's type cannot change; null when it can. */
     const typeKept = (row: QuoteRow): string | null =>
       row.quoteType !== "custom"
-        ? `Only a Custom quote is moved to another type; this one is ${engines.engine(row.quoteType as QuoteTypeId).title}`
+        ? `Only a Custom quote is moved to another type; this one is ${engines.engine(row.quoteType).title}`
         : row.status !== "draft"
-          ? `The quote is ${row.status} and kept as sent; requote it to change it`
+          ? keptAsSent(row)
           : null;
 
     /** What `changeType` would do to each quote on file, in the order asked. */
@@ -2574,51 +2211,45 @@ export class QuoteRepo extends Context.Service<QuoteRepo>()("rl-one/quoting/Quot
     ) {
       const user = yield* CurrentUser;
       const rows = yield* sql`
-          SELECT ${select} FROM ${rowFrom} WHERE q.quote_no IN ${sql.in(quoteNos)}
-        `.pipe(Effect.flatMap(decodeQuoteRows), Effect.orDie);
+          ${selectRow} ${rowFrom} WHERE q.quote_no IN ${sql.in(quoteNos)}
+        `.pipe(readQuoteRows);
       if (rows.length === 0) return [];
       const allBreaks = yield* breaksOf(rows.map((r) => r.id));
       const rules = yield* rulesNow;
-      const { ctx: setupCtx } = yield* setup.context();
+      const setupCtx = yield* context();
       const byNo = new Map(rows.map((r) => [r.quoteNo, r]));
       return yield* Effect.forEach(
         [...new Set(quoteNos)].flatMap((no) => byNo.get(no) ?? []),
         (row) =>
           Effect.gen(function* () {
-            const base = {
+            const breaks = allBreaks.filter((b) => b.quoteId === row.id);
+            const needsIt = isHeld(rules, row, breaks);
+            const waiting = yield* Effect.match(
+              refuseWhileSubmitted(
+                { row, breaks, rules, needsApproval: needsIt, priceApprovals: [] },
+                user,
+                "change",
+              ),
+              { onFailure: (e: InvalidState) => e.message, onSuccess: () => null },
+            );
+            const kept = typeKept(row) ?? waiting;
+            const unmoved = {
               quoteNo: row.quoteNo,
               reference: row.reference,
               title: row.title || row.description,
-              quoteType: row.quoteType as QuoteTypeId,
+              quoteType: row.quoteType,
+              lost: [],
+              check: [],
+              breaks: [],
+              clearsApproval: false,
             };
-            const nothing = { lost: [], check: [], breaks: [], clearsApproval: false };
-            const breaks = allBreaks.filter((b) => b.quoteId === row.id);
-            const locked: LockedQuote = {
-              row,
-              breaks,
-              rules,
-              needsApproval: needsApproval(rules, { ...row, ...worthOf(breaks) }),
-              priceApprovals: [],
-            };
-            const waiting = yield* Effect.match(refuseWhileSubmitted(locked, user, "change"), {
-              onFailure: (e: InvalidState) => e.message,
-              onSuccess: () => null,
-            });
-            const kept = typeKept(row) ?? waiting;
             if (row.quoteType !== "custom") {
-              return new QuoteTypeChange({
-                ...base,
-                ...nothing,
-                style: "",
-                to: to ?? null,
-                blocked: kept,
-              });
+              return new QuoteTypeChange({ ...unmoved, style: "", to: to ?? null, blocked: kept });
             }
             const { ctx, style, target, move } = moveOf(row, to, setupCtx);
             if (target === null || move === null) {
               return new QuoteTypeChange({
-                ...base,
-                ...nothing,
+                ...unmoved,
                 style,
                 to: null,
                 blocked: kept ?? `Pick its type: its style is "${style}"`,
@@ -2630,7 +2261,7 @@ export class QuoteRepo extends Context.Service<QuoteRepo>()("rl-one/quoting/Quot
             );
             const moved = typedPricesMoved(breaks, after);
             return new QuoteTypeChange({
-              ...base,
+              ...unmoved,
               style,
               to: target,
               blocked: kept ?? (moved.length > 0 ? typedMovedMessage(moved) : null),
@@ -2661,439 +2292,325 @@ export class QuoteRepo extends Context.Service<QuoteRepo>()("rl-one/quoting/Quot
       /** Move the quote to this type as well (`changeType`), its inputs mapped to it. */
       to?: QuoteMoveType,
     ) {
-      yield* transaction(
-        Effect.gen(function* () {
-          const user = yield* CurrentUser;
-          const locked = yield* claim(yield* lock(input.quoteNo));
-          const { row } = locked;
-          if (
-            input.seenUpdatedAt !== undefined &&
-            input.seenUpdatedAt.getTime() !== row.updatedAt.getTime()
-          ) {
-            return yield* invalidState(
-              "Quote",
-              quoteKey(row),
-              "Someone else saved this quote while you had it open, so nothing was saved. Your changes are still here: load theirs, then save again",
-            );
-          }
-          // A quote that went out is kept as sent (rl-erp round 26): only the internal notes
-          // and the requirements page change; anything else is a requote.
-          if (row.status !== "draft") {
-            const keptAsSent = [
-              input.customerCode,
-              input.contactId,
-              input.title,
-              input.quoteDate,
-              input.validDays,
-              input.customerNotes,
-              input.inputs,
-              input.priceOverrides,
-              input.fxUSDCAD,
-              input.usdSell,
-              input.copy,
-              input.ownTerms,
-              input.ordering,
-            ].some((v) => v !== undefined);
-            if (keptAsSent || to !== undefined) {
-              return yield* invalidState(
-                "Quote",
-                quoteKey(row),
-                `The quote is ${row.status} and kept as sent; requote it to change it`,
-              );
-            }
-            const notes: Record<string, unknown> = {};
-            if (input.internalNotes !== undefined) notes.internal_notes = input.internalNotes;
-            if (input.tooling !== undefined) Object.assign(notes, toolingColumns(input.tooling));
-            if (input.notesDoc !== undefined) notes.notes_doc = JSON.stringify(input.notesDoc);
-            yield* touch(row.id, notes);
-            return;
-          }
-          yield* refuseWhileSubmitted(locked, user, "change");
-          const kept = to === undefined ? null : typeKept(row);
-          if (kept !== null) {
-            return yield* invalidState("Quote", quoteKey(row), kept);
-          }
-          if (input.quoteType !== undefined && input.quoteType !== row.quoteType) {
-            return yield* invalidState(
-              "Quote",
-              quoteKey(row),
-              `The quote was moved to ${engines.engine(row.quoteType as QuoteTypeId).title} since you opened it; reload the page`,
-            );
-          }
+      const user = yield* CurrentUser;
+      const locked = yield* claim(yield* lock(input.quoteNo));
+      const { row, rules } = locked;
+      if (
+        input.seenUpdatedAt !== undefined &&
+        input.seenUpdatedAt.getTime() !== row.updatedAt.getTime()
+      ) {
+        return yield* refused(
+          row,
+          "Someone else saved this quote while you had it open, so nothing was saved. Your changes are still here: load theirs, then save again",
+        );
+      }
+      const { quoteNo: _, seenUpdatedAt: __, quoteType: openedAs, ...changes } = input;
+      const { internalNotes, notesDoc, tooling, ...quoted } = changes;
+      const notes = {
+        internal_notes: internalNotes,
+        notes_doc: notesDoc && JSON.stringify(notesDoc),
+      };
+      // A quote that went out is kept as sent (rl-erp round 26): only the internal notes
+      // and the requirements page change; anything else is a requote.
+      if (row.status !== "draft") {
+        if (to !== undefined || Object.values(quoted).some((v) => v !== undefined)) {
+          return yield* refused(row, keptAsSent(row));
+        }
+        yield* touch(row.id, onlyGiven({ ...notes, ...(tooling && toolingColumns(tooling)) }));
+        return;
+      }
+      yield* refuseWhileSubmitted(locked, user, "change");
+      const kept = to === undefined ? null : typeKept(row);
+      if (kept !== null) return yield* refused(row, kept);
+      if (openedAs !== undefined && openedAs !== row.quoteType) {
+        return yield* refused(
+          row,
+          `The quote was moved to ${engines.engine(row.quoteType).title} since you opened it; reload the page`,
+        );
+      }
 
-          const customerCode =
-            input.customerCode === undefined ? row.customerCode : input.customerCode;
-          if (customerCode !== row.customerCode && row.rebuildSpecNo !== null) {
-            return yield* invalid(
-              `The quote rebuilds item ${row.rebuildSpecNo}, so it stays with the item's customer. Copy it to quote another customer`,
-            );
-          }
-          let contactId = input.contactId === undefined ? row.contactId : input.contactId;
-          if (
-            input.contactId === undefined &&
-            contactId !== null &&
-            customerCode !== row.customerCode &&
-            !(yield* contactBelongs(contactId, customerCode))
-          ) {
-            contactId = null;
-          }
-          yield* checkParty(customerCode, contactId);
-          if (contactId === null && customerCode !== row.customerCode) {
-            contactId = yield* onlyContactOf(customerCode);
-          }
-          if (customerCode !== row.customerCode && (yield* setOf(row.id)) !== null) {
-            return yield* invalid(
-              "The quote is a part of a multi-part quote: take it out before giving it to another customer",
-            );
-          }
+      const customerCode = input.customerCode === undefined ? row.customerCode : input.customerCode;
+      const otherCustomer = customerCode !== row.customerCode;
+      if (otherCustomer && row.rebuildSpecNo !== null) {
+        return yield* invalid(
+          `The quote rebuilds item ${row.rebuildSpecNo}, so it stays with the item's customer. Copy it to quote another customer`,
+        );
+      }
+      let contactId = input.contactId === undefined ? row.contactId : input.contactId;
+      if (
+        input.contactId === undefined &&
+        contactId !== null &&
+        otherCustomer &&
+        !(yield* isTheirs("contacts", contactId, customerCode))
+      ) {
+        contactId = null;
+      }
+      yield* checkParty(customerCode, contactId);
+      if (contactId === null && otherCustomer) contactId = yield* onlyContactOf(customerCode);
+      if (otherCustomer && (yield* setOf(row.id)) !== null) {
+        return yield* invalid(
+          "The quote is a part of a multi-part quote: take it out before giving it to another customer",
+        );
+      }
 
-          // A typed price of $0 would give the goods away (the editor refuses it too).
-          const zero = Object.entries(input.priceOverrides ?? {}).find(([, v]) => !(v > 0));
-          if (zero !== undefined) {
-            return yield* invalid(
-              `A typed price must be more than $0 (the ${zero[0]} break): clear it to use the calculated price`,
-            );
-          }
-          const { ctx } = yield* setup.context();
-          const overrides =
-            input.priceOverrides === undefined
-              ? overridesOf(row.priceOverrides)
-              : overridesOf(input.priceOverrides);
-          // A rate typed on the quote is its own from then on; a quote from before quotes
-          // kept their rates keeps following Setup's until one is typed.
-          const rates: QuoteRates | null =
-            input.fxUSDCAD === undefined && input.usdSell === undefined
-              ? savedRatesOf(row)
-              : {
-                  ...ratesOfQuote(row, ctx.settings),
-                  ...(input.fxUSDCAD === undefined ? {} : { fxUSDCAD: input.fxUSDCAD }),
-                  ...(input.usdSell === undefined ? {} : { usdSell: input.usdSell }),
-                };
-          const move = to === undefined ? null : moveOf(row, to, ctx).move;
-          // The screen may not have heard yet of an order that paid for the die; and a move to
-          // another type keeps which orders were counted.
-          const counted = row.inputs as Pick<
-            BaseInputs,
-            "toolingPaidOn" | "toolingPaidFrom" | "toolingBilledAgain"
-          > | null;
-          const given =
-            move === null
-              ? input.inputs
-              : {
-                  ...(move.inputs as object),
-                  ...(counted?.toolingPaidOn === undefined
-                    ? {}
-                    : { toolingPaidOn: counted.toolingPaidOn }),
-                  ...(counted?.toolingPaidFrom === undefined
-                    ? {}
-                    : { toolingPaidFrom: counted.toolingPaidFrom }),
-                  ...(counted?.toolingBilledAgain === undefined
-                    ? {}
-                    : { toolingBilledAgain: counted.toolingBilledAgain }),
-                };
-          const paid =
-            given === undefined || customerCode !== row.customerCode
-              ? { inputs: given ?? row.inputs, die: false, plates: false }
-              : yield* paidToolingOf(sql, given, itemOfQuote(row));
-          const { inputs } = paid;
-          // A save that touches nothing the price goes by leaves the prices as they are: costs
-          // may have moved since, and a note must not reprice the quote unsaid. A new quote date
-          // is today's prices, as the notice on an expired quote says.
-          const reprice =
-            to !== undefined ||
-            input.inputs !== undefined ||
-            input.priceOverrides !== undefined ||
-            input.fxUSDCAD !== undefined ||
-            input.usdSell !== undefined ||
-            (input.quoteDate !== undefined && input.quoteDate !== row.quoteDate) ||
-            customerCode !== row.customerCode ||
-            locked.breaks.length === 0;
-          const priced = !reprice
-            ? { inputs: row.inputs, breaks: locked.breaks }
-            : yield* price(
-                row.id,
-                to ?? (row.quoteType as QuoteTypeId),
-                customerCode === row.customerCode
-                  ? inputs
-                  : // Another customer's order did not pay for their die.
-                    withToolingUnpaid(inputs),
-                overrides,
-                ctx,
-                rates,
-                customerCode,
-                { overrides: overridesOf(row.priceOverrides), breaks: locked.breaks },
-              );
-          if (to !== undefined) {
-            const moved = typedPricesMoved(locked.breaks, priced.breaks);
-            if (moved.length > 0) {
-              return yield* invalidState("Quote", quoteKey(row), typedMovedMessage(moved));
-            }
-          }
-
-          const patch: Record<string, unknown> = {
-            customer_code: customerCode,
-            contact_id: contactId,
-            // Another customer's number: the quote takes the next one of its new customer.
-            ...(customerCode === row.customerCode ? {} : yield* numberFor(customerCode)),
-          };
-          if (to !== undefined) {
-            patch.quote_type = to;
-            const lost = move?.lost ?? [];
-            yield* event(
-              row.id,
-              "type_changed",
-              `From Custom to ${engines.engine(to).title}${lost.length > 0 ? TYPE_CHANGE_LOST + lost.join("; ") : ""}`,
-            );
-          }
-          if (input.title !== undefined) patch.title = input.title;
-          if (input.quoteDate !== undefined) patch.quote_date = input.quoteDate;
-          if (input.validDays !== undefined) patch.valid_days = input.validDays;
-          if (input.customerNotes !== undefined) patch.customer_notes = input.customerNotes;
-          if (input.internalNotes !== undefined) patch.internal_notes = input.internalNotes;
-          if (input.notesDoc !== undefined) patch.notes_doc = JSON.stringify(input.notesDoc);
-          if (input.tooling !== undefined) {
-            const { newDie, newPlates, plateColours } = input.tooling;
-            Object.assign(
-              patch,
-              toolingColumns({
-                newDie: newDie && !paid.die,
-                newPlates: newPlates && !paid.plates,
-                plateColours,
+      // A typed price of $0 would give the goods away (the editor refuses it too).
+      const zero = Object.entries(input.priceOverrides ?? {}).find(([, v]) => !(v > 0));
+      if (zero !== undefined) {
+        return yield* invalid(
+          `A typed price must be more than $0 (the ${zero[0]} break): clear it to use the calculated price`,
+        );
+      }
+      const ctx = yield* context();
+      const typedBefore = overridesOf(row.priceOverrides);
+      const typed =
+        input.priceOverrides === undefined ? typedBefore : overridesOf(input.priceOverrides);
+      // A rate typed on the quote is its own from then on; a quote from before quotes
+      // kept their rates keeps following Setup's until one is typed.
+      const savedRates = savedRatesOf(row);
+      const own = ratesOfQuote(row, ctx.settings);
+      const rates =
+        input.fxUSDCAD === undefined && input.usdSell === undefined
+          ? savedRates
+          : {
+              fxUSDCAD: input.fxUSDCAD ?? own.fxUSDCAD,
+              usdSell: input.usdSell ?? own.usdSell,
+            };
+      const move = to === undefined ? null : moveOf(row, to, ctx).move;
+      // The screen may not have heard yet of an order that paid for the die; and a move to
+      // another type keeps which orders were counted.
+      const counted = row.inputs as BaseInputs | null;
+      const given =
+        move === null
+          ? input.inputs
+          : {
+              ...(move.inputs as object),
+              ...onlyGiven({
+                toolingPaidOn: counted?.toolingPaidOn,
+                toolingPaidFrom: counted?.toolingPaidFrom,
+                toolingBilledAgain: counted?.toolingBilledAgain,
               }),
-            );
-          }
-          if (row.customerCode !== null && customerCode !== row.customerCode) {
-            // The old customer's reference, buyer and terms; the save may bring the new one's.
-            Object.assign(patch, { your_ref: "", copy_attention: "", own_terms: null });
-          }
-          if (input.copy !== undefined) Object.assign(patch, copyColumns(input.copy));
-          if (input.ownTerms !== undefined) patch.own_terms = input.ownTerms;
-          if (input.ordering !== undefined) {
-            Object.assign(patch, orderingColumns(input.ordering));
-          }
-          // Ship to is one of the customer's delivery addresses; a new customer drops the
-          // old customer's.
-          const shipTo =
-            input.copy?.shipToAddressId === undefined
-              ? row.shipToAddressId
-              : input.copy.shipToAddressId;
-          if (shipTo !== null && !(yield* addressBelongs(shipTo, customerCode))) {
-            if (input.copy?.shipToAddressId !== undefined) {
-              return yield* invalid("Ship to must be one of the customer's delivery addresses");
-            }
-            patch.ship_to_address_id = null;
-          }
+            };
+      const paid =
+        given === undefined || otherCustomer
+          ? { inputs: given ?? row.inputs, die: false, plates: false }
+          : yield* paidToolingOf(sql, given, itemOfQuote(row));
+      // A save that touches nothing the price goes by leaves the prices as they are: costs
+      // may have moved since, and a note must not reprice the quote unsaid. A new quote date
+      // is today's prices, as the notice on an expired quote says.
+      const reprice =
+        to !== undefined ||
+        input.inputs !== undefined ||
+        input.priceOverrides !== undefined ||
+        input.fxUSDCAD !== undefined ||
+        input.usdSell !== undefined ||
+        (input.quoteDate !== undefined && input.quoteDate !== row.quoteDate) ||
+        otherCustomer ||
+        locked.breaks.length === 0;
+      const priced = !reprice
+        ? { inputs: row.inputs, result: row.results, breaks: locked.breaks }
+        : yield* price(row.id, {
+            quoteType: to ?? row.quoteType,
+            // Another customer's order did not pay for their die.
+            inputs: otherCustomer ? withToolingUnpaid(paid.inputs) : paid.inputs,
+            typed,
+            ctx,
+            rates,
+            customerCode,
+            last: { overrides: typedBefore, breaks: locked.breaks },
+          });
+      if (to !== undefined) {
+        const moved = typedPricesMoved(locked.breaks, priced.breaks);
+        if (moved.length > 0) return yield* refused(row, typedMovedMessage(moved));
+        const lost = move?.lost ?? [];
+        yield* event(
+          row.id,
+          "type_changed",
+          `From Custom to ${engines.engine(to).title}${lost.length > 0 ? TYPE_CHANGE_LOST + lost.join("; ") : ""}`,
+        );
+      }
 
-          // A non-approver's change to customer, inputs or any price makes the prices theirs, and
-          // clears an approval already given. An approver's leaves whose they are, so a quote
-          // that needed approval still gets it from an approver.
-          const changed =
-            customerCode !== row.customerCode ||
-            priceSignature(
-              row.inputs,
-              overridesOf(row.priceOverrides),
-              locked.breaks,
-              savedRatesOf(row),
-            ) !== priceSignature(priced.inputs, overrides, priced.breaks, rates) ||
-            // What a pallet is charged at is a price the customer is quoted too.
-            ("pallet_price" in patch && patch.pallet_price !== row.palletPrice);
-          // Only prices changed, each still at its approved price or at or above the minimum an
-          // approver gave it: the approval stands.
-          const hidden =
-            (patch.copy_hidden_quantities as ReadonlyArray<string> | undefined)?.map(Number) ??
-            row.hiddenQuantities;
-          const withinApproval =
-            changed &&
-            customerCode === row.customerCode &&
-            !("pallet_price" in patch && patch.pallet_price !== row.palletPrice) &&
-            stable(row.inputs) === stable(priced.inputs) &&
-            stable(savedRatesOf(row)) === stable(rates) &&
-            pricesStayApproved(
-              locked.priceApprovals,
-              priced.breaks,
-              (quantity) => !hidden.some((q) => sameQuantity(q, quantity)),
-            );
-          const reprices =
-            changed && !isApprover(locked.rules, user.email) && !actsAsApprover(locked.rules, user);
-          if (reprices) patch.priced_by = user.id;
-          if (
-            row.approvalStatus === "approved" &&
-            changed &&
-            !withinApproval &&
-            !actsAsApprover(locked.rules, user) &&
-            !isApprover(locked.rules, reprices ? user.email : row.pricedByEmail)
-          ) {
-            patch.approval_status = "none";
-            yield* event(row.id, "edited_after_approval", "Changed after approval");
-            yield* clearPriceApprovals(row.id);
-          }
-          // An approver's change can take it under the auto-approve limit, or its margins over the
-          // minimum, while it waits.
-          if (
-            row.approvalStatus === "submitted" &&
-            !needsApproval(locked.rules, {
-              ...row,
-              pricedByEmail: reprices ? user.email : row.pricedByEmail,
-              ...worthOf(priced.breaks),
-              costMissing:
-                unpricedColumns("result" in priced ? priced.result : row.results).length > 0,
-            })
-          ) {
-            patch.approval_status = "none";
-            yield* event(row.id, "withdrawn", NOT_NEEDED);
-          }
-          // A blank size set by hand (the score editor's Change sheet size) is in History.
-          const sheetSize =
-            input.inputs === undefined ? null : blankOverrideChange(row.inputs, input.inputs);
-          if (sheetSize !== null) yield* event(row.id, "sheet_size", sheetSize);
-          yield* touch(row.id, patch);
-          if (row.approvalStatus === "submitted" && patch.approval_status === "none") {
-            yield* tellOwners(row, NOT_NEEDED);
-          }
-          if (row.status === "draft" && priced.breaks.some((b) => b.total > 0)) {
-            yield* tellPriced(
-              { ...row, reference: (patch.reference as string | undefined) ?? row.reference },
-              "Not sent yet",
-            );
-          }
-        }),
-      );
-      return yield* get(input.quoteNo);
-    });
+      const patch = onlyGiven({
+        customer_code: customerCode,
+        contact_id: contactId,
+        // Another customer's number: the quote takes the next one of its new customer.
+        ...(otherCustomer && (yield* numberFor(customerCode))),
+        quote_type: to,
+        title: input.title,
+        quote_date: input.quoteDate,
+        valid_days: input.validDays,
+        customer_notes: input.customerNotes,
+        ...notes,
+        ...(tooling && toolingColumns(stillToMake(tooling, paid))),
+        // The old customer's reference, buyer and terms; the save may bring the new one's.
+        ...(row.customerCode !== null &&
+          otherCustomer && { your_ref: "", copy_attention: "", own_terms: null }),
+        ...(input.copy && copyColumns(input.copy)),
+        ...(input.ownTerms !== undefined && { own_terms: input.ownTerms }),
+        ...(input.ordering && orderingColumns(input.ordering)),
+      });
+      // Ship to is one of the customer's delivery addresses; a new customer drops the
+      // old customer's.
+      const shipTo = input.copy?.shipToAddressId;
+      const address = shipTo === undefined ? row.shipToAddressId : shipTo;
+      if (address !== null && !(yield* isTheirs("delivery_addresses", address, customerCode))) {
+        if (shipTo !== undefined) {
+          return yield* invalid("Ship to must be one of the customer's delivery addresses");
+        }
+        patch.ship_to_address_id = null;
+      }
 
-    /** Moves a draft Custom quote to another type; its typed prices stay to the cent. */
-    const changeType = (quoteNo: number, to: QuoteMoveType) => save({ quoteNo }, to);
+      // A non-approver's change to customer, inputs or any price makes the prices theirs, and
+      // clears an approval already given. An approver's leaves whose they are, so a quote
+      // that needed approval still gets it from an approver.
+      // What a pallet is charged at is a price the customer is quoted too.
+      const otherPallet = "pallet_price" in patch && patch.pallet_price !== row.palletPrice;
+      const changed =
+        otherCustomer ||
+        priceSignature(row.inputs, typedBefore, locked.breaks, savedRates) !==
+          priceSignature(priced.inputs, typed, priced.breaks, rates) ||
+        otherPallet;
+      // Only prices changed, each still at its approved price or at or above the minimum an
+      // approver gave it: the approval stands.
+      const hidden =
+        (patch.copy_hidden_quantities as ReadonlyArray<string> | undefined)?.map(Number) ??
+        row.hiddenQuantities;
+      const withinApproval =
+        !otherCustomer &&
+        !otherPallet &&
+        canonical(row.inputs) === canonical(priced.inputs) &&
+        canonical(savedRates) === canonical(rates) &&
+        pricesStayApproved(
+          locked.priceApprovals,
+          priced.breaks,
+          (quantity) => !hidden.some((q) => sameQuantity(q, quantity)),
+        );
+      const approver = actsAsApprover(rules, user);
+      const reprices = changed && !isApprover(rules, user.email) && !approver;
+      const pricedByEmail = reprices ? user.email : row.pricedByEmail;
+      if (reprices) patch.priced_by = user.id;
+      if (
+        row.approvalStatus === "approved" &&
+        changed &&
+        !withinApproval &&
+        !approver &&
+        !isApprover(rules, pricedByEmail)
+      ) {
+        patch.approval_status = "none";
+        yield* event(row.id, "edited_after_approval", "Changed after approval");
+        yield* clearPriceApprovals(row.id);
+      }
+      // An approver's change can take it under the auto-approve limit, or its margins over the
+      // minimum, while it waits.
+      const released =
+        row.approvalStatus === "submitted" &&
+        !needsApproval(rules, {
+          ...row,
+          pricedByEmail,
+          ...worthOf(priced.breaks),
+          costMissing: unpricedColumns(priced.result).length > 0,
+        });
+      if (released) {
+        patch.approval_status = "none";
+        yield* event(row.id, "withdrawn", NOT_NEEDED);
+      }
+      // A blank size set by hand (the score editor's Change sheet size) is in History.
+      const sheetSize =
+        input.inputs === undefined ? null : blankOverrideChange(row.inputs, input.inputs);
+      if (sheetSize !== null) yield* event(row.id, "sheet_size", sheetSize);
+      yield* touch(row.id, patch);
+      if (released) yield* tellOwners(row, NOT_NEEDED);
+      if (priced.breaks.some((b) => b.total > 0)) yield* tellPriced(row, "Not sent yet");
+    }, changing);
 
     /**
      * A copy of a quote, priced afresh. It takes Setup's exchange rates unless `keepRates`
      * keeps the quote's.
      */
-    const duplicate = Effect.fn("QuoteRepo.duplicate")(function* (
-      quoteNo: number,
-      customerCode: string | null | undefined,
+    const duplicate = Effect.fn("QuoteRepo.duplicate")(function* ({
+      quoteNo,
+      customerCode,
       keepRates = false,
-      requestNo?: number,
-    ) {
-      const newNo = yield* transaction(
-        Effect.gen(function* () {
-          if (requestNo !== undefined) {
-            yield* requestForQuote(requestNo).pipe(Effect.provideService(SqlClient.SqlClient, sql));
-          }
-          const source = yield* findRow(quoteNo);
-          const customer = customerCode === undefined ? source.customerCode : customerCode;
-          // For another customer than the quote's. One with none yet holds nothing of anybody's.
-          const theirs = source.customerCode !== null && customer !== source.customerCode;
-          if (customer !== null) {
-            const rows = yield* sql`SELECT 1 FROM customers WHERE code = ${customer}`.pipe(
-              Effect.orDie,
-            );
-            if (rows.length === 0) {
-              return yield* new UnknownReference({ field: "customerCode", value: customer });
-            }
-          }
-          const { ctx } = yield* setup.context();
-          const inputs = engines.atTodaysRates(source.quoteType as QuoteTypeId, source.inputs, ctx);
-          // What this customer's order paid for is not billed again; another's pays its own.
-          const paid =
-            customer === source.customerCode
-              ? yield* paidToolingOf(sql, inputs, {
-                  familyId: source.familyId ?? source.id,
-                  specId: source.specId,
-                })
-              : { inputs: withToolingUnpaid(inputs), die: false, plates: false };
-          const created = yield* insertQuote({
-            quoteType: source.quoteType as QuoteTypeId,
-            customerCode: customer,
-            contactId: customer === source.customerCode ? source.contactId : null,
-            title: `Copy of ${source.title || `quote ${source.reference}`}`,
-            validDays: source.validDays,
-            // What was written for or about one customer isn't said to another.
-            customerNotes: theirs ? "" : source.customerNotes,
-            internalNotes: theirs ? "" : source.internalNotes,
-            tooling: toolingToMake(source, paid),
-            notesDoc:
-              theirs || !Array.isArray(source.notesDoc)
-                ? []
-                : (source.notesDoc as ReadonlyArray<QuoteNoteBlock>),
-            copy: theirs
-              ? {
-                  ...copyOf(source),
-                  ...NOBODYS,
-                  palletPrice: defaultPalletPrice(ctx.settings.palletPrices),
-                  palletSize: defaultPalletSize(ctx.settings.palletPrices),
-                }
-              : copyOf(source),
-            copyOf: source,
-            requestNo: requestNo ?? null,
-            // What was agreed with one customer stays with them.
-            ...(customer === source.customerCode
-              ? { ownTerms: source.ownTerms, ordering: orderingOf(source) }
-              : {}),
-          });
-          // Manual prices stay with the original (rl-erp): the copy is priced afresh.
-          yield* price(
-            created.id,
-            source.quoteType as QuoteTypeId,
-            paid.inputs,
-            {},
-            ctx,
-            keepRates ? ratesOfQuote(source, ctx.settings) : setupRates(ctx.settings),
-            customer,
-          );
-          // Another customer's artwork and letters stay with them.
-          if (customer === source.customerCode) yield* copyQuoteFiles(source.id, created.id);
-          if (requestNo !== undefined) yield* requestNotices.started(requestNo);
-          const typed = (yield* breaksOf([source.id])).filter((b) => b.priceOverride);
-          yield* event(
-            created.id,
-            "duplicated",
-            `Copied from quote ${source.reference}${
-              typed.length === 0
-                ? ""
-                : `. Prices are worked out afresh: the one${typed.length === 1 ? "" : "s"} typed at ${typed.map((b) => intText(b.quantity)).join(", ")} stayed on ${source.reference}`
-            }`,
-          );
-          return created.quoteNo;
-        }),
+      requestNo,
+    }: Sent["duplicateQuote"]) {
+      if (requestNo !== undefined) yield* requestOf(requestNo);
+      const source = yield* findRow(quoteNo);
+      const { quoteType } = source;
+      const customer = customerCode === undefined ? source.customerCode : customerCode;
+      const same = customer === source.customerCode;
+      // For another customer than the quote's. One with none yet holds nothing of anybody's.
+      const theirs = source.customerCode !== null && !same;
+      yield* requireAccount(sql, "customerCode", customer);
+      const ctx = yield* context();
+      const inputs = engines.atTodaysRates(quoteType, source.inputs, ctx);
+      // What this customer's order paid for is not billed again; another's pays its own.
+      const paid = same
+        ? yield* paidToolingOf(sql, inputs, {
+            familyId: source.familyId ?? source.id,
+            specId: source.specId,
+          })
+        : { inputs: withToolingUnpaid(inputs), die: false, plates: false };
+      const created = yield* insertQuote({
+        quoteType,
+        customerCode: customer,
+        contactId: same ? source.contactId : null,
+        title: `Copy of ${source.title || `quote ${source.reference}`}`,
+        validDays: source.validDays,
+        // What was written for or about one customer isn't said to another.
+        customerNotes: theirs ? "" : source.customerNotes,
+        internalNotes: theirs ? "" : source.internalNotes,
+        tooling: stillToMake(toolingOf(source), paid),
+        notesDoc: theirs ? [] : notesDocOf(source),
+        copy: theirs ? { ...copyOf(source), ...NOBODYS, ...defaultPallet(ctx) } : copyOf(source),
+        copyOf: source,
+        requestNo,
+        // What was agreed with one customer stays with them.
+        ...(same && { ownTerms: source.ownTerms, ordering: orderingOf(source) }),
+      });
+      // Manual prices stay with the original (rl-erp): the copy is priced afresh.
+      yield* price(created.id, {
+        quoteType,
+        inputs: paid.inputs,
+        ctx,
+        ...(keepRates && { rates: ratesOfQuote(source, ctx.settings) }),
+        customerCode: customer,
+      });
+      // Another customer's artwork and letters stay with them.
+      if (same) yield* copyQuoteFiles(source.id, created.id);
+      if (requestNo !== undefined) yield* requestNotices.started(requestNo);
+      const typed = (yield* breaksOf([source.id])).filter((b) => b.priceOverride);
+      yield* event(
+        created.id,
+        "duplicated",
+        `Copied from quote ${source.reference}${
+          typed.length === 0
+            ? ""
+            : `. Prices are worked out afresh: the one${typed.length === 1 ? "" : "s"} typed at ${quantitiesText(typed.map((b) => b.quantity))} stayed on ${source.reference}`
+        }`,
       );
-      return yield* get(newNo).pipe(Effect.orDie);
-    });
+      return created.quoteNo;
+    }, making);
 
     const remove = Effect.fn("QuoteRepo.remove")(function* (quoteNo: number) {
-      yield* transaction(
-        Effect.gen(function* () {
-          const user = yield* CurrentUser;
-          const locked = yield* lock(quoteNo);
-          const { row } = locked;
-          if (row.status !== "draft" || row.sentAt !== null || row.specId !== null) {
-            return yield* invalidState(
-              "Quote",
-              quoteKey(row),
-              "Only a draft that was never sent or converted can be deleted",
-            );
-          }
-          yield* refuseWhileSubmitted(locked, user, "delete");
-          const samples = yield* sql`
-              SELECT 1 FROM spec_samples WHERE quote_id = ${row.id} LIMIT 1
-            `.pipe(Effect.orDie);
-          if (samples.length > 0) {
-            return yield* invalidState(
-              "Quote",
-              quoteKey(row),
-              "A sample was asked for from this quote; mark it lost instead",
-            );
-          }
-          const set = yield* setOf(row.id);
-          yield* sql`DELETE FROM quotes WHERE id = ${row.id}`.pipe(Effect.orDie);
-          if (set !== null) {
-            yield* sql`
-                DELETE FROM quote_sets s WHERE s.id = ${set}
-                  AND NOT EXISTS (SELECT 1 FROM quote_set_parts sp WHERE sp.set_id = s.id)
-              `.pipe(Effect.orDie);
-          }
-        }),
-      );
-    });
+      const user = yield* CurrentUser;
+      const locked = yield* lock(quoteNo);
+      const { row } = locked;
+      if (row.status !== "draft" || row.sentAt !== null || row.specId !== null) {
+        return yield* refused(row, "Only a draft that was never sent or converted can be deleted");
+      }
+      yield* refuseWhileSubmitted(locked, user, "delete");
+      const samples = yield* sql`SELECT 1 FROM spec_samples WHERE quote_id = ${row.id} LIMIT 1`;
+      if (samples.length > 0) {
+        return yield* refused(row, "A sample was asked for from this quote; mark it lost instead");
+      }
+      const set = yield* setOf(row.id);
+      yield* sql`DELETE FROM quotes WHERE id = ${row.id}`;
+      if (set !== null) {
+        yield* sql`
+            DELETE FROM quote_sets s WHERE s.id = ${set}
+              AND NOT EXISTS (SELECT 1 FROM quote_set_parts sp WHERE sp.set_id = s.id)
+          `;
+      }
+    }, atomic(sql));
 
     /**
      * Sends one quote, however it went: after every check a send makes, marks a
@@ -3101,81 +2618,58 @@ export class QuoteRepo extends Context.Service<QuoteRepo>()("rl-one/quoting/Quot
      * contact log entry and moves a lead or prospect to Quoted, in the caller's transaction.
      * Returns the quote's id and the `quote_sends` row.
      */
-    const recordOne = (input: {
-      readonly quoteNo: number;
-      readonly method: QuoteSendMethod;
-      readonly recipients: ReadonlyArray<string>;
-      readonly note: string;
-    }) => {
+    const recordOne = Effect.fnUntraced(function* (input: QuoteSending) {
       const { recipients, note, method } = input;
       const to = recipients.length > 0 ? `to ${recipients.join(", ")}` : "";
       // Email goes without saying; a send marked without saying how says nothing.
       const how = method === "in_person" || method === "phone" ? SENT_HOW[method] : "";
-      const way = [how, to].filter(Boolean).join(" ");
-      const said = [way && `${way[0]!.toUpperCase()}${way.slice(1)}`, note]
-        .filter(Boolean)
-        .join(": ");
-      return Effect.gen(function* () {
-        const user = yield* CurrentUser;
-        const locked = yield* lock(input.quoteNo);
-        const { row } = locked;
-        if (row.status === "won" || row.status === "lost") {
-          return yield* invalidState(
-            "Quote",
-            quoteKey(row),
-            `The quote is ${row.status}; requote it to send new prices`,
-          );
-        }
-        const sent = breaksSent(locked.breaks, row.hiddenQuantities);
-        if (locked.breaks.length > 0 && sent.length === 0) {
-          return yield* invalidState(
-            "Quote",
-            quoteKey(row),
-            "No quantity is ticked to send; tick at least one",
-          );
-        }
-        if (row.status === "draft") {
-          yield* changeStatus({ quoteNo: input.quoteNo, status: "sent", note: said }).pipe(
-            Effect.catchTag("UnknownReference", (e) => Effect.die(e)),
-          );
-        } else {
-          yield* refuseUnchecked(row, "sent");
-          yield* refuseUnsized(row);
-          yield* refuseUnpriced(locked, "sent");
-          yield* refuseRefusedPrices(locked, "sent");
-          yield* refuseWhileSubmitted(locked, user, "send");
-          yield* touch(row.id);
-          // A quote sent before its terms were kept has them from this send on.
-          if (row.sentTerms === null) yield* keepTerms(row);
-          yield* event(row.id, "sent", said ? `Sent again. ${said}` : "Sent again");
-          yield* raiseFollowUp(row);
-        }
-        const [inserted] = yield* sql<{ readonly id: number }>`
-              INSERT INTO quote_sends ${sql.insert({
-                quote_id: row.id,
-                method,
-                recipients,
-                note,
-                prices: JSON.stringify(pricesSent(sent, row).map(sentPrice)),
-                sent_by: user.id,
-              })}
-              RETURNING id
-            `.pipe(Effect.orDie);
-        if (row.customerCode !== null) {
-          yield* logContact(row, row.customerCode, { method, recipients, note });
-          if (row.status === "draft") yield* moveToQuoted(row.customerCode);
-        }
-        return { quoteId: row.id, sendId: inserted!.id, reference: row.reference };
-      });
-    };
+      const way = saying([how, to], " ");
+      const said = saying([way && `${way[0]!.toUpperCase()}${way.slice(1)}`, note]);
+      const user = yield* CurrentUser;
+      const locked = yield* lock(input.quoteNo);
+      const { row } = locked;
+      if (!isOpen(row)) {
+        return yield* refused(row, `The quote is ${row.status}; requote it to send new prices`);
+      }
+      if (locked.breaks.length > 0 && breaksSent(locked.breaks, row).length === 0) {
+        return yield* refused(row, "No quantity is ticked to send; tick at least one");
+      }
+      if (row.status === "draft") {
+        yield* changeStatus({ quoteNo: input.quoteNo, status: "sent", note: said }).pipe(
+          Effect.catchTag("UnknownReference", (e) => Effect.die(e)),
+        );
+      } else {
+        yield* refuseUnready(locked, "sent", "sent");
+        yield* refuseWhileSubmitted(locked, user, "send");
+        yield* touch(row.id);
+        // A quote sent before its terms were kept has them from this send on.
+        if (row.sentTerms === null) yield* keepTerms(row);
+        yield* event(row.id, "sent", said ? `Sent again. ${said}` : "Sent again");
+        yield* raiseFollowUp(row);
+      }
+      const [inserted] = yield* sql`
+            INSERT INTO quote_sends ${sql.insert({
+              quote_id: row.id,
+              method,
+              recipients,
+              note,
+              prices: JSON.stringify(pricesSent(locked.breaks, row)),
+              sent_by: user.id,
+            })}
+            RETURNING id
+          `.pipe(readIds);
+      if (row.customerCode !== null) {
+        yield* logContact(row, row.customerCode, input);
+        if (row.status === "draft") yield* moveToQuoted(row.customerCode);
+      }
+      return { quoteId: row.id, sendId: inserted!.id, reference: row.reference };
+    });
 
     /**
      * The one way a quote is sent (`recordOne`). The parts of a multi-part quote go together:
      * each one still open is sent the same way, all or none. Returns the quote's own send.
      */
-    const recordSend = Effect.fn("QuoteRepo.recordSend")(function* (
-      input: Parameters<typeof recordOne>[0],
-    ) {
+    const recordSend = Effect.fn("QuoteRepo.recordSend")(function* (input: QuoteSending) {
       const quoteId = yield* quoteIdOf(input.quoteNo);
       const [found] = yield* sql`
           SELECT ${sql.literal(QUOTE_SET_JSON)} AS "set" FROM quotes q WHERE q.id = ${quoteId}
@@ -3188,52 +2682,43 @@ export class QuoteRepo extends Context.Service<QuoteRepo>()("rl-one/quoting/Quot
           WHERE sp.set_id = ${set.id} ORDER BY q.id FOR UPDATE OF q
         `.pipe(Effect.orDie);
       const problem = setPriceProblem({ priceBy: set.priceBy, parts: openParts(set.parts) });
-      if (problem !== null) {
-        return yield* invalidState("Quote", input.quoteNo, problem);
-      }
+      if (problem !== null) return yield* invalidState("Quote", input.quoteNo, problem);
       const sent = yield* recordOne(input);
       for (const part of set.parts) {
-        if (part.quoteNo === input.quoteNo) continue;
-        if (part.status !== "draft" && part.status !== "sent") continue;
-        yield* recordOne({ ...input, quoteNo: part.quoteNo });
+        if (part.quoteNo !== input.quoteNo && isOpen(part)) {
+          yield* recordOne({ ...input, quoteNo: part.quoteNo });
+        }
       }
       return sent;
     });
 
     /** The send in the customer's contact log. Email addresses stay in the sent log. */
-    const logContact = (
+    const logContact = Effect.fnUntraced(function* (
       row: QuoteRow,
       customerCode: string,
-      sent: {
-        readonly method: QuoteSendMethod;
-        readonly recipients: ReadonlyArray<string>;
-        readonly note: string;
-      },
-    ) =>
-      Effect.gen(function* () {
-        const user = yield* CurrentUser;
-        const names = sent.recipients.filter((r) => !r.includes("@"));
-        const what = [
+      sent: QuoteSending,
+    ) {
+      const names = sent.recipients.filter((r) => !r.includes("@"));
+      const what = saying(
+        [
           `Quote ${row.reference}${row.title ? ` (${row.title})` : ""} sent`,
           sent.method === "other" ? "" : SENT_HOW[sent.method],
           names.length > 0 ? `to ${names.join(", ")}` : "",
-        ]
-          .filter(Boolean)
-          .join(" ");
-        const contactId =
-          row.contactId !== null && (yield* contactBelongs(row.contactId, customerCode))
-            ? row.contactId
-            : null;
-        yield* sql`
-            INSERT INTO customer_activities ${sql.insert({
-              customer_code: customerCode,
-              occurred_on: businessDate(),
-              contact_id: contactId,
-              notes: [what, sent.note].filter(Boolean).join(": "),
-              created_by: user.id,
-            })}
-          `.pipe(Effect.orDie);
-      });
+        ],
+        " ",
+      );
+      const known =
+        row.contactId !== null && (yield* isTheirs("contacts", row.contactId, customerCode));
+      yield* sql`
+          INSERT INTO customer_activities ${sql.insert({
+            customer_code: customerCode,
+            occurred_on: businessDate(),
+            contact_id: known ? row.contactId : null,
+            notes: saying([what, sent.note]),
+            created_by: yield* actorId,
+          })}
+        `.pipe(Effect.orDie);
+    });
 
     /**
      * A lead or prospect still at the start of the pipeline is Quoted once a quote goes out.
@@ -3248,46 +2733,29 @@ export class QuoteRepo extends Context.Service<QuoteRepo>()("rl-one/quoting/Quot
         `.pipe(Effect.orDie);
 
     /** Logs a send (and marks a draft sent): how, who to, a note and the prices as sent. */
-    const send = Effect.fn("QuoteRepo.send")(function* (input: {
-      readonly quoteNo: number;
-      readonly method?: QuoteSendMethod;
-      readonly recipients: ReadonlyArray<string>;
-      readonly note?: string;
-    }) {
+    const send = Effect.fn("QuoteRepo.send")(function* (input: Sent["sendQuote"]) {
       const recipients = yield* cleanRecipients(input.recipients, true);
-      yield* transaction(
-        recordSend({
-          quoteNo: input.quoteNo,
-          method: input.method ?? (recipients.length > 0 ? "email" : "other"),
-          recipients,
-          note: input.note?.trim() ?? "",
-        }),
-      );
-      return yield* get(input.quoteNo);
+      const sending = recordSend({
+        quoteNo: input.quoteNo,
+        method: input.method ?? (recipients.length > 0 ? "email" : "other"),
+        recipients,
+        note: input.note?.trim() ?? "",
+      });
+      return yield* changing(sending, input);
     });
 
-    /** The id of quote `quoteNo`. */
     const quoteIdOf = (quoteNo: number) =>
-      Effect.gen(function* () {
-        const [row] = yield* sql<{ readonly id: number }>`
-            SELECT id FROM quotes WHERE quote_no = ${quoteNo}
-          `.pipe(Effect.orDie);
-        if (!row) return yield* notFound("Quote", quoteNo);
-        return row.id;
-      });
+      sql`SELECT id FROM quotes WHERE quote_no = ${quoteNo}`.pipe(
+        readIds,
+        oneOr(notFound("Quote", quoteNo)),
+        Effect.map((row) => row.id),
+      );
 
     /**
      * Emails the quote as `emailDocument` does, recording the send exactly as `send` would: a
      * refusal of the send (won, unpriced, needs approval…) stops it before anything goes.
      */
-    const email = Effect.fn("QuoteRepo.email")(function* (input: {
-      readonly quoteNo: number;
-      readonly recipients: ReadonlyArray<string>;
-      readonly subject: string;
-      readonly body: string;
-      readonly note?: string;
-      readonly pdf?: Uint8Array;
-    }) {
+    const email = Effect.fn("QuoteRepo.email")(function* (input: Sent["emailQuote"]) {
       const message = yield* checkedMessage("the quote", input);
       const { pdf } = input;
       const [emailId] = yield* emailDocument(sql, {
@@ -3330,627 +2798,473 @@ export class QuoteRepo extends Context.Service<QuoteRepo>()("rl-one/quoting/Quot
      * A new version of a sent, won or lost quote under its own number. It takes Setup's
      * exchange rates unless `keepRates` keeps the quote's.
      */
-    const requote = Effect.fn("QuoteRepo.requote")(function* (input: {
-      readonly quoteNo: number;
-      readonly reason: RequoteReason;
-      readonly detail?: string;
-      readonly prices: RequotePrices;
-      readonly keepRates?: boolean;
-    }) {
-      const newNo = yield* transaction(
-        Effect.gen(function* () {
-          const { row: source, breaks } = yield* lock(input.quoteNo);
-          if (source.status === "draft") {
-            return yield* invalidState(
-              "Quote",
-              quoteKey(source),
-              "A draft is changed in place; requote a quote once it has been sent",
-            );
-          }
-          const reason = [REQUOTE_REASON[input.reason], input.detail?.trim()]
-            .filter(Boolean)
-            .join(": ");
-          const { ctx } = yield* setup.context();
-          // What the item's first order paid for is not billed again.
-          const paid = yield* paidToolingOf(
-            sql,
-            engines.atTodaysRates(source.quoteType as QuoteTypeId, source.inputs, ctx),
-            { familyId: source.familyId ?? source.id, specId: source.specId },
-          );
-          const created = yield* insertQuote({
-            quoteType: source.quoteType as QuoteTypeId,
-            requoteOf: source,
-            customerCode: source.customerCode,
-            contactId: source.contactId,
-            title: source.title,
-            validDays: source.validDays,
-            customerNotes: source.customerNotes,
-            internalNotes: source.internalNotes,
-            tooling: toolingToMake(source, paid),
-            notesDoc: Array.isArray(source.notesDoc)
-              ? (source.notesDoc as ReadonlyArray<QuoteNoteBlock>)
-              : [],
-            copy: {
-              ...copyOf(source),
-              palletPrice:
-                source.palletPrice === null
-                  ? null
-                  : ((yield* itemPalletPrice(source.specId)) ?? source.palletPrice),
+    const requote = Effect.fn("QuoteRepo.requote")(function* (input: Sent["requoteQuote"]) {
+      const { row: source, breaks } = yield* lock(input.quoteNo);
+      const { quoteType, customerCode } = source;
+      if (source.status === "draft") {
+        return yield* refused(
+          source,
+          "A draft is changed in place; requote a quote once it has been sent",
+        );
+      }
+      const reason = saying([REQUOTE_REASON[input.reason], input.detail?.trim()]);
+      const ctx = yield* context();
+      const familyId = source.familyId ?? source.id;
+      // What the item's first order paid for is not billed again.
+      const paid = yield* paidToolingOf(sql, engines.atTodaysRates(quoteType, source.inputs, ctx), {
+        familyId,
+        specId: source.specId,
+      });
+      const created = yield* insertQuote({
+        quoteType,
+        requoteOf: source,
+        customerCode,
+        contactId: source.contactId,
+        title: source.title,
+        validDays: source.validDays,
+        customerNotes: source.customerNotes,
+        internalNotes: source.internalNotes,
+        tooling: stillToMake(toolingOf(source), paid),
+        notesDoc: notesDocOf(source),
+        copy: {
+          ...copyOf(source),
+          palletPrice:
+            source.palletPrice === null
+              ? null
+              : ((yield* itemPalletPrice(source.specId)) ?? source.palletPrice),
+        },
+        copyOf: source,
+        ownTerms: source.ownTerms,
+        ordering: orderingOf(source),
+        // Requoted before it was applied, it is still the item's rebuild.
+        ...(source.specId === null &&
+          source.rebuildVersionId !== null &&
+          source.rebuildSpecNo !== null && {
+            rebuild: {
+              itemNo: source.rebuildSpecNo,
+              versionId: source.rebuildVersionId,
+              notes: source.rebuildNotes,
             },
-            copyOf: source,
-            ownTerms: source.ownTerms,
-            ordering: orderingOf(source),
-            // Requoted before it was applied, it is still the item's rebuild.
-            ...(source.specId === null &&
-            source.rebuildVersionId !== null &&
-            source.rebuildSpecNo !== null
-              ? {
-                  rebuild: { itemNo: source.rebuildSpecNo, versionId: source.rebuildVersionId },
-                  rebuildNotes: source.rebuildNotes,
-                }
-              : {}),
-          });
-          // "As sent": the sent prices become manual prices, so today's calculated price
-          // shows beneath each one. "With the increase": those prices raised by the
-          // customer's increases since the quote date, each rounded once as a unit price
-          // (rl-erp's `raise`). "Today": priced afresh.
-          let factor = 1;
-          if (input.prices === "with_increase") {
-            const since = yield* increaseSince(source.customerCode, source.quoteDate);
-            if (since === null) {
-              return yield* invalidState(
-                "Quote",
-                quoteKey(source),
-                "No customer price increase has taken effect since this quote's date",
-              );
-            }
-            factor = since.factor;
-          }
-          const overrides: Record<string, number> =
-            input.prices === "today"
-              ? {}
-              : carriedPrices(
-                  factor === 1
-                    ? sentPriceOverrides(
-                        breaks.map((b) => ({
-                          ...b,
-                          atMinimum: savedAtMinimum(source.results, source.priceOverrides, b),
-                        })),
-                      )
-                    : Object.fromEntries(
-                        breaks.map((b) => [
-                          String(Math.round(b.quantity * 100) / 100),
-                          roundUnitPrice(b.unitPrice * factor),
-                        ]),
-                      ),
-                  breaks,
-                );
-          // Setup's exchange rates today, unless the quoter keeps the quote's.
-          yield* price(
-            created.id,
-            source.quoteType as QuoteTypeId,
-            paid.inputs,
-            overrides,
-            ctx,
-            input.keepRates === true
-              ? ratesOfQuote(source, ctx.settings)
-              : setupRates(ctx.settings),
-            source.customerCode,
+          }),
+      });
+      // "As sent": the sent prices become manual prices, so today's calculated price
+      // shows beneath each one. "With the increase": those prices raised by the
+      // customer's increases since the quote date, each rounded once as a unit price
+      // (rl-erp's `raise`). "Today": priced afresh.
+      let factor = 1;
+      if (input.prices === "with_increase") {
+        const since =
+          customerCode === null
+            ? null
+            : yield* customerIncreasesSince(sql, customerCode, source.quoteDate);
+        if (since === null) {
+          return yield* refused(
+            source,
+            "No customer price increase has taken effect since this quote's date",
           );
-          // The new version takes its place in a multi-part quote.
-          yield* sql`
-              UPDATE quote_set_parts SET quote_id = ${created.id} WHERE quote_id = ${source.id}
-            `.pipe(Effect.orDie);
-          yield* sql`
-              UPDATE quotes
-              SET requote_of_id = ${source.id}, family_id = ${source.familyId ?? source.id},
-                  requote_reason = ${reason}, win_rating_pct = ${source.winRatingPct}
-              WHERE id = ${created.id}
-            `.pipe(Effect.orDie);
-          yield* copyQuoteFiles(source.id, created.id);
-          const [made] = yield* sql`SELECT reference FROM quotes WHERE id = ${created.id}`.pipe(
-            readReferences,
-          );
-          yield* event(
-            created.id,
-            "created",
-            `New version of quote ${source.reference}${reason ? `: ${reason}` : ""}`,
-          );
-          yield* touch(source.id);
-          yield* event(
-            source.id,
-            "requoted",
-            `Requoted as ${made!.reference}${reason ? `: ${reason}` : ""}`,
-          );
-          return created.quoteNo;
-        }),
+        }
+        factor = since.factor;
+      }
+      const typed =
+        input.prices === "today"
+          ? {}
+          : carriedPrices(
+              factor === 1
+                ? sentPriceOverrides(
+                    breaks.map((b) => ({
+                      ...b,
+                      atMinimum: savedAtMinimum(source.results, source.priceOverrides, b),
+                    })),
+                  )
+                : Object.fromEntries(
+                    breaks.map((b) => [
+                      String(Math.round(b.quantity * 100) / 100),
+                      roundUnitPrice(b.unitPrice * factor),
+                    ]),
+                  ),
+              breaks,
+            );
+      yield* price(created.id, {
+        quoteType,
+        inputs: paid.inputs,
+        typed,
+        ctx,
+        ...(input.keepRates === true && { rates: ratesOfQuote(source, ctx.settings) }),
+        customerCode,
+      });
+      // The new version takes its place in a multi-part quote.
+      yield* sql`
+          UPDATE quote_set_parts SET quote_id = ${created.id} WHERE quote_id = ${source.id}
+        `;
+      yield* sql`
+          UPDATE quotes
+          SET requote_of_id = ${source.id}, family_id = ${familyId},
+              requote_reason = ${reason}, win_rating_pct = ${source.winRatingPct}
+          WHERE id = ${created.id}
+        `;
+      yield* copyQuoteFiles(source.id, created.id);
+      const [made] = yield* sql`SELECT reference FROM quotes WHERE id = ${created.id}`.pipe(
+        readReferences,
       );
-      return yield* get(newNo).pipe(Effect.orDie);
-    });
+      yield* event(
+        created.id,
+        "created",
+        saying([`New version of quote ${source.reference}`, reason]),
+      );
+      yield* touch(source.id);
+      yield* event(source.id, "requoted", saying([`Requoted as ${made!.reference}`, reason]));
+      return created.quoteNo;
+    }, making);
 
     /** Marking a draft sent logs a send too, as `send` does, with nobody named. */
-    const setStatus = Effect.fn("QuoteRepo.setStatus")(function* (input: {
-      readonly quoteNo: number;
-      readonly status: QuoteStatus;
-      readonly lostReasonCode?: string;
-      readonly note?: string;
-    }) {
+    const setStatus = Effect.fn("QuoteRepo.setStatus")(function* (input: Sent["setQuoteStatus"]) {
       if (input.status !== "sent") {
         yield* changeStatus(input);
         return yield* get(input.quoteNo);
       }
       const note = input.note?.trim() ?? "";
-      yield* transaction(
-        Effect.gen(function* () {
-          const { row } = yield* lock(input.quoteNo);
-          // Only a draft is marked sent: anything else is refused as any other change is.
-          if (row.status !== "draft") return yield* changeStatus({ ...input, note });
-          yield* recordSend({ quoteNo: input.quoteNo, method: "other", recipients: [], note });
-        }),
-      );
-      return yield* get(input.quoteNo);
+      const marking = Effect.gen(function* () {
+        const { row } = yield* lock(input.quoteNo);
+        // Only a draft is marked sent: anything else is refused as any other change is.
+        if (row.status !== "draft") return yield* changeStatus({ ...input, note });
+        yield* recordSend({ quoteNo: input.quoteNo, method: "other", recipients: [], note });
+      });
+      return yield* changing(marking, input);
     });
 
     /** The change of status itself, with its checks, history and follow-ups. */
-    const changeStatus = Effect.fn("QuoteRepo.changeStatus")(function* (input: {
-      readonly quoteNo: number;
-      readonly status: QuoteStatus;
-      readonly lostReasonCode?: string;
-      readonly note?: string;
-    }) {
-      yield* transaction(
-        Effect.gen(function* () {
-          const user = yield* CurrentUser;
-          const locked = yield* lock(input.quoteNo);
-          const { row } = locked;
-          const key = quoteKey(row);
-          const to = input.status;
-          const note = input.note?.trim() ?? "";
-          if (!transitions[row.status].includes(to)) {
-            return yield* invalidState(
-              "Quote",
-              key,
-              row.status === to
-                ? `The quote is already ${to}`
-                : `A ${row.status} quote cannot become ${to}`,
-            );
-          }
-          yield* refuseWhileSubmitted(locked, user, "change");
-          // Won or lost by mistake: back to where it was, out with the customer.
-          const backToSent = row.status !== "draft" && to === "sent";
-          if (row.status === "won" && row.specId !== null) {
-            return yield* invalidState(
-              "Quote",
-              key,
-              "The quote has been converted to an item and stays won",
-            );
-          }
-          if (backToSent && row.sentAt === null) {
-            return yield* invalidState(
-              "Quote",
-              key,
-              "The quote was never sent; reopen it as a draft",
-            );
-          }
-          if (!backToSent && (to === "sent" || to === "won")) {
-            yield* refuseUnchecked(row, `marked ${to}`);
-            if (to === "sent") yield* refuseUnsized(row);
-            yield* refuseUnpriced(locked, `marked ${to}`);
-            yield* refuseRefusedPrices(locked, `marked ${to}`);
-            if (row.customerCode === null) {
-              return yield* invalidState(
-                "Quote",
-                key,
-                `Pick a customer before the quote is marked ${to}`,
-              );
-            }
-            if (locked.needsApproval) {
-              return yield* invalidState(
-                "Quote",
-                key,
-                `The quote needs approval before it is marked ${to}`,
-              );
-            }
-          }
-
-          if (backToSent) {
-            yield* touch(row.id, { status: "sent", lost_reason_code: null, lost_note: "" });
-            yield* sql`UPDATE quotes SET decided_at = NULL WHERE id = ${row.id}`.pipe(Effect.orDie);
-            const was = row.status === "won" ? "Not won yet" : "Not lost";
-            yield* event(row.id, "reopened", [was, note].filter(Boolean).join(": "));
-            yield* raiseFollowUp(row);
-          } else if (to === "sent") {
-            yield* touch(row.id, { status: "sent" });
-            yield* sql`UPDATE quotes SET sent_at = now() WHERE id = ${row.id}`.pipe(Effect.orDie);
-            yield* keepTerms(row);
-            yield* event(row.id, "sent", note);
-            yield* raiseFollowUp(row);
-            if (row.quoteRequestNo !== null) {
-              yield* requestNotices.quoted(row.quoteRequestNo, row.reference);
-            }
-          } else if (to === "won") {
-            yield* touch(row.id, { status: "won" });
-            yield* sql`UPDATE quotes SET decided_at = now() WHERE id = ${row.id}`.pipe(
-              Effect.orDie,
-            );
-            if (row.sentTerms === null) yield* keepTerms(row);
-            yield* event(row.id, "won", note);
-            yield* closeOnWin(row);
-          } else if (to === "lost") {
-            if (input.lostReasonCode === undefined) {
-              const reasons = yield* sql`
-                  SELECT 1 AS ok FROM reference_codes WHERE kind = 'lost_reason' AND active LIMIT 1
-                `.pipe(Effect.orDie);
-              if (reasons.length > 0) {
-                return yield* invalidState("Quote", key, "Pick why the quote was lost");
-              }
-            }
-            yield* references.check("lostReasonCode", "lost_reason", input.lostReasonCode);
-            yield* touch(row.id, {
-              status: "lost",
-              lost_reason_code: input.lostReasonCode ?? null,
-              lost_note: note,
-              ...(row.approvalStatus === "submitted" ? { approval_status: "none" } : {}),
-            });
-            yield* sql`UPDATE quotes SET decided_at = now() WHERE id = ${row.id}`.pipe(
-              Effect.orDie,
-            );
-            let reason = "";
-            if (input.lostReasonCode !== undefined) {
-              const [found] = yield* sql`
-                  SELECT description FROM reference_codes
-                  WHERE kind = 'lost_reason' AND code = ${input.lostReasonCode}
-                `.pipe(readDescriptions);
-              reason = found?.description || input.lostReasonCode;
-            }
-            yield* event(row.id, "lost", [reason, note].filter(Boolean).join(": "));
-            // The versions it replaced are chased no more either; a newer one still is.
-            yield* closeFollowUps(
-              (yield* familyIds(row)).filter((id) => id <= row.id),
-              [`Quote ${row.reference} lost`, reason].filter(Boolean).join(": "),
-            );
-          } else {
-            yield* touch(row.id, {
-              status: "draft",
-              lost_reason_code: null,
-              lost_note: "",
-            });
-            // Its terms can change again until it is sent.
-            yield* sql`
-                UPDATE quotes SET decided_at = NULL, sent_terms = NULL WHERE id = ${row.id}
-              `.pipe(Effect.orDie);
-            yield* event(row.id, "reopened", note);
-          }
-        }),
-      );
-    });
-
-    const submit = Effect.fn("QuoteRepo.submit")(function* (
-      quoteNo: number,
-      note: string | undefined,
+    const changeStatus = Effect.fn("QuoteRepo.changeStatus")(function* (
+      input: Sent["setQuoteStatus"],
     ) {
-      yield* transaction(
-        Effect.gen(function* () {
-          const locked = yield* claim(yield* lock(quoteNo));
-          const { row } = locked;
-          const key = quoteKey(row);
-          const refuse = (message: string) => Effect.fail(invalidState("Quote", key, message));
-          if (row.status !== "draft" && row.status !== "sent") {
-            return yield* refuse(`A ${row.status} quote is not submitted for approval`);
-          }
-          if (row.approvalStatus === "submitted") {
-            return yield* refuse("The quote is already waiting for approval");
-          }
-          if (row.approvalStatus === "approved") {
-            return yield* refuse("The quote is already approved");
-          }
-          // One the rules let through (an approver's own) can be submitted all the same.
-          if (!approvalOn(locked.rules)) {
-            return yield* refuse(
-              "Quotes need no approval: Quoting rates has it off, or names no approver",
-            );
-          }
-          if (row.customerCode === null) {
-            return yield* refuse("Pick a customer before submitting the quote");
-          }
-          if (locked.breaks.length === 0) {
-            return yield* refuse("The quote has no prices yet");
-          }
-          yield* refuseUnchecked(row, "submitted for approval");
-          yield* touch(row.id, {
-            approval_status: "submitted",
-            approval_asked: !approvalApplies(locked.rules, row.pricedByEmail, {
-              ...worthOf(locked.breaks),
-              costMissing: row.costMissing,
-            }),
-          });
-          const said = note?.trim() ?? "";
-          yield* event(row.id, "submitted", said);
-          yield* approvals.submitted(row, locked.rules, said);
-          yield* tellPriced(row, "Waiting for approval");
+      const user = yield* CurrentUser;
+      const locked = yield* lock(input.quoteNo);
+      const { row } = locked;
+      const { status: to, lostReasonCode } = input;
+      const note = input.note?.trim() ?? "";
+      if (!transitions[row.status].includes(to)) {
+        return yield* refused(
+          row,
+          row.status === to
+            ? `The quote is already ${to}`
+            : `A ${row.status} quote cannot become ${to}`,
+        );
+      }
+      yield* refuseWhileSubmitted(locked, user, "change");
+      // Won or lost by mistake: back to where it was, out with the customer.
+      const backToSent = row.status !== "draft" && to === "sent";
+      if (row.status === "won" && row.specId !== null) {
+        return yield* refused(row, "The quote has been converted to an item and stays won");
+      }
+      if (backToSent && row.sentAt === null) {
+        return yield* refused(row, "The quote was never sent; reopen it as a draft");
+      }
+      if (!backToSent && (to === "sent" || to === "won")) {
+        yield* refuseUnready(locked, to, `marked ${to}`);
+        if (row.customerCode === null) {
+          return yield* refused(row, `Pick a customer before the quote is marked ${to}`);
+        }
+        if (locked.needsApproval) {
+          return yield* refused(row, `The quote needs approval before it is marked ${to}`);
+        }
+      }
+
+      if (backToSent) {
+        yield* touch(row.id, { status: "sent", lost_reason_code: null, lost_note: "" });
+        yield* setDecidedAt(row, "NULL");
+        const was = row.status === "won" ? "Not won yet" : "Not lost";
+        yield* event(row.id, "reopened", saying([was, note]));
+        yield* raiseFollowUp(row);
+      } else if (to === "sent") {
+        yield* touch(row.id, { status: "sent" });
+        yield* sql`UPDATE quotes SET sent_at = now() WHERE id = ${row.id}`;
+        yield* keepTerms(row);
+        yield* event(row.id, "sent", note);
+        yield* raiseFollowUp(row);
+        if (row.quoteRequestNo !== null) {
+          yield* requestNotices.quoted(row.quoteRequestNo, row.reference);
+        }
+      } else if (to === "won") {
+        yield* touch(row.id, { status: "won" });
+        yield* setDecidedAt(row, "now()");
+        if (row.sentTerms === null) yield* keepTerms(row);
+        yield* event(row.id, "won", note);
+        yield* closeOnWin(row);
+      } else if (to === "lost") {
+        if (lostReasonCode === undefined) {
+          const reasons = yield* sql`
+              SELECT 1 AS ok FROM reference_codes WHERE kind = 'lost_reason' AND active LIMIT 1
+            `;
+          if (reasons.length > 0) return yield* refused(row, "Pick why the quote was lost");
+        }
+        yield* references.check("lostReasonCode", "lost_reason", lostReasonCode);
+        yield* touch(row.id, {
+          status: "lost",
+          lost_reason_code: lostReasonCode ?? null,
+          lost_note: note,
+          ...(row.approvalStatus === "submitted" && { approval_status: "none" }),
+        });
+        yield* setDecidedAt(row, "now()");
+        let reason = "";
+        if (lostReasonCode !== undefined) {
+          const [found] = yield* sql`
+              SELECT description FROM reference_codes
+              WHERE kind = 'lost_reason' AND code = ${lostReasonCode}
+            `.pipe(readDescriptions);
+          reason = found?.description || lostReasonCode;
+        }
+        yield* event(row.id, "lost", saying([reason, note]));
+        // The versions it replaced are chased no more either; a newer one still is.
+        yield* closeFollowUps(
+          (yield* familyIds(row)).filter((id) => id <= row.id),
+          saying([`Quote ${row.reference} lost`, reason]),
+        );
+      } else {
+        yield* touch(row.id, { status: "draft", lost_reason_code: null, lost_note: "" });
+        // Its terms can change again until it is sent.
+        yield* sql`
+            UPDATE quotes SET decided_at = NULL, sent_terms = NULL WHERE id = ${row.id}
+          `;
+        yield* event(row.id, "reopened", note);
+      }
+    }, atomic(sql));
+
+    const submit = Effect.fn("QuoteRepo.submit")(function* (input: Sent["submitQuote"]) {
+      const { row, rules, breaks } = yield* claim(yield* lock(input.quoteNo));
+      if (!isOpen(row)) {
+        return yield* refused(row, `A ${row.status} quote is not submitted for approval`);
+      }
+      if (row.approvalStatus === "submitted") {
+        return yield* refused(row, "The quote is already waiting for approval");
+      }
+      if (row.approvalStatus === "approved") {
+        return yield* refused(row, "The quote is already approved");
+      }
+      // One the rules let through (an approver's own) can be submitted all the same.
+      if (!approvalOn(rules)) {
+        return yield* refused(
+          row,
+          "Quotes need no approval: Quoting rates has it off, or names no approver",
+        );
+      }
+      if (row.customerCode === null) {
+        return yield* refused(row, "Pick a customer before submitting the quote");
+      }
+      if (breaks.length === 0) return yield* refused(row, "The quote has no prices yet");
+      yield* refuseUnchecked(row, "submitted for approval");
+      yield* touch(row.id, {
+        approval_status: "submitted",
+        approval_asked: !approvalApplies(rules, row.pricedByEmail, {
+          ...worthOf(breaks),
+          costMissing: row.costMissing,
         }),
-      );
-      return yield* get(quoteNo);
-    });
+      });
+      const said = input.note?.trim() ?? "";
+      yield* event(row.id, "submitted", said);
+      yield* approvals.submitted(row, rules, said);
+      yield* tellPriced(row, "Waiting for approval");
+    }, changing);
 
     /** Whoever wrote, priced or submitted it, or an approver, takes a quote out of approval. */
-    const withdraw = Effect.fn("QuoteRepo.withdraw")(function* (
-      quoteNo: number,
-      note: string | undefined,
-    ) {
-      yield* transaction(
-        Effect.gen(function* () {
-          const user = yield* CurrentUser;
-          const locked = yield* lock(quoteNo);
-          const { row } = locked;
-          const key = quoteKey(row);
-          const refuse = (message: string) => Effect.fail(invalidState("Quote", key, message));
-          if (row.status !== "draft" && row.status !== "sent") {
-            return yield* refuse(`A ${row.status} quote cannot be withdrawn`);
-          }
-          if (row.approvalStatus !== "submitted") {
-            return yield* refuse("Only a quote waiting for approval can be withdrawn");
-          }
-          if (
-            row.createdBy !== user.id &&
-            row.pricedBy !== user.id &&
-            !actsAsApprover(locked.rules, user) &&
-            (yield* submitterOf(row.id)) !== user.id
-          ) {
-            return yield* refuse(
-              "Only its author, whoever submitted it or last changed its prices, or an approver can withdraw the quote",
-            );
-          }
-          const said = note?.trim() ?? "";
-          yield* touch(row.id, { approval_status: "none" });
-          yield* event(row.id, "withdrawn", said);
-          yield* tellOwners(row, answerText("Withdrawn from approval", user, said));
-        }),
-      );
-      return yield* get(quoteNo);
-    });
+    const withdraw = Effect.fn("QuoteRepo.withdraw")(function* (input: Sent["withdrawQuote"]) {
+      const user = yield* CurrentUser;
+      const { row, rules } = yield* lock(input.quoteNo);
+      if (!isOpen(row)) return yield* refused(row, `A ${row.status} quote cannot be withdrawn`);
+      if (row.approvalStatus !== "submitted") {
+        return yield* refused(row, "Only a quote waiting for approval can be withdrawn");
+      }
+      if (
+        row.createdBy !== user.id &&
+        row.pricedBy !== user.id &&
+        !actsAsApprover(rules, user) &&
+        (yield* submitterOf(row.id)) !== user.id
+      ) {
+        return yield* refused(
+          row,
+          "Only its author, whoever submitted it or last changed its prices, or an approver can withdraw the quote",
+        );
+      }
+      const said = input.note?.trim() ?? "";
+      yield* touch(row.id, { approval_status: "none" });
+      yield* event(row.id, "withdrawn", said);
+      yield* tellOwners(row, answerText("Withdrawn from approval", user, said));
+    }, changing);
 
-    const decide = Effect.fn("QuoteRepo.decide")(function* (
-      quoteNo: number,
-      decision: "approved" | "changes" | "rejected",
-      note: string | undefined,
-      prices: ReadonlyArray<QuotePriceDecision> = [],
+    const decide = Effect.fn("QuoteRepo.decide")(function* ({
+      quoteNo,
+      decision,
+      note,
+      prices = [],
       acceptNoCost = false,
-    ) {
-      yield* transaction(
-        Effect.gen(function* () {
-          const user = yield* CurrentUser;
-          const locked = yield* lock(quoteNo);
-          const { row } = locked;
-          const key = quoteKey(row);
-          const refuse = (message: string) => Effect.fail(invalidState("Quote", key, message));
-          if (!actsAsApprover(locked.rules, user)) {
-            return yield* refuse("Only an approver can decide a quote's approval");
-          }
-          if (!locked.needsApproval) {
-            return yield* refuse(
-              row.approvalStatus === "approved"
-                ? "The quote is already approved"
-                : "The quote does not need approval",
-            );
-          }
-          if (decision === "approved") yield* refuseUnchecked(row, "approved");
-          const comment = note?.trim() ?? "";
-          if (decision !== "approved") {
-            if (row.approvalStatus !== "submitted") {
-              return yield* refuse("Only a submitted quote can be sent back or rejected");
-            }
-            if (comment === "") {
-              return yield* refuse(
-                decision === "rejected"
-                  ? "Give the reason for rejecting the quote"
-                  : "Say what needs to change",
-              );
-            }
-          }
-          if (decision !== "approved") {
-            if (prices.length > 0) {
-              return yield* invalid(
-                "Prices are answered one by one only when the quote is approved",
-              );
-            }
-            yield* clearPriceApprovals(row.id);
-            yield* touch(row.id, { approval_status: decision });
-            yield* event(row.id, decision, comment);
-            yield* tellOwners(row, answerText(DECISIONS[decision], user, comment));
-            return;
-          }
-          const unknown = prices.find(
-            (p) => !locked.breaks.some((b) => sameQuantity(b.quantity, p.quantity)),
-          );
-          if (unknown) {
-            return yield* invalid(
-              `The quote has no price for ${intText(unknown.quantity)} any more: look at its prices again`,
-            );
-          }
-          const answers = locked.breaks.map((b) => {
-            const given = prices.find((p) => sameQuantity(p.quantity, b.quantity));
-            const approved = given?.approved ?? true;
-            return {
-              quote_id: row.id,
-              quantity: r2(b.quantity),
-              approved,
-              unit_price: b.unitPrice,
-              min_unit_price: approved ? (given?.minUnitPrice ?? null) : null,
-              decided_by: user.id,
-            };
-          });
-          if (!answers.some((a) => a.approved)) {
-            return yield* invalid("No price is approved: send the quote back or reject it instead");
-          }
-          const over = answers.find(
-            (a) => a.min_unit_price !== null && a.min_unit_price > a.unit_price,
-          );
-          if (over) {
-            return yield* invalid(
-              `The minimum at ${intText(over.quantity)} is over the price being approved`,
-            );
-          }
-          // Its margin can't be worked out, so nobody approves it without saying they know.
-          const missing = missingCostReason(
-            row.results,
-            answers
-              .filter(
-                (a) => a.approved && !row.hiddenQuantities.some((h) => sameQuantity(h, a.quantity)),
-              )
-              .map((a) => a.quantity),
-          );
-          if (missing !== null && !acceptNoCost) {
-            return yield* refuse(
-              `The margin can't be worked out: ${missing}. Tick that you approve it without that cost, or send it back`,
-            );
-          }
-          yield* clearPriceApprovals(row.id);
-          for (const answer of answers) {
-            yield* sql`INSERT INTO quote_price_approvals ${sql.insert(answer)}`.pipe(Effect.orDie);
-          }
-          // A price that is not approved comes off what the customer gets.
-          const refused = answers.filter((a) => !a.approved).map((a) => a.quantity);
-          const hidden = [
-            ...row.hiddenQuantities,
-            ...refused.filter((q) => !row.hiddenQuantities.some((h) => sameQuantity(h, q))),
-          ];
-          yield* touch(row.id, {
-            approval_status: decision,
-            approved_without_cost: missing !== null,
-            ...(refused.length === 0 || row.status !== "draft"
-              ? {}
-              : copyColumns({ hiddenQuantities: hidden })),
-          });
-          const minimums = answers.filter((a) => a.min_unit_price !== null);
-          const detail = [
-            missing === null ? "" : "without knowing the margin",
-            refused.length > 0 ? `not at ${refused.map((q) => intText(q)).join(", ")}` : "",
-            minimums.length > 0
-              ? `with a minimum price at ${minimums.map((a) => intText(a.quantity)).join(", ")}`
-              : "",
-          ]
-            .filter((s) => s !== "")
-            .join("; ");
-          const said = [detail === "" ? "" : `Approved ${detail}`, comment]
-            .filter((s) => s !== "")
-            .join(". ");
-          yield* event(row.id, decision, said);
-          yield* tellOwners(
+    }: Sent["decideQuote"]) {
+      const user = yield* CurrentUser;
+      const locked = yield* lock(quoteNo);
+      const { row } = locked;
+      if (!actsAsApprover(locked.rules, user)) {
+        return yield* refused(row, "Only an approver can decide a quote's approval");
+      }
+      if (!locked.needsApproval) {
+        return yield* refused(
+          row,
+          row.approvalStatus === "approved"
+            ? "The quote is already approved"
+            : "The quote does not need approval",
+        );
+      }
+      const comment = note?.trim() ?? "";
+      if (decision !== "approved") {
+        if (row.approvalStatus !== "submitted") {
+          return yield* refused(row, "Only a submitted quote can be sent back or rejected");
+        }
+        if (comment === "") {
+          return yield* refused(
             row,
-            answerText(detail === "" ? DECISIONS.approved : `Approved, ${detail},`, user, comment),
+            decision === "rejected"
+              ? "Give the reason for rejecting the quote"
+              : "Say what needs to change",
           );
-        }),
+        }
+        if (prices.length > 0) {
+          return yield* invalid("Prices are answered one by one only when the quote is approved");
+        }
+        yield* clearPriceApprovals(row.id);
+        yield* touch(row.id, { approval_status: decision });
+        yield* event(row.id, decision, comment);
+        const what = decision === "rejected" ? "Rejected" : "Sent back for changes";
+        return yield* tellOwners(row, answerText(what, user, comment));
+      }
+      yield* refuseUnchecked(row, "approved");
+      const unknown = prices.find(
+        (p) => !locked.breaks.some((b) => sameQuantity(b.quantity, p.quantity)),
       );
-      return yield* get(quoteNo);
-    });
+      if (unknown) {
+        return yield* invalid(
+          `The quote has no price for ${intText(unknown.quantity)} any more: look at its prices again`,
+        );
+      }
+      const answers = locked.breaks.map((b) => {
+        const given = prices.find((p) => sameQuantity(p.quantity, b.quantity));
+        const approved = given?.approved ?? true;
+        return {
+          quote_id: row.id,
+          quantity: r2(b.quantity),
+          approved,
+          unit_price: b.unitPrice,
+          min_unit_price: approved ? (given?.minUnitPrice ?? null) : null,
+          decided_by: user.id,
+        };
+      });
+      const agreed = answers.filter((a) => a.approved);
+      if (agreed.length === 0) {
+        return yield* invalid("No price is approved: send the quote back or reject it instead");
+      }
+      const minimums = answers.filter((a) => a.min_unit_price !== null);
+      const over = minimums.find((a) => a.min_unit_price! > a.unit_price);
+      if (over) {
+        return yield* invalid(
+          `The minimum at ${intText(over.quantity)} is over the price being approved`,
+        );
+      }
+      // Its margin can't be worked out, so nobody approves it without saying they know.
+      const missing = missingCostOf(row, agreed);
+      if (missing !== null && !acceptNoCost) {
+        return yield* refused(
+          row,
+          `The margin can't be worked out: ${missing}. Tick that you approve it without that cost, or send it back`,
+        );
+      }
+      yield* clearPriceApprovals(row.id);
+      for (const answer of answers) {
+        yield* sql`INSERT INTO quote_price_approvals ${sql.insert(answer)}`;
+      }
+      // A price that is not approved comes off what the customer gets.
+      const not = answers.filter((a) => !a.approved).map((a) => a.quantity);
+      yield* touch(row.id, {
+        approval_status: decision,
+        approved_without_cost: missing !== null,
+        ...(not.length > 0 &&
+          row.status === "draft" &&
+          copyColumns({ hiddenQuantities: [...row.hiddenQuantities, ...not] })),
+      });
+      const detail = saying(
+        [
+          missing === null ? "" : "without knowing the margin",
+          not.length > 0 ? `not at ${quantitiesText(not)}` : "",
+          minimums.length > 0
+            ? `with a minimum price at ${quantitiesText(minimums.map((a) => a.quantity))}`
+            : "",
+        ],
+        "; ",
+      );
+      yield* event(row.id, decision, saying([detail && `Approved ${detail}`, comment], ". "));
+      yield* tellOwners(
+        row,
+        answerText(detail === "" ? "Approved" : `Approved, ${detail},`, user, comment),
+      );
+    }, changing);
 
     /** An approver puts an approved quote back to waiting for approval. */
     const takeBackApproval = Effect.fn("QuoteRepo.takeBackApproval")(function* (
-      quoteNo: number,
-      note: string | undefined,
+      input: Sent["takeBackQuoteApproval"],
     ) {
-      yield* transaction(
-        Effect.gen(function* () {
-          const user = yield* CurrentUser;
-          const locked = yield* lock(quoteNo);
-          const { row } = locked;
-          const refuse = (message: string) =>
-            Effect.fail(invalidState("Quote", quoteKey(row), message));
-          if (!actsAsApprover(locked.rules, user)) {
-            return yield* refuse("Only an approver can take a quote's approval back");
-          }
-          if (row.approvalStatus !== "approved") {
-            return yield* refuse("The quote is not approved");
-          }
-          if (row.status !== "draft" && row.status !== "sent") {
-            return yield* refuse(`The quote is ${row.status}; its approval stays`);
-          }
-          // Waiting again, it would have to be held: by the rules, or because it was asked for.
-          if (
-            !needsApproval(locked.rules, {
-              ...row,
-              ...worthOf(locked.breaks),
-              approvalStatus: "submitted",
-            })
-          ) {
-            return yield* refuse("The quote does not need approval, so there is none to take back");
-          }
-          const said = note?.trim() ?? "";
-          yield* clearPriceApprovals(row.id);
-          yield* touch(row.id, { approval_status: "submitted" });
-          yield* event(row.id, "approval_taken_back", said);
-          yield* tellOwners(row, answerText("Approval taken back", user, said));
-        }),
-      );
-      return yield* get(quoteNo);
-    });
+      const user = yield* CurrentUser;
+      const { row, rules, breaks } = yield* lock(input.quoteNo);
+      if (!actsAsApprover(rules, user)) {
+        return yield* refused(row, "Only an approver can take a quote's approval back");
+      }
+      if (row.approvalStatus !== "approved") {
+        return yield* refused(row, "The quote is not approved");
+      }
+      if (!isOpen(row)) {
+        return yield* refused(row, `The quote is ${row.status}; its approval stays`);
+      }
+      // Waiting again, it would have to be held: by the rules, or because it was asked for.
+      if (!isHeld(rules, { ...row, approvalStatus: "submitted" }, breaks)) {
+        return yield* refused(
+          row,
+          "The quote does not need approval, so there is none to take back",
+        );
+      }
+      const said = input.note?.trim() ?? "";
+      yield* clearPriceApprovals(row.id);
+      yield* touch(row.id, { approval_status: "submitted" });
+      yield* event(row.id, "approval_taken_back", said);
+      yield* tellOwners(row, answerText("Approval taken back", user, said));
+    }, changing);
 
     /**
      * Takes every submitted quote that today's rules no longer send to an approver out of
      * approval, and tells its people: the approval settings changed under it.
      */
     const releaseUnneeded = Effect.fn("QuoteRepo.releaseUnneeded")(function* () {
-      yield* transaction(
-        Effect.gen(function* () {
-          const rules = yield* rulesNow;
-          const rows = yield* sql`
-              SELECT ${select} FROM ${rowFrom}
-              WHERE q.approval_status = 'submitted' AND q.status IN ('draft', 'sent')
-                AND NOT ${needsApprovalSql(rules)}
-              ORDER BY q.id
-              FOR UPDATE OF q
-            `.pipe(Effect.flatMap(decodeQuoteRows), Effect.orDie);
-          for (const row of rows) {
-            yield* touch(row.id, { approval_status: "none" });
-            yield* event(row.id, "withdrawn", NOT_NEEDED);
-            yield* tellOwners(row, NOT_NEEDED);
-          }
-        }),
-      );
-    });
+      const rules = yield* rulesNow;
+      const rows = yield* sql`
+          ${selectRow} ${rowFrom}
+          WHERE q.approval_status = 'submitted' AND q.status IN ('draft', 'sent')
+            AND NOT ${held(rules)}
+          ORDER BY q.id
+          FOR UPDATE OF q
+        `.pipe(readQuoteRows);
+      for (const row of rows) {
+        yield* touch(row.id, { approval_status: "none" });
+        yield* event(row.id, "withdrawn", NOT_NEEDED);
+        yield* tellOwners(row, NOT_NEEDED);
+      }
+    }, atomic(sql));
 
     /** Marks a quote converted by AI as checked; kept in its history. */
-    const markAiReviewed = Effect.fn("QuoteRepo.markAiReviewed")(function* (quoteNo: number) {
-      yield* transaction(
-        Effect.gen(function* () {
-          const user = yield* CurrentUser;
-          const { row } = yield* claim(yield* lock(quoteNo));
-          const refuse = (message: string) =>
-            Effect.fail(invalidState("Quote", quoteKey(row), message));
-          if (row.aiSourceFile === null) {
-            return yield* refuse("The quote was not converted by AI; there is nothing to check");
-          }
-          if (row.aiReviewedAt !== null) {
-            return yield* refuse("The quote's AI conversion is already checked");
-          }
-          yield* touch(row.id, { ai_reviewed_at: new Date(), ai_reviewed_by: user.id });
-          yield* event(row.id, "ai_reviewed", `Checked against ${row.aiSourceFile}`);
-        }),
-      );
-      return yield* get(quoteNo);
-    });
-
-    /**
-     * The samples asked for from any version of the quote go on the item it became, numbered on
-     * from the ones the item has. They were of what was quoted, so of the version just made.
-     */
-    const linkSamples = (
-      row: QuoteRow,
-      result: { readonly specId: number; readonly versionNo: number },
-    ) =>
-      sql`
-          UPDATE spec_samples sa
-          SET spec_id = ${result.specId}, version_no = ${result.versionNo}, sample_no = n.sample_no
-          FROM (
-            SELECT w.id, row_number() OVER (ORDER BY w.sample_no, w.id)
-                         + coalesce((SELECT max(x.sample_no) FROM spec_samples x
-                                     WHERE x.spec_id = ${result.specId}), 0) AS sample_no
-            FROM spec_samples w JOIN quotes f ON f.id = w.quote_id
-            WHERE w.spec_id IS NULL AND coalesce(f.family_id, f.id) = ${row.familyId ?? row.id}
-          ) n
-          WHERE sa.id = n.id
-        `.pipe(Effect.orDie);
+    const markAiReviewed = Effect.fn("QuoteRepo.markAiReviewed")(function* (
+      input: Sent["markQuoteAiReviewed"],
+    ) {
+      const { row } = yield* claim(yield* lock(input.quoteNo));
+      if (row.aiSourceFile === null) {
+        return yield* refused(row, "The quote was not converted by AI; there is nothing to check");
+      }
+      if (row.aiReviewedAt !== null) {
+        return yield* refused(row, "The quote's AI conversion is already checked");
+      }
+      yield* touch(row.id, { ai_reviewed_at: new Date(), ai_reviewed_by: yield* actorId });
+      yield* event(row.id, "ai_reviewed", `Checked against ${row.aiSourceFile}`);
+    }, changing);
 
     /** Records a conversion: won (if not already), the spec and order, and the events. */
     const recordConverted = Effect.fn("QuoteRepo.recordConverted")(function* (
@@ -3962,30 +3276,38 @@ export class QuoteRepo extends Context.Service<QuoteRepo>()("rl-one/quoting/Quot
         readonly orderNo: number | null;
       },
     ) {
-      yield* touch(row.id, {
-        status: "won",
-        spec_id: result.specId,
-        sales_order_no: result.orderNo,
-      });
+      const { specId, orderNo } = result;
+      yield* touch(row.id, { status: "won", spec_id: specId, sales_order_no: orderNo });
       if (row.status !== "won") {
-        yield* sql`UPDATE quotes SET decided_at = now() WHERE id = ${row.id}`.pipe(Effect.orDie);
+        yield* setDecidedAt(row, "now()");
         yield* event(row.id, "won");
       }
       yield* closeOnWin(row);
-      yield* linkSamples(row, result);
+      // The samples asked for from any version of the quote go on the item it became, numbered on
+      // from the ones the item has. They were of what was quoted, so of the version just made.
+      yield* sql`
+          UPDATE spec_samples sa
+          SET spec_id = ${specId}, version_no = ${result.versionNo}, sample_no = n.sample_no
+          FROM (
+            SELECT w.id, row_number() OVER (ORDER BY w.sample_no, w.id)
+                         + coalesce((SELECT max(x.sample_no) FROM spec_samples x
+                                     WHERE x.spec_id = ${specId}), 0) AS sample_no
+            FROM spec_samples w JOIN quotes f ON f.id = w.quote_id
+            WHERE w.spec_id IS NULL AND coalesce(f.family_id, f.id) = ${row.familyId ?? row.id}
+          ) n
+          WHERE sa.id = n.id
+        `.pipe(Effect.orDie);
       // What the quote says of how it is ordered goes on the item; blanks leave the item's own.
       yield* sql`
           UPDATE specs SET min_order_qty = coalesce(${row.minOrderQty}, min_order_qty),
                  reorder_frequency = coalesce(nullif(${row.reorderFrequency}, ''), reorder_frequency),
                  lead_time_days = coalesce(${row.leadTimeDays}, lead_time_days)
-          WHERE id = ${result.specId}
+          WHERE id = ${specId}
         `.pipe(Effect.orDie);
       yield* event(
         row.id,
         "converted",
-        result.orderNo === null
-          ? `Item ${result.item}`
-          : `Item ${result.item}, sales order ${result.orderNo}`,
+        `Item ${result.item}${orderNo === null ? "" : `, sales order ${orderNo}`}`,
       );
     });
 
@@ -4003,7 +3325,8 @@ export class QuoteRepo extends Context.Service<QuoteRepo>()("rl-one/quoting/Quot
       importOld,
       save: (input: SaveQuoteInput) => save(input),
       previewTypeChange,
-      changeType,
+      /** Moves a draft Custom quote to another type; its typed prices stay to the cent. */
+      changeType: ({ quoteNo, to }: Sent["changeQuoteType"]) => save({ quoteNo }, to),
       duplicate,
       remove,
       send,

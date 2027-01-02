@@ -25,7 +25,7 @@ export interface ApprovalRules {
 
 export const approvalRules = (
   settings: QuotingSettingsValue,
-  /** Whether one of the named approvers can approve (`APPROVER_ABLE`). */
+  /** Whether one of the named approvers can approve. */
   approverAble: boolean,
 ): ApprovalRules => ({
   required: settings.approval.required,
@@ -157,17 +157,16 @@ export const needsApprovalSql = (sql: SqlClient.SqlClient, rules: ApprovalRules)
                      : sql``
                  })))`;
 
-/** The stored quoting settings (null without a row), for `settingsFrom`. */
-export const SETTINGS_VALUE = "(SELECT value FROM quoting_settings WHERE id = 1)";
+/** Today's rules as columns of any statement, for `rulesFrom`. Code, never input. */
+export const RULES_COLUMNS = `
+  (SELECT value FROM quoting_settings WHERE id = 1) AS "settingsValue",
+  EXISTS (
+    SELECT 1 FROM quoting_settings qs
+    CROSS JOIN LATERAL jsonb_array_elements_text(qs.value -> 'approval' -> 'approvers') a (email)
+    JOIN auth_user u ON lower(btrim(u.email)) = lower(btrim(a.email))
+    WHERE qs.id = 1 AND ${activeWith("quotes.approve")}) AS "approverAble"`;
 
-/** Whether one of the approvers named in the stored settings can approve. */
-export const APPROVER_ABLE = `EXISTS (
-  SELECT 1 FROM quoting_settings qs
-  CROSS JOIN LATERAL jsonb_array_elements_text(qs.value -> 'approval' -> 'approvers') a (email)
-  JOIN auth_user u ON lower(btrim(u.email)) = lower(btrim(a.email))
-  WHERE qs.id = 1 AND ${activeWith("quotes.approve")})`;
-
-/** Today's rules, from a row that selected `SETTINGS_VALUE` and `APPROVER_ABLE`. */
+/** Today's rules, from a row that selected `RULES_COLUMNS`. */
 export const rulesFrom = (row: {
   readonly settingsValue?: unknown;
   readonly approverAble?: unknown;
@@ -178,10 +177,7 @@ export const rulesFrom = (row: {
 
 /** Today's approval rules. */
 export const readApprovalRules = (sql: SqlClient.SqlClient) =>
-  sql`
-    SELECT ${sql.literal(SETTINGS_VALUE)} AS "settingsValue",
-           ${sql.literal(APPROVER_ABLE)} AS "approverAble"
-  `.pipe(
+  sql`SELECT ${sql.literal(RULES_COLUMNS)}`.pipe(
     Effect.orDie,
     Effect.flatMap(([row]) => rulesFrom(row!)),
   );
