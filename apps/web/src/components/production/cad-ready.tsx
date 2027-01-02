@@ -1,12 +1,9 @@
-import { useAtomSet } from "@effect/atom-react";
 import type { JobCadReady } from "@rl-one/domain";
-import * as Exit from "effect/Exit";
 import { DraftingCompassIcon } from "lucide-react";
-import { toast } from "sonner";
 import { formatDate } from "@/lib/format";
 import { cn } from "@/lib/utils";
 import { productionKey, setJobCadReadyAtom } from "@/rpc/production";
-import { describeFailure } from "./status";
+import { useToldChange } from "./use-told-change";
 
 type Cad = JobCadReady | null | undefined;
 
@@ -16,15 +13,9 @@ export const cadReadyBy = (cad: JobCadReady) =>
 
 /** Marks a job's CAD ready, or takes the mark off, and says so. */
 export function useSetCadReady() {
-  const save = useAtomSet(setJobCadReadyAtom, { mode: "promiseExit" });
-  return async (woNo: number, ready: boolean) => {
-    const exit = await save({ payload: { woNo, ready }, reactivityKeys: [productionKey] });
-    if (Exit.isSuccess(exit)) {
-      toast.success(ready ? `Job ${woNo}: CAD ready` : `Job ${woNo}: CAD not ready any more`);
-    } else {
-      toast.error("Couldn't change the CAD mark", { description: describeFailure(exit) });
-    }
-  };
+  const save = useToldChange(setJobCadReadyAtom, [productionKey], "Couldn't change the CAD mark");
+  return (woNo: number, ready: boolean) =>
+    save({ woNo, ready }, `Job ${woNo}: CAD ${ready ? "ready" : "not ready any more"}`);
 }
 
 /** "CAD ready" on a planning card; nothing until the job's CAD is marked. */

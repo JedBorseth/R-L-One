@@ -14,27 +14,32 @@ export function JobNotice({
   tone = "info",
   icon: Icon,
   wrap = true,
+  text = "flex-1",
+  className,
   action,
   children,
   ...div
 }: {
   readonly tone?: keyof typeof tones;
-  readonly icon: LucideIcon;
+  readonly icon?: LucideIcon;
   readonly wrap?: boolean;
+  /** The classes of what it says. */
+  readonly text?: string;
   readonly action?: ReactNode;
-} & Omit<ComponentProps<"div">, "className">) {
+} & ComponentProps<"div">) {
   return (
     <div
       role="status"
       className={cn(
         tones[tone],
+        className,
         wrap ? "flex flex-wrap" : "flex",
         "items-center gap-3 rounded-xl px-4 py-3 text-sm",
       )}
       {...div}
     >
-      <Icon className="size-4 shrink-0" />
-      <span className="flex-1">{children}</span>
+      {Icon && <Icon className="size-4 shrink-0" />}
+      <span className={text}>{children}</span>
       {action}
     </div>
   );

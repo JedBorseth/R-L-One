@@ -2,6 +2,7 @@ import type { WorksOrder } from "@rl-one/domain";
 import { PencilIcon } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { qty } from "@/lib/format";
+import { JobNotice } from "./job-notice";
 
 /**
  * The order line takes another quantity since the job was raised, and the job still makes the
@@ -18,21 +19,21 @@ export function OrderQuantityNotice({
   const ordered = job.orderLineQtyNow ?? null;
   if (ordered === null) return null;
   return (
-    <div
-      role="status"
+    <JobNotice
+      tone="warning"
+      text="min-w-0 flex-1"
       aria-label="Order quantity changed"
-      className="bg-warning-soft text-warning-ink flex flex-wrap items-center gap-3 rounded-xl px-4 py-3 text-sm"
+      action={
+        onEdit && (
+          <Button size="sm" variant="outline" onClick={onEdit}>
+            <PencilIcon />
+            Edit job
+          </Button>
+        )
+      }
     >
-      <span className="min-w-0 flex-1">
-        <span className="font-medium">The order now takes {qty(ordered)}.</span> This job still
-        makes {qty(job.quantity)}, as it was ordered at first.
-      </span>
-      {onEdit && (
-        <Button size="sm" variant="outline" onClick={onEdit}>
-          <PencilIcon />
-          Edit job
-        </Button>
-      )}
-    </div>
+      <span className="font-medium">The order now takes {qty(ordered)}.</span> This job still makes{" "}
+      {qty(job.quantity)}, as it was ordered at first.
+    </JobNotice>
   );
 }

@@ -28,6 +28,7 @@ import {
   useRepName,
 } from "@/components/watching/follow-filters";
 import { addDays, date, formatInteger } from "@/lib/format";
+import { given } from "@/lib/given";
 import { everyRow } from "@/lib/paged-list";
 import { code, day, followSearch, literal, number, searchParams } from "@/lib/search-params";
 import { useToday } from "@/lib/today";
@@ -192,11 +193,13 @@ function ProductionPlanPage() {
   const orderNo = search.order === undefined ? undefined : positive(String(search.order));
   const atom = productionPlanQuery({
     dueTo: to,
-    ...(search.from ? { dueFrom: search.from as IsoDate } : {}),
-    ...(customerCode ? { customerCode } : {}),
-    ...(orderNo ? { orderNo } : {}),
-    ...(search.board ? { board: search.board } : {}),
-    ...(search.machine ? { currentMachineCode: search.machine } : {}),
+    ...given({
+      dueFrom: (search.from || undefined) as IsoDate | undefined,
+      customerCode: customerCode || undefined,
+      orderNo: orderNo || undefined,
+      board: search.board,
+      currentMachineCode: search.machine || undefined,
+    }),
     ...followPayload(search),
   });
 
@@ -245,11 +248,7 @@ function ProductionPlanPage() {
             />
             <DateFilter label="Due by" value={to} onChange={(value) => setSearch({ to: value })} />
             <PeriodFilter from={search.from} to={to} onChange={setSearch} />
-            <ClientOnly
-              fallback={
-                <SelectFilter label="Customer" value={undefined} options={[]} onChange={() => {}} />
-              }
-            >
+            <ClientOnly fallback={<NoChoices label="Customer" />}>
               <CustomerFilter
                 value={search.customer}
                 onChange={(customer) => setSearch({ customer })}
@@ -273,16 +272,7 @@ function ProductionPlanPage() {
               allLabel="All jobs"
               onChange={(board) => setSearch({ board })}
             />
-            <ClientOnly
-              fallback={
-                <SelectFilter
-                  label="Current machine"
-                  value={undefined}
-                  options={[]}
-                  onChange={() => {}}
-                />
-              }
-            >
+            <ClientOnly fallback={<NoChoices label="Current machine" />}>
               <CurrentMachineFilter
                 value={search.machine}
                 onChange={(machine) => setSearch({ machine })}
@@ -309,6 +299,11 @@ function ProductionPlanPage() {
     </Page>
   );
 }
+
+/** A filter on the server, which has nothing to choose from yet. */
+const NoChoices = ({ label }: { readonly label: string }) => (
+  <SelectFilter label={label} value={undefined} options={[]} onChange={() => {}} />
+);
 
 function CurrentMachineFilter({
   value,

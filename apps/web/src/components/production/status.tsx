@@ -82,7 +82,7 @@ export const dueTone = (dueOn: string, status: WorksOrderStatus, today = todayIs
   return "neutral" as const;
 };
 
-export const dueText: Record<"neutral" | "warning" | "critical", string> = {
+export const dueText = {
   neutral: "text-muted-foreground",
   warning: "text-warning-ink",
   critical: "text-critical-ink",
@@ -106,6 +106,15 @@ export function DueLabel({
   );
 }
 
+const meterTone = {
+  brand: "bg-brand",
+  success: "bg-success",
+  info: "bg-info",
+  serious: "bg-serious",
+  critical: "bg-critical",
+  muted: "bg-muted-foreground/40",
+};
+
 /** A thin progress bar; `value` is 0–1. */
 export function Meter({
   value,
@@ -114,7 +123,7 @@ export function Meter({
   label,
 }: {
   readonly value: number;
-  readonly tone?: "brand" | "success" | "info" | "serious" | "critical" | "muted";
+  readonly tone?: keyof typeof meterTone;
   readonly className?: string;
   readonly label?: string;
 }) {
@@ -129,15 +138,7 @@ export function Meter({
       className={cn("bg-muted relative h-1.5 w-full overflow-hidden rounded-full", className)}
     >
       <div
-        className={cn(
-          "h-full rounded-full transition-[width] duration-500",
-          tone === "brand" && "bg-brand",
-          tone === "success" && "bg-success",
-          tone === "info" && "bg-info",
-          tone === "serious" && "bg-serious",
-          tone === "critical" && "bg-critical",
-          tone === "muted" && "bg-muted-foreground/40",
-        )}
+        className={cn("h-full rounded-full transition-[width] duration-500", meterTone[tone])}
         style={{ width: `${pct}%` }}
       />
     </div>

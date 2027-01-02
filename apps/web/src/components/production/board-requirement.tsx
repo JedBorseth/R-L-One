@@ -37,6 +37,10 @@ export function boardRequirement(job: WorksOrder, overagePct: number = job.board
   };
 }
 
+const Sheets = ({ count }: { readonly count: number }) => (
+  <span className="text-foreground font-medium tabular">{formatInteger(count)}</span>
+);
+
 /**
  * "500 sheets needed · 300 issued · 200 to issue"; with stock board's overage, "400 needed +
  * 5% = 420 sheets · ..."; with its own board ordered beside them, "100 from stock + 5% = 105, and 50
@@ -63,33 +67,21 @@ export function BoardRequirement({
     <Tag className={className}>
       {need.overagePct > 0 && need.rest > 0 ? (
         <>
-          <span className="text-foreground font-medium tabular">{formatInteger(need.stock)}</span>{" "}
-          from stock + {formatNumber(need.overagePct)}% = {formatInteger(need.stockRequired)}, and{" "}
-          {formatInteger(need.rest)} of its own board ={" "}
-          <span className="text-foreground font-medium tabular">
-            {formatInteger(need.required)}
-          </span>{" "}
-          sheets ·{" "}
+          <Sheets count={need.stock} /> from stock + {formatNumber(need.overagePct)}% ={" "}
+          {formatInteger(need.stockRequired)}, and {formatInteger(need.rest)} of its own board ={" "}
+          <Sheets count={need.required} /> sheets ·{" "}
         </>
       ) : need.overagePct > 0 ? (
         <>
-          <span className="text-foreground font-medium tabular">{formatInteger(need.needed)}</span>{" "}
-          needed + {formatNumber(need.overagePct)}% ={" "}
-          <span className="text-foreground font-medium tabular">
-            {formatInteger(need.required)}
-          </span>{" "}
-          sheets ·{" "}
+          <Sheets count={need.needed} /> needed + {formatNumber(need.overagePct)}% ={" "}
+          <Sheets count={need.required} /> sheets ·{" "}
         </>
       ) : (
         <>
-          <span className="text-foreground font-medium tabular">
-            {formatInteger(need.required)}
-          </span>{" "}
-          sheets needed ·{" "}
+          <Sheets count={need.required} /> sheets needed ·{" "}
         </>
       )}
-      <span className="text-foreground font-medium tabular">{formatInteger(need.issued)}</span>{" "}
-      issued ·{" "}
+      <Sheets count={need.issued} /> issued ·{" "}
       {need.over > 0 ? (
         <span className="text-warning-ink font-medium tabular">
           {formatInteger(need.over)} over
@@ -98,8 +90,7 @@ export function BoardRequirement({
         "issue complete"
       ) : need.toIssue > 0 ? (
         <>
-          <span className="text-foreground font-medium tabular">{formatInteger(need.toIssue)}</span>{" "}
-          to issue
+          <Sheets count={need.toIssue} /> to issue
         </>
       ) : (
         "all issued"

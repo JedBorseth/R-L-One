@@ -1,5 +1,9 @@
 import type { JobOperation, OutworkItem, WorksOrder } from "@rl-one/domain";
 
+/** The route can change while the job is open or running. */
+export const isRouteEditable = (job: WorksOrder) =>
+  job.status === "open" || job.status === "in_progress";
+
 /**
  * Operations that are still open can take bookings, unless a supplier does them: that work is
  * received on its purchase order.
@@ -17,25 +21,23 @@ export const needsCloseOut = (job: WorksOrder) =>
 
 /** An outstanding order's job whose line has shipped in full: there is nothing left to make. */
 export const shippedInFull = (job: WorksOrder) =>
-  (job.status === "open" || job.status === "in_progress") &&
+  isRouteEditable(job) &&
   job.salesOrderLineId !== null &&
   job.orderLineStatus !== "cancelled" &&
   job.orderLineOutstandingQty <= 0;
 
 /** Steps a job still has to plan or run in-house. */
-export const stepsToPlan = (job: WorksOrder) =>
-  job.operations.filter((o) => o.completedAt === null && o.outsideProcessCode === null);
+export const stepsToPlan = (job: WorksOrder) => job.operations.filter(isBookable);
 
 /** The job can be re-planned: it is open or running and has in-house steps still to do. */
-export const canReplan = (job: WorksOrder) =>
-  (job.status === "open" || job.status === "in_progress") && stepsToPlan(job).length > 0;
+export const canReplan = (job: WorksOrder) => isRouteEditable(job) && stepsToPlan(job).length > 0;
 
 /**
  * A job can be cancelled while nothing was done on it: no bookings, board issued or stock
  * received. The server checks again (and refuses a job with a supplier).
  */
 export const canCancel = (job: WorksOrder) =>
-  (job.status === "open" || job.status === "in_progress") &&
+  isRouteEditable(job) &&
   job.bookings.length === 0 &&
   job.materialIssues.length === 0 &&
   job.receipts.length === 0;
@@ -46,10 +48,6 @@ export const canCancel = (job: WorksOrder) =>
  */
 export const canChangeShape = (job: WorksOrder) =>
   canCancel(job) && job.kitWoNo === null && job.sample === null;
-
-/** The route can change while the job is open or running. */
-export const isRouteEditable = (job: WorksOrder) =>
-  job.status === "open" || job.status === "in_progress";
 
 /**
  * Where a job's steps can be reordered from: after the last one whose work has begun (ticked
@@ -78,4 +76,5 @@ export const movedTo = (ids: ReadonlyArray<number>, at: number, to: number) => {
   return rest.toSpliced(to, 0, ids[at]!);
 };
 
-export const sorted = (ops: ReadonlyArray<JobOperation>) => [...ops].sort((a, b) => a.seq - b.seq);
+export const sorted = <Op extends { readonly seq: number }>(ops: ReadonlyArray<Op>) =>
+  [...ops].sort((a, b) => a.seq - b.seq);

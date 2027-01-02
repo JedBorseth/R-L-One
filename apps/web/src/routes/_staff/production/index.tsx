@@ -6,6 +6,7 @@ import { type JobListView, JobsSkeleton, JobsView } from "@/components/productio
 import { ShippedJobsNotice } from "@/components/production/shipped-jobs";
 import { Button } from "@/components/ui/button";
 import { useAccess } from "@/lib/access";
+import { given } from "@/lib/given";
 import { openedLater } from "@/lib/preloadable";
 import { boolean, code, followSearch, literal, searchParams, string } from "@/lib/search-params";
 
@@ -98,13 +99,13 @@ function ProductionPage() {
             // is already on its way to the job, and this must not pull it back to the list.
             if (router.state.location.pathname !== "/production") return;
             void navigate({
-              search: {
-                ...(next.view === "outstanding" ? {} : { list: next.view }),
-                ...(next.search ? { q: next.search } : {}),
-                ...(next.machine ? { machine: next.machine } : {}),
-                ...(next.follow.rep ? { rep: next.follow.rep } : {}),
-                ...(next.follow.starred ? { starred: true } : {}),
-              },
+              search: given({
+                list: next.view === "outstanding" ? undefined : next.view,
+                q: next.search || undefined,
+                machine: next.machine || undefined,
+                rep: next.follow.rep || undefined,
+                starred: next.follow.starred || undefined,
+              }),
               replace: true,
             });
           }}
