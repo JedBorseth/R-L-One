@@ -53,7 +53,8 @@ look here before writing a set-up or a locator of your own:
 | `shipping-helpers.ts`, `transport-helpers.ts`, `invoice-helpers.ts` | Shipments, trips, invoices and credit notes |
 | `screen.ts` | What every screen has: `press`, `choose`, `fillIn`, `openDialog`, `pickAction`, `says`, `rowWith`, `panelNamed`, `savedFile` |
 | `plan-board.ts`, `tablet.ts`, `customer-helpers.ts`, `pickers.ts`, `drag.ts` | The planning board, the shop floor's tablet, a customer's page, pickers, dragging |
-| `dates.ts`, `pdf-text.ts`, `lost-answer.ts` | The plant's dates, what a PDF prints, answers that never arrive |
+| `office-helpers.ts` | `openLoaded`, `sidebar`, `pick`, `holds` (what the boxes hold), `pressUntil`; suppliers, sundry POs (`sundryPo`, `poTo`), an item not approved (`newItem`), a stock location and what is in it; `signedInAs` |
+| `dates.ts`, `pdf-text.ts`, `lost-answer.ts` | The plant's dates, what a PDF prints, answers that never arrive (`loseFirstAnswer`) or come when the test says so (`holdCalls`) |
 
 A builder makes records of its own each time, and takes only what its callers vary. A value a check
 depends on stays in the test, even when it is the builder's own.

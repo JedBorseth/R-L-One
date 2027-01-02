@@ -1,5 +1,5 @@
 import { expect, type Rpc, test } from "./fixtures.ts";
-import { chooseInvoiceCustomer, openManualInvoice } from "./invoice-helpers.ts";
+import { invoiceFor, newItem } from "./office-helpers.ts";
 import { closeWith, customerNamed, orderItem, priceAndApprove } from "./records.ts";
 import { choose, fillIn, isRefused, says, shows } from "./screen.ts";
 
@@ -11,14 +11,13 @@ async function newOrder(rpc: Rpc) {
     addressLines: ["9 ZZ Box Lane"],
     postcode: "V0V 0V0",
   });
-  const spec = await rpc.createSpec({ customerCode: code, description: "ZZ shipper" });
-  await priceAndApprove(rpc, spec.specNo, [{ quantity: 2000, priceEach: 0.75 }]);
-  const created = await orderItem(rpc, spec.specNo, 2000, {
+  const specNo = await newItem(rpc, code, "ZZ shipper");
+  await priceAndApprove(rpc, specNo, [{ quantity: 2000, priceEach: 0.75 }]);
+  const { orderNo } = await orderItem(rpc, specNo, 2000, {
     price: 0.75,
     customerPo: `ZZPO-${code}`,
     dueIn: 15,
   });
-  const orderNo = created.order.orderNo;
   await rpc.setOrderCharges({ orderNo, charges: [{ description: "ZZ print plates", value: 180 }] });
   return { code, orderNo };
 }
@@ -28,12 +27,7 @@ test("fills a manual invoice from an open order and bills its lines ahead of shi
   rpc,
 }) => {
   const { code, orderNo } = await newOrder(rpc);
-  await page.goto("/invoices");
-  await expect(page.getByRole("table")).toBeVisible();
-
-  await openManualInvoice(page);
-  const dialog = page.getByRole("dialog", { name: "New manual invoice" });
-  await chooseInvoiceCustomer(page, dialog, code);
+  const dialog = await invoiceFor(page, code);
 
   // The order picker lists the customer's open order with its PO and value left to invoice.
   await dialog.getByRole("combobox", { name: "Our order no." }).click();
@@ -72,11 +66,7 @@ test("a refused manual invoice shows why on a laptop, and again after scrolling 
 }) => {
   await page.setViewportSize({ width: 1366, height: 768 });
   const { code, orderNo } = await newOrder(rpc);
-  await page.goto("/invoices");
-  await expect(page.getByRole("table")).toBeVisible();
-  await openManualInvoice(page);
-  const dialog = page.getByRole("dialog", { name: "New manual invoice" });
-  await chooseInvoiceCustomer(page, dialog, code);
+  const dialog = await invoiceFor(page, code);
   await choose(dialog, "Our order no.", new RegExp(`^${orderNo}`));
 
   // The form is longer than the window, and its buttons stay in sight under it.
