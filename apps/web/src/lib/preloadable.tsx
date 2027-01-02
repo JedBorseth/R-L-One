@@ -10,6 +10,16 @@ const close = (props: { onOpenChange?: (open: false) => void; onClose?: () => vo
   props.onClose?.();
 };
 
+/** Runs `task` once the browser has nothing better to do, and gives what calls it off. */
+export function whenIdle(task: () => void): () => void {
+  if (typeof window.requestIdleCallback === "function") {
+    const id = window.requestIdleCallback(task, { timeout: 5000 });
+    return () => window.cancelIdleCallback(id);
+  }
+  const id = window.setTimeout(task, 2000);
+  return () => window.clearTimeout(id);
+}
+
 /**
  * A component in its own chunk, like `React.lazy`, that never suspends.
  *
@@ -27,7 +37,7 @@ const close = (props: { onOpenChange?: (open: false) => void; onClose?: () => vo
 export function preloadable<P extends object>(
   load: () => Promise<ComponentType<P>>,
   fallback: (props: P) => ReactNode = () => null,
-  askedFor: (props: P) => boolean = isOpen,
+  unasked = false,
 ) {
   let loaded: ComponentType<P> | undefined;
   let loading: Promise<ComponentType<P>> | undefined;
@@ -47,17 +57,27 @@ export function preloadable<P extends object>(
     return loading;
   };
 
+  const idle =
+    unasked && typeof window !== "undefined"
+      ? new Promise<ComponentType<P>>((fetched) => {
+          // One that fails is fetched again when somebody opens it, and says so then.
+          whenIdle(() => void preload().then(fetched, () => {}));
+        })
+      : undefined;
+
   function Preloadable(props: P) {
     const [component, setComponent] = useState<ComponentType<P> | undefined>(() => loaded);
     const [failure, setFailure] = useState<{ readonly error: unknown }>();
-    const asked = askedFor(props);
+    const asked = isOpen(props) && !(unasked && Object.values(props).includes(null));
     const latest = useRef(props);
     latest.current = props;
 
     useEffect(() => {
-      if (component || !asked) return;
+      if (component) return;
+      const coming = asked ? preload() : idle;
+      if (!coming) return;
       let live = true;
-      preload().then(
+      coming.then(
         (it) => live && setComponent(() => it),
         (error: unknown) => {
           if (!live) return;
@@ -81,26 +101,11 @@ export function preloadable<P extends object>(
   return Object.assign(Preloadable, { preload });
 }
 
-/** Runs `task` once the browser has nothing better to do, and gives what calls it off. */
-export function whenIdle(task: () => void): () => void {
-  if (typeof window.requestIdleCallback === "function") {
-    const id = window.requestIdleCallback(task, { timeout: 5000 });
-    return () => window.cancelIdleCallback(id);
-  }
-  const id = window.setTimeout(task, 2000);
-  return () => window.clearTimeout(id);
-}
-
 /**
  * A `preloadable` for what a page opens only when asked, such as a dialog with much behind it: the
- * page draws without waiting for it, and it is fetched as soon as the browser is idle. Closed is
- * `open` being false or, without one, a prop that is null (the record it is for).
+ * page draws without waiting for it. Closed (`open` false, or the record it is for null), it is
+ * fetched when the browser is idle, and is then on the page as if it had come with it. Not in
+ * driver mode, which keeps its files for when there is no signal (`lib/driver-page.ts`).
  */
-export function openedLater<P extends object>(load: () => Promise<ComponentType<P>>) {
-  const component = preloadable(load, undefined, (props) =>
-    "open" in props ? Boolean(props.open) : !Object.values(props).includes(null),
-  );
-  // Opening it tries again, and shows the error if it fails then.
-  if (typeof window !== "undefined") whenIdle(() => void component.preload().catch(() => {}));
-  return component;
-}
+export const openedLater = <P extends object>(load: () => Promise<ComponentType<P>>) =>
+  preloadable(load, undefined, true);

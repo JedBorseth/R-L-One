@@ -45,32 +45,20 @@ import { KeepOpen } from "@/components/keep-open";
 import { CustomerLink, JobLink, OrderLink, SpecLink } from "@/components/links";
 import { moneyIn } from "@/components/money-in";
 import { fillColumn, OneLine } from "@/components/one-line";
-import { SendOutDialog } from "@/components/outwork/send-out-dialog";
+
 import { AddressBlock } from "@/components/print/print-page";
 import { EmailPosButton } from "@/components/purchasing/email-po";
 import { FollowUpFlag, FollowUpList } from "@/components/purchasing/follow-ups";
 import { MatchInvoiceStep } from "@/components/purchasing/match-invoice";
 import { millScoresText } from "@/components/purchasing/mill-scores";
-import { NoPriceNotice } from "@/components/purchasing/no-price-notice";
-import {
-  CancelPoDialog,
-  CancelReceiptDialog,
-  MarkSentDialog,
-  sendMethodLabels,
-  UnlockPoDialog,
-  UnpricedLines,
-  useCanCancelReceipt,
-} from "@/components/purchasing/po-actions";
+import { NoPriceNotice, UnpricedLines } from "@/components/purchasing/no-price-notice";
 import { PoChargesPanel } from "@/components/purchasing/po-charges";
-import { deliverToLabel, EditPoHeaderDialog } from "@/components/purchasing/po-header-dialog";
+import { PoLineActions } from "@/components/purchasing/po-line-actions";
 import {
-  AddPoLineDialog,
-  entersLines,
-  PoLineActions,
-} from "@/components/purchasing/po-line-dialog";
-import {
+  deliverToLabel,
   displayStatus,
   dueState,
+  entersLines,
   errorTag,
   hasNoPrice,
   NO_PRICE,
@@ -80,9 +68,11 @@ import {
   poTypeLabels,
   ReceiptBar,
   receivedShare,
+  sendMethodLabels,
+  useCanCancelReceipt,
 } from "@/components/purchasing/po-meta";
 import { deliveryAddress } from "@/components/purchasing/po-wording";
-import { ReceiveGoodsDialog } from "@/components/purchasing/receive-goods-dialog";
+
 import {
   needsDrawing,
   ToolCell,
@@ -116,6 +106,7 @@ import {
   formatPercent,
   price,
 } from "@/lib/format";
+import { openedLater } from "@/lib/preloadable";
 import { recordNo } from "@/lib/record-no";
 import { recordTab, searchParams } from "@/lib/search-params";
 import { perWord, purchaseLineGrade, purchaseLineText, purchaseUnit } from "@/lib/units";
@@ -129,6 +120,31 @@ import {
   purchasingKey,
   setPurchaseOrderSupplierNoAtom,
 } from "@/rpc/purchasing";
+
+const SendOutDialog = openedLater(() =>
+  import("@/components/outwork/send-out-dialog").then((m) => m.SendOutDialog),
+);
+const UnlockPoDialog = openedLater(() =>
+  import("@/components/purchasing/po-actions").then((m) => m.UnlockPoDialog),
+);
+const MarkSentDialog = openedLater(() =>
+  import("@/components/purchasing/po-actions").then((m) => m.MarkSentDialog),
+);
+const CancelReceiptDialog = openedLater(() =>
+  import("@/components/purchasing/po-actions").then((m) => m.CancelReceiptDialog),
+);
+const CancelPoDialog = openedLater(() =>
+  import("@/components/purchasing/po-actions").then((m) => m.CancelPoDialog),
+);
+const EditPoHeaderDialog = openedLater(() =>
+  import("@/components/purchasing/po-header-dialog").then((m) => m.EditPoHeaderDialog),
+);
+const AddPoLineDialog = openedLater(() =>
+  import("@/components/purchasing/po-line-dialog").then((m) => m.AddPoLineDialog),
+);
+const ReceiveGoodsDialog = openedLater(() =>
+  import("@/components/purchasing/receive-goods-dialog").then((m) => m.ReceiveGoodsDialog),
+);
 
 export const Route = createFileRoute("/_staff/purchasing/$poNo")({
   validateSearch: searchParams(recordTab),

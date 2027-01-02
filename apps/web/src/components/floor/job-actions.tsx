@@ -5,11 +5,9 @@ import * as AsyncResult from "effect/reactivity/AsyncResult";
 import { PackageCheckIcon, PackageOpenIcon, TagIcon, Undo2Icon } from "lucide-react";
 import { useState } from "react";
 import { DialogHead } from "@/components/dialog-parts";
+import { BoardRequirement } from "@/components/production/board-requirement";
 import { BookToStockDialog } from "@/components/production/book-to-stock-dialog";
-import {
-  BoardRequirement,
-  IssueMaterialDialog,
-} from "@/components/production/issue-material-dialog";
+import { IssueMaterialDialog } from "@/components/production/issue-material-dialog";
 import { formatDateTime } from "@/components/production/job-detail-tables";
 import { ReturnIssueDialog } from "@/components/production/job-lifecycle-dialogs";
 import { isOutstanding } from "@/components/production/status";

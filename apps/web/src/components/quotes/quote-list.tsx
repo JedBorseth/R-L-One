@@ -30,7 +30,6 @@ import { createDataTableColumns, type FacetOption } from "@/components/data-tabl
 import { ListHead } from "@/components/data-table/frozen";
 import { DataTableLoadMore, useServerListQuery } from "@/components/data-table/infinite";
 import { DateInput } from "@/components/date-input";
-import { quoteCsvColumns, withRepNames } from "@/components/exports/list-columns";
 import { ItemFlags } from "@/components/item-flags";
 import { OneLine } from "@/components/one-line";
 import { PeriodFilter } from "@/components/period-filter";
@@ -650,7 +649,11 @@ export function QuoteList({
           >
             <ExportCsvButton
               table={table}
-              columns={(quotes) => withRepNames(quoteCsvColumns(quotes), repNames)}
+              columns={(quotes) =>
+                import("@/components/exports/list-columns").then((m) =>
+                  m.withRepNames(m.quoteCsvColumns(quotes), repNames),
+                )
+              }
               filename="quotes"
               fetchAll={list.fetchAll}
             />

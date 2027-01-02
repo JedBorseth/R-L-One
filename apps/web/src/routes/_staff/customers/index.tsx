@@ -37,7 +37,6 @@ import { ExportCsvButton } from "@/components/data-table/export-csv-button";
 import { createDataTableColumns, type FacetOption } from "@/components/data-table/features";
 import { DataTableLoadMore, useServerListQuery } from "@/components/data-table/infinite";
 import { type TableSearch, tableSearch } from "@/components/data-table/url-state";
-import { customerCsvColumns, withRepNames } from "@/components/exports/list-columns";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { useAccess } from "@/lib/access";
@@ -569,7 +568,11 @@ function CustomerTable() {
           <DataTableToolbar table={table} searchPlaceholder="Search code, name, street, city…">
             <ExportCsvButton
               table={table}
-              columns={withRepNames(customerCsvColumns, repNames)}
+              columns={() =>
+                import("@/components/exports/list-columns").then((m) =>
+                  m.withRepNames(m.customerCsvColumns, repNames),
+                )
+              }
               filename="customers"
               fetchAll={list.fetchAll}
             />

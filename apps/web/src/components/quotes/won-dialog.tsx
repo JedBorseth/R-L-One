@@ -1,22 +1,18 @@
 import { useAtomSet } from "@effect/atom-react";
-import { awaitsConversion, type Quote } from "@rl-one/domain";
+import type { Quote } from "@rl-one/domain";
 import { wonNote } from "@rl-one/domain/quoting";
 import * as Exit from "effect/Exit";
 import { useId, useState } from "react";
 import { toast } from "sonner";
 import { DialogButtons, DialogHead, submits } from "@/components/dialog-parts";
 import { Labelled } from "@/components/field-box";
-import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
-import { useAccess } from "@/lib/access";
 import { describeExit } from "@/lib/errors";
-import { formatDate } from "@/lib/format";
 import { parseWholeQuantity, quantityProblem } from "@/lib/quantity";
 import { quoteWorkflowKeys, setQuoteStatusAtom } from "@/rpc/quote-workflow";
 import { QuotePriceCautions } from "./price-cautions";
-import { useUndoDecision } from "./quote-status-menu";
 
 /** Mark a quote won before anybody converts it: it waits in To convert. */
 export function WonQuoteDialog({
@@ -144,38 +140,5 @@ function WonForm({
         disabled={pending || badQuantity}
       />
     </form>
-  );
-}
-
-/** What a won quote waiting for conversion says of itself: who won it, their note, and undo. */
-export function AwaitingConversion({
-  quote,
-  onChanged,
-}: {
-  readonly quote: Quote;
-  readonly onChanged: (quote: Quote) => void;
-}) {
-  const access = useAccess();
-  const { undo, pending } = useUndoDecision(onChanged);
-  if (!awaitsConversion(quote)) return null;
-  const won = quote.events.findLast((e) => e.action === "won");
-  return (
-    <>
-      <span className="min-w-0 flex-1">
-        Won
-        {won
-          ? ` ${formatDate(won.createdAt)}${won.createdByName ? ` by ${won.createdByName}` : ""}`
-          : ""}
-        , waiting to be converted to an item and order.
-        {won && won.note.trim() !== "" && (
-          <span className="mt-0.5 block font-medium whitespace-pre-wrap">{won.note}</span>
-        )}
-      </span>
-      {access.canCall("setQuoteStatus") && (
-        <Button size="sm" variant="outline" disabled={pending} onClick={() => void undo(quote)}>
-          Not won yet
-        </Button>
-      )}
-    </>
   );
 }

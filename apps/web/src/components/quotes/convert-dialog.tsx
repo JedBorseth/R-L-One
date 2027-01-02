@@ -123,7 +123,7 @@ import { ExpiredNotice } from "./expired-notice";
 import { QuotePriceCautions } from "./price-cautions";
 import { savedWarnings, shipToAddress, storedOneTime } from "./quote-copy";
 import { ApplyRebuildForm } from "./rebuild-apply";
-import { increasePctText } from "./requote-dialog";
+import { increasePctText } from "./requote-reason";
 import { StepMachines, stepsWithoutMachine } from "./step-machines";
 
 /** Turn a quote into a spec (and optionally an order). OWNER: quote workflow web agent. */

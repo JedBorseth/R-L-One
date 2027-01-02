@@ -17,7 +17,8 @@ import { fillColumn, OneLine } from "@/components/one-line";
 import { Page, Section } from "@/components/page";
 import { FollowUpList } from "@/components/purchasing/follow-ups";
 import { MatchInvoiceStep } from "@/components/purchasing/match-invoice";
-import { CancelReceiptDialog, useCanCancelReceipt } from "@/components/purchasing/po-actions";
+import { CancelReceiptDialog } from "@/components/purchasing/po-actions";
+import { useCanCancelReceipt } from "@/components/purchasing/po-meta";
 import {
   owesCredit,
   ReturnCreditAction,

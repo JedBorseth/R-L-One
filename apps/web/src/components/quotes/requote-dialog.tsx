@@ -15,7 +15,7 @@ import { describeExit } from "@/lib/errors";
 import { formatDate, formatInteger } from "@/lib/format";
 import { cn } from "@/lib/utils";
 import { quoteKeys, requoteQuoteMutation } from "@/rpc/quotes";
-import { defaultRequoteReason } from "./requote-reason";
+import { defaultRequoteReason, increasePctText } from "./requote-reason";
 
 export const REQUOTE_REASONS: ReadonlyArray<{ value: RequoteReason; label: string }> = [
   { value: "pricing", label: "Pricing missed the mark" },
@@ -24,9 +24,6 @@ export const REQUOTE_REASONS: ReadonlyArray<{ value: RequoteReason; label: strin
   { value: "expired", label: "Quote expired" },
   { value: "other", label: "Other" },
 ];
-
-/** "+8.2%": a price increase as rl-erp shows it, to one decimal. */
-export const increasePctText = (pct: number) => `+${Math.round(pct * 10) / 10}%`;
 
 /**
  * Requote: a sent quote stays as it was sent, so a change makes a new version (a new draft

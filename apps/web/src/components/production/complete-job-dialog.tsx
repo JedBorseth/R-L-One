@@ -13,15 +13,8 @@ import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
 import { formatInteger } from "@/lib/format";
 import { orderText } from "@/lib/order-ref";
 import { completeWorksOrderAtom, productionKey } from "@/rpc/production";
+import { shippedInFull } from "./job-rules";
 import { describeFailure } from "./status";
-
-/**
- * A complete job whose order line needs nothing more but whose pallets still hold stock: it
- * goes to waste (its cost charged to the order) or back to free stock. Stock a line is still
- * owed, call-offs months away included, is not left over.
- */
-export const needsCloseOut = (job: WorksOrder) =>
-  job.status === "complete" && job.orderLineOutstandingQty <= 0 && job.leftoverQty > 0;
 
 /**
  * Why completing an outstanding job is probably a slip: the server then asks for a reason. A
@@ -34,13 +27,6 @@ export const completionProblems = (job: WorksOrder): ReadonlyArray<string> =>
         ...(job.needsBoard && job.boardIssuedQty <= 0 ? ["Its board has not been issued."] : []),
         ...(job.nothingBooked ? ["Nothing has been booked on it."] : []),
       ];
-
-/** An outstanding order's job whose line has shipped in full: there is nothing left to make. */
-export const shippedInFull = (job: WorksOrder) =>
-  (job.status === "open" || job.status === "in_progress") &&
-  job.salesOrderLineId !== null &&
-  job.orderLineStatus !== "cancelled" &&
-  job.orderLineOutstandingQty <= 0;
 
 /** "Complete job", or on a complete job with stock left, "Close out". */
 export function CompleteJobDialog({

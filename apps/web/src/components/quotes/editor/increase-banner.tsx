@@ -4,7 +4,7 @@ import { TrendingUpIcon } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { formatDate, formatInteger } from "@/lib/format";
 import { noPriceRead } from "../list-prices";
-import { increasePctText } from "../requote-dialog";
+import { increasePctText } from "../requote-reason";
 
 /**
  * A sent or won quote, or an old one read in from its letter, dated before a customer price

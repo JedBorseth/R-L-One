@@ -38,16 +38,10 @@ import {
   useStockBooking,
 } from "./book-to-stock-dialog";
 import { bookingWarning, bookingWarningText } from "./booking-warning";
+import { isBookable } from "./job-rules";
 import { bookingDoubt, madeOnPayload, madeOnProblem, madeOnText } from "./made-on";
 import { completePayload, isComplete, runTogetherWith, shortOfPlan } from "./operation-complete";
 import { describeFailure } from "./status";
-
-/**
- * Operations that are still open can take bookings, unless a supplier does them: that work is
- * received on its purchase order.
- */
-export const isBookable = (op: JobOperation) =>
-  op.completedAt === null && op.outsideProcessCode === null;
 
 /** The labour hours a crew's work is costed at; null when the operation has no run speed. */
 export const crewHours = (op: JobOperation, crewSize: number, goodQty: number) =>

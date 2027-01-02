@@ -1,6 +1,11 @@
 import { useAtomSet, useAtomValue } from "@effect/atom-react";
-import type { Attachment, PurchaseOrder, PurchaseOrderLine } from "@rl-one/domain";
-import { canEditAttachments, canViewAttachments, HOME_CURRENCY } from "@rl-one/domain";
+import type { Attachment, PurchaseOrderLine } from "@rl-one/domain";
+import {
+  canEditAttachments,
+  canViewAttachments,
+  HOME_CURRENCY,
+  type PurchaseOrder,
+} from "@rl-one/domain";
 import { Link } from "@tanstack/react-router";
 import * as Exit from "effect/Exit";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
@@ -361,3 +366,26 @@ function ItemDrawingList({
 }
 
 export { filesToSend, makerFacts, toolingLineText } from "./po-wording";
+
+/** A warning for each die or plate line with no current, approved CAD or artwork. */
+export function MissingDrawings({ order }: { readonly order: PurchaseOrder }) {
+  const missing = linesWithoutDrawing(order);
+  if (missing.length === 0) return null;
+  return (
+    <div
+      role="alert"
+      className="bg-warning-soft text-warning-ink flex items-start gap-2 rounded-lg px-3 py-2.5 text-sm"
+    >
+      <TriangleAlertIcon className="mt-0.5 size-4 shrink-0" />
+      <div className="grid gap-0.5">
+        {missing.map((l) => (
+          <span key={l.id}>
+            Line {l.lineNo} has no approved {l.tooling?.kind === "die" ? "CAD" : "artwork"}: a{" "}
+            {l.tooling?.kind === "die" ? "die" : "plate set"} made from an old one is an expensive
+            mistake. Approve the current one in Files for the maker first.
+          </span>
+        ))}
+      </div>
+    </div>
+  );
+}

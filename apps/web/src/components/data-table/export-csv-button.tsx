@@ -8,11 +8,16 @@ import { rowsSoFar, todayIso } from "@/lib/format";
 import type { FetchAll } from "@/lib/paged-list";
 import type { DataTableInstance } from "./data-table";
 
+type Columns<Row> = ReadonlyArray<CsvColumn<Row>>;
+
 interface ExportProps<Row> {
-  /** The columns, or what works them out from the rows saved (as many prices as any has). */
+  /**
+   * The columns, or what gives them for the rows saved: as many prices as any has, or a list's
+   * columns from `components/exports`, loaded when somebody asks for the file.
+   */
   readonly columns:
-    | ReadonlyArray<CsvColumn<Row>>
-    | ((rows: ReadonlyArray<Row>) => ReadonlyArray<CsvColumn<Row>>);
+    | Columns<Row>
+    | ((rows: ReadonlyArray<Row>) => Columns<Row> | Promise<Columns<Row>>);
   /** The file's name without date or extension: "customers" saves customers-2026-12-15.csv. */
   readonly filename: string;
   /** Every row that matches, for a list the server pages: see `ExportCsvButton`. */
@@ -39,15 +44,12 @@ export function ExportRowsButton<Row>({
 }) {
   const [busy, setBusy] = useState(false);
   const [fetched, setFetched] = useState<number | null>(null);
-  const save = (data: ReadonlyArray<Row>) =>
-    downloadCsv(
-      `${filename}-${todayIso()}.csv`,
-      csvOf(typeof columns === "function" ? columns(data) : columns, data),
-    );
-  const exportAll = async (fetch: FetchAll<Row>) => {
+  const save = async () => {
     setBusy(true);
     try {
-      save(await fetch(setFetched));
+      const saved = fetchAll ? await fetchAll(setFetched) : rows;
+      const shown = typeof columns === "function" ? await columns(saved) : columns;
+      downloadCsv(`${filename}-${todayIso()}.csv`, csvOf(shown, saved));
     } catch {
       toast.error("Couldn't export the list. Try again.");
     } finally {
@@ -61,7 +63,7 @@ export function ExportRowsButton<Row>({
       size="sm"
       className="h-8 tabular-nums"
       disabled={rows.length === 0 || busy || loading}
-      onClick={() => (fetchAll ? void exportAll(fetchAll) : save(rows))}
+      onClick={() => void save()}
     >
       {busy || loading ? <Loader2Icon className="animate-spin" /> : <DownloadIcon />}
       {fetched === null ? "Export CSV" : `Exporting… ${rowsSoFar(fetched)}`}

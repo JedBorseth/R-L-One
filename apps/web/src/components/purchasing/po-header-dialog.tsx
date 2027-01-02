@@ -24,17 +24,11 @@ import {
   OWN_ADDRESS,
   useBankRateFor,
 } from "./new-po-dialog";
+import { deliverToLabel } from "./po-meta";
 import { appendNote, StandardNotePicker } from "./standard-note-picker";
 import { SupplierPicker } from "./supplier-picker";
 
 const RATE = /^\s*\d+(\.\d+)?\s*$/;
-
-/** Where the supplier delivers, as the PO page and the printed PO say it. */
-export const deliverToLabel: Record<PurchaseDeliverTo, string> = {
-  company: "Our works",
-  customer: "Customer's delivery address",
-  blank: "No address (arranged with the supplier)",
-};
 
 /**
  * Change a PO's supplier until it is first sent, its order address, delivery, exchange rate and notes (typed, or a standard note

@@ -33,7 +33,6 @@ import { ExportCsvButton } from "@/components/data-table/export-csv-button";
 import { DataTableLoadMore, useServerListQuery } from "@/components/data-table/infinite";
 import { tableSearch } from "@/components/data-table/url-state";
 import { usePicked } from "@/components/email/picked";
-import { purchaseOrderCsvColumns } from "@/components/exports/list-columns";
 import { BackToBackOrderDialog } from "@/components/purchasing/back-to-back-dialog";
 import { PoBatchBar } from "@/components/purchasing/email-po";
 import { NewPurchaseOrderDialog } from "@/components/purchasing/new-po-dialog";
@@ -351,7 +350,9 @@ function PurchasingLoaded({ lines }: { readonly lines: ReadonlyArray<PurchaseOrd
         <DataTableToolbar table={table} searchPlaceholder="Search PO, supplier, job, grade, size…">
           <ExportCsvButton
             table={table}
-            columns={purchaseOrderCsvColumns}
+            columns={() =>
+              import("@/components/exports/list-columns").then((m) => m.purchaseOrderCsvColumns)
+            }
             filename="purchase-orders"
             fetchAll={async (onProgress) =>
               buildPoRows(await list.fetchAll(onProgress), lines, today)

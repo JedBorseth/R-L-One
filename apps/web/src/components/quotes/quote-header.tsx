@@ -3,6 +3,7 @@ import type { CustomerCode, DeliveryAddress } from "@rl-one/domain";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
 import { useId, useState } from "react";
 import { CustomerContactSelect } from "@/components/customers/contact-select";
+import { CustomerPicker } from "@/components/customers/customer-picker";
 import { Input } from "@/components/ui/input";
 import {
   Select,

@@ -26,7 +26,6 @@ import { ExportCsvButton } from "@/components/data-table/export-csv-button";
 import { createDataTableColumns } from "@/components/data-table/features";
 import { DataTableScrollRows } from "@/components/data-table/infinite";
 import { tableSearch } from "@/components/data-table/url-state";
-import { supplierCsvColumns } from "@/components/exports/list-columns";
 import { homeOutstanding, leftOutNote, sumValues } from "@/components/purchasing/po-meta";
 import { NewSupplierDialog } from "@/components/suppliers/supplier-form";
 import { SupplierMark } from "@/components/suppliers/supplier-mark";
@@ -313,7 +312,13 @@ function SuppliersLoaded({
       </PageFigures>
       <Panel contentClassName="space-y-4">
         <DataTableToolbar table={table} searchPlaceholder="Search suppliers…">
-          <ExportCsvButton table={table} columns={supplierCsvColumns} filename="suppliers" />
+          <ExportCsvButton
+            table={table}
+            columns={() =>
+              import("@/components/exports/list-columns").then((m) => m.supplierCsvColumns)
+            }
+            filename="suppliers"
+          />
         </DataTableToolbar>
         <DataTable
           table={table}

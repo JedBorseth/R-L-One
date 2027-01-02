@@ -37,7 +37,6 @@ import { createDataTableColumns } from "@/components/data-table/features";
 import { ListHead } from "@/components/data-table/frozen";
 import { DataTableScrollRows } from "@/components/data-table/infinite";
 import { keepTableFilters, tableSearch } from "@/components/data-table/url-state";
-import { stockCsvColumns } from "@/components/exports/list-columns";
 import { OneLine } from "@/components/one-line";
 import { AdjustStockNotAllowed } from "@/components/stock/adjust-stock-action";
 import { AdjustStockDialog } from "@/components/stock/adjust-stock-dialog";
@@ -548,7 +547,9 @@ function StockScreen({ adjusting, setAdjusting, partForm, setPartForm }: HeaderD
                   <DataTableToolbar table={table} searchPlaceholder="Search parts…">
                     <ExportCsvButton
                       table={table}
-                      columns={stockCsvColumns}
+                      columns={() =>
+                        import("@/components/exports/list-columns").then((m) => m.stockCsvColumns)
+                      }
                       filename={tab === "all" ? "stock" : `stock-${tab}`}
                     />
                   </DataTableToolbar>

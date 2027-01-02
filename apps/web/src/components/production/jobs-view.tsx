@@ -21,7 +21,6 @@ import { DataTableSkeleton } from "@/components/data-table/data-table";
 import { ExportRowsButton } from "@/components/data-table/export-csv-button";
 import { ListHead } from "@/components/data-table/frozen";
 import { DataTableLoadMore } from "@/components/data-table/infinite";
-import { jobCsvColumns } from "@/components/exports/list-columns";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -252,7 +251,9 @@ function JobPage({
             <div className="flex justify-end">
               <ExportRowsButton
                 rows={shown}
-                columns={jobCsvColumns}
+                columns={() =>
+                  import("@/components/exports/list-columns").then((m) => m.jobCsvColumns)
+                }
                 filename="jobs"
                 fetchAll={list.fetchAll}
               />

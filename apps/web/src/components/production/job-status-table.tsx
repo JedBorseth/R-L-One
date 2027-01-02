@@ -70,15 +70,15 @@ import {
   planSuggestionsQuery,
   productionKey,
 } from "@/rpc/production";
-import { isBookable } from "./book-production-dialog";
+import { BoardRequirement, boardRequirement } from "./board-requirement";
 import { bookingWarning, bookingWarningShort } from "./booking-warning";
-import { BoardRequirement, boardRequirement } from "./issue-material-dialog";
+import { firstMovable, isBookable, isOperationEditable, isRouteEditable } from "./job-rules";
 import { StepLine } from "./job-step";
 import { shownStep, stepSentence } from "./job-step-text";
 import { jobFitOf, machineCheck, misfitSentence } from "./machine-fit";
 import { PlannedDateCell } from "./planned-date-picker";
-import { firstMovable, isOperationEditable, isRouteEditable, useStepOrder } from "./route-editor";
 import { type OpState, opState } from "./step-state";
+import { useStepOrder } from "./use-step-order";
 
 const stateLabel: Record<OpState, { label: string; tone: Tone }> = {
   done: { label: "Complete", tone: "success" },

@@ -54,7 +54,7 @@ import {
   PrintShell,
   SectionHeading,
 } from "@/components/print/print-page";
-import { sendMethodLabels } from "@/components/purchasing/po-actions";
+import { sendMethodLabels } from "@/components/purchasing/po-meta";
 import { filesToSend } from "@/components/purchasing/po-wording";
 import { OrdersRaised, RequestComparison } from "@/components/purchasing/request-comparison";
 import {

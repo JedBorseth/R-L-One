@@ -28,9 +28,8 @@ import { documentEmailKeys, emailPurchaseOrdersMutation } from "@/rpc/document-e
 import { companySettingsAtom } from "@/rpc/invoices";
 import { purchaseOrdersToPrintAtom } from "@/rpc/purchasing";
 import { makePurchaseOrdersPdf, usePoPdfInputs } from "./pdf/use-po-pdf";
-import { MissingDrawings } from "./po-actions";
 import { orderPoRef, posEmailText } from "./po-wording";
-import { filesToSend } from "./tooling-po";
+import { filesToSend, MissingDrawings } from "./tooling-po";
 
 /**
  * Email POs to their suppliers, from a PO's page or a print run: one email for each supplier,

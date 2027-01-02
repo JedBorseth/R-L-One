@@ -25,7 +25,7 @@ import * as Exit from "effect/Exit";
 import * as Option from "effect/Option";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
 import * as Schema from "effect/Schema";
-import { BanIcon, CheckCheckIcon, EllipsisIcon, PencilIcon, TriangleAlertIcon } from "lucide-react";
+import { TriangleAlertIcon } from "lucide-react";
 import { useCallback, useEffect, useId, useState } from "react";
 import { toast } from "sonner";
 import { Choice } from "@/components/choice";
@@ -39,15 +39,8 @@ import { PartNo } from "@/components/stock/part-no";
 import { formatTons, isRoll } from "@/components/stock/roll-figures";
 import { MsfInput, StockSheetLineReview } from "@/components/stock/stock-board-review";
 import { useDieTypeOptions } from "@/components/tooling/die-types";
-import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Dialog, DialogContent } from "@/components/ui/dialog";
-import {
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuItem,
-  DropdownMenuTrigger,
-} from "@/components/ui/dropdown-menu";
 import { FieldDescription } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -80,17 +73,6 @@ import { useBoardRunsOn } from "./use-board-runs-on";
 
 const toIsoDate = Schema.decodeUnknownSync(IsoDate);
 const NUMBER = /^\s*\d+(\.\d+)?\s*$/;
-
-/**
- * The PO types lines are added to by hand here: sundries, stocked products, board (stock
- * sheets) and tooling (dies and plates). Job board comes from Board to order and back-to-back
- * lines from the sales order, but every line, of any PO, can be edited, completed or cancelled.
- */
-export const entersLines = (order: PurchaseOrder) =>
-  order.type === "sundry" ||
-  order.type === "stocked_product" ||
-  order.type === "board" ||
-  order.type === "tooling";
 
 /** What a line is, which decides the fields its form shows. */
 type LineKind = "sundry" | "product" | "board" | "roll" | "tooling";
@@ -309,82 +291,32 @@ export function AddPoLineDialog({
   );
 }
 
-/** Edit, complete and cancel on a line of any PO. */
-export function PoLineActions({
+/** What a line's menu opens; null while nothing is. */
+export function PoLineDialog({
   order,
   line,
+  dialog,
+  onClose,
 }: {
   readonly order: PurchaseOrder;
   readonly line: PurchaseOrderLine;
+  readonly dialog: "edit" | "job" | "complete" | "cancel" | null;
+  readonly onClose: () => void;
 }) {
-  const [dialog, setDialog] = useState<"edit" | "job" | "complete" | "cancel" | null>(null);
-  const close = (open: boolean) => !open && setDialog(null);
-  const { canCall } = useAccess();
-  const live = line.status === "open" || line.status === "part_received";
-  // A printed PO is locked: its lines can still be completed or cancelled, not edited.
-  const locked = order.printedAt !== null;
-  // The job a sundry is bought for is ours alone, so it can change on a locked PO too.
-  const jobOnly =
-    locked &&
-    order.type === "sundry" &&
-    line.partId === null &&
-    line.jobOperationId === null &&
-    canCall("updatePurchaseOrderLine");
-  if (line.status === "cancelled" || (locked && !live && !jobOnly)) return null;
+  const close = (open: boolean) => !open && onClose();
   return (
     <>
-      <DropdownMenu modal={false}>
-        <DropdownMenuTrigger asChild>
-          <Button
-            variant="ghost"
-            size="icon"
-            className="size-7"
-            aria-label={`Actions for line ${line.lineNo}`}
-            title="Line actions"
-          >
-            <EllipsisIcon />
-          </Button>
-        </DropdownMenuTrigger>
-        <DropdownMenuContent align="end" className="w-44">
-          {!locked && (
-            <DropdownMenuItem onSelect={() => setDialog("edit")}>
-              <PencilIcon />
-              Edit
-            </DropdownMenuItem>
-          )}
-          {jobOnly && (
-            <DropdownMenuItem onSelect={() => setDialog("job")}>
-              <PencilIcon />
-              {line.worksOrderNo === null ? "Name a job" : "Change job"}
-            </DropdownMenuItem>
-          )}
-          {live && (
-            <DropdownMenuItem onSelect={() => setDialog("complete")}>
-              <CheckCheckIcon />
-              Complete
-            </DropdownMenuItem>
-          )}
-          {live && line.receivedQty === 0 && (
-            <DropdownMenuItem variant="destructive" onSelect={() => setDialog("cancel")}>
-              <BanIcon />
-              Cancel line
-            </DropdownMenuItem>
-          )}
-        </DropdownMenuContent>
-      </DropdownMenu>
       <Dialog open={dialog === "edit"} onOpenChange={close}>
         <DialogContent className="sm:max-w-xl">
           <DialogHead title={<>Edit line {line.lineNo}</>}>
             {line.partNo ?? line.description}
           </DialogHead>
-          {dialog === "edit" && (
-            <LineForm order={order} line={line} onDone={() => setDialog(null)} />
-          )}
+          {dialog === "edit" && <LineForm order={order} line={line} onDone={onClose} />}
         </DialogContent>
       </Dialog>
       <Dialog open={dialog === "job"} onOpenChange={close}>
         <DialogContent className="sm:max-w-sm">
-          {dialog === "job" && <JobOfLine line={line} onDone={() => setDialog(null)} />}
+          {dialog === "job" && <JobOfLine line={line} onDone={onClose} />}
         </DialogContent>
       </Dialog>
       <Dialog open={dialog === "complete" || dialog === "cancel"} onOpenChange={close}>
@@ -394,7 +326,7 @@ export function PoLineActions({
               line={line}
               toCustomer={order.deliverTo === "customer"}
               action={dialog}
-              onDone={() => setDialog(null)}
+              onDone={onClose}
             />
           )}
         </DialogContent>

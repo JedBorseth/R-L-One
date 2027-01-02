@@ -50,7 +50,7 @@ import { outworkKeys } from "@/rpc/outwork";
 import { purchasablePartsAtom } from "@/rpc/purchasing";
 import { suppliersAtom } from "@/rpc/suppliers";
 import { RlOneClient } from "@/rpc-client";
-import { deliverToLabel } from "./po-header-dialog";
+import { deliverToLabel } from "./po-meta";
 import { appendNote, StandardNotePicker } from "./standard-note-picker";
 
 /**

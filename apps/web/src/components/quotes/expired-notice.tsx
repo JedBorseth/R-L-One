@@ -12,7 +12,7 @@ import { describeExit } from "@/lib/errors";
 import { addDays, formatDate, todayIso } from "@/lib/format";
 import { quoteKeys, requoteQuoteMutation, saveQuoteMutation } from "@/rpc/quotes";
 import { isExpired } from "./editor/badges";
-import { increasePctText } from "./requote-dialog";
+import { increasePctText } from "./requote-reason";
 
 /** Each break's price raised by the customer's increases, as typed prices (as a requote does). */
 const raisedPrices = (quote: Quote, factor: number) =>

@@ -16,7 +16,6 @@ import { ExportCsvButton } from "@/components/data-table/export-csv-button";
 import { createDataTableColumns } from "@/components/data-table/features";
 import { DataTableScrollRows } from "@/components/data-table/infinite";
 import { tableSearch } from "@/components/data-table/url-state";
-import { priceIncreaseCsvColumns } from "@/components/exports/list-columns";
 import { AreaHistoryButton } from "@/components/history/history-sheet";
 import {
   NewCustomerIncreaseDialog,
@@ -219,7 +218,9 @@ function PriceIncreasesTable({
       <DataTableToolbar table={table} searchPlaceholder="Search increases…">
         <ExportCsvButton
           table={table}
-          columns={priceIncreaseCsvColumns}
+          columns={() =>
+            import("@/components/exports/list-columns").then((m) => m.priceIncreaseCsvColumns)
+          }
           filename="price-increases"
         />
       </DataTableToolbar>

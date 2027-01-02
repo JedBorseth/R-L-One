@@ -28,7 +28,6 @@ import { ListHead } from "@/components/data-table/frozen";
 import { DataTableScrollRows } from "@/components/data-table/infinite";
 import { DateInput } from "@/components/date-input";
 import { useMayEmail } from "@/components/email/email-access";
-import { invoiceCsvColumns } from "@/components/exports/list-columns";
 import { SetupGaps } from "@/components/finance/setup-gaps";
 import { BilledNotShippedPanel } from "@/components/invoices/billed-not-shipped";
 import { CreditOnAccountDialog } from "@/components/invoices/credit-on-account-dialog";
@@ -807,7 +806,13 @@ function RegisterTable({
             </ToggleGroup>
           )}
           {refreshing && <Skeleton className="h-2 w-10 rounded-full" />}
-          <ExportCsvButton table={shared} columns={invoiceCsvColumns} filename="invoices" />
+          <ExportCsvButton
+            table={shared}
+            columns={() =>
+              import("@/components/exports/list-columns").then((m) => m.invoiceCsvColumns)
+            }
+            filename="invoices"
+          />
         </DataTableToolbar>
       </ListHead>
       <DataTable
