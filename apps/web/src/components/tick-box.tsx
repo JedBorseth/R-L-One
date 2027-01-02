@@ -41,7 +41,10 @@ export function TickLabel({
   readonly className?: string;
   readonly onChange: (ticked: boolean) => void;
   readonly children: ReactNode;
-} & Pick<ComponentProps<typeof Checkbox>, "checked" | "disabled" | "aria-label">) {
+} & Pick<
+  ComponentProps<typeof Checkbox>,
+  "checked" | "disabled" | "aria-label" | "aria-describedby"
+>) {
   return (
     <Label className={cn("font-normal", className)}>
       <Checkbox onCheckedChange={(ticked) => onChange(ticked === true)} {...box} />

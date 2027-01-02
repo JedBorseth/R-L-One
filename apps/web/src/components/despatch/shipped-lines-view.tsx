@@ -11,20 +11,12 @@ import { useState } from "react";
 import { toast } from "sonner";
 import { StatusBadge, type Tone } from "@/components/app/page";
 import { ListHead } from "@/components/data-table/frozen";
-import {
-  CheckboxFilter,
-  DateFilter,
-  FilterBar,
-  SearchFilter,
-  SelectFilter,
-} from "@/components/filters";
+import { CheckboxFilter, FilterBar, SearchFilter, SelectFilter } from "@/components/filters";
 import { ItemFlags } from "@/components/item-flags";
 import { CustomerLink, DespatchLink, OrderLink } from "@/components/links";
 import { moneyIn } from "@/components/money-in";
 import { OneLine } from "@/components/one-line";
 import { PagedView } from "@/components/paged-view";
-
-import { PeriodFilter } from "@/components/period-filter";
 import { type ReportColumn, ReportTable, whyColumn } from "@/components/report/report";
 import { printTable } from "@/components/report/report-print";
 import { Button } from "@/components/ui/button";
@@ -39,13 +31,20 @@ import {
   rowsSoFar,
   todayIso,
 } from "@/lib/format";
+import { given } from "@/lib/given";
 import { orderNumber } from "@/lib/order-ref";
 import { type InfiniteList, pagedQuery } from "@/lib/paged-list";
 import { openedLater } from "@/lib/preloadable";
 import { cn } from "@/lib/utils";
 import { despatchKey } from "@/rpc/despatch";
 import { RlOneClient } from "@/rpc-client";
-import { type BolsSearch, type BolsViewProps, CustomerFilter, positive } from "./bols-search";
+import {
+  type BolsSearch,
+  type BolsViewProps,
+  CustomerFilter,
+  DaysFilter,
+  NumberFilter,
+} from "./bols-search";
 import { PrintBolsButton } from "./despatch-notes-print";
 import { OnTimeShare } from "./on-time-share";
 
@@ -199,8 +198,8 @@ const csvColumns = (prices: boolean): ReadonlyArray<CsvColumn<DespatchHistoryLin
   { header: "Quantity", value: (l) => l.quantity },
   ...(prices
     ? [
-        { header: "Value", value: (l: DespatchHistoryLine) => cents(l.value) } as const,
-        { header: "Currency", value: (l: DespatchHistoryLine) => l.currencyCode } as const,
+        { header: "Value", value: (l: DespatchHistoryLine) => cents(l.value) },
+        { header: "Currency", value: (l: DespatchHistoryLine) => l.currencyCode },
       ]
     : []),
   { header: "Weight (lb)", value: (l) => l.weight },
@@ -210,38 +209,42 @@ const csvColumns = (prices: boolean): ReadonlyArray<CsvColumn<DespatchHistoryLin
 ];
 
 /** What the filters in the URL ask the server for. */
-const historyPayload = (search: BolsSearch) => ({
-  ...(search.customer ? { customerCode: search.customer.toUpperCase() } : {}),
-  ...(search.from ? { from: search.from as IsoDate } : {}),
-  ...(search.to ? { to: search.to as IsoDate } : {}),
-  ...(search.order ? { orderNo: search.order } : {}),
-  ...(search.bol ? { despatchNo: search.bol } : {}),
-  ...(search.style ? { styleNo: search.style } : {}),
-  ...(search.late ? { lateOnly: true } : {}),
-  ...(search.boughtIn ? { boughtInOnly: true } : {}),
-  ...(search.sort ? { sort: search.sort } : {}),
-});
+const historyPayload = (search: BolsSearch) =>
+  given({
+    customerCode: search.customer?.toUpperCase() || undefined,
+    from: search.from as IsoDate | undefined,
+    to: search.to as IsoDate | undefined,
+    orderNo: search.order || undefined,
+    despatchNo: search.bol || undefined,
+    styleNo: search.style || undefined,
+    lateOnly: search.late || undefined,
+    boughtInOnly: search.boughtIn || undefined,
+    sort: search.sort,
+  });
 
 /** What the dates in force cover, in words. */
-const shippedBetween = (search: BolsSearch) =>
-  search.from && search.to
-    ? `${formatDate(search.from)} to ${formatDate(search.to)}`
-    : search.from
-      ? `from ${formatDate(search.from)}`
-      : search.to
-        ? `up to ${formatDate(search.to)}`
+const shippedBetween = ({ from, to }: BolsSearch) =>
+  from && to
+    ? `${formatDate(from)} to ${formatDate(to)}`
+    : from
+      ? `from ${formatDate(from)}`
+      : to
+        ? `up to ${formatDate(to)}`
         : "All dates";
 
 /** The filters in force, printed under the list's name. */
-const printedFilters = (search: BolsSearch): ReadonlyArray<readonly [string, string]> => [
-  ["Customer", search.customer?.toUpperCase() ?? "All"],
-  ["Shipped", shippedBetween(search)],
-  ...(search.order ? ([["Order", String(search.order)]] as const) : []),
-  ...(search.bol ? ([["BOL", String(search.bol)]] as const) : []),
-  ...(search.style ? ([["Style", search.style]] as const) : []),
-  ...(search.late ? ([["Late", "Only"]] as const) : []),
-  ...(search.boughtIn ? ([["Bought-in", "Only"]] as const) : []),
-];
+const printedFilters = (search: BolsSearch) =>
+  Object.entries(
+    given({
+      Customer: search.customer?.toUpperCase() ?? "All",
+      Shipped: shippedBetween(search),
+      Order: search.order ? String(search.order) : undefined,
+      BOL: search.bol ? String(search.bol) : undefined,
+      Style: search.style || undefined,
+      Late: search.late ? "Only" : undefined,
+      "Bought-in": search.boughtIn ? "Only" : undefined,
+    }),
+  );
 
 /**
  * How many of the lines went early, on time and late, and the share of deliveries on time, which is
@@ -293,18 +296,18 @@ function ShippedLines({
   readonly show: "value" | "weight";
   readonly prices: boolean;
 }) {
-  const [busy, setBusy] = useState<"export" | null>(null);
+  const [busy, setBusy] = useState(false);
   const [fetched, setFetched] = useState<number | null>(null);
 
   const exportAll = async () => {
-    setBusy("export");
+    setBusy(true);
     try {
       const lines = list.hasMore ? await list.fetchAll(setFetched) : loaded;
       downloadCsv(`shipped-lines-${todayIso()}.csv`, csvOf(csvColumns(prices), lines));
     } catch {
       toast.error("Couldn't export the shipped lines. Try again.");
     } finally {
-      setBusy(null);
+      setBusy(false);
       setFetched(null);
     }
   };
@@ -345,10 +348,10 @@ function ShippedLines({
           <Button
             variant="outline"
             className="tabular-nums"
-            disabled={loaded.length === 0 || busy !== null}
+            disabled={loaded.length === 0 || busy}
             onClick={() => void exportAll()}
           >
-            {busy === "export" ? <Loader2Icon className="animate-spin" /> : <DownloadIcon />}
+            {busy ? <Loader2Icon className="animate-spin" /> : <DownloadIcon />}
             {fetched === null ? "Export CSV" : `Exporting… ${rowsSoFar(fetched)}`}
           </Button>
           <PrintPdfDialog
@@ -356,7 +359,7 @@ function ShippedLines({
             fileName={`shipped-lines-${todayIso()}`}
             label="Print list"
             make={makeList}
-            disabled={loaded.length === 0 || busy !== null}
+            disabled={loaded.length === 0 || busy}
           />
         </div>
       </div>
@@ -387,31 +390,20 @@ export function ShippedLinesView({ search, setSearch }: BolsViewProps) {
       <ListHead className="print:hidden">
         <FilterBar>
           <CustomerFilter search={search} setSearch={setSearch} />
-          <DateFilter
-            label="Shipped from"
-            value={search.from}
-            onChange={(from) => setSearch({ from })}
-          />
-          <DateFilter label="To" value={search.to} onChange={(to) => setSearch({ to })} />
-          <PeriodFilter
-            from={search.from}
-            to={search.to}
-            onChange={setSearch}
-            onClear={() => setSearch({ from: undefined, to: undefined })}
-          />
-          <SearchFilter
+          <DaysFilter from="Shipped from" search={search} setSearch={setSearch} />
+          <NumberFilter
             label="Sales order"
             placeholder="Order number"
             className="grid w-full gap-1.5 sm:w-32"
-            value={search.order ? String(search.order) : ""}
-            onChange={(order) => setSearch({ order: positive(order) })}
+            value={search.order}
+            onChange={(order) => setSearch({ order })}
           />
-          <SearchFilter
+          <NumberFilter
             label="BOL"
             placeholder="BOL number"
             className="grid w-full gap-1.5 sm:w-32"
-            value={search.bol ? String(search.bol) : ""}
-            onChange={(bol) => setSearch({ bol: positive(bol) })}
+            value={search.bol}
+            onChange={(bol) => setSearch({ bol })}
           />
           <SearchFilter
             label="Style"

@@ -1,11 +1,11 @@
 import { useAtomSet } from "@effect/atom-react";
 import type { DespatchDetail } from "@rl-one/domain";
-import * as Cause from "effect/Cause";
 import * as Exit from "effect/Exit";
 import { FilesIcon, Loader2Icon, XIcon } from "lucide-react";
 import { type DragEvent, useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
 import { DialogButtons, DialogHead } from "@/components/dialog-parts";
+import { errorTag } from "@/components/purchasing/po-meta";
 import { Refusal } from "@/components/refusal";
 import { mutationErrorMessage } from "@/components/stock/rpc-errors";
 import { Button } from "@/components/ui/button";
@@ -82,7 +82,7 @@ function ProofsForm({
         const exit = await lookUp({ payload: { despatchNo } });
         if (Exit.isSuccess(exit)) {
           setKnown((prev) => new Map(prev).set(despatchNo, exit.value));
-        } else if (isNotFound(exit.cause)) {
+        } else if (errorTag(exit.cause) === "NotFound") {
           setKnown((prev) => new Map(prev).set(despatchNo, null));
         } else {
           // Asked again the next time the list changes.
@@ -282,10 +282,3 @@ function ProofsForm({
     </DialogContent>
   );
 }
-
-const isNotFound = (cause: Cause.Cause<unknown>): boolean => {
-  const error = Cause.squash(cause);
-  return (
-    typeof error === "object" && error !== null && "_tag" in error && error._tag === "NotFound"
-  );
-};

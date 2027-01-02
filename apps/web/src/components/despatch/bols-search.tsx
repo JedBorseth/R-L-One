@@ -1,6 +1,8 @@
 import { useId } from "react";
 import { CustomerPicker } from "@/components/customers/customer-picker";
 import { Labelled } from "@/components/field-box";
+import { DateFilter, SearchFilter } from "@/components/filters";
+import { PeriodFilter } from "@/components/period-filter";
 
 /** The BOLs screen's URL: both views share the customer, order and dates. */
 export interface BolsSearch {
@@ -28,10 +30,54 @@ export interface BolsViewProps {
 }
 
 /** A typed order or BOL number; undefined while it isn't one. */
-export const positive = (value: string) => {
+const positive = (value: string) => {
   const n = Number(value);
   return Number.isInteger(n) && n > 0 ? n : undefined;
 };
+
+/** An order's or a BOL's number to look for. */
+export function NumberFilter({
+  value,
+  onChange,
+  ...filter
+}: {
+  readonly label: string;
+  readonly placeholder: string;
+  readonly className: string;
+  readonly value: number | undefined;
+  readonly onChange: (no: number | undefined) => void;
+}) {
+  return (
+    <SearchFilter
+      {...filter}
+      value={value ? String(value) : ""}
+      onChange={(typed) => onChange(positive(typed))}
+    />
+  );
+}
+
+/** The days shipped: from, to, and the usual periods. */
+export function DaysFilter({
+  from,
+  search,
+  setSearch,
+}: BolsViewProps & {
+  /** What the first day is called. */
+  readonly from: string;
+}) {
+  return (
+    <>
+      <DateFilter label={from} value={search.from} onChange={(day) => setSearch({ from: day })} />
+      <DateFilter label="To" value={search.to} onChange={(to) => setSearch({ to })} />
+      <PeriodFilter
+        from={search.from}
+        to={search.to}
+        onChange={setSearch}
+        onClear={() => setSearch({ from: undefined, to: undefined })}
+      />
+    </>
+  );
+}
 
 export function CustomerFilter({ search, setSearch }: BolsViewProps) {
   const id = useId();

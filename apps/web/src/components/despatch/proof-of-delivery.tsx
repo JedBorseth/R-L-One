@@ -12,7 +12,6 @@ import {
   tripLabel,
 } from "@rl-one/domain";
 import { Link } from "@tanstack/react-router";
-import * as Exit from "effect/Exit";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
 import * as Atom from "effect/reactivity/Atom";
 import {
@@ -40,12 +39,14 @@ import {
 import { RecordDeliveryButton } from "@/components/delivery/record-delivery-dialog";
 import { DialogHead } from "@/components/dialog-parts";
 import { Refusal } from "@/components/refusal";
-import { mutationErrorMessage } from "@/components/stock/rpc-errors";
+import { stockErrors } from "@/components/stock/rpc-errors";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogFooter } from "@/components/ui/dialog";
 import { Skeleton } from "@/components/ui/skeleton";
 import { useAccess } from "@/lib/access";
+import { describeExit } from "@/lib/errors";
 import { dateTime, formatDate, todayIso } from "@/lib/format";
+import { useSave } from "@/lib/use-save";
 import {
   despatchKey,
   emailProofOfDeliveryAtom,
@@ -65,10 +66,10 @@ import { ACCEPT_ATTRIBUTE, formatSize, useProofUpload } from "./proof-upload";
 
 export function ProofOfDeliveryPanel({ despatch: d }: { readonly despatch: DespatchDetail }) {
   const upload = useProofUpload();
-  const access = useAccess();
-  const canUpload = access.canCall("uploadProofOfDelivery");
+  const { can, canCall } = useAccess();
+  const canUpload = canCall("uploadProofOfDelivery");
   // The signed scan shows the consignee's address: the server sends it only with contacts.view.
-  const canView = access.can("contacts.view");
+  const canView = can("contacts.view");
   const input = useRef<HTMLInputElement>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -77,44 +78,57 @@ export function ProofOfDeliveryPanel({ despatch: d }: { readonly despatch: Despa
   const [past, setPast] = useState<PastDelivery | null>(null);
   const proof = d.proofOfDelivery;
   const setOnFile = useAtomSet(setProofOnFileAtom, { mode: "promiseExit" });
-  const mayMark = access.canCall("setProofOnFile");
-  const markOnFile = async (onFile: boolean) => {
+  const mayMark = canCall("setProofOnFile");
+  /** Runs one of the saves here, and shows why it was refused. */
+  const saving = async (save: () => Promise<string | null>) => {
     setError(null);
     setBusy(true);
-    const exit = await setOnFile({
-      payload: { despatchNos: [d.despatchNo], onFile },
-      reactivityKeys: [despatchKey],
-    });
-    setBusy(false);
-    if (Exit.isFailure(exit)) setError(mutationErrorMessage(exit.cause));
+    try {
+      setError(await save());
+    } finally {
+      setBusy(false);
+    }
   };
+  const markOnFile = (onFile: boolean) =>
+    saving(async () =>
+      describeExit(
+        await setOnFile({
+          payload: { despatchNos: [d.despatchNo], onFile },
+          reactivityKeys: [despatchKey],
+        }),
+        stockErrors,
+      ),
+    );
   const setForCustomer = useAtomSet(setProofForCustomerAtom, { mode: "promiseExit" });
   const [shareNew, setShareNew] = useState(() => customerSeesByDefault(d));
   // An uploaded file says for itself; our driver's receipt never does (the customer has a copy
   // of their own), so a file put in its place starts as a new one would.
   const shared = proof?.customerMaySee ?? shareNew;
   const onShare = async (customerMaySee: boolean) => {
-    setError(null);
-    if (proof === null || proof.customerMaySee === null) return setShareNew(customerMaySee);
-    setBusy(true);
-    const exit = await setForCustomer({
-      payload: { despatchNo: d.despatchNo, customerMaySee },
-      reactivityKeys: [despatchKey],
-    });
-    setBusy(false);
-    if (Exit.isFailure(exit)) setError(mutationErrorMessage(exit.cause));
+    if (proof === null || proof.customerMaySee === null) {
+      setError(null);
+      return setShareNew(customerMaySee);
+    }
+    await saving(async () =>
+      describeExit(
+        await setForCustomer({
+          payload: { despatchNo: d.despatchNo, customerMaySee },
+          reactivityKeys: [despatchKey],
+        }),
+        stockErrors,
+      ),
+    );
   };
 
   const onFile = async (file: File | undefined) => {
     if (!file) return;
-    setError(null);
-    setBusy(true);
     try {
-      const problem = await upload(d.despatchNo, file, shared);
-      if (problem === null) toast.success(`Proof of delivery saved for BOL ${d.despatchNo}`);
-      else setError(problem);
+      await saving(async () => {
+        const problem = await upload(d.despatchNo, file, shared);
+        if (problem === null) toast.success(`Proof of delivery saved for BOL ${d.despatchNo}`);
+        return problem;
+      });
     } finally {
-      setBusy(false);
       if (input.current) input.current.value = "";
     }
   };
@@ -241,56 +255,34 @@ export function ProofOfDeliveryPanel({ despatch: d }: { readonly despatch: Despa
  * customer, or sends one again. Each email, and each attempt that did not go out, is listed.
  */
 function ProofEmails({ despatch: d }: { readonly despatch: DespatchDetail }) {
-  const send = useAtomSet(emailProofOfDeliveryAtom, { mode: "promiseExit" });
-  const access = useAccess();
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+  const send = useSave(emailProofOfDeliveryAtom, [despatchKey], stockErrors);
+  const { canCall } = useAccess();
   const emailing = d.proofEmailing;
   if (!emailing.hasCustomerCopy && emailing.emails.length === 0) return null;
   const canSend =
-    access.canCall("emailProofOfDelivery") &&
+    canCall("emailProofOfDelivery") &&
     emailing.hasCustomerCopy &&
     emailing.customerOn &&
     d.status === "confirmed";
 
   const onSend = async () => {
-    setError(null);
-    setBusy(true);
-    try {
-      const exit = await send({
-        payload: { despatchNo: d.despatchNo },
-        reactivityKeys: [despatchKey],
-      });
-      if (Exit.isFailure(exit)) {
-        setError(mutationErrorMessage(exit.cause));
-      } else if (exit.value.email.outcome === "sent") {
-        toast.success(
-          `Proof of delivery emailed${exit.value.email.recipients.length > 0 ? ` to ${exit.value.email.recipients.join(", ")}` : ""}`,
-        );
-      } else {
-        setError(exit.value.email.detail || "The email did not go out.");
-      }
-    } finally {
-      setBusy(false);
-    }
+    const answer = await send.run({ despatchNo: d.despatchNo });
+    if (!answer) return;
+    const { outcome, recipients, detail } = answer.value.email;
+    if (outcome === "sent") toast.success(`Proof of delivery emailed${toWhom(recipients)}`);
+    else send.refuse(detail || "The email did not go out.");
   };
 
   return (
     <section aria-label="Proof of delivery emails" className="space-y-2 border-t pt-3">
       <h3 className="text-sm font-medium">Emailed to the customer</h3>
-      {emailing.hasCustomerCopy && !emailing.customerOn && (
+      {emailing.hasCustomerCopy && (
         <p className="text-muted-foreground text-sm">
-          {d.customerName} isn't set to get proof of delivery by email. Switch on Email proof of
-          delivery on the customer to send it.
-        </p>
-      )}
-      {emailing.hasCustomerCopy && emailing.customerOn && (
-        <p className="text-muted-foreground text-sm">
-          {emailing.recipient === null
-            ? "No email address on the delivery address or the order's contact."
-            : emailing.recipient
-              ? `Goes to ${emailing.recipient}, with the signature only (no photo).`
-              : "Goes to the delivery address's contact, with the signature only (no photo)."}
+          {!emailing.customerOn
+            ? `${d.customerName} isn't set to get proof of delivery by email. Switch on Email proof of delivery on the customer to send it.`
+            : emailing.recipient === null
+              ? "No email address on the delivery address or the order's contact."
+              : `Goes to ${emailing.recipient || "the delivery address's contact"}, with the signature only (no photo).`}
         </p>
       )}
       {emailing.emails.length > 0 && (
@@ -301,15 +293,18 @@ function ProofEmails({ despatch: d }: { readonly despatch: DespatchDetail }) {
         </ul>
       )}
       {canSend && (
-        <Button variant="outline" size="sm" disabled={busy} onClick={onSend}>
-          {busy ? <Loader2Icon className="animate-spin" /> : <SendIcon />}
+        <Button variant="outline" size="sm" disabled={send.busy} onClick={onSend}>
+          {send.busy ? <Loader2Icon className="animate-spin" /> : <SendIcon />}
           Email proof of delivery
         </Button>
       )}
-      <Refusal message={error} />
+      <Refusal message={send.error} />
     </section>
   );
 }
+
+const toWhom = (recipients: ReadonlyArray<string>) =>
+  recipients.length > 0 ? ` to ${recipients.join(", ")}` : "";
 
 function ProofEmailEntry({ email: e }: { readonly email: ProofEmail }) {
   const sent = e.outcome === "sent";
@@ -323,7 +318,7 @@ function ProofEmailEntry({ email: e }: { readonly email: ProofEmail }) {
         )}
         <span className="font-medium">
           {sent
-            ? `Emailed${e.recipients.length > 0 ? ` to ${e.recipients.join(", ")}` : ""}`
+            ? `Emailed${toWhom(e.recipients)}`
             : e.outcome === "failed"
               ? "Not emailed: Microsoft refused it"
               : "Not emailed"}
@@ -341,15 +336,6 @@ function ProofEmailEntry({ email: e }: { readonly email: ProofEmail }) {
 
 /** Stands in for the pallet sizes for staff who can't see stock: no request. */
 const NO_SIZES: ReturnType<typeof palletSizesAtom> = Atom.make(AsyncResult.success([]));
-
-/** The BOL's lines as a delivery counts them. */
-const bolLines = (d: DespatchDetail): ReadonlyArray<StopLine> =>
-  d.lines.map((l) => ({
-    despatchLineId: l.id,
-    partNo: l.partNo,
-    description: l.description,
-    quantity: l.quantity,
-  }));
 
 /**
  * What became of the goods: the delivery that stands, or that they came back and wait for
@@ -388,7 +374,13 @@ function DeliveryRecord({
     () => [],
   );
   const sizes: ReadonlyArray<PalletSizeChoice> = stocked.filter((size) => size.stocked);
-  const lines = bolLines(d);
+  /** The BOL's lines as a delivery counts them. */
+  const lines: ReadonlyArray<StopLine> = d.lines.map((l) => ({
+    despatchLineId: l.id,
+    partNo: l.partNo,
+    description: l.description,
+    quantity: l.quantity,
+  }));
   if (standing === null && earlier.length === 0 && !out && !mayRecord) return null;
   return (
     <>
@@ -563,11 +555,10 @@ function DriverRecord({
   readonly lines: ReadonlyArray<StopLine>;
   readonly sizes: ReadonlyArray<PalletSizeChoice>;
 }) {
-  const exception = delivery.outcome !== "delivered";
   return (
     <section aria-label="Delivery" className="bg-muted/50 space-y-1 rounded-md px-3 py-2 text-sm">
       <p className="flex flex-wrap items-center gap-2">
-        <StatusBadge tone={exception ? "warning" : "success"}>
+        <StatusBadge tone={delivery.outcome === "delivered" ? "success" : "warning"}>
           {DELIVERY_OUTCOME_LABELS[delivery.outcome]}
         </StatusBadge>
         {delivery.receiverName && (

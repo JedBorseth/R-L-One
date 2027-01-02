@@ -1,12 +1,10 @@
 import { useAtomSet, useAtomValue } from "@effect/atom-react";
 import type { DespatchDetail } from "@rl-one/domain";
-import * as Exit from "effect/Exit";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
 import { ClipboardCopyIcon, Loader2Icon, PackageCheckIcon } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
 import { DialogHead } from "@/components/dialog-parts";
-
 import { useMayEmail } from "@/components/email/email-access";
 import { EmailLog, useDocumentEmails } from "@/components/email/email-log";
 import { Labelled } from "@/components/field-box";
@@ -14,9 +12,10 @@ import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogFooter } from "@/components/ui/dialog";
 import { Textarea } from "@/components/ui/textarea";
 import { useAccess } from "@/lib/access";
-import { describeExit } from "@/lib/errors";
 import { dateTime } from "@/lib/format";
+import { inToast } from "@/lib/in-toast";
 import { openedLater } from "@/lib/preloadable";
+import { useSave } from "@/lib/use-save";
 import { despatchKey, setReadyForPickupAtom } from "@/rpc/despatch";
 import { documentEmailKeys, emailPickupReadyMutation } from "@/rpc/document-emails";
 import { companySettingsAtom } from "@/rpc/invoices";
@@ -48,9 +47,8 @@ function PastEmails({ despatchNo }: { readonly despatchNo: number }) {
 
 function Waiting({ despatch: d }: { readonly despatch: DespatchDetail }) {
   const { canCall, can } = useAccess();
-  const setReady = useAtomSet(setReadyForPickupAtom, { mode: "promiseExit" });
+  const save = useSave(setReadyForPickupAtom, [despatchKey], inToast());
   const [open, setOpen] = useState(false);
-  const [busy, setBusy] = useState(false);
   const mayEmail = useMayEmail("pickup");
   const emails = useDocumentEmails("pickup", d.despatchNo);
   const mayMark = canCall("setReadyForPickup");
@@ -58,16 +56,7 @@ function Waiting({ despatch: d }: { readonly despatch: DespatchDetail }) {
   if (ready === null && !mayMark) return null;
 
   const mark = async (next: boolean) => {
-    setBusy(true);
-    const exit = await setReady({
-      payload: { despatchNo: d.despatchNo, ready: next },
-      reactivityKeys: [despatchKey],
-    });
-    setBusy(false);
-    if (Exit.isFailure(exit)) {
-      toast.error(describeExit(exit) ?? "Could not save it");
-      return;
-    }
+    if (!(await save.run({ despatchNo: d.despatchNo, ready: next }))) return;
     if (next) setOpen(true);
     else toast.success(`BOL ${d.despatchNo} is not ready for pickup after all`);
   };
@@ -87,8 +76,8 @@ function Waiting({ despatch: d }: { readonly despatch: DespatchDetail }) {
       )}
       <div className="flex flex-wrap gap-2">
         {ready === null ? (
-          <Button size="sm" disabled={busy} onClick={() => void mark(true)}>
-            {busy ? <Loader2Icon className="animate-spin" /> : <PackageCheckIcon />}
+          <Button size="sm" disabled={save.busy} onClick={() => void mark(true)}>
+            {save.busy ? <Loader2Icon className="animate-spin" /> : <PackageCheckIcon />}
             Ready for pickup
           </Button>
         ) : (
@@ -99,7 +88,12 @@ function Waiting({ despatch: d }: { readonly despatch: DespatchDetail }) {
               </Button>
             )}
             {mayMark && (
-              <Button size="sm" variant="ghost" disabled={busy} onClick={() => void mark(false)}>
+              <Button
+                size="sm"
+                variant="ghost"
+                disabled={save.busy}
+                onClick={() => void mark(false)}
+              >
                 Not ready after all
               </Button>
             )}

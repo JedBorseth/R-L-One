@@ -1,22 +1,20 @@
-import { useAtomSet, useAtomValue } from "@effect/atom-react";
+import { useAtomValue } from "@effect/atom-react";
 import type { DespatchDetail } from "@rl-one/domain";
-import { ClientOnly, createFileRoute, Link, useNavigate } from "@tanstack/react-router";
-import * as Exit from "effect/Exit";
+import { ClientOnly, createFileRoute } from "@tanstack/react-router";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
-import { ArrowLeftIcon } from "lucide-react";
 import { useId, useMemo, useState } from "react";
-import { toast } from "sonner";
 import { bolsFileName, canPrintBlind, needsWeight } from "@/components/despatch/bol-copy";
 import { BolsPdfView, useBolsPdfInput } from "@/components/despatch/pdf/bol-pdf-view";
-import { DocumentSkeleton, PrintNotice, PrintShell } from "@/components/print/print-page";
-import { mutationErrorMessage } from "@/components/stock/rpc-errors";
-import { Checkbox } from "@/components/ui/checkbox";
-import { Label } from "@/components/ui/label";
+import { BackLink, PlanningBackLink } from "@/components/print/back-link";
+import { NoDocument } from "@/components/print/no-document";
+import { stockErrors } from "@/components/stock/rpc-errors";
+import { TickLabel } from "@/components/tick-box";
 import { useAccess } from "@/lib/access";
 import { customsByDefault, customsGaps, hasCustomsPage } from "@/lib/customs";
-import { planningBack, planningBackLabel } from "@/lib/planning-back";
+import { inToast } from "@/lib/in-toast";
 import { recordNo } from "@/lib/record-no";
 import { searchParams, string } from "@/lib/search-params";
+import { useSave } from "@/lib/use-save";
 import { despatchAtom, despatchKey, setDespatchBlindAtom } from "@/rpc/despatch";
 
 /**
@@ -34,39 +32,16 @@ export const Route = createFileRoute("/_staff/despatches/$despatchNo_/print")({
 });
 
 function BackToDespatch({ despatchNo }: { readonly despatchNo: number | null }) {
-  const className =
-    "text-muted-foreground hover:text-foreground inline-flex items-center gap-1 text-sm";
-  const planning = planningBack(Route.useSearch().back);
-  const navigate = useNavigate();
-  if (planning !== null) {
-    return (
-      <a
-        href={planning}
-        className={className}
-        onClick={(e) => {
-          e.preventDefault();
-          void navigate({ href: planning });
-        }}
-      >
-        <ArrowLeftIcon className="size-3.5" />
-        {planningBackLabel(planning)}
-      </a>
-    );
-  }
-  return despatchNo === null ? (
-    <Link to="/despatches" className={className}>
-      <ArrowLeftIcon className="size-3.5" />
-      BOLs
-    </Link>
-  ) : (
-    <Link
-      to="/despatches/$despatchNo"
-      params={{ despatchNo: String(despatchNo) }}
-      className={className}
-    >
-      <ArrowLeftIcon className="size-3.5" />
-      BOL {despatchNo}
-    </Link>
+  return (
+    <PlanningBackLink back={Route.useSearch().back}>
+      {despatchNo === null ? (
+        <BackLink to="/despatches">BOLs</BackLink>
+      ) : (
+        <BackLink to="/despatches/$despatchNo" params={{ despatchNo: String(despatchNo) }}>
+          BOL {despatchNo}
+        </BackLink>
+      )}
+    </PlanningBackLink>
   );
 }
 
@@ -75,18 +50,16 @@ function DespatchNotePrintPage() {
   const no = recordNo(despatchNo);
   if (!Number.isInteger(no) || no <= 0) {
     return (
-      <PrintShell title="BOL" back={<BackToDespatch despatchNo={null} />}>
-        <PrintNotice title="Can't print" reasons={[`"${despatchNo}" is not a BOL number.`]} />
-      </PrintShell>
+      <NoDocument
+        title="BOL"
+        back={<BackToDespatch despatchNo={null} />}
+        why={`"${despatchNo}" is not a BOL number.`}
+      />
     );
   }
   return (
     <ClientOnly
-      fallback={
-        <PrintShell title={`BOL ${no}`} back={<BackToDespatch despatchNo={no} />}>
-          <DocumentSkeleton />
-        </PrintShell>
-      }
+      fallback={<NoDocument title={`BOL ${no}`} back={<BackToDespatch despatchNo={no} />} />}
     >
       <DespatchNotePrint despatchNo={no} />
     </ClientOnly>
@@ -107,32 +80,11 @@ function DespatchNotePrint({ despatchNo }: { readonly despatchNo: number }) {
   const input = useBolsPdfInput(despatches, customs);
   const title = `BOL ${despatchNo}`;
   const back = <BackToDespatch despatchNo={despatchNo} />;
-  if (AsyncResult.isFailure(result)) {
-    return (
-      <PrintShell title={title} back={back}>
-        <PrintNotice title="Can't print" reasons={[`BOL ${despatchNo} was not found.`]} />
-      </PrintShell>
-    );
-  }
-  if (despatch === null) {
-    return (
-      <PrintShell title={title} back={back}>
-        <DocumentSkeleton />
-      </PrintShell>
-    );
-  }
-  if (!printable) {
-    return (
-      <PrintShell title={title} back={back}>
-        <PrintNotice
-          title="Can't print"
-          reasons={[`BOL ${despatchNo} is cancelled: nothing was shipped on it.`]}
-        />
-      </PrintShell>
-    );
-  }
+  const none = (why?: string) => <NoDocument title={title} back={back} why={why} />;
+  if (AsyncResult.isFailure(result)) return none(`BOL ${despatchNo} was not found.`);
+  if (despatch === null) return none();
+  if (!printable) return none(`BOL ${despatchNo} is cancelled: nothing was shipped on it.`);
   const showCustoms = customs ?? customsByDefault(despatch);
-  const gaps = customsGaps(despatch);
   return (
     <BolsPdfView
       input={input}
@@ -142,13 +94,9 @@ function DespatchNotePrint({ despatchNo }: { readonly despatchNo: number }) {
       actions={
         <>
           {hasCustomsPage(despatch) && (
-            <Label className="text-sm font-normal">
-              <Checkbox
-                checked={showCustoms}
-                onCheckedChange={(value) => setCustoms(value === true)}
-              />
+            <TickLabel checked={showCustoms} onChange={setCustoms}>
               Commercial invoice for customs
-            </Label>
+            </TickLabel>
           )}
           {canSetBlind && <BlindToggle despatch={despatch} />}
         </>
@@ -164,7 +112,7 @@ function DespatchNotePrint({ despatchNo }: { readonly despatchNo: number }) {
       {despatch.customs !== null && (
         <CustomsNote
           noPrices={!hasCustomsPage(despatch)}
-          gaps={showCustoms ? gaps : null}
+          gaps={showCustoms ? customsGaps(despatch) : null}
           onBlind={showCustoms && despatch.blind}
         />
       )}
@@ -183,16 +131,12 @@ function CustomsNote({
   readonly onBlind: boolean;
 }) {
   const notes = [
-    ...(noPrices
-      ? [
-          "This BOL ships outside Canada. Its commercial invoice for customs shows prices, so someone who can see prices has to print it.",
-        ]
-      : []),
-    ...(gaps === null ? [] : [`The commercial invoice prints blanks to write in. ${gaps}`]),
-    ...(onBlind
-      ? ["The commercial invoice names RL Packaging and gives the prices: keep it for the border."]
-      : []),
-  ];
+    noPrices &&
+      "This BOL ships outside Canada. Its commercial invoice for customs shows prices, so someone who can see prices has to print it.",
+    gaps !== null && `The commercial invoice prints blanks to write in. ${gaps}`,
+    onBlind &&
+      "The commercial invoice names RL Packaging and gives the prices: keep it for the border.",
+  ].filter((note) => note !== false);
   if (notes.length === 0) return null;
   return (
     <div className="text-warning-ink grid gap-1 text-sm" role="note" data-testid="customs-note">
@@ -204,30 +148,20 @@ function CustomsNote({
 }
 
 function BlindToggle({ despatch }: { readonly despatch: DespatchDetail }) {
-  const setBlind = useAtomSet(setDespatchBlindAtom, { mode: "promiseExit" });
-  const [saving, setSaving] = useState(false);
+  const save = useSave(setDespatchBlindAtom, [despatchKey], inToast(undefined, stockErrors));
   // A blind note names only the consignee; turning blind off is always allowed.
   const allowed = despatch.blind || canPrintBlind(despatch);
   const reasonId = useId();
   return (
     <div className="flex flex-wrap items-center gap-2">
-      <Label className="text-sm font-normal">
-        <Checkbox
-          checked={despatch.blind}
-          disabled={saving || !allowed}
-          aria-describedby={allowed ? undefined : reasonId}
-          onCheckedChange={async (value) => {
-            setSaving(true);
-            const exit = await setBlind({
-              payload: { despatchNo: despatch.despatchNo, blind: value === true },
-              reactivityKeys: [despatchKey],
-            });
-            setSaving(false);
-            if (Exit.isFailure(exit)) toast.error(mutationErrorMessage(exit.cause));
-          }}
-        />
+      <TickLabel
+        checked={despatch.blind}
+        disabled={save.busy || !allowed}
+        aria-describedby={allowed ? undefined : reasonId}
+        onChange={(blind) => void save.run({ despatchNo: despatch.despatchNo, blind })}
+      >
         Blind (no RL Packaging)
-      </Label>
+      </TickLabel>
       {!allowed && (
         <span id={reasonId} className="text-muted-foreground text-xs">
           Only to a named delivery address.

@@ -1,16 +1,13 @@
-import { useAtomSet } from "@effect/atom-react";
 import { type DespatchDetail, type IsoDate, MAX_SHIPMENT_MEASURE } from "@rl-one/domain";
 import { useStore } from "@tanstack/react-form";
-import * as Exit from "effect/Exit";
 import * as Schema from "effect/Schema";
-import { useState } from "react";
 import { toast } from "sonner";
 import { DialogButtons, DialogHead, submits } from "@/components/dialog-parts";
 import { ClosedDateNote } from "@/components/finance/closed-date";
 import { useAppForm } from "@/components/form";
 import { Refusal } from "@/components/refusal";
 import { useSharedEdit } from "@/components/shared-edit";
-import { mutationErrorMessage } from "@/components/stock/rpc-errors";
+import { stockErrors } from "@/components/stock/rpc-errors";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Dialog, DialogContent } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
@@ -18,6 +15,7 @@ import { Label } from "@/components/ui/label";
 import { afterPress } from "@/lib/after-press";
 import { formatDate, formatNumber } from "@/lib/format";
 import { orderNumber } from "@/lib/order-ref";
+import { useSave } from "@/lib/use-save";
 import { correctDespatchAtom, despatchKey } from "@/rpc/despatch";
 
 const Measure = Schema.UndefinedOr(
@@ -94,8 +92,7 @@ function CorrectFields({
   readonly despatch: DespatchDetail;
   readonly onDone: () => void;
 }) {
-  const save = useAtomSet(correctDespatchAtom, { mode: "promiseExit" });
-  const [error, setError] = useState<string | null>(null);
+  const save = useSave(correctDespatchAtom, [despatchKey, "invoices"], stockErrors);
   const pending = d.invoiceStatus === "pending";
   // Issued or posted: the customer has it, so its date and its amounts stand.
   const billed = d.invoiceStatus !== null && d.invoiceStatus !== "pending";
@@ -109,35 +106,27 @@ function CorrectFields({
     defaultValues: valuesOf(d),
     validators: { onChange: Schema.toStandardSchemaV1(CorrectForm) },
     onSubmit: async ({ value }) => {
-      setError(null);
-      const exit = await save({
-        payload: {
-          despatchNo: d.despatchNo,
-          // Only what changed, so a colleague's correction made meanwhile stays.
-          ...edit.changes((v) => ({
-            despatchDate: v.despatchDate as IsoDate,
-            palletCount: v.palletCount ?? null,
-            grossWeight: v.grossWeight ?? null,
-            netWeight: v.netWeight ?? null,
-            volume: v.volume ?? null,
-            linePallets: d.lines.map((l, i) => ({
-              despatchLineId: l.id,
-              palletCount: v.linePallets[i] ?? null,
-            })),
-            narrative: v.narrative.trim(),
-            driverNote: v.driverNote.trim(),
+      const saved = await save.run({
+        despatchNo: d.despatchNo,
+        // Only what changed, so a colleague's correction made meanwhile stays.
+        ...edit.changes((v) => ({
+          despatchDate: v.despatchDate as IsoDate,
+          palletCount: v.palletCount ?? null,
+          grossWeight: v.grossWeight ?? null,
+          netWeight: v.netWeight ?? null,
+          volume: v.volume ?? null,
+          linePallets: d.lines.map((l, i) => ({
+            despatchLineId: l.id,
+            palletCount: v.linePallets[i] ?? null,
           })),
-          ...(pending && follows.length > 0 && value.updateInvoice ? { updateInvoice: true } : {}),
-        },
-        reactivityKeys: [despatchKey, "invoices"],
+          narrative: v.narrative.trim(),
+          driverNote: v.driverNote.trim(),
+        })),
+        ...(pending && follows.length > 0 && value.updateInvoice ? { updateInvoice: true } : {}),
       });
-      if (Exit.isSuccess(exit)) {
-        toast.success(`BOL ${d.despatchNo} corrected`);
-        onDone();
-      } else {
-        edit.refused();
-        setError(mutationErrorMessage(exit.cause));
-      }
+      if (!saved) return edit.refused();
+      toast.success(`BOL ${d.despatchNo} corrected`);
+      onDone();
     },
   });
   const edit = useSharedEdit({
@@ -275,7 +264,7 @@ function CorrectFields({
         </p>
       )}
       {edit.notice}
-      <Refusal message={error} plain />
+      <Refusal message={save.error} plain />
       <DialogButtons onCancel={onDone}>
         <form.AppForm>
           <form.SubmitButton>Save</form.SubmitButton>

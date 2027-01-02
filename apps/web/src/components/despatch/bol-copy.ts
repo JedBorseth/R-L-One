@@ -30,21 +30,22 @@ export const needsWeight = (
   d: Pick<DespatchDetail, "deliveryMethod" | "haulier" | "grossWeight">,
 ) => d.grossWeight === null && (d.deliveryMethod === "carrier" || d.haulier.trim() !== "");
 
+const addressOf = (a: NonNullable<DespatchDetail["deliveryAddress"]>): AddressLike => ({
+  name: a.name,
+  lines: a.addressLines,
+  city: a.city,
+  region: a.region,
+  postcode: a.postcode,
+  country: a.country,
+  phone: a.phone,
+  contactName: a.contactName,
+});
+
 /** Where the goods went: the despatch's delivery address, else the customer's own. */
-export const shipTo = (d: DespatchDetail): AddressLike => {
-  const a = d.deliveryAddress;
-  if (!a) return d.invoiceAddress;
-  return {
-    name: a.name || d.customerName,
-    lines: a.addressLines,
-    city: a.city,
-    region: a.region,
-    postcode: a.postcode,
-    country: a.country,
-    phone: a.phone,
-    contactName: a.contactName,
-  };
-};
+export const shipTo = (d: DespatchDetail): AddressLike =>
+  d.deliveryAddress
+    ? { ...addressOf(d.deliveryAddress), name: d.deliveryAddress.name || d.customerName }
+    : d.invoiceAddress;
 
 /**
  * Where a blind BOL's goods went: only the delivery address and its own name, never the
@@ -53,17 +54,7 @@ export const shipTo = (d: DespatchDetail): AddressLike => {
  */
 export const blindShipTo = (d: DespatchDetail): AddressLike | null => {
   const a = d.deliveryAddress;
-  if (!a || a.name.trim() === "") return null;
-  return {
-    name: a.name,
-    lines: a.addressLines,
-    city: a.city,
-    region: a.region,
-    postcode: a.postcode,
-    country: a.country,
-    phone: a.phone,
-    contactName: a.contactName,
-  };
+  return a && a.name.trim() !== "" ? addressOf(a) : null;
 };
 
 /** Whether this despatch can print blind: it went to a delivery address with a name. */

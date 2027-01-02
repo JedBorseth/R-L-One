@@ -1,20 +1,19 @@
-import { useAtomSet, useAtomValue } from "@effect/atom-react";
+import { useAtomValue } from "@effect/atom-react";
 import type { DraftDespatch } from "@rl-one/domain";
-import { ClientOnly, createFileRoute, Link, useNavigate } from "@tanstack/react-router";
-import * as Exit from "effect/Exit";
+import { ClientOnly, createFileRoute, useNavigate } from "@tanstack/react-router";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
-import { ArrowLeftIcon } from "lucide-react";
 import { type ReactNode, useMemo } from "react";
-import { toast } from "sonner";
 import { draftBolFileName } from "@/components/despatch/bol-copy";
 import { draftLabel } from "@/components/despatch/model";
 import { DraftBolPdfView } from "@/components/despatch/pdf/bol-pdf-view";
-import { DocumentSkeleton, PrintNotice, PrintShell } from "@/components/print/print-page";
+import { BackLink, PlanningBackLink } from "@/components/print/back-link";
+import { NoDocument } from "@/components/print/no-document";
 import { useAccess } from "@/lib/access";
-import { describeExit } from "@/lib/errors";
-import { planningBack, planningBackLabel } from "@/lib/planning-back";
+import { inToast } from "@/lib/in-toast";
+import { planningBack } from "@/lib/planning-back";
 import { recordNo } from "@/lib/record-no";
 import { searchParams, string } from "@/lib/search-params";
+import { useSave } from "@/lib/use-save";
 import { despatchKey, draftDespatchAtom, markDraftDespatchPrintedAtom } from "@/rpc/despatch";
 import { tripsKey } from "@/rpc/trips";
 
@@ -30,43 +29,17 @@ export const Route = createFileRoute("/_staff/despatches/drafts/$draftNo_/print"
   component: DraftNotePrintPage,
 });
 
-/** The planning view to go back to, if it opened this page. */
-const boardBack = planningBack;
-
 function Back({ draftNo }: { readonly draftNo: number | null }) {
-  const className =
-    "text-muted-foreground hover:text-foreground inline-flex items-center gap-1 text-sm";
-  const board = boardBack(Route.useSearch().back);
-  const navigate = useNavigate();
-  if (board !== null) {
-    return (
-      <a
-        href={board}
-        className={className}
-        onClick={(e) => {
-          e.preventDefault();
-          void navigate({ href: board });
-        }}
-      >
-        <ArrowLeftIcon className="size-3.5" />
-        {planningBackLabel(board)}
-      </a>
-    );
-  }
-  return draftNo === null ? (
-    <Link to="/despatch" className={className}>
-      <ArrowLeftIcon className="size-3.5" />
-      Shipping
-    </Link>
-  ) : (
-    <Link
-      to="/despatches/drafts/$draftNo"
-      params={{ draftNo: String(draftNo) }}
-      className={className}
-    >
-      <ArrowLeftIcon className="size-3.5" />
-      Draft note {draftLabel(draftNo)}
-    </Link>
+  return (
+    <PlanningBackLink back={Route.useSearch().back}>
+      {draftNo === null ? (
+        <BackLink to="/despatch">Shipping</BackLink>
+      ) : (
+        <BackLink to="/despatches/drafts/$draftNo" params={{ draftNo: String(draftNo) }}>
+          Draft note {draftLabel(draftNo)}
+        </BackLink>
+      )}
+    </PlanningBackLink>
   );
 }
 
@@ -75,18 +48,16 @@ function DraftNotePrintPage() {
   const no = recordNo(draftNo);
   if (!Number.isInteger(no) || no <= 0) {
     return (
-      <PrintShell title="Draft note" back={<Back draftNo={null} />}>
-        <PrintNotice title="Can't print" reasons={[`"${draftNo}" is not a draft note number.`]} />
-      </PrintShell>
+      <NoDocument
+        title="Draft note"
+        back={<Back draftNo={null} />}
+        why={`"${draftNo}" is not a draft note number.`}
+      />
     );
   }
   return (
     <ClientOnly
-      fallback={
-        <PrintShell title={`Draft note ${draftLabel(no)}`} back={<Back draftNo={no} />}>
-          <DocumentSkeleton />
-        </PrintShell>
-      }
+      fallback={<NoDocument title={`Draft note ${draftLabel(no)}`} back={<Back draftNo={no} />} />}
     >
       <DraftNotePrint draftNo={no} />
     </ClientOnly>
@@ -97,38 +68,16 @@ function DraftNotePrint({ draftNo }: { readonly draftNo: number }) {
   const result = useAtomValue(draftDespatchAtom(draftNo));
   const title = `Draft note ${draftLabel(draftNo)}`;
   const back = <Back draftNo={draftNo} />;
-  if (AsyncResult.isFailure(result)) {
-    return (
-      <PrintShell title={title} back={back}>
-        <PrintNotice
-          title="Can't print"
-          reasons={[`Draft note ${draftLabel(draftNo)} was not found.`]}
-        />
-      </PrintShell>
-    );
-  }
-  if (!AsyncResult.isSuccess(result)) {
-    return (
-      <PrintShell title={title} back={back}>
-        <DocumentSkeleton />
-      </PrintShell>
-    );
-  }
+  const none = (why?: string) => <NoDocument title={title} back={back} why={why} />;
+  if (AsyncResult.isFailure(result)) return none(`${title} was not found.`);
+  if (!AsyncResult.isSuccess(result)) return none();
   const draft = result.value;
-  if (draft.status !== "open") {
-    return (
-      <PrintShell title={title} back={back}>
-        <PrintNotice
-          title="Can't print"
-          reasons={[
-            draft.status === "confirmed"
-              ? `The draft is confirmed as BOL ${draft.despatchNo}: print the BOL instead.`
-              : "The draft is cancelled.",
-          ]}
-        />
-      </PrintShell>
+  if (draft.status !== "open")
+    return none(
+      draft.status === "confirmed"
+        ? `The draft is confirmed as BOL ${draft.despatchNo}: print the BOL instead.`
+        : "The draft is cancelled.",
     );
-  }
   return <DraftPrint draft={draft} title={title} back={back} />;
 }
 
@@ -145,9 +94,9 @@ function DraftPrint({
   readonly title: string;
   readonly back: ReactNode;
 }) {
-  const markPrinted = useAtomSet(markDraftDespatchPrintedAtom, { mode: "promiseExit" });
+  const markPrinted = useSave(markDraftDespatchPrintedAtom, [despatchKey, tripsKey], inToast());
   const canRecord = useAccess().canCall("markDraftDespatchPrinted");
-  const board = boardBack(Route.useSearch().back);
+  const board = planningBack(Route.useSearch().back);
   const navigate = useNavigate();
   // Printing records when it was printed, which loads the draft again: the PDF prints none of
   // that, so it isn't made again (and swapped out from under the print dialog).
@@ -162,13 +111,7 @@ function DraftPrint({
       back={back}
       fileName={draftBolFileName(draft)}
       onPrint={async () => {
-        if (!canRecord) return;
-        const exit = await markPrinted({
-          payload: { draftNo: draft.draftNo },
-          reactivityKeys: [despatchKey, tripsKey],
-        });
-        if (!Exit.isSuccess(exit))
-          toast.error(describeExit(exit) ?? "Couldn't record the draft note as printed");
+        if (canRecord) await markPrinted.run({ draftNo: draft.draftNo });
       }}
       onPrinted={board === null ? undefined : () => void navigate({ href: board })}
     />

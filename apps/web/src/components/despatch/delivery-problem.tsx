@@ -1,6 +1,5 @@
 import { useAtomSet } from "@effect/atom-react";
 import { DELIVERY_OUTCOME_LABELS, type DespatchDetail, RECEIPT_NOTE_MAX } from "@rl-one/domain";
-import * as Exit from "effect/Exit";
 import { TriangleAlertIcon } from "lucide-react";
 import { Fragment, useState } from "react";
 import { toast } from "sonner";
@@ -42,7 +41,7 @@ export function DeliveryProblemPanel({ despatch: d }: { readonly despatch: Despa
       reactivityKeys: deliveryProblemKeys,
     });
     setBusy(false);
-    return Exit.isFailure(exit) ? (describeExit(exit) ?? "Could not save it") : null;
+    return describeExit(exit);
   };
 
   if (problem.handled !== null)

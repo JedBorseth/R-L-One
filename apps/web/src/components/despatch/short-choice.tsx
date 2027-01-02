@@ -88,18 +88,19 @@ export function ShortChoice({
         onValueChange={(next) => onChange(next as Rest)}
         className="gap-2"
       >
-        <div className="flex items-start gap-2">
-          <RadioGroupItem id={`${id}-follows`} value="follows" className="mt-0.5" />
-          <Label htmlFor={`${id}-follows`} className="block font-normal">
-            The rest will follow: {restText(source)}
-          </Label>
-        </div>
-        <div className="flex items-start gap-2">
-          <RadioGroupItem id={`${id}-closed`} value="closed" className="mt-0.5" />
-          <Label htmlFor={`${id}-closed`} className="block font-normal">
-            Close the line {short} short: the rest never ships
-          </Label>
-        </div>
+        {(
+          [
+            ["follows", `The rest will follow: ${restText(source)}`],
+            ["closed", `Close the line ${short} short: the rest never ships`],
+          ] as const
+        ).map(([rest, label]) => (
+          <div key={rest} className="flex items-start gap-2">
+            <RadioGroupItem id={`${id}-${rest}`} value={rest} className="mt-0.5" />
+            <Label htmlFor={`${id}-${rest}`} className="block font-normal">
+              {label}
+            </Label>
+          </div>
+        ))}
       </RadioGroup>
       {value === "closed" && <BilledAheadShort billedAhead={billedAhead} shipping={shipping} />}
     </div>
