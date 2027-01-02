@@ -1,10 +1,9 @@
 import {
-  type ApplyItemRebuildInput,
   describePartNo,
   ItemRebuildPreview,
+  type ItemRebuildRpcs,
   ItemRebuildStart,
   itemNumber,
-  type QuoteTypeId,
   type RebuildSide,
   rebuildChangesSize,
   rebuildRows,
@@ -16,22 +15,26 @@ import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as Schema from "effect/Schema";
 import * as SqlClient from "effect/sql/SqlClient";
-import { decodeRows } from "../estimating/sqlSupport.ts";
 import { SalesOrderRepo } from "../sales/SalesOrderRepo.ts";
 import { SaidYes } from "../shared/AskFirst.ts";
 import { atOnce } from "../shared/atOnce.ts";
 import { boardNameSql } from "../shared/boardName.ts";
+import type { Payloads } from "../shared/payload.ts";
 import { invalid, invalidState } from "../shared/refusals.ts";
+import { atomic, rowAs, rowsOf } from "../shared/rows.ts";
 import { SpecCostingRepo } from "../specs/SpecCostingRepo.ts";
 import { SpecRepo, type SpecWithoutHistory } from "../specs/SpecRepo.ts";
 import { ConvertQuote } from "./ConvertQuote.ts";
 import { QuoteRepo, type QuoteRow, rebuildOf } from "./QuoteRepo.ts";
 import { replacedSql } from "./replaced.ts";
 
-const decodeOpen = decodeRows(Schema.Struct({ quoteNo: Schema.Int, reference: Schema.String }));
-const decodeNames = decodeRows(
+type Sent = Payloads<typeof ItemRebuildRpcs>;
+
+const readOpen = rowsOf({ quoteNo: Schema.Int, reference: Schema.String });
+const readVersion = rowAs(Schema.Struct({ id: Schema.Int, specId: Schema.Int }));
+const readMachines = rowsOf({ code: Schema.String, description: Schema.String });
+const readNames = rowAs(
   Schema.Struct({
-    versionId: Schema.Int,
     style: Schema.String,
     board: Schema.String,
     innerBoard: Schema.String,
@@ -40,29 +43,17 @@ const decodeNames = decodeRows(
   }),
 );
 
-/** "Stock board ECT 32 C-0768x1536 · ECT 32 C" with its size in inches, as staff read it. */
 const stockBoardInWords = (board: string) =>
   board.replace(/^(Stock board )(.+?)( · .*)?$/, (_, stock: string, partNo: string, grade = "") => {
     const said = describePartNo(partNo);
     return said === partNo ? `${stock}${partNo}${grade}` : `${stock}${said}`;
   });
 
-/** A preview, rolled back on purpose. */
 class TriedOut extends Data.TaggedError("TriedOut")<{ readonly value: ItemRebuildPreview }> {}
 
-interface Applied {
-  readonly old: SpecWithoutHistory;
-  readonly specNo: string;
-  readonly versionNo: number;
-  /** Unstarted jobs still on an older version, which can be switched to this one. */
-  readonly jobsToStart: ReadonlyArray<number>;
-}
-
 /**
- * "Rebuild from quote" (docs/quoting.md, "Rebuild an item from a quote"): an item from before
- * RL One quoted it is quoted again from what it has, and the quote becomes its next version,
- * with the blank, scores, sheet, board, timed steps, packing and pieces a converted quote gives.
- * The item keeps its number, orders, files and stock, and its prices unless told otherwise.
+ * docs/quoting.md, "Rebuild an item from a quote": the item keeps its number, orders, files and
+ * stock, and its prices unless told otherwise.
  */
 export class ItemRebuilds extends Context.Service<ItemRebuilds>()("rl-one/quoting/ItemRebuilds", {
   make: Effect.gen(function* () {
@@ -75,7 +66,7 @@ export class ItemRebuilds extends Context.Service<ItemRebuilds>()("rl-one/quotin
 
     /** The item's rebuild that is begun and not applied, whichever version it is from. */
     const openOf = (specNo: string) =>
-      decodeOpen(sql`
+      sql`
           SELECT q.quote_no AS "quoteNo", q.reference
           FROM quotes q
           JOIN spec_versions v ON v.id = q.rebuild_spec_version_id
@@ -83,7 +74,10 @@ export class ItemRebuilds extends Context.Service<ItemRebuilds>()("rl-one/quotin
           WHERE s.item_no = ${specNo} AND q.spec_id IS NULL AND q.status <> 'lost'
             AND NOT ${sql.literal(replacedSql("q"))}
           ORDER BY q.quote_no DESC LIMIT 1
-        `).pipe(Effect.map((rows) => rows[0] ?? null));
+        `.pipe(
+        readOpen,
+        Effect.map(([open]) => open ?? null),
+      );
 
     const refusalOf = (spec: SpecWithoutHistory): string | null =>
       spec.archived
@@ -98,7 +92,6 @@ export class ItemRebuilds extends Context.Service<ItemRebuilds>()("rl-one/quotin
         .filter((v) => v.status === "approved" || v.status === "live")
         .reduce<number | null>((latest, v) => Math.max(latest ?? 0, v.versionNo), null);
 
-    /** Later versions of the item nobody has approved. */
     const newerOf = (spec: SpecWithoutHistory) =>
       spec.versions
         .filter(
@@ -109,8 +102,8 @@ export class ItemRebuilds extends Context.Service<ItemRebuilds>()("rl-one/quotin
         .sort((a, b) => b.versionNo - a.versionNo);
 
     /**
-     * The version whose stock is asked about: the one rebuilt from, but the one orders use when
-     * that is still pending, as stock is made to an approved version.
+     * The version rebuilt from, but the one orders use when that is still pending, as stock is made
+     * to an approved version.
      */
     const stockVersion = (old: SpecWithoutHistory): number =>
       old.status === "pending" || old.status === "unapproved"
@@ -118,10 +111,7 @@ export class ItemRebuilds extends Context.Service<ItemRebuilds>()("rl-one/quotin
         : old.versionNo;
 
     /** The version asked for, else the one orders use, else the latest. */
-    const sourceOf = Effect.fn("ItemRebuilds.sourceOf")(function* (ref: {
-      readonly specNo: string;
-      readonly versionNo?: number;
-    }) {
+    const sourceOf = Effect.fn("ItemRebuilds.sourceOf")(function* (ref: Sent["getItemRebuild"]) {
       const spec = yield* specs.getWithoutHistory(ref);
       if (ref.versionNo !== undefined) return spec;
       const used = usedVersion(spec);
@@ -130,10 +120,7 @@ export class ItemRebuilds extends Context.Service<ItemRebuilds>()("rl-one/quotin
         : yield* specs.getWithoutHistory({ specNo: spec.specNo, versionNo: used });
     });
 
-    const get = Effect.fn("ItemRebuilds.get")(function* (ref: {
-      readonly specNo: string;
-      readonly versionNo?: number;
-    }) {
+    const get = Effect.fn("ItemRebuilds.get")(function* (ref: Sent["getItemRebuild"]) {
       const spec = yield* sourceOf(ref);
       const [{ quoteType }, open] = yield* atOnce([costing.rebuild(spec), openOf(spec.specNo)]);
       return new ItemRebuildStart({
@@ -146,68 +133,60 @@ export class ItemRebuilds extends Context.Service<ItemRebuilds>()("rl-one/quotin
       });
     });
 
-    const start = Effect.fn("ItemRebuilds.start")(function* (input: {
-      readonly specNo: string;
-      readonly versionNo: number;
-      readonly quoteType: QuoteTypeId;
-      readonly discardNewer?: boolean;
-    }) {
-      return yield* Effect.gen(function* () {
-        const spec = yield* specs.getWithoutHistory(input);
-        const [version] = yield* sql<{ id: number; specId: number }>`
+    const start = Effect.fn("ItemRebuilds.start")(function* (input: Sent["startItemRebuild"]) {
+      const spec = yield* specs.getWithoutHistory(input);
+      const version = yield* sql`
             SELECT v.id, s.id AS "specId" FROM specs s JOIN spec_versions v ON v.spec_id = s.id
             WHERE s.item_no = ${spec.specNo} AND v.version_no = ${spec.versionNo}
             FOR UPDATE OF s
-          `.pipe(Effect.orDie);
-        const item = itemNumber(spec.specNo, spec.versionNo);
-        const refuse = (message: string) => Effect.fail(invalidState("Spec", item, message));
-        const refusal = refusalOf(spec);
-        if (refusal !== null) return yield* refuse(refusal);
-        const open = yield* openOf(spec.specNo);
-        if (open !== null) {
-          return yield* refuse(
-            `Quote ${open.reference} already rebuilds this item: carry on with it, or delete it to start again`,
-          );
+          `.pipe(readVersion);
+      const item = itemNumber(spec.specNo, spec.versionNo);
+      const refuse = (message: string) => Effect.fail(invalidState("Spec", item, message));
+      const refusal = refusalOf(spec);
+      if (refusal !== null) return yield* refuse(refusal);
+      const open = yield* openOf(spec.specNo);
+      if (open !== null) {
+        return yield* refuse(
+          `Quote ${open.reference} already rebuilds this item: carry on with it, or delete it to start again`,
+        );
+      }
+      const newer = newerOf(spec);
+      if (input.discardNewer) {
+        for (const { versionNo } of newer) {
+          yield* specs.unread.setStatus({ specNo: spec.specNo, versionNo, status: "dead" });
         }
-        const newer = newerOf(spec);
-        if (input.discardNewer) {
-          for (const { versionNo } of newer) {
-            yield* specs.unread.setStatus({ specNo: spec.specNo, versionNo, status: "dead" });
-          }
-        }
-        const seed = yield* (yield* costing.rebuild(spec)).seed(input.quoteType);
-        return yield* quotes.createRebuild({
-          itemNo: spec.specNo,
-          specId: version!.specId,
-          versionId: version!.id,
-          item,
-          customerCode: spec.customerCode,
-          contactId: spec.contactId,
-          title: spec.description,
-          copy: {
-            yourRef: spec.customerRef,
-            priceUnit: spec.priceUnitCode === "THO" ? "per_m" : "each",
-            shipToAddressId: spec.deliveryAddressId,
-            palletPrice: spec.palletPrice,
-          },
-          ordering: spec.ordering,
-          quoteType: input.quoteType,
-          inputs: seed.inputs,
-          newlyPriced: seed.fresh,
-          notes: [
-            ...(input.discardNewer ? [] : newer).map(
-              (v) =>
-                `${itemNumber(spec.specNo, v.versionNo)} is a later version nobody has approved${
-                  v.reason.trim() === "" ? "" : ` ("${v.reason.trim()}")`
-                }: its changes are not in this quote.`,
-            ),
-            ...seed.notes,
-          ],
-        });
-      }).pipe(sql.withTransaction, Effect.catchTag("SqlError", Effect.die));
-    });
+      }
+      const seed = yield* (yield* costing.rebuild(spec)).seed(input.quoteType);
+      return yield* quotes.createRebuild({
+        itemNo: spec.specNo,
+        specId: version.specId,
+        versionId: version.id,
+        item,
+        customerCode: spec.customerCode,
+        contactId: spec.contactId,
+        title: spec.description,
+        copy: {
+          yourRef: spec.customerRef,
+          priceUnit: spec.priceUnitCode === "THO" ? "per_m" : "each",
+          shipToAddressId: spec.deliveryAddressId,
+          palletPrice: spec.palletPrice,
+        },
+        ordering: spec.ordering,
+        quoteType: input.quoteType,
+        inputs: seed.inputs,
+        newlyPriced: seed.fresh,
+        notes: [
+          ...(input.discardNewer ? [] : newer).map(
+            (v) =>
+              `${itemNumber(spec.specNo, v.versionNo)} is a later version nobody has approved${
+                v.reason.trim() === "" ? "" : ` ("${v.reason.trim()}")`
+              }: its changes are not in this quote.`,
+          ),
+          ...seed.notes,
+        ],
+      });
+    }, atomic(sql));
 
-    /** The item version a rebuild quote came from; refused for any other quote. */
     const oldOf = Effect.fn("ItemRebuilds.oldOf")(function* (row: QuoteRow) {
       const rebuilds = rebuildOf(row);
       const refuse = (message: string) =>
@@ -219,8 +198,7 @@ export class ItemRebuilds extends Context.Service<ItemRebuilds>()("rl-one/quotin
       return { old, refuse };
     });
 
-    /** The whole of applying it, in the caller's transaction. */
-    const put = Effect.fn("ItemRebuilds.put")(function* (input: ApplyItemRebuildInput) {
+    const put = Effect.fn("ItemRebuilds.put")(function* (input: Sent["applyItemRebuild"]) {
       const { row } = yield* quotes.lock(input.quoteNo);
       const { old, refuse } = yield* oldOf(row);
       const refusal = refusalOf(old);
@@ -263,23 +241,18 @@ export class ItemRebuilds extends Context.Service<ItemRebuilds>()("rl-one/quotin
       return {
         old,
         ...ref,
+        /** Unstarted jobs still on an older version, which can be switched to this one. */
         jobsToStart: lines.flatMap((l) =>
           l.woNo !== null && l.lockedReason === null ? [l.woNo] : [],
         ),
-      } satisfies Applied;
+      };
     });
 
-    const transaction = <A, E, R>(effect: Effect.Effect<A, E, R>) =>
-      sql.withTransaction(effect).pipe(Effect.catchTag("SqlError", Effect.die));
-
-    const machineNames = sql<{ code: string; description: string }>`
-        SELECT code, description FROM machines
-      `.pipe(
+    const machineNames = sql`SELECT code, description FROM machines`.pipe(
+      readMachines,
       Effect.map((rows) => new Map(rows.map((m) => [m.code, m.description]))),
-      Effect.orDie,
     );
 
-    /** A version with the names of its style, boards, address and components. */
     const sideOf = Effect.fn("ItemRebuilds.sideOf")(function* (spec: SpecWithoutHistory) {
       const board = (material: string, part: string) => `
           coalesce(
@@ -289,9 +262,8 @@ export class ItemRebuilds extends Context.Service<ItemRebuilds>()("rl-one/quotin
             (SELECT concat_ws(' · ', 'Stock board ' || p.part_no, m.grade)
              FROM parts p LEFT JOIN materials m ON m.id = p.material_id WHERE p.id = v.${part}),
             '')`;
-      const [names] = yield* decodeNames(sql`
-          SELECT v.id AS "versionId",
-                 coalesce((SELECT concat_ws(' ', st.style_no, st.description,
+      const named = yield* sql`
+          SELECT coalesce((SELECT concat_ws(' ', st.style_no, st.description,
                                             '(' || st.flute_code || ')')
                            FROM styles st WHERE st.id = v.style_id), '') AS style,
                  ${sql.literal(board("supplier_material_id", "stock_board_part_id"))} AS board,
@@ -310,8 +282,7 @@ export class ItemRebuilds extends Context.Service<ItemRebuilds>()("rl-one/quotin
                        WHERE c.spec_version_id = v.id ORDER BY c.seq) AS components
           FROM spec_versions v JOIN specs s ON s.id = v.spec_id
           WHERE s.item_no = ${spec.specNo} AND v.version_no = ${spec.versionNo}
-        `);
-      const { versionId: _, ...named } = names!;
+        `.pipe(readNames);
       return {
         spec,
         ...named,
@@ -321,76 +292,73 @@ export class ItemRebuilds extends Context.Service<ItemRebuilds>()("rl-one/quotin
       } satisfies RebuildSide;
     });
 
-    /** Applies it, reads what it did and undoes it. */
-    const preview = Effect.fn("ItemRebuilds.preview")(function* (input: ApplyItemRebuildInput) {
-      return yield* transaction(
-        Effect.gen(function* () {
-          const { row } = yield* quotes.lock(input.quoteNo);
-          const { old } = yield* oldOf(row);
-          const stockVersionNo = stockVersion(old);
-          const about = {
-            specNo: old.specNo,
-            fromVersionNo: old.versionNo,
-            stockVersionNo,
-            freeStock: old.versions.find((v) => v.versionNo === stockVersionNo)?.freeStock ?? 0,
-          };
-          const refused = (refusal: string) =>
-            Effect.succeed(
-              new ItemRebuildPreview({
-                ...about,
-                toVersionNo: null,
-                refusal,
-                rows: [],
-                breaks: [],
-                sizeChanged: false,
-                jobsToStart: [],
-                stepsOff: "",
-              }),
-            );
-          const value = yield* Effect.gen(function* () {
-            const before = yield* sideOf(old);
-            // Only a look: what applying it asks is asked then.
-            const done = yield* put(input).pipe(
-              Effect.provideService(SaidYes, null),
-              Effect.catchTag("NeedsConfirming", Effect.die),
-            );
-            const made = yield* specs.getWithoutHistory(done);
-            const stocked =
-              stockVersionNo === old.versionNo
-                ? old
-                : yield* specs.getWithoutHistory({
-                    specNo: old.specNo,
-                    versionNo: stockVersionNo,
-                  });
-            return new ItemRebuildPreview({
+    const preview = Effect.fn("ItemRebuilds.preview")(
+      function* (input: Sent["applyItemRebuild"]) {
+        const { row } = yield* quotes.lock(input.quoteNo);
+        const { old } = yield* oldOf(row);
+        const stockVersionNo = stockVersion(old);
+        const about = {
+          specNo: old.specNo,
+          fromVersionNo: old.versionNo,
+          stockVersionNo,
+          freeStock: old.versions.find((v) => v.versionNo === stockVersionNo)?.freeStock ?? 0,
+        };
+        const refused = (refusal: string) =>
+          Effect.succeed(
+            new ItemRebuildPreview({
               ...about,
-              toVersionNo: made.versionNo,
-              refusal: null,
-              rows: rebuildRows(before, yield* sideOf(made)),
-              breaks: made.qtyBreaks.map(({ quantity, totalCostPer1000, priceEach }) => ({
-                quantity,
-                totalCostPer1000,
-                priceEach,
-              })),
-              sizeChanged: rebuildChangesSize(stocked, made),
-              jobsToStart: done.jobsToStart,
-              stepsOff: unroutedText(made.jobNotes) ?? "",
-            });
-          }).pipe(
-            Effect.catchTags({
-              InvalidState: (e) => refused(e.message),
-              ValidationFailed: (e) => refused(e.message),
-              UnknownReference: (e) => refused(`${e.value} is not on file`),
+              toVersionNo: null,
+              refusal,
+              rows: [],
+              breaks: [],
+              sizeChanged: false,
+              jobsToStart: [],
+              stepsOff: "",
             }),
           );
-          // Always undone, whatever it found.
-          return yield* new TriedOut({ value });
-        }),
-      ).pipe(Effect.catchTag("TriedOut", ({ value }) => Effect.succeed(value)));
-    });
+        const value = yield* Effect.gen(function* () {
+          const before = yield* sideOf(old);
+          const done = yield* put(input).pipe(
+            Effect.provideService(SaidYes, null),
+            Effect.catchTag("NeedsConfirming", Effect.die),
+          );
+          const made = yield* specs.getWithoutHistory(done);
+          const stocked =
+            stockVersionNo === old.versionNo
+              ? old
+              : yield* specs.getWithoutHistory({
+                  specNo: old.specNo,
+                  versionNo: stockVersionNo,
+                });
+          return new ItemRebuildPreview({
+            ...about,
+            toVersionNo: made.versionNo,
+            refusal: null,
+            rows: rebuildRows(before, yield* sideOf(made)),
+            breaks: made.qtyBreaks.map(({ quantity, totalCostPer1000, priceEach }) => ({
+              quantity,
+              totalCostPer1000,
+              priceEach,
+            })),
+            sizeChanged: rebuildChangesSize(stocked, made),
+            jobsToStart: done.jobsToStart,
+            stepsOff: unroutedText(made.jobNotes) ?? "",
+          });
+        }).pipe(
+          Effect.catchTags({
+            InvalidState: (e) => refused(e.message),
+            ValidationFailed: (e) => refused(e.message),
+            UnknownReference: (e) => refused(`${e.value} is not on file`),
+          }),
+        );
+        return yield* new TriedOut({ value });
+      },
+      atomic(sql),
+      Effect.catchTag("TriedOut", ({ value }) => Effect.succeed(value)),
+    );
 
-    const apply = Effect.fn("ItemRebuilds.apply")(function* (input: ApplyItemRebuildInput) {
-      const applied = yield* transaction(put(input));
+    const apply = Effect.fn("ItemRebuilds.apply")(function* (input: Sent["applyItemRebuild"]) {
+      const applied = yield* put(input).pipe(atomic(sql));
       return { ...applied, quote: yield* quotes.get(input.quoteNo).pipe(Effect.orDie) };
     });
 

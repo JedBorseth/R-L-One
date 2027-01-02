@@ -8,8 +8,8 @@ import {
 } from "@rl-one/domain/quoting";
 
 /**
- * What quote `q` sells at break `b` at its second price: `otherUnitPrice` with `storedOtherPrice`,
- * in SQL. A quote with none, or none for the quantity, sells at its own.
+ * `otherUnitPrice` with `storedOtherPrice`, in SQL. A quote with no second price, or none for the
+ * quantity, sells at its own.
  */
 export const SECOND_PRICE = (q: string, b: string) => {
   const add = `(${q}.results->'otherPrice'->'addByQty'->>(trim_scale(${b}.quantity)::text))::float8`;
@@ -24,7 +24,6 @@ export const SECOND_PRICE = (q: string, b: string) => {
     ${add}::numeric))::numeric, 3), ${b}.unit_price)`;
 };
 
-/** What a conversion reads of a quote's price. */
 interface SoldBreak {
   readonly quantity: number;
   readonly unitPrice: number;
@@ -33,9 +32,8 @@ interface SoldBreak {
 }
 
 /**
- * A quote as if its second price were its own (docs/quoting.md, "Both prices"): its inputs, the
- * results the engine gives them, and each break's price and cost that way. Null when the quote
- * has no second price. A price typed for a break moves both, so the other follows it.
+ * A quote as if its second price were its own (docs/quoting.md, "Both prices"). Null when it has
+ * none. A price typed for a break moves both.
  */
 export const soldTheOtherWay = <B extends SoldBreak>(
   quote: {

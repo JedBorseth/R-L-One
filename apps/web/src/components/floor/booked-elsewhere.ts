@@ -14,9 +14,8 @@ const whenText = (at: Date, today: string) => {
 };
 
 /**
- * What to tell an operator whose run another screen ended while the count was being typed: who
- * booked what, and that this count is not booked as well. Never to start the run again, which
- * would book it twice. `bookings` are the job's; null while they are read.
+ * For an operator whose run another screen ended while the count was typed: who booked what. Never
+ * to start the run again, which would book it twice. `bookings` is null while they are read.
  */
 export const bookedElsewhere = (
   timer: Pick<ProductionTimer, "id" | "kind" | "operationId" | "startedAt">,
@@ -37,13 +36,10 @@ export const bookedElsewhere = (
   );
   const good = since.reduce((sum, b) => sum + b.goodQty, 0);
   const scrap = since.reduce((sum, b) => sum + b.scrapQty, 0);
-  const last = since
+  const [last] = since
     .filter((b) => b.goodQty + b.scrapQty > 0)
-    .reduce<ProductionBooking | null>(
-      (latest, b) => (latest === null || b.bookedAt > latest.bookedAt ? b : latest),
-      null,
-    );
-  if (last === null || good + scrap <= 0) {
+    .sort((a, b) => b.bookedAt.getTime() - a.bookedAt.getTime());
+  if (!last || good + scrap <= 0) {
     return "This run was ended from another screen and no count was booked. What is typed here is not booked either: note it and tell the office.";
   }
   const by = last.operatorCode === null ? "" : ` by ${operatorName(last.operatorCode)}`;

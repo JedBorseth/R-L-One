@@ -113,7 +113,7 @@ suite("problems from the shop floor", (it) => {
     const other = yield* newJob;
     yield* job
       .report("board", { attachmentId: yield* photoOn(other.woNo) })
-      .pipe(refusedAs("NotFound"));
+      .pipe(refusedAs("InvalidState", "that photo is not on job"));
 
     const photo = yield* photoOn(job.woNo);
     const board = yield* job.report("board", {

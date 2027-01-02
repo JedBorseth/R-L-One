@@ -44,7 +44,7 @@ const orderStatus = (orderNo: number) =>
 
 suite("despatch RPCs", (it) => {
   it("lists despatchable lines with job and free stock", function* () {
-    const { customerCode, partId } = yield* newItem();
+    const { customerCode, partId } = yield* newItem({ taxPct: 5 });
     const order = yield* salesOrder(customerCode, [
       { partId, quantity: 1000, price: 2, job: [] },
       { partId, quantity: 500, price: 2, dueOn: "2026-12-20" },
@@ -70,7 +70,7 @@ suite("despatch RPCs", (it) => {
     expect(dueSoon).toHaveLength(1);
 
     // A part with no stock is listed only on request.
-    const other = yield* newItem();
+    const other = yield* newItem({ taxPct: 5 });
     yield* salesOrder(other.customerCode, [{ partId: other.partId }]);
     expect(yield* rpc.listDespatchableLines({ customerCode: other.customerCode })).toEqual([]);
     const all = yield* rpc.listDespatchableLines({
@@ -84,6 +84,7 @@ suite("despatch RPCs", (it) => {
     const taxCode = yield* fixtures.referenceCode("tax_code", zz("TX"), { ratePct: 13 });
     const tag = zz("N");
     const { customerCode, partId } = yield* newItem({
+      taxPct: 5,
       customer: { taxCode, name: `${tag} Cartons` },
     });
     const order = yield* salesOrder(
@@ -246,7 +247,7 @@ suite("despatch RPCs", (it) => {
   });
 
   it("ships whole and part quantities from several pallets, oldest first", function* () {
-    const { customerCode, partId } = yield* newItem();
+    const { customerCode, partId } = yield* newItem({ taxPct: 5 });
     const { lineId } = yield* salesOrder(customerCode, [{ partId, quantity: 1000 }]);
     const pallets = [
       yield* intoStock(partId, 312),
@@ -268,9 +269,9 @@ suite("despatch RPCs", (it) => {
   });
 
   it("refuses foreign lines and short stock", function* () {
-    const stopped = yield* newItem({ customer: { creditStatus: "on_stop" } });
+    const stopped = yield* newItem({ taxPct: 5, customer: { creditStatus: "on_stop" } });
     const foreign = yield* salesOrder(stopped.customerCode, [{ partId: stopped.partId }]);
-    const { customerCode, partId } = yield* newItem();
+    const { customerCode, partId } = yield* newItem({ taxPct: 5 });
     const { lineId } = yield* salesOrder(customerCode, [{ partId, job: [] }]);
     yield* shipLines(customerCode, [[foreign.lineId, 1]]).pipe(refusedAs("ValidationFailed"));
 
@@ -344,7 +345,7 @@ suite("despatch RPCs", (it) => {
   });
 
   it("frees what a finished job made over its order once the line has shipped", function* () {
-    const { customerCode, partId } = yield* newItem();
+    const { customerCode, partId } = yield* newItem({ taxPct: 5 });
     const line = { partId, quantity: 1000, job: [] };
     const { lineId, woNo } = yield* salesOrder(customerCode, [line]);
     const first = yield* madeIntoStock(woNo, partId, 600);
@@ -370,7 +371,7 @@ suite("despatch RPCs", (it) => {
   });
 
   it("keeps the leftovers of a job still running when its line has shipped", function* () {
-    const { customerCode, partId } = yield* newItem();
+    const { customerCode, partId } = yield* newItem({ taxPct: 5 });
     const { lineId, woNo } = yield* salesOrder(customerCode, [{ partId, job: [] }]);
     const stock = yield* intoStock(partId, 130, { worksOrderNo: woNo });
     yield* shipLines(customerCode, [[lineId, 100]]);
@@ -379,7 +380,7 @@ suite("despatch RPCs", (it) => {
   });
 
   it("invoices each line of a despatch of several orders with its own order and PO", function* () {
-    const { customerCode, partId } = yield* newItem();
+    const { customerCode, partId } = yield* newItem({ taxPct: 5 });
     const one = yield* salesOrder(customerCode, [{ partId }], {
       charges: [{ description: "ZZ plates", value: 50, recurring: false }],
     });
@@ -404,7 +405,7 @@ suite("despatch RPCs", (it) => {
   });
 
   it("ships make-only lines without invoicing them", function* () {
-    const { customerCode, partId } = yield* newItem();
+    const { customerCode, partId } = yield* newItem({ taxPct: 5 });
     const order = yield* salesOrder(customerCode, [
       { partId, orderType: "works_only" },
       { partId, price: 2 },
@@ -612,7 +613,7 @@ suite("despatch RPCs", (it) => {
   });
 
   it("prints a BOL blind when asked, and remembers it", function* () {
-    const { customerCode, partId } = yield* newItem();
+    const { customerCode, partId } = yield* newItem({ taxPct: 5 });
     const deliveryAddressId = yield* deliveryAddress(customerCode, 1, { name: "ZZ End Customer" });
     const order = yield* salesOrder(customerCode, [{ partId }, { partId }], { deliveryAddressId });
     yield* intoStock(partId, 200);
@@ -702,7 +703,7 @@ suite("despatch RPCs", (it) => {
   });
 
   it("starts blind for an address that always ships blind", function* () {
-    const { customerCode, partId } = yield* newItem();
+    const { customerCode, partId } = yield* newItem({ taxPct: 5 });
     const deliveryAddressId = yield* deliveryAddress(customerCode, 1, { alwaysBlind: true });
     const { lineId } = yield* salesOrder(customerCode, [{ partId }], { deliveryAddressId });
     yield* intoStock(partId, 100);
@@ -788,7 +789,7 @@ suite("despatch RPCs", (it) => {
   });
 
   it("refuses a blind note that would name the customer", function* () {
-    const { customerCode, partId } = yield* newItem();
+    const { customerCode, partId } = yield* newItem({ taxPct: 5 });
     const unnamed = yield* deliveryAddress(customerCode, 1, { name: "" });
     const home = yield* salesOrder(customerCode, [{ partId }]);
     const away = yield* salesOrder(customerCode, [{ partId }], { deliveryAddressId: unnamed });
@@ -929,6 +930,7 @@ suite("despatch RPCs", (it) => {
 
   it("shows the shop floor where goods go by name only, without contact details", function* () {
     const { customerCode, partId } = yield* newItem({
+      taxPct: 5,
       customer: {
         creditStatus: "refer",
         addressLines: ["9 ZZ Account St"],

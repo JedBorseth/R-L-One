@@ -3,11 +3,13 @@ import type { StocktakeDetail, StocktakeLine } from "@rl-one/domain";
 import type { OnLayout } from "@/components/pdf/kit/layout";
 import { PdfDocument } from "@/components/pdf/kit/page";
 import {
+  bold,
   INK,
   listLook,
+  mono,
+  muted,
   type PdfColumn,
   PdfTable,
-  type Run,
   rowItems,
 } from "@/components/pdf/kit/report-table";
 import { timesSigns } from "@/components/pdf/kit/text";
@@ -21,7 +23,16 @@ import {
 } from "@/components/stock/stocktake-sheets";
 import { dateTime, money, price, qty } from "@/lib/format";
 import { countWord } from "@/lib/units";
-import { BODY, contentPx, ListPage } from "./page";
+import {
+  BODY,
+  contentPx,
+  EmptyTable,
+  ListPage,
+  MUTED,
+  ReportHeading,
+  SMALL,
+  TableHeading,
+} from "./page";
 
 /**
  * A stocktake as Stock › Stocktakes › Print has it (the screen printed landscape; the sheets to
@@ -52,16 +63,11 @@ const lineColumns = (
     header: "Part",
     // Board by its sheet size, as the screen has it: the code alone doesn't say what to count.
     cell: (l) => {
-      const found = l.addedDuringCount
-        ? [{ text: "  found", muted: true, size: 10 } satisfies Run]
-        : [];
+      const found = l.addedDuringCount ? [{ ...muted("  found"), size: 10 }] : [];
       const size = boardSize(l.partNo, l.width16ths, l.length16ths);
       return size === null
-        ? [[{ text: l.partNo, mono: true }, ...found]]
-        : [
-            [{ text: size, weight: 600 }, ...found],
-            [{ text: l.partNo, mono: true, muted: true, size: 10 }],
-          ];
+        ? [[mono(l.partNo), ...found]]
+        : [[bold(size), ...found], { ...mono(l.partNo), muted: true, size: 10 }];
     },
   },
   {
@@ -78,21 +84,13 @@ const lineColumns = (
   {
     header: "Now",
     align: "right",
-    cell: (l) => [
-      {
-        text: qty(l.currentQty),
-        ...(l.movedSince !== null ? { color: AMBER } : {}),
-      },
-    ],
+    cell: (l) => [{ text: qty(l.currentQty), ...(l.movedSince !== null ? { color: AMBER } : {}) }],
   },
   {
     header: "Counted",
     align: "right",
     // A line to write the count on.
-    cell: (l) =>
-      l.countedQty === null
-        ? [{ text: counting ? "________" : "—", muted: true }]
-        : qty(l.countedQty),
+    cell: (l) => (l.countedQty === null ? [muted(counting ? "________" : "—")] : qty(l.countedQty)),
   },
   {
     header: "Variance",
@@ -137,7 +135,7 @@ function Figures({ figures }: { readonly figures: ReadonlyArray<readonly [string
     <View style={{ flexDirection: "row", flexWrap: "wrap" }}>
       {figures.map(([label, value]) => (
         <View key={label} style={{ marginRight: px(32), marginBottom: px(4) }}>
-          <Text style={{ ...textSize(px(12), 1.333), color: COLORS.muted }}>{label}</Text>
+          <Text style={{ ...SMALL, ...MUTED }}>{label}</Text>
           <Text style={{ ...textSize(px(20), 1.4), fontWeight: 600 }}>{value}</Text>
         </View>
       ))}
@@ -182,7 +180,7 @@ export function StocktakePdf({
   onLayout,
 }: {
   readonly print: StocktakePrint;
-  readonly onLayout?: OnLayout | undefined;
+  readonly onLayout: OnLayout;
 }) {
   const { stocktake, description, status, lines, showing, showCosts } = print;
   const posted = stocktake.status === "posted";
@@ -198,20 +196,16 @@ export function StocktakePdf({
     <PdfDocument title={title} onLayout={onLayout}>
       <ListPage orientation="landscape" label={title}>
         <View style={BODY}>
-          <Text style={{ ...textSize(px(12), 1.333), fontWeight: 500, color: COLORS.muted }}>
-            Stocktakes
-          </Text>
-          <Text
-            style={{ ...textSize(px(24), 1.333), fontWeight: 600, letterSpacing: px(24) * -0.02 }}
-          >
-            {title}
-            <Text style={{ ...textSize(px(12), 1.333), fontWeight: 500, color: COLORS.muted }}>
-              {`   ${status}`}
-            </Text>
-          </Text>
-          <Text style={{ ...textSize(px(14), 1.4286), color: COLORS.muted, marginTop: px(4) }}>
-            {description}
-          </Text>
+          <ReportHeading
+            eyebrow="Stocktakes"
+            title={
+              <>
+                {title}
+                <Text style={{ ...SMALL, ...MUTED, fontWeight: 500 }}>{`   ${status}`}</Text>
+              </>
+            }
+            description={description}
+          />
           <View style={{ marginTop: px(16) }}>
             <Figures
               figures={[
@@ -236,29 +230,22 @@ export function StocktakePdf({
             </Text>
           )}
           {showing.length > 0 && (
-            <Text style={{ ...textSize(px(12), 1.333), color: COLORS.muted, marginTop: px(8) }}>
+            <Text style={{ ...SMALL, ...MUTED, marginTop: px(8) }}>
               Showing: <Text style={{ color: COLORS.foreground }}>{showing.join(" · ")}</Text>
             </Text>
           )}
         </View>
         {lines.length === 0 && (
-          <Text
-            style={{
-              ...textSize(px(14), 1.4286),
-              textAlign: "center",
-              color: COLORS.muted,
-              paddingVertical: px(24),
-            }}
-          >
+          <EmptyTable>
             {showing.length === 0 ? "Nothing on the count list." : "No lines match."}
-          </Text>
+          </EmptyTable>
         )}
         {sheets.map(({ sheetNo, lines: sheetLines }, i) => {
           const value = values.get(sheetNo);
           return (
             // Each sheet after the first starts a page of its own.
             <View key={sheetNo ?? "found"} break={i > 0} style={{ ...BODY, marginTop: px(16) }}>
-              <Text style={{ ...textSize(px(14), 1.4286), fontWeight: 600, marginBottom: px(6) }}>
+              <TableHeading below={6}>
                 {sheetNo === null
                   ? "Found during the count"
                   : stocktake.sheets > 0
@@ -267,7 +254,7 @@ export function StocktakePdf({
                 <Text style={{ fontWeight: 400, color: COLORS.muted }}>
                   {` · ${title} · ${sheetLines[0]?.locationCode ?? ""}`}
                 </Text>
-              </Text>
+              </TableHeading>
               <PdfTable
                 columns={columns}
                 items={rowItems(sheetLines, (l) => String(l.id))}

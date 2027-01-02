@@ -29,13 +29,11 @@ const isRole = (role: string): role is Role => (ROLES as ReadonlyArray<string>).
 const mayDecide = (kind: PortalRequestKind) => (person: StaffRow) =>
   permissionsFor(person.roles.filter(isRole)).includes(decidePermission[kind]);
 
-/** The page a request opens on. */
 const pathOf = (id: number) => `/customer-requests/${id}`;
 
 /**
- * Tells staff of a customer's quote or order request (docs/notifications.md, "Customer
- * requests"): whoever is linked to the account's rep code, and the order desk, which is everyone
- * in Sales who isn't linked to a rep code and whoever an admin put on it. While that is nobody,
+ * See docs/notifications.md, "Customer requests": the account's rep, and the order desk, which is
+ * everyone in Sales not linked to a rep code and whoever an admin put on it. While that is nobody,
  * the managers and admins.
  */
 export class RequestNotices extends Context.Service<RequestNotices>()(
@@ -45,7 +43,6 @@ export class RequestNotices extends Context.Service<RequestNotices>()(
       const sql = yield* SqlClient.SqlClient;
       const notifications = yield* NotificationRepo;
 
-      /** Joins the caller's transaction. */
       const sent = Effect.fn("RequestNotices.sent")(function* (
         customerCode: string,
         request: PortalRequestView,
@@ -102,7 +99,6 @@ export class RequestNotices extends Context.Service<RequestNotices>()(
         );
       });
 
-      /** Takes back the unread notices of a request a colleague has decided. */
       const decided = Effect.fn("RequestNotices.decided")(function* (id: number) {
         yield* sql`
           DELETE FROM notifications

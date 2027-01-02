@@ -4,7 +4,7 @@ import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as SqlClient from "effect/sql/SqlClient";
 import { excerptOf, NotificationRepo } from "../notifications/NotificationRepo.ts";
-import { canOpen, staffWhere } from "../notifications/recipients.ts";
+import { canOpen, type StaffRow, staffWhere } from "../notifications/recipients.ts";
 import {
   type ApprovalRules,
   actsAsApprover,
@@ -16,18 +16,15 @@ import { invalid } from "../shared/refusals.ts";
 import { isForeign, type SaleCurrency } from "./currency.ts";
 import { type LinePricing, OrderPricing } from "./OrderPricing.ts";
 
-/** A line's typed price beside the one on file. */
-export interface TypedPrice {
+interface TypedPrice {
   readonly specVersionId: number | null;
   readonly quantity: number;
   readonly priceUnitCode: string;
   readonly currency: SaleCurrency;
   readonly pricing: LinePricing;
-  /** The quoted break or the customer's price for the quantity; null when nothing prices it. */
   readonly onFile: number | null;
 }
 
-/** A price typed below the one on file. */
 export interface PriceCut {
   readonly from: number;
   readonly price: number;
@@ -35,15 +32,7 @@ export interface PriceCut {
   readonly needsApproval: string | null;
 }
 
-/** Whether `price` is below `onFile`, both to the 3 decimals a line keeps. */
-export const isCut = (price: number, onFile: number | null): onFile is number =>
-  onFile !== null && roundLinePrice(price) < roundLinePrice(onFile);
-
-/**
- * Order line prices typed below the quoted or approved price (docs/sales.md, "A price below the
- * quoted one"): they take a reason, the people who approve quotes are told, and one under the
- * minimum margin waits for one of them, as a quote at that price would.
- */
+/** Prices typed below the one on file (docs/sales.md, "A price below the quoted one"). */
 export class OrderPriceCuts extends Context.Service<OrderPriceCuts>()(
   "rl-one/sales/OrderPriceCuts",
   {
@@ -52,7 +41,6 @@ export class OrderPriceCuts extends Context.Service<OrderPriceCuts>()(
       const prices = yield* OrderPricing;
       const notifications = yield* NotificationRepo;
 
-      /** Why a price this low goes to an approver, or null when it may be taken. */
       const approvalReason = Effect.fn("OrderPriceCuts.approvalReason")(function* (
         typed: TypedPrice,
         rules: ApprovalRules,
@@ -76,11 +64,11 @@ export class OrderPriceCuts extends Context.Service<OrderPriceCuts>()(
           : null;
       });
 
-      /** The cut a typed price makes, for the signed-in user; null when it is none. */
       const judge = Effect.fn("OrderPriceCuts.judge")(function* (typed: TypedPrice) {
         const { pricing, onFile } = typed;
         // A price on file, a lower quantity's or the customer's list, was agreed.
-        if (pricing.source !== "manual" || !isCut(pricing.price, onFile)) return null;
+        if (pricing.source !== "manual" || onFile === null) return null;
+        if (roundLinePrice(pricing.price) >= roundLinePrice(onFile)) return null;
         return {
           from: onFile,
           price: pricing.price,
@@ -88,32 +76,44 @@ export class OrderPriceCuts extends Context.Service<OrderPriceCuts>()(
         } satisfies PriceCut;
       });
 
-      /** The reason given for a cut; refused without one. */
       const reasonFor = (reason: string | undefined) => {
-        const given = reason?.trim() ?? "";
-        return given === ""
-          ? Effect.fail(
+        const given = reason?.trim();
+        return given
+          ? Effect.succeed(given)
+          : Effect.fail(
               invalid(
                 "Say why the price is below the one on file: the reason is kept on the order",
               ),
-            )
-          : Effect.succeed(given);
+            );
       };
 
-      const orderOf = (orderNo: number) =>
-        sql<{ customerName: string }>`
+      const tell = Effect.fn("OrderPriceCuts.tell")(function* (
+        orderNo: number,
+        people: ReadonlyArray<StaffRow>,
+        excerpt: string,
+      ) {
+        const user = yield* CurrentUser;
+        const [row] = yield* sql<{ customerName: string }>`
           SELECT c.name AS "customerName" FROM sales_orders so
           JOIN customers c ON c.code = so.customer_code WHERE so.order_no = ${orderNo}
-        `.pipe(
-          Effect.map(([row]) => ({
-            recordKind: "salesOrder" as const,
-            recordKey: String(orderNo),
-            recordLabel: `Order ${orderNo}${row ? ` · ${row.customerName}` : ""}`,
-            path: `/orders/${orderNo}`,
-            commentId: null,
-          })),
-          Effect.orDie,
+        `.pipe(Effect.orDie);
+        yield* notifications.notify(
+          people
+            .filter((person) => canOpen("salesOrder", person))
+            .map((person) => ({
+              recordKind: "salesOrder",
+              recordKey: String(orderNo),
+              recordLabel: `Order ${orderNo}${row ? ` · ${row.customerName}` : ""}`,
+              path: `/orders/${orderNo}`,
+              commentId: null,
+              userId: person.id,
+              kind: "approval",
+              actorId: user.id,
+              actorName: user.name || user.email,
+              excerpt,
+            })),
         );
+      });
 
       /** Takes back the line's cut that still waits: its price was settled another way. */
       const withdraw = Effect.fn("OrderPriceCuts.withdraw")(function* (lineId: number) {
@@ -124,10 +124,7 @@ export class OrderPriceCuts extends Context.Service<OrderPriceCuts>()(
         `.pipe(Effect.orDie);
       });
 
-      /**
-       * Keeps a line's cut with its reason, in the caller's transaction, and tells the people who
-       * approve quotes. One that needs approval waits, in place of any other the line had waiting.
-       */
+      /** In the caller's transaction. One that needs approval replaces any the line had waiting. */
       const record = Effect.fn("OrderPriceCuts.record")(function* (
         lineId: number,
         cut: PriceCut,
@@ -164,29 +161,20 @@ export class OrderPriceCuts extends Context.Service<OrderPriceCuts>()(
         `.pipe(Effect.orDie);
         const { orderNo, lineNo, partNo, currencyCode } = line!;
         const rules = yield* readApprovalRules(sql);
-        const about = yield* orderOf(orderNo);
         const money = (value: number) => `${currencyCode === "USD" ? "US$" : "$"}${value}`;
         const what = `Line ${lineNo}, ${partNo}: ${money(cut.from)} to ${money(cut.price)}`;
-        const people = (yield* approversUnder(sql, rules)).filter(
-          (person) => person.id !== user.id && canOpen("salesOrder", person),
-        );
-        yield* notifications.notify(
-          people.map((person) => ({
-            ...about,
-            userId: person.id,
-            kind: "approval" as const,
-            actorId: user.id,
-            actorName: user.name || user.email,
-            excerpt: excerptOf(
-              waits
-                ? `Price cut to approve. ${what}: ${cut.needsApproval}. Reason: ${reason}`
-                : `Price cut. ${what}. Reason: ${reason}`,
-            ),
-          })),
+        const approvers = yield* approversUnder(sql, rules);
+        yield* tell(
+          orderNo,
+          approvers.filter((person) => person.id !== user.id),
+          excerptOf(
+            waits
+              ? `Price cut to approve. ${what}: ${cut.needsApproval}. Reason: ${reason}`
+              : `Price cut. ${what}. Reason: ${reason}`,
+          ),
         );
       });
 
-      /** Tells whoever asked for a cut what became of it. */
       const answered = Effect.fn("OrderPriceCuts.answered")(function* (
         line: { readonly orderNo: number; readonly lineNo: number },
         askedBy: string | null,
@@ -194,22 +182,13 @@ export class OrderPriceCuts extends Context.Service<OrderPriceCuts>()(
       ) {
         const user = yield* CurrentUser;
         if (askedBy === null || askedBy === user.id) return;
-        const about = yield* orderOf(line.orderNo);
         const name = user.name || user.email;
-        const people = yield* staffWhere(sql, sql`u.id = ${askedBy}`);
-        yield* notifications.notify(
-          people
-            .filter((person) => canOpen("salesOrder", person))
-            .map((person) => ({
-              ...about,
-              userId: person.id,
-              kind: "approval" as const,
-              actorId: user.id,
-              actorName: name,
-              excerpt: approved
-                ? `Line ${line.lineNo}'s price was approved by ${name}`
-                : `Line ${line.lineNo}'s price was refused by ${name}: the line keeps the price it had`,
-            })),
+        yield* tell(
+          line.orderNo,
+          yield* staffWhere(sql, sql`u.id = ${askedBy}`),
+          approved
+            ? `Line ${line.lineNo}'s price was approved by ${name}`
+            : `Line ${line.lineNo}'s price was refused by ${name}: the line keeps the price it had`,
         );
       });
 

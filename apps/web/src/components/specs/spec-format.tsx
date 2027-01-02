@@ -47,7 +47,6 @@ export const halfSize = (length: string, width: string): string | undefined =>
     ? undefined
     : "Enter both the length and the width";
 
-/** A form field holding inches. */
 export const InchesField = Schema.String.check(Schema.makeFilter((v: string) => sizeProblem(v)));
 
 /** L × W × D, dropping a zero depth (sheets and pads have two dimensions). */
@@ -80,10 +79,8 @@ export function SpecStatusBadge({ status }: { readonly status: SpecStatus }) {
 
 /** Board grades often end in their flute ("ECT32 C"); drop it where the flute shows beside. */
 export const gradeWithoutFlute = (grade: string | null, flute: string | null) => {
-  if (!grade) return grade;
-  if (!flute) return grade;
   const suffix = ` ${flute}`;
-  return grade.endsWith(suffix) ? grade.slice(0, -suffix.length) : grade;
+  return flute && grade?.endsWith(suffix) ? grade.slice(0, -suffix.length) : grade;
 };
 
 /** A list's Board cell: the flute in a chip, then the grade without it. */

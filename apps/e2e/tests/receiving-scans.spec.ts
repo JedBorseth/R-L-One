@@ -21,7 +21,12 @@ test.describe.configure({ timeout: 120_000 });
 async function dueToday(
   rpc: Rpc,
   type: "sundry" | "board",
-  line: Record<string, unknown>,
+  line: {
+    readonly quantity: number;
+    readonly partId?: number;
+    readonly description?: string;
+    readonly unitCode?: string;
+  },
   gradeId?: number,
 ) {
   const supplierCode = testCode("", 10);

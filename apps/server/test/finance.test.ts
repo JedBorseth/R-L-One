@@ -974,6 +974,7 @@ suite("finance", (it) => {
 
   it("a credit override lets one order, and the lines added to it, through", function* () {
     const { customerCode, specNo } = yield* newSpec({
+      taxPct: 5,
       machines: 1,
       customer: { creditStatus: "on_stop" },
     });

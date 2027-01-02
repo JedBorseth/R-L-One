@@ -1,4 +1,5 @@
 import {
+  type PriceChangeRpcs,
   QuoteTypeId,
   SpecRecost,
   SpecRecostBreak,
@@ -8,35 +9,31 @@ import {
   SpecStatus,
 } from "@rl-one/domain";
 import { type QuotingContext, runSpecCosting, unpricedBoardMessage } from "@rl-one/domain/quoting";
-import * as Arr from "effect/Array";
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as Schema from "effect/Schema";
+import * as Struct from "effect/Struct";
 import * as SqlClient from "effect/sql/SqlClient";
-import { decodeRows } from "../estimating/sqlSupport.ts";
+import { insertRows } from "../estimating/sqlSupport.ts";
 import { QuoteEngines } from "../quoting/QuoteEngines.ts";
 import { QuotingSetupRepo } from "../quoting/QuotingSetupRepo.ts";
 import { actorId } from "../shared/Actor.ts";
 import { atOnce } from "../shared/atOnce.ts";
+import type { Payloads } from "../shared/payload.ts";
 import { invalid, notFound } from "../shared/refusals.ts";
+import { atomic, rowAs, rowsAs, rowsOf } from "../shared/rows.ts";
 import { VERSION_ORDERED } from "../shared/sampleParts.ts";
+import { given, oneOr } from "../shared/sqlParts.ts";
 import { SpecCostingRepo } from "../specs/SpecCostingRepo.ts";
 
-export interface RecostScope {
-  readonly machineCode?: string;
-  readonly stockBoardPartId?: number;
-  readonly customerCode?: string;
-}
+type Sent = Payloads<typeof PriceChangeRpcs>;
+type RecostScope = Sent["previewSpecRecost"];
 
+const named = Struct.omit(SpecRecostItem.fields, ["recostable", "skipReason", "breaks"]);
 const Candidate = Schema.Struct({
+  ...named,
   versionId: Schema.Int,
-  specNo: Schema.String,
-  versionNo: Schema.Int,
-  customerCode: Schema.String,
-  customerName: Schema.String,
-  description: Schema.String,
-  status: SpecStatus,
   quoteType: Schema.NullOr(Schema.String),
   inputs: Schema.Unknown,
   ordered: Schema.Boolean,
@@ -50,34 +47,19 @@ const Candidate = Schema.Struct({
   ),
 });
 type Candidate = typeof Candidate.Type;
+const readCandidates = rowsAs(Candidate);
 
-const Run = Schema.Struct({
-  id: Schema.Int,
-  scopeLabel: Schema.String,
-  reason: Schema.String,
-  createdAt: Schema.Date,
-  createdBy: Schema.NullOr(Schema.String),
-  specCount: Schema.Int,
-});
-
-const Line = Schema.Struct({
-  specNo: Schema.String,
-  versionNo: Schema.Int,
-  customerCode: Schema.String,
-  customerName: Schema.String,
-  description: Schema.String,
+const readRuns = rowsAs(SpecRecostSummary);
+const readLines = rowsOf({
+  ...named,
+  ...SpecRecostBreak.fields,
   status: Schema.NullOr(SpecStatus),
-  quantity: Schema.Int,
-  oldCostPer1000: Schema.NullOr(Schema.Number),
-  newCostPer1000: Schema.NullOr(Schema.Number),
-  oldPriceEach: Schema.NullOr(Schema.Number),
-  newPriceEach: Schema.NullOr(Schema.Number),
-  priceFixed: Schema.Boolean,
 });
+const readLabels = rowsOf({ label: Schema.String });
+const readId = rowAs(Schema.Struct({ id: Schema.Int }));
 
 const isQuoteType = Schema.is(QuoteTypeId);
 
-/** Why a costed version is not recosted; null when it is. */
 const skipReasonOf = (c: Candidate): string | null => {
   if (c.status === "approved" || c.status === "live") {
     return "Approved: its prices follow customer price increases, not recosts";
@@ -91,11 +73,8 @@ const skipReasonOf = (c: Candidate): string | null => {
 };
 
 /**
- * Recosting many specs at once (OrderlineBOX PCKs008 Spec Rate Change, PCKm007's Recost and
- * WIPm002's recost spec process cost): each costed spec in scope is costed again on the quote
- * engine with its saved inputs, from today's price books, quoting rates and FX, as `costSpec`
- * costs one (rates the inputs copied from Setup at today's too), and every break's old and new
- * cost and price is recorded with the reason.
+ * Each costed spec in scope is costed again with its saved inputs at today's prices and rates, as
+ * `costSpec` costs one (OrderlineBOX PCKs008, PCKm007 and WIPm002).
  */
 export class SpecRecostRepo extends Context.Service<SpecRecostRepo>()(
   "rl-one/price-changes/SpecRecostRepo",
@@ -105,44 +84,37 @@ export class SpecRecostRepo extends Context.Service<SpecRecostRepo>()(
       const costing = yield* SpecCostingRepo;
       const setup = yield* QuotingSetupRepo;
       const engines = yield* QuoteEngines;
-      const decodeCandidates = decodeRows(Candidate);
-      const decodeRuns = decodeRows(Run);
-      const decodeLines = decodeRows(Line);
-      const decodeLabel = decodeRows(Schema.Struct({ label: Schema.String }));
 
-      const scopeLabel = Effect.fn("SpecRecostRepo.scopeLabel")(function* (scope: RecostScope) {
+      const scopeLabel = Effect.fn("SpecRecostRepo.scopeLabel")(function* ({
+        machineCode,
+        stockBoardPartId,
+        customerCode,
+      }: RecostScope) {
         const parts: Array<string> = [];
-        if (scope.machineCode !== undefined) {
-          const [m] = yield* decodeLabel(sql`
+        if (machineCode !== undefined) {
+          const m = yield* sql`
             SELECT code || CASE WHEN description = '' THEN '' ELSE ' ' || description END AS label
-            FROM machines WHERE code = ${scope.machineCode}
-          `);
-          if (!m) return yield* notFound("Machine", scope.machineCode);
+            FROM machines WHERE code = ${machineCode}
+          `.pipe(readLabels, oneOr(notFound("Machine", machineCode)));
           parts.push(`run on ${m.label}`);
         }
-        if (scope.stockBoardPartId !== undefined) {
-          const [p] = yield* decodeLabel(sql`
-            SELECT part_no AS label FROM parts
-            WHERE id = ${scope.stockBoardPartId} AND kind = 'board'
-          `);
-          if (!p) {
-            return yield* notFound("Board", scope.stockBoardPartId);
-          }
+        if (stockBoardPartId !== undefined) {
+          const p = yield* sql`
+            SELECT part_no AS label FROM parts WHERE id = ${stockBoardPartId} AND kind = 'board'
+          `.pipe(readLabels, oneOr(notFound("Board", stockBoardPartId)));
           parts.push(`are made from board ${p.label}`);
         }
-        if (scope.customerCode !== undefined) {
-          const [c] = yield* decodeLabel(sql`
-            SELECT code || ' ' || name AS label FROM customers WHERE code = ${scope.customerCode}
-          `);
-          if (!c) return yield* notFound("Customer", scope.customerCode);
+        if (customerCode !== undefined) {
+          const c = yield* sql`
+            SELECT code || ' ' || name AS label FROM customers WHERE code = ${customerCode}
+          `.pipe(readLabels, oneOr(notFound("Customer", customerCode)));
           parts.push(`belong to ${c.label}`);
         }
         return parts.length === 0 ? "Every costed item" : `Items that ${parts.join(" and ")}`;
       });
 
-      /** The latest version of each current spec in scope, with its saved costing. */
       const candidates = (scope: RecostScope, specNos?: ReadonlyArray<string>) =>
-        decodeCandidates(sql`
+        sql`
           SELECT v.id AS "versionId", s.item_no AS "specNo", v.version_no AS "versionNo",
                  s.customer_code AS "customerCode", c.name AS "customerName", v.description,
                  v.status, sc.quote_type AS "quoteType", sc.inputs,
@@ -159,36 +131,26 @@ export class SpecRecostRepo extends Context.Service<SpecRecostRepo>()(
           JOIN spec_versions v ON v.spec_id = s.id AND v.version_no = s.latest_version
           JOIN customers c ON c.code = s.customer_code
           LEFT JOIN spec_costings sc ON sc.spec_version_id = v.id
-          WHERE ${sql.and([
-            sql`NOT s.archived`,
-            scope.machineCode === undefined
-              ? sql`true`
-              : sql`EXISTS (SELECT 1 FROM spec_route_ops r
+          WHERE ${sql.and(
+            given(
+              sql`NOT s.archived`,
+              scope.machineCode !== undefined &&
+                sql`EXISTS (SELECT 1 FROM spec_route_ops r
                             WHERE r.spec_version_id = v.id AND r.machine_code = ${scope.machineCode})`,
-            scope.stockBoardPartId === undefined
-              ? sql`true`
-              : sql`v.stock_board_part_id = ${scope.stockBoardPartId}`,
-            scope.customerCode === undefined
-              ? sql`true`
-              : sql`s.customer_code = ${scope.customerCode}`,
-            specNos === undefined ? sql`true` : sql`s.item_no IN ${sql.in(specNos)}`,
-          ])}
+              scope.stockBoardPartId !== undefined &&
+                sql`v.stock_board_part_id = ${scope.stockBoardPartId}`,
+              scope.customerCode !== undefined && sql`s.customer_code = ${scope.customerCode}`,
+              specNos !== undefined && sql`s.item_no IN ${sql.in(specNos)}`,
+            ),
+          )}
           ORDER BY s.customer_code, s.item_no
-        `);
+        `.pipe(readCandidates);
 
-      /** The saved inputs with the rates they copied from Setup at today's. */
       const todaysInputs = (c: Candidate, ctx: QuotingContext) =>
         engines.atTodaysRates(c.quoteType as QuoteTypeId, c.inputs, ctx);
 
       const breaksOf = (c: Candidate, ctx: QuotingContext): SpecRecostItem => {
-        const base = {
-          specNo: c.specNo,
-          versionNo: c.versionNo,
-          customerCode: c.customerCode,
-          customerName: c.customerName,
-          description: c.description,
-          status: c.status,
-        };
+        const { breaks: before, ...base } = c;
         const skip = skipReasonOf(c);
         const skipped = (reason: string) =>
           new SpecRecostItem({ ...base, recostable: false, skipReason: reason, breaks: [] });
@@ -208,7 +170,7 @@ export class SpecRecostRepo extends Context.Service<SpecRecostRepo>()(
         }
         const unpriced = unpricedBoardMessage(costed.result);
         if (unpriced !== null) return skipped(unpriced);
-        const current = new Map(c.breaks.map((b) => [b.quantity, b]));
+        const current = new Map(before.map((b) => [b.quantity, b]));
         const breaks = costed.breaks.map((b) => {
           const was = current.get(b.quantity);
           const pinned = was?.priceFixed === true && was.priceEach !== null;
@@ -217,12 +179,12 @@ export class SpecRecostRepo extends Context.Service<SpecRecostRepo>()(
             oldCostPer1000: was?.costPer1000 ?? null,
             newCostPer1000: b.costPer1000,
             oldPriceEach: was?.priceEach ?? null,
-            newPriceEach: pinned ? (was?.priceEach ?? b.priceEach) : b.priceEach,
+            newPriceEach: pinned ? was.priceEach : b.priceEach,
             priceFixed: pinned,
           });
         });
         const kept = new Set(costed.breaks.map((b) => b.quantity));
-        const dropped = c.breaks
+        const dropped = before
           .filter((b) => !kept.has(b.quantity))
           .map(
             (b) =>
@@ -256,8 +218,20 @@ export class SpecRecostRepo extends Context.Service<SpecRecostRepo>()(
         });
       });
 
-      const linesOf = (recostId: number) =>
-        decodeLines(sql`
+      const runs = sql`
+        SELECT r.id, r.scope_label AS "scopeLabel", r.reason, r.created_at AS "createdAt",
+               said_by(u.name, r.via_ai) AS "createdBy",
+               (SELECT count(DISTINCT l.item_no)::int FROM spec_recost_lines l
+                WHERE l.recost_id = r.id) AS "specCount"
+        FROM spec_recosts r LEFT JOIN auth_user u ON u.id = r.created_by
+      `;
+
+      const get = Effect.fn("SpecRecostRepo.get")(function* (id: number) {
+        const run = yield* sql`${runs} WHERE r.id = ${id}`.pipe(
+          readRuns,
+          oneOr(notFound("SpecRecost", id)),
+        );
+        const lines = yield* sql`
           SELECT l.item_no AS "specNo", l.version_no AS "versionNo",
                  l.customer_code AS "customerCode", coalesce(c.name, '') AS "customerName",
                  coalesce(v.description, '') AS description, v.status,
@@ -268,32 +242,13 @@ export class SpecRecostRepo extends Context.Service<SpecRecostRepo>()(
           FROM spec_recost_lines l
           LEFT JOIN customers c ON c.code = l.customer_code
           LEFT JOIN spec_versions v ON v.id = l.spec_version_id
-          WHERE l.recost_id = ${recostId}
+          WHERE l.recost_id = ${id}
           ORDER BY l.customer_code, l.item_no, l.quantity
-        `);
-
-      const get = Effect.fn("SpecRecostRepo.get")(function* (id: number) {
-        const [run] = yield* decodeRuns(sql`
-          SELECT r.id, r.scope_label AS "scopeLabel", r.reason, r.created_at AS "createdAt",
-                 said_by(u.name, r.via_ai) AS "createdBy",
-                 (SELECT count(DISTINCT l.item_no)::int FROM spec_recost_lines l
-                  WHERE l.recost_id = r.id) AS "specCount"
-          FROM spec_recosts r LEFT JOIN auth_user u ON u.id = r.created_by
-          WHERE r.id = ${id}
-        `);
-        if (!run) return yield* notFound("SpecRecost", id);
-        const lines = yield* linesOf(id);
+        `.pipe(readLines);
         const items: Array<SpecRecostItem> = [];
         for (const line of lines) {
           const last = items.at(-1);
-          const brk = new SpecRecostBreak({
-            quantity: line.quantity,
-            oldCostPer1000: line.oldCostPer1000,
-            newCostPer1000: line.newCostPer1000,
-            oldPriceEach: line.oldPriceEach,
-            newPriceEach: line.newPriceEach,
-            priceFixed: line.priceFixed,
-          });
+          const brk = new SpecRecostBreak(line);
           if (last && last.specNo === line.specNo && last.versionNo === line.versionNo) {
             items[items.length - 1] = new SpecRecostItem({
               ...last,
@@ -302,11 +257,7 @@ export class SpecRecostRepo extends Context.Service<SpecRecostRepo>()(
           } else {
             items.push(
               new SpecRecostItem({
-                specNo: line.specNo,
-                versionNo: line.versionNo,
-                customerCode: line.customerCode,
-                customerName: line.customerName,
-                description: line.description,
+                ...line,
                 status: line.status ?? "pending",
                 recostable: true,
                 skipReason: null,
@@ -315,19 +266,10 @@ export class SpecRecostRepo extends Context.Service<SpecRecostRepo>()(
             );
           }
         }
-        return new SpecRecost({
-          id: run.id,
-          scopeLabel: run.scopeLabel,
-          reason: run.reason,
-          createdAt: run.createdAt,
-          createdBy: run.createdBy,
-          items,
-        });
+        return new SpecRecost({ ...run, items });
       });
 
-      const apply = Effect.fn("SpecRecostRepo.apply")(function* (
-        input: RecostScope & { readonly specNos: ReadonlyArray<string>; readonly reason: string },
-      ) {
+      const apply = Effect.fn("SpecRecostRepo.apply")(function* (input: Sent["applySpecRecost"]) {
         const reason = input.reason.trim();
         if (reason === "") {
           return yield* invalid("Give the reason for the recost");
@@ -335,87 +277,62 @@ export class SpecRecostRepo extends Context.Service<SpecRecostRepo>()(
         if (input.specNos.length === 0) {
           return yield* invalid("Choose at least one item to recost");
         }
-        const scope: RecostScope = {
-          ...(input.machineCode === undefined ? {} : { machineCode: input.machineCode }),
-          ...(input.stockBoardPartId === undefined
-            ? {}
-            : { stockBoardPartId: input.stockBoardPartId }),
-          ...(input.customerCode === undefined ? {} : { customerCode: input.customerCode }),
-        };
+        const scope = Struct.pick(input, ["machineCode", "stockBoardPartId", "customerCode"]);
         const label = yield* scopeLabel(scope);
         const by = yield* actorId;
-        const id = yield* sql
-          .withTransaction(
-            Effect.gen(function* () {
-              const ctx = yield* context;
-              const rows = yield* candidates(scope, input.specNos);
-              const [run] = yield* decodeRows(Schema.Struct({ id: Schema.Int }))(sql`
+        return yield* Effect.gen(function* () {
+          const ctx = yield* context;
+          const rows = yield* candidates(scope, input.specNos);
+          const run = yield* sql`
                 INSERT INTO spec_recosts (scope, scope_label, reason, created_by)
                 VALUES (${JSON.stringify(scope)}::jsonb, ${label}, ${reason}, ${by})
                 RETURNING id
-              `);
-              const recostId = run!.id;
-              let done = 0;
-              for (const row of rows) {
-                const item = breaksOf(row, ctx);
-                if (!item.recostable || row.quoteType === null) continue;
-                // As costing one spec: the inputs it was previewed at, saved with the new costs.
-                const costed = yield* costing
-                  .cost({
-                    specNo: row.specNo,
-                    versionNo: row.versionNo,
-                    quoteType: row.quoteType as QuoteTypeId,
-                    inputs: todaysInputs(row, ctx),
-                  })
-                  .pipe(
-                    Effect.as(true),
-                    Effect.catchTags({
-                      InvalidState: () => Effect.succeed(false),
-                      ValidationFailed: () => Effect.succeed(false),
-                      NotFound: () => Effect.succeed(false),
-                    }),
-                  );
-                if (!costed) continue;
-                done += 1;
-                const lines: Array<Record<string, unknown>> = item.breaks.map((b) => ({
-                  recost_id: recostId,
-                  spec_version_id: row.versionId,
-                  item_no: row.specNo,
-                  version_no: row.versionNo,
-                  customer_code: row.customerCode,
-                  quantity: b.quantity,
-                  old_cost_per_1000: b.oldCostPer1000,
-                  new_cost_per_1000: b.newCostPer1000,
-                  old_price_each: b.oldPriceEach,
-                  new_price_each: b.newPriceEach,
-                  price_fixed: b.priceFixed,
-                }));
-                if (Arr.isReadonlyArrayNonEmpty(lines)) {
-                  yield* sql`INSERT INTO spec_recost_lines ${sql.insert(lines)}`;
-                }
-              }
-              if (done === 0) {
-                return yield* invalid("None of the chosen items can be recosted any more");
-              }
-              return recostId;
-            }),
-          )
-          .pipe(Effect.catchTag("SqlError", Effect.die));
-        return yield* get(id);
+              `.pipe(readId);
+          let done = 0;
+          for (const row of rows) {
+            const item = breaksOf(row, ctx);
+            if (!item.recostable || row.quoteType === null) continue;
+            // As costing one spec: the inputs it was previewed at, saved with the new costs.
+            const costed = yield* costing
+              .cost({
+                specNo: row.specNo,
+                versionNo: row.versionNo,
+                quoteType: row.quoteType as QuoteTypeId,
+                inputs: todaysInputs(row, ctx),
+              })
+              .pipe(
+                Effect.as(true),
+                Effect.catchTag(["InvalidState", "ValidationFailed", "NotFound"], () =>
+                  Effect.succeed(false),
+                ),
+              );
+            if (!costed) continue;
+            done += 1;
+            const lines = item.breaks.map((b) => ({
+              recost_id: run.id,
+              spec_version_id: row.versionId,
+              item_no: row.specNo,
+              version_no: row.versionNo,
+              customer_code: row.customerCode,
+              quantity: b.quantity,
+              old_cost_per_1000: b.oldCostPer1000,
+              new_cost_per_1000: b.newCostPer1000,
+              old_price_each: b.oldPriceEach,
+              new_price_each: b.newPriceEach,
+              price_fixed: b.priceFixed,
+            }));
+            yield* insertRows(sql, "spec_recost_lines", lines);
+          }
+          if (done === 0) {
+            return yield* invalid("None of the chosen items can be recosted any more");
+          }
+          return run.id;
+        }).pipe(atomic(sql), Effect.flatMap(get));
       });
 
-      const list = Effect.fn("SpecRecostRepo.list")(function* () {
-        const runs = yield* decodeRuns(sql`
-          SELECT r.id, r.scope_label AS "scopeLabel", r.reason, r.created_at AS "createdAt",
-                 said_by(u.name, r.via_ai) AS "createdBy",
-                 (SELECT count(DISTINCT l.item_no)::int FROM spec_recost_lines l
-                  WHERE l.recost_id = r.id) AS "specCount"
-          FROM spec_recosts r LEFT JOIN auth_user u ON u.id = r.created_by
-          ORDER BY r.created_at DESC, r.id DESC
-          LIMIT 200
-        `);
-        return runs.map((r) => new SpecRecostSummary(r));
-      });
+      const list = Effect.fn("SpecRecostRepo.list")(() =>
+        sql`${runs} ORDER BY r.created_at DESC, r.id DESC LIMIT 200`.pipe(readRuns),
+      );
 
       return { preview, apply, list, get };
     }),

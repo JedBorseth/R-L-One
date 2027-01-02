@@ -40,7 +40,7 @@ export async function priceAndApprove(
   await rpc.setSpecStatus({ specNo, status: "approved" });
 }
 
-/** Orders `quantity` of an item for `dueIn` days from today. `woNo` is the job its line raised. */
+/** Orders `quantity` of an item for `dueIn` days from today. `woNo` is the job its line raised, 0 for a bought-in item, which has none. */
 export async function orderItem(
   rpc: Rpc,
   specNo: string,
@@ -52,13 +52,7 @@ export async function orderItem(
 ) {
   const dueOn = businessDaysFromToday(dueIn);
   const made = await rpc.createOrderFromSpec({ specNo, quantity, dueOn, ...more });
-  return {
-    ...made,
-    get woNo() {
-      if (made.line.worksOrderNo === null) throw new Error("the order line raised no works order");
-      return made.line.worksOrderNo;
-    },
-  };
+  return { ...made, woNo: made.line.worksOrderNo ?? 0 };
 }
 
 /** Presses the button of a dialog that ends it, and waits until the dialog is gone. */

@@ -1,12 +1,12 @@
-import type { MachineJob } from "@rl-one/domain";
+import type { JobStep, MachineJob } from "@rl-one/domain";
 import { type CsvColumn, csvOf } from "@/lib/csv";
 import { orderNumber } from "@/lib/order-ref";
 import { sampleText } from "./job-sample";
 import { shownStep, stepCount, stepStatus } from "./job-step-text";
 
 /**
- * A machine's outstanding jobs (OrderlineBOX PCKt036, Jobs By Machine) in words, for the
- * Bookings screen, its printed list and its CSV, so all three say the same.
+ * A machine's outstanding jobs (OrderlineBOX PCKt036, Jobs By Machine) in words, so the Bookings
+ * screen, its printed list and its CSV say the same.
  */
 
 /** Whether an operation could be booked as OrderlineBOX has it, and why not. */
@@ -15,6 +15,12 @@ export const bookableText = (j: MachineJob) =>
 
 /** A step planned on a day before `today` and still not done. */
 export const isOverdue = (j: MachineJob, today: string) => j.plannedOn < today;
+
+/** What `say` has of a step; nothing for a job of one. */
+const ofMany = (j: MachineJob, say: (step: JobStep) => string) => {
+  const step = shownStep(j.step);
+  return step === null ? "" : say(step);
+};
 
 const columns = (today: string): ReadonlyArray<CsvColumn<MachineJob>> => [
   { header: "Planned", value: (j) => j.plannedOn },
@@ -26,18 +32,9 @@ const columns = (today: string): ReadonlyArray<CsvColumn<MachineJob>> => [
   { header: "Machine", value: (j) => j.machineCode },
   {
     header: "Step",
-    value: (j) => {
-      const step = shownStep(j.step);
-      return step === null ? "" : stepCount(step).replace("/", " of ");
-    },
+    value: (j) => ofMany(j, (step) => stepCount(step).replace("/", " of ")),
   },
-  {
-    header: "Step status",
-    value: (j) => {
-      const step = shownStep(j.step);
-      return step === null ? "" : stepStatus(step);
-    },
-  },
+  { header: "Step status", value: (j) => ofMany(j, stepStatus) },
   { header: "Customer", value: (j) => j.customerName ?? "Stock job" },
   { header: "Customer PO", value: (j) => j.customerPo },
   {

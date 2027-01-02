@@ -4,8 +4,8 @@ import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 import type * as SqlClient from "effect/sql/SqlClient";
 import { copyStyle } from "../estimating/copyStyle.ts";
-import { decodeRows } from "../estimating/sqlSupport.ts";
 import { atOnce } from "../shared/atOnce.ts";
+import { rowsAs } from "../shared/rows.ts";
 
 /**
  * The RL One style a quote's style words mean (docs/quoting.md, "The quote's style on its
@@ -30,10 +30,9 @@ const FluteRow = Schema.Struct({
   boardFlutes: Schema.Array(Schema.String),
 });
 type FluteRow = typeof FluteRow.Type;
-const decodeStyles = decodeRows(StyleRow);
-const decodeFlutes = decodeRows(FluteRow);
+const readStyleRows = rowsAs(StyleRow);
+const readFluteRows = rowsAs(FluteRow);
 
-/** The style a conversion uses: a row RL One has, or one it adds. */
 export interface ConversionStyleChoice {
   /** Null when converting adds it. */
   readonly id: number | null;
@@ -47,15 +46,15 @@ export interface ConversionStyleChoice {
 interface Word {
   readonly is: RegExp;
   /**
-   * What RL One's style may be called, best first: a style number (FEFCO's, with or without its
-   * leading zero, as RL numbers them) or a word of its number or name.
+   * Best first: a style number (FEFCO's, with or without its leading zero, as RL numbers them) or a
+   * word of its number or name.
    */
   readonly known: ReadonlyArray<string>;
   /** The number and name it is added under when RL One has none of them. */
   readonly own: readonly [string, string];
 }
 
-/** Every style word a quote type gives (`SpecDraft.style`), most particular first. */
+/** Most particular first. */
 const WORDS: ReadonlyArray<Word> = [
   {
     is: /^RSC$/,
@@ -85,10 +84,8 @@ const WORDS: ReadonlyArray<Word> = [
   { is: /^INSERT$/, known: ["INSERT", "INSERTS"], own: ["INSERT", "Insert"] },
   { is: /^MANUAL BLANK$/, known: ["MANUAL"], own: ["MANUAL", "Manual blank"] },
 ];
-/** Anything typed on a custom quote that is none of them. */
 const OTHER: Word = { is: /./, known: ["CUSTOM"], own: ["CUSTOM", "Custom"] };
 
-/** A flute for a style of something that is not corrugated board (a kit). */
 const NO_FLUTE = "NA";
 
 const plain = (text: string) =>
@@ -122,10 +119,10 @@ const isSameFlute = (flutes: ReadonlyArray<FluteRow>, code: string, wanted: stri
 };
 
 /**
- * The style for a quote's style words in the flute it is quoted in (null: no corrugated board, as
- * a chipboard partition or a kit has). Without a flute it is never a style of some flute: the
- * item and its job sheet would name one the job is not made in, nor one of another thickness than
- * `material` ("40pt chipboard"). Null only when the quote names no style.
+ * The style for a quote's style words in the flute it is quoted in; null only when it names no
+ * style. Without a flute (no corrugated board) it is never a style of some flute, nor one of
+ * another thickness than `material` ("40pt chipboard"): the job sheet would name one the job is not
+ * made in.
  */
 export const chooseStyle = (
   styles: ReadonlyArray<StyleRow>,
@@ -145,7 +142,14 @@ export const chooseStyle = (
 const stylePoints = (st: StyleRow) =>
   pointsOf(st.description) ?? (/^\d{2,3}$/.test(st.fluteCode) ? Number(st.fluteCode) : null);
 
-/** The one of a style's flutes (`siblings`) that is in `wanted`, or that one to be added. */
+const use = ({ id, styleNo, fluteCode, description }: StyleRow): ConversionStyleChoice => ({
+  id,
+  styleNo,
+  fluteCode,
+  description,
+  copyOf: null,
+});
+
 const inFlute = (
   styles: ReadonlyArray<StyleRow>,
   flutes: ReadonlyArray<FluteRow>,
@@ -154,13 +158,6 @@ const inFlute = (
   wanted: string | null,
   material: string | null,
 ): ConversionStyleChoice => {
-  const use = (st: StyleRow): ConversionStyleChoice => ({
-    id: st.id,
-    styleNo: st.styleNo,
-    fluteCode: st.fluteCode,
-    description: st.description,
-    copyOf: null,
-  });
   if (wanted === null) {
     const solid = siblings.filter((st) => st.nonCorrugated);
     const points = pointsOf(material);
@@ -211,14 +208,12 @@ const BY_FLAPS = /^(RSC|HSC|FOL|SLEEVE|TWO PIECE)/;
 export const keptStyle = (
   styles: ReadonlyArray<StyleRow>,
   flutes: ReadonlyArray<FluteRow>,
-  styleId: number | null,
+  own: StyleRow,
   quoteStyle: string | undefined,
   flute: string | null,
   asItIs: boolean,
   material: string | null = null,
 ): ConversionStyleChoice | null => {
-  const own = styles.find((st) => st.id === styleId);
-  if (own === undefined) return null;
   const wanted = flute?.trim().toUpperCase() || null;
   const chosen = quoteStyle ? chooseStyle(styles, flutes, quoteStyle, flute, material) : null;
   const like =
@@ -242,37 +237,30 @@ export const keptStyle = (
     const siblings = styles.filter((st) => st.styleNo === own.styleNo);
     return inFlute(styles, flutes, siblings, [own.styleNo, own.description], wanted, material);
   }
-  return {
-    id: own.id,
-    styleNo: own.styleNo,
-    fluteCode: own.fluteCode,
-    description: own.description,
-    copyOf: null,
-  };
+  return use(own);
 };
 
 export const readStyles = Effect.fn("readStyles")(function* (sql: SqlClient.SqlClient) {
   const [styles, flutes] = yield* atOnce([
-    decodeStyles(sql`
+    sql`
       SELECT id, style_no AS "styleNo", flute_code AS "fluteCode", description, live,
              non_corrugated AS "nonCorrugated", blank_layout AS "blankLayout"
       FROM styles ORDER BY style_no, flute_code
-    `),
-    decodeFlutes(sql`
+    `.pipe(readStyleRows),
+    sql`
       SELECT code, description, board_flutes AS "boardFlutes" FROM flutes
-    `),
+    `.pipe(readFluteRows),
   ]);
   return { styles, flutes };
 });
 
 /**
- * The chosen style's id, adding it (and its flute, when RL One has no record of it) first when
- * it is a new one. Joins the caller's transaction.
+ * Adds the style, and its flute when RL One has no record of it, when it is a new one. Joins the
+ * caller's transaction.
  */
 export const ensureStyle = Effect.fn("ensureStyle")(function* (
   sql: SqlClient.SqlClient,
   style: ConversionStyleChoice,
-  /** RL One's flutes, as `readStyles` read them. */
   flutes: ReadonlyArray<FluteRow>,
 ) {
   if (style.id !== null) return style.id;

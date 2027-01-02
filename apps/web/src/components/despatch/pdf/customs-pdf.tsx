@@ -7,10 +7,20 @@ import {
 } from "@rl-one/domain";
 import { bolLabel, palletCount, shipTo } from "@/components/despatch/bol-copy";
 import { invoiceIn } from "@/components/despatch/model";
+import { fullTable } from "@/components/pdf/kit/fit-table";
 import { itemText } from "@/components/pdf/kit/item-text";
-import { PageFooter, PdfPage } from "@/components/pdf/kit/page";
-import { COLORS, LEADING } from "@/components/pdf/kit/theme";
-import { companyAddressLines } from "@/lib/company-address";
+import { figure, type LinesColumn, LinesTable, totalRow } from "@/components/pdf/kit/lines-table";
+import {
+  fact,
+  MUTED,
+  PdfAddress,
+  PdfCompany,
+  PdfFactList,
+  PdfLetterhead,
+  SheetPage,
+  SideBySide,
+} from "@/components/pdf/kit/parts";
+import { COLORS, LEADING, u } from "@/components/pdf/kit/theme";
 import { countryName, TO_FILL_IN } from "@/lib/customs";
 import {
   amount,
@@ -20,8 +30,10 @@ import {
   formatNumber,
   unitValue,
 } from "@/lib/format";
-import { BOL_FULL_SIZE, LinesTable, piece, scaled } from "./bol-pdf";
-import { AddressBlock, type Fact, FactList, Letterhead, SectionHeading } from "./bol-pdf-parts";
+import { BOL_LOOK, Section } from "./bol-pdf";
+
+/** Its own pages, at full size, so it never changes how the BOL before it fits. */
+const FIT = fullTable(3);
 
 /**
  * The commercial invoice for customs that prints after a cross-border BOL (docs/transport.md,
@@ -29,8 +41,6 @@ import { AddressBlock, type Fact, FactList, Letterhead, SectionHeading } from ".
  * room to sign it. For the border only: it asks for no payment, and the customer's invoice, whose
  * number it carries, is another document. What nobody has set (an HS code, an origin, the importer's
  * tax number) leaves a blank to write in, and so do the terms of sale, which RL One doesn't keep.
- *
- * On pages of its own, at full size, so it never changes how the BOL before it fits.
  */
 export function CustomsPage({
   despatch: d,
@@ -41,144 +51,114 @@ export function CustomsPage({
   readonly customs: DespatchCustoms;
   readonly company: CompanySettings | null;
 }) {
-  const setting = { ...BOL_FULL_SIZE, paged: true };
-  const sc = scaled(setting);
-  const { s, v, room } = sc;
-  const tabular = { tnum: true } as const;
-  const strong = { weight: 600, tnum: true } as const;
-  const facts: ReadonlyArray<Fact> = [
-    ["Country of export", "Canada"],
-    ["Destination", countryName(customs.destinationCountry)],
-    ["Terms of sale", TO_FILL_IN],
-    ["Freight", FREIGHT_TERMS_LABELS[d.freightTerms]],
-    ...(d.freight?.amount
-      ? ([["Freight charged", formatMoneyIn(d.freight.amount, invoiceIn(d))]] as const)
-      : []),
-  ];
-  const customerPos = [...new Set(d.lines.map((l) => l.customerPo.trim()).filter(Boolean))];
-  const packing: ReadonlyArray<Fact> = [
-    ...(customerPos.length > 0 ? ([["Customer PO", customerPos.join(", ")]] as const) : []),
-    ["Pallets", formatInteger(palletCount(d))],
-    ["Gross weight", d.grossWeight === null ? TO_FILL_IN : `${formatNumber(d.grossWeight)} lb`],
-    ["Net weight", d.netWeight === null ? TO_FILL_IN : `${formatNumber(d.netWeight)} lb`],
+  const weight = (lb: number | null) => (lb === null ? TO_FILL_IN : `${formatNumber(lb)} lb`);
+  const customerPos = new Set(d.lines.map((l) => l.customerPo.trim()).filter(Boolean));
+  const columns: ReadonlyArray<LinesColumn<DespatchCustoms["lines"][number]>> = [
+    { head: "Goods", cell: (l) => [{ text: itemText(l.description), weight: 500 }] },
+    { head: "HS code", cell: (l) => [figure(l.hsCode || TO_FILL_IN)] },
+    {
+      head: "Origin",
+      cell: (l) => [{ text: l.originCountry === null ? TO_FILL_IN : countryName(l.originCountry) }],
+    },
+    {
+      head: "Quantity (each)",
+      right: true,
+      cell: (l) => [figure(formatNumber(l.quantity))],
+      total: figure(formatNumber(d.totalQuantity), 600),
+    },
+    { head: "Unit value", right: true, cell: (l) => [figure(unitValue(l.unitValue))] },
+    {
+      head: "Value",
+      right: true,
+      cell: (l) => [figure(amount(l.value))],
+      total: figure(
+        formatMoneyIn(customs.total, { currencyCode: customs.currencyCode, exchangeRate: null }),
+        600,
+      ),
+    },
   ];
   return (
-    <PdfPage
-      fontSize={s(12)}
-      lineHeight={LEADING.snug}
-      footer={<PageFooter label={`Commercial invoice, ${bolLabel(d)}`} />}
-    >
-      <Letterhead title="Commercial invoice" subtitle="For customs only: not a request for payment">
-        <FactList
-          size={12}
-          align="right"
+    <SheetPage fit={FIT} leading={LEADING.snug} label={`Commercial invoice, ${bolLabel(d)}`}>
+      <PdfLetterhead
+        title="Commercial invoice"
+        subtitle="For customs only: not a request for payment"
+      >
+        <PdfFactList
           width="content"
           facts={[
-            ...(d.invoiceNo === null
-              ? []
-              : ([["Invoice no.", String(d.invoiceNo), { mono: true }]] as const)),
+            ...fact("Invoice no.", d.invoiceNo === null ? "" : String(d.invoiceNo), { mono: true }),
             ["BOL no.", String(d.despatchNo), { mono: true }],
             ["Date", formatDate(d.despatchDate)],
             ["Currency", customs.currencyCode],
           ]}
         />
-      </Letterhead>
-      <View style={{ marginTop: v(16), flexDirection: "row", gap: s(16) }}>
-        <View style={{ flexGrow: 1, flexBasis: 0 }}>
-          <SectionHeading>Exporter</SectionHeading>
-          <Text style={{ fontWeight: 500 }}>{company?.name || "RL Packaging"}</Text>
-          {company && (
-            <>
-              {companyAddressLines(company).map((line) => (
-                <Text key={line}>{line}</Text>
-              ))}
-              {company.phone && <Text>Tel. {company.phone}</Text>}
-            </>
-          )}
-        </View>
-        <View style={{ flexGrow: 1, flexBasis: 0 }}>
-          <SectionHeading>Sold to</SectionHeading>
-          <AddressBlock address={d.invoiceAddress} />
+      </PdfLetterhead>
+      <SideBySide gap={16} style={{ marginTop: u(16) }}>
+        <Section heading="Exporter">
+          <PdfCompany company={company} />
+        </Section>
+        <Section heading="Sold to">
+          <PdfAddress address={d.invoiceAddress} />
           <Text>Importer's tax no. {customs.importerTaxNo || TO_FILL_IN}</Text>
-        </View>
-        <View style={{ flexGrow: 1, flexBasis: 0 }}>
-          <SectionHeading>Ship to</SectionHeading>
-          <AddressBlock address={shipTo(d)} />
-        </View>
-      </View>
-      <View style={{ marginTop: v(16), flexDirection: "row", gap: s(16) }}>
-        <View style={{ flexGrow: 1, flexBasis: 0 }}>
-          <FactList size={12} facts={facts} />
-        </View>
-        <View style={{ flexGrow: 1, flexBasis: 0 }}>
-          <FactList size={12} facts={packing} />
-        </View>
-      </View>
-      <LinesTable
-        sc={sc}
-        setting={setting}
-        columns={[
-          {
-            header: "Goods",
-            cells: customs.lines.map((l) => [piece(sc, itemText(l.description), { weight: 500 })]),
-          },
-          {
-            header: "HS code",
-            cells: customs.lines.map((l) => [piece(sc, l.hsCode || TO_FILL_IN, tabular)]),
-          },
-          {
-            header: "Origin",
-            cells: customs.lines.map((l) => [
-              piece(sc, l.originCountry === null ? TO_FILL_IN : countryName(l.originCountry)),
-            ]),
-          },
-          {
-            header: "Quantity (each)",
-            align: "right",
-            cells: customs.lines.map((l) => [piece(sc, formatNumber(l.quantity), tabular)]),
-            footer: piece(sc, formatNumber(d.totalQuantity), strong),
-          },
-          {
-            header: "Unit value",
-            align: "right",
-            cells: customs.lines.map((l) => [piece(sc, unitValue(l.unitValue), tabular)]),
-          },
-          {
-            header: "Value",
-            align: "right",
-            cells: customs.lines.map((l) => [piece(sc, amount(l.value), tabular)]),
-            footer: piece(
-              sc,
-              formatMoneyIn(customs.total, {
-                currencyCode: customs.currencyCode,
-                exchangeRate: null,
-              }),
-              strong,
+        </Section>
+        <Section heading="Ship to">
+          <PdfAddress address={shipTo(d)} />
+        </Section>
+      </SideBySide>
+      <SideBySide gap={16} style={{ marginTop: u(16) }}>
+        <PdfFactList
+          align="left"
+          width="fill"
+          facts={[
+            ["Country of export", "Canada"],
+            ["Destination", countryName(customs.destinationCountry)],
+            ["Terms of sale", TO_FILL_IN],
+            ["Freight", FREIGHT_TERMS_LABELS[d.freightTerms]],
+            ...fact(
+              "Freight charged",
+              d.freight?.amount ? formatMoneyIn(d.freight.amount, invoiceIn(d)) : "",
             ),
-          },
-        ]}
-        closing={
-          <View style={{ marginTop: v(24) }}>
-            <Text>I declare that the information on this invoice is true and correct.</Text>
-            <View style={{ marginTop: v(12), flexDirection: "row", gap: s(16) }}>
-              {["Name", "Signature", "Date"].map((label) => (
-                <View
-                  key={label}
-                  style={{
-                    flexGrow: 1,
-                    flexBasis: 0,
-                    paddingTop: room(28),
-                    borderBottomWidth: s(1),
-                    borderBottomColor: COLORS.foreground30,
-                  }}
-                >
-                  <Text style={{ color: COLORS.muted, fontSize: s(10) }}>{label}</Text>
-                </View>
-              ))}
-            </View>
-          </View>
-        }
-      />
-    </PdfPage>
+          ]}
+        />
+        <PdfFactList
+          align="left"
+          width="fill"
+          facts={[
+            ...fact("Customer PO", [...customerPos].join(", ")),
+            ["Pallets", formatInteger(palletCount(d))],
+            ["Gross weight", weight(d.grossWeight)],
+            ["Net weight", weight(d.netWeight)],
+          ]}
+        />
+      </SideBySide>
+      <LinesTable
+        columns={columns}
+        lines={customs.lines}
+        look={BOL_LOOK}
+        fit={FIT}
+        headPad={u(4)}
+        rowPad={u(6)}
+        style={{ marginTop: u(16) }}
+        sums={[totalRow(columns)]}
+      >
+        <View style={{ marginTop: u(24) }}>
+          <Text>I declare that the information on this invoice is true and correct.</Text>
+          <SideBySide gap={16} style={{ marginTop: u(12) }}>
+            {["Name", "Signature", "Date"].map((label) => (
+              <View
+                key={label}
+                style={{
+                  paddingTop: u(28),
+                  borderBottomWidth: u(1),
+                  borderBottomColor: COLORS.foreground30,
+                }}
+              >
+                <Text style={{ ...MUTED, fontSize: u(10) }}>{label}</Text>
+              </View>
+            ))}
+          </SideBySide>
+        </View>
+      </LinesTable>
+    </SheetPage>
   );
 }

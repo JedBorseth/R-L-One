@@ -9,22 +9,15 @@ import * as Layer from "effect/Layer";
 import * as Schedule from "effect/Schedule";
 import * as Schema from "effect/Schema";
 
-/**
- * The Bank of Canada's latest daily average US dollar rate, from its Valet API (series
- * FXUSDCAD: Canadian dollars per US dollar). The bank publishes each business day's rate by
- * about 16:30 Eastern.
- */
+/** CA$ per US$, published each business day by about 16:30 Eastern. */
 export const VALET_USDCAD_URL =
   "https://www.bankofcanada.ca/valet/observations/FXUSDCAD/json?recent=1";
 
-/** One business day's rate as the bank published it. */
 export interface BankRate {
   readonly rateDate: IsoDate;
-  /** CA$ per US$. */
   readonly rate: number;
 }
 
-/** The bank could not be reached, or sent nothing RL One can read as a rate. */
 export class BankOfCanadaUnavailable extends Schema.TaggedError<BankOfCanadaUnavailable>()(
   "BankOfCanadaUnavailable",
   { message: Schema.String },
@@ -52,7 +45,6 @@ export class BankOfCanada extends Context.Service<BankOfCanada>()("rl-one/quotin
     const unreachable = (detail: string) =>
       new BankOfCanadaUnavailable({ message: `Couldn't reach the Bank of Canada: ${detail}` });
 
-    /** The latest published USD/CAD rate. */
     const latestUsdCad = Effect.gen(function* () {
       const response = yield* client.get(VALET_USDCAD_URL).pipe(
         Effect.timeout("15 seconds"),
@@ -71,10 +63,8 @@ export class BankOfCanada extends Context.Service<BankOfCanada>()("rl-one/quotin
     return { latestUsdCad };
   }),
 }) {
-  /** Over any `HttpClient`. */
   static readonly layer = Layer.effect(BankOfCanada, BankOfCanada.make);
 
-  /** Over the runtime's `fetch` (Workers and Node alike). */
   static readonly layerLive = BankOfCanada.layer.pipe(Layer.provide(FetchHttpClient.layer));
 
   /** For tests: answers with `latest` (wrap it in `Effect.suspend` to vary it). */

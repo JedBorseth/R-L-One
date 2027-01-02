@@ -8,7 +8,7 @@ import { ArrowLeftIcon } from "lucide-react";
 import { useMemo, useRef, useState } from "react";
 import { toast } from "sonner";
 import { Choice } from "@/components/choice";
-import { DownloadPdf, PdfFrame, usePdf, usePdfFrame } from "@/components/pdf/kit/print-view";
+import { DownloadPdf, PdfFrame, usePdf, usePdfFrame } from "@/components/pdf/pdf-view";
 import {
   DocumentSkeleton,
   PrintButton,

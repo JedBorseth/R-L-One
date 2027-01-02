@@ -6,6 +6,7 @@ import {
   type SpecDetail,
   type SpecHandHoles,
   type SpecJoint,
+  type SpecQtyBreak,
   type SpecRouteOp,
   type SpecShroud,
   type SpecSummary,
@@ -15,7 +16,7 @@ import {
 } from "@rl-one/domain";
 import { itemNumber } from "@rl-one/domain/literals";
 import { itemColoursText } from "@rl-one/domain/quoting";
-import type { ReactNode } from "react";
+import type { ComponentProps, ReactNode } from "react";
 import { Code } from "@/components/app/page";
 import { condensedTable } from "@/components/data-table/condensed";
 import { useAccess } from "@/lib/access";
@@ -70,25 +71,26 @@ export const shroudLabel: Record<SpecShroud, string> = {
 };
 
 /** The packing a spec asks for beyond pallet and bundle quantities, in a line; "" for none. */
-export const packingText = (p: {
-  readonly palletQtyFixed: boolean;
-  readonly labelsPerPallet: number;
-  readonly straps: number;
-  readonly maxPalletHeight16ths: number;
-  readonly overhang: boolean;
-  readonly shrinkWrap: boolean;
-  readonly shroud: SpecShroud;
-}) =>
+export const packingText = (
+  p: Pick<
+    SpecDetail,
+    | "palletQtyFixed"
+    | "labelsPerPallet"
+    | "straps"
+    | "maxPalletHeight16ths"
+    | "overhang"
+    | "shrinkWrap"
+    | "shroud"
+  >,
+) =>
   [
-    p.palletQtyFixed ? "fixed quantity" : null,
-    p.labelsPerPallet > 0
-      ? `${p.labelsPerPallet} label${p.labelsPerPallet === 1 ? "" : "s"}`
-      : null,
-    p.straps > 0 ? `${p.straps} strap${p.straps === 1 ? "" : "s"}` : null,
-    p.maxPalletHeight16ths > 0 ? `max ${formatSixteenths(p.maxPalletHeight16ths)} high` : null,
-    p.overhang ? "overhang allowed" : null,
-    p.shrinkWrap ? "shrink wrap" : null,
-    p.shroud !== "none" ? `${shroudLabel[p.shroud].toLowerCase()} shroud` : null,
+    p.palletQtyFixed && "fixed quantity",
+    p.labelsPerPallet > 0 && `${p.labelsPerPallet} label${p.labelsPerPallet === 1 ? "" : "s"}`,
+    p.straps > 0 && `${p.straps} strap${p.straps === 1 ? "" : "s"}`,
+    p.maxPalletHeight16ths > 0 && `max ${formatSixteenths(p.maxPalletHeight16ths)} high`,
+    p.overhang && "overhang allowed",
+    p.shrinkWrap && "shrink wrap",
+    p.shroud !== "none" && `${shroudLabel[p.shroud].toLowerCase()} shroud`,
   ]
     .filter(Boolean)
     .join(" · ");
@@ -101,8 +103,31 @@ export const printLabel = {
   stamped: "Stamped",
 } as const;
 
-/** The headline size, big, with the blank underneath. */
+const by = (one: number, other: number) => `${formatSixteenths(one)} × ${formatSixteenths(other)}`;
+
+const SizeLine = (props: ComponentProps<"div">) => (
+  <div className="text-muted-foreground mt-1 text-xs tabular" {...props} />
+);
+
+function ScoresLine({
+  name,
+  scores,
+}: {
+  readonly name: string;
+  readonly scores: ReadonlyArray<number>;
+}) {
+  return (
+    scores.length > 0 && (
+      <SizeLine>
+        {name} scores {scoresInches(scores)} ({scoresMm(scores)})
+      </SizeLine>
+    )
+  );
+}
+
 export function SpecSize({ spec }: { readonly spec: SpecDetail }) {
+  const out = spec.numberOutDeckle * spec.numberOutChop;
+  const out2 = spec.numberOutDeckle2 * spec.numberOutChop2;
   return (
     <div className="bg-muted/40 rounded-lg border px-4 py-3">
       <div className="text-muted-foreground text-xs font-medium">Inside dimensions (L × W × D)</div>
@@ -110,34 +135,29 @@ export function SpecSize({ spec }: { readonly spec: SpecDetail }) {
         {formatDimensions(spec.length16ths, spec.width16ths, spec.depth16ths)}
       </div>
       {(spec.blankLength16ths > 0 || spec.blankWidth16ths > 0) && (
-        <div className="text-muted-foreground mt-1 text-xs tabular">
+        <SizeLine>
           {spec.partitionPieces && spec.blank2Width16ths > 0 ? "Long pieces blank" : "Blank"}{" "}
-          {formatSixteenths(spec.blankLength16ths)} × {formatSixteenths(spec.blankWidth16ths)}
-          {spec.numberOutDeckle * spec.numberOutChop > 1 && (
-            <> · {spec.numberOutDeckle * spec.numberOutChop} out</>
-          )}
+          {by(spec.blankLength16ths, spec.blankWidth16ths)}
+          {out > 1 && <> · {out} out</>}
           {spec.piecesPerUnit > 0 && <> · {spec.piecesPerUnit} a unit</>}
-        </div>
+        </SizeLine>
       )}
       {(spec.trimDeckle16ths > 0 || spec.trimChop16ths > 0) && (
-        <div className="text-muted-foreground mt-1 text-xs tabular">
+        <SizeLine>
           Width trim {formatSixteenths(spec.trimDeckle16ths)} · length trim{" "}
           {formatSixteenths(spec.trimChop16ths)}
-        </div>
+        </SizeLine>
       )}
       {spec.dieWidth16ths > 0 && spec.dieLength16ths > 0 && (
-        <div className="text-muted-foreground mt-1 text-xs tabular">
-          Finished size (die) {formatSixteenths(spec.dieWidth16ths)} ×{" "}
-          {formatSixteenths(spec.dieLength16ths)} (W × L) ·{" "}
-          {spec.numberOutDeckle * spec.numberOutChop} up
-        </div>
+        <SizeLine>
+          Finished size (die) {by(spec.dieWidth16ths, spec.dieLength16ths)} (W × L) · {out} up
+        </SizeLine>
       )}
       {spec.sheetDeckle16ths > 0 && spec.sheetChop16ths > 0 && (
-        <div className="text-muted-foreground mt-1 text-xs tabular">
-          Sheet size {formatSixteenths(spec.sheetDeckle16ths)} ×{" "}
-          {formatSixteenths(spec.sheetChop16ths)} (W × L)
+        <SizeLine>
+          Sheet size {by(spec.sheetDeckle16ths, spec.sheetChop16ths)} (W × L)
           {spec.sheetCustom && <> · custom size</>}
-        </div>
+        </SizeLine>
       )}
       {spec.sheetDeckle16ths > 0 &&
         spec.sheetChop16ths > 0 &&
@@ -145,63 +165,38 @@ export function SpecSize({ spec }: { readonly spec: SpecDetail }) {
         (spec.orderAcross * spec.orderAlong > 1 ||
           spec.orderTrimWidth16ths > 0 ||
           spec.orderTrimLength16ths > 0) && (
-          <div className="text-muted-foreground mt-1 text-xs tabular">
+          <SizeLine>
             Order sheet{" "}
-            {formatSixteenths(spec.sheetDeckle16ths * spec.orderAcross + spec.orderTrimWidth16ths)}{" "}
-            × {formatSixteenths(spec.sheetChop16ths * spec.orderAlong + spec.orderTrimLength16ths)}{" "}
+            {by(
+              spec.sheetDeckle16ths * spec.orderAcross + spec.orderTrimWidth16ths,
+              spec.sheetChop16ths * spec.orderAlong + spec.orderTrimLength16ths,
+            )}{" "}
             (W × L) · {spec.orderAcross} × {spec.orderAlong} press sheets
-          </div>
+          </SizeLine>
         )}
-      {spec.millScores16ths.length > 0 && (
-        <div className="text-muted-foreground mt-1 text-xs tabular">
-          Mill scores {scoresInches(spec.millScores16ths)} ({scoresMm(spec.millScores16ths)})
-        </div>
-      )}
-      {spec.crossScores16ths.length > 0 && (
-        <div className="text-muted-foreground mt-1 text-xs tabular">
-          Cross scores {scoresInches(spec.crossScores16ths)} ({scoresMm(spec.crossScores16ths)})
-        </div>
-      )}
+      <ScoresLine name="Mill" scores={spec.millScores16ths} />
+      <ScoresLine name="Cross" scores={spec.crossScores16ths} />
       {spec.crossReverseScores.length > 0 && (
-        <div className="text-muted-foreground mt-1 text-xs tabular" data-testid="reverse-scores">
+        <SizeLine data-testid="reverse-scores">
           Reverse scores: {spec.crossReverseScores.length === 1 ? "line" : "lines"}{" "}
           {spec.crossReverseScores.join(", ")}
-        </div>
+        </SizeLine>
       )}
       {(spec.blank2Length16ths > 0 || spec.blank2Width16ths > 0) && (
-        <div className="text-muted-foreground mt-1 text-xs tabular">
+        <SizeLine>
           {spec.partitionPieces ? "Short pieces" : "Component 2"} blank{" "}
-          {formatSixteenths(spec.blank2Length16ths)} × {formatSixteenths(spec.blank2Width16ths)}
-          {spec.numberOutDeckle2 * spec.numberOutChop2 > 1 && (
-            <> · {spec.numberOutDeckle2 * spec.numberOutChop2} out</>
-          )}
+          {by(spec.blank2Length16ths, spec.blank2Width16ths)}
+          {out2 > 1 && <> · {out2} out</>}
           {spec.sheet2Deckle16ths > 0 && spec.sheet2Chop16ths > 0 && (
-            <>
-              {" "}
-              on {formatSixteenths(spec.sheet2Deckle16ths)} ×{" "}
-              {formatSixteenths(spec.sheet2Chop16ths)} (W × L)
-            </>
+            <> on {by(spec.sheet2Deckle16ths, spec.sheet2Chop16ths)} (W × L)</>
           )}
           {spec.pieces2PerUnit > 0 && <> · {spec.pieces2PerUnit} a unit</>}
-        </div>
+        </SizeLine>
       )}
-      {(
-        [
-          [2, spec.component2MillScores16ths, spec.component2CrossScores16ths],
-          [3, spec.component3MillScores16ths, spec.component3CrossScores16ths],
-        ] as const
-      ).flatMap(([n, mill, cross]) => [
-        mill.length > 0 && (
-          <div key={`${n}-mill`} className="text-muted-foreground mt-1 text-xs tabular">
-            Component {n} mill scores {scoresInches(mill)} ({scoresMm(mill)})
-          </div>
-        ),
-        cross.length > 0 && (
-          <div key={`${n}-cross`} className="text-muted-foreground mt-1 text-xs tabular">
-            Component {n} cross scores {scoresInches(cross)} ({scoresMm(cross)})
-          </div>
-        ),
-      ])}
+      <ScoresLine name="Component 2 mill" scores={spec.component2MillScores16ths} />
+      <ScoresLine name="Component 2 cross" scores={spec.component2CrossScores16ths} />
+      <ScoresLine name="Component 3 mill" scores={spec.component3MillScores16ths} />
+      <ScoresLine name="Component 3 cross" scores={spec.component3CrossScores16ths} />
     </div>
   );
 }
@@ -387,46 +382,51 @@ export function QtyBreaks({ spec }: { readonly spec: SpecDetail }) {
   const showPrices = can("prices.view");
   if (breaks.length === 0) return <SectionEmpty>No prices set yet.</SectionEmpty>;
   if (spec.currencyCode !== "CAD") return <ForeignQtyBreaks spec={spec} />;
+  const plain = "text-muted-foreground";
+  const columns = [
+    showCosts && {
+      head: "Cost / 1,000",
+      cell: (b: SpecQtyBreak) => formatMoney(b.totalCostPer1000),
+      className: plain,
+    },
+    showMarkup && {
+      head: "Markup",
+      cell: (b: SpecQtyBreak) => (b.markupPct !== null ? `${formatNumber(b.markupPct)}%` : "—"),
+      className: plain,
+    },
+    showPrices && {
+      head: priceUnitCode === "THO" ? "Price / 1,000" : "Price each",
+      cell: (b: SpecQtyBreak) => <BreakPrice of={b} priceUnitCode={priceUnitCode} />,
+      className: "font-medium",
+    },
+    showPrices && {
+      head: "Min. order",
+      cell: (b: SpecQtyBreak) => formatMoney(b.minOrderValue),
+      className: plain,
+    },
+  ].filter((column) => column !== false);
   return (
     <div className="overflow-hidden rounded-lg border">
       <table className={cn("w-full text-sm", condensedTable)}>
         <thead className="bg-muted/40 text-muted-foreground text-xs">
           <tr>
             <th className="h-8 px-3 text-left font-medium">Quantity</th>
-            {showCosts && <th className="h-8 px-3 text-right font-medium">Cost / 1,000</th>}
-            {showMarkup && <th className="h-8 px-3 text-right font-medium">Markup</th>}
-            {showPrices && (
-              <th className="h-8 px-3 text-right font-medium">
-                Price {priceUnitCode === "THO" ? "/ 1,000" : "each"}
+            {columns.map(({ head }) => (
+              <th key={head} className="h-8 px-3 text-right font-medium">
+                {head}
               </th>
-            )}
-            {showPrices && <th className="h-8 px-3 text-right font-medium">Min. order</th>}
+            ))}
           </tr>
         </thead>
         <tbody className="tabular">
           {breaks.map((b) => (
             <tr key={b.seq} className="border-t">
               <td className="h-9 px-3 font-medium">{formatInteger(b.quantity)}+</td>
-              {showCosts && (
-                <td className="text-muted-foreground h-9 px-3 text-right">
-                  {b.totalCostPer1000 !== null ? formatMoney(b.totalCostPer1000) : "—"}
+              {columns.map(({ head, cell, className }) => (
+                <td key={head} className={cn("h-9 px-3 text-right", className)}>
+                  {cell(b)}
                 </td>
-              )}
-              {showMarkup && (
-                <td className="text-muted-foreground h-9 px-3 text-right">
-                  {b.markupPct !== null ? `${formatNumber(b.markupPct)}%` : "—"}
-                </td>
-              )}
-              {showPrices && (
-                <td className="h-9 px-3 text-right font-medium">
-                  <BreakPrice of={b} priceUnitCode={priceUnitCode} />
-                </td>
-              )}
-              {showPrices && (
-                <td className="text-muted-foreground h-9 px-3 text-right">
-                  {formatMoney(b.minOrderValue)}
-                </td>
-              )}
+              ))}
             </tr>
           ))}
         </tbody>
@@ -435,7 +435,6 @@ export function QtyBreaks({ spec }: { readonly spec: SpecDetail }) {
   );
 }
 
-/** The process route as numbered steps. */
 export function RouteSteps({ route }: { readonly route: ReadonlyArray<SpecRouteOp> }) {
   if (route.length === 0)
     return <SectionEmpty>No route: production has nothing to plan.</SectionEmpty>;
@@ -584,7 +583,7 @@ export function SectionTitle({
   );
 }
 
-export function SectionEmpty({ children }: { readonly children: ReactNode }) {
+function SectionEmpty({ children }: { readonly children: ReactNode }) {
   return (
     <p className="text-muted-foreground rounded-lg border border-dashed px-3 py-2.5 text-sm">
       {children}

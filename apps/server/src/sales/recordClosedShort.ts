@@ -9,10 +9,8 @@ const readShort = rowsOf({ ordered: Schema.Number, short: Schema.Number });
 const inCanada = (quantity: number) => quantity.toLocaleString("en-CA");
 
 /**
- * Writes "Closed 200 short of 1,000" in an order line's changes, however it was closed: from the
- * order, or on the BOL that shipped the last of it. Call it once the line's shipped quantity is up
- * to date and before its job is closed. Joins the caller's transaction; a line that shipped in full
- * gets nothing.
+ * Call it once the line's shipped quantity is up to date and before its job is closed. Joins the
+ * caller's transaction; a line that shipped in full gets nothing.
  */
 export const recordClosedShort = Effect.fn("recordClosedShort")(function* (
   sql: SqlClient.SqlClient,

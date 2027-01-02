@@ -5,10 +5,7 @@ import { useAccess } from "@/lib/access";
 import { jobFloorProblemsQuery } from "@/rpc/floor-problems";
 import { FloorProblemsTable } from "./problems-table";
 
-/**
- * The problems the shop floor reported on a job (docs/floor-problems.md), with their photos,
- * on the job's page. Shows nothing for a job without any.
- */
+/** The shop floor's problems on a job's page. Shows nothing for a job without any. */
 export function JobFloorProblems({ woNo }: { readonly woNo: number }) {
   const { canCall } = useAccess();
   const result = useAtomValue(jobFloorProblemsQuery(woNo));

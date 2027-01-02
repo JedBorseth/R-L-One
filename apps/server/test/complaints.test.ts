@@ -10,7 +10,10 @@ const reason = Effect.suspend(() => fixtures.referenceCode("complaint_reason", z
 /** An order of one line, for `customerCode` or a customer of its own. */
 const order = (customerCode?: string) =>
   Effect.gen(function* () {
-    const item = yield* newItem(customerCode === undefined ? {} : { customerCode });
+    const item = yield* newItem({
+      taxPct: 5,
+      ...(customerCode === undefined ? {} : { customerCode }),
+    });
     return yield* salesOrder(item.customerCode, [{ partId: item.partId }]);
   });
 

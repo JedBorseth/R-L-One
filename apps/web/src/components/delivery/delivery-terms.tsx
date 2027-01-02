@@ -8,10 +8,9 @@ import {
   type FreightTerms,
 } from "@rl-one/domain";
 import * as Schema from "effect/Schema";
-import { PhoneIcon } from "lucide-react";
-import { FieldBox, InputField } from "@/components/field-box";
+import { ChoiceField } from "@/components/choice";
+import { InputField } from "@/components/field-box";
 import { useFieldContext } from "@/components/form";
-import { Badge } from "@/components/ui/badge";
 import { Checkbox } from "@/components/ui/checkbox";
 import {
   Field,
@@ -21,13 +20,6 @@ import {
   FieldLabel,
 } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@/components/ui/select";
 
 /** How the delivery window is picked on screen; `range` shows two times. */
 type WindowKind = "any" | "am" | "pm" | "range";
@@ -92,56 +84,18 @@ export const termsOf = (d: DeliveryTermsDraft): DeliveryTerms => ({
   callAheadNote: d.callAhead ? d.callAheadNote.trim() : "",
 });
 
-const methodOptions = (Object.keys(DELIVERY_METHOD_LABELS) as Array<DeliveryMethod>).map((v) => ({
-  value: v,
-  label: DELIVERY_METHOD_LABELS[v],
-}));
-const freightOptions = (Object.keys(FREIGHT_TERMS_LABELS) as Array<FreightTerms>).map((v) => ({
-  value: v,
-  label: FREIGHT_TERMS_LABELS[v],
-}));
-const windowOptions: ReadonlyArray<{ value: WindowKind; label: string }> = [
-  { value: "any", label: "Any time" },
-  { value: "am", label: "Morning (before noon)" },
-  { value: "pm", label: "Afternoon (noon to 5 pm)" },
-  { value: "range", label: "Between set times" },
+const methodOptions = Object.entries(DELIVERY_METHOD_LABELS) as Array<[DeliveryMethod, string]>;
+const freightOptions = Object.entries(FREIGHT_TERMS_LABELS) as Array<[FreightTerms, string]>;
+const windowOptions: ReadonlyArray<[WindowKind, string]> = [
+  ["any", "Any time"],
+  ["am", "Morning (before noon)"],
+  ["pm", "Afternoon (noon to 5 pm)"],
+  ["range", "Between set times"],
 ];
 
-function Choice<V extends string>({
-  id,
-  label,
-  value,
-  options,
-  onChange,
-}: {
-  readonly id: string;
-  readonly label: string;
-  readonly value: V;
-  readonly options: ReadonlyArray<{ readonly value: V; readonly label: string }>;
-  readonly onChange: (value: V) => void;
-}) {
-  return (
-    <FieldBox id={id} label={label}>
-      <Select value={value} onValueChange={(v) => onChange(v as V)}>
-        <SelectTrigger id={id} className="w-full">
-          <SelectValue />
-        </SelectTrigger>
-        <SelectContent>
-          {options.map((o) => (
-            <SelectItem key={o.value} value={o.value}>
-              {o.label}
-            </SelectItem>
-          ))}
-        </SelectContent>
-      </Select>
-    </FieldBox>
-  );
-}
-
 /**
- * The delivery method, window, freight terms and call-ahead, bound to a form field holding a
- * `DeliveryTermsDraft`: `<form.AppField name="delivery">{() => <DeliveryTermsField />}`.
- * `dense` puts the call-ahead tick beside the window, two to a row on a phone too.
+ * For a form field holding a `DeliveryTermsDraft`. `dense` puts the call-ahead tick beside the
+ * window, two to a row on a phone too.
  */
 export function DeliveryTermsField({ dense = false }: { readonly dense?: boolean }) {
   const field = useFieldContext<DeliveryTermsDraft>();
@@ -154,8 +108,7 @@ export function DeliveryTermsField({ dense = false }: { readonly dense?: boolean
   const rangeError = d.windowKind === "range" && windowOf(d) === null;
   const pair = dense ? "grid grid-cols-2 gap-x-3" : "grid gap-4 sm:grid-cols-2";
   const windowChoice = (
-    <Choice
-      id={`${id}-window`}
+    <ChoiceField
       label="Delivery window"
       value={d.windowKind}
       options={windowOptions}
@@ -180,15 +133,13 @@ export function DeliveryTermsField({ dense = false }: { readonly dense?: boolean
   return (
     <div className={dense ? "grid gap-2.5 compact:gap-2" : "grid gap-4"}>
       <div className={pair}>
-        <Choice
-          id={`${id}-method`}
+        <ChoiceField
           label="Delivery method"
           value={d.deliveryMethod}
           options={methodOptions}
           onChange={(deliveryMethod) => set({ deliveryMethod })}
         />
-        <Choice
-          id={`${id}-freight`}
+        <ChoiceField
           label="Freight terms"
           value={d.freightTerms}
           options={freightOptions}
@@ -206,24 +157,17 @@ export function DeliveryTermsField({ dense = false }: { readonly dense?: boolean
       {d.windowKind === "range" && (
         <Field data-invalid={rangeError || undefined}>
           <div className="grid grid-cols-2 gap-4">
-            <div className="grid gap-2">
-              <FieldLabel htmlFor={`${id}-from`}>From</FieldLabel>
-              <Input
-                id={`${id}-from`}
-                type="time"
-                value={d.windowFrom}
-                onChange={(e) => set({ windowFrom: e.target.value })}
-              />
-            </div>
-            <div className="grid gap-2">
-              <FieldLabel htmlFor={`${id}-to`}>To</FieldLabel>
-              <Input
-                id={`${id}-to`}
-                type="time"
-                value={d.windowTo}
-                onChange={(e) => set({ windowTo: e.target.value })}
-              />
-            </div>
+            {(["From", "To"] as const).map((end) => (
+              <div key={end} className="grid gap-2">
+                <FieldLabel htmlFor={`${id}-${end.toLowerCase()}`}>{end}</FieldLabel>
+                <Input
+                  id={`${id}-${end.toLowerCase()}`}
+                  type="time"
+                  value={d[`window${end}`]}
+                  onChange={(e) => set({ [`window${end}`]: e.target.value })}
+                />
+              </div>
+            ))}
           </div>
           {rangeError && <FieldError>Give a start and an end, the end after the start.</FieldError>}
         </Field>
@@ -267,14 +211,3 @@ export const deliveryTermsText = (
     deliveryWindowLabel(terms.deliveryWindow),
     `Freight ${FREIGHT_TERMS_LABELS[terms.freightTerms].toLowerCase()}`,
   ].join(" · ");
-
-/** A small "Call ahead" badge with the note as its tooltip. */
-export function CallAheadBadge({ terms }: { readonly terms: DeliveryTerms }) {
-  if (!terms.callAhead) return null;
-  return (
-    <Badge variant="outline" title={terms.callAheadNote || "Phone before arriving"}>
-      <PhoneIcon />
-      Call ahead
-    </Badge>
-  );
-}

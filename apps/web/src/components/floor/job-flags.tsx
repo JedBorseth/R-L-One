@@ -22,11 +22,8 @@ import { formatDate } from "@/lib/format";
 import { cn } from "@/lib/utils";
 import { Flag } from "./touch";
 
-/**
- * Which of the job's steps this machine has, and whether it is the one to run now, in words big
- * enough to choose a job by. Nothing on a job of one step.
- */
-export function StepBadge({ job, className }: { readonly job: FloorJob; className?: string }) {
+/** Which of the job's steps this machine has. Nothing on a job of one step. */
+function StepBadge({ job }: { readonly job: FloorJob }) {
   const step = shownStep(job.step);
   if (step === null) return null;
   return (
@@ -35,7 +32,6 @@ export function StepBadge({ job, className }: { readonly job: FloorJob; classNam
       className={cn(
         "inline-flex min-h-10 max-w-full items-center gap-2 rounded-xl border-2 px-3 py-1 text-lg leading-tight",
         stepChip[step.state],
-        className,
       )}
     >
       <StepIcon state={step.state} className="size-5" />
@@ -99,33 +95,25 @@ export function JobFlags({ job, today }: { readonly job: FloorJob; readonly toda
 export const floorBookingWarning = (job: FloorJob) =>
   bookingWarning(job.jobSheetPrinted, job.loadedQty);
 
-/**
- * The warning beside the controls that start or stop a timer on the job: one short line, so the
- * big buttons keep their room on a small tablet. Nothing when the step is fine to book.
- */
+/** Beside the controls: one short line, so the big buttons keep their room on a small tablet. */
 export function BookingWarningNote({
   job,
   what,
   who,
-  className,
 }: {
-  readonly job: FloorJob | null;
+  readonly job: FloorJob;
   /** What pressing the button does: "start" or "book". */
   readonly what: string;
   /** Who puts it right: "See planning." */
-  readonly who?: string | undefined;
-  className?: string;
+  readonly who: string | undefined;
 }) {
-  const warning = job === null ? null : floorBookingWarning(job);
+  const warning = floorBookingWarning(job);
   if (warning === null) return null;
   return (
     <p
       role="status"
       data-testid="booking-warning"
-      className={cn(
-        "bg-warning-soft text-warning-ink flex items-start gap-2 rounded-lg px-3 py-1.5 text-base font-medium",
-        className,
-      )}
+      className="bg-warning-soft text-warning-ink mt-2 flex items-start gap-2 rounded-lg px-3 py-1.5 text-base font-medium"
     >
       <TriangleAlertIcon className="mt-0.5 size-5 shrink-0" aria-hidden />
       <span>

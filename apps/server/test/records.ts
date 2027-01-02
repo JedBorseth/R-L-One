@@ -12,14 +12,14 @@ import { type Columns, day, fixtures, insert, rpc, sql, update, zz } from "./sup
 interface SpecOptions extends NonNullable<Parameters<typeof fixtures.spec>[1]> {
   /** Whose it is: a new customer unless given. */
   readonly customerCode?: string;
-  /** What a new customer is charged in tax: 5% unless given. */
+  /** What a new customer is charged in tax: nothing unless given. */
   readonly taxPct?: number;
   /** Any other columns of a new customer. */
   readonly customer?: Columns;
 }
 
 /** A customer and an approved spec of theirs, that nobody has ordered or made. */
-export const newSpec = ({ customerCode, taxPct = 5, customer, ...options }: SpecOptions = {}) =>
+export const newSpec = ({ customerCode, taxPct, customer, ...options }: SpecOptions = {}) =>
   Effect.gen(function* () {
     const code = customerCode ?? (yield* fixtures.customer(zz("C"), { taxPct, ...customer }));
     return { customerCode: code, ...(yield* fixtures.spec(code, options)) };
@@ -162,7 +162,8 @@ export const salesOrder = (
 
 /**
  * A new item, an order of these lines of it (one, unless given), and all of it in stock to ship:
- * made for `unitCost` each, or as many as `stock` says. `order` sets columns of the order.
+ * made for `unitCost` each, or as many as `stock` says. `order` sets columns of the order. The
+ * customer is charged 5% tax unless given, as what ships is invoiced.
  */
 export const readyToShip = (
   lines: ReadonlyArray<LineColumns> = [{}],
@@ -178,7 +179,7 @@ export const readyToShip = (
   } = {},
 ) =>
   Effect.gen(function* () {
-    const made = yield* newItem(item);
+    const made = yield* newItem({ taxPct: 5, ...item });
     const { partId, customerCode } = made;
     const ordered = yield* salesOrder(
       customerCode,

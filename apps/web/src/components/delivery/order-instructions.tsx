@@ -1,9 +1,6 @@
 import type { OrderInstructions } from "@rl-one/domain";
 
-/**
- * Orders' special instructions ("before 10, tail lift") for whoever ships or drives them. The
- * order is named only when there are several with instructions.
- */
+/** Orders' special instructions. The order is named only when there are several with some. */
 export function OrderInstructionsText({
   instructions,
   className,

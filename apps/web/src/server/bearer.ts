@@ -4,12 +4,11 @@ import { isAPIError } from "better-auth/api";
 import type { BetterAuthOptions } from "better-auth/types";
 import type { Pool } from "pg";
 import { MCP_SCOPES } from "./auth-options.ts";
-import { lookUpStaffAccess, type SessionUser } from "./staff-access.ts";
+import { type SessionUser, staffById } from "./staff-access.ts";
 
 /*
- * The MCP endpoint's side of OAuth (docs/mcp.md): who an access token belongs to, and the
- * protected-resource metadata that tells a client where to get one. Kept free of
- * `cloudflare:workers` so tests in Node can drive it; `auth.ts` supplies the Worker's values.
+ * The MCP endpoint's side of OAuth (docs/mcp.md). Kept free of `cloudflare:workers` so tests in
+ * Node can drive it; `auth.ts` supplies the Worker's values.
  */
 
 /** A Better Auth instance with the OAuth provider and JWT plugins (`authOptions` with a `baseURL`). */
@@ -20,7 +19,6 @@ export interface TokenIssuer {
 
 /** The deploy's settings the bearer path needs. */
 export interface BearerConfig {
-  /** The MCP endpoint's URL (`mcpResourceUrl`): the audience every token must name. */
   readonly resource: string;
   /** `ADMIN_EMAILS`. */
   readonly admins: ReadonlyArray<string>;
@@ -30,20 +28,18 @@ export type BearerAuth =
   | {
       readonly ok: true;
       readonly user: SessionUser;
-      /** The scopes the person granted the connection (`WRITE_SCOPE` lets it change records). */
       readonly scopes: ReadonlyArray<string>;
     }
   | { readonly ok: false; readonly response: Response };
 
-/** Where a client finds `resource`'s protected-resource metadata (RFC 9728 §3.1). */
 export const protectedResourceMetadataUrl = (resource: string): string => {
   const url = new URL(resource);
   return `${url.origin}/.well-known/oauth-protected-resource${url.pathname.replace(/\/$/, "")}`;
 };
 
 /**
- * A 401 that sends the client to sign in (RFC 6750 §3 and RFC 9728 §5.1). `invalidToken` is
- * for a request whose token was refused, so the client throws it away rather than retrying.
+ * A 401 that sends the client to sign in (RFC 6750 §3, RFC 9728 §5.1). With `invalidToken` the
+ * client throws its token away rather than retrying.
  */
 export const bearerChallenge = (
   resource: string,
@@ -75,16 +71,14 @@ export const hasAccessToken = (request: Request): boolean =>
 /**
  * The member of staff an OAuth access token was issued to, with what they may do now.
  *
- * The token must be a JWT signed with this deploy's keys (read in-process: a Worker can't
- * fetch its own hostname), not expired, typed `at+jwt`, and issued for `config.resource`.
- * Its subject is looked up afresh, roles and all (`lookUpStaffAccess`), so a role change or
- * a disable takes effect on the next call; a pending, disabled or out-of-hours user is
- * answered with no permissions, as on `/rpc`. An admin's preview-role cookie is never read
- * here: Claude acts with the staff member's own roles. Somebody from outside the company has
- * their one page and no Claude, so they too are answered with no permissions.
+ * The token must be a JWT signed with this deploy's keys (read in-process: a Worker can't fetch its
+ * own hostname), not expired, typed `at+jwt`, and issued for `config.resource`. Its subject is
+ * looked up afresh (`staffById`), so a role change or a disable takes effect on the next call; a
+ * pending, disabled or out-of-hours user is answered with no permissions, as on `/rpc`, and so is
+ * somebody from outside the company, who has their one page and no Claude. An admin's preview role
+ * is never read here.
  *
- * Anything else is a 401 challenge pointing at the protected-resource metadata. Errors that
- * aren't about the token (the database is down) are thrown.
+ * Anything else is a 401. Errors that aren't about the token (the database is down) are thrown.
  */
 export const staffUserFromAccessToken = async (
   auth: TokenIssuer,
@@ -92,9 +86,11 @@ export const staffUserFromAccessToken = async (
   request: Request,
   config: BearerConfig,
 ): Promise<BearerAuth> => {
-  if (!hasAccessToken(request)) {
-    return { ok: false, response: bearerChallenge(config.resource) };
-  }
+  const refused = (token?: { readonly description: string }): BearerAuth => ({
+    ok: false,
+    response: bearerChallenge(config.resource, token),
+  });
+  if (!hasAccessToken(request)) return refused();
   let subject: string | undefined;
   let scopes: ReadonlyArray<string> = [];
   try {
@@ -114,52 +110,23 @@ export const staffUserFromAccessToken = async (
           : typeof body?.message === "string"
             ? body.message
             : "The access token is not valid.";
-      return { ok: false, response: bearerChallenge(config.resource, { description }) };
+      return refused({ description });
     }
     throw error;
   }
-  if (!subject) {
-    return {
-      ok: false,
-      response: bearerChallenge(config.resource, { description: "The token names no user." }),
-    };
-  }
-  const { rows } = await pool.query<{ id: string; email: string; name: string }>(
-    "SELECT id, email, name FROM auth_user WHERE id = $1",
-    [subject],
-  );
-  const found = rows[0];
-  if (!found) {
-    return {
-      ok: false,
-      response: bearerChallenge(config.resource, { description: "The user no longer exists." }),
-    };
-  }
-  const { id, email, name } = found;
-  const access = await lookUpStaffAccess(
-    pool,
-    { id, email },
-    {
-      previewRole: undefined,
-      admins: config.admins,
-    },
-  );
+  if (!subject) return refused({ description: "The token names no user." });
+  const user = await staffById(pool, subject, config.admins);
+  if (!user) return refused({ description: "The user no longer exists." });
   return {
     ok: true,
-    user: {
-      id,
-      email,
-      name,
-      ...access,
-      ...(isOutsideOnly(access.permissions) ? { permissions: [] } : {}),
-    },
+    user: isOutsideOnly(user.permissions) ? { ...user, permissions: [] } : user,
     scopes,
   };
 };
 
 /**
- * The MCP endpoint's protected-resource metadata (RFC 9728), naming this deploy's Better Auth
- * as its authorization server.
+ * The MCP endpoint's protected-resource metadata (RFC 9728), naming Better Auth as its
+ * authorization server.
  */
 export const protectedResourceMetadata = async (
   auth: TokenIssuer,
@@ -185,8 +152,8 @@ export const DISCOVERY_CORS_HEADERS = {
 } as const;
 
 /**
- * The authorization-server metadata (RFC 8414) for any of the paths clients look for it at,
- * from Better Auth's own answer at `<issuer>/.well-known/oauth-authorization-server`, with CORS.
+ * The authorization-server metadata (RFC 8414), from Better Auth's own answer, for any of the paths
+ * clients look for it at.
  */
 export const authorizationServerMetadata = async (
   auth: TokenIssuer & { readonly handler: (request: Request) => Promise<Response> },
