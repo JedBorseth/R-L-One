@@ -13,6 +13,7 @@ import { useSharedEdit } from "@/components/shared-edit";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent } from "@/components/ui/dialog";
 import { FieldDescription } from "@/components/ui/field";
+import { fillsBox } from "@/lib/fills-box";
 import { useSave } from "@/lib/use-save";
 import { purchasingKey, updatePurchaseOrderAtom } from "@/rpc/purchasing";
 import { suppliersAtom } from "@/rpc/suppliers";
@@ -208,6 +209,7 @@ function HeaderForm({
                       variant="link"
                       size="sm"
                       className="h-auto p-0 text-xs"
+                      {...fillsBox}
                       onClick={() => setRate(String(bankRate.rate))}
                     >
                       Use it

@@ -1031,6 +1031,7 @@ function BoardPicker({
   return (
     <SearchPicker
       label="Board"
+      settled={!AsyncResult.isWaiting(result)}
       placeholder="Search size, part number or grade"
       search={search}
       onSearch={setSearch}
@@ -1099,10 +1100,12 @@ export function PartPicker({
   readonly onPick: (part: PurchasablePart) => void;
 }) {
   const [search, setSearch] = useState("");
-  const result = useAtomValue(purchasablePartsAtom(supplierCode, useSettled(search, 250)));
+  const query = useSettled(search, 250);
+  const result = useAtomValue(purchasablePartsAtom(supplierCode, query));
   return (
     <SearchPicker
       label="Product"
+      settled={query === search}
       placeholder="Search part number or description"
       search={search}
       onSearch={setSearch}

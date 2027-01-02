@@ -1,5 +1,5 @@
 import * as AsyncResult from "effect/reactivity/AsyncResult";
-import { type ReactNode, useId } from "react";
+import { type KeyboardEvent, type ReactNode, useId } from "react";
 import { FieldBox } from "@/components/field-box";
 import { Input } from "@/components/ui/input";
 import { cn } from "@/lib/utils";
@@ -10,6 +10,7 @@ export function SearchPicker<T>({
   placeholder,
   search,
   onSearch,
+  settled,
   result,
   loading = "Searching…",
   failed,
@@ -23,6 +24,8 @@ export function SearchPicker<T>({
   readonly placeholder: string;
   readonly search: string;
   readonly onSearch: (search: string) => void;
+  /** What is found is for what is typed now, not for fewer letters. */
+  readonly settled: boolean;
   readonly result: AsyncResult.AsyncResult<ReadonlyArray<T>, unknown>;
   readonly loading?: string;
   readonly failed: string;
@@ -33,6 +36,14 @@ export function SearchPicker<T>({
   readonly children: (found: T) => ReactNode;
 }) {
   const id = useId();
+  const [only, another] = AsyncResult.getOrElse(result, () => [] as ReadonlyArray<T>);
+  /** Enter takes the only match, and goes on to the next box as it does in any form. */
+  const takeOnly = (event: KeyboardEvent) => {
+    if (event.key !== "Enter" || event.ctrlKey || event.metaKey || event.nativeEvent.isComposing)
+      return;
+    if (settled && search.trim() !== "" && only !== undefined && another === undefined)
+      onPick(only);
+  };
   const quiet = (text: string) => <p className="text-muted-foreground px-3 py-2 text-sm">{text}</p>;
   return (
     <FieldBox id={id} label={label}>
@@ -43,6 +54,7 @@ export function SearchPicker<T>({
         placeholder={placeholder}
         value={search}
         onChange={(e) => onSearch(e.target.value)}
+        onKeyDown={takeOnly}
       />
       <div className="max-h-48 overflow-y-auto rounded-md border">
         {AsyncResult.builder(result)
