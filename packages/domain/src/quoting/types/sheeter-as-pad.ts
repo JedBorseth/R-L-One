@@ -5,11 +5,10 @@ import type { SheeterInputs } from "./sheeter.ts";
 
 /**
  * One sheet off a roll can be quoted two ways, which do not cost it alike (docs/quoting.md, "A
- * sheet as a pad"): Sheeter & laminating takes the roll stock and a flat charge a sheet, as rl-erp
- * did; a pad off a roll takes the trim, the sheeter's set-up and run, and the small-run handling.
- * Neither price is changed. The sheeter quote says what the pad would be when the two differ by
- * more than 1%, so a short run is not sold without its set-up unnoticed, and at which margin: a pad
- * quote starts at a margin of its own, so its price is another until the two are the same.
+ * sheet as a pad"): a sheeter quote takes the roll stock and a flat charge a sheet; a pad also
+ * pays for the trim, the sheeter's set-up and run, and small-run handling. Neither price is
+ * changed, but the sheeter quote says what the pad would be when they differ by more than this, so
+ * a short run is not sold without its set-up unnoticed.
  */
 const APART = 0.01;
 

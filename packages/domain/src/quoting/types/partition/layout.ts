@@ -1,6 +1,8 @@
+import { fit, r3 } from "../shared.ts";
+
 /**
- * Sheet layouts for partition pieces (rl-erp partition.js rounds 17 and 18). Pieces are cut on
- * common lines (no gaps between them), so the number up is whole pieces across × along.
+ * A sheet for each piece type. Pieces are cut on common lines, so the number up is whole pieces
+ * across × along.
  */
 
 export interface PartitionPieceLayout {
@@ -8,27 +10,38 @@ export interface PartitionPieceLayout {
   readonly up: number;
   readonly cols: number;
   readonly rows: number;
-  /** The sheet cut from, inches. */
   readonly sheetW: number;
   readonly sheetL: number;
   /** Sheet area not used by pieces, %. */
   readonly trimPct: number;
-  /** Chipboard off the roll: the roll width used. */
   readonly roll?: boolean;
   readonly rollW?: number;
   /** Stock / custom layouts: the no-trim sheet and the stock sheet. */
   readonly custom?: { readonly sheetW: number; readonly sheetL: number };
   readonly stock?: { readonly sheetW: number; readonly sheetL: number };
-  /** Die cut (Trello card 121): the die's size inside the sheet's trim, inches. */
+  /** Die cut: the die's size inside the sheet's trim, inches. */
   readonly die?: { readonly w: number; readonly l: number };
 }
 
-const r3 = (v: number) => Math.round(v * 1000) / 1000;
+export const NO_PARTITION_PIECE: PartitionPieceLayout = {
+  up: 0,
+  cols: 0,
+  rows: 0,
+  sheetW: 0,
+  sheetL: 0,
+  trimPct: 0,
+};
+
+/** A piece laid either way round: inches across the sheet, then along it. */
+export const partitionPieceTurns = (pw: number, pl: number) =>
+  [
+    [pw, pl],
+    [pl, pw],
+  ] as const;
 
 /**
- * Round 18: a piece laid across a roll width, picking the least trim of `widths` (or the one
- * chosen), and the sheet length is whole pieces up to `maxL`, so trim is only across the width.
- * Ties go to the most pieces up.
+ * Across the roll width with the least trim (ties: the most up); the sheet is whole pieces long,
+ * up to `maxL`, so only the width has trim.
  */
 export const partitionRollLayout = (
   pw: number,
@@ -36,20 +49,9 @@ export const partitionRollLayout = (
   widths: ReadonlyArray<number>,
   maxL: number,
 ): PartitionPieceLayout => {
-  let best: {
-    up: number;
-    cols: number;
-    rows: number;
-    sheetW: number;
-    sheetL: number;
-    trim: number;
-    rollW: number;
-  } | null = null;
+  let best: { readonly trim: number; readonly lay: PartitionPieceLayout } | null = null;
   for (const RW of widths) {
-    for (const [across, along] of [
-      [pw, pl],
-      [pl, pw],
-    ] as const) {
+    for (const [across, along] of partitionPieceTurns(pw, pl)) {
       const cols = Math.floor(RW / across + 1e-9);
       const rows = Math.floor(maxL / along + 1e-9);
       if (!(cols > 0 && rows > 0)) continue;
@@ -58,29 +60,25 @@ export const partitionRollLayout = (
       if (
         best === null ||
         trim < best.trim - 1e-9 ||
-        (Math.abs(trim - best.trim) < 1e-9 && up > best.up)
+        (Math.abs(trim - best.trim) < 1e-9 && up > best.lay.up)
       ) {
-        best = { up, cols, rows, sheetW: RW, sheetL: r3(rows * along), trim, rollW: RW };
+        const sheetL = r3(rows * along);
+        const trimPct = Math.max(0, trim * 100);
+        best = {
+          trim,
+          lay: { up, cols, rows, sheetW: RW, sheetL, trimPct, roll: true, rollW: RW },
+        };
       }
     }
   }
-  if (best === null) return { up: 0, cols: 0, rows: 0, sheetW: 0, sheetL: 0, trimPct: 0 };
-  return {
-    up: best.up,
-    cols: best.cols,
-    rows: best.rows,
-    sheetW: best.sheetW,
-    sheetL: best.sheetL,
-    trimPct: Math.max(0, best.trim * 100),
-    roll: true,
-    rollW: best.rollW,
-  };
+  return best?.lay ?? NO_PARTITION_PIECE;
 };
 
-/**
- * Round 17: one piece type on a stock sheet, in the orientation that fits more; 'custom'
- * shrinks the sheet to the pieces (no trim).
- */
+type Turn = Pick<PartitionPieceLayout, "up" | "cols" | "rows"> & {
+  readonly sheet: NonNullable<PartitionPieceLayout["custom"]>;
+};
+
+/** On a stock sheet, the way round that fits more; "custom" shrinks the sheet to the pieces. */
 export const partitionSheetLayout = (
   pw: number,
   pl: number,
@@ -89,21 +87,22 @@ export const partitionSheetLayout = (
   mode: "stock" | "custom",
 ): PartitionPieceLayout => {
   if (!(pw > 0 && pl > 0 && SW > 0 && SL > 0)) {
-    return { up: 0, cols: 0, rows: 0, sheetW: SW, sheetL: SL, trimPct: 0 };
+    return { ...NO_PARTITION_PIECE, sheetW: SW, sheetL: SL };
   }
-  const fit = (span: number, p: number) => Math.max(0, Math.floor(span / p + 1e-9));
-  const a = { cols: fit(SW, pw), rows: fit(SL, pl), cw: pw, rl: pl };
-  const b = { cols: fit(SW, pl), rows: fit(SL, pw), cw: pl, rl: pw };
-  const best = b.cols * b.rows > a.cols * a.rows ? b : a;
-  const up = best.cols * best.rows;
-  const custom = { sheetW: r3(best.cols * best.cw), sheetL: r3(best.rows * best.rl) };
+  const [a, b] = partitionPieceTurns(pw, pl).map(([across, along]) => {
+    const cols = fit(SW, across);
+    const rows = fit(SL, along);
+    const sheet = { sheetW: r3(cols * across), sheetL: r3(rows * along) };
+    return { up: cols * rows, cols, rows, sheet };
+  }) as [Turn, Turn];
+  const { up, cols, rows, sheet: custom } = b.up > a.up ? b : a;
   const sheetW = mode === "custom" ? custom.sheetW : SW;
   const sheetL = mode === "custom" ? custom.sheetL : SL;
   const area = sheetW * sheetL;
   return {
     up,
-    cols: best.cols,
-    rows: best.rows,
+    cols,
+    rows,
     sheetW,
     sheetL,
     custom,

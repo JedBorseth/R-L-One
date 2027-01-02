@@ -1,9 +1,10 @@
 import { bestRollFit, LB_PER_TON } from "../../Roll.ts";
 import {
+  ceilInt,
   clone,
   columnLabel,
+  dimsText,
   gpByColIfAny,
-  inchesText,
   intText,
   marginOf,
   mergeRates,
@@ -11,7 +12,7 @@ import {
   num,
   numOr,
 } from "../common.ts";
-import { refreshFigures, setupFiguresPart } from "../copied-rates.ts";
+import { type CopiedFigure, refreshFigures, setupFiguresPart } from "../copied-rates.ts";
 import type {
   BaseInputs,
   CalcColumn,
@@ -25,11 +26,13 @@ import type {
   SpecDraft,
   SpecRouteDraft,
 } from "../types.ts";
+import { money } from "./boxes/calc.ts";
 import { partitionRates } from "./partition/rates.ts";
+import { boolOr, div, gpFraction, isRecord, r3, readKeys, recordOf } from "./shared.ts";
 
 /**
- * Sheeter & laminating (rl-erp legacy/js/templates/sheeter.js, SHEETER COSTING in
- * partition.xlsm). Linerboard / chipboard sheets cut from roll stock priced per ton:
+ * Linerboard and chipboard sheets cut from roll stock priced per ton (rl-erp
+ * legacy/js/templates/sheeter.js):
  *
  *   sheets / MSF   = 1000 ÷ (W × L ÷ 144)
  *   weight / sheet = lb per MSF ÷ sheets per MSF
@@ -41,7 +44,7 @@ import { partitionRates } from "./partition/rates.ts";
  *   US$            = CAD ÷ usdSell
  */
 
-/** A reference roll stock price (rl-erp SHEETER COSTING E2:G6). */
+/** A reference roll stock. */
 export interface SheeterChip {
   readonly label: string;
   /** lb per MSF. */
@@ -52,13 +55,12 @@ export interface SheeterChip {
   readonly convert?: number;
 }
 
-/** Rates key "sheeter", shaped like rl-erp's `settings.quoting.sheeter`. Numbers are placeholders. */
+/** Rates key "sheeter". Numbers are placeholders. */
 export interface SheeterRates {
-  /** Board waste on the sheet cost, %. */
+  /** On the sheet cost, %. */
   readonly wastePct: number;
   /** Convert + overhead $/sheet. */
   readonly convert: number;
-  /** Transportation $/sheet. */
   readonly transport: number;
   readonly markupPct: number;
   /** Laminating glue $/sheet, pieces/hr and $/hr. */
@@ -70,7 +72,6 @@ export interface SheeterRates {
   readonly chips: ReadonlyArray<SheeterChip>;
   readonly columns: ReadonlyArray<number>;
   readonly sqftColumns: ReadonlyArray<number>;
-  /** RL One machines for the route. */
   readonly sheeterMachineCode: string | null;
   readonly laminatorMachineCode: string | null;
 }
@@ -99,83 +100,58 @@ export const defaultSheeterRates = (): SheeterRates => ({
   laminatorMachineCode: null,
 });
 
-export const sheeterRates = (ctx: QuotingContext): SheeterRates => {
-  const d = defaultSheeterRates();
-  const R = mergeRates(d, ctx.savedRates("sheeter"));
-  return { ...R, chips: Array.isArray(R.chips) ? R.chips : d.chips };
-};
+export const sheeterRates = (ctx: QuotingContext): SheeterRates =>
+  mergeRates(defaultSheeterRates(), ctx.savedRates("sheeter"));
 
-/** The sheet's roll-length calculators (A44:F61). */
-export interface SheeterRolls {
+/** The roll-length calculators' starting figures. */
+export const SHEETER_DEFAULT_ROLLS = {
   /** Length from diameter (in): roll OD, core OD, thickness pt. */
-  readonly do: number;
-  readonly di: number;
-  readonly pt: number;
-  /** Length from weight (metric): gross kg, core kg, width cm, g/m². */
-  readonly grossKg: number;
-  readonly coreKg: number;
-  readonly widthCm: number;
-  readonly gsm: number;
-  /** Length from diameter (metric): roll OD cm, core OD cm, thickness µm. */
-  readonly doCm: number;
-  readonly diCm: number;
-  readonly micron: number;
-  /** Length from weight (imperial): gross lb, core lb, width in, g/m². */
-  readonly grossLb: number;
-  readonly coreLb: number;
-  readonly widthIn: number;
-  readonly gsm2: number;
-  /** Conversions: points → g/m², density × points → lb/MSF. */
-  readonly ptConv: number;
-  readonly density: number;
-  readonly densPt: number;
-}
-
-export const SHEETER_DEFAULT_ROLLS: SheeterRolls = {
   do: 60,
   di: 12,
   pt: 16.5,
+  /** Length from weight (metric): gross kg, core kg, width cm, g/m². */
   grossKg: 510,
   coreKg: 10,
   widthCm: 100,
   gsm: 100,
+  /** Length from diameter (metric): roll OD cm, core OD cm, thickness µm. */
   doCm: 100,
   diCm: 16,
   micron: 200,
+  /** Length from weight (imperial): gross lb, core lb, width in, g/m². */
   grossLb: 2623,
   coreLb: 22,
   widthIn: 34.75,
   gsm2: 309,
+  /** Conversions: points → g/m², density × points → lb/MSF. */
   ptConv: 15.5,
   density: 2.75,
   densPt: 28,
 };
+export type SheeterRolls = Readonly<typeof SHEETER_DEFAULT_ROLLS>;
+const ROLL_KEYS = Object.keys(SHEETER_DEFAULT_ROLLS) as ReadonlyArray<keyof SheeterRolls>;
 
-const div = (a: number, b: number) => (b && Number.isFinite(b) ? a / b : 0);
-
-/** Roll-length helpers, the sheet's own formulas (approximate: no productivity losses). */
+/** The costing sheet's own formulas (approximate: no productivity losses). */
 export const sheeterRollCalc = (r: SheeterRolls) => ({
-  /** Feet, from OD and core in inches and caliper in points (B48). */
+  /** Feet, from inches and points. */
   ftByDia: div(1000 * 3.1426 * (num(r.do) ** 2 - num(r.di) ** 2), num(r.pt) * 48),
-  /** Metres, from weight in kg (F49). */
+  /** Metres, from weight. */
   mByWeight: div(100000 * (num(r.grossKg) - num(r.coreKg)), num(r.widthCm) * num(r.gsm)),
-  /** Metres, from OD and core in cm and caliper in µm (B55). */
+  /** Metres, from cm and µm. */
   mByDia: div(1000 * 3.1426 * (num(r.doCm) ** 2 - num(r.diCm) ** 2), num(r.micron) * 40),
-  /** Feet, from weight in lb (F57). */
+  /** Feet, from weight. */
   ftByWeight: div(58590 * (num(r.grossLb) - num(r.coreLb)), num(r.widthIn) * num(r.gsm2)),
   /** 12 pt = 270 g/m² (E61). */
   gsm: (num(r.ptConv) * 270) / 12,
-  /** density × points = lb per 1,000 sq ft (B35). */
+  /** Density × points. */
   lbMSF: num(r.density) * num(r.densPt),
 });
 
 export interface SheeterInputs extends BaseInputs {
   readonly columns: ColumnsInput;
-  /** Roll stock name. */
   readonly material: string;
   readonly costPerTon: number;
   readonly weightPerMSF: number;
-  /** Sheet size, inches. */
   readonly sheetW: number;
   readonly sheetL: number;
   /** $ per sheet. */
@@ -191,7 +167,6 @@ export interface SheeterInputs extends BaseInputs {
   readonly rolls: SheeterRolls;
 }
 
-/** The per-sheet maths (rl-erp `perSheet`). */
 export const sheeterPerSheet = (I: SheeterInputs, R: SheeterRates) => {
   const W = num(I.sheetW);
   const L = num(I.sheetL);
@@ -199,13 +174,10 @@ export const sheeterPerSheet = (I: SheeterInputs, R: SheeterRates) => {
   const sheetsPerMSF = div(1000, sqft);
   const weightSheet = div(num(I.weightPerMSF), sheetsPerMSF);
   const sheetsPerTon = div(2000, weightSheet);
-  const costSheet = div(num(I.costPerTon), sheetsPerTon) * (1 + numOr(R.wastePct, 5) / 100);
-  const convert = numOr(I.convert, R.convert);
-  const transport = I.addTransport ? numOr(I.transport, R.transport) : 0;
-  const total = costSheet + convert + transport;
-  const laminate =
-    div(numOr(I.lamHourly, R.lamHourly), numOr(I.lamPcsHr, R.lamPcsHr)) +
-    numOr(I.lamGlue, R.lamGlue);
+  const costSheet = div(num(I.costPerTon), sheetsPerTon) * (1 + R.wastePct / 100);
+  const transport = I.addTransport ? I.transport : 0;
+  const total = costSheet + I.convert + transport;
+  const laminate = div(I.lamHourly, I.lamPcsHr) + I.lamGlue;
   return {
     W,
     L,
@@ -214,7 +186,7 @@ export const sheeterPerSheet = (I: SheeterInputs, R: SheeterRates) => {
     weightSheet,
     sheetsPerTon,
     costSheet,
-    convert,
+    convert: I.convert,
     transport,
     total,
     laminate,
@@ -223,11 +195,14 @@ export const sheeterPerSheet = (I: SheeterInputs, R: SheeterRates) => {
   };
 };
 
-const money2Format = new Intl.NumberFormat("en-CA", {
-  minimumFractionDigits: 2,
-  maximumFractionDigits: 2,
-});
-const money = (v: number) => `$${money2Format.format(v)}`;
+const TRANSPORT_ROW: ReadonlyArray<CalcRow> = [
+  { key: "transportSheet", label: "Transportation per sheet", fmt: "money4" },
+];
+const LAMINATE_ROWS: ReadonlyArray<CalcRow> = [
+  { key: "twoSheets", label: "2 sheets", fmt: "money4", section: "Laminating" },
+  { key: "lamPc", label: "Laminate (glue + labour)", fmt: "money4" },
+  { key: "lamTotal", label: "Total cost laminated piece", fmt: "money4", strong: true },
+];
 
 const sheeterCalc = (I: SheeterInputs, ctx: QuotingContext): CalcResult => {
   const R = sheeterRates(ctx);
@@ -239,60 +214,46 @@ const sheeterCalc = (I: SheeterInputs, ctx: QuotingContext): CalcResult => {
     warnings.push("Enter the roll stock cost per ton and weight per MSF.");
   }
   const lam = I.laminate;
-  const markup = numOr(I.markupPct, R.markupPct) / 100;
+  const markup = I.markupPct / 100;
   const costPc = lam ? p.lamTotal : p.total;
   const sheetsPerPc = lam ? 2 : 1;
-  const specs: Array<{ key: string; label: string; qty: number }> = [];
-  for (const raw of I.columns.values) {
-    const v = num(raw);
-    if (!(v > 0)) continue;
-    if (I.columns.mode === "qty") {
-      const qty = Math.round(v);
-      if (!(qty > 0)) continue;
-      specs.push({ key: `q${qty}`, label: columnLabel("qty", qty), qty });
-    } else {
-      specs.push({
-        key: `s${v}`,
-        label: columnLabel("sqft", v),
-        qty: p.sqft > 0 ? Math.ceil(v / (p.sqft * sheetsPerPc) - 1e-9) : 0,
-      });
-    }
-  }
-  if (!specs.length) warnings.push("Add at least one price column.");
-  const seen = new Set<string>();
-  const columns: Array<CalcColumn> = [];
-  for (const c of specs) {
-    if (seen.has(c.key)) continue;
-    seen.add(c.key);
+  const unpriced = !(num(I.costPerTon) > 0)
+    ? "no cost per ton for the roll stock"
+    : !(num(I.weightPerMSF) > 0)
+      ? "no weight per MSF for the roll stock"
+      : null;
+  const { mode, values } = I.columns;
+  const quantities = values
+    .map((v) =>
+      mode === "qty"
+        ? { value: Math.round(v), qty: Math.round(v) }
+        : { value: v, qty: p.sqft > 0 ? ceilInt(v / (p.sqft * sheetsPerPc)) : 0 },
+    )
+    .filter((c, i, all) => c.value > 0 && all.findIndex((x) => x.value === c.value) === i);
+  if (!quantities.length) warnings.push("Add at least one price column.");
+  const columns = quantities.map(({ value, qty }): CalcColumn => {
+    const key = `${mode === "qty" ? "q" : "s"}${value}`;
     // A break's own gross profit (RL One) prices it at cost ÷ (1 − gp); the rest take the markup.
-    const own = I.gpByCol?.[c.key];
-    const gp = own === undefined ? null : Math.min(0.95, Math.max(0, num(own) / 100));
+    const own = I.gpByCol?.[key];
+    const gp = own === undefined ? null : gpFraction(num(own));
     const sellPc = gp === null ? costPc * (1 + markup) : costPc / (1 - gp);
-    const sheets = c.qty * sheetsPerPc;
+    const sheets = qty * sheetsPerPc;
     const lbs = sheets * p.weightSheet;
     const sqft = sheets * p.sqft;
-    const labourHrs = c.qty
-      ? numOr(R.sheeterSetupHrs, 0.25) +
-        div(sheets, numOr(R.sheeterRunPerHr, 1000)) +
-        (lam ? div(c.qty, numOr(I.lamPcsHr, R.lamPcsHr)) : 0)
-      : 0;
-    const unpriced = !(num(I.costPerTon) > 0)
-      ? "no cost per ton for the roll stock"
-      : !(num(I.weightPerMSF) > 0)
-        ? "no weight per MSF for the roll stock"
-        : null;
-    columns.push({
-      key: c.key,
-      label: c.label,
-      qty: c.qty,
+    return {
+      key,
+      label: columnLabel(mode, value),
+      qty,
       sqft,
       msf: sqft / 1000,
       costPerPc: costPc,
       pricePerPc: sellPc,
-      total: sellPc * c.qty,
+      total: sellPc * qty,
       marginPct: marginOf(sellPc, costPc),
       gpPct: gp === null ? div(markup, 1 + markup) * 100 : gp * 100,
-      labourHrs,
+      labourHrs: qty
+        ? R.sheeterSetupHrs + div(sheets, R.sheeterRunPerHr) + (lam ? div(qty, I.lamPcsHr) : 0)
+        : 0,
       values: {
         sheetsPerMSF: p.sheetsPerMSF,
         weightSheet: p.weightSheet,
@@ -307,40 +268,28 @@ const sheeterCalc = (I: SheeterInputs, ctx: QuotingContext): CalcResult => {
         lamTotal: p.lamTotal,
         markupShown: gp === null ? markup * 100 : div(gp, 1 - gp) * 100,
         sellPc,
-        nQty: c.qty,
+        nQty: qty,
         nSheets: sheets,
-        orderTotal: sellPc * c.qty,
+        orderTotal: sellPc * qty,
         usdCost: costPc / usd,
         usdSell: sellPc / usd,
         lbs,
         tons: lbs / 2000,
       },
       orderSheets: [],
-      ...(unpriced === null || !(c.qty > 0) ? {} : { unpriced }),
-    });
-  }
-  const rows: Array<CalcRow> = [
+      ...(unpriced === null || !(qty > 0) ? {} : { unpriced }),
+    };
+  });
+  const rows: ReadonlyArray<CalcRow> = [
     { key: "sheetsPerMSF", label: "Sheets per MSF", fmt: "num", section: "Sheet" },
     { key: "weightSheet", label: "Weight per sheet (lb)", fmt: "num" },
     { key: "sheetsPerTon", label: "Sheets per ton", fmt: "num" },
-    { key: "costSheet", label: `Cost per sheet (+${numOr(R.wastePct, 5)}%)`, fmt: "money4" },
+    { key: "costSheet", label: `Cost per sheet (+${R.wastePct}%)`, fmt: "money4" },
     { key: "convertSheet", label: "Convert + overhead", fmt: "money4" },
-  ];
-  if (I.addTransport) {
-    rows.push({ key: "transportSheet", label: "Transportation per sheet", fmt: "money4" });
-  }
-  rows.push(
+    ...(I.addTransport ? TRANSPORT_ROW : []),
     { key: "totalSheet", label: "Total cost per sheet CAD", fmt: "money4", strong: true },
     { key: "costMSF", label: "Cost per MSF", fmt: "money" },
-  );
-  if (lam) {
-    rows.push(
-      { key: "twoSheets", label: "2 sheets", fmt: "money4", section: "Laminating" },
-      { key: "lamPc", label: "Laminate (glue + labour)", fmt: "money4" },
-      { key: "lamTotal", label: "Total cost laminated piece", fmt: "money4", strong: true },
-    );
-  }
-  rows.push(
+    ...(lam ? LAMINATE_ROWS : []),
     { key: "markupShown", label: "Markup", fmt: "pct", section: "Price" },
     { key: "usdCost", label: `US$ cost (÷ ${usd})`, fmt: "money4" },
     { key: "nQty", label: lam ? "Laminated pieces" : "Sheets", fmt: "int" },
@@ -354,7 +303,7 @@ const sheeterCalc = (I: SheeterInputs, ctx: QuotingContext): CalcResult => {
     },
     { key: "orderTotal", label: "Order total", fmt: "money", strong: true },
     { key: "usdSell", label: `US$ selling (÷ ${usd})`, fmt: "money4" },
-  );
+  ];
   const summary = [
     {
       label: "Roll stock",
@@ -362,7 +311,7 @@ const sheeterCalc = (I: SheeterInputs, ctx: QuotingContext): CalcResult => {
     },
     {
       label: "Sheet",
-      value: `${inchesText(p.W)} × ${inchesText(p.L)} in (${p.sqft.toFixed(3)} sq ft)`,
+      value: `${dimsText(p.W, p.L)} in (${p.sqft.toFixed(3)} sq ft)`,
     },
     {
       label: "Laminating",
@@ -370,27 +319,14 @@ const sheeterCalc = (I: SheeterInputs, ctx: QuotingContext): CalcResult => {
     },
     { label: "US$ rate", value: `CAD ÷ ${usd}` },
   ];
-  return {
-    columns,
-    rows,
-    summary,
-    warnings,
-    nearBreaks: [],
-    oneTime: [],
-    alternatives: [],
-  };
+  return { columns, rows, summary, warnings, nearBreaks: [], oneTime: [], alternatives: [] };
 };
 
-const isRecord = (v: unknown): v is Record<string, unknown> =>
-  typeof v === "object" && v !== null && !Array.isArray(v);
-
-/** The reference stock a quote's material names, if Setup lists it. */
 export const rollStockNamed = (material: string, R: SheeterRates): SheeterChip | undefined => {
   const name = material.trim().toLowerCase();
   return R.chips.find((c) => c.label.trim().toLowerCase() === name);
 };
 
-/** What Setup says today for the figures a sheeter quote copies. */
 const sheeterSetup = (material: string, R: SheeterRates) => {
   const chip = rollStockNamed(material, R);
   return {
@@ -403,9 +339,8 @@ const sheeterSetup = (material: string, R: SheeterRates) => {
     lamHourly: R.lamHourly,
   };
 };
-type SheeterCopied = keyof ReturnType<typeof sheeterSetup>;
 
-/** The quote on a reference stock from Setup: its price, weight and convert charge. */
+/** Takes the stock's price, weight and convert charge. */
 export const sheeterWithStock = (
   I: SheeterInputs,
   chip: SheeterChip,
@@ -427,24 +362,13 @@ export const sheeterWithStock = (
   };
 };
 
-/** The roll price, charges and laminating at today's Setup figures (`copied-rates.ts`). */
 const sheeterAtTodaysRates = (I: SheeterInputs, ctx: QuotingContext): SheeterInputs => {
   const today = sheeterSetup(I.material, sheeterRates(ctx));
-  const figure = (key: SheeterCopied, perJob = false) => ({
-    onQuote: I[key],
-    today: today[key],
-    perJob,
-  });
+  const keys = Object.keys(today) as Array<keyof typeof today>;
   const { values, setupFigures } = refreshFigures(
-    {
-      costPerTon: figure("costPerTon"),
-      weightPerMSF: figure("weightPerMSF"),
-      convert: figure("convert"),
-      transport: figure("transport"),
-      lamGlue: figure("lamGlue"),
-      lamPcsHr: figure("lamPcsHr", true),
-      lamHourly: figure("lamHourly"),
-    },
+    Object.fromEntries(
+      keys.map((key) => [key, { onQuote: I[key], today: today[key], perJob: key === "lamPcsHr" }]),
+    ) as Record<keyof typeof today, CopiedFigure>,
     I.setupFigures,
   );
   return { ...I, ...values, setupFigures };
@@ -452,29 +376,23 @@ const sheeterAtTodaysRates = (I: SheeterInputs, ctx: QuotingContext): SheeterInp
 
 const sheeterDefaults = (ctx: QuotingContext): SheeterInputs => {
   const R = sheeterRates(ctx);
-  const chip = R.chips.find((c) => c.label === "40pt chip");
-  const { costPerTon: ton, weightPerMSF: weight, ...charges } = sheeterSetup("40pt chip", R);
+  const material = "40pt chip";
+  const chip = R.chips.find((c) => c.label === material);
+  const { costPerTon, weightPerMSF, ...charges } = sheeterSetup(material, R);
+  const stock =
+    costPerTon === undefined || weightPerMSF === undefined ? {} : { costPerTon, weightPerMSF };
   return {
     columns: { mode: "qty", values: [...R.columns] },
-    material: "40pt chip",
+    material,
     costPerTon: chip ? num(chip.ton) : 1000,
     weightPerMSF: chip ? num(chip.weight) : 110,
+    ...charges,
     sheetW: 40,
     sheetL: 48,
-    convert: charges.convert,
-    transport: R.transport,
     addTransport: false,
     markupPct: R.markupPct,
     laminate: false,
-    lamGlue: R.lamGlue,
-    lamPcsHr: R.lamPcsHr,
-    lamHourly: R.lamHourly,
-    setupFigures: {
-      ...charges,
-      ...(ton === undefined || weight === undefined
-        ? {}
-        : { costPerTon: ton, weightPerMSF: weight }),
-    },
+    setupFigures: { ...charges, ...stock },
     rolls: clone(SHEETER_DEFAULT_ROLLS),
   };
 };
@@ -482,48 +400,35 @@ const sheeterDefaults = (ctx: QuotingContext): SheeterInputs => {
 const sheeterNormalize = (raw: unknown, ctx: QuotingContext): SheeterInputs => {
   const d = sheeterDefaults(ctx);
   if (!isRecord(raw)) return d;
-  const n = (k: keyof SheeterInputs) => numOr(raw[k], d[k] as number);
-  const rollsRaw = isRecord(raw.rolls) ? raw.rolls : {};
-  const rolls = Object.fromEntries(
-    Object.entries(SHEETER_DEFAULT_ROLLS).map(([k, v]) => [k, numOr(rollsRaw[k], v)]),
-  ) as unknown as SheeterRolls;
   return {
     columns: normalizeColumns(raw.columns, d.columns),
     material: typeof raw.material === "string" ? raw.material : d.material,
-    costPerTon: n("costPerTon"),
-    weightPerMSF: n("weightPerMSF"),
-    sheetW: n("sheetW"),
-    sheetL: n("sheetL"),
-    convert: n("convert"),
-    transport: n("transport"),
-    addTransport: typeof raw.addTransport === "boolean" ? raw.addTransport : d.addTransport,
-    markupPct: n("markupPct"),
+    ...readKeys(raw, d, ["costPerTon", "weightPerMSF", "sheetW", "sheetL", "markupPct"], numOr),
+    ...readKeys(raw, d, ["convert", "transport", "lamGlue", "lamPcsHr", "lamHourly"], numOr),
+    ...readKeys(raw, d, ["addTransport", "laminate"], boolOr),
     ...gpByColIfAny(raw),
-    laminate: typeof raw.laminate === "boolean" ? raw.laminate : d.laminate,
-    lamGlue: n("lamGlue"),
-    lamPcsHr: n("lamPcsHr"),
-    lamHourly: n("lamHourly"),
     ...setupFiguresPart(raw),
-    rolls,
+    rolls: readKeys(recordOf(raw.rolls), SHEETER_DEFAULT_ROLLS, ROLL_KEYS, numOr),
   };
 };
 
-const sheeterDescribe = (I: SheeterInputs): QuoteDescription => ({
-  title: `${I.material || "Roll stock"} sheets ${inchesText(num(I.sheetW))} × ${inchesText(num(I.sheetL))}${I.laminate ? " laminated" : ""}`,
-  dims: { length: num(I.sheetL), width: num(I.sheetW), depth: 0 },
-  dimsAre: null,
-  lines: [
-    `${I.material || "Roll stock"} sheets ${inchesText(num(I.sheetW))} × ${inchesText(num(I.sheetL))} in`,
-    I.laminate ? "Laminated (2 sheets)" : "Single sheet",
-  ],
-  boardLabel: I.material || null,
-  colours: 0,
-});
+const sheetSize = (I: SheeterInputs) => dimsText(num(I.sheetW), num(I.sheetL));
+
+const sheeterDescribe = (I: SheeterInputs): QuoteDescription => {
+  const sheets = `${I.material || "Roll stock"} sheets ${sheetSize(I)}`;
+  return {
+    title: `${sheets}${I.laminate ? " laminated" : ""}`,
+    dims: { length: num(I.sheetL), width: num(I.sheetW), depth: 0 },
+    dimsAre: null,
+    lines: [`${sheets} in`, I.laminate ? "Laminated (2 sheets)" : "Single sheet"],
+    boardLabel: I.material || null,
+    colours: 0,
+  };
+};
 
 /**
- * The roll behind the sheets: of the roll widths bought (the partition rates' list, the one
- * place they are kept), the one that wastes least. A sheet wider than every roll gets one its
- * own width, to be sorted out by whoever buys it.
+ * Of the roll widths bought (the partition rates' list), the one that wastes least. A sheet wider
+ * than every roll gets one its own width, for whoever buys it to sort out.
  */
 const sheeterRollOrders = (
   I: SheeterInputs,
@@ -546,7 +451,6 @@ const sheeterRollOrders = (
   const fit = fitOn(partitionRates(ctx).rollWidths) ?? fitOn([Math.min(sheetW, sheetL)]);
   if (fit === null) return [];
   const lbs = (fit.sqFt / 1000) * lbPerMsf;
-  const d3 = (v: number) => Math.round(v * 1000) / 1000;
   return [
     {
       key: "sheet",
@@ -556,10 +460,10 @@ const sheeterRollOrders = (
       sheetL: fit.turned ? sheetW : sheetL,
       sheets,
       linFt: Math.round(fit.linFt),
-      msf: d3(fit.sqFt / 1000),
+      msf: r3(fit.sqFt / 1000),
       lbPerMsf,
       lbs: Math.round(lbs),
-      tons: d3(lbs / LB_PER_TON),
+      tons: r3(lbs / LB_PER_TON),
       perTon: num(I.costPerTon),
     },
   ];
@@ -568,17 +472,22 @@ const sheeterRollOrders = (
 const sheeterToSpec = (I: SheeterInputs, column: CalcColumn, ctx: QuotingContext): SpecDraft => {
   const R = sheeterRates(ctx);
   const p = sheeterPerSheet(I, R);
-  const sheets = num(column.values.nSheets) || column.qty * (I.laminate ? 2 : 1);
+  const perPiece = I.laminate ? 2 : 1;
+  const sheets = num(column.values.nSheets) || column.qty * perPiece;
+  const lbs = sheets * p.weightSheet;
+  const rolls = sheeterRollOrders(I, sheets, ctx);
+  const grade = I.material.trim();
+  const stock = I.material || "roll stock";
   const route: Array<SpecRouteDraft> = [
     {
       machineKey: "sheeter",
-      label: `Sheet ${I.material || "roll stock"} to ${inchesText(p.W)} × ${inchesText(p.L)} in`,
-      setupMinutes: Math.round(numOr(R.sheeterSetupHrs, 0.25) * 60),
+      label: `Sheet ${stock} to ${sheetSize(I)} in`,
+      setupMinutes: Math.round(R.sheeterSetupHrs * 60),
       // A laminated piece is two sheets, and the item counts pieces.
-      runPerHour: numOr(R.sheeterRunPerHr, 1000) / (I.laminate ? 2 : 1),
+      runPerHour: R.sheeterRunPerHr / perPiece,
       basis: I.laminate ? "pieces" : "sheets",
       operators: 1,
-      machineCode: R.sheeterMachineCode ?? null,
+      machineCode: R.sheeterMachineCode,
     },
   ];
   if (I.laminate) {
@@ -586,18 +495,15 @@ const sheeterToSpec = (I: SheeterInputs, column: CalcColumn, ctx: QuotingContext
       machineKey: "laminator",
       label: "Laminate 2 sheets",
       setupMinutes: 0,
-      runPerHour: numOr(I.lamPcsHr, R.lamPcsHr),
+      runPerHour: I.lamPcsHr,
       basis: "pieces",
       operators: 1,
-      machineCode: R.laminatorMachineCode ?? null,
+      machineCode: R.laminatorMachineCode,
     });
   }
-  const lbs = sheets * p.weightSheet;
-  const rolls = sheeterRollOrders(I, sheets, ctx);
-  const desc = sheeterDescribe(I);
   return {
     style: "Sheet",
-    description: desc.lines[0] ?? desc.title,
+    description: sheeterDescribe(I).lines[0] ?? "",
     lengthIn: p.L,
     widthIn: p.W,
     depthIn: 0,
@@ -609,7 +515,7 @@ const sheeterToSpec = (I: SheeterInputs, column: CalcColumn, ctx: QuotingContext
     colours: 0,
     board: null,
     boardLabel: I.material || null,
-    ...(I.material.trim() === "" ? {} : { rollGrade: I.material.trim() }),
+    ...(grade === "" ? {} : { rollGrade: grade }),
     ...(rolls.length > 0 ? { rolls } : {}),
     // A laminated piece takes two sheets, so its job cuts and draws rolls for two.
     ...(I.laminate ? { piecesPerUnit: 2 } : {}),
@@ -618,19 +524,18 @@ const sheeterToSpec = (I: SheeterInputs, column: CalcColumn, ctx: QuotingContext
     route,
     sheets: [],
     jobNotes: [
-      `Sheeted ${I.material || "roll stock"}, ${inchesText(p.W)} × ${inchesText(p.L)} in`,
+      `Sheeted ${stock}, ${sheetSize(I)} in`,
       `${num(I.weightPerMSF)} lb/MSF at ${money(num(I.costPerTon))}/ton`,
-      I.laminate ? "Laminated: 2 sheets per piece" : "",
+      ...(I.laminate ? ["Laminated: 2 sheets per piece"] : []),
       `Quantity: ${intText(column.qty)}${I.laminate ? " pieces" : " sheets"}`,
-      `Roll stock: ${intText(lbs)} lb (${(Math.round((lbs / 2000) * 1000) / 1000).toString()} tons)`,
-    ].filter(Boolean),
+      `Roll stock: ${intText(lbs)} lb (${r3(lbs / 2000)} tons)`,
+    ],
     ...(I.laminate
       ? { floorNotes: ["Laminated: 2 sheets glued face to face make one piece"] }
       : {}),
   };
 };
 
-/** Sheeter & laminating. Rates key "sheeter". */
 export const sheeterEngine: QuoteEngine<SheeterInputs> = {
   id: "sheeter",
   title: "Sheeter & laminating",
@@ -644,7 +549,7 @@ export const sheeterEngine: QuoteEngine<SheeterInputs> = {
   normalize: sheeterNormalize,
   atTodaysRates: sheeterAtTodaysRates,
   calc: sheeterCalc,
-  describe: (inputs) => sheeterDescribe(inputs),
+  describe: sheeterDescribe,
   toSpec: sheeterToSpec,
   defaultRates: defaultSheeterRates,
   rates: sheeterRates,
