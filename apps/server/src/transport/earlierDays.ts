@@ -8,8 +8,7 @@ import { offTripSql, signedAtSql } from "./stopDeliveries.ts";
 const readLeft = rowsAs(LeftFromDay);
 
 /**
- * Whether trip `r` still has to be made: it is out, or it never left with something on it for the
- * driver to do. One planned with nothing on it is only a plan.
+ * Out, or never left with something for the driver to do. One with nothing on it is only a plan.
  */
 const UNFINISHED = `
   (r.status = 'dispatched'
@@ -19,8 +18,7 @@ const UNFINISHED = `
             OR EXISTS (SELECT 1 FROM trip_pickups utp WHERE utp.trip_no = r.trip_no))))`;
 
 /**
- * What the days before `today` left behind (docs/transport.md, "Left from earlier days"), latest
- * first. A BOL that came back or was taken off a trip is not counted: today has it waiting.
+ * Latest first. A BOL that came back or was taken off a trip is not counted: today has it waiting.
  */
 export const leftBefore = (sql: SqlClient.SqlClient, today: string) =>
   sql`
@@ -49,9 +47,8 @@ export const leftBefore = (sql: SqlClient.SqlClient, today: string) =>
   `.pipe(readLeft, Effect.withSpan("leftBefore"));
 
 /**
- * The trips `r` a driver has to make on `date`. When that is `today`, those of earlier days not
- * finished as well, until they are or the office moves them, and those done so lately that the driver may still change what they recorded: a
- * load on the truck at midnight is still on it after.
+ * Today's with those of earlier days not finished, and those done so lately that the driver may
+ * still change them: a load on the truck at midnight is still on it after.
  */
 export const tripsToDrive = (sql: SqlClient.SqlClient, date: string, today: string) =>
   date === today

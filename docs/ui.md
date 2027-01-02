@@ -491,6 +491,16 @@ A box that adds what is picked to a list and is empty again ("Add an upgrade") h
 Mark it `data-adds` (`adds` on `SupplierSelect`): Enter passes it by while it is closed, and the
 arrows, Space and a click open it.
 
+**Typing on a closed search-and-pick.** The cursor is on its button, which takes no typing, and a page
+can start there (New order). A letter or digit opens the list with that in its search, and what follows
+goes on behind it (`onLetter`, `lib/long-form.ts`). Every `role="combobox"` button that opens a
+`PopoverContent` with a `CommandInput` has this by itself. A drop-down (`Select`) has its own typing
+ahead, and on a touch screen letters do nothing outside a box.
+
+People type a whole name and Enter without looking, so Enter must never pick from a list that isn't yet
+the one for what is typed: one the server searches shows no rows until they are for the words in the
+box, and one that is fetched whole passes `loading` to `Command` while rows are still coming.
+
 **A long name in a picker** is cut short in its box: `Button` does it for every `role="combobox"`, so
 keep the name in the button's first child.
 
@@ -521,7 +531,9 @@ the stocktake count call `useTouchScreen` (`lib/touch-screen.ts`), and the two r
   and a save under way doesn't hold that box.
 - The first tap into a box for a number marks what is in it, whoever put it there, so typing replaces
   it: 12 tapped and typed over 9 is 12, not 912. A second tap puts the cursor where it lands. The
-  shared number box does it (`components/ui/input.tsx`), so a screen has nothing to add.
+  shared number box does it (`components/ui/input.tsx`), so a screen has nothing to add. The shop
+  floor's own `Keypad` types into the box as real keys do: over what is marked, else at the cursor
+  (`lib/keypad-keys.ts`). A button that fills in a number leaves it marked too (`putIn`).
 - Messages come up at the top, beside the back arrow (`components/ui/sonner.tsx`), clear of the
   buttons along the bottom and at the right.
 

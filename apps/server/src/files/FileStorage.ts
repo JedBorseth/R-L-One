@@ -5,35 +5,39 @@ import * as Schema from "effect/Schema";
 import type * as SqlClient from "effect/sql/SqlClient";
 import { rowsOf } from "../shared/rows.ts";
 
-/** A file's content as kept in storage: its length and a stream of its bytes. */
 export interface StoredFile {
   readonly size: number;
   readonly body: ReadableStream<Uint8Array>;
 }
 
-/** The content of a new file: its bytes, or a stream of exactly `size` bytes. */
 export type FileBody = Uint8Array | ReadableStream<Uint8Array>;
 
+/** A body's bytes, all in memory. */
+export const bytesOf = async (body: FileBody) =>
+  body instanceof Uint8Array ? body : new Uint8Array(await new Response(body).arrayBuffer());
+
+/** Bytes in memory as a file out of storage. */
+export const storedFile = (bytes: Uint8Array): StoredFile => ({
+  size: bytes.byteLength,
+  body: new Blob([bytes as Uint8Array<ArrayBuffer>]).stream(),
+});
+
 /**
- * Object storage for file content (docs/attachments.md): attachments and proofs of delivery.
- * On the backend worker this is the R2 bucket (`infra/files.ts`); tests use `memory`. Where
- * none is provided (the demo seed, run from Node), the stores keep a file in its row instead.
- * Storage failures are defects: an upload or download that can't reach the bucket fails.
+ * Object storage for file content (docs/attachments.md): the worker's R2 bucket (`infra/files.ts`).
+ * Where none is provided (the demo seed, run from Node), the stores keep a file in its row instead.
+ * A storage failure is a defect.
  */
 export class FileStorage extends Context.Service<
   FileStorage,
   {
     /** Stores `body` (exactly `size` bytes) under `key`. */
     readonly put: (key: string, body: FileBody, size: number) => Effect.Effect<void>;
-    /** The file under `key`; undefined when there is none. */
     readonly get: (key: string) => Effect.Effect<StoredFile | undefined>;
     /** The first `length` bytes of the file under `key` (fewer if it is shorter). */
     readonly head: (key: string, length: number) => Effect.Effect<Uint8Array>;
-    /** Deletes the files under `keys`; a key with no file is ignored. */
     readonly remove: (keys: ReadonlyArray<string>) => Effect.Effect<void>;
   }
 >()("rl-one/files/FileStorage") {
-  /** Storage over a Worker's R2 bucket binding. */
   static readonly r2 = (bucket: R2Bucket): FileStorage["Service"] => {
     const run = <A>(name: string, f: () => Promise<A>) =>
       Effect.tryPromise(f).pipe(Effect.orDie, Effect.withSpan(`FileStorage.${name}`));
@@ -70,10 +74,7 @@ export class FileStorage extends Context.Service<
     return FileStorage.of({
       put: (key, body, size) =>
         Effect.promise(async () => {
-          const bytes =
-            body instanceof Uint8Array
-              ? body
-              : new Uint8Array(await new Response(body).arrayBuffer());
+          const bytes = await bytesOf(body);
           if (bytes.byteLength !== size) {
             throw new Error(`FileStorage.put: ${bytes.byteLength} bytes, expected ${size}`);
           }
@@ -82,12 +83,7 @@ export class FileStorage extends Context.Service<
       get: (key) =>
         Effect.sync(() => {
           const bytes = files.get(key);
-          return bytes
-            ? {
-                size: bytes.byteLength,
-                body: new Blob([bytes as Uint8Array<ArrayBuffer>]).stream(),
-              }
-            : undefined;
+          return bytes && storedFile(bytes);
         }),
       head: (key, length) =>
         Effect.sync(() => files.get(key)?.slice(0, length) ?? new Uint8Array()),
@@ -102,12 +98,11 @@ export class FileStorage extends Context.Service<
 /** What a stored file is, the start of its key. `emailed`: a PDF too big to attach to its email. */
 export type StoredKind = "attachments" | "proofs" | "alerts" | "emailed";
 
-/** A new, unique key for a file of `kind`. */
 export const newStorageKey = (kind: StoredKind): string => `${kind}/${crypto.randomUUID()}`;
 
 /** Reads a whole stored file into memory: only for small files (proofs of delivery). */
 export const readAll = (file: StoredFile): Effect.Effect<Uint8Array> =>
-  Effect.promise(async () => new Uint8Array(await new Response(file.body).arrayBuffer()));
+  Effect.promise(() => bytesOf(file.body));
 
 const readDue = rowsOf({ storageKey: Schema.String });
 
@@ -115,9 +110,8 @@ const readDue = rowsOf({ storageKey: Schema.String });
 const PURGE_BATCH = 50;
 
 /**
- * Deletes files whose rows went more than 30 days ago (the `file_purges` queue, filled by
- * triggers). Called after uploads and deletes, so the queue empties as staff work. Does
- * nothing without storage.
+ * Deletes files whose rows went more than 30 days ago (`file_purges`, filled by triggers). Called
+ * after uploads and deletes, so the queue empties as staff work.
  */
 export const purgeDueFiles = Effect.fn("FileStorage.purgeDueFiles")(function* (
   sql: SqlClient.SqlClient,
@@ -141,8 +135,7 @@ export interface KeptBytes {
 }
 
 /**
- * Keeps a small file already in memory (a proof of delivery) for a row about to be written:
- * in storage when there is one, else in the row. Pair with `forgetOnError`.
+ * Keeps a small file already in memory for a row about to be written. Pair with `forgetOnError`.
  */
 export const keepBytes = Effect.fn("FileStorage.keepBytes")(function* (
   kind: StoredKind,
@@ -165,7 +158,6 @@ export const forgetBytes = (kept: KeptBytes): Effect.Effect<void> =>
         ),
       );
 
-/** Deletes what `keepBytes` stored when writing the row that names it fails. */
 export const forgetOnError =
   (kept: KeptBytes) =>
   <A, E, R>(effect: Effect.Effect<A, E, R>): Effect.Effect<A, E, R> =>

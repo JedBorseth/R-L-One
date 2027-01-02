@@ -1,8 +1,7 @@
 /**
- * CAD and artwork revisions on files (Trello card 114; docs/attachments.md "Drawings"). A
- * record's drawings of one kind (and, on a tooling PO, for one line) are compared with each
- * other: the latest approved is current, those approved before it or added before it was
- * approved are old, and the rest wait to be approved.
+ * CAD and artwork revisions on files (docs/attachments.md "Drawings"). Of a record's drawings of
+ * one kind (and, on a tooling PO, for one line) the latest approved is current, those approved
+ * before it or added before it was approved are old, and the rest wait to be approved.
  */
 
 /** The columns that name a file's record: exactly one is set on each row. */
@@ -20,15 +19,11 @@ const RECORD_COLUMNS = [
   "design_request_id",
 ] as const;
 
-/**
- * `o` is another drawing of the same kind on the same record as `a` (and for the same PO line).
- * One OR per record column, so each column's own index finds them.
- */
+/** `o` is another such drawing. One OR per record column, so each column's own index finds them. */
 const siblings = (o: string, a: string) => `${o}.id <> ${a}.id AND ${o}.drawing = ${a}.drawing
   AND ${o}.po_line_id IS NOT DISTINCT FROM ${a}.po_line_id
   AND (${RECORD_COLUMNS.map((c) => `${o}.${c} = ${a}.${c}`).join(" OR ")})`;
 
-/** The `DrawingStatus` of file `a`, or NULL when it is not a drawing. */
 export const drawingStatusSql = (a: string) => `(CASE
   WHEN ${a}.drawing IS NULL THEN NULL
   WHEN ${a}.approved_at IS NOT NULL AND NOT EXISTS (
@@ -57,8 +52,8 @@ export const drawingOfToolKind = (kind: string) =>
   `(CASE ${kind} WHEN 'die' THEN 'cad' ELSE 'artwork' END)`;
 
 /**
- * The current, approved CAD or artwork of tooling PO line `l`, as a `PurchaseOrderLineDrawing`
- * JSON object: the latest approved for the line itself, else for the whole PO. NULL when none.
+ * The current, approved drawing of tooling PO line `l`, as a `PurchaseOrderLineDrawing`: the latest
+ * for the line itself, else for the whole PO.
  */
 export const lineDrawingSql = (l: string) => `(SELECT json_build_object(
     'attachmentId', f.id, 'drawing', f.drawing, 'fileName', f.file_name,
@@ -71,11 +66,9 @@ export const lineDrawingSql = (l: string) => `(SELECT json_build_object(
   LIMIT 1)`;
 
 /**
- * Copies files onto another record, sharing their stored content: the rows `sourceWhere`
- * picks (on `a`) go to the record column `column` (of SQL type `type`) = `$1`, with
- * `po_line_id` = `$2`. A file already copied there, or copied from the same file, is skipped.
- * Returns the new rows' ids. Parameters: $1 the record's value, $2 the PO line id or NULL, then
- * `sourceWhere`'s own from $3.
+ * Copies the files `sourceWhere` picks (on `a`) onto another record, sharing their stored content,
+ * and returns the new rows' ids. A file already copied there, or copied from the same file, is
+ * skipped. Parameters: $1 the record's value, $2 the PO line id or NULL, then `sourceWhere`'s own.
  */
 export const copyFilesSql = (column: string, type: "int" | "text", sourceWhere: string) => `
   INSERT INTO attachments (${column}, po_line_id, file_name, content_type, size_bytes, content,

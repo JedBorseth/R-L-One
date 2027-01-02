@@ -18,18 +18,14 @@ import * as Schema from "effect/Schema";
 import * as SqlClient from "effect/sql/SqlClient";
 import { activeWith } from "../notifications/recipients.ts";
 import { invalid, notFound } from "../shared/refusals.ts";
-import { rowsAs } from "../shared/rows.ts";
+import { atomic, rowsAs, rowsOf } from "../shared/rows.ts";
+import { oneOr } from "../shared/sqlParts.ts";
 
-const MemberRow = Schema.Struct({
+const readMembers = rowsOf({
   ...StaffMember.fields,
   hoursFrom: Schema.NullOr(Schema.String),
   hoursUntil: Schema.NullOr(Schema.String),
 });
-const decodeMembers = Schema.decodeUnknownEffect(Schema.Array(MemberRow));
-const readDirectory = rowsAs(StaffDirectoryEntry);
-const decodeExpected = Schema.decodeUnknownEffect(Schema.Array(ExpectedStaff));
-const readAudit = rowsAs(AccessAuditEntry);
-const decodeCount = Schema.decodeUnknownEffect(Schema.Array(Schema.Struct({ count: Schema.Int })));
 
 /** Someone outside the company holds outside roles and nothing else (`OUTSIDE_ROLES`). */
 const outsideRolesOnly = (email: string) =>
@@ -42,14 +38,13 @@ const outsideRolesOnly = (email: string) =>
 const inCatalogueOrder = (roles: ReadonlyArray<Role>) => ROLES.filter((r) => roles.includes(r));
 
 export interface ListAccessAuditInput {
-  readonly userId?: string;
-  readonly limit?: number;
+  readonly userId?: string | undefined;
+  readonly limit?: number | undefined;
 }
 
 /**
- * Staff roles and the disabled list (`staff_roles`, `staff_disabled`), with every change
- * written to `staff_access_audit`. `actorId` is the admin making the change. Roles for people
- * who have not signed in yet wait in `expected_staff_roles`, and are logged when they do.
+ * Staff roles and the disabled list, with every change written to `staff_access_audit`. Roles for
+ * people who have not signed in yet wait in `expected_staff_roles`, and are logged when they do.
  */
 export class AccessRepo extends Context.Service<AccessRepo>()("rl-one/AccessRepo", {
   make: Effect.gen(function* () {
@@ -82,7 +77,7 @@ export class AccessRepo extends Context.Service<AccessRepo>()("rl-one/AccessRepo
                ELSE 0 END,
           lower(u.name), u.email
       `.pipe(
-        Effect.flatMap(decodeMembers),
+        readMembers,
         Effect.map((rows) => {
           const now = new Date();
           return rows.map(({ hoursFrom: from, hoursUntil: until, ...m }) => {
@@ -93,7 +88,6 @@ export class AccessRepo extends Context.Service<AccessRepo>()("rl-one/AccessRepo
             return new StaffMember({ ...m, status, roles: inCatalogueOrder(m.roles) });
           });
         }),
-        Effect.orDie,
       );
 
     const directory = sql`
@@ -103,178 +97,149 @@ export class AccessRepo extends Context.Service<AccessRepo>()("rl-one/AccessRepo
         LEFT JOIN staff_preferences p ON p.user_id = u.id
         WHERE NOT EXISTS (SELECT 1 FROM staff_disabled d WHERE d.user_id = u.id)
         ORDER BY lower(u.name), u.email
-      `.pipe(readDirectory);
+      `.pipe(rowsAs(StaffDirectoryEntry));
 
-    const find = (userId: string) =>
-      members(userId).pipe(
-        Effect.flatMap((rows) =>
-          rows[0] === undefined ? Effect.fail(notFound("user", userId)) : Effect.succeed(rows[0]),
-        ),
-      );
+    const find = (userId: string) => members(userId).pipe(oneOr(notFound("user", userId)));
 
-    /** Active admins other than `userId`: someone must be left to manage users. */
-    const otherActiveAdmins = (userId: string) =>
-      sql`
-          SELECT count(*)::int AS count FROM staff_roles r
+    /** Refuses to leave RL One with no active admin but `userId`, who is losing the role. */
+    const keepAnAdmin = Effect.fn("AccessRepo.keepAnAdmin")(function* (userId: string) {
+      const others = yield* sql`
+          SELECT 1 FROM staff_roles r
           WHERE r.role = 'admin' AND r.user_id <> ${userId}
             AND NOT EXISTS (SELECT 1 FROM staff_disabled d WHERE d.user_id = r.user_id)
-        `.pipe(
-        Effect.flatMap(decodeCount),
-        Effect.map((rows) => rows[0]?.count ?? 0),
-        Effect.orDie,
-      );
-
-    const keepAnAdmin = (userId: string) =>
-      otherActiveAdmins(userId).pipe(
-        Effect.flatMap((n) =>
-          n > 0
-            ? Effect.void
-            : Effect.fail(
-                invalid(
-                  "RL One needs at least one active admin. Make someone else an admin first.",
-                ),
-              ),
-        ),
-      );
-
-    const setRoles = Effect.fn("AccessRepo.setRoles")(
-      function* (
-        actorId: string,
-        userId: string,
-        roles: ReadonlyArray<Role>,
-        seen?: ReadonlyArray<Role>,
-      ) {
-        const before = yield* find(userId);
-        // Another admin may have changed the roles since the form opened: theirs stay.
-        const wanted = new Set(
-          seen === undefined
-            ? roles
-            : ROLES.filter((r) =>
-                seen.includes(r) === roles.includes(r)
-                  ? before.roles.includes(r)
-                  : roles.includes(r),
-              ),
+          LIMIT 1
+        `;
+      if (others.length === 0) {
+        return yield* invalid(
+          "RL One needs at least one active admin. Make someone else an admin first.",
         );
-        const added = ROLES.filter((r) => wanted.has(r) && !before.roles.includes(r));
-        const removed = before.roles.filter((r) => !wanted.has(r));
-        if (!isStaffEmail(before.email) && !areOutsideRoles(added)) {
-          return yield* outsideRolesOnly(before.email);
+      }
+    });
+
+    const log = (actorId: string, userId: string, action: string, role: Role | null = null) =>
+      sql`
+          INSERT INTO staff_access_audit (actor_id, user_id, action, role)
+          VALUES (${actorId}, ${userId}, ${action}, ${role})
+        `;
+
+    const setRoles = Effect.fn("AccessRepo.setRoles")(function* (
+      actorId: string,
+      userId: string,
+      roles: ReadonlyArray<Role>,
+      seen?: ReadonlyArray<Role>,
+    ) {
+      const before = yield* find(userId);
+      // Another admin may have changed the roles since the form opened: theirs stay.
+      const wanted = new Set(
+        seen === undefined
+          ? roles
+          : ROLES.filter((r) =>
+              seen.includes(r) === roles.includes(r) ? before.roles.includes(r) : roles.includes(r),
+            ),
+      );
+      const added = ROLES.filter((r) => wanted.has(r) && !before.roles.includes(r));
+      const removed = before.roles.filter((r) => !wanted.has(r));
+      if (!isStaffEmail(before.email) && !areOutsideRoles(added)) {
+        return yield* outsideRolesOnly(before.email);
+      }
+      if (removed.includes("admin")) {
+        if (userId === actorId) {
+          return yield* invalid("You can't remove your own admin role.");
         }
-        if (removed.includes("admin")) {
-          if (userId === actorId) {
-            return yield* invalid("You can't remove your own admin role.");
-          }
-          yield* keepAnAdmin(userId);
-        }
-        for (const role of removed) {
-          yield* sql`DELETE FROM staff_roles WHERE user_id = ${userId} AND role = ${role}`;
-          yield* sql`
-              INSERT INTO staff_access_audit (actor_id, user_id, action, role)
-              VALUES (${actorId}, ${userId}, 'revoke', ${role})
-            `;
-        }
-        for (const role of added) {
-          yield* sql`
+        yield* keepAnAdmin(userId);
+      }
+      for (const role of removed) {
+        yield* sql`DELETE FROM staff_roles WHERE user_id = ${userId} AND role = ${role}`;
+        yield* log(actorId, userId, "revoke", role);
+      }
+      for (const role of added) {
+        yield* sql`
               INSERT INTO staff_roles (user_id, role, granted_by)
               VALUES (${userId}, ${role}, ${actorId})
               ON CONFLICT DO NOTHING
             `;
-          yield* sql`
-              INSERT INTO staff_access_audit (actor_id, user_id, action, role)
-              VALUES (${actorId}, ${userId}, 'grant', ${role})
-            `;
-        }
-        return yield* find(userId);
-      },
-      sql.withTransaction,
-      Effect.catchTag("SqlError", Effect.die),
-    );
+        yield* log(actorId, userId, "grant", role);
+      }
+      return yield* find(userId);
+    }, atomic(sql));
 
     const listExpected = sql`
         SELECT email, array_agg(role) AS roles FROM expected_staff_roles
         GROUP BY email ORDER BY email
       `.pipe(
-      Effect.flatMap(decodeExpected),
+      rowsAs(ExpectedStaff),
       Effect.map((rows) =>
         rows.map((e) => new ExpectedStaff({ ...e, roles: inCatalogueOrder(e.roles) })),
       ),
-      Effect.orDie,
     );
 
-    const setExpectedRoles = Effect.fn("AccessRepo.setExpectedRoles")(
-      function* (
-        actorId: string,
-        email: string,
-        roles: ReadonlyArray<Role>,
-        seen?: ReadonlyArray<Role>,
-      ) {
-        if (!isStaffEmail(email) && !areOutsideRoles(roles)) {
-          return yield* outsideRolesOnly(email);
-        }
-        const known = yield* sql`SELECT 1 FROM auth_user WHERE email = ${email}`;
-        if (known.length > 0 && roles.length > 0) {
-          return yield* invalid(
-            `${email} has already signed in. Edit their roles in the Users list.`,
-          );
-        }
-        const removed = yield* sql<{ role: Role }>`
+    const setExpectedRoles = Effect.fn("AccessRepo.setExpectedRoles")(function* (
+      actorId: string,
+      email: string,
+      roles: ReadonlyArray<Role>,
+      seen?: ReadonlyArray<Role>,
+    ) {
+      if (!isStaffEmail(email) && !areOutsideRoles(roles)) {
+        return yield* outsideRolesOnly(email);
+      }
+      const known = yield* sql`SELECT 1 FROM auth_user WHERE email = ${email}`;
+      if (known.length > 0 && roles.length > 0) {
+        return yield* invalid(
+          `${email} has already signed in. Edit their roles in the Users list.`,
+        );
+      }
+      const removed = yield* sql<{ role: Role }>`
             DELETE FROM expected_staff_roles WHERE email = ${email} RETURNING role
           `;
-        const now = inCatalogueOrder(removed.map((r) => r.role)).join();
-        // The same save again, after its answer was lost, is not a clash.
-        if (
-          seen !== undefined &&
-          now !== inCatalogueOrder(seen).join() &&
-          now !== inCatalogueOrder(roles).join()
-        ) {
-          return yield* invalid(
-            seen.length === 0
-              ? `${email} is already on the list. Edit their roles there.`
-              : `Someone else has changed the roles for ${email}. Close this and open it again.`,
-          );
-        }
-        for (const role of new Set(roles)) {
-          yield* sql`
+      const now = inCatalogueOrder(removed.map((r) => r.role)).join();
+      // The same save again, after its answer was lost, is not a clash.
+      if (
+        seen !== undefined &&
+        now !== inCatalogueOrder(seen).join() &&
+        now !== inCatalogueOrder(roles).join()
+      ) {
+        return yield* invalid(
+          seen.length === 0
+            ? `${email} is already on the list. Edit their roles there.`
+            : `Someone else has changed the roles for ${email}. Close this and open it again.`,
+        );
+      }
+      for (const role of new Set(roles)) {
+        yield* sql`
               INSERT INTO expected_staff_roles (email, role, granted_by)
               VALUES (${email}, ${role}, ${actorId})
             `;
-        }
-      },
-      sql.withTransaction,
-      Effect.catchTag("SqlError", Effect.die),
-    );
+      }
+    }, atomic(sql));
 
-    const setDisabled = Effect.fn("AccessRepo.setDisabled")(
-      function* (actorId: string, userId: string, disabled: boolean) {
-        const before = yield* find(userId);
-        if (disabled === (before.status === "disabled")) return before;
-        if (disabled) {
-          if (userId === actorId) {
-            return yield* invalid("You can't disable yourself.");
-          }
-          if (before.roles.includes("admin")) yield* keepAnAdmin(userId);
-          yield* sql`
+    const setDisabled = Effect.fn("AccessRepo.setDisabled")(function* (
+      actorId: string,
+      userId: string,
+      disabled: boolean,
+    ) {
+      const before = yield* find(userId);
+      if (disabled === (before.status === "disabled")) return before;
+      if (disabled) {
+        if (userId === actorId) {
+          return yield* invalid("You can't disable yourself.");
+        }
+        if (before.roles.includes("admin")) yield* keepAnAdmin(userId);
+        yield* sql`
               INSERT INTO staff_disabled (user_id, disabled_by) VALUES (${userId}, ${actorId})
             `;
-          // Sign them out everywhere. Their next call is refused regardless: the /rpc proxy
-          // reads staff_disabled on every request.
-          yield* sql`DELETE FROM auth_session WHERE user_id = ${userId}`;
-        } else {
-          yield* sql`DELETE FROM staff_disabled WHERE user_id = ${userId}`;
-        }
-        // Disconnect Claude. On enabling too, for a connection that was refreshing as they were
-        // disabled: they connect again.
-        yield* sql`DELETE FROM auth_oauth_refresh_token WHERE user_id = ${userId}`;
-        yield* sql`DELETE FROM auth_oauth_access_token WHERE user_id = ${userId}`;
-        yield* sql`
-            INSERT INTO staff_access_audit (actor_id, user_id, action)
-            VALUES (${actorId}, ${userId}, ${disabled ? "disable" : "enable"})
-          `;
-        return yield* find(userId);
-      },
-      sql.withTransaction,
-      Effect.catchTag("SqlError", Effect.die),
-    );
+        // Their next call is refused regardless: the /rpc proxy reads staff_disabled on every
+        // request.
+        yield* sql`DELETE FROM auth_session WHERE user_id = ${userId}`;
+      } else {
+        yield* sql`DELETE FROM staff_disabled WHERE user_id = ${userId}`;
+      }
+      // Disconnects Claude. On enabling too, for a connection that was refreshing as they were
+      // disabled.
+      yield* sql`DELETE FROM auth_oauth_refresh_token WHERE user_id = ${userId}`;
+      yield* sql`DELETE FROM auth_oauth_access_token WHERE user_id = ${userId}`;
+      yield* log(actorId, userId, disabled ? "disable" : "enable");
+      return yield* find(userId);
+    }, atomic(sql));
 
     const audit = Effect.fn("AccessRepo.audit")(function* (input: ListAccessAuditInput) {
       const limit = Math.min(input.limit ?? 200, 500);
@@ -287,7 +252,7 @@ export class AccessRepo extends Context.Service<AccessRepo>()("rl-one/AccessRepo
           WHERE ${input.userId === undefined ? sql`true` : sql`a.user_id = ${input.userId}`}
           ORDER BY a.at DESC, a.id DESC
           LIMIT ${limit}
-        `.pipe(readAudit);
+        `.pipe(rowsAs(AccessAuditEntry));
     });
 
     return {

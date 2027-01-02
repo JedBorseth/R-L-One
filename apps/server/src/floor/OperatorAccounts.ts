@@ -6,7 +6,7 @@ import * as SqlClient from "effect/sql/SqlClient";
 import { actorEmail, actorId } from "../shared/Actor.ts";
 import { References } from "../shared/References.ts";
 import { invalidState } from "../shared/refusals.ts";
-import { rowsAs } from "../shared/rows.ts";
+import { atomic, rowsAs } from "../shared/rows.ts";
 
 const readOperators = rowsAs(FloorOperator);
 const readAccounts = rowsAs(OperatorAccount);
@@ -14,9 +14,8 @@ const readAccounts = rowsAs(OperatorAccount);
 const NOBODY = new FloorOperator({ operatorCode: null, operatorName: null });
 
 /**
- * Which operator each Microsoft 365 account is: one account per operator, one operator per
- * account. Operators link themselves the first time they use a tablet, or the office does it
- * on Setup > Code tables; only the office changes a link.
+ * Operators link their Microsoft 365 account themselves the first time they use a tablet, or the
+ * office does it on Setup > Code tables; only the office changes a link.
  */
 export class OperatorAccounts extends Context.Service<OperatorAccounts>()(
   "rl-one/floor/OperatorAccounts",
@@ -25,7 +24,6 @@ export class OperatorAccounts extends Context.Service<OperatorAccounts>()(
       const sql = yield* SqlClient.SqlClient;
       const references = yield* References;
 
-      /** The signed-in account's operator; nulls when it has none or the code is retired. */
       const mine = Effect.gen(function* () {
         const email = yield* actorEmail;
         const rows = yield* sql`
@@ -49,7 +47,6 @@ export class OperatorAccounts extends Context.Service<OperatorAccounts>()(
       const inUse = (operatorCode: string, message: string) =>
         invalidState("OperatorAccount", operatorCode, message);
 
-      /** Inserts the link unless the account or the operator already has one. */
       const insert = Effect.fn("OperatorAccounts.insert")(function* (
         operatorCode: string,
         email: string,
@@ -92,7 +89,7 @@ export class OperatorAccounts extends Context.Service<OperatorAccounts>()(
           if (!(yield* insert(operatorCode, email))) {
             return yield* inUse(operatorCode, `${email} is already linked to another operator`);
           }
-        }).pipe(sql.withTransaction, Effect.catchTag("SqlError", Effect.die));
+        }).pipe(atomic(sql));
         return yield* list;
       });
 

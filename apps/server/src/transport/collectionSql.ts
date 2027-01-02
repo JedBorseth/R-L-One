@@ -1,8 +1,6 @@
 /**
- * What is left to collect of PO line `l`: its quantity less what it has received or what trips
- * other than `exceptTrip` (an SQL expression; null counts every trip) have collected, whichever
- * is more, so goods collected but not yet booked in are not fetched twice. Nothing once the
- * line is received in full or closed.
+ * Less what was received or what trips other than `exceptTrip` (an SQL expression) have collected,
+ * whichever is more, so goods collected but not yet booked in are not fetched twice.
  */
 export const toCollectSql = (exceptTrip: string | null) => `
   (CASE WHEN l.status IN ('open', 'part_received')
