@@ -1,18 +1,15 @@
-import { useAtomSet } from "@effect/atom-react";
 import {
   type SpecSample,
   type SpecSampleJob,
   type SpecSampleMaking,
   sampleSubject,
 } from "@rl-one/domain";
-import * as Exit from "effect/Exit";
 import { FactoryIcon, Loader2Icon } from "lucide-react";
-import { useState } from "react";
 import { toast } from "sonner";
 import { StatusBadge, type Tone } from "@/components/app/page";
 import { Button } from "@/components/ui/button";
-import { describeExit } from "@/lib/errors";
 import { date, formatInteger } from "@/lib/format";
+import { inToast, useSave } from "@/lib/use-save";
 import { productionKey } from "@/rpc/production";
 import { makeSpecSampleMutation, specSamplesKey } from "@/rpc/specs";
 
@@ -46,26 +43,18 @@ export function SampleMakingBadge({ making }: { readonly making: SpecSampleMakin
 
 /** Raises the job that makes a pending sample. A second press finds the first one's job. */
 export function MakeSampleButton({ sample }: { readonly sample: SpecSample }) {
-  const make = useAtomSet(makeSpecSampleMutation, { mode: "promiseExit" });
-  const [busy, setBusy] = useState(false);
+  const { run, busy } = useSave(
+    makeSpecSampleMutation,
+    [specSamplesKey, productionKey],
+    // Often a list of what the item still needs, so it stays up long enough to read.
+    inToast("Couldn't make the sample", { duration: 12_000 }),
+  );
   const onMake = async () => {
-    setBusy(true);
-    const exit = await make({
-      payload: { id: sample.id },
-      reactivityKeys: [specSamplesKey, productionKey],
+    const job = (await run({ id: sample.id }))?.value.job;
+    if (!job) return;
+    toast.success(`Job ${job.woNo} raised for sample ${sample.sampleNo}`, {
+      description: `For ${sampleSubject(sample)}, due ${date(job.dueOn)}`,
     });
-    setBusy(false);
-    if (Exit.isSuccess(exit) && exit.value.job !== null) {
-      toast.success(`Job ${exit.value.job.woNo} raised for sample ${sample.sampleNo}`, {
-        description: `For ${sampleSubject(sample)}, due ${date(exit.value.job.dueOn)}`,
-      });
-    } else if (Exit.isFailure(exit)) {
-      // Often a list of what the item still needs, so it stays up long enough to read.
-      toast.error("Couldn't make the sample", {
-        description: describeExit(exit),
-        duration: 12_000,
-      });
-    }
   };
   return (
     <Button

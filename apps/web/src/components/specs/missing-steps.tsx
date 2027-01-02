@@ -1,7 +1,6 @@
-import { useAtomSet, useAtomValue } from "@effect/atom-react";
-import { type AddMissingRouteStepsInput, itemNumber } from "@rl-one/domain";
+import { useAtomValue } from "@effect/atom-react";
+import { itemNumber } from "@rl-one/domain";
 import { unroutedText } from "@rl-one/domain/quoting";
-import * as Exit from "effect/Exit";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
 import { useState } from "react";
 import { toast } from "sonner";
@@ -10,6 +9,7 @@ import { Refusal } from "@/components/refusal";
 import { Button } from "@/components/ui/button";
 import { useAccess } from "@/lib/access";
 import { describeExit } from "@/lib/errors";
+import { useSave } from "@/lib/use-save";
 import { addMissingRouteStepsAtom, missingRouteStepsQuery } from "@/rpc/missing-steps";
 import { productionKey } from "@/rpc/production";
 import { specsKey } from "@/rpc/specs";
@@ -53,10 +53,12 @@ export function MissingSteps(props: MissingStepsProps) {
 
 function AddSteps({ specNo, versionNo, woNo }: MissingStepsProps) {
   const result = useAtomValue(missingRouteStepsQuery(specNo, versionNo));
-  const add = useAtomSet(addMissingRouteStepsAtom, { mode: "promiseExit" });
+  const { run, busy, error } = useSave(
+    addMissingRouteStepsAtom,
+    [specsKey, productionKey],
+    (exit) => describeExit(exit) ?? "Couldn't change the route",
+  );
   const [picked, setPicked] = useState<Readonly<Record<string, string | null>>>({});
-  const [pending, setPending] = useState(false);
-  const [refusal, setRefusal] = useState<string | null>(null);
   if (AsyncResult.isFailure(result)) return <p>Couldn't work the steps out. Reload the page.</p>;
   if (!AsyncResult.isSuccess(result)) return null;
   const { steps, byHand, jobs } = result.value;
@@ -70,51 +72,33 @@ function AddSteps({ specNo, versionNo, woNo }: MissingStepsProps) {
   // A job that has started keeps its route and its note.
   if (here?.leftAlone) return <p>{here.leftAlone}</p>;
 
-  const run = async (noteOnly: boolean) => {
-    const payload: AddMissingRouteStepsInput = {
-      specNo,
-      versionNo,
-      ...(noteOnly
-        ? { noteOnly }
-        : {
-            machines: Object.entries(picked).flatMap(([step, machineCode]) =>
-              machineCode ? [{ step, machineCode }] : [],
-            ),
-          }),
-    };
-    setRefusal(null);
-    setPending(true);
-    const exit = await add({ payload, reactivityKeys: [specsKey, productionKey] });
-    setPending(false);
-    if (Exit.isSuccess(exit)) {
-      toast.success(
-        noteOnly
-          ? "The note is off the item and its jobs"
-          : `Steps added to item ${itemNumber(specNo, versionNo)}${
-              next.length > 0 ? ` and job ${next.map((j) => j.woNo).join(", ")}` : ""
-            }`,
-      );
-    } else setRefusal(describeExit(exit) ?? "Couldn't change the route");
+  const change = async (noteOnly: boolean) => {
+    const machines = Object.entries(picked).flatMap(([step, machineCode]) =>
+      machineCode ? [{ step, machineCode }] : [],
+    );
+    const added = await run({ specNo, versionNo, ...(noteOnly ? { noteOnly } : { machines }) });
+    if (!added) return;
+    toast.success(
+      noteOnly
+        ? "The note is off the item and its jobs"
+        : `Steps added to item ${itemNumber(specNo, versionNo)}${
+            next.length > 0 ? ` and job ${next.map((j) => j.woNo).join(", ")}` : ""
+          }`,
+    );
   };
+  const pick = (step: string, code: string | null) =>
+    setPicked((now) => ({ ...now, [step]: code }));
 
   return (
     <div className="grid gap-3">
       {toPick.length > 0 && (
         <div className="bg-background text-foreground rounded-md">
-          <StepMachines
-            steps={toPick}
-            picked={picked}
-            onPick={(step, code) => setPicked((now) => ({ ...now, [step]: code }))}
-          />
+          <StepMachines steps={toPick} picked={picked} onPick={pick} />
         </div>
       )}
       {onRates.length > 0 && (
         <div className="bg-background text-foreground rounded-md">
-          <RateMachines
-            steps={onRates}
-            picked={picked}
-            onPick={(step, code) => setPicked((now) => ({ ...now, [step]: code }))}
-          />
+          <RateMachines steps={onRates} picked={picked} onPick={pick} />
         </div>
       )}
       {next.length > 0 && (
@@ -139,15 +123,15 @@ function AddSteps({ specNo, versionNo, woNo }: MissingStepsProps) {
       )}
       <div className="flex flex-wrap gap-2">
         {steps.length > 0 && (
-          <Button size="sm" disabled={pending || !ready} onClick={() => void run(false)}>
+          <Button size="sm" disabled={busy || !ready} onClick={() => void change(false)}>
             Add to the route
           </Button>
         )}
-        <Button size="sm" variant="outline" disabled={pending} onClick={() => void run(true)}>
+        <Button size="sm" variant="outline" disabled={busy} onClick={() => void change(true)}>
           Already there or not needed: remove the note
         </Button>
       </div>
-      <Refusal message={refusal} plain />
+      <Refusal message={error} plain />
     </div>
   );
 }

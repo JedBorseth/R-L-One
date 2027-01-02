@@ -1,10 +1,8 @@
-import { useAtomSet, useAtomValue } from "@effect/atom-react";
-import { MAX_FLAGS_PER_ITEM, type QuoteTypeId } from "@rl-one/domain";
+import { useAtomValue } from "@effect/atom-react";
+import { MAX_FLAGS_PER_ITEM, type SpecFlags as SpecFlagIds } from "@rl-one/domain";
 import { Link } from "@tanstack/react-router";
-import * as Exit from "effect/Exit";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
 import { FlagIcon } from "lucide-react";
-import { useState } from "react";
 import { toast } from "sonner";
 import { ItemFlagDot, ItemFlags } from "@/components/item-flags";
 import { quoteTypeTitle } from "@/components/quotes/editor/badges";
@@ -19,6 +17,8 @@ import {
 } from "@/components/ui/popover";
 import { useAccess } from "@/lib/access";
 import { describeExit } from "@/lib/errors";
+import { useLoaded } from "@/lib/use-loaded";
+import { useSave } from "@/lib/use-save";
 import { cn } from "@/lib/utils";
 import { itemFlagsAtom, itemFlagsKey, setSpecFlagsMutation, specFlagsAtom } from "@/rpc/item-flags";
 
@@ -36,14 +36,7 @@ export function SpecFlags({ specNo }: { readonly specNo: string }) {
   return (
     <span className="inline-flex flex-wrap items-center gap-2">
       <ItemFlags ids={ids} labelled />
-      {canEdit && (
-        <SpecFlagsEditor
-          specNo={specNo}
-          itemType={flags.itemType}
-          typeFlagIds={flags.typeFlagIds}
-          extraFlagIds={flags.extraFlagIds}
-        />
-      )}
+      {canEdit && <SpecFlagsEditor specNo={specNo} {...flags} />}
     </span>
   );
 }
@@ -53,16 +46,12 @@ function SpecFlagsEditor({
   itemType,
   typeFlagIds,
   extraFlagIds,
-}: {
-  readonly specNo: string;
-  readonly itemType: QuoteTypeId | null;
-  readonly typeFlagIds: ReadonlyArray<number>;
-  readonly extraFlagIds: ReadonlyArray<number>;
-}) {
-  const setup = useAtomValue(itemFlagsAtom);
-  const save = useAtomSet(setSpecFlagsMutation, { mode: "promiseExit" });
-  const [busy, setBusy] = useState(false);
-  const flags = AsyncResult.isSuccess(setup) ? setup.value.flags : [];
+}: typeof SpecFlagIds.Type & { readonly specNo: string }) {
+  const flags = useLoaded(itemFlagsAtom)?.flags ?? [];
+  const { run, busy } = useSave(setSpecFlagsMutation, [itemFlagsKey], (exit) => {
+    toast.error(describeExit(exit) ?? "Could not save the flags");
+    return null;
+  });
 
   const toggle = async (id: number) => {
     const next = extraFlagIds.includes(id)
@@ -72,10 +61,7 @@ function SpecFlagsEditor({
       toast.error(`An item can have at most ${MAX_FLAGS_PER_ITEM} flags of its own`);
       return;
     }
-    setBusy(true);
-    const exit = await save({ payload: { specNo, flagIds: next }, reactivityKeys: [itemFlagsKey] });
-    setBusy(false);
-    if (Exit.isFailure(exit)) toast.error(describeExit(exit) ?? "Could not save the flags");
+    await run({ specNo, flagIds: next });
   };
 
   return (

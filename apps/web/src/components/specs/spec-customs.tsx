@@ -1,23 +1,17 @@
-import { useAtomSet } from "@effect/atom-react";
 import { originOf, type SpecDetail } from "@rl-one/domain";
-import * as Exit from "effect/Exit";
-import { PencilIcon } from "lucide-react";
 import { useId, useState } from "react";
 import { toast } from "sonner";
-import { Panel } from "@/components/app/page";
 import { submits } from "@/components/dialog-parts";
 import { Labelled } from "@/components/field-box";
-import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { countryName } from "@/lib/customs";
-import { describeExit } from "@/lib/errors";
+import { inToast, useSave } from "@/lib/use-save";
 import { despatchKey } from "@/rpc/despatch";
 import { setSpecCustomsMutation, specsKey } from "@/rpc/specs";
+import type { SpecFormProps } from "./spec-dialog";
+import { NotSet, OwnPanel, OwnPanelButtons } from "./spec-own-panel";
 
-/**
- * What customs asks of the item when it ships outside Canada: its tariff (HS) code and where it
- * is made. They belong to the item, so every version has them, ordered or not.
- */
+/** What customs asks of the item when it ships outside Canada. */
 export function SpecCustoms({
   spec,
   canEdit,
@@ -28,76 +22,50 @@ export function SpecCustoms({
   const [editing, setEditing] = useState(false);
   const origin = originOf(spec);
   return (
-    <Panel
+    <OwnPanel
       title="Customs"
       description="For the commercial invoice when it ships outside Canada"
-      action={
-        canEdit &&
-        !editing && (
-          <Button
-            size="sm"
-            variant="ghost"
-            onClick={() => setEditing(true)}
-            aria-label="Edit customs details"
-          >
-            <PencilIcon />
-            Edit
-          </Button>
-        )
-      }
+      edit="Edit customs details"
+      onEdit={canEdit && (() => setEditing(true))}
+      form={editing && <CustomsForm spec={spec} onDone={() => setEditing(false)} />}
     >
-      {editing ? (
-        <CustomsForm spec={spec} onDone={() => setEditing(false)} />
-      ) : (
-        <dl className="grid grid-cols-[auto_minmax(0,1fr)] gap-x-6 gap-y-2 text-sm">
-          <dt className="text-muted-foreground">HS code</dt>
-          <dd className="tabular text-right" data-testid="spec-hs-code">
-            {spec.hsCode || <span className="text-muted-foreground">Not set</span>}
-          </dd>
-          <dt className="text-muted-foreground">Country of origin</dt>
-          <dd className="text-right" data-testid="spec-origin">
-            {origin === null ? (
-              <span className="text-muted-foreground">Not set</span>
-            ) : (
-              countryName(origin)
-            )}
-          </dd>
-        </dl>
-      )}
-    </Panel>
+      <dl className="grid grid-cols-[auto_minmax(0,1fr)] gap-x-6 gap-y-2 text-sm">
+        <dt className="text-muted-foreground">HS code</dt>
+        <dd className="tabular text-right" data-testid="spec-hs-code">
+          {spec.hsCode || <NotSet />}
+        </dd>
+        <dt className="text-muted-foreground">Country of origin</dt>
+        <dd className="text-right" data-testid="spec-origin">
+          {origin === null ? <NotSet /> : countryName(origin)}
+        </dd>
+      </dl>
+    </OwnPanel>
   );
 }
 
-function CustomsForm({ spec, onDone }: { readonly spec: SpecDetail; readonly onDone: () => void }) {
+function CustomsForm({ spec, onDone }: SpecFormProps) {
   const id = useId();
-  const save = useAtomSet(setSpecCustomsMutation, { mode: "promiseExit" });
+  const { run, busy } = useSave(
+    setSpecCustomsMutation,
+    [specsKey, despatchKey],
+    inToast("Couldn't save the customs details"),
+  );
   const [hsCode, setHsCode] = useState(spec.hsCode);
   const [origin, setOrigin] = useState(spec.originCountry ?? "");
-  const [pending, setPending] = useState(false);
 
   const submit = async () => {
     const code = hsCode.trim();
     const country = origin.trim().toUpperCase();
     if (!/^[0-9.]{0,14}$/.test(code)) {
-      toast.error("An HS code is digits and dots, such as 4819.10");
-      return;
+      return toast.error("An HS code is digits and dots, such as 4819.10");
     }
     if (!/^([A-Z]{2})?$/.test(country)) {
-      toast.error("Enter the country's two-letter code, such as CA or US");
-      return;
+      return toast.error("Enter the country's two-letter code, such as CA or US");
     }
-    setPending(true);
-    const exit = await save({
-      payload: { specNo: spec.specNo, hsCode: code, originCountry: country || null },
-      reactivityKeys: [specsKey, despatchKey],
-    });
-    setPending(false);
-    if (Exit.isSuccess(exit)) {
-      toast.success(`Customs details saved for item ${spec.specNo}`);
-      onDone();
-      return;
-    }
-    toast.error("Couldn't save the customs details", { description: describeExit(exit) });
+    const { specNo } = spec;
+    if (!(await run({ specNo, hsCode: code, originCountry: country || null }))) return;
+    toast.success(`Customs details saved for item ${specNo}`);
+    onDone();
   };
 
   return (
@@ -124,14 +92,7 @@ function CustomsForm({ spec, onDone }: { readonly spec: SpecDetail; readonly onD
           placeholder={spec.boughtIn ? "" : "CA"}
         />
       </Labelled>
-      <div className="flex justify-end gap-2">
-        <Button size="sm" variant="outline" onClick={onDone} disabled={pending}>
-          Cancel
-        </Button>
-        <Button type="submit" size="sm" disabled={pending}>
-          {pending ? "Saving…" : "Save"}
-        </Button>
-      </div>
+      <OwnPanelButtons busy={busy} onCancel={onDone} />
     </form>
   );
 }

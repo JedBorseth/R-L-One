@@ -4,18 +4,15 @@ import { isItemNo, itemNumber } from "@rl-one/domain/literals";
 import { ClientOnly, createFileRoute, Link, useNavigate } from "@tanstack/react-router";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
 import { ArrowLeftIcon, HistoryIcon, PencilIcon, SearchXIcon } from "lucide-react";
-import { type ReactNode, useEffect, useState } from "react";
+import { useEffect } from "react";
 import { OriginalQuoteFiles } from "@/components/app/original-quote";
 import { Code, EmptyMessage, Page, PageHeader, Panel } from "@/components/app/page";
 import { PriceHistoryPanel } from "@/components/app/price-history";
 import { RecordNav } from "@/components/app/record-nav";
 import { RecordTabs } from "@/components/app/record-tabs";
-import {
-  DataTable,
-  DataTableColumnHeader,
-  DataTableSkeleton,
-  useDataTable,
-} from "@/components/data-table/data-table";
+import { useDialogs } from "@/components/customers/record-dialogs";
+import { titled } from "@/components/customers/record-table";
+import { DataTable, DataTableSkeleton, useDataTable } from "@/components/data-table/data-table";
 import { createDataTableColumns } from "@/components/data-table/features";
 import { DataTableScrollRows } from "@/components/data-table/infinite";
 import { KeepOpen } from "@/components/keep-open";
@@ -187,9 +184,7 @@ function SpecNotFound({ specNo }: { readonly specNo: string }) {
 function SpecDetailPage({ spec }: { readonly spec: SpecDetail }) {
   const { v } = Route.useSearch();
   const navigate = useNavigate({ from: Route.fullPath });
-  const [minimums, setMinimums] = useState(false);
-  const [palletPrice, setPalletPrice] = useState(false);
-  const [editing, setEditing] = useState<"breaks" | "route" | "charges" | null>(null);
+  const { show, opens } = useDialogs<"breaks" | "route" | "charges" | "minimums" | "pallets">();
   const { can, canCall } = useAccess();
   const seesPrices = can("prices.view");
   const checks = specReadiness(spec, { seesPrices });
@@ -206,10 +201,7 @@ function SpecDetailPage({ spec }: { readonly spec: SpecDetail }) {
       (!spec.archived && can("production.edit")) ||
       (canEditDesign && (spec.outdated.route.length > 0 || spec.route.length === 0)));
   const canEditCharges = repriceable && seesPrices && canCall("setSpecCharges");
-  const closeEditor = (open: boolean) => {
-    if (!open) setEditing(null);
-  };
-  const canSetMinimums = can("prices.view") && canCall("setSpecMinOrderValues");
+  const canSetMinimums = seesPrices && canCall("setSpecMinOrderValues");
   const canSetPalletPrice = seesPrices && !spec.archived && canCall("setSpecPalletPrice");
   const summaryResult = useAtomValue(specSummaryQuery(spec.specNo, spec.archived));
   const summary = AsyncResult.isSuccess(summaryResult)
@@ -219,14 +211,21 @@ function SpecDetailPage({ spec }: { readonly spec: SpecDetail }) {
     spec,
     <OrderHistory specNo={spec.specNo} customerCode={spec.customerCode} />,
   );
-  const notes: ReadonlyArray<[string, string]> = (
-    [
-      ["Job notes", spec.jobNotes],
-      ["Special requirements", spec.specialRequirements],
-      ["Internal notes", spec.internalNotes],
-      ["Notes for the customer", spec.externalNotes],
-    ] as const
-  ).filter(([, text]) => text.trim() !== "") as Array<[string, string]>;
+  const notes = [
+    ["Job notes", spec.jobNotes],
+    ["Special requirements", spec.specialRequirements],
+    ["Internal notes", spec.internalNotes],
+    ["Notes for the customer", spec.externalNotes],
+  ].filter(([, text]) => text?.trim());
+  const dialog = (
+    name: "breaks" | "route" | "charges" | "minimums" | "pallets",
+    when: boolean,
+    Dialog: typeof QtyBreaksDialog,
+  ) => (
+    <KeepOpen when={when} open={opens(name).open}>
+      <Dialog spec={spec} {...opens(name)} />
+    </KeepOpen>
+  );
 
   const header = (
     <>
@@ -308,120 +307,100 @@ function SpecDetailPage({ spec }: { readonly spec: SpecDetail }) {
   );
 
   const details = (
-    <>
-      <div className="grid gap-6 lg:grid-cols-3">
-        <div className="min-w-0 space-y-6 lg:col-span-2">
-          <OutdatedLinesPanel specNo={spec.specNo} />
-          <Panel
-            title="Design"
-            action={canEditDesign && <SpecEditButton spec={spec} label="Edit design" />}
-          >
-            <div className="space-y-5">
-              <SpecSize spec={spec} />
-              <SpecFacts
-                spec={spec}
-                summary={summary}
-                onEditPalletPrice={canSetPalletPrice ? () => setPalletPrice(true) : undefined}
-              />
-            </div>
-            <KeepOpen when={canSetPalletPrice} open={palletPrice}>
-              <PalletPriceDialog spec={spec} open={palletPrice} onOpenChange={setPalletPrice} />
-            </KeepOpen>
-          </Panel>
-          <Panel
-            title={can("prices.view") ? "Price breaks" : "Quantity breaks"}
-            description={
-              can("prices.view")
-                ? "The approved price at each quantity, from the latest costing"
-                : "The quantities this item is priced at"
-            }
-            action={
-              <div className="flex gap-2">
-                {canEditBreaks && (
-                  <EditButton label="Edit price breaks" onClick={() => setEditing("breaks")} />
-                )}
-                {spec.qtyBreaks.length > 0 && !spec.archived && canSetMinimums && (
-                  <Button variant="outline" size="sm" onClick={() => setMinimums(true)}>
-                    Minimums
-                  </Button>
-                )}
-              </div>
-            }
-          >
-            <QtyBreaks spec={spec} />
-            {spec.lastOrder && (
-              <LastOrderNote lastOrder={spec.lastOrder} link className="mt-4 border-t pt-3" />
-            )}
-            <KeepOpen when={canEditBreaks} open={editing === "breaks"}>
-              <QtyBreaksDialog spec={spec} open={editing === "breaks"} onOpenChange={closeEditor} />
-            </KeepOpen>
-            <KeepOpen when={canSetMinimums} open={minimums}>
-              <MinOrderDialog spec={spec} open={minimums} onOpenChange={setMinimums} />
-            </KeepOpen>
-          </Panel>
-          <PriceHistoryPanel of={spec} />
-          <SpecKitPanel spec={spec} />
-          <SpecPartitionPieces spec={spec} canEdit={canEditDesign} />
-          {spec.altRef.startsWith("Quote ") && canCall("rollNeeds") && (
-            <RollNeedsPanel source={{ specNo: spec.specNo }} />
-          )}
-        </div>
-        <div className="min-w-0 space-y-6">
-          {editable && <SpecReadinessPanel checks={checks} />}
-          {can("prices.view") && (
-            <SpecPotentialValue spec={spec} canEdit={canCall("setSpecPotentialValue")} />
-          )}
-          <SpecOrdering spec={spec} canEdit={canCall("setSpecOrdering")} />
-          <SpecCustoms spec={spec} canEdit={canCall("setSpecCustoms")} />
-          <Panel
-            title="Route"
-            description="How the job runs through the factory"
-            action={
-              canEditRoute && <EditButton label="Edit route" onClick={() => setEditing("route")} />
-            }
-          >
-            <div className="space-y-4">
-              <OutdatedNotice spec={spec} part="route" />
-              <RouteSteps route={spec.route} />
-            </div>
-            <KeepOpen when={canEditRoute} open={editing === "route"}>
-              <SpecRouteDialog spec={spec} open={editing === "route"} onOpenChange={closeEditor} />
-            </KeepOpen>
-          </Panel>
-          <SpecLamination spec={spec} />
-          <SpecCostingPanel spec={spec} />
-          <SpecTooling spec={spec} />
-          <SpecStock spec={spec} />
-          <Panel title="Versions" description={`${spec.versions.length} on file`}>
-            <VersionList
-              specNo={spec.specNo}
-              versions={spec.versions}
-              current={spec.versionNo}
-              onSelect={(v) =>
-                navigate({ search: v === spec.latestVersion ? {} : { v }, replace: true })
-              }
+    <div className="grid gap-6 lg:grid-cols-3">
+      <div className="min-w-0 space-y-6 lg:col-span-2">
+        <OutdatedLinesPanel specNo={spec.specNo} />
+        <Panel
+          title="Design"
+          action={canEditDesign && <SpecEditButton spec={spec} label="Edit design" />}
+        >
+          <div className="space-y-5">
+            <SpecSize spec={spec} />
+            <SpecFacts
+              spec={spec}
+              summary={summary}
+              onEditPalletPrice={canSetPalletPrice ? () => show("pallets") : undefined}
             />
-          </Panel>
-          <Panel
-            title="Additional charges"
-            action={
-              canEditCharges && (
-                <EditButton label="Edit charges" onClick={() => setEditing("charges")} />
-              )
-            }
-          >
-            <SpecCharges charges={spec.charges} customerCode={spec.customerCode} />
-            <KeepOpen when={canEditCharges} open={editing === "charges"}>
-              <SpecChargesDialog
-                spec={spec}
-                open={editing === "charges"}
-                onOpenChange={closeEditor}
-              />
-            </KeepOpen>
-          </Panel>
-        </div>
+          </div>
+          {dialog("pallets", canSetPalletPrice, PalletPriceDialog)}
+        </Panel>
+        <Panel
+          title={seesPrices ? "Price breaks" : "Quantity breaks"}
+          description={
+            seesPrices
+              ? "The approved price at each quantity, from the latest costing"
+              : "The quantities this item is priced at"
+          }
+          action={
+            <div className="flex gap-2">
+              {canEditBreaks && (
+                <EditButton label="Edit price breaks" onClick={() => show("breaks")} />
+              )}
+              {spec.qtyBreaks.length > 0 && !spec.archived && canSetMinimums && (
+                <Button variant="outline" size="sm" onClick={() => show("minimums")}>
+                  Minimums
+                </Button>
+              )}
+            </div>
+          }
+        >
+          <QtyBreaks spec={spec} />
+          {spec.lastOrder && (
+            <LastOrderNote lastOrder={spec.lastOrder} link className="mt-4 border-t pt-3" />
+          )}
+          {dialog("breaks", canEditBreaks, QtyBreaksDialog)}
+          {dialog("minimums", canSetMinimums, MinOrderDialog)}
+        </Panel>
+        <PriceHistoryPanel of={spec} />
+        <SpecKitPanel spec={spec} />
+        <SpecPartitionPieces spec={spec} canEdit={canEditDesign} />
+        {spec.altRef.startsWith("Quote ") && canCall("rollNeeds") && (
+          <RollNeedsPanel source={{ specNo: spec.specNo }} />
+        )}
       </div>
-    </>
+      <div className="min-w-0 space-y-6">
+        {editable && <SpecReadinessPanel checks={checks} />}
+        {seesPrices && (
+          <SpecPotentialValue spec={spec} canEdit={canCall("setSpecPotentialValue")} />
+        )}
+        <SpecOrdering spec={spec} canEdit={canCall("setSpecOrdering")} />
+        <SpecCustoms spec={spec} canEdit={canCall("setSpecCustoms")} />
+        <Panel
+          title="Route"
+          description="How the job runs through the factory"
+          action={canEditRoute && <EditButton label="Edit route" onClick={() => show("route")} />}
+        >
+          <div className="space-y-4">
+            <OutdatedNotice spec={spec} part="route" />
+            <RouteSteps route={spec.route} />
+          </div>
+          {dialog("route", canEditRoute, SpecRouteDialog)}
+        </Panel>
+        <SpecLamination spec={spec} />
+        <SpecCostingPanel spec={spec} />
+        <SpecTooling spec={spec} />
+        <SpecStock spec={spec} />
+        <Panel title="Versions" description={`${spec.versions.length} on file`}>
+          <VersionList
+            specNo={spec.specNo}
+            versions={spec.versions}
+            current={spec.versionNo}
+            onSelect={(v) =>
+              navigate({ search: v === spec.latestVersion ? {} : { v }, replace: true })
+            }
+          />
+        </Panel>
+        <Panel
+          title="Additional charges"
+          action={
+            canEditCharges && <EditButton label="Edit charges" onClick={() => show("charges")} />
+          }
+        >
+          <SpecCharges charges={spec.charges} customerCode={spec.customerCode} />
+          {dialog("charges", canEditCharges, SpecChargesDialog)}
+        </Panel>
+      </div>
+    </div>
   );
 
   return (
@@ -452,9 +431,10 @@ function SpecDetailPage({ spec }: { readonly spec: SpecDetail }) {
               ) : (
                 <div className="space-y-4">
                   {notes.map(([label, text]) => (
-                    <Note key={label} label={label}>
-                      {text}
-                    </Note>
+                    <div key={label}>
+                      <div className="text-muted-foreground text-xs font-medium">{label}</div>
+                      <p className="mt-1 text-sm leading-relaxed whitespace-pre-line">{text}</p>
+                    </div>
                   ))}
                 </div>
               )}
@@ -466,7 +446,6 @@ function SpecDetailPage({ spec }: { readonly spec: SpecDetail }) {
   );
 }
 
-/** Where an item converted by AI came from, and marking it checked. */
 function EditButton({ label, onClick }: { readonly label: string; readonly onClick: () => void }) {
   return (
     <Button variant="outline" size="sm" onClick={onClick} aria-label={label}>
@@ -476,24 +455,10 @@ function EditButton({ label, onClick }: { readonly label: string; readonly onCli
   );
 }
 
-function Note({ label, children }: { readonly label: string; readonly children: ReactNode }) {
-  return (
-    <div>
-      <div className="text-muted-foreground text-xs font-medium">{label}</div>
-      <p className="mt-1 text-sm leading-relaxed whitespace-pre-line">{children}</p>
-    </div>
-  );
-}
-
-/* ------------------------------------------------------------------------------------------ */
-/* Order history                                                                              */
-/* ------------------------------------------------------------------------------------------ */
-
 const lineHelper = createDataTableColumns<SalesOrderLine>();
 
 const historyColumns = lineHelper.columns([
   lineHelper.accessor("orderNo", {
-    header: ({ column }) => <DataTableColumnHeader column={column} title="Order" />,
     cell: (info) => (
       <OrderRef
         customerPo={info.row.original.customerPo}
@@ -501,37 +466,32 @@ const historyColumns = lineHelper.columns([
         lineNo={info.row.original.lineNo}
       />
     ),
-    meta: { label: "Order" },
+    ...titled("Order"),
   }),
   lineHelper.accessor((l) => l.customerCode, {
     id: "customer",
-    header: ({ column }) => <DataTableColumnHeader column={column} title="Customer" />,
     cell: (info) => <CustomerLink code={info.getValue()} />,
-    meta: { label: "Customer" },
+    ...titled("Customer"),
   }),
   lineHelper.accessor("orderDate", {
-    header: ({ column }) => <DataTableColumnHeader column={column} title="Ordered" />,
     cell: (info) => (
       <span className="text-muted-foreground tabular">{formatDate(info.getValue())}</span>
     ),
-    meta: { priority: 3, label: "Ordered" },
+    ...titled("Ordered", { priority: 3 }),
   }),
   lineHelper.accessor("versionNo", {
-    header: ({ column }) => <DataTableColumnHeader column={column} title="Item" />,
     cell: ({ row: { original: l } }) => (
       <span className="text-muted-foreground font-mono text-xs">
         {l.specNo !== null ? itemNumber(l.specNo, l.versionNo) : "—"}
       </span>
     ),
-    meta: { priority: 2, label: "Item" },
+    ...titled("Item", { priority: 2 }),
   }),
   lineHelper.accessor("quantity", {
-    header: ({ column }) => <DataTableColumnHeader column={column} title="Qty" />,
     cell: (info) => formatInteger(info.getValue()),
-    meta: { label: "Quantity", align: "right" },
+    ...titled("Qty", { label: "Quantity", align: "right" }),
   }),
   lineHelper.accessor("despatchedQty", {
-    header: ({ column }) => <DataTableColumnHeader column={column} title="Shipped" />,
     cell: (info) => (
       <div className="ml-auto flex w-24 flex-row-reverse items-center gap-2 compact:w-20">
         <span className={info.getValue() === 0 ? "text-muted-foreground" : undefined}>
@@ -540,38 +500,33 @@ const historyColumns = lineHelper.columns([
         <ShippedBar shipped={info.getValue()} total={info.row.original.quantity} />
       </div>
     ),
-    meta: { priority: "phone", label: "Shipped", align: "right" },
+    ...titled("Shipped", { priority: "phone", align: "right" }),
   }),
   lineHelper.accessor("lineValue", {
-    header: ({ column }) => <DataTableColumnHeader column={column} title="Value" />,
     cell: (info) => moneyIn(info.getValue(), info.row.original),
-    meta: { label: "Value", align: "right" },
+    ...titled("Value", { align: "right" }),
   }),
   lineHelper.accessor("price", {
-    header: ({ column }) => <DataTableColumnHeader column={column} title="Price" />,
     cell: (info) => <LinePrice line={info.row.original} />,
-    meta: { label: "Price", align: "right" },
+    ...titled("Price", { align: "right" }),
   }),
   lineHelper.accessor((l) => lineCost(l), {
     id: "lineCost",
-    header: ({ column }) => <DataTableColumnHeader column={column} title="Cost" />,
     cell: (info) => formatMoney(info.getValue()),
-    meta: { priority: "phone", label: "Cost", align: "right" },
+    ...titled("Cost", { priority: "phone", align: "right" }),
   }),
   lineHelper.accessor("costPrice", {
-    header: ({ column }) => <DataTableColumnHeader column={column} title="Cost each" />,
     cell: (info) => {
       const each = info.getValue();
       return each === null ? "—" : `$${formatEach(each)} ea`;
     },
-    meta: { priority: "phone", label: "Cost each", align: "right" },
+    ...titled("Cost each", { priority: "phone", align: "right" }),
   }),
   lineHelper.accessor("status", {
-    header: ({ column }) => <DataTableColumnHeader column={column} title="Status" />,
     cell: (info) => (
       <OrderStatusBadge status={info.getValue()} closedShort={isClosedShort(info.row.original)} />
     ),
-    meta: { label: "Status" },
+    ...titled("Status"),
   }),
 ]);
 

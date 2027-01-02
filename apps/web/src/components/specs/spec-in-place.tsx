@@ -1,14 +1,11 @@
-import { useAtomSet } from "@effect/atom-react";
 import { listChanges, type SpecChanges, type SpecDetail } from "@rl-one/domain";
-import * as Exit from "effect/Exit";
 import { TriangleAlertIcon } from "lucide-react";
-import { useState } from "react";
 import { toast } from "sonner";
 import { Labelled } from "@/components/field-box";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { useAccess } from "@/lib/access";
-import { describeExit } from "@/lib/errors";
+import { inToast, useSave } from "@/lib/use-save";
 import { markSpecCheckedMutation, specsKey } from "@/rpc/specs";
 import { isSpecEditable } from "./spec-readiness";
 
@@ -129,21 +126,14 @@ export function OutdatedNotice({
   readonly part: "costing" | "route";
 }) {
   const { canCall } = useAccess();
-  const mark = useAtomSet(markSpecCheckedMutation, { mode: "promiseExit" });
-  const [busy, setBusy] = useState(false);
+  const words = SINCE[part];
+  const mark = useSave(markSpecCheckedMutation, [specsKey], inToast("Couldn't mark it"));
   const canEdit = useCanEditDesign()(spec) && canCall("markSpecChecked");
   const changed = spec.outdated[part];
   if (changed.length === 0) return null;
-  const words = SINCE[part];
   const check = async () => {
-    setBusy(true);
-    const exit = await mark({
-      payload: { specNo: spec.specNo, versionNo: spec.versionNo, part },
-      reactivityKeys: [specsKey],
-    });
-    setBusy(false);
-    if (Exit.isSuccess(exit)) toast.success(words.done);
-    else toast.error("Couldn't mark it", { description: describeExit(exit) });
+    const { specNo, versionNo } = spec;
+    if (await mark.run({ specNo, versionNo, part })) toast.success(words.done);
   };
   return (
     <div
@@ -161,7 +151,7 @@ export function OutdatedNotice({
             variant="outline"
             size="sm"
             className="text-foreground mt-2"
-            disabled={busy}
+            disabled={mark.busy}
             onClick={() => void check()}
           >
             Still right
