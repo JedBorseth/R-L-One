@@ -28,32 +28,38 @@ export const SHIP_TO_RESTRICTIONS = `
   (CASE WHEN da.id IS NULL THEN c.delivery_restrictions ELSE da.delivery_restrictions END)`;
 
 /**
- * Where the goods go as a `PrintedAddress`: delivery address `da` (with the account's name or
- * phone when it has none, and its own contact), else account `c`'s own.
+ * Address row `own` as a `PrintedAddress`, with the name and phone of the account's row `main` where
+ * it has none; the account's own address when there is no `own`. `more` adds keys to `own`'s.
  */
-export const SHIP_TO_ADDRESS = `
-  CASE WHEN da.id IS NULL
-       THEN json_build_object('name', c.name, 'lines', c.address_lines, 'city', c.city,
-                              'region', c.region, 'postcode', c.postcode,
-                              'country', c.country, 'phone', c.phone)
-       ELSE json_build_object('name', coalesce(nullif(da.name, ''), c.name),
-                              'lines', da.address_lines, 'city', da.city,
-                              'region', da.region, 'postcode', da.postcode,
-                              'country', da.country,
-                              'phone', coalesce(nullif(da.phone, ''), c.phone),
-                              'contactName', da.contact_name)
+export const printedAddress = (own: string, main: string, more = "") => `
+  CASE WHEN ${own}.id IS NULL
+       THEN json_build_object('name', ${main}.name, 'lines', ${main}.address_lines,
+                              'city', ${main}.city, 'region', ${main}.region,
+                              'postcode', ${main}.postcode, 'country', ${main}.country,
+                              'phone', ${main}.phone)
+       ELSE json_build_object('name', coalesce(nullif(${own}.name, ''), ${main}.name),
+                              'lines', ${own}.address_lines, 'city', ${own}.city,
+                              'region', ${own}.region, 'postcode', ${own}.postcode,
+                              'country', ${own}.country,
+                              'phone', coalesce(nullif(${own}.phone, ''), ${main}.phone)${more})
   END`;
 
+/** Row `a`'s place on the map. */
+export const pin = (a: string) =>
+  `json_build_object('lat', ${a}.latitude::float8, 'lng', ${a}.longitude::float8)`;
+
 /**
- * The place on the map of `SHIP_TO_ADDRESS`. A delivery address not on the map has none: the
- * account's would send the truck to the wrong place.
+ * The place on the map of `printedAddress`. An address of its own that is not on the map has none:
+ * the account's would send the truck to the wrong place.
  */
-export const SHIP_TO_LOCATION = `
-  CASE WHEN da.id IS NOT NULL AND da.latitude IS NOT NULL
-         THEN json_build_object('lat', da.latitude::float8, 'lng', da.longitude::float8)
-       WHEN da.id IS NULL AND c.latitude IS NOT NULL
-         THEN json_build_object('lat', c.latitude::float8, 'lng', c.longitude::float8)
+export const addressPin = (own: string, main: string) => `
+  CASE WHEN ${own}.id IS NOT NULL AND ${own}.latitude IS NOT NULL THEN ${pin(own)}
+       WHEN ${own}.id IS NULL AND ${main}.latitude IS NOT NULL THEN ${pin(main)}
   END`;
+
+/** Where the goods go: delivery address `da`, else account `c`'s own. */
+export const SHIP_TO_ADDRESS = printedAddress("da", "c", ", 'contactName', da.contact_name");
+export const SHIP_TO_LOCATION = addressPin("da", "c");
 
 /**
  * `SHIP_TO_ADDRESS` and `SHIP_TO_LOCATION` of BOL `d` on trip stop `ts`: where the stop was sent,

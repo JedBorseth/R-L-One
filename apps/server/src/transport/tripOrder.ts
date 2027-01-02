@@ -23,11 +23,17 @@ export const readOrder = (sql: SqlClient.SqlClient, tripNo: number) =>
       rows.map(
         (r): OrderItem =>
           r.kind === "stop"
-            ? { kind: "stop", despatchNo: Number(r.id) }
-            : { kind: "pickup", pickupId: Number(r.id) },
+            ? { kind: "stop", despatchNo: r.id }
+            : { kind: "pickup", pickupId: r.id },
       ),
     ),
   );
+
+/** The place after the trip's last stop of either kind. */
+export const nextSeq = (sql: SqlClient.SqlClient, tripNo: number) =>
+  sql`(SELECT coalesce(max(seq), 0) + 1
+       FROM (SELECT seq FROM trip_stops WHERE trip_no = ${tripNo}
+             UNION ALL SELECT seq FROM trip_pickups WHERE trip_no = ${tripNo}) o)`;
 
 /** Number the trip's stops 1, 2, … in `items`' order. Inside the caller's transaction. */
 export const writeOrder = (
@@ -38,21 +44,17 @@ export const writeOrder = (
   Effect.gen(function* () {
     // Out of the way first: (trip_no, seq) is the key of trip_stops.
     yield* sql`UPDATE trip_stops SET seq = seq + 100000 WHERE trip_no = ${tripNo}`;
-    let seq = 0;
-    for (const item of items) {
-      seq++;
-      if (item.kind === "stop")
-        yield* sql`
-          UPDATE trip_stops SET seq = ${seq}
-          WHERE trip_no = ${tripNo} AND despatch_no = ${item.despatchNo}
-        `;
-      else
-        yield* sql`
-          UPDATE trip_pickups SET seq = ${seq}
-          WHERE trip_no = ${tripNo} AND id = ${item.pickupId}
-        `;
-    }
-  }).pipe(Effect.orDie);
+    for (const [i, item] of items.entries())
+      yield* item.kind === "stop"
+        ? sql`
+            UPDATE trip_stops SET seq = ${i + 1}
+            WHERE trip_no = ${tripNo} AND despatch_no = ${item.despatchNo}
+          `
+        : sql`
+            UPDATE trip_pickups SET seq = ${i + 1}
+            WHERE trip_no = ${tripNo} AND id = ${item.pickupId}
+          `;
+  });
 
 /**
  * The order with delivery stops `stops` and the collection stops placed: each after

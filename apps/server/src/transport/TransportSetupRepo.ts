@@ -10,13 +10,14 @@ import {
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
-import * as Schema from "effect/Schema";
 import * as SqlClient from "effect/sql/SqlClient";
+import { given } from "../shared/given.ts";
 import { invalid, invalidState, notFound } from "../shared/refusals.ts";
+import { rowsAs } from "../shared/rows.ts";
 
-const decodeDrivers = Schema.decodeUnknownEffect(Schema.Array(Driver));
-const decodeTrucks = Schema.decodeUnknownEffect(Schema.Array(Truck));
-const decodeSettings = Schema.decodeUnknownEffect(Schema.Array(TransportSettings));
+const readDrivers = rowsAs(Driver);
+const readTrucks = rowsAs(Truck);
+const readSettings = rowsAs(TransportSettings);
 
 const DRIVER_SELECT = `SELECT code, name, mobile, email, active FROM drivers`;
 const TRUCK_SELECT = `
@@ -36,17 +37,19 @@ export class TransportSetupRepo extends Context.Service<TransportSetupRepo>()(
     make: Effect.gen(function* () {
       const sql = yield* SqlClient.SqlClient;
 
+      /** `value` for a column, or what `column` has when the save leaves it out. */
+      const kept = <A>(value: A | undefined, column: string) =>
+        value === undefined ? sql.literal(column) : sql`${value}`;
+
       const driver = (code: string) =>
         sql`${sql.literal(DRIVER_SELECT)} WHERE code = ${code}`.pipe(
-          Effect.flatMap(decodeDrivers),
+          readDrivers,
           Effect.map((rows) => rows[0]),
-          Effect.orDie,
         );
       const truck = (code: string) =>
         sql`${sql.literal(TRUCK_SELECT)} WHERE t.code = ${code}`.pipe(
-          Effect.flatMap(decodeTrucks),
+          readTrucks,
           Effect.map((rows) => rows[0]),
-          Effect.orDie,
         );
 
       const listDrivers = (includeInactive: boolean) =>
@@ -54,7 +57,7 @@ export class TransportSetupRepo extends Context.Service<TransportSetupRepo>()(
           ${sql.literal(DRIVER_SELECT)}
           WHERE ${includeInactive ? sql`true` : sql`active`}
           ORDER BY active DESC, name, code
-        `.pipe(Effect.flatMap(decodeDrivers), Effect.orDie, Effect.withSpan("listDrivers"));
+        `.pipe(readDrivers, Effect.withSpan("listDrivers"));
 
       const saveDriver = Effect.fn("TransportSetupRepo.saveDriver")(function* (
         input: SaveDriverPayload,
@@ -64,9 +67,8 @@ export class TransportSetupRepo extends Context.Service<TransportSetupRepo>()(
         const email = input.email === undefined ? undefined : (input.email?.toLowerCase() ?? null);
         if (email) {
           const [other] = yield* sql`
-            SELECT code, name, mobile, email, active FROM drivers
-            WHERE email = ${email} AND code <> ${input.code}
-          `.pipe(Effect.flatMap(decodeDrivers), Effect.orDie);
+            ${sql.literal(DRIVER_SELECT)} WHERE email = ${email} AND code <> ${input.code}
+          `.pipe(readDrivers);
           if (other) {
             return yield* invalid(
               `${email} already signs in as driver ${other.code} (${other.name})`,
@@ -86,11 +88,9 @@ export class TransportSetupRepo extends Context.Service<TransportSetupRepo>()(
           INSERT INTO drivers (code, name, mobile, email)
           VALUES (${input.code}, ${name}, ${input.mobile?.trim() ?? ""}, ${email ?? null})
           ON CONFLICT (code) DO UPDATE SET
-            name = CASE WHEN ${input.name === undefined} THEN drivers.name
-                        ELSE excluded.name END,
-            mobile = CASE WHEN ${input.mobile === undefined} THEN drivers.mobile
-                          ELSE excluded.mobile END,
-            email = CASE WHEN ${email === undefined} THEN drivers.email ELSE excluded.email END,
+            name = ${kept(input.name && name, "drivers.name")},
+            mobile = ${kept(input.mobile?.trim(), "drivers.mobile")},
+            email = ${kept(email, "drivers.email")},
             updated_at = now()
         `.pipe(Effect.orDie);
         return (yield* driver(input.code))!;
@@ -106,7 +106,7 @@ export class TransportSetupRepo extends Context.Service<TransportSetupRepo>()(
           const usual = yield* sql`
             ${sql.literal(TRUCK_SELECT)} WHERE t.usual_driver_code = ${code} AND t.active
             ORDER BY t.code
-          `.pipe(Effect.flatMap(decodeTrucks), Effect.orDie);
+          `.pipe(readTrucks);
           if (usual.length > 0) {
             return yield* invalidState(
               "Driver",
@@ -126,7 +126,7 @@ export class TransportSetupRepo extends Context.Service<TransportSetupRepo>()(
           ${sql.literal(TRUCK_SELECT)}
           WHERE ${includeInactive ? sql`true` : sql`t.active`}
           ORDER BY t.active DESC, t.name, t.code
-        `.pipe(Effect.flatMap(decodeTrucks), Effect.orDie, Effect.withSpan("listTrucks"));
+        `.pipe(readTrucks, Effect.withSpan("listTrucks"));
 
       const saveTruck = Effect.fn("TransportSetupRepo.saveTruck")(function* (
         input: SaveTruckPayload,
@@ -160,35 +160,26 @@ export class TransportSetupRepo extends Context.Service<TransportSetupRepo>()(
           VALUES (${input.code}, ${name}, ${floorSpots}, ${maxWeightLb},
                   ${input.usualDriverCode ?? null}, ${input.notes?.trim() ?? ""})
           ON CONFLICT (code) DO UPDATE SET
-            name = CASE WHEN ${input.name === undefined} THEN trucks.name
-                        ELSE excluded.name END,
-            floor_spots = CASE WHEN ${input.floorSpots === undefined} THEN trucks.floor_spots
-                               ELSE excluded.floor_spots END,
-            max_weight_lb = CASE WHEN ${input.maxWeightLb === undefined} THEN trucks.max_weight_lb
-                                 ELSE excluded.max_weight_lb END,
-            usual_driver_code = CASE WHEN ${input.usualDriverCode === undefined}
-                                     THEN trucks.usual_driver_code
-                                     ELSE excluded.usual_driver_code END,
-            notes = CASE WHEN ${input.notes === undefined} THEN trucks.notes
-                         ELSE excluded.notes END,
+            name = ${kept(input.name && name, "trucks.name")},
+            floor_spots = ${kept(input.floorSpots, "trucks.floor_spots")},
+            max_weight_lb = ${kept(input.maxWeightLb, "trucks.max_weight_lb")},
+            usual_driver_code = ${kept(input.usualDriverCode, "trucks.usual_driver_code")},
+            notes = ${kept(input.notes?.trim(), "trucks.notes")},
             updated_at = now()
         `.pipe(Effect.orDie);
-        // The vehicle's details: only those given change.
-        const vehicle = {
-          ...(input.registration === undefined
-            ? {}
-            : { registration: input.registration.trim().toUpperCase() }),
-          ...(input.vehicleType === undefined ? {} : { vehicle_type: input.vehicleType.trim() }),
-          ...(input.heightFt === undefined ? {} : { height_ft: input.heightFt }),
-          ...(input.grossWeightLb === undefined ? {} : { gross_weight_lb: input.grossWeightLb }),
-          ...(input.tailLift === undefined ? {} : { tail_lift: input.tailLift }),
-          ...(input.rearLoading === undefined ? {} : { rear_loading: input.rearLoading }),
-          ...(input.shortVehicle === undefined ? {} : { short_vehicle: input.shortVehicle }),
-          ...(input.palletLengthIn === undefined ? {} : { pallet_length_in: input.palletLengthIn }),
-          ...(input.palletWidthIn === undefined ? {} : { pallet_width_in: input.palletWidthIn }),
-          ...(input.palletHeightIn === undefined ? {} : { pallet_height_in: input.palletHeightIn }),
-          ...(input.stackHigh === undefined ? {} : { stack_high: input.stackHigh }),
-        };
+        const vehicle = given({
+          registration: input.registration?.trim().toUpperCase(),
+          vehicle_type: input.vehicleType?.trim(),
+          height_ft: input.heightFt,
+          gross_weight_lb: input.grossWeightLb,
+          tail_lift: input.tailLift,
+          rear_loading: input.rearLoading,
+          short_vehicle: input.shortVehicle,
+          pallet_length_in: input.palletLengthIn,
+          pallet_width_in: input.palletWidthIn,
+          pallet_height_in: input.palletHeightIn,
+          stack_high: input.stackHigh,
+        });
         if (Object.keys(vehicle).length > 0) {
           yield* sql`UPDATE trucks SET ${sql.update(vehicle)} WHERE code = ${input.code}`.pipe(
             Effect.orDie,
@@ -218,17 +209,14 @@ export class TransportSetupRepo extends Context.Service<TransportSetupRepo>()(
                reload_minutes AS "reloadMinutes", day_ends_at AS "dayEndsAt"
         FROM transport_settings
       `.pipe(
-        Effect.flatMap(decodeSettings),
+        readSettings,
         Effect.map((rows) => rows[0]!),
-        Effect.orDie,
         Effect.withSpan("TransportSetupRepo.settings"),
       );
 
       const updateSettings = Effect.fn("TransportSetupRepo.updateSettings")(function* (
         input: UpdateTransportSettingsPayload,
       ) {
-        const kept = <A>(value: A | undefined, column: string) =>
-          value === undefined ? sql.literal(column) : sql`${value}`;
         const plant = input.plantLocation;
         yield* sql`
           UPDATE transport_settings
@@ -244,7 +232,22 @@ export class TransportSetupRepo extends Context.Service<TransportSetupRepo>()(
         return yield* settings;
       });
 
+      /** One a trip may be given: there, and not retired. */
+      const activeTruck = Effect.fn("TransportSetupRepo.activeTruck")(function* (code: string) {
+        const found = yield* truck(code);
+        if (!found) return yield* notFound("Truck", code);
+        if (!found.active) return yield* invalid(`${found.name} is retired`);
+        return found;
+      });
+      const activeDriver = Effect.fn("TransportSetupRepo.activeDriver")(function* (code: string) {
+        const found = yield* driver(code);
+        if (!found) return yield* notFound("Driver", code);
+        if (!found.active) return yield* invalid(`${found.name} is retired`);
+      });
+
       return {
+        activeTruck,
+        activeDriver,
         listDrivers,
         saveDriver,
         setDriverActive,
