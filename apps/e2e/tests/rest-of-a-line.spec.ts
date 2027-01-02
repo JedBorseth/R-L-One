@@ -1,6 +1,7 @@
 import { addDays, businessDaysFromToday, nextMonday, shownDate } from "./dates.ts";
 import { expect, test } from "./fixtures.ts";
 import { newJob } from "./print-helpers.ts";
+import { press, says } from "./screen.ts";
 
 /** What the page reads again without a live connection, every 10 seconds. */
 const CATCH_UP = { timeout: 30_000 };
@@ -33,17 +34,16 @@ test("promises no day for a rest nothing will make, and closes it short from the
     // The job ends short, with nothing in stock: no day is promised.
     await rpc.completeWorksOrder({ woNo });
     await view.goto(`/s/${token}`);
-    await expect(order).toContainText("400 of 1,000 shipped");
-    await expect(order).toContainText("To be confirmed");
+    await says(order, "400 of 1,000 shipped", "To be confirmed");
   } finally {
     await customer.close();
   }
 
   await page.goto(`/orders/${orderNo}`);
-  await page.getByRole("button", { name: "Actions for line 1" }).click(CATCH_UP);
+  await press(page, "Actions for line 1", CATCH_UP);
   await page.getByRole("menuitem", { name: "Close the rest short…" }).click();
   const dialog = page.getByRole("dialog", { name: "Close line 1 600 short?" });
-  await dialog.getByRole("button", { name: "Close 600 short" }).click();
+  await press(dialog, "Close 600 short");
   await expect(dialog).toBeHidden(CATCH_UP);
   const closed = await rpc.getSalesOrder({ orderNo });
   // What was ordered stays on the line, and its history says how it ended.

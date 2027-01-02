@@ -3,6 +3,7 @@ import { expect, type Rpc, test } from "./fixtures.ts";
 import { downloadPdf } from "./pdf-text.ts";
 import { testCode } from "./quotes-helpers.ts";
 import { addCode, closeWith } from "./records.ts";
+import { choose, contains, openDialog, press, rowWith, says, shows } from "./screen.ts";
 
 test.describe.configure({ timeout: 180_000 });
 
@@ -53,12 +54,12 @@ test("sets collection statuses, plans a line onto a collection trip and collects
   await expect(first).toBeVisible();
   await first.click();
   await page.getByRole("option", { name: "Ready" }).click();
-  await page.getByRole("button", { name: "Update statuses (1)" }).click();
+  await press(page, "Update statuses (1)");
   await expect(page.getByText("1 status updated")).toBeVisible();
   await page.getByLabel("On order", { exact: true }).uncheck();
   await expect(page).toHaveURL(/show=ready%2Ccollected%2Clate|show=ready,collected,late/);
-  await expect(page.getByRole("row").filter({ hasText: "ZZ collect 2" })).toBeHidden();
-  await expect(page.getByRole("row").filter({ hasText: "ZZ collect 1" })).toBeVisible();
+  await expect(rowWith(page, "ZZ collect 2")).toBeHidden();
+  await expect(rowWith(page, "ZZ collect 1")).toBeVisible();
 
   // A new collection trip, on the truck, with its usual driver.
   await page.goto("/trips/collections");
@@ -66,17 +67,15 @@ test("sets collection statuses, plans a line onto a collection trip and collects
   // A click before the page hydrates does nothing: try until the dialog opens.
   const dialog = page.getByRole("dialog", { name: "New collection trip" });
   await expect(async () => {
-    await page.getByRole("button", { name: "New collection trip" }).click();
+    await press(page, "New collection trip");
     await expect(dialog).toBeVisible({ timeout: 2_000 });
   }).toPass({ timeout: 30_000 });
-  await dialog.getByRole("combobox", { name: "Truck" }).click();
-  await page.getByRole("option", { name: new RegExp(`ZZ Truck ${truckCode}`) }).click();
-  await dialog.getByRole("button", { name: "Save" }).click();
+  await choose(dialog, "Truck", new RegExp(`ZZ Truck ${truckCode}`));
+  await press(dialog, "Save");
   const heading = page.getByRole("heading", { name: /^Collection trip RT-\d+$/ });
   await expect(heading).toBeVisible();
   const label = ((await heading.textContent()) ?? "").replace("Collection trip ", "");
-  await expect(page.getByText(`ZZ Driver ${driverCode}`)).toBeVisible();
-  await expect(page.getByText("Nothing to collect yet.")).toBeVisible();
+  await shows(page, `ZZ Driver ${driverCode}`, "Nothing to collect yet.");
 
   // Plan the ready line onto it from the schedule.
   await page.goto(`/collection-schedule?supplier=${supplierCode}`);
@@ -89,11 +88,10 @@ test("sets collection statuses, plans a line onto a collection trip and collects
   // The trip collects it, then goes out and comes back with it.
   await page.goto(`/trips/collections/${label.replace("RT-", "")}`);
   const collections = page.getByRole("list", { name: `Collections on ${label}` });
-  await expect(collections).toContainText(supplierName);
-  await expect(collections).toContainText(`PO ${po.poNo}/1`);
+  await says(collections, supplierName, `PO ${po.poNo}/1`);
   await expect(page.getByTestId("collection-pallets")).toHaveText("1 of 4");
-  await page.getByRole("button", { name: "Truck has left" }).click();
-  await page.getByRole("button", { name: "Back with the goods" }).click();
+  await press(page, "Truck has left");
+  await press(page, "Back with the goods");
   await expect(page.getByRole("link", { name: `Receive from ${supplierName}` })).toBeVisible();
   await expect(page.getByRole("button", { name: "Not back yet" })).toBeVisible();
 
@@ -101,15 +99,14 @@ test("sets collection statuses, plans a line onto a collection trip and collects
   await page.getByRole("link", { name: "Collection sheet" }).click();
   await expect(page.getByRole("heading", { name: `Collection sheet ${label}` })).toBeVisible();
   const sheet = await downloadPdf(page);
-  expect(sheet.text).toContain(supplierName);
-  expect(sheet.text).toContain(`${po.poNo}/1`);
+  contains(sheet.text, supplierName, `${po.poNo}/1`);
 
   // Done marked the line collected; the schedule shows it with its trip.
   await page.goto(`/collection-schedule?supplier=${supplierCode}&show=collected`);
-  const row = page.getByRole("row").filter({ hasText: "ZZ collect 1" });
+  const row = rowWith(page, "ZZ collect 1");
   await expect(row).toBeVisible();
   await expect(row.getByRole("link", { name: label })).toBeVisible();
-  await expect(page.getByRole("row").filter({ hasText: "ZZ collect 2" })).toBeHidden();
+  await expect(rowWith(page, "ZZ collect 2")).toBeHidden();
 });
 
 test("zones and colours the schedule, and a driver collects on the phone", async ({
@@ -134,7 +131,7 @@ test("zones and colours the schedule, and a driver collects on the phone", async
   try {
     // The schedule sorts and groups by zone, each row in its post code's colour.
     await page.goto(`/collection-schedule?supplier=${supplierCode}&sort=zone`);
-    const row = page.getByRole("row").filter({ hasText: "ZZ collect 1" });
+    const row = rowWith(page, "ZZ collect 1");
     await expect(row).toBeVisible();
     await expect(row).toHaveAttribute("data-postcode-colour", "green");
     await expect(page.getByText(`Zone ${zone}`)).toBeVisible();
@@ -151,7 +148,7 @@ test("zones and colours the schedule, and a driver collects on the phone", async
     await page.goto(`/trips?date=${date}`);
     const plan = page.getByRole("dialog", { name: "Plan the day" });
     await expect(async () => {
-      await page.getByRole("button", { name: "Plan the day" }).click();
+      await press(page, "Plan the day");
       await expect(plan).toBeVisible({ timeout: 2_000 });
     }).toPass({ timeout: 30_000 });
     const ours = plan.locator("label").filter({ hasText: `ZZ Truck ${truckCode}` });
@@ -162,20 +159,15 @@ test("zones and colours the schedule, and a driver collects on the phone", async
     // The driver sees the collections on the phone and collects them one by one.
     await page.goto(`/driver?driver=${driverCode}&date=${date}`);
     const run = page.getByRole("region", { name: `Collections ${label}` });
-    await expect(run).toContainText(supplierName);
-    await expect(run).toContainText("2 of 2 to collect");
-    await run
-      .getByRole("button", { name: `Collected from ${supplierName}, PO ${po.poNo}/1` })
-      .click();
+    await says(run, supplierName, "2 of 2 to collect");
+    await press(run, `Collected from ${supplierName}, PO ${po.poNo}/1`);
     await expect(run).toContainText("1 of 2 to collect");
-    await run
-      .getByRole("button", { name: `Collected from ${supplierName}, PO ${po.poNo}/2` })
-      .click();
+    await press(run, `Collected from ${supplierName}, PO ${po.poNo}/2`);
     await expect(run).toContainText("All collected");
 
     // The office sees both lines collected, and the trip done.
     await page.goto(`/collection-schedule?supplier=${supplierCode}&show=collected`);
-    await expect(page.getByRole("row").filter({ hasText: "ZZ collect 2" })).toBeVisible();
+    await expect(rowWith(page, "ZZ collect 2")).toBeVisible();
     const done = await rpc.getCollectionTrip({ tripNo: trip.tripNo });
     expect(done.status).toBe("done");
   } finally {
@@ -206,8 +198,7 @@ test("collects part of a line with its pallets by type, and plans the rest on a 
   await quantity.press("Tab");
   await expect.poll(() => tripQty(first.tripNo), { timeout: 15_000 }).toBe(5);
 
-  await page.getByRole("button", { name: `Pallet types for ${name}` }).click();
-  const types = page.getByRole("dialog", { name: `Pallets for ${name}` });
+  const types = await openDialog(page, `Pallet types for ${name}`, `Pallets for ${name}`);
   await types.getByRole("spinbutton", { name: `${palletType} pallets` }).fill("2");
   await expect(types.getByTestId("pallet-types-total")).toHaveText("2 pallets in all");
   await closeWith(types, "Save");
@@ -216,16 +207,15 @@ test("collects part of a line with its pallets by type, and plans the rest on a 
   await expect(page.getByRole("spinbutton", { name: `Pallets for ${name}` })).toHaveValue("2");
 
   // Out and back: it collected 5 of the 20.
-  await page.getByRole("button", { name: "Truck has left" }).click();
-  await page.getByRole("button", { name: "Back with the goods" }).click();
+  await press(page, "Truck has left");
+  await press(page, "Back with the goods");
   await expect(collections).toContainText("5 of 20 pcs collected");
 
   // The schedule offers the rest for another trip.
   await page.goto(`/collection-schedule?supplier=${supplierCode}`);
-  const row = page.getByRole("row").filter({ hasText: "ZZ collect 2" });
+  const row = rowWith(page, "ZZ collect 2");
   await expect(row).toContainText("collected part; 15 left");
-  await row.getByRole("combobox", { name: `Collection trip for ${name}` }).click();
-  await page.getByRole("option", { name: new RegExp(`^RT-${second.tripNo} ·`) }).click();
+  await choose(row, `Collection trip for ${name}`, new RegExp(`^RT-${second.tripNo} ·`));
   await expect(row.getByRole("combobox", { name: `Collection trip for ${name}` })).toContainText(
     `RT-${second.tripNo}`,
   );

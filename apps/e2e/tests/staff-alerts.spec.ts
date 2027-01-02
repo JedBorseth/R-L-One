@@ -1,6 +1,7 @@
 import { signIn } from "./auth.ts";
 import { canSeedSql, sql } from "./db.ts";
 import { expect, test } from "./fixtures.ts";
+import { openDialog, press, rowWith, says } from "./screen.ts";
 import { testCode } from "./test-codes.ts";
 
 /**
@@ -45,11 +46,10 @@ test("an admin sends everyone an alert from SYSTEM, after confirming it", async 
   await expect(page.getByRole("list", { name: "Who gets it" })).toContainText("zz-e2e");
   await send.click();
   const confirm = page.getByRole("alertdialog");
-  await expect(confirm).toContainText(message);
-  await expect(confirm).toContainText("From SYSTEM");
+  await says(confirm, message, "From SYSTEM");
   expect(sent).toEqual([]);
 
-  await confirm.getByRole("button", { name: "Send to everyone" }).click();
+  await press(confirm, "Send to everyone");
   await expect(confirm).toContainText(/Couldn't reach the server/);
   const call = sent.find((one) => one.tag === "sendStaffAlert");
   expect(call).toMatchObject({ payload: { message, from: "system" } });
@@ -57,7 +57,7 @@ test("an admin sends everyone an alert from SYSTEM, after confirming it", async 
   expect(call?.payload).not.toHaveProperty("to");
   expect(call?.payload).not.toHaveProperty("images");
   // What was typed is still there to send again.
-  await confirm.getByRole("button", { name: "Cancel" }).click();
+  await press(confirm, "Cancel");
   await expect(page.getByLabel("Message", { exact: true })).toHaveValue(message);
 });
 
@@ -83,8 +83,7 @@ test("an alert shows in full on the bell, and clicking it marks it read", async 
     await expect(list).toBeVisible({ timeout: 2_000 });
   }).toPass({ timeout: 20_000 });
   const alert = list.getByRole("button");
-  await expect(alert).toContainText("Alert from SYSTEM");
-  await expect(alert).toContainText("ZZ end");
+  await says(alert, "Alert from SYSTEM", "ZZ end");
   await alert.click();
   await expect(alert.getByRole("img", { name: "Unread" })).toHaveCount(0);
   await expect(page).toHaveURL(/\/connect-claude$/);
@@ -128,10 +127,8 @@ test("an admin sends one person an alert with a picture, and sees who got it", a
 
   await send.click();
   const confirm = page.getByRole("alertdialog");
-  await expect(confirm).toContainText("Send this alert to 1 person?");
-  await expect(confirm).toContainText("with 1 picture");
-  await expect(confirm).toContainText(`To 1 person: ${name}.`);
-  await confirm.getByRole("button", { name: "Send to 1 person" }).click();
+  await says(confirm, "Send this alert to 1 person?", "with 1 picture", `To 1 person: ${name}.`);
+  await press(confirm, "Send to 1 person");
   await expect(page.getByText("Sent to 1 person")).toBeVisible();
   // The form is ready for the next one, to everyone again.
   await expect(page.getByLabel("Message", { exact: true })).toHaveValue("");
@@ -155,10 +152,9 @@ test("an admin sends one person an alert with a picture, and sees who got it", a
     .toBeGreaterThan(0);
 
   // The admin sees who it went to, and that they haven't read it.
-  const row = page.getByRole("row").filter({ hasText: message });
+  const row = rowWith(page, message);
   await expect(row).toContainText("0 of 1");
-  await row.getByRole("button", { name: /^Who got the alert/ }).click();
-  const who = page.getByRole("dialog", { name: "Who got it" });
+  const who = await openDialog(row, /^Who got the alert/, "Who got it");
   await expect(who).toContainText("To: 1 person picked (1 person)");
   await expect(who.getByRole("listitem")).toHaveText(`${name}Not read yet`);
   await context.close();

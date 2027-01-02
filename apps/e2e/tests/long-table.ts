@@ -1,4 +1,5 @@
 import { expect, type Locator, type Page } from "@playwright/test";
+import { rowWith } from "./screen.ts";
 
 /**
  * The row of a staff table that says `text`. A table draws its first 100 rows and the rest as it
@@ -6,7 +7,7 @@ import { expect, type Locator, type Page } from "@playwright/test";
  * of what is drawn until the row is there.
  */
 export async function drawnRow(page: Page, text: string) {
-  const row = page.getByRole("row").filter({ hasText: text });
+  const row = rowWith(page, text);
   const count = page.getByTestId("list-count").first();
   await expect(async () => {
     if ((await row.count()) === 0 && (await count.count()) > 0) {

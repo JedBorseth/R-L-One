@@ -3,6 +3,7 @@ import { expect, test } from "./fixtures.ts";
 import { chooseInvoiceCustomer, openManualInvoice } from "./invoice-helpers.ts";
 import { testCode } from "./quotes-helpers.ts";
 import { closeWith, newTaxCode, orderItem, priceAndApprove } from "./records.ts";
+import { fillIn, openDialog, panelNamed, press, says } from "./screen.ts";
 
 test.setTimeout(90_000);
 
@@ -28,9 +29,7 @@ test("a US$ customer's order is priced, shown and invoiced in US dollars", async
 
   // The item page shows the break in both currencies.
   await page.goto(`/specs/${specNo}`);
-  const breaks = page
-    .locator("section")
-    .filter({ has: page.getByRole("heading", { name: "Price breaks" }) });
+  const breaks = panelNamed(page, "Price breaks");
   const priceIn = (currency: string) =>
     breaks.locator(`td[data-col="Price each (${currency})"]`).first();
   await expect(priceIn("CAD")).toHaveText("$1.500");
@@ -46,8 +45,7 @@ test("a US$ customer's order is priced, shown and invoiced in US dollars", async
 
   await page.goto(`/orders/${order.orderNo}`);
   await expect(page.getByTestId("order-currency")).toHaveText("In USD");
-  await expect(page.getByTestId("order-rate")).toContainText("USD at C$");
-  await expect(page.getByTestId("order-rate")).toContainText("= US$1");
+  await says(page.getByTestId("order-rate"), "USD at C$", "= US$1");
 
   // Invoiced ahead from the manual invoice dialog: the order is listed in US dollars.
   await page.goto("/invoices");
@@ -70,9 +68,8 @@ test("a US$ customer's order is priced, shown and invoiced in US dollars", async
   const { invoiceNo } = invoices[0]!;
   await rpc.issueInvoices({ invoiceNos: [invoiceNo] });
   await page.goto(`/invoices/${invoiceNo}`);
-  await page.getByRole("button", { name: "Raise credit note" }).click();
-  const credit = page.getByRole("dialog", { name: "Raise credit note" });
-  await credit.getByRole("button", { name: "Credit everything left" }).click();
+  const credit = await openDialog(page, "Raise credit note", "Raise credit note");
+  await press(credit, "Credit everything left");
   await expect(credit.getByTestId("credit-total")).toContainText("USD");
 });
 
@@ -107,7 +104,7 @@ test("a US$ order's pallet price is seen and set in US dollars, at entry and onc
 
   await page.goto(`/orders/new?customer=${code}`);
   await page.getByLabel("Customer PO").fill(`ZZPO-${code}`);
-  await page.getByRole("button", { name: "Add line" }).click();
+  await press(page, "Add line");
   await page
     .getByPlaceholder("Item, part number, their reference or description…")
     .fill("ZZ palletised shipper");
@@ -147,7 +144,7 @@ test("a US$ order's pallet price is seen and set in US dollars, at entry and onc
   await expect(priceInCad).not.toHaveValue("0");
   await expect(priceInCad).toHaveValue(/^\d+\.\d{2}$/);
   await expect(pallets).toContainText("About 4 pallets, $48.00 USD");
-  await page.getByRole("button", { name: "Enter order" }).click();
+  await press(page, "Enter order");
   const heading = page.getByRole("heading", { name: /^Order \d+ entered$/ });
   await expect(heading).toBeVisible();
   const orderNo = Number(/\d+/.exec((await heading.textContent()) ?? "")?.[0]);
@@ -156,22 +153,22 @@ test("a US$ order's pallet price is seen and set in US dollars, at entry and onc
   await page.goto(`/orders/${orderNo}`);
   const row = page.getByRole("listitem").filter({ hasText: "Pallets, line 1 (estimate)" });
   await expect(row).toContainText("4 pallets × $12.00 USD");
-  await page.getByRole("button", { name: "Edit pallet price" }).click();
-  const dialog = page.getByRole("dialog", { name: `Pallet price on order ${orderNo}` });
+  const dialog = await openDialog(page, "Edit pallet price", `Pallet price on order ${orderNo}`);
   await dialog.getByLabel("Line 1, price per pallet ($ USD)").fill("12.50");
   await expect(dialog).toContainText("About 4 pallets, $50.00 USD");
   await closeWith(dialog, "Save");
-  await expect(row).toContainText("4 pallets × $12.50 USD");
-  await expect(row).toContainText(/\$50\.00 USD \(\$[\d.]+ CAD\)/);
+  await says(row, "4 pallets × $12.50 USD", /\$50\.00 USD \(\$[\d.]+ CAD\)/);
 });
 
 test("a US state on a new customer makes the country US", async ({ page }) => {
   const code = testCode();
   await page.goto("/customers");
-  await page.getByRole("button", { name: "New customer" }).click();
-  const dialog = page.getByRole("dialog", { name: "New customer" });
-  await dialog.getByLabel("Code", { exact: true }).fill(code.toLowerCase());
-  await dialog.getByLabel("Name", { exact: true }).fill(`ZZ Statesider ${code}`);
+  const dialog = await openDialog(page, "New customer", "New customer");
+  await fillIn(
+    dialog,
+    { Code: code.toLowerCase(), Name: `ZZ Statesider ${code}` },
+    { exact: true },
+  );
   const country = dialog.getByRole("combobox", { name: "Country" });
   await expect(country).toContainText("Canada (CA)");
   await dialog.getByLabel("Province / state", { exact: true }).fill("wa");

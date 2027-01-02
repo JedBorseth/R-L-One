@@ -10,6 +10,7 @@ import {
   testCode,
 } from "./quotes-helpers.ts";
 import { closeWith, newTaxCode, priceAndApprove } from "./records.ts";
+import { openDialog, press, rowWith } from "./screen.ts";
 
 test.setTimeout(90_000);
 
@@ -25,8 +26,7 @@ test("adjusting stock asks about a quantity the stock doesn't explain", async ({
   });
 
   await page.goto(`/stock/${part.id}`);
-  await page.getByRole("button", { name: "Adjust stock" }).click({ timeout: 30_000 });
-  const form = page.getByRole("dialog", { name: "Adjust pallet stock" });
+  const form = await openDialog(page, "Adjust stock", "Adjust pallet stock", { timeout: 30_000 });
   await form.getByLabel(`New quantity for pallet ${pallet.id}`).fill("3000");
   await form.getByLabel("Reason", { exact: true }).fill("ZZ slipped");
   await form.getByLabel("Confirm shared stock adjustment").check();
@@ -39,7 +39,7 @@ test("adjusting stock asks about a quantity the stock doesn't explain", async ({
   await expect(question).toBeVisible();
   expect(await onHand()).toBe(10);
 
-  await question.getByRole("button", { name: "Yes, save it" }).click();
+  await press(question, "Yes, save it");
   await expect(form).toBeHidden();
   expect(await onHand()).toBe(3000);
   await rpc.adjustStock({
@@ -81,7 +81,7 @@ test("an order asks once about a quantity its item never had", async ({ page, rp
   await expect(page.getByText("Not saved.")).toHaveCount(0);
 
   await enter.click();
-  await question.getByRole("button", { name: "Yes, save it" }).click();
+  await press(question, "Yes, save it");
   await expect(page.getByRole("heading", { level: 1, name: /Order \d+ entered/ })).toBeVisible();
   expect((await orders()).rows).toHaveLength(1);
 });
@@ -104,10 +104,10 @@ test("a quote says what its boxes take, and asks about a price nobody works out"
   const price = priceOf(page, "1,000");
   await price.fill("90000");
   await price.press("Tab");
-  await page.getByRole("button", { name: /^Save\b/ }).click();
+  await press(page, /^Save\b/);
   const question = page.getByRole("alertdialog", { name: "Is that right?" });
   await expect(question).toContainText("$90,000.00 each for 1,000");
-  await question.getByRole("button", { name: "Go back and change it" }).click();
+  await press(question, "Go back and change it");
   await expect(price).toHaveValue(/90,?000/);
 });
 
@@ -123,11 +123,11 @@ async function choosesACity(
   await theirs();
   const notice = dialog.getByRole("alert").filter({ hasText: "Someone else saved this" });
   await expect(notice).toContainText("City: theirs is ZZ Theirs");
-  await dialog.getByRole("button", { name: save, exact: true }).click();
+  await press(dialog, save, { exact: true });
   await expect(page.getByText(/Someone else changed the city/)).toBeVisible();
   expect(await cityNow()).toBe("ZZ Theirs");
-  await notice.getByRole("button", { name: "Keep what I typed" }).click();
-  await dialog.getByRole("button", { name: save, exact: true }).click();
+  await press(notice, "Keep what I typed");
+  await press(dialog, save, { exact: true });
   await expect(dialog).toBeHidden();
   expect(await cityNow()).toBe("ZZ Mine");
 }
@@ -135,7 +135,7 @@ async function choosesACity(
 test("a customer or supplier changed in another tab is not saved over", async ({ page, rpc }) => {
   const { code } = await newCustomer(rpc);
   await page.goto(`/customers/${code}`);
-  await page.getByRole("button", { name: "Edit", exact: true }).click({ timeout: 30_000 });
+  await press(page, "Edit", { exact: true, timeout: 30_000 });
   await choosesACity(
     page,
     "Save",
@@ -146,7 +146,7 @@ test("a customer or supplier changed in another tab is not saved over", async ({
   const supplier = testCode();
   await rpc.createSupplier({ code: supplier, name: `ZZ Mill ${supplier}` });
   await page.goto(`/suppliers/${supplier}`);
-  await page.getByRole("button", { name: "Edit", exact: true }).click({ timeout: 30_000 });
+  await press(page, "Edit", { exact: true, timeout: 30_000 });
   await choosesACity(
     page,
     "Save changes",
@@ -159,18 +159,15 @@ test("a board grade changed in another tab shows both values", async ({ page, rp
   const grade = `ZZ ${testCode()}`;
   const { id } = await rpc.createMaterial({ grade, description: "ZZ board", lbsPerMsf: 100 });
   await page.goto(`/setup/materials?q=${encodeURIComponent(grade)}`);
-  await page
-    .getByRole("row")
-    .filter({ hasText: grade })
-    .getByRole("button", { name: "Edit" })
-    .click({ timeout: 30_000 });
-  const dialog = page.getByRole("dialog", { name: `Edit ${grade}` });
+  const dialog = await openDialog(rowWith(page, grade), "Edit", `Edit ${grade}`, {
+    timeout: 30_000,
+  });
   const weight = dialog.getByLabel("Weight (lbs per 1000 ft²)");
   await weight.fill("120");
   await rpc.updateMaterial({ id, lbsPerMsf: 140 });
   const notice = dialog.getByRole("alert").filter({ hasText: "Someone else saved this" });
   await expect(notice).toContainText("Weight: theirs is 140");
-  await notice.getByRole("button", { name: "Keep what I typed" }).click();
+  await press(notice, "Keep what I typed");
   await closeWith(dialog, "Save grade");
   const now = await rpc.listMaterials({ search: grade });
   expect(now.find((m) => m.id === id)?.lbsPerMsf).toBe(120);
@@ -183,8 +180,7 @@ test("a box says what isn't a number, and a refusal goes once the form is edited
   const taken = `ZZ ${testCode()}`;
   await rpc.createMaterial({ grade: taken, description: "ZZ board", lbsPerMsf: 100 });
   await page.goto("/setup/materials");
-  await page.getByRole("button", { name: "New board grade" }).click({ timeout: 30_000 });
-  const dialog = page.getByRole("dialog", { name: "New board grade" });
+  const dialog = await openDialog(page, "New board grade", "New board grade", { timeout: 30_000 });
   const grade = dialog.getByLabel("Grade", { exact: true });
   const weight = dialog.getByLabel("Weight (lbs per 1000 ft²)");
   await weight.fill("abc");
@@ -223,8 +219,10 @@ test("an invoice issued in another tab leaves what was typed where it can be cop
     lines: [{ description: "ZZ boxes", quantity: 100, price: 2, costPrice: 1 }],
   });
   await page.goto(`/invoices/${invoiceNo}`);
-  await page.getByRole("button", { name: "Edit", exact: true }).click({ timeout: 30_000 });
-  const edit = page.getByRole("dialog", { name: `Edit invoice ${invoiceNo}` });
+  const edit = await openDialog(page, "Edit", `Edit invoice ${invoiceNo}`, {
+    exact: true,
+    timeout: 30_000,
+  });
   await edit.getByLabel("Customer PO").fill("ZZ-PO-TYPED");
 
   await rpc.issueInvoices({ invoiceNos: [invoiceNo] });

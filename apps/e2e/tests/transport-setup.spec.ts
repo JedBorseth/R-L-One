@@ -2,6 +2,7 @@ import type { Locator, Page } from "@playwright/test";
 import { expect, test } from "./fixtures.ts";
 import { testCode } from "./print-helpers.ts";
 import { closeWith } from "./records.ts";
+import { fillIn, openDialog, press, rowWith, says } from "./screen.ts";
 
 test.describe.configure({ timeout: 120_000 });
 
@@ -17,42 +18,42 @@ test("adds a driver and a truck that starts its trips with that driver", async (
   // The lists load in the browser only: once the trip settings show, React has hydrated.
   await expect(page.getByLabel("The plant on the map")).toBeVisible();
 
-  await page.getByRole("button", { name: "New driver" }).click();
-  const driver = page.getByRole("dialog", { name: "New driver" });
-  await driver.getByLabel("Code").fill(driverCode);
-  await driver.getByLabel("Name").fill(`ZZ Driver ${driverCode}`);
-  await driver.getByLabel("Mobile").fill("555-0100");
-  await driver.getByLabel("Work email").fill("someone@example.com");
+  const driver = await openDialog(page, "New driver", "New driver");
+  await fillIn(driver, {
+    Code: driverCode,
+    Name: `ZZ Driver ${driverCode}`,
+    Mobile: "555-0100",
+    "Work email": "someone@example.com",
+  });
   await expect(driver.getByText("Their @rlpackaging.ca email, or leave it empty")).toBeVisible();
   await driver.getByLabel("Work email").fill(`${driverCode.toLowerCase()}@rlpackaging.ca`);
   await closeWith(driver, "Save");
-  await expect(page.getByRole("row").filter({ hasText: driverCode })).toContainText("555-0100");
+  await expect(rowWith(page, driverCode)).toContainText("555-0100");
 
-  await page.getByRole("button", { name: "New truck" }).click();
-  const truck = page.getByRole("dialog", { name: "New truck" });
-  await truck.getByLabel("Code").fill(truckCode);
-  await truck.getByLabel("Name").fill(`ZZ Truck ${truckCode}`);
-  await truck.getByLabel("Floor spots").fill("12");
-  await truck.getByLabel("Maximum weight (lb)").fill("10000");
+  const truck = await openDialog(page, "New truck", "New truck");
+  await fillIn(truck, {
+    Code: truckCode,
+    Name: `ZZ Truck ${truckCode}`,
+    "Floor spots": "12",
+    "Maximum weight (lb)": "10000",
+  });
   await choose(page, truck, "Usual driver", `ZZ Driver ${driverCode} (${driverCode})`);
   await closeWith(truck, "Save");
-  const row = page.getByRole("row").filter({ hasText: truckCode });
-  await expect(row).toContainText("12");
-  await expect(row).toContainText("10,000");
-  await expect(row).toContainText(`ZZ Driver ${driverCode}`);
+  const row = rowWith(page, truckCode);
+  await says(row, "12", "10,000", `ZZ Driver ${driverCode}`);
 
   // The usual driver of a truck in use can't be retired.
   const asks = page.getByRole("alertdialog");
-  await page.getByRole("button", { name: `Retire ${driverCode}` }).click();
-  await asks.getByRole("button", { name: "Retire", exact: true }).click();
+  await press(page, `Retire ${driverCode}`);
+  await press(asks, "Retire", { exact: true });
   await expect(asks.getByText(/is the usual driver of/)).toBeVisible();
-  await asks.getByRole("button", { name: "Cancel" }).click();
+  await press(asks, "Cancel");
 
-  await page.getByRole("button", { name: `Retire ${truckCode}` }).click();
-  await asks.getByRole("button", { name: "Retire", exact: true }).click();
-  await expect(page.getByRole("row").filter({ hasText: truckCode })).toHaveCount(0);
+  await press(page, `Retire ${truckCode}`);
+  await press(asks, "Retire", { exact: true });
+  await expect(rowWith(page, truckCode)).toHaveCount(0);
   await page.getByLabel("Include retired").check();
-  await expect(page.getByRole("row").filter({ hasText: truckCode })).toContainText("Inactive");
+  await expect(rowWith(page, truckCode)).toContainText("Inactive");
 });
 
 test("keeps the plant's location from a pasted Google Maps link", async ({ page, rpc }) => {
@@ -70,7 +71,7 @@ test("keeps the plant's location from a pasted Google Maps link", async ({ page,
     );
     await expect(page.getByRole("link", { name: "49.052300, -122.378700" })).toBeVisible();
     await page.getByLabel("Minutes at each stop").fill("15");
-    await page.getByRole("button", { name: "Save trip settings" }).click();
+    await press(page, "Save trip settings");
     await expect(page.getByText("Trip settings saved")).toBeVisible();
     const saved = await rpc.getTransportSettings();
     expect(saved).toMatchObject({
@@ -91,8 +92,11 @@ test("lets a delivery address be put on the map", async ({ page, rpc }) => {
   await rpc.createCustomer({ code, name: "ZZ Mapped" });
   await page.goto(`/customers/${code}`);
   await page.getByRole("tab", { name: /Delivery addresses/ }).click();
-  await page.getByRole("tabpanel").getByRole("button", { name: "Add address" }).click();
-  const dialog = page.getByRole("dialog", { name: "New delivery address" });
+  const dialog = await openDialog(
+    page.getByRole("tabpanel"),
+    "Add address",
+    "New delivery address",
+  );
   await dialog.getByLabel("Name", { exact: true }).fill("ZZ Yard");
   await dialog.getByLabel("Location on the map").fill("49.2, -122.9");
   await closeWith(dialog, "Add address");

@@ -2,6 +2,7 @@ import type { Page } from "@playwright/test";
 import { expect, test } from "./fixtures.ts";
 import { newPriceBook, testCode } from "./quotes-helpers.ts";
 import { closeWith, customerNamed } from "./records.ts";
+import { fillIn, openDialog, press, rowWith, says } from "./screen.ts";
 
 test.describe.configure({ timeout: 120_000 });
 
@@ -23,18 +24,21 @@ test("records a flute's board flutes, take-up and end cell difference", async ({
   cleanup.push(() => rpc.upsertFlute({ code, active: false }));
   await page.goto("/setup/flutes");
   await expect(page.locator('[aria-busy="true"]')).toHaveCount(0);
-  await page.getByRole("button", { name: "New flute" }).click();
-  const dialog = page.getByRole("dialog");
-  await dialog.getByLabel("Code", { exact: true }).fill(code);
-  await dialog.getByLabel("Board flutes", { exact: true }).fill("b c");
-  await dialog.getByLabel("Take-up", { exact: true }).fill("1.43");
-  await dialog.getByLabel("End cell from (in)", { exact: true }).fill("1/8");
-  await dialog.getByLabel("End cell to (in)", { exact: true }).fill("1/4");
+  const dialog = await openDialog(page, "New flute");
+  await fillIn(
+    dialog,
+    {
+      Code: code,
+      "Board flutes": "b c",
+      "Take-up": "1.43",
+      "End cell from (in)": "1/8",
+      "End cell to (in)": "1/4",
+    },
+    { exact: true },
+  );
   await closeWith(dialog, "Add flute");
-  const row = page.getByRole("row").filter({ hasText: code });
-  await expect(row).toContainText("B + C");
-  await expect(row).toContainText("1.43");
-  await expect(row).toContainText('0.125" – 0.25"');
+  const row = rowWith(page, code);
+  await says(row, "B + C", "1.43", '0.125" – 0.25"');
 });
 
 test("gives a style components and route conditions, and copies it", async ({ page, rpc }) => {
@@ -58,43 +62,43 @@ test("gives a style components and route conditions, and copies it", async ({ pa
 
   await page.goto(`/setup/styles/${style.id}`);
   await expect(page.getByRole("heading", { level: 1 })).toContainText(`Style ZZ${suffix}`);
-  await page.getByRole("button", { name: "Edit style" }).click();
-  const edit = page.getByRole("dialog");
+  const edit = await openDialog(page, "Edit style");
   await choose(page, "Blank layout (FEFCO)", "0201 Regular slotted (RSC)");
   await choose(page, "Dimensions", "Calculated blank, manual scores");
   await edit.getByLabel("Slits", { exact: true }).click();
-  await edit.getByRole("button", { name: "Add component" }).click();
-  await edit.getByLabel("Component 1 description", { exact: true }).fill("Half box");
-  await edit.getByLabel("Component 1 quantity", { exact: true }).fill("2");
+  await press(edit, "Add component");
+  await fillIn(
+    edit,
+    { "Component 1 description": "Half box", "Component 1 quantity": "2" },
+    { exact: true },
+  );
   await closeWith(edit, "Save style");
   await expect(detail(page, "Blank layout")).toContainText("0201 Regular slotted (RSC)");
   await expect(detail(page, "Dimensions")).toContainText("Calculated blank, manual scores");
   await expect(detail(page, "Options")).toContainText("Slits");
-  await expect(page.getByRole("row").filter({ hasText: "Half box" })).toContainText("2");
+  await expect(rowWith(page, "Half box")).toContainText("2");
 
   // The step is copied only to glued items.
-  await page.getByRole("button", { name: "Conditions of step 10" }).click();
-  const step = page.getByRole("dialog", { name: `Step 10 · ${machine}` });
+  const step = await openDialog(page, "Conditions of step 10", `Step 10 · ${machine}`);
   await choose(page, "Join type", "Glued job");
   await closeWith(step, "Save step");
-  await expect(page.getByRole("row").filter({ hasText: machine })).toContainText("Glued job");
+  await expect(rowWith(page, machine)).toContainText("Glued job");
 
   // Editing the route keeps the step's conditions.
-  await page.getByRole("button", { name: "Edit route" }).click();
+  await press(page, "Edit route");
   await page.getByLabel("Step 1 operators", { exact: true }).fill("3");
   await page.getByRole("button", { name: "Save route" }).press("Enter");
   await expect(page.getByRole("button", { name: "Edit route" })).toBeVisible();
-  await expect(page.getByRole("row").filter({ hasText: machine })).toContainText("Glued job");
+  await expect(rowWith(page, machine)).toContainText("Glued job");
 
-  await page.getByRole("button", { name: "Copy style" }).click();
-  const copy = page.getByRole("dialog", { name: /^Copy style/ });
+  const copy = await openDialog(page, "Copy style", /^Copy style/);
   await choose(page, "New flute", new RegExp(`^${other}`));
   await closeWith(copy, "Copy style");
   await expect(page.getByRole("heading", { level: 1 })).toContainText(other);
   const copyId = Number(page.url().split("/").pop());
   cleanup.push(() => rpc.updateStyle({ id: copyId, live: false }));
-  await expect(page.getByRole("row").filter({ hasText: "Half box" })).toBeVisible();
-  await expect(page.getByRole("row").filter({ hasText: machine })).toContainText("Glued job");
+  await expect(rowWith(page, "Half box")).toBeVisible();
+  await expect(rowWith(page, machine)).toContainText("Glued job");
 });
 
 test("costs an item made without a quote on the quote engine", async ({ page, rpc }) => {
@@ -125,8 +129,7 @@ test("costs an item made without a quote on the quote engine", async ({ page, rp
 
   await page.goto(`/specs/${spec.specNo}`);
   await expect(page.getByText("Not costed on the quote engine")).toBeVisible();
-  await page.getByRole("button", { name: "Cost it" }).click();
-  const dialog = page.getByRole("dialog", { name: `Cost ${spec.specNo}` });
+  const dialog = await openDialog(page, "Cost it", `Cost ${spec.specNo}`);
   await expect(dialog.getByText("The item has no board yet: pick the board.")).toBeVisible();
   await closeWith(dialog, "Apply costing");
   await expect(page.getByRole("button", { name: "Recost" })).toBeVisible();

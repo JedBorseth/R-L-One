@@ -2,6 +2,7 @@ import type { Page } from "@playwright/test";
 import { expect, type Rpc, test } from "./fixtures.ts";
 import { testCode } from "./quotes-helpers.ts";
 import { closeWith } from "./records.ts";
+import { fillIn, openDialog, press, rowWith, says, shows } from "./screen.ts";
 
 test.describe.configure({ timeout: 150_000 });
 
@@ -70,17 +71,14 @@ test("works out the press sheet from the die, suggests an order sheet and checks
   try {
     const specNo = await itemFrom(rpc, longOnly.code);
     await page.goto(`/specs/${specNo}`);
-    await page.getByRole("button", { name: "Edit", exact: true }).click();
-    const sheet = page.getByRole("dialog");
+    const sheet = await openDialog(page, "Edit", undefined, { exact: true });
 
     // A full die cut starts with 1" trim each way; the die size plus trim is the press sheet.
     await choose(page, "Die cut", "Full die cut");
     await expect(sheet.getByLabel("Width trim (in)")).toHaveValue("1");
     await expect(sheet.getByLabel("Length trim (in)")).toHaveValue("1");
-    await sheet.getByLabel("Number out across", { exact: true }).fill("2");
-    await sheet.getByLabel("Number out along", { exact: true }).fill("2");
-    await sheet.getByLabel("Finished size width (in)").fill("18");
-    await sheet.getByLabel("Finished size length (in)").fill("22.5");
+    await fillIn(sheet, { "Number out across": "2", "Number out along": "2" }, { exact: true });
+    await fillIn(sheet, { "Finished size width (in)": "18", "Finished size length (in)": "22.5" });
     await expect(sheet.getByLabel("Sheet size width (in)")).toHaveValue("19");
     await expect(sheet.getByLabel("Sheet size length (in)")).toHaveValue("23.5");
 
@@ -100,13 +98,14 @@ test("works out the press sheet from the die, suggests an order sheet and checks
     // Bought as it is, the 19" x 23.5" sheet is too short for supplier B.
     const order = sheet.getByTestId("order-sheet");
     await expect(order.getByTestId("order-sheet-size")).toHaveText("19″ × 23.5″");
-    await expect(order.getByTestId("sheet-limit-check")).toContainText(
+    await says(
+      order.getByTestId("sheet-limit-check"),
       `${longOnly.code} can't make this order sheet: too short (minimum length 30")`,
+      shortOk.code,
     );
-    await expect(order.getByTestId("sheet-limit-check")).toContainText(shortOk.code);
 
     // Two across and two along: 38" x 47", 625 order sheets for 10,000, which B can make.
-    await order.getByRole("button", { name: /Use 2 across × 2 along, 38″ × 47″/ }).click();
+    await press(order, /Use 2 across × 2 along, 38″ × 47″/);
     await expect(order.getByTestId("order-sheet-size")).toHaveText("38″ × 47″");
     await expect(order.getByTestId("order-sheets-needed")).toContainText(
       "625 order sheets for 10,000, cut down to 2,500 press sheets",
@@ -128,24 +127,23 @@ test("works out the press sheet from the die, suggests an order sheet and checks
       orderAcross: 2,
       orderAlong: 2,
     });
-    await expect(page.getByText("Finished size (die) 18″ × 22.5″ (W × L) · 4 up")).toBeVisible();
-    await expect(
-      page.getByText("Order sheet 38″ × 47″ (W × L) · 2 × 2 press sheets"),
-    ).toBeVisible();
+    await shows(
+      page,
+      "Finished size (die) 18″ × 22.5″ (W × L) · 4 up",
+      "Order sheet 38″ × 47″ (W × L) · 2 × 2 press sheets",
+    );
 
     // Setup: lower B's minimum length to 23" and its warning on the 19" x 23.5" sheet clears.
     await page.goto("/setup/sheet-limits");
-    const row = page.getByRole("row").filter({ hasText: longOnly.code });
-    await row.getByRole("button", { name: `Edit ${longOnly.name}` }).click();
-    const dialog = page.getByRole("dialog");
+    const row = rowWith(page, longOnly.code);
+    const dialog = await openDialog(row, `Edit ${longOnly.name}`);
     await dialog.getByLabel("Min length (in)").fill("23");
     await closeWith(dialog, "Save");
     await expect(row).toContainText("23″");
 
     await page.goto(`/specs/${specNo}`);
-    await page.getByRole("button", { name: "Edit", exact: true }).click();
-    await sheet.getByLabel("Press sheets across").fill("1");
-    await sheet.getByLabel("Press sheets along").fill("1");
+    await press(page, "Edit", { exact: true });
+    await fillIn(sheet, { "Press sheets across": "1", "Press sheets along": "1" });
     await expect(order.getByTestId("order-sheet-size")).toHaveText("19″ × 23.5″");
     await expect(order.getByTestId("sheet-limit-check")).toContainText(
       `Within ${longOnly.code}'s sheet limits.`,
@@ -169,8 +167,7 @@ test("a box with die-cut hand holes runs on its blank, with no trim", async ({ p
     trimChop16ths: 16,
   });
   await page.goto(`/specs/${spec.specNo}`);
-  await page.getByRole("button", { name: "Edit", exact: true }).click();
-  const sheet = page.getByRole("dialog");
+  const sheet = await openDialog(page, "Edit", undefined, { exact: true });
   await choose(page, "Die cut", "Box with die-cut features");
   await expect(sheet.getByLabel("Width trim (in)")).toHaveValue("0");
   await expect(sheet.getByLabel("Length trim (in)")).toHaveValue("0");

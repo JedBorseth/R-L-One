@@ -4,6 +4,7 @@ import { expect, type Rpc, test } from "./fixtures.ts";
 import { testCode } from "./quotes-helpers.ts";
 import { closeWith, customerNamed } from "./records.ts";
 import { fillScores, scoreField } from "./score-helpers.ts";
+import { fillIn, openDialog, press, says } from "./screen.ts";
 
 /** An RSC style the quote lays out, and an item of it 18 x 12 x 12 with a 1 5/8" glue flap. */
 async function rscItem(
@@ -43,8 +44,7 @@ test("recalculates the blank, scores and sheet when the box changes", async ({ p
   // No blank yet: the calculation fills it in.
   const specNo = await rscItem(rpc, { blankWidth16ths: 0, blankLength16ths: 0 });
   await page.goto(`/specs/${specNo}`);
-  await page.getByRole("button", { name: "Edit", exact: true }).click();
-  const sheet = page.getByRole("dialog");
+  const sheet = await openDialog(page, "Edit", undefined, { exact: true });
   const width = sheet.getByLabel("Blank width (in)", { exact: true });
   const length = sheet.getByLabel("Blank length (in)", { exact: true });
 
@@ -60,8 +60,7 @@ test("recalculates the blank, scores and sheet when the box changes", async ({ p
   expect(firstCross).toBe(26);
 
   // Two inches longer is two panels, four inches round; a 1/8" smaller glue flap takes 1/8" off.
-  await sheet.getByLabel("Length (in)", { exact: true }).fill("20");
-  await sheet.getByLabel("Glue flap (in)", { exact: true }).fill("1.5");
+  await fillIn(sheet, { "Length (in)": "20", "Glue flap (in)": "1.5" }, { exact: true });
   await expect.poll(() => inches16(length)).toBe(l0 + 64 - 2);
   await expect(scoreField(sheet, "Cross scores", 1)).toHaveValue("1.5");
   await expect(sheet.getByTestId("cross-scores-total")).toContainText("adds up");
@@ -94,8 +93,7 @@ test("keeps a blank typed over as manual until Recalculate", async ({ page, rpc 
   // A blank stored before RL One kept the flag, that differs from the calculation.
   const specNo = await rscItem(rpc, { blankWidth16ths: 388, blankLength16ths: 980 });
   await page.goto(`/specs/${specNo}`);
-  await page.getByRole("button", { name: "Edit", exact: true }).click();
-  const sheet = page.getByRole("dialog");
+  const sheet = await openDialog(page, "Edit", undefined, { exact: true });
   const width = sheet.getByLabel("Blank width (in)", { exact: true });
   const length = sheet.getByLabel("Blank length (in)", { exact: true });
 
@@ -115,21 +113,21 @@ test("keeps a blank typed over as manual until Recalculate", async ({ page, rpc 
     blankManual: true,
   });
   await page.reload();
-  await page.getByRole("button", { name: "Edit", exact: true }).click();
+  await press(page, "Edit", { exact: true });
   await expect(sheet.getByTestId("calc-Blank")).toContainText("Manual");
 
   // Recalculate takes the calculation, and the scores with it.
-  await sheet.getByRole("button", { name: "Reset to calculated" }).click();
+  await press(sheet, "Reset to calculated");
   await expect(sheet.getByTestId("calc-Blank")).toContainText("Calculated");
   await expect(length).not.toHaveValue("61.25");
-  await sheet.getByRole("button", { name: "Recalculate scores" }).click();
+  await press(sheet, "Recalculate scores");
   await expect(sheet.getByTestId("cross-scores-total")).toContainText("adds up");
   await expect(sheet.getByTestId("calc-Scores")).toContainText("Calculated");
   await expect(sheet.getByTestId("mill-scores-total")).toContainText("adds up");
 
   // Typing over it, once unlocked, makes it manual again.
   await expect(width).toHaveAttribute("readonly", "");
-  await sheet.getByRole("button", { name: "Change sheet size" }).click();
+  await press(sheet, "Change sheet size");
   await width.fill("25");
   await expect(sheet.getByTestId("calc-Blank")).toContainText("Manual sheet size, calculated");
   await expect(sheet.getByTestId("mill-scores-total")).toContainText("short");
@@ -146,13 +144,11 @@ test("edits scores a row each, against the blank", async ({ page, rpc }) => {
     blankLength16ths: 40 * 16,
   });
   await page.goto(`/specs/${specNo}`);
-  await page.getByRole("button", { name: "Edit", exact: true }).click();
-  const sheet = page.getByRole("dialog");
+  const sheet = await openDialog(page, "Edit", undefined, { exact: true });
 
   await fillScores(sheet, "Mill scores", ["6", "12", "4"]);
-  await expect(sheet.getByTestId("mill-scores-total")).toContainText("Total 22″ of 24″");
-  await expect(sheet.getByTestId("mill-scores-total")).toContainText("2″ short");
-  await sheet.getByRole("button", { name: "Add score to Mill scores" }).click();
+  await says(sheet.getByTestId("mill-scores-total"), "Total 22″ of 24″", "2″ short");
+  await press(sheet, "Add score to Mill scores");
   await scoreField(sheet, "Mill scores", 4).fill("2");
   await expect(sheet.getByTestId("mill-scores-total")).toContainText("adds up");
 
@@ -175,9 +171,9 @@ test("edits scores a row each, against the blank", async ({ page, rpc }) => {
   await expect(scoreField(sheet, "Mill scores", 2)).toHaveValue("6");
 
   // Delete one; the total shows it no longer adds up.
-  await sheet.getByRole("button", { name: "Delete score 2 of Mill scores" }).click();
+  await press(sheet, "Delete score 2 of Mill scores");
   await expect(sheet.getByTestId("mill-scores-total")).toContainText("6″ short");
-  await sheet.getByRole("button", { name: "Add score to Mill scores" }).click();
+  await press(sheet, "Add score to Mill scores");
   await scoreField(sheet, "Mill scores", 4).fill("6");
   await closeWith(sheet, "Save");
   const saved = await rpc.getSpec({ specNo });

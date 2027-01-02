@@ -1,6 +1,7 @@
 import { pageAs, STAFF_STATE, signIn } from "./auth.ts";
 import { expect, SIGNED_OUT, test } from "./fixtures.ts";
 import { closeWith } from "./records.ts";
+import { fillIn, openDialog, press, rowWith } from "./screen.ts";
 
 test.use({ storageState: SIGNED_OUT });
 
@@ -27,12 +28,11 @@ test.describe("an admin", () => {
         timeout: 2_000,
       });
     }).toPass({ timeout: 20_000 });
-    await page.getByRole("button", { name: `Edit roles for ${email}` }).click();
-    const dialog = page.getByRole("dialog");
+    const dialog = await openDialog(page, `Edit roles for ${email}`);
     await dialog.getByLabel("Read-only").check();
     await expect(dialog.getByTestId("granted-permissions")).toContainText("View customers and CRM");
     await closeWith(dialog, "Save roles");
-    const row = page.getByRole("row").filter({ hasText: email });
+    const row = rowWith(page, email);
     await expect(row.getByText("Read-only")).toBeVisible();
 
     // Their next page load lets them in, read-only.
@@ -41,14 +41,12 @@ test.describe("an admin", () => {
     await expect(newcomerPage.getByRole("button", { name: /New customer/ })).toHaveCount(0);
 
     await page.getByRole("tab", { name: "Activity" }).click();
-    await expect(
-      page.getByRole("row").filter({ hasText: email }).filter({ hasText: "Given Read-only" }),
-    ).toBeVisible();
+    await expect(rowWith(page, email).filter({ hasText: "Given Read-only" })).toBeVisible();
 
     // Disabling them ends their session.
     await page.getByRole("tab", { name: "Users" }).click();
-    await page.getByRole("button", { name: `Disable ${email}` }).click();
-    await page.getByRole("dialog").getByRole("button", { name: "Disable" }).click();
+    await press(page, `Disable ${email}`);
+    await press(page.getByRole("dialog"), "Disable");
     await expect(row.getByText("Disabled")).toBeVisible();
     await newcomerPage.goto("/customers");
     await expect(
@@ -63,13 +61,13 @@ test.describe("an admin", () => {
     await expect(page.getByText("Not signed in yet")).toBeVisible();
     const dialog = page.getByRole("dialog");
     await expect(async () => {
-      await page.getByRole("button", { name: "Add someone" }).click({ timeout: 2_000 });
+      await press(page, "Add someone", { timeout: 2_000 });
       await expect(dialog).toBeVisible({ timeout: 3_000 });
     }).toPass({ timeout: 20_000 });
     await dialog.getByLabel("Email", { exact: true }).fill(email);
     await dialog.getByLabel("Read-only").check();
     await closeWith(dialog, "Save roles");
-    const row = page.getByRole("row").filter({ hasText: email });
+    const row = rowWith(page, email);
     await expect(row.getByText("Read-only")).toBeVisible();
 
     // Their first sign-in goes straight in.
@@ -106,12 +104,10 @@ test.describe("an admin", () => {
     const [from, until] = [at(hour + 2), at(hour + 3)];
 
     await page.goto("/setup/users");
-    await page.getByRole("button", { name: `Preferences for ${email}` }).click();
-    const dialog = page.getByRole("dialog");
+    const dialog = await openDialog(page, `Preferences for ${email}`);
     await dialog.getByLabel("Print immediately").check();
     await dialog.getByLabel("Restricted access hours").check();
-    await dialog.getByLabel("From").fill(from);
-    await dialog.getByLabel("Until").fill(until);
+    await fillIn(dialog, { From: from, Until: until });
     await closeWith(dialog, "Save preferences");
 
     // Outside their hours they can't use RL One, and the backend refuses their calls.
@@ -125,7 +121,7 @@ test.describe("an admin", () => {
     expect(await refused.text()).toContain('"_tag":"Forbidden"');
 
     // Lifting the restriction lets them back in; the other preferences stay.
-    await page.getByRole("button", { name: `Preferences for ${email}` }).click();
+    await press(page, `Preferences for ${email}`);
     await expect(dialog.getByLabel("Print immediately")).toBeChecked();
     await expect(dialog.getByLabel("From")).toHaveValue(from);
     await dialog.getByLabel("Restricted access hours").uncheck();
@@ -172,7 +168,7 @@ test.describe("an admin", () => {
 
     // The banner is server-rendered: a click before hydration does nothing, so retry it.
     await expect(async () => {
-      await page.getByRole("button", { name: "Stop preview" }).click({ timeout: 2_000 });
+      await press(page, "Stop preview", { timeout: 2_000 });
       await expect(page.getByTestId("preview-banner")).toHaveCount(0, { timeout: 3_000 });
     }).toPass({ timeout: 20_000 });
     await expect(page.getByRole("heading", { name: "Users and roles" })).toBeVisible();

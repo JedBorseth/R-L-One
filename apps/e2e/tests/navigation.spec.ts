@@ -1,4 +1,5 @@
 import { expect, test } from "./fixtures.ts";
+import { pickAction } from "./screen.ts";
 
 /** The RPC endpoint, which the browser calls as `/rpc` or `/rpc/` depending on the server. */
 const RPC = /\/rpc\/?(\?.*)?$/;
@@ -289,8 +290,7 @@ test("on the icon strip, a sidebar sub-group's icon lists its screens", async ({
   }).toPass();
   // Nothing folds on the strip, so neither does the button that folds everything.
   await expect(page.getByRole("button", { name: "Collapse all sections" })).toBeHidden();
-  await nav.getByRole("button", { name: "Inventory reports" }).click();
-  await page.getByRole("menuitem", { name: "Minimum stock list" }).click();
+  await pickAction(nav, "Inventory reports", "Minimum stock list");
   await expect(page).toHaveURL(/\/reports\/minimum-stock$/);
 });
 

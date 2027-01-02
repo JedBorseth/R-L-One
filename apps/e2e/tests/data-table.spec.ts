@@ -1,6 +1,7 @@
 import type { Page } from "@playwright/test";
 import { expect, rpcOf, test } from "./fixtures.ts";
 import { newTaxCode } from "./records.ts";
+import { choose, openDialog, press, rowWith } from "./screen.ts";
 import { testCode } from "./test-codes.ts";
 
 async function openCustomers(page: Page) {
@@ -11,14 +12,12 @@ async function openCustomers(page: Page) {
 /** Adds a customer through the dialog, on a made-up tax code (an account needs one). */
 async function addCustomer(page: Page, code: string, name: string) {
   const tax = await newTaxCode(rpcOf(page.request));
-  await page.getByRole("button", { name: "New customer" }).click();
-  const dialog = page.getByRole("dialog", { name: "New customer" });
+  const dialog = await openDialog(page, "New customer", "New customer");
   await dialog.getByLabel("Code", { exact: true }).fill(code.toLowerCase());
   await expect(dialog.getByLabel("Code", { exact: true })).toHaveValue(code);
   await dialog.getByLabel("Name", { exact: true }).fill(name);
-  await dialog.getByRole("combobox", { name: "Tax code" }).click();
-  await page.getByRole("option", { name: tax.label, exact: true }).click();
-  await dialog.getByRole("button", { name: "Add customer" }).click();
+  await choose(dialog, "Tax code", tax.label, { exact: true });
+  await press(dialog, "Add customer");
   await expect(page).toHaveURL(new RegExp(`/customers/${code}$`));
 }
 
@@ -36,12 +35,12 @@ test("a list row is a real link, opens from the keyboard, and the list survives 
   await expect(page).toHaveURL(new RegExp(`[?&]q=${code}`));
   const nameHeader = page.getByRole("columnheader", { name: "Name" });
   await expect(nameHeader).toHaveAttribute("aria-sort", "none");
-  await nameHeader.getByRole("button", { name: "Name" }).click();
+  await press(nameHeader, "Name");
   await expect(nameHeader).toHaveAttribute("aria-sort", "ascending");
   await expect(page).toHaveURL(/[?&]sort=name/);
 
   // The code is a link to the record, so Ctrl-click, middle-click and "open in new tab" work.
-  const row = page.getByRole("row").filter({ hasText: code });
+  const row = rowWith(page, code);
   await expect(row).toHaveCount(1);
   const link = row.getByRole("link", { name: code });
   await expect(link).toHaveAttribute("href", `/customers/${code}`);
@@ -71,10 +70,10 @@ test("a list row is a real link, opens from the keyboard, and the list survives 
     "aria-sort",
     "ascending",
   );
-  await expect(page.getByRole("row").filter({ hasText: code })).toHaveCount(1);
+  await expect(rowWith(page, code)).toHaveCount(1);
 
   // A click on the row (not on the link) still opens it.
-  await page.getByRole("row").filter({ hasText: code }).getByText("ZZ Table Keys Co").click();
+  await rowWith(page, code).getByText("ZZ Table Keys Co").click();
   await expect(page).toHaveURL(new RegExp(`/customers/${code}$`));
 });
 
@@ -84,14 +83,14 @@ test("a faceted filter survives opening a record and pressing Back", async ({ pa
   await addCustomer(page, code, "ZZ Table Filter Co");
   await openCustomers(page);
 
-  await page.getByRole("button", { name: "Filter by Type" }).click();
+  await press(page, "Filter by Type");
   await page.getByRole("option", { name: /Customer/ }).click();
   await page.keyboard.press("Escape");
   await expect(page).toHaveURL(/[?&]f=accountType/);
   await expect(page.getByRole("button", { name: "Filter by Type (1 selected)" })).toBeVisible();
 
   await page.getByLabel("Search").fill(code);
-  await page.getByRole("row").filter({ hasText: code }).getByRole("link", { name: code }).click();
+  await rowWith(page, code).getByRole("link", { name: code }).click();
   await expect(page).toHaveURL(new RegExp(`/customers/${code}$`));
 
   await page.goBack();

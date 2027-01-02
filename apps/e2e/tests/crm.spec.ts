@@ -4,6 +4,7 @@ import { businessDaysFromToday } from "./dates.ts";
 import { expect, type Rpc, test } from "./fixtures.ts";
 import { newCustomer, testCode } from "./quotes-helpers.ts";
 import { addCode, closeWith } from "./records.ts";
+import { fillIn, openDialog, openPage, pickAction, press, rowWith, says } from "./screen.ts";
 
 /** A made-up CRM task type; returns its code and the label the type pickers show. */
 async function newTaskType(rpc: Rpc) {
@@ -15,8 +16,7 @@ async function newTaskType(rpc: Rpc) {
 
 /** Open a task row's actions menu and pick "Edit", "Complete" or "Delete". */
 async function taskAction(page: Page, row: Locator, action: "Edit" | "Complete" | "Delete") {
-  await row.getByRole("button", { name: "Task actions" }).click();
-  await page.getByRole("menuitem", { name: action }).click();
+  await pickAction(row, "Task actions", action);
 }
 
 /** Pick `option` in the shadcn select labelled `label` inside `scope`. */
@@ -44,13 +44,13 @@ test("opens on your own tasks, with everyone's one click away", async ({ page, r
 
   await page.goto("/crm");
   const whose = page.getByRole("radiogroup", { name: "Whose tasks" });
-  await expect(page.getByRole("row").filter({ hasText: mine })).toBeVisible();
+  await expect(rowWith(page, mine)).toBeVisible();
   await expect(whose.getByRole("radio", { name: "Mine" })).toBeChecked();
   await expect(page.getByRole("combobox", { name: "Assigned to" })).toHaveValue(TEST_EMAIL);
-  await expect(page.getByRole("row").filter({ hasText: nobodys })).toHaveCount(0);
+  await expect(rowWith(page, nobodys)).toHaveCount(0);
 
   await whose.getByRole("radio", { name: "Everyone" }).click();
-  await expect(page.getByRole("row").filter({ hasText: nobodys })).toBeVisible();
+  await expect(rowWith(page, nobodys)).toBeVisible();
   await expect(page.getByRole("combobox", { name: "Assigned to" })).toHaveValue("");
 });
 
@@ -65,8 +65,7 @@ test("adds, edits and completes a task on the CRM screen", async ({ page, rpc })
     page.getByRole("table").or(page.getByText("No CRM tasks match.")).first(),
   ).toBeVisible();
 
-  await page.getByRole("button", { name: "New task" }).click();
-  const dialog = page.getByRole("dialog", { name: "New task" });
+  const dialog = await openDialog(page, "New task", "New task");
   await dialog.getByLabel("Customer", { exact: true }).click();
   await page.getByPlaceholder("Search customer name or code…").fill(customer.code);
   await page.getByRole("option", { name: new RegExp(customer.code) }).click();
@@ -76,18 +75,16 @@ test("adds, edits and completes a task on the CRM screen", async ({ page, rpc })
   await dialog.getByLabel("Notes").fill(notes);
   await closeWith(dialog, "Add task");
 
-  const row = page.getByRole("row").filter({ hasText: notes });
-  await expect(row).toContainText(customer.code);
-  await expect(row).toContainText(type.code);
+  const row = rowWith(page, notes);
+  await says(row, customer.code, type.code);
 
   // Edit: move the due date and reword the notes.
   const due = businessDaysFromToday(10);
   await taskAction(page, row, "Edit");
   const edit = page.getByRole("dialog", { name: "Edit task" });
-  await edit.getByLabel("Due").fill(due);
-  await edit.getByLabel("Notes").fill(`${notes} (revised)`);
+  await fillIn(edit, { Due: due, Notes: `${notes} (revised)` });
   await closeWith(edit, "Save task");
-  const revised = page.getByRole("row").filter({ hasText: `${notes} (revised)` });
+  const revised = rowWith(page, `${notes} (revised)`);
   await expect(revised).toBeVisible();
 
   // Complete it and raise the next task in one go.
@@ -100,7 +97,7 @@ test("adds, edits and completes a task on the CRM screen", async ({ page, rpc })
 
   // The open list drops the completed task and shows its follow-up.
   await expect(revised).toHaveCount(0);
-  const followUp = page.getByRole("row").filter({ hasText: `ZZ visit ${customer.code}` });
+  const followUp = rowWith(page, `ZZ visit ${customer.code}`);
   await expect(followUp).toContainText(type.code);
 
   // A task raised by mistake is deleted outright.
@@ -111,17 +108,14 @@ test("adds, edits and completes a task on the CRM screen", async ({ page, rpc })
     assignedTo: TEST_EMAIL,
     notes: `ZZ wrong account ${customer.code}`,
   });
-  const mistake = page.getByRole("row").filter({ hasText: `ZZ wrong account ${customer.code}` });
+  const mistake = rowWith(page, `ZZ wrong account ${customer.code}`);
   await taskAction(page, mistake, "Delete");
-  await page
-    .getByRole("alertdialog", { name: "Delete this task?" })
-    .getByRole("button", { name: "Delete task" })
-    .click();
+  await press(page.getByRole("alertdialog", { name: "Delete this task?" }), "Delete task");
   await expect(page.getByText("Task deleted")).toBeVisible();
   await expect(mistake).toHaveCount(0);
 
   await page.goto(`/crm?status=completed&assignedTo=${encodeURIComponent(TEST_EMAIL)}`);
-  const done = page.getByRole("row").filter({ hasText: `${notes} (revised)` });
+  const done = rowWith(page, `${notes} (revised)`);
   await expect(done).toContainText("completed", { ignoreCase: true });
   await expect(done.getByRole("button", { name: "Task actions" })).toHaveCount(0);
 });
@@ -133,28 +127,26 @@ test("manages tasks and logs activity on the customer record", async ({ page, rp
   await addCode(rpc, "outcome", outcome, `ZZ Interested ${outcome}`);
   await rpc.createContact({ customerCode: customer.code, forename: "Zed", surname: "Zzbuyer" });
 
-  await page.goto(`/customers/${customer.code}`);
-  await expect(page.getByRole("heading", { level: 1, name: customer.name })).toBeVisible();
+  await openPage(page, `/customers/${customer.code}`, customer.name);
 
   // CRM tasks: add one with the account filled in, complete it.
   await page.getByRole("tab", { name: /CRM tasks/ }).click();
   const tasks = page.getByRole("tabpanel");
   await expect(tasks.getByText("No CRM tasks")).toBeVisible();
-  await tasks.getByRole("button", { name: "New task" }).click();
-  const dialog = page.getByRole("dialog", { name: "New task" });
+  const dialog = await openDialog(tasks, "New task", "New task");
   await expect(dialog).toContainText(customer.name);
   await expect(dialog.getByLabel("Customer", { exact: true })).toHaveCount(0);
   await choose(page, dialog, "Type", type.option);
   await dialog.getByLabel("Notes").fill("ZZ send board samples");
   await closeWith(dialog, "Add task");
 
-  const row = tasks.getByRole("row").filter({ hasText: "ZZ send board samples" });
+  const row = rowWith(tasks, "ZZ send board samples");
   await expect(row).toContainText("Open");
   await taskAction(page, row, "Complete");
   const complete = page.getByRole("dialog", { name: "Complete task" });
   await complete.getByLabel("Outcome").fill("ZZ samples posted");
   await closeWith(complete, "Complete task");
-  const done = tasks.getByRole("row").filter({ hasText: "ZZ samples posted" });
+  const done = rowWith(tasks, "ZZ samples posted");
   await expect(done).toContainText("Done");
   await expect(done.getByRole("button", { name: "Task actions" })).toHaveCount(0);
 
@@ -162,8 +154,7 @@ test("manages tasks and logs activity on the customer record", async ({ page, rp
   await page.getByRole("tab", { name: /Contact log/ }).click();
   const log = page.getByRole("tabpanel");
   await expect(log.getByText("No contacts logged")).toBeVisible();
-  await log.getByRole("button", { name: "Log activity" }).click();
-  const activity = page.getByRole("dialog", { name: "Log activity" });
+  const activity = await openDialog(log, "Log activity", "Log activity");
   await choose(page, activity, "Outcome", `ZZ Interested ${outcome} (${outcome})`);
   await choose(page, activity, "Spoke to", "Zed Zzbuyer");
   await activity.getByLabel("Notes", { exact: true }).fill("ZZ called about spring volumes");
@@ -171,18 +162,13 @@ test("manages tasks and logs activity on the customer record", async ({ page, rp
   await choose(page, activity, "Follow-up type", type.option);
   await closeWith(activity, "Log activity");
 
-  const entry = log.getByRole("row").filter({ hasText: "ZZ called about spring volumes" });
-  await expect(entry).toContainText("Zed Zzbuyer");
-  await expect(entry).toContainText(`ZZ Interested ${outcome}`);
+  const entry = rowWith(log, "ZZ called about spring volumes");
+  await says(entry, "Zed Zzbuyer", `ZZ Interested ${outcome}`);
 
   await page.getByRole("tab", { name: /CRM tasks/ }).click();
   // In words, with what was said on the call: nobody has to look it up.
-  const task = page
-    .getByRole("tabpanel")
-    .getByRole("row")
-    .filter({ hasText: "ZZ called about spring volumes" });
-  await expect(task).toContainText("Open");
-  await expect(task).toContainText(`ZZ Call ${type.code}`);
+  const task = rowWith(page.getByRole("tabpanel"), "ZZ called about spring volumes");
+  await says(task, "Open", `ZZ Call ${type.code}`);
 });
 
 test("My CRM lists my unapproved items, and completing a task can set its item dead", async ({
@@ -214,16 +200,16 @@ test("My CRM lists my unapproved items, and completing a task can set its item d
   // The item this user created waits for approval, so My CRM lists it.
   await page.goto(`/crm?assignedTo=${encodeURIComponent(TEST_EMAIL)}`);
   await expect(page.getByRole("heading", { name: "Unapproved items" })).toBeVisible();
-  const item = page.getByRole("row").filter({ hasText: `ZZ CRM carton ${customer.code}` });
+  const item = rowWith(page, `ZZ CRM carton ${customer.code}`);
   await expect(item).toBeVisible();
 
   // Completing the task sets the item dead with a reason; it leaves the unapproved list.
-  const row = page.getByRole("row").filter({ hasText: notes });
+  const row = rowWith(page, notes);
   await taskAction(page, row, "Complete");
   const complete = page.getByRole("dialog", { name: "Complete task" });
   await complete.getByLabel("Outcome").fill("ZZ went with another supplier");
   await choose(page, complete, "Then", "Set the item dead (lost)");
-  await complete.getByRole("button", { name: "Complete task" }).click();
+  await press(complete, "Complete task");
   await expect(complete.getByRole("alert")).toHaveText("Choose why the item was lost");
   await choose(page, complete, "Lost reason", `ZZ Lost ${lostCode}`);
   await closeWith(complete, "Complete task");

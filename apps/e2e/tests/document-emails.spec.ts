@@ -1,6 +1,7 @@
 import { expect, test } from "./fixtures.ts";
 import { testCode } from "./print-helpers.ts";
 import { addCode, closeWith } from "./records.ts";
+import { fillIn, isRefused, openDialog, press, rowWith, says } from "./screen.ts";
 
 /**
  * Emailing invoices and purchase orders from their pages and, several at once, from their lists,
@@ -32,13 +33,12 @@ test("emails an invoice to the contact marked for it, after a look at the PDF", 
   await page.goto(`/customers/${code}`);
   await page.getByRole("button", { name: "Add contact" }).first().click();
   const contact = page.getByRole("dialog", { name: "Add contact" });
-  await contact.getByLabel("First name").fill("Zed");
-  await contact.getByLabel("Last name").fill("Zzpayable");
+  await fillIn(contact, { "First name": "Zed", "Last name": "Zzpayable" });
   await contact.getByLabel("Email", { exact: true }).fill("zz.payable@example.com");
   await contact.getByRole("checkbox", { name: "Invoices and credit notes" }).check();
   await closeWith(contact, "Add contact");
   await page.getByRole("tab", { name: /Contacts/ }).click();
-  await expect(page.getByRole("row").filter({ hasText: "Zzpayable" })).toContainText("Invoices");
+  await expect(rowWith(page, "Zzpayable")).toContainText("Invoices");
 
   // A draft is not for the customer yet.
   await page.goto(`/invoices/${invoiceNo}`);
@@ -46,13 +46,15 @@ test("emails an invoice to the contact marked for it, after a look at the PDF", 
   await expect(page.getByRole("button", { name: "Email invoice" })).toHaveCount(0);
   await rpc.issueInvoices({ invoiceNos: [invoiceNo] });
   await page.reload();
-  await page.getByRole("button", { name: "Email invoice" }).click();
-  const email = page.getByRole("dialog", { name: `Email invoice ${invoiceNo}` });
+  const email = await openDialog(page, "Email invoice", `Email invoice ${invoiceNo}`);
   await expect(email.getByRole("textbox", { name: "To", exact: true })).toHaveValue(
     "zz.payable@example.com",
   );
-  await expect(email).toContainText("Zed Zzpayable: marked for this on the contact");
-  await expect(email).toContainText("It goes from orders@rlpackaging.ca. You get a copy at");
+  await says(
+    email,
+    "Zed Zzpayable: marked for this on the contact",
+    "It goes from orders@rlpackaging.ca. You get a copy at",
+  );
   await expect(email.getByRole("textbox", { name: "Subject" })).toHaveValue(
     `Invoice ${invoiceNo}, PO PO-${code}`,
   );
@@ -66,10 +68,9 @@ test("emails an invoice to the contact marked for it, after a look at the PDF", 
     new RegExp(`^PO-${code} - Invoice ${invoiceNo} - \\d{4}-\\d{2}-\\d{2}\\.pdf$`),
   );
 
-  await email.getByRole("button", { name: "Send email" }).click();
+  await press(email, "Send email");
   const notSent = email.getByRole("alert");
-  await expect(notSent).toContainText("Not sent: email isn't set up here");
-  await expect(notSent).toContainText("Nothing was recorded as sent");
+  await says(notSent, "Not sent: email isn't set up here", "Nothing was recorded as sent");
   await closeWith(email, "Cancel");
   await expect(page.getByRole("list", { name: "Emails" })).toContainText(
     "Email not sent: zz.payable@example.com",
@@ -98,8 +99,7 @@ test("emails a PO to its supplier with the files ticked", async ({ page, request
   expect(upload.status(), await upload.text()).toBeLessThan(300);
 
   await page.goto(`/purchasing/${poNo}`);
-  await page.getByRole("button", { name: "Email supplier" }).click({ timeout: 30_000 });
-  const email = page.getByRole("dialog", { name: `Email PO ${poNo}` });
+  const email = await openDialog(page, "Email supplier", `Email PO ${poNo}`, { timeout: 30_000 });
   await expect(email.getByRole("textbox", { name: "To", exact: true })).toHaveValue(
     "zz.pos@example.com",
   );
@@ -111,9 +111,8 @@ test("emails a PO to its supplier with the files ticked", async ({ page, request
     /With it: zz-label\.pdf\./,
   );
   await expect(email.getByTitle(`Preview of PO ${poNo}`)).toBeVisible();
-  await email.getByRole("button", { name: "Send email" }).click();
-  await expect(email.getByRole("alert")).toContainText("Not sent: email isn't set up here");
-  await email.getByRole("button", { name: "Cancel" }).click();
+  await isRefused(email, "Send email", "Not sent: email isn't set up here");
+  await press(email, "Cancel");
 
   // It didn't go: still to send, not locked, and the attempt is kept.
   await expect(page.getByText("Not sent yet.")).toBeVisible();
@@ -157,7 +156,7 @@ test("emails the invoices picked in the register, one email for each customer", 
     await page.getByLabel(`Select invoice ${no}`).check({ timeout: 30_000 });
   }
   const bar = page.getByRole("toolbar", { name: "Selected invoices" });
-  await bar.getByRole("button", { name: "Email" }).click();
+  await press(bar, "Email");
 
   // The list's order says whose comes first; each customer's has only their own.
   const two = page.getByRole("dialog", { name: `Email ZZ Batch ${customers[0]}` });
@@ -176,8 +175,7 @@ test("emails the invoices picked in the register, one email for each customer", 
   );
   await two.getByRole("checkbox", { name: `Invoice ${second}` }).check();
   await expect(two.locator("iframe")).toBeVisible();
-  await two.getByRole("button", { name: "Send email" }).click();
-  await expect(two.getByRole("alert")).toContainText("Not sent: email isn't set up here");
+  await isRefused(two, "Send email", "Not sent: email isn't set up here");
   await closeWith(two, "Stop here");
   await expect(page.getByText("0 of 2 emails sent, 2 not sent")).toBeVisible();
 
@@ -210,11 +208,11 @@ test("emails the POs picked in the list to their supplier in one email", async (
   }
   // Ticking opens nothing.
   await expect(page).toHaveURL(/\/purchasing(\?|$)/);
-  await page
-    .getByRole("toolbar", { name: "Selected purchase orders" })
-    .getByRole("button", { name: "Email suppliers" })
-    .click();
-  const email = page.getByRole("dialog", { name: `Email ZZ Supplier ${supplierCode}` });
+  const email = await openDialog(
+    page.getByRole("toolbar", { name: "Selected purchase orders" }),
+    "Email suppliers",
+    `Email ZZ Supplier ${supplierCode}`,
+  );
   await expect(email.getByRole("textbox", { name: "To", exact: true })).toHaveValue(
     "zz.pos@example.com",
   );
@@ -222,9 +220,8 @@ test("emails the POs picked in the list to their supplier in one email", async (
     /Attached are our 2 purchase orders, in one PDF/,
   );
   await expect(email.locator("iframe")).toBeVisible();
-  await email.getByRole("button", { name: "Send email" }).click();
-  await expect(email.getByRole("alert")).toContainText("Not sent: email isn't set up here");
-  await email.getByRole("button", { name: "Cancel" }).click();
+  await isRefused(email, "Send email", "Not sent: email isn't set up here");
+  await press(email, "Cancel");
 
   await page.goto(`/purchasing/${poNos[0]}`);
   await expect(page.getByRole("list", { name: "Emails" })).toContainText("Email not sent");
@@ -244,17 +241,17 @@ test("emails a supplier a quote request, its text in the email", async ({ page, 
     breaks: [{ quantity: 20, unitCode: "MSF" }],
   });
   await page.goto(`/purchasing/supplier-requests/${requestNo}`);
-  await page.getByRole("button", { name: "Email supplier" }).click({ timeout: 30_000 });
-  const email = page.getByRole("dialog", { name: `Email quote request ${requestNo}` });
+  const email = await openDialog(page, "Email supplier", `Email quote request ${requestNo}`, {
+    timeout: 30_000,
+  });
   await expect(email.getByRole("textbox", { name: "To", exact: true })).toHaveValue(
     "zz.mill@example.com",
   );
   await expect(email.getByRole("textbox", { name: "Message" })).toHaveValue(
     /Please quote for: ZZ odd board/,
   );
-  await email.getByRole("button", { name: "Send email" }).click();
-  await expect(email.getByRole("alert")).toContainText("Nothing was recorded as sent");
-  await email.getByRole("button", { name: "Cancel" }).click();
+  await isRefused(email, "Send email", "Nothing was recorded as sent");
+  await press(email, "Cancel");
   await expect(page.getByText("Not sent yet")).toBeVisible();
   await expect(page.getByRole("list", { name: "Emails" })).toContainText(
     "Email not sent: zz.mill@example.com",

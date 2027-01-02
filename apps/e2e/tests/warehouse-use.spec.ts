@@ -1,5 +1,6 @@
 import { expect, type Rpc, test } from "./fixtures.ts";
 import { CARTON, closeWith, customerNamed, orderItem, priceAndApprove } from "./records.ts";
+import { fillIn, isRefused, openDialog, openPage, rowWith, says } from "./screen.ts";
 
 // The stock list loads several RPCs; a cold dev server can take a while.
 test.describe.configure({ timeout: 120_000 });
@@ -39,35 +40,28 @@ test("takes stock the warehouse used out as warehouse use, and lists the parts i
   // A customer's own product gets the button only once it is marked as used in our warehouse.
   await expect(page.getByRole("button", { name: "Used in warehouse" })).toHaveCount(0);
 
-  await page.getByRole("button", { name: "Edit part" }).click();
-  const form = page.getByRole("dialog", { name: "Edit part" });
+  const form = await openDialog(page, "Edit part", "Edit part");
   await form.getByLabel("Used in our warehouse").check();
   await closeWith(form, "Save part");
   await expect(page.getByText(`Saved ${partNo}`)).toBeVisible();
 
   // Take 12 out, with a note.
-  await page.getByRole("button", { name: "Used in warehouse" }).click();
-  const dialog = page.getByRole("dialog", { name: "Used in warehouse" });
+  const dialog = await openDialog(page, "Used in warehouse", "Used in warehouse");
   await expect(dialog).toContainText("100 free");
   await dialog.getByLabel("Quantity used").fill("120");
-  await dialog.getByRole("button", { name: "Take out of stock" }).click();
-  await expect(dialog.getByRole("alert")).toContainText("Only 100 free in stock.");
-  await dialog.getByLabel("Quantity used").fill("12");
-  await dialog.getByLabel("Note (optional)").fill("ZZ packing bench");
+  await isRefused(dialog, "Take out of stock", "Only 100 free in stock.");
+  await fillIn(dialog, { "Quantity used": "12", "Note (optional)": "ZZ packing bench" });
   await closeWith(dialog, "Take out of stock");
   await expect(page.getByText(`12 ${partNo} used in warehouse`)).toBeVisible();
 
   // The movement is warehouse use, not an adjustment, with the note and who made it.
-  const movement = page.getByRole("row").filter({ hasText: "ZZ packing bench" });
+  const movement = rowWith(page, "ZZ packing bench");
   await expect(movement).toHaveCount(1);
-  await expect(movement).toContainText("Warehouse use");
-  await expect(movement).toContainText("-12");
-  await expect(movement).toContainText("88");
+  await says(movement, "Warehouse use", "-12", "88");
 
   // The Inventory audit filters it by its own type.
-  await page.goto(`/stock/movements?part=${partId}&type=warehouse_use`);
-  await expect(page.getByRole("heading", { name: "Inventory audit", level: 1 })).toBeVisible();
-  const audit = page.getByRole("row").filter({ hasText: partNo });
+  await openPage(page, `/stock/movements?part=${partId}&type=warehouse_use`, "Inventory audit");
+  const audit = rowWith(page, partNo);
   await expect(audit).toHaveCount(1);
   await expect(audit).toContainText("ZZ packing bench");
 
@@ -78,7 +72,7 @@ test("takes stock the warehouse used out as warehouse use, and lists the parts i
     "true",
   );
   await page.getByPlaceholder("Search parts…").fill(partNo);
-  const row = page.getByRole("row").filter({ hasText: partNo });
+  const row = rowWith(page, partNo);
   await expect(row).toHaveCount(1);
 
   // Its sheet has the badge and the button too.

@@ -4,6 +4,7 @@ import { expect, type Rpc, test } from "./fixtures.ts";
 import { brokenWords } from "./one-line.ts";
 import { newJob, testCode } from "./print-helpers.ts";
 import { addCode, CARTON, orderItem, priceAndApprove } from "./records.ts";
+import { rowWith, shows } from "./screen.ts";
 
 /**
  * What a table too wide for the screen does with its columns (`data-table/fit.ts`): Board to order
@@ -71,8 +72,7 @@ test("Board to order says which order and customer each line is for, and what to
       await page.setViewportSize({ width, height: 800 });
       await expect(line.getByRole("link", { name: String(job.orderNo) })).toBeVisible();
       await expect(line.getByRole("link", { name: job.name })).toBeVisible();
-      await expect(line.getByText(`PO ${job.customerPo}`)).toBeVisible();
-      await expect(line.getByText("37.625 × 46 in")).toBeVisible();
+      await shows(line, `PO ${job.customerPo}`, "37.625 × 46 in");
       // The whole of a badge, whichever there are, and nothing off to the side.
       const checks = page.getByTestId(`check-${job.woNo}`);
       await expect(checks.getByText("Under minimum")).toBeVisible();
@@ -107,7 +107,7 @@ test("a phone's lists never break a word in two", async ({ page, rpc }) => {
   ] as const) {
     await test.step(path, async () => {
       await page.goto(path);
-      await expect(page.getByRole("row").filter({ hasText: text }).first()).toBeVisible();
+      await expect(rowWith(page, text).first()).toBeVisible();
       await expect.poll(() => brokenWords(page)).toEqual([]);
     });
   }
@@ -121,7 +121,7 @@ test("sorting never draws the columns a list leaves out, and paper has them all"
   const job = await jobToBuyFor(rpc);
   await page.setViewportSize({ width: 1280, height: 720 });
   await page.goto(`/orders?q=${job.code}&rep=all`);
-  await expect(page.getByRole("row").filter({ hasText: String(job.orderNo) })).toBeVisible();
+  await expect(rowWith(page, String(job.orderNo))).toBeVisible();
   const box = page.locator("main [data-fit]").first();
   // Narrow enough that the list has to leave columns out, whatever it holds.
   await page.setViewportSize({ width: 800, height: 720 });
@@ -201,7 +201,7 @@ test("the stock list's file has each board's size, and the bookings' has their n
     completeOperation: false,
   });
   await page.goto(`/bookings?job=${woNo}`);
-  await expect(page.getByRole("row").filter({ hasText: operatorCode })).toBeVisible();
+  await expect(rowWith(page, operatorCode)).toBeVisible();
   const bookings = (await csvFrom()).split("\r\n");
   expect(bookings[0]).toContain("Notes");
   expect(bookings[1]).toContain("ZZ glue ran low");

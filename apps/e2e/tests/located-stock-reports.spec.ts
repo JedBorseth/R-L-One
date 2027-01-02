@@ -4,13 +4,14 @@ import { expect, type Rpc, test } from "./fixtures.ts";
 import { downloadPdf } from "./pdf-text.ts";
 import { testCode } from "./print-helpers.ts";
 import { addCode, CARTON, orderItem, priceAndApprove } from "./records.ts";
+import { contains, openPage, press, rowWith } from "./screen.ts";
 
 test.describe.configure({ timeout: 120_000 });
 
 /** Presses Download CSV and returns the file's name and text. */
 async function downloadCsv(page: Page) {
   const download = page.waitForEvent("download");
-  await page.getByRole("button", { name: "Download CSV" }).click();
+  await press(page, "Download CSV");
   const file = await download;
   return {
     name: file.suggestedFilename(),
@@ -61,11 +62,8 @@ async function customerWithStock(rpc: Rpc) {
 test("inventory by location downloads as CSV and prints, in both views", async ({ page, rpc }) => {
   const { location, partNo } = await partInBay(rpc);
 
-  await page.goto(`/stock/locations?q=${partNo}`);
-  await expect(
-    page.getByRole("heading", { name: "Inventory by location", level: 1 }),
-  ).toBeVisible();
-  const bay = page.getByRole("row").filter({ hasText: location });
+  await openPage(page, `/stock/locations?q=${partNo}`, "Inventory by location");
+  const bay = rowWith(page, location);
   await expect(bay).toBeVisible();
 
   // The line over the table says what the report was run for and how many rows it has.
@@ -74,19 +72,23 @@ test("inventory by location downloads as CSV and prints, in both views", async (
 
   const byPart = await downloadCsv(page);
   expect(byPart.name).toMatch(/^inventory-by-location-\d{4}-\d{2}-\d{2}\.csv$/);
-  expect(byPart.text).toContain(
+  contains(
+    byPart.text,
     "Part,Description,Kind,Customer code,Customer,Location,Pallets,Physical,Allocated,Free,Unit",
+    `${partNo},ZZ e2e located widget,Other,`,
+    `,${location},2,8,0,8,pcs`,
   );
-  expect(byPart.text).toContain(`${partNo},ZZ e2e located widget,Other,`);
-  expect(byPart.text).toContain(`,${location},2,8,0,8,pcs`);
 
   // Print: a PDF of the report and what it was run for, and when.
-  await page.getByRole("button", { name: "Print", exact: true }).click();
+  await press(page, "Print", { exact: true });
   const pdf = await downloadPdf(page);
-  expect(pdf.text).toContain("Inventory by location");
-  expect(pdf.text).toContain(`By part · Part "${partNo}" · Printed:`);
-  expect(pdf.text).toContain(location);
-  expect(pdf.text).toContain("ZZ e2e located widget");
+  contains(
+    pdf.text,
+    "Inventory by location",
+    `By part · Part "${partNo}" · Printed:`,
+    location,
+    "ZZ e2e located widget",
+  );
   await page.keyboard.press("Escape");
 
   // The warehouse bin view has its own file, with the warehouse and the oldest pallet.
@@ -95,10 +97,11 @@ test("inventory by location downloads as CSV and prints, in both views", async (
   await expect(summary).toContainText(`By warehouse bin · Part "${partNo}" · 1 row`);
   const byBin = await downloadCsv(page);
   expect(byBin.name).toMatch(/^inventory-by-warehouse-bin-\d{4}-\d{2}-\d{2}\.csv$/);
-  expect(byBin.text).toContain(
+  contains(
+    byBin.text,
     "Warehouse,Location,At customer,Part,Description,Kind,Customer code,Customer,Pallets,Physical,Allocated,Free,Unit,Oldest pallet",
+    `,${location},,${partNo},ZZ e2e located widget,Other,`,
   );
-  expect(byBin.text).toContain(`,${location},,${partNo},ZZ e2e located widget,Other,`);
   expect(byBin.text).toMatch(/,2,8,0,8,pcs,\d{4}-\d{2}-\d{2}\r\n/);
 });
 
@@ -108,33 +111,28 @@ test("customer location inventory downloads as CSV and prints without the transf
 }) => {
   const { code, partNo } = await customerWithStock(rpc);
 
-  await page.goto(`/stock/customer-locations?customer=${code}`);
-  await expect(
-    page.getByRole("heading", { name: "Customer location inventory", level: 1 }),
-  ).toBeVisible();
-  const warehouseRow = page.getByRole("row").filter({ hasText: partNo });
+  await openPage(page, `/stock/customer-locations?customer=${code}`, "Customer location inventory");
+  const warehouseRow = rowWith(page, partNo);
   await expect(warehouseRow).toContainText("WHSE");
   const summary = page.getByTestId("report-summary");
   await expect(summary).toContainText(`Customer ${code} · 1 row`);
 
   const csv = await downloadCsv(page);
   expect(csv.name).toMatch(/^customer-location-inventory-\d{4}-\d{2}-\d{2}\.csv$/);
-  expect(csv.text).toContain(
+  contains(
+    csv.text,
     "Customer,Customer name,Area,Part,Description,Customer ref,Location,At customer,Pallets,Stock,Allocated,Free",
+    `${code},ZZ Site ${code},`,
+    `,${partNo},`,
+    ",WHSE,No,2,30,0,30",
   );
-  expect(csv.text).toContain(`${code},ZZ Site ${code},`);
-  expect(csv.text).toContain(`,${partNo},`);
-  expect(csv.text).toContain(",WHSE,No,2,30,0,30");
 
   // The transfer boxes are on screen for one customer, and stay off the paper.
   const transferTo = page.getByRole("combobox", { name: `Transfer ${partNo} from WHSE to` });
   await expect(transferTo).toBeVisible();
-  await page.getByRole("button", { name: "Print", exact: true }).click();
+  await press(page, "Print", { exact: true });
   const pdf = await downloadPdf(page);
-  expect(pdf.text).toContain("Customer location inventory");
-  expect(pdf.text).toContain(`Customer ${code}`);
-  expect(pdf.text).toContain(partNo);
-  expect(pdf.text).toContain("WHSE");
+  contains(pdf.text, "Customer location inventory", `Customer ${code}`, partNo, "WHSE");
   expect(pdf.text).not.toContain("Transfer");
   await page.keyboard.press("Escape");
 

@@ -3,6 +3,7 @@ import { expect, test } from "./fixtures.ts";
 import { downloadPdf } from "./pdf-text.ts";
 import { newJob } from "./print-helpers.ts";
 import { closeWith, orderItem, priceAndApprove } from "./records.ts";
+import { choose, fillIn, openDialog, pickAction, press, rowWith, says, shows } from "./screen.ts";
 import { restFollows } from "./shipping-helpers.ts";
 
 /**
@@ -32,30 +33,29 @@ test("ships by carrier with the order's instructions and the carrier's details o
   await page.getByPlaceholder("Search lines…").fill(code);
   const ref = `${line.orderNo}/${line.lineNo}`;
   await page.getByRole("checkbox", { name: `Select line ${ref}` }).check();
-  await page.getByRole("button", { name: "Create shipment…" }).click();
-  const dialog = page.getByRole("dialog", { name: "Create BOL" });
+  const dialog = await openDialog(page, "Create shipment…", "Create BOL");
   await expect(dialog.getByTestId("order-instructions")).toContainText(
     "ZZ before 10 am, tail lift",
   );
   await dialog.getByRole("textbox", { name: "Carrier", exact: true }).fill("ZZ Freightways");
-  await dialog.getByLabel("Freight class").fill("70");
-  await dialog.getByLabel("Declared value ($)").fill("1250.50");
-  await dialog.getByLabel("Bill freight to").fill("ZZ Freight Payers, 9 ZZ Audit Way");
+  await fillIn(dialog, {
+    "Freight class": "70",
+    "Declared value ($)": "1250.50",
+    "Bill freight to": "ZZ Freight Payers, 9 ZZ Audit Way",
+  });
   await restFollows(dialog, ref);
   await closeWith(dialog, "Ship and invoice");
 
   // The BOLs list finds it by the customer's PO; the carrier's PRO number comes at pickup.
   await page.goto(`/despatches?q=PO-${code}`);
-  const row = page.getByRole("row").filter({ hasText: `PO-${code}` });
+  const row = rowWith(page, `PO-${code}`);
   await row.getByRole("link").first().click();
   await expect(page).toHaveURL(/\/despatches\/\d+$/);
-  await page.getByRole("button", { name: "Change delivery" }).click();
-  const change = page.getByRole("dialog", { name: /^Delivery for BOL/ });
+  const change = await openDialog(page, "Change delivery", /^Delivery for BOL/);
   await expect(change.getByLabel("Freight class")).toHaveValue("70");
   await change.getByLabel("PRO number").fill("ZZ-PRO-4417");
   await closeWith(change, "Save");
-  await expect(page.getByText("ZZ-PRO-4417")).toBeVisible();
-  await expect(page.getByText("ZZ before 10 am, tail lift")).toBeVisible();
+  await shows(page, "ZZ-PRO-4417", "ZZ before 10 am, tail lift");
 
   await page.getByRole("link", { name: "Print BOL" }).click();
   const { text } = await downloadPdf(page);
@@ -86,8 +86,7 @@ test("starts a BOL blind for an address that always ships blind", async ({ page,
   await page.goto(`/customers/${code}`);
   await page.getByRole("tab", { name: /Delivery addresses/ }).click();
   const card = page.getByRole("tabpanel").getByRole("region", { name: "Address 1" });
-  await card.getByRole("button", { name: "Actions for ZZ End Customer" }).click();
-  await page.getByRole("menuitem", { name: "Edit" }).click();
+  await pickAction(card, "Actions for ZZ End Customer", "Edit");
   const edit = page.getByRole("dialog", { name: "Edit address 1" });
   await edit.getByLabel("Always ship blind").check();
   await closeWith(edit, "Save");
@@ -96,8 +95,7 @@ test("starts a BOL blind for an address that always ships blind", async ({ page,
   await page.goto("/despatch");
   await page.getByPlaceholder("Search lines…").fill(code);
   await page.getByRole("checkbox", { name: `Select line ${line.orderNo}/${line.lineNo}` }).check();
-  await page.getByRole("button", { name: "Create shipment…" }).click();
-  const dialog = page.getByRole("dialog", { name: "Create BOL" });
+  const dialog = await openDialog(page, "Create shipment…", "Create BOL");
   await expect(dialog.getByRole("checkbox", { name: /Blind BOL/ })).toBeChecked();
   await expect(dialog).toContainText("This address always ships blind.");
 });
@@ -133,8 +131,7 @@ test("groups an order's lines on the delivery board and shows its instructions",
     const card = page.getByRole("button", {
       name: new RegExp(`^Order ${order.orderNo}/${n} for `),
     });
-    await expect(card).toContainText(`Line ${n} of 2 on the order`);
-    await expect(card).toContainText("ZZ rear gate only");
+    await says(card, `Line ${n} of 2 on the order`, "ZZ rear gate only");
   }
 });
 
@@ -143,10 +140,9 @@ test("says who ordered, on the order and its acknowledgement", async ({ page, rp
   await rpc.createContact({ customerCode: code, forename: "ZZ Bea", surname: "Buyerson" });
   const { order } = await orderItem(rpc, specNo, 100, { price: 1.5, dueIn: 5 });
   await page.goto(`/orders/${order.orderNo}`);
-  await page.getByRole("button", { name: "Edit order date, delivery and instructions" }).click();
-  await page.getByRole("combobox", { name: "Ordered by" }).click();
-  await page.getByRole("option", { name: /ZZ Bea Buyerson/ }).click();
-  await page.getByRole("button", { name: "Save", exact: true }).click();
+  await press(page, "Edit order date, delivery and instructions");
+  await choose(page, "Ordered by", /ZZ Bea Buyerson/);
+  await press(page, "Save", { exact: true });
   await expect(page.getByRole("dialog")).toHaveCount(0);
   await expect(page.getByText("ZZ Bea Buyerson")).toBeVisible();
 

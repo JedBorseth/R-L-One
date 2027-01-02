@@ -3,6 +3,7 @@ import { businessDaysFromToday } from "./dates.ts";
 import { expect, type Rpc, test } from "./fixtures.ts";
 import { pickCustomer } from "./pickers.ts";
 import { CARTON, customerNamed, orderItem, priceAndApprove } from "./records.ts";
+import { rowWith } from "./screen.ts";
 
 /**
  * Open the dashboard and wait until its data has loaded. The panels render only in the
@@ -73,19 +74,19 @@ test("late jobs and orders taken lead to the lists behind them", async ({ page, 
   await expect(page).toHaveURL(/\/production\?late=true$/);
   await expect(page.getByText("Showing jobs past their due date only.")).toBeVisible();
   await page.getByRole("textbox", { name: "Search" }).fill(code);
-  await expect(page.getByRole("row").filter({ hasText: String(woNo) })).toBeVisible();
+  await expect(rowWith(page, String(woNo))).toBeVisible();
 
   await page.goto("/");
   await page.getByRole("link", { name: /^Today: / }).click();
   await expect(page).toHaveURL(/\/orders\?view=taken&range=today/);
   await page.getByRole("textbox", { name: "Search" }).fill(code);
-  await expect(page.getByRole("row").filter({ hasText: String(orderNo) })).toBeVisible();
+  await expect(rowWith(page, String(orderNo))).toBeVisible();
 
   await page.goto("/");
   await page.getByRole("link", { name: /^Late order lines: / }).click();
   await expect(page).toHaveURL(/\/order-lines\?dueTo=/);
   await pickCustomer(page, code);
-  await expect(page.getByRole("row").filter({ hasText: `${orderNo}/1` })).toBeVisible();
+  await expect(rowWith(page, `${orderNo}/1`)).toBeVisible();
 });
 
 test("the on-time figure opens the deliveries it counts, late ones not shipped included", async ({
@@ -106,7 +107,7 @@ test("the on-time figure opens the deliveries it counts, late ones not shipped i
   url.searchParams.set("from", businessDaysFromToday(-10));
   await page.goto(url.pathname + url.search);
   await expect(share).toHaveText("0% · 0 of 1 on or before due");
-  const row = page.getByRole("row").filter({ hasText: `${orderNo}/1` });
+  const row = rowWith(page, `${orderNo}/1`);
   await expect(row).toHaveCount(1);
   await expect(row).toContainText("Late, not all shipped");
 

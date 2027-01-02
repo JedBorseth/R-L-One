@@ -5,6 +5,7 @@ import { drawnRow } from "./long-table.ts";
 import { createTestMachine, testCode } from "./print-helpers.ts";
 import { newPriceBook, retirePriceBook } from "./quotes-helpers.ts";
 import { addCode, closeWith } from "./records.ts";
+import { fillIn, isRefused, openDialog, rowWith, says } from "./screen.ts";
 
 /** The app's calls to the server, with or without the trailing slash. */
 const RPC = /\/rpc\/?(\?.*)?$/;
@@ -75,14 +76,13 @@ test("two people changing different fields of a setup record both keep their cha
   const unit = testCode();
   await addCode(rpc, "unit", unit, "ZZ per thousand", { unitType: "quantity", perValue: 1000 });
   await open(page, "/setup/codes?kind=unit");
-  const row = page.getByRole("row").filter({ hasText: unit });
+  const row = rowWith(page, unit);
   await row.getByRole("button", { name: "Edit" }).click();
   await expect(page.getByLabel("Code", { exact: true })).toHaveValue(unit);
   await page.getByLabel("Description").fill("ZZ renamed unit");
   await addCode(rpc, "unit", unit, "ZZ per thousand", { unitType: "quantity", perValue: 500 });
   await page.getByRole("button", { name: "Save" }).click();
-  await expect(row).toContainText("ZZ renamed unit");
-  await expect(row).toContainText("priced per 500");
+  await says(row, "ZZ renamed unit", "priced per 500");
   await row.getByRole("button", { name: "Retire" }).click();
   await expect(row).toHaveCount(0);
 });
@@ -127,10 +127,8 @@ test("adding a record that is already there says so and changes nothing", async 
   await rpc.saveDriver({ code: driver, name: `ZZ First ${driver}` });
   await open(page, "/setup/transport");
   await page.getByRole("button", { name: "New driver" }).click();
-  await dialog.getByLabel("Code").fill(driver);
-  await dialog.getByLabel("Name").fill("ZZ Second");
-  await dialog.getByRole("button", { name: "Save" }).click();
-  await expect(dialog.getByRole("alert")).toContainText(driver);
+  await fillIn(dialog, { Code: driver, Name: "ZZ Second" });
+  await isRefused(dialog, "Save", driver);
   await rpc.setDriverActive({ code: driver, active: false });
 
   // A code that was retired says it is, and stays as it was.
@@ -143,7 +141,7 @@ test("adding a record that is already there says so and changes nothing", async 
   await page.getByRole("button", { name: "Save" }).click();
   await expect(page.getByText(`${area} is already in this table, retired`)).toBeVisible();
   await page.getByLabel("Include retired").click();
-  await expect(page.getByRole("row").filter({ hasText: area })).toContainText("ZZ First");
+  await expect(rowWith(page, area)).toContainText("ZZ First");
 
   // The same code in small letters is the same code.
   await page.getByLabel("Code", { exact: true }).fill(area.toLowerCase());
@@ -215,8 +213,7 @@ test("a price book saved by a colleague is not put back, and wrong prices are re
   try {
     await open(page, `/setup/board-prices?book=${book.code}`);
     // A minus price is named in the preview, and can't be applied.
-    await page.getByRole("button", { name: "Paste new prices" }).click();
-    const paste = page.getByRole("dialog", { name: `Paste new prices — ${name}` });
+    const paste = await openDialog(page, "Paste new prices", `Paste new prices — ${name}`);
     await paste.getByLabel("Paste from Excel").fill("ZZ 32\t-100.00\t95.00");
     await expect(paste.getByRole("alert")).toContainText("below zero");
     await expect(paste.getByRole("button", { name: "Apply and save" })).toBeDisabled();
@@ -238,8 +235,7 @@ test("a price book saved by a colleague is not put back, and wrong prices are re
       body: { ...theirs.body, grades: [{ ...grade!, prices: [222, 150] }] },
     });
     const unsaved = page.getByRole("status").filter({ hasText: /Unsaved changes|Someone else/ });
-    await unsaved.getByRole("button", { name: "Save prices" }).click();
-    const save = page.getByRole("dialog", { name: `Save ${name}` });
+    const save = await openDialog(unsaved, "Save prices", `Save ${name}`);
     await save.getByLabel("Reason").fill("ZZ mine");
     await save.getByRole("button", { name: "Save prices" }).click();
     await expect(page.getByText(/Your prices are still here/)).toBeVisible();
@@ -309,13 +305,13 @@ test("a setup number that can't be right is refused by its box", async ({ page }
   await expect(page.getByText(/^Saved /)).toHaveCount(0);
 
   await open(page, "/setup/machines");
-  await page.getByRole("button", { name: "New machine" }).click();
-  const dialog = page.getByRole("dialog");
-  await dialog.getByLabel("Code").fill(testCode("", 6));
-  await dialog.getByLabel("Description").fill("ZZ too fast");
-  await dialog.getByLabel("Run speed (/h)").fill("99999999999");
-  await dialog.getByRole("button", { name: "Add machine" }).click();
-  await expect(dialog.getByRole("alert")).toContainText("Check the run speed");
+  const dialog = await openDialog(page, "New machine");
+  await fillIn(dialog, {
+    Code: testCode("", 6),
+    Description: "ZZ too fast",
+    "Run speed (/h)": "99999999999",
+  });
+  await isRefused(dialog, "Add machine", "Check the run speed");
   await expect(page.getByText(/Something went wrong/)).toHaveCount(0);
 });
 
@@ -356,8 +352,7 @@ test("two admins giving one person a role both have it kept, and a removed role 
   await page.getByRole("button", { name: "Add someone" }).click();
   await dialog.getByLabel("Email", { exact: true }).fill(waiting);
   await dialog.getByLabel("Read-only").check();
-  await dialog.getByRole("button", { name: "Save roles" }).click();
-  await expect(dialog.getByRole("alert")).toContainText(waiting);
+  await isRefused(dialog, "Save roles", waiting);
   await rpc.setExpectedStaffRoles({ email: waiting, roles: [] });
 });
 
@@ -428,7 +423,7 @@ test("supplier sheet limits fit a phone, and removing one asks first", async ({ 
   try {
     await page.setViewportSize({ width: 390, height: 844 });
     await open(page, "/setup/sheet-limits");
-    await expect(page.getByRole("row").filter({ hasText: code })).toBeVisible();
+    await expect(rowWith(page, code)).toBeVisible();
     await expect(page.getByRole("button", { name: "Change", exact: true }).first()).toBeInViewport({
       ratio: 1,
     });

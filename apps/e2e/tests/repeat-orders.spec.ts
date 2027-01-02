@@ -5,6 +5,7 @@ import { downloadPdf } from "./pdf-text.ts";
 import { newJob } from "./print-helpers.ts";
 import { testCode } from "./quotes-helpers.ts";
 import { CARTON, closeWith, newTaxCode, priceAndApprove } from "./records.ts";
+import { choose, openDialog, pickAction, press, rowWith } from "./screen.ts";
 
 /**
  * Repeating an order with several lines, a ship-to of its own on a line (one BOL per ship-to),
@@ -57,10 +58,9 @@ test("repeats two of an order's lines, one to a ship-to of its own", async ({ pa
   });
 
   await page.goto(`/orders/${first.orderNo}`);
-  await page.getByRole("button", { name: "Repeat order" }).click();
-  const dialog = page.getByRole("dialog", { name: `Repeat order ${first.orderNo}` });
+  const dialog = await openDialog(page, "Repeat order", `Repeat order ${first.orderNo}`);
   await dialog.getByRole("checkbox", { name: /ZZ repeat inner/ }).uncheck();
-  await dialog.getByRole("button", { name: "Repeat 2 lines" }).click();
+  await press(dialog, "Repeat 2 lines");
 
   await expect(page.getByTestId("repeat-of")).toContainText(`Repeats order ${first.orderNo}`);
   await expect(line(page, 1)).toContainText("ZZ repeat outer");
@@ -69,13 +69,10 @@ test("repeats two of an order's lines, one to a ship-to of its own", async ({ pa
   await expect(line(page, 1).getByLabel("Price each")).toHaveValue("2.2");
   await line(page, 2).getByLabel("Quantity", { exact: true }).fill("750");
   await line(page, 2).getByLabel("Price each").fill("2.1");
-  await line(page, 2)
-    .getByRole("button", { name: /ship-to/ })
-    .click();
-  await line(page, 2).getByRole("combobox", { name: "Ship to" }).click();
-  await page.getByRole("option", { name: /ZZ North Depot/ }).click();
+  await press(line(page, 2), /ship-to/);
+  await choose(line(page, 2), "Ship to", /ZZ North Depot/);
   await page.getByLabel("Customer PO").fill("ZZPO-AGAIN");
-  await page.getByRole("button", { name: "Enter order" }).click();
+  await press(page, "Enter order");
 
   const heading = page.getByRole("heading", { level: 1, name: /Order \d+ entered/ });
   await expect(heading).toBeVisible();
@@ -89,9 +86,7 @@ test("repeats two of an order's lines, one to a ship-to of its own", async ({ pa
   ]);
 
   await page.getByRole("link", { name: "Open order" }).click();
-  await expect(page.getByRole("row").filter({ hasText: "ZZ repeat pad" })).toContainText(
-    "ZZ North Depot",
-  );
+  await expect(rowWith(page, "ZZ repeat pad")).toContainText("ZZ North Depot");
 });
 
 test("prints a commercial invoice with a BOL to the US", async ({ page, rpc }) => {
@@ -108,9 +103,9 @@ test("prints a commercial invoice with a BOL to the US", async ({ page, rpc }) =
 
   // The item's tariff code, from its page.
   await page.goto(`/specs/${specNo}`);
-  await page.getByRole("button", { name: "Edit customs details" }).click();
+  await press(page, "Edit customs details");
   await page.getByLabel("HS code").fill("4819.10");
-  await page.getByRole("button", { name: "Save", exact: true }).click();
+  await press(page, "Save", { exact: true });
   await expect(page.getByTestId("spec-hs-code")).toHaveText("4819.10");
   await expect(page.getByTestId("spec-origin")).toHaveText("Canada");
 
@@ -119,11 +114,9 @@ test("prints a commercial invoice with a BOL to the US", async ({ page, rpc }) =
 
   // The line goes to the US from the order's own page.
   await page.goto(`/orders/${ready.orderNo}`);
-  await page.getByRole("button", { name: "Actions for line 1" }).click();
-  await page.getByRole("menuitem", { name: /Edit PO, ship-to or description/ }).click();
+  await pickAction(page, "Actions for line 1", /Edit PO, ship-to or description/);
   const details = page.getByRole("dialog", { name: /^Details of line/ });
-  await details.getByRole("combobox", { name: "Ship to" }).click();
-  await page.getByRole("option", { name: /ZZ Border Warehouse/ }).click();
+  await choose(details, "Ship to", /ZZ Border Warehouse/);
   await closeWith(details, "Save");
   await expect(page.getByText("Cross-border").first()).toBeVisible();
 

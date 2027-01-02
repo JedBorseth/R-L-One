@@ -2,6 +2,7 @@ import type { Page } from "@playwright/test";
 import { expect, test } from "./fixtures.ts";
 import { testCode } from "./quotes-helpers.ts";
 import { closeWith } from "./records.ts";
+import { fillIn, isRefused, openDialog, openPage, rowWith, says } from "./screen.ts";
 
 test.describe.configure({ timeout: 90_000 });
 
@@ -37,18 +38,15 @@ test("adds a style, edits it and sets its standard route", async ({ page, rpc })
     cleanup.push(() => rpc.updateMachine({ code, active: false }));
   }
 
-  await page.goto("/setup/styles");
-  await expect(page.getByRole("heading", { name: "Styles", level: 1 })).toBeVisible();
+  await openPage(page, "/setup/styles", "Styles");
   await expect(page.locator('[aria-busy="true"]')).toHaveCount(0);
 
   // A new style opens on its own page.
-  await page.getByRole("button", { name: "New style" }).click();
-  const create = page.getByRole("dialog", { name: "New style" });
+  const create = await openDialog(page, "New style", "New style");
   await create.getByLabel("Style number").fill(styleNo.toLowerCase());
   await create.getByLabel("Flute", { exact: true }).click();
   await page.getByRole("option", { name: `${flute} · ZZ e2e flute` }).click();
-  await create.getByLabel("Description").fill("ZZ e2e tray");
-  await create.getByLabel("Minimum job value").fill("75");
+  await fillIn(create, { Description: "ZZ e2e tray", "Minimum job value": "75" });
   await create.getByLabel("Flap required").click();
   await closeWith(create, "Add style");
   await expect(page).toHaveURL(/\/setup\/styles\/\d+$/);
@@ -60,8 +58,7 @@ test("adds a style, edits it and sets its standard route", async ({ page, rpc })
   await expect(page.getByText("No standard route.")).toBeVisible();
 
   // Edit its settings.
-  await page.getByRole("button", { name: "Edit style" }).click();
-  const edit = page.getByRole("dialog", { name: `Edit style ${styleNo} ${flute}` });
+  const edit = await openDialog(page, "Edit style", `Edit style ${styleNo} ${flute}`);
   await expect(edit.getByLabel("Description")).toHaveValue("ZZ e2e tray");
   await edit.getByLabel("Description").fill("ZZ e2e lidded tray");
   await edit.getByLabel("Two-dimensional").click();
@@ -82,12 +79,10 @@ test("adds a style, edits it and sets its standard route", async ({ page, rpc })
   await page.getByLabel("Step 2 setup minutes").fill("15");
   await page.getByRole("button", { name: "Save route" }).click();
   await expect(page.getByRole("button", { name: "Edit route" })).toBeVisible();
-  const pressRow = route.getByRole("row").filter({ hasText: press });
-  const gluerRow = route.getByRole("row").filter({ hasText: gluer });
-  await expect(pressRow).toContainText("10");
-  await expect(pressRow).toContainText("30");
-  await expect(gluerRow).toContainText("20");
-  await expect(gluerRow).toContainText("15");
+  const pressRow = rowWith(route, press);
+  const gluerRow = rowWith(route, gluer);
+  await says(pressRow, "10", "30");
+  await says(gluerRow, "20", "15");
 
   // Take the press off again.
   await page.getByRole("button", { name: "Edit route" }).click();
@@ -111,11 +106,9 @@ test("refuses a style number already used in the flute", async ({ page, rpc }) =
 
   await page.goto("/setup/styles");
   await expect(page.locator('[aria-busy="true"]')).toHaveCount(0);
-  await page.getByRole("button", { name: "New style" }).click();
-  const create = page.getByRole("dialog", { name: "New style" });
+  const create = await openDialog(page, "New style", "New style");
   await create.getByLabel("Style number").fill(styleNo);
   await create.getByLabel("Flute", { exact: true }).click();
   await page.getByRole("option", { name: `${flute} · ZZ e2e flute` }).click();
-  await create.getByRole("button", { name: "Add style" }).click();
-  await expect(create.getByRole("alert")).toContainText(`Style ${styleNo}/${flute} already exists`);
+  await isRefused(create, "Add style", `Style ${styleNo}/${flute} already exists`);
 });

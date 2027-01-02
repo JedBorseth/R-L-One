@@ -4,6 +4,7 @@ import { chooseInvoiceCustomer, openManualInvoice } from "./invoice-helpers.ts";
 import { loseFirstAnswer } from "./lost-answer.ts";
 import { testCode } from "./quotes-helpers.ts";
 import { CARTON, closeWith, newTaxCode, priceAndApprove } from "./records.ts";
+import { fillIn, press } from "./screen.ts";
 
 test.describe.configure({ timeout: 90_000 });
 
@@ -31,8 +32,7 @@ test("an order entered again after a lost connection is one order", async ({ pag
   await page.getByRole("link", { name: "New order" }).click();
   await page.getByLabel("Customer PO").fill("ZZPO-ONCE");
   const line = page.getByRole("region", { name: "Line 1", exact: true });
-  await line.getByLabel("Quantity", { exact: true }).fill("500");
-  await line.getByLabel("Due date", { exact: true }).fill(businessDaysFromToday(12));
+  await fillIn(line, { Quantity: "500", "Due date": businessDaysFromToday(12) }, { exact: true });
   await expect(line.getByLabel("Price each")).toHaveValue("2");
 
   const enter = page.getByRole("button", { name: "Enter order" });
@@ -61,10 +61,12 @@ test("a manual invoice created again after a lost connection is one invoice", as
     await expect(page.getByRole("table")).toBeVisible();
     await openManualInvoice(page);
     await chooseInvoiceCustomer(page, dialog, code);
-    await dialog.getByLabel("Description, line 1").fill("ZZ pallets");
-    await dialog.getByLabel("Quantity, line 1").fill("1");
-    await dialog.getByLabel("Price, line 1").fill("50");
-    await dialog.getByRole("button", { name: "Create invoice" }).click();
+    await fillIn(dialog, {
+      "Description, line 1": "ZZ pallets",
+      "Quantity, line 1": "1",
+      "Price, line 1": "50",
+    });
+    await press(dialog, "Create invoice");
   };
   const invoices = () => rpc.listInvoices({ customerCode: code });
 

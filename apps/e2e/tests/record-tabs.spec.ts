@@ -2,6 +2,7 @@ import type { Page } from "@playwright/test";
 import { expect, test } from "./fixtures.ts";
 import { newJob } from "./print-helpers.ts";
 import { newCustomer } from "./quotes-helpers.ts";
+import { press } from "./screen.ts";
 
 /** The tabs on record pages (docs/ui.md): Documents, Comments, History and Notes. */
 
@@ -37,8 +38,8 @@ test("attaching a file to a job tints its Documents tab and counts it", async ({
 
   // Deleting the file takes the tint and the count away.
   await tab(page, "Documents, 1").click();
-  await page.getByRole("button", { name: "Delete zz-die.pdf" }).click();
-  await page.getByRole("alertdialog").getByRole("button", { name: "Delete file" }).click();
+  await press(page, "Delete zz-die.pdf");
+  await press(page.getByRole("alertdialog"), "Delete file");
   await expect(tab(page, "Documents")).toBeVisible();
 });
 

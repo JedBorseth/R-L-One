@@ -11,6 +11,7 @@ import {
   testCode,
 } from "./quotes-helpers.ts";
 import { orderItem, priceAndApprove } from "./records.ts";
+import { press } from "./screen.ts";
 
 test.setTimeout(120_000);
 
@@ -34,9 +35,7 @@ async function openOrderEdit(page: Page, orderNo: number) {
 }
 
 async function editOpenOrder(page: Page) {
-  await page
-    .getByRole("button", { name: "Edit order date, delivery and instructions" })
-    .click({ timeout: 30_000 });
+  await press(page, "Edit order date, delivery and instructions", { timeout: 30_000 });
   return page.getByRole("dialog");
 }
 
@@ -61,13 +60,13 @@ test("two people on one order keep each other's changes, and choose where both c
   const notice = dialog.getByRole("alert").filter({ hasText: "Someone else saved this" });
   await expect(notice).toContainText("Special instructions: theirs is ZZ theirs");
   await expect(instructions).toHaveValue("ZZ mine");
-  await dialog.getByRole("button", { name: "Save", exact: true }).click();
+  await press(dialog, "Save", { exact: true });
   await expect(page.getByText(/Someone else changed the special instructions/)).toBeVisible();
   expect((await saved()).specialInstructions).toBe("ZZ theirs");
 
-  await notice.getByRole("button", { name: "Keep what I typed" }).click();
+  await press(notice, "Keep what I typed");
   await expect(notice).toHaveCount(0);
-  await dialog.getByRole("button", { name: "Save", exact: true }).click();
+  await press(dialog, "Save", { exact: true });
   await expect(dialog).toBeHidden();
   expect(await saved()).toMatchObject({
     orderDate: theirDate,
@@ -86,10 +85,10 @@ test("two people on one quote: their size and mine both go in", async ({ page, r
   const { inputs } = await saved();
   await rpc.saveQuote({ quoteNo: quote.quoteNo, inputs: { ...inputs, L: 21 } });
   await expect(page.getByText(/Someone else saved this quote .* changed the length/)).toBeVisible();
-  await page.getByRole("button", { name: "Add their changes to mine" }).click();
+  await press(page, "Add their changes to mine");
   await expect(page.getByRole("textbox", { name: "Length", exact: true })).toHaveValue("21");
   await expect(page.getByRole("textbox", { name: "Width", exact: true })).toHaveValue("11");
-  await page.getByRole("button", { name: /^Save/ }).click();
+  await press(page, /^Save/);
   await expect(page.getByRole("button", { name: "Saved" })).toBeDisabled();
   expect((await saved()).inputs).toMatchObject({ L: 21, W: 11 });
 });
@@ -130,7 +129,7 @@ test("a quote opens at the prices it was saved at, and says what today's costs w
   await page.reload();
   await expect(moved).toBeVisible();
   await expect(price).toHaveValue(saved);
-  await page.getByRole("button", { name: "Price at today's costs" }).click();
+  await press(page, "Price at today's costs");
   await expect(moved).toHaveCount(0);
   await expect(price).not.toHaveValue(saved);
 });
@@ -158,12 +157,12 @@ test("Back asks before a form or a supplier invoice loses what was typed", async
   await dialog.getByLabel("Special instructions").fill("ZZ half typed");
   await page.goBack();
   const asks = page.getByRole("alertdialog", { name: "Leave without saving?" });
-  await asks.getByRole("button", { name: "Keep editing" }).click();
+  await press(asks, "Keep editing");
   await expect(dialog.getByLabel("Special instructions")).toHaveValue("ZZ half typed");
   // Staying puts the order's address back a moment later.
   await expect(page).toHaveURL(new RegExp(`/orders/${orderNo}$`));
   await page.goBack();
-  await asks.getByRole("button", { name: "Discard" }).click();
+  await press(asks, "Discard");
   await expect(page).toHaveURL(/\/orders(\?.*)?$/);
 
   const supplier = testCode();
@@ -177,7 +176,7 @@ test("Back asks before a form or a supplier invoice loses what was typed", async
     .getByRole("link", { name: "Suppliers", exact: true })
     .click();
   const leaving = page.getByRole("dialog", { name: "Leave without saving?" });
-  await leaving.getByRole("button", { name: "Stay" }).click();
+  await press(leaving, "Stay");
   await expect(number).toHaveValue("ZZINV-LEAVE");
 });
 
@@ -208,6 +207,6 @@ test("a new order goes on to the PO after the customer, warns of a past date, an
     .getByRole("link", { name: "Suppliers", exact: true })
     .click();
   const leaving = page.getByRole("dialog", { name: "Leave without saving?" });
-  await leaving.getByRole("button", { name: "Stay" }).click();
+  await press(leaving, "Stay");
   await expect(po).toHaveValue("ZZ-PO-KEYS");
 });

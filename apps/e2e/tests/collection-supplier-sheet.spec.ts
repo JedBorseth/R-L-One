@@ -2,6 +2,7 @@ import { businessDaysFromToday } from "./dates.ts";
 import { expect, type Rpc, test } from "./fixtures.ts";
 import { downloadPdf } from "./pdf-text.ts";
 import { testCode } from "./print-helpers.ts";
+import { choose, contains, press } from "./screen.ts";
 
 test.describe.configure({ timeout: 120_000 });
 
@@ -55,29 +56,24 @@ test("a collection trip prints one supplier's own collection sheet", async ({ pa
   // The whole trip's sheet: both suppliers, in calling order.
   const whole = await downloadPdf(page);
   expect(whole.pages).toHaveLength(1);
-  expect(whole.text).toContain("Collect in this order.");
-  expect(whole.text).toContain("ZZ first to collect");
-  expect(whole.text).toContain("ZZ second to collect");
+  contains(whole.text, "Collect in this order.", "ZZ first to collect", "ZZ second to collect");
   expect(whole.text.indexOf("ZZ first to collect")).toBeLessThan(
     whole.text.indexOf("ZZ second to collect"),
   );
   expect(whole.text).toContain("2 calls · 2 lines");
 
   // The second supplier's own sheet: only what the truck collects from them, still call 2.
-  await page.getByRole("combobox", { name: "Sheet for" }).click();
-  await page.getByRole("option", { name: second.name }).click();
+  await choose(page, "Sheet for", second.name);
   await expect(page).toHaveURL(new RegExp(`supplier=${second.code}`));
   const sheet = await downloadPdf(page);
   expect(sheet.fileName).toBe(`Collection sheet RT-${trip.tripNo} ${second.name}.pdf`);
-  expect(sheet.text).toContain(`To collect from ${second.name}.`);
-  expect(sheet.text).toContain(`${second.poNo}/1`);
+  contains(sheet.text, `To collect from ${second.name}.`, `${second.poNo}/1`);
   expect(sheet.text).not.toContain("ZZ first to collect");
   expect(sheet.text).toContain("1 call · 1 line");
   expect(sheet.text).toMatch(new RegExp(`Handed over by\\s*2\\s*${second.name}`));
 
   // Back to the whole trip.
-  await page.getByRole("combobox", { name: "Sheet for" }).click();
-  await page.getByRole("option", { name: "Whole trip" }).click();
+  await choose(page, "Sheet for", "Whole trip");
   await expect(page).not.toHaveURL(/supplier=/);
   expect((await downloadPdf(page)).text).toContain("ZZ first to collect");
 
@@ -85,7 +81,7 @@ test("a collection trip prints one supplier's own collection sheet", async ({ pa
   await page.goto(`/trips/collections/${trip.tripNo}/print?supplier=ZZNOTONIT`);
   await expect(page.getByText("collects nothing from ZZNOTONIT.")).toBeVisible();
   await expect(page.getByRole("button", { name: "Print", exact: true })).toBeDisabled();
-  await page.getByRole("button", { name: "Show the whole trip" }).click();
+  await press(page, "Show the whole trip");
   await expect(page).not.toHaveURL(/supplier=/);
   expect((await downloadPdf(page)).text).toContain("2 calls · 2 lines");
 });

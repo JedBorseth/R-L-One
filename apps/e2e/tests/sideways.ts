@@ -8,6 +8,7 @@ import { chooseInvoiceCustomer, openManualInvoice } from "./invoice-helpers.ts";
 import { tableFaults } from "./one-line.ts";
 import { createTestMachine, testCode } from "./print-helpers.ts";
 import { addCode, CARTON, orderItem, priceAndApprove } from "./records.ts";
+import { fillIn, press, rowWith } from "./screen.ts";
 
 /**
  * The sideways-scroll guard's shared parts. Nothing on a staff screen scrolls sideways at the
@@ -576,8 +577,10 @@ export const overlays = (
       await openManualInvoice(page);
       const dialog = page.getByRole("dialog");
       await chooseInvoiceCustomer(page, dialog, r.usCustomer);
-      await dialog.getByLabel("Description, line 1").fill(`ZZ ${LONG.item}`);
-      await dialog.getByLabel("Quantity, line 1").fill("12500");
+      await fillIn(dialog, {
+        "Description, line 1": `ZZ ${LONG.item}`,
+        "Quantity, line 1": "12500",
+      });
       await dialog.getByLabel("Price, line 1", { exact: true }).fill("1234.5678");
     },
   },
@@ -585,7 +588,7 @@ export const overlays = (
     name: "edit customer",
     path: `/customers/${r.customer}`,
     show: async (page) => {
-      await page.getByRole("button", { name: "Edit", exact: true }).click();
+      await press(page, "Edit", { exact: true });
       await expect(page.getByRole("dialog")).toBeVisible();
     },
   },
@@ -593,7 +596,7 @@ export const overlays = (
     name: "edit supplier",
     path: `/suppliers/${r.supplier}`,
     show: async (page) => {
-      await page.getByRole("button", { name: "Edit", exact: true }).click();
+      await press(page, "Edit", { exact: true });
       await expect(page.getByRole("dialog")).toBeVisible();
     },
   },
@@ -601,7 +604,7 @@ export const overlays = (
     name: "stock part side sheet",
     path: `/stock?q=${r.specNo}`,
     show: async (page) => {
-      await page.getByRole("row").filter({ hasText: r.specNo }).first().click();
+      await rowWith(page, r.specNo).first().click();
       await expect(page.getByRole("dialog")).toBeVisible();
     },
   },

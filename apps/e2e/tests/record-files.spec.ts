@@ -1,6 +1,7 @@
 import { readFile } from "node:fs/promises";
 import { expect, test } from "./fixtures.ts";
 import { closeWith } from "./records.ts";
+import { fillIn, openDialog, panelNamed, press } from "./screen.ts";
 import { testCode } from "./test-codes.ts";
 
 const pdf = Buffer.from("%PDF-1.4\n% ZZ test drawing\n");
@@ -16,9 +17,7 @@ test("uploads, opens, downloads, renames and deletes files on a record", async (
   await page.goto(`/suppliers/${code}`);
   await expect(page.getByRole("heading", { name: "ZZ Files Supplier" })).toBeVisible();
 
-  const panel = page.locator("section").filter({
-    has: page.getByRole("heading", { name: "Files", exact: true }),
-  });
+  const panel = panelNamed(page, "Files", { exact: true });
   await page.getByRole("tab", { name: "Documents", exact: true }).click();
   await expect(panel.getByText("No files yet")).toBeVisible();
 
@@ -54,8 +53,7 @@ test("uploads, opens, downloads, renames and deletes files on a record", async (
   await expect(files.getByRole("listitem")).toHaveCount(3);
 
   // A picture opens in place.
-  await panel.getByRole("button", { name: "Open sample.png" }).click();
-  const viewer = page.getByRole("dialog", { name: "sample.png" });
+  const viewer = await openDialog(panel, "Open sample.png", "sample.png");
   await expect(viewer.getByRole("img", { name: "sample.png" })).toBeVisible();
   await page.keyboard.press("Escape");
   await expect(viewer).toBeHidden();
@@ -68,16 +66,14 @@ test("uploads, opens, downloads, renames and deletes files on a record", async (
   expect(await readFile(await download.path())).toEqual(pdf);
 
   // Rename it and add a note.
-  await panel.getByRole("button", { name: "Rename dieline.pdf" }).click();
-  const form = page.getByRole("dialog", { name: "Rename or add a note" });
-  await form.getByLabel("Name").fill("ZZ dieline rev B.pdf");
-  await form.getByLabel("Note").fill("Approved by the customer");
+  const form = await openDialog(panel, "Rename dieline.pdf", "Rename or add a note");
+  await fillIn(form, { Name: "ZZ dieline rev B.pdf", Note: "Approved by the customer" });
   await closeWith(form, "Save");
   const renamed = files.getByRole("listitem").filter({ hasText: "ZZ dieline rev B.pdf" });
   await expect(renamed).toContainText("Approved by the customer");
 
   // Delete asks first.
-  await panel.getByRole("button", { name: "Delete ZZ dieline rev B.pdf" }).click();
+  await press(panel, "Delete ZZ dieline rev B.pdf");
   const confirm = page.getByRole("alertdialog", { name: "Delete ZZ dieline rev B.pdf?" });
   await closeWith(confirm, "Delete file");
   await expect(files.getByRole("listitem")).toHaveCount(2);
@@ -94,9 +90,7 @@ test("keeps a file bigger than a database row could hold", async ({ page, rpc })
   const code = testCode("F");
   await rpc.createSupplier({ code, name: "ZZ Big Files Supplier" });
   await page.goto(`/suppliers/${code}?tab=documents`);
-  const panel = page.locator("section").filter({
-    has: page.getByRole("heading", { name: "Files", exact: true }),
-  });
+  const panel = panelNamed(page, "Files", { exact: true });
   await expect(panel.getByText("No files yet")).toBeVisible();
 
   // 12 MB: over the 10 MB a file could be when it was kept in Postgres.

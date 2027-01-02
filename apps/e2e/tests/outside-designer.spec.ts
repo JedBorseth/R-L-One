@@ -3,6 +3,7 @@ import { pageAs, signIn } from "./auth.ts";
 import { expect, test } from "./fixtures.ts";
 import { testCode } from "./print-helpers.ts";
 import { closeWith } from "./records.ts";
+import { fillIn, isRefused, openDialog, press, rowWith, shows } from "./screen.ts";
 
 /** Whatever on the page is wider than its box and scrolls sideways, by its classes. */
 const sidewaysScrollers = (page: Page) =>
@@ -39,7 +40,7 @@ test("an admin adds an outside address with the outside role, and it signs in to
     await expect(page.getByText("Not signed in yet")).toBeVisible();
     const dialog = page.getByRole("dialog");
     await expect(async () => {
-      await page.getByRole("button", { name: "Add someone" }).click({ timeout: 2_000 });
+      await press(page, "Add someone", { timeout: 2_000 });
       await expect(dialog).toBeVisible({ timeout: 3_000 });
     }).toPass({ timeout: 20_000 });
     await dialog.getByLabel("Email", { exact: true }).fill(email);
@@ -47,9 +48,7 @@ test("an admin adds an outside address with the outside role, and it signs in to
     await expect(dialog.getByRole("checkbox")).toHaveCount(1);
     await dialog.getByLabel("Outside designer").check();
     await closeWith(dialog, "Save roles");
-    await expect(
-      page.getByRole("row").filter({ hasText: email }).getByText("Outside designer"),
-    ).toBeVisible();
+    await shows(rowWith(page, email), "Outside designer");
 
     // Now they sign in, and land on the design requests with their role.
     const theirs = await outsider.newPage();
@@ -74,11 +73,12 @@ test("a design request goes to the outside designer and back, and they open noth
     if (!(await add.isVisible())) await ours.getByRole("button", { name: "New request" }).click();
     await expect(add).toBeVisible({ timeout: 1000 });
   }).toPass({ timeout: 30_000 });
-  await add.getByRole("button", { name: "Send request" }).click();
-  await expect(add.getByRole("alert")).toContainText("Say what to draw");
-  await add.getByLabel("What to draw").fill(title);
-  await add.getByLabel("Company").fill("ZZ Jam Co");
-  await add.getByLabel("Inside size (L × W × D)").fill("12 x 9 x 4");
+  await isRefused(add, "Send request", "Say what to draw");
+  await fillIn(add, {
+    "What to draw": title,
+    Company: "ZZ Jam Co",
+    "Inside size (L × W × D)": "12 x 9 x 4",
+  });
   // Pictures go along with it: one picked from the computer, one pasted.
   await add
     .getByLabel("Pictures and files to add")
@@ -92,7 +92,7 @@ test("a design request goes to the outside designer and back, and they open noth
     );
   }, PICTURE.toString("base64"));
   await expect(add.getByRole("img")).toHaveCount(2);
-  await add.getByRole("button", { name: "Send request" }).click();
+  await press(add, "Send request");
   await expect(ours).toHaveURL(/\/design-requests\/\d+$/);
   const requestNo = ours.url().split("/").pop()!;
   const pictures = (of: Page) => of.getByRole("list", { name: "Pictures", exact: true });
@@ -118,9 +118,7 @@ test("a design request goes to the outside designer and back, and they open noth
     await expect(page.getByRole("navigation", { name: "Main" })).toHaveCount(0);
     await expect(page.getByRole("button", { name: /Jump to/ })).toHaveCount(0);
     await expect(page.getByRole("button", { name: "New request" })).toHaveCount(0);
-    await page
-      .getByRole("row")
-      .filter({ hasText: title })
+    await rowWith(page, title)
       .getByRole("link", { name: requestNo, exact: true })
       .click({ timeout: 30_000 });
     await expect(page.getByText("12 x 9 x 4")).toBeVisible();
@@ -144,10 +142,9 @@ test("a design request goes to the outside designer and back, and they open noth
     await page.goto(`/design-requests/${requestNo}`);
     await page.setViewportSize({ width: 1440, height: 900 });
 
-    await page.getByRole("button", { name: "Ask a question" }).click();
-    const ask = page.getByRole("dialog", { name: "Ask a question" });
+    const ask = await openDialog(page, "Ask a question", "Ask a question");
     await ask.getByLabel("Your question").fill("ZZ which flute?");
-    await ask.getByRole("button", { name: "Ask a question" }).click();
+    await press(ask, "Ask a question");
     await expect(page.getByRole("heading", { level: 1 })).toContainText("On hold");
     await expect(page.getByTestId("comment")).toContainText("ZZ which flute?");
 
@@ -155,10 +152,9 @@ test("a design request goes to the outside designer and back, and they open noth
       .getByLabel("Files to upload")
       .setInputFiles({ name: "ZZ tray.ard", mimeType: "", buffer: Buffer.from("ZZ drawing") });
     await expect(page.getByText("ZZ tray.ard").first()).toBeVisible();
-    await page.getByRole("button", { name: "Send for checking" }).click();
-    const send = page.getByRole("dialog", { name: "Send for checking" });
+    const send = await openDialog(page, "Send for checking", "Send for checking");
     await send.getByLabel("CAD number").fill("ZZ-CAD-7");
-    await send.getByRole("button", { name: "Send for checking" }).click();
+    await press(send, "Send for checking");
     await expect(page.getByRole("heading", { level: 1 })).toContainText("To check");
 
     for (const closed of ["/specs", "/tooling/dies", "/quotes", "/customers", "/setup/users"]) {
@@ -172,11 +168,8 @@ test("a design request goes to the outside designer and back, and they open noth
 
   await ours.goto(`/design-requests/${requestNo}`);
   await expect(ours.getByText("ZZ-CAD-7")).toBeVisible();
-  await ours.getByRole("button", { name: "Mark done" }).click();
-  await ours
-    .getByRole("dialog", { name: "Mark done" })
-    .getByRole("button", { name: "Mark done" })
-    .click();
+  await press(ours, "Mark done");
+  await press(ours.getByRole("dialog", { name: "Mark done" }), "Mark done");
   await expect(ours.getByRole("heading", { level: 1 })).toContainText("Done");
 });
 

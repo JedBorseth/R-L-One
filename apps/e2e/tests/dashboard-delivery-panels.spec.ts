@@ -4,6 +4,7 @@ import { businessDaysFromToday } from "./dates.ts";
 import { expect, type Rpc, rpcOf, test } from "./fixtures.ts";
 import { testCode } from "./quotes-helpers.ts";
 import { CARTON, customerNamed, orderItem, priceAndApprove } from "./records.ts";
+import { rowWith, shows } from "./screen.ts";
 
 /**
  * The dashboard's Orders by stage and Supplier on-time panels, and a supplier's own on-time
@@ -101,7 +102,7 @@ test("Supplier on-time ranks suppliers and leads to the supplier's own figures",
     const suppliers = page.getByRole("table", { name: "Suppliers, worst on time first" });
     await expect(suppliers).toBeVisible({ timeout: FIRST_LOAD });
     const showAll = page.getByRole("button", { name: /^Show all \d+ suppliers$/ });
-    const row = suppliers.getByRole("row").filter({ hasText: supplier.name });
+    const row = rowWith(suppliers, supplier.name);
     // With more than a few suppliers, only the worst show until asked.
     const findRow = () =>
       expect(async () => {
@@ -123,8 +124,7 @@ test("Supplier on-time ranks suppliers and leads to the supplier's own figures",
 
     await expect(page).toHaveURL(new RegExp(`/suppliers/${supplier.code}$`));
     await expect(heading(page, "On-time deliveries")).toBeVisible({ timeout: FIRST_LOAD });
-    await expect(page.getByText(/^1 of 3 lines\. This month /)).toBeVisible();
-    await expect(page.getByText("1 overdue, not all in")).toBeVisible();
+    await shows(page, /^1 of 3 lines\. This month /, "1 overdue, not all in");
   } finally {
     await page.context().close();
   }

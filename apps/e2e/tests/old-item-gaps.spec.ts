@@ -2,6 +2,7 @@ import { expect, test } from "./fixtures.ts";
 import { downloadPdf, pdfSaying, squashed } from "./pdf-text.ts";
 import { millBoard, testCode } from "./print-helpers.ts";
 import { closeWith, orderItem, priceAndApprove } from "./records.ts";
+import { fillIn, linksTo, openDialog, press } from "./screen.ts";
 
 test("an old partition says it has no pieces, and is completed on its item page", async ({
   page,
@@ -26,17 +27,14 @@ test("an old partition says it has no pieces, and is completed on its item page"
   await priceAndApprove(rpc, specNo, [{ quantity: 100, priceEach: 1.5 }]);
 
   await page.goto(`/orders/new?customer=${code}`);
-  await page.getByRole("button", { name: "Add line" }).click();
+  await press(page, "Add line");
   await page.getByPlaceholder("Item, part number, their reference or description…").fill(code);
   await page.getByRole("option").filter({ hasText: code }).first().click();
   const missing = page
     .getByRole("region", { name: "Line 1", exact: true })
     .getByRole("note", { name: "Missing on the item" });
   await expect(missing).toContainText("no pieces on file");
-  await expect(missing.getByRole("link", { name: "Complete the item" })).toHaveAttribute(
-    "href",
-    new RegExp(`/specs/${specNo}`),
-  );
+  await linksTo(missing, "Complete the item", new RegExp(`/specs/${specNo}`));
 
   const { line } = await orderItem(rpc, specNo, 1500, { price: 1.5, dueIn: 10 });
   await page.goto(`/production/${line.worksOrderNo}/print`);
@@ -46,14 +44,11 @@ test("an old partition says it has no pieces, and is completed on its item page"
   expect(before).toContain(squashed("Not known"));
 
   await page.goto(`/specs/${specNo}`);
-  await page.getByRole("button", { name: "Put the pieces on file" }).click();
-  const dialog = page.getByRole("dialog", { name: "Partition pieces" });
-  await dialog.getByLabel("Cells along").fill("4");
-  await dialog.getByLabel("Cells across").fill("3");
-  await dialog.getByRole("button", { name: "Use that size" }).click();
+  const dialog = await openDialog(page, "Put the pieces on file", "Partition pieces");
+  await fillIn(dialog, { "Cells along": "4", "Cells across": "3" });
+  await press(dialog, "Use that size");
   await expect(dialog.getByLabel("Length (in)", { exact: true })).toHaveValue("12");
-  await dialog.getByLabel("Sheet width (in)").fill("40");
-  await dialog.getByLabel("Sheet length (in)").fill("24");
+  await fillIn(dialog, { "Sheet width (in)": "40", "Sheet length (in)": "24" });
   await dialog.getByRole("textbox", { name: /reason/i }).fill("Pieces from the old card");
   await closeWith(dialog, "Save pieces");
   // Two long pieces with 3 slots, three short ones with 2.

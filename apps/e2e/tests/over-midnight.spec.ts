@@ -2,6 +2,7 @@ import { addDays, nextMonday, shownDate } from "./dates.ts";
 import { expect, test } from "./fixtures.ts";
 import { createTestMachine } from "./print-helpers.ts";
 import { closeWith } from "./records.ts";
+import { openDialog } from "./screen.ts";
 
 const tuesday = addDays(nextMonday(), 1);
 const wednesday = addDays(tuesday, 1);
@@ -41,8 +42,7 @@ test("the trips board's day moves on at midnight, and not under a plan", async (
   await page.goto("/trips");
   const day = page.getByLabel("Day", { exact: true });
   await expect(day).toHaveValue(shownDate(tuesday));
-  await page.getByRole("button", { name: "Plan the day" }).click();
-  const plan = page.getByRole("dialog", { name: "Plan the day" });
+  const plan = await openDialog(page, "Plan the day", "Plan the day");
   await expect(plan).toBeVisible();
   const replanned: Array<string> = [];
   page.on("request", (r) => {

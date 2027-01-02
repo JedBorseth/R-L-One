@@ -2,6 +2,7 @@ import { expect, test } from "./fixtures.ts";
 import { downloadPdf } from "./pdf-text.ts";
 import { testCode } from "./print-helpers.ts";
 import { closeWith } from "./records.ts";
+import { choose, contains, linksTo, press, rowWith, says } from "./screen.ts";
 import { delivery, testDate } from "./transport-helpers.ts";
 
 test.describe.configure({ timeout: 240_000 });
@@ -67,13 +68,11 @@ test("adds a collection stop between drops and the driver collects it on the pho
     const dialog = page.getByRole("dialog", { name: /Add a collection stop/ });
     // A click before the page hydrates does nothing: try until the dialog opens.
     await expect(async () => {
-      await card.getByRole("button", { name: "Add collection stop" }).click();
+      await press(card, "Add collection stop");
       await expect(dialog).toBeVisible({ timeout: 2_000 });
     }).toPass({ timeout: 30_000 });
-    await dialog.getByRole("combobox", { name: "Supplier" }).click();
-    await page.getByRole("option", { name: new RegExp(supplierCode) }).click();
-    await dialog.getByRole("combobox", { name: "Where on the trip" }).click();
-    await page.getByRole("option", { name: `After drop 1, ${first.name}` }).click();
+    await choose(dialog, "Supplier", new RegExp(supplierCode));
+    await choose(dialog, "Where on the trip", `After drop 1, ${first.name}`);
     await dialog.getByRole("checkbox", { name: `Collect PO ${po.poNo}/1` }).check();
     await closeWith(dialog, "Add collection stop");
 
@@ -81,21 +80,16 @@ test("adds a collection stop between drops and the driver collects it on the pho
     const stops = card.getByRole("list").first().locator(":scope > li");
     await expect(stops).toHaveCount(3);
     await expect(stops.nth(0)).toContainText(String(first.despatchNo));
-    await expect(stops.nth(1)).toContainText("Collection stop");
-    await expect(stops.nth(1)).toContainText(supplierName);
-    await expect(stops.nth(1)).toContainText(`PO ${po.poNo}/1`);
-    await expect(stops.nth(1)).toContainText(/ETA \d\d:\d\d/);
+    await says(stops.nth(1), "Collection stop", supplierName, `PO ${po.poNo}/1`, /ETA \d\d:\d\d/);
     await expect(stops.nth(2)).toContainText(String(second.despatchNo));
 
     // It moves like a stop: before the first drop.
-    await card
-      .getByRole("button", { name: `Move the collection stop at ${supplierName} up` })
-      .click();
+    await press(card, `Move the collection stop at ${supplierName} up`);
     await expect(stops.nth(0)).toContainText(supplierName);
 
     // The collection schedule shows the line on the delivery trip, and puts the other on it.
     await page.goto(`/collection-schedule?supplier=${supplierCode}`);
-    const row1 = page.getByRole("row").filter({ hasText: "ZZ board 1" });
+    const row1 = rowWith(page, "ZZ board 1");
     await expect(row1).toBeVisible();
     await expect(row1).toContainText(label);
     const tripSelect = page.getByRole("combobox", {
@@ -113,10 +107,13 @@ test("adds a collection stop between drops and the driver collects it on the pho
     expect(pages).toHaveLength(1);
     expect(text).toMatch(/Received by \/ time\s*PICK-UP/);
     const pickupRow = text.slice(text.indexOf("PICK-UP"));
-    expect(pickupRow).toContain(`Collect from ${supplierName}`);
-    expect(pickupRow).toContain("9 ZZ Mill Lane");
-    expect(pickupRow).toContain(`PO ${po.poNo}/1`);
-    expect(pickupRow).toContain(`PO ${po.poNo}/2`);
+    contains(
+      pickupRow,
+      `Collect from ${supplierName}`,
+      "9 ZZ Mill Lane",
+      `PO ${po.poNo}/1`,
+      `PO ${po.poNo}/2`,
+    );
     expect(pickupRow.indexOf(`PO ${po.poNo}/2`)).toBeLessThan(
       pickupRow.indexOf(String(second.despatchNo)),
     );
@@ -131,18 +128,11 @@ test("adds a collection stop between drops and the driver collects it on the pho
       "aria-label",
       `Collection stop: ${supplierName}`,
     );
-    await expect(pickup.getByRole("link", { name: "Navigate" })).toHaveAttribute(
-      "href",
-      /google\.com\/maps\/dir/,
-    );
-    await pickup
-      .getByRole("button", { name: `Collected from ${supplierName}, PO ${po.poNo}/1` })
-      .click();
+    await linksTo(pickup, "Navigate", /google\.com\/maps\/dir/);
+    await press(pickup, `Collected from ${supplierName}, PO ${po.poNo}/1`);
     await expect(pickup).toContainText("Collected 10 pcs");
     await expect(run).toContainText("3 of 3 to go");
-    await pickup
-      .getByRole("button", { name: `Collected from ${supplierName}, PO ${po.poNo}/2` })
-      .click();
+    await press(pickup, `Collected from ${supplierName}, PO ${po.poNo}/2`);
     await expect(pickup).toContainText("Collected 20 pcs");
     await expect(run).toContainText("2 of 3 to go");
     expect(

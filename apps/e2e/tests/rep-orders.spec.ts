@@ -2,6 +2,7 @@ import { signIn } from "./auth.ts";
 import { expect, type Rpc, rpcOf, test } from "./fixtures.ts";
 import { testCode } from "./quotes-helpers.ts";
 import { addCode, CARTON, closeWith, orderItem, priceAndApprove } from "./records.ts";
+import { choose, fillIn, openDialog, press, rowWith, says } from "./screen.ts";
 
 /**
  * A sales rep's own orders: an admin says which rep someone is (Setup › Users and roles ›
@@ -55,30 +56,27 @@ test("a sales rep sees their own orders and where production has got to, and eve
     await page.goto("/setup/users");
     const dialog = page.getByRole("dialog");
     await expect(async () => {
-      await page.getByRole("button", { name: `Preferences for ${email}` }).click();
+      await press(page, `Preferences for ${email}`);
       await expect(dialog.getByRole("combobox", { name: "Sales rep" })).toBeVisible({
         timeout: 2000,
       });
     }).toPass({ timeout: 30_000 });
-    await dialog.getByRole("combobox", { name: "Sales rep" }).click();
-    await page.getByRole("option", { name: `${rep} · ${repName}` }).click();
+    await choose(dialog, "Sales rep", `${rep} · ${repName}`);
     await closeWith(dialog, "Save preferences");
 
     // The order book opens on their customers' orders, with the rep and production stage.
     await user.goto("/orders?view=week");
     await expect(user.getByRole("combobox", { name: "Whose orders" })).toHaveText("My orders");
-    const row = user.getByRole("row").filter({ hasText: `ZZPO-${mine.code}` });
+    const row = rowWith(user, `ZZPO-${mine.code}`);
     await expect(row).toBeVisible();
-    await expect(row).toContainText(repName);
-    await expect(row).toContainText("Waiting for production");
-    await expect(user.getByRole("row").filter({ hasText: `ZZPO-${other.code}` })).toHaveCount(0);
+    await says(row, repName, "Waiting for production");
+    await expect(rowWith(user, `ZZPO-${other.code}`)).toHaveCount(0);
 
     // All reps shows the other customer's too.
-    await user.getByRole("combobox", { name: "Whose orders" }).click();
-    await user.getByRole("option", { name: "All reps" }).click();
+    await choose(user, "Whose orders", "All reps");
     await expect(user).toHaveURL(/rep=all/);
     await user.getByRole("textbox", { name: "Search" }).fill(other.code);
-    await expect(user.getByRole("row").filter({ hasText: `ZZPO-${other.code}` })).toBeVisible();
+    await expect(rowWith(user, `ZZPO-${other.code}`)).toBeVisible();
 
     // The Sales dashboard: their orders this week, and everyone's on request.
     await user.goto("/?dashboard=sales");
@@ -100,16 +98,13 @@ test("a sales rep sees their own orders and where production has got to, and eve
     const lead = testCode();
     await user.goto("/customers");
     await expect(user.getByRole("table")).toBeVisible();
-    await user.getByRole("button", { name: "New customer" }).click();
-    const adding = user.getByRole("dialog", { name: "New customer" });
+    const adding = await openDialog(user, "New customer", "New customer");
     await expect(adding.getByRole("combobox", { name: "Rep" })).toContainText(repName);
-    await adding.getByLabel("Code", { exact: true }).fill(lead);
-    await adding.getByLabel("Name", { exact: true }).fill(`ZZ Lead ${lead}`);
+    await fillIn(adding, { Code: lead, Name: `ZZ Lead ${lead}` }, { exact: true });
     await expect(adding.getByRole("combobox", { name: "Stage" })).toHaveCount(0);
-    await adding.getByRole("combobox", { name: "Type" }).click();
-    await user.getByRole("option", { name: "Prospect" }).click();
+    await choose(adding, "Type", "Prospect");
     await expect(adding.getByRole("combobox", { name: "Stage" })).toHaveText("Lead");
-    await adding.getByRole("button", { name: "Add customer" }).click();
+    await press(adding, "Add customer");
     await expect(user).toHaveURL(new RegExp(`/customers/${lead}$`));
     const saved = await rpcOf(user.request).getCustomer({ code: lead });
     expect([saved.repCode, saved.pipelineStage]).toEqual([rep, "lead"]);

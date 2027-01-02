@@ -3,6 +3,7 @@ import { businessDaysFromToday } from "./dates.ts";
 import { expect, type Rpc, test } from "./fixtures.ts";
 import { newCustomer, testCode } from "./quotes-helpers.ts";
 import { addCode } from "./records.ts";
+import { openDialog, press, rowWith, says } from "./screen.ts";
 
 /**
  * Files, comments and history on the records that came after orders and jobs: goods receipts,
@@ -54,7 +55,7 @@ test("keeps a photo of damaged goods, a comment and history on the receipt", asy
   const context = await browser.newContext({ storageState: STAFF_STATE, hasTouch: true });
   const page = await context.newPage();
   await page.goto(`/goods-in/${grnNo}`);
-  await page.getByRole("button", { name: "Photos of the damage" }).click({ timeout: 30_000 });
+  await press(page, "Photos of the damage", { timeout: 30_000 });
   await expect(page.getByRole("tab", { name: "Documents" })).toHaveAttribute(
     "aria-selected",
     "true",
@@ -68,14 +69,12 @@ test("keeps a photo of damaged goods, a comment and history on the receipt", asy
   await page.getByRole("tab", { name: "Comments" }).click();
   const thread = page.getByRole("tabpanel", { name: "Comments" });
   await thread.getByRole("combobox", { name: "Add a comment" }).fill("ZZ sent to the supplier");
-  await thread.getByRole("button", { name: "Comment", exact: true }).click();
+  await press(thread, "Comment", { exact: true });
   await expect(thread.getByTestId("comment")).toHaveCount(1);
 
   await page.getByRole("tab", { name: "History", exact: true }).click();
   const history = page.getByRole("tabpanel", { name: "History", exact: true });
-  await expect(history).toContainText("ZZ crushed corner");
-  await expect(history).toContainText("Added file zz-damage.png");
-  await expect(history).toContainText("Added comment");
+  await says(history, "ZZ crushed corner", "Added file zz-damage.png", "Added comment");
   await context.close();
 });
 
@@ -84,10 +83,7 @@ test("opens a return's files and history from its row", async ({ page, rpc }) =>
   const { id } = await rpc.returnToSupplier({ grnLineId, quantity: 2, reason: "ZZ crushed" });
   await page.goto(`/goods-in/${grnNo}`);
   const name = `Return to supplier ${id}`;
-  await page
-    .getByRole("button", { name: `Files and history of ${name}` })
-    .click({ timeout: 30_000 });
-  const sheet = page.getByRole("dialog", { name });
+  const sheet = await openDialog(page, `Files and history of ${name}`, name, { timeout: 30_000 });
   await sheet.getByLabel("Files to upload").setInputFiles(photo);
   await expect(sheet.getByRole("button", { name: "Open zz-damage.png" })).toBeVisible();
   await expect(sheet).toContainText("ZZ crushed");
@@ -107,18 +103,19 @@ test("opens one CRM task from its link, with its comments and history", async ({
     });
   const { id } = await task(`ZZ one ${customer.code}`);
   await task(`ZZ other ${customer.code}`);
-  const row = (notes: string) => page.getByRole("row").filter({ hasText: notes });
+  const row = (notes: string) => rowWith(page, notes);
 
   await page.goto(`/crm?task=${id}`);
   await expect(row(`ZZ one ${customer.code}`)).toBeVisible();
   await expect(row(`ZZ other ${customer.code}`)).toHaveCount(0);
-  await row(`ZZ one ${customer.code}`)
-    .getByRole("button", { name: /^Files and history of CRM task/ })
-    .click();
-  const sheet = page.getByRole("dialog", { name: /^CRM task for/ });
+  const sheet = await openDialog(
+    row(`ZZ one ${customer.code}`),
+    /^Files and history of CRM task/,
+    /^CRM task for/,
+  );
   await expect(sheet).toContainText(`ZZ one ${customer.code}`);
   await expect(sheet.getByText("No files yet")).toBeVisible();
   await page.keyboard.press("Escape");
-  await page.getByRole("button", { name: "Show the list" }).click();
+  await press(page, "Show the list");
   await expect(page).not.toHaveURL(/task=/);
 });

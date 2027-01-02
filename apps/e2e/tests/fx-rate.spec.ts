@@ -1,6 +1,7 @@
 import type { Page } from "@playwright/test";
 import { expect, test } from "./fixtures.ts";
 import { acquireQuotingSettingsLock, testCode } from "./quotes-helpers.ts";
+import { openDialog, openPage, press } from "./screen.ts";
 
 // The buying exchange rate is a shared quoting setting: hold the settings lock against
 // parallel specs and put it back in afterEach. The tests never reach the Bank of Canada: they
@@ -19,8 +20,7 @@ interface Setup {
 }
 
 async function openRates(page: Page) {
-  await page.goto("/setup/quoting-rates");
-  await expect(page.getByRole("heading", { name: "Quoting rates", level: 1 })).toBeVisible();
+  await openPage(page, "/setup/quoting-rates", "Quoting rates");
   await expect(page.getByRole("button", { name: "Save settings" })).toBeVisible();
 }
 
@@ -73,7 +73,7 @@ test("the buying exchange rate follows the Bank of Canada until it is turned off
   await expect(rate).toBeEnabled();
   await expect(buffer).toBeDisabled();
   await rate.fill("1.2345");
-  await page.getByRole("button", { name: "Save settings" }).click();
+  await press(page, "Save settings");
   await expect(page.getByText("Quoting settings saved")).toBeVisible();
 
   await page.reload();
@@ -86,7 +86,7 @@ test("the buying exchange rate follows the Bank of Canada until it is turned off
   await follow.click();
   await expect(follow).toBeChecked();
   await expect(rate).toBeDisabled();
-  await page.getByRole("button", { name: "Save settings" }).click();
+  await press(page, "Save settings");
   await expect(page.getByText("Quoting settings saved")).toBeVisible();
   await page.reload();
   await expect(follow).toBeChecked();
@@ -102,8 +102,7 @@ test("a new US$ purchase order starts with the Bank of Canada rate", async ({ pa
 
   await page.goto("/purchasing");
   await expect(page.getByPlaceholder("Search PO, supplier, job, grade, size…")).toBeVisible();
-  await page.getByRole("button", { name: "New PO", exact: true }).click();
-  const dialog = page.getByRole("dialog", { name: "New purchase order" });
+  const dialog = await openDialog(page, "New PO", "New purchase order", { exact: true });
   await dialog.getByLabel("Supplier").click();
   await page.getByRole("option", { name: new RegExp(name) }).click();
   const rate = dialog.getByLabel(/Exchange rate/);

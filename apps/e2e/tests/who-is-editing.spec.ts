@@ -3,6 +3,7 @@ import { pageAs } from "./auth.ts";
 import { expect, test } from "./fixtures.ts";
 import { newCustomer } from "./quotes-helpers.ts";
 import { closeWith } from "./records.ts";
+import { openDialog, openPage } from "./screen.ts";
 
 test.describe.configure({ timeout: 120_000 });
 
@@ -12,8 +13,7 @@ const HEARD = { timeout: 30_000 };
 const label = (page: Page) => page.locator('[data-slot="editing-label"]').last();
 
 const openEdit = async (page: Page, name: string) => {
-  await page.getByRole("button", { name: "Edit", exact: true }).click();
-  const sheet = page.getByRole("dialog", { name: `Edit ${name}` });
+  const sheet = await openDialog(page, "Edit", `Edit ${name}`, { exact: true });
   await expect(sheet).toBeVisible();
   return sheet;
 };
@@ -23,8 +23,7 @@ test("shows who else is editing a record until they stop", async ({ page, browse
   const path = `/customers/${customer.code}`;
   const sales = await pageAs(browser, ["sales"]);
   for (const each of [page, sales]) {
-    await each.goto(path);
-    await expect(each.getByRole("heading", { level: 1, name: customer.name })).toBeVisible();
+    await openPage(each, path, customer.name);
   }
 
   // Looking, or opening the form without changing anything, is not editing.

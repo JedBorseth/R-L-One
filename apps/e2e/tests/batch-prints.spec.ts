@@ -1,6 +1,7 @@
 import { expect, test } from "./fixtures.ts";
 import { downloadPdf } from "./pdf-text.ts";
 import { testCode } from "./print-helpers.ts";
+import { contains } from "./screen.ts";
 import { delivery, testDate } from "./transport-helpers.ts";
 
 test.describe.configure({ timeout: 180_000 });
@@ -42,12 +43,10 @@ test("prints the POs ticked on the purchase order list, in one run", async ({ pa
     page.getByRole("alert").filter({ hasText: `PO ${third}: line 2 has no price` }),
   ).toBeVisible();
   const run = await downloadPdf(page);
-  expect(run.text).toContain("Price to be confirmed");
-  expect(run.text).toContain("The total excludes line 2,");
+  contains(run.text, "Price to be confirmed", "The total excludes line 2,");
   expect(run.text).not.toContain("$0.00");
   expect(run.pages).toHaveLength(2);
-  expect(run.text).toContain(`Please quote PO ${first} on`);
-  expect(run.text).toContain(`Please quote PO ${third} on`);
+  contains(run.text, `Please quote PO ${first} on`, `Please quote PO ${third} on`);
   expect(run.text).not.toContain(`Please quote PO ${second} on`);
 });
 

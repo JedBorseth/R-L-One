@@ -2,6 +2,7 @@ import type { Page } from "@playwright/test";
 import { businessDaysFromToday, businessToday } from "./dates.ts";
 import { expect, type Rpc, test } from "./fixtures.ts";
 import { newJob, testCode } from "./print-helpers.ts";
+import { linksTo, pickAction, rowWith } from "./screen.ts";
 
 test.describe.configure({ timeout: 120_000 });
 
@@ -105,14 +106,11 @@ test("links a job to its item, customer, board PO and BOLs, and the order to its
     `/despatches/${job.despatchNo}`,
   );
   // Open item goes to the item, whose Jobs tab lists the job.
-  await page.getByRole("button", { name: "More actions" }).click();
-  await page.getByRole("menuitem", { name: "Open item" }).click();
+  await pickAction(page, "More actions", "Open item");
   await expect(page).toHaveURL(new RegExp(`/specs/${job.specNo}\\?v=1$`));
   await page.getByRole("tab", { name: /^Jobs/ }).click({ timeout: 30_000 });
   await expect(page.getByTestId("spec-jobs")).toBeVisible();
-  await expect(
-    page.getByTestId("spec-jobs").getByRole("link", { name: `Job ${job.woNo}` }),
-  ).toHaveAttribute("href", `/production/${job.woNo}`);
+  await linksTo(page.getByTestId("spec-jobs"), `Job ${job.woNo}`, `/production/${job.woNo}`);
 
   // The order: its BOL, invoice and trip are links; "All" opens the lists filtered to it.
   await page.goto(`/orders/${job.orderNo}`);
@@ -136,7 +134,7 @@ test("links a job to its item, customer, board PO and BOLs, and the order to its
   await link(page, "All invoices").click();
   await expect(page).toHaveURL(new RegExp(`/invoices\\?order=${job.orderNo}$`));
   await expect(page.getByRole("heading", { name: `Order ${job.orderNo}` })).toBeVisible();
-  await expect(page.getByRole("row").filter({ hasText: String(job.invoiceNo) })).toBeVisible();
+  await expect(rowWith(page, String(job.invoiceNo))).toBeVisible();
 
   // The BOL: its trip, job and item (the item page, not the stock page).
   await page.goto(`/despatches/${job.despatchNo}`);
@@ -146,10 +144,7 @@ test("links a job to its item, customer, board PO and BOLs, and the order to its
   await expect(page).toHaveURL(new RegExp(`/trips\\?date=${job.today}&trip=${job.tripNo}$`));
   const trip = page.getByRole("article", { name: `RT-${job.tripNo}` });
   await expect(trip).toHaveAttribute("aria-current", "true");
-  await expect(trip.getByRole("link", { name: `ZZ Print ${job.code}` })).toHaveAttribute(
-    "href",
-    `/customers/${job.code}`,
-  );
+  await linksTo(trip, `ZZ Print ${job.code}`, `/customers/${job.code}`);
 
   // The invoice's item goes to the item page too.
   await page.goto(`/invoices/${job.invoiceNo}`);
@@ -174,18 +169,9 @@ test("the delivery schedule links each line's job, item and customer", async ({ 
   const job = await newJob(rpc);
   const due = businessDaysFromToday(10);
   await page.goto(`/trips/schedule?from=${due}&to=${due}`);
-  const row = page.getByRole("row").filter({ hasText: `${job.orderNo}/1` });
+  const row = rowWith(page, `${job.orderNo}/1`);
   await expect(row).toBeVisible();
-  await expect(row.getByRole("link", { name: String(job.woNo), exact: true })).toHaveAttribute(
-    "href",
-    `/production/${job.woNo}`,
-  );
-  await expect(row.getByRole("link", { name: job.specNo, exact: true })).toHaveAttribute(
-    "href",
-    new RegExp(`/specs/${job.specNo}`),
-  );
-  await expect(row.getByRole("link", { name: `ZZ Print ${job.code}` })).toHaveAttribute(
-    "href",
-    `/customers/${job.code}`,
-  );
+  await linksTo(row, String(job.woNo), `/production/${job.woNo}`, { exact: true });
+  await linksTo(row, job.specNo, new RegExp(`/specs/${job.specNo}`), { exact: true });
+  await linksTo(row, `ZZ Print ${job.code}`, `/customers/${job.code}`);
 });

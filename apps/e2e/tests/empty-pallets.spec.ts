@@ -2,6 +2,7 @@ import type { Page } from "@playwright/test";
 import { expect, test } from "./fixtures.ts";
 import { newJob, testCode } from "./print-helpers.ts";
 import { closeWith } from "./records.ts";
+import { fillIn, press, rowWith, says } from "./screen.ts";
 
 // Wide enough for every column of the tables: a narrower screen leaves some out to fit.
 test.use({ viewport: { width: 1920, height: 1000 } });
@@ -23,7 +24,7 @@ async function choose(page: Page, label: string | RegExp, option: string | RegEx
 async function open(page: Page, button: string, dialogName: string) {
   const dialog = page.getByRole("dialog", { name: dialogName });
   await expect(async () => {
-    await page.getByRole("button", { name: button, exact: true }).click();
+    await press(page, button, { exact: true });
     await expect(dialog).toBeVisible({ timeout: 2_000 });
   }).toPass({ timeout: 30_000 });
   return dialog;
@@ -49,9 +50,7 @@ test("adds a pallet size, counts it, uses it on a booking and orders more", asyn
   await expect(dialog.getByLabel("Code")).toHaveValue(size);
   await expect(dialog.getByLabel("Stocked")).toBeChecked();
   await choose(page, "Supplier", `${supplierName} (${supplierCode})`);
-  await dialog.getByLabel("Cost per pallet").fill("12");
-  await dialog.getByLabel("Minimum").fill("100");
-  await dialog.getByLabel("Usual order").fill("50");
+  await fillIn(dialog, { "Cost per pallet": "12", Minimum: "100", "Usual order": "50" });
   await closeWith(dialog, "Add size");
   // The size's row on the list (Pallets to order below has a row for it too).
   const row = page.getByRole("row").filter({ has: page.getByLabel(`Count of ${size}`) });
@@ -64,8 +63,7 @@ test("adds a pallet size, counts it, uses it on a booking and orders more", asyn
   await expect(row).toContainText("0 → 100");
   await count.fill("80");
   await count.press("Enter");
-  await expect(row).toContainText("100 → 80");
-  await expect(row).toContainText(/\d\d\/\d\d\/\d\d/);
+  await says(row, "100 → 80", /\d\d\/\d\d\/\d\d/);
   await expect(count).toHaveValue("80");
 
   // An item packed on the new size, 200 to a pallet: its job's 1,000 booked on 5 pallets takes
@@ -96,32 +94,27 @@ test("adds a pallet size, counts it, uses it on a booking and orders more", asyn
   await page.keyboard.type("Left in the yard", { delay: 120 });
   await expect(takeOff.getByLabel("Reason")).toHaveValue("Left in the yard");
   await expect(takeOff.getByLabel("Pallets")).toHaveValue("3");
-  await takeOff.getByRole("button", { name: "Broken" }).click();
+  await press(takeOff, "Broken");
   await closeWith(takeOff, "Take off");
   await expect(row.getByLabel(`Count of ${size}`)).toHaveValue("82");
 
   // The history lists each change with the count before and after.
   const history = page.getByRole("dialog", { name: `History of ${size}` });
-  await row.getByRole("button", { name: `History of ${size}` }).click();
+  await press(row, `History of ${size}`);
   await expect(history.getByRole("row").nth(1)).toContainText("Broken");
-  await expect(history).toContainText("Pallets reused");
-  await expect(history).toContainText("Pallets used");
+  await says(history, "Pallets reused", "Pallets used");
   await page.keyboard.press("Escape");
   await expect(history).toBeHidden();
 
   // Pallets to order: 18 short of the minimum, so the usual order of 50 is proposed. The buyer
   // makes it 60 and raises the PO.
   const order = page.getByRole("table", { name: `Pallets to order from ${supplierName}` });
-  const line = order.getByRole("row").filter({ hasText: size });
+  const line = rowWith(order, size);
   await expect(line).toContainText("Below minimum");
   const quantity = line.getByLabel(`Pallets of ${size} to order`);
   await expect(quantity).toHaveValue("50");
   await quantity.fill("60");
-  await page
-    .locator("section")
-    .filter({ has: order })
-    .getByRole("button", { name: "Raise pallet PO" })
-    .click();
+  await press(page.locator("section").filter({ has: order }), "Raise pallet PO");
   await expect(page).toHaveURL(/\/purchasing\/\d+$/);
   const poNo = Number(page.url().split("/").pop());
   const po = await rpc.getPurchaseOrder({ poNo });

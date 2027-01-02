@@ -4,18 +4,14 @@ import { expect, test } from "./fixtures.ts";
 import { tableFaults } from "./one-line.ts";
 import { createTestMachine, newJob, testCode } from "./print-helpers.ts";
 import { addCode, CARTON, orderItem, priceAndApprove } from "./records.ts";
+import { rowWith } from "./screen.ts";
 
 /**
  * The name in the row holding `text`: whether it can be read whole, in its column or, cut short, in
  * the tooltip; how much of it shows; and how far its list scrolls.
  */
 const nameIn = async (page: Page, text: string, name: string) => {
-  const cell = page
-    .getByRole("row")
-    .filter({ hasText: text })
-    .first()
-    .locator("[data-name]")
-    .first();
+  const cell = rowWith(page, text).first().locator("[data-name]").first();
   // The tooltip of text cut short is made as it is pointed at.
   await cell.hover();
   return cell.evaluate((el, whole) => {
@@ -62,7 +58,7 @@ test("the delivery schedule shows who an order is for and where it goes, a line 
   for (const width of [1280, 1440]) {
     await page.setViewportSize({ width, height: 720 });
     await page.goto(`/trips/schedule?from=${due}&to=${due}`);
-    const names = page.getByRole("row").filter({ hasText: name }).locator("[data-name]");
+    const names = rowWith(page, name).locator("[data-name]");
     await expect(names).toHaveCount(2);
     await expect(names.first().locator("xpath=ancestor::tr")).toContainText(machineCode);
     await expect.poll(() => nameIn(page, name, name)).toEqual(READS);
@@ -81,7 +77,7 @@ test("a customer's name is whole on Sales orders at every width, whatever else t
   await rpc.updateCustomer({ code, name });
   await orderItem(rpc, specNo, 1000, { price: 1.5, customerPo: `PO-${code}-RELEASE-4`, dueIn: 10 });
   await page.goto(`/orders?q=${code}&rep=all`);
-  const cell = page.getByRole("row").filter({ hasText: name }).first().locator("[data-name]");
+  const cell = rowWith(page, name).first().locator("[data-name]");
   for (const width of [1920, 1440, 1366, 1280]) {
     await page.setViewportSize({ width, height: 720 });
     await expect(cell).toBeVisible();
@@ -137,7 +133,7 @@ test("a customer's name reads in every list that shows it, on one line, and none
     ]) {
       await test.step(`${path.split("?")[0]} at ${width}`, async () => {
         await page.goto(path);
-        await expect(page.getByRole("row").filter({ hasText: code }).first()).toBeVisible();
+        await expect(rowWith(page, code).first()).toBeVisible();
         await expect.poll(() => nameIn(page, code, name)).toEqual(READS);
         expect(await tableFaults(page)).toEqual([]);
       });

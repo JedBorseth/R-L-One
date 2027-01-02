@@ -1,5 +1,6 @@
 import { expect, type Rpc, test } from "./fixtures.ts";
 import { boardName, newJob, testCode } from "./print-helpers.ts";
+import { choose, press, says, shows } from "./screen.ts";
 
 // The job screen loads several RPCs; a cold dev server can take a while.
 test.describe.configure({ timeout: 120_000 });
@@ -62,28 +63,24 @@ test("issues two boards at once from their stock, one as a substitute", async ({
 
   // Exactly what the job needs: no stock board overage this time.
   await expect(issue.getByText(/500\s*needed \+ 5% =\s*525\s*sheets/)).toBeVisible();
-  await issue.getByRole("button", { name: "None", exact: true }).click();
+  await press(issue, "None", { exact: true });
   await expect(issue.getByText(/500\s*sheets needed\s*·\s*0\s*issued/)).toBeVisible();
 
   // More than one pallet holds: 350 comes off both.
   await issue.getByRole("spinbutton", { name: "Sheets 1" }).fill("350");
 
   // A second board: not the job's, so a substitute, said on its line.
-  await issue.getByRole("button", { name: "Add board" }).click();
+  await press(issue, "Add board");
   await expect(issue.getByRole("spinbutton", { name: "Sheets 2" })).toHaveValue("150");
-  await issue.getByRole("combobox", { name: "Board 2" }).click();
-  await page.getByRole("option", { name: boardName(other.partNo) }).click();
+  await choose(issue, "Board 2", boardName(other.partNo));
   await expect(issue.getByText("Substitute", { exact: true })).toBeVisible();
   await expect(issue.getByText("the job is costed with this board")).toBeVisible();
 
-  await issue.getByRole("button", { name: "Issue", exact: true }).click();
+  await press(issue, "Issue", { exact: true });
   await expect(issue).toBeHidden();
-  await expect(
-    page.getByText(/500\s*sheets needed\s*·\s*500\s*issued\s*·\s*all issued/),
-  ).toBeVisible();
+  await shows(page, /500\s*sheets needed\s*·\s*500\s*issued\s*·\s*all issued/);
   const issues = page.getByRole("table").filter({ hasText: own.partNo });
-  await expect(issues).toContainText("30 × 60 in");
-  await expect(issues).toContainText("Substitute");
+  await says(issues, "30 × 60 in", "Substitute");
 });
 
 test("issues stock board with 5% more by default, added once over part issues", async ({
@@ -111,15 +108,13 @@ test("issues stock board with 5% more by default, added once over part issues", 
   await expect(issue.getByRole("spinbutton", { name: "Sheets 1" })).toHaveValue("525");
   // Part of it now: the overage is not added again on the rest.
   await issue.getByRole("spinbutton", { name: "Sheets 1" }).fill("300");
-  await issue.getByRole("button", { name: "Issue", exact: true }).click();
+  await press(issue, "Issue", { exact: true });
   await expect(issue).toBeHidden();
-  await expect(
-    page.getByText(/525\s*sheets\s*·\s*300\s*issued\s*·\s*225\s*to issue/),
-  ).toBeVisible();
+  await shows(page, /525\s*sheets\s*·\s*300\s*issued\s*·\s*225\s*to issue/);
 
   issue = await openIssue();
   await expect(issue.getByRole("spinbutton", { name: "Sheets 1" })).toHaveValue("225");
-  await issue.getByRole("button", { name: "Issue", exact: true }).click();
+  await press(issue, "Issue", { exact: true });
   await expect(issue).toBeHidden();
   // Issued up to the overage: all issued, not over.
   await expect(page.getByText(/525\s*sheets\s*·\s*525\s*issued\s*·\s*all issued/)).toBeVisible();
@@ -141,18 +136,14 @@ test("issues what stock there is when it is short of the overage, and says so", 
   const issue = page.getByRole("dialog", { name: "Issue material" });
   // 525 wanted, 510 there: the line takes all of it and says how many short.
   await expect(issue.getByRole("spinbutton", { name: "Sheets 1" })).toHaveValue("510");
-  await expect(
-    issue.getByText(/15\s*short of the\s*525\s*to issue with the overage/),
-  ).toBeVisible();
+  await shows(issue, /15\s*short of the\s*525\s*to issue with the overage/);
   // Without the overage, 500 is enough.
-  await issue.getByRole("button", { name: "None", exact: true }).click();
+  await press(issue, "None", { exact: true });
   await expect(issue.getByRole("spinbutton", { name: "Sheets 1" })).toHaveValue("500");
   await expect(issue.getByText(/short of the/)).toHaveCount(0);
-  await issue.getByRole("button", { name: "Issue", exact: true }).click();
+  await press(issue, "Issue", { exact: true });
   await expect(issue).toBeHidden();
-  await expect(
-    page.getByText(/500\s*sheets needed\s*·\s*500\s*issued\s*·\s*all issued/),
-  ).toBeVisible();
+  await shows(page, /500\s*sheets needed\s*·\s*500\s*issued\s*·\s*all issued/);
 });
 
 test("replaces the sheets when typed as the stock arrives, and does not add to them", async ({
@@ -197,13 +188,13 @@ test("issues up to 10% more, and the job remembers the percent chosen", async ({
   const sheets = issue.getByRole("spinbutton", { name: "Sheets 1" });
   const percent = issue.getByRole("textbox", { name: "Extra percent" });
   await expect(sheets).toHaveValue("525");
-  await issue.getByRole("button", { name: "10%", exact: true }).click();
+  await press(issue, "10%", { exact: true });
   await expect(sheets).toHaveValue("550");
 
   // More than 10% is refused as it is typed, and nothing is issued.
   await percent.fill("12");
   await expect(issue.getByText("Enter a percent from 0 to 10.")).toBeVisible();
-  await issue.getByRole("button", { name: "Issue", exact: true }).click();
+  await press(issue, "Issue", { exact: true });
   await expect(issue).toBeVisible();
 
   await percent.fill("7.5");
@@ -212,11 +203,9 @@ test("issues up to 10% more, and the job remembers the percent chosen", async ({
   await sheets.fill("300");
   await percent.fill("8");
   await expect(sheets).toHaveValue("300");
-  await issue.getByRole("button", { name: "Issue", exact: true }).click();
+  await press(issue, "Issue", { exact: true });
   await expect(issue).toBeHidden();
-  await expect(
-    page.getByText(/500\s*needed \+ 8% =\s*540\s*sheets\s*·\s*300\s*issued\s*·\s*240\s*to issue/),
-  ).toBeVisible();
+  await shows(page, /500\s*needed \+ 8% =\s*540\s*sheets\s*·\s*300\s*issued\s*·\s*240\s*to issue/);
 
   await page.getByRole("button", { name: "Issue material" }).first().click();
   await expect(percent).toHaveValue("8");
@@ -260,8 +249,7 @@ test("shows how many out of each board and the % of the sheet used", async ({ pa
   await expect(issue.getByText(/The job counts 1,050 of its own sheets/)).toBeVisible();
 
   // A sheet the blank does not fit gets no number out and no suggested sheets.
-  await issue.getByRole("combobox", { name: "Board 1" }).click();
-  await page.getByRole("option", { name: boardName(small.partNo) }).click();
+  await choose(issue, "Board 1", boardName(small.partNo));
   await expect(use).toHaveText("Blank doesn't fit this sheet");
   await expect(sheets).toHaveValue("");
 });

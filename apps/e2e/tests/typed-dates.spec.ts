@@ -4,6 +4,7 @@ import { expect, test } from "./fixtures.ts";
 import { newJob } from "./print-helpers.ts";
 import { newCustomer } from "./quotes-helpers.ts";
 import { closeWith } from "./records.ts";
+import { fillIn, openDialog, press, rowWith } from "./screen.ts";
 import { testCode } from "./test-codes.ts";
 
 test.describe.configure({ timeout: 120_000 });
@@ -48,13 +49,11 @@ test("a PO line's due date left half typed stops the save, and a past one is ask
   await rpc.createSupplier({ code, name: `ZZ Dates ${code}` });
   const po = await rpc.createPurchaseOrder({ type: "sundry", supplierCode: code });
   await page.goto(`/purchasing/${po.poNo}`);
-  await page.getByRole("button", { name: "Add line" }).click({ timeout: 30_000 });
-  const dialog = page.getByRole("dialog", { name: "Add line" });
-  await dialog.getByLabel("Description").fill("ZZ gloves");
-  await dialog.getByLabel("Quantity").fill("10");
+  const dialog = await openDialog(page, "Add line", "Add line", { timeout: 30_000 });
+  await fillIn(dialog, { Description: "ZZ gloves", Quantity: "10" });
   const due = dialog.getByLabel("Due", { exact: true });
   await typeKeys(page, due, "1/");
-  await dialog.getByRole("button", { name: "Add line" }).click();
+  await press(dialog, "Add line");
   await expect(page.getByText(/Finish the date/).first()).toBeVisible();
   await expect(due).toBeFocused();
   await expect(dialog).toBeVisible();
@@ -62,14 +61,12 @@ test("a PO line's due date left half typed stops the save, and a past one is ask
   const past = businessDaysFromToday(-2);
   await due.fill("");
   await typeKeys(page, due, short(past));
-  await dialog.getByRole("button", { name: "Add line" }).click();
+  await press(dialog, "Add line");
   const question = page.getByRole("alertdialog", { name: "Is that right?" });
   await expect(question).toContainText(`The due date ${shownDate(past)} has already passed.`);
-  await question.getByRole("button", { name: "Yes, save it" }).click();
+  await press(question, "Yes, save it");
   await expect(dialog).toBeHidden();
-  await expect(page.getByRole("row").filter({ hasText: "ZZ gloves" })).toContainText(
-    shownDate(past),
-  );
+  await expect(rowWith(page, "ZZ gloves")).toContainText(shownDate(past));
 });
 
 test("a BOL's ship date typed short is right, and one in the wrong year is asked about", async ({
@@ -86,8 +83,7 @@ test("a BOL's ship date typed short is right, and one in the wrong year is asked
   await page.goto("/despatch");
   await page.getByPlaceholder("Search lines…").fill(job.code);
   await page.getByRole("checkbox", { name: `Select line ${ref}` }).check({ timeout: 30_000 });
-  await page.getByRole("button", { name: "Create shipment…" }).click();
-  const dialog = page.getByRole("dialog", { name: "Create BOL" });
+  const dialog = await openDialog(page, "Create shipment…", "Create BOL");
   const shipped = dialog.getByLabel("Ship date");
 
   const yesterday = businessDaysFromToday(-1);
@@ -99,7 +95,7 @@ test("a BOL's ship date typed short is right, and one in the wrong year is asked
   const nextYear = `${Number(yesterday.slice(0, 4)) + 1}-${yesterday.slice(5)}`;
   await typeKeys(page, shipped, short(nextYear, true));
   await dialog.getByRole("checkbox", { name: `Use ${shownDate(nextYear)} anyway` }).check();
-  await dialog.getByRole("button", { name: "Ship and invoice" }).click();
+  await press(dialog, "Ship and invoice");
   const question = page.getByRole("alertdialog", { name: "Is that right?" });
   await expect(question).toContainText(`The ship date, ${shownDate(nextYear)}, is`);
   await closeWith(question, "Go back and change it");
@@ -119,8 +115,7 @@ test("Save as draft waits for a ship date left half typed", async ({ page, rpc }
   await page
     .getByRole("checkbox", { name: `Select line ${line!.orderNo}/${line!.lineNo}` })
     .check({ timeout: 30_000 });
-  await page.getByRole("button", { name: "Create shipment…" }).click();
-  const dialog = page.getByRole("dialog", { name: "Create BOL" });
+  const dialog = await openDialog(page, "Create shipment…", "Create BOL");
   const shipped = dialog.getByLabel("Ship date");
   const saveDraft = dialog.getByRole("button", { name: "Save as draft" });
   const message = page.getByText("Check Ship date first", { exact: true });

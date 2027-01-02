@@ -4,6 +4,7 @@ import { businessDaysFromToday } from "./dates.ts";
 import { expect, test } from "./fixtures.ts";
 import { newCustomer, testCode } from "./quotes-helpers.ts";
 import { addCode } from "./records.ts";
+import { rowWith } from "./screen.ts";
 
 /** Counts the browser's RPC requests that call `tag`. */
 function countCalls(page: Page, tag: string) {
@@ -53,7 +54,7 @@ test("hovering a record link loads the record before the click", async ({ page, 
   });
 
   await page.goto(`/crm?assignedTo=${encodeURIComponent(TEST_EMAIL)}`);
-  const row = page.getByRole("row").filter({ hasText: `ZZ prefetch ${customer.code}` });
+  const row = rowWith(page, `ZZ prefetch ${customer.code}`);
   const link = row.locator(`a[href="/customers/${customer.code}"]`);
   await expect(link).toBeVisible();
 

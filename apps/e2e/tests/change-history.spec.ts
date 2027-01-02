@@ -1,16 +1,15 @@
 import { expect, test } from "./fixtures.ts";
 import { newCustomer } from "./quotes-helpers.ts";
 import { closeWith } from "./records.ts";
+import { openDialog, openPage, press, says } from "./screen.ts";
 import { testCode } from "./test-codes.ts";
 
 /** The record of changes (docs/change-history.md): an edit shows in the record's History. */
 test("shows who changed a customer, and the field before and after", async ({ page, rpc }) => {
   const { code, name } = await newCustomer(rpc);
-  await page.goto(`/customers/${code}`);
-  await expect(page.getByRole("heading", { level: 1, name })).toBeVisible();
+  await openPage(page, `/customers/${code}`, name);
 
-  await page.getByRole("button", { name: "Edit" }).click();
-  const edit = page.getByRole("dialog", { name: new RegExp(`Edit ${name}`) });
+  const edit = await openDialog(page, "Edit", new RegExp(`Edit ${name}`));
   await edit.getByLabel("Name", { exact: true }).fill(`${name} Renamed`);
   await edit.getByLabel("Payment terms").fill("Net 45");
   await closeWith(edit, "Save");
@@ -20,11 +19,7 @@ test("shows who changed a customer, and the field before and after", async ({ pa
   const history = page.getByRole("tabpanel", { name: "History", exact: true });
   const entries = history.getByTestId("history-entry");
   const changed = entries.first();
-  await expect(changed).toContainText("Changed customer");
-  await expect(changed).toContainText("Payment terms");
-  await expect(changed).toContainText("Net 45");
-  await expect(changed).toContainText(name);
-  await expect(changed).toContainText(`${name} Renamed`);
+  await says(changed, "Changed customer", "Payment terms", "Net 45", name, `${name} Renamed`);
   // Made by the signed-in member of staff, not "System".
   await expect(changed).not.toContainText("System");
   await expect(entries.last()).toContainText("Created customer");
@@ -35,17 +30,15 @@ test("shows what was changed and removed on a Setup screen", async ({ page, rpc 
   await page.goto("/setup/item-flags");
   // The flags list in the browser only: once they show, React has hydrated and New flag works.
   await expect(page.getByRole("button", { name: /^Edit / }).first()).toBeVisible();
-  await page.getByRole("button", { name: "New flag" }).click();
-  const add = page.getByRole("dialog", { name: "New flag" });
+  const add = await openDialog(page, "New flag", "New flag");
   await add.getByLabel("Name").fill(name);
-  await add.getByRole("button", { name: "Teal" }).click();
+  await press(add, "Teal");
   await closeWith(add, "Add flag");
   // Taken away again, so other tests never see it: History still says it was there.
   const { flags } = await rpc.listItemFlags();
   await rpc.deleteItemFlag({ id: flags.find((f) => f.name === name)!.id });
 
-  await page.getByRole("button", { name: "History", exact: true }).click();
-  const history = page.getByRole("dialog", { name: "History" });
+  const history = await openDialog(page, "History", "History", { exact: true });
   const entries = history.getByTestId("history-entry").filter({ hasText: name });
   await expect(entries).toHaveCount(2);
   await expect(entries.first()).toContainText(`Removed item flag ${name}`);

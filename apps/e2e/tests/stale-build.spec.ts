@@ -2,6 +2,7 @@ import type { Page } from "@playwright/test";
 import { openCommandMenu } from "./command-menu.ts";
 import { expect, test } from "./fixtures.ts";
 import { customerNamed } from "./records.ts";
+import { openPage } from "./screen.ts";
 
 /**
  * A tab left open across a deploy (docs/ci.md, "What browsers download after a deploy"): the
@@ -36,8 +37,7 @@ async function newSupplier(page: Page) {
 }
 
 test("a screen the old build no longer has opens after one reload", async ({ page }) => {
-  await page.goto("/customers");
-  await expect(page.getByRole("heading", { name: "Customers", level: 1 })).toBeVisible();
+  await openPage(page, "/customers", "Customers");
   // The menu loads once the browser is idle, and with it the page has all it needs.
   const { input } = await openCommandMenu(page);
   await page.keyboard.press("Escape");

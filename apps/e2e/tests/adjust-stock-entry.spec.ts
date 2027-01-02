@@ -1,5 +1,6 @@
 import { expect, test } from "./fixtures.ts";
 import { newJob } from "./print-helpers.ts";
+import { fillIn, openPage, press } from "./screen.ts";
 
 test.describe.configure({ timeout: 120_000 });
 
@@ -18,8 +19,7 @@ test("every stock screen opens Adjust stock", async ({ page }) => {
     ["/reports/material-stock", "Material stock list"],
   ] as const) {
     await test.step(path, async () => {
-      await page.goto(path);
-      await expect(page.getByRole("heading", { name: heading, level: 1 })).toBeVisible();
+      await openPage(page, path, heading);
       const button = page.getByRole("button", { name: "Adjust stock" });
       const form = page.getByRole("dialog", { name: "Adjust stock", exact: true });
       // The page is server-rendered: retry until the click lands after hydration.
@@ -43,7 +43,7 @@ test("a part with a long description doesn't widen Adjust stock", async ({ page,
   await page.goto("/stock/pallets");
   const form = page.getByRole("dialog", { name: "Adjust stock", exact: true });
   await expect(async () => {
-    await page.getByRole("button", { name: "Adjust stock" }).click();
+    await press(page, "Adjust stock");
     await expect(form).toBeVisible({ timeout: 2_000 });
   }).toPass({ timeout: 30_000 });
   await form.getByRole("combobox", { name: "Part" }).click();
@@ -55,11 +55,10 @@ test("a part with a long description doesn't widen Adjust stock", async ({ page,
 
   // Saved with the date half typed: the note under the box doesn't push Save from under the
   // pointer, so the first press says what is wrong.
-  await form.getByLabel("Quantity", { exact: true }).fill("5");
-  await form.getByLabel("Reason", { exact: true }).fill("ZZ counted again");
+  await fillIn(form, { Quantity: "5", Reason: "ZZ counted again" }, { exact: true });
   await form.getByLabel("Date", { exact: true }).click();
   await page.keyboard.type("1/");
-  await form.getByRole("button", { name: "Save adjustment" }).click();
+  await press(form, "Save adjustment");
   await expect(page.getByText("Check Date first", { exact: true })).toBeVisible();
   await expect(form).toBeVisible();
 });

@@ -3,6 +3,7 @@ import { expect, type Rpc, test } from "./fixtures.ts";
 import { chooseInvoiceCustomer, openManualInvoice } from "./invoice-helpers.ts";
 import { closeWith, customerNamed, orderItem } from "./records.ts";
 import { typeByHand } from "./scanner.ts";
+import { openDialog, pickAction, press, says } from "./screen.ts";
 import { testCode } from "./test-codes.ts";
 
 async function newItem(rpc: Rpc) {
@@ -53,8 +54,7 @@ test("nothing typed in a line's windows while they save is lost", async ({ page,
     { item: /^Amend quantity/, tag: "amendOrderLine", box: "Reason", typed: "ZZ first words" },
     { item: /^Edit PO, ship-to/, tag: "updateOrderLine", box: "Line PO", typed: "ZZ-PO-1" },
   ]) {
-    await page.getByRole("button", { name: "Actions for line 1" }).click();
-    await page.getByRole("menuitem", { name: item }).click();
+    await pickAction(page, "Actions for line 1", item);
     const dialog = page.getByRole("dialog");
     if (tag === "amendOrderLine") {
       await dialog.getByLabel("Quantity", { exact: true }).fill("1200");
@@ -81,8 +81,7 @@ test("Enter is never a dead key: a short window with no form, a picked list, one
   await page.goto("/purchasing");
   // The list renders in the browser only: once it shows, the page is interactive.
   await expect(page.getByPlaceholder("Search PO, supplier, job, grade, size…")).toBeVisible();
-  await page.getByRole("button", { name: "New PO", exact: true }).click();
-  const po = page.getByRole("dialog", { name: "New purchase order" });
+  const po = await openDialog(page, "New PO", "New purchase order", { exact: true });
   const type = po.getByRole("combobox", { name: "Type" });
   await expect(type).toBeFocused();
   await type.press("Enter");
@@ -110,23 +109,22 @@ test("Enter is never a dead key: a short window with no form, a picked list, one
     () => po.getByRole("button", { name: "Close", exact: true }).click(),
   ]) {
     await close();
-    await page.getByRole("button", { name: "Keep editing" }).click();
+    await press(page, "Keep editing");
     await expect(notes).toBeFocused();
   }
 
   await page.goto(`/specs/${specNo}`);
-  await page.getByRole("button", { name: "Edit price breaks" }).click();
-  const breaks = page.getByRole("dialog", { name: "Price breaks" });
+  const breaks = await openDialog(page, "Edit price breaks", "Price breaks");
   const quantity = breaks.getByLabel("Break 1 quantity");
   await expect(quantity).toBeFocused();
   await quantity.press("Enter");
   await expect(breaks.getByLabel("Break 1 cost per 1,000")).toBeFocused();
   await breaks.getByLabel("Break 1 price").press("Enter");
   await expect(breaks.getByRole("button", { name: "Save breaks" })).toBeFocused();
-  await breaks.getByRole("button", { name: "Cancel" }).click();
+  await press(breaks, "Cancel");
 
   // It starts with a "?", which is not where anyone wants to begin.
-  await page.getByRole("button", { name: "Edit design" }).click();
+  await press(page, "Edit design");
   await expect(
     page.getByRole("dialog").getByRole("textbox", { name: "Description", exact: true }),
   ).toBeFocused();
@@ -161,7 +159,7 @@ test("a page that is a form starts in its first box, and a quote has no dead Ent
 test("a short form goes to what is missing instead of being refused", async ({ page, rpc }) => {
   const specNo = await newItem(rpc);
   await page.goto(`/specs/${specNo}`);
-  await page.getByRole("button", { name: "Edit ordering" }).click();
+  await press(page, "Edit ordering");
   const minimum = page.getByLabel("Minimum order");
   await expect(minimum).toBeFocused();
   await minimum.fill("500");
@@ -176,7 +174,7 @@ test("a short form goes to what is missing instead of being refused", async ({ p
   const reason = adjust.getByRole("textbox", { name: "Reason", exact: true });
   await reason.fill("ZZ count");
   // The part is what is missing: a list that is searched, which can't be typed in.
-  await adjust.getByRole("button", { name: /show me$/ }).click();
+  await press(adjust, /show me$/);
   await expect(adjust.getByRole("combobox", { name: "Part" })).toBeFocused();
 });
 
@@ -186,8 +184,7 @@ test("a save refused after its page was left says so, and stays until it is clos
 }) => {
   const { orderNo } = await newOrder(rpc);
   await page.goto(`/orders/${orderNo}`);
-  await page.getByRole("button", { name: "Actions for line 1" }).click();
-  await page.getByRole("menuitem", { name: /^Edit PO, ship-to/ }).click();
+  await pickAction(page, "Actions for line 1", /^Edit PO, ship-to/);
   const dialog = page.getByRole("dialog");
   await dialog.getByLabel("Line PO", { exact: true }).fill("ZZ-PO-LOST");
   const release = await holdBack(page, "updateOrderLine");
@@ -203,18 +200,16 @@ test("a save refused after its page was left says so, and stays until it is clos
   await expect(page).toHaveURL(/\/orders$/);
   release();
   const message = page.locator("[data-sonner-toast]").filter({ hasText: "was not saved" });
-  await expect(message).toContainText(`Order line (Order ${orderNo}) was not saved`);
-  await expect(message).toContainText(/cancelled/i);
+  await says(message, `Order line (Order ${orderNo}) was not saved`, /cancelled/i);
   await closeWith(message, /close/i);
 });
 
 test("cancelling an order that is cancelled already is no error", async ({ page, rpc }) => {
   const { orderNo } = await newOrder(rpc);
   await page.goto(`/orders/${orderNo}`);
-  await page.getByRole("button", { name: "More order actions" }).click();
-  await page.getByRole("menuitem", { name: "Cancel order…" }).click();
+  await pickAction(page, "More order actions", "Cancel order…");
   const release = await holdBack(page, "cancelSalesOrder");
-  await page.getByRole("button", { name: "Cancel order", exact: true }).click();
+  await press(page, "Cancel order", { exact: true });
   await rpc.cancelSalesOrder({ orderNo });
   release();
   const message = page.locator("[data-sonner-toast]").filter({ hasText: `Order ${orderNo}` });
@@ -258,10 +253,10 @@ test("Cancel asks when it was pressed with a key, and the focus goes back to wha
   await open.click();
   await notes.fill("ZZ half a note");
   await cancel.press("Enter");
-  await asks.getByRole("button", { name: "Keep editing" }).click();
+  await press(asks, "Keep editing");
   await expect(notes).toBeFocused();
   await cancel.press("Space");
-  await asks.getByRole("button", { name: "Discard" }).click();
+  await press(asks, "Discard");
   await expect(po).toBeHidden();
   await expect(open).toBeFocused();
 
@@ -294,8 +289,8 @@ test("Cancel asks when it was pressed with a key, and the focus goes back to wha
     await rpc.saveItemFlag({ name: `${flag} ${n}`, colour: "grey" });
   }
   await page.goto("/setup/item-flags");
-  await page.getByRole("button", { name: `Delete ${flag} 1` }).click();
-  await page.getByRole("button", { name: "Delete flag" }).click();
+  await press(page, `Delete ${flag} 1`);
+  await press(page, "Delete flag");
   await expect(page.getByRole("button", { name: `Delete ${flag} 1` })).toHaveCount(0);
   await expect(page.locator(":focus")).toHaveAccessibleName(/^Delete /);
 });

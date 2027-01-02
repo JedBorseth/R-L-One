@@ -3,6 +3,7 @@ import { expect, test } from "./fixtures.ts";
 import { downloadPdf } from "./pdf-text.ts";
 import { newJob, testCode } from "./print-helpers.ts";
 import { closeWith } from "./records.ts";
+import { choose, contains, fillIn, openDialog, rowWith, says } from "./screen.ts";
 
 test.describe.configure({ timeout: 180_000 });
 
@@ -19,22 +20,20 @@ test("keeps a truck's registration, tail lift and stacking", async ({ page, rpc 
   try {
     await page.goto("/setup/transport");
     await expect(page.getByLabel("The plant on the map")).toBeVisible();
-    await page.getByRole("button", { name: `Edit ${truckCode}` }).click();
-    const dialog = page.getByRole("dialog", { name: `Edit truck ${truckCode}` });
-    await dialog.getByLabel("Registration").fill("zz 42 ab");
-    await dialog.getByLabel("Vehicle type").fill("Straight truck");
-    await dialog.getByLabel("Vehicle height (ft)").fill("13.5");
-    await dialog.getByLabel("Length (in)").fill("48");
-    await dialog.getByLabel("Width (in)").fill("40");
-    await dialog.getByLabel("Stacked high").fill("2");
+    const dialog = await openDialog(page, `Edit ${truckCode}`, `Edit truck ${truckCode}`);
+    await fillIn(dialog, {
+      Registration: "zz 42 ab",
+      "Vehicle type": "Straight truck",
+      "Vehicle height (ft)": "13.5",
+      "Length (in)": "48",
+      "Width (in)": "40",
+      "Stacked high": "2",
+    });
     await expect(dialog).toContainText("Takes 24 pallets: 12 on the floor, 2 high.");
     await dialog.getByLabel("Tail lift").check();
     await closeWith(dialog, "Save");
-    const row = page.getByRole("row").filter({ hasText: truckCode });
-    await expect(row).toContainText("ZZ 42 AB");
-    await expect(row).toContainText("Straight truck");
-    await expect(row).toContainText("12 × 2");
-    await expect(row).toContainText("Tail lift");
+    const row = rowWith(page, truckCode);
+    await says(row, "ZZ 42 AB", "Straight truck", "12 × 2", "Tail lift");
   } finally {
     await rpc.setTruckActive({ code: truckCode, active: false });
   }
@@ -68,11 +67,9 @@ test("plans an order line onto a trip from the schedule, and prints its pick and
   try {
     // The schedule lists the line, unplanned and short of stock; plan it onto the trip.
     await page.goto(`/trips/schedule?from=${due}&to=${due}`);
-    const row = page.getByRole("row").filter({ hasText: order });
-    await expect(row).toContainText(`PO-${job.code}`);
-    await expect(row).toContainText("1,000");
-    await page.getByRole("combobox", { name: `Trip for order ${order}` }).click();
-    await page.getByRole("option", { name: new RegExp(`^${label} `) }).click();
+    const row = rowWith(page, order);
+    await says(row, `PO-${job.code}`, "1,000");
+    await choose(page, `Trip for order ${order}`, new RegExp(`^${label} `));
     await expect(page.getByText(`Order ${order} on ${label}`)).toBeVisible();
     await expect(page.getByRole("combobox", { name: `Trip for order ${order}` })).toContainText(
       label,
@@ -82,14 +79,13 @@ test("plans an order line onto a trip from the schedule, and prints its pick and
     await expect(
       page.getByRole("table", { name: "Delivery schedule" }).or(page.getByText("No order lines")),
     ).toBeVisible();
-    await expect(page.getByRole("row").filter({ hasText: order })).toHaveCount(0);
+    await expect(rowWith(page, order)).toHaveCount(0);
 
     // The trip shows the planned line, its pallets, and that the truck has no tail lift.
     await page.goto(`/trips?date=${due}`);
     const card = page.getByRole("article", { name: label });
     const planned = card.getByRole("region", { name: `Order lines planned on ${label}` });
-    await expect(planned).toContainText(`Order ${order}`);
-    await expect(planned).toContainText("4 pallets");
+    await says(planned, `Order ${order}`, "4 pallets");
     await expect(card.getByRole("list", { name: "Delivery restrictions" })).toContainText(
       "needs tail lift",
     );
@@ -100,16 +96,12 @@ test("plans an order line onto a trip from the schedule, and prints its pick and
     const pick = await downloadPdf(page);
     expect(pick.fileName).toBe(`Pick list ${label}.pdf`);
     expect(pick.pages).toHaveLength(1);
-    expect(pick.text).toContain(label);
-    expect(pick.text).toContain("PLANNED ORDER LINES, NOT ON A BOL YET");
-    expect(pick.text).toContain(order);
+    contains(pick.text, label, "PLANNED ORDER LINES, NOT ON A BOL YET", order);
     await page.getByRole("link", { name: "Drop list" }).click();
     await expect(page.getByRole("heading", { name: `Drop list ${label}` })).toBeVisible();
     const drop = await downloadPdf(page);
     expect(drop.pages).toHaveLength(1);
-    expect(drop.text).toContain(label);
-    expect(drop.text).toContain(`ZZ Truck ${truckCode}`);
-    expect(drop.text).toContain(`ZZ Driver ${driverCode}`);
+    contains(drop.text, label, `ZZ Truck ${truckCode}`, `ZZ Driver ${driverCode}`);
 
     // A trip has no page of its own, so the breadcrumbs name it without linking to it.
     const crumbs = page.getByRole("navigation", { name: "breadcrumb" });
@@ -118,13 +110,12 @@ test("plans an order line onto a trip from the schedule, and prints its pick and
 
     // Every trip across days, by truck.
     await page.goto(`/trips/list?from=${due}&to=${due}&truck=${truckCode}`);
-    const listed = page.getByRole("row").filter({ hasText: label });
-    await expect(listed).toContainText(`ZZ Truck ${truckCode}`);
-    await expect(listed).toContainText("Planned");
+    const listed = rowWith(page, label);
+    await says(listed, `ZZ Truck ${truckCode}`, "Planned");
 
     // By day: the line is on the first day's table, not covered by stock.
     await page.goto(`/trips/by-day?from=${due}`);
-    const line = page.getByRole("row").filter({ hasText: order });
+    const line = rowWith(page, order);
     await expect(line).toBeVisible();
     await expect(line).not.toHaveAttribute("data-covered", "true");
   } finally {

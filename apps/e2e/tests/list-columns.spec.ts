@@ -1,5 +1,6 @@
 import { expect, test } from "./fixtures.ts";
 import { newJob } from "./print-helpers.ts";
+import { rowWith } from "./screen.ts";
 
 test.describe.configure({ timeout: 90_000 });
 
@@ -8,10 +9,10 @@ test("wide lists keep the board, and where an order is in production", async ({ 
   const { code, orderNo } = await newJob(rpc);
 
   await page.goto(`/specs?q=${code}`);
-  await expect(page.getByRole("row").filter({ hasText: code })).toBeVisible();
+  await expect(rowWith(page, code)).toBeVisible();
   await expect(page.getByRole("columnheader", { name: "Board" })).toBeVisible();
 
   await page.goto(`/orders?q=${code}&rep=all`);
-  await expect(page.getByRole("row").filter({ hasText: String(orderNo) })).toBeVisible();
+  await expect(rowWith(page, String(orderNo))).toBeVisible();
   await expect(page.getByRole("columnheader", { name: "Production" })).toBeVisible();
 });

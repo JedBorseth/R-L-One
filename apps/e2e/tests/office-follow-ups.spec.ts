@@ -4,6 +4,7 @@ import { expect, type Rpc, test } from "./fixtures.ts";
 import { downloadPdf } from "./pdf-text.ts";
 import { newJob } from "./print-helpers.ts";
 import { closeWith } from "./records.ts";
+import { contains, fillIn, isRefused, openDialog, press, rowWith, shows } from "./screen.ts";
 import { restFollows } from "./shipping-helpers.ts";
 import { boughtForOrder } from "./transport-helpers.ts";
 
@@ -54,11 +55,9 @@ test("a BOL's pallets, weight and notes are corrected without cancelling it", as
   const { despatchNo } = await ship(rpc, ready, 250, { palletCount: 1, grossWeight: 400 });
 
   await page.goto(`/despatches/${despatchNo}`);
-  await page.getByRole("button", { name: "Correct BOL" }).click(SEEN);
-  const dialog = page.getByRole("dialog", { name: `Correct BOL ${despatchNo}` });
+  const dialog = await openDialog(page, "Correct BOL", `Correct BOL ${despatchNo}`, SEEN);
   await dialog.getByLabel("Pallets", { exact: true }).fill("3");
-  await dialog.getByLabel("Gross weight (lb)").fill("642");
-  await dialog.getByLabel("Notes on the BOL").fill("ZZ use dock 4");
+  await fillIn(dialog, { "Gross weight (lb)": "642", "Notes on the BOL": "ZZ use dock 4" });
   await closeWith(dialog, "Save");
   await expect(page.getByText("642 lb")).toBeVisible(SEEN);
   await expect(page.getByText("ZZ use dock 4")).toBeVisible();
@@ -81,10 +80,10 @@ test("an account on stop ships from the Shipping screen once a credit override l
 
   await page.goto("/despatch");
   await page.getByPlaceholder("Search lines…").fill(code);
-  const row = page.getByRole("row").filter({ hasText: code });
+  const row = rowWith(page, code);
   await expect(row).toContainText("Let through by", SEEN);
   await row.getByRole("checkbox", { name: /Select line/ }).check();
-  await page.getByRole("button", { name: "Create shipment…" }).click();
+  await press(page, "Create shipment…");
   await expect(page.getByRole("dialog", { name: "Create BOL" })).toBeVisible();
 });
 
@@ -103,13 +102,10 @@ test("a customer's usual carrier and third-party billing fill in on a new BOL", 
 
   await page.goto("/despatch");
   await page.getByPlaceholder("Search lines…").fill(code);
-  await page
-    .getByRole("row")
-    .filter({ hasText: code })
+  await rowWith(page, code)
     .getByRole("checkbox", { name: /Select line/ })
     .check(SEEN);
-  await page.getByRole("button", { name: "Create shipment…" }).click();
-  const dialog = page.getByRole("dialog", { name: "Create BOL" });
+  const dialog = await openDialog(page, "Create shipment…", "Create BOL");
   await expect(dialog.getByRole("textbox", { name: "Carrier", exact: true })).toHaveValue(
     "ZZ Freightways",
     SEEN,
@@ -119,7 +115,7 @@ test("a customer's usual carrier and third-party billing fill in on a new BOL", 
   // Typed over, only this BOL changes.
   await dialog.getByLabel("Freight class").fill("85");
   await restFollows(dialog, `${orderNo}/1`);
-  await dialog.getByRole("button", { name: "Ship and invoice" }).click();
+  await press(dialog, "Ship and invoice");
   await expect(dialog).toBeHidden(SEEN);
   const [despatch] = await rpc.listDespatches({ customerCode: code });
   if (!despatch) throw new Error("no shipment was made");
@@ -140,9 +136,7 @@ test("a pickup that is ready is listed with its wait until the customer collects
 
   await page.goto(`/despatches?customer=${ready.code}&pickup=waiting`);
   await expect(page.getByRole("columnheader", { name: "Waiting" })).toBeVisible(SEEN);
-  await expect(page.getByRole("row").filter({ hasText: String(despatchNo) })).toContainText(
-    "Today",
-  );
+  await expect(rowWith(page, String(despatchNo))).toContainText("Today");
   await rpc.setReadyForPickup({ despatchNo, ready: false });
   await expect(page.getByText("No BOLs match.")).toBeVisible(SEEN);
 });
@@ -210,13 +204,12 @@ test("goods a supplier took to the customer are received from their BOL, with no
   });
 
   await page.goto(`/despatches/${despatchNo}`);
-  await page.getByRole("button", { name: `Receive PO ${poNo}` }).click(SEEN);
-  const dialog = page.getByRole("dialog", { name: "Receive goods" });
+  const dialog = await openDialog(page, `Receive PO ${poNo}`, "Receive goods", SEEN);
   await expect(
     dialog.getByRole("checkbox", { name: /Delivered straight to the customer/ }),
   ).toBeChecked();
-  await dialog.getByRole("button", { name: "Receive all" }).click();
-  await dialog.getByRole("button", { name: "Book receipt" }).click();
+  await press(dialog, "Receive all");
+  await press(dialog, "Book receipt");
   await expect(dialog).toBeHidden(SEEN);
   // The PO is closed, so the BOL asks for nothing more.
   await expect(page.getByRole("region", { name: "Shipped by the supplier" })).toHaveCount(0, SEEN);
@@ -271,10 +264,13 @@ test("a supplier's new date takes a line off the overdue chase list", async ({ p
   const later = businessDaysFromToday(15);
 
   await page.goto(`/purchasing/chase?supplier=${supplierCode}&days=0`);
-  await page.getByRole("button", { name: `New date for PO ${poNo}/1` }).click(SEEN);
-  const dialog = page.getByRole("dialog", { name: `Change ETA: PO ${poNo}/1` });
-  await dialog.getByLabel("Expected on").fill(later);
-  await dialog.getByLabel("Note").fill("ZZ mill down");
+  const dialog = await openDialog(
+    page,
+    `New date for PO ${poNo}/1`,
+    `Change ETA: PO ${poNo}/1`,
+    SEEN,
+  );
+  await fillIn(dialog, { "Expected on": later, Note: "ZZ mill down" });
   await closeWith(dialog, "Save ETA");
   await expect(page.getByText(/^Nothing to chase/)).toBeVisible(SEEN);
 });
@@ -291,17 +287,13 @@ test("a late line with no job gets a next step and an owner on the At risk panel
   await page.goto("/");
   // Past its date, it is among the late jobs too, with the PO it waits for.
   await expect(
-    page
-      .getByRole("table", { name: "Already late" })
-      .getByRole("row")
-      .filter({ hasText: `${orderNo}/1` }),
+    rowWith(page.getByRole("table", { name: "Already late" }), `${orderNo}/1`),
   ).toContainText(`PO ${poNo}`, SEEN);
   const list = page.getByRole("table", { name: "Later than promised" });
-  const row = list.getByRole("row").filter({ hasText: `${orderNo}/1` });
+  const row = rowWith(list, `${orderNo}/1`);
   await expect(row).toContainText("No job", SEEN);
   await expect(row).toContainText(shownDate("2001-02-09"));
-  await row.getByRole("button", { name: `Next step for ${orderNo}/1` }).click();
-  const dialog = page.getByRole("dialog", { name: "Next step" });
+  const dialog = await openDialog(row, `Next step for ${orderNo}/1`, "Next step");
   await dialog.getByLabel("Next step").fill("ZZ ask for a firm date");
   await closeWith(dialog, "Save next step");
   await expect(row).toContainText("ZZ ask for a firm date", SEEN);
@@ -313,20 +305,18 @@ test("a customer who must be told first stops the BOL, and the driver's note nev
 }) => {
   const { code, orderNo } = await readyLine(rpc, 250);
   await page.goto(`/customers/${code}`);
-  await page.getByRole("button", { name: "Edit", exact: true }).click(SEEN);
-  const account = page.getByRole("dialog", { name: /^Edit ZZ Print/ });
+  const account = await openDialog(page, "Edit", /^Edit ZZ Print/, { exact: true, ...SEEN });
   await account.getByRole("checkbox", { name: "Notify before shipping" }).check();
   await account.getByLabel("Driver only").fill("ZZ gate code 4417");
-  await account.getByRole("button", { name: "Save", exact: true }).click();
+  await press(account, "Save", { exact: true });
   await expect(account).toBeHidden(SEEN);
 
   await page.goto("/despatch");
   await page.getByPlaceholder("Search lines…").fill(code);
-  const row = page.getByRole("row").filter({ hasText: code });
+  const row = rowWith(page, code);
   await expect(row).toContainText("Notify first", SEEN);
   await row.getByRole("checkbox", { name: /Select line/ }).check();
-  await page.getByRole("button", { name: "Create shipment…" }).click();
-  const dialog = page.getByRole("dialog", { name: "Create BOL" });
+  const dialog = await openDialog(page, "Create shipment…", "Create BOL");
   await expect(dialog.getByLabel("Driver only")).toHaveValue("ZZ gate code 4417", SEEN);
   // How the line sits on its pallets: two sizes.
   const sizes = [
@@ -334,24 +324,24 @@ test("a customer who must be told first stops the BOL, and the driver's note nev
     ["1", "50"],
   ] as const;
   for (const [i, [pallets, quantity]] of sizes.entries()) {
-    await dialog.getByRole("button", { name: "Pallet breakdown" }).click();
-    await dialog.getByLabel(`Pallets in group ${i + 1}`).fill(pallets);
-    await dialog.getByLabel(`Quantity per pallet in group ${i + 1}`).fill(quantity);
+    await press(dialog, "Pallet breakdown");
+    await fillIn(dialog, {
+      [`Pallets in group ${i + 1}`]: pallets,
+      [`Quantity per pallet in group ${i + 1}`]: quantity,
+    });
   }
 
   await restFollows(dialog, `${orderNo}/1`);
-  await dialog.getByRole("button", { name: "Ship and invoice" }).click();
-  await expect(dialog.getByRole("alert")).toContainText("Tell the customer before this ships");
+  await isRefused(dialog, "Ship and invoice", "Tell the customer before this ships");
   await dialog.getByRole("checkbox", { name: "Customer told" }).check();
-  await dialog.getByRole("button", { name: "Ship and invoice" }).click();
+  await press(dialog, "Ship and invoice");
   await expect(dialog).toBeHidden(SEEN);
 
   const [despatch] = await rpc.listDespatches({ customerCode: code });
   if (!despatch) throw new Error("no shipment was made");
   await page.goto(`/despatches/${despatch.despatchNo}`);
   await expect(page.getByText("Driver only (not printed)")).toBeVisible(SEEN);
-  await expect(page.getByText("ZZ gate code 4417")).toBeVisible();
-  await expect(page.getByText("Customer told")).toBeVisible();
+  await shows(page, "ZZ gate code 4417", "Customer told");
   await page.goto(`/despatches/${despatch.despatchNo}/print`);
   const { text } = await downloadPdf(page);
   expect(text).toContain("Pallets: 2 × 100, 1 × 50");
@@ -370,18 +360,15 @@ test("a pallet no job made gets a load tag, and one typed by hand", async ({ pag
   await page.getByRole("checkbox", { name: "Barcode" }).check(SEEN);
   await expect(page.getByRole("button", { name: "Print 1 tag" })).toBeVisible(SEEN);
   const tag = (await downloadPdf(page)).text;
-  expect(tag).toContain(`ZZ Direct ${code}`);
-  expect(tag).toContain("250");
+  contains(tag, `ZZ Direct ${code}`, "250");
 
   await page.getByRole("link", { name: "Type a tag by hand" }).click();
   await expect(page.getByText("Enter the item or its description.")).toBeVisible(SEEN);
-  await page.getByLabel("Customer", { exact: true }).fill("ZZ Walk In");
-  await page.getByLabel("Item", { exact: true }).fill("ZZ-LOOSE-1");
+  await fillIn(page, { Customer: "ZZ Walk In", Item: "ZZ-LOOSE-1" }, { exact: true });
   await page.getByLabel("Quantity on each pallet").fill("320");
   await page.getByLabel("Pallets", { exact: true }).fill("2");
   await expect(page.getByRole("button", { name: "Print 2 tags" })).toBeVisible(SEEN);
   const typed = await downloadPdf(page);
   expect(typed.pages).toHaveLength(2);
-  expect(typed.text).toContain("ZZ Walk In");
-  expect(typed.text).toContain("ZZ-LOOSE-1");
+  contains(typed.text, "ZZ Walk In", "ZZ-LOOSE-1");
 });

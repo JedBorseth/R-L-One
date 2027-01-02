@@ -1,6 +1,7 @@
 import { businessDaysFromToday } from "./dates.ts";
 import { expect, type Rpc, test } from "./fixtures.ts";
 import { createTestMachine, newJob } from "./print-helpers.ts";
+import { choose, rowWith } from "./screen.ts";
 
 /**
  * Each job's current machine (the machine of its first step not done) on the Production list and
@@ -25,7 +26,7 @@ test("the production list and plan show and filter on each job's current machine
   rpc,
 }) => {
   const job = await twoStepJob(rpc);
-  const rowOf = (woNo: number) => page.getByRole("row").filter({ hasText: String(woNo) });
+  const rowOf = (woNo: number) => rowWith(page, String(woNo));
 
   // Not started yet: its first step's machine is the current one.
   await page.goto(`/production?q=${job.woNo}`);
@@ -38,8 +39,7 @@ test("the production list and plan show and filter on each job's current machine
   await expect(rowOf(job.woNo)).toBeVisible();
   await page.goto(`/production?machine=${job.second}`);
   await expect(page.getByText("No jobs match")).toBeVisible();
-  await page.getByRole("combobox", { name: "Current machine" }).click();
-  await page.getByRole("option", { name: "Any current machine" }).click();
+  await choose(page, "Current machine", "Any current machine");
   await expect(page).not.toHaveURL(/machine=/);
 
   // The first step finished: the job is on its second machine.
@@ -50,9 +50,7 @@ test("the production list and plan show and filter on each job's current machine
   await page.goto(`/production/plan?to=${to}&machine=${job.second}`);
   const table = page.getByRole("table", { name: "Production plan" });
   await expect(table.getByRole("columnheader", { name: "Current machine" })).toBeVisible();
-  await expect(table.getByRole("row").filter({ hasText: String(job.woNo) })).toContainText(
-    job.second,
-  );
+  await expect(rowWith(table, String(job.woNo))).toContainText(job.second);
   await expect(page.getByRole("combobox", { name: "Current machine" })).toContainText(job.second);
   await page.goto(`/production/plan?to=${to}&machine=${job.first}`);
   await expect(page.getByText("No jobs due in this range.")).toBeVisible();

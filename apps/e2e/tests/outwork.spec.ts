@@ -1,6 +1,7 @@
 import { businessDaysFromToday } from "./dates.ts";
 import { expect, type Rpc, test } from "./fixtures.ts";
 import { addCode, CARTON, closeWith, orderItem, priceAndApprove } from "./records.ts";
+import { choose, openDialog, pickAction, rowWith, says } from "./screen.ts";
 import { testCode } from "./test-codes.ts";
 
 /**
@@ -53,14 +54,11 @@ test("sends one step of a job to a supplier, and books its hand work by crew", a
   await page.goto(`/production/${woNo}`);
 
   // The printing step goes to a supplier: the job raises its purchase order.
-  await page.getByRole("button", { name: `Change step 10 (${press})` }).click();
-  await page.getByRole("menuitem", { name: "Send to a supplier" }).click();
+  await pickAction(page, `Change step 10 (${press})`, "Send to a supplier");
   // By name: the supplier list still closing counts as a second dialog.
   const raise = page.getByRole("dialog", { name: "Purchase order for outwork" });
-  await raise.getByRole("combobox", { name: "What they do" }).click();
-  await page.getByRole("option", { name: "Printing", exact: true }).click();
-  await raise.getByRole("combobox", { name: "Supplier" }).click();
-  await page.getByRole("option", { name: supplier }).click();
+  await choose(raise, "What they do", "Printing", { exact: true });
+  await choose(raise, "Supplier", supplier);
   await expect(raise.getByRole("spinbutton", { name: "Quantity" })).toHaveValue("1000");
   await raise.getByRole("spinbutton", { name: "Price" }).fill("0.25");
   // The dialog says what it is still waiting for.
@@ -70,20 +68,18 @@ test("sends one step of a job to a supplier, and books its hand work by crew", a
   await closeWith(raise, "Raise purchase order");
 
   const outwork = page.locator("section").filter({ hasText: "Work suppliers do for this job" });
-  const step = outwork.getByRole("row").filter({ hasText: "Step 10 · Printing" });
-  await expect(step).toContainText("On order");
-  await expect(step).toContainText(supplier);
+  const step = rowWith(outwork, "Step 10 · Printing");
+  await says(step, "On order", supplier);
 
   // What went out is recorded against the order.
-  await step.getByRole("button", { name: "Send out" }).click();
-  const send = page.getByRole("dialog");
+  const send = await openDialog(step, "Send out");
   await expect(send.getByRole("spinbutton", { name: "Quantity sent" })).toHaveValue("1000");
   await send.getByRole("button", { name: "Record" }).click();
   await expect(step).toContainText("With supplier");
 
   // The planning screen shows it due back.
   await page.goto("/planning?layout=calendar");
-  const due = page.getByRole("row").filter({ hasText: String(woNo) });
+  const due = rowWith(page, String(woNo));
   await expect(due).toContainText("With supplier");
 
   // Received on its purchase order, the step is done and its cost is on the job.
@@ -91,8 +87,7 @@ test("sends one step of a job to a supplier, and books its hand work by crew", a
   // Wide enough for every column of the PO's lines: a narrower screen leaves some out.
   await page.setViewportSize({ width: 2200, height: 900 });
   await expect(page.getByRole("link", { name: `${woNo}, step 10` })).toBeVisible();
-  await page.getByRole("button", { name: "Receive goods" }).click();
-  const receive = page.getByRole("dialog");
+  const receive = await openDialog(page, "Receive goods");
   await receive.getByRole("spinbutton").first().fill("1000");
   await closeWith(receive, "Book receipt");
   await page.getByRole("link", { name: `${woNo}, step 10` }).click();
@@ -104,8 +99,7 @@ test("sends one step of a job to a supplier, and books its hand work by crew", a
   const book = page.getByRole("dialog");
   await expect(book.getByRole("combobox", { name: "Operation" })).toContainText(bench);
   await expect(book.getByRole("spinbutton", { name: "Run hours" })).toHaveCount(0);
-  await book.getByRole("combobox", { name: "Crew lead" }).click();
-  await page.getByRole("option", { name: lead }).click();
+  await choose(book, "Crew lead", lead);
   await book.getByRole("spinbutton", { name: "Crew size" }).fill("3");
   await book.getByRole("spinbutton", { name: "Good" }).fill("500");
   await expect(book.getByTestId("crew-standard")).toContainText("6 labour hours");
@@ -115,8 +109,7 @@ test("sends one step of a job to a supplier, and books its hand work by crew", a
   await expect(book).toBeHidden();
   await expect(page.getByRole("cell", { name: "3 people · 6h std" })).toBeVisible();
   // 6 hours at 40, on top of the outwork.
-  await expect(page.getByTestId("job-costs")).toContainText("$240.00");
-  await expect(page.getByTestId("job-costs")).toContainText("$490.00");
+  await says(page.getByTestId("job-costs"), "$240.00", "$490.00");
 });
 
 test("adds a supplier's step to a job without asking for a machine of ours", async ({
@@ -125,15 +118,13 @@ test("adds a supplier's step to a job without asking for a machine of ours", asy
 }) => {
   const { woNo } = await newOrder(rpc);
   await page.goto(`/production/${woNo}`);
-  await page.getByRole("button", { name: "Add step" }).click();
-  const add = page.getByRole("dialog", { name: "Add a step" });
+  const add = await openDialog(page, "Add step", "Add a step");
   await expect(add.getByRole("combobox", { name: "Machine" })).toBeVisible();
-  await add.getByRole("combobox", { name: "Done by" }).click();
-  await page.getByRole("option", { name: /Printing/ }).click();
+  await choose(add, "Done by", /Printing/);
   await expect(add.getByRole("combobox", { name: "Machine" })).toHaveCount(0);
   await closeWith(add, "Add to route");
   const outwork = page.locator("section").filter({ hasText: "Work suppliers do for this job" });
-  await expect(outwork.getByRole("row").filter({ hasText: "Printing" })).toContainText("No PO yet");
+  await expect(rowWith(outwork, "Printing")).toContainText("No PO yet");
 });
 
 test("buys an order line whole from a supplier and completes its job on receipt", async ({
@@ -142,16 +133,14 @@ test("buys an order line whole from a supplier and completes its job on receipt"
 }) => {
   const { supplier, orderNo, woNo } = await newOrder(rpc);
   await page.goto(`/orders/${orderNo}`);
-  await page.getByRole("button", { name: "Actions for line 1" }).click();
-  await page.getByRole("menuitem", { name: "Buy from a supplier" }).click();
+  await pickAction(page, "Actions for line 1", "Buy from a supplier");
   const buy = page.getByRole("dialog", { name: "Buy the whole item from a supplier" });
-  await buy.getByRole("combobox", { name: "Supplier" }).click();
-  await page.getByRole("option", { name: supplier }).click();
+  await choose(buy, "Supplier", supplier);
   await expect(buy.getByRole("spinbutton", { name: "Quantity" })).toHaveValue("1000");
   await buy.getByRole("spinbutton", { name: "Price" }).fill("1.10");
   await buy.getByLabel("Due back").fill(businessDaysFromToday(10));
   await closeWith(buy, "Raise purchase order");
-  const row = page.getByRole("row").filter({ hasText: "Whole item" });
+  const row = rowWith(page, "Whole item");
   await expect(row).toContainText("On order");
 
   // Its job has nothing to plan or book.
@@ -166,7 +155,7 @@ test("buys an order line whole from a supplier and completes its job on receipt"
   });
   await page.reload();
   await expect(page.getByRole("heading", { level: 1 })).toContainText("Complete");
-  await expect(page.getByRole("row").filter({ hasText: "Whole item" })).toContainText("Back");
+  await expect(rowWith(page, "Whole item")).toContainText("Back");
   await expect(page.getByTestId("job-costs")).toContainText("$1,100.00");
 });
 
@@ -179,8 +168,7 @@ test("adds a sundry bought for a job to the job's cost", async ({ page, rpc }) =
   // Wide enough for every column of the PO's lines.
   await page.setViewportSize({ width: 2200, height: 900 });
   await page.goto(`/purchasing/${poNo}`);
-  await page.getByRole("button", { name: "Add line" }).click();
-  const line = page.getByRole("dialog");
+  const line = await openDialog(page, "Add line");
   await line.getByLabel("Description").fill("ZZ corner posts");
   await line.getByLabel("Quantity", { exact: true }).fill("1");
   await line.getByLabel(/^Price/).fill("35");
@@ -195,8 +183,7 @@ test("adds a sundry bought for a job to the job's cost", async ({ page, rpc }) =
 
   await page.goto(`/production/${woNo}`);
   const costs = page.getByTestId("job-costs");
-  await expect(costs).toContainText("Outwork and sundries");
-  await expect(costs).toContainText("$35.00");
+  await says(costs, "Outwork and sundries", "$35.00");
 
   // The supplier never sees the job, so it changes on a sent PO, which stays locked.
   await rpc.recordPurchaseOrderSent({ poNo, method: "email" });

@@ -4,6 +4,7 @@ import { expect, type Rpc, test } from "./fixtures.ts";
 import { newJob, stubPrint, testCode } from "./print-helpers.ts";
 import { addCode } from "./records.ts";
 import { handOver, scan } from "./scanner.ts";
+import { rowWith } from "./screen.ts";
 
 /**
  * Receiving from the forklift's "Deliveries coming in", and the other windows and pages its screen
@@ -47,7 +48,7 @@ async function dueToday(
 async function openReceive(page: Page, poNo: number) {
   await page.goto("/expected-deliveries/forklift");
   const receive = page.getByRole("dialog", { name: "Receive goods" });
-  const row = page.getByRole("row").filter({ hasText: `PO ${poNo}/1` });
+  const row = rowWith(page, `PO ${poNo}/1`);
   await row.getByRole("button", { name: "Receive" }).tap({ timeout: 30_000 });
   await expect(receive).toBeVisible();
   return receive;

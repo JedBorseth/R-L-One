@@ -4,6 +4,7 @@ import { chooseInvoiceCustomer, openManualInvoice } from "./invoice-helpers.ts";
 import { downloadPdf, textBeyond } from "./pdf-text.ts";
 import { testCode } from "./print-helpers.ts";
 import { closeWith, newTaxCode, orderItem, priceAndApprove } from "./records.ts";
+import { choose, fillIn, isRefused, openDialog, press, says } from "./screen.ts";
 
 test.describe.configure({ timeout: 90_000 });
 
@@ -47,14 +48,13 @@ test("a print range reads a number with a comma, and says when it can't read one
   // The customer's three invoices; the range takes the first two.
   await page.goto(`/invoices/print?customer=${code}`);
   await expect(page.getByRole("heading", { name: "3 documents to print" })).toBeVisible();
-  await page.getByLabel("From invoice no.").fill(String(first.invoiceNo));
-  await page.getByLabel("To invoice no.").fill(`${second.invoiceNo}l`);
-  await page.getByRole("button", { name: "Show invoices" }).click();
-  await expect(page.getByRole("alert")).toContainText(
-    `"${second.invoiceNo}l" isn't an invoice number.`,
-  );
+  await fillIn(page, {
+    "From invoice no.": String(first.invoiceNo),
+    "To invoice no.": `${second.invoiceNo}l`,
+  });
+  await isRefused(page, "Show invoices", `"${second.invoiceNo}l" isn't an invoice number.`);
   await page.getByLabel("To invoice no.").fill(second.invoiceNo.toLocaleString("en-CA"));
-  await page.getByRole("button", { name: "Show invoices" }).click();
+  await press(page, "Show invoices");
   await expect(page.getByRole("heading", { name: "2 documents to print" })).toBeVisible();
   await expect(page).toHaveURL(new RegExp(`toNo=${second.invoiceNo}`));
 });
@@ -87,9 +87,11 @@ test("a manual invoice shows the total it will be saved with", async ({ page, rp
   const { code } = await newCustomer(rpc, { ratePct: 12 });
   const dialog = await newManualInvoice(page, code);
   // Prices are entered to 3 decimals: 100,000 at 0.123, plus 12%.
-  await dialog.getByLabel("Description, line 1").fill("ZZ labels");
-  await dialog.getByLabel("Quantity, line 1").fill("100000");
-  await dialog.getByLabel("Price, line 1").fill("0.12345");
+  await fillIn(dialog, {
+    "Description, line 1": "ZZ labels",
+    "Quantity, line 1": "100000",
+    "Price, line 1": "0.12345",
+  });
   await expect(dialog.getByTestId("manual-invoice-total")).toContainText("$13,776.00");
   await closeWith(dialog, "Create invoice");
   const [invoice] = await rpc.listInvoices({ customerCode: code });
@@ -104,8 +106,7 @@ test("a manual invoice reads $1,234.50, and refuses a fraction instead of runnin
   const dialog = await newManualInvoice(page, code);
   const quantity = dialog.getByLabel("Quantity, line 1");
   const total = dialog.getByTestId("manual-invoice-total");
-  await dialog.getByLabel("Description, line 1").fill("ZZ design work");
-  await dialog.getByLabel("Price, line 1").fill("$1,234.50");
+  await fillIn(dialog, { "Description, line 1": "ZZ design work", "Price, line 1": "$1,234.50" });
   await quantity.pressSequentially("1 1/2");
   await quantity.press("Enter");
   await expect(page.getByRole("alert").filter({ hasText: "type 1.5" })).toBeVisible();
@@ -129,11 +130,9 @@ test("a manual invoice for a US dollar order says US dollars, whatever the accou
   const dialog = await newManualInvoice(page, code);
   const total = dialog.getByTestId("manual-invoice-total");
   await expect(total).toContainText("CAD");
-  await dialog.getByRole("combobox", { name: "Our order no." }).click();
-  await page.getByRole("option", { name: new RegExp(`^${order.orderNo}`) }).click();
-  await expect(total).toContainText("$500.00");
-  await expect(total).toContainText("USD");
-  await dialog.getByRole("button", { name: "Create invoice" }).click();
+  await choose(dialog, "Our order no.", new RegExp(`^${order.orderNo}`));
+  await says(total, "$500.00", "USD");
+  await press(dialog, "Create invoice");
   await expect(page.getByText(/\$500\.00 USD \(\$[\d.]+ CAD\) for ZZ Forms/)).toBeVisible();
 });
 
@@ -180,15 +179,14 @@ test("a credit override asks before dropping a reason, and links to the invoice 
 
   await page.goto(`/finance/credit-overrides?customer=${code}`);
   await expect(page.getByText("No credit overrides.")).toBeVisible();
-  await page.getByRole("button", { name: "Add override" }).click();
-  const dialog = page.getByRole("dialog", { name: "Add credit override" });
+  const dialog = await openDialog(page, "Add override", "Add credit override");
   await expect(dialog.getByRole("combobox", { name: "Customer" })).toContainText(name);
   await dialog.getByLabel("Lets through").click();
   await page.getByRole("option", { name: "One shipment" }).click();
   await dialog.getByLabel("Reason").fill("ZZ cheque received");
   await page.keyboard.press("Escape");
   const discard = page.getByRole("alertdialog", { name: "Discard changes?" });
-  await discard.getByRole("button", { name: "Keep editing" }).click();
+  await press(discard, "Keep editing");
   await closeWith(dialog, "Add override");
 
   // A manual invoice that ships the goods uses it up.

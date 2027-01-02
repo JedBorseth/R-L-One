@@ -1,6 +1,7 @@
 import { expect, type Rpc, test } from "./fixtures.ts";
 import { testCode } from "./quotes-helpers.ts";
 import { closeWith, orderItem } from "./records.ts";
+import { fillIn, openDialog, press, says } from "./screen.ts";
 
 test.describe.configure({ timeout: 120_000 });
 
@@ -51,8 +52,7 @@ test("runs an item on a stock sheet size, and its jobs and Board to order use it
 }) => {
   const { specNo, grade } = await itemOnMillBoard(rpc);
   await page.goto(`/specs/${specNo}`);
-  await page.getByRole("button", { name: "Edit", exact: true }).click();
-  const sheet = page.getByRole("dialog");
+  const sheet = await openDialog(page, "Edit", undefined, { exact: true });
   const plan = sheet.getByTestId("production-sheet");
 
   // Worked out from the blank at first: one up, no trim, a sheet a box.
@@ -63,10 +63,13 @@ test("runs an item on a stock sheet size, and its jobs and Board to order use it
   await plan.getByLabel("Run on a stock sheet size").click();
   await page.getByRole("option", { name: `50″ × 82″ · ${grade} · 4 up · 400 free` }).click();
   const figures = plan.getByTestId("sheet-figures");
-  await expect(figures).toContainText("50″ × 82″");
-  await expect(figures).toContainText("4 (2 across × 2 along)");
-  await expect(figures).toContainText("2″ width · 2″ length");
-  await expect(figures).toContainText("6.3% of the sheet");
+  await says(
+    figures,
+    "50″ × 82″",
+    "4 (2 across × 2 along)",
+    "2″ width · 2″ length",
+    "6.3% of the sheet",
+  );
   await expect(plan.getByTestId("sheets-needed")).toHaveText("250 sheets (4 up, no overs)");
   await expect(sheet.getByTestId("calc-Sheet size")).toContainText("Manual");
   await plan.getByLabel("Sheets for").fill("1001");
@@ -75,7 +78,7 @@ test("runs an item on a stock sheet size, and its jobs and Board to order use it
   // A different number up on the same sheet: the blanks no longer fit.
   await sheet.getByLabel("Number out along", { exact: true }).fill("3");
   await expect(plan.getByRole("alert")).toContainText("The blanks do not fit");
-  await plan.getByRole("button", { name: "Lay out on this sheet" }).click();
+  await press(plan, "Lay out on this sheet");
   await expect(sheet.getByLabel("Number out along", { exact: true })).toHaveValue("2");
 
   await closeWith(sheet, "Save");
@@ -129,13 +132,11 @@ test("counts whole partitions on the sheet of a partition, not its long pieces",
     },
   });
   await page.goto(`/specs/${specNo}`);
-  await page.getByRole("button", { name: "Edit", exact: true }).click();
-  const sheet = page.getByRole("dialog");
+  const sheet = await openDialog(page, "Edit", undefined, { exact: true });
   const plan = sheet.getByTestId("production-sheet");
 
   // Six come off it, which six long pieces side by side would not.
-  await sheet.getByLabel("Number out across", { exact: true }).fill("6");
-  await sheet.getByLabel("Number out along", { exact: true }).fill("1");
+  await fillIn(sheet, { "Number out across": "6", "Number out along": "1" }, { exact: true });
   await expect(plan.getByTestId("sheet-figures")).toContainText("6 (6 across × 1 along)");
   await expect(plan.getByRole("alert")).toHaveCount(0);
 
@@ -144,6 +145,6 @@ test("counts whole partitions on the sheet of a partition, not its long pieces",
     "41 whole partitions a sheet is more than the layout fits, 6",
   );
   // Laid out, it is the six whole partitions, not the twelve long pieces it would hold.
-  await plan.getByRole("button", { name: "Lay out on this sheet" }).click();
+  await press(plan, "Lay out on this sheet");
   await expect(plan.getByTestId("sheet-figures")).toContainText("6 (3 across × 2 along)");
 });

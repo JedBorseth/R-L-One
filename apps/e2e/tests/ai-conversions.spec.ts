@@ -1,6 +1,7 @@
 import { pageAs } from "./auth.ts";
 import { expect, test } from "./fixtures.ts";
 import { newCustomer, sendButton } from "./quotes-helpers.ts";
+import { linksTo, openDialog, panelNamed, press, rowWith, says } from "./screen.ts";
 
 const SOURCE = "ZZ Quotes/ZZ1 RSC 12x10x8.xlsx";
 
@@ -23,27 +24,29 @@ test("an item converted by AI is approved only once someone has checked it", asy
   // The catalogue marks it, and filters to the items waiting for a check.
   await page.goto("/specs?ai=true");
   await page.getByRole("textbox", { name: "Search" }).fill(code);
-  const row = page.getByRole("row").filter({ hasText: spec.specNo });
+  const row = rowWith(page, spec.specNo);
   await expect(row).toContainText("AI, not checked");
 
   await page.goto(`/specs/${spec.specNo}`);
   const notice = page.getByRole("region", { name: "AI conversion" });
-  await expect(notice).toContainText("Converted by AI, not checked yet");
-  await expect(notice).toContainText(SOURCE);
-  await expect(notice).toContainText("low confidence");
-  await expect(notice).toContainText("Board grade guessed from the 32C column.");
+  await says(
+    notice,
+    "Converted by AI, not checked yet",
+    SOURCE,
+    "low confidence",
+    "Board grade guessed from the 32C column.",
+  );
 
   // Approval waits for the check.
-  await page.getByRole("button", { name: "Approve", exact: true }).click();
-  const approve = page.getByRole("dialog");
+  const approve = await openDialog(page, "Approve", undefined, { exact: true });
   await expect(approve).toContainText("Checked after AI conversion.");
   await expect(approve.getByRole("button", { name: "Approve anyway" })).toBeDisabled();
-  await approve.getByRole("button", { name: "Cancel" }).click();
+  await press(approve, "Cancel");
 
-  await notice.getByRole("button", { name: "Mark checked" }).click();
+  await press(notice, "Mark checked");
   const confirm = page.getByRole("alertdialog");
   await expect(confirm).toContainText(SOURCE);
-  await confirm.getByRole("button", { name: "Mark checked" }).click();
+  await press(confirm, "Mark checked");
   await expect(notice).toBeHidden();
   await expect(page.getByText(`Converted by AI from ${SOURCE}`)).toBeVisible();
   await page.getByRole("tab", { name: "History", exact: true }).click();
@@ -51,10 +54,9 @@ test("an item converted by AI is approved only once someone has checked it", asy
     "AI conversion checked",
   );
 
-  await page.getByRole("button", { name: "Approve", exact: true }).click();
-  const again = page.getByRole("dialog");
+  const again = await openDialog(page, "Approve", undefined, { exact: true });
   await expect(again).not.toContainText("Checked after AI conversion");
-  await again.getByRole("button", { name: "Approve anyway" }).click();
+  await press(again, "Approve anyway");
   await expect(page.getByRole("heading", { level: 1 })).toContainText("Approved");
 });
 
@@ -71,24 +73,23 @@ test("a quote converted by AI goes nowhere until someone has checked it", async 
   await page.goto(`/specs?q=${code}`);
   await page.getByRole("link", { name: "Look for it in quotes" }).click();
   await expect(page).toHaveURL(/\/quotes\?/);
-  await expect(page.getByRole("row").filter({ hasText: quote.reference })).toBeVisible();
+  await expect(rowWith(page, quote.reference)).toBeVisible();
   await page.goto(`/quotes?tab=draft&q=${code}`);
   await expect(page.getByText("No quotes match")).toBeVisible();
 
   // The list has a tab for the quotes waiting for a check.
   await page.goto("/quotes?tab=ai");
-  const row = page.getByRole("row").filter({ hasText: quote.reference });
+  const row = rowWith(page, quote.reference);
   await expect(row).toContainText("AI, not checked");
 
   await page.goto(`/quotes/${quote.quoteNo}`);
   const notice = page.getByRole("region", { name: "AI conversion" });
-  await expect(notice).toContainText("Converted by AI, not checked yet");
-  await expect(notice).toContainText("ZZ Quotes/ZZ2 Pads.pdf");
+  await says(notice, "Converted by AI, not checked yet", "ZZ Quotes/ZZ2 Pads.pdf");
   await expect(sendButton(page)).toBeDisabled();
   await expect(page.getByRole("button", { name: "Convert to order" })).toBeDisabled();
 
-  await notice.getByRole("button", { name: "Mark checked" }).click();
-  await page.getByRole("alertdialog").getByRole("button", { name: "Mark checked" }).click();
+  await press(notice, "Mark checked");
+  await press(page.getByRole("alertdialog"), "Mark checked");
   await expect(notice).toBeHidden();
   await expect(page.getByText("Converted by AI from ZZ Quotes/ZZ2 Pads.pdf")).toBeVisible();
 });
@@ -117,10 +118,7 @@ test("an old quote keeps its original file beside it while it is checked", async
     buffer: Buffer.from("%PDF-1.4\n% ZZ old docket\n"),
   });
   await expect(page.getByRole("list", { name: "Original quote" })).toContainText("ZZ3 Docket.pdf");
-  await expect(notice.getByRole("link", { name: "Open original quote" })).toHaveAttribute(
-    "href",
-    /^\/files\/attachments\/\d+$/,
-  );
+  await linksTo(notice, "Open original quote", /^\/files\/attachments\/\d+$/);
 });
 
 test("an imported item opens its original quote, which the shop floor never sees", async ({
@@ -140,16 +138,14 @@ test("an imported item opens its original quote, which the shop floor never sees
   // None attached yet: the item is on the list to attach by hand.
   await page.goto("/specs?noquote=true");
   await page.getByRole("textbox", { name: "Search" }).fill(code);
-  await expect(page.getByRole("row").filter({ hasText: spec.specNo })).toBeVisible();
+  await expect(rowWith(page, spec.specNo)).toBeVisible();
   await page.goto(`/specs/${spec.specNo}`);
   const notice = page.getByRole("region", { name: "AI conversion" });
   await expect(notice).toContainText("Its original quote isn't attached yet");
 
   // Attached by hand under Original quote, it opens from the notice in one click.
   await page.getByRole("tab", { name: "Documents", exact: true }).click();
-  const original = page.locator("section").filter({
-    has: page.getByRole("heading", { name: "Original quote", exact: true }),
-  });
+  const original = panelNamed(page, "Original quote", { exact: true });
   await original.getByLabel("Upload original quote").setInputFiles({
     name: "ZZ1 NEW Docket.pdf",
     mimeType: "application/pdf",
@@ -158,9 +154,7 @@ test("an imported item opens its original quote, which the shop floor never sees
   await expect(original.getByRole("list", { name: "Original quote" })).toContainText(
     "ZZ1 NEW Docket.pdf",
   );
-  const files = page.locator("section").filter({
-    has: page.getByRole("heading", { name: "Files", exact: true }),
-  });
+  const files = panelNamed(page, "Files", { exact: true });
   await expect(files).toContainText("No files yet");
   const open = notice.getByRole("link", { name: "Open original quote" });
   await expect(open).toHaveAttribute("href", /^\/files\/attachments\/\d+$/);

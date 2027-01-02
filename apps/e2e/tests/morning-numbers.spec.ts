@@ -1,6 +1,7 @@
 import type { Page } from "@playwright/test";
 import { pageAs } from "./auth.ts";
 import { expect, test } from "./fixtures.ts";
+import { press } from "./screen.ts";
 
 /** The dashboard, once the morning numbers have loaded. */
 async function openMorningNumbers(page: Page) {
@@ -44,7 +45,7 @@ test("an admin sets the revenue target on Setup › Company and the tile measure
   await page.goto("/setup/company");
   const target = page.getByLabel("Revenue per labour hour target ($)");
   await target.fill("123");
-  await page.getByRole("button", { name: "Save company details" }).click();
+  await press(page, "Save company details");
   await expect(page.getByText("Company details saved")).toBeVisible();
 
   const section = await openMorningNumbers(page);
@@ -55,7 +56,7 @@ test("an admin sets the revenue target on Setup › Company and the tile measure
   // Put it back to no target.
   await page.goto("/setup/company");
   await page.getByLabel("Revenue per labour hour target ($)").fill("");
-  await page.getByRole("button", { name: "Save company details" }).click();
+  await press(page, "Save company details");
   await expect(page.getByText("Company details saved")).toBeVisible();
 });
 

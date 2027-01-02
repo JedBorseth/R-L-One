@@ -3,6 +3,7 @@ import type { Page } from "@playwright/test";
 import { expect, test } from "./fixtures.ts";
 import { testCode } from "./quotes-helpers.ts";
 import { CARTON, customerNamed } from "./records.ts";
+import { press, rowWith } from "./screen.ts";
 
 test.describe.configure({ timeout: 120_000 });
 
@@ -51,7 +52,7 @@ test("a list loads more rows as you scroll, and searches, sorts and exports on t
     await route.continue({ postData: body.replaceAll('"limit":500', '"limit":50') });
   });
   const saved = page.waitForEvent("download");
-  await page.getByRole("button", { name: "Export CSV" }).click();
+  await press(page, "Export CSV");
   await expect(page.getByRole("button", { name: "Exporting… 50 rows so far" })).toBeDisabled();
   release();
   const csv = await readFile((await (await saved).path()) ?? "", "utf8");
@@ -72,9 +73,9 @@ test("a list loads more rows as you scroll, and searches, sorts and exports on t
   // Sorted by name on the server: the oldest one, which was not on the first page, comes top.
   await page.goto(`/customers?q=${tag}`);
   await expect(count).toHaveText("First 100 accounts");
-  await expect(page.getByRole("row").filter({ hasText: codeOf(tag, 0) })).toHaveCount(0);
+  await expect(rowWith(page, codeOf(tag, 0))).toHaveCount(0);
   const nameHeader = page.getByRole("columnheader", { name: "Name" });
-  await nameHeader.getByRole("button", { name: "Name" }).click();
+  await press(nameHeader, "Name");
   await expect(nameHeader).toHaveAttribute("aria-sort", "ascending");
   await expect(bodyRows(page).first()).toContainText(codeOf(tag, 0));
 

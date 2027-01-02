@@ -1,6 +1,7 @@
 import type { Page } from "@playwright/test";
 import { expect, type Rpc, test } from "./fixtures.ts";
 import { testCode } from "./quotes-helpers.ts";
+import { press, rowWith } from "./screen.ts";
 
 test.describe.configure({ timeout: 120_000 });
 
@@ -33,7 +34,7 @@ async function newSuppliers(rpc: Rpc) {
 }
 
 const bodyRows = (page: Page) => page.getByRole("row").filter({ has: page.getByRole("cell") });
-const rowOf = (page: Page, code: string) => page.getByRole("row").filter({ hasText: code });
+const rowOf = (page: Page, code: string) => rowWith(page, code);
 const top = async (locator: ReturnType<Page["locator"]>) => (await locator.boundingBox())!.y;
 
 /** Wait for the list, sorted by code so each row's place is known. */
@@ -163,7 +164,7 @@ test("a list with labelled filters keeps them and its headings in view", async (
   }
   await page.goto(`/setup/materials?q=${tag}`);
   const search = page.getByLabel("Search", { exact: true });
-  const grades = page.getByRole("row").filter({ hasText: tag });
+  const grades = rowWith(page, tag);
   await expect(grades).toHaveCount(COUNT);
   // Until the page has loaded, the router puts it back to the top.
   await expect(async () => {
@@ -214,7 +215,7 @@ test("board inventory and reports draw 100 rows, and the rest when they are need
       ),
     );
   }
-  const rows = page.getByRole("row").filter({ hasText: `ZZ ${tag}` });
+  const rows = rowWith(page, `ZZ ${tag}`);
   const count = page.getByTestId("list-count");
 
   // Board inventory: more rows come by scrolling, and Back returns to as long a list.
@@ -242,7 +243,7 @@ test("board inventory and reports draw 100 rows, and the rest when they are need
   await expect(page.getByRole("table", { name: "Sizes to order" })).toBeVisible();
   await count.scrollIntoViewIfNeeded();
   await expect(count).toHaveText(`First 100 of ${LONG} rows`);
-  await page.getByRole("button", { name: "Load more" }).click();
+  await press(page, "Load more");
   // The ticked size has a row under Re-order as well.
   await expect(rows.and(page.locator('[data-testid^="board-"]'))).toHaveCount(200);
 
@@ -271,7 +272,7 @@ test("a plain table draws 100 rows, and every one for the browser's find", async
     );
   }
   await page.goto(`/setup/materials?q=${tag}`);
-  const grades = page.getByRole("row").filter({ hasText: tag });
+  const grades = rowWith(page, tag);
   await expect(page.getByTestId("list-count")).toHaveText(`First 100 of ${LONG} rows`);
   await expect(grades).toHaveCount(100);
   await page.keyboard.press("Control+f");

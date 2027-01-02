@@ -1,6 +1,7 @@
 import { expect, type Rpc, test } from "./fixtures.ts";
 import { testCode } from "./print-helpers.ts";
 import { closeWith } from "./records.ts";
+import { isRefused, openDialog, says } from "./screen.ts";
 import { delivery, testDate } from "./transport-helpers.ts";
 
 test.describe.configure({ timeout: 180_000 });
@@ -56,8 +57,7 @@ test("a customer switched on is emailed our driver's proof of delivery, by itsel
     await page.goto(`/customers/${short.code}?tab=details`);
     const details = page.getByRole("tabpanel", { name: "Details" });
     await expect(details).toContainText("Not emailed");
-    await page.getByRole("button", { name: "Edit" }).click();
-    const sheet = page.getByRole("dialog", { name: new RegExp(`Edit ${short.name}`) });
+    const sheet = await openDialog(page, "Edit", new RegExp(`Edit ${short.name}`));
     await sheet.getByLabel("Email proof of delivery").check();
     await closeWith(sheet, "Save");
     await expect(details).toContainText("Emailed when our driver delivers");
@@ -70,11 +70,9 @@ test("a customer switched on is emailed our driver's proof of delivery, by itsel
     await page.goto(`/despatches/${short.despatchNo}`);
     const emails = page.getByRole("region", { name: "Proof of delivery emails" });
     await expect(emails).toContainText("Goes to zz.dock@example.com");
-    await emails.getByRole("button", { name: "Email proof of delivery" }).click();
-    await expect(emails.getByRole("alert")).toContainText("Not sent: email isn't set up here");
+    await isRefused(emails, "Email proof of delivery", "Not sent: email isn't set up here");
     const log = emails.getByRole("list", { name: "Proof of delivery email log" });
-    await expect(log).toContainText("Not emailed");
-    await expect(log).toContainText("Sent by hand");
+    await says(log, "Not emailed", "Sent by hand");
 
     // All good, to a customer switched on: it goes by itself once the delivery is saved.
     await rpc.updateCustomer({ code: allGood.code, emailProofOfDelivery: true });
@@ -86,8 +84,7 @@ test("a customer switched on is emailed our driver's proof of delivery, by itsel
       .toBe(1);
     await page.goto(`/despatches/${allGood.despatchNo}`);
     const automatic = page.getByRole("list", { name: "Proof of delivery email log" });
-    await expect(automatic).toContainText("Automatic");
-    await expect(automatic).toContainText("Not sent: email isn't set up here");
+    await says(automatic, "Automatic", "Not sent: email isn't set up here");
 
     // The order's status link names the BOL and opens the customer's copy, and no other's.
     const [order] = await rpc.listSalesOrders({ customerCode: allGood.code });

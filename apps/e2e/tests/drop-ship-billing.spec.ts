@@ -3,6 +3,7 @@ import { businessDaysFromToday } from "./dates.ts";
 import { expect, type Rpc, test } from "./fixtures.ts";
 import { newJob, testCode } from "./print-helpers.ts";
 import { newTaxCode, priceAndApprove } from "./records.ts";
+import { isRefused, openDialog, press, says } from "./screen.ts";
 
 test.describe.configure({ timeout: 120_000 });
 
@@ -58,7 +59,7 @@ async function createBol(page: Page, code: string, ref: string) {
   await page.goto("/despatch");
   await page.getByPlaceholder("Search lines…").fill(code);
   await page.getByRole("checkbox", { name: `Select line ${ref}` }).check(SEEN);
-  await page.getByRole("button", { name: "Create shipment…" }).click();
+  await press(page, "Create shipment…");
   return page.getByRole("dialog", { name: "Create BOL" });
 }
 
@@ -79,12 +80,10 @@ test("a drop-ship warns while its PO is not sent, and bills what the supplier de
   await expect(dialog.getByText("Supplier delivers · Any time")).toBeVisible(SEEN);
   // Nobody asked the supplier to ship: it says so, and who can, before anything is billed.
   const unsent = dialog.getByTestId("supplier-not-sent");
-  await expect(unsent).toContainText(`PO ${poNo} has not been sent to ${supplierName}`);
-  await expect(unsent).toContainText("Purchasing");
-  await dialog.getByRole("button", { name: "Ship and invoice" }).click();
-  await expect(dialog.getByRole("alert")).toContainText("Send the supplier its PO first");
+  await says(unsent, `PO ${poNo} has not been sent to ${supplierName}`, "Purchasing");
+  await isRefused(dialog, "Ship and invoice", "Send the supplier its PO first");
   await unsent.getByRole("checkbox", { name: "The supplier already has this order" }).check();
-  await dialog.getByRole("button", { name: "Ship and invoice" }).click();
+  await press(dialog, "Ship and invoice");
   await expect(dialog).toBeHidden(SEEN);
   const { despatchNo, invoiceNo } = await shipmentOf(rpc, code);
   const fromSupplier = page.getByRole("region", { name: "Shipped by the supplier" });
@@ -103,12 +102,11 @@ test("a drop-ship warns while its PO is not sent, and bills what the supplier de
   await page.reload();
   await expect(fromSupplier).toContainText("The supplier delivered some of these goods", SEEN);
   await page.goto(`/invoices/${invoiceNo}`);
-  await page.getByRole("button", { name: "Issue", exact: true }).click(SEEN);
-  const issue = page.getByRole("dialog");
+  const issue = await openDialog(page, "Issue", undefined, { exact: true, ...SEEN });
   await expect(issue.getByRole("note", { name: "Not delivered yet" })).toContainText(
     `Only part delivered so far: PO ${poNo} is still open`,
   );
-  await issue.getByRole("button", { name: "Cancel" }).click();
+  await press(issue, "Cancel");
 
   // The rest never comes: the invoice bills the 800, and there is nothing left to warn of.
   await receive(300, true);
@@ -138,15 +136,14 @@ test("the Issue window says a pickup was not collected, and freight on a Collect
   // The customer pays the carrier, so freight of ours needs a reason.
   const freight = dialog.getByTestId("despatch-freight");
   await expect(freight).toContainText("None: the customer pays the carrier");
-  await freight.getByRole("button", { name: "Add freight" }).click();
+  await press(freight, "Add freight");
   await dialog.getByLabel("Freight amount").fill("95");
   await expect(freight.getByTestId("freight-reason")).toContainText(
     "freight on our invoice charges for it twice",
   );
-  await dialog.getByRole("button", { name: "Ship and invoice" }).click();
-  await expect(dialog.getByRole("alert")).toContainText("Say why this load bills freight");
+  await isRefused(dialog, "Ship and invoice", "Say why this load bills freight");
   await dialog.getByLabel("Why bill it all the same?").fill("ZZ they asked us to arrange it");
-  await dialog.getByRole("button", { name: "Ship and invoice" }).click();
+  await press(dialog, "Ship and invoice");
   await expect(dialog).toBeHidden(SEEN);
 
   const { despatchNo, invoiceNo } = await shipmentOf(rpc, code);
@@ -154,15 +151,17 @@ test("the Issue window says a pickup was not collected, and freight on a Collect
   await expect(page.getByText("ZZ they asked us to arrange it")).toBeVisible(SEEN);
 
   await page.goto(`/invoices/${invoiceNo}`);
-  await page.getByRole("button", { name: "Issue", exact: true }).click(SEEN);
-  const issue = page.getByRole("dialog");
+  const issue = await openDialog(page, "Issue", undefined, { exact: true, ...SEEN });
   const note = issue.getByRole("note", { name: "Not delivered yet" });
   await expect(note).toContainText("Not collected yet");
   await expect(note.getByRole("link", { name: `BOL ${despatchNo}` })).toBeVisible();
   const twice = issue.getByRole("note", { name: "Freight somebody else pays" });
-  await expect(twice).toContainText("the customer pays the carrier");
-  await expect(twice).toContainText("Billed because: ZZ they asked us to arrange it");
+  await says(
+    twice,
+    "the customer pays the carrier",
+    "Billed because: ZZ they asked us to arrange it",
+  );
   // It only tells: the invoice can still be issued.
-  await issue.getByRole("button", { name: "Issue" }).click();
+  await press(issue, "Issue");
   await expect(issue).toBeHidden(SEEN);
 });

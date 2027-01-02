@@ -1,6 +1,7 @@
 import { expect, test } from "./fixtures.ts";
 import { chooseInvoiceCustomer, openManualInvoice } from "./invoice-helpers.ts";
 import { closeWith, customerNamed } from "./records.ts";
+import { fillIn, openDialog } from "./screen.ts";
 
 test.describe.configure({ timeout: 120_000 });
 
@@ -24,17 +25,18 @@ test("adds a delivery address from the manual invoice, and invoices to it", asyn
 
   // The customer has no delivery address yet: one is added from here.
   const deliveredTo = dialog.getByRole("combobox", { name: "Delivered to" });
-  await dialog.getByRole("button", { name: "New address" }).click();
-  const address = page.getByRole("dialog", { name: "New delivery address" });
+  const address = await openDialog(dialog, "New address", "New delivery address");
   await address.getByLabel("Name", { exact: true }).fill("ZZ North Site");
   await address.getByLabel("City").fill("Northzed");
   await closeWith(address, "Add address");
 
   // Back on the invoice, with the new address picked.
   await expect(deliveredTo).toContainText("ZZ North Site");
-  await dialog.getByLabel("Description, line 1").fill("ZZ delivered pallets");
-  await dialog.getByLabel("Quantity, line 1").fill("1");
-  await dialog.getByLabel("Price, line 1").fill("50");
+  await fillIn(dialog, {
+    "Description, line 1": "ZZ delivered pallets",
+    "Quantity, line 1": "1",
+    "Price, line 1": "50",
+  });
   await closeWith(dialog, "Create invoice");
   await expect(page).toHaveURL(/invoice=7\d{5}/);
 

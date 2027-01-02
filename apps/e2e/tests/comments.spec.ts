@@ -2,6 +2,7 @@ import { signIn } from "./auth.ts";
 import { expect, test } from "./fixtures.ts";
 import { newQuote, openQuote, openQuoteTab } from "./quotes-helpers.ts";
 import { addCode } from "./records.ts";
+import { press, rowWith } from "./screen.ts";
 import { testCode } from "./test-codes.ts";
 
 test("comments on a record, mentions someone, and they are notified and reply", async ({
@@ -32,7 +33,7 @@ test("comments on a record, mentions someone, and they are notified and reply", 
   await expect(box).toHaveValue(`@${name} `);
   await box.pressSequentially("can we deliver today?");
   await expect(box).toHaveValue(`@${name} can we deliver today?`);
-  await thread.getByRole("button", { name: "Comment", exact: true }).click();
+  await press(thread, "Comment", { exact: true });
   const comments = thread.getByRole("list", { name: "Comments" });
   await expect(comments.getByTestId("comment")).toHaveCount(1);
   await expect(comments.getByText(`@${name}`)).toBeVisible();
@@ -61,7 +62,7 @@ test("comments on a record, mentions someone, and they are notified and reply", 
   await theirThread
     .getByRole("combobox", { name: "Add a comment" })
     .fill("Monday / Tuesday is preferred by the customer");
-  await theirThread.getByRole("button", { name: "Comment", exact: true }).click();
+  await press(theirThread, "Comment", { exact: true });
   await expect(theirThread.getByTestId("comment")).toHaveCount(2);
   // Opening the notification marked it read.
   await expect(theirs.getByRole("button", { name: "Notifications", exact: true })).toBeVisible();
@@ -75,7 +76,7 @@ test("a quote's comments are a tab of it, and a link to one opens it", async ({ 
   await thread
     .getByRole("combobox", { name: "Add a comment" })
     .fill("Customer X wants 4% off to win");
-  await thread.getByRole("button", { name: "Comment", exact: true }).click();
+  await press(thread, "Comment", { exact: true });
   await expect(thread.getByTestId("comment")).toContainText("Customer X wants 4% off to win");
   await expect(page.getByRole("tab", { name: "Comments, 1" })).toBeVisible();
 
@@ -90,13 +91,13 @@ test("a quote's comments are a tab of it, and a link to one opens it", async ({ 
   await expect(thread.getByTestId("comment")).toBeInViewport();
 
   // Each person can change or delete their own.
-  await thread.getByRole("button", { name: "Edit comment" }).click();
+  await press(thread, "Edit comment");
   await thread.getByRole("combobox", { name: "Edit comment" }).fill("Customer X wants 3% off");
-  await thread.getByRole("button", { name: "Save" }).click();
+  await press(thread, "Save");
   await expect(thread.getByTestId("comment")).toContainText("Customer X wants 3% off");
   await expect(thread.getByText("(edited)")).toBeVisible();
-  await thread.getByRole("button", { name: "Delete comment" }).click();
-  await page.getByRole("alertdialog").getByRole("button", { name: "Delete comment" }).click();
+  await press(thread, "Delete comment");
+  await press(page.getByRole("alertdialog"), "Delete comment");
   await expect(thread.getByText("No comments yet")).toBeVisible();
 });
 
@@ -141,8 +142,6 @@ test("giving someone a follow-up tells them on the bell", async ({ browser, rpc 
   // It opens their follow-ups, with the task on the list.
   await notice.click();
   await expect(theirs).toHaveURL(/\/crm\?assignedTo=/);
-  await expect(
-    theirs.getByRole("row").filter({ hasText: "Ask about the spring range" }),
-  ).toBeVisible();
+  await expect(rowWith(theirs, "Ask about the spring range")).toBeVisible();
   await context.close();
 });

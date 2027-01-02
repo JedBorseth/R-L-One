@@ -2,6 +2,7 @@ import { expect, test } from "./fixtures.ts";
 import { createTestMachine } from "./print-helpers.ts";
 import { testCode } from "./quotes-helpers.ts";
 import { CARTON, closeWith, orderItem } from "./records.ts";
+import { openDialog } from "./screen.ts";
 
 /**
  * Reverse scores on an item, and a machine's most reverse tools (OrderlineBOX `maxrevtools`,
@@ -29,8 +30,7 @@ test("marks an item's reverse scores and warns when a machine takes fewer revers
   await rpc.setSpecQtyBreaks({ specNo: spec.specNo, breaks: [{ quantity: 100, priceEach: 1.5 }] });
 
   await page.goto(`/specs/${spec.specNo}`);
-  await page.getByRole("button", { name: "Edit", exact: true }).click();
-  const sheet = page.getByRole("dialog");
+  const sheet = await openDialog(page, "Edit", undefined, { exact: true });
   const reverse = sheet.getByRole("group", { name: "Reverse scores" });
   await expect(reverse.getByRole("checkbox")).toHaveCount(4);
   await reverse.getByRole("checkbox", { name: /^Line 1 at 1\.625″/ }).click();

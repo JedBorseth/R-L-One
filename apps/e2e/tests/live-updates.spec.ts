@@ -1,6 +1,7 @@
 import type { Page } from "@playwright/test";
 import { expect, test } from "./fixtures.ts";
 import { newCustomer } from "./quotes-helpers.ts";
+import { openPage } from "./screen.ts";
 
 test.describe.configure({ timeout: 90_000 });
 
@@ -16,8 +17,7 @@ const stillHere = (page: Page) =>
 
 test("a screen shows what somebody else changed, without a reload", async ({ page, rpc }) => {
   const customer = await newCustomer(rpc);
-  await page.goto(`/customers/${customer.code}`);
-  await expect(page.getByRole("heading", { level: 1, name: customer.name })).toBeVisible();
+  await openPage(page, `/customers/${customer.code}`, customer.name);
   await markLoaded(page);
 
   const name = `${customer.name} renamed`;

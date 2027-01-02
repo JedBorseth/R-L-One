@@ -1,4 +1,5 @@
 import type { Locator } from "@playwright/test";
+import { press } from "./screen.ts";
 
 /**
  * Types one way's scores on Edit item, a row each: clears the rows there are, then adds a
@@ -9,7 +10,7 @@ export async function fillScores(scope: Locator, label: string, parts: ReadonlyA
   const remove = list.getByRole("button", { name: /^Delete score/ });
   while ((await remove.count()) > 0) await remove.first().click();
   for (const [i, part] of parts.entries()) {
-    await scope.getByRole("button", { name: `Add score to ${label}`, exact: true }).click();
+    await press(scope, `Add score to ${label}`, { exact: true });
     await scope.getByLabel(`${label}, score ${i + 1} (in)`, { exact: true }).fill(part);
   }
 }

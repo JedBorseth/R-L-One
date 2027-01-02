@@ -2,6 +2,7 @@ import type { Page } from "@playwright/test";
 import { expect, type Rpc, test } from "./fixtures.ts";
 import { pickCustomer } from "./pickers.ts";
 import { addCode, CARTON, closeWith, orderItem, priceAndApprove } from "./records.ts";
+import { isRefused, openDialog, openPage, press, rowWith, says } from "./screen.ts";
 import { testCode } from "./test-codes.ts";
 
 test.describe.configure({ timeout: 120_000 });
@@ -69,10 +70,9 @@ test("Finished stock lists finished boxes; board and material are one filter awa
 }) => {
   const { location, finished, material } = await stockAtOneBay(rpc);
 
-  await page.goto(`/stock/pallets?location=${location}`);
-  await expect(page.getByRole("heading", { name: "Finished stock", level: 1 })).toBeVisible();
+  await openPage(page, `/stock/pallets?location=${location}`, "Finished stock");
   await settled(page);
-  const rowOf = (partNo: string) => page.getByRole("row").filter({ hasText: partNo });
+  const rowOf = (partNo: string) => rowWith(page, partNo);
   await expect(rowOf(finished)).toBeVisible();
   await expect(rowOf(material)).toHaveCount(0);
   await expect(rowOf(finished).getByRole("button", { name: /^Split pallet/ })).toBeVisible();
@@ -99,11 +99,7 @@ test("Finished stock lists finished boxes; board and material are one filter awa
 
   // A part's own link names the part, so it shows that part's pallets whatever its kind.
   await page.goto(`/stock/locations?q=${material}`);
-  await page
-    .getByRole("row")
-    .filter({ hasText: location })
-    .getByRole("link", { name: location })
-    .click();
+  await rowWith(page, location).getByRole("link", { name: location }).click();
   await expect(page).toHaveURL(/\/stock\/pallets\?/);
   await settled(page);
   await expect(rowOf(material)).toBeVisible();
@@ -125,7 +121,7 @@ test("Finished stock narrows to a customer and prints the ticked pallets' load t
   await page.goto("/stock/pallets");
   await pickCustomer(page, code);
   await settled(page);
-  const rows = page.getByRole("row").filter({ hasText: finished });
+  const rows = rowWith(page, finished);
   await expect(rows).toHaveCount(2);
   await expect(rows.first()).toContainText(`ZZ Finished ${code}`);
   await page.getByRole("checkbox", { name: "Tick every pallet shown" }).check();
@@ -140,23 +136,21 @@ test("the forklift driver puts a pallet away by its number", async ({ page, rpc 
   await addCode(rpc, "location", bay, `ZZ e2e bay ${bay}`);
 
   await page.goto("/forklift");
-  await page.getByRole("button", { name: "Move a pallet" }).click({ timeout: 30_000 });
-  const dialog = page.getByRole("dialog", { name: "Move a pallet" });
+  const dialog = await openDialog(page, "Move a pallet", "Move a pallet", { timeout: 30_000 });
   // As a scanner does it: the load tag's number, then Enter.
   await dialog.getByLabel("Pallet number").fill(String(pallet!.id));
   await dialog.getByLabel("Pallet number").press("Enter");
   const found = page.getByRole("dialog", { name: `Move pallet #${pallet!.id}` });
-  await expect(found).toContainText(`40 of ${finished}`);
-  await expect(found).toContainText(`Now at ${location}`);
+  await says(found, `40 of ${finished}`, `Now at ${location}`);
   await found.getByPlaceholder("Location code or name").fill(bay);
-  await found.getByRole("button", { name: bay }).click();
+  await press(found, bay);
   // Ready for the next pallet, without closing.
   await expect(dialog.getByRole("status")).toContainText(`Pallet #${pallet!.id} is at ${bay}`);
   await expect(dialog.getByLabel("Pallet number")).toHaveValue("");
 
   // A location is found however it is typed.
   await page.goto(`/stock/pallets?location=${bay.toLowerCase()}`);
-  await expect(page.getByRole("row").filter({ hasText: finished })).toBeVisible();
+  await expect(rowWith(page, finished)).toBeVisible();
 });
 
 /** Three pallets of a ZZ customer's box on one bay, and an empty bay to move them to. */
@@ -185,12 +179,11 @@ test("moves the ticked pallets together, and puts them back with Undo", async ({
   await page.goto(`/stock/pallets?customer=${code}`);
   await settled(page);
   await page.getByRole("checkbox", { name: "Tick every pallet shown" }).check({ timeout: 30_000 });
-  await page.getByRole("button", { name: "Move 3 pallets" }).click();
-  const dialog = page.getByRole("dialog", { name: "Move 3 pallets" });
+  const dialog = await openDialog(page, "Move 3 pallets", "Move 3 pallets");
   await dialog.getByPlaceholder("Location code or name").fill(bay);
   await closeWith(dialog, bay);
   expect(await whereabouts()).toEqual([bay, bay, bay]);
-  await page.getByRole("button", { name: "Undo" }).click();
+  await press(page, "Undo");
   await expect(page.getByText(/put back$/)).toBeVisible();
   expect(await whereabouts()).toEqual([location, location, location]);
 });
@@ -204,15 +197,17 @@ test("says a pallet has moved since it was looked at, and where it is now", asyn
   await addCode(rpc, "location", yard, `ZZ e2e yard ${yard}`);
   // Found by its number, wherever it is.
   await page.goto(`/stock/pallets?pallet=${ids[0]}`);
-  await page.getByRole("button", { name: `Move pallet ${ids[0]}` }).click({ timeout: 30_000 });
-  const dialog = page.getByRole("dialog", { name: `Move pallet #${ids[0]}` });
+  const dialog = await openDialog(page, `Move pallet ${ids[0]}`, `Move pallet #${ids[0]}`, {
+    timeout: 30_000,
+  });
   await expect(dialog).toContainText(`now at ${location}`);
   // Somebody else takes it to the yard while this is open.
   await rpc.movePallet({ palletId: ids[0], locationCode: yard });
 
   await dialog.getByPlaceholder("Location code or name").fill(bay);
-  await dialog.getByRole("button", { name: bay }).click();
-  await expect(dialog.getByRole("alert")).toContainText(
+  await isRefused(
+    dialog,
+    bay,
     `Pallet #${ids[0]} has moved since you opened it: it is now at ${yard}`,
   );
   const at = async () => (await rpc.listPallets({ palletId: ids[0] }))[0]?.locationCode;

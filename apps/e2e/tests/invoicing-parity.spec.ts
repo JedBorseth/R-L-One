@@ -7,6 +7,7 @@ import {
 import { downloadPdf } from "./pdf-text.ts";
 import { testCode } from "./print-helpers.ts";
 import { closeWith, newTaxCode, orderItem, priceAndApprove } from "./records.ts";
+import { contains, fillIn, isRefused, press, shows } from "./screen.ts";
 
 test.describe.configure({ timeout: 120_000 });
 
@@ -55,8 +56,7 @@ test("raises a manual invoice from a part at its item price, then reprints it as
 
   // The part has no cost price, so one is asked for before the invoice is raised.
   await expect(dialog.getByText("Enter a cost")).toBeVisible();
-  await dialog.getByRole("button", { name: "Create invoice" }).click();
-  await expect(dialog.getByRole("alert")).toContainText("no cost price");
+  await isRefused(dialog, "Create invoice", "no cost price");
   await dialog.getByLabel("Cost, line 1").fill("1.1");
   await dialog.getByRole("textbox", { name: "Carrier", exact: true }).fill("ZZ Freight");
   await closeWith(dialog, "Create invoice");
@@ -71,16 +71,16 @@ test("raises a manual invoice from a part at its item price, then reprints it as
 
   // Reprint by invoice number range, marked "Copy".
   await page.goto("/invoices/print");
-  await page.getByLabel("From invoice no.").fill(String(invoiceNo));
-  await page.getByLabel("To invoice no.").fill(String(invoiceNo));
+  await fillIn(page, {
+    "From invoice no.": String(invoiceNo),
+    "To invoice no.": String(invoiceNo),
+  });
   await page.getByLabel('Reprint: mark every page "Copy"').check();
-  await page.getByRole("button", { name: "Show invoices" }).click();
+  await press(page, "Show invoices");
   await expect(page).toHaveURL(new RegExp(`fromNo=${invoiceNo}.*copy=true`));
   await expect(page.getByRole("heading", { name: "1 document to print" })).toBeVisible();
   const copy = (await downloadPdf(page)).text;
-  expect(copy).toContain("INVOICE (COPY)");
-  expect(copy).toContain("1,125.00");
-  expect(copy).toContain("ZZ Freight");
+  contains(copy, "INVOICE (COPY)", "1,125.00", "ZZ Freight");
 
   // Without the mark it prints as the original.
   await page.getByLabel("Mark as copy").uncheck();
@@ -111,9 +111,11 @@ test("a price per 1,000 ft² is billed by the item's size, not as pieces", async
 
   await pickInvoiceLineItem(page, dialog, partNo);
   await expect(dialog.getByLabel("Description, line 1")).toHaveValue("ZZ parity carton");
-  await dialog.getByLabel("Quantity, line 1").fill("1000");
-  await dialog.getByLabel("Price, line 1").fill("50");
-  await dialog.getByLabel("Cost, line 1").fill("1.1");
+  await fillIn(dialog, {
+    "Quantity, line 1": "1000",
+    "Price, line 1": "50",
+    "Cost, line 1": "1.1",
+  });
   await per.click();
   // The item has no quantity per pallet, so it can't be priced by one.
   await expect(page.getByRole("option", { name: "Per pallet" })).toHaveCount(0);
@@ -155,6 +157,5 @@ test("a manual invoice that is not invoice-only issues the part's stock from its
   const invoiceNo = Number(/(\d+)/.exec((await heading.textContent()) ?? "")?.[1]);
 
   await page.goto(`/invoices/${invoiceNo}`);
-  await expect(page.getByText("No: stock issued from pallets")).toBeVisible();
-  await expect(page.getByText(`(Pallet ${pallet.id} (500))`)).toBeVisible();
+  await shows(page, "No: stock issued from pallets", `(Pallet ${pallet.id} (500))`);
 });

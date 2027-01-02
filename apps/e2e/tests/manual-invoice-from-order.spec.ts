@@ -1,6 +1,7 @@
 import { expect, type Rpc, test } from "./fixtures.ts";
 import { chooseInvoiceCustomer, openManualInvoice } from "./invoice-helpers.ts";
 import { closeWith, customerNamed, orderItem, priceAndApprove } from "./records.ts";
+import { choose, fillIn, isRefused, says, shows } from "./screen.ts";
 
 test.setTimeout(90_000);
 
@@ -37,8 +38,7 @@ test("fills a manual invoice from an open order and bills its lines ahead of shi
   // The order picker lists the customer's open order with its PO and value left to invoice.
   await dialog.getByRole("combobox", { name: "Our order no." }).click();
   const option = page.getByRole("option", { name: new RegExp(`^${orderNo}`) });
-  await expect(option).toContainText(`ZZPO-${code}`);
-  await expect(option).toContainText("1,680.00");
+  await says(option, `ZZPO-${code}`, "1,680.00");
   await option.click();
 
   // It fills the PO and a line per order line and charge, saying where each came from.
@@ -51,18 +51,15 @@ test("fills a manual invoice from an open order and bills its lines ahead of shi
 
   // More than is left is refused before it is sent.
   await dialog.getByLabel("Quantity, line 1").fill("2500");
-  await dialog.getByRole("button", { name: /invoice$/ }).click();
-  await expect(dialog.getByRole("alert")).toContainText("2,000 left to invoice");
+  await isRefused(dialog, /invoice$/, "2,000 left to invoice");
 
   // Bill 800 of the boxes and the plates: 800 x 0.75 + 180.
-  await dialog.getByLabel("Quantity, line 1").fill("800");
-  await dialog.getByLabel("Slip no., line 1").fill(`ZZ-SLIP-${code}`);
+  await fillIn(dialog, { "Quantity, line 1": "800", "Slip no., line 1": `ZZ-SLIP-${code}` });
   await expect(dialog.getByTestId("manual-invoice-total")).toContainText("780.00");
   await closeWith(dialog, /invoice$/);
   const sheet = page.getByRole("dialog");
   await expect(sheet.getByRole("heading", { name: /^Manual invoice \d+/ })).toBeVisible();
-  await expect(sheet.getByText("ZZ print plates")).toBeVisible();
-  await expect(sheet.getByText(`ZZ-SLIP-${code}`)).toBeVisible();
+  await shows(sheet, "ZZ print plates", `ZZ-SLIP-${code}`);
 
   // The order now counts them invoiced: the line shows what was billed ahead.
   await page.goto(`/orders/${orderNo}`);
@@ -80,8 +77,7 @@ test("a refused manual invoice shows why on a laptop, and again after scrolling 
   await openManualInvoice(page);
   const dialog = page.getByRole("dialog", { name: "New manual invoice" });
   await chooseInvoiceCustomer(page, dialog, code);
-  await dialog.getByRole("combobox", { name: "Our order no." }).click();
-  await page.getByRole("option", { name: new RegExp(`^${orderNo}`) }).click();
+  await choose(dialog, "Our order no.", new RegExp(`^${orderNo}`));
 
   // The form is longer than the window, and its buttons stay in sight under it.
   const create = dialog.getByRole("button", { name: /invoice$/ });

@@ -2,6 +2,7 @@ import { businessDaysFromToday } from "./dates.ts";
 import { expect, type Rpc, test } from "./fixtures.ts";
 import { testCode } from "./quotes-helpers.ts";
 import { closeWith, newTaxCode, orderItem, priceAndApprove } from "./records.ts";
+import { fillIn, openDialog, openPage, pickAction, press, rowWith, says } from "./screen.ts";
 
 // The stock list loads several RPCs; a cold dev server can take a while.
 test.describe.configure({ timeout: 120_000 });
@@ -46,10 +47,8 @@ test("sells the house account's stock items to any customer, with their stock as
   ]);
 
   // Setup makes the account the house account on its edit sheet.
-  await page.goto(`/customers/${house.code}`);
-  await expect(page.getByRole("heading", { level: 1, name: house.name })).toBeVisible();
-  await page.getByRole("button", { name: "Edit" }).click();
-  const sheet = page.getByRole("dialog", { name: new RegExp(`Edit ${house.name}`) });
+  await openPage(page, `/customers/${house.code}`, house.name);
+  const sheet = await openDialog(page, "Edit", new RegExp(`Edit ${house.name}`));
   await sheet.getByLabel("House account").check();
   await closeWith(sheet, "Save");
   await expect(page.getByText("House account", { exact: true })).toBeVisible();
@@ -76,12 +75,12 @@ test("sells the house account's stock items to any customer, with their stock as
     "true",
   );
   await page.getByPlaceholder("Search parts…").fill(first.line.partNo);
-  const row = page.getByRole("row").filter({ hasText: first.line.partNo });
+  const row = rowWith(page, first.line.partNo);
   await expect(row).toHaveCount(1);
   await expect(row).toContainText("Finish stock");
   await page.getByRole("tab", { name: /^Finish customer's product/ }).click();
   await expect(page).toHaveURL(/type=finished(&|$)/);
-  await expect(page.getByRole("row").filter({ hasText: first.line.partNo })).toHaveCount(0);
+  await expect(rowWith(page, first.line.partNo)).toHaveCount(0);
 
   // A normal customer orders it in order entry, where it is marked as a stock item.
   await page.goto("/orders/new");
@@ -91,29 +90,26 @@ test("sells the house account's stock items to any customer, with their stock as
   await page.getByPlaceholder("Search customer name or code…").fill(buyer.code);
   await page.getByRole("option", { name: buyer.name }).click();
   await expect(page.getByPlaceholder("Search customer name or code…")).toBeHidden();
-  await page.getByRole("button", { name: "Add line" }).click();
+  await press(page, "Add line");
   await page
     .getByPlaceholder("Item, part number, their reference or description…")
     .fill(description);
   const option = page.getByRole("option").filter({ hasText: description });
-  await expect(option).toContainText("Stock item");
-  await expect(option).toContainText("750 in stock");
+  await says(option, "Stock item", "750 in stock");
   await option.click();
   const line = page.getByRole("region", { name: "Line 1", exact: true });
   await expect(line).toContainText("Stock item");
-  await line.getByLabel("Quantity", { exact: true }).fill("1000");
-  await line.getByLabel("Due date", { exact: true }).fill(businessDaysFromToday(12));
+  await fillIn(line, { Quantity: "1000", "Due date": businessDaysFromToday(12) }, { exact: true });
   // The line says what is already made: too little for this quantity, enough for less.
-  await expect(line).toContainText("750 in stock, held for no job");
-  await expect(line).toContainText("Not enough for 1,000");
+  await says(line, "750 in stock, held for no job", "Not enough for 1,000");
   await line.getByLabel("Quantity", { exact: true }).fill("700");
-  await line.getByRole("button", { name: "Sell from stock" }).click();
+  await press(line, "Sell from stock");
   await expect(line).toContainText("Sold from the 750 in stock: no job is raised.");
-  await line.getByRole("button", { name: "Make them instead" }).click();
+  await press(line, "Make them instead");
   await line.getByLabel("Quantity", { exact: true }).fill("1000");
   // The buyer's first order of it takes the quoted break, not the other customer's price.
   await expect(line).toContainText("Quoted break of 1,000");
-  await page.getByRole("button", { name: "Enter order" }).click();
+  await press(page, "Enter order");
   const heading = page.getByRole("heading", { level: 1, name: /Order \d+ entered/ });
   await expect(heading).toBeVisible();
   const orderNo = Number(/\d+/.exec((await heading.textContent()) ?? "")?.[0]);
@@ -125,13 +121,12 @@ test("sells the house account's stock items to any customer, with their stock as
     .locator("section", { has: page.getByRole("heading", { name: "Order history" }) })
     .last();
   await expect(history.getByRole("columnheader", { name: "Customer", exact: true })).toBeVisible();
-  await expect(history.getByRole("row").filter({ hasText: buyer.code })).toContainText("$1.500 ea");
-  await expect(history.getByRole("row").filter({ hasText: other.code })).toContainText("$2.000 ea");
+  await expect(rowWith(history, buyer.code)).toContainText("$1.500 ea");
+  await expect(rowWith(history, other.code)).toContainText("$2.000 ea");
 
   // Entered for the wrong customer: any customer may take over an order of stock items.
   await page.goto(`/orders/${orderNo}`);
-  await page.getByRole("button", { name: "More order actions" }).click();
-  await page.getByRole("menuitem", { name: "Change customer…" }).click();
+  await pickAction(page, "More order actions", "Change customer…");
   const change = page.getByRole("dialog", { name: `Change the customer on order ${orderNo}` });
   await change.getByRole("combobox", { name: "New customer" }).click();
   await page.getByPlaceholder("Search customer name or code…").fill(other.code);

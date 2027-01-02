@@ -4,6 +4,7 @@ import { businessDaysFromToday, businessToday, shownDate } from "./dates.ts";
 import { expect, type Rpc, test } from "./fixtures.ts";
 import { testCode } from "./print-helpers.ts";
 import { orderItem, priceAndApprove } from "./records.ts";
+import { says } from "./screen.ts";
 
 async function newCustomer(rpc: Rpc, name: string) {
   const code = testCode();
@@ -61,8 +62,9 @@ test("finds an order by the customer's PO number, and offers it again as a recen
 
   // No screen matches, so the first record is highlighted once it arrives.
   const row = menu.getByRole("group", { name: "Sales orders" }).getByRole("option");
-  await expect(row).toContainText(String(orderNo));
-  await expect(row).toContainText(
+  await says(
+    row,
+    String(orderNo),
     `Ordered ${shownDate(businessToday())} · Due ${shownDate(businessDaysFromToday(15))}`,
   );
   await expect(row).toHaveAttribute("aria-selected", "true");

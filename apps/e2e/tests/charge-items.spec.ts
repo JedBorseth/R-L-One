@@ -5,6 +5,7 @@ import {
   pickInvoiceLineItem,
 } from "./invoice-helpers.ts";
 import { closeWith, customerNamed } from "./records.ts";
+import { choose, press, rowWith, says } from "./screen.ts";
 import { testCode } from "./test-codes.ts";
 
 // Loads the invoice register (a year of invoices) on a shared dev stack.
@@ -23,7 +24,7 @@ test("bills a charge item on a manual invoice, charged to its income account", a
   await expect(page.locator('[aria-busy="true"]')).toHaveCount(0);
   await page.getByLabel("Code", { exact: true }).fill(accountCode);
   await page.getByLabel("Description").fill("ZZ tariff income");
-  await page.getByRole("button", { name: "Save" }).click();
+  await press(page, "Save");
   // The row whose Code is the account. On a database with no income account yet (CI's), this one
   // becomes the default, and every row of the table below then reads "The default (<code>)".
   const accountRow = page
@@ -60,15 +61,12 @@ test("bills a charge item on a manual invoice, charged to its income account", a
   await expect(page.locator('[aria-busy="true"]')).toHaveCount(0);
   await page.getByLabel("Code", { exact: true }).fill(chargeCode);
   await page.getByLabel("Description").fill("ZZ tariff charge");
-  await page.getByRole("combobox", { name: "Income account" }).click();
-  await page.getByRole("option", { name: `${accountCode} · ZZ tariff income` }).click();
+  await choose(page, "Income account", `${accountCode} · ZZ tariff income`);
   await page.getByLabel("Usual price").fill("12.50");
   await page.getByRole("checkbox", { name: "Earns no commission" }).click();
-  await page.getByRole("button", { name: "Save" }).click();
-  const chargeRow = page.getByRole("row").filter({ hasText: chargeCode });
-  await expect(chargeRow).toContainText("$12.50");
-  await expect(chargeRow).toContainText(`Account ${accountCode}`);
-  await expect(chargeRow).toContainText("No commission");
+  await press(page, "Save");
+  const chargeRow = rowWith(page, chargeCode);
+  await says(chargeRow, "$12.50", `Account ${accountCode}`, "No commission");
 
   // Picking it on a manual invoice line fills the line and its account.
   const customer = await customerNamed(rpc, "ZZ Charge Item", {
@@ -97,7 +95,5 @@ test("bills a charge item on a manual invoice, charged to its income account", a
   await expect(sheet.getByText("ZZ tariff charge")).toBeVisible();
   // Staff see the account the line is charged to; the printed invoice never shows it.
   await expect(sheet.getByRole("columnheader", { name: "Account" })).toBeVisible();
-  await expect(sheet.getByRole("row").filter({ hasText: "ZZ tariff charge" })).toContainText(
-    accountCode,
-  );
+  await expect(rowWith(sheet, "ZZ tariff charge")).toContainText(accountCode);
 });

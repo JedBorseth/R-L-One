@@ -4,6 +4,7 @@ import { businessDaysFromToday } from "./dates.ts";
 import { expect, test } from "./fixtures.ts";
 import { newJob } from "./print-helpers.ts";
 import { newQuote, openQuote, openQuoteTab } from "./quotes-helpers.ts";
+import { fillIn, press } from "./screen.ts";
 
 test.describe.configure({ timeout: 90_000 });
 
@@ -44,14 +45,13 @@ test("an order being entered is saved once its person signs in again", async ({ 
   await page.getByRole("option", { name: new RegExp(code) }).click();
   await page.getByLabel("Customer PO").fill("ZZPO-SIGNED-OUT");
   await expect(page.getByPlaceholder("Search customer name or code…")).toBeHidden();
-  await page.getByRole("button", { name: "Add line" }).click();
+  await press(page, "Add line");
   await page
     .getByPlaceholder("Item, part number, their reference or description…")
     .fill("ZZ printed carton");
   await page.getByRole("option").filter({ hasText: "ZZ printed carton" }).first().click();
   const line = page.getByRole("region", { name: "Line 1", exact: true });
-  await line.getByLabel("Quantity", { exact: true }).fill("500");
-  await line.getByLabel("Due date", { exact: true }).fill(businessDaysFromToday(12));
+  await fillIn(line, { Quantity: "500", "Due date": businessDaysFromToday(12) }, { exact: true });
   await expect(line.getByLabel("Price each")).toHaveValue("1.5");
 
   await pressSignedOut(page, page.getByRole("button", { name: "Enter order" }));

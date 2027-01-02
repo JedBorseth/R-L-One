@@ -2,6 +2,7 @@ import { businessDaysFromToday } from "./dates.ts";
 import { expect, test } from "./fixtures.ts";
 import { createTestMachine, millBoard } from "./print-helpers.ts";
 import { CARTON, customerNamed } from "./records.ts";
+import { press, says } from "./screen.ts";
 
 // The job screen loads several RPCs; a cold dev server can take a while.
 test.describe.configure({ timeout: 120_000 });
@@ -64,17 +65,19 @@ test("issues a sample's board from a stock sheet chosen as Board decisions choos
 
   // On top, the sheet the sample needs.
   const needed = issue.getByTestId("sample-sheet-needed");
-  await expect(needed).toContainText("Sheet the sample needs");
-  await expect(needed).toContainText("4 off");
-  await expect(needed).toContainText("Blank 23.5 × 63.875 in");
-  await expect(needed).toContainText("ordered for its jobs");
+  await says(
+    needed,
+    "Sheet the sample needs",
+    "4 off",
+    "Blank 23.5 × 63.875 in",
+    "ordered for its jobs",
+  );
 
   // Underneath, the stock sheets that fit, with Board decisions' filters and figures.
   const sheets = issue.getByRole("table", { name: "Stock sheets for the sample" });
   await expect(issue.getByRole("checkbox", { name: "Blank fits" })).toBeChecked();
   const row = sheets.getByTestId(`stock-sheet-${sheet.partNo}`);
-  await expect(row).toContainText("2 up");
-  await expect(row).toContainText("Not the item's board");
+  await says(row, "2 up", "Not the item's board");
   // Nothing is chosen for it: the item's own board isn't in stock.
   await expect(issue.getByRole("combobox", { name: "Board 1" })).toContainText("Choose a board");
 
@@ -90,7 +93,7 @@ test("issues a sample's board from a stock sheet chosen as Board decisions choos
   const quantity = Number(await sheetsToIssue.inputValue());
   expect(quantity).toBeGreaterThanOrEqual(2);
 
-  await issue.getByRole("button", { name: "Issue", exact: true }).click();
+  await press(issue, "Issue", { exact: true });
   await expect(issue).toBeHidden();
 
   // Issued to the job as any board is: from the stock sheet, as a substitute.

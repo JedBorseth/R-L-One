@@ -1,4 +1,5 @@
 import { expect, test } from "./fixtures.ts";
+import { openDialog, openPage, press, says, shows } from "./screen.ts";
 import { sheetJob } from "./sheet-jobs.ts";
 
 /**
@@ -39,34 +40,28 @@ test("an operator asks for sheets and the forklift delivers them", async ({
 
   // The driver's screen is open before anyone asks.
   const forklift = await context.newPage();
-  await forklift.goto("/forklift");
-  await expect(forklift.getByRole("heading", { name: "Forklift", level: 1 })).toBeVisible();
-  await expect(
-    forklift.getByRole("article", { name: `Machine ${machineCode}` }).getByText(String(woNo)),
-  ).toBeVisible();
+  await openPage(forklift, "/forklift", "Forklift");
+  await shows(forklift.getByRole("article", { name: `Machine ${machineCode}` }), String(woNo));
 
   // One tap, and when it is needed: the job gives the rest.
   const request_ = job.getByRole("region", { name: "Forklift" });
-  await request_.getByRole("button", { name: "Request sheets" }).click({ timeout: 30_000 });
-  const dialog = page.getByRole("dialog", { name: "Request sheets" });
-  await expect(dialog).toContainText("525 sheets");
-  await expect(dialog).toContainText("30″ × 60″");
-  await dialog.getByRole("button", { name: "Need now" }).click();
+  const dialog = await openDialog(request_, "Request sheets", "Request sheets", {
+    timeout: 30_000,
+  });
+  await says(dialog, "525 sheets", "30″ × 60″");
+  await press(dialog, "Need now");
   await expect(dialog).toHaveCount(0);
   await expect(request_.getByRole("list", { name: "Requests" })).toContainText("Requested");
 
   // The forklift sees it without a refresh: the machine, job, sheet size and quantity.
   const card = forklift.getByRole("listitem", { name: `Request from ${machineCode}` });
-  await expect(card).toContainText("525 sheets");
-  await expect(card).toContainText("30″ × 60″");
-  await expect(card).toContainText(grade);
-  await expect(card).toContainText(String(woNo));
-  await card.getByRole("button", { name: "Got it" }).click();
+  await says(card, "525 sheets", "30″ × 60″", grade, String(woNo));
+  await press(card, "Got it");
   await expect(card).toContainText("On the way");
 
   // The operator sees who has it, then that it is delivered.
   await expect(request_.getByRole("list", { name: "Requests" })).toContainText("On the way");
-  await card.getByRole("button", { name: "Delivered" }).click();
+  await press(card, "Delivered");
   await expect(card).toContainText("Delivered");
   await expect(request_.getByRole("list", { name: "Requests" })).toContainText("Delivered");
 

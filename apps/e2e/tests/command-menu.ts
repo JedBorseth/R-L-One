@@ -1,4 +1,5 @@
 import { expect, type Page } from "@playwright/test";
+import { press } from "./screen.ts";
 
 /**
  * Opens the ⌘K menu on a staff page. The shell is server-rendered, so this retries until a
@@ -16,7 +17,7 @@ export async function openCommandMenu(page: Page) {
   const input = page.getByPlaceholder(/^Search screens/);
   await expect(async () => {
     if (!(await input.isVisible())) {
-      await page.getByRole("button", { name: /^Jump to/ }).click({ timeout: 1000 });
+      await press(page, /^Jump to/, { timeout: 1000 });
     }
     await expect(input).toBeVisible({ timeout: 1000 });
   }).toPass();

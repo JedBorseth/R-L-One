@@ -4,6 +4,7 @@ import { businessDaysFromToday, shownDate } from "./dates.ts";
 import { expect, type Rpc, test } from "./fixtures.ts";
 import { newJob, testCode } from "./print-helpers.ts";
 import { CARTON } from "./records.ts";
+import { fillIn, press, rowWith, shows } from "./screen.ts";
 
 test.describe.configure({ timeout: 120_000 });
 
@@ -36,7 +37,7 @@ test("the order desk asks for an item's approval on the order, and its line fill
   const page = await pageAs(browser, ["orderdesk"]);
   try {
     await page.goto(`/orders/new?customer=${item.code}`);
-    await page.getByRole("button", { name: "Add line" }).click();
+    await press(page, "Add line");
     await page
       .getByPlaceholder("Item, part number, their reference or description…")
       .fill(item.description);
@@ -46,16 +47,17 @@ test("the order desk asks for an item's approval on the order, and its line fill
 
     const waiting = line(page, "Line 1, waiting for approval");
     await expect(waiting).toContainText("needs Quoting, Manager or Admin");
-    await waiting.getByLabel("Quantity", { exact: true }).fill("500");
-    await waiting.getByLabel("Due date", { exact: true }).fill(businessDaysFromToday(12));
+    await fillIn(
+      waiting,
+      { Quantity: "500", "Due date": businessDaysFromToday(12) },
+      { exact: true },
+    );
 
     // The order can't be saved without it, and says so.
-    await page.getByRole("button", { name: "Enter order" }).click();
-    await expect(
-      page.getByText(/waits for approval\. Ask for it, or remove its line/),
-    ).toBeVisible();
+    await press(page, "Enter order");
+    await shows(page, /waits for approval\. Ask for it, or remove its line/);
 
-    await waiting.getByRole("button", { name: "Ask for approval" }).click();
+    await press(waiting, "Ask for approval");
     await expect(waiting.getByRole("status")).toContainText(/^Asked /);
     await expect(waiting.getByRole("button", { name: "Ask for approval" })).toHaveCount(0);
 
@@ -67,7 +69,7 @@ test("the order desk asks for an item's approval on the order, and its line fill
     await expect(ready.getByLabel("Due date", { exact: true })).toHaveValue(
       shownDate(businessDaysFromToday(12)),
     );
-    await page.getByRole("button", { name: "Enter order" }).click();
+    await press(page, "Enter order");
     await expect(page.getByRole("heading", { level: 1, name: /Order \d+ entered/ })).toBeVisible();
   } finally {
     await page.context().close();
@@ -79,7 +81,7 @@ test("a request waits on the home page of whoever can do it", async ({ browser, 
   const desk = await pageAs(browser, ["orderdesk"]);
   try {
     await desk.goto(`/specs/${item.specNo}`);
-    await desk.getByRole("button", { name: "Ask for approval" }).click();
+    await press(desk, "Ask for approval");
     await expect(desk.getByTestId("ask-approveItem").first()).toContainText("Asked ");
   } finally {
     await desk.context().close();
@@ -88,10 +90,7 @@ test("a request waits on the home page of whoever can do it", async ({ browser, 
   const quoting = await pageAs(browser, ["estimating"]);
   try {
     await quoting.goto("/");
-    const row = quoting
-      .getByRole("table", { name: "Asked of you" })
-      .getByRole("row")
-      .filter({ hasText: item.name });
+    const row = rowWith(quoting.getByRole("table", { name: "Asked of you" }), item.name);
     await expect(row).toContainText("Approve it, so it can be ordered");
     await row.getByRole("link", { name: new RegExp(item.specNo) }).click();
     await expect(quoting).toHaveURL(new RegExp(`/specs/${item.specNo}$`));
@@ -126,7 +125,7 @@ test("a shipper sees the customer's hours and sets terms before shipping; accoun
     await page.goto("/despatch");
     await page.getByPlaceholder("Search lines…").fill(job.code);
     await page.getByRole("checkbox", { name: `Select line ${ref}` }).check({ timeout: 30_000 });
-    await page.getByRole("button", { name: "Create shipment…" }).click();
+    await press(page, "Create shipment…");
     return page.getByRole("dialog", { name: "Create BOL" });
   };
 
@@ -134,7 +133,7 @@ test("a shipper sees the customer's hours and sets terms before shipping; accoun
   try {
     const dialog = await openDialog(warehouse);
     await expect(dialog).toContainText("ZZ receiving 8 to 2, dock 4");
-    await dialog.getByRole("button", { name: "Change", exact: true }).click();
+    await press(dialog, "Change", { exact: true });
     await expect(dialog.getByLabel("Freight terms")).toBeVisible();
     // No selling prices for this role.
     await expect(dialog.getByTestId("invoice-preview")).toHaveText("This also raises the invoice.");
@@ -160,7 +159,7 @@ test("a shipper sees the customer's hours and sets terms before shipping; accoun
   const accounts = await pageAs(browser, ["accounts"]);
   try {
     await accounts.goto(`/invoices/${invoiceNo}`);
-    await accounts.getByRole("button", { name: "Issue", exact: true }).click();
+    await press(accounts, "Issue", { exact: true });
     await expect(accounts.getByRole("dialog")).toContainText(/Issue .*\?/);
   } finally {
     await accounts.context().close();
@@ -186,13 +185,11 @@ test("production is told who receives goods, and asks them to", async ({ browser
   const page = await pageAs(browser, ["production"]);
   try {
     await page.goto("/goods-in");
-    await expect(
-      page.getByText("Receiving goods needs Purchasing, Warehouse / Shipping, Manager or Admin."),
-    ).toBeVisible();
+    await shows(page, "Receiving goods needs Purchasing, Warehouse / Shipping, Manager or Admin.");
     await expect(page.getByRole("link", { name: "Receive by supplier" })).toHaveCount(0);
 
     await page.goto(`/purchasing/${poNo}`);
-    await page.getByRole("button", { name: "Ask to receive it" }).click();
+    await press(page, "Ask to receive it");
     await expect(page.getByTestId("ask-receiveGoods").getByRole("status")).toContainText("Asked ");
   } finally {
     await page.context().close();

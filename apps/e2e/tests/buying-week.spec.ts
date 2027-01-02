@@ -2,6 +2,7 @@ import { businessDaysFromToday } from "./dates.ts";
 import { expect, type Rpc, test } from "./fixtures.ts";
 import { testCode } from "./quotes-helpers.ts";
 import { closeWith } from "./records.ts";
+import { fillIn, openDialog, openPage, press, rowWith, says, shows } from "./screen.ts";
 
 test.describe.configure({ timeout: 90_000 });
 
@@ -56,15 +57,11 @@ test("sends back goods already credited without asking for the credit twice", as
   });
 
   await page.goto(`/goods-in/${grn.grnNo}`);
-  await expect(
-    page.getByText("Nothing from this receipt has gone back to the supplier."),
-  ).toBeVisible();
-  await page.getByRole("button", { name: "Return PO line 1 to supplier" }).click();
-  const dialog = page.getByRole("dialog", { name: "Return to supplier" });
-  await dialog.getByLabel("Quantity returned").fill("4");
-  await dialog.getByLabel("Reason").fill("ZZ wet, credited");
+  await shows(page, "Nothing from this receipt has gone back to the supplier.");
+  const dialog = await openDialog(page, "Return PO line 1 to supplier", "Return to supplier");
+  await fillIn(dialog, { "Quantity returned": "4", Reason: "ZZ wet, credited" });
   await closeWith(dialog, "Return goods");
-  const returned = page.getByRole("row").filter({ hasText: "ZZ wet, credited" });
+  const returned = rowWith(page, "ZZ wet, credited");
   await expect(returned).toBeVisible();
   await expect(returned.getByRole("button", { name: /^Record the credit note/ })).toHaveCount(0);
 
@@ -72,9 +69,8 @@ test("sends back goods already credited without asking for the credit twice", as
   expect(await rpc.listPurchaseFollowUps({ poNo, openOnly: true })).toEqual([]);
   await page.setViewportSize({ width: 1920, height: 1080 });
   await page.goto(`/po-lines?supplier=${supplierCode}&all=true`);
-  const line = page.getByRole("row").filter({ hasText: `${poNo}/1` });
-  await expect(line).toContainText("$25.00");
-  await expect(line).toContainText("$10.00");
+  const line = rowWith(page, `${poNo}/1`);
+  await says(line, "$25.00", "$10.00");
 });
 
 test("keeps a bill for more than came, and lists it until the rest comes", async ({
@@ -96,12 +92,12 @@ test("keeps a bill for more than came, and lists it until the rest comes", async
   await expect(warning).toContainText("$10.00");
 
   // Said before it is saved, never kept without a yes.
-  await page.getByRole("button", { name: "Allocate invoice" }).click();
+  await press(page, "Allocate invoice");
   await expect(page.getByRole("alert").filter({ hasText: /not come|not received/i })).toBeVisible();
   await warning
     .getByRole("checkbox", { name: "Yes, the supplier billed goods that have not come" })
     .click();
-  await page.getByRole("button", { name: "Allocate invoice" }).click();
+  await press(page, "Allocate invoice");
   await expect(page.getByRole("heading", { name: `Supplier invoice ${invoiceNo}` })).toBeVisible();
 
   // One list has what is billed and not here, and what is here and not billed.
@@ -115,21 +111,15 @@ test("keeps a bill for more than came, and lists it until the rest comes", async
     lines: [{ poLineId: other.lines[0]!.id, quantity: 2 }],
   });
   const report = `/reports/unallocated-purchase-receipts?supplier=${supplierCode}`;
-  await page.goto(report);
-  await expect(
-    page.getByRole("heading", { name: "Unmatched receipts and supplier invoices", level: 1 }),
-  ).toBeVisible();
-  const ahead = page.getByRole("row").filter({ hasText: `${poNo}/1` });
-  await expect(ahead).toContainText(invoiceNo);
-  await expect(ahead).toContainText("$10.00");
-  await expect(page.getByRole("row").filter({ hasText: `${other.poNo}/1` })).toContainText(
-    "$14.00",
-  );
+  await openPage(page, report, "Unmatched receipts and supplier invoices");
+  const ahead = rowWith(page, `${poNo}/1`);
+  await says(ahead, invoiceNo, "$10.00");
+  await expect(rowWith(page, `${other.poNo}/1`)).toContainText("$14.00");
 
   // The rest comes: it is on the invoice already, so nothing waits on either side.
   await rpc.receiveGoods({ poNo, lines: [{ poLineId, quantity: 4 }] });
   await page.goto(report);
-  await expect(page.getByRole("row").filter({ hasText: `${other.poNo}/1` })).toBeVisible();
+  await expect(rowWith(page, `${other.poNo}/1`)).toBeVisible();
   await expect(ahead).toHaveCount(0);
   expect(await rpc.listPurchaseFollowUps({ poNo, openOnly: true })).toEqual([]);
 });
@@ -161,10 +151,8 @@ test("asks two mills for a board price, compares them, and buys from the one pic
   await ask.getByRole("combobox", { name: "Grade" }).click();
   await page.getByPlaceholder("Search grade, e.g. 32 C…").fill(tag);
   await page.getByRole("option", { name: new RegExp(grade) }).click();
-  await ask.getByLabel("Width (in)").fill("48");
-  await ask.getByLabel("Length (in)").fill("96");
-  await ask.getByLabel("Quantities (sheets)").fill("500");
-  await ask.getByRole("button", { name: "Make 2 requests" }).click();
+  await fillIn(ask, { "Width (in)": "48", "Length (in)": "96", "Quantities (sheets)": "500" });
+  await press(ask, "Make 2 requests");
   await expect(page).toHaveURL(/\/supplier-requests\/\d+$/);
 
   // The other mill's answer, then this one's typed on its page.
@@ -177,16 +165,19 @@ test("asks two mills for a board price, compares them, and buys from the one pic
   await rpc.recordSupplierRequestReply({ requestNo: second, prices: [{ seq: 1, price: 88.5 }] });
   await page.goto(`/purchasing/supplier-requests/${first}`);
   await page.getByLabel(/^Price at 500/).fill("95");
-  await page.getByRole("button", { name: "Save reply" }).click();
+  await press(page, "Save reply");
   const compared = page.getByRole("table", { name: "Suppliers side by side" });
   await expect(compared).toContainText("$95.00");
   await expect(compared.getByRole("cell").filter({ hasText: "Lowest" })).toContainText("$88.50");
 
-  await compared.getByRole("button", { name: `Raise PO to ${mills[1]!.name}` }).click();
-  const order = page.getByRole("dialog", { name: `Raise a PO to ${mills[1]!.name}` });
+  const order = await openDialog(
+    compared,
+    `Raise PO to ${mills[1]!.name}`,
+    `Raise a PO to ${mills[1]!.name}`,
+  );
   // 500 sheets of 32 ft² are 16 MSF.
   await expect(order).toContainText("$1,416.00");
-  await order.getByRole("button", { name: "Raise PO" }).click();
+  await press(order, "Raise PO");
   await expect(page).toHaveURL(/\/purchasing\/\d+$/);
   const poNo = Number(page.url().split("/").pop());
   expect(await rpc.getPurchaseOrder({ poNo })).toMatchObject({
@@ -197,11 +188,11 @@ test("asks two mills for a board price, compares them, and buys from the one pic
 
   // The supplier's own number is noted, and finds the order.
   await page.getByLabel("Supplier's order no.").fill(`ZZACK-${tag}`);
-  await page.getByRole("button", { name: "Save", exact: true }).click();
+  await press(page, "Save", { exact: true });
   await expect(page.getByRole("button", { name: "Save", exact: true })).toHaveCount(0);
   await page.goto("/purchasing");
   await page.getByPlaceholder(/^Search PO/).fill(`ZZACK-${tag}`);
-  await expect(page.getByRole("row").filter({ hasText: String(poNo) })).toBeVisible();
+  await expect(rowWith(page, String(poNo))).toBeVisible();
 
   // The price is the mill's from now on.
   const prices = await rpc.listSupplierMaterials({ materialId: material.id });

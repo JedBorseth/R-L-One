@@ -2,6 +2,7 @@ import { expect, test } from "./fixtures.ts";
 import { openManualInvoice } from "./invoice-helpers.ts";
 import { testCode } from "./print-helpers.ts";
 import { newTaxCode } from "./records.ts";
+import { openDialog, press, rowWith } from "./screen.ts";
 
 /** What every form and list shares, tried on one screen of each kind. */
 
@@ -10,14 +11,13 @@ test("a dialog asks before it throws away typing, and closes at once with none",
 }) => {
   await page.goto("/customers");
   await expect(page.getByRole("table").or(page.getByText("No customers yet"))).toBeVisible();
-  await page.getByRole("button", { name: "New customer" }).click();
-  const dialog = page.getByRole("dialog", { name: "New customer" });
+  const dialog = await openDialog(page, "New customer", "New customer");
   const name = dialog.getByLabel("Name", { exact: true });
   await name.fill("ZZ Half typed");
   await page.keyboard.press("Escape");
   const discard = page.getByRole("alertdialog");
   await expect(discard).toContainText("Discard changes?");
-  await discard.getByRole("button", { name: "Keep editing" }).click();
+  await press(discard, "Keep editing");
   await expect(name).toHaveValue("ZZ Half typed");
 
   // Put back as it was, there is nothing to lose.
@@ -41,7 +41,7 @@ test("a date box takes a two-digit year, and list search ignores spaces around a
   await page.goto("/invoices");
   await expect(page.getByRole("table")).toBeVisible();
   await page.getByLabel("Search").fill(`  ${code} `);
-  await expect(page.getByRole("row").filter({ hasText: String(invoice.invoiceNo) })).toBeVisible();
+  await expect(rowWith(page, String(invoice.invoiceNo))).toBeVisible();
 
   await openManualInvoice(page);
   const date = page.getByRole("dialog", { name: "New manual invoice" }).getByLabel("Invoice date");

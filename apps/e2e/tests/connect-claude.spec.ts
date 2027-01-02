@@ -1,6 +1,7 @@
 import { createHash, randomBytes } from "node:crypto";
 import { request as playwrightRequest } from "@playwright/test";
 import { expect, test } from "./fixtures.ts";
+import { press, shows } from "./screen.ts";
 
 /** Staging leaves the Connect Claude page out (apps/web/src/server/connect-claude.ts). */
 const onStaging = /staging/.test(process.env.BASE_URL ?? "");
@@ -103,19 +104,18 @@ test("a member of staff signs in and allows an app to read only, which gets a co
   // The sign-in page is server-rendered: retry until the click lands after hydration.
   await expect(async () => {
     if (new URL(page.url()).pathname === "/sign-in") {
-      await page.getByRole("button", { name: /Dev sign-in/ }).click({ timeout: 1000 });
+      await press(page, /Dev sign-in/, { timeout: 1000 });
     }
     await expect(page).toHaveURL(/\/oauth\/consent\?/, { timeout: 5000 });
   }).toPass();
   await expect(page.getByRole("heading", { level: 1 })).toHaveText("Connect to RL One?");
-  await expect(page.getByText("An app calling itself “ZZ Claude”")).toBeVisible();
-  await expect(page.getByText("localhost:51999")).toBeVisible();
+  await shows(page, "An app calling itself “ZZ Claude”", "localhost:51999");
   // Changes are offered, ticked; the person declines them.
   const changes = page.getByRole("checkbox", { name: /Let it make changes as you/ });
   await expect(changes).toBeChecked();
   await changes.click();
   await expect(changes).not.toBeChecked();
-  await page.getByRole("button", { name: "Allow" }).click();
+  await press(page, "Allow");
 
   await expect(page).toHaveURL(/^http:\/\/localhost:51999\/callback\?/);
   const returned = new URL(page.url());

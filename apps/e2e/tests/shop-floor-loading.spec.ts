@@ -4,6 +4,7 @@ import { expect, test } from "./fixtures.ts";
 import { downloadPdf, pdfSaying, squashed } from "./pdf-text.ts";
 import { newJob, printCount, stubPrint, testCode } from "./print-helpers.ts";
 import { addCode } from "./records.ts";
+import { choose, contains, press, rowWith, says, shows } from "./screen.ts";
 
 // The job screen loads several RPCs; a cold dev server can take a while.
 test.describe.configure({ timeout: 120_000 });
@@ -35,15 +36,12 @@ test("lists a machine's outstanding jobs, late ones included, loaded once the sh
 
   await page.goto(`/bookings?machine=${machineCode}`);
   await expect(page.getByText(`Outstanding on ${machineCode}`)).toBeVisible();
-  const row = page.getByRole("row").filter({ hasText: `PO-${code}` });
-  await expect(row).toContainText(`PO-${code}`);
-  await expect(row).toContainText("ZZ-REF-36");
-  await expect(row).toContainText("Sheet not printed");
+  const row = rowWith(page, `PO-${code}`);
+  await says(row, `PO-${code}`, "ZZ-REF-36", "Sheet not printed");
 
   await rpc.markJobSheetPrinted({ woNo });
   await page.reload();
-  await expect(row).toContainText("Bookable");
-  await expect(row).toContainText("1,000");
+  await says(row, "Bookable", "1,000");
 
   // Nothing planned later than the day asked for.
   await page.getByLabel("Planned through").fill(businessDaysFromToday(-60));
@@ -71,9 +69,9 @@ test("prints and exports a machine's outstanding jobs, overdue ones included", a
   });
 
   await page.goto(`/bookings?machine=${machineCode}`);
-  await expect(page.getByRole("row").filter({ hasText: `PO-${code}` })).toBeVisible();
+  await expect(rowWith(page, `PO-${code}`)).toBeVisible();
   const download = page.waitForEvent("download");
-  await page.getByRole("button", { name: "Export CSV" }).click();
+  await press(page, "Export CSV");
   expect((await download).suggestedFilename()).toMatch(
     new RegExp(`^machine-jobs-${machineCode}-through-.*\\.csv$`),
   );
@@ -81,11 +79,14 @@ test("prints and exports a machine's outstanding jobs, overdue ones included", a
   await page.getByRole("link", { name: "Print", exact: true }).click();
   await expect(page).toHaveURL(new RegExp(`/bookings/print\\?machine=${machineCode}`));
   const pdf = await downloadPdf(page);
-  expect(pdf.text).toContain(`Outstanding jobs ${machineCode}`);
-  expect(pdf.text).toContain(String(woNo));
-  expect(pdf.text).toContain(`PO-${code}`);
-  expect(pdf.text).toContain("ZZ-REF-37");
-  expect(pdf.text).toContain("Sheet not printed");
+  contains(
+    pdf.text,
+    `Outstanding jobs ${machineCode}`,
+    String(woNo),
+    `PO-${code}`,
+    "ZZ-REF-37",
+    "Sheet not printed",
+  );
   // The job's own row, not the heading's Overdue count: Overdue is set under its planned day.
   expect(pdf.text).toMatch(new RegExp(`Overdue ${woNo}\\b`));
   await expect(page.getByRole("button", { name: "Print", exact: true })).toBeEnabled();
@@ -132,9 +133,7 @@ test("issues board against what the job needs, on a chosen date, and books palle
 
   await openJob(page, woNo);
   // 1,000 boxes two up: 500 sheets, no overs; stock board is issued with 5% more.
-  await expect(
-    page.getByText(/500\s*needed \+ 5% =\s*525\s*sheets\s*·\s*0\s*issued\s*·\s*525\s*to issue/),
-  ).toBeVisible();
+  await shows(page, /500\s*needed \+ 5% =\s*525\s*sheets\s*·\s*0\s*issued\s*·\s*525\s*to issue/);
   await page.getByRole("button", { name: "Issue", exact: true }).first().click();
   const issue = page.getByRole("dialog");
   await expect(issue.getByRole("heading", { name: "Issue material" })).toBeVisible();
@@ -142,11 +141,9 @@ test("issues board against what the job needs, on a chosen date, and books palle
   await issue.getByRole("spinbutton", { name: "Sheets 1" }).fill("200");
   const issuedOn = businessDaysFromToday(-2);
   await issue.getByLabel("Issue date").fill(issuedOn);
-  await issue.getByRole("button", { name: "Issue", exact: true }).click();
+  await press(issue, "Issue", { exact: true });
   await expect(issue).toBeHidden();
-  await expect(
-    page.getByText(/525\s*sheets\s*·\s*200\s*issued\s*·\s*325\s*to issue/),
-  ).toBeVisible();
+  await shows(page, /525\s*sheets\s*·\s*200\s*issued\s*·\s*325\s*to issue/);
   const issued = await rpc.getWorksOrder({ woNo });
   expect(new Date(issued.materialIssues[0]!.issuedAt).toISOString().slice(0, 10)).toBe(issuedOn);
 
@@ -162,10 +159,9 @@ test("issues board against what the job needs, on a chosen date, and books palle
   await page.getByRole("button", { name: "Book to stock" }).first().click();
   const stock = page.getByRole("dialog");
   await expect(stock.getByRole("spinbutton", { name: "Quantity" })).toHaveValue("400");
-  await stock.getByRole("combobox", { name: "Location" }).click();
-  await page.getByRole("option", { name: `ZZ Bay ${code}` }).click();
+  await choose(stock, "Location", `ZZ Bay ${code}`);
   await stock.getByRole("checkbox", { name: "Print pallet labels" }).check();
-  await stock.getByRole("button", { name: "Book to stock" }).click();
+  await press(stock, "Book to stock");
 
   await expect(page).toHaveURL(new RegExp(`/production/${woNo}/labels\\?pallets=`));
   const labels = await downloadPdf(page);
@@ -217,17 +213,14 @@ test("prints pallet labels ahead of production, with the customer's or the compa
   const three = await pdfSaying(page, "PALLET 3 of 3");
   expect(three.pages).toHaveLength(3);
   const last = squashed(three.pages[2] ?? "");
-  expect(last).toContain("QUANTITYONPALLET400");
-  expect(last).toContain(`PO-${code}`);
+  contains(last, "QUANTITYONPALLET400", `PO-${code}`);
   expect(squashed(three.pages[0] ?? "")).toContain("QUANTITYONPALLET300");
 
-  await page.getByRole("combobox", { name: "Address" }).click();
-  await page.getByRole("option", { name: "Customer address" }).click();
+  await choose(page, "Address", "Customer address");
   await expect(page).toHaveURL(/address=customer/);
   await pdfSaying(page, "ZZ 12 Test Road, Abbotsford BC");
 
-  await page.getByRole("combobox", { name: "Address" }).click();
-  await page.getByRole("option", { name: "Company address" }).click();
+  await choose(page, "Address", "Company address");
   await expect(page).toHaveURL(/address=company/);
   await expect
     .poll(async () => squashed((await downloadPdf(page)).text), { timeout: 30_000 })
@@ -238,6 +231,6 @@ test("prints pallet labels ahead of production, with the customer's or the compa
   await page.getByRole("checkbox", { name: "Blind (no RL Packaging)" }).click();
   await expect(page).not.toHaveURL(/address=company/);
 
-  await page.getByRole("button", { name: "Print 3 labels" }).click();
+  await press(page, "Print 3 labels");
   expect(await printCount(page)).toBe(1);
 });

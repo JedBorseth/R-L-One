@@ -1,5 +1,6 @@
 import { signIn } from "./auth.ts";
 import { expect, test } from "./fixtures.ts";
+import { openDialog } from "./screen.ts";
 import { testCode } from "./test-codes.ts";
 
 test("suggests signed-in staff where a field asks for one", async ({ page, browser }) => {
@@ -22,8 +23,7 @@ test("suggests signed-in staff where a field asks for one", async ({ page, brows
   await expect(page).toHaveURL(new RegExp(encodeURIComponent(email)));
 
   // A dialog: Escape closes the suggestions, not the dialog, and a click picks.
-  await page.getByRole("button", { name: "New task" }).click();
-  const dialog = page.getByRole("dialog", { name: "New task" });
+  const dialog = await openDialog(page, "New task", "New task");
   const assignee = dialog.getByRole("combobox", { name: "Assigned to" });
   await assignee.click();
   await expect(page.getByRole("listbox", { name: "Staff" })).toContainText("(you)");

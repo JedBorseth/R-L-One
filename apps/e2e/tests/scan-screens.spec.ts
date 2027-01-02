@@ -4,6 +4,7 @@ import { expect, type Rpc, test } from "./fixtures.ts";
 import { newJob, testCode } from "./print-helpers.ts";
 import { addCode, closeWith } from "./records.ts";
 import { handOver, scan, typeByHand } from "./scanner.ts";
+import { openDialog } from "./screen.ts";
 import { delivery, testDate } from "./transport-helpers.ts";
 
 /**
@@ -215,8 +216,7 @@ test("a job sheet scanned over Issue board changes nothing, before or while it s
   await scan(page, woNo);
   loading.release();
   await expect(page.getByRole("article", { name: `Job ${woNo}` })).toBeVisible();
-  await page.getByRole("button", { name: "Issue board" }).click();
-  const issue = page.getByRole("dialog", { name: "Issue material" });
+  const issue = await openDialog(page, "Issue board", "Issue material");
   const sheets = issue.getByRole("spinbutton", { name: "Sheets 1" });
   await expect(sheets).toHaveValue("1050");
 
@@ -394,8 +394,7 @@ test("five pallets are moved by ten scans, whatever still loads or saves", async
   const locations = await holdBack(page, "listReferenceCodes", '"kind":"location"');
   const moves = await holdBack(page, "movePallets");
   await page.goto("/forklift");
-  await page.getByRole("button", { name: "Move a pallet" }).click({ timeout: 30_000 });
-  const dialog = page.getByRole("dialog");
+  const dialog = await openDialog(page, "Move a pallet", undefined, { timeout: 30_000 });
   await expect(dialog.getByLabel("Pallet number")).toBeFocused();
   await scan(page, ...codes.slice(0, 4));
   await expect(dialog).toContainText("Waiting for the locations to load");
@@ -450,8 +449,7 @@ test("a tag and a location's label are told apart in either box", async ({ page,
   const [first, second, third] = ids as [number, number, number];
   const locations = await holdBack(page, "listReferenceCodes", '"kind":"location"');
   await page.goto("/forklift");
-  await page.getByRole("button", { name: "Move a pallet" }).click({ timeout: 30_000 });
-  const dialog = page.getByRole("dialog");
+  const dialog = await openDialog(page, "Move a pallet", undefined, { timeout: 30_000 });
   const number = dialog.getByLabel("Pallet number");
   const where = dialog.getByLabel("Where to");
   const moving = (id: number) => page.getByRole("dialog", { name: `Move pallet #${id}` });
@@ -499,8 +497,7 @@ test("a transfer takes the load tag and the location's label with the cursor in 
 }) => {
   const { to, ids, partId } = await palletsAt(rpc, [11, 12]);
   await page.goto(`/stock/${partId}`);
-  await page.getByRole("button", { name: "Transfer" }).click({ timeout: 30_000 });
-  const form = page.getByRole("dialog", { name: "Transfer stock" });
+  const form = await openDialog(page, "Transfer", "Transfer stock", { timeout: 30_000 });
   await expect(form.getByRole("combobox", { name: "From pallet" })).toContainText("Choose");
   const quantity = form.getByLabel("Quantity");
   await quantity.fill("3");
@@ -529,8 +526,7 @@ test("a location's label scanned while receiving is where the goods go, and no q
     lines: [{ partId, quantity: 40, price: 1 }],
   });
   await page.goto(`/purchasing/${poNo}`);
-  await page.getByRole("button", { name: "Receive goods" }).click({ timeout: 30_000 });
-  const receive = page.getByRole("dialog", { name: "Receive goods" });
+  const receive = await openDialog(page, "Receive goods", "Receive goods", { timeout: 30_000 });
   const quantity = receive.getByLabel("Quantity received for line 1");
   await expect(receive.getByRole("combobox", { name: "Put in" })).toBeVisible();
   await quantity.fill("25");
@@ -644,8 +640,7 @@ test("on the driver's phone no keyboard covers the reasons, and a delivery being
   await rpc.createTrip({ tripDate: businessToday(), truckCode, despatchNos: [drop.despatchNo] });
   await page.goto(`/driver?driver=${driverCode}`);
   const stop = page.getByRole("listitem", { name: `Stop 1: ${drop.name}` });
-  await stop.getByRole("button", { name: /^Not delivered/ }).click({ timeout: 30_000 });
-  const failed = page.getByRole("dialog");
+  const failed = await openDialog(stop, /^Not delivered/, undefined, { timeout: 30_000 });
   await expect(failed).toBeFocused();
   await failed.getByRole("button", { name: "Cancel" }).click();
 

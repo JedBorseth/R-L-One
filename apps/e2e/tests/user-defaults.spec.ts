@@ -2,6 +2,7 @@ import { signIn } from "./auth.ts";
 import { expect, test } from "./fixtures.ts";
 import { newJob, testCode } from "./print-helpers.ts";
 import { addCode } from "./records.ts";
+import { openDialog } from "./screen.ts";
 
 test.describe.configure({ timeout: 120_000 });
 
@@ -65,8 +66,7 @@ test("says what a BOL's empty pallets weigh beside its gross weight", async ({ p
   await page.goto("/despatch");
   await page.getByPlaceholder("Search lines…").fill(job.code);
   await page.getByRole("checkbox", { name: `Select line ${ref}` }).check({ timeout: 30_000 });
-  await page.getByRole("button", { name: "Create shipment…" }).click();
-  const dialog = page.getByRole("dialog", { name: "Create BOL" });
+  const dialog = await openDialog(page, "Create shipment…", "Create BOL");
 
   // With a pallet count, the pallets' weight in pounds (4 x 20 kg).
   await dialog.getByLabel("Pallets", { exact: true }).fill("4");
@@ -109,8 +109,7 @@ test("starts a BOL's gross weight from the board's weight until one is typed", a
   await page.goto("/despatch");
   await page.getByPlaceholder("Search lines…").fill(job.code);
   await page.getByRole("checkbox", { name: `Select line ${ref}` }).check({ timeout: 30_000 });
-  await page.getByRole("button", { name: "Create shipment…" }).click();
-  const dialog = page.getByRole("dialog", { name: "Create BOL" });
+  const dialog = await openDialog(page, "Create shipment…", "Create BOL");
   const gross = dialog.getByLabel("Gross weight (lb)", { exact: true });
 
   await expect(gross).toHaveValue("1303");

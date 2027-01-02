@@ -4,6 +4,7 @@ import { businessDaysFromToday, businessToday } from "./dates.ts";
 import { expect, type Rpc, test } from "./fixtures.ts";
 import { createTestMachine, testCode } from "./print-helpers.ts";
 import { CARTON, closeWith, customerNamed, orderItem, priceAndApprove } from "./records.ts";
+import { openDialog, press, rowWith, says } from "./screen.ts";
 
 /**
  * Whose turn it is (docs/quote-to-invoice-gaps.md, "Across every step", 2.6, 3.8, 4.1, 4.8,
@@ -97,7 +98,7 @@ test("the dashboard leads to the orders waiting for an acknowledgement", async (
     "true",
   );
   await page.getByRole("textbox", { name: "Search" }).fill(code);
-  const row = page.getByRole("row").filter({ hasText: String(order.orderNo) });
+  const row = rowWith(page, String(order.orderNo));
   await expect(row).toContainText("Not sent");
 
   // Sent, then the PO changes: the acknowledgement no longer says what the order does.
@@ -158,8 +159,8 @@ test("items waiting for approval open filtered", async ({ page, rpc }) => {
   await page.getByRole("link", { name: /^Items to approve: [1-9]/ }).click();
   await expect(page).toHaveURL(/\/specs\?status=awaiting$/);
   await page.getByRole("textbox", { name: "Search" }).fill(code);
-  await expect(page.getByRole("row").filter({ hasText: "ZZ pending carton" })).toBeVisible();
-  await expect(page.getByRole("row").filter({ hasText: "ZZ approved carton" })).toHaveCount(0);
+  await expect(rowWith(page, "ZZ pending carton")).toBeVisible();
+  await expect(rowWith(page, "ZZ approved carton")).toHaveCount(0);
 });
 
 test("a job's board shows on the job, the planning board and the tablet", async ({ page, rpc }) => {
@@ -205,14 +206,14 @@ test("a job's board shows on the job, the planning board and the tablet", async 
   await expect(page).toHaveURL(/\/stock\/pallets\?boardToIssue=true$/);
   await expect(page.getByRole("checkbox", { name: "Board to issue" })).toBeChecked();
   await page.getByRole("textbox", { name: "Job", exact: true }).fill(String(job.woNo));
-  await expect(page.getByRole("row").filter({ hasText: String(job.woNo) })).toHaveCount(1);
+  await expect(rowWith(page, String(job.woNo))).toHaveCount(1);
 });
 
 test("jobs with no route are listed on the planning page", async ({ page, rpc }) => {
   const { code, specNo, line } = await newOrder(rpc, {}, "Route");
   await page.goto("/planning?layout=calendar");
   const list = page.getByRole("table", { name: "Jobs with no route" });
-  const row = list.getByRole("row").filter({ hasText: code });
+  const row = rowWith(list, code);
   await expect(row).toBeVisible();
   await expect(row.getByRole("link", { name: `Item ${specNo}` })).toBeVisible();
   await row.getByRole("link", { name: String(line.worksOrderNo) }).click();
@@ -229,10 +230,7 @@ test("a job whose quoted step has no machine waits on the planning page for one"
     "Choose",
   );
   await page.goto("/planning?layout=calendar");
-  const row = page
-    .getByRole("table", { name: "Machine to choose" })
-    .getByRole("row")
-    .filter({ hasText: code });
+  const row = rowWith(page.getByRole("table", { name: "Machine to choose" }), code);
   await expect(row).toContainText("ZZ hand glue");
   await expect(row.getByRole("link", { name: String(line.worksOrderNo) })).toBeVisible();
 });
@@ -246,12 +244,12 @@ test("Planning gives a job with no route its steps, and its item too", async ({ 
   const page = await pageAs(browser, ["production"]);
   try {
     await page.goto("/planning?layout=calendar");
-    const row = page
-      .getByRole("table", { name: "Jobs with no route" })
-      .getByRole("row")
-      .filter({ hasText: code });
-    await row.getByRole("button", { name: `Set steps of job ${line.worksOrderNo}` }).click();
-    const dialog = page.getByRole("dialog", { name: `Set the steps of job ${line.worksOrderNo}` });
+    const row = rowWith(page.getByRole("table", { name: "Jobs with no route" }), code);
+    const dialog = await openDialog(
+      row,
+      `Set steps of job ${line.worksOrderNo}`,
+      `Set the steps of job ${line.worksOrderNo}`,
+    );
     for (const machineCode of [first, second]) {
       await dialog.getByRole("textbox", { name: "Find a machine" }).fill(machineCode);
       await dialog.getByRole("button", { name: `Add ${machineCode}`, exact: false }).click();
@@ -261,7 +259,7 @@ test("Planning gives a job with no route its steps, and its item too", async ({ 
     await expect(
       dialog.getByRole("checkbox", { name: /Also the item's other job/ }),
     ).not.toBeChecked();
-    await dialog.getByRole("button", { name: "Save steps" }).click();
+    await press(dialog, "Save steps");
     await expect(dialog).toHaveCount(0);
     await expect(row.filter({ hasText: String(line.worksOrderNo) })).toHaveCount(0);
   } finally {
@@ -299,10 +297,9 @@ test("bought-in order lines are ordered from the buyer's list", async ({ page, r
   await page.setViewportSize({ width: 2200, height: 1000 });
   await page.goto("/board-to-order#bought-in");
   const lines = page.getByRole("region", { name: "Bought-in order lines" });
-  const row = lines.getByRole("row").filter({ hasText: `${order.orderNo}/1` });
+  const row = rowWith(lines, `${order.orderNo}/1`);
   await expect(row).toBeVisible();
-  await expect(row).toContainText(partNo);
-  await expect(row).toContainText(`ZZ Bought ${code}`);
+  await says(row, partNo, `ZZ Bought ${code}`);
   const what = `${partNo} on order ${order.orderNo}/1`;
   await expect(row.getByRole("combobox", { name: `Supplier for ${what}` })).toContainText(
     supplierName,
@@ -311,7 +308,7 @@ test("bought-in order lines are ordered from the buyer's list", async ({ page, r
   await expect(row.getByRole("spinbutton", { name: `Quantity of ${what}` })).toHaveValue("1000");
 
   await row.getByRole("checkbox", { name: `Order ${what}` }).check();
-  await page.getByRole("button", { name: "Order bought-in lines" }).click();
+  await press(page, "Order bought-in lines");
   const raised = page.getByRole("status").filter({ hasText: "Raised:" });
   await expect(raised).toContainText(supplierName);
   await expect(row).toHaveCount(0);
@@ -329,7 +326,7 @@ test("the shipping list shows a customer on stop before anyone ships", async ({ 
 
   await page.goto("/despatch");
   await page.getByPlaceholder("Search lines…").fill(code);
-  const row = page.getByRole("row").filter({ hasText: code });
+  const row = rowWith(page, code);
   await expect(row).toContainText("On stop");
   await expect(row.getByRole("checkbox", { name: /Select line/ })).toBeDisabled();
 });
@@ -355,17 +352,15 @@ test("sundry POs not sent open from the dashboard and drop off once marked sent"
   await expect(page).toHaveURL(/\/purchasing\?.*not_sent/);
   const listUrl = page.url();
   await page.getByRole("textbox", { name: "Search" }).fill(String(po.poNo));
-  const row = page.getByRole("row").filter({ hasText: String(po.poNo) });
-  await expect(row).toContainText("Sundry");
-  await expect(row).toContainText("Not sent");
+  const row = rowWith(page, String(po.poNo));
+  await says(row, "Sundry", "Not sent");
 
   // Marked as sent from its page, it leaves the list.
   await row.click();
   await expect(page.getByRole("heading", { name: new RegExp(`^PO ${po.poNo}`) })).toContainText(
     "Not sent",
   );
-  await page.getByRole("button", { name: "Mark as sent" }).click();
-  const dialog = page.getByRole("dialog", { name: `Mark PO ${po.poNo} as sent` });
+  const dialog = await openDialog(page, "Mark as sent", `Mark PO ${po.poNo} as sent`);
   await closeWith(dialog, "Mark as sent");
   await expect(page.getByRole("heading", { name: new RegExp(`^PO ${po.poNo}`) })).toContainText(
     "Sent",

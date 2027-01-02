@@ -1,6 +1,7 @@
 import { expect, test } from "./fixtures.ts";
 import { newJob } from "./print-helpers.ts";
 import { closeWith } from "./records.ts";
+import { linksTo, openDialog, press } from "./screen.ts";
 
 // The order, job and shipping screens load several RPCs; a cold dev server can take a while.
 test.describe.configure({ timeout: 120_000 });
@@ -27,17 +28,13 @@ test("ships an order from its job, with its lines already picked", async ({ page
   await expect(page).toHaveURL(new RegExp(`/despatch\\?order=${orderNo}$`));
   await expect(page.getByRole("checkbox", { name: `Select line ${orderNo}/1` })).toBeChecked();
   await expect(page.getByRole("checkbox", { name: /^Select line/ })).toHaveCount(1);
-  await page.getByRole("button", { name: "Create shipment…" }).click();
-  const confirm = page.getByRole("dialog", { name: "Create BOL" });
+  const confirm = await openDialog(page, "Create shipment…", "Create BOL");
   await expect(confirm).toContainText(code);
-  await confirm.getByRole("button", { name: "Ship and invoice" }).click();
+  await press(confirm, "Ship and invoice");
 
   // The BOL links to its invoice, and "Ship another" goes back to everything.
   const note = page.getByRole("dialog", { name: /^BOL \d+$/ });
-  await expect(note.getByRole("link", { name: /^\d+$/ })).toHaveAttribute(
-    "href",
-    /\/invoices\/\d+$/,
-  );
+  await linksTo(note, /^\d+$/, /\/invoices\/\d+$/);
   await closeWith(note, "Ship another");
   await expect(page).toHaveURL(/\/despatch$/);
 

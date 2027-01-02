@@ -1,6 +1,7 @@
 import type { Page } from "@playwright/test";
 import { expect, type Rpc, test } from "./fixtures.ts";
 import { CARTON, customerNamed, orderItem, priceAndApprove } from "./records.ts";
+import { openPage, rowWith } from "./screen.ts";
 
 /**
  * A screen opened from the dashboard leads back to it (Trello card 61): "← Dashboard" by the
@@ -32,8 +33,7 @@ test("a screen opened from the dashboard leads back to it", async ({ page, rpc }
   const { code, orderNo } = await newOrder(rpc);
 
   // Opened straight from its address: no way back to a dashboard the user never saw.
-  await page.goto("/orders");
-  await expect(page.getByRole("heading", { level: 1, name: "Sales orders" })).toBeVisible();
+  await openPage(page, "/orders", "Sales orders");
   await expect(backLink(page)).toHaveCount(0);
 
   await page.goto("/");
@@ -54,10 +54,7 @@ test("a screen opened from the dashboard leads back to it", async ({ page, rpc }
 
   // A record opened from the list has its normal breadcrumbs instead.
   await page.getByRole("textbox", { name: "Search" }).fill(code);
-  await page
-    .getByRole("row")
-    .filter({ hasText: String(orderNo) })
-    .click();
+  await rowWith(page, String(orderNo)).click();
   await expect(page).toHaveURL(new RegExp(`/orders/${orderNo}$`));
   await expect(
     page.getByRole("heading", { level: 1, name: new RegExp(String(orderNo)) }),

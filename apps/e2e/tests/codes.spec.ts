@@ -1,5 +1,6 @@
 import { expect, test } from "./fixtures.ts";
 import { addCode } from "./records.ts";
+import { fillIn, press, rowWith, says, shows } from "./screen.ts";
 import { testCode } from "./test-codes.ts";
 
 test("adds, renames, retires and restores a code", async ({ page }) => {
@@ -10,25 +11,25 @@ test("adds, renames, retires and restores a code", async ({ page }) => {
 
   await page.getByLabel("Code", { exact: true }).fill(code);
   await page.getByLabel("Description").fill("ZZ test area");
-  await page.getByRole("button", { name: "Save" }).click();
+  await press(page, "Save");
 
-  const row = page.getByRole("row").filter({ hasText: code });
+  const row = rowWith(page, code);
   await expect(row).toContainText("ZZ test area");
 
-  await row.getByRole("button", { name: "Edit" }).click();
+  await press(row, "Edit");
   await expect(page.getByLabel("Code", { exact: true })).toHaveValue(code);
   await page.getByLabel("Description").fill("ZZ renamed area");
-  await page.getByRole("button", { name: "Save" }).click();
+  await press(page, "Save");
   await expect(row).toContainText("ZZ renamed area");
 
-  await row.getByRole("button", { name: "Retire" }).click();
+  await press(row, "Retire");
   await expect(row).toHaveCount(0);
 
   // The box follows the URL, so it turns checked once the navigation lands.
   const includeRetired = page.getByLabel("Include retired");
   await includeRetired.click();
   await expect(includeRetired).toBeChecked();
-  await row.getByRole("button", { name: "Restore" }).click();
+  await press(row, "Restore");
   await expect(row.getByRole("button", { name: "Retire" })).toBeVisible();
 });
 
@@ -45,24 +46,24 @@ test("says what uses a tax code before retiring it, and won't add one over it", 
   });
   await page.goto("/setup/codes?kind=tax_code");
   await expect(page.locator('[aria-busy="true"]')).toHaveCount(0);
-  const row = page.getByRole("row").filter({ hasText: code });
+  const row = rowWith(page, code);
 
   // Typed as if it were new, with another rate: refused, and the rate stands.
   await page.getByLabel("Code", { exact: true }).fill(code);
   await page.getByLabel("Description").fill("ZZ typo");
   await page.getByLabel("Rate (%)", { exact: true }).fill("50");
-  await page.getByRole("button", { name: "Save" }).click();
+  await press(page, "Save");
   await expect(page.getByText(`${code} is already in this table`)).toBeVisible();
   await expect(row).toContainText("ZZ tax in use");
   await expect(row.getByRole("cell", { name: "5%", exact: true })).toBeVisible();
 
-  await row.getByRole("button", { name: "Retire" }).click();
+  await press(row, "Retire");
   const asks = page.getByRole("alertdialog", { name: `Retire ${code}? It is in use.` });
   await expect(asks).toContainText("1 customer uses it");
-  await asks.getByRole("button", { name: "Keep it" }).click();
+  await press(asks, "Keep it");
   await expect(row).toBeVisible();
-  await row.getByRole("button", { name: "Retire" }).click();
-  await asks.getByRole("button", { name: "Retire it" }).click();
+  await press(row, "Retire");
+  await press(asks, "Retire it");
   await expect(row).toHaveCount(0);
 });
 
@@ -73,17 +74,16 @@ test("keeps a standard PO note of several lines", async ({ page }) => {
 
   await page.getByLabel("Code", { exact: true }).fill(code);
   await page.getByLabel("Note text").fill("ZZ deliver on pallets\nZZ call before delivery");
-  await page.getByRole("button", { name: "Save" }).click();
+  await press(page, "Save");
 
-  const row = page.getByRole("row").filter({ hasText: code });
-  await expect(row).toContainText("ZZ deliver on pallets");
-  await expect(row).toContainText("ZZ call before delivery");
+  const row = rowWith(page, code);
+  await says(row, "ZZ deliver on pallets", "ZZ call before delivery");
   // Edit brings both lines back.
-  await row.getByRole("button", { name: "Edit" }).click();
+  await press(row, "Edit");
   await expect(page.getByLabel("Note text")).toHaveValue(
     "ZZ deliver on pallets\nZZ call before delivery",
   );
-  await row.getByRole("button", { name: "Retire" }).click();
+  await press(row, "Retire");
   await expect(row).toHaveCount(0);
 });
 
@@ -91,7 +91,7 @@ test("refuses a malformed code", async ({ page }) => {
   await page.goto("/setup/codes?kind=area");
   await expect(page.locator('[aria-busy="true"]')).toHaveCount(0);
   await page.getByLabel("Code", { exact: true }).fill("ZZ*BAD");
-  await page.getByRole("button", { name: "Save" }).click();
+  await press(page, "Save");
   await expect(page.getByText("Codes are 1–20 characters")).toBeVisible();
 });
 
@@ -101,21 +101,20 @@ test("sets a unit's pricing quantity", async ({ page }) => {
   await expect(page.locator('[aria-busy="true"]')).toHaveCount(0);
 
   await page.getByLabel("Code", { exact: true }).fill(code);
-  await page.getByLabel("Description").fill("ZZ per thousand");
-  await page.getByLabel("Priced per").fill("1000");
-  await page.getByRole("button", { name: "Save" }).click();
+  await fillIn(page, { Description: "ZZ per thousand", "Priced per": "1000" });
+  await press(page, "Save");
 
-  const row = page.getByRole("row").filter({ hasText: code });
+  const row = rowWith(page, code);
   await expect(row).toContainText("Quantity, priced per 1,000");
 
-  await row.getByRole("button", { name: "Edit" }).click();
+  await press(row, "Edit");
   await expect(page.getByLabel("Priced per")).toHaveValue("1000");
   await page.getByLabel("Measures").click();
   await page.getByRole("option", { name: "Weight" }).click();
   await page.getByLabel("Priced per").fill("0");
-  await page.getByRole("button", { name: "Save" }).click();
+  await press(page, "Save");
   await expect(row).toContainText("Weight, priced per lot");
-  await row.getByRole("button", { name: "Retire" }).click();
+  await press(row, "Retire");
 });
 
 test("sets a tax code's rate and splits it into GST and PST", async ({ page }) => {
@@ -126,21 +125,19 @@ test("sets a tax code's rate and splits it into GST and PST", async ({ page }) =
   await page.getByLabel("Code", { exact: true }).fill(code);
   await page.getByLabel("Description").fill("ZZ test tax");
   await page.getByLabel("Rate (%)", { exact: true }).fill("5");
-  await page.getByRole("button", { name: "Save" }).click();
-  const row = page.getByRole("row").filter({ hasText: code });
+  await press(page, "Save");
+  const row = rowWith(page, code);
   await expect(row.getByRole("cell", { name: "5%", exact: true })).toBeVisible();
 
-  await row.getByRole("button", { name: "Edit" }).click();
-  await page.getByRole("button", { name: "Split into parts" }).click();
-  await page.getByLabel("Part 1 name").fill("GST");
-  await page.getByLabel("Part 1 rate (%)").fill("5");
-  await page.getByRole("button", { name: "Add a part" }).click();
-  await page.getByLabel("Part 2 name").fill("PST");
-  await page.getByLabel("Part 2 rate (%)").fill("7");
+  await press(row, "Edit");
+  await press(page, "Split into parts");
+  await fillIn(page, { "Part 1 name": "GST", "Part 1 rate (%)": "5" });
+  await press(page, "Add a part");
+  await fillIn(page, { "Part 2 name": "PST", "Part 2 rate (%)": "7" });
   await expect(page.getByLabel("Rate (%)", { exact: true })).toHaveValue("12");
-  await page.getByRole("button", { name: "Save" }).click();
+  await press(page, "Save");
   await expect(row).toContainText("12% (GST 5% + PST 7%)");
-  await row.getByRole("button", { name: "Retire" }).click();
+  await press(row, "Retire");
 });
 
 test("sets a classification's margin range and a zone's delivery price", async ({ page }) => {
@@ -148,29 +145,24 @@ test("sets a classification's margin range and a zone's delivery price", async (
   await page.goto("/setup/codes?kind=classification");
   await expect(page.locator('[aria-busy="true"]')).toHaveCount(0);
   await page.getByLabel("Code", { exact: true }).fill(classification);
-  await page.getByLabel("Margin from (%)").fill("30");
-  await page.getByLabel("Margin to (%)").fill("20");
-  await page.getByRole("button", { name: "Save" }).click();
-  await expect(
-    page.getByText("The margin range runs from the lower to the higher %"),
-  ).toBeVisible();
-  await page.getByLabel("Margin from (%)").fill("20");
-  await page.getByLabel("Margin to (%)").fill("30");
-  await page.getByRole("button", { name: "Save" }).click();
-  const row = page.getByRole("row").filter({ hasText: classification });
+  await fillIn(page, { "Margin from (%)": "30", "Margin to (%)": "20" });
+  await press(page, "Save");
+  await shows(page, "The margin range runs from the lower to the higher %");
+  await fillIn(page, { "Margin from (%)": "20", "Margin to (%)": "30" });
+  await press(page, "Save");
+  const row = rowWith(page, classification);
   await expect(row).toContainText("Margin 20% to 30%");
-  await row.getByRole("button", { name: "Retire" }).click();
+  await press(row, "Retire");
 
   const zone = testCode();
   await page.goto("/setup/codes?kind=zone");
   await expect(page.locator('[aria-busy="true"]')).toHaveCount(0);
   await page.getByLabel("Code", { exact: true }).fill(zone);
-  await page.getByLabel("Description").fill("ZZ test zone");
-  await page.getByLabel("Delivery price").fill("45");
-  await page.getByRole("button", { name: "Save" }).click();
-  const zoneRow = page.getByRole("row").filter({ hasText: zone });
+  await fillIn(page, { Description: "ZZ test zone", "Delivery price": "45" });
+  await press(page, "Save");
+  const zoneRow = rowWith(page, zone);
   await expect(zoneRow).toContainText("45.00");
-  await zoneRow.getByRole("button", { name: "Retire" }).click();
+  await press(zoneRow, "Retire");
 });
 
 test("sets a pallet's weight, an operation's flags and a classification's nominal", async ({
@@ -180,15 +172,14 @@ test("sets a pallet's weight, an operation's flags and a classification's nomina
   await page.goto("/setup/codes?kind=pallet_type");
   await expect(page.locator('[aria-busy="true"]')).toHaveCount(0);
   await page.getByLabel("Code", { exact: true }).fill(pallet);
-  await page.getByLabel("Description").fill("ZZ test pallet");
-  await page.getByLabel("Weight (lb)").fill("-2");
-  await page.getByRole("button", { name: "Save" }).click();
+  await fillIn(page, { Description: "ZZ test pallet", "Weight (lb)": "-2" });
+  await press(page, "Save");
   await expect(page.getByText("Enter the pallet's weight in pounds")).toBeVisible();
   await page.getByLabel("Weight (lb)").fill("49.6");
-  await page.getByRole("button", { name: "Save" }).click();
-  const palletRow = page.getByRole("row").filter({ hasText: pallet });
+  await press(page, "Save");
+  const palletRow = rowWith(page, pallet);
   await expect(palletRow).toContainText("49.6 lb");
-  await palletRow.getByRole("button", { name: "Retire" }).click();
+  await press(palletRow, "Retire");
 
   const operation = testCode();
   await page.goto("/setup/codes?kind=operation_code");
@@ -196,28 +187,26 @@ test("sets a pallet's weight, an operation's flags and a classification's nomina
   await page.getByLabel("Code", { exact: true }).fill(operation);
   await page.getByLabel("Manual time").check();
   await page.getByLabel("Outside process").check();
-  await page.getByRole("button", { name: "Save" }).click();
-  const operationRow = page.getByRole("row").filter({ hasText: operation });
+  await press(page, "Save");
+  const operationRow = rowWith(page, operation);
   await expect(operationRow).toContainText("Manual time · Outside process");
-  await operationRow.getByRole("button", { name: "Edit" }).click();
+  await press(operationRow, "Edit");
   await expect(page.getByLabel("Manual time")).toBeChecked();
   await page.getByLabel("Manual time").uncheck();
   await page.getByLabel("Multi-op").check();
-  await page.getByRole("button", { name: "Save" }).click();
+  await press(page, "Save");
   await expect(operationRow).toContainText("Multi-op · Outside process");
-  await operationRow.getByRole("button", { name: "Retire" }).click();
+  await press(operationRow, "Retire");
 
   const classification = testCode();
   await page.goto("/setup/codes?kind=classification");
   await expect(page.locator('[aria-busy="true"]')).toHaveCount(0);
   await page.getByLabel("Code", { exact: true }).fill(classification);
-  await page.getByLabel("Margin from (%)").fill("20");
-  await page.getByLabel("Margin to (%)").fill("40");
-  await page.getByLabel("Nominal code").fill("4010");
-  await page.getByRole("button", { name: "Save" }).click();
-  const classRow = page.getByRole("row").filter({ hasText: classification });
+  await fillIn(page, { "Margin from (%)": "20", "Margin to (%)": "40", "Nominal code": "4010" });
+  await press(page, "Save");
+  const classRow = rowWith(page, classification);
   await expect(classRow).toContainText("Margin 20% to 40% · Nominal 4010");
-  await classRow.getByRole("button", { name: "Retire" }).click();
+  await press(classRow, "Retire");
 
   // A unit can measure volume or be a percentage, as in OrderlineBOX.
   const unit = testCode();
@@ -226,10 +215,10 @@ test("sets a pallet's weight, an operation's flags and a classification's nomina
   await page.getByLabel("Code", { exact: true }).fill(unit);
   await page.getByLabel("Measures").click();
   await page.getByRole("option", { name: "Volume" }).click();
-  await page.getByRole("button", { name: "Save" }).click();
-  const unitRow = page.getByRole("row").filter({ hasText: unit });
+  await press(page, "Save");
+  const unitRow = rowWith(page, unit);
   await expect(unitRow).toContainText("Volume, priced per 1");
-  await unitRow.getByRole("button", { name: "Retire" }).click();
+  await press(unitRow, "Retire");
 });
 
 test("keeps one default warehouse and a cost centre's details", async ({ page, rpc }) => {
@@ -239,25 +228,25 @@ test("keeps one default warehouse and a cost centre's details", async ({ page, r
   for (const code of [first, second]) {
     await page.getByLabel("Code", { exact: true }).fill(code);
     await page.getByLabel("Description").fill(`ZZ warehouse ${code}`);
-    await page.getByRole("button", { name: "Save" }).click();
-    await expect(page.getByRole("row").filter({ hasText: code })).toBeVisible();
+    await press(page, "Save");
+    await expect(rowWith(page, code)).toBeVisible();
   }
-  const firstRow = page.getByRole("row").filter({ hasText: first });
-  const secondRow = page.getByRole("row").filter({ hasText: second });
-  await secondRow.getByRole("button", { name: "Edit" }).click();
+  const firstRow = rowWith(page, first);
+  const secondRow = rowWith(page, second);
+  await press(secondRow, "Edit");
   await page.getByLabel("Default warehouse").check();
-  await page.getByRole("button", { name: "Save" }).click();
+  await press(page, "Save");
   await expect(secondRow).toContainText("Default");
   await expect(firstRow).not.toContainText("Default");
 
   // The default can't be unticked: another warehouse must be made the default.
-  await secondRow.getByRole("button", { name: "Edit" }).click();
+  await press(secondRow, "Edit");
   await page.getByLabel("Default warehouse").uncheck();
-  await page.getByRole("button", { name: "Save" }).click();
+  await press(page, "Save");
   await expect(page.getByText("make another warehouse the default instead")).toBeVisible();
-  await page.getByRole("button", { name: "Clear" }).click();
-  await firstRow.getByRole("button", { name: "Retire" }).click();
-  await secondRow.getByRole("button", { name: "Retire" }).click();
+  await press(page, "Clear");
+  await press(firstRow, "Retire");
+  await press(secondRow, "Retire");
 
   const location = testCode("L");
   await addCode(rpc, "location", location, "ZZ test bay");
@@ -268,14 +257,11 @@ test("keeps one default warehouse and a cost centre's details", async ({ page, r
   await page.getByLabel("Description").fill("ZZ test centre");
   await page.getByLabel("Default stock location").click();
   await page.getByRole("option", { name: `${location} · ZZ test bay` }).click();
-  await page.getByLabel("Material (%)").fill("12");
-  await page.getByLabel("Daily shipping budget").fill("15000");
-  await page.getByRole("button", { name: "Save" }).click();
-  const centreRow = page.getByRole("row").filter({ hasText: centre });
-  await expect(centreRow).toContainText(`Location ${location}`);
-  await expect(centreRow).toContainText("12% material");
-  await expect(centreRow).toContainText("15,000.00/day");
-  await centreRow.getByRole("button", { name: "Retire" }).click();
+  await fillIn(page, { "Material (%)": "12", "Daily shipping budget": "15000" });
+  await press(page, "Save");
+  const centreRow = rowWith(page, centre);
+  await says(centreRow, `Location ${location}`, "12% material", "15,000.00/day");
+  await press(centreRow, "Retire");
 });
 
 test("keeps an outside process's expense codes and the suppliers who do it", async ({
@@ -289,10 +275,10 @@ test("keeps an outside process's expense codes and the suppliers who do it", asy
 
   await page.goto("/setup/codes?kind=outside_process");
   await expect(page.locator('[aria-busy="true"]')).toHaveCount(0);
-  const processRow = page.getByRole("row").filter({ hasText: process });
-  await processRow.getByRole("button", { name: "Edit" }).click();
+  const processRow = rowWith(page, process);
+  await press(processRow, "Edit");
   await page.getByLabel("Expense code 1").fill("5200");
-  await page.getByRole("button", { name: "Save", exact: true }).click();
+  await press(page, "Save", { exact: true });
   await expect(processRow).toContainText("Expense 5200");
 
   await page.getByLabel("Process", { exact: true }).click();
@@ -302,17 +288,12 @@ test("keeps an outside process's expense codes and the suppliers who do it", asy
   await page.getByLabel("Cost", { exact: true }).fill("0.08");
   await page.getByLabel("Blanket PO").fill("ZZ-B7");
   await page.getByLabel("Preferred").check();
-  await page.getByRole("button", { name: "Save contract" }).click();
-  const contract = page.getByRole("row").filter({ hasText: `ZZ Varnishers ${supplier}` });
-  await expect(contract).toContainText("0.08 / each");
-  await expect(contract).toContainText("ZZ-B7");
-  await expect(contract).toContainText("Preferred");
+  await press(page, "Save contract");
+  const contract = rowWith(page, `ZZ Varnishers ${supplier}`);
+  await says(contract, "0.08 / each", "ZZ-B7", "Preferred");
 
-  await contract.getByRole("button", { name: `Remove ${supplier} from ${process}` }).click();
-  await page
-    .getByRole("alertdialog")
-    .getByRole("button", { name: "Remove contract", exact: true })
-    .click();
+  await press(contract, `Remove ${supplier} from ${process}`);
+  await press(page.getByRole("alertdialog"), "Remove contract", { exact: true });
   await expect(contract).toHaveCount(0);
 });
 
@@ -327,10 +308,10 @@ test("marks a CRM task type as the initial default task", async ({ page, rpc }) 
     await page.getByLabel("Code", { exact: true }).fill(code);
     await page.getByLabel("Description").fill("ZZ visit after quote");
     await page.getByLabel("Initial default task").check();
-    await page.getByRole("button", { name: "Save" }).click();
-    const row = page.getByRole("row").filter({ hasText: code });
+    await press(page, "Save");
+    const row = rowWith(page, code);
     await expect(row).toContainText("Initial default task");
-    await row.getByRole("button", { name: "Retire" }).click();
+    await press(row, "Retire");
   } finally {
     if (original) {
       await rpc.upsertReferenceCode({

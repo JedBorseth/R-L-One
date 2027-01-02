@@ -3,6 +3,7 @@ import { pageAs, signIn } from "./auth.ts";
 import { canSeedSql, sql } from "./db.ts";
 import { expect, rpcOf, test } from "./fixtures.ts";
 import { acquireQuotingSettingsLock, newCustomer, newQuote } from "./quotes-helpers.ts";
+import { press } from "./screen.ts";
 
 /**
  * Each person arranges their own dashboard (Customize: show, hide, reorder, reset to the
@@ -46,7 +47,7 @@ test("a sales rep hides, adds and moves panels, and goes back to the default", a
 
     const dialog = page.getByRole("dialog", { name: "Customize your Sales dashboard" });
     await expect(async () => {
-      await page.getByRole("button", { name: "Customize" }).click();
+      await press(page, "Customize");
       await expect(dialog).toBeVisible({ timeout: 1000 });
     }).toPass();
     // Nothing is set yet, so there is no default to go back to.
@@ -55,10 +56,10 @@ test("a sales rep hides, adds and moves panels, and goes back to the default", a
     await dialog.getByRole("checkbox", { name: /^Production load/ }).click();
     // Lead times to just under Waiting on you (above Board decisions sent back, too).
     for (let i = 0; i < 8; i++) {
-      await dialog.getByRole("button", { name: "Move Lead times up" }).click();
+      await press(dialog, "Move Lead times up");
     }
     await expect(dialog.getByRole("button", { name: "Move Waiting on you up" })).toBeDisabled();
-    await dialog.getByRole("button", { name: "Save" }).click();
+    await press(dialog, "Save");
     await expect(dialog).toHaveCount(0);
 
     await expect(page.getByRole("heading", { level: 2, name: "Production load" })).toBeVisible();
@@ -72,10 +73,10 @@ test("a sales rep hides, adds and moves panels, and goes back to the default", a
     await expect(panelHeadings(page).nth(1)).toHaveText("Lead times");
 
     await expect(async () => {
-      await page.getByRole("button", { name: "Customize" }).click();
+      await press(page, "Customize");
       await expect(dialog).toBeVisible({ timeout: 1000 });
     }).toPass();
-    await dialog.getByRole("button", { name: "Reset to the Sales default" }).click();
+    await press(dialog, "Reset to the Sales default");
     await expect(dialog).toHaveCount(0);
     await expect(page.getByRole("heading", { level: 2, name: "Orders taken" })).toBeVisible();
     await expect(page.getByRole("heading", { level: 2, name: "Production load" })).toHaveCount(0);
@@ -94,7 +95,7 @@ test("Customize offers only the panels someone may see", async ({ browser }) => 
     await page.goto("/");
     const dialog = page.getByRole("dialog", { name: "Customize your Shop floor dashboard" });
     await expect(async () => {
-      await page.getByRole("button", { name: "Customize" }).click();
+      await press(page, "Customize");
       await expect(dialog).toBeVisible({ timeout: 1000 });
     }).toPass();
     await expect(dialog.getByRole("checkbox", { name: /^Shortcuts/ })).toBeChecked();
@@ -103,7 +104,7 @@ test("Customize offers only the panels someone may see", async ({ browser }) => 
     for (const panel of [/^Net sales/, /^Order intake/, /^Ready to send/, /^Quote follow-ups/]) {
       await expect(dialog.getByRole("checkbox", { name: panel })).toHaveCount(0);
     }
-    await dialog.getByRole("button", { name: "Cancel" }).click();
+    await press(dialog, "Cancel");
     await expect(dialog).toHaveCount(0);
   } finally {
     await page.context().close();

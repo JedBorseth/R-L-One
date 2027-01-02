@@ -2,6 +2,7 @@ import { businessDaysFromToday, businessToday, shownDate } from "./dates.ts";
 import { expect, test } from "./fixtures.ts";
 import { downloadPdf, squashed } from "./pdf-text.ts";
 import { newJob } from "./print-helpers.ts";
+import { choose, pickAction, press, rowWith, says } from "./screen.ts";
 
 /** Another screen's change can take a moment to arrive. */
 const CATCH_UP = { timeout: 30_000 };
@@ -14,12 +15,11 @@ test("a job marked rush shows it on its order, the plan and its job sheet", asyn
   const { woNo, orderNo, machineCode } = await newJob(rpc);
 
   await page.goto(`/production/${woNo}`);
-  await page.getByRole("button", { name: "More actions" }).click();
-  await page.getByRole("menuitem", { name: "Mark as rush" }).click();
+  await pickAction(page, "More actions", "Mark as rush");
   await expect(page.getByText(`Job ${woNo} is rush`)).toBeVisible();
 
   await page.goto(`/orders/${orderNo}`);
-  const line = page.getByRole("row").filter({ hasText: "ZZ printed carton" });
+  const line = rowWith(page, "ZZ printed carton");
   await expect(line).toContainText("Rush", CATCH_UP);
 
   await page.goto("/planning?layout=calendar");
@@ -54,14 +54,12 @@ test("a date we move keeps the promise, says why, and records telling the custom
   const later = businessDaysFromToday(15);
 
   await page.goto(`/production/${woNo}`);
-  await page.getByRole("button", { name: "More actions" }).click();
-  await page.getByRole("menuitem", { name: "New due date" }).click();
+  await pickAction(page, "More actions", "New due date");
   const dialog = page.getByRole("dialog", { name: "New due date" });
   await dialog.getByLabel("New due date", { exact: true }).fill(later);
   const save = dialog.getByRole("button", { name: "Save new date" });
   await expect(save).toBeDisabled();
-  await dialog.getByRole("combobox", { name: "Why it moves" }).click();
-  await page.getByRole("option", { name: "Board late" }).click();
+  await choose(dialog, "Why it moves", "Board late");
   await dialog.getByLabel("Note").fill("ZZ mill down");
   await save.click();
   await expect(dialog).toHaveCount(0);
@@ -81,11 +79,10 @@ test("a date we move keeps the promise, says why, and records telling the custom
     has: page.getByRole("columnheader", { name: "Customer told" }),
   });
   const line = lines.getByRole("row").nth(1);
-  await expect(line).toContainText(`${shownDate(promised)}Board late · ZZ mill down`);
-  await expect(line).toContainText("Not told");
+  await says(line, `${shownDate(promised)}Board late · ZZ mill down`, "Not told");
   // One record, one line: a second line of text would make the row taller than this.
   expect((await line.boundingBox())?.height).toBeLessThan(40);
-  await line.getByRole("button", { name: "Mark told" }).click();
+  await press(line, "Mark told");
   await expect(line.getByTitle(`Customer told ${shownDate(businessToday())}`)).toBeVisible(
     CATCH_UP,
   );
@@ -99,8 +96,7 @@ test("a job's CAD is marked ready on its page and shows on the plan", async ({ p
 
   await page.goto(`/production/${woNo}`);
   await expect(page.getByText("Not marked ready")).toBeVisible();
-  await page.getByRole("button", { name: "More actions" }).click();
-  await page.getByRole("menuitem", { name: "Mark CAD ready" }).click();
+  await pickAction(page, "More actions", "Mark CAD ready");
   await expect(page.getByText(`Job ${woNo}: CAD ready`)).toBeVisible();
   await expect(page.getByText("Not marked ready")).toHaveCount(0, CATCH_UP);
 
@@ -112,7 +108,6 @@ test("a job's CAD is marked ready on its page and shows on the plan", async ({ p
   ).toContainText("CAD ready", CATCH_UP);
 
   await page.goto(`/production/${woNo}`);
-  await page.getByRole("button", { name: "More actions" }).click();
-  await page.getByRole("menuitem", { name: "CAD not ready any more" }).click();
+  await pickAction(page, "More actions", "CAD not ready any more");
   await expect(page.getByText("Not marked ready")).toBeVisible(CATCH_UP);
 });

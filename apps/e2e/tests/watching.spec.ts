@@ -3,6 +3,7 @@ import { signIn } from "./auth.ts";
 import { expect, rpcOf, test } from "./fixtures.ts";
 import { newQuote } from "./quotes-helpers.ts";
 import { addCode } from "./records.ts";
+import { press, says } from "./screen.ts";
 import { testCode } from "./test-codes.ts";
 
 /** A second person, with settings and watches of their own, in a browser of their own. */
@@ -23,7 +24,7 @@ test("watching a record tells you of its comments and key changes", async ({ bro
 
   // On a record with tabs, the button sits beside them, whichever tab is open.
   await page.goto(`/customers/${code}`);
-  await page.getByRole("button", { name: "Watch", exact: true }).click({ timeout: 30_000 });
+  await press(page, "Watch", { exact: true, timeout: 30_000 });
   await expect(page.getByRole("button", { name: "Watching", exact: true })).toBeVisible();
   await page.getByRole("tab", { name: "Comments", exact: true }).click();
   const panel = page.getByRole("tabpanel", { name: "Comments" });
@@ -31,7 +32,7 @@ test("watching a record tells you of its comments and key changes", async ({ bro
 
   // A quote's page has the same tabs, and one button.
   await page.goto(`/quotes/${quote}`);
-  await page.getByRole("button", { name: "Watch", exact: true }).click({ timeout: 30_000 });
+  await press(page, "Watch", { exact: true, timeout: 30_000 });
   await expect(page.getByRole("button", { name: "Watching", exact: true })).toBeVisible();
 
   // Somebody else comments on one and loses the other. They took part in neither.
@@ -50,10 +51,9 @@ test("watching a record tells you of its comments and key changes", async ({ bro
   });
 
   await page.goto("/");
-  await page.getByRole("button", { name: "Notifications (2 unread)" }).click({ timeout: 30_000 });
+  await press(page, "Notifications (2 unread)", { timeout: 30_000 });
   const list = page.getByRole("list", { name: "Notifications" });
-  await expect(list.getByRole("button").nth(0)).toContainText(`updated Quote ${quote}`);
-  await expect(list.getByRole("button").nth(0)).toContainText("Lost");
+  await says(list.getByRole("button").nth(0), `updated Quote ${quote}`, "Lost");
   await expect(list.getByRole("button").nth(1)).toContainText(
     `commented on Customer ${code} · ZZ Watched Customer`,
   );
@@ -76,7 +76,7 @@ test("what you're notified about is yours to turn off, and watching stops from t
   // The bell's count says nothing while there is none, so click until the page answers.
   const gear = page.getByRole("button", { name: "Notification settings" });
   await expect(async () => {
-    await page.getByRole("button", { name: "Notifications", exact: true }).click();
+    await press(page, "Notifications", { exact: true });
     await expect(gear).toBeVisible({ timeout: 2_000 });
   }).toPass({ timeout: 45_000 });
   await gear.click();
@@ -111,7 +111,7 @@ test("what you're notified about is yours to turn off, and watching stops from t
 
   await dialog.getByRole("tab", { name: "Watching (1)" }).click();
   await expect(dialog.getByRole("link", { name: /ZZ Settings Customer/ })).toBeVisible();
-  await dialog.getByRole("button", { name: /^Stop watching Customer/ }).click();
+  await press(dialog, /^Stop watching Customer/);
   await expect(dialog.getByText("You aren't watching anything")).toBeVisible();
   await context.close();
 });
