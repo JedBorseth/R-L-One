@@ -13,6 +13,7 @@ import { type Dispatch, type SetStateAction, useId, useState } from "react";
 import { toast } from "sonner";
 import { Choice } from "@/components/choice";
 import { useDirtyDialog, useSavingDialog } from "@/components/confirm";
+import type { DialogProps } from "@/components/dialog-parts";
 import { DialogButtons, DialogHead } from "@/components/dialog-parts";
 import { FieldBox, InputField } from "@/components/field-box";
 import { SupplierSelect } from "@/components/purchasing/supplier-select";
@@ -66,7 +67,6 @@ export function useBankRateFor(currencyCode: string | undefined): FxRate | null 
   return currencyCode === "USD" ? fx : null;
 }
 
-/** 83 271 295 */
 export const bankRateHint = (fx: FxRate) => `Bank of Canada, ${date(fx.rateDate)}`;
 
 /** The header only: lines are added on the order's page, which opens once it is raised. */
@@ -74,10 +74,7 @@ export function NewPurchaseOrderDialog({
   open,
   onOpenChange,
   initialType = "sundry",
-}: {
-  readonly open: boolean;
-  readonly onOpenChange: (open: boolean) => void;
-  /** The type picked when it opens, e.g. tooling from Tooling to order. */
+}: DialogProps & {
   readonly initialType?: EnteredPoType;
 }) {
   return (
@@ -265,7 +262,6 @@ export function OrderAddressField({
   );
 }
 
-/** The sales order a sundry PO is bought for. */
 export function SalesOrderField({
   value,
   onChange,
@@ -289,7 +285,6 @@ export function SalesOrderField({
   );
 }
 
-/** A PO's notes, typed or from the standard ones. */
 export function PoNotesField({
   rows,
   value,

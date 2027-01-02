@@ -4,8 +4,6 @@ import * as Exit from "effect/Exit";
 import { mutationErrorMessage } from "@/components/stock/rpc-errors";
 import { despatchKey, uploadProofOfDeliveryAtom } from "@/rpc/despatch";
 
-/** 17 */
-
 const ACCEPTED: ReadonlyArray<ProofContentType> = [
   "application/pdf",
   "image/jpeg",
@@ -14,7 +12,6 @@ const ACCEPTED: ReadonlyArray<ProofContentType> = [
 ];
 export const ACCEPT_ATTRIBUTE = ACCEPTED.join(",");
 
-/** Photos above this size are shrunk in the browser before they are sent. */
 const SHRINK_ABOVE_BYTES = 1.5 * 1024 * 1024;
 /** The longest side of a shrunk photo, in pixels: a signed page stays easy to read. */
 const SHRINK_TO_PX = 2200;

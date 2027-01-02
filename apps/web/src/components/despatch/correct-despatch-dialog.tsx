@@ -2,6 +2,7 @@ import { type DespatchDetail, type IsoDate, MAX_SHIPMENT_MEASURE } from "@rl-one
 import { useStore } from "@tanstack/react-form";
 import * as Schema from "effect/Schema";
 import { toast } from "sonner";
+import type { DialogProps } from "@/components/dialog-parts";
 import { DialogButtons, DialogHead, submits } from "@/components/dialog-parts";
 import { ClosedDateNote } from "@/components/finance/closed-date";
 import { useAppForm } from "@/components/form";
@@ -51,10 +52,8 @@ export function CorrectDespatchDialog({
   despatch,
   open,
   onOpenChange,
-}: {
+}: DialogProps & {
   readonly despatch: DespatchDetail;
-  readonly open: boolean;
-  readonly onOpenChange: (open: boolean) => void;
 }) {
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>

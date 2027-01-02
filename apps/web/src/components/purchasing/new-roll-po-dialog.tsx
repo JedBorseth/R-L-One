@@ -18,6 +18,7 @@ import { useId, useMemo, useState } from "react";
 import { toast } from "sonner";
 import { Choice } from "@/components/choice";
 import { useDirtyDialog, useSavingDialog } from "@/components/confirm";
+import type { DialogProps } from "@/components/dialog-parts";
 import { DialogHead } from "@/components/dialog-parts";
 import { FieldBox, InputField } from "@/components/field-box";
 import { PriceInput } from "@/components/price-input";
@@ -97,13 +98,7 @@ const poundsOf = (line: DraftLine, roll: RollSpec | undefined) => {
  * A roll part per line, in tons, MSF or linear feet, and the price per ton. Rolls a won partition
  * needs are ordered from its quote or spec instead.
  */
-export function NewRollPoDialog({
-  open,
-  onOpenChange,
-}: {
-  readonly open: boolean;
-  readonly onOpenChange: (open: boolean) => void;
-}) {
+export function NewRollPoDialog({ open, onOpenChange }: DialogProps) {
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent className="sm:max-w-3xl">

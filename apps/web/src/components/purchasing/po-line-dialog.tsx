@@ -27,6 +27,7 @@ import { useId, useState } from "react";
 import { toast } from "sonner";
 import { Choice } from "@/components/choice";
 import { useDirtyDialog, useSavingDialog } from "@/components/confirm";
+import type { DialogProps } from "@/components/dialog-parts";
 import { DialogButtons, DialogFor, DialogHead, submits } from "@/components/dialog-parts";
 import { FieldBox, InputField } from "@/components/field-box";
 import { PriceInput } from "@/components/price-input";
@@ -72,7 +73,6 @@ import { useBoardRunsOn } from "./use-board-runs-on";
 const toIsoDate = Schema.decodeUnknownSync(IsoDate);
 const NUMBER = /^\s*\d+(\.\d+)?\s*$/;
 
-/** 87 112 163 224 252 470 1016 1032 1088 */
 const kindOf = (order: PurchaseOrder, line?: PurchaseOrderLine) =>
   line?.priceBasis === "per_ton"
     ? "roll"
@@ -84,7 +84,6 @@ const kindOf = (order: PurchaseOrder, line?: PurchaseOrderLine) =>
           ? "sundry"
           : "product";
 
-/** What a tooling line buys: a new die or plates, a replacement or spare, or a repair (Trello card 105). */
 const toolChoiceLabels = {
   new_die: "New cutting die",
   new_plate: "New print plates",
@@ -109,7 +108,6 @@ const listOf = (text: string, split: RegExp) =>
     .map((s) => s.trim())
     .filter((s) => s !== "");
 
-/** Sixteenths as inches to edit; "" for none. */
 const inchesOf = (sixteenths = 0) => (sixteenths > 0 ? inchesText(sixteenths / 16) : "");
 
 /** Inches as typed ("48 1/2", "48.5") to whole sixteenths; blank is 0, unreadable undefined. */
@@ -159,7 +157,6 @@ const draftOf = (line: Partial<PurchaseOrderLine>) => {
 };
 type Draft = ReturnType<typeof draftOf>;
 type SetDraft = (patch: Partial<Draft>) => void;
-/** What a text box needs to edit one of the draft's fields. */
 type BoxOf = (field: Exclude<keyof Draft, "toolChoice" | "withMillScores">) => {
   readonly autoComplete: "off";
   readonly value: string;
@@ -220,15 +217,12 @@ const lineErrors: ErrorOverrides = {
     `${e.message}. Order the latest version, or tick to order this one anyway.`,
 };
 
-/** "Add line" on a sundry, stocked-product or board PO. */
 export function AddPoLineDialog({
   order,
   open,
   onOpenChange,
-}: {
+}: DialogProps & {
   readonly order: PurchaseOrder;
-  readonly open: boolean;
-  readonly onOpenChange: (open: boolean) => void;
 }) {
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
@@ -248,7 +242,6 @@ export function AddPoLineDialog({
   );
 }
 
-/** What a line's menu opens; null while nothing is. */
 export function PoLineDialog({
   order,
   line,
@@ -466,7 +459,6 @@ function LineForm({
   });
   const [part, setPart] = useState<PurchasablePart | null>(null);
   const [board, setBoard] = useState<StockPart | null>(null);
-  /** The price a stock sheet line takes when the supplier's breaks count the whole order. */
   const [orderPrice, setOrderPrice] = useState<number | null>(null);
   const currency = useCadRates().buying(order);
   const [acceptOlder, setAcceptOlder] = useState(false);
@@ -1009,7 +1001,6 @@ function ToolingFields({
   );
 }
 
-/** Board parts by size, grade or part number, stock sheets first. */
 function BoardPicker({
   selected,
   onPick,
@@ -1025,7 +1016,6 @@ function BoardPicker({
     () => null,
   );
   const figuresOf = new Map(figures?.map((f) => [f.partId, f]) ?? []);
-  // A size typed as a fraction, or with any x, finds the size shown.
   const found = sizedFinder(search);
   const size = sizeSearch(search);
   // "48 x 96", with or without the grade.
@@ -1081,7 +1071,6 @@ const boardFiguresAtom = RlOneClient.query(
   { reactivityKeys: [purchasingKey, stockKey] },
 );
 
-/** "72 in stock · 2,151 needed · 2,079 short" for a sheet, beside it in the picker. */
 function BoardFigures({ figures }: { readonly figures: MaterialStockLine | undefined }) {
   if (!figures) return null;
   const short = Math.ceil(-figures.available);

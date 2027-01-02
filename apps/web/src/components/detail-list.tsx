@@ -6,8 +6,8 @@ export function DetailList({
   items,
   className,
 }: {
-  /** One that is false is left out. */
-  items: ReadonlyArray<readonly [label: string, value: ReactNode] | false>;
+  /** One that is not there (false or undefined) is left out. */
+  items: ReadonlyArray<readonly [label: string, value: ReactNode] | false | undefined>;
   className?: string;
 }) {
   return (
@@ -18,7 +18,7 @@ export function DetailList({
       )}
     >
       {items
-        .filter((item) => item !== false)
+        .filter((item) => !!item)
         .map(([term, value]) => (
           <div key={term} className="min-w-0 compact:flex compact:items-baseline compact:gap-2">
             <dt className="text-muted-foreground text-xs compact:w-28 compact:shrink-0">{term}</dt>

@@ -74,7 +74,6 @@ import { ErrorBar } from "./warnings";
 
 const toIsoDate = Schema.decodeUnknownSync(IsoDate);
 
-/** 121 172 */
 export function DecideDialog({
   decisionId,
   woNo,
@@ -117,7 +116,6 @@ function OtherComponents({
   onChange,
 }: {
   readonly others: ReadonlyArray<BoardOtherComponent>;
-  /** False when none can be ordered here: they are only named. */
   readonly orderable: boolean;
   readonly checked: boolean;
   readonly onChange: (checked: boolean) => void;
@@ -168,7 +166,6 @@ function OtherComponents({
   );
 }
 
-/** A stock sheet with how many blanks it takes and the sheets the job needs of it. */
 const stockFit = (
   p: BoardProposal,
   blanks: number,

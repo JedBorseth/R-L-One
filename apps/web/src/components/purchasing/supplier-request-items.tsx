@@ -25,15 +25,12 @@ export interface ItemDraft {
   readonly specNo: string;
   readonly description: string;
   readonly quantities: string;
-  /** 33 39 47 117 176 323 */
   readonly unitCode: string;
-  /** What the supplier's price is to be per. */
   readonly priceUnitCode: string;
   /** Board sheets: a grade and size, for a price a board PO can be raised at. */
   readonly isBoard: boolean;
   /** The grade's material id as text; "" for none chosen. */
   readonly materialId: string;
-  /** The sheet in inches, as typed. */
   readonly width: string;
   readonly length: string;
 }
@@ -41,7 +38,6 @@ export interface ItemDraft {
 type Units = ReadonlyArray<readonly [string, string]>;
 const perMsf = ["MSF", "MSF (1,000 ft²)"] as const;
 const theLot = ["LOT", "The lot"] as const;
-/** What a price can be asked per. */
 const PRICE_UNITS: Units = [
   ["EAC", "Each"],
   ["THO", "1,000"],
@@ -111,7 +107,6 @@ const quantitiesOf = (text: string): ReadonlyArray<number> | null => {
   return values.every((v) => v > 0) ? values : null;
 };
 
-/** The items to send, or what is wrong with them. */
 export const itemsToSend = (
   drafts: ReadonlyArray<ItemDraft>,
 ): { readonly items: Array<SupplierRequestItemInput> } | { readonly error: string } => {
@@ -170,7 +165,6 @@ const unitChoices = (item: ItemDraft) => {
     : [...units, [item.priceUnitCode, unitChoice(item.priceUnitCode)] as const];
 };
 
-/** The rows of the kit list, with a button to add another item. */
 export function RequestItemsEditor({
   items,
   onChange,
@@ -317,7 +311,6 @@ export function RequestItemsEditor({
   );
 }
 
-/** When the answer is wanted by, and anything else to say. */
 export function RequestTerms({
   replyBy,
   onReplyBy,

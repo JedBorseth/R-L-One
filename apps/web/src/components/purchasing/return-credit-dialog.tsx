@@ -1,4 +1,5 @@
 import type { SupplierReturn } from "@rl-one/domain";
+import type { DialogProps } from "@/components/dialog-parts";
 import { forPo, round2 } from "@/components/purchasing/supplier-invoice-parts";
 import { formatNumber } from "@/lib/format";
 import { returnUnit } from "@/lib/units";
@@ -12,10 +13,8 @@ export function ReturnCreditDialog({
   ret,
   open,
   onOpenChange,
-}: {
+}: DialogProps & {
   readonly ret: SupplierReturn;
-  readonly open: boolean;
-  readonly onOpenChange: (open: boolean) => void;
 }) {
   const [billed, ...others] = ret.billedOn;
   return (

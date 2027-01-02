@@ -16,6 +16,7 @@ import {
   draftOf,
   termsOf,
 } from "@/components/delivery/delivery-terms";
+import type { DialogProps } from "@/components/dialog-parts";
 import { DialogButtons, DialogHead, submits } from "@/components/dialog-parts";
 import { useAppForm } from "@/components/form";
 import { FreightReason, needsFreightReason } from "@/components/freight/freight-reason";
@@ -37,10 +38,8 @@ export function DespatchDeliveryDialog({
   despatch,
   open,
   onOpenChange,
-}: {
+}: DialogProps & {
   readonly despatch: DespatchDetail;
-  readonly open: boolean;
-  readonly onOpenChange: (open: boolean) => void;
 }) {
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>

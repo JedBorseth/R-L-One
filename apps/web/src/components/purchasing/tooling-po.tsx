@@ -24,17 +24,13 @@ import { makerFacts } from "./po-wording";
 import { useCopyFile } from "./use-copy-file";
 import { WarningList } from "./warnings";
 
-/** 37 41 60 75 128 */
-
 type LineTooling = NonNullable<PurchaseOrderLine["tooling"]>;
 
 const toolName = (tool: LineTooling | null | undefined) =>
   tool?.kind === "die" ? "Die" : "Plates";
-/** The drawing a tool is made to. */
 const drawingOf = (tool: LineTooling | null | undefined) =>
   tool?.kind === "die" ? "CAD" : "artwork";
 
-/** The die or plates a tooling line buys, linked to the register; a new one's number to come. */
 export function ToolCell({ tool: t }: { readonly tool: LineTooling }) {
   return t.toolingId !== null ? (
     <Link
@@ -53,7 +49,6 @@ export function ToolCell({ tool: t }: { readonly tool: LineTooling }) {
   );
 }
 
-/** The items a tooling line's die or plates are for. */
 export function ToolItems({ tool }: { readonly tool: LineTooling | null }) {
   const items = tool?.specNos ?? [];
   return (
@@ -68,7 +63,6 @@ export function ToolItems({ tool }: { readonly tool: LineTooling | null }) {
   );
 }
 
-/** A tooling line's die type or colours, then what the maker needs to know. */
 export const toolSpecText = (line: PurchaseOrderLine) =>
   [
     line.tooling?.dieType && (line.tooling.dieTypeName ?? line.tooling.dieType),
@@ -118,7 +112,6 @@ const liveToolingLines = (order: PurchaseOrder) =>
     l.tooling !== null && l.status !== "cancelled" ? [{ ...l, tooling: l.tooling }] : [],
   );
 
-/** A PO's tooling lines, to say which one a file goes with. */
 export const toolingLineChoices = (order: PurchaseOrder): ReadonlyArray<PoLineChoice> =>
   liveToolingLines(order).map(({ id, lineNo, tooling }) => ({
     id,

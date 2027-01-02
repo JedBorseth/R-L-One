@@ -4,6 +4,7 @@ import * as Exit from "effect/Exit";
 import { FilesIcon, Loader2Icon, XIcon } from "lucide-react";
 import { type DragEvent, useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
+import type { DialogProps } from "@/components/dialog-parts";
 import { DialogButtons, DialogHead } from "@/components/dialog-parts";
 import { errorTag } from "@/components/purchasing/po-meta";
 import { Refusal } from "@/components/refusal";
@@ -18,7 +19,6 @@ import { customerSeesByDefault } from "./proof-customer-tick";
 import { bolNumbersIn, type Match, matchOf } from "./proof-files";
 import { ACCEPT_ATTRIBUTE, useProofUpload } from "./proof-upload";
 
-/** 29 */
 const MAX_FILES = 100;
 
 interface ProofFile {
@@ -26,18 +26,11 @@ interface ProofFile {
   readonly file: File;
   /** The BOL number typed for it; null while the name decides. */
   readonly typed: string | null;
-  /** Why the last upload of it failed. */
   readonly error: string | null;
 }
 
 /** "Upload signed BOLs…": many scans at once, each to the BOL whose number its name holds. */
-export function ProofsDialog({
-  open,
-  onOpenChange,
-}: {
-  readonly open: boolean;
-  readonly onOpenChange: (open: boolean) => void;
-}) {
+export function ProofsDialog({ open, onOpenChange }: DialogProps) {
   const [busy, setBusy] = useState(false);
   return (
     <Dialog open={open} onOpenChange={(next) => !busy && onOpenChange(next)}>

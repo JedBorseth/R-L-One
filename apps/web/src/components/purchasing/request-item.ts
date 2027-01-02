@@ -7,7 +7,6 @@ import {
 import { formatDate, formatNumber } from "@/lib/format";
 import { pricedPerWords, sizeInches, unitQuantity } from "@/lib/units";
 
-/** 58 */
 export const requestItemName = (item: SupplierRequestItem) =>
   `${item.specNo ? `${item.specNo} ` : ""}${printedDescription(item.description)}`;
 
@@ -55,7 +54,6 @@ export const requestItemDetails = ({
   ];
 };
 
-/** Each item of the kit list with its own quantities. */
 export const itemsWithBreaks = (r: SupplierRequest) =>
   r.items.map((item) => ({ item, breaks: r.breaks.filter((b) => b.itemSeq === item.seq) }));
 

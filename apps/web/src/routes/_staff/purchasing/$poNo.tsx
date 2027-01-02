@@ -219,7 +219,6 @@ function PurchaseOrderContent({ poNo }: { readonly poNo: number }) {
     .render();
 }
 
-/** 260 524 590 765 812 820 848 855 1212 */
 type PoDialog = "unlock" | "sent" | "cancel" | "edit" | "add" | "receive";
 
 function PurchaseOrderView({ order }: { readonly order: PurchaseOrder }) {
@@ -257,7 +256,6 @@ function PurchaseOrderView({ order }: { readonly order: PurchaseOrder }) {
   const openFollowUps = order.followUps.filter((f) => f.clearedAt === null);
   const lastSend = order.sends.at(-1);
   const changedSinceSent = order.sendState === "changed";
-  // Board for a customer order with no item to put a code after the PO number (Trello card 120).
   const needingItem = notCancelled ? linesNeedingItem(order) : [];
 
   const opens = (
@@ -521,7 +519,6 @@ function PurchaseOrderView({ order }: { readonly order: PurchaseOrder }) {
 const receiptQuantity = (quantity: number, line: PurchaseOrderLine | undefined) =>
   line && isRoll(line) ? rollQuantityText(quantity, line) : formatNumber(quantity);
 
-/** Order value, received and to come: for staff who can see costs. */
 function ValueSummary({
   order,
   totalValue,
@@ -587,7 +584,6 @@ function ValueSummary({
   );
 }
 
-/** Lines received and to come: for staff who can't see costs. */
 function LinesSummary({ order }: { readonly order: PurchaseOrder }) {
   const live = order.lines.filter((l) => l.status !== "cancelled");
   const done = live.filter((l) => l.status === "complete").length;
@@ -762,7 +758,6 @@ function SupplierOrderNoRow({ order }: { readonly order: PurchaseOrder }) {
   );
 }
 
-/** Emails of the PO that didn't go out, and why; one that did is among the sends. */
 function UnsentEmails({ poNo }: { readonly poNo: number }) {
   const unsent = useDocumentEmails("purchase_order", poNo).filter((e) => e.outcome !== "sent");
   return unsent.length === 0 ? null : (
@@ -806,7 +801,6 @@ function LinePart({ partNo }: { readonly partNo: string }) {
 const isSettled = (line: PurchaseOrderLine) =>
   line.status === "complete" || line.status === "cancelled";
 
-/** What a line's price is for. */
 const perText = (line: PurchaseOrderLine) =>
   line.priceBasis === "per_msf"
     ? "/ MSF"
@@ -814,7 +808,6 @@ const perText = (line: PurchaseOrderLine) =>
       ? "/ t"
       : `/ ${perWord(line.unitCode) || "unit"}`;
 
-/** A roll line's price per ton as a price per MSF; null for any other line. */
 const rollPricePerMsf = (line: PurchaseOrderLine) =>
   line.priceBasis === "per_ton" && line.lbPerMsf && line.price !== null
     ? perTonToPerMsf(line.price, line.lbPerMsf)
@@ -842,14 +835,12 @@ function LinesTable({
   onSendOut,
 }: {
   readonly order: PurchaseOrder;
-  /** Show the edit / complete / cancel menu on each line. */
   readonly canEditLines: boolean;
   /** Record work going out to the supplier; null when the order is not outwork. */
   readonly onSendOut: ((line: PurchaseOrderLine) => void) | null;
   readonly currency: PriceCurrency;
   /** False for staff who can't see costs: no prices or values. */
   readonly showValues: boolean;
-  /** The line of each open supplier follow-up. */
   readonly openFollowUps: ReadonlyArray<number>;
 }) {
   const { lines } = order;
@@ -1206,7 +1197,6 @@ function ReceiptsList({ poNo, lines }: { readonly poNo: number; readonly lines: 
     .render();
 }
 
-/** A PO's receipts, one row each; a row opens to the lines it booked. */
 function ReceiptTable({
   receipts,
   lines,

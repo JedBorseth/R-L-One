@@ -16,11 +16,8 @@ import {
   setPurchaseOrderLineExpectedValueAtom,
 } from "@/rpc/purchasing";
 
-/** 26 */
-
 const lineName = (line: PurchaseOrderBookLine) => `${line.poNo}/${line.lineNo}`;
 
-/** Who recorded the acknowledgement and when, for the tick's tooltip. */
 export const acknowledgedText = (line: PurchaseOrderBookLine) =>
   line.acknowledgedAt
     ? `Acknowledged ${dateTime(line.acknowledgedAt)}${line.acknowledgedBy ? ` by ${line.acknowledgedBy}` : ""}`

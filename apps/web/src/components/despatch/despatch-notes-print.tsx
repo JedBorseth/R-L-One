@@ -15,9 +15,6 @@ import { despatchAtom } from "@/rpc/despatch";
 import { bolsFileName, printableBols } from "./bol-copy";
 import { BolsPdfView, useBolsPdfInput } from "./pdf/bol-pdf-view";
 
-/** 24 */
-
-/** At most this many BOLs in one print run. */
 export const MAX_BOLS = 100;
 
 /** "1001,1002" → [1001, 1002]: positive whole numbers, no repeats, in the order given. */

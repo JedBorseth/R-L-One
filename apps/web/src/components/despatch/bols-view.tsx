@@ -43,7 +43,6 @@ import { invoiceIn } from "./model";
 
 const ProofsDialog = openedLater(() => import("./proofs-dialog").then((m) => m.ProofsDialog));
 
-/** 165 189 195 215 221 277 */
 const PROOF_TEXT: Record<ProofStatus, string> = {
   uploaded: "Uploaded",
   on_file: "On paper",
@@ -162,7 +161,6 @@ const columns: ReadonlyArray<Column<DespatchSummary>> = [
 /** Without `prices.view` the server sends no invoice totals. */
 const columnsWithoutPrices = columns.filter((c) => c.header !== "Invoice total");
 
-/** What went wrong, in the list of deliveries with a problem. */
 const problemColumn: Column<DespatchSummary> = {
   header: "Problem",
   className: "w-1/4",
@@ -186,13 +184,11 @@ const problemColumn: Column<DespatchSummary> = {
       </OneLine>
     ),
 };
-/** "Today", "1 day", "3 days": how long goods have waited for the customer. */
 const waitingText = (since: Date) => {
   const days = daysBetween(businessDate(since), todayIso());
   return days <= 0 ? "Today" : `${days} ${days === 1 ? "day" : "days"}`;
 };
 
-/** How long a pickup has been ready, in the list of those not collected. */
 const waitingColumn: Column<DespatchSummary> = {
   header: "Waiting",
   sort: (d) => d.readyForPickupAt,
@@ -212,13 +208,11 @@ const waitingColumn: Column<DespatchSummary> = {
       </span>
     ),
 };
-/** The columns with one more after the customer's name. */
 const withColumn = (
   all: ReadonlyArray<Column<DespatchSummary>>,
   added: Column<DespatchSummary>,
 ): ReadonlyArray<Column<DespatchSummary>> => [...all.slice(0, 4), added, ...all.slice(4)];
 
-/** Every BOL, newest first, a row each. */
 export function BolsView({ search, setSearch }: BolsViewProps) {
   return (
     <div className="space-y-4">
@@ -274,7 +268,6 @@ export function BolsView({ search, setSearch }: BolsViewProps) {
 const printable = (rows: ReadonlyArray<DespatchSummary>) =>
   rows.filter((d) => d.status !== "cancelled").map((d) => d.despatchNo);
 
-/** A tick on each BOL, to print those together or mark their signed copies on file. */
 const pickColumn = (
   rows: ReadonlyArray<DespatchSummary>,
   picked: ReadonlySet<number>,

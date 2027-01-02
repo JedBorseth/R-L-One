@@ -37,6 +37,7 @@ import {
   receiverLabel,
 } from "@/components/delivery/delivery-record-dialogs";
 import { RecordDeliveryButton } from "@/components/delivery/record-delivery-dialog";
+import type { DialogProps } from "@/components/dialog-parts";
 import { DialogHead } from "@/components/dialog-parts";
 import { Refusal } from "@/components/refusal";
 import { stockErrors } from "@/components/stock/rpc-errors";
@@ -59,8 +60,6 @@ import { palletSizesAtom } from "@/rpc/empty-pallets";
 import { customerSeesByDefault, ProofCustomerTick } from "./proof-customer-tick";
 import { ACCEPT_ATTRIBUTE, formatSize, useProofUpload } from "./proof-upload";
 
-/** 77 377 546 585 */
-
 export function ProofOfDeliveryPanel({ despatch: d }: { readonly despatch: DespatchDetail }) {
   const upload = useProofUpload();
   const { can, canCall } = useAccess();
@@ -71,7 +70,6 @@ export function ProofOfDeliveryPanel({ despatch: d }: { readonly despatch: Despa
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [viewing, setViewing] = useState(false);
-  /** The changed record whose receipt is open. */
   const [past, setPast] = useState<PastDelivery | null>(null);
   const proof = d.proofOfDelivery;
   const setOnFile = useAtomSet(setProofOnFileAtom, { mode: "promiseExit" });
@@ -369,7 +367,6 @@ function DeliveryRecord({
     () => [],
   );
   const sizes: ReadonlyArray<PalletSizeChoice> = stocked.filter((size) => size.stocked);
-  /** The BOL's lines as a delivery counts them. */
   const lines: ReadonlyArray<StopLine> = d.lines.map((l) => ({
     despatchLineId: l.id,
     partNo: l.partNo,
@@ -538,7 +535,6 @@ function RecordedLine({
 export const signedOnScreen = (d: Pick<DespatchDetail, "delivery" | "proofOfDelivery">) =>
   (d.delivery !== null && d.delivery.tripNo !== null) || d.proofOfDelivery?.customerMaySee === null;
 
-/** What was recorded at the door, by our driver or the office (docs/transport.md). */
 function DriverRecord({
   delivery,
   signed,
@@ -575,12 +571,9 @@ function ProofViewer({
   past,
   open,
   onOpenChange,
-}: {
+}: DialogProps & {
   readonly despatchNo: number;
-  /** A record changed since: its receipt, not the BOL's proof. */
   readonly past?: PastDelivery;
-  readonly open: boolean;
-  readonly onOpenChange: (open: boolean) => void;
 }) {
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>

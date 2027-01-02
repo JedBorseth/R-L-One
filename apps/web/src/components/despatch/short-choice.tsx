@@ -5,7 +5,6 @@ import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group";
 import { formatNumber } from "@/lib/format";
 import { BilledAheadShort } from "./billed-ahead-short";
 
-/** 17 19 51 73 */
 export type Rest = "follows" | "closed";
 
 /** What was said of the rest when the line was drafted; undefined when nobody was asked. */
@@ -14,9 +13,7 @@ export const draftedRest = (
 ): Rest | undefined =>
   line.completeLine ? "closed" : line.restFollows === true ? "follows" : undefined;
 
-/** What there is to bring the rest of a line that ships short. */
 export interface RestSource {
-  /** How many are left to ship after this. */
   readonly short: number;
   /** How many more could ship from stock after this. */
   readonly inStock: number;
@@ -48,7 +45,6 @@ export const restText = ({ short, inStock, jobNo, poNo }: RestSource): string =>
     : `${stock}, and nothing is making the others yet`;
 };
 
-/** What to say when a line ships short and nobody said what becomes of the rest. */
 export const restUnanswered = (lineRef: string, short: number) =>
   `Line ${lineRef} ships ${formatNumber(short)} short: say whether the rest will follow or the line closes.`;
 
@@ -70,7 +66,6 @@ export function ShortChoice({
   readonly source: RestSource;
   readonly value: Rest | undefined;
   readonly onChange: (value: Rest) => void;
-  /** As `BilledAheadShort` takes them. */
   readonly billedAhead: number;
   readonly shipping: number;
   readonly note?: string | undefined;

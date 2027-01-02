@@ -20,8 +20,6 @@ import { useAccess } from "@/lib/access";
 import { daysBetween, formatDate, formatDue, todayIso } from "@/lib/format";
 import { cn } from "@/lib/utils";
 
-/** 155 167 183 207 247 285 */
-
 const optionsOf = (labels: Record<string, string>): ReadonlyArray<FacetOption> =>
   Object.entries(labels).map(([value, label]) => ({ value, label }));
 
@@ -145,7 +143,6 @@ export const leftOutNote = (lines: ReadonlyArray<PurchaseOrderBookLine>): string
   ].join("");
 };
 
-/** Sum of values that may be hidden: `null` if any is. */
 export const sumValues = (values: Iterable<number | null>): number | null => {
   let total = 0;
   for (const v of values) {
@@ -157,7 +154,6 @@ export const sumValues = (values: Iterable<number | null>): number | null => {
 
 type DueState = "late" | "soon" | "later" | "none";
 
-/** How a due date's relative phrasing is coloured. */
 export const dueClass: Record<DueState, string> = {
   late: "text-critical-ink font-medium",
   soon: "text-warning-ink font-medium",
@@ -173,7 +169,6 @@ export const dueState = (dueOn: string | null, today = todayIso()): DueState => 
   return "later";
 };
 
-/** A due date with its relative phrasing, coloured when late or close. */
 export function DueDate({
   dueOn,
   settled = false,
@@ -197,7 +192,6 @@ export function DueDate({
   );
 }
 
-/** A thin received-vs-ordered bar. */
 export function ReceiptBar({
   received,
   ordered,
@@ -237,7 +231,6 @@ export function ReceiptBar({
 export const isOverdueLine = (line: Pick<PurchaseOrderBookLine, "etaOn">, today = todayIso()) =>
   line.etaOn !== null && line.etaOn < today;
 
-/** Per-PO facts derived from its outstanding lines. */
 export interface PoLineFacts {
   /** Earliest day a line still to come is expected: the supplier's last date, else its due date. */
   readonly nextDue: string | null;
@@ -274,7 +267,6 @@ export const factsByPo = (lines: ReadonlyArray<PurchaseOrderBookLine>, today = t
   return facts;
 };
 
-/** The `_tag` of a failed RPC's expected error, if it has one. */
 export const errorTag = (cause: Cause.Cause<unknown>): string | undefined => {
   const error = Option.getOrUndefined(Cause.findErrorOption(cause));
   return typeof error === "object" && error !== null && "_tag" in error

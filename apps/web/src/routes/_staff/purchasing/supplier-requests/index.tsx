@@ -60,7 +60,6 @@ const requestsSearch = searchParams({
   supplier: string,
   item: typedItem,
   closed: boolean,
-  /** 275 */
   quote: number,
   /** Opens the new request at once: the way in from a quote. */
   ask: boolean,
@@ -271,7 +270,6 @@ function NewRequestDialog({
   quote,
   onClose,
 }: {
-  /** The quote the prices are for: it says what is wanted and at which quantities. */
   readonly quote: Quote | undefined;
   readonly onClose: () => void;
 }) {

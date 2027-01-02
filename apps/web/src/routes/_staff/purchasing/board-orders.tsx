@@ -98,7 +98,6 @@ function PrintBoardOrdersPage() {
   );
 }
 
-/** 151 */
 function WaitingCount({ kind }: { readonly kind: BoardOrderKind }) {
   const result = useAtomValue(boardOrdersToPrintAtom({ kind, printed: false }));
   if (!AsyncResult.isSuccess(result)) return null;
@@ -145,7 +144,6 @@ function BoardOrderList({
   const suppliers = [...new Map(all.map((o) => [o.supplierCode, o.supplierName] as const))].sort(
     (a, b) => a[1].localeCompare(b[1]),
   );
-  /** What the print button prints: the orders ticked, else all the list shows. */
   const [runLabel, runSearch] =
     chosen.length > 0
       ? [`Print selected (${formatInteger(chosen.length)})`, { nos: chosen.join(",") }]

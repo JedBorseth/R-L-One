@@ -14,6 +14,7 @@ import { toast } from "sonner";
 import { drawingLabel } from "@/components/app/drawing-badge";
 import { Choice } from "@/components/choice";
 import { useDirtyDialog } from "@/components/confirm";
+import type { DialogProps } from "@/components/dialog-parts";
 import { DialogButtons, DialogHead } from "@/components/dialog-parts";
 import { FieldBox, InputField } from "@/components/field-box";
 import { Refusal } from "@/components/refusal";
@@ -42,23 +43,18 @@ import { filesToSend } from "./po-wording";
 import { MissingDrawings } from "./tooling-po";
 import { ErrorBar } from "./warnings";
 
-/** 57 186 258 */
-
 /** A PO's whole order, or a row of "POs not sent", whose lines the dialog reads itself. */
 type SentOrder = PurchaseOrder | Pick<PurchaseOrder, "poNo" | "supplierName">;
 
-/** Records that the PO went to the supplier: how, to whom, with a note. */
 export function MarkSentDialog({
   order,
   more = [],
   open,
   onOpenChange,
-}: {
+}: DialogProps & {
   readonly order: SentOrder;
   /** Others that went the same way ("POs not sent"), marked with it. */
   readonly more?: ReadonlyArray<SentOrder>;
-  readonly open: boolean;
-  readonly onOpenChange: (open: boolean) => void;
 }) {
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
@@ -176,7 +172,6 @@ function MarkSentForm({
   );
 }
 
-/** What to look at before a PO goes: lines with no price, and a tooling PO's drawings. */
 function SendCheck({ order }: { readonly order: PurchaseOrder }) {
   return (
     <>
@@ -247,15 +242,12 @@ function ToolingSendCheck({ order }: { readonly order: PurchaseOrder }) {
   );
 }
 
-/** Confirm, then cancel every line of a PO nothing has been received on. */
 export function CancelPoDialog({
   order,
   open,
   onOpenChange,
-}: {
+}: DialogProps & {
   readonly order: PurchaseOrder;
-  readonly open: boolean;
-  readonly onOpenChange: (open: boolean) => void;
 }) {
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
@@ -372,10 +364,8 @@ export function UnlockPoDialog({
   order,
   open,
   onOpenChange,
-}: {
+}: DialogProps & {
   readonly order: PurchaseOrder;
-  readonly open: boolean;
-  readonly onOpenChange: (open: boolean) => void;
 }) {
   const unlock = useSave(unlockPurchaseOrderAtom, [purchasingKey]);
   const run = async () => {
@@ -402,10 +392,8 @@ export function CancelReceiptDialog({
   receipt: { grnNo, poNo, directToCustomer },
   open,
   onOpenChange,
-}: {
+}: DialogProps & {
   readonly receipt: Pick<GoodsReceiptSummary, "grnNo" | "poNo" | "directToCustomer">;
-  readonly open: boolean;
-  readonly onOpenChange: (open: boolean) => void;
 }) {
   const cancel = useSave(cancelGoodsReceiptAtom, [purchasingKey, stockKey]);
   const [reason, setReason] = useState("");

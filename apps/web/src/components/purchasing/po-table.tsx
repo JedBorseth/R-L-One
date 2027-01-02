@@ -27,7 +27,6 @@ import {
   poTypeOptions,
 } from "./po-meta";
 
-/** 195 */
 export interface PoRow extends Omit<PurchaseOrderSummary, "status" | "outstanding"> {
   readonly status: PurchaseOrderLineStatus;
   readonly nextDue: string | null;
@@ -192,7 +191,6 @@ const baseColumns = columnHelper.columns([
   }),
 ]);
 
-/** Purchase order list columns; the value column only for staff who can see costs. */
 export const poColumns = (showCosts: boolean) =>
   showCosts ? baseColumns : baseColumns.filter((c) => c.id !== "totalValue");
 

@@ -3,6 +3,7 @@ import { ReceiptTextIcon } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
 import { Code } from "@/components/app/page";
+import type { DialogProps } from "@/components/dialog-parts";
 import { DialogButtons, DialogHead } from "@/components/dialog-parts";
 import { Labelled } from "@/components/field-box";
 import { InvoiceLink } from "@/components/links";
@@ -30,10 +31,8 @@ export function CancelDespatchDialog({
   despatch: d,
   open,
   onOpenChange,
-}: {
+}: DialogProps & {
   readonly despatch: DespatchDetail;
-  readonly open: boolean;
-  readonly onOpenChange: (open: boolean) => void;
 }) {
   const cancel = useSave(
     cancelDespatchAtom,

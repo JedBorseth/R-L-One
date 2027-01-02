@@ -44,6 +44,7 @@ import {
   termsOf,
 } from "@/components/delivery/delivery-terms";
 import { instructionsOf, OrderInstructionsText } from "@/components/delivery/order-instructions";
+import type { DialogProps } from "@/components/dialog-parts";
 import { DialogHead } from "@/components/dialog-parts";
 import { Labelled } from "@/components/field-box";
 import { ClosedDateNote } from "@/components/finance/closed-date";
@@ -111,7 +112,6 @@ import { type Rest, restUnanswered, ShortChoice } from "./short-choice";
 import { notSentSupply, SUPPLIER_NOT_SENT, SupplierNotSent, unsentPos } from "./supplier-not-sent";
 import { useDespatchCustomer } from "./use-despatch-customer";
 
-/** 123 140 148 186 199 232 244 424 485 1449 */
 const palletTypeCodesAtom = RlOneClient.query(
   "listReferenceCodes",
   { kind: "pallet_type" },
@@ -120,7 +120,6 @@ const palletTypeCodesAtom = RlOneClient.query(
 
 type Quantities = ReadonlyArray<number | undefined>;
 
-/** What a shipment's pallets are worked out from. */
 interface PalletFigures {
   readonly quantities: Quantities;
   readonly linePallets: ReadonlyArray<number | null | undefined>;
@@ -137,7 +136,6 @@ const breaks = (schema: Schema.Decoder<unknown>, typed: unknown) =>
 interface PalletGroupDraft {
   readonly pallets: number | undefined;
   readonly quantity: number | undefined;
-  /** The line (its row's id) they carry; "" for the whole shipment. */
   readonly line: string;
 }
 
@@ -145,7 +143,6 @@ interface ShipmentProps {
   /** The lines picked. A live list: one that someone else ships leaves it. */
   readonly rows: ReadonlyArray<ReadyRow>;
   readonly onCreated: (despatchNo: number) => void;
-  /** Saved as a draft note instead (PCKt027); without it the dialog offers no draft. */
   readonly onDrafted?: ((draftNo: number) => void) | undefined;
   /** The trip whose drops these are: the BOL goes on it. */
   readonly tripNo?: number | undefined;
@@ -159,10 +156,7 @@ export function CreateDespatchDialog({
   open,
   onOpenChange,
   ...shipment
-}: ShipmentProps & {
-  readonly open: boolean;
-  readonly onOpenChange: (open: boolean) => void;
-}) {
+}: ShipmentProps & DialogProps) {
   const [busy, setBusy] = useState(false);
   return (
     <Dialog open={open} onOpenChange={(next) => !busy && onOpenChange(next)}>
@@ -179,7 +173,6 @@ export function CreateDespatchDialog({
   );
 }
 
-/** What the dialog holds, for a dialog of its own or another's (a planning view's Ship button). */
 export function CreateDespatchBody({
   rows: liveRows,
   onBusyChange,
@@ -192,7 +185,6 @@ export function CreateDespatchBody({
   /** While the shipment or draft saves, the dialog must not close: the result shows in it. */
   readonly onBusyChange: (busy: boolean) => void;
   readonly onCancel: () => void;
-  /** "Back" when a step came before. */
   readonly cancelLabel?: string;
 }) {
   const { can, canCall } = useAccess();
@@ -225,7 +217,6 @@ export function CreateDespatchBody({
     busy ? [] : rows.filter((r) => !liveRows.some((live) => live.id === r.id)).map((r) => r.id),
   );
   const goneCount = gone.size;
-  /** The lines still here, each with its place among those picked. */
   const here = rows.flatMap((r, i) => (gone.has(r.id) ? [] : [{ r, i }]));
   const several = here.length > 1;
   // Lines the supplier ships straight to the customer (back-to-back): no stock of ours.
@@ -237,7 +228,6 @@ export function CreateDespatchBody({
     here.map(({ r, i }) => notSentSupply(r.line.dropShipSupply, dropShips[i] ?? false)),
   );
   const [supplierHasOrder, setSupplierHasOrder] = useState(false);
-  /** Nothing here leaves our building. */
   const allDirect = here.every(({ i }) => dropShips[i]);
   /** The most of a row that can go the way it ships, whatever the order still allows. */
   const mostOf = (r: ReadyRow, i: number): number =>
@@ -416,7 +406,6 @@ export function CreateDespatchBody({
   };
   type FormValues = typeof defaultValues;
 
-  /** What is wrong with the pallets, weights or volume typed, naming the box; null when nothing. */
   const figuresProblem = (value: FormValues): string | null =>
     ![value.palletCount, ...value.linePallets].every(wholeOrBlank)
       ? "Pallets must be a whole number, 0 or more"
@@ -477,7 +466,6 @@ export function CreateDespatchBody({
     },
   });
 
-  /** What the shipment should weigh, from the items' boards; null when one has no weight. */
   const estimatedGross = (value: PalletFigures): number | null => {
     const pallets = palletsByLine(value);
     return grossWeightEstimate(
@@ -1439,7 +1427,6 @@ export function CreateDespatchBody({
   );
 }
 
-/** Says which lines left the list while the dialog was open. */
 const goneText = (refs: ReadonlyArray<string>) =>
   `${refs.length === 1 ? `Line ${refs[0]} is` : `Lines ${refs.join(", ")} are`} no longer ready to ship: someone else has just shipped ${refs.length === 1 ? "it" : "them"}, or the stock has gone.`;
 

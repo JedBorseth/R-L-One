@@ -64,7 +64,6 @@ export const Route = createFileRoute("/_staff/purchasing/print")({
 
 const TITLE = "Print board orders";
 
-/** 140 290 */
 function BackToBoardOrders({ kind }: { readonly kind?: BoardOrderKind | undefined }) {
   return (
     <BackLink to="/purchasing/board-orders" search={kind ? { tab: kind } : {}}>
@@ -133,7 +132,6 @@ function BatchPrint({ search }: { readonly search: PrintSearch }) {
   );
 }
 
-/** The orders as one PDF, each starting a page, with Mark printed, Download and Print. */
 function BatchPdf({
   orders,
   picked,
@@ -282,7 +280,6 @@ function MarkPrintedButton({ orders }: { readonly orders: ReadonlyArray<Purchase
   );
 }
 
-/** Supplier and order dates for the batch, and whether to take orders already printed. */
 function BatchForm({ search }: { readonly search: PrintSearch }) {
   const navigate = Route.useNavigate();
   const id = useId();

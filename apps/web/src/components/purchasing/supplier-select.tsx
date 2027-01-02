@@ -29,11 +29,9 @@ export const supplierDetail = (s: Supplier) =>
     .filter((part) => part !== "")
     .join(" · ");
 
-/** 36 63 65 67 */
 export const supplierSearchText = (s: Supplier) =>
   [s.name, s.code, s.city, s.region].filter((part) => part.trim() !== "").join(" ");
 
-/** A supplier in a list to pick from: its name and code, then what tells it apart. */
 export function SupplierChoice({ supplier }: { readonly supplier: Supplier }) {
   const detail = supplierDetail(supplier);
   return (
@@ -60,11 +58,8 @@ export function SupplierCombobox({
 }: {
   readonly value: string;
   readonly onChange: (code: string) => void;
-  /** The suppliers to offer, in order. */
   readonly offer: (all: ReadonlyArray<Supplier>) => ReadonlyArray<Supplier>;
-  /** The first choice, for no supplier. */
   readonly blank: { readonly value: string; readonly label: string } | undefined;
-  /** What the button shows. */
   readonly children: (picked: Supplier | undefined) => ReactNode;
 } & Omit<ComponentProps<typeof Button>, "value" | "onChange" | "children">) {
   const [open, setOpen] = useState(false);

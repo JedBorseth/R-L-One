@@ -1,4 +1,5 @@
 import type { ReactNode } from "react";
+import type { DialogProps } from "@/components/dialog-parts";
 import { DialogButtons, DialogHead } from "@/components/dialog-parts";
 import { Refusal } from "@/components/refusal";
 import { Dialog, DialogContent } from "@/components/ui/dialog";
@@ -23,9 +24,7 @@ export function SaveDialog({
   disabled = false,
   onSave,
   children,
-}: {
-  readonly open: boolean;
-  readonly onOpenChange: (open: boolean) => void;
+}: DialogProps & {
   /** Stays open while it saves. */
   readonly holds?: boolean;
   /** Something is typed in it, so it asks before it is closed. */

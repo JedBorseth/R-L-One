@@ -17,6 +17,7 @@ import { useId, useState } from "react";
 import { toast } from "sonner";
 import { Choice } from "@/components/choice";
 import { condensedTable } from "@/components/data-table/condensed";
+import type { DialogProps } from "@/components/dialog-parts";
 import { FieldBox, InputField } from "@/components/field-box";
 import { OneLine } from "@/components/one-line";
 import { CancelReturnDialog, ReturnedOn } from "@/components/purchasing/supplier-return-dialogs";
@@ -66,9 +67,7 @@ const returnable = (d: DespatchDetail, returns: ReadonlyArray<CustomerReturn>) =
   }));
 };
 
-/** 71 105 653 */
 const replacementKeys = [customerReturnsKey, salesOrdersKey, productionKey, stockKey];
-/** What recording a return changes, and cancelling one. */
 const returnKeys = [customerReturnsKey, despatchKey, stockKey, salesOrdersKey, invoicesKey];
 
 /** "Job 1204 makes 40 again, …", or its jobs: the order may need fewer than were scrapped. */
@@ -94,12 +93,9 @@ export function RecordReturnDialog({
   open,
   onOpenChange,
   onRecorded,
-}: {
+}: DialogProps & {
   readonly despatch: DespatchDetail;
   readonly returns: ReadonlyArray<CustomerReturn>;
-  readonly open: boolean;
-  readonly onOpenChange: (open: boolean) => void;
-  /** Runs once the return is saved, before its page opens. */
   readonly onRecorded?: ((ret: CustomerReturn) => Promise<void>) | undefined;
 }) {
   const id = useId();
@@ -384,10 +380,8 @@ export function MakeAgainDialog({
   ret,
   open,
   onOpenChange,
-}: {
+}: DialogProps & {
   readonly ret: CustomerReturn;
-  readonly open: boolean;
-  readonly onOpenChange: (open: boolean) => void;
 }) {
   const replace = useSave(makeReturnReplacementsAtom, replacementKeys);
   const [dueOn, setDueOn] = useState("");
@@ -430,10 +424,8 @@ export function CreditReturnDialog({
   ret,
   open,
   onOpenChange,
-}: {
+}: DialogProps & {
   readonly ret: CustomerReturn;
-  readonly open: boolean;
-  readonly onOpenChange: (open: boolean) => void;
 }) {
   const id = useId();
   const keys = [
@@ -611,10 +603,8 @@ export function CancelCustomerReturnDialog({
   ret,
   open,
   onOpenChange,
-}: {
+}: DialogProps & {
   readonly ret: CustomerReturn;
-  readonly open: boolean;
-  readonly onOpenChange: (open: boolean) => void;
 }) {
   const cancel = useAtomSet(cancelCustomerReturnAtom, { mode: "promiseExit" });
   const restocked = ret.lines.some((l) => l.palletId !== null);
@@ -639,15 +629,12 @@ export function CancelCustomerReturnDialog({
   );
 }
 
-/** Say why a return needs no credit note, which takes it off the list of returns to credit. */
 export function NoCreditDialog({
   ret,
   open,
   onOpenChange,
-}: {
+}: DialogProps & {
   readonly ret: CustomerReturn;
-  readonly open: boolean;
-  readonly onOpenChange: (open: boolean) => void;
 }) {
   const save = useSaveNoCredit(ret);
   return (

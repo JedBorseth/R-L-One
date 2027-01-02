@@ -188,7 +188,6 @@ function DirectFromSupplier({ despatch }: { readonly despatch: DespatchDetail })
   );
 }
 
-/** 210 226 */
 function CustomsGaps({ despatch }: { readonly despatch: DespatchDetail }) {
   const gaps = customsGaps(despatch);
   if (gaps === null) return null;
@@ -203,7 +202,6 @@ function CustomsGaps({ despatch }: { readonly despatch: DespatchDetail }) {
   );
 }
 
-/** For a number that is nobody's: what it is and where to look. */
 const missing = (no: string | number) => ({
   kind: "BOL",
   id: String(no),
@@ -219,7 +217,6 @@ function DespatchNotePage() {
   return <DespatchDetailView despatchNo={no} />;
 }
 
-/** What the BOL's buttons open. */
 type BolDialog = "return" | "freight" | "correct" | "delivery" | "cancel";
 
 function DespatchDetailView({ despatchNo }: { despatchNo: number }) {

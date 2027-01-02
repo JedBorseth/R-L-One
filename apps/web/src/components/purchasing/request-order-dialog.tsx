@@ -42,7 +42,6 @@ import { requestItemName, requestQuantity } from "./request-item";
 /** Everything that shows a supplier's price: purchasing, board prices and the quoting price lists. */
 const priceKeys = [supplierRequestsKey, purchasingKey, estimatingKey, quotingSetupKey];
 
-/** 109 */
 interface Pick {
   readonly seq: number | null;
   /** Another quantity than the one priced, as typed; "" for that one. */
@@ -106,7 +105,6 @@ function OrderForm({
   const raise = useSave(raiseSupplierRequestOrderAtom, priceKeys);
   const keep = useSave(keepSupplierRequestPricesAtom, priceKeys);
   const save = mode === "keep" ? keep : raise;
-  /** Why a price can't be used here; null when it can. */
   const problemOf = (c: SupplierRequestChoice) =>
     mode === "order"
       ? c.orderProblem

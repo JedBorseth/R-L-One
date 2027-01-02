@@ -34,7 +34,6 @@ export function ReadyForPickup({ despatch: d }: { readonly despatch: DespatchDet
   return d.delivery === null ? <Waiting despatch={d} /> : <PastEmails despatchNo={d.despatchNo} />;
 }
 
-/** 119 131 */
 function PastEmails({ despatchNo }: { readonly despatchNo: number }) {
   const emails = useDocumentEmails("pickup", despatchNo);
   return emails.length === 0 ? null : (
@@ -115,7 +114,6 @@ function Waiting({ despatch: d }: { readonly despatch: DespatchDetail }) {
   );
 }
 
-/** Who to ask for at the customer, and the phone number, to tell them another way. */
 const pickupContact = (d: DespatchDetail): string => {
   const contact = [
     d.deliveryAddress?.contactName,
@@ -127,7 +125,6 @@ const pickupContact = (d: DespatchDetail): string => {
     : "No contact on the delivery address or the order.";
 };
 
-/** Email the customer that it is ready, or copy the message to tell them another way. */
 function EmailPickup({
   despatch: d,
   onClose,

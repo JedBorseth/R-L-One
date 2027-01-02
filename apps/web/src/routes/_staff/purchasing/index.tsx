@@ -107,7 +107,6 @@ function PurchasingPage() {
   );
 }
 
-/** 183 188 */
 function NewOrderButton({
   dialog: Dialog,
   ...button
@@ -180,12 +179,10 @@ const dueBuckets = (lines: ReadonlyArray<PurchaseOrderBookLine>, today: string) 
   return buckets;
 };
 
-/** The purchase order list's columns the server can sort by. */
 const serverSorts: ReadonlyArray<string> = purchaseOrderSorts;
 /** The list opens on what is still to come. */
 const startFilters = [{ id: "status", value: ["open", "part_received"] }];
 
-/** How many purchase orders are still to come in. Only the figures need that list. */
 function OpenPoCount() {
   const result = useAtomValue(outstandingPurchaseOrdersAtom);
   if (AsyncResult.isFailure(result)) return "—";

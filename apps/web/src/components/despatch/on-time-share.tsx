@@ -32,9 +32,7 @@ export function OnTimeShare({
   readonly counted: number;
   /** Of `counted`, those late since before `from`. */
   readonly carriedOver?: number;
-  /** 38 */
   readonly from: string | undefined;
-  /** The last day asked for. */
   readonly to: string | undefined;
   /** What is listed of days that haven't started, where the screen lists some. */
   readonly ahead?: string;

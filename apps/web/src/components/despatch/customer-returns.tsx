@@ -27,7 +27,6 @@ import { customerReturnsKey, setCustomerReturnNoCreditAtom } from "@/rpc/custome
 import { despatchKey } from "@/rpc/despatch";
 import { invoicesKey } from "@/rpc/invoices";
 
-/** 97 111 */
 export const returnHandling = (r: CustomerReturn) =>
   [...new Set(r.lines.map((l) => l.disposition))]
     .map((d) => CUSTOMER_RETURN_DISPOSITION_LABELS[d])
@@ -94,7 +93,6 @@ const listed = (
   };
 };
 
-/** Returns as a table: on a BOL, an order or a credit note, or all of them. */
 export function CustomerReturnList({
   returns,
   showDespatch = false,
@@ -108,7 +106,6 @@ export function CustomerReturnList({
   readonly showCustomer?: boolean;
   readonly showCosts: boolean;
   readonly empty: string;
-  /** Export CSV above the table, under this file name (`DataTable`). */
   readonly exportAs?: string | undefined;
 }) {
   const columns: ReadonlyArray<Column<CustomerReturn>> = [

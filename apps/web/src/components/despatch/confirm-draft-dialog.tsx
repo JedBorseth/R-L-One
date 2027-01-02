@@ -13,6 +13,7 @@ import { toast } from "sonner";
 import { useSavingDialog } from "@/components/confirm";
 import { condensedTable } from "@/components/data-table/condensed";
 import { CarrierGapsWarning } from "@/components/delivery/carrier-gaps";
+import type { DialogProps } from "@/components/dialog-parts";
 import { DialogButtons, DialogHead } from "@/components/dialog-parts";
 import { Labelled } from "@/components/field-box";
 import { ClosedDateNote } from "@/components/finance/closed-date";
@@ -55,7 +56,6 @@ interface PickedLine {
   readonly loaded: ReadonlyArray<PalletTake>;
   /** What becomes of the rest when it ships short: as said when it was drafted, else unsaid. */
   readonly rest: Rest | undefined;
-  /** 115 125 194 221 */
   readonly customerPo: string;
 }
 
@@ -79,10 +79,8 @@ export function ConfirmDraftDialog({
   draft,
   open,
   onOpenChange,
-}: {
+}: DialogProps & {
   readonly draft: DraftDespatch;
-  readonly open: boolean;
-  readonly onOpenChange: (open: boolean) => void;
 }) {
   const navigate = useNavigate();
   const [busy, setBusy] = useState(false);
@@ -108,7 +106,6 @@ export function ConfirmDraftDialog({
   );
 }
 
-/** What the dialog holds, for a dialog of its own or another's (a planning view's Ship button). */
 export function ConfirmDraftBody({
   draft,
   onCancel,
@@ -118,7 +115,6 @@ export function ConfirmDraftBody({
 }: {
   readonly draft: DraftDespatch;
   readonly onCancel: () => void;
-  /** The BOL was made: `despatchNo`. */
   readonly onConfirmed: (despatchNo: number) => void;
   /** While the server is asked, the dialog should not close. */
   readonly onBusyChange?: (busy: boolean) => void;
@@ -187,7 +183,6 @@ export function ConfirmDraftBody({
       : plannedPallets(line.piecesPerPallet, loads[i]!.takes);
   };
 
-  /** Each line of the draft, with what is entered for it. */
   const rows = draft.lines.map((line, i) => ({
     line,
     entry: lines[i]!,
@@ -214,7 +209,6 @@ export function ConfirmDraftBody({
         (entry.rest === "closed") !== line.completeLine || entry.customerPo.trim() !== "",
     );
 
-  /** What is still to put right before it can ship. */
   const problem = (): string | null => {
     if (picked.length === 0) return "Tick at least one line to ship, or cancel the draft.";
     if (picked.some(({ entry }) => entry.quantity === undefined || entry.quantity <= 0))

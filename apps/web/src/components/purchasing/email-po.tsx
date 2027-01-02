@@ -55,7 +55,6 @@ export function EmailPosButton({ orders }: { readonly orders: ReadonlyArray<Purc
   );
 }
 
-/** 79 117 141 */
 function EmailPoBatch({
   orders,
   onClose,
@@ -76,7 +75,6 @@ function EmailPoBatch({
 /** The most POs one pick loads (`listPurchaseOrdersToPrint`). */
 export const MAX_PICKED_POS = 100;
 
-/** The floating bar over the PO list once some are ticked: print them, or email their suppliers. */
 export function PoBatchBar({
   poNos,
   onClear,
@@ -114,7 +112,6 @@ export function PoBatchBar({
   );
 }
 
-/** The POs picked in the list, loaded with their lines, then emailed supplier by supplier. */
 function EmailPickedPos({
   poNos,
   onClose,
@@ -138,7 +135,6 @@ function EmailPickedPos({
   );
 }
 
-/** One email of a supplier's POs, in one PDF, with the files ticked. */
 function EmailPos({
   orders,
   step,

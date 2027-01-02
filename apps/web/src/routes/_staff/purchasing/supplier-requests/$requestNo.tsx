@@ -161,7 +161,6 @@ function RequestView({ requestNo }: { readonly requestNo: number }) {
   const [dialog, setDialog] = useState<
     "sent" | "edit" | "cancel" | "use" | "keep" | "others" | null
   >(null);
-  /** 365 385 827 */
   const [ordering, setOrdering] = useState<SupplierRequest | null>(null);
   const groupNo = AsyncResult.isSuccess(result) ? result.value.groupNo : null;
   const grouped = useAtomValue(queryIf(groupNo !== null, () => requestGroupAtom(groupNo!)));
@@ -358,7 +357,6 @@ function EmailRequestButton({
   );
 }
 
-/** Who the request was emailed to. Hidden until someone has tried. */
 function RequestEmails({ requestNo }: { readonly requestNo: number }) {
   const emails = useDocumentEmails("supplier_request", requestNo);
   return emails.length === 0 ? null : (
@@ -378,7 +376,6 @@ function RequestFiles({
   others,
 }: {
   readonly request: SupplierRequest;
-  /** The same request to other suppliers. */
   readonly others: ReadonlyArray<SupplierRequest>;
 }) {
   const { can } = useAccess();
@@ -819,7 +816,6 @@ function MarkSentDialog({
   );
 }
 
-/** The same request to more suppliers, each a draft of its own to send. */
 function AskOthersDialog({
   request,
   asked,

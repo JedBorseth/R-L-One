@@ -7,6 +7,7 @@ import { useState } from "react";
 import { toast } from "sonner";
 import { EmptyMessage, Page, PageHeader, Panel } from "@/components/app/page";
 import { type Column, DataTable } from "@/components/data-table";
+import type { DialogProps } from "@/components/dialog-parts";
 import { DialogButtons, DialogHead } from "@/components/dialog-parts";
 import { CustomerLink, JobLink, PartLink, PurchaseOrderLink } from "@/components/links";
 import { fillColumn, OneLine } from "@/components/one-line";
@@ -211,10 +212,8 @@ function ConfirmDialog({
   lines,
   open,
   onOpenChange,
-}: {
+}: DialogProps & {
   readonly lines: ReadonlyArray<PurchaseOrderBookLine>;
-  readonly open: boolean;
-  readonly onOpenChange: (open: boolean) => void;
 }) {
   const cancel = useSave(cancelPurchaseOrderLinesAtom, [purchasingKey]);
   const run = async () => {

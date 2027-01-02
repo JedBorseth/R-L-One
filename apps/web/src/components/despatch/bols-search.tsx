@@ -35,7 +35,6 @@ const positive = (value: string) => {
   return Number.isInteger(n) && n > 0 ? n : undefined;
 };
 
-/** 65 */
 export function NumberFilter({
   value,
   onChange,
@@ -62,7 +61,6 @@ export function DaysFilter({
   search,
   setSearch,
 }: BolsViewProps & {
-  /** What the first day is called. */
   readonly from: string;
 }) {
   return (

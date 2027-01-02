@@ -57,7 +57,6 @@ export const formatUnitPrice = (value: number | null, currency = "CAD", each = f
 export const unitQuantity = (quantity: number, unitCode: string) =>
   `${formatNumber(quantity)} ${unitCount(unitCode, quantity)}`.trim();
 
-/** 124 187 235 276 */
 export const orderAddress = (
   order: PurchaseOrder,
   supplier: Supplier | null,
@@ -108,7 +107,6 @@ export const deliveryAddress = (address: PrintedAddress): AddressLike => ({
   country: address.country,
 });
 
-/** The lines the supplier is asked for: every line but the cancelled ones. */
 export const linesToPrint = (order: PurchaseOrder) =>
   order.lines.filter((l) => l.status !== "cancelled");
 
@@ -167,7 +165,6 @@ export const unpricedText = (order: PurchaseOrder): string | null => {
     : `The total excludes lines ${nos.join(", ")}, whose prices are to be confirmed.`;
 };
 
-/** A board sheet line's MSF ordered, else null. */
 export const lineMsf = (line: PurchaseOrderLine) =>
   line.priceBasis === "per_msf" && line.sheetFt2 !== null
     ? boardMsf(line.quantity, line.sheetFt2)
@@ -213,7 +210,6 @@ export const linerText = (line: PurchaseOrderLine): string | null => {
   return read !== null && read.flute !== HEX_FLUTE ? LINERS.kraft : null;
 };
 
-/** A line's quantity as ordered: sheets, pounds (and tons) for rolls, else units. */
 export const quantityText = (line: PurchaseOrderLine) =>
   line.priceBasis === "per_ton"
     ? `${formatNumber(line.quantity)} lb (${formatNumber(line.quantity / LB_PER_TON)} t)`
@@ -254,7 +250,6 @@ export const toolingLineText = (line: PurchaseOrderLine): string | null => {
     .join(" · ");
 };
 
-/** The small print under a line's item: liner, part number, refs, job, packs, discount, tooling. */
 export const lineDetailText = (line: PurchaseOrderLine) =>
   [
     linerText(line),

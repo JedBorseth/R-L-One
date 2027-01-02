@@ -10,7 +10,6 @@ import type {
 import type { Tone } from "@/components/app/page";
 import { daysBetween, formatDate } from "@/lib/format";
 
-/** 31 46 82 178 196 347 362 */
 export type DueBucket = "late" | "week" | "later";
 
 export const dueBucketLabels: Record<DueBucket, string> = {
@@ -28,7 +27,6 @@ export const invoiceIn = (
   d: Pick<DespatchSummary, "invoiceCurrencyCode" | "invoiceExchangeRate">,
 ): PriceCurrency => ({ currencyCode: d.invoiceCurrencyCode, exchangeRate: d.invoiceExchangeRate });
 
-/** A line that can ship, with what can go now and what it is worth. */
 export interface ReadyRow {
   readonly line: DespatchableLine;
   readonly id: string;
@@ -40,7 +38,6 @@ export interface ReadyRow {
   readonly partNo: string;
   readonly description: string;
   readonly customerPo: string;
-  /** Where the order delivers: the delivery address, or "Account address", with its city. */
   readonly deliverTo: string;
   readonly dueOn: string;
   readonly dueBucket: DueBucket;
@@ -64,7 +61,6 @@ export interface ReadyRow {
   readonly exchangeRate: number | null;
   /** The whole lot price on the line's first despatch, then nothing. Null for any other price. */
   readonly lotValue: number | null;
-  /** What `readyQty` is worth. */
   readonly valueReady: number | null;
   /** `valueReady` in Canadian dollars at the order's rate, for figures that add orders up. */
   readonly valueReadyCad: number | null;
@@ -160,7 +156,6 @@ export function buildReadyRows(
   });
 }
 
-/** What `rows` have ready between them. */
 export const readyTotals = (
   rows: ReadonlyArray<ReadyRow>,
 ): { readonly quantity: number; readonly valueCad: number } => ({
@@ -175,7 +170,6 @@ export const shipTogether = (rows: ReadonlyArray<ReadyRow>): ReadonlyArray<numbe
     () => true,
   );
 
-/** What `rows` are worth on one BOL, in its currency (`shipTogether`). */
 export const valueTogether = (rows: ReadonlyArray<ReadyRow>): number =>
   shipTogether(rows).reduce(
     (sum, quantity, i) =>
@@ -318,7 +312,6 @@ export const balanceQuantities = (
   return out;
 };
 
-/** Monday of the week `iso` falls in. */
 export const startOfWeek = (iso: string) => {
   const [y, m, d] = iso.split("-").map(Number);
   const date = new Date(Date.UTC(y ?? 1970, (m ?? 1) - 1, d ?? 1));
@@ -333,7 +326,6 @@ export const invoiceRaised = (invoiceNo: number, mayIssue: boolean) =>
     ? `Invoice ${invoiceNo} is raised: issue it from the BOL or Invoices when it is right.`
     : `Invoice ${invoiceNo} is raised: the order desk or accounts issues it.`;
 
-/** A date picked in full. */
 export const isDay = (text: string) => /^\d{4}-\d{2}-\d{2}$/.test(text);
 
 /** The box that lets a BOL carry a ship date other than today, as it reads and as messages name it. */

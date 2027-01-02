@@ -103,9 +103,7 @@ export const Route = createFileRoute("/_staff/despatch/")({
     /** Despatch this trip's planned lines for `customer` (OrderlineBOX's trip despatch). */
     trip: number,
     customer: string,
-    /** 108 165 210 818 828 835 869 992 */
     order: number,
-    /** Open on this tab: "drafts" for the draft notes. */
     tab: string,
     ...followSearch,
   }),
@@ -162,7 +160,6 @@ interface Selection {
   readonly toggle: (row: ReadyRow) => void;
 }
 
-/** Why `row` cannot join the selection anchored on `anchor`, if it cannot. */
 const blockedReason = (anchor: ReadyRow | null, row: ReadyRow): string | null => {
   // The server refuses to despatch to an account on stop without a credit override; say so
   // before anyone tries.
@@ -207,7 +204,6 @@ const readyHelper = createDataTableColumns<ReadyRow>();
 
 const dash = <span className="text-muted-foreground/60">—</span>;
 
-/** A draft note by its number ("D12"), opening its page. */
 function DraftLink({ draftNo }: { readonly draftNo: number }) {
   return (
     <Link
@@ -808,7 +804,6 @@ function DespatchScreen() {
             ? () => {
                 setOpenDespatch(null);
                 setTab("ready");
-                // That order is done with: back to everything ready.
                 if (orderNo !== null) void navigate({ to: "/despatch", search: {} });
               }
             : undefined
@@ -818,14 +813,12 @@ function DespatchScreen() {
   );
 }
 
-/** Says the list is one trip's or one order's, with a way back to all of it. */
 function ScopeBar({
   title,
   between = false,
   children,
 }: {
   readonly title: ReactNode;
-  /** On a phone the button goes under the words, not beside them. */
   readonly between?: boolean;
   readonly children: ReactNode;
 }) {
@@ -859,7 +852,6 @@ function TabCount({ children }: { readonly children: ReactNode }) {
   );
 }
 
-/** Floating bar for the lines picked to ship together. */
 function SelectionBar({
   rows,
   prices,
@@ -982,7 +974,6 @@ function DespatchStats({
   );
 }
 
-/** A tile's figure, or its place while it loads. */
 const figure = (value: string | undefined) =>
   value ?? <Skeleton role="status" aria-busy="true" aria-label="Loading" className="h-7 w-24" />;
 

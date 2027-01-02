@@ -12,7 +12,6 @@ import { formatMoneyIn, priceInMoney } from "@/lib/format";
 import { pricedPerWords } from "@/lib/units";
 import { requestItemName, requestQuantity } from "./request-item";
 
-/** 29 120 */
 type Row = ComparedRow | "actions";
 
 /** Each supplier's price for each quantity, the cheapest marked in Canadian dollars. */
@@ -23,7 +22,6 @@ export function RequestComparison({
   onOrder,
 }: {
   readonly requests: ReadonlyArray<SupplierRequest>;
-  /** The request the page is about. */
   readonly current: number;
   readonly canOrder: boolean;
   readonly onOrder: (request: SupplierRequest) => void;
@@ -114,7 +112,6 @@ export function RequestComparison({
   );
 }
 
-/** The purchase orders raised from a request's prices. */
 export function OrdersRaised({ orders }: { readonly orders: ReadonlyArray<number> }) {
   return orders.length === 0 ? null : (
     <span>

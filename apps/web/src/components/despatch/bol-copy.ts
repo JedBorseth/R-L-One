@@ -50,7 +50,6 @@ export const blindShipTo = (d: DespatchDetail): AddressLike | null => {
   return a && a.name.trim() !== "" ? addressOf(a) : null;
 };
 
-/** 88 114 */
 export const canPrintBlind = (d: DespatchDetail) => blindShipTo(d) !== null;
 
 /** The pallets recorded on the despatch, else the stock pallets it was taken from. */
@@ -75,7 +74,6 @@ export const palletBreakdown = (d: { readonly palletGroups: ReadonlyArray<Pallet
 export const bolLabel = (d: Pick<DespatchDetail, "despatchNo" | "blind">) =>
   d.blind ? `Packing slip ${d.despatchNo}` : `BOL ${d.despatchNo}`;
 
-/** A cancelled BOL shipped nothing, so it never prints. */
 export const printableBols = (despatches: ReadonlyArray<DespatchDetail>) =>
   despatches.filter((d) => d.status !== "cancelled");
 
@@ -101,7 +99,6 @@ export const bolsFileName = (printable: ReadonlyArray<DespatchDetail>) => {
 export const draftBolFileName = (draft: Pick<DraftDespatch, "draftNo">) =>
   `Draft BOL ${draftLabel(draft.draftNo)}`;
 
-/** What to tell the customer, to paste into an email or a text, or read out. */
 export const pickupMessage = (d: DespatchDetail, company: CompanySettings | null): string => {
   const pos = [...new Set(d.lines.map((l) => l.customerPo).filter((po) => po !== ""))];
   const pallets = palletCount(d);

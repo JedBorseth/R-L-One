@@ -13,6 +13,7 @@ import { callOffText, draftLabel } from "@/components/despatch/model";
 import { ShippingStopBadges } from "@/components/despatch/shipping-stops";
 import { draftedRest } from "@/components/despatch/short-choice";
 import { DetailList } from "@/components/detail-list";
+import type { DialogProps } from "@/components/dialog-parts";
 import { DialogButtons, DialogHead } from "@/components/dialog-parts";
 import { Labelled } from "@/components/field-box";
 import { ItemFlags } from "@/components/item-flags";
@@ -278,10 +279,8 @@ function CancelDraftDialog({
   draft,
   open,
   onOpenChange,
-}: {
+}: DialogProps & {
   readonly draft: DraftDespatch;
-  readonly open: boolean;
-  readonly onOpenChange: (open: boolean) => void;
 }) {
   const cancel = useSave(cancelDraftDespatchAtom, [despatchKey], stockErrors);
   const [reason, setReason] = useState("");

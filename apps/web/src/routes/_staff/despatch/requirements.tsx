@@ -75,7 +75,6 @@ export const Route = createFileRoute("/_staff/despatch/requirements")({
     customer: string,
     from: day,
     to: day,
-    /** 178 181 496 527 606 */
     value: boolean,
     /** The old system's report type: rows on no draft note, or on one not yet confirmed. */
     report: literal(["not_printed", "not_confirmed"]),
@@ -165,10 +164,8 @@ const csvColumns = (prices: boolean): ReadonlyArray<CsvColumn<DespatchableLine>>
   ),
 ];
 
-/** A screen's list and the files made from it: what is there only for some staff or rows. */
 const listIf = <C,>(shown: boolean, ...columns: ReadonlyArray<C>) => (shown ? columns : []);
 
-/** What the due dates in force cover, in words. */
 const dueBetween = (from: string | undefined, to: string | undefined) =>
   from && to
     ? `${formatDate(from)} to ${formatDate(to)}`
@@ -482,8 +479,6 @@ function DeliveryRequirementsPage() {
               )}
             </FilterBar>
           </ListHead>
-          {/* The screen's list; Print list makes the PDF, without the tick boxes, stars and
-              note buttons. */}
           <div>
             <QueryView atom={atom}>
               {(rows) => (
@@ -513,7 +508,6 @@ function DeliveryRequirementsPage() {
   );
 }
 
-/** Moves the selected rows to one new due date. */
 function RescheduleBar({
   rows,
   onDone,
@@ -592,7 +586,6 @@ function RescheduleBar({
   );
 }
 
-/** The order's notes, and a box to add one. */
 function NotesBody({
   line,
   canAdd,

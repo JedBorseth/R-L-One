@@ -43,7 +43,6 @@ import {
 } from "./model";
 import { ProofOfDeliveryPanel } from "./proof-of-delivery";
 
-/** 68 */
 export function DespatchSheet({
   despatchNo,
   onOpenChange,
@@ -65,7 +64,6 @@ export function DespatchSheet({
 }
 
 interface After {
-  /** Offers "Ship another", on the BOL just created. */
   readonly onShipAnother?: (() => void) | undefined;
   /** Print BOL comes back to the planning view, at the same scroll position. */
   readonly backToPlanning?: boolean;

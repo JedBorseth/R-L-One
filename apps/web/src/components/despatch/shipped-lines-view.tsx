@@ -61,13 +61,11 @@ const timingMeta: Record<DespatchTiming, { label: string; tone: Tone }> = {
   not_delivered: { label: "Not delivered", tone: "warning" },
 };
 
-/** 70 211 225 235 377 */
 const daysOff = ({ daysLate }: DespatchHistoryLine) => {
   const days = Math.abs(daysLate ?? 0);
   return days === 0 ? "" : `${days} ${days === 1 ? "day" : "days"}`;
 };
 
-/** Why it is late or not delivered, in words; "" when it is neither. */
 const whyText = ({ why }: DespatchHistoryLine) => (why ? notOnTimeText(why) : "");
 
 /** On a tight screen the lower-priority columns are left out; one left out still prints. */
@@ -200,7 +198,6 @@ const csvColumns = (prices: boolean): ReadonlyArray<CsvColumn<DespatchHistoryLin
   { header: "Why", value: whyText },
 ];
 
-/** What the filters in the URL ask the server for. */
 const historyPayload = (search: BolsSearch) =>
   given({
     customerCode: search.customer?.toUpperCase() || undefined,
@@ -214,7 +211,6 @@ const historyPayload = (search: BolsSearch) =>
     sort: search.sort,
   });
 
-/** What the dates in force cover, in words. */
 const shippedBetween = ({ from, to }: BolsSearch) =>
   from && to
     ? `${formatDate(from)} to ${formatDate(to)}`
@@ -224,7 +220,6 @@ const shippedBetween = ({ from, to }: BolsSearch) =>
         ? `up to ${formatDate(to)}`
         : "All dates";
 
-/** The filters in force, printed under the list's name. */
 const printedFilters = (search: BolsSearch) =>
   Object.entries(
     given({
@@ -361,7 +356,6 @@ function ShippedLines({
   );
 }
 
-/** What shipped, a row per line, and whether it went early, on time or late (`SOPe018`). */
 export function ShippedLinesView({ search, setSearch }: BolsViewProps) {
   const prices = useAccess().can("prices.view");
   // Staff who can't see prices get no values, so weight is all there is to show.

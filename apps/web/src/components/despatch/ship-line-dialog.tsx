@@ -32,13 +32,11 @@ const DespatchSheet = openedLater(() => import("./despatch-sheet").then((m) => m
  * view as it was.
  */
 
-/** 51 62 119 126 182 226 232 */
 export interface ShipTarget {
   readonly customerCode: string;
   readonly orderNo: number;
   readonly lineNo: number;
   readonly salesOrderLineId: number;
-  /** The call-off instalment; null for a line without a schedule, or for its unscheduled rest. */
   readonly callOffSeq: number | null;
   /** The planned trip the line is on: the customer's other lines planned on it start ticked. */
   readonly tripNo: number | null;
@@ -49,7 +47,6 @@ export interface ShipTarget {
     readonly salesOrderLineId: number;
     readonly callOffSeq: number | null;
   }>;
-  /** The open draft note the line is on, when the view knows it: Ship confirms that draft. */
   readonly draftNo?: number | null;
 }
 
@@ -106,14 +103,12 @@ export function ShipProvider({ children }: { readonly children: ReactNode }) {
   );
 }
 
-/** The Ship button on a planning view's order line; nothing for staff who may not ship. */
 export function ShipButton({
   target,
   compact = false,
   className,
 }: {
   readonly target: ShipTarget;
-  /** The small size of a delivery board card's footer. */
   readonly compact?: boolean;
   readonly className?: string;
 }) {
@@ -169,7 +164,6 @@ function ShipBody(props: BodyProps) {
   return draftNo == null ? <LinesStep {...props} /> : <DraftStep {...props} draftNo={draftNo} />;
 }
 
-/** The line is on a draft note: confirm it with what was loaded. */
 function DraftStep({
   draftNo,
   target,
@@ -213,13 +207,11 @@ const pressedRow = (rows: ReadonlyArray<ReadyRow>, target: ShipTarget): ReadyRow
   );
 };
 
-/** In stock, but some or all of it promised to deliveries due first. */
 const promisedText = (row: ReadyRow): string | null =>
   row.shipQty > row.readyQty
     ? `${formatNumber(row.shipQty - row.readyQty)} in stock promised to orders due first`
     : null;
 
-/** Why a row can't go on this BOL, if it can't. */
 const blocked = (row: ReadyRow): string | null =>
   row.shipQty <= 0
     ? "Nothing in stock"

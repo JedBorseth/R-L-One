@@ -4,6 +4,7 @@ import { useNavigate } from "@tanstack/react-router";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
 import { type ReactNode, useId, useState } from "react";
 import { toast } from "sonner";
+import type { DialogProps } from "@/components/dialog-parts";
 import { FieldBox, InputField } from "@/components/field-box";
 import { ClosedDateNote } from "@/components/finance/closed-date";
 import { SaveDialog } from "@/components/save-dialog";
@@ -47,12 +48,9 @@ export function ReturnToSupplierDialog({
   open,
   onOpenChange,
   onReturned,
-}: {
+}: DialogProps & {
   readonly grnNo: number;
   readonly line: GoodsReceiptLine;
-  readonly open: boolean;
-  readonly onOpenChange: (open: boolean) => void;
-  /** 186 199 */
   readonly onReturned?: (ret: SupplierReturn) => void;
 }) {
   const id = useId();
@@ -180,20 +178,16 @@ export function ReturnedOn({
   );
 }
 
-/** Cancel a return recorded by mistake, customer's or supplier's, saying why. */
 export function CancelReturnDialog({
   returnNo,
   open,
   onOpenChange,
   onCancel,
   children,
-}: {
+}: DialogProps & {
   readonly returnNo: number;
-  readonly open: boolean;
-  readonly onOpenChange: (open: boolean) => void;
   /** Cancels it; answers with what stopped it, or null when it is done. */
   readonly onCancel: (reason: string) => Promise<string | null>;
-  /** What cancelling puts back. */
   readonly children: ReactNode;
 }) {
   const [reason, setReason] = useState("");

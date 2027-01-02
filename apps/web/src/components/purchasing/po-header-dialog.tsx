@@ -5,6 +5,7 @@ import { useId, useState } from "react";
 import { toast } from "sonner";
 import { Choice } from "@/components/choice";
 import { useDirtyDialog } from "@/components/confirm";
+import type { DialogProps } from "@/components/dialog-parts";
 import { DialogButtons, DialogHead } from "@/components/dialog-parts";
 import { FieldBox, InputField } from "@/components/field-box";
 import { Refusal } from "@/components/refusal";
@@ -27,15 +28,12 @@ import {
 import { deliverToLabel } from "./po-meta";
 import { SupplierPicker } from "./supplier-picker";
 
-/** 53 */
 export function EditPoHeaderDialog({
   order,
   open,
   onOpenChange,
-}: {
+}: DialogProps & {
   readonly order: PurchaseOrder;
-  readonly open: boolean;
-  readonly onOpenChange: (open: boolean) => void;
 }) {
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
@@ -47,7 +45,6 @@ export function EditPoHeaderDialog({
   );
 }
 
-/** What the form fills in from a PO. */
 const valuesOf = (o: PurchaseOrder) => ({
   supplierCode: o.supplierCode as string,
   addressId: o.supplierAddressId === null ? OWN_ADDRESS : String(o.supplierAddressId),
